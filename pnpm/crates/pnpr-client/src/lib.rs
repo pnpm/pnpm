@@ -668,18 +668,9 @@ use artifacts::ARTIFACT_REQUEST_TIMEOUT;
 
 mod resolution_request;
 mod resolve;
-use resolve::{
-    NdjsonLimits,
-    read_ndjson_frames,
-};
 
 mod ecosystem_cache;
 mod ecosystems;
 mod error;
 use error::check_status;
 mod lockfile_format;
-
-use ecosystems::{
-    WireViolation,
-    build_verify_error,
-};

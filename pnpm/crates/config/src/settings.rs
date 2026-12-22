@@ -8,7 +8,6 @@ use super::{
     ColorMode,
     DependencyFilter,
     Ecosystem,
-    EnvVar,
     FilterSource,
     GlobalShims,
     HoistingLimits,
@@ -46,7 +45,6 @@ use super::{
     default_workspace_concurrency,
     is_ci,
     npmrc_auth,
-    side_effects_cache_remote_env,
     source_date_epoch,
     workspace_yaml,
 };

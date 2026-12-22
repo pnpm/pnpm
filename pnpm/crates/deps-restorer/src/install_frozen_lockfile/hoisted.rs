@@ -39,7 +39,6 @@ use crate::{
     HoistedDepGraphError,
     LinkHoistedModulesError,
     LinkHoistedModulesOpts,
-    LockfileToHoistedDepGraphOptions,
     SkippedSnapshots,
     SymlinkDirectDependenciesError,
     SymlinkPackageError,
@@ -67,10 +66,7 @@ use std::{
         BTreeSet,
         HashMap,
     },
-    path::{
-        Path,
-        PathBuf,
-    },
+    path::PathBuf,
     sync::atomic::AtomicU8,
 };
 

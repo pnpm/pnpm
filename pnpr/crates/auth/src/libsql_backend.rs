@@ -36,28 +36,14 @@ use schema::{
 use super::{
     AccountCredential,
     AccountStatus,
-    CredentialKind,
     DEFAULT_BCRYPT_COST,
     PasswordChange,
-    TokenBackend,
-    TokenRecord,
     UpsertOutcome,
     UserBackend,
     UserCreation,
     UserRemoval,
-    account::{
-        decode_sql_account_state,
-        deprovisioned_login_error,
-    },
-    dummy_verify,
+    account::decode_sql_account_state,
     htpasswd::hash_bcrypt,
-    is_sha_hash,
-    unix_millis,
-    validation::{
-        token_timestamp_to_sql,
-        validate_username,
-    },
-    verify_returning_user,
     with_auth_timeout,
 };
 use async_trait::async_trait;

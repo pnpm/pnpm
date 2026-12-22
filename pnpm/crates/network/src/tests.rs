@@ -5,47 +5,20 @@
 //! Tests for [`super`]'s proxy plumbing.
 
 use super::{
-    AuthHeaders,
-    ForInstallsError,
     NetworkSettings,
     NoProxySetting,
     PerRegistryTls,
     ProxyConfig,
-    ProxyError,
     ThrottledClient,
     TlsConfig,
-    bundled_root_certs,
-    certificates::{
-        TrustRoots,
-        apply_tls,
-    },
-    client_builder::CappedDnsResolver,
-    nerf_dart,
-    percent_decode_str,
-    proxy::{
-        NoProxyMatcher,
-        parse_proxy_url,
-    },
 };
-use crate::{
-    client_builder::{
-        EffectiveTrustRoots,
-        select_trust_roots,
-    },
-    proxy::strip_userinfo,
-};
-use pnpm_testing_utils::env_guard::EnvGuard;
-use reqwest::{
-    Url,
-    dns::{
-        Addrs,
-        Name,
-        Resolve,
-        Resolving,
-    },
+use reqwest::dns::{
+    Addrs,
+    Name,
+    Resolve,
+    Resolving,
 };
 use std::{
-    num::NonZeroUsize,
     sync::{
         Arc,
         atomic::{

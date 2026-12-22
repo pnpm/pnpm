@@ -1,10 +1,7 @@
 use super::{
     CliArgs,
     add::AddArgs,
-    cli_command::{
-        CliCommand,
-        options::WorkspaceRootError,
-    },
+    cli_command::CliCommand,
     config::{
         ConfigLocation,
         ConfigSubcommand,
@@ -14,7 +11,6 @@ use super::{
         InstallArgs,
         resolve_bool_override,
     },
-    list::RecursionLimit,
     package_manager::{
         package_manager_to_sync_for_version,
         parse_package_manager,
@@ -22,10 +18,7 @@ use super::{
     },
     parse_depth_limit,
     remove::RemoveArgs,
-    reporter::{
-        LogLevelSetting,
-        ReporterType,
-    },
+    reporter::LogLevelSetting,
     store::StoreCommand,
     tasks::{
         TasksArgs,
@@ -36,7 +29,6 @@ use super::{
 };
 use clap::Parser;
 use pnpm_config::{
-    ColorMode,
     PNPM_VERSION,
     PmOnFail,
 };

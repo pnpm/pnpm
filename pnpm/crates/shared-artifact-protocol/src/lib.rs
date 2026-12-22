@@ -339,11 +339,4 @@ mod signatures;
 
 mod compatibility;
 
-use compatibility::validate_compatibility;
-
 mod validation;
-
-use validation::{
-    hex,
-    validate_scalar,
-};

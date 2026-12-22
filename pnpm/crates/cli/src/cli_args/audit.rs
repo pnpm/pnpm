@@ -94,10 +94,7 @@ use importers::{
     signature_packages,
 };
 
-use miette::{
-    Diagnostic,
-    IntoDiagnostic,
-};
+use miette::IntoDiagnostic;
 
 use pnpm_config::{
     AuditLevel as ConfigAuditLevel,

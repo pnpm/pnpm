@@ -35,7 +35,6 @@ use futures_util::{
     stream,
 };
 use lockfile::{
-    LockedCrate,
     discover_workspace_roots,
     parse_lockfile,
     read_or_resolve_lockfile,
@@ -43,7 +42,6 @@ use lockfile::{
 };
 use materialize::{
     DownloadOptions,
-    add_cargo_checksum,
     download_crates,
 };
 use miette::{
@@ -77,7 +75,6 @@ use std::{
         atomic::AtomicU8,
     },
 };
-use workspace_directory::ensure_workspace_directory;
 
 mod build_std;
 mod checksum_cache;

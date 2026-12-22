@@ -400,7 +400,6 @@ mod dependencies;
 use super::package_dirs::PackageDirs;
 
 mod lockfiles;
-use dependencies::collect_dependencies;
 use lockfiles::{
     LicensedDependency,
     LicensedPackages,

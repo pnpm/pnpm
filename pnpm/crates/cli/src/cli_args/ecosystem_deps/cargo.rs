@@ -21,7 +21,6 @@ use super::{
         admits_enabled_features,
         is_held_as_downgrade,
         is_held_by_patch,
-        select_cargo_deps_to_update,
         target_requirement,
     },
     cargo_workspace_scope::{

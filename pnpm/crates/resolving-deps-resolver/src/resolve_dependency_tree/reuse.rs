@@ -76,7 +76,6 @@ use crate::{
 };
 
 use super::{
-    DependencySpec,
     ResolveDependencyTreeError,
     UpdateReuseScope,
     lock_recoverable,
@@ -90,24 +89,14 @@ use super::{
         NodeSeed,
         ParentOrigin,
         closes_cycle,
-        level_aliases,
         node_alias,
-        node_id_for,
-        resolve_node_seed,
-        walk_from_seeds,
     },
     workspace_ctx::{
-        ChildrenOwnerClaim,
-        ChildrenRecording,
-        DirectDepVersion,
-        DirectDepVersions,
         PackageRegistration,
-        RecordedChildrenContext,
         claim_children_owner,
         insert_tree_node,
         is_current_children_owner,
         make_non_owner_nodes_lazy,
-        record_children,
     },
 };
 

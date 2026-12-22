@@ -29,19 +29,11 @@ mod publication;
 use super::{
     AppState,
     TargetRegistry,
-    authentication::{
-        Action,
-        AuthedCaller,
-        Ownership,
-        authorize_package,
-        authorize_with_ownership,
-    },
+    authentication::AuthedCaller,
     conditional_requests::is_not_modified,
     documents::{
         lookup_in_hosted_document,
         read_hosted_document,
-        stage_hosted_artifact,
-        store_hosted_artifact,
     },
     ecosystem::{
         UpstreamDocument,
@@ -72,12 +64,6 @@ use super::{
         hosted_search_names,
     },
     private_no_cache,
-    publishing::{
-        PublishTarget,
-        StagedPublish,
-        resolve_publish_target_for,
-    },
-    resolve_write_target_for,
 };
 use axum::{
     Router,

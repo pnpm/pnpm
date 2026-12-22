@@ -6,7 +6,6 @@ mod placement;
 
 use placement::{
     all_files_match,
-    file_matches_store_entry,
     populate_dir,
 };
 

@@ -7,8 +7,6 @@ use crate::{
         FilterError,
         FilterProjectsOptions,
         FilterWorkspaceProjectsOptions,
-        WorkspaceFilter,
-        filter_projects,
         filter_workspace_projects,
     },
     parse_project_selector::ProjectSelector,

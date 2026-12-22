@@ -15,7 +15,6 @@ use super::{
     persist::{
         LockfileOnlyOptions,
         finish_lockfile_only,
-        persist_fresh_lockfile,
     },
     plan::{
         FinalScope,

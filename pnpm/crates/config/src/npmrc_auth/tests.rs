@@ -1,24 +1,6 @@
-use super::{
-    BasicAuth,
-    DeclaredRegistries,
-    NpmrcAuth,
-    RawCreds,
-    RegistryCreds,
-    credentials::base64_decode,
-};
-use crate::{
-    Config,
-    api::EnvVar,
-    workspace_yaml::LoadWorkspaceYamlError,
-};
-use pnpm_network::{
-    DEFAULT_REGISTRY_SCOPE,
-    NoProxySetting,
-    base64_encode,
-    base64_encode_bytes,
-};
-use pretty_assertions::assert_eq;
-use std::path::Path;
+use super::NpmrcAuth;
+use crate::api::EnvVar;
+use pnpm_network::DEFAULT_REGISTRY_SCOPE;
 
 /// Generate a per-test unit struct implementing [`EnvVar`] from a
 /// `&[(&str, &str)]` literal, saves each cascade test from spelling

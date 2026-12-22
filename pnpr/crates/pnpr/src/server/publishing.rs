@@ -41,17 +41,7 @@ mod verification;
 
 use super::{
     AppState,
-    WriteTarget,
-    authentication::{
-        Action,
-        Credential,
-        Ownership,
-        authorize_against_packument,
-        authorize_package,
-        authorize_package_write,
-        authorize_with_ownership,
-    },
-    hosted_storage,
+    authentication::Credential,
     package_reads::{
         HostedGate,
         RegistrySource,
@@ -61,12 +51,7 @@ use super::{
     },
     parse_json_body,
     request_access::authorized_upstream,
-    resolve_write_target,
     staged_archives::StagedReferences,
-    tar_registry::{
-        restore_tgz_integrities,
-        tgz_integrity_key,
-    },
 };
 use axum::response::{
     IntoResponse,

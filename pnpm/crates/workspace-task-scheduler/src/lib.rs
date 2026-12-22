@@ -40,10 +40,8 @@ use derive_more::{
     Display,
     Error,
 };
-use futures_util::StreamExt;
 use indexmap::IndexMap;
 use miette::Diagnostic;
-use serde::Serialize;
 use std::{
     collections::{
         HashMap,
@@ -396,10 +394,5 @@ mod build;
 mod graph;
 
 mod synchronous;
-use synchronous::{
-    node_edges,
-    task_concurrency,
-};
 
 mod asynchronous;
-use asynchronous::AbortOnUnwind;

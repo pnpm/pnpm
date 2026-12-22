@@ -10,7 +10,6 @@ use super::{
         IgnoreEntryFilter,
         TarballError,
     },
-    ArchiveLimit,
     clean_archive_entry_path,
 };
 use copies::LinkCopies;

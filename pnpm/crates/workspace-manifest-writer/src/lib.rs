@@ -79,7 +79,6 @@ use model::Manifest;
 use routing::{
     ManifestTarget,
     WorkspaceManifests,
-    read_owning_manifest,
 };
 
 /// Base name of pnpm's workspace manifest.

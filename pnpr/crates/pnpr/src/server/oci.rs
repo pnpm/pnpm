@@ -39,7 +39,6 @@ use response::{
 };
 
 mod upload_body;
-use upload_body::parse_content_range;
 
 mod referrer_page;
 
@@ -61,19 +60,11 @@ use super::{
     authentication::{
         Action,
         AuthedCaller,
-        Ownership,
-        authorize,
         authorize_package,
-        authorize_with_ownership,
-    },
-    documents::{
-        lookup_in_hosted_document,
-        read_hosted_document,
     },
     ecosystem::{
         addressed_registry,
         caller_scoped,
-        hosted_sources,
         mount_bases,
     },
     package_owners::owner_routes,
@@ -82,7 +73,6 @@ use super::{
         hosted_read_namespace,
         resolve_ecosystem_source,
     },
-    private_no_cache,
 };
 use axum::{
     Router,

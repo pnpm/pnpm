@@ -76,11 +76,7 @@ use environment::{
     publish_link,
 };
 use generation::EnvironmentProject;
-use host::Interpreter;
-use interpreter::{
-    Interpreters,
-    Mismatch,
-};
+use interpreter::Mismatch;
 use miette::{
     IntoDiagnostic,
     Result,
@@ -99,10 +95,7 @@ use pnpm_store_dir::{
     StoreIndexWriter,
 };
 use registry::Registry;
-use settings::{
-    Index,
-    python_index,
-};
+use settings::python_index;
 use std::{
     collections::{
         BTreeMap,
@@ -116,7 +109,6 @@ use std::{
     },
     sync::Arc,
 };
-use targets::Environments;
 
 /// Inputs shared by the Python projects participating in one install plan.
 #[derive(Clone)]

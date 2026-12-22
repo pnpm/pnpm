@@ -8,17 +8,10 @@ mod local;
 
 use super::{
     PnprLink,
-    pnpr_pnpmfile::{
-        check_frozen_pnpmfile,
-        record_pnpmfile,
-    },
+    pnpr_pnpmfile::record_pnpmfile,
     pnpr_request::PnprRequestInputs,
     pnpr_resolution::PnprSession,
-    pnpr_verification::{
-        state_resolution_verifiers,
-        verify_pnpr_input_lockfile,
-        verify_settled_pnpr_lockfile,
-    },
+    pnpr_verification::verify_settled_pnpr_lockfile,
     workspace_install_selection,
 };
 use crate::{
@@ -26,7 +19,6 @@ use crate::{
     state::State,
 };
 use miette::Context;
-use pnpm_config::NodeLinker;
 use pnpm_lockfile::{
     Lockfile,
     MaybeLazyLockfile,
@@ -37,25 +29,13 @@ use pnpm_lockfile_verification::{
     record_lockfile_verified_with_stat,
     stat_from_metadata,
 };
-use pnpm_modules_yaml::IncludedDependencies;
 use pnpm_package_manager::{
-    InstallFrozenLockfileError,
-    LockfileVerificationOverride,
-    SkippedSnapshots,
-    TarballPrefetcher,
     build_resolution_verifiers,
     config_exotic_subdeps_policy,
-    materialization_closure,
     merge_filtered_wanted_lockfile,
     verified_project_workspace_dirs,
 };
-use pnpm_package_manifest::DependencyGroup;
-use pnpm_pnpr_client::{
-    PnprClient,
-    PnprClientError,
-    ResolveProject,
-    VerifyLockfileOptions,
-};
+use pnpm_pnpr_client::ResolveProject;
 use pnpm_reporter::Reporter;
 
 pub(in crate::cli_args::install) fn pnpr_exotic_subdeps_policy(

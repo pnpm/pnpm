@@ -40,7 +40,6 @@ use crate::{
     },
     shim::{
         ScriptRuntime,
-        is_shim_pointing_at,
         search_shim_script_runtime,
     },
 };
@@ -435,40 +434,25 @@ mod tests;
 mod shim_writer;
 use shim_writer::{
     ShimSpec,
-    remove_stale_bin,
     write_shim,
 };
 
 mod executable;
-use executable::{
-    bin_node_paths,
-    chmod_tolerating_removal,
-    ensure_target_executable,
-    is_node_bin_name,
-    link_node_bin,
-    link_symlinked_executable,
-    symlink_already_points_at,
-    target_requires_shim,
-};
+use executable::ensure_target_executable;
 
 mod native_executable;
 use native_executable::sync_native_executables;
 
 mod conflicts;
-use conflicts::{
-    package_name,
-    pick_winner,
-};
+use conflicts::package_name;
 
 mod discovery;
 mod options;
 mod prepared;
-mod selection;
-use selection::choose_bins_with;
 mod refresh;
+mod selection;
 
 mod exclusions;
-use exclusions::ExcludedBins;
 
 mod linking_paths;
 use linking_paths::{

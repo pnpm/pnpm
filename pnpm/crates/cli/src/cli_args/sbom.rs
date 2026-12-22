@@ -123,18 +123,6 @@ pub struct SbomDependencyArgs {
     pub exclude_peers: bool,
 }
 
-use license::classify_license;
-use metadata::{
-    SanitizedRegistries,
-    base64_to_hex,
-    build_purl,
-    build_purl_with_encoded_registry,
-    extract_repository,
-    integrity_string,
-    normalize_link_path,
-    peer_names_from_manifest,
-    platform_incompatible_optional,
-};
 use pnpm_modules_yaml::IncludedDependencies as IncludeFilter;
 
 impl SbomArgs {

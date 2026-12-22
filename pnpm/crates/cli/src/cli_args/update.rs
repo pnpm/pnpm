@@ -29,12 +29,8 @@ use derive_more::{
     Display,
     Error,
 };
-use miette::{
-    Context,
-    Diagnostic,
-};
+use miette::Diagnostic;
 use pnpm_config::Config;
-use pnpm_github_actions as github_actions;
 use pnpm_lockfile_preferred_versions::get_version_selector_type;
 use pnpm_matcher::Matcher;
 use pnpm_package_manifest::DependencyGroup;

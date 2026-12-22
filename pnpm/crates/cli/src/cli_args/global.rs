@@ -65,27 +65,12 @@ use pnpm_reporter::{
     Reporter,
     SummaryLog,
 };
-use remove::{
-    FsGlobalRemoval,
-    GlobalPackageBinSnapshot,
-    cleanup_replaced_global_installs,
-    snapshot_global_package,
-};
 use selectors::{
     SelectorGroup,
     groups_matching_params,
-    infer_local_package_alias,
-    replacement_aliases,
-    should_replace_existing_package,
     split_into_groups,
     take_rust_toolchains,
     tool_install_selectors,
-};
-use shims::{
-    check_virtual_shim_conflicts,
-    link_global_bins,
-    plan_replaced_global_bins,
-    restore_virtual_shims,
 };
 use std::{
     collections::HashSet,
@@ -95,10 +80,7 @@ use std::{
         PathBuf,
     },
 };
-use update_selectors::{
-    apply_runtime_range_bumps,
-    update_selectors,
-};
+use update_selectors::update_selectors;
 
 /// Errors specific to global package management, carrying the
 /// `ERR_PNPM_`-prefixed codes.

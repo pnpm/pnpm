@@ -22,19 +22,12 @@ use pnpm_resolving_npm_resolver::{
     ReverseRoutedTarballUrl,
     VerificationRegistryRoutes,
 };
-use pnpr_package_name::CanonicalPackageName;
 use pnpr_policy::Identity;
 use pnpr_route::{
     RouteClass,
     RouteContext,
     sanitize_registry_tarball_url,
     strip_url_credentials,
-};
-use pnpr_upstream::{
-    revision_route_tarball_version,
-    tarball_basename,
-    tarball_basename_for_package,
-    version_route_tarball_version,
 };
 use std::{
     collections::{

@@ -83,7 +83,6 @@ use std::{
     collections::BTreeMap,
     sync::Arc,
 };
-use walk_context::WalkResult;
 
 pub(super) struct Walker<'tree> {
     pub(super) tree: &'tree mut ResolvedTree,

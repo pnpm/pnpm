@@ -26,12 +26,7 @@ mod resolution_shape;
 
 mod metrics;
 
-use axum::http::StatusCode;
-use pnpm_config::{
-    Config as PacquetConfig,
-    RegistryDeclaration,
-    ResolutionMode,
-};
+use pnpm_config::Config as PacquetConfig;
 use pnpm_lockfile::Lockfile;
 use pnpm_resolving_resolver_base::{
     PackageVersionGuard,
@@ -42,7 +37,6 @@ use std::{
     collections::{
         BTreeMap,
         HashMap,
-        HashSet,
     },
     net::SocketAddr,
     path::PathBuf,
@@ -55,24 +49,6 @@ use std::{
 
 use pnpr_fixtures::MockConfigPresets;
 
-use super::{
-    cache::{
-        MAX_RESOLUTION_CACHE_CANDIDATES_PER_KEY,
-        cached_resolution,
-        resolution_cache_key,
-    },
-    dispatch::reject_unusable_resolve,
-    protocol::{
-        ResolveRequest,
-        ResolveRequestProject,
-    },
-    request_validation::{
-        reject_inline_url_auth,
-        reject_invalid_patch_hashes,
-        reject_off_allowlist_fetches,
-        reject_unsafe_publish_directories,
-    },
-};
 use pnpr_config::{
     Config as RegistryConfig,
     PublicRoute,

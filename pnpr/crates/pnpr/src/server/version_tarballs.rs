@@ -14,7 +14,6 @@ pub(super) use immutable::ImmutablePackage;
 
 use super::{
     AppState,
-    authentication::Action,
     ecosystem::{
         addressed_registry,
         caller_scoped,
@@ -28,14 +27,8 @@ use super::{
         serve_hosted_version_blob,
         serve_registry_tarball,
     },
-    package_responses::{
-        DistBlock,
-        PackumentDists,
-        PublishTimes,
-        declared_tarball_integrity,
-    },
+    package_responses::declared_tarball_integrity,
     release_age::{
-        PublishTime,
         ensure_upstream_version_allowed,
         upstream_policy,
     },
@@ -44,10 +37,7 @@ use super::{
         upstream_cache_namespace,
     },
     revision_tarballs::serve_revision_tarball,
-    tar_registry::{
-        is_tar_registry,
-        tgz_integrity_key,
-    },
+    tar_registry::is_tar_registry,
     tar_responses::{
         CachedTgz,
         TarSource,
@@ -56,7 +46,6 @@ use super::{
         tar_decode_limit,
         tar_response,
     },
-    timed,
     upstream_tarballs::{
         TarballOrigin,
         UpstreamTarball,
@@ -76,17 +65,9 @@ use axum::{
     },
 };
 use cache::VersionTgz;
-use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_policy::Identity;
 use pnpr_registry::Ecosystem;
-use pnpr_upstream::{
-    FetchOutcome,
-    Upstream,
-    UpstreamTarballRoute,
-    tarball_basename_for_package,
-};
-use serde_json::Value;
 use std::time::Duration;
 
 mod cache;

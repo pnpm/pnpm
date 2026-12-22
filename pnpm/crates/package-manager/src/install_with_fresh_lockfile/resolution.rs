@@ -17,7 +17,6 @@ use super::{
     errors::InstallWithFreshLockfileError,
     manifest_transforms,
     persist::importers_consuming_linked_peers,
-    report_peer_issues,
     resolve,
     resolver_setup,
     seed_policy::full_resolution_required,

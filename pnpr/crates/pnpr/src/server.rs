@@ -81,7 +81,6 @@ mod tar_variants;
 mod conditional_requests;
 mod package_responses;
 mod split_packuments;
-use package_responses::PublishTimes;
 
 mod package_reads;
 
@@ -160,7 +159,6 @@ use axum::{
     extract::{
         FromRequestParts,
         RawPathParams,
-        connect_info::Connected,
         rejection::RawPathParamsRejection,
     },
     http::{
@@ -240,22 +238,7 @@ const MAX_RESOLVE_BODY_BYTES: usize = 32 * 1024 * 1024;
 const MAX_PIPELINE_RUN_BODY_BYTES: usize = 4 * 1024 * 1024;
 mod cdn;
 mod state;
-use self::{
-    authentication::{
-        AuthedCaller,
-        Credential,
-    },
-    ecosystem::caller_scoped,
-    routing::metrics_listener_router,
-};
-use package_responses::tarball_response;
-use release_age::PublishTime;
-use request_access::upstream_cache_namespace;
 use state::AppInner;
-use upstream_packuments::{
-    load_upstream_packument,
-    serve_packument_via_upstream,
-};
 
 #[derive(Clone)]
 pub(super) struct AppState {

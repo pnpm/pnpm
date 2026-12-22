@@ -9,8 +9,6 @@ use super::{
     },
     cleanup::discard_install_dir_on_error,
     emit_global_summary,
-    global_approval_store,
-    global_group_config,
     install::{
         GlobalInstallTarget,
         GroupActivation,
@@ -21,7 +19,6 @@ use super::{
     remove::{
         cleanup_replaced_global_installs,
         collect_existing_global_installs,
-        snapshot_global_package,
     },
     selectors::{
         replacement_aliases,
@@ -29,17 +26,12 @@ use super::{
     },
     shims::{
         ReplacedGlobalBinPlan,
-        bin_names_of_other_groups,
         check_virtual_shim_conflicts,
         link_global_bins,
         plan_replaced_global_bins,
         restore_virtual_shims,
     },
-    skills::{
-        links_of_other_groups,
-        prepare_skill_link_replacement,
-    },
-    update_selectors::missing_file_source_warning,
+    skills::prepare_skill_link_replacement,
     warn_global,
 };
 use crate::cli_args::global_bin_lock::acquire_global_bin_lock;
@@ -67,11 +59,7 @@ use pnpm_registry::RangeSpecStyle;
 use pnpm_reporter::Reporter;
 use std::{
     collections::HashSet,
-    fs,
-    path::{
-        Path,
-        PathBuf,
-    },
+    path::Path,
 };
 mod update;
 

@@ -84,13 +84,10 @@ mod audit;
 #[path = "server/web_login.rs"]
 mod web_login;
 
-use crate::multi_ecosystem;
-
 use axum::{
     Router,
     body::{
         Body,
-        Bytes,
         to_bytes,
     },
     http::{
@@ -100,24 +97,16 @@ use axum::{
         header,
     },
 };
-use flate2::read::GzDecoder;
-use futures_util::stream;
 use pnpr::{
     AccessList,
-    AuthState,
     Config,
     Ecosystem,
     HostedConfig,
-    IpNetwork,
-    MaxUsers,
     PackagePattern,
     PackageRule,
     PackageRules,
-    PublicRoute,
     Registries,
     Registry,
-    router,
-    router_with_auth,
 };
 use pnpr_fixtures::MockConfigPresets;
 use pnpr_storage::layout::{
@@ -133,7 +122,6 @@ use ssri::{
     IntegrityOpts,
 };
 use std::{
-    convert::Infallible,
     fs,
     net::{
         Ipv4Addr,

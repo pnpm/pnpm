@@ -18,14 +18,11 @@ mod hosted_backend;
 
 mod records;
 
-use crate::{
-    HostedBackend,
-    layout::{
-        ARCHIVES_DIR,
-        DOCUMENT_FILE,
-        PACKAGES_DIR,
-        package_segments,
-    },
+use crate::layout::{
+    ARCHIVES_DIR,
+    DOCUMENT_FILE,
+    PACKAGES_DIR,
+    package_segments,
 };
 use futures_util::StreamExt;
 use object_store::{
@@ -39,10 +36,7 @@ use object_store::{
     WriteMultipart,
     path::Path as ObjectPath,
 };
-use pnpr_error::{
-    RegistryError,
-    Result,
-};
+use pnpr_error::Result;
 use pnpr_package_name::{
     CanonicalPackageName,
     Ecosystem,

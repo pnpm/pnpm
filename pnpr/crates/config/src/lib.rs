@@ -99,7 +99,6 @@ pub(crate) use storage_config::{
 };
 
 mod access;
-use access::build_admins;
 
 mod artifacts;
 use artifacts::{
@@ -108,37 +107,20 @@ use artifacts::{
 };
 
 mod backend_config;
-use backend_config::build_identity_config;
 
 mod byte_size;
 mod cdn;
 
 mod config_file;
 use config_file::{
-    ArtifactQuotaFile,
     ArtifactsFeatureFile,
-    AuthFile,
-    ConfigFile,
     CorsFile,
-    DefaultRegistryFile,
     FeatureFile,
-    HostedFile,
-    LibsqlFile,
-    LogEntryFile,
     OsvFile,
     PipelineFeatureFile,
-    PublicRouteFile,
-    RegistryFile,
-    SqlBackendFile,
-    StorageAccessFile,
-    UpstreamFile,
 };
 
 mod gc;
-use gc::{
-    GcFile,
-    build_gc_config,
-};
 
 mod graph_document;
 
@@ -147,38 +129,17 @@ mod http_config;
 mod ip_network;
 mod loading;
 mod logging;
-use logging::build_log_config;
 
 mod metrics;
 mod null_default;
 
 mod oci;
-use oci::{
-    OciFile,
-    build_oci_config,
-};
 
 mod package_documents;
-use package_documents::{
-    PackageDocumentsFile,
-    build_package_documents_config,
-};
 mod release_age;
 mod release_records;
-use release_records::{
-    ReleaseRecordsFile,
-    build_release_records_config,
-};
 
 mod registry_graph;
-use registry_graph::{
-    namespace_collision_error,
-    registry_err,
-    resolve_file_registries,
-    validate_artifact_owner_name,
-    validate_namespace,
-    validate_registry_key,
-};
 
 mod s3;
 mod scim;
@@ -188,23 +149,13 @@ mod storage_config;
 mod trusted_proxy_header;
 
 mod upstream;
-use upstream::{
-    Interval,
-    UpstreamAuthFile,
-    UpstreamConfigFile,
-    resolve_upstream_config,
-};
 
 mod validation;
 
 mod web_ui;
-use web_ui::build_ui_config;
 
 use indexmap::IndexMap;
-use object_store::ObjectStore;
-use pnpm_env_replace::EnvVar;
 use pnpr_error::RegistryError;
-use pnpr_policy::PackageRules;
 use pnpr_registry::Registries;
 use serde::{
     Deserialize,

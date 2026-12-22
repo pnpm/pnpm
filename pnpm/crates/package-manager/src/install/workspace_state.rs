@@ -31,7 +31,6 @@ use crate::{
     install_state::last_validated_timestamp,
     workspace_root::configured_or_discovered_workspace_dir,
 };
-use pnpm_catalogs_types::Catalogs;
 use pnpm_config::{
     Config,
     NodeLinker,

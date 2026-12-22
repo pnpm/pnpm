@@ -65,12 +65,8 @@ use std::{
 };
 
 use indexmap::IndexMap;
-use pnpm_network::{
-    UpstreamRouteHook,
-    nerf_dart,
-};
+use pnpm_network::nerf_dart;
 use reqwest::header::HeaderMap;
-use sha2::Digest;
 use wax::{
     Glob,
     Program,

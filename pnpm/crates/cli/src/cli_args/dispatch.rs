@@ -24,9 +24,6 @@ use super::{
         ConfigWarnings,
         warn_shared_workspace_lockfile_outside_workspace,
     },
-    dispatch_install,
-    dispatch_query,
-    dispatch_script,
     install::{
         InstallArgs,
         resolve_bool_override,
@@ -34,7 +31,6 @@ use super::{
     pre_command::Invocation,
     reporter::{
         DefaultReporterSetup,
-        ReporterType,
         configure_color,
         configure_default_reporter,
         configure_max_log_level,
@@ -62,10 +58,7 @@ use configuration::{
 };
 use context::take_preloaded_config;
 use dependency_filters::check_dependency_filters;
-use miette::{
-    Context,
-    IntoDiagnostic,
-};
+use miette::Context;
 use pnpm_config::{
     ColorMode,
     Config,

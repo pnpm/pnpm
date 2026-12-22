@@ -29,36 +29,12 @@ pub(crate) use progress::{
 use super::{
     ArchiveLinks,
     IgnoreEntryFilter,
-    MAX_UNTRUSTED_PREALLOC_BYTES,
-    NetworkError,
-    STREAM_EXTRACT_COMPRESSED_THRESHOLD,
-    STREAM_EXTRACT_DURING_DOWNLOAD_THRESHOLD,
     SharedReportedProgressKeys,
     TarLimits,
     TarballError,
     VerifyChecksumError,
-    allocate_tarball_buffer,
-    body_chunk_channel,
-    content_coding::ContentCoding,
-    extract::{
-        BodyChunkSender,
-        ExtractedResource,
-        StreamedResource,
-    },
-    extract_archive_bytes,
-    extract_resource_stream,
-    extraction_task::spawn_extraction,
-    local_file_tarball_path,
-    open_local_tarball,
-    post_download_semaphore,
-    read_local_tarball_buffer,
-    streaming_extract_semaphore,
 };
 use crate::archive_integrity::ArchiveVerification;
-use futures_util::{
-    Stream,
-    StreamExt,
-};
 use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_lockfile::BinaryArchive;
 use pnpm_network::{
@@ -83,7 +59,6 @@ use ssri::{
     IntegrityOpts,
 };
 use std::{
-    path::Path,
     sync::Arc,
     time::{
         Duration,

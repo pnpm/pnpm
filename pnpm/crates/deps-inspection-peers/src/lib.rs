@@ -411,17 +411,12 @@ impl LinkedDependency<'_> {
 
 mod snapshot;
 mod undeclared;
-use snapshot::{
-    extract_peer_version,
-    satisfies,
-    walk_snapshot,
-};
+use snapshot::walk_snapshot;
 
 #[cfg(test)]
 mod tests;
 
 mod ranges;
-use ranges::intersect_multiple_ranges;
 
 mod render;
 

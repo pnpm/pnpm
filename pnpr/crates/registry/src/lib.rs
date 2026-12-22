@@ -42,7 +42,6 @@ mod package_pattern;
 use package_pattern::{
     reject_shadowed_source,
     validate_namespace,
-    wildcard_shapes,
 };
 
 use indexmap::IndexMap;

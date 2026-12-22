@@ -2,20 +2,12 @@ mod recovery;
 
 use super::{
     ACTIVE_PUBLICATION_EXPIRY,
-    BACKFILLED_SCOPE,
     OwnerAccess,
     PUBLICATION_RENEWAL_INTERVAL,
     PreparedPublication,
-    ScopeMarker,
     SharedArtifactStore,
     SlotClaim,
-    UNIVERSAL_SCOPE,
-    artifact_identity::{
-        artifact_operation_id,
-        scope_marker_path,
-        scope_name,
-        scopes_prefix,
-    },
+    artifact_identity::artifact_operation_id,
     bad_request,
     check_stored_blob_size,
     prepare_publication,
@@ -27,24 +19,17 @@ use super::{
     },
     verify_upload,
 };
-use object_store::ObjectStoreExt;
 use pnpm_shared_artifact_protocol::{
-    ArtifactPayload,
-    CompatibilityScopes,
     MAX_RESOLVE_RESPONSE_SIZE,
     PublishArtifactRequest,
     blob_id,
-    compatibility_scopes,
 };
 use pnpr_error::{
     RegistryError,
     Result,
 };
 use std::{
-    collections::{
-        BTreeMap,
-        BTreeSet,
-    },
+    collections::BTreeMap,
     time::Duration,
 };
 use tokio::time::interval;

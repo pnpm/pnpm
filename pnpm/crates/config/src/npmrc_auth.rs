@@ -294,28 +294,14 @@ mod json;
 
 mod credentials;
 
-use credentials::apply_creds_field;
-
 mod credential_keys;
 use credential_keys::{
-    is_auth_value_key,
-    is_package_scope,
-    parse_token_helper_field,
     parse_url_scoped_env_name,
     split_creds_key,
-    split_ini_creds_key,
-    split_scope_from_uri,
 };
 
 mod tls;
-use tls::{
-    apply_tls_field,
-    expand_inline_pem,
-    load_cafile,
-    parse_bool,
-    resolve_cafile,
-    split_ssl_key,
-};
+use tls::load_cafile;
 
 impl NpmrcTls {
     /// Resolve the TLS + `local-address` slots on `config.tls`.

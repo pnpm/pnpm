@@ -12,7 +12,6 @@ use super::{
     capture::CapturedScript,
     paths::{
         check_ancestors,
-        check_input_directories,
         validate_relative_path,
     },
 };
@@ -22,7 +21,6 @@ use fs_ops::{
     replace_output_file,
 };
 use inputs::HashedFile;
-use miette::IntoDiagnostic;
 use pnpm_config::TaskSettings;
 use pnpm_crypto_hash::{
     create_hex_hash_from_file,

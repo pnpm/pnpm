@@ -1,5 +1,4 @@
 use super::deprecate::{
-    DEPRECATION_ERROR_BODY_LIMIT,
     DeprecateContext,
     DeprecateError,
     fetch_package_meta,
@@ -7,9 +6,7 @@ use super::deprecate::{
     parse_package_spec,
     registry_for_package,
     registry_operation_error,
-    registry_operation_failed,
     registry_write_error,
-    write_error_for_status,
 };
 use crate::cli_args::{
     package_spec::PackageSpec,

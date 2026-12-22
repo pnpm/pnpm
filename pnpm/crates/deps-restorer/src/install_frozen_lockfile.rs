@@ -21,27 +21,15 @@ pub use hoisted::{
 };
 
 mod verification;
-use verification::{
-    ConcurrentVerification,
-    fetch_verified,
-    load_custom_fetcher_session,
-};
 
 mod planning;
 use planning::{
     BuildInputs,
     FetchInputs,
     FrozenInputs,
-    HostDetectionInputs,
-    HostPlan,
     LinkInputs,
     MaterializationPlan,
     SkipSetPlan,
-    detect_host,
-    needs_installability_check,
-    plan_engine_name,
-    seed_skip_set,
-    settle_engine_name,
 };
 
 mod materialization;
@@ -78,7 +66,6 @@ use pnpm_lockfile::{
     LockfileEntries,
 };
 use pnpm_lockfile_verification::VerifyError;
-use pnpm_package_manifest::DependencyGroup;
 use pnpm_reporter::{
     LogEvent,
     LogLevel,

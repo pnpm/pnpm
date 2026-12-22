@@ -42,10 +42,7 @@ use serde_json::{
     Value,
     json,
 };
-use std::{
-    collections::BTreeMap,
-    io::Read,
-};
+use std::collections::BTreeMap;
 
 /// The URL segment under a registry endpoint where the sparse index lives:
 /// `/~<name>/index/config.json`, `/~<name>/index/se/rd/serde`.

@@ -28,27 +28,7 @@ pub(crate) use selection::{
     select_workspace_projects,
 };
 
-use super::{
-    add::AddArgs,
-    dedupe::{
-        self,
-        DedupeArgs,
-    },
-    deploy::DeployArgs,
-    install::{
-        InstallArgs,
-        resolve_bool_override,
-    },
-    package_manager::read_manifest_json,
-    prune::PruneArgs,
-    recursive::{
-        discover_workspace_projects,
-        filtered_projects_dependencies,
-    },
-    remove::RemoveArgs,
-    update::UpdateArgs,
-    update_changeset::UpdateChangesetContext,
-};
+use super::recursive::filtered_projects_dependencies;
 use crate::{
     config_deps,
     state::check_root_project_engine,

@@ -11,16 +11,10 @@ mod codec;
 use super::{
     PackageKey,
     adapter::{
-        self,
         Query,
         Row,
     },
-    cargo_rows::{
-        self,
-        bad_request,
-    },
     commit::{
-        self,
         Commit,
         PackageRow,
         parse_json,

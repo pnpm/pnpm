@@ -10,7 +10,6 @@ pub(crate) use registry::{
     write_error_for_status,
 };
 
-use super::sanitize;
 use clap::Args;
 use derive_more::{
     Display,

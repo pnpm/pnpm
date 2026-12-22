@@ -72,12 +72,6 @@ pub use structured_validation::{
 
 use crate::{
     Config,
-    api::{
-        EnvVar,
-        GetCurrentDir,
-        GetHomeDir,
-        LinkProbe,
-    },
     config_types::is_config_file_key,
     known_settings::{
         annotate_unknown_setting,
@@ -92,14 +86,6 @@ use crate::{
         is_refused_by_a_project_manifest,
         where_refused_key_belongs,
     },
-};
-use miette::Diagnostic;
-use package_configs::PackageConfigsSetting;
-use pnpm_network::redact_and_sanitize;
-use registries::RegistryEntry;
-use serde::{
-    Deserialize,
-    Deserializer,
 };
 use std::{
     collections::{
@@ -505,22 +491,8 @@ mod permissions;
 mod workspace_scope;
 
 mod env;
-use env::expand_home_prefix;
 
 mod environment_values;
-use environment_values::{
-    DocumentPlaceholders,
-    Placeholder,
-    UnresolvedPlaceholders,
-    document_placeholders,
-    has_env_placeholder,
-    no_proxy_scalar,
-    substitute_json_string,
-    substitute_optional_inner_string,
-    substitute_optional_string,
-    substitute_optional_string_map,
-    substitute_registry_entries,
-};
 
 mod apply;
 
@@ -543,8 +515,3 @@ mod readable;
 mod error;
 
 mod credentials;
-use credentials::{
-    redact_registry_url,
-    registry_url_has_userinfo,
-};
-use pnpm_env_replace::SystemEnv;

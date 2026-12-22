@@ -23,19 +23,10 @@ use super::{
     AuditReport,
     FixContext,
     ReleaseAgeExclusions,
-    advisories::{
-        severity_name,
-        severity_number,
-    },
-    blue,
-    color_severity,
-    green,
+    advisories::severity_number,
     normalize_ghsa_id,
-    package_semver,
-    red,
     satisfies_including_prerelease,
 };
-use crate::state::State;
 use dialoguer::MultiSelect;
 use jiff::Timestamp;
 use miette::IntoDiagnostic;
@@ -47,32 +38,19 @@ use pnpm_config::{
     AuditLevel as ConfigAuditLevel,
     Config,
 };
-use pnpm_lockfile::Lockfile;
 use pnpm_network::{
     encode_package_name,
     normalize_registry_url,
     redact_url_credentials,
     send_with_retry,
 };
-use pnpm_package_manager::{
-    ResolutionObserver,
-    Update,
-};
-use pnpm_package_manifest::DependencyGroup;
 use pnpm_registry::RangeSpecStyle;
-use pnpm_reporter::Reporter;
-use pnpm_resolving_resolver_base::{
-    PackageVersionGuard,
-    parse_packument_timestamp,
-};
+use pnpm_resolving_resolver_base::parse_packument_timestamp;
 use serde::Deserialize;
-use std::{
-    collections::{
-        BTreeMap,
-        HashMap,
-        HashSet,
-    },
-    sync::Arc,
+use std::collections::{
+    BTreeMap,
+    HashMap,
+    HashSet,
 };
 use update::advisory_choices;
 

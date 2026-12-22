@@ -121,16 +121,12 @@ use pnpm_lockfile_verification::{
     VerifyLockfileResolutionsOptions,
     verify_lockfile_resolutions,
 };
-use pnpm_modules_yaml::{
-    Clock,
-    IncludedDependencies,
-};
+use pnpm_modules_yaml::IncludedDependencies;
 use pnpm_network::ThrottledClient;
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
 };
-use pnpm_reporter::Reporter;
 use pnpm_resolving_npm_resolver::InMemoryPackageMetaCache;
 use pnpm_resolving_resolver_base::ResolutionVerifier;
 use pnpm_tarball::MemCache;

@@ -16,13 +16,6 @@ use candidates::{
     importer_outdated,
 };
 use node_semver::Version;
-use pnpm_catalogs_protocol_parser::parse_catalog_protocol as dereference_catalog_protocol;
-use pnpm_catalogs_resolver::{
-    CatalogAnchor,
-    CatalogResolutionResult,
-    WantedDependency as CatalogWantedDependency,
-    resolve_from_catalog,
-};
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config::{
     Config,
@@ -47,17 +40,10 @@ use pnpm_package_manifest::{
 };
 use pnpm_resolving_default_resolver::DefaultResolver;
 use pnpm_resolving_npm_resolver::TrustEvidence;
-use pnpm_resolving_resolver_base::{
-    LatestQuery,
-    ResolveOptions,
-    WantedDependency as ResolverWantedDependency,
-};
+use pnpm_resolving_resolver_base::ResolveOptions;
 use std::{
     borrow::Cow,
-    collections::{
-        HashMap,
-        HashSet,
-    },
+    collections::HashSet,
     sync::Arc,
 };
 

@@ -58,8 +58,6 @@ use std::{
 };
 use versions::{
     find_current,
-    parse_comment_version,
-    replaces_comment_version,
     repo_versions,
 };
 use workflow::discover;

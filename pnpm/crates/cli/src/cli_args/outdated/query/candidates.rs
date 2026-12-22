@@ -3,7 +3,6 @@ pub(crate) use versions::current_versions_from_importer;
 use super::{
     Declaration,
     ImporterOutdated,
-    OutdatedDisplayVersions,
     OutdatedMetadata,
     OutdatedPackage,
     OutdatedQuery,

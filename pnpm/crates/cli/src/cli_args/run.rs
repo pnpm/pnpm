@@ -38,14 +38,8 @@ use execution::{
 };
 use filter_hint::filter_placement_hint;
 
-use listing::{
-    render_project_commands,
-    throw_or_filter_hidden_scripts,
-};
-use miette::{
-    Diagnostic,
-    IntoDiagnostic,
-};
+use listing::render_project_commands;
+use miette::Diagnostic;
 use pnpm_config::Config;
 use pnpm_executor::{
     ProcessTracker,

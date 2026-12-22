@@ -19,11 +19,9 @@ pub(crate) use tar_zst::read_tar_zst;
 use super::{
     ArchiveStoreProjection,
     IgnoreEntryFilter,
-    NetworkError,
     STREAM_ENTRY_BUFFER_MAX,
     TarLimits,
     TarballError,
-    allocate_tarball_buffer,
     checked_now,
     post_download_semaphore,
 };

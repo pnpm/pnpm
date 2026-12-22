@@ -121,14 +121,7 @@ use priority_semaphore::{
     Permit,
     PrioritySemaphore,
 };
-use proxy::{
-    NoProxyMatcher,
-    parse_proxy_url,
-    strip_userinfo,
-};
-use registry_limit::RegistryLimits;
-#[cfg(not(target_family = "wasm"))]
-use reqwest::dns::Addrs;
+use proxy::NoProxyMatcher;
 use reqwest::{
     Client,
     dns::{
@@ -702,31 +695,15 @@ impl Default for ThrottledClient {
 mod certificates;
 #[cfg(target_vendor = "apple")]
 use certificates::is_platform_verifier_available;
-use certificates::{
-    AppliedTls,
-    TrustRoots,
-    apply_tls,
-    load_node_extra_ca_certs,
-    merge_tls,
-};
 
 mod client_set;
-use client_set::{
-    ClientPair,
-    ClientSet,
-    OwnedClientInputs,
-};
+use client_set::ClientSet;
 
 mod client_builder;
 use client_builder::{
     CappedDnsResolver,
-    ClientBuildInputs,
     ClientVariant,
-    build_client_with_root_fallback,
-    configured_proxy,
-    is_redirect_status,
 };
-use redirect_guard::MAX_REDIRECT_HOPS;
 
 mod requests;
 

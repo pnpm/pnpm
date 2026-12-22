@@ -6,7 +6,6 @@ use super::{
     config_for,
     enable_osv,
     hosted_with_access,
-    router_config,
 };
 use axum::{
     body::Body,
@@ -17,9 +16,6 @@ use axum::{
     },
 };
 use pnpr::{
-    Config,
-    Ecosystem,
-    PackagePattern,
     Registries,
     Registry,
     router,

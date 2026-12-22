@@ -1,28 +1,14 @@
 use super::{
-    LockedPackageRegistry,
-    MAX_PATHS_PER_FINDING,
     advisories::filter_ignored_advisories,
     fix::{
         PackumentPublishInfo,
         PublishInfoLookup,
         VulnerabilityGuard,
-        filter_advisories_for_fix,
-        format_fix_with_update_output,
-        minimum_release_age_excludes,
-        override_fix_summary,
-        overrides::{
-            ExistingOverrideFixes,
-            create_overrides,
-            fix_existing_overrides,
-        },
-        prune_subsumed_advisories,
+        overrides::create_overrides,
     },
-    locked_package_registries,
     paths::{
         AuditPathIndex,
         PathInfo,
-        build_audit_path_index,
-        package_version,
     },
     render::{
         render_json_report,
@@ -47,19 +33,10 @@ use super::{
     },
     version_ranges::{
         infer_patched_versions,
-        is_range_subset,
-        patched_range_for_style,
         satisfies_safe,
     },
 };
-use crate::cli_args::audit::fix::update::{
-    InstalledPackages,
-    advisory_choices,
-    classify_for_update,
-    report_fixed_remaining,
-};
 use jiff::Timestamp;
-use node_semver::Range;
 use pnpm_config::{
     AuditLevel as ConfigAuditLevel,
     Config,

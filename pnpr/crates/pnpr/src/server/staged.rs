@@ -31,7 +31,6 @@ use list_query::{
 mod approval;
 use super::{
     AppState,
-    JsonObject,
     TargetRegistry,
     authentication::{
         Action,
@@ -45,11 +44,8 @@ use super::{
     parse_json_body,
     private_no_cache,
     publishing::{
-        ValidatedPublish,
         check_body_name,
-        cleanup_tmp_slots,
         single_publish_notes,
-        stage_publish,
         validate_publish_doc,
         validate_staged_publish_name,
     },

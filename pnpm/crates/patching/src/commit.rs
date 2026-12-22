@@ -29,12 +29,10 @@ use std::{
 mod ds_store;
 #[cfg(not(target_family = "wasm"))]
 use ds_store::remove_ds_store_diff_blocks;
-#[cfg(any(target_family = "wasm", test))]
-mod diff_wasm;
-#[cfg(any(target_family = "wasm", test))]
-use diff_wasm::diff_folders_in_process;
 #[cfg(not(target_family = "wasm"))]
 mod diff_output;
+#[cfg(any(target_family = "wasm", test))]
+mod diff_wasm;
 #[cfg(not(target_family = "wasm"))]
 use diff_output::DiffTempFile;
 

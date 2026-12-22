@@ -131,7 +131,6 @@ use serde_json::{
     Map,
     Value,
 };
-use sha2::Digest;
 
 /// Mirror directory for the **abbreviated** metadata cache.
 pub const ABBREVIATED_META_DIR: &str = "v12/metadata";

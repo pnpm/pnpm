@@ -16,22 +16,17 @@ use super::{
         package_reads::RegistrySource,
         resolve_write_target,
     },
-    cleanup_tmp_slots,
     manifest::{
         check_publishable_versions,
         parse_hosted_packument,
         prepare_staged_document,
         record_publisher,
         restore_submitted_tgz_integrities,
-        serialize_staged_document,
     },
-    provenance,
-    release_records,
     tombstones::{
         check_publish_tombstone,
         check_staged_tombstone,
     },
-    verification::verify_published_manifests,
 };
 use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
@@ -55,10 +50,7 @@ use pnpr_storage::{
 };
 use serde_json::Value;
 use ssri::Integrity;
-use std::collections::{
-    BTreeMap,
-    HashSet,
-};
+use std::collections::BTreeMap;
 
 mod preparation;
 mod slot_writes;

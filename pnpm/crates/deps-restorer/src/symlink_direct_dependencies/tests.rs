@@ -1,9 +1,6 @@
 mod importer_paths;
 
-use super::{
-    SymlinkDirectDependencies,
-    SymlinkDirectDependenciesError,
-};
+use super::SymlinkDirectDependencies;
 use crate::SkippedSnapshots;
 use pnpm_cmd_shim::LinkBinsOptions;
 use pnpm_config::Config;

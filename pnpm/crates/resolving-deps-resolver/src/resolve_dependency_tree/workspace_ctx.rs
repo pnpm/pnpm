@@ -60,10 +60,6 @@ use rustc_hash::{
 };
 use std::{
     collections::BTreeMap,
-    hash::{
-        Hash,
-        Hasher,
-    },
     sync::{
         Arc,
         Mutex,

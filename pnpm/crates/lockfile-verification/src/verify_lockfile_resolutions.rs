@@ -43,7 +43,6 @@ use std::{
     sync::Arc,
 };
 
-use futures_util::StreamExt;
 use pnpm_lockfile::{
     Lockfile,
     PkgName,

@@ -28,10 +28,6 @@ use rusqlite::{
 };
 use std::{
     io,
-    path::{
-        Path,
-        PathBuf,
-    },
     sync::Arc,
     time::{
         Duration,

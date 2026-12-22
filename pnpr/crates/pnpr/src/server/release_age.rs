@@ -55,10 +55,6 @@ use super::{
     osv_filtering::version_is_vulnerable,
     package_reads::RegistrySource,
     request_access::upstream_cache_namespace,
-    upstream_packuments::{
-        load_upstream_packument,
-        lock_upstream_package,
-    },
 };
 use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;

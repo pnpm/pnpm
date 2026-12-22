@@ -5,7 +5,6 @@ use super::{
     super::paths::{
         check_ancestors,
         check_input_directories,
-        validate_relative_path,
     },
     InputsUnavailable,
     OutputGlobs,
@@ -29,27 +28,17 @@ use pnpm_crypto_hash::{
     create_hex_hash_bytes,
     create_hex_hash_from_file,
 };
-use pnpm_lockfile::{
-    Lockfile,
-    WantedLockfileSelection,
-};
 use pnpm_workspace_task_scheduler::TaskNode;
 use std::{
     env,
     fs,
     io,
-    path::{
-        Path,
-        PathBuf,
-    },
+    path::Path,
     sync::Arc,
 };
 use wax::{
     Program,
-    walk::{
-        EntryResidue,
-        FileIterator,
-    },
+    walk::EntryResidue,
 };
 
 #[derive(Debug, Clone)]

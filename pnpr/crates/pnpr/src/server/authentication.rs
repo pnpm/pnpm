@@ -51,7 +51,6 @@ use super::{
     AppState,
     PeerAddr,
     oidc::WorkloadScope,
-    package_reads::RegistrySource,
     request_access::single_authorization_header,
     restrictions::check_token_restrictions,
 };

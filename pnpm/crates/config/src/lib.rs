@@ -221,18 +221,7 @@ mod store_path;
 mod windows_path_env;
 mod workspace_yaml;
 
-use crate::{
-    defaults::{
-        default_hoist_pattern,
-        default_public_hoist_pattern,
-    },
-    npmrc_auth::NpmrcAuth,
-};
-use pipe_trait::Pipe;
-use serde::{
-    Deserialize,
-    Serialize,
-};
+use crate::npmrc_auth::NpmrcAuth;
 use smart_default::SmartDefault;
 use std::{
     collections::BTreeMap,
@@ -500,11 +489,6 @@ mod auth_sources;
 
 mod macos_backup;
 mod settings;
-
-use auth_sources::{
-    AuthSources,
-    note_declared_registries,
-};
 
 #[cfg(not(target_family = "wasm"))]
 pub use home::home_dir;

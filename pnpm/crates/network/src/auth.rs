@@ -694,7 +694,6 @@ mod tests;
 mod redaction;
 
 mod url;
-use url::ParsedUrl;
 
 mod lookup;
 mod transport;

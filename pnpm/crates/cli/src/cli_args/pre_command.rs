@@ -31,35 +31,20 @@ pub(crate) use pin::{
 mod system_runtime_version;
 
 use super::{
-    cli_command::{
-        CliCommand,
-        CliNetworkArgs,
-    },
     package_manager::{
-        PACKAGE_MANAGER_SWITCH_ENV_VARS,
         PackageManagerToSync,
         PinRoots,
         WantedPackageManager,
-        package_manager_to_sync_for_version,
         read_root_manifest,
-        should_persist_package_manager_lockfile,
         version_satisfies,
         wanted_package_manager,
     },
     reporter::{
-        ReporterFlags,
         ReporterType,
         reporter_emit,
     },
     sanitize::sanitize_inline,
-    self_update::install_pnpm::{
-        assert_release_is_installable,
-        pnpm_package_to_install,
-    },
-    with::{
-        PackageManagerCheck,
-        spawn_pnpm,
-    },
+    self_update::install_pnpm::assert_release_is_installable,
 };
 use crate::{
     cli_args::config_warnings::emit_config_warning,

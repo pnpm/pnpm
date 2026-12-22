@@ -2,8 +2,6 @@ pub(super) use packages::LinkedPackages;
 
 use super::{
     BadPeerIssue,
-    LinkedDependency,
-    LinkedLockfileLoader,
     MissingPeerIssue,
     ParentPkg,
     PeerIssues,

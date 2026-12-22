@@ -104,14 +104,12 @@ pub use truthiness::is_truthy;
 
 use std::{
     fmt,
-    io::Write,
     path::{
         Path,
         PathBuf,
     },
 };
 
-use blank_lines::BlankLines;
 use serde::{
     Deserialize,
     Serialize,

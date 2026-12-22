@@ -6,7 +6,6 @@ mod refresh;
 use super::{
     NodeOutput,
     PeerWalkMode,
-    RootWalk,
     Walker,
 };
 use crate::{

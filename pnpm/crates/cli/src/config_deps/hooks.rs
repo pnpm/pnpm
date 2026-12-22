@@ -5,7 +5,6 @@ pub use self::{
 
 use self::apply::apply_hook_delta;
 use super::install_config_deps;
-use crate::config_overrides::apply_store_dir_override;
 use miette::{
     IntoDiagnostic,
     Result,
@@ -14,12 +13,8 @@ use miette::{
 use pnpm_catalogs_config::get_catalogs_from_workspace_manifest;
 use pnpm_config::{
     Config,
-    Host,
     TrustedSettings,
     WorkspaceSettings,
-    default_state_dir,
-    known_settings::is_known_setting_key,
-    resolve_configured_state_dir,
 };
 use pnpm_hooks::{
     HookContext,
@@ -39,10 +34,7 @@ use pnpm_reporter::{
 };
 use serde_json::Value;
 use std::{
-    collections::{
-        BTreeMap,
-        HashMap,
-    },
+    collections::BTreeMap,
     path::{
         Path,
         PathBuf,

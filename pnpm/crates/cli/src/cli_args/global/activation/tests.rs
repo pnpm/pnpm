@@ -1,14 +1,7 @@
 use super::{
-    super::{
-        remove::{
-            GlobalPackageBinSnapshot,
-            cleanup_replaced_global_installs,
-            snapshot_global_package,
-        },
-        shims::{
-            plan_replaced_global_bins,
-            restore_virtual_shims,
-        },
+    super::remove::{
+        GlobalPackageBinSnapshot,
+        snapshot_global_package,
     },
     ActivationBinSets,
     FsArtifactProbe,
@@ -16,35 +9,12 @@ use super::{
     FsSwapHashLink,
     activate_global_install_with_extra_bin_names,
     hash_linked_packages,
-    replace_global_bin_slots,
-    slots::{
-        SavedBinSlot,
-        restore_bin_slots,
-    },
+    slots::SavedBinSlot,
 };
-use crate::{
-    cli_args::{
-        global::{
-            activation::slots::{
-                BinSlotKind,
-                directory_symlink_slots,
-                needs_directory_symlink_removal,
-            },
-            remove::{
-                GlobalInstallCleanup,
-                GlobalRemovalTransaction,
-                remove_global_install_entries,
-            },
-        },
-        shim::{
-            record_virtual_shim_state,
-            virtual_shim_owner,
-        },
-    },
-    shim_dispatch::{
-        ShimTarget,
-        install_native_shim,
-    },
+use crate::cli_args::global::activation::slots::{
+    BinSlotKind,
+    directory_symlink_slots,
+    needs_directory_symlink_removal,
 };
 use miette::IntoDiagnostic;
 use pnpm_cmd_shim::{
@@ -59,11 +29,9 @@ use pnpm_cmd_shim::{
     PackageBinSource,
     link_bins_of_packages_with_excludes,
 };
-use pnpm_config::GlobalShims;
 use pnpm_fs::{
     force_symlink_dir,
     read_symlink_dir,
-    remove_symlink_dir,
 };
 use pnpm_global::GlobalPackageInfo;
 use serde_json::json;

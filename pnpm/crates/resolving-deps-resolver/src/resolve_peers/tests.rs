@@ -16,22 +16,16 @@ mod tarball_peers;
 mod snapshot_budget;
 
 use super::{
-    ImporterPeerInput,
     ResolvePeersOptions,
     ResolvePeersResult,
-    WorkspacePeerSettings,
-    context::peer_id_pair,
     resolve_peers,
-    resolve_peers_workspace,
     test_support::{
         add_lazy_direct_dep,
         child_edge,
-        linked_package,
         package,
         package_with_peer_dependencies,
         resolve_result,
         tree_node,
-        walker_for_tests,
     },
 };
 use crate::{
@@ -39,14 +33,9 @@ use crate::{
     resolved_tree::{
         DirectDep,
         ResolvedTree,
-        TreeChildren,
     },
 };
-use pnpm_deps_path::{
-    DepPath,
-    PeerId,
-};
-use pnpm_resolving_resolver_base::PkgResolutionId;
+use pnpm_deps_path::DepPath;
 use rustc_hash::{
     FxHashMap as HashMap,
     FxHashSet as HashSet,

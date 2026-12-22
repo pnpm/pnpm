@@ -7,9 +7,7 @@ use super::{
     BlobWrite,
     CachedDocument,
     DocumentStamp,
-    Ecosystem,
     Storage,
-    local_store::Store,
     write_atomic,
 };
 use pnpr_error::{
@@ -19,10 +17,6 @@ use pnpr_error::{
 use pnpr_package_name::CanonicalPackageName;
 use std::{
     io::ErrorKind,
-    path::{
-        Path,
-        PathBuf,
-    },
     time::{
         Duration,
         SystemTime,

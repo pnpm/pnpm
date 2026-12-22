@@ -14,7 +14,6 @@
 use super::{
     bold,
     red,
-    sanitize_response_body,
 };
 use owo_colors::{
     OwoColorize,

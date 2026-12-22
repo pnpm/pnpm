@@ -11,12 +11,9 @@ pub use registry::StageRegistryError;
 mod approve;
 mod summarize_tarball;
 
-use super::{
-    publish::{
-        PublishArgs,
-        PublishFlags,
-    },
-    sanitize::body_display_string,
+use super::publish::{
+    PublishArgs,
+    PublishFlags,
 };
 use crate::cli_args::registry_client::{
     build_registry_client,

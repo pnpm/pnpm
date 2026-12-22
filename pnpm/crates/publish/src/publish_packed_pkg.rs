@@ -30,16 +30,7 @@ use pnpm_network::{
     escaped_package_name,
 };
 use pnpm_network_web_auth::{
-    Clock as WebAuthClock,
-    EnterKeyListener,
     Host as WebAuthHost,
-    OpenUrl,
-    OtpError,
-    PromptOtp,
-    Sleep,
-    StdinIsTty,
-    StdoutIsTty,
-    WebAuthFetch,
     WithOtpError,
 };
 use pnpm_reporter::Reporter;

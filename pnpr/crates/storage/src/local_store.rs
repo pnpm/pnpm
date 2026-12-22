@@ -6,32 +6,16 @@ use super::{
     DocumentStamp,
     DocumentWrite,
     Ecosystem,
-    GetRange,
-    HostedBackend,
-    HostedDocumentForUpdate,
-    HostedDocumentVersion,
-    RangedBlob,
-    StoredArchive,
     atomic_write::create_tmp_file,
     layout::{
-        ARCHIVES_DIR,
         BLOBS_DIR,
         DOCUMENT_FILE,
         PACKAGES_DIR,
         blob_segment,
         package_segments,
     },
-    streaming,
-    unique_tmp_path,
     write_atomic,
     write_atomic_new,
-};
-use async_trait::async_trait;
-use axum::body::Body;
-use futures_util::{
-    StreamExt,
-    stream,
-    stream::BoxStream,
 };
 use pnpr_error::{
     RegistryError,
@@ -39,10 +23,7 @@ use pnpr_error::{
 };
 use pnpr_package_name::CanonicalPackageName;
 use std::{
-    io::{
-        ErrorKind,
-        SeekFrom,
-    },
+    io::ErrorKind,
     path::{
         Path,
         PathBuf,
@@ -53,13 +34,7 @@ use std::{
         SystemTime,
     },
 };
-use tokio::{
-    fs,
-    io::{
-        AsyncReadExt,
-        AsyncSeekExt,
-    },
-};
+use tokio::fs;
 
 /// One on-disk store rooted at a single directory, laid out as
 /// [`crate::layout`] describes.

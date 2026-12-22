@@ -2,8 +2,6 @@ pub(super) use glob::collect_glob_manifests;
 
 use super::{
     FindWorkspaceProjectsError,
-    MergePatterns,
-    WorkspacePattern,
     managed::is_under_ignored_directory,
     negations::{
         is_negated_directory,
@@ -11,7 +9,6 @@ use super::{
     },
 };
 use crate::project_manifest::PROJECT_MANIFEST_BASENAMES;
-use ancestors::AncestorStack;
 use glob::WalkContext;
 use std::{
     collections::BTreeSet,

@@ -15,7 +15,6 @@ use super::{
     SwitchProcessState,
     SwitchSource,
     SwitchTarget,
-    apply_cli_layers,
     load_config::{
         ConfigLoad,
         load_pre_command_config,

@@ -36,7 +36,6 @@ use pnpm_package_manifest::parse_manifest_bytes;
 use super::{
     DependencyNode,
     TreeNodeId,
-    dep_types::detect_dep_types,
     get_tree::{
         GetTreeOptions,
         MaterializationCache,

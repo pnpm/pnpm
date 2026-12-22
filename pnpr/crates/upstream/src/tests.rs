@@ -8,31 +8,15 @@ mod circuit_breaker;
 
 mod metadata_requests;
 
-use super::{
-    CacheValidators,
-    FetchOutcome,
-    PackumentFetch,
-    Upstream,
-    abbreviate_packument,
-    circuit_breaker::CircuitBreaker,
-    extract_upstream_revision_integrity,
-    extract_version_manifest,
-    http::UPSTREAM_ERROR_BODY_LIMIT,
-    rewrite_tarball_urls,
-    rewrite_upstream_tarball_urls,
-    tarball_basename,
-};
+use super::Upstream;
 use jiff::Timestamp;
-use pnpm_lockfile::TarballRevision;
 use pnpr_config::UpstreamConfig;
 use pnpr_error::RegistryError;
-use pnpr_package_name::CanonicalPackageName;
 use reqwest::header::{
     AUTHORIZATION,
     HeaderMap,
     HeaderValue,
 };
-use serde_json::json;
 use std::time::Duration;
 use tokio::{
     io::{

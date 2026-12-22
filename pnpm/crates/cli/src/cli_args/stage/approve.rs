@@ -15,12 +15,10 @@ use super::{
     registry::{
         StageContext,
         fetch_stage_items,
-        fetch_stage_tarball,
         stage_endpoint_url,
         stage_json_request,
         stage_request_in_session,
     },
-    summarize_tarball::read_tarball_manifest,
 };
 use crate::cli_args::sanitize::sanitize_inline;
 #[cfg(target_family = "wasm")]

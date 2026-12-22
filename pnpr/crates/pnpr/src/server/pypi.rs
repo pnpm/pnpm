@@ -30,19 +30,12 @@ mod publication;
 use super::{
     AppState,
     TargetRegistry,
-    authentication::{
-        Action,
-        AuthedCaller,
-        Ownership,
-        authorize_package,
-        authorize_with_ownership,
-    },
+    authentication::AuthedCaller,
     documents::{
         lookup_in_hosted_document,
         read_hosted_document,
     },
     ecosystem::{
-        UpstreamCacheSubtree,
         UpstreamDocument,
         addressed_registry,
         caller_scoped,
@@ -53,7 +46,6 @@ use super::{
         registry_endpoint,
         serve_hosted_blob,
         serve_upstream_artifact,
-        sha256_hex,
         sha256_integrity,
         upstream_for,
     },
@@ -66,11 +58,6 @@ use super::{
         resolve_ecosystem_source,
     },
     private_no_cache,
-    publishing::{
-        PublishTarget,
-        StagedPublish,
-        resolve_publish_target_for,
-    },
 };
 use axum::{
     Router,

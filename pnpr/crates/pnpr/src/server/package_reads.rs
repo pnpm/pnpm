@@ -9,15 +9,10 @@ use super::{
     ecosystem::{
         addressed_registry,
         caller_scoped,
-        caller_scoped_record,
         registry_endpoint,
     },
     not_found,
-    osv_filtering::{
-        ensure_osv_allowed,
-        is_osv_vulnerable_packument_version,
-        resolve_version_or_tag,
-    },
+    osv_filtering::ensure_osv_allowed,
     package_responses::{
         PackumentRequest,
         packument_response,
@@ -31,13 +26,8 @@ use super::{
         DistView,
         dist_view,
         is_tar_registry,
-        tar_integrities_of,
     },
-    upstream_packuments::{
-        read_source_packument,
-        reload_source_packument_lacking_version,
-        serve_packument_via_upstream,
-    },
+    upstream_packuments::serve_packument_via_upstream,
     upstream_tarballs::serve_tarball_via_upstream,
 };
 use axum::{
@@ -55,11 +45,6 @@ use pnpr_registry::{
     Ecosystem,
     Resolved,
 };
-use pnpr_upstream::{
-    extract_upstream_version_manifest,
-    extract_version_manifest,
-};
-use serde_json::Value;
 
 mod version_documents;
 

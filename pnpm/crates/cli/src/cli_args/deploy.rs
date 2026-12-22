@@ -18,7 +18,6 @@ use install::{
 };
 use legacy_source::LegacyDeploySource;
 use lockfile::{
-    ConvertCtx,
     DeployFiles,
     create_deploy_files,
     load_deploy_lockfile,
@@ -40,11 +39,6 @@ use pnpm_workspace::{
     Project,
     importer_id_from_root_dir,
 };
-use resolution::{
-    convert_package_key,
-    convert_package_metadata,
-    create_file_url_key,
-};
 use serde_json::Value;
 use std::{
     collections::HashMap,
@@ -63,7 +57,6 @@ use target::{
     validate_deploy_target,
     write_deploy_files,
 };
-use workspace_manifest::DeployWorkspaceSettings;
 use workspace_project_builds::NamedProjectRoot;
 
 #[derive(Debug, Args)]

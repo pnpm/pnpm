@@ -42,32 +42,15 @@ pub(crate) use workspace_pick::{
 
 mod release_policy;
 mod resolution_result;
-use release_policy::latest_allowed_by_policy;
-use resolution_result::{
-    calculated_specifier,
-    is_not_found_error,
-    registry_response_status,
-    trust_check_for_pick,
-};
 
 mod package_revision;
-use package_revision::{
-    select_package_revision,
-    tarball_revision,
-};
 
 mod guarded_pick;
 
 mod workspace_pick;
-use workspace_pick::{
-    resolve_workspace_protocol,
-    wanted_spec,
-    workspace_packages_active,
-    workspace_shadow_pick,
-};
+use workspace_pick::resolve_workspace_protocol;
 
 mod store_peek;
-use store_peek::fast_path_pick;
 
 mod registry_dependency;
 use crate::{
@@ -105,7 +88,6 @@ use pnpm_resolving_resolver_base::{
     UpdateBehavior,
     WantedDependency,
 };
-use registry_dependency::ResolvedRegistry;
 use std::{
     collections::{
         BTreeMap,

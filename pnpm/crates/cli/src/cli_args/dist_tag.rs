@@ -5,7 +5,6 @@ mod tests;
 use super::{
     package_spec::PackageSpec,
     registry_client::OtpHost,
-    sanitize,
 };
 use clap::Args;
 use derive_more::{

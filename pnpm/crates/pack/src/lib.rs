@@ -80,7 +80,6 @@ use pnpm_fs_packlist::{
     packlist_with_sources,
     root_bundle_dep_names,
 };
-use pnpm_hooks::PnpmfileHooks;
 use pnpm_package_manifest::{
     PackageManifestError,
     project_manifest_path,
@@ -550,7 +549,6 @@ mod lifecycle;
 use lifecycle::apply_before_packing;
 
 mod node_linker;
-use node_linker::prevent_bundled_dependencies_with_pnp;
 
 impl PackManifestOptions {
     pub(crate) async fn export<Reporter: self::Reporter>(

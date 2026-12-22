@@ -2,9 +2,7 @@ use crate::_utils;
 
 use _utils::{
     append_workspace_yaml_key,
-    bravo_dep_mature_up_to_1_0_1_minimum_release_age,
     read_current_lockfile,
-    set_minimum_release_age,
 };
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;

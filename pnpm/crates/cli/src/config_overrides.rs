@@ -14,10 +14,6 @@ use pnpm_network::normalize_registry_url;
 use pnpm_config::{
     CliLayer,
     ColorMode,
-    EnvVar,
-    GetCurrentDir,
-    GetHomeDir,
-    LinkProbe,
     LinkWorkspacePackages,
     NodeLinkerSetting,
     PackageImportMethod,

@@ -75,7 +75,6 @@ use modules_dirs::{
 
 use std::{
     collections::HashSet,
-    io::Read,
     path::{
         Path,
         PathBuf,

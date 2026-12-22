@@ -109,7 +109,6 @@ mod zip_archive;
 
 use std::{
     collections::BTreeMap,
-    io::Read,
     path::Path,
     sync::{
         Arc,
@@ -121,7 +120,6 @@ use dashmap::DashSet;
 use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_package_manifest::PackageBin;
 use pnpm_reporter::Reporter;
-use rayon::prelude::*;
 use ssri::Integrity;
 use tokio::sync::{
     RwLock,

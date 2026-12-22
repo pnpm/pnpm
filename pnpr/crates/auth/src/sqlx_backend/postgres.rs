@@ -5,7 +5,6 @@ use super::{
         PasswordChange,
         TokenRecord,
         UserRemoval,
-        account::decode_sql_account_state,
         token_store::unix_millis,
         validation::token_timestamp_to_sql,
         with_auth_timeout,

@@ -11,7 +11,6 @@ use super::{
 use indexmap::IndexSet;
 use pnpm_config::Config;
 use pnpm_lockfile::{
-    ImporterDepVersion,
     Lockfile,
     PackageKey,
     PeerSatisfactionEdges,

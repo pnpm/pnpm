@@ -35,16 +35,12 @@ use pnpm_reporter::{
 };
 use serde_json::Value;
 
-use pnpm_config::standalone_install_command;
 use pnpm_matcher::{
     Matcher,
     create_matcher,
 };
 
-use self::approvals::{
-    PendingApprovals,
-    pending_approval_packages,
-};
+use self::approvals::PendingApprovals;
 use crate::{
     MaxLogLevel,
     SummaryScope,
@@ -478,23 +474,13 @@ mod summary;
 mod checks;
 
 mod engine_ranges;
-use checks::{
-    ChecksState,
-    RESOLUTION_SKIPPED,
-};
+use checks::ChecksState;
 
 mod workspace_summary;
 use workspace_summary::WorkspaceSummary;
 
 mod manifest_diff;
-use manifest_diff::{
-    added_diff,
-    diff_key,
-    manifest_dep_versions,
-    record_missing,
-    remove_optional_from_prod,
-    removed_diff,
-};
+use manifest_diff::diff_key;
 
 mod lifecycle;
 
@@ -503,11 +489,6 @@ mod approvals;
 mod notices;
 
 mod update_check;
-use update_check::{
-    detect_install_source,
-    is_strictly_newer,
-    update_command,
-};
 
 mod frame;
 use frame::{
@@ -517,7 +498,6 @@ use frame::{
 };
 
 mod paths;
-use paths::normalized_prefix;
 
 impl DisplayState {
     fn finish(&mut self, append_only: bool) -> Output {

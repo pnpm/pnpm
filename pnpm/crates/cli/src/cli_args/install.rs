@@ -52,7 +52,6 @@ use pnpm_package_manager::{
 use pnpm_package_manifest::DependencyGroup;
 use pnpm_reporter::Reporter;
 use pnpr_config_validation::DryRunIncompatibleWithPnpr;
-use pnpr_request::PnprBenchmarkRegistryOverride;
 use pnpr_resolution::install_via_pnpr_inner;
 
 /// `--node-linker` value parser. CLI mirror of

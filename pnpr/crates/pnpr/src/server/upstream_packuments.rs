@@ -23,7 +23,6 @@ use super::{
         Action,
         authorize,
     },
-    not_found,
     package_reads::{
         HostedGate,
         RegistrySource,
@@ -32,12 +31,9 @@ use super::{
         hosted_read_namespace,
         resolve_registry_source,
     },
-    package_responses::{
-        packument_response,
-        processing::admission::{
-            DocumentSource,
-            SourceAdmission,
-        },
+    package_responses::processing::admission::{
+        DocumentSource,
+        SourceAdmission,
     },
     release_age::{
         filter_source_packument,
@@ -47,21 +43,15 @@ use super::{
         authorized_upstream,
         upstream_cache_namespace,
     },
-    tar_registry::DistView,
     timed,
 };
-use axum::{
-    body::Bytes,
-    http::HeaderMap,
-    response::Response,
-};
+use axum::body::Bytes;
 use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_policy::Identity;
 use pnpr_registry::Ecosystem;
 use pnpr_upstream::{
     CacheValidators,
-    PackumentFetch,
     Upstream,
 };
 use purge::{

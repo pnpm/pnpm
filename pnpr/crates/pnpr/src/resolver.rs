@@ -104,22 +104,11 @@ use pnpm_network::{
 use pnpm_store_dir::StoreDir;
 
 use self::{
-    cache::{
-        CachedResolution,
-        resolution_cache_key,
-    },
+    cache::CachedResolution,
     limits::ResolverLimits,
     protocol::ResolveRequest,
-    request_validation::{
-        parse_request,
-        reject_inline_url_auth,
-        reject_off_allowlist_fetches,
-    },
     verdict_cache::VerdictCache,
-    wire::{
-        StreamObserver,
-        TarballRouter,
-    },
+    wire::TarballRouter,
 };
 
 /// Per-server engine backing the pnpr install endpoint: it holds the

@@ -21,13 +21,6 @@ pub(crate) use presence::{
 };
 
 mod presence;
-use presence::{
-    installability_skip,
-    lookup_package_metadata,
-    package_present_at,
-    path_relative_to_lockfile_dir,
-    resolution_changed_at,
-};
 
 mod walk;
 use walk::{

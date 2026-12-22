@@ -69,7 +69,5 @@ mod directory_manifest;
 mod local_resolver;
 mod parse_bare_specifier;
 
-#[cfg(not(target_family = "wasm"))]
-use home::home_dir;
 #[cfg(target_family = "wasm")]
 use pnpm_fs::home_dir;

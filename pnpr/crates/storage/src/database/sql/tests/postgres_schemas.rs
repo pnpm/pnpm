@@ -1,9 +1,5 @@
 //! pnpr instances on different schemas of one `PostgreSQL` database.
 
-use super::{
-    Adapter as Backend,
-    Db,
-};
 use crate::database::sql::{
     adapter::{
         Adapter,

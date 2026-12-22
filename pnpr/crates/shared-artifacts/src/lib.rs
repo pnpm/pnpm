@@ -8,35 +8,14 @@ pub use compiler_cache::{
 };
 
 mod publication_quota;
-use publication_quota::{
-    PublicationQuota,
-    expire_stranded_publications,
-    finish_outcome,
-    publication_charge,
-    quota_write_retry_delay,
-    register_publication,
-    registered_now,
-};
+use publication_quota::registered_now;
 
 mod artifact_identity;
 use artifact_identity::{
-    artifact_matches_candidate,
-    artifact_operation_id,
     compatibility_slot,
-    digest_segment,
     entry_digest,
-    entry_owner,
-    is_blob_path,
-    is_variant_file,
-    object_name,
-    org_key,
     owner_key,
     publisher_owner_key,
-    scope_marker_path,
-    scope_name,
-    scopes_prefix,
-    staged_blob_path,
-    staged_record_path,
 };
 
 mod object_storage;

@@ -10,11 +10,6 @@ pub(crate) use cached_rows::{
     load_legacy_synthesized_cas_paths,
 };
 
-use super::{
-    ArchiveStoreProjection,
-    PackageContentCheck,
-    TarballError,
-};
 use pnpm_package_manifest::{
     requires_build_from_cas_paths,
     requires_build_from_files,

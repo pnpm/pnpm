@@ -26,7 +26,6 @@ use super::{
     BuildModulesError,
     PkgRoots,
     RebuildOptions,
-    discard_skipped_optional_dependency,
     parse_name_version_from_key,
 };
 use pnpm_deps_path::get_pkg_id_with_patch_hash;

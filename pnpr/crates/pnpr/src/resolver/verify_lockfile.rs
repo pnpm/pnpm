@@ -26,7 +26,6 @@ use super::{
         reject_off_allowlist_fetches,
     },
     streaming::StreamedResolveInputs,
-    verdict_cache,
     wire::{
         TarballRouter,
         ndjson_single_frame,
