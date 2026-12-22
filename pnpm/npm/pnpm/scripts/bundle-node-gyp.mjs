@@ -71,7 +71,11 @@ function deployNodeGyp () {
 
   const nmPrune = path.join(PNPM_ROOT, 'node_modules', '.bin', 'nm-prune')
   execFileSync(nmPrune, ['--force'], { cwd: DEPLOY_DIR, stdio: 'inherit' })
-  for (const stateFile of ['node_modules/.pnpm', 'node_modules/.modules.yaml']) {
+  for (const stateFile of [
+    'node_modules/.pnpm',
+    'node_modules/.modules.yaml',
+    'node_modules/.pnpm-workspace-state-v1.json',
+  ]) {
     fs.rmSync(path.join(DEPLOY_DIR, stateFile), { recursive: true, force: true })
   }
   // nm-prune keeps source maps, and a dependency's are dead weight in every
