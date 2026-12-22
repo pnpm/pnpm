@@ -439,21 +439,6 @@ impl WorkspaceFixture {
             .expect("run pacquet")
     }
 
-    pub fn v11_command_at<Args, Arg>(&self, bundle: &OsStr, cwd: &Path, args: Args) -> Output
-    where
-        Args: IntoIterator<Item = Arg>,
-        Arg: AsRef<OsStr>,
-    {
-        v11_in(bundle, cwd)
-            .with_env("PNPM_CONFIG_REGISTRY", self.registry.mock_instance.url())
-            .with_env("XDG_CONFIG_HOME", self.workspace.with_file_name("xdg-config"))
-            .with_arg("--config.confirm-modules-purge=false")
-            .with_arg("--reporter=ndjson")
-            .with_args(args)
-            .output()
-            .expect("run the pnpm v11 bundle")
-    }
-
     pub fn run<Args, Arg>(&self, args: Args) -> Vec<Value>
     where
         Args: IntoIterator<Item = Arg>,

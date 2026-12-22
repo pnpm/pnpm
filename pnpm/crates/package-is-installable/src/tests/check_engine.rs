@@ -106,8 +106,7 @@ fn engine_is_supported() {
     );
 }
 
-/// TS: the `>=9.0.0` case of `pnpm is a prerelease version`
-/// (`checkEngine.ts:34`). A fully specified `>=` bound keeps pure
+/// A fully specified `>=` bound keeps pure
 /// semver ordering under `includePrerelease: true`, so
 /// `9.0.0-alpha.1 < 9.0.0` fails the range even though `9` and `>=9`
 /// accept it.

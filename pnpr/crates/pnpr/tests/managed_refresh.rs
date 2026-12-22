@@ -465,15 +465,14 @@ impl PausingDatabase {
     fn take_pause(&self, body: &[u8]) -> bool {
         let body = String::from_utf8_lossy(body);
         let mut records = self.records.lock().unwrap();
-        if let Some(index) = records
+        let Some(index) = records
             .iter()
             .position(|record| body.contains(record))
-        {
-            records.remove(index);
-            true
-        } else {
-            false
-        }
+        else {
+            return false;
+        };
+        records.remove(index);
+        true
     }
 }
 

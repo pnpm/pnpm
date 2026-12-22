@@ -373,6 +373,154 @@ snapshots:
     assert_eq!(references(&child_of(&minimizer, "webpack")), ["webpack@5.0.0"], "{result:#?}");
 }
 
+/// `parser` takes `ts` as a peer and `ts-native`, an alias of `ts`, as an
+/// optional one. `plugin`'s key records both providers under the name
+/// `ts`. Only the provider bound to `ts` may be linked under that name, or
+/// the plugin nests the alias's `ts` over the project's.
+#[test]
+fn a_peer_taken_under_an_alias_is_not_linked_under_the_package_name() {
+    for native in ["1.0.0", "3.0.0"] {
+        let mut providers = [format!("ts@{native}"), "ts@2.0.0".to_string()];
+        providers.sort();
+        let suffix = format!("({})", providers.join(")("));
+        let yaml = format!(
+            "lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      plugin: {{specifier: 1.0.0, version: 1.0.0{suffix}}}
+      ts: {{specifier: 2.0.0, version: 2.0.0}}
+      ts-native: {{specifier: npm:ts@{native}, version: ts@{native}}}
+packages:
+  parser@1.0.0:
+    resolution: {{integrity: sha512-parser}}
+    peerDependencies: {{ts: '*', ts-native: 'npm:ts@*'}}
+    peerDependenciesMeta: {{ts-native: {{optional: true}}}}
+  plugin@1.0.0: {{resolution: {{integrity: sha512-plugin}}}}
+  ts@1.0.0: {{resolution: {{integrity: sha512-ts1}}}}
+  ts@2.0.0: {{resolution: {{integrity: sha512-ts2}}}}
+  ts@3.0.0: {{resolution: {{integrity: sha512-ts3}}}}
+snapshots:
+  parser@1.0.0{suffix}:
+    dependencies: {{ts: 2.0.0}}
+    optionalDependencies: {{ts-native: ts@{native}}}
+  plugin@1.0.0{suffix}:
+    dependencies: {{parser: 1.0.0{suffix}}}
+    transitivePeerDependencies: [ts, ts-native]
+  ts@1.0.0: {{}}
+  ts@2.0.0: {{}}
+  ts@3.0.0: {{}}
+",
+        );
+        let plugin_key = format!("plugin@1.0.0{suffix}");
+        assert_eq!(provider(&yaml, &plugin_key, "ts").as_deref(), Some("ts@2.0.0"), "{native}");
+        let lockfile = Lockfile::parse(&yaml, Path::new("pnpm-lock.yaml"))
+            .expect("parse the lockfile")
+            .expect("the lockfile is not empty");
+        for auto_install_peers in [false, true] {
+            let opts = HoistOpts { auto_install_peers, ..HoistOpts::default() };
+            let result = hoist(&lockfile, &opts).expect("hoist should succeed");
+            assert_eq!(references(&child_of(&result, "ts")), ["ts@2.0.0"]);
+            assert!(
+                names(&child_of(&result, "plugin")).is_empty(),
+                "native {native}, autoInstallPeers {auto_install_peers}: {result:#?}",
+            );
+        }
+    }
+}
+
+/// The project installs `ts6` as `ts` and `ts@7` as `ts-native`.
+/// `parser` takes both as peers, so `plugin`'s key records `ts@7` as the
+/// only provider named `ts`, while `ts` is bound to `ts6`.
+#[test]
+fn a_peer_bound_to_an_alias_is_not_taken_from_a_provider_named_like_it() {
+    let yaml = "lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      plugin: {specifier: 1.0.0, version: 1.0.0(ts6@6.0.0)(ts@7.0.0)}
+      ts: {specifier: npm:ts6@6.0.0, version: ts6@6.0.0}
+      ts-native: {specifier: npm:ts@7.0.0, version: ts@7.0.0}
+packages:
+  parser@1.0.0:
+    resolution: {integrity: sha512-parser}
+    peerDependencies: {ts: '*', ts-native: 'npm:ts@*'}
+    peerDependenciesMeta: {ts-native: {optional: true}}
+  plugin@1.0.0: {resolution: {integrity: sha512-plugin}}
+  ts6@6.0.0: {resolution: {integrity: sha512-ts6}}
+  ts@7.0.0: {resolution: {integrity: sha512-ts7}}
+snapshots:
+  parser@1.0.0(ts6@6.0.0)(ts@7.0.0):
+    dependencies: {ts: ts6@6.0.0}
+    optionalDependencies: {ts-native: ts@7.0.0}
+  plugin@1.0.0(ts6@6.0.0)(ts@7.0.0):
+    dependencies: {parser: 1.0.0(ts6@6.0.0)(ts@7.0.0)}
+    transitivePeerDependencies: [ts, ts-native]
+  ts6@6.0.0: {}
+  ts@7.0.0: {}
+";
+    let plugin_key = "plugin@1.0.0(ts6@6.0.0)(ts@7.0.0)";
+    assert_eq!(provider(yaml, plugin_key, "ts").as_deref(), Some("ts6@6.0.0"));
+    let lockfile = Lockfile::parse(yaml, Path::new("pnpm-lock.yaml"))
+        .expect("parse the lockfile")
+        .expect("the lockfile is not empty");
+    for auto_install_peers in [false, true] {
+        let opts = HoistOpts { auto_install_peers, ..HoistOpts::default() };
+        let result = hoist(&lockfile, &opts).expect("hoist should succeed");
+        assert_eq!(references(&child_of(&result, "ts")), ["ts6@6.0.0"]);
+        assert!(
+            names(&child_of(&result, "plugin")).is_empty(),
+            "autoInstallPeers {auto_install_peers}: {result:#?}",
+        );
+    }
+}
+
+/// The project installs `g@1` as `f` and `f@2` as `g`. `parser` takes
+/// both as peers, so every provider in `plugin`'s key is named like one of
+/// its peers, but each is bound to the other peer.
+#[test]
+fn peers_bound_to_crossed_aliases_are_taken_from_their_dependency() {
+    let yaml = "lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      f: {specifier: npm:g@1.0.0, version: g@1.0.0}
+      g: {specifier: npm:f@2.0.0, version: f@2.0.0}
+      plugin: {specifier: 1.0.0, version: 1.0.0(f@2.0.0)(g@1.0.0)}
+packages:
+  f@2.0.0: {resolution: {integrity: sha512-f2}}
+  g@1.0.0: {resolution: {integrity: sha512-g1}}
+  parser@1.0.0:
+    resolution: {integrity: sha512-parser}
+    peerDependencies: {f: '*', g: '*'}
+  plugin@1.0.0: {resolution: {integrity: sha512-plugin}}
+snapshots:
+  f@2.0.0: {}
+  g@1.0.0: {}
+  parser@1.0.0(f@2.0.0)(g@1.0.0):
+    dependencies: {f: g@1.0.0, g: f@2.0.0}
+  plugin@1.0.0(f@2.0.0)(g@1.0.0):
+    dependencies: {parser: 1.0.0(f@2.0.0)(g@1.0.0)}
+    transitivePeerDependencies: [f, g]
+";
+    let plugin_key = "plugin@1.0.0(f@2.0.0)(g@1.0.0)";
+    assert_eq!(provider(yaml, plugin_key, "f").as_deref(), Some("g@1.0.0"));
+    assert_eq!(provider(yaml, plugin_key, "g").as_deref(), Some("f@2.0.0"));
+    let lockfile = Lockfile::parse(yaml, Path::new("pnpm-lock.yaml"))
+        .expect("parse the lockfile")
+        .expect("the lockfile is not empty");
+    for auto_install_peers in [false, true] {
+        let opts = HoistOpts { auto_install_peers, ..HoistOpts::default() };
+        let result = hoist(&lockfile, &opts).expect("hoist should succeed");
+        assert_eq!(references(&child_of(&result, "f")), ["g@1.0.0"]);
+        assert_eq!(references(&child_of(&result, "g")), ["f@2.0.0"]);
+        assert!(
+            names(&child_of(&result, "plugin")).is_empty(),
+            "autoInstallPeers {auto_install_peers}: {result:#?}",
+        );
+    }
+}
+
 /// The key `peer` of the snapshot `key` is bound to.
 fn provider(yaml: &str, key: &str, peer: &str) -> Option<String> {
     let lockfile = Lockfile::parse(yaml, Path::new("pnpm-lock.yaml"))
@@ -380,7 +528,176 @@ fn provider(yaml: &str, key: &str, peer: &str) -> Option<String> {
         .expect("the lockfile is not empty");
     let key = key.parse().expect("parse the key");
     let snapshot = &lockfile.snapshots.as_ref().expect("snapshots")[&key];
-    tree::peers::provider_of(&key, snapshot, peer, &lockfile).map(|provider| provider.to_string())
+    let aliased = tree::peers::AliasedNames::of(&lockfile);
+    let source = tree::peers::PeerSource { lockfile: &lockfile, aliased: &aliased };
+    tree::peers::provider_of(&key, snapshot, peer, source).map(|provider| provider.to_string())
+}
+
+/// `m` carries `c`'s `f` peer and `d`'s `f-alias` peer, both bound to
+/// `f@1.0.0` with different peers of its own. The alias's provider sorts
+/// first, and only its peers tell it apart from the one `c` takes.
+#[test]
+fn an_aliased_peer_of_the_same_version_is_told_apart_by_its_peers() {
+    let yaml = "lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      m: {specifier: 1.0.0, version: 1.0.0(f@1.0.0(r@1.0.0))(f@1.0.0(r@2.0.0))}
+packages:
+  c@1.0.0: {resolution: {integrity: sha512-c}, peerDependencies: {f: '*'}}
+  d@1.0.0: {resolution: {integrity: sha512-d}, peerDependencies: {f-alias: 'npm:f@*'}}
+  f@1.0.0: {resolution: {integrity: sha512-f}, peerDependencies: {r: '*'}}
+  m@1.0.0: {resolution: {integrity: sha512-m}}
+  r@1.0.0: {resolution: {integrity: sha512-r1}}
+  r@2.0.0: {resolution: {integrity: sha512-r2}}
+snapshots:
+  c@1.0.0(f@1.0.0(r@2.0.0)):
+    dependencies: {f: 1.0.0(r@2.0.0)}
+  d@1.0.0(f@1.0.0(r@1.0.0)):
+    dependencies: {f-alias: f@1.0.0(r@1.0.0)}
+  f@1.0.0(r@1.0.0):
+    dependencies: {r: 1.0.0}
+  f@1.0.0(r@2.0.0):
+    dependencies: {r: 2.0.0}
+  m@1.0.0(f@1.0.0(r@1.0.0))(f@1.0.0(r@2.0.0)):
+    dependencies: {c: 1.0.0(f@1.0.0(r@2.0.0)), d: 1.0.0(f@1.0.0(r@1.0.0))}
+    transitivePeerDependencies: [f, f-alias]
+  r@1.0.0: {}
+  r@2.0.0: {}
+";
+    let key = "m@1.0.0(f@1.0.0(r@1.0.0))(f@1.0.0(r@2.0.0))";
+    assert_eq!(provider(yaml, key, "f").as_deref(), Some("f@1.0.0(r@2.0.0)"));
+}
+
+/// `d` installs `f@2` and takes `f-alias` as a peer bound to `f@2`, so its
+/// suffix records `f@2` for `f-alias` alone. `c`, below the carrier `w`,
+/// binds the `f` peer to `f@3`.
+#[test]
+fn a_dependency_of_its_own_is_not_taken_for_a_peer_bound_under_another_alias() {
+    let yaml = "lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      m: {specifier: 1.0.0, version: 1.0.0(f@2.0.0)(f@3.0.0)}
+packages:
+  c@1.0.0: {resolution: {integrity: sha512-c}, peerDependencies: {f: '*'}}
+  d@1.0.0: {resolution: {integrity: sha512-d}, peerDependencies: {f: '*', f-alias: 'npm:f@*'}}
+  f@2.0.0: {resolution: {integrity: sha512-f2}}
+  f@3.0.0: {resolution: {integrity: sha512-f3}}
+  m@1.0.0: {resolution: {integrity: sha512-m}}
+  w@1.0.0: {resolution: {integrity: sha512-w}}
+snapshots:
+  c@1.0.0(f@3.0.0):
+    dependencies: {f: 3.0.0}
+  d@1.0.0(f@2.0.0):
+    dependencies: {f: 2.0.0, f-alias: f@2.0.0}
+  f@2.0.0: {}
+  f@3.0.0: {}
+  m@1.0.0(f@2.0.0)(f@3.0.0):
+    dependencies: {d: 1.0.0(f@2.0.0), w: 1.0.0(f@3.0.0)}
+    transitivePeerDependencies: [f, f-alias]
+  w@1.0.0(f@3.0.0):
+    dependencies: {c: 1.0.0(f@3.0.0)}
+    transitivePeerDependencies: [f]
+";
+    let key = "m@1.0.0(f@2.0.0)(f@3.0.0)";
+    assert_eq!(provider(yaml, key, "f").as_deref(), Some("f@3.0.0"));
+}
+
+/// `c` takes both `f` and `f-alias` from `f@3`, so its suffix records
+/// `f@3` once for each. `e` takes `f-other` from `f@2`, which sorts first in
+/// `m`'s suffix.
+#[test]
+fn a_peer_that_shares_its_provider_with_another_alias_stays_bound() {
+    let yaml = "lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      m: {specifier: 1.0.0, version: 1.0.0(f@2.0.0)(f@3.0.0)(f@3.0.0)}
+packages:
+  c@1.0.0: {resolution: {integrity: sha512-c}, peerDependencies: {f: '*', f-alias: 'npm:f@*'}}
+  e@1.0.0: {resolution: {integrity: sha512-e}, peerDependencies: {f-other: 'npm:f@*'}}
+  f@2.0.0: {resolution: {integrity: sha512-f2}}
+  f@3.0.0: {resolution: {integrity: sha512-f3}}
+  m@1.0.0: {resolution: {integrity: sha512-m}}
+snapshots:
+  c@1.0.0(f@3.0.0)(f@3.0.0):
+    dependencies: {f: 3.0.0, f-alias: f@3.0.0}
+  e@1.0.0(f@2.0.0):
+    dependencies: {f-other: f@2.0.0}
+  f@2.0.0: {}
+  f@3.0.0: {}
+  m@1.0.0(f@2.0.0)(f@3.0.0)(f@3.0.0):
+    dependencies: {c: 1.0.0(f@3.0.0)(f@3.0.0), e: 1.0.0(f@2.0.0)}
+    transitivePeerDependencies: [f, f-alias, f-other]
+";
+    let key = "m@1.0.0(f@2.0.0)(f@3.0.0)(f@3.0.0)";
+    assert_eq!(provider(yaml, key, "f").as_deref(), Some("f@3.0.0"));
+}
+
+/// `c` takes `f` and `f-alias` from `f@4` and depends on `f@4` under
+/// `f-other`, which it also declares as a peer. Its snapshot alone does not
+/// say which two of the three hold the suffix entries, and no other
+/// dependency binds `f`. `e` takes `f-x` from `f@3`, which sorts first in
+/// `m`'s suffix.
+#[test]
+fn an_ambiguous_binding_is_used_when_no_other_dependency_binds_the_peer() {
+    let yaml = "lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      m: {specifier: 1.0.0, version: 1.0.0(f@3.0.0)(f@4.0.0)(f@4.0.0)}
+packages:
+  c@1.0.0: {resolution: {integrity: sha512-c}, peerDependencies: {f: '*', f-alias: 'npm:f@*', f-other: 'npm:f@*'}}
+  e@1.0.0: {resolution: {integrity: sha512-e}, peerDependencies: {f-x: 'npm:f@*'}}
+  f@3.0.0: {resolution: {integrity: sha512-f3}}
+  f@4.0.0: {resolution: {integrity: sha512-f4}}
+  m@1.0.0: {resolution: {integrity: sha512-m}}
+snapshots:
+  c@1.0.0(f@4.0.0)(f@4.0.0):
+    dependencies: {f: 4.0.0, f-alias: f@4.0.0, f-other: f@4.0.0}
+  e@1.0.0(f@3.0.0):
+    dependencies: {f-x: f@3.0.0}
+  f@3.0.0: {}
+  f@4.0.0: {}
+  m@1.0.0(f@3.0.0)(f@4.0.0)(f@4.0.0):
+    dependencies: {c: 1.0.0(f@4.0.0)(f@4.0.0), e: 1.0.0(f@3.0.0)}
+    transitivePeerDependencies: [f, f-alias, f-x]
+";
+    let key = "m@1.0.0(f@3.0.0)(f@4.0.0)(f@4.0.0)";
+    assert_eq!(provider(yaml, key, "f").as_deref(), Some("f@4.0.0"));
+}
+
+/// `c` takes `f` and `f-alias` from two copies of `f@1.0.0` that differ in
+/// their own peers. The alias's copy sorts first in `m`'s suffix.
+#[test]
+fn one_dependency_takes_two_peers_from_copies_with_different_peers() {
+    let yaml = "lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      m: {specifier: 1.0.0, version: 1.0.0(f@1.0.0(r@1.0.0))(f@1.0.0(r@2.0.0))}
+packages:
+  c@1.0.0: {resolution: {integrity: sha512-c}, peerDependencies: {f: '*', f-alias: 'npm:f@*'}}
+  f@1.0.0: {resolution: {integrity: sha512-f}, peerDependencies: {r: '*'}}
+  m@1.0.0: {resolution: {integrity: sha512-m}}
+  r@1.0.0: {resolution: {integrity: sha512-r1}}
+  r@2.0.0: {resolution: {integrity: sha512-r2}}
+snapshots:
+  c@1.0.0(f@1.0.0(r@1.0.0))(f@1.0.0(r@2.0.0)):
+    dependencies: {f: 1.0.0(r@2.0.0), f-alias: f@1.0.0(r@1.0.0)}
+  f@1.0.0(r@1.0.0):
+    dependencies: {r: 1.0.0}
+  f@1.0.0(r@2.0.0):
+    dependencies: {r: 2.0.0}
+  m@1.0.0(f@1.0.0(r@1.0.0))(f@1.0.0(r@2.0.0)):
+    dependencies: {c: 1.0.0(f@1.0.0(r@1.0.0))(f@1.0.0(r@2.0.0))}
+    transitivePeerDependencies: [f, f-alias]
+  r@1.0.0: {}
+  r@2.0.0: {}
+";
+    let key = "m@1.0.0(f@1.0.0(r@1.0.0))(f@1.0.0(r@2.0.0))";
+    assert_eq!(provider(yaml, key, "f").as_deref(), Some("f@1.0.0(r@2.0.0)"));
 }
 
 /// `m`'s key names its transitive peer's provider as `f@1.0.0`. `a` holds

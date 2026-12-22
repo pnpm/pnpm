@@ -122,7 +122,7 @@ registry=https://registry.example.com/npm/
 
 An equivalent `npm_config_//registry.example.com/npm/:_authToken` environment entry is also accepted when the environment can represent that name. Credentials embedded in `npm_config_registry` are converted to HTTP Basic authentication and removed from the request URL.
 
-Authentication from npm config is sent only to the configured registry origin and the selected token's path scope. If registry metadata names a tarball on another origin or outside that scope, the credentials are not forwarded there. A token from npm config is sent only over HTTPS or to the local machine. Credentials embedded in `npm_config_registry` are sent to the URL they are embedded in.
+Authentication from npm config is sent only to the configured registry origin and the selected token's path scope. If registry metadata names a tarball on another origin or outside that scope, the credentials are not forwarded there. Credentials, whether a token from npm config or embedded in `npm_config_registry`, are sent only over HTTPS or to the local machine.
 
 A registry behind a private certificate authority is reached with the `ca`, `ca[]`, and `cafile` settings of the same files, top-level or scoped to the registry. They are read as pnpm reads them, and a relative `cafile` is resolved against the directory of the npmrc that names it:
 
@@ -220,6 +220,31 @@ Pass `keys` to trust a signing key other than the pinned npm one, or
 signatures at all — a private mirror that re-published the package. The checksum
 is still enforced either way; what is lost is the assurance that it came from
 somewhere other than the host that served the bytes.
+
+### Credentials for a registry you choose
+
+`resolveRegistryConfig` returns the registry, credentials and CA certificates
+for `downloadPnpm` or `downloadPnpmExecutable`. It reads them only from sources
+outside the project, as pnpm does when it downloads itself. A project's `.npmrc`
+and `pnpm-workspace.yaml` cannot pick the registry or receive your credentials,
+so it is safe to call on a checkout you do not trust.
+
+```js
+import { downloadPnpm, resolveRegistryConfig } from 'get-pnpm'
+
+await downloadPnpm({
+  versionSpec: '12',
+  dest: './tools',
+  ...resolveRegistryConfig({ registry: 'https://registry.example.com/npm/' }),
+})
+```
+
+Without `registry`, the registry is chosen as pnpm chooses it for its own
+packages: `@pnpm:registry`, then `PNPM_CONFIG_REGISTRY` or
+`NPM_CONFIG_REGISTRY`, then `registry`, from the global `auth.ini`, the user
+`.npmrc` and the `_auth` setting of the global `config.yaml`, then npm.
+Credentials come from the same files and from variables such as
+`NPM_CONFIG_//registry.example.com/npm/:_authToken`.
 
 ## Development
 

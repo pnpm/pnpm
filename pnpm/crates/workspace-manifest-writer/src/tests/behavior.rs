@@ -10,7 +10,7 @@ use super::{
     run_allow_builds,
     run_allow_builds_clearing_legacy,
     run_overrides,
-    run_prune_allow_builds,
+    run_prune_unused_permissions,
     run_remove_overrides,
     run_scaffold_allow_builds,
     run_update_field,
@@ -781,28 +781,133 @@ fn allow_builds_replaces_a_value_with_a_doubled_single_quote() {
 fn prune_allow_builds_removes_undecided_entry_whose_package_is_not_resolved() {
     let original =
         "allowBuilds:\n  foo: set this to true or false\n  bar: set this to true or false\n";
-    let out = run_prune_allow_builds(Some(original), &["foo"]);
+    let out = run_prune_unused_permissions(Some(original), &["foo"]);
     assert_eq!(out.as_deref(), Some("allowBuilds:\n  foo: set this to true or false\n"));
 }
 
 #[test]
-fn prune_allow_builds_keeps_decided_entries() {
+fn prune_allow_builds_removes_decided_entries_of_unresolved_packages() {
     let original = "allowBuilds:\n  foo: true\n  bar: false\n  baz: set this to true or false\n";
-    let out = run_prune_allow_builds(Some(original), &[]);
-    assert_eq!(out.as_deref(), Some("allowBuilds:\n  foo: true\n  bar: false\n"));
+    let out = run_prune_unused_permissions(Some(original), &["foo"]);
+    assert_eq!(out.as_deref(), Some("allowBuilds:\n  foo: true\n"));
+}
+
+#[test]
+fn prune_allow_builds_removes_decided_crate_entries_of_unresolved_crates() {
+    let original = "allowBuilds:\n  crate:cargo-nextest: true\n  crate:cargo-audit: false\n";
+    let out = run_prune_unused_permissions(Some(original), &["crate:cargo-audit"]);
+    assert_eq!(out.as_deref(), Some("allowBuilds:\n  crate:cargo-audit: false\n"));
+}
+
+#[test]
+fn prune_allow_builds_leaves_an_escaped_block_key_untouched() {
+    let original = "\"allow\\u0042uilds\":\n  foo: true\n";
+    let out = run_prune_unused_permissions(Some(original), &[]);
+    assert_eq!(out.as_deref(), Some(original));
+}
+
+#[test]
+fn prune_allow_builds_keeps_keys_with_no_provable_package_name() {
+    let original = "allowBuilds:\n  foo@git+https://github.com/org/foo.git: true\n";
+    let out = run_prune_unused_permissions(Some(original), &[]);
+    assert_eq!(out.as_deref(), Some(original));
+}
+
+#[test]
+fn prune_allow_builds_keeps_the_leading_comment_of_a_surviving_entry() {
+    let original = "allowBuilds:\n  gone: false\n  # keep rationale\n  kept: true\n";
+    let out = run_prune_unused_permissions(Some(original), &["kept"]);
+    assert_eq!(out.as_deref(), Some("allowBuilds:\n  # keep rationale\n  kept: true\n"));
+}
+
+#[test]
+fn prune_permissions_removes_entries_of_unresolved_packages() {
+    let original = "permissions:\n  foo:\n    build: true\n  bar:\n    skills: [guide]\n  baz:\n    build: false\n";
+    let out = run_prune_unused_permissions(Some(original), &["foo"]);
+    assert_eq!(out.as_deref(), Some("permissions:\n  foo:\n    build: true\n"));
+}
+
+#[test]
+fn prune_permissions_removes_rules_entries_and_keeps_the_section() {
+    let original = "permissions:\n  unused: prune\n  rules:\n    foo:\n      build: true\n    bar:\n      skills: true\n";
+    let out = run_prune_unused_permissions(Some(original), &["foo"]);
+    assert_eq!(
+        out.as_deref(),
+        Some("permissions:\n  unused: prune\n  rules:\n    foo:\n      build: true\n"),
+    );
+}
+
+#[test]
+fn prune_permissions_empties_the_rules_but_keeps_the_section_policy() {
+    let original = "allowBuilds:\n  foo: true\npermissions:\n  unused: prune\n  rules:\n    bar:\n      build: true\n";
+    let out = run_prune_unused_permissions(Some(original), &["foo"]);
+    assert_eq!(
+        out.as_deref(),
+        Some("allowBuilds:\n  foo: true\npermissions:\n  unused: prune\n  rules: {}\n"),
+    );
+}
+
+#[test]
+fn prune_permissions_removes_a_fully_pruned_flat_block() {
+    let original = "allowBuilds:\n  foo: true\npermissions:\n  bar:\n    build: true\n";
+    let out = run_prune_unused_permissions(Some(original), &["foo"]);
+    assert_eq!(out.as_deref(), Some("allowBuilds:\n  foo: true\n"));
+}
+
+#[test]
+fn prune_permissions_edits_a_flow_mapping_in_place() {
+    let original = "permissions: {foo: {build: true}, bar: {skills: true}}\n";
+    let out = run_prune_unused_permissions(Some(original), &["foo"]);
+    assert_eq!(out.as_deref(), Some("permissions: { foo: {build: true} }\n"));
+}
+
+#[test]
+fn prune_permissions_leaves_an_escaped_block_key_untouched() {
+    let original = "\"permis\\u0073ions\":\n  foo:\n    build: true\n";
+    let out = run_prune_unused_permissions(Some(original), &[]);
+    assert_eq!(out.as_deref(), Some(original));
+}
+
+#[test]
+fn prune_permissions_leaves_an_escaped_rules_key_untouched() {
+    let original =
+        "permissions:\n  unused: prune\n  \"ru\\u006ces\":\n    gone:\n      build: true\n";
+    let out = run_prune_unused_permissions(Some(original), &[]);
+    assert_eq!(out.as_deref(), Some(original));
+}
+
+#[test]
+fn prune_permissions_matches_entries_by_key_not_position() {
+    let original = "permissions:\n  rules:\n    build: true\n  kept:\n    build: false\n";
+    let out = run_prune_unused_permissions(Some(original), &["kept"]);
+    assert_eq!(out.as_deref(), Some("permissions:\n  kept:\n    build: false\n"));
+}
+
+#[test]
+fn prune_permissions_leaves_a_multi_line_flow_block_untouched() {
+    let original = "permissions: {\n  unused: prune,\n  rules: {foo: {build: true}},\n}\n";
+    let out = run_prune_unused_permissions(Some(original), &[]);
+    assert_eq!(out.as_deref(), Some(original));
+}
+
+#[test]
+fn prune_permissions_keeps_keys_with_no_provable_package_name() {
+    let original = "permissions:\n  foo@git+https://github.com/org/foo.git:\n    build: true\n";
+    let out = run_prune_unused_permissions(Some(original), &[]);
+    assert_eq!(out.as_deref(), Some(original));
 }
 
 #[test]
 fn prune_allow_builds_edits_a_flow_mapping_in_place() {
     let original = "allowBuilds: {foo: true, bar: set this to true or false}\n";
-    let out = run_prune_allow_builds(Some(original), &[]);
+    let out = run_prune_unused_permissions(Some(original), &["foo"]);
     assert_eq!(out.as_deref(), Some("allowBuilds: { foo: true }\n"));
 }
 
 #[test]
 fn prune_allow_builds_keeps_a_flow_mapping_comment_and_quoting() {
     let original = "allowBuilds: {foo: 'set this to true or false', bar: true, baz: 'set this to true or false'} # hey\n";
-    let out = run_prune_allow_builds(Some(original), &["foo"]);
+    let out = run_prune_unused_permissions(Some(original), &["foo", "bar"]);
     assert_eq!(
         out.as_deref(),
         Some("allowBuilds: { foo: 'set this to true or false', bar: true } # hey\n"),
@@ -810,10 +915,10 @@ fn prune_allow_builds_keeps_a_flow_mapping_comment_and_quoting() {
 }
 
 #[test]
-fn prune_allow_builds_keeps_keys_with_no_provable_package_name() {
+fn prune_allow_builds_keeps_a_placeholder_key_with_no_provable_package_name() {
     let original =
         "allowBuilds:\n  foo@git+https://github.com/org/foo.git: set this to true or false\n";
-    let out = run_prune_allow_builds(Some(original), &[]);
+    let out = run_prune_unused_permissions(Some(original), &[]);
     assert_eq!(out.as_deref(), Some(original));
 }
 
@@ -914,4 +1019,16 @@ fn multiline_flow_sections_survive_removing_the_last_entry() {
     let catalog = "catalog: {\n  unused: prune,\n  entries: {example: '^1'}\n}\n";
     let project = super::project(serde_json::json!({}));
     assert_eq!(super::run_cleanup(Some(catalog), None, &[&project]).as_deref(), Some(catalog));
+}
+
+#[test]
+fn prune_permissions_keeps_an_anchor_a_surviving_entry_aliases() {
+    for original in [
+        "permissions:\n  gone: &decision\n    build: true\n  kept: *decision\n",
+        "permissions: {gone: &decision {build: true}, kept: *decision}\n",
+        "permissions:\n  unused: prune\n  rules:\n    gone: &decision\n      build: true\n    kept: *decision\n",
+    ] {
+        let out = run_prune_unused_permissions(Some(original), &["kept"]);
+        assert_eq!(out.as_deref(), Some(original));
+    }
 }

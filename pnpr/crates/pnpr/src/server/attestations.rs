@@ -19,6 +19,7 @@ use pnpr_error::RegistryError;
 use pnpr_package_name::{
     CanonicalPackageName,
     Ecosystem,
+    is_safe_path_segment,
 };
 use pnpr_policy::Identity;
 use pnpr_storage::publish::extract_predicate_type;
@@ -28,6 +29,7 @@ use super::{
     Action,
     AppState,
     AuthedCaller,
+    PublishTime,
     RegistrySource,
     TargetRegistry,
     addressed_registry,
@@ -35,10 +37,12 @@ use super::{
     authorized_upstream,
     ecosystem::upstream_sources,
     ensure_osv_allowed,
+    ensure_upstream_version_allowed,
     hosted_read_namespace,
     not_found,
     private_no_cache,
     resolve_registry_source,
+    upstream_cache_namespace,
 };
 
 #[derive(Deserialize)]
@@ -92,9 +96,7 @@ async fn serve_attestations(
             {
                 return err.into_response();
             }
-            let upstream_spec =
-                format!("{}@{version}", pnpm_network::encode_package_name(name.as_str()));
-            serve_upstream_attestations(state, identity, source, &upstream_spec).await
+            serve_upstream_attestations(state, identity, source, &name, version).await
         }
         RegistrySource::Unclaimed | RegistrySource::NotFound => not_found(),
     }
@@ -102,11 +104,9 @@ async fn serve_attestations(
 
 fn parse_attestation_spec(spec: &str) -> Option<(&str, &str)> {
     let (raw_pkg, version) = spec.rsplit_once('@')?;
-    if raw_pkg.is_empty()
-        || version.is_empty()
-        || version.contains(['/', '\\', '?', '#'])
-        || version.contains("..")
-    {
+    // The version reaches the upstream URL verbatim, so it must not carry an
+    // escape the upstream would decode into a version other than the screened one.
+    if raw_pkg.is_empty() || !is_safe_path_segment(version) || version.contains("..") {
         return None;
     }
     Some((raw_pkg, version))
@@ -166,13 +166,25 @@ async fn serve_upstream_attestations(
     state: &AppState,
     identity: &Identity,
     source: &str,
-    spec: &str,
+    name: &CanonicalPackageName,
+    version: &str,
 ) -> Response {
     let upstream = match authorized_upstream(state, identity, source) {
         Ok(u) => u,
         Err(err) => return err.into_response(),
     };
-    match upstream.get_attestations(spec).await {
+    if let Err(err) = ensure_osv_allowed(state, name, version) {
+        return err.into_response();
+    }
+    let namespace = upstream_cache_namespace(state, source);
+    let bound = (&upstream, namespace.as_str(), name);
+    if let Err(err) =
+        ensure_upstream_version_allowed(state, bound, version, &PublishTime::Unread).await
+    {
+        return err.into_response();
+    }
+    let spec = format!("{}@{version}", pnpm_network::encode_package_name(name.as_str()));
+    match upstream.get_attestations(&spec).await {
         Ok(FetchOutcome::Ok(bytes)) => Response::builder()
             .status(StatusCode::OK)
             .header(header::CONTENT_TYPE, "application/json")

@@ -19,14 +19,12 @@ pub use interrupt::{
 };
 pub use job_control::arm_process_tree_cleanup;
 pub use lifecycle::{
-    DEV_PREINSTALL_ALREADY_RAN_ENV,
     DEV_PREINSTALL_STAGE,
     LifecycleScriptError,
     PROJECT_INSTALL_STAGES,
     PROJECT_LIFECYCLE_STAGES,
     PROJECT_POST_UNINSTALL_STAGES,
     PROJECT_PRE_UNINSTALL_STAGES,
-    ROOT_PREINSTALL_ALREADY_RAN_ENV,
     RunPostinstallHooks,
     StreamedScript,
     push_script_arg,
@@ -130,7 +128,7 @@ pub enum ExecutorError {
 }
 
 pub fn execute_shell(command: &str) -> Result<(), ExecutorError> {
-    spawn_shell(command, None).map(|_status| ())
+    wait_for_shell(shell_command(command)).map(|_status| ())
 }
 
 /// Run `command` through `sh -c` in `current_dir` and return the child's
@@ -142,15 +140,18 @@ pub fn execute_shell_with_status(
     command: &str,
     current_dir: &Path,
 ) -> Result<ExitStatus, ExecutorError> {
-    spawn_shell(command, Some(current_dir))
+    let mut cmd = shell_command(command);
+    cmd.current_dir(current_dir);
+    wait_for_shell(cmd)
 }
 
-fn spawn_shell(command: &str, current_dir: Option<&Path>) -> Result<ExitStatus, ExecutorError> {
+fn shell_command(command: &str) -> Command {
     let mut cmd = Command::new("sh");
     cmd.arg("-c").arg(command);
-    if let Some(current_dir) = current_dir {
-        cmd.current_dir(current_dir);
-    }
+    cmd
+}
+
+fn wait_for_shell(mut cmd: Command) -> Result<ExitStatus, ExecutorError> {
     let mut child = cmd.spawn().map_err(ExecutorError::SpawnCommand)?;
     child.wait().map_err(ExecutorError::WaitProcess)
 }

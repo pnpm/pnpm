@@ -15,18 +15,27 @@ pub mod archive;
 pub mod multipart;
 
 pub use core_metadata::CoreMetadata;
+pub use distribution::{
+    Distribution,
+    DistributionKind,
+    FilenameError,
+    parse_distribution_filename,
+};
 pub use pnpr_package_name::PythonNameError as NameError;
 pub use project_file::ProjectFile;
 
 mod core_metadata;
+mod distribution;
 mod project_file;
 
 use derive_more::{
     Display,
     Error,
 };
+use distribution::parse_distribution;
 use pep440_rs::Version;
 use pnpr_package_name::canonicalize_python_name;
+use project_file::JsonFile;
 use serde::{
     Deserialize,
     Serialize,
@@ -174,8 +183,8 @@ impl ProjectDocument {
     pub fn versions(&self) -> Vec<String> {
         let mut versions: Vec<Version> = self.files
             .iter()
-            .filter_map(|file| parse_distribution_filename(&file.filename).ok())
-            .filter_map(|distribution| Version::from_str(&distribution.version).ok())
+            .filter_map(|file| parse_distribution(&file.filename).ok())
+            .map(|(_, version)| version)
             .collect();
         versions.sort();
         versions.dedup();
@@ -188,17 +197,16 @@ impl ProjectDocument {
     /// The PEP 691 JSON page, with every file served from
     /// `<file_base>/<filename>`.
     #[must_use]
-    pub fn render_json(&self, file_base: &str) -> Value {
-        let files: Vec<Value> = self.files
-            .iter()
-            .map(|file| file.render_json(file_base))
-            .collect();
-        json!({
-            "meta": { "api-version": API_VERSION },
-            "name": self.name,
-            "versions": self.versions(),
-            "files": files,
-        })
+    pub fn render_json<'document>(&'document self, file_base: &str) -> JsonPage<'document> {
+        JsonPage {
+            meta: JsonMeta { api_version: API_VERSION },
+            name: &self.name,
+            versions: self.versions(),
+            files: self.files
+                .iter()
+                .map(|file| file.render_json(file_base))
+                .collect(),
+        }
     }
 
     /// The PEP 503 HTML page, with every file served from
@@ -235,6 +243,21 @@ impl ProjectDocument {
         html.push_str("</body>\n</html>\n");
         html
     }
+}
+
+/// A PEP 691 JSON project page, borrowed from its [`ProjectDocument`].
+#[derive(Debug, Serialize)]
+pub struct JsonPage<'document> {
+    meta: JsonMeta,
+    name: &'document str,
+    versions: Vec<String>,
+    files: Vec<JsonFile<'document>>,
+}
+
+#[derive(Debug, Serialize)]
+struct JsonMeta {
+    #[serde(rename = "api-version")]
+    api_version: &'static str,
 }
 
 fn file_url(file_base: &str, filename: &str) -> String {
@@ -355,58 +378,6 @@ fn quality(accept: &str, media: &str) -> Option<f32> {
         .fold(None, |best: Option<f32>, q| Some(best.map_or(q, |best| best.max(q))))
 }
 
-/// The kind of distribution a filename denotes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DistributionKind {
-    Wheel,
-    Sdist,
-}
-
-/// The project and version a distribution filename encodes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Distribution {
-    /// The normalized project name.
-    pub name: String,
-    /// The version as spelled in the filename.
-    pub version: String,
-    pub kind: DistributionKind,
-}
-
-/// A filename that is not a wheel or sdist.
-#[derive(Debug, Display, Error, Clone, PartialEq, Eq)]
-#[display("{filename:?} is not a wheel or source distribution filename")]
-pub struct FilenameError {
-    pub filename: String,
-}
-
-/// Parse a wheel (`name-version(-build)?-py-abi-platform.whl`) or sdist
-/// (`name-version.tar.gz` / `.zip`) filename. The name is normalized and
-/// the version must be PEP 440.
-pub fn parse_distribution_filename(filename: &str) -> Result<Distribution, FilenameError> {
-    let invalid = || FilenameError { filename: filename.to_string() };
-    if filename.contains(['/', '\\']) {
-        return Err(invalid());
-    }
-    let (name, version, kind) = if let Some(stem) = filename.strip_suffix(".whl") {
-        let parts: Vec<&str> = stem.split('-').collect();
-        if !(parts.len() == 5 || parts.len() == 6) {
-            return Err(invalid());
-        }
-        (parts[0], parts[1], DistributionKind::Wheel)
-    } else if let Some(stem) = filename
-        .strip_suffix(".tar.gz")
-        .or_else(|| filename.strip_suffix(".zip"))
-    {
-        let (name, version) = stem.rsplit_once('-').ok_or_else(invalid)?;
-        (name, version, DistributionKind::Sdist)
-    } else {
-        return Err(invalid());
-    };
-    let name = normalize_name(name).map_err(|_| invalid())?;
-    Version::from_str(version).map_err(|_| invalid())?;
-    Ok(Distribution { name, version: version.to_string(), kind })
-}
-
 /// A legacy-API upload request that cannot be accepted.
 #[derive(Debug, Display, Error, Clone, PartialEq, Eq)]
 pub enum UploadError {
@@ -425,55 +396,84 @@ pub enum UploadError {
 /// The fields of a legacy-API file upload the server acts on. Metadata
 /// fields beyond these are accepted and ignored.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Upload {
+pub struct Upload<Content> {
     pub name: String,
     pub version: String,
     /// `bdist_wheel` or `sdist`.
     pub filetype: String,
     pub filename: String,
-    pub content: Vec<u8>,
+    pub content: Content,
     pub sha256_digest: Option<String>,
     pub requires_python: Option<String>,
 }
 
-/// Read a legacy-API upload out of its parsed `multipart/form-data` parts.
-pub fn parse_upload(parts: Vec<multipart::FormPart>) -> Result<Upload, UploadError> {
-    let mut fields: BTreeMap<String, multipart::FormPart> = BTreeMap::new();
-    for part in parts {
-        fields.entry(part.name.clone()).or_insert(part);
+impl<Content> Upload<Content> {
+    /// Transform the uploaded distribution payload without copying metadata fields.
+    pub fn map_content<Next>(self, map: impl FnOnce(Content) -> Next) -> Upload<Next> {
+        Upload {
+            name: self.name,
+            version: self.version,
+            filetype: self.filetype,
+            filename: self.filename,
+            content: map(self.content),
+            sha256_digest: self.sha256_digest,
+            requires_python: self.requires_python,
+        }
     }
-    let text = |fields: &BTreeMap<String, multipart::FormPart>, name: &'static str| {
-        fields
-            .get(name)
-            .map(|part| {
-                String::from_utf8(part.data.clone()).map_err(|_| UploadError::NotText(name))
-            })
-            .transpose()
-    };
-    if text(&fields, ":action")?.as_deref() != Some("file_upload") {
+}
+
+/// Read a legacy-API upload out of its parsed `multipart/form-data` parts.
+pub fn parse_upload<'body>(
+    parts: &[multipart::FormPart<'body>],
+) -> Result<Upload<&'body [u8]>, UploadError> {
+    let mut fields: BTreeMap<&str, &multipart::FormPart<'body>> = BTreeMap::new();
+    for part in parts {
+        fields.entry(part.name).or_insert(part);
+    }
+    if read_text_field(&fields, ":action")? != Some("file_upload") {
         return Err(UploadError::NotAFileUpload);
     }
-    if text(&fields, "protocol_version")?.is_some_and(|version| version != "1") {
+    if read_text_field(&fields, "protocol_version")?.is_some_and(|version| version != "1") {
         return Err(UploadError::UnsupportedProtocolVersion);
     }
-    let name = text(&fields, "name")?.ok_or(UploadError::MissingField("name"))?;
-    let version = text(&fields, "version")?.ok_or(UploadError::MissingField("version"))?;
-    let filetype = text(&fields, "filetype")?.ok_or(UploadError::MissingField("filetype"))?;
-    let sha256_digest = text(&fields, "sha256_digest")?.filter(|digest| !digest.is_empty());
-    let requires_python = text(&fields, "requires_python")?.filter(|value| !value.is_empty());
+    let name = read_text_field(&fields, "name")?
+        .ok_or(UploadError::MissingField("name"))?
+        .to_string();
+    let version = read_text_field(&fields, "version")?
+        .ok_or(UploadError::MissingField("version"))?
+        .to_string();
+    let filetype = read_text_field(&fields, "filetype")?
+        .ok_or(UploadError::MissingField("filetype"))?
+        .to_string();
+    let sha256_digest = read_text_field(&fields, "sha256_digest")?
+        .filter(|digest| !digest.is_empty())
+        .map(str::to_ascii_lowercase);
+    let requires_python = read_text_field(&fields, "requires_python")?
+        .filter(|value| !value.is_empty())
+        .map(ToString::to_string);
     let content = fields
-        .remove("content")
+        .get("content")
         .ok_or(UploadError::MissingField("content"))?;
-    let filename = content.filename.ok_or(UploadError::MissingFilename)?;
+    let filename = content.filename.ok_or(UploadError::MissingFilename)?.to_string();
     Ok(Upload {
         name,
         version,
         filetype,
         filename,
         content: content.data,
-        sha256_digest: sha256_digest.map(|digest| digest.to_ascii_lowercase()),
+        sha256_digest,
         requires_python,
     })
+}
+
+fn read_text_field<'body>(
+    fields: &BTreeMap<&str, &multipart::FormPart<'body>>,
+    name: &'static str,
+) -> Result<Option<&'body str>, UploadError> {
+    fields
+        .get(name)
+        .map(|part| std::str::from_utf8(part.data).map_err(|_| UploadError::NotText(name)))
+        .transpose()
 }
 
 #[cfg(test)]

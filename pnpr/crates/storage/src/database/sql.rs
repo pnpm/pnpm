@@ -167,12 +167,18 @@ pub struct SqlDatabase {
 /// Which package a statement addresses.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) struct PackageKey {
-    namespace: String,
+    namespace: Arc<str>,
     ecosystem: Ecosystem,
     name: String,
 }
 
 impl PackageKey {
+    fn not_hostable(&self) -> RegistryError {
+        RegistryError::Internal {
+            reason: format!("{} has no hosted package documents", self.ecosystem),
+        }
+    }
+
     fn params(&self) -> (&str, &str, &str) {
         (&self.namespace, self.ecosystem.as_str(), &self.name)
     }
@@ -187,7 +193,7 @@ impl PackageKey {
     }
 
     fn generation(&self, value: u64) -> Generation {
-        Generation { namespace: self.namespace.clone(), value }
+        Generation { namespace: self.namespace.to_string(), value }
     }
 }
 
@@ -349,7 +355,7 @@ impl SqlDatabase {
         tag: &str,
     ) -> Result<Vec<TagHistoryEntry>> {
         let key = PackageKey {
-            namespace: namespace.to_string(),
+            namespace: Arc::from(namespace),
             ecosystem: name.ecosystem(),
             name: name.as_str().to_string(),
         };
@@ -441,7 +447,7 @@ impl SqlDatabase {
         version: &str,
     ) -> Result<Option<Publication>> {
         let key = PackageKey {
-            namespace: namespace.to_string(),
+            namespace: Arc::from(namespace),
             ecosystem: name.ecosystem(),
             name: name.as_str().to_string(),
         };
@@ -532,7 +538,7 @@ impl SqlDatabase {
         version: &str,
     ) -> Result<Option<(u64, String)>> {
         let key = PackageKey {
-            namespace: namespace.to_string(),
+            namespace: Arc::from(namespace),
             ecosystem: name.ecosystem(),
             name: name.as_str().to_string(),
         };

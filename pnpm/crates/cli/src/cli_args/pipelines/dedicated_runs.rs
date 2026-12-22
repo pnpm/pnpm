@@ -310,19 +310,11 @@ pub(in crate::cli_args) async fn run_dedicated_lockfile_workspace_install<
     args: &InstallArgs,
     cfg: &Config,
     workspace_root: &Path,
-    require_lockfile: bool,
     http_client: Arc<ThrottledClient>,
 ) -> miette::Result<()> {
     let projects = discover_dedicated_workspace_projects(cfg, workspace_root)?;
-    run_dedicated_projects::<Reporter>(
-        args,
-        cfg,
-        projects,
-        require_lockfile,
-        http_client,
-        Arc::default(),
-    )
-    .await
+    run_dedicated_projects::<Reporter>(args, cfg, projects, false, http_client, Arc::default())
+        .await
 }
 
 pub(super) fn discover_dedicated_workspace_projects(

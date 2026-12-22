@@ -1,5 +1,3 @@
-//! Ports [`pnpm11/pnpm/test/withCommand.test.ts`](https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/pnpm/test/withCommand.test.ts).
-
 use crate::_utils::{
     append_workspace_yaml_key,
     set_minimum_release_age,
@@ -353,6 +351,51 @@ fn a_held_engine_lock_installs_the_engine_privately() {
         left_behind.is_empty(),
         "the private install is removed once the engine has run: {left_behind:?}",
     );
+
+    drop((root, mock_instance));
+}
+
+#[test]
+fn store_prune_removes_the_pnpm_versions_unused_since_the_previous_prune() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    write_manifest(&workspace, &serde_json::json!({ "name": "project", "version": "1.0.0" }));
+    let registry_arg = format!("--config.registry={}", mock_instance.url());
+    let pnpm = |args: &[&str]| {
+        let pacquet = Command::cargo_bin("pnpm").expect("find the pnpm binary");
+        let output = test_command(pacquet, root.path())
+            .with_current_dir(&workspace)
+            .with_arg(&registry_arg)
+            .with_args(args)
+            .output()
+            .expect("run pacquet");
+        dbg!(&output);
+        assert_success(&output);
+    };
+    let engine_slots = || -> Vec<_> {
+        let links = root.path().join("pnpm-home/package-manager-store/v11/links/@pnpm/exe");
+        walkdir::WalkDir::new(links)
+            .min_depth(2)
+            .max_depth(2)
+            .into_iter()
+            .flatten()
+            .map(|entry| entry.path().to_path_buf())
+            .collect()
+    };
+
+    pnpm(&["with", PINNED_PNPM_VERSION, "help"]);
+    let installed = engine_slots();
+    assert_eq!(installed.len(), 1, "the engine is installed into one slot: {installed:?}");
+
+    pnpm(&["store", "prune"]);
+    assert_eq!(engine_slots(), installed, "the prune keeps the pnpm that ran since the last one");
+
+    pnpm(&["store", "prune"]);
+    assert!(engine_slots().is_empty(), "the prune removes the pnpm unused since the last one");
+
+    pnpm(&["with", PINNED_PNPM_VERSION, "help"]);
+    assert_eq!(engine_slots().len(), 1, "a removed pnpm is installed again on its next use");
 
     drop((root, mock_instance));
 }

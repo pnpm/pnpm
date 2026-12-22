@@ -75,7 +75,6 @@ fn key_format_is_integrity_tab_pkg_id() {
 
 #[test]
 fn git_hosted_key_uses_built_marker() {
-    // Mirrors upstream's `gitHostedStoreIndexKey(pkgId, { built })`.
     assert_eq!(
         git_hosted_store_index_key("github.com/foo/bar/abc1234", true),
         "github.com/foo/bar/abc1234\tbuilt",
@@ -123,13 +122,15 @@ async fn writer_persists_remote_side_effects_and_bounded_quarantine() {
             deleted: Some(Vec::new()),
             remote_origin: None,
         },
-    );
+    )
+    .await;
     for index in 0..70 {
         writer.queue_remote_side_effects_quarantine(
             key.clone(),
             "https://pnpr.example/".to_string(),
             format!("{index:064}"),
-        );
+        )
+        .await;
     }
     drop(writer);
     task.await.unwrap().unwrap();

@@ -135,6 +135,31 @@ fn public_cached_resolution_matches_every_caller() {
 }
 
 #[test]
+fn cache_hits_share_the_stored_lockfile() {
+    let cache = Mutex::new(HashMap::new());
+    let key = "base".to_string();
+    let context = RouteContext::from_config(&registry_config());
+    assert!(store_resolution(
+        &cache,
+        Duration::from_mins(1),
+        key.clone(),
+        Footprint::default(),
+        b"secret",
+        &lockfile("1.0.0"),
+    ));
+    let hit = || {
+        cached_resolution(&cache, Duration::from_mins(1), &key, &context, &Identity::Anonymous)
+            .expect("public resolution is cached")
+    };
+
+    let first = hit();
+    let second = hit();
+
+    assert!(std::sync::Arc::ptr_eq(&first.lockfile, &second.lockfile));
+    assert!(std::sync::Arc::ptr_eq(&first.allowed_picks, &second.allowed_picks));
+}
+
+#[test]
 fn package_qualified_alias_descriptor_rechecks_upstream_rules_on_replay() {
     use pnpr_policy::{
         PackageRule,

@@ -1,4 +1,7 @@
 use super::{
+    Maturity,
+    MissingReleaseTime,
+    ReleaseAge,
     candidates,
     select,
 };
@@ -46,6 +49,62 @@ fn a_range_selects_the_newest_version_in_it() {
     assert_eq!(selected(&tags, "1"), Some("v1.10.0".to_string()));
     assert_eq!(selected(&tags, "1.9.0"), Some("v1.9.0".to_string()));
     assert_eq!(selected(&tags, "^3"), None);
+}
+
+#[test]
+fn a_range_compares_two_part_versions_with_a_zero_patch() {
+    let releases = releases(&["v27.0", "v26.11-rc1", "v26.2", "v26.10", "v26.9.9"]);
+    let found = candidates(&entry(serde_json::json!({})), &releases).unwrap();
+    let candidate = select(&found, "26.x").unwrap();
+    assert_eq!(candidate.release.tag, "v26.10");
+    assert_eq!(candidate.version, "26.10");
+    assert_eq!(select(&found, ">26.10.0 <27"), None);
+    assert_eq!(select(&found, "26.2").unwrap().release.tag, "v26.2");
+    assert_eq!(select(&found, "v26.11-rc1").unwrap().release.tag, "v26.11-rc1");
+}
+
+#[test]
+fn an_exact_selector_breaks_a_tie_between_two_and_three_part_versions() {
+    assert_eq!(selected(&["v1.2.3", "1.2.3"], "1.2.3").as_deref(), Some("1.2.3"));
+    assert_eq!(selected(&["v26.1"], "26.1.0"), None);
+    assert_eq!(selected(&["v26.1"], "=26.1.0"), None);
+    assert_eq!(selected(&["v26.1.1"], "=26.1"), None);
+    assert_eq!(selected(&["v26.1.1", "v26.1"], "26.1").as_deref(), Some("v26.1.1"));
+    for selector in ["=26.1", "=v26.1", "= 26.1", "v26.1"] {
+        assert_eq!(selected(&["v26.1.1", "v26.1"], selector).as_deref(), Some("v26.1"));
+    }
+    assert_eq!(selected(&["v26.1"], "^26.1.0").as_deref(), Some("v26.1"));
+    for tags in [["v26.1", "v26.1.0"], ["v26.1.0", "v26.1"]] {
+        assert_eq!(selected(&tags, "=26.1.0").as_deref(), Some("v26.1.0"));
+        assert_eq!(selected(&tags, "26.1.0").as_deref(), Some("v26.1.0"));
+        assert_eq!(selected(&tags, "26.1").as_deref(), Some("v26.1"));
+        assert_eq!(selected(&tags, "v26.1").as_deref(), Some("v26.1"));
+    }
+}
+
+#[test]
+fn a_range_and_a_locked_version_choose_the_same_tag() {
+    for tags in [["v26.1", "26.1"], ["26.1", "v26.1"]] {
+        assert_eq!(selected(&tags, "26.x"), selected(&tags, "=26.1"));
+        assert_eq!(selected(&tags, "v26.1").as_deref(), Some("v26.1"));
+    }
+}
+
+#[test]
+fn an_exact_update_keeps_the_stable_release_when_two_tags_share_a_version() {
+    for tags in [["v26.1", "26.1*"], ["26.1*", "v26.1"]] {
+        assert_eq!(selected(&tags, "latest").as_deref(), Some("v26.1"));
+        assert_eq!(selected(&tags, "=26.1"), selected(&tags, "latest"));
+        assert_eq!(selected(&tags, "26.x"), selected(&tags, "latest"));
+    }
+}
+
+#[test]
+fn a_range_prefers_a_stable_release_when_the_patch_is_omitted() {
+    for selector in ["26.x", "~26.1.0", "26.1"] {
+        assert_eq!(selected(&["v26.1.0*", "v26.1"], selector).as_deref(), Some("v26.1"));
+        assert_eq!(selected(&["v26.1*", "v26.1.0"], selector).as_deref(), Some("v26.1.0"));
+    }
 }
 
 #[test]
@@ -144,8 +203,15 @@ fn a_release_newer_than_the_cutoff_is_not_published_by_it() {
     )
     .unwrap();
     let found = candidates(&entry(serde_json::json!({})), &releases).unwrap();
-    let cutoff = "2026-01-01T00:00:00Z".parse().ok();
-    assert!(!found[0].is_published_by(cutoff));
-    assert!(found[0].is_published_by(None));
-    assert!(found[1].is_published_by(cutoff));
+    let cutoff = "2026-01-01T00:00:00Z".parse().unwrap();
+    let allow = ReleaseAge::PublishedBy { cutoff, missing_time: MissingReleaseTime::Allow };
+    let reject = ReleaseAge::PublishedBy { cutoff, missing_time: MissingReleaseTime::Reject };
+    assert_eq!(found[0].maturity(allow), Maturity::TooNew);
+    assert!(!found[0].is_allowed_by(allow));
+    assert!(found[0].is_allowed_by(ReleaseAge::Any));
+    assert_eq!(found[1].maturity(allow), Maturity::Mature);
+    assert!(found[1].is_allowed_by(allow));
+    assert_eq!(found[1].maturity(reject), Maturity::Undated);
+    assert!(!found[1].is_allowed_by(reject));
+    assert!(found[1].is_allowed_by(ReleaseAge::Any));
 }

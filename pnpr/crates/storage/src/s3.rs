@@ -39,6 +39,7 @@ use object_store::{
     PutOptions,
     PutPayload,
     UpdateVersion,
+    WriteMultipart,
     path::Path as ObjectPath,
 };
 use pnpr_error::{
@@ -61,18 +62,15 @@ use tokio::{
     io::AsyncReadExt as _,
 };
 
-/// The largest blob sent as one `put`.
-///
-/// Above this the upload is streamed in parts: a single `put` holds the whole
-/// blob in memory, and an image layer runs to gigabytes. The threshold sits
-/// above the 100 MiB publish body limit so that every artifact addressed by
-/// filename (an npm tarball, a crate, a wheel) still takes the single-put
-/// path and keeps its conditional write.
-const MAX_SINGLE_PUT_BYTES: u64 = 128 * 1024 * 1024;
-
-/// How much of a large blob is sent per part. S3 requires at least 5 MiB for
-/// every part but the last.
+/// How much of a large blob is sent per part, and the largest blob sent as
+/// one `put`. A single `put` holds the whole blob in memory, so anything
+/// larger streams in parts. S3 requires at least 5 MiB for every part but the
+/// last.
 const MULTIPART_PART_BYTES: usize = 8 * 1024 * 1024;
+
+/// How many parts of one blob are in flight at once. Bounds one upload's
+/// memory to this many parts.
+const MULTIPART_CONCURRENCY: usize = 4;
 
 /// Object-store-backed hosted store. Mirrors the verdaccio-shaped
 /// key layout the on-disk [`crate`] uses
@@ -113,29 +111,33 @@ pub fn cache_staging_tmp_base(cache_root: &Path) -> PathBuf {
     cache_root.join(STAGING_SUBDIR).join("archive")
 }
 
-/// Send `tmp_path` as parts and complete the upload.
-pub(crate) async fn send_parts(tmp_path: &Path, upload: &mut dyn MultipartUpload) -> Result<()> {
-    let result = stream_parts(tmp_path, upload).await;
-    if result.is_err()
-        && let Err(error) = upload.abort().await
-    {
-        tracing::warn!(%error, "failed to abort multipart upload");
+/// Send `tmp_path` in parallel parts and complete the upload. A failed upload is
+/// aborted: here when reading or queueing fails, and by
+/// [`WriteMultipart::finish`] when a trailing part or completion fails.
+pub(crate) async fn send_parts(tmp_path: &Path, upload: Box<dyn MultipartUpload>) -> Result<()> {
+    let mut write = WriteMultipart::new_with_chunk_size(upload, MULTIPART_PART_BYTES);
+    if let Err(error) = queue_parts(tmp_path, &mut write).await {
+        if let Err(error) = write.abort().await {
+            tracing::warn!(%error, "failed to abort multipart upload");
+        }
+        return Err(error);
     }
-    result
+    write.finish().await?;
+    Ok(())
 }
 
-async fn stream_parts(tmp_path: &Path, upload: &mut dyn MultipartUpload) -> Result<()> {
+async fn queue_parts(tmp_path: &Path, write: &mut WriteMultipart) -> Result<()> {
     let mut file = fs::File::open(tmp_path).await?;
-    let mut part = vec![0u8; MULTIPART_PART_BYTES];
     loop {
+        write.wait_for_capacity(MULTIPART_CONCURRENCY).await?;
+        let mut part = vec![0u8; MULTIPART_PART_BYTES];
         let filled = read_part(&mut file, &mut part).await?;
         if filled == 0 {
-            break;
+            return Ok(());
         }
-        upload.put_part(PutPayload::from(part[..filled].to_vec())).await?;
+        part.truncate(filled);
+        write.put(part.into());
     }
-    upload.complete().await?;
-    Ok(())
 }
 
 /// Fill `part` from `file`, returning how much was read. Short of the buffer
@@ -275,9 +277,9 @@ impl S3Store {
     /// writer stored writes the same bytes again.
     pub async fn upload_archive(&self, tmp_path: &Path, key: &str) -> Result<()> {
         let key = self.archive_key(key);
-        if fs::metadata(tmp_path).await?.len() > MAX_SINGLE_PUT_BYTES {
-            let mut upload = self.store.put_multipart(&key).await?;
-            return send_parts(tmp_path, upload.as_mut()).await;
+        if fs::metadata(tmp_path).await?.len() > MULTIPART_PART_BYTES as u64 {
+            let upload = self.store.put_multipart(&key).await?;
+            return send_parts(tmp_path, upload).await;
         }
         let bytes = fs::read(tmp_path).await?;
         self.store.put(&key, PutPayload::from(bytes)).await?;

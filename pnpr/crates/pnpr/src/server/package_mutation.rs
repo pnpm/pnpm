@@ -16,6 +16,8 @@ mod immutability;
 mod unpublish;
 mod version_removal;
 
+use std::collections::HashSet;
+
 use axum::{
     body::Body,
     http::{
@@ -126,7 +128,51 @@ fn prepare_packument_rewrite(
         );
     }
     validate_document_dist_tags(&hosted, packument).map_err(IntoResponse::into_response)?;
-    Ok(detect_removed_versions(&hosted, packument))
+    let removed = detect_removed_versions(&hosted, packument);
+    keep_stored_time(&hosted, &removed, packument);
+    Ok(removed)
+}
+
+/// Replace the submitted `time` with the stored one, without the entries of
+/// `removed` versions. Publish times are server-owned. `time.modified` moves to
+/// the current time when the rewrite changes the package, so a client
+/// revalidating with the previous `Last-Modified` sees the change.
+fn keep_stored_time(hosted: &Value, removed: &[String], packument: &mut Value) {
+    let changed = !removed.is_empty() || differs_outside_time(hosted, packument);
+    let Some(packument_obj) = packument.as_object_mut() else { return };
+    let mut time = hosted
+        .get("time")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    if !removed.is_empty() {
+        let removed: HashSet<&str> = removed
+            .iter()
+            .map(String::as_str)
+            .collect();
+        time.retain(|key, _| !removed.contains(key.as_str()));
+    }
+    if changed {
+        time.insert("modified".to_string(), Value::String(pnpr_storage::publish::now_iso()));
+    }
+    if time.is_empty() {
+        packument_obj.remove("time");
+    } else {
+        packument_obj.insert("time".to_string(), Value::Object(time));
+    }
+}
+
+/// Whether `packument` differs from `hosted` in any top-level field other
+/// than `time` and `_rev`.
+fn differs_outside_time(hosted: &Value, packument: &Value) -> bool {
+    let (Some(hosted), Some(packument)) = (hosted.as_object(), packument.as_object()) else {
+        return true;
+    };
+    hosted
+        .keys()
+        .chain(packument.keys())
+        .filter(|key| !matches!(key.as_str(), "time" | "_rev"))
+        .any(|key| hosted.get(key) != packument.get(key))
 }
 
 /// Serialize against other same-package writers so the rewrite cannot

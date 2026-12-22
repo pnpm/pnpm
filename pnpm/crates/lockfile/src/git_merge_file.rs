@@ -134,16 +134,17 @@ pub(crate) fn parse_wanted_file<Parsed>(
     content: &str,
     file_path: &Path,
     parse: impl Fn(&str, &Path) -> Result<Option<Parsed>, LoadLockfileError>,
-    merge: impl FnOnce(&Parsed, &Parsed) -> Parsed,
+    merge: impl FnOnce(&mut Parsed, &Parsed),
 ) -> Result<ParsedWantedFile<Parsed>, LoadLockfileError> {
     let parse_error = match parse(content, file_path) {
         Ok(value) => return Ok(ParsedWantedFile { value, merged_conflict_files: 0 }),
         Err(error) => error,
     };
     let Some((ours, theirs)) = split_git_conflict(content) else { return Err(parse_error) };
-    let Ok(Some(ours)) = parse(&ours, file_path) else { return Err(parse_error) };
+    let Ok(Some(mut ours)) = parse(&ours, file_path) else { return Err(parse_error) };
     let Ok(Some(theirs)) = parse(&theirs, file_path) else { return Err(parse_error) };
-    Ok(ParsedWantedFile { value: Some(merge(&ours, &theirs)), merged_conflict_files: 1 })
+    merge(&mut ours, &theirs);
+    Ok(ParsedWantedFile { value: Some(ours), merged_conflict_files: 1 })
 }
 
 #[cfg(test)]

@@ -53,6 +53,8 @@ mod compiler_cache;
 
 mod blob_upload;
 
+mod resolve;
+
 use std::{
     collections::{
         BTreeMap,
@@ -77,10 +79,7 @@ use std::{
 };
 
 use bytes::Bytes;
-use futures_util::{
-    StreamExt as _,
-    stream::BoxStream,
-};
+use futures_util::stream::BoxStream;
 use object_store::{
     ObjectMeta,
     ObjectStore,
@@ -309,40 +308,6 @@ impl SharedArtifactStore {
         }
     }
 
-    pub async fn resolve(
-        &self,
-        caller: &(impl OwnerAccess + ?Sized),
-        body: &[u8],
-    ) -> Result<ResolveArtifactsResponse> {
-        let request: ResolveArtifactsRequest = serde_json::from_slice(body)
-            .map_err(|err| bad_request(format!("invalid shared artifact lookup: {err}")))?;
-        if request.candidates.len() > MAX_CANDIDATES {
-            return Err(bad_request(format!(
-                "lookup contains {} candidates; limit is {MAX_CANDIDATES}",
-                request.candidates.len(),
-            )));
-        }
-        let mut seen = HashSet::with_capacity(request.candidates.len());
-        let mut artifacts = Vec::new();
-        let mut budget = ResolveBudget {
-            used_bytes: serde_json::to_vec(&ResolveArtifactsResponse { artifacts: Vec::new() })?
-                .len(),
-        };
-        for candidate in request.candidates {
-            candidate.validate().map_err(|err| protocol_error(&err))?;
-            if !seen.insert(candidate.key.clone()) {
-                return Err(bad_request("lookup contains a duplicate candidate".to_string()));
-            }
-            let Some(resolved) = self.resolve_candidate(caller, &candidate, &mut budget).await?
-            else {
-                continue;
-            };
-            budget.add_response(&resolved, !artifacts.is_empty())?;
-            artifacts.push(resolved);
-        }
-        Ok(ResolveArtifactsResponse { artifacts })
-    }
-
     /// The blob `integrity` names in `owner`'s namespace. `None` when it is
     /// not stored or `caller` may not read it.
     pub async fn read_blob(
@@ -370,50 +335,6 @@ impl SharedArtifactStore {
             return Err(stored_object_too_large(result.meta.size, MAX_BLOB_SIZE));
         }
         Ok(Some(ArtifactBlob { size: result.meta.size, stream: result.into_stream() }))
-    }
-
-    async fn resolve_candidate(
-        &self,
-        caller: &(impl OwnerAccess + ?Sized),
-        candidate: &ArtifactCandidate,
-        budget: &mut ResolveBudget,
-    ) -> Result<Option<ResolvedArtifact>> {
-        let owner = match owner_key(caller, &candidate.owner) {
-            Ok(owner) => owner,
-            Err(RegistryError::Forbidden { .. }) => return Ok(None),
-            Err(err) => return Err(err),
-        };
-        let entry = entry_digest(&candidate.key, &candidate.subject);
-        let prefix = format!("{owner}/entries/{entry}/");
-        let prefix = self.object_path(&prefix);
-        let mut listing = self.store.list(Some(&prefix));
-        let mut variants = Vec::new();
-        let mut scanned_variants = 0;
-        while scanned_variants < MAX_VARIANTS_PER_CANDIDATE {
-            let Some(entry) = listing.next().await else { break };
-            let entry = entry?;
-            if !is_variant_file(object_name(&entry.location)) {
-                continue;
-            }
-            scanned_variants += 1;
-            budget.add_scan(entry.size)?;
-            let Some(bytes) = self.read_object_path(&entry.location).await? else {
-                continue;
-            };
-            let Ok(envelope) = serde_json::from_slice::<SignedArtifactEnvelope>(&bytes) else {
-                continue;
-            };
-            let Ok((payload, _)) = envelope.decode_payload() else {
-                continue;
-            };
-            if artifact_matches_candidate(&payload, candidate) {
-                variants.push(ArtifactVariant { envelope });
-            }
-        }
-        Ok((!variants.is_empty()).then(|| ResolvedArtifact {
-            key: candidate.key.clone(),
-            variants,
-        }))
     }
 
     #[must_use]
@@ -544,35 +465,6 @@ fn is_access_denied(error: &object_store::Error) -> bool {
         source = cause.source();
     }
     false
-}
-
-struct ResolveBudget {
-    used_bytes: usize,
-}
-
-impl ResolveBudget {
-    fn add_scan(&mut self, bytes: u64) -> Result<()> {
-        self.add(usize::try_from(bytes).unwrap_or(usize::MAX))
-    }
-
-    fn add_response(&mut self, artifact: &ResolvedArtifact, needs_comma: bool) -> Result<()> {
-        let serialized_size = serde_json::to_vec(artifact)?.len() + usize::from(needs_comma);
-        self.add(serialized_size)
-    }
-
-    fn add(&mut self, bytes: usize) -> Result<()> {
-        self.used_bytes = self.used_bytes.checked_add(bytes).ok_or_else(resolve_limit_error)?;
-        if self.used_bytes > MAX_RESOLVE_RESPONSE_SIZE {
-            return Err(resolve_limit_error());
-        }
-        Ok(())
-    }
-}
-
-fn resolve_limit_error() -> RegistryError {
-    bad_request(format!(
-        "shared artifact lookup exceeds the {MAX_RESOLVE_RESPONSE_SIZE}-byte budget",
-    ))
 }
 
 fn storage_quota_error() -> RegistryError {

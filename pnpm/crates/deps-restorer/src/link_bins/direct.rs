@@ -232,11 +232,9 @@ pub(super) fn read_dep_manifest(
     target: Option<&Path>,
 ) -> Option<Result<(PathBuf, serde_json::Value), LinkBinsError>> {
     let location = modules_dir.join(name);
-    match read_linked_manifest(&location, target) {
-        Ok(Some(manifest)) => Some(Ok((location, manifest))),
-        Ok(None) => None,
-        Err(err) => Some(Err(err)),
-    }
+    read_linked_manifest(&location, target)
+        .transpose()
+        .map(|manifest| manifest.map(|manifest| (location, manifest)))
 }
 
 /// The manifest of the package at `location`, the link that points at

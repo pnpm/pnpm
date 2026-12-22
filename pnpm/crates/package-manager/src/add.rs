@@ -45,6 +45,7 @@ use manifest::{
 
 mod source;
 
+mod crate_tool;
 mod tool;
 
 use crate::{
@@ -234,11 +235,28 @@ pub enum AddError {
     #[diagnostic(code(ERR_PNPM_TOOL_RESOLUTION_FAILURE))]
     ResolveTool(#[error(source)] pnpm_resolving_resolver_base::ResolveError),
 
-    #[display("{name} is an aqua: or gh-release: tool, which can only be a development dependency")]
+    /// Reading the Cargo index for a crate tool selector, to name the
+    /// version `add` saves, failed.
+    #[diagnostic(transparent)]
+    ResolveCrateTool(#[error(source)] Box<dyn Diagnostic + Send + Sync>),
+
+    /// The requirement is left out: an aliased selector can put a URL with
+    /// credentials where the requirement belongs.
+    #[display("The version requirement of crate {name} is not a Cargo version requirement")]
+    #[diagnostic(code(ERR_PNPM_INVALID_CRATE_REQUIREMENT))]
+    InvalidCrateRequirement { name: String },
+
+    #[display("Crate {name} has no stable release to add")]
+    #[diagnostic(code(ERR_PNPM_NO_CRATE_RELEASE))]
+    NoCrateRelease { name: String },
+
+    #[display(
+        "{name} is an aqua:, gh-release:, or crate: tool, which can only be a development dependency"
+    )]
     #[diagnostic(
         code(ERR_PNPM_TOOL_OUTSIDE_DEV_DEPENDENCIES),
         help(
-            "Add it without --save-prod, --save-optional or --save-peer. A package's consumers would install any other group, and npm and Yarn do not know the aqua: and gh-release: protocols."
+            "Add it without --save-prod, --save-optional or --save-peer. A package's consumers would install any other group, and npm and Yarn do not know the aqua:, gh-release:, and crate: protocols."
         )
     )]
     ToolOutsideDevDependencies {
@@ -270,6 +288,7 @@ where
                 included_groups: self.resources.included_groups,
                 save_catalog_name: self.resources.save_catalog_name,
                 supported_architectures: self.resources.supported_architectures,
+                save_tool: self.resources.save_tool,
             },
             self.manifest,
         )
@@ -380,6 +399,9 @@ pub struct AddResources<DependencyGroupList> {
     /// `Install` run that follows the manifest mutation. See
     /// [`crate::InstallProjects::supported_architectures`].
     pub supported_architectures: Option<pnpm_package_is_installable::SupportedArchitectures>,
+    /// `--save-tool`: save every added package as a tool, in
+    /// `devDependencies` and marked by `dependenciesMeta.<name>.tool`.
+    pub save_tool: bool,
 }
 
 fn begin<Reporter: self::Reporter>(add: AddOptions<'_>, owned: &AddOwned) {
@@ -429,13 +451,10 @@ impl AddResolution<'_> {
         mem_cache: Option<&std::sync::Arc<MemCache>>,
     ) -> &pnpm_tool_registry_resolver::ToolRegistryResolver {
         self.tool_resolver.get_or_init(|| {
-            let (resolve, required) = config.tool_platforms();
-            let resolver = pnpm_tool_registry_resolver::ToolRegistryResolver::new(
+            let resolver = crate::resolution_policy::create_configured_tool_registry_resolver(
+                config,
                 std::sync::Arc::clone(http_client),
-                pnpm_tool_registry_resolver::GitHubAuth::from_strict_ssl(config.tls.strict_ssl),
-            )
-            .with_platforms(resolve, required)
-            .with_release_tools(config.gh_release_tools.clone().unwrap_or_default());
+            );
             match mem_cache {
                 Some(mem_cache) => {
                     let cache = std::sync::Arc::clone(mem_cache);

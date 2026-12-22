@@ -3,7 +3,7 @@ id: shim
 title: "pnpm shim <cmd>"
 ---
 
-Added in: v12.0.0-rc.6 (pnpm v12 only)
+Added in: v12.0.0-rc.6
 
 Manage project-aware command shims.
 

@@ -41,6 +41,33 @@ fn a_tar_gz_lists_its_files_without_the_top_level_directory() {
     assert_eq!(files.unwrap(), [file("tool", true), file("README.md", false)]);
 }
 
+/// gzip allows several members in one stream, and extraction reads them all.
+#[test]
+fn a_tar_gz_lists_the_files_of_every_gzip_member() {
+    let tar = tar(&[("tool-1.0.0/README.md", 0o644), ("tool-1.0.0/tool", 0o755)]);
+    let mut bytes = Vec::new();
+    for member in [&tar[..1024], &tar[1024..]] {
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder.write_all(member).unwrap();
+        bytes.extend(encoder.finish().unwrap());
+    }
+    let files = list_archive_files(&bytes, BinaryArchive::Tarball, "u");
+    assert_eq!(files.unwrap(), [file("README.md", false), file("tool", true)]);
+}
+
+/// Extraction installs a `.tgz` whose gzip stream is followed by zero
+/// padding, so the listing reads it too.
+#[test]
+fn a_tar_gz_followed_by_zero_padding_lists_its_files() {
+    let tar = tar(&[("tool-1.0.0/tool", 0o755)]);
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    encoder.write_all(&tar).unwrap();
+    let mut bytes = encoder.finish().unwrap();
+    bytes.extend([0; 16]);
+    let files = list_archive_files(&bytes, BinaryArchive::Tarball, "u");
+    assert_eq!(files.unwrap(), [file("tool", true)]);
+}
+
 /// A leading `./` is the component that extraction removes.
 #[test]
 fn a_tar_xz_lists_its_files_as_extraction_stores_them() {
@@ -50,6 +77,17 @@ fn a_tar_xz_lists_its_files_as_extraction_stores_them() {
     writer.write_all(&tar).unwrap();
     let files = list_archive_files(&writer.finish().unwrap(), BinaryArchive::TarXz, "u");
     assert_eq!(files.unwrap(), [file("tool-1.0.0/tool", true)]);
+}
+
+#[test]
+fn a_tar_xz_with_a_damaged_trailer_is_rejected() {
+    let tar = tar(&[("tool-1.0.0/tool", 0o755)]);
+    let mut writer =
+        lzma_rust2::XzWriter::new(Vec::new(), lzma_rust2::XzOptions::with_preset(1)).unwrap();
+    writer.write_all(&tar).unwrap();
+    let archive = writer.finish().unwrap();
+    let error = list_archive_files(&archive[..archive.len() - 4], BinaryArchive::TarXz, "u");
+    assert!(matches!(error, Err(crate::TarballError::ReadTarballEntries(_))), "{error:?}");
 }
 
 #[test]

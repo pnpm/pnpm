@@ -79,6 +79,17 @@ pub(super) fn mount_bases(ecosystem: Ecosystem) -> [String; 2] {
     [prefix.clone(), format!("{prefix}/~{{registry}}")]
 }
 
+/// The `~<name>` a catch-all path starts with, and the path after it.
+pub(super) fn split_registry_prefix(raw_path: &str) -> (Option<&str>, &str) {
+    let Some(after_tilde) = raw_path.strip_prefix('~') else {
+        return (None, raw_path);
+    };
+    match after_tilde.split_once('/') {
+        Some((registry, rest)) if !registry.is_empty() => (Some(registry), rest),
+        _ => (Some(after_tilde), ""),
+    }
+}
+
 /// The URL clients reach the addressed registry at for `ecosystem`, for the
 /// URLs a surface writes into the metadata it serves (a Cargo `config.json`,
 /// a Simple API page).
@@ -354,14 +365,13 @@ pub(super) async fn serve_upstream_artifact(
     url: &str,
     integrity: &Integrity,
 ) -> Response {
-    let namespace =
-        UpstreamCacheSubtree::Artifact(integrity.to_string().as_bytes()).within(namespace);
-    let namespace = namespace.as_str();
-    if upstream.caches()
-        && let Some(response) = cached_upstream_tarball(state, namespace, name, filename).await
+    if let Some(response) =
+        cached_upstream_artifact(state, upstream, namespace, (name, filename), integrity).await
     {
         return response;
     }
+    let namespace = artifact_namespace(namespace, integrity);
+    let namespace = namespace.as_str();
     let response = match upstream.fetch_artifact_response(url).await {
         Ok(FetchOutcome::Ok(response)) => response,
         Ok(FetchOutcome::NotFound) => return not_found(),
@@ -386,6 +396,26 @@ pub(super) async fn serve_upstream_artifact(
         Ok(body) => tarball_response(body, None),
         Err(err) => tarball_stream_error(err, name, filename).into_response(),
     }
+}
+
+/// The cached copy of an upstream artifact, when `upstream` caches and one is
+/// stored.
+pub(super) async fn cached_upstream_artifact(
+    state: &AppState,
+    upstream: &Upstream,
+    namespace: &str,
+    (name, filename): (&CanonicalPackageName, &str),
+    integrity: &Integrity,
+) -> Option<Response> {
+    if !upstream.caches() {
+        return None;
+    }
+    let namespace = artifact_namespace(namespace, integrity);
+    cached_upstream_tarball(state, &namespace, name, filename).await
+}
+
+fn artifact_namespace(namespace: &str, integrity: &Integrity) -> String {
+    UpstreamCacheSubtree::Artifact(integrity.to_string().as_bytes()).within(namespace)
 }
 
 /// The SRI form of a lowercase hex SHA-256, or `None` when it is not one.
@@ -422,8 +452,29 @@ pub(super) fn upstream_fetch_guard(
                     && url.origin().ascii_serialization() == "https://static.crates.io")
                 || (base.origin().ascii_serialization() == "https://pypi.org"
                     && base.path().trim_end_matches('/') == "/simple"
-                    && url.origin().ascii_serialization() == "https://files.pythonhosted.org"))
+                    && url.origin().ascii_serialization() == "https://files.pythonhosted.org")
+                || github_download_allowed(base, url))
     })
+}
+
+/// Whether a GitHub upstream may fetch `url`: a release download on
+/// github.com for the API, and GitHub's release storage, where both redirect.
+fn github_download_allowed(base: &url::Url, url: &url::Url) -> bool {
+    let target = url.origin().ascii_serialization();
+    match base
+        .origin()
+        .ascii_serialization()
+        .as_str()
+    {
+        "https://api.github.com" => {
+            matches!(
+                target.as_str(),
+                "https://github.com" | "https://release-assets.githubusercontent.com",
+            )
+        }
+        "https://github.com" => target == "https://release-assets.githubusercontent.com",
+        _ => false,
+    }
 }
 
 /// Whether an artifact URL published by an upstream may be fetched: HTTP(S)

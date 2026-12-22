@@ -74,11 +74,14 @@ use pnpm_reporter::{
 };
 use pnpm_store_dir::{
     PrivateInstall,
+    SlotInUse,
     StoreDir,
+    use_slot,
 };
 use serde_json::Value;
 use std::{
     fs,
+    io,
     path::{
         Path,
         PathBuf,
@@ -96,6 +99,9 @@ pub(crate) struct InstalledEngine {
     /// slot was held. It is removed when dropped, and the engine runs from
     /// it, so it lives for as long as the engine may run.
     pub(crate) private_install: Option<PrivateInstall>,
+    /// Keeps the engine's global-virtual-store slot from `pnpm store prune`
+    /// while the engine may run.
+    pub(crate) slot_in_use: Option<SlotInUse>,
 }
 
 impl InstalledEngine {
@@ -189,6 +195,47 @@ async fn install_engine_from_env_with_config<Reporter: self::Reporter + 'static>
     let package = registry_engine_packages(pm, version)?;
     let _store_lock =
         config.store_dir.lock_for_use().wrap_err("lock the package-manager engine store")?;
+    let engine = find_or_install_engine::<Reporter>(config, pm, env, version, package).await?;
+    // A frozen store records no use, as it does for `crate:` tool builds.
+    if engine.private_install.is_some() || config.frozen_store {
+        return Ok(engine);
+    }
+    // Under the store lock, so a prune cannot remove the slot between
+    // finding it and holding it.
+    let slot_in_use = engine.bin_dir
+        .parent()
+        .map(hold_engine_slot)
+        .transpose()?
+        .flatten();
+    Ok(InstalledEngine { slot_in_use, ..engine })
+}
+
+/// Hold the engine's slot so `pnpm store prune` keeps it. `None` when the
+/// engine store is read-only: nothing can prune it then.
+fn hold_engine_slot(slot: &Path) -> miette::Result<Option<SlotInUse>> {
+    match use_slot(slot) {
+        Ok(slot_in_use) => Ok(Some(slot_in_use)),
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::ReadOnlyFilesystem | io::ErrorKind::PermissionDenied,
+            ) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error)
+            .into_diagnostic()
+            .wrap_err_with(|| format!("mark {} as in use", slot.display())),
+    }
+}
+
+async fn find_or_install_engine<Reporter: self::Reporter + 'static>(
+    config: &'static Config,
+    pm: PackageManager,
+    env: &EnvLockfile,
+    version: &str,
+    package: EnginePackages,
+) -> miette::Result<InstalledEngine> {
     // An engine already in its slot, with its bins linked, skips both the
     // signature check and the install.
     if let Some(engine) = linked_engine_bins(config, env, package, version) {
@@ -310,17 +357,26 @@ async fn install_then_link<Installed>(
     link(installed).map_err(|error| skipped_downloads.explain(error))
 }
 
-/// Remove the private engine installs no process holds any more. The
-/// engine store is not the store `pnpm store prune` sweeps, so its
-/// leftovers are swept here.
-pub(crate) fn remove_orphaned_private_engine_installs(config: &Config) -> miette::Result<()> {
+/// Remove the package manager versions that no pnpm ran since the last
+/// prune, and the private installs no process holds. `pnpm store prune`
+/// sweeps another store, so this one is swept here.
+pub(crate) fn prune_package_manager_store(config: &Config) -> miette::Result<()> {
     let Some(global_pkg_dir) = &config.global_pkg_dir else {
         return Ok(());
     };
-    StoreDir::new(package_manager_engine_store_root(global_pkg_dir))
-        .prune_private_installs()
+    // An older pnpm, which does not mark slots, may have started this
+    // process from one.
+    let running: Vec<PathBuf> = std::env::current_exe().into_iter().collect();
+    let removed = StoreDir::new(package_manager_engine_store_root(global_pkg_dir))
+        .prune_slots_unused_since_last_prune(&running)
         .map_err(miette::Report::new)
-        .wrap_err("remove the private package manager installs left behind")?;
+        .wrap_err("prune the package manager store")?;
+    if removed > 0 {
+        pnpm_diagnostics::eprintln!(
+            "Removed {removed} package{} from the package manager store",
+            if removed == 1 { "" } else { "s" },
+        );
+    }
     Ok(())
 }
 
@@ -381,7 +437,7 @@ fn link_engine_bins(
     linked_bins::mark_current(&bin_dir)
         .into_diagnostic()
         .wrap_err("record the linked package manager bins")?;
-    Ok(InstalledEngine { bin_dir, native_binary, private_install: None })
+    Ok(InstalledEngine { bin_dir, native_binary, private_install: None, slot_in_use: None })
 }
 
 /// The global-virtual-store slot the selected engine wrapper resolves to, or `None`
@@ -441,7 +497,10 @@ fn resolve_slot(install_dir: &Path, package_name: &str) -> miette::Result<PathBu
             "the installed {package_name} at {real_display} did not materialize in the global virtual store"
         ));
     }
+    // The slot becomes a bin directory on PATH, where a `\\?\` path breaks
+    // the `..` in the `.cmd` shims.
     slot_from_package_dir(&real, package_name)
+        .map(|slot| dunce::simplified(&slot).to_path_buf())
         .ok_or_else(|| {
             miette::miette!("could not locate the {package_name} global-virtual-store slot")
         })

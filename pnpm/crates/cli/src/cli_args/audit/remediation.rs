@@ -32,6 +32,10 @@ use super::{
     sanitize_inline,
     satisfies_including_prerelease,
 };
+use crate::cli_args::update_changeset::{
+    UpdateChangesetContext,
+    changeset_enabled_by_setting,
+};
 
 /// Drop ignored GHSAs that no longer appear in the report, mirroring
 /// pnpm's `audit.ignorePrune` handling.
@@ -166,23 +170,7 @@ impl AuditArgs {
                 Ok(AuditOutcome::Clean)
             }
             FixMethod::Update => {
-                let (fixed, remaining, age_excludes) = fix_with_update::<Reporter>(
-                    state,
-                    &filtered,
-                    context.lockfile_dir,
-                    context.settings_dir,
-                    context.publish_infos,
-                    release_age_exclusions,
-                )
-                .await?;
-                let mut output = format_fix_with_update_output(&fixed, &remaining, &filtered);
-                append_age_excludes(&mut output, &age_excludes);
-                print_command_output(&output);
-                Ok(if remaining.is_empty() {
-                    AuditOutcome::Clean
-                } else {
-                    AuditOutcome::Vulnerable
-                })
+                run_fix_update::<Reporter>(state, &filtered, context, release_age_exclusions).await
             }
         }
     }
@@ -201,8 +189,7 @@ impl AuditArgs {
     }
 
     /// Resolve the `--fix` flag (and the `--interactive` implies-override
-    /// rule) into a [`FixMethod`]. Mirrors pnpm's fix-method dispatch,
-    /// which treats `--fix=true` like a bare `--fix`.
+    /// rule) into a [`FixMethod`], treating `--fix=true` like a bare `--fix`.
     pub(super) fn resolve_fix_method(&self) -> miette::Result<Option<FixMethod>> {
         match self.fix.as_deref() {
             Some("override" | "true") => Ok(Some(FixMethod::Override)),
@@ -225,4 +212,36 @@ impl AuditArgs {
         let fix_flag = if self.fix.is_some() { "--fix" } else { "--interactive" };
         Err(AuditError::FixWithIgnore { fix_flag, ignore_flag })
     }
+}
+
+async fn run_fix_update<Reporter: self::Reporter + 'static>(
+    state: &mut State,
+    filtered: &BTreeMap<String, AuditAdvisory>,
+    context: &FixContext<'_>,
+    release_age_exclusions: ReleaseAgeExclusions,
+) -> miette::Result<AuditOutcome> {
+    if filtered.is_empty() {
+        let output = format_fix_with_update_output(&[], &[], filtered);
+        print_command_output(&output);
+        return Ok(AuditOutcome::Clean);
+    }
+    let changeset_context = changeset_enabled_by_setting(state.config)
+        .then(|| UpdateChangesetContext::capture(state.config, state.manifest.path()))
+        .transpose()?;
+    let (fixed, remaining, age_excludes) = fix_with_update::<Reporter>(
+        state,
+        filtered,
+        context.lockfile_dir,
+        context.settings_dir,
+        context.publish_infos,
+        release_age_exclusions,
+    )
+    .await?;
+    if let Some(changeset_context) = changeset_context {
+        changeset_context.generate::<Reporter>()?;
+    }
+    let mut output = format_fix_with_update_output(&fixed, &remaining, filtered);
+    append_age_excludes(&mut output, &age_excludes);
+    print_command_output(&output);
+    Ok(if remaining.is_empty() { AuditOutcome::Clean } else { AuditOutcome::Vulnerable })
 }

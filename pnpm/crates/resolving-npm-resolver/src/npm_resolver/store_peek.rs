@@ -64,7 +64,7 @@ pub(crate) async fn fast_path_pick(
     {
         return Ok(Some(result));
     }
-    Ok(prefer_workspace_pick(workspace_packages_active, spec, wanted_dependency, opts))
+    prefer_workspace_pick(workspace_packages_active, spec, wanted_dependency, opts)
 }
 
 /// Offline, the picker had no metadata to choose from.
@@ -77,11 +77,11 @@ fn lacks_offline_metadata(outcome: &Result<RegistryPick, ResolveError>) -> bool 
 }
 
 impl<Cache: PackageMetaCache + 'static> NpmResolver<Cache> {
-    /// What a registry lookup that picked nothing resolves to. A repick that
-    /// found no offline metadata keeps the locked version when the store
-    /// holds its manifest, since there is nothing to deduplicate against.
-    /// Otherwise a workspace package may stand in, or the outcome's error
-    /// surfaces.
+    /// What a registry lookup that picked nothing resolves to. Without
+    /// offline metadata there is nothing to deduplicate against, so a repick
+    /// keeps the locked version when the store holds its manifest, and a
+    /// kept version resolves as [`locked_pick`] allows. Otherwise a
+    /// workspace package may stand in, or the outcome's error surfaces.
     pub(super) async fn unpicked_fallback(
         &self,
         outcome: Result<RegistryPick, ResolveError>,
@@ -91,18 +91,22 @@ impl<Cache: PackageMetaCache + 'static> NpmResolver<Cache> {
         spec: &RegistryPackageSpec,
         opts: &ResolveOptions,
     ) -> Result<Option<ResolveResult>, ResolveError> {
-        if opts.refresh.repick_current_version
-            && lacks_offline_metadata(&outcome)
-            && let Some(result) = peek_manifest_from_store(
-                self.store_index(),
-                wanted_dependency,
-                opts,
-                spec,
-                registry.key_prefix,
-            )
-            .await
-        {
-            return Ok(Some(result));
+        if lacks_offline_metadata(&outcome) {
+            if opts.refresh.repick_current_version
+                && let Some(result) = peek_manifest_from_store(
+                    self.store_index(),
+                    wanted_dependency,
+                    opts,
+                    spec,
+                    registry.key_prefix,
+                )
+                .await
+            {
+                return Ok(Some(result));
+            }
+            if let Some(result) = locked_pick(wanted_dependency, opts, spec, registry.key_prefix) {
+                return Ok(Some(result));
+            }
         }
         workspace_fallback_for(
             outcome,
@@ -130,12 +134,31 @@ pub(crate) async fn peek_manifest_from_store(
     key_prefix: Option<&str>,
 ) -> Option<ResolveResult> {
     let store_index = store_index?;
-    let current_pkg = is_eligible_for_store_peek(opts, spec)?;
+    let current_pkg = reusable_locked_pkg(opts, spec)?;
     let manifest = fetch_cached_manifest(store_index, current_pkg).await?;
     if has_unrecorded_peers(&manifest, current_pkg) {
         return None;
     }
-    build_peek_result(wanted_dependency, opts, spec, (current_pkg, key_prefix), manifest)
+    locked_version_result(wanted_dependency, opts, spec, (current_pkg, key_prefix), manifest)
+}
+
+/// The locked package with the manifest the lockfile records for it, whose
+/// dependencies are the ones its snapshot pins. It stands in for a package
+/// whose own manifest cannot be read, such as an optional dependency the
+/// store lacks because this platform skips it. A reopened version has
+/// dependencies to pick again, which that manifest pins.
+fn locked_pick(
+    wanted_dependency: &WantedDependency,
+    opts: &ResolveOptions,
+    spec: &RegistryPackageSpec,
+    key_prefix: Option<&str>,
+) -> Option<ResolveResult> {
+    if !opts.locked_manifest_stands_in || opts.refresh.repick_current_version {
+        return None;
+    }
+    let current_pkg = reusable_locked_pkg(opts, spec)?;
+    let manifest = current_pkg.manifest.as_deref()?.clone();
+    locked_version_result(wanted_dependency, opts, spec, (current_pkg, key_prefix), manifest)
 }
 
 fn has_unrecorded_peers(manifest: &serde_json::Value, current_pkg: &CurrentPkg) -> bool {
@@ -166,7 +189,7 @@ fn trusts_kept_package(opts: &ResolveOptions) -> bool {
     opts.locked_package_policy == LockedPackagePolicy::Trust && !opts.refresh.repick_current_version
 }
 
-fn is_eligible_for_store_peek<'a>(
+fn reusable_locked_pkg<'a>(
     opts: &'a ResolveOptions,
     spec: &RegistryPackageSpec,
 ) -> Option<&'a CurrentPkg> {
@@ -219,7 +242,7 @@ async fn fetch_cached_manifest(
     entry.manifest
 }
 
-fn build_peek_result(
+fn locked_version_result(
     wanted_dependency: &WantedDependency,
     opts: &ResolveOptions,
     spec: &RegistryPackageSpec,

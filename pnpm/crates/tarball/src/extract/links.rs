@@ -171,18 +171,19 @@ impl<'a> LinkEntries<'a> {
             .insert(path, target);
     }
 
-    /// Record the zip entry at `path` when it is a symbolic link this walk
-    /// keeps. `false` for any other entry.
+    /// Whether the zip entry at `path` is a symbolic link. The walk records
+    /// it when it keeps links and leaves it out otherwise.
     pub(crate) fn record_zip_entry(
         &mut self,
         entry: &mut impl Read,
         unix_mode: Option<u32>,
         path: String,
     ) -> Result<bool, std::io::Error> {
-        if self.links.is_none()
-            || unix_mode.is_none_or(|mode| mode & FILE_TYPE_MASK != SYMLINK_FILE_TYPE)
-        {
+        if unix_mode.is_none_or(|mode| mode & FILE_TYPE_MASK != SYMLINK_FILE_TYPE) {
             return Ok(false);
+        }
+        if self.links.is_none() {
+            return Ok(true);
         }
         let mut target = Vec::new();
         entry

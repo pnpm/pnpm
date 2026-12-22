@@ -535,3 +535,108 @@ async fn reports_a_non_sha512_integrity_as_uncovered_without_consulting_any_regi
         .expect("failure expected");
     assert!(matches!(failure.category, FailureCategory::Uncovered));
 }
+
+#[tokio::test]
+async fn retries_a_packument_body_that_does_not_parse() {
+    let mut registry = mockito::Server::new_async().await;
+    let component = EngineComponent { registry: format!("{}/", registry.url()), ..component() };
+    let valid = packument_body(
+        "pnpm",
+        "12.0.0",
+        &signatures_json(&signing_key(), &signed_message(&component)),
+    );
+    let truncated = registry
+        .mock("GET", "/pnpm")
+        .with_status(200)
+        .with_body(&valid[..valid.len() / 2])
+        .expect(1)
+        .create_async()
+        .await;
+    let complete = registry
+        .mock("GET", "/pnpm")
+        .with_status(200)
+        .with_body(&valid)
+        .expect(1)
+        .create_async()
+        .await;
+    let retry_opts = RetryOpts {
+        retries: 1,
+        factor: 1,
+        min_timeout: Duration::from_millis(1),
+        max_timeout: Duration::from_millis(1),
+    };
+    let key = signing_key();
+    let pub_b64 = public_key_b64(&key);
+    let keys = [NpmSigningKey { keyid: "SHA256:test", key: &pub_b64, expires: None }];
+    let config = Config::default();
+    let client = build_client(&config).expect("build client");
+
+    let failure =
+        find_signature_failure(&component, &registry.url(), &keys, &client, retry_opts, &config)
+            .await;
+
+    assert!(failure.is_none(), "expected a pass, got {:?}", failure.map(|f| f.reason));
+    truncated.assert_async().await;
+    complete.assert_async().await;
+}
+
+#[tokio::test]
+async fn retries_a_packument_body_cut_off_before_its_content_length() {
+    use tokio::{
+        io::{
+            AsyncReadExt,
+            AsyncWriteExt,
+        },
+        net::TcpListener,
+    };
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let registry = format!("http://{}/", listener.local_addr().unwrap());
+    let component = EngineComponent { registry: registry.clone(), ..component() };
+    let valid = packument_body(
+        "pnpm",
+        "12.0.0",
+        &signatures_json(&signing_key(), &signed_message(&component)),
+    );
+    let responses = [
+        format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            valid.len(),
+            &valid[..valid.len() / 2],
+        ),
+        format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{valid}",
+            valid.len(),
+        ),
+    ];
+    let server = tokio::spawn(async move {
+        for response in responses {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = [0u8; 4096];
+            let _ = socket.read(&mut request).await.unwrap();
+            socket.write_all(response.as_bytes()).await.unwrap();
+            socket.shutdown().await.unwrap();
+        }
+    });
+    let retry_opts = RetryOpts {
+        retries: 1,
+        factor: 1,
+        min_timeout: Duration::from_millis(1),
+        max_timeout: Duration::from_millis(1),
+    };
+    let key = signing_key();
+    let pub_b64 = public_key_b64(&key);
+    let keys = [NpmSigningKey { keyid: "SHA256:test", key: &pub_b64, expires: None }];
+    let config = Config::default();
+    let client = build_client(&config).expect("build client");
+
+    let failure = tokio::time::timeout(
+        Duration::from_secs(5),
+        find_signature_failure(&component, &registry, &keys, &client, retry_opts, &config),
+    )
+    .await
+    .expect("verification finished");
+
+    assert!(failure.is_none(), "expected a pass, got {:?}", failure.map(|f| f.reason));
+    server.await.expect("both responses served");
+}

@@ -14,6 +14,25 @@ use pnpm_package_manager::{
 };
 
 impl InstallArgs {
+    /// Fail unless a frozen install of `selection` accepts the lockfile as it
+    /// is. Changes nothing on disk.
+    ///
+    /// Supply-chain policies are not applied: the caller installs from the
+    /// lockfile afterwards, and that install applies them.
+    pub(crate) async fn check_frozen_lockfile_is_current(
+        &self,
+        state: &State,
+        selection: Option<&InstallFamilySelection>,
+    ) -> miette::Result<()> {
+        let lockfile_path = state.lockfile_path();
+        let mut link = self.resolve_link_options(state.config, &lockfile_path, true);
+        link.lockfile.trust = true;
+        self.build_local_install(state, link)
+            .validate_frozen(selection.map(workspace_install_selection))
+            .await
+            .wrap_err("validating frozen lockfile")
+    }
+
     /// Validate pre-clean invariants and prepare frozen-lockfile hook/verification
     /// artifacts before `pnpm ci` cleans `node_modules`.
     pub(crate) async fn prepare_for_ci<Reporter: super::Reporter + 'static>(

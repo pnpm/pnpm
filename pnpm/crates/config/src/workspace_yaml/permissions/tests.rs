@@ -38,6 +38,18 @@ fn folds_build_permissions_into_allow_builds() {
         config.allow_skills,
         HashMap::from([("drizzle-kit".to_string(), SkillsPermission::All(true))]),
     );
+    assert_eq!(
+        config.allow_builds_from_permissions,
+        HashMap::from([("sharp".to_string(), true), ("drizzle-kit".to_string(), false)]),
+    );
+}
+
+#[test]
+fn a_layer_replacing_allow_builds_drops_earlier_permission_decisions() {
+    let mut config = applied("permissions:\n  drizzle-kit:\n    build: false\n");
+    parse("allowBuilds:\n  esbuild: true\n").apply_to(&mut config, Path::new("/workspace"));
+    assert_eq!(config.allow_builds, HashMap::from([("esbuild".to_string(), true)]));
+    assert_eq!(config.allow_builds_from_permissions, HashMap::new());
 }
 
 #[test]
@@ -157,13 +169,18 @@ fn keeps_capability_decisions_for_packages_named_rules_and_unused() {
 }
 
 #[test]
-fn rejects_mixed_or_unknown_permissions_policy() {
-    for yaml in [
-        "permissions: {rules: {}, unused: prune}",
-        "permissions: {rules: {example: {build: true}}, misplaced: {build: true}}",
-    ] {
-        assert!(serde_saphyr::from_str::<WorkspaceSettings>(yaml).is_err(), "{yaml}");
-    }
+fn rejects_packages_beside_a_rules_section() {
+    let yaml = "permissions: {rules: {example: {build: true}}, misplaced: {build: true}}";
+    assert!(serde_saphyr::from_str::<WorkspaceSettings>(yaml).is_err(), "{yaml}");
+}
+
+#[test]
+fn applies_the_prune_permissions_policy() {
+    let config = applied("permissions: {rules: {}, unused: prune}");
+    assert_eq!(
+        config.unused_permissions_policy,
+        pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune,
+    );
 }
 
 #[test]
@@ -174,11 +191,37 @@ fn empty_rules_beside_a_package_keeps_its_permission() {
 
 #[test]
 fn replacing_permissions_without_a_policy_restores_warnings() {
+    use pnpm_workspace::map_settings::UnusedPermissionsPolicy;
     for replacement in ["permissions: {rules: {}}", "permissions: {example: {skills: true}}"] {
         let mut config = applied("permissions: {rules: {}, unused: ignore}");
         parse("{}").apply_to(&mut config, Path::new("/workspace"));
-        assert!(!config.warn_unused_permissions);
+        assert_eq!(config.unused_permissions_policy, UnusedPermissionsPolicy::Ignore);
         parse(replacement).apply_to(&mut config, Path::new("/workspace"));
-        assert!(config.warn_unused_permissions);
+        assert_eq!(config.unused_permissions_policy, UnusedPermissionsPolicy::Warn);
+    }
+}
+
+#[test]
+fn parses_boolean_word_keys_in_permissions_rules_and_flat() {
+    for word in ["on", "off", "yes", "no", "y", "n", "true", "false"] {
+        for unused in ["", "  unused: ignore\n", "  unused: null\n"] {
+            let section_yaml = format!(
+                "permissions:\n{unused}  rules:\n    {word}:\n      build: true\n      skills: [guide]\n",
+            );
+            let settings = parse(&section_yaml);
+            let permissions = settings.permissions.as_ref().expect("permissions present");
+            assert!(permissions.section().is_some(), "expected section for {word}");
+            assert_eq!(permissions.rules()[word].build, Some(AllowBuild::Decided(true)));
+            assert_eq!(
+                permissions.rules()[word].skills,
+                Some(SkillsPermission::Chosen(vec!["guide".to_string()])),
+            );
+        }
+
+        let flat_yaml = format!("permissions:\n  {word}:\n    build: false\n");
+        let flat_settings = parse(&flat_yaml);
+        let flat_permissions = flat_settings.permissions.as_ref().expect("permissions present");
+        assert!(flat_permissions.section().is_none(), "expected flat for {word}");
+        assert_eq!(flat_permissions.rules()[word].build, Some(AllowBuild::Decided(false)));
     }
 }

@@ -52,7 +52,7 @@ pub struct UpstreamConfig {
     pub release_age: Option<Arc<super::ReleaseAgePolicy>>,
 }
 /// What pnpr keeps of an upstream's responses, and for how long.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpstreamCaching {
     /// Per-upstream packument freshness window (`packumentTtl`).
     /// `None` when the YAML omits it, the proxy then falls back to the
@@ -64,6 +64,24 @@ pub struct UpstreamCaching {
     /// mirror (verdaccio's `cache`). `false` streams them through
     /// uncached. Defaults to `true`.
     pub tarballs: bool,
+    /// Serve cached npm tarballs regardless of the age of their package metadata.
+    pub immutable_tarballs: bool,
+    /// Where a `files` upstream's checksums come from. A file with a checksum
+    /// is verified and cached as an artifact. `None` serves every file as a
+    /// size-limited document.
+    pub checksums: Option<FileChecksums>,
+}
+
+/// The source of a `files` upstream's checksums.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileChecksums {
+    /// A manifest such as `SHASUMS256.txt` in each top-level directory of
+    /// the upstream, listing the files under that directory.
+    Manifest(String),
+    /// The digest GitHub's API reports for each release asset. The upstream
+    /// is the API (`https://api.github.com`), served in GitHub's own layout:
+    /// see the `files` ecosystem's GitHub surface.
+    GitHub,
 }
 
 #[derive(Debug, Clone)]
@@ -102,7 +120,12 @@ impl UpstreamConfig {
         Self {
             url,
             headers,
-            caching: UpstreamCaching { packument_ttl: None, tarballs: true },
+            caching: UpstreamCaching {
+                packument_ttl: None,
+                tarballs: true,
+                immutable_tarballs: false,
+                checksums: None,
+            },
             requests: UpstreamRequestPolicy {
                 timeout: Self::DEFAULT_TIMEOUT,
                 max_packument_size: Self::DEFAULT_MAX_PACKUMENT_SIZE,
@@ -189,6 +212,7 @@ pub(super) struct UpstreamConfigFile {
     pub(super) max_fails: Option<u32>,
     pub(super) fail_timeout: Option<Interval>,
     pub(super) cache: Option<bool>,
+    pub(super) immutable_tarballs: bool,
     pub(super) search: bool,
     /// See [`UpstreamConfig::public`].
     pub(super) public: bool,
@@ -331,7 +355,12 @@ pub(super) fn resolve_upstream_config<Sys: EnvVar>(
     Ok(UpstreamConfig {
         url: file.url,
         headers,
-        caching: UpstreamCaching { packument_ttl, tarballs: file.cache.unwrap_or(true) },
+        caching: UpstreamCaching {
+            packument_ttl,
+            tarballs: file.cache.unwrap_or(true),
+            immutable_tarballs: file.immutable_tarballs,
+            checksums: None,
+        },
         requests: UpstreamRequestPolicy {
             timeout,
             max_packument_size: resolve_packument_limit(name, file.max_packument_size.as_ref())?,
@@ -512,4 +541,16 @@ fn resolve_packument_limit(
         .ok_or_else(|| RegistryError::InvalidConfig {
             reason: format!("upstream {name:?} maxPackumentSize must be a positive byte size"),
         })
+}
+
+/// Whether `segment` is a plain file name: it adds no path, query, fragment, or
+/// escape to a URL it is appended to. The paths of a `files` upstream and its
+/// `checksums` manifest are built from such names.
+#[must_use]
+pub fn is_plain_file_name(segment: &str) -> bool {
+    !segment.is_empty()
+        && !segment.starts_with('.')
+        && segment
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._-+@=~".contains(&byte))
 }

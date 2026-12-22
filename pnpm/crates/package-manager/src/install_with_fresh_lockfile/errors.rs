@@ -42,6 +42,9 @@ pub enum InstallWithFreshLockfileError {
     InstallPackageFromRegistry(#[error(source)] InstallPackageFromRegistryError),
 
     #[diagnostic(transparent)]
+    Tool(#[error(source)] super::tools::ToolError),
+
+    #[diagnostic(transparent)]
     CreateVirtualStore(#[error(source)] CreateVirtualStoreError),
 
     #[diagnostic(transparent)]
@@ -182,6 +185,9 @@ pub enum InstallWithFreshLockfileError {
     /// unless `allowUnusedPatches` is `true`.
     #[diagnostic(transparent)]
     UnusedPatch(#[error(source)] pnpm_patching::UnusedPatchError),
+
+    #[diagnostic(transparent)]
+    PruneUnusedPatches(#[error(source)] crate::PruneUnusedPatchesError),
 
     /// A user-defined `namedRegistries` entry mapped an alias to a
     /// URL that is not HTTP or HTTPS. Surfaced at resolver construction so the

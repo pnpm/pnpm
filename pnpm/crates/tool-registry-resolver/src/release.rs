@@ -9,6 +9,7 @@ use derive_more::{
 use miette::Diagnostic;
 use pnpm_github_releases::{
     GithubApiError,
+    mirror_status_help,
     status_help,
 };
 
@@ -44,9 +45,12 @@ impl From<GithubApiError> for ReleaseError {
                 status,
                 authenticated,
                 rate_limit_reset,
+                from_mirror,
             } => {
                 let help = if status == 404 {
                     "The aqua registry or the repository has no such file or release.".to_string()
+                } else if from_mirror {
+                    mirror_status_help(status)
                 } else {
                     status_help(status, authenticated, rate_limit_reset)
                 };
@@ -56,3 +60,6 @@ impl From<GithubApiError> for ReleaseError {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

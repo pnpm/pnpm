@@ -7,6 +7,8 @@ use super::{
     RunCommand,
     get_branches_containing_head,
     get_current_branch,
+    get_head_commit,
+    is_full_commit_hash,
     is_head_detached,
 };
 #[cfg(unix)]
@@ -18,10 +20,11 @@ use std::{
 };
 use tempfile::TempDir;
 
-// The real provider is only reached by the FIFO tests, which need a
-// filesystem object Windows has no equivalent of.
-#[cfg(unix)]
 use super::Host;
+use pnpm_testing_utils::git_repo::{
+    GitRepoFixture,
+    init_isolated_repo,
+};
 
 /// A provider whose subprocess spawn is a hard error, so a test that
 /// reaches it fails instead of consulting the host's real repository.
@@ -270,4 +273,72 @@ fn a_failing_git_spawn_yields_no_branches() {
 #[test]
 fn a_branch_listing_with_no_matches_is_empty() {
     assert!(get_branches_containing_head::<GitSaysNothing>(std::path::Path::new(".")).is_empty());
+}
+
+#[test]
+fn a_full_commit_hash_is_a_sha1_or_sha256_object_name() {
+    assert!(is_full_commit_hash("c9b30e71d704cd30fa71f2edd1ecc7dcc4985493"));
+    assert!(is_full_commit_hash("C9B30E71D704CD30FA71F2EDD1ECC7DCC4985493"));
+    assert!(is_full_commit_hash(
+        "4158440b68fd5fbf48fb41c3f7b166c7fc09bf2cde032079d307855ca7be6987"
+    ));
+    assert!(is_full_commit_hash(
+        "4158440B68FD5FBF48FB41C3F7B166C7FC09BF2CDE032079D307855CA7BE6987"
+    ));
+}
+
+#[test]
+fn a_full_commit_hash_rejects_abbreviated_padded_or_option_shaped_values() {
+    for value in [
+        "",
+        "deadbeef",
+        "--upload-pack=touch /tmp/pwned",
+        "c9b30e71d704cd30fa71f2edd1ecc7dcc4985493 ",
+        "c9b30e71d704cd30fa71f2edd1ecc7dcc498549z",
+        "a".repeat(39).as_str(),
+        "a".repeat(41).as_str(),
+        "a".repeat(63).as_str(),
+        "a".repeat(65).as_str(),
+    ] {
+        assert!(!is_full_commit_hash(value), "{value:?} must not pass");
+    }
+}
+
+#[test]
+fn get_head_commit_returns_the_head_of_the_repository() {
+    let root = TempDir::new().unwrap();
+    for (name, repo) in [
+        ("sha1", GitRepoFixture::init_sha1(root.path(), "sha1")),
+        ("sha256", GitRepoFixture::init_sha256(root.path(), "sha256")),
+    ] {
+        repo.write_file("file.txt", "content");
+        let head = repo.commit("init");
+        let work_tree = root.path().join(format!("{name}-src"));
+        assert_eq!(get_head_commit::<Host>(&work_tree), Some(head), "{name}");
+    }
+}
+
+#[test]
+fn get_head_commit_returns_none_without_a_commit() {
+    let root = TempDir::new().unwrap();
+    init_isolated_repo(root.path());
+    assert_eq!(get_head_commit::<Host>(root.path()), None);
+}
+
+#[test]
+fn get_head_commit_returns_none_when_git_is_unavailable_or_prints_no_hash() {
+    struct GitSaysNotHash;
+    impl RunCommand for GitSaysNotHash {
+        fn run(_: &str, _: &[&str], _: Option<&Path>) -> io::Result<CommandOutput> {
+            Ok(CommandOutput {
+                success: true,
+                stdout: "not-a-sha\n".to_owned(),
+                stderr: String::new(),
+            })
+        }
+    }
+
+    let dir = Path::new(".");
+    assert_eq!(get_head_commit::<GitUnspawnable>(dir), None);
+    assert_eq!(get_head_commit::<GitSaysNotHash>(dir), None);
 }

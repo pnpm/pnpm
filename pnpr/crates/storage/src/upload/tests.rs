@@ -791,3 +791,40 @@ async fn staging_an_older_chunked_upload_refreshes_mtime_against_archive_sweep()
             .is_some(),
     );
 }
+
+#[tokio::test]
+async fn the_object_store_sweep_leaves_filesystem_uploads_alone() {
+    let tmp = TempDir::new().unwrap();
+    let storage = storage_in(&tmp);
+    let upload = storage
+        .begin_blob_upload(&image("acme/app"), Some("alice"))
+        .await
+        .unwrap();
+    assert_eq!(storage.sweep_object_store_blob_uploads(Duration::ZERO).await.unwrap(), 0);
+    assert!(
+        storage
+            .open_blob_upload(&image("acme/app"), Some("alice"), upload.id())
+            .await
+            .unwrap()
+            .is_some(),
+    );
+}
+
+#[tokio::test]
+async fn the_object_store_sweep_expires_idle_remote_uploads() {
+    let (first, _second, _first_disk, _second_disk) = replicas();
+    let id = first
+        .begin_blob_upload(&image("app"), Some("alice"))
+        .await
+        .unwrap()
+        .id()
+        .to_string();
+    assert_eq!(first.sweep_object_store_blob_uploads(Duration::ZERO).await.unwrap(), 1);
+    assert!(
+        first
+            .open_blob_upload(&image("app"), Some("alice"), &id)
+            .await
+            .unwrap()
+            .is_none(),
+    );
+}

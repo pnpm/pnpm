@@ -34,7 +34,7 @@ impl Storage {
     /// Commit metadata for a newly stored body. A failed commit is removed
     /// before its body, since its acknowledgement may have been lost.
     pub async fn create_staged_meta(&self, stage_id: &str, bytes: &[u8]) -> Result<()> {
-        match self.database.write_staged_record(validated_stage_id(stage_id)?, None, bytes).await {
+        match self.database.create_staged_record(validated_stage_id(stage_id)?, bytes).await {
             Ok(Some(_)) => Ok(()),
             Ok(None) => Err(RegistryError::Internal {
                 reason: format!("staged record {stage_id} already exists"),
@@ -64,7 +64,11 @@ impl Storage {
         bytes: &[u8],
     ) -> Result<Option<MetadataRecord>> {
         self.database
-            .write_staged_record(validated_stage_id(stage_id)?, Some(expected.generation), bytes)
+            .replace_staged_record_if_current(
+                validated_stage_id(stage_id)?,
+                expected.generation,
+                bytes,
+            )
             .await
             .map_err(|failure| failure.error)
     }

@@ -142,10 +142,6 @@ async fn install_into_cache<Reporter: self::Reporter + 'static>(
             pkg,
             // dlx records the default caret range; the spec is throwaway.
             RangeSpecStyle::default(),
-            // dlx never catalogs.
-            None,
-            // dlx must download to run the bin, so never lockfile-only.
-            false,
             config.supported_architectures.clone(),
             [dlx_dependency_group(pkg)],
         )
@@ -157,10 +153,11 @@ async fn install_into_cache<Reporter: self::Reporter + 'static>(
         &manifest_path,
     )
     .await?;
-    crate::cli_args::approve_builds::prompt_approve_install_builds::<Reporter>(
+    crate::cli_args::permissions::prompt_approve_install_permissions::<Reporter>(
         config,
         prepare_dir,
         crate::cli_args::approve_builds::ApprovalStore::Workspace(prepare_dir),
+        &[pnpm_config::PermissionCapability::Build],
     )
     .await?;
     Ok(config)
@@ -176,6 +173,7 @@ fn dlx_dependency_group(selector: &str) -> DependencyGroup {
 }
 
 mod direct_builds;
+mod pnpmfile;
 
 /// The command's cache directory, created and canonicalized so the prepare
 /// dir carries no `..` segments. A relative `cacheDir` (e.g. `../pnpm-cache`)
@@ -325,7 +323,7 @@ fn resolve_cache_overrides(config: &mut Config) -> miette::Result<()> {
         let resolved = parse_overrides_iter(overrides.iter(), &catalogs)
             .map_err(miette::Report::new)?
             .into_iter()
-            .map(|entry| (entry.selector, entry.new_bare_specifier))
+            .map(|entry| (entry.lockfile_key().to_string(), entry.new_bare_specifier))
             .collect();
         config.overrides = Some(resolved);
     }
@@ -370,20 +368,8 @@ pub(super) fn pnpmfile_hashes(config: &Config) -> miette::Result<Vec<String>> {
         .as_deref()
         .into_iter()
         .chain(configured.iter().map(PathBuf::as_path))
-        .filter_map(hash_pnpmfile)
+        .filter_map(pnpmfile::hash_pnpmfile)
         .collect()
-}
-
-fn hash_pnpmfile(path: &Path) -> Option<miette::Result<String>> {
-    match pnpm_crypto_hash::create_hex_hash_from_file(path) {
-        Ok(hash) => Some(Ok(hash)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => Some(
-            Err(error)
-                .into_diagnostic()
-                .wrap_err_with(|| format!("reading the pnpmfile at {}", path.display())),
-        ),
-    }
 }
 
 /// Requested packages default to allowed; explicit `--allow-build` selectors
@@ -429,6 +415,9 @@ pub(super) fn configure_cache_install(
     // inside that dir (the installer picks `global_virtual_store_dir`
     // when this is on; see virtual_store_layout.rs).
     config.enable_global_virtual_store = false;
+    // A project-local install still places a runtime in the global
+    // virtual store, which the prepare dir keeps inside itself.
+    config.global_virtual_store_dir = prepare_dir.join("links");
     // Keep a cache-local lockfile so approved builds can be rebuilt.
     config.lockfile = true;
     resolve_cache_overrides(config)?;
@@ -491,10 +480,11 @@ pub(super) async fn get_or_prepare_cache<Reporter: self::Reporter + 'static>(
             supported_architectures,
         )?;
         if !direct_builds::has_pending_direct_non_registry_builds(config, &cached_dir)? {
-            crate::cli_args::approve_builds::prompt_approve_install_builds::<Reporter>(
+            crate::cli_args::permissions::prompt_approve_install_permissions::<Reporter>(
                 config,
                 &cached_dir,
                 crate::cli_args::approve_builds::ApprovalStore::Workspace(&cached_dir),
+                &[pnpm_config::PermissionCapability::Build],
             )
             .await?;
             return Ok(cached_dir);

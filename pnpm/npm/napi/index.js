@@ -40,12 +40,37 @@ function platformTriples() {
   return [`${platform}-${arch}`]
 }
 
+// Must match TARGETS in scripts/generate-packages.mjs: hosts outside this set
+// (the CLI-only linux-loong64 and netbsd-x64 among them) have no published
+// platform package, so none is offered as a candidate.
+const RELEASED_TRIPLES = new Set([
+  'win32-x64',
+  'win32-arm64',
+  'darwin-x64',
+  'darwin-arm64',
+  'linux-x64',
+  'linux-arm64',
+  'linux-riscv64',
+  'linux-ppc64',
+  'linux-s390x',
+  'linux-x64-musl',
+  'linux-arm64-musl',
+  'freebsd-x64',
+  'android-arm64',
+  'android-x64',
+])
+
 // Node reports both POWER endiannesses as `ppc64` and npm's `cpu` field cannot
 // tell them apart, so a big-endian host can install the little-endian addon.
 // Only the little-endian build is released, so no platform package can serve
 // such a host and one built locally is all that is left.
+function releasedPlatformTriples() {
+  if (process.arch === 'ppc64' && os.endianness() !== 'LE') return []
+  return platformTriples().filter((triple) => RELEASED_TRIPLES.has(triple))
+}
+
 function hasReleasedPlatformPackage() {
-  return process.arch !== 'ppc64' || os.endianness() === 'LE'
+  return releasedPlatformTriples().length > 0
 }
 
 function tryLoad(candidate, loadErrors) {
@@ -114,10 +139,10 @@ function loadBinding() {
   // Platform packages / local artifacts. On Linux both libc variants are tried,
   // so a wrong-ABI first candidate (an `ERR_DLOPEN_FAILED`) falls through to the
   // other rather than aborting.
-  const platformPackages = hasReleasedPlatformPackage()
+  const released = new Set(releasedPlatformTriples())
   const candidates = [
     ...triples.flatMap((triple) => [
-      ...(platformPackages ? [`@pnpm/napi.${triple}`] : []),
+      ...(released.has(triple) ? [`@pnpm/napi.${triple}`] : []),
       path.join(__dirname, `pnpm-napi.${triple}.node`),
     ]),
     path.join(__dirname, 'pnpm-napi.node'),

@@ -50,6 +50,16 @@ use std::{
     sync::Arc,
 };
 
+/// Whether a recursive selection leaves the workspace root out, resolved
+/// into an [`AutoExcludeRoot`] once the workspace patterns are read.
+#[derive(Clone, Copy)]
+pub(super) enum RootExclusion {
+    /// [`AutoExcludeRoot::Enabled`].
+    Auto,
+    /// [`AutoExcludeRoot::Disabled`].
+    Never,
+}
+
 /// A dispatched install-family selection: how to run it, what the other
 /// ecosystems narrow themselves by, and whether the selectors matched no
 /// npm project at all.
@@ -104,16 +114,15 @@ pub(super) fn select_install_family_plan<Reporter: self::Reporter>(
     prefix: &Path,
     manifest_path: &Path,
     recursive_sort: bool,
-    auto_exclude_root: bool,
-    precompute_workspace_cycles: bool,
+    root_exclusion: RootExclusion,
 ) -> miette::Result<InstallFamilyPlan> {
     let family = select_install_family::<Reporter>(
         cfg,
         prefix,
         manifest_path,
         recursive_sort,
-        auto_exclude_root,
-        precompute_workspace_cycles,
+        root_exclusion,
+        false,
     )?;
     match family.unmatched {
         Some(unmatched) => Err(unmatched.report()),
@@ -129,7 +138,7 @@ pub(super) fn select_install_family<Reporter: self::Reporter>(
     prefix: &Path,
     manifest_path: &Path,
     recursive_sort: bool,
-    auto_exclude_root: bool,
+    root_exclusion: RootExclusion,
     precompute_workspace_cycles: bool,
 ) -> miette::Result<InstallFamily> {
     let Some(narrowed) = select_workspace_projects_with_cycles(
@@ -137,7 +146,7 @@ pub(super) fn select_install_family<Reporter: self::Reporter>(
         prefix,
         manifest_path,
         recursive_sort,
-        auto_exclude_root,
+        root_exclusion,
         precompute_workspace_cycles,
     )?
     else {
@@ -200,7 +209,7 @@ fn workspace_scope(
 
 /// Check what every workspace project, selected or not, requires of the
 /// host, per [`ProjectHost`].
-fn check_project_requirements<Reporter: self::Reporter>(
+pub(super) fn check_project_requirements<Reporter: self::Reporter>(
     cfg: &Config,
     workspace_root: &Path,
     projects: &[pnpm_workspace::Project],
@@ -230,14 +239,13 @@ pub(crate) fn select_workspace_projects(
     prefix: &Path,
     manifest_path: &Path,
     recursive_sort: bool,
-    auto_exclude_root: bool,
 ) -> miette::Result<Option<InstallFamilySelection>> {
     let selected = select_workspace_projects_with_cycles(
         cfg,
         prefix,
         manifest_path,
         recursive_sort,
-        auto_exclude_root,
+        RootExclusion::Never,
         false,
     )?;
     match selected {
@@ -257,7 +265,7 @@ fn select_workspace_projects_with_cycles(
     prefix: &Path,
     manifest_path: &Path,
     recursive_sort: bool,
-    auto_exclude_root: bool,
+    root_exclusion: RootExclusion,
     precompute_workspace_cycles: bool,
 ) -> miette::Result<Option<NarrowedWorkspace>> {
     if !cfg.recursive {
@@ -271,10 +279,11 @@ fn select_workspace_projects_with_cycles(
         &projects,
         cfg,
         prefix,
-        if auto_exclude_root {
-            AutoExcludeRoot::Enabled { workspace_patterns: workspace_patterns.as_deref() }
-        } else {
-            AutoExcludeRoot::Disabled
+        match root_exclusion {
+            RootExclusion::Auto => {
+                AutoExcludeRoot::Enabled { workspace_patterns: workspace_patterns.as_deref() }
+            }
+            RootExclusion::Never => AutoExcludeRoot::Disabled,
         },
         (recursive_sort, precompute_workspace_cycles),
     )?;
@@ -351,7 +360,7 @@ fn selected_project_dirs(selection: &RecursiveSelection<'_>) -> Arc<HashSet<Path
 
 /// The projects an install materializes, per [`install_dirs`], and the
 /// direct dependencies of them it keeps.
-fn install_targets(
+pub(super) fn install_targets(
     selected_dirs: &HashSet<PathBuf>,
     projects: &[pnpm_workspace::Project],
     workspace_root: &Path,

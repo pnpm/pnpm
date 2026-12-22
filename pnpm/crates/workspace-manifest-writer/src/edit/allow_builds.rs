@@ -1,171 +1,150 @@
 use super::{
     AllowBuildValue,
+    BatchReplaceMode,
     HashSet,
     IndexMap,
     Inline,
     Manifest,
+    ManifestBatch,
     flow,
-    insert_top_level_block,
     locate,
     locate_mapping,
-    mapping_keys,
     remove_top_level_block,
-    render,
-    replace_value_text_at,
-    write_rendered_entry_at,
+    top_level_span,
 };
 
-/// Upsert one `name → bool` entry into the top-level `allowBuilds:` block,
-/// creating the block if absent. Returns whether anything changed.
-pub(crate) fn add_allow_build(manifest: &mut Manifest, name: &str, value: bool) -> bool {
+/// Upsert one `name → bool` entry into `batch`'s `allowBuilds:` block.
+pub(crate) fn add_allow_build_in_batch(
+    batch: &mut ManifestBatch,
+    manifest: &mut Manifest,
+    name: &str,
+    value: bool,
+) -> bool {
     const BLOCK: &str = "allowBuilds";
-    let changed = if locate(manifest.document.text(), &[BLOCK]).is_some() {
-        let Some(changed) = write_allow_build(manifest, BLOCK, name, value) else {
-            return false;
-        };
-        changed
-    } else {
-        let block = format!("{BLOCK}:\n  {}: {}\n", render::render_value(name), render_bool(value));
-        let new_text = insert_top_level_block(manifest, BLOCK, &block);
-        manifest.document.set_text(new_text);
-        manifest.document.keys =
-            render::target_order(&manifest.document.keys, &[BLOCK.to_string()]);
-        true
-    };
-    // Keep the decoded view in sync so later upserts in the same write see
-    // this entry (for both no-op detection and block-presence checks).
+    let matches_existing = manifest.allow_builds
+        .as_ref()
+        .and_then(|builds| builds.get(name))
+        == Some(&AllowBuildValue::Bool(value));
+    if batch.top_mapping_contains(BLOCK, name) && matches_existing {
+        return false;
+    }
+    let changed = batch
+        .upsert_leaf(&[BLOCK], name, render_bool(value), BatchReplaceMode::ReplaceLine)
+        .unwrap_or(false);
     manifest.allow_builds
         .get_or_insert_with(IndexMap::new)
         .insert(name.to_string(), AllowBuildValue::Bool(value));
     changed
 }
 
-/// Write one entry into an existing `allowBuilds:` block. `None` when the
-/// entry already holds this value: rewriting the file would bump its mtime
-/// for nothing.
-fn write_allow_build(
-    manifest: &mut Manifest,
-    block: &str,
-    name: &str,
-    value: bool,
-) -> Option<bool> {
-    let text = manifest.document.text();
-    if !mapping_keys(text, &[block])
-        .iter()
-        .any(|key| key == name)
-    {
-        let new_text = write_rendered_entry_at(text, &[block], name, render_bool(value));
-        manifest.document.set_text(new_text);
-        return Some(true);
-    }
-    if manifest.allow_builds
-        .as_ref()
-        .and_then(|builds| builds.get(name))
-        == Some(&AllowBuildValue::Bool(value))
-    {
-        return None;
-    }
-    let new_text = if let Inline::Flow(collection) = locate_mapping(text, &[block]) {
-        flow::upsert(text, &collection, name, render_bool(value))
-    } else {
-        replace_value_text_at(text, &[block], name, render_bool(value))
-    };
-    manifest.document.set_text(new_text);
-    Some(true)
-}
-
-/// Add `name: <placeholder>` to the `allowBuilds:` block, creating the
-/// block when absent. An entry that already exists is left alone whatever
-/// its value, so a recorded decision (or a placeholder a previous install
-/// wrote) survives. Returns whether the document changed.
-pub(crate) fn add_undecided_allow_build(
+/// Add `name: placeholder` into `batch`'s `allowBuilds:` block when absent.
+pub(crate) fn add_undecided_allow_build_in_batch(
+    batch: &mut ManifestBatch,
     manifest: &mut Manifest,
     name: &str,
     placeholder: &str,
+    rendered_placeholder: &str,
 ) -> bool {
     const BLOCK: &str = "allowBuilds";
-    let text = manifest.document.text();
-    if locate(text, &[BLOCK]).is_some() {
-        if mapping_keys(text, &[BLOCK])
-            .iter()
-            .any(|key| key == name)
-        {
-            return false;
-        }
-        let new_text =
-            write_rendered_entry_at(text, &[BLOCK], name, &render::render_value(placeholder));
-        manifest.document.set_text(new_text);
-    } else {
-        let block = format!(
-            "{BLOCK}:\n  {}: {}\n",
-            render::render_value(name),
-            render::render_value(placeholder),
-        );
-        let new_text = insert_top_level_block(manifest, BLOCK, &block);
-        manifest.document.set_text(new_text);
-        manifest.document.keys =
-            render::target_order(&manifest.document.keys, &[BLOCK.to_string()]);
+    let changed = batch
+        .upsert_leaf(&[BLOCK], name, rendered_placeholder, BatchReplaceMode::SkipIfPresent)
+        .unwrap_or(false);
+    if changed {
+        manifest.allow_builds
+            .get_or_insert_with(IndexMap::new)
+            .insert(name.to_string(), AllowBuildValue::String(placeholder.to_string()));
     }
-    manifest.allow_builds
-        .get_or_insert_with(IndexMap::new)
-        .insert(name.to_string(), AllowBuildValue::String(placeholder.to_string()));
-    true
+    changed
 }
 
 pub(super) fn render_bool(value: bool) -> &'static str {
     if value { "true" } else { "false" }
 }
 
-/// Drop undecided placeholder entries whose package is provably absent from
-/// `resolved`. Explicit decisions, keys with no provable package name, and
-/// entries for still-resolved packages always stay.
+/// Drop every entry whose package is provably absent from `resolved`,
+/// decided entries and undecided placeholders alike. Keys with no
+/// provable package name and entries for still-resolved packages always
+/// stay. Returns the decided entries around the prune, or `None` when
+/// nothing changed.
 pub(crate) fn prune_allow_builds(
     manifest: &mut Manifest,
     resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
-) -> bool {
+) -> Option<crate::PrunedAllowBuilds> {
     const BLOCK: &str = "allowBuilds";
-    let Some(allow_builds) = manifest.allow_builds.as_ref() else {
-        return false;
-    };
+    let allow_builds = manifest.allow_builds.as_ref()?;
     let prunable = prunable_allow_build_keys(allow_builds, resolved);
     if prunable.is_empty() {
-        return false;
+        return None;
     }
+    let before = decided_allow_builds(allow_builds);
 
     // The decoded map came from this same text, so an empty key list means
     // the narrow re-parse failed; without it surviving entries can't be
     // told apart from prunable ones, so the block must stay untouched.
     let all_keys = allow_builds_keys_in_text(manifest.document.text());
     if all_keys.is_empty() {
-        return false;
+        return None;
     }
 
     if all_keys
         .iter()
         .all(|key| prunable.contains(key))
     {
+        // The keys above came from a decode, but the block span is located
+        // by raw key text: an escaped key such as "allow\u0042uilds" parses
+        // fine yet has no span, and reporting a prune the document does
+        // not show would desync the recorded workspace state from the
+        // file.
+        top_level_span(manifest.document.text(), BLOCK)?;
         manifest.document.set_text(remove_top_level_block(manifest.document.text(), BLOCK));
         manifest.allow_builds = None;
         manifest.document.keys.retain(|key| key != BLOCK);
-        return true;
+        return Some(crate::PrunedAllowBuilds { before, after: None });
     }
 
-    let Some(new_text) =
-        text_without_allow_builds(manifest.document.text(), BLOCK, &prunable, &all_keys)
-    else {
-        return false;
-    };
+    let new_text =
+        text_without_allow_builds(manifest.document.text(), BLOCK, &prunable, &all_keys)?;
     if let Some(builds) = manifest.allow_builds.as_mut() {
         for key in &prunable {
             builds.shift_remove(key);
         }
     }
     manifest.document.set_text(new_text);
-    true
+    let after = decided_allow_builds(manifest.allow_builds.as_ref().expect("the block survives"));
+    Some(crate::PrunedAllowBuilds { before, after: (!after.is_empty()).then_some(after) })
 }
 
-/// The undecided entries whose package the workspace no longer resolves. A
-/// decided entry is the user's answer and always stays.
+/// The block's decided entries as a no-change prune report: a
+/// permissions-only prune still moves the recorded `allowBuilds`, and the
+/// patch needs the surviving block decisions to keep entries a pruned
+/// permission merely shadowed.
+pub(crate) fn current_allow_builds(manifest: &Manifest) -> crate::PrunedAllowBuilds {
+    let decided = manifest.allow_builds
+        .as_ref()
+        .map(decided_allow_builds)
+        .unwrap_or_default();
+    crate::PrunedAllowBuilds {
+        after: (!decided.is_empty()).then_some(decided.clone()),
+        before: decided,
+    }
+}
+
+/// The decided entries of an `allowBuilds` map, name → decision.
+fn decided_allow_builds(
+    allow_builds: &IndexMap<String, AllowBuildValue>,
+) -> std::collections::BTreeMap<String, bool> {
+    allow_builds
+        .iter()
+        .filter_map(|(key, value)| match value {
+            AllowBuildValue::Bool(allowed) => Some((key.clone(), *allowed)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The entries whose package the workspace no longer resolves. A value
+/// that is neither a decision nor the undecided placeholder (a version
+/// spec) is not pnpm's to drop.
 fn prunable_allow_build_keys(
     allow_builds: &IndexMap<String, AllowBuildValue>,
     resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
@@ -173,10 +152,12 @@ fn prunable_allow_build_keys(
     allow_builds
         .iter()
         .filter_map(|(key, value)| {
-            let AllowBuildValue::String(val) = value else {
-                return None;
+            let prunable_value = match value {
+                AllowBuildValue::Bool(_) => true,
+                AllowBuildValue::String(val) => val == crate::UNDECIDED_ALLOW_BUILD,
+                AllowBuildValue::Other(_) => false,
             };
-            if val != crate::UNDECIDED_ALLOW_BUILD {
+            if !prunable_value {
                 return None;
             }
             let name = allow_build_key_package_name(key)?;
@@ -211,19 +192,24 @@ fn text_without_allow_builds(
     let mut out = text.to_string();
     for (entry, key) in entries.iter().zip(all_keys).rev() {
         if prunable.contains(key) {
-            out.replace_range(entry.line_start..entry.block_end, "");
+            out.replace_range(entry.removal.clone(), "");
         }
     }
     Some(out)
 }
 
-/// The package name an `allowBuilds` key identifies (the key itself for a
-/// bare name, the name half of a `name@version` dep-path key) or `None`
-/// for keys carrying no single package name (hashless git-repo keys,
-/// malformed shapes). The key shapes mirror
-/// `allow_build_key_from_ignored_build` in the deps-restorer crate, which
-/// this crate cannot depend on.
-fn allow_build_key_package_name(key: &str) -> Option<&str> {
+/// The name an `allowBuilds` key is looked up by in the resolved package
+/// versions: the key itself for a bare name or a `crate:<name>` key (the
+/// crate is recorded under the whole key), the name half of a
+/// `name@version` dep-path key, or `None` for keys carrying no provable
+/// package name (hashless git-repo keys, malformed shapes). The key
+/// shapes mirror `allow_build_key_from_ignored_build` in the
+/// deps-restorer crate, which this crate cannot depend on.
+#[must_use]
+pub fn allow_build_key_package_name(key: &str) -> Option<&str> {
+    if let Some(name) = key.strip_prefix("crate:") {
+        return pnpm_tool_protocol::is_crate_name(name).then_some(key);
+    }
     if !key.contains('#') && (key.starts_with("git+") || key.contains("@git+")) {
         return None;
     }

@@ -108,6 +108,36 @@ fn os_wrong_negation() {
 }
 
 #[test]
+fn negation_after_matching_entry_rejects() {
+    let wanted_platform = wanted(Some(&["linux", "!linux"]), None, None);
+    let err = check_platform_w(PACKAGE_ID, &wanted_platform, None, FAKE_LINUX, FAKE_X64, FAKE_MUSL);
+    assert!(err.is_some());
+
+    let wanted_platform = wanted(None, Some(&["x64", "!x64"]), None);
+    let err = check_platform_w(PACKAGE_ID, &wanted_platform, None, FAKE_LINUX, FAKE_X64, FAKE_MUSL);
+    assert!(err.is_some());
+
+    let wanted_platform = wanted(None, None, Some(&["musl", "!musl"]));
+    let err = check_platform_w(PACKAGE_ID, &wanted_platform, None, FAKE_LINUX, FAKE_X64, FAKE_MUSL);
+    assert!(err.is_some());
+}
+
+#[test]
+fn negation_after_matching_entry_rejects_supported_value() {
+    let supported_platform = supported(Some(&["win32"]), None, None);
+    let wanted_platform = wanted(Some(&["win32", "!win32"]), None, None);
+    let err = check_platform_w(
+        PACKAGE_ID,
+        &wanted_platform,
+        Some(&supported_platform),
+        FAKE_LINUX,
+        FAKE_X64,
+        FAKE_MUSL,
+    );
+    assert!(err.is_some());
+}
+
+#[test]
 fn nothing_wrong_negation() {
     let wanted_platform =
         wanted(Some(&["!enten-os"]), Some(&["!enten-cpu"]), Some(&["!enten-libc"]));

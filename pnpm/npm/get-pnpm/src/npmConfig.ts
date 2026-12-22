@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
+import { expandEnvPlaceholders } from './envPlaceholders.js'
 import { DEFAULT_REGISTRY, isUrlSecureForCredentials, normalizeRegistry, type RequestHeaders } from './registry.js'
 
 interface RegistryConfigOptions {
@@ -40,7 +41,7 @@ export interface RegistryConfig {
 export function registryConfigFromEnv (opts: RegistryConfigOptions = {}): RegistryConfig {
   const env = opts.env ?? process.env
   const cwd = opts.cwd ?? process.cwd()
-  const rawRegistry = env.npm_config_registry ?? env.NPM_CONFIG_REGISTRY ?? DEFAULT_REGISTRY
+  const rawRegistry = envSetting(env, 'npm_config_', 'registry') ?? DEFAULT_REGISTRY
   const embedded = registryAndEmbeddedAuth(rawRegistry)
   const registry = embedded.registry
   // Highest precedence first, as npm layers them.
@@ -77,6 +78,7 @@ function registryAndEmbeddedAuth (rawRegistry: string): RegistryConfig {
   const password = decodeURIComponent(url.password)
   url.username = ''
   url.password = ''
+  if (!isUrlSecureForCredentials(url)) return { registry: url.href }
   return {
     registry: url.href,
     authPath: normalizedPath(url.pathname),
@@ -90,6 +92,26 @@ function registryAndEmbeddedAuth (rawRegistry: string): RegistryConfig {
  * The `npm_config_*` variables. npm sets them for the programs it runs, a
  * `ca` array joined into one value.
  */
+/**
+ * The value of `setting` under `prefix`, such as `npm_config_`, in lowercase
+ * or uppercase. When both spellings are set to different values, the later
+ * one in the environment wins, as in npm. An empty value reads as unset.
+ */
+export function envSetting (env: NodeJS.ProcessEnv, prefix: string, setting: string): string | undefined {
+  const lower = `${prefix}${setting}`
+  const upper = lower.toUpperCase()
+  // Direct lookups, because Windows matches names in any case.
+  const lowerValue = env[lower] || undefined
+  const upperValue = env[upper] || undefined
+  if (lowerValue == null || upperValue == null || lowerValue === upperValue) return lowerValue ?? upperValue
+  let later = lowerValue
+  for (const name of Object.keys(env)) {
+    if (name === lower) later = lowerValue
+    else if (name === upper) later = upperValue
+  }
+  return later
+}
+
 function envSource (env: NodeJS.ProcessEnv, cwd: string): ConfigSource {
   const entries: Array<[string, string]> = []
   for (const [name, value] of Object.entries(env)) {
@@ -245,7 +267,7 @@ function registryScope (key: string, suffix: string, protocol: string): { host: 
 }
 
 function projectNpmrcs (cwd: string, env: NodeJS.ProcessEnv): NpmrcCandidate[] {
-  const configured = env.npm_config_local_prefix ?? env.NPM_CONFIG_LOCAL_PREFIX
+  const configured = envSetting(env, 'npm_config_', 'local_prefix')
   if (configured != null) {
     return [{ path: path.join(configured, '.npmrc'), ignoreUnreadable: false }]
   }
@@ -269,20 +291,19 @@ function findProjectRoot (cwd: string): string {
 }
 
 function userNpmrc (opts: RegistryConfigOptions, env: NodeJS.ProcessEnv): NpmrcCandidate {
-  const configured = env.npm_config_userconfig ?? env.NPM_CONFIG_USERCONFIG
+  const configured = envSetting(env, 'npm_config_', 'userconfig')
   return configured != null
     ? { path: configured, ignoreUnreadable: false }
     : { path: path.join(npmHomeDir(opts, env), '.npmrc'), ignoreUnreadable: true }
 }
 
 function globalNpmrc (opts: RegistryConfigOptions, env: NodeJS.ProcessEnv): NpmrcCandidate {
-  const configured = env.npm_config_globalconfig ?? env.NPM_CONFIG_GLOBALCONFIG
+  const configured = envSetting(env, 'npm_config_', 'globalconfig')
   if (configured != null) return { path: configured, ignoreUnreadable: false }
 
   const platform = opts.platform ?? process.platform
   const homeDir = npmHomeDir(opts, env)
-  const prefix = env.npm_config_prefix ??
-    env.NPM_CONFIG_PREFIX ??
+  const prefix = envSetting(env, 'npm_config_', 'prefix') ??
     (platform === 'win32'
       ? path.join(env.APPDATA ?? path.join(homeDir, 'AppData', 'Roaming'), 'npm')
       : path.dirname(path.dirname(opts.execPath ?? process.execPath)))
@@ -307,17 +328,10 @@ export function stripQuotes (value: string): string {
   return (first === last && (first === '"' || first === "'")) ? value.slice(1, -1) : value
 }
 
+/** A bare `${NAME}` that is unset drops the entry rather than sending the placeholder as a token. */
 function expandEnv (value: string, env: NodeJS.ProcessEnv): string | undefined {
-  let missing = false
-  // `${NAME?}` is npm's spelling for "empty when unset"; a bare `${NAME}` that
-  // is unset drops the entry rather than sending the placeholder as a token.
-  const expanded = value.replace(/\$\{([^${}?]+)(\?)?\}/g, (_match, name: string, optional?: string) => {
-    const resolved = env[name]
-    if (resolved != null) return resolved
-    if (optional == null) missing = true
-    return ''
-  })
-  return missing ? undefined : expanded
+  const expanded = expandEnvPlaceholders(value, env)
+  return expanded.hasUnsetVariable ? undefined : expanded.value
 }
 
 function isUnreadableNpmrcError (err: unknown): boolean {

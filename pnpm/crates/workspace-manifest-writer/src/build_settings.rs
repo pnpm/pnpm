@@ -13,8 +13,10 @@ use super::{
     has_control_char,
     read_manifest_at,
     read_owning_manifest,
+    render,
     unsupported_inline_key,
     write_or_remove_manifest,
+    write_or_remove_manifest_with,
 };
 
 /// The value of one `permissions` entry: the capability the decision is
@@ -52,7 +54,7 @@ pub fn set_allow_builds<'a, Entries>(
 where
     Entries: IntoIterator<Item = (&'a str, bool)>,
 {
-    update_allow_builds(dir, entries, false)
+    update_allow_builds(dir, entries, &[])
 }
 
 /// Record `globalPackagesConfig.permissions` decisions in the global
@@ -70,7 +72,7 @@ pub fn set_global_packages_permissions(
     if !record_permission_decisions(&mut manifest, permissions) {
         return Ok(());
     }
-    write_permission_manifest(&target, path, manifest)
+    write_global_config(&target, path, manifest)
 }
 
 fn reject_unsupported_permission_blocks(
@@ -120,10 +122,15 @@ fn record_permission_decisions(
     manifest: &mut Manifest,
     permissions: &std::collections::BTreeMap<String, PackagePermissions>,
 ) -> bool {
+    if permissions.is_empty() {
+        return false;
+    }
+    let mut batch = edit::ManifestBatch::new(manifest);
     let mut changed = false;
     for (name, entry) in permissions {
         if let Some(allowed) = entry.build.as_ref().and_then(AllowBuild::decided) {
-            changed |= edit::set_global_packages_permission(
+            changed |= edit::set_global_packages_permission_in_batch(
+                &mut batch,
                 manifest,
                 name,
                 "build",
@@ -131,7 +138,8 @@ fn record_permission_decisions(
             );
         }
         if let Some(skills) = entry.skills.as_ref() {
-            changed |= edit::set_global_packages_permission(
+            changed |= edit::set_global_packages_permission_in_batch(
+                &mut batch,
                 manifest,
                 name,
                 "skills",
@@ -139,10 +147,14 @@ fn record_permission_decisions(
             );
         }
     }
+    let _ = batch.finish(manifest, &[]);
     changed
 }
 
-fn write_permission_manifest(
+/// Write the global `config.yaml`, creating its directory. A file this
+/// writes in place of a missing one or of a symlink is readable only by its
+/// owner: the document may hold credentials outside the edited section.
+fn write_global_config(
     target: &ManifestTarget,
     path: &Path,
     manifest: Manifest,
@@ -154,7 +166,7 @@ fn write_permission_manifest(
                 source,
             })?;
     }
-    write_or_remove_manifest(target, manifest)
+    write_or_remove_manifest_with(target, manifest, pnpm_fs::write_atomic_private_if_new)
 }
 
 fn validate_global_permission_entry(
@@ -184,40 +196,59 @@ pub fn set_global_packages_skills_dirs(
     path: &Path,
     dirs: &[String],
 ) -> Result<(), UpdateWorkspaceManifestError> {
-    let target = ManifestTarget::root_manifest(path);
-    let mut manifest = read_manifest_at(path)?;
-    if let Some(key) = unsupported_inline_key(
-        manifest.document.text(),
+    write_skills_dirs(
+        path,
+        dirs,
         &[
             &["globalPackagesConfig"],
             &["globalPackagesConfig", "skills"],
             &["globalPackagesConfig", "skills", "dirs"],
         ],
-    ) {
+        edit::set_global_packages_skills_dirs,
+    )
+}
+
+/// Record the top-level `skills.dirs` in the global `config.yaml` at `path`,
+/// creating the file and blocks if absent and preserving the rest of the
+/// document's formatting.
+///
+/// An empty `dirs` removes the entry (and the `skills` block when it held
+/// nothing else), so the detected directories decide again: pnpm only writes
+/// a decision it has read. A user can still write an empty list by hand to
+/// turn agent skills off.
+pub fn set_global_skills_dirs(
+    path: &Path,
+    dirs: &[String],
+) -> Result<(), UpdateWorkspaceManifestError> {
+    write_skills_dirs(path, dirs, &[&["skills"], &["skills", "dirs"]], edit::set_skills_dirs)
+}
+
+fn write_skills_dirs(
+    path: &Path,
+    dirs: &[String],
+    blocks: &[&[&str]],
+    apply: fn(&mut Manifest, &[String]) -> bool,
+) -> Result<(), UpdateWorkspaceManifestError> {
+    let target = ManifestTarget::root_manifest(path);
+    let mut manifest = read_manifest_at(path)?;
+    if let Some(key) = unsupported_inline_key(manifest.document.text(), blocks) {
         return Err(UpdateWorkspaceManifestError::UnsupportedInlineBlock {
             path: path.to_path_buf(),
             key,
         });
     }
-    for dir in dirs {
-        if has_control_char(dir) {
-            return Err(UpdateWorkspaceManifestError::InvalidControlCharacter {
-                path: path.to_path_buf(),
-                value: dir.clone(),
-            });
-        }
+    // The splices write every item on its own line, so a control character
+    // in a directory would corrupt the document.
+    if let Some(dir) = dirs.iter().find(|dir| has_control_char(dir)) {
+        return Err(UpdateWorkspaceManifestError::InvalidControlCharacter {
+            path: path.to_path_buf(),
+            value: dir.clone(),
+        });
     }
-    if !edit::set_global_packages_skills_dirs(&mut manifest, dirs) {
+    if !apply(&mut manifest, dirs) {
         return Ok(());
     }
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)
-            .map_err(|source| UpdateWorkspaceManifestError::Write {
-                path: path.to_path_buf(),
-                source,
-            })?;
-    }
-    write_or_remove_manifest(&target, manifest)
+    write_global_config(&target, path, manifest)
 }
 
 /// Top-level `pnpm-workspace.yaml` settings that `allowBuilds:` replaced in
@@ -240,13 +271,13 @@ pub fn set_allow_builds_clearing_legacy<'a, Entries>(
 where
     Entries: IntoIterator<Item = (&'a str, bool)>,
 {
-    update_allow_builds(dir, entries, true)
+    update_allow_builds(dir, entries, LEGACY_BUILD_SETTINGS)
 }
 
 fn update_allow_builds<'a, Entries>(
     dir: &Path,
     entries: Entries,
-    clear_legacy_settings: bool,
+    removed_fields: &[&str],
 ) -> Result<(), UpdateWorkspaceManifestError>
 where
     Entries: IntoIterator<Item = (&'a str, bool)>,
@@ -272,10 +303,8 @@ where
             .map(|(name, allowed)| (name, PermissionValue::Build(allowed)))
             .collect(),
     );
-    if clear_legacy_settings {
-        for key in LEGACY_BUILD_SETTINGS {
-            changed |= edit::remove_top_level_field(&mut manifest, key);
-        }
+    for key in removed_fields {
+        changed |= edit::remove_top_level_field(&mut manifest, key);
     }
     if !changed {
         return Ok(());
@@ -403,59 +432,32 @@ fn validate_permission_entries(
 /// Upsert `entries`, sending build decisions to `allowBuilds` unless the
 /// document already has `permissions`. Returns whether anything changed.
 fn record_permissions(manifest: &mut Manifest, entries: Vec<(&str, PermissionValue)>) -> bool {
+    if entries.is_empty() {
+        return false;
+    }
     let builds_in_permissions = manifest.document.keys
         .iter()
         .any(|key| key == "permissions");
+    let mut batch = edit::ManifestBatch::new(manifest);
     let mut changed = false;
     for (name, value) in entries {
         match &value {
-            PermissionValue::Build(allowed) => {
-                if !builds_in_permissions {
-                    changed |= edit::add_allow_build(manifest, name, *allowed);
-                    continue;
-                }
-                changed |= edit::set_permission(manifest, name, "build", &value);
-                changed |= edit::remove_allow_build(manifest, name);
+            PermissionValue::Build(allowed) if !builds_in_permissions => {
+                changed |= edit::add_allow_build_in_batch(&mut batch, manifest, name, *allowed);
+            }
+            PermissionValue::Build(_) => {
+                changed |=
+                    edit::set_permission_in_batch(&mut batch, manifest, name, "build", &value);
+                changed |= edit::remove_allow_build_in_batch(&mut batch, manifest, name);
             }
             PermissionValue::Skills(_) => {
-                changed |= edit::set_permission(manifest, name, "skills", &value);
+                changed |=
+                    edit::set_permission_in_batch(&mut batch, manifest, name, "skills", &value);
             }
         }
     }
+    let _ = batch.finish(manifest, &[]);
     changed
-}
-
-/// Set `skills.dirs` in `dir`'s `pnpm-workspace.yaml` (creating the file and
-/// blocks if absent), preserving the rest of the document's formatting, and
-/// write the file back only when something actually changed.
-///
-/// The directories are workspace-root-relative. An empty `dirs` removes the
-/// `skills.dirs` entry (and the `skills` block when it held nothing else)
-/// recording the detected directories instead: pnpm only writes a decision
-/// it has read, so a caller that learned nothing records nothing. A caller
-/// can still write an empty `skills.dirs` list by hand to turn the feature
-/// off.
-pub fn set_skills_dirs(dir: &Path, dirs: &[String]) -> Result<(), UpdateWorkspaceManifestError> {
-    let (target, mut manifest) = read_owning_manifest(dir, "skills")?;
-    let path = target.path.clone();
-    if let Some(key) =
-        unsupported_inline_key(manifest.document.text(), &[&["skills"], &["skills", "dirs"]])
-    {
-        return Err(UpdateWorkspaceManifestError::UnsupportedInlineBlock { path, key });
-    }
-    // The upsert splices write every item on its own line but the entry
-    // starts after `dirs: `, so a control character in a relative directory
-    // would corrupt the document, refuse instead.
-    if let Some(dir_value) = dirs.iter().find(|dir_value| has_control_char(dir_value)) {
-        return Err(UpdateWorkspaceManifestError::InvalidControlCharacter {
-            path,
-            value: dir_value.clone(),
-        });
-    }
-    if !edit::set_skills_dirs(&mut manifest, dirs) {
-        return Ok(());
-    }
-    write_or_remove_manifest(&target, manifest)
 }
 
 /// The value an install writes for a package whose build it ignored. Not a
@@ -482,25 +484,35 @@ where
     let path = target.path.clone();
 
     let names: Vec<&str> = names.into_iter().collect();
-    if !names.is_empty()
-        && let Some(key) = unsupported_inline_key(manifest.document.text(), &[&["allowBuilds"]])
-    {
+    if names.is_empty() {
+        return Ok(());
+    }
+    if let Some(key) = unsupported_inline_key(manifest.document.text(), &[&["allowBuilds"]]) {
         return Err(UpdateWorkspaceManifestError::UnsupportedInlineBlock { path, key });
     }
-
-    let mut changed = false;
-    for name in names {
+    if let Some(name) = names.iter().find(|name| has_control_char(name)) {
         // Same guard as `set_allow_builds`: the block-style splice writes
         // the entry on one line, so a control character in `name` would
         // corrupt the document.
-        if has_control_char(name) {
-            return Err(UpdateWorkspaceManifestError::InvalidControlCharacter {
-                path,
-                value: name.to_string(),
-            });
-        }
-        changed |= edit::add_undecided_allow_build(&mut manifest, name, UNDECIDED_ALLOW_BUILD);
+        return Err(UpdateWorkspaceManifestError::InvalidControlCharacter {
+            path,
+            value: (*name).to_string(),
+        });
     }
+
+    let rendered_placeholder = render::render_value(UNDECIDED_ALLOW_BUILD);
+    let mut batch = edit::ManifestBatch::new(&mut manifest);
+    let mut changed = false;
+    for name in names {
+        changed |= edit::add_undecided_allow_build_in_batch(
+            &mut batch,
+            &mut manifest,
+            name,
+            UNDECIDED_ALLOW_BUILD,
+            &rendered_placeholder,
+        );
+    }
+    let _ = batch.finish(&mut manifest, &[]);
     if !changed {
         return Ok(());
     }

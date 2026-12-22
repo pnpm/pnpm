@@ -40,6 +40,8 @@ pub(crate) struct AddGroups<DependencyGroupList> {
     pub(crate) save_target: Option<DependencyGroupList>,
     pub(crate) included: Option<Vec<DependencyGroup>>,
     pub(crate) save_types: bool,
+    /// `--save-tool`: save every added package as a tool.
+    pub(crate) save_tool: bool,
 }
 
 /// Add a single package to `state`'s manifest and install it.
@@ -47,8 +49,6 @@ pub(crate) async fn add_package<Reporter, DependencyGroupList>(
     state: State,
     package_name: &str,
     range_spec_style: RangeSpecStyle,
-    save_catalog_name: Option<String>,
-    lockfile_only: bool,
     supported_architectures: Option<pnpm_package_is_installable::SupportedArchitectures>,
     dependency_groups: DependencyGroupList,
 ) -> miette::Result<()>
@@ -61,10 +61,15 @@ where
         state,
         &package_names,
         range_spec_style,
-        save_catalog_name,
-        lockfile_only,
+        None,
+        false,
         supported_architectures,
-        AddGroups { save_target: Some(dependency_groups), included: None, save_types: false },
+        AddGroups {
+            save_target: Some(dependency_groups),
+            included: None,
+            save_types: false,
+            save_tool: false,
+        },
     ))
     .await
 }
@@ -192,6 +197,7 @@ where
             included_groups: groups.included,
             save_catalog_name,
             supported_architectures,
+            save_tool: groups.save_tool,
         },
     }
     .run::<Reporter>()
@@ -263,7 +269,7 @@ impl AddArgs {
         let supported_architectures =
             self.supported_architectures.apply_to(state.config.supported_architectures.clone());
 
-        // Mirrors pnpm's `save-catalog` → `--save-catalog-name=default` shorthand.
+        // `save-catalog` implies `--save-catalog-name=default`.
         let save_catalog_name = self.effective_save_catalog_name(state.config);
 
         let mut state = state;
@@ -293,11 +299,7 @@ impl AddArgs {
             save_catalog_name,
             self.install.lockfile_only,
             supported_architectures,
-            AddGroups {
-                save_target: dependency_options.save_target(),
-                included: Some(included_groups),
-                save_types,
-            },
+            dependency_options.add_groups(included_groups, save_types),
         )
         .await?;
         pins.report::<Reporter>();
@@ -340,6 +342,7 @@ impl AddArgs {
                 included_groups: Some(included_groups),
                 save_catalog_name,
                 supported_architectures,
+                save_tool: self.dependency_options.save_tool(),
             },
         }
         .run_selected::<Reporter>(selection.selected_projects())

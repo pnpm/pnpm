@@ -146,6 +146,7 @@ impl PythonPrepare<'_> {
             wheel: Wheel {
                 filename: built.wheel.filename,
                 files: built.wheel.files,
+                sha512: BTreeMap::new(),
                 metadata: built.metadata,
                 direct_url: Some(host::DirectUrl::directory(url.to_string(), editable)),
             },

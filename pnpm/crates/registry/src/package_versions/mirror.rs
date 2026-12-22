@@ -192,6 +192,15 @@ impl PackageVersions {
                 None
             })
     }
+
+    /// Whether every version slot reads its fragment on demand from a held
+    /// [`MirrorFile`] (no raw response body fragments retained in memory).
+    #[must_use]
+    pub fn all_fragments_file_backed(&self) -> bool {
+        self.slots
+            .iter()
+            .all(|(_, slot)| matches!(slot.source, FragmentSource::FileSpan { .. }))
+    }
 }
 
 impl PackageVersions {

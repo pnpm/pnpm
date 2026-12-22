@@ -19,13 +19,14 @@ export interface Packument {
  */
 export function resolveVersion (packument: Packument, spec: string): string {
   const distTags = packument['dist-tags']
-  if (distTags[spec]) return distTags[spec]
+  const tagged = distTag(distTags, spec)
+  if (tagged) return tagged
 
   const version = spec.startsWith('v') ? spec.slice(1) : spec
-  if (packument.versions[version]) return version
+  if (ownValue(packument.versions, version)) return version
 
   if (/^\d+$/.test(version)) {
-    const majorTag = distTags[`latest-${version}`] ?? distTags[`next-${version}`]
+    const majorTag = distTag(distTags, `latest-${version}`) ?? distTag(distTags, `next-${version}`)
     if (majorTag) return majorTag
   }
 
@@ -35,6 +36,17 @@ export function resolveVersion (packument: Packument, spec: string): string {
   throw new Error(`Sorry! pnpm version "${spec}" could not be found. Available tags: ${Object.keys(distTags).sort().join(', ')}`)
 }
 
+/** A key that names an inherited member, such as `toString`, is absent. */
+function ownValue<Value> (record: Record<string, Value>, key: string): Value | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined
+}
+
+/** A tag whose value is not a string, as a registry may send, is absent. */
+function distTag (distTags: Record<string, unknown>, tag: string): string | undefined {
+  const version = ownValue(distTags, tag)
+  return typeof version === 'string' ? version : undefined
+}
+
 /**
  * The version npm would install for `range`: the `latest` release when it is
  * in range, otherwise the highest that is. A prerelease is picked only by a
@@ -42,7 +54,7 @@ export function resolveVersion (packument: Packument, spec: string): string {
  * version.
  */
 function versionInRange (packument: Packument, range: string): string | undefined {
-  const latest = packument['dist-tags'].latest
+  const latest = distTag(packument['dist-tags'], 'latest')
   if (latest != null && semver.satisfies(latest, range)) return latest
   return semver.maxSatisfying(Object.keys(packument.versions), range) ?? undefined
 }

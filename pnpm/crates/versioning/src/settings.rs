@@ -26,6 +26,19 @@ pub enum ChangelogStorage {
     Repository,
 }
 
+/// Whether `lane` can name a prerelease lane: it is a valid semver
+/// prerelease identifier of alphanumerics and hyphens, and not purely
+/// numeric, since semver compares an all-digit identifier as a number.
+/// The reserved `main` lane is checked separately.
+#[must_use]
+pub fn is_valid_lane_name(lane: &str) -> bool {
+    !lane.is_empty()
+        && lane
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '-')
+        && !lane.chars().all(|character| character.is_ascii_digit())
+}
+
 /// Where release changelogs live, defaulting to `registry`: no CHANGELOG.md is
 /// committed; each release's section is composed at publish time and packed
 /// into the published tarball, on top of the previously published version's

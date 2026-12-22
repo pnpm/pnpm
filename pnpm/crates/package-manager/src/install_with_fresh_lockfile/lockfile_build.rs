@@ -65,6 +65,11 @@ pub(super) async fn build_lockfile_phase<'a, Reporter: self::Reporter + 'static>
         pnpmfile_checksum.as_deref(),
         untracked_pnpmfile_read_package_hook,
     )?;
+    super::tools::check_tools(
+        &built_lockfile,
+        install.drivers.config.resolve_peers_from_workspace_root,
+    )
+    .map_err(InstallWithFreshLockfileError::Tool)?;
     if verify_filtered_repair {
         await_lockfile_gate(&mut lockfile_handles.verification_gate).await?;
     }
@@ -164,7 +169,7 @@ pub(super) fn resolved_overrides_map(
 ) -> IndexMap<String, String> {
     parsed
         .iter()
-        .map(|entry| (entry.selector.clone(), entry.new_bare_specifier.clone()))
+        .map(|entry| (entry.lockfile_key().to_string(), entry.new_bare_specifier.clone()))
         .collect()
 }
 pub(super) fn overrides_match(
@@ -312,10 +317,11 @@ pub(super) fn build_lockfile(
     opts: FreshLockfileBuildOptions<'_>,
 ) -> Result<Lockfile, InstallWithFreshLockfileError> {
     let FreshLockfileBuildOptions { inputs, splice, bumps } = opts;
+    let config = inputs.config;
     let importer_manifests = inputs.importer_manifests;
     let selected_importer_ids = splice.selected_importer_ids;
     let prune_explicit_peers =
-        !inputs.config.auto_install_peers && inputs.resolution.include_peer_dependencies;
+        !config.auto_install_peers && inputs.resolution.include_peer_dependencies;
     let freshly_resolved = build_fresh_lockfile(inputs)
         .map_err(|error| {
             InstallWithFreshLockfileError::DependenciesGraphToLockfile(Box::new(error))
@@ -328,6 +334,7 @@ pub(super) fn build_lockfile(
         selected_importer_ids,
         prune_explicit_peers,
     );
+    crate::lockfile_patched_deps::filter_unused_config_dep_patches(config, &mut built);
     Ok(built)
 }
 fn prune_uninstalled_explicit_peers(

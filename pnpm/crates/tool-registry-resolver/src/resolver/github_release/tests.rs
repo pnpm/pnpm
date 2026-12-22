@@ -30,6 +30,7 @@ use ssri::{
 
 use crate::ToolRegistryResolver;
 
+mod mirror;
 mod release_tools;
 
 fn tar(top_level: &str, files: &[(&str, u32)]) -> Vec<u8> {

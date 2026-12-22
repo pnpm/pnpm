@@ -51,33 +51,35 @@ pub fn ensure_pacquet_git_repo(path: &Path) {
     assert!(path.join("Cargo.lock").is_file(), "{path:?} has no Cargo.lock, pacquet checkout?");
 }
 
-/// Assert that `path` is a git checkout of pnpm's source, the
-/// `pnpm/pnpm` monorepo. Looks for `pnpm/package.json` (the CLI
-/// package's manifest, present in every revision since pnpm became a
-/// monorepo) or `pnpm-workspace.yaml` at the root; either marker is
-/// enough. Doesn't support a hypothetical layout where pnpm's source
-/// lives directly at the repo root (no `pnpm/` subdir, no workspace
-/// manifest); that's not a shape pnpm ships in.
-pub fn ensure_pnpm_git_repo(path: &Path) {
-    ensure_git_repo_common(path);
-    let has_pnpm_dir = path
-        .join("pnpm")
-        .join("package.json")
-        .is_file();
-    let has_workspace_yaml = path.join("pnpm-workspace.yaml").is_file();
-    assert!(
-        has_pnpm_dir || has_workspace_yaml,
-        "{path:?} doesn't look like a pnpm checkout, \
-         expected `pnpm/package.json` or `pnpm-workspace.yaml` at the root",
-    );
-}
-
 pub fn ensure_program(program: &str) -> Command {
     match which(program) {
         Ok(real_program) => Command::new(real_program),
         Err(which::Error::CannotFindBinaryPath) => panic!("Cannot find {program} in $PATH"),
         Err(error) => panic!("{error}"),
     }
+}
+
+/// Asserts that the `hyperfine` on PATH is the major the harness passes flags
+/// to and reads the export of, so another one fails here instead of after the
+/// targets are prepared.
+pub fn ensure_hyperfine() {
+    let output = ensure_program("hyperfine")
+        .with_arg("--version")
+        .output()
+        .expect("run `hyperfine --version`");
+    let version = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && is_supported_hyperfine(&version),
+        "the benchmark needs hyperfine 2, found {:?}; install it with `pnpm install:tools`",
+        version.trim(),
+    );
+}
+
+fn is_supported_hyperfine(version_output: &str) -> bool {
+    version_output
+        .trim()
+        .strip_prefix("hyperfine ")
+        .is_some_and(|version| version.starts_with("2."))
 }
 
 /// The GNU `time` executable, verified to support `-v` and to report
@@ -145,3 +147,6 @@ pub fn executor<'a>(message: &'a str) -> impl FnOnce(&'a mut Command) {
         assert!(output.status.success(), "Process exits with non-zero status: {message}");
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -165,6 +165,28 @@ fn from_yaml_str_rejects_dot_prefixed_hosted_namespace() {
     }
 }
 
+/// Windows strips a trailing dot from a path component and opens a device
+/// name such as `con` as a device. Storage escapes uppercase letters, so
+/// `NUL.txt` is stored under a name that is neither.
+#[test]
+fn from_yaml_str_rejects_hosted_namespaces_windows_cannot_store() {
+    for namespace in ["acme.", "con", "nul.txt", "com1", "nul.TXT"] {
+        let yaml = format!(
+            "storage: ./s\nregistries:\n  sneaky:\n    type: hosted\n    namespace: {namespace}\n",
+        );
+        let err = load_with_graph(&yaml, Path::new("/x"), listen(), None)
+            .expect_err("a namespace Windows cannot store must be rejected");
+        assert!(err.to_string().contains("path-safe"), "unexpected error for {namespace:?}: {err}");
+    }
+    for namespace in ["NUL.txt", "Con", "console", "com0"] {
+        let yaml = format!(
+            "storage: ./s\nregistries:\n  fine:\n    type: hosted\n    namespace: {namespace}\n",
+        );
+        load_with_graph(&yaml, Path::new("/x"), listen(), None)
+            .unwrap_or_else(|err| panic!("rejected {namespace:?}: {err}"));
+    }
+}
+
 /// A registry name is a URL path segment and a lockfile key prefix, so a name
 /// outside the prefix grammar fails at load.
 #[test]
@@ -566,4 +588,48 @@ registries:
 ";
     let err = load_with_graph(yaml, Path::new("/x"), listen(), None).unwrap_err();
     assert!(err.to_string().contains("duplicates normalized key"), "{err}");
+}
+
+#[test]
+fn files_registries_are_upstream_only_and_alone_read_checksums() {
+    let hosted = "registries:\n  runtimes: { type: hosted, ecosystem: files }";
+    let err = load_with_graph(hosted, Path::new("/x"), listen(), None).unwrap_err();
+    assert!(err.to_string().contains("only an upstream serves"), "{err}");
+    let npm = "registries:\n  npmjs: { type: upstream, url: 'https://registry.npmjs.org/', public: true, checksums: SHASUMS256.txt }";
+    let err = load_with_graph(npm, Path::new("/x"), listen(), None).unwrap_err();
+    assert!(err.to_string().contains("only a `files` registry reads"), "{err}");
+    for manifest in ["v1/SUMS", "'SUMS#backup'", "'SUMS?x'", "SUMS%2F", ".SUMS"] {
+        let yaml = format!(
+            "registries:\n  runtimes: {{ type: upstream, ecosystem: files, url: 'https://nodejs.org/dist/', public: true, checksums: {manifest} }}",
+        );
+        let err = load_with_graph(&yaml, Path::new("/x"), listen(), None).unwrap_err();
+        assert!(err.to_string().contains("must be a file name"), "{manifest}: {err}");
+    }
+    let valid = "registries:\n  runtimes: { type: upstream, ecosystem: files, url: 'https://nodejs.org/dist/', public: true, checksums: SHASUMS256.txt }";
+    let config = load_with_graph(valid, Path::new("/x"), listen(), None).unwrap();
+    assert_eq!(
+        config.routing.upstreams["runtimes"].caching.checksums,
+        Some(crate::FileChecksums::Manifest("SHASUMS256.txt".to_string())),
+    );
+}
+
+#[test]
+fn github_is_a_files_checksum_source_apart_from_a_manifest() {
+    let upstream = |fields: &str| {
+        format!(
+            "registries:\n  releases: {{ type: upstream, url: 'https://api.github.com', public: true{fields} }}",
+        )
+    };
+    let valid = upstream(", ecosystem: files, api: github");
+    let config = load_with_graph(&valid, Path::new("/x"), listen(), None).unwrap();
+    assert_eq!(
+        config.routing.upstreams["releases"].caching.checksums,
+        Some(crate::FileChecksums::GitHub),
+    );
+    let npm = upstream(", api: github");
+    let err = load_with_graph(&npm, Path::new("/x"), listen(), None).unwrap_err();
+    assert!(err.to_string().contains("only a `files` registry reads"), "{err}");
+    let both = upstream(", ecosystem: files, api: github, checksums: SHASUMS256.txt");
+    let err = load_with_graph(&both, Path::new("/x"), listen(), None).unwrap_err();
+    assert!(err.to_string().contains("exclude each other"), "{err}");
 }

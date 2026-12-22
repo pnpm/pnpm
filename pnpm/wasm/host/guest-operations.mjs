@@ -1,5 +1,13 @@
+import { Buffer } from 'node:buffer'
+import { types } from 'node:util'
+
 import { createHostServices } from './operations.mjs'
 import { RESPONSE_CAPACITY } from './protocol.mjs'
+
+const textEncoder = new TextEncoder()
+const seenObjects = new Set()
+const useNativeReplacer = Symbol('useNativeReplacer')
+const uint8ArrayReplacer = (_key, value) => value instanceof Uint8Array ? Array.from(value) : value
 
 export function createGuestOperations (services = createHostServices()) {
   const pending = new Map()
@@ -52,7 +60,7 @@ export function createGuestOperations (services = createHostServices()) {
     }
     let bytes
     try {
-      bytes = new TextEncoder().encode(JSON.stringify(result, (_key, value) => value instanceof Uint8Array ? [...value] : value))
+      bytes = serializeResult(entry.operation, result)
       if (bytes.length > RESPONSE_CAPACITY) throw new Error('WASM host response exceeds the transfer limit')
     } catch (error) {
       try {
@@ -61,7 +69,7 @@ export function createGuestOperations (services = createHostServices()) {
         cleanupErrors.push(cleanupError)
       }
       result = { ok: false, error: { message: error.message } }
-      bytes = new TextEncoder().encode(JSON.stringify(result))
+      bytes = textEncoder.encode(JSON.stringify(result))
     }
     if (!pending.has(id)) return
     entry.result = result
@@ -91,12 +99,22 @@ export function createGuestOperations (services = createHostServices()) {
       const entry = pending.get(args[0])
       pending.delete(args[0])
       entry?.controller.abort()
-      if (entry?.result) await releaseResult(entry.operation, entry.result)
+      if (entry?.result) {
+        try {
+          await releaseResult(entry.operation, entry.result)
+        } catch (cleanupError) {
+          cleanupErrors.push(cleanupError)
+        }
+      }
       return 0
     }
     case 'close-resource': {
-      await services.dispatch({ operation: 'resource.close', handle: args[0] })
-      return 0
+      try {
+        await services.dispatch({ operation: 'resource.close', handle: args[0] })
+        return 0
+      } catch {
+        return -1
+      }
     }
     case 'wait': {
       while (completed.length > 0) {
@@ -158,4 +176,104 @@ async function respond (buffer, response) {
 function errorCode (error) {
   const code = error.code ?? error.cause?.code
   return typeof code === 'string' ? code : undefined
+}
+
+function serializeResult (operation, result) {
+  if (
+    !result.ok ||
+    (operation === 'stream.read' && (result.value?.done || result.binaryLength != null)) ||
+    result.value === null ||
+    typeof result.value !== 'object'
+  ) {
+    return textEncoder.encode(JSON.stringify(result))
+  }
+  let normalized
+  try {
+    normalized = replaceUint8Arrays(result.value)
+  } catch (error) {
+    seenObjects.clear()
+    if (error === useNativeReplacer) return textEncoder.encode(JSON.stringify(result, uint8ArrayReplacer))
+    throw error
+  }
+  seenObjects.clear()
+  const payload = normalized === result.value ? result : { ...result, value: normalized }
+  return textEncoder.encode(JSON.stringify(payload))
+}
+
+function replaceUint8Arrays (value) {
+  if (value === null || typeof value !== 'object') return value
+  if (types.isProxy(value)) throw useNativeReplacer
+  if (value instanceof Date || Buffer.isBuffer(value)) {
+    if (Object.getOwnPropertyDescriptor(value, 'toJSON')) throw useNativeReplacer
+    return value
+  }
+  if (hasToJsonHook(value)) throw useNativeReplacer
+  if (value instanceof Number || value instanceof String || value instanceof Boolean) throw useNativeReplacer
+  if (value instanceof Uint8Array) return Array.from(value)
+  if (seenObjects.has(value)) throw new TypeError('Converting circular structure to JSON')
+  seenObjects.add(value)
+  const converted = Array.isArray(value)
+    ? replaceArrayUint8Arrays(value)
+    : replaceObjectUint8Arrays(value)
+  seenObjects.delete(value)
+  return converted
+}
+
+function hasToJsonHook (value) {
+  let current = value
+  while (current !== null && current !== Object.prototype && current !== Array.prototype) {
+    if (types.isProxy(current)) return true
+    const descriptor = Object.getOwnPropertyDescriptor(current, 'toJSON')
+    if (descriptor) return descriptor.get !== undefined || typeof descriptor.value === 'function'
+    current = Object.getPrototypeOf(current)
+  }
+  return false
+}
+
+function replaceArrayUint8Arrays (items) {
+  let copy = null
+  for (let index = 0; index < items.length; index++) {
+    const descriptor = Object.getOwnPropertyDescriptor(items, index)
+    if (descriptor?.get !== undefined) throw useNativeReplacer
+    const item = items[index]
+    const converted = item !== null && typeof item === 'object' ? replaceUint8Arrays(item) : item
+    if (copy === null && converted === item) continue
+    if (copy === null) copy = copyPrefixElements(items, index)
+    copy.push(converted)
+  }
+  return copy ?? items
+}
+
+function copyPrefixElements (items, count) {
+  const copy = []
+  for (let index = 0; index < count; index++) {
+    copy.push(items[index])
+  }
+  return copy
+}
+
+function replaceObjectUint8Arrays (object) {
+  const keys = Object.keys(object)
+  let copy = null
+  for (let index = 0; index < keys.length; index++) {
+    const key = keys[index]
+    const descriptor = Object.getOwnPropertyDescriptor(object, key)
+    if (!descriptor) continue
+    if (descriptor.get !== undefined) throw useNativeReplacer
+    const property = object[key]
+    const converted = property !== null && typeof property === 'object' ? replaceUint8Arrays(property) : property
+    if (copy === null && converted === property) continue
+    if (copy === null) copy = copyPrefixProperties(object, keys, index)
+    copy[key] = converted
+  }
+  return copy ?? object
+}
+
+function copyPrefixProperties (object, keys, count) {
+  const copy = Object.create(null)
+  for (let index = 0; index < count; index++) {
+    const key = keys[index]
+    copy[key] = object[key]
+  }
+  return copy
 }

@@ -1,8 +1,12 @@
 use pnpm_catalogs_types::{
     Catalogs,
     DEFAULT_CATALOG_NAME,
+    parse_catalog_protocol,
 };
-use pnpm_config_parse_overrides::parse_pkg_and_parent_selector;
+use pnpm_config_parse_overrides::{
+    catalog_entries_matching,
+    parse_pkg_and_parent_selector,
+};
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
@@ -19,7 +23,7 @@ pub struct CatalogReferenceSources<'a> {
     /// Every workspace project manifest (with in-memory dependency edits
     /// applied), consulted by the cleanup pass to decide which catalog
     /// entries are still referenced. An empty list disables the cleanup
-    /// pass, mirroring upstream's `allProjects ?? []` guard.
+    /// pass.
     pub all_projects: &'a [&'a PackageManifest],
     /// Catalog entries the cleanup pass keeps even when no manifest in
     /// [`Self::all_projects`] references them.
@@ -50,22 +54,38 @@ impl CatalogReferenceSources<'_> {
                     .insert(specifier.to_string());
             }
         }
-        for (selector, specifier) in manifest.overrides.iter().flatten() {
-            if !specifier.starts_with("catalog:") {
-                continue;
-            }
-            let Ok((_, target_pkg)) = parse_pkg_and_parent_selector(selector) else {
-                continue;
-            };
-            references
-                .entry(target_pkg.name)
-                .or_default()
-                .insert(specifier.clone());
-        }
+        add_override_references(&mut references, manifest);
         if let Some(kept_catalogs) = self.kept_catalogs {
             add_kept_catalog_references(&mut references, kept_catalogs);
         }
         references
+    }
+}
+
+/// A `catalog:`-valued override references the catalog entry of its
+/// target, or of each name its wildcard target matches.
+fn add_override_references(references: &mut CatalogReferences, manifest: &Manifest) {
+    for (selector, specifier) in manifest.overrides.iter().flatten() {
+        let Some(catalog_name) = parse_catalog_protocol(specifier) else {
+            continue;
+        };
+        let Ok((_, target_pkg)) = parse_pkg_and_parent_selector(selector) else {
+            continue;
+        };
+        if !target_pkg.name.contains('*') {
+            references
+                .entry(target_pkg.name)
+                .or_default()
+                .insert(specifier.clone());
+            continue;
+        }
+        let entry_names = manifest.catalogs.entry_names(catalog_name);
+        for name in catalog_entries_matching(&target_pkg.name, entry_names) {
+            references
+                .entry(name.clone())
+                .or_default()
+                .insert(specifier.clone());
+        }
     }
 }
 

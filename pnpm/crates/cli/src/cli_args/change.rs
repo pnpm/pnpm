@@ -504,10 +504,7 @@ pub fn to_engine_projects(projects: &[Project]) -> Vec<WorkspaceProject> {
             }
             WorkspaceProject {
                 root_dir: project.root_dir.clone(),
-                private: manifest
-                    .get("private")
-                    .and_then(serde_json::Value::as_bool)
-                    .unwrap_or(false),
+                private: pnpm_package_manifest::is_private(manifest),
                 name: manifest
                     .get("name")
                     .and_then(|name| name.as_str())

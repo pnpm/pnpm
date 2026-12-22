@@ -310,7 +310,7 @@ impl UserBackend for LibsqlAuth {
     }
 
     async fn clear_password(&self, user_id: &str) -> Result<PasswordChange> {
-        self.replace_password_hash(user_id, None).await
+        self.replace_password_hash(user_id, AccountCredential::None).await
     }
 
     async fn delete_user(&self, username: &str) -> Result<UserRemoval> {

@@ -50,10 +50,6 @@ impl PnpmfileHooks for CheckedHooks {
         Ok(ctx)
     }
 
-    async fn filter_log(&self, _: Value, _: HookContext) -> bool {
-        true
-    }
-
     async fn calculate_pnpmfile_checksum(&self) -> Option<String> {
         Some(CHECKSUM.to_string())
     }
@@ -75,7 +71,7 @@ fn wrapped() -> Arc<dyn PnpmfileHooks> {
 #[tokio::test]
 async fn checksum_free_hooks_still_run_their_hooks() {
     let hooked = wrapped()
-        .read_package(json!({ "name": "app" }), HookContext { log: Arc::new(|_| {}), dir: None })
+        .read_package(json!({ "name": "app" }), HookContext::silent())
         .await
         .expect("run the wrapped readPackage hook");
 

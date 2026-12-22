@@ -1,7 +1,6 @@
 //! Reuse gate: decide whether the prior lockfile already satisfies a
 //! wanted dependency, so the tree walker can reuse its recorded
 //! resolution + subtree instead of re-resolving from the registry.
-//! See `pnpm/plans/LOCKFILE_RESOLUTION_REUSE.md`.
 
 pub(crate) use peer_binding::{
     LinkedImporters,
@@ -244,17 +243,11 @@ pub(crate) fn importer_dep<'a>(
 ///   and the leaf classifier behave identically to a fresh resolve.
 ///   `dependencies` are deliberately omitted, the children come from
 ///   the snapshot graph, not this manifest.
-#[cfg_attr(
-    dylint_lib = "perfectionist",
-    expect(
-        perfectionist::needless_borrowed_parameters,
-        reason = "`alias` is copied only after the early returns for entries that cannot be reused, and the subtree check calls this with a borrowed name only to test reusability, so an owned parameter would allocate on every call."
-    )
-)]
+///
+/// The result carries no `alias`. The edge that reuses it sets its own.
 pub(crate) fn synthesize_reused_result(
     lockfile: &Lockfile,
     key: &PkgNameVerPeer,
-    alias: &str,
 ) -> Option<ResolveResult> {
     let metadata_key = key.without_peer();
     let metadata = lockfile.packages.as_ref()?.get(&metadata_key)?;
@@ -272,7 +265,7 @@ pub(crate) fn synthesize_reused_result(
         resolution: metadata.resolution.clone(),
         resolved_via: resolved_via.to_string(),
         normalized_bare_specifier: None,
-        alias: Some(alias.to_string()),
+        alias: None,
         policy_violation: None,
         package: pnpm_resolving_resolver_base::ResolvedPackageInfo {
             name_ver,

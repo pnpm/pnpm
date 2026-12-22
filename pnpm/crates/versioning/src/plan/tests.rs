@@ -205,3 +205,5 @@ mod files;
 mod configuration;
 
 mod manifests;
+
+mod scale;

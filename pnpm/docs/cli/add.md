@@ -18,6 +18,8 @@ By default, any new package is installed as a production dependency.
 | `pnpm add sax@3.0.0`                   | Specify version `3.0.0`            |
 | `pnpm add lodash@npm:awesome-lodash`   | Install `awesome-lodash` as `lodash` |
 | `pnpm add crate:serde`                 | Add a [Cargo](../cargo.md) crate   |
+| `pnpm add --save-tool crate:cargo-nextest` | Add the executables of a crate as a tool |
+| `pnpm add --save-tool turbo`           | Add an npm package as a tool            |
 | `pnpm add pypi:httpx`                  | Add a [Python](../python.md) package |
 
 ## Supported package sources
@@ -31,6 +33,7 @@ pnpm supports installing packages from various sources. See the [Supported packa
 - Remote tarballs
 - Git repositories (with semver, subdirectories, and more)
 - crates.io and PyPI, through the `crate:` and `pypi:` prefixes
+- Runtimes and command-line [tools](../tools.md)
 
 ## Package aliases
 
@@ -57,7 +60,7 @@ See [Aliases](../aliases.md) for more examples.
 
 ## Adding a package manager or a runtime
 
-Added in: v12.0.0-rc.6 (pnpm v12 only)
+Added in: v12.0.0-rc.6
 
 Naming a [package manager](../package-managers.md) (`npm`, `yarn` or `bun`) records which one the project uses instead of installing the npm package that shares the name:
 
@@ -65,7 +68,7 @@ Naming a [package manager](../package-managers.md) (`npm`, `yarn` or `bun`) reco
 pnpm add yarn@4
 ```
 
-writes `"packageManager": "yarn@4.18.0"`. npm and Bun are recorded as a range in [`devEngines.packageManager`](../package_json.md#devenginespackagemanager) instead. Each write removes the other field. Naming a runtime (`node`, `deno`) records it under `engines.runtime`, as the explicit [`node@tool:22`](../package-sources.md#provisioned-tools) spelling does since v12.13.0. `bun` is both, and is declared as the project's package manager unless you ask for the runtime (`pnpm add bun@tool:1.3.0`).
+writes `"packageManager": "yarn@4.18.0"`. npm and Bun are recorded as a range in [`devEngines.packageManager`](../package_json.md#devenginespackagemanager) instead. Each write removes the other field. Naming a runtime (`node`, `deno`) records it under `engines.runtime`, as the explicit [`node@tool:22`](../tools.md#provisioned-tools) spelling does since v12.13.0. `bun` is both, and is declared as the project's package manager unless you ask for the runtime (`pnpm add bun@tool:1.3.0`).
 
 Globally, `pnpm add -g yarn` installs the current Yarn line rather than the Classic-only `yarn` package, and `pnpm add -g node@22` installs that Node.js release rather than a wrapper that downloads one.
 
@@ -127,6 +130,10 @@ pnpm's default semver range operator.
 ### --save-build
 
 Install `crate:` packages as Cargo build dependencies.
+
+### --save-tool
+
+Add packages to `devDependencies` as [tools](../tools.md#how-a-tool-is-installed). pnpm links their executables into `node_modules/.bin` and sets [`dependenciesMeta.<name>.tool`](../package_json.md#dependenciesmetatool) to `true`. An npm package added this way is an [npm tool](../tools.md#npm-packages-as-tools). A `crate:` package is added as a tool even if `cargo.enabled` is `true`. Without a version requirement, pnpm saves a caret requirement on the newest release, or the operator that `--save-exact` or `--save-prefix` selects.
 
 ### --save-peer
 

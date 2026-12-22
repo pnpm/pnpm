@@ -102,7 +102,7 @@ impl Walker<'_> {
         realize_undo: Option<UndoRealize>,
     ) -> NodeOutput {
         match self.traversal.mode {
-            PeerWalkMode::Discovery => self.undo_realize(node_id, realize_undo, None),
+            PeerWalkMode::Discovery => self.undo_realize(node_id, realize_undo),
             PeerWalkMode::Final => {}
         }
         self.traversal.in_progress.remove(node_id);
@@ -120,7 +120,7 @@ impl Walker<'_> {
         output.subtree_dep_paths = subtree_dep_paths;
         match self.traversal.mode {
             PeerWalkMode::Discovery => {
-                self.undo_realize(node_id, walked.realize_undo, Some(&output));
+                self.undo_realize_except_peers_of(node_id, walked.realize_undo, &output);
             }
             PeerWalkMode::Final => {}
         }

@@ -100,12 +100,8 @@ impl ReporterState {
             ProgressMessage::FoundInStore { .. } => entry.stats.reused += 1,
             ProgressMessage::Imported { .. } => entry.stats.imported += 1,
         }
-        let msg = self.downloads.progress_message(
-            &self.rendering,
-            &self.options.progress,
-            &requester,
-            false,
-        );
+        let msg =
+            self.downloads.progress_message(&self.rendering, &self.options.progress, &requester);
         let Some(entry) = self.downloads.progress.get_mut(&requester) else { return };
         let mut slot = std::mem::take(&mut entry.slot);
         self.display.frame.emit(&mut slot, msg, BlockPlacement::Pinned);
@@ -136,7 +132,7 @@ impl ReporterState {
             return;
         }
         let msg =
-            self.downloads.progress_message(&self.rendering, &self.options.progress, prefix, true);
+            self.downloads.done_progress_message(&self.rendering, &self.options.progress, prefix);
         let Some(entry) = self.downloads.progress.get_mut(prefix) else { return };
         let mut slot = std::mem::take(&mut entry.slot);
         self.display.frame.emit(&mut slot, msg, BlockPlacement::Scrolling);
@@ -352,7 +348,28 @@ impl DownloadState {
         rendering: &RenderingContext,
         options: &ProgressOptions,
         requester: &str,
-        done: bool,
+    ) -> String {
+        let counts = self.progress_counts(rendering, options, requester);
+        prefix_with_requester(rendering, options, requester, counts)
+    }
+
+    /// `requester`'s last progress line, once its import finished.
+    pub(super) fn done_progress_message(
+        &self,
+        rendering: &RenderingContext,
+        options: &ProgressOptions,
+        requester: &str,
+    ) -> String {
+        let mut counts = self.progress_counts(rendering, options, requester);
+        counts.push_str(", done");
+        prefix_with_requester(rendering, options, requester, counts)
+    }
+
+    fn progress_counts(
+        &self,
+        rendering: &RenderingContext,
+        options: &ProgressOptions,
+        requester: &str,
     ) -> String {
         let stats = self.progress
             .get(requester)
@@ -368,13 +385,6 @@ impl DownloadState {
         if !options.hide_added_pkgs {
             msg.push_str(", added ");
             msg.push_str(&hl(stats.imported));
-        }
-        if done {
-            msg.push_str(", done");
-        }
-        let names_a_project = requester != pnpm_reporter::PYTHON_ENVIRONMENT_REQUESTER;
-        if !(options.hide_prefix && names_a_project) && requester != rendering.cwd {
-            msg = zoom_out(&rendering.cwd, requester, &msg);
         }
         msg
     }
@@ -405,6 +415,20 @@ impl DownloadState {
             }
         }
     }
+}
+
+/// `msg`, zoomed out to name `requester` when the line needs a prefix.
+fn prefix_with_requester(
+    rendering: &RenderingContext,
+    options: &ProgressOptions,
+    requester: &str,
+    msg: String,
+) -> String {
+    let names_a_project = requester != pnpm_reporter::PYTHON_ENVIRONMENT_REQUESTER;
+    if !(options.hide_prefix && names_a_project) && requester != rendering.cwd {
+        return zoom_out(&rendering.cwd, requester, &msg);
+    }
+    msg
 }
 
 impl InstallProgress {

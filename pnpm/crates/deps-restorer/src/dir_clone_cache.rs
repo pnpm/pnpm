@@ -67,6 +67,7 @@ use pnpm_lockfile::{
     PlatformSelector,
     SnapshotEntry,
 };
+use pnpm_package_is_installable::SupportedArchitectures;
 use pnpm_reporter::Reporter;
 use sha2::{
     Digest as _,
@@ -142,6 +143,10 @@ impl<'install> DirCloneCache<'install> {
     /// Build the cache for one install, or `None` when
     /// [`Self::eligible`] says the configuration can't use it.
     #[must_use]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each input changes the slot paths the canonical layout computes"
+    )]
     pub fn build(
         config: &Config,
         node_linker: NodeLinker,
@@ -150,6 +155,7 @@ impl<'install> DirCloneCache<'install> {
         packages: Option<&'install HashMap<PackageKey, PackageMetadata>>,
         allow_build_policy: Option<&'install AllowBuildPolicy>,
         lockfile_dir: Option<&'install Path>,
+        supported_architectures: Option<&SupportedArchitectures>,
     ) -> Option<Self> {
         if !Self::eligible(config, node_linker) {
             return None;
@@ -185,7 +191,7 @@ impl<'install> DirCloneCache<'install> {
                     cache_key: crate::SideEffectsCacheKey::from_config(config),
                 },
                 lockfile_dir,
-                platform: crate::virtual_store_layout::selected_platform(config),
+                platform: crate::virtual_store_layout::selected_platform(supported_architectures),
             },
             layout: OnceLock::new(),
 

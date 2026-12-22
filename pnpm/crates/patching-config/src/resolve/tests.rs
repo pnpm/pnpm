@@ -76,7 +76,7 @@ fn invalid_version_range_propagates() {
 
     let input = raw(&[("foo@link:packages/foo", "patches/foo.patch")]);
     let err = resolve_and_group(workspace.path(), &input).unwrap_err();
-    assert!(matches!(err, ResolvePatchedDependenciesError::Range(_)), "got: {err:?}");
+    assert!(matches!(err, ResolvePatchedDependenciesError::Group(_)), "got: {err:?}");
 }
 
 #[test]
@@ -105,9 +105,8 @@ fn mixed_entries_resolve_in_one_call() {
 
 /// `IndexMap` input preserves the user's listed order end-to-end into
 /// `PatchGroup.range`. Switching back to `BTreeMap` (alphabetical)
-/// would silently break parity with upstream's JS-object iteration
-/// order and surface as different `PATCH_KEY_CONFLICT` diagnostics
-/// when multiple ranges match a version.
+/// would change `PATCH_KEY_CONFLICT` diagnostics when multiple ranges
+/// match a version.
 #[test]
 fn range_preserves_user_specified_order() {
     let workspace = tempdir().unwrap();

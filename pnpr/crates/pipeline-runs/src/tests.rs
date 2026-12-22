@@ -140,6 +140,9 @@ async fn path_shaped_identifiers_are_refused() {
         ("demo", "../escape"),
         ("demo", ""),
         (".hidden", "100-default"),
+        ("con", "100-default"),
+        ("demo", "NUL"),
+        ("demo", "com1.default"),
     ] {
         let error = store
             .publish(&run(workspace, run_id))
@@ -155,6 +158,50 @@ async fn path_shaped_identifiers_are_refused() {
             "get must refuse {workspace}/{run_id}",
         );
     }
+}
+
+/// Windows strips a trailing dot from a directory, so `demo.` would share
+/// the directory of `demo`.
+#[tokio::test]
+async fn a_dot_suffixed_workspace_or_organization_is_refused() {
+    let root = TempDir::new().expect("create storage root");
+    let store = local_store(&root);
+    let error = store
+        .publish(&run("demo.", "100-default"))
+        .await
+        .expect_err("refused");
+    assert!(error.to_string().contains("end with a dot"), "unexpected error: {error}");
+    let mut dotted_org = run("demo", "100-default");
+    dotted_org.org = format!("{ORG}.");
+    assert!(store.publish(&dotted_org).await.is_err());
+    assert!(store.get(ORG, "demo.", "100-default").await.is_err());
+}
+
+/// A run ID names a file that carries a suffix, so a trailing dot does not
+/// alias another run.
+#[tokio::test]
+async fn a_dot_suffixed_run_id_is_its_own_run() {
+    let root = TempDir::new().expect("create storage root");
+    let store = local_store(&root);
+    store
+        .publish(&run("demo", "100-default"))
+        .await
+        .expect("publish");
+    store
+        .publish(&run("demo", "100-default."))
+        .await
+        .expect("publish dotted");
+    let dotted = store
+        .get(ORG, "demo", "100-default.")
+        .await
+        .expect("get")
+        .expect("dotted run exists");
+    assert_eq!(dotted.summary["runId"], "100-default.");
+    let listed = store
+        .list(&[ORG], Some("demo"), 10)
+        .await
+        .expect("list");
+    assert_eq!(listed.len(), 2);
 }
 
 #[tokio::test]

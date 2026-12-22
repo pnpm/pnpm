@@ -1,3 +1,6 @@
+#[cfg(test)]
+pub(crate) mod testing;
+
 use crate::DocumentWrite;
 use async_trait::async_trait;
 use axum::body::Body;
@@ -15,6 +18,10 @@ use std::{
     },
     sync::Arc,
 };
+
+/// A blocking reader of a record's bytes. Read it on a blocking thread: a
+/// remote backend's reader waits on the network.
+pub type RecordReader = Box<dyn std::io::Read + Send>;
 
 /// The pluggable store behind a hosted registry: a local directory, an
 /// S3-compatible bucket, or anything else that can hold documents,
@@ -125,6 +132,10 @@ pub(crate) trait HostedBackend: Debug + Send + Sync {
     // key onto a path or an object key.
 
     async fn read_record(&self, namespace: &str, key: &str) -> Result<Option<Vec<u8>>>;
+
+    /// A record as a reader of its bytes, for a record too large to hold in
+    /// memory. A remote backend streams it from the store.
+    async fn open_record(&self, namespace: &str, key: &str) -> Result<Option<RecordReader>>;
 
     /// Whether `namespace` holds at least one record.
     async fn has_any_record(&self, namespace: &str) -> Result<bool>;

@@ -3,6 +3,7 @@
 //! derived for it.
 
 mod children;
+mod runtime_children;
 use children::{
     EntryKind,
     optional_children_match,
@@ -22,6 +23,7 @@ use crate::{
     VirtualStoreLayout,
 };
 use pnpm_lockfile::{
+    DirectoryResolution,
     LockfileEntries,
     LockfileResolution,
     PackageKey,
@@ -34,9 +36,15 @@ use pnpm_reporter::{
     LogLevel,
     Reporter,
 };
-use std::collections::{
-    HashMap,
-    HashSet,
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// `'a` is the lifetime of the lockfile maps the resulting
@@ -197,19 +205,21 @@ fn warm_slot_is_current<Reporter: self::Reporter>(
     snapshot: &SnapshotEntry,
     cache_keys: &HashMap<PackageKey, Result<SnapshotCacheKey, CreateVirtualStoreError>>,
 ) -> Result<bool, CreateVirtualStoreError> {
-    if probe.policy.is_hoisted {
-        return Ok(false);
-    }
     let resolution = probe.packages
         .get(&snapshot_key.without_peer())
         .map(|package| &package.resolution);
-    if !probe.layout.enable_global_virtual_store()
+    if probe.policy.is_hoisted {
+        // The hoisted walker keeps the installed copy, so there is
+        // nothing to fetch.
+        return Ok(probe.policy.rebuild_lacks_directory_source(resolution));
+    }
+    if !probe.layout.is_global_slot(snapshot_key)
         && schedule_local_replacement(probe, snapshot_key, resolution, cache_keys)?
     {
         return Ok(false);
     }
-    if matches!(resolution, Some(LockfileResolution::Directory(_)))
-        && probe.policy.rebuild.is_none_or(|rebuild| rebuild.selects_snapshot(snapshot_key))
+    if let Some(LockfileResolution::Directory(directory)) = resolution
+        && probe.policy.reimports_directory(snapshot_key, directory)
     {
         return Ok(false);
     }
@@ -222,8 +232,15 @@ fn warm_slot_is_current<Reporter: self::Reporter>(
     // store already holds (pnpm/pnpm#14510). Mirrors the GVS fast path
     // in pnpm's `lockfileToDepGraph`.
     let gvs_slot_is_authoritative =
-        probe.layout.enable_global_virtual_store() && !probe.policy.force;
-    if !current_entry_unchanged && !gvs_slot_is_authoritative {
+        probe.layout.is_global_slot(snapshot_key) && !probe.policy.force;
+    if !current_entry_unchanged && !gvs_slot_is_authoritative
+        || !runtime_children::runtime_children_linked(
+            snapshot_key,
+            snapshot,
+            probe.layout,
+            &probe.policy,
+        )?
+    {
         return Ok(false);
     }
     slot_contents_complete::<Reporter>(probe, snapshot_key, snapshot, current_entry_unchanged)
@@ -309,7 +326,7 @@ fn slot_contents_complete<Reporter: self::Reporter>(
     // re-created it after the record was written and been interrupted
     // halfway (pnpm/pnpm#16642).
     let record_vouches_for_slot =
-        current_entry_unchanged && !probe.layout.enable_global_virtual_store();
+        current_entry_unchanged && !probe.layout.is_global_slot(snapshot_key);
     // The importer populates shared GVS slots in place, so an existing
     // directory may be an import another install is still filling or
     // died halfway through (see `import_into_shared_dir`). Without a
@@ -370,4 +387,36 @@ pub(crate) struct SnapshotReusePolicy<'b> {
     /// Forced-rebuild selection. Unselected directory dependencies keep their
     /// existing slot rather than being re-imported without running their build.
     pub rebuild: Option<&'b crate::RebuildOptions>,
+    /// See [`crate::InstallContext::workspace_root`].
+    pub workspace_root: &'b Path,
+}
+
+impl SnapshotReusePolicy<'_> {
+    /// Whether the directory dependency at `snapshot_key` is re-imported
+    /// from its source: always on an install, and as
+    /// [`crate::RebuildOptions::reimports_directory`] decides on a rebuild.
+    fn reimports_directory(
+        &self,
+        snapshot_key: &PackageKey,
+        directory: &DirectoryResolution,
+    ) -> bool {
+        self.rebuild.is_none_or(|rebuild| {
+            rebuild.reimports_directory(snapshot_key, &self.directory_source(directory))
+        })
+    }
+
+    /// Whether this is a rebuild of a directory dependency whose source
+    /// directory is gone.
+    fn rebuild_lacks_directory_source(&self, resolution: Option<&LockfileResolution>) -> bool {
+        self.rebuild.is_some()
+            && matches!(
+                resolution,
+                Some(LockfileResolution::Directory(directory))
+                    if crate::build_modules::directory_source_is_gone(&self.directory_source(directory)),
+            )
+    }
+
+    fn directory_source(&self, directory: &DirectoryResolution) -> PathBuf {
+        directory.source_dir(self.workspace_root)
+    }
 }

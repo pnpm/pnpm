@@ -97,7 +97,7 @@ impl UpstreamClientKey {
         Self {
             url: upstream.url.clone(),
             headers: upstream.headers.clone(),
-            caching: upstream.caching,
+            caching: upstream.caching.clone(),
             timeout: upstream.requests.timeout,
             max_packument_size: upstream.requests.max_packument_size,
             max_fails: upstream.requests.max_fails,

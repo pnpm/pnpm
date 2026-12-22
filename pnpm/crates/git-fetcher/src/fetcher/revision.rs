@@ -1,9 +1,9 @@
 use super::{
     exec_git_with,
     is_safe_repo_arg,
-    is_valid_commit_hash,
 };
 use crate::GitFetcherError;
+use pnpm_git_utils::is_full_commit_hash;
 use std::path::Path;
 
 /// Check out a revision and return its full commit hash. The revision
@@ -60,7 +60,7 @@ fn resolve_checkout_revision(
         Err(error) => return Err(error),
     };
     let commit = commit.trim().to_string();
-    if !is_valid_commit_hash(&commit) {
+    if !is_full_commit_hash(&commit) {
         return Err(GitFetcherError::InvalidCommit { commit, repo: dest.display().to_string() });
     }
     Ok(commit)

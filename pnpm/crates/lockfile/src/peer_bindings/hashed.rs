@@ -47,12 +47,7 @@ pub(super) fn recover_hashed_providers(
 
     let recover = |links: &mut LinkCandidates| {
         let candidates = peer_candidates_by_name(snapshots, snapshot, package, key, links)?;
-        match_candidates(
-            &candidates,
-            Some(packages),
-            &hash_hex,
-            &mut CycleProbe::new(snapshots, key),
-        )
+        match_candidates(&candidates, packages, &hash_hex, &mut CycleProbe::new(snapshots, key))
     };
     // Links get a separate pass so they cannot spend the snapshot search budget.
     let mut links = LinkCandidates::Exclude { seen: false };
@@ -166,7 +161,7 @@ fn targets_for_peer(
 
 fn match_candidates(
     candidates: &[Vec<PkgNameVerPeer>],
-    packages: Option<&HashMap<PkgNameVerPeer, PackageMetadata>>,
+    packages: &HashMap<PkgNameVerPeer, PackageMetadata>,
     hash_hex: &str,
     cycle_probe: &mut CycleProbe<'_>,
 ) -> Option<HashSet<PkgNameVerPeer>> {
@@ -175,9 +170,8 @@ fn match_candidates(
             return Some(matched);
         }
     }
-    if let Some(packages) = packages
-        && let Some(matched) =
-            CombinationSearch::new(PeerGroups::Pair(packages), hash_hex).find(candidates)
+    if let Some(matched) =
+        CombinationSearch::new(PeerGroups::Pair(packages), hash_hex).find(candidates)
     {
         return Some(matched);
     }
@@ -189,7 +183,7 @@ fn match_candidates(
 /// The candidates extended with cycle-cut forms, or `None` when no slot has one.
 fn mixed_cycle_cut_candidates(
     candidates: &[Vec<PkgNameVerPeer>],
-    packages: Option<&HashMap<PkgNameVerPeer, PackageMetadata>>,
+    packages: &HashMap<PkgNameVerPeer, PackageMetadata>,
     cycle_probe: &mut CycleProbe<'_>,
 ) -> Option<Vec<Vec<MixedCandidate>>> {
     let mut changed = false;
@@ -202,7 +196,7 @@ fn mixed_cycle_cut_candidates(
 
 fn expand_slot_variants(
     targets: &[PkgNameVerPeer],
-    packages: Option<&HashMap<PkgNameVerPeer, PackageMetadata>>,
+    packages: &HashMap<PkgNameVerPeer, PackageMetadata>,
     cycle_probe: &mut CycleProbe<'_>,
     changed: &mut bool,
 ) -> Vec<MixedCandidate> {
@@ -217,11 +211,8 @@ fn expand_slot_variants(
     for target in targets {
         let bare = target.without_peer();
         let bare_seg = bare.to_string();
-        let pair_seg = packages.map(|pkgs| pair_segment_of(target, pkgs));
-        let has_cut_form = !target.suffix.peer().is_empty()
-            || pair_seg
-                .as_deref()
-                .is_some_and(|seg| seg != bare_seg);
+        let pair_seg = pair_segment_of(target, packages);
+        let has_cut_form = !target.suffix.peer().is_empty() || pair_seg != bare_seg;
         if !has_cut_form || !cycle_probe.may_be_cut(target) {
             continue;
         }
@@ -229,9 +220,7 @@ fn expand_slot_variants(
             *changed = true;
             variants.push(MixedCandidate { provider: bare.clone(), segment: bare_seg });
         }
-        if let Some(pair_seg) = pair_seg
-            && seen.insert(pair_seg.clone())
-        {
+        if seen.insert(pair_seg.clone()) {
             *changed = true;
             variants.push(MixedCandidate { provider: bare, segment: pair_seg });
         }
@@ -240,6 +229,14 @@ fn expand_slot_variants(
 }
 
 impl BoundProviders {
+    /// The providers `key` binds: those its peer suffix names, or, for a
+    /// hashed suffix, those [`Self::of_snapshot`] recovers from `entries`.
+    #[must_use]
+    pub fn of_key(entries: LockfileEntries<'_>, key: &PkgNameVerPeer) -> Self {
+        let providers = Self::from_key(key);
+        if providers.is_hashed() { Self::of_snapshot(entries, key) } else { providers }
+    }
+
     /// The providers recorded for `key`, falling back to hashed recovery
     /// when the snapshot has no recorded bindings for that key.
     #[must_use]

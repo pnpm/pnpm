@@ -1,14 +1,17 @@
 pub(super) use self::{
-    background_scan::BackgroundTarScans,
+    background_scan::{
+        BackgroundTarScans,
+        schedule_cached_tarball_scan,
+    },
     bound_dists::{
         BoundTarballDists,
         InvalidateOnDrop,
     },
+    cached::verified_cached_tarball,
 };
 
 use self::background_scan::{
     PromotedTarballScan,
-    schedule_cached_tarball_scan,
     schedule_deferred_cached_tarball_scan,
 };
 use super::{
@@ -71,14 +74,26 @@ pub(super) async fn serve_tarball_via_upstream(
         Ok(named) => named,
         Err(err) => return err.into_response(),
     };
-    let namespace = upstream_cache_namespace(state, upstream);
-    let upstream = match authorized_upstream(state, identity, upstream) {
+    let client = match authorized_upstream(state, identity, upstream) {
         Ok(upstream) => upstream,
         Err(err) => return err.into_response(),
     };
+    if let Err(err) = screen_parsed_version(state, &name, parsed_version.as_deref()) {
+        return err.into_response();
+    }
+    if let Some(cache) =
+        super::version_tarballs::ImmutablePackage::for_upstream(state, upstream, &name)
+    {
+        match cache.by_filename(&client, &filename, parsed_version.as_deref()).await {
+            Ok(Some(response)) => return response,
+            Ok(None) => {}
+            Err(err) => return err.into_response(),
+        }
+    }
+    let namespace = upstream_cache_namespace(state, upstream);
     Box::pin(serve_authorized_upstream_tarball(
         state,
-        &upstream,
+        &client,
         &namespace,
         &name,
         &filename,
@@ -95,12 +110,6 @@ pub(super) async fn serve_authorized_upstream_tarball(
     filename: &str,
     parsed_version: Option<&str>,
 ) -> Response {
-    // Pre-check OSV on the filename-derived version (when the name is
-    // canonical) to fail fast; the authoritative check against the
-    // packument-resolved version runs below either way.
-    if let Err(err) = screen_parsed_version(state, name, parsed_version) {
-        return err.into_response();
-    }
     let ttl = upstream.packument_ttl().unwrap_or(state.inner.config.http.packument_ttl);
     let dist =
         Box::pin(bind_tarball_to_packument(state, upstream, namespace, name, filename, ttl)).await;
@@ -295,7 +304,7 @@ pub(super) fn screen_parsed_version(
 /// Screen the version a tarball request bound to: against OSV advisories,
 /// unless [`screen_parsed_version`] already did, and against the upstream's
 /// `minimumReleaseAge`.
-async fn screen_bound_version(
+pub(super) async fn screen_bound_version(
     state: &AppState,
     bound: (&Upstream, &str, &CanonicalPackageName),
     dist: &TarballDist,

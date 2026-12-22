@@ -11,6 +11,7 @@ use pnpm_testing_utils_registry::{
         AddMockedRegistry,
         CommandTempCwd,
     },
+    command_env::CommandTestExt,
     git_repo::GitRepoFixture,
 };
 use std::{
@@ -27,9 +28,11 @@ const TWO_SKILLS_PACKAGE: &str = "@pnpm.e2e/with-two-skills";
 const TWO_SKILLS_GUIDE: &str = ".claude/skills/guide";
 const TWO_SKILLS_MIGRATE: &str = ".claude/skills/migrate";
 
-/// `pnpm` rooted at `workspace`, with no agent identifying itself.
+/// `pnpm` rooted at `workspace`, with no agent identifying itself and no
+/// ambient pnpm settings.
 fn pnpm(workspace: &Path) -> Command {
-    let mut command = Command::cargo_bin("pnpm").expect("find the pnpm binary");
+    let mut command =
+        Command::cargo_bin("pnpm").expect("find the pnpm binary").without_ambient_pnpm_config();
     for var in [
         "CLAUDECODE",
         "CLAUDE_CODE",
@@ -45,6 +48,17 @@ fn pnpm(workspace: &Path) -> Command {
         command = command.without_env(var);
     }
     command.with_current_dir(workspace)
+}
+
+/// [`pnpm`], reading `config_yaml` as the global `config.yaml`.
+fn pnpm_with_global_config(workspace: &Path, config_yaml: &str) -> Command {
+    let config_home = workspace
+        .parent()
+        .expect("workspace has a parent")
+        .join("config-home");
+    fs::create_dir_all(&config_home).expect("create the global config dir");
+    fs::write(config_home.join("config.yaml"), config_yaml).expect("write the global config.yaml");
+    pnpm(workspace).with_env("PNPM_CONFIG_HOME", config_home)
 }
 
 /// A project that depends on `package`, a package shipping agent skills on
@@ -199,6 +213,40 @@ fn install_links_approved_skills_and_prunes_revoked_ones() {
 }
 
 #[test]
+fn skills_gitignore_false_keeps_the_block_out_until_turned_back_on() {
+    let (harness, workspace) =
+        project(PACKAGE, "permissions:\n  '@pnpm.e2e/with-agent-skills':\n    skills: true\n");
+    let gitignore = workspace.join(".claude/skills/.gitignore");
+
+    pnpm(&workspace)
+        .with_args(["install", "--config.skills.gitignore=false"])
+        .assert()
+        .success();
+    let link = workspace.join(LINK).join("SKILL.md");
+    assert!(link.is_file());
+    assert!(!gitignore.exists());
+
+    pnpm(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+
+    assert_eq!(
+        fs::read_to_string(&gitignore).expect("read the .gitignore"),
+        "# pnpm\n/guide\n# pnpm end\n",
+    );
+
+    pnpm(&workspace)
+        .with_args(["install", "--config.skills.gitignore=false"])
+        .assert()
+        .success();
+
+    assert!(link.is_file());
+    assert!(!gitignore.exists());
+    drop(harness);
+}
+
+#[test]
 fn install_links_skills_nested_in_category_directories() {
     let (harness, workspace) = project(
         NESTED_PACKAGE,
@@ -313,17 +361,17 @@ fn install_links_only_the_skills_listed_in_the_permission() {
 }
 
 #[test]
-fn approve_links_into_the_recorded_directories() {
-    let (harness, workspace) =
-        project(TWO_SKILLS_PACKAGE, "skills:\n  dirs:\n    - .claude/skills\n");
+fn approve_links_into_the_globally_configured_directories() {
+    let (harness, workspace) = project(TWO_SKILLS_PACKAGE, "");
+    let global_config = "skills:\n  dirs:\n    - .claude/skills\n";
     fs::create_dir_all(workspace.join(".cursor/skills")).expect("create .cursor/skills");
-    pnpm(&workspace)
+    pnpm_with_global_config(&workspace, global_config)
         .with_arg("install")
         .assert()
         .success();
     assert_eq!(pending_skills(&workspace), Some(vec![format!("{TWO_SKILLS_PACKAGE}@1.0.0")]));
 
-    pnpm(&workspace)
+    pnpm_with_global_config(&workspace, global_config)
         .with_args(["approve", TWO_SKILLS_PACKAGE])
         .assert()
         .success();
@@ -363,6 +411,95 @@ fn approve_links_into_the_recorded_directories() {
         })
         .collect();
     assert!(cursor_entries.is_empty(), "the unrecorded directory stays empty: {cursor_entries:?}");
+    drop(harness);
+}
+
+#[test]
+fn install_creates_the_project_skill_directory_on_a_fresh_clone() {
+    let (harness, workspace) = project(
+        PACKAGE,
+        "skills:\n  dirs:\n    - .cursor/skills\npermissions:\n  '@pnpm.e2e/with-agent-skills':\n    skills: true\n",
+    );
+
+    fs::remove_dir_all(workspace.join(".claude")).expect("remove the detected agent directory");
+
+    pnpm(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+
+    assert!(workspace.join(".cursor/skills/guide/SKILL.md").is_file());
+    drop(harness);
+}
+
+#[test]
+fn an_empty_global_skills_dirs_turns_agent_skills_off() {
+    let (harness, workspace) = project(PACKAGE, "");
+
+    let output =
+        output_of(pnpm_with_global_config(&workspace, "skills:\n  dirs: []\n").with_arg("install"));
+
+    assert!(!output.contains("awaiting approval"), "{output}");
+    assert_eq!(pending_skills(&workspace), None);
+    drop(harness);
+}
+
+#[test]
+fn approve_skips_pending_skills_once_agent_skills_are_off() {
+    let (harness, workspace) = project(PACKAGE, "");
+    pnpm(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    assert!(pending_skills(&workspace).is_some());
+
+    let output = output_of(
+        pnpm_with_global_config(&workspace, "skills:\n  dirs: []\n")
+            .with_args(["approve", "--all"]),
+    );
+
+    assert!(output.contains("There are no packages awaiting approval"), "{output}");
+    let yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read yaml");
+    assert!(!yaml.contains("permissions"), "{yaml}");
+    drop(harness);
+}
+
+#[test]
+fn denying_a_pending_skill_while_agent_skills_are_off_keeps_the_build_grant() {
+    let (harness, workspace) =
+        project(PACKAGE, "permissions:\n  '@pnpm.e2e/with-agent-skills':\n    build: true\n");
+    pnpm(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    assert!(pending_skills(&workspace).is_some());
+
+    pnpm_with_global_config(&workspace, "skills:\n  dirs: []\n")
+        .with_args(["approve", &format!("!{PACKAGE}")])
+        .assert()
+        .success();
+
+    let yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read yaml");
+    assert!(
+        yaml.contains("'@pnpm.e2e/with-agent-skills':\n    build: true\n    skills: false\n"),
+        "{yaml}",
+    );
+    drop(harness);
+}
+
+#[test]
+fn an_empty_project_skills_dirs_outranks_a_global_list() {
+    let (harness, workspace) = project(
+        PACKAGE,
+        "skills:\n  dirs: []\npermissions:\n  '@pnpm.e2e/with-agent-skills':\n    skills: true\n",
+    );
+
+    pnpm_with_global_config(&workspace, "skills:\n  dirs:\n    - .claude/skills\n")
+        .with_arg("install")
+        .assert()
+        .success();
+
+    assert!(!workspace.join(LINK).exists());
     drop(harness);
 }
 
@@ -508,7 +645,10 @@ fn repository_approval_links_a_pending_git_skill_across_updates() {
     )
     .unwrap();
     let settings = workspace.join("pnpm-workspace.yaml");
-    fs::write(&settings, "skills:\n  dirs:\n    - .agents/skills\n").unwrap();
+    fs::write(&settings, "saveExact: true\n").unwrap();
+    let pnpm = |workspace: &Path| {
+        pnpm(workspace).with_env("PNPM_CONFIG_SKILLS_DIRS", r#"[".agents/skills"]"#)
+    };
     pnpm(workspace)
         .with_arg("install")
         .assert()

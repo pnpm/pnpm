@@ -36,6 +36,10 @@ use pnpr_error::{
     Result,
 };
 use pnpr_sql::Dialect;
+use std::{
+    collections::HashSet,
+    sync::Arc,
+};
 
 /// What a publication request commits.
 pub(super) struct Submission<'input> {
@@ -170,19 +174,20 @@ impl<'request> Reads<'request> {
             fence,
             ..
         } = *submission;
-        let mut keys: Vec<PackageKey> = Vec::with_capacity(documents.len());
+        let shared_namespace: Arc<str> = Arc::from(namespace);
+        let mut keys = Vec::with_capacity(documents.len());
+        let mut seen = HashSet::with_capacity(documents.len());
         for document in documents {
-            let key = PackageKey {
-                namespace: namespace.to_string(),
-                ecosystem: document.ecosystem,
-                name: document.name.clone(),
-            };
-            if keys.contains(&key) {
+            if !seen.insert((document.ecosystem, document.name.as_str())) {
                 return Err(RegistryError::BadRequest {
                     reason: format!("a publication names package {} more than once", document.name),
                 });
             }
-            keys.push(key);
+            keys.push(PackageKey {
+                namespace: Arc::clone(&shared_namespace),
+                ecosystem: document.ecosystem,
+                name: document.name.clone(),
+            });
         }
         Ok(Self { namespace, request, keys, notes, fence: FenceRead::new(fence) })
     }
@@ -275,3 +280,6 @@ fn write_member(
         Some(false) => Ok(()),
     }
 }
+
+#[cfg(test)]
+mod tests;

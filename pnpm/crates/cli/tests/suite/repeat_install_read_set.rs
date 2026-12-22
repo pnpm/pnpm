@@ -10,14 +10,10 @@
 //!
 //! The install observed is the full one that runs from the state the previous
 //! install left, the one the fast path replaces. inotify observes its opens:
-//! no filesystem seam reaches every read the install makes. The test observes
-//! pnpm v11 too when `PNPM_V11_BUNDLE` names its bundle.
+//! no filesystem seam reaches every read the install makes.
 
 use crate::{
-    _utils::{
-        pnpm_in,
-        v11_in,
-    },
+    _utils::pnpm_in,
     repeat_install_oracle::Input,
 };
 use assert_cmd::prelude::*;
@@ -27,7 +23,6 @@ use pnpm_testing_utils_registry::{
     bin::{
         AddMockedRegistry,
         CommandTempCwd,
-        read_v11_bundle_path,
     },
     open_counter::record_opens,
 };
@@ -45,7 +40,6 @@ use std::{
         BTreeMap,
         BTreeSet,
     },
-    ffi::OsString,
     fs,
     path::{
         Path,
@@ -67,15 +61,6 @@ const CLASSIFICATION: &[(&str, Input, &str)] = &[
     ("pnpm-workspace.yaml", Input::WorkspaceManifest, CONFIG),
     ("packages", Input::ProjectDirectories, DISCOVERY),
 ];
-
-/// Every path a full install opens that is no input of the install, relative
-/// to the workspace, with the pnpm version that opens it and the reason.
-const NOT_INPUTS: &[(&str, Version, &str)] = &[(
-    "packages/b/cli.js",
-    Version::V11,
-    "pnpm v11 reads the shebang of a command it links to decide whether to repair \
-     it, and repairs only files under `node_modules`",
-)];
 
 /// A workspace that exercises some of the inputs of an install. Its root
 /// `package.json` is a private manifest unless `files` writes one.
@@ -345,50 +330,13 @@ struct Reads {
     unrecorded: BTreeSet<String>,
 }
 
-/// The pnpm that installs.
-#[derive(Debug)]
-enum Cli {
-    V12,
-    /// pnpm v11, from its bundle.
-    V11(OsString),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Version {
-    V11,
-    V12,
-}
-
-impl Cli {
-    fn version(&self) -> Version {
-        match self {
-            Cli::V12 => Version::V12,
-            Cli::V11(_) => Version::V11,
-        }
-    }
-
-    /// Every CLI to observe: v11 only when `PNPM_V11_BUNDLE` names its bundle.
-    fn all() -> Vec<Self> {
-        std::iter::once(Cli::V12)
-            .chain(read_v11_bundle_path().map(Cli::V11))
-            .collect()
-    }
-
-    fn command_in(&self, workspace: &Path) -> std::process::Command {
-        match self {
-            Cli::V12 => pnpm_in(workspace),
-            Cli::V11(bundle) => v11_in(bundle, workspace),
-        }
-    }
-}
-
-fn reads(fixture: &Fixture, cli: &Cli) -> Reads {
+fn reads(fixture: &Fixture) -> Reads {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
     write_fixture(&workspace, fixture);
     let install = |args: &[&str]| {
-        cli.command_in(&workspace)
+        pnpm_in(&workspace)
             .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
             .with_arg("install")
             .with_args(args)
@@ -423,46 +371,21 @@ fn reads(fixture: &Fixture, cli: &Cli) -> Reads {
 
 #[test]
 fn every_file_a_full_install_opens_is_recorded_or_classified() {
-    let clis = Cli::all();
-    let mut seen = BTreeSet::new();
-    for cli in &clis {
-        seen.extend(assert_reads_recorded_or_classified(cli));
-    }
-    let versions: Vec<Version> = clis.iter().map(Cli::version).collect();
-    let classified = CLASSIFICATION.iter().map(|(path, ..)| *path);
-    let not_inputs = NOT_INPUTS
+    let classified: BTreeMap<&str, Input> = CLASSIFICATION
         .iter()
-        .filter(|(_, version, _)| versions.contains(version))
-        .map(|(path, ..)| *path);
-    let unused: Vec<&str> = classified
-        .chain(not_inputs)
-        .filter(|path| !seen.contains(*path))
-        .collect();
-    assert!(unused.is_empty(), "classified files no fixture opens: {unused:?}");
-}
-
-/// Assert that `cli` opens only recorded or classified files, and every
-/// [`Input`]. Returns the classified paths it opens.
-fn assert_reads_recorded_or_classified(cli: &Cli) -> BTreeSet<String> {
-    let classified: BTreeMap<&str, Option<Input>> = CLASSIFICATION
-        .iter()
-        .map(|(path, input, _)| (*path, Some(*input)))
-        .chain(
-            NOT_INPUTS
-                .iter()
-                .filter(|(_, version, _)| *version == cli.version())
-                .map(|(path, ..)| (*path, None)),
-        )
+        .map(|(path, input, _)| (*path, *input))
         .collect();
     let mut seen = BTreeSet::new();
     let mut observed = BTreeSet::new();
     let mut unclassified = Vec::new();
     for fixture in FIXTURES {
-        let reads = reads(fixture, cli);
+        let reads = reads(fixture);
         observed.extend(reads.recorded);
         for path in reads.unrecorded {
             match classified.get(path.as_str()) {
-                Some(input) => observed.extend(*input),
+                Some(input) => {
+                    observed.insert(*input);
+                }
                 None => unclassified.push(format!("{path} ({})", fixture.name)),
             }
             seen.insert(path);
@@ -473,9 +396,13 @@ fn assert_reads_recorded_or_classified(cli: &Cli) -> BTreeSet<String> {
         .collect();
     assert!(
         unclassified.is_empty(),
-        "{cli:?}: a full install opens files the workspace state does not record: \
-         {unclassified:#?}",
+        "a full install opens files the workspace state does not record: {unclassified:#?}",
     );
-    assert!(unobserved.is_empty(), "{cli:?}: inputs no fixture reads: {unobserved:?}");
-    seen
+    assert!(unobserved.is_empty(), "inputs no fixture reads: {unobserved:?}");
+    let unused: Vec<&str> = CLASSIFICATION
+        .iter()
+        .map(|(path, ..)| *path)
+        .filter(|path| !seen.contains(*path))
+        .collect();
+    assert!(unused.is_empty(), "classified files no fixture opens: {unused:?}");
 }

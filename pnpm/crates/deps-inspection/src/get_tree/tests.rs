@@ -1,6 +1,3 @@
-//! Ports of the upstream `getTree` tests
-//! (deps/inspection/tree-builder/test/getTree.test.ts).
-
 use std::{
     collections::{
         BTreeSet,
@@ -39,8 +36,7 @@ use crate::{
 
 const MOCK_INTEGRITY: &str = "sha512-TIE61hcgbI/SlJh/0c1sT1SZbBlpg7WiZcs65WPJhoIZQPhH1SCpcGA7LgrVXT15lwN3HV4GQM/MJ9aKEn3Qfg==";
 
-/// Counterpart of the upstream test helper `generateMockCurrentPackages`:
-/// every package gets version `1.0.0`, and every dependency name that is
+/// Every package gets version `1.0.0`, and every dependency name that is
 /// mentioned but not declared gets its own empty entry.
 fn mock_packages_yaml(packages: &[(&str, &[&str])]) -> String {
     let mut names: BTreeSet<&str> = packages
@@ -114,7 +110,6 @@ fn mock_env<'a>(dir: &Path, lockfile: &'a Lockfile) -> PkgInfoEnv<'a> {
     }
 }
 
-/// The `include` filter the upstream tests pass: `{ optionalDependencies: false }`.
 fn include_no_optional() -> IncludedDependencies {
     IncludedDependencies {
         dependencies: true,
@@ -140,7 +135,6 @@ fn pkg_root(name: &str) -> TreeNodeId {
     TreeNodeId::Package(format!("{name}@1.0.0").parse().unwrap())
 }
 
-/// Counterpart of the upstream test helper `getTreeWithGraph`.
 fn tree_with_graph(
     env: &PkgInfoEnv<'_>,
     root: &TreeNodeId,
@@ -218,7 +212,6 @@ fn find<'a>(nodes: &'a [DependencyNode], alias_path: &[&str]) -> &'a DependencyN
     if rest.is_empty() { node } else { find(&node.dependencies, rest) }
 }
 
-// Port of upstream's 'full test case to print when max depth is large' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn full_test_case_to_print_when_max_depth_is_large() {
     let dir = tempfile::tempdir().unwrap();
@@ -231,7 +224,6 @@ fn full_test_case_to_print_when_max_depth_is_large() {
     assert_eq!(shape(&result), "b1(c1(d1)),b2,b3");
 }
 
-// Port of upstream's 'no result when current depth exceeds max depth' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn no_result_when_current_depth_exceeds_max_depth() {
     let dir = tempfile::tempdir().unwrap();
@@ -244,7 +236,6 @@ fn no_result_when_current_depth_exceeds_max_depth() {
     assert_eq!(shape(&result), "");
 }
 
-// Port of upstream's 'max depth of 1 to print flat dependencies' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn max_depth_of_1_to_print_flat_dependencies() {
     let dir = tempfile::tempdir().unwrap();
@@ -257,7 +248,6 @@ fn max_depth_of_1_to_print_flat_dependencies() {
     assert_eq!(shape(&result), "b1,b2,b3");
 }
 
-// Port of upstream's 'max depth of 2 to print a1 -> b1 -> c1, but not d1' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn max_depth_of_2_to_print_a1_to_b1_to_c1_but_not_d1() {
     let dir = tempfile::tempdir().unwrap();
@@ -270,7 +260,6 @@ fn max_depth_of_2_to_print_a1_to_b1_to_c1_but_not_d1() {
     assert_eq!(shape(&result), "b1(c1),b2,b3");
 }
 
-// Port of upstream's 'revisiting package at lower depth prints dependencies not previously printed' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn revisiting_package_at_lower_depth_prints_dependencies_not_previously_printed() {
     let dir = tempfile::tempdir().unwrap();
@@ -290,7 +279,6 @@ fn revisiting_package_at_lower_depth_prints_dependencies_not_previously_printed(
     assert_eq!(shape(&result), "glob(inflight(once),once(wrappy))");
 }
 
-// Port of upstream's 'revisiting package at higher depth does not print extra dependencies' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn revisiting_package_at_higher_depth_does_not_print_extra_dependencies() {
     let dir = tempfile::tempdir().unwrap();
@@ -305,7 +293,6 @@ fn revisiting_package_at_higher_depth_does_not_print_extra_dependencies() {
     assert_eq!(shape(&result), "a(b(c),d(b))");
 }
 
-// Port of upstream's 'height < requestedDepth' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn height_less_than_requested_depth() {
     let dir = tempfile::tempdir().unwrap();
@@ -318,7 +305,6 @@ fn height_less_than_requested_depth() {
     assert_eq!(shape(&result), "a(b(c)),b(c)");
 }
 
-// Port of upstream's 'height === requestedDepth' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn height_equals_requested_depth() {
     let dir = tempfile::tempdir().unwrap();
@@ -333,7 +319,6 @@ fn height_equals_requested_depth() {
     assert_eq!(shape(&result), "a(b),c(d(a(b)))");
 }
 
-// Port of upstream's 'height === requestedDepth + 1' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn height_equals_requested_depth_plus_1() {
     let dir = tempfile::tempdir().unwrap();
@@ -348,7 +333,6 @@ fn height_equals_requested_depth_plus_1() {
     assert_eq!(shape(&result), "a(b),c(d(a))");
 }
 
-// Port of upstream's 'height > requestedDepth' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn height_greater_than_requested_depth() {
     let dir = tempfile::tempdir().unwrap();
@@ -371,7 +355,6 @@ fn height_greater_than_requested_depth() {
     assert_eq!(shape(&result), "a(b(c(d))),e(f(g(a(b))))");
 }
 
-// Port of upstream's 'marks back-edge as circular in a simple cycle' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn marks_back_edge_as_circular_in_a_simple_cycle() {
     let dir = tempfile::tempdir().unwrap();
@@ -386,7 +369,6 @@ fn marks_back_edge_as_circular_in_a_simple_cycle() {
     assert!(back_edge.status.circular);
 }
 
-// Port of upstream's 'does not mark a node as circular when reached from a non-cyclic path' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn does_not_mark_a_node_as_circular_when_reached_from_a_non_cyclic_path() {
     let dir = tempfile::tempdir().unwrap();
@@ -408,7 +390,6 @@ fn does_not_mark_a_node_as_circular_when_reached_from_a_non_cyclic_path() {
     assert!(b_under_c.status.deduped);
 }
 
-// Port of upstream's 'link outside workspace appears as leaf node' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn link_outside_workspace_appears_as_leaf_node() {
     let dir = tempfile::tempdir().unwrap();
@@ -437,7 +418,6 @@ importers:
     assert_eq!(find(&result, &["my-link"]).package.version, "link:../external-pkg");
 }
 
-// Port of upstream's 'link inside workspace resolves to importer and is traversed' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn link_inside_workspace_resolves_to_importer_and_is_traversed() {
     let dir = tempfile::tempdir().unwrap();
@@ -468,7 +448,6 @@ importers:
     assert_eq!(find(&result, &["workspace-pkg"]).package.version, "link:packages/workspace-pkg");
 }
 
-// Port of upstream's 'deduped subtree containing a search match still appears in output' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn deduped_subtree_containing_a_search_match_still_appears_in_output() {
     let dir = tempfile::tempdir().unwrap();
@@ -490,7 +469,6 @@ fn deduped_subtree_containing_a_search_match_still_appears_in_output() {
     assert!(b_under_c.search.matched);
 }
 
-// Port of upstream's 'deduped subtree propagates string search messages to the deduped node' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn deduped_subtree_propagates_string_search_messages_to_the_deduped_node() {
     let dir = tempfile::tempdir().unwrap();
@@ -515,7 +493,6 @@ fn deduped_subtree_propagates_string_search_messages_to_the_deduped_node() {
     assert_eq!(b_under_c.search.message.as_deref(), Some("depends on target"));
 }
 
-// Port of upstream's 'deduped subtree with search match is hidden by default' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn deduped_subtree_with_search_match_is_hidden_by_default() {
     let dir = tempfile::tempdir().unwrap();
@@ -533,7 +510,6 @@ fn deduped_subtree_with_search_match_is_hidden_by_default() {
     assert_eq!(shape(&result), "a(b(target))");
 }
 
-// Port of upstream's 'deduped subtree without search match is excluded when search is active' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn deduped_subtree_without_search_match_is_excluded_when_search_is_active() {
     let dir = tempfile::tempdir().unwrap();
@@ -549,7 +525,6 @@ fn deduped_subtree_without_search_match_is_excluded_when_search_is_active() {
     assert_eq!(shape(&result), "");
 }
 
-// Port of upstream's 'graph includes nodes reachable from all specified root IDs' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn graph_includes_nodes_reachable_from_all_specified_root_ids() {
     let dir = tempfile::tempdir().unwrap();
@@ -589,7 +564,6 @@ importers:
     }
 }
 
-// Port of upstream's 'second getTree call for same node returns deduped children' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn second_get_tree_call_for_same_node_returns_deduped_children() {
     let dir = tempfile::tempdir().unwrap();
@@ -619,7 +593,6 @@ fn second_get_tree_call_for_same_node_returns_deduped_children() {
     assert!(deduped_a.status.deduped_dependencies_count.unwrap() > 0);
 }
 
-// Port of upstream's 'deduped result preserves search match metadata' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn deduped_result_preserves_search_match_metadata() {
     let dir = tempfile::tempdir().unwrap();
@@ -656,7 +629,6 @@ fn deduped_result_preserves_search_match_metadata() {
     assert_eq!(deduped_a.search.message.as_deref(), Some("found target"));
 }
 
-// Port of upstream's 'dedupedDependenciesCount correctly reflects subtree size' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn deduped_dependencies_count_correctly_reflects_subtree_size() {
     let dir = tempfile::tempdir().unwrap();
@@ -687,7 +659,6 @@ fn deduped_dependencies_count_correctly_reflects_subtree_size() {
     assert_eq!(deduped_a.status.deduped_dependencies_count, Some(2));
 }
 
-// Port of upstream's 'different maxDepth values are cached independently' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn different_max_depth_values_are_cached_independently() {
     let dir = tempfile::tempdir().unwrap();
@@ -715,7 +686,6 @@ fn different_max_depth_values_are_cached_independently() {
     assert_eq!(shape(&deep), "a(b(c))");
 }
 
-// Port of upstream's 'exclude peers' (deps/inspection/tree-builder/test/getTree.test.ts).
 #[test]
 fn exclude_peers() {
     let dir = tempfile::tempdir().unwrap();

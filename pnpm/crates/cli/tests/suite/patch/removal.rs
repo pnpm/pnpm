@@ -11,6 +11,11 @@ use super::{
     setup_filtered_patch_workspace,
     setup_patch_remove_project,
 };
+#[cfg(unix)]
+use crate::_utils::{
+    terminal::Terminal,
+    wait_for_child,
+};
 use assert_cmd::assert::OutputAssertExt;
 use command_extra::CommandExtra;
 
@@ -107,6 +112,35 @@ fn patch_remove_errors_when_no_patches_are_configured() {
     assert!(!output.status.success(), "patch-remove with no configured patches should fail");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("ERR_PNPM_NO_PATCHES_TO_REMOVE"), "stderr: {stderr}");
+
+    drop((root, mock_instance));
+}
+
+#[test]
+fn patch_remove_does_not_check_the_file_of_a_patch_it_keeps() {
+    let (root, workspace, npmrc_info) =
+        setup_patch_remove_project(&[("good", "patches/good.patch"), ("kept", "../outside.patch")]);
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    fs::create_dir_all(workspace.join("patches")).expect("create patches dir");
+    fs::write(workspace.join("patches/good.patch"), "good patch").expect("write good patch");
+    fs::write(root.path().join("outside.patch"), "outside patch").expect("write outside patch");
+
+    let output = pacquet(&workspace, ["patch-remove", "good", "--reporter=silent"])
+        .output()
+        .expect("run patch-remove");
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !stderr.contains("ERR_PNPM_PATCH_FILE_OUTSIDE_PATCHES_DIR"),
+        "the kept patch is not a deletion target: {stderr}",
+    );
+    assert!(!workspace.join("patches/good.patch").exists(), "good patch is removed");
+    assert!(
+        root.path()
+            .join("outside.patch")
+            .exists(),
+        "outside patch must remain",
+    );
 
     drop((root, mock_instance));
 }
@@ -413,6 +447,37 @@ fn unused_patch_fails_in_workspace_with_per_project_lockfiles_when_no_project_us
         stderr.contains("is-negative@1.0.0"),
         "stderr should mention the unused patch key: {stderr}",
     );
+
+    drop((root, mock_instance));
+}
+
+/// A terminal left in application cursor key mode (DECCKM), as zsh can
+/// leave it, sends the cursor keys as `ESC O <letter>`.
+#[cfg(unix)]
+#[test]
+fn patch_remove_prompt_reads_cursor_keys_in_application_mode() {
+    let (root, workspace, npmrc_info) = setup_configured_patch_with_allow_unused(
+        &[
+            ("is-positive@1.0.0", "is-positive@1.0.0.patch"),
+            ("is-negative@1.0.0", "is-negative@1.0.0.patch"),
+        ],
+        true,
+    );
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+
+    let mut terminal = Terminal::open();
+    let mut process =
+        terminal.spawn_foreground(pacquet(&workspace, ["patch-remove", "--reporter=silent"]));
+    terminal.wait_for_output("Select the patch to be removed");
+    terminal.type_keys(b"\x1bOB \r");
+    let status = wait_for_child(&mut process);
+    let output = terminal.captured_output();
+    assert!(status.success(), "patch-remove should succeed: {output}");
+
+    let workspace_yaml =
+        fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("workspace yaml");
+    assert!(workspace_yaml.contains("is-positive@1.0.0"), "workspace yaml: {workspace_yaml}");
+    assert!(!workspace_yaml.contains("is-negative@1.0.0"), "workspace yaml: {workspace_yaml}");
 
     drop((root, mock_instance));
 }

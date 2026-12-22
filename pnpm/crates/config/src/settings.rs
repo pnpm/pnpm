@@ -938,9 +938,12 @@ pub struct Config {
     #[default = true]
     pub warn_unused_overrides: bool,
 
-    /// Warn about workspace permission selectors absent from a fully resolved graph.
-    #[default = true]
-    pub warn_unused_permissions: bool,
+    /// What pnpm does with `permissions` and `allowBuilds` entries that
+    /// match no dependency: warn about them, ignore them, or prune them
+    /// from `pnpm-workspace.yaml` once the freshly written lockfile
+    /// proves them unused. The `permissions.unused` policy; default
+    /// `warn`.
+    pub unused_permissions_policy: pnpm_workspace::map_settings::UnusedPermissionsPolicy,
 
     /// Package selectors declared in workspace-owned permission settings.
     pub workspace_permission_selectors: BTreeSet<String>,
@@ -1252,6 +1255,17 @@ pub struct Config {
     /// an error.
     pub allow_unused_patches: bool,
 
+    /// `patchedDependencies.unused` policy.
+    /// Defaults to `Error` (or `Warn` when `allowUnusedPatches: true`).
+    pub unused_patch_policy: pnpm_patching_config::UnusedPatchPolicy,
+
+    /// Per-patch `unused` policy overrides (e.g. from merged config deps).
+    pub unused_patch_policies: HashMap<String, pnpm_patching_config::UnusedPatchPolicy>,
+
+    /// Security advisories (`GHSA-...`) remediated by each `patchedDependencies`
+    /// key, declared via `fixes: [...]`.
+    pub patch_fixes: IndexMap<String, Vec<String>>,
+
     /// Raw `configDependencies` from `pnpm-workspace.yaml`: package
     /// name → version-with-integrity spec. Recorded verbatim in the
     /// workspace-state file so pnpm's `checkDepsStatus` sees the same
@@ -1270,16 +1284,35 @@ pub struct Config {
     /// Default empty.
     pub allow_builds: HashMap<String, bool>,
 
+    /// The `permissions.<pkg>.build` decisions of `permissions` in
+    /// `pnpm-workspace.yaml`, which the loader merges into
+    /// [`Self::allow_builds`] where they outrank the `allowBuilds` block.
+    /// Kept separately so an `allowBuilds` prune can preserve them in the
+    /// recorded workspace state: pruning the block's entry does not
+    /// remove the decision `permissions` keeps supplying.
+    pub allow_builds_from_permissions: HashMap<String, bool>,
+
+    /// Set when the environment (`PNPM_CONFIG_ALLOW_BUILDS`), the command
+    /// line, or a NAPI overlay supplied the whole [`Self::allow_builds`]
+    /// map, replacing the `pnpm-workspace.yaml` block. A prune of the
+    /// block then changes nothing the next command reads, so the recorded
+    /// workspace state stays untouched.
+    pub allow_builds_override: bool,
+
     /// The `skills` decisions of `permissions` in `pnpm-workspace.yaml`:
     /// package names (or `name@version`, or a pkgId) mapped to whether
     /// pnpm links the agent skills the package ships, or to the named
     /// skills it links when the entry is a list.
     pub allow_skills: HashMap<String, workspace_yaml::SkillsPermission>,
 
-    /// `skills.dirs` from `pnpm-workspace.yaml`: the agent skill
-    /// directories, relative to the workspace root, that replace the
-    /// detected ones. `Some(empty)` turns agent skills off.
+    /// `skills.dirs`: the agent skill directories, relative to the
+    /// workspace root, that replace the detected ones. `Some(empty)` turns
+    /// agent skills off.
     pub skills_dirs: Option<Vec<String>>,
+
+    /// `skills.gitignore`. Read through
+    /// [`Config::lists_skill_links_in_gitignore`].
+    pub skills_gitignore: Option<bool>,
 
     /// Root directory where agent skill directories are resolved and
     /// created. Defaults to the workspace root. Global groups set it to the
@@ -1327,7 +1360,7 @@ pub struct Config {
     /// expected branch, and up to date with the remote before publishing.
     /// Setting it to `false`, via `git-checks=false` in `.npmrc`,
     /// `gitChecks: false` in `pnpm-workspace.yaml`, or the `--no-git-checks`
-    /// flag, skips those checks. Mirrors pnpm's `opts.gitChecks !== false` gate.
+    /// flag, skips those checks.
     #[default(true)]
     pub git_checks: bool,
 
@@ -1371,7 +1404,8 @@ pub struct Config {
 
     /// `enablePrePostScripts` from `pnpm-workspace.yaml`. When `true`,
     /// `pnpm run <name>` also runs the `pre<name>` and `post<name>`
-    /// scripts if they exist. Defaults to `true`.
+    /// scripts if they exist. Read through
+    /// [`runs_pre_post_scripts`](Self::runs_pre_post_scripts). Defaults to `true`.
     #[default = true]
     pub enable_pre_post_scripts: bool,
 
@@ -2027,6 +2061,15 @@ impl Config {
     /// required package warns instead of failing the install.
     pub fn effective_engine_strict(&self) -> bool {
         self.engine_strict && !self.force
+    }
+
+    /// Whether `pnpm run <name>` also runs `pre<name>` and `post<name>`:
+    /// [`enable_pre_post_scripts`](Self::enable_pre_post_scripts) unless
+    /// [`ignore_scripts`](Self::ignore_scripts) is set. As in npm,
+    /// `ignoreScripts` still runs the named script but not its hooks.
+    #[must_use]
+    pub fn runs_pre_post_scripts(&self) -> bool {
+        self.enable_pre_post_scripts && !self.ignore_scripts
     }
 
     /// [`tag`](Self::tag), or `latest` when it is unset or empty.

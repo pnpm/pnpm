@@ -16,6 +16,7 @@ use std::{
     collections::HashMap,
 };
 
+use node_semver::Version;
 use pnpm_catalogs_protocol_parser::parse_catalog_protocol;
 use pnpm_catalogs_resolver::{
     CatalogAnchor,
@@ -125,7 +126,7 @@ pub fn get_preferred_versions_from_lockfile_and_manifests_excluding(
                     .entry(name.to_string())
                     .or_default()
                     .insert(
-                        spec.into_owned(),
+                        selector_key(spec, selector_type),
                         VersionSelectorEntry::Weighted(VersionSelectorWithWeight {
                             selector_type,
                             weight: DIRECT_DEP_SELECTOR_WEIGHT,
@@ -147,6 +148,18 @@ pub fn get_preferred_versions_from_lockfile_and_manifests_excluding(
         add_preferred_versions_from_lockfile(snapshots, withheld, &mut preferred);
     }
     preferred
+}
+
+/// The key a manifest spec takes in a [`PreferredVersions`] bucket. An exact
+/// version drops its build metadata, as the npm resolver does, so the key
+/// matches the packument version it pins.
+fn selector_key(spec: Cow<'_, str>, selector_type: VersionSelectorType) -> String {
+    if selector_type != VersionSelectorType::Version {
+        return spec.into_owned();
+    }
+    let mut version: Version = spec.parse().expect("classified as an exact version");
+    version.build.clear();
+    version.to_string()
 }
 
 /// Fold every `(name, version)` pair from the lockfile snapshots into

@@ -26,7 +26,7 @@ pub(crate) fn build_publish_document(
     tag: &str,
     dist_hashes: &DistHashes<'_>,
 ) -> Result<Value, PublishPackedPkgError> {
-    if matches!(manifest.get("private"), Some(Value::Bool(true))) {
+    if pnpm_package_manifest::is_private(manifest) {
         return Err(PublishPackedPkgError::Private);
     }
     let name = manifest_string(manifest, "name");

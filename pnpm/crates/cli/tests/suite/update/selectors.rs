@@ -610,7 +610,6 @@ fn update_prod_and_peer_preserves_omitted_dev_dependencies() {
 
 /// When every included *direct* dep is ignored, `update --latest` is a
 /// full no-op; it must not re-resolve the non-ignored *indirect* deps.
-/// Mirrors pnpm's early `if (opts.latest) return`.
 #[test]
 fn update_latest_all_direct_ignored_does_not_touch_indirect() {
     let (root, workspace, anchor) = setup();
@@ -636,9 +635,8 @@ fn update_latest_all_direct_ignored_does_not_touch_indirect() {
 
 /// The non-`--latest` counterpart: when the only direct dep is ignored,
 /// a plain `update` still re-resolves the non-ignored indirect deps to
-/// the highest in range. Mirrors pnpm's "updating indirect dependencies
-/// only" branch, and guards against narrowing the `--latest` no-op
-/// guard into an unconditional one.
+/// the highest in range, guarding against narrowing the `--latest`
+/// no-op guard into an unconditional one.
 #[test]
 fn update_compatible_all_direct_ignored_still_updates_indirect() {
     let (root, workspace, anchor) = setup();

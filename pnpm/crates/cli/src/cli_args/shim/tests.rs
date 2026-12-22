@@ -132,7 +132,7 @@ fn installing_a_package_manager_globally_records_the_opt_in() {
     assert_eq!(entries.get("pnpm"), None);
 
     // A decision already on record wins over the default.
-    super::set_policy(&config, "npm", Some(ShimPolicyValue::Toggle(false))).expect("opt out");
+    super::set_policy(&config, "npm".to_string(), ShimPolicyValue::Toggle(false)).expect("opt out");
     let added = record_package_manager_shims(&config, ["npm"]).expect("record");
     assert!(added.is_empty());
     assert_eq!(

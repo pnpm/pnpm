@@ -1,51 +1,77 @@
 use super::{
+    HashSet,
+    IndexMap,
     Inline,
     Manifest,
+    ManifestBatch,
     flow,
     locate,
     locate_mapping,
-    nested::set_nested_entry,
     remove_top_level_block,
     render,
     render_bool,
+    top_level_span,
 };
 use crate::build_settings::PermissionValue;
-use pnpm_config::SkillsPermission;
+use pnpm_config::{
+    PackagePermissions,
+    SkillsPermission,
+};
 
-/// Upsert `permissions.<pkg>.<capability>: <value>`, creating the block and
-/// the package entry if absent, one capability per line. Returns whether
-/// anything changed.
-pub(crate) fn set_permission(
-    manifest: &mut Manifest,
+/// Upsert `permissions.<pkg>.<capability>: <value>` in `batch`.
+pub(crate) fn set_permission_in_batch(
+    batch: &mut ManifestBatch,
+    manifest: &Manifest,
     pkg: &str,
     capability: &str,
     value: &PermissionValue,
 ) -> bool {
     let mut path = manifest.document.sections.permissions().to_vec();
     path.push(pkg);
-    set_nested_entry(
-        manifest,
+    batch.set_nested_entry(
         &path,
         capability,
-        (&render_permission_value(value), &permission_json(value)),
+        &render_permission_value(value),
+        &permission_json(value),
     )
 }
 
-/// Upsert `globalPackagesConfig.permissions.<pkg>.<capability>: <value>`.
-pub(crate) fn set_global_packages_permission(
-    manifest: &mut Manifest,
+/// Upsert `globalPackagesConfig.permissions.<pkg>.<capability>: <value>` in `batch`.
+pub(crate) fn set_global_packages_permission_in_batch(
+    batch: &mut ManifestBatch,
+    manifest: &Manifest,
     pkg: &str,
     capability: &str,
     value: &PermissionValue,
 ) -> bool {
     let mut path = manifest.document.sections.global_permissions().to_vec();
     path.push(pkg);
-    set_nested_entry(
-        manifest,
+    batch.set_nested_entry(
         &path,
         capability,
-        (&render_permission_value(value), &permission_json(value)),
+        &render_permission_value(value),
+        &permission_json(value),
     )
+}
+
+/// Remove `pkg`'s entry from `allowBuilds:` in `batch`, dropping the block when empty.
+pub(crate) fn remove_allow_build_in_batch(
+    batch: &mut ManifestBatch,
+    manifest: &mut Manifest,
+    pkg: &str,
+) -> bool {
+    const ALLOW_BUILDS: &str = "allowBuilds";
+    let Some(allow_builds) = manifest.allow_builds.as_mut() else { return false };
+    if allow_builds.shift_remove(pkg).is_none() {
+        return false;
+    }
+    if allow_builds.is_empty() {
+        manifest.allow_builds = None;
+        manifest.document.keys.retain(|key| key != ALLOW_BUILDS);
+        batch.remove_whole_top_block(ALLOW_BUILDS);
+        return true;
+    }
+    batch.remove_from_top_block(ALLOW_BUILDS, pkg)
 }
 
 /// The entry's value text: booleans plain, a chosen skills list inline in
@@ -87,36 +113,115 @@ fn permission_json(value: &PermissionValue) -> serde_json::Value {
     serde_json::to_value(value).expect("a permission value serializes to JSON")
 }
 
-/// Remove `pkg`'s entry from the top-level `allowBuilds:` block, and the
-/// block when that was its last entry. Returns whether anything changed.
-pub(crate) fn remove_allow_build(manifest: &mut Manifest, pkg: &str) -> bool {
-    const ALLOW_BUILDS: &str = "allowBuilds";
-    let Some(allow_builds) = manifest.allow_builds.as_mut() else { return false };
-    if allow_builds.shift_remove(pkg).is_none() {
-        return false;
+/// Drop the `permissions` entries whose package is provably absent from
+/// `resolved`. Keys with no provable package name and entries for
+/// still-resolved packages always stay. Returns the pruned entries'
+/// decided capabilities, or `None` when nothing changed.
+pub(crate) fn prune_permissions(
+    manifest: &mut Manifest,
+    resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
+) -> Option<crate::PrunedPermissions> {
+    const BLOCK: &str = "permissions";
+    let rules = manifest.permissions_rules.as_ref()?;
+    let prunable = prunable_permission_keys(rules, resolved);
+    if prunable.is_empty() {
+        return None;
     }
-    let text = manifest.document.text().to_owned();
-    let text = text.as_str();
-    let new_text = if allow_builds.is_empty() {
-        manifest.allow_builds = None;
-        manifest.document.keys.retain(|key| key != ALLOW_BUILDS);
-        remove_top_level_block(text, ALLOW_BUILDS)
-    } else if let Inline::Flow(collection) = locate_mapping(text, &[ALLOW_BUILDS]) {
-        flow::remove_keys(text, &collection, &[pkg.to_string()])
-    } else {
-        let Some(entry) = locate(text, &[ALLOW_BUILDS])
-            .and_then(|mapping| {
-                mapping.entries
-                    .into_iter()
-                    .find(|entry| entry.key == pkg)
-            })
-        else {
-            return false;
-        };
-        let mut out = text.to_string();
-        out.replace_range(entry.line_start..entry.block_end, "");
-        out
-    };
+    let pruned = crate::PrunedPermissions::of(rules, &prunable);
+
+    let path = manifest.document.sections.permissions();
+    if rules.len() == prunable.len() {
+        // The block span is located by raw key text: an escaped key parses
+        // fine yet has no span, and reporting a prune the document does
+        // not show would desync the recorded workspace state from the
+        // file.
+        top_level_span(manifest.document.text(), BLOCK)?;
+        // A section keeps its `unused` policy for future installs, so only
+        // its rules empty out. The rewrite refuses a section whose text
+        // the scanner cannot edit: an inline shape (a multi-line flow
+        // `permissions: {`) would gain a second top-level block instead,
+        // and an escaped `rules` key would be duplicated beside its
+        // undecoded twin.
+        if path.len() > 1 {
+            let text = manifest.document.text();
+            if super::scanning::unsupported_nested_map(text, path)
+                || (matches!(locate_mapping(text, path), Inline::Block)
+                    && locate(text, path).is_none())
+            {
+                return None;
+            }
+            let empty = serde_json::json!({});
+            super::nested::set_nested_entry(manifest, &[BLOCK], "rules", ("{}", &empty));
+            manifest.permissions_rules = Some(IndexMap::new());
+            return Some(pruned);
+        }
+        manifest.document.set_text(remove_top_level_block(manifest.document.text(), BLOCK));
+        manifest.permissions_rules = None;
+        manifest.document.keys.retain(|key| key != BLOCK);
+        return Some(pruned);
+    }
+
+    let new_text = text_without_permissions(manifest.document.text(), path, &prunable, rules)?;
+    let rules = manifest.permissions_rules.as_mut().expect("some entries survive");
+    for key in &prunable {
+        rules.shift_remove(key);
+    }
     manifest.document.set_text(new_text);
-    true
+    Some(pruned)
+}
+
+/// The `permissions` keys whose package is provably absent from
+/// `resolved`.
+fn prunable_permission_keys(
+    rules: &IndexMap<String, PackagePermissions>,
+    resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
+) -> HashSet<String> {
+    rules
+        .keys()
+        .filter_map(|key| {
+            let name = super::allow_build_key_package_name(key)?;
+            (!resolved.contains_key(name)).then(|| key.clone())
+        })
+        .collect()
+}
+
+/// The document with the prunable `permissions` entries removed, or `None`
+/// when the text and the decoded map disagree and the block has to stay
+/// untouched.
+fn text_without_permissions(
+    text: &str,
+    path: &[&str],
+    prunable: &HashSet<String>,
+    rules: &IndexMap<String, PackagePermissions>,
+) -> Option<String> {
+    let entries = match locate_mapping(text, path) {
+        Inline::Flow(collection) => {
+            let prunable: Vec<String> = prunable.iter().cloned().collect();
+            return Some(flow::remove_keys(text, &collection, &prunable));
+        }
+        Inline::Unsupported => return None,
+        Inline::Block => locate(text, path).map(|mapping| mapping.entries)?,
+    };
+    // Pair the spans with the decoded keys by name: the decoded map
+    // orders a package named `rules` or `unused` after the others while
+    // the spans stay in document order. A count mismatch (duplicate
+    // keys) or a key the decoded map does not hold (an escaped one, raw
+    // in the text) leaves the block untouched.
+    if entries.len() != rules.len() {
+        return None;
+    }
+    let mut removals = Vec::new();
+    for entry in entries {
+        if !rules.contains_key(&entry.key) {
+            return None;
+        }
+        if prunable.contains(&entry.key) {
+            removals.push(entry.removal);
+        }
+    }
+    let mut out = text.to_string();
+    for span in removals.into_iter().rev() {
+        out.replace_range(span, "");
+    }
+    Some(out)
 }

@@ -205,7 +205,6 @@ struct PeerReuseSettings {
 
 #[test]
 fn workspace_peer_reuse_settings_matrix() {
-    let bundle = crate::_utils::read_v11_bundle_path();
     let settings = [
         PeerReuseSettings { auto_install: false, dedupe: false, from_root: false },
         PeerReuseSettings { auto_install: false, dedupe: false, from_root: true },
@@ -216,23 +215,10 @@ fn workspace_peer_reuse_settings_matrix() {
         PeerReuseSettings { auto_install: true, dedupe: true, from_root: false },
         PeerReuseSettings { auto_install: true, dedupe: true, from_root: true },
     ];
-    for cli in std::iter::once(None).chain(bundle.as_deref().map(Some)) {
-        for row in settings {
-            for location in ["root", "sibling", "transitive"] {
-                check_peer_reuse(cli, row, location);
-            }
+    for row in settings {
+        for location in ["root", "sibling", "transitive"] {
+            check_peer_reuse(row, location);
         }
-    }
-}
-
-fn run_peer_fixture(
-    fixture: &crate::_utils::WorkspaceFixture,
-    bundle: Option<&std::ffi::OsStr>,
-    args: &[&str],
-) -> std::process::Output {
-    match bundle {
-        Some(bundle) => fixture.v11_command_at(bundle, &fixture.workspace, args),
-        None => fixture.command_at(&fixture.workspace, args),
     }
 }
 
@@ -266,11 +252,7 @@ fn write_peer_provider(fixture: &crate::_utils::WorkspaceFixture, location: &str
     }
 }
 
-fn check_peer_reuse(
-    bundle: Option<&std::ffi::OsStr>,
-    settings: PeerReuseSettings,
-    provider_location: &str,
-) {
+fn check_peer_reuse(settings: PeerReuseSettings, provider_location: &str) {
     use crate::_utils::{
         ManifestDeps,
         WorkspaceFixture,
@@ -292,7 +274,7 @@ fn check_peer_reuse(
             ..ManifestDeps::default()
         },
     );
-    let run = |args: &[&str]| run_peer_fixture(&fixture, bundle, args);
+    let run = |args: &[&str]| fixture.command_at(&fixture.workspace, args);
     let output = run(&["install", "--lockfile-only"]);
     assert_success(&output);
     let lock_path = fixture.workspace.join("pnpm-lock.yaml");
@@ -308,7 +290,7 @@ fn check_peer_reuse(
     assert_eq!(
         version.contains("peer-c@1.0.0"),
         optional_resolved,
-        "bundle={bundle:?}, auto={auto_install}, dedupe={dedupe}, root={root_provider}, root scope={from_root}: {version}",
+        "auto={auto_install}, dedupe={dedupe}, root={root_provider}, root scope={from_root}: {version}",
     );
     assert_eq!(version.contains("peer-a@"), required_resolved);
     let issues = ndjson_records(&output)
@@ -324,7 +306,7 @@ fn check_peer_reuse(
 
     assert_success(&run(&["install", "--lockfile-only", "--frozen-lockfile"]));
     assert_eq!(fs::read_to_string(&lock_path).unwrap(), fresh);
-    if bundle.is_none() && required_resolved {
+    if required_resolved {
         check_reuse_warning(&fixture, !auto_install && dedupe && !root_scope_provides);
     }
 }
@@ -370,55 +352,45 @@ fn reused_required_peer_executable_availability() {
         ManifestDeps,
         WorkspaceFixture,
         assert_success,
-        read_v11_bundle_path,
     };
 
-    let bundle = read_v11_bundle_path();
-    for cli in std::iter::once(None).chain(bundle.as_deref().map(Some)) {
-        let fixture = WorkspaceFixture::new();
-        fixture.append_workspace_yaml("autoInstallPeers: false\ndedupePeerDependents: true\n");
-        fixture.write_root_manifest("root", ManifestDeps::default());
-        fixture.project(
-            "provider",
-            "provider",
-            ManifestDeps {
-                prod: &[("@pnpm.e2e/peer-with-bin", "1.0.0")],
-                ..ManifestDeps::default()
-            },
-        );
-        let consumer = fixture.project(
-            "consumer",
-            "consumer",
-            ManifestDeps {
-                prod: &[("@pnpm.e2e/pkg-with-peer-having-bin", "1.0.0")],
-                ..ManifestDeps::default()
-            },
-        );
-        let output = run_peer_fixture(&fixture, cli, &["install"]);
-        assert_success(&output);
-        let lock = fs::read_to_string(fixture.workspace.join("pnpm-lock.yaml")).unwrap();
-        assert!(
-            lock.contains("(peer-with-bin@") || lock.contains("(@pnpm.e2e/peer-with-bin@"),
-            "{lock}",
-        );
-        let bin = if cfg!(windows) { "peer-with-bin.cmd" } else { "peer-with-bin" };
-        // Peer reuse currently exposes the executable at the importer only in v11.
-        assert_eq!(
-            consumer
-                .join("node_modules/.bin")
-                .join(bin)
-                .exists(),
-            cli.is_some(),
-            "cli={cli:?}",
-        );
-        assert!(
-            fixture.workspace
-                .join("packages/provider/node_modules/.bin")
-                .join(bin)
-                .exists(),
-            "missing provider executable {bin}: {output:?}",
-        );
-    }
+    let fixture = WorkspaceFixture::new();
+    fixture.append_workspace_yaml("autoInstallPeers: false\ndedupePeerDependents: true\n");
+    fixture.write_root_manifest("root", ManifestDeps::default());
+    fixture.project(
+        "provider",
+        "provider",
+        ManifestDeps { prod: &[("@pnpm.e2e/peer-with-bin", "1.0.0")], ..ManifestDeps::default() },
+    );
+    let consumer = fixture.project(
+        "consumer",
+        "consumer",
+        ManifestDeps {
+            prod: &[("@pnpm.e2e/pkg-with-peer-having-bin", "1.0.0")],
+            ..ManifestDeps::default()
+        },
+    );
+    let output = fixture.command_at(&fixture.workspace, ["install"]);
+    assert_success(&output);
+    let lock = fs::read_to_string(fixture.workspace.join("pnpm-lock.yaml")).unwrap();
+    assert!(
+        lock.contains("(peer-with-bin@") || lock.contains("(@pnpm.e2e/peer-with-bin@"),
+        "{lock}",
+    );
+    let bin = if cfg!(windows) { "peer-with-bin.cmd" } else { "peer-with-bin" };
+    assert!(
+        !consumer
+            .join("node_modules/.bin")
+            .join(bin)
+            .exists(),
+    );
+    assert!(
+        fixture.workspace
+            .join("packages/provider/node_modules/.bin")
+            .join(bin)
+            .exists(),
+        "missing provider executable {bin}: {output:?}",
+    );
 }
 
 /// <https://github.com/orgs/pnpm/discussions/16666>
@@ -430,59 +402,56 @@ fn turning_off_dedupe_peer_dependents_drops_an_optional_peer_another_project_pro
         assert_success,
     };
 
-    let bundle = crate::_utils::read_v11_bundle_path();
-    for cli in std::iter::once(None).chain(bundle.as_deref().map(Some)) {
-        let fixture = WorkspaceFixture::new();
-        fixture.append_workspace_yaml("dedupePeerDependents: true\n");
-        fixture.write_root_manifest("root", ManifestDeps::default());
-        fixture.project(
-            "provider",
-            "provider",
-            ManifestDeps { dev: &[("@pnpm.e2e/peer-c", "1.0.0")], ..ManifestDeps::default() },
-        );
-        fixture.project(
-            "consumer",
-            "consumer",
-            ManifestDeps {
-                prod: &[("@pnpm.e2e/abc-optional-peers", "1.0.0")],
-                ..ManifestDeps::default()
-            },
-        );
-        let consumer_version = || {
-            let lock: serde_json::Value = serde_saphyr::from_str(
-                &fs::read_to_string(fixture.workspace.join("pnpm-lock.yaml")).unwrap(),
-            )
-            .unwrap();
-            lock["importers"]["packages/consumer"]["dependencies"]
-                ["@pnpm.e2e/abc-optional-peers"]["version"]
-                .as_str()
-                .unwrap()
-                .to_string()
-        };
-
-        assert_success(&run_peer_fixture(&fixture, cli, &["install", "--lockfile-only"]));
-        assert!(consumer_version().contains("peer-c@1.0.0"), "cli={cli:?}: {}", consumer_version());
-
-        let yaml_path = fixture.workspace.join("pnpm-workspace.yaml");
-        let yaml = fs::read_to_string(&yaml_path).unwrap();
-        fs::write(
-            &yaml_path,
-            yaml.replace("dedupePeerDependents: true", "dedupePeerDependents: false"),
+    let fixture = WorkspaceFixture::new();
+    fixture.append_workspace_yaml("dedupePeerDependents: true\n");
+    fixture.write_root_manifest("root", ManifestDeps::default());
+    fixture.project(
+        "provider",
+        "provider",
+        ManifestDeps { dev: &[("@pnpm.e2e/peer-c", "1.0.0")], ..ManifestDeps::default() },
+    );
+    fixture.project(
+        "consumer",
+        "consumer",
+        ManifestDeps {
+            prod: &[("@pnpm.e2e/abc-optional-peers", "1.0.0")],
+            ..ManifestDeps::default()
+        },
+    );
+    let consumer_version = || {
+        let lock: serde_json::Value = serde_saphyr::from_str(
+            &fs::read_to_string(fixture.workspace.join("pnpm-lock.yaml")).unwrap(),
         )
         .unwrap();
-        // Changing only the setting does not make the lockfile outdated, so
-        // a manifest edit makes the install resolve again from the lockfile.
-        fixture.project(
-            "provider",
-            "provider",
-            ManifestDeps {
-                dev: &[("@pnpm.e2e/peer-c", "1.0.0"), ("@pnpm.e2e/foo", "100.0.0")],
-                ..ManifestDeps::default()
-            },
-        );
-        assert_success(&run_peer_fixture(&fixture, cli, &["install", "--lockfile-only"]));
-        assert!(!consumer_version().contains("peer-c@"), "cli={cli:?}: {}", consumer_version());
-    }
+        lock["importers"]["packages/consumer"]["dependencies"]
+            ["@pnpm.e2e/abc-optional-peers"]["version"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+
+    assert_success(&fixture.command_at(&fixture.workspace, ["install", "--lockfile-only"]));
+    assert!(consumer_version().contains("peer-c@1.0.0"), "{}", consumer_version());
+
+    let yaml_path = fixture.workspace.join("pnpm-workspace.yaml");
+    let yaml = fs::read_to_string(&yaml_path).unwrap();
+    fs::write(
+        &yaml_path,
+        yaml.replace("dedupePeerDependents: true", "dedupePeerDependents: false"),
+    )
+    .unwrap();
+    // Changing only the setting does not make the lockfile outdated, so
+    // a manifest edit makes the install resolve again from the lockfile.
+    fixture.project(
+        "provider",
+        "provider",
+        ManifestDeps {
+            dev: &[("@pnpm.e2e/peer-c", "1.0.0"), ("@pnpm.e2e/foo", "100.0.0")],
+            ..ManifestDeps::default()
+        },
+    );
+    assert_success(&fixture.command_at(&fixture.workspace, ["install", "--lockfile-only"]));
+    assert!(!consumer_version().contains("peer-c@"), "{}", consumer_version());
 }
 
 #[test]
@@ -513,7 +482,7 @@ fn project_scoped_optional_peers_keep_another_projects_optional_peer_out() {
         },
     );
 
-    assert_success(&run_peer_fixture(&fixture, None, &["install", "--lockfile-only"]));
+    assert_success(&fixture.command_at(&fixture.workspace, ["install", "--lockfile-only"]));
 
     let lock: serde_json::Value = serde_saphyr::from_str(
         &fs::read_to_string(fixture.workspace.join("pnpm-lock.yaml")).unwrap(),
@@ -567,7 +536,7 @@ fn turning_on_project_scoped_optional_peers_re_resolves_the_lockfile() {
             .unwrap()
             .to_string()
     };
-    let install = |args: &[&str]| run_peer_fixture(&fixture, None, args);
+    let install = |args: &[&str]| fixture.command_at(&fixture.workspace, args);
 
     assert_success(&install(&["install", "--lockfile-only"]));
     assert!(consumer_version().contains("peer-c@1.0.0"), "{}", consumer_version());

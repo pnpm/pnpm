@@ -11,7 +11,6 @@ use super::{
     git_specifiers_are_equivalent,
 };
 use pnpm_semver_include_prerelease::{
-    ANY_VERSION_RANGE,
     is_any_version_range,
     parse_strict_semver_range,
 };
@@ -251,7 +250,7 @@ fn check_resolution_satisfies(
     importer_dep: Option<&ResolvedDependencySpec>,
 ) -> Result<(), StalenessReason> {
     // The resolver gives an any-version range the `latest` tag even when it is a prerelease.
-    if manifest_spec == ANY_VERSION_RANGE || is_any_version_range(manifest_spec) {
+    if is_any_version_range(manifest_spec) {
         return Ok(());
     }
     let (Some(dep), Some(range)) = (importer_dep, parse_strict_semver_range(manifest_spec)) else {
@@ -329,10 +328,8 @@ fn dependencies_meta_equal(
 /// `optionalDependencies`. Empty when `auto_install_peers` is off, which
 /// restores the plain manifest-vs-lockfile comparison.
 ///
-/// Mirrors pnpm's `omit(Object.keys(existingDeps), pkg.peerDependencies)`
-/// fold in `satisfiesPackageManifest`: peers already declared in a
-/// regular field keep that field's specifier, so only the peer-only
-/// entries are surfaced here.
+/// Peers already declared in a regular field keep that field's specifier,
+/// so only the peer-only entries are surfaced here.
 pub(crate) fn auto_installed_peer_deps(
     manifest: &PackageManifest,
     auto_install_peers: bool,

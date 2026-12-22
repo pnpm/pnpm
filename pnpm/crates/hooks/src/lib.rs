@@ -1,3 +1,6 @@
+#![cfg_attr(dylint_lib = "perfectionist", feature(register_tool))]
+#![cfg_attr(dylint_lib = "perfectionist", register_tool(perfectionist))]
+
 pub mod custom_fetcher_adapter;
 pub mod custom_resolver_adapter;
 pub mod finder;
@@ -109,10 +112,14 @@ pub enum HookError {
     },
 }
 
+/// Callback invoked for each `context.log(...)` a pnpmfile hook emits, with
+/// the path of the pnpmfile that emitted it.
+pub type HookLogFn = Arc<dyn Fn(&std::path::Path, String) + Send + Sync>;
+
 /// Context provided to pnpmfile hooks.
 #[derive(Clone)]
 pub struct HookContext {
-    pub log: Arc<dyn Fn(String) + Send + Sync>,
+    pub log: HookLogFn,
     /// Directory recorded by the resolution, set when the manifest being
     /// transformed was resolved from a local directory. An injected workspace
     /// project or a `file:` dependency records it relative to the lockfile
@@ -124,6 +131,14 @@ pub struct HookContext {
     /// contract (`readPackage(pkg, context)`) has no directory, matching
     /// pnpm.
     pub dir: Option<String>,
+}
+
+impl HookContext {
+    /// A context that discards `context.log(...)` calls and has no `dir`.
+    #[must_use]
+    pub fn silent() -> Self {
+        HookContext { log: Arc::new(|_: &std::path::Path, _| {}), dir: None }
+    }
 }
 
 /// Logger for preResolution hook (info/warn methods).
@@ -221,9 +236,6 @@ pub trait PnpmfileHooks: Send + Sync {
         logger: PreResolutionHookLogger,
     ) -> Result<PreResolutionHookContext, HookError>;
 
-    /// `filterLog` hook: determines if a log message should be emitted.
-    async fn filter_log(&self, log: Value, ctx: HookContext) -> bool;
-
     /// The [`IgnoredHook`]s this pnpmfile exports as callables.
     async fn ignored_hooks(&self) -> Vec<IgnoredHook> {
         Vec::new()
@@ -303,10 +315,10 @@ pub trait PnpmfileHooks: Send + Sync {
 /// Custom fetchers are consulted before the built-in fetchers. If `can_fetch`
 /// returns `true`, `fetch` is called with the possibly modified resolution.
 ///
-/// The pnpmfile hook is invoked with the same positional arguments as the
-/// TypeScript CLI's `CustomFetcher.fetch(cafs, resolution, opts, fetchers)`
-/// ([`pnpm11/hooks/types/src/index.ts`](https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/hooks/types/src/index.ts)). During installation, built-in tarball
-/// fetches cross the worker IPC boundary and finish before the callback returns.
+/// The pnpmfile hook is invoked with positional arguments
+/// `(cafs, resolution, opts, fetchers)`. During installation, built-in
+/// tarball fetches cross the worker IPC boundary and finish before the
+/// callback returns.
 #[async_trait]
 pub trait CustomFetcher: Send + Sync {
     fn has_can_fetch(&self) -> bool {
@@ -453,9 +465,6 @@ impl PnpmfileHooks for NoopHooks {
     ) -> Result<PreResolutionHookContext, HookError> {
         Ok(ctx)
     }
-    async fn filter_log(&self, _: Value, _: HookContext) -> bool {
-        true
-    }
 }
 
 /// Hooks that run but contribute no `pnpmfileChecksum`, pnpm's
@@ -511,10 +520,6 @@ impl PnpmfileHooks for ChecksumFreeHooks {
         logger: PreResolutionHookLogger,
     ) -> Result<PreResolutionHookContext, HookError> {
         self.0.pre_resolution(ctx, logger).await
-    }
-
-    async fn filter_log(&self, log: Value, ctx: HookContext) -> bool {
-        self.0.filter_log(log, ctx).await
     }
 
     async fn ignored_hooks(&self) -> Vec<IgnoredHook> {

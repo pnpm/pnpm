@@ -214,7 +214,7 @@ fn verify_import_overlap(
     if overlap_end > start {
         let existing = entries(connection, log, start..overlap_end)?;
         for (offset, existing_bytes) in existing.iter().enumerate() {
-            if existing_bytes.as_slice() != imported[offset].bytes.as_slice() {
+            if existing_bytes != imported[offset].bytes.as_slice() {
                 let index = start + u64::try_from(offset).unwrap_or_default();
                 return Err(RegistryError::Internal {
                     reason: format!(

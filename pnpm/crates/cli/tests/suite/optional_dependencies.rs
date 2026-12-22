@@ -1,17 +1,10 @@
-//! Ports of the TypeScript `optionalDependencies` install suite
-//! (`installing/deps-installer/test/install/optionalDependencies.ts`);
-//! see `plans/TEST_PORTING.md`.
-
 pub use _utils::*;
 
 use crate::_utils;
 
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
-use pnpm_lockfile::{
-    Lockfile,
-    PkgName,
-};
+use pnpm_lockfile::Lockfile;
 use pnpm_testing_utils_registry::bin::CommandTempCwd;
 use std::{
     fs,
@@ -49,8 +42,7 @@ fn write_manifest(workspace: &Path, manifest: &serde_json::Value) {
     fs::write(workspace.join("package.json"), manifest.to_string()).expect("write package.json");
 }
 
-/// TS: `successfully install optional dependency with subdependencies`
-/// (`optionalDependencies.ts:21`). Upstream adds `fsevents`; the port uses
+/// Upstream adds `fsevents`; the port uses
 /// the registry-mock fixture with the same shape (an optional dependency
 /// that has dependencies of its own).
 #[test]
@@ -76,7 +68,6 @@ fn install_optional_dependency_with_subdependencies() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `skip failing optional dependencies` (`optionalDependencies.ts:27`).
 /// The optional dependency's postinstall fails; the install must still
 /// succeed and link the parent.
 #[test]
@@ -105,8 +96,7 @@ fn skip_failing_optional_dependencies() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `remove an optional dependency whose build failed`
-/// (`optionalDependencies.ts`). Under the isolated linker the direct
+/// Under the isolated linker the direct
 /// dependency's link may remain, so `is_dir` rather than [`is_absent`].
 #[test]
 fn remove_optional_dependency_whose_build_failed() {
@@ -145,8 +135,6 @@ fn remove_optional_dependency_whose_build_failed() {
     }
 }
 
-/// TS: `rebuild removes an optional dependency whose build failed`
-/// (`building/commands/test/build/index.ts`).
 #[test]
 fn rebuild_removes_optional_dependency_whose_build_failed() {
     let CommandTempCwd {
@@ -191,7 +179,6 @@ fn rebuild_removes_optional_dependency_whose_build_failed() {
     drop((root, npmrc_info, rebuild_root)); // cleanup
 }
 
-/// TS: `skip failing optional peer dependencies` (`optionalDependencies.ts:34`).
 /// The auto-installed optional peer's postinstall fails; the install must
 /// succeed, and the lockfile must record the peer as an optional dependency
 /// of the dependent with an `optional: true` snapshot.
@@ -235,59 +222,58 @@ fn skip_failing_optional_peer_dependencies() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `skip non-existing optional dependency` (`optionalDependencies.ts:45`).
-/// A root optional dependency that cannot be resolved must not fail the
-/// install; the other dependencies install normally.
+/// Regression test for [pnpm/pnpm#16511](https://github.com/pnpm/pnpm/issues/16511).
+/// An optional dependency of a registry package is left out with its subtree
+/// when its own dependency is not in the registry, whether or not it fits the
+/// current platform.
 #[test]
-fn skip_non_existing_optional_dependency() {
-    let CommandTempCwd {
-        pacquet,
-        root,
-        workspace,
-        npmrc_info,
-        ..
-    } = CommandTempCwd::init().add_mocked_registry();
-    write_manifest(
-        &workspace,
-        &serde_json::json!({
-            "dependencies": { "is-positive": "1.0.0" },
-            "optionalDependencies": { "@pnpm.e2e/i-do-not-exist": "1000" },
-        }),
-    );
+fn skip_optional_subdependency_whose_dependency_does_not_exist() {
+    for optional in UNPUBLISHED_DEP_PARENTS {
+        let CommandTempCwd {
+            pacquet,
+            root,
+            workspace,
+            npmrc_info,
+            ..
+        } = CommandTempCwd::init().add_mocked_registry();
+        write_manifest(
+            &workspace,
+            &serde_json::json!({ "dependencies": { "is-positive": "1.0.0" } }),
+        );
+        let config = workspace.join("pnpm-workspace.yaml");
+        let harness_yaml = fs::read_to_string(&config).unwrap_or_default();
+        let yaml = format!(
+            "{harness_yaml}packageExtensions:\n  is-positive:\n    optionalDependencies:\n      '{optional}': 1.0.0\n",
+        );
+        fs::write(&config, yaml).expect("write pnpm-workspace.yaml");
 
-    pacquet
-        .with_arg("install")
-        .assert()
-        .success();
+        pacquet
+            .with_arg("install")
+            .assert()
+            .success();
 
-    assert!(
-        workspace.join("node_modules/is-positive/package.json").exists(),
-        "the resolvable dependency must be installed",
-    );
-    let lockfile = read_wanted_lockfile(&workspace);
-    let root_importer = lockfile.importers
-        .get(Lockfile::ROOT_IMPORTER_KEY)
-        .expect("lockfile has the root importer");
-    let is_positive_name: PkgName = "is-positive".parse().expect("parse the package name");
-    let is_positive = root_importer.dependencies
-        .as_ref()
-        .expect("root importer has dependencies")
-        .get(&is_positive_name)
-        .expect("is-positive is recorded");
-    assert_eq!(is_positive.specifier, "1.0.0");
+        let lockfile = read_wanted_lockfile(&workspace);
+        let snapshots: Vec<String> = lockfile.snapshots
+            .iter()
+            .flatten()
+            .map(|(key, _)| key.to_string())
+            .collect();
+        assert_eq!(snapshots, ["is-positive@1.0.0"]);
 
-    drop((root, npmrc_info)); // cleanup
+        drop((root, npmrc_info)); // cleanup
+    }
 }
 
-/// Regression test for [pnpm/pnpm#16511](https://github.com/pnpm/pnpm/issues/16511).
-/// An optional dependency whose own dependency is not in the registry is left
-/// out with its subtree, whether or not it fits the current platform.
+const UNPUBLISHED_DEP_PARENTS: [&str; 2] = [
+    "@pnpm.e2e/has-unpublished-dep",
+    "@pnpm.e2e/not-compatible-with-any-os-and-has-unpublished-dep",
+];
+
+/// The project declares the optional dependency, so its owner has to
+/// correct it.
 #[test]
-fn skip_optional_dependency_whose_dependency_does_not_exist() {
-    for optional in [
-        "@pnpm.e2e/has-unpublished-dep",
-        "@pnpm.e2e/not-compatible-with-any-os-and-has-unpublished-dep",
-    ] {
+fn install_fails_on_an_optional_dependency_whose_dependency_does_not_exist() {
+    for optional in UNPUBLISHED_DEP_PARENTS {
         let CommandTempCwd {
             pacquet,
             root,
@@ -303,19 +289,16 @@ fn skip_optional_dependency_whose_dependency_does_not_exist() {
             }),
         );
 
-        pacquet
+        let assert = pacquet
             .with_arg("install")
             .assert()
-            .success();
-
-        assert!(is_absent(&workspace.join("node_modules").join(optional)));
-        let lockfile = read_wanted_lockfile(&workspace);
-        let snapshots: Vec<String> = lockfile.snapshots
-            .iter()
-            .flatten()
-            .map(|(key, _)| key.to_string())
-            .collect();
-        assert_eq!(snapshots, ["is-positive@1.0.0"]);
+            .failure();
+        let stderr = String::from_utf8_lossy(&assert.get_output().stderr);
+        assert!(stderr.contains("ERR_PNPM_FETCH_404"), "{optional} got:\n{stderr}");
+        assert!(
+            is_absent(&workspace.join(Lockfile::FILE_NAME)),
+            "a failed install must not write a lockfile",
+        );
 
         drop((root, npmrc_info)); // cleanup
     }
@@ -382,18 +365,39 @@ fn frozen_install_warns_about_an_optional_dependency_that_cannot_be_fetched() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// Regression test for [pnpm/pnpm#3960](https://github.com/pnpm/pnpm/issues/3960).
-#[test]
-fn frozen_install_skips_the_optional_dependency_the_lockfile_left_out() {
-    frozen_install_with_unresolved_optional_dependency(true);
+const EXPLICIT_FROZEN_INSTALL: &[&str] = &["install", "--frozen-lockfile"];
+/// Frozen because `CI=true` and the lockfile is not empty.
+const CI_INSTALL: &[&str] = &["install"];
+
+/// Assert that `args`, run on CI in a checkout without `node_modules`, fails
+/// with `ERR_PNPM_OUTDATED_LOCKFILE`, and return its stderr.
+fn assert_ci_install_rejects_the_lockfile(workspace: &Path, args: &[&str]) -> String {
+    if workspace.join("node_modules").exists() {
+        fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
+    }
+    // The test environment pins `PNPM_CONFIG_CI=false`.
+    let assert = pnpm_in(workspace)
+        .without_env("PNPM_CONFIG_CI")
+        .with_env("CI", "true")
+        .with_args(args)
+        .assert()
+        .failure();
+    let stderr = String::from_utf8_lossy(&assert.get_output().stderr).into_owned();
+    assert!(stderr.contains("ERR_PNPM_OUTDATED_LOCKFILE"), "{args:?} got:\n{stderr}");
+    stderr
 }
 
 #[test]
-fn frozen_install_skips_the_only_dependency_when_it_is_unresolved_and_optional() {
-    frozen_install_with_unresolved_optional_dependency(false);
+fn install_fails_on_an_optional_dependency_that_cannot_be_resolved() {
+    install_with_unresolved_optional_dependency(true);
 }
 
-fn frozen_install_with_unresolved_optional_dependency(has_required_dependency: bool) {
+#[test]
+fn install_fails_when_the_only_dependency_is_unresolved_and_optional() {
+    install_with_unresolved_optional_dependency(false);
+}
+
+fn install_with_unresolved_optional_dependency(has_required_dependency: bool) {
     let CommandTempCwd {
         pacquet,
         root,
@@ -412,66 +416,98 @@ fn frozen_install_with_unresolved_optional_dependency(has_required_dependency: b
             "optionalDependencies": { "@pnpm.e2e/i-do-not-exist": "1000" },
         }),
     );
-    const SKIP_NOTICE: &str = "info: @pnpm.e2e/i-do-not-exist@1000 is an optional dependency that could not be resolved. Excluding it from installation.";
 
     let assert = pacquet
         .with_arg("install")
         .assert()
-        .success();
-    let stdout = String::from_utf8_lossy(&assert.get_output().stdout);
+        .failure();
+    let stderr = String::from_utf8_lossy(&assert.get_output().stderr);
     assert!(
-        stdout.contains(SKIP_NOTICE),
-        "the resolving install must report the skip; got:\n{stdout}",
+        stderr.contains("ERR_PNPM_FETCH_404")
+            && stderr.contains("Failed to resolve @pnpm.e2e/i-do-not-exist@1000"),
+        "the install must name the optional dependency it could not resolve; got:\n{stderr}",
     );
-    let lockfile_before =
-        fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).expect("read pnpm-lock.yaml");
-
-    for frozen in [["install", "--frozen-lockfile"].as_slice(), ["install"].as_slice()] {
-        if workspace.join("node_modules").exists() {
-            fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-        }
-        // The test environment pins `PNPM_CONFIG_CI=false`; the bare
-        // `install` relies on `CI=true` turning the frozen default on.
-        let mut command = pnpm_in(&workspace)
-            .without_env("PNPM_CONFIG_CI")
-            .with_env("CI", "true")
-            .with_args(frozen);
-        let assert = command.assert().success();
-        let stdout = String::from_utf8_lossy(&assert.get_output().stdout);
-        if has_required_dependency {
-            assert!(
-                stdout.contains("Lockfile is up to date, resolution step is skipped"),
-                "{frozen:?} must install from the lockfile; got:\n{stdout}",
-            );
-        } else {
-            assert!(
-                stdout.contains("Already up to date"),
-                "{frozen:?} must report up to date; got:\n{stdout}",
-            );
-        }
-        assert!(stdout.contains(SKIP_NOTICE), "{frozen:?} must report the skip; got:\n{stdout}");
-        if has_required_dependency {
-            assert!(
-                workspace.join("node_modules/is-positive/package.json").exists(),
-                "the resolvable dependency must be installed",
-            );
-        }
-        assert!(
-            is_absent(&workspace.join("node_modules/@pnpm.e2e/i-do-not-exist")),
-            "the unresolvable optional dependency must be skipped",
-        );
-        assert_eq!(
-            fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).expect("read pnpm-lock.yaml"),
-            lockfile_before,
-            "a frozen install must not rewrite the lockfile",
-        );
-    }
+    assert!(
+        is_absent(&workspace.join(Lockfile::FILE_NAME)),
+        "a failed install must not write a lockfile",
+    );
 
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `do not skip optional dependency that does not support the current
-/// pnpm version` (`optionalDependencies.ts:169`). `engines.pnpm` must not
+/// A local directory dependency is the project owner's manifest too.
+#[test]
+fn install_fails_on_an_unresolvable_optional_dependency_of_a_directory_dependency() {
+    for (optional, range) in
+        [("@pnpm.e2e/i-do-not-exist", "1000"), ("@pnpm.e2e/has-unpublished-dep", "1.0.0")]
+    {
+        let CommandTempCwd {
+            pacquet,
+            root,
+            workspace,
+            npmrc_info,
+            ..
+        } = CommandTempCwd::init().add_mocked_registry();
+        write_manifest(
+            &workspace,
+            &serde_json::json!({ "dependencies": { "local": "file:./local" } }),
+        );
+        fs::create_dir(workspace.join("local")).expect("create the local package");
+        write_manifest(
+            &workspace.join("local"),
+            &serde_json::json!({
+                "name": "local",
+                "version": "1.0.0",
+                "optionalDependencies": { optional: range },
+            }),
+        );
+
+        let assert = pacquet
+            .with_arg("install")
+            .assert()
+            .failure();
+        let stderr = String::from_utf8_lossy(&assert.get_output().stderr);
+        assert!(stderr.contains("ERR_PNPM_FETCH_404"), "{optional} got:\n{stderr}");
+
+        drop((root, npmrc_info)); // cleanup
+    }
+}
+
+/// Regression test for [pnpm/pnpm#18902](https://github.com/pnpm/pnpm/issues/18902).
+#[test]
+fn frozen_install_fails_on_an_optional_dependency_added_after_locking() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    write_manifest(&workspace, &serde_json::json!({ "dependencies": { "is-positive": "1.0.0" } }));
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+    write_manifest(
+        &workspace,
+        &serde_json::json!({
+            "dependencies": { "is-positive": "1.0.0" },
+            "optionalDependencies": { "is-negative": "1.0.0" },
+        }),
+    );
+
+    for args in [EXPLICIT_FROZEN_INSTALL, CI_INSTALL] {
+        assert_ci_install_rejects_the_lockfile(&workspace, args);
+    }
+    assert!(
+        is_absent(&workspace.join("node_modules/is-negative")),
+        "the dependency the lockfile lacks must not be installed",
+    );
+
+    drop((root, npmrc_info)); // cleanup
+}
+
+/// `engines.pnpm` must not
 /// make an optional dependency uninstallable.
 #[test]
 fn do_not_skip_optional_dependency_that_does_not_support_the_current_pnpm_version() {
@@ -503,8 +539,6 @@ fn do_not_skip_optional_dependency_that_does_not_support_the_current_pnpm_versio
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `only skip optional dependencies`
-/// (`optionalDependencies.ts:610`).
 #[test]
 fn only_optional_dependencies_are_skipped_in_a_mixed_graph() {
     let CommandTempCwd {
@@ -539,8 +573,6 @@ fn only_optional_dependencies_are_skipped_in_a_mixed_graph() {
     drop((root, npmrc_info));
 }
 
-/// TS: `complex scenario with same optional dependencies appearing in many
-/// places of the dependency graph` (`optionalDependencies.ts:914`).
 #[test]
 fn repeated_optional_dependencies_across_a_complex_graph_are_classified_per_edge() {
     let CommandTempCwd {
@@ -589,8 +621,7 @@ fn sorted_keys<Key: ToString, Value>(map: &std::collections::HashMap<Key, Value>
     keys
 }
 
-/// TS: `optional subdependency is skipped` (`optionalDependencies.ts:283`),
-/// minus the forced-headless tail (covered by
+/// Minus the forced-headless tail (covered by
 /// [`forced_frozen_install_materializes_incompatible_optionals`]).
 #[test]
 fn optional_subdependency_is_skipped() {
@@ -634,8 +665,7 @@ fn optional_subdependency_is_skipped() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `only that package is skipped which is an optional dependency only
-/// and not installable` (`optionalDependencies.ts:359`). A
+/// A
 /// platform-incompatible package that is *also* a regular dependency is
 /// installed, and nothing lands in the skip set.
 #[test]
@@ -683,8 +713,7 @@ fn only_optional_only_and_not_installable_package_is_skipped() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `not installing optional deps` (`deps-restorer/test/index.ts:323`):
-/// a headless install with the optional group excluded skips the optional
+/// A headless install with the optional group excluded skips the optional
 /// dependency entirely (as the root's own optional and as the transitive
 /// optional of `pkg-with-good-optional`) while regular dependencies
 /// install.
@@ -730,7 +759,6 @@ fn headless_install_without_optional_deps() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `installing only optional deps` (`deps-restorer/test/index.ts:300`).
 /// Upstream drives the programmatic API with `include = { dependencies:
 /// false, devDependencies: false, optionalDependencies: true }`, which no
 /// flag combination reaches. `--dev` is the closest CLI-reachable headless
@@ -778,12 +806,9 @@ fn headless_install_include_filtering_excludes_production_group() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `skipping optional dependency if it cannot be fetched`
-/// (`deps-restorer/test/index.ts:340`): a headless install must swallow a
-/// failed optional fetch, install the rest, and still write the install
-/// state files. Upstream's fixture points the optional at an unresolvable
-/// tarball; the port breaks the optional's stored integrity so the fetch
-/// fails verification.
+/// A headless install must swallow a failed optional fetch, install
+/// the rest, and still write the install state files. Breaking the
+/// optional's stored integrity makes the fetch fail verification.
 #[test]
 fn headless_install_skips_unfetchable_optional_dependency() {
     let CommandTempCwd {
@@ -852,8 +877,7 @@ fn headless_install_skips_unfetchable_optional_dependency() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `optional dependency is hardlinked to the store if it does not
-/// require a build` (`optionalDependencies.ts:665`). Upstream asserts the
+/// Upstream asserts the
 /// `pnpm:progress` `method: hardlink` emission; the port asserts the
 /// observable outcome (the materialized file shares an inode with the
 /// store) on both the fresh and the frozen path.
@@ -905,8 +929,6 @@ fn optional_dependency_is_hardlinked_to_the_store_if_it_does_not_require_a_build
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `optional subdependency of newly added optional dependency is
-/// skipped` (`optionalDependencies.ts:344`, pnpm/pnpm issue 2663).
 #[test]
 fn optional_subdependency_of_newly_added_optional_dependency_is_skipped() {
     let CommandTempCwd {
@@ -933,8 +955,7 @@ fn optional_subdependency_of_newly_added_optional_dependency_is_skipped() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `optional dependency has bigger priority than regular dependency`
-/// (`optionalDependencies.ts:419`): the same name in `dependencies` and
+/// The same name in `dependencies` and
 /// `optionalDependencies` resolves to the optional entry's version.
 #[test]
 fn optional_dependency_has_bigger_priority_than_regular_dependency() {
@@ -968,9 +989,6 @@ fn optional_dependency_has_bigger_priority_than_regular_dependency() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `do not fail on an optional dependency that has a non-optional
-/// dependency with a failing postinstall script`
-/// (`optionalDependencies.ts:563`).
 #[test]
 fn do_not_fail_on_optional_dependency_with_failing_non_optional_postinstall() {
     let CommandTempCwd {
@@ -990,8 +1008,6 @@ fn do_not_fail_on_optional_dependency_with_failing_non_optional_postinstall() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `fail on a package with failing postinstall if the package is both
-/// an optional and non-optional dependency` (`optionalDependencies.ts:574`).
 #[test]
 fn fail_on_failing_postinstall_when_package_is_both_optional_and_non_optional() {
     let CommandTempCwd {
@@ -1029,8 +1045,7 @@ fn write_arch_workspace_yaml(workspace: &Path, os: &str, cpu: &str, extra: &str)
     fs::write(workspace.join("pnpm-workspace.yaml"), yaml).expect("write pnpm-workspace.yaml");
 }
 
-/// TS: `remove optional dependencies that are not used`
-/// (`optionalDependencies.ts:618`). Narrowing `supportedArchitectures`
+/// Narrowing `supportedArchitectures`
 /// on a later install prunes the platform packages the new set no longer
 /// needs (`modulesCacheMaxAge: 0` makes the sweep run every install).
 #[test]
@@ -1081,8 +1096,6 @@ fn remove_optional_dependencies_that_are_not_used() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `remove optional dependencies that are not used, when hoisted node
-/// linker is used` (`optionalDependencies.ts:633`).
 #[test]
 fn remove_optional_dependencies_that_are_not_used_with_hoisted_linker() {
     let CommandTempCwd {
@@ -1126,9 +1139,7 @@ fn remove_optional_dependencies_that_are_not_used_with_hoisted_linker() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `optional subdependency is not removed from current lockfile when
-/// new dependency added` (`optionalDependencies.ts:213`, pnpm/pnpm issue
-/// 2636): in a workspace with a shared lockfile, an `add` in one project
+/// In a workspace with a shared lockfile, an `add` in one project
 /// must keep the other project's skipped-optional metadata in the current
 /// lockfile.
 #[test]

@@ -23,6 +23,7 @@ pub use sh::{
     is_shim_pointing_at,
 };
 pub use sh_anchored_target::is_sh_shim_basedir_anchor_current;
+pub use sh_exec_lines::is_sh_shim_exec_current;
 #[cfg(target_family = "wasm")]
 pub(crate) use wasm::generate_wasm_shim;
 #[cfg(any(all(test, unix), target_family = "wasm"))]
@@ -50,6 +51,16 @@ use std::{
 /// this point and a real failure deserves to surface.
 pub fn search_script_runtime<Sys: FsReadHead>(path: &Path) -> io::Result<Option<ScriptRuntime>> {
     let runtime_from_shebang = read_shebang::<Sys>(path)?;
+    Ok(infer_script_runtime_from_shebang(path, runtime_from_shebang))
+}
+
+/// [`search_script_runtime`] for a runtime that a shim will embed. A shebang
+/// that fails [`ScriptRuntime::is_shell_safe`] counts as absent, so the
+/// runtime comes from the extension, or the file runs directly.
+pub fn search_shim_script_runtime<Sys: FsReadHead>(
+    path: &Path,
+) -> io::Result<Option<ScriptRuntime>> {
+    let runtime_from_shebang = read_shebang::<Sys>(path)?.filter(ScriptRuntime::is_shell_safe);
     Ok(infer_script_runtime_from_shebang(path, runtime_from_shebang))
 }
 
@@ -313,9 +324,8 @@ pub(crate) fn shim_relative_target(target_path: &Path, shim_path: &Path) -> Path
     relative_path_from(shim_dir, target_path)
 }
 
-/// Compute the relative path from `shim_path`'s parent directory to
-/// `target_path`. Falls back to the absolute target path if the relative
-/// computation fails, which the sh-shim generator handles via its
+/// [`shim_relative_target`] with `/` separators. A target on another drive
+/// or UNC share stays absolute, which the sh-shim generator handles via its
 /// `is_absolute` guard on the result.
 fn relative_target(target_path: &Path, shim_path: &Path) -> String {
     let rel = shim_relative_target(target_path, shim_path);
@@ -323,30 +333,11 @@ fn relative_target(target_path: &Path, shim_path: &Path) -> String {
     if cfg!(windows) { rel.replace('\\', "/") } else { rel.into_owned() }
 }
 
+/// [`pnpm_fs::relative_path`], spelled `.` when `from` and `to` are the same
+/// directory so a generator can join it to the shim's directory.
 fn relative_path_from(from: &Path, to: &Path) -> PathBuf {
-    let from = lexical_normalize(from);
-    let to = lexical_normalize(to);
-
-    let from_components: Vec<_> = from.components().collect();
-    let to_components: Vec<_> = to.components().collect();
-
-    let common = from_components
-        .iter()
-        .zip(to_components.iter())
-        .take_while(|(a, b)| a == b)
-        .count();
-
-    let mut result = PathBuf::new();
-    for _ in &from_components[common..] {
-        result.push("..");
-    }
-    for component in &to_components[common..] {
-        result.push(component.as_os_str());
-    }
-    if result.as_os_str().is_empty() {
-        result.push(".");
-    }
-    result
+    let relative = pnpm_fs::relative_path(from, to);
+    if relative.as_os_str().is_empty() { PathBuf::from(".") } else { relative }
 }
 
 #[cfg(test)]
@@ -361,5 +352,7 @@ mod relocatable;
 mod replaced_batch;
 
 mod sh_anchored_target;
+
+mod sh_exec_lines;
 
 mod sh;

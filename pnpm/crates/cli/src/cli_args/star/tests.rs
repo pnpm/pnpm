@@ -1,4 +1,7 @@
-use super::star_action;
+use super::{
+    StarAction,
+    star_action,
+};
 use pnpm_config::Config;
 
 #[tokio::test]
@@ -18,7 +21,7 @@ async fn star_action_honors_registry_override_for_scoped_package() {
     auth_headers.insert_url_header(&server_url, "Bearer token".to_string());
     config.auth_headers = std::sync::Arc::new(auth_headers);
 
-    let result = star_action(&config, Some(&server_url), "@scope/pkg", true).await;
+    let result = star_action(&config, Some(&server_url), "@scope/pkg", StarAction::Star).await;
     assert!(result.is_ok());
     mock.assert_async().await;
 }
@@ -40,7 +43,7 @@ async fn unstar_action_honors_registry_override_for_scoped_package() {
     auth_headers.insert_url_header(&server_url, "Bearer token".to_string());
     config.auth_headers = std::sync::Arc::new(auth_headers);
 
-    let result = star_action(&config, Some(&server_url), "@scope/pkg", false).await;
+    let result = star_action(&config, Some(&server_url), "@scope/pkg", StarAction::Unstar).await;
     assert!(result.is_ok());
     mock.assert_async().await;
 }

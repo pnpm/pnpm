@@ -47,7 +47,7 @@ pub(super) fn linked_engine_bins(
     }
     let native_binary =
         package.links_native_binary.then(|| pnpm_executable_path(&slot, package.wrapper));
-    Some(InstalledEngine { bin_dir, native_binary, private_install: None })
+    Some(InstalledEngine { bin_dir, native_binary, private_install: None, slot_in_use: None })
 }
 
 /// The engine's global-virtual-store slot, when it is already populated. The

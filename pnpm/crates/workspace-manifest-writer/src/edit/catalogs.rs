@@ -1,14 +1,23 @@
 use pnpm_catalogs_protocol_parser::parse_catalog_protocol;
-use pnpm_catalogs_types::DEFAULT_CATALOG_NAME;
+use pnpm_catalogs_types::{
+    Catalogs,
+    DEFAULT_CATALOG_NAME,
+};
 
 use super::{
-    Catalogs,
+    BatchReplaceMode,
     IndexMap,
     Manifest,
+    ManifestBatch,
+    mapping::{
+        Target,
+        target_map,
+        target_map_mut,
+    },
     mapping_keys,
     remove_mapping_entries,
     remove_top_level_block,
-    upsert,
+    render,
 };
 
 pub(crate) fn edit_catalog_option(
@@ -40,16 +49,99 @@ pub(crate) fn add_catalogs(
     manifest: &mut Manifest,
     updated: &Catalogs,
 ) -> Result<bool, Box<yamlpatch::Error>> {
+    if updated.values().all(std::collections::BTreeMap::is_empty) {
+        return Ok(false);
+    }
+    let mut batch = ManifestBatch::new(manifest);
+    let mut fallbacks = Vec::new();
     let mut changed = false;
     for (catalog_name, entries) in updated {
-        if entries.is_empty() {
-            continue;
-        }
         for (dep, specifier) in entries {
-            changed |= upsert(manifest, catalog_name, dep, specifier)?;
+            changed |= upsert_catalog_in_batch(
+                &mut batch,
+                manifest,
+                catalog_name,
+                dep,
+                specifier,
+                &mut fallbacks,
+            );
         }
     }
+    batch.finish(manifest, &fallbacks)?;
     Ok(changed)
+}
+
+fn upsert_catalog_in_batch(
+    batch: &mut ManifestBatch,
+    manifest: &mut Manifest,
+    catalog_name: &str,
+    dep: &str,
+    specifier: &str,
+    fallbacks: &mut Vec<(Vec<String>, String, String)>,
+) -> bool {
+    let is_default = catalog_name == DEFAULT_CATALOG_NAME;
+    let Some(target) = find_existing_catalog_target(manifest, is_default, catalog_name) else {
+        create_catalog_target_in_batch(batch, manifest, is_default, catalog_name, dep, specifier);
+        return true;
+    };
+    if target_map(&manifest.catalogs, &target).get(dep).map(String::as_str) == Some(specifier) {
+        return false;
+    }
+    let path = target.path();
+    let rendered = render::render_value(specifier);
+    if batch.upsert_leaf(&path, dep, &rendered, BatchReplaceMode::ReplaceScalar).is_none() {
+        let owned_path = path
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        fallbacks.push((owned_path, dep.to_string(), specifier.to_string()));
+    }
+    target_map_mut(&mut manifest.catalogs, &target).insert(dep.to_string(), specifier.to_string());
+    true
+}
+
+fn find_existing_catalog_target(
+    manifest: &Manifest,
+    is_default: bool,
+    catalog_name: &str,
+) -> Option<Target> {
+    if is_default {
+        if manifest.catalogs.default.is_some() {
+            return Some(Target::Shorthand(manifest.document.sections.catalog()));
+        }
+        return manifest.catalogs.named
+            .as_ref()
+            .is_some_and(|named| named.contains_key(DEFAULT_CATALOG_NAME))
+            .then(|| Target::Named(DEFAULT_CATALOG_NAME.to_string()));
+    }
+    manifest.catalogs.named
+        .as_ref()
+        .is_some_and(|named| named.contains_key(catalog_name))
+        .then(|| Target::Named(catalog_name.to_string()))
+}
+
+fn create_catalog_target_in_batch(
+    batch: &mut ManifestBatch,
+    manifest: &mut Manifest,
+    is_default: bool,
+    catalog_name: &str,
+    dep: &str,
+    specifier: &str,
+) {
+    let rendered = render::render_value(specifier);
+    if is_default {
+        batch.upsert_leaf(&["catalog"], dep, &rendered, BatchReplaceMode::ReplaceScalar);
+        manifest.catalogs.default =
+            Some(IndexMap::from([(dep.to_string(), specifier.to_string())]));
+        return;
+    }
+    batch.upsert_leaf(&["catalogs", catalog_name], dep, &rendered, BatchReplaceMode::ReplaceScalar);
+    manifest.catalogs.named
+        .get_or_insert_with(IndexMap::new)
+        .insert(
+            catalog_name.to_string(),
+            IndexMap::from([(dep.to_string(), specifier.to_string())]),
+        );
 }
 
 /// Raw dependency specifiers per package name, collected from every

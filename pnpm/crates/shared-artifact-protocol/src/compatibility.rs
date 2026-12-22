@@ -236,7 +236,7 @@ fn split_compatibility_tag(tag: &str) -> Result<CompatibilityTagParts<'_>, Artif
             parse_canonical_number(
                 node.strip_prefix("node").ok_or_else(|| invalid_tag("missing Node dimension"))?,
                 "Node major version",
-                false,
+                1,
             )
         })
         .transpose()?;
@@ -319,8 +319,8 @@ fn parse_linux_floor(runtime: &str) -> Result<ParsedCompatibilityTag<'_>, Artifa
     let libc = runtime.strip_prefix("glibc").ok_or_else(|| invalid_tag("missing glibc floor"))?;
     let (major, minor) =
         libc.split_once('.').ok_or_else(|| invalid_tag("glibc floor must be major.minor"))?;
-    parse_canonical_number(major, "glibc major version", false)?;
-    parse_canonical_number(minor, "glibc minor version", true)?;
+    parse_canonical_number(major, "glibc major version", 1)?;
+    parse_canonical_number(minor, "glibc minor version", 0)?;
     Ok(ParsedCompatibilityTag::Linux)
 }
 
@@ -335,8 +335,8 @@ fn parse_macos_floor<'tag>(
     Ok(ParsedCompatibilityTag::MacOs(MacOsPlatform {
         architecture,
         node_major,
-        macos_major: parse_macos_version_component(major, "macOS major version", false)?,
-        macos_minor: parse_macos_version_component(minor, "macOS minor version", true)?,
+        macos_major: parse_macos_version_component(major, "macOS major version", 1)?,
+        macos_minor: parse_macos_version_component(minor, "macOS minor version", 0)?,
     }))
 }
 
@@ -356,22 +356,12 @@ fn parse_windows_floor<'tag>(
     Ok(ParsedCompatibilityTag::Windows(WindowsPlatform {
         architecture,
         node_major,
-        windows_major: parse_windows_version_component(
-            major,
-            "Windows major version",
-            false,
-            1_000,
-        )?,
-        windows_minor: parse_windows_version_component(
-            minor,
-            "Windows minor version",
-            true,
-            1_000,
-        )?,
+        windows_major: parse_windows_version_component(major, "Windows major version", 1, 1_000)?,
+        windows_minor: parse_windows_version_component(minor, "Windows minor version", 0, 1_000)?,
         windows_build: parse_windows_version_component(
             build,
             "Windows build number",
-            false,
+            1,
             1_000_000,
         )?,
     }))
@@ -380,9 +370,9 @@ fn parse_windows_floor<'tag>(
 fn parse_macos_version_component(
     value: &str,
     label: &str,
-    allow_zero: bool,
+    minimum: u32,
 ) -> Result<u32, ArtifactProtocolError> {
-    let number = parse_canonical_number(value, label, allow_zero)?;
+    let number = parse_canonical_number(value, label, minimum)?;
     if number >= 1_000_000 {
         return Err(invalid_tag(&format!("{label} is too large")));
     }
@@ -396,10 +386,10 @@ fn macos_version_rank(platform: MacOsPlatform<'_>) -> u64 {
 fn parse_windows_version_component(
     value: &str,
     label: &str,
-    allow_zero: bool,
+    minimum: u32,
     exclusive_maximum: u32,
 ) -> Result<u32, ArtifactProtocolError> {
-    let number = parse_canonical_number(value, label, allow_zero)?;
+    let number = parse_canonical_number(value, label, minimum)?;
     if number >= exclusive_maximum {
         return Err(invalid_tag(&format!("{label} is too large")));
     }
@@ -436,12 +426,12 @@ fn version_floor_rank(
 fn parse_canonical_number(
     value: &str,
     label: &str,
-    allow_zero: bool,
+    minimum: u32,
 ) -> Result<u32, ArtifactProtocolError> {
     let number = value
         .parse::<u32>()
         .map_err(|_| invalid_tag(&format!("invalid {label}")))?;
-    if number.to_string() != value || (!allow_zero && number == 0) {
+    if number.to_string() != value || number < minimum {
         return Err(invalid_tag(&format!("non-canonical {label}")));
     }
     Ok(number)

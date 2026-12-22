@@ -41,6 +41,7 @@ use pnpm_cargo_resolver::IndexRelease;
 use pnpm_config::Config;
 use pnpm_network::ThrottledClient;
 use pnpm_reporter::Reporter;
+use pnpm_tool_protocol::crate_version_requirement as version_requirement;
 use serde::Deserialize;
 use std::{
     fs,
@@ -221,15 +222,6 @@ fn crate_release(
         None => miette::miette!("crate {name} has no version to install"),
     })?;
     Ok(CrateRelease { name: name.clone(), version: release.version, checksum: release.checksum })
-}
-
-/// A complete version names that release alone, as it does for `cargo
-/// install`. Anything else is a requirement.
-fn version_requirement(version_spec: &str) -> Result<semver::VersionReq, semver::Error> {
-    match semver::Version::parse(version_spec) {
-        Ok(version) => semver::VersionReq::parse(&format!("={version}")),
-        Err(_) => semver::VersionReq::parse(version_spec),
-    }
 }
 
 /// Whether a crate must ship the `Cargo.lock` its build compiles against.

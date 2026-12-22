@@ -48,6 +48,7 @@ pub(crate) use importer::{
 pub(crate) use walk::{
     HoistedPeerReachability,
     is_detached_peer_spec_allowed,
+    is_local_package,
     validate_hoisted_peer_spec,
 };
 
@@ -180,7 +181,7 @@ pub struct ResolveDependencyTreeOptions {
     /// `context.log(...)` sink for the `pnpmfile_hook`'s `readPackage`
     /// calls. `None` leaves hook logging a no-op. See
     /// [`WorkspaceTreeCtx::with_read_package_log`].
-    pub read_package_log: Option<pnpm_hooks::LogFn>,
+    pub read_package_log: Option<pnpm_hooks::HookLogFn>,
     /// The install's `autoInstallPeers` setting. See
     /// [`WorkspaceTreeCtx::with_auto_install_peers`].
     pub auto_install_peers: bool,

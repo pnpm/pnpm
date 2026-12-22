@@ -94,6 +94,20 @@ overrides:
 
 You may also reference a named catalog with `catalog:<name>`. See [Catalogs](../catalogs.md) for more details.
 
+A wildcard target with a `catalog:` value overrides each matching dependency with its own catalog entry. Dependencies the catalog has no entry for are not overridden. An install fails if the wildcard matches no entry in the catalog.
+
+```yaml title="pnpm-workspace.yaml"
+catalogs:
+  scope:
+    "@scope/core": "2.1.0"
+    "@scope/utils": "2.1.3"
+
+overrides:
+  "parent>@scope/*": "catalog:scope"
+```
+
+The lockfile records one override per matched catalog entry, such as `parent>@scope/core`. Another override can't match a package that such a wildcard takes from the catalog, unless precedence settles the two by their parent selectors. For example, `parent>@scope/core` or `parent>@scope/*:prod` next to the override above fails the install. `@scope/core` with no parent works, because the override with a parent wins.
+
 If you find that your use of a certain package doesn't require one of its dependencies, you may use `-` to remove it. For example, if package `foo@1.0.0` requires a large package named `bar` for a function that you don't use, removing it could reduce install time:
 
 ```yaml title="pnpm-workspace.yaml"
@@ -242,7 +256,7 @@ Added in: v12.27.0
 * Default: **undefined**
 * Type: **Object**
 
-Describes the releases of a repository that a [`gh-release:`](../package-sources.md#tools-from-github-releases) tool is installed from. Use it when pnpm picks the wrong asset or command, or cannot pick one. Each key is the `<owner>/<repository>` of the specifier.
+Describes the releases of a repository that a [`gh-release:`](../tools.md#tools-from-github-releases) tool is installed from. Use it when pnpm picks the wrong asset or command, or cannot pick one. Each key is the `<owner>/<repository>` of the specifier.
 
 ```yaml title="pnpm-workspace.yaml"
 ghReleaseTools:
@@ -319,12 +333,14 @@ The ignored packages still update when you name them, as in `pnpm update load-js
 
 When [`cargo.enabled`](../cargo.md#cargoenabled) is `true`, a pattern also matches Cargo dependencies, by alias or by crate name. An ignored crate and an ignored Rust toolchain (`rust`) stay unchanged even when you name them, as in `pnpm update crate:serde`. Remove them from `ignoreDeps` to update them.
 
+Since v12.30.0, when GitHub Actions are checked, as with [`update.githubActions`](#updategithubactions), a pattern shaped like `owner/repo`, such as `actions/checkout` or `actions/*`, also matches actions. An exception such as `!actions/checkout` keeps that action out of the ignore list. A pattern without a wildcard also covers the actions under that repository, such as `actions/cache/save`. An ignored action stays unchanged even when you name it.
+
 #### update.changeset
 
 * Default: **false**
 * Type: **Boolean**
 
-When `true`, `pnpm update` writes a [change intent](../versioning.md) after updating workspace manifests, declaring a `patch` bump for every workspace package whose `dependencies` or `optionalDependencies` were changed by the update and a `major` bump when its `peerDependencies` changed. Same as passing [`--changeset`](../cli/update.md#--changeset); pass `--no-changeset` to override the setting for a single run.
+When `true`, `pnpm update` and [`pnpm audit --fix=update`](../cli/audit.md#--fix) write a [change intent](../versioning.md) after updating workspace manifests, declaring a `patch` bump for every workspace package whose `dependencies` or `optionalDependencies` were changed by the update and a `major` bump when its `peerDependencies` changed. For `pnpm update`, this is the same as passing [`--changeset`](../cli/update.md#--changeset), and `--no-changeset` overrides the setting for a single run.
 
 #### update.githubActions
 
@@ -475,7 +491,7 @@ To reduce the risk of installing compromised or defective packages, you can dela
 
 `minimumReleaseAge` defines the minimum number of minutes that must pass after a version is published before pnpm will install it. This applies to **all dependencies**, including transitive ones. For Node.js in `devEngines.runtime`, pnpm counts the window from the end of the UTC release date because the Node.js mirror publishes only the day. It does not apply to a [config dependency](../config-dependencies.md) pinned with `version+integrity`.
 
-For a crate that pnpm builds, for [`pnx crate:<name>`](../cli/pnx.md#running-an-executable-of-a-crate), [`pnpm add -g crate:<name>`](../global-packages.md#crates), or a [`crate:` development dependency](../package-sources.md#tools-built-from-crates), the check applies to the release of the crate, dated by the `pubtime` field of the Cargo index. The crates in its published `Cargo.lock` are not checked. Neither are the dependencies in `Cargo.toml` files, nor a crate release that `pnpm-lock.yaml` already pins. [`minimumReleaseAgeIgnoreMissingTime`](#minimumreleaseageignoremissingtime) decides what happens when the Cargo index does not date a release.
+For a crate that pnpm builds, for [`pnx crate:<name>`](../cli/pnx.md#running-an-executable-of-a-crate), [`pnpm add -g crate:<name>`](../global-packages.md#crates), or a [`crate:` development dependency](../tools.md#tools-built-from-crates), the check applies to the release of the crate, dated by the `pubtime` field of the Cargo index. The crates in its published `Cargo.lock` are not checked. Neither are the dependencies in `Cargo.toml` files, nor a crate release that `pnpm-lock.yaml` already pins. [`minimumReleaseAgeIgnoreMissingTime`](#minimumreleaseageignoremissingtime) decides what happens when the Cargo index does not date a release.
 
 A [`minimumReleaseAgeExclude`](#minimumreleaseageexclude) entry exempts a crate only when it names the crate as `crate:<name>`, such as `crate:ripgrep` or `crate:ripgrep@14.1.1`. Under [`minimumReleaseAgeStrict`](#minimumreleaseagestrict), a crate with no release old enough fails the command. pnpm does not offer to add the exclusion.
 
@@ -538,7 +554,7 @@ With [per-project lockfiles](../workspaces.md#sharedworkspacelockfile), a full w
 * Default: **true**
 * Type: **Boolean**
 
-When `true`, pnpm skips the [`minimumReleaseAge`](#minimumreleaseage) check for a package whose registry metadata does not include the `time` field (some private registries and mirrors omit it). Set to `false` to fail resolution in that case instead of installing the package. For Node.js runtimes, the setting applies to each release whose mirror entry omits its date. For a crate that pnpm builds, set to `false`, pnpm skips each release whose Cargo index entry has no `pubtime` and picks a lower version that is dated. A release that `minimumReleaseAgeExclude` lists is not skipped. If every dated release is too new, strict mode fails, and non-strict mode uses the lowest version among them with a warning. Resolution fails if no release is dated or excluded.
+When `true`, pnpm skips the [`minimumReleaseAge`](#minimumreleaseage) check for a package whose registry metadata does not include the `time` field (some private registries and mirrors omit it). Set to `false` to fail resolution in that case instead of installing the package. For Node.js runtimes, the setting applies to each release whose mirror entry omits its date. For a crate that pnpm builds, set to `false`, pnpm skips each release whose Cargo index entry has no `pubtime` and picks a lower version that is dated. A release that `minimumReleaseAgeExclude` lists is not skipped. If every dated release is too new, strict mode fails, and non-strict mode uses the lowest version among them with a warning. Resolution fails if no release is dated or excluded. For `aqua:` tools whose versions have no publication time (such as repositories listed from GitHub tags), set to `false`, pnpm skips undated versions and fails resolution with `ERR_PNPM_MISSING_TIME` when no dated release matches.
 
 ```yaml title="pnpm-workspace.yaml"
 minimumReleaseAgeIgnoreMissingTime: false
@@ -740,7 +756,7 @@ The built-in URLs are also the prefixes that a tarball URL recorded in the lockf
 
 #### Reserved alias names
 
-An alias that shadows a reserved dependency specifier prefix (`file`, `link`, `workspace`, `runtime`, `npm`, `jsr`, `git`, `github`, `gitlab`, `bitbucket`, `catalog`, `custom`, `http`, `https`, `ssh`) is rejected with `ERR_PNPM_RESERVED_NAMED_REGISTRY_NAME`. Since v12.5.0, `pkg` is also reserved, regardless of case, for Package URLs. Since v12.13.0, `tool` is reserved for [provisioned tools](../package-sources.md#provisioned-tools). An alias must also start with a letter and contain only letters, digits, `.`, `_`, and `-`.
+An alias that shadows a reserved dependency specifier prefix (`file`, `link`, `workspace`, `runtime`, `npm`, `jsr`, `git`, `github`, `gitlab`, `bitbucket`, `catalog`, `custom`, `http`, `https`, `ssh`) is rejected with `ERR_PNPM_RESERVED_NAMED_REGISTRY_NAME`. Since v12.5.0, `pkg` is also reserved, regardless of case, for Package URLs. Since v12.13.0, `tool` is reserved for [provisioned tools](../tools.md#provisioned-tools). An alias must also start with a letter and contain only letters, digits, `.`, `_`, and `-`.
 
 #### Named registries in the lockfile
 

@@ -49,15 +49,13 @@ use snapshot_scan::{
 };
 
 use super::{
-    candidates::{
-        build_verification_error,
-        file_key_mismatches_local_target,
-    },
+    candidates::build_verification_error,
     file_url_shape::FileShapeContext,
     offline_checks::{
         has_local_filesystem_resolution,
         verify_lockfile_resolution_shapes_with_ctx,
     },
+    shape_mismatch::file_key_mismatches_local_target,
 };
 use crate::errors::VerifyError;
 

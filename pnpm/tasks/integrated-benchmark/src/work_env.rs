@@ -52,18 +52,18 @@ use server_config::{
 
 mod measurements;
 use measurements::{
+    BenchmarkCommand,
     BenchmarkDiagnostics,
     BenchmarkTargetDiagnostics,
-    HyperfineCommand,
-    check_peer_heavy_speedup,
     collect_pnpr_direct_ratios,
     non_trivial_cold_batch,
     read_benchmark_diagnostics,
-    read_hyperfine_report,
+    read_benchmark_report,
     read_phase_events,
     render_diagnostics_markdown,
     requires_fresh_pnpr_cold_batch_metrics,
     summarize_phase_events,
+    write_benchmark_report,
 };
 
 mod diagnostics;
@@ -106,6 +106,8 @@ const PREWARM_SCRIPT: &str = "prewarm.bash";
 // `pacquet::install::phase` is the target revisions built before the rename
 // emit. Keep both so a comparison can read phase events from either revision.
 const PHASE_TRACE_TARGETS: [&str; 2] = ["pnpm::install::phase", "pacquet::install::phase"];
+const BENCHMARK_REPORT_JSON: &str = "BENCHMARK_REPORT.json";
+const HYPERFINE_EXPORT_JSON: &str = "HYPERFINE_EXPORT.json";
 const BENCHMARK_DIAGNOSTICS_JSON: &str = "BENCHMARK_DIAGNOSTICS.json";
 const BENCHMARK_DIAGNOSTICS_MD: &str = "BENCHMARK_DIAGNOSTICS.md";
 // Two traced runs per target let the comparison tell a count that moved
@@ -117,13 +119,6 @@ const PNPR_DIRECT_RATIO_MAX: f64 = 1.05;
 // alone can exceed 5% of the mean. A pnpr arm within this many seconds
 // of the direct arm passes regardless of the ratio.
 const PNPR_DIRECT_ABS_SLACK_SECONDS: f64 = 0.015;
-// A pacquet peer-resolution blowup lands *below* 1x on this DAG, so the floor
-// only has to clear measurement noise, not encode how far ahead pacquet is.
-// The TypeScript resolver's own hot-cache cost moves independently (offline
-// resolution of this fixture dropped from ~34s to ~3s in pnpm/pnpm#13504) and
-// a floor tracking that headroom would fail on every TypeScript perf win.
-// Compared on each target's fastest run: see `benchmark_target_min`.
-const PACQUET_PNPM_SPEEDUP_MIN: f64 = 1.25;
 const PNPR_SERVER_REGISTRY_ENV: &str = "PACQUET_BENCHMARK_PNPR_SERVER_REGISTRY";
 const PNPR_TARBALL_REWRITE_FROM_ENV: &str = "PACQUET_BENCHMARK_PNPR_TARBALL_REWRITE_FROM";
 const PNPR_BENCHMARK_USERNAME: &str = "pnpr-benchmark";
@@ -141,12 +136,6 @@ const PEER_HEAVY_VERSION: &str = "1.0.0";
 const LINKED_WORKSPACE_DEPTH: usize = 7;
 const LINKED_WORKSPACE_WIDTH: usize = 32;
 const LINKED_WORKSPACE_VERSION: &str = "1.0.0";
-const PNPM_BUNDLE_PATHS: [&str; 4] = [
-    "pnpm11/pnpm/dist/pnpm.mjs",
-    "pnpm11/pnpm/dist/pnpm.cjs",
-    "pnpm/dist/pnpm.mjs",
-    "pnpm/dist/pnpm.cjs",
-];
 
 #[derive(Debug)]
 pub struct WorkEnv {
@@ -162,8 +151,8 @@ pub struct RegistryEndpoints {
 
 #[derive(Debug, Clone, Copy)]
 enum BenchId<'a> {
-    PacquetRevision(&'a str),
     PnpmRevision(&'a str),
+    PacquetRevision(&'a str),
     PnprRevision(&'a str),
     Static(&'a str),
 }
@@ -171,8 +160,8 @@ enum BenchId<'a> {
 impl<'a> From<&'a TargetSpec> for BenchId<'a> {
     fn from(spec: &'a TargetSpec) -> Self {
         match spec.kind {
-            TargetKind::Pacquet => BenchId::PacquetRevision(&spec.rev),
             TargetKind::Pnpm => BenchId::PnpmRevision(&spec.rev),
+            TargetKind::Pacquet => BenchId::PacquetRevision(&spec.rev),
             TargetKind::Pnpr => BenchId::PnprRevision(&spec.rev),
         }
     }
@@ -191,7 +180,10 @@ impl BenchId<'_> {
     /// Whether this bench id runs the Rust pacquet client, either
     /// directly or through a pnpr server.
     fn is_pacquet_like(self) -> bool {
-        matches!(self, BenchId::PacquetRevision(_) | BenchId::PnprRevision(_))
+        matches!(
+            self,
+            BenchId::PnpmRevision(_) | BenchId::PacquetRevision(_) | BenchId::PnprRevision(_),
+        )
     }
 
     /// Whether this is the proxy-cache populator (untimed setup that
@@ -201,12 +193,14 @@ impl BenchId<'_> {
     }
 
     /// The revision this bench id targets, for the revision-keyed kinds
-    /// (`pacquet@<rev>` / `pnpr@<rev>`). `None` for static ids and pnpm
-    /// targets, which never route to a per-revision mock.
+    /// (`pnpm@<rev>` / `pnpr@<rev>`). `None` for static ids,
+    /// which never route to a per-revision mock.
     fn revision(&self) -> Option<&str> {
         match *self {
-            BenchId::PacquetRevision(rev) | BenchId::PnprRevision(rev) => Some(rev),
-            BenchId::PnpmRevision(_) | BenchId::Static(_) => None,
+            BenchId::PnpmRevision(rev)
+            | BenchId::PacquetRevision(rev)
+            | BenchId::PnprRevision(rev) => Some(rev),
+            BenchId::Static(_) => None,
         }
     }
 }
@@ -214,8 +208,8 @@ impl BenchId<'_> {
 impl fmt::Display for BenchId<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            BenchId::PacquetRevision(revision) => write!(f, "pacquet@{revision}"),
             BenchId::PnpmRevision(revision) => write!(f, "pnpm@{revision}"),
+            BenchId::PacquetRevision(revision) => write!(f, "pacquet@{revision}"),
             BenchId::PnprRevision(revision) => write!(f, "pnpr@{revision}"),
             BenchId::Static(name) => write!(f, "{name}"),
         }
@@ -245,13 +239,6 @@ impl WorkEnv {
         &self.options.build.repository
     }
 
-    /// Repository to fetch pnpm revisions from. Falls back to the
-    /// pacquet repo when the caller didn't override it, useful when
-    /// the same monorepo checkout contains both code bases.
-    fn pnpm_repository(&self) -> &'_ Path {
-        self.options.build.pnpm_repository.as_deref().unwrap_or_else(|| self.repository())
-    }
-
     fn bench_dir(&self, id: BenchId) -> PathBuf {
         self.root().join(id.to_string())
     }
@@ -273,51 +260,33 @@ impl WorkEnv {
     }
 
     fn bash_command(&self, id: BenchId) -> String {
-        // Hyperfine runs each command through a shell, so the script
-        // path needs to survive shell-tokenization.
+        // Hyperfine splits the command into words the way a shell does, so
+        // the script path needs to survive that.
         format!("bash {}", self.script_path(id).maybe_quote())
     }
 
     /// Shell command (with arguments) that runs the install for `id`,
-    /// embedded into the per-target `install.bash` script. The result
-    /// is intentionally `String` because pnpm targets prefix `node` in
-    /// front of a runtime-resolved bundle path.
+    /// embedded into the per-target `install.bash` script.
     ///
     /// The script `cd`s into the bench dir before exec-ing this, so
-    /// every path here is relative to the bench dir, that lets the
-    /// pnpm-target branch defer `pnpm.mjs` vs `pnpm.cjs` resolution
-    /// to script runtime (after `build()` has produced the bundle),
-    /// and also avoids embedding absolute paths that might contain
-    /// shell metacharacters from a user-supplied `--work-env`.
+    /// every path here is relative to the bench dir, avoiding
+    /// embedding absolute paths that might contain shell
+    /// metacharacters from a user-supplied `--work-env`.
     fn install_command(id: BenchId) -> String {
         match id {
             // A pnpr target runs the same pacquet client binary; the
             // pnpr server it talks to is started separately at benchmark
             // time and reached via the `PNPM_CONFIG_PNPR_SERVER` env var
             // that `install.bash` sources from `.pnpr-env`.
-            BenchId::PacquetRevision(_) | BenchId::PnprRevision(_) => {
+            BenchId::PnpmRevision(_) | BenchId::PacquetRevision(_) | BenchId::PnprRevision(_) => {
                 // Revisions disagree on the client bin name (`pnpm` on
                 // current checkouts, `pacquet` on older ones); resolve
                 // whichever this revision's build produced at script
-                // runtime, the same way the pnpm branch below resolves
-                // its bundle path.
+                // runtime.
                 let candidates =
                     ["./pacquet/target/release/pnpm", "./pacquet/target/release/pacquet"].join(" ");
                 format!(
                     r#""$(for f in {candidates}; do if [ -f "$f" ]; then echo "$f"; break; fi; done)""#,
-                )
-            }
-            BenchId::PnpmRevision(_) => {
-                // Take the first bundle that exists: `pnpm.mjs` over
-                // `pnpm.cjs`, and the `pnpm11/` layout (where the
-                // TypeScript CLI lives) over the pre-move root layout
-                // (still produced by revisions that predate the move,
-                // e.g. a `pnpm@v10` target).
-                let candidates = PNPM_BUNDLE_PATHS
-                    .map(|path| format!("./pnpm-source/{path}"))
-                    .join(" ");
-                format!(
-                    r#"node "$(for f in {candidates}; do if [ -f "$f" ]; then echo "$f"; break; fi; done)""#,
                 )
             }
             BenchId::Static(_) => "pnpm".to_string(),
@@ -512,6 +481,7 @@ impl WorkEnv {
         }
 
         self.options.hyperfine_options.append_to(&mut command);
+        command = command.with_arg("--metrics").with_arg("time");
 
         for id in self.benchmarked_ids() {
             command = command
@@ -520,13 +490,15 @@ impl WorkEnv {
                 .with_arg(self.bash_command(id));
         }
 
+        let export_path = self.root().join(HYPERFINE_EXPORT_JSON);
         command = command
             .with_arg("--export-json")
-            .with_arg(self.root().join("BENCHMARK_REPORT.json"))
+            .with_arg(&export_path)
             .with_arg("--export-markdown")
             .with_arg(self.root().join("BENCHMARK_REPORT.md"));
 
         executor("hyperfine")(&mut command);
+        write_benchmark_report(&export_path, &self.root().join(BENCHMARK_REPORT_JSON));
     }
 
     /// Trace every benchmarked install from the state a timed run starts

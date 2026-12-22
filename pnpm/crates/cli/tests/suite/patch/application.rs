@@ -49,19 +49,16 @@ fn rewrite_lockfile_patch_hash_segments(lockfile_path: &Path, patch_hash: &str, 
 const STALE_PATCH_HASH_SEGMENT: &str =
     "(patch_hash=0000000000000000000000000000000000000000000000000000000000000000)";
 
-/// TS: `patch package with exact version` (`patch.ts:24`).
 #[test]
 fn install_level_exact_version_patch_applies_with_frozen_reinstall() {
     assert_patch_install_scenario("is-positive@1.0.0", "is-positive@1.0.0.patch", "");
 }
 
-/// TS: `patch package with version range` (`patch.ts:120`).
 #[test]
 fn install_level_range_patch_applies_with_frozen_reinstall() {
     assert_patch_install_scenario("is-positive@1", "is-positive@1.patch", "");
 }
 
-/// TS: `patch package when scripts are ignored` (`patch.ts:297`).
 #[test]
 fn install_level_patch_applies_when_scripts_are_ignored() {
     assert_patch_install_scenario(
@@ -71,8 +68,7 @@ fn install_level_patch_applies_when_scripts_are_ignored() {
     );
 }
 
-/// TS: `patch package when the package is not in allowBuilds list`
-/// (`patch.ts:386`). An empty `allowBuilds` forbids every build, but a
+/// An empty `allowBuilds` forbids every build, but a
 /// patch is not a build; it still applies.
 #[test]
 fn install_level_patch_applies_when_the_package_is_not_in_allow_builds() {
@@ -326,8 +322,6 @@ fn wildcard_patch_applies_to_a_local_directory_on_fresh_and_frozen_install() {
     drop((root, mock_instance));
 }
 
-/// TS: `the patched package is updated if the patch is modified`
-/// (`patch.ts:269`).
 #[test]
 fn install_level_modified_patch_is_reapplied() {
     assert_modified_patch_is_reapplied("");
@@ -416,8 +410,7 @@ fn install_reads_patched_dependencies_written_by_pnpm_10() {
     drop((root, mock_instance));
 }
 
-/// TS: `patch package when the patched package has no dependencies and
-/// appears multiple times` (`patch.ts:475`). `is-not-positive` depends on
+/// `is-not-positive` depends on
 /// `is-positive@^3.1.0`, which the override pins back onto the patched
 /// `1.0.0`, so the patched package is reached twice yet resolves to a
 /// single snapshot.
@@ -638,29 +631,21 @@ fn hoisted_patch_reaches_every_workspace_projects_copy_exactly_once() {
     drop((root, mock_instance));
 }
 
-/// TS: `patch package should fail when the exact version patch fails to
-/// apply` (`patch.ts:508`).
 #[test]
 fn install_level_exact_version_patch_that_does_not_apply_fails() {
     assert_patch_apply_failure("is-positive@3.1.0");
 }
 
-/// TS: `patch package should fail when the version range patch fails to
-/// apply` (`patch.ts:530`).
 #[test]
 fn install_level_range_patch_that_does_not_apply_fails() {
     assert_patch_apply_failure("is-positive@>=3");
 }
 
-/// TS: `patch package should fail when the name-only range patch fails to
-/// apply` (`patch.ts:552`).
 #[test]
 fn install_level_name_only_patch_that_does_not_apply_fails() {
     assert_patch_apply_failure("is-positive");
 }
 
-/// TS: `patch package should fail when the patch file is missing`
-/// (`patch.ts:928`).
 #[test]
 fn install_level_missing_patch_file_fails() {
     let (root, workspace, npmrc_info) =
@@ -761,8 +746,6 @@ fn install_level_patch_that_drops_gypfile_false_and_its_binding_gyp_needs_no_app
     );
 }
 
-/// TS: `stale patch_hash depPaths are repaired when the patchedDependencies
-/// header is already up to date` (`deps-installer/test/install/patch.ts`).
 #[test]
 fn an_install_repairs_stale_patch_hash_dep_paths() {
     let (root, workspace, npmrc_info) =
@@ -785,9 +768,6 @@ fn an_install_repairs_stale_patch_hash_dep_paths() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `a lockfile whose patch_hash depPaths disagree with the
-/// patchedDependencies header is rejected with frozenLockfile`
-/// (`deps-installer/test/install/patch.ts`).
 #[test]
 fn a_frozen_install_rejects_stale_patch_hash_dep_paths() {
     let (root, workspace, npmrc_info) =

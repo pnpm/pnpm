@@ -1,8 +1,11 @@
 use super::pick_subgraph;
 use indexmap::IndexSet;
-use std::path::{
-    Path,
-    PathBuf,
+use std::{
+    borrow::Cow,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// A recursive depth-first walk that [`pick_subgraph`] is checked against.
@@ -32,21 +35,25 @@ fn node(path: &Path) -> usize {
 }
 
 fn pick(adjacency: &[Vec<usize>], roots: &[usize], include_root: bool) -> Vec<usize> {
-    let adj = |project: &Path| -> Option<Vec<PathBuf>> {
-        let children = &adjacency[node(project)];
-        (!children.is_empty()).then(|| {
+    let paths: Vec<PathBuf> = (0..adjacency.len()).map(path).collect();
+    let adj_paths: Vec<Vec<PathBuf>> = adjacency
+        .iter()
+        .map(|children| {
             children
                 .iter()
-                .map(|&child| path(child))
+                .map(|&child| paths[child].clone())
                 .collect()
         })
-    };
-    let roots: Vec<PathBuf> = roots
-        .iter()
-        .map(|&root| path(root))
         .collect();
+    let adj = |project: &Path| -> Option<&[PathBuf]> {
+        let children = &adj_paths[node(project)];
+        (!children.is_empty()).then_some(children.as_slice())
+    };
+    let roots = roots
+        .iter()
+        .map(|&root| Cow::Borrowed(paths[root].as_path()));
     let mut walked = IndexSet::new();
-    pick_subgraph(&adj, &roots, &mut walked, include_root);
+    pick_subgraph(&adj, roots, &mut walked, include_root);
     walked
         .iter()
         .map(|project| node(project))

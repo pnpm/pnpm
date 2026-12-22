@@ -277,6 +277,7 @@ fn bare_override_entry(
         || governing.target_pkg.bare_specifier.is_some()
         || governing.converge
         || governing.target_pkg.name != name
+        || governing.has_wildcard_target()
     {
         return None;
     }

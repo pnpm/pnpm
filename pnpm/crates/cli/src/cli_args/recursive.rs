@@ -17,7 +17,11 @@ pub(crate) use direct_dependencies::{
     direct_dependency_filter,
 };
 pub use execution_args::RecursiveExecutionArgs;
-pub(crate) use filter_graphs::overridden_project_dependencies;
+pub(crate) use filter_graphs::{
+    ManifestEdges,
+    manifest_edges,
+    overridden_project_dependencies,
+};
 pub use importer_selection::{
     selected_workspace_importer_ids,
     selectors_narrow_the_run,
@@ -30,6 +34,7 @@ pub use summary::{
     write_recursive_summary,
 };
 pub use unmatched::UnmatchedFilters;
+pub(crate) use unmatched::unmatched_filters;
 
 mod dependencies;
 mod execution_args;
@@ -92,7 +97,6 @@ use std::{
         PathBuf,
     },
 };
-use unmatched::unmatched_filters;
 
 /// `Cannot find package {resume_from}`: raised by both recursive `run`
 /// and recursive `exec` when `--resume-from` names a package that is not

@@ -110,8 +110,15 @@ fn is_symlink(path: &Path) -> bool {
     pnpm_fs::is_symlink(path)
 }
 
+/// The link's target in the lossy UTF-8 form that packed entry names use, so a
+/// link to a file whose name is not valid UTF-8 still resolves after
+/// extraction.
 fn read_symlink_target(path: &Path) -> io::Result<PathBuf> {
-    pnpm_fs::read_symlink_dir(path).map(|target| pnpm_fs::relative_link_target(path, target))
+    pnpm_fs::read_symlink_dir(path)
+        .map(|target| {
+            let target = pnpm_fs::relative_link_target(path, target);
+            PathBuf::from(target.to_string_lossy().into_owned())
+        })
 }
 
 /// Every entry the archive will carry, in npm-packlist's compression

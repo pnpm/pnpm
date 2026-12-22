@@ -9,20 +9,29 @@
 //! Upstream uses `@pnpm/crypto.object-hasher`'s `hashObject` (a
 //! sha256-base64 streamed through the `object-hash` npm package with
 //! `unorderedObjects: true`). Pacquet's implementation is functionally
-//! equivalent but format-divergent: stream the lockfile through
-//! `serde_json` with every map normalized to sorted key order, hash
-//! the bytes with sha256, output **hex** (not base64). Cross-stack
-//! cache hits are not expected (each stack reads its own records out
-//! of the shared JSONL) and the per-stack determinism is what the
-//! cache contract actually requires.
+//! equivalent but format-divergent: it hashes the lockfile's
+//! [canonical JSON](canonical_json) with sha256 and outputs **hex** (not
+//! base64). Cross-stack cache hits are not expected (each stack reads its
+//! own records out of the shared JSONL) and the per-stack determinism is
+//! what the cache contract actually requires.
 
-use std::io;
+use std::collections::{
+    BTreeMap,
+    HashSet,
+};
 
+use canonical_json::{
+    RootEntrySubstitute,
+    to_canonical_json,
+    write_canonical_json,
+};
 use pnpm_lockfile::Lockfile;
 use sha2::{
     Digest,
     Sha256,
 };
+
+mod canonical_json;
 
 /// Sha256 hex digest of the lockfile content.
 ///
@@ -33,34 +42,49 @@ use sha2::{
 #[must_use]
 #[expect(
     clippy::missing_panics_doc,
-    reason = "every map in a lockfile has string keys, and `HashWriter` never fails a write"
+    reason = "every map in a lockfile has string keys, and `Sha256` never fails a write"
 )]
 pub fn hash_lockfile(lockfile: &Lockfile) -> String {
-    let mut value = serde_json::to_value(lockfile)
-        .expect("Lockfile serializes; serde_json::Value supports all JSON-shape variants");
-    pnpm_lockfile::prune_time(&mut value);
-    value.sort_all_objects();
-    let mut hasher = HashWriter(Sha256::new());
-    serde_json::to_writer(&mut hasher, &value)
-        .expect("HashWriter is infallible; serde_json::to_writer cannot fail otherwise");
-    format!("{:x}", hasher.0.finalize())
+    let mut hasher = Sha256::new();
+    write_canonical_json(lockfile, pruned_time(lockfile), &mut hasher)
+        .expect("every map in a lockfile has string keys, and Sha256 never fails a write");
+    format!("{:x}", hasher.finalize())
 }
 
-/// `io::Write` adapter that feeds bytes into a [`Sha256`] as they
-/// arrive from `serde_json::to_writer`, so the full normalized JSON
-/// never materializes in memory. Mirrors upstream's streaming
-/// behavior, the lockfile can be megabytes for large monorepos.
-struct HashWriter(Sha256);
+/// The canonical JSON of the lockfile's `time:` map after pruning, which
+/// keeps only the importers' direct dependencies. `None` when there is
+/// nothing to prune.
+fn pruned_time(lockfile: &Lockfile) -> Option<RootEntrySubstitute> {
+    let time = lockfile.time
+        .as_ref()
+        .filter(|time| !time.is_empty())?;
+    let direct_dep_paths = direct_dep_paths(lockfile);
+    let retained: BTreeMap<&str, &String> = time
+        .iter()
+        .filter(|(dep_path, _)| direct_dep_paths.contains(*dep_path))
+        .map(|(dep_path, date)| (dep_path.as_str(), date))
+        .collect();
+    let json = to_canonical_json(&retained).expect("time keys are strings");
+    Some(RootEntrySubstitute { key: "time", json })
+}
 
-impl io::Write for HashWriter {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.0.update(buf);
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
+/// Every depPath the importers depend on directly, peer suffix stripped:
+/// the keys a `time:` entry is allowed to carry. The same set
+/// [`pnpm_lockfile::prune_time`] keeps on save, computed from the typed
+/// importers instead of a serialized document.
+fn direct_dep_paths(lockfile: &Lockfile) -> HashSet<String> {
+    lockfile.importers
+        .values()
+        .flat_map(|importer| {
+            [&importer.dependencies, &importer.dev_dependencies, &importer.optional_dependencies]
+                .into_iter()
+                .flatten()
+        })
+        .flat_map(|dependencies| dependencies.iter())
+        .filter_map(|(alias, dependency)| dependency.version.resolved_key(alias))
+        .map(|key| key.without_peer())
+        .map(|key| key.to_string())
+        .collect()
 }
 
 #[cfg(test)]

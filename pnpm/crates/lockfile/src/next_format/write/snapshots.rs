@@ -15,7 +15,6 @@ use super::{
     Explicit,
     children,
     importers::{
-        importer_dependencies,
         next_importer,
         non_empty,
     },
@@ -51,6 +50,7 @@ use std::collections::{
     HashSet,
 };
 
+mod mismatches;
 mod naming;
 
 /// One snapshot of the lockfile, split into the next format's maps.
@@ -380,79 +380,4 @@ impl<'a> Snapshots<'a> {
             });
         NextSections { importers, snapshots }
     }
-
-    /// Marks every reference that read back to another snapshot. Returns
-    /// whether it marked one that was not marked before.
-    pub(in crate::next_format) fn mark_mismatches(
-        &self,
-        lockfile: &Lockfile,
-        rebuilt: &read::Rebuilt<'_>,
-        explicit: &mut Explicit,
-    ) -> bool {
-        let mut marked = false;
-        for (key, name) in self.snapshot_mismatches(rebuilt) {
-            marked |= explicit.mark_snapshot_reference(key, name);
-        }
-        for (id, name) in importer_mismatches(lockfile, rebuilt) {
-            marked |= explicit.mark_importer_reference(id, name);
-        }
-        marked
-    }
-
-    fn snapshot_mismatches(&self, rebuilt: &read::Rebuilt<'_>) -> Vec<(&'a PackageKey, &PkgName)> {
-        self.by_package
-            .par_iter()
-            .flat_map_iter(|(package, snapshots)| {
-                snapshots
-                    .iter()
-                    .enumerate()
-                    .flat_map(move |(index, snapshot)| snapshot.mismatches(rebuilt, package, index))
-            })
-            .collect()
-    }
-}
-
-impl<'a> Snapshot<'a> {
-    /// The references of this snapshot that read back to another snapshot: all
-    /// its bindings when its own key read back wrong, and every child that
-    /// read back to another key.
-    fn mismatches<'v>(
-        &'v self,
-        rebuilt: &read::Rebuilt<'_>,
-        package: &PackageKey,
-        index: usize,
-    ) -> Vec<(&'a PackageKey, &'v PkgName)> {
-        let wrong_key = rebuilt.snapshot_key(package, index) != Some(self.key);
-        let bindings = self.binding_names().filter(|_| wrong_key);
-        let changed_children = children(self.entry)
-            .filter_map(|(alias, reference)| {
-                let expected = reference.resolve(alias)?;
-                (rebuilt.child_key(package, index, alias) != Some(&expected)).then_some(alias)
-            });
-        bindings
-            .chain(changed_children)
-            .map(|name| (self.key, name))
-            .collect()
-    }
-}
-
-/// The importer references that read back to another snapshot.
-fn importer_mismatches<'l>(
-    lockfile: &'l Lockfile,
-    rebuilt: &read::Rebuilt<'_>,
-) -> Vec<(&'l str, &'l PkgName)> {
-    lockfile.importers
-        .iter()
-        .flat_map(|(id, importer)| {
-            importer_dependencies(importer)
-                .filter(move |(alias, spec)| {
-                    spec.version
-                        .resolved_key(alias)
-                        .is_some_and(|expected| {
-                            rebuilt.importer_child_key(id, alias) != Some(&expected)
-                        })
-                })
-                .map(move |(alias, _)| (id.as_str(), alias))
-        })
-        .collect()
 }

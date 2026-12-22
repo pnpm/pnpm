@@ -232,13 +232,13 @@ where
     }
 
     /// Whether this run owes the [`post_install_prune`] pass over the
-    /// `minimumReleaseAgeExclude` / `trustPolicyExclude` lists. `add`,
-    /// `update` and `remove` run it themselves once their manifest edits
-    /// are persisted; the whole-workspace commands (`install`, `dedupe`)
-    /// have only this run to do it. It reads the lockfile back from disk,
-    /// so the gates of the branch-lockfile cleanup apply: a run that
-    /// leaves the lockfile untouched or only reports gives it nothing new
-    /// to see.
+    /// `minimumReleaseAgeExclude` / `trustPolicyExclude` lists and the
+    /// permission entries. `add`, `update` and `remove` run it
+    /// themselves once their manifest edits are persisted; the
+    /// whole-workspace commands (`install`, `dedupe`) have only this run
+    /// to do it. It reads the lockfile back from disk, so the gates of
+    /// the branch-lockfile cleanup apply: a run that leaves the lockfile
+    /// untouched or only reports gives it nothing new to see.
     fn prunes_workspace_excludes(&self, options: &InstallRunOptions<'_, '_>) -> bool {
         self.lockfile_policy.excludes == PolicyExcludes::Persist
             && matches!(self.execution.mutation, ProjectMutation::InstallWorkspace)
@@ -246,7 +246,8 @@ where
             && options.save.writes_lockfile()
             && !self.execution.dry_run
             && (self.context.config.minimum_release_age_exclude_prune
-                || self.context.config.trust_policy_exclude_prune)
+                || self.context.config.trust_policy_exclude_prune
+                || self.context.config.prunes_unused_permissions())
     }
 
     /// Separate what every phase reads from what one of them consumes.

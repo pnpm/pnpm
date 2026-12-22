@@ -73,17 +73,11 @@ pub(super) async fn maybe_upgrade_abbreviated_meta_for_release_age<Cache: Packag
     // The cached fetcher sends the abbreviated mirror's validators only when
     // it recorded the full document: an entity tag and a `Last-Modified` date
     // describe one representation.
-    let fetch_opts = FetchFullMetadataCachedOptions {
-        pnpr_format: super::serves_pnpr_format(ctx, opts.registry),
-        registry: opts.registry,
-        cache_dir: ctx.metadata.cache_dir,
-        full_metadata: false,
-        filter_metadata: false,
-        offline: false,
-        priority: pnpm_network::UNPRIORITIZED,
-        http: ctx.metadata.http,
-    };
-    match fetch_release_age_upgrade(&spec.name, &fetch_opts, !opts.request.dry_run).await {
+    let fetch_opts = upgrade_fetch_options(ctx, opts.registry);
+    let _write_guard =
+        (!opts.request.dry_run).then(|| ctx.metadata.fetch_locker.begin_mirror_write(cache_key));
+    let upgraded = fetch_release_age_upgrade(&spec.name, &fetch_opts, !opts.request.dry_run).await;
+    match upgraded {
         Ok(upgraded) => {
             let meta = Arc::new(upgraded);
             ctx.metadata.fetch_locker.mark_release_age_upgrade_checked(cache_key.to_owned(), &meta);
@@ -100,6 +94,22 @@ pub(super) async fn maybe_upgrade_abbreviated_meta_for_release_age<Cache: Packag
         // falls back to the warn-or-error gate
         // `minimum_release_age_ignore_missing_time` already governs.
         Err(_) => Ok(declined_upgrade(ctx, opts, cache_key, meta)),
+    }
+}
+
+fn upgrade_fetch_options<'ctx, Cache: PackageMetaCache>(
+    ctx: &PickPackageContext<'ctx, Cache>,
+    registry: &'ctx str,
+) -> FetchFullMetadataCachedOptions<'ctx> {
+    FetchFullMetadataCachedOptions {
+        pnpr_format: super::serves_pnpr_format(ctx, registry),
+        registry,
+        cache_dir: ctx.metadata.cache_dir,
+        full_metadata: false,
+        filter_metadata: false,
+        offline: false,
+        priority: pnpm_network::UNPRIORITIZED,
+        http: ctx.metadata.http,
     }
 }
 
@@ -194,10 +204,5 @@ pub(super) fn release_age_upgrade_limit(
     fetch_locker: &PackumentFetchLocker,
     cache_key: &str,
 ) -> Arc<Semaphore> {
-    Arc::clone(
-        fetch_locker.limits
-            .entry(format!("{cache_key}#release-age-upgrade"))
-            .or_insert_with(|| Arc::new(Semaphore::new(1)))
-            .value(),
-    )
+    fetch_locker.limit_for(&format!("{cache_key}#release-age-upgrade"))
 }

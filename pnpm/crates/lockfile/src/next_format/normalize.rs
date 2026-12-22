@@ -39,12 +39,14 @@ pub(super) fn normalize(lockfile: &Lockfile) -> Result<Lockfile, NextFormatError
     };
     let mut explicit = Explicit::for_normalization(lockfile);
     snapshots.mark_nested_bindings(&mut explicit);
+    let mut sections = snapshots.sections(lockfile, &explicit);
     for _ in 0..MAX_ROUNDS {
-        let sections = snapshots.sections(lockfile, &explicit);
         let Some(rebuilt) = read::Rebuilt::of(&sections, context) else {
             return Ok(lockfile.clone());
         };
-        if snapshots.mark_mismatches(lockfile, &rebuilt, &mut explicit) {
+        let dirty = snapshots.mark_mismatches(lockfile, &rebuilt, &mut explicit);
+        if !dirty.is_empty() {
+            snapshots.update_sections(&mut sections, lockfile, &explicit, &dirty);
             continue;
         }
         let rekeys = snapshots.rebuilt_keys(&rebuilt);

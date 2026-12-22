@@ -130,6 +130,7 @@ mod install_with_fresh_lockfile;
 mod link_manifest_link_deps;
 mod linked_peer_dependencies;
 mod lockfile_diff;
+mod lockfile_patched_deps;
 mod manifest_spec_bumps;
 mod minimum_release_age;
 mod optimistic_repeat_install;

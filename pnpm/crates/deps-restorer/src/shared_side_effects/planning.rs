@@ -336,7 +336,7 @@ pub(super) fn verified_persisted_diff<'a>(
             stored_remote_side_effects_are_verified(
                 diff,
                 candidate,
-                Some(plan.setup.store.channel()),
+                plan.setup.store.channel(),
                 &plan.setup.supported_tags,
                 &plan.setup.trusted_keys,
             )

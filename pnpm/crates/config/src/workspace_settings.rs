@@ -134,6 +134,7 @@ impl Config {
         }
         self.workspace_key_issues = settings.key_issues.clone();
         self.workspace_includes = settings.includes.take().map(Arc::new);
+        self.resolve_workspace_skills(&mut settings);
         self.record_workspace_permission_selectors(&settings);
         note_declared_registries(declared_registries, &settings);
         collect_explicit_settings(&mut self.explicit_settings, &settings);
@@ -146,6 +147,20 @@ impl Config {
             self.finish_project_workspace_settings::<Sys>(base_dir)?;
         }
         Ok(())
+    }
+
+    fn resolve_workspace_skills(&self, settings: &mut WorkspaceSettings) {
+        if settings.skills.is_some() && self.is_owned_by_config_dependency("skills") {
+            settings.restrict_config_dependency_skills();
+        }
+        let Some(skills) = &mut settings.skills else { return };
+        skills.gitignore = skills.gitignore.or(self.skills_gitignore);
+        // A personal directory choice wins unless the project opts out.
+        if let Some(global_dirs) = &self.skills_dirs
+            && !skills.dirs.as_ref().is_some_and(Vec::is_empty)
+        {
+            skills.dirs = Some(global_dirs.clone());
+        }
     }
 
     fn record_workspace_permission_selectors(&mut self, settings: &WorkspaceSettings) {
@@ -265,12 +280,9 @@ impl Config {
         // there is no shared lockfile, no sibling projects, and no
         // `pnpm-workspace.yaml` settings layer. Only the flag reaches
         // this far; see [`Config::ignore_workspace`].
-        let env_workspace_dir = pnpm_workspace::WORKSPACE_DIR_ENV_VARS
-            .iter()
-            .copied()
-            .map(Sys::var_os)
-            .find_map(|variable| variable.filter(|value| !value.is_empty()))
-            .map(PathBuf::from);
+        let env_workspace_dir = pnpm_workspace::workspace_dir_from_env(Sys::var_os, || {
+            Sys::vars_os().into_iter().map(|(name, _)| name)
+        });
         let workspace_yaml = if self.ignore_workspace {
             None
         } else if self.limits_workspace_to_pnpm_home() {

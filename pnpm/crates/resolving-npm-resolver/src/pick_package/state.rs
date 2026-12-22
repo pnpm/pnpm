@@ -14,6 +14,7 @@ use crate::{
         ABBREVIATED_META_DIR,
         FULL_FILTERED_META_DIR,
         FULL_META_DIR,
+        MirrorProbe,
         PNPR_META_DIR,
         get_pkg_mirror_path,
         scoped_meta_dir,
@@ -175,6 +176,7 @@ impl<'a> PickState<'a> {
         ctx: &PickPackageContext<'_, Cache>,
         spec: &RegistryPackageSpec,
         opts: &PickPackageOptions<'_>,
+        mirror_probe: &mut MirrorProbe,
     ) -> Result<Option<PickPackageResult>, PickPackageError> {
         if !self.cache_use.memory {
             return Ok(None);
@@ -182,7 +184,7 @@ impl<'a> PickState<'a> {
         let Some(cached) = ctx.metadata.meta_cache.get(&self.cache_key) else {
             return Ok(None);
         };
-        handle_cache_hit(ctx, self, spec, opts, cached).await
+        handle_cache_hit(ctx, self, spec, opts, cached, mirror_probe).await
     }
 
     /// Run the release-age upgrade check over a packument, persisting and

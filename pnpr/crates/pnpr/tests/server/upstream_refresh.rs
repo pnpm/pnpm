@@ -299,7 +299,7 @@ async fn backfill_cached_tarball(cached_bytes: &[u8], downloads: usize) {
     let doc = super::integrity_backfill::wait_for_pins(tmp.path(), 1).await;
     assert_eq!(doc["versions"]["1.0.0"]["dist"]["integrity"], super::sha512_integrity(bytes));
     tokio::time::timeout(Duration::from_secs(10), async {
-        while tokio::fs::read(&cache).await.unwrap().as_slice() != bytes {
+        while tokio::fs::read(&cache).await.unwrap() != bytes {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
@@ -448,11 +448,12 @@ async fn version_downloads_refresh_metadata_before_serving_cached_bytes() {
 
 #[tokio::test]
 async fn cold_downloads_wait_for_missing_integrity() {
-    for (route, integrity) in [
-        ("/npm/foo/-/foo-1.0.0.tgz", None),
-        ("/npm/foo@1.0.0", None),
-        ("/npm/foo/-/foo-1.0.0.tgz", Some("")),
-        ("/npm/foo@1.0.0", Some("")),
+    for (route, integrity, immutable) in [
+        ("/npm/foo/-/foo-1.0.0.tgz", None, false),
+        ("/npm/foo@1.0.0", None, false),
+        ("/npm/foo@1.0.0", None, true),
+        ("/npm/foo/-/foo-1.0.0.tgz", Some(""), false),
+        ("/npm/foo@1.0.0", Some(""), false),
     ] {
         let mut upstream = mockito::Server::new_async().await;
         let bytes = b"archive requiring a pin";
@@ -494,7 +495,21 @@ async fn cold_downloads_wait_for_missing_integrity() {
             .create_async()
             .await;
         let tmp = TempDir::new().unwrap();
-        let app = router(config_for(&upstream.url(), tmp.path().to_path_buf()));
+        let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
+        config.routing.upstreams.get_mut("npmjs").unwrap().caching.immutable_tarballs = immutable;
+        let app = router(config);
+        if immutable {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::get("/npm/foo")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+        }
         let request = tokio::spawn(
             app.oneshot(
                 Request::get(route)

@@ -495,7 +495,10 @@ impl TreeCtx {
     ///
     /// Panics where [`Self::with_manifest_hook`] does.
     #[must_use]
-    pub fn with_read_package_log(mut self, read_package_log: Option<pnpm_hooks::LogFn>) -> Self {
+    pub fn with_read_package_log(
+        mut self,
+        read_package_log: Option<pnpm_hooks::HookLogFn>,
+    ) -> Self {
         Arc::get_mut(&mut self.workspace)
             .expect(
                 "with_read_package_log called after the workspace ctx was shared via Arc::clone",

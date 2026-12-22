@@ -6,7 +6,7 @@ use super::{
     SyncAgentSkills,
     discovery::MAX_SKILL_DIR_DEPTH,
     gitignore::{
-        check_gitignores_writable,
+        GitignoreBlock,
         update_gitignores,
     },
     targets::STANDARD_AGENT_DIRS,
@@ -44,7 +44,8 @@ pub(super) fn reconcile_links(
     }
     ensure_unoccupied(target_root, input.linked, &to_write, input.config.virtual_store_dir())?;
     let affected = || input.linked.iter().chain(desired.keys());
-    check_gitignores_writable(target_root, affected())?;
+    let gitignore_block = GitignoreBlock::of(input.config);
+    gitignore_block.check_writable(target_root, affected())?;
     let keep = desired
         .keys()
         .chain(other_links)
@@ -53,7 +54,7 @@ pub(super) fn reconcile_links(
     prune(target_root, input.linked, &keep)?;
     let created = absent_entries(target_root, &to_write);
     materialize(target_root, &to_write)
-        .and_then(|()| update_gitignores(target_root, affected(), &keep))
+        .and_then(|()| gitignore_block.sync(target_root, affected(), &keep))
         .inspect_err(|_| remove_created_links(target_root, &created))
 }
 
@@ -131,6 +132,15 @@ pub(super) fn canonical_recorded_entry(root: &Path, entry: &str) -> Option<Strin
     let path = Path::new(entry);
     let root = dunce::canonicalize(root).ok()?;
     let parent = dunce::canonicalize(root.join(path.parent()?)).ok()?;
+    // Older inventories can name a non-UTF-8 directory through a UTF-8 alias.
+    if parent
+        .strip_prefix(&root)
+        .ok()?
+        .to_str()
+        .is_none()
+    {
+        return Some(entry.to_owned());
+    }
     super::recorded_path(&root, &parent.join(path.file_name()?))
 }
 
@@ -276,8 +286,7 @@ pub(super) fn materialize(
 }
 
 /// Whether `path` holds something pnpm must not replace. pnpm replaces only
-/// a link: one it recorded, one that already resolves to `target`, one that
-/// resolves to nothing, as a link into a removed `node_modules` does, or one
+/// a link: one it recorded, one that already resolves to `target`, or one
 /// that resolves to the same skill of another copy of the package in
 /// `virtual_store_dir`, such as a peer variant that has left the lockfile.
 pub(super) fn is_occupied(
@@ -292,7 +301,6 @@ pub(super) fn is_occupied(
     let replaceable = pnpm_fs::is_symlink_or_junction(path).unwrap_or(false)
         && (recorded
             || links_to(path, target)
-            || fs::metadata(path).is_err()
             || links_to_same_skill_in(path, target, virtual_store_dir));
     !replaceable
 }

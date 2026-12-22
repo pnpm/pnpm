@@ -199,9 +199,11 @@ tools:
     mirror: https://mirror.example.com/python-build-standalone/releases
   rust:
     mirror: https://mirror.example.com/rust
+  github:
+    mirror: https://pnpr.example.com/files/~releases
 ```
 
-`mirror` supplies the base URL for the tool's own download layout. Only `node`, `bun`, `python`, and `rust` are accepted. A Rust mirror serves the layout of `https://static.rust-lang.org`, as `RUSTUP_DIST_SERVER` does for rustup. Only Node.js supports `channels`: a channel entry overrides the mirror for that release channel, and other channels use `mirror`.
+`mirror` supplies the base URL for the tool's own download layout. Only `node`, `bun`, `python`, `rust`, and `github` are accepted. A Rust mirror serves the layout of `https://static.rust-lang.org`, as `RUSTUP_DIST_SERVER` does for rustup. Only Node.js supports `channels`: a channel entry overrides the mirror for that release channel, and other channels use `mirror`.
 
 For Node.js, `mirror` has the release channel appended to it. For example, `mirror: https://mirror.example.com/node/download` uses `https://mirror.example.com/node/download/release/` for stable releases. A `channels` entry is the complete base URL for that channel. To use a mirror whose stable releases are under `/node/`, configure `channels.release`:
 
@@ -213,6 +215,8 @@ tools:
       rc: https://npmmirror.com/mirrors/node-rc/
       nightly: https://npmmirror.com/mirrors/node-nightly/
 ```
+
+`github.mirror` is where pnpm reads GitHub releases for [`gh-release:` and `aqua:` tools](../tools.md#tools-from-github-releases). It is a pnpr [GitHub release mirror](/pnpr/file-mirrors#github-releases). pnpm reads the API, release downloads from `https://github.com`, and the aqua registry through it. The mirror receives the credential configured for its URL. `pnpm-lock.yaml` still records each download's `https://github.com` URL, so a lockfile works with and without the mirror.
 
 `pnpm pack-app` downloads its embedded Node.js through `tools.node`. The legacy `node-mirror:<channel>` setting continues to work as a channel mirror.
 

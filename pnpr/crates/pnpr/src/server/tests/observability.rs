@@ -197,6 +197,17 @@ fn a_router_built_in_code_refuses_a_short_metrics_token() {
     assert!(err.to_string().contains("metrics.token"), "{err}");
 }
 
+#[test]
+fn a_router_built_in_code_refuses_a_short_scim_token() {
+    let tmp = TempDir::new().unwrap();
+    let mut config = config_with_metrics(&tmp, None);
+    config.identity.auth.scim = Some(pnpr_config::ScimConfig { token: "short".into() });
+    let auth = AuthState::in_memory_with_max_users(config.identity.auth.users.max_users);
+    let err =
+        crate::server::try_router_with_auth(config, auth).expect_err("a short token must fail");
+    assert!(err.to_string().contains("auth.scim.token"), "{err}");
+}
+
 #[tokio::test]
 async fn a_metrics_listener_without_a_token_serves_any_scraper() {
     let tmp = TempDir::new().unwrap();

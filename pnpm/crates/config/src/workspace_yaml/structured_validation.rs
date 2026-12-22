@@ -49,10 +49,8 @@ pub fn validate_structured_setting(
             require_object(value)?;
             parse_yaml_setting::<MachineSettings>(camel_key, value).map(|_| ())
         }
-        "nodePackageMap" => {
-            reject_unknown_fields(value, &["mode", "type"])?;
-            parse_workspace_yaml_setting(camel_key, value, target).map(|_| ())
-        }
+        "skills" => validate_fields(camel_key, value, target, &["dirs", "gitignore"]),
+        "nodePackageMap" => validate_fields(camel_key, value, target, &["mode", "type"]),
         "sideEffectsCache" => {
             if value.is_object() {
                 reject_unknown_fields(value, &["read", "write", "remote", "exclude", "key"])?;
@@ -92,6 +90,27 @@ pub fn validate_nested_setting(
     parse_workspace_yaml_setting(key, section, target).map(|_| ())
 }
 
+/// The one-item list form of a plain `config set` value, when the loader
+/// refuses `value` for `camel_key` and reads the list. `true` and `false`
+/// count as plain values, since `config set` reads them as booleans.
+#[must_use]
+pub fn list_form_of_plain_value(
+    camel_key: &str,
+    value: &Value,
+    target: YamlConfigTarget,
+) -> Option<Value> {
+    let text = match value {
+        Value::String(text) => text.clone(),
+        Value::Bool(flag) => flag.to_string(),
+        _ => return None,
+    };
+    if validate_nested_setting(camel_key, value, target).is_ok() {
+        return None;
+    }
+    let list = Value::Array(vec![Value::String(text)]);
+    validate_nested_setting(camel_key, &list, target).is_ok().then_some(list)
+}
+
 fn validate_concurrency_groups(value: &Value, target: YamlConfigTarget) -> Result<(), String> {
     require_object(value)?;
     let settings = parse_workspace_yaml_setting("concurrencyGroups", value, target)?;
@@ -116,7 +135,17 @@ fn validate_global_packages(value: &Value) -> Result<(), String> {
 }
 
 fn require_object(value: &Value) -> Result<&Map<String, Value>, String> {
-    value.as_object().ok_or_else(|| "expected a JSON object".to_string())
+    value.as_object().ok_or_else(|| "expected a JSON object, passed with --json".to_string())
+}
+
+fn validate_fields(
+    key: &str,
+    value: &Value,
+    target: YamlConfigTarget,
+    fields: &[&str],
+) -> Result<(), String> {
+    reject_unknown_fields(value, fields)?;
+    parse_workspace_yaml_setting(key, value, target).map(|_| ())
 }
 
 fn reject_unknown_fields(value: &Value, allowed_fields: &[&str]) -> Result<(), String> {

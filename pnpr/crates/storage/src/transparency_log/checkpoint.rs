@@ -48,11 +48,12 @@ impl Storage {
     }
 
     /// Sign and write a checkpoint of `tree_head`, verifying first that any
-    /// stored checkpoint is an exact prefix of `tree_head`.
+    /// stored checkpoint is an exact prefix of `tree_head`. A stored
+    /// checkpoint at `prior_head`, which `tree_head` extends, needs no proof.
     pub(super) async fn publish_checkpoint(
         &self,
         log: &LogId,
-        prior_head: Option<&TreeHead>,
+        prior_head: &TreeHead,
         tree_head: &TreeHead,
         signer: &NoteSigner,
     ) -> Result<CheckpointStatus> {
@@ -71,7 +72,7 @@ impl Storage {
         &self,
         log: &LogId,
         current: Option<&StoredCheckpoint>,
-        prior_head: Option<&TreeHead>,
+        prior_head: &TreeHead,
         tree_head: &TreeHead,
         signer: &NoteSigner,
     ) -> Result<Option<CheckpointStatus>> {
@@ -92,10 +93,9 @@ impl Storage {
             }
             return Ok(Some(CheckpointStatus::Published(Some(stored.clone()))));
         }
-        if prior_head.is_none_or(|prior| {
-            prior.size != stored.tree_head.size
-                || prior.hash != stored.tree_head.hash
-        }) {
+        if prior_head.size != stored.tree_head.size
+            || prior_head.hash != stored.tree_head.hash
+        {
             self.verify_checkpoint_consistency(log, &stored.tree_head, tree_head).await?;
         }
         Ok(None)
@@ -107,7 +107,7 @@ impl Storage {
         &self,
         log: &LogId,
         mut current: Option<StoredCheckpoint>,
-        prior_head: Option<&TreeHead>,
+        prior_head: &TreeHead,
         tree_head: &TreeHead,
         signer: &NoteSigner,
         note: &[u8],

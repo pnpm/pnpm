@@ -767,10 +767,22 @@ fn nested_catalog_options_need_their_own_delegations() {
 }
 
 #[test]
-fn the_override_policy_is_named_by_its_nested_selector() {
+fn a_delegated_rule_map_permits_its_nested_unused_policy() {
+    for map in ["overrides", "permissions"] {
+        let fragment = format!("{map}: {{rules: {{}}, unused: ignore}}\n");
+        let dir = workspace(&[
+            ("pnpm-workspace.yaml", &format!("include:\n  ./policy.yaml: [{map}]\n")),
+            ("policy.yaml", &fragment),
+        ]);
+        assert_eq!(merged(dir.path())[map]["unused"].as_str(), Some("ignore"), "{map}");
+    }
+}
+
+#[test]
+fn a_legacy_policy_spelling_needs_its_own_delegation() {
     let dir = workspace(&[
         ("pnpm-workspace.yaml", "include:\n  ./policy.yaml: [overrides]\n"),
-        ("policy.yaml", "overrides: {rules: {example: '1'}, unused: ignore}\n"),
+        ("policy.yaml", "overrides: {example: '1'}\nwarnUnusedOverrides: false\n"),
     ]);
     assert!(
         matches!(load(dir.path()), Err(IncludeError::SettingNotDelegated {setting, ..}) if setting == "overrides.unused"),
@@ -781,12 +793,23 @@ fn the_override_policy_is_named_by_its_nested_selector() {
             format!("include:\n  ./policy.yaml: [overrides, {selector}]\n"),
         )
         .unwrap();
-        assert_eq!(
-            merged(dir.path())["overrides"]["unused"].as_str(),
-            Some("ignore"),
-            "{selector}",
-        );
+        assert_eq!(merged(dir.path())["warnUnusedOverrides"].as_bool(), Some(false), "{selector}");
     }
+}
+
+#[test]
+fn a_nested_unused_policy_the_root_also_sets_is_a_duplicate() {
+    let error = load_error(&[
+        (
+            "pnpm-workspace.yaml",
+            "include:\n  ./policy.yaml: [overrides]\nwarnUnusedOverrides: false\n",
+        ),
+        ("policy.yaml", "overrides: {rules: {example: '1'}, unused: ignore}\n"),
+    ]);
+    assert!(
+        matches!(&error, IncludeError::DuplicateSetting {setting, ..} if setting == "overrides.unused"),
+        "{error:?}",
+    );
 }
 
 #[test]
@@ -816,4 +839,418 @@ fn relative_specifiers_in_nested_maps_are_relative_to_their_source() {
     let settings = merged(dir.path());
     assert_eq!(settings["catalog"]["entries"]["example"].as_str(), Some("file:config/pkg"));
     assert_eq!(settings["overrides"]["rules"]["example"].as_str(), Some("link:config/pkg"));
+}
+
+#[test]
+fn package_patched_dependencies_are_rebased_and_merged() {
+    let dir = workspace(&[
+        (
+            "pnpm-workspace.yaml",
+            concat!(
+                "configDependencies:\n  '@pnpm/sec': 1.0.0\n",
+                "include:\n  '@pnpm/sec': [patchedDependencies, patchedDependencies.unused]\n",
+                "patchedDependencies:\n  'my-pkg@1.0.0': ./patches/my-pkg.patch\n  'foo@1.0.0': ./patches/user-foo.patch\n",
+            ),
+        ),
+        (
+            "node_modules/.pnpm-config/@pnpm/sec/package.json",
+            r#"{"pnpm":{"config":"./config.yaml"}}"#,
+        ),
+        (
+            "node_modules/.pnpm-config/@pnpm/sec/config.yaml",
+            concat!(
+                "patchedDependencies:\n",
+                "  unused: ignore\n",
+                "  rules:\n",
+                "    'foo@1.0.0': ./patches/foo.patch\n",
+                "    'bar@2.0.0':\n",
+                "      path: ./patches/bar.patch\n",
+                "      fixes:\n",
+                "        - GHSA-1111-2222-3333\n",
+            ),
+        ),
+        ("node_modules/.pnpm-config/@pnpm/sec/patches/foo.patch", "diff"),
+        ("node_modules/.pnpm-config/@pnpm/sec/patches/bar.patch", "diff"),
+    ]);
+    let settings = merged(dir.path());
+    assert_eq!(
+        settings["patchedDependencies"]["my-pkg@1.0.0"].as_str(),
+        Some("./patches/my-pkg.patch"),
+    );
+    assert_eq!(
+        settings["patchedDependencies"]["foo@1.0.0"].as_str(),
+        Some("./patches/user-foo.patch"),
+    );
+    assert_eq!(
+        settings["patchedDependencies"]["bar@2.0.0"]["path"].as_str(),
+        Some("node_modules/.pnpm-config/@pnpm/sec/patches/bar.patch"),
+    );
+    assert_eq!(settings["patchedDependencies"]["bar@2.0.0"]["unused"].as_str(), Some("ignore"));
+}
+
+#[test]
+fn delegating_patched_dependencies_to_a_package_covers_its_unused_policy() {
+    let dir = workspace(&[
+        (
+            "pnpm-workspace.yaml",
+            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [patchedDependencies]\n",
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            "patchedDependencies:\n  unused: ignore\n  rules:\n    'a@1.0.0': ./a.patch\n",
+        ),
+        ("node_modules/.pnpm-config/policy/a.patch", "diff"),
+    ]);
+    let settings = merged(dir.path());
+    assert_eq!(settings["patchedDependencies"]["a@1.0.0"]["unused"].as_str(), Some("ignore"));
+}
+
+#[test]
+fn a_package_delegated_overrides_needs_the_policy_delegated_to_set_it() {
+    let files = |delegation: &str| {
+        workspace(&[
+            (
+                "pnpm-workspace.yaml",
+                &format!(
+                    "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [{delegation}]\n",
+                ),
+            ),
+            (
+                "node_modules/.pnpm-config/policy/package.json",
+                r#"{"pnpm":{"config":"./config.yaml"}}"#,
+            ),
+            (
+                "node_modules/.pnpm-config/policy/config.yaml",
+                "overrides: {rules: {example: '1'}, unused: ignore}\n",
+            ),
+        ])
+    };
+    assert!(matches!(
+        load(files("overrides").path()),
+        Err(IncludeError::SettingNotDelegated { setting, .. }) if setting == "overrides.unused",
+    ));
+    let doc = load(files("overrides, overrides.unused").path()).expect("load");
+    assert_eq!(local_owner(&doc, &setting("overrides.unused")).as_deref(), Some("policy"));
+}
+
+#[test]
+fn a_package_delegated_patched_dependencies_cannot_set_allow_unused_patches() {
+    let error = load_error(&[
+        (
+            "pnpm-workspace.yaml",
+            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [patchedDependencies]\n",
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        ("node_modules/.pnpm-config/policy/config.yaml", "allowUnusedPatches: true\n"),
+    ]);
+    assert!(
+        matches!(&error, IncludeError::SettingNotDelegated { setting, .. } if setting == "patchedDependencies.unused"),
+        "{error:?}",
+    );
+}
+
+#[test]
+fn delegating_patched_dependencies_to_a_local_file_does_not_cover_its_unused_policy() {
+    let error = load_error(&[
+        ("pnpm-workspace.yaml", "include:\n  ./patches.yaml: [patchedDependencies]\n"),
+        (
+            "patches.yaml",
+            "patchedDependencies:\n  unused: ignore\n  rules:\n    'a@1.0.0': ./a.patch\n",
+        ),
+    ]);
+    assert!(
+        matches!(&error, IncludeError::SettingNotDelegated { setting, .. } if setting == "patchedDependencies.unused"),
+        "{error:?}",
+    );
+}
+
+#[test]
+fn package_patch_path_escaping_package_is_rejected() {
+    let error = load_error(&[
+        (
+            "pnpm-workspace.yaml",
+            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [patchedDependencies]\n",
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            "patchedDependencies:\n  'foo@1.0.0': ../outside.patch\n",
+        ),
+        ("node_modules/.pnpm-config/outside.patch", "diff"),
+    ]);
+    assert!(matches!(error, IncludeError::InvalidPackageEntry { .. }), "{error:?}");
+}
+
+#[test]
+fn legacy_allow_unused_patches_shares_owner_with_patched_dependencies_unused() {
+    let error = load_error(&[
+        (
+            "pnpm-workspace.yaml",
+            "include:\n  ./policy.yaml: [patchedDependencies.unused]\nallowUnusedPatches: true\n",
+        ),
+        ("policy.yaml", ""),
+    ]);
+    assert!(
+        matches!(&error, IncludeError::DuplicateSetting { setting, .. } if setting == "patchedDependencies.unused"),
+        "{error:?}",
+    );
+}
+
+#[test]
+fn package_patch_tilde_prefixed_filename_is_rebased() {
+    let dir = workspace(&[
+        (
+            "pnpm-workspace.yaml",
+            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [patchedDependencies]\n",
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            "patchedDependencies:\n  'foo@1.0.0': ./~foo.patch\n",
+        ),
+        ("node_modules/.pnpm-config/policy/~foo.patch", "diff"),
+    ]);
+    let settings = merged(dir.path());
+    assert_eq!(
+        settings["patchedDependencies"]["foo@1.0.0"].as_str(),
+        Some("./node_modules/.pnpm-config/policy/~foo.patch"),
+    );
+}
+
+#[test]
+fn package_patch_merge_preserves_flat_entries_named_unused_and_rules() {
+    let dir = workspace(&[
+        (
+            "pnpm-workspace.yaml",
+            concat!(
+                "configDependencies:\n  policy: 1.0.0\n",
+                "include:\n  policy: [patchedDependencies]\n",
+                "patchedDependencies:\n",
+                "  unused: ./patches/unused.patch\n",
+                "  rules:\n",
+                "    path: ./patches/rules.patch\n",
+                "    fixes:\n",
+                "      - GHSA-9999-0000-1111\n",
+            ),
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            "patchedDependencies:\n  'foo@1.0.0': ./patches/foo.patch\n",
+        ),
+        ("node_modules/.pnpm-config/policy/patches/foo.patch", "diff"),
+    ]);
+    let settings = merged(dir.path());
+    assert_eq!(settings["patchedDependencies"]["unused"].as_str(), Some("./patches/unused.patch"));
+    assert_eq!(
+        settings["patchedDependencies"]["rules"]["path"].as_str(),
+        Some("./patches/rules.patch"),
+    );
+    assert_eq!(
+        settings["patchedDependencies"]["foo@1.0.0"].as_str(),
+        Some("node_modules/.pnpm-config/policy/patches/foo.patch"),
+    );
+}
+
+#[test]
+fn package_patch_rejects_outside_sibling_of_detailed_entry_named_rules() {
+    let error = load_error(&[
+        (
+            "pnpm-workspace.yaml",
+            concat!(
+                "configDependencies:\n  policy: 1.0.0\n",
+                "include:\n  policy: [patchedDependencies]\n",
+                "patchedDependencies:\n  'local@1.0.0': ./patches/local.patch\n",
+            ),
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            concat!(
+                "patchedDependencies:\n",
+                "  rules:\n",
+                "    path: ./patches/rules.patch\n",
+                "  'foo@1.0.0': ../outside.patch\n",
+            ),
+        ),
+        ("node_modules/.pnpm-config/policy/patches/rules.patch", "diff"),
+        ("node_modules/.pnpm-config/outside.patch", "diff"),
+    ]);
+    assert!(matches!(error, IncludeError::InvalidPackageEntry { .. }), "{error:?}");
+}
+
+#[test]
+fn package_patch_rejects_outside_string_under_rules_named_fixes() {
+    let error = load_error(&[
+        (
+            "pnpm-workspace.yaml",
+            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [patchedDependencies]\n",
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            concat!(
+                "patchedDependencies:\n",
+                "  rules:\n",
+                "    path: ./patches/inside.patch\n",
+                "    fixes: ../outside.patch\n",
+            ),
+        ),
+        ("node_modules/.pnpm-config/policy/patches/inside.patch", "diff"),
+        ("node_modules/.pnpm-config/outside.patch", "diff"),
+    ]);
+    assert!(matches!(error, IncludeError::InvalidPackageEntry { .. }), "{error:?}");
+}
+
+#[test]
+fn package_patch_section_with_null_unused_validates_and_rebases_rules() {
+    let dir = workspace(&[
+        (
+            "pnpm-workspace.yaml",
+            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [patchedDependencies]\n",
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            "patchedDependencies:\n  unused: null\n  rules:\n    'foo@1.0.0': ./patches/foo.patch\n",
+        ),
+        ("node_modules/.pnpm-config/policy/patches/foo.patch", "diff"),
+    ]);
+    let settings = merged(dir.path());
+    assert_eq!(
+        settings["patchedDependencies"]["foo@1.0.0"].as_str(),
+        Some("node_modules/.pnpm-config/policy/patches/foo.patch"),
+    );
+
+    let escaping = load_error(&[
+        (
+            "pnpm-workspace.yaml",
+            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [patchedDependencies]\n",
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            "patchedDependencies:\n  unused: null\n  rules:\n    'foo@1.0.0': ../outside.patch\n",
+        ),
+        ("node_modules/.pnpm-config/outside.patch", "diff"),
+    ]);
+    assert!(matches!(escaping, IncludeError::InvalidPackageEntry { .. }), "{escaping:?}");
+}
+
+#[test]
+fn package_patch_unused_policy_does_not_leak_to_second_package_and_local_owner_is_preserved() {
+    let dir = workspace(&[
+        (
+            "pnpm-workspace.yaml",
+            concat!(
+                "configDependencies:\n  pkg-a: 1.0.0\n  pkg-b: 1.0.0\n",
+                "include:\n  pkg-a: [patchedDependencies, patchedDependencies.unused]\n",
+                "  pkg-b: [patchedDependencies]\n",
+            ),
+        ),
+        ("node_modules/.pnpm-config/pkg-a/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/pkg-a/config.yaml",
+            "patchedDependencies:\n  unused: ignore\n  rules:\n    'a@1.0.0': ./a.patch\n",
+        ),
+        ("node_modules/.pnpm-config/pkg-a/a.patch", "diff"),
+        ("node_modules/.pnpm-config/pkg-b/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/pkg-b/config.yaml",
+            "patchedDependencies:\n  'b@1.0.0': ./b.patch\n",
+        ),
+        ("node_modules/.pnpm-config/pkg-b/b.patch", "diff"),
+    ]);
+    let settings = merged(dir.path());
+    assert!(settings["patchedDependencies"].get("unused").is_none());
+    assert_eq!(settings["patchedDependencies"]["a@1.0.0"]["unused"].as_str(), Some("ignore"));
+    assert_eq!(
+        settings["patchedDependencies"]["b@1.0.0"].as_str(),
+        Some("node_modules/.pnpm-config/pkg-b/b.patch"),
+    );
+
+    let local_dir = workspace(&[
+        (
+            "pnpm-workspace.yaml",
+            concat!(
+                "configDependencies:\n  pkg-a: 1.0.0\n",
+                "include:\n  pkg-a: [patchedDependencies]\n  ./patches.yaml: '*'\n",
+            ),
+        ),
+        ("patches.yaml", "patchedDependencies:\n  'local@1.0.0': ./local.patch\n"),
+        ("node_modules/.pnpm-config/pkg-a/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/pkg-a/config.yaml",
+            "patchedDependencies:\n  'a@1.0.0': ./a.patch\n",
+        ),
+        ("node_modules/.pnpm-config/pkg-a/a.patch", "diff"),
+    ]);
+    let doc = load(local_dir.path()).expect("load");
+    assert_eq!(
+        local_owner(&doc, &setting("patchedDependencies")).as_deref(),
+        Some("./patches.yaml"),
+    );
+}
+
+#[test]
+fn package_patch_merge_handles_null_unused_null_root_and_rules_map_edge_cases() {
+    let dir = workspace(&[
+        (
+            "pnpm-workspace.yaml",
+            concat!(
+                "patchedDependencies: null\n",
+                "configDependencies:\n  policy: 1.0.0\n",
+                "include:\n  policy: [patchedDependencies, patchedDependencies.unused]\n",
+            ),
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            concat!(
+                "patchedDependencies:\n  unused: ignore\n  rules:\n",
+                "    'a@1.0.0':\n      path: ./a.patch\n      unused: null\n",
+            ),
+        ),
+        ("node_modules/.pnpm-config/policy/a.patch", "diff"),
+    ]);
+    let settings = merged(dir.path());
+    assert_eq!(settings["patchedDependencies"]["a@1.0.0"]["unused"].as_str(), Some("ignore"));
+    assert_eq!(
+        settings["patchedDependencies"]["a@1.0.0"]["path"].as_str(),
+        Some("node_modules/.pnpm-config/policy/a.patch"),
+    );
+
+    let escaping = load_error(&[
+        (
+            "pnpm-workspace.yaml",
+            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [patchedDependencies]\n",
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            "patchedDependencies:\n  rules:\n    path: ./inside.patch\n    unused: ../outside.patch\n",
+        ),
+        ("node_modules/.pnpm-config/policy/inside.patch", "diff"),
+        ("node_modules/.pnpm-config/outside.patch", "diff"),
+    ]);
+    assert!(matches!(escaping, IncludeError::InvalidPackageEntry { .. }), "{escaping:?}");
+
+    let flat_rules_pkg = workspace(&[
+        (
+            "pnpm-workspace.yaml",
+            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [patchedDependencies]\n",
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            "patchedDependencies:\n  rules:\n    path: ./inside.patch\n    fixes:\n      - GHSA-1111-2222-3333\n",
+        ),
+        ("node_modules/.pnpm-config/policy/inside.patch", "diff"),
+    ]);
+    let flat_settings = merged(flat_rules_pkg.path());
+    assert_eq!(
+        flat_settings["patchedDependencies"]["rules"]["path"].as_str(),
+        Some("node_modules/.pnpm-config/policy/inside.patch"),
+    );
 }

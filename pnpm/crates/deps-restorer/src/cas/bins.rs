@@ -39,14 +39,19 @@ pub(super) fn write_bins(inputs: &BinInstall<'_>, manifest: &StoreManifest) -> i
     validate_importers(inputs)?;
     let mut cached = HashMap::new();
     let modules_dirs = crate::ImporterModulesDirs::from_config(inputs.config, inputs.root);
-    for importer in inputs.importers.keys() {
+    for (importer, snapshot) in inputs.importers {
         let Some(project) = manifest.packages.get(importer) else { continue };
         let mut sources = Vec::new();
-        for id in project.dependencies.values() {
-            if !cached.contains_key(id) {
-                cached.insert(id.clone(), bin_source(inputs, manifest, id)?);
+        for id in project.dependencies
+            .values()
+            .cloned()
+            .chain(tool_ids(snapshot))
+        {
+            if !cached.contains_key(&id) {
+                let source = bin_source(inputs, manifest, &id)?;
+                cached.insert(id.clone(), source);
             }
-            if let Some(source) = cached.get(id).and_then(Option::as_ref) {
+            if let Some(source) = cached.get(&id).and_then(Option::as_ref) {
                 sources.push(source.clone());
             }
         }
@@ -60,6 +65,15 @@ pub(super) fn write_bins(inputs: &BinInstall<'_>, manifest: &StoreManifest) -> i
         super::bin_state::reconcile_bins(&sources, &directory)?;
     }
     Ok(())
+}
+
+/// The package ids of the importer's tools, which its entry of the package
+/// map leaves out because the project cannot import them.
+fn tool_ids(snapshot: &pnpm_lockfile::ProjectSnapshot) -> impl Iterator<Item = String> {
+    snapshot
+        .tools()
+        .filter_map(|(alias, spec)| spec.version.resolved_key(alias))
+        .map(|key| key.to_string())
 }
 
 fn validate_importers(inputs: &BinInstall<'_>) -> io::Result<()> {

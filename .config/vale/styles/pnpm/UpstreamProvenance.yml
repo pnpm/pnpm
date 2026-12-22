@@ -1,0 +1,8 @@
+extends: existence
+message: "Describe the current contract instead of citing upstream TypeScript ('%s')."
+link: https://github.com/pnpm/pnpm/blob/main/AGENTS.md#comments
+level: error
+ignorecase: false
+nonword: true
+tokens:
+  - '\b[Uu]pstream''s\b'

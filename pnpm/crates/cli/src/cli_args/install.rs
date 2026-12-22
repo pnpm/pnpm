@@ -242,8 +242,8 @@ pub struct InstallArgs {
 /// `overrides_with` collapses both spellings in one argv to the
 /// last-specified, so at most one of `force_on` / `force_off` is ever
 /// set: a set flag wins over `config` in its own direction and an unset
-/// pair falls through to it. Mirrors pnpm, where a CLI boolean overrides
-/// the workspace/`.npmrc` value either way (nopt's `--no-` negation).
+/// pair falls through to it, so a CLI boolean overrides the
+/// workspace/`.npmrc` value either way (nopt's `--no-` negation).
 pub(crate) fn resolve_bool_override(force_on: bool, force_off: bool, config: bool) -> bool {
     force_on || (config && !force_off)
 }
@@ -338,6 +338,13 @@ impl InstallArgs {
         Box::pin(self.run_inner::<Reporter>(state, Some(selection), prepared)).await
     }
 
+    #[cfg_attr(
+        dylint_lib = "perfectionist",
+        expect(
+            perfectionist::constant_branch_parameter,
+            reason = "`selection` passes through to the install; the only branches that name it are `.await` desugarings"
+        )
+    )]
     async fn run_inner<Reporter: self::Reporter + 'static>(
         self,
         state: State,
@@ -443,10 +450,12 @@ impl InstallArgs {
         // A trust flag reaches only these options, while the repeat check
         // compares the configured `trustLockfile`, so it cannot vouch for
         // an install whose flag overrides the setting. `pnpm ci` cleans
-        // before installing, so it never takes the repeat check either.
+        // before installing. A dry run must skip the check because it can
+        // restore a missing lockfile or refresh the workspace state.
         base_install.lockfile_policy.disable_optimistic_repeat =
             !state.config.dependency_filters.is_empty()
                 || self.materialization.entry_mode.is_clean_install()
+                || self.materialization.dry_run
                 || self.materialization.verify_deps_before_run_install
                 || link.lockfile.trust != state.config.trust_lockfile;
         base_install.execution.skip_runtimes = link.skip_runtimes;

@@ -27,7 +27,11 @@ pub(super) fn detach_changed(
     original: &Value,
     target: &Value,
 ) -> Result<(), Box<Error>> {
-    let aliases: Vec<_> = Scanner::new(StrInput::new(document.source()))
+    let source = document.source();
+    if !source.contains('*') || (!document.has_anchors() && !source.contains('&')) {
+        return Ok(());
+    }
+    let aliases: Vec<_> = Scanner::new(StrInput::new(source))
         .map_while(Result::ok)
         .filter_map(|token| {
             let (span, token) = token.into_parts();

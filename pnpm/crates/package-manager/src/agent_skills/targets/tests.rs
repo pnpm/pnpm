@@ -112,6 +112,7 @@ fn rejects_target_escaping_workspace_through_symlink() {
         &pnpm_config::Config::default(),
         workspace.path(),
         Some(".agents/skills"),
+        &[],
     )
     .expect("resolve targets");
 
@@ -127,7 +128,8 @@ fn rejects_configured_skills_dir_escaping_workspace() {
         ..pnpm_config::Config::default()
     };
 
-    let targets = super::target_dirs(&config, workspace.path(), None).expect("resolve targets");
+    let targets =
+        super::target_dirs(&config, workspace.path(), None, &[]).expect("resolve targets");
     assert_eq!(targets, Vec::<std::path::PathBuf>::new());
 }
 
@@ -140,11 +142,59 @@ fn creates_and_returns_safe_target_inside_workspace() {
         &pnpm_config::Config::default(),
         workspace.path(),
         Some(".agents/skills"),
+        &[],
     )
     .expect("resolve targets");
 
     assert_eq!(targets, vec![expected.clone()]);
     assert!(expected.is_dir());
+}
+
+// APFS rejects non-UTF-8 names when creating the fixture.
+#[cfg(target_os = "linux")]
+#[test]
+fn rejects_an_alias_to_an_unrecordable_directory() {
+    use std::{
+        ffi::OsStr,
+        os::unix::ffi::OsStrExt,
+    };
+
+    let workspace = tempfile::tempdir().unwrap();
+    let dir = workspace
+        .path()
+        .join(OsStr::from_bytes(b"skills\xff"));
+    fs::create_dir(&dir).unwrap();
+    let alias = workspace.path().join("chosen");
+    pnpm_fs::symlink_dir(&dir, &alias).unwrap();
+    let config = pnpm_config::Config {
+        skills_dirs: Some(vec!["chosen".to_string()]),
+        ..pnpm_config::Config::default()
+    };
+
+    assert!(super::targets_changed(&config, workspace.path(), None, &[]));
+    let (path, error) = super::target_dirs(&config, workspace.path(), None, &[]).unwrap_err();
+    assert_eq!(path, alias);
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+
+    let link = alias.join("guide");
+    std::os::unix::fs::symlink("../node_modules/foo/skills/guide", &link).unwrap();
+    crate::agent_skills::prune_agent_skill_links(
+        workspace.path(),
+        &["chosen/guide".to_string()],
+        &std::collections::BTreeSet::new(),
+    )
+    .unwrap();
+    assert!(fs::symlink_metadata(link).is_err());
+}
+
+#[test]
+fn targets_changed_ignores_unrecordable_paths() {
+    let workspace = tempfile::tempdir().unwrap();
+    let config = pnpm_config::Config {
+        skills_dirs: Some(vec!["agent/../skills".to_string()]),
+        ..pnpm_config::Config::default()
+    };
+    assert!(!super::targets_changed(&config, workspace.path(), None, &[]));
 }
 
 #[test]
@@ -176,10 +226,11 @@ fn accepts_target_symlinked_inside_workspace() {
         &pnpm_config::Config::default(),
         workspace.path(),
         Some(".agents/skills"),
+        &[],
     )
     .expect("resolve targets");
 
-    assert_eq!(targets, vec![workspace.path().join(".agents/skills")]);
+    assert_eq!(targets, vec![internal.join("skills")]);
     assert!(internal.join("skills").is_dir());
 }
 

@@ -446,8 +446,6 @@ pub(crate) async fn run_install<Reporter: self::Reporter + 'static>(
         state,
         &format!("{package_name}@{version}"),
         RangeSpecStyle::Patch,
-        None,
-        false,
         config.supported_architectures.clone(),
         [DependencyGroup::Prod],
     )

@@ -96,7 +96,7 @@ shared_test_build := env_var_or_default("RUST_TEST_SHARED_BUILD", "")
 
 # Run pacquet package tests only.
 test-pacquet:
-  node pnpm/scripts/run-rust-tests.mjs {{ if shared_test_build == "1" { "--workspace -E 'not (" + pnpr_tests + ")'" } else { "--workspace --exclude pnpm-registry-mock --exclude pnpr --exclude pnpr-auth --exclude pnpr-cargo --exclude pnpr-config --exclude pnpr-error --exclude pnpr-fixtures --exclude pnpr-libsql --exclude pnpr-maven --exclude pnpr-oci --exclude pnpr-osv --exclude pnpr-package-name --exclude pnpr-pipeline-runs --exclude pnpr-policy --exclude pnpr-pypi --exclude pnpr-registry --exclude pnpr-route --exclude pnpr-search --exclude pnpr-shared-artifacts --exclude pnpr-storage --exclude pnpr-upstream" } }}
+  node pnpm/scripts/run-rust-tests.mjs {{ if shared_test_build == "1" { "--workspace -E 'not (" + pnpr_tests + ")'" } else { "--workspace --exclude pnpm-registry-mock --exclude pnpr --exclude pnpr-auth --exclude pnpr-cargo --exclude pnpr-config --exclude pnpr-error --exclude pnpr-fixtures --exclude pnpr-libsql --exclude pnpr-maven --exclude pnpr-oci --exclude pnpr-osv --exclude pnpr-package-name --exclude pnpr-package-pattern --exclude pnpr-pipeline-runs --exclude pnpr-policy --exclude pnpr-pypi --exclude pnpr-registry --exclude pnpr-route --exclude pnpr-search --exclude pnpr-shared-artifacts --exclude pnpr-sql --exclude pnpr-storage --exclude pnpr-upstream" } }}
 
 # Run pnpr package tests only.
 test-pnpr:
@@ -105,21 +105,8 @@ test-pnpr:
   # one alone would build it bare and silently skip its backend tests.
   # `pnpm-registry-mock` rides along because its tests spawn a real `pnpr`
   # child, and this is the selection that puts that binary in `target/`.
-  node pnpm/scripts/run-rust-tests.mjs {{ if shared_test_build == "1" { "--workspace -E '" + pnpr_tests + "'" } else { "-p pnpm-registry-mock -p pnpr -p pnpr-auth -p pnpr-cargo -p pnpr-config -p pnpr-error -p pnpr-fixtures -p pnpr-libsql -p pnpr-maven -p pnpr-oci -p pnpr-osv -p pnpr-package-name -p pnpr-pipeline-runs -p pnpr-policy -p pnpr-pypi -p pnpr-registry -p pnpr-route -p pnpr-search -p pnpr-shared-artifacts -p pnpr-storage -p pnpr-upstream" } }}
+  node pnpm/scripts/run-rust-tests.mjs {{ if shared_test_build == "1" { "--workspace -E '" + pnpr_tests + "'" } else { "-p pnpm-registry-mock -p pnpr -p pnpr-auth -p pnpr-cargo -p pnpr-config -p pnpr-error -p pnpr-fixtures -p pnpr-libsql -p pnpr-maven -p pnpr-oci -p pnpr-osv -p pnpr-package-name -p pnpr-package-pattern -p pnpr-pipeline-runs -p pnpr-policy -p pnpr-pypi -p pnpr-registry -p pnpr-route -p pnpr-search -p pnpr-shared-artifacts -p pnpr-sql -p pnpr-storage -p pnpr-upstream" } }}
 
-# List expected-failing test ports. The build runs on its own line so a
-# workspace that doesn't compile fails the recipe with cargo's diagnostics;
-# the listing line then tolerates `rg`'s exit 1, so an empty list reads as
-# "nothing stubbed" rather than as a failure.
-[unix]
-known-failures:
-  cargo test --workspace --no-run --quiet
-  -@cargo test --workspace known_failures -- --list 2>/dev/null | rg '(^|::)known_failures::'
-
-[windows]
-known-failures:
-  cargo test --workspace --no-run --quiet
-  -@cargo test --workspace known_failures -- --list 2>nul | rg '(^|::)known_failures::'
 # Lint the whole project
 lint:
   cargo clippy --locked --workspace --all-targets -- --deny warnings

@@ -30,5 +30,6 @@ mod command;
 mod commands;
 mod execute;
 mod fs_util;
+mod glob_expansion;
 mod types;
 mod which;

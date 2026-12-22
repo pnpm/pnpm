@@ -59,6 +59,87 @@ async fn full_commit_returns_unchanged_without_network() {
 }
 
 #[tokio::test]
+async fn uppercase_full_commit_returns_lowercase_without_network() {
+    let stub = stub("");
+    let commit = resolve_ref(&stub, "repo", "163360A8D3AE6BEE9524541043197FF356F8ED99", None)
+        .await
+        .expect("resolved");
+    assert_eq!(commit, "163360a8d3ae6bee9524541043197ff356f8ed99");
+    assert!(
+        stub.last_args
+            .lock()
+            .unwrap()
+            .is_empty(),
+        "no ls-remote for full commit",
+    );
+}
+
+#[tokio::test]
+async fn uppercase_full_sha256_commit_returns_lowercase() {
+    let stub = stub(&format!("{SHA256_COMMIT}\trefs/heads/main\n"));
+    let commit = resolve_ref(&stub, "repo", &SHA256_COMMIT.to_ascii_uppercase(), None)
+        .await
+        .unwrap();
+    assert_eq!(commit, SHA256_COMMIT);
+}
+
+#[tokio::test]
+async fn uppercase_partial_commit_matches_single_ref() {
+    let stub = stub("deadbeef1234567890123456789012345678abcd\trefs/heads/feat\n");
+    let commit = resolve_ref(&stub, "repo", "DEADBEEF", None).await.unwrap();
+    assert_eq!(commit, "deadbeef1234567890123456789012345678abcd");
+}
+
+#[tokio::test]
+async fn uppercase_hex_branch_resolves_to_its_tip() {
+    let stub = stub("0000000000000000000000000000000000000000\trefs/heads/DEADBEEF\n");
+    let commit = resolve_ref(&stub, "repo", "DEADBEEF", None).await.unwrap();
+    assert_eq!(commit, "0000000000000000000000000000000000000000");
+}
+
+#[tokio::test]
+async fn uppercase_partial_commit_with_range_rejects_other_commit() {
+    let stub = stub("cba04669e621b85fbdb33371604de1a2898e68e9\trefs/tags/v1.0.0\n");
+    let err = resolve_ref(&stub, "repo", "DEADBEEF", Some("^1.0.0")).await.expect_err("ambiguous");
+    assert!(matches!(err, GitResolveRefError::AmbiguousRef { .. }), "{err:?}");
+}
+
+const SHA256_COMMIT: &str = "4158440b68fd5fbf48fb41c3f7b166c7fc09bf2cde032079d307855ca7be6987";
+
+#[tokio::test]
+async fn full_sha256_commit_of_a_sha256_remote_returns_unchanged() {
+    let stub = stub(&format!("{}\trefs/heads/main\n", "0123456789abcdef".repeat(4)));
+    let commit = resolve_ref(&stub, "https://example.com/repo.git", SHA256_COMMIT, None)
+        .await
+        .expect("resolved");
+    assert_eq!(commit, SHA256_COMMIT);
+}
+
+#[tokio::test]
+async fn full_sha256_commit_of_a_remote_that_lists_no_refs_returns_unchanged() {
+    let commit = resolve_ref(&stub(""), "repo", SHA256_COMMIT, None).await.unwrap();
+    assert_eq!(commit, SHA256_COMMIT);
+}
+
+#[tokio::test]
+async fn long_hex_branch_of_a_sha1_remote_resolves_to_its_commit() {
+    let sha1_commit = "0123456789".repeat(4);
+    for name in [&SHA256_COMMIT[..41], SHA256_COMMIT] {
+        let stub = stub(&format!("{sha1_commit}\trefs/heads/{name}\n"));
+        let commit = resolve_ref(&stub, "repo", name, None).await.unwrap();
+        assert_eq!(commit, sha1_commit, "{name}");
+    }
+}
+
+/// An abbreviated SHA-256 commit may be longer than a full SHA-1 one.
+#[tokio::test]
+async fn partial_sha256_commit_longer_than_a_sha1_matches_single_ref() {
+    let stub = stub(&format!("{SHA256_COMMIT}\trefs/heads/main\n"));
+    let commit = resolve_ref(&stub, "repo", &SHA256_COMMIT[..48], None).await.unwrap();
+    assert_eq!(commit, SHA256_COMMIT);
+}
+
+#[tokio::test]
 async fn branch_lookup_uses_refs_heads() {
     let stub = stub("4c39fbc124cd4944ee51cb082ad49320fab58121\trefs/heads/canary\n");
     let commit = resolve_ref(&stub, "https://example.com/repo.git", "canary", None)

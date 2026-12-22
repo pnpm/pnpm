@@ -18,6 +18,7 @@ use crate::cli_args::{
 };
 use clap::Args;
 use dependencies::{
+    LicensesInclude,
     collect_dependencies,
     compare_package_names,
     compare_versions,
@@ -121,20 +122,25 @@ pub struct LicensesDependencyOptions {
 use pnpm_modules_yaml::IncludedDependencies as Include;
 
 impl LicensesDependencyOptions {
-    fn include(&self, include_optional: bool) -> Include {
-        // Mirrored from pnpm `licenses` logic (and sbom.rs).
-        let mut dependencies = !self.dev;
-        let mut dev_dependencies = !self.prod;
-        let mut optional_dependencies =
-            resolve_bool_override(self.optional, self.no_optional, include_optional);
-
-        if self.optional {
-            dependencies = false;
-            dev_dependencies = false;
-            optional_dependencies = true;
+    fn include(&self, include_optional: bool) -> LicensesInclude {
+        let groups = if self.optional {
+            Include { dependencies: false, dev_dependencies: false, optional_dependencies: true }
+        } else {
+            Include {
+                dependencies: !self.dev,
+                dev_dependencies: !self.prod,
+                optional_dependencies: resolve_bool_override(
+                    false,
+                    self.no_optional,
+                    include_optional,
+                ),
+            }
+        };
+        LicensesInclude {
+            groups,
+            project_optional_dependencies: self.optional
+                || groups.includes_project_optional_dependencies(),
         }
-
-        Include { dependencies, dev_dependencies, optional_dependencies }
     }
 }
 
@@ -415,8 +421,7 @@ mod tests;
 
 mod dependencies;
 
-mod package_dirs;
-use package_dirs::PackageDirs;
+use super::package_dirs::PackageDirs;
 
 mod lockfiles;
 use lockfiles::{

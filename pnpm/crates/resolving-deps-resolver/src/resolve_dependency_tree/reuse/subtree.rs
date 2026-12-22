@@ -10,6 +10,7 @@ use pnpm_lockfile::{
     PkgNameVerPeer,
     SnapshotEntry,
 };
+use pnpm_resolving_resolver_base::ResolveResult;
 use rustc_hash::FxHashMap as HashMap;
 use std::{
     collections::HashSet,
@@ -96,6 +97,8 @@ pub(crate) struct LockfileReuseCache {
     /// before the memo, by [`Self::target_distances`], so the answer holds
     /// for every importer and depth.
     pub(crate) reusable: Mutex<HashMap<PkgNameVerPeer, bool>>,
+    /// [`fn@synthesized_result`] per snapshot key.
+    pub(crate) synthesized: Mutex<HashMap<PkgNameVerPeer, Option<Arc<ResolveResult>>>>,
     /// [`TargetDistances`] per update scope, computed on first use.
     pub(crate) target_distances: Mutex<HashMap<UpdateReuseScope, Arc<TargetDistances>>>,
     /// [`crate::lockfile_reuse::locked_peer_binding_key`] per
@@ -141,7 +144,7 @@ fn own_children(
     if declares_peers(lockfile, key)
         || ctx.workspace.reuse.dedupe.covers(&name, key.suffix.version_semver())
         || ctx.workspace.cache.registry_context.moved_registry(key).is_some()
-        || synthesize_reused_result(lockfile, key, &name).is_none()
+        || synthesized_result(ctx, lockfile, key).is_none()
     {
         return None;
     }
@@ -156,6 +159,22 @@ fn own_children(
     // the linked importer resolves its own deps, which this reuse path
     // doesn't model.
     snapshot_children(snapshot).collect()
+}
+
+/// [`synthesize_reused_result`] for `key`, synthesized once per key and
+/// shared by the subtree check and every edge that reuses `key`.
+pub(super) fn synthesized_result(
+    ctx: &TreeCtx,
+    lockfile: &pnpm_lockfile::Lockfile,
+    key: &PkgNameVerPeer,
+) -> Option<Arc<ResolveResult>> {
+    let cache = &ctx.workspace.cache.lockfile_reuse.synthesized;
+    if let Some(result) = lock_recoverable(cache).get(key) {
+        return result.clone();
+    }
+    let result = synthesize_reused_result(lockfile, key).map(Arc::new);
+    lock_recoverable(cache).insert(key.clone(), result.clone());
+    result
 }
 
 fn declares_peers(lockfile: &pnpm_lockfile::Lockfile, key: &PkgNameVerPeer) -> bool {

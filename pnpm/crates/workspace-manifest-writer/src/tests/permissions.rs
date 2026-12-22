@@ -186,7 +186,8 @@ fn an_absent_dirs_entry_is_not_removed() {
 #[test]
 fn rejects_a_control_character_in_a_skills_dir() {
     let dir = TempDir::new().expect("temp dir");
-    let err = crate::set_skills_dirs(dir.path(), &[".claude/skills\ninjected: true".to_string()])
+    let path = dir.path().join("config.yaml");
+    let err = crate::set_global_skills_dirs(&path, &[".claude/skills\ninjected: true".to_string()])
         .expect_err("refuse the write");
     assert!(err.to_string().contains("control character"), "{err:#}");
 }
@@ -209,11 +210,11 @@ fn rejects_control_character_in_chosen_skill() {
 }
 
 #[test]
-fn rejects_inline_block_in_set_skills_dirs() {
+fn rejects_inline_block_in_set_global_skills_dirs() {
     let dir = TempDir::new().expect("temp dir");
     let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
     fs::write(&path, "{ skills: { dirs: [] } }\n").expect("seed manifest");
-    let err = crate::set_skills_dirs(dir.path(), &[".claude/skills".to_string()])
+    let err = crate::set_global_skills_dirs(&path, &[".claude/skills".to_string()])
         .expect_err("refuse inline block");
     assert!(err.to_string().contains("inline"), "{err:#}");
 }
@@ -232,7 +233,7 @@ fn upserts_dirs_into_existing_skills_block_with_other_entries() {
     assert_eq!(out.as_deref(), Some("skills:\n  dirs:\n    - .claude/skills\n  other: value\n"));
 }
 
-/// Run `set_skills_dirs` against `original` (when `Some`) and return the
+/// Run `set_global_skills_dirs` against `original` (when `Some`) and return the
 /// resulting file contents.
 fn run_skills_dirs(original: Option<&str>, dirs: &[String]) -> Option<String> {
     let dir = TempDir::new().expect("temp dir");
@@ -240,7 +241,7 @@ fn run_skills_dirs(original: Option<&str>, dirs: &[String]) -> Option<String> {
     if let Some(text) = original {
         fs::write(&path, text).expect("seed manifest");
     }
-    crate::set_skills_dirs(dir.path(), dirs).expect("update succeeds");
+    crate::set_global_skills_dirs(&path, dirs).expect("update succeeds");
     fs::read_to_string(&path).ok()
 }
 
@@ -315,4 +316,40 @@ fn records_build_and_skill_permissions_inside_rules() {
         }),
         "{updated}",
     );
+}
+
+#[test]
+fn updates_boolean_word_permissions_under_rules() {
+    for word in ["on", "off", "yes", "no", "y", "n", "true", "false"] {
+        let original =
+            format!("permissions:\n  unused: ignore\n  rules:\n    {word}:\n      build: false\n");
+        let updated = run(Some(&original), &[(word, build(true))]).unwrap();
+        assert_eq!(
+            updated,
+            format!("permissions:\n  unused: ignore\n  rules:\n    {word}:\n      build: true\n"),
+        );
+
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("config.yaml");
+        let global_original = format!(
+            "globalPackagesConfig:\n  permissions:\n    rules:\n      {word}:\n        build: false\n",
+        );
+        fs::write(&path, &global_original).unwrap();
+        let mut entries = std::collections::BTreeMap::new();
+        entries.insert(
+            word.to_string(),
+            pnpm_config::PackagePermissions {
+                build: Some(pnpm_config::AllowBuild::Decided(true)),
+                ..Default::default()
+            },
+        );
+        crate::set_global_packages_permissions(&path, &entries).unwrap();
+        let global_updated = fs::read_to_string(&path).unwrap();
+        assert_eq!(
+            global_updated,
+            format!(
+                "globalPackagesConfig:\n  permissions:\n    rules:\n      {word}:\n        build: true\n",
+            ),
+        );
+    }
 }

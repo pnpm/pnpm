@@ -243,7 +243,7 @@ impl ValidatedEntry {
     async fn stage(self, state: &AppState, now: &str) -> Result<StagedPublish, RegistryError> {
         match self {
             ValidatedEntry::Npm(doc, namespace) => {
-                stage_publish(state, *doc, now, Some(&namespace)).await
+                stage_publish(state, *doc, now, &namespace).await
             }
             ValidatedEntry::Cargo(publication) => publication.stage(state).await,
             ValidatedEntry::Maven(publication) => publication.stage(state).await,
@@ -455,6 +455,7 @@ async fn validate_entry(
             parse_batch_maven_entry(state, identity, package).await.map(ValidatedEntry::Maven)
         }
         Ecosystem::Pypi => validate_pypi_entry(state, identity, package).await,
+        Ecosystem::Files => Err(upstream_only(ecosystem)),
         Ecosystem::Oci => {
             let entry: OciEntry =
                 serde_json::from_value(package).map_err(|err| malformed_body(&err))?;
@@ -546,11 +547,17 @@ async fn validate_pypi_entry(
         version: entry.version,
         filetype: entry.filetype,
         filename: entry.filename,
-        content: Vec::new(),
+        content: Bytes::new(),
         sha256_digest: entry.sha256_digest,
         requires_python: entry.requires_python,
     };
     let target = authorize_upload(state, identity, None, &upload).await?;
-    upload.content = decode_base64(&entry.content, "content")?;
+    upload.content = Bytes::from(decode_base64(&entry.content, "content")?);
     Ok(ValidatedEntry::Pypi(verify_upload(target, upload).await?))
+}
+
+fn upstream_only(ecosystem: Ecosystem) -> RegistryError {
+    RegistryError::BadRequest {
+        reason: format!("the {ecosystem} ecosystem is upstream-only and accepts no publishes"),
+    }
 }

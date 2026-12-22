@@ -11,6 +11,7 @@ use super::{
     make_bare_repo_with_prepare_script,
     make_bare_repo_with_sub_package,
     make_bare_repo_without_manifest,
+    make_sha256_bare_repo,
     read_git_manifest,
     tempdir,
 };
@@ -197,6 +198,38 @@ async fn read_git_manifest_reads_the_name_from_the_checkout() {
     let manifest = dbg!(manifest).expect("repo root has a package.json");
     assert_eq!(manifest.get("name").and_then(Value::as_str), Some("pkg"));
     assert_eq!(manifest.get("version").and_then(Value::as_str), Some("1.0.0"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn read_git_manifest_checks_out_a_sha256_commit() {
+    let tmp = tempdir().unwrap();
+    let (bare, commit) = make_sha256_bare_repo(tmp.path());
+    assert_eq!(commit.len(), 64, "the fixture's commit is a SHA-256 hash");
+    let file_url = format!("file://{}", bare.to_string_lossy());
+    // The shallow path needs a host on the list. `insteadOf` sends that
+    // host's URL to the bare repo, so the fetch reaches a real remote.
+    let shallow_url = "https://sha256.test.invalid/x/y.git";
+    let shallow_hosts = ["sha256.test.invalid".to_string()];
+    let rewrite = [format!("url.{file_url}.insteadOf={shallow_url}")];
+    let none: &[String] = &[];
+
+    for (repo, git_shallow_hosts, git_config) in
+        [(file_url.as_str(), none, none), (shallow_url, &shallow_hosts[..], &rewrite[..])]
+    {
+        let manifest = read_git_manifest(GitManifestQuery {
+            source_cache: &crate::GitSourceCache::default(),
+            repo,
+            commit: &commit,
+            path: None,
+            git_shallow_hosts,
+            git_bin: None,
+            git_config,
+        })
+        .await
+        .unwrap_or_else(|error| panic!("check out {commit} from {repo}: {error:?}"))
+        .unwrap_or_else(|| panic!("{repo} has a package.json at its root"));
+        assert_eq!(manifest.get("name").and_then(Value::as_str), Some("pkg"));
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

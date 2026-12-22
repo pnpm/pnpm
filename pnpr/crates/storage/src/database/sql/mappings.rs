@@ -143,8 +143,11 @@ impl SqlDatabase {
         ecosystem: Ecosystem,
         name: &str,
     ) -> Result<(Option<u64>, Vec<Mapping>)> {
-        let key =
-            PackageKey { namespace: namespace.to_string(), ecosystem, name: name.to_string() };
+        let key = PackageKey {
+            namespace: std::sync::Arc::from(namespace),
+            ecosystem,
+            name: name.to_string(),
+        };
         self.read(namespace.to_string(), Freshness::Current, move |connection, _| {
             let (namespace, ecosystem, name) = key.params();
             let mapped = query!(
@@ -190,8 +193,11 @@ impl SqlDatabase {
         name: &str,
         (expected, unmappings): (Option<u64>, Vec<Unmapping>),
     ) -> Result<Option<Vec<BlobId>>> {
-        let key =
-            PackageKey { namespace: namespace.to_string(), ecosystem, name: name.to_string() };
+        let key = PackageKey {
+            namespace: std::sync::Arc::from(namespace),
+            ecosystem,
+            name: name.to_string(),
+        };
         let (any, exact): (Vec<_>, Vec<_>) =
             unmappings.into_iter().partition(|unmapping| unmapping.mapping.is_none());
         let any: Vec<String> = any
@@ -218,7 +224,7 @@ fn map_fenced_artifact(
     if let Some(user_id) = required_owner {
         let artifact = &fence.artifacts[0];
         let key = PackageKey {
-            namespace: namespace.to_string(),
+            namespace: std::sync::Arc::from(namespace),
             ecosystem: artifact.ecosystem,
             name: artifact.name.clone(),
         };

@@ -216,63 +216,99 @@ impl DeprecateArgs {
             .ok_or(DeprecateError::MessageRequired)?;
 
         let output =
-            update_deprecation(&context, Some(&message), &package_name, version.as_deref()).await?;
+            deprecate_versions(&context, &message, &package_name, version.as_deref()).await?;
         Ok(Some(output))
     }
 }
 
-pub(crate) async fn update_deprecation(
+/// `pnpm deprecate`: marks the versions `version_range` selects with `message`.
+pub(crate) async fn deprecate_versions(
     context: &DeprecateContext<'_>,
-    deprecated_message: Option<&str>,
+    message: &str,
     package_name: &str,
     version_range: Option<&str>,
 ) -> miette::Result<String> {
-    let registry_url = registry_for_package(context, package_name);
-    let auth_header = auth_header_for_registry(context, &registry_url, package_name);
+    let mut target = TargetVersions::load(context, package_name, version_range).await?;
+    target.write_deprecation(context, message, "deprecate").await?;
+    Ok(success_message("deprecated", target.versions.len(), package_name))
+}
 
-    let package_url = package_url(package_name, &registry_url)?;
+/// `pnpm undeprecate`: clears the deprecation of the versions `version_range`
+/// selects. Fails when none of them is deprecated.
+pub(crate) async fn undeprecate_versions(
+    context: &DeprecateContext<'_>,
+    package_name: &str,
+    version_range: Option<&str>,
+) -> miette::Result<String> {
+    let mut target = TargetVersions::load(context, package_name, version_range).await?;
+    ensure_deprecated(&target.package_meta, &target.versions, package_name, version_range)?;
+    target.write_deprecation(context, "", "undeprecate").await?;
+    Ok(success_message("un-deprecated", target.versions.len(), package_name))
+}
 
-    let mut package_meta: PackageMeta =
-        fetch_package_meta(context, &package_url, auth_header.as_deref(), package_name).await?;
+fn success_message(verb: &str, count: usize, package_name: &str) -> String {
+    format!("Successfully {verb} {count} version(s) of {package_name}")
+}
 
-    if package_meta.versions.is_empty() {
-        return Err(DeprecateError::NoVersions { package_name: package_name.to_string() }.into());
-    }
+/// A package's registry document and the versions of it a command updates.
+struct TargetVersions {
+    package_url: String,
+    auth_header: Option<String>,
+    package_meta: PackageMeta,
+    versions: Vec<String>,
+}
 
-    let versions_to_update = versions_matching(&package_meta, version_range);
-    if versions_to_update.is_empty() {
-        return Err(DeprecateError::NoMatchingVersions {
-            version_range: version_range.unwrap_or("").to_string(),
+impl TargetVersions {
+    /// Fails when the package has no versions, or none that `version_range`
+    /// selects.
+    async fn load(
+        context: &DeprecateContext<'_>,
+        package_name: &str,
+        version_range: Option<&str>,
+    ) -> miette::Result<Self> {
+        let registry_url = registry_for_package(context, package_name);
+        let auth_header = auth_header_for_registry(context, &registry_url, package_name);
+        let package_url = package_url(package_name, &registry_url)?;
+        let package_meta: PackageMeta =
+            fetch_package_meta(context, &package_url, auth_header.as_deref(), package_name).await?;
+        if package_meta.versions.is_empty() {
+            return Err(
+                DeprecateError::NoVersions { package_name: package_name.to_string() }.into()
+            );
         }
-        .into());
-    }
-
-    validate_undeprecation(
-        &package_meta,
-        &versions_to_update,
-        deprecated_message,
-        package_name,
-        version_range,
-    )?;
-
-    for ver in &versions_to_update {
-        if let Some(info) = package_meta.versions.get_mut(ver) {
-            info.deprecated = Some(deprecated_message.map(ToString::to_string).unwrap_or_default());
+        let versions = versions_matching(&package_meta, version_range);
+        if versions.is_empty() {
+            return Err(DeprecateError::NoMatchingVersions {
+                version_range: version_range.unwrap_or("").to_string(),
+            }
+            .into());
         }
+        Ok(Self { package_url, auth_header, package_meta, versions })
     }
 
-    put_package_meta(
-        context,
-        &package_url,
-        &package_meta,
-        auth_header.as_deref(),
-        context.otp.as_deref(),
-        deprecated_message.is_some(),
-    )
-    .await?;
-
-    let verb = if deprecated_message.is_some() { "deprecated" } else { "un-deprecated" };
-    Ok(format!("Successfully {} {} version(s) of {}", verb, versions_to_update.len(), package_name))
+    /// Sets the `deprecated` field of every target version to `message` and
+    /// writes the document back as the npm `command`.
+    async fn write_deprecation(
+        &mut self,
+        context: &DeprecateContext<'_>,
+        message: &str,
+        command: &str,
+    ) -> miette::Result<()> {
+        for ver in &self.versions {
+            if let Some(info) = self.package_meta.versions.get_mut(ver) {
+                info.deprecated = Some(message.to_string());
+            }
+        }
+        put_package_meta(
+            context,
+            &self.package_url,
+            &self.package_meta,
+            self.auth_header.as_deref(),
+            context.otp.as_deref(),
+            command,
+        )
+        .await
+    }
 }
 
 /// The published versions the range selects, or every version when the
@@ -306,10 +342,9 @@ pub(crate) fn parse_package_spec(spec: &str) -> Result<PackageSpec, DeprecateErr
 }
 
 /// Undeprecating a range with no deprecated versions is an error.
-fn validate_undeprecation(
+fn ensure_deprecated(
     package_meta: &PackageMeta,
     versions_to_update: &[String],
-    deprecated_message: Option<&str>,
     package_name: &str,
     version_range: Option<&str>,
 ) -> miette::Result<()> {
@@ -321,7 +356,7 @@ fn validate_undeprecation(
                 .and_then(|info| info.deprecated.as_ref())
                 .is_some_and(|dep| !dep.is_empty())
         });
-    if deprecated_message.is_none() && !has_deprecated {
+    if !has_deprecated {
         return Err(DeprecateError::NotDeprecated {
             package_name: package_name.to_string(),
             version_range_suffix: version_range

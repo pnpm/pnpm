@@ -20,7 +20,7 @@ use super::{
     pick_stable_cached_range_version,
     route::CacheHitCheck,
 };
-use crate::mirror::load_meta_headers_async;
+use crate::mirror::MirrorProbe;
 use std::sync::Arc;
 
 /// Shared cache-hit path. Invoked once on the optimistic pre-permit
@@ -41,6 +41,7 @@ pub(super) async fn handle_cache_hit<Cache: PackageMetaCache>(
     spec: &RegistryPackageSpec,
     opts: &PickPackageOptions<'_>,
     cached: CachedPackument,
+    mirror_probe: &mut MirrorProbe,
 ) -> Result<Option<PickPackageResult>, PickPackageError> {
     let upgrade = state.upgrade_for_release_age(ctx, spec, opts, cached.meta).await?;
     let upgraded = upgrade.upgraded();
@@ -53,7 +54,18 @@ pub(super) async fn handle_cache_hit<Cache: PackageMetaCache>(
     }
     let unfiltered_meta = Arc::clone(&meta);
     let (meta, picked) = pick_from_meta(&state.picker_opts, spec, meta, opts.blocked_versions)?;
-    finish_cache_hit_pick(ctx, state, spec, &unfiltered_meta, meta, picked, source, opts).await
+    finish_cache_hit_pick(
+        ctx,
+        state,
+        spec,
+        &unfiltered_meta,
+        meta,
+        picked,
+        source,
+        opts,
+        mirror_probe,
+    )
+    .await
 }
 
 /// The picks after the release-age upgrade: the plain preference pick, the
@@ -72,6 +84,7 @@ async fn finish_cache_hit_pick<Cache: PackageMetaCache>(
     picked: Option<Arc<PackageVersion>>,
     source: PackumentSource,
     opts: &PickPackageOptions<'_>,
+    mirror_probe: &mut MirrorProbe,
 ) -> Result<Option<PickPackageResult>, PickPackageError> {
     let (meta, picked) = if ctx.cache_policy.network.forbids_registry() {
         pick_from_meta_offline(
@@ -91,12 +104,15 @@ async fn finish_cache_hit_pick<Cache: PackageMetaCache>(
     if meta.versions.corrupt_mirror_fragment_found() {
         return Ok(None);
     }
-    let headers = if opts.pick_lowest_version && matches!(source, PackumentSource::Mirror { .. }) {
-        load_meta_headers_async(state.pkg_mirror.as_deref()).await
+    let headers = if opts.pick_lowest_version
+        && matches!(source, PackumentSource::Mirror { .. })
+        && !ctx.cache_policy.network.reads_cache_first()
+    {
+        state.ensure_mirror_headers(mirror_probe).await
     } else {
         None
     };
-    let inputs = state.route_inputs(ctx, spec, opts, headers.as_ref());
+    let inputs = state.route_inputs(ctx, spec, opts, headers);
     let serve = match CacheHitCheck::decide(&inputs, source, picked.is_some()) {
         CacheHitCheck::Serve => true,
         CacheHitCheck::StableRangePick => {

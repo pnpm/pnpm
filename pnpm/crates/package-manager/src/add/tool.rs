@@ -75,5 +75,24 @@ pub(super) fn tool_dependency_groups(
     }
 }
 
+/// Whether an add without `--save-tool` keeps `package_name` a tool: the
+/// manifest marks it one, and its `previous` specifier is not an `aqua:`,
+/// `gh-release:`, or `crate:` tool, which an npm specifier replaces. Saving
+/// it to a group other than `devDependencies` makes it a regular
+/// dependency.
+pub(super) fn keeps_tool_flag(
+    manifest: &pnpm_package_manifest::PackageManifest,
+    package_name: &str,
+    previous: Option<&str>,
+    inputs: &AddResolveInputs<'_, '_>,
+) -> bool {
+    let to_dev =
+        matches!(inputs.owned.dependency_groups.as_deref(), None | Some([DependencyGroup::Dev]));
+    let replaces_protocol_tool = previous
+        .and_then(|previous| super::types::catalog_specifier(package_name, previous, inputs))
+        .is_some_and(pnpm_tool_protocol::is_project_tool_specifier);
+    to_dev && manifest.marks_tool(package_name) && !replaces_protocol_tool
+}
+
 #[cfg(test)]
 mod tests;

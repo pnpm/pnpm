@@ -3,7 +3,10 @@ use super::{
     RunningExecution,
     group_is_running,
     group_watchdog::GroupWatch,
-    process_table::is_unsettled,
+    process_table::{
+        is_running_in_group,
+        is_unsettled,
+    },
     spawn_child,
 };
 use crate::process::Command;
@@ -465,6 +468,23 @@ fn a_process_table_of_another_namespace_leaves_the_group_running() {
     let _ = leader.kill();
     let _ = leader.wait();
     assert_eq!(running, [true, true], "the kernel still counts the group's leader");
+}
+
+/// A process that exited under a parent that never reaps it stays in its
+/// group as a zombie, and one that left the group is no longer the group's
+/// to wait for. Neither holds up the wait for a relayed signal.
+#[test]
+fn only_a_live_member_of_the_group_is_running_in_it() {
+    const GROUP: i32 = 4000;
+    let table = process_table(&[
+        (4001, b"node", b'S', GROUP),
+        (4002, b"node", b'Z', GROUP),
+        (4003, b"node", b'S', 4003),
+    ]);
+
+    let running = [4001, 4002, 4003].map(|pid| is_running_in_group(table.path(), pid, GROUP));
+
+    assert_eq!(running, [true, false, false]);
 }
 
 fn group_of(leader: &Child) -> i32 {

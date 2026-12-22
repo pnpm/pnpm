@@ -1,6 +1,13 @@
 mod cache_claim;
+mod upload_sweep;
 
-use self::cache_claim::claim_ephemeral_cache_dir;
+use self::{
+    cache_claim::claim_ephemeral_cache_dir,
+    upload_sweep::{
+        spawn_periodic_upload_sweep,
+        sweep_abandoned_uploads,
+    },
+};
 use std::{
     future::IntoFuture,
     net::SocketAddr,
@@ -81,33 +88,6 @@ pub async fn prepare_storage(config: &Config) -> pnpr_error::Result<()> {
     claim_ephemeral_cache_dir(config).await?;
     storage.reset_cache_from_other_layout().await?;
     crate::cache_maintenance::sync_cache_secret_on_startup(config).await
-}
-
-/// Reclaim blob uploads abandoned before an unclean shutdown, and any left
-/// by a client that never came back. Only image pushes create these, so this
-/// is a no-op for a registry serving no hosted image ecosystem.
-async fn sweep_abandoned_uploads(config: &Config) -> pnpr_error::Result<()> {
-    let mut namespaces: Vec<&str> = config.routing.hosted
-        .iter()
-        .filter(|(name, _)| config.routing.registries.ecosystem(name) == Some(Ecosystem::Oci))
-        .map(|(_, hosted)| hosted.namespace.as_str())
-        .collect();
-    if namespaces.is_empty() {
-        return Ok(());
-    }
-    let storage = Storage::from_config(&config.storage)?;
-    namespaces.sort_unstable();
-    namespaces.dedup();
-    for namespace in namespaces {
-        let swept = storage
-            .for_hosted(namespace, Ecosystem::Oci)
-            .sweep_blob_uploads(pnpr_storage::upload::UPLOAD_MAX_AGE)
-            .await?;
-        if swept > 0 {
-            tracing::info!(swept, namespace, "reclaimed abandoned blob uploads");
-        }
-    }
-    Ok(())
 }
 
 /// Remove the archive staging files a process left behind when it stopped
@@ -324,7 +304,7 @@ enum StartupGraph {
 
 /// Bind to `config.http.listen` and serve until shutdown.
 pub async fn serve(config: Config) -> pnpr_error::Result<()> {
-    start_server(config, None, std::convert::identity).await
+    start_server(config).await
 }
 
 /// The registry graph `inner` serves at each call: the routing a periodic
@@ -462,33 +442,53 @@ pub async fn serve_listener_with(
     listener: TcpListener,
     wrap: impl FnOnce(Router) -> Router,
 ) -> pnpr_error::Result<()> {
-    start_server(config, Some(listener), wrap).await
+    start_server_on(config, listener, wrap).await
 }
 
-async fn start_server(
+async fn start_server(mut config: Config) -> pnpr_error::Result<()> {
+    crate::config_validation::validate_serving_startup_config(&mut config)?;
+    let listen = config.http.listen;
+    if listen.port() != 0 {
+        let (state, app) = Box::pin(startup_router(config)).await?;
+        let listener = TcpListener::bind(listen).await?;
+        return serve_started(state, app, listener, None, std::convert::identity).await;
+    }
+    // Reserve a fixed metrics port before the OS chooses the main port.
+    let metrics_addr = configured_metrics_addr(&config).filter(|addr| addr.port() != 0);
+    let reserved_metrics = bind_metrics_socket(metrics_addr).await?;
+    let listener = TcpListener::bind(listen).await?;
+    start_bound_server(config, listener, reserved_metrics, std::convert::identity).await
+}
+
+async fn start_server_on(
     mut config: Config,
-    listener: Option<TcpListener>,
+    listener: TcpListener,
     wrap: impl FnOnce(Router) -> Router,
 ) -> pnpr_error::Result<()> {
     crate::config_validation::validate_serving_startup_config(&mut config)?;
-    let metrics_addr = config.http.metrics.as_ref().and_then(|metrics| metrics.listen);
-    // Reserve a fixed metrics port before the OS chooses the main port.
-    let (listener, reserved_metrics) = match listener {
-        None if config.http.listen.port() == 0 => {
-            let metrics = bind_metrics_socket(metrics_addr.filter(|addr| addr.port() != 0)).await?;
-            (Some(TcpListener::bind(config.http.listen).await?), metrics)
-        }
-        listener => (listener, None),
-    };
-    if let Some(listener) = &listener {
-        config.http.listen = listener.local_addr()?;
-    }
-    let listen = config.http.listen;
+    start_bound_server(config, listener, None, wrap).await
+}
+
+/// Starts a validated `config` on `listener`, which decides its address.
+async fn start_bound_server(
+    mut config: Config,
+    listener: TcpListener,
+    reserved_metrics: Option<TcpListener>,
+    wrap: impl FnOnce(Router) -> Router,
+) -> pnpr_error::Result<()> {
+    config.http.listen = listener.local_addr()?;
     let (state, app) = Box::pin(startup_router(config)).await?;
-    let listener = match listener {
-        Some(listener) => listener,
-        None => TcpListener::bind(listen).await?,
-    };
+    serve_started(state, app, listener, reserved_metrics, wrap).await
+}
+
+async fn serve_started(
+    state: AppState,
+    app: Router,
+    listener: TcpListener,
+    reserved_metrics: Option<TcpListener>,
+    wrap: impl FnOnce(Router) -> Router,
+) -> pnpr_error::Result<()> {
+    let metrics_addr = configured_metrics_addr(&state.inner.config);
     let metrics = metrics_listener(state.clone(), reserved_metrics, metrics_addr).await?;
     let inner = &state.inner;
     let _cache_eviction = crate::cache_maintenance::spawn_periodic_cache_eviction(
@@ -497,10 +497,16 @@ async fn start_server(
     );
     if inner.config.features.registry.enabled {
         spawn_periodic_archive_temp_sweep(inner);
+        spawn_periodic_upload_sweep(inner);
     }
     let app = wrap(app);
+    let listen = inner.config.http.listen;
     tracing::info!(target: "pnpr::startup", event = "listening", %listen, "pnpr listening");
     serve_until_shutdown_with(state, listener, app, metrics, shutdown_signal()).await
+}
+
+fn configured_metrics_addr(config: &Config) -> Option<SocketAddr> {
+    config.http.metrics.as_ref().and_then(|metrics| metrics.listen)
 }
 
 async fn startup_router(mut config: Config) -> pnpr_error::Result<(AppState, Router)> {

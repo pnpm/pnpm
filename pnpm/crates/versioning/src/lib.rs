@@ -89,6 +89,7 @@ pub use settings::{
     ReleaseBumpType,
     VersioningSettings,
     changelog_storage,
+    is_valid_lane_name,
 };
 
 mod apply;

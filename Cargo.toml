@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["pnpm/crates/*", "pnpm/tasks/*", "pnpr/crates/*"]
-exclude = ["vendor/tar", "vendor/deno_task_shell"]
+exclude = ["vendor/console", "vendor/tar", "vendor/deno_task_shell"]
 
 [workspace.package]
 authors = ["Yagiz Nizipli <yagiz@nizipli.com"]
@@ -210,7 +210,7 @@ dunce = { version = "1.0.5" }
 home = { version = "0.5.12" }
 http = { version = "1.6.0" }
 http-0-2 = { package = "http", version = "0.2.12" }
-httpdate = { version = "1.0.3" }
+httpdate = { version = "1.0.4" }
 hyper = { version = "1.13.1", default-features = false, features = ["http1"] }
 hyper-0-14 = { package = "hyper", version = "0.14.32", default-features = false, features = ["client", "runtime"] }
 # Orders packed paths the way JavaScript's `localeCompare(b, 'en')` does, so
@@ -221,12 +221,11 @@ icu_collator = { version = "2.4.1", features = ["compiled_data"] }
 icu_locale_core = { version = "2.4.0" }
 icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 icu_provider = { version = "2.4.0" }
-indexmap = { version = "2.14.2", features = ["serde"] }
+indexmap = { version = "2.15.0", features = ["serde"] }
 insta = { version = "1.49.0", features = ["yaml", "glob", "walkdir"] }
-itertools = { version = "0.15.0" }
+itertools = { version = "0.16.0" }
 libsql = { version = "0.9.30", default-features = false, features = ["core", "remote", "replication", "sync"] }
-libsqlite3-sys = { version = "0.41.0", features = ["bundled"] }
-lzma-rust2 = { version = "0.26.0", default-features = false, features = ["std", "optimization", "xz"] }
+lzma-rust2 = { version = "0.26.1", default-features = false, features = ["std", "optimization", "xz"] }
 futures-util = { version = "0.3.34" }
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
 gethostname = { version = "1.1.0" }
@@ -235,7 +234,7 @@ miette = { version = "7.6.0", features = ["fancy"] }
 # `extended` carries the option calls; it is the only feature pnpm needs.
 libmimalloc-sys = { version = "0.1.49", features = ["extended"] }
 mimalloc = { version = "0.1.52" }
-ctor = { version = "1.0.14", default-features = false }
+ctor = { version = "1.0.15", default-features = false }
 napi = { version = "3.17.0", default-features = false, features = [
   "napi8",
   "object_indexmap",
@@ -247,13 +246,13 @@ napi-build = { version = "2.7.0" }
 napi-derive = { version = "3.8.0" }
 num_cpus = { version = "1.17.0" }
 object = { version = "0.41.1", default-features = false, features = ["read", "std"] }
-object_store = { version = "0.14.2", features = ["aws"] }
+object_store = { version = "0.14.3", features = ["aws"] }
 open = { version = "5.4.5" }
 os_display = { version = "0.1.4" }
 owo-colors = { version = "4.4.2", features = ["supports-colors"] }
 reflink-copy = { version = "0.1.34" }
 junction = { version = "2.1.0" }
-libc = { version = "0.2.191" }
+libc = { version = "0.2.192" }
 reqwest = { version = "0.13.5", default-features = false, features = [
   "gzip",
   "json",
@@ -271,19 +270,14 @@ prost = { version = "0.14.6" }
 pubgrub = { version = "0.4.0" }
 pep440_rs = { version = "0.7.3" }
 pep508_rs = { version = "0.9.2" }
-pgp = { version = "0.22.0", default-features = false }
+pgp = { version = "0.23.0", default-features = false }
 qrcode = { version = "0.15.0", default-features = false }
 rayon = { version = "1.12.0" }
 regex = { version = "1.13.2" }
 regress = { version = "0.12.0" }
 rmp-serde = { version = "1.3.1" }
 rustc-demangle = { version = "0.1.28" }
-# Bundled through `libsqlite3-sys`, not rusqlite's `bundled` feature, which
-# turns on `modern_sqlite`. That feature calls `sqlite3_set_errmsg`, which
-# libsql's older SQLite lacks, and a binary that links both libraries then
-# pulls in the second SQLite and fails on duplicate symbols. Every crate that
-# depends on rusqlite also depends on `libsqlite3-sys`.
-rusqlite = { version = "0.44.0" }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 same-file = { version = "1.0.6" }
 security-framework = { version = "3.7.0" }
 security-framework-sys = { version = "2.17.0" }
@@ -293,12 +287,12 @@ json5 = { version = "=1.3.8" }
 jsonc-parser = { version = "0.34.2", features = ["cst"] }
 semver = { version = "1.0.28" }
 shell-words = { version = "1.1.1" }
-rustc-hash = { version = "2.1.4" }
-rustls = { version = "0.23.48", default-features = false, features = ["std"] }
+rustc-hash = { version = "2.1.5" }
+rustls = { version = "0.23.49", default-features = false, features = ["std"] }
 rustls-platform-verifier = { version = "0.7.1" }
 ryu-js = { version = "1.0.4" }
 serde-saphyr = { version = "2.2.0" }
-similar = { version = "3.2.1", default-features = false, features = ["text"] }
+similar = { version = "3.3.0", default-features = false, features = ["text"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs"] }
 # 0.11 removes the LowerHex impl on Output; revisit after upstream/consumers catch up
 sha2 = { version = "0.10.9" }
@@ -319,17 +313,18 @@ text-block-macros = { version = "0.2.0" }
 tower = { version = "0.5.3" }
 tower-0-4 = { package = "tower", version = "0.4.13", default-features = false, features = ["util"] }
 tower-http = { version = "0.7.1", features = ["compression-gzip", "compression-zstd", "cors", "trace"] }
-tracing = { version = "0.1.44" }
-tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+tracing = { version = "0.1.45" }
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 # Native IO features live in consumers' target dependencies so Cargo's feature
 # unification does not pull OS networking or process drivers into WASI builds.
-tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread", "macros", "fs", "io-util", "sync"] }
+tokio = { version = "1.54.2", features = ["rt", "rt-multi-thread", "macros", "fs", "io-util", "sync"] }
 toml = { version = "1.2.3" }
 tlog_tiles = { version = "0.2.0" }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls12"] }
+tokio-util = { version = "0.7.20", features = ["io", "io-util"] }
 unicode-security = "0.1.3"
 url = { version = "2.5.9" }
-walkdir = { version = "3.1.0" }
+walkdir = { version = "3.1.1" }
 webpki-root-certs = { version = "1.0.12" }
 windows-sys = { version = "0.101.0", features = [
   "Win32_Foundation",
@@ -342,9 +337,9 @@ yamlpath = { version = "1.33.1" }
 wax = { version = "0.7.0" }
 which = { version = "8.0.7" }
 zeroize = { version = "1.9.2" }
-zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+zip = { version = "9.10.0", default-features = false, features = ["deflate"] }
 zstd = { version = "0.14.5", default-features = false }
-zune-inflate = { version = "0.2.54" }
+zune-inflate = { version = "0.2.55" }
 
 # Dev dependencies
 assert_cmd = { version = "2.2.2" }
@@ -368,6 +363,8 @@ mockito = { version = "1.7.2" }
 # because an alternative that admits no version hides the others. Upstream
 # has not released since 2.2.0 (February 2025); drop this once it does.
 [patch.crates-io]
+# Reads cursor keys in application cursor key mode. See vendor/console/PNPM_PATCH.md.
+console = { path = "vendor/console" }
 tar = { path = "vendor/tar" }
 deno_task_shell = { path = "vendor/deno_task_shell" }
 # Reuses HTTP connections after a cursor query. Drop once a release carries
@@ -378,8 +375,11 @@ deno_task_shell = { path = "vendor/deno_task_shell" }
 # statements to a remote primary in one request and returns their rows. The
 # SQL metadata store sends each write transaction in two round trips with it;
 # no upstream release has an equivalent.
-libsql = { git = "https://github.com/pnpm/libsql", rev = "ab8a7516c7d32d6fdd0f68d59956c6233f9f11d4" }
-node-semver = { git = "https://github.com/pnpm/node-semver-rs", rev = "d7e467fbdc3af8127ab208809a66c3946cb5d7af" }
+# Also renames its bundled SQLite's symbols to `libsql_sqlite3*`, so it links
+# next to rusqlite's bundled SQLite, and backports SQLite's fix for
+# CVE-2026-119375. Neither is upstream.
+libsql = { git = "https://github.com/pnpm/libsql", rev = "f1163c94b50cb45670496caf9154436bfefa4625" }
+node-semver = { git = "https://github.com/pnpm/node-semver-rs", rev = "35c62d50b64e4a945d578c0b1687f0f5dc8dd209" }
 # Adds the `nightly` feature. Drop once an upstream release carries it.
 # See <https://github.com/pnpm/pnpm/pull/16951>.
 dashmap = { git = "https://github.com/pnpm/dashmap", rev = "4401b5c0b2626266dd5d5a9202677bca8b53e57a" }
@@ -417,9 +417,9 @@ case_sensitive_file_extension_comparisons = "allow" # extension checks are inten
 implicit_hasher = "allow" # only matters across a public API
 unnecessary_debug_formatting = "allow" # keeps the quoted `Path` output
 missing_errors_doc = "allow" # error enums are self-documenting (#[display] + #[diagnostic(code)]); a # Errors section would just restate them
-too_many_lines = "allow" # pacquet mirrors pnpm's function decomposition
+too_many_lines = "allow" # cohesive install/command steps and tests are not split at an arbitrary 100-line cap
 unused_async_trait_impl = "allow" # fires on inherent methods, and its `future::ready` fix runs the body before the first poll
-similar_names = "allow" # names ported verbatim from pnpm
+similar_names = "allow" # domain pairs (e.g. old/new, source/target) naturally share prefixes or suffixes
 items_after_statements = "allow" # items are declared beside the statement that uses them
 needless_continue = "allow" # its fix turns `=> continue` into `=> {}`, hiding that the arm skips the rest of the loop body
 many_single_char_names = "allow" # perfectionist's single_letter_* lints already cover this with finer per-position control
@@ -429,7 +429,7 @@ map_unwrap_or = "allow" # its map_or/map_or_else suggestion puts the fallback be
 # nursery-group opt-outs (the group is experimental; these lints are either
 # false positives on this code or fight conventions the project keeps on purpose)
 use_self = "allow" # spelling out the concrete type name over Self is left to author discretion
-too_long_first_doc_paragraph = "allow" # doc comments deliberately open with a detailed pnpm-parity summary, not a one-line lede
+too_long_first_doc_paragraph = "allow" # doc comments may open with a multi-sentence contract summary rather than a single-line lede
 missing_const_for_fn = "allow" # const-ness is a forward semver commitment and this nursery lint is noisy / churns as const-eval grows
 option_if_let_else = "allow" # the suggested map_or_else closures read worse than the if-let they replace
 significant_drop_tightening = "allow" # the flagged guards are held deliberately (atomic check-then-act); early-dropping is FP-prone and behavioral

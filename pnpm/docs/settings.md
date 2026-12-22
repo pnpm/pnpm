@@ -333,6 +333,7 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
 * [permissions.unused](./settings/build.md#permissionsrules-and-permissionsunused)
 * [permissions](./settings/build.md#permissions)
 * [skills.dirs](./settings/build.md#skillsdirs)
+* [skills.gitignore](./settings/build.md#skillsgitignore)
 * [dangerouslyAllowAllBuilds](./settings/build.md#dangerouslyallowallbuilds)
 
 ### Versioning settings

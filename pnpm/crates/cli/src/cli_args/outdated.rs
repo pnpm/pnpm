@@ -11,6 +11,7 @@ pub use query::{
 pub(crate) use query::{
     OutdatedRun,
     TrustChange,
+    collect_importer_outdated_in_run,
     collect_outdated_for_importer,
     collect_outdated_for_importer_in_run,
     ignored_dependencies_matcher,
@@ -78,6 +79,7 @@ use pnpm_resolving_resolver_base::{
     WantedDependency as ResolverWantedDependency,
 };
 use render::{
+    recursive_json_entries,
     render_json,
     render_list,
     render_recursive_json,
@@ -86,6 +88,7 @@ use render::{
     render_table,
     sort_outdated,
     sort_workspace_outdated,
+    workspace_rows,
     write_output,
 };
 use std::{
@@ -246,7 +249,7 @@ impl OutdatedArgs {
                 config,
                 root,
                 &filters.include,
-                github_actions::selector_matcher(&self.packages).as_ref(),
+                crate::github_actions::action_matcher(&self.packages, config).as_ref(),
             )
             .await?
             .into_iter()
@@ -291,7 +294,7 @@ impl OutdatedArgs {
         sort_outdated(outdated, self.output.sort_by);
         let packages: Vec<&OutdatedPackage> = outdated.iter().collect();
         let notes = self.release_notes(config, &packages).await?;
-        self.write_rendered(outdated, &notes);
+        self.write_rendered(outdated, &notes, config.resolved_reference_time());
 
         Ok(if outdated.is_empty() { OutdatedOutcome::UpToDate } else { OutdatedOutcome::Outdated })
     }
@@ -304,11 +307,16 @@ impl OutdatedArgs {
         crate::github_actions::selects_actions_only(&self.packages, package_patterns)
     }
 
-    fn write_rendered(&self, outdated: &[OutdatedPackage], notes: &[Option<UpgradeNotes>]) {
+    fn write_rendered(
+        &self,
+        outdated: &[OutdatedPackage],
+        notes: &[Option<UpgradeNotes>],
+        now: jiff::Timestamp,
+    ) {
         let format = self.resolve_format();
         let output = match format {
-            OutdatedFormat::Table => render_table(outdated, self.output.long),
-            OutdatedFormat::List => render_list(outdated, self.output.long),
+            OutdatedFormat::Table => render_table(outdated, self.output.long, now),
+            OutdatedFormat::List => render_list(outdated, self.output.long, now),
             OutdatedFormat::Json => render_json(outdated, self.output.long),
         };
         let packages: Vec<&OutdatedPackage> = outdated.iter().collect();
@@ -321,15 +329,30 @@ impl OutdatedArgs {
         outdated: &[OutdatedInWorkspace],
     ) -> miette::Result<()> {
         let format = self.resolve_format();
-        let output = match format {
-            OutdatedFormat::Table => render_recursive_table(outdated, self.output.long),
-            OutdatedFormat::List => render_recursive_list(outdated, self.output.long),
-            OutdatedFormat::Json => render_recursive_json(outdated, self.output.long),
+        let (output, packages): (_, Vec<&OutdatedPackage>) = if format == OutdatedFormat::Json {
+            let entries = recursive_json_entries(outdated);
+            (
+                render_recursive_json(&entries, self.output.long),
+                entries
+                    .iter()
+                    .map(|entry| entry.package)
+                    .collect(),
+            )
+        } else {
+            let rows = workspace_rows(outdated);
+            let now = config.resolved_reference_time();
+            let output = if format == OutdatedFormat::Table {
+                render_recursive_table(&rows, self.output.long, now)
+            } else {
+                render_recursive_list(&rows, self.output.long, now)
+            };
+            (
+                output,
+                rows.iter()
+                    .map(|row| row.package)
+                    .collect(),
+            )
         };
-        let packages: Vec<&OutdatedPackage> = outdated
-            .iter()
-            .map(|entry| &entry.package)
-            .collect();
         let notes = self.release_notes(config, &packages).await?;
         write_output(&notes::with_notes(output, format, &packages, &notes));
         Ok(())

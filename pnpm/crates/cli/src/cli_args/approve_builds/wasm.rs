@@ -29,5 +29,5 @@ pub(crate) fn prompt_for_choices(
 }
 
 pub(crate) fn confirm(message: &str) -> miette::Result<bool> {
-    crate::confirm_prompt::confirm(message, Some(false)).into_diagnostic()
+    crate::confirm_prompt::confirm_with_default(message, false).into_diagnostic()
 }

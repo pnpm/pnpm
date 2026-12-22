@@ -16,6 +16,8 @@ mod installation;
 
 mod reporting;
 
+mod release_fallback;
+
 use super::{
     InstallPackageBySnapshotError,
     host_platform_selector,

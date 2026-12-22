@@ -7,6 +7,7 @@ import { after, before, describe, test } from 'node:test'
 
 import { parseCliArgs, setupCommand } from '../lib/install.js'
 import { platformPackageName, type Target } from '../lib/platformPackageName.js'
+import { fetchDispatcher } from '../lib/registry.js'
 import { resolveVersion } from '../lib/resolveVersion.js'
 import { sameFileContents } from '../lib/sameFileContents.js'
 import { renderUndoHint } from '../lib/undoHint.js'
@@ -56,6 +57,51 @@ describe('resolveVersion', () => {
     assert.throws(() => resolveVersion(packument, '9'), /could not be found.*latest, latest-10, next-12/s)
     assert.throws(() => resolveVersion(packument, '^9.0.0'), /could not be found/)
     assert.throws(() => resolveVersion(packument, 'not-a-tag'), /could not be found/)
+  })
+
+  test('does not resolve an inherited object member', () => {
+    for (const spec of ['toString', 'constructor', 'hasOwnProperty', '__proto__', 'vtoString']) {
+      assert.throws(() => resolveVersion(packument, spec), /could not be found/, spec)
+    }
+  })
+
+  test('does not resolve a dist-tag whose value is not a string', () => {
+    const malformed = JSON.parse('{"dist-tags":{"__proto__":{},"latest":5,"latest-10":[]},"versions":{}}')
+    for (const spec of ['__proto__', 'latest', '10']) {
+      assert.throws(() => resolveVersion(malformed, spec), /could not be found/, spec)
+    }
+  })
+})
+
+describe('fetchDispatcher', () => {
+  const GLOBAL_DISPATCHER = Symbol.for('undici.globalDispatcher.1')
+
+  function dispatchedHeaders (headers: unknown): unknown {
+    let received: unknown
+    const globalObject = {
+      [GLOBAL_DISPATCHER]: {
+        dispatch (opts: { headers?: unknown }): boolean {
+          received = opts.headers
+          return true
+        },
+      },
+    }
+    fetchDispatcher(globalObject)!.dispatch({ headers }, undefined)
+    return received
+  }
+
+  test('drops the sec-fetch headers from a request and keeps the rest', () => {
+    assert.deepEqual(dispatchedHeaders({ 'sec-fetch-mode': 'cors', 'Sec-Fetch-Site': 'none', accept: 'application/json' }), { accept: 'application/json' })
+    assert.deepEqual(dispatchedHeaders(['sec-fetch-mode', 'cors', 'authorization', 'Bearer t']), ['authorization', 'Bearer t'])
+    assert.deepEqual(dispatchedHeaders(new Map([['sec-fetch-mode', 'cors'], ['accept', '*/*']])), { accept: '*/*' })
+  })
+
+  test('wraps the global dispatcher Node.js keeps', () => {
+    assert.notEqual(fetchDispatcher(), undefined)
+  })
+
+  test('leaves fetch its own dispatcher where Node.js keeps none under the known key', () => {
+    assert.equal(fetchDispatcher({}), undefined)
   })
 })
 
@@ -186,6 +232,63 @@ describe('verifyRegistrySignature', () => {
       ...signatures,
     ]
     verifyRegistrySignature({ name, version, integrity, signatures: rotated, keys })
+  })
+
+  test('accepts a valid signature that follows an invalid one from the same key', () => {
+    const attacker = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+    const dualSigned = [
+      { keyid: KEY_ID, sig: sign(`${name}@${version}:${integrity}`, attacker.privateKey) },
+      ...signatures,
+    ]
+    verifyRegistrySignature({ name, version, integrity, signatures: dualSigned, keys })
+  })
+
+  test('accepts a signature from a current key that follows one from an expired key', () => {
+    const oldKey = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+    const rotatedKeys: SigningKey[] = [
+      {
+        keyid: 'SHA256:old-key',
+        key: oldKey.publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
+        expires: '2020-01-01T00:00:00.000Z',
+      },
+      ...keys,
+    ]
+    const rotated = [
+      { keyid: 'SHA256:old-key', sig: sign(`${name}@${version}:${integrity}`, oldKey.privateKey) },
+      ...signatures,
+    ]
+    verifyRegistrySignature({ name, version, integrity, signatures: rotated, keys: rotatedKeys })
+    assert.throws(() => verifyRegistrySignature({
+      name, version, integrity, signatures: rotated.slice(0, 1), keys: rotatedKeys,
+    }), /expired on 2020-01-01/)
+  })
+
+  test('skips a malformed signature, wherever it is', () => {
+    const malformed = { keyid: KEY_ID, sig: null as unknown as string }
+    verifyRegistrySignature({ name, version, integrity, signatures: [...signatures, malformed], keys })
+    verifyRegistrySignature({ name, version, integrity, signatures: [malformed, ...signatures], keys })
+    assert.throws(() => verifyRegistrySignature({ name, version, integrity, signatures: [malformed], keys }), /is not valid/)
+  })
+
+  test('rejects when every pinned signature fails, reporting the first failure', () => {
+    const oldKey = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+    const attacker = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+    const rotatedKeys: SigningKey[] = [
+      {
+        keyid: 'SHA256:old-key',
+        key: oldKey.publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
+        expires: '2020-01-01T00:00:00.000Z',
+      },
+      ...keys,
+    ]
+    const expired = { keyid: 'SHA256:old-key', sig: sign(`${name}@${version}:${integrity}`, oldKey.privateKey) }
+    const forged = { keyid: KEY_ID, sig: sign(`${name}@${version}:${integrity}`, attacker.privateKey) }
+    assert.throws(() => verifyRegistrySignature({
+      name, version, integrity, signatures: [expired, forged], keys: rotatedKeys,
+    }), /expired on 2020-01-01/)
+    assert.throws(() => verifyRegistrySignature({
+      name, version, integrity, signatures: [forged, expired], keys: rotatedKeys,
+    }), /is not valid/)
   })
 
   test('rejects a key whose expiry date cannot be read', () => {

@@ -316,3 +316,54 @@ fn a_file_name_is_the_release_asset_name_or_the_last_url_segment() {
     let url = "https://example.com/v1/tool-linux-gnu.tar.gz?raw=1#top".to_string();
     assert_eq!(with(Source::Url(url)).file_name(), "tool-linux-gnu.tar.gz");
 }
+
+#[test]
+fn golang_go_entry_retains_tag_for_url_template_and_exposes_both_commands() {
+    let yaml = text_block_macros::text_block_fnl! {
+        "packages:"
+        "  - repo_owner: golang"
+        "    repo_name: go"
+        "    type: http"
+        r#"    url: https://golang.org/dl/go{{trimPrefix "go" .Version}}.{{.OS}}-{{.Arch}}.{{.Format}}"#
+        "    format: tar.gz"
+        "    version_source: github_tag"
+        r#"    version_filter: Version startsWith "go" and not (Version contains "rc" or Version contains "beta")"#
+        "    files:"
+        "      - name: go"
+        "        src: go/bin/go"
+        "      - name: gofmt"
+        "        src: go/bin/gofmt"
+        "    overrides:"
+        "      - goos: windows"
+        "        format: zip"
+    };
+    let entry = Entry::parse(yaml)
+        .unwrap()
+        .for_version("go1.23.12")
+        .unwrap();
+    let context = entry.version_context("go1.23.12");
+
+    let linux = Target { goos: "linux", goarch: "amd64", libc: None };
+    let linux_asset = asset_for(&linux.fields_of(&entry), &linux, context);
+    dbg!(&linux_asset);
+    assert_eq!(
+        linux_asset,
+        Ok(Some(Asset {
+            source: Source::Url("https://golang.org/dl/go1.23.12.linux-amd64.tar.gz".to_string()),
+            format: Format::TarGz,
+            commands: commands(&[("go", "bin/go"), ("gofmt", "bin/gofmt")]),
+        })),
+    );
+
+    let windows = Target { goos: "windows", goarch: "amd64", libc: None };
+    let windows_asset = asset_for(&windows.fields_of(&entry), &windows, context);
+    dbg!(&windows_asset);
+    assert_eq!(
+        windows_asset,
+        Ok(Some(Asset {
+            source: Source::Url("https://golang.org/dl/go1.23.12.windows-amd64.zip".to_string()),
+            format: Format::Zip,
+            commands: commands(&[("go", "go/bin/go.exe"), ("gofmt", "go/bin/gofmt.exe")]),
+        })),
+    );
+}

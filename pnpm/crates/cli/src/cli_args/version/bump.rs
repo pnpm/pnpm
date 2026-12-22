@@ -4,6 +4,7 @@ use super::{
     Version,
     VersionError,
 };
+use pnpm_semver_include_prerelease::parse_exact_version;
 
 /// A parsed version argument: an exact version to set, or a release type to
 /// increment by.
@@ -41,26 +42,6 @@ pub(super) fn parse_bump(raw: &str) -> Result<Bump, VersionError> {
         _ => return Err(VersionError::InvalidBump { raw: raw.to_string() }),
     };
     Ok(Bump::Release(release))
-}
-
-/// Parse `raw` as node-semver's strict `semver.valid` does: surrounding
-/// whitespace and one leading `v` are dropped, and the version before any
-/// `+build` must already be in normal form. [`Version::parse`] alone also
-/// accepts loose input such as `1.2.3foo` or `01.2.3` and normalizes it into
-/// a different version. Build metadata is exempt because its numeric
-/// identifiers may keep leading zeros, which [`Version`] drops when it
-/// prints them. Returns the version text as given, without the `v`, and the
-/// parsed version.
-pub(crate) fn parse_exact_version(raw: &str) -> Option<(&str, Version)> {
-    let trimmed = raw.trim();
-    let text = trimmed.strip_prefix('v').unwrap_or(trimmed);
-    let core = text
-        .split_once('+')
-        .map(|(core, _build)| core)
-        .unwrap_or(text);
-    let version = Version::parse(text).ok()?;
-    let printed_core = Version { build: Vec::new(), ..version.clone() }.to_string();
-    (printed_core == core).then_some((text, version))
 }
 
 /// Increment `version` by `release`, following node-semver's `inc()` with its
@@ -198,8 +179,9 @@ fn bump_major(next: &mut Version) {
 }
 
 pub(super) fn parse_current_version(pkg_dir: &Path, current: &str) -> miette::Result<Version> {
-    Version::parse(current)
-        .map_err(|_| {
+    parse_exact_version(current)
+        .map(|(_, version)| version)
+        .ok_or_else(|| {
             VersionError::InvalidVersion {
                 dir: pkg_dir.display().to_string(),
                 version: current.to_owned(),

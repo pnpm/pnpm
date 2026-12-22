@@ -27,9 +27,9 @@
 //! - Unverified entries are trusted on read, which grants a project
 //!   nothing new: the unsigned channels' mirrors are already
 //!   project-configurable (their bodies were project-controllable
-//!   before the cache existed), and the musl list's download URLs are
-//!   derived from the hardcoded unofficial-builds base, never from the
-//!   cached body.
+//!   before the cache existed), and the musl list's and Bun's download
+//!   URLs are derived from a hardcoded base or a machine-level mirror,
+//!   never from the cached body.
 //! - Authenticated responses bypass this cache because the URL does not
 //!   identify the credential context that produced the body.
 //!
@@ -89,7 +89,7 @@ pub(crate) fn read_cached_shasums(
     url: &str,
     max_age: Option<Duration>,
 ) -> Option<String> {
-    String::from_utf8(read_cached_bytes(cache_dir, trust, url, max_age)?).ok()
+    read_cached_bytes(cache_dir, trust, url, max_age).map(String::from_utf8).and_then(Result::ok)
 }
 
 /// The cached bytes for `url`, or `None` on any miss, a URL the

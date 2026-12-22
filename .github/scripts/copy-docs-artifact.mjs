@@ -1,4 +1,4 @@
-import { copyFileSync, lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { constants, copyFileSync, lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -36,15 +36,42 @@ export function copyDocsArtifact (source, destination) {
   for (const dir of requiredDirectories) {
     if (!entries.some(file => file.startsWith(`${dir.split('/').join(path.sep)}${path.sep}`))) throw new Error(`Missing documentation artifact: ${dir}`)
   }
-  for (const entry of [...directories, ...files]) {
-    const native = entry.split('/').join(path.sep)
-    const shipped = entries.some(file => file === native || file.startsWith(`${native}${path.sep}`))
-    if (shipped || !optionalPaths.includes(entry)) rmSync(path.join(destination, entry), { recursive: true, force: true })
-  }
+  const removed = [...directories, ...files]
+    .map(entry => ({ entry, native: entry.split('/').join(path.sep) }))
+    .filter(({ entry, native }) => !optionalPaths.includes(entry) ||
+      entries.some(file => file === native || file.startsWith(`${native}${path.sep}`)))
+    .map(({ native }) => native)
+  for (const relative of [...removed, ...entries]) assertWritableParents(destination, relative, removed)
+  for (const native of removed) rmSync(path.join(destination, native), { recursive: true, force: true })
   for (const relative of entries) {
     const target = path.join(destination, relative)
     mkdirSync(path.dirname(target), { recursive: true })
-    copyFileSync(path.join(source, relative), target)
+    rmSync(target, { force: true })
+    copyFileSync(path.join(source, relative), target, constants.COPYFILE_EXCL)
+  }
+}
+
+/**
+ * Throws before the checkout changes if a parent of `relative` is a symlink,
+ * or a non-directory that the cleanup of `removed` would not replace.
+ */
+function assertWritableParents (destination, relative, removed) {
+  const parents = path.normalize(relative).split(path.sep).slice(0, -1)
+  let current = ''
+  for (const part of parents) {
+    current = path.join(current, part)
+    const full = path.join(destination, current)
+    let stat
+    try {
+      stat = lstatSync(full)
+    } catch (err) {
+      if (err.code === 'ENOENT') return
+      throw err
+    }
+    if (stat.isSymbolicLink()) throw new Error(`Refusing to write through a symlink in the website checkout: ${full}`)
+    if (stat.isDirectory()) continue
+    if (removed.some(native => current === native || current.startsWith(`${native}${path.sep}`))) return
+    throw new Error(`Expected a directory in the website checkout: ${full}`)
   }
 }
 

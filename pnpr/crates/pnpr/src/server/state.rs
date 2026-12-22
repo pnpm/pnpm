@@ -55,6 +55,7 @@ pub(crate) struct AppInner {
     pub(super) builds: BuildServices,
     pub(super) proxy: ProxyState,
     pub(super) packuments: PackumentProcessing,
+    pub(super) parsed_documents: Arc<super::documents::ParsedDocuments>,
     pub(super) locks: MutationLocks,
     pub(super) identity: IdentityServices,
     pub(crate) metrics: Arc<ServerMetrics>,
@@ -73,15 +74,21 @@ pub(super) struct BuildServices {
 
 pub(super) struct ProxyState {
     pub(super) packument_singleflight: PackumentSingleflight,
-    pub(super) tar_variants: super::TarVariantQueue,
-    /// Permits for tar responses and publishes that decode a `.tgz`. See
-    /// [`super::MAX_CONCURRENT_TAR_DECODES`].
-    pub(super) tar_decodes: Arc<tokio::sync::Semaphore>,
-    pub(super) background_tar_scans: Arc<super::BackgroundTarScans>,
+    pub(super) tar: TarWork,
     pub(super) integrity_backfill: super::upstream_integrity::BackgroundIntegrity,
     pub(super) dists: TarballDistCaches,
     pub(super) packument_refetches: super::PackumentRefetches,
     pub(super) packument_writes: super::PackumentWriteOrder,
+    pub(super) manifest_fetches: super::files::ManifestFetches,
+}
+
+/// The work of serving and scanning tar variants of `.tgz` tarballs.
+pub(super) struct TarWork {
+    pub(super) variants: super::TarVariantQueue,
+    /// Permits for tar responses and publishes that decode a `.tgz`. See
+    /// [`super::MAX_CONCURRENT_TAR_DECODES`].
+    pub(super) decodes: Arc<tokio::sync::Semaphore>,
+    pub(super) background_scans: Arc<super::BackgroundTarScans>,
 }
 
 /// The dists upstream tarball requests were bound to, so a repeated request
@@ -147,23 +154,30 @@ impl AppInner {
             builds,
             proxy: ProxyState::new(),
             packuments: PackumentProcessing::default(),
-            locks: MutationLocks {
-                packages: StripedLocks::new(),
-                referrer_migrations: StripedLocks::new(),
-                publish_concurrency: tokio::sync::Semaphore::new(16),
-                publish_replays,
-                staged_archive_uploads: tokio::sync::Semaphore::new(
-                    super::staged_archives::MAX_CONCURRENT_STAGED_UPLOADS,
-                ),
-                staged_archive_uploads_by_principal: super::KeyedSemaphores::new(
-                    super::staged_archives::MAX_CONCURRENT_STAGED_UPLOADS_PER_PRINCIPAL,
-                ),
-                logs: super::release_record_logs::LogIntegrationState::default(),
-            },
+            parsed_documents: Arc::default(),
+            locks: MutationLocks::new(publish_replays),
             identity,
             metrics: Arc::new(ServerMetrics::new()),
             shutting_down: std::sync::atomic::AtomicBool::new(false),
         })
+    }
+}
+
+impl MutationLocks {
+    fn new(publish_replays: ReplayStorage) -> Self {
+        Self {
+            packages: StripedLocks::new(),
+            referrer_migrations: StripedLocks::new(),
+            publish_concurrency: tokio::sync::Semaphore::new(16),
+            publish_replays,
+            staged_archive_uploads: tokio::sync::Semaphore::new(
+                super::staged_archives::MAX_CONCURRENT_STAGED_UPLOADS,
+            ),
+            staged_archive_uploads_by_principal: super::KeyedSemaphores::new(
+                super::staged_archives::MAX_CONCURRENT_STAGED_UPLOADS_PER_PRINCIPAL,
+            ),
+            logs: super::release_record_logs::LogIntegrationState::default(),
+        }
     }
 }
 
@@ -183,13 +197,16 @@ impl ProxyState {
     fn new() -> Self {
         Self {
             packument_singleflight: Singleflight::new(),
-            tar_variants: super::TarVariantQueue::new(),
-            tar_decodes: Arc::new(tokio::sync::Semaphore::new(super::MAX_CONCURRENT_TAR_DECODES)),
-            background_tar_scans: super::BackgroundTarScans::new(),
+            tar: TarWork {
+                variants: super::TarVariantQueue::new(),
+                decodes: Arc::new(tokio::sync::Semaphore::new(super::MAX_CONCURRENT_TAR_DECODES)),
+                background_scans: super::BackgroundTarScans::new(),
+            },
             integrity_backfill: super::upstream_integrity::BackgroundIntegrity::default(),
             dists: TarballDistCaches::default(),
             packument_refetches: super::PackumentRefetches::default(),
             packument_writes: super::PackumentWriteOrder::default(),
+            manifest_fetches: super::files::ManifestFetches::default(),
         }
     }
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -80,6 +80,44 @@ test('rejects symlinks and incomplete artifacts before deleting published docs',
   rmSync(link)
   rmSync(path.join(f.source, 'sidebars.json'))
   assert.throws(() => copyDocsArtifact(f.source, f.destination), /Missing documentation artifact/)
+  assert.equal(readFileSync(path.join(f.destination, 'docs/removed.md'), 'utf8'), 'old')
+})
+
+test('replaces a symlinked release page without writing to its target', t => {
+  const f = fixture(t)
+  const outside = path.join(path.dirname(f.destination), 'outside.md')
+  writeFileSync(outside, 'outside')
+  symlinkSync(outside, path.join(f.destination, 'blog/releases/12.9.0.md'))
+  f.write(f.source, 'blog/releases/12.9.0.md', 'generated')
+  copyDocsArtifact(f.source, f.destination)
+  assert.equal(readFileSync(outside, 'utf8'), 'outside')
+  assert.equal(lstatSync(path.join(f.destination, 'blog/releases/12.9.0.md')).isSymbolicLink(), false)
+  assert.equal(readFileSync(path.join(f.destination, 'blog/releases/12.9.0.md'), 'utf8'), 'generated')
+})
+
+test('replaces a file in the website checkout with a directory from the artifact', t => {
+  const f = fixture(t)
+  f.write(f.destination, 'docs/guide', 'old page')
+  f.write(f.source, 'docs/guide/topic/index.md', 'generated')
+  copyDocsArtifact(f.source, f.destination)
+  assert.equal(readFileSync(path.join(f.destination, 'docs/guide/topic/index.md'), 'utf8'), 'generated')
+})
+
+test('rejects a file in place of a preserved directory before changing the checkout', t => {
+  const f = fixture(t)
+  f.write(f.destination, 'versioned_docs', 'not a directory')
+  assert.throws(() => copyDocsArtifact(f.source, f.destination), /Expected a directory in the website checkout/)
+  assert.equal(readFileSync(path.join(f.destination, 'docs/removed.md'), 'utf8'), 'old')
+})
+
+test('rejects a symlinked directory in the website checkout before changing it', t => {
+  const f = fixture(t)
+  const outside = path.join(path.dirname(f.destination), 'outside')
+  mkdirSync(path.join(outside, 'version-11.x'), { recursive: true })
+  writeFileSync(path.join(outside, 'version-11.x/kept.md'), 'outside')
+  symlinkSync(outside, path.join(f.destination, 'versioned_docs'))
+  assert.throws(() => copyDocsArtifact(f.source, f.destination), /Refusing to write through a symlink/)
+  assert.equal(readFileSync(path.join(outside, 'version-11.x/kept.md'), 'utf8'), 'outside')
   assert.equal(readFileSync(path.join(f.destination, 'docs/removed.md'), 'utf8'), 'old')
 })
 

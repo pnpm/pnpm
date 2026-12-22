@@ -32,7 +32,6 @@ jobs:
       rust: ${{ steps.manual.outputs.rust || steps.filter.outputs.rust }}
       changesets: ${{ steps.filter.outputs.changesets }}
       docs: ${{ steps.filter.outputs.docs }}
-      convergence: ${{ steps.manual.outputs.rust || steps.filter.outputs.convergence }}
       creusot: ${{ steps.manual.outputs.rust || steps.filter.outputs.creusot }}
     steps:
       # Force the full Rust suite on manual runs and in the merge queue.
@@ -132,6 +131,7 @@ jobs:
               - 'pnpm/crates/time-arithmetic/**'
               - 'pnpm/scripts/creusot.mjs'
               - 'pnpm/scripts/install-creusot.mjs'
+              - '.config/creusot-provers/**'
               - 'pnpr/crates/package-pattern/**'
               - 'why3find.json'
               - 'Cargo.toml'
@@ -139,47 +139,6 @@ jobs:
               - '.cargo/**'
               - '.config/pnpm/**'
               - 'package.json'
-              - '.github/workflows/pacquet-ci.yml'
-            # What decides the lockfile or workspace state either CLI writes,
-            # for the job that runs the convergence harnesses through both.
-            convergence:
-              - 'pnpm/crates/resolving-*/**'
-              - 'pnpm/crates/lockfile*/**'
-              - 'pnpm/crates/package-manager/**'
-              - 'pnpm/crates/cli/src/cli_args/deploy*'
-              - 'pnpm/crates/cli/src/cli_args/deploy/**'
-              - 'pnpm/crates/cli/src/cli_args/dispatch_install*'
-              - 'pnpm/crates/cli/src/cli_args/dispatch_install/**'
-              - 'pnpm/crates/cli/src/cli_args/exec*'
-              - 'pnpm/crates/cli/src/cli_args/exec/**'
-              - 'pnpm/crates/cli/src/cli_args/install*'
-              - 'pnpm/crates/cli/src/cli_args/install/**'
-              - 'pnpm/crates/cli/src/cli_args/dedupe*'
-              - 'pnpm/crates/cli/src/cli_args/dedupe/**'
-              - 'pnpm/crates/cli/src/cli_args/recursive*'
-              - 'pnpm/crates/cli/src/cli_args/recursive/**'
-              - 'pnpm/crates/cli/src/cli_args/run*'
-              - 'pnpm/crates/cli/src/cli_args/run/**'
-              - 'pnpm/crates/cli/src/cli_args/verify_deps*'
-              - 'pnpm/crates/cli/src/cli_args/dispatch/configuration*'
-              - 'pnpm/crates/cli/src/config_overrides*'
-              - 'pnpm/crates/cli/src/config_overrides/**'
-              - 'pnpm/crates/cli/src/cli_args/workspace_state*'
-              - 'pnpm/crates/workspace-state/**'
-              - 'pnpm/crates/cli/tests/suite/_utils/**'
-              - 'pnpm/crates/cli/tests/suite/peer_convergence.rs'
-              - 'pnpm/crates/cli/tests/suite/peer_convergence/**'
-              - 'pnpm/crates/cli/tests/suite/repeat_install_oracle.rs'
-              - 'pnpm/crates/cli/tests/suite/repeat_install_oracle/**'
-              - 'pnpm/crates/cli/tests/suite/repeat_install_read_set.rs'
-              - 'pnpm/crates/cli/tests/suite/pnpm_compatibility.rs'
-              - 'pnpm/crates/cli/tests/suite/injected_freshness_matrix.rs'
-              - 'pnpm/crates/cli/tests/suite/version.rs'
-              - 'pnpm/crates/testing-utils/**'
-              - 'pnpm/crates/config/**'
-              - 'pnpm/test-oracles/**'
-              - 'pnpr/.fixtures/**'
-              - '.config/nextest.toml'
               - '.github/workflows/pacquet-ci.yml'
 
   change-check:
@@ -315,7 +274,7 @@ jobs:
             echo "SCCACHE_DIR=$RUNNER_TEMP/sccache"
             echo "SCCACHE_CACHE_SIZE=2G"
             echo "SCCACHE_IDLE_TIMEOUT=0"
-            echo "RUSTC_WRAPPER=$GITHUB_WORKSPACE/.config/tools/node_modules/sccache/sccache"
+            echo "RUSTC_WRAPPER=$GITHUB_WORKSPACE/.config/tools/node_modules/.bin/sccache"
             echo "CARGO_INCREMENTAL=0"
           } >> "$GITHUB_ENV"
 
@@ -565,58 +524,6 @@ jobs:
           pnpm test:rust -p 'pnpr*'
           -E 'test(on_postgres::) | test(on_mysql) | test(release_databases::)'
           --test-threads 8 --run-ignored ignored-only
-
-  # The peer convergence and repeat-install oracle harnesses, and the
-  # repeat-install read-set test, through pnpm v11 as well as v12, so a resolution, lockfile, or workspace-state change in
-  # either stack cannot make them drift apart. Both harnesses also run through
-  # v12 alone in the test job above.
-  convergence:
-    name: Rust CI / Peer Convergence v11+v12
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.convergence == 'true' }}
-    runs-on: blacksmith-8vcpu-ubuntu-2404
-    timeout-minutes: 60
-    env:
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      CARGO_PROFILE_TEST_DEBUG: line-tables-only
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Free up runner disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h /
-
-      - name: Install Rust Toolchain
-        uses: $/.github/actions/rustup
-
-      - name: Install pnpm
-        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
-        with:
-          install: false
-
-      - name: Install Node.js via pnpm
-        run: pnpm runtime set node 22 --global
-
-      - name: Install dev tools
-        uses: $/.github/actions/dev-tools
-        with:
-          tools: just cargo-nextest
-
-      - name: Install dependencies
-        run: |
-          unset PNPM_HOME
-          unset XDG_DATA_HOME
-          just install
-
-      - name: Run the convergence harnesses through v11 and v12
-        run: |
-          unset PNPM_HOME
-          unset XDG_DATA_HOME
-          PNPM_V11_BUNDLE="$PWD/pnpm/test-oracles/node_modules/pnpm-v11/dist/pnpm.mjs" \
-            pnpm test:rust -p pnpm-cli --run-ignored all -E 'test(/^peer_convergence::/) or test(/^repeat_install_oracle::/) or test(/^repeat_install_read_set::/) or test(/^pnpm_compatibility::/) or test(/^injected_freshness_matrix::/) or test(/^version::switches_up_to_a_newer_pnpm/) or test(/^version::v11_switches_up/)'
 
   clippy:
     name: Rust CI / Clippy / ${{ matrix.os_label }}
@@ -1103,25 +1010,25 @@ jobs:
         continue-on-error: true
         with:
           path: why3find.proofs
-          key: creusot-proofs-${{ runner.os }}-${{ hashFiles('pnpm/scripts/install-creusot.mjs', 'Cargo.lock', 'why3find.json') }}-${{ hashFiles('pnpm/crates/**/*.rs', 'pnpr/crates/**/*.rs') }}
+          key: creusot-proofs-${{ runner.os }}-${{ hashFiles('pnpm/scripts/install-creusot.mjs', '.config/creusot-provers/pnpm-lock.yaml', 'Cargo.lock', 'why3find.json') }}-${{ hashFiles('pnpm/crates/**/*.rs', 'pnpr/crates/**/*.rs') }}
           restore-keys: |
-            creusot-proofs-${{ runner.os }}-${{ hashFiles('pnpm/scripts/install-creusot.mjs', 'Cargo.lock', 'why3find.json') }}-
+            creusot-proofs-${{ runner.os }}-${{ hashFiles('pnpm/scripts/install-creusot.mjs', '.config/creusot-provers/pnpm-lock.yaml', 'Cargo.lock', 'why3find.json') }}-
 
       - name: Install Rust Toolchain
         uses: $/.github/actions/rustup
         with:
           restore-cache: false
 
+      - name: Install pnpm
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          install: false
+
       - name: Install Creusot
         run: node pnpm/scripts/install-creusot.mjs --downloads ~/.cache/pnpm-creusot-downloads
 
       - name: Put Creusot on PATH
         run: echo "$HOME/.local/share/creusot/bin" >> "$GITHUB_PATH"
-
-      - name: Install pnpm
-        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
-        with:
-          install: false
 
       - name: Prove
         run: pnpm pipeline rust-creusot --include-workspace-root --full --no-cache
@@ -1141,7 +1048,6 @@ jobs:
       - changes
       - change-check
       - test
-      - convergence
       - metadata-databases
       - npm-wrapper
       - clippy

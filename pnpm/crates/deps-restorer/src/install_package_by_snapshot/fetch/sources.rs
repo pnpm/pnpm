@@ -3,10 +3,7 @@ use super::{
         InstallPackageBySnapshot,
         InstallPackageBySnapshotError,
         git_prepare_script_options,
-        runtime::{
-            archive_filter_for,
-            fetch_binary_resolution_to_cas,
-        },
+        runtime::fetch_binary_with_release_fallback,
         tarball_resolution::{
             local_file_tarball_install_url,
             tarball_url_and_integrity,
@@ -24,6 +21,12 @@ use pnpm_git_fetcher::{
     GitFetcher,
     GitHostedTarballFetcher,
 };
+use pnpm_github_releases::{
+    GitHubAuth,
+    ReleaseDownloadFallback,
+    SystemEnv,
+    mirrored_download_url,
+};
 use pnpm_lockfile::{
     BinaryResolution,
     LockfileResolution,
@@ -34,6 +37,7 @@ use pnpm_reporter::Reporter;
 use pnpm_store_dir::git_hosted_store_index_key;
 use pnpm_tarball::IngestTarballToStore;
 use std::{
+    borrow::Cow,
     path::Path,
     sync::Arc,
 };
@@ -189,12 +193,19 @@ impl InstallPackageBySnapshot<'_> {
     ) -> Result<pnpm_fs::CasPaths, InstallPackageBySnapshotError> {
         let package_id = package_key.pkg_id();
         let download = self.empty_ingest(&package_id);
-        fetch_binary_resolution_to_cas::<Reporter>(
-            binary,
+        let config = self.ctx.config;
+        let auth = GitHubAuth::from_strict_ssl(config.tls.strict_ssl);
+        let mirror = config.tool_mirror(pnpm_config::Tool::GitHub);
+        let mirrored = match mirrored_download_url(mirror, &binary.url) {
+            Cow::Owned(url) => Some(BinaryResolution { url, ..binary.clone() }),
+            Cow::Borrowed(_) => None,
+        };
+        fetch_binary_with_release_fallback::<Reporter>(
+            mirrored.as_ref().unwrap_or(binary),
             &download,
             package_key,
-            archive_filter_for(package_key),
             self.fetching.tarball_mem_cache.map(Arc::as_ref),
+            || ReleaseDownloadFallback::new::<SystemEnv>(auth),
         )
         .await
     }

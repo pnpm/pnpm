@@ -77,8 +77,6 @@ fn pnp_without_symlinks_repairs_a_missing_global_virtual_store_package() {
     drop((root, mock_instance));
 }
 
-/// TS: `virtualStoreOnly populates standard virtual store without importer
-/// symlinks` (`globalVirtualStore.ts:539`).
 #[test]
 fn virtual_store_only_populates_standard_virtual_store_without_importer_symlinks() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
@@ -107,8 +105,7 @@ fn virtual_store_only_populates_standard_virtual_store_without_importer_symlinks
     drop((root, mock_instance));
 }
 
-/// TS: `virtualStoreOnly with enableModulesDir=false throws config error
-/// (standard virtual store)` (`globalVirtualStore.ts:559`). Without a
+/// Without a
 /// global virtual store there is nowhere to put the packages, because the
 /// standard one lives inside `node_modules`.
 #[test]
@@ -134,8 +131,7 @@ fn virtual_store_only_with_no_modules_dir_is_a_config_conflict() {
     drop((root, mock_instance));
 }
 
-/// TS: `virtualStoreOnly with enableModulesDir=false works when GVS is
-/// enabled` (`globalVirtualStore.ts:571`). The global virtual store lives
+/// The global virtual store lives
 /// outside `node_modules`, so the same combination becomes legal.
 #[test]
 fn virtual_store_only_with_no_modules_dir_works_when_gvs_is_enabled() {
@@ -172,8 +168,6 @@ fn virtual_store_only_with_no_modules_dir_works_when_gvs_is_enabled() {
     drop((root, mock_instance));
 }
 
-/// TS: `virtualStoreOnly with GVS populates global virtual store without
-/// importer links` (`globalVirtualStore.ts:605`).
 #[test]
 fn virtual_store_only_with_gvs_populates_the_store_without_importer_links() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
@@ -204,8 +198,6 @@ fn virtual_store_only_with_gvs_populates_the_store_without_importer_links() {
     drop((root, mock_instance));
 }
 
-/// TS: `virtualStoreOnly with frozenLockfile populates virtual store
-/// without importer symlinks` (`globalVirtualStore.ts:635`).
 #[test]
 fn virtual_store_only_with_frozen_lockfile_populates_the_gvs_without_importer_symlinks() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
@@ -247,8 +239,6 @@ fn virtual_store_only_with_frozen_lockfile_populates_the_gvs_without_importer_sy
     drop((root, mock_instance));
 }
 
-/// TS: `virtualStoreOnly with frozenLockfile populates standard virtual
-/// store without importer symlinks` (`globalVirtualStore.ts:677`).
 #[test]
 fn virtual_store_only_with_frozen_lockfile_populates_the_standard_store() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
@@ -284,8 +274,7 @@ fn virtual_store_only_with_frozen_lockfile_populates_the_standard_store() {
     drop((root, mock_instance));
 }
 
-/// TS: `virtualStoreOnly suppresses hoisting even with explicit
-/// hoistPattern` (`globalVirtualStore.ts:708`). The flag wins over an
+/// The flag wins over an
 /// explicit opt-in on both hoist patterns.
 #[test]
 fn virtual_store_only_suppresses_hoisting_even_with_explicit_hoist_pattern() {
@@ -369,9 +358,7 @@ fn ordinary_install_after_virtual_store_only_completes_the_linking() {
 /// project, so Node's upward `node_modules` walk from their real paths
 /// cannot reach the private hoist. Scripts must receive `NODE_PATH` plus
 /// the ESM `NODE_PATH` loader flag in `NODE_OPTIONS`, so both CJS and ESM
-/// phantom imports keep resolving. Mirrors the TS coverage in
-/// [`pnpm11/config/reader/test/index.ts`](https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/config/reader/test/index.ts) and
-/// [`pnpm11/exec/esm-node-path-loader/test/index.ts`](https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/exec/esm-node-path-loader/test/index.ts).
+/// phantom imports keep resolving.
 #[test]
 fn scripts_resolve_phantom_esm_imports_through_the_private_hoist() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
@@ -433,8 +420,7 @@ fn scripts_resolve_phantom_esm_imports_through_the_private_hoist() {
 /// The ESM `NODE_PATH` loader flag is an `--import`, which makes Node.js
 /// run the main entry point through the ESM loader. An entry point that
 /// only a CJS require hook can load, like ts-node's `.ts` entry point,
-/// must still run. Mirrors the TS coverage in
-/// [`pnpm11/exec/esm-node-path-loader/test/index.ts`](https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/exec/esm-node-path-loader/test/index.ts).
+/// must still run.
 #[test]
 fn scripts_run_entry_points_loaded_by_commonjs_require_hooks() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =

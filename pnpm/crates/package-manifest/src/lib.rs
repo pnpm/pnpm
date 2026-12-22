@@ -56,10 +56,12 @@ pub use metadata::{
     extract_author,
     extract_homepage,
     extract_license,
+    person_name,
 };
 pub use project::{
     PROJECT_MANIFEST_BASENAMES,
     find_parent_publish_manifest,
+    is_private,
     linked_publish_directory,
     meta_optional_dependencies,
     project_manifest_path,
@@ -93,6 +95,10 @@ pub use serialization::{
     parse_manifest_bytes,
     parse_project_manifest,
     safe_read_package_json_from_dir,
+};
+pub use tools_dir::{
+    TOOLS_DIR,
+    installed_dependency_dir,
 };
 pub use truthiness::is_truthy;
 
@@ -133,6 +139,7 @@ mod bins;
 mod blank_lines;
 mod build_triggers;
 mod bundled_manifest;
+mod dependencies_meta;
 mod error;
 mod initialization;
 mod install_manifest;
@@ -143,6 +150,7 @@ mod raw;
 mod readme;
 mod runtime;
 mod serialization;
+mod tools_dir;
 mod truthiness;
 mod validation;
 

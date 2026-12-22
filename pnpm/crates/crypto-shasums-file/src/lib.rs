@@ -80,6 +80,9 @@ pub struct ShasumsFileItem {
 #[expect(clippy::cast_possible_truncation, reason = "the disk cache bound is far below 4 GiB")]
 const MAX_SHASUMS_BYTES: usize = MAX_CACHED_SHASUMS_LEN as usize;
 
+const NO_RETRY: RetryOpts =
+    RetryOpts { retries: 0, factor: 1, min_timeout: Duration::ZERO, max_timeout: Duration::ZERO };
+
 /// Download `<shasums_url>` and decode every `<hex>  <filename>` row.
 ///
 /// Whitespace between the hash and the filename is split on `\s+` to
@@ -100,8 +103,13 @@ pub async fn fetch_verified_node_shasums(
     http_client: &ThrottledClient,
     shasums_url: &str,
 ) -> Result<String, FetchVerifiedNodeShasumsError> {
-    let (body, _signature) =
-        fetch_verified_node_shasums_with_signature(http_client, shasums_url, None).await?;
+    let (body, _signature) = fetch_verified_node_shasums_with_signature(
+        http_client,
+        shasums_url,
+        &AuthHeaders::default(),
+        NO_RETRY,
+    )
+    .await?;
     Ok(body)
 }
 
@@ -111,24 +119,36 @@ pub async fn fetch_verified_node_shasums(
 async fn fetch_verified_node_shasums_with_signature(
     http_client: &ThrottledClient,
     shasums_url: &str,
-    auth_headers: Option<&AuthHeaders>,
+    auth_headers: &AuthHeaders,
+    retry_opts: RetryOpts,
 ) -> Result<(String, Vec<u8>), FetchVerifiedNodeShasumsError> {
-    let shasums_bytes =
-        fetch_node_shasums_bytes(http_client, shasums_url, "SHASUMS256.txt", auth_headers).await?;
+    let shasums_bytes = fetch_node_shasums_bytes(NodeShasumsRequest {
+        http_client,
+        url: shasums_url,
+        what: "SHASUMS256.txt",
+        auth_headers,
+        retry_opts,
+    })
+    .await?;
     let signature_url = format!("{shasums_url}.sig");
-    let signature_bytes =
-        fetch_node_shasums_bytes(http_client, &signature_url, "SHASUMS256.txt.sig", auth_headers)
-            .await?;
+    let signature_bytes = fetch_node_shasums_bytes(NodeShasumsRequest {
+        http_client,
+        url: &signature_url,
+        what: "SHASUMS256.txt.sig",
+        auth_headers,
+        retry_opts,
+    })
+    .await?;
 
     if !is_signed_by_trusted_node_release_key(&shasums_bytes, &signature_bytes)? {
         return Err(FetchVerifiedNodeShasumsError::SignatureInvalid {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
         });
     }
 
     let body = String::from_utf8(shasums_bytes)
         .map_err(|error| FetchVerifiedNodeShasumsError::InvalidUtf8 {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
             error: Arc::new(error),
         })?;
     Ok((body, signature_bytes))
@@ -140,7 +160,7 @@ pub async fn fetch_verified_node_shasums_file(
     http_client: &ThrottledClient,
     shasums_url: &str,
 ) -> Result<Vec<ShasumsFileItem>, FetchVerifiedNodeShasumsError> {
-    fetch_verified_node_shasums_file_cached(http_client, shasums_url, None).await
+    fetch_verified_node_shasums_file_cached(http_client, shasums_url, None, NO_RETRY).await
 }
 
 /// Like [`fetch_verified_node_shasums_file`], backed by the disk cache
@@ -151,29 +171,40 @@ pub async fn fetch_verified_node_shasums_file(
 /// genuine release body before it is served. Any verification failure
 /// is a miss and the pair is refetched. `shasums_url` must be
 /// version-pinned, a mutable URL must never be handed to the cache.
+/// On a miss, a failed download of either file is retried under
+/// `retry_opts`.
 pub async fn fetch_verified_node_shasums_file_cached(
     http_client: &ThrottledClient,
     shasums_url: &str,
     cache_dir: Option<&Path>,
-) -> Result<Vec<ShasumsFileItem>, FetchVerifiedNodeShasumsError> {
-    fetch_verified_node_shasums_file_cached_inner(http_client, shasums_url, cache_dir, None).await
-}
-
-/// Like [`fetch_verified_node_shasums_file_cached`], selecting URL-scoped
-/// authorization independently for the body and detached signature.
-/// Auth-aware fetches bypass the URL-keyed cache so redirects cannot move
-/// metadata across credential boundaries.
-pub async fn fetch_verified_node_shasums_file_cached_with_auth_headers(
-    http_client: &ThrottledClient,
-    shasums_url: &str,
-    cache_dir: Option<&Path>,
-    auth_headers: &AuthHeaders,
+    retry_opts: RetryOpts,
 ) -> Result<Vec<ShasumsFileItem>, FetchVerifiedNodeShasumsError> {
     fetch_verified_node_shasums_file_cached_inner(
         http_client,
         shasums_url,
         cache_dir,
-        Some(auth_headers),
+        &AuthHeaders::default(),
+        retry_opts,
+    )
+    .await
+}
+
+/// Like [`fetch_verified_node_shasums_file`], selecting URL-scoped
+/// authorization independently for the body and detached signature, and
+/// retrying a failed download under `retry_opts`. It bypasses the URL-keyed
+/// cache so redirects cannot move metadata across credential boundaries.
+pub async fn fetch_verified_node_shasums_file_with_auth_headers(
+    http_client: &ThrottledClient,
+    shasums_url: &str,
+    auth_headers: &AuthHeaders,
+    retry_opts: RetryOpts,
+) -> Result<Vec<ShasumsFileItem>, FetchVerifiedNodeShasumsError> {
+    fetch_verified_node_shasums_file_cached_inner(
+        http_client,
+        shasums_url,
+        None,
+        auth_headers,
+        retry_opts,
     )
     .await
 }
@@ -182,10 +213,10 @@ async fn fetch_verified_node_shasums_file_cached_inner(
     http_client: &ThrottledClient,
     shasums_url: &str,
     cache_dir: Option<&Path>,
-    auth_headers: Option<&AuthHeaders>,
+    auth_headers: &AuthHeaders,
+    retry_opts: RetryOpts,
 ) -> Result<Vec<ShasumsFileItem>, FetchVerifiedNodeShasumsError> {
     let signature_url = format!("{shasums_url}.sig");
-    let cache_dir = if auth_headers.is_some() { None } else { cache_dir };
     if let Some(body) = read_cached_shasums(cache_dir, ShasumsTrust::Verified, shasums_url, None)
         && let Some(signature) =
             read_cached_bytes(cache_dir, ShasumsTrust::Verified, &signature_url, None)
@@ -193,8 +224,13 @@ async fn fetch_verified_node_shasums_file_cached_inner(
     {
         return Ok(parse_shasums_file(&body));
     }
-    let (body, signature) =
-        fetch_verified_node_shasums_with_signature(http_client, shasums_url, auth_headers).await?;
+    let (body, signature) = fetch_verified_node_shasums_with_signature(
+        http_client,
+        shasums_url,
+        auth_headers,
+        retry_opts,
+    )
+    .await?;
     write_cached_shasums(cache_dir, ShasumsTrust::Verified, shasums_url, body.as_bytes());
     write_cached_shasums(cache_dir, ShasumsTrust::Verified, &signature_url, &signature);
     Ok(parse_shasums_file(&body))
@@ -214,9 +250,8 @@ pub async fn fetch_shasums_file_cached(
         http_client,
         shasums_url,
         cache_dir,
-        None,
-        None,
-        RetryOpts { retries: 0, ..RetryOpts::default() },
+        &AuthHeaders::default(),
+        NO_RETRY,
     )
     .await
 }
@@ -229,8 +264,14 @@ pub async fn fetch_shasums_file_cached_with_retry(
     cache_dir: Option<&Path>,
     retry_opts: RetryOpts,
 ) -> Result<Vec<ShasumsFileItem>, FetchShasumsFileError> {
-    fetch_shasums_file_cached_inner(http_client, shasums_url, cache_dir, None, None, retry_opts)
-        .await
+    fetch_shasums_file_cached_inner(
+        http_client,
+        shasums_url,
+        cache_dir,
+        &AuthHeaders::default(),
+        retry_opts,
+    )
+    .await
 }
 
 /// Like [`fetch_shasums_file_cached`], for a URL that names a release
@@ -248,10 +289,12 @@ pub async fn fetch_moving_shasums_file_cached(
     max_age: Duration,
     retry_opts: RetryOpts,
 ) -> Result<Vec<ShasumsFileItem>, FetchShasumsFileError> {
-    if let Some(body) =
+    if let Some(items) =
         read_cached_shasums(cache_dir, ShasumsTrust::Unverified, shasums_url, Some(max_age))
+            .as_deref()
+            .and_then(cached_unverified_rows)
     {
-        return Ok(parse_shasums_file(&body));
+        return Ok(items);
     }
     let response = http_client
         .get_limited_bytes_with_secure_auth_and_retry(
@@ -263,64 +306,78 @@ pub async fn fetch_moving_shasums_file_cached(
         )
         .await
         .map_err(|error| FetchShasumsFileError::Network {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
             error: Arc::new(error),
         })?;
     if response.body_truncated {
         return Err(FetchShasumsFileError::TooLarge {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
             limit: MAX_SHASUMS_BYTES,
         });
     }
     if !response.status.is_success() {
         return Err(FetchShasumsFileError::StatusNotOk {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
             status: response.status.as_u16(),
         });
     }
     let body = String::from_utf8_lossy(&response.body).into_owned();
-    write_cached_shasums(cache_dir, ShasumsTrust::Unverified, shasums_url, body.as_bytes());
-    Ok(parse_shasums_file(&body))
+    Ok(parse_and_cache_unverified_rows(cache_dir, shasums_url, &body))
 }
 
-/// Like [`fetch_shasums_file_cached`], selecting URL-scoped authorization for
-/// the request. Auth-aware fetches bypass the URL-keyed cache so redirects
-/// cannot move metadata across credential boundaries.
-pub async fn fetch_shasums_file_cached_with_auth_headers(
+/// Like [`fetch_shasums_file`], selecting URL-scoped authorization for the
+/// request and retrying a failed download under `retry_opts`. It bypasses
+/// the URL-keyed cache so redirects cannot move metadata across credential
+/// boundaries.
+pub async fn fetch_shasums_file_with_auth_headers(
     http_client: &ThrottledClient,
     shasums_url: &str,
-    cache_dir: Option<&Path>,
     auth_headers: &AuthHeaders,
+    retry_opts: RetryOpts,
 ) -> Result<Vec<ShasumsFileItem>, FetchShasumsFileError> {
-    fetch_shasums_file_cached_inner(
-        http_client,
-        shasums_url,
-        cache_dir,
-        Some(auth_headers),
-        None,
-        RetryOpts { retries: 0, ..RetryOpts::default() },
-    )
-    .await
+    fetch_shasums_file_cached_inner(http_client, shasums_url, None, auth_headers, retry_opts).await
 }
 
 async fn fetch_shasums_file_cached_inner(
     http_client: &ThrottledClient,
     shasums_url: &str,
     cache_dir: Option<&Path>,
-    auth_headers: Option<&AuthHeaders>,
-    max_age: Option<Duration>,
+    auth_headers: &AuthHeaders,
     retry_opts: RetryOpts,
 ) -> Result<Vec<ShasumsFileItem>, FetchShasumsFileError> {
-    let cache_dir = if auth_headers.is_some() { None } else { cache_dir };
-    if let Some(body) =
-        read_cached_shasums(cache_dir, ShasumsTrust::Unverified, shasums_url, max_age)
+    if let Some(items) = read_cached_shasums(cache_dir, ShasumsTrust::Unverified, shasums_url, None)
+        .as_deref()
+        .and_then(cached_unverified_rows)
     {
-        return Ok(parse_shasums_file(&body));
+        return Ok(items);
     }
     let body =
         fetch_shasums_file_raw_with_auth(http_client, shasums_url, auth_headers, retry_opts).await?;
-    write_cached_shasums(cache_dir, ShasumsTrust::Unverified, shasums_url, body.as_bytes());
-    Ok(parse_shasums_file(&body))
+    Ok(parse_and_cache_unverified_rows(cache_dir, shasums_url, &body))
+}
+
+/// Parses a cached unverified body.
+///
+/// A body with no rows is not a checksum list, for example a mirror's
+/// error page served with status 200. It counts as a cache miss here and
+/// is never written by [`parse_and_cache_unverified_rows`].
+fn cached_unverified_rows(body: &str) -> Option<Vec<ShasumsFileItem>> {
+    let items = parse_shasums_file(body);
+    (!items.is_empty()).then_some(items)
+}
+
+/// Parses a freshly fetched unverified body and caches it only if it has
+/// rows. See [`cached_unverified_rows`].
+fn parse_and_cache_unverified_rows(
+    cache_dir: Option<&Path>,
+    shasums_url: &str,
+    body: &str,
+) -> Vec<ShasumsFileItem> {
+    let items = parse_shasums_file(body);
+    if !items.is_empty() {
+        write_cached_shasums(cache_dir, ShasumsTrust::Unverified, shasums_url, body.as_bytes());
+    }
+    items
 }
 
 /// Companion to [`fetch_shasums_file`] that returns the raw body so
@@ -330,84 +387,75 @@ pub async fn fetch_shasums_file_raw(
     http_client: &ThrottledClient,
     shasums_url: &str,
 ) -> Result<String, FetchShasumsFileError> {
-    fetch_shasums_file_raw_with_auth(
-        http_client,
-        shasums_url,
-        None,
-        RetryOpts { retries: 0, ..RetryOpts::default() },
-    )
-    .await
+    fetch_shasums_file_raw_with_auth(http_client, shasums_url, &AuthHeaders::default(), NO_RETRY)
+        .await
 }
 
 async fn fetch_shasums_file_raw_with_auth(
     http_client: &ThrottledClient,
     shasums_url: &str,
-    auth_headers: Option<&AuthHeaders>,
+    auth_headers: &AuthHeaders,
     retry_opts: RetryOpts,
 ) -> Result<String, FetchShasumsFileError> {
-    let default_auth_headers = AuthHeaders::default();
     let response = http_client
         .get_limited_bytes_with_secure_auth_and_retry(
             shasums_url,
-            auth_headers.unwrap_or(&default_auth_headers),
+            auth_headers,
             None,
             retry_opts,
             MAX_SHASUMS_BYTES,
         )
         .await
         .map_err(|error| FetchShasumsFileError::Network {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
             error: Arc::new(error),
         })?;
     if response.body_truncated {
         return Err(FetchShasumsFileError::TooLarge {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
             limit: MAX_SHASUMS_BYTES,
         });
     }
     if !response.status.is_success() {
         return Err(FetchShasumsFileError::StatusNotOk {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
             status: response.status.as_u16(),
         });
     }
     Ok(String::from_utf8_lossy(&response.body).into_owned())
 }
 
-async fn fetch_node_shasums_bytes(
-    http_client: &ThrottledClient,
-    url: &str,
+struct NodeShasumsRequest<'a> {
+    http_client: &'a ThrottledClient,
+    url: &'a str,
+    /// The file name the errors report.
     what: &'static str,
-    auth_headers: Option<&AuthHeaders>,
+    auth_headers: &'a AuthHeaders,
+    retry_opts: RetryOpts,
+}
+
+async fn fetch_node_shasums_bytes(
+    request: NodeShasumsRequest<'_>,
 ) -> Result<Vec<u8>, FetchVerifiedNodeShasumsError> {
-    let (status, body) = if let Some(auth_headers) = auth_headers {
-        let response = http_client
-            .get_bytes_with_secure_auth_headers(url, auth_headers)
-            .await
-            .map_err(|error| node_shasums_network_error(what, url, error))?;
-        (response.status, response.body)
-    } else {
-        let response = http_client
-            .acquire_for_url(url)
-            .await
-            .map_err(|error| node_shasums_network_error(what, url, error))?
-            .get(url)
-            .send()
-            .await
-            .map_err(|error| node_shasums_network_error(what, url, error))?;
-        let status = response.status();
-        let body =
-            response.bytes().await.map_err(|error| node_shasums_network_error(what, url, error))?;
-        (status, body.to_vec())
-    };
-    if !status.is_success() {
+    let NodeShasumsRequest {
+        http_client,
+        url,
+        what,
+        auth_headers,
+        retry_opts,
+    } = request;
+    let response = http_client
+        .get_bytes_with_secure_auth_and_retry(url, auth_headers, None, retry_opts)
+        .await
+        .map_err(|error| node_shasums_network_error(what, url, error))?;
+    if !response.status.is_success() {
         return Err(FetchVerifiedNodeShasumsError::StatusNotOk {
             what,
             url: pnpm_network::redact_url_for_display(url),
-            status: status.as_u16(),
+            status: response.status.as_u16(),
         });
     }
-    Ok(body)
+    Ok(response.body)
 }
 
 fn node_shasums_network_error(
@@ -448,7 +496,7 @@ pub fn parse_shasums_file(body: &str) -> Vec<ShasumsFileItem> {
 /// Pull the integrity of one file out of a body the caller already has.
 ///
 /// Matches on a row ending in `  <file_name>` (two spaces, the format
-/// upstream's files actually use, *not* the `\s+` permissive split
+/// published SHASUMS256 files use, *not* the `\s+` permissive split
 /// [`fetch_shasums_file`] tolerates).
 pub fn pick_file_checksum_from_shasums_file(
     body: &str,

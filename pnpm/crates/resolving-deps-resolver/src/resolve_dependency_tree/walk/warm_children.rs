@@ -27,7 +27,7 @@ use super::{
     project_relative_cache_scope,
     resolve_wanted_cached,
     resolves_children_through_catalogs,
-    try_reuse_node,
+    reuses_node,
     walk_child_specs,
     wanted_package_root_link,
 };
@@ -114,7 +114,7 @@ fn walk_reuses_subtree(
 ) -> bool {
     ctx.workspace.reuse.subtrees
         && !node_depends_on_changed_direct_dep(ctx, prior)
-        && try_reuse_node(ctx, wanted, prior, depth).is_some()
+        && reuses_node(ctx, wanted, prior, depth)
 }
 
 /// Warm the resolutions of `result`'s whole subtree. Speculative only:

@@ -78,8 +78,6 @@ fn current_fetch_requires_host_coverage_only_when_fetching() {
     }
 }
 
-/// TS: `skip optional dependency that does not support the current Node
-/// version` (`optionalDependencies.ts:143`).
 #[test]
 fn skip_optional_dependency_that_does_not_support_the_current_node_version() {
     let CommandTempCwd {
@@ -110,9 +108,8 @@ fn skip_optional_dependency_that_does_not_support_the_current_node_version() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// Diverges from TS `don't skip optional dependency that does not support
-/// the current OS when forcing` (`optionalDependencies.ts:373`): pnpm v11
-/// defaults `forceIgnoresPlatform` to `true`, pnpm v12 to `false`.
+/// `forceIgnoresPlatform` defaults to `false`, so `--force` skips
+/// optional dependencies that do not support the current OS.
 #[test]
 fn skip_unsupported_os_optional_dependency_when_forcing() {
     let CommandTempCwd {
@@ -146,8 +143,7 @@ fn skip_unsupported_os_optional_dependency_when_forcing() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `don't skip optional dependency that does not support the current
-/// OS when forcing` (`optionalDependencies.ts:373`), under the setting
+/// Under the setting
 /// that restores that behaviour.
 #[test]
 fn force_ignores_platform_installs_unsupported_os_optional_dependency() {
@@ -180,11 +176,8 @@ fn force_ignores_platform_installs_unsupported_os_optional_dependency() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// The forced-headless tail of TS `optional subdependency is skipped`
-/// (`optionalDependencies.ts:503`), which pnpm v11 asserts the other way
-/// round under its `forceIgnoresPlatform` default: `install --force
-/// --frozen-lockfile` must skip the platform-incompatible optional and
-/// retain `.modules.yaml.skipped`.
+/// `install --force --frozen-lockfile` skips the platform-incompatible
+/// optional and retains `.modules.yaml.skipped`.
 #[test]
 pub(super) fn forced_frozen_install_skips_incompatible_optionals() {
     let CommandTempCwd {
@@ -215,9 +208,7 @@ pub(super) fn forced_frozen_install_skips_incompatible_optionals() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `skip optional dependency that does not support the current OS,
-/// when doing install on a subset of workspace projects`
-/// (`optionalDependencies.ts:644`). The subset resolve-path install
+/// The subset resolve-path install
 /// records the skipped optional subtree in the workspace root's
 /// `.modules.yaml`.
 #[test]
@@ -246,8 +237,7 @@ fn skip_unsupported_optional_when_installing_a_workspace_subset() {
     );
 }
 
-/// TS: `skip optional dependency that does not support the current OS`
-/// (`optionalDependencies.ts:74`). The full flow: skip on install, keep the
+/// The full flow: skip on install, keep the
 /// entries in both lockfiles, record the skip in `.modules.yaml`, restore a
 /// previously-skipped package when it becomes a regular dependency, and
 /// keep the skip set across a frozen reinstall.
@@ -332,8 +322,7 @@ fn skip_optional_dependency_that_does_not_support_the_current_os() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `install optional dependency for the supported architecture set by
-/// the user (nodeLinker=%s)` (`optionalDependencies.ts:594`). The
+/// The
 /// `--os` / `--cpu` overrides pick which platform-specific optional is
 /// installed, across the fresh, non-frozen-rewrite, and frozen paths.
 #[test]
@@ -404,8 +393,7 @@ fn install_optional_dependency_for_the_supported_architectures() {
     }
 }
 
-/// TS: `do not fail on unsupported dependency of optional dependency`
-/// (`optionalDependencies.ts:540`). Under `engineStrict`, an incompatible
+/// Under `engineStrict`, an incompatible
 /// package inside a skipped optional's subtree must not fail the install.
 #[test]
 fn do_not_fail_on_unsupported_dependency_of_optional_dependency() {
@@ -445,8 +433,7 @@ fn do_not_fail_on_unsupported_dependency_of_optional_dependency() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `fail on unsupported dependency of optional dependency`
-/// (`optionalDependencies.ts:552`). Under `engineStrict`, an
+/// Under `engineStrict`, an
 /// installable optional whose *regular* dependency is incompatible
 /// fails the install.
 #[test]
@@ -473,8 +460,7 @@ fn fail_on_unsupported_dependency_of_optional_dependency() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `fail on unsupported dependency of optional dependency during a
-/// headless install` (`optionalDependencies.ts:737`). The lockfile marks
+/// The lockfile marks
 /// the whole subtree `optional: true` because it hangs off a root
 /// `optionalDependencies` entry, so only a per-edge dispatch reaches the
 /// `engineStrict` failure on the frozen path too.
@@ -508,8 +494,6 @@ fn fail_on_unsupported_dependency_of_optional_dependency_during_a_headless_insta
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `remove optional dependencies if supported architectures have
-/// changed and a new dependency is added` (`optionalDependencies.ts:648`).
 #[test]
 fn remove_optional_dependencies_when_architectures_change_and_a_dependency_is_added() {
     let CommandTempCwd {
@@ -605,4 +589,128 @@ fn cli_architecture_flags_invalidate_the_up_to_date_fast_path() {
     }
 
     drop((root, npmrc_info)); // cleanup
+}
+
+const HOST_OF_SKIPPED_PEER_DEPENDENT: &str = "@pnpm.e2e/has-optional-dep-with-peer";
+
+/// Installs [`HOST_OF_SKIPPED_PEER_DEPENDENT`], whose optional dependency
+/// this platform skips and never fetches into the store, and returns the
+/// lockfile. An override rewrites a dependency of the skipped package to a
+/// range. Then empties the metadata cache and adds a `link:` dependency, so
+/// the next install resolves the project again.
+fn lock_skipped_peer_dependent_then_add_a_link(
+    workspace: &std::path::Path,
+    cache_dir: &std::path::Path,
+) -> String {
+    append_workspace_yaml_key(workspace, "trustLockfile", true);
+    append_workspace_yaml_key(
+        workspace,
+        "overrides",
+        "{ '@pnpm.e2e/dep-of-optional-pkg': ^1.0.0 }",
+    );
+    let host = HOST_OF_SKIPPED_PEER_DEPENDENT;
+    write_manifest(workspace, &serde_json::json!({"dependencies": {host: "1.0.0"}}));
+    pnpm_in(workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    let locked = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
+    fs::remove_dir_all(cache_dir).expect("remove the metadata cache");
+    fs::create_dir(workspace.join("local")).expect("create the linked directory");
+    write_manifest(&workspace.join("local"), &serde_json::json!({"name": "local"}));
+    write_manifest(
+        workspace,
+        &serde_json::json!({"dependencies": {host: "1.0.0", "local": "link:./local"}}),
+    );
+    locked
+}
+
+/// The skipped optional dependency declares a peer, so its locked subtree is
+/// not reused as a whole.
+#[test]
+fn offline_install_keeps_a_locked_optional_dependency_missing_from_the_store() {
+    let fixture = CommandTempCwd::init().add_mocked_registry();
+    let workspace = &fixture.workspace;
+    let locked_graph = |lockfile: pnpm_lockfile::Lockfile| {
+        (lockfile.packages, lockfile.snapshots.expect("lockfile has snapshots"))
+    };
+    let locked =
+        lock_skipped_peer_dependent_then_add_a_link(workspace, &fixture.npmrc_info.cache_dir);
+    let locked = locked_graph(serde_saphyr::from_str(&locked).expect("parse pnpm-lock.yaml"));
+    let skipped = "@pnpm.e2e/not-compatible-with-any-os-and-has-peer@1.0.0(@pnpm.e2e/peer-c@1.0.0)";
+    assert!(locked.1.contains_key(&skipped.parse().expect("parse the snapshot key")));
+
+    pnpm_in(workspace)
+        .with_args(["install", "--offline"])
+        .assert()
+        .success();
+
+    assert_eq!(locked_graph(read_wanted_lockfile(workspace)), locked);
+    assert_eq!(read_skipped(workspace), ["@pnpm.e2e/dep-of-optional-pkg@1.0.0", skipped]);
+}
+
+/// Without `autoInstallPeers`, the peer provider the snapshot records could
+/// as well be a dependency of the package's own, which only its manifest
+/// tells apart.
+#[test]
+fn offline_install_needs_the_manifest_of_a_skipped_peer_dependent_without_auto_install_peers() {
+    let fixture = CommandTempCwd::init().add_mocked_registry();
+    let workspace = &fixture.workspace;
+    append_workspace_yaml_key(workspace, "autoInstallPeers", false);
+    let locked =
+        lock_skipped_peer_dependent_then_add_a_link(workspace, &fixture.npmrc_info.cache_dir);
+
+    let output = pnpm_in(workspace)
+        .with_args(["install", "--offline"])
+        .assert()
+        .failure();
+
+    let stderr = String::from_utf8_lossy(&output.get_output().stderr);
+    assert!(stderr.contains("ERR_PNPM_NO_OFFLINE_META"), "{stderr}");
+    let lockfile =
+        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
+    assert_eq!(lockfile, locked);
+}
+
+/// The snapshot of the skipped optional dependency was resolved under the
+/// override, so it cannot stand in for the package's manifest once the
+/// override is gone.
+#[test]
+fn offline_install_needs_the_manifest_of_a_skipped_optional_dependency_after_an_override_is_removed()
+ {
+    let fixture = CommandTempCwd::init().add_mocked_registry();
+    let workspace = &fixture.workspace;
+    append_workspace_yaml_key(workspace, "trustLockfile", true);
+    let workspace_yaml = workspace.join("pnpm-workspace.yaml");
+    let without_override = fs::read_to_string(&workspace_yaml).expect("read pnpm-workspace.yaml");
+    append_workspace_yaml_key(
+        workspace,
+        "overrides",
+        "{ '@pnpm.e2e/not-compatible-with-any-os>@pnpm.e2e/dep-of-optional-pkg': '-' }",
+    );
+    write_manifest(
+        workspace,
+        &serde_json::json!({"dependencies": {"@pnpm.e2e/pkg-with-optional": "1.0.0"}}),
+    );
+    pnpm_in(workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let locked = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+    assert_eq!(
+        sorted_keys(&read_wanted_lockfile(workspace).packages.expect("lockfile has packages")),
+        ["@pnpm.e2e/not-compatible-with-any-os@1.0.0", "@pnpm.e2e/pkg-with-optional@1.0.0"],
+    );
+    fs::remove_dir_all(&fixture.npmrc_info.cache_dir).expect("remove the metadata cache");
+    fs::write(&workspace_yaml, without_override).expect("remove the override");
+
+    let output = pnpm_in(workspace)
+        .with_args(["install", "--offline"])
+        .assert()
+        .failure();
+
+    let stderr = String::from_utf8_lossy(&output.get_output().stderr);
+    assert!(stderr.contains("ERR_PNPM_NO_OFFLINE_META"), "{stderr}");
+    assert_eq!(fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml"), locked);
 }

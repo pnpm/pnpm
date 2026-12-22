@@ -35,6 +35,7 @@ use std::collections::BTreeMap;
 use text_block_macros::text_block;
 
 const GIT_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+const GIT_SHA256_COMMIT: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 /// No declared server type, the strict default every registry but
 /// registry.npmjs.org is read with.

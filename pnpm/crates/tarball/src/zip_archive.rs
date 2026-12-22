@@ -13,6 +13,7 @@ pub(crate) use single_file::{
     BufferedLayout,
     OwnedBufferedLayout,
 };
+pub(crate) use tar_xz::xz_decoder;
 pub(crate) use tar_zst::read_tar_zst;
 
 use super::{

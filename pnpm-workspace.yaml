@@ -43,6 +43,9 @@ include:
     - concurrencyGroups
     - pipelines
     - tasks
+  '@pnpm/security-patches':
+    - patchedDependencies
+    - patchedDependencies.unused
 
 # Native workspace release management (consumed by `pnpm change` / `pnpm version -r`).
 versioning:
@@ -86,3 +89,6 @@ savePrefix: ''
 virtualStoreType: global
 
 autoDedupe: true
+
+configDependencies:
+  '@pnpm/security-patches': 0.1.1

@@ -11,6 +11,7 @@ use super::{
     NextSections,
     RestoreContext,
     RestoredSections,
+    importer::runtime_spelled,
     read,
 };
 use crate::{
@@ -48,23 +49,24 @@ pub(super) fn next_sections(lockfile: &Lockfile) -> Result<NextSections, NextFor
     };
     let mut explicit = Explicit::default();
     snapshots.mark_nested_bindings(&mut explicit);
+    let mut sections = snapshots.sections(lockfile, &explicit);
     for _ in 0..MAX_ROUNDS {
-        let sections = snapshots.sections(lockfile, &explicit);
         let Some(rebuilt) = read::Rebuilt::of(&sections, context) else {
             return Ok(sections);
         };
-        if !snapshots.mark_mismatches(lockfile, &rebuilt, &mut explicit) {
-            // The marks above cover which snapshot each reference selects
-            // and the key each snapshot gets. The entries themselves can
-            // still read back differently, for a lockfile an older pnpm
-            // wrote, so the whole sections are compared once.
-            let restored = rebuilt.into_sections(&sections, context);
-            if explicit.mark_unbound_peer_names(lockfile, &restored) {
-                continue;
-            }
-            check_round_trip(lockfile, &restored)?;
-            return Ok(sections);
+        let dirty = snapshots.mark_mismatches(lockfile, &rebuilt, &mut explicit);
+        if !dirty.is_empty() {
+            snapshots.update_sections(&mut sections, lockfile, &explicit, &dirty);
+            continue;
         }
+        // The marks above cover which snapshot each reference selects and the
+        // key each snapshot gets. The entries themselves can still read back
+        // differently for a lockfile an older pnpm wrote, so unbound peer
+        // overrides are applied directly and the sections are checked once.
+        let mut restored = rebuilt.into_sections(&sections, context);
+        Explicit::apply_unbound_peer_names(&snapshots, &mut sections, lockfile, &mut restored);
+        check_round_trip(lockfile, &restored)?;
+        return Ok(sections);
     }
     Err(NextFormatError::NotRepresentable { detail: "the references did not settle".to_string() })
 }
@@ -90,24 +92,24 @@ impl Explicit {
         }
     }
 
-    fn mark_unbound_peer_names(
-        &mut self,
+    fn apply_unbound_peer_names(
+        snapshots: &Snapshots<'_>,
+        sections: &mut NextSections,
         lockfile: &Lockfile,
-        restored: &RestoredSections,
-    ) -> bool {
-        let mut marked = false;
+        restored: &mut RestoredSections,
+    ) {
+        let Some(restored_snapshots) = restored.snapshots.as_mut() else { return };
+        let Some(section_snapshots) = sections.snapshots.as_mut() else { return };
         for (key, entry) in lockfile.snapshots.iter().flatten() {
-            let Some(other) = restored.snapshots
-                .as_ref()
-                .and_then(|snapshots| snapshots.get(key))
-            else {
+            let Some(other) = restored_snapshots.get_mut(key) else { continue };
+            if same_transitive_names(entry, other) {
                 continue;
-            };
-            if transitive_names(entry) != transitive_names(other) {
-                marked |= self.unbound_peer_names.insert(key.clone());
+            }
+            if let Some(next_entry) = snapshots.set_unbound_peer_names(section_snapshots, key) {
+                other.transitive_peer_dependencies =
+                    read::collect_transitive_peer_names(next_entry, |_| {});
             }
         }
-        marked
     }
 
     fn has_snapshot_reference(&self, key: &PackageKey, name: &PkgName) -> bool {
@@ -183,7 +185,12 @@ pub(super) fn same_entry(left: &SnapshotEntry, right: &SnapshotEntry) -> bool {
         && left.optional_dependencies == right.optional_dependencies
         && left.patched == right.patched
         && left.optional == right.optional
-        && transitive_names(left) == transitive_names(right)
+        && same_transitive_names(left, right)
+}
+
+fn same_transitive_names(left: &SnapshotEntry, right: &SnapshotEntry) -> bool {
+    left.transitive_peer_dependencies == right.transitive_peer_dependencies
+        || transitive_names(left) == transitive_names(right)
 }
 
 fn transitive_names(entry: &SnapshotEntry) -> HashSet<&str> {
@@ -206,14 +213,23 @@ fn same_as_written(original: &ProjectSnapshot, restored: Option<&ProjectSnapshot
     restored.is_some_and(|restored| as_written(original) == *restored)
 }
 
-/// `importer` as the file holds it: without `specifiers`, and with only the
-/// `injected` flags of its `dependenciesMeta`.
+/// `importer` as the file holds it: without `specifiers`, with only the
+/// `injected` flags of its `dependenciesMeta`, and with each specifier as
+/// [`runtime_spelled`] reads it.
 fn as_written(importer: &ProjectSnapshot) -> ProjectSnapshot {
-    ProjectSnapshot {
+    let mut written = ProjectSnapshot {
         specifiers: None,
         dependencies_meta: importer.recorded_dependencies_meta(importer.dependencies_meta.as_ref()),
         ..importer.clone()
-    }
+    };
+    [&mut written.dependencies, &mut written.dev_dependencies, &mut written.optional_dependencies]
+        .into_iter()
+        .flatten()
+        .flat_map(|dependencies| dependencies.values_mut())
+        .for_each(|dependency| {
+            dependency.specifier = runtime_spelled(std::mem::take(&mut dependency.specifier));
+        });
+    written
 }
 
 /// The names of the importer fields `restored` differs from `original`
@@ -237,3 +253,6 @@ fn differing_importer_fields(
     .collect();
     format!("{} differ", differing.join(", "))
 }
+
+#[cfg(test)]
+mod tests;

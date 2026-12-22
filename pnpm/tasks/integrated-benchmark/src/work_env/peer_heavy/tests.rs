@@ -27,7 +27,7 @@ use std::io::Read as _;
 #[test]
 fn a_peer_heavy_archive_is_reproducible_and_matches_its_integrity() {
     let dependencies = Map::from_iter([("dep".to_string(), json!("1.0.0"))]);
-    let manifest = manifest("@pnpmtest/peer-benchmark-level-0-00", &dependencies, true);
+    let manifest = manifest("@pnpmtest/peer-benchmark-level-0-00", &dependencies);
     let archive = tarball(&package_json(&manifest));
     assert_eq!(archive, tarball(&package_json(&manifest)));
     let integrity: ssri::Integrity = manifest["dist"]["integrity"]

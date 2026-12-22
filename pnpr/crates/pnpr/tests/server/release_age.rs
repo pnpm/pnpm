@@ -8,7 +8,9 @@ use super::{
     body_bytes,
     body_json,
     config_for,
+    enable_osv,
     json,
+    osv_database,
     router,
     sha512_integrity,
 };
@@ -192,4 +194,147 @@ async fn an_upstream_without_minimum_release_age_serves_every_version() {
     assert_eq!(body["dist-tags"]["latest"], "1.1.0");
     assert!(body["versions"].get("1.1.0").is_some());
     assert_eq!(find_file(tmp.path(), "dist-tag-history.json"), None);
+}
+
+#[tokio::test]
+async fn immutable_tarballs_enforce_release_age_from_expired_cached_metadata() {
+    let mut upstream = mockito::Server::new_async().await;
+    let metadata = upstream
+        .mock("GET", "/foo")
+        .with_body(packument(&upstream.url()).to_string())
+        .expect(1)
+        .create_async()
+        .await;
+    let mut archives = Vec::new();
+    let tmp = TempDir::new().unwrap();
+    let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
+    config.features.resolver.enabled = false;
+    let warm = router(config.clone());
+    for version in ["1.0.0", "1.1.0"] {
+        let path = format!("/foo/-/foo-{version}.tgz");
+        let body = format!("foo {version}");
+        archives.push(
+            upstream
+                .mock("GET", path.as_str())
+                .with_body(body.as_bytes())
+                .expect(1)
+                .create_async()
+                .await,
+        );
+        let response = get(&warm, &format!("/npm{path}")).await;
+        assert_eq!(body_bytes(response.into_body()).await, body.as_bytes());
+    }
+    let npm = config.routing.upstreams.get_mut("npmjs").unwrap();
+    npm.caching.immutable_tarballs = true;
+    npm.caching.packument_ttl = Some(Duration::ZERO);
+    let policy =
+        pnpr_config::ReleaseAgePolicy::new("npmjs", Duration::from_hours(72), Vec::new()).unwrap();
+    npm.release_age = Some(Arc::new(policy));
+    let app = router(config);
+    for (version, status) in [("1.0.0", StatusCode::OK), ("1.1.0", StatusCode::FORBIDDEN)] {
+        for uri in [format!("/npm/foo/-/foo-{version}.tgz"), format!("/npm/foo@{version}")] {
+            assert_eq!(get(&app, &uri).await.status(), status, "{uri}");
+        }
+    }
+    metadata.assert_async().await;
+    for archive in archives {
+        archive.assert_async().await;
+    }
+}
+
+#[tokio::test]
+async fn immutable_tarballs_refresh_metadata_without_a_publish_time() {
+    let mut upstream = mockito::Server::new_async().await;
+    let mut untimed = packument(&upstream.url());
+    untimed["time"]
+        .as_object_mut()
+        .unwrap()
+        .remove("1.0.0");
+    let metadata = upstream
+        .mock("GET", "/foo")
+        .with_body(untimed.to_string())
+        .expect(1)
+        .create_async()
+        .await;
+    let archive = upstream
+        .mock("GET", "/foo/-/foo-1.0.0.tgz")
+        .with_body("foo 1.0.0")
+        .expect(1)
+        .create_async()
+        .await;
+    let tmp = TempDir::new().unwrap();
+    let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
+    config.features.resolver.enabled = false;
+    let warm = get(&router(config.clone()), "/npm/foo/-/foo-1.0.0.tgz").await;
+    assert_eq!(body_bytes(warm.into_body()).await, b"foo 1.0.0");
+    metadata.assert_async().await;
+    metadata.remove_async().await;
+    let timed = upstream
+        .mock("GET", "/foo")
+        .with_body(packument(&upstream.url()).to_string())
+        .expect_at_least(1)
+        .create_async()
+        .await;
+    let npm = config.routing.upstreams.get_mut("npmjs").unwrap();
+    npm.caching.immutable_tarballs = true;
+    npm.caching.packument_ttl = Some(Duration::ZERO);
+    let policy =
+        pnpr_config::ReleaseAgePolicy::new("npmjs", Duration::from_hours(72), Vec::new()).unwrap();
+    npm.release_age = Some(Arc::new(policy));
+    let app = router(config);
+    for uri in ["/npm/foo/-/foo-1.0.0.tgz", "/npm/foo@1.0.0"] {
+        assert_eq!(get(&app, uri).await.status(), StatusCode::OK, "{uri}");
+    }
+    timed.assert_async().await;
+    archive.assert_async().await;
+}
+
+#[tokio::test]
+async fn upstream_attestations_are_screened_like_the_version() {
+    let mut upstream = mockito::Server::new_async().await;
+    let _packument = upstream
+        .mock("GET", "/foo")
+        .with_body(packument(&upstream.url()).to_string())
+        .create_async()
+        .await;
+    let mature = upstream
+        .mock("GET", "/-/npm/v1/attestations/foo@1.0.0")
+        .with_header("content-type", "application/json")
+        .with_body(r#"{"attestations":[]}"#)
+        .expect(1)
+        .create_async()
+        .await;
+    let young = upstream
+        .mock("GET", "/-/npm/v1/attestations/foo@1.1.0")
+        .expect(0)
+        .create_async()
+        .await;
+
+    let tmp = TempDir::new().unwrap();
+    let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
+    config.features.resolver.enabled = false;
+    let policy =
+        pnpr_config::ReleaseAgePolicy::new("npmjs", Duration::from_hours(72), Vec::new()).unwrap();
+    config.routing.upstreams.get_mut("npmjs").unwrap().release_age = Some(Arc::new(policy));
+    let app = router(config);
+
+    let served = get(&app, "/npm/-/npm/v1/attestations/foo@1.0.0").await;
+    assert_eq!(served.status(), StatusCode::OK);
+    let refused = get(&app, "/npm/-/npm/v1/attestations/foo@1.1.0").await;
+    assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+    let message = String::from_utf8(body_bytes(refused.into_body()).await).unwrap();
+    assert!(message.contains("minimumReleaseAge"), "{message}");
+
+    let osv = osv_database("foo", &["1.0.0"]);
+    let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
+    config.features.resolver.enabled = false;
+    enable_osv(&mut config, osv.path());
+    let screened = router(config);
+    let vulnerable = get(&screened, "/npm/-/npm/v1/attestations/foo@1.0.0").await;
+    assert_eq!(vulnerable.status(), StatusCode::FORBIDDEN);
+    let escaped = get(&screened, "/npm/-/npm/v1/attestations/foo@1%252E0%252E0").await;
+    assert_eq!(escaped.status(), StatusCode::NOT_FOUND);
+
+    mature.assert_async().await;
+    young.assert_async().await;
 }

@@ -202,7 +202,7 @@ fn html_response(headers: &HeaderMap, html: String) -> Response {
         .expect("static-shape response always builds")
 }
 
-fn json_page_response(json: &serde_json::Value) -> Response {
+fn json_page_response(json: &impl serde::Serialize) -> Response {
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, JSON_CONTENT_TYPE)
@@ -329,7 +329,7 @@ async fn get_project_page(
         }
         source @ RegistrySource::Upstream(_) => {
             load_upstream_page(&state, &identity, &source, &key, project).await
-                .map(|page| page.map(|(document, _)| document))
+                .map(|page| page.map(|(document, _)| document.into()))
         }
         RegistrySource::Unclaimed | RegistrySource::NotFound => Ok(None),
     };

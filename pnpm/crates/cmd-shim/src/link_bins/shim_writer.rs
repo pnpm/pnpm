@@ -20,6 +20,7 @@ use super::{
     io,
     is_node_bin_name,
     is_sh_shim_basedir_anchor_current,
+    is_sh_shim_exec_current,
     is_sh_shim_hardened,
     is_sh_shim_msys_cmd_switch_doubled,
     is_shim_pointing_at,
@@ -361,8 +362,8 @@ fn cmd_shim<Sys: FsReadToString>(
 /// requires [`is_sh_shim_hardened`]. A shim an older version wrote still points
 /// at the right target, and without that check an upgrade would leave a stale
 /// header in place. [`is_sh_shim_basedir_anchor_current`] does the same for
-/// the physical directory anchor, and [`is_sh_shim_msys_cmd_switch_doubled`]
-/// for the `cmd` switch.
+/// the physical directory anchor, [`is_sh_shim_exec_current`] for the runtime,
+/// and [`is_sh_shim_msys_cmd_switch_doubled`] for the `cmd` switch.
 fn existing_shim_is_current(existing: Option<&str>, sh_body: &str, spec: &ShimSpec<'_>) -> bool {
     let Some(existing) = existing else {
         return false;
@@ -377,6 +378,7 @@ fn existing_shim_is_current(existing: Option<&str>, sh_body: &str, spec: &ShimSp
     is_shim_pointing_at(existing, spec.shim_path, spec.target_path)
         && is_sh_shim_hardened(existing)
         && is_sh_shim_basedir_anchor_current(existing, sh_body)
+        && is_sh_shim_exec_current(existing, sh_body)
         && !is_sh_shim_msys_cmd_switch_doubled(existing)
         && !existing.contains("export NODE_PATH=")
 }

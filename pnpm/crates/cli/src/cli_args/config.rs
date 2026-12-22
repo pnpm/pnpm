@@ -24,6 +24,7 @@ use derive_more::{
     Error,
 };
 use indexmap::IndexMap;
+use ini_values::collect_ini_values;
 use miette::Diagnostic;
 use pnpm_config::{
     Config,
@@ -32,13 +33,14 @@ use pnpm_config::{
     WORKSPACE_MANIFEST_FILENAME,
     YamlConfigTarget,
     config_types,
+    list_form_of_plain_value,
     naming_cases,
     property_path,
     property_path::Segment,
     protected_settings,
     protected_settings::carries_global_credentials,
     refused_keys,
-    validate_structured_setting,
+    validate_nested_setting,
 };
 use pnpm_workspace_manifest_writer::{
     SettingInput,
@@ -222,12 +224,16 @@ pub enum ConfigError {
     #[diagnostic(code(ERR_PNPM_CONFIG_SET_NOT_A_PROJECT_SETTING), help("{belongs}"))]
     SetNotAProjectSetting { key: String, belongs: String },
 
-    #[display("Invalid value for structured config key {key:?}: {reason}")]
-    #[diagnostic(
-        code(ERR_PNPM_CONFIG_SET_STRUCTURED_VALUE),
-        help("Use --json with an object value")
-    )]
+    #[display("Invalid value for config key {key:?}: {reason}")]
+    #[diagnostic(code(ERR_PNPM_CONFIG_SET_STRUCTURED_VALUE))]
     SetStructuredValue { key: String, reason: String },
+
+    #[display("The key {key:?} takes a list")]
+    #[diagnostic(
+        code(ERR_PNPM_CONFIG_SET_LIST_AS_PLAIN_VALUE),
+        help("Pass the list as JSON with --json, such as {list}")
+    )]
+    SetListAsPlainValue { key: String, list: String },
 
     #[display("Invalid property path: {_0}")]
     #[diagnostic(code(ERR_PNPM_CONFIG_INVALID_PROPERTY_PATH))]
@@ -254,13 +260,13 @@ impl ConfigArgs {
         match command {
             ConfigSubcommand::Set(args) => {
                 let (key, value) = split_set_params(args.key, args.value, "set")?;
-                config_set(config, dir, flags, key, Some(value))?;
+                config_set(config, dir, flags, key, value)?;
             }
             ConfigSubcommand::Delete(args) => {
                 let key = args.key
                     .filter(|key| !key.is_empty())
                     .ok_or_else(|| ConfigError::NoParams { subcommand: "delete".to_string() })?;
-                config_set(config, dir, flags, key, None)?;
+                config_delete(config, dir, flags, key)?;
             }
             ConfigSubcommand::Get(args) => {
                 let key = args.key
@@ -283,8 +289,7 @@ impl ConfigArgs {
 }
 
 /// Resolve the effective `global` boolean from the `--location` / `--global`
-/// flags. Mirrors pnpm's handler: `--location` wins, otherwise config
-/// operations default to global.
+/// flags: `--location` wins, otherwise config operations default to global.
 pub(super) fn resolve_global(flags: ConfigFlags) -> bool {
     match flags.location {
         Some(ConfigLocation::Project) => false,
@@ -313,28 +318,44 @@ fn split_set_params(
 
 // config set / delete
 
-/// `pnpm config set` (when `value` is `Some`) / `pnpm config delete` (when
-/// `value` is `None`). Port of `configSet`.
+/// `pnpm config set`. Port of `configSet`.
 fn config_set(
     config: &Config,
     dir: &Path,
     flags: ConfigFlags,
     key: String,
-    value: Option<String>,
+    value: String,
+) -> miette::Result<()> {
+    let segments = config_key_path(key)?;
+    // JSON `null` deletes, as `pnpm config delete` does.
+    let input = if flags.json {
+        SettingInput::Json(serde_json::from_str(&value).map_err(ConfigError::InvalidJson)?)
+    } else {
+        SettingInput::Plain(value)
+    };
+    write_setting(config, dir, flags, &segments, input)
+}
+
+/// `pnpm config delete`. Port of `configSet` with no value.
+fn config_delete(
+    config: &Config,
+    dir: &Path,
+    flags: ConfigFlags,
+    key: String,
+) -> miette::Result<()> {
+    let segments = config_key_path(key)?;
+    write_setting(config, dir, flags, &segments, SettingInput::Json(Value::Null))
+}
+
+fn write_setting(
+    config: &Config,
+    dir: &Path,
+    flags: ConfigFlags,
+    segments: &[Segment],
+    input: SettingInput,
 ) -> miette::Result<()> {
     let global = resolve_global(flags);
-    let segments = config_key_path(key)?;
-
-    // The cast/parsed value. `None` (delete) and JSON `null` both delete.
-    let input = match value {
-        None => SettingInput::Json(Value::Null),
-        Some(raw) if flags.json => {
-            SettingInput::Json(serde_json::from_str(&raw).map_err(ConfigError::InvalidJson)?)
-        }
-        Some(raw) => SettingInput::Plain(raw),
-    };
-
-    let mut key = match segments.as_slice() {
+    let mut key = match segments {
         [] => return Err(ConfigError::SetEmptyKey.into()),
         [single] => segment_to_string(single),
         path => return nested::set(config, dir, flags, path, input),
@@ -394,8 +415,13 @@ fn set_yaml_setting(
         return clear_other_spellings(&camel_key, given_key, write);
     }
     let key = validate_yaml_target_key(key, target)?;
-    validate_structured_setting(&key, &cast, target)
-        .map_err(|reason| ConfigError::SetStructuredValue { key: key.clone(), reason })?;
+    validate_nested_setting(&key, &cast, target)
+        .map_err(|reason| match list_form_of_plain_value(&key, &cast, target) {
+            Some(list) => {
+                ConfigError::SetListAsPlainValue { key: key.clone(), list: list.to_string() }
+            }
+            None => ConfigError::SetStructuredValue { key: key.clone(), reason },
+        })?;
     write(&key, &cast)
 }
 
@@ -496,48 +522,6 @@ fn write_ini_setting(config_path: &Path, key: &str, value: &Value) -> miette::Re
     Ok(())
 }
 
-fn validate_ini_string(key: &str, value: &str) -> Result<(), ConfigError> {
-    if has_control_char(key) || has_control_char(value) {
-        return Err(ConfigError::SetIniControlCharacter);
-    }
-    Ok(())
-}
-
-fn collect_ini_values(key: &str, value: &Value) -> Result<Vec<String>, ConfigError> {
-    if let Value::Array(items) = value {
-        let mut values = Vec::with_capacity(items.len());
-        for item in items {
-            let formatted = ini_value_string(item);
-            validate_ini_string(key, &formatted)?;
-            values.push(formatted);
-        }
-        return Ok(values);
-    }
-    let formatted = ini_value_string(value);
-    validate_ini_string(key, &formatted)?;
-    Ok(vec![formatted])
-}
-
-/// Whether `text` holds a control character. The INI writer splices `text`
-/// into a single `key=value` line, so a control character would corrupt the
-/// file; the values `config set` writes never legitimately contain one.
-fn has_control_char(text: &str) -> bool {
-    text.chars().any(char::is_control)
-}
-
-/// Render a JSON value as its INI string form. Auth values are strings; the
-/// non-string forms (only reachable for keys that are not string-only) follow
-/// the `ini` package's scalar stringification.
-fn ini_value_string(value: &Value) -> String {
-    match value {
-        Value::String(s) => s.clone(),
-        Value::Bool(b) => b.to_string(),
-        Value::Number(n) => n.to_string(),
-        Value::Null => String::new(),
-        other => other.to_string(),
-    }
-}
-
 /// `getConfigFileInfo`: route `key` to its config directory and file name.
 fn get_config_file_info<'a>(
     key: &str,
@@ -569,5 +553,6 @@ fn global_config_dir(config: &Config) -> Result<PathBuf, ConfigError> {
 }
 
 mod incomplete;
+mod ini_values;
 mod nested;
 mod values;

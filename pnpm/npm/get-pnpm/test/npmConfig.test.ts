@@ -45,6 +45,16 @@ test('converts credentials in the configured registry URL to Basic auth', () => 
   })
 })
 
+test('sends no credentials from the registry URL to a plain-HTTP registry on another machine', () => {
+  assert.deepEqual(registryConfigFromEnv({ env: { npm_config_registry: 'http://user:p%40ss@registry.example.test/npm' } }), {
+    registry: 'http://registry.example.test/npm/',
+  })
+  assert.equal(
+    registryConfigFromEnv({ env: { npm_config_registry: 'http://user:p%40ss@localhost:4873/npm' } }).headers?.authorization,
+    `Basic ${Buffer.from('user:p@ss').toString('base64')}`
+  )
+})
+
 test('reads a registry-scoped auth token from the user npmrc', () => {
   const root = tempDir()
   const home = path.join(root, 'home')
@@ -264,6 +274,25 @@ test('expands an optional environment reference that is set, and skips the token
   assert.equal(registryConfigFromEnv(opts({})).headers, undefined)
 })
 
+test('expands placeholder fallbacks and keeps an escaped placeholder literal, as pnpm does', () => {
+  const root = tempDir()
+  const npmrc = path.join(root, 'user.npmrc')
+  const token = (line: string, env: NodeJS.ProcessEnv = {}) => {
+    fs.writeFileSync(npmrc, `//registry.example.test/:_authToken=${line}\n`)
+    return registryConfigFromEnv({
+      cwd: root,
+      env: { ...env, npm_config_registry: 'https://registry.example.test/', npm_config_userconfig: npmrc, npm_config_globalconfig: path.join(root, 'missing') },
+    }).headers?.authorization
+  }
+
+  assert.equal(token('${NPM_TOKEN-fallback-token}'), 'Bearer fallback-token')
+  assert.equal(token('${NPM_TOKEN-fallback-token}', { NPM_TOKEN: 'set-token' }), 'Bearer set-token')
+  assert.equal(token('${NPM_TOKEN:-fallback-token}', { NPM_TOKEN: '' }), 'Bearer fallback-token')
+  assert.equal(token('\\${NPM_TOKEN}', { NPM_TOKEN: 'set-token' }), 'Bearer ${NPM_TOKEN}')
+  assert.equal(token('\\\\${NPM_TOKEN}', { NPM_TOKEN: 'set-token' }), 'Bearer \\set-token')
+  assert.equal(token('${NPM_TOKEN}'), undefined)
+})
+
 describe('ca', () => {
   test('reads a cafile relative to the npmrc that names it', () => {
     const root = tempDir()
@@ -359,3 +388,20 @@ function tempDir (): string {
   tmpDirs.push(dir)
   return dir
 }
+
+test('takes the later of npm_config_registry and NPM_CONFIG_REGISTRY, skipping an empty one', () => {
+  const registry = (env: NodeJS.ProcessEnv): string => registryConfigFromEnv({ env }).registry
+  assert.equal(registry({ npm_config_registry: 'https://lower.test/', NPM_CONFIG_REGISTRY: 'https://upper.test/' }), 'https://upper.test/')
+  assert.equal(registry({ NPM_CONFIG_REGISTRY: 'https://upper.test/', npm_config_registry: 'https://lower.test/' }), 'https://lower.test/')
+  assert.equal(registry({ npm_config_registry: 'https://lower.test/', NPM_CONFIG_REGISTRY: '' }), 'https://lower.test/')
+})
+
+test('reads a mixed-case npm_config_registry from an environment that ignores case, as on Windows', () => {
+  const stored = { Npm_Config_Registry: 'https://mixed.test/' }
+  const env = new Proxy(stored, {
+    get: (target, name) => typeof name === 'string'
+      ? Object.entries(target).find(([key]) => key.toLowerCase() === name.toLowerCase())?.[1]
+      : undefined,
+  }) as NodeJS.ProcessEnv
+  assert.equal(registryConfigFromEnv({ env }).registry, 'https://mixed.test/')
+})

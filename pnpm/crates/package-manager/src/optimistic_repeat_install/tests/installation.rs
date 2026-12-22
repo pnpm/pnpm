@@ -615,46 +615,76 @@ fn returns_skipped_when_a_scope_moves_to_another_registry() {
         Decision::Skipped { reason } if reason.contains("settings"),
     ));
 }
+/// A script runs the same whichever registry a scope routes to, so the run
+/// gate leaves resolving against the new one to the next install. It writes
+/// no state, so the record that asks for that install stays as the last
+/// install left it.
 #[test]
-fn run_checks_registry_routes_when_its_install_can_resolve_the_whole_lockfile() {
-    for (ci, filtered, shared_lockfile, selected_resolved, expects_drift) in [
-        (true, false, true, false, false),
-        (false, true, true, true, false),
-        (false, true, true, false, true),
-        (false, true, false, true, true),
-        (false, false, true, true, true),
+fn run_gate_passes_when_a_scope_route_changes() {
+    #[derive(Clone, Copy)]
+    enum Scope {
+        Routed,
+        Unrouted,
+    }
+    struct Case {
+        name: &'static str,
+        resolved: Scope,
+        installed: Option<Scope>,
+        live: Scope,
+    }
+    for Case { name, resolved, installed, live } in [
+        Case {
+            name: "the route was removed",
+            resolved: Scope::Routed,
+            installed: None,
+            live: Scope::Unrouted,
+        },
+        Case {
+            name: "the route was added",
+            resolved: Scope::Unrouted,
+            installed: None,
+            live: Scope::Routed,
+        },
+        Case {
+            name: "the projects were installed under another route",
+            resolved: Scope::Unrouted,
+            installed: Some(Scope::Routed),
+            live: Scope::Unrouted,
+        },
     ] {
+        eprintln!("case: {name}");
         let (dir, config) = super::setup_content_check_project();
-        let mut config = config.clone();
-        config.ci = ci;
-        config.shared_workspace_lockfile = shared_lockfile;
-        config.registries_by_scope.insert("@example".into(), "https://registry.example/".into());
-        if filtered {
-            config.filter.push(".".into());
-        }
+        let mut routed = config.clone();
+        routed.registries_by_scope.insert("@example".into(), "https://registry.example/".into());
+        let routed: &'static Config = routed.leak();
+        let config_of = |scope: Scope| match scope {
+            Scope::Routed => routed,
+            Scope::Unrouted => config,
+        };
+        let routes_of = |scope: Scope| {
+            crate::install_state::settings::recorded_registry_routes(config_of(scope))
+        };
         let mut state = pnpm_workspace_state::load_workspace_state(dir.path()).unwrap().unwrap();
-        state.settings.selected_registry_routes_resolved = selected_resolved;
-        state.settings.installed_registry_routes =
-            Some(crate::install_state::settings::recorded_registry_routes(&config));
+        state.settings.registry_routes = Some(routes_of(resolved));
+        state.settings.installed_registry_routes = installed.map(&routes_of);
         pnpm_workspace_state::update_workspace_state(dir.path(), &state).unwrap();
+        let live = config_of(live);
+        // An edit the gate passes on would have it record the state again.
+        fs::write(dir.path().join("package.json"), super::FOO_MANIFEST_EDITED).unwrap();
+        let recorded = super::recorded_state_text(dir.path());
         let manifest = PackageManifest::from_path(dir.path().join("package.json")).unwrap();
         let projects = [(dir.path().to_path_buf(), &manifest)];
-        let status = super::workspace_deps_status_for_selected(
-            &dir,
-            config.leak(),
-            &projects,
-            &[dir.path()],
-        );
-        let expected = if expects_drift {
-            super::RunDepsStatus::Outdated {
-                issue: "The value of the registryRoutes setting has changed".into(),
-                install_args: Vec::new(),
-                dependency_filters: Vec::new(),
-            }
-        } else {
-            super::RunDepsStatus::UpToDate
-        };
-        assert_eq!(status, expected);
+
+        let status = super::single_project_deps_status(&dir, live, &projects);
+
+        assert_eq!(status, super::RunDepsStatus::UpToDate);
+        let state = pnpm_workspace_state::load_workspace_state(dir.path()).unwrap().unwrap();
+        assert_eq!(state.settings.registry_routes, Some(routes_of(resolved)));
+        assert_eq!(super::recorded_state_text(dir.path()), recorded);
+        assert!(matches!(
+            check(dir.path(), live, pnpm_config::NodeLinker::Isolated, &projects),
+            Decision::Skipped { reason } if reason.contains("settings"),
+        ));
     }
 }
 
@@ -1008,8 +1038,7 @@ fn modified_at_or_after_compares_at_nanosecond_precision() {
 }
 /// The reproduction command spells the dependency-group flags the way
 /// the CLI accepts them
-/// ([pnpm/pnpm#14147](https://github.com/pnpm/pnpm/issues/14147)). The
-/// table mirrors pnpm's `createInstallArgs` test.
+/// ([pnpm/pnpm#14147](https://github.com/pnpm/pnpm/issues/14147)).
 #[test]
 fn install_args_reproduce_the_recorded_dependency_groups() {
     let args = |dev: Option<bool>, optional: Option<bool>, production: Option<bool>| {

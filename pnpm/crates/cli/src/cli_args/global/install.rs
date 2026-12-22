@@ -324,7 +324,12 @@ pub(super) async fn run_group_install<Reporter: self::Reporter + 'static>(
         config.supported_architectures.clone(),
         // No save target: a registry tool is saved to `devDependencies`,
         // the only group it may be in, and any other package to `dependencies`.
-        AddGroups { save_target: None::<[DependencyGroup; 0]>, included: None, save_types: false },
+        AddGroups {
+            save_target: None::<[DependencyGroup; 0]>,
+            included: None,
+            save_types: false,
+            save_tool: false,
+        },
     )
     .await?;
 
@@ -342,6 +347,7 @@ async fn approve_install_permissions<Reporter: self::Reporter + 'static>(
         config,
         install.install_dir,
         global_approval_store(install.base_config, install.global_pkg_dir)?,
+        &[],
     )
     .await
 }

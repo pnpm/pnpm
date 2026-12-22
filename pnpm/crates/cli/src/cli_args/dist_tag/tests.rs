@@ -1,6 +1,7 @@
 use super::{
     DistTagArgs,
     DistTagContext,
+    DistTagError,
     registry::registry_for_package,
 };
 use mockito::Matcher;
@@ -108,6 +109,38 @@ async fn rm_answers_a_classic_otp_challenge_with_the_prompted_code() {
     tags_mock.assert_async().await;
     challenge_mock.assert_async().await;
     retry_mock.assert_async().await;
+}
+
+#[tokio::test]
+async fn add_rejects_a_version_that_is_not_strict_semver() {
+    web_auth_fake!(FakeHost, RecordingReporter);
+    reset();
+
+    let mut server = mockito::Server::new_async().await;
+    let put_mock = server
+        .mock("PUT", Matcher::Any)
+        .expect(0)
+        .create_async()
+        .await;
+
+    for version in ["1.0.0beta", "01.0.0", "1.0.0-01"] {
+        let error = dist_tag_args(
+            &format!("{}/", server.url()),
+            &["add", &format!("pkg@{version}"), "beta"],
+        )
+        .execute::<FakeHost, RecordingReporter>(&Config::default())
+        .await
+        .expect_err("a version that is not strict semver is rejected");
+
+        assert!(
+            matches!(
+                error.downcast_ref::<DistTagError>(),
+                Some(DistTagError::AddInvalidVersion { version: rejected }) if rejected == version,
+            ),
+            "{version}: {error}",
+        );
+    }
+    put_mock.assert_async().await;
 }
 
 #[test]

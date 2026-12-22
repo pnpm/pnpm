@@ -31,6 +31,16 @@ pub struct ScriptRuntime {
     pub args: String,
 }
 
+impl ScriptRuntime {
+    /// Whether `prog` and `args` hold only the characters a generated shim
+    /// embeds unquoted. A runtime that fails this check is never written into
+    /// a shim.
+    #[must_use]
+    pub fn is_shell_safe(&self) -> bool {
+        is_shell_safe_runtime(self.prog.as_deref(), &self.args)
+    }
+}
+
 /// One precalculated bin entry for a package, as serialized in `dist.pnpr.bins`
 /// and cached during tarball extraction.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,14 +66,7 @@ impl PackageBin {
     pub fn is_valid(&self) -> bool {
         let valid_path = !self.path.is_empty()
             && normalize_package_relative_path(&self.path).as_deref() == Some(self.path.as_str());
-        let valid_prog = match &self.prog {
-            Some(prog) => {
-                !prog.is_empty() && !prog.starts_with('-') && prog.bytes().all(is_valid_prog_byte)
-            }
-            None => self.args.is_empty(),
-        };
-        let valid_args = self.args.bytes().all(is_valid_args_byte);
-        valid_path && valid_prog && valid_args
+        valid_path && is_shell_safe_runtime(self.prog.as_deref(), &self.args)
     }
 
     /// Convert this bin entry's runtime fields into the [`ScriptRuntime`]
@@ -84,6 +87,16 @@ impl PackageBin {
             None => Self { path, prog: None, args: String::new() },
         }
     }
+}
+
+fn is_shell_safe_runtime(prog: Option<&str>, args: &str) -> bool {
+    let valid_prog = match prog {
+        Some(prog) => {
+            !prog.is_empty() && !prog.starts_with('-') && prog.bytes().all(is_valid_prog_byte)
+        }
+        None => args.is_empty(),
+    };
+    valid_prog && args.bytes().all(is_valid_args_byte)
 }
 
 fn is_valid_prog_byte(byte: u8) -> bool {
@@ -199,12 +212,7 @@ fn strip_env_prefix(input: &str) -> (&str, bool) {
         return (input, false);
     }
     let trimmed = rest.trim_start();
-    if let Some(after_dash_s) = trimmed.strip_prefix("-S")
-        && (after_dash_s.is_empty() || after_dash_s.starts_with([' ', '\t']))
-    {
-        return (after_dash_s, true);
-    }
-    (trimmed, true)
+    (trimmed.strip_prefix("-S").unwrap_or(trimmed), true)
 }
 
 /// The `<command>` / `<relative path>` pairs a `bin` field declares. A string

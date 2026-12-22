@@ -155,6 +155,8 @@ pub(super) struct UpstreamFile {
     pub(super) fail_timeout: Option<Interval>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) cache: Option<bool>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(super) immutable_tarballs: bool,
     /// Opt an upstream into browser-facing search and organization discovery.
     #[serde(default, skip_serializing_if = "is_false")]
     pub(super) search: bool,
@@ -184,6 +186,20 @@ pub(super) struct UpstreamFile {
     /// `tgz`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) tarballs: Option<TarballFormat>,
+    /// See [`crate::FileChecksums::Manifest`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) checksums: Option<String>,
+    /// The API a `files` upstream's URL serves. See
+    /// [`crate::FileChecksums::GitHub`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) api: Option<FileApi>,
+}
+
+/// An API a `files` upstream can be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum FileApi {
+    GitHub,
 }
 
 /// Disk shape of a `router:` registry: an ordered list of concrete registry names.

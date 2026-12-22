@@ -93,7 +93,6 @@ use super::{
     resolve_write_target,
     restore_tgz_integrities,
     staged_archives::StagedReferences,
-    tar_integrity_of,
     tgz_integrity_key,
 };
 
@@ -294,7 +293,7 @@ async fn stage_and_commit(
     let storage = &state.inner.storage;
     let references =
         StagedReferences::check(storage, identity, validated.staged_integrities()).await?;
-    let staged = stage_publish(state, validated, &now_iso(), Some(namespace)).await?;
+    let staged = stage_publish(state, validated, &now_iso(), namespace).await?;
     let receipt = commit_publication(state, vec![staged], notes, request).await?;
     references.release(storage).await;
     Ok(publish_committed_response(&receipt))

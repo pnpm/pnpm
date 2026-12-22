@@ -251,7 +251,7 @@ pub(super) fn wants_abbreviated(headers: &HeaderMap) -> bool {
 
 pub(super) async fn packument_response(
     name: &CanonicalPackageName,
-    bytes: axum::body::Bytes,
+    source: processing::PackumentSource,
     tarball_base: &str,
     view: DistView<'_>,
     state: &AppState,
@@ -263,7 +263,7 @@ pub(super) async fn packument_response(
         PackumentRequest::Write => (Representation::Write, None),
     };
     let rendered =
-        processing::render(name, bytes, tarball_base, view, state, representation).await?;
+        processing::render(name, source, tarball_base, view, state, representation).await?;
     if let Some(headers) = validators
         && is_not_modified(headers, &rendered.etag, rendered.last_modified.as_deref())
     {
@@ -386,17 +386,10 @@ fn packument_ok_response(
         .expect("static-shape response always builds")
 }
 
-pub(super) fn packument_bytes_response(
-    bytes: Vec<u8>,
-    content_type: &'static str,
-    last_modified: Option<String>,
-) -> Response {
-    let mut builder =
-        Response::builder().status(StatusCode::OK).header(header::CONTENT_TYPE, content_type);
-    if let Some(last_modified) = last_modified {
-        builder = builder.header(header::LAST_MODIFIED, last_modified);
-    }
-    builder
+pub(super) fn packument_bytes_response(bytes: Vec<u8>, content_type: &'static str) -> Response {
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, content_type)
         .body(Body::from(bytes))
         .expect("static-shape response always builds")
 }

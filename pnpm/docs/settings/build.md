@@ -9,8 +9,12 @@ sidebar_label: "Build"
 * Default: **false**
 * Type: **Boolean**
 
-Do not execute any scripts defined in the project `package.json` and its
-dependencies.
+Skip lifecycle scripts for commands such as `pnpm install`, `pnpm pack`,
+`pnpm publish`, and `pnpm version`. During installation, this applies to both
+the project and its dependencies.
+
+`pnpm run` and shortcuts such as `pnpm test` still run the requested script,
+but not its pre- and post-scripts, as npm does.
 
 :::note
 
@@ -429,7 +433,7 @@ Changing [`trustLockfile`](./dependency-resolution.md#trustlockfile) alone does 
 
 When the command is filtered, for example `pnpm --filter foo run build`, the check covers the selected projects and the workspace projects they depend on, and the install it runs is filtered the same way.
 
-After a scope changes registries, a frozen install keeps the locked packages. A filtered command that would resolve dependencies checks whether its selected projects have already been resolved against the new registry. Run an unfiltered `pnpm install --no-frozen-lockfile` to update every project.
+Changing the registry of a scope alone does not trigger an install before a script runs. A frozen install keeps the locked packages. Run an unfiltered `pnpm install --no-frozen-lockfile` to resolve them against the new registry.
 
 ### strictDepBuilds
 
@@ -476,7 +480,24 @@ Denials by package name are not restricted this way: `foo: false` blocks `foo` w
 
 During install, dependencies with ignored builds that are not yet listed in `allowBuilds` are automatically added to `pnpm-workspace.yaml` with a placeholder value, so you can manually set them to `true` or `false`. The [`--allow-build`](../cli/add.md#--allow-build) flag on `pnpm add` and `pnpm approve-builds` writes its entries here as well.
 
-**Crates:** since v12.29.0, a [`crate:` development dependency](../package-sources.md#tools-built-from-crates) is built only when `crate:<name>` or `<name>@crate:<version>` is set to `true`. `crate:cargo-nextest: true` approves every version of the crate, and `cargo-nextest@crate:0.9.100: true` approves that version alone. A rule by the bare name approves only the npm package of that name, while a denial by name or by `<name>@<version>` also denies the crate. `crate:<name>: false` denies every version of the crate. [`dangerouslyAllowAllBuilds`](#dangerouslyallowallbuilds) approves crates too, except denied ones. Without that approval, the install fails with `ERR_PNPM_CRATE_BUILD_NOT_APPROVED`, whatever `strictDepBuilds` says. The key is not added to `allowBuilds` for you.
+**Crates:** since v12.29.0, a [`crate:` development dependency](../tools.md#tools-built-from-crates) is built only when `crate:<name>` or `<name>@crate:<version>` is set to `true`. `crate:cargo-nextest: true` approves every version of the crate, and `cargo-nextest@crate:0.9.100: true` approves that version alone. A rule by the bare name approves only the npm package of that name, while a denial by name or by `<name>@<version>` also denies the crate. `crate:<name>: false` denies every version of the crate. [`dangerouslyAllowAllBuilds`](#dangerouslyallowallbuilds) approves crates too, except denied ones. Without that approval, the install fails with `ERR_PNPM_CRATE_BUILD_NOT_APPROVED`, whatever `strictDepBuilds` says. The key is not added to `allowBuilds` for you.
+
+**Several Node.js versions:** since v12.30.0, pnpm adds an optional `node` peer dependency to an approved package in [`packageExtensions`](./dependency-resolution.md#packageextensions). It does so when the package ships a `binding.gyp` and the projects of the workspace use different Node.js versions. Each project then gets its own copy of the package, built with the Node.js of that project. A project without a [pinned Node.js](../package_json.md#devenginesruntime) uses the one the workspace root pins. If the root pins none, the project uses the Node.js of your system, which counts as one more version. pnpm adds the entry when you approve the build of an installed package with `pnpm approve-builds`. `pnpm add node@runtime:<version>` adds it for every such approved build when it gives a project another Node.js. `--allow-build` does not add it, because the package is not installed yet. If a project uses the Node.js of your system, pnpm also sets [`projectScopedOptionalPeers`](./peer-dependencies.md#projectscopedoptionalpeers) to `true`. That project then keeps a separate copy:
+
+```yaml title="pnpm-workspace.yaml"
+allowBuilds:
+  example-native: true
+packageExtensions:
+  example-native:
+    peerDependenciesMeta:
+      node:
+        optional: true
+    peerDependencies:
+      node: '*'
+projectScopedOptionalPeers: true
+```
+
+A package without a `binding.gyp` gets no entry. Add the entry yourself if its build depends on the Node.js version, see [building a dependency with a project's own tools](../tools.md#building-a-dependency-with-a-projects-own-tools). Remove an entry if the package's build does not depend on it. pnpm does not add it back on install.
 
 **Patched packages:** since v12.4.0, a [patch](../cli/patch.md) that adds an install script or a `binding.gyp` makes the package buildable, and the build goes through the same approval. When `strictDepBuilds` is `false`, an unapproved package appears under "Packages awaiting approval". When `strictDepBuilds` is `true`, the install fails with `ERR_PNPM_IGNORED_BUILDS`.
 
@@ -550,6 +571,12 @@ permissions:
 
 `warn` (the default) reports selectors in `permissions` or `allowBuilds` that match no dependency during a full workspace resolution. Both `warn` and `ignore` keep the permissions for future installs. The warning covers the workspace and locally included files. It skips rules supplied by config dependencies or added by an `updateConfig` hook.
 
+Added in: v12.31.0
+
+`prune` removes the entries instead. `pnpm install`, `pnpm add`, `pnpm update`, `pnpm remove`, and `pnpm dedupe` drop the `permissions` and `allowBuilds` entries whose package is no longer in the freshly written lockfile at all. The placeholder entries pnpm adds for builds awaiting a decision are dropped too. An entry whose package still resolves, at any version, stays, and so does a key whose package name cannot be confirmed, such as a hashless git repository key. Pruning also checks resolved configuration dependencies and their transitive dependencies.
+
+With [per-project lockfiles](../workspaces.md#sharedworkspacelockfile), a full workspace install checks every project's lockfile before pruning. A filtered install skips cleanup in that layout. Comments on the entries that are kept survive the rewrite.
+
 
 ### skills.dirs
 
@@ -558,13 +585,19 @@ Added in: v12.11.0
 * Default: **the agent skill directories detected under the workspace root for projects or the home directory for global packages, plus the directory of the agent running pnpm**
 * Type: **String[]**
 
-The directories that pnpm links approved [agent skills](../agent-skills.md) into. In a project, paths are relative to the workspace root. In `globalPackagesConfig` in the global `config.yaml`, paths are relative to the home directory and must stay inside it. When set, it replaces the detected directories, and pnpm creates the ones that are missing. The first time skills are approved, `pnpm approve` or `pnpm approve -g` lists the detected directories and asks which ones to link into, recording the selected directories here. If you select no directories, pnpm keeps using the detected directories.
+The directories that pnpm links approved [agent skills](../agent-skills.md) into. Set a default list in `pnpm-workspace.yaml` for everyone working on the project. Paths are relative to the workspace root. pnpm creates missing directories. Choose destinations outside the directories that approved packages ship their skills in.
 
 ```yaml title="pnpm-workspace.yaml"
 skills:
   dirs:
-    - .claude/skills
+    - .agents/skills
 ```
+
+To use different directories on your machine, set `skills.dirs` in the global `config.yaml`. Your list replaces the project list. An empty list (`[]`) in either file turns agent skills off. pnpm stops offering them for approval and removes the ones it linked. `PNPM_CONFIG_SKILLS_DIRS` and `--config.skills.dirs` override both files.
+
+If no list is set, pnpm detects directories. The first time you approve skills, `pnpm approve` asks which detected directories to use and saves your choice in the global `config.yaml`. If you select none, pnpm keeps using the detected directories.
+
+Global packages link into directories under the home directory. There, `globalPackagesConfig.skills.dirs` outranks the top-level `skills.dirs`. Its paths must stay inside the home directory.
 
 ```yaml title="config.yaml"
 globalPackagesConfig:
@@ -574,7 +607,21 @@ globalPackagesConfig:
       - .claude/skills
 ```
 
-An empty list turns agent skills off. pnpm stops offering them for approval and removes the ones it linked.
+### skills.gitignore
+
+Added in: v12.30.0
+
+* Default: **true**
+* Type: **Boolean**
+
+When `false`, pnpm does not list the links it creates for [agent skills](../agent-skills.md) in the `.gitignore` of an agent skill directory. Use it when the links are already ignored, for example by a `*` rule. pnpm removes a `# pnpm` block it wrote earlier and makes no other change to the file.
+
+```yaml title="pnpm-workspace.yaml"
+skills:
+  gitignore: false
+```
+
+The setting applies to projects. pnpm always lists the links of global packages.
 
 ### dangerouslyAllowAllBuilds
 

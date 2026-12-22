@@ -61,6 +61,7 @@ pub(super) fn unlink_stale_direct_links<Reporter: self::Reporter>(
         linked: crate::LinkedDirectDeps { included_groups: &ALL_DEPENDENCY_GROUPS, skipped },
         dedupe_direct_deps: inputs.config.dedupe_direct_deps,
         reported: ReportedRemovals::UnlinkedLinkDependencies,
+        slot_dirs: [inputs.config.virtual_store_dir(), &inputs.config.global_virtual_store_dir],
     }
     .unlink::<Reporter>()
     .map_err(HoistedLinkerError::PruneStaleLinks)

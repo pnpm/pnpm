@@ -66,6 +66,10 @@ pub struct SkillsSettings {
     /// off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dirs: Option<Vec<String>>,
+    /// Whether pnpm lists a project's skill links in a block of the
+    /// `.gitignore` of each agent skill directory.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gitignore: Option<bool>,
 }
 
 /// Reduce `permissions` to the decided entries of one capability.
@@ -84,12 +88,39 @@ where
 }
 
 impl Config {
+    /// Whether the resolving commands prune the `permissions` and
+    /// `allowBuilds` entries the freshly written lockfile proves unused.
+    /// The `permissions.unused: prune` policy.
+    #[must_use]
+    pub fn prunes_unused_permissions(&self) -> bool {
+        match self.unused_permissions_policy {
+            pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune => true,
+            pnpm_workspace::map_settings::UnusedPermissionsPolicy::Warn
+            | pnpm_workspace::map_settings::UnusedPermissionsPolicy::Ignore => false,
+        }
+    }
+
     /// Turn agent skills off, for an install into a directory no project
     /// agent reads, such as a global package group, the dlx cache, or a
     /// deploy target.
     pub fn disable_agent_skills(&mut self) {
         self.allow_skills.clear();
         self.agent_skills_disabled = true;
+    }
+
+    /// Whether pnpm neither offers nor links agent skills: the command
+    /// turned them off, or `skills.dirs` is empty.
+    #[must_use]
+    pub fn agent_skills_turned_off(&self) -> bool {
+        self.agent_skills_disabled || self.skills_dirs.as_ref().is_some_and(Vec::is_empty)
+    }
+
+    /// Whether pnpm lists its skill links in the `.gitignore` of each agent
+    /// skill directory. `skills.gitignore: false` opts a project out. Global
+    /// packages are always listed: removing one reads no settings.
+    #[must_use]
+    pub fn lists_skill_links_in_gitignore(&self) -> bool {
+        self.skills_gitignore.unwrap_or(true) || self.agent_skills_target_root.is_some()
     }
 }
 
@@ -137,19 +168,33 @@ impl WorkspaceSettings {
         }
         if let Some(allow_builds) = self.allow_builds.take() {
             config.allow_builds = decided_allow_builds(allow_builds);
+            // The layer's `allowBuilds` replaces the map wholesale, so a
+            // previous layer's `permissions` decisions go with it.
+            config.allow_builds_from_permissions = HashMap::new();
         }
         if let Some(setting) = self.permissions.take() {
-            config.warn_unused_permissions = setting.section().and_then(|section| section.unused)
-                != Some(pnpm_workspace::map_settings::WarningPolicy::Ignore);
+            // A layer with `permissions` and no `unused` resets the policy
+            // to `warn`, as the boolean form did.
+            config.unused_permissions_policy = setting
+                .section()
+                .and_then(|section| section.unused)
+                .unwrap_or_default();
             let permissions = setting.into_rules();
-            config.allow_builds.extend(decided_permissions(&permissions, |entry| {
+            let build_decisions = decided_permissions(&permissions, |entry| {
                 entry.build.as_ref().and_then(AllowBuild::decided)
-            }));
+            });
+            config.allow_builds.extend(
+                build_decisions
+                    .iter()
+                    .map(|(pkg, allowed)| (pkg.clone(), *allowed)),
+            );
+            config.allow_builds_from_permissions.extend(build_decisions);
             config.allow_skills =
                 decided_permissions(&permissions, |entry| entry.skills.clone());
         }
         if let Some(skills) = self.skills.take() {
             overlay_some(&mut config.skills_dirs, skills.dirs);
+            overlay_some(&mut config.skills_gitignore, skills.gitignore);
         }
     }
 

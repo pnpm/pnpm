@@ -37,6 +37,10 @@ const CONFIG: &str = "
 registries:
   private:
     type: hosted
+  crates:
+    type: hosted
+    ecosystem: cargo
+    access: $authenticated
 auth:
   oidc:
     - name: company
@@ -330,4 +334,27 @@ async fn a_token_from_a_session_outlives_its_write_window_only_when_read_only() 
     assert_eq!(read_only.status(), StatusCode::OK);
     let lifetime = expires_in(json(read_only).await);
     assert!((24 * HOUR - 5..=24 * HOUR).contains(&lifetime), "{lifetime}");
+}
+
+#[tokio::test]
+async fn a_stale_session_write_to_a_cargo_registry_keeps_the_renewal_challenge() {
+    let registry = Registry::start().await;
+    let invalid = registry.send(
+        Request::put("/cargo/~crates/api/v1/crates/new")
+            .header(header::AUTHORIZATION, "pnpr_workload_not-a-jwt"),
+        "",
+    )
+    .await;
+    assert_eq!(
+        invalid.headers()[header::WWW_AUTHENTICATE],
+        r#"Cargo login_url="https://registry.example/cargo/~crates/me""#,
+    );
+
+    let session = registry.session(&registry.account, None).await;
+    let stale = registry.send(
+        Request::put("/cargo/~crates/api/v1/crates/new").header(header::AUTHORIZATION, &session),
+        "",
+    )
+    .await;
+    assert!(is_challenge(&stale));
 }

@@ -372,11 +372,7 @@ impl PublishArgs {
 /// the one the registry knows (the `publishConfig.name` rename, when the
 /// project has one) since it is only used to address the registry.
 pub(super) fn publish_eligible(manifest: &Value) -> Option<(&str, &str)> {
-    if manifest
-        .get("private")
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
-    {
+    if pnpm_package_manifest::is_private(manifest) {
         return None;
     }
     let name = manifest

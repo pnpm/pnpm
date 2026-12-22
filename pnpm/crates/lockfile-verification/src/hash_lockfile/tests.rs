@@ -1,4 +1,8 @@
 use pnpm_lockfile::Lockfile;
+use sha2::{
+    Digest,
+    Sha256,
+};
 
 use super::hash_lockfile;
 
@@ -42,6 +46,46 @@ metadata:
     - [ { z: false, a: -7 }, 3.5, '雪' ]
 ";
 
+/// Direct dependencies of every shape the `time:` pruning reads: a peer
+/// suffix, an npm alias, `file:` and `link:` targets, and every dependency
+/// group, next to a transitive entry the pruning drops.
+const DEPENDENCY_SHAPES_WITH_TIME_YAML: &str = "lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      react-dom:
+        specifier: ^17.0.2
+        version: 17.0.2(react@17.0.2)
+      lodash-alias:
+        specifier: npm:lodash@^4.17.21
+        version: lodash@4.17.21
+      local-tarball:
+        specifier: file:local.tgz
+        version: file:local.tgz
+      sibling:
+        specifier: link:../sibling
+        version: link:../sibling
+    devDependencies:
+      typescript:
+        specifier: ^5.0.0
+        version: 5.0.4
+  packages/app:
+    optionalDependencies:
+      fsevents:
+        specifier: ^2.3.0
+        version: 2.3.3
+
+time:
+  react-dom@17.0.2: '2021-03-22T14:00:00.000Z'
+  lodash@4.17.21: '2021-02-20T15:42:16.891Z'
+  local-tarball@file:local.tgz: '2021-01-01T00:00:00.000Z'
+  typescript@5.0.4: '2023-04-04T00:00:00.000Z'
+  fsevents@2.3.3: '2023-08-22T00:00:00.000Z'
+  scheduler@0.20.2: '2020-10-20T00:00:00.000Z'
+";
+
 fn parse(yaml: &str) -> Lockfile {
     serde_saphyr::from_str(yaml).expect("parse fixture lockfile")
 }
@@ -55,6 +99,32 @@ fn hash_matches_pinned_digests() {
         (NESTED_LOCKFILE_YAML, "48e073ddc4599b78202df75cd29b986928e7823a2535c6e9d4f001f44e546361"),
     ] {
         assert_eq!(hash_lockfile(&parse(yaml)), expected);
+    }
+}
+
+/// The digest of the lockfile lowered to a sorted `serde_json::Value` tree,
+/// the bytes [`hash_lockfile`] must reproduce without building that tree.
+fn hash_via_value_tree(lockfile: &Lockfile) -> String {
+    let mut value = serde_json::to_value(lockfile).expect("lower the lockfile");
+    pnpm_lockfile::prune_time(&mut value);
+    value.sort_all_objects();
+    format!("{:x}", Sha256::digest(serde_json::to_vec(&value).expect("serialize the tree")))
+}
+
+#[test]
+fn hash_matches_the_value_tree_digest() {
+    let fixtures = [
+        LOCKFILE_YAML.to_string(),
+        NESTED_LOCKFILE_YAML.to_string(),
+        DEPENDENCY_SHAPES_WITH_TIME_YAML.to_string(),
+        with_time("{}"),
+        with_time(
+            "react@17.0.2: '2021-03-22T14:00:00.000Z'\n  scheduler@0.20.2: '2020-10-20T00:00:00.000Z'",
+        ),
+    ];
+    for yaml in &fixtures {
+        let lockfile = parse(yaml);
+        assert_eq!(hash_lockfile(&lockfile), hash_via_value_tree(&lockfile), "{yaml}");
     }
 }
 
@@ -129,7 +199,7 @@ fn a_retained_time_entry_flips_the_hash() {
     assert_ne!(hash_lockfile(&direct), hash_lockfile(&empty));
 }
 
-/// `entry` is either a single `depPath: date` pair or the literal `{}`.
+/// `entry` is either `depPath: date` lines or the literal `{}`.
 fn with_time(entry: &str) -> String {
     let separator = if entry == "{}" { " " } else { "\n  " };
     format!("{LOCKFILE_YAML}\ntime:{separator}{entry}\n")

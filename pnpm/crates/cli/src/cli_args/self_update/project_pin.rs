@@ -166,8 +166,6 @@ pub(super) async fn update_project_pin(
             &at,
             &package_manager.specifier,
             &package_manager.version,
-            false,
-            false,
         ))
         .await?;
     }

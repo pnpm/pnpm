@@ -27,3 +27,20 @@ updates:
         versions: [">= 3"]
     cooldown:
       default-days: 7
+  # Refreshes the digests pinned in the `FROM` lines and proposes newer
+  # version tags, such as the next Alpine release, so released images pick up
+  # base-image security updates.
+  - package-ecosystem: docker
+    directories:
+      - /docker
+      - /pnpr/docker
+    groups:
+      docker-base-images:
+        patterns:
+          - "*"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(docker)"
+    cooldown:
+      default-days: 7

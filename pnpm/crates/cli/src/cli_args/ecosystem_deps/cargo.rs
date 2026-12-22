@@ -48,6 +48,7 @@ use crate::{
         query::{
             OutdatedDisplayVersions,
             OutdatedMetadata,
+            TargetLinks,
         },
     },
     ecosystem_install::InstallContext,
@@ -94,7 +95,7 @@ pub(crate) fn has_cargo_lockfile(project_dir: &Path, workspace_limit: Option<&Pa
 
 pub(crate) async fn collect_cargo_outdated(
     project_dir: &Path,
-    workspace_name: Option<String>,
+    workspace_name: &str,
     query: &OutdatedQuery<'_>,
     config: &Config,
     http_client: &ThrottledClient,
@@ -119,7 +120,7 @@ pub(crate) async fn collect_cargo_outdated(
         if let Some(pkg) = resolve_outdated_cargo_dep(
             &dep,
             &locked,
-            workspace_name.as_deref(),
+            Some(workspace_name),
             query,
             config,
             &auth_headers,
@@ -197,15 +198,16 @@ fn build_cargo_outdated_package(
         metadata: OutdatedMetadata {
             update_prefix: "crate:",
             deprecated: None,
-            repository: None,
-            homepage,
+            links: TargetLinks { homepage, repository: None },
             workspace: workspace_name.map(str::to_string),
             display_versions: Some(Box::new(OutdatedDisplayVersions {
                 current: current.to_string(),
                 target: target.to_string(),
                 wanted: wanted.to_string(),
             })),
+            declaration: None,
             trust: None,
+            published_at: None,
         },
     }
 }

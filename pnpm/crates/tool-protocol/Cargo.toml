@@ -11,6 +11,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+semver = { workspace = true }
 
 [dev-dependencies]
 pretty_assertions = { workspace = true }

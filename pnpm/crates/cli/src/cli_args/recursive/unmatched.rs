@@ -49,7 +49,7 @@ impl UnmatchedFilters {
 }
 
 /// The `--fail-if-no-match` failure this selection earns, if any.
-pub(super) fn unmatched_filters(
+pub(crate) fn unmatched_filters(
     selected_count: usize,
     all_count: usize,
     config: &Config,

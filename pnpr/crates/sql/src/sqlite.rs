@@ -1,9 +1,9 @@
 //! The embedded `SQLite` adapter.
 //!
 //! Writes share one connection behind a mutex and take `BEGIN IMMEDIATE`, so
-//! commits are serialized. Reads use connections of their own, so a read
-//! never waits for a commit or for another read: in WAL mode each read
-//! transaction sees one committed snapshot while a write is in progress. The
+//! commits are serialized. Reads use pooled connections of their own, so a
+//! read never waits for a commit: in WAL mode each read transaction sees one
+//! committed snapshot while a write is in progress. The
 //! database has no replica, so every read source is the database itself. An
 //! in-memory database has only the write connection, so its reads share it.
 
@@ -37,6 +37,7 @@ use std::{
         PathBuf,
     },
     sync::{
+        Condvar,
         Mutex,
         MutexGuard,
         PoisonError,
@@ -44,9 +45,8 @@ use std::{
     time::Duration,
 };
 
-/// Read connections kept open between reads. More concurrent reads open
-/// more, and close them when they are done.
-const IDLE_READERS: usize = 8;
+/// The fewest read connections an adapter may hold open, on any host.
+const MIN_READERS: usize = 8;
 
 /// How long a statement waits for another process's write lock before it
 /// fails as busy.
@@ -66,8 +66,8 @@ pub struct SqliteAdapter {
     path: Option<PathBuf>,
     /// The connection every write commits through.
     writer: Mutex<rusqlite::Connection>,
-    /// Read connections not in use.
-    readers: Mutex<Vec<rusqlite::Connection>>,
+    /// The read connections, reused across reads.
+    readers: ReaderPool,
 }
 
 impl SqliteAdapter {
@@ -83,7 +83,7 @@ impl SqliteAdapter {
         Ok(Self {
             path: Some(path.to_path_buf()),
             writer: Mutex::new(connection),
-            readers: Mutex::new(Vec::new()),
+            readers: ReaderPool::new(),
         })
     }
 
@@ -93,7 +93,7 @@ impl SqliteAdapter {
         Ok(Self {
             path: None,
             writer: Mutex::new(rusqlite::Connection::open_in_memory()?),
-            readers: Mutex::new(Vec::new()),
+            readers: ReaderPool::new(),
         })
     }
 
@@ -128,21 +128,9 @@ impl Adapter for SqliteAdapter {
             operation(&*lock(&self.writer))?;
             return Ok(crate::adapter::Snapshot::Current);
         };
-        let idle = lock(&self.readers).pop();
-        let connection = match idle {
-            Some(connection) => connection,
-            None => Self::open_reader(path)?,
-        };
-        let output = operation(&connection);
-        // A read whose `COMMIT` or `ROLLBACK` failed may still be in its
-        // transaction. Such a connection is closed rather than reused.
-        if connection.is_autocommit() {
-            let mut readers = lock(&self.readers);
-            if readers.len() < IDLE_READERS {
-                readers.push(connection);
-            }
-        }
-        output.map(|()| crate::adapter::Snapshot::Current)
+        let reader = self.readers.acquire(path)?;
+        operation(reader.connection())?;
+        Ok(crate::adapter::Snapshot::Current)
     }
 
     fn is_retryable(&self, error: &RegistryError) -> bool {
@@ -151,6 +139,89 @@ impl Adapter for SqliteAdapter {
             RegistryError::Sqlite(rusqlite::Error::SqliteFailure(failure, _))
                 if matches!(failure.code, ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked),
         )
+    }
+}
+
+/// Read connections, at most [`ReaderPool::limit`] open at once. A read
+/// waits for a free connection when all of them are in use, so a burst of
+/// reads reuses connections and never opens one per read.
+#[derive(Debug)]
+struct ReaderPool {
+    state: Mutex<ReaderPoolState>,
+    released: Condvar,
+    limit: usize,
+}
+
+#[derive(Debug, Default)]
+struct ReaderPoolState {
+    idle: Vec<rusqlite::Connection>,
+    open: usize,
+}
+
+impl ReaderPool {
+    fn new() -> Self {
+        let parallelism = std::thread::available_parallelism().map_or(1, usize::from);
+        Self::with_limit((2 * parallelism).max(MIN_READERS))
+    }
+
+    fn with_limit(limit: usize) -> Self {
+        Self { state: Mutex::default(), released: Condvar::new(), limit }
+    }
+
+    /// Take an idle connection, open one while fewer than the limit are
+    /// open, or wait for one to be released.
+    fn acquire(&self, path: &Path) -> Result<PooledReader<'_>> {
+        let mut state = lock(&self.state);
+        loop {
+            if let Some(connection) = state.idle.pop() {
+                return Ok(PooledReader { pool: self, connection: Some(connection) });
+            }
+            if state.open < self.limit {
+                break;
+            }
+            state = self.released.wait(state).unwrap_or_else(PoisonError::into_inner);
+        }
+        state.open += 1;
+        drop(state);
+        match SqliteAdapter::open_reader(path) {
+            Ok(connection) => Ok(PooledReader { pool: self, connection: Some(connection) }),
+            Err(error) => {
+                self.release(None);
+                Err(error.into())
+            }
+        }
+    }
+
+    fn release(&self, connection: Option<rusqlite::Connection>) {
+        let mut state = lock(&self.state);
+        match connection {
+            Some(connection) => state.idle.push(connection),
+            None => state.open -= 1,
+        }
+        drop(state);
+        self.released.notify_one();
+    }
+}
+
+/// A connection taken from a [`ReaderPool`], given back when dropped.
+struct PooledReader<'pool> {
+    pool: &'pool ReaderPool,
+    connection: Option<rusqlite::Connection>,
+}
+
+impl PooledReader<'_> {
+    fn connection(&self) -> &rusqlite::Connection {
+        self.connection.as_ref().expect("a pooled reader holds its connection until dropped")
+    }
+}
+
+impl Drop for PooledReader<'_> {
+    fn drop(&mut self) {
+        // A read whose `COMMIT` or `ROLLBACK` failed, or that panicked, may
+        // still be in its transaction. Such a connection is closed rather
+        // than reused.
+        let reusable = self.connection.take().filter(rusqlite::Connection::is_autocommit);
+        self.pool.release(reusable);
     }
 }
 
@@ -215,3 +286,6 @@ fn to_value(value: ValueRef<'_>) -> Value {
         ValueRef::Blob(value) => Value::Blob(value.to_vec()),
     }
 }
+
+#[cfg(test)]
+mod tests;

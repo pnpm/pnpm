@@ -134,7 +134,7 @@ These cannot be installed globally:
 
 Added in: v12.28.0
 
-`pnpm add -g` installs [`aqua:` and `gh-release:` tools](./package-sources.md#tools-from-their-publishers) and links their commands into the global bin directory.
+`pnpm add -g` installs [`aqua:` and `gh-release:` tools](./tools.md#tools-from-their-publishers) and links their commands into the global bin directory.
 
 ```sh
 pnpm add -g just@aqua:casey/just
@@ -189,7 +189,7 @@ pnpm add -g crate:cargo-dylint,rustup crate:dylint-link
 * That rustup keeps its toolchains in the pnpm store, under `rustup/home`. It does not read or change `~/.rustup`, and a rustup on `PATH` is not needed. Every crate added with `rustup` shares that home.
 * Every crate in the comma-separated group runs with rustup. Each one is still installed, updated, and removed on its own.
 * Adding the crate again without `rustup` makes it run as any other crate does. Removing the crate leaves rustup and its toolchains in the store.
-* Outside a group that holds a crate, `pnpm add rustup` installs rustup from the Rust distribution server. Use `rustup@npm:rustup` to install the npm package. In a project's `devDependencies`, use `"rustup": "tool:*"` (or `pnpm add -D rustup`) instead of the `,rustup` group form.
+* Outside a group that holds a crate, `pnpm add rustup` installs rustup from the Rust distribution server. Use `rustup@npm:rustup` to install the npm package. In a project's `devDependencies`, `"rustup": "tool:*"` (or `pnpm add -D rustup`) installs the `rustup` command. It does not give a crate tool the proxies of the group form.
 
 :::warning
 
@@ -211,7 +211,7 @@ pnpm bin -g
 
 ## Project-aware global bins
 
-Added in: v12.0.0-rc.2 (pnpm v12 only)
+Added in: v12.0.0-rc.2
 
 Global commands can follow the project you are standing in. When you run a global command from inside a project that asks for a different version of the same tool, pnpm runs the version the project asks for.
 

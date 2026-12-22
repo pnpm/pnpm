@@ -16,12 +16,12 @@ impl TarballRouter {
     pub(in crate::resolver::wire) fn upstream_endpoint_tarball_url(
         &self,
         tarball_url: &str,
-        package: Option<&str>,
+        package: &str,
     ) -> Option<String> {
         let prefix = format!("{}/~", npm_endpoint(&self.public_url));
         let route = tarball_url.strip_prefix(&prefix)?;
         let (upstream, rest) = route.split_once('/')?;
-        let registry = self.context.upstream_registry(&self.identity, upstream, package)?;
+        let registry = self.context.upstream_registry(&self.identity, upstream, Some(package))?;
         Some(format!("{}/{rest}", registry.trim_end_matches('/')))
     }
 }

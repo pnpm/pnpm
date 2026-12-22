@@ -363,3 +363,52 @@ fn global_config_clearing_agrees_with_config_file_key_routing() {
         );
     }
 }
+
+#[test]
+fn a_project_may_write_skill_directories_or_opt_out() {
+    use crate::{
+        YamlConfigTarget,
+        validate_structured_setting,
+    };
+    use serde_json::json;
+
+    let list = json!({ "dirs": [".claude/skills"] });
+    validate_structured_setting("skills", &list, YamlConfigTarget::Project)
+        .expect("a project list");
+    validate_structured_setting("skills", &list, YamlConfigTarget::Global).expect("a global list");
+    validate_structured_setting("skills", &json!({ "dirs": [] }), YamlConfigTarget::Project)
+        .expect("a project opt-out");
+    validate_structured_setting(
+        "skills",
+        &json!({ "gitignore": false }),
+        YamlConfigTarget::Project,
+    )
+    .expect("a project gitignore opt-out");
+}
+
+#[test]
+fn list_form_of_plain_value_is_offered_only_for_list_settings() {
+    use crate::{
+        YamlConfigTarget,
+        list_form_of_plain_value,
+    };
+    use serde_json::json;
+
+    for target in [YamlConfigTarget::Global, YamlConfigTarget::Project] {
+        for key in ["minimumReleaseAgeExclude", "trustPolicyExclude", "publicHoistPattern"] {
+            let list = list_form_of_plain_value(key, &json!("is-odd"), target);
+            dbg!(key, target, &list);
+            assert_eq!(list, Some(json!(["is-odd"])));
+        }
+        let list = list_form_of_plain_value("minimumReleaseAgeExclude", &json!(false), target);
+        dbg!(target, &list);
+        assert_eq!(list, Some(json!(["false"])));
+        assert_eq!(list_form_of_plain_value("nodeLinker", &json!("hoisted"), target), None);
+        assert_eq!(list_form_of_plain_value("childConcurrency", &json!("lots"), target), None);
+        assert_eq!(list_form_of_plain_value("strictPeerDependencies", &json!(true), target), None);
+        assert_eq!(
+            list_form_of_plain_value("minimumReleaseAgeExclude", &json!(["is-odd"]), target),
+            None,
+        );
+    }
+}

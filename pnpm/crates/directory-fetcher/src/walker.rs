@@ -56,14 +56,14 @@ pub(crate) fn walk_all_files(
     allow_path_escape: bool,
 ) -> Result<FilesMap, DirectoryFetcherError> {
     let mut out = FilesMap::new();
-    let mut visited = HashSet::new();
+    let mut ancestors = HashSet::new();
     let confined_root = if allow_path_escape { None } else { Some(canonicalize_path(dir)?) };
     // Descending the resolved root rather than `dir` keeps the tree
     // being read the one the containment check approved: retargeting a
     // linked `dir` mid-walk would otherwise feed entries that are
     // ordinary files, and so never checked against the root at all.
     let root = confined_root.as_deref().unwrap_or(dir);
-    walk_all_inner(root, "", symlinks, confined_root.as_deref(), &mut visited, &mut out)?;
+    walk_all_inner(root, "", symlinks, confined_root.as_deref(), &mut ancestors, &mut out)?;
     Ok(out)
 }
 
@@ -83,8 +83,8 @@ pub(crate) fn walk_all_files_within(
         });
     }
     let mut out = FilesMap::new();
-    let mut visited = HashSet::new();
-    walk_all_inner(&start, "", symlinks, Some(&confined_root), &mut visited, &mut out)?;
+    let mut ancestors = HashSet::new();
+    walk_all_inner(&start, "", symlinks, Some(&confined_root), &mut ancestors, &mut out)?;
     Ok(out)
 }
 
@@ -97,31 +97,39 @@ fn walk_all_inner(
     rel_prefix: &str,
     symlinks: Symlinks,
     confined_root: Option<&Path>,
-    visited: &mut HashSet<PathBuf>,
+    ancestors: &mut HashSet<PathBuf>,
     out: &mut FilesMap,
 ) -> Result<(), DirectoryFetcherError> {
-    // Symlink-cycle guard. Pnpm's directory-fetcher recurses without
-    // a visited-set so a `foo -> .` (or any ancestor-pointing
-    // symlink) sinks the whole walk into infinite recursion until the
-    // path exceeds OS limits and `read_dir` finally errors with
-    // ENAMETOOLONG. Stack overflow is also reachable on platforms
-    // where the path-too-long error has a higher ceiling than the
-    // default Rust stack. Skip-on-revisit instead, matching the
-    // pattern `pnpm_git_fetcher::packlist` already uses for
-    // `bundleDependencies` cycles. The check is keyed off
-    // `fs::canonicalize` so an unresolved symlink and its target
-    // share one entry; canonicalisation failure (permission denied,
-    // for example) falls back to the raw path so the guard still
-    // catches identity loops.
+    // Symlink-cycle guard: a link to an ancestor (`foo -> .`) would
+    // otherwise recurse until the path grows past OS limits. Only the
+    // directories on the current recursion path count, so a sibling link
+    // to a directory walked earlier still lists its contents under its
+    // own path. Keyed off `fs::canonicalize` so a link and its target
+    // share one entry; when canonicalisation fails (permission denied,
+    // for example) the raw path still catches identity loops.
     let canonical = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
-    if !visited.insert(canonical) {
+    if ancestors.contains(&canonical) {
         tracing::warn!(
             target: "pnpm::directory_fetcher",
             dir = %dir.display(),
-            "symlink cycle: directory already visited at this canonical path; skipping",
+            "symlink cycle: directory links to one of its ancestors; skipping",
         );
         return Ok(());
     }
+    ancestors.insert(canonical.clone());
+    let walked = walk_dir_entries(dir, rel_prefix, symlinks, confined_root, ancestors, out);
+    ancestors.remove(&canonical);
+    walked
+}
+
+fn walk_dir_entries(
+    dir: &Path,
+    rel_prefix: &str,
+    symlinks: Symlinks,
+    confined_root: Option<&Path>,
+    ancestors: &mut HashSet<PathBuf>,
+    out: &mut FilesMap,
+) -> Result<(), DirectoryFetcherError> {
     let entries = fs::read_dir(dir)
         .map_err(|source| DirectoryFetcherError::Io { dir: dir.display().to_string(), source })?;
     for entry in entries {
@@ -136,7 +144,7 @@ fn walk_all_inner(
             continue;
         };
         if resolved.metadata.is_dir() {
-            walk_all_inner(&resolved.path, &rel, symlinks, confined_root, visited, out)?;
+            walk_all_inner(&resolved.path, &rel, symlinks, confined_root, ancestors, out)?;
         } else {
             out.insert(rel, resolved.path);
         }

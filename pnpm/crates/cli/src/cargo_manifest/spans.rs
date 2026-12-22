@@ -59,7 +59,7 @@ pub(super) fn find_entry<'a, 'i>(
 ) -> Option<(&'a Spanned<DeString<'i>>, &'a Spanned<DeValue<'i>>)> {
     table
         .iter()
-        .find(|(key, _)| key.get_ref().as_ref() == name)
+        .find(|(key, _)| key.get_ref() == name)
 }
 
 pub(super) fn is_explicit_header(contents: &str, span: &Range<usize>) -> bool {

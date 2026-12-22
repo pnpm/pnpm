@@ -22,6 +22,12 @@ fn private_package_is_skipped() {
 }
 
 #[test]
+fn truthy_non_boolean_private_package_is_skipped() {
+    let manifest = json!({ "name": "pkg", "version": "1.2.3", "private": "yes" });
+    assert_eq!(publish_eligible(&manifest), None);
+}
+
+#[test]
 fn explicit_non_private_is_eligible() {
     let manifest = json!({ "name": "pkg", "version": "1.2.3", "private": false });
     assert_eq!(publish_eligible(&manifest), Some(("pkg", "1.2.3")));

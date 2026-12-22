@@ -54,7 +54,7 @@ impl ImporterHoistState {
             return Ok(());
         }
         self.begin_required_round();
-        self.complete_required_round(resolver, None, peer_discovery).await
+        self.complete_required_round(resolver, peer_discovery).await
     }
 
     pub(crate) fn prepare_initial_required_round(
@@ -95,7 +95,18 @@ impl ImporterHoistState {
     where
         Chain: Resolver + ?Sized,
     {
-        self.complete_required_round(resolver, Some(round), peer_discovery).await
+        let round = if self.ctx.workspace().tree.children_rewrites()
+            == self.progress.walked_children_rewrites
+        {
+            round
+        } else {
+            self.next_required_round(peer_discovery)
+        };
+        peer_discovery.check_snapshot_limit()?;
+        if !self.apply_required_round(resolver, round).await? {
+            return Ok(());
+        }
+        self.complete_required_round(resolver, peer_discovery).await
     }
 
     pub(super) fn begin_required_round(&mut self) {
@@ -145,47 +156,50 @@ impl ImporterHoistState {
     pub(super) async fn complete_required_round<Chain>(
         &mut self,
         resolver: &Chain,
-        mut first_round: Option<RequiredRound>,
         peer_discovery: &mut PeerHoistDiscovery,
     ) -> Result<(), ResolveImporterError>
     where
         Chain: Resolver + ?Sized,
     {
         loop {
-            let round = match first_round
-                .take()
-                .filter(|_| {
-                    self.ctx.workspace().tree.children_rewrites()
-                        == self.progress.walked_children_rewrites
-                }) {
-                Some(round) => round,
-                None => self.next_required_round(peer_discovery),
-            };
+            let round = self.next_required_round(peer_discovery);
             peer_discovery.check_snapshot_limit()?;
-            self.merge_missing_issues(&round.discovery, round.walk_was_full);
-            let (missing_required, fresh_optional) = partition_missing_peers(
-                &self.progress.merged_missing,
-                &self.dependencies.parent_pkg_aliases,
-                self.policy.peers.auto_install_peers_from_highest_match,
-            );
-            self.append_resolved_peer_providers(
-                &round.discovery.resolved_peer_providers_by_alias,
-                &round.provider_pkg_ids,
-                &missing_required,
-            );
-            self.merge_fresh_optional_peers(fresh_optional);
-
-            if missing_required.is_empty() {
-                self.progress.discovery_converged = true;
-                self.progress.converged_children_rewrites =
-                    self.ctx.workspace().tree.children_rewrites();
-                break;
-            }
-            if !self.hoist_missing_required(resolver, &missing_required).await? {
-                break;
+            if !self.apply_required_round(resolver, round).await? {
+                return Ok(());
             }
         }
-        Ok(())
+    }
+
+    /// Merge `round`'s findings and hoist its missing required peers.
+    /// `false` once discovery converged or nothing more could be hoisted.
+    async fn apply_required_round<Chain>(
+        &mut self,
+        resolver: &Chain,
+        round: RequiredRound,
+    ) -> Result<bool, ResolveImporterError>
+    where
+        Chain: Resolver + ?Sized,
+    {
+        self.merge_missing_issues(&round.discovery, round.walk_was_full);
+        let (missing_required, fresh_optional) = partition_missing_peers(
+            &self.progress.merged_missing,
+            &self.dependencies.parent_pkg_aliases,
+            self.policy.peers.auto_install_peers_from_highest_match,
+        );
+        self.append_resolved_peer_providers(
+            &round.discovery.resolved_peer_providers_by_alias,
+            &round.provider_pkg_ids,
+            &missing_required,
+        );
+        self.merge_fresh_optional_peers(fresh_optional);
+
+        if missing_required.is_empty() {
+            self.progress.discovery_converged = true;
+            self.progress.converged_children_rewrites =
+                self.ctx.workspace().tree.children_rewrites();
+            return Ok(false);
+        }
+        self.hoist_missing_required(resolver, &missing_required).await
     }
 
     /// Hoist the missing required peers to the importer level and resolve

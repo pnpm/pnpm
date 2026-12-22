@@ -8,6 +8,7 @@ use super::{
         stored_account,
     },
 };
+use crate::AccountCredential;
 use pnpr_error::{
     RegistryError,
     Result,
@@ -91,8 +92,8 @@ fn merge_hash(
     collisions: PasswordCollisions,
     imported: &mut ImportedPasswords,
 ) -> Result<()> {
-    if check_name(connection, name, None)? == NameCheck::Free {
-        insert_account(connection, name, Some(hash))?;
+    if check_name(connection, name)? == NameCheck::Free {
+        insert_account(connection, name, &AccountCredential::PasswordHash(hash.to_owned()))?;
         imported.merged += 1;
         return Ok(());
     }

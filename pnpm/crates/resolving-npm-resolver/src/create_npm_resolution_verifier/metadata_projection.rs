@@ -95,7 +95,8 @@ pub(super) fn project_abbreviated_meta(
     // filtering against the versions map.
     let version_time = include_time.then(|| {
         meta.time
-            .iter()
+            .as_deref()
+            .into_iter()
             .flatten()
             .filter_map(|(key, value)| Some((key.clone(), value.as_str()?.to_owned())))
             .collect()

@@ -213,7 +213,7 @@ fn node_label_lines(
     node: &DependencyNode,
     long: bool,
 ) -> String {
-    let mut label_lines = vec![print_label(get_color, Some(multi_peer_pkgs), node)];
+    let mut label_lines = vec![print_label(get_color, multi_peer_pkgs, node)];
     if let Some(message) = &node.search.message {
         label_lines.push(plain(message));
     }
@@ -234,7 +234,7 @@ fn node_label_lines(
 
 fn print_label(
     get_color: PkgColor,
-    multi_peer_pkgs: Option<&HashMap<String, usize>>,
+    multi_peer_pkgs: &HashMap<String, usize>,
     node: &DependencyNode,
 ) -> String {
     let mut label = node_name_label(get_color(node), node);
@@ -244,14 +244,12 @@ fn print_label(
     if node.status.is_skipped {
         label.push_str(" skipped");
     }
-    if let Some(multi_peer_pkgs) = multi_peer_pkgs {
-        label.push_str(&peer_hash_suffix(
-            multi_peer_pkgs,
-            &node.package.name,
-            &node.package.version,
-            node.package.peers_suffix_hash.as_deref(),
-        ));
-    }
+    label.push_str(&peer_hash_suffix(
+        multi_peer_pkgs,
+        &node.package.name,
+        &node.package.version,
+        node.package.peers_suffix_hash.as_deref(),
+    ));
     if node.status.deduped {
         label.push_str(&deduped_label());
     }

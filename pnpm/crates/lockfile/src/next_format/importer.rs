@@ -2,8 +2,12 @@
 //! version follows from it, and `{specifier, version}` otherwise. Where the
 //! project's scope does not say which snapshot it links, the dependency
 //! adds `with`, and still leaves out a version that follows from the
-//! specifier. A dependency `dependenciesMeta` marks `injected` or `optional`
-//! adds `injected: true` or `optional: true`.
+//! specifier. A dependency `dependenciesMeta` marks `injected`, `optional`,
+//! or `tool` adds `injected: true`, `optional: true`, or `tool: true`.
+//!
+//! A `runtime:` specifier is written as `tool:`, like the keys, and a `tool:`
+//! specifier reads as `runtime:`, the spelling pnpm gives a
+//! `devEngines.runtime` entry.
 //!
 //! The version follows from an exact version, from an `npm:` alias of an
 //! exact version, from a `link:` or `file:` path, from a `catalog:`
@@ -23,16 +27,22 @@ use crate::{
     ProjectSnapshot,
     ResolvedDependencyMap,
     ResolvedDependencySpec,
+    RuntimeSpelling,
     implied_version::{
         InjectedPaths,
         implied_version,
         link_path,
     },
 };
+use pnpm_tool_protocol::{
+    RUNTIME_PROTOCOL,
+    TOOL_PROTOCOL,
+};
 use serde::{
     Deserialize,
     Deserializer,
     Serialize,
+    Serializer,
     de::{
         self,
         MapAccess,
@@ -45,15 +55,16 @@ use std::collections::HashMap;
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum NextImporterDep {
-    Specifier(String),
+    Specifier(#[serde(serialize_with = "write_specifier")] String),
     Named(Box<NextNamedDep>),
     Resolved(Box<NextResolvedDep>),
 }
 
 /// A dependency whose version follows from its specifier, with the bindings
-/// that name the snapshot, or marked `injected` or `optional`.
+/// that name the snapshot, or marked `injected`, `optional`, or `tool`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NextNamedDep {
+    #[serde(serialize_with = "write_specifier")]
     pub specifier: String,
     #[serde(default, rename = "with", skip_serializing_if = "Option::is_none")]
     pub peers: Option<NamedBindings>,
@@ -61,6 +72,30 @@ pub struct NextNamedDep {
     pub injected: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub optional: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tool: bool,
+}
+
+#[expect(clippy::ptr_arg, reason = "the signature serde's `serialize_with` calls")]
+fn write_specifier<Ser: Serializer>(
+    specifier: &String,
+    serializer: Ser,
+) -> Result<Ser::Ok, Ser::Error> {
+    match specifier.strip_prefix(RUNTIME_PROTOCOL) {
+        Some(selector) if RuntimeSpelling::current() == RuntimeSpelling::Tool => {
+            serializer.collect_str(&format_args!("{TOOL_PROTOCOL}{selector}"))
+        }
+        _ => serializer.serialize_str(specifier),
+    }
+}
+
+/// `specifier` with `tool:` spelled `runtime:`, so that it equals the version
+/// it implies whichever way the manifest spells it.
+pub(super) fn runtime_spelled(specifier: String) -> String {
+    match specifier.strip_prefix(TOOL_PROTOCOL) {
+        Some(selector) => format!("{RUNTIME_PROTOCOL}{selector}"),
+        None => specifier,
+    }
 }
 
 /// The map form of a dependency as read. `version` is absent when it
@@ -76,6 +111,8 @@ struct DepWire {
     injected: bool,
     #[serde(default)]
     optional: bool,
+    #[serde(default)]
+    tool: bool,
 }
 
 impl From<DepWire> for NextImporterDep {
@@ -86,7 +123,10 @@ impl From<DepWire> for NextImporterDep {
             peers,
             injected,
             optional,
+            tool,
         } = wire;
+        let flags = RecordedMetaFlags { injected, optional, tool };
+        let specifier = runtime_spelled(specifier);
         match (version, peers) {
             (Some(version), peers) => NextImporterDep::Resolved(Box::new(NextResolvedDep {
                 specifier,
@@ -94,13 +134,15 @@ impl From<DepWire> for NextImporterDep {
                 peers,
                 injected,
                 optional,
+                tool,
             })),
-            (None, None) if !injected && !optional => NextImporterDep::Specifier(specifier),
+            (None, None) if flags.is_empty() => NextImporterDep::Specifier(specifier),
             (None, peers) => NextImporterDep::Named(Box::new(NextNamedDep {
                 specifier,
                 peers,
                 injected,
                 optional,
+                tool,
             })),
         }
     }
@@ -120,14 +162,14 @@ impl<'de> Deserialize<'de> for NextImporterDep {
             }
 
             fn visit_str<Error: de::Error>(self, text: &str) -> Result<NextImporterDep, Error> {
-                Ok(NextImporterDep::Specifier(text.to_owned()))
+                Ok(NextImporterDep::Specifier(runtime_spelled(text.to_owned())))
             }
 
             fn visit_string<Error: de::Error>(
                 self,
                 text: String,
             ) -> Result<NextImporterDep, Error> {
-                Ok(NextImporterDep::Specifier(text))
+                Ok(NextImporterDep::Specifier(runtime_spelled(text)))
             }
 
             fn visit_map<Map: MapAccess<'de>>(
@@ -146,6 +188,7 @@ impl<'de> Deserialize<'de> for NextImporterDep {
 /// A dependency whose version is written out.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NextResolvedDep {
+    #[serde(serialize_with = "write_specifier")]
     pub specifier: String,
     pub version: ImporterDepVersion,
     /// The bindings that name the snapshot, where the project's scope does
@@ -156,6 +199,8 @@ pub struct NextResolvedDep {
     pub injected: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub optional: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tool: bool,
 }
 
 pub type NextImporterDeps = HashMap<PkgName, NextImporterDep>;
@@ -262,14 +307,14 @@ impl NextImporter {
         }
     }
 
-    /// The `dependenciesMeta` the `injected` and `optional` dependencies
-    /// stand for.
+    /// The `dependenciesMeta` the `injected`, `optional`, and `tool`
+    /// dependencies stand for.
     fn recorded_dependencies_meta(&self) -> Option<serde_json::Value> {
         let meta: serde_json::Map<String, serde_json::Value> = self
             .groups()
             .flat_map(HashMap::iter)
             .filter_map(|(alias, dep)| {
-                RecordedMetaFlags { injected: dep.injected(), optional: dep.optional() }
+                dep.flags()
                     .entry()
                     .map(|entry| (alias.to_string(), entry))
             })
@@ -283,9 +328,14 @@ impl NextImporter {
 pub(crate) struct RecordedMetaFlags {
     pub(crate) injected: bool,
     pub(crate) optional: bool,
+    pub(crate) tool: bool,
 }
 
 impl RecordedMetaFlags {
+    fn is_empty(self) -> bool {
+        !self.injected && !self.optional && !self.tool
+    }
+
     /// The `dependenciesMeta` entry these flags stand for, or `None` when
     /// none is set.
     pub(crate) fn entry(self) -> Option<serde_json::Value> {
@@ -296,26 +346,23 @@ impl RecordedMetaFlags {
         if self.optional {
             entry.insert("optional".to_string(), serde_json::Value::Bool(true));
         }
+        if self.tool {
+            entry.insert("tool".to_string(), serde_json::Value::Bool(true));
+        }
         (!entry.is_empty()).then_some(serde_json::Value::Object(entry))
     }
 }
 
 impl NextImporterDep {
-    #[must_use]
-    pub fn injected(&self) -> bool {
+    pub(crate) fn flags(&self) -> RecordedMetaFlags {
         match self {
-            NextImporterDep::Specifier(_) => false,
-            NextImporterDep::Named(dep) => dep.injected,
-            NextImporterDep::Resolved(dep) => dep.injected,
-        }
-    }
-
-    #[must_use]
-    pub fn optional(&self) -> bool {
-        match self {
-            NextImporterDep::Specifier(_) => false,
-            NextImporterDep::Named(dep) => dep.optional,
-            NextImporterDep::Resolved(dep) => dep.optional,
+            NextImporterDep::Specifier(_) => RecordedMetaFlags::default(),
+            NextImporterDep::Named(dep) => {
+                RecordedMetaFlags { injected: dep.injected, optional: dep.optional, tool: dep.tool }
+            }
+            NextImporterDep::Resolved(dep) => {
+                RecordedMetaFlags { injected: dep.injected, optional: dep.optional, tool: dep.tool }
+            }
         }
     }
 }
@@ -371,22 +418,19 @@ fn resolve_map(
     implied: Implied<'_>,
 ) -> Result<(), NextFormatError> {
     for (alias, dep) in map.iter_mut() {
-        let (specifier, peers, injected, optional) = match dep {
-            NextImporterDep::Specifier(specifier) => {
-                (std::mem::take(specifier), None, false, false)
+        let flags = dep.flags();
+        let (specifier, peers) = match dep {
+            NextImporterDep::Specifier(specifier) => (std::mem::take(specifier), None),
+            NextImporterDep::Named(named) => {
+                (std::mem::take(&mut named.specifier), named.peers.take())
             }
-            NextImporterDep::Named(named) => (
-                std::mem::take(&mut named.specifier),
-                named.peers.take(),
-                named.injected,
-                named.optional,
-            ),
             NextImporterDep::Resolved(_) => continue,
         };
         let mut resolved = resolved(id, alias, specifier, implied)?;
         resolved.peers = peers;
-        resolved.injected = injected;
-        resolved.optional = optional;
+        resolved.injected = flags.injected;
+        resolved.optional = flags.optional;
+        resolved.tool = flags.tool;
         *dep = NextImporterDep::Resolved(Box::new(resolved));
     }
     Ok(())
@@ -408,21 +452,32 @@ fn resolved(
         .ok_or_else(underivable)?
         .parse::<ImporterDepVersion>()
         .map_err(|_| underivable())?;
-    Ok(NextResolvedDep { specifier, version, peers: None, injected: false, optional: false })
+    Ok(NextResolvedDep {
+        specifier,
+        version,
+        peers: None,
+        injected: false,
+        optional: false,
+        tool: false,
+    })
 }
 
 fn collapse(id: &str, alias: &PkgName, dep: &mut NextImporterDep, implied: Implied<'_>) {
+    let flags = dep.flags();
     let NextImporterDep::Resolved(resolved) = dep else { return };
     let implied = implied.version(id, alias, &resolved.specifier);
     if implied.is_none_or(|implied| implied != resolved.version.to_string()) {
         return;
     }
     let specifier = std::mem::take(&mut resolved.specifier);
-    let (injected, optional) = (resolved.injected, resolved.optional);
     *dep = match resolved.peers.take() {
-        None if !injected && !optional => NextImporterDep::Specifier(specifier),
-        peers => {
-            NextImporterDep::Named(Box::new(NextNamedDep { specifier, peers, injected, optional }))
-        }
+        None if flags.is_empty() => NextImporterDep::Specifier(specifier),
+        peers => NextImporterDep::Named(Box::new(NextNamedDep {
+            specifier,
+            peers,
+            injected: flags.injected,
+            optional: flags.optional,
+            tool: flags.tool,
+        })),
     };
 }

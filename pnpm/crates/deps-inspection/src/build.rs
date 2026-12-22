@@ -165,7 +165,7 @@ fn hierarchy_for_project(
         && !opts.only_projects
         && let Some(modules_dir_name) = opts.unsaved_modules_dir_name
     {
-        let project_modules_dir = if importer_id.as_str() == "." {
+        let project_modules_dir = if importer_id == "." {
             state.modules_dir.clone()
         } else {
             project_dir.join(modules_dir_name)
@@ -216,7 +216,7 @@ fn field_map(
             DependenciesField::DevDependencies,
         ),
         (
-            include.optional_dependencies,
+            include.includes_project_optional_dependencies(),
             importer.optional_dependencies.as_ref(),
             DependenciesField::OptionalDependencies,
         ),
@@ -364,9 +364,6 @@ pub fn read_project_manifest(project_dir: &Path) -> ProjectManifestSummary {
             .get("version")
             .and_then(serde_json::Value::as_str)
             .map(str::to_string),
-        private: manifest
-            .get("private")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false),
+        private: pnpm_package_manifest::is_private(&manifest),
     }
 }

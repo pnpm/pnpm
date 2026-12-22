@@ -124,7 +124,7 @@ fn upgrade_row(
     let written = store.dir.write_cas_file(manifest, false).map_err(TarballError::WriteCasFile)?;
     row.files.insert("package.json".into(), written.index_entry(0o644, None));
     files.insert("package.json".into(), written.file);
-    writer.queue(target, row);
+    writer.queue_blocking(target, row);
     Ok(Some(files))
 }
 

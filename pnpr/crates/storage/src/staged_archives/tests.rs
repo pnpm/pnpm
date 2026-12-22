@@ -66,11 +66,7 @@ async fn a_staged_archive_is_claimable_only_by_its_principal() {
     );
 
     assert_eq!(
-        storage
-            .read_staged_archive(&key("alice", &ARCHIVE_ID))
-            .await
-            .unwrap()
-            .as_deref(),
+        read_archive(&storage, &key("alice", &ARCHIVE_ID)).await.as_deref(),
         Some(b"bytes".as_slice()),
     );
     assert_eq!(
@@ -80,13 +76,7 @@ async fn a_staged_archive_is_claimable_only_by_its_principal() {
             .unwrap(),
         Some(5),
     );
-    assert_eq!(
-        storage
-            .read_staged_archive(&key("bob", &ARCHIVE_ID))
-            .await
-            .unwrap(),
-        None,
-    );
+    assert_eq!(read_archive(&storage, &key("bob", &ARCHIVE_ID)).await, None);
     assert_eq!(
         storage
             .staged_archive_size(&key("bob", &ARCHIVE_ID))
@@ -148,13 +138,7 @@ async fn an_expired_archive_cannot_be_claimed_and_is_swept() {
         .await
         .unwrap();
 
-    assert_eq!(
-        storage
-            .read_staged_archive(&key("alice", &ARCHIVE_ID))
-            .await
-            .unwrap(),
-        None,
-    );
+    assert_eq!(read_archive(&storage, &key("alice", &ARCHIVE_ID)).await, None);
     // Within the sweep's grace, an expired archive stays in place.
     assert_eq!(storage.sweep_staged_archives().await.unwrap(), 0);
 
@@ -169,11 +153,7 @@ async fn an_expired_archive_cannot_be_claimed_and_is_swept() {
             .all(|stored| !stored.starts_with(ARCHIVE_ID.as_str())),
     );
     assert_eq!(
-        storage
-            .read_staged_archive(&key("alice", &OTHER_ID))
-            .await
-            .unwrap()
-            .as_deref(),
+        read_archive(&storage, &key("alice", &OTHER_ID)).await.as_deref(),
         Some(b"new".as_slice()),
     );
 }
@@ -243,7 +223,7 @@ async fn a_reservation_counts_against_its_principal_but_is_not_staged() {
     storage.reserve_staged_archive(&staged, 9).await.unwrap();
 
     assert_eq!(storage.staged_archive_size(&staged).await.unwrap(), None);
-    assert_eq!(storage.read_staged_archive(&staged).await.unwrap(), None);
+    assert_eq!(read_archive(&storage, &staged).await, None);
     assert_eq!(
         storage.staged_archive_usage("alice").await.unwrap(),
         StagedArchiveUsage { bytes: 9, archives: 1 },
@@ -321,14 +301,7 @@ async fn a_reservation_never_hides_a_staged_archive() {
     // completed, reserves afterwards.
     assert!(!storage.reserve_staged_archive(&staged, 5).await.unwrap());
     assert_eq!(storage.staged_archive_size(&staged).await.unwrap(), Some(5));
-    assert_eq!(
-        storage
-            .read_staged_archive(&staged)
-            .await
-            .unwrap()
-            .as_deref(),
-        Some(b"bytes".as_slice()),
-    );
+    assert_eq!(read_archive(&storage, &staged).await.as_deref(), Some(b"bytes".as_slice()));
 }
 
 #[tokio::test]
@@ -370,14 +343,7 @@ async fn parallel_uploads_and_a_sweep_leave_the_archive_staged() {
         let usage = async { storage.staged_archive_usage("alice").await.unwrap() };
         let (..) = tokio::join!(first, second, third, sweep, usage);
         assert_eq!(storage.staged_archive_size(&staged).await.unwrap(), Some(5));
-        assert_eq!(
-            storage
-                .read_staged_archive(&other)
-                .await
-                .unwrap()
-                .as_deref(),
-            Some(b"other".as_slice()),
-        );
+        assert_eq!(read_archive(&storage, &other).await.as_deref(), Some(b"other".as_slice()));
         assert_eq!(
             storage.staged_archive_usage("alice").await.unwrap(),
             StagedArchiveUsage { bytes: 10, archives: 2 },
@@ -431,14 +397,7 @@ async fn a_renewal_that_races_the_sweep_stays_claimable() {
 
     assert_eq!(read_record(&storage, &staged).await.unwrap().incarnation, 2);
     assert_eq!(storage.staged_archive_size(&staged).await.unwrap(), Some(5));
-    assert_eq!(
-        storage
-            .read_staged_archive(&staged)
-            .await
-            .unwrap()
-            .as_deref(),
-        Some(b"bytes".as_slice()),
-    );
+    assert_eq!(read_archive(&storage, &staged).await.as_deref(), Some(b"bytes".as_slice()));
 }
 
 /// A renewal that lands before the sweep's transaction makes the record the
@@ -462,14 +421,7 @@ async fn a_sweep_after_a_renewal_leaves_the_archive_alone() {
     );
 
     assert_eq!(read_record(&storage, &staged).await.unwrap().incarnation, 1);
-    assert_eq!(
-        storage
-            .read_staged_archive(&staged)
-            .await
-            .unwrap()
-            .as_deref(),
-        Some(b"bytes".as_slice()),
-    );
+    assert_eq!(read_archive(&storage, &staged).await.as_deref(), Some(b"bytes".as_slice()));
 }
 
 async fn read_record(storage: &Storage, staged: &StagedArchiveKey<'_>) -> Option<StagedRecord> {
@@ -479,4 +431,9 @@ async fn read_record(storage: &Storage, staged: &StagedArchiveKey<'_>) -> Option
 async fn write_record(storage: &Storage, staged: &StagedArchiveKey<'_>, record: StagedRecord) {
     let id = staged.id();
     storage.database.change_staged_record(id, move |_| Some(record)).await.unwrap();
+}
+
+async fn read_archive(storage: &Storage, staged: &StagedArchiveKey<'_>) -> Option<Vec<u8>> {
+    let archive = storage.open_staged_archive(staged).await.unwrap()?;
+    Some(crate::backend::testing::read_record_to_end(archive).await)
 }

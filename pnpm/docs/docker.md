@@ -107,6 +107,12 @@ keep the build cache at a separate location, such as `/var/cache/pnpm`. Mounting
 a cache over `/pnpm/store` hides the managed runtime for the duration of the
 `RUN` instruction. The examples below set `--store-dir` to the cache mount.
 
+:::caution
+
+A runtime that the project or one of its dependencies pins, through [`devEngines.runtime`](./package_json.md#devenginesruntime) or a `node@runtime:` dependency, is installed into the [global virtual store](./global-virtual-store.md), and `node_modules` only links to it. So is a [tool](./tools.md#how-a-tool-is-installed). With that directory on a cache mount, an image that copies only `node_modules` gets a link to a runtime or tool it does not contain, even when the base image has Node.js. The examples below pin no runtime in the project. They install Node.js into the base image with `pnpm runtime set node 24 -g` instead. A project that pins a runtime, or runs a tool in the final image, needs the [global virtual store](./global-virtual-store.md) in the final image, at the path pnpm installed it to.
+
+:::
+
 ### Example 1: Build a bundle in a Docker container
 
 Since `devDependencies` is only necessary for building the bundle, `pnpm install --prod` will be a separate stage
@@ -262,3 +268,5 @@ COPY --from=build /app/dist /app/dist
 EXPOSE 8000
 CMD [ "pnpm", "start" ]
 ```
+
+In a monorepo with a [shared lockfile](./workspaces.md#sharedworkspacelockfile), directory [filters](./filtering.md) such as `--filter '{packages/app}...'` or `--filter-prod '{packages/app}...'` work on [`pnpm fetch`](./cli/fetch.md) without copying any `package.json` files first.

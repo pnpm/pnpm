@@ -309,6 +309,55 @@ fn prune_marks_transitive_slot_reachable() {
     assert!(bar.exists(), "transitive dep slot also survives");
 }
 
+/// A project-local install links a runtime from the global virtual store,
+/// and so does the slot of a package that pins one, wherever the project's
+/// virtual store is.
+fn assert_prune_keeps_slots_linked_from_local_slots(virtual_store: &str) {
+    let store = tempdir().unwrap();
+    let store_dir = StoreDir::new(store.path().to_path_buf());
+    let links = store_dir.links();
+    let node = make_slot(&links, "@", "node", "22.0.0", "nodeh01");
+    let deno = make_slot(&links, "@", "deno", "2.0.0", "denoh01");
+    let unused = make_slot(&links, "@", "bun", "1.0.0", "bunh01");
+
+    let root = tempdir().unwrap();
+    let project = root.path().join("project");
+    let local_slots = root.path().join(virtual_store);
+    let foo = local_slots.join("foo@1.0.0/node_modules");
+    let bar = local_slots.join("@scope+bar@1.0.0/node_modules");
+    fs::create_dir_all(foo.join("foo")).unwrap();
+    fs::create_dir_all(bar.join("@scope/bar")).unwrap();
+    fs::create_dir_all(project.join("node_modules")).unwrap();
+    symlink_dir(&foo.join("foo"), &project.join("node_modules/foo")).unwrap();
+    symlink_dir(&node.join("node_modules/node"), &foo.join("node")).unwrap();
+    fs::create_dir_all(foo.join("@scope")).unwrap();
+    symlink_dir(&bar.join("@scope/bar"), &foo.join("@scope/bar")).unwrap();
+    symlink_dir(&deno.join("node_modules/deno"), &bar.join("deno")).unwrap();
+    register_project(&store_dir, &project).expect("register");
+
+    store_dir
+        .prune(&store_dir.root().join("cache"), &[])
+        .expect("prune");
+    assert!(node.exists(), "a runtime a local slot links survives");
+    assert!(deno.exists(), "a runtime a local slot reached through another links survives");
+    assert!(!unused.exists(), "an unlinked slot is pruned");
+}
+
+#[test]
+fn prune_keeps_slots_linked_from_a_project_local_virtual_store() {
+    assert_prune_keeps_slots_linked_from_local_slots("project/node_modules/.pnpm");
+}
+
+#[test]
+fn prune_keeps_slots_linked_from_a_virtual_store_at_the_project_root() {
+    assert_prune_keeps_slots_linked_from_local_slots("project/.pnpm");
+}
+
+#[test]
+fn prune_keeps_slots_linked_from_a_virtual_store_outside_the_project() {
+    assert_prune_keeps_slots_linked_from_local_slots("virtual-store");
+}
+
 #[test]
 fn nonexistent_loader_roots_cannot_escape_links_through_parent_components() {
     let temporary = tempdir().unwrap();
@@ -698,4 +747,129 @@ fn prune_keeps_crate_tool_generations_when_current_pointer_cannot_be_read() {
     log_entries(&tool_dir);
     assert!(result.is_err(), "{result:?}");
     assert!(gen_dir.is_dir());
+}
+
+#[test]
+fn prune_of_unused_slots_keeps_slots_used_since_last_prune_and_their_dependencies() {
+    let store = tempdir().unwrap();
+    let store_dir = StoreDir::new(store.path().to_path_buf());
+    let links = store_dir.links();
+    let used = make_slot(&links, "@", "used", "1.0.0", "usedh01");
+    let dependency = make_slot(&links, "@", "dependency", "1.0.0", "deph01");
+    symlink_dir(&dependency.join("node_modules/dependency"), &used.join("node_modules/dependency"))
+        .unwrap();
+    let unused = make_slot(&links, "@", "unused", "1.0.0", "unusedh01");
+    let running = make_slot(&links, "@", "running", "1.0.0", "runningh01");
+    drop(crate::use_slot(&used).unwrap());
+
+    let running_exe = running.join("node_modules/running/package.json");
+    let removed = store_dir
+        .prune_slots_unused_since_last_prune(&[running_exe])
+        .expect("prune");
+
+    assert_eq!(removed, 1);
+    assert!(used.exists(), "a slot used since the last prune survives");
+    assert!(dependency.exists(), "the slot a used slot links survives");
+    assert!(running.exists(), "a slot that runs now survives");
+    assert!(!unused.exists(), "a slot unused since the last prune goes");
+
+    let removed = store_dir
+        .prune_slots_unused_since_last_prune(&[])
+        .expect("prune again");
+
+    assert_eq!(removed, 3, "the prune clears the marks, so the next prune removes the rest");
+    assert!(!used.exists());
+    assert!(!dependency.exists());
+}
+
+#[test]
+fn prune_of_unused_slots_keeps_a_slot_in_use_after_clearing_its_mark() {
+    let store = tempdir().unwrap();
+    let store_dir = StoreDir::new(store.path().to_path_buf());
+    let slot = make_slot(&store_dir.links(), "@", "running", "1.0.0", "runningh01");
+    let slot_in_use = crate::use_slot(&slot).unwrap();
+
+    for _ in 0..2 {
+        store_dir
+            .prune_slots_unused_since_last_prune(&[])
+            .expect("prune");
+        assert!(slot.exists(), "a slot in use survives every prune");
+    }
+
+    drop(slot_in_use);
+    store_dir
+        .prune_slots_unused_since_last_prune(&[])
+        .expect("prune");
+    assert!(!slot.exists(), "a slot no longer in use and unused since the last prune goes");
+}
+
+#[test]
+fn prune_of_unused_slots_keeps_the_held_private_installs_and_tmp() {
+    let store = tempdir().unwrap();
+    let store_dir = StoreDir::new(store.path().to_path_buf());
+    let held = store_dir.create_private_install("pnpm-9.3.0").unwrap();
+    let orphan = store_dir.tmp().join("private/pnpm-9.3.0-orphan");
+    fs::create_dir_all(&orphan).unwrap();
+    let lock = store_dir.tmp().join("engine-locks/package-manager-env.lock");
+    fs::create_dir_all(&lock).unwrap();
+
+    store_dir
+        .prune_slots_unused_since_last_prune(&[])
+        .expect("prune");
+
+    assert!(held.dir().exists(), "a private install in use survives");
+    assert!(!orphan.exists(), "a private install no process holds goes");
+    assert!(lock.exists(), "a lock another process may hold survives");
+}
+
+#[test]
+fn prune_of_unused_slots_leaves_an_absent_store_absent() {
+    let parent = tempdir().unwrap();
+    let store_dir = StoreDir::new(parent.path().join("store"));
+
+    let removed = store_dir
+        .prune_slots_unused_since_last_prune(&[])
+        .expect("prune");
+
+    assert_eq!(removed, 0);
+    assert!(!store_dir.root().exists());
+}
+
+#[test]
+fn prune_of_unused_slots_keeps_the_store_files_of_kept_packages_without_hard_links() {
+    let root = tempdir().unwrap();
+    let store = StoreDir::new(root.path().join("store"));
+    let kept_slot = make_slot(&store.links(), "@", "kept", "1.0.0", "kepth01");
+    make_slot(&store.links(), "@pnpm", "gone", "1.0.0", "goneh01");
+    drop(crate::use_slot(&kept_slot).unwrap());
+    let digest = |head: &str| format!("{head}{}", "a".repeat(126));
+    let kept_file = store.file_path_by_hex_str(&digest("01"), "");
+    let gone_file = store.file_path_by_hex_str(&digest("02"), "");
+    let index = crate::StoreIndex::open_in(&store).unwrap();
+    for (key, path, digest) in [
+        ("sha512-kept\tkept@1.0.0", &kept_file, digest("01")),
+        ("sha512-gone\t@pnpm/gone@1.0.0", &gone_file, digest("02")),
+    ] {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "{}").unwrap();
+        let file = crate::CafsFileInfo { digest, mode: 0o644, size: 2, checked_at: None };
+        let row = crate::PackageFilesIndex {
+            files: std::iter::once(("package.json".to_string(), file)).collect(),
+            ..crate::PackageFilesIndex::default()
+        };
+        index.set(key, &row).unwrap();
+    }
+    drop(index);
+
+    store
+        .prune_slots_unused_since_last_prune(&[])
+        .expect("prune");
+
+    assert!(kept_file.exists(), "a kept slot's package keeps its store files");
+    assert!(!gone_file.exists(), "a removed slot's package loses its store files");
+    let keys = crate::StoreIndex::open_in(&store)
+        .unwrap()
+        .keys()
+        .unwrap();
+    assert_eq!(keys, ["sha512-kept\tkept@1.0.0"]);
 }

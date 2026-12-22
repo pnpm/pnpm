@@ -327,13 +327,8 @@ fn why_depth_limits_output() {
     assert!(depth1_stdout.contains(PKG), "depth=1 output shows direct parent: {depth1_stdout}");
 }
 
-/// `why` is recursive by default inside a workspace, so from a member it
-/// reports the whole workspace, including a dependency only a sibling
-/// declares. `recursiveInstall: false` is what narrows it to the current
-/// project and its dependencies (pnpm's `{.}...` filter); both halves are
-/// checked against `pnpm why` in pnpm 11.
 #[test]
-fn why_from_a_workspace_member_covers_the_workspace_until_recursive_install_is_off() {
+fn why_from_a_workspace_member_covers_only_that_member() {
     let (_root, workspace, _anchor) = setup();
     fs::write(workspace.join("pnpm-workspace.yaml"), "packages:\n  - packages/*\n")
         .expect("write workspace manifest");
@@ -369,42 +364,23 @@ fn why_from_a_workspace_member_covers_the_workspace_until_recursive_install_is_o
     let sibling_output = pacquet(&app, ["why", HELLO]).output().expect("query sibling dependency");
     assert!(sibling_output.status.success(), "why should succeed: {sibling_output:?}");
     let sibling_stdout = String::from_utf8_lossy(&sibling_output.stdout);
-    assert!(
-        sibling_stdout.contains("sibling@1.0.0"),
-        "a recursive why reports the sibling's own dependency: {sibling_stdout}",
-    );
+    assert!(sibling_stdout.is_empty(), "why leaves the sibling out: {sibling_stdout}");
 
     let linked_output = pacquet(&app, ["why", PKG]).output().expect("query linked dependency");
     assert!(linked_output.status.success(), "why should succeed: {linked_output:?}");
     let linked_stdout = String::from_utf8_lossy(&linked_output.stdout);
-    assert!(linked_stdout.contains(PKG), "linked dependency should be reported: {linked_stdout}");
     assert!(
         linked_stdout.contains("linked@1.0.0"),
-        "the forward workspace-link closure should be retained: {linked_stdout}",
+        "why follows the member's link to a workspace project: {linked_stdout}",
     );
 
-    fs::write(
-        workspace.join("pnpm-workspace.yaml"),
-        "packages:\n  - packages/*\nrecursiveInstall: false\n",
-    )
-    .expect("rewrite workspace manifest");
-
-    let scoped_sibling =
-        pacquet(&app, ["why", HELLO]).output().expect("query sibling dependency when scoped");
-    assert!(scoped_sibling.status.success(), "why should succeed: {scoped_sibling:?}");
-    let scoped_sibling_stdout = String::from_utf8_lossy(&scoped_sibling.stdout);
+    let recursive_output =
+        pacquet(&app, ["why", "-r", HELLO]).output().expect("query sibling dependency recursively");
+    assert!(recursive_output.status.success(), "why -r should succeed: {recursive_output:?}");
+    let recursive_stdout = String::from_utf8_lossy(&recursive_output.stdout);
     assert!(
-        scoped_sibling_stdout.is_empty(),
-        "a scoped why leaves the sibling out: {scoped_sibling_stdout}",
-    );
-
-    let scoped_linked =
-        pacquet(&app, ["why", PKG]).output().expect("query linked dependency when scoped");
-    assert!(scoped_linked.status.success(), "why should succeed: {scoped_linked:?}");
-    let scoped_linked_stdout = String::from_utf8_lossy(&scoped_linked.stdout);
-    assert!(
-        scoped_linked_stdout.contains("linked@1.0.0"),
-        "a scoped why keeps the forward workspace-link closure: {scoped_linked_stdout}",
+        recursive_stdout.contains("sibling@1.0.0"),
+        "why -r reports the sibling's own dependency: {recursive_stdout}",
     );
 }
 
@@ -486,12 +462,6 @@ fn why_is_recursive_by_default_inside_a_workspace() {
     );
 }
 
-// --- ports of the TypeScript why command tests --------------------------------
-//
-// Source: <https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/deps/inspection/commands/test/listing/why.ts>
-
-/// Port of upstream's `"why" should show reverse dependency tree for a
-/// non-direct dependency`.
 #[test]
 fn why_shows_reverse_dependency_tree_for_a_non_direct_dependency() {
     let (_root, workspace, _anchor) = setup();
@@ -523,8 +493,6 @@ fn why_shows_reverse_dependency_tree_for_a_non_direct_dependency() {
     );
 }
 
-/// Port of upstream's `"why" should find packages by alias name when
-/// using npm: protocol`.
 #[test]
 fn why_finds_packages_by_alias_name_when_using_npm_protocol() {
     let (_root, workspace, _anchor) = setup();
@@ -550,8 +518,6 @@ fn why_finds_packages_by_alias_name_when_using_npm_protocol() {
     );
 }
 
-/// Port of upstream's `"why" should find packages by actual package
-/// name when using npm: protocol`.
 #[test]
 fn why_finds_packages_by_actual_name_when_using_npm_protocol() {
     let (_root, workspace, _anchor) = setup();
@@ -577,7 +543,6 @@ fn why_finds_packages_by_actual_name_when_using_npm_protocol() {
     );
 }
 
-/// Port of upstream's `"why" should display parseable output`.
 #[test]
 fn why_displays_parseable_output() {
     let (_root, workspace, _anchor) = setup();
@@ -606,8 +571,6 @@ fn why_displays_parseable_output() {
     );
 }
 
-/// Port of upstream's `"why" should display finder message in tree
-/// output`.
 #[test]
 fn why_displays_finder_message_in_tree_output() {
     let (_root, workspace, _anchor) = setup();
@@ -624,8 +587,6 @@ fn why_displays_finder_message_in_tree_output() {
     assert_eq!(lines[1], "│ Found: has 1 dep", "stdout: {stdout}");
 }
 
-/// Port of upstream's `"why" should display finder message in JSON
-/// output`.
 #[test]
 fn why_displays_finder_message_in_json_output() {
     let (_root, workspace, _anchor) = setup();
@@ -647,7 +608,6 @@ fn why_displays_finder_message_in_json_output() {
     assert_eq!(matched["searchMessage"], "custom message");
 }
 
-/// Port of upstream's `"why" finder can read manifest from store`.
 #[test]
 fn why_finder_can_read_manifest_from_store() {
     let (_root, workspace, _anchor) = setup();
@@ -684,7 +644,6 @@ module.exports = {{ finders: {{ 'manifest-reader': (ctx) => {{
     assert!(message.starts_with("description: "), "searchMessage: {message}");
 }
 
-/// Port of upstream's `"why" should find file: protocol local packages`.
 #[test]
 fn why_finds_file_protocol_local_packages() {
     let (_root, workspace, _anchor) = setup();

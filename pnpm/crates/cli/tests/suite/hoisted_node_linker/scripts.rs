@@ -212,8 +212,7 @@ fn write_only_package_map_does_not_load_into_node() {
     drop((root, mock_instance));
 }
 
-/// TS: `run pre/postinstall scripts in a workspace that uses
-/// node-linker=hoisted` (`lifecycleScripts.ts:718`). Two projects pin
+/// Two projects pin
 /// `@pnpm.e2e/pre-and-postinstall-scripts-example@1` and two pin `@2`;
 /// the hoisted layout keeps one version at the workspace root and
 /// nests the other under its consumers, and the build step must run
@@ -293,8 +292,6 @@ fn run_pre_and_postinstall_scripts_in_a_workspace_with_hoisted_linker() {
     }
 }
 
-/// TS: `run pre/postinstall scripts. bin files should be linked in a
-/// hoisted node_modules` (`hoistedNodeLinker/install.ts:187`).
 #[test]
 fn run_pre_and_postinstall_scripts_and_link_bins() {
     const SCRIPTS: &str = "@pnpm.e2e/pre-and-postinstall-scripts-example";
@@ -325,8 +322,6 @@ fn run_pre_and_postinstall_scripts_and_link_bins() {
     drop((root, mock_instance));
 }
 
-/// TS: `running install scripts in a workspace that has no root project`
-/// (`hoistedNodeLinker/install.ts:210`).
 #[test]
 fn running_install_scripts_in_workspace_without_root_project() {
     const SCRIPTS: &str = "@pnpm.e2e/pre-and-postinstall-scripts-example";
@@ -351,8 +346,6 @@ fn running_install_scripts_in_workspace_without_root_project() {
     );
 }
 
-/// TS: `linking bins of local projects when node-linker is set to
-/// hoisted` (`hoistedNodeLinker/install.ts:262`).
 #[test]
 fn linking_bins_of_local_projects() {
     let fixture = WorkspaceFixture::new();

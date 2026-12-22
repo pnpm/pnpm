@@ -11,7 +11,6 @@ mod runner;
 mod stacks;
 
 use cli_args::{
-    Binary,
     CliArgs,
     Layout,
 };
@@ -34,7 +33,6 @@ use which::which;
 fn main() -> ExitCode {
     let args: CliArgs = clap::Parser::parse();
 
-    let binaries = args.binary.expand();
     let layouts = args.layout.expand();
     let selected = match stacks::select(&args.stacks) {
         Ok(stacks) => stacks,
@@ -45,15 +43,12 @@ fn main() -> ExitCode {
     };
 
     ensure_program(&args.pnpm);
-    if binaries.contains(&Binary::Pacquet) {
-        ensure_program(&args.pacquet);
-    }
 
     let (template_root, cells_root) = prepare_work_dir(&args);
 
     let mut report: Vec<(String, Outcome)> = Vec::new();
     for stack in &selected {
-        report.extend(run_stack(stack, &args, &binaries, &layouts, &template_root, &cells_root));
+        report.extend(run_stack(stack, &args, &layouts, &template_root, &cells_root));
     }
 
     print_report(&report);
@@ -79,12 +74,10 @@ fn prepare_work_dir(args: &CliArgs) -> (PathBuf, PathBuf) {
     (template_root, cells_root)
 }
 
-/// Scaffold one stack's template, then run every binary × layout cell
-/// against it.
+/// Scaffold one stack's template, then run every layout cell against it.
 fn run_stack(
     stack: &'static stacks::Stack,
     args: &CliArgs,
-    binaries: &[Binary],
     layouts: &[Layout],
     template_root: &Path,
     cells_root: &Path,
@@ -96,27 +89,18 @@ fn run_stack(
         Ok(path) => path,
         Err(message) => {
             eprintln!("   scaffold FAILED: {message}");
-            return doomed_cells(stack, binaries, layouts, &message, &scaffold_log);
+            return doomed_cells(stack, layouts, &message, &scaffold_log);
         }
     };
 
     let mut report = Vec::new();
-    for &binary in binaries {
-        for &layout in layouts {
-            let cell = Cell { stack, binary, layout };
-            let id = cell.id();
-            eprintln!("== running {id} ==");
-            let outcome = run_cell(
-                &cell,
-                &template_project,
-                cells_root,
-                &args.pnpm,
-                &args.pacquet,
-                !args.skip_serve,
-            );
-            report_cell(&outcome);
-            report.push((id, outcome));
-        }
+    for &layout in layouts {
+        let cell = Cell { stack, layout };
+        let id = cell.id();
+        eprintln!("== running {id} ==");
+        let outcome = run_cell(&cell, &template_project, cells_root, &args.pnpm, !args.skip_serve);
+        report_cell(&outcome);
+        report.push((id, outcome));
     }
     report
 }
@@ -125,16 +109,15 @@ fn run_stack(
 /// so the report stays a complete grid.
 fn doomed_cells(
     stack: &'static stacks::Stack,
-    binaries: &[Binary],
     layouts: &[Layout],
     message: &str,
     scaffold_log: &Path,
 ) -> Vec<(String, Outcome)> {
-    let mut cells = Vec::new();
-    for &binary in binaries {
-        for &layout in layouts {
-            let cell = Cell { stack, binary, layout };
-            cells.push((
+    layouts
+        .iter()
+        .map(|&layout| {
+            let cell = Cell { stack, layout };
+            (
                 cell.id(),
                 Outcome {
                     passed: false,
@@ -143,10 +126,9 @@ fn doomed_cells(
                     message: message.to_string(),
                     log_path: scaffold_log.to_path_buf(),
                 },
-            ));
-        }
-    }
-    cells
+            )
+        })
+        .collect()
 }
 
 fn report_cell(outcome: &Outcome) {

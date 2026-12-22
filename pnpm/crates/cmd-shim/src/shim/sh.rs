@@ -54,7 +54,7 @@ pub fn generate_sh_shim(
     }
     sh.push_str(SH_SHIM_PLATFORM);
     #[cfg(windows)]
-    write_sh_node_path(&mut sh, node_path, true);
+    write_windows_host_sh_node_path(&mut sh, node_path);
     #[cfg(not(windows))]
     write_sh_node_path_entries(
         &mut sh,
@@ -67,9 +67,8 @@ pub fn generate_sh_shim(
         Some(ScriptRuntime { prog: Some(prog), args }) => {
             write_sh_runtime_exec(&mut sh, prog, args, &quoted);
         }
-        // The trailing `exit $?` is unreachable after the `exec`. It is
-        // emitted anyway because upstream emits it, which is what keeps
-        // shims outside a relocatable root byte-identical to upstream's.
+        // The trailing `exit $?` is unreachable after the `exec`, kept for
+        // byte-identical shims outside a relocatable root.
         runtime_opt => {
             let args = runtime_opt.map_or("", |runtime| runtime.args.as_str());
             let quoted_target = &quoted.posix;
@@ -111,24 +110,15 @@ impl QuotedTarget {
 /// Prepend the shim's own `node_modules` directories to `NODE_PATH`, when the
 /// linker asked for any.
 ///
-/// A shim generated on Windows (`windows_host`) runs under shells that disagree
-/// on the path form, so it picks one when it runs: Cygwin and MSYS start the
-/// native Windows `node`, which reads `;`-separated Windows paths (MSYS would
+/// A shim generated on Windows runs under shells that disagree on the path
+/// form, so it picks one when it runs: Cygwin and MSYS start the native
+/// Windows `node`, which reads `;`-separated Windows paths (MSYS would
 /// otherwise move `/mnt/c/...` under its own install directory), while WSL
 /// reads the `/mnt` form.
 #[cfg(any(windows, test))]
-pub(super) fn write_sh_node_path(sh: &mut String, node_path: &[String], windows_host: bool) {
-    let NodePathEnvVar { win32, posix } = normalize_node_path_env_var(node_path, windows_host);
+pub(super) fn write_windows_host_sh_node_path(sh: &mut String, node_path: &[String]) {
+    let NodePathEnvVar { win32, posix } = normalize_node_path_env_var(node_path, true);
     if posix.is_empty() {
-        return;
-    }
-    if !windows_host {
-        let posix = sh_single_quote(&posix);
-        writeln!(
-            sh,
-            "if [ -z \"$NODE_PATH\" ]; then\n  export NODE_PATH={posix}\nelse\n  export NODE_PATH={posix}:\"$NODE_PATH\"\nfi",
-        )
-        .unwrap();
         return;
     }
     let win32 = sh_single_quote(&win32);

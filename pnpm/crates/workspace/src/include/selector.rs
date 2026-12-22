@@ -42,6 +42,9 @@ impl SettingSlot {
             "catalog.unused" => Some(SettingSlot::Setting("catalogPrune".to_string())),
             "permissions.unused" => Some(SettingSlot::Setting("permissions.unused".to_string())),
             "overrides.unused" => Some(SettingSlot::Setting("overrides.unused".to_string())),
+            "patchedDependencies.unused" => {
+                Some(SettingSlot::Setting("patchedDependencies.unused".to_string()))
+            }
             _ => match selector.strip_prefix("catalogs.") {
                 Some("") => None,
                 Some(name) => Some(SettingSlot::Catalog(name.to_string())),
@@ -55,6 +58,45 @@ impl SettingSlot {
     #[must_use]
     pub fn covers(&self, slot: &SettingSlot) -> bool {
         self == slot || matches!((self, slot), (SettingSlot::AllCatalogs, SettingSlot::Catalog(_)))
+    }
+}
+
+impl Include {
+    /// Whether this source may define `slot` under the top-level `key`.
+    ///
+    /// A listed rule map also permits the `unused` policy nested in it when
+    /// that policy judges only the source's own rules and its owner is known
+    /// without installing anything:
+    ///
+    /// - A local file delegated `overrides` or `permissions` owns every rule,
+    ///   and is read with the root manifest.
+    /// - A config dependency's `patchedDependencies.unused` is scoped to its
+    ///   own patches ([`super::merge::merge_packages`]) and shares its slot
+    ///   with the local owner.
+    ///
+    /// The deprecated top-level spellings of these policies still need their
+    /// own delegation.
+    pub(super) fn permits(&self, key: &str, slot: &SettingSlot) -> bool {
+        let Delegation::Listed(listed) = &self.delegation else {
+            return true;
+        };
+        listed.iter().any(|listed| listed.covers(slot))
+            || self.nested_policy_is_scoped(key, slot)
+                && listed
+                    .iter()
+                    .any(|listed| matches!(listed, SettingSlot::Setting(name) if name == canonical_setting_name(key)))
+    }
+
+    fn nested_policy_is_scoped(&self, key: &str, slot: &SettingSlot) -> bool {
+        let SettingSlot::Setting(name) = slot else {
+            return false;
+        };
+        name.strip_suffix(".unused") == Some(key)
+            && match key {
+                "overrides" | "permissions" => matches!(self.source, IncludeSource::Local { .. }),
+                "patchedDependencies" => matches!(self.source, IncludeSource::Package(_)),
+                _ => false,
+            }
     }
 }
 
@@ -91,6 +133,7 @@ pub fn canonical_setting_name(key: &str) -> &str {
         "namedRegistries" => "registries",
         "updateConfig" => "update",
         "warnUnusedOverrides" => "overrides.unused",
+        "allowUnusedPatches" => "patchedDependencies.unused",
         _ => key,
     }
 }
@@ -127,6 +170,7 @@ fn add_option_slots(slots: &mut Vec<SettingSlot>, key: &str, value: &Value) {
         ),
         "overrides" => ("rules", &[("unused", "overrides.unused")]),
         "permissions" => ("rules", &[("unused", "permissions.unused")]),
+        "patchedDependencies" => ("rules", &[("unused", "patchedDependencies.unused")]),
         _ => return,
     };
     if value.get(marker).is_some_and(Value::is_mapping) {

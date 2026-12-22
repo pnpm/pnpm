@@ -2,13 +2,28 @@ use super::{
     Arc,
     TempDir,
     cjs_hooks,
+    finder,
     write_custom_fetchers_pnpmfile,
     write_custom_resolvers_pnpmfile,
 };
 use pnpm_hooks::PnpmfileHooks as _;
 
+type LogRecords = Arc<std::sync::Mutex<Vec<(std::path::PathBuf, String)>>>;
+
+fn recording_context(records: &LogRecords) -> pnpm_hooks::HookContext {
+    let sink = Arc::clone(records);
+    pnpm_hooks::HookContext {
+        log: Arc::new(move |pnpmfile: &std::path::Path, message| {
+            sink.lock()
+                .unwrap()
+                .push((pnpmfile.to_path_buf(), message));
+        }),
+        dir: None,
+    }
+}
+
 // A `context.log(...)` call inside readPackage is forwarded to the
-// HookContext's log callback.
+// HookContext's log callback, with the pnpmfile that logged it.
 #[tokio::test]
 async fn worker_forwards_read_package_context_log() {
     let (hooks, _tmp) = cjs_hooks(
@@ -18,20 +33,60 @@ async fn worker_forwards_read_package_context_log() {
 } } }",
     );
 
-    let logs = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
-    let sink = Arc::clone(&logs);
+    let logs = LogRecords::default();
     hooks
         .read_package(
             serde_json::json!({ "name": "foo", "version": "1.0.0" }),
-            pnpm_hooks::HookContext {
-                log: Arc::new(move |message| sink.lock().unwrap().push(message)),
-                dir: None,
-            },
+            recording_context(&logs),
         )
         .await
         .expect("readPackage should succeed");
 
-    assert_eq!(logs.lock().unwrap().as_slice(), &["hello from foo".to_string()]);
+    assert_eq!(
+        logs.lock().unwrap().as_slice(),
+        &[(hooks.file.clone(), "hello from foo".to_string())],
+    );
+}
+
+#[tokio::test]
+async fn combined_pnpmfiles_name_the_pnpmfile_that_logged() {
+    let project_dir = TempDir::new().expect("temp dir");
+    let global_dir = TempDir::new().expect("temp dir");
+    let write = |dir: &TempDir, label: &str| {
+        let path = dir.path().join(".pnpmfile.cjs");
+        let source = format!(
+            "module.exports = {{ hooks: {{ readPackage (pkg, context) {{ context.log('{label}'); return pkg; }} }} }}",
+        );
+        std::fs::write(&path, source).expect("write pnpmfile");
+        path
+    };
+    let project = write(&project_dir, "project");
+    let global = write(&global_dir, "global");
+    let configured = [project.clone()];
+    let hooks = finder::load_pnpmfiles(
+        project_dir.path(),
+        finder::PnpmfileSelection {
+            configured: Some(&configured),
+            global: Some(&global),
+            ..Default::default()
+        },
+    )
+    .expect("pnpmfiles load")
+    .expect("pnpmfiles configured");
+
+    let logs = LogRecords::default();
+    hooks
+        .read_package(
+            serde_json::json!({ "name": "foo", "version": "1.0.0" }),
+            recording_context(&logs),
+        )
+        .await
+        .expect("readPackage should succeed");
+
+    assert_eq!(
+        logs.lock().unwrap().as_slice(),
+        &[(global, "global".to_string()), (project, "project".to_string())],
+    );
 }
 
 #[tokio::test]

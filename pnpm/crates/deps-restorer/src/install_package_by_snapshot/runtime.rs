@@ -1,5 +1,8 @@
+pub(crate) use release_fallback::fetch_binary_with_release_fallback;
+
 mod cached_manifest;
 mod download;
+mod release_fallback;
 
 use super::InstallPackageBySnapshotError;
 use pnpm_checkable_integrity::CheckableIntegrity;

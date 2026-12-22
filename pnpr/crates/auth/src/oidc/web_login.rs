@@ -58,13 +58,12 @@ impl WebLogins {
         let poll_to_login = &mut self.poll_to_login;
         let code_to_login = &mut self.code_to_login;
         self.entries.retain(|_, entry| {
-            if entry.expires <= now {
-                poll_to_login.remove(&entry.poll_hash);
-                code_to_login.remove(&entry.code_hash);
-                false
-            } else {
-                true
+            if entry.expires > now {
+                return true;
             }
+            poll_to_login.remove(&entry.poll_hash);
+            code_to_login.remove(&entry.code_hash);
+            false
         });
     }
 }

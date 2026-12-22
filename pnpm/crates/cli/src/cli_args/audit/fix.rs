@@ -5,7 +5,10 @@ pub(super) mod update;
 
 pub(crate) use overrides::{
     create_overrides_from_pruned,
+    existing_override_fixes,
+    override_fix_summary,
     prune_subsumed_advisories,
+    write_overrides,
 };
 pub(crate) use update::{
     AuditFixObserver,
@@ -61,8 +64,7 @@ use update::advisory_choices;
 
 /// Filter `report`'s advisories down to the set both fix methods and the
 /// interactive prompt operate on: severity at or above `audit_level` and
-/// not suppressed by `auditConfig.ignoreGhsas`. Mirrors pnpm's
-/// `filterAdvisoriesForFix`.
+/// not suppressed by `auditConfig.ignoreGhsas`.
 pub(crate) fn filter_advisories_for_fix(
     report: &AuditReport,
     audit_level: ConfigAuditLevel,
@@ -95,8 +97,7 @@ pub(crate) struct PruneIgnoredGhsasResult {
 
 /// Split `ignored_ghsas` into those still present in `report` (normalized
 /// to their canonical spelling and deduplicated (`retained`)) and those
-/// that aren't, in their original spelling (`pruned`). Mirrors pnpm's
-/// `pruneIgnoredGhsas`.
+/// that aren't, in their original spelling (`pruned`).
 pub(crate) fn prune_ignored_ghsas(
     ignored_ghsas: &[String],
     report: &AuditReport,
@@ -138,21 +139,12 @@ pub(super) async fn fix_override(
         &pruned_advisories,
         RangeSpecStyle::from_save_options(config.save_exact, config.save_prefix.as_deref()),
     );
-    if overrides.is_empty() {
-        return Ok("No fixes were made".to_string());
+    let existing_fixes = existing_override_fixes(config, advisories, &overrides);
+    let mut output = override_fix_summary(&overrides, &existing_fixes)?;
+    if overrides.is_empty() && existing_fixes.rewritten.is_empty() {
+        return Ok(output);
     }
-    let entries = overrides
-        .iter()
-        .map(|(key, value)| (key.as_str(), value.as_str()));
-    pnpm_workspace_manifest_writer::set_overrides(context.settings_dir, entries)
-        .map_err(|err| {
-            miette::Report::new(err).wrap_err("write overrides to pnpm-workspace.yaml")
-        })?;
-    let json = serde_json::to_string_pretty(&overrides).into_diagnostic()?;
-    let mut output = format!(
-        "{} overrides were added to pnpm-workspace.yaml to fix vulnerabilities.\nRun \"pnpm install\" to apply the fixes.\n\nThe added overrides:\n{json}",
-        overrides.len(),
-    );
+    write_overrides(context.settings_dir, &overrides, &existing_fixes)?;
     let cutoff = match release_age_exclusions {
         ReleaseAgeExclusions::AddForPatches => {
             config.minimum_release_age_cutoff(config.resolved_reference_time())
@@ -160,8 +152,15 @@ pub(super) async fn fix_override(
         ReleaseAgeExclusions::SkipAdditions => None,
     };
     if let Some(cutoff) = cutoff {
+        let mut fixing_advisories = pruned_advisories;
+        fixing_advisories.extend(
+            advisories
+                .iter()
+                .filter(|(id, _)| existing_fixes.fixing_advisories.contains(*id))
+                .map(|(id, advisory)| (id.clone(), advisory.clone())),
+        );
         let added =
-            minimum_release_age_excludes(&pruned_advisories, context.publish_infos, cutoff)?;
+            minimum_release_age_excludes(&fixing_advisories, context.publish_infos, cutoff)?;
         append_override_age_excludes(&mut output, context.settings_dir, &added)?;
     }
     Ok(output)
@@ -361,8 +360,7 @@ pub(crate) fn minimum_release_age_excludes(
 }
 
 /// Merge `added` into the project-local `minimumReleaseAgeExclude` and persist
-/// the canonical result. Mirrors pnpm's `writeSettings` re-merge of
-/// `[...existing, ...added]`.
+/// the canonical result.
 pub(crate) fn write_age_excludes(
     settings_dir: &std::path::Path,
     added: &[String],
@@ -388,7 +386,7 @@ pub(crate) struct IgnoredVulnerabilities {
 }
 
 /// Merge the requested ignores into `auditConfig.ignoreGhsas` and persist
-/// them. Mirrors pnpm's `ignore()`:
+/// them:
 /// `--ignore-unfixable` adds every advisory with no inferable fix (erroring
 /// when one lacks a GHSA id); otherwise the `--ignore` GHSA ids are added.
 pub(crate) fn ignore_vulnerabilities(

@@ -1,6 +1,27 @@
 //! The request for a tool that pnpm installs from the files its publisher
 //! releases: `aqua:<name>@<selector>` or `gh-release:<owner>/<repo>@<selector>`.
 
+use std::borrow::Cow;
+
+#[must_use]
+pub fn is_two_part_tool_version(version: &str) -> bool {
+    let numeric = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    version
+        .split_once('.')
+        .is_some_and(|(major, minor)| numeric(major) && numeric(minor))
+}
+
+/// Supply a zero patch for comparisons only. Downloads and lockfile entries
+/// use the version as published.
+#[must_use]
+pub fn registry_tool_comparison_version(version: &str) -> Cow<'_, str> {
+    if is_two_part_tool_version(version) {
+        Cow::Owned(format!("{version}.0"))
+    } else {
+        Cow::Borrowed(version)
+    }
+}
+
 /// The protocol of a tool of the [aqua registry](https://github.com/aquaproj/aqua-registry).
 pub const AQUA_PROTOCOL: &str = "aqua:";
 

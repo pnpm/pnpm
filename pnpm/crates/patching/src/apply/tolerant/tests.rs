@@ -177,6 +177,23 @@ fn rejects_a_hunk_whose_context_does_not_match() {
     assert_eq!(error, "error applying hunk #1");
 }
 
+/// A hunk start past `isize::MAX` is untrusted input, it fails the hunk
+/// rather than overflowing when the fuzz offsets are added.
+#[test]
+fn rejects_a_hunk_whose_start_line_overflows() {
+    let patch = Patch::from_str(
+        "\
+--- a/file.txt
++++ b/file.txt
+@@ -18446744073709551615,0 +1 @@
++x
+",
+    )
+    .expect("parse patch");
+    let error = apply("x\n", &patch).expect_err("must not apply");
+    assert_eq!(error, "error applying hunk #1");
+}
+
 /// Several hunks are located against the unpatched file, so an earlier
 /// hunk's edits don't shift a later one out from under its own match.
 #[test]

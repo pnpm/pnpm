@@ -16,7 +16,8 @@ use super::{
     default_pnpm_home_dir,
     dependency_filters::{
         SelectorBase,
-        project_parts,
+        filter_prod_project_parts,
+        filter_project_parts,
     },
     now_millis,
     prepare_config,
@@ -231,9 +232,8 @@ impl StoreUse {
 }
 
 /// `--recursive` / `--filter` / `--filter-prod` / `--workspace-root` are
-/// CLI-only upstream (not `.npmrc` / yaml keys), so the global flags are
-/// threaded in here. Mirrors pnpm's `Config.recursive` / `.filter` /
-/// `.filterProd` / `.workspaceRoot`.
+/// CLI-only (not `.npmrc` / yaml keys), so the global flags are
+/// threaded in here.
 #[expect(
     clippy::struct_excessive_bools,
     reason = "the recursion and workspace-root selectors of a command line"
@@ -260,8 +260,8 @@ pub(super) fn apply_project_selectors(
     let workspace_root = cfg.workspace_dir.clone().unwrap_or_else(|| prefix.to_path_buf());
     let base = SelectorBase { prefix, workspace_root: &workspace_root };
     cfg.dependency_filters.clear();
-    cfg.filter = project_parts(selectors.filter, Some(&mut cfg.dependency_filters), &base)?;
-    cfg.filter_prod = project_parts(selectors.filter_prod, None, &base)?;
+    cfg.filter = filter_project_parts(selectors.filter, &mut cfg.dependency_filters, &base)?;
+    cfg.filter_prod = filter_prod_project_parts(selectors.filter_prod)?;
     if let (Some(selector), Some(_)) = (cfg.dependency_selector(), cfg.filter_prod.first()) {
         return Err(InvalidDependencySelector {
             selector: selector.to_string(),

@@ -2,6 +2,7 @@ use super::{
     super::{
         OutdatedInWorkspace,
         OutdatedPackage,
+        workspace::DependentProject,
     },
     dependency_type_label,
 };
@@ -56,7 +57,8 @@ pub(crate) fn render_json(outdated: &[OutdatedPackage], long: bool) -> String {
                 "name": pkg.package_name,
                 "version": pkg.target_str(),
                 "deprecated": pkg.metadata.deprecated,
-                "homepage": pkg.metadata.homepage,
+                "homepage": pkg.metadata.links.homepage,
+                "publishedAt": pkg.metadata.published_at.map(pnpm_time::format_millis),
             });
         }
         map.insert(keys.key(pkg), entry);
@@ -65,8 +67,35 @@ pub(crate) fn render_json(outdated: &[OutdatedPackage], long: bool) -> String {
         .expect("serialize outdated report to JSON")
 }
 
-fn recursive_entry_value(entry: &OutdatedInWorkspace, long: bool) -> serde_json::Value {
-    let package = &entry.package;
+/// One entry of the recursive JSON report: a package at one current
+/// version in one dependency type. Entries that differ only in their
+/// target share one, which shows the first of them.
+pub(crate) struct RecursiveJsonEntry<'a> {
+    pub(crate) package: &'a OutdatedPackage,
+    dependents: Vec<&'a DependentProject>,
+}
+
+pub(crate) fn recursive_json_entries(
+    outdated: &[OutdatedInWorkspace],
+) -> Vec<RecursiveJsonEntry<'_>> {
+    let mut entries: Vec<RecursiveJsonEntry<'_>> = Vec::new();
+    let mut entry_indexes = HashMap::new();
+    for workspace_entry in outdated {
+        let package = &workspace_entry.package;
+        let dependency_type: &'static str = package.belongs_to.into();
+        let index = *entry_indexes
+            .entry((package.package_name.as_str(), package.current_str(), dependency_type))
+            .or_insert_with(|| {
+                entries.push(RecursiveJsonEntry { package, dependents: Vec::new() });
+                entries.len() - 1
+            });
+        entries[index].dependents.extend(&workspace_entry.dependents);
+    }
+    entries
+}
+
+fn recursive_entry_value(entry: &RecursiveJsonEntry<'_>, long: bool) -> serde_json::Value {
+    let package = entry.package;
     let dependency_type: &'static str =
         if package.github_action { "githubAction" } else { package.belongs_to.into() };
     let mut value = serde_json::json!({
@@ -85,7 +114,8 @@ fn recursive_entry_value(entry: &OutdatedInWorkspace, long: bool) -> serde_json:
             "name": package.package_name,
             "version": package.target_str(),
             "deprecated": package.metadata.deprecated,
-            "homepage": package.metadata.homepage,
+            "homepage": package.metadata.links.homepage,
+            "publishedAt": package.metadata.published_at.map(pnpm_time::format_millis),
         });
     }
     value
@@ -101,11 +131,11 @@ pub(crate) fn report_keys(packages: &[&OutdatedPackage]) -> Vec<String> {
         .collect()
 }
 
-pub(crate) fn render_recursive_json(outdated: &[OutdatedInWorkspace], long: bool) -> String {
-    let keys = JsonKeys::new(outdated.iter().map(|entry| &entry.package));
+pub(crate) fn render_recursive_json(entries: &[RecursiveJsonEntry<'_>], long: bool) -> String {
+    let keys = JsonKeys::new(entries.iter().map(|entry| entry.package));
     let mut map = serde_json::Map::new();
-    for entry in outdated {
-        map.insert(keys.key(&entry.package), recursive_entry_value(entry, long));
+    for entry in entries {
+        map.insert(keys.key(entry.package), recursive_entry_value(entry, long));
     }
     serde_json::to_string_pretty(&serde_json::Value::Object(map))
         .expect("serialize recursive outdated report to JSON")

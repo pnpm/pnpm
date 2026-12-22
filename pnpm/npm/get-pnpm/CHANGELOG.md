@@ -1,5 +1,27 @@
 # get-pnpm
 
+## 0.2.0
+
+### Minor Changes
+
+- Added `resolveRegistryConfig()`. It returns the registry, credentials and CA certificates for downloading pnpm. The registry is the one passed in, or else the one the environment and user configuration name. Credentials come from the user configuration and variables such as `NPM_CONFIG_//registry.example.com/:_authToken`. A project's `.npmrc` and `pnpm-workspace.yaml` cannot pick the registry or receive the credentials.
+
+### Patch Changes
+
+- If a setting is set as both `pnpm_config_<key>` and `PNPM_CONFIG_<KEY>`, pnpm now uses the variable that comes later in the environment, as npm does. The pnpm installer reads `npm_config_*` and `PNPM_CONFIG_*` variables the same way. An empty variable in one spelling no longer hides a value set in the other, except for settings where an empty value has a meaning [#19002](https://github.com/pnpm/pnpm/issues/19002).
+
+- The pnpm installer now accepts a package if any of its npm registry signatures from a trusted, unexpired key verifies. Before, it checked only the first such signature, so a package signed during an npm key rotation could fail with "expired" or "is not valid" [#18941](https://github.com/pnpm/pnpm/issues/18941).
+
+- When the pnpm package downloads its native binary on first run, the wrapper now reads the global `config.yaml` and `auth.ini` from `PNPM_CONFIG_HOME` when it is non-empty.
+
+- The pnpm installer now reports "could not be found" for a requested version such as `toString` or `constructor`. Before, it treated these names as found and then crashed [#18985](https://github.com/pnpm/pnpm/issues/18985).
+
+- pnpm can now download its executable from an Azure Artifacts feed that has not yet cached the executable's package from its upstream. The download no longer sends `sec-fetch-*` request headers, which made Azure Artifacts answer with a 400 [#18949](https://github.com/pnpm/pnpm/issues/18949).
+
+- The installer now reads `HTTPS_PROXY`, `HTTP_PROXY`, `PROXY`, and `NO_PROXY` before their lowercase spellings, as `pnpm` does. An empty `https_proxy` no longer hides a proxy set in `HTTPS_PROXY` [#18984](https://github.com/pnpm/pnpm/issues/18984).
+
+- The switch to the pnpm version pinned by `packageManager` and the pnpm installer now retry a registry response whose body was cut short or does not parse as JSON. Before, one truncated response failed the run with `ERR_PNPM_PNPM_ENGINE_IDENTITY_UNVERIFIABLE` or a JSON parse error [#18631](https://github.com/orgs/pnpm/discussions/18631).
+
 ## 0.1.1
 
 ### Patch Changes

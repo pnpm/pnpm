@@ -1,4 +1,5 @@
 use super::StoredPackage;
+use pnpm_package_manifest::person_name;
 use regex::Regex;
 use std::{
     collections::HashSet,
@@ -168,10 +169,7 @@ pub(super) fn extract_license_author(manifest: &serde_json::Value) -> Option<Str
             if author.is_empty() {
                 return Some(String::new());
             }
-            let name_end = author
-                .find(['(', '<'])
-                .unwrap_or(author.len());
-            let name = author[..name_end].trim();
+            let name = person_name(author);
             (!name.is_empty()).then(|| name.to_string())
         }
         serde_json::Value::Object(author) => author

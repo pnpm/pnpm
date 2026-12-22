@@ -235,6 +235,7 @@ crates = [
   "pnpm-config",
   "pnpm-config-dir",
   "pnpm-crypto-hash",
+  "pnpm-crypto-shasums-file",
   "pnpm-deps-path",
   "pnpm-diagnostics",
   "pnpm-env-replace",
@@ -242,6 +243,7 @@ crates = [
   "pnpm-ffi-mimalloc",
   "pnpm-ffi-process",
   "pnpm-fs",
+  "pnpm-github-releases",
   "pnpm-lockfile",
   "pnpm-lockfile-verification",
   "pnpm-network",
@@ -321,14 +323,14 @@ pnpm-cli = 88
 pnpm-cmd-shim = 4
 pnpm-crate-tool = 3
 pnpm-config = 21
-pnpm-config-parse-overrides = 3
+pnpm-config-parse-overrides = 4
 pnpm-crate-layers = 1
 pnpm-crypto-shasums-file = 4
 pnpm-default-reporter = 7
 pnpm-deps-inspection = 11
-pnpm-deps-inspection-peers = 13
+pnpm-deps-inspection-peers = 14
 pnpm-deps-path = 3
-pnpm-deps-restorer = 39
+pnpm-deps-restorer = 40
 pnpm-detect-libc = 1
 pnpm-directory-fetcher = 4
 pnpm-engine-pm-yarn-resolver = 7
@@ -362,7 +364,7 @@ pnpm-lockfile-import = 2
 pnpm-lockfile-preferred-versions = 6
 pnpm-lockfile-verification = 9
 pnpm-matcher = 1
-pnpm-micro-benchmark = 15
+pnpm-micro-benchmark = 16
 pnpm-modules-yaml = 2
 pnpm-napi = 31
 pnpm-network = 3
@@ -375,7 +377,7 @@ pnpm-package-manager = 67
 pnpm-package-manifest = 5
 pnpm-package-name = 1
 pnpm-patching = 5
-pnpm-patching-config = 1
+pnpm-patching-config = 2
 pnpm-pnpr-client = 10
 pnpm-process = 2
 pnpm-publish = 11
@@ -409,14 +411,14 @@ pnpm-versioning = 5
 pnpm-wasm-host = 1
 pnpm-which = 1
 pnpm-workspace = 6
-pnpm-workspace-manifest-writer = 9
+pnpm-workspace-manifest-writer = 10
 pnpm-workspace-projects-filter = 7
 pnpm-workspace-projects-graph = 7
 pnpm-workspace-range-resolver = 1
 pnpm-workspace-spec = 1
 pnpm-workspace-state = 2
 pnpm-workspace-task-scheduler = 3
-pnpr = 43
+pnpr = 45
 pnpr-auth = 6
 pnpr-cargo = 2
 pnpr-config = 10
@@ -425,7 +427,7 @@ pnpr-libsql = 3
 pnpr-maven = 1
 pnpr-osv = 3
 pnpr-package-name = 2
-pnpr-pipeline-runs = 2
+pnpr-pipeline-runs = 3
 pnpr-policy = 1
 pnpr-pypi = 2
 pnpr-registry = 2

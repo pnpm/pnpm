@@ -619,8 +619,7 @@ fn is_subdir_contract() {
     assert!(!is_subdir(Path::new("/abs/child"), Path::new("/abs")));
 }
 
-/// The `[<since>]` changed-packages selector tests, ported from
-/// upstream's "select changed packages" suite. Each builds a real git
+/// The `[<since>]` changed-packages selector tests. Each builds a real git
 /// repository in a temp directory.
 mod changed_packages {
     mod catalog_overrides;
@@ -889,6 +888,37 @@ mod changed_packages {
             ),
             [pkg_a_dir.to_string_lossy().into_owned()],
         );
+    }
+
+    #[test]
+    fn changed_file_outside_every_project_has_no_owner() {
+        let workspace = TempDir::new().expect("create tempdir");
+        let workspace_dir = workspace.path();
+        init_repo(workspace_dir);
+        let pkg_a_dir = workspace_dir.join("package-a");
+        touch(&pkg_a_dir.join("file.js"));
+        commit_all(workspace_dir);
+
+        fs::write(pkg_a_dir.join("file.js"), "changed").expect("write file.js");
+        touch(&workspace_dir.join("README.md"));
+        commit_all(workspace_dir);
+
+        let changed = crate::get_changed_projects::get_changed_projects(
+            vec![pkg_a_dir.clone()],
+            "HEAD~1",
+            &crate::get_changed_projects::GetChangedProjectsOptions {
+                workspace_dir,
+                working_dir: None,
+                test_pattern: &[],
+                changed_files_ignore_pattern: &[],
+                project_dependencies: None,
+                use_glob_dir_filtering: false,
+                include_untracked: false,
+            },
+        )
+        .expect("get changed projects");
+        assert_eq!(changed.changed_projects, [pkg_a_dir]);
+        assert_eq!(changed.ignore_dependent_for_projects, Vec::<std::path::PathBuf>::new());
     }
 
     #[test]
@@ -1763,6 +1793,95 @@ fn path_selector_with_no_match_is_reported_unmatched() {
     .unwrap();
     assert!(result.selected_projects.is_empty());
     assert_eq!(result.unmatched_filters, ["/does-not-exist"]);
+}
+
+#[test]
+fn multiple_glob_dir_selectors_reuse_normalized_paths_with_mixed_separators() {
+    let mut graph: ProjectGraph<TestPkg> = IndexMap::new();
+    for (key, value) in [
+        node(r"C:\ws\packages\a", "a", &[]),
+        node(r"C:\ws\packages\nested\b", "b", &[]),
+        node(r"C:\ws\packages\nested\internal", "internal", &[]),
+        node("C:/ws/apps/web/", "web", &[]),
+    ] {
+        graph.insert(key, value);
+    }
+
+    let result = selected_with_glob(
+        &graph,
+        &[
+            ProjectSelector {
+                parent_dir: Some(PathBuf::from("C:/ws/packages/**")),
+                ..Default::default()
+            },
+            ProjectSelector {
+                parent_dir: Some(PathBuf::from("C:/ws/apps/*")),
+                ..Default::default()
+            },
+            ProjectSelector {
+                exclude: true,
+                parent_dir: Some(PathBuf::from(r"C:\ws\packages\**\internal")),
+                ..Default::default()
+            },
+        ],
+    );
+    assert_eq!(result, [r"C:\ws\packages\a", r"C:\ws\packages\nested\b", "C:/ws/apps/web/"]);
+}
+
+#[test]
+fn single_glob_dir_selector_normalizes_mixed_separators() {
+    let mut graph: ProjectGraph<TestPkg> = IndexMap::new();
+    for (key, value) in [
+        node(r"C:\ws\packages\a\", "a", &[]),
+        node(r"\\server\share\packages\b", "b", &[]),
+        node("C:/ws/apps/web/", "web", &[]),
+    ] {
+        graph.insert(key, value);
+    }
+
+    let result = selected_with_glob(
+        &graph,
+        &[ProjectSelector {
+            parent_dir: Some(PathBuf::from("C:/ws/packages/*")),
+            ..Default::default()
+        }],
+    );
+    assert_eq!(result, [r"C:\ws\packages\a\"]);
+
+    let unc_result = selected_with_glob(
+        &graph,
+        &[ProjectSelector {
+            parent_dir: Some(PathBuf::from("//server/share/packages/*")),
+            ..Default::default()
+        }],
+    );
+    assert_eq!(unc_result, [r"\\server\share\packages\b"]);
+}
+
+#[test]
+fn dependency_and_dependent_traversal_across_combined_selectors() {
+    let mut graph: ProjectGraph<TestPkg> = IndexMap::new();
+    for (key, value) in [
+        node("/ws/root", "root", &["/ws/mid"]),
+        node("/ws/mid", "mid", &["/ws/leaf"]),
+        node("/ws/leaf", "leaf", &[]),
+        node("/ws/side", "side", &["/ws/mid"]),
+    ] {
+        graph.insert(key, value);
+    }
+
+    let result = selected(
+        &graph,
+        &[ProjectSelector {
+            traversal: crate::parse_project_selector::DependencyTraversal {
+                exclude_self: false,
+                include_dependencies: true,
+                include_dependents: true,
+            },
+            ..selector(Some("mid"))
+        }],
+    );
+    assert_eq!(result, ["/ws/mid", "/ws/leaf", "/ws/root", "/ws/side"]);
 }
 
 mod graph_selection;

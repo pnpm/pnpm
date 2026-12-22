@@ -5,7 +5,14 @@ use pnpm_lockfile::{
     PkgName,
 };
 use pnpm_semver_include_prerelease::parse_strict_semver_range;
-use std::collections::BTreeMap;
+use std::{
+    borrow::Cow,
+    cell::LazyCell,
+    collections::{
+        BTreeMap,
+        HashSet,
+    },
+};
 
 pub(crate) enum FastCatalogUpdate {
     Unchanged,
@@ -55,13 +62,14 @@ fn retargeted_catalogs(
     lockfile_catalogs: &LockfileCatalogs,
 ) -> Option<(LockfileCatalogs, bool)> {
     let peer_references = directory_peer_catalog_lookup(lockfile);
+    let importer_references = importer_catalog_lookup(lockfile);
     let mut changed = false;
     let mut updated_catalogs = BTreeMap::new();
     for (catalog_name, entries) in lockfile_catalogs {
         let mut updated_entries = BTreeMap::new();
         for (alias, entry) in entries {
             match retarget_catalog_entry(
-                (lockfile, &peer_references),
+                (&importer_references, &peer_references),
                 catalogs,
                 catalog_name,
                 alias,
@@ -97,7 +105,10 @@ enum CatalogEntryUpdate {
 /// `None` when the entry needs a resolution: it is still referenced but no
 /// longer declared, or its locked version cannot satisfy the new specifier.
 fn retarget_catalog_entry(
-    (lockfile, peer_references): (&Lockfile, &impl Fn(&str, &str) -> bool),
+    (importer_references, peer_references): (
+        &impl Fn(&str, &str) -> bool,
+        &impl Fn(&str, &str) -> bool,
+    ),
     catalogs: &Catalogs,
     catalog_name: &str,
     alias: &str,
@@ -107,9 +118,7 @@ fn retarget_catalog_entry(
         .get(catalog_name)
         .and_then(|catalog| catalog.get(alias))
     else {
-        if importer_references_catalog(lockfile, catalog_name, alias)
-            || peer_references(catalog_name, alias)
-        {
+        if importer_references(catalog_name, alias) || peer_references(catalog_name, alias) {
             return None;
         }
         return Some(CatalogEntryUpdate::Dropped);
@@ -151,31 +160,41 @@ pub(crate) fn catalog_references_have_snapshots(lockfile: &Lockfile, catalogs: &
                     return true;
                 };
                 let catalog_name = if catalog_name.is_empty() { "default" } else { catalog_name };
-                let alias = alias.to_string();
+                let alias_name: Cow<'_, str> = match &alias.scope {
+                    None => Cow::Borrowed(alias.bare.as_str()),
+                    Some(_) => Cow::Owned(alias.to_string()),
+                };
+                let alias = alias_name.as_ref();
                 catalogs
                     .get(catalog_name)
-                    .and_then(|catalog| catalog.get(&alias))
+                    .and_then(|catalog| catalog.get(alias))
                     .is_some()
                     && lockfile.catalogs
                         .as_ref()
                         .and_then(|catalogs| catalogs.get(catalog_name))
-                        .and_then(|catalog| catalog.get(&alias))
+                        .and_then(|catalog| catalog.get(alias))
                         .is_some()
             })
         })
 }
 
-pub(crate) fn importer_references_catalog(
-    lockfile: &Lockfile,
-    catalog_name: &str,
-    alias: &str,
-) -> bool {
-    let Ok(alias) = PkgName::parse(alias) else { return true };
-    // Parsed rather than compared to a rebuilt protocol string, so the
-    // `catalog:default` spelling of the default catalog counts too.
-    lockfile.importers
+/// Lookup whether any importer references `(catalog_name, alias)` via the
+/// `catalog:` protocol, scanning importers at most once on demand.
+pub(crate) fn importer_catalog_lookup(lockfile: &Lockfile) -> impl Fn(&str, &str) -> bool + '_ {
+    let references = LazyCell::new(|| build_importer_catalog_index(lockfile));
+    move |catalog_name, alias| {
+        let Ok((scope, bare)) = PkgName::split(alias) else {
+            return true;
+        };
+        references.contains(&(catalog_name, scope, bare))
+    }
+}
+
+fn build_importer_catalog_index(lockfile: &Lockfile) -> HashSet<(&str, Option<&str>, &str)> {
+    let mut references = HashSet::new();
+    for (alias, dependency) in lockfile.importers
         .values()
-        .any(|importer| {
+        .flat_map(|importer| {
             [
                 importer.dependencies.as_ref(),
                 importer.dev_dependencies.as_ref(),
@@ -183,23 +202,26 @@ pub(crate) fn importer_references_catalog(
             ]
             .into_iter()
             .flatten()
-            .any(|dependencies| {
-                dependencies
-                    .get(&alias)
-                    .is_some_and(|dependency| {
-                        pnpm_catalogs_protocol_parser::parse_catalog_protocol(&dependency.specifier)
-                            == Some(catalog_name)
-                    })
-            })
+            .flatten()
         })
+    {
+        // Parsed rather than compared to a rebuilt protocol string, so the
+        // `catalog:default` spelling of the default catalog counts too.
+        if let Some(catalog_name) =
+            pnpm_catalogs_protocol_parser::parse_catalog_protocol(&dependency.specifier)
+        {
+            let (scope, bare) = alias.as_parts();
+            references.insert((catalog_name, scope, bare));
+        }
+    }
+    references
 }
 
 pub(crate) fn directory_peer_catalog_lookup(
     lockfile: &Lockfile,
 ) -> impl Fn(&str, &str) -> bool + '_ {
-    let entries = std::cell::LazyCell::new(|| {
-        directory_peer_catalog_references(lockfile).collect::<std::collections::HashSet<_>>()
-    });
+    let entries =
+        LazyCell::new(|| directory_peer_catalog_references(lockfile).collect::<HashSet<_>>());
     move |name, alias| entries.contains(&(name, alias))
 }
 

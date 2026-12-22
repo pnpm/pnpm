@@ -344,10 +344,11 @@ fn child_is_fresh(
     }
     match recorded_child(snapshot, name, RecordedDeps::of(child)) {
         Some(recorded) => recorded_child_satisfies_spec(check, dep, child, recorded),
-        // A child recorded as required has changed, not gone unresolved.
+        // A child recorded as required has changed, not been left out.
         None => {
             child.optional
-                && check.optional_exclusions.frozen_lockfile
+                && (check.lockfile_may_omit_optional_dependencies()
+                    || check.optional_exclusions.ignored.matches(name))
                 && recorded_child(snapshot, name, RecordedDeps::Required).is_none()
         }
     }

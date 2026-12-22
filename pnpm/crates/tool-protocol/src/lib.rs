@@ -9,6 +9,7 @@
 pub use crate_tool::{
     CRATE_PROTOCOL,
     CrateToolRequest,
+    crate_version_requirement,
     is_crate_name,
 };
 pub use registry_tool::{
@@ -16,6 +17,8 @@ pub use registry_tool::{
     GH_RELEASE_PROTOCOL,
     RegistryToolRequest,
     ToolSource,
+    is_two_part_tool_version,
+    registry_tool_comparison_version,
 };
 
 mod crate_tool;

@@ -1,7 +1,8 @@
 //! Read-only git queries shared by the commands that branch on
 //! repository state.
 //! Also the environment that keeps the git resolver's and fetcher's
-//! invocations from waiting on the terminal.
+//! invocations from waiting on the terminal, and the check for a full
+//! commit hash.
 //!
 //! Counterpart of pnpm's `@pnpm/network.git-utils`.
 
@@ -32,6 +33,16 @@ use std::{
     },
 };
 
+/// Whether `value` is a full commit hash: 40 hexadecimal digits in a SHA-1
+/// repository, 64 in a SHA-256 one, in either letter case.
+///
+/// A value that passes cannot begin with `-`, so git never reads it as an
+/// option.
+#[must_use]
+pub fn is_full_commit_hash(value: &str) -> bool {
+    matches!(value.len(), 40 | 64) && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 /// Whether `cwd` is inside a git repository.
 #[must_use]
 pub fn is_git_repo<Sys: RunCommand>(cwd: &Path) -> bool {
@@ -57,6 +68,18 @@ pub fn is_remote_history_clean<Sys: RunCommand>(cwd: &Path) -> bool {
         }
         _ => true,
     }
+}
+
+/// The full commit hash of `HEAD`, or `None` when `cwd` is not in a git
+/// repository or `HEAD` has no commit yet.
+#[must_use]
+pub fn get_head_commit<Sys: RunCommand>(cwd: &Path) -> Option<String> {
+    let output = Sys::run("git", &["rev-parse", "--verify", "HEAD"], Some(cwd)).ok()?;
+    if !output.success {
+        return None;
+    }
+    let sha = output.stdout.trim();
+    is_full_commit_hash(sha).then(|| sha.to_owned())
 }
 
 /// The current branch name, or `None` when HEAD is detached. Reads `.git/HEAD`

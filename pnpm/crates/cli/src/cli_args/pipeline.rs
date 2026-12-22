@@ -409,14 +409,14 @@ impl<'a> PipelineRun<'a> {
         plan.report.finish(statuses, &reported_task_keys(task_keys), self.workspace_root);
         self.conclude(
             plan.report,
-            Some(format!(
+            vec![format!(
                 r#"Pipeline "{}": {} tasks, {} passed ({hits} from cache), {} failed, {} skipped."#,
                 plan.name,
                 statuses.len(),
                 counts.passed,
                 counts.failed,
                 counts.skipped,
-            )),
+            )],
             counts.failed,
         )
     }
@@ -454,17 +454,16 @@ impl<'a> PipelineRun<'a> {
         })
     }
 
-    /// Write the report and name it, after the summary line when there is
-    /// one.
+    /// Write the report and name it, after the `summary` lines.
     fn conclude(
         &self,
         report: &RunReport,
-        summary: Option<String>,
+        summary: Vec<String>,
         failed_tasks: usize,
     ) -> miette::Result<PipelineOutcome> {
         let report_dir = report.write(&self.data_dir())?;
-        if let Some(summary) = summary {
-            self.info(summary);
+        for line in summary {
+            self.info(line);
         }
         self.info(format!("Report: {}", report_dir.display()));
         Ok(PipelineOutcome {

@@ -16,16 +16,14 @@ use crate::{
         TarBudget,
         clean_archive_entry_path,
         drain_after_archive,
+        gzip_tar_reader,
     },
     zip_archive::{
         read_tar_zst,
+        xz_decoder,
         zip_entry_path,
     },
 };
-
-/// Ceiling on the memory one xz block may ask the decoder for, as for
-/// extraction.
-const MAX_XZ_DECODER_KIB: u32 = 256 * 1024;
 
 /// One regular file of an archive.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,12 +44,15 @@ pub fn list_archive_files(
     url: &str,
 ) -> Result<Vec<ArchiveFile>, TarballError> {
     let entries = match archive {
-        BinaryArchive::Tarball => list_tar_files(flate2::read::GzDecoder::new(buffer))?,
+        BinaryArchive::Tarball => list_tar_files(gzip_tar_reader(buffer))?,
+        // Read each compressed stream to its end, as extraction does, so that
+        // a stream extraction rejects is not locked.
         BinaryArchive::TarXz => {
-            list_tar_files(lzma_rust2::XzReader::new_mem_limit(buffer, true, MAX_XZ_DECODER_KIB))?
+            let mut tar = xz_decoder(buffer);
+            let files = list_tar_files(&mut tar)?;
+            drain_after_archive(&mut tar, TarLimits::default().max_non_payload)?;
+            files
         }
-        // Read to the end, as extraction does, so that a stream extraction
-        // rejects is not locked.
         BinaryArchive::TarZst => read_tar_zst((buffer, url), |tar| {
             let files = list_tar_files(&mut *tar)?;
             drain_after_archive(tar, TarLimits::default().max_non_payload)?;
@@ -66,8 +67,8 @@ pub fn list_archive_files(
 /// One entry of an archive that extraction stores under its path.
 struct Entry {
     file: ArchiveFile,
-    /// A zip symbolic link, which extraction stores as a file holding the
-    /// link's target.
+    /// A zip symbolic link, which extraction leaves out or stores as a copy
+    /// of its target.
     is_link: bool,
 }
 

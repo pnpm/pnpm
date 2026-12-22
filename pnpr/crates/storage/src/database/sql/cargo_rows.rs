@@ -329,11 +329,9 @@ fn canonicalize_cargo_dep(dep: &mut Map<String, Value>) {
 pub(super) fn view_query<'query>(key: &'query PackageKey, unless: &'query i64) -> Query<'query> {
     let (namespace, name) = key.params_in(Ecosystem::Cargo);
     query!(
-        "SELECT v.yanked, v.entry FROM cargo_versions v
-         WHERE v.namespace = ?1 AND v.name = ?2
-           AND NOT EXISTS (
-             SELECT 1 FROM packages p
-             WHERE p.namespace = ?1 AND p.ecosystem = 'cargo' AND p.name = ?2 AND p.generation = ?3)
+        "SELECT v.yanked, v.entry FROM packages p
+         JOIN cargo_versions v ON v.namespace = p.namespace AND v.name = p.name
+         WHERE p.namespace = ?1 AND p.ecosystem = 'cargo' AND p.name = ?2 AND p.generation <> ?3
          ORDER BY v.position",
         namespace,
         name,

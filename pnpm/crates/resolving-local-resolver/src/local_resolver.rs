@@ -49,6 +49,7 @@ use crate::{
         ParseOptions,
         PathProtocolNotSupportedError,
         WantedLocalDependency,
+        is_declined_protocol_path,
         parse_local_path,
         parse_local_scheme,
     },
@@ -284,6 +285,12 @@ pub async fn resolve_from_local_path(
         LocalFilesystemPolicy::HostFilesystem(_) => {}
         LocalFilesystemPolicy::WorkspaceOnly => return Ok(None),
     }
+    let bare = wanted_dependency.bare_specifier.as_str();
+    if is_declined_protocol_path(bare)
+        && let Some(err) = UnsupportedProtocolError::detect(bare)
+    {
+        return Err(ResolveLocalError::UnsupportedProtocol(err));
+    }
     let project_dir = opts.project_dir.as_path();
     let lockfile_dir = opts.lockfile_dir.as_deref().unwrap_or(project_dir);
     let parse_opts =
@@ -334,17 +341,18 @@ async fn resolve_spec(
         }));
     }
 
-    let manifest = directory_manifest(ctx.filesystem_policy, &spec, opts, path_shaped_specifier)?;
-
-    Ok(Some(LocalResolveResult {
-        id: spec.id.clone(),
-        manifest: Some(std::sync::Arc::new(manifest)),
-        normalized_bare_specifier: Some(spec.normalized_bare_specifier),
-        resolution: LockfileResolution::Directory(DirectoryResolution {
-            directory: spec.dependency_path,
-        }),
-        resolved_via: spec.resolved_via,
-    }))
+    directory_manifest(ctx.filesystem_policy, &spec, opts, path_shaped_specifier)
+        .map(|manifest| {
+            Some(LocalResolveResult {
+                id: spec.id.clone(),
+                manifest: Some(std::sync::Arc::new(manifest)),
+                normalized_bare_specifier: Some(spec.normalized_bare_specifier),
+                resolution: LockfileResolution::Directory(DirectoryResolution {
+                    directory: spec.dependency_path,
+                }),
+                resolved_via: spec.resolved_via,
+            })
+        })
 }
 
 /// The manifest [`local_directory_manifest`] describes the directory of `spec`

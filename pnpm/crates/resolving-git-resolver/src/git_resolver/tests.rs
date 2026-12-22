@@ -241,6 +241,22 @@ async fn archive_probe_failure_records_git_over_https() {
 }
 
 #[tokio::test]
+async fn sha256_commit_of_a_hosted_repo_records_git_without_probing_the_archive() {
+    let commit = "0123456789abcdef".repeat(4);
+    let (result, _, probe) =
+        resolve_with(true, &format!("{commit}\tHEAD\n"), "gitlab:foo/bar").await;
+
+    match &result.resolution {
+        LockfileResolution::Git(git) => {
+            assert_eq!(git.repo, "https://gitlab.com/foo/bar.git");
+            assert_eq!(git.commit, commit);
+        }
+        other => panic!("expected Git, got {other:?}"),
+    }
+    assert!(probe.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn hosted_ssh_input_resolves_through_the_https_identity() {
     const COMMIT: &str = "1234567890123456789012345678901234567890";
     let (result, runner, _probe) =
@@ -297,9 +313,6 @@ async fn path_suffix_appended_to_id_and_resolution() {
     assert!(result.id.as_str().ends_with("#path:/packages/simple-react-app"));
 }
 
-/// TS: `resolveFromGit() with both sub folder and branch`
-/// (`resolving/git-resolver/test/index.ts:211`).
-///
 /// `#beta&path:/packages/simple-react-app` carries a branch *and* a
 /// subdirectory in one fragment: the branch decides the commit the
 /// archive URL pins, while the path rides along into the resolution and

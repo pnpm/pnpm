@@ -13,12 +13,12 @@ pub struct ScimConfig {
 }
 
 impl ScimConfig {
-    /// The shortest `token` pnpr accepts, so a guessable secret cannot
-    /// deprovision every account.
+    /// The shortest `token` pnpr accepts, not counting surrounding
+    /// whitespace, so a guessable secret cannot deprovision every account.
     pub const MIN_TOKEN_LEN: usize = 32;
 
     pub(super) fn validate(&self) -> Result<(), RegistryError> {
-        if self.token.len() < Self::MIN_TOKEN_LEN {
+        if self.token.trim().chars().count() < Self::MIN_TOKEN_LEN {
             return Err(RegistryError::InvalidConfig {
                 reason: format!(
                     "auth.scim.token must be at least {} characters long",

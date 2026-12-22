@@ -21,9 +21,13 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
-use std::path::{
-    Path,
-    PathBuf,
+use pnpm_env_replace::pick_spelling;
+use std::{
+    ffi::OsString,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// Misnamed `pnpm-workspace.yaml` variants that are rejected rather
@@ -38,13 +42,11 @@ pub(crate) const INVALID_WORKSPACE_MANIFEST_FILENAMES: &[&str] = &[
     ".pnpm-workspaces.yml",
 ];
 
-/// Env vars that override the upward walk, in lookup order. The
-/// `npm_config_` spellings stay accepted as a fallback.
-pub const WORKSPACE_DIR_ENV_VARS: &[&str] = &[
-    "PNPM_CONFIG_WORKSPACE_DIR",
-    "pnpm_config_workspace_dir",
-    "NPM_CONFIG_WORKSPACE_DIR",
-    "npm_config_workspace_dir",
+/// Env vars that override the upward walk: the `pnpm_config_` spellings,
+/// then the `npm_config_` ones, which stay accepted as a fallback.
+pub const WORKSPACE_DIR_ENV_VARS: [[&str; 2]; 2] = [
+    ["pnpm_config_workspace_dir", "PNPM_CONFIG_WORKSPACE_DIR"],
+    ["npm_config_workspace_dir", "NPM_CONFIG_WORKSPACE_DIR"],
 ];
 
 /// Raised when an ancestor contains a misnamed workspace manifest
@@ -105,13 +107,10 @@ fn belongs_to_workspace(workspace_dir: &Path, dir: &Path) -> Result<bool, FindWo
     .map_err(FindWorkspaceDirError::FindProjects)
 }
 
-/// Read the first non-empty [`WORKSPACE_DIR_ENV_VARS`] entry and
-/// return the workspace dir it points at, if any. Exposed separately
+/// The workspace dir the environment names, if any. Exposed separately
 /// so callers can record where the workspace dir came from for
 /// debugging and so tests can avoid the upward walk.
 ///
-/// An empty value is treated as unset, so the next name is tried and,
-/// failing all, the upward walk takes over.
 #[must_use]
 pub fn find_workspace_dir_from_env() -> Option<PathBuf> {
     find_workspace_dir_from_env_with::<crate::api::Host>()
@@ -132,12 +131,28 @@ pub(crate) fn find_workspace_dir_from_env_with<Sys>() -> Option<PathBuf>
 where
     Sys: EnvVarOs,
 {
+    workspace_dir_from_env(Sys::var_os, || Sys::vars_os().into_iter().map(|(name, _)| name))
+}
+
+/// The workspace dir that [`WORKSPACE_DIR_ENV_VARS`] name, if any.
+///
+/// `var_os` reads one variable, and `env_names` lists the variable names in
+/// environment order. [`pick_spelling`] chooses between the two spellings
+/// of a pair. An empty value is treated as unset, so the next pair is tried
+/// and, failing all, the upward walk takes over.
+pub fn workspace_dir_from_env<EnvNames>(
+    var_os: impl Fn(&str) -> Option<OsString>,
+    env_names: impl Fn() -> EnvNames,
+) -> Option<PathBuf>
+where
+    EnvNames: IntoIterator<Item = OsString>,
+{
     WORKSPACE_DIR_ENV_VARS
-        .iter()
-        .copied()
-        .map(Sys::var_os)
-        .find_map(|variable| variable.filter(|value| !value.is_empty()))
-        .map(PathBuf::from)
+        .into_iter()
+        .find_map(|spellings| {
+            let values = spellings.map(|name| var_os(name).filter(|value| !value.is_empty()));
+            pick_spelling(spellings, values, &env_names).map(|(_, value)| PathBuf::from(value))
+        })
 }
 
 fn find_workspace_dir_by_walk(cwd: &Path) -> Result<Option<PathBuf>, FindWorkspaceDirError> {

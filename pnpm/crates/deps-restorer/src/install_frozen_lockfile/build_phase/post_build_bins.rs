@@ -26,6 +26,29 @@ use std::{
 #[cfg(all(test, unix))]
 mod tests;
 
+/// The names the importer's direct dependencies are linked under. The
+/// hoisted linker places a tool at its alias.
+pub(super) fn importer_direct_names(
+    inputs: &BuildPhaseInputs<'_>,
+    importer_snapshot: &pnpm_lockfile::ProjectSnapshot,
+) -> Vec<String> {
+    let names = crate::direct_dep_names_for_importer(
+        importer_snapshot,
+        super::importer_bin_groups(inputs).iter().copied(),
+        inputs.skipped,
+        false,
+    );
+    if !inputs.directories.is_hoisted {
+        return names;
+    }
+    names
+        .iter()
+        .map(String::as_str)
+        .map(crate::link_name_alias)
+        .map(str::to_owned)
+        .collect()
+}
+
 pub(super) fn link_options(
     options: &LinkBinsOptions,
     mutated_slots: bool,

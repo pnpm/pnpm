@@ -88,8 +88,8 @@ enum ActualOutcome {
 #[test]
 fn pin_decision_matrix() {
     let fixture: Fixture =
-        serde_json::from_str(include_str!("../../../../../../../fixtures/pin-decision.json"))
-            .expect("parse shared pin-decision fixture");
+        serde_json::from_str(include_str!("../../../../../config/fixtures/pin-decision.json"))
+            .expect("parse pin-decision fixture");
     assert!(!fixture.cases.is_empty());
 
     for case in &fixture.cases {

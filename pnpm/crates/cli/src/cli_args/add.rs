@@ -99,6 +99,12 @@ pub struct AddDependencyOptions {
     /// Install crate: packages as Cargo build dependencies.
     #[clap(long = "save-build")]
     save_build: bool,
+    /// Add the packages to devDependencies as tools, which link only their commands into the project.
+    #[clap(
+        long = "save-tool",
+        conflicts_with_all = ["save_prod", "save_optional", "save_build", "save_peer"],
+    )]
+    save_tool: bool,
     /// Using --save-peer will add one or more packages to peerDependencies and install them as dev dependencies
     #[clap(long, overrides_with = "no_save_peer")]
     save_peer: bool,
@@ -127,10 +133,32 @@ impl AddDependencyOptions {
         self.save_build
     }
 
+    pub(crate) fn save_tool(&self) -> bool {
+        self.save_tool
+    }
+
+    /// The groups an add with these options saves to, and installs
+    /// `included`.
+    pub(crate) fn add_groups(
+        &self,
+        included: Vec<DependencyGroup>,
+        save_types: bool,
+    ) -> execution::AddGroups<Vec<DependencyGroup>> {
+        execution::AddGroups {
+            save_target: self.save_target(),
+            included: Some(included),
+            save_types,
+            save_tool: self.save_tool,
+        }
+    }
+
     /// `--save-peer` / `--no-save-peer` layered over the `savePeer` setting.
+    /// A tool is only a development dependency, so `--save-tool` ignores the
+    /// setting.
     fn with_save_peer_setting(self, save_peer: bool) -> Self {
         Self {
-            save_peer: resolve_bool_override(self.save_peer, self.no_save_peer, save_peer),
+            save_peer: !self.save_tool
+                && resolve_bool_override(self.save_peer, self.no_save_peer, save_peer),
             ..self
         }
     }
@@ -142,10 +170,11 @@ impl AddDependencyOptions {
             save_dev,
             save_optional,
             save_build,
+            save_tool,
             save_peer,
             no_save_peer: _,
         } = self;
-        save_prod || (!save_dev && !save_optional && !save_build && !save_peer)
+        save_prod || (!save_dev && !save_optional && !save_build && !save_tool && !save_peer)
     }
 
     /// Whether to add entry to `"devDependencies"`.
@@ -155,10 +184,11 @@ impl AddDependencyOptions {
             save_dev,
             save_optional,
             save_build,
+            save_tool,
             save_peer,
             no_save_peer: _,
         } = self;
-        save_dev || (!save_prod && !save_optional && !save_build && save_peer)
+        save_dev || save_tool || (!save_prod && !save_optional && !save_build && save_peer)
     }
 
     /// Whether to add entry to `"optionalDependencies"`.
@@ -223,12 +253,13 @@ impl AddDependencyOptions {
             save_dev,
             save_optional,
             save_build,
+            save_tool,
             save_peer,
             no_save_peer: _,
         } = self;
-        (save_prod || save_dev || save_optional || save_build || save_peer).then(|| {
-            self.dependency_groups().collect()
-        })
+        (save_prod || save_dev || save_optional || save_build || save_tool || save_peer).then(
+            || self.dependency_groups().collect(),
+        )
     }
 }
 

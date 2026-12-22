@@ -653,7 +653,10 @@ export interface DependentsOptions {
   includeDependencies?: boolean
   /** Follow `devDependencies` edges. Defaults to `true`. */
   includeDevDependencies?: boolean
-  /** Follow `optionalDependencies` edges. Defaults to `true`. */
+  /**
+   * Follow `optionalDependencies` edges. A project's own
+   * `optionalDependencies` also need `includeDependencies`. Defaults to `true`.
+   */
   includeOptionalDependencies?: boolean
   /** Registry routes, used to reconstruct tarball URLs. */
   registries?: Record<string, string>

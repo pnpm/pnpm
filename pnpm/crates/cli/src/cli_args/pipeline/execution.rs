@@ -336,7 +336,7 @@ fn execute_task_scripts(options: &RunTaskOptions<'_, '_>) -> miette::Result<Task
                 &mut captured_bytes,
                 &root_str,
                 selected,
-                options.config.enable_pre_post_scripts,
+                options.config.runs_pre_post_scripts(),
             );
         }
         let exit = exit?.status;

@@ -7,7 +7,10 @@
 //! [`PlatformAssetResolution`] entries
 //! the lockfile records.
 
-use std::sync::Arc;
+use std::{
+    path::Path,
+    sync::Arc,
+};
 
 use derive_more::{
     Display,
@@ -17,7 +20,7 @@ use miette::Diagnostic;
 use pnpm_crypto_shasums_file::{
     FetchShasumsFileError,
     ShasumsFileItem,
-    fetch_shasums_file,
+    fetch_shasums_file_cached_with_retry,
 };
 use pnpm_lockfile::{
     BinaryArchive,
@@ -27,7 +30,10 @@ use pnpm_lockfile::{
     PlatformAssetResolution,
     PlatformAssetTarget,
 };
-use pnpm_network::ThrottledClient;
+use pnpm_network::{
+    RetryOpts,
+    ThrottledClient,
+};
 use ssri::Integrity;
 
 #[derive(Debug, Display, Error, Diagnostic)]
@@ -46,15 +52,22 @@ pub enum ReadBunAssetsError {
 }
 
 /// Fetch and decode the Bun-release SHASUMS file for `version`.
+///
+/// The file is kept under `cache_dir` when one is given, and a failed
+/// download is retried under `retry_opts`.
 pub async fn read_bun_assets(
     http_client: &ThrottledClient,
     mirror: Option<&str>,
+    cache_dir: Option<&Path>,
+    retry_opts: RetryOpts,
     version: &str,
 ) -> Result<Vec<PlatformAssetResolution>, ReadBunAssetsError> {
     let release = release_base(mirror, version);
     let integrities_url = format!("{release}/SHASUMS256.txt");
-    let items = fetch_shasums_file(http_client, &integrities_url).await
-        .map_err(ReadBunAssetsError::FetchShasumsFile)?;
+    let items =
+        fetch_shasums_file_cached_with_retry(http_client, &integrities_url, cache_dir, retry_opts)
+            .await
+            .map_err(ReadBunAssetsError::FetchShasumsFile)?;
 
     let mut variants = Vec::new();
     for item in items {
@@ -119,7 +132,7 @@ struct BunAssetName {
     musl: bool,
 }
 
-/// Match upstream's `^bun-([^-.]+)-([^-.]+)(-musl)?\.zip$` regex.
+/// Match Bun's `^bun-([^-.]+)-([^-.]+)(-musl)?\.zip$` release asset regex.
 fn parse_asset_name(file_name: &str) -> Option<BunAssetName> {
     let stem = file_name.strip_suffix(".zip")?;
     let body = stem.strip_prefix("bun-")?;

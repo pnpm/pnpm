@@ -22,23 +22,8 @@ pub use cas_manifest::{
 };
 pub use download::*;
 pub use error::*;
-pub use extract::{
-    ArchiveLimit,
-    ArchiveLinks,
-    DEFAULT_MAX_TARBALL_UNPACKED_SIZE,
-    MAX_PUBLICATION_ARCHIVE_ENTRIES,
-    MAX_PUBLICATION_MANIFEST_BYTES,
-    MAX_PUBLICATION_PATH_BYTES,
-    PublicationArchive,
-    PublicationArchiveError,
-    TarInspection,
-    TarLimits,
-    inspect_tar,
-    read_buffered_tar_entry,
-    read_publication_archive,
-    tar_requires_build,
-};
 pub(crate) use extract::{
+    ArchiveFormat,
     PLACEHOLDER_PACKAGE_JSON,
     STREAM_ENTRY_BUFFER_MAX,
     STREAM_EXTRACT_COMPRESSED_THRESHOLD,
@@ -51,11 +36,31 @@ pub(crate) use extract::{
     checked_now,
     clean_archive_entry_path,
     decompress_gzip,
+    detect_archive_format,
     extract_archive_bytes,
     extract_resource_stream,
     is_eager_decode_limit_exceeded,
     oversized_manifest_error,
     tar_entry_payload,
+};
+pub use extract::{
+    ArchiveLimit,
+    ArchiveLinks,
+    DEFAULT_MAX_TARBALL_UNPACKED_SIZE,
+    GzipMembers,
+    MAX_PUBLICATION_ARCHIVE_ENTRIES,
+    MAX_PUBLICATION_MANIFEST_BYTES,
+    MAX_PUBLICATION_PATH_BYTES,
+    PublicationArchive,
+    PublicationArchiveError,
+    TarInspection,
+    TarLimits,
+    gzip_tar_reader,
+    inspect_tar,
+    read_buffered_tar_entry,
+    read_publication_archive,
+    read_publication_archive_then,
+    tar_requires_build,
 };
 pub use fetch_for_resolution::{
     FetchTarballForResolution,
@@ -496,7 +501,7 @@ impl<'a> IngestTarballToStore<'a> {
     pub async fn fetch_and_extract<Reporter: self::Reporter>(
         &self,
     ) -> Result<FetchedTarball, TarballError> {
-        self.ingestion(false).fetch::<Reporter>(true).await
+        self.ingestion(false).fetch_indexing_computed::<Reporter>().await
     }
 
     /// Ingest the local tarball at `path` in a single read, returning its

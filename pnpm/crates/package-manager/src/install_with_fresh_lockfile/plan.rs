@@ -127,13 +127,8 @@ fn verified_fresh_layout<'l>(
     (VirtualStoreLayout, Option<pnpm_deps_restorer::DirCloneCache<'l>>),
     InstallWithFreshLockfileError,
 > {
-    let (layout, dir_clone_cache) = lay_out_slots(
-        install,
-        lockfiles.initial,
-        allow_build_policy,
-        engine_name,
-        deferred_engine_name,
-    );
+    let (layout, dir_clone_cache) =
+        lay_out_slots(install, lockfiles, allow_build_policy, engine_name, deferred_engine_name);
     pnpm_deps_restorer::validate_virtual_store_slot_containment(
         lockfiles.initial.snapshots.as_ref(),
         &layout,
@@ -143,23 +138,29 @@ fn verified_fresh_layout<'l>(
 }
 /// Build the slot layout and the directory-clone cache over the lockfile
 /// the selected importers materialize.
+///
+/// A project-local layout places the snapshots of every importer's tools in
+/// the global virtual store, so it reads the whole lockfile: the package
+/// map of a filtered install, which covers the projects the filter left
+/// out, then names the slots this install wrote.
 pub(super) fn lay_out_slots<'l>(
     install: FreshInputs<'l>,
-    initial: &'l Lockfile,
+    lockfiles: PlanLockfiles<'l>,
     allow_build_policy: &'l AllowBuildPolicy,
     engine_name: Option<String>,
     deferred_engine_name: Option<&pnpm_deps_restorer::materialization_plan::DeferredEngineName>,
 ) -> (VirtualStoreLayout, Option<pnpm_deps_restorer::DirCloneCache<'l>>) {
     let phase_start = std::time::Instant::now();
-    let layout = VirtualStoreLayout::new(
-        install.drivers.config,
-        install.drivers.config.enable_global_virtual_store
-            .then_some(engine_name.as_deref())
-            .flatten(),
-        initial.snapshots.as_ref(),
-        initial.packages.as_ref(),
+    let initial = lockfiles.initial;
+    let config = install.drivers.config;
+    let placed = if config.enable_global_virtual_store { initial } else { lockfiles.built };
+    let layout = VirtualStoreLayout::for_architectures(
+        config,
+        config.enable_global_virtual_store.then_some(engine_name.as_deref()).flatten(),
+        pnpm_deps_restorer::LockfileGraph::of(placed),
         Some(allow_build_policy),
         Some(install.projects.lockfile_dir),
+        install.projects.supported_architectures,
     );
     let dir_clone_cache = pnpm_deps_restorer::DirCloneCache::build(
         install.drivers.config,
@@ -169,6 +170,7 @@ pub(super) fn lay_out_slots<'l>(
         initial.packages.as_ref(),
         Some(allow_build_policy),
         Some(install.projects.lockfile_dir),
+        install.projects.supported_architectures,
     );
     log_layout_phase(install.drivers.config, phase_start);
     (layout, dir_clone_cache)

@@ -257,7 +257,7 @@ fn normalized_segments(slash_path: &str, min_len: usize) -> Option<Vec<&str>> {
 }
 
 pub(super) fn extract_spec_local_path(spec: &str) -> Option<&str> {
-    let (unwrapped, was_pkg_prefixed) = unwrap_npm_spec_layers(spec)?;
+    let (unwrapped, was_pkg_prefixed) = unwrap_package_name_layer(spec)?;
     let spec = match unwrap_workspace_spec_layer(unwrapped) {
         WorkspaceUnwrap::DirectPath(path) => return Some(path),
         WorkspaceUnwrap::Inner(inner) => inner,
@@ -265,11 +265,10 @@ pub(super) fn extract_spec_local_path(spec: &str) -> Option<&str> {
     extract_prefixed_or_bare_local_path(spec, was_pkg_prefixed)
 }
 
-fn unwrap_npm_spec_layers(mut spec: &str) -> Option<(&str, bool)> {
-    for _ in 0..8 {
-        let Some(rest) = strip_case_prefix(spec, "npm:") else { break };
-        let idx = rest.rfind('@').filter(|idx| *idx >= 1)?;
-        spec = &rest[idx + 1..];
+/// `None` for an `npm:` alias, which no resolver resolves to a local path.
+fn unwrap_package_name_layer(spec: &str) -> Option<(&str, bool)> {
+    if strip_case_prefix(spec, "npm:").is_some() {
+        return None;
     }
     if let Some(inner) = strip_package_name_from_local_spec(spec) {
         return Some((inner, true));

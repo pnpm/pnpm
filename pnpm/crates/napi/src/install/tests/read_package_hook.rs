@@ -61,10 +61,6 @@ impl PnpmfileHooks for RecordingReadPackageHook {
         Ok(ctx)
     }
 
-    async fn filter_log(&self, _: Value, _: HookContext) -> bool {
-        true
-    }
-
     async fn has_read_package(&self) -> Result<bool, HookError> {
         Ok(true)
     }

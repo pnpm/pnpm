@@ -6,6 +6,7 @@ use super::{
     DistView,
     OwnedView,
     PackumentProcessing,
+    PackumentSource,
     RenderInput,
     RenderedPackument,
     Representation,
@@ -74,21 +75,21 @@ fn render_cached(
     state: &AppState,
     representation: Representation,
 ) -> Result<Arc<RenderedPackument>, super::RegistryError> {
-    let input = render_input(name, bytes, tarball_base, view, representation);
+    let input = render_input(name, bytes.into(), tarball_base, view, representation);
     let key = input_key(&input, &state.inner.packuments)?;
     render_miss(&input, key, state)
 }
 
 fn render_input(
     name: &CanonicalPackageName,
-    bytes: Bytes,
+    source: PackumentSource,
     tarball_base: &str,
     view: DistView<'_>,
     representation: Representation,
 ) -> RenderInput {
     RenderInput {
         name: name.clone(),
-        bytes,
+        source,
         tarball_base: tarball_base.to_string(),
         view: OwnedView {
             revision_registry: view.revision_registry.map(str::to_string),
@@ -197,7 +198,7 @@ async fn large_packument_render_leaves_the_request_thread_available() {
     let bytes = serde_json::to_vec(&doc).unwrap();
     let input = render_input(
         &name,
-        bytes.clone().into(),
+        Bytes::from(bytes.clone()).into(),
         "https://registry.example",
         view(),
         Representation::Full,
@@ -221,9 +222,16 @@ async fn large_packument_render_leaves_the_request_thread_available() {
     let cold = started.elapsed();
     assert!(yields > 1, "render monopolized the request thread");
     let started = Instant::now();
-    render(&name, bytes.into(), "https://registry.example", view(), &state, Representation::Full)
-        .await
-        .unwrap();
+    render(
+        &name,
+        Bytes::from(bytes).into(),
+        "https://registry.example",
+        view(),
+        &state,
+        Representation::Full,
+    )
+    .await
+    .unwrap();
     eprintln!(
         "16 MiB packument: cold {cold:?}, warm {:?}, async yields {yields}",
         started.elapsed(),
@@ -276,8 +284,15 @@ async fn expired_abbreviated_bytes_are_rendered_again() {
         rendered_at: now - jiff::SignedDuration::from_mins(2),
         expires: Some(now - jiff::SignedDuration::from_mins(1)),
     });
-    let key = cache_key(&name, &document(), base, view(), representation, &state.inner.packuments)
-        .unwrap();
+    let key = cache_key(
+        &name,
+        &Bytes::from(document()).into(),
+        base,
+        view(),
+        representation,
+        &state.inner.packuments,
+    )
+    .unwrap();
     state.inner.packuments.cache
         .lock()
         .unwrap()
@@ -311,9 +326,16 @@ async fn measure_large_packument_rendering() {
     {
         let mut uncached = Vec::new();
         let mut cached = Vec::new();
-        render(&name, bytes.clone(), "https://registry.example", view(), &state, representation)
-            .await
-            .unwrap();
+        render(
+            &name,
+            bytes.clone().into(),
+            "https://registry.example",
+            view(),
+            &state,
+            representation,
+        )
+        .await
+        .unwrap();
         for _ in 0..3 {
             let start = Instant::now();
             let rendered = render_document(
@@ -330,7 +352,7 @@ async fn measure_large_packument_rendering() {
             drop(rendered);
             let fresh = Bytes::copy_from_slice(&bytes);
             let start = Instant::now();
-            render(&name, fresh, "https://registry.example", view(), &state, representation)
+            render(&name, fresh.into(), "https://registry.example", view(), &state, representation)
                 .await
                 .unwrap();
             cached.push(start.elapsed());
@@ -384,9 +406,16 @@ async fn concurrent_misses_share_one_rendered_document() {
             let name =
                 CanonicalPackageName::parse("example-widget", pnpr_package_name::Ecosystem::Npm)
                     .unwrap();
-            render(&name, bytes, "https://registry.example", view(), &state, Representation::Full)
-                .await
-                .unwrap()
+            render(
+                &name,
+                bytes.into(),
+                "https://registry.example",
+                view(),
+                &state,
+                Representation::Full,
+            )
+            .await
+            .unwrap()
         }));
     }
     let first = requests.remove(0).await.unwrap();
@@ -405,7 +434,7 @@ async fn warm_documents_do_not_wait_for_render_workers() {
         CanonicalPackageName::parse("example-widget", pnpr_package_name::Ecosystem::Npm).unwrap();
     let first = render(
         &name,
-        document().into(),
+        Bytes::from(document()).into(),
         "https://registry.example",
         view(),
         &state,
@@ -428,7 +457,7 @@ async fn warm_documents_do_not_wait_for_render_workers() {
     started_rx.await.unwrap();
     let response = render(
         &name,
-        document().into(),
+        Bytes::from(document()).into(),
         "https://registry.example",
         view(),
         &state,
@@ -494,4 +523,29 @@ async fn hosted_revisions_are_isolated_from_upstream_cached_responses() {
         render_cached(&name, document().into(), base, view(), &state, Representation::Full)
             .unwrap();
     assert!(Arc::ptr_eq(&upstream, &repeated));
+}
+
+#[test]
+fn hosted_generations_key_the_cache_without_the_source_bytes() {
+    let tmp = TempDir::new().unwrap();
+    let state = state(&tmp);
+    let name =
+        CanonicalPackageName::parse("example-widget", pnpr_package_name::Ecosystem::Npm).unwrap();
+    let hosted = DistView { hosted: true, ..view() };
+    let at = |value, bytes: Vec<u8>| {
+        let generation = pnpr_storage::database::Generation { namespace: String::new(), value };
+        let source = PackumentSource { bytes: bytes.into(), generation: Some(generation) };
+        let input =
+            render_input(&name, source, "https://registry.example", hosted, Representation::Full);
+        let key = input_key(&input, &state.inner.packuments).unwrap();
+        render_miss(&input, key, &state).unwrap()
+    };
+    let first = at(1, document());
+    let mut changed: Value = serde_json::from_slice(&document()).unwrap();
+    changed["versions"]["1.0.0"]["deprecated"] = "use another version".into();
+    let changed = serde_json::to_vec(&changed).unwrap();
+    let same_generation = at(1, changed.clone());
+    assert!(Arc::ptr_eq(&first, &same_generation));
+    let next_generation = at(2, changed);
+    assert_ne!(first.etag, next_generation.etag);
 }

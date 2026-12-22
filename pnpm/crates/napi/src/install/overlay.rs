@@ -6,15 +6,16 @@ use super::{
     InstallOptions,
     IpAddr,
     NetworkConfigInput,
+    NoProxyOverlay,
     NoProxySetting,
     NodeApiProject,
     PackageExtensionInput,
     PackageManifest,
     PathBuf,
-    ProxyConfig,
     ProxyConfigInput,
+    ProxyOverlay,
     ThrottledClient,
-    TlsConfig,
+    TlsOverlay,
     invalid_option_error,
     to_napi_error,
     unsupported_option_error,
@@ -194,8 +195,8 @@ pub(crate) fn shared_network_overlay(
     proxy_config: Option<&ProxyConfigInput>,
     network_config: Option<&NetworkConfigInput>,
 ) -> napi::Result<ConfigOverlay> {
-    let proxy = proxy_config.map(|input| build_proxy_config(operation, input)).transpose()?;
-    let tls = network_config.map(|input| build_tls_config(operation, input)).transpose()?;
+    let proxy = proxy_config.map(|input| build_proxy_overlay(operation, input)).transpose()?;
+    let tls = network_config.map(|input| build_tls_overlay(operation, input)).transpose()?;
     let Some(config) = network_config else {
         return Ok(ConfigOverlay { proxy, ..ConfigOverlay::default() });
     };
@@ -274,15 +275,15 @@ fn package_extension(input: &PackageExtensionInput) -> pnpm_config::PackageExten
     }
 }
 
-fn build_proxy_config(operation: &str, input: &ProxyConfigInput) -> napi::Result<ProxyConfig> {
-    Ok(ProxyConfig {
+fn build_proxy_overlay(operation: &str, input: &ProxyConfigInput) -> napi::Result<ProxyOverlay> {
+    Ok(ProxyOverlay {
         https_proxy: input.https_proxy.clone(),
         http_proxy: input.http_proxy.clone(),
         no_proxy: input.no_proxy
             .as_ref()
             .map(|value| parse_no_proxy(operation, value))
             .transpose()?
-            .flatten(),
+            .map(|setting| setting.map_or(NoProxyOverlay::Clear, NoProxyOverlay::Set)),
     })
 }
 
@@ -305,13 +306,12 @@ fn parse_no_proxy(
     }
 }
 
-fn build_tls_config(operation: &str, input: &NetworkConfigInput) -> napi::Result<TlsConfig> {
-    Ok(TlsConfig {
+fn build_tls_overlay(operation: &str, input: &NetworkConfigInput) -> napi::Result<TlsOverlay> {
+    Ok(TlsOverlay {
         ca: input.ca
             .as_ref()
             .map(|value| parse_string_list(operation, value))
-            .transpose()?
-            .unwrap_or_default(),
+            .transpose()?,
         cert: input.cert
             .as_ref()
             .map(|value| parse_single_string(operation, value))

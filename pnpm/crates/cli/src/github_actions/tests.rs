@@ -1,4 +1,5 @@
 use super::{
+    action_matcher,
     opted_in,
     release_age,
     selects_actions_only,
@@ -85,4 +86,50 @@ fn an_age_past_the_earliest_timestamp_holds_back_every_version() {
     let config = Config { minimum_release_age: Some(u64::MAX), ..Config::new() };
     let policy = release_age(&config).expect("derive the policy").expect("minimumReleaseAge is on");
     assert_eq!(policy.published_by, jiff::Timestamp::MIN);
+}
+
+#[test]
+fn update_ignore_deps_hold_back_matching_actions() {
+    let mut config = Config::new();
+    config.update_config.ignore_dependencies =
+        Some(strings(&["actions/checkout", "actions/cache", "owner/*", "react*", "*"]));
+
+    let every_action = action_matcher(&[], &config).expect("an ignore list builds a matcher");
+    for ignored in ["actions/checkout", "actions/cache", "actions/cache/save", "owner/repo"] {
+        assert!(!every_action.matches(ignored), "{ignored} should be ignored");
+    }
+    assert!(every_action.matches("actions/setup-node"));
+    assert!(every_action.matches("reactivecircus/android-emulator-runner"));
+
+    let selected =
+        action_matcher(&strings(&["actions/*"]), &config).expect("selectors build a matcher");
+    assert!(!selected.matches("actions/checkout"));
+    assert!(selected.matches("actions/setup-node"));
+}
+
+#[test]
+fn update_ignore_deps_exceptions_keep_their_actions() {
+    let mut config = Config::new();
+    config.update_config.ignore_dependencies = Some(strings(&["actions/*", "!actions/checkout"]));
+
+    let every_action = action_matcher(&[], &config).expect("an ignore list builds a matcher");
+    assert!(every_action.matches("actions/checkout"));
+    assert!(!every_action.matches("actions/cache"));
+    assert!(every_action.matches("owner/repo"));
+
+    let named = action_matcher(&strings(&["actions/checkout"]), &config)
+        .expect("selectors build a matcher");
+    assert!(named.matches("actions/checkout"));
+}
+
+#[test]
+fn package_only_ignore_deps_leave_actions_alone() {
+    let mut config = Config::new();
+    config.update_config.ignore_dependencies = Some(strings(&["*", "!actions/checkout"]));
+    assert!(action_matcher(&[], &config).is_none());
+}
+
+#[test]
+fn no_selectors_and_no_ignore_deps_match_every_action() {
+    assert!(action_matcher(&[], &Config::new()).is_none());
 }

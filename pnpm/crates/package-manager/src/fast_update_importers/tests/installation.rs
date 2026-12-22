@@ -51,6 +51,84 @@ fn drops_a_dependency_the_manifest_no_longer_declares() {
         "the dropped package goes with its subtree, and shared entries stay",
     );
 }
+
+#[test]
+fn drops_multiple_scoped_and_unscoped_specifiers_while_retaining_declared_ones() {
+    let lockfile = parsed_lockfile(
+        r"
+lockfileVersion: '9.0'
+importers:
+  .:
+    specifiers:
+      keep-a: ^1.0.0
+      '@scope/keep-b': ^1.0.0
+      drop-c: ^1.0.0
+      '@scope/drop-d': ^1.0.0
+      drop-opt: ^1.0.0
+      orphan-spec: ^1.0.0
+    dependencies:
+      keep-a:
+        specifier: ^1.0.0
+        version: 1.0.0
+      drop-c:
+        specifier: ^1.0.0
+        version: 1.0.0
+    devDependencies:
+      '@scope/keep-b':
+        specifier: ^1.0.0
+        version: 1.0.0
+      '@scope/drop-d':
+        specifier: ^1.0.0
+        version: 1.0.0
+    optionalDependencies:
+      drop-opt:
+        specifier: ^1.0.0
+        version: 1.0.0
+packages:
+  keep-a@1.0.0:
+    resolution:
+      integrity: sha512-keep-a
+  '@scope/keep-b@1.0.0':
+    resolution:
+      integrity: sha512-keep-b
+  drop-c@1.0.0:
+    resolution:
+      integrity: sha512-drop-c
+  '@scope/drop-d@1.0.0':
+    resolution:
+      integrity: sha512-drop-d
+  drop-opt@1.0.0:
+    resolution:
+      integrity: sha512-drop-opt
+snapshots:
+  keep-a@1.0.0: {}
+  '@scope/keep-b@1.0.0': {}
+  drop-c@1.0.0: {}
+  '@scope/drop-d@1.0.0': {}
+  drop-opt@1.0.0: {}
+",
+    );
+    let manifest = manifest_from(json!({
+        "dependencies": { "keep-a": "^1.0.0" },
+        "devDependencies": { "@scope/keep-b": "^1.0.0" },
+    }));
+
+    let updated = try_fast_update_importers(&lockfile, &[(".".to_string(), &manifest)])
+        .expect("removing scoped and unscoped dependencies needs no resolution");
+
+    let mut specifiers: Vec<_> = updated.importers["."].specifiers
+        .as_ref()
+        .expect("specifiers")
+        .keys()
+        .cloned()
+        .collect();
+    specifiers.sort();
+    assert_eq!(
+        specifiers,
+        vec!["@scope/keep-b".to_string(), "keep-a".to_string(), "orphan-spec".to_string(),],
+    );
+    assert!(updated.importers["."].optional_dependencies.is_none());
+}
 #[test]
 fn rejects_dropping_a_dependency_when_a_surviving_suffix_is_hashed() {
     let manifest = manifest_from(json!({ "dependencies": { "baz": "^4.0.0" } }));

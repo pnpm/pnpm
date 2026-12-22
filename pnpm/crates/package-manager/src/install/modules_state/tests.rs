@@ -73,7 +73,7 @@ fn tree_intact_with_config(
         },
         ..ModulesLayout::default()
     };
-    frozen_tree_intact(lockfile, &modules, config, root, node_linker)
+    frozen_tree_intact(lockfile, &modules, config, root, node_linker, None)
 }
 
 fn record_hoisted_locations(root: &Path, locations: &[(&str, &[&str])]) {
@@ -219,7 +219,8 @@ fn skipped_hoisted_packages_do_not_require_placements() {
         &modules,
         &config,
         dir.path(),
-        NodeLinker::Hoisted
+        NodeLinker::Hoisted,
+        None,
     ));
 }
 

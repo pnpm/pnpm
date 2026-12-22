@@ -22,34 +22,23 @@ use command_extra::CommandExtra;
 use crate::_utils;
 
 use std::{
-    cell::{
-        Cell,
-        RefCell,
-    },
     collections::{
         BTreeMap,
         HashMap,
     },
-    ffi::{
-        OsStr,
-        OsString,
-    },
+    ffi::OsStr,
     fs,
     path::{
         Path,
         PathBuf,
     },
-    process::{
-        Command,
-        Output,
-    },
+    process::Output,
     time::{
         Duration,
         SystemTime,
     },
 };
 
-use indexmap::IndexMap;
 use pnpm_lockfile::{
     PackageKey,
     ProjectSnapshot,
@@ -65,32 +54,6 @@ use serde_json::{
     Value,
     json,
 };
-
-#[derive(Debug, Clone)]
-enum Driver {
-    V12,
-    V11(OsString),
-    Mixed { bundle: OsString, next_v11: Cell<bool> },
-}
-
-thread_local! {
-    static CURRENT_DRIVER: RefCell<Driver> = const { RefCell::new(Driver::V12) };
-}
-
-fn run_across_drivers(layout: Layout, scenario: fn(Layout)) {
-    CURRENT_DRIVER.with(|driver| *driver.borrow_mut() = Driver::V12);
-    scenario(layout);
-    if let Some(bundle) = read_v11_bundle_path() {
-        CURRENT_DRIVER.with(|driver| *driver.borrow_mut() = Driver::V11(bundle.clone()));
-        scenario(layout);
-        if layout.shared_lockfile {
-            CURRENT_DRIVER.with(|driver| {
-                *driver.borrow_mut() = Driver::Mixed { bundle, next_v11: Cell::new(false) }
-            });
-            scenario(layout);
-        }
-    }
-}
 
 #[derive(Debug, Clone, Copy)]
 struct Layout {
@@ -128,18 +91,11 @@ enum AllowedRefusal {
 }
 
 struct Scenario {
-    driver: Driver,
     fixture: WorkspaceFixture,
     layout: Layout,
     oracle_runs: usize,
-    /// A project depends on a local tarball or directory.
-    local_file_dependency: bool,
     /// A project depends on a local directory that is no workspace project.
     local_directory_dependency: bool,
-    /// A filtered install left a workspace project uninstalled that a selected
-    /// project holds an injected copy of. v11's run gate still requires that
-    /// project's modules directory.
-    uninstalled_injected_project: bool,
 }
 
 /// What an install leaves behind that a user can observe: where every
@@ -177,19 +133,10 @@ impl Scenario {
     /// A workspace whose `c` depends on its sibling `a`, so a selection reaches
     /// a project it did not name, and whose `b` has a dev dependency.
     fn new(layout: Layout) -> Self {
-        let driver = CURRENT_DRIVER.with(|driver| driver.borrow().clone());
         let fixture = WorkspaceFixture::with_lockfile_verification();
         fixture.append_workspace_yaml(&layout.workspace_yaml());
         fixture.write_root_manifest("root", ManifestDeps::default());
-        let scenario = Self {
-            driver,
-            fixture,
-            layout,
-            oracle_runs: 0,
-            local_file_dependency: false,
-            local_directory_dependency: false,
-            uninstalled_injected_project: false,
-        };
+        let scenario = Self { fixture, layout, oracle_runs: 0, local_directory_dependency: false };
         scenario.set_dependencies("a", &json!({ "@pnpm.e2e/foo": "100.0.0" }));
         scenario.write_manifest(
             "b",
@@ -202,25 +149,12 @@ impl Scenario {
         scenario
     }
 
-    fn command_at_with<Args, Arg>(
-        &self,
-        v11_bundle: Option<&OsStr>,
-        cwd: &Path,
-        args: Args,
-    ) -> Output
-    where
-        Args: IntoIterator<Item = Arg>,
-        Arg: AsRef<OsStr>,
-    {
-        pnpm_at(&self.fixture, v11_bundle, cwd, args)
-    }
-
     fn command_at<Args, Arg>(&self, cwd: &Path, args: Args) -> Output
     where
         Args: IntoIterator<Item = Arg>,
         Arg: AsRef<OsStr>,
     {
-        driver_command_at(&self.driver, &self.fixture, cwd, args)
+        pnpm_at(&self.fixture, cwd, args)
     }
 
     fn workspace(&self) -> &Path {
@@ -278,34 +212,17 @@ impl Scenario {
         fs::write(&path, format!("{}\n", lines.join("\n"))).expect("write pnpm-workspace.yaml");
     }
 
-    /// Whether the CLI that runs the next `pnpm install` offers its fast path
-    /// in this layout.
+    /// Whether `pnpm install` offers its fast path in this layout.
     ///
     /// A dedicated lockfile records an injected package's dependencies in its
-    /// `file:` snapshot, which the install fast path does not compare, so both
-    /// CLIs refuse it (pnpm/tasks#145). With a shared lockfile, v11 also
-    /// refuses the install fast path to refresh injected copies (pnpm/pnpm#15679).
-    /// v11 refuses it over any local file dependency, unchanged or not, and
-    /// both CLIs over a local directory dependency.
+    /// `file:` snapshot, which the install fast path does not compare, so it
+    /// refuses it (pnpm/tasks#145). It also refuses over a local directory
+    /// dependency.
     fn offers_next_install_fast_path(&self) -> bool {
         if self.local_directory_dependency {
             return false;
         }
-        if self.local_file_dependency && self.next_is_v11() {
-            return false;
-        }
-        if !self.layout.inject_workspace_packages {
-            return true;
-        }
-        self.layout.shared_lockfile && !self.next_is_v11()
-    }
-
-    fn next_is_v11(&self) -> bool {
-        match &self.driver {
-            Driver::V12 => false,
-            Driver::V11(_) => true,
-            Driver::Mixed { next_v11, .. } => next_v11.get(),
-        }
+        !self.layout.inject_workspace_packages || self.layout.shared_lockfile
     }
 
     /// Runs `pnpm install` with `args` and tells whether it took the fast
@@ -334,44 +251,11 @@ impl Scenario {
             let stderr = String::from_utf8_lossy(&output.stderr);
             assert!(
                 !stderr.contains("left node_modules out of date"),
-                "{:?} ({:?}): the install the gate spawned for {selection:?} did not converge:\n{stderr}",
+                "{:?}: the install the gate spawned for {selection:?} did not converge:\n{stderr}",
                 self.layout,
-                self.driver,
             );
             output.status.success()
         };
-        if action == "error"
-            && let Driver::Mixed { bundle, next_v11 } = &self.driver
-        {
-            let first_v11 = next_v11.get();
-            next_v11.set(!first_v11);
-            let first_out = self.command_at_with(
-                first_v11.then_some(bundle.as_os_str()),
-                self.workspace(),
-                &args,
-            );
-            let first_err = String::from_utf8_lossy(&first_out.stderr).into_owned();
-            let first_std = String::from_utf8_lossy(&first_out.stdout).into_owned();
-            let first = check_output(first_out);
-            let second_out = self.command_at_with(
-                (!first_v11).then_some(bundle.as_os_str()),
-                self.workspace(),
-                &args,
-            );
-            let second_err = String::from_utf8_lossy(&second_out.stderr).into_owned();
-            let second_std = String::from_utf8_lossy(&second_out.stdout).into_owned();
-            let second = check_output(second_out);
-            if self.uninstalled_injected_project {
-                // The CLIs disagree here; the oracle holds v12's verdict.
-                return if first_v11 { second } else { first };
-            }
-            assert_eq!(
-                first, second,
-                "{:?}: v11 and v12 run gates disagreed for {selection:?} (first_v11={first_v11})\nfirst stdout: {first_std}\nfirst stderr: {first_err}\nsecond stdout: {second_std}\nsecond stderr: {second_err}",
-                self.layout,
-            );
-            return first;
-        }
         check_output(self.command_at(self.workspace(), &args))
     }
 
@@ -380,26 +264,6 @@ impl Scenario {
         let cwd = self.workspace().join(project);
         let args =
             [&*format!("--config.verify-deps-before-run={action}"), "exec", "node", "-e", ""];
-        if action == "error"
-            && let Driver::Mixed { bundle, next_v11 } = &self.driver
-        {
-            let first_v11 = next_v11.get();
-            next_v11.set(!first_v11);
-            let first = self
-                .command_at_with(first_v11.then_some(bundle.as_os_str()), &cwd, args)
-                .status
-                .success();
-            let second = self
-                .command_at_with((!first_v11).then_some(bundle.as_os_str()), &cwd, args)
-                .status
-                .success();
-            assert_eq!(
-                first, second,
-                "{:?}: v11 and v12 run gates disagreed from {project} (first_v11={first_v11})",
-                self.layout,
-            );
-            return first;
-        }
         self.command_at(&cwd, args).status.success()
     }
 
@@ -449,25 +313,8 @@ impl Scenario {
         }
     }
 
-    /// Under the mixed driver, the modules manifests without the records
-    /// pnpm v11 leaves stale: it merges the previous install's
-    /// `hoistedDependencies` into the new ones, so two snapshots can claim one
-    /// alias, and a filtered install empties `injectedDeps`. The hoisted
-    /// aliases are compared, not the snapshots holding them.
     fn modules_manifests(&self) -> BTreeMap<String, pnpm_modules_yaml::Modules> {
-        let mut manifests = workspace_modules_manifests(self.workspace());
-        if !matches!(self.driver, Driver::Mixed { .. }) {
-            return manifests;
-        }
-        for modules in manifests.values_mut() {
-            let aliases = modules.hoisted_dependencies
-                .drain(..)
-                .flat_map(|(_, aliases)| aliases)
-                .collect();
-            modules.hoisted_dependencies = IndexMap::from([(String::new(), aliases)]);
-            modules.injected_deps = None;
-        }
-        manifests
+        workspace_modules_manifests(self.workspace())
     }
 
     /// The entries that record `projects` in the wanted and the current
@@ -550,19 +397,15 @@ impl Scenario {
         let current = actual == expected;
         assert!(
             !passed || current,
-            "{:?} ({:?}): the run gate for {selection:?} let the command run, but a clean install \
+            "{:?}: the run gate for {selection:?} let the command run, but a clean install \
              differs:\n  actual: {actual:#?}\n  expected: {expected:#?}",
             self.layout,
-            self.driver,
         );
-        let v11_holds_injected_project =
-            self.uninstalled_injected_project && matches!(self.driver, Driver::V11(_));
         assert!(
-            passed || !current || allowed == AllowedRefusal::Run || v11_holds_injected_project,
-            "{:?} ({:?}): the run gate for {selection:?} refused, but a clean install changes nothing \
+            passed || !current || allowed == AllowedRefusal::Run,
+            "{:?}: the run gate for {selection:?} refused, but a clean install changes nothing \
              for it",
             self.layout,
-            self.driver,
         );
     }
 
@@ -574,17 +417,13 @@ impl Scenario {
         self.assert_initial_install(&before, oracle, allowed);
         let settled = self.snapshot();
         self.assert_repeat_install(&settled, "repeat install");
-        if matches!(self.driver, Driver::Mixed { .. }) {
-            self.assert_repeat_install(&settled, "cross-CLI repeat install");
-        }
         let frozen = self.command_at(self.workspace(), ["install", "--frozen-lockfile"]);
         assert_success(&frozen);
         assert_eq!(
             self.snapshot(),
             settled,
-            "{:?} ({:?}): a frozen install must accept and preserve the converged snapshot",
+            "{:?}: a frozen install must accept and preserve the converged snapshot",
             self.layout,
-            self.driver,
         );
         if self.layout.shared_lockfile {
             let dedupe = self.command_at(self.workspace(), ["dedupe", "--check"]);
@@ -610,24 +449,22 @@ impl Scenario {
             }
             assert_eq!(
                 after, expected,
-                "{:?} ({:?}): the install fast path modified the snapshot",
-                self.layout, self.driver,
+                "{:?}: the install fast path modified the snapshot",
+                self.layout,
             );
             assert!(!self.install(&["--config.optimistic-repeat-install=false"]));
             assert_eq!(
                 self.snapshot(),
                 expected,
-                "{:?} ({:?}): the install fast path was taken, but a full install changes the tree",
+                "{:?}: the install fast path was taken, but a full install changes the tree",
                 self.layout,
-                self.driver,
             );
         } else if allowed != AllowedRefusal::Install && offered {
             assert_ne!(
                 self.snapshot(),
                 *before,
-                "{:?} ({:?}): the install fast path was refused, but the install changed nothing",
+                "{:?}: the install fast path was refused, but the install changed nothing",
                 self.layout,
-                self.driver,
             );
         }
     }
@@ -638,24 +475,21 @@ impl Scenario {
         let offered = self.offers_next_install_fast_path();
         assert!(
             self.install_takes_fast_path(&[]),
-            "{:?} ({:?}): a {description} must take the fast path",
+            "{:?}: a {description} must take the fast path",
             self.layout,
-            self.driver,
         );
         assert_eq!(
             self.snapshot(),
             *settled,
-            "{:?} ({:?}): a {description} must be byte-identical",
+            "{:?}: a {description} must be byte-identical",
             self.layout,
-            self.driver,
         );
         if offered {
             assert_eq!(
                 workspace_raw_modules_manifests(self.workspace()),
                 raw_modules_before,
-                "{:?} ({:?}): a fast-path {description} must not rewrite .modules.yaml",
+                "{:?}: a fast-path {description} must not rewrite .modules.yaml",
                 self.layout,
-                self.driver,
             );
         }
     }
@@ -679,9 +513,8 @@ impl Scenario {
         for selection in [&["a"][..], &["b"], &["c"], &PROJECTS] {
             assert!(
                 self.exec(selection, "error"),
-                "{:?} ({:?}): the run gate for {selection:?} must pass right after a full install",
+                "{:?}: the run gate for {selection:?} must pass right after a full install",
                 self.layout,
-                self.driver,
             );
         }
     }
@@ -707,37 +540,24 @@ impl Scenario {
             "{:?}: the install the gate spawned for {selection:?} must satisfy the gate",
             self.layout,
         );
-        let repeat_count = if matches!(&self.driver, Driver::Mixed { .. }) { 2 } else { 1 };
-        for _ in 0..repeat_count {
-            let repeat = self.command_at(self.workspace(), exec_args(selection, "install"));
-            assert_success(&repeat);
-            let records = ndjson_records(&repeat);
-            assert!(
-                !records
-                    .iter()
-                    .any(|record| record["name"] == "pnpm:stage"),
-                "{:?} ({:?}): the run gate for {selection:?} must be quiet after the install it spawned",
-                self.layout,
-                self.driver,
-            );
-        }
+        let repeat = self.command_at(self.workspace(), exec_args(selection, "install"));
+        assert_success(&repeat);
+        let records = ndjson_records(&repeat);
+        assert!(
+            !records
+                .iter()
+                .any(|record| record["name"] == "pnpm:stage"),
+            "{:?}: the run gate for {selection:?} must be quiet after the install it spawned",
+            self.layout,
+        );
     }
 }
 
-/// `pnpm` at `cwd`: the v11 bundle when one is given, v12 otherwise.
-fn pnpm_at<Args, Arg>(
-    fixture: &WorkspaceFixture,
-    v11_bundle: Option<&OsStr>,
-    cwd: &Path,
-    args: Args,
-) -> Output
+fn pnpm_at<Args, Arg>(fixture: &WorkspaceFixture, cwd: &Path, args: Args) -> Output
 where
     Args: IntoIterator<Item = Arg>,
     Arg: AsRef<OsStr>,
 {
-    if let Some(bundle) = v11_bundle {
-        return fixture.v11_command_at(bundle, cwd, args);
-    }
     pnpm_in(cwd)
         .without_ambient_pnpm_config()
         .with_current_dir(cwd)
@@ -747,28 +567,6 @@ where
         .with_args(args)
         .output()
         .expect("run pnpm")
-}
-
-/// `pnpm` at `cwd` through the CLI `driver` picks next.
-fn driver_command_at<Args, Arg>(
-    driver: &Driver,
-    fixture: &WorkspaceFixture,
-    cwd: &Path,
-    args: Args,
-) -> Output
-where
-    Args: IntoIterator<Item = Arg>,
-    Arg: AsRef<OsStr>,
-{
-    match driver {
-        Driver::V12 => pnpm_at(fixture, None, cwd, args),
-        Driver::V11(bundle) => pnpm_at(fixture, Some(bundle), cwd, args),
-        Driver::Mixed { bundle, next_v11 } => {
-            let use_v11 = next_v11.get();
-            next_v11.set(!use_v11);
-            pnpm_at(fixture, use_v11.then_some(bundle.as_os_str()), cwd, args)
-        }
-    }
 }
 
 /// Whether a successful `pnpm install` took the fast path: it said "Already
@@ -1042,18 +840,12 @@ fn a_filtered_install_then_a_deleted_lockfile(layout: Layout) {
     let mut scenario = Scenario::new(layout);
     scenario.install(&["--filter", "b"]);
     fs::remove_file(scenario.lockfile_of("b")).expect("delete the lockfile");
-    // pnpm v11 uses the current lockfile as a stand-in without writing the
-    // wanted one, so only v12's refusal and restoring install are asserted.
-    if matches!(&scenario.driver, Driver::V12) {
-        assert!(
-            !scenario.exec(&["b"], "error"),
-            "{:?}: the run gate must refuse a missing lockfile",
-            scenario.layout,
-        );
-        scenario.exec_installing(&["b"]);
-    } else {
-        scenario.install(&[]);
-    }
+    assert!(
+        !scenario.exec(&["b"], "error"),
+        "{:?}: the run gate must refuse a missing lockfile",
+        scenario.layout,
+    );
+    scenario.exec_installing(&["b"]);
     scenario.check_gates();
 }
 
@@ -1063,9 +855,7 @@ fn a_filtered_install_an_edit_then_a_deleted_lockfile(layout: Layout) {
         scenario.install(&[]);
         scenario.install(&["--filter", project]);
         scenario.set_dependencies(project, &json!({ "@pnpm.e2e/foo": "100.0.0" }));
-        if matches!(scenario.driver, Driver::V12) {
-            fs::remove_file(scenario.lockfile_of(project)).expect("delete the lockfile");
-        }
+        fs::remove_file(scenario.lockfile_of(project)).expect("delete the lockfile");
         scenario.check_gates_after_a_workspace_input_edit();
     }
 }
@@ -1074,8 +864,6 @@ fn a_filtered_install_an_edit_then_a_deleted_lockfile(layout: Layout) {
 fn a_filtered_install_reaching_a_workspace_dependency(layout: Layout) {
     let mut scenario = Scenario::new(layout);
     scenario.install(&["--filter", "c"]);
-    scenario.uninstalled_injected_project =
-        layout.inject_workspace_packages && layout.shared_lockfile;
     assert!(
         scenario.install_takes_fast_path(&["--filter", "c"]),
         "{layout:?}: a repeat of the same filtered install must take the fast path",
@@ -1341,7 +1129,6 @@ fn a_local_tarball_a_hook_adds_then_replaced(layout: Layout) {
     fs::write(scenario.workspace().join(".pnpmfile.cjs"), PNPMFILE_ADDING_A_LOCAL_TARBALL)
         .expect("write the pnpmfile");
     scenario.install(&[]);
-    scenario.local_file_dependency = true;
     scenario.check_gates();
     write_tarball("1.0.1");
     scenario.check_gates_after_a_workspace_input_edit();
@@ -1427,8 +1214,9 @@ fn a_workspace_bin_renamed(layout: Layout) {
 /// version `b` locked.
 ///
 /// The routes a lockfile was resolved through live in the workspace state,
-/// which the run gate's oracle, a copy without `node_modules`, does not have.
-/// So the install in place is the oracle here.
+/// which the oracle, a copy without `node_modules`, does not have. So the
+/// install in place is the install gate's oracle here, and the run gate
+/// leaves the move to it.
 fn a_scope_route_moved(layout: Layout) {
     let scenario = Scenario::new(layout);
     let old_registry = scenario.fixture.registry.mock_instance.url().to_string();
@@ -1455,8 +1243,8 @@ fn a_scope_route_moved(layout: Layout) {
         Some(&format!("{{ '@pnpm.e2e': '{}' }}", new_registry.url())),
     );
     assert!(
-        !scenario.exec(&["b"], "error"),
-        "{layout:?}: b's locked dependency is not served by the registry its scope moved to",
+        scenario.exec(&["b"], "error"),
+        "{layout:?}: b's script runs from the installed tree, whichever registry its scope routes to",
     );
     scenario.assert_install_gate(None, AllowedRefusal::None);
     for selection in [&["a"][..], &["b"], &["c"], &PROJECTS] {
@@ -1510,7 +1298,6 @@ fn a_local_directory_edited(layout: Layout) {
         }),
     );
     scenario.install(&[]);
-    scenario.local_file_dependency = true;
     scenario.local_directory_dependency = true;
     scenario.check_gates();
     write_manifest(&json!({ "@pnpm.e2e/foo": "100.0.0" }));
@@ -1616,7 +1403,7 @@ macro_rules! matrix {
         $(
             #[test]
             fn $scenario() {
-                super::run_across_drivers(LAYOUT, super::$scenario);
+                super::$scenario(LAYOUT);
             }
         )*
     };
@@ -1629,7 +1416,7 @@ macro_rules! matrix {
         $(
             #[test]
             fn $test() {
-                super::run_across_drivers(LAYOUT, super::edits_of(super::Input::$input));
+                super::edits_of(super::Input::$input)(LAYOUT);
             }
         )*
     };
@@ -1679,19 +1466,13 @@ matrix! {
 }
 
 #[test]
-fn ci_and_auto_dedupe_gate_converges_across_v11_and_v12() {
+fn ci_and_auto_dedupe_gate_converges() {
     let layout = Layout { hoisted: false, shared_lockfile: true, inject_workspace_packages: false };
-    CURRENT_DRIVER.with(|driver| *driver.borrow_mut() = Driver::V12);
     let scenario = Scenario::new(layout);
     scenario.fixture.append_workspace_yaml("autoDedupe: true\n");
 
-    let run_in_ci = |v11_bundle: Option<&OsStr>, args: &[&str]| {
-        let command = if let Some(bundle) = v11_bundle {
-            Command::new("node").with_arg(bundle).with_arg("--config.confirm-modules-purge=false")
-        } else {
-            pnpm_in(scenario.workspace())
-        };
-        command
+    let run_in_ci = |args: &[&str]| {
+        pnpm_in(scenario.workspace())
             .without_ambient_pnpm_config()
             .with_current_dir(scenario.workspace())
             .with_env("CI", "true")
@@ -1704,9 +1485,9 @@ fn ci_and_auto_dedupe_gate_converges_across_v11_and_v12() {
             .expect("run pnpm in CI")
     };
 
-    let first_ci = run_in_ci(None, &["install", "--no-frozen-lockfile"]);
+    let first_ci = run_in_ci(&["install", "--no-frozen-lockfile"]);
     assert_success(&first_ci);
-    let second_ci = run_in_ci(None, &["install", "--no-frozen-lockfile"]);
+    let second_ci = run_in_ci(&["install", "--no-frozen-lockfile"]);
     assert_success(&second_ci);
     let records = ndjson_records(&second_ci);
     assert!(
@@ -1716,127 +1497,65 @@ fn ci_and_auto_dedupe_gate_converges_across_v11_and_v12() {
             && !records
                 .iter()
                 .any(|record| record["name"] == "pnpm:stage"),
-        "v12 repeat install in CI with autoDedupe: true must take the fast path",
+        "repeat install in CI with autoDedupe: true must take the fast path",
     );
-    let ci_exec =
-        run_in_ci(None, &["--config.verify-deps-before-run=error", "exec", "node", "-e", ""]);
+    let ci_exec = run_in_ci(&["--config.verify-deps-before-run=error", "exec", "node", "-e", ""]);
     assert_success(&ci_exec);
-    if let Some(bundle) = read_v11_bundle_path() {
-        let v11_ci_repeat = run_in_ci(Some(&bundle), &["install", "--no-frozen-lockfile"]);
-        assert_success(&v11_ci_repeat);
-        let v11_ci_records = ndjson_records(&v11_ci_repeat);
-        assert!(
-            v11_ci_records
-                .iter()
-                .any(|record| record["message"] == "Already up to date")
-                && !v11_ci_records
-                    .iter()
-                    .any(|record| record["name"] == "pnpm:stage"),
-            "v11 repeat install in CI after v12 CI install must take the fast path",
-        );
-        let v11_ci_exec = run_in_ci(
-            Some(&bundle),
-            &["--config.verify-deps-before-run=error", "exec", "node", "-e", ""],
-        );
-        assert_success(&v11_ci_exec);
-    }
-
-    // Outside CI, v12 records `autoDedupe: true` in `pnpm-state.yaml`; v11 must
-    // accept that state on its fast path and preserve `autoDedupe: true` when it
-    // rewrites the state file so a subsequent v12 gate still converges.
-    assert!(scenario.install(&[]));
-    if let Some(bundle) = read_v11_bundle_path() {
-        let v11_repeat = scenario.command_at_with(
-            Some(&bundle),
-            scenario.workspace(),
-            ["install", "--no-frozen-lockfile"],
-        );
-        assert_success(&v11_repeat);
-        let v11_records = ndjson_records(&v11_repeat);
-        assert!(
-            v11_records
-                .iter()
-                .any(|record| record["message"] == "Already up to date")
-                && !v11_records
-                    .iter()
-                    .any(|record| record["name"] == "pnpm:stage"),
-            "v11 repeat install must accept v12's recorded autoDedupe setting",
-        );
-
-        scenario.set_dependencies("a", &json!({ "@pnpm.e2e/bar": "100.0.0" }));
-        let v11_filtered = scenario.command_at_with(
-            Some(&bundle),
-            scenario.workspace(),
-            ["install", "--no-frozen-lockfile", "--filter", "a"],
-        );
-        assert_success(&v11_filtered);
-
-        assert!(
-            scenario.install(&["--filter", "a"]),
-            "v12 filtered repeat install must take the fast path after v11 rewrote pnpm-state.yaml",
-        );
-        assert!(
-            scenario.exec(&["a"], "error"),
-            "v12 verifyDepsBeforeRun=error must pass after v11 rewrote pnpm-state.yaml",
-        );
-    }
 }
 
 #[test]
 fn verify_deps_install_forwards_lockfile_dir_and_converges() {
     let layout = Layout { hoisted: false, shared_lockfile: true, inject_workspace_packages: false };
-    run_across_drivers(layout, |layout| {
-        let scenario = Scenario::new(layout);
-        scenario.write_manifest(
-            "a",
-            json!({
-                "dependencies": {
-                    "@pnpm.e2e/foo": "100.0.0"
-                },
-                "scripts": {
-                    "test": r#"node -e "require('@pnpm.e2e/foo/package.json')""#
-                }
-            }),
-        );
-        let project_dir = scenario
+    let scenario = Scenario::new(layout);
+    scenario.write_manifest(
+        "a",
+        json!({
+            "dependencies": {
+                "@pnpm.e2e/foo": "100.0.0"
+            },
+            "scripts": {
+                "test": r#"node -e "require('@pnpm.e2e/foo/package.json')""#
+            }
+        }),
+    );
+    let project_dir = scenario
+        .workspace()
+        .join("packages")
+        .join("a");
+    let lockfile_dir = scenario.workspace().with_file_name("shared-lockfile-dir");
+    let _ = fs::remove_dir_all(&lockfile_dir);
+    fs::create_dir_all(&lockfile_dir).expect("create lockfile dir");
+    let lockfile_dir = lockfile_dir.canonicalize().unwrap_or(lockfile_dir);
+
+    let lockfile_dir_arg = format!("--lockfile-dir={}", lockfile_dir.display());
+    let first_run = scenario.command_at(
+        &project_dir,
+        [lockfile_dir_arg.as_str(), "--config.verify-deps-before-run=install", "run", "test"],
+    );
+    assert_success(&first_run);
+    assert!(
+        lockfile_dir.join("pnpm-lock.yaml").is_file(),
+        "spawned install must write pnpm-lock.yaml in --lockfile-dir",
+    );
+    assert!(
+        !scenario
             .workspace()
-            .join("packages")
-            .join("a");
-        let lockfile_dir = scenario.workspace().with_file_name("shared-lockfile-dir");
-        let _ = fs::remove_dir_all(&lockfile_dir);
-        fs::create_dir_all(&lockfile_dir).expect("create lockfile dir");
-        let lockfile_dir = lockfile_dir.canonicalize().unwrap_or(lockfile_dir);
+            .join("pnpm-lock.yaml")
+            .exists()
+            && !project_dir.join("pnpm-lock.yaml").exists(),
+        "spawned install must not write pnpm-lock.yaml in the workspace or project directory",
+    );
+    assert!(
+        lockfile_dir
+            .join("node_modules")
+            .join(".pnpm-workspace-state-v1.json")
+            .is_file(),
+        "spawned install must write workspace state under --lockfile-dir",
+    );
 
-        let lockfile_dir_arg = format!("--lockfile-dir={}", lockfile_dir.display());
-        let first_run = scenario.command_at(
-            &project_dir,
-            [lockfile_dir_arg.as_str(), "--config.verify-deps-before-run=install", "run", "test"],
-        );
-        assert_success(&first_run);
-        assert!(
-            lockfile_dir.join("pnpm-lock.yaml").is_file(),
-            "spawned install must write pnpm-lock.yaml in --lockfile-dir",
-        );
-        assert!(
-            !scenario
-                .workspace()
-                .join("pnpm-lock.yaml")
-                .exists()
-                && !project_dir.join("pnpm-lock.yaml").exists(),
-            "spawned install must not write pnpm-lock.yaml in the workspace or project directory",
-        );
-        assert!(
-            lockfile_dir
-                .join("node_modules")
-                .join(".pnpm-workspace-state-v1.json")
-                .is_file(),
-            "spawned install must write workspace state under --lockfile-dir",
-        );
-
-        let second_run = scenario.command_at(
-            &project_dir,
-            [lockfile_dir_arg.as_str(), "--config.verify-deps-before-run=error", "run", "test"],
-        );
-        assert_success(&second_run);
-    });
+    let second_run = scenario.command_at(
+        &project_dir,
+        [lockfile_dir_arg.as_str(), "--config.verify-deps-before-run=error", "run", "test"],
+    );
+    assert_success(&second_run);
 }

@@ -45,10 +45,11 @@ use crate::cli_args::{
 };
 use candidates::{
     collect_importer_candidates,
-    outdated_dependency,
+    importer_outdated,
 };
 use pnpm_config::TrustPolicy;
 use pnpm_resolving_npm_resolver::TrustEvidence;
+use std::collections::HashSet;
 
 mod candidates;
 mod crate_requirement;
@@ -308,10 +309,7 @@ pub(crate) struct OutdatedMetadata {
     /// Deprecation reason of the `target` version, when the registry
     /// marked it deprecated.
     pub deprecated: Option<String>,
-    /// `homepage` of the package, shown in the `--long` details column
-    /// when the registry serves it.
-    pub homepage: Option<String>,
-    pub repository: Option<String>,
+    pub links: TargetLinks,
     /// Name of the workspace project this dependency was found in, shown
     /// in the interactive update list's `Workspace` column. `None` for a
     /// project without a `name`, and for entries that belong to no
@@ -320,9 +318,32 @@ pub(crate) struct OutdatedMetadata {
     /// Exact version strings to display when the ecosystem's version format
     /// differs from 3-component semver (e.g. PEP 440 `"1.0"`).
     pub display_versions: Option<Box<OutdatedDisplayVersions>>,
+    /// The `package.json` declaration the entry comes from. `None` for an
+    /// entry that has no such declaration.
+    pub declaration: Option<Declaration>,
     /// The trust evidence of `current` and `target`, set only when the
     /// query asked for it with [`OutdatedQuery::apply_trust_policy`].
     pub trust: Option<TrustChange>,
+    /// When `target` was published, for registries that date their versions.
+    pub published_at: Option<jiff::Timestamp>,
+}
+
+/// Where the project of the `target` version lives, as its manifest says.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct TargetLinks {
+    /// Shown in the `--long` details column when the registry serves it.
+    pub homepage: Option<String>,
+    pub repository: Option<String>,
+}
+
+/// A dependency as a project's `package.json` declares it, after overrides.
+#[derive(Debug, Clone)]
+pub(crate) struct Declaration {
+    /// The specifier as declared, such as `^1.2.0` or `catalog:`.
+    pub specifier: String,
+    /// The registry package name the specifier resolves to, once a catalog
+    /// entry or an `npm:` alias is followed.
+    pub package_name: String,
 }
 
 /// The supply-chain evidence of the installed version and of the version
@@ -346,11 +367,12 @@ impl From<github_actions::OutdatedGitHubAction> for OutdatedPackage {
             metadata: OutdatedMetadata {
                 update_prefix: "",
                 deprecated: None,
-                homepage: Some(action.homepage),
-                repository: None,
+                links: TargetLinks { homepage: Some(action.homepage), repository: None },
                 workspace: None,
                 display_versions: None,
+                declaration: None,
                 trust: None,
+                published_at: None,
             },
         }
     }
@@ -432,9 +454,29 @@ pub(crate) async fn collect_outdated_for_importer_in_run(
     query: &OutdatedQuery<'_>,
     run: &OutdatedRun,
 ) -> miette::Result<Vec<OutdatedPackage>> {
+    Box::pin(collect_importer_outdated_in_run(manifest, lockfile, importer_id, query, run))
+        .await
+        .map(|importer| importer.outdated)
+}
+
+/// An importer's outdated dependencies, and the
+/// [`Declaration::package_name`] of every `package.json` dependency the query
+/// checked, outdated or not.
+pub(crate) struct ImporterOutdated {
+    pub(crate) outdated: Vec<OutdatedPackage>,
+    pub(crate) declared_package_names: HashSet<String>,
+}
+
+pub(crate) async fn collect_importer_outdated_in_run(
+    manifest: &PackageManifest,
+    lockfile: Option<&Lockfile>,
+    importer_id: &str,
+    query: &OutdatedQuery<'_>,
+    run: &OutdatedRun,
+) -> miette::Result<ImporterOutdated> {
     let manifest = &run.overridden_manifest(manifest, lockfile)?;
     let workspace = importer_workspace_label(manifest, importer_id, &run.config);
-    let mut results = Box::pin(collect_node_outdated_for_importer(
+    let mut importer = Box::pin(collect_node_outdated_for_importer(
         manifest,
         lockfile,
         importer_id,
@@ -446,15 +488,15 @@ pub(crate) async fn collect_outdated_for_importer_in_run(
     if run.config.cargo.enabled || run.config.python.enabled {
         let ecosystem_outdated = Box::pin(collect_ecosystem_outdated(
             project_dir(manifest),
-            Some(workspace),
+            &workspace,
             query,
             &run.raw_packages,
             run,
         ))
         .await?;
-        results.extend(ecosystem_outdated);
+        importer.outdated.extend(ecosystem_outdated);
     }
-    Ok(results)
+    Ok(importer)
 }
 
 async fn collect_node_outdated_for_importer(
@@ -464,13 +506,16 @@ async fn collect_node_outdated_for_importer(
     workspace: &str,
     query: &OutdatedQuery<'_>,
     run: &OutdatedRun,
-) -> miette::Result<Vec<OutdatedPackage>> {
+) -> miette::Result<ImporterOutdated> {
     let node_patterns = patterns_for_ecosystem(&run.raw_packages, EcosystemFilterKind::Node)?;
     if !run.raw_packages.is_empty()
         && !crate::cli_args::ecosystem_deps::excludes_only(&run.raw_packages)
         && node_patterns.is_empty()
     {
-        return Ok(Vec::new());
+        return Ok(ImporterOutdated {
+            outdated: Vec::new(),
+            declared_package_names: HashSet::new(),
+        });
     }
     let node_matcher = (!node_patterns.is_empty()).then(|| create_matcher(&node_patterns));
     let match_names = if node_patterns.is_empty()
@@ -491,13 +536,7 @@ async fn collect_node_outdated_for_importer(
         &node_query,
         &run.catalogs,
     )?;
-    let fetches = candidates
-        .into_iter()
-        .map(|candidate| outdated_dependency(run, &node_query, workspace, candidate));
-    let fetched = futures_util::future::join_all(fetches).await
-        .into_iter()
-        .collect::<miette::Result<Vec<_>>>()?;
-    Ok(fetched.into_iter().flatten().collect())
+    importer_outdated(run, &node_query, workspace, candidates).await
 }
 
 fn importer_workspace_label(

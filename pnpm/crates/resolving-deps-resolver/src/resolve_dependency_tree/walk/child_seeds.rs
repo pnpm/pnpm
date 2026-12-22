@@ -345,7 +345,7 @@ pub(super) fn overlay_lookup_names<'edge>(
 ) -> [Option<Cow<'edge, str>>; 2] {
     let alias = alias.filter(|alias| !alias.is_empty());
     let real_name = real_package_name_of(alias, bare_specifier)
-        .filter(|real_name| alias.is_none_or(|alias| alias != real_name.as_ref()));
+        .filter(|real_name| alias.is_none_or(|alias| alias != real_name));
     [alias.map(Cow::Borrowed), real_name]
 }
 
@@ -373,6 +373,7 @@ fn workspace_project_dirs(ctx: &TreeCtx) -> &HashSet<PathBuf> {
             .iter()
             .flat_map(|packages| packages.values())
             .flat_map(|versions| versions.values())
+            .flat_map(pnpm_resolving_resolver_base::WorkspacePackage::projects)
             .flat_map(|package| {
                 let linked = pnpm_resolving_npm_resolver::resolve_workspace_package_dir(
                     &package.root_dir,

@@ -8,11 +8,8 @@ use std::{
 };
 #[cfg(unix)]
 use std::{
+    os::fd::AsFd,
     path::Path,
-    time::{
-        Duration,
-        Instant,
-    },
 };
 
 #[cfg(all(feature = "shell-emulator", not(target_family = "wasm")))]
@@ -20,10 +17,14 @@ use tokio::sync::watch;
 
 use crate::process::{
     Child,
+    ChildStdin,
     Command,
+    Stdio,
 };
 #[cfg(unix)]
 pub(crate) use grace::finish_cancellations;
+#[cfg(unix)]
+pub(crate) use shared_group::relay as relay_behind_shared_group_child;
 #[cfg(unix)]
 use signal::terminate_process;
 #[cfg(windows)]
@@ -237,42 +238,44 @@ fn stop_executions(_: &Arc<Mutex<TrackerState>>, executions: Vec<(usize, Running
 /// way: a relayed signal then reaches the script behind a shell that would
 /// not pass it on, and [`SpawnedChild::wait`] outlasts that shell.
 ///
+/// A Unix child that gets its own group and would inherit pnpm's
+/// controlling terminal as standard input gets a pipe in its place. pnpm writes
+/// nothing to the pipe and closes it once the child has exited.
+///
 /// Every child also joins the interrupt relay for as long as the returned
 /// handle lives, so a terminal signal reaches it and pnpm waits for it. A
 /// Unix child with a group of its own is watched as well, so the group ends
-/// with pnpm should pnpm die before the child.
+/// with pnpm should pnpm die before the child. One that shares pnpm's group
+/// has signals relayed behind it instead, as `shared_group.rs` describes.
 pub fn spawn_child<'tracker>(
     command: &mut Command,
     process_tracker: Option<&'tracker ProcessTracker>,
 ) -> io::Result<SpawnedChild<'tracker>> {
-    let separate_process_group =
-        process_tracker.is_some_and(|tracker| tracker.separate_process_groups)
-            || spawns_without_terminal();
-    if separate_process_group {
-        prepare_command(command);
-    }
-    // Only Unix gives a child a process group of its own, and only then
-    // must a relayed signal address that group rather than the child.
-    let own_process_group = cfg!(unix) && separate_process_group;
+    let placement = place_in_process_group(command, process_tracker);
+    let own_process_group = placement.leads_group();
     // The child joins the relay only once it exists, and the watchdog's
     // first `sh` widens the gap. What reaches pnpm from here on is relayed
     // by `SpawningChild::joined` rather than by the handler, which cannot
     // see a child that has not joined.
     let mut spawning = crate::interrupt::spawning_child();
     #[cfg(unix)]
-    let group_watchdog::ChildWatch { child, watched } = if own_process_group {
-        group_watchdog::spawn(command)?
-    } else {
-        group_watchdog::ChildWatch { child: command.spawn()?, watched: false }
-    };
+    let group_watchdog::ChildWatch { mut child, watched } =
+        spawn_watching_own_group(command, own_process_group)?;
     #[cfg(not(unix))]
-    let child = command.spawn()?;
+    let mut child = command.spawn()?;
     spawning.spawned();
+    let terminal_input_stand_in = match placement {
+        GroupPlacement::OwnWithInputStandIn => child.stdin.take(),
+        GroupPlacement::Shared | GroupPlacement::Own => None,
+    };
     crate::job_control::assign_child(&child);
     // A task a bail may cancel gets a job of its own, so the cancellation
     // reaches everything the task started.
     #[cfg(windows)]
     let job = process_tracker.and_then(|_| crate::job_control::TaskJob::contain(&child));
+    #[cfg(unix)]
+    let shared_group =
+        (!own_process_group).then(|| shared_group::SharedGroupChild::register(child.id()));
     let relay = spawning.relay_to_child(child.id(), own_process_group);
     spawning.joined(&relay);
     let registration = process_tracker.map(|tracker| {
@@ -285,12 +288,85 @@ pub fn spawn_child<'tracker>(
     });
     Ok(SpawnedChild {
         child,
+        terminal_input_stand_in,
         own_process_group,
         registration,
         relay,
         #[cfg(unix)]
+        shared_group,
+        #[cfg(unix)]
         watched,
     })
+}
+
+/// Spawn `command`, watched when it leads a process group of its own.
+#[cfg(unix)]
+fn spawn_watching_own_group(
+    command: &mut Command,
+    own_process_group: bool,
+) -> io::Result<group_watchdog::ChildWatch> {
+    if own_process_group {
+        group_watchdog::spawn(command)
+    } else {
+        Ok(group_watchdog::ChildWatch { child: command.spawn()?, watched: false })
+    }
+}
+
+#[derive(Clone, Copy)]
+enum GroupPlacement {
+    /// The child stays in pnpm's process group.
+    Shared,
+    /// The child leads a process group and keeps the command's standard
+    /// input.
+    Own,
+    /// The child leads a process group and reads a pipe [`SpawnedChild`]
+    /// holds open.
+    OwnWithInputStandIn,
+}
+
+impl GroupPlacement {
+    fn leads_group(self) -> bool {
+        match self {
+            Self::Shared => false,
+            Self::Own | Self::OwnWithInputStandIn => true,
+        }
+    }
+}
+
+fn place_in_process_group(
+    command: &mut Command,
+    process_tracker: Option<&ProcessTracker>,
+) -> GroupPlacement {
+    let separate_process_group =
+        process_tracker.is_some_and(|tracker| tracker.separate_process_groups)
+            || spawns_without_terminal();
+    if separate_process_group {
+        prepare_command(command);
+    }
+    // Only Unix gives a child a process group of its own, and only then
+    // must a relayed signal address that group rather than the child.
+    if !(cfg!(unix) && separate_process_group) {
+        return GroupPlacement::Shared;
+    }
+    // A group of its own is a background job of the controlling terminal,
+    // which stops it with `SIGTTIN` the moment it reads that terminal.
+    if inherits_controlling_terminal(command) {
+        command.stdin(Stdio::piped());
+        return GroupPlacement::OwnWithInputStandIn;
+    }
+    GroupPlacement::Own
+}
+
+/// Whether the child would get pnpm's controlling terminal as standard
+/// input.
+#[cfg(unix)]
+fn inherits_controlling_terminal(command: &Command) -> bool {
+    command.inherits_stdin() && pnpm_ffi_signal::is_controlling_terminal(io::stdin().as_fd())
+}
+
+#[cfg(not(unix))]
+fn inherits_controlling_terminal(_: &Command) -> bool {
+    false
 }
 
 #[cfg(unix)]
@@ -305,9 +381,17 @@ fn spawns_without_terminal() -> bool {
 
 pub struct SpawnedChild<'tracker> {
     child: Child,
+    /// The write end of the pipe the child reads in place of the terminal.
+    /// Open for as long as the child runs, so the child never reads end of
+    /// input from it.
+    terminal_input_stand_in: Option<ChildStdin>,
     own_process_group: bool,
     registration: Option<Registration<'tracker>>,
     relay: crate::interrupt::SignalRelay,
+    /// Declared after `relay`, so the child leaves the relay before the
+    /// registration its queued signals are looked up in goes.
+    #[cfg(unix)]
+    shared_group: Option<shared_group::SharedGroupChild>,
     #[cfg(unix)]
     watched: bool,
 }
@@ -317,13 +401,19 @@ impl SpawnedChild<'_> {
         &mut self.child
     }
 
-    /// Wait for the child, and after a relayed signal for its whole process
-    /// group: a shell that died from the signal may have left the script it
-    /// started still shutting down. pnpm then stops watching the group, so
-    /// whatever the child left running in it is not ended by pnpm's own
-    /// exit.
+    /// Wait for the child, and after a relayed signal for everything the
+    /// signal reached: its whole process group, or what
+    /// `shared_group.rs` signalled behind a child that leads none. A shell
+    /// that died from the signal may have left the script it started still
+    /// shutting down. pnpm then stops watching the group, so whatever the
+    /// child left running in it is not ended by pnpm's own exit.
     pub fn wait(&mut self) -> io::Result<crate::process::ExitStatus> {
         let status = self.child.wait()?;
+        #[cfg(unix)]
+        if let Some(shared_group) = &self.shared_group {
+            shared_group.reaped();
+        }
+        self.terminal_input_stand_in = None;
         tracing::debug!(
             target: "pnpm::process_tracker",
             pid = self.child.id(),
@@ -343,6 +433,12 @@ impl SpawnedChild<'_> {
         }
         self.registration = None;
         #[cfg(unix)]
+        if let Some(shared_group) = &self.shared_group
+            && self.relay.relayed()
+        {
+            shared_group.wait_for_relayed();
+        }
+        #[cfg(unix)]
         if std::mem::take(&mut self.watched) {
             group_watchdog::release(self.child.id());
         }
@@ -350,30 +446,12 @@ impl SpawnedChild<'_> {
     }
 }
 
-/// How long the process group of a signalled child is given to drain.
-///
-/// Every process in the group was sent the signal pnpm relayed, so one
-/// still running at the end of this has declined to stop, and waiting on
-/// it is waiting on something that has already refused.
-#[cfg(unix)]
-const PROCESS_GROUP_SHUTDOWN_GRACE: Duration = Duration::from_secs(30);
-
-/// Block until no process of the group led by `leader` is still running,
-/// or [`PROCESS_GROUP_SHUTDOWN_GRACE`] has passed.
+/// Block until no process of the group led by `leader` is still running.
 #[cfg(unix)]
 fn wait_for_process_group(leader: u32) {
     let Ok(leader) = i32::try_from(leader) else { return };
     let table = cfg!(target_os = "linux").then(|| Path::new("/proc"));
-    let deadline = Instant::now() + PROCESS_GROUP_SHUTDOWN_GRACE;
-    while group_is_running(leader, table) {
-        if Instant::now() >= deadline {
-            tracing::warn!(
-                "a process the script started has not stopped, so pnpm stops waiting for it",
-            );
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    drain::wait_until_drained(|| group_is_running(leader, table), std::thread::sleep);
 }
 
 #[cfg(not(unix))]
@@ -454,11 +532,15 @@ fn terminate_process(pid: u32, _separate_process_group: bool, _stop: Stop) {
 pub(crate) fn finish_cancellations() {}
 
 #[cfg(unix)]
+mod drain;
+#[cfg(unix)]
 mod grace;
 #[cfg(unix)]
 mod group_watchdog;
 #[cfg(unix)]
 mod process_table;
+#[cfg(unix)]
+mod shared_group;
 #[cfg(unix)]
 mod signal;
 #[cfg(windows)]

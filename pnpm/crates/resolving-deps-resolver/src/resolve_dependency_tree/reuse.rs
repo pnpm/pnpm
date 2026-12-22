@@ -32,7 +32,10 @@ use snapshot_children::{
     reused_children,
     reused_identity,
 };
-use subtree::subtree_fully_reusable;
+use subtree::{
+    subtree_fully_reusable,
+    synthesized_result,
+};
 
 use async_recursion::async_recursion;
 use pnpm_lockfile::{
@@ -65,11 +68,12 @@ use crate::{
         locked_catalog_key,
         locked_key_is_current,
         locked_peer_binding_key,
+        prior_child_key,
         reusable_importer_dep,
-        synthesize_reused_result,
     },
     node_id::NodeId,
     parent_pkg_aliases::ParentPkgAliases,
+    peer_provider::dependencies_named_as_peers,
     resolved_tree::{
         AncestorPkgIds,
         DirectDep,
@@ -253,6 +257,29 @@ pub(super) fn try_reuse_node(
     prior_key: Option<&PkgNameVerPeer>,
     depth: i32,
 ) -> Option<ReusedNode> {
+    let (key, shared) = reusable_result(ctx, wanted, prior_key, depth)?;
+    let mut result = pnpm_resolving_resolver_base::ResolveResult::clone(&shared);
+    result.alias.clone_from(&wanted.alias);
+    Some(ReusedNode { key: key.clone(), result })
+}
+
+/// Whether [`fn@try_reuse_node`] reuses this edge, without copying the
+/// synthesized result.
+pub(super) fn reuses_node(
+    ctx: &TreeCtx,
+    wanted: &WantedDependency,
+    prior_key: Option<&PkgNameVerPeer>,
+    depth: i32,
+) -> bool {
+    reusable_result(ctx, wanted, prior_key, depth).is_some()
+}
+
+fn reusable_result<'key>(
+    ctx: &TreeCtx,
+    wanted: &WantedDependency,
+    prior_key: Option<&'key PkgNameVerPeer>,
+    depth: i32,
+) -> Option<(&'key PkgNameVerPeer, Arc<pnpm_resolving_resolver_base::ResolveResult>)> {
     let lockfile = ctx.workspace.reuse.lockfile.as_ref()?;
     let scope = ctx.update_scope();
     if matches!(scope.reuse, UpdateReuseScope::None) && scope.max_depth.reaches(depth) {
@@ -273,8 +300,104 @@ pub(super) fn try_reuse_node(
     if !subtree_fully_reusable(ctx, lockfile, key, depth) {
         return None;
     }
-    let result = synthesize_reused_result(lockfile, key, alias)?;
-    Some(ReusedNode { key: key.clone(), result })
+    Some((key, synthesized_result(ctx, lockfile, key)?))
+}
+
+/// Whether `manifest`, which the prior lockfile records for `key`, may stand
+/// in for one the resolver cannot read.
+///
+/// - The lockfile has to describe the manifests this install resolves
+///   against. Without subtree reuse it is a source of version pins only.
+/// - `key` has to be the key the configuration writes for the edge now.
+/// - The children the snapshot pins have to stay as they are. Below a
+///   changed direct dependency or above a `pnpm update` target they are
+///   picked again from the ranges of the package's own manifest.
+/// - A dependency the manifest also names as a peer has to be one the walk
+///   drops in every scope. The snapshot does not tell a bound peer from a
+///   dependency of the package's own, so one the walk may keep is ambiguous.
+/// - [`hooks_keep_locked_children`] has to hold.
+pub(super) fn locked_manifest_stands_in(
+    ctx: &TreeCtx,
+    wanted: &WantedDependency,
+    key: &PkgNameVerPeer,
+    manifest: &Arc<serde_json::Value>,
+) -> bool {
+    let registries = &ctx.workspace.cache.registry_context;
+    let reuse = &ctx.workspace.reuse;
+    let Some(lockfile) = reuse.lockfile.as_deref().filter(|_| reuse.subtrees) else {
+        return false;
+    };
+    let Some(snapshot) = lockfile.snapshots
+        .as_ref()
+        .and_then(|snapshots| snapshots.get(key))
+    else {
+        return false;
+    };
+    let key_is_current = wanted.alias
+        .as_deref()
+        .map(str::parse::<PkgName>)
+        .and_then(Result::ok)
+        .zip(wanted.bare_specifier.as_deref())
+        .is_some_and(|(alias, specifier)| {
+            locked_key_is_current(&alias, key, specifier, registries)
+        });
+    let auto_install_peers = ctx.workspace.policy.auto_install_peers;
+    key_is_current
+        && registries.moved_registry(key).is_none()
+        && !node_depends_on_changed_direct_dep(ctx, Some(key))
+        && ctx
+            .target_distances()
+            .to_target(key)
+            .is_none()
+        && dependencies_named_as_peers(Some(manifest))
+            .all(|(_, is_optional_peer)| auto_install_peers && !is_optional_peer)
+        && hooks_keep_locked_children(ctx, (lockfile, snapshot), manifest)
+}
+
+/// Whether the hooks that rewrite manifests leave every child of the locked
+/// `manifest` in place and on the key `snapshot` pins, and its peers as the
+/// lockfile records them. They ran on the package's own manifest when the
+/// lockfile was written. On the locked one, an override can match a pinned
+/// version, or a range it produced, where it did not match the original.
+///
+/// A `readPackage` hook is not run. It needs the package's own manifest, so
+/// no resolver answers with the locked one when it is configured.
+fn hooks_keep_locked_children(
+    ctx: &TreeCtx,
+    (lockfile, snapshot): (&pnpm_lockfile::Lockfile, &SnapshotEntry),
+    manifest: &Arc<serde_json::Value>,
+) -> bool {
+    let hooks = &ctx.workspace.hooks.manifests;
+    let hooked = [&hooks.manifest_hook, &hooks.overrides_hook]
+        .into_iter()
+        .flatten()
+        .fold(Arc::clone(manifest), |manifest, hook| hook(manifest));
+    let registries = &ctx.workspace.cache.registry_context;
+    let stays_pinned = |(alias, specifier): (&String, &serde_json::Value)| {
+        specifier
+            .as_str()
+            .and_then(|specifier| {
+                prior_child_key(Some(lockfile), snapshot, alias, specifier, registries)
+            })
+            .is_some()
+    };
+    let listed: HashSet<&str> =
+        manifest_children(&hooked).map(|(alias, _)| alias.as_str()).collect();
+    let same = |field: &str| hooked.get(field) == manifest.get(field);
+    manifest_children(&hooked).all(stays_pinned)
+        && manifest_children(manifest).all(|(alias, _)| listed.contains(alias.as_str()))
+        && same("peerDependencies")
+        && same("peerDependenciesMeta")
+}
+
+/// The entries of `manifest`'s `dependencies` and `optionalDependencies`.
+fn manifest_children(
+    manifest: &serde_json::Value,
+) -> impl Iterator<Item = (&String, &serde_json::Value)> {
+    ["dependencies", "optionalDependencies"]
+        .into_iter()
+        .filter_map(|field| manifest.get(field)?.as_object())
+        .flatten()
 }
 
 /// Whether the wanted lockfile already holds a package entry that
@@ -477,6 +600,7 @@ fn register_reused_package(
             is_leaf,
         }),
     );
+    ctx.workspace.children.split_cache.bump_insertion();
     PackageRegistration::Created(shared_id)
 }
 

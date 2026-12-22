@@ -15,6 +15,7 @@ mod version_guards;
 mod workspace_preference;
 
 mod behavior;
+mod locked_pick;
 
 mod version_selection;
 
@@ -378,6 +379,7 @@ fn build_workspace_packages(name: &str, versions: &[&str]) -> WorkspacePackages 
             WorkspacePackage {
                 root_dir: PathBuf::from(format!("/repo/packages/{name}")),
                 manifest: json!({ "name": name, "version": version }),
+                duplicates: Vec::new(),
             },
         );
     }
@@ -409,6 +411,7 @@ fn build_workspace_packages_at(name: &str, entries: &[(&str, &str)]) -> Workspac
             WorkspacePackage {
                 root_dir: PathBuf::from(*dir),
                 manifest: json!({ "name": name, "version": version }),
+                duplicates: Vec::new(),
             },
         );
     }

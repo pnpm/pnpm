@@ -255,8 +255,7 @@ fn failing_project_script_fails_the_install() {
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
 
     // `exit 1` is shell-agnostic, a non-zero exit in both `sh -c`
-    // and `cmd /d /s /c`. Mirrors pnpm's own test
-    // (`preinstall: 'exit 1'`).
+    // and `cmd /d /s /c`.
     let package_json = serde_json::json!({
         "name": "project-with-failing-script",
         "version": "1.0.0",
@@ -479,9 +478,7 @@ fn add_does_not_run_project_lifecycle_scripts() {
 }
 
 /// `--ignore-scripts` suppresses the project's own lifecycle scripts:
-/// none of them run, so `order.txt` is never created. Mirrors pnpm,
-/// which skips the project lifecycle hooks alongside dependency build
-/// scripts under `ignoreScripts`.
+/// none of them run, so `order.txt` is never created.
 #[test]
 fn ignore_scripts_skips_project_lifecycle_scripts() {
     let CommandTempCwd {
@@ -735,68 +732,6 @@ mod dev_preinstall {
         let order = fs::read_to_string(workspace.join("order.txt")).expect("read order.txt");
         let stages: Vec<&str> = order.lines().collect();
         assert_eq!(stages, ["preinstall", "install", "postinstall"]);
-
-        drop((root, mock_instance));
-    }
-
-    /// The TypeScript CLI sets this when it delegates a resolving
-    /// install, having already run the hook itself. That handover
-    /// carries no flag of its own, so without the marker the script
-    /// would run once on each side of it. The root's `preinstall` has
-    /// a marker of its own, so this one leaves it alone.
-    #[test]
-    fn is_skipped_when_the_delegating_cli_already_ran_it() {
-        let CommandTempCwd {
-            pacquet,
-            root,
-            workspace,
-            npmrc_info,
-            ..
-        } = CommandTempCwd::init().add_mocked_registry();
-        let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-
-        fs::write(workspace.join("package.json"), project_with_dev_preinstall().to_string())
-            .expect("write package.json");
-
-        pacquet
-            .with_env("PNPM_INTERNAL_DEV_PREINSTALL_ALREADY_RAN", "true")
-            .with_arg("install")
-            .assert()
-            .success();
-
-        let order = fs::read_to_string(workspace.join("order.txt")).expect("read order.txt");
-        let stages: Vec<&str> = order.lines().collect();
-        assert_eq!(stages, &EXPECTED_ORDER[1..], "only pnpm:devPreinstall should be skipped");
-
-        drop((root, mock_instance));
-    }
-
-    /// Only the exact `true` the delegating CLI writes suppresses the
-    /// hook, so a stray assignment cannot silently reintroduce the
-    /// bug this marker exists to avoid.
-    #[test]
-    fn an_empty_delegation_marker_does_not_suppress_it() {
-        let CommandTempCwd {
-            pacquet,
-            root,
-            workspace,
-            npmrc_info,
-            ..
-        } = CommandTempCwd::init().add_mocked_registry();
-        let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-
-        fs::write(workspace.join("package.json"), project_with_dev_preinstall().to_string())
-            .expect("write package.json");
-
-        pacquet
-            .with_env("PNPM_INTERNAL_DEV_PREINSTALL_ALREADY_RAN", "")
-            .with_arg("install")
-            .assert()
-            .success();
-
-        let order = fs::read_to_string(workspace.join("order.txt")).expect("read order.txt");
-        let stages: Vec<&str> = order.lines().collect();
-        assert_eq!(stages, EXPECTED_ORDER);
 
         drop((root, mock_instance));
     }
@@ -1263,38 +1198,8 @@ mod root_preinstall {
         drop((root, mock_instance));
     }
 
-    /// The TypeScript CLI sets this when it delegates an install after
-    /// running the root's `preinstall` itself, so pacquet runs neither
-    /// its early copy nor the stage after linking.
     #[test]
-    fn is_skipped_when_the_delegating_cli_already_ran_it() {
-        let CommandTempCwd {
-            pacquet,
-            root,
-            workspace,
-            npmrc_info,
-            ..
-        } = CommandTempCwd::init().add_mocked_registry();
-        let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-
-        fs::write(workspace.join("package.json"), project_manifest("project"))
-            .expect("write package.json");
-
-        pacquet
-            .with_env("PNPM_INTERNAL_ROOT_PREINSTALL_ALREADY_RAN", "true")
-            .with_arg("install")
-            .assert()
-            .success();
-        assert_eq!(stages(&workspace), ["postinstall true"]);
-
-        drop((root, mock_instance));
-    }
-
-    /// A frozen delegation carries `--ignore-manifest-check` and, when
-    /// the delegating CLI ran no root script, no marker. The hook is
-    /// then pacquet's to run, ahead of linking.
-    #[test]
-    fn runs_on_a_frozen_delegation_without_the_marker() {
+    fn runs_with_ignore_manifest_check() {
         let CommandTempCwd {
             pacquet,
             root,

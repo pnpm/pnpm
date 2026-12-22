@@ -254,6 +254,9 @@ impl PnpmfileHooks for CombinedPnpmfileHooks {
     ) -> Result<Value, HookError> {
         let mut changed = false;
         for hook in &self.hooks {
+            if !hook.has_after_all_resolved().await? {
+                continue;
+            }
             let result = hook.after_all_resolved(lockfile.clone(), ctx.clone()).await?;
             if !result.is_null() {
                 lockfile = result;
@@ -281,15 +284,6 @@ impl PnpmfileHooks for CombinedPnpmfileHooks {
             }
         }
         Ok(ctx)
-    }
-
-    async fn filter_log(&self, log: Value, ctx: HookContext) -> bool {
-        for hook in &self.hooks {
-            if !hook.filter_log(log.clone(), ctx.clone()).await {
-                return false;
-            }
-        }
-        true
     }
 
     async fn has_read_package(&self) -> Result<bool, HookError> {
@@ -440,3 +434,6 @@ pub fn calc_pnpmfile_paths_of_plugin_deps<'a>(
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

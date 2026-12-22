@@ -20,6 +20,11 @@
 //! on the hot install path); parallelism can be added later if
 //! profiling shows it's worth the complexity.
 
+pub use used_slots::{
+    SlotInUse,
+    use_slot,
+};
+
 use crate::{
     GetRegisteredProjectsError,
     StoreDir,
@@ -49,6 +54,7 @@ mod crate_slots;
 mod crate_tools;
 mod mark;
 mod python_environments;
+mod used_slots;
 
 /// What the installs of the registered projects use, which
 /// [`StoreDir::prune_keeping`] keeps.
@@ -73,6 +79,18 @@ pub enum PruneError {
     #[display("Failed to read the store files that registered projects use: {_0}")]
     #[diagnostic(code(ERR_PNPM_STORE_DIR_PRUNE_IN_USE_FILES))]
     InUseFiles(#[error(source)] io::Error),
+    #[display("Failed to read the store files that the registered project at {} uses: {error}", project.display())]
+    #[diagnostic(
+        code(ERR_PNPM_STORE_DIR_PRUNE_IN_USE_FILES),
+        help(
+            "If a newer version of pnpm installed this project, upgrade pnpm. Otherwise, fix the project or remove it."
+        )
+    )]
+    ProjectInUseFiles {
+        project: PathBuf,
+        #[error(source)]
+        error: io::Error,
+    },
     #[diagnostic(transparent)]
     StoreLock(#[error(source)] StoreLockError),
 

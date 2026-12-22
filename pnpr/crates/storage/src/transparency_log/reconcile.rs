@@ -295,7 +295,7 @@ impl Storage {
             .log_entries(log, bundle_start..overlap_end)
             .await?;
         for (offset, existing_bytes) in existing.iter().enumerate() {
-            if existing_bytes.as_slice() != entries[offset].as_slice() {
+            if existing_bytes != entries[offset].as_slice() {
                 let index = bundle_start + u64::try_from(offset).unwrap_or_default();
                 return Err(RegistryError::Internal {
                     reason: format!(

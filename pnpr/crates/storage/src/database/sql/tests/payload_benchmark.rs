@@ -83,7 +83,7 @@ async fn measure(db: Db, layout: Layout) {
     let mut times = Vec::new();
     for sample in 0..16 {
         let key = PackageKey {
-            namespace: String::new(),
+            namespace: std::sync::Arc::from(""),
             ecosystem: Ecosystem::Npm,
             name: npm("sample-payload").as_str().to_string(),
         };

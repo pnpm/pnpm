@@ -16,13 +16,19 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
-use node_semver::Version;
+use node_semver::{
+    Version,
+    npm,
+};
 use pnpm_matcher::{
     Matcher,
     create_matcher,
 };
 use pnpm_pkg_name_split::split_name_suffix;
-use std::collections::HashSet;
+use std::{
+    cmp::Ordering,
+    collections::HashSet,
+};
 
 /// Error from [`expand_package_version_specs`] or
 /// [`create_package_version_policy`].
@@ -67,10 +73,12 @@ pub enum VersionPolicyError {
 }
 
 /// The version key for policy comparisons. Opaque dependency sources stay exact.
+/// A version either parser accepts loses its build metadata, so an exact denial
+/// also covers a lockfile version whose build only [`node_semver::Version`] reads.
 #[must_use]
 pub fn policy_version_key(version: &str) -> &str {
     match version.split_once('+') {
-        Some((base, _)) if Version::parse(version).is_ok() => base,
+        Some((base, _)) if npm::parse(version).is_some() || Version::parse(version).is_ok() => base,
         _ => version,
     }
 }
@@ -171,9 +179,10 @@ fn absorb_spec(
 /// versions in semver order.
 fn render_merged_spec(name: String, versions: Option<Vec<String>>) -> String {
     let Some(mut versions) = versions else { return name };
-    versions.sort_by(|left, right| match (Version::parse(left), Version::parse(right)) {
-        (Ok(left), Ok(right)) => left.cmp(&right),
-        _ => left.cmp(right),
+    versions.sort_by(|left, right| {
+        npm::compare(left, right, false)
+            .unwrap_or(Ordering::Equal)
+            .then_with(|| left.cmp(right))
     });
     versions.dedup();
     format!("{name}@{}", versions.join(" || "))
@@ -487,20 +496,14 @@ impl VersionedNames {
     }
 }
 
-/// Parse `v1 || v2 || …` into a list of strict semver versions.
-/// Returns `None` if any component fails to parse, the caller
-/// surfaces that as `ERR_PNPM_INVALID_VERSION_UNION`. Whitespace
-/// around `||` and around each version is trimmed before parsing
-/// (matches Node-semver's `valid()` which trims internally).
+/// Parse `v1 || v2 || …` into the [`npm::valid`] form of each
+/// version. Returns `None` if any component is invalid, the caller surfaces
+/// that as `ERR_PNPM_INVALID_VERSION_UNION`.
 fn parse_exact_versions_union(versions_str: &str) -> Option<Vec<String>> {
-    let mut out: Vec<String> = Vec::new();
-    for raw in versions_str.split("||") {
-        let trimmed = raw.trim();
-        let mut version = Version::parse(trimmed).ok()?;
-        version.build.clear();
-        out.push(version.to_string());
-    }
-    Some(out)
+    versions_str
+        .split("||")
+        .map(npm::valid)
+        .collect()
 }
 
 #[cfg(test)]

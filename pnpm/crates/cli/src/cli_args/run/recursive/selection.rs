@@ -125,7 +125,7 @@ pub(super) fn run_state_settings(
         user_agent: &config.user_agent,
     });
     settings.extend([
-        format!("enable-pre-post-scripts={}", config.enable_pre_post_scripts),
+        format!("enable-pre-post-scripts={}", config.runs_pre_post_scripts()),
         format!("script-shell={}", config.script_shell.as_deref().unwrap_or_default()),
         format!("shell-emulator={}", config.shell_emulator),
         format!(

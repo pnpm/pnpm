@@ -262,7 +262,6 @@ mod remove_unused_catalogs {
         run_with,
     };
 
-    /// TS: `remove the default catalog if it is empty`.
     #[test]
     fn removes_the_default_catalog_when_nothing_references_it() {
         let consumer = project(serde_json::json!({ "dependencies": { "foo": "^0.1.2" } }));
@@ -270,7 +269,6 @@ mod remove_unused_catalogs {
         assert_eq!(out, None, "an emptied manifest file must be deleted");
     }
 
-    /// TS: `remove the unused default catalog`.
     #[test]
     fn removes_the_unused_default_catalog_entries() {
         let consumer = project(serde_json::json!({
@@ -310,7 +308,6 @@ mod remove_unused_catalogs {
         assert_eq!(out.as_deref(), Some(original));
     }
 
-    /// TS: `remove the unused default catalog with catalogs`.
     #[test]
     fn removes_the_unused_entries_under_catalogs_default() {
         let consumer = project(serde_json::json!({
@@ -324,7 +321,6 @@ mod remove_unused_catalogs {
         assert_eq!(out.as_deref(), Some("catalogs:\n  default:\n    bar: 3.2.1\n"));
     }
 
-    /// TS: `remove the unused named catalog`.
     #[test]
     fn removes_an_entirely_unused_named_catalog() {
         let consumer = project(serde_json::json!({
@@ -338,8 +334,7 @@ mod remove_unused_catalogs {
         assert_eq!(out.as_deref(), Some("catalogs:\n  bar:\n    def: 3.2.1\n"));
     }
 
-    /// TS: `remove all unused named catalogs` (the final cleanup that
-    /// empties every named catalog and deletes the file).
+    /// Empties every named catalog and deletes the file.
     #[test]
     fn removes_the_file_when_every_named_catalog_empties() {
         let consumer = project(serde_json::json!({ "dependencies": { "def": "3.2.1" } }));
@@ -351,8 +346,8 @@ mod remove_unused_catalogs {
         assert_eq!(out, None, "an emptied manifest file must be deleted");
     }
 
-    /// TS: `same pkg with different version`, the same package name may
-    /// be referenced per catalog; each referenced entry survives.
+    /// The same package name may be referenced per catalog; each referenced
+    /// entry survives.
     #[test]
     fn keeps_the_same_package_in_each_referenced_catalog() {
         let consumer = project(serde_json::json!({
@@ -364,8 +359,7 @@ mod remove_unused_catalogs {
         assert_eq!(out.as_deref(), Some(original));
     }
 
-    /// TS: `update catalogs and remove catalog`; one write both merges
-    /// updated entries and drops the unreferenced ones.
+    /// One write both merges updated entries and drops the unreferenced ones.
     #[test]
     fn updates_catalogs_and_cleans_up_in_one_write() {
         let consumer = project(serde_json::json!({
@@ -382,8 +376,6 @@ mod remove_unused_catalogs {
         );
     }
 
-    /// TS: `when allProjects is undefined should not cleanup unused
-    /// catalogs`.
     #[test]
     fn skips_cleanup_without_projects() {
         let projects: [&PackageManifest; 0] = [];
@@ -414,7 +406,6 @@ mod remove_unused_catalogs {
         assert_eq!(out.as_deref(), Some("catalogs: { foo: { abc: 0.1.2 } }\n"));
     }
 
-    /// TS: `keep catalogs referenced only in workspace overrides`.
     #[test]
     fn keeps_entries_referenced_only_by_workspace_overrides() {
         let consumer = project(serde_json::json!({ "dependencies": { "zoo": "^1.0.0" } }));
@@ -425,8 +416,29 @@ mod remove_unused_catalogs {
         assert_eq!(out.as_deref(), Some(original));
     }
 
-    /// TS: `remove catalogs unused by dependencies and workspace
-    /// overrides`.
+    #[test]
+    fn keeps_entries_a_wildcard_catalog_override_matches() {
+        let consumer = project(serde_json::json!({ "dependencies": { "zoo": "^1.0.0" } }));
+        let out = run_cleanup(
+            Some(
+                "catalog:\n  is-odd: 1.0.0\n  is-even: 1.0.0\n  unused: 1.0.0\n\
+                 catalogs:\n  scope:\n    '@scope/a': 2.0.0\n    '@other/b': 3.0.0\n\
+                 overrides:\n  'is-*': 'catalog:'\n  'parent>@scope/*': 'catalog:scope'\n",
+            ),
+            None,
+            &[&consumer],
+        );
+        eprintln!("{}", out.as_deref().unwrap_or("<none>"));
+        assert_eq!(
+            out.as_deref(),
+            Some(
+                "catalog:\n  is-odd: 1.0.0\n  is-even: 1.0.0\n\
+                 catalogs:\n  scope:\n    '@scope/a': 2.0.0\n\
+                 overrides:\n  'is-*': 'catalog:'\n  'parent>@scope/*': 'catalog:scope'\n",
+            ),
+        );
+    }
+
     #[test]
     fn removes_entries_unreferenced_by_dependencies_and_overrides() {
         let consumer = project(serde_json::json!({ "dependencies": { "zoo": "^1.0.0" } }));
@@ -1199,7 +1211,7 @@ mod trust_policy_exclude_prune {
     }
 }
 
-fn run_prune_allow_builds(original: Option<&str>, resolved: &[&str]) -> Option<String> {
+fn run_prune_unused_permissions(original: Option<&str>, resolved: &[&str]) -> Option<String> {
     let dir = TempDir::new().expect("temp dir");
     let path = dir.path().join("pnpm-workspace.yaml");
     if let Some(text) = original {
@@ -1212,7 +1224,7 @@ fn run_prune_allow_builds(original: Option<&str>, resolved: &[&str]) -> Option<S
     crate::update_workspace_manifest(
         dir.path(),
         &crate::UpdateWorkspaceManifestOptions {
-            prune_allow_builds: true,
+            prune_unused_permissions: true,
             resolved_package_versions: Some(&resolved_map),
             ..Default::default()
         },
@@ -1253,3 +1265,5 @@ mod permissions;
 mod global_packages;
 
 mod includes;
+
+mod batch_equivalence;

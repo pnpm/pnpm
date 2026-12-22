@@ -47,7 +47,8 @@ fn complete_provider_set_is_checked_before_omissions_exhaust_the_budget() {
     let snapshots = HashMap::new();
     let consumer = "consumer@1.0.0".parse().unwrap();
     let mut cycle_probe = super::CycleProbe::new(&snapshots, &consumer);
-    let recovered = super::match_candidates(&candidates, None, &hash, &mut cycle_probe).unwrap();
+    let recovered =
+        super::match_candidates(&candidates, &HashMap::new(), &hash, &mut cycle_probe).unwrap();
     assert_eq!(recovered.len(), names.len());
     for name in names {
         assert!(recovered.contains(&name.parse().unwrap()));

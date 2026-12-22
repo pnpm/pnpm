@@ -30,7 +30,9 @@ pub(super) fn runtime_resolvers(
         Box::new(
             BunResolver::new(Arc::clone(inputs.fetching.http_client), Arc::clone(npm_resolver))
                 .with_mirror(inputs.config.tool_mirror(pnpm_config::Tool::Bun))
-                .with_platforms(platforms.clone()),
+                .with_platforms(platforms.clone())
+                .with_cache_dir(inputs.config.cache_dir.clone())
+                .with_retry_opts(inputs.config.retry_opts()),
         ),
         Box::new(
             RustupResolver::new(Arc::clone(inputs.fetching.http_client))
@@ -65,14 +67,11 @@ fn tool_registry_resolver(inputs: &ResolverChainInputs<'_>) -> Box<dyn Resolver>
             .with_changed_release_tools(changed_release_tools);
         return Box::new(resolver);
     }
-    let (resolve, required) = inputs.config.tool_platforms();
-    let resolver = ToolRegistryResolver::new(
+    let resolver = crate::resolution_policy::create_configured_tool_registry_resolver(
+        inputs.config,
         Arc::clone(inputs.fetching.http_client),
-        pnpm_tool_registry_resolver::GitHubAuth::from_strict_ssl(inputs.config.tls.strict_ssl),
     )
-    .with_platforms(resolve, required)
     .with_variant_refresh(refresh_variants)
-    .with_release_tools(inputs.config.gh_release_tools.clone().unwrap_or_default())
     .with_changed_release_tools(changed_release_tools);
     let resolver = if inputs.fetching.prefetch {
         let cache = Arc::clone(inputs.fetching.tarballs);

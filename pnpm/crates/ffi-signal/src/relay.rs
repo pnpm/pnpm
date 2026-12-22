@@ -1,5 +1,10 @@
 //! Sending a signal to a child or to a child's process group.
 
+use std::os::fd::{
+    AsRawFd,
+    BorrowedFd,
+};
+
 /// What a signal is aimed at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
@@ -131,6 +136,45 @@ pub fn holds_the_terminal() -> bool {
     // open, since only the guard's drop closes it. `tcgetpgrp` and
     // `getpgrp` write no memory and take their arguments by value.
     unsafe { libc::tcgetpgrp(terminal.0) == libc::getpgrp() }
+}
+
+/// Whether `stream` is this process's controlling terminal, the one
+/// terminal whose reads stop a process outside its foreground group.
+#[must_use]
+pub fn is_controlling_terminal(stream: BorrowedFd<'_>) -> bool {
+    // SAFETY: the descriptor is borrowed, so it is open for the call.
+    // `tcgetpgrp` takes it by value and writes no memory. It reports `-1`
+    // for anything but the caller's controlling terminal.
+    let has_foreground_group = unsafe { libc::tcgetpgrp(stream.as_raw_fd()) >= 0 };
+    has_foreground_group && !is_pseudo_terminal_master(stream)
+}
+
+/// Linux and macOS answer `tcgetpgrp` for the master side of a
+/// pseudo-terminal, whoever controls its slave side.
+#[cfg(target_os = "linux")]
+fn is_pseudo_terminal_master(stream: BorrowedFd<'_>) -> bool {
+    let mut slave_name = [0; 64];
+    // SAFETY: the descriptor is borrowed, so it is open for the call, and
+    // `ptsname_r` writes at most the given length into the local buffer.
+    // It succeeds only for a master.
+    unsafe { libc::ptsname_r(stream.as_raw_fd(), slave_name.as_mut_ptr(), slave_name.len()) == 0 }
+}
+
+#[cfg(target_vendor = "apple")]
+fn is_pseudo_terminal_master(stream: BorrowedFd<'_>) -> bool {
+    /// `TIOCPTYGNAME` of `<sys/ttycom.h>`, which the `libc` crate does not
+    /// define: `_IOC(IOC_OUT, 't', 83, 128)`.
+    const SLAVE_NAME_REQUEST: libc::c_ulong = 0x4080_7453;
+    let mut slave_name = [0_u8; 128];
+    // SAFETY: the descriptor is borrowed, so it is open for the call. The
+    // request writes at most the 128 bytes its number encodes, which is the
+    // size of the local buffer. It succeeds only for a master.
+    unsafe { libc::ioctl(stream.as_raw_fd(), SLAVE_NAME_REQUEST, slave_name.as_mut_ptr()) == 0 }
+}
+
+#[cfg(not(any(target_os = "linux", target_vendor = "apple")))]
+fn is_pseudo_terminal_master(_: BorrowedFd<'_>) -> bool {
+    false
 }
 
 /// Whether this process has a controlling terminal.

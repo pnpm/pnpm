@@ -18,6 +18,7 @@ use crate::cli_args::outdated::{
     query::{
         OutdatedDisplayVersions,
         OutdatedMetadata,
+        TargetLinks,
     },
 };
 use miette::Result;
@@ -94,7 +95,7 @@ pub(crate) fn declared_python_dep_names(
 
 pub(crate) async fn collect_python_outdated(
     project_dir: &Path,
-    workspace_name: Option<String>,
+    workspace_name: &str,
     query: &OutdatedQuery<'_>,
     config: &Config,
     http_client: &ThrottledClient,
@@ -126,7 +127,7 @@ pub(crate) async fn collect_python_outdated(
     }
     Ok(merged
         .into_iter()
-        .map(|entry| into_outdated_package(&entry, workspace_name.as_deref()))
+        .map(|entry| into_outdated_package(&entry, Some(workspace_name)))
         .collect())
 }
 
@@ -258,15 +259,19 @@ fn into_outdated_package(
         metadata: OutdatedMetadata {
             update_prefix: "pypi:",
             deprecated: None,
-            repository: None,
-            homepage: Some(format!("https://pypi.org/project/{name_str}/")),
+            links: TargetLinks {
+                homepage: Some(format!("https://pypi.org/project/{name_str}/")),
+                repository: None,
+            },
             workspace: workspace_name.map(str::to_string),
             display_versions: Some(Box::new(OutdatedDisplayVersions {
                 current: entry.current.to_string(),
                 target: entry.target.to_string(),
                 wanted: entry.wanted.to_string(),
             })),
+            declaration: None,
             trust: None,
+            published_at: None,
         },
     }
 }

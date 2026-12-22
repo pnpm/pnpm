@@ -10,12 +10,14 @@ pub(crate) use recorded_values::{
     release_tool_hashes,
 };
 pub(crate) use registry_prefixes::{
+    ComparedRegistryRoutes,
     ResolvedImporters,
     recorded_default_registry,
     recorded_registry_prefixes,
     recorded_registry_routes,
     recorded_registry_routes_after_install,
     records_registry_keys_of,
+    records_registry_routes_of,
     registry_key_settings_differ,
 };
 pub(crate) use side_effects_cache_key::{
@@ -123,6 +125,7 @@ pub(crate) fn first_setting_drift(
     load_prune_versions: &dyn Fn() -> Option<ResolvedPackageVersions>,
     layout: crate::RepeatInstallLayout<'_>,
     ignored_workspace_state_settings: &[&str],
+    registry_routes: ComparedRegistryRoutes,
 ) -> Option<&'static str> {
     let current = current_settings(
         config,
@@ -134,6 +137,7 @@ pub(crate) fn first_setting_drift(
         recorded: &state.settings,
         live: &current,
         ignored: ignored_workspace_state_settings,
+        registry_routes,
         config,
         prune_versions: LazyCell::new(load_prune_versions),
     }
@@ -154,6 +158,7 @@ struct SettingsComparison<'a> {
     recorded: &'a WorkspaceStateSettings,
     live: &'a WorkspaceStateSettings,
     ignored: &'a [&'a str],
+    registry_routes: ComparedRegistryRoutes,
     config: &'a Config,
     prune_versions:
         LazyCell<Option<ResolvedPackageVersions>, &'a dyn Fn() -> Option<ResolvedPackageVersions>>,
@@ -176,7 +181,8 @@ impl SettingsComparison<'_> {
         let live = self.live;
 
         let allow_builds_drift =
-            !allow_builds_match(recorded.allow_builds.as_ref(), live.allow_builds.as_ref());
+            !allow_builds_match(recorded.allow_builds.as_ref(), live.allow_builds.as_ref())
+                && !self.pruned_allow_builds_match();
         return_drift_if!(self, "allowBuilds", allow_builds_drift);
         return_drift_if!(
             self,

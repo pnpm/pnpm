@@ -258,14 +258,14 @@ pub(in crate::server) async fn authorize_package_write(
     identity: &Identity,
     source: &RegistrySource,
     package: &str,
-    namespace: Option<&str>,
+    namespace: &str,
 ) -> Result<(), RegistryError> {
     let Err(denied) =
-        authorize_package(state, identity, source, package, Action::Publish, namespace).await
+        authorize_package(state, identity, source, package, Action::Publish, Some(namespace)).await
     else {
         return Ok(());
     };
-    authorize_package(state, identity, source, package, Action::Annotate, namespace)
+    authorize_package(state, identity, source, package, Action::Annotate, Some(namespace))
         .await
         .map_err(|_| denied)
 }

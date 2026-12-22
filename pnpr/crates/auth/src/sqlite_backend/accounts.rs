@@ -82,10 +82,12 @@ impl SqliteAuth {
             return self.verify_and_maybe_upgrade(username, password, stored).await;
         }
         let max = self.check_registration_open(username, password).await?;
-        let hash = hash_bcrypt(password.to_string(), self.bcrypt_cost).await?;
+        let credential = AccountCredential::PasswordHash(
+            hash_bcrypt(password.to_string(), self.bcrypt_cost).await?,
+        );
         let name = username.to_string();
         let registration = self.write(move |connection| {
-            if check_name(connection, &name, None)? == NameCheck::Taken {
+            if check_name(connection, &name)? == NameCheck::Taken {
                 return Ok(Registration::Existing);
             }
             if let Some(max) = max
@@ -93,7 +95,7 @@ impl SqliteAuth {
             {
                 return Err(RegistryError::TooManyUsers { max });
             }
-            insert_account(connection, &name, Some(&hash)).map(Registration::Created)
+            insert_account(connection, &name, &credential).map(Registration::Created)
         })
         .await?;
         match registration {
@@ -156,12 +158,14 @@ impl SqliteAuth {
     ) -> Result<UserCreation> {
         validate_username(username)?;
         validate_password(password)?;
-        let hash = hash_bcrypt(password.to_string(), self.bcrypt_cost).await?;
+        let credential = AccountCredential::PasswordHash(
+            hash_bcrypt(password.to_string(), self.bcrypt_cost).await?,
+        );
         let username = username.to_string();
-        self.write(move |connection| match check_name(connection, &username, None)? {
+        self.write(move |connection| match check_name(connection, &username)? {
             NameCheck::Taken => Ok(UserCreation::NameTaken),
             NameCheck::Free => {
-                insert_account(connection, &username, Some(&hash)).map(UserCreation::Created)
+                insert_account(connection, &username, &credential).map(UserCreation::Created)
             }
         })
         .await
@@ -170,9 +174,9 @@ impl SqliteAuth {
     pub(super) async fn provision_account(&self, username: &str) -> Result<String> {
         validate_username(username)?;
         let username = username.to_string();
-        self.write(move |connection| match check_name(connection, &username, None)? {
+        self.write(move |connection| match check_name(connection, &username)? {
             NameCheck::Taken => Err(username_conflict(&username, true)),
-            NameCheck::Free => insert_account(connection, &username, None),
+            NameCheck::Free => insert_account(connection, &username, &AccountCredential::None),
         })
         .await
     }
@@ -180,12 +184,13 @@ impl SqliteAuth {
     pub(super) async fn replace_password_hash(
         &self,
         user_id: &str,
-        hash: Option<String>,
+        credential: AccountCredential,
     ) -> Result<PasswordChange> {
         let user_id = user_id.to_string();
-        let changed =
-            self.write(move |connection| set_password_hash(connection, &user_id, hash.as_deref()))
-                .await?;
+        let changed = self.write(move |connection| {
+            set_password_hash(connection, &user_id, credential.password_hash())
+        })
+        .await?;
         Ok(if changed { PasswordChange::Changed } else { PasswordChange::NoSuchUser })
     }
 
@@ -240,12 +245,26 @@ pub(super) fn registered_count(connection: &dyn Connection) -> Result<u64> {
     Ok(u64::try_from(count).unwrap_or(0))
 }
 
-/// Whether `username` is free for the account `owner` (any account when
-/// `None`). A name that only looks like another account's is refused.
-pub(super) fn check_name(
+/// Whether `username` is free for a new account. A name that only looks like
+/// another account's is refused.
+pub(super) fn check_name(connection: &dyn Connection, username: &str) -> Result<NameCheck> {
+    check_name_except(connection, username, |_| false)
+}
+
+/// [`check_name`] for the existing account `owner`, whose own name does not
+/// count as taken.
+fn check_name_for_owner(
     connection: &dyn Connection,
     username: &str,
-    owner: Option<&str>,
+    owner: &str,
+) -> Result<NameCheck> {
+    check_name_except(connection, username, |id| id == owner)
+}
+
+fn check_name_except(
+    connection: &dyn Connection,
+    username: &str,
+    is_owner: impl Fn(&str) -> bool,
 ) -> Result<NameCheck> {
     let skeleton = username_skeleton_hash(username);
     let rows = connection.query(
@@ -254,10 +273,7 @@ pub(super) fn check_name(
     )?;
     let mut check = NameCheck::Free;
     for mut row in rows {
-        if owner.is_some_and(|owner| {
-            row.get::<String>(0)
-                .is_ok_and(|id| id == owner)
-        }) {
+        if row.get::<String>(0).is_ok_and(|id| is_owner(&id)) {
             continue;
         }
         if row.get::<String>(1)? != username {
@@ -273,9 +289,10 @@ pub(super) fn check_name(
 pub(super) fn insert_account(
     connection: &dyn Connection,
     username: &str,
-    password_hash: Option<&str>,
+    credential: &AccountCredential,
 ) -> Result<String> {
     let id = crate::new_principal_id();
+    let password_hash = credential.password_hash();
     let kind = CredentialKind::for_optional_hash(password_hash).as_str();
     connection.execute(
         "INSERT INTO users (id, username, username_skeleton_hash, status, credential_kind, password_hash, created_at)
@@ -317,7 +334,7 @@ pub(super) fn rename_account(
     username: &str,
     revision: i64,
 ) -> Result<()> {
-    if check_name(connection, username, Some(user_id))? == NameCheck::Taken {
+    if check_name_for_owner(connection, username, user_id)? == NameCheck::Taken {
         return Err(username_conflict(username, true));
     }
     let renamed = connection.query(

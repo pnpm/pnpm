@@ -8,15 +8,13 @@
 //! peer walker (`peersCache` + `purePkgs`); making it workspace-wide
 //! means an importer revisiting a `(pkgIdWithPatchHash,
 //! parent-peer-context)` pair that an earlier importer already resolved
-//! short-circuits straight to the cached `depPath`. Sharing the
-//! `TreeCtx` resolved-pkgs map across importers is a separate axis
-//! pacquet hasn't landed yet, `base_opts.project_dir` varies per
-//! importer, which the existing `TreeCtx` shape ties to one importer
-//! at a time. The peer-walker share captures the hot path; the
-//! resolved-pkgs share is a follow-up perf win.
+//! short-circuits straight to the cached `depPath`. `WorkspaceTreeCtx`
+//! shares the resolved-pkgs map across importers, while
+//! `base_opts.project_dir` remains per importer.
 
 pub use dependencies::{
     ResolvedWorkspaceDependencies,
+    WorkspaceDependenciesWithPeers,
     resolve_workspace_dependencies,
 };
 pub use options::{

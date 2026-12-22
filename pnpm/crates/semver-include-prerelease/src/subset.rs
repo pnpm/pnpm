@@ -14,10 +14,14 @@ use node_semver::{
     Range,
 };
 
+use token::npm_upper_bound;
+
 use crate::{
-    glue_operators_to_versions,
-    npm_upper_bound,
+    is_valid_semver_range,
+    split_comparators,
 };
+
+mod token;
 
 type ReleaseTuple = (u64, u64, u64);
 type ReleasePoint = (u64, u64, u128);
@@ -57,6 +61,9 @@ impl ParsedSemverRange {
     /// comparator in any `||` branch is invalid.
     #[must_use]
     pub fn parse(input: &str) -> Option<Self> {
+        if !is_valid_semver_range(input) {
+            return None;
+        }
         let mut release_raw = Vec::new();
         let mut prerelease_raw: BTreeMap<ReleaseTuple, Vec<Interval<PrePoint>>> = BTreeMap::new();
         for alternative in input.split("||") {
@@ -153,7 +160,9 @@ fn parse_branch_comparators(alternative: &str) -> Option<Vec<ElemComp>> {
 }
 
 fn parse_formatted_bound(token: &str) -> Option<ElemComp> {
-    if token == "*" {
+    // JS `semver` drops a `>=0.0.0` comparator, so it does not exclude the
+    // `0.0.0` prereleases a sibling comparator admits.
+    if token == "*" || token == ">=0.0.0" {
         return Some(ElemComp::Any);
     }
     let (op, version_str) = split_bound_operator(token);
@@ -211,19 +220,21 @@ fn split_bound_operator(token: &str) -> (BoundOp, &str) {
 }
 
 fn parse_comparator_ranges(alternative: &str) -> Option<Vec<Range>> {
-    let glued = glue_operators_to_versions(alternative);
-    let tokens: Vec<&str> = glued.split_whitespace().collect();
+    let tokens = split_comparators(alternative);
     if tokens.is_empty() {
         return Some(vec![Range::any()]);
     }
     let mut ranges = Vec::with_capacity(tokens.len());
     let mut index = 0;
     while index < tokens.len() {
-        let is_hyphen = tokens.get(index + 1) == Some(&"-") && index + 2 < tokens.len();
+        let is_hyphen = tokens
+            .get(index + 1)
+            .is_some_and(|token| token == "-")
+            && index + 2 < tokens.len();
         let (range, width) = if is_hyphen {
-            parse_hyphen_comparator(tokens[index], tokens[index + 2])?
+            parse_hyphen_comparator(&tokens[index], &tokens[index + 2])?
         } else {
-            (parse_single_comparator(tokens[index])?, 1)
+            (parse_single_comparator(&tokens[index])?, 1)
         };
         ranges.push(range);
         index += width;

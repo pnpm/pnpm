@@ -105,6 +105,12 @@ pub fn published_name(manifest: &Value) -> Option<&str> {
         .filter(|name| !name.is_empty())
 }
 
+/// Whether a manifest has a truthy `private` value, as npm checks it.
+#[must_use]
+pub fn is_private(manifest: &Value) -> bool {
+    manifest.get("private").is_some_and(crate::is_truthy)
+}
+
 /// The aliases `dependencies_meta`, a `dependenciesMeta` value, marks
 /// `optional`. Such a direct dependency is optional wherever it is declared:
 /// an install skips it when the host cannot install it.

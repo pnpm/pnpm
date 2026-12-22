@@ -12,9 +12,10 @@
 //! walks parts of the *request* URL: a tarball served from a CDN on a
 //! different host than the registry only matches keys keyed at the
 //! CDN's host (or a path prefix on that host). It does *not* fall
-//! through to the registry's host. If a private registry redirects to
-//! its own subdomain or path, place a key at that host or prefix in
-//! `.npmrc`; if it redirects across hosts, no header is attached.
+//! through to the registry's host. A redirect keeps the header only
+//! while it stays on the origin of the original request, see
+//! [`redirect_auth`]. If a private registry redirects to
+//! its own subdomain, configure a key at that host.
 
 pub(crate) use redaction::url_without_secrets;
 pub use redaction::{
@@ -27,7 +28,10 @@ pub use redaction::{
     redact_url_credentials,
     redact_url_for_display,
 };
-pub use transport::scoped_redirect_auth;
+pub use transport::{
+    RedirectScope,
+    redirect_auth,
+};
 pub use url::{
     base64_encode,
     base64_encode_bytes,
@@ -518,13 +522,16 @@ impl AuthHeaders {
         } else {
             hook.request_headers(start, package)
         };
+        let in_start_scope = move |url: &str| {
+            hook.metadata_scope(start, package) == hook.metadata_scope(url, package)
+        };
         Some(move |url: &str| {
             if url == start {
                 return headers.clone();
             }
             if !headers.is_empty()
                 && reqwest::Url::parse(url).is_ok_and(|url| Some(url.origin()) == origin)
-                && self.metadata_scope(start, package) == self.metadata_scope(url, package)
+                && in_start_scope(url)
             {
                 return hook.request_headers(url, package);
             }

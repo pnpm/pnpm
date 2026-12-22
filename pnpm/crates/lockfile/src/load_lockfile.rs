@@ -27,7 +27,7 @@ use crate::{
         prepare_next_value_for_fix,
         prepare_value_for_fix,
     },
-    merge_lockfile_changes,
+    merge_lockfile_changes_into,
 };
 use serde::Deserialize;
 use std::{
@@ -159,13 +159,13 @@ impl Lockfile {
         Ok(Self::load_wanted_from_path(&dir.join(Lockfile::FILE_NAME))?.0.value)
     }
 
-    /// The wanted lockfile and the digest of the bytes it was parsed from.
-    pub fn load_wanted_from_dir_with_digest(
-        dir: &Path,
+    /// The wanted lockfile at `path` and the digest of the bytes it was
+    /// parsed from.
+    pub fn load_wanted_with_digest(
+        path: &Path,
     ) -> Result<Option<(Self, String)>, LoadLockfileError> {
-        let path = dir.join(Self::FILE_NAME);
-        let Some(content) = read_lockfile_text(&path)? else { return Ok(None) };
-        let parsed = parse_wanted_file(&content, &path, Self::parse, merge_lockfile_changes)?;
+        let Some(content) = read_lockfile_text(path)? else { return Ok(None) };
+        let parsed = parse_wanted_file(&content, path, Self::parse, merge_lockfile_changes_into)?;
         Ok(parsed.value.map(|lockfile| (lockfile, pnpm_crypto_hash::create_short_hash(&content))))
     }
 
@@ -381,7 +381,7 @@ impl Lockfile {
             return Ok((ParsedWantedFile { value: None, merged_conflict_files: 0 }, None));
         };
         let mut parsed =
-            parse_wanted_file(&content, file_path, Self::parse, merge_lockfile_changes)?;
+            parse_wanted_file(&content, file_path, Self::parse, merge_lockfile_changes_into)?;
         // A conflict confined to the env document leaves the main one
         // parsing as it stands, so the recovery above never runs. The file
         // still holds markers, and only an install that writes it back
@@ -503,14 +503,9 @@ struct RepairLockfileViews {
     merge: Lockfile,
 }
 
-fn merge_repair_lockfile_views(
-    ours: &RepairLockfileViews,
-    theirs: &RepairLockfileViews,
-) -> RepairLockfileViews {
-    RepairLockfileViews {
-        seed: merge_lockfile_changes(&ours.seed, &theirs.seed),
-        merge: merge_lockfile_changes(&ours.merge, &theirs.merge),
-    }
+fn merge_repair_lockfile_views(ours: &mut RepairLockfileViews, theirs: &RepairLockfileViews) {
+    merge_lockfile_changes_into(&mut ours.seed, &theirs.seed);
+    merge_lockfile_changes_into(&mut ours.merge, &theirs.merge);
 }
 
 /// A lockfile with the Git branch lockfiles next to it folded in.
@@ -535,7 +530,7 @@ fn merge_git_branch_lockfiles(
         let (parsed, _) = Lockfile::load_wanted_from_path(&path)?;
         merged_conflict_files += parsed.merged_conflict_files;
         if let Some(branch_lockfile) = parsed.value {
-            merged = merge_lockfile_changes(&merged, &branch_lockfile);
+            merge_lockfile_changes_into(&mut merged, &branch_lockfile);
             merged_any = true;
         }
     }
@@ -556,7 +551,7 @@ fn merge_git_branch_lockfile_repairs(
         let parsed = Lockfile::load_repair_views_from_path(&path)?;
         merged_conflict_files += parsed.merged_conflict_files;
         if let Some(branch) = parsed.value {
-            base = merge_repair_lockfile_views(&base, &branch);
+            merge_repair_lockfile_views(&mut base, &branch);
             merged_any = true;
         }
     }

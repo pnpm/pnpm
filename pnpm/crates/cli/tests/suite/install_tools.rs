@@ -129,11 +129,11 @@ fn a_tool_that_is_one_program_installs_from_the_lockfile_and_runs() {
 
     download.assert();
     let program = workspace
-        .join("node_modules/tool")
+        .join("node_modules/.pnpm-tools/tool")
         .join(if host_platform() == "win32" { "tool.exe" } else { "tool" });
     assert_eq!(fs::read_to_string(&program).unwrap(), SCRIPT);
     let manifest: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(workspace.join("node_modules/tool/package.json")).unwrap(),
+        &fs::read_to_string(workspace.join("node_modules/.pnpm-tools/tool/package.json")).unwrap(),
     )
     .unwrap();
     assert_eq!(manifest["name"], "tool");
@@ -251,7 +251,8 @@ fn a_package_json_in_a_release_archive_does_not_replace_the_tool_manifest() {
     assert_eq!(String::from_utf8_lossy(&output.stdout), "tool-ran\n");
     assert!(!workspace.join("node_modules/.bin/docs-cli").exists());
     let manifest: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(workspace.join("node_modules/kit-cli/package.json")).unwrap(),
+        &fs::read_to_string(workspace.join("node_modules/.pnpm-tools/kit-cli/package.json"))
+            .unwrap(),
     )
     .unwrap();
     assert_eq!(manifest["bin"], json!({ "kit-cli": "kit-cli" }));
@@ -598,7 +599,10 @@ fn fetch_caches_the_selected_tool_variants_and_install_links_only_the_host_tool(
         .assert()
         .success();
     let name = if host_platform() == "win32" { "tool.exe" } else { "tool" };
-    assert_eq!(fs::read_to_string(workspace.join("node_modules/tool").join(name)).unwrap(), SCRIPT);
+    assert_eq!(
+        fs::read_to_string(workspace.join("node_modules/.pnpm-tools/tool").join(name)).unwrap(),
+        SCRIPT,
+    );
 }
 
 #[test]
@@ -673,7 +677,7 @@ fn a_download_that_does_not_match_its_hash_is_not_installed() {
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("Integrity check failed"), "stderr was:\n{stderr}");
-    assert!(!workspace.join("node_modules/tool").exists());
+    assert!(!workspace.join("node_modules/.pnpm-tools/tool").exists());
 }
 
 #[test]
@@ -717,7 +721,7 @@ fn adding_a_tool_outside_dev_dependencies_writes_nothing() {
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     let expected =
-        "tool is an aqua: or gh-release: tool, which can only be a development dependency";
+        "tool is an aqua:, gh-release:, or crate: tool, which can only be a development dependency";
     assert!(stderr.contains(expected), "stderr was:\n{stderr}");
     assert_eq!(fs::read_to_string(workspace.join("package.json")).unwrap(), manifest);
     let unchanged = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).unwrap();
@@ -841,7 +845,7 @@ fn a_dev_tool_that_dependencies_meta_marks_optional_is_skipped_on_an_unsupported
         .assert()
         .success();
 
-    assert!(!workspace.join("node_modules/tool").exists());
+    assert!(!workspace.join("node_modules/.pnpm-tools/tool").exists());
     assert!(!workspace.join("node_modules/.bin/tool").exists());
 }
 
@@ -892,7 +896,7 @@ fn fetch_caches_the_listed_platform_archive_of_an_optional_tool_the_host_cannot_
         .with_args(["install", "--frozen-lockfile", "--offline"])
         .assert()
         .success();
-    assert!(!workspace.join("node_modules/tool").exists());
+    assert!(!workspace.join("node_modules/.pnpm-tools/tool").exists());
 }
 
 #[test]
@@ -922,5 +926,115 @@ fn a_listed_platform_archive_that_fails_to_download_leaves_a_skipped_optional_to
         .assert()
         .success();
     foreign.assert();
-    assert!(!workspace.join("node_modules/tool").exists());
+    assert!(!workspace.join("node_modules/.pnpm-tools/tool").exists());
+}
+
+/// A frozen install of an archive-backed SDK tool such as `aqua:golang/go`
+/// links every declared command and preserves sibling SDK directories so the
+/// binary can locate its `GOROOT` relative to its own executable path.
+#[test]
+#[cfg_attr(not(unix), ignore = "the mock go and gofmt commands are POSIX shell scripts")]
+fn a_frozen_go_tool_install_provides_both_commands_and_preserves_the_sdk_tree() {
+    use std::io::Write;
+    let go_script = concat!(
+        "#!/bin/sh\n",
+        "bin_dir=$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd -P)\n",
+        "goroot=$(CDPATH= cd -- \"$bin_dir/..\" && pwd -P)\n",
+        "if [ \"$1\" = \"env\" ] && [ \"$2\" = \"GOROOT\" ]; then\n",
+        "  printf '%s\\n' \"$goroot\"\n",
+        "  exit 0\n",
+        "fi\n",
+        "echo unexpected-args \"$@\" >&2\n",
+        "exit 1\n",
+    );
+    let gofmt_script = "#!/bin/sh\necho gofmt-ran\n";
+    let mut tar = tar::Builder::new(Vec::new());
+    let mut append = |path: &str, mode: u32, contents: &[u8]| {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(contents.len() as u64);
+        header.set_mode(mode);
+        tar.append_data(&mut header, path, contents).unwrap();
+    };
+    append("go/bin/go", 0o755, go_script.as_bytes());
+    append("go/bin/gofmt", 0o755, gofmt_script.as_bytes());
+    append("go/VERSION", 0o644, b"go1.23.12\n");
+    append("go/pkg/tool/compile", 0o755, b"compiler");
+    append("go/src/runtime/proc.go", 0o644, b"package runtime\n");
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    encoder
+        .write_all(&tar.into_inner().unwrap())
+        .unwrap();
+    let archive = encoder.finish().unwrap();
+
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "");
+    let mut server = mockito::Server::new();
+    let download = server
+        .mock("GET", "/dl/go1.23.12.tar.gz")
+        .with_body(&archive)
+        .expect(1)
+        .create();
+    fs::write(
+        workspace.join("package.json"),
+        json!({ "private": true, "devDependencies": { "go": "aqua:golang/go@go1.23.12" } })
+            .to_string(),
+    )
+    .unwrap();
+    let lockfile = json!({
+        "lockfileVersion": "9.0",
+        "importers": {
+            ".": {
+                "devDependencies": {
+                    "go": {
+                        "specifier": "aqua:golang/go@go1.23.12",
+                        "version": "aqua:golang/go@go1.23.12",
+                    },
+                },
+            },
+        },
+        "packages": {
+            "go@aqua:golang/go@go1.23.12": {
+                "hasBin": true,
+                "version": "go1.23.12",
+                "resolution": {
+                    "type": "variations",
+                    "variants": [{
+                        "targets": [{ "os": host_platform(), "cpu": host_arch() }],
+                        "resolution": {
+                            "type": "binary",
+                            "archive": "tarball",
+                            "url": format!("{}/dl/go1.23.12.tar.gz", server.url()),
+                            "integrity": integrity_of(&archive),
+                            "bin": { "go": "bin/go", "gofmt": "bin/gofmt" },
+                        },
+                    }],
+                },
+            },
+        },
+        "snapshots": { "go@aqua:golang/go@go1.23.12": {} },
+    });
+    fs::write(workspace.join("pnpm-lock.yaml"), serde_saphyr::to_string(&lockfile).unwrap())
+        .unwrap();
+
+    command(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+
+    download.assert();
+    let go_output = Command::new(workspace.join("node_modules/.bin/go"))
+        .with_args(["env", "GOROOT"])
+        .output()
+        .unwrap();
+    assert!(go_output.status.success(), "{go_output:?}");
+    let goroot = String::from_utf8_lossy(&go_output.stdout).trim().to_string();
+    let expected_root = fs::canonicalize(workspace.join("node_modules/.pnpm-tools/go")).unwrap();
+    assert_eq!(Path::new(&goroot), expected_root);
+    assert_eq!(fs::read_to_string(Path::new(&goroot).join("VERSION")).unwrap(), "go1.23.12\n");
+    assert!(Path::new(&goroot).join("pkg/tool/compile").exists());
+    assert!(Path::new(&goroot).join("src/runtime/proc.go").exists());
+
+    let gofmt_output = Command::new(workspace.join("node_modules/.bin/gofmt")).output().unwrap();
+    assert!(gofmt_output.status.success(), "{gofmt_output:?}");
+    assert_eq!(String::from_utf8_lossy(&gofmt_output.stdout), "gofmt-ran\n");
 }

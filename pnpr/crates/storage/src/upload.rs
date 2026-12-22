@@ -372,6 +372,18 @@ impl Storage {
         Ok(swept)
     }
 
+    /// [`Self::sweep_blob_uploads`] for an object-store upload backend, and
+    /// nothing on filesystem storage. Safe while requests run: expiring a
+    /// session is conditional on the listed version, and a reclaimed local
+    /// chunk copy is downloaded again. A filesystem upload has no such guard,
+    /// so it is swept only before the server takes requests.
+    pub async fn sweep_object_store_blob_uploads(&self, max_age: Duration) -> Result<usize> {
+        if self.hosted.upload_store().is_none() {
+            return Ok(0);
+        }
+        self.sweep_blob_uploads(max_age).await
+    }
+
     fn upload_session(
         &self,
         repository: &CanonicalPackageName,

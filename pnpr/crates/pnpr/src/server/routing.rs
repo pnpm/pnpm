@@ -20,6 +20,7 @@ pub(super) use super::{
     check_publish_tombstone,
     delete_package,
     delete_tarball,
+    files,
     get_dist_tags,
     get_org_teams,
     get_team_members,
@@ -375,6 +376,7 @@ fn registry_routes(router: Router<AppState>) -> Router<AppState> {
     router
         .nest(&Ecosystem::Npm.base_path(), account_routes().merge(npm))
         .merge(cargo::routes())
+        .merge(files::routes())
         .merge(maven::routes())
         .merge(pypi::routes())
         .merge(oci::routes())
@@ -525,13 +527,12 @@ pub(super) fn local_registry_router(config: &Config, routing: &RoutingConfig) ->
         return Router::new();
     }
     let router = cargo::resolver_routes().merge(pypi::resolver_routes());
-    if routing.registries.has_ecosystem(Ecosystem::Npm) {
-        let mut packages = Router::new();
-        for base in ["", "/~{registry}"] {
-            packages = npm_package_routes(packages, base);
-        }
-        router.nest(&Ecosystem::Npm.base_path(), packages)
-    } else {
-        router
+    if !routing.registries.has_ecosystem(Ecosystem::Npm) {
+        return router;
     }
+    let mut packages = Router::new();
+    for base in ["", "/~{registry}"] {
+        packages = npm_package_routes(packages, base);
+    }
+    router.nest(&Ecosystem::Npm.base_path(), packages)
 }

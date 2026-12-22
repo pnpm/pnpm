@@ -281,7 +281,10 @@ fn plan_modifications<'a>(
         // Empty ranges name the gap after the line; nonempty ranges are one-based.
         let start = to_isize(old_range.start()) - isize::from(!old_range.is_empty());
         let matched = fuzzing_offsets()
-            .find_map(|offset| evaluate_hunk(&parts, lines, start + offset, old_range.len()))
+            .find_map(|offset| {
+                let start = start.checked_add(offset)?;
+                evaluate_hunk(&parts, lines, start, old_range.len())
+            })
             .ok_or_else(|| format!("error applying hunk #{}", index + 1))?;
         modifications.extend(matched);
     }

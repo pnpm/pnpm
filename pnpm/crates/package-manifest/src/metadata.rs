@@ -5,10 +5,22 @@ use serde_json::Value;
 #[must_use]
 pub fn extract_author(manifest: &Value) -> Option<String> {
     let author = manifest.get("author")?;
-    let name = author
-        .as_str()
-        .or_else(|| author.get("name")?.as_str())?;
+    let name = match author.as_str() {
+        Some(person) => person_name(person),
+        None => author.get("name")?.as_str()?,
+    };
     (!name.trim().is_empty()).then(|| name.to_string())
+}
+
+/// The name in npm's person shorthand, `Name <email> (url)`: the text before
+/// the email and the url, trimmed.
+#[must_use]
+pub fn person_name(person: &str) -> &str {
+    person
+        .split_once(['<', '('])
+        .map(|(name, _)| name)
+        .unwrap_or(person)
+        .trim()
 }
 
 /// Extracts the homepage field from a manifest.

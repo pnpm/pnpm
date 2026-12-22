@@ -14,6 +14,7 @@ use crate::{
     },
 };
 use clap::Args;
+use deployed_importers::DeployedImporters;
 use derive_more::{
     Display,
     Error,
@@ -215,6 +216,15 @@ enum DeployError {
     )]
     AmbiguousPeer { package: String, peer: String, versions: String },
 
+    #[display("The --dry-run option is not supported by deploy")]
+    #[diagnostic(
+        code(ERR_PNPM_DEPLOY_DRY_RUN),
+        help(
+            "A deploy creates the target directory and installs into it, so it cannot run without writing to disk."
+        )
+    )]
+    DryRunNotSupported,
+
     #[display("The selected project is missing from pnpm-lock.yaml: {project_id}")]
     #[diagnostic(code(ERR_PNPM_CANNOT_DEPLOY))]
     MissingImporter { project_id: String },
@@ -278,6 +288,14 @@ impl SelectedProject {
 }
 
 impl DeployArgs {
+    /// Reject `--dry-run` before any step that writes to disk.
+    pub fn reject_dry_run(&self) -> miette::Result<()> {
+        if self.install_args.materialization.dry_run {
+            return Err(DeployError::DryRunNotSupported.into());
+        }
+        Ok(())
+    }
+
     pub async fn run<ReporterT: Reporter + 'static>(
         self,
         config: &'static Config,
@@ -297,6 +315,9 @@ impl DeployArgs {
 
         let force_legacy = self.legacy || config.force_legacy_deploy;
         let deploy_dir = resolve_target_dir(dir, &self.target_dirs[0]);
+        if self.requires_current_lockfile(config) {
+            Box::pin(self.check_source_lockfile_is_current(config, &selected, dir)).await?;
+        }
         self.prepare_target::<ReporterT>(config, workspace_dir, &selected, &deploy_dir, dir)?;
 
         if config.shares_one_lockfile() && !force_legacy {
@@ -346,7 +367,6 @@ impl DeployArgs {
                 project_package_dirs: selected.all_package_dirs(),
                 source_lockfile_dir: source_lockfile_dir.to_path_buf(),
             },
-            false,
             source_hooks,
             legacy_source,
         ))
@@ -405,7 +425,6 @@ impl DeployArgs {
                 workspace_config: Box::new(deploy_files.workspace_config),
                 project_package_dirs: selected.all_package_dirs(),
             },
-            true,
             source_hooks,
             None,
         ))
@@ -432,13 +451,15 @@ impl DeployArgs {
         let dependency_groups = self.install_args.dependency_options
             .dependency_groups(config.optional)
             .collect::<Vec<_>>();
-        if external_links::has_external_link(
+        if DeployedImporters::walk(
             &lockfile,
             selected,
             lockfile_dir,
             &project_id,
             &dependency_groups,
-        ) {
+        )
+        .has_external_link
+        {
             return Ok(Err(
                 "Resolving dependencies for a linked package outside the workspace.".to_owned()
             ));
@@ -568,7 +589,8 @@ mod resolution;
 
 mod peers;
 
-mod external_links;
+mod deployed_importers;
+mod frozen_source;
 mod lockfile;
 
 mod install;

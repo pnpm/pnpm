@@ -3,7 +3,11 @@ use super::{
         DEFAULT_PATTERNS,
         may_match_default_rules,
     },
-    rule::IgnoreRule,
+    rule::{
+        IgnoreRule,
+        MatchScratch,
+        PathSuffix,
+    },
 };
 
 /// Each case is `(rule, path, partial, minimatch's result)`, recorded from
@@ -369,6 +373,73 @@ fn lockfile_staging_entries_are_pruned_before_visiting_even_with_a_files_allowli
             vec![".pnpm-lock.yaml.backup", "index.js", "nested/.pnpm-lock.yaml.123.0.tmp"],
         );
     }
+}
+
+#[cfg_attr(
+    dylint_lib = "perfectionist",
+    expect(
+        perfectionist::numeric_escape_for_visible_character,
+        reason = "the Kelvin sign reads as `K`, and clippy rejects it written out"
+    )
+)]
+#[test]
+fn segment_pattern_fast_paths_handle_literals_affixes_wildcards_and_unicode() {
+    let unicode_lit = IgnoreRule::parse("k");
+    assert!(unicode_lit.matches("\u{212A}", false));
+    assert!(IgnoreRule::parse("résumé").matches("RÉSUMÉ", false));
+    assert!(IgnoreRule::parse("é*").matches("Éclair", false));
+    assert!(IgnoreRule::parse("*é").matches("passÉ", false));
+    assert!(IgnoreRule::parse("é*ü*ß").matches("ÉxÜyß", false));
+    assert!(!IgnoreRule::parse("é*ü*ß").matches("ÉxÜy", false));
+
+    let ascii_lit = IgnoreRule::parse_ascii_case("k");
+    assert!(ascii_lit.matches("K", false));
+    assert!(!ascii_lit.matches("\u{212A}", false));
+    assert!(IgnoreRule::parse_ascii_case("pre*").matches("PRE_fix", false));
+    assert!(!IgnoreRule::parse_ascii_case("é*").matches("Éclair", false));
+
+    let exact = IgnoreRule::reinclude_path("lib/ExactName.js");
+    assert!(exact.matches("/lib/ExactName.js", false));
+    assert!(!exact.matches("/lib/exactname.js", false));
+
+    let star = IgnoreRule::parse("*");
+    assert!(!star.matches("", false));
+    assert!(star.matches("x", false));
+    assert!(IgnoreRule::parse("lib/!(*.js)").matches("lib/a.ts", false));
+    assert!(!IgnoreRule::parse("lib/!(*.js)").matches("lib/a.js", false));
+}
+
+#[test]
+fn multi_globstar_rules_match_accurately_with_memoization() {
+    let rule = IgnoreRule::parse("a/**/b/**/c");
+    assert!(rule.matches("a/b/c", false));
+    assert!(rule.matches("a/x/y/b/z/c", false));
+    assert!(rule.matches("a/b/b/c/c", false));
+    assert!(!rule.matches("a/x/./b/c", false));
+    assert!(!rule.matches("a/x/../b/c", false));
+    assert!(!rule.matches("a/x/b/y/d", false));
+
+    let mut scratch = MatchScratch::default();
+    let miss =
+        rule.matches_segments_base(&["a", "x", "b", "y", "d"], PathSuffix::None, &mut scratch);
+    let hit =
+        rule.matches_segments_base(&["a", "x", "b", "y", "c"], PathSuffix::None, &mut scratch);
+    assert!(!miss);
+    assert!(hit);
+}
+
+#[test]
+fn files_matcher_handles_anchored_entries_and_exclusions() {
+    let matcher = crate::build_files_matcher(&[
+        serde_json::json!("dist/**"),
+        serde_json::json!("!dist/*.map"),
+        serde_json::json!("index.js"),
+    ]);
+    assert!(matcher.includes("dist/a.js"));
+    assert!(!matcher.includes("dist/a.js.map"));
+    assert!(matcher.includes("index.js"));
+    assert!(!matcher.includes("src/index.js"));
+    assert!(!matcher.includes("other.js"));
 }
 
 mod vanished_entries;

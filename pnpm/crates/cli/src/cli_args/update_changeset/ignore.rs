@@ -10,6 +10,7 @@ use super::{
     Value,
     create_matcher,
     fs,
+    io,
     is_dir_ref,
     normalize_project_dir,
     to_project_dir,
@@ -54,15 +55,19 @@ impl IgnoredProjects {
 pub(super) fn read_config_ignore_patterns(
     config_path: &Path,
 ) -> Result<Option<Vec<String>>, UpdateChangesetError> {
+    let read_error =
+        |source| UpdateChangesetError::ReadConfig { path: config_path.to_path_buf(), source };
+    // Reading a FIFO would block, so only a regular file is opened.
+    match fs::metadata(config_path) {
+        Ok(metadata) if metadata.is_file() => {}
+        Ok(_) => return Err(read_error(io::Error::other("not a regular file"))),
+        Err(source) if source.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(source) => return Err(read_error(source)),
+    }
     let config_text = match fs::read_to_string(config_path) {
         Ok(config_text) => config_text,
         Err(source) if source.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(source) => {
-            return Err(UpdateChangesetError::ReadConfig {
-                path: config_path.to_path_buf(),
-                source,
-            });
-        }
+        Err(source) => return Err(read_error(source)),
     };
     let config: Value = serde_json::from_str(&config_text)
         .map_err(|source| UpdateChangesetError::ParseConfig {

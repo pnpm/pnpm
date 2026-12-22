@@ -17,7 +17,12 @@ use pnpm_pack::{
     PackResult,
     api as pack_api,
 };
-use pnpm_publish::PackedPkg;
+use pnpm_publish::{
+    Host,
+    PackedPkg,
+    RunCommand,
+    get_head_commit,
+};
 use pnpm_reporter::Reporter;
 use serde_json::Value;
 use std::{
@@ -93,7 +98,7 @@ impl PublishArgs {
         Ok(PackedDirectory {
             project_dir: project_dir.to_path_buf(),
             source_manifest: manifest,
-            published_manifest: pack_result.published_manifest,
+            published_manifest: with_git_head::<Host>(pack_result.published_manifest, project_dir),
             tarball_data,
             tarball_path: pack_result.tarball_path,
             contents: pack_result.contents,
@@ -159,4 +164,20 @@ impl PublishArgs {
             .map_err(miette::Report::new)
             .wrap_err(crate::cli_args::pack::PACK_ERROR_CONTEXT)
     }
+}
+
+/// Record `gitHead` on the registry manifest when absent or empty, matching
+/// `with_registry_readme` so the packed tarball stays untouched.
+pub(super) fn with_git_head<Sys: RunCommand>(mut manifest: Value, project_dir: &Path) -> Value {
+    let has_git_head = manifest
+        .get("gitHead")
+        .and_then(Value::as_str)
+        .is_some_and(|head| !head.is_empty());
+    if !has_git_head
+        && let Some(git_head) = get_head_commit::<Sys>(project_dir)
+        && let Some(object) = manifest.as_object_mut()
+    {
+        object.insert("gitHead".to_owned(), Value::String(git_head));
+    }
+    manifest
 }

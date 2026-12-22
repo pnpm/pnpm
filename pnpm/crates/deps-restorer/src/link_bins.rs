@@ -188,10 +188,11 @@ impl LinkVirtualStoreBins<'_> {
         if let Some(snapshots) = self.snapshots {
             let has_bin_set = build_has_bin_set(self.packages);
             let bundling_set = build_bundling_set(self.packages);
+            let shared_options = self.shared_slot_link_options();
             self.run_lockfile_driven::<Sys>(
                 snapshots,
                 BinSlotSets { has_bin: has_bin_set.as_ref(), bundling: &bundling_set },
-                &link_options,
+                SlotLinkOptions { own: &link_options, shared: &shared_options },
             )
         } else {
             // No snapshots (lockfile absent or empty): fall back to a
@@ -211,6 +212,12 @@ impl LinkVirtualStoreBins<'_> {
         if !self.layout.enable_global_virtual_store() {
             return Cow::Borrowed(self.link_options);
         }
+        self.shared_slot_link_options()
+    }
+
+    /// The options of a slot other projects link to: every slot of a global
+    /// virtual store, and a runtime's slot in a project-local one.
+    fn shared_slot_link_options(&self) -> Cow<'_, LinkBinsOptions> {
         let mut options = self.link_options.clone();
         if !options.extra_node_paths.is_empty() {
             options.own_node_paths = OwnNodePaths::Always;
@@ -250,7 +257,7 @@ impl LinkVirtualStoreBins<'_> {
         &self,
         snapshots: &HashMap<PackageKey, SnapshotEntry>,
         sets: BinSlotSets<'_>,
-        link_options: &LinkBinsOptions,
+        link_options: SlotLinkOptions<'_>,
     ) -> Result<(), LinkVirtualStoreBinsError>
     where
         Sys: FsReadDir
@@ -378,8 +385,16 @@ struct SlotBinContext<'a> {
     sets: BinSlotSets<'a>,
     package_manifests: &'a PackageManifests,
     package_bins: Option<&'a PackageBins>,
-    link_options: &'a LinkBinsOptions,
+    link_options: SlotLinkOptions<'a>,
     shim_cache: ShimTargetCache,
+}
+
+/// The shim options of a slot only this project links, and of one other
+/// projects link to.
+#[derive(Clone, Copy)]
+struct SlotLinkOptions<'a> {
+    own: &'a LinkBinsOptions,
+    shared: &'a LinkBinsOptions,
 }
 
 /// Link one virtual-store slot's `node_modules/.bin`.
@@ -457,14 +472,14 @@ where
     if bin_sources.is_empty() {
         return Ok(());
     }
-    link_bins_of_packages_cached::<Sys>(
-        &bin_sources,
-        &bins_dir,
-        context.link_options,
-        &context.shim_cache,
-    )
-    .map(|_| ())
-    .map_err(LinkVirtualStoreBinsError::LinkBins)
+    let link_options = if context.layout.is_global_slot(slot_key) {
+        context.link_options.shared
+    } else {
+        context.link_options.own
+    };
+    link_bins_of_packages_cached::<Sys>(&bin_sources, &bins_dir, link_options, &context.shim_cache)
+        .map(|_| ())
+        .map_err(LinkVirtualStoreBinsError::LinkBins)
 }
 
 fn push_child_bin_sources<Sys: FsReadFile>(

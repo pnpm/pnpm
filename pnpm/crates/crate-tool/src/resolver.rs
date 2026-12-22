@@ -80,6 +80,7 @@ async fn resolve_latest(query: &LatestQuery) -> Result<Option<LatestInfo>, Resol
                 "version": version,
             }))
         }),
+        published_at: None,
     }))
 }
 

@@ -73,6 +73,64 @@ async fn search_paginates_visible_results_and_filters_by_maintainer() {
 }
 
 #[tokio::test]
+async fn search_keeps_name_order_past_the_document_read_concurrency() {
+    let tmp = TempDir::new().unwrap();
+    let names: Vec<String> = (0..40)
+        .rev()
+        .map(|index| format!("tool-{index:02}"))
+        .collect();
+    for (index, name) in names.iter().enumerate() {
+        let maintainer = if index % 2 == 0 { "alice" } else { "bob" };
+        seed_hosted_with_maintainer(tmp.path(), name, maintainer);
+    }
+    let app = router(Config::static_serve(
+        SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)),
+        tmp.path().to_path_buf(),
+    ));
+    let mut sorted = names.clone();
+    sorted.sort();
+
+    for (query, expected) in [
+        ("tool", sorted.clone()),
+        (
+            "maintainer%3Abob",
+            sorted
+                .iter()
+                .filter(|name| {
+                    names
+                        .iter()
+                        .position(|seeded| seeded == *name)
+                        .unwrap()
+                        % 2
+                        == 1
+                })
+                .cloned()
+                .collect(),
+        ),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::get(format!("/npm/-/v1/search?text={query}&size=250"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let page = body_json(response.into_body()).await;
+        let served: Vec<&str> = page["objects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|object| object["package"]["name"].as_str().unwrap())
+            .collect();
+        dbg!(&served, &expected);
+        assert_eq!(served, expected, "query {query}");
+        assert_eq!(page["total"], json!(expected.len()));
+    }
+}
+
+#[tokio::test]
 async fn organization_packages_are_available_on_both_registry_routes() {
     let tmp = TempDir::new().unwrap();
     seed_hosted(tmp.path(), "", "@acme/alpha");

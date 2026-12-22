@@ -3,6 +3,7 @@
 mod lockfile_verification;
 mod trust_history;
 mod version_pick;
+mod versioning_plan;
 mod workspace_resolution;
 mod workspace_sort;
 
@@ -13,7 +14,14 @@ use std::{
     time::Duration,
 };
 
-use clap::Parser;
+use clap::{
+    ArgAction,
+    Args,
+    Command,
+    FromArgMatches,
+    Parser,
+    error::ErrorKind,
+};
 use criterion::{
     Criterion,
     Throughput,
@@ -59,17 +67,103 @@ struct CliArgs {
     #[clap(long)]
     full_workspace_resolution: bool,
 
-    /// Measure compact and full trust-history scans over 1,000 releases.
-    #[clap(long, conflicts_with = "full_workspace_resolution")]
-    trust_history: bool,
-
-    /// Measure only the registry version-pick benchmarks.
-    #[clap(long, conflicts_with_all = ["full_workspace_resolution", "trust_history"])]
-    version_pick: bool,
+    #[clap(flatten)]
+    selected: SelectedBenchmark,
 
     /// Compare against a baseline saved by `--save-baseline` without overwriting it.
     #[clap(long, conflicts_with_all = ["full_workspace_resolution", "save_baseline"])]
     compare_baseline: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum BenchmarkSuite {
+    TrustHistory,
+    VersionPick,
+    LockfileVerification,
+    VersioningPlan,
+}
+
+impl BenchmarkSuite {
+    const ALL: [Self; 4] =
+        [Self::TrustHistory, Self::VersionPick, Self::LockfileVerification, Self::VersioningPlan];
+
+    const fn id(self) -> &'static str {
+        match self {
+            BenchmarkSuite::TrustHistory => "trust_history",
+            BenchmarkSuite::VersionPick => "version_pick",
+            BenchmarkSuite::LockfileVerification => "lockfile_verification",
+            BenchmarkSuite::VersioningPlan => "versioning_plan",
+        }
+    }
+
+    const fn flag(self) -> &'static str {
+        match self {
+            BenchmarkSuite::TrustHistory => "trust-history",
+            BenchmarkSuite::VersionPick => "version-pick",
+            BenchmarkSuite::LockfileVerification => "lockfile-verification",
+            BenchmarkSuite::VersioningPlan => "versioning-plan",
+        }
+    }
+
+    const fn help(self) -> &'static str {
+        match self {
+            BenchmarkSuite::TrustHistory => {
+                "Measure compact and full trust-history scans over 1,000 releases."
+            }
+            BenchmarkSuite::VersionPick => "Measure only the registry version-pick benchmarks.",
+            BenchmarkSuite::LockfileVerification => {
+                "Measure only the lockfile-verification benchmarks."
+            }
+            BenchmarkSuite::VersioningPlan => {
+                "Measure only the versioning release-plan benchmarks."
+            }
+        }
+    }
+
+    fn into_arg(self) -> clap::Arg {
+        let mut conflicts = vec!["full_workspace_resolution"];
+        conflicts.extend(
+            Self::ALL
+                .into_iter()
+                .filter(|other| other.id() != self.id())
+                .map(Self::id),
+        );
+        clap::Arg::new(self.id())
+            .long(self.flag())
+            .action(ArgAction::SetTrue)
+            .conflicts_with_all(conflicts)
+            .help(self.help())
+    }
+}
+
+#[derive(Debug)]
+struct SelectedBenchmark(Option<BenchmarkSuite>);
+
+impl Args for SelectedBenchmark {
+    fn augment_args(cmd: Command) -> Command {
+        BenchmarkSuite::ALL
+            .into_iter()
+            .fold(cmd, |cmd, suite| cmd.arg(suite.into_arg()))
+    }
+
+    fn augment_args_for_update(cmd: Command) -> Command {
+        Self::augment_args(cmd)
+    }
+}
+
+impl FromArgMatches for SelectedBenchmark {
+    fn from_arg_matches(matches: &clap::ArgMatches) -> Result<Self, clap::Error> {
+        let suite = BenchmarkSuite::ALL
+            .into_iter()
+            .find(|candidate| matches.get_flag(candidate.id()));
+        Ok(Self(suite))
+    }
+
+    fn update_from_arg_matches(&mut self, matches: &clap::ArgMatches) -> Result<(), clap::Error> {
+        *self = Self::from_arg_matches(matches)
+            .map_err(|err| clap::Error::raw(ErrorKind::ValueValidation, err.to_string()))?;
+        Ok(())
+    }
 }
 
 fn bench_tarball(criterion: &mut Criterion, server: &mut ServerGuard, fixtures_folder: &Path) {
@@ -306,8 +400,7 @@ fn main() {
     let CliArgs {
         save_baseline,
         full_workspace_resolution,
-        trust_history,
-        version_pick: version_pick_only,
+        selected,
         compare_baseline,
     } = CliArgs::parse();
     if full_workspace_resolution {
@@ -321,7 +414,7 @@ fn main() {
     if let Some(baseline) = save_baseline {
         criterion = criterion.save_baseline(baseline);
     }
-    if run_selected_benchmark(&mut criterion, trust_history, version_pick_only) {
+    if run_selected_benchmark(&mut criterion, &selected) {
         return;
     }
     let mut server = mockito::Server::new();
@@ -340,22 +433,22 @@ fn main() {
     bench_lockfile(&mut criterion, &lockfile_dir);
     lockfile_verification::bench_local_containment(&mut criterion);
     version_pick::bench_version_pick(&mut criterion);
+    versioning_plan::bench_versioning_plan(&mut criterion);
     workspace_resolution::bench_workspace_resolution(&mut criterion);
     workspace_sort::bench_workspace_sort(&mut criterion);
 }
 
-fn run_selected_benchmark(
-    criterion: &mut Criterion,
-    trust_history_only: bool,
-    version_pick_only: bool,
-) -> bool {
-    if trust_history_only {
-        trust_history::bench_trust_history(criterion);
-        return true;
+fn run_selected_benchmark(criterion: &mut Criterion, selected: &SelectedBenchmark) -> bool {
+    let Some(suite) = selected.0 else {
+        return false;
+    };
+    match suite {
+        BenchmarkSuite::TrustHistory => trust_history::bench_trust_history(criterion),
+        BenchmarkSuite::VersionPick => version_pick::bench_version_pick(criterion),
+        BenchmarkSuite::LockfileVerification => {
+            lockfile_verification::bench_local_containment(criterion);
+        }
+        BenchmarkSuite::VersioningPlan => versioning_plan::bench_versioning_plan(criterion),
     }
-    if version_pick_only {
-        version_pick::bench_version_pick(criterion);
-        return true;
-    }
-    false
+    true
 }

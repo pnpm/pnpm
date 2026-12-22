@@ -83,7 +83,7 @@ impl Resolver for StubResolver {
         _query: &'a LatestQuery,
         _opts: &'a ResolveOptions,
     ) -> ResolveLatestFuture<'a> {
-        Box::pin(async { Ok(Some(LatestInfo { latest_manifest: None })) })
+        Box::pin(async { Ok(Some(LatestInfo { latest_manifest: None, published_at: None })) })
     }
 }
 
@@ -148,6 +148,7 @@ fn parsed_override() -> Vec<VersionOverride> {
         },
         new_bare_specifier: "2.0.0".to_string(),
         converge: false,
+        expanded_lockfile_key: None,
     }]
 }
 
@@ -355,6 +356,7 @@ async fn remove_target(lockfile: &Lockfile) -> (Option<Lockfile>, usize) {
         },
         new_bare_specifier: "-".to_string(),
         converge: false,
+        expanded_lockfile_key: None,
     }];
     let overrides = IndexMap::from([("target".to_string(), "-".to_string())]);
     let resolver = StubResolver {
@@ -431,6 +433,7 @@ async fn removes_a_dependency_only_from_matching_parent_snapshots() {
         },
         new_bare_specifier: "-".to_string(),
         converge: false,
+        expanded_lockfile_key: None,
     }];
     let overrides = IndexMap::from([("parent@^1>target".to_string(), "-".to_string())]);
     let resolver = StubResolver {
@@ -489,6 +492,7 @@ async fn applies_exact_replacements_and_dependency_removals_together() {
             },
             new_bare_specifier: "-".to_string(),
             converge: false,
+            expanded_lockfile_key: None,
         },
     ];
     let overrides = IndexMap::from([
@@ -591,6 +595,7 @@ fn range_override(value: &str) -> Vec<VersionOverride> {
         },
         new_bare_specifier: value.to_string(),
         converge: false,
+        expanded_lockfile_key: None,
     }]
 }
 
@@ -704,6 +709,7 @@ fn parent_scoped_override() -> Vec<VersionOverride> {
         },
         new_bare_specifier: "2.0.0".to_string(),
         converge: false,
+        expanded_lockfile_key: None,
     }]
 }
 

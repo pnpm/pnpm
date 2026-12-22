@@ -102,7 +102,7 @@ impl PipelineRun<'_> {
         if self.invocation.dry_run {
             return Ok(PipelineOutcome::without_upload());
         }
-        self.conclude(report, None, 0)
+        self.conclude(report, Vec::new(), 0)
     }
 }
 
@@ -216,7 +216,7 @@ fn compute_single_task_plan(
     dependency_keys.sort_unstable();
     let settings = ctx.config.tasks.get(&node.task_name);
     let manifest = ctx.graph[node.project.as_path()].package.project.manifest.value();
-    let script_bodies = task_script_bodies(node, manifest, ctx.config.enable_pre_post_scripts);
+    let script_bodies = task_script_bodies(node, manifest, ctx.config.runs_pre_post_scripts());
     let task_key = ctx.cache.compute_task_key(&cache::TaskKeyInputs {
         node,
         settings,

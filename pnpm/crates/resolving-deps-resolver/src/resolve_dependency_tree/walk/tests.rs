@@ -1,6 +1,7 @@
 use super::child_seeds::landed_on_prior_entry;
 mod from_resolve_error;
 mod shared_workspace_resolution_cache;
+mod split_cache_invalidation;
 mod stale_pin_refresh;
 
 use pnpm_lockfile::{

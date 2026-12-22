@@ -67,13 +67,13 @@ fn config_dependency_noop_when_unchanged_returns_false() {
 
     let mut manifest = Manifest::parse(Some(original)).unwrap();
     assert!(
-        !edit::add_config_dependency(&mut manifest, "@pnpm.e2e/foo", "1.0.0").unwrap(),
+        !edit::add_config_dependencies(&mut manifest, [("@pnpm.e2e/foo", "1.0.0")]).unwrap(),
         "re-adding the same specifier should report no change",
     );
 
     let mut manifest = Manifest::parse(Some(original)).unwrap();
     assert!(
-        edit::add_config_dependency(&mut manifest, "@pnpm.e2e/foo", "2.0.0").unwrap(),
+        edit::add_config_dependencies(&mut manifest, [("@pnpm.e2e/foo", "2.0.0")]).unwrap(),
         "changing the specifier should report a change",
     );
 }
@@ -202,4 +202,110 @@ fn updates_and_removes_the_first_setting_without_losing_the_bom() {
             .expect("remove the setting"),
         crate::ManifestEdit::Write("\u{feff}packages: []\n".to_string()),
     );
+}
+
+#[test]
+fn update_nested_setting_preserves_comments_globs_and_aliases() {
+    use crate::{
+        SettingInput,
+        update_nested_setting,
+    };
+    use pnpm_config::YamlConfigTarget;
+
+    let dir = TempDir::new().expect("temp dir");
+    let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+    fs::write(&path, "# header comment\n").expect("seed comment-only manifest");
+    update_nested_setting(
+        dir.path(),
+        YamlConfigTarget::Project,
+        "allowBuilds",
+        &["esbuild"],
+        SettingInput::Plain("true".to_string()),
+    )
+    .expect("create nested setting in comment-only file");
+    let created = fs::read_to_string(&path).expect("read manifest");
+    eprintln!("CREATED:\n{created}\n");
+    assert_eq!(created, "# header comment\nallowBuilds:\n  esbuild: true\n");
+
+    let seeded = "packages:\n  - 'packages/*'\n  - '!**/test/**'\n# keep\nallowBuilds:\n  esbuild: true\n  sharp: false # pin\n";
+    fs::write(&path, seeded).expect("seed multi-section manifest");
+    update_nested_setting(
+        dir.path(),
+        YamlConfigTarget::Project,
+        "allowBuilds",
+        &["sharp"],
+        SettingInput::Plain("true".to_string()),
+    )
+    .expect("update nested setting");
+    let updated = fs::read_to_string(&path).expect("read updated manifest");
+    eprintln!("UPDATED:\n{updated}\n");
+    assert_eq!(
+        updated,
+        "packages:\n  - 'packages/*'\n  - '!**/test/**'\n# keep\nallowBuilds:\n  esbuild: true\n  sharp: true # pin\n",
+    );
+
+    update_nested_setting(
+        dir.path(),
+        YamlConfigTarget::Project,
+        "allowBuilds",
+        &["missing"],
+        SettingInput::Json(serde_json::Value::Null),
+    )
+    .expect("removing missing field is a no-op");
+    let unchanged = fs::read_to_string(&path).expect("read unchanged manifest");
+    eprintln!("UNCHANGED:\n{unchanged}\n");
+    assert_eq!(
+        unchanged,
+        "packages:\n  - 'packages/*'\n  - '!**/test/**'\n# keep\nallowBuilds:\n  esbuild: true\n  sharp: true # pin\n",
+    );
+}
+
+const YAML_1_1_BOOLEAN_WORDS: [&str; 8] = ["on", "off", "yes", "no", "y", "n", "true", "false"];
+
+#[test]
+fn setting_edit_keeps_boolean_word_override_selectors() {
+    for word in YAML_1_1_BOOLEAN_WORDS {
+        let original = format!("packages:\n  - .\noverrides:\n  {word}: 1.0.0\n");
+        let updated = crate::edit_manifest_field(
+            Some(&original),
+            "nodeLinker",
+            &serde_json::json!("hoisted"),
+        )
+        .unwrap_or_else(|error| panic!("{word}: {error}"));
+        let crate::ManifestEdit::Write(updated) = updated else {
+            panic!("{word}: expected updated manifest");
+        };
+        eprintln!("{updated}");
+        assert_eq!(
+            updated,
+            format!("packages:\n  - .\nnodeLinker: hoisted\noverrides:\n  {word}: 1.0.0\n"),
+        );
+    }
+}
+
+#[test]
+fn updates_a_boolean_word_override_selector() {
+    for word in YAML_1_1_BOOLEAN_WORDS {
+        for prefix in ["", "  rules:\n  "] {
+            let dir = TempDir::new().unwrap();
+            let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+            fs::write(&path, format!("overrides:\n{prefix}  {word}: 1.0.0\n")).unwrap();
+            crate::set_overrides(dir.path(), [(word, "2.0.0")])
+                .unwrap_or_else(|error| panic!("{word}: {error}"));
+            let updated = fs::read_to_string(&path).unwrap();
+            eprintln!("{updated}");
+            assert_eq!(updated, format!("overrides:\n{prefix}  {word}: 2.0.0\n"));
+        }
+    }
+}
+
+#[test]
+fn a_null_unused_policy_keeps_the_rules_section() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+    fs::write(&path, "overrides:\n  rules:\n    foo: 1.0.0\n  unused: null\n").unwrap();
+    crate::set_overrides(dir.path(), [("foo", "2.0.0")]).unwrap();
+    let updated = fs::read_to_string(&path).unwrap();
+    eprintln!("{updated}");
+    assert_eq!(updated, "overrides:\n  rules:\n    foo: 2.0.0\n  unused: null\n");
 }

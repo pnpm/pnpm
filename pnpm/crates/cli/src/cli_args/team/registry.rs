@@ -59,13 +59,13 @@ pub(super) struct UserInfo {
 pub(super) async fn fetch_teams(
     context: &TeamContext<'_>,
     scope: &str,
-    auth_header: Option<&str>,
+    auth_header: &str,
 ) -> miette::Result<Vec<TeamInfo>> {
     let registry_url = registry_for_scope(context, scope);
     let url = org_team_url(&registry_url, scope);
     let (_guard, response) =
         send_with_retry(&context.http_client, &url, context.retry_opts, |client| {
-            apply_auth_and_otp(client.get(&url), auth_header, None)
+            apply_auth_and_otp(client.get(&url), Some(auth_header), None)
         })
         .await
         .map_err(|source| registry_operation_error("fetching teams", source))?;
@@ -92,13 +92,13 @@ pub(super) async fn fetch_team_members(
     context: &TeamContext<'_>,
     scope: &str,
     team: &str,
-    auth_header: Option<&str>,
+    auth_header: &str,
 ) -> miette::Result<Vec<UserInfo>> {
     let registry_url = registry_for_scope(context, scope);
     let url = team_user_url(&registry_url, scope, team);
     let (_guard, response) =
         send_with_retry(&context.http_client, &url, context.retry_opts, |client| {
-            apply_auth_and_otp(client.get(&url), auth_header, None)
+            apply_auth_and_otp(client.get(&url), Some(auth_header), None)
         })
         .await
         .map_err(|source| registry_operation_error("fetching team members", source))?;

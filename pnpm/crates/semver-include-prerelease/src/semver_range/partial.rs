@@ -38,7 +38,11 @@ pub(super) fn classify_fast_token(range: &str, is_ws: fn(char) -> bool) -> FastT
         return FastToken::Desugar;
     }
     let (_, after_op) = strip_fast_operator(range);
-    if after_op.is_empty() || after_op.starts_with('=') {
+    // Caret, tilde, and X-ranges strip repeated `v`/`=` prefixes; a plain version strips one.
+    let has_repeated_prefix = after_op
+        .strip_prefix('v')
+        .is_some_and(|rest| rest.starts_with(['v', '=']));
+    if after_op.is_empty() || after_op.starts_with('=') || has_repeated_prefix {
         return FastToken::Desugar;
     }
     let main = after_op

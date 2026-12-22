@@ -1,6 +1,9 @@
 #[cfg(unix)]
 use crate::_utils::write_executable;
-use crate::_utils::write_fake_bin;
+use crate::_utils::{
+    write_fake_bin,
+    write_marker_script,
+};
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::{
@@ -95,10 +98,8 @@ fn run_passes_extra_arguments_to_the_script() {
 /// `pnpm run <script> -- <args>` forwards the separator, so an argument
 /// shaped like an option of the script's own program reaches the script
 /// instead of being claimed by it (pnpm/pnpm#13295). Asserts what the
-/// script received rather than the echoed command line, and mirrors the
-/// TypeScript counterpart in [`pnpm11/pnpm/test/run.ts`](https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/pnpm/test/run.ts) ("run: pass the
-/// args to the command that is specified in the build script"), down to
-/// only the main stage seeing the arguments.
+/// script received rather than the echoed command line, and only the
+/// main stage sees the arguments.
 #[test]
 fn run_forwards_the_separator_and_option_shaped_arguments() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
@@ -417,6 +418,36 @@ fn run_runs_pre_and_post_when_enabled() {
     drop(root);
 }
 
+#[test]
+fn run_skips_pre_and_post_with_ignore_scripts() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let manifest = json!({
+        "name": "test",
+        "version": "0.0.0",
+        "scripts": {
+            "prebuild": write_marker_script("pre.txt"),
+            "build": write_marker_script("main.txt"),
+            "postbuild": write_marker_script("post.txt"),
+        },
+    })
+    .to_string();
+    fs::write(workspace.join("package.json"), manifest).expect("write package.json");
+
+    pacquet
+        .with_env("PNPM_CONFIG_ENABLE_PRE_POST_SCRIPTS", "true")
+        .with_env("PNPM_CONFIG_IGNORE_SCRIPTS", "true")
+        .with_arg("run")
+        .with_arg("build")
+        .assert()
+        .success();
+
+    assert!(!workspace.join("pre.txt").exists(), "prebuild must not run");
+    assert!(workspace.join("main.txt").exists(), "build should have run");
+    assert!(!workspace.join("post.txt").exists(), "postbuild must not run");
+
+    drop(root);
+}
+
 /// A failing script's exit code becomes pacquet's exit code.
 #[cfg_attr(target_os = "windows", ignore = "uses a POSIX shell `exit` builtin")]
 #[test]
@@ -687,9 +718,7 @@ fn prefix_selects_the_dir_before_the_subcommand_and_is_the_script_s_after_it() {
 /// without a manifest must surface the fallback's own missing-command
 /// error, and the verify-deps-before-run gate (here on its `install`
 /// action) must skip the directory rather than spawn an install that
-/// has no manifest to work with. Mirrors the TypeScript regression
-/// tests in [`pnpm11/deps/status/test/checkDepsStatus.test.ts`](https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/deps/status/test/checkDepsStatus.test.ts)
-/// ("missing workspace state").
+/// has no manifest to work with.
 #[test]
 fn top_level_fallback_without_manifest_does_not_attempt_an_install() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
@@ -719,10 +748,8 @@ fn top_level_fallback_without_manifest_does_not_attempt_an_install() {
 }
 
 /// With a non-silent reporter (the default, or e.g. `--reporter=ndjson`),
-/// `pnpm run` echoes `$ <script>` to stderr before spawning the script,
-/// matching pnpm's `runLifecycleHook.ts:110`
-/// (`process.stderr.write(chalk.dim($ ${...})...)`). Only `--reporter=silent`
-/// suppresses it.
+/// `pnpm run` echoes `$ <script>` to stderr before spawning the script.
+/// Only `--reporter=silent` suppresses it.
 #[cfg(unix)]
 #[test]
 fn run_echoes_script_to_stderr_when_reporter_not_silent() {
@@ -755,8 +782,7 @@ fn run_echoes_script_to_stderr_when_reporter_not_silent() {
 /// SUCCEEDS via the `node server.js` fallback. The fallback resolves
 /// `node` against the inherited `PATH`, so the test prepends a fake
 /// `node` shim (a shell script that writes a marker) to `PATH` and
-/// verifies it was invoked with `server.js`. Mirrors the success side
-/// of pnpm's `runLifecycleHook.ts:75-83` start-fallback.
+/// verifies it was invoked with `server.js`.
 #[cfg(unix)]
 #[test]
 fn run_start_falls_back_to_node_server_js_when_present() {

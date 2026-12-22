@@ -20,10 +20,12 @@ use super::{
     SnapshotEntry,
     VersionPart,
 };
-use std::{
-    collections::BTreeSet,
-    fmt::Write as _,
+use percent_encoding::{
+    AsciiSet,
+    NON_ALPHANUMERIC,
+    utf8_percent_encode,
 };
+use std::collections::BTreeSet;
 
 /// The peers of each snapshot that the hoister handles as regular
 /// dependencies. See [`crate::repair`].
@@ -120,6 +122,7 @@ pub(super) struct TreeCache {
     pub(super) regular_peers: RegularPeers,
     /// The peers each node binds, by the node's `reference`.
     pub(super) bound_peers: peers::BoundPeersByKey,
+    pub(super) aliased: peers::AliasedNames,
 }
 
 /// Whether the lockfile may leave out the snapshot an edge points at.
@@ -233,11 +236,11 @@ fn build_dep_node(
     // outer call returns the cell holds the populated set, and the
     // shared-by-identity invariant the hoister algorithm relies on
     // survives.
-    let peers =
-        peers::peer_view(dep_key, snapshot, lockfile, opts, cache.regular_peers.get(dep_key));
+    let source = peers::PeerSource { lockfile, aliased: &cache.aliased };
+    let peers = peers::peer_view(dep_key, snapshot, source, opts, cache.regular_peers.get(dep_key));
     cache.bound_peers
         .entry(dep_key.to_string())
-        .or_insert_with(|| Rc::new(peers::bound_peers(dep_key, snapshot, &peers.names, lockfile)));
+        .or_insert_with(|| Rc::new(peers::bound_peers(dep_key, snapshot, &peers.names, source)));
     let node = Rc::new(HoisterTree {
         identity: peers.identity,
         name: alias.to_string(),
@@ -285,10 +288,12 @@ fn link_transitive_peer_providers(
         .get(&dep_key.to_string())
         .map(Rc::clone)
         .unwrap_or_default();
-    let providers = peers::unlinked_peer_providers((dep_key, snapshot), lockfile, &bound, has_edge);
-    for provider in providers {
+    let source = peers::PeerSource { lockfile, aliased: &cache.aliased };
+    let providers = peers::unlinked_peer_providers((dep_key, snapshot), source, &bound, has_edge);
+    for (peer, provider) in providers {
+        let Ok(alias) = PkgName::parse(&peer) else { continue };
         if let Some(provider_node) =
-            build_dep_node(&provider.name, &provider, Edge::Optional, lockfile, opts, cache)?
+            build_dep_node(&alias, &provider, Edge::Optional, lockfile, opts, cache)?
         {
             children.insert(RcByPtr(provider_node));
         }
@@ -389,46 +394,25 @@ pub fn pkg_id(dep_key: &PkgNameVerPeer) -> String {
     dep_key.without_peer().to_string()
 }
 
+/// Characters `encodeURIComponent` leaves unescaped besides ASCII
+/// alphanumerics.
+const ENCODE_URI_COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'!')
+    .remove(b'~')
+    .remove(b'*')
+    .remove(b'\'')
+    .remove(b'(')
+    .remove(b')');
+
 /// Encode an importer id for use as a child node's `name` (and in
 /// the hoisting-limits locator keys built by
-/// `pnpm_package_manager::get_hoisting_limits`). Matches
-/// `encodeURIComponent`: percent-encode everything except
-/// `A-Z a-z 0-9 - _ . ! ~ * ' ( )`. Pacquet workspace importers are
-/// filesystem-relative paths, so the common case is alphanumeric +
-/// `/` + `-` + `_`. Encode `/` (since it would confuse
-/// `node_modules` directory parsing) and pass the rest through; if a
-/// richer set ever shows up the function can switch to a full
-/// encoder without touching call sites.
+/// `pnpm_deps_restorer::get_hoisting_limits`), the way
+/// `encodeURIComponent` does: every UTF-8 byte outside
+/// `A-Z a-z 0-9 - _ . ! ~ * ' ( )` becomes uppercase `%XX`.
 #[must_use]
 pub fn percent_encode_path(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for ch in text.chars() {
-        match ch {
-            'A'..='Z'
-            | 'a'..='z'
-            | '0'..='9'
-            | '-'
-            | '_'
-            | '.'
-            | '!'
-            | '~'
-            | '*'
-            | '\''
-            | '('
-            | ')' => out.push(ch),
-            '/' => out.push_str("%2F"),
-            other => {
-                // Best-effort %xx encode for the ASCII subset we
-                // expect in importer ids. Anything else is left
-                // verbatim, pacquet's lockfile doesn't currently
-                // hand the wrapper non-ASCII paths.
-                if (other as u32) < 0x80 {
-                    write!(out, "%{:02X}", other as u32).unwrap();
-                } else {
-                    out.push(other);
-                }
-            }
-        }
-    }
-    out
+    utf8_percent_encode(text, ENCODE_URI_COMPONENT).to_string()
 }

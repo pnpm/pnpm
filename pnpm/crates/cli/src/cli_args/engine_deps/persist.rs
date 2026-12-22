@@ -261,8 +261,6 @@ pub(super) async fn sync_updated_pnpm_lockfile(
         &env_root,
         wanted_specifier,
         target_version,
-        false,
-        false,
     ))
     .await
     .map(|_| ())

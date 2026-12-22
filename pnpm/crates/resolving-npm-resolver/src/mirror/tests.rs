@@ -465,8 +465,7 @@ fn get_pkg_mirror_path_composes_full_path() {
     );
 }
 
-/// Constants match upstream's `core/constants/src/index.ts` slugs.
-/// Any drift would silently fork the cache layout from pnpm's.
+/// Cache layout slugs must stay stable across releases.
 #[test]
 fn constants_match_upstream() {
     assert_eq!(FULL_META_DIR, "v12/metadata-full");
@@ -737,4 +736,42 @@ fn save_meta_overwrites_existing_mirror() {
 
     let headers = load_meta_headers(&mirror).expect("read headers");
     assert_eq!(headers.etag.as_deref(), Some(r#"W/"new""#));
+}
+
+#[test]
+fn save_meta_indexed_and_load_matches_load_meta_across_hold_caps() {
+    let dir = TempDir::new().expect("tmp dir");
+    let pkg = fixture_package();
+    let headers = super::MetaHeaders::new(&pkg, Some(r#"W/"abc""#), false);
+
+    for (index, hold_cap) in [usize::MAX, 0].into_iter().enumerate() {
+        let mirror = dir
+            .path()
+            .join(format!("acme-{index}.jsonl"));
+        let saved = super::write_records::save_meta_indexed_and_load_with_hold_cap(
+            &mirror, &pkg, &headers, hold_cap,
+        )
+        .expect("save and load")
+        .expect("within record limits");
+        let reloaded = load_meta_with_hold_cap(&mirror, hold_cap).expect("reload");
+
+        assert_eq!(saved.name, reloaded.name);
+        assert_eq!(saved.dist_tags, reloaded.dist_tags);
+        assert_eq!(saved.time, reloaded.time);
+        assert_eq!(saved.modified, reloaded.modified);
+        assert_eq!(saved.etag, reloaded.etag);
+        assert_eq!(saved.homepage, reloaded.homepage);
+        assert_eq!(
+            saved.versions
+                .keys()
+                .cloned()
+                .collect::<Vec<_>>(),
+            reloaded.versions
+                .keys()
+                .cloned()
+                .collect::<Vec<_>>(),
+        );
+        assert_eq!(saved.versions.get("1.0.0"), reloaded.versions.get("1.0.0"));
+        assert_eq!(saved.versions.all_fragments_file_backed(), hold_cap > 0);
+    }
 }

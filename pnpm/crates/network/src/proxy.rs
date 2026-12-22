@@ -139,7 +139,8 @@ pub(crate) fn strip_userinfo(mut url: Url) -> (Url, Option<(String, String)>) {
 /// `registry.npmjs.org` and `foo.bar.npmjs.org` but not
 /// `evilnpmjs.org`. A leading dot (`.npmjs.org`) is the conventional
 /// spelling of the same rule, so entries and hosts are normalized with
-/// [`reverse_dot_segments`] and match alike. Empty entries (from stray
+/// [`reverse_dot_segments`] and match alike. Labels compare ASCII
+/// case-insensitively, as DNS names do. Empty entries (from stray
 /// commas) never match.
 #[derive(Debug, Default)]
 pub(crate) struct NoProxyMatcher {
@@ -175,7 +176,9 @@ impl NoProxyMatcher {
                     && entry_rev
                         .iter()
                         .zip(host_rev.iter())
-                        .all(|(a, b)| a == b)
+                        .all(|(entry_label, host_label)| {
+                            entry_label.eq_ignore_ascii_case(host_label)
+                        })
             })
     }
 

@@ -114,3 +114,12 @@ fn maven_package_segments_bound_long_encoded_components_and_preserve_leaf_invari
         super::package_segments(Ecosystem::Maven, &right),
     );
 }
+
+/// Hosted namespace validation in pnpr-config relies on this: only bytes in
+/// `[a-z0-9._-]` reach the filesystem as written.
+#[test]
+fn encoding_escapes_uppercase_device_names_but_keeps_lowercase_ones() {
+    assert!(!pnpr_package_name::is_windows_device_name(&encode_segment("NUL.txt")));
+    assert_eq!(encode_segment("nul.txt"), "nul.txt");
+    assert_eq!(encode_segment("acme."), "acme.");
+}

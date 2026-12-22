@@ -196,16 +196,16 @@ fn file_in(dir: &Path, relative: &str) -> Option<PathBuf> {
 }
 
 fn content_type(file: &Path) -> &'static str {
-    match file.extension().and_then(|extension| extension.to_str()) {
-        Some("html") => "text/html; charset=utf-8",
-        Some("js" | "mjs") => "text/javascript; charset=utf-8",
-        Some("css") => "text/css; charset=utf-8",
-        Some("json" | "map") => "application/json",
-        Some("svg") => "image/svg+xml",
-        Some("png") => "image/png",
-        Some("ico") => "image/x-icon",
-        Some("woff2") => "font/woff2",
-        Some("txt") => "text/plain; charset=utf-8",
+    match file.extension().map(std::ffi::OsStr::as_encoded_bytes) {
+        Some(b"html") => "text/html; charset=utf-8",
+        Some(b"js" | b"mjs") => "text/javascript; charset=utf-8",
+        Some(b"css") => "text/css; charset=utf-8",
+        Some(b"json" | b"map") => "application/json",
+        Some(b"svg") => "image/svg+xml",
+        Some(b"png") => "image/png",
+        Some(b"ico") => "image/x-icon",
+        Some(b"woff2") => "font/woff2",
+        Some(b"txt") => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
     }
 }

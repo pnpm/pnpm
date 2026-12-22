@@ -16,6 +16,7 @@ use crate::{
         NextImporterDep,
         NextImporterDeps,
         NextResolvedDep,
+        importer::runtime_spelled,
     },
 };
 use std::collections::HashMap;
@@ -37,6 +38,7 @@ pub(super) fn next_importer(
                         let dep = NextResolvedDep {
                             injected: meta_flag(recorded.as_ref(), alias, "injected"),
                             optional: meta_flag(recorded.as_ref(), alias, "optional"),
+                            tool: meta_flag(recorded.as_ref(), alias, "tool"),
                             ..next_dep(id, alias, spec, explicit, snapshots)
                         };
                         (alias.clone(), NextImporterDep::Resolved(Box::new(dep)))
@@ -74,11 +76,12 @@ fn next_dep(
         .flatten()
         .and_then(|target| snapshots.naming_bindings(&target));
     NextResolvedDep {
-        specifier: spec.specifier.clone(),
+        specifier: runtime_spelled(spec.specifier.clone()),
         version: importer_version_without_groups(&spec.version),
         peers,
         injected: false,
         optional: false,
+        tool: false,
     }
 }
 

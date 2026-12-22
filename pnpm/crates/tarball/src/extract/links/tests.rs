@@ -209,7 +209,7 @@ fn copies_count_toward_the_payload_limit() {
 }
 
 #[test]
-fn a_symbolic_link_in_a_zip_is_stored_as_a_copy_of_its_target() {
+fn a_symbolic_link_in_a_zip_is_stored_as_a_copy_of_its_target_or_left_out() {
     let mut buffer = Vec::new();
     {
         let mut writer = zip::ZipWriter::new(Cursor::new(&mut buffer));
@@ -243,6 +243,10 @@ fn a_symbolic_link_in_a_zip_is_stored_as_a_copy_of_its_target() {
         [("bin/clang", b"clang", 0o755), ("bin/clang-23", b"clang", 0o755)].map(
             |(path, data, mode)| (path.to_string(), data.to_vec(), mode)
         ),
+    );
+    assert_eq!(
+        extract(ArchiveLinks::Skip),
+        [("bin/clang-23".to_string(), b"clang".to_vec(), 0o755)],
     );
 }
 

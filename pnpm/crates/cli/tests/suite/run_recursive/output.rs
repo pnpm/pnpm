@@ -47,10 +47,8 @@ fn recursive_run_without_script_name_errors_with_script_name_is_required() {
     drop(root);
 }
 
-/// Port of upstream's `testPattern is respected by the test script`
-/// (`pnpm/test/monorepo/index.ts`): with `testPattern` in
-/// `pnpm-workspace.yaml`, a `...[<since>]` filter selects a project
-/// whose only changes match the pattern (project-2) without its
+/// With `testPattern` in `pnpm-workspace.yaml`, a `...[<since>]` filter
+/// selects a project whose only changes match the pattern (project-2) without its
 /// dependents (project-1, project-3), while a source-changed project
 /// (project-4) is selected normally.
 #[test]
@@ -206,8 +204,6 @@ fn recursive_run_executes_every_script_matching_a_regexp_selector() {
     drop(root);
 }
 
-/// Port of upstream's `pnpm run with --stream should prefix output`
-/// (`pnpm/test/monorepo/index.ts`).
 #[test]
 fn stream_prefixes_recursive_script_output_with_the_project() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
@@ -358,9 +354,8 @@ fn ndjson_reporter_reports_recursive_lifecycle_failure_as_a_record() {
     }
 }
 
-/// Port of upstream's `run --reporter-hide-prefix should hide prefix`
-/// (`pnpm/test/monorepo/index.ts`): only the script's own output loses
-/// the prefix, the command echo and the `Done` line keep theirs.
+/// Only the script's own output loses the prefix; the command echo and
+/// the `Done` line keep theirs.
 #[test]
 fn reporter_hide_prefix_drops_the_prefix_from_streamed_script_output() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();

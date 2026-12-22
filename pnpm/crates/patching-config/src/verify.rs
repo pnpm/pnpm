@@ -4,7 +4,25 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
-use std::collections::HashSet;
+use serde::{
+    Deserialize,
+    Serialize,
+};
+use std::collections::{
+    HashMap,
+    HashSet,
+};
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UnusedPatchPolicy {
+    #[default]
+    Error,
+    Warn,
+    Ignore,
+    /// Remove the entry and its patch file.
+    Prune,
+}
 
 /// Iterate every configured patch key in group order.
 pub fn all_patch_keys<'a>(
@@ -41,24 +59,58 @@ pub struct UnusedPatches {
     pub unused_patches: Vec<String>,
 }
 
+/// The unused patches whose [`UnusedPatchPolicy`] is not `Error`.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct UnusedPatchReport {
+    pub warning: Option<UnusedPatches>,
+    /// Keys whose policy is [`UnusedPatchPolicy::Prune`].
+    pub prune: Vec<String>,
+}
+
 /// Check that every configured patch was applied at least once.
 pub fn verify_patches<'a>(
     groups: impl IntoIterator<Item = &'a PatchGroup>,
     applied_patches: &HashSet<String, impl std::hash::BuildHasher>,
     allow_unused_patches: bool,
 ) -> Result<Option<UnusedPatches>, UnusedPatchError> {
-    let unused: Vec<String> = all_patch_keys(groups)
-        .filter(|key| !applied_patches.contains(*key))
-        .map(str::to_string)
-        .collect();
+    let default_policy =
+        if allow_unused_patches { UnusedPatchPolicy::Warn } else { UnusedPatchPolicy::Error };
+    verify_patches_with_policies(groups, applied_patches, default_policy, &HashMap::new())
+        .map(|report| report.warning)
+}
 
-    if unused.is_empty() {
-        return Ok(None);
+/// Check that every configured patch was applied at least once, respecting
+/// per-key [`UnusedPatchPolicy`] overrides and the workspace default policy.
+pub fn verify_patches_with_policies<'a>(
+    groups: impl IntoIterator<Item = &'a PatchGroup>,
+    applied_patches: &HashSet<String, impl std::hash::BuildHasher>,
+    default_policy: UnusedPatchPolicy,
+    per_key_policies: &HashMap<String, UnusedPatchPolicy>,
+) -> Result<UnusedPatchReport, UnusedPatchError> {
+    let mut errored = Vec::new();
+    let mut warned = Vec::new();
+    let mut prune = Vec::new();
+    for key in all_patch_keys(groups) {
+        if applied_patches.contains(key) {
+            continue;
+        }
+        match per_key_policies
+            .get(key)
+            .copied()
+            .unwrap_or(default_policy)
+        {
+            UnusedPatchPolicy::Error => errored.push(key.to_string()),
+            UnusedPatchPolicy::Warn => warned.push(key.to_string()),
+            UnusedPatchPolicy::Ignore => {}
+            UnusedPatchPolicy::Prune => prune.push(key.to_string()),
+        }
     }
-    if allow_unused_patches {
-        return Ok(Some(UnusedPatches { unused_patches: unused }));
+
+    if !errored.is_empty() {
+        return Err(UnusedPatchError { unused_patches: errored });
     }
-    Err(UnusedPatchError { unused_patches: unused })
+    let warning = (!warned.is_empty()).then_some(UnusedPatches { unused_patches: warned });
+    Ok(UnusedPatchReport { warning, prune })
 }
 
 #[cfg(test)]

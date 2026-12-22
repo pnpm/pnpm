@@ -28,7 +28,7 @@ use derive_more::{
 };
 use miette::Diagnostic;
 use pnpm_catalogs_types::Catalogs;
-use pnpm_matcher::create_matcher;
+use pnpm_matcher::WildcardMatcher;
 use pnpm_workspace_projects_graph::{
     BaseProject,
     ProjectGraph,
@@ -36,6 +36,7 @@ use pnpm_workspace_projects_graph::{
 use std::{
     borrow::Cow,
     collections::HashMap,
+    ops::Range,
     path::{
         Component,
         Path,
@@ -161,8 +162,10 @@ where
 {
     let mut walk = WalkState::default();
     let mut unmatched_filters: Vec<String> = Vec::new();
+    let mut glob_cache = GlobDirCache::for_selectors(selectors, opts);
 
-    let forward = |id: &Path| Some(projects_graph.get(id)?.dependencies.clone());
+    let forward =
+        |id: &Path| projects_graph.get(id).map(|node| node.dependencies.as_slice());
     let reversed_graph = selectors
         .iter()
         .any(|selector| selector.traversal.include_dependents)
@@ -171,7 +174,7 @@ where
         reversed_graph
             .as_ref()
             .and_then(|graph| graph.get(id))
-            .cloned()
+            .map(Vec::as_slice)
     };
 
     for selector in selectors {
@@ -180,6 +183,7 @@ where
             projects_graph,
             opts,
             &mut walk,
+            &mut glob_cache,
             &forward,
             &reverse,
         )?;
@@ -194,31 +198,43 @@ where
     Ok(FilterGraphResult { selected: walk.into_selected(), unmatched_filters })
 }
 
-fn resolve_selector_entries<Pkg, FForward, FReverse>(
+fn resolve_selector_entries<'adj, 'graph, Pkg, FForward, FReverse>(
     selector: &ProjectSelector,
-    projects_graph: &ProjectGraph<Pkg>,
+    projects_graph: &'graph ProjectGraph<Pkg>,
     opts: &FilterWorkspaceProjectsOptions,
-    walk: &mut WalkState,
+    walk: &mut WalkState<'graph>,
+    glob_cache: &mut GlobDirCache<'graph>,
     forward: &FForward,
     reverse: &FReverse,
-) -> Result<Vec<PathBuf>, FilterError>
+) -> Result<Vec<Cow<'graph, Path>>, FilterError>
 where
+    'graph: 'adj,
     Pkg: BaseProject,
-    FForward: Fn(&Path) -> Option<Vec<PathBuf>>,
-    FReverse: Fn(&Path) -> Option<Vec<PathBuf>>,
+    FForward: Fn(&Path) -> Option<&'graph [PathBuf]>,
+    FReverse: Fn(&Path) -> Option<&'adj [&'graph Path]>,
 {
-    let mut entry_projects: Option<Vec<PathBuf>>;
+    let mut entry_projects: Option<Vec<Cow<'graph, Path>>>;
     if let Some(diff) = &selector.diff {
         let changed = changed_selector_projects(projects_graph, opts, selector, diff)?;
-        entry_projects = Some(changed.changed_projects);
+        entry_projects = Some(
+            changed.changed_projects
+                .into_iter()
+                .map(Cow::Owned)
+                .collect(),
+        );
+        let ignore_dependent: Vec<Cow<'graph, Path>> = changed
+            .ignore_dependent_for_projects
+            .into_iter()
+            .map(Cow::Owned)
+            .collect();
         walk.select_entries(
             DependencyTraversal { include_dependents: false, ..selector.traversal },
-            &changed.ignore_dependent_for_projects,
+            &ignore_dependent,
             forward,
             reverse,
         );
     } else {
-        entry_projects = match_selector_path(projects_graph, selector, opts);
+        entry_projects = match_selector_path(projects_graph, selector, opts, glob_cache);
     }
 
     if let Some(name_pattern) = &selector.name_pattern {
@@ -231,11 +247,12 @@ where
     })
 }
 
-fn match_selector_path<Pkg: BaseProject>(
-    projects_graph: &ProjectGraph<Pkg>,
+fn match_selector_path<'graph, Pkg: BaseProject>(
+    projects_graph: &'graph ProjectGraph<Pkg>,
     selector: &ProjectSelector,
     opts: &FilterWorkspaceProjectsOptions,
-) -> Option<Vec<PathBuf>> {
+    glob_cache: &mut GlobDirCache<'graph>,
+) -> Option<Vec<Cow<'graph, Path>>> {
     selector.parent_dir
         .as_deref()
         .map(|parent_dir| {
@@ -243,6 +260,7 @@ fn match_selector_path<Pkg: BaseProject>(
                 projects_graph,
                 parent_dir,
                 selector.use_glob_dir_filtering.unwrap_or(opts.use_glob_dir_filtering),
+                glob_cache,
             )
         })
 }
@@ -279,38 +297,54 @@ fn changed_selector_projects<Pkg: BaseProject>(
     )
 }
 
-/// The `(id, manifest name)` pairs a name pattern is matched against: the
-/// projects a previous stage of the selector narrowed to, or the whole graph.
-fn name_candidates<Pkg>(
-    projects_graph: &ProjectGraph<Pkg>,
-    entry_projects: Option<&[PathBuf]>,
-) -> Vec<(PathBuf, Option<String>)>
-where
-    Pkg: BaseProject,
-{
-    let name_of = |id: &Path| {
-        projects_graph
-            .get(id)
-            .and_then(|node| node.package.manifest_name().map(str::to_string))
-    };
-    let Some(ids) = entry_projects else {
-        return projects_graph
-            .iter()
-            .map(|(id, node)| (id.clone(), node.package.manifest_name().map(str::to_string)))
-            .collect();
-    };
-    ids.iter()
-        .map(|id| (id.clone(), name_of(id)))
-        .collect()
+/// Select candidate projects whose name matches `pattern`, falling back
+/// to a `@*/`-scoped match when an unscoped pattern matches nothing.
+fn match_named_entries<'graph, Pkg: BaseProject>(
+    graph: &'graph ProjectGraph<Pkg>,
+    entries: Option<&[Cow<'graph, Path>]>,
+    pattern: &str,
+) -> Vec<Cow<'graph, Path>> {
+    let matches = filter_by_name_pattern(graph, entries, pattern, None);
+    if matches.is_empty() && !pattern.starts_with('@') && !pattern.contains('/') {
+        let scoped_pattern = format!("@*/{pattern}");
+        let scoped_matches = filter_by_name_pattern(graph, entries, &scoped_pattern, Some(2));
+        return if scoped_matches.len() == 1 { scoped_matches } else { Vec::new() };
+    }
+    matches
 }
 
-/// Report the selector that matched nothing, by whichever half named it.
-fn match_named_entries<Pkg: BaseProject>(
-    graph: &ProjectGraph<Pkg>,
-    entries: Option<&[PathBuf]>,
+fn filter_by_name_pattern<'graph, Pkg: BaseProject>(
+    graph: &'graph ProjectGraph<Pkg>,
+    entries: Option<&[Cow<'graph, Path>]>,
     pattern: &str,
-) -> Vec<PathBuf> {
-    match_projects(&name_candidates(graph, entries), pattern)
+    limit: Option<usize>,
+) -> Vec<Cow<'graph, Path>> {
+    let (is_ignore, body) = match pattern.strip_prefix('!') {
+        Some(rest) => (true, rest),
+        None => (false, pattern),
+    };
+    let matcher = WildcardMatcher::new(body);
+    let matches_name =
+        |name: Option<&str>| name.is_some_and(|name| matcher.matches(name) != is_ignore);
+    let max_count = limit.unwrap_or(usize::MAX);
+
+    match entries {
+        None => graph
+            .iter()
+            .filter(|(_, node)| matches_name(node.package.manifest_name()))
+            .map(|(id, _)| Cow::Borrowed(id.as_path()))
+            .take(max_count)
+            .collect(),
+        Some(ids) => ids
+            .iter()
+            .filter(|id| {
+                let name = graph.get(id.as_ref()).and_then(|node| node.package.manifest_name());
+                matches_name(name)
+            })
+            .take(max_count)
+            .cloned()
+            .collect(),
+    }
 }
 
 fn record_unmatched_filter(selector: &ProjectSelector, unmatched_filters: &mut Vec<String>) {
@@ -322,43 +356,122 @@ fn record_unmatched_filter(selector: &ProjectSelector, unmatched_filters: &mut V
     }
 }
 
-/// Select candidate projects whose name matches `pattern`, falling back
-/// to a `@*/`-scoped match when an unscoped pattern matches nothing.
-fn match_projects(candidates: &[(PathBuf, Option<String>)], pattern: &str) -> Vec<PathBuf> {
-    let matcher = create_matcher(std::slice::from_ref(&pattern.to_string()));
-    let matches: Vec<PathBuf> = candidates
-        .iter()
-        .filter(|(_, name)| {
-            name.as_deref()
-                .is_some_and(|name| matcher.matches(name))
-        })
-        .map(|(id, _)| id.clone())
-        .collect();
-
-    if matches.is_empty() && !pattern.starts_with('@') && !pattern.contains('/') {
-        let scoped_matches = match_projects(candidates, &format!("@*/{pattern}"));
-        return if scoped_matches.len() == 1 { scoped_matches } else { Vec::new() };
-    }
-    matches
+enum NormalizedDirs<'graph> {
+    Uncached,
+    Pending,
+    Cached(Vec<(&'graph PathBuf, Cow<'graph, str>)>),
 }
 
-fn match_projects_by_path<Pkg>(
-    projects_graph: &ProjectGraph<Pkg>,
+struct GlobDirCache<'graph> {
+    normalized_dirs: NormalizedDirs<'graph>,
+    segments_buf: Vec<Range<usize>>,
+    dp_buf: Vec<bool>,
+}
+
+impl<'graph> GlobDirCache<'graph> {
+    fn for_selectors(
+        selectors: &[&ProjectSelector],
+        opts: &FilterWorkspaceProjectsOptions,
+    ) -> Self {
+        let glob_selector_count = selectors
+            .iter()
+            .filter(|selector| {
+                selector.diff.is_none()
+                    && selector.parent_dir.is_some()
+                    && selector.use_glob_dir_filtering.unwrap_or(opts.use_glob_dir_filtering)
+            })
+            .take(2)
+            .count();
+        let normalized_dirs = if glob_selector_count >= 2 {
+            NormalizedDirs::Pending
+        } else {
+            NormalizedDirs::Uncached
+        };
+        Self { normalized_dirs, segments_buf: Vec::new(), dp_buf: Vec::new() }
+    }
+
+    fn match_projects<Pkg>(
+        &mut self,
+        projects_graph: &'graph ProjectGraph<Pkg>,
+        pattern: &Path,
+    ) -> Vec<Cow<'graph, Path>> {
+        let dir_glob = glob::DirGlob::new(&pattern.to_string_lossy());
+        if matches!(self.normalized_dirs, NormalizedDirs::Uncached) {
+            return match_projects_uncached(
+                projects_graph,
+                &dir_glob,
+                &mut self.segments_buf,
+                &mut self.dp_buf,
+            );
+        }
+        let dirs = ensure_cached_dirs(&mut self.normalized_dirs, projects_graph);
+        dirs.iter()
+            .filter(|(_, normalized)| {
+                dir_glob.is_match_normalized(normalized, &mut self.segments_buf, &mut self.dp_buf)
+            })
+            .map(|(id, _)| Cow::Borrowed(id.as_path()))
+            .collect()
+    }
+}
+
+fn match_projects_uncached<'graph, Pkg>(
+    projects_graph: &'graph ProjectGraph<Pkg>,
+    dir_glob: &glob::DirGlob,
+    segments_buf: &mut Vec<Range<usize>>,
+    dp_buf: &mut Vec<bool>,
+) -> Vec<Cow<'graph, Path>> {
+    let mut normalized_buf = String::new();
+    projects_graph
+        .keys()
+        .filter(|id| {
+            let lossy = id.to_string_lossy();
+            let normalized = glob::normalize_with_buf(&lossy, &mut normalized_buf);
+            dir_glob.is_match_normalized(normalized, segments_buf, dp_buf)
+        })
+        .map(PathBuf::as_path)
+        .map(Cow::Borrowed)
+        .collect()
+}
+
+fn ensure_cached_dirs<'cache, 'graph, Pkg>(
+    slot: &'cache mut NormalizedDirs<'graph>,
+    projects_graph: &'graph ProjectGraph<Pkg>,
+) -> &'cache [(&'graph PathBuf, Cow<'graph, str>)] {
+    if matches!(slot, NormalizedDirs::Pending) {
+        let dirs = projects_graph
+            .keys()
+            .map(|id| {
+                let normalized = match id.to_string_lossy() {
+                    Cow::Borrowed(text) => glob::normalize(text),
+                    Cow::Owned(text) => Cow::Owned(glob::normalize(&text).into_owned()),
+                };
+                (id, normalized)
+            })
+            .collect();
+        *slot = NormalizedDirs::Cached(dirs);
+    }
+    match slot {
+        NormalizedDirs::Cached(dirs) => dirs,
+        NormalizedDirs::Pending | NormalizedDirs::Uncached => {
+            unreachable!("ensure_cached_dirs only handles Pending/Cached")
+        }
+    }
+}
+
+fn match_projects_by_path<'graph, Pkg>(
+    projects_graph: &'graph ProjectGraph<Pkg>,
     path_starts_with: &Path,
     use_glob_dir_filtering: bool,
-) -> Vec<PathBuf> {
+    glob_cache: &mut GlobDirCache<'graph>,
+) -> Vec<Cow<'graph, Path>> {
     if use_glob_dir_filtering {
-        let dir_glob = glob::DirGlob::new(&path_starts_with.to_string_lossy());
-        projects_graph
-            .keys()
-            .filter(|id| dir_glob.is_match(&id.to_string_lossy()))
-            .cloned()
-            .collect()
+        glob_cache.match_projects(projects_graph, path_starts_with)
     } else {
         projects_graph
             .keys()
             .filter(|id| is_subdir(path_starts_with, id))
-            .cloned()
+            .map(PathBuf::as_path)
+            .map(Cow::Borrowed)
             .collect()
     }
 }

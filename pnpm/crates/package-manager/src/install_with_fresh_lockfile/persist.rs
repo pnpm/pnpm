@@ -100,7 +100,10 @@ pub(super) async fn persist_fresh_lockfile(
     config: &Config,
     lockfile_dir: &Path,
     save_lockfile: bool,
-    after_all_resolved: (Option<&Arc<dyn pnpm_hooks::PnpmfileHooks>>, Option<pnpm_hooks::LogFn>),
+    after_all_resolved: (
+        Option<&Arc<dyn pnpm_hooks::PnpmfileHooks>>,
+        Option<pnpm_hooks::HookLogFn>,
+    ),
 ) -> Result<PersistedLockfile, InstallWithFreshLockfileError> {
     if !config.lockfile || !save_lockfile {
         // Nothing was persisted to the wanted lockfile on disk, so there is no
@@ -230,6 +233,7 @@ pub(super) struct LockfileOnlyOptions<'a> {
     pub write:
         crate::install_with_fresh_lockfile::resolution_inputs::LockfilePersistenceOptions<'a>,
     pub(super) built_lockfile: Lockfile,
+    pub(super) unused_patch_prune: Option<crate::patch::UnusedPatchPrune>,
     pub(super) peer_issue_importer_ids: HashSet<String>,
     pub(super) requester: &'a str,
     pub(super) store_index_writer: Arc<pnpm_store_dir::StoreIndexWriter>,
@@ -265,6 +269,8 @@ pub(super) async fn verify_merged_repair<Reporter: self::Reporter>(
 pub(super) async fn finish_lockfile_only<Reporter: self::Reporter>(
     opts: LockfileOnlyOptions<'_>,
 ) -> Result<InstallWithFreshLockfileResult, InstallWithFreshLockfileError> {
+    let writes_files =
+        !opts.write.dry_run && opts.write.save && opts.write.check_sink.is_none();
     let (wanted_lockfile, saved_lockfile) = if opts.write.dry_run || !opts.write.save {
         (Some(opts.built_lockfile), crate::SavedLockfileRecord::Unrecordable)
     } else if opts.write.config.lockfile {
@@ -274,6 +280,9 @@ pub(super) async fn finish_lockfile_only<Reporter: self::Reporter>(
     } else {
         (None, crate::SavedLockfileRecord::Unrecordable)
     };
+    if writes_files && let Some(prune) = opts.unused_patch_prune {
+        prune.run::<Reporter>().map_err(InstallWithFreshLockfileError::PruneUnusedPatches)?;
+    }
 
     // Close the writer cleanly even though no rows were written,
     // mirroring the materializing path: drop closes the channel, the
@@ -329,7 +338,7 @@ pub(super) async fn save_wanted_lockfile(
     target: &Path,
     symlinked: SymlinkedLockfile<'_>,
     hook: Option<&Arc<dyn pnpm_hooks::PnpmfileHooks>>,
-    log: Option<pnpm_hooks::LogFn>,
+    log: Option<pnpm_hooks::HookLogFn>,
 ) -> Result<crate::SavedLockfileRecord, InstallWithFreshLockfileError> {
     match after_all_resolved(built_lockfile, hook, log).await? {
         HookedLockfile::Unchanged(lockfile) => lockfile
@@ -346,7 +355,7 @@ pub(super) async fn save_wanted_lockfile(
 async fn capture_wanted_lockfile(
     built_lockfile: &Lockfile,
     target: &Path,
-    (hook, log): (Option<&Arc<dyn pnpm_hooks::PnpmfileHooks>>, Option<pnpm_hooks::LogFn>),
+    (hook, log): (Option<&Arc<dyn pnpm_hooks::PnpmfileHooks>>, Option<pnpm_hooks::HookLogFn>),
     sink: &crate::LockfileCheckSink,
 ) -> Result<(), InstallWithFreshLockfileError> {
     let text = after_all_resolved(built_lockfile, hook, log).await?
@@ -379,22 +388,20 @@ impl HookedLockfile<'_> {
 async fn after_all_resolved<'a>(
     built_lockfile: &'a Lockfile,
     hook: Option<&Arc<dyn pnpm_hooks::PnpmfileHooks>>,
-    log: Option<pnpm_hooks::LogFn>,
+    log: Option<pnpm_hooks::HookLogFn>,
 ) -> Result<HookedLockfile<'a>, InstallWithFreshLockfileError> {
     let Some(hook) = hook else { return Ok(HookedLockfile::Unchanged(built_lockfile)) };
+    if !hook.has_after_all_resolved().await.map_err(map_after_all_resolved_error)? {
+        return Ok(HookedLockfile::Unchanged(built_lockfile));
+    }
 
     let value = serde_json::to_value(built_lockfile)
         .map_err(InstallWithFreshLockfileError::AfterAllResolvedSerialize)?;
-    let ctx = pnpm_hooks::HookContext { log: log.unwrap_or_else(|| Arc::new(|_| {})), dir: None };
-    let result = hook
-        .after_all_resolved(value, ctx)
-        .await
-        .map_err(|err| match err {
-            pnpm_hooks::HookError::BadAfterAllResolvedReturn { .. } => {
-                InstallWithFreshLockfileError::BadAfterAllResolvedReturn(err)
-            }
-            other => InstallWithFreshLockfileError::AfterAllResolvedHook(other),
-        })?;
+    let ctx = pnpm_hooks::HookContext {
+        log: log.unwrap_or_else(|| pnpm_hooks::HookContext::silent().log),
+        dir: None,
+    };
+    let result = hook.after_all_resolved(value, ctx).await.map_err(map_after_all_resolved_error)?;
 
     // `Null` means the pnpmfile has no `afterAllResolved` hook.
     Ok(if result.is_null() {
@@ -404,6 +411,15 @@ async fn after_all_resolved<'a>(
     })
 }
 
+fn map_after_all_resolved_error(err: pnpm_hooks::HookError) -> InstallWithFreshLockfileError {
+    match err {
+        pnpm_hooks::HookError::BadAfterAllResolvedReturn { .. } => {
+            InstallWithFreshLockfileError::BadAfterAllResolvedReturn(err)
+        }
+        other => InstallWithFreshLockfileError::AfterAllResolvedHook(other),
+    }
+}
+
 fn manifest_declares_peers(manifest: &PackageManifest) -> bool {
     manifest
         .value()
@@ -411,3 +427,6 @@ fn manifest_declares_peers(manifest: &PackageManifest) -> bool {
         .and_then(serde_json::Value::as_object)
         .is_some_and(|peers| !peers.is_empty())
 }
+
+#[cfg(test)]
+mod tests;

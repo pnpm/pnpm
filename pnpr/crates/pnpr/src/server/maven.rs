@@ -35,6 +35,7 @@ use super::{
     ecosystem::{
         addressed_registry,
         caller_scoped,
+        split_registry_prefix,
     },
     hosted_read_namespace,
     not_found,
@@ -129,16 +130,6 @@ async fn dispatch(
         }
         Method::DELETE => management::handle_delete(&state, &identity, registry, inner_path).await,
         _ => StatusCode::METHOD_NOT_ALLOWED.into_response(),
-    }
-}
-
-fn split_registry_prefix(raw_path: &str) -> (Option<&str>, &str) {
-    let Some(after_tilde) = raw_path.strip_prefix('~') else {
-        return (None, raw_path);
-    };
-    match after_tilde.split_once('/') {
-        Some((registry, rest)) if !registry.is_empty() => (Some(registry), rest),
-        _ => (Some(after_tilde), ""),
     }
 }
 

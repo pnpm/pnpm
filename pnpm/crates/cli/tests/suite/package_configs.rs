@@ -122,7 +122,6 @@ fn overrides_apply_to_a_filtered_install_of_the_project() {
     assert_resolved_dep(&pinned, "100.0.0");
 }
 
-/// Port of upstream's `recursive installation with packageConfigs`.
 #[test]
 fn hoist_false_disables_hoisting_for_the_named_project_only() {
     let fixture = dedicated_lockfile_workspace("packageConfigs:\n  unhoisted:\n    hoist: false\n");

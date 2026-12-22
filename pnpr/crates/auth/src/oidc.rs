@@ -272,7 +272,7 @@ impl OidcState {
         let token = response.id_token().ok_or_else(rejected)?;
         let expiration = self.verified_expiration(
             provider,
-            &metadata.jwks,
+            &metadata.verifier,
             &response,
             token,
             &Nonce::new(login.nonce),
@@ -302,24 +302,23 @@ impl OidcState {
     async fn verified_expiration(
         &self,
         provider: &Provider,
-        jwks: &CoreJsonWebKeySet,
+        verifier: &CoreIdTokenVerifier<'static>,
         response: &CoreTokenResponse,
         token: &CoreIdToken,
         nonce: &Nonce,
     ) -> Result<i64> {
-        let mut verifier = token_verifier(&provider.config, jwks)?;
-        if token.claims(&verifier, nonce).is_err() {
-            verifier = token_verifier(
-                &provider.config,
-                &self.metadata(provider, MetadataFreshness::Refetched).await?.jwks,
-            )?;
+        let refreshed;
+        let mut verifier = verifier;
+        if token.claims(verifier, nonce).is_err() {
+            refreshed = self.metadata(provider, MetadataFreshness::Refetched).await?;
+            verifier = &refreshed.verifier;
         }
-        let claims = token.claims(&verifier, nonce).map_err(|_| rejected())?;
+        let claims = token.claims(verifier, nonce).map_err(|_| rejected())?;
         if let Some(expected) = claims.access_token_hash() {
             let actual = AccessTokenHash::from_token(
                 response.access_token(),
                 token.signing_alg().map_err(|_| rejected())?,
-                token.signing_key(&verifier).map_err(|_| rejected())?,
+                token.signing_key(verifier).map_err(|_| rejected())?,
             )
             .map_err(|_| rejected())?;
             if actual != *expected {

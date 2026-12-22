@@ -2,7 +2,8 @@ use super::{
     ScimUser,
     fail_closed_on_unsynced_deactivation,
     lifecycle_for_active,
-    sync_scim_state,
+    sync_scim_directory,
+    sync_scim_lifecycle,
 };
 use crate::server::{
     AppState,
@@ -279,7 +280,7 @@ pub(in super::super) async fn delete_user(
     );
     state.inner.identity.auth.users.delete_user(user_id).await?;
     state.inner.identity.auth.revoke_all_tokens(user_id).await?;
-    sync_scim_state(state, &status.user_id, status.generation, Some(AccountLifecycle::Deactivated))
+    sync_scim_lifecycle(state, &status.user_id, status.generation, AccountLifecycle::Deactivated)
         .await;
     state.inner.identity.oidc.revoke_user_sessions(user_id);
     pending.disarm();
@@ -328,13 +329,13 @@ pub(super) async fn finish_scim_write(
             .await?;
     match outcome {
         AccountStatusOutcome::Applied => {
-            sync_scim_state(state, &saved.user_id, saved.generation, Some(lifecycle)).await;
+            sync_scim_lifecycle(state, &saved.user_id, saved.generation, lifecycle).await;
         }
         AccountStatusOutcome::Superseded => {
-            sync_scim_state(state, &saved.user_id, saved.generation, None).await;
+            sync_scim_directory(state).await;
         }
         AccountStatusOutcome::Missing => {
-            sync_scim_state(state, &saved.user_id, saved.generation, None).await;
+            sync_scim_directory(state).await;
             pending.disarm();
             return Err(RegistryError::NotFound);
         }

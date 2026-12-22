@@ -131,6 +131,13 @@ fn an_installed_config_dependency_supplies_its_settings() {
 }
 
 #[test]
+fn an_installed_config_dependency_cannot_choose_skill_directories() {
+    let root = "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [skills]\n";
+    let config = load_with_policy(root, "skills:\n  dirs: [.cursor/skills]\n", &[]);
+    assert_eq!(config.skills_dirs, None);
+}
+
+#[test]
 fn a_config_dependency_not_installed_contributes_nothing() {
     let config = load(&[("pnpm-workspace.yaml", POLICY_ROOT)]).expect("config loads");
     assert_eq!(config.minimum_release_age, Config::default().minimum_release_age);

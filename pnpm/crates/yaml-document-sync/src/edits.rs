@@ -13,9 +13,20 @@ use yamlpath::{
 
 pub(super) type Edit = (Range<usize>, String);
 
-pub(super) fn apply(document: &mut Document, mut edits: Vec<Edit>) -> Result<(), Box<Error>> {
+pub(super) fn apply(document: &mut Document, edits: Vec<Edit>) -> Result<(), Box<Error>> {
     if edits.is_empty() {
         return Ok(());
+    }
+    let text = apply_text(document.source(), edits)?;
+    #[cfg(test)]
+    crate::counters::inc_document_new();
+    *document = Document::new(text).map_err(Error::from)?;
+    Ok(())
+}
+
+pub(super) fn apply_text(source: &str, mut edits: Vec<Edit>) -> Result<String, Box<Error>> {
+    if edits.is_empty() {
+        return Ok(source.to_string());
     }
     edits.sort_by_key(|(range, _)| range.start);
     let mut merged: Vec<Edit> = Vec::new();
@@ -30,7 +41,6 @@ pub(super) fn apply(document: &mut Document, mut edits: Vec<Edit>) -> Result<(),
             merged.push((range, text));
         }
     }
-    let source = document.source();
     let mut text = String::with_capacity(source.len());
     let mut offset = 0;
     for (range, replacement) in merged {
@@ -42,8 +52,7 @@ pub(super) fn apply(document: &mut Document, mut edits: Vec<Edit>) -> Result<(),
         offset = range.end;
     }
     text.push_str(&source[offset..]);
-    *document = Document::new(text).map_err(Error::from)?;
-    Ok(())
+    Ok(text)
 }
 
 pub(super) fn replace(
@@ -52,10 +61,18 @@ pub(super) fn replace(
     route: &Route<'_>,
     value: &Value,
 ) -> Result<(), Box<Error>> {
-    let rendered = inline(value)?;
+    let mut rendered = inline(value)?;
     let feature = document.query_exact(route).map_err(Error::from)?;
     if let Some(feature) = feature {
         let (start, end) = feature.location.byte_span;
+        // A block sequence can align with its key, but its inline replacement cannot.
+        let (line, column) = feature.location.point_span.0;
+        if let Some(context) = &feature.context
+            && context.point_span.0.0 < line
+            && context.point_span.0.1 == column
+        {
+            rendered.insert_str(0, "  ");
+        }
         let trailing_newline = document.extract(&feature).ends_with('\n');
         edits.push((start..end, format!("{rendered}{}", if trailing_newline { "\n" } else { "" })));
         Ok(())

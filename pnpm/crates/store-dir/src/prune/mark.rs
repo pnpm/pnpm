@@ -1,4 +1,7 @@
 use super::PruneError;
+
+mod local_slots;
+
 use pnpm_fs::{
     is_non_link_read_error,
     read_symlink_dir,
@@ -49,35 +52,67 @@ pub(super) fn mark_reachable_slots<Sys: FsReadLink>(
     let mut walk = Walk {
         canonical_links: &canonical_links,
         hidden_modules_dir_names: hidden_names(projects),
-        reachable: HashSet::new(),
-        visited: HashSet::new(),
+        marks: Marks::new(&canonical_links),
     };
-    mark_loader_roots::<Sys>(
-        loader_roots,
-        &canonical_links,
-        &mut walk.reachable,
-        &mut walk.visited,
-    )?;
+    mark_loader_roots::<Sys>(loader_roots, &canonical_links, &mut walk.marks)?;
     for project_dir in projects {
         walk.mark_project::<Sys>(project_dir)?;
     }
     for modules_dir in modules_dirs {
         walk.walk::<Sys>(modules_dir)?;
     }
-    Ok(walk.reachable)
+    local_slots::follow::<Sys>(&canonical_links, &mut walk.marks)?;
+    Ok(walk.marks.reachable)
+}
+
+/// What the walk has found so far.
+pub(super) struct Marks {
+    pub(super) reachable: HashSet<PathBuf>,
+    /// The cycle guard of [`walk_symlinks_to_store`].
+    visited: HashSet<PathBuf>,
+    /// The `node_modules` of project-local slots a walked link leads to.
+    /// `None` when the store holds no runtime, the only package a
+    /// project-local slot links into the store.
+    pub(super) local_slots: Option<Vec<PathBuf>>,
+}
+
+impl Marks {
+    fn new(canonical_links: &Path) -> Self {
+        Marks {
+            reachable: HashSet::new(),
+            visited: HashSet::new(),
+            local_slots: local_slots::store_has_runtimes(canonical_links).then(Vec::new),
+        }
+    }
+
+    /// Record the store slot the canonical `target` is in, or the
+    /// project-local slot it is in, and return the store slot's
+    /// `node_modules` to walk.
+    pub(super) fn reach(&mut self, target: &Path, canonical_links: &Path) -> Option<PathBuf> {
+        if let Some(slot) = store_slot_of_canonical(target, canonical_links) {
+            let inner_modules = canonical_links.join(&slot).join("node_modules");
+            self.reachable.insert(slot);
+            return Some(inner_modules);
+        }
+        if let (Some(local_slots), Some(modules)) =
+            (self.local_slots.as_mut(), local_slots::slot_modules_of(target))
+        {
+            local_slots.push(modules);
+        }
+        None
+    }
 }
 
 fn mark_loader_roots<Sys: FsReadLink>(
     loader_roots: &[PathBuf],
     canonical_links: &Path,
-    reachable: &mut HashSet<PathBuf>,
-    visited: &mut HashSet<PathBuf>,
+    marks: &mut Marks,
 ) -> Result<(), PruneError> {
     for root in loader_roots {
         if let Some(slot) = store_slot_from_target(root, canonical_links) {
             let directory = canonical_links.join(&slot).join("node_modules");
-            reachable.insert(slot);
-            walk_symlinks_to_store::<Sys>(&directory, canonical_links, reachable, visited)?;
+            marks.reachable.insert(slot);
+            walk_symlinks_to_store::<Sys>(&directory, canonical_links, marks)?;
         }
     }
     Ok(())
@@ -98,8 +133,7 @@ fn hidden_names(projects: &[PathBuf]) -> HashSet<OsString> {
 struct Walk<'links> {
     canonical_links: &'links Path,
     hidden_modules_dir_names: HashSet<OsString>,
-    reachable: HashSet<PathBuf>,
-    visited: HashSet<PathBuf>,
+    marks: Marks,
 }
 
 impl Walk<'_> {
@@ -119,9 +153,8 @@ impl Walk<'_> {
         let store_root = self.canonical_links.parent().expect("links directory has a store root");
         let ProjectEntries { subdirs, symlinks } = project_entries(dir, store_root)?;
         for symlink in symlinks {
-            if let Some(slot) = linked_store_slot::<Sys>(&symlink, self.canonical_links)? {
-                let slot_modules = self.canonical_links.join(&slot).join("node_modules");
-                self.reachable.insert(slot);
+            let Some(target) = link_target::<Sys>(&symlink)? else { continue };
+            if let Some(slot_modules) = self.marks.reach(&target, self.canonical_links) {
                 self.walk::<Sys>(&slot_modules)?;
             }
         }
@@ -137,12 +170,7 @@ impl Walk<'_> {
     }
 
     fn walk<Sys: FsReadLink>(&mut self, dir: &Path) -> Result<(), PruneError> {
-        walk_symlinks_to_store::<Sys>(
-            dir,
-            self.canonical_links,
-            &mut self.reachable,
-            &mut self.visited,
-        )
+        walk_symlinks_to_store::<Sys>(dir, self.canonical_links, &mut self.marks)
     }
 }
 
@@ -188,14 +216,13 @@ fn project_entries(dir: &Path, excluded_store: &Path) -> Result<ProjectEntries, 
 /// of `dir`. Storing the canonical `PathBuf` directly is enough, the
 /// set is never serialised, so there's no need to hash the realpath
 /// first.
-fn walk_symlinks_to_store<Sys: FsReadLink>(
+pub(super) fn walk_symlinks_to_store<Sys: FsReadLink>(
     dir: &Path,
     canonical_links: &Path,
-    reachable: &mut HashSet<PathBuf>,
-    visited: &mut HashSet<PathBuf>,
+    marks: &mut Marks,
 ) -> Result<(), PruneError> {
     let canonical_dir = dunce::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
-    if !visited.insert(canonical_dir) {
+    if !marks.visited.insert(canonical_dir) {
         return Ok(());
     }
 
@@ -211,8 +238,8 @@ fn walk_symlinks_to_store<Sys: FsReadLink>(
     for entry in entries {
         let entry =
             entry.map_err(|error| PruneError::ReadMarkDir { path: dir.to_path_buf(), error })?;
-        if let Some(next_dir) = next_walk_dir::<Sys>(&entry, canonical_links, reachable)? {
-            walk_symlinks_to_store::<Sys>(&next_dir, canonical_links, reachable, visited)?;
+        if let Some(next_dir) = next_walk_dir::<Sys>(&entry, canonical_links, marks)? {
+            walk_symlinks_to_store::<Sys>(&next_dir, canonical_links, marks)?;
         }
     }
     Ok(())
@@ -228,22 +255,18 @@ fn walk_symlinks_to_store<Sys: FsReadLink>(
 fn next_walk_dir<Sys: FsReadLink>(
     entry: &fs::DirEntry,
     canonical_links: &Path,
-    reachable: &mut HashSet<PathBuf>,
+    marks: &mut Marks,
 ) -> Result<Option<PathBuf>, PruneError> {
     let file_type = entry
         .file_type()
         .map_err(|error| PruneError::ReadMarkDir { path: entry.path(), error })?;
     let entry_path = entry.path();
     if file_type.is_symlink() {
-        let Some(slot) = linked_store_slot::<Sys>(&entry_path, canonical_links)? else {
-            return Ok(None);
-        };
-        let inner_modules = canonical_links.join(&slot).join("node_modules");
-        reachable.insert(slot);
-        return Ok(Some(inner_modules));
+        let Some(target) = link_target::<Sys>(&entry_path)? else { return Ok(None) };
+        return Ok(marks.reach(&target, canonical_links));
     }
     if file_type.is_dir()
-        && entry.file_name().to_string_lossy() != ".pnpm"
+        && entry.file_name() != ".pnpm"
         && canonical_links.parent() != Some(entry_path.as_path())
     {
         return Ok(Some(entry_path));
@@ -251,11 +274,10 @@ fn next_walk_dir<Sys: FsReadLink>(
     Ok(None)
 }
 
-/// The `<scope>/<name>/<version>/<hash>` slot a `node_modules` symlink
-/// points at, or `None` when it leads somewhere else.
-fn linked_store_slot<Sys: FsReadLink>(
+/// The canonical path a symlink points at, or `None` when `entry_path` is
+/// not a symlink.
+pub(super) fn link_target<Sys: FsReadLink>(
     entry_path: &Path,
-    canonical_links: &Path,
 ) -> Result<Option<PathBuf>, PruneError> {
     let target = match Sys::read_link(entry_path) {
         Ok(target) => target,
@@ -274,7 +296,9 @@ fn linked_store_slot<Sys: FsReadLink>(
             .map(|parent| parent.join(&target))
             .unwrap_or(target)
     };
-    Ok(store_slot_from_target(&absolute_target, canonical_links))
+    // Canonicalise the target so a symlink-bearing path prefix doesn't fool
+    // the `starts_with` check against the (already-canonical) links root.
+    Ok(Some(dunce::canonicalize(&absolute_target).unwrap_or(absolute_target)))
 }
 
 pub(super) fn store_slot_from_target(
@@ -285,7 +309,11 @@ pub(super) fn store_slot_from_target(
     // the `starts_with` check against the (already-canonical) links root.
     let canonical_target =
         dunce::canonicalize(absolute_target).unwrap_or_else(|_| absolute_target.to_path_buf());
+    store_slot_of_canonical(&canonical_target, canonical_links)
+}
 
+/// [`store_slot_from_target`] for a target that is already canonical.
+fn store_slot_of_canonical(canonical_target: &Path, canonical_links: &Path) -> Option<PathBuf> {
     // Slot path is the segment after `canonical_links` up to (but excluding)
     // the first `node_modules` component. Layout:
     //   <links>/<scope>/<name>/<version>/<hash>/node_modules/<pkg>
@@ -300,6 +328,6 @@ pub(super) fn store_slot_from_target(
     }
     let node_modules = parts
         .iter()
-        .position(|component| component.as_os_str() == std::ffi::OsStr::new("node_modules"))?;
+        .position(|component| component.as_os_str() == "node_modules")?;
     (node_modules > 0).then(|| parts[..node_modules].iter().collect())
 }

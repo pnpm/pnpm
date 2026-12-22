@@ -67,3 +67,53 @@ fn unused_patches_without_allow_returns_err() {
     let err: UnusedPatchError = verify_patches(groups.values(), &applied, false).unwrap_err();
     assert_eq!(err.unused_patches, vec!["bar".to_string()]);
 }
+
+#[test]
+fn verify_patches_with_policies_respects_per_key_policies() {
+    use crate::verify::{
+        UnusedPatchPolicy,
+        UnusedPatchReport,
+        verify_patches_with_policies,
+    };
+    use std::collections::HashMap;
+
+    let groups = group_patched_dependencies(entries(&[
+        "foo@1.0.0",
+        "ignored-pkg",
+        "warned-pkg",
+        "pruned-pkg",
+    ]))
+    .unwrap();
+    let applied: HashSet<String> =
+        std::iter::once(&"foo@1.0.0").map(std::string::ToString::to_string).collect();
+    let policies = HashMap::from([
+        ("ignored-pkg".to_string(), UnusedPatchPolicy::Ignore),
+        ("warned-pkg".to_string(), UnusedPatchPolicy::Warn),
+        ("pruned-pkg".to_string(), UnusedPatchPolicy::Prune),
+    ]);
+
+    let report = verify_patches_with_policies(
+        groups.values(),
+        &applied,
+        UnusedPatchPolicy::Error,
+        &policies,
+    )
+    .unwrap();
+    assert_eq!(
+        report,
+        UnusedPatchReport {
+            warning: Some(UnusedPatches { unused_patches: vec!["warned-pkg".to_string()] }),
+            prune: vec!["pruned-pkg".to_string()],
+        },
+    );
+
+    let only_ignored = group_patched_dependencies(entries(&["foo@1.0.0", "ignored-pkg"])).unwrap();
+    let none = verify_patches_with_policies(
+        only_ignored.values(),
+        &applied,
+        UnusedPatchPolicy::Error,
+        &policies,
+    )
+    .unwrap();
+    assert_eq!(none, UnusedPatchReport::default());
+}

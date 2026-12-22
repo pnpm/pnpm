@@ -2,27 +2,24 @@ use super::{
     BENCHMARK_DIAGNOSTICS_JSON,
     BENCHMARK_DIAGNOSTICS_MD,
     BENCHMARK_OUTPUT_LOG,
+    BENCHMARK_REPORT_JSON,
+    BenchmarkCommand,
     BenchmarkDiagnostics,
     BenchmarkTargetDiagnostics,
-    HyperfineCommand,
     PNPR_DIRECT_ABS_SLACK_SECONDS,
     PNPR_DIRECT_RATIO_MAX,
     WorkEnv,
-    check_peer_heavy_speedup,
     collect_pnpr_direct_ratios,
     non_trivial_cold_batch,
     pnpr_cache_dir,
     read_benchmark_diagnostics,
-    read_hyperfine_report,
+    read_benchmark_report,
     read_phase_events,
     render_diagnostics_markdown,
     requires_fresh_pnpr_cold_batch_metrics,
     summarize_phase_events,
 };
-use crate::cli_args::{
-    BenchmarkScenario,
-    TargetKind,
-};
+use crate::cli_args::BenchmarkScenario;
 use std::{
     collections::HashMap,
     fs,
@@ -35,7 +32,7 @@ impl WorkEnv {
     /// so a missing `resolver-cache` after the benchmark means the client
     /// resolved *directly* instead, the silent failure mode where a misnamed
     /// `PNPM_CONFIG_PNPR_SERVER` made every `pnpr@<rev>` row a duplicate of
-    /// its `pacquet@<rev>` row. The rest of `pnpr-storage` (the layout file
+    /// its `pnpm@<rev>` row. The rest of `pnpr-storage` (the layout file
     /// and the database) is written at startup, so it proves nothing. Better
     /// to abort than to publish meaningless pnpr-vs-direct numbers.
     pub(super) fn verify_pnpr_targets_were_routed(&self) {
@@ -46,7 +43,7 @@ impl WorkEnv {
                 resolver_cache.is_dir(),
                 "pnpr server has no resolver cache at {resolver_cache:?} after the benchmark, \
                  `{id}` never routed through pnpr (it resolved directly), so its rows would \
-                 silently duplicate the `pacquet@<rev>` install. Check that `.pnpr-env` exports \
+                 silently duplicate the `pnpm@<rev>` install. Check that `.pnpr-env` exports \
                  `PNPM_CONFIG_PNPR_SERVER` and that the client reads it.",
             );
         }
@@ -75,11 +72,10 @@ impl WorkEnv {
             .expect("write benchmark diagnostics markdown");
     }
     pub(super) fn collect_benchmark_diagnostics(&self) -> BenchmarkDiagnostics {
-        let hyperfine = read_hyperfine_report(&self.root().join("BENCHMARK_REPORT.json"));
-        let commands_by_name: HashMap<String, HyperfineCommand> = hyperfine
-            .results
+        let report = read_benchmark_report(&self.root().join(BENCHMARK_REPORT_JSON));
+        let commands_by_name: HashMap<String, BenchmarkCommand> = report.results
             .into_iter()
-            .map(|command| (command.name().to_string(), command))
+            .map(|command| (command.command.clone(), command))
             .collect();
         let targets = self
             .benchmarked_ids()
@@ -94,8 +90,12 @@ impl WorkEnv {
                 let command = commands_by_name.get(&id);
                 BenchmarkTargetDiagnostics {
                     id,
-                    hyperfine_mean_seconds: command.map(|command| command.mean),
-                    hyperfine_min_seconds: command.map(|command| command.min),
+                    hyperfine_mean_seconds: command.map(|command| {
+                        command.wall_clock.mean
+                    }),
+                    hyperfine_min_seconds: command.map(|command| {
+                        command.wall_clock.min
+                    }),
                     peak_rss_bytes: None,
                     phase_summary: summarize_phase_events(&phase_events),
                     phase_events,
@@ -113,7 +113,6 @@ impl WorkEnv {
         self.verify_peer_heavy_lockfiles();
         self.verify_fresh_pnpr_cold_batch(&diagnostics);
         self.verify_pnpr_direct_ratios(&diagnostics);
-        self.verify_peer_heavy_pacquet_pnpm_ratio(&diagnostics);
     }
     pub(super) fn verify_peer_heavy_lockfiles(&self) {
         if self.options.selection.scenario
@@ -179,7 +178,7 @@ impl WorkEnv {
                 ratio.ratio <= PNPR_DIRECT_RATIO_MAX
                     || ratio.pnpr_mean_seconds - ratio.pacquet_mean_seconds
                         <= PNPR_DIRECT_ABS_SLACK_SECONDS,
-                "pnpr@{} was slower than pacquet@{}: ratio {:.3} > {:.3} (pnpr {:.3}s, pacquet {:.3}s)",
+                "pnpr@{} was slower than pnpm@{}: ratio {:.3} > {:.3} (pnpr {:.3}s, pnpm {:.3}s)",
                 ratio.revision,
                 ratio.revision,
                 ratio.ratio,
@@ -187,22 +186,6 @@ impl WorkEnv {
                 ratio.pnpr_mean_seconds,
                 ratio.pacquet_mean_seconds,
             );
-        }
-    }
-    pub(super) fn verify_peer_heavy_pacquet_pnpm_ratio(&self, diagnostics: &BenchmarkDiagnostics) {
-        if self.options.selection.scenario
-            != Some(BenchmarkScenario::IsolatedPeerHeavyResolveHotCacheOffline)
-            || !self.options.selection.targets
-                .iter()
-                .any(|target| target.kind == TargetKind::Pnpm && target.rev == "HEAD")
-            || !self.options.selection.targets
-                .iter()
-                .any(|target| target.kind == TargetKind::Pacquet && target.rev == "HEAD")
-        {
-            return;
-        }
-        if let Err(message) = check_peer_heavy_speedup(diagnostics) {
-            panic!("{message}");
         }
     }
 }

@@ -19,18 +19,25 @@ use tokio::sync::OnceCell;
 pub struct NodeJsHooks {
     pub file: PathBuf,
     worker: OnceCell<Result<Arc<NodeWorker>, HookError>>,
+    has_after_all_resolved: OnceCell<Result<bool, HookError>>,
 }
 
 impl NodeJsHooks {
     #[must_use]
     pub fn new(file: PathBuf) -> Self {
-        NodeJsHooks { file, worker: OnceCell::new() }
+        NodeJsHooks { file, worker: OnceCell::new(), has_after_all_resolved: OnceCell::new() }
     }
 
     /// The worker process, spawned on first use and reused thereafter. A spawn
     /// failure is cached and surfaced to every hook call.
     async fn worker(&self) -> Result<Arc<NodeWorker>, HookError> {
         self.worker.get_or_init(|| NodeWorker::spawn(&self.file)).await.clone()
+    }
+
+    /// Bind `log` to this pnpmfile, so each message names where it came from.
+    fn log_fn(&self, log: crate::HookLogFn) -> crate::LogFn {
+        let file = self.file.clone();
+        Arc::new(move |message| log(&file, message))
     }
 }
 
@@ -42,7 +49,7 @@ impl crate::PnpmfileHooks for NodeJsHooks {
         ctx: crate::HookContext,
     ) -> Result<crate::ReadPackageResult, HookError> {
         self.worker().await?
-            .call("readPackage", pkg, ctx.log)
+            .call("readPackage", pkg, self.log_fn(ctx.log))
             .await
             .map(Arc::new)
     }
@@ -52,7 +59,9 @@ impl crate::PnpmfileHooks for NodeJsHooks {
         lockfile: Value,
         ctx: crate::HookContext,
     ) -> Result<Value, HookError> {
-        self.worker().await?.call("afterAllResolved", lockfile, ctx.log).await
+        self.worker().await?
+            .call("afterAllResolved", lockfile, self.log_fn(ctx.log))
+            .await
     }
 
     async fn update_config(
@@ -60,7 +69,9 @@ impl crate::PnpmfileHooks for NodeJsHooks {
         config: Value,
         ctx: crate::HookContext,
     ) -> Result<Value, HookError> {
-        self.worker().await?.call("updateConfig", config, ctx.log).await
+        self.worker().await?
+            .call("updateConfig", config, self.log_fn(ctx.log))
+            .await
     }
 
     async fn before_packing(
@@ -70,7 +81,7 @@ impl crate::PnpmfileHooks for NodeJsHooks {
         ctx: crate::HookContext,
     ) -> Result<Value, HookError> {
         self.worker().await?
-            .call_before_packing(manifest, &dir.to_string_lossy(), ctx.log)
+            .call_before_packing(manifest, &dir.to_string_lossy(), self.log_fn(ctx.log))
             .await
     }
 
@@ -102,14 +113,6 @@ impl crate::PnpmfileHooks for NodeJsHooks {
         })
     }
 
-    async fn filter_log(&self, log: Value, ctx: crate::HookContext) -> bool {
-        let Ok(worker) = self.worker().await else { return true };
-        match worker.call("filterLog", log, ctx.log).await {
-            Ok(value) => value.as_bool().unwrap_or(true),
-            Err(_) => true,
-        }
-    }
-
     async fn ignored_hooks(&self) -> Vec<crate::IgnoredHook> {
         match self.worker().await {
             Ok(worker) => worker.ignored_hooks().await,
@@ -122,7 +125,10 @@ impl crate::PnpmfileHooks for NodeJsHooks {
     }
 
     async fn has_after_all_resolved(&self) -> Result<bool, HookError> {
-        self.worker().await?.has_after_all_resolved().await
+        self.has_after_all_resolved
+            .get_or_init(|| async { self.worker().await?.has_after_all_resolved().await })
+            .await
+            .clone()
     }
 
     async fn has_pre_resolution(&self) -> Result<bool, HookError> {
@@ -309,6 +315,13 @@ impl NodeJsCustomFetcher {
     /// the worker fills in: with `callbacks`, it substitutes a CAFS handle and
     /// the native tarball fetchers before calling the hook; without them, the
     /// hook sees `null` in both and answers with a `delegate` envelope instead.
+    #[cfg_attr(
+        dylint_lib = "perfectionist",
+        expect(
+            perfectionist::constant_branch_parameter,
+            reason = "`callbacks` passes through to the worker; the only branch that names it is an `.await` desugaring"
+        )
+    )]
     async fn call_fetch(
         &self,
         resolution: Value,

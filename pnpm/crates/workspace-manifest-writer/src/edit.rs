@@ -11,10 +11,16 @@
 //! instead, and one neither can edit is reported through [`Inline`] so the
 //! caller can refuse the write.
 
+pub use allow_builds::allow_build_key_package_name;
 pub(crate) use allow_builds::{
-    add_allow_build,
-    add_undecided_allow_build,
+    add_allow_build_in_batch,
+    add_undecided_allow_build_in_batch,
+    current_allow_builds,
     prune_allow_builds,
+};
+pub(crate) use batch::{
+    BatchReplaceMode,
+    ManifestBatch,
 };
 pub(crate) use catalogs::{
     CatalogReferences,
@@ -22,10 +28,22 @@ pub(crate) use catalogs::{
     edit_catalog_option,
     remove_unused_catalogs,
 };
+pub(crate) use inline_check::first_unsupported_inline_key;
+pub(crate) use mapping::{
+    add_config_dependencies,
+    add_overrides_batch,
+};
+pub use patched_dependencies::PatchFixClaimMode;
+pub(crate) use patched_dependencies::{
+    add_patched_dependencies,
+    matching_non_scalar_selectors,
+    upsert_patched_dependency,
+};
 pub(crate) use permissions::{
-    remove_allow_build,
-    set_global_packages_permission,
-    set_permission,
+    prune_permissions,
+    remove_allow_build_in_batch,
+    set_global_packages_permission_in_batch,
+    set_permission_in_batch,
 };
 pub(crate) use policies::{
     prune_minimum_release_age_excludes,
@@ -54,10 +72,6 @@ use std::{
 };
 
 use indexmap::IndexMap;
-use pnpm_catalogs_types::{
-    Catalogs,
-    DEFAULT_CATALOG_NAME,
-};
 use yamlpatch::{
     Op,
     Patch,
@@ -77,139 +91,10 @@ use crate::{
     render,
 };
 
-/// Upsert one `name → specifier` entry into the top-level
-/// `configDependencies:` block, creating the block if absent. Returns
-/// whether anything changed.
-pub(crate) fn add_config_dependency(
-    manifest: &mut Manifest,
-    name: &str,
-    specifier: &str,
-) -> Result<bool, Box<yamlpatch::Error>> {
-    const BLOCK: &str = "configDependencies";
-    let current_matches = manifest.config_dependencies
-        .as_ref()
-        .and_then(|deps| deps.get(name))
-        .map(String::as_str)
-        == Some(specifier);
-    let changed = upsert_top_level_entry(manifest, BLOCK, name, specifier, current_matches)?;
-    if changed {
-        manifest.config_dependencies
-            .get_or_insert_with(IndexMap::new)
-            .insert(name.to_string(), specifier.to_string());
-    }
-    Ok(changed)
-}
-
-/// Upsert `patchedDependencies:` entries into the workspace manifest,
-/// creating the block when needed.
-pub(crate) fn add_patched_dependencies(
-    manifest: &mut Manifest,
-    patched_dependencies: &IndexMap<String, String>,
-) -> Result<bool, Box<yamlpatch::Error>> {
-    const BLOCK: &str = "patchedDependencies";
-
-    if patched_dependencies.is_empty() {
-        return Ok(drop_patched_dependencies(manifest, BLOCK));
-    }
-
-    let mut changed = drop_omitted_patches(manifest, BLOCK, patched_dependencies);
-    for (key, path) in patched_dependencies {
-        let current_matches = manifest.patched_dependencies
-            .as_ref()
-            .and_then(|deps| deps.get(key))
-            .map(String::as_str)
-            == Some(path);
-        if upsert_top_level_entry(manifest, BLOCK, key, path, current_matches)? {
-            manifest.patched_dependencies
-                .get_or_insert_with(IndexMap::new)
-                .insert(key.clone(), path.clone());
-            changed = true;
-        }
-    }
-    Ok(changed)
-}
-
-/// Drop the whole block, for a patch set that is now empty.
-fn drop_patched_dependencies(manifest: &mut Manifest, block: &str) -> bool {
-    let has_block = manifest.document.keys
-        .iter()
-        .any(|key| key == block);
-    if manifest.patched_dependencies.is_none() && !has_block {
-        return false;
-    }
-    manifest.document.set_text(remove_top_level_block(manifest.document.text(), block));
-    manifest.patched_dependencies = None;
-    manifest.document.keys.retain(|key| key != block);
-    true
-}
-
-/// Drop the recorded patches the new set no longer names.
-fn drop_omitted_patches(
-    manifest: &mut Manifest,
-    block: &str,
-    patched_dependencies: &IndexMap<String, String>,
-) -> bool {
-    let Some(existing) = manifest.patched_dependencies.as_ref() else {
-        return false;
-    };
-    let omitted: Vec<String> = existing
-        .keys()
-        .filter(|key| !patched_dependencies.contains_key(*key))
-        .cloned()
-        .collect();
-    if omitted.is_empty() {
-        return false;
-    }
-    manifest.document.set_text(remove_mapping_entries(
-        manifest.document.text(),
-        &[block],
-        &omitted,
-    ));
-    let current = manifest.patched_dependencies
-        .as_mut()
-        .expect("existing patched dependencies should remain decoded");
-    for key in &omitted {
-        current.shift_remove(key);
-    }
-    true
-}
-
-/// Upsert one `selector → specifier` entry into the top-level `overrides:`
-/// block, creating the block if absent. Returns whether anything changed.
-pub(crate) fn add_overrides(
-    manifest: &mut Manifest,
-    selector: &str,
-    specifier: &str,
-) -> Result<bool, Box<yamlpatch::Error>> {
-    const BLOCK: &str = "overrides";
-    let current_matches = manifest.overrides
-        .as_ref()
-        .and_then(|deps| deps.get(selector))
-        .map(String::as_str)
-        == Some(specifier);
-    let path = manifest.document.sections.overrides();
-    let changed = if path.len() > 1 {
-        nested::set_nested_entry(
-            manifest,
-            path,
-            selector,
-            (&render::render_value(specifier), &serde_json::Value::from(specifier)),
-        )
-    } else {
-        upsert_top_level_entry(manifest, BLOCK, selector, specifier, current_matches)?
-    };
-    if changed {
-        manifest.overrides
-            .get_or_insert_with(IndexMap::new)
-            .insert(selector.to_string(), specifier.to_string());
-    }
-    Ok(changed)
-}
-
 /// Delete the given `selectors` from the top-level `overrides:` block,
 /// dropping the whole block when nothing remains. Selectors absent from the
 /// block are ignored. Returns whether anything changed. The inverse of
-/// [`add_overrides`].
+/// [`add_overrides_batch`].
 pub(crate) fn remove_overrides(manifest: &mut Manifest, selectors: &[String]) -> bool {
     const BLOCK: &str = "overrides";
     let present: Vec<String> = match manifest.overrides.as_ref() {
@@ -313,7 +198,7 @@ fn upsert_top_level_entry(
             }
             replace_value_at(text, &[block_name], key, value)?
         } else {
-            write_entry_at(text, &[block_name], key, value)
+            write_rendered_entry_at(text, &[block_name], key, &render::render_value(value))
         };
         manifest.document.set_text(new_text);
     } else {
@@ -482,6 +367,8 @@ fn splice(text: &str, offset: usize, insertion: &str) -> String {
 
 mod catalogs;
 
+mod patched_dependencies;
+
 mod policies;
 
 mod sequences;
@@ -495,12 +382,16 @@ use sequences::{
 mod allow_builds;
 use allow_builds::render_bool;
 
+mod batch;
+
+mod entry_scan;
+
+mod inline_check;
+
 mod mapping;
 use mapping::{
     replace_value_at,
     replace_value_text_at,
-    upsert,
-    write_entry_at,
     write_rendered_entry_at,
 };
 

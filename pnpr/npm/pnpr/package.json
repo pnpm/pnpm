@@ -1,7 +1,7 @@
 {
   "name": "@pnpm/pnpr",
   "private": true,
-  "version": "0.1.0-alpha.23",
+  "version": "0.1.0-alpha.24",
   "description": "pnpm-compatible npm registry server, written in Rust",
   "keywords": [
     "pnpm",
@@ -26,6 +26,7 @@
   },
   "files": [
     "bin/pnpr",
+    "bin/pnpr.cmd",
     "bin/pnpr.mjs",
     "install.js",
     "LICENSE.md"

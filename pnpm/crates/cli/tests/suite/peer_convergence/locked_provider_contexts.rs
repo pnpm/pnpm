@@ -3,14 +3,10 @@ use crate::_utils::{
     ManifestDeps,
     WorkspaceFixture,
     assert_success,
-    read_v11_bundle_path,
 };
 use pnpm_lockfile::Lockfile;
 use serde_json::json;
-use std::{
-    ffi::OsStr,
-    fs,
-};
+use std::fs;
 
 #[derive(Clone, Copy)]
 enum ConsumerLayout {
@@ -23,21 +19,13 @@ fn unchanged_install_retains_a_reachable_locked_peer_provider() {
     for layout in [ConsumerLayout::Nested, ConsumerLayout::Direct] {
         for length in [20, 1000] {
             for format in ["v9", "v13"] {
-                check_locked_provider(None, format, length, layout);
-            }
-            if let Some(bundle) = read_v11_bundle_path() {
-                check_locked_provider(Some(&bundle), "v9", length, layout);
+                check_locked_provider(format, length, layout);
             }
         }
     }
 }
 
-fn check_locked_provider(
-    bundle: Option<&OsStr>,
-    format: &str,
-    length: usize,
-    layout: ConsumerLayout,
-) {
+fn check_locked_provider(format: &str, length: usize, layout: ConsumerLayout) {
     let registry_dir = tempfile::tempdir().unwrap();
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = registry_from_manifests(
@@ -63,7 +51,7 @@ fn check_locked_provider(
             ..Default::default()
         },
     );
-    install(&fixture, bundle, &["install", "--no-prefer-frozen-lockfile"]);
+    install(&fixture, &["install", "--no-prefer-frozen-lockfile"]);
     let mut lockfile = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
     assert_consumer_provider(&lockfile, "1.0.0");
     let snapshots = lockfile.snapshots.as_mut().unwrap();
@@ -96,26 +84,20 @@ fn check_locked_provider(
     fs::write(fixture.workspace.join("pnpm-lock.yaml"), lockfile.to_yaml_string().unwrap())
         .unwrap();
     for _ in 0..2 {
-        install(&fixture, bundle, &["install", "--no-prefer-frozen-lockfile"]);
+        install(&fixture, &["install", "--no-prefer-frozen-lockfile"]);
         let actual = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
         assert_consumer_provider(&actual, "2.0.0");
     }
-    install(&fixture, bundle, &["install", "--frozen-lockfile"]);
+    install(&fixture, &["install", "--frozen-lockfile"]);
     if matches!(layout, ConsumerLayout::Direct) {
         let retained = fs::read(fixture.workspace.join("pnpm-lock.yaml")).unwrap();
-        if bundle.is_none() {
-            check_protocol_adds(&fixture, &retained);
-        }
-        install(&fixture, bundle, &["update", "peer", "--lockfile-only"]);
+        check_protocol_adds(&fixture, &retained);
+        install(&fixture, &["update", "peer", "--lockfile-only"]);
         let updated = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
         assert_consumer_provider(&updated, "1.0.0");
         fs::write(fixture.workspace.join("pnpm-lock.yaml"), retained).unwrap();
     }
-    install(
-        &fixture,
-        bundle,
-        &["add", "peer@1.0.0", "--lockfile-only", "--ignore-workspace-root-check"],
-    );
+    install(&fixture, &["add", "peer@1.0.0", "--lockfile-only", "--ignore-workspace-root-check"]);
     let updated = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
     assert_consumer_provider(&updated, "1.0.0");
 }
@@ -127,7 +109,7 @@ fn check_protocol_adds(fixture: &WorkspaceFixture, retained: &[u8]) {
         if let Some(name) = selection {
             args.extend(["--filter", name]);
         }
-        install(fixture, None, &args);
+        install(fixture, &args);
         let updated = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
         assert_consumer_provider(&updated, "1.0.0");
         fs::write(fixture.workspace.join("pnpm-lock.yaml"), retained).unwrap();
@@ -149,25 +131,19 @@ fn assert_consumer_provider(lockfile: &Lockfile, version: &str) {
     }
 }
 
-fn install(fixture: &WorkspaceFixture, bundle: Option<&OsStr>, args: &[&str]) {
-    let output = match bundle {
-        Some(bundle) => fixture.v11_command_at(bundle, &fixture.workspace, args),
-        None => fixture.command_at(&fixture.workspace, args),
-    };
+fn install(fixture: &WorkspaceFixture, args: &[&str]) {
+    let output = fixture.command_at(&fixture.workspace, args);
     assert_success(&output);
 }
 
 #[test]
 fn removing_injected_consumers_keeps_locked_cyclic_peers_stable() {
     for format in ["v9", "v13"] {
-        check_removed_injected_consumers(None, format);
-    }
-    if let Some(bundle) = read_v11_bundle_path() {
-        check_removed_injected_consumers(Some(&bundle), "v9");
+        check_removed_injected_consumers(format);
     }
 }
 
-fn check_removed_injected_consumers(bundle: Option<&OsStr>, format: &str) {
+fn check_removed_injected_consumers(format: &str) {
     let registry_dir = tempfile::tempdir().unwrap();
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = registry_from_manifests(
@@ -215,7 +191,7 @@ fn check_removed_injected_consumers(bundle: Option<&OsStr>, format: &str) {
     yaml["packages"] = json!(["packages/*", "shared"]);
     fs::write(yaml_path, serde_saphyr::to_string(&yaml).unwrap()).unwrap();
     let args = &["install", "--lockfile-only", "--no-prefer-frozen-lockfile"];
-    install(&fixture, bundle, args);
+    install(&fixture, args);
     for directory in [".", "packages/b"] {
         let file = fixture.workspace.join(directory).join("package.json");
         let mut manifest: serde_json::Value =
@@ -225,9 +201,9 @@ fn check_removed_injected_consumers(bundle: Option<&OsStr>, format: &str) {
             .unwrap()
             .remove("p0");
         fs::write(file, manifest.to_string()).unwrap();
-        install(&fixture, bundle, args);
+        install(&fixture, args);
         let changed = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-        install(&fixture, bundle, args);
+        install(&fixture, args);
         let reused = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
         dbg!(&changed, &reused);
         assert_eq!(changed, reused);
@@ -236,13 +212,7 @@ fn check_removed_injected_consumers(bundle: Option<&OsStr>, format: &str) {
 
 #[test]
 fn retained_cycle_provider_does_not_add_transitive_context() {
-    let bundle = read_v11_bundle_path();
-    for (bundle, format) in bundle
-        .as_deref()
-        .map(|bundle| (Some(bundle), "v9"))
-        .into_iter()
-        .chain([(None, "v9"), (None, "v13")])
-    {
+    for format in ["v9", "v13"] {
         let registry_dir = tempfile::tempdir().unwrap();
         let mut fixture = WorkspaceFixture::new();
         fixture.registry.mock_instance = registry_from_manifests(
@@ -267,9 +237,9 @@ fn retained_cycle_provider_does_not_add_transitive_context() {
             ManifestDeps { prod: &[("p0", "^2.0.0")], ..Default::default() },
         );
         let args = &["install", "--lockfile-only", "--no-prefer-frozen-lockfile"];
-        install(&fixture, bundle, args);
+        install(&fixture, args);
         let fresh = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-        install(&fixture, bundle, args);
+        install(&fixture, args);
         let reused = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
         dbg!(&fresh, &reused);
         assert_eq!(fresh, reused);
@@ -278,13 +248,7 @@ fn retained_cycle_provider_does_not_add_transitive_context() {
 
 #[test]
 fn cyclic_provider_keeps_its_optional_dependency_context() {
-    let bundle = read_v11_bundle_path();
-    for (bundle, format) in bundle
-        .as_deref()
-        .map(|bundle| (Some(bundle), "v9"))
-        .into_iter()
-        .chain([(None, "v9"), (None, "v13")])
-    {
+    for format in ["v9", "v13"] {
         let registry_dir = tempfile::tempdir().unwrap();
         let mut fixture = WorkspaceFixture::new();
         fixture.registry.mock_instance = registry_from_manifests(
@@ -309,24 +273,18 @@ fn cyclic_provider_keeps_its_optional_dependency_context() {
             ManifestDeps { prod: &[("p3", "^1.0.0"), ("p2", "^2.0.0")], ..Default::default() },
         );
         let args = &["install", "--lockfile-only", "--no-prefer-frozen-lockfile"];
-        install(&fixture, bundle, args);
+        install(&fixture, args);
         let fresh = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-        install(&fixture, bundle, args);
+        install(&fixture, args);
         let reused = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
         dbg!(&fresh, &reused);
-        assert_eq!(fresh, reused, "{bundle:?}");
+        assert_eq!(fresh, reused);
     }
 }
 
 #[test]
 fn removing_a_direct_provider_keeps_its_consumers_context() {
-    let bundle = read_v11_bundle_path();
-    for (bundle, format) in bundle
-        .as_deref()
-        .map(|bundle| (Some(bundle), "v9"))
-        .into_iter()
-        .chain([(None, "v9"), (None, "v13")])
-    {
+    for format in ["v9", "v13"] {
         let registry_dir = tempfile::tempdir().unwrap();
         let mut fixture = WorkspaceFixture::new();
         fixture.registry.mock_instance = registry_from_manifests(
@@ -356,7 +314,7 @@ fn removing_a_direct_provider_keeps_its_consumers_context() {
             ManifestDeps { prod: &[("p1", "^1.0.0")], ..Default::default() },
         );
         let args = &["install", "--lockfile-only", "--no-prefer-frozen-lockfile"];
-        install(&fixture, bundle, args);
+        install(&fixture, args);
         for (directory, alias, specifier) in [
             (".", "p1", Some("^1.0.0")),
             ("packages/a", "p0", Some("^1.0.0")),
@@ -377,12 +335,12 @@ fn removing_a_direct_provider_keeps_its_consumers_context() {
                 }
             }
             fs::write(path, manifest.to_string()).unwrap();
-            install(&fixture, bundle, args);
+            install(&fixture, args);
             let changed = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-            install(&fixture, bundle, args);
+            install(&fixture, args);
             let reused = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
             dbg!(&changed, &reused);
-            assert_eq!(changed, reused, "{bundle:?} {directory} {alias}");
+            assert_eq!(changed, reused, "{directory} {alias}");
         }
     }
 }

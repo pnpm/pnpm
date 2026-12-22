@@ -60,3 +60,11 @@ creates and why it works fine with the Node.js ecosystem, read:
 If your tooling doesn't work well with symlinks, you may still use pnpm and set the [nodeLinker](settings/node-modules.md#nodelinker) setting to `hoisted`. This will instruct pnpm to create a node_modules directory that is similar to those created by npm and Yarn Classic.
 
 :::
+
+## Installing more than npm packages
+
+A repository usually needs more than its npm packages: a Node.js version, command-line tools, and often code in another language. pnpm covers these too:
+
+* `pnpm install` installs the [runtimes and command-line tools](./tools.md) that `package.json` lists, and pins them in `pnpm-lock.yaml`.
+* [`pnpm shim`](./cli/shim.md) runs [other package managers](./package-managers.md) at the version a project declares.
+* With [`cargo.enabled`](./cargo.md) or [`python.enabled`](./python.md), `pnpm install` also installs the Cargo or Python dependencies of the repository. Their crates and wheels are kept in the same content-addressable store. This support is experimental.

@@ -421,18 +421,17 @@ where
             restored_backup.and_then(|()| rename_even_across_devices::<Sys>(backup, target_modules))
         }
     };
-    if let Err(error) = result {
-        tracing::warn!(
-            target: "pnpm::import_indexed_dir",
-            ?stage_modules,
-            ?target_modules,
-            %error,
-            "failed to restore preserved node_modules/ after a partial stage-and-swap",
-        );
-        false
-    } else {
-        true
-    }
+    let Err(error) = result else {
+        return true;
+    };
+    tracing::warn!(
+        target: "pnpm::import_indexed_dir",
+        ?stage_modules,
+        ?target_modules,
+        %error,
+        "failed to restore preserved node_modules/ after a partial stage-and-swap",
+    );
+    false
 }
 pub(super) fn discard_replaced_modules(preserved_modules: &PreservedModules) {
     if let PreservedModules::Merged { backup, .. } = preserved_modules
@@ -465,8 +464,7 @@ pub(super) fn leak_stage(stage: &Path, stage_modules: &Path, preserved_modules: 
     );
 }
 /// Build a sibling path next to `target` that is unique within the
-/// process. Mirrors pnpm's `fastPathTemp(newDir)` from the `path-temp`
-/// package, same parent (so the final rename stays on one filesystem)
+/// process: same parent (so the final rename stays on one filesystem)
 /// and a base name derived from the target so leaked staging dirs are
 /// recognisable. Uniqueness across concurrent calls comes from PID +
 /// wall-clock nanos + an atomic counter; we only need a process-local

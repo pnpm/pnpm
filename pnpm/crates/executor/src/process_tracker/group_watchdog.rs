@@ -53,9 +53,13 @@ use pnpm_ffi_signal::{
 /// all take: dash refuses `--` after a signal given by number, and busybox
 /// refuses `--` altogether.
 ///
+/// `TMOUT` would end `read` on an idle pipe as end of input does, killing
+/// every watched group of a script that outlives it, so it is unset.
+///
 /// `groups` keeps each watched pgid between spaces, so a release cuts one
 /// out with two pattern expansions instead of a loop over every group.
 const WATCHDOG_SCRIPT: &str = r#"trap '' INT TERM HUP
+unset TMOUT
 groups=' '
 while read -r line; do
   group=${line#?}

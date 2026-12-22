@@ -197,11 +197,17 @@ fn npm_alias_unversioned_falls_back_to_default_tag() {
     assert_eq!(spec.spec_type, RegistryPackageSpecType::Tag);
 
     let overflow_spec =
-        parse_bare_specifier("npm:9007199254740991.0.0", Some("foo"), DEFAULT_TAG, REGISTRY)
+        parse_bare_specifier("npm:9007199254740992.0.0", Some("foo"), DEFAULT_TAG, REGISTRY)
             .unwrap();
-    assert_eq!(overflow_spec.name, "9007199254740991.0.0");
+    assert_eq!(overflow_spec.name, "9007199254740992.0.0");
     assert_eq!(overflow_spec.fetch_spec, "latest");
     assert_eq!(overflow_spec.spec_type, RegistryPackageSpecType::Tag);
+
+    let max_safe_spec =
+        parse_bare_specifier("npm:9007199254740991.0.0", Some("foo"), DEFAULT_TAG, REGISTRY)
+            .unwrap();
+    assert_eq!(max_safe_spec.name, "foo");
+    assert_eq!(max_safe_spec.fetch_spec, "9007199254740991.0.0");
 }
 
 #[test]
@@ -768,4 +774,14 @@ fn named_registry_invalid_name_error_carries_user_alias() {
     .expect_err("scope without name must error");
     let message = err.to_string();
     assert!(message.contains("'work:'"), "expected message to mention 'work:', got {message:?}");
+}
+
+#[test]
+fn wildcard_spellings_normalize_to_any_version_range() {
+    for selector in ["x", "X", "*.*", ">=0.0.0", "^1.0.0 || x"] {
+        let spec = parse_bare_specifier(selector, Some("foo"), DEFAULT_TAG, REGISTRY)
+            .unwrap_or_else(|| panic!("expected a spec for {selector:?}"));
+        assert_eq!(spec.fetch_spec, "*", "for {selector:?}");
+        assert_eq!(spec.spec_type, RegistryPackageSpecType::Range, "for {selector:?}");
+    }
 }

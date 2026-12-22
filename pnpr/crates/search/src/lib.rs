@@ -5,6 +5,10 @@
 //! local storage and matches on package name. Tests rely on that
 //! behavior.
 
+use futures_util::{
+    StreamExt,
+    stream,
+};
 use pnpr_error::Result;
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::Storage;
@@ -101,50 +105,78 @@ pub fn parse_from(query_string: &str) -> usize {
 /// The most results any search surface returns in one page.
 pub const MAX_PAGE_SIZE: usize = 250;
 
+/// Hosted documents a search reads at once.
+// Kept small because reads share the SQL connection pool with publishes.
+pub const DOCUMENT_READ_CONCURRENCY: usize = 4;
+
+/// The sorted hosted names that match `query` and pass `keep`.
+///
+/// A package search matches on the name alone, so it reads no document. A
+/// maintainer search reads each kept package's document, up to
+/// [`DOCUMENT_READ_CONCURRENCY`] at once.
 pub async fn local_search_names(
     storage: &Storage,
     query: &SearchText,
     keep: impl Fn(&str) -> bool,
 ) -> Result<Vec<String>> {
-    let needle = match query {
-        SearchText::Package(query) | SearchText::Maintainer(query) => query.to_lowercase(),
+    let names = storage.hosted_published_package_names().await?;
+    let mut matches: Vec<String> = match query {
+        SearchText::Package(query) => {
+            let needle = query.to_lowercase();
+            names
+                .into_iter()
+                .filter(|name| name.to_lowercase().contains(&needle))
+                .filter(|name| keep(name))
+                .collect()
+        }
+        SearchText::Maintainer(query) => {
+            let needle = query.to_lowercase();
+            let needle = needle.as_str();
+            let kept: Vec<String> = names
+                .into_iter()
+                .filter(|name| keep(name))
+                .collect();
+            let selected: Vec<String> = stream::iter(kept)
+                .map(|name| async move {
+                    hosted_package_has_maintainer(storage, &name, needle).await.then_some(name)
+                })
+                .buffer_unordered(DOCUMENT_READ_CONCURRENCY)
+                .filter_map(std::future::ready)
+                .collect()
+                .await;
+            // Access can change while the reads run, so the matches are gated again.
+            selected
+                .into_iter()
+                .filter(|name| keep(name))
+                .collect()
+        }
     };
-    let mut matches = Vec::new();
-    let mut names = storage.hosted_published_package_names().await?;
-    names.sort();
-
-    for name in names {
-        if !keep(&name) {
-            continue;
-        }
-        let selected = match query {
-            SearchText::Package(_) => name.to_lowercase().contains(&needle),
-            SearchText::Maintainer(_) => {
-                hosted_package_has_maintainer(storage, &name, &needle).await
-            }
-        };
-        if selected {
-            matches.push(name);
-        }
-    }
-
+    matches.sort_unstable();
     Ok(matches)
 }
 
 async fn hosted_package_has_maintainer(storage: &Storage, name: &str, needle: &str) -> bool {
-    let Ok(parsed) = CanonicalPackageName::parse(name, pnpr_package_name::Ecosystem::Npm) else {
-        return false;
-    };
-    let Ok(Some(bytes)) = storage.read_hosted_document(&parsed).await else { return false };
-    let Ok(packument) = serde_json::from_slice::<Value>(&bytes) else { return false };
-    packument_has_maintainer(&packument, needle)
+    read_packument(storage, name).await
+        .is_some_and(|packument| packument_has_maintainer(&packument, needle))
 }
 
-pub async fn local_search_entry(storage: &Storage, name: &str) -> Option<Value> {
+/// One `objects` entry per name, in the order of `names`. `None` marks a
+/// package whose document cannot be read or projected.
+pub async fn local_search_entries(storage: &Storage, names: Vec<String>) -> Vec<Option<Value>> {
+    stream::iter(names)
+        .map(|name| async move {
+            let packument = read_packument(storage, &name).await?;
+            build_search_entry(name, &packument)
+        })
+        .buffered(DOCUMENT_READ_CONCURRENCY)
+        .collect()
+        .await
+}
+
+async fn read_packument(storage: &Storage, name: &str) -> Option<Value> {
     let parsed = CanonicalPackageName::parse(name, pnpr_package_name::Ecosystem::Npm).ok()?;
     let bytes = storage.read_hosted_document(&parsed).await.ok()??;
-    let packument = serde_json::from_slice::<Value>(&bytes).ok()?;
-    build_search_entry(name.to_owned(), &packument)
+    serde_json::from_slice::<Value>(&bytes).ok()
 }
 
 /// Construct one entry for the `objects` array.

@@ -15,8 +15,14 @@ use crate::cli_args::{
         query::current_versions_from_importer,
         render::{
             DEPENDENTS_COLUMN_WIDTH,
+            format_age,
+            recursive_json_entries,
             render_dependents,
             render_latest,
+            render_list,
+            render_recursive_list,
+            render_table,
+            workspace_rows,
         },
     },
     release_notes::{
@@ -35,6 +41,10 @@ use std::{
 };
 use text_block_macros::text_block;
 
+fn ts(text: &str) -> jiff::Timestamp {
+    text.parse().expect("parse timestamp")
+}
+
 fn v(text: &str) -> Version {
     text.parse().expect("parse semver")
 }
@@ -52,10 +62,8 @@ fn pkg(name: &str, current: &str, target: &str, group: DependencyGroup) -> Outda
     }
 }
 
-// Mirrors `outdated() skips dependencies resolved from local refs` in
-// <https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/deps/inspection/outdated/test/outdated.spec.ts>: a dependency
-// resolved to a local `link:`/`file:`/`workspace:` ref has no
-// lockfile-pinned semver, so `collect_outdated` drops it before any
+// A dependency resolved to a local `link:`/`file:`/`workspace:` ref has
+// no lockfile-pinned semver, so `collect_outdated` drops it before any
 // registry fetch even when its manifest specifier is a plain semver range.
 #[test]
 fn current_versions_record_local_refs_without_a_version() {
@@ -83,7 +91,7 @@ fn current_versions_record_local_refs_without_a_version() {
         Lockfile::ROOT_IMPORTER_KEY,
         &[DependencyGroup::Dev],
     );
-    assert_eq!(versions.get("is-positive"), Some(&Some(v("1.0.0"))));
+    assert_eq!(versions.get("is-positive"), Some(&Some(v("1.0.0").into())));
     assert_eq!(versions.get("private-workspace-pkg"), Some(&None));
     assert_eq!(versions.get("injected-pkg"), Some(&None));
     assert_eq!(versions.get("workspace-pkg"), Some(&None));
@@ -264,14 +272,48 @@ fn colored_table_borders_stay_aligned() {
 fn json_report_long_includes_latest_manifest() {
     let mut item = pkg("foo", "1.0.0", "2.0.0", DependencyGroup::Prod);
     item.metadata.deprecated = Some("do not use".to_string());
-    item.metadata.homepage = Some("https://example.com".to_string());
+    item.metadata.links.homepage = Some("https://example.com".to_string());
+    item.metadata.published_at = Some(ts("2022-05-01T20:17:46.770Z"));
     let value: serde_json::Value =
         serde_json::from_str(&render_json(&[item], true)).expect("valid JSON");
     let manifest = &value["foo"]["latestManifest"];
     assert_eq!(manifest["version"], "2.0.0");
     assert_eq!(manifest["deprecated"], "do not use");
     assert_eq!(manifest["homepage"], "https://example.com");
+    assert_eq!(manifest["publishedAt"], "2022-05-01T20:17:46.770Z");
     assert_eq!(value["foo"]["isDeprecated"], true);
+}
+
+#[test]
+fn format_age_uses_the_largest_whole_unit() {
+    let published = ts("2022-05-01T00:00:00Z");
+    let at = |now: &str| format_age(published, ts(now));
+    assert_eq!(at("2022-04-30T23:00:00Z"), "0m");
+    assert_eq!(at("2022-05-01T00:01:59Z"), "1m");
+    assert_eq!(at("2022-05-01T00:59:59Z"), "59m");
+    assert_eq!(at("2022-05-01T01:00:00Z"), "1h");
+    assert_eq!(at("2022-05-01T23:59:00Z"), "23h");
+    assert_eq!(at("2022-05-03T00:00:00Z"), "2d");
+    assert_eq!(at("2022-05-31T00:00:00Z"), "1mo");
+    assert_eq!(at("2023-04-01T00:00:00Z"), "11mo");
+    assert_eq!(at("2023-04-30T00:00:00Z"), "12mo");
+    assert_eq!(at("2024-05-01T00:00:00Z"), "2y");
+}
+
+#[test]
+fn long_table_shows_the_age_of_the_latest_version() {
+    let mut dated = pkg("dated", "1.0.0", "2.0.0", DependencyGroup::Prod);
+    dated.metadata.published_at = Some(ts("2022-05-01T00:00:00Z"));
+    let undated = pkg("undated", "1.0.0", "2.0.0", DependencyGroup::Prod);
+    let now = ts("2022-05-03T00:00:00Z");
+
+    let long = render_table(&[dated, undated], true, now);
+    eprintln!("{long}");
+    assert!(long.contains("Age"), "--long adds the age column");
+    assert!(long.contains(" 2d "), "the dated package shows its age: {long}");
+
+    let short = render_table(&[pkg("dated", "1.0.0", "2.0.0", DependencyGroup::Prod)], false, now);
+    assert!(!short.contains("Age"), "the age column is --long only: {short}");
 }
 
 #[test]
@@ -281,17 +323,18 @@ fn dependent_names_are_sanitized_for_terminal_output() {
         dependents: vec![DependentProject {
             name: "app\n\t\u{1b}[2J".to_string(),
             location: PathBuf::from("packages/app"),
+            declared_specifier: None,
         }],
+        declaring_projects: None,
     };
 
-    assert_eq!(render_dependents(&entry), "app[2J");
+    let dependents: Vec<&DependentProject> = entry.dependents.iter().collect();
+    assert_eq!(render_dependents(&dependents), "app[2J");
 }
 
-// Mirrors the `getCellWidth(data, 3, 30)` clamp of pnpm 11's recursive
-// renderer in <https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/deps/inspection/commands/src/outdated/recursive.ts>.
-// A dependency shared by a dozen workspace projects lists all of them in one
-// cell, which sizes the `Dependents` column past any terminal unless the cell
-// wraps.
+// A dependency that a dozen workspace projects declare with different
+// ranges lists all of them in one cell, which sizes the `Dependents` column
+// past any terminal unless the cell wraps (column 3 wraps at 30 columns).
 #[test]
 fn recursive_table_wraps_the_dependents_column() {
     // The last dependent is one unbreakable name longer than the clamp, so the
@@ -305,15 +348,19 @@ fn recursive_table_wraps_the_dependents_column() {
             .map(|index| DependentProject {
                 name: format!("example-workspace-package-{index:02}"),
                 location: PathBuf::from(format!("packages/pkg-{index:02}")),
+                declared_specifier: Some(format!("^3.0.{}", index % 2)),
             })
             .chain([DependentProject {
                 name: long_name.to_string(),
                 location: PathBuf::from("packages/pkg-long"),
+                declared_specifier: None,
             }])
             .collect(),
+        declaring_projects: None,
     };
 
-    let table = render_recursive_table(&[entry], false);
+    let table =
+        render_recursive_table(&workspace_rows(&[entry]), false, jiff::Timestamp::UNIX_EPOCH);
     println!("{table}");
     assert_borders_aligned(&table);
     assert_eq!(last_column_width(&table), DEPENDENTS_COLUMN_WIDTH);
@@ -329,6 +376,241 @@ fn recursive_table_wraps_the_dependents_column() {
         assert!(rejoined.contains(&name), "wrapping must not drop {name}");
     }
     assert!(rejoined.contains(long_name), "wrapping must not drop {long_name}");
+}
+
+fn workspace_entry(package: OutdatedPackage, dependents: &[(&str, &str)]) -> OutdatedInWorkspace {
+    OutdatedInWorkspace {
+        package,
+        dependents: dependents
+            .iter()
+            .map(|(name, specifier)| DependentProject {
+                name: (*name).to_string(),
+                location: PathBuf::from(format!("packages/{name}")),
+                declared_specifier: Some((*specifier).to_string()),
+            })
+            .collect(),
+        declaring_projects: Some(dependents.len()),
+    }
+}
+
+#[test]
+fn recursive_table_omits_dependents_when_every_project_declares_the_same_range() {
+    let entries = [
+        workspace_entry(
+            pkg("typescript", "5.4.5", "5.7.2", DependencyGroup::Dev),
+            &[("app", "catalog:"), ("api", "catalog:"), ("web", "catalog:")],
+        ),
+        workspace_entry(
+            pkg("is-odd", "3.0.0", "3.0.1", DependencyGroup::Prod),
+            &[("app", "^3.0.0")],
+        ),
+    ];
+
+    let table =
+        render_recursive_table(&workspace_rows(&entries), false, jiff::Timestamp::UNIX_EPOCH);
+    println!("{table}");
+    assert!(!table.contains("Dependents"), "{table}");
+    assert!(!table.contains("app"), "{table}");
+}
+
+#[test]
+fn recursive_list_names_the_projects_of_a_package_declared_with_several_ranges() {
+    let entries = [
+        workspace_entry(
+            pkg("typescript", "5.3.3", "5.7.2", DependencyGroup::Dev),
+            &[("api", "^5.3.0"), ("e2e", "^5.3.0")],
+        ),
+        workspace_entry(
+            pkg("typescript", "5.4.5", "5.7.2", DependencyGroup::Dev),
+            &[("web", "^5.4.0"), ("docs", "~5.4.0")],
+        ),
+        workspace_entry(
+            pkg("is-odd", "3.0.0", "3.0.1", DependencyGroup::Prod),
+            &[("api", "^3.0.0"), ("web", "^3.0.0")],
+        ),
+    ];
+
+    let list = render_recursive_list(&workspace_rows(&entries), false, jiff::Timestamp::UNIX_EPOCH);
+    eprintln!("LIST:\n{list}\n");
+    assert_eq!(
+        list,
+        text_block! {
+            "typescript (dev)"
+            "5.3.3 => 5.7.2"
+            "Dependents: api, e2e"
+            ""
+            "typescript (dev)"
+            "5.4.5 => 5.7.2"
+            "Dependents: docs, web"
+            ""
+            "is-odd"
+            "3.0.0 => 3.0.1"
+        },
+    );
+}
+
+#[test]
+fn recursive_list_merges_dependency_types_of_one_version() {
+    let entries = [
+        workspace_entry(
+            pkg("is-odd", "3.0.0", "3.0.1", DependencyGroup::Prod),
+            &[("api", "^3.0.0")],
+        ),
+        workspace_entry(
+            pkg("is-odd", "3.0.0", "3.0.1", DependencyGroup::Dev),
+            &[("web", "^3.0.0")],
+        ),
+        workspace_entry(
+            pkg("is-even", "1.0.0", "1.0.1", DependencyGroup::Dev),
+            &[("api", "^1.0.0")],
+        ),
+        workspace_entry(
+            pkg("is-even", "1.0.0", "1.0.1", DependencyGroup::Dev),
+            &[("web", "1.0.0")],
+        ),
+    ];
+
+    let list = render_recursive_list(&workspace_rows(&entries), false, jiff::Timestamp::UNIX_EPOCH);
+    eprintln!("LIST:\n{list}\n");
+    assert_eq!(
+        list,
+        text_block! {
+            "is-odd"
+            "3.0.0 => 3.0.1"
+            ""
+            "is-even (dev)"
+            "1.0.0 => 1.0.1"
+            "Dependents: api, web"
+        },
+    );
+}
+
+#[test]
+fn recursive_list_names_the_projects_of_each_target_of_one_version() {
+    let entries = [
+        workspace_entry(
+            pkg("is-odd", "3.0.0", "3.2.0", DependencyGroup::Prod),
+            &[("api", "^3.0.0")],
+        ),
+        workspace_entry(
+            pkg("is-odd", "3.0.0", "3.0.1", DependencyGroup::Dev),
+            &[("web", "~3.0.0")],
+        ),
+    ];
+
+    let list = render_recursive_list(&workspace_rows(&entries), false, jiff::Timestamp::UNIX_EPOCH);
+    eprintln!("LIST:\n{list}\n");
+    assert_eq!(
+        list,
+        text_block! {
+            "is-odd"
+            "3.0.0 => 3.2.0"
+            "Dependent: api"
+            ""
+            "is-odd (dev)"
+            "3.0.0 => 3.0.1"
+            "Dependent: web"
+        },
+    );
+}
+
+#[test]
+fn recursive_list_names_the_outdated_projects_when_another_project_is_up_to_date() {
+    let mut entry = workspace_entry(
+        pkg("is-odd", "3.0.0", "3.0.1", DependencyGroup::Prod),
+        &[("api", "3.0.0")],
+    );
+    entry.declaring_projects = Some(2);
+
+    let list = render_recursive_list(&workspace_rows(&[entry]), false, jiff::Timestamp::UNIX_EPOCH);
+    eprintln!("LIST:\n{list}\n");
+    assert_eq!(
+        list,
+        text_block! {
+            "is-odd"
+            "3.0.0 => 3.0.1"
+            "Dependent: api"
+        },
+    );
+}
+
+#[test]
+fn recursive_list_counts_every_specifier_of_a_project() {
+    let entries = [
+        workspace_entry(
+            pkg("is-odd", "3.0.0", "3.0.1", DependencyGroup::Prod),
+            &[("api", "^3.0.0"), ("web", "^3.0.0")],
+        ),
+        workspace_entry(
+            pkg("is-odd", "3.0.0", "3.0.1", DependencyGroup::Dev),
+            &[("api", "~3.0.0")],
+        ),
+    ];
+
+    let list = render_recursive_list(&workspace_rows(&entries), false, jiff::Timestamp::UNIX_EPOCH);
+    eprintln!("LIST:\n{list}\n");
+    assert_eq!(
+        list,
+        text_block! {
+            "is-odd"
+            "3.0.0 => 3.0.1"
+            "Dependents: api, web"
+        },
+    );
+}
+
+#[test]
+fn recursive_json_keeps_one_entry_for_entries_that_differ_only_in_target() {
+    let entries = [
+        workspace_entry(
+            pkg("is-odd", "3.0.0", "3.2.0", DependencyGroup::Prod),
+            &[("api", "^3.0.0")],
+        ),
+        workspace_entry(
+            pkg("is-odd", "3.0.0", "3.0.1", DependencyGroup::Prod),
+            &[("web", "~3.0.0")],
+        ),
+    ];
+
+    let value: serde_json::Value =
+        serde_json::from_str(&render_recursive_json(&recursive_json_entries(&entries), false))
+            .expect("valid JSON");
+    let dependents = value["is-odd"]["dependentPackages"].as_array().expect("one is-odd entry");
+    assert_eq!(dependents.len(), 2, "{value}");
+    assert_eq!(value["is-odd"]["latest"], "3.2.0");
+}
+
+#[test]
+fn long_list_shows_the_age_of_the_latest_version() {
+    let mut dated = pkg("dated", "1.0.0", "2.0.0", DependencyGroup::Prod);
+    dated.metadata.published_at = Some(ts("2022-05-01T00:00:00Z"));
+    let now = ts("2022-05-03T00:00:00Z");
+    let long = render_list(std::slice::from_ref(&dated), true, now);
+    assert!(long.contains("2.0.0 (2d old)"), "{long}");
+    let short = render_list(&[dated], false, now);
+    assert!(!short.contains(" old)"), "{short}");
+}
+
+#[test]
+fn long_recursive_table_still_wraps_the_dependents_column() {
+    let long_name = "example-workspace-package-with-a-name-past-the-clamp";
+    let entry = workspace_entry(
+        pkg("is-odd", "3.0.0", "3.0.1", DependencyGroup::Prod),
+        &[(long_name, "^3.0.0"), ("api", "~3.0.0")],
+    );
+
+    let table =
+        render_recursive_table(&workspace_rows(&[entry]), true, jiff::Timestamp::UNIX_EPOCH);
+    println!("{table}");
+    assert!(table.contains("Age"));
+    assert!(table.contains("Dependents"), "{table}");
+    assert!(!table.contains(long_name), "the dependents cell must wrap the name");
+    let dependents_column: String = table
+        .lines()
+        .filter_map(|line| line.rsplit('│').nth(2))
+        .map(str::trim)
+        .collect();
+    assert!(dependents_column.contains(long_name), "{dependents_column}");
 }
 
 fn last_column_cells(table: &str) -> Vec<&str> {
@@ -363,11 +645,14 @@ fn recursive_json_replaces_invalid_utf8_in_locations() {
         dependents: vec![DependentProject {
             name: "app".to_string(),
             location: PathBuf::from(OsString::from_vec(b"packages/\xff-app".to_vec())),
+            declared_specifier: None,
         }],
+        declaring_projects: None,
     };
 
     let value: serde_json::Value =
-        serde_json::from_str(&render_recursive_json(&[entry], false)).expect("valid JSON");
+        serde_json::from_str(&render_recursive_json(&recursive_json_entries(&[entry]), false))
+            .expect("valid JSON");
     assert_eq!(value["foo"]["dependentPackages"][0]["location"], "packages/�-app");
 }
 
@@ -379,14 +664,18 @@ fn recursive_json_preserves_multiple_entries_for_same_package() {
             dependents: vec![DependentProject {
                 name: "project-2".to_string(),
                 location: PathBuf::from("/path/to/project-2"),
+                declared_specifier: None,
             }],
+            declaring_projects: None,
         },
         OutdatedInWorkspace {
             package: pkg("is-negative", "1.0.0", "2.1.0", DependencyGroup::Dev),
             dependents: vec![DependentProject {
                 name: "project-3".to_string(),
                 location: PathBuf::from("/path/to/project-3"),
+                declared_specifier: None,
             }],
+            declaring_projects: None,
         },
         OutdatedInWorkspace {
             package: pkg("is-positive", "1.0.0", "3.1.0", DependencyGroup::Prod),
@@ -394,31 +683,39 @@ fn recursive_json_preserves_multiple_entries_for_same_package() {
                 DependentProject {
                     name: "project-1".to_string(),
                     location: PathBuf::from("/path/to/project-1"),
+                    declared_specifier: None,
                 },
                 DependentProject {
                     name: "project-3".to_string(),
                     location: PathBuf::from("/path/to/project-3"),
+                    declared_specifier: None,
                 },
             ],
+            declaring_projects: None,
         },
         OutdatedInWorkspace {
             package: pkg("is-positive", "2.0.0", "3.1.0", DependencyGroup::Prod),
             dependents: vec![DependentProject {
                 name: "project-2".to_string(),
                 location: PathBuf::from("/path/to/project-2"),
+                declared_specifier: None,
             }],
+            declaring_projects: None,
         },
         OutdatedInWorkspace {
             package: pkg("single-dep", "1.0.0", "2.0.0", DependencyGroup::Prod),
             dependents: vec![DependentProject {
                 name: "project-1".to_string(),
                 location: PathBuf::from("/path/to/project-1"),
+                declared_specifier: None,
             }],
+            declaring_projects: None,
         },
     ];
 
     let value: serde_json::Value =
-        serde_json::from_str(&render_recursive_json(&entries, false)).expect("valid JSON");
+        serde_json::from_str(&render_recursive_json(&recursive_json_entries(&entries), false))
+            .expect("valid JSON");
 
     assert!(value.get("single-dep").is_some());
     assert_eq!(value["single-dep"]["current"], "1.0.0");

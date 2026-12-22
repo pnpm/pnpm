@@ -796,7 +796,7 @@ pub fn token_helper_with_reserved_character_is_rejected() {
 
 /// A `tokenHelper` supplied through a URL-scoped environment variable is
 /// dropped, not honored: the environment layer must never run an arbitrary
-/// command. Mirrors pnpm dropping `//host/:tokenHelper` env vars.
+/// command.
 #[test]
 pub fn token_helper_from_url_scoped_env_is_not_honored() {
     fake_env!();

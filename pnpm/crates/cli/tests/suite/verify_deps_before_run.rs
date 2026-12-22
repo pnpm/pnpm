@@ -1077,7 +1077,7 @@ fn false_disables_the_gate() {
 
 /// Every spawned script sees `pnpm_config_verify_deps_before_run=false`,
 /// so a nested `pnpm run` / `pnpm exec` never re-enters the check
-/// (pnpm/pnpm#10060). Mirrors the TS `checkEnv` assertions.
+/// (pnpm/pnpm#10060).
 #[cfg(unix)]
 #[test]
 fn scripts_get_the_check_disabled_through_their_env() {

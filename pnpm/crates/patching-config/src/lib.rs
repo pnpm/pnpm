@@ -8,8 +8,8 @@ pub use get_patch_info::{
     get_patch_info,
 };
 pub use group::{
+    GroupPatchedDependenciesError,
     PatchInput,
-    PatchNonSemverRangeError,
     group_patched_dependencies,
 };
 pub use hash::{
@@ -34,9 +34,12 @@ pub use types::{
 };
 pub use verify::{
     UnusedPatchError,
+    UnusedPatchPolicy,
+    UnusedPatchReport,
     UnusedPatches,
     all_patch_keys,
     verify_patches,
+    verify_patches_with_policies,
 };
 
 mod get_patch_info;

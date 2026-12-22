@@ -12,6 +12,7 @@ use super::{
     importing_done,
     interleaved_lifecycle_events,
     pretty_bytes,
+    pretty_ms,
     progress,
     render,
     scope,
@@ -25,6 +26,22 @@ use super::{
 fn pretty_bytes_truncates_without_floating_point_drift() {
     assert_eq!(pretty_bytes(1_130), "1.13 kB");
     assert_eq!(pretty_bytes(1_130_000), "1.13 MB");
+}
+
+#[test]
+fn pretty_ms_floors_seconds_like_pretty_ms() {
+    assert_eq!(pretty_ms(0), "0ms");
+    assert_eq!(pretty_ms(999), "999ms");
+    assert_eq!(pretty_ms(1_000), "1s");
+    assert_eq!(pretty_ms(1_950), "1.9s");
+    assert_eq!(pretty_ms(59_950), "59.9s");
+    assert_eq!(pretty_ms(60_000), "1m");
+    assert_eq!(pretty_ms(60_050), "1m");
+    assert_eq!(pretty_ms(61_500), "1m 1.5s");
+    assert_eq!(pretty_ms(3_599_950), "59m 59.9s");
+    assert_eq!(pretty_ms(3_600_000), "1h");
+    assert_eq!(pretty_ms(90_061_000), "1d 1h 1m 1s");
+    assert_eq!(pretty_ms(31_536_000_000), "1y");
 }
 
 #[test]
@@ -105,9 +122,8 @@ fn a_hide_linked_pattern_keeps_the_same_package_when_it_is_installed() {
     assert!(frame.contains("@acme/runtime"), "frame: {frame}");
 }
 
-/// Port of upstream's `groups lifecycle output when append-only and
-/// aggregate-output are used with mixed stages`: each script's lines are
-/// withheld until it exits, so an interleaving sibling cannot split them.
+/// Each script's lines are withheld until it exits, so an interleaving
+/// sibling cannot split them.
 #[test]
 fn aggregate_output_withholds_each_script_until_it_exits() {
     let mut reporter = state_with_options(ReporterOptions {

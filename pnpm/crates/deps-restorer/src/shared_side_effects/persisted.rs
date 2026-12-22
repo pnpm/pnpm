@@ -88,14 +88,14 @@ pub(super) fn insert_side_effects_map(
 pub(super) fn stored_remote_side_effects_are_verified(
     diff: &SideEffectsDiff,
     candidate: &ArtifactCandidate,
-    configured_channel: Option<&str>,
+    configured_channel: &str,
     supported_tags: &[String],
     trusted_keys: &BTreeMap<String, Vec<u8>>,
 ) -> bool {
     let Some(origin) = &diff.remote_origin else { return false };
     if origin.verification != "verified"
         || origin.signer_key_id != origin.envelope.key_id
-        || configured_channel.is_some_and(|channel| origin.channel != channel)
+        || origin.channel != configured_channel
     {
         return false;
     }
@@ -183,7 +183,7 @@ fn overlay_blob_path(
         overlay.files.get(file_path).map(|file| file.path.clone())
     }
 }
-pub(super) fn quarantine_remote_side_effects(
+pub(super) async fn quarantine_remote_side_effects(
     rejected: &RejectedArtifact,
     groups: &BTreeMap<String, CandidateGroup>,
     channel: &str,
@@ -197,7 +197,8 @@ pub(super) fn quarantine_remote_side_effects(
                 store_index_key.clone(),
                 channel.to_string(),
                 rejected.envelope_digest.clone(),
-            );
+            )
+            .await;
         }
     }
     tracing::warn!(

@@ -191,8 +191,7 @@ fn recursive_list_depth_minus_one_json_lists_workspace_projects() {
 
 /// `--fail-if-no-match` is a universal flag, not an `sbom` one: any
 /// filtered command ends with exit code 1 when its selectors select no
-/// workspace project. Port of upstream's `no projects matched the
-/// filters` (`pnpm/test/monorepo/index.ts`).
+/// workspace project.
 #[test]
 fn fail_if_no_match_exits_non_zero_when_the_filter_matches_nothing() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
@@ -347,11 +346,9 @@ fn recursive_list_depth_minus_one_json_keeps_project_only_output_with_package_pa
     drop(root);
 }
 
-/// Port of upstream's `changedFilesIgnorePattern is respected`
-/// (`pnpm/test/monorepo/index.ts`): files matching the
-/// `changedFilesIgnorePattern` workspace setting don't count as changes
-/// for a `[<since>]` filter, and an empty `--changed-files-ignore-pattern=`
-/// CLI override disables the yaml patterns.
+/// Files matching the `changedFilesIgnorePattern` workspace setting
+/// don't count as changes for a `[<since>]` filter, and an empty
+/// `--changed-files-ignore-pattern=` CLI override disables the yaml patterns.
 #[test]
 fn changed_files_ignore_pattern_is_respected() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
@@ -433,8 +430,8 @@ fn changed_files_ignore_pattern_is_respected() {
             .expect("change tracked Unicode project file");
     }
 
-    // Left uncommitted, like upstream: `git diff <since>` also sees
-    // working-tree changes to tracked files.
+    // Left uncommitted: `git diff <since>` also sees working-tree changes
+    // to tracked files.
     write_workspace_yaml(
         "changedFilesIgnorePattern:\n  - '**/{*.spec.js,*.md}'\n  - '**/buildscript.js'\n  - '**/cache/**'\n  - '**/检查.js'\n",
     );
@@ -470,9 +467,7 @@ fn changed_files_ignore_pattern_is_respected() {
     drop(root);
 }
 
-/// Port of upstream's `recursive list with sharedWorkspaceLockfile`
-/// (`deps/inspection/commands/test/listing/recursive.ts`). With a
-/// shared workspace lockfile the projects render in one pass: one
+/// With a shared workspace lockfile the projects render in one pass: one
 /// legend, one combined summary.
 #[test]
 fn recursive_list_renders_workspace_projects_in_one_pass() {
@@ -528,8 +523,7 @@ fn recursive_list_renders_workspace_projects_in_one_pass() {
     );
 }
 
-/// Port of upstream's `ls --filter=not-exist --json should prints an
-/// empty array` (`pnpm/test/list.ts`, pnpm/pnpm#9672).
+/// Regression test for pnpm/pnpm#9672.
 #[test]
 fn ls_filter_not_exist_json_prints_an_empty_array() {
     let (_root, workspace, _registry) = setup_registry();
@@ -555,9 +549,7 @@ fn ls_filter_not_exist_json_prints_an_empty_array() {
     assert_eq!(output.trim_end(), "[]");
 }
 
-/// Port of upstream's `--only-projects shows only projects`
-/// (`deps/inspection/list/test/index.ts`): dependencies that are not
-/// workspace projects are pruned from the tree.
+/// Dependencies that are not workspace projects are pruned from the tree.
 #[test]
 fn list_only_projects_shows_only_projects() {
     let (_root, workspace, _registry) = setup_registry();

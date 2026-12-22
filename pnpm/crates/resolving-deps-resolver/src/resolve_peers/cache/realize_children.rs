@@ -88,7 +88,7 @@ impl Walker<'_> {
         if !self.caches.parent_pkgs_of_node.contains_key(&context.node_id)
             && !should_retain_materialized_node(
                 &self.caches.retained_peer_node_ids,
-                Some(&output),
+                &output,
                 &context.node_id,
             )
         {
@@ -379,19 +379,31 @@ impl Walker<'_> {
         false
     }
 
-    pub(in super::super) fn undo_realize(
+    pub(in super::super) fn undo_realize(&mut self, node_id: &NodeId, undo: Option<UndoRealize>) {
+        self.undo_realize_retaining(node_id, undo, HashSet::contains);
+    }
+
+    /// [`Self::undo_realize`], keeping the nodes `output` resolved a peer to.
+    pub(in super::super) fn undo_realize_except_peers_of(
         &mut self,
         node_id: &NodeId,
         undo: Option<UndoRealize>,
-        output: Option<&NodeOutput>,
+        output: &NodeOutput,
+    ) {
+        self.undo_realize_retaining(node_id, undo, |retained, child_id| {
+            should_retain_materialized_node(retained, output, child_id)
+        });
+    }
+
+    fn undo_realize_retaining(
+        &mut self,
+        node_id: &NodeId,
+        undo: Option<UndoRealize>,
+        retain: impl Fn(&HashSet<NodeId>, &NodeId) -> bool,
     ) {
         let Some(undo) = undo else { return };
         for child_id in &undo.newly_inserted {
-            if should_retain_materialized_node(
-                &self.caches.retained_peer_node_ids,
-                output,
-                child_id,
-            ) {
+            if retain(&self.caches.retained_peer_node_ids, child_id) {
                 continue;
             }
             self.discard_unretained_node(child_id);

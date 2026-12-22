@@ -1,5 +1,6 @@
 use super::{
     RecursionLimit,
+    TreeDependencyArgs,
     parse_depth,
     render::{
         ProjectHierarchy,
@@ -23,6 +24,38 @@ fn parse_depth_accepts_infinity_and_minus_one() {
     assert_eq!(parse_depth("0").unwrap(), RecursionLimit::Levels(0));
     assert_eq!(parse_depth("3").unwrap(), RecursionLimit::Levels(3));
     assert!(parse_depth("-2").is_err());
+}
+
+/// Parse `pnpm list` dependency-group flags the way the CLI does.
+fn tree_args(flags: &[&str]) -> TreeDependencyArgs {
+    #[derive(clap::Parser)]
+    struct Cli {
+        #[clap(flatten)]
+        args: TreeDependencyArgs,
+    }
+    let argv = std::iter::once("pnpm").chain(flags.iter().copied());
+    <Cli as clap::Parser>::parse_from(argv).args
+}
+
+#[test]
+fn dev_only_leaves_out_project_optional_dependencies() {
+    let dev_only = tree_args(&["--dev"]).include(true);
+    assert!(!dev_only.dependencies);
+    assert!(dev_only.dev_dependencies);
+    assert!(!dev_only.includes_project_optional_dependencies());
+    assert!(dev_only.optional_dependencies, "optional children of devDependencies stay");
+
+    let dev_with_optional = tree_args(&["--dev", "--optional"]).include(true);
+    assert!(!dev_with_optional.includes_project_optional_dependencies());
+
+    let prod_only = tree_args(&["--prod"]).include(true);
+    assert!(prod_only.dependencies);
+    assert!(!prod_only.dev_dependencies);
+    assert!(prod_only.includes_project_optional_dependencies());
+
+    assert!(!tree_args(&["--prod", "--no-optional"]).include(true).optional_dependencies);
+    assert!(tree_args(&[]).include(true).includes_project_optional_dependencies());
+    assert!(!tree_args(&[]).include(false).optional_dependencies);
 }
 
 fn dep(alias: &str, name: &str, version: &str, path: &str) -> DependencyNode {
@@ -67,7 +100,6 @@ fn parseable_opts(long: bool) -> RenderParseableOptions {
     RenderParseableOptions { long, always_print_root_package: false }
 }
 
-// Port of upstream's 'print empty' (deps/inspection/list/test/index.ts).
 #[test]
 fn print_empty() {
     let projects = vec![project("empty", "1.0.0", "/empty", DependenciesHierarchy::default())];
@@ -79,7 +111,6 @@ fn print_empty() {
     );
 }
 
-// Port of upstream's "don't print empty" (deps/inspection/list/test/index.ts).
 #[test]
 fn dont_print_empty() {
     let projects = vec![project("empty", "1.0.0", "/empty", DependenciesHierarchy::default())];
@@ -88,7 +119,6 @@ fn dont_print_empty() {
     assert_eq!(output, "");
 }
 
-// Port of upstream's 'unsaved dependencies are marked' (deps/inspection/list/test/index.ts).
 #[test]
 fn unsaved_dependencies_are_marked() {
     let projects = vec![project(
@@ -115,7 +145,6 @@ fn unsaved_dependencies_are_marked() {
     );
 }
 
-// Port of upstream's 'list with many dependencies' (deps/inspection/list/test/index.ts).
 #[test]
 fn list_with_many_dependencies() {
     let projects = vec![project(
@@ -155,7 +184,6 @@ fn list_with_many_dependencies() {
     );
 }
 
-// Port of upstream's 'sort list items' (deps/inspection/list/test/index.ts).
 #[test]
 fn sort_list_items() {
     let projects = vec![project(
@@ -187,7 +215,6 @@ fn sort_list_items() {
     );
 }
 
-// Port of upstream's 'renderTree displays npm: protocol for aliased packages' (deps/inspection/list/test/index.ts).
 #[test]
 fn render_tree_displays_npm_protocol_for_aliased_packages() {
     let projects = vec![project(
@@ -211,7 +238,6 @@ fn render_tree_displays_npm_protocol_for_aliased_packages() {
     assert!(output.contains("npm:@pnpm.e2e/pkg-with-1-dep@100.0.0"));
 }
 
-// Port of upstream's 'renderTree displays file: protocol correctly for aliased packages' (deps/inspection/list/test/index.ts).
 #[test]
 fn render_tree_displays_file_protocol_correctly_for_aliased_packages() {
     let projects = vec![project(
@@ -235,7 +261,6 @@ fn render_tree_displays_file_protocol_correctly_for_aliased_packages() {
     assert!(output.contains("my-local-pkg@file:local-pkg"));
 }
 
-// Port of upstream's 'renderParseable displays npm: protocol for aliased packages' (deps/inspection/list/test/index.ts).
 #[test]
 fn render_parseable_displays_npm_protocol_for_aliased_packages() {
     let projects = vec![project(
@@ -258,7 +283,6 @@ fn render_parseable_displays_npm_protocol_for_aliased_packages() {
     assert!(output.contains("foo npm:@pnpm.e2e/pkg-with-1-dep@100.0.0"));
 }
 
-// Port of upstream's 'renderParseable displays file: protocol correctly for aliased packages' (deps/inspection/list/test/index.ts).
 #[test]
 fn render_parseable_displays_file_protocol_correctly_for_aliased_packages() {
     let projects = vec![project(
@@ -281,7 +305,6 @@ fn render_parseable_displays_file_protocol_correctly_for_aliased_packages() {
     assert!(output.contains("my-alias my-local-pkg@file:local-pkg"));
 }
 
-// Port of upstream's 'renderParseable search: shared dep across packages is not duplicated' (deps/inspection/list/test/index.ts).
 #[test]
 fn render_parseable_search_shared_dep_across_packages_is_not_duplicated() {
     let shared_dep = || dep("@org/shared", "@org/shared", "1.0.0", "/workspace/packages/shared");
@@ -328,7 +351,6 @@ fn render_parseable_search_shared_dep_across_packages_is_not_duplicated() {
     );
 }
 
-// Port of upstream's 'renderParseable search: packages unrelated to search are excluded' (deps/inspection/list/test/index.ts).
 #[test]
 fn render_parseable_search_packages_unrelated_to_search_are_excluded() {
     let projects = vec![
@@ -365,7 +387,6 @@ fn render_parseable_search_packages_unrelated_to_search_are_excluded() {
     assert!(!lines.contains(&"/workspace/packages/unrelated"));
 }
 
-// Port of upstream's 'renderParseable search long: shared dep across packages is not duplicated' (deps/inspection/list/test/index.ts).
 #[test]
 fn render_parseable_search_long_shared_dep_across_packages_is_not_duplicated() {
     let shared_dep =

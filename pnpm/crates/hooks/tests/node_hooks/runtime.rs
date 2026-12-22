@@ -1,7 +1,4 @@
-use super::{
-    Arc,
-    TempDir,
-};
+use super::TempDir;
 use pnpm_hooks::PnpmfileHooks as _;
 
 #[tokio::test]
@@ -32,11 +29,7 @@ function readPackage(pkg) {
         "version": "1.0.0"
     });
 
-    let result = hooks.read_package(
-        manifest.clone(),
-        pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
-    )
-    .await;
+    let result = hooks.read_package(manifest.clone(), pnpm_hooks::HookContext::silent()).await;
 
     let updated = result.expect("readPackage should succeed");
     assert_eq!(updated["dependencies"]["bar"], "100.0.0");
@@ -67,18 +60,14 @@ function readPackage(pkg) {
         "version": "1.0.0"
     });
 
-    let result = hooks.read_package(
-        manifest.clone(),
-        pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
-    )
-    .await;
+    let result = hooks.read_package(manifest.clone(), pnpm_hooks::HookContext::silent()).await;
 
     let updated = result.expect("readPackage should succeed");
     assert_eq!(updated["name"], "baz");
 }
 
 #[tokio::test]
-async fn test_node_js_hooks_filter_log() {
+async fn test_node_js_hooks_filter_log_ignored() {
     let tmp = TempDir::new().expect("temp dir");
     let pnpmfile_path = tmp.path().join(".pnpmfile.cjs");
     std::fs::write(
@@ -98,26 +87,6 @@ function filterLog(log) {
     let hooks = pnpm_hooks::node_runtime::NodeJsHooks::new(pnpmfile_path);
 
     assert_eq!(hooks.ignored_hooks().await, [pnpm_hooks::IgnoredHook::FilterLog]);
-
-    let debug_log = serde_json::json!({
-        "level": "debug",
-        "message": "test debug"
-    });
-
-    assert!(
-        hooks.filter_log(debug_log, pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None })
-            .await,
-    );
-
-    let warn_log = serde_json::json!({
-        "level": "warn",
-        "message": "test warn"
-    });
-
-    assert!(
-        !hooks.filter_log(warn_log, pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None })
-            .await,
-    );
 }
 
 #[tokio::test]
@@ -148,11 +117,7 @@ function readPackage(pkg) {
         "version": "1.0.0"
     });
 
-    let result = hooks.read_package(
-        manifest.clone(),
-        pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
-    )
-    .await;
+    let result = hooks.read_package(manifest.clone(), pnpm_hooks::HookContext::silent()).await;
 
     let updated = result.unwrap_or_else(|err| {
         panic!(

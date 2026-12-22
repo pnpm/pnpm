@@ -16,7 +16,6 @@ flate2 = { workspace = true }
 pep440_rs = { workspace = true }
 pnpm-network = { workspace = true }
 pnpr-package-name = { workspace = true }
-regex = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tar = { workspace = true }

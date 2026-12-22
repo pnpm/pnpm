@@ -41,14 +41,24 @@ pub fn verify_patches_against_project_lockfiles<Reporter: self::Reporter>(
             applied.extend(keys.into_iter().map(str::to_owned));
         }
     }
-    match pnpm_patching::verify_patches(groups.values(), &applied, config.allow_unused_patches)? {
-        None => Ok(()),
-        Some(warning) => {
-            Reporter::emit(&pnpm_reporter::LogEvent::Global(pnpm_reporter::GlobalLog {
-                level: pnpm_reporter::LogLevel::Warn,
-                message: warning.to_string(),
-            }));
-            Ok(())
-        }
+    let unused = pnpm_patching::verify_patches_with_policies(
+        groups.values(),
+        &applied,
+        config.effective_unused_patch_policy(),
+        &config.unused_patch_policies,
+    )?;
+    // Pruning a patch would leave every project's lockfile naming it, so
+    // `prune` only warns here.
+    let unused_patches: Vec<String> = unused.warning
+        .into_iter()
+        .flat_map(|warning| warning.unused_patches)
+        .chain(unused.prune)
+        .collect();
+    if !unused_patches.is_empty() {
+        Reporter::emit(&pnpm_reporter::LogEvent::Global(pnpm_reporter::GlobalLog {
+            level: pnpm_reporter::LogLevel::Warn,
+            message: pnpm_patching::UnusedPatches { unused_patches }.to_string(),
+        }));
     }
+    Ok(())
 }

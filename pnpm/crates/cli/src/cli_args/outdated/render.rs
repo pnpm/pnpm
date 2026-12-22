@@ -1,9 +1,14 @@
 pub(super) mod json;
 
 pub(super) use json::{
+    recursive_json_entries,
     render_json,
     render_recursive_json,
     report_keys,
+};
+pub(super) use workspace_rows::{
+    WorkspaceRow,
+    workspace_rows,
 };
 
 use super::{
@@ -15,7 +20,9 @@ use super::{
     TrustChange,
     Write,
     sanitize_inline,
+    workspace::DependentProject,
 };
+use jiff::Timestamp;
 use owo_colors::OwoColorize;
 use pnpm_resolving_npm_resolver::TrustEvidence;
 use pnpm_semver_include_prerelease::{
@@ -32,6 +39,8 @@ use tabled::{
         object::Columns,
     },
 };
+
+mod workspace_rows;
 
 pub(super) fn write_output(output: &str) {
     let mut stdout = std::io::stdout();
@@ -91,7 +100,7 @@ fn compare_outdated(
         })
 }
 
-pub(super) fn render_table(outdated: &[OutdatedPackage], long: bool) -> String {
+pub(super) fn render_table(outdated: &[OutdatedPackage], long: bool, now: Timestamp) -> String {
     if outdated.is_empty() {
         return String::new();
     }
@@ -100,7 +109,7 @@ pub(super) fn render_table(outdated: &[OutdatedPackage], long: bool) -> String {
         .map(|h| bright_blue(h))
         .collect();
     if long {
-        header.push(bright_blue("Details"));
+        header.extend([bright_blue(AGE_HEADER), bright_blue("Details")]);
     }
 
     let mut builder = Builder::default();
@@ -109,7 +118,7 @@ pub(super) fn render_table(outdated: &[OutdatedPackage], long: bool) -> String {
         let mut row =
             vec![render_package_name(pkg), pkg.current_str().into_owned(), render_latest(pkg)];
         if long {
-            row.push(render_details(pkg));
+            row.extend([render_age(pkg, now), render_details(pkg)]);
         }
         builder.push_record(row);
     }
@@ -118,16 +127,14 @@ pub(super) fn render_table(outdated: &[OutdatedPackage], long: bool) -> String {
     table.to_string()
 }
 
-pub(super) fn render_list(outdated: &[OutdatedPackage], long: bool) -> String {
+pub(super) fn render_list(outdated: &[OutdatedPackage], long: bool, now: Timestamp) -> String {
     outdated
         .iter()
         .map(|pkg| {
             let mut info = format!(
-                "{}\n{} {} {}",
+                "{}\n{}",
                 bold(&render_package_name(pkg)),
-                pkg.current_str(),
-                grey("=>"),
-                render_latest(pkg),
+                render_version_line(pkg, long.then_some(now)),
             );
             if long {
                 let details = render_details(pkg);
@@ -142,77 +149,105 @@ pub(super) fn render_list(outdated: &[OutdatedPackage], long: bool) -> String {
         .join("\n\n")
 }
 
-/// A dependency shared by every project of a large workspace lists all of
-/// them in one `Dependents` cell, so that column is the only one that can
-/// push the table past any terminal. It wraps at this many columns instead.
+/// A long `Dependents` cell wraps at this many columns, so it cannot push
+/// the table past the terminal.
 pub(super) const DEPENDENTS_COLUMN_WIDTH: usize = 30;
 
-pub(super) fn render_recursive_table(outdated: &[OutdatedInWorkspace], long: bool) -> String {
-    if outdated.is_empty() {
+pub(super) fn render_recursive_table(
+    rows: &[WorkspaceRow<'_>],
+    long: bool,
+    now: Timestamp,
+) -> String {
+    if rows.is_empty() {
         return String::new();
     }
-    const DEPENDENTS_COLUMN: usize = 3;
-
-    let mut header: Vec<String> = ["Package", "Current", "Latest", "Dependents"]
-        .iter()
-        .map(|heading| bright_blue(heading))
-        .collect();
-    if long {
-        header.push(bright_blue("Details"));
-    }
+    let has_dependents = rows.iter().any(|row| row.dependents.is_some());
     let mut builder = Builder::default();
-    builder.push_record(header);
-    for entry in outdated {
-        let mut row = vec![
-            render_package_name(&entry.package),
-            entry.package.current_str().into_owned(),
-            render_latest(&entry.package),
-            render_dependents(entry),
-        ];
-        if long {
-            row.push(render_details(&entry.package));
-        }
-        builder.push_record(row);
+    builder.push_record(recursive_table_header(has_dependents, long));
+    for row in rows {
+        builder.push_record(recursive_table_cells(row, has_dependents, long, now));
     }
     let mut table = builder.build();
     table.with(Style::modern());
-    table.with(
-        Modify::new(Columns::one(DEPENDENTS_COLUMN))
-            .with(Width::wrap(DEPENDENTS_COLUMN_WIDTH).keep_words(true)),
-    );
+    if has_dependents {
+        let dependents_column = if long { 4 } else { 3 };
+        table.with(
+            Modify::new(Columns::one(dependents_column))
+                .with(Width::wrap(DEPENDENTS_COLUMN_WIDTH).keep_words(true)),
+        );
+    }
     table.to_string()
 }
 
-pub(super) fn render_recursive_list(outdated: &[OutdatedInWorkspace], long: bool) -> String {
-    outdated
-        .iter()
-        .map(|entry| {
-            let package = &entry.package;
-            let label = if entry.dependents.len() == 1 { "Dependent:" } else { "Dependents:" };
-            let mut info = format!(
-                "{}\n{} {} {}\n{} {}",
-                bold(&render_package_name(package)),
-                package.current_str(),
-                grey("=>"),
-                render_latest(package),
-                bold(label),
-                render_dependents(entry),
-            );
-            if long {
-                let details = render_details(package);
-                if !details.is_empty() {
-                    info.push('\n');
-                    info.push_str(&details);
-                }
-            }
-            info
-        })
+fn recursive_table_header(has_dependents: bool, long: bool) -> Vec<String> {
+    ["Package", "Current", "Latest"]
+        .into_iter()
+        .chain(long.then_some(AGE_HEADER))
+        .chain(has_dependents.then_some("Dependents"))
+        .chain(long.then_some("Details"))
+        .map(bright_blue)
+        .collect()
+}
+
+fn recursive_table_cells(
+    row: &WorkspaceRow<'_>,
+    has_dependents: bool,
+    long: bool,
+    now: Timestamp,
+) -> Vec<String> {
+    let package = row.package;
+    let mut cells = vec![
+        render_name_with_label(package, row.dependency_type_label),
+        package.current_str().into_owned(),
+        render_latest(package),
+    ];
+    if long {
+        cells.push(render_age(package, now));
+    }
+    if has_dependents {
+        cells.push(
+            row.dependents
+                .as_deref()
+                .map(render_dependents)
+                .unwrap_or_default(),
+        );
+    }
+    if long {
+        cells.push(render_details(package));
+    }
+    cells
+}
+
+pub(super) fn render_recursive_list(
+    rows: &[WorkspaceRow<'_>],
+    long: bool,
+    now: Timestamp,
+) -> String {
+    rows.iter()
+        .map(|row| render_recursive_list_item(row, long, now))
         .collect::<Vec<_>>()
         .join("\n\n")
 }
 
-pub(super) fn render_dependents(entry: &OutdatedInWorkspace) -> String {
-    let mut names: Vec<String> = entry.dependents
+fn render_recursive_list_item(row: &WorkspaceRow<'_>, long: bool, now: Timestamp) -> String {
+    let package = row.package;
+    let mut lines = vec![
+        bold(&render_name_with_label(package, row.dependency_type_label)),
+        render_version_line(package, long.then_some(now)),
+    ];
+    if let Some(dependents) = &row.dependents {
+        let label = if dependents.len() == 1 { "Dependent:" } else { "Dependents:" };
+        lines.push(format!("{} {}", bold(label), render_dependents(dependents)));
+    }
+    let details = if long { render_details(package) } else { String::new() };
+    if !details.is_empty() {
+        lines.push(details);
+    }
+    lines.join("\n")
+}
+
+pub(super) fn render_dependents(dependents: &[&DependentProject]) -> String {
+    let mut names: Vec<String> = dependents
         .iter()
         .map(|dependent| sanitize_inline(&dependent.name).into_owned())
         .collect();
@@ -221,7 +256,11 @@ pub(super) fn render_dependents(entry: &OutdatedInWorkspace) -> String {
 }
 
 fn render_package_name(pkg: &OutdatedPackage) -> String {
-    match dependency_type_label(pkg) {
+    render_name_with_label(pkg, dependency_type_label(pkg))
+}
+
+fn render_name_with_label(pkg: &OutdatedPackage, label: Option<&str>) -> String {
+    match label {
         Some(label) => format!("{} {}", pkg.package_name, dimmed(&format!("({label})"))),
         None => pkg.package_name.clone(),
     }
@@ -306,6 +345,35 @@ fn colorize_version(text: &str, change: VersionChange) -> String {
     format!("{head}{painted}")
 }
 
+const AGE_HEADER: &str = "Age";
+
+/// The time from `published` to `now` in its largest whole unit: `45m`, `3h`,
+/// `12d`, `5mo`, or `2y`. A month is 30 days and a year 365 days. A
+/// `published` after `now` counts as `0m`.
+pub(super) fn format_age(published: Timestamp, now: Timestamp) -> String {
+    const UNITS: [(i64, &str); 4] =
+        [(365 * 24 * 60, "y"), (30 * 24 * 60, "mo"), (24 * 60, "d"), (60, "h")];
+    let minutes = (now.duration_since(published).as_secs() / 60).max(0);
+    UNITS
+        .iter()
+        .find(|(unit_minutes, _)| minutes >= *unit_minutes)
+        .map(|(unit_minutes, suffix)| format!("{}{suffix}", minutes / unit_minutes))
+        .unwrap_or_else(|| format!("{minutes}m"))
+}
+
+fn render_age(pkg: &OutdatedPackage, now: Timestamp) -> String {
+    pkg.metadata.published_at.map(|published| format_age(published, now)).unwrap_or_default()
+}
+
+/// `current => latest`, followed by the age of `latest` as of `age_at`.
+fn render_version_line(pkg: &OutdatedPackage, age_at: Option<Timestamp>) -> String {
+    let age = age_at
+        .zip(pkg.metadata.published_at)
+        .map(|(now, published)| format!(" ({} old)", format_age(published, now)))
+        .unwrap_or_default();
+    format!("{} {} {}{age}", pkg.current_str(), grey("=>"), render_latest(pkg))
+}
+
 fn render_details(pkg: &OutdatedPackage) -> String {
     let mut outputs = Vec::new();
     if let Some(reason) = &pkg.metadata.deprecated
@@ -313,7 +381,7 @@ fn render_details(pkg: &OutdatedPackage) -> String {
     {
         outputs.push(red(&sanitize_inline(reason)));
     }
-    if let Some(homepage) = &pkg.metadata.homepage {
+    if let Some(homepage) = &pkg.metadata.links.homepage {
         outputs.push(underline(&sanitize_inline(homepage)));
     }
     outputs.join("\n")

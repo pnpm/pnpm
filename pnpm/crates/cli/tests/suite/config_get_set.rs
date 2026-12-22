@@ -77,6 +77,25 @@ fn config_set_updates_the_first_workspace_setting_after_a_utf8_bom() {
 }
 
 #[test]
+fn config_set_can_choose_project_skill_directories_then_opt_out() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    for dirs in [r#"[".agents/skills"]"#, "[]"] {
+        pnpm_in(&workspace)
+            .with_args(["config", "set", "--location=project", "--json", "skills.dirs", dirs])
+            .assert()
+            .success();
+        let output = pnpm_in(&workspace)
+            .with_args(["config", "get", "skills.dirs", "--json"])
+            .assert()
+            .success();
+        let actual: serde_json::Value =
+            serde_json::from_slice(&output.get_output().stdout).expect("skill directories");
+        assert_eq!(actual.to_string(), dirs);
+    }
+    drop(root);
+}
+
+#[test]
 fn config_set_adds_a_nested_workspace_setting_after_a_utf8_bom() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let path = workspace.join("pnpm-workspace.yaml");
@@ -737,6 +756,158 @@ fn project_dotted_delete_removes_one_field_from_the_workspace_manifest() {
         .expect("read pnpm-workspace.yaml");
     assert!(text.contains("keep: bar"), "{text}");
     assert!(!text.contains("example"), "{text}");
+
+    drop(root);
+}
+
+fn assert_set_refuses_a_plain_value_for_a_list(command: &mut Command, key: &str, list: &str) {
+    let output = command.output().expect("run pnpm config set");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    eprintln!("stderr={stderr}");
+    assert!(!output.status.success(), "unexpected success: {stderr}");
+    assert!(stderr.contains("ERR_PNPM_CONFIG_SET_LIST_AS_PLAIN_VALUE"), "{key}");
+    assert!(stderr.contains(&format!("with --json, such as {list}")), "{key}");
+}
+
+#[test]
+fn global_set_refuses_a_plain_value_for_a_list_setting() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let config_home = root.path().join("xdg-config");
+    let config_file = config_home.join("pnpm").join("config.yaml");
+    let command = || pnpm_in(&workspace).with_env("XDG_CONFIG_HOME", &config_home);
+
+    command()
+        .with_args(["config", "set", "-g", "--json", "minimumReleaseAgeExclude", r#"["a","b"]"#])
+        .assert()
+        .success();
+    let before = fs::read_to_string(&config_file).expect("read global config");
+
+    for (key, value, list) in [
+        ("minimumReleaseAgeExclude", "is-odd", r#"["is-odd"]"#),
+        ("trustPolicyExclude", "webpack", r#"["webpack"]"#),
+        ("minimumReleaseAgeExclude", "false", r#"["false"]"#),
+    ] {
+        assert_set_refuses_a_plain_value_for_a_list(
+            &mut command().with_args(["config", "set", "-g", key, value]),
+            key,
+            list,
+        );
+    }
+    assert_eq!(fs::read_to_string(&config_file).expect("read global config"), before);
+    let output = command()
+        .with_args(["config", "get", "-g", "minimumReleaseAgeExclude"])
+        .output()
+        .expect("run pnpm config get");
+    let printed: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("config get prints JSON for a list");
+    dbg!(&printed);
+    assert_eq!(printed, serde_json::json!(["a", "b"]));
+
+    command()
+        .with_args(["config", "set", "-g", "childConcurrency", "4"])
+        .assert()
+        .success();
+    command()
+        .with_args(["config", "get", "-g", "childConcurrency"])
+        .assert()
+        .success()
+        .stdout("4\n");
+
+    drop(root);
+}
+
+#[test]
+fn project_set_refuses_a_plain_value_for_a_list_setting() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let manifest = workspace.join("pnpm-workspace.yaml");
+    fs::write(&manifest, "packages: []\n").expect("write pnpm-workspace.yaml");
+    let command = || pnpm_in(&workspace);
+
+    for (key, value, list) in [
+        ("minimumReleaseAgeExclude", "is-odd", r#"["is-odd"]"#),
+        ("onlyBuiltDependencies", "esbuild", r#"["esbuild"]"#),
+        ("publicHoistPattern", "*eslint*", r#"["*eslint*"]"#),
+        ("publicHoistPattern", "it's", r#"["it's"]"#),
+    ] {
+        assert_set_refuses_a_plain_value_for_a_list(
+            &mut command().with_args(["config", "set", "--location=project", key, value]),
+            key,
+            list,
+        );
+    }
+    assert_eq!(fs::read_to_string(&manifest).expect("read pnpm-workspace.yaml"), "packages: []\n");
+
+    command()
+        .with_args([
+            "config",
+            "set",
+            "--location=project",
+            "--json",
+            "onlyBuiltDependencies",
+            r#"["esbuild"]"#,
+        ])
+        .assert()
+        .success();
+    command()
+        .with_args(["config", "set", "--location=project", "nodeLinker", "hoisted"])
+        .assert()
+        .success();
+    command()
+        .with_args(["config", "get", "nodeLinker"])
+        .assert()
+        .success()
+        .stdout("hoisted\n");
+    let text = fs::read_to_string(&manifest).expect("read pnpm-workspace.yaml");
+    assert!(text.contains("onlyBuiltDependencies:\n  - esbuild\n"), "{text}");
+    assert!(text.contains("nodeLinker: hoisted\n"), "{text}");
+
+    drop(root);
+}
+
+#[test]
+fn global_auth_inferred_route_warns_until_declared_in_registries() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let config_home = root.path().join("xdg-config");
+    let config_dir = config_home.join("pnpm");
+    fs::create_dir_all(&config_dir).expect("create global config dir");
+    fs::write(
+        config_dir.join("config.yaml"),
+        "_auth:\n  https://private.example/:\n    '@': { authToken: stored-token }\n    '@org': { authToken: stored-org-token }\n",
+    )
+    .expect("write global config.yaml");
+
+    let inferred = pnpm_in(&workspace)
+        .with_env("XDG_CONFIG_HOME", &config_home)
+        .with_args(["config", "list"])
+        .output()
+        .expect("run pnpm config list");
+    let inferred_stderr = String::from_utf8_lossy(&inferred.stderr);
+    assert!(inferred.status.success(), "stderr={inferred_stderr}");
+    assert!(
+        inferred_stderr.contains(
+            "Inferring registry routes from _auth in the global config.yaml is deprecated",
+        ) && inferred_stderr.contains(
+            r#"registries: { "https://private.example/": { scopes: ["@", "@org"] } }"#
+        ),
+        "stderr={inferred_stderr}",
+    );
+
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "registries:\n  https://private.example/:\n    scopes: ['@', '@org']\n",
+    )
+    .expect("write pnpm-workspace.yaml");
+    let declared = pnpm_in(&workspace)
+        .with_env("XDG_CONFIG_HOME", &config_home)
+        .with_args(["config", "list"])
+        .output()
+        .expect("run pnpm config list with declared registries");
+    let declared_stderr = String::from_utf8_lossy(&declared.stderr);
+    assert!(declared.status.success(), "stderr={declared_stderr}");
+    assert!(
+        !declared_stderr.contains("Inferring registry routes from _auth"),
+        "unexpected warning when route is declared: stderr={declared_stderr}",
+    );
 
     drop(root);
 }

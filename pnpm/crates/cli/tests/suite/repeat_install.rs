@@ -1,9 +1,8 @@
-//! End-to-end coverage for installs over an **existing** `node_modules`,
-//! the repair, reuse, and divergence scenarios of upstream's
-//! `deps-restorer` and `deps-installer` suites. Every test installs
-//! once, damages or drifts some part of the on-disk state, installs
-//! again, and asserts the second install converges without rebuilding
-//! what was still valid.
+//! End-to-end coverage for installs over an **existing** `node_modules`
+//! (repair, reuse, and divergence scenarios). Every test installs once,
+//! damages or drifts some part of the on-disk state, installs again, and
+//! asserts the second install converges without rebuilding what was still
+//! valid.
 
 pub use _utils::*;
 
@@ -41,8 +40,7 @@ pub(crate) fn version_of(workspace: &Path, relative: &str) -> String {
         .to_string()
 }
 
-/// TS: `reinstalls missing packages to node_modules during headless
-/// install` (`deps-installer misc.ts`): deleting a package's link and
+/// Deleting a package's link and
 /// its virtual-store copy makes the next frozen install emit
 /// `pnpm:_broken_node_modules` for the missing dir and re-materialize
 /// it.
@@ -313,8 +311,6 @@ fn repeat_install_relinks_a_dangling_optional_dependency() {
     drop((root, mock_instance));
 }
 
-/// TS: `repeat install with no inner lockfile should not rewrite
-/// packages in node_modules` (`deps-installer lockfile.ts:547`).
 #[test]
 fn repeat_install_with_no_inner_lockfile_keeps_packages_usable() {
     let CommandTempCwd {
@@ -342,8 +338,6 @@ fn repeat_install_with_no_inner_lockfile_keeps_packages_usable() {
     drop((root, mock_instance));
 }
 
-/// TS: `subdeps are updated on repeat install if outer pnpm-lock.yaml
-/// does not match the inner one` (`deps-installer lockfile.ts:368`).
 /// The outer/inner divergence is produced by pinning the subdep's
 /// version through a direct dependency, bumping the pin, and
 /// regenerating only the outer lockfile.
@@ -399,8 +393,7 @@ fn subdeps_updated_when_outer_lockfile_diverges_from_inner() {
     drop((root, mock_instance));
 }
 
-/// TS: `installing non-prod deps then all deps`
-/// (`deps-restorer index.ts:237`): a dev-only headless install leaves
+/// A dev-only headless install leaves
 /// prod deps out of `node_modules` and the current lockfile; the
 /// follow-up full install adds them without disturbing the dev deps.
 /// `once` is both a prod dep and a subdep of the dev dep `inflight`,
@@ -469,8 +462,7 @@ fn installing_non_prod_deps_then_all_deps() {
     drop((root, mock_instance));
 }
 
-/// TS: `available packages are used when node_modules is not clean`
-/// (`deps-restorer index.ts:432`): with the store wiped, a frozen
+/// With the store wiped, a frozen
 /// install over a dirty `node_modules` must reuse the packages already
 /// on disk (their files never re-enter the store) and fetch only the
 /// newly wanted ones.
@@ -604,8 +596,7 @@ fn available_packages_are_relinked_during_forced_fresh_install() {
     drop((root, mock_instance));
 }
 
-/// TS: `available packages are relinked during forced install`
-/// (`deps-restorer index.ts:469`): a forced frozen install relinks
+/// A forced frozen install relinks
 /// every package the lockfile names, not just the diff against the
 /// previous install, a file removed from an already-materialized
 /// package's virtual-store copy comes back, and the unchanged package
@@ -632,8 +623,7 @@ fn available_packages_are_relinked_during_forced_install() {
         .success();
 
     // Extend the manifest and wanted lockfile without touching
-    // `node_modules`, the CLI equivalent of upstream's fixture swap
-    // from `has-glob` to `has-glob-and-rimraf`.
+    // `node_modules`.
     fs::write(
         workspace.join("package.json"),
         serde_json::json!({

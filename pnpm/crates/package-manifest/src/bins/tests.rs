@@ -111,6 +111,19 @@ fn shebang_env_prefix_requires_word_boundary() {
 }
 
 #[test]
+fn shebang_env_split_string_option_accepts_attached_interpreter() {
+    let runtime = parse_shebang_from_bytes(b"#!/usr/bin/env -Snode --no-warnings\n")
+        .expect("shebang should parse");
+    assert_eq!(runtime.prog.as_deref(), Some("node"));
+    assert_eq!(runtime.args, " --no-warnings");
+
+    let runtime =
+        parse_shebang_from_bytes(b"#!/usr/bin/env -Snode\n").expect("shebang should parse");
+    assert_eq!(runtime.prog.as_deref(), Some("node"));
+    assert_eq!(runtime.args, "");
+}
+
+#[test]
 fn verify_package_bins_checks_manifest_and_file_set() {
     let dir = tempdir().expect("tempdir");
     let pkg_path = dir.path().join("pkg.json");

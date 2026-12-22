@@ -8,9 +8,7 @@ use super::super::{
     ProjectScriptsInputs,
     Reporter,
     SharedDevPreinstall,
-    dev_preinstall_already_ran,
     projects_running_own_scripts,
-    root_preinstall_already_ran,
     run_root_hook,
     selected_manifest_freshness_inputs,
 };
@@ -47,8 +45,12 @@ impl HookedManifests {
     ) -> Result<Self, InstallError> {
         let extended = extend_project_manifests(config, declared)?;
         let extended_view = manifests_view(declared, &extended);
-        let read_package_log =
-            pnpmfile_hook.map(|hook| read_package_log::<Reporter>(hook, workspace_root));
+        let read_package_log = pnpmfile_hook.map(|_| {
+            crate::install_with_fresh_lockfile::hook_log_fn::<Reporter>(
+                workspace_root,
+                "readPackage",
+            )
+        });
         let every_project_manifest_is_pre_hooked = extended_view
             .iter()
             .all(|(_, manifest)| pre_hooked_paths.contains(manifest.path()));
@@ -71,19 +73,6 @@ impl HookedManifests {
         } else {
             manifests_view(declared, &self.hooked)
         }
-    }
-}
-pub(super) fn read_package_log<Reporter: self::Reporter>(
-    hook: &Arc<dyn pnpm_hooks::PnpmfileHooks>,
-    workspace_root: &Path,
-) -> pnpm_hooks::LogFn {
-    match hook.source_path() {
-        Some(from) => crate::install_with_fresh_lockfile::hook_log_fn::<Reporter>(
-            workspace_root,
-            from,
-            "readPackage",
-        ),
-        None => Arc::new(|_| {}) as pnpm_hooks::LogFn,
     }
 }
 /// The pnpmfile whose checksum the freshness gates compare against a
@@ -125,7 +114,7 @@ pub(super) fn manifests_view<'v>(
 /// records alike. Empty when no hook applies or every manifest was hooked
 /// already.
 pub(super) async fn hook_project_manifests(
-    hook: (Option<&Arc<dyn pnpm_hooks::PnpmfileHooks>>, Option<&pnpm_hooks::LogFn>),
+    hook: (Option<&Arc<dyn pnpm_hooks::PnpmfileHooks>>, Option<&pnpm_hooks::HookLogFn>),
     project_manifests: &[(PathBuf, &PackageManifest)],
     pre_hooked_paths: &HashSet<PathBuf>,
     every_manifest_is_pre_hooked: bool,
@@ -197,7 +186,7 @@ pub(super) struct RootHooksScope<'a> {
 }
 /// Run the root project's pre-resolution hooks. Returns whether its
 /// `preinstall` is taken care of, so the run after linking starts the
-/// root at `install`: it ran here, or the delegating CLI ran it.
+/// root at `install`.
 ///
 /// pnpm reads `pnpm:devPreinstall` off the root project's in-memory
 /// manifest and only shells out when it is defined. Falling back to the
@@ -208,15 +197,9 @@ pub(super) struct RootHooksScope<'a> {
 /// The root's `preinstall` runs here too, ahead of resolution, when the
 /// run would fire the root's own lifecycle scripts after linking (the
 /// mutated-importer rule of [`projects_running_own_scripts`]). Unlike
-/// `pnpm:devPreinstall` it is not gated on `ignore_manifest_check`: a
-/// frozen delegation carries no separate flag for it, and the delegating
-/// CLI may not have been eligible to run it (a `pnpm add` at a workspace
-/// root runs no root script there), so pacquet runs it unless
-/// [`ROOT_PREINSTALL_ALREADY_RAN_ENV`] says otherwise. A
+/// `pnpm:devPreinstall` it is not gated on `ignore_manifest_check`. A
 /// `virtualStoreOnly` install links no project, so it runs no project
 /// script at all.
-///
-/// [`ROOT_PREINSTALL_ALREADY_RAN_ENV`]: pnpm_executor::ROOT_PREINSTALL_ALREADY_RAN_ENV
 pub(super) fn run_root_hooks<Reporter: self::Reporter>(
     scope: &RootHooksScope<'_>,
 ) -> Result<bool, InstallError> {
@@ -235,9 +218,6 @@ pub(super) fn run_root_hooks<Reporter: self::Reporter>(
         root_manifest.is_none_or(|manifest| matches!(manifest.script(stage, true), Ok(Some(_))))
     };
     run_dev_preinstall_if_needed::<Reporter>(scope, &root_defines)?;
-    if root_preinstall_already_ran() {
-        return Ok(true);
-    }
     if !root_runs_preinstall(scope, &normalized_root) {
         return Ok(false);
     }
@@ -255,7 +235,7 @@ fn run_dev_preinstall_if_needed<Reporter: self::Reporter>(
     scope: &RootHooksScope<'_>,
     root_defines: &impl Fn(&str) -> bool,
 ) -> Result<(), InstallError> {
-    if !scope.scripts.include_dev || scope.ignore_manifest_check || dev_preinstall_already_ran() {
+    if !scope.scripts.include_dev || scope.ignore_manifest_check {
         return Ok(());
     }
     let run_at = |config: &Config, root: &Path| {

@@ -35,8 +35,6 @@ If you already have pnpm v11.10.0 or newer, update directly to pnpm 12:
 pnpm self-update
 ```
 
-Inside a project that pins pnpm through the `packageManager` field, [`self-update`] only updates that pin instead of installing pnpm globally.
-
 ## Using a standalone script
 
 You may install pnpm even if you don't have Node.js installed, using the following scripts.

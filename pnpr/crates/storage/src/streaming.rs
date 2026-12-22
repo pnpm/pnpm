@@ -17,6 +17,7 @@ use axum::body::{
     Body,
     Bytes,
 };
+use bytes::BytesMut;
 use futures_util::{
     Stream,
     StreamExt,
@@ -379,17 +380,11 @@ pub fn stream_file(file: impl tokio::io::AsyncRead + Unpin + Send + 'static) -> 
     // capture) so each step owns it, reads, and hands it back. An
     // `FnMut` closure can't move the file across iterations on its
     // own.
-    let stream = stream::unfold(Some(file), |state| async move {
-        let mut file = state?;
-        let mut buf = vec![0u8; READ_CHUNK];
-        match file.read(&mut buf).await {
-            Ok(0) => None,
-            Ok(n) => {
-                buf.truncate(n);
-                Some((Ok::<_, io::Error>(Bytes::from(buf)), Some(file)))
-            }
-            Err(err) => Some((Err(err), None)),
-        }
+    let stream = stream::unfold(Some((file, BytesMut::new())), |state| async move {
+        let (mut file, mut buf) = state?;
+        let chunk = read_chunk(&mut file, &mut buf).await?;
+        let next = chunk.is_ok().then_some((file, buf));
+        Some((chunk, next))
     });
     // Fused: `unfold` panics when polled after it ends, and a compression
     // layer polls its inner body once more.
@@ -401,21 +396,31 @@ pub fn stream_file(file: impl tokio::io::AsyncRead + Unpin + Send + 'static) -> 
     reason = "`RemoveOnDropFile` takes its file only when it drops"
 )]
 pub fn stream_file_and_remove(file: File, path: PathBuf) -> Body {
-    let stream = stream::unfold(Some(RemoveOnDropFile::new(file, path)), |state| async move {
-        let mut state = state?;
-        let mut buf = vec![0u8; READ_CHUNK];
+    let state = (RemoveOnDropFile::new(file, path), BytesMut::new());
+    let stream = stream::unfold(Some(state), |state| async move {
+        let (mut state, mut buf) = state?;
         let file = state.file.as_mut().expect("file is present until stream finishes");
-        match file.read(&mut buf).await {
-            Ok(0) => None,
-            Ok(n) => {
-                buf.truncate(n);
-                Some((Ok::<_, io::Error>(Bytes::from(buf)), Some(state)))
-            }
-            Err(err) => Some((Err(err), None)),
-        }
+        let chunk = read_chunk(file, &mut buf).await?;
+        let next = chunk.is_ok().then_some((state, buf));
+        Some((chunk, next))
     });
     // Fused for the reason in `stream_file`.
     Body::from_stream(stream.fuse())
+}
+
+/// Read the next chunk of `file` through `buf`, or `None` at the end.
+/// `buf` reclaims its allocation once the previous chunk is dropped, and
+/// a read never zero-fills it.
+async fn read_chunk(
+    file: &mut (impl tokio::io::AsyncRead + Unpin),
+    buf: &mut BytesMut,
+) -> Option<io::Result<Bytes>> {
+    buf.reserve(READ_CHUNK);
+    match file.read_buf(buf).await {
+        Ok(0) => None,
+        Ok(_) => Some(Ok(buf.split().freeze())),
+        Err(err) => Some(Err(err)),
+    }
 }
 
 struct RemoveOnDropFile {

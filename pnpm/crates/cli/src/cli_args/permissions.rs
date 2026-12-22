@@ -2,11 +2,19 @@ pub(crate) mod decisions;
 pub(crate) mod render;
 
 pub(crate) use decisions::Approval;
-pub(crate) use render::render_permissions;
+pub(crate) use render::{
+    PermissionStatus,
+    render_permissions,
+};
+pub(crate) use selection::{
+    ApproveCommand,
+    CapabilitySelection,
+};
 
 mod global_approvals;
 mod named_approval;
 mod repository_scope;
+mod selection;
 mod skills_review;
 
 use crate::{
@@ -14,11 +22,12 @@ use crate::{
     cli_args::{
         approve_builds::{
             ApprovalStore,
-            ApproveBuildsArgs,
+            ApproveBuildsError,
             disambiguated_labels,
             partition_params,
             prompt_for_choices,
             retain_undecided_builds,
+            validate_params,
         },
         ignored_builds::{
             IgnoredBuildsScan,
@@ -35,10 +44,7 @@ use clap::{
     Args,
     Subcommand,
 };
-use miette::{
-    Context,
-    IntoDiagnostic,
-};
+use miette::Context;
 use pnpm_config::{
     Config,
     PermissionCapability,
@@ -48,7 +54,6 @@ use pnpm_package_manager::{
     skill_approval_key,
 };
 use pnpm_reporter::Reporter;
-use pnpm_workspace_manifest_writer::set_skills_dirs;
 use std::{
     collections::{
         BTreeMap,
@@ -72,7 +77,20 @@ pub enum PermissionsCommand {
     Approve(ApproveArgs),
     /// List the decisions in pnpm-workspace.yaml and what awaits approval.
     #[clap(visible_alias = "ls")]
-    List,
+    List(ListArgs),
+}
+
+/// List the decisions in pnpm-workspace.yaml and what awaits approval.
+#[derive(Debug, Args)]
+pub struct ListArgs {
+    /// List only these capabilities: `build` or `skills`.
+    #[clap(long = "capability", value_name = "CAPABILITY", value_delimiter = ',', value_parser = selection::capability_parser())]
+    pub capabilities: Vec<PermissionCapability>,
+
+    /// List only the packages with these statuses: `granted`, `denied`, or
+    /// `pending`.
+    #[clap(long = "status", value_name = "STATUS", value_delimiter = ',', value_enum)]
+    pub statuses: Vec<PermissionStatus>,
 }
 
 /// Approve or deny what dependencies may do: run build scripts and provide
@@ -81,11 +99,12 @@ pub enum PermissionsCommand {
 pub struct ApproveArgs {
     /// Packages to approve (`<pkg>`) or deny (`!<pkg>`). A package is
     /// approved or denied for everything it requests. To approve a package
-    /// with no pending request, select its permissions interactively.
-    /// With no packages, choose the pending packages interactively, then
-    /// choose which of their skills to approve. To approve
-    /// a Git package across updates, select its repository in the prompt or
-    /// pass `<name>@<git-url>` without a commit.
+    /// with no pending request, pass `--capability` or select its
+    /// permissions interactively. With no packages, choose the pending
+    /// packages interactively, then choose which of their skills to
+    /// approve. To approve a Git package across updates, select its
+    /// repository in the prompt or pass `<name>@<git-url>` without a
+    /// commit.
     pub packages: Vec<String>,
 
     /// Approve everything awaiting approval without interactive prompts.
@@ -95,6 +114,15 @@ pub struct ApproveArgs {
     /// Approve permissions for globally installed packages.
     #[clap(short = 'g', long)]
     pub global: bool,
+
+    /// Decide only these capabilities: `build` or `skills`. A named package
+    /// with no pending request is approved or denied for them without a
+    /// prompt.
+    #[clap(long = "capability", value_name = "CAPABILITY", value_delimiter = ',', value_parser = selection::capability_parser())]
+    pub capabilities: Vec<PermissionCapability>,
+
+    #[clap(skip)]
+    pub(crate) command: ApproveCommand,
 }
 
 type Capabilities = BTreeSet<PermissionCapability>;
@@ -106,19 +134,23 @@ pub(crate) struct PendingPermissions {
 }
 
 impl PendingPermissions {
-    /// Drop the builds `config` denies. A run that names no packages decides
-    /// only what awaits a decision, so it never turns a denial into an
-    /// approval.
-    fn exclude_denied_builds(&mut self, config: &Config) -> miette::Result<()> {
+    /// Drop the builds `config` denies and, while agent skills are off, every
+    /// skill request. A run that names no packages decides only what awaits
+    /// a decision, so it never turns a denial into an approval.
+    fn exclude_settled_requests(&mut self, config: &Config) -> miette::Result<()> {
         let mut undecided: Vec<String> = self.by_package
             .iter()
             .filter(|(_, capabilities)| capabilities.contains(&PermissionCapability::Build))
             .map(|(pkg, _)| pkg.clone())
             .collect();
         retain_undecided_builds(&mut undecided, self.scan.modules_manifest.as_ref(), config)?;
+        let skills_off = config.agent_skills_turned_off();
         self.by_package.retain(|pkg, capabilities| {
             if !undecided.contains(pkg) {
                 capabilities.remove(&PermissionCapability::Build);
+            }
+            if skills_off {
+                capabilities.remove(&PermissionCapability::Skills);
             }
             !capabilities.is_empty()
         });
@@ -153,6 +185,7 @@ use self::{
     skills_review::review_skills,
 };
 use decisions::{
+    add_node_peers_to_decided_builds,
     capability_list,
     clear_decided,
     decisions_by_approval,
@@ -171,14 +204,14 @@ impl ApproveArgs {
         config: &'static Config,
         manifest_path: &Path,
     ) -> miette::Result<()> {
-        ApproveBuildsArgs { packages: self.packages.clone(), all: self.all, global: self.global }
-            .validate()?;
+        validate_params(&self.packages, self.all)?;
         if self.global {
             return self.run_global::<Reporter>(config).await;
         }
         let mut pending = pending_permissions(config)?;
+        self.selection().retain_in(&mut pending.by_package);
         if self.packages.is_empty() {
-            pending.exclude_denied_builds(config)?;
+            pending.exclude_settled_requests(config)?;
         }
         if pending.by_package.is_empty() && self.packages.is_empty() {
             pnpm_diagnostics::println!("There are no packages awaiting approval");
@@ -190,10 +223,12 @@ impl ApproveArgs {
             return Ok(());
         };
         let settings_dir = config.workspace_dir.clone().unwrap_or_else(|| dir.to_path_buf());
-        write_decisions(&settings_dir, &approval.decisions)?;
         if !approval.skills_dirs.is_empty() {
-            set_skills_dirs(&settings_dir, &approval.skills_dirs).into_diagnostic()?;
+            ApprovalStore::Workspace(&settings_dir)
+                .write_skills_dirs(config, &approval.skills_dirs)?;
         }
+        write_decisions(&settings_dir, &approval.decisions)?;
+        add_node_peers_to_decided_builds(config, &settings_dir, &approval.decisions)?;
         clear_decided(pending.scan, &approval.decisions)?;
 
         let approved_config =
@@ -210,6 +245,17 @@ impl ApproveArgs {
         let selection =
             RebuildSelection { snapshots: None, names: Some(build_packages), projects: Vec::new() };
         Box::pin(run_rebuild::<Reporter>(&rebuild_state, selection, None)).await
+    }
+
+    pub(super) fn selection(&self) -> CapabilitySelection {
+        CapabilitySelection::of(&self.capabilities)
+    }
+
+    pub(super) fn non_interactive_error(&self) -> miette::Report {
+        match self.command {
+            ApproveCommand::Approve => ApproveNonInteractive.into(),
+            ApproveCommand::ApproveBuilds => ApproveBuildsError::NonInteractive.into(),
+        }
     }
 
     fn decide<Reporter: self::Reporter>(
@@ -234,7 +280,7 @@ impl ApproveArgs {
         prompt: PromptAvailability,
     ) -> miette::Result<Option<Approval>> {
         if !self.packages.is_empty() {
-            return named_approval::<Reporter>(&self.packages, pending, prompt);
+            return named_approval::<Reporter>(&self.packages, pending, &self.selection(), prompt);
         }
         if self.all {
             return Ok(Some(Approval {
@@ -246,7 +292,7 @@ impl ApproveArgs {
             return Ok(None);
         }
         if !prompt.is_available() {
-            return Err(ApproveNonInteractive.into());
+            return Err(self.non_interactive_error());
         }
         let Some(approved) = repository_scope::prompt_for_packages(pending)? else {
             return Ok(None);
@@ -260,28 +306,38 @@ impl ApproveArgs {
     }
 }
 
+/// Offer the permissions an install left pending, limited to `capabilities`
+/// (every capability when empty).
 pub(crate) async fn prompt_approve_install_permissions<Reporter: self::Reporter + 'static>(
     config: &'static Config,
     install_dir: &Path,
     store: ApprovalStore<'_>,
+    capabilities: &[PermissionCapability],
 ) -> miette::Result<&'static Config> {
     let auto_approve = std::env::var("PNPM_AUTO_APPROVE_BUILDS_FOR_TESTS").as_deref() == Ok("1");
     if !auto_approve && !PromptAvailability::detect(config.ci).is_available() {
         return Ok(config);
     }
+    let args = ApproveArgs {
+        packages: Vec::new(),
+        all: auto_approve,
+        global: false,
+        capabilities: capabilities.to_vec(),
+        command: ApproveCommand::Approve,
+    };
     let mut pending = pending_permissions(config)?;
-    pending.exclude_denied_builds(config)?;
+    args.selection().retain_in(&mut pending.by_package);
+    pending.exclude_settled_requests(config)?;
     if pending.by_package.is_empty() {
         return Ok(config);
     }
-    let args = ApproveArgs { packages: Vec::new(), all: auto_approve, global: false };
     let Some(approval) = args.decide::<Reporter>(&pending.by_package, config, install_dir)? else {
         return Ok(config);
     };
-    store.write_permission_decisions(&approval.decisions)?;
     if !approval.skills_dirs.is_empty() {
-        store.write_skills_dirs(&approval.skills_dirs)?;
+        store.write_skills_dirs(config, &approval.skills_dirs)?;
     }
+    store.write_permission_decisions(&approval.decisions)?;
     clear_decided(pending.scan, &approval.decisions)?;
 
     let approved_config = store.config_with_approvals(config)?;

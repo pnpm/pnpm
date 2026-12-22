@@ -11,10 +11,10 @@ use super::{
     HashMap,
     HookContext,
     HookLog,
+    HookLogFn,
     Host,
     IntoDiagnostic,
     LogEvent,
-    LogFn,
     LogLevel,
     Path,
     PathBuf,
@@ -182,14 +182,17 @@ async fn execute_update_config_hooks<Reporter: self::Reporter>(
 ) -> Result<Value> {
     let prefix = root_dir.to_string_lossy().into_owned();
     let mut ignored_hooks = Vec::new();
+    let mut patch_fix_tracker = patch_fix_tracker::PatchFixHookTracker::new(&current);
     for (pnpmfile, hook) in pnpmfiles.iter().zip(hooks) {
-        let ctx = HookContext { log: hook_logger::<Reporter>(pnpmfile, prefix.clone()), dir: None };
+        let ctx = HookContext { log: hook_logger::<Reporter>(prefix.clone()), dir: None };
         current = hook
             .update_config(current, ctx)
             .await
             .map_err(|err| update_config_hook_error(pnpmfile, err))?;
+        patch_fix_tracker.observe(&current);
         ignored_hooks.push((pnpmfile.as_path(), hook.ignored_hooks().await));
     }
+    patch_fix_tracker.apply_cleared(&mut current);
     if warnings == IgnoredHookWarnings::Emit {
         warn_ignored_hooks::<Reporter>(&ignored_hooks, &prefix);
     }
@@ -528,12 +531,11 @@ pub(super) fn config_delta(input: &Value, output: &Value) -> Value {
 
 /// A `context.log(...)` sink that forwards each hook log line to the
 /// `pnpm:hook` channel, tagged with the pnpmfile it came from.
-fn hook_logger<Reporter: self::Reporter>(pnpmfile: &Path, prefix: String) -> LogFn {
-    let from = pnpmfile.to_string_lossy().into_owned();
-    Arc::new(move |message| {
+fn hook_logger<Reporter: self::Reporter>(prefix: String) -> HookLogFn {
+    Arc::new(move |pnpmfile: &Path, message| {
         Reporter::emit(&LogEvent::Hook(HookLog {
             level: LogLevel::Debug,
-            from: from.clone(),
+            from: pnpmfile.to_string_lossy().into_owned(),
             hook: "updateConfig".to_string(),
             prefix: prefix.clone(),
             message,
@@ -549,8 +551,10 @@ fn adopt_hook_catalogs(config: &mut Config, current: &Value) -> Result<()> {
 
 mod apply;
 mod catalogs;
+mod cli_skills_fields;
 mod hook_added_overrides;
 mod map_policy_aliases;
 mod node_linker_aliases;
 mod package_settings;
+mod patch_fix_tracker;
 mod side_effects_cache_key;

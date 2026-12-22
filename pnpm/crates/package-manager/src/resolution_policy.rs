@@ -52,10 +52,10 @@ pub struct PickPolicy {
     pub time_based: bool,
     /// `resolutionMode` picks the lowest satisfying direct version.
     pub pick_lowest_direct: bool,
-    /// Force full packument metadata (per-version `time`) so the
-    /// time-based cutoff and the no-downgrade trust check have publication
-    /// dates. Mirrors pnpm's `(time-based || no-downgrade) &&
-    /// !registrySupportsTimeField`.
+    /// Force full packument metadata when time-based resolution needs
+    /// publication dates and the registry does not declare
+    /// `supportsTimeField`, or when `NoDowngrade` trust-policy checks
+    /// require trust evidence from a non-pnpr registry.
     pub full_metadata: bool,
     /// The same question asked of one registry, so a registry that declares
     /// `supportsTimeField` is not charged for full metadata because another
@@ -180,7 +180,9 @@ pub fn create_configured_registry_resolver(
         chain.push(Box::new(
             BunResolver::new(Arc::clone(&http_client), Arc::clone(&registry_resolver))
                 .with_mirror(config.tool_mirror(Tool::Bun))
-                .with_platforms(platforms.clone()),
+                .with_platforms(platforms.clone())
+                .with_cache_dir(config.cache_dir.clone())
+                .with_retry_opts(config.retry_opts()),
         ));
         chain.push(Box::new(
             RustupResolver::new(Arc::clone(&http_client))
@@ -189,17 +191,38 @@ pub fn create_configured_registry_resolver(
         ));
         let auth = pnpm_engine_pm_yarn_resolver::GitHubAuth::from_strict_ssl(config.tls.strict_ssl);
         chain.push(Box::new(YarnResolver::new(Arc::clone(&http_client), auth)));
-        let (resolve, required) = config.tool_platforms();
-        chain.push(Box::new(
-            pnpm_tool_registry_resolver::ToolRegistryResolver::new(http_client, auth)
-                .with_platforms(resolve, required)
-                .with_release_tools(config.gh_release_tools.clone().unwrap_or_default()),
-        ));
+        chain.push(Box::new(create_configured_tool_registry_resolver(config, http_client)));
         chain.push(Box::new(pnpm_crate_tool::CrateToolResolver));
     }
     #[cfg(not(feature = "runtime-provisioning"))]
     chain.push(Box::new(pnpm_resolving_default_resolver::UnavailableToolResolver));
     Ok(DefaultResolver::new(chain))
+}
+
+#[cfg(feature = "runtime-provisioning")]
+pub(crate) fn create_configured_tool_registry_resolver(
+    config: &Config,
+    http_client: Arc<ThrottledClient>,
+) -> pnpm_tool_registry_resolver::ToolRegistryResolver {
+    let (resolve, required) = config.tool_platforms();
+    let auth = pnpm_tool_registry_resolver::GitHubAuth::from_strict_ssl(config.tls.strict_ssl);
+    let mirror = config
+        .tool_mirror(Tool::GitHub)
+        .map(|base| {
+            pnpm_tool_registry_resolver::GithubMirror::new(
+                base.to_owned(),
+                (*config.auth_headers).clone(),
+            )
+        });
+    pnpm_tool_registry_resolver::ToolRegistryResolver::new(http_client, auth)
+        .with_github_mirror(mirror)
+        .with_platforms(resolve, required)
+        .with_release_tools(config.gh_release_tools.clone().unwrap_or_default())
+        .with_missing_release_time(
+            pnpm_tool_registry_resolver::MissingReleaseTime::from_ignore_missing_time(
+                config.minimum_release_age_ignore_missing_time,
+            ),
+        )
 }
 
 fn create_configured_named_registry_resolver(
@@ -258,6 +281,7 @@ pub(crate) fn create_configured_node_resolver(
     node_resolver.ignore_missing_time = config.minimum_release_age_ignore_missing_time;
     node_resolver.cache_dir = Some(config.cache_dir.clone());
     node_resolver.platforms = runtime_platforms(config);
+    node_resolver.retry_opts = config.retry_opts();
     node_resolver
 }
 

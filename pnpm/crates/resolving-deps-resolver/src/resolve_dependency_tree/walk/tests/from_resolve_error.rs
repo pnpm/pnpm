@@ -3,7 +3,10 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
-use pnpm_resolving_npm_resolver::PickPackageError;
+use pnpm_resolving_npm_resolver::{
+    PickPackageError,
+    ResolveFromWorkspaceError,
+};
 use pnpm_resolving_resolver_base::UnsupportedProtocolError;
 use std::{
     error::Error as _,
@@ -82,6 +85,25 @@ fn keeps_the_code_of_an_unsupported_protocol_error_and_stays_droppable() {
             .map(|code| code.to_string())
             .as_deref(),
         Some("ERR_PNPM_UNSUPPORTED_PROTOCOL"),
+    );
+    assert!(is_droppable_resolve_error(&err), "an optional edge must still skip it");
+}
+
+#[test]
+fn keeps_the_code_of_a_workspace_error_and_stays_droppable() {
+    let err = ResolveDependencyTreeError::from_resolve_error(Box::new(
+        ResolveFromWorkspaceError::NoMatchingVersionInsideWorkspace {
+            alias: "acme".to_string(),
+            bare_specifier: "^2.0.0".to_string(),
+            project_dir: "/repo/app".to_string(),
+            available: String::new(),
+        },
+    ));
+    assert_eq!(
+        err.code()
+            .map(|code| code.to_string())
+            .as_deref(),
+        Some("ERR_PNPM_NO_MATCHING_VERSION_INSIDE_WORKSPACE"),
     );
     assert!(is_droppable_resolve_error(&err), "an optional edge must still skip it");
 }

@@ -176,7 +176,7 @@ pub(super) async fn approve_claimed(
 
     record.record_approval(&mut validated);
     let _packument_guard = state.inner.locks.packages.lock(validated.name.as_str()).await;
-    let staged = stage_publish(state, validated, &now_iso(), Some(&target.namespace)).await?;
+    let staged = stage_publish(state, validated, &now_iso(), &target.namespace).await?;
     // Nothing is visible yet, which is the last moment a rejection can still
     // take the stage back. Past the commit it cannot: the publish is served.
     if let Err(err) = still_claimed(state, stage_id, claim).await {

@@ -65,6 +65,7 @@ impl WorkspaceIncludes {
     ) -> Result<(), IncludeError> {
         let claimant = Claimant::for_path(&self.includes, path)?;
         for slot in defined_slots(key, value) {
+            check_permitted(claimant, key, &slot, &self.includes)?;
             self.ownership.check_slot(claimant, &slot, &self.includes)?;
         }
         Ok(())
@@ -94,6 +95,30 @@ impl Ownership {
         Ok(ownership)
     }
 
+    /// Check that a config dependency's entry defines only settings it is
+    /// permitted and no other source owns, and record it as their owner. A
+    /// package's `patchedDependencies` slots are shared with the local owner.
+    pub(super) fn define_package_entry(
+        &mut self,
+        position: usize,
+        settings: &Mapping,
+        includes: &[Include],
+    ) -> Result<(), IncludeError> {
+        let claimant = Claimant::Include(position);
+        for (key, value) in settings {
+            let Some(key) = key.as_str() else {
+                continue;
+            };
+            for slot in defined_slots(key, value) {
+                check_permitted(claimant, key, &slot, includes)?;
+                if !is_shareable_with_package(&slot) {
+                    self.define_slot(claimant, slot, includes)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Every slot a source reserves or defines.
     pub fn slots(&self) -> impl Iterator<Item = &SettingSlot> {
         self.reserved.keys().chain(self.defined.keys())
@@ -102,10 +127,17 @@ impl Ownership {
     /// The source that owns `slot`.
     #[must_use]
     pub fn owner<'a>(&self, slot: &SettingSlot, includes: &'a [Include]) -> SettingOwner<'a> {
-        let claimant = self
-            .reservation_of(slot)
-            .map(Claimant::Include)
-            .or_else(|| self.defined.get(slot).copied());
+        let reserved = self.reservation_of(slot);
+        let claimant = match reserved {
+            Some(position)
+                if is_shareable_with_package(slot)
+                    && matches!(includes[position].source, IncludeSource::Package(_)) =>
+            {
+                self.defined.get(slot).copied()
+            }
+            Some(position) => Some(Claimant::Include(position)),
+            None => self.defined.get(slot).copied(),
+        };
         match claimant {
             None => SettingOwner::Unowned,
             Some(Claimant::Root) => SettingOwner::Root,
@@ -132,16 +164,34 @@ impl Ownership {
         includes: &[Include],
     ) -> Result<(), IncludeError> {
         for slot in slots {
-            let overlapping = self.reserved
-                .iter()
-                .find(|(reserved, _)| reserved.covers(slot) || slot.covers(reserved));
-            if let Some((reserved, &other)) = overlapping {
-                return Err(IncludeError::DuplicateSetting {
-                    setting: reserved.min(slot).to_string(),
-                    first: format!("delegated to {}", includes[other].source),
-                    second: format!("delegated to {}", includes[position].source),
-                });
-            }
+            self.reserve_slot(position, slot, includes)?;
+        }
+        Ok(())
+    }
+
+    fn reserve_slot(
+        &mut self,
+        position: usize,
+        slot: &SettingSlot,
+        includes: &[Include],
+    ) -> Result<(), IncludeError> {
+        let overlapping = self.reserved
+            .iter()
+            .find(|(reserved, _)| reserved.covers(slot) || slot.covers(reserved));
+        let Some((reserved, &other)) = overlapping else {
+            self.reserved.insert(slot.clone(), position);
+            return Ok(());
+        };
+        let both_local = !matches!(includes[other].source, IncludeSource::Package(_))
+            && !matches!(includes[position].source, IncludeSource::Package(_));
+        if !is_shareable_with_package(slot) || both_local {
+            return Err(IncludeError::DuplicateSetting {
+                setting: reserved.min(slot).to_string(),
+                first: format!("delegated to {}", includes[other].source),
+                second: format!("delegated to {}", includes[position].source),
+            });
+        }
+        if !matches!(includes[position].source, IncludeSource::Package(_)) {
             self.reserved.insert(slot.clone(), position);
         }
         Ok(())
@@ -161,6 +211,7 @@ impl Ownership {
                 continue;
             }
             for slot in defined_slots(key, value) {
+                check_permitted(claimant, key, &slot, includes)?;
                 self.define_slot(claimant, slot, includes)?;
             }
         }
@@ -174,7 +225,13 @@ impl Ownership {
         includes: &[Include],
     ) -> Result<(), IncludeError> {
         self.check_slot(claimant, &slot, includes)?;
-        if self.reservation_of(&slot).is_none() {
+        let package_reservation = self
+            .reservation_of(&slot)
+            .is_some_and(|owner| {
+                is_shareable_with_package(&slot)
+                    && matches!(includes[owner].source, IncludeSource::Package(_))
+            });
+        if self.reservation_of(&slot).is_none() || package_reservation {
             self.defined.insert(slot, claimant);
         }
         Ok(())
@@ -187,12 +244,13 @@ impl Ownership {
         includes: &[Include],
     ) -> Result<(), IncludeError> {
         let describe = |claimant| describe_claimant(claimant, includes);
-        if let Claimant::Include(position) = claimant {
-            check_permitted(&includes[position], slot)?;
-        }
         if let Some(owner) = self
             .reservation_of(slot)
-            .filter(|&owner| claimant != Claimant::Include(owner))
+            .filter(|&owner| {
+                claimant != Claimant::Include(owner)
+                    && (!is_shareable_with_package(slot)
+                        || !matches!(includes[owner].source, IncludeSource::Package(_)))
+            })
         {
             return Err(IncludeError::DuplicateSetting {
                 setting: slot.to_string(),
@@ -214,21 +272,32 @@ impl Ownership {
     }
 }
 
-/// A listed source may define only the slots its list covers.
-fn check_permitted(include: &Include, slot: &SettingSlot) -> Result<(), IncludeError> {
-    match &include.delegation {
-        Delegation::Listed(slots)
-            if !slots
-                .iter()
-                .any(|listed| listed.covers(slot)) =>
-        {
-            Err(IncludeError::SettingNotDelegated {
-                setting: slot.to_string(),
-                spec: include.source.to_string(),
-            })
-        }
-        _ => Ok(()),
+/// An included source may define only the slots it is permitted.
+fn check_permitted(
+    claimant: Claimant,
+    key: &str,
+    slot: &SettingSlot,
+    includes: &[Include],
+) -> Result<(), IncludeError> {
+    let Claimant::Include(position) = claimant else {
+        return Ok(());
+    };
+    let include = &includes[position];
+    if include.permits(key, slot) {
+        return Ok(());
     }
+    Err(IncludeError::SettingNotDelegated {
+        setting: slot.to_string(),
+        spec: include.source.to_string(),
+    })
+}
+
+fn is_shareable_with_package(slot: &SettingSlot) -> bool {
+    matches!(
+        slot,
+        SettingSlot::Setting(name)
+            if matches!(name.as_str(), "patchedDependencies" | "patchedDependencies.unused"),
+    )
 }
 
 fn describe_claimant(claimant: Claimant, includes: &[Include]) -> String {

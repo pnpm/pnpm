@@ -445,3 +445,175 @@ mod pinned_specifier {
         assert_eq!(pinned("foo", "@scope/bar@work:1.0.0(peer@2.0.0)"), "work:@scope/bar@1.0.0");
     }
 }
+
+mod locked_manifest_stands_in {
+    use pipe_trait::Pipe;
+    use pnpm_lockfile::{
+        Lockfile,
+        PkgNameVerPeer,
+    };
+    use pnpm_resolving_resolver_base::{
+        ResolveOptions,
+        WantedDependency,
+    };
+    use std::{
+        path::Path,
+        sync::Arc,
+    };
+
+    use super::super::locked_manifest_stands_in;
+    use crate::{
+        UpdateReuseScope,
+        WorkspaceLockfileReuse,
+        resolve_dependency_tree::{
+            TreeCtx,
+            workspace_ctx::WorkspaceTreeCtx,
+        },
+    };
+
+    /// `host` depends on `child`. `unrecorded` has no snapshot.
+    const LOCKFILE: &str = "lockfileVersion: '9.0'
+packages:
+  host@1.0.0:
+    resolution: {integrity: sha512-host}
+  child@1.0.0:
+    resolution: {integrity: sha512-child}
+  unrecorded@1.0.0:
+    resolution: {integrity: sha512-unrecorded}
+snapshots:
+  host@1.0.0:
+    dependencies:
+      child: 1.0.0
+  child@1.0.0: {}
+";
+
+    fn stands_in(name: &str, reuse: WorkspaceLockfileReuse) -> bool {
+        let manifest = serde_json::json!({ "name": name, "version": "1.0.0" });
+        manifest_stands_in(name, &manifest, WorkspaceTreeCtx::default(), reuse)
+    }
+
+    fn manifest_stands_in(
+        name: &str,
+        manifest: &serde_json::Value,
+        workspace: WorkspaceTreeCtx,
+        reuse: WorkspaceLockfileReuse,
+    ) -> bool {
+        let lockfile = Lockfile::parse(LOCKFILE, Path::new("pnpm-lock.yaml"))
+            .expect("parse the lockfile")
+            .expect("the lockfile has content")
+            .pipe(Arc::new);
+        let workspace = workspace.with_lockfile_reuse(WorkspaceLockfileReuse {
+            lockfile: Some(lockfile),
+            ..reuse
+        });
+        let ctx = TreeCtx::with_workspace(Arc::new(workspace), ResolveOptions::default());
+        let wanted = WantedDependency {
+            alias: Some(name.to_string()),
+            bare_specifier: Some("^1.0.0".to_string()),
+            ..WantedDependency::default()
+        };
+        let key: PkgNameVerPeer = format!("{name}@1.0.0").parse().expect("parse the key");
+        locked_manifest_stands_in(&ctx, &wanted, &key, &Arc::new(manifest.clone()))
+    }
+
+    /// An overrides hook that applies `rewrite` to `host`'s `dependencies`.
+    fn overriding(
+        rewrite: fn(&mut serde_json::Map<String, serde_json::Value>),
+    ) -> WorkspaceTreeCtx {
+        WorkspaceTreeCtx::default()
+            .with_overrides_hook(Some(Arc::new(move |manifest| {
+                let mut manifest = (*manifest).clone();
+                rewrite(manifest["dependencies"].as_object_mut().expect("host has dependencies"));
+                Arc::new(manifest)
+            })))
+    }
+
+    #[test]
+    fn an_override_has_to_keep_each_child_on_the_version_the_snapshot_pins() {
+        let manifest = serde_json::json!({
+            "name": "host",
+            "version": "1.0.0",
+            "dependencies": { "child": "1.0.0" },
+        });
+        let stands_in = |workspace| {
+            manifest_stands_in("host", &manifest, workspace, WorkspaceLockfileReuse::default())
+        };
+        assert!(stands_in(overriding(|deps| deps["child"] = "^1.0.0".into())));
+        assert!(!stands_in(overriding(|deps| deps["child"] = "2.0.0".into())));
+        assert!(!stands_in(overriding(|deps| drop(deps.remove("child")))));
+        assert!(!stands_in(overriding(|deps| drop(deps.insert(
+            "unrecorded".into(),
+            "1.0.0".into()
+        )))));
+    }
+
+    #[test]
+    fn a_hook_has_to_keep_the_peers_the_lockfile_records() {
+        let manifest = serde_json::json!({
+            "name": "host",
+            "version": "1.0.0",
+            "dependencies": { "child": "1.0.0" },
+            "peerDependencies": { "peer": "^1.0.0" },
+        });
+        let workspace = |range: &'static str| {
+            WorkspaceTreeCtx::default()
+                .with_auto_install_peers(true)
+                .with_overrides_hook(Some(Arc::new(move |manifest| {
+                    let mut manifest = (*manifest).clone();
+                    manifest["peerDependencies"]["peer"] = range.into();
+                    Arc::new(manifest)
+                })))
+        };
+        let stands_in = |range| {
+            let reuse = WorkspaceLockfileReuse::default();
+            manifest_stands_in("host", &manifest, workspace(range), reuse)
+        };
+        assert!(stands_in("^1.0.0"));
+        assert!(!stands_in("^2.0.0"));
+    }
+
+    /// The walk merges a child listed in both maps into one edge.
+    #[test]
+    fn a_hook_may_list_a_pinned_child_in_both_dependency_maps() {
+        let manifest = serde_json::json!({
+            "name": "host",
+            "version": "1.0.0",
+            "dependencies": {},
+            "optionalDependencies": { "child": "1.0.0" },
+        });
+        assert!(manifest_stands_in(
+            "host",
+            &manifest,
+            overriding(|deps| drop(deps.insert("child".into(), "^1.0.0".into()))),
+            WorkspaceLockfileReuse::default(),
+        ));
+    }
+
+    #[test]
+    fn a_reusable_lockfile_vouches_for_a_recorded_snapshot() {
+        assert!(stands_in("host", WorkspaceLockfileReuse::default()));
+    }
+
+    #[test]
+    fn a_lockfile_that_only_pins_versions_vouches_for_no_manifest() {
+        let reuse = WorkspaceLockfileReuse { subtrees: false, ..Default::default() };
+        assert!(!stands_in("host", reuse));
+    }
+
+    #[test]
+    fn a_package_without_a_snapshot_has_no_recorded_children() {
+        assert!(!stands_in("unrecorded", WorkspaceLockfileReuse::default()));
+    }
+
+    #[test]
+    fn a_package_above_an_update_target_reads_its_own_manifest() {
+        let targets =
+            std::iter::once(("child".to_string(), None)).collect::<crate::UpdateTargets>();
+        let reuse = || WorkspaceLockfileReuse {
+            scope: UpdateReuseScope::Except(targets.clone()),
+            ..Default::default()
+        };
+        assert!(!stands_in("host", reuse()));
+        assert!(!stands_in("child", reuse()));
+    }
+}

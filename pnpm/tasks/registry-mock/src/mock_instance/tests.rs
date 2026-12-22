@@ -96,8 +96,13 @@ async fn pending_startup() -> (JoinHandle<MockInstance>, TcpStream, ChildCleanup
         .unwrap();
     let port = pick_unused_port().unwrap();
     let (pid_tx, pid_rx) = oneshot::channel();
-    let startup =
-        tokio::spawn(async move { options(&client, port).spawn_recording_pid(Some(pid_tx)).await });
+    let startup = tokio::spawn(async move {
+        options(&client, port)
+            .spawn_recording_pid(|pid| {
+                let _ = pid_tx.send(pid);
+            })
+            .await
+    });
     let (connection, _) = timeout(Duration::from_secs(10), proxy.accept()).await
         .expect("startup must reach its readiness request")
         .unwrap();

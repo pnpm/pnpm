@@ -1,4 +1,3 @@
-use super::PACQUET_PNPM_SPEEDUP_MIN;
 use crate::cli_args::BenchmarkScenario;
 use serde::{
     Deserialize,
@@ -12,39 +11,88 @@ use std::{
     path::Path,
 };
 
-/// How much faster pacquet resolved the peer-heavy DAG than the TypeScript CLI,
-/// or the gate's failure message when that is under
-/// [`PACQUET_PNPM_SPEEDUP_MIN`].
+/// The timings of one run of the harness, written to `BENCHMARK_REPORT.json`.
 ///
-/// Both sides are each target's fastest run: see [`benchmark_target_min`].
-pub(super) fn check_peer_heavy_speedup(diagnostics: &BenchmarkDiagnostics) -> Result<f64, String> {
-    let pacquet = benchmark_target_min(diagnostics, "pacquet@HEAD");
-    let pnpm = benchmark_target_min(diagnostics, "pnpm@HEAD");
-    let speedup = pnpm / pacquet;
-    if speedup < PACQUET_PNPM_SPEEDUP_MIN {
-        return Err(format!(
-            "pacquet@HEAD was only {speedup:.2}x faster than pnpm@HEAD on the peer-heavy DAG; \
-             required at least {PACQUET_PNPM_SPEEDUP_MIN:.2}x \
-             (pacquet {pacquet:.3}s, pnpm {pnpm:.3}s)",
-        ));
-    }
-    Ok(speedup)
+/// The workflow and the comparison scripts read this file, so its shape
+/// stays the same when the export of hyperfine changes.
+#[derive(Debug, Serialize, Deserialize)]
+pub(super) struct BenchmarkReport {
+    pub(super) results: Vec<BenchmarkCommand>,
+}
+/// Times are in seconds.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(super) struct BenchmarkCommand {
+    /// The benchmarked target, such as `pnpm@HEAD`.
+    pub(super) command: String,
+    #[serde(flatten)]
+    pub(super) wall_clock: Statistics,
+    pub(super) user: f64,
+    pub(super) system: f64,
+    pub(super) times: Vec<f64>,
+    /// `None` for a run that a signal ended.
+    pub(super) exit_codes: Vec<Option<i32>>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(super) struct Statistics {
+    pub(super) mean: f64,
+    /// `None` when the command ran once.
+    pub(super) stddev: Option<f64>,
+    pub(super) median: f64,
+    pub(super) min: f64,
+    pub(super) max: f64,
+}
+/// The part of hyperfine's `--export-json` (schema version 2) that
+/// [`BenchmarkReport`] is built from.
+#[derive(Debug, Deserialize)]
+pub(super) struct HyperfineExport {
+    results: Vec<HyperfineResult>,
 }
 #[derive(Debug, Deserialize)]
-pub(super) struct HyperfineReport {
-    pub(super) results: Vec<HyperfineCommand>,
+struct HyperfineResult {
+    command: String,
+    /// The `--command-name` value.
+    name: Option<String>,
+    measurements: Vec<HyperfineMeasurement>,
+    summary: HyperfineSummary,
 }
-#[derive(Debug, Clone, Deserialize)]
-pub(super) struct HyperfineCommand {
-    pub(super) command: String,
-    #[serde(default)]
-    pub(super) command_name: Option<String>,
-    pub(super) mean: f64,
-    pub(super) min: f64,
+#[derive(Debug, Deserialize)]
+struct HyperfineMeasurement {
+    time_wall_clock: HyperfineValue,
+    exit_code: Option<i32>,
 }
-impl HyperfineCommand {
-    pub(super) fn name(&self) -> &str {
-        self.command_name.as_deref().unwrap_or(&self.command)
+#[derive(Debug, Deserialize)]
+struct HyperfineValue {
+    value: f64,
+}
+#[derive(Debug, Deserialize)]
+struct HyperfineSummary {
+    #[serde(rename = "time_wall_clock")]
+    wall_clock: Statistics,
+    #[serde(rename = "time_user")]
+    user: Statistics,
+    #[serde(rename = "time_system")]
+    system: Statistics,
+}
+impl From<HyperfineExport> for BenchmarkReport {
+    fn from(export: HyperfineExport) -> Self {
+        let results = export.results
+            .into_iter()
+            .map(|result| BenchmarkCommand {
+                command: result.name.unwrap_or(result.command),
+                wall_clock: result.summary.wall_clock,
+                user: result.summary.user.mean,
+                system: result.summary.system.mean,
+                times: result.measurements
+                    .iter()
+                    .map(|measurement| measurement.time_wall_clock.value)
+                    .collect(),
+                exit_codes: result.measurements
+                    .iter()
+                    .map(|measurement| measurement.exit_code)
+                    .collect(),
+            })
+            .collect();
+        BenchmarkReport { results }
     }
 }
 #[derive(Debug, Serialize, Deserialize)]
@@ -100,11 +148,21 @@ pub(super) struct PnprDirectRatio {
     pub(super) pacquet_mean_seconds: f64,
     pub(super) ratio: f64,
 }
-pub(super) fn read_hyperfine_report(path: &Path) -> HyperfineReport {
+pub(super) fn write_benchmark_report(export_path: &Path, report_path: &Path) {
+    let text = fs::read_to_string(export_path)
+        .unwrap_or_else(|err| panic!("read hyperfine export at {}: {err}", export_path.display()));
+    let export: HyperfineExport = serde_json::from_str(&text)
+        .unwrap_or_else(|err| panic!("parse hyperfine export at {}: {err}", export_path.display()));
+    let json = serde_json::to_string_pretty(&BenchmarkReport::from(export))
+        .expect("serialize benchmark report JSON");
+    fs::write(report_path, json)
+        .unwrap_or_else(|err| panic!("write benchmark report at {}: {err}", report_path.display()));
+}
+pub(super) fn read_benchmark_report(path: &Path) -> BenchmarkReport {
     let text = fs::read_to_string(path)
-        .unwrap_or_else(|err| panic!("read hyperfine report at {}: {err}", path.display()));
+        .unwrap_or_else(|err| panic!("read benchmark report at {}: {err}", path.display()));
     serde_json::from_str(&text)
-        .unwrap_or_else(|err| panic!("parse hyperfine report at {}: {err}", path.display()))
+        .unwrap_or_else(|err| panic!("parse benchmark report at {}: {err}", path.display()))
 }
 pub(super) fn read_benchmark_diagnostics(path: &Path) -> BenchmarkDiagnostics {
     let text = fs::read_to_string(path)
@@ -227,18 +285,20 @@ pub(super) fn mean(values: impl Iterator<Item = f64>) -> Option<f64> {
     (count > 0).then_some(total / count as f64)
 }
 pub(super) fn collect_pnpr_direct_ratios(
-    commands_by_name: &HashMap<String, HyperfineCommand>,
+    commands_by_name: &HashMap<String, BenchmarkCommand>,
 ) -> Vec<PnprDirectRatio> {
     let mut ratios: Vec<PnprDirectRatio> = commands_by_name
         .iter()
         .filter_map(|(name, pnpr)| {
             let revision = name.strip_prefix("pnpr@")?;
-            let direct = commands_by_name.get(&format!("pacquet@{revision}"))?;
+            let direct = commands_by_name
+                .get(&format!("pnpm@{revision}"))
+                .or_else(|| commands_by_name.get(&format!("pacquet@{revision}")))?;
             Some(PnprDirectRatio {
                 revision: revision.to_string(),
-                pnpr_mean_seconds: pnpr.mean,
-                pacquet_mean_seconds: direct.mean,
-                ratio: pnpr.mean / direct.mean,
+                pnpr_mean_seconds: pnpr.wall_clock.mean,
+                pacquet_mean_seconds: direct.wall_clock.mean,
+                ratio: pnpr.wall_clock.mean / direct.wall_clock.mean,
             })
         })
         .collect();
@@ -251,19 +311,6 @@ pub(super) fn non_trivial_cold_batch(cold: u64, total: u64) -> bool {
 pub(super) fn requires_fresh_pnpr_cold_batch_metrics(target_id: &str) -> bool {
     target_id == "pnpr@HEAD"
 }
-/// The fastest of a target's timed runs.
-///
-/// Contention on a shared runner only ever *adds* time, so the minimum is the
-/// sample least perturbed by a noisy neighbour and the most stable basis for a
-/// cross-engine comparison. This is the same statistic the workflow reports to
-/// Bencher, for the same reason.
-pub(super) fn benchmark_target_min(diagnostics: &BenchmarkDiagnostics, target_id: &str) -> f64 {
-    diagnostics.targets
-        .iter()
-        .find(|target| target.id == target_id)
-        .and_then(|target| target.hyperfine_min_seconds)
-        .unwrap_or_else(|| panic!("benchmark report has no min for required target {target_id}"))
-}
 pub(super) fn render_diagnostics_markdown(
     diagnostics: &BenchmarkDiagnostics,
     scenario: Option<BenchmarkScenario>,
@@ -273,7 +320,7 @@ pub(super) fn render_diagnostics_markdown(
         && contains_uninstrumented_pnpr_main(diagnostics)
     {
         out.push_str(
-            "> Note: `pnpr@main` in this no-lockfile cold-store report predates the benchmark tarball URL rewrite, so newly resolved tarballs can use raw loopback registry URLs. `pnpr@HEAD` rewrites those URLs to the client-facing registry and pays the configured registry latency/bandwidth. Treat `pnpr@HEAD / pacquet@HEAD` as the guarded comparison here, not `pnpr@HEAD` versus `pnpr@main`.\n\n",
+            "> Note: `pnpr@main` in this no-lockfile cold-store report predates the benchmark tarball URL rewrite, so newly resolved tarballs can use raw loopback registry URLs. `pnpr@HEAD` rewrites those URLs to the client-facing registry and pays the configured registry latency/bandwidth. Treat `pnpr@HEAD / pnpm@HEAD` as the guarded comparison here, not `pnpr@HEAD` versus `pnpr@main`.\n\n",
         );
     }
     out.push_str(
@@ -297,17 +344,41 @@ pub(super) fn render_diagnostics_markdown(
             format_ms(link_slots_mean(&target.phase_summary, "cold")),
         );
     }
-    if !diagnostics.pnpr_direct_ratios.is_empty() {
-        out.push_str("\n| Ratio | value |\n| --- | ---: |\n");
-        for ratio in &diagnostics.pnpr_direct_ratios {
-            let _ = writeln!(
-                out,
-                "| pnpr@{} / pacquet@{} | {:.3} |",
-                ratio.revision, ratio.revision, ratio.ratio,
-            );
-        }
-    }
+    render_pnpr_direct_ratios_markdown(&mut out, diagnostics);
     out
+}
+
+fn render_pnpr_direct_ratios_markdown(out: &mut String, diagnostics: &BenchmarkDiagnostics) {
+    if diagnostics.pnpr_direct_ratios.is_empty() {
+        return;
+    }
+    out.push_str("\n| Ratio | value |\n| --- | ---: |\n");
+    for ratio in &diagnostics.pnpr_direct_ratios {
+        let direct_prefix = direct_target_prefix(diagnostics, &ratio.revision);
+        let _ = writeln!(
+            out,
+            "| pnpr@{} / {direct_prefix}@{} | {:.3} |",
+            ratio.revision, ratio.revision, ratio.ratio,
+        );
+    }
+}
+
+fn direct_target_prefix(diagnostics: &BenchmarkDiagnostics, revision: &str) -> &'static str {
+    let pnpm_id = format!("pnpm@{revision}");
+    if diagnostics.targets
+        .iter()
+        .any(|target| target.id == pnpm_id)
+    {
+        return "pnpm";
+    }
+    let pacquet_id = format!("pacquet@{revision}");
+    if diagnostics.targets
+        .iter()
+        .any(|target| target.id == pacquet_id)
+    {
+        return "pacquet";
+    }
+    "pnpm"
 }
 pub(super) fn contains_uninstrumented_pnpr_main(diagnostics: &BenchmarkDiagnostics) -> bool {
     diagnostics.targets

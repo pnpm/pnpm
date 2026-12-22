@@ -35,6 +35,7 @@ pub(super) use non_local_subdeps::ParentOrigin;
 pub(crate) use non_local_subdeps::{
     HoistedPeerReachability,
     is_detached_peer_spec_allowed,
+    is_local_package,
     validate_hoisted_peer_spec,
 };
 
@@ -163,8 +164,10 @@ use super::{
         ReuseSource,
         finish_reused_node,
         higher_direct_dep_version,
+        locked_manifest_stands_in,
         node_depends_on_changed_direct_dep,
         real_package_name_of,
+        reuses_node,
         seed_reused_node,
         try_reuse_node,
         wanted_lockfile_contains_satisfying_entry,

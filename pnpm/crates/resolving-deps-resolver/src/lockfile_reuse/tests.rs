@@ -389,15 +389,14 @@ fn synthesizes_a_registry_resolution_with_the_recorded_integrity() {
     let mut lockfile = empty_lockfile();
     lockfile.packages = Some(HashMap::from([(key.clone(), metadata.clone())]));
 
-    let result =
-        synthesize_reused_result(&lockfile, &key, "react").expect("registry dep is reusable");
+    let result = synthesize_reused_result(&lockfile, &key).expect("registry dep is reusable");
     assert_eq!(result.id.as_str(), "react@18.2.0");
     let name_ver = result.package.name_ver.expect("name_ver");
     assert_eq!(name_ver.name.to_string(), "react");
     assert_eq!(name_ver.suffix.to_string(), "18.2.0");
     assert_eq!(result.resolution, metadata.resolution);
     assert_eq!(result.resolved_via, "npm-registry");
-    assert_eq!(result.alias.as_deref(), Some("react"));
+    assert_eq!(result.alias, None);
     let manifest = result.package.manifest.expect("synthesized manifest");
     assert_eq!(manifest.get("name").and_then(serde_json::Value::as_str), Some("react"));
     assert_eq!(manifest.get("version").and_then(serde_json::Value::as_str), Some("18.2.0"));
@@ -412,8 +411,7 @@ fn synthesized_manifest_carries_peer_metadata() {
     let mut lockfile = empty_lockfile();
     lockfile.packages = Some(HashMap::from([(key.clone(), metadata)]));
 
-    let result =
-        synthesize_reused_result(&lockfile, &key, "react-dom").expect("registry dep is reusable");
+    let result = synthesize_reused_result(&lockfile, &key).expect("registry dep is reusable");
     let manifest = result.package.manifest.expect("synthesized manifest");
     let peers = manifest
         .get("peerDependencies")
@@ -430,8 +428,7 @@ fn synthesized_manifest_carries_deprecated_metadata() {
     let mut lockfile = empty_lockfile();
     lockfile.packages = Some(HashMap::from([(key.clone(), metadata)]));
 
-    let result =
-        synthesize_reused_result(&lockfile, &key, "left-pad").expect("registry dep is reusable");
+    let result = synthesize_reused_result(&lockfile, &key).expect("registry dep is reusable");
     let manifest = result.package.manifest.expect("synthesized manifest");
     assert_eq!(
         manifest.get("deprecated").and_then(serde_json::Value::as_str),
@@ -447,8 +444,7 @@ fn synthesized_manifest_carries_bundled_dependencies() {
     let mut lockfile = empty_lockfile();
     lockfile.packages = Some(HashMap::from([(key.clone(), metadata)]));
 
-    let result = synthesize_reused_result(&lockfile, &key, "pkg-with-bundled-deps")
-        .expect("registry dep is reusable");
+    let result = synthesize_reused_result(&lockfile, &key).expect("registry dep is reusable");
     let manifest = result.package.manifest.expect("synthesized manifest");
     assert_eq!(manifest.get("bundledDependencies"), Some(&serde_json::json!(["napi-wasm"])));
 }
@@ -461,8 +457,7 @@ fn synthesized_manifest_carries_the_boolean_bundled_dependencies_form() {
     let mut lockfile = empty_lockfile();
     lockfile.packages = Some(HashMap::from([(key.clone(), metadata)]));
 
-    let result = synthesize_reused_result(&lockfile, &key, "pkg-bundling-everything")
-        .expect("registry dep is reusable");
+    let result = synthesize_reused_result(&lockfile, &key).expect("registry dep is reusable");
     let manifest = result.package.manifest.expect("synthesized manifest");
     assert_eq!(manifest.get("bundledDependencies"), Some(&serde_json::Value::Bool(true)));
 }
@@ -475,8 +470,7 @@ fn synthesized_manifest_keeps_the_scalar_libc_form() {
     let mut lockfile = empty_lockfile();
     lockfile.packages = Some(HashMap::from([(key.clone(), metadata)]));
 
-    let result = synthesize_reused_result(&lockfile, &key, "pkg-with-scalar-libc")
-        .expect("registry dep is reusable");
+    let result = synthesize_reused_result(&lockfile, &key).expect("registry dep is reusable");
     let manifest = result.package.manifest.expect("synthesized manifest");
     assert_eq!(manifest.get("libc"), Some(&serde_json::Value::String("musl".to_string())));
 }
@@ -495,7 +489,7 @@ fn does_not_reuse_directory_resolutions() {
     let mut lockfile = empty_lockfile();
     lockfile.packages = Some(HashMap::from([(key.clone(), metadata)]));
 
-    assert!(synthesize_reused_result(&lockfile, &key, "pkg-from-tarball").is_none());
+    assert!(synthesize_reused_result(&lockfile, &key).is_none());
 }
 
 #[test]
@@ -514,8 +508,8 @@ fn synthesizes_a_git_resolution_with_the_locked_commit_and_manifest_version() {
     let mut lockfile = empty_lockfile();
     lockfile.packages = Some(HashMap::from([(key.clone(), metadata.clone())]));
 
-    let result = synthesize_reused_result(&lockfile, &key, "git-pkg")
-        .expect("locked git dependency is reusable");
+    let result =
+        synthesize_reused_result(&lockfile, &key).expect("locked git dependency is reusable");
     assert_eq!(result.id.as_str(), key.to_string());
     assert_eq!(result.package.name_ver, None);
     assert_eq!(result.resolution, metadata.resolution);
@@ -529,7 +523,7 @@ fn synthesizes_a_git_resolution_with_the_locked_commit_and_manifest_version() {
 fn does_not_reuse_a_package_absent_from_the_packages_map() {
     let key: PkgNameVerPeer = "react@18.2.0".parse().expect("parse key");
     let lockfile = empty_lockfile();
-    assert!(synthesize_reused_result(&lockfile, &key, "react").is_none());
+    assert!(synthesize_reused_result(&lockfile, &key).is_none());
 }
 
 #[test]
@@ -538,7 +532,7 @@ fn does_not_reuse_a_non_semver_version_slot() {
         "pkg@https://example.test/pkg.tgz".parse().expect("parse url-keyed entry");
     let mut lockfile = empty_lockfile();
     lockfile.packages = Some(HashMap::from([(key.clone(), registry_metadata())]));
-    assert!(synthesize_reused_result(&lockfile, &key, "pkg").is_none());
+    assert!(synthesize_reused_result(&lockfile, &key).is_none());
 }
 
 fn default_registry() -> HashMap<String, String> {
@@ -1173,6 +1167,26 @@ fn npm_alias_reuses_only_the_named_package_from_the_routed_registry() {
         assert_eq!(
             super::locked_child_admits(&alias, &key.parse().unwrap(), specifier, &registries),
             expected,
+        );
+    }
+}
+
+#[test]
+fn npm_range_without_a_name_reuses_the_alias_package() {
+    let registries = registry_context(HashMap::from([(
+        "default".to_string(),
+        "https://registry.example/".to_string(),
+    )]));
+    let alias: PkgName = "myfoo".parse().unwrap();
+    for (key, specifier, expected) in [
+        ("myfoo@1.2.0", "npm:^1.0.0", Some(true)),
+        ("myfoo@1.2.0", "npm:^2.0.0", Some(false)),
+        ("other@1.2.0", "npm:^1.0.0", Some(false)),
+    ] {
+        assert_eq!(
+            super::locked_child_admits(&alias, &key.parse().unwrap(), specifier, &registries),
+            expected,
+            "{key} {specifier}",
         );
     }
 }

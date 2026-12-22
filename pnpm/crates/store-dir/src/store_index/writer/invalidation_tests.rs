@@ -19,7 +19,6 @@ use crate::{
 use std::{
     collections::HashMap,
     path::Path,
-    sync::atomic::AtomicBool,
     time::Duration,
 };
 use tempfile::{
@@ -236,10 +235,9 @@ fn apply_invalidation(
 #[test]
 fn symlink_upload_reports_closed_writer() {
     let (_root, package, store_dir, _index) = fixture();
-    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-    drop(rx);
-    let writer =
-        StoreIndexWriter { tx, disabled: false, warn_on_send_failure: AtomicBool::new(true) };
+    let (sender, receiver) = super::queue::channel(super::queue::QueueLimits::DEFAULT);
+    drop(receiver);
+    let writer = StoreIndexWriter::from_sender(sender);
     assert_unavailable_writer(&store_dir, package.path(), &writer);
 }
 
@@ -256,10 +254,13 @@ async fn symlink_upload_reports_disabled_writer_without_waiting_for_its_task() {
 fn symlink_upload_reports_lost_invalidation_response() {
     let (_root, package, store_dir, _index) = fixture();
     for with_diff in [false, true] {
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        let writer =
-            StoreIndexWriter { tx, disabled: false, warn_on_send_failure: AtomicBool::new(true) };
-        let task = std::thread::spawn(move || drop(rx.blocking_recv().unwrap()));
+        let (sender, receiver) = super::queue::channel(super::queue::QueueLimits::DEFAULT);
+        let writer = StoreIndexWriter::from_sender(sender);
+        let task = std::thread::spawn(move || {
+            let mut batch = Vec::new();
+            receiver.recv_batch_blocking(&mut batch, 1);
+            drop(batch);
+        });
         let result = if with_diff {
             upload_with_diff(&store_dir, package.path(), KEY, CACHE_KEY, &writer).map(|_| ())
         } else {
@@ -287,12 +288,12 @@ fn run_upload(
     package: &Path,
     with_diff: bool,
 ) -> (Result<(), UploadError>, StoreIndex) {
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-    let writer =
-        StoreIndexWriter { tx, disabled: false, warn_on_send_failure: AtomicBool::new(true) };
+    let (sender, receiver) = super::queue::channel(super::queue::QueueLimits::DEFAULT);
+    let writer = StoreIndexWriter::from_sender(sender);
     let task = std::thread::spawn(move || {
-        while let Some(message) = rx.blocking_recv() {
-            flush_batch(&mut index, &mut vec![message], super::WriteErrorPolicy::Continue).unwrap();
+        let mut batch = Vec::new();
+        while receiver.recv_batch_blocking(&mut batch, 1) {
+            flush_batch(&mut index, &mut batch, super::WriteErrorPolicy::Continue).unwrap();
         }
         index
     });

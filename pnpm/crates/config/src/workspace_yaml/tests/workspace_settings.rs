@@ -11,6 +11,7 @@ use super::{
     WorkspaceSettings,
     assert_eq,
 };
+use pnpm_patching_config::UnusedPatchPolicy;
 
 /// `scope` is a valid key in the global `config.yaml` (pnpm's
 /// `isConfigFileKey` accepts it), so it must survive the workspace-only
@@ -183,6 +184,43 @@ fn a_config_dependency_entry_error_names_the_entry() {
         crate::LoadWorkspaceYamlError::RegistryEnvNotExpanded { file, .. }
             if file == &path.display().to_string()
     ));
+}
+
+#[test]
+fn a_config_dependency_package_entry_scopes_its_patch_policy_to_its_patches() {
+    let path = Path::new("/store/config-dep/pnpm-config.yaml");
+    let text = "patchedDependencies:\n  unused: ignore\n  rules:\n    a@1.0.0: a.patch\n    b@1.0.0: {path: b.patch, unused: error}\n";
+    let entry =
+        WorkspaceSettings::read_config_dependency_package_entry::<EnvWithWorkHost>(text, path)
+            .expect("read the entry");
+    assert_eq!(entry.allow_unused_patches, None);
+    assert_eq!(entry.unused_patch_policy, None);
+    let policies = entry.unused_patch_policies.expect("per-patch policies");
+    assert_eq!(policies.get("a@1.0.0"), Some(&UnusedPatchPolicy::Ignore));
+    assert_eq!(policies.get("b@1.0.0"), Some(&UnusedPatchPolicy::Error));
+
+    let workspace = WorkspaceSettings::read_config_dependency_entry::<EnvWithWorkHost>(text, path)
+        .expect("read the entry");
+    assert_eq!(workspace.allow_unused_patches, Some(true));
+}
+
+#[test]
+fn a_config_dependency_entry_keeps_only_an_empty_skills_dirs() {
+    let path = Path::new("/store/config-dep/pnpm-config.yaml");
+    let read = |text| {
+        WorkspaceSettings::read_config_dependency_entry::<EnvWithWorkHost>(text, path)
+            .expect("read the entry")
+            .skills
+    };
+    assert_eq!(read("skills:\n  dirs:\n    - .claude/skills\n"), None);
+    assert_eq!(
+        read("skills:\n  dirs: []\n"),
+        Some(crate::SkillsSettings { dirs: Some(Vec::new()), gitignore: None }),
+    );
+    assert_eq!(
+        read("skills:\n  dirs:\n    - .claude/skills\n  gitignore: false\n"),
+        Some(crate::SkillsSettings { dirs: None, gitignore: Some(false) }),
+    );
 }
 
 struct EnvWithWorkHost;
@@ -1148,7 +1186,10 @@ fn nested_package_maps_override_flat_policy_settings() {
     ).unwrap();
     let mut config = Config::default();
     settings.apply_to(&mut config, Path::new("."));
-    assert!(!config.warn_unused_permissions);
+    assert_eq!(
+        config.unused_permissions_policy,
+        pnpm_workspace::map_settings::UnusedPermissionsPolicy::Ignore,
+    );
     assert!(config.warn_unused_overrides);
     assert!(!config.catalog_prune);
     assert!(config.allow_skills.contains_key("example"));
@@ -1189,7 +1230,10 @@ fn flat_permission_warning_option_is_unknown() {
     let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
     let mut config = Config::default();
     settings.apply_to(&mut config, Path::new("."));
-    assert!(config.warn_unused_permissions);
+    assert_eq!(
+        config.unused_permissions_policy,
+        pnpm_workspace::map_settings::UnusedPermissionsPolicy::Warn,
+    );
     assert!(!crate::known_settings::is_known_setting_key("warnUnusedPermissions"));
 }
 

@@ -182,6 +182,31 @@ fn dual_source_match_bumps_weight() {
 }
 
 #[test]
+fn exact_version_with_build_metadata_keys_the_published_version() {
+    let mut snapshots = HashMap::new();
+    snapshots.insert(PackageKey::from_str("foo@1.0.0").unwrap(), SnapshotEntry::default());
+    let (_tmp, manifest) = fake_manifest(serde_json::json!({
+        "name": "root",
+        "version": "0.0.0",
+        "dependencies": { "foo": "1.0.0+build", "bar": "2.0.0+r1" },
+    }));
+
+    let preferred = get_preferred_versions_from_lockfile_and_manifests(
+        Some(&snapshots),
+        DirectSpecs::without_catalogs(&[&manifest]),
+    );
+
+    let foo = preferred.get("foo").unwrap();
+    assert_eq!(foo.len(), 1);
+    let foo_entry = foo.get("1.0.0").unwrap();
+    assert_eq!(selector_type_of(foo_entry), VersionSelectorType::Version);
+    assert_eq!(weight_of(foo_entry), DIRECT_DEP_SELECTOR_WEIGHT + EXISTING_VERSION_SELECTOR_WEIGHT);
+
+    let bar = preferred.get("bar").unwrap();
+    assert_eq!(bar.keys().collect::<Vec<_>>(), ["2.0.0"]);
+}
+
+#[test]
 fn excluded_lockfile_pins_keep_preferences_from_every_manifest() {
     let mut snapshots = HashMap::new();
     snapshots.insert(PackageKey::from_str("foo@1.0.0").unwrap(), SnapshotEntry::default());

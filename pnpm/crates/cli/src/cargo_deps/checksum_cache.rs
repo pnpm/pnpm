@@ -35,7 +35,7 @@ impl ChecksumCache<'_> {
             return Ok(());
         }
         let info = add_cargo_checksum(self.store_dir, cas_paths, Some(package_checksum))?;
-        self.writer.queue(
+        self.writer.queue_blocking(
             key,
             PackageFilesIndex {
                 algo: "sha512".to_string(),
