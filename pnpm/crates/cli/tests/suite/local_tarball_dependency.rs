@@ -410,6 +410,82 @@ fn frozen_install_force_ignoring_platform_verifies_tarballs_in_unsupported_optio
     assert!(stderr.contains("ERR_PNPM_TARBALL_READ_LOCAL_TARBALL"), "{stderr}");
 }
 
+/// Install a project that requires a local tarball whose `engines.node` no
+/// Node.js version satisfies, and run a frozen install with `args`.
+fn frozen_install_of_a_required_tarball_no_node_satisfies(args: &[&str]) -> std::process::Output {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+
+    fs::write(
+        workspace.join("pkg-from-tarball-1.0.0.tgz"),
+        tarball_entries(&[
+            (
+                "package/package.json",
+                br#"{"name":"pkg-from-tarball","version":"1.0.0","engines":{"node":"<1"}}"#,
+            ),
+            ("package/index.js", b"module.exports = 'first'\n"),
+        ]),
+    )
+    .expect("write tarball");
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({
+            "name": "root",
+            "version": "1.0.0",
+            "dependencies": { "pkg-from-tarball": "file:./pkg-from-tarball-1.0.0.tgz" },
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+
+    let output = Command::cargo_bin("pnpm")
+        .expect("find the pnpm binary")
+        .with_current_dir(&workspace)
+        .with_args(args)
+        .output()
+        .expect("run frozen install");
+    drop((root, mock_instance));
+    output
+}
+
+/// `--force` lifts `engineStrict`, so a required local tarball whose
+/// `engines` the host does not satisfy does not fail a frozen install.
+#[test]
+fn frozen_install_force_lifts_engine_strict_for_a_required_tarball() {
+    let output = frozen_install_of_a_required_tarball_no_node_satisfies(&[
+        "install",
+        "--frozen-lockfile",
+        "--force",
+        "--engine-strict",
+    ]);
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+}
+
+/// Without `--force`, `engineStrict` fails a frozen install on a required
+/// local tarball whose `engines` the host does not satisfy.
+#[test]
+fn frozen_install_engine_strict_rejects_a_required_tarball_no_node_satisfies() {
+    let output = frozen_install_of_a_required_tarball_no_node_satisfies(&[
+        "install",
+        "--frozen-lockfile",
+        "--engine-strict",
+    ]);
+    assert!(!output.status.success(), "engineStrict must reject the tarball");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("ERR_PNPM_UNSUPPORTED_ENGINE"), "{stderr}");
+}
+
 #[test]
 fn frozen_install_skips_deleted_tarballs_in_lockfile_only_mode() {
     check_frozen_transitive_tarball("lockfile-only");

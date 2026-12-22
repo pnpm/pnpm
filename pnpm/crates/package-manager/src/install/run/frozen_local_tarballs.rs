@@ -22,7 +22,7 @@ async fn detect_host(
         };
     pnpm_deps_restorer::materialization_plan::detect_installability_host(
         needs_check,
-        settled.install.context.config.engine_strict,
+        settled.install.context.config.effective_engine_strict(),
         settled.mode.effective_node_version.clone(),
         settled.owned.projects.supported_architectures.as_ref(),
     )
