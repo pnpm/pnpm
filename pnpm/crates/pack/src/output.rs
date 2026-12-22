@@ -273,9 +273,9 @@ pub(super) fn output_could_be_packed(
         })
 }
 
-/// The directory entries that are the existing output at `dest`: its exact
-/// name when the directory has one, otherwise every name the filesystem may
-/// resolve `dest` to that is the same file.
+/// The directory entries that are the existing output at `dest`: every name
+/// matching `dest` that is the same file, whichever of them the filesystem
+/// resolves `dest` to.
 pub(super) fn existing_output_entries(dest: &Path) -> Result<Vec<PathBuf>, PackError> {
     let read_error = |path: &Path| {
         let path = path.display().to_string();
@@ -299,9 +299,6 @@ pub(super) fn existing_output_entries(dest: &Path) -> Result<Vec<PathBuf>, PackE
     for entry in std::fs::read_dir(&directory).map_err(read_error(&directory))? {
         let entry = entry.map_err(read_error(&directory))?;
         let name = entry.file_name();
-        if name == filename {
-            return Ok(vec![entry.path()]);
-        }
         if output_name.matches(&name) {
             alternates.push(entry.path());
         }

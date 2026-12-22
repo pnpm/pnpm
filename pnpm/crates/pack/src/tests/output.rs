@@ -71,6 +71,29 @@ fn output_name_matches_across_case_and_normalization() {
 }
 
 #[test]
+fn repacking_excludes_hard_links_to_the_output_under_another_case() {
+    let (dir, mut opts) = fixture(&json!({
+        "name": "pkg", "version": "1.2.3", "files": ["archive.tgz", "ARCHIVE.tgz"]
+    }));
+    touch(dir.path(), "archive.tgz", "existing archive");
+    match std::fs::hard_link(dir.path().join("archive.tgz"), dir.path().join("ARCHIVE.tgz")) {
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        linked => linked.unwrap(),
+    }
+    opts.output.out = Some("archive.tgz".to_owned());
+    for dry_run in [true, false] {
+        opts.output.dry_run = dry_run;
+        let packed = api::<SilentReporter, Host>(&opts).unwrap();
+        dbg!(dry_run, &packed.contents);
+        assert!(
+            !packed.contents
+                .iter()
+                .any(|name| name.eq_ignore_ascii_case("archive.tgz")),
+        );
+    }
+}
+
+#[test]
 fn pack_output_uses_the_filesystem_normalization_rules() {
     let composed = "café.tgz";
     let decomposed = "cafe\u{301}.tgz";
