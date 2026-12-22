@@ -4,6 +4,10 @@
 //! protocol, `link:` vs `file:`) and builds the [`LocalPackageSpec`]
 //! the resolver consumes.
 
+#[cfg(not(target_family = "wasm"))]
+use home::home_dir;
+#[cfg(target_family = "wasm")]
+use pnpm_fs::home_dir;
 use std::path::{
     Path,
     PathBuf,
@@ -327,7 +331,7 @@ pub fn recorded_local_path(recorded: &str, base_dir: &Path) -> PathBuf {
 /// normalized.
 fn resolve_normalized_spec(spec: &str, project_dir: &Path) -> PathBuf {
     match strip_tilde_prefix(spec) {
-        Some(rest) => resolve_path(&home::home_dir().unwrap_or_default(), rest),
+        Some(rest) => resolve_path(&home_dir().unwrap_or_default(), rest),
         None => resolve_path(project_dir, spec),
     }
 }
