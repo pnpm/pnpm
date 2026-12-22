@@ -9,7 +9,10 @@ use super::{
     TrustHistory,
     TrustHistoryProjection,
 };
-use crate::trust_checks::get_policy_trust_evidence;
+use crate::{
+    lookup_context::ProjectedTrust,
+    trust_checks::get_policy_trust_evidence,
+};
 
 /// Project a packument to what [`fail_if_trust_downgraded`] reads from it.
 ///
@@ -19,9 +22,18 @@ use crate::trust_checks::get_policy_trust_evidence;
 /// [`fail_if_trust_downgraded`]: crate::trust_checks::fail_if_trust_downgraded
 pub(super) fn project_trust_meta(meta: &Package) -> TrustHistoryProjection {
     let time = meta.time.as_deref().map(project_publish_times);
-    let evidence = meta.versions
+    let mut decoded: HashMap<&String, Option<TrustEvidence>> = meta.versions
         .iter_policy_fields()
-        .map(|(version, fields)| (version.clone(), get_policy_trust_evidence(&fields)))
+        .map(|(version, fields)| (version, get_policy_trust_evidence(&fields)))
+        .collect();
+    let evidence = meta.versions
+        .keys()
+        .map(|version| {
+            let trust = decoded
+                .remove(version)
+                .map_or(ProjectedTrust::Undecodable, ProjectedTrust::Decoded);
+            (version.clone(), trust)
+        })
         .collect();
     TrustHistoryProjection { name: meta.name.clone(), time, evidence }
 }
@@ -50,7 +62,10 @@ impl TrustHistory for TrustHistoryProjection {
         let index = self.evidence
             .binary_search_by(|(candidate, _)| candidate.as_str().cmp(version))
             .ok()?;
-        Some(self.evidence[index].1)
+        match self.evidence[index].1 {
+            ProjectedTrust::Decoded(evidence) => Some(evidence),
+            ProjectedTrust::Undecodable => None,
+        }
     }
 
     fn prior_evidence(&self, version: &str) -> Option<Option<TrustEvidence>> {

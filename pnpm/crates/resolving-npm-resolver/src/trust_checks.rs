@@ -29,6 +29,7 @@ use pnpm_version_policy::PackageVersionPolicy;
 
 use crate::pick_package::{
     SkippedTimeCheck,
+    UndatedSubject,
     warn_missing_time_once,
 };
 
@@ -176,8 +177,8 @@ pub fn fail_if_trust_downgraded(
         return Ok(());
     }
 
-    if !meta.has_publish_times() || lists_undated(meta, version) {
-        return missing_trust_time(meta, opts);
+    if lists_undated(meta, version) {
+        return missing_trust_time(meta, version, opts);
     }
 
     let version_date = trust_version_date(meta, version)?;
@@ -203,20 +204,32 @@ pub fn fail_if_trust_downgraded(
     let current_rank = current.map_or(0u8, trust_rank);
     let strongest_prior =
         detect_strongest_trust_evidence_before(meta, (version, version_date), exclude_prerelease)?;
-    if let Some(strongest_prior) = strongest_prior
-        && current_rank < trust_rank(strongest_prior)
+    fail_if_weaker(meta, version.to_string(), current, strongest_prior)?;
+    if let Some(undated) =
+        undated_version_outranks(meta, (version, current_rank), exclude_prerelease)?
     {
-        return Err(TrustViolation::TrustDowngrade {
-            name: meta.package_name().to_string(),
-            version: version.to_string(),
-            past_pretty: pretty_print_trust_evidence(Some(strongest_prior)),
-            current_pretty: pretty_print_trust_evidence(current),
-        });
-    }
-    if undated_version_outranks(meta, (version, current_rank), exclude_prerelease)? {
-        return missing_trust_time(meta, opts);
+        return missing_trust_time(meta, undated, opts);
     }
     Ok(())
+}
+
+/// Reject `current` evidence of `version` that ranks below `strongest_prior`.
+fn fail_if_weaker(
+    meta: &impl TrustHistory,
+    version: String,
+    current: Option<TrustEvidence>,
+    strongest_prior: Option<TrustEvidence>,
+) -> Result<(), TrustViolation> {
+    let Some(strongest_prior) = strongest_prior else { return Ok(()) };
+    if current.map_or(0, trust_rank) >= trust_rank(strongest_prior) {
+        return Ok(());
+    }
+    Err(TrustViolation::TrustDowngrade {
+        name: meta.package_name().to_string(),
+        version,
+        past_pretty: pretty_print_trust_evidence(Some(strongest_prior)),
+        current_pretty: pretty_print_trust_evidence(current),
+    })
 }
 
 fn minutes_since_publish(now: Timestamp, published: Timestamp) -> u64 {
@@ -301,15 +314,15 @@ fn detect_strongest_trust_evidence_before(
     Ok(best)
 }
 
-/// Whether a listed version the history does not date carries stronger
+/// A listed version the history does not date that carries stronger
 /// evidence than `current`. Without a date the history walk cannot tell
 /// whether it came first, so the downgrade decision falls to the
 /// missing-time policy.
-fn undated_version_outranks(
-    meta: &impl TrustHistory,
+fn undated_version_outranks<'meta>(
+    meta: &'meta impl TrustHistory,
     (current, current_rank): (&str, u8),
     exclude_prerelease: bool,
-) -> Result<bool, TrustViolation> {
+) -> Result<Option<&'meta str>, TrustViolation> {
     let undated = meta
         .versions()
         .filter(|version| {
@@ -319,10 +332,10 @@ fn undated_version_outranks(
         });
     for version in undated {
         if decodable_prior_evidence(meta, version)?.map_or(0, trust_rank) > current_rank {
-            return Ok(true);
+            return Ok(Some(version));
         }
     }
-    Ok(false)
+    Ok(None)
 }
 
 /// The trust evidence of an earlier version. Fails closed when its trust
@@ -467,14 +480,21 @@ fn lists_undated(meta: &impl TrustHistory, version: &str) -> bool {
     meta.published_at(version).is_none_or(str::is_empty) && meta.version_evidence(version).is_some()
 }
 
+/// Apply the missing-time policy to a check that `undated_version` leaves
+/// undecided.
 fn missing_trust_time(
     meta: &impl TrustHistory,
+    undated_version: &str,
     opts: &TrustCheckOptions<'_>,
 ) -> Result<(), TrustViolation> {
     let name = meta.package_name();
     if opts.ignore_missing_time_field {
         if let Some(warn) = opts.warn {
-            warn_missing_time_once(name, SkippedTimeCheck::TrustPolicy, warn);
+            let subject = UndatedSubject {
+                pkg_name: name,
+                version: meta.has_publish_times().then_some(undated_version),
+            };
+            warn_missing_time_once(subject, SkippedTimeCheck::TrustPolicy, warn);
         }
         return Ok(());
     }

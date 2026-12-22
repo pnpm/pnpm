@@ -127,6 +127,7 @@ use crate::{
     pick_package::{
         PackageMetaCache,
         SkippedTimeCheck,
+        UndatedSubject,
         warn_missing_time_once,
     },
     registry_url::to_registry_url,

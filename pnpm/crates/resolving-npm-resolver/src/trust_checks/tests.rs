@@ -517,6 +517,16 @@ mod ignore_missing_time_field {
         assert!(reason.contains("missing time for version 2.0.0"), "got reason: {reason}");
     }
 
+    /// The opt-in covers a registry that cannot date its releases, not a
+    /// version it does not list.
+    #[test]
+    fn still_fails_without_a_time_map_when_the_version_is_not_listed() {
+        let opts = TrustCheckOptions { ignore_missing_time_field: true, ..Default::default() };
+        let err = fail_if_trust_downgraded(&time_free_package(), "3.0.0", &opts)
+            .expect_err("an unlisted version fails closed");
+        assert!(matches!(err, TrustViolation::TrustCheckFailed { .. }), "got {err:?}");
+    }
+
     /// An undated version with stronger evidence may have come first, so
     /// the check cannot rule out a downgrade.
     fn undated_provenance_package() -> Package {

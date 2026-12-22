@@ -158,7 +158,7 @@ async fn picking_an_undated_version_warns_under_the_opt_in() {
     assert_eq!(
         warnings_about(name),
         vec![format!(
-            r#"The metadata of {name} is missing the "time" field; skipping the minimumReleaseAge check for this package."#
+            "The metadata of {name} has no publish time for version 1.1.0; skipping the minimumReleaseAge check."
         )],
     );
 }

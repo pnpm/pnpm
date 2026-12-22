@@ -10,6 +10,7 @@ use super::{
     RegistryPackageSpecType,
     SkippedTimeCheck,
     Timestamp,
+    UndatedSubject,
     UndatedVersions,
     VersionSelectors,
     filter_pkg_metadata_versions,
@@ -131,8 +132,9 @@ pub(super) fn pick_matching_version_final(
         Err(PickPackageFromMetaError::MissingTime { pkg_name })
             if picker_opts.missing_time.ignore =>
         {
+            let subject = UndatedSubject { pkg_name: &pkg_name, version: None };
             warn_missing_time_once(
-                &pkg_name,
+                subject,
                 SkippedTimeCheck::MinimumReleaseAge,
                 picker_opts.missing_time.warn,
             );
@@ -170,19 +172,20 @@ fn pick_admitting_undated_versions(
     let picked = pick_matching_version_fast(&admitting, spec, meta)?;
     let picked_undated = picked
         .as_ref()
-        .is_some_and(|manifest| {
-            let version = manifest.version.to_string();
-            meta.is_undated(&version)
+        .map(|manifest| manifest.version.to_string())
+        .filter(|version| {
+            meta.is_undated(version)
                 && !picker_opts.published_by_exclude.is_some_and(|policy| {
-                    policy.matches_version(&meta.name, &version)
+                    policy.matches_version(&meta.name, version)
                 })
         });
-    if picked_undated {
+    if let Some(version) = picked_undated {
         if !picker_opts.missing_time.ignore {
             return Err(PickPackageFromMetaError::MissingTime { pkg_name });
         }
+        let subject = UndatedSubject { pkg_name: &pkg_name, version: Some(&version) };
         warn_missing_time_once(
-            &pkg_name,
+            subject,
             SkippedTimeCheck::MinimumReleaseAge,
             picker_opts.missing_time.warn,
         );

@@ -94,3 +94,33 @@ fn can_trust_past_check_rejects_a_record_without_partial_publish_times() {
 
     assert!(!verifier.can_trust_past_check(&cached));
 }
+
+/// The verifier's trust history keeps a version whose trust fields do not
+/// decode, so the check fails closed on it as it does on the full packument.
+#[test]
+fn trust_projection_fails_closed_on_an_undated_undecodable_version() {
+    let body = serde_json::json!({
+        "name": "acme",
+        "dist-tags": {},
+        "time": { "1.1.0": "2025-02-01T00:00:00.000Z" },
+        "versions": {
+            "1.0.0": { "dist": "not-an-object" },
+            "1.1.0": {
+                "name": "acme",
+                "version": "1.1.0",
+                "dist": { "integrity": FAKE_INTEGRITY, "tarball": "https://registry/acme-1.1.0.tgz" },
+            },
+        },
+    });
+    let meta: pnpm_registry::Package = serde_json::from_value(body).expect("deserialize");
+    let projection =
+        crate::create_npm_resolution_verifier::metadata_projection::project_trust_meta(&meta);
+
+    let result =
+        crate::fail_if_trust_downgraded(&projection, "1.1.0", &crate::TrustCheckOptions::default());
+
+    assert!(
+        matches!(result, Err(crate::TrustViolation::TrustCheckFailed { .. })),
+        "got {result:?}",
+    );
+}

@@ -77,7 +77,7 @@ pub(crate) enum SkippedTimeCheck {
     TrustPolicy,
 }
 
-/// Bounded set of `(package name, skipped check)` pairs we've already
+/// Bounded set of `(package name, version, skipped check)` keys we've already
 /// warned about for the missing-`time` field. Capped at 1024 entries to
 /// keep long-lived processes (daemons, store servers) from leaking
 /// memory through it.
@@ -91,17 +91,28 @@ pub(crate) enum SkippedTimeCheck {
 /// ordered eviction via `shift_remove_index(0)`.
 pub(super) const MAX_WARNED_MISSING_TIME: usize = 1024;
 
-pub(super) static WARNED_MISSING_TIME: std::sync::LazyLock<
-    Mutex<indexmap::IndexSet<(String, SkippedTimeCheck)>>,
-> = std::sync::LazyLock::new(|| Mutex::new(indexmap::IndexSet::new()));
+pub(super) static WARNED_MISSING_TIME: std::sync::LazyLock<Mutex<indexmap::IndexSet<WarnedKey>>> =
+    std::sync::LazyLock::new(|| Mutex::new(indexmap::IndexSet::new()));
+
+/// Package name, undated version, and skipped check.
+type WarnedKey = (String, Option<String>, SkippedTimeCheck);
+
+/// What a missing-time warning is about.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct UndatedSubject<'a> {
+    pub(crate) pkg_name: &'a str,
+    /// The undated version, or `None` when the registry sent no `time` field.
+    pub(crate) version: Option<&'a str>,
+}
 
 pub(crate) fn warn_missing_time_once(
-    pkg_name: &str,
+    subject: UndatedSubject<'_>,
     skipped_check: SkippedTimeCheck,
     warn: fn(&str),
 ) {
+    let UndatedSubject { pkg_name, version } = subject;
     let mut warned = WARNED_MISSING_TIME.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let key = (pkg_name.to_string(), skipped_check);
+    let key = (pkg_name.to_string(), version.map(str::to_string), skipped_check);
     if warned.contains(&key) {
         return;
     }
@@ -111,9 +122,15 @@ pub(crate) fn warn_missing_time_once(
         warned.shift_remove_index(0);
     }
     warned.insert(key);
-    warn(&format!(
-        r#"The metadata of {pkg_name} is missing the "time" field; skipping the {skipped_check} check for this package."#,
-    ));
+    let message = match version {
+        Some(version) => format!(
+            "The metadata of {pkg_name} has no publish time for version {version}; skipping the {skipped_check} check.",
+        ),
+        None => format!(
+            r#"The metadata of {pkg_name} is missing the "time" field; skipping the {skipped_check} check for this package."#,
+        ),
+    };
+    warn(&message);
 }
 
 /// Convenience writer: persist `meta` to the on-disk mirror under

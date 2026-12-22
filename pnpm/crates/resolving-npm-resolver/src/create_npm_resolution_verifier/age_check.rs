@@ -7,6 +7,7 @@ use super::{
     ResolutionVerification,
     SkippedTimeCheck,
     Timestamp,
+    UndatedSubject,
     package_key,
     parse_packument_timestamp,
     to_registry_url,
@@ -26,14 +27,15 @@ impl NpmResolutionVerifier {
         version: &str,
     ) -> Option<ResolutionVerification> {
         if self.metadata.ignore_missing_time_field
-                // Already awaited by the lookup above, so this is a cache hit.
-                && matches!(
-                    self.fetch_full_meta_time(registry, name).await,
-                    Ok(time) if time.as_ref().is_none_or(|time| time.undated_versions.contains(version)),
-                )
+            // Already awaited by the lookup above, so this is a cache hit.
+            && let Ok(time) = self.fetch_full_meta_time(registry, name).await
+            && time.as_ref().is_none_or(|time| time.undated_versions.contains(version))
         {
+            let pkg_name = name.to_string();
+            let subject =
+                UndatedSubject { pkg_name: &pkg_name, version: time.is_some().then_some(version) };
             warn_missing_time_once(
-                &name.to_string(),
+                subject,
                 SkippedTimeCheck::MinimumReleaseAge,
                 self.metadata.http_client.warning_handler(),
             );

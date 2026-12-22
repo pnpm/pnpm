@@ -78,9 +78,16 @@ pub(crate) struct TrustHistoryProjection {
     pub name: String,
     /// version → publish timestamp; `None` when the packument has no `time`.
     pub time: Option<PublishedAtTimeMap>,
-    /// Every version whose manifest decodes, sorted by version, with its
-    /// trust evidence.
-    pub evidence: Vec<(String, Option<crate::TrustEvidence>)>,
+    /// Every listed version, sorted by version, with its trust evidence.
+    pub evidence: Vec<(String, ProjectedTrust)>,
+}
+
+/// The trust evidence of one listed version.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum ProjectedTrust {
+    Decoded(Option<crate::TrustEvidence>),
+    /// The trust fields do not decode. The trust check fails closed on it.
+    Undecodable,
 }
 
 #[derive(Debug, Default, Clone)]

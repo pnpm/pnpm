@@ -67,6 +67,7 @@ pub use offline_store::OfflineStoreView;
 
 pub(crate) use mirror_persistence::{
     SkippedTimeCheck,
+    UndatedSubject,
     warn_missing_time_once,
 };
 pub(crate) use release_records::{
