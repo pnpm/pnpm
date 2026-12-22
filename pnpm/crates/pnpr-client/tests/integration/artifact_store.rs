@@ -133,7 +133,7 @@ async fn an_untrusted_or_altered_artifact_is_a_miss() {
     let (request, public_key, _, _blobs) = signed_artifact_fixture();
     store.publish_artifact(&request).await.expect("publish");
 
-    let other_key = super::SigningKey::from_slice(&[9; 32]).expect("another key");
+    let other_key = p256::ecdsa::SigningKey::from_slice(&[9; 32]).expect("another key");
     let other_public_key = p256::PublicKey::from(other_key.verifying_key())
         .to_public_key_der()
         .expect("encode the other key")
@@ -148,10 +148,13 @@ async fn an_untrusted_or_altered_artifact_is_a_miss() {
     let envelope_hash = last_put(&cache);
     let mut altered: pnpm_pnpr_client::SignedArtifactEnvelope =
         serde_json::from_slice(&cache.artifacts()[&envelope_hash]).unwrap();
-    let mut payload: serde_json::Value =
-        serde_json::from_slice(&super::BASE64.decode(&altered.payload).unwrap()).unwrap();
+    let mut payload: serde_json::Value = serde_json::from_slice(
+        &base64::engine::general_purpose::STANDARD.decode(&altered.payload).unwrap(),
+    )
+    .unwrap();
     payload["builderId"] = "attacker".into();
-    altered.payload = super::BASE64.encode(serde_json::to_vec(&payload).unwrap());
+    altered.payload =
+        base64::engine::general_purpose::STANDARD.encode(serde_json::to_vec(&payload).unwrap());
     cache.store(envelope_hash, serde_json::to_vec(&altered).unwrap());
     let tampered = store
         .resolve_artifacts(lookup(&public_key, NEWER_GLIBC))
@@ -226,8 +229,12 @@ fn workspace_task_fixture() -> SignedFixture {
 /// A signed task result whose one output file holds `blob`.
 fn workspace_task_fixture_with(blob: Vec<u8>) -> SignedFixture {
     use p256::pkcs8::EncodePrivateKey as _;
-    let integrity =
-        format!("sha512-{}", super::BASE64.encode(<super::Sha512 as sha2::Digest>::digest(&blob)));
+    let integrity = format!(
+        "sha512-{}",
+        base64::engine::general_purpose::STANDARD.encode(<sha2::Sha512 as sha2::Digest>::digest(
+            &blob
+        )),
+    );
     let payload = pnpm_pnpr_client::ArtifactPayload {
         kind: pnpm_pnpr_client::WORKSPACE_TASK_ARTIFACT_KIND.to_string(),
         subject: ArtifactSubject::workspace_task("packages/app", "build"),

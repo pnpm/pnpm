@@ -3,18 +3,10 @@
 
 use super::{
     AppState,
-    CanonicalPackageName,
-    Ecosystem,
-    Identity,
-    RegistryError,
     RegistrySource,
-    Response,
-    Value,
     addressed_registry,
     caller_scoped_record,
     dist_view,
-    extract_upstream_version_manifest,
-    extract_version_manifest,
     hosted_read_namespace,
     is_osv_vulnerable_packument_version,
     not_found,
@@ -25,7 +17,19 @@ use super::{
     resolve_version_or_tag,
     tar_integrities_of,
 };
-use axum::response::IntoResponse;
+use axum::response::{
+    IntoResponse,
+    Response,
+};
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
+use pnpr_registry::Ecosystem;
+use pnpr_upstream::{
+    extract_upstream_version_manifest,
+    extract_version_manifest,
+};
+use serde_json::Value;
 
 pub(in super::super) async fn serve_version_manifest(
     state: &AppState,

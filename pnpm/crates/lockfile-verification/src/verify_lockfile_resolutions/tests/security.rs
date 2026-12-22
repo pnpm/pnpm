@@ -1,8 +1,3 @@
-use crate::{
-    LocalResolutionPolicy,
-    verify_lockfile_local_resolutions,
-};
-
 use super::{
     CapturingVerifier,
     FetchFails,
@@ -14,7 +9,11 @@ use super::{
     parse,
     verify_lockfile_resolutions,
 };
-use crate::VerifyError;
+use crate::{
+    LocalResolutionPolicy,
+    VerifyError,
+    verify_lockfile_local_resolutions,
+};
 use pnpm_reporter::SilentReporter;
 use pnpm_resolving_resolver_base::ResolutionVerifier;
 use std::sync::{

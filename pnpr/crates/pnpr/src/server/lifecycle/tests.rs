@@ -1,7 +1,5 @@
 use super::{
-    Config,
     StartupGraph,
-    Storage,
     adopt_startup_graph,
     current_routing_of,
     load_startup_auth,
@@ -13,11 +11,15 @@ use super::{
 };
 use object_store::memory::InMemory;
 use pnpr_auth::TokenBackend;
-use pnpr_config::HostedStoreConfig;
+use pnpr_config::{
+    Config,
+    HostedStoreConfig,
+};
 use pnpr_package_name::{
     CanonicalPackageName,
     Ecosystem,
 };
+use pnpr_storage::Storage;
 use std::{
     fs::{
         File,
@@ -511,8 +513,8 @@ async fn concurrent_ephemeral_cache_claims_admit_only_one_secret() {
     let mut cfg_b = Config::from_default_yaml(tmp.path(), listen, None);
     cfg_b.storage.cache_dir = cache_dir;
 
-    let claim_a = super::claim_ephemeral_cache_dir(&cfg_a);
-    let claim_b = super::claim_ephemeral_cache_dir(&cfg_b);
+    let claim_a = super::cache_claim::claim_ephemeral_cache_dir(&cfg_a);
+    let claim_b = super::cache_claim::claim_ephemeral_cache_dir(&cfg_b);
     let (res_a, res_b) = tokio::join!(claim_a, claim_b);
     assert_eq!(
         usize::from(res_a.is_ok()) + usize::from(res_b.is_ok()),
@@ -611,8 +613,8 @@ async fn concurrent_same_config_ephemeral_claims_both_succeed() {
     let mut cfg = Config::from_default_yaml(tmp.path(), listen, None);
     cfg.storage.cache_dir = cache_dir;
 
-    let claim_a = super::claim_ephemeral_cache_dir(&cfg);
-    let claim_b = super::claim_ephemeral_cache_dir(&cfg);
+    let claim_a = super::cache_claim::claim_ephemeral_cache_dir(&cfg);
+    let claim_b = super::cache_claim::claim_ephemeral_cache_dir(&cfg);
     let (res_a, res_b) = tokio::join!(claim_a, claim_b);
     res_a.unwrap();
     res_b.unwrap();
@@ -627,8 +629,8 @@ async fn concurrent_same_config_claims_reject_dirty_cache_and_prepare_validates_
     let mut cfg = Config::from_default_yaml(tmp.path(), listen, None);
     cfg.storage.cache_dir = dirty_cache.clone();
 
-    let claim_a = super::claim_ephemeral_cache_dir(&cfg);
-    let claim_b = super::claim_ephemeral_cache_dir(&cfg);
+    let claim_a = super::cache_claim::claim_ephemeral_cache_dir(&cfg);
+    let claim_b = super::cache_claim::claim_ephemeral_cache_dir(&cfg);
     let (res_a, res_b) = tokio::join!(claim_a, claim_b);
     assert!(res_a.is_err(), "first claimant must reject pre-existing cache entries");
     assert!(res_b.is_err(), "second claimant must not accept a pending marker on dirty cache");
@@ -687,7 +689,9 @@ async fn serving_startup_defers_pending_claim_while_rejecting_dirty_or_oversized
     let fingerprint = pnpr_config::cache_secret_fingerprint(&cfg.cache_secret);
     let claim_cfg = cfg.clone();
     let claim_task =
-        tokio::spawn(async move { super::claim_ephemeral_cache_dir(&claim_cfg).await });
+        tokio::spawn(
+            async move { super::cache_claim::claim_ephemeral_cache_dir(&claim_cfg).await },
+        );
     tokio::time::sleep(std::time::Duration::from_millis(25)).await;
     assert!(!claim_task.is_finished(), "claimant must wait while marker is still pending");
     pnpm_fs::OpenDir::open(&cache_dir)
@@ -706,7 +710,7 @@ async fn serving_startup_defers_pending_claim_while_rejecting_dirty_or_oversized
     let mut orphan_cfg = Config::from_default_yaml(tmp.path(), listen, None);
     orphan_cfg.storage.cache_dir = orphan_tmp_cache;
     crate::config_validation::validate_startup_config(&mut orphan_cfg).unwrap();
-    super::claim_ephemeral_cache_dir(&orphan_cfg).await.unwrap();
+    super::cache_claim::claim_ephemeral_cache_dir(&orphan_cfg).await.unwrap();
 
     let dirty_pending_cache = tmp.path().join("dirty-pending-cache");
     std::fs::create_dir_all(dirty_pending_cache.join("~upstreams/npm")).unwrap();
@@ -729,7 +733,7 @@ async fn serving_startup_defers_pending_claim_while_rejecting_dirty_or_oversized
     let mut oversized_cfg = Config::from_default_yaml(tmp.path(), listen, None);
     oversized_cfg.storage.cache_dir = oversized_cache;
     assert!(crate::config_validation::validate_startup_config(&mut oversized_cfg).is_err());
-    assert!(super::claim_ephemeral_cache_dir(&oversized_cfg).await.is_err());
+    assert!(super::cache_claim::claim_ephemeral_cache_dir(&oversized_cfg).await.is_err());
 }
 
 #[tokio::test(start_paused = true)]

@@ -5,9 +5,9 @@ use super::{
 };
 use crate::{
     ReleaseAge,
-    ReleaseAgeCheck,
     find_outdated_with_runner,
     release_age::{
+        ReleaseAgeCheck,
         TagDateReader,
         TagDates,
     },

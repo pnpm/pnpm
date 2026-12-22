@@ -10,11 +10,11 @@ mod metadata_requests;
 
 use super::{
     CacheValidators,
-    CircuitBreaker,
     FetchOutcome,
     PackumentFetch,
     Upstream,
     abbreviate_packument,
+    circuit_breaker::CircuitBreaker,
     extract_upstream_revision_integrity,
     extract_version_manifest,
     http::UPSTREAM_ERROR_BODY_LIMIT,

@@ -1,24 +1,10 @@
 use super::{
     super::GlobalUpdateMode,
-    CmdShimHost,
-    Config,
-    Context,
     GlobalInstallTarget,
-    GlobalPackageInfo,
     GroupActivation,
     GroupInstall,
-    HashSet,
-    IntoDiagnostic,
-    Path,
-    PathBuf,
-    RangeSpecStyle,
-    Reporter,
-    SupportedArchitectures,
-    acquire_global_bin_lock,
     bin_names_of_other_groups,
-    create_install_dir,
     discard_install_dir_on_error,
-    fs,
     get_actual_bin_names,
     global_approval_store,
     global_group_config,
@@ -26,15 +12,37 @@ use super::{
     links_of_other_groups,
     lockfiles_are_equal,
     missing_file_source_warning,
-    read_direct_dependencies,
-    read_installed_packages,
     run_group_install,
     snapshot_global_package,
     warn_global,
 };
 use crate::cli_args::{
+    global_bin_lock::acquire_global_bin_lock,
     permissions::prompt_approve_install_permissions,
     reporter::EventFilter,
+};
+use miette::{
+    Context,
+    IntoDiagnostic,
+};
+use pnpm_cmd_shim::Host as CmdShimHost;
+use pnpm_config::Config;
+use pnpm_global::{
+    GlobalPackageInfo,
+    create_install_dir,
+    read_direct_dependencies,
+    read_installed_packages,
+};
+use pnpm_package_is_installable::SupportedArchitectures;
+use pnpm_registry::RangeSpecStyle;
+use pnpm_reporter::Reporter;
+use std::{
+    collections::HashSet,
+    fs,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 impl GlobalInstallTarget<'_> {

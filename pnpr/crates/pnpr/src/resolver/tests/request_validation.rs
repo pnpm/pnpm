@@ -6,12 +6,14 @@ use super::{
     reject_unusable_resolve,
 };
 use crate::resolver::{
-    parse_request,
     protocol::{
         CargoResolveRequest,
         PypiResolveRequest,
     },
-    request_validation::reject_local_dependency_specs,
+    request_validation::{
+        parse_request,
+        reject_local_dependency_specs,
+    },
 };
 use axum::http::StatusCode;
 use pnpr_route::RouteContext;

@@ -1,8 +1,8 @@
 use super::{
-    Config,
     patch_allow_builds,
     patch_allow_skills,
 };
+use pnpm_config::Config;
 use pnpm_workspace_manifest_writer::{
     PrunedAllowBuilds,
     PrunedPermissions,

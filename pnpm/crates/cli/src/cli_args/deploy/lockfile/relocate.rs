@@ -1,7 +1,5 @@
 use super::{
     ConvertCtx,
-    Lockfile,
-    PkgName,
     ReferenceLocation,
     ResolveBases,
     convert_package_key,
@@ -15,12 +13,14 @@ use pnpm_diagnostics::miette::{
     IntoDiagnostic,
 };
 use pnpm_lockfile::{
+    Lockfile,
     NamedBindings,
     NextImporter,
     NextImporterDep,
     NextRef,
     NextSnapshotEntry,
     NextSnapshots,
+    PkgName,
     RestoreContext,
     restore_sections,
 };

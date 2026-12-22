@@ -1,6 +1,5 @@
 use super::{
     BasicAuth,
-    EnvVar,
     NoEnv,
     NpmrcAuth,
     RegistryCreds,
@@ -10,6 +9,7 @@ use super::{
 };
 use crate::{
     Config,
+    api::EnvVar,
     workspace_yaml::LoadWorkspaceYamlError,
 };
 use pnpm_network::{

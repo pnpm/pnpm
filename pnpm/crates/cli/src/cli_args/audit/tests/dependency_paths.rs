@@ -1,5 +1,4 @@
 use super::{
-    BTreeMap,
     Include,
     MAX_PATHS_PER_FINDING,
     all_dependencies,
@@ -20,7 +19,10 @@ use pnpm_lockfile::{
     SnapshotEntry,
     SpecifierAndResolution,
 };
-use std::fmt::Write as _;
+use std::{
+    collections::BTreeMap,
+    fmt::Write as _,
+};
 
 #[test]
 fn lockfile_to_audit_request_includes_project_and_env_dependencies() {

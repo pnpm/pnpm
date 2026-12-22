@@ -223,7 +223,7 @@ fn source_date_epoch_records_deterministic_pnpmfile_digests_without_trusting_mti
 
 #[test]
 fn workspace_bin_digests_match_between_implementations_and_ignore_layout() {
-    use super::super::validation::workspace_bins_digest;
+    use crate::install_state::validation::workspace_bins_digest;
     use std::path::PathBuf;
 
     let root = Path::new("/project");

@@ -1,28 +1,34 @@
 use super::{
-    AuthState,
-    Body,
-    Config,
-    Ecosystem,
-    PackagePattern,
-    Registries,
-    Registry,
-    Request,
-    ServiceExt,
-    StatusCode,
-    TempDir,
     body_bytes,
     body_json,
     config_for,
     get,
     gzip,
-    header,
     hosted_publish_request,
     hosted_with_access,
-    router_with_auth,
     sha512_integrity,
     widget_tar,
 };
 use crate::tokens::issue_token;
+use axum::{
+    body::Body,
+    http::{
+        Request,
+        StatusCode,
+        header,
+    },
+};
+use pnpr::{
+    AuthState,
+    Config,
+    Ecosystem,
+    PackagePattern,
+    Registries,
+    Registry,
+    router_with_auth,
+};
+use tempfile::TempDir;
+use tower::ServiceExt;
 
 /// A hosted `acme` registry that declares `tarballs: tar`, behind the
 /// path-less `zstd` router, which serves tars too.

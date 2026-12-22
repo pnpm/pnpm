@@ -30,7 +30,7 @@ pub(super) fn is_single_line_map(
         Some(key) if is_single_line_key(key) => true,
         Some("resolution") => !matches!(
             map.get("type").and_then(serde_json::Value::as_str),
-            Some("variations" | "binary")
+            Some("variations" | "binary"),
         ),
         _ => false,
     }

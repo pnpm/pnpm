@@ -2,18 +2,20 @@ use super::{
     LinkRoots,
     LinkedDependency,
     LinkedLockfileLoader,
-    Lockfile,
-    PackageManifest,
-    Path,
-    PathBuf,
     ProjectManifests,
     manifest_str_field,
     package_manifest_version,
 };
+use pnpm_lockfile::Lockfile;
+use pnpm_package_manifest::PackageManifest;
 use std::{
     borrow::Cow,
     collections::HashMap,
-    path::Component,
+    path::{
+        Component,
+        Path,
+        PathBuf,
+    },
     sync::Arc,
 };
 

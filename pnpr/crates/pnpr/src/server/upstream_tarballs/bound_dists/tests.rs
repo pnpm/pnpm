@@ -1,8 +1,8 @@
 use super::{
     BoundTarballDists,
-    CanonicalPackageName,
     TarballDist,
 };
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::DocumentStamp;
 use std::time::{
     Duration,
@@ -25,7 +25,7 @@ fn dist(version: &str) -> TarballDist {
         route: pnpr_upstream::UpstreamTarballRoute::Archive,
         integrity: ssri::Integrity::from(version.as_bytes()),
         unpacked_size: None,
-        published: crate::server::PublishTime::Unread,
+        published: crate::server::release_age::PublishTime::Unread,
     }
 }
 

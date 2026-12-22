@@ -1,8 +1,8 @@
 use super::{
     LOG_NAMESPACE,
     LogId,
-    Storage,
 };
+use crate::Storage;
 use pnpm_transparency_log::NoteSigner;
 use pnpr_config::{
     DatabaseBackend,

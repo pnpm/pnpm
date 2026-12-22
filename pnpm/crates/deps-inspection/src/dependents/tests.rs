@@ -19,8 +19,8 @@ use super::{
     BuildDependentsOptions,
     DependencyKind,
     DependencySpecifiers,
-    ManifestProjector,
     build_dependents_tree,
+    manifest::ManifestProjector,
 };
 use crate::{
     TreeNodeId,

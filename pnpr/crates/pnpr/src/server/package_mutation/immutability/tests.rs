@@ -1,8 +1,6 @@
-use super::{
-    CanonicalPackageName,
-    RegistryError,
-    enforce_published_version_immutability,
-};
+use super::enforce_published_version_immutability;
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
 use serde_json::json;
 
 #[test]

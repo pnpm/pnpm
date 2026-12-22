@@ -25,7 +25,7 @@ use pnpm_store_dir::{
 use pretty_assertions::assert_eq;
 
 #[cfg(not(target_os = "windows"))]
-use super::SilentReporter;
+use pnpm_reporter::SilentReporter;
 
 /// A successful network download records its
 /// `store_index_key(integrity, pkg_id)` in the supplied

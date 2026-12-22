@@ -1,5 +1,4 @@
 use super::{
-    DepsRequiringBuildSink,
     EngineMode,
     InstallOptions,
     NetworkConfigInput,
@@ -22,6 +21,7 @@ use crate::{
     },
 };
 use pnpm_network::NoProxySetting;
+use pnpm_package_manager::DepsRequiringBuildSink;
 use std::{
     collections::BTreeSet,
     sync::Arc,

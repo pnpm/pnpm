@@ -1,7 +1,5 @@
 use super::{
-    DependencyGroup,
     InstallError,
-    Lockfile,
     RunExecution,
     workspace::InstallScope,
 };
@@ -11,7 +9,11 @@ use pnpm_config_parse_overrides::{
     create_overrides_map_from_parsed,
     parse_overrides_iter,
 };
-use pnpm_lockfile::ProjectSnapshot;
+use pnpm_lockfile::{
+    Lockfile,
+    ProjectSnapshot,
+};
+use pnpm_package_manifest::DependencyGroup;
 
 impl RunExecution<'_> {
     pub(super) fn prepare_missing_importers(

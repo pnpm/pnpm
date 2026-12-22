@@ -7,11 +7,11 @@ use std::{
 };
 use tempfile::tempdir;
 
-fn state(dir: &Path, config: Config) -> crate::State {
+fn state(dir: &Path, config: Config) -> crate::state::State {
     let manifest_path = dir.join("package.json");
     fs::write(&manifest_path, "{}").unwrap();
     let config = Box::leak(Box::new(config));
-    crate::State {
+    crate::state::State {
         tarball_mem_cache: std::sync::Arc::new(pnpm_tarball::MemCache::default()),
         http_client: std::sync::Arc::new(pnpm_network::ThrottledClient::default()),
         config,

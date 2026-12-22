@@ -1,19 +1,8 @@
-use axum::{
-    body::Bytes,
-    response::IntoResponse,
-};
-
 use super::{
     AppState,
-    CanonicalPackageName,
     DistView,
     DocumentSource,
-    HeaderMap,
-    Identity,
     PackumentRead,
-    RegistryError,
-    Response,
-    Upstream,
     authorized_upstream,
     fetch_coalesced_upstream_packument,
     not_found,
@@ -21,6 +10,18 @@ use super::{
     read_cached_upstream_packument,
     upstream_cache_namespace,
 };
+use axum::{
+    body::Bytes,
+    http::HeaderMap,
+    response::{
+        IntoResponse,
+        Response,
+    },
+};
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
+use pnpr_upstream::Upstream;
 
 pub(in crate::server) async fn serve_packument_via_upstream(
     state: &AppState,

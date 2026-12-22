@@ -1,7 +1,6 @@
 use super::{
     BuildModulesError,
     BuildOneSnapshot,
-    PackageKey,
 };
 use crate::build_options::HoistedBinPlans;
 use pnpm_cmd_shim::{
@@ -9,6 +8,7 @@ use pnpm_cmd_shim::{
     Host,
     LinkBinsOptions,
 };
+use pnpm_lockfile::PackageKey;
 use std::{
     collections::{
         HashMap,

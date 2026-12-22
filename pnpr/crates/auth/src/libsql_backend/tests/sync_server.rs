@@ -3,14 +3,16 @@
 
 use super::{
     LibsqlAuth,
-    MaxUsers,
     TokenBackend,
     UpsertOutcome,
     UserBackend,
     UserRemoval,
 };
 use libsql::Builder;
-use pnpr_config::LibsqlSettings;
+use pnpr_config::{
+    LibsqlSettings,
+    MaxUsers,
+};
 use pnpr_libsql::testing::serve_primary;
 use std::{
     net::SocketAddr,

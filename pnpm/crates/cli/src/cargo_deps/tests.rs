@@ -3,19 +3,21 @@ use super::workspace_directory::ensure_workspace_directory_windows;
 #[cfg(unix)]
 use super::{
     CRATES_SOURCE_DIRECTORY,
-    ensure_workspace_directory,
-    link_workspace,
     sources::{
+        link_workspace,
         link_workspace_in,
+        write_cargo_config,
         write_cargo_config_in,
     },
-    write_cargo_config,
+    workspace_directory::ensure_workspace_directory,
 };
 use super::{
-    LockedCrate,
-    add_cargo_checksum,
-    discover_workspace_roots,
-    parse_lockfile,
+    lockfile::{
+        LockedCrate,
+        discover_workspace_roots,
+        parse_lockfile,
+    },
+    materialize::add_cargo_checksum,
     sources::{
         managed_config,
         sources_config,

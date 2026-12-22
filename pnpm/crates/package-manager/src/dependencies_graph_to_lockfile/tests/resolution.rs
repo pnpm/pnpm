@@ -484,9 +484,9 @@ fn tarball_manifest_with_traversal_version_is_not_recorded_in_lockfile() {
     }));
 
     let dep_path = DepPath::from("tar-dep@https://example.com/tar-dep.tgz");
-    let resolve_result = super::ResolveResult {
-        id: super::PkgResolutionId::from("https://example.com/tar-dep.tgz"),
-        resolution: LockfileResolution::Tarball(super::TarballResolution {
+    let resolve_result = pnpm_resolving_resolver_base::ResolveResult {
+        id: pnpm_resolving_resolver_base::PkgResolutionId::from("https://example.com/tar-dep.tgz"),
+        resolution: LockfileResolution::Tarball(pnpm_lockfile::TarballResolution {
             tarball: "https://example.com/tar-dep.tgz".to_string(),
             integrity: None,
             revision: None,

@@ -1,5 +1,4 @@
 use super::{
-    DepsRequiringBuildSink,
     EngineMode,
     NodeApiProject,
     WELL_FORMED_PATCH,
@@ -9,6 +8,7 @@ use super::{
     script_deps_install_options,
     take_deps_requiring_build,
 };
+use pnpm_package_manager::DepsRequiringBuildSink;
 use pnpm_testing_utils_registry::registry::TestRegistry;
 use std::{
     collections::{

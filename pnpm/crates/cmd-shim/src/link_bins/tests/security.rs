@@ -5,11 +5,11 @@ use super::{
 };
 use crate::capabilities::Host;
 #[cfg(unix)]
-use crate::shim::generate_sh_shim;
-#[cfg(unix)]
-use crate::shim::is_sh_shim_hardened;
-#[cfg(unix)]
-use crate::shim::is_shim_pointing_at;
+use crate::shim::{
+    generate_sh_shim,
+    is_sh_shim_hardened,
+    is_shim_pointing_at,
+};
 use serde_json::{
     Value,
     json,

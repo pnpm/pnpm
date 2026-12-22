@@ -1,10 +1,3 @@
-use std::future::pending;
-
-use tokio::{
-    io::AsyncReadExt as _,
-    net::TcpListener,
-};
-
 use super::{
     config_for,
     drain_resolve_response,
@@ -22,8 +15,15 @@ use pnpr::{
     router_with_auth,
 };
 use serde_json::json;
-use std::time::Duration;
+use std::{
+    future::pending,
+    time::Duration,
+};
 use tempfile::TempDir;
+use tokio::{
+    io::AsyncReadExt as _,
+    net::TcpListener,
+};
 use tower::ServiceExt;
 
 /// `/-/pnpr/v0/resolve` and `/-/pnpr/v0/verify-lockfile` cap request bodies

@@ -1,7 +1,4 @@
-use super::{
-    HashMap,
-    TarballError,
-};
+use super::TarballError;
 use pnpm_package_manifest::{
     BuildTriggers,
     PackageBin,
@@ -20,6 +17,7 @@ use pnpm_store_dir::{
 use std::collections::{
     BTreeMap,
     BTreeSet,
+    HashMap,
 };
 
 /// Reads a TAR entry that must fit in memory, rejecting oversized payloads

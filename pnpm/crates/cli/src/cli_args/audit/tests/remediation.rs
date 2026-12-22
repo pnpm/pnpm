@@ -1,13 +1,8 @@
 use super::{
     AdvisoryId,
-    BTreeMap,
-    Config,
-    ConfigAuditLevel,
     ExistingOverrideFixes,
-    HashMap,
     PackumentPublishInfo,
     PublishInfoLookup,
-    Range,
     age_cutoff,
     create_overrides,
     deprecate,
@@ -29,8 +24,17 @@ use crate::cli_args::audit::fix::update::{
     classify_for_update,
     report_fixed_remaining,
 };
+use node_semver::Range;
+use pnpm_config::{
+    AuditLevel as ConfigAuditLevel,
+    Config,
+};
 use pnpm_registry::RangeSpecStyle;
-use std::collections::HashSet;
+use std::collections::{
+    BTreeMap,
+    HashMap,
+    HashSet,
+};
 
 #[test]
 fn patched_range_for_style_uses_minimum_with_range_spec_style() {

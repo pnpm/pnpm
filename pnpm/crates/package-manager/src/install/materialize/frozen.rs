@@ -1,14 +1,10 @@
 use super::{
     FrozenScope,
     InstallError,
-    InstallFrozenLockfile,
-    Lockfile,
-    LockfileEntries,
     MaterializationInputs,
     MaterializationOutput,
     MaterializationWorkspace,
     Materialized,
-    Reporter,
     initial_materialization_ids,
     map_frozen_lockfile_error,
     scope::{
@@ -21,6 +17,12 @@ use super::{
         settle_frozen_verification,
     },
 };
+use crate::InstallFrozenLockfile;
+use pnpm_lockfile::{
+    Lockfile,
+    LockfileEntries,
+};
+use pnpm_reporter::Reporter;
 
 impl<'a> MaterializationInputs<'a, '_> {
     fn groups(&self, lockfile: &Lockfile) -> crate::GroupSelection {

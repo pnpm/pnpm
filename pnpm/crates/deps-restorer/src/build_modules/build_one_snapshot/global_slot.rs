@@ -14,15 +14,6 @@ use super::{
     BuildCandidate,
     BuildModulesError,
     BuildOneSnapshot,
-    LogEvent,
-    LogLevel,
-    PackageKey,
-    Path,
-    Reporter,
-    SkippedOptionalDependencyLog,
-    SkippedOptionalPackage,
-    SkippedOptionalReason,
-    apply_patch_to_dir,
     dependency_bins,
     lifecycle_scripts,
     patched_engines::{
@@ -37,10 +28,23 @@ use super::{
         SideEffectsUpload,
     },
 };
+use pnpm_lockfile::PackageKey;
+use pnpm_patching::apply_patch_to_dir;
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
+    Reporter,
+    SkippedOptionalDependencyLog,
+    SkippedOptionalPackage,
+    SkippedOptionalReason,
+};
 use std::{
     fs,
     io,
-    path::PathBuf,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// Whether `context` builds into global virtual store slots: the isolated

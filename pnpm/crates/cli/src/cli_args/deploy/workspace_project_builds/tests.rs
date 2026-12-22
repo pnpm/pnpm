@@ -10,8 +10,8 @@ use pretty_assertions::assert_eq;
 use super::{
     super::{
         ProjectInfo,
-        ProjectPathKey,
-        create_file_url_key,
+        path_compare::ProjectPathKey,
+        resolution::create_file_url_key,
     },
     ConvertCtx,
     NamedProjectRoot,

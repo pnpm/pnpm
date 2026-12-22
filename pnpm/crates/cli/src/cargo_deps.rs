@@ -34,8 +34,8 @@ use futures_util::{
     StreamExt,
     stream,
 };
-
 use lockfile::{
+    LockedCrate,
     discover_workspace_roots,
     parse_lockfile,
     read_or_resolve_lockfile,
@@ -43,6 +43,7 @@ use lockfile::{
 };
 use materialize::{
     DownloadOptions,
+    add_cargo_checksum,
     download_crates,
 };
 use miette::{
@@ -59,7 +60,11 @@ use pnpm_network::ThrottledClient;
 use pnpm_reporter::Reporter;
 use pnpm_store_dir::StoreOperationLock;
 use serde::Deserialize;
-
+use sources::{
+    link_workspace,
+    write_cargo_config,
+    write_sources_config,
+};
 use std::{
     fs,
     io,
@@ -71,14 +76,6 @@ use std::{
         Arc,
         atomic::AtomicU8,
     },
-};
-
-use lockfile::LockedCrate;
-use materialize::add_cargo_checksum;
-use sources::{
-    link_workspace,
-    write_cargo_config,
-    write_sources_config,
 };
 use workspace_directory::ensure_workspace_directory;
 

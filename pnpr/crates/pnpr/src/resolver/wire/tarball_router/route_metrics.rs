@@ -1,12 +1,10 @@
-use super::{
-    Arc,
-    RouteClass,
-    TarballRouter,
-};
+use super::TarballRouter;
 use crate::server::{
     ServerMetrics,
     TarballRoute,
 };
+use pnpr_route::RouteClass;
+use std::sync::Arc;
 
 impl TarballRouter {
     pub(in super::super::super) fn with_metrics(mut self, metrics: Arc<ServerMetrics>) -> Self {

@@ -225,7 +225,7 @@ async fn a_new_literal_version_takes_precedence_over_the_cached_revision_address
     assert!(
         record
             .headers()
-            .get(super::header::CACHE_CONTROL)
+            .get(axum::http::header::CACHE_CONTROL)
             .is_none(),
     );
     let record = super::body_json(record.into_body()).await;

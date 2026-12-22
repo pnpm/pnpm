@@ -541,8 +541,8 @@ async fn hosted_packument_responses_use_global_packument_ttl_in_cache_control() 
     let mut config = config_for("http://127.0.0.1:1", tmp.path().to_path_buf());
     config.http.packument_ttl = Duration::from_mins(2);
     config.routing.hosted.insert("acme".to_string(), super::hosted_with_access("acme", "$all"));
-    config.routing.registries = super::Registries::new(
-        vec![("acme".to_string(), super::Registry::Hosted { patterns: vec![] })]
+    config.routing.registries = pnpr::Registries::new(
+        vec![("acme".to_string(), pnpr::Registry::Hosted { patterns: vec![] })]
             .into_iter()
             .collect(),
         Some("acme".to_string()),
@@ -612,8 +612,8 @@ async fn anonymous_only_package_carries_private_cache_headers_and_denies_authent
         "acme".to_string(),
         super::hosted_with_access("acme", "$anonymous"),
     );
-    config.routing.registries = super::Registries::new(
-        vec![("acme".to_string(), super::Registry::Hosted { patterns: vec![] })]
+    config.routing.registries = pnpr::Registries::new(
+        vec![("acme".to_string(), pnpr::Registry::Hosted { patterns: vec![] })]
             .into_iter()
             .collect(),
         Some("acme".to_string()),

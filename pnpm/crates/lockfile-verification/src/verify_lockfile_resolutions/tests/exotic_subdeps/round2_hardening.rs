@@ -3,8 +3,6 @@ use std::fmt::Write as _;
 use pnpm_lockfile::PeerBindings;
 
 use super::{
-    SilentReporter,
-    VerifyError,
     VerifyLockfileResolutionsOptions,
     parse,
     verify_lockfile_resolutions,
@@ -12,7 +10,9 @@ use super::{
 use crate::{
     ExoticSubdepsPolicy,
     ExoticSubdepsScope,
+    VerifyError,
 };
+use pnpm_reporter::SilentReporter;
 
 fn hashed_suffix(segments: &[&str]) -> String {
     PeerBindings::Explicit(

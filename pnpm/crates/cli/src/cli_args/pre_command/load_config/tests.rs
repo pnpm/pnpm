@@ -1,10 +1,12 @@
 use crate::{
     cli_args::{
         pre_command::{
-            ConfigLoad,
             EntryPoint,
             Invocation,
-            load_pre_command_config,
+            load_config::{
+                ConfigLoad,
+                load_pre_command_config,
+            },
             pre_command_plan,
         },
         verify_deps::install_config_args,

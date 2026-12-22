@@ -1,5 +1,5 @@
 use super::{
-    MissingIntegrityTarball,
+    candidates::MissingIntegrityTarball,
     pin_still_applies,
     set_integrity,
 };

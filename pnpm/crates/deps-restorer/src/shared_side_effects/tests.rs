@@ -2,9 +2,9 @@
     clippy::disallowed_methods,
     reason = "test setup starts processes the executor does not run"
 )]
-use super::{
+use super::platform::{
     package_version,
-    platform::validate_windows_kernel_version,
+    validate_windows_kernel_version,
 };
 use crate::shared_side_effects::platform::parse_macos_product_version;
 #[cfg(not(windows))]
@@ -106,16 +106,16 @@ async fn corrupted_store_content_is_not_reused() {
     let path = store_dir.write_cas_file(bytes, true).unwrap().file;
     let integrity = format!("sha512-{}", BASE64.encode(Sha512::digest(bytes)));
     let digest = pnpm_pnpr_client::blob_id(&integrity).unwrap();
-    assert!(super::store_holds(&path, &digest).await.unwrap());
+    assert!(super::persisted::store_holds(&path, &digest).await.unwrap());
 
     std::fs::write(&path, b"tampered").unwrap();
     assert!(
-        !super::store_holds(&path, &digest).await.unwrap(),
+        !super::persisted::store_holds(&path, &digest).await.unwrap(),
         "the write this skips checks the destination whatever verifyStoreIntegrity says",
     );
 
     std::fs::remove_file(&path).unwrap();
-    assert!(!super::store_holds(&path, &digest).await.unwrap());
+    assert!(!super::persisted::store_holds(&path, &digest).await.unwrap());
 }
 
 /// The store addresses its own regular files, so anything else at the digest
@@ -140,7 +140,7 @@ async fn a_non_regular_file_is_not_reused_as_store_content() {
 
     std::fs::remove_file(&path).unwrap();
     std::fs::create_dir(&path).unwrap();
-    assert!(!super::store_holds(&path, &digest).await.unwrap());
+    assert!(!super::persisted::store_holds(&path, &digest).await.unwrap());
 
     #[cfg(unix)]
     {
@@ -154,7 +154,7 @@ async fn a_non_regular_file_is_not_reused_as_store_content() {
             "mkfifo is needed to plant a FIFO at a store path",
         );
         assert!(
-            !super::store_holds(&fifo, &digest).await.unwrap(),
+            !super::persisted::store_holds(&fifo, &digest).await.unwrap(),
             "a FIFO must be refused rather than held open waiting for a writer",
         );
 
@@ -163,7 +163,7 @@ async fn a_non_regular_file_is_not_reused_as_store_content() {
         std::fs::remove_dir(&path).unwrap();
         std::os::unix::fs::symlink(&outside, &path).unwrap();
         assert!(
-            !super::store_holds(&path, &digest).await.unwrap(),
+            !super::persisted::store_holds(&path, &digest).await.unwrap(),
             "a link naming correct bytes still imports content the store does not own",
         );
     }
@@ -204,12 +204,12 @@ async fn a_persisted_symlink_entry_is_valid_while_its_target_blob_is_stored() {
         symlinks: HashMap::from([(link, "addon.node".to_string())]),
     };
     assert!(
-        super::stored_remote_side_effects_blobs_are_valid(&store_dir, &diff, &overlay)
+        super::persisted::stored_remote_side_effects_blobs_are_valid(&store_dir, &diff, &overlay)
             .await
             .unwrap(),
     );
     assert!(
-        !super::stored_remote_side_effects_blobs_are_valid(
+        !super::persisted::stored_remote_side_effects_blobs_are_valid(
             &store_dir,
             &diff,
             &SideEffectsOverlay::default(),
@@ -221,7 +221,7 @@ async fn a_persisted_symlink_entry_is_valid_while_its_target_blob_is_stored() {
 
     std::fs::remove_file(&path).unwrap();
     assert!(
-        !super::stored_remote_side_effects_blobs_are_valid(&store_dir, &diff, &overlay)
+        !super::persisted::stored_remote_side_effects_blobs_are_valid(&store_dir, &diff, &overlay)
             .await
             .unwrap(),
     );
@@ -264,7 +264,7 @@ async fn checking_a_persisted_overlay_records_the_modes_it_read() {
     let shared = overlay.clone();
 
     assert!(
-        super::stored_remote_side_effects_blobs_are_valid(&store_dir, &diff, &overlay)
+        super::persisted::stored_remote_side_effects_blobs_are_valid(&store_dir, &diff, &overlay)
             .await
             .unwrap(),
     );
@@ -586,21 +586,21 @@ mod restore {
         };
         let trusted_keys =
             BTreeMap::from([(KEY_ID.to_string(), BASE64.decode(public_key()).unwrap())]);
-        assert!(super::super::stored_remote_side_effects_are_verified(
+        assert!(super::super::persisted::stored_remote_side_effects_are_verified(
             &diff,
             &candidate,
             "https://pnpr.example/",
             &supported_tags,
             &trusted_keys,
         ),);
-        assert!(!super::super::stored_remote_side_effects_are_verified(
+        assert!(!super::super::persisted::stored_remote_side_effects_are_verified(
             &diff,
             &candidate,
             "https://pnpr.example/",
             &supported_tags,
             &BTreeMap::new(),
         ),);
-        assert!(!super::super::stored_remote_side_effects_are_verified(
+        assert!(!super::super::persisted::stored_remote_side_effects_are_verified(
             &diff,
             &candidate,
             "https://other-pnpr.example/",
@@ -729,9 +729,11 @@ mod restore {
 
     /// The tag a build of the fixture on this machine is published under.
     fn fixture_platform_tag() -> String {
-        let platform =
-            super::super::artifact_platform(&importers(), &crate::SideEffectsCacheKey::default())
-                .expect("the host compatibility floor must be readable on a supported platform");
+        let platform = super::super::platform::artifact_platform(
+            &importers(),
+            &crate::SideEffectsCacheKey::default(),
+        )
+        .expect("the host compatibility floor must be readable on a supported platform");
         assert_eq!(
             platform.node_major(),
             Some(22),
@@ -741,7 +743,7 @@ mod restore {
     }
 
     fn platform_tag(cache_key: &crate::SideEffectsCacheKey) -> String {
-        super::super::artifact_platform(&importers(), cache_key)
+        super::super::platform::artifact_platform(&importers(), cache_key)
             .expect("the host compatibility floor must be readable on a supported platform")
             .supported_tags()
             .expect("supported tags")

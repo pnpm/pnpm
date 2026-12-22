@@ -196,7 +196,7 @@ fn gc_parses_registries_and_maintenance_options() {
     assert!(Args::try_parse_from(["pnpr", "oci-gc"]).is_err());
     let args = Args::try_parse_from(["pnpr", "gc"]).unwrap();
     assert!(
-        matches!(args.command, Some(super::Command::Gc { registry, dry_run: false, min_age }) if registry.is_empty() && min_age == Duration::from_hours(24)),
+        matches!(args.command, Some(pnpr::Command::Gc { registry, dry_run: false, min_age }) if registry.is_empty() && min_age == Duration::from_hours(24)),
     );
     let args = Args::try_parse_from([
         "pnpr",
@@ -213,7 +213,7 @@ fn gc_parses_registries_and_maintenance_options() {
     ])
     .unwrap();
     assert!(
-        matches!(args.command, Some(super::Command::Gc { registry, dry_run: true, min_age }) if registry == ["images", "local"] && min_age.is_zero()),
+        matches!(args.command, Some(pnpr::Command::Gc { registry, dry_run: true, min_age }) if registry == ["images", "local"] && min_age.is_zero()),
     );
     assert!(Args::try_parse_from(["pnpr", "gc", "@scope/pkg@1.0.0"]).is_err());
     assert!(Args::try_parse_from(["pnpr", "verify", "--prune-orphans"]).is_err());
@@ -235,7 +235,7 @@ fn cache_gc_parses_maintenance_options() {
     .unwrap();
     assert!(matches!(
         args.command,
-        Some(super::Command::CacheGc {
+        Some(pnpr::Command::CacheGc {
             dry_run: true,
             max_size: Some(ref size),
             max_age: Some(d),
@@ -249,7 +249,7 @@ fn pnpr_serve_subcommand_works_as_alias() {
     let _env = scrubbed_env();
     let args = Args::try_parse_from(["pnpr", "serve", "--listen", "0.0.0.0:4873"]).unwrap();
     assert!(
-        matches!(args.command, Some(super::Command::Serve(server)) if server.listen == Some("0.0.0.0:4873".parse().unwrap())),
+        matches!(args.command, Some(pnpr::Command::Serve(server)) if server.listen == Some("0.0.0.0:4873".parse().unwrap())),
     );
 }
 
@@ -275,7 +275,7 @@ fn interval_valued_flags_accept_units_and_bare_seconds() {
     let gc_args =
         Args::try_parse_from(["pnpr", "gc", "--registry", "img", "--min-age", "2h"]).unwrap();
     assert!(
-        matches!(gc_args.command, Some(super::Command::Gc { min_age, .. }) if min_age == Duration::from_hours(2)),
+        matches!(gc_args.command, Some(pnpr::Command::Gc { min_age, .. }) if min_age == Duration::from_hours(2)),
     );
 }
 
@@ -358,7 +358,7 @@ fn an_env_var_read_by_serve_keeps_the_explicit_top_level_flag() {
         .try_get_matches_from(["pnpr", "--listen", "0.0.0.0:4873", "serve"])
         .unwrap();
     let mut args = <Args as clap::FromArgMatches>::from_arg_matches(&matches).unwrap();
-    let Some(super::Command::Serve(serve)) = args.command.take() else { panic!("expected serve") };
+    let Some(pnpr::Command::Serve(serve)) = args.command.take() else { panic!("expected serve") };
     let merged = args.server.merge(without_env_values(serve, matches.subcommand_matches("serve")));
 
     assert_eq!(merged.listen, Some("0.0.0.0:4873".parse::<SocketAddr>().unwrap()));

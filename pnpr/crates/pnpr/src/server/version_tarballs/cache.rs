@@ -1,17 +1,21 @@
 use super::{
-    CanonicalPackageName,
     DistBlock,
     PackumentDists,
     PublishTime,
     PublishTimes,
-    UpstreamTarballRoute,
-    Value,
-    tarball_basename_for_package,
     tgz_integrity_key,
 };
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::DocumentStamp;
+use pnpr_upstream::{
+    UpstreamTarballRoute,
+    tarball_basename_for_package,
+};
 use serde::de::IgnoredAny;
-use serde_json::value::RawValue;
+use serde_json::{
+    Value,
+    value::RawValue,
+};
 use std::{
     collections::HashMap,
     sync::{

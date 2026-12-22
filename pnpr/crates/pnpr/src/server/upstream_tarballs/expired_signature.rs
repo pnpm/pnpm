@@ -1,13 +1,15 @@
 use super::{
     AppState,
-    FetchOutcome,
-    RegistryError,
     TarballDist,
-    Upstream,
     UpstreamTarball,
-    UpstreamTarballRoute,
     parse_tarball_dist,
     timed,
+};
+use pnpr_error::RegistryError;
+use pnpr_upstream::{
+    FetchOutcome,
+    Upstream,
+    UpstreamTarballRoute,
 };
 
 pub(super) fn should_refresh_signed_tarball_url(

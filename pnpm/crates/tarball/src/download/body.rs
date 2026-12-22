@@ -1,9 +1,6 @@
 use super::{
-    Arc,
     BodyChunkSender,
-    Duration,
     IgnoreEntryFilter,
-    Instant,
     NetworkError,
     STREAM_EXTRACT_COMPRESSED_THRESHOLD,
     STREAM_EXTRACT_DURING_DOWNLOAD_THRESHOLD,
@@ -35,6 +32,13 @@ use pnpm_network::{
 };
 use pnpm_reporter::Reporter;
 use pnpm_store_dir::StoreDir;
+use std::{
+    sync::Arc,
+    time::{
+        Duration,
+        Instant,
+    },
+};
 use tokio::sync::SemaphorePermit;
 
 /// How a body extracted while it downloads is decoded, checked, and stored.

@@ -52,7 +52,7 @@ use super::{
     PickPackageContext,
     PickPackageError,
     PickPackageOptions,
-    metadata_cache_key,
+    mirror_persistence::metadata_cache_key,
     persist_meta_to_mirror,
     pick_package,
     shared_packument_fetch_locker,

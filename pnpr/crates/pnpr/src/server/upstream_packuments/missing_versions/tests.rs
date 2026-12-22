@@ -1,11 +1,11 @@
 use super::{
     AppState,
     CAPACITY,
-    CanonicalPackageName,
     PackumentRefetches,
 };
 use pnpr_config::Config;
 use pnpr_fixtures::MockConfigPresets;
+use pnpr_package_name::CanonicalPackageName;
 use std::{
     path::Path,
     sync::Arc,
@@ -60,7 +60,7 @@ async fn a_packument_refetched_since_the_read_is_returned_without_a_fetch() {
         .await;
     let storage = TempDir::new().unwrap();
     let state = proxy_state(&upstream.url(), storage.path());
-    let namespace = crate::server::upstream_cache_namespace(&state, "npmjs");
+    let namespace = crate::server::request_access::upstream_cache_namespace(&state, "npmjs");
     let name = package("example-widget");
     let refetched = br#"{"name":"example-widget","versions":{}}"#;
     state.inner.storage.write_upstream_document(&namespace, &name, refetched).await.unwrap();
@@ -100,7 +100,7 @@ async fn a_request_during_a_refetch_gets_its_result() {
     let origin = tokio::spawn(async move { axum::serve(listener, origin).await.unwrap() });
     let storage = TempDir::new().unwrap();
     let state = proxy_state(&format!("http://{address}"), storage.path());
-    let namespace = crate::server::upstream_cache_namespace(&state, "npmjs");
+    let namespace = crate::server::request_access::upstream_cache_namespace(&state, "npmjs");
     let name = package("example-widget");
     let cached = br#"{"name":"example-widget","versions":{}}"#;
     state.inner.storage.write_upstream_document(&namespace, &name, cached).await.unwrap();
@@ -143,7 +143,7 @@ async fn a_packument_that_expired_since_the_read_is_refetched() {
         .await;
     let storage = TempDir::new().unwrap();
     let state = proxy_state(&upstream.url(), storage.path());
-    let namespace = crate::server::upstream_cache_namespace(&state, "npmjs");
+    let namespace = crate::server::request_access::upstream_cache_namespace(&state, "npmjs");
     let name = package("example-widget");
     let cached = br#"{"name":"example-widget","versions":{}}"#;
     state.inner.storage.write_upstream_document(&namespace, &name, cached).await.unwrap();
@@ -178,7 +178,7 @@ fn proxy_state(upstream: &str, storage: &Path) -> AppState {
 }
 
 async fn reload(state: &AppState, name: &CanonicalPackageName) -> Option<Vec<u8>> {
-    let namespace = crate::server::upstream_cache_namespace(state, "npmjs");
+    let namespace = crate::server::request_access::upstream_cache_namespace(state, "npmjs");
     super::reload_upstream_packument_lacking_version(
         state,
         &namespace,

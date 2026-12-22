@@ -3,8 +3,10 @@ use super::{
     ReporterOptions,
     ReporterState,
     cached_verdict,
-    update_check::PnpmInstallSource,
-    update_command,
+    update_check::{
+        PnpmInstallSource,
+        update_command,
+    },
 };
 use crate::colors::Colors;
 use jiff::Timestamp;

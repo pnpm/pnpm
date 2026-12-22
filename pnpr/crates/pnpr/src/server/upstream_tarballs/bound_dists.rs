@@ -1,7 +1,5 @@
-use super::{
-    CanonicalPackageName,
-    TarballDist,
-};
+use super::TarballDist;
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::{
     BoundedCache,
     DocumentStamp,

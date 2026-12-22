@@ -1,16 +1,20 @@
 use super::{
     CancelState,
-    DirectDep,
     DirectDepBudget,
-    HashMap,
-    HashSet,
-    NodeId,
-    ParentRefs,
     ScopedDiscoveryPaths,
     Walker,
     refresh::collect_reachable_dependents,
 };
-use crate::PeerWalkAbort;
+use crate::{
+    PeerWalkAbort,
+    node_id::NodeId,
+    resolve_peers::context::ParentRefs,
+    resolved_tree::DirectDep,
+};
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
 
 #[derive(Debug)]
 pub(in super::super::super) struct PendingBudgetDep {

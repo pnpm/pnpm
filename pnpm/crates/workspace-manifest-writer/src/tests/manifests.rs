@@ -72,7 +72,7 @@ fn write_or_remove_manifest_ignores_missing_empty_manifest() {
     let manifest = crate::model::Manifest::parse(Some("")).expect("empty manifest");
 
     crate::write_or_remove_manifest(
-        &crate::ManifestTarget {
+        &crate::routing::ManifestTarget {
             path: path.clone(),
             included: false,
             base_dir: dir.path().to_path_buf(),
@@ -137,7 +137,11 @@ fn write_or_remove_manifest_reports_remove_errors() {
     let manifest = crate::model::Manifest::parse(Some("")).expect("empty manifest");
 
     let err = crate::write_or_remove_manifest(
-        &crate::ManifestTarget { path, included: false, base_dir: dir.path().to_path_buf() },
+        &crate::routing::ManifestTarget {
+            path,
+            included: false,
+            base_dir: dir.path().to_path_buf(),
+        },
         manifest,
     )
     .expect_err("directory remove should fail");
@@ -153,7 +157,11 @@ fn write_or_remove_manifest_reports_write_errors() {
     let manifest = crate::model::Manifest::parse(Some("packages:\n  - '*'\n")).expect("manifest");
 
     let err = crate::write_or_remove_manifest(
-        &crate::ManifestTarget { path, included: false, base_dir: dir.path().to_path_buf() },
+        &crate::routing::ManifestTarget {
+            path,
+            included: false,
+            base_dir: dir.path().to_path_buf(),
+        },
         manifest,
     )
     .expect_err("replacing a directory should fail");

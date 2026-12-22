@@ -18,7 +18,7 @@ use super::{
     get_registry_name,
     load_meta,
     load_meta_headers,
-    load_meta_with_hold_cap,
+    read_records::load_meta_with_hold_cap,
     save_meta_indexed,
     scoped_meta_dir,
 };

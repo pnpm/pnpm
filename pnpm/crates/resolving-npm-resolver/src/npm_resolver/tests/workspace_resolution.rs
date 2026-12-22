@@ -6,7 +6,7 @@ use super::{
     workspace_resolve_options,
 };
 use crate::{
-    npm_resolver::is_not_found_error,
+    npm_resolver::resolution_result::is_not_found_error,
     resolve_from_workspace::ResolveFromWorkspaceError,
 };
 use pnpm_lockfile::LockfileResolution;

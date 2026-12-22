@@ -4,8 +4,8 @@ use super::{
     UpdateOptions,
     UpdateResources,
     is_workspace_local_path_specifier,
-    prepare_selected_manifests,
-    reject_versions_of_indirect_update_specs,
+    prepare::prepare_selected_manifests,
+    selectors::reject_versions_of_indirect_update_specs,
 };
 use crate::{
     selected_project_indices,
@@ -51,7 +51,7 @@ fn test_update(
 ) -> (UpdateOptions<'_>, UpdateResources) {
     (
         UpdateOptions {
-            resolved_packages: Box::leak(Box::new(super::ResolvedPackages::default())),
+            resolved_packages: Box::leak(Box::new(crate::ResolvedPackages::default())),
             http_client: Box::leak(Box::new(pnpm_network::ThrottledClient::default())),
             config: Box::leak(Box::new(config)),
             lockfile: crate::CommandLockfile::loaded(None, None),

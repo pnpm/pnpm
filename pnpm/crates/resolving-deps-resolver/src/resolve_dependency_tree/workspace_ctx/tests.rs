@@ -174,8 +174,8 @@ fn owner_missing_record_is_written_once_per_generation() {
     use super::{
         super::lock_recoverable,
         ChildrenOwner,
-        ChildrenOwnerEntry,
         WorkspaceTreeCtx,
+        children_ownership::ChildrenOwnerEntry,
     };
     use crate::resolve_peers::MissingNames;
     use std::sync::Arc;
@@ -244,8 +244,8 @@ fn owner_scope_snapshots_are_shared_until_a_write_changes_the_map() {
     use super::{
         super::lock_recoverable,
         ChildrenOwner,
-        ChildrenOwnerEntry,
         WorkspaceTreeCtx,
+        children_ownership::ChildrenOwnerEntry,
     };
     use crate::resolve_peers::MissingNames;
     use std::sync::Arc;
@@ -304,8 +304,8 @@ fn importer_scoped_update_owner_wins_before_discovery_order() {
     assert!(!ordinary.wins_over(&update_active));
 }
 
-fn snapshot_package(pkg_id: &str) -> super::ResolvedPackage {
-    super::ResolvedPackage::new(ResolvedPackageInput {
+fn snapshot_package(pkg_id: &str) -> crate::resolved_tree::ResolvedPackage {
+    crate::resolved_tree::ResolvedPackage::new(ResolvedPackageInput {
         id: Arc::from(pkg_id.to_string()),
         result: std::sync::Arc::new(manifest_result(serde_json::json!({}))),
         peer_set: crate::PeerSet::default(),
@@ -413,7 +413,7 @@ fn insert_named_package(workspace: &WorkspaceTreeCtx, name: &str, version: &str)
     result.id = (&name_ver).into();
     result.package.name_ver = Some(name_ver);
     let pkg_id = format!("{name}@{version}");
-    let package = super::ResolvedPackage::new(ResolvedPackageInput {
+    let package = crate::resolved_tree::ResolvedPackage::new(ResolvedPackageInput {
         id: Arc::from(pkg_id.clone()),
         result: std::sync::Arc::new(result),
         peer_set: crate::PeerSet::default(),

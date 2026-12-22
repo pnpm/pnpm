@@ -246,9 +246,9 @@ fn reject_inline_url_auth_scans_catalogs() {
 async fn warm_resolve_retains_private_footprint_from_verdict_cache_hit() {
     use crate::resolver::{
         Resolver,
+        cache::resolution_cache_key,
         dispatch::handle_resolve,
         request_tarball_router,
-        resolution_cache_key,
         verdict_cache::{
             VerdictLookup,
             VerdictRecord,

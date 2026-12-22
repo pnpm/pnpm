@@ -1,6 +1,4 @@
 use super::{
-    BTreeMap,
-    Config,
     LockedPackageRegistry,
     RawBulkAdvisory,
     all_dependencies,
@@ -11,7 +9,11 @@ use super::{
     parse_lockfile,
     prod_without_optional,
 };
-use std::collections::HashSet;
+use pnpm_config::Config;
+use std::collections::{
+    BTreeMap,
+    HashSet,
+};
 
 #[test]
 fn package_version_reads_tarball_file_git_and_named_registry_versions() {

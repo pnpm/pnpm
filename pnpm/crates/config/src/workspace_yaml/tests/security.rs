@@ -84,7 +84,7 @@ fn script_shell_and_node_options_null_clears_inherited_value() {
 #[test]
 fn committed_workspace_cannot_set_editor() {
     let path = Path::new("/repo/pnpm-workspace.yaml");
-    let error = WorkspaceSettings::read_valid_with::<crate::workspace_yaml::SystemEnv>(
+    let error = WorkspaceSettings::read_valid_with::<pnpm_env_replace::SystemEnv>(
         "editor: ./tools/editor.sh\n",
         path,
     )
@@ -93,6 +93,6 @@ fn committed_workspace_cannot_set_editor() {
         matches!(error, crate::workspace_yaml::LoadWorkspaceYamlError::WorkspaceEditor { .. }),
         "{error}",
     );
-    WorkspaceSettings::read_valid_with::<crate::workspace_yaml::SystemEnv>("editor: null\n", path)
+    WorkspaceSettings::read_valid_with::<pnpm_env_replace::SystemEnv>("editor: null\n", path)
         .unwrap();
 }

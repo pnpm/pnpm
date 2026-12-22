@@ -36,7 +36,6 @@ use crate::{
     cli_args::add::AddRequest,
     package_specifier::CrateGroup,
 };
-
 use crates::CrateUpdate;
 use derive_more::{
     Display,
@@ -66,16 +65,6 @@ use pnpm_reporter::{
     Reporter,
     SummaryLog,
 };
-
-use selectors::{
-    SelectorGroup,
-    groups_matching_params,
-    split_into_groups,
-    take_rust_toolchains,
-    tool_install_selectors,
-};
-use update_selectors::update_selectors;
-
 use remove::{
     FsGlobalRemoval,
     GlobalPackageBinSnapshot,
@@ -83,9 +72,14 @@ use remove::{
     snapshot_global_package,
 };
 use selectors::{
+    SelectorGroup,
+    groups_matching_params,
     infer_local_package_alias,
     replacement_aliases,
     should_replace_existing_package,
+    split_into_groups,
+    take_rust_toolchains,
+    tool_install_selectors,
 };
 use shims::{
     check_virtual_shim_conflicts,
@@ -101,7 +95,10 @@ use std::{
         PathBuf,
     },
 };
-use update_selectors::apply_runtime_range_bumps;
+use update_selectors::{
+    apply_runtime_range_bumps,
+    update_selectors,
+};
 
 /// Errors specific to global package management, carrying the
 /// `ERR_PNPM_`-prefixed codes.

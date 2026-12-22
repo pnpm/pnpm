@@ -13,16 +13,15 @@ use axum::{
         StatusCode,
         header,
     },
+    response::Response,
 };
 use pnpr::{
     AuthState,
     router_with_auth,
 };
+use std::num::NonZeroU64;
 use tempfile::TempDir;
 use tower::ServiceExt;
-
-use axum::response::Response;
-use std::num::NonZeroU64;
 
 #[tokio::test]
 async fn chunk_hint_is_optional_and_does_not_limit_the_whole_blob() {

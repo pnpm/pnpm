@@ -3,8 +3,8 @@
 use super::{
     BuildModulesError,
     BuildOneSnapshot,
-    PackageKey,
 };
+use pnpm_lockfile::PackageKey;
 use std::{
     io,
     path::{

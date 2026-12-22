@@ -1,10 +1,10 @@
 use super::{
-    Identity,
     STAGED_RECORD_FORMAT_VERSION,
     StagedRecord,
     ValidatedPublish,
 };
 use crate::server::publishing::AttachmentKind;
+use pnpr_policy::Identity;
 use pnpr_storage::publish::now_iso;
 use serde_json::Value;
 

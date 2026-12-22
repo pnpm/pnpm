@@ -1,9 +1,9 @@
 use super::{
     AppState,
-    CanonicalPackageName,
-    RegistryError,
     candidates::packument_tarball_filename,
 };
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
 use serde_json::Value;
 use std::collections::HashSet;
 

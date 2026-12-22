@@ -1,12 +1,12 @@
 use super::{
     CheckboxPrompt,
-    Key,
     KeyOutcome,
 };
 use crate::checkbox_prompt::{
     CheckboxChoice,
     CheckboxItem,
 };
+use console::Key;
 
 fn prompt() -> CheckboxPrompt<usize> {
     CheckboxPrompt::new(

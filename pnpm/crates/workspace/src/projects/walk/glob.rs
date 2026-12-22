@@ -1,10 +1,6 @@
 use super::{
-    BTreeSet,
-    DirEntry,
     FindWorkspaceProjectsError,
     MergePatterns,
-    Path,
-    PathBuf,
     WorkspacePattern,
     ancestors::AncestorStack,
     collect_candidate_manifests_in,
@@ -22,9 +18,17 @@ use super::{
     split_parent_prefix,
     starts_with_dot,
 };
-use std::ffi::{
-    OsStr,
-    OsString,
+use std::{
+    collections::BTreeSet,
+    ffi::{
+        OsStr,
+        OsString,
+    },
+    fs::DirEntry,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 use wax::{
     Glob,

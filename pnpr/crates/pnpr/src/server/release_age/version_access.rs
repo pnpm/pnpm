@@ -10,15 +10,15 @@ use serde_json::value::RawValue;
 
 use super::{
     AppState,
-    CanonicalPackageName,
     Exemptions,
-    RegistryError,
-    Upstream,
     cutoff,
     load_upstream_packument,
     maturity,
     upstream_policy,
 };
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_upstream::Upstream;
 
 /// Refuse a version of an upstream package that the upstream's policy holds
 /// back. `published` is the version's publish time.

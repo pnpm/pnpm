@@ -1,9 +1,11 @@
 use super::{
     StoreIndexWriter,
     WriteMsg,
-    apply_write_msg,
     estimate::estimated_msg_bytes,
-    pending::invalidate_side_effects,
+    pending::{
+        apply_write_msg,
+        invalidate_side_effects,
+    },
     queue::{
         MAX_BATCH_SIZE,
         QueueLimits,

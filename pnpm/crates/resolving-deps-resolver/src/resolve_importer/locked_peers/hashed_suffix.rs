@@ -1,15 +1,15 @@
 //! Peer-provider candidates from recorded edges and resolved manifests.
 
-use super::{
-    HashMap,
-    HashSet,
-    dependency_edges,
-};
+use super::dependency_edges;
 use pnpm_lockfile::{
     BoundProviders,
     Lockfile,
     PkgName,
     PkgNameVerPeer,
+};
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
 };
 use std::{
     cell::RefCell,

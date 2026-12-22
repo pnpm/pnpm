@@ -46,7 +46,7 @@ fn layout_cache_fingerprint_tracks_every_derivation_input() {
                        engine: Option<&str>,
                        policy: Option<&crate::AllowBuildPolicy>,
                        dir: Option<&Path>| {
-        super::super::GvsHasher::new(
+        super::super::graph_hash::GvsHasher::new(
             snapshots,
             Some(packages),
             engine,
@@ -242,7 +242,7 @@ fn layout_cache_fingerprint_tracks_the_env_hash() {
             exclude_node_version: false,
             env_hash: env_hash.map(str::to_owned),
         };
-        super::super::GvsHasher::new(
+        super::super::graph_hash::GvsHasher::new(
             &snapshots,
             Some(&packages),
             Some("linux;x64;node22"),

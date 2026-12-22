@@ -1,5 +1,4 @@
 use super::{
-    TarballRevision,
     abbreviate_packument,
     extract_upstream_revision_integrity,
     extract_version_manifest,
@@ -8,6 +7,7 @@ use super::{
     rewrite_upstream_tarball_urls,
     tarball_basename,
 };
+use pnpm_lockfile::TarballRevision;
 use pnpr_package_name::CanonicalPackageName;
 use serde_json::json;
 

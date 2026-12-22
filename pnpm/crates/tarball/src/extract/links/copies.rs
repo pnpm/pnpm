@@ -2,7 +2,6 @@
 
 use super::{
     ArchiveLimit,
-    HashMap,
     IgnoreEntryFilter,
     LinkTarget,
     TarballError,
@@ -11,6 +10,7 @@ use pnpm_store_dir::CafsFileInfo;
 use std::{
     collections::{
         BTreeSet,
+        HashMap,
         VecDeque,
     },
     ops::Bound,

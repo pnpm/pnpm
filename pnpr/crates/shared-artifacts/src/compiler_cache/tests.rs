@@ -18,7 +18,7 @@ use super::{
 };
 use crate::{
     SharedArtifactStore,
-    owner_key,
+    artifact_identity::owner_key,
 };
 use pnpm_shared_artifact_protocol::OwnerScope;
 

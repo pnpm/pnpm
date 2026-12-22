@@ -1,9 +1,5 @@
 use super::{
-    ArgTable,
     CliNetworkArgs,
-    OsStr,
-    OsString,
-    PathBuf,
     ReporterFlags,
 };
 use crate::{
@@ -17,13 +13,21 @@ use crate::{
         install::InstallLockfileArgs,
         install_options::OfflineArgs,
     },
+    flag_relocation::ArgTable,
 };
 use clap::{
     CommandFactory,
     FromArgMatches,
     parser::ValueSource,
 };
-use std::sync::OnceLock;
+use std::{
+    ffi::{
+        OsStr,
+        OsString,
+    },
+    path::PathBuf,
+    sync::OnceLock,
+};
 
 /// The flags the pre-command pass reads from a command line it scans
 /// itself, declared by the clap groups `CliArgs` and the install family

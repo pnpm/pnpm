@@ -12,10 +12,9 @@ use super::{
     write_source,
 };
 #[cfg(unix)]
-use pnpm_fs::Host;
-#[cfg(unix)]
 use pnpm_fs::{
     FileMode,
+    Host,
     StoreFile,
 };
 #[cfg(unix)]

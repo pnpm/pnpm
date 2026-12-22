@@ -1,5 +1,4 @@
 use super::{
-    Arc,
     ContentCoding,
     ExtractedResource,
     IgnoreEntryFilter,
@@ -35,6 +34,7 @@ use ssri::{
 use std::{
     collections::BTreeMap,
     io::Read,
+    sync::Arc,
 };
 use tokio::sync::SemaphorePermit;
 

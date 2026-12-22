@@ -1,12 +1,12 @@
 use super::{
     CafsFileInfo,
-    HashMap,
     PackageFilesIndex,
     SideEffectsDiff,
     StoreIndex,
     StoreIndexError,
     WriteMsg,
 };
+use std::collections::HashMap;
 
 const MAX_QUARANTINED_REMOTE_SIDE_EFFECTS: usize = 64;
 

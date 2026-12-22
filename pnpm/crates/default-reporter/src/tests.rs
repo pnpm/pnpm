@@ -1,16 +1,3 @@
-use pnpm_reporter::{
-    FetchingProgressLog,
-    FetchingProgressMessage,
-    LogLevel,
-    ProgressLog,
-    ProgressMessage,
-    PromptAction,
-    Stage,
-    StageLog,
-    StatsLog,
-    StatsMessage,
-};
-
 use super::{
     Sink,
     progress,
@@ -24,7 +11,19 @@ use crate::{
         ReporterState,
     },
 };
-use pnpm_reporter::LogEvent;
+use pnpm_reporter::{
+    FetchingProgressLog,
+    FetchingProgressMessage,
+    LogEvent,
+    LogLevel,
+    ProgressLog,
+    ProgressMessage,
+    PromptAction,
+    Stage,
+    StageLog,
+    StatsLog,
+    StatsMessage,
+};
 
 fn append_only_state() -> ReporterState {
     ReporterState::new_with_options(

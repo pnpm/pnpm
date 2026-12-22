@@ -173,7 +173,8 @@ async fn body_timeouts_do_not_open_the_circuit() {
             });
         }
     });
-    let mut config = super::UpstreamConfig::with_defaults(url, super::HeaderMap::new());
+    let mut config =
+        pnpr_config::UpstreamConfig::with_defaults(url, reqwest::header::HeaderMap::new());
     config.requests.max_fails = 1;
     config.requests.timeout = Duration::from_millis(100);
     let upstream = super::Upstream::new("test".to_owned(), &config);

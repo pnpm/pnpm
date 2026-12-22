@@ -482,8 +482,8 @@ fn a_crate_is_found_past_a_manifest_that_shares_its_name_and_reads_no_version() 
 #[test]
 fn a_file_whose_name_is_not_utf8_is_refused() {
     use super::{
-        CheckoutPackage,
         import_package,
+        manifest::CheckoutPackage,
     };
     use std::{
         collections::BTreeSet,

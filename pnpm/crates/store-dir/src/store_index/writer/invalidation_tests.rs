@@ -1,8 +1,8 @@
 use super::{
     StoreIndexWriter,
     WriteMsg,
-    apply_write_msg,
     flush_batch,
+    pending::apply_write_msg,
 };
 use crate::{
     StoreDir,

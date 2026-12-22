@@ -161,11 +161,11 @@ fn sha512_hex(bytes: &[u8]) -> String {
 async fn hosted_wheel_metadata_is_persisted_advertised_and_served_verbatim() {
     let tmp = TempDir::new().unwrap();
     let auth = AuthState::in_memory();
-    let token = super::issue_token(&auth, "publisher").await;
+    let token = crate::tokens::issue_token(&auth, "publisher").await;
     let config = pypi_config(tmp.path().to_path_buf(), "http://upstream.invalid/");
     let app = router_with_auth(config.clone(), auth.clone());
     let metadata = "Metadata-Version: 2.1\r\nName: demo-pkg\r\nVersion: 1.0.0\r\nRequires-Dist: sample-dep>=2\r\n\r\nDescription\r\n";
-    let wheel = super::common::python_wheel_with_metadata("demo-pkg", "1.0.0", metadata);
+    let wheel = crate::ecosystem::python_wheel_with_metadata("demo-pkg", "1.0.0", metadata);
     let filename = "demo_pkg-1.0.0-py3-none-any.whl";
     let response = app
         .oneshot(super::upload_request(
@@ -208,10 +208,10 @@ async fn hosted_wheel_metadata_is_persisted_advertised_and_served_verbatim() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
-    let private_config = super::common::mixed_router_config(
+    let private_config = crate::ecosystem::mixed_router_config(
         tmp.path().to_path_buf(),
         pnpr::Ecosystem::Pypi,
-        super::common::HostedSource {
+        crate::ecosystem::HostedSource {
             name: "internal",
             namespace: "python",
             access: "$authenticated",

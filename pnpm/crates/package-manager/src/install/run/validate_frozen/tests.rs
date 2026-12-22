@@ -1,17 +1,19 @@
 use super::{
-    Arc,
     HookedManifests,
-    Lockfile,
     PreparedFrozenInstall,
     PreparedPreResolution,
     matches_verified_lockfile,
 };
 use pnpm_lockfile::{
     LazyLockfile,
+    Lockfile,
     MaybeLazyLockfile,
     WantedLockfileSelection,
 };
-use std::fs;
+use std::{
+    fs,
+    sync::Arc,
+};
 use tempfile::tempdir;
 
 fn make_prepared(

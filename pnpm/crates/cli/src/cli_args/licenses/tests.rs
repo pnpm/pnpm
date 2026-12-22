@@ -1,17 +1,21 @@
 use super::{
     BelongsTo,
     LicenseInfo,
-    LicensedDependency,
     LicensesArgs,
     LicensesDependencyOptions,
-    LicensesInclude,
-    collect_dependencies,
-    compare_package_names,
-    extract_license_author,
-    extract_license_homepage,
+    dependencies::{
+        LicensesInclude,
+        collect_dependencies,
+        compare_package_names,
+        select_newer_version,
+    },
+    license_resolver::{
+        extract_license_author,
+        extract_license_homepage,
+    },
+    lockfiles::LicensedDependency,
     record_license,
     render_package_name,
-    select_newer_version,
 };
 use pnpm_config::Config;
 use pnpm_lockfile::{

@@ -1,8 +1,8 @@
 use super::{
     AttachmentPaths,
-    RegistryError,
     TarballStorage,
 };
+use pnpr_error::RegistryError;
 use tempfile::TempDir;
 
 #[tokio::test]

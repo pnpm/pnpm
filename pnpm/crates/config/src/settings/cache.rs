@@ -1,5 +1,4 @@
 use super::{
-    BTreeMap,
     Config,
     EnvVar,
     RemoteCacheSettings,
@@ -7,6 +6,7 @@ use super::{
     side_effects_cache_remote_env,
 };
 use crate::workspace_yaml::SideEffectsCacheSettings;
+use std::collections::BTreeMap;
 
 impl Config {
     /// `remoteCache`, with each field it leaves unset taken from

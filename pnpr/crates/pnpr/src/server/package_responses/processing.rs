@@ -7,14 +7,13 @@ use super::{
         tar_registry::describe_tars,
     },
     AppState,
-    CanonicalPackageName,
     DistView,
-    RegistryError,
     Representation,
-    Value,
 };
 use axum::body::Bytes;
 use jiff::Timestamp;
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::{
     BoundedCache,
     database::Generation,
@@ -23,6 +22,7 @@ use pnpr_upstream::{
     rewrite_tarball_urls,
     rewrite_upstream_tarball_urls,
 };
+use serde_json::Value;
 use std::sync::{
     Arc,
     Mutex,

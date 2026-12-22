@@ -1,13 +1,13 @@
 use super::{
     AppState,
-    CanonicalPackageName,
-    Upstream,
     complete_missing_tarball_integrities,
 };
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::{
     BoundedCache,
     DocumentStamp,
 };
+use pnpr_upstream::Upstream;
 use std::{
     collections::HashMap,
     sync::Mutex,

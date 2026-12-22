@@ -1,12 +1,16 @@
 use super::{
     OutdatedDependencyOptions,
-    OutdatedInWorkspace,
     OutdatedPackage,
-    render_json,
-    render_recursive_json,
-    render_recursive_table,
-    sort_outdated,
-    workspace::DependentProject,
+    render::{
+        render_json,
+        render_recursive_json,
+        render_recursive_table,
+        sort_outdated,
+    },
+    workspace::{
+        DependentProject,
+        OutdatedInWorkspace,
+    },
 };
 use crate::cli_args::{
     outdated::{

@@ -69,7 +69,7 @@ fn occurrences_of_one_package_report_the_union_of_their_missing_peers() {
 fn discovery_reuses_nested_providers_with_retained_bindings() {
     use super::{
         PeerWalkMode,
-        WalkResult,
+        walk_context::WalkResult,
     };
     use crate::{
         ResolvedTree,

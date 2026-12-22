@@ -1,12 +1,14 @@
 use super::{
-    delete_object_value_by_property_path,
+    editing::{
+        delete_object_value_by_property_path,
+        set_object_value_by_property_path,
+    },
     fix_manifest,
     get_output,
     pkg_delete,
     pkg_fix,
     pkg_get,
     pkg_set,
-    set_object_value_by_property_path,
 };
 use serde_json::{
     Value,

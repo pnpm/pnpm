@@ -1,15 +1,17 @@
 use super::{
-    SanitizedRegistries,
-    base64_to_hex,
-    build_purl,
-    build_purl_with_encoded_registry,
-    classify_license,
     confined_importer_dir,
-    extract_repository,
-    integrity_string,
-    normalize_link_path,
-    peer_names_from_manifest,
-    platform_incompatible_optional,
+    license::classify_license,
+    metadata::{
+        SanitizedRegistries,
+        base64_to_hex,
+        build_purl,
+        build_purl_with_encoded_registry,
+        extract_repository,
+        integrity_string,
+        normalize_link_path,
+        peer_names_from_manifest,
+        platform_incompatible_optional,
+    },
 };
 use crate::cli_args::sbom::{
     cyclonedx::split_scoped_name,
@@ -808,14 +810,14 @@ snapshots:
         packages: None,
         dep_types: &dep_types,
         registries: SanitizedRegistries::new(config.registry_context()),
-        installed: &super::InstalledLayouts::LockfileOnly,
+        installed: &super::installed_layouts::InstalledLayouts::LockfileOnly,
         transitive: TransitiveEdges { include_optional: true, skipped_peer_edges: None },
         installability: InstallabilityOptions::default(),
     };
     let inputs = ImporterComponents {
         lockfile: &lockfile,
         lockfile_dir: dir.path(),
-        include: super::IncludeFilter {
+        include: pnpm_modules_yaml::IncludedDependencies {
             dependencies: true,
             dev_dependencies: true,
             optional_dependencies: true,

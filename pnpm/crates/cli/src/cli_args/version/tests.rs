@@ -1,4 +1,4 @@
-use super::{
+use super::bump::{
     Bump,
     inc,
     parse_bump,

@@ -1,9 +1,9 @@
 use super::{
-    EnvVar,
     NpmrcAuth,
     default_auth_token,
     scoped_auth_token,
 };
+use crate::api::EnvVar;
 use pretty_assertions::assert_eq;
 
 #[test]

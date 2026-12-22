@@ -2,7 +2,6 @@ use super::{
     APPROVAL_CLAIM_LEASE,
     AppState,
     ApprovalClaim,
-    Identity,
     JsonObject,
     StoredStagedRecord,
     cleanup_tmp_slots,
@@ -30,6 +29,7 @@ use axum::{
 };
 use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
 use pnpr_storage::publish::now_iso;
 use serde_json::{
     Value,

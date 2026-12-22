@@ -1,15 +1,10 @@
 use super::{
     Action,
     CachedTgz,
-    CanonicalPackageName,
-    HeaderMap,
     PublishTime,
-    RegistryError,
     RegistrySource,
-    Response,
     ResponseFormat,
     TgzTrust,
-    Upstream,
     VersionRequest,
     authorized_upstream,
     cache::{
@@ -49,7 +44,14 @@ use crate::server::{
         verified_cached_tarball,
     },
 };
+use axum::{
+    http::HeaderMap,
+    response::Response,
+};
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::DocumentStamp;
+use pnpr_upstream::Upstream;
 use ssri::Integrity;
 use std::{
     sync::Arc,

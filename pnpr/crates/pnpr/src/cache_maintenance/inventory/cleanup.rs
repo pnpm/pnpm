@@ -1,11 +1,8 @@
 use super::{
     DirPolicy,
-    Path,
-    PathBuf,
-    Result,
-    SystemTime,
     root_dir_policy,
 };
+use crate::Result;
 use pnpm_fs::OpenDir;
 use pnpm_store_dir::STORE_VERSION;
 use std::{
@@ -15,7 +12,12 @@ use std::{
         OsString,
     },
     io,
+    path::{
+        Path,
+        PathBuf,
+    },
     sync::Arc,
+    time::SystemTime,
     vec::IntoIter,
 };
 

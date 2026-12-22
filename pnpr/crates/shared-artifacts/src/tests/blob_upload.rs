@@ -3,7 +3,7 @@ use super::{
     lookup,
     publication_with_blob,
 };
-use crate::{
+use crate::artifact_identity::{
     org_key,
     staged_record_path,
 };

@@ -13,8 +13,10 @@ use crate::{
         pre_command::{
             EntryPoint,
             Invocation,
-            input::bootstrap_argv::BootstrapArgv,
-            should_skip_command_name,
+            input::{
+                bootstrap_argv::BootstrapArgv,
+                should_skip_command_name,
+            },
         },
     },
     config_overrides::ConfigOverrides,

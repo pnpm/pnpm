@@ -1,21 +1,20 @@
 use super::{
     BuildPhaseInputs,
-    Config,
-    HashMap,
-    PackageKey,
-    SkippedSnapshots,
     auto_installed_peer_bin_locations,
     resolve_snapshot_patches,
     run_build_phase,
 };
 use crate::{
     AllowBuildPolicy,
+    SkippedSnapshots,
     VirtualStoreLayout,
 };
 use pnpm_cmd_shim::LinkBinsOptions;
+use pnpm_config::Config;
 use pnpm_lockfile::{
     GitResolution,
     LockfileResolution,
+    PackageKey,
     PackageMetadata,
     ProjectSnapshot,
     SnapshotEntry,
@@ -28,7 +27,10 @@ use pnpm_patching::{
 };
 use pnpm_reporter::SilentReporter;
 use pnpm_store_dir::StoreIndexWriter;
-use std::sync::atomic::AtomicU8;
+use std::{
+    collections::HashMap,
+    sync::atomic::AtomicU8,
+};
 use tempfile::tempdir;
 
 #[tokio::test]

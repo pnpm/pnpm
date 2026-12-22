@@ -1,15 +1,11 @@
-use super::{
-    Command,
-    CommandExtra,
-    TempDir,
-    assert_eq,
-};
 use crate::cargo_install::crate_archive;
 use assert_cmd::{
     assert::OutputAssertExt,
     cargo::CommandCargoExt,
 };
+use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::git_repo::GitRepoFixture;
+use pretty_assertions::assert_eq;
 use sha2::{
     Digest,
     Sha256,
@@ -17,7 +13,9 @@ use sha2::{
 use std::{
     fs,
     path::Path,
+    process::Command,
 };
+use tempfile::TempDir;
 
 fn init_git_crate(parent: &Path) -> (GitRepoFixture, String) {
     let repo = GitRepoFixture::init(parent, "git_dep");

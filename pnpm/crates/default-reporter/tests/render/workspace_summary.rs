@@ -338,7 +338,7 @@ fn workspace_deprecations_join_the_checks_footer() {
                 "2.88.2",
                 0,
                 "/repo/packages/api",
-                Some(super::NonDeprecatedAlternative {
+                Some(pnpm_reporter::NonDeprecatedAlternative {
                     version: "3.0.0".to_string(),
                     outside_declared_range: false,
                 }),

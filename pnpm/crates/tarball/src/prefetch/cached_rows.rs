@@ -1,5 +1,4 @@
 use super::{
-    Arc,
     ArchiveStoreProjection,
     PackageContentCheck,
     TarballError,
@@ -18,7 +17,10 @@ use pnpm_store_dir::{
     SharedVerifiedFilesCache,
     StoreDir,
 };
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
+};
 
 /// Files reconstructed from a store-index row, plus the bundled
 /// manifest, build-trigger verdict, and precalculated bins the row or

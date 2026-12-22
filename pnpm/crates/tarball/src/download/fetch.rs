@@ -1,10 +1,8 @@
 use super::{
-    Arc,
     BodyProgress,
     BufferedArchive,
     IgnoreEntryFilter,
     NetworkError,
-    Path,
     TarballError,
     body::{
         BodyVerification,
@@ -47,7 +45,11 @@ use pnpm_store_dir::{
     StoreDir,
 };
 use ssri::Integrity;
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    sync::Arc,
+};
 use tokio::sync::SemaphorePermit;
 
 /// Run one full tarball-fetch attempt: network, body, integrity hash,

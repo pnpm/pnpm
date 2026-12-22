@@ -1,15 +1,15 @@
 use super::{
-    MirrorClient,
     NodeResolver,
     NodeResolverError,
     assets::{
+        MirrorClient,
         bin_spec_for_platform,
         parse_node_file_name,
+        read_musl_assets,
+        read_node_assets_from_mirror,
     },
     exact_release_version,
     normalize_node_runtime_version_specifier,
-    read_musl_assets,
-    read_node_assets_from_mirror,
 };
 use crate::parse_node_specifier::parse_node_specifier;
 use pnpm_crypto_shasums_file::FetchShasumsFileError;

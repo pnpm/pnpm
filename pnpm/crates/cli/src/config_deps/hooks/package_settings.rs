@@ -1,21 +1,25 @@
-use super::{
-    Arc,
+use super::apply::apply_hook_delta;
+use miette::{
+    IntoDiagnostic,
+    Result,
+    WrapErr,
+};
+use pnpm_config::{
     Config,
     Host,
-    IntoDiagnostic,
-    Path,
-    Result,
     TrustedSettings,
-    Value,
     WorkspaceSettings,
-    apply::apply_hook_delta,
 };
-use miette::WrapErr;
 use pnpm_workspace::{
     PackageEntry,
     WorkspaceIncludes,
 };
-use std::collections::HashSet;
+use serde_json::Value;
+use std::{
+    collections::HashSet,
+    path::Path,
+    sync::Arc,
+};
 
 /// Apply the settings of the config dependencies the workspace manifest
 /// includes, now that they are installed.

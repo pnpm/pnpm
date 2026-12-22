@@ -3,9 +3,11 @@ use super::{
     ProviderCandidates,
     ProviderConstraint,
     ProviderFinder,
+};
+use crate::{
+    Lockfile,
     SnapshotDepRef,
 };
-use crate::Lockfile;
 use std::collections::{
     HashMap,
     HashSet,

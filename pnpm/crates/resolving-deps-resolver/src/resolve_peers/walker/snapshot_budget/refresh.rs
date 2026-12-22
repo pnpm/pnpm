@@ -1,16 +1,20 @@
 use super::{
     CancelState,
-    DirectDep,
     DirectDepBudget,
-    HashMap,
-    HashSet,
-    NodeId,
     RootWalk,
     ScopedDiscoveryPaths,
     Walker,
     evict::PendingBudgetDep,
 };
-use crate::PeerWalkAbort;
+use crate::{
+    PeerWalkAbort,
+    node_id::NodeId,
+    resolved_tree::DirectDep,
+};
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
 use std::collections::VecDeque;
 
 const MAX_DIRECT_DEP_REFRESHES: u8 = 4;

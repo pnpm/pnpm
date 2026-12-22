@@ -1,7 +1,7 @@
 use super::{
     LockedPackageRegistry,
     MAX_PATHS_PER_FINDING,
-    filter_ignored_advisories,
+    advisories::filter_ignored_advisories,
     fix::{
         PackumentPublishInfo,
         PublishInfoLookup,

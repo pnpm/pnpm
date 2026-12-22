@@ -678,7 +678,7 @@ async fn invalid_registry_identity_only_fails_requests_for_its_route() {
         let acquisition = client.acquire_with_client(
             url,
             0,
-            crate::ClientVariant { forbid_redirects: true, decode_content },
+            crate::client_builder::ClientVariant { forbid_redirects: true, decode_content },
         );
         let result = tokio::time::timeout(std::time::Duration::from_secs(2), acquisition)
             .await

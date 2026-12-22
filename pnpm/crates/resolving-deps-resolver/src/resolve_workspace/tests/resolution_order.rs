@@ -3,10 +3,12 @@ use super::{
     WorkspaceImporter,
     fake_manifest,
     fake_result,
-    graph_versions_of,
     importer_opts,
-    importer_scoped_update_lockfile,
-    resolve_importer_scoped_update_direct,
+    lockfile_fixtures::{
+        graph_versions_of,
+        importer_scoped_update_lockfile,
+        resolve_importer_scoped_update_direct,
+    },
     resolve_workspace,
     workspace_opts,
 };

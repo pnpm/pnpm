@@ -1,13 +1,17 @@
 use super::{
     HoistedLinkerError,
     HoistedLinkerInputs,
-    Lockfile,
-    PathBuf,
-    Reporter,
-    SkippedSnapshots,
 };
-use crate::SymlinkDirectDependencies;
-use std::collections::HashSet;
+use crate::{
+    SkippedSnapshots,
+    SymlinkDirectDependencies,
+};
+use pnpm_lockfile::Lockfile;
+use pnpm_reporter::Reporter;
+use std::{
+    collections::HashSet,
+    path::PathBuf,
+};
 
 pub(super) const ALL_DEPENDENCY_GROUPS: [pnpm_package_manifest::DependencyGroup; 3] = [
     pnpm_package_manifest::DependencyGroup::Prod,

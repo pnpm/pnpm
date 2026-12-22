@@ -815,10 +815,11 @@ mod remove_unused_catalogs {
 /// `minimumReleaseAgeExclude` are pruned against the versions the
 /// freshly resolved lockfile records.
 mod minimum_release_age_exclude_prune {
-    use crate::ResolvedPackageVersions;
-
     use super::run_with;
-    use crate::UpdateWorkspaceManifestOptions;
+    use crate::{
+        ResolvedPackageVersions,
+        UpdateWorkspaceManifestOptions,
+    };
 
     fn resolved(entries: &[(&str, &[&str])]) -> ResolvedPackageVersions {
         entries
@@ -996,10 +997,11 @@ mod minimum_release_age_exclude_prune {
 /// The `trustPolicyExcludePrune` pass: entries of `trustPolicyExclude`
 /// are pruned against the versions the freshly resolved lockfile records.
 mod trust_policy_exclude_prune {
-    use crate::ResolvedPackageVersions;
-
     use super::run_with;
-    use crate::UpdateWorkspaceManifestOptions;
+    use crate::{
+        ResolvedPackageVersions,
+        UpdateWorkspaceManifestOptions,
+    };
 
     fn resolved(entries: &[(&str, &[&str])]) -> ResolvedPackageVersions {
         entries

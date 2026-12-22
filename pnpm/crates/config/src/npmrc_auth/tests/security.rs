@@ -1,9 +1,11 @@
 use super::{
-    EnvVar,
     NoEnv,
     NpmrcAuth,
 };
-use crate::Config;
+use crate::{
+    Config,
+    api::EnvVar,
+};
 use pretty_assertions::assert_eq;
 use std::path::Path;
 

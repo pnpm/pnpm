@@ -9,13 +9,13 @@ use super::{
     IgnoreEntryFilter,
     LinkEntries,
     MAX_UNTRUSTED_PREALLOC_BYTES,
-    Read,
     TarballError,
 };
 use pnpm_relative_path::EntryPathRejection;
 use std::{
     cell::Cell,
     io,
+    io::Read,
 };
 
 /// Error attached to [`TarballError::ReadTarballEntries`] when a

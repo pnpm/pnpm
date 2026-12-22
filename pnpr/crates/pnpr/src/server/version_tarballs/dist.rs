@@ -1,11 +1,7 @@
 use super::{
     Action,
     CachedPackument,
-    CanonicalPackageName,
-    FetchOutcome,
-    RegistryError,
     RegistrySource,
-    Upstream,
     VersionRequest,
     authorized_upstream,
     cache::{
@@ -28,7 +24,13 @@ use crate::server::{
         reload_source_packument_lacking_version,
     },
 };
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::DocumentStamp;
+use pnpr_upstream::{
+    FetchOutcome,
+    Upstream,
+};
 use std::{
     sync::Arc,
     time::Instant,

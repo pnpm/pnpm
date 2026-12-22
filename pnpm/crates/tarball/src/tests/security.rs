@@ -34,13 +34,12 @@ use super::{
     test_retry_opts,
 };
 #[cfg(not(target_os = "windows"))]
-use pnpm_store_dir::CafsFileInfo;
-#[cfg(not(target_os = "windows"))]
-use pnpm_store_dir::PackageFilesIndex;
-#[cfg(not(target_os = "windows"))]
-use pnpm_store_dir::StoreIndex;
-#[cfg(not(target_os = "windows"))]
-use pnpm_store_dir::store_index_key;
+use pnpm_store_dir::{
+    CafsFileInfo,
+    PackageFilesIndex,
+    StoreIndex,
+    store_index_key,
+};
 #[cfg(not(target_os = "windows"))]
 use std::collections::HashMap;
 

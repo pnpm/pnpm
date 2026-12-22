@@ -1,4 +1,4 @@
-use super::redact_and_sanitize;
+use pnpm_network::redact_and_sanitize;
 
 #[test]
 fn redact_and_sanitize_strips_credentials_and_control_chars() {

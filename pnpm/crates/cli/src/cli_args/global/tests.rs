@@ -1,19 +1,25 @@
 use super::{
-    FsGlobalRemoval,
-    GlobalPackageBinSnapshot,
     GlobalUpdateMode,
     activation::FsRename,
-    apply_runtime_range_bumps,
-    check_virtual_shim_conflicts,
     global_group_config,
     has_pnpm_cli_dependency,
-    infer_local_package_alias,
     install::resolved_direct_versions,
-    link_global_bins,
-    replacement_aliases,
-    should_replace_existing_package,
-    snapshot_global_package,
+    remove::{
+        FsGlobalRemoval,
+        GlobalPackageBinSnapshot,
+        snapshot_global_package,
+    },
+    selectors::{
+        infer_local_package_alias,
+        replacement_aliases,
+        should_replace_existing_package,
+    },
+    shims::{
+        check_virtual_shim_conflicts,
+        link_global_bins,
+    },
     update_selectors,
+    update_selectors::apply_runtime_range_bumps,
 };
 use crate::{
     cli_args::{

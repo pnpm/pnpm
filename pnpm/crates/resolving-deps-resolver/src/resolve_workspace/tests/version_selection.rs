@@ -4,7 +4,7 @@ use super::{
     fake_manifest,
     fake_result,
     importer_opts,
-    recorded_time,
+    lockfile_fixtures::recorded_time,
     resolve_workspace,
     workspace_opts,
 };

@@ -2,12 +2,8 @@
 //! record.
 
 use super::{
-    CanonicalPackageName,
     PreparedAttachment,
-    RegistryError,
-    Storage,
     TarballStorage,
-    Value,
     Verification,
     WrittenAttachments,
     cleanup_tmp_slots,
@@ -17,6 +13,10 @@ use super::{
     verify_published_manifests,
     write_attachment_slots,
 };
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_storage::Storage;
+use serde_json::Value;
 use std::sync::Arc;
 use tokio::sync::Semaphore;
 

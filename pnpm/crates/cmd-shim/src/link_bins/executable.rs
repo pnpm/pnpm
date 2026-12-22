@@ -5,11 +5,10 @@ use super::{
     shim_writer::remove_stale_bin,
 };
 #[cfg(any(unix, target_os = "wasi"))]
-use crate::shim::is_shim_pointing_at;
-#[cfg(any(unix, target_os = "wasi"))]
 use crate::{
     FsReadHead,
     read_head_filled,
+    shim::is_shim_pointing_at,
 };
 use crate::{
     capabilities::{

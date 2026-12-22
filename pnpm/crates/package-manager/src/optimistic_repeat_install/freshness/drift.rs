@@ -1,15 +1,13 @@
 //! Which projects the last validation still proves installed, and which of
 //! the others a gate holds.
 
-use super::{
-    super::{
-        ManifestStat,
-        current_lockfile::CurrentLockfile,
-    },
-    Scope,
+use super::super::{
+    ManifestStat,
+    current_lockfile::CurrentLockfile,
 };
 use crate::install_state::{
     OptimisticRepeatInstallCheck,
+    Scope,
     validation::{
         FileDigest,
         FileDigests,

@@ -1,11 +1,15 @@
-use super::{
-    Lockfile,
-    Path,
-    TaskCache,
-    WantedLockfileSelection,
+use super::TaskCache;
+use pnpm_crypto_hash::{
     create_hex_hash,
     create_hex_hash_from_file,
+};
+use pnpm_lockfile::{
+    Lockfile,
+    WantedLockfileSelection,
+};
+use std::{
     io,
+    path::Path,
 };
 
 impl TaskCache {

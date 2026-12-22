@@ -1,8 +1,8 @@
 use super::{
     CustomFetchOutcome,
     CustomFetcherSession,
-    LockfileResolution,
 };
+use pnpm_lockfile::LockfileResolution;
 use pnpm_tarball::{
     ArchiveFetchOptions,
     ArchiveStoreContext,

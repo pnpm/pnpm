@@ -4,11 +4,13 @@
 use super::{
     RemoveValidationError,
     edited_project_dirs,
-    expand_remove_patterns,
+    patterns::expand_remove_patterns,
     persist_selected_manifests,
     prepare_selected_manifests,
-    validate_removable,
-    validate_selected_remove,
+    validation::{
+        validate_removable,
+        validate_selected_remove,
+    },
 };
 use crate::selected_project_indices;
 use pnpm_package_manifest::{

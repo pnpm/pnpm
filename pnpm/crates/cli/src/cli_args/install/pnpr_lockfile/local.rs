@@ -1,28 +1,21 @@
 use super::{
-    Context,
-    DependencyGroup,
-    IncludedDependencies,
-    InstallFamilySelection,
-    InstallFrozenLockfileError,
-    Lockfile,
-    LockfileVerificationOverride,
-    MaybeLazyLockfile,
-    NodeLinker,
-    PnprClient,
-    PnprClientError,
     PnprLink,
     PnprRequestInputs,
     PnprSession,
-    Reporter,
-    SkippedSnapshots,
-    State,
-    TarballPrefetcher,
-    VerifyLockfileOptions,
     check_frozen_pnpmfile,
-    materialization_closure,
     state_resolution_verifiers,
     verify_pnpr_input_lockfile,
     workspace_install_selection,
+};
+use crate::{
+    cli_args::pipelines::InstallFamilySelection,
+    state::State,
+};
+use miette::Context;
+use pnpm_config::NodeLinker;
+use pnpm_lockfile::{
+    Lockfile,
+    MaybeLazyLockfile,
 };
 use pnpm_lockfile_verification::{
     ExoticSubdepsPolicy,
@@ -36,6 +29,21 @@ use pnpm_lockfile_verification::{
     stat_from_metadata,
     verify_lockfile_resolutions,
 };
+use pnpm_modules_yaml::IncludedDependencies;
+use pnpm_package_manager::{
+    InstallFrozenLockfileError,
+    LockfileVerificationOverride,
+    SkippedSnapshots,
+    TarballPrefetcher,
+    materialization_closure,
+};
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_pnpr_client::{
+    PnprClient,
+    PnprClientError,
+    VerifyLockfileOptions,
+};
+use pnpm_reporter::Reporter;
 
 type SingleLockfileSource<'s> = (&'s std::path::Path, LockfileStat);
 type OwnedLockfileSource = (std::path::PathBuf, LockfileStat);

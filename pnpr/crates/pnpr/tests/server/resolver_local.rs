@@ -303,7 +303,7 @@ async fn resolve_blocks_transitive_local_specs_in_published_packages_without_rea
                 .join(format!("storage-{idx}")),
         );
         config.http.public_url = Some("http://localhost/".into());
-        config.routing.route_policy.public.push(super::PublicRoute {
+        config.routing.route_policy.public.push(pnpr::PublicRoute {
             registry: Some(upstream.url()),
             package: None,
         });
@@ -385,7 +385,7 @@ async fn resolve_continues_to_support_workspace_protocol_across_projects() {
     let tmp = TempDir::new().unwrap();
     let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
     config.http.public_url = Some("http://localhost:4873/".into());
-    config.routing.route_policy.public.push(super::PublicRoute {
+    config.routing.route_policy.public.push(pnpr::PublicRoute {
         registry: Some(upstream.url()),
         package: None,
     });
@@ -472,16 +472,16 @@ async fn verdict_cache_isolates_private_hosted_package_across_verify_and_resolve
     let mut config = config_for("http://127.0.0.1:1", tmp.path().to_path_buf());
     config.http.public_url = Some(public_url.clone());
     let mut hosted = hosted_with_access("", "alice");
-    hosted.rules = super::PackageRules::new(
+    hosted.rules = pnpr::PackageRules::new(
         vec![
-            super::PackageRule {
-                pattern: super::PackagePattern::parse("@acme/*", super::Ecosystem::Npm).unwrap(),
+            pnpr::PackageRule {
+                pattern: pnpr::PackagePattern::parse("@acme/*", pnpr::Ecosystem::Npm).unwrap(),
                 access: Some(AccessList::from_tokens(["alice"])),
                 publish: Some(AccessList::from_tokens(["alice"])),
                 unpublish: None,
             },
-            super::PackageRule {
-                pattern: super::PackagePattern::parse("public-dep", super::Ecosystem::Npm).unwrap(),
+            pnpr::PackageRule {
+                pattern: pnpr::PackagePattern::parse("public-dep", pnpr::Ecosystem::Npm).unwrap(),
                 access: Some(AccessList::from_tokens(["$all"])),
                 publish: Some(AccessList::from_tokens(["alice"])),
                 unpublish: None,

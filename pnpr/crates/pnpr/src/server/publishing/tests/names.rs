@@ -1,5 +1,5 @@
 use crate::server::{
-    AuthedCaller,
+    authentication::AuthedCaller,
     batch::serve_ecosystem_publish,
     publishing::{
         atomic::publication_request,

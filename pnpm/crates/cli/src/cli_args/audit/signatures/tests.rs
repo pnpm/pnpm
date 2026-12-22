@@ -1,11 +1,13 @@
 use super::{
-    PackageSignature,
-    RegistryKey,
     SignaturePackage,
     SignatureVerificationResult,
-    parse_timestamp,
+    keys::verify_one,
+    registry::{
+        PackageSignature,
+        RegistryKey,
+        parse_timestamp,
+    },
     render_signature_verification_result,
-    verify_one,
     verify_package_signatures,
 };
 use base64::Engine as _;

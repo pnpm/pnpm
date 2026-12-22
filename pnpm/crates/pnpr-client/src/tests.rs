@@ -10,7 +10,7 @@ use super::{
     ResolveProjectsOptions,
     ResolvedPackage,
     TrustPolicy,
-    build_verify_error,
+    ecosystems::build_verify_error,
     resolve::{
         Frame,
         parse_frame,

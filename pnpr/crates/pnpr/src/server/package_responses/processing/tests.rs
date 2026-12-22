@@ -1,7 +1,6 @@
 use super::{
     AppState,
     CACHE_BUDGET,
-    CanonicalPackageName,
     DistView,
     OwnedView,
     PackumentProcessing,
@@ -9,7 +8,6 @@ use super::{
     RenderInput,
     RenderedPackument,
     Representation,
-    Value,
     cache_key,
     input_key,
     next_precision_change,
@@ -23,6 +21,8 @@ use axum::body::Bytes;
 use jiff::Timestamp;
 use pnpr_config::Config;
 use pnpr_fixtures::MockConfigPresets;
+use pnpr_package_name::CanonicalPackageName;
+use serde_json::Value;
 use std::{
     collections::BTreeMap,
     sync::{
@@ -74,7 +74,7 @@ fn render_cached(
     view: DistView<'_>,
     state: &AppState,
     representation: Representation,
-) -> Result<Arc<RenderedPackument>, super::RegistryError> {
+) -> Result<Arc<RenderedPackument>, pnpr_error::RegistryError> {
     let input = render_input(name, bytes.into(), tarball_base, view, representation);
     let key = input_key(&input, &state.inner.packuments)?;
     render_miss(&input, key, state)

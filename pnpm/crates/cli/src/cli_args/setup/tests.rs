@@ -9,13 +9,15 @@
 use command_extra::CommandExtra;
 
 use super::{
-    ConfigFileChangeType,
-    ConfigReport,
     LEGACY_HOME_DIR_SHIM_NAMES,
     ManualSetupShell,
-    PathExtenderError,
-    PathExtenderReport,
     create_alias_scripts,
+    path_extender::{
+        ConfigFileChangeType,
+        ConfigReport,
+        PathExtenderError,
+        PathExtenderReport,
+    },
     remove_legacy_homedir_shims,
     render_env_path_outcome,
     render_setup_output,

@@ -6,22 +6,26 @@
 
 use super::{
     AuthHeaders,
-    CappedDnsResolver,
     ForInstallsError,
     NetworkSettings,
-    NoProxyMatcher,
     NoProxySetting,
     PerRegistryTls,
     ProxyConfig,
     ProxyError,
     ThrottledClient,
     TlsConfig,
-    TrustRoots,
-    apply_tls,
     bundled_root_certs,
+    certificates::{
+        TrustRoots,
+        apply_tls,
+    },
+    client_builder::CappedDnsResolver,
     nerf_dart,
-    parse_proxy_url,
     percent_decode_str,
+    proxy::{
+        NoProxyMatcher,
+        parse_proxy_url,
+    },
 };
 use crate::{
     client_builder::{

@@ -1,9 +1,9 @@
 use super::{
     LogId,
     ReconcileOutcome,
-    Storage,
     StoredCheckpoint,
 };
+use crate::Storage;
 use pnpm_transparency_log::NoteSigner;
 use pnpr_error::Result;
 

@@ -318,7 +318,7 @@ fn reject_off_allowlist_fetches_blocks_unconfigured_hosts() {
 
 #[test]
 fn intern_config_applies_project_transforms() {
-    use super::super::intern_config;
+    use super::super::config_cache::intern_config;
     use pnpm_store_dir::StoreDir;
 
     let configs = Mutex::new(HashMap::new());
@@ -353,7 +353,7 @@ fn intern_config_applies_project_transforms() {
 
 #[test]
 fn intern_config_uses_lockfile_settings_for_a_legacy_frozen_request() {
-    use super::super::intern_config;
+    use super::super::config_cache::intern_config;
     use pnpm_store_dir::StoreDir;
     use std::{
         collections::HashMap,
@@ -397,7 +397,7 @@ fn intern_config_uses_lockfile_settings_for_a_legacy_frozen_request() {
 
 #[test]
 fn intern_config_prefers_request_settings_and_keys_effective_values() {
-    use super::super::intern_config;
+    use super::super::config_cache::intern_config;
     use pnpm_store_dir::StoreDir;
 
     type Settings = (bool, bool, bool);
@@ -494,7 +494,7 @@ fn intern_config_prefers_request_settings_and_keys_effective_values() {
 
 #[test]
 fn intern_config_uses_server_defaults_for_a_legacy_update_request() {
-    use super::super::intern_config;
+    use super::super::config_cache::intern_config;
     use pnpm_store_dir::StoreDir;
     use std::{
         collections::HashMap,
@@ -530,7 +530,7 @@ fn intern_config_uses_server_defaults_for_a_legacy_update_request() {
 
 #[test]
 fn intern_config_ignores_unrelated_lockfile_settings() {
-    use super::super::intern_config;
+    use super::super::config_cache::intern_config;
     use pnpm_store_dir::StoreDir;
     use std::{
         collections::HashMap,
@@ -573,8 +573,15 @@ fn intern_config_evicts_lru_and_releases_inactive_configurations() {
     let cache_dir = PathBuf::from("/tmp/pnpr-config-cache");
     let intern = |age| {
         let request = ResolveRequest { minimum_release_age: Some(age), ..Default::default() };
-        super::super::intern_config(&configs, &store_dir, &cache_dir, &request, 2, usize::MAX)
-            .unwrap()
+        super::super::config_cache::intern_config(
+            &configs,
+            &store_dir,
+            &cache_dir,
+            &request,
+            2,
+            usize::MAX,
+        )
+        .unwrap()
     };
     let first = intern(1);
     let second = intern(2);
@@ -598,7 +605,7 @@ fn intern_config_evicts_lru_and_releases_inactive_configurations() {
 
 #[test]
 fn intern_config_refuses_a_config_key_larger_than_the_byte_cap() {
-    use super::super::intern_config;
+    use super::super::config_cache::intern_config;
     use pnpm_store_dir::StoreDir;
     use std::{
         collections::HashMap,
@@ -627,7 +634,7 @@ fn intern_config_refuses_a_config_key_larger_than_the_byte_cap() {
 
 #[test]
 fn intern_config_keys_overrides_canonically_regardless_of_order() {
-    use super::super::intern_config;
+    use super::super::config_cache::intern_config;
     use pnpm_store_dir::StoreDir;
     use std::{
         collections::HashMap,
@@ -664,7 +671,7 @@ fn intern_config_keys_overrides_canonically_regardless_of_order() {
 fn intern_config_resolves_in_the_client_s_resolution_mode() {
     use pnpm_store_dir::StoreDir;
 
-    use super::super::intern_config;
+    use super::super::config_cache::intern_config;
 
     let configs = Mutex::new(HashMap::new());
     let store_dir = StoreDir::new(PathBuf::from("/tmp/pnpr-resolution-mode-store"));
@@ -694,7 +701,7 @@ fn intern_config_resolves_in_the_client_s_resolution_mode() {
 
 #[test]
 fn intern_config_keys_add_missing_peer_types() {
-    use super::super::intern_config;
+    use super::super::config_cache::intern_config;
     use pnpm_store_dir::StoreDir;
 
     let configs = Mutex::new(HashMap::new());
@@ -720,7 +727,7 @@ fn intern_config_keys_add_missing_peer_types() {
 
 #[test]
 fn the_server_keys_a_registry_by_the_client_s_prefix() {
-    use super::super::intern_config;
+    use super::super::config_cache::intern_config;
     use pnpm_store_dir::StoreDir;
 
     const REGISTRY: &str = "https://npm.corp.example/";
@@ -746,7 +753,7 @@ fn the_server_keys_a_registry_by_the_client_s_prefix() {
 
 #[test]
 fn intern_config_keys_project_scoped_optional_peers() {
-    use super::super::intern_config;
+    use super::super::config_cache::intern_config;
     use pnpm_store_dir::StoreDir;
 
     let configs = Mutex::new(HashMap::new());

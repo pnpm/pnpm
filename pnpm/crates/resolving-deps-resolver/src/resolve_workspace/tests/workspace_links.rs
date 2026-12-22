@@ -4,10 +4,12 @@ use super::{
     WorkspaceImporter,
     fake_manifest,
     fake_result,
-    graph_versions_of,
     importer_opts,
+    lockfile_fixtures::{
+        graph_versions_of,
+        reuse_graph_lockfile,
+    },
     resolve_workspace,
-    reuse_graph_lockfile,
     workspace_opts,
 };
 use crate::tests::{

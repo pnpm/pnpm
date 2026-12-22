@@ -7,11 +7,9 @@ pub use gzip_members::{
 use super::{
     ExtractedEntries,
     GZIP_MAGIC,
-    HashMap,
     IgnoreEntryFilter,
     LinkEntries,
     PendingFile,
-    Read,
     TarBudget,
     TarLimits,
     TarballError,
@@ -44,7 +42,13 @@ use pnpm_store_dir::{
     StoreDir,
 };
 use ssri::Integrity;
-use std::collections::BTreeMap;
+use std::{
+    collections::{
+        BTreeMap,
+        HashMap,
+    },
+    io::Read,
+};
 use tar::Archive;
 
 /// Body chunks in flight between the download loop and the extractor.

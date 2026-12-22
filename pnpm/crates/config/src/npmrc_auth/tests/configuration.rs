@@ -1,11 +1,13 @@
 use super::{
-    EnvVar,
     NoEnv,
     NpmrcAuth,
     TEST_CA_PEM,
     default_auth_token,
 };
-use crate::Config;
+use crate::{
+    Config,
+    api::EnvVar,
+};
 use pnpm_network::NoProxySetting;
 use pretty_assertions::assert_eq;
 use std::path::Path;

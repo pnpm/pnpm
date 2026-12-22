@@ -1,17 +1,25 @@
 use super::{
-    BTreeSet,
-    IntoDiagnostic,
-    Path,
-    PathBuf,
-    Result,
-    StreamExt,
-    TryStreamExt,
     WORKSPACE_INSTALL_CONCURRENCY,
     canonical_cargo_path,
     run_cargo_metadata,
+};
+use futures_util::{
+    StreamExt,
+    TryStreamExt,
     stream,
 };
-use miette::WrapErr;
+use miette::{
+    IntoDiagnostic,
+    Result,
+    WrapErr,
+};
+use std::{
+    collections::BTreeSet,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// `document`, a `cargo metadata --no-deps` document, with the packages of the
 /// path dependencies outside the workspace appended, as Cargo locks those too.

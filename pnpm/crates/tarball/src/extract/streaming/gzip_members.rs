@@ -6,15 +6,15 @@ use super::{
     Extraction,
     HashingReader,
     IgnoreEntryFilter,
-    Read,
-    StoreDir,
     TarLimits,
     TarballError,
     drain_after_archive,
     extract_tarball_entries_streaming,
 };
 use crate::BodyHasher;
+use pnpm_store_dir::StoreDir;
 use ssri::Integrity;
+use std::io::Read;
 
 /// Extract a `.tgz` for a resource pin, which installs its first gzip
 /// member. The member is the archive's tar only when nothing follows it.

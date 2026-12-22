@@ -1,21 +1,23 @@
-use std::fmt::Write as _;
-
-use pnpm_lockfile::PkgName;
+use super::TarballRouter;
+use pnpm_config::Config as PacquetConfig;
+use pnpm_lockfile::{
+    Lockfile,
+    LockfileResolution,
+    PackageKey,
+    PkgName,
+};
+use pnpm_resolving_npm_resolver::{
+    BUILTIN_REGISTRIES_BY_PREFIX,
+    VerificationRegistryRoutes,
+};
+use pnpr_route::RouteClass;
 use sha2::{
     Digest as _,
     Sha256,
 };
-
-use super::{
-    BUILTIN_REGISTRIES_BY_PREFIX,
-    HashMap,
-    Lockfile,
-    LockfileResolution,
-    PackageKey,
-    PacquetConfig,
-    RouteClass,
-    TarballRouter,
-    VerificationRegistryRoutes,
+use std::{
+    collections::HashMap,
+    fmt::Write as _,
 };
 
 const VERDICT_HASH_VERSION: &[u8] = b"pnpr-verdict-v3";

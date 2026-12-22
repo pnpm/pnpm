@@ -4,15 +4,10 @@
 use super::{
     AdmittedPackument,
     AppState,
-    CanonicalPackageName,
     DocumentSource,
-    Duration,
-    Identity,
     PackumentFlightKind,
     PackumentRead,
-    RegistryError,
     RegistrySource,
-    Upstream,
     authorized_upstream,
     coalesce_upstream_packument_keyed,
     fetch_and_cache_upstream_packument,
@@ -20,10 +15,17 @@ use super::{
     purge::read_unpurged_upstream_document,
     upstream_cache_namespace,
 };
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
+use pnpr_upstream::Upstream;
 use std::{
     collections::HashMap,
     sync::Mutex,
-    time::Instant,
+    time::{
+        Duration,
+        Instant,
+    },
 };
 
 #[cfg(test)]

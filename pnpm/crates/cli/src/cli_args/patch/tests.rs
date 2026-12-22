@@ -2,8 +2,10 @@ use super::{
     DialoguerPatchPrompt,
     PatchError,
     PatchPrompt,
-    reject_non_empty_custom_edit_dir,
-    reject_non_empty_edit_dir,
+    paths::{
+        reject_non_empty_custom_edit_dir,
+        reject_non_empty_edit_dir,
+    },
     render_success,
     select_patch_target,
     select_patch_target_with_prompt,

@@ -1,15 +1,15 @@
-use super::{
-    FsReadDir,
-    LinkBinsError,
-};
-use crate::link_bins::{
-    native_executable::{
-        has_record,
-        recorded_bin,
-        remove_native_executable,
-        remove_records,
+use super::LinkBinsError;
+use crate::{
+    capabilities::FsReadDir,
+    link_bins::{
+        native_executable::{
+            has_record,
+            recorded_bin,
+            remove_native_executable,
+            remove_records,
+        },
+        shim_writer::remove_if_exists,
     },
-    shim_writer::remove_if_exists,
 };
 use std::{
     collections::HashSet,

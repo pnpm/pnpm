@@ -1,20 +1,26 @@
 use super::{
     super::{
-        GlobalPackageBinSnapshot,
-        cleanup_replaced_global_installs,
-        plan_replaced_global_bins,
-        restore_virtual_shims,
-        snapshot_global_package,
+        remove::{
+            GlobalPackageBinSnapshot,
+            cleanup_replaced_global_installs,
+            snapshot_global_package,
+        },
+        shims::{
+            plan_replaced_global_bins,
+            restore_virtual_shims,
+        },
     },
     ActivationBinSets,
     FsArtifactProbe,
     FsRename,
     FsSwapHashLink,
-    SavedBinSlot,
     activate_global_install_with_extra_bin_names,
     hash_linked_packages,
     replace_global_bin_slots,
-    restore_bin_slots,
+    slots::{
+        SavedBinSlot,
+        restore_bin_slots,
+    },
 };
 use crate::{
     cli_args::{

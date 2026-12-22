@@ -2,14 +2,16 @@
 
 use super::{
     super::Output,
-    BTreeMap,
-    BTreeSet,
     ReporterState,
     count_words,
     list_names,
     sanitize,
 };
 use pnpm_reporter::SideEffectsCacheHitLog;
+use std::collections::{
+    BTreeMap,
+    BTreeSet,
+};
 
 /// The lifecycle scripts a command summarizes, see
 /// [`LifecycleOptions::summarize_scripts`](crate::state::LifecycleOptions::summarize_scripts).

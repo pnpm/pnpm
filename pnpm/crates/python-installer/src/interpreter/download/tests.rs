@@ -8,7 +8,7 @@ use super::{
     releases::read_cached_release_tags,
     within,
 };
-use crate::interpreter::VersionRequest;
+use crate::interpreter::request::VersionRequest;
 use pnpm_config::{
     Config,
     Tool,

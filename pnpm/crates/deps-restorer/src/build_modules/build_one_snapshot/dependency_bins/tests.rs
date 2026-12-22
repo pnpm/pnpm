@@ -1,10 +1,10 @@
 use super::{
     BuildModulesError,
-    PackageKey,
     refresh_directory,
 };
 use crate::build_options::HoistedBinPlans;
 use pnpm_cmd_shim::DirectoryBinPlan;
+use pnpm_lockfile::PackageKey;
 use std::{
     collections::HashSet,
     path::Path,

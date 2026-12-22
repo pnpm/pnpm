@@ -1,22 +1,3 @@
-use std::sync::Arc;
-
-use axum::body::{
-    Bytes,
-    to_bytes,
-};
-use pnpr_config::{
-    IpNetwork,
-    PublicRoute,
-};
-use serde_json::json;
-use tokio::{
-    io::{
-        AsyncReadExt as _,
-        AsyncWriteExt as _,
-    },
-    net::TcpListener,
-};
-
 use super::{
     config_for_registry,
     lockfile,
@@ -32,7 +13,26 @@ use crate::{
     },
     server::ServerMetrics,
 };
-use axum::http::StatusCode;
+use axum::{
+    body::{
+        Bytes,
+        to_bytes,
+    },
+    http::StatusCode,
+};
+use pnpr_config::{
+    IpNetwork,
+    PublicRoute,
+};
+use serde_json::json;
+use std::sync::Arc;
+use tokio::{
+    io::{
+        AsyncReadExt as _,
+        AsyncWriteExt as _,
+    },
+    net::TcpListener,
+};
 
 /// Serve `public-dep@1.0.0` to every request, closing each connection.
 async fn serve_public_packument() -> (String, tokio::task::JoinHandle<()>) {

@@ -241,8 +241,8 @@ fn sync_with<Sys: pnpm_fs::FsHardLink>(
     target: &std::path::Path,
 ) -> Result<(), super::PatchError> {
     let patch = super::diff_dir(
-        &super::load_inode_map(target, CopyFiles::AllFiles).expect("target inode map"),
-        &super::load_inode_map(source, CopyFiles::AllFiles).expect("source inode map"),
+        &super::inode_map::load_inode_map(target, CopyFiles::AllFiles).expect("target inode map"),
+        &super::inode_map::load_inode_map(source, CopyFiles::AllFiles).expect("source inode map"),
     );
     super::apply_patch_with_link::<Sys>(&patch, source, target)
 }

@@ -1,10 +1,10 @@
 use super::{
-    Decision,
     RunDepsStatus,
     content_check_decision,
     setup_content_check_project,
     workspace_deps_status,
 };
+use crate::install_state::Decision;
 use pnpm_lockfile::Lockfile;
 use pnpm_package_manifest::PackageManifest;
 use pnpm_workspace_state::{

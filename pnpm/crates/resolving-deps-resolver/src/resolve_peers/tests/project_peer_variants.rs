@@ -15,18 +15,19 @@ use super::{
     tree_node,
 };
 use crate::{
+    PeerDependentsDedupe,
     node_id::NodeId,
     resolved_tree::ResolvedTree,
 };
 use pnpm_deps_path::DepPath;
-use rustc_hash::FxHashMap as HashMap;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
 use std::{
     collections::BTreeMap,
     sync::Arc,
 };
-
-use crate::PeerDependentsDedupe;
-use rustc_hash::FxHashSet as HashSet;
 
 type ProjectDependencies<'a> = &'a [(&'a str, &'a str)];
 type PackageShape<'a> = (&'a str, &'a [(&'a str, &'a str, bool)], ProjectDependencies<'a>);

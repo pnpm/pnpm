@@ -28,7 +28,7 @@ use crate::{
     },
     npm_resolver::{
         NpmResolver,
-        is_not_found_error,
+        resolution_result::is_not_found_error,
     },
     pick_package::{
         InMemoryPackageMetaCache,

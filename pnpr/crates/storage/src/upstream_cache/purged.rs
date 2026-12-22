@@ -1,20 +1,22 @@
 use super::{
-    CanonicalPackageName,
     Ecosystem,
-    ErrorKind,
-    Path,
-    PathBuf,
-    Result,
     Store,
     write_atomic,
 };
 use crate::BoundedCache;
+use pnpr_error::Result;
+use pnpr_package_name::CanonicalPackageName;
 use serde::{
     Deserialize,
     Serialize,
 };
 use std::{
     collections::HashSet,
+    io::ErrorKind,
+    path::{
+        Path,
+        PathBuf,
+    },
     sync::{
         Mutex,
         atomic::{

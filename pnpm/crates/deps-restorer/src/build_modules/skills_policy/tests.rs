@@ -1,10 +1,10 @@
 use super::{
     ConservativeUpsert,
-    HashMap,
     SkillsPolicy,
 };
 use pnpm_config::SkillsPermission;
 use pretty_assertions::assert_eq;
+use std::collections::HashMap;
 
 fn chosen(skills: &[&str]) -> SkillsPermission {
     SkillsPermission::Chosen(

@@ -1,12 +1,3 @@
-use std::path::Path;
-
-use pnpm_network::{
-    DEFAULT_REGISTRY_SCOPE,
-    NoProxySetting,
-    base64_encode,
-};
-use pretty_assertions::assert_eq;
-
 use super::{
     BasicAuth,
     DeclaredRegistries,
@@ -20,7 +11,14 @@ use crate::{
     api::EnvVar,
     workspace_yaml::LoadWorkspaceYamlError,
 };
-use pnpm_network::base64_encode_bytes;
+use pnpm_network::{
+    DEFAULT_REGISTRY_SCOPE,
+    NoProxySetting,
+    base64_encode,
+    base64_encode_bytes,
+};
+use pretty_assertions::assert_eq;
+use std::path::Path;
 
 /// Generate a per-test unit struct implementing [`EnvVar`] from a
 /// `&[(&str, &str)]` literal, saves each cascade test from spelling

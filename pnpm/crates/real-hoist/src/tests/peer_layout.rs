@@ -10,11 +10,11 @@ use super::{
     hoist,
 };
 use crate::{
-    RegularPeers,
     build_tree,
     engine,
     repair,
     tree,
+    tree::RegularPeers,
 };
 use pnpm_lockfile::Lockfile;
 use std::{

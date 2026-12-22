@@ -1,12 +1,11 @@
-use pnpm_lockfile::{
-    Prefix,
-    VersionPart,
-};
-
 use super::{
-    Lockfile,
     PnprClientError,
     ResolveProjectsOptions,
+};
+use pnpm_lockfile::{
+    Lockfile,
+    Prefix,
+    VersionPart,
 };
 
 pub(crate) fn assert_allowed_picks(

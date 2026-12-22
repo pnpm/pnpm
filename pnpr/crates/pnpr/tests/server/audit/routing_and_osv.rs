@@ -1,32 +1,38 @@
 use super::{
-    Body,
-    Config,
-    Ecosystem,
-    PackagePattern,
-    Registries,
-    Registry,
-    Request,
-    ServiceExt,
-    StatusCode,
-    TempDir,
     body_json,
     config_for,
     enable_osv,
-    header,
     hosted_with_access,
-    json,
-    router,
     router_config,
+};
+use axum::{
+    body::Body,
+    http::{
+        Request,
+        StatusCode,
+        header,
+    },
 };
 use flate2::{
     Compression,
     write::GzEncoder,
 };
+use pnpr::{
+    Config,
+    Ecosystem,
+    PackagePattern,
+    Registries,
+    Registry,
+    router,
+};
+use serde_json::json;
 use std::{
     fs,
     io::Write,
     path::PathBuf,
 };
+use tempfile::TempDir;
+use tower::ServiceExt;
 
 fn three_tier_router_config(npmjs_url: &str, corp_url: &str, storage: PathBuf) -> Config {
     let mut config = router_config(npmjs_url, corp_url, storage);

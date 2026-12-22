@@ -103,7 +103,7 @@ async fn protocol_gates_use_the_resolved_identity() {
         require_pipeline_caller,
         require_resolver_caller,
     };
-    use crate::server::AuthedCaller;
+    use crate::server::authentication::AuthedCaller;
     use axum::{
         Router,
         body::Body,

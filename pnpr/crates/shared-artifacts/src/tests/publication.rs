@@ -248,8 +248,8 @@ async fn an_entry_crowded_with_overlapping_artifacts_refuses_publication() {
     let tags = ["pnpm:v1:linux-x64-node22-glibc2.17"];
     let tagged = publication_tagged("ci/tagged", &tags);
     let (payload, _) = universal.envelope.decode_payload().unwrap();
-    let owner = super::super::owner_key("acme", &payload.owner).unwrap();
-    let entry = super::super::entry_digest(&universal.key, &payload.subject);
+    let owner = super::super::artifact_identity::owner_key("acme", &payload.owner).unwrap();
+    let entry = super::super::artifact_identity::entry_digest(&universal.key, &payload.subject);
     for (name, request) in [("a".repeat(64), &universal), ("b".repeat(64), &tagged)] {
         store
             .create_object(
@@ -311,15 +311,18 @@ async fn a_publication_that_never_finished_stops_holding_reclamation_shut() {
     let storage = TempDir::new().unwrap();
     let store = SharedArtifactStore::new(&HostedStoreConfig::Fs, storage.path()).unwrap();
     let tags = ["pnpm:v1:linux-x64-node22-glibc2.17"];
-    let stranded = super::super::artifact_operation_id().unwrap();
-    let long_ago =
-        super::super::registered_now() - super::super::ACTIVE_PUBLICATION_EXPIRY.as_secs() - 1;
+    let stranded = super::super::artifact_identity::artifact_operation_id().unwrap();
+    let long_ago = super::super::publication_quota::registered_now()
+        - super::super::ACTIVE_PUBLICATION_EXPIRY.as_secs()
+        - 1;
     let entry = {
         let ours = publication_tagged("ci/ours", &tags);
         let (payload, _) = ours.envelope.decode_payload().unwrap();
-        super::super::entry_digest(&ours.key, &payload.subject)
+        super::super::artifact_identity::entry_digest(&ours.key, &payload.subject)
     };
-    let owner = super::super::owner_key("acme", &OwnerScope::organization("acme")).unwrap();
+    let owner =
+        super::super::artifact_identity::owner_key("acme", &OwnerScope::organization("acme"))
+            .unwrap();
     let marker = format!("{owner}/entries/{entry}/scopes/linux-x64-node22");
     store.create_object(&marker, b"an artifact nobody stored".to_vec()).await.unwrap();
     store
@@ -355,8 +358,9 @@ async fn a_publication_that_never_finished_stops_holding_reclamation_shut() {
 async fn publications_that_never_finished_stop_filling_the_limit() {
     let storage = TempDir::new().unwrap();
     let store = SharedArtifactStore::new(&HostedStoreConfig::Fs, storage.path()).unwrap();
-    let long_ago =
-        super::super::registered_now() - super::super::ACTIVE_PUBLICATION_EXPIRY.as_secs() - 1;
+    let long_ago = super::super::publication_quota::registered_now()
+        - super::super::ACTIVE_PUBLICATION_EXPIRY.as_secs()
+        - 1;
     let names: Vec<String> = (0..super::super::MAX_ACTIVE_PUBLICATIONS)
         .map(|index| format!("stranded-{index}"))
         .collect();
@@ -402,7 +406,7 @@ async fn a_publication_registered_without_a_time_is_stamped_rather_than_written_
     .unwrap();
 
     assert!(
-        super::super::expire_stranded_publications(&mut usage),
+        super::super::publication_quota::expire_stranded_publications(&mut usage),
         "the stamp has to be written down",
     );
 
@@ -467,9 +471,10 @@ async fn a_publication_that_cannot_register_again_does_not_leave_its_artifact() 
 async fn a_publication_still_working_says_so() {
     let storage = TempDir::new().unwrap();
     let store = SharedArtifactStore::new(&HostedStoreConfig::Fs, storage.path()).unwrap();
-    let publication = super::super::artifact_operation_id().unwrap();
-    let long_ago =
-        super::super::registered_now() - super::super::ACTIVE_PUBLICATION_EXPIRY.as_secs() - 1;
+    let publication = super::super::artifact_identity::artifact_operation_id().unwrap();
+    let long_ago = super::super::publication_quota::registered_now()
+        - super::super::ACTIVE_PUBLICATION_EXPIRY.as_secs()
+        - 1;
     store
         .create_object(
             ".locks/usage.json",
@@ -495,7 +500,7 @@ async fn a_publication_still_working_says_so() {
     )
     .unwrap();
     assert!(
-        !super::super::expire_stranded_publications(&mut usage),
+        !super::super::publication_quota::expire_stranded_publications(&mut usage),
         "a registration that has just spoken is not written off",
     );
     assert!(usage.active_publications.contains(&publication));

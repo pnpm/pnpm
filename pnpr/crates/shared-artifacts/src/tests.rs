@@ -94,10 +94,12 @@ use super::{
     ArtifactUsage,
     CompilerCacheKey,
     SharedArtifactStore,
-    artifact_operation_id,
-    is_variant_file,
+    artifact_identity::{
+        artifact_operation_id,
+        is_variant_file,
+        owner_key,
+    },
     is_write_conflict,
-    owner_key,
     resolve::{
         RESOLVE_CONCURRENCY,
         ResolveBudget,
