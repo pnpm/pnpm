@@ -1,5 +1,5 @@
 use super::{
-    build_overlay,
+    super::overlay::build_overlay,
     install_options,
 };
 use crate::config::resolve_config;

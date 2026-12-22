@@ -1,7 +1,9 @@
 use super::{
     super::{
-        AppState,
-        DistView,
+        super::{
+            AppState,
+            tar_registry::DistView,
+        },
         Representation,
     },
     CACHE_BUDGET,

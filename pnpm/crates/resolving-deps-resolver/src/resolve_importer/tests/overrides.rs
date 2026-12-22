@@ -1,6 +1,6 @@
 use super::{
+    super::locked_peers::test_utils::importer_locked_peer_versions,
     alias_dependency,
-    importer_locked_peer_versions,
     peer_context_lockfile,
     peer_declaring_metadata,
     snapshot_with_dependencies,

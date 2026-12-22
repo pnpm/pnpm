@@ -1,5 +1,5 @@
 use super::{
-    ImporterSatisfactionCheck,
+    super::manifest::ImporterSatisfactionCheck,
     LocalDepContext,
     children::check_recorded_local_targets,
     peers::PeerShadowing,

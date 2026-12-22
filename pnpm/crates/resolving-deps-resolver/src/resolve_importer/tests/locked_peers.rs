@@ -1,10 +1,10 @@
 use super::{
+    super::locked_peers::test_utils::importer_locked_peer_versions,
     StubResolver,
     alias_dependency,
     default_opts,
     fake_manifest,
     fake_result,
-    importer_locked_peer_versions,
     link_dependency,
     locked_peer_names,
     peer_context_lockfile,

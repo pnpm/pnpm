@@ -1,6 +1,7 @@
 use super::{
     super::{
         MAX_UNTRUSTED_PREALLOC_BYTES,
+        archive_retry::is_transient_error,
         download::slow_download_warning,
         error::TarballError,
         extract::{
@@ -32,7 +33,6 @@ use super::{
     gzip_bomb_tarball,
     gzip_bytes,
     integrity,
-    is_transient_error,
     mixed_size_tar,
     stream_extract_gzipped_tarball,
     tempdir_with_leaked_path,

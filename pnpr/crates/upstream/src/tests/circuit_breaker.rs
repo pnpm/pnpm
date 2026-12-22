@@ -1,6 +1,8 @@
 use super::{
-    super::CacheValidators,
-    CircuitBreaker,
+    super::{
+        CacheValidators,
+        circuit_breaker::CircuitBreaker,
+    },
     breaking_upstream,
 };
 use pnpr_error::RegistryError;

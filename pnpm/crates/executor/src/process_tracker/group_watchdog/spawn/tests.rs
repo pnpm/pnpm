@@ -1,6 +1,8 @@
 use super::{
-    super::WatchdogProcess,
-    GroupWatchdog,
+    super::{
+        GroupWatchdog,
+        WatchdogProcess,
+    },
     registered,
 };
 use crate::process::Command;

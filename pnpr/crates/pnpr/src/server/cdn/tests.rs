@@ -1,7 +1,7 @@
 use super::{
+    super::ecosystem::sha256_hex,
     purge,
     purge_tags,
-    sha256_hex,
 };
 use pnpr_config::CloudflareCdnConfig;
 use pnpr_storage::database::CdnInvalidation;

@@ -1,5 +1,6 @@
 use super::{
     super::{
+        dispatch::reject_unusable_resolve,
         protocol::ResolveRequest,
         request_validation::{
             reject_off_allowlist_fetches,
@@ -7,7 +8,6 @@ use super::{
         },
     },
     registry_config,
-    reject_unusable_resolve,
 };
 use crate::resolver::{
     protocol::{

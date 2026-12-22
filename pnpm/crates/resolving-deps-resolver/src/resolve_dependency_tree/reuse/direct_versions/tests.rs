@@ -1,5 +1,5 @@
 use super::{
-    super::{
+    super::super::workspace_ctx::{
         DirectDepVersion,
         DirectDepVersions,
     },

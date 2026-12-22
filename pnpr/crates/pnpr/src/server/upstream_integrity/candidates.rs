@@ -1,7 +1,7 @@
-use super::{
-    super::package_responses::tarball_integrity_error,
-    is_osv_vulnerable_packument_version,
-    tarball_cache_name,
+use super::super::{
+    osv_filtering::is_osv_vulnerable_packument_version,
+    package_responses::tarball_integrity_error,
+    upstream_tarballs::tarball_cache_name,
 };
 use pnpm_checkable_integrity::OwnedCheckableIntegrity;
 use pnpr_error::RegistryError;

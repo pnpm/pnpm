@@ -1,11 +1,11 @@
 use super::{
     super::{
         InstallWithFreshLockfileResult,
+        errors::InstallWithFreshLockfileError,
         on_disk::OnDiskOutput,
         persist::persist_fresh_lockfile,
     },
     FreshMaterialization,
-    InstallWithFreshLockfileError,
 };
 use pnpm_lockfile::Lockfile;
 use pnpm_reporter::Reporter;

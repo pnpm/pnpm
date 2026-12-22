@@ -3,7 +3,7 @@
 //! own dependencies shadow.
 
 use super::{
-    ImporterSatisfactionCheck,
+    super::manifest::ImporterSatisfactionCheck,
     InjectedDirectory,
     LocalDepContext,
     children::check_local_dep_children_freshness,

@@ -22,11 +22,11 @@ use crate::{
 };
 
 use super::{
-    super::{
-        super::workspace_ctx::LocalSubdepAuthorizations,
+    super::super::{
         ResolveDependencyTreeError,
-        TreeCtx,
         lock_recoverable,
+        tree_ctx::TreeCtx,
+        workspace_ctx::LocalSubdepAuthorizations,
     },
     describe_non_local_package,
     is_forbidden_manifest_spec,

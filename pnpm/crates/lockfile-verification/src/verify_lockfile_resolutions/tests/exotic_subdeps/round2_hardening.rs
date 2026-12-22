@@ -3,9 +3,11 @@ use std::fmt::Write as _;
 use pnpm_lockfile::PeerBindings;
 
 use super::super::{
-    VerifyLockfileResolutionsOptions,
+    super::{
+        VerifyLockfileResolutionsOptions,
+        verify_lockfile_resolutions,
+    },
     parse,
-    verify_lockfile_resolutions,
 };
 use crate::{
     ExoticSubdepsPolicy,

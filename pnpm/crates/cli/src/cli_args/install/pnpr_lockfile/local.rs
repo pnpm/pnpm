@@ -1,15 +1,13 @@
-use super::{
-    super::{
-        PnprLink,
-        pnpr_pnpmfile::check_frozen_pnpmfile,
-        pnpr_verification::{
-            state_resolution_verifiers,
-            verify_pnpr_input_lockfile,
-        },
-        workspace_install_selection,
+use super::super::{
+    PnprLink,
+    pnpr_pnpmfile::check_frozen_pnpmfile,
+    pnpr_request::PnprRequestInputs,
+    pnpr_resolution::PnprSession,
+    pnpr_verification::{
+        state_resolution_verifiers,
+        verify_pnpr_input_lockfile,
     },
-    PnprRequestInputs,
-    PnprSession,
+    workspace_install_selection,
 };
 use crate::{
     cli_args::pipelines::InstallFamilySelection,

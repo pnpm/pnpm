@@ -1,5 +1,5 @@
 use super::{
-    super::script_concurrency,
+    super::super::execution::script_concurrency,
     ProjectScripts,
 };
 use std::env;

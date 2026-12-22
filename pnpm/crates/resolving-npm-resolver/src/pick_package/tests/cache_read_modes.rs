@@ -4,6 +4,7 @@ use super::{
         PackumentSource,
         PickPackageContext,
         PickPackageError,
+        mirror_persistence::metadata_cache_key,
         persist_meta_to_mirror,
         pick_package,
         shared_packument_fetch_locker,
@@ -12,7 +13,6 @@ use super::{
     PACKAGE_BODY,
     STALE_PACKAGE_BODY,
     default_opts,
-    metadata_cache_key,
     range_spec,
     version_spec,
 };

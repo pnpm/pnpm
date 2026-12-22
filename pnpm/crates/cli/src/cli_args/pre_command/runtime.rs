@@ -1,8 +1,10 @@
 use super::{
-    super::package_manager::version_satisfies,
+    super::{
+        package_manager::version_satisfies,
+        sanitize::sanitize_inline,
+    },
     PreCommandError,
     global_warn,
-    sanitize_inline,
     system_runtime_version,
 };
 use pnpm_config::Config;

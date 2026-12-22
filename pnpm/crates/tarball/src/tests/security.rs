@@ -1,6 +1,7 @@
 use super::{
     super::{
         ArchiveStoreProjection,
+        archive_retry::is_transient_error,
         error::TarballError,
     },
     build_zip,
@@ -9,7 +10,6 @@ use super::{
     fast_retry_opts,
     fetch_and_extract_with_retry,
     gzip_bytes,
-    is_transient_error,
     tar_resources::sha512,
     tar_with_raw_entry_name,
     tempdir_with_leaked_path,

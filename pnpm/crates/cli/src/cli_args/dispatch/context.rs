@@ -1,6 +1,8 @@
 use super::{
-    super::cli_command::CliArgs,
-    Invocation,
+    super::{
+        cli_command::CliArgs,
+        pre_command::Invocation,
+    },
     configuration::{
         RunAnchors,
         RunSetup,

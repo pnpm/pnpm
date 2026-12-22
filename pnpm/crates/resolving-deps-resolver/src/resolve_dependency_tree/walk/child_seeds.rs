@@ -2,6 +2,7 @@ use super::{
     super::{
         DependencySpec,
         ResolveDependencyTreeError,
+        catalogs::catalog_anchor,
         lock_recoverable,
         manifest::extract_children,
         read_recoverable,
@@ -22,7 +23,6 @@ use super::{
     ParentOrigin,
     PendingNode,
     SeededNode,
-    catalog_anchor,
     finish_reused_seeds,
     level_aliases,
     level_versions,

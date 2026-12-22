@@ -3,6 +3,7 @@ use super::{
         ArchiveStoreProjection,
         MemCache,
         RetryOpts,
+        archive_retry::is_transient_error,
         download::{
             IngestTarballToStore,
             store_index_cache_key,
@@ -24,7 +25,6 @@ use super::{
     fetch_and_extract_with_retry,
     gzipped_tar,
     integrity,
-    is_transient_error,
     seed_row_holding_another_package,
     store_paths,
     tempdir_with_leaked_path,

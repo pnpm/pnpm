@@ -1,9 +1,11 @@
 use super::{
     super::{
-        super::AccountStatus,
+        super::{
+            AccountStatus,
+            account::decode_sql_account_state,
+        },
         AuthSqlBackend,
         StoredUser,
-        decode_sql_account_state,
     },
     PostgresDatabase,
     claim_user_slot,

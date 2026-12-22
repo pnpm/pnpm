@@ -6,6 +6,8 @@ use super::{
         TokenRecord,
         UserRemoval,
         account::decode_sql_account_state,
+        token_store::unix_millis,
+        validation::token_timestamp_to_sql,
         with_auth_timeout,
     },
     AuthSqlBackend,
@@ -14,8 +16,6 @@ use super::{
     StoredUser,
     request_pool::RequestPool,
     sql_max_users,
-    token_timestamp_to_sql,
-    unix_millis,
 };
 use pnpr_config::{
     MaxUsers,

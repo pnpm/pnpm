@@ -150,7 +150,7 @@ impl<Reporter: pnpm_reporter::Reporter + 'static> super::ResolutionContext<'_, R
         preferred_versions_seed: Arc<PreferredVersions>,
         preferred_versions_seeds_by_importer: BTreeMap<String, Arc<PreferredVersions>>,
         stale_override_targets: UpdateTargets,
-    ) -> Result<ResolveWorkspaceResult, super::InstallWithFreshLockfileError> {
+    ) -> Result<ResolveWorkspaceResult, super::super::errors::InstallWithFreshLockfileError> {
         let shared_resolve_options = self.shared_options();
         let auto_dedupe = self.install.drivers.config.auto_dedupe;
         let mut seeds = DedupeSeeds {
@@ -201,7 +201,8 @@ impl<Reporter: pnpm_reporter::Reporter + 'static> super::ResolutionContext<'_, R
         &self,
         dependencies: ResolvedWorkspaceDependencies,
         seeds: Option<&mut DedupeSeeds>,
-    ) -> Result<Option<ResolveWorkspaceResult>, super::InstallWithFreshLockfileError> {
+    ) -> Result<Option<ResolveWorkspaceResult>, super::super::errors::InstallWithFreshLockfileError>
+    {
         self.emit_stage(Stage::PeerResolutionStarted);
         let resolved = dependencies
             .install_missing_peers(&*self.setup.chain.resolver)

@@ -4,7 +4,7 @@
 //! it never reaches them.
 
 use super::{
-    ImporterSatisfactionCheck,
+    super::manifest::ImporterSatisfactionCheck,
     LocalDepContext,
     injected_manifest::is_deploy_file_url,
     package::check_single_directory_dep_freshness,

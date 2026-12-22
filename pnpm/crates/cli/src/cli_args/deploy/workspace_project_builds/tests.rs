@@ -10,10 +10,10 @@ use pretty_assertions::assert_eq;
 use super::{
     super::{
         ProjectInfo,
+        lockfile::ConvertCtx,
         path_compare::ProjectPathKey,
         resolution::create_file_url_key,
     },
-    ConvertCtx,
     NamedProjectRoot,
     approve_legacy_workspace_project_builds,
     approve_workspace_project_builds,

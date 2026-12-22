@@ -8,9 +8,9 @@ use super::{
         allocate_tarball_buffer,
         body_chunk_channel,
         extract::BodyChunkSender,
+        extraction_task::spawn_extraction,
     },
     fetch::fetch_error,
-    spawn_extraction,
 };
 use crate::{
     TarLimits,

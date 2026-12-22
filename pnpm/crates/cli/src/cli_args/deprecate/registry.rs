@@ -1,8 +1,8 @@
 use super::{
+    super::sanitize,
     DEPRECATION_ERROR_BODY_LIMIT,
     DeprecateContext,
     DeprecateError,
-    sanitize,
 };
 use crate::cli_args::{
     package_spec::PackageSpec,

@@ -2,7 +2,7 @@
 //! one, and the lockfile entry each resolves to.
 
 use super::{
-    ImporterSatisfactionCheck,
+    super::manifest::ImporterSatisfactionCheck,
     LocalDepContext,
     is_declared_local_directory,
     is_deploy_file_url_key,

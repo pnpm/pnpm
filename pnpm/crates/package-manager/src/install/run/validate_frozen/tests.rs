@@ -1,5 +1,5 @@
 use super::{
-    HookedManifests,
+    super::manifests::HookedManifests,
     PreparedFrozenInstall,
     PreparedPreResolution,
     matches_verified_lockfile,

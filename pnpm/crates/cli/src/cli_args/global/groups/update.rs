@@ -2,6 +2,7 @@ use super::{
     super::{
         GlobalUpdateMode,
         activation::get_actual_bin_names,
+        cleanup::discard_install_dir_on_error,
         global_approval_store,
         global_group_config,
         install::{
@@ -13,12 +14,11 @@ use super::{
         remove::snapshot_global_package,
         shims::bin_names_of_other_groups,
         skills::links_of_other_groups,
+        update_selectors::missing_file_source_warning,
         warn_global,
     },
-    discard_install_dir_on_error,
     is_materialized,
     lockfiles_are_equal,
-    missing_file_source_warning,
 };
 use crate::cli_args::{
     global_bin_lock::acquire_global_bin_lock,

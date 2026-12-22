@@ -7,12 +7,12 @@ use super::{
         manifest::serialize_staged_document,
         provenance,
         release_records,
+        verification::verify_published_manifests,
     },
     PreparedAttachment,
     TarballStorage,
     Verification,
     WrittenAttachments,
-    verify_published_manifests,
     write_attachment_slots,
 };
 use pnpr_error::RegistryError;

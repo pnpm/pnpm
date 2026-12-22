@@ -1,6 +1,6 @@
 use super::{
+    super::package_dirs::PackageDirs,
     BelongsTo,
-    PackageDirs,
     dependencies::{
         LicensesInclude,
         collect_dependencies,

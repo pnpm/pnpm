@@ -5,9 +5,9 @@ use super::{
             StageContext,
             fetch_stage_tarball,
         },
+        summarize_tarball::read_tarball_manifest,
     },
     StageApprovalItem,
-    read_tarball_manifest,
 };
 use crate::cli_args::recursive::sequence_graph;
 use node_semver::Version;

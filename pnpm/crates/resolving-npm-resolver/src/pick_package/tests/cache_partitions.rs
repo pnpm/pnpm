@@ -4,6 +4,7 @@ use super::{
         PickPackageContext,
         PickPackageError,
         PickPackageOptions,
+        mirror_persistence::metadata_cache_key,
         persist_meta_to_mirror,
         pick_package,
         shared_packument_fetch_locker,
@@ -13,7 +14,6 @@ use super::{
     RouteRecorder,
     ScopeHook,
     default_opts,
-    metadata_cache_key,
     range_spec,
     version_spec,
 };

@@ -1,6 +1,8 @@
 use super::{
-    super::NetworkConfigInput,
-    build_overlay,
+    super::{
+        NetworkConfigInput,
+        overlay::build_overlay,
+    },
     install_options,
     network_config,
 };

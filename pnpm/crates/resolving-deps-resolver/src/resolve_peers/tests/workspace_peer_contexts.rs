@@ -3,6 +3,7 @@ use super::{
         ImporterPeerInput,
         ResolvePeersOptions,
         WorkspacePeerSettings,
+        context::peer_id_pair,
         resolve_peers,
         resolve_peers_workspace,
         test_support::{
@@ -14,7 +15,6 @@ use super::{
         },
     },
     graph_node,
-    peer_id_pair,
 };
 use crate::{
     node_id::NodeId,

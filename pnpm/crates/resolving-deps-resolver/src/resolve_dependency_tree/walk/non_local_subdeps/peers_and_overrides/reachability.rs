@@ -16,9 +16,9 @@ use crate::{
 };
 
 use super::{
-    super::{
-        TreeCtx,
+    super::super::super::{
         lock_recoverable,
+        tree_ctx::TreeCtx,
     },
     lockfile_closure::{
         LockfileWalk,

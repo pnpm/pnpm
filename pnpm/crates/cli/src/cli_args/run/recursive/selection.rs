@@ -334,7 +334,12 @@ pub(in crate::cli_args) fn task_declaration(settings: &TaskSettings) -> TaskDecl
 /// one at a time, and the default follows the workspace concurrency
 /// setting.
 pub(super) fn run_concurrency(args: &RunArgs, config: &Config, task_count: usize) -> usize {
-    super::script_concurrency(config, task_count, args.workspace.parallel, args.sequential)
+    super::super::execution::script_concurrency(
+        config,
+        task_count,
+        args.workspace.parallel,
+        args.sequential,
+    )
 }
 
 /// What the run reports once every task has settled.

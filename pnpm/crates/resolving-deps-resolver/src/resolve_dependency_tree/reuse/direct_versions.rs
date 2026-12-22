@@ -1,13 +1,11 @@
-use super::{
-    super::{
-        DependencySpec,
-        lock_recoverable,
-        workspace_ctx::{
-            DirectDepVersion,
-            DirectDepVersions,
-        },
+use super::super::{
+    DependencySpec,
+    lock_recoverable,
+    tree_ctx::TreeCtx,
+    workspace_ctx::{
+        DirectDepVersion,
+        DirectDepVersions,
     },
-    TreeCtx,
 };
 use pnpm_lockfile::{
     PkgName,

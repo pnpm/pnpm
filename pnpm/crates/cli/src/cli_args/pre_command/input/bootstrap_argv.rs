@@ -1,6 +1,6 @@
-use super::super::{
-    CliNetworkArgs,
-    ReporterFlags,
+use super::super::super::{
+    cli_command::CliNetworkArgs,
+    reporter::ReporterFlags,
 };
 use crate::{
     boolean_negations::with_boolean_negations,

@@ -4,16 +4,16 @@ use super::{
         MAX_UNTRUSTED_PREALLOC_BYTES,
         TarLimits,
         TarballError,
+        content_coding::ContentCoding,
         extract::{
             ExtractedResource,
             StreamedResource,
         },
         extract_archive_bytes,
         extract_resource_stream,
+        extraction_task::spawn_extraction,
         post_download_semaphore,
     },
-    ContentCoding,
-    spawn_extraction,
     verify_tarball_integrity,
 };
 use crate::{

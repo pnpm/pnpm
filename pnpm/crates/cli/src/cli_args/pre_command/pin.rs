@@ -1,11 +1,14 @@
 use super::{
-    super::package_manager::{
-        PACKAGE_MANAGER_SWITCH_ENV_VARS,
-        PackageManagerToSync,
-        PinRoots,
-        WantedPackageManager,
-        should_persist_package_manager_lockfile,
-        version_satisfies,
+    super::{
+        package_manager::{
+            PACKAGE_MANAGER_SWITCH_ENV_VARS,
+            PackageManagerToSync,
+            PinRoots,
+            WantedPackageManager,
+            should_persist_package_manager_lockfile,
+            version_satisfies,
+        },
+        sanitize::sanitize_inline,
     },
     EntryPoint,
     Invocation,
@@ -20,7 +23,6 @@ use super::{
         locked_switch_source,
         switch_env_root,
     },
-    sanitize_inline,
 };
 use crate::engine_pm::channel::PackageManager;
 use pnpm_config::{

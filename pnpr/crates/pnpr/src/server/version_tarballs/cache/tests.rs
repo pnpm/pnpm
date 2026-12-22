@@ -1,5 +1,5 @@
 use super::{
-    super::PublishTime,
+    super::super::release_age::PublishTime,
     CAPACITY,
     DistOrigin,
     VersionTgz,

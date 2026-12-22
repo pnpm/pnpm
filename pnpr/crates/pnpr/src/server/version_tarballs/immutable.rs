@@ -1,5 +1,6 @@
 use super::{
     super::{
+        authentication::Action,
         package_reads::RegistrySource,
         release_age::PublishTime,
         request_access::authorized_upstream,
@@ -10,7 +11,6 @@ use super::{
         },
         upstream_tarballs::tarball_cache_name,
     },
-    Action,
     ResponseFormat,
     VersionRequest,
     cache::{

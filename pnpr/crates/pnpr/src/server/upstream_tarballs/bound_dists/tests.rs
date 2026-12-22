@@ -1,6 +1,6 @@
 use super::{
+    super::super::package_responses::TarballDist,
     BoundTarballDists,
-    TarballDist,
 };
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::DocumentStamp;

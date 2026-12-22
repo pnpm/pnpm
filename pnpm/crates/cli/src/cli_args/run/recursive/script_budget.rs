@@ -1,6 +1,6 @@
-use super::{
-    super::RunArgs,
-    script_concurrency,
+use super::super::{
+    RunArgs,
+    execution::script_concurrency,
 };
 use pnpm_config::Config;
 use pnpm_workspace_task_scheduler::TaskGraph;

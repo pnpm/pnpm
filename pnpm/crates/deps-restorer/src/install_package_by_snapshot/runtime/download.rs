@@ -9,8 +9,8 @@ use pnpm_reporter::Reporter;
 use pnpm_tarball::DownloadLayout;
 
 use super::{
+    super::InstallPackageBySnapshotError,
     BinaryArchiveFetch,
-    InstallPackageBySnapshotError,
 };
 
 /// The path a download that is the program itself is stored under: the

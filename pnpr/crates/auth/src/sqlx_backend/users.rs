@@ -8,12 +8,12 @@ use super::{
         UserCreation,
         UserRemoval,
         dummy_verify,
+        htpasswd::hash_bcrypt,
         with_auth_timeout,
     },
     AuthSqlBackend,
     InsertUser,
     SqlAuth,
-    hash_bcrypt,
 };
 use crate::validation::validate_username;
 use pnpr_config::MaxUsers;

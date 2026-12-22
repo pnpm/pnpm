@@ -1,16 +1,14 @@
 //! The cold half of the pipeline: downloading the snapshots the store
 //! lacks, with the remote side-effects resolution alongside.
 
-use super::{
-    super::{
-        CasIndexes,
-        ConcurrentCheck,
-        CreateVirtualStore,
-        CreateVirtualStoreError,
-        partition,
-        run_checked,
-    },
-    ColdInputs,
+use super::super::{
+    CasIndexes,
+    ConcurrentCheck,
+    CreateVirtualStore,
+    CreateVirtualStoreError,
+    cold::ColdInputs,
+    partition,
+    run_checked,
 };
 use crate::{
     InstallPackageBySnapshot,

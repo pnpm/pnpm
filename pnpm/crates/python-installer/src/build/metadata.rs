@@ -1,8 +1,10 @@
 use super::{
-    super::host,
+    super::{
+        environment::PythonPrepare,
+        host,
+    },
     BuildEnvironment,
     BuiltWheel,
-    PythonPrepare,
     backend,
     run_hook,
     unapproved,

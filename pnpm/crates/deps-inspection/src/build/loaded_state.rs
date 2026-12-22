@@ -1,6 +1,6 @@
-use super::{
-    PkgInfoEnv,
-    detect_dep_types,
+use super::super::{
+    dep_types::detect_dep_types,
+    pkg_info::PkgInfoEnv,
 };
 use miette::{
     Context,

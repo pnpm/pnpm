@@ -3,7 +3,7 @@
 //! override, or a package extension names a `workspace:` path.
 
 use super::{
-    OptimisticRepeatInstallCheck,
+    super::OptimisticRepeatInstallCheck,
     dependency_fields,
     specs::{
         is_effective_workspace_path,

@@ -5,12 +5,12 @@ use super::{
         token_store::{
             mint_token,
             sha256_hex,
+            unix_millis,
         },
         with_auth_timeout,
     },
     AuthSqlBackend,
     SqlAuth,
-    unix_millis,
 };
 use pnpr_error::Result;
 

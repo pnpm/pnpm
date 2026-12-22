@@ -1,7 +1,9 @@
 use super::super::{
-    VerifyLockfileResolutionsOptions,
+    super::{
+        VerifyLockfileResolutionsOptions,
+        verify_lockfile_resolutions,
+    },
     parse,
-    verify_lockfile_resolutions,
 };
 use crate::{
     ExoticSubdepsPolicy,

@@ -13,6 +13,7 @@ mod tests;
 use super::{
     super::{
         lock_recoverable,
+        tree_ctx::TreeCtx,
         walk::{
             closes_cycle,
             node_id_for,
@@ -20,7 +21,6 @@ use super::{
     },
     ChildrenOwner,
     RecordedChildrenContext,
-    TreeCtx,
     children_ownership::{
         insert_tree_node,
         make_non_owner_nodes_lazy,

@@ -2,6 +2,7 @@ use super::{
     super::{
         RunArgs,
         RunContext,
+        execution::script_concurrency,
         run_stages,
     },
     RecursiveRun,
@@ -10,7 +11,6 @@ use super::{
         ScriptBudget,
         ScriptPermit,
     },
-    script_concurrency,
 };
 use crate::cli_args::{
     recursive::{

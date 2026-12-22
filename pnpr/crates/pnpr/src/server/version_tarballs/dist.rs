@@ -1,5 +1,6 @@
 use super::{
     super::{
+        authentication::Action,
         package_reads::{
             RegistrySource,
             hosted_read_namespace,
@@ -10,7 +11,6 @@ use super::{
         },
         timed,
     },
-    Action,
     CachedPackument,
     VersionRequest,
     cache::{

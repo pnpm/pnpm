@@ -4,10 +4,10 @@ use super::{
         NodeApiProject,
         PeerIssuesOptions,
         ProxyConfigInput,
+        overlay::build_overlay,
+        peer_issues::peer_issues_install_options,
     },
-    build_overlay,
     network_config,
-    peer_issues_install_options,
     peer_issues_options,
 };
 use crate::config::NoProxyOverlay;

@@ -2,7 +2,7 @@
 //! one still satisfies the spec the resolver walks for it.
 
 use super::{
-    ImporterSatisfactionCheck,
+    super::manifest::ImporterSatisfactionCheck,
     LocalDepContext,
     is_declared_local_directory,
     package::check_single_directory_dep_freshness,

@@ -5,6 +5,7 @@ use super::{
     super::{
         ResolveDependencyTreeError,
         UpdateReuseScope,
+        tree_ctx::TreeCtx,
         walk::{
             ChildEdge,
             NodeSeed,
@@ -23,7 +24,6 @@ use super::{
         },
     },
     ReuseSource,
-    TreeCtx,
 };
 use crate::{
     node_id::NodeId,

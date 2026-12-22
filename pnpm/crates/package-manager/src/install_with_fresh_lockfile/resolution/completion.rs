@@ -1,10 +1,10 @@
 use super::{
     super::{
         FreshInputs,
+        errors::InstallWithFreshLockfileError,
         report_peer_issues,
         setup::ResolutionPrep,
     },
-    InstallWithFreshLockfileError,
     ResolvePass,
     Resolved,
     interactive_policy,

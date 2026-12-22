@@ -1,4 +1,4 @@
-use super::LoadWorkspaceYamlError;
+use super::super::LoadWorkspaceYamlError;
 use crate::workspace_yaml::credentials::redact_registry_url;
 use pnpm_package_name::canonicalize_python_name;
 

@@ -5,9 +5,11 @@ use super::{
         AppState,
         osv_filtering::filter_osv_vulnerable_versions,
         release_age::ReleaseAgeFilter,
-        tar_registry::describe_tars,
+        tar_registry::{
+            DistView,
+            describe_tars,
+        },
     },
-    DistView,
     Representation,
 };
 use axum::body::Bytes;

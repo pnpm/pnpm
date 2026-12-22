@@ -1,6 +1,6 @@
-use super::{
-    super::install::InstallArgs,
-    read_manifest_json,
+use super::super::{
+    install::InstallArgs,
+    package_manager::read_manifest_json,
 };
 use crate::cli_args::{
     config_warnings::{

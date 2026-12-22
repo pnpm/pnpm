@@ -3,8 +3,8 @@ use super::{
         RemoteSideEffectsCacheSettings,
         UpdateConfig,
         WorkspaceSettings,
+        package_configs::ProjectConfig,
     },
-    ProjectConfig,
     UNREPORTED_SETTINGS,
 };
 use crate::{

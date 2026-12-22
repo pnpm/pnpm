@@ -1,5 +1,5 @@
 use super::{
-    LoadWorkspaceYamlError,
+    super::LoadWorkspaceYamlError,
     RegistryEntry,
 };
 use crate::workspace_yaml::{

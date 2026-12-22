@@ -2,11 +2,13 @@ use super::{
     super::{
         Resolver,
         limits::request_timeout_response,
-        verdict_cache::VerdictRecord,
+        verdict_cache::{
+            VerdictLookup,
+            VerdictRecord,
+        },
     },
     LockfileVerifyContext,
     VerifyFailure,
-    verdict_cache::VerdictLookup,
 };
 use pnpm_lockfile::Lockfile;
 use pnpm_resolving_resolver_base::ResolutionVerifier;

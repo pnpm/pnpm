@@ -2,10 +2,10 @@ use super::{
     super::{
         EngineMode,
         InstallOptions,
+        rebuild::rebuild_options,
         run_install_inner,
     },
     install_options_for,
-    rebuild_options,
 };
 use async_trait::async_trait;
 use indexmap::IndexMap;

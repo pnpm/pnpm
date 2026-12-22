@@ -1,11 +1,13 @@
 use super::{
     super::{
+        super::paths::{
+            check_ancestors,
+            check_input_directories,
+            validate_relative_path,
+        },
         OutputGlobs,
         TaskCache,
-        check_ancestors,
-        check_input_directories,
         output_globs::strip_cur_dir_prefixes,
-        validate_relative_path,
     },
     HashedFile,
     is_excluded_input,

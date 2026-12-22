@@ -1,9 +1,9 @@
 //! Ecosystem index declarations and exclusive Python package routing.
 
 use super::{
+    super::LoadWorkspaceYamlError,
     Ecosystem,
     EcosystemIndex,
-    LoadWorkspaceYamlError,
     RegistryDeclaration,
     RegistryLookups,
     quote_and_join,

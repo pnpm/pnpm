@@ -7,6 +7,7 @@ use super::{
         UpsertOutcome,
         account::deprovisioned_login_error,
         dummy_verify,
+        htpasswd::hash_bcrypt,
         is_sha_hash,
         unix_millis,
         validation::{
@@ -17,7 +18,6 @@ use super::{
     },
     LibsqlAuth,
     StoredLibsqlUser,
-    hash_bcrypt,
     schema::{
         claim_user_counter_slot,
         reconcile_user_counter_overcount,

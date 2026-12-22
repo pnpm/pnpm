@@ -16,9 +16,11 @@ use pnpr_policy::{
 };
 
 use super::{
-    super::AppState,
+    super::{
+        AppState,
+        package_reads::RegistrySource,
+    },
     Action,
-    RegistrySource,
 };
 
 /// The rules of the concrete registry a request resolved to: the grants that

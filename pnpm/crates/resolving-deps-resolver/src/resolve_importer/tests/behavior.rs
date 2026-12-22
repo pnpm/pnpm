@@ -1,9 +1,9 @@
 use super::{
+    super::missing_peers::merge_ranges,
     StubResolver,
     default_opts,
     fake_manifest,
     fake_result,
-    merge_ranges,
 };
 use crate::{
     DepPath,

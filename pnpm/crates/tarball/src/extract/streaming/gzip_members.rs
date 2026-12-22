@@ -4,9 +4,11 @@ use std::io::BufRead;
 
 use super::{
     super::{
-        IgnoreEntryFilter,
+        super::{
+            IgnoreEntryFilter,
+            TarballError,
+        },
         TarLimits,
-        TarballError,
     },
     Extraction,
     HashingReader,

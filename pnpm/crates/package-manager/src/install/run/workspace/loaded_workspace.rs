@@ -9,8 +9,8 @@ use super::{
             load_workspace_projects,
         },
         InstallView,
+        owned::InstallOwned,
     },
-    InstallOwned,
     WorkspaceDirs,
 };
 use std::path::Path;

@@ -6,6 +6,7 @@ use super::{
         PasswordChange,
         UserCreation,
         UserRemoval,
+        htpasswd::hash_bcrypt,
         unix_millis,
         validation::{
             token_timestamp_to_sql,
@@ -13,7 +14,6 @@ use super::{
         },
     },
     LibsqlAuth,
-    hash_bcrypt,
     schema::retry_database_conflicts,
 };
 use libsql::params;

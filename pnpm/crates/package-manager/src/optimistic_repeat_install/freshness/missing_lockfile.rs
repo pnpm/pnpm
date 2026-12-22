@@ -2,7 +2,7 @@
 //! [`MissingWantedLockfile`] policy.
 
 use super::{
-    CurrentLockfile,
+    super::current_lockfile::CurrentLockfile,
     GatePolicy,
     MissingWantedLockfile,
     Stale,

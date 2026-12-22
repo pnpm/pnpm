@@ -8,12 +8,12 @@ use super::{
         ProxyError,
         ThrottledClient,
         TlsConfig,
+        client_builder::CappedDnsResolver,
         proxy::{
             NoProxyMatcher,
             parse_proxy_url,
         },
     },
-    CappedDnsResolver,
     RecordingResolver,
     TEST_CA_PEM,
     TEST_CLIENT_PKCS1_CERT,

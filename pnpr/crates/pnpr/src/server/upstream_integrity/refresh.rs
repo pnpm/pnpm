@@ -40,7 +40,8 @@ pub(in crate::server) async fn refresh_cached_packument(
     bytes: Vec<u8>,
     fetch_seq: u64,
 ) -> Result<RefreshOutcome, RegistryError> {
-    let _guard = super::lock_upstream_package(state, namespace, name).await;
+    let _guard =
+        super::super::upstream_packuments::lock_upstream_package(state, namespace, name).await;
     if let Some(outcome) = check_superseded_refresh(state, namespace, name, fetch_seq).await? {
         return Ok(outcome);
     }

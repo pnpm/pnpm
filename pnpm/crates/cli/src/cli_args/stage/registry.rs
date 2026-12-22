@@ -1,4 +1,5 @@
 use super::{
+    super::sanitize::body_display_string,
     PER_PAGE,
     STAGE_BODY_LIMIT,
     STAGE_ERROR_BODY_LIMIT,
@@ -6,7 +7,6 @@ use super::{
     STAGE_TARBALL_BODY_LIMIT,
     StageError,
     StageListResponse,
-    body_display_string,
 };
 use crate::cli_args::registry_client::apply_auth_and_otp;
 use derive_more::{

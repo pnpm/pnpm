@@ -2,10 +2,10 @@ use super::{
     super::{
         NpmrcAuth,
         RawCreds,
+        credentials::base64_decode,
     },
     NoEnv,
     TEST_CA_PEM,
-    base64_decode,
     default_auth_token,
 };
 use crate::{
