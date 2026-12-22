@@ -8,6 +8,7 @@ use super::{
         },
         cargo_rows::{
             bad_request,
+            check_format_version,
             insert_owners,
             take_optional_string,
             take_owners,
@@ -22,7 +23,6 @@ use super::{
     MAVEN_STATE_VERSION,
     MavenEnvelope,
     MavenRows,
-    cargo_rows::check_format_version,
     is_snapshot,
 };
 use pnpr_error::Result;
