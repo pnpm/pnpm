@@ -221,32 +221,47 @@ pub(super) fn resolve_dest_dir_from_base(
 /// normalization-insensitive filesystems such as APFS look names up.
 pub(super) struct OutputName<'name> {
     name: &'name OsStr,
+    lowercase: String,
     folded: String,
 }
 
 impl<'name> OutputName<'name> {
     pub(super) fn new(name: &'name OsStr) -> Self {
-        Self { name, folded: folded_output_name(name) }
+        let lowercase = lowercase_output_name(name);
+        let folded = DecomposingNormalizerBorrowed::new_nfd().normalize(&lowercase).into_owned();
+        Self { name, lowercase, folded }
     }
 
     pub(super) fn matches(&self, other: &OsStr) -> bool {
         self.name == other
             || self.name.eq_ignore_ascii_case(other)
             || ((!self.name.as_encoded_bytes().is_ascii() || !other.as_encoded_bytes().is_ascii())
-                && self.folded == folded_output_name(other))
+                && self.folded
+                    == DecomposingNormalizerBorrowed::new_nfd()
+                        .normalize(&lowercase_output_name(other)))
+    }
+
+    /// Order `alternates` so those that differ from this name by case alone
+    /// come first. Hard links under two normalization variants share one
+    /// identity, and a filesystem that folds case but keeps normalization
+    /// variants apart resolves only the case variant.
+    pub(super) fn put_case_variants_first(&self, alternates: &mut [PathBuf]) {
+        alternates.sort_by_key(|alternate| {
+            alternate
+                .file_name()
+                .is_none_or(|name| self.lowercase != lowercase_output_name(name))
+        });
     }
 }
 
-fn folded_output_name(name: &OsStr) -> String {
+fn lowercase_output_name(name: &OsStr) -> String {
     // Lowercase each character on its own, because `str::to_lowercase`
     // turns a word-final `Σ` into `ς`, which case folding maps to `σ`.
-    let lowercase: String = name
-        .to_string_lossy()
+    name.to_string_lossy()
         .chars()
         .flat_map(char::to_lowercase)
         .map(|character| if character == 'ς' { 'σ' } else { character })
-        .collect();
-    DecomposingNormalizerBorrowed::new_nfd().normalize(&lowercase).into_owned()
+        .collect()
 }
 
 pub(super) fn output_could_be_packed(
@@ -299,6 +314,7 @@ pub(super) fn existing_output_entry(dest: &Path) -> Result<Option<PathBuf>, Pack
             alternates.push(entry.path());
         }
     }
+    output_name.put_case_variants_first(&mut alternates);
     find_output_alternate(alternates, dest)
 }
 

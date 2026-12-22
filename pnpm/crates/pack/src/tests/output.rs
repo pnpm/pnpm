@@ -71,6 +71,14 @@ fn output_name_matches_across_case_and_normalization() {
 }
 
 #[test]
+fn case_variants_of_the_output_name_are_tried_first() {
+    let mut alternates =
+        vec![std::path::PathBuf::from("cafe\u{301}.tgz"), std::path::PathBuf::from("café.tgz")];
+    OutputName::new("CAFÉ.tgz".as_ref()).put_case_variants_first(&mut alternates);
+    assert_eq!(alternates[0], std::path::PathBuf::from("café.tgz"));
+}
+
+#[test]
 fn pack_output_uses_the_filesystem_normalization_rules() {
     let composed = "café.tgz";
     let decomposed = "cafe\u{301}.tgz";

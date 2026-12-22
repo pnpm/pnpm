@@ -16,7 +16,12 @@ use std::{
     },
 };
 use windows_sys::Win32::{
-    Foundation::S_OK,
+    Foundation::{
+        ERROR_INVALID_FUNCTION,
+        ERROR_INVALID_PARAMETER,
+        ERROR_NOT_SUPPORTED,
+        S_OK,
+    },
     Storage::FileSystem::{
         BY_HANDLE_FILE_INFORMATION,
         FILE_ATTRIBUTE_DIRECTORY,
@@ -76,7 +81,10 @@ pub struct FileInformation {
 /// `path` is opened for reading, so a file another process holds without
 /// sharing reads is reported as inaccessible rather than queried.
 pub fn file_information(path: &Path) -> io::Result<FileInformation> {
-    let file = File::open(path)?;
+    handle_information(&File::open(path)?)
+}
+
+fn handle_information(file: &File) -> io::Result<FileInformation> {
     let mut info = MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();
     // SAFETY: the `&File` keeps the handle open for the whole call, and the
     // pointer is to a stack local of exactly the structure the call writes,
@@ -103,7 +111,8 @@ pub struct EntryIdentity {
 
 /// The identity of the directory entry at `path`, from its full 128-bit
 /// file ID. The 64-bit index of [`file_information`] is not unique on every
-/// filesystem.
+/// filesystem, so it is used only where the volume has no 128-bit ID, such
+/// as FAT32 and exFAT.
 ///
 /// A reparse point at `path` is described itself rather than followed, and
 /// only attribute access is requested, so an entry the caller cannot read
@@ -113,6 +122,19 @@ pub fn entry_identity(path: &Path) -> io::Result<EntryIdentity> {
         .access_mode(FILE_READ_ATTRIBUTES)
         .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
         .open(path)?;
+    match file_id(&file) {
+        Err(error) if is_unsupported_query(&error) => {
+            let info = handle_information(&file)?;
+            Ok(EntryIdentity {
+                volume_serial: u64::from(info.volume_serial),
+                file_id: u128::from(info.index).to_le_bytes(),
+            })
+        }
+        identity => identity,
+    }
+}
+
+fn file_id(file: &File) -> io::Result<EntryIdentity> {
     let mut info = MaybeUninit::<FILE_ID_INFO>::uninit();
     let size = u32::try_from(size_of::<FILE_ID_INFO>()).map_err(io::Error::other)?;
     // SAFETY: `info` is a stack local of exactly the type `FileIdInfo`
@@ -133,6 +155,12 @@ pub fn entry_identity(path: &Path) -> io::Result<EntryIdentity> {
     // SAFETY: the call reported success, so it initialized every field.
     let info = unsafe { info.assume_init() };
     Ok(EntryIdentity { volume_serial: info.VolumeSerialNumber, file_id: info.FileId.Identifier })
+}
+
+fn is_unsupported_query(error: &io::Error) -> bool {
+    [ERROR_INVALID_PARAMETER, ERROR_INVALID_FUNCTION, ERROR_NOT_SUPPORTED]
+        .into_iter()
+        .any(|code| error.raw_os_error() == i32::try_from(code).ok())
 }
 
 /// The reparse tag `path` itself carries, or `None` when `path` is no
