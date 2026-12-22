@@ -71,14 +71,6 @@ fn output_name_matches_across_case_and_normalization() {
 }
 
 #[test]
-fn case_variants_of_the_output_name_are_tried_first() {
-    let mut alternates =
-        vec![std::path::PathBuf::from("cafe\u{301}.tgz"), std::path::PathBuf::from("café.tgz")];
-    OutputName::new("CAFÉ.tgz".as_ref()).put_case_variants_first(&mut alternates);
-    assert_eq!(alternates[0], std::path::PathBuf::from("café.tgz"));
-}
-
-#[test]
 fn pack_output_uses_the_filesystem_normalization_rules() {
     let composed = "café.tgz";
     let decomposed = "cafe\u{301}.tgz";
@@ -134,20 +126,22 @@ fn output_siblings<'name>(
 
 #[cfg(unix)]
 #[test]
-fn output_alternate_is_found_without_reading_the_archive() {
-    use crate::output::find_output_alternate;
+fn output_aliases_are_found_without_reading_the_archive() {
+    use crate::output::output_aliases;
     use std::os::unix::fs::PermissionsExt;
     let dir = tempdir().unwrap();
     let dest = dir.path().join("archive.tgz");
     let sibling = dir.path().join("sibling.tgz");
     let alias = dir.path().join("alias.tgz");
+    let second_alias = dir.path().join("second-alias.tgz");
     std::fs::write(&dest, "existing archive").unwrap();
     std::fs::write(&sibling, "sibling archive").unwrap();
     std::fs::hard_link(&dest, &alias).unwrap();
+    std::fs::hard_link(&dest, &second_alias).unwrap();
     std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o000)).unwrap();
-    let found = find_output_alternate(vec![sibling, alias.clone()], &dest);
+    let found = output_aliases(vec![alias.clone(), sibling, second_alias.clone()], &dest);
     std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o644)).unwrap();
-    assert_eq!(found.unwrap(), Some(alias));
+    assert_eq!(found.unwrap(), vec![alias, second_alias]);
 }
 
 #[cfg(unix)]

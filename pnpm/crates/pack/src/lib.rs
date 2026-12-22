@@ -405,20 +405,22 @@ fn packed_files_map(
         &source.publish_manifest,
     )?;
     let existing_output = if output::output_could_be_packed(&files_map, dest_file) {
-        output::existing_output_entry(dest_file)?
+        output::existing_output_entries(dest_file)?
     } else {
-        None
+        Vec::new()
     };
 
-    if let Some(entry) = existing_output {
+    if let Some(output_dir) = existing_output.first().and_then(|entry| entry.parent()) {
         files_map.retain(|name, path| {
-            path.file_name() != entry.file_name()
-                || is_manifest_entry(name)
+            is_manifest_entry(name)
+                || !existing_output
+                    .iter()
+                    .any(|entry| path.file_name() == entry.file_name())
                 || path
                     .parent()
                     .map(realpath_missing)
                     .as_deref()
-                    != entry.parent()
+                    != Some(output_dir)
         });
     }
     reject_unshipped_private_dependencies(source, &files_map)?;

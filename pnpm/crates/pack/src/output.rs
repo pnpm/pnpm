@@ -221,37 +221,26 @@ pub(super) fn resolve_dest_dir_from_base(
 /// normalization-insensitive filesystems such as APFS look names up.
 pub(super) struct OutputName<'name> {
     name: &'name OsStr,
-    lowercase: String,
     folded: String,
 }
 
 impl<'name> OutputName<'name> {
     pub(super) fn new(name: &'name OsStr) -> Self {
-        let lowercase = lowercase_output_name(name);
-        let folded = DecomposingNormalizerBorrowed::new_nfd().normalize(&lowercase).into_owned();
-        Self { name, lowercase, folded }
+        Self { name, folded: folded_output_name(name) }
     }
 
     pub(super) fn matches(&self, other: &OsStr) -> bool {
         self.name == other
             || self.name.eq_ignore_ascii_case(other)
             || ((!self.name.as_encoded_bytes().is_ascii() || !other.as_encoded_bytes().is_ascii())
-                && self.folded
-                    == DecomposingNormalizerBorrowed::new_nfd()
-                        .normalize(&lowercase_output_name(other)))
+                && self.folded == folded_output_name(other))
     }
+}
 
-    /// Order `alternates` so those that differ from this name by case alone
-    /// come first. Hard links under two normalization variants share one
-    /// identity, and a filesystem that folds case but keeps normalization
-    /// variants apart resolves only the case variant.
-    pub(super) fn put_case_variants_first(&self, alternates: &mut [PathBuf]) {
-        alternates.sort_by_key(|alternate| {
-            alternate
-                .file_name()
-                .is_none_or(|name| self.lowercase != lowercase_output_name(name))
-        });
-    }
+fn folded_output_name(name: &OsStr) -> String {
+    DecomposingNormalizerBorrowed::new_nfd()
+        .normalize(&lowercase_output_name(name))
+        .into_owned()
 }
 
 fn lowercase_output_name(name: &OsStr) -> String {
@@ -284,13 +273,16 @@ pub(super) fn output_could_be_packed(
         })
 }
 
-pub(super) fn existing_output_entry(dest: &Path) -> Result<Option<PathBuf>, PackError> {
+/// The directory entries that are the existing output at `dest`: its exact
+/// name when the directory has one, otherwise every name the filesystem may
+/// resolve `dest` to that is the same file.
+pub(super) fn existing_output_entries(dest: &Path) -> Result<Vec<PathBuf>, PackError> {
     let read_error = |path: &Path| {
         let path = path.display().to_string();
         move |source| PackError::ReadFile { path, source }
     };
     match std::fs::symlink_metadata(dest) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(read_error(dest)(error)),
         Ok(_) => {}
     }
@@ -308,26 +300,27 @@ pub(super) fn existing_output_entry(dest: &Path) -> Result<Option<PathBuf>, Pack
         let entry = entry.map_err(read_error(&directory))?;
         let name = entry.file_name();
         if name == filename {
-            return Ok(Some(entry.path()));
+            return Ok(vec![entry.path()]);
         }
         if output_name.matches(&name) {
             alternates.push(entry.path());
         }
     }
-    output_name.put_case_variants_first(&mut alternates);
-    find_output_alternate(alternates, dest)
+    output_aliases(alternates, dest)
 }
 
-/// Pick the alternate spelling that is the same directory entry as `dest`.
-/// A filesystem that folds case but not normalization, or the reverse,
-/// keeps other matching names as distinct siblings of the destination.
-pub(super) fn find_output_alternate(
+/// Keep the alternate spellings that are the same file as `dest`. A
+/// filesystem that folds case but not normalization, or the reverse, keeps
+/// other matching names as distinct siblings, and every hard link to the
+/// output carries the previous archive.
+pub(super) fn output_aliases(
     alternates: Vec<PathBuf>,
     dest: &Path,
-) -> Result<Option<PathBuf>, PackError> {
+) -> Result<Vec<PathBuf>, PackError> {
+    let mut aliases = Vec::new();
     for alternate in alternates {
         match pnpm_fs::is_same_entry(&alternate, dest) {
-            Ok(true) => return Ok(Some(alternate)),
+            Ok(true) => aliases.push(alternate),
             Ok(false) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(source) => {
@@ -335,7 +328,7 @@ pub(super) fn find_output_alternate(
             }
         }
     }
-    Ok(None)
+    Ok(aliases)
 }
 
 /// The reported tarball path: relative to the project root when the
