@@ -1216,7 +1216,7 @@ fn permissions_check_ignores_a_project_script_deferred_by_ignore_scripts() {
     let (harness, workspace) = workspace_with_unapproved_build();
     let package_json = serde_json::json!({
         "dependencies": { "@pnpm.e2e/install-script-example": "1.0.0" },
-        "scripts": { "postinstall": "node -e \"\"" },
+        "scripts": { "postinstall": "node -e 0" },
     });
     fs::write(workspace.join("package.json"), package_json.to_string())
         .expect("write package.json");
@@ -1231,7 +1231,7 @@ fn permissions_check_ignores_a_project_script_deferred_by_ignore_scripts() {
         .success();
     let modules = fs::read_to_string(workspace.join("node_modules/.modules.yaml"))
         .expect("read .modules.yaml");
-    assert!(modules.contains("\".\""), "the project script must be deferred: {modules}");
+    assert!(modules.contains(r#"".""#), "the project script must be deferred: {modules}");
 
     pacquet(&workspace)
         .with_args(["permissions", "check"])
