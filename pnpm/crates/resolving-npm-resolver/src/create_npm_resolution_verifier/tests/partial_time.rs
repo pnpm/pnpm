@@ -124,3 +124,33 @@ fn trust_projection_fails_closed_on_an_undated_undecodable_version() {
         "got {result:?}",
     );
 }
+
+/// A version whose manifest lacks fields the trust check does not read
+/// still projects its trust evidence.
+#[test]
+fn trust_projection_reads_trust_fields_of_an_incomplete_manifest() {
+    let body = serde_json::json!({
+        "name": "acme",
+        "dist-tags": {},
+        "time": {
+            "1.0.0": "2025-01-01T00:00:00.000Z",
+            "1.1.0": "2025-02-01T00:00:00.000Z",
+        },
+        "versions": {
+            "1.0.0": { "dist": { "tarball": "https://registry/acme-1.0.0.tgz" } },
+            "1.1.0": {
+                "name": "acme",
+                "version": "1.1.0",
+                "dist": { "integrity": FAKE_INTEGRITY, "tarball": "https://registry/acme-1.1.0.tgz" },
+            },
+        },
+    });
+    let meta: pnpm_registry::Package = serde_json::from_value(body).expect("deserialize");
+    let projection =
+        crate::create_npm_resolution_verifier::metadata_projection::project_trust_meta(&meta);
+
+    let result =
+        crate::fail_if_trust_downgraded(&projection, "1.1.0", &crate::TrustCheckOptions::default());
+
+    assert!(result.is_ok(), "got {result:?}");
+}

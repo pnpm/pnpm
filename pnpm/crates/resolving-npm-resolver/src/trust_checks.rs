@@ -314,8 +314,8 @@ fn detect_strongest_trust_evidence_before(
     Ok(best)
 }
 
-/// A listed version the history does not date that carries stronger
-/// evidence than `current`. Without a date the history walk cannot tell
+/// A listed version the history does not date, or dates with a timestamp
+/// that does not parse, that carries stronger evidence than `current`. Without a date the history walk cannot tell
 /// whether it came first, so the downgrade decision falls to the
 /// missing-time policy.
 fn undated_version_outranks<'meta>(
@@ -328,14 +328,21 @@ fn undated_version_outranks<'meta>(
         .filter(|version| {
             *version != current
                 && !(exclude_prerelease && is_prerelease(version))
-                && meta.published_at(version).is_none_or(str::is_empty)
+                && meta
+                    .published_at(version)
+                    .and_then(parse_packument_timestamp)
+                    .is_none()
         });
+    // Every entry is decoded before an outranking one is reported, so an
+    // undecodable entry fails closed whatever order the versions come in.
+    let mut outranking = None;
     for version in undated {
-        if decodable_prior_evidence(meta, version)?.map_or(0, trust_rank) > current_rank {
-            return Ok(Some(version));
+        let rank = decodable_prior_evidence(meta, version)?.map_or(0, trust_rank);
+        if rank > current_rank && outranking.is_none() {
+            outranking = Some(version);
         }
     }
-    Ok(None)
+    Ok(outranking)
 }
 
 /// The trust evidence of an earlier version. Fails closed when its trust

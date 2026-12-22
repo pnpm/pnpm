@@ -17,7 +17,10 @@ use crate::{
 /// Project a packument to what [`fail_if_trust_downgraded`] reads from it.
 ///
 /// The walk leaves `meta`'s hydration cache alone: `meta` may be the
-/// resolver's shared packument, which lives for the whole install.
+/// resolver's shared packument, which lives for the whole install. A
+/// version the policy-field decoder rejects falls back to the trust-only
+/// reader the packument's own [`TrustHistory`] uses, so only a version whose
+/// trust fields do not decode is [`ProjectedTrust::Undecodable`].
 ///
 /// [`fail_if_trust_downgraded`]: crate::trust_checks::fail_if_trust_downgraded
 pub(super) fn project_trust_meta(meta: &Package) -> TrustHistoryProjection {
@@ -31,6 +34,7 @@ pub(super) fn project_trust_meta(meta: &Package) -> TrustHistoryProjection {
         .map(|version| {
             let trust = decoded
                 .remove(version)
+                .or_else(|| TrustHistory::prior_evidence(meta, version))
                 .map_or(ProjectedTrust::Undecodable, ProjectedTrust::Decoded);
             (version.clone(), trust)
         })
