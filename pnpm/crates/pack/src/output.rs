@@ -10,6 +10,7 @@ use super::{
     canonicalize_output_key,
     is_manifest_entry,
 };
+use icu_normalizer::DecomposingNormalizerBorrowed;
 use std::{
     borrow::Cow,
     ffi::OsStr,
@@ -220,7 +221,15 @@ pub(super) fn output_names_match(left: &OsStr, right: &OsStr) -> bool {
     left == right
         || left.eq_ignore_ascii_case(right)
         || ((!left.as_encoded_bytes().is_ascii() || !right.as_encoded_bytes().is_ascii())
-            && left.to_string_lossy().to_lowercase() == right.to_string_lossy().to_lowercase())
+            && folded_output_name(left) == folded_output_name(right))
+}
+
+/// Fold case and Unicode normalization, which case- and
+/// normalization-insensitive filesystems such as APFS ignore in lookups.
+fn folded_output_name(name: &OsStr) -> String {
+    DecomposingNormalizerBorrowed::new_nfd()
+        .normalize(&name.to_string_lossy().to_lowercase())
+        .into_owned()
 }
 
 pub(super) fn output_could_be_packed(
