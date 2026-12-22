@@ -74,7 +74,23 @@ pub struct FileInformation {
 /// `path` is opened for reading, so a file another process holds without
 /// sharing reads is reported as inaccessible rather than queried.
 pub fn file_information(path: &Path) -> io::Result<FileInformation> {
-    let file = File::open(path)?;
+    handle_information(&File::open(path)?)
+}
+
+/// Query the identity and link count of the directory entry at `path`.
+///
+/// Unlike [`file_information`], a reparse point at `path` is described
+/// itself rather than followed, and only attribute access is requested, so
+/// an entry the caller cannot read is still identified.
+pub fn entry_information(path: &Path) -> io::Result<FileInformation> {
+    let file = std::fs::OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
+        .open(path)?;
+    handle_information(&file)
+}
+
+fn handle_information(file: &File) -> io::Result<FileInformation> {
     let mut info = MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();
     // SAFETY: the `&File` keeps the handle open for the whole call, and the
     // pointer is to a stack local of exactly the structure the call writes,

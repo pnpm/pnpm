@@ -322,8 +322,9 @@ pub(super) fn find_output_alternate(
     Ok(None)
 }
 
-/// Compare without opening either file, so an unreadable archive or a FIFO
-/// does not fail or block the pack.
+/// Compare the directory entries without following a final symlink or
+/// reading either file, so an unreadable archive or a FIFO does not fail or
+/// block the pack.
 #[cfg(unix)]
 fn is_same_entry(left: &Path, right: &Path) -> std::io::Result<bool> {
     use std::os::unix::fs::MetadataExt;
@@ -332,18 +333,15 @@ fn is_same_entry(left: &Path, right: &Path) -> std::io::Result<bool> {
     Ok(left.dev() == right.dev() && left.ino() == right.ino())
 }
 
-/// Windows resolves the final path through a handle opened without read
-/// access, which reports the name the directory stores. That resolution
-/// follows a symlink, so a symlink is compared by its target instead.
-#[cfg(not(unix))]
+#[cfg(windows)]
 fn is_same_entry(left: &Path, right: &Path) -> std::io::Result<bool> {
-    let left_is_symlink = std::fs::symlink_metadata(left)?.is_symlink();
-    if left_is_symlink != std::fs::symlink_metadata(right)?.is_symlink() {
-        return Ok(false);
-    }
-    if left_is_symlink {
-        return Ok(std::fs::read_link(left)? == std::fs::read_link(right)?);
-    }
+    let left = pnpm_ffi_fs::entry_information(left)?;
+    let right = pnpm_ffi_fs::entry_information(right)?;
+    Ok(left.volume_serial == right.volume_serial && left.index == right.index)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn is_same_entry(left: &Path, right: &Path) -> std::io::Result<bool> {
     Ok(std::fs::canonicalize(left)? == std::fs::canonicalize(right)?)
 }
 

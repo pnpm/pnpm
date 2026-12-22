@@ -83,6 +83,7 @@ pub use windows_file::{
     FileAttributes,
     FileInformation,
     change_time_ticks,
+    entry_information,
     file_attributes,
     file_information,
     local_app_data_directory,
