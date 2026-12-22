@@ -25,12 +25,14 @@ use windows_sys::Win32::{
         FILE_BASIC_INFO,
         FILE_FLAG_BACKUP_SEMANTICS,
         FILE_FLAG_OPEN_REPARSE_POINT,
+        FILE_ID_INFO,
         FILE_READ_ATTRIBUTES,
         FILE_SHARE_DELETE,
         FILE_SHARE_READ,
         FILE_SHARE_WRITE,
         FileAttributeTagInfo,
         FileBasicInfo,
+        FileIdInfo,
         GetFileAttributesW,
         GetFileInformationByHandle,
         GetFileInformationByHandleEx,
@@ -74,23 +76,7 @@ pub struct FileInformation {
 /// `path` is opened for reading, so a file another process holds without
 /// sharing reads is reported as inaccessible rather than queried.
 pub fn file_information(path: &Path) -> io::Result<FileInformation> {
-    handle_information(&File::open(path)?)
-}
-
-/// Query the identity and link count of the directory entry at `path`.
-///
-/// Unlike [`file_information`], a reparse point at `path` is described
-/// itself rather than followed, and only attribute access is requested, so
-/// an entry the caller cannot read is still identified.
-pub fn entry_information(path: &Path) -> io::Result<FileInformation> {
-    let file = std::fs::OpenOptions::new()
-        .access_mode(FILE_READ_ATTRIBUTES)
-        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
-        .open(path)?;
-    handle_information(&file)
-}
-
-fn handle_information(file: &File) -> io::Result<FileInformation> {
+    let file = File::open(path)?;
     let mut info = MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();
     // SAFETY: the `&File` keeps the handle open for the whole call, and the
     // pointer is to a stack local of exactly the structure the call writes,
@@ -105,6 +91,48 @@ fn handle_information(file: &File) -> io::Result<FileInformation> {
         index: (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow),
         hard_links: info.nNumberOfLinks,
     })
+}
+
+/// What identifies a directory entry on its volume. Two paths name one
+/// file exactly when their identities are equal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EntryIdentity {
+    volume_serial: u64,
+    file_id: [u8; 16],
+}
+
+/// The identity of the directory entry at `path`, from its full 128-bit
+/// file ID. The 64-bit index of [`file_information`] is not unique on every
+/// filesystem.
+///
+/// A reparse point at `path` is described itself rather than followed, and
+/// only attribute access is requested, so an entry the caller cannot read
+/// is still identified.
+pub fn entry_identity(path: &Path) -> io::Result<EntryIdentity> {
+    let file = std::fs::OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
+        .open(path)?;
+    let mut info = MaybeUninit::<FILE_ID_INFO>::uninit();
+    let size = u32::try_from(size_of::<FILE_ID_INFO>()).map_err(io::Error::other)?;
+    // SAFETY: `info` is a stack local of exactly the type `FileIdInfo`
+    // writes, writable for the size passed, which is its own size. The
+    // `File` keeps the handle open across the call, and the call retains no
+    // pointer.
+    let read = unsafe {
+        GetFileInformationByHandleEx(
+            file.as_raw_handle(),
+            FileIdInfo,
+            info.as_mut_ptr().cast(),
+            size,
+        )
+    };
+    if read == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: the call reported success, so it initialized every field.
+    let info = unsafe { info.assume_init() };
+    Ok(EntryIdentity { volume_serial: info.VolumeSerialNumber, file_id: info.FileId.Identifier })
 }
 
 /// The reparse tag `path` itself carries, or `None` when `path` is no

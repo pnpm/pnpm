@@ -80,10 +80,11 @@ pub use wasi::{
 };
 #[cfg(windows)]
 pub use windows_file::{
+    EntryIdentity,
     FileAttributes,
     FileInformation,
     change_time_ticks,
-    entry_information,
+    entry_identity,
     file_attributes,
     file_information,
     local_app_data_directory,

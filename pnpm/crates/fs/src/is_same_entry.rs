@@ -19,9 +19,7 @@ pub fn is_same_entry(left: &Path, right: &Path) -> io::Result<bool> {
 /// See the Unix variant.
 #[cfg(windows)]
 pub fn is_same_entry(left: &Path, right: &Path) -> io::Result<bool> {
-    let left = pnpm_ffi_fs::entry_information(left)?;
-    let right = pnpm_ffi_fs::entry_information(right)?;
-    Ok(left.volume_serial == right.volume_serial && left.index == right.index)
+    Ok(pnpm_ffi_fs::entry_identity(left)? == pnpm_ffi_fs::entry_identity(right)?)
 }
 
 /// See the Unix variant.
