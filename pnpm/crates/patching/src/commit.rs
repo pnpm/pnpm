@@ -171,7 +171,7 @@ fn prepare_pkg_files_for_diff_with_fs(
 
 pub fn diff_folders(folder_a: &Path, folder_b: &Path) -> Result<String, PatchCommitError> {
     #[cfg(target_family = "wasm")]
-    return diff_folders_in_process(folder_a, folder_b);
+    return diff_wasm::diff_folders_in_process(folder_a, folder_b);
 
     #[cfg(not(target_family = "wasm"))]
     {

@@ -6,6 +6,8 @@ use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 #[cfg(unix)]
 use pipe_trait::Pipe;
+#[cfg(unix)]
+use pnpm_testing_utils_registry::fs::bump_mtime;
 use pnpm_testing_utils_registry::{
     bin::{
         AddMockedRegistry,
@@ -13,7 +15,6 @@ use pnpm_testing_utils_registry::{
     },
     diagnostics::assert_diagnostic_contains,
     fs::{
-        bump_mtime,
         get_all_files,
         get_all_folders,
         is_symlink_or_junction,

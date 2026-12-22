@@ -51,17 +51,19 @@ use super::{
     target::apply_deploy_hook,
     workspace_manifest::DeployWorkspaceSettings,
 };
-#[cfg(windows)]
-use super::{
-    is_ancestor_path,
-    is_child_path,
-    same_path,
-    target::validate_deploy_target,
-};
 #[cfg(unix)]
 use super::{
     lockfile::DeployFiles,
     target::write_deploy_files,
+};
+#[cfg(windows)]
+use super::{
+    path_compare::{
+        is_ancestor_path,
+        is_child_path,
+        same_path,
+    },
+    target::validate_deploy_target,
 };
 use crate::cli_args::deploy::{
     install::create_deploy_install_config,
