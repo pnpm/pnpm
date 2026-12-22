@@ -27,10 +27,6 @@ use super::{
     normalize_ghsa_id,
     satisfies_including_prerelease,
 };
-#[cfg(target_family = "wasm")]
-use crate::dialoguer_wasm::MultiSelect;
-#[cfg(not(target_family = "wasm"))]
-use dialoguer::MultiSelect;
 use jiff::Timestamp;
 use miette::IntoDiagnostic;
 use node_semver::{
@@ -56,6 +52,11 @@ use std::collections::{
     HashSet,
 };
 use update::advisory_choices;
+
+#[cfg(target_family = "wasm")]
+use crate::dialoguer_wasm::MultiSelect;
+#[cfg(not(target_family = "wasm"))]
+use dialoguer::MultiSelect;
 
 /// Filter `report`'s advisories down to the set both fix methods and the
 /// interactive prompt operate on: severity at or above `audit_level` and

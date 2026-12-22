@@ -4,10 +4,6 @@
 //! protocol, `link:` vs `file:`) and builds the [`LocalPackageSpec`]
 //! the resolver consumes.
 
-#[cfg(not(target_family = "wasm"))]
-use home::home_dir;
-#[cfg(target_family = "wasm")]
-use pnpm_fs::home_dir;
 use std::path::{
     Path,
     PathBuf,
@@ -28,6 +24,11 @@ use pnpm_local_spec::{
     normalize_specifier,
 };
 use pnpm_resolving_resolver_base::PkgResolutionId;
+
+#[cfg(not(target_family = "wasm"))]
+use home::home_dir;
+#[cfg(target_family = "wasm")]
+use pnpm_fs::home_dir;
 
 /// The wanted-dependency slice the local resolver consumes.
 #[derive(Debug, Default, Clone)]
