@@ -204,6 +204,23 @@ jobs:
 CircleCI sources `$BASH_ENV` before every step, which is how pnpm reaches the
 steps that follow.
 
+## Depot CI
+
+[Depot CI] runs GitHub Actions workflows from the `.depot/workflows` directory.
+Save the [GitHub Actions](#github-actions) example as
+`.depot/workflows/NAME.yml` and set `runs-on` to a Depot label:
+
+```yaml title=".depot/workflows/NAME.yml"
+jobs:
+  build:
+    runs-on: depot-ubuntu-24.04
+```
+
+To copy existing workflows from `.github/workflows`, run `depot ci migrate` with
+the Depot CLI.
+
+[Depot CI]: https://depot.dev/docs/ci/overview
+
 ## GitHub Actions
 
 On GitHub Actions, you can use pnpm for installing and caching your dependencies
