@@ -293,14 +293,24 @@ pub(super) fn existing_output_entry(dest: &Path) -> Result<Option<PathBuf>, Pack
             alternates.push(entry.path());
         }
     }
-    // A filesystem that folds case but not normalization, or the reverse,
-    // keeps some matching names as distinct siblings of the destination.
+    find_output_alternate(alternates, dest)
+}
+
+/// Pick the alternate spelling that is the same file as `dest`. A
+/// filesystem that folds case but not normalization, or the reverse, keeps
+/// other matching names as distinct siblings of the destination.
+fn find_output_alternate(
+    alternates: Vec<PathBuf>,
+    dest: &Path,
+) -> Result<Option<PathBuf>, PackError> {
     for alternate in alternates {
         match same_file::is_same_file(&alternate, dest) {
             Ok(true) => return Ok(Some(alternate)),
             Ok(false) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(read_error(&alternate)(error)),
+            Err(source) => {
+                return Err(PackError::ReadFile { path: alternate.display().to_string(), source });
+            }
         }
     }
     Ok(None)

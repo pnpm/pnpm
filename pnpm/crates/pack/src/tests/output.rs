@@ -79,39 +79,48 @@ fn pack_output_uses_the_filesystem_normalization_rules() {
         }));
         touch(dir.path(), composed, "existing archive");
         touch(dir.path(), decomposed, "sibling archive");
-        let entries: Vec<_> = std::fs::read_dir(dir.path())
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name())
-            .collect();
-        let expected: Vec<_> = [composed, decomposed]
-            .into_iter()
-            .filter(|name| {
-                entries
-                    .iter()
-                    .any(|entry| entry == *name)
-            })
-            .map(|name| {
-                let is_output =
-                    same_file::is_same_file(dir.path().join(name), dir.path().join(out))
-                        .unwrap_or(false);
-                (name, !is_output)
-            })
-            .collect();
+        let (entries, kept) = output_siblings(dir.path(), &[composed, decomposed], out);
         opts.output.out = Some(out.to_owned());
         for dry_run in [true, false] {
             opts.output.dry_run = dry_run;
             let packed = api::<SilentReporter, Host>(&opts).unwrap();
-            dbg!(out, dry_run, &expected, &packed.contents);
-            for (name, included) in &expected {
-                assert_eq!(
-                    packed.contents
-                        .iter()
-                        .any(|content| content == name),
-                    *included
-                );
-            }
+            dbg!(out, dry_run, &kept, &packed.contents);
+            let packed_entries: Vec<_> = entries
+                .iter()
+                .filter(|name| packed.contents.contains(&(**name).to_owned()))
+                .collect();
+            assert_eq!(packed_entries, kept.iter().collect::<Vec<_>>());
         }
     }
+}
+
+/// The names that are their own directory entry, and those a pack to `out`
+/// keeps: every entry except the one that is the output file.
+fn output_siblings<'name>(
+    dir: &std::path::Path,
+    names: &[&'name str],
+    out: &str,
+) -> (Vec<&'name str>, Vec<&'name str>) {
+    let dir_entries: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(Result::unwrap)
+        .map(|entry| entry.file_name())
+        .collect();
+    let entries: Vec<_> = names
+        .iter()
+        .copied()
+        .filter(|name| {
+            dir_entries
+                .iter()
+                .any(|entry| entry == *name)
+        })
+        .collect();
+    let kept = entries
+        .iter()
+        .copied()
+        .filter(|name| !same_file::is_same_file(dir.join(name), dir.join(out)).unwrap_or(false))
+        .collect();
+    (entries, kept)
 }
 
 #[cfg(unix)]
