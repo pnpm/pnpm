@@ -52,7 +52,10 @@ use pnpm_config::{
     PermissionCapability,
 };
 use pnpm_deps_restorer::AllowBuildPolicy;
-use pnpm_lockfile::Lockfile;
+use pnpm_lockfile::{
+    Lockfile,
+    PackageKey,
+};
 use pnpm_package_manager::{
     allow_build_key_from_ignored_build,
     resync_installed_agent_skills,
@@ -234,8 +237,7 @@ impl PendingPermissions {
 
     /// Add the dependency builds an `--ignore-scripts` install deferred
     /// without consulting the build policy, while no decision covers them.
-    /// The installed lockfile's importers tell a project entry apart from a
-    /// dependency, as they do when the install merges `pendingBuilds`.
+    /// [`is_project_entry`] leaves out a project's own deferred scripts.
     fn include_deferred_builds(&mut self, config: &Config) -> miette::Result<()> {
         let Some(modules) = self.scan.modules_manifest.as_ref() else { return Ok(()) };
         if modules.pending_builds.is_empty() {
@@ -247,11 +249,7 @@ impl PendingPermissions {
         let policy = AllowBuildPolicy::from_config(config).into_diagnostic()?;
         let undecided = modules.pending_builds
             .iter()
-            .filter(|entry| {
-                !current
-                    .as_ref()
-                    .is_some_and(|current| current.importers.contains_key(entry.as_str()))
-            })
+            .filter(|entry| !is_project_entry(current.as_ref(), entry))
             .filter(|dep_path| {
                 policy
                     .check(pnpm_deps_path::remove_suffix(dep_path))
@@ -265,6 +263,24 @@ impl PendingPermissions {
         }
         Ok(())
     }
+}
+
+/// Whether a `pendingBuilds` entry is an importer id of the installed
+/// lockfile. An entry that also names an installed package counts as a
+/// dependency, so a project directory named after a dep path cannot hide
+/// that dependency's build.
+fn is_project_entry(current: Option<&Lockfile>, entry: &str) -> bool {
+    let Some(current) = current.filter(|current| current.importers.contains_key(entry)) else {
+        return false;
+    };
+    let Ok(key) = entry.parse::<PackageKey>() else { return true };
+    let is_snapshot = current.snapshots
+        .as_ref()
+        .is_some_and(|snapshots| snapshots.contains_key(&key));
+    let is_package = current.packages
+        .as_ref()
+        .is_some_and(|packages| packages.contains_key(&key.without_peer()));
+    !is_snapshot && !is_package
 }
 
 /// Read the pending build scripts and agent skills from `.modules.yaml`.

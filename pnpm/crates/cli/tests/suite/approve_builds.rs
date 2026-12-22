@@ -1240,3 +1240,30 @@ fn permissions_check_ignores_a_project_script_deferred_by_ignore_scripts() {
 
     drop(harness);
 }
+
+#[test]
+fn permissions_check_finds_a_deferred_build_named_like_a_project_dir() {
+    let (harness, workspace) = workspace_with_unapproved_build();
+    let project_dir = workspace.join("@pnpm.e2e/install-script-example@1.0.0");
+    fs::create_dir_all(&project_dir).expect("create the project dir");
+    let project_json = serde_json::json!({
+        "name": "colliding-project",
+        "scripts": { "postinstall": "node -e 0" },
+    });
+    fs::write(project_dir.join("package.json"), project_json.to_string())
+        .expect("write the project package.json");
+    let yaml_path = workspace.join("pnpm-workspace.yaml");
+    let yaml = fs::read_to_string(&yaml_path).expect("read pnpm-workspace.yaml");
+    fs::write(&yaml_path, format!("packages:\n  - '@pnpm.e2e/*'\n{yaml}"))
+        .expect("write pnpm-workspace.yaml");
+    pacquet(&workspace)
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+    pacquet(&workspace)
+        .with_args(["permissions", "check"])
+        .assert()
+        .failure();
+
+    drop(harness);
+}
