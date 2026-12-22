@@ -237,9 +237,9 @@ impl<'name> OutputName<'name> {
     }
 }
 
-/// Lowercase each character on its own, because `str::to_lowercase` turns a
-/// word-final `Σ` into `ς`, which case folding maps to `σ`.
 fn folded_output_name(name: &OsStr) -> String {
+    // Lowercase each character on its own, because `str::to_lowercase`
+    // turns a word-final `Σ` into `ς`, which case folding maps to `σ`.
     let lowercase: String = name
         .to_string_lossy()
         .chars()
@@ -302,15 +302,15 @@ pub(super) fn existing_output_entry(dest: &Path) -> Result<Option<PathBuf>, Pack
     find_output_alternate(alternates, dest)
 }
 
-/// Pick the alternate spelling that is the same file as `dest`. A
-/// filesystem that folds case but not normalization, or the reverse, keeps
-/// other matching names as distinct siblings of the destination.
-fn find_output_alternate(
+/// Pick the alternate spelling that is the same directory entry as `dest`.
+/// A filesystem that folds case but not normalization, or the reverse,
+/// keeps other matching names as distinct siblings of the destination.
+pub(super) fn find_output_alternate(
     alternates: Vec<PathBuf>,
     dest: &Path,
 ) -> Result<Option<PathBuf>, PackError> {
     for alternate in alternates {
-        match same_file::is_same_file(&alternate, dest) {
+        match is_same_entry(&alternate, dest) {
             Ok(true) => return Ok(Some(alternate)),
             Ok(false) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -320,6 +320,23 @@ fn find_output_alternate(
         }
     }
     Ok(None)
+}
+
+/// Compare without opening either file, so an unreadable archive or a FIFO
+/// does not fail or block the pack.
+#[cfg(unix)]
+fn is_same_entry(left: &Path, right: &Path) -> std::io::Result<bool> {
+    use std::os::unix::fs::MetadataExt;
+    let left = std::fs::symlink_metadata(left)?;
+    let right = std::fs::symlink_metadata(right)?;
+    Ok(left.dev() == right.dev() && left.ino() == right.ino())
+}
+
+/// Windows resolves the final path through a handle opened without read
+/// access, which reports the name the directory stores.
+#[cfg(not(unix))]
+fn is_same_entry(left: &Path, right: &Path) -> std::io::Result<bool> {
+    Ok(std::fs::canonicalize(left)? == std::fs::canonicalize(right)?)
 }
 
 /// The reported tarball path: relative to the project root when the

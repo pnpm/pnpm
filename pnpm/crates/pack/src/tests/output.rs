@@ -8,7 +8,10 @@ use super::{
     touch,
 };
 use crate::{
-    output::OutputName,
+    output::{
+        OutputName,
+        find_output_alternate,
+    },
     pack_output_path,
 };
 use pnpm_reporter::SilentReporter;
@@ -122,6 +125,23 @@ fn output_siblings<'name>(
         .filter(|name| !same_file::is_same_file(dir.join(name), dir.join(out)).unwrap_or(false))
         .collect();
     (entries, kept)
+}
+
+#[cfg(unix)]
+#[test]
+fn output_alternate_is_found_without_reading_the_archive() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempdir().unwrap();
+    let dest = dir.path().join("archive.tgz");
+    let sibling = dir.path().join("Archive.tgz");
+    let alias = dir.path().join("ARCHIVE.tgz");
+    std::fs::write(&dest, "existing archive").unwrap();
+    std::fs::write(&sibling, "sibling archive").unwrap();
+    std::fs::hard_link(&dest, &alias).unwrap();
+    std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let found = find_output_alternate(vec![sibling, alias.clone()], &dest);
+    std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(found.unwrap(), Some(alias));
 }
 
 #[cfg(unix)]

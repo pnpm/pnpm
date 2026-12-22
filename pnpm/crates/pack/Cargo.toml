@@ -35,7 +35,6 @@ icu_provider = { workspace = true }
 indexmap = { workspace = true }
 miette = { workspace = true }
 pathdiff = { workspace = true }
-same-file = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 ssri = { workspace = true }
@@ -44,6 +43,7 @@ tempfile = { workspace = true }
 tokio = { workspace = true }
 
 [dev-dependencies]
+same-file = { workspace = true }
 tempfile = { workspace = true }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
