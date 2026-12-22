@@ -15,10 +15,13 @@ use crate::cli_args::{
         query::current_versions_from_importer,
         render::{
             DEPENDENTS_COLUMN_WIDTH,
+            format_age,
             recursive_json_entries,
             render_dependents,
             render_latest,
+            render_list,
             render_recursive_list,
+            render_table,
             workspace_rows,
         },
     },
@@ -37,6 +40,10 @@ use std::{
     os::unix::ffi::OsStringExt,
 };
 use text_block_macros::text_block;
+
+fn ts(text: &str) -> jiff::Timestamp {
+    text.parse().expect("parse timestamp")
+}
 
 fn v(text: &str) -> Version {
     text.parse().expect("parse semver")
@@ -265,14 +272,48 @@ fn colored_table_borders_stay_aligned() {
 fn json_report_long_includes_latest_manifest() {
     let mut item = pkg("foo", "1.0.0", "2.0.0", DependencyGroup::Prod);
     item.metadata.deprecated = Some("do not use".to_string());
-    item.metadata.homepage = Some("https://example.com".to_string());
+    item.metadata.links.homepage = Some("https://example.com".to_string());
+    item.metadata.published_at = Some(ts("2022-05-01T20:17:46.770Z"));
     let value: serde_json::Value =
         serde_json::from_str(&render_json(&[item], true)).expect("valid JSON");
     let manifest = &value["foo"]["latestManifest"];
     assert_eq!(manifest["version"], "2.0.0");
     assert_eq!(manifest["deprecated"], "do not use");
     assert_eq!(manifest["homepage"], "https://example.com");
+    assert_eq!(manifest["publishedAt"], "2022-05-01T20:17:46.770Z");
     assert_eq!(value["foo"]["isDeprecated"], true);
+}
+
+#[test]
+fn format_age_uses_the_largest_whole_unit() {
+    let published = ts("2022-05-01T00:00:00Z");
+    let at = |now: &str| format_age(published, ts(now));
+    assert_eq!(at("2022-04-30T23:00:00Z"), "0m");
+    assert_eq!(at("2022-05-01T00:01:59Z"), "1m");
+    assert_eq!(at("2022-05-01T00:59:59Z"), "59m");
+    assert_eq!(at("2022-05-01T01:00:00Z"), "1h");
+    assert_eq!(at("2022-05-01T23:59:00Z"), "23h");
+    assert_eq!(at("2022-05-03T00:00:00Z"), "2d");
+    assert_eq!(at("2022-05-31T00:00:00Z"), "1mo");
+    assert_eq!(at("2023-04-01T00:00:00Z"), "11mo");
+    assert_eq!(at("2023-04-30T00:00:00Z"), "12mo");
+    assert_eq!(at("2024-05-01T00:00:00Z"), "2y");
+}
+
+#[test]
+fn long_table_shows_the_age_of_the_latest_version() {
+    let mut dated = pkg("dated", "1.0.0", "2.0.0", DependencyGroup::Prod);
+    dated.metadata.published_at = Some(ts("2022-05-01T00:00:00Z"));
+    let undated = pkg("undated", "1.0.0", "2.0.0", DependencyGroup::Prod);
+    let now = ts("2022-05-03T00:00:00Z");
+
+    let long = render_table(&[dated, undated], true, now);
+    eprintln!("{long}");
+    assert!(long.contains("Age"), "--long adds the age column");
+    assert!(long.contains(" 2d "), "the dated package shows its age: {long}");
+
+    let short = render_table(&[pkg("dated", "1.0.0", "2.0.0", DependencyGroup::Prod)], false, now);
+    assert!(!short.contains("Age"), "the age column is --long only: {short}");
 }
 
 #[test]
@@ -318,7 +359,8 @@ fn recursive_table_wraps_the_dependents_column() {
         declaring_projects: None,
     };
 
-    let table = render_recursive_table(&workspace_rows(&[entry]), false);
+    let table =
+        render_recursive_table(&workspace_rows(&[entry]), false, jiff::Timestamp::UNIX_EPOCH);
     println!("{table}");
     assert_borders_aligned(&table);
     assert_eq!(last_column_width(&table), DEPENDENTS_COLUMN_WIDTH);
@@ -364,7 +406,8 @@ fn recursive_table_omits_dependents_when_every_project_declares_the_same_range()
         ),
     ];
 
-    let table = render_recursive_table(&workspace_rows(&entries), false);
+    let table =
+        render_recursive_table(&workspace_rows(&entries), false, jiff::Timestamp::UNIX_EPOCH);
     println!("{table}");
     assert!(!table.contains("Dependents"), "{table}");
     assert!(!table.contains("app"), "{table}");
@@ -387,7 +430,7 @@ fn recursive_list_names_the_projects_of_a_package_declared_with_several_ranges()
         ),
     ];
 
-    let list = render_recursive_list(&workspace_rows(&entries), false);
+    let list = render_recursive_list(&workspace_rows(&entries), false, jiff::Timestamp::UNIX_EPOCH);
     eprintln!("LIST:\n{list}\n");
     assert_eq!(
         list,
@@ -427,7 +470,7 @@ fn recursive_list_merges_dependency_types_of_one_version() {
         ),
     ];
 
-    let list = render_recursive_list(&workspace_rows(&entries), false);
+    let list = render_recursive_list(&workspace_rows(&entries), false, jiff::Timestamp::UNIX_EPOCH);
     eprintln!("LIST:\n{list}\n");
     assert_eq!(
         list,
@@ -455,7 +498,7 @@ fn recursive_list_names_the_projects_of_each_target_of_one_version() {
         ),
     ];
 
-    let list = render_recursive_list(&workspace_rows(&entries), false);
+    let list = render_recursive_list(&workspace_rows(&entries), false, jiff::Timestamp::UNIX_EPOCH);
     eprintln!("LIST:\n{list}\n");
     assert_eq!(
         list,
@@ -479,7 +522,7 @@ fn recursive_list_names_the_outdated_projects_when_another_project_is_up_to_date
     );
     entry.declaring_projects = Some(2);
 
-    let list = render_recursive_list(&workspace_rows(&[entry]), false);
+    let list = render_recursive_list(&workspace_rows(&[entry]), false, jiff::Timestamp::UNIX_EPOCH);
     eprintln!("LIST:\n{list}\n");
     assert_eq!(
         list,
@@ -504,7 +547,7 @@ fn recursive_list_counts_every_specifier_of_a_project() {
         ),
     ];
 
-    let list = render_recursive_list(&workspace_rows(&entries), false);
+    let list = render_recursive_list(&workspace_rows(&entries), false, jiff::Timestamp::UNIX_EPOCH);
     eprintln!("LIST:\n{list}\n");
     assert_eq!(
         list,
@@ -535,6 +578,39 @@ fn recursive_json_keeps_one_entry_for_entries_that_differ_only_in_target() {
     let dependents = value["is-odd"]["dependentPackages"].as_array().expect("one is-odd entry");
     assert_eq!(dependents.len(), 2, "{value}");
     assert_eq!(value["is-odd"]["latest"], "3.2.0");
+}
+
+#[test]
+fn long_list_shows_the_age_of_the_latest_version() {
+    let mut dated = pkg("dated", "1.0.0", "2.0.0", DependencyGroup::Prod);
+    dated.metadata.published_at = Some(ts("2022-05-01T00:00:00Z"));
+    let now = ts("2022-05-03T00:00:00Z");
+    let long = render_list(std::slice::from_ref(&dated), true, now);
+    assert!(long.contains("2.0.0 (2d old)"), "{long}");
+    let short = render_list(&[dated], false, now);
+    assert!(!short.contains(" old)"), "{short}");
+}
+
+#[test]
+fn long_recursive_table_still_wraps_the_dependents_column() {
+    let long_name = "example-workspace-package-with-a-name-past-the-clamp";
+    let entry = workspace_entry(
+        pkg("is-odd", "3.0.0", "3.0.1", DependencyGroup::Prod),
+        &[(long_name, "^3.0.0"), ("api", "~3.0.0")],
+    );
+
+    let table =
+        render_recursive_table(&workspace_rows(&[entry]), true, jiff::Timestamp::UNIX_EPOCH);
+    println!("{table}");
+    assert!(table.contains("Age"));
+    assert!(table.contains("Dependents"), "{table}");
+    assert!(!table.contains(long_name), "the dependents cell must wrap the name");
+    let dependents_column: String = table
+        .lines()
+        .filter_map(|line| line.rsplit('│').nth(2))
+        .map(str::trim)
+        .collect();
+    assert!(dependents_column.contains(long_name), "{dependents_column}");
 }
 
 fn last_column_cells(table: &str) -> Vec<&str> {

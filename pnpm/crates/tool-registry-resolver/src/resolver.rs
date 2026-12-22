@@ -347,6 +347,7 @@ impl ToolRegistryResolver {
             latest_manifest: latest.map(|version| {
                 Arc::new(serde_json::json!({"name": spec.short_name(), "version": version}))
             }),
+            published_at: None,
         }))
     }
 

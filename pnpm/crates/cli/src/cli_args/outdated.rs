@@ -294,7 +294,7 @@ impl OutdatedArgs {
         sort_outdated(outdated, self.output.sort_by);
         let packages: Vec<&OutdatedPackage> = outdated.iter().collect();
         let notes = self.release_notes(config, &packages).await?;
-        self.write_rendered(outdated, &notes);
+        self.write_rendered(outdated, &notes, config.resolved_reference_time());
 
         Ok(if outdated.is_empty() { OutdatedOutcome::UpToDate } else { OutdatedOutcome::Outdated })
     }
@@ -307,11 +307,16 @@ impl OutdatedArgs {
         crate::github_actions::selects_actions_only(&self.packages, package_patterns)
     }
 
-    fn write_rendered(&self, outdated: &[OutdatedPackage], notes: &[Option<UpgradeNotes>]) {
+    fn write_rendered(
+        &self,
+        outdated: &[OutdatedPackage],
+        notes: &[Option<UpgradeNotes>],
+        now: jiff::Timestamp,
+    ) {
         let format = self.resolve_format();
         let output = match format {
-            OutdatedFormat::Table => render_table(outdated, self.output.long),
-            OutdatedFormat::List => render_list(outdated, self.output.long),
+            OutdatedFormat::Table => render_table(outdated, self.output.long, now),
+            OutdatedFormat::List => render_list(outdated, self.output.long, now),
             OutdatedFormat::Json => render_json(outdated, self.output.long),
         };
         let packages: Vec<&OutdatedPackage> = outdated.iter().collect();
@@ -335,10 +340,11 @@ impl OutdatedArgs {
             )
         } else {
             let rows = workspace_rows(outdated);
+            let now = config.resolved_reference_time();
             let output = if format == OutdatedFormat::Table {
-                render_recursive_table(&rows, self.output.long)
+                render_recursive_table(&rows, self.output.long, now)
             } else {
-                render_recursive_list(&rows, self.output.long)
+                render_recursive_list(&rows, self.output.long, now)
             };
             (
                 output,

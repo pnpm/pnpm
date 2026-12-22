@@ -378,6 +378,7 @@ impl NodeResolver {
                 "name": "node",
                 "version": selected.version,
             }))),
+            published_at: None,
         }))
     }
 
