@@ -310,7 +310,7 @@ pub(super) fn find_output_alternate(
     dest: &Path,
 ) -> Result<Option<PathBuf>, PackError> {
     for alternate in alternates {
-        match is_same_entry(&alternate, dest) {
+        match pnpm_fs::is_same_entry(&alternate, dest) {
             Ok(true) => return Ok(Some(alternate)),
             Ok(false) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -320,29 +320,6 @@ pub(super) fn find_output_alternate(
         }
     }
     Ok(None)
-}
-
-/// Compare the directory entries without following a final symlink or
-/// reading either file, so an unreadable archive or a FIFO does not fail or
-/// block the pack.
-#[cfg(unix)]
-fn is_same_entry(left: &Path, right: &Path) -> std::io::Result<bool> {
-    use std::os::unix::fs::MetadataExt;
-    let left = std::fs::symlink_metadata(left)?;
-    let right = std::fs::symlink_metadata(right)?;
-    Ok(left.dev() == right.dev() && left.ino() == right.ino())
-}
-
-#[cfg(windows)]
-fn is_same_entry(left: &Path, right: &Path) -> std::io::Result<bool> {
-    let left = pnpm_ffi_fs::entry_information(left)?;
-    let right = pnpm_ffi_fs::entry_information(right)?;
-    Ok(left.volume_serial == right.volume_serial && left.index == right.index)
-}
-
-#[cfg(not(any(unix, windows)))]
-fn is_same_entry(left: &Path, right: &Path) -> std::io::Result<bool> {
-    Ok(std::fs::canonicalize(left)? == std::fs::canonicalize(right)?)
 }
 
 /// The reported tarball path: relative to the project root when the

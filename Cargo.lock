@@ -6402,7 +6402,6 @@ dependencies = [
  "pnpm-config",
  "pnpm-executor",
  "pnpm-exportable-manifest",
- "pnpm-ffi-fs",
  "pnpm-fs",
  "pnpm-fs-packlist",
  "pnpm-hooks",
