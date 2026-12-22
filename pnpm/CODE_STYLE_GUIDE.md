@@ -150,6 +150,8 @@ The two exceptions are:
 
 Star imports inside a module body are the case worth banning. They make it hard to tell where a name comes from, they hide accidental shadowing, and `use super::*;` is especially harmful in tests. The form pulls every privately imported item from the outer module into scope, so an import the production code no longer uses can keep compiling indefinitely as long as some test still references it. Removing dead imports becomes guesswork.
 
+Naming one of the parent's imports through `super::` keeps that import alive in the same way, one item at a time. A child module takes through `super::` only the items an ancestor defines. It names an item the ancestor only imports by the path that ancestor's `use` writes. Enforced by [`perfectionist::ancestor_private_import_paths`](https://github.com/KSXGitHub/perfectionist/blob/f4749a2d28d624847c98b904d13ec65756905c25/rules/ancestor_private_import_paths.md).
+
 ```rust
 // Bad
 #[cfg(test)]
@@ -157,10 +159,17 @@ mod tests {
     use super::*;
 }
 
+// Bad: the parent imports `HashMap` rather than defining it
+#[cfg(test)]
+mod tests {
+    use super::{HashMap, ParsedThing, parse_thing};
+}
+
 // Good
 #[cfg(test)]
 mod tests {
     use super::{ParsedThing, parse_thing};
+    use std::collections::HashMap;
 }
 ```
 
