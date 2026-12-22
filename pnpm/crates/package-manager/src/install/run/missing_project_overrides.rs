@@ -1,9 +1,9 @@
 use super::{
     DependencyGroup,
     InstallError,
-    InstallScope,
     Lockfile,
     RunExecution,
+    workspace::InstallScope,
 };
 use crate::VersionsOverrider;
 use indexmap::IndexMap;

@@ -2,8 +2,10 @@ use super::{
     AppState,
     organizations::team_registry,
     parse_json_body,
-    request_access::require_access_admin,
-    require_caller,
+    request_access::{
+        require_access_admin,
+        require_caller,
+    },
     team_directory::{
         reload_written_teams,
         team_id,

@@ -8,7 +8,6 @@ use crate::_utils::{
     CHILD_DEADLINE,
     append_line_script,
     wait_for_child_with_deadline,
-    wait_for_marker_script,
     write_marker_script,
 };
 use assert_cmd::prelude::*;
@@ -34,7 +33,6 @@ use std::{
         Command,
         Stdio,
     },
-    time::Duration,
 };
 
 /// Write a `pnpm-workspace.yaml` listing `names` as packages, plus a

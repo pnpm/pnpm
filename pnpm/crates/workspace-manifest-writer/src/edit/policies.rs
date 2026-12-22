@@ -1,18 +1,22 @@
 use super::{
     Inline,
-    detect_sequence_indent,
     insert_top_level_block,
-    locate,
-    locate_mapping,
-    locate_sequence,
-    mapping_keys,
-    reconcile_sequence_items,
     remove_mapping_entries,
     remove_top_level_block,
-    render_top_level_sequence,
     replace_top_level_block,
-    top_level_span,
-    upsert_sequence_entry,
+    scanning::{
+        locate,
+        locate_mapping,
+        locate_sequence,
+        mapping_keys,
+        top_level_span,
+    },
+    sequences::{
+        detect_sequence_indent,
+        reconcile_sequence_items,
+        render_top_level_sequence,
+        upsert_sequence_entry,
+    },
 };
 use crate::{
     flow,

@@ -2,7 +2,7 @@ use super::{
     UpdateWorkspaceManifestError,
     edit,
     has_control_char,
-    read_owning_manifest,
+    routing::read_owning_manifest,
     unsupported_inline_key,
     write_or_remove_manifest,
 };

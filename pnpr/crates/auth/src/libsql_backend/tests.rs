@@ -5,8 +5,10 @@ use super::{
     UserBackend,
     UserCreation,
     UserRemoval,
-    retry_database_conflicts,
-    schema::ensure_user_counter,
+    schema::{
+        ensure_user_counter,
+        retry_database_conflicts,
+    },
     with_auth_timeout,
 };
 use crate::token_store::sha256_hex;

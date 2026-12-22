@@ -1,8 +1,8 @@
 use super::{
     super::{
         UpdateOptions,
-        UpdateSeed,
         catalogs::CatalogUpdates,
+        install::UpdateSeed,
         seed_policy::{
             importer_seed_policy,
             matching::selectors_match_ignored_direct,

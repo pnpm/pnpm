@@ -21,12 +21,14 @@ mod listing;
 mod responses;
 
 use super::{
-    Action,
     AppState,
-    RegistrySource,
     WriteTarget,
-    authorize_package,
+    authentication::{
+        Action,
+        authorize_package,
+    },
     not_found,
+    package_reads::RegistrySource,
     publications::{
         PublicationNoteLink,
         readable_publication_note,

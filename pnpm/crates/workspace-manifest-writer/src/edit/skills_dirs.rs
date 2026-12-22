@@ -1,12 +1,14 @@
 use super::{
     Inline,
     insert_top_level_block,
-    locate,
-    locate_mapping,
-    mapping_keys,
     remove_mapping_entries,
     remove_top_level_block,
-    upsert_sequence_entry,
+    scanning::{
+        locate,
+        locate_mapping,
+        mapping_keys,
+    },
+    sequences::upsert_sequence_entry,
 };
 use crate::{
     model::Manifest,

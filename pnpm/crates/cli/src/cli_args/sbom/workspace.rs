@@ -1,10 +1,11 @@
 use super::{
-    DedicatedLayouts,
-    InstalledLayouts,
     MetadataSource,
+    installed_layouts::{
+        DedicatedLayouts,
+        InstalledLayouts,
+    },
 };
 use crate::{
-    State,
     cli_args::{
         lockfile_layout::lockfile_layout,
         pipelines::project_names,
@@ -17,6 +18,7 @@ use crate::{
             selectors_narrow_the_run,
         },
     },
+    state::State,
 };
 use miette::WrapErr;
 use pnpm_config::Config;

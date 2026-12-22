@@ -6,9 +6,9 @@ use std::collections::{
 use pnpm_package_name::short_package_label;
 
 use super::{
-    BlockSlot,
     Output,
     ReporterState,
+    frame::BlockSlot,
 };
 
 #[derive(Default)]

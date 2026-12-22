@@ -1,5 +1,4 @@
 use super::{
-    AuthSources,
     Config,
     EnvVar,
     EnvVarOs,
@@ -10,12 +9,15 @@ use super::{
     LoadWorkspaceYamlError,
     TrustedSettings,
     WorkspaceSettings,
+    auth_sources::{
+        AuthSources,
+        note_declared_registries,
+    },
     build_package_manager_bootstrap,
     collect_explicit_trusted_settings,
     default_config_dir,
     default_state_dir,
     ensure_windows_dir_envs,
-    note_declared_registries,
     resolve_configured_state_dir,
 };
 use crate::npmrc_auth::NpmrcAuth;

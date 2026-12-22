@@ -130,29 +130,18 @@ use registry_limit::RegistryLimits;
 #[cfg(not(target_family = "wasm"))]
 use reqwest::dns::Addrs;
 use reqwest::{
-    Certificate,
     Client,
-    Identity,
-    Proxy,
     dns::{
         Name,
         Resolve,
         Resolving,
-    },
-    header::{
-        HeaderMap,
-        HeaderValue,
-        USER_AGENT,
     },
 };
 use std::{
     collections::BTreeMap,
     num::NonZeroUsize,
     ops::Deref,
-    sync::{
-        Arc,
-        LazyLock,
-    },
+    sync::Arc,
     time::{
         Duration,
         Instant,

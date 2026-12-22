@@ -8,11 +8,9 @@ pub use options::{
 };
 
 use crate::{
-    State,
     cli_args::{
         outdated::TargetVersion,
         pipelines::InstallFamilySelection,
-        recursive,
         supported_architectures::SupportedArchitecturesArgs,
         update_interactive::{
             InteractiveUpdateOptions,
@@ -24,6 +22,7 @@ use crate::{
             workspace_link_root,
         },
     },
+    state::State,
 };
 use clap::Args;
 use derive_more::{
@@ -38,10 +37,6 @@ use pnpm_config::Config;
 use pnpm_github_actions as github_actions;
 use pnpm_lockfile_preferred_versions::get_version_selector_type;
 use pnpm_matcher::Matcher;
-use pnpm_package_manager::{
-    Update,
-    build_workspace_packages_map,
-};
 use pnpm_package_manifest::DependencyGroup;
 use pnpm_registry::RangeSpecStyle;
 use pnpm_reporter::Reporter;

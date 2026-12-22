@@ -2,11 +2,13 @@
 //! installs it measures.
 
 use super::{
-    PnprResolverServer,
     WorkEnv,
-    remove_dir_all_with_retry,
+    scripts::remove_dir_all_with_retry,
+    server_config::{
+        PnprResolverServer,
+        wait_for_pnpr_ready,
+    },
     servers::PnprServerLogs,
-    wait_for_pnpr_ready,
 };
 use crate::cli_args::{
     BenchmarkScenario,

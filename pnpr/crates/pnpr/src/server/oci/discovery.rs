@@ -10,15 +10,17 @@ use super::{
     authorize,
     error,
     hosted_sources,
-    insert_header,
-    json,
-    method_not_allowed,
     private_no_cache,
     query_param,
     read_hosted_document,
-    registry_error,
     resolve_ecosystem_source,
-    unknown_repository,
+    response::{
+        insert_header,
+        json,
+        method_not_allowed,
+        registry_error,
+        unknown_repository,
+    },
 };
 use axum::{
     http::{

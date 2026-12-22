@@ -1,23 +1,22 @@
-use pnpm_checkable_integrity::CheckableIntegrity;
-use pnpm_lockfile::RegistryContext;
-use pnpm_resolving_resolver_base::is_valid_semver_range;
-
 use super::{
     ResolveDependencyTreeError,
     TreeCtx,
-    overlay_lookup_names,
+    child_seeds::overlay_lookup_names,
     update_unpins_edge,
 };
 use crate::resolved_tree::ResolvedPackage;
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_lockfile::{
     LockfileResolution,
     PkgNameVerPeer,
+    RegistryContext,
     TarballRevision,
 };
 use pnpm_resolving_resolver_base::{
     CurrentPkg,
     PreferredVersionsOverlay,
     WantedDependency,
+    is_valid_semver_range,
 };
 use std::sync::Arc;
 
@@ -274,7 +273,7 @@ impl super::edge_resolution::ResolvedEdge {
                     wanted,
                     key.suffix.version_semver(),
                     edge.depth,
-                ) && super::landed_on_prior_entry(
+                ) && super::child_seeds::landed_on_prior_entry(
                     key,
                     &self.id,
                     &ctx.workspace.cache.registry_context,

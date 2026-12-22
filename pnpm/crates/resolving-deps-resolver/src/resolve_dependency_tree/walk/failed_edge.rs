@@ -3,7 +3,7 @@ use super::{
     ResolveDependencyTreeError,
     SkippedOptionalDependency,
     TreeCtx,
-    pkgs_info_from_ids,
+    level_walk::pkgs_info_from_ids,
     wanted_lockfile_contains_satisfying_entry,
 };
 use pnpm_resolving_resolver_base::{

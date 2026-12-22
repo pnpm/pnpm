@@ -9,7 +9,7 @@ use super::{
     MachineSettings,
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
-    has_env_placeholder,
+    environment_values::has_env_placeholder,
     parse_settings,
     validation::is_valid_concurrency_group_name,
 };

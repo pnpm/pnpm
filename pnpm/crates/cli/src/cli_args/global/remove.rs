@@ -3,14 +3,16 @@ pub use groups::remove_global_package_groups_locked;
 mod groups;
 
 use super::{
-    ArtifactCleanupError,
-    FsRename,
     GlobalError,
-    bin_names_of_other_groups,
+    activation::{
+        ArtifactCleanupError,
+        FsRename,
+        replace_global_bin_slots,
+    },
     check_bin_dir,
     global_dirs,
-    replace_global_bin_slots,
-    should_replace_existing_package,
+    selectors::should_replace_existing_package,
+    shims::bin_names_of_other_groups,
 };
 use crate::{
     cli_args::global_bin_lock::acquire_global_bin_lock,

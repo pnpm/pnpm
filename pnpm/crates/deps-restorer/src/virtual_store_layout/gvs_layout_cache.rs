@@ -178,7 +178,7 @@ impl Expected<'_> {
         let version = super::gvs_version_segment(metadata, &metadata_key.suffix);
         // The empty digest leaves exactly the fixed part of a
         // suffix: `<scope>/<name>/<version>/`.
-        Some(super::format_global_virtual_store_path(&name, &version, ""))
+        Some(pnpm_graph_hasher::format_global_virtual_store_path(&name, &version, ""))
     }
 }
 

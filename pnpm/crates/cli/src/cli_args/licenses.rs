@@ -3,13 +3,7 @@ use super::stored_package::{
     StoredPackageReader,
 };
 use crate::cli_args::{
-    deps_tree::{
-        dep_types::{
-            DepType,
-            detect_dep_types,
-        },
-        pkg_info::is_unsafe_path_component,
-    },
+    deps_tree::pkg_info::is_unsafe_path_component,
     install::resolve_bool_override,
     sanitize::{
         sanitize,
@@ -19,9 +13,7 @@ use crate::cli_args::{
 use clap::Args;
 use dependencies::{
     LicensesInclude,
-    collect_dependencies,
     compare_package_names,
-    compare_versions,
     select_newer_version,
 };
 use derive_more::{
@@ -35,30 +27,14 @@ use owo_colors::{
     Stream,
 };
 use pnpm_config::Config;
-use pnpm_lockfile::{
-    Lockfile,
-    PackageKey,
-    PeerEdgeOptions,
-    PeerSatisfactionEdges,
-    ResolvedDependencyMap,
-};
-use pnpm_package_is_installable::{
-    InstallabilityOptions,
-    WantedPlatformRef,
-    platform_is_supported_with_inference,
-};
 use pnpm_package_manifest::{
     extract_license,
     safe_read_package_json_from_dir,
 };
-use pnpm_resolving_git_resolver::HostedGit;
 use serde::Serialize;
 use std::{
     cmp::Ordering,
-    collections::{
-        BTreeMap,
-        HashMap,
-    },
+    collections::BTreeMap,
 };
 use tabled::{
     builder::Builder,
@@ -424,6 +400,7 @@ mod dependencies;
 use super::package_dirs::PackageDirs;
 
 mod lockfiles;
+use dependencies::collect_dependencies;
 use lockfiles::{
     LicensedDependency,
     LicensedPackages,

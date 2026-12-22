@@ -55,7 +55,7 @@ pub(crate) async fn select_global_package_groups<Reporter: self::Reporter>(
     let Some(selected_indices) = prompt.select(
         "Choose which global package groups to update (space to select, enter to confirm)",
         &rows,
-        (PromptStyle::GlobalGroups, &super::ChoiceNotes::new()),
+        (PromptStyle::GlobalGroups, &super::notes::ChoiceNotes::new()),
     )?
     else {
         report_cancelled::<Reporter>();
@@ -93,7 +93,7 @@ async fn outdated_group_rows(
 ) -> miette::Result<Vec<PromptRow>> {
     let mut rows = Vec::new();
     for pkg in matched_packages {
-        let state = crate::State::init(pkg.install_dir.join("package.json"), config, false)
+        let state = crate::state::State::init(pkg.install_dir.join("package.json"), config, false)
             .wrap_err("initialize global state")?;
         let lockfile = state.lockfile.get().wrap_err("load the lockfile")?;
         let mut outdated = collect_outdated_for_importer(

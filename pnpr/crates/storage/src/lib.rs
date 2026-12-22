@@ -107,14 +107,10 @@ mod backend;
 mod s3;
 
 use crate::s3::S3Store;
-use async_trait::async_trait;
 use axum::body::Body;
 use futures_util::{
     StreamExt,
-    stream::{
-        self,
-        BoxStream,
-    },
+    stream::BoxStream,
 };
 use pnpr_config::{
     DatabaseBackend,
@@ -129,21 +125,11 @@ use pnpr_error::{
 };
 use pnpr_package_name::CanonicalPackageName;
 use std::{
-    io::{
-        ErrorKind,
-        SeekFrom,
-    },
     path::{
         Path,
         PathBuf,
     },
-    sync::{
-        Arc,
-        atomic::{
-            AtomicU64,
-            Ordering,
-        },
-    },
+    sync::Arc,
     time::{
         Duration,
         SystemTime,

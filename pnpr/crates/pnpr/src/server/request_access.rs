@@ -1,7 +1,9 @@
 use super::{
-    Action,
     AppState,
-    AuthedCaller,
+    authentication::{
+        Action,
+        AuthedCaller,
+    },
 };
 use axum::{
     extract::Request,

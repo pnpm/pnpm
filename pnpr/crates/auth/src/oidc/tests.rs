@@ -1,16 +1,16 @@
 use super::{
     LoginReturn,
-    MetadataFreshness,
     OidcState,
     SessionUser,
     groups::granted_teams,
+    provider_metadata::MetadataFreshness,
     rejected,
-    token_payload,
-    token_verifier,
-    verify_workload,
     workload::{
         binding_matches,
+        token_payload,
+        token_verifier,
         validate_times,
+        verify_workload,
     },
 };
 use axum::{
@@ -77,7 +77,7 @@ impl OidcState {
         token_expiration: i64,
         lifetime: Duration,
         returns_to: LoginReturn,
-    ) -> super::Result<super::LoginSession> {
+    ) -> pnpr_error::Result<super::LoginSession> {
         let session = self.prepare_session(user, token_expiration, lifetime, returns_to)?;
         self.admit_session(session.record.clone(), 0);
         Ok(session)

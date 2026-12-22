@@ -108,108 +108,42 @@ mod run_options;
 
 mod verification_gate;
 
-use errors::{
-    map_fresh_lockfile_error,
-    map_frozen_lockfile_error,
-};
-
-use crate::{
-    HoistedDependencies,
-    InstallFrozenLockfile,
-    InstallWithFreshLockfile,
-    InstallWithFreshLockfileError,
-    LockfileVerificationOverride,
-    OptimisticRepeatInstallCheck,
-    RebuildOptions,
-    ResolvedPackages,
-    UpdateSeedPolicy,
-    emit_initial_package_manifest,
-    install_state::Decision as OptimisticRepeatInstallDecision,
-    prune_merged_branch_lockfile::prune_merged_branch_lockfile,
-    report_merged_lockfile_conflicts,
-};
-use pnpm_catalogs_config::get_catalogs_from_workspace_manifest;
+use crate::ResolvedPackages;
 use pnpm_catalogs_types::Catalogs;
-use pnpm_config::{
-    Config,
-    NodeLinker,
-    PNPM_VERSION,
-};
-use pnpm_executor::{
-    PROJECT_INSTALL_STAGES,
-    PROJECT_LIFECYCLE_STAGES,
-    PROJECT_POST_UNINSTALL_STAGES,
-    PROJECT_PRE_UNINSTALL_STAGES,
-    RunPostinstallHooks,
-    run_project_lifecycle_stages,
-};
+use pnpm_config::Config;
 use pnpm_lockfile::{
     Lockfile,
-    LockfileEntries,
     MaybeLazyLockfile,
     PnpmfileChecksumCheck,
-    StalenessReason,
-    VersionPart,
-    satisfies_package_manifest,
 };
 use pnpm_lockfile_verification::{
     ExoticSubdepsPolicy,
     VerifyLockfileResolutionsOptions,
-    record_lockfile_verified_by_content,
     verify_lockfile_resolutions,
 };
 use pnpm_modules_yaml::{
     Clock,
-    Host,
     IncludedDependencies,
-    LayoutVersion,
-    Modules,
-    NodeLinker as ModulesNodeLinker,
-    write_modules_manifest,
 };
-use pnpm_network::{
-    AuthHeaders,
-    ThrottledClient,
-};
+use pnpm_network::ThrottledClient;
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
 };
-use pnpm_reporter::{
-    ContextLog,
-    GlobalLog,
-    LogEvent,
-    LogLevel,
-    PnpmLog,
-    Reporter,
-    ScopeLog,
-    Stage,
-    StageLog,
-    SummaryLog,
-};
+use pnpm_reporter::Reporter;
 use pnpm_resolving_npm_resolver::InMemoryPackageMetaCache;
 use pnpm_resolving_resolver_base::ResolutionVerifier;
 use pnpm_tarball::MemCache;
-use pnpm_workspace_state::{
-    ProjectEntry,
-    WorkspaceState,
-};
 use std::{
     collections::{
-        BTreeMap,
         BTreeSet,
-        HashMap,
         HashSet,
     },
     path::{
         Path,
         PathBuf,
     },
-    sync::{
-        Arc,
-        atomic::AtomicU8,
-    },
-    time::SystemTime,
+    sync::Arc,
 };
 
 mod apply_materialization;
@@ -245,58 +179,8 @@ pub(super) fn project_dependency_groups(mut groups: Vec<DependencyGroup>) -> Vec
 mod run;
 mod workspace_state;
 
-use apply_materialization::{
-    ApplyMaterializationInputs,
-    apply_materialization_result,
-};
-use lifecycle::{
-    project_lifecycle_graph,
-    project_script_stages,
-    run_pre_uninstall_scripts,
-    run_projects_lifecycle_scripts,
-    run_root_hook,
-};
-use lockfile_freshness::{
-    FastUpdateLockfileOptions,
-    check_lockfile_freshness,
-    try_fast_update_lockfile,
-};
-use materialize::{
-    MaterializationInputs,
-    Materialized,
-    materialize,
-};
-use modules_state::{
-    build_modules_manifest,
-    current_contains_ignored_build,
-    drain_settled_projects,
-    has_newly_allowed_ignored_builds,
-    keep_recorded_layout,
-    manifest_string_field,
-    merge_filtered_modules_metadata,
-    merge_pending_builds,
-    modules_consistent_with,
-    project_requires_implicit_gyp_build,
-    recorded_allow_builds_differ,
-    refuse_drifted_modules_dir,
-    unapproved_recorded_ignored_builds,
-};
-use prepare_modules_state::{
-    PrepareModulesStateInputs,
-    PrepareRunMode,
-    PreparedModulesState,
-    prepare_modules_state,
-    prior_hoisted_locations,
-};
-use time_machine::TimeMachineExclusions;
-use workspace_state::{
-    ProjectScriptsInputs,
-    build_root_importer_project_manifests_list,
-    build_selected_project_manifests_list,
-    mutated_project_dirs,
-    projects_running_own_scripts,
-    selected_manifest_freshness_inputs,
-};
+use materialize::materialize;
+use prepare_modules_state::prepare_modules_state;
 
 /// Run the lockfile verification fan-out to completion, blocking the
 /// caller on the verdict. Used by the install paths that have no fetch

@@ -63,22 +63,17 @@ use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_lockfile::BinaryArchive;
 use pnpm_network::{
     AuthHeaders,
-    MAX_THROUGHPUT_PRIORITY,
     RetryOpts,
     ThrottledClient,
-    redact_url_for_display,
 };
 use pnpm_reporter::{
     FetchingProgressLog,
     FetchingProgressMessage,
     LogEvent,
     LogLevel,
-    ProgressLog,
-    ProgressMessage,
     Reporter,
 };
 use pnpm_store_dir::{
-    PackageFilesIndex,
     StoreDir,
     store_index_key,
 };
@@ -95,7 +90,6 @@ use std::{
         Instant,
     },
 };
-use tokio::sync::SemaphorePermit;
 
 /// Controls how archive files are projected into pnpm's content-addressable store.
 ///
@@ -558,19 +552,9 @@ pub(crate) fn store_index_cache_key(
 }
 
 mod body;
-use body::{
-    BodyVerification,
-    BufferBody,
-    Buffered,
-    buffer_body,
-    extract_body_while_downloading,
-    streams_while_downloading,
-};
 
 mod buffered;
 
 mod fetch;
-
-use fetch::fetch_error;
 
 mod progress;

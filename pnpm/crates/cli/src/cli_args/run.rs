@@ -37,7 +37,6 @@ use execution::{
     selected_scripts,
 };
 use filter_hint::filter_placement_hint;
-use indexmap::IndexMap;
 
 use listing::{
     render_project_commands,
@@ -50,34 +49,15 @@ use miette::{
 use pnpm_config::Config;
 use pnpm_executor::{
     ProcessTracker,
-    RunScript,
-    ScriptExit,
     ScriptOutput,
-    exit_like,
-    interrupt_count,
-    run_script,
-};
-use pnpm_package_manager::{
-    make_node_package_map_option,
-    make_node_require_option,
-    package_map_path_for_execution,
-    pnp_path_for_execution,
 };
 use pnpm_package_manifest::PackageManifest;
 use pnpm_workspace::{
     ReadProjectManifestOnlyError,
     read_project_manifest_only,
 };
-use pnpm_workspace_task_scheduler::{
-    ScheduleGraphOptions,
-    TaskCompletion,
-    schedule_graph,
-};
 use recursive::RecursiveRunOutcome;
-use regress::Regex;
-use serde_json::Value;
 use std::{
-    collections::HashMap,
     env,
     path::{
         Path,

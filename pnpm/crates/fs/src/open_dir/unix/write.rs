@@ -4,7 +4,7 @@
 use super::is_symlink_at;
 use crate::open_dir::{
     ChildWrite,
-    unique_child_tmp_name,
+    child_ops::unique_child_tmp_name,
 };
 use pnpm_ffi_fs::FileMode;
 use std::{

@@ -8,13 +8,15 @@ use super::{
 #[cfg(unix)]
 use command_extra::CommandExtra;
 #[cfg(unix)]
-use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use pnpm_testing_utils_registry::{
+    bin::CommandTempCwd,
+    command_env::CommandTestExt,
+};
 #[cfg(unix)]
-use pnpm_testing_utils_registry::command_env::CommandTestExt;
-#[cfg(unix)]
-use std::fs;
-#[cfg(unix)]
-use std::process::Command;
+use std::{
+    fs,
+    process::Command,
+};
 
 /// A `globalShims` entry for the package writes context-aware shims: the
 /// generated shim dispatches through the versioned binary next to it, so a project-local

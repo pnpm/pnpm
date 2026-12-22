@@ -1,6 +1,6 @@
 use super::{
+    lockfile::validate_package_field,
     registry_auth,
-    validate_package_field,
 };
 use cargo_util_schemas::index::RegistryConfig;
 use futures_util::{

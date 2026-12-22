@@ -94,7 +94,7 @@ fn covers_all_workspace_projects(install: FreshInputs<'_>) -> bool {
         return false;
     }
     let Some(selected) = install.projects.selected_ids else { return true };
-    !super::super::is_partial_workspace_selection(install.projects.real_ids, Some(selected))
+    !super::super::plan::is_partial_workspace_selection(install.projects.real_ids, Some(selected))
         && install.lockfiles.merge_wanted.is_some_and(|previous| {
             previous.importers.len() == selected.len()
         })

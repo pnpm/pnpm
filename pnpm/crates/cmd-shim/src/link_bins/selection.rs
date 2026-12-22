@@ -1,7 +1,7 @@
 use super::{
-    ExcludedBins,
     PackageBinSource,
-    pick_winner,
+    conflicts::pick_winner,
+    exclusions::ExcludedBins,
 };
 use crate::{
     bin_resolver::Command,

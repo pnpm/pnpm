@@ -22,37 +22,30 @@ use super::{
     RunArgs,
     RunContext,
     ScriptSelector,
+    execution::script_concurrency,
     get_run_script_commands,
-    render_project_commands,
+    listing::{
+        render_project_commands,
+        throw_or_filter_hidden_scripts,
+    },
     run_stages,
-    script_concurrency,
-    throw_or_filter_hidden_scripts,
 };
 use crate::cli_args::{
     recursive::{
         AutoExcludeRoot,
         ExecutionStatus,
-        Status,
         check_workspace_requirements,
-        count_failures,
         discover_workspace_projects,
-        filtered_projects_dependencies,
-        find_resume_root,
         print_no_projects_matched,
         projects_to_verify,
         select_recursive_projects,
-        write_recursive_summary,
     },
     reporter::{
         ReporterType,
         reporter_emit,
         suppresses_info_output,
     },
-    task_run_state::{
-        TaskRunExecutionSettings,
-        TaskRunStateContext,
-        task_run_execution_settings,
-    },
+    task_run_state::TaskRunStateContext,
     verify_deps::verify_deps_before_recursive_run,
 };
 use derive_more::{
@@ -65,52 +58,30 @@ use execution::{
     TaskRunner,
 };
 use indexmap::IndexMap;
-use miette::{
-    Diagnostic,
-    IntoDiagnostic,
-};
-use pnpm_config::{
-    Config,
-    TaskSettings,
-};
+use miette::Diagnostic;
+use pnpm_config::Config;
 use pnpm_executor::{
-    ProcessTracker,
     ScriptExit,
-    ScriptOutput,
     exit_like,
 };
 use pnpm_package_manager::GraphPkg;
 use pnpm_reporter::{
     LogEvent,
     LogLevel,
-    PnpmLog,
     ScopeLog,
 };
 use pnpm_workspace_projects_graph::ProjectGraph;
 use pnpm_workspace_task_scheduler::{
-    BuildTaskGraphOptions,
     ScheduleTasksOptions,
     SequenceTasksOptions,
-    TaskCompletion,
-    TaskDeclaration,
     TaskGraph,
     TaskKey,
     TaskNode,
-    build_task_graph,
     is_serial_task_graph,
-    render_task_graph_dry_run,
-    resume_task_graph_from,
-    reverse_task_graph,
     schedule_tasks,
     sequence_tasks,
-    task_graph_to_json,
-    task_summary_key,
 };
-use script_budget::{
-    ScriptBudget,
-    ScriptPermit,
-    run_script_budget,
-};
+use script_budget::run_script_budget;
 use selection::{
     HiddenScriptCheck,
     RunReporting,
@@ -134,19 +105,7 @@ use std::{
         HashSet,
     },
     env,
-    path::{
-        Path,
-        PathBuf,
-    },
-    sync::{
-        Condvar,
-        Mutex,
-        atomic::{
-            AtomicUsize,
-            Ordering,
-        },
-    },
-    time::Instant,
+    path::Path,
 };
 
 /// Errors surfaced by a recursive run. The codes are the shared pnpm

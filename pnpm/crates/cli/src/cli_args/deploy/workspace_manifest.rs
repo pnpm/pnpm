@@ -1,8 +1,8 @@
 use super::{
-    ConvertCtx,
-    approve_workspace_project_builds,
     install::configured_virtual_store_dir,
-    relative_path,
+    lockfile::ConvertCtx,
+    target::relative_path,
+    workspace_project_builds::approve_workspace_project_builds,
 };
 use miette::IntoDiagnostic;
 use pnpm_config::Config;

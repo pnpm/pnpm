@@ -39,13 +39,8 @@ use serde_json::Value;
 use std::{
     collections::{
         BTreeMap,
-        HashMap,
-        HashSet,
-        VecDeque,
         btree_map::Entry,
     },
-    ffi::OsStr,
-    fs,
     path::{
         Component,
         Path,

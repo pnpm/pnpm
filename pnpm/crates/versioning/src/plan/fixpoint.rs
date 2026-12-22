@@ -1,16 +1,20 @@
 use super::{
     AssembleContext,
     BumpState,
-    FixedGroupOutcome,
-    PlanIndices,
     ReleaseCause,
-    VersionErrors,
-    bump_at_least,
-    compute_fixed_group_version,
-    compute_new_version,
-    epic_rebase_floor,
-    max_bump_type_of,
-    rebased_member_version,
+    epic_bands::{
+        epic_rebase_floor,
+        rebased_member_version,
+    },
+    indices::PlanIndices,
+    propagation::bump_at_least,
+    versions::{
+        FixedGroupOutcome,
+        VersionErrors,
+        compute_fixed_group_version,
+        compute_new_version,
+        max_bump_type_of,
+    },
 };
 use crate::settings::ReleaseBumpType;
 use node_semver::Version;

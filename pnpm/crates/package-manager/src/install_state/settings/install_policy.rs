@@ -1,13 +1,13 @@
-use std::collections::BTreeMap;
-
-use pnpm_config::Tool;
-
 use super::SettingsComparison;
-use pnpm_config::Config;
+use pnpm_config::{
+    Config,
+    Tool,
+};
 use pnpm_workspace_state::{
     WorkspaceState,
     WorkspaceStateSettings,
 };
+use std::collections::BTreeMap;
 
 /// Whether the `extendNodePath` the last install recorded matches `live`.
 /// The frozen path's up-to-date early return reads it: the lockfile and

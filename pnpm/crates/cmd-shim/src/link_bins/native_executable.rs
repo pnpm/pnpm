@@ -25,7 +25,7 @@ use super::{
     LinkBinsError,
     LinkBinsOptions,
     PackageBinSource,
-    is_node_bin_name,
+    executable::is_node_bin_name,
     linking_paths::{
         LinkingPaths,
         target_probe_path,

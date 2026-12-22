@@ -1,12 +1,14 @@
 use super::{
-    MetadataFreshness,
     OidcState,
     Provider,
     VerifiedWorkload,
-    match_workload_binding,
+    provider_metadata::MetadataFreshness,
     rejected,
-    token_payload,
-    verify_workload,
+    workload::{
+        match_workload_binding,
+        token_payload,
+        verify_workload,
+    },
 };
 use pnpr_error::Result;
 use serde_json::Value;

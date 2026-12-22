@@ -1,17 +1,19 @@
 use super::{
     LoadWorkspaceYamlError,
-    UnresolvedPlaceholders,
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
-    has_env_placeholder,
+    credentials::redact_registry_url,
+    environment_values::{
+        UnresolvedPlaceholders,
+        has_env_placeholder,
+        substitute_json_string,
+        substitute_optional_inner_string,
+        substitute_optional_string,
+        substitute_optional_string_map,
+        substitute_registry_entries,
+    },
     join_fragment,
-    redact_registry_url,
     registries,
-    substitute_json_string,
-    substitute_optional_inner_string,
-    substitute_optional_string,
-    substitute_optional_string_map,
-    substitute_registry_entries,
 };
 use crate::api::{
     EnvVar,

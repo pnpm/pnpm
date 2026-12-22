@@ -3,7 +3,7 @@ use super::{
         Install,
         InstallError,
         ProjectMutation,
-        project_lifecycle_graph,
+        lifecycle::project_lifecycle_graph,
     },
     InstallDirs,
 };
@@ -119,7 +119,7 @@ fn build_modules_manifest_serializes_skipped_set() {
         dev_dependencies: false,
         optional_dependencies: true,
     };
-    let manifest = super::super::build_modules_manifest(
+    let manifest = super::super::modules_state::build_modules_manifest(
         config,
         pnpm_config::NodeLinker::default(),
         included,
@@ -159,7 +159,7 @@ fn build_modules_manifest_skipped_is_empty_on_empty_set() {
     config.install_state_dir = dir.path().join("node_modules/.pacquet");
     let config = config.leak();
 
-    let manifest = super::super::build_modules_manifest(
+    let manifest = super::super::modules_state::build_modules_manifest(
         config,
         pnpm_config::NodeLinker::default(),
         IncludedDependencies::default(),
@@ -287,7 +287,9 @@ fn unapproved_recorded_ignored_builds_surfaces_invalid_allow_builds() {
     config.allow_builds.insert("foo@not-a-version".to_string(), true);
     let config = config.leak();
 
-    assert!(super::super::unapproved_recorded_ignored_builds(&modules, config).is_err());
+    assert!(
+        super::super::modules_state::unapproved_recorded_ignored_builds(&modules, config).is_err()
+    );
 }
 
 async fn install_in_memory_project(dirs: &InstallDirs, manifest: &PackageManifest) {

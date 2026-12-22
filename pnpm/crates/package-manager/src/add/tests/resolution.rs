@@ -1,8 +1,8 @@
 use super::{
     super::{
         install::same_build,
-        normalized_save_specifier,
         path_save_specifier,
+        specifier::normalized_save_specifier,
     },
     add_jsr_selector,
     add_npm_selector,

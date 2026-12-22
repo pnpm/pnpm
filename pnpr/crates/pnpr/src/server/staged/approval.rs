@@ -14,7 +14,7 @@ use super::{
     validate_publish_doc,
 };
 use crate::server::{
-    Credential,
+    authentication::Credential,
     publishing::{
         add_npm_notices,
         commit_publication,

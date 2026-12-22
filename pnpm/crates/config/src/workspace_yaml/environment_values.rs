@@ -1,6 +1,6 @@
 use super::{
     LoadWorkspaceYamlError,
-    RegistryEntry,
+    registries::RegistryEntry,
 };
 use crate::api::EnvVar;
 use indexmap::IndexMap;

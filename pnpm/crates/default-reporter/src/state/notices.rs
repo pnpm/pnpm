@@ -1,17 +1,21 @@
 use super::{
-    BlockPlacement,
     CommandOutcome,
-    Frame,
     MAX_SHOWN_WARNINGS,
     NoticeState,
-    RESOLUTION_SKIPPED,
     ReporterState,
+    approvals::pending_approval_packages,
     cached_verdict,
-    detect_install_source,
-    is_strictly_newer,
-    pending_approval_packages,
+    checks::RESOLUTION_SKIPPED,
+    frame::{
+        BlockPlacement,
+        Frame,
+    },
     progress_label,
-    update_command,
+    update_check::{
+        detect_install_source,
+        is_strictly_newer,
+        update_command,
+    },
 };
 use crate::{
     MaxLogLevel,

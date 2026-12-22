@@ -3,7 +3,6 @@ use super::{
     MachineSettings,
     MacosBackupSettings,
     NodePackageMapSettings,
-    PackageConfigsSetting,
     PackagePermissions,
     PnpmfileSetting,
     SkillsSettings,
@@ -12,6 +11,7 @@ use super::{
     as_set,
     global_shims_setting,
     opt_path,
+    package_configs::PackageConfigsSetting,
     path,
     side_effects_cache_setting,
 };

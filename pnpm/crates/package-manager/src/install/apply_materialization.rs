@@ -29,8 +29,8 @@ use selection::{
 use super::{
     CarriedSettings,
     InstallError,
-    Materialized,
     StateWrite,
+    materialize::Materialized,
     recorded_workspace_state,
     update_workspace_state_or_warn,
 };

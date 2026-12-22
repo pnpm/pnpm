@@ -3,7 +3,7 @@ use super::{
     OptionalPeerCandidates,
     RequiredRound,
     ResolveImporterError,
-    partition_missing_peers,
+    missing_peers::partition_missing_peers,
 };
 use crate::{
     DirectDep,

@@ -6,7 +6,7 @@
 
 use super::{
     AppState,
-    AuthedCaller,
+    authentication::AuthedCaller,
     grant_directory::{
         Grants,
         reload_written_grants,
@@ -20,8 +20,10 @@ use super::{
         if_match,
         versioned,
     },
-    request_access::require_access_admin,
-    require_caller,
+    request_access::{
+        require_access_admin,
+        require_caller,
+    },
     team_mutations::respond,
 };
 use crate::audit::Actor;

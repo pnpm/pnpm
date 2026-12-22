@@ -1,5 +1,4 @@
 use super::{
-    AbortOnUnwind,
     NodeConcurrencyLimit,
     NodeEdges,
     ScheduleGraphOptions,
@@ -10,6 +9,7 @@ use super::{
     TaskGraph,
     TaskKey,
     TaskNode,
+    asynchronous::AbortOnUnwind,
     graph_sequencer,
 };
 use indexmap::IndexMap;

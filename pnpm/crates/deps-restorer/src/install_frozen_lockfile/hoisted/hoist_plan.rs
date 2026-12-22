@@ -1,13 +1,10 @@
-use std::sync::LazyLock;
-
-use pnpm_fs::is_subdir;
-
 use crate::{
     SkippedSnapshots,
     build_direct_deps_by_importer,
     get_hoisted_dependencies,
 };
 use pnpm_config::Config;
+use pnpm_fs::is_subdir;
 use pnpm_lockfile::{
     PackageKey,
     PackageMetadata,
@@ -25,6 +22,7 @@ use std::{
         Path,
         PathBuf,
     },
+    sync::LazyLock,
 };
 
 /// Pre-computed hoist plan threaded across the install pipeline so

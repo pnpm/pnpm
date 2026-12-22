@@ -1,23 +1,29 @@
 use super::{
     DOCKER_CONTENT_DIGEST,
     Request,
-    ResponseBody,
-    api_version,
     error,
-    registry_error,
-    server_error,
+    response::{
+        ResponseBody,
+        api_version,
+        registry_error,
+        server_error,
+    },
 };
 use crate::server::{
-    RegistrySource,
     ecosystem::{
         UpstreamCacheSubtree,
         addressed_registry,
         sha256_integrity,
         upstream_for,
     },
-    resolve_ecosystem_source,
-    tarball_response,
-    tarball_stream_error,
+    package_reads::{
+        RegistrySource,
+        resolve_ecosystem_source,
+    },
+    package_responses::{
+        tarball_response,
+        tarball_stream_error,
+    },
 };
 use axum::{
     body::Body,
@@ -150,7 +156,11 @@ impl Request {
         let result = self.proxied_blob(&upstream, &blob_namespace, key, digest).await;
         let mut response = result.unwrap_or_else(IntoResponse::into_response);
         if response.status().is_success() {
-            super::insert_header(&mut response, DOCKER_CONTENT_DIGEST, &digest.to_string());
+            super::response::insert_header(
+                &mut response,
+                DOCKER_CONTENT_DIGEST,
+                &digest.to_string(),
+            );
         }
         self.caller_scoped(Some(key.as_str()), api_version(response))
     }

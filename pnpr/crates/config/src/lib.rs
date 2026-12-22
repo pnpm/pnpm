@@ -201,34 +201,11 @@ mod web_ui;
 use web_ui::build_ui_config;
 
 use indexmap::IndexMap;
-use object_store::{
-    ObjectStore,
-    aws::{
-        AmazonS3Builder,
-        AmazonS3ConfigKey,
-    },
-};
-use pnpm_env_replace::{
-    EnvVar,
-    SystemEnv,
-};
-use pnpr_error::{
-    RegistryError,
-    redact_url_credentials,
-};
-use pnpr_policy::{
-    AccessList,
-    AccessToken,
-    Identity,
-    PackageRules,
-};
-use pnpr_registry::{
-    Ecosystem,
-    PackagePattern,
-    Registries,
-    Registry,
-    RegistryConfigError,
-};
+use object_store::ObjectStore;
+use pnpm_env_replace::EnvVar;
+use pnpr_error::RegistryError;
+use pnpr_policy::PackageRules;
+use pnpr_registry::Registries;
 use serde::{
     Deserialize,
     Serialize,
@@ -236,7 +213,6 @@ use serde::{
 use std::{
     borrow::Cow,
     collections::BTreeSet,
-    fmt,
     net::SocketAddr,
     path::{
         Path,

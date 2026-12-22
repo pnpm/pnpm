@@ -9,21 +9,29 @@
 //! The documents themselves live in [`super::documents`].
 
 use super::{
-    Action,
     AppState,
-    RegistrySource,
-    authorize,
-    authorized_upstream,
-    cached_upstream_tarball,
-    default_registry_target,
-    hosted_read_namespace,
+    authentication::{
+        Action,
+        authorize,
+    },
     not_found,
+    package_reads::{
+        RegistrySource,
+        default_registry_target,
+        hosted_read_namespace,
+        resolves_to_private_source,
+    },
+    package_responses::{
+        tarball_response,
+        tarball_stream_error,
+    },
     private_no_cache,
     private_no_cache_keep_immutable,
-    resolves_to_private_source,
-    tarball_response,
-    tarball_stream_error,
-    upstream_cache_namespace,
+    request_access::{
+        authorized_upstream,
+        upstream_cache_namespace,
+    },
+    upstream_tarballs::cached_upstream_tarball,
 };
 use axum::response::{
     IntoResponse,

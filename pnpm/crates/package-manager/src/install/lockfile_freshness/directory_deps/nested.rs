@@ -6,7 +6,7 @@
 use super::{
     ImporterSatisfactionCheck,
     LocalDepContext,
-    is_deploy_file_url,
+    injected_manifest::is_deploy_file_url,
     package::check_single_directory_dep_freshness,
     scope::{
         AliasScope,

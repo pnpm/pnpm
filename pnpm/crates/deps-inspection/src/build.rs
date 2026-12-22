@@ -9,7 +9,6 @@ mod loaded_state;
 
 use std::{
     collections::{
-        BTreeMap,
         HashMap,
         HashSet,
     },
@@ -30,14 +29,8 @@ use pnpm_fs::{
 use pnpm_lockfile::{
     Lockfile,
     ProjectSnapshot,
-    RegistryOptions,
 };
-use pnpm_modules_yaml::{
-    Host,
-    IncludedDependencies,
-    Modules,
-    read_modules_manifest,
-};
+use pnpm_modules_yaml::IncludedDependencies;
 use pnpm_package_manifest::parse_manifest_bytes;
 
 use super::{

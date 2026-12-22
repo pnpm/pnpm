@@ -20,21 +20,15 @@ use pnpm_package_manifest::{
     requires_build_from_files,
     stored_requires_build_needs_manifest_check,
 };
-use pnpm_reporter::{
-    GlobalLog,
-    LogEvent,
-    LogLevel,
-};
 use pnpm_store_dir::{
     PackageFilesIndex,
     PendingFilesCheck,
-    PkgContentMismatch,
     SharedReadonlyStoreIndex,
     SharedVerifiedFilesCache,
     StoreDir,
     files_maps,
 };
-use rayon::prelude::{
+use rayon::iter::{
     IntoParallelIterator,
     ParallelIterator,
 };

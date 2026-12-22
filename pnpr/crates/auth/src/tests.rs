@@ -14,7 +14,7 @@ use super::{
     UserRemoval,
     identify,
     parse_htpasswd,
-    sha256_hex,
+    token_store::sha256_hex,
 };
 use crate::validation::{
     MAX_USERNAME_CHARS,
@@ -807,7 +807,9 @@ pub(crate) async fn assert_admin_round_trip(users: &dyn UserBackend) {
 #[tokio::test]
 async fn verify_bcrypt_handles_passwords_exceeding_72_bytes() {
     let password_71 = "a".repeat(71);
-    let hash = super::hash_bcrypt(password_71.clone(), TEST_COST).await.unwrap();
+    let hash = super::htpasswd::hash_bcrypt(password_71.clone(), TEST_COST)
+        .await
+        .unwrap();
 
     assert!(super::verify_bcrypt(password_71, hash.clone()).await.unwrap());
 
@@ -887,7 +889,7 @@ async fn postgres_auth_uses_unified_schema_migrations_and_round_trips_tokens() {
         timeout: std::time::Duration::from_secs(30),
         startup_timeout: std::time::Duration::from_secs(30),
     };
-    let auth = super::PostgresAuth::connect(&settings, MaxUsers::Unlimited)
+    let auth = super::sqlx_backend::postgres::PostgresAuth::connect(&settings, MaxUsers::Unlimited)
         .await
         .unwrap();
     let (_, user_id) = auth.add_or_login("alice", "secret123").await.unwrap();
@@ -955,7 +957,9 @@ async fn mysql_auth_uses_unified_schema_migrations_and_round_trips_tokens() {
         timeout: std::time::Duration::from_secs(30),
         startup_timeout: std::time::Duration::from_secs(30),
     };
-    let auth = super::MysqlAuth::connect(&settings, MaxUsers::Unlimited).await.unwrap();
+    let auth = super::sqlx_backend::mysql::MysqlAuth::connect(&settings, MaxUsers::Unlimited)
+        .await
+        .unwrap();
     let (_, user_id) = auth.add_or_login("alice", "secret123").await.unwrap();
     let (outcome, logged_in_id) = auth.add_or_login("alice", "secret123").await.unwrap();
     assert_eq!(outcome, UpsertOutcome::LoggedIn);

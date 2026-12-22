@@ -42,7 +42,6 @@ pub use footprint::{
 
 mod url_credentials;
 use url_credentials::{
-    addressed_registry_segment,
     contains_dot_segment,
     nerf_prefix,
     scheme_of,
@@ -61,29 +60,17 @@ mod stored_upstream;
 mod footprint;
 
 use std::{
-    collections::BTreeSet,
     fmt,
     net::IpAddr,
-    sync::{
-        Arc,
-        Mutex,
-    },
 };
 
 use indexmap::IndexMap;
 use pnpm_network::{
-    MetadataCacheScope,
     UpstreamRouteHook,
     nerf_dart,
 };
-use reqwest::header::{
-    AUTHORIZATION,
-    HeaderMap,
-};
-use sha2::{
-    Digest,
-    Sha256,
-};
+use reqwest::header::HeaderMap;
+use sha2::Digest;
 use wax::{
     Glob,
     Program,
@@ -94,7 +81,6 @@ use pnpr_config::{
     PublicRoute,
     RoutePolicy,
     RoutingConfig,
-    UpstreamConfig,
 };
 use pnpr_policy::{
     Identity,
@@ -102,7 +88,6 @@ use pnpr_policy::{
 };
 use pnpr_registry::{
     ConcreteKind,
-    Ecosystem,
     Registries,
     Resolved,
 };

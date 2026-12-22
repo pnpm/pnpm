@@ -18,7 +18,7 @@ use super::{
         read_blob,
         write_blob,
     },
-    check_status,
+    error::check_status,
     response_body_bounded,
 };
 use futures_util::{
@@ -417,7 +417,7 @@ impl PnprClient {
             post = post.header("authorization", authorization);
         }
         let response = post.send().await?;
-        let response = super::check_status(response, "/-/pnpr/v0/artifacts/resolve").await?;
+        let response = super::error::check_status(response, "/-/pnpr/v0/artifacts/resolve").await?;
         let body = response_body_bounded(response, MAX_RESOLVE_RESPONSE_SIZE).await?;
         serde_json::from_slice(&body)
             .map_err(|err| err.to_string())

@@ -1,7 +1,7 @@
 use super::{
     AccountStatus,
     LibsqlAuth,
-    retry_database_conflicts,
+    schema::retry_database_conflicts,
 };
 use crate::{
     AccountLifecycle,

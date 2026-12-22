@@ -1,8 +1,8 @@
 use super::{
     ByteSize,
-    Interval,
     parse_byte_size,
     parse_interval,
+    upstream::Interval,
 };
 use pnpr_error::RegistryError;
 use serde::Deserialize;

@@ -1,6 +1,6 @@
 use super::{
     RouteContext,
-    addressed_registry_segment,
+    url_credentials::addressed_registry_segment,
 };
 use pnpm_network::nerf_dart;
 use pnpr_policy::Identity;

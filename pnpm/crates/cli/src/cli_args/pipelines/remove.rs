@@ -1,18 +1,20 @@
 use super::{
     DedicatedProjectRuns,
-    InstallFamily,
     InstallFamilyPlan,
     RemoveArgs,
-    RootExclusion,
     RuntimePolicy,
     anchor_active_project,
     mutation::node_mutation_metadata_paths,
     prepare_root_config,
-    select_install_family,
+    selection::{
+        InstallFamily,
+        RootExclusion,
+        select_install_family,
+    },
 };
 use crate::{
-    State,
     package_specifier::EcosystemPackageSpecifier,
+    state::State,
 };
 use miette::Context;
 use pnpm_config::Config;

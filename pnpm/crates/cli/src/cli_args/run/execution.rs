@@ -9,7 +9,7 @@ use super::{
         sync_injected_deps_after,
     },
     lifecycle_failure::report_lifecycle_failure,
-    throw_or_filter_hidden_scripts,
+    listing::throw_or_filter_hidden_scripts,
 };
 use crate::cli_args::concurrency_group::{
     SlotOutcome,

@@ -4,12 +4,16 @@
 use super::{
     Inline,
     insert_top_level_block,
-    locate,
-    locate_mapping,
-    mapping_keys,
-    replace_value_text_at,
+    mapping::{
+        replace_value_text_at,
+        write_rendered_entry_at,
+    },
+    scanning::{
+        locate,
+        locate_mapping,
+        mapping_keys,
+    },
     splice,
-    write_rendered_entry_at,
 };
 use crate::{
     flow,

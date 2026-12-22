@@ -14,7 +14,7 @@ use super::{
     SeededNode,
     SkippedOptionalDependencyParent,
     TreeCtx,
-    catalogs_for_peers,
+    child_seeds::catalogs_for_peers,
     claim_children_owner,
     claim_recorded_subtree_owners,
     extract_peer_dependencies,

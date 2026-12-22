@@ -177,7 +177,7 @@ impl BundleWalk<'_> {
             .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
         let own = collect_own_files(
             &dir,
-            super::PackageRules {
+            super::ignore_walk::PackageRules {
                 workspace_dir: None,
                 manifest: &manifest,
                 include_alternate_manifests: false,

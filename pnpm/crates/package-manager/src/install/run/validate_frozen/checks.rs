@@ -6,7 +6,6 @@ use super::{
             check_lockfile_settings_drift,
             parse_config_overrides,
         },
-        InstallScope,
         RunExecution,
         dispatch::{
             FrozenDispatch,
@@ -15,6 +14,7 @@ use super::{
         frozen_local_tarballs::local_tarballs_keep_frozen_path,
         manifests::resolve_pnpmfile_hook,
         settled::Settled,
+        workspace::InstallScope,
     },
     SilentReporter,
 };

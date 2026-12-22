@@ -1,6 +1,6 @@
 use super::super::{
     InstallError,
-    map_frozen_lockfile_error,
+    errors::map_frozen_lockfile_error,
     verify_lockfile_eagerly,
 };
 use crate::RebuildOptions;
@@ -37,8 +37,8 @@ pub(super) fn present_builds_since(
     config: &pnpm_config::Config,
 ) -> pnpm_deps_restorer::PresentBuilds {
     let allow_builds_moved = modules.modules_manifest.is_some_and(|manifest| {
-        super::super::has_newly_allowed_ignored_builds(manifest, config)
-            || super::super::recorded_allow_builds_differ(manifest, config)
+        super::super::modules_state::has_newly_allowed_ignored_builds(manifest, config)
+            || super::super::modules_state::recorded_allow_builds_differ(manifest, config)
     });
     // An install that runs no builds keeps a build it could not replace;
     // the state it records leaves the change to the next one.
@@ -167,12 +167,12 @@ pub(super) fn record_auto_dedupe_baseline(
 /// one hands its override straight through.
 pub(super) async fn settle_frozen_verification<'install, Reporter: self::Reporter>(
     requested_importer_ids: Option<&HashSet<String>>,
-    verification_override: Option<super::super::LockfileVerificationOverride<'install>>,
+    verification_override: Option<crate::LockfileVerificationOverride<'install>>,
     lockfile: &Lockfile,
     resolution_verifiers: &[Arc<dyn ResolutionVerifier>],
     policies: (ExoticSubdepsPolicy, pnpm_lockfile_verification::LocalResolutionPolicy),
     paths: (Option<pnpm_lockfile_verification::LockfileCacheSource<'_>>, &Path),
-) -> Result<Option<super::super::LockfileVerificationOverride<'install>>, InstallError> {
+) -> Result<Option<crate::LockfileVerificationOverride<'install>>, InstallError> {
     if requested_importer_ids.is_none() {
         return Ok(verification_override);
     }

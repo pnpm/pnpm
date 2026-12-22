@@ -19,17 +19,14 @@ mod hosted_backend;
 mod records;
 
 use crate::{
-    DOCUMENT_FILE,
-    DocumentWrite,
     HostedBackend,
-    HostedDocumentForUpdate,
-    HostedDocumentVersion,
-    PACKAGES_DIR,
-    layout::ARCHIVES_DIR,
-    package_segments,
+    layout::{
+        ARCHIVES_DIR,
+        DOCUMENT_FILE,
+        PACKAGES_DIR,
+        package_segments,
+    },
 };
-use async_trait::async_trait;
-use axum::body::Body;
 use futures_util::StreamExt;
 use object_store::{
     MultipartUpload,

@@ -1,6 +1,6 @@
 use super::{
     Capabilities,
-    capability_list,
+    decisions::capability_list,
     package_choices,
 };
 use crate::{

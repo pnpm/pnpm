@@ -23,10 +23,7 @@ use owo_colors::{
 use pnpm_config::Config;
 use pnpm_network::{
     ThrottledClient,
-    encode_package_name,
     redact_url_credentials,
-    send_with_retry,
-    walk_reqwest_chain,
 };
 mod keys;
 mod tar_binding;
@@ -44,12 +41,8 @@ use registry::{
     fetch_registry_keys,
     parse_timestamp,
 };
-use serde::{
-    Deserialize,
-    Serialize,
-};
+use serde::Serialize;
 use std::collections::{
-    BTreeMap,
     BTreeSet,
     HashMap,
 };

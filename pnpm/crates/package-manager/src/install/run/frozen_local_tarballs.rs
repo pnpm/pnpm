@@ -4,7 +4,7 @@ use std::{
 };
 
 use super::{
-    super::map_frozen_lockfile_error,
+    super::errors::map_frozen_lockfile_error,
     InstallError,
     settled::Settled,
 };

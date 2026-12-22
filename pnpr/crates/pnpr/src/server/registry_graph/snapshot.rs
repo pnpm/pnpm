@@ -1,10 +1,10 @@
 use super::super::{
-    AppInner,
     compute_upstream_cache_namespace,
     ecosystem::{
         is_fetchable_artifact_url,
         upstream_fetch_guard,
     },
+    state::AppInner,
 };
 use indexmap::IndexMap;
 use pnpm_network::{

@@ -6,11 +6,11 @@ pub(super) use store::{
 };
 
 use super::{
-    Environments,
-    Index,
     InstallOptions,
-    Interpreter,
+    host::Interpreter,
     manifest,
+    settings::Index,
+    targets::Environments,
 };
 use miette::{
     IntoDiagnostic,

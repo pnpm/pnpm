@@ -1,7 +1,7 @@
 use super::{
     BenchId,
     WorkEnv,
-    sync_bench_repo,
+    scripts::sync_bench_repo,
 };
 use crate::{
     cli_args::TargetKind,

@@ -1,11 +1,9 @@
 use crate::{
-    State,
     cli_args::patch_state::{
         EditDirState,
         StateFileError,
-        read_all_edit_dir_states,
-        read_edit_dir_state,
     },
+    state::State,
 };
 use clap::{
     Args,
@@ -27,11 +25,6 @@ use paths::{
     read_regular_file_if_exists,
     reject_config_dep_patch_dest,
     remove_dir_if_exists,
-};
-use pnpm_crypto_hash::create_short_hash;
-use pnpm_fs::{
-    is_subdir,
-    lexical_normalize,
 };
 use pnpm_lockfile::{
     LoadLockfileError,
@@ -66,7 +59,6 @@ use std::{
     fs,
     io,
     path::{
-        Component,
         Path,
         PathBuf,
     },

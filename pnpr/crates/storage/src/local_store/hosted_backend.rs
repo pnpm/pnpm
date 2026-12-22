@@ -39,7 +39,7 @@ use super::{
 impl HostedBackend for Store {
     async fn check_readiness(&self) -> Result<()> {
         fs::create_dir_all(&self.root).await
-            .map_err(|err| super::RegistryError::StorageUnavailable {
+            .map_err(|err| pnpr_error::RegistryError::StorageUnavailable {
                 reason: format!("storage root '{}' is not accessible: {err}", self.root.display()),
             })?;
         Ok(())

@@ -64,7 +64,7 @@ async fn browser_login_binds_verified_subjects_through_scim() {
                 &start.state,
                 &start.browser_secret,
                 "code",
-                |_| -> super::super::Result<String> {
+                |_| -> pnpr_error::Result<String> {
                     panic!("unverified claims must not reach SCIM binding")
                 }
             )
@@ -196,7 +196,7 @@ async fn scim_login_rejects_workload_subjects_before_directory_lookup() {
                 &start.state,
                 &start.browser_secret,
                 "code",
-                |_| -> super::super::Result<String> {
+                |_| -> pnpr_error::Result<String> {
                     panic!("workload subjects must not reach SCIM binding")
                 }
             )

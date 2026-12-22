@@ -1,7 +1,7 @@
 use super::{
     VersionArgs,
     VersionChange,
-    VersionError,
+    error::VersionError,
     run_version_lifecycle_hook,
 };
 use crate::cli_args::{

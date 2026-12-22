@@ -1,8 +1,8 @@
 use super::{
     super::{
         InstallError,
-        mutated_project_dirs,
-        run_pre_uninstall_scripts,
+        lifecycle::run_pre_uninstall_scripts,
+        workspace_state::mutated_project_dirs,
     },
     settled::{
         Settled,

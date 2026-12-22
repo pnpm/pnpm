@@ -1,6 +1,6 @@
 use super::{
-    RegistryEntry,
     WorkspaceSettings,
+    registries::RegistryEntry,
 };
 use indexmap::IndexMap;
 

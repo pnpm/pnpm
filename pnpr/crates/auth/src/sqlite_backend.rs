@@ -292,7 +292,7 @@ impl UserBackend for SqliteAuth {
 
     async fn set_password(&self, user_id: &str, password: &str) -> Result<PasswordChange> {
         crate::validation::validate_password(password)?;
-        let hash = crate::hash_bcrypt(password.to_string(), self.bcrypt_cost).await?;
+        let hash = crate::htpasswd::hash_bcrypt(password.to_string(), self.bcrypt_cost).await?;
         self.replace_password_hash(user_id, AccountCredential::PasswordHash(hash)).await
     }
 
@@ -303,7 +303,7 @@ impl UserBackend for SqliteAuth {
         expected_hash: &str,
     ) -> Result<bool> {
         crate::validation::validate_password(password)?;
-        let hash = crate::hash_bcrypt(password.to_string(), self.bcrypt_cost).await?;
+        let hash = crate::htpasswd::hash_bcrypt(password.to_string(), self.bcrypt_cost).await?;
         self.replace_password_hash_if_current(user_id, expected_hash, hash).await
     }
 

@@ -5,8 +5,10 @@ use super::{
     AuditReport,
     AuditVulnerabilityCounts,
     MAX_PATHS_COUNT,
-    severity_name,
-    severity_number,
+    advisories::{
+        severity_name,
+        severity_number,
+    },
 };
 use miette::IntoDiagnostic;
 use owo_colors::{

@@ -2,7 +2,7 @@ use super::{
     MAX_REFERRER_READ_BYTES,
     MAX_REFERRER_READS,
     query_param,
-    registry_error,
+    response::registry_error,
 };
 use axum::response::Response;
 use pnpr_oci::{

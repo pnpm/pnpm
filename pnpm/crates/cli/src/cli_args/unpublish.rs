@@ -35,18 +35,10 @@ use node_semver::{
     Version,
 };
 use pnpm_config::Config;
-use pnpm_network::{
-    normalize_registry_url,
-    read_limited_body,
-    send_with_retry,
-};
+use pnpm_network::normalize_registry_url;
 use pnpm_network_web_auth::{
     Host as WebAuthHost,
-    OtpChallenge,
-    OtpError,
     OtpSession,
-    WithOtpError,
-    otp_challenge_from_unauthorized_body,
 };
 use pnpm_reporter::Reporter;
 use reqwest::{

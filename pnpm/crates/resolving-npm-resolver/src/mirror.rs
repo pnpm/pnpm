@@ -100,11 +100,7 @@ mod release_records;
 use std::{
     collections::HashMap,
     fmt::Write as _,
-    fs::{
-        self,
-        File,
-        OpenOptions,
-    },
+    fs::File,
     io::{
         self,
         Read,
@@ -114,12 +110,9 @@ use std::{
         Path,
         PathBuf,
     },
-    sync::{
-        Arc,
-        atomic::{
-            AtomicU64,
-            Ordering,
-        },
+    sync::atomic::{
+        AtomicU64,
+        Ordering,
     },
 };
 
@@ -128,23 +121,8 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
-use percent_encoding::{
-    AsciiSet,
-    NON_ALPHANUMERIC,
-    percent_decode_str,
-    utf8_percent_encode,
-};
-use pnpm_network::{
-    MetadataCacheScope,
-    redact_and_sanitize,
-    redact_url_for_display,
-};
-use pnpm_registry::{
-    DerivedPackuments,
-    MirrorFile,
-    Package,
-    PackageVersions,
-};
+use pnpm_network::MetadataCacheScope;
+use pnpm_registry::Package;
 use serde::{
     Deserialize,
     Serialize,
@@ -153,10 +131,7 @@ use serde_json::{
     Map,
     Value,
 };
-use sha2::{
-    Digest,
-    Sha256,
-};
+use sha2::Digest;
 
 /// Mirror directory for the **abbreviated** metadata cache.
 pub const ABBREVIATED_META_DIR: &str = "v12/metadata";

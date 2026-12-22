@@ -8,18 +8,22 @@ mod local;
 
 use super::{
     PnprLink,
-    PnprRequestInputs,
-    PnprSession,
-    check_frozen_pnpmfile,
-    record_pnpmfile,
-    state_resolution_verifiers,
-    verify_pnpr_input_lockfile,
-    verify_settled_pnpr_lockfile,
+    pnpr_pnpmfile::{
+        check_frozen_pnpmfile,
+        record_pnpmfile,
+    },
+    pnpr_request::PnprRequestInputs,
+    pnpr_resolution::PnprSession,
+    pnpr_verification::{
+        state_resolution_verifiers,
+        verify_pnpr_input_lockfile,
+        verify_settled_pnpr_lockfile,
+    },
     workspace_install_selection,
 };
 use crate::{
-    State,
     cli_args::pipelines::InstallFamilySelection,
+    state::State,
 };
 use miette::Context;
 use pnpm_config::NodeLinker;
@@ -29,15 +33,9 @@ use pnpm_lockfile::{
 };
 use pnpm_lockfile_verification::{
     ExoticSubdepsPolicy,
-    LockfileStat,
-    VerifiedOfflineLockfile,
-    VerifyLockfileResolutionsOptions,
-    lockfile_verification_is_cached_by_content,
-    lockfile_verification_is_cached_with_stat,
     record_lockfile_verified_by_content,
     record_lockfile_verified_with_stat,
     stat_from_metadata,
-    verify_lockfile_resolutions,
 };
 use pnpm_modules_yaml::IncludedDependencies;
 use pnpm_package_manager::{

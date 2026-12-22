@@ -54,14 +54,7 @@ use base64::{
     Engine,
     engine::general_purpose,
 };
-use flate2::{
-    Compression,
-    write::GzEncoder,
-};
-use node_semver::{
-    Range,
-    Version,
-};
+use node_semver::Version;
 use pnpr_registry::Ecosystem;
 use pnpr_storage::{
     BlobId,
@@ -93,7 +86,6 @@ use std::{
     fs,
     io::{
         self,
-        Write,
     },
     path::{
         Path,
@@ -107,7 +99,6 @@ use std::{
         },
     },
 };
-use walkdir::WalkDir;
 
 pub const MOCK_CONFIG_PATH: &str = "pnpr/.fixtures/config.yaml";
 pub const MOCK_CONFIG_YAML: &str = include_str!("../../../.fixtures/config.yaml");

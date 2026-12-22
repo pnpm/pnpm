@@ -1,17 +1,17 @@
-use std::ops::Range;
-
 use super::{
     BatchReplaceMode,
     Inline,
     ManifestBatch,
-    YAML_WHITESPACE,
     batch::apply_splices,
-    comment_start,
-    locate,
-    locate_mapping,
+    scanning::{
+        YAML_WHITESPACE,
+        comment_start,
+        locate,
+        locate_mapping,
+        strip_yaml_indent,
+        structural_colon_index,
+    },
     splice,
-    strip_yaml_indent,
-    structural_colon_index,
 };
 use crate::{
     flow,
@@ -22,6 +22,7 @@ use crate::{
     render,
 };
 use indexmap::IndexMap;
+use std::ops::Range;
 use yamlpatch::{
     Op,
     Patch,

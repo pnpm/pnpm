@@ -1,6 +1,6 @@
 use super::{
     super::{
-        require_admin,
+        request_access::require_admin,
         resolve_write_target_for,
     },
     Action,

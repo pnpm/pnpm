@@ -3,8 +3,8 @@ use super::{
     LinkBinsOptions,
     PackageBinSource,
     ShimTargetCache,
-    choose_bins_with,
     link_chosen_bins,
+    selection::choose_bins_with,
 };
 use crate::{
     bin_resolver::Command,

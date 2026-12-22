@@ -12,11 +12,11 @@
 //! deployed key or a key the source workspace gives it.
 
 use super::{
-    ConvertCtx,
     ProjectInfo,
-    ProjectPathKey,
-    create_file_url_key,
-    relative_path,
+    lockfile::ConvertCtx,
+    path_compare::ProjectPathKey,
+    resolution::create_file_url_key,
+    target::relative_path,
 };
 use miette::IntoDiagnostic;
 use pnpm_fs::lexical_normalize;

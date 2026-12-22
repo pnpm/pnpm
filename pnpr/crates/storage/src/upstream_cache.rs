@@ -9,7 +9,7 @@ use super::{
     DocumentStamp,
     Ecosystem,
     Storage,
-    Store,
+    local_store::Store,
     write_atomic,
 };
 use pnpr_error::{

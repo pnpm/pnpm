@@ -1,4 +1,4 @@
-use super::LogEntryFile;
+use super::config_file::LogEntryFile;
 use serde::Deserialize;
 
 /// Runtime logging configuration. Mirrors the YAML `log:` object

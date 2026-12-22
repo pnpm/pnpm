@@ -1,8 +1,10 @@
 use super::{
     SbomComponent,
-    extract_bugs_url,
-    extract_description,
-    extract_repository,
+    metadata::{
+        extract_bugs_url,
+        extract_description,
+        extract_repository,
+    },
 };
 use pnpm_deps_restorer::VirtualStoreLayout;
 use pnpm_lockfile::PkgNameVerPeer;

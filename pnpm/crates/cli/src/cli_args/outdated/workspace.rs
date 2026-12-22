@@ -1,16 +1,15 @@
 use super::{
     OutdatedArgs,
-    OutdatedFilters,
     OutdatedOutcome,
     OutdatedPackage,
     OutdatedQuery,
     OutdatedRun,
     collect_importer_outdated_in_run,
     collect_outdated_for_importer_in_run,
-    sort_workspace_outdated,
+    filters::OutdatedFilters,
+    render::sort_workspace_outdated,
 };
 use crate::{
-    State,
     cli_args::{
         ecosystem_deps::{
             collect_ecosystem_outdated,
@@ -24,6 +23,7 @@ use crate::{
             load_project_current_lockfile,
         },
     },
+    state::State,
 };
 use miette::{
     IntoDiagnostic,

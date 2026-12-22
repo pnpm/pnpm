@@ -2,7 +2,7 @@
 //! a package manager for itself.
 
 use super::{
-    EnvInstallerContext,
+    env_installer_context::EnvInstallerContext,
     resolve_engine_with,
 };
 use miette::{

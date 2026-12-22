@@ -4,7 +4,7 @@ use super::{
 };
 use crate::workspace_yaml::{
     WORKSPACE_MANIFEST_FILENAME,
-    redact_registry_url,
+    credentials::redact_registry_url,
 };
 use indexmap::IndexMap;
 

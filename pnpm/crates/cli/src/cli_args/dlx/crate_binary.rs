@@ -14,7 +14,6 @@ use super::{
     run_bin,
 };
 use crate::{
-    State,
     cargo_deps::binary::{
         BIN_DIR,
         CrateRelease,
@@ -26,6 +25,7 @@ use crate::{
         RegistryPackageSpecifier,
         parse_crate_specifier,
     },
+    state::State,
 };
 use miette::{
     IntoDiagnostic,

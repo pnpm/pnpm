@@ -1,11 +1,11 @@
 use super::super::{
     AppState,
-    AuthedCaller,
     TargetRegistry,
+    authentication::AuthedCaller,
     json_response,
     parse_json_body,
     private_no_cache,
-    require_caller,
+    request_access::require_caller,
     tokens::verify_caller_password,
 };
 use axum::{

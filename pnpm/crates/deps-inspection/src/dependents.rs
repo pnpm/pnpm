@@ -16,10 +16,7 @@ use std::collections::{
     HashSet,
 };
 
-use pnpm_lockfile::{
-    Lockfile,
-    PkgNameVerPeer,
-};
+use pnpm_lockfile::Lockfile;
 
 use super::{
     TreeNodeId,

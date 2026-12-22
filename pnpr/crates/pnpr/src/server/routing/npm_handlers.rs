@@ -57,7 +57,7 @@ use axum::{
 };
 use pnpr_registry::Ecosystem;
 
-use crate::server::Credential;
+use crate::server::authentication::Credential;
 
 // Package reads, packument, version manifest, tarball.
 

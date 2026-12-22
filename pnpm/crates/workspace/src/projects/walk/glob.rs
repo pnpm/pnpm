@@ -1,5 +1,4 @@
 use super::{
-    AncestorStack,
     BTreeSet,
     DirEntry,
     FindWorkspaceProjectsError,
@@ -7,6 +6,7 @@ use super::{
     Path,
     PathBuf,
     WorkspacePattern,
+    ancestors::AncestorStack,
     collect_candidate_manifests_in,
     collect_literal_manifests_in,
     entry_is_directory,

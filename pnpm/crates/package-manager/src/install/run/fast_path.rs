@@ -1,6 +1,6 @@
 use super::super::{
     InstallError,
-    unapproved_recorded_ignored_builds,
+    modules_state::unapproved_recorded_ignored_builds,
 };
 use crate::{
     OptimisticRepeatInstallCheck,
@@ -314,7 +314,7 @@ impl super::RunExecution<'_> {
     /// hooks count as a change the check cannot see.
     pub(super) async fn repeat_install_verdict(
         &mut self,
-        scope: &super::InstallScope<'_>,
+        scope: &super::workspace::InstallScope<'_>,
     ) -> Result<RepeatInstallVerdict, InstallError> {
         let embedder_hooks = self.owned.projects.pnpmfile_hook_override.clone();
         self.check_custom_fetcher_reuse().await?;

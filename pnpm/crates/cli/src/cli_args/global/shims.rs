@@ -1,7 +1,7 @@
 use super::{
     GlobalError,
-    GlobalPackageBinSnapshot,
     install::group_install_state_dir,
+    remove::GlobalPackageBinSnapshot,
     scan_global_packages,
 };
 use crate::{

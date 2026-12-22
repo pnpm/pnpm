@@ -5,21 +5,25 @@ use super::{
     Refusal,
     RegistrySource,
     Request,
-    accepted,
-    append_body,
-    created,
     error,
-    hash_upload,
     hosted_read_namespace,
-    method_not_allowed,
-    no_content,
-    parse_content_range,
     query_param,
-    range_not_satisfiable,
-    registry_error,
-    upload_lock_key,
+    response::{
+        accepted,
+        created,
+        method_not_allowed,
+        no_content,
+        range_not_satisfiable,
+        registry_error,
+    },
+    upload_body::{
+        append_body,
+        hash_upload,
+        parse_content_range,
+        upload_lock_key,
+    },
 };
-use crate::server::{
+use crate::server::authentication::{
     AuthorizationDecision,
     authorize_without_owners,
 };
@@ -270,7 +274,7 @@ impl Request {
                 if let Some(limit) = self.state.inner.config.http.oci.chunk_max_bytes {
                     response
                         .headers_mut()
-                        .insert("oci-chunk-max-length", super::HeaderValue::from(limit.get()));
+                        .insert("oci-chunk-max-length", axum::http::HeaderValue::from(limit.get()));
                 }
                 response
             }

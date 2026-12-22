@@ -1,8 +1,8 @@
 use super::{
-    is_registry_version_spec,
+    update_selectors::is_registry_version_spec,
     warn_global,
 };
-use crate::State;
+use crate::state::State;
 use derive_more::{
     Display,
     Error,

@@ -34,22 +34,6 @@ use miette::{
 };
 use pnpm_config::Config;
 use pnpm_hooks::PnpmfileHooks;
-use pnpm_network::{
-    RetryOpts,
-    ThrottledClient,
-    read_limited_body,
-    redact_url_credentials,
-    send_with_retry,
-};
-use pnpm_network_web_auth::{
-    Host as WebAuthHost,
-    OtpChallenge,
-    OtpError,
-    OtpErrorBody,
-    OtpSession,
-    WebAuthFetchOptions,
-    WithOtpError,
-};
 use pnpm_publish::{
     Host,
     PublishSummary,
@@ -69,7 +53,6 @@ use registry::{
     fetch_stage_tarball,
     stage_endpoint_url,
     stage_json_request,
-    stage_request_in_session,
     stage_request_with_otp,
 };
 use render::{

@@ -47,7 +47,6 @@ use crate::{
         select_reporter,
         selected_reporter,
     },
-    config_deps::prepare_config,
     config_overrides::ConfigOverrides,
 };
 use config_scope::ConfigScope;
@@ -71,15 +70,6 @@ use pnpm_config::{
     ColorMode,
     Config,
     ConfigLoadFailure,
-    Host,
-    default_pnpm_home_dir,
-};
-use pnpm_default_reporter::SummaryScope;
-use pnpm_network_web_auth::OtpNonInteractiveError;
-use pnpm_reporter::{
-    ExecutionTimeLog,
-    LogEvent,
-    LogLevel,
 };
 use routing::{
     emit_execution_time,

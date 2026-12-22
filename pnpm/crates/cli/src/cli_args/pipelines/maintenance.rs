@@ -4,15 +4,17 @@ use super::{
     DedupeArgs,
     InstallFamilyPlan,
     PruneArgs,
-    RootExclusion,
     RuntimePolicy,
     anchor_active_project,
     dedupe,
     prepare_root_config,
     resolve_bool_override,
-    select_install_family_plan,
+    selection::{
+        RootExclusion,
+        select_install_family_plan,
+    },
 };
-use crate::State;
+use crate::state::State;
 use miette::Context;
 use pnpm_config::Config;
 use pnpm_reporter::Reporter;

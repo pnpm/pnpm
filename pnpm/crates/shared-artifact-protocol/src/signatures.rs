@@ -6,8 +6,10 @@ use super::{
     MAX_SIGNED_PAYLOAD_SIZE,
     SIGNATURE_ALGORITHM,
     SignedArtifactEnvelope,
-    hex,
-    validate_scalar,
+    validation::{
+        hex,
+        validate_scalar,
+    },
 };
 use base64::{
     Engine as _,

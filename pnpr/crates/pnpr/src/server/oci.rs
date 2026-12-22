@@ -30,16 +30,8 @@ pub(super) use publication::{
 
 mod response;
 use response::{
-    ResponseBody,
-    accepted,
     api_version,
-    created,
-    hosted_manifest_response,
-    insert_header,
-    json,
     method_not_allowed,
-    no_content,
-    range_not_satisfiable,
     ranged_blob_response,
     registry_error,
     server_error,
@@ -47,27 +39,9 @@ use response::{
 };
 
 mod upload_body;
-use upload_body::{
-    append_body,
-    collect_body,
-    hash_upload,
-    now_millis,
-    parse_content_range,
-    read_manifest_bytes,
-    upload_lock_key,
-};
+use upload_body::parse_content_range;
 
 mod referrer_page;
-use referrer_page::{
-    ReferrerDescriptor,
-    ReferrerFilter,
-    ReferrerPage,
-    ReferrerStep,
-    Referrers,
-    indexed_referrer,
-    read_image_document,
-    referrer_entry_step,
-};
 
 mod discovery;
 
@@ -82,15 +56,16 @@ mod proxy;
 mod publication;
 
 use super::{
-    Action,
     AppState,
-    AuthedCaller,
-    Ownership,
-    RegistrySource,
     TargetRegistry,
-    authorize,
-    authorize_package,
-    authorize_with_ownership,
+    authentication::{
+        Action,
+        AuthedCaller,
+        Ownership,
+        authorize,
+        authorize_package,
+        authorize_with_ownership,
+    },
     documents::{
         lookup_in_hosted_document,
         read_hosted_document,
@@ -101,17 +76,17 @@ use super::{
         hosted_sources,
         mount_bases,
     },
-    hosted_read_namespace,
     package_owners::owner_routes,
+    package_reads::{
+        RegistrySource,
+        hosted_read_namespace,
+        resolve_ecosystem_source,
+    },
     private_no_cache,
-    resolve_ecosystem_source,
 };
 use axum::{
     Router,
-    body::{
-        Body,
-        Bytes,
-    },
+    body::Body,
     extract::{
         DefaultBodyLimit,
         OriginalUri,
@@ -138,32 +113,15 @@ use pnpr_error::RegistryError;
 use pnpr_oci::{
     API_SEGMENT,
     Digest,
-    ErrorBody,
     ErrorCode,
     ImageDocument,
-    Manifest,
-    ManifestEntry,
-    ReferrerMetadata,
-    media_type,
 };
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_policy::Identity;
 use pnpr_registry::Ecosystem;
-use pnpr_storage::{
-    DOCUMENT_WRITE_RETRIES,
-    DocumentUpdate,
-    Storage,
-    upload::BlobUpload,
-};
+use pnpr_storage::Storage;
 use serde::Serialize;
-use sha2::Sha256;
-use std::{
-    collections::HashMap,
-    time::{
-        SystemTime,
-        UNIX_EPOCH,
-    },
-};
+use std::collections::HashMap;
 
 const ECOSYSTEM: Ecosystem = Ecosystem::Oci;
 

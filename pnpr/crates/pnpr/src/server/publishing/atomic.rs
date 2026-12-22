@@ -17,7 +17,7 @@ use super::{
 };
 use crate::server::{
     AppState,
-    Credential,
+    authentication::Credential,
 };
 use axum::{
     body::Body,

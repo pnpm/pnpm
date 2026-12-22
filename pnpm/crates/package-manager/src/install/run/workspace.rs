@@ -4,20 +4,24 @@ use super::{
         InstallRunOptions,
         ProjectManifestsByDir,
         build_project_manifests_list,
-        build_root_importer_project_manifests_list,
-        build_selected_project_manifests_list,
         build_workspace_packages_map,
         configured_or_discovered_workspace_dir,
         dependency_manifests_by_dir,
         lockfile_root_dir,
+        workspace_state::{
+            build_root_importer_project_manifests_list,
+            build_selected_project_manifests_list,
+        },
     },
-    InstallOwned,
     InstallView,
-    RepeatInstallVerdict,
-    RunMode,
-    UpToDateCheck,
+    fast_path::{
+        RepeatInstallVerdict,
+        UpToDateCheck,
+        repeat_install_verdict,
+    },
     importer_selection::ImporterSelection,
-    repeat_install_verdict,
+    mode::RunMode,
+    owned::InstallOwned,
 };
 use pnpm_catalogs_config::get_catalogs_from_workspace_manifest;
 use pnpm_config::Config;
@@ -88,7 +92,7 @@ impl<'a> WorkspaceDirs<'a> {
 pub(super) struct InstallWorkspace<'a> {
     workspace_manifest: Option<pnpm_workspace::WorkspaceManifest>,
     pub(super) catalog_context_present: bool,
-    pub(super) catalogs: super::super::Catalogs,
+    pub(super) catalogs: pnpm_catalogs_types::Catalogs,
     pub(super) prefix: String,
     pub(super) workspace_projects_are_overridden: bool,
     pub(super) loaded_workspace: loaded_workspace::LoadedWorkspace,
@@ -203,9 +207,9 @@ pub(super) fn report_discovered_scope<Reporter: self::Reporter>(
 }
 pub(super) fn resolve_install_catalogs(
     config: &Config,
-    catalogs_override: Option<super::super::Catalogs>,
+    catalogs_override: Option<pnpm_catalogs_types::Catalogs>,
     workspace_manifest: Option<&pnpm_workspace::WorkspaceManifest>,
-) -> Result<super::super::Catalogs, InstallError> {
+) -> Result<pnpm_catalogs_types::Catalogs, InstallError> {
     Ok(match catalogs_override.or_else(|| config.catalogs.clone()) {
         Some(catalogs) => catalogs,
         None => get_catalogs_from_workspace_manifest(workspace_manifest)
@@ -316,7 +320,7 @@ impl<'w> InstallScope<'w> {
                     .map_or(crate::install_state::Scope::Workspace, |selected| {
                         crate::install_state::Scope::Selected(selected)
                     }),
-                workspace: super::super::OptimisticRepeatInstallCheck {
+                workspace: crate::OptimisticRepeatInstallCheck {
                     config: install.context.config,
                     workspace_root: &workspace.dirs.workspace_root,
                     project_manifests: self.declared_manifests(),
@@ -347,7 +351,7 @@ impl<'w> InstallScope<'w> {
 /// against.
 pub(super) fn catalog_context_present(
     config: &Config,
-    catalogs_override: Option<&super::super::Catalogs>,
+    catalogs_override: Option<&pnpm_catalogs_types::Catalogs>,
     workspace_dir: Option<&PathBuf>,
 ) -> bool {
     catalogs_override.is_some()

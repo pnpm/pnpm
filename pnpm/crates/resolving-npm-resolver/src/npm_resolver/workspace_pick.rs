@@ -1,8 +1,8 @@
 use super::{
     PickedFromRegistry,
     RegistryPick,
-    is_not_found_error,
-    latest_allowed_by_policy,
+    release_policy::latest_allowed_by_policy,
+    resolution_result::is_not_found_error,
 };
 use crate::{
     named_registry::pick_registry_for_package,

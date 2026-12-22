@@ -3,7 +3,7 @@ use super::{
     ScheduleGraphAsyncOptions,
     SchedulerState,
     TaskCompletion,
-    node_edges,
+    synchronous::node_edges,
 };
 use futures_util::{
     StreamExt,

@@ -18,13 +18,14 @@ use self::candidates::{
     MissingIntegrityTarball,
     missing_integrity_tarballs,
     packument_tarball,
-    packument_tarball_filename,
 };
 use super::{
     AppState,
-    is_osv_vulnerable_packument_version,
-    tarball_integrity_error,
-    tarball_stream_error_for_package,
+    osv_filtering::is_osv_vulnerable_packument_version,
+    package_responses::{
+        tarball_integrity_error,
+        tarball_stream_error_for_package,
+    },
     timed,
     upstream_packuments::lock_upstream_package,
     upstream_tarballs::tarball_cache_name,

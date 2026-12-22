@@ -9,10 +9,7 @@ use _utils::{
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pipe_trait::Pipe;
-use pnpm_lockfile::{
-    Lockfile,
-    PkgName,
-};
+use pnpm_lockfile::Lockfile;
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,

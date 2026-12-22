@@ -2,10 +2,10 @@ use super::{
     AuthEntry,
     AuthHeaders,
     DEFAULT_REGISTRY_SCOPE,
-    ParsedUrl,
     TokenHelpers,
     is_url_secure_for_credentials,
     package_scope,
+    url::ParsedUrl,
 };
 use crate::token_helper::{
     execute_token_helper,

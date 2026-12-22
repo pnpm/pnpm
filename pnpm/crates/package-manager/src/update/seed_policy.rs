@@ -5,31 +5,42 @@ pub(super) use matching::{
 };
 
 use super::{
-    CatalogCtx,
-    LatestResolverChain,
-    LatestRewriteCtx,
-    MatchedRewriteInputs,
     UpdateError,
-    WorkspaceLinkTarget,
-    emit_range_flag_ignored,
-    latest_specifier,
+    catalogs::CatalogCtx,
+    latest::{
+        LatestResolverChain,
+        LatestRewriteCtx,
+        emit_range_flag_ignored,
+        latest_specifier,
+    },
     latest_subtree::widen_drop_targets_to_subtrees,
     overrides::{
         OverriddenDirect,
         override_holds_declaration,
     },
-    record_matched_direct_update,
+    rewrite::{
+        MatchedRewriteInputs,
+        record_matched_direct_update,
+        tag_rewrite,
+    },
     selectors::{
         ParsedSelector,
         expand_update_selectors,
         insert_update_target,
     },
-    tag_rewrite,
-    workspace_specifier,
+    workspace::{
+        WorkspaceLinkTarget,
+        workspace_specifier,
+    },
 };
 use crate::{
     ImporterUpdateSeedPolicy,
     UpdateSeedPolicy,
+};
+use matching::{
+    name_matched_seed_policy,
+    update_ignore_matcher,
+    update_matcher_patterns,
 };
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config::Config;
@@ -52,12 +63,6 @@ use pnpm_resolving_resolver_base::{
 use std::collections::{
     BTreeMap,
     HashSet,
-};
-
-use matching::{
-    name_matched_seed_policy,
-    update_ignore_matcher,
-    update_matcher_patterns,
 };
 
 pub(super) fn selected_seed_policy(

@@ -63,7 +63,9 @@ impl Walker<'_> {
         if self.traversal.snapshot_budget.poll_cancelled_amortized()
             || self.traversal.snapshot_budget.is_stopped()
         {
-            return self.peerless_output(super::DepPath::from(Arc::clone(&context.edge.pkg_id)));
+            return self.peerless_output(pnpm_deps_path::DepPath::from(Arc::clone(
+                &context.edge.pkg_id,
+            )));
         }
         match self.deferred_child_resolution(context.walk.parent_refs, &context.edge.pkg_id) {
             DeferredChildResolution::Pure(dep_path) => {

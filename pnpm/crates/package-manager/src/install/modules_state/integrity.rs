@@ -230,7 +230,7 @@ fn hoisted_packages_present(
         return true;
     }
     let Ok(Some(modules)) =
-        pnpm_modules_yaml::read_modules_manifest::<super::Host>(&config.modules_dir)
+        pnpm_modules_yaml::read_modules_manifest::<pnpm_modules_yaml::Host>(&config.modules_dir)
     else {
         return false;
     };

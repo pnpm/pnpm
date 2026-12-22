@@ -5,10 +5,10 @@ use super::{
     HashMap,
     HashSet,
     NodeId,
-    PendingBudgetDep,
     RootWalk,
     ScopedDiscoveryPaths,
     Walker,
+    evict::PendingBudgetDep,
 };
 use crate::PeerWalkAbort;
 use std::collections::VecDeque;

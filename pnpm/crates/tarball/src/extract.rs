@@ -65,20 +65,15 @@ pub use streaming::{
     gzip_tar_reader,
 };
 
-use std::collections::BTreeMap;
-
 use super::{
     IgnoreEntryFilter,
     MAX_UNTRUSTED_PREALLOC_BYTES,
     TarballError,
     cas_write_pool,
 };
-use pnpm_fs::file_mode;
 use pnpm_package_manifest::{
     BuildTriggers,
     PackageBin,
-    ScriptRuntime,
-    parse_manifest_bytes,
     parse_shebang_from_bytes,
     resolve_package_bins_with,
 };
@@ -88,14 +83,17 @@ use pnpm_store_dir::{
     StoreDir,
     WriteCasFileFromReaderError,
 };
-use rayon::prelude::{
+use rayon::iter::{
     IntoParallelRefIterator,
     ParallelIterator,
 };
 use ssri::Integrity;
 use std::{
     borrow::Cow,
-    collections::HashMap,
+    collections::{
+        BTreeMap,
+        HashMap,
+    },
     io::{
         Cursor,
         Read,
@@ -616,7 +614,6 @@ mod limits;
 mod links;
 use limits::{
     TAR_BLOCK,
-    check_trailer,
     is_tar_block,
 };
 

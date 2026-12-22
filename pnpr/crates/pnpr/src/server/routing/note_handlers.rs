@@ -16,8 +16,8 @@ use super::{
 };
 use crate::server::{
     AppState,
-    AuthedCaller,
     TargetRegistry,
+    authentication::AuthedCaller,
     not_found,
     notes::{
         NoteRequest,

@@ -131,7 +131,7 @@ fn empty_test_lockfile() -> Lockfile {
     }
 }
 
-/// Reading wrapper over [`super::modules_consistent_with`] for the tests
+/// Reading wrapper over [`super::modules_state::modules_consistent_with`] for the tests
 /// that exercise the `.modules.yaml`-absent and drift cases. Production
 /// code reads the manifest once itself and calls `modules_consistent_with`
 /// directly, so this wrapper lives with the tests.
@@ -145,7 +145,7 @@ fn is_modules_yaml_consistent(
         .ok()
         .flatten()
         .is_some_and(|modules| {
-            super::modules_consistent_with(&modules, config, node_linker, included)
+            super::modules_state::modules_consistent_with(&modules, config, node_linker, included)
         })
 }
 

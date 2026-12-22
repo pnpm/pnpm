@@ -23,6 +23,10 @@ use super::{
     AuditReport,
     FixContext,
     ReleaseAgeExclusions,
+    advisories::{
+        severity_name,
+        severity_number,
+    },
     blue,
     color_severity,
     green,
@@ -30,10 +34,8 @@ use super::{
     package_semver,
     red,
     satisfies_including_prerelease,
-    severity_name,
-    severity_number,
 };
-use crate::State;
+use crate::state::State;
 use dialoguer::MultiSelect;
 use jiff::Timestamp;
 use miette::IntoDiagnostic;

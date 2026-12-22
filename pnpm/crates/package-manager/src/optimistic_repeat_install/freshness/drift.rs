@@ -171,7 +171,8 @@ impl<'a> InputDrift<'a> {
     /// content check that passed validated the lockfile it read, so one
     /// rewritten since must not be recorded as validated.
     pub(crate) fn lockfile_unchanged(&self) -> bool {
-        match (&self.lockfile, super::super::validation::FileStat::at(&self.lockfile_path)) {
+        match (&self.lockfile, crate::install_state::validation::FileStat::at(&self.lockfile_path))
+        {
             (FileDigest::Present(then), Some(now)) => now.matches(then),
             (FileDigest::Absent, None) => true,
             _ => false,
@@ -201,7 +202,7 @@ fn patch_drift(
     digests: &FileDigests<'_>,
 ) -> PatchDrift {
     let mut drift = PatchDrift { modified: false, rehashed: false };
-    for patch in super::super::validation::shared_input_paths(check.config, &[]) {
+    for patch in crate::install_state::validation::shared_input_paths(check.config, &[]) {
         match (digests.of(&patch), recorded_signature(state.validation.as_ref(), &patch)) {
             (FileDigest::Present(now), Some(then)) => {
                 drift.modified |= now.digest != then.digest;
@@ -251,8 +252,10 @@ fn project_stats<'a>(
     recorded: Option<&Validation>,
     lockfile_digest: Option<&str>,
 ) -> Vec<ManifestStat<'a>> {
-    let bins =
-        super::super::validation::workspace_bins_digest(check.workspace_root, check.bin_projects());
+    let bins = crate::install_state::validation::workspace_bins_digest(
+        check.workspace_root,
+        check.bin_projects(),
+    );
     let mut stats = super::super::manifest_agreement::manifest_stats(
         check.project_manifests,
         |root_dir, manifest, digest| {
@@ -269,7 +272,7 @@ fn project_stats<'a>(
                 || !project_bins_match(
                     recorded,
                     &importer_id,
-                    super::super::validation::project_bins_digest(
+                    crate::install_state::validation::project_bins_digest(
                         &importer_id,
                         manifest,
                         bins.as_deref(),

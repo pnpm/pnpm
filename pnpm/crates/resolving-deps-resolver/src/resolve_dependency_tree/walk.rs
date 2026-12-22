@@ -43,103 +43,49 @@ mod warm_children;
 
 mod manifest_hooks;
 mod workspace_resolution;
-use workspace_resolution::resolve_wanted_cached;
 
 mod child_seeds;
-use child_seeds::{
-    ChildSeedScope,
-    catalogs_for_peers,
-    child_wanted,
-    landed_on_prior_entry,
-    overlay_lookup_names,
-    resolves_children_through_catalogs,
-    seed_node_children,
-    walk_child_specs,
-};
+use child_seeds::seed_node_children;
 
 mod level_walk;
 use level_walk::{
     assign_level_owners,
-    pkgs_info_from_ids,
     seeded_dep,
     settle_level,
     settle_seeds,
 };
 
 mod locked_versions;
-use locked_versions::{
-    ensure_same_registry_revision,
-    keeps_locked_runtime,
-    keeps_locked_version,
-    overlay_version_view,
-    pin_locked_version,
-    pin_patched_revision,
-};
 
 mod edge_resolution;
 
 mod failed_edge;
 
 mod non_local_subdeps;
-use non_local_subdeps::{
-    reject_non_local_filesystem_subdep,
-    validate_and_record_non_local_manifest,
-};
 
 mod package_root_link;
-use package_root_link::{
-    link_file_deps_inside_package,
-    package_root_link_result,
-    wanted_package_root_link,
-};
 
 use async_recursion::async_recursion;
 use futures_util::future;
 use pipe_trait::Pipe;
-use pnpm_catalogs_types::Catalogs;
-use pnpm_lockfile::{
-    LockfileResolution,
-    PkgNameVerPeer,
-    SnapshotEntry,
-    TarballRevision,
-};
+use pnpm_lockfile::PkgNameVerPeer;
 use pnpm_resolving_resolver_base::{
-    CurrentPkg,
     PreferredVersionsOverlay,
-    ResolveOptions,
     Resolver,
-    UpdateBehavior,
     WantedDependency,
 };
-use rustc_hash::{
-    FxHashMap as HashMap,
-    FxHashSet as HashSet,
-};
-use serde_json::Value;
+use rustc_hash::FxHashSet as HashSet;
 use std::{
-    borrow::Cow,
-    collections::BTreeMap,
     path::Path,
     sync::Arc,
 };
 
 use crate::{
-    lockfile_reuse::{
-        current_pkg_from_lockfile,
-        prior_child_key,
-    },
     node_id::NodeId,
     parent_pkg_aliases::ParentPkgAliases,
-    peer_provider::{
-        dependencies_named_as_peers,
-        peer_shadowed_dependencies,
-    },
     resolved_tree::{
         AncestorPkgIds,
         DirectDep,
-        ResolvedPackage,
-        ResolvedPackageInput,
-        TreeChildren,
     },
 };
 

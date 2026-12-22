@@ -6,8 +6,10 @@ use super::{
     Request,
     authorize_with_ownership,
     error,
-    no_content,
-    registry_error,
+    response::{
+        no_content,
+        registry_error,
+    },
 };
 use crate::archive_gc::liveness::referenced_document_blobs;
 use axum::{

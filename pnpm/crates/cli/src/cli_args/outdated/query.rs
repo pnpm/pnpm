@@ -2,7 +2,7 @@ pub(super) use candidates::current_versions_from_importer;
 
 use super::{
     github_actions,
-    project_dir,
+    workspace::project_dir,
 };
 use crate::cli_args::{
     catalogs::configured_catalogs,
@@ -12,11 +12,7 @@ use crate::cli_args::{
         ecosystem_project_name,
         patterns_for_ecosystem,
     },
-    engine_deps::{
-        DeclaredEngineDep,
-        declared_engine_deps,
-        min_version_of_spec,
-    },
+    engine_deps::declared_engine_deps,
 };
 use candidates::{
     collect_importer_candidates,

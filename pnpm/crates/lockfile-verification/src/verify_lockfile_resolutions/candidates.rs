@@ -1,13 +1,3 @@
-use std::{
-    borrow::Cow,
-    fmt::Write as _,
-};
-
-use pnpm_lockfile::{
-    PackageKey,
-    VersionPart,
-};
-
 use super::{
     DEFAULT_CONCURRENCY,
     ReplacedCandidate,
@@ -25,7 +15,9 @@ use futures_util::{
 use pnpm_lockfile::{
     Lockfile,
     LockfileResolution,
+    PackageKey,
     PkgName,
+    VersionPart,
 };
 use pnpm_resolving_resolver_base::{
     ResolutionPolicyViolation,
@@ -33,7 +25,11 @@ use pnpm_resolving_resolver_base::{
     ResolutionVerifier,
     VerifyCtx,
 };
-use std::sync::Arc;
+use std::{
+    borrow::Cow,
+    fmt::Write as _,
+    sync::Arc,
+};
 use tokio::sync::Semaphore;
 
 /// One `(name, version, resolution)` tuple deduplicated from

@@ -17,58 +17,21 @@ pub use options::{
 
 mod options;
 
-use std::{
-    collections::{
-        BTreeMap,
-        BTreeSet,
-        HashMap,
-        HashSet,
-    },
-    path::{
-        Component,
-        Path,
-        PathBuf,
-    },
+use std::collections::{
+    BTreeMap,
+    HashMap,
 };
 
 use jiff::Timestamp;
 use pnpm_reporter::{
-    AddedRoot,
     ContextLog,
-    DedupeCheckLog,
     DependencyType,
-    DeprecationLog,
-    ExecutionTimeLog,
-    FetchingProgressMessage,
-    HookLog,
-    IgnoredScriptsLog,
-    InstallCheckLog,
-    InstallingConfigDepsLog,
-    InstallingConfigDepsStatus,
     LifecycleMessage,
-    LifecycleStdio,
     LockfileVerificationMessage,
     LogEvent,
-    LogLevel,
     PackageImportMethod,
-    PackageManifestMessage,
-    PeerDependencyIssuesLog,
-    PendingSkillsLog,
-    ProgressMessage,
-    RemovedRoot,
-    RequestRetryLog,
-    ScopeLog,
-    SideEffectsCacheHitLog,
-    SkippedOptionalDependencyLog,
-    SkippedOptionalPackage,
     SkippedOptionalReason,
     Stage,
-    StatsMessage,
-    SummaryLog,
-    UnsupportedPackage,
-    UnusedOverrideLog,
-    UpdateCheckLog,
-    WantedPlatform,
 };
 use serde_json::Value;
 
@@ -86,21 +49,7 @@ use crate::{
     MaxLogLevel,
     SummaryScope,
     colors::Colors,
-    format::{
-        contains_path,
-        cut_line,
-        format_prefix,
-        format_prefix_no_trim,
-        highlight_last_folder,
-        normalize,
-        pretty_bytes,
-        pretty_ms,
-        pretty_ms_compact,
-        printable_script_line,
-        relative,
-        visible_width,
-        zoom_out,
-    },
+    format::pretty_ms_compact,
 };
 
 /// What [`ReporterState::handle`] asks the sink to do after folding one event.

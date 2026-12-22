@@ -30,34 +30,21 @@ use crate::{
         context::{
             SharedChain,
             link_node_id_as_dep_path,
-            peer_id_pair,
-            peer_segment_names,
         },
         walker::{
             MissingPeerInfo,
             Walker,
         },
     },
-    resolved_tree::{
-        ResolvedPackage,
-        pkg_name_version,
-    },
+    resolved_tree::ResolvedPackage,
 };
-use pnpm_deps_path::{
-    DepPath,
-    PeerId,
-    link_path_to_peer_version,
-};
-use pnpm_resolving_resolver_base::ResolveResult;
+use pnpm_deps_path::DepPath;
 use rustc_hash::{
     FxHashMap as HashMap,
     FxHashSet as HashSet,
 };
 use std::{
-    collections::{
-        BTreeMap,
-        BTreeSet,
-    },
+    collections::BTreeMap,
     sync::Arc,
 };
 

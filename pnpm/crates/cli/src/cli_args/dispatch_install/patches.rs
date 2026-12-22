@@ -11,8 +11,8 @@ use super::{
     run_dedicated_lockfile_workspace_install,
 };
 use crate::{
-    State,
     cli_args::reporter::CliReporter,
+    state::State,
 };
 use indexmap::IndexMap;
 use miette::Context;

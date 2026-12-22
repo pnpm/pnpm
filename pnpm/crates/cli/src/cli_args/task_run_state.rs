@@ -23,15 +23,8 @@ use std::{
         HashMap,
         HashSet,
     },
-    ffi::{
-        OsStr,
-        OsString,
-    },
     fs,
-    fs::{
-        File,
-        OpenOptions,
-    },
+    fs::File,
     io,
     io::Write as _,
     path::{
@@ -45,11 +38,7 @@ use std::{
             Ordering,
         },
     },
-    time::{
-        Duration,
-        SystemTime,
-        UNIX_EPOCH,
-    },
+    time::Duration,
 };
 
 const STATE_VERSION: u8 = 1;

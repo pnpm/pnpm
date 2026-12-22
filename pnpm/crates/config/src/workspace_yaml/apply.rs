@@ -4,7 +4,7 @@ use super::{
     SideEffectsCacheSetting,
     UpdateConfig,
     WorkspaceSettings,
-    no_proxy_scalar,
+    environment_values::no_proxy_scalar,
     overlay,
     overlay_some,
     registries,

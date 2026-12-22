@@ -1,11 +1,11 @@
-#[cfg(any(unix, target_os = "wasi"))]
-use super::is_shim_pointing_at;
 #[cfg(windows)]
 use super::shim_writer::with_extension_appended;
 use super::{
     LinkBinsError,
-    remove_stale_bin,
+    shim_writer::remove_stale_bin,
 };
+#[cfg(any(unix, target_os = "wasi"))]
+use crate::shim::is_shim_pointing_at;
 #[cfg(any(unix, target_os = "wasi"))]
 use crate::{
     FsReadHead,

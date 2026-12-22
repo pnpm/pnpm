@@ -19,7 +19,6 @@ use super::{
     satisfies_including_prerelease,
 };
 use crate::{
-    State,
     cli_args::{
         sanitize::sanitize_inline,
         update_changeset::{
@@ -27,6 +26,7 @@ use crate::{
             changeset_enabled_by_setting,
         },
     },
+    state::State,
 };
 use node_semver::Version;
 use pnpm_config::Config;

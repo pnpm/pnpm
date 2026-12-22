@@ -2,8 +2,10 @@ use super::{
     super::{
         NewToken,
         TokenRecord,
-        sha256_hex,
-        token_store::mint_token,
+        token_store::{
+            mint_token,
+            sha256_hex,
+        },
     },
     AuthSqlBackend,
     SqlAuth,

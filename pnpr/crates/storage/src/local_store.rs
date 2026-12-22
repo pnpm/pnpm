@@ -1,11 +1,8 @@
 mod hosted_backend;
 
 use super::{
-    ARCHIVES_DIR,
-    BLOBS_DIR,
     BlobWrite,
     CachedDocument,
-    DOCUMENT_FILE,
     DocumentStamp,
     DocumentWrite,
     Ecosystem,
@@ -13,12 +10,17 @@ use super::{
     HostedBackend,
     HostedDocumentForUpdate,
     HostedDocumentVersion,
-    PACKAGES_DIR,
     RangedBlob,
     StoredArchive,
-    blob_segment,
-    create_tmp_file,
-    package_segments,
+    atomic_write::create_tmp_file,
+    layout::{
+        ARCHIVES_DIR,
+        BLOBS_DIR,
+        DOCUMENT_FILE,
+        PACKAGES_DIR,
+        blob_segment,
+        package_segments,
+    },
     streaming,
     unique_tmp_path,
     write_atomic,

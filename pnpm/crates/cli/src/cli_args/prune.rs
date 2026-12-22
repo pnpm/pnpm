@@ -1,5 +1,4 @@
 use crate::{
-    State,
     cli_args::{
         install::{
             resolve_bool_override,
@@ -7,6 +6,7 @@ use crate::{
         },
         pipelines::InstallFamilySelection,
     },
+    state::State,
 };
 use clap::Args;
 use miette::Context;

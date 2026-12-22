@@ -1,8 +1,10 @@
 use super::{
-    DocumentPlaceholders,
     LoadWorkspaceYamlError,
-    Placeholder,
-    document_placeholders,
+    environment_values::{
+        DocumentPlaceholders,
+        Placeholder,
+        document_placeholders,
+    },
 };
 use crate::api::EnvVar;
 use pnpm_env_replace::env_replace_lossy;

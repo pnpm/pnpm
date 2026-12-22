@@ -2,13 +2,13 @@
 pub(super) use windows::ensure_workspace_directory_windows;
 
 #[cfg(any(unix, windows))]
-use super::fs;
-#[cfg(any(unix, windows))]
 use miette::WrapErr;
 use miette::{
     IntoDiagnostic,
     Result,
 };
+#[cfg(any(unix, windows))]
+use std::fs;
 #[cfg(unix)]
 use std::sync::atomic::{
     AtomicU64,

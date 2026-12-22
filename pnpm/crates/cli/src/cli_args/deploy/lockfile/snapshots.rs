@@ -3,12 +3,14 @@ use super::{
     importer_package_dirs,
 };
 use crate::cli_args::deploy::{
-    LinkedWorkspaceProject,
-    ResolveBases,
     SelectedProject,
-    convert_snapshot,
-    create_file_url_key,
-    project_snapshot_to_snapshot_entry,
+    peers::LinkedWorkspaceProject,
+    resolution::{
+        ResolveBases,
+        convert_snapshot,
+        create_file_url_key,
+        project_snapshot_to_snapshot_entry,
+    },
 };
 use pnpm_fs::lexical_normalize;
 use pnpm_lockfile::{

@@ -1,10 +1,12 @@
 use super::{
     super::{
         InstallError,
-        PreparedModulesState,
+        prepare_modules_state::PreparedModulesState,
     },
-    Dispatched,
-    dispatch::Decided,
+    dispatch::{
+        Decided,
+        Dispatched,
+    },
     execution::wait_for_workspace_dependencies,
     manifests::installed_project_manifests,
     settled::{

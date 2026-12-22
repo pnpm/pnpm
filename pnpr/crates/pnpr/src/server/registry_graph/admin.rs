@@ -5,7 +5,7 @@
 use super::{
     super::{
         AppState,
-        AuthedCaller,
+        authentication::AuthedCaller,
         json_response,
         parse_json_body,
         private_no_cache,

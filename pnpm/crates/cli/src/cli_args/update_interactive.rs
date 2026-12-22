@@ -26,13 +26,9 @@ use crate::{
         CheckboxTheme,
     },
     cli_args::{
-        global::has_pnpm_cli_dependency,
         outdated::{
             OutdatedPackage,
-            OutdatedQuery,
             TargetVersion,
-            collect_outdated_for_importer,
-            ignored_dependencies_matcher,
         },
         pipelines::InstallFamilySelection,
         sanitize::sanitize_inline,

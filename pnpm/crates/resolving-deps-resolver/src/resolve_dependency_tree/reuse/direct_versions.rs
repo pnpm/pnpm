@@ -282,10 +282,10 @@ pub(crate) async fn preseed_changed_direct_versions<Chain>(
     resolver: &Chain,
     wanted: &[DependencySpec],
     importer_id: &str,
-    parent_pkg_aliases: &Arc<super::ParentPkgAliases>,
+    parent_pkg_aliases: &Arc<crate::parent_pkg_aliases::ParentPkgAliases>,
 ) -> Result<(), super::ResolveDependencyTreeError>
 where
-    Chain: super::Resolver + ?Sized,
+    Chain: pnpm_resolving_resolver_base::Resolver + ?Sized,
 {
     let Some(lockfile) = ctx.workspace.reuse.lockfile.as_deref() else {
         return Ok(());
@@ -332,10 +332,10 @@ async fn preseed_one_changed_direct<Chain>(
     resolver: &Chain,
     spec: DependencySpec,
     importer_id: &str,
-    parent_pkg_aliases: &Arc<super::ParentPkgAliases>,
+    parent_pkg_aliases: &Arc<crate::parent_pkg_aliases::ParentPkgAliases>,
 ) -> Result<Option<(String, String)>, super::ResolveDependencyTreeError>
 where
-    Chain: super::Resolver + ?Sized,
+    Chain: pnpm_resolving_resolver_base::Resolver + ?Sized,
 {
     let resolved = resolve_direct_dependency(
         ctx,
@@ -362,13 +362,13 @@ pub(crate) async fn resolve_direct_dependency_detached<Chain>(
     resolver: &Chain,
     spec: DependencySpec,
     importer_id: &str,
-    parent_pkg_aliases: &Arc<super::ParentPkgAliases>,
+    parent_pkg_aliases: &Arc<crate::parent_pkg_aliases::ParentPkgAliases>,
 ) -> Result<
     Option<Arc<pnpm_resolving_resolver_base::ResolveResult>>,
     super::ResolveDependencyTreeError,
 >
 where
-    Chain: super::Resolver + ?Sized,
+    Chain: pnpm_resolving_resolver_base::Resolver + ?Sized,
 {
     resolve_direct_dependency(
         ctx,
@@ -404,7 +404,7 @@ impl DirectResolution {
         self,
         ctx: &TreeCtx,
         resolver: &Chain,
-        wanted: &mut super::WantedDependency,
+        wanted: &mut pnpm_resolving_resolver_base::WantedDependency,
         edge: &super::ChildEdge<'_>,
         prior_key: Option<&PkgNameVerPeer>,
     ) -> Result<
@@ -412,7 +412,7 @@ impl DirectResolution {
         super::ResolveDependencyTreeError,
     >
     where
-        Chain: super::Resolver + ?Sized,
+        Chain: pnpm_resolving_resolver_base::Resolver + ?Sized,
     {
         match self {
             DirectResolution::ChangedDirectPreseed => {
@@ -434,14 +434,14 @@ async fn resolve_direct_dependency<Chain>(
     resolver: &Chain,
     spec: DependencySpec,
     importer_id: &str,
-    parent_pkg_aliases: &Arc<super::ParentPkgAliases>,
+    parent_pkg_aliases: &Arc<crate::parent_pkg_aliases::ParentPkgAliases>,
     purpose: DirectResolution,
 ) -> Result<
     Option<Arc<pnpm_resolving_resolver_base::ResolveResult>>,
     super::ResolveDependencyTreeError,
 >
 where
-    Chain: super::Resolver + ?Sized,
+    Chain: pnpm_resolving_resolver_base::Resolver + ?Sized,
 {
     let mut wanted_dep = super::super::wanted_from_spec(spec);
     let reuse = super::ReuseSource::Importer { importer_id: importer_id.to_string() };

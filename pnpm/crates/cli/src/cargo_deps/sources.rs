@@ -1,12 +1,14 @@
 use super::{
     CRATES_SOURCE_DIRECTORY,
-    ManagedDirectory,
     SOURCES_CONFIG,
     SOURCES_CONFIG_DIRECTORY,
-    ensure_workspace_directory,
-    force_workspace_symlink,
-    read_workspace_file,
-    write_workspace_file,
+    workspace_directory::{
+        ManagedDirectory,
+        ensure_workspace_directory,
+        force_workspace_symlink,
+        read_workspace_file,
+        write_workspace_file,
+    },
 };
 use crate::cargo_deps::git::{
     GIT_SOURCE_DIRECTORY,

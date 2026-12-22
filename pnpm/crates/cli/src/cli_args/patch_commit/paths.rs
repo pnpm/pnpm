@@ -1,5 +1,5 @@
 use super::PatchCommitError;
-use crate::State;
+use crate::state::State;
 use pnpm_crypto_hash::create_short_hash;
 use pnpm_fs::{
     is_subdir,

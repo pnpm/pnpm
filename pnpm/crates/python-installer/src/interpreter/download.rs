@@ -14,9 +14,11 @@
 mod releases;
 
 use super::{
-    InterpreterCommand,
-    VersionRequest,
-    command::interpreter_in,
+    command::{
+        InterpreterCommand,
+        interpreter_in,
+    },
+    request::VersionRequest,
 };
 use miette::{
     IntoDiagnostic,

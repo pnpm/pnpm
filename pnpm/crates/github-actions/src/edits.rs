@@ -3,8 +3,8 @@ use super::{
     PlannedUpdate,
     RepoVersion,
     WorkflowValue,
-    replaces_comment_version,
     update_target,
+    versions::replaces_comment_version,
 };
 use node_semver::Version;
 use std::{

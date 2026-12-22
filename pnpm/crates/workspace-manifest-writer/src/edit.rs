@@ -62,32 +62,11 @@ pub(crate) use skills_dirs::{
 };
 pub(crate) use spacing::uses_blank_line_style;
 
-use std::{
-    collections::{
-        HashMap,
-        HashSet,
-        VecDeque,
-    },
-    ops::Range,
-};
-
 use indexmap::IndexMap;
-use yamlpatch::{
-    Op,
-    Patch,
-};
-use yamlpath::{
-    Component,
-    Document,
-    Route,
-};
 
 use crate::{
     flow,
-    model::{
-        AllowBuildValue,
-        Manifest,
-    },
+    model::Manifest,
     render,
 };
 

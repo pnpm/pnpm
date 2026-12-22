@@ -1,8 +1,10 @@
 use super::{
     Candidate,
-    PACKAGE_MANAGER_ENVS_DIR_NAME,
-    local_bin_identity,
-    trusted_runtime_config,
+    identity::local_bin_identity,
+    runtime_env::{
+        PACKAGE_MANAGER_ENVS_DIR_NAME,
+        trusted_runtime_config,
+    },
 };
 use crate::{
     cli_args::package_manager::wanted_package_manager,
@@ -210,7 +212,7 @@ pub(super) fn validate_candidate(
             manifest_hash,
         }),
         candidate @ Candidate::RustToolchain { .. } => {
-            (package == super::RUST_SHIM_PACKAGE).then_some(candidate)
+            (package == super::rust_toolchain::RUST_SHIM_PACKAGE).then_some(candidate)
         }
     }
 }

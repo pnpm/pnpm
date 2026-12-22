@@ -1,19 +1,19 @@
 use super::{
     super::{
-        FastUpdateLockfileOptions,
         FreshnessScope,
         InstallError,
-        check_lockfile_freshness,
         lockfile_freshness::{
             DependencyManifestSources,
+            FastUpdateLockfileOptions,
             LockfileFreshnessInputs,
+            check_lockfile_freshness,
+            try_fast_update_lockfile,
         },
-        try_fast_update_lockfile,
     },
     InstallView,
-    RunMode,
     lockfile_load::Loaded,
-    manifest_freshness_inputs,
+    manifests::manifest_freshness_inputs,
+    mode::RunMode,
     workspace::{
         InstallScope,
         InstallWorkspace,

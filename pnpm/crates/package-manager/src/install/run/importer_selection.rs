@@ -1,8 +1,8 @@
 //! The importers a run installs, as a selection narrows them.
 
 use super::{
-    InstallScope,
     RunExecution,
+    workspace::InstallScope,
 };
 use pnpm_package_manifest::PackageManifest;
 use std::{

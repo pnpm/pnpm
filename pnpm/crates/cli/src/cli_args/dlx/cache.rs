@@ -4,7 +4,6 @@ pub(super) use key::create_cache_key;
 
 use super::DlxError;
 use crate::{
-    State,
     cli_args::{
         add::{
             AllowBuildSelector,
@@ -14,6 +13,7 @@ use crate::{
         catalogs::configured_catalogs,
         supported_architectures::SupportedArchitecturesArgs,
     },
+    state::State,
 };
 use key::{
     CacheKeyInputs,

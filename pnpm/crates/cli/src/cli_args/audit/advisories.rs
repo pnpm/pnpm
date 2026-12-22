@@ -23,7 +23,7 @@ use super::{
     normalize_ghsa_id,
     sanitize_response_body,
 };
-use crate::State;
+use crate::state::State;
 use node_semver::Range;
 use pnpm_config::{
     AuditLevel as ConfigAuditLevel,

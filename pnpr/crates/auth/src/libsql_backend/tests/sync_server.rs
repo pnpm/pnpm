@@ -265,15 +265,15 @@ async fn stale_replicas_distinguish_exact_and_confusable_account_conflicts() {
     let other = second.provision_user("other").await.unwrap();
     first.provision_user("modern").await.unwrap();
     let error = second.provision_user("modern").await.unwrap_err();
-    assert!(matches!(error, crate::RegistryError::AdminConflict { .. }), "{error:?}");
+    assert!(matches!(error, pnpr_error::RegistryError::AdminConflict { .. }), "{error:?}");
     let error = second.provision_user("rnodern").await.unwrap_err();
-    assert!(matches!(error, crate::RegistryError::BadRequest { .. }), "{error:?}");
+    assert!(matches!(error, pnpr_error::RegistryError::BadRequest { .. }), "{error:?}");
     first.provision_user("scope").await.unwrap();
     let error = second.rename_user(&other, "scope").await.unwrap_err();
-    assert!(matches!(error, crate::RegistryError::AdminConflict { .. }), "{error:?}");
+    assert!(matches!(error, pnpr_error::RegistryError::AdminConflict { .. }), "{error:?}");
     for confusable in ["Scope", "sc0pe"] {
         let error = second.rename_user(&other, confusable).await.unwrap_err();
-        assert!(matches!(error, crate::RegistryError::BadRequest { .. }), "{error:?}");
+        assert!(matches!(error, pnpr_error::RegistryError::BadRequest { .. }), "{error:?}");
         assert_eq!(error.to_string(), crate::validation::confusable_username().to_string());
     }
     server.abort();

@@ -1,11 +1,13 @@
 use super::{
     Inline,
     ManifestBatch,
-    locate,
-    locate_mapping,
+    allow_builds::render_bool,
     remove_top_level_block,
-    render_bool,
-    top_level_span,
+    scanning::{
+        locate,
+        locate_mapping,
+        top_level_span,
+    },
 };
 use crate::{
     build_settings::PermissionValue,

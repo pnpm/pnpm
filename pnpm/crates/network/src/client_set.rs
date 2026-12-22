@@ -1,14 +1,16 @@
 //! The clients one TLS configuration is served by.
 
 use super::{
-    ClientBuildInputs,
-    ClientVariant,
     NetworkSettings,
-    NoProxyMatcher,
     RedirectGuard,
     TlsConfig,
     TlsError,
-    build_client_with_root_fallback,
+    client_builder::{
+        ClientBuildInputs,
+        ClientVariant,
+        build_client_with_root_fallback,
+    },
+    proxy::NoProxyMatcher,
 };
 use reqwest::{
     Client,

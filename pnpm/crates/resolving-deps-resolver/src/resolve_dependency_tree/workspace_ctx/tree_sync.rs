@@ -3,7 +3,7 @@ use super::{
     SyncLog,
     WorkspaceTreeCtx,
     lock_recoverable,
-    merge_synced_child_spec,
+    reachable_nodes::merge_synced_child_spec,
 };
 use crate::{
     node_id::NodeId,

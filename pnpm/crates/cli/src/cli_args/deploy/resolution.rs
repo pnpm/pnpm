@@ -1,10 +1,14 @@
 use super::{
-    ConvertCtx,
     ProjectInfo,
-    ProjectPathKey,
-    lockfile::ReferenceLocation,
-    relative_path,
-    same_path,
+    lockfile::{
+        ConvertCtx,
+        ReferenceLocation,
+    },
+    path_compare::{
+        ProjectPathKey,
+        same_path,
+    },
+    target::relative_path,
 };
 use miette::{
     Context,

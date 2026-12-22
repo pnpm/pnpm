@@ -1,10 +1,12 @@
 use super::super::{
     InstallError,
-    build_modules_manifest,
-    current_contains_ignored_build,
-    keep_recorded_layout,
-    merge_filtered_modules_metadata,
-    merge_pending_builds,
+    modules_state::{
+        build_modules_manifest,
+        current_contains_ignored_build,
+        keep_recorded_layout,
+        merge_filtered_modules_metadata,
+        merge_pending_builds,
+    },
     project_requires_lifecycle_scripts,
 };
 use crate::InstallWithFreshLockfileError;
@@ -85,7 +87,7 @@ pub(super) fn commit_modules_state(
 /// The lockfiles [`commit_modules_state`] records.
 pub(super) fn committed_lockfiles<'a>(
     inputs: &'a super::ApplyMaterializationInputs<'_, '_>,
-    state: &'a super::MaterializedState<'_>,
+    state: &'a super::selection::MaterializedState<'_>,
 ) -> crate::install::state_options::CommittedLockfiles<'a> {
     crate::install::state_options::CommittedLockfiles {
         materialized: state.current_lockfile.as_ref(),

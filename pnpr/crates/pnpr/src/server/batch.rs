@@ -17,8 +17,10 @@
 
 use super::{
     AppState,
-    AuthedCaller,
-    Credential,
+    authentication::{
+        AuthedCaller,
+        Credential,
+    },
     cargo::{
         CratePublication,
         authorize_crate_publish,

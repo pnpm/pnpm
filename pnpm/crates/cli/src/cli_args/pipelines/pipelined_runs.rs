@@ -18,9 +18,9 @@ use super::{
     dedicated_runs::record_dedicated_result,
     sequence_project_dependencies,
 };
-use crate::{
+use crate::state::{
+    DedicatedCaches,
     State,
-    state::DedicatedCaches,
 };
 use futures_util::{
     FutureExt,

@@ -15,7 +15,7 @@ use crate::{
         should_apply_lifecycle,
     },
     dummy_verify,
-    hash_bcrypt,
+    htpasswd::hash_bcrypt,
     is_sha_hash,
     unix_millis,
     validation::{

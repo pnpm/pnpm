@@ -20,11 +20,13 @@ use super::{
     upstream_cache_namespace,
 };
 use crate::server::{
-    authorize,
-    needs_publish_time,
-    read_source_packument,
-    recover_stale_upstream_packument,
-    reload_source_packument_lacking_version,
+    authentication::authorize,
+    release_age::needs_publish_time,
+    upstream_packuments::{
+        read_source_packument,
+        recover_stale_upstream_packument,
+        reload_source_packument_lacking_version,
+    },
 };
 use pnpr_storage::DocumentStamp;
 use std::{

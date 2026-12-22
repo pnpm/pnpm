@@ -1,12 +1,14 @@
 use super::{
-    AuthFile,
-    Interval,
-    LibsqlFile,
     ScimConfig,
-    SqlBackendFile,
-    build_admins,
+    access::build_admins,
+    config_file::{
+        AuthFile,
+        LibsqlFile,
+        SqlBackendFile,
+    },
     oidc,
     parse_interval,
+    upstream::Interval,
 };
 use pnpr_error::{
     RegistryError,

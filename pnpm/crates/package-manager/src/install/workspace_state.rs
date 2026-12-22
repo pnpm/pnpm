@@ -25,7 +25,7 @@ mod write;
 
 use super::{
     InstallError,
-    manifest_string_field,
+    modules_state::manifest_string_field,
 };
 use crate::{
     install_state::last_validated_timestamp,

@@ -1,4 +1,3 @@
-use super::fs;
 #[cfg(windows)]
 use super::{
     Path,
@@ -10,6 +9,7 @@ use super::{
     isolated_in,
 };
 use command_extra::CommandExtra;
+use std::fs;
 #[cfg(not(windows))]
 use std::process::Command;
 

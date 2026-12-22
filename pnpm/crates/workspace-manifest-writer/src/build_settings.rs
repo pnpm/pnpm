@@ -1,21 +1,22 @@
+use super::{
+    UpdateWorkspaceManifestError,
+    edit,
+    has_control_char,
+    model::Manifest,
+    read_manifest_at,
+    render,
+    routing::{
+        ManifestTarget,
+        read_owning_manifest,
+    },
+    unsupported_inline_key,
+    write_or_remove_manifest,
+    write_or_remove_manifest_with,
+};
 use pnpm_config::{
     AllowBuild,
     PackagePermissions,
     SkillsPermission,
-};
-
-use super::{
-    Manifest,
-    ManifestTarget,
-    UpdateWorkspaceManifestError,
-    edit,
-    has_control_char,
-    read_manifest_at,
-    read_owning_manifest,
-    render,
-    unsupported_inline_key,
-    write_or_remove_manifest,
-    write_or_remove_manifest_with,
 };
 use std::path::Path;
 

@@ -21,7 +21,7 @@ use super::{
         deprovisioned_login_error,
     },
     dummy_verify,
-    hash_bcrypt,
+    htpasswd::hash_bcrypt,
     is_sha_hash,
     token_store::unix_millis,
     validation::token_timestamp_to_sql,
@@ -32,9 +32,7 @@ mod dyn_backends;
 mod request_pool;
 mod tokens;
 mod users;
-use request_pool::RequestPool;
 
-use crate::validation::validate_username;
 use pnpr_config::MaxUsers;
 use pnpr_error::{
     RegistryError,

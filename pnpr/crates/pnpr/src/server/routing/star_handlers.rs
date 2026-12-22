@@ -7,12 +7,14 @@ use super::{
     resolve_write_target,
 };
 use crate::server::{
-    HostedGate,
-    RegistrySource,
     ecosystem::addressed_registry,
-    hosted_gate,
+    package_reads::{
+        HostedGate,
+        RegistrySource,
+        hosted_gate,
+        resolve_registry_source,
+    },
     publishing::registry_visible_to_caller,
-    resolve_registry_source,
 };
 use axum::{
     Json,

@@ -58,22 +58,10 @@ use miette::{
     Diagnostic,
     IntoDiagnostic,
 };
-use pnpm_config::{
-    Config,
-    Host,
-};
-use pnpm_engine_runtime_node_resolver::{
-    get_node_mirror,
-    parse_node_specifier,
-    resolve_node_version,
-};
-use pnpm_network::ThrottledClient;
-use pnpm_package_manifest::parse_manifest;
-use serde_json::Value;
+use pnpm_config::Config;
 use std::{
     fs,
     path::{
-        Component,
         Path,
         PathBuf,
     },

@@ -3,9 +3,9 @@ use super::{
         AutoDedupeBaseline,
         BaselineInputs,
     },
-    InstallScope,
     RunExecution,
     settled::Settled,
+    workspace::InstallScope,
 };
 use crate::{
     ProjectMutation,

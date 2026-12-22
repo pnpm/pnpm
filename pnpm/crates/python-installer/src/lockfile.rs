@@ -3,7 +3,6 @@
 //! resolves, else a local resolution.
 
 use super::{
-    Registry,
     environment::{
         LockfileInputs,
         LockfileReplay,
@@ -13,6 +12,7 @@ use super::{
         resolve_via_pnpr,
     },
     projects,
+    registry::Registry,
     resolver,
     workspace,
 };

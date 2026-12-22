@@ -257,10 +257,13 @@ impl GlobalInstallTarget<'_> {
         &self,
         install_dir: &Path,
         pkg: &GlobalPackageInfo,
-        pkgs: &[super::super::PackageBinSource],
+        pkgs: &[pnpm_cmd_shim::PackageBinSource],
         bins_to_skip: &HashSet<String>,
-    ) -> miette::Result<(super::super::GlobalPackageBinSnapshot, HashSet<String>, HashSet<String>)>
-    {
+    ) -> miette::Result<(
+        super::super::remove::GlobalPackageBinSnapshot,
+        HashSet<String>,
+        HashSet<String>,
+    )> {
         discard_install_dir_on_error(
             install_dir,
             (|| {

@@ -2,12 +2,12 @@
 
 use super::{
     ImporterPeerInput,
-    Walker,
     context::importer_relative_link_dep_path,
     finalize::{
         FinalDepPaths,
         PeerIdRecording,
     },
+    walker::Walker,
 };
 use crate::{
     PeerDependentsDedupe,

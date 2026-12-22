@@ -17,7 +17,7 @@ use super::{
     PublishArtifactRequest,
     SYMLINK_MODE,
     ValidatedArtifactPublication,
-    validate_compatibility,
+    compatibility::validate_compatibility,
 };
 use base64::{
     Engine as _,

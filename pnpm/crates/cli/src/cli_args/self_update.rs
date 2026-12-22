@@ -51,23 +51,18 @@ use pnpm_config::{
     default_pnpm_home_dir,
 };
 use pnpm_lockfile::EnvLockfile;
-use pnpm_package_manifest::PackageManifest;
 use pnpm_reporter::{
     LogEvent,
     LogLevel,
     PnpmLog,
     Reporter,
 };
-use pnpm_resolving_npm_resolver::{
-    MINIMUM_RELEASE_AGE_VIOLATION_CODE,
-    infer_range_spec_style,
-};
+use pnpm_resolving_npm_resolver::MINIMUM_RELEASE_AGE_VIOLATION_CODE;
 use project_pin::{
     NoUpgradeKind,
     implicit_latest_no_upgrade_message,
     registry_latest_ignoring_maturity,
 };
-use serde_json::Value;
 use std::{
     io::IsTerminal,
     path::Path,

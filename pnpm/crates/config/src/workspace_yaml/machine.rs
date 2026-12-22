@@ -6,9 +6,12 @@ use super::{
     SideEffectsCacheSetting,
     Tool,
     ToolSettings,
-    UnresolvedPlaceholders,
     WorkspaceSettings,
-    expand_home_prefix,
+    env::expand_home_prefix,
+    environment_values::{
+        UnresolvedPlaceholders,
+        substitute_optional_string,
+    },
     overlay,
     overlay_some,
     overlay_tools,
@@ -17,7 +20,6 @@ use super::{
     read_readable_settings,
     read_workspace_document,
     resolve,
-    substitute_optional_string,
 };
 use crate::{
     Config,

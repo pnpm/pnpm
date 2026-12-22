@@ -10,20 +10,20 @@ pub(super) use namespace::{
 mod namespace;
 mod rules;
 
-use std::collections::BTreeSet;
-
-use rules::claimed;
-
 use super::{
-    DefaultRegistryFile,
     HostedConfig,
-    HostedFile,
-    RegistryFile,
     TarballFormat,
     UpstreamConfig,
-    UpstreamConfigFile,
-    UpstreamFile,
-    resolve_upstream_config,
+    config_file::{
+        DefaultRegistryFile,
+        HostedFile,
+        RegistryFile,
+        UpstreamFile,
+    },
+    upstream::{
+        UpstreamConfigFile,
+        resolve_upstream_config,
+    },
 };
 use indexmap::IndexMap;
 use pnpm_env_replace::EnvVar;
@@ -35,6 +35,8 @@ use pnpr_registry::{
     Registry,
     RegistryConfigError,
 };
+use rules::claimed;
+use std::collections::BTreeSet;
 
 /// Turn a static [`RegistryConfigError`] into the server-wide config error so a
 /// bad registry set fails startup and config reload like any other.

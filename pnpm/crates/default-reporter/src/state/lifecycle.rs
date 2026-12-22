@@ -1,6 +1,4 @@
 use super::{
-    BlockPlacement,
-    BlockSlot,
     COLOR_WHEEL,
     LifecycleEntry,
     LifecycleState,
@@ -9,6 +7,10 @@ use super::{
     checks::{
         RunningScript,
         ScriptKind,
+    },
+    frame::{
+        BlockPlacement,
+        BlockSlot,
     },
     lifecycle_ids,
 };

@@ -266,7 +266,7 @@ pub(crate) fn package_content_changed(
 /// fields mean the same thing at the two phases.
 #[derive(Clone, Copy)]
 pub(super) struct SlotReuse<'a> {
-    pub(super) slot_replacements: &'a super::SlotReplacements,
+    pub(super) slot_replacements: &'a super::slot_replacements::SlotReplacements,
     pub(super) packages: &'a HashMap<PackageKey, PackageMetadata>,
     pub(super) current_packages: Option<&'a HashMap<PackageKey, PackageMetadata>>,
     /// Replace the slot even when its recorded metadata is unchanged.

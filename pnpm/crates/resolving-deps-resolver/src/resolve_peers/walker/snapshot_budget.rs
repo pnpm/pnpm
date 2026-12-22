@@ -19,7 +19,6 @@ use crate::{
     },
     resolved_tree::DirectDep,
 };
-use evict::PendingBudgetDep;
 use live_paths::LivePaths;
 use pnpm_deps_path::DepPath;
 use rustc_hash::{

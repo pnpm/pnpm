@@ -1,8 +1,8 @@
 use super::{
     Integrity,
-    MissingIntegrityTarball,
     PackumentIntegrityResolver,
     RegistryError,
+    candidates::MissingIntegrityTarball,
 };
 use pnpm_checkable_integrity::{
     CheckableIntegrity,

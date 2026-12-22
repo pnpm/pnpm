@@ -8,7 +8,7 @@ use crate::{
     NewToken,
     TokenBackend,
     TokenRecord,
-    sha256_hex,
+    token_store::sha256_hex,
     unix_millis,
 };
 use async_trait::async_trait;

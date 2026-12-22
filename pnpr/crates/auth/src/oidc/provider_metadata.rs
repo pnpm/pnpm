@@ -2,15 +2,13 @@
 //! keeps one copy alive for [`METADATA_TTL`] while [`REFRESH_INTERVAL`] bounds
 //! how often a failed discovery is retried.
 
-use std::sync::Arc;
-
 use super::{
     OidcState,
     Provider,
+    provider_config::secure_url,
     rejected,
-    secure_url,
-    token_verifier,
     unavailable,
+    workload::token_verifier,
 };
 use openidconnect::{
     AsyncHttpClient as _,
@@ -30,9 +28,12 @@ use openidconnect::{
 };
 use pnpr_error::Result;
 use serde::Deserialize;
-use std::time::{
-    Duration,
-    Instant,
+use std::{
+    sync::Arc,
+    time::{
+        Duration,
+        Instant,
+    },
 };
 
 const METADATA_TTL: Duration = Duration::from_mins(5);

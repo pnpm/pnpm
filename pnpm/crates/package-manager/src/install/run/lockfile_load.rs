@@ -1,10 +1,12 @@
 use super::{
     super::InstallError,
-    HookedManifests,
-    InstallOwned,
     InstallView,
-    RunMode,
-    resolve_pnpmfile_hook,
+    manifests::{
+        HookedManifests,
+        resolve_pnpmfile_hook,
+    },
+    mode::RunMode,
+    owned::InstallOwned,
     workspace::{
         InstallScope,
         InstallWorkspace,
@@ -226,7 +228,7 @@ pub(super) struct LoadedWantedLockfile<'a> {
     pub(super) had_conflicts: bool,
 }
 pub(super) fn load_wanted_lockfile<'a, Reporter: self::Reporter>(
-    lockfile_source: super::super::MaybeLazyLockfile<'a>,
+    lockfile_source: pnpm_lockfile::MaybeLazyLockfile<'a>,
     frozen_lockfile: bool,
     context: (&Path, &str),
 ) -> Result<LoadedWantedLockfile<'a>, InstallError> {

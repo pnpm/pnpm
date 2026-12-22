@@ -1,19 +1,23 @@
 use super::{
     FreshInputs,
-    ManifestSlots,
     OwnedInputs,
     errors::InstallWithFreshLockfileError,
-    fix_lockfile_copy,
     hook_log_fn,
-    include_transitive_optional_dependencies,
-    is_partial_workspace_selection,
     manifest_transforms,
+    persist::fix_lockfile_copy,
+    plan::{
+        include_transitive_optional_dependencies,
+        is_partial_workspace_selection,
+    },
+    resolution::{
+        ManifestSlots,
+        start_early_materialization,
+    },
     resolver_setup,
     seed_policy::{
         UpdateSeedPolicy,
         update_reuse_scopes,
     },
-    start_early_materialization,
 };
 
 mod stores;

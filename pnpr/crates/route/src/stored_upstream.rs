@@ -4,7 +4,7 @@ use std::net::IpAddr;
 
 use super::{
     RouteContext,
-    nerf_prefix,
+    url_credentials::nerf_prefix,
 };
 
 impl RouteContext {

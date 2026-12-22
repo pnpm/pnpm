@@ -11,7 +11,6 @@ use crate::{
     },
     process::{
         Command,
-        ExitStatus,
         Stdio,
     },
     process_tracker::{
@@ -54,7 +53,6 @@ use pnpm_package_manifest::{
 use pnpm_reporter::{
     LifecycleLog,
     LifecycleMessage,
-    LifecycleStdio,
     LogEvent,
     LogLevel,
     Reporter,
@@ -67,17 +65,8 @@ use std::{
     fs,
     io::{
         self,
-        BufRead,
-        BufReader,
-        Read,
     },
     path::Path,
-    thread,
-};
-use tokio::io::{
-    AsyncBufReadExt,
-    AsyncRead,
-    BufReader as AsyncBufReader,
 };
 
 /// Error from running lifecycle scripts.

@@ -1,21 +1,23 @@
 use super::{
     AccessSpec,
     ByteSize,
-    GcFile,
-    Interval,
     LogFormat,
     LogLevel,
     MetricsConfig,
-    OciFile,
-    PackageDocumentsFile,
-    ReleaseRecordsFile,
     ScimConfig,
     TarballFormat,
     TrustedProxyHeader,
-    UpstreamAuthFile,
+    gc::GcFile,
     null_default::deserialize_null_default,
+    oci::OciFile,
     oidc,
+    package_documents::PackageDocumentsFile,
+    release_records::ReleaseRecordsFile,
     storage_config::StorageFile,
+    upstream::{
+        Interval,
+        UpstreamAuthFile,
+    },
 };
 use indexmap::IndexMap;
 use pnpr_registry::Ecosystem;

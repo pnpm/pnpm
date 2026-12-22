@@ -3,25 +3,13 @@ pub(super) use scope::initial_materialization_ids;
 mod frozen;
 mod missing_projects;
 mod scope;
-use scope::{
-    anchored_project_manifests,
-    announce_headless_install,
-    frozen_project_anchor_ids,
-    importer_manifests_by_id,
-    lockfile_specifier_manifests_by_id,
-    present_builds_since,
-    previously_skipped,
-    prior_unbuilt_builds,
-    record_auto_dedupe_baseline,
-    record_fresh_lockfile_verified,
-    settle_frozen_verification,
-};
-
 use super::{
     InstallError,
     build_workspace_packages_map,
-    map_fresh_lockfile_error,
-    map_frozen_lockfile_error,
+    errors::{
+        map_fresh_lockfile_error,
+        map_frozen_lockfile_error,
+    },
     run::InstallView,
 };
 use crate::{
@@ -48,6 +36,15 @@ use pnpm_package_manifest::{
 use pnpm_reporter::Reporter;
 use pnpm_resolving_resolver_base::ResolutionVerifier;
 use pnpm_tarball::MemCache;
+use scope::{
+    importer_manifests_by_id,
+    lockfile_specifier_manifests_by_id,
+    present_builds_since,
+    previously_skipped,
+    prior_unbuilt_builds,
+    record_auto_dedupe_baseline,
+    record_fresh_lockfile_verified,
+};
 use std::{
     collections::{
         BTreeMap,
@@ -173,7 +170,7 @@ pub(super) struct MaterializationLockfiles<'a, 'install> {
     pub(super) current: Option<&'a Lockfile>,
     /// See `LoadedWorkspace::locked_registry_routes`.
     pub(super) locked_registries: Option<&'a std::collections::BTreeMap<String, String>>,
-    pub(super) verification_override: Option<super::LockfileVerificationOverride<'install>>,
+    pub(super) verification_override: Option<crate::LockfileVerificationOverride<'install>>,
     pub(super) verification: super::run::Verification,
 }
 
@@ -259,7 +256,7 @@ impl<'a, 'install> MaterializationInputs<'a, 'install> {
     /// [`crate::selected_materialization_ids`].
     fn hoisted_prior(&self) -> Option<&'a Lockfile> {
         self.lockfiles.current.filter(|_| {
-            self.install.execution.node_linker == super::NodeLinker::Hoisted
+            self.install.execution.node_linker == pnpm_config::NodeLinker::Hoisted
         })
     }
 

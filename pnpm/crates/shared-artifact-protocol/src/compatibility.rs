@@ -7,8 +7,10 @@ use super::{
     LinuxGlibcPlatform,
     MacOsPlatform,
     WindowsPlatform,
-    hex,
-    validate_scalar,
+    validation::{
+        hex,
+        validate_scalar,
+    },
 };
 use sha2::{
     Digest as _,

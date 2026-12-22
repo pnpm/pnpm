@@ -1,7 +1,7 @@
 use super::{
     super::{
         InstallError,
-        project_requires_implicit_gyp_build,
+        modules_state::project_requires_implicit_gyp_build,
     },
     project_lifecycle_extra_env,
 };
@@ -10,12 +10,20 @@ use pnpm_config::{
     NodeLinker,
 };
 use pnpm_executor::{
+    LifecycleScriptError,
     RunPostinstallHooks,
     run_project_lifecycle_stages,
+};
+use pnpm_injected_deps_syncer::{
+    BinLinkSettings,
+    CopyFiles,
+    SyncInjectedDeps,
+    sync_injected_deps,
 };
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
+    project_manifest_path,
 };
 use pnpm_reporter::Reporter;
 use std::{
@@ -27,17 +35,8 @@ use std::{
         Path,
         PathBuf,
     },
+    sync::Mutex,
 };
-
-use pnpm_executor::LifecycleScriptError;
-use pnpm_injected_deps_syncer::{
-    BinLinkSettings,
-    CopyFiles,
-    SyncInjectedDeps,
-    sync_injected_deps,
-};
-use pnpm_package_manifest::project_manifest_path;
-use std::sync::Mutex;
 
 /// Run `stages` for the project at `project_dir`, with the workspace root
 /// as `INIT_CWD` and the project's own bin dir and `NODE_PATH` in scope.

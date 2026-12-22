@@ -67,7 +67,6 @@ use pnpm_python_resolver::{
     Step,
     Target,
     WheelMetadata,
-    candidates_from_page,
     metadata_url,
     validate_url,
 };

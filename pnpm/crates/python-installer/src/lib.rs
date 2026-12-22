@@ -87,15 +87,7 @@ use miette::{
     WrapErr,
     bail,
 };
-use pnpm_pnpr_client::{
-    PYPI_ECOSYSTEM,
-    PnprClient,
-    PypiResolveOptions,
-};
-use pnpm_python_resolver::{
-    Inputs,
-    Lockfile,
-};
+use pnpm_python_resolver::Lockfile;
 use pnpm_reporter::{
     GlobalLog,
     LogEvent,

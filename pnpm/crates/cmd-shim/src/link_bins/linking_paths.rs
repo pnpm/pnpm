@@ -3,7 +3,7 @@ use super::{
     LinkBinsOptions,
     OwnNodePaths,
     PackageBinSource,
-    bin_node_paths,
+    executable::bin_node_paths,
     remove_bin,
     shim_writer::with_extension_appended,
 };

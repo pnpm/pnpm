@@ -4,16 +4,18 @@ use super::{
         FreshnessScope,
         InstallError,
         InstallRunOptions,
-        PrepareModulesStateInputs,
-        PrepareRunMode,
-        PreparedModulesState,
-        check_lockfile_freshness,
+        errors::map_frozen_lockfile_error,
         lockfile_freshness::{
             LockfileFreshnessInputs,
             check_importer_manifests_exist,
+            check_lockfile_freshness,
         },
-        map_frozen_lockfile_error,
         prepare_modules_state,
+        prepare_modules_state::{
+            PrepareModulesStateInputs,
+            PrepareRunMode,
+            PreparedModulesState,
+        },
         verify_lockfile_eagerly,
     },
     manifests::{
@@ -21,11 +23,11 @@ use super::{
         run_root_hooks,
     },
     reject_frozen_with_update_checksums,
-    run_pre_uninstall_hooks,
     settled::{
         Settled,
         SettledProjects,
     },
+    uninstall_hooks::run_pre_uninstall_hooks,
     up_to_date_scripts::finish_prepared,
 };
 use pnpm_config::Config;
@@ -134,7 +136,7 @@ impl Decided {
 }
 pub(super) async fn finish_dispatched_lockfile<Reporter: self::Reporter + 'static>(
     settled: Settled<'_, '_>,
-    lockfile_verification_override: Option<super::super::LockfileVerificationOverride<'_>>,
+    lockfile_verification_override: Option<crate::LockfileVerificationOverride<'_>>,
 ) -> Result<(), InstallError> {
     let Settled {
         install,
@@ -171,7 +173,7 @@ pub(super) async fn finish_dispatched_lockfile<Reporter: self::Reporter + 'stati
 async fn verify_dispatched_lockfile<Reporter: self::Reporter + 'static>(
     settled: Settled<'_, '_>,
     lockfile: &Lockfile,
-    lockfile_verification_override: Option<super::super::LockfileVerificationOverride<'_>>,
+    lockfile_verification_override: Option<crate::LockfileVerificationOverride<'_>>,
 ) -> Result<(), InstallError> {
     if let Some(lockfile_verification_override) = lockfile_verification_override {
         return lockfile_verification_override.await.map_err(map_frozen_lockfile_error);

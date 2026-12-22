@@ -1,18 +1,14 @@
 pub(super) mod processing;
 
-use pnpr_config::PackageDocumentsConfig;
-use serde::de::IgnoredAny;
-use serde_json::value::RawValue;
-
 use super::{
     ABBREVIATED_CONTENT_TYPE,
     AppState,
-    DistView,
     conditional_requests::is_not_modified,
     release_age::{
         PublishTime,
         time_entry,
     },
+    tar_registry::DistView,
 };
 use axum::{
     body::Body,
@@ -24,6 +20,7 @@ use axum::{
     response::Response,
 };
 use indexmap::IndexMap;
+use pnpr_config::PackageDocumentsConfig;
 use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::streaming;
@@ -32,7 +29,11 @@ use pnpr_upstream::{
     abbreviate_packument,
     tarball_basename_for_package,
 };
-use serde_json::Value;
+use serde::de::IgnoredAny;
+use serde_json::{
+    Value,
+    value::RawValue,
+};
 use ssri::Integrity;
 
 /// The version a tarball request resolves to, plus that version's declared

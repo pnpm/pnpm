@@ -1,10 +1,3 @@
-use std::fmt::Write as _;
-
-use sha2::{
-    Digest,
-    Sha256,
-};
-
 use super::{
     Advisory,
     BulkAdvisory,
@@ -32,12 +25,17 @@ use node_semver::{
 };
 use pnpr_error::RegistryError;
 use serde::Deserialize;
+use sha2::{
+    Digest,
+    Sha256,
+};
 use std::{
     borrow::Cow,
     collections::{
         HashMap,
         HashSet,
     },
+    fmt::Write as _,
 };
 
 #[derive(Deserialize)]

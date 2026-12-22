@@ -87,7 +87,7 @@ pub(super) struct PlatformFields {
 /// The installed packages that an install warns about because they don't
 /// support the host. `None` when the selectors matched no project.
 pub(super) fn find_incompatible(
-    state: &crate::State,
+    state: &crate::state::State,
     include: Include,
     lockfile_dir: &Path,
 ) -> miette::Result<Option<Vec<IncompatiblePackage>>> {
@@ -145,7 +145,7 @@ impl Audited for IncompatiblePackage {
 /// the system Node.js, and the `supportedArchitectures`. The pin is read
 /// from the whole lockfile, since a workspace filter can leave the root
 /// project out of the audited importers.
-fn installability_host(state: &crate::State) -> miette::Result<InstallabilityHost> {
+fn installability_host(state: &crate::state::State) -> miette::Result<InstallabilityHost> {
     let config = state.config;
     let mut host =
         InstallabilityHost::detect_with(config.engine_strict, config.node_version.clone());

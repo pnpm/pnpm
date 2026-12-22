@@ -1,35 +1,45 @@
 use super::{
     super::reporter::EventFilter,
-    ActivationBinSets,
-    ArtifactCleanupError,
-    GlobalInstallTarget,
-    GroupActivation,
-    GroupInstall,
-    ReplacedGlobalBinPlan,
-    activate_global_install_with_extra_bin_names,
-    bin_names_of_other_groups,
-    check_virtual_shim_conflicts,
-    cleanup_replaced_global_installs,
-    collect_existing_global_installs,
-    discard_install_dir_on_error,
+    activation::{
+        ActivationBinSets,
+        ArtifactCleanupError,
+        activate_global_install_with_extra_bin_names,
+        get_actual_bin_names,
+        hash_linked_packages,
+    },
+    cleanup::discard_install_dir_on_error,
     emit_global_summary,
-    get_actual_bin_names,
     global_approval_store,
     global_group_config,
-    hash_linked_packages,
-    link_global_bins,
-    missing_file_source_warning,
-    plan_replaced_global_bins,
+    install::{
+        GlobalInstallTarget,
+        GroupActivation,
+        GroupInstall,
+        run_group_install,
+    },
     registries_with_default,
-    replacement_aliases,
-    restore_virtual_shims,
-    run_group_install,
-    should_replace_existing_package,
+    remove::{
+        cleanup_replaced_global_installs,
+        collect_existing_global_installs,
+        snapshot_global_package,
+    },
+    selectors::{
+        replacement_aliases,
+        should_replace_existing_package,
+    },
+    shims::{
+        ReplacedGlobalBinPlan,
+        bin_names_of_other_groups,
+        check_virtual_shim_conflicts,
+        link_global_bins,
+        plan_replaced_global_bins,
+        restore_virtual_shims,
+    },
     skills::{
         links_of_other_groups,
         prepare_skill_link_replacement,
     },
-    snapshot_global_package,
+    update_selectors::missing_file_source_warning,
     warn_global,
 };
 use crate::cli_args::global_bin_lock::acquire_global_bin_lock;
@@ -65,7 +75,6 @@ use std::{
 };
 mod update;
 
-use crate::cli_args::permissions::prompt_approve_install_permissions;
 use pnpm_modules_yaml::{
     Host as ModulesHost,
     read_modules_manifest,

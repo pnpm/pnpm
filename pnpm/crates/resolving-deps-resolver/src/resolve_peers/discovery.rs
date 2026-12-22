@@ -11,10 +11,7 @@ use crate::{
     resolve_peers::{
         HoistMissingScope,
         ResolvePeersOptions,
-        cache::{
-            PeerProviderChildren,
-            PeersCacheItem,
-        },
+        cache::PeerProviderChildren,
         context::{
             ChainSuffixMemo,
             CurrentProviderSource,

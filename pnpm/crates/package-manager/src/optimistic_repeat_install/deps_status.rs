@@ -12,7 +12,7 @@ use super::{
         decide,
     },
     relocation::relocated_state,
-    wanted_lockfile_file_has_content,
+    settle::wanted_lockfile_file_has_content,
 };
 use crate::install_state::{
     InstallInputs,

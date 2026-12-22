@@ -1,4 +1,11 @@
+use dashmap::{
+    DashMap,
+    DashSet,
+};
+use jiff::Timestamp;
+use pnpm_registry::Package;
 use std::sync::{
+    Arc,
     Mutex,
     PoisonError,
     atomic::{
@@ -8,14 +15,6 @@ use std::sync::{
         Ordering,
     },
 };
-
-use dashmap::{
-    DashMap,
-    DashSet,
-};
-use jiff::Timestamp;
-use pnpm_registry::Package;
-use std::sync::Arc;
 use tokio::sync::Semaphore;
 
 /// A cached packument together with its source.

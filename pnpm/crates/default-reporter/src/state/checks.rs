@@ -20,12 +20,14 @@ pub(super) use scripts::{
 };
 
 use super::{
-    BlockPlacement,
-    BlockSlot,
     Output,
     ReporterState,
     engine_ranges::merge_ranges,
-    is_strictly_newer,
+    frame::{
+        BlockPlacement,
+        BlockSlot,
+    },
+    update_check::is_strictly_newer,
 };
 use crate::MaxLogLevel;
 use pnpm_reporter::{

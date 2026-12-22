@@ -6,8 +6,8 @@ use crate::{
     Config,
     ExplicitPaths,
     WorkspaceSettings,
+    auth_sources::note_declared_registries,
     collect_explicit_settings,
-    note_declared_registries,
 };
 
 /// The settings `globalPackagesConfig` names that a global group install does not

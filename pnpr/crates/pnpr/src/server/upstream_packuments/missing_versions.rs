@@ -17,7 +17,7 @@ use super::{
     coalesce_upstream_packument_keyed,
     fetch_and_cache_upstream_packument,
     fetch_coalesced_upstream_packument,
-    read_unpurged_upstream_document,
+    purge::read_unpurged_upstream_document,
     upstream_cache_namespace,
 };
 use std::{

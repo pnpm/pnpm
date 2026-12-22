@@ -1,29 +1,25 @@
-use std::collections::{
-    BTreeMap,
-    BTreeSet,
-};
-
-use pnpm_package_manifest::{
-    PackageBin,
-    ScriptRuntime,
-    manifest_declares_bins,
-    normalize_bundled_manifest,
-    parse_shebang_from_bytes,
-    requires_build_from_files,
-    resolve_package_bins_with,
-};
-
 use super::{
     HashMap,
     TarballError,
 };
 use pnpm_package_manifest::{
     BuildTriggers,
+    PackageBin,
+    ScriptRuntime,
+    manifest_declares_bins,
+    normalize_bundled_manifest,
     parse_manifest_bytes,
+    parse_shebang_from_bytes,
+    requires_build_from_files,
+    resolve_package_bins_with,
 };
 use pnpm_store_dir::{
     PackageFilesIndex,
     StoreDir,
+};
+use std::collections::{
+    BTreeMap,
+    BTreeSet,
 };
 
 /// Reads a TAR entry that must fit in memory, rejecting oversized payloads

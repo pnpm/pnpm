@@ -1,8 +1,8 @@
 use super::{
     PnprLink,
-    PnprSession,
+    pnpr_resolution::PnprSession,
 };
-use crate::State;
+use crate::state::State;
 use pnpm_lockfile::Lockfile;
 use pnpm_lockfile_verification::{
     ExoticSubdepsPolicy,

@@ -2,7 +2,7 @@ use super::{
     CargoLockfilePolicy,
     CargoWorkspaceMetadata,
     WORKSPACE_INSTALL_CONCURRENCY,
-    fetch_sparse_index,
+    sparse_registry::fetch_sparse_index,
 };
 use crate::{
     cargo_deps::git::{

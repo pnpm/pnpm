@@ -7,7 +7,7 @@ use super::{
     UserCreation,
     UserRemoval,
     hash_bcrypt,
-    retry_database_conflicts,
+    schema::retry_database_conflicts,
     token_timestamp_to_sql,
     unix_millis,
     validate_username,

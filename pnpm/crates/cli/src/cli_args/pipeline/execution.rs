@@ -1,14 +1,14 @@
 use super::{
-    CacheDisposition,
     ExecutionStatus,
     PipelineInvocation,
     RunContext,
-    RunReport,
     Status,
-    TaskCachePlan,
+    cache::CacheDisposition,
     cache_tiers::CacheTiers,
     capture,
     cargo_cache,
+    report::RunReport,
+    reporting::TaskCachePlan,
     run_stages,
 };
 use crate::cli_args::{

@@ -9,10 +9,12 @@ use super::{
     PackageDiff,
     ReporterState,
     SUMMARY_ORDER,
-    diff_key,
-    manifest_dep_versions,
-    normalized_prefix,
-    remove_optional_from_prod,
+    manifest_diff::{
+        diff_key,
+        manifest_dep_versions,
+        remove_optional_from_prod,
+    },
+    paths::normalized_prefix,
     summary::{
         Change,
         bucket_changes,

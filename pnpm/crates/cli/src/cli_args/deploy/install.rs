@@ -1,18 +1,20 @@
 use super::{
     DeployArgs,
-    DeployWorkspaceSettings,
-    NamedProjectRoot,
-    approve_legacy_workspace_project_builds,
-    deployed_workspace_project_dirs,
-    deployed_workspace_projects,
     legacy_source::LegacyDeploySource,
+    lockfile::deployed_workspace_projects,
+    workspace_manifest::DeployWorkspaceSettings,
+    workspace_project_builds::{
+        NamedProjectRoot,
+        approve_legacy_workspace_project_builds,
+        deployed_workspace_project_dirs,
+    },
 };
 use crate::{
-    State,
     cli_args::install::{
         NodeLinkerArg,
         resolve_bool_override,
     },
+    state::State,
 };
 use miette::Context;
 use pnpm_config::{

@@ -1,20 +1,12 @@
 //! `pnpm sbom`: generate a Software Bill of Materials.
 
 use crate::{
-    State,
     cli_args::{
         install::resolve_bool_override,
         lockfile_layout::lockfile_layout,
-        pipelines::project_names,
-        recursive::{
-            AutoExcludeRoot,
-            discover_workspace_projects,
-            print_no_projects_matched,
-            select_recursive_projects,
-            selected_workspace_importer_ids,
-            selectors_narrow_the_run,
-        },
+        recursive::selectors_narrow_the_run,
     },
+    state::State,
 };
 use clap::{
     Args,
@@ -25,93 +17,27 @@ use cyclonedx::{
     CycloneDxOpts,
     serialize_cyclonedx,
 };
-use installed_layouts::{
-    DedicatedLayouts,
-    Install,
-    InstalledLayouts,
-};
-use license::classify_license;
-use manifest_reads::ManifestReads;
+use installed_layouts::InstalledLayouts;
 use metadata::{
-    SanitizedRegistries,
-    base64_to_hex,
-    build_purl,
-    build_purl_with_encoded_registry,
-    extract_bugs_url,
-    extract_description,
-    extract_repository,
-    generate_uuid_v4,
-    integrity_string,
-    normalize_link_path,
-    peer_names_from_manifest,
-    platform_incompatible_optional,
     sanitize_package_name,
     sanitize_path_segment,
 };
 use miette::WrapErr;
-use pnpm_config::Config;
-use pnpm_deps_restorer::VirtualStoreLayout;
-use pnpm_lockfile::{
-    LazyLockfile,
-    Lockfile,
-    LockfileResolution,
-    PackageKey,
-    PackageMetadata,
-    PeerSatisfactionEdges,
-    PkgName,
-    PkgNameVerPeer,
-    RegistryContext,
-    RegistryServerType,
-    SnapshotEntry,
-    TarballUrlOptions,
-    npm_tarball_url,
-    registry_server_type,
-    revision_registry_tarball_url,
-};
-use pnpm_package_is_installable::{
-    InstallabilityOptions,
-    WantedPlatformRef,
-    platform_is_supported_with_inference,
-};
+use pnpm_lockfile::Lockfile;
 use pnpm_package_manager::{
     importer_root_dir,
     validate_importer_id,
 };
-use pnpm_package_manifest::{
-    extract_author,
-    extract_homepage,
-    extract_license,
-    safe_read_package_json_from_dir,
-    safe_read_project_manifest_from_dir,
-};
-use pnpm_resolving_git_resolver::{
-    HostedGit,
-    HostedOpts,
-};
 use spdx::serialize_spdx;
 use std::{
-    collections::{
-        HashMap,
-        HashSet,
-        hash_map::Entry,
-    },
-    fmt::Display,
-    hash::Hash,
+    collections::HashSet,
     path::{
         Path,
         PathBuf,
     },
 };
-use walk::{
-    ImporterComponents,
-    TransitiveEdges,
-    WalkContext,
-    WalkStores,
-    walk_importer_components,
-};
 use workspace::{
     merged_dedicated_lockfile_state,
-    required_sbom_lockfile,
     select_importer_ids,
     sorted_importer_ids,
 };
@@ -197,6 +123,18 @@ pub struct SbomDependencyArgs {
     pub exclude_peers: bool,
 }
 
+use license::classify_license;
+use metadata::{
+    SanitizedRegistries,
+    base64_to_hex,
+    build_purl,
+    build_purl_with_encoded_registry,
+    extract_repository,
+    integrity_string,
+    normalize_link_path,
+    peer_names_from_manifest,
+    platform_incompatible_optional,
+};
 use pnpm_modules_yaml::IncludedDependencies as IncludeFilter;
 
 impl SbomArgs {

@@ -2,9 +2,9 @@ use super::{
     AssembleContext,
     BumpState,
     DependencyUpdate,
-    PlanIntents,
     PlannedRelease,
     ReleaseCause,
+    indices::PlanIntents,
 };
 use crate::{
     error::VersioningError,

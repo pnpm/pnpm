@@ -1,13 +1,17 @@
 use super::{
-    Action,
     AppState,
-    HostedGate,
-    RegistrySource,
-    authorize,
-    default_registry_target,
-    hosted_gate,
-    resolve_ecosystem_source,
-    resolve_registry_source,
+    authentication::{
+        Action,
+        authorize,
+    },
+    package_reads::{
+        HostedGate,
+        RegistrySource,
+        default_registry_target,
+        hosted_gate,
+        resolve_ecosystem_source,
+        resolve_registry_source,
+    },
 };
 use axum::{
     body::Body,

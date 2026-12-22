@@ -2,7 +2,6 @@
 
 use super::{
     Expected,
-    Freshness,
     PackageKey,
     adapter::{
         Connection,
@@ -26,6 +25,7 @@ use super::{
         TIME,
     },
     to_column,
+    transactions::Freshness,
 };
 use crate::{
     Storage,

@@ -1,8 +1,8 @@
 use super::{
-    DirectSeeds,
-    HoistSettings,
     ImporterHoistState,
-    LockedPeers,
+    direct_seeds::DirectSeeds,
+    locked_peers::LockedPeers,
+    options::HoistSettings,
 };
 use crate::{
     DirectDep,

@@ -1,7 +1,9 @@
 use super::{
     ConfigOverrides,
-    setting_value,
-    verify_deps_env_is_set,
+    tokens::{
+        setting_value,
+        verify_deps_env_is_set,
+    },
 };
 use pnpm_config::{
     Config,

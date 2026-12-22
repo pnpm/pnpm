@@ -5,8 +5,8 @@ use super::{
     IssuesByProjects,
     MissingPeerIssue,
     PeerIssues,
-    intersect_multiple_ranges,
-    satisfies,
+    ranges::intersect_multiple_ranges,
+    snapshot::satisfies,
 };
 use pnpm_config::PeerDependencyRules;
 use pnpm_resolving_parse_wanted_dependency::parse_wanted_dependency;

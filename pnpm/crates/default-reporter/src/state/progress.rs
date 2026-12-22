@@ -1,13 +1,15 @@
 use super::{
     BigTarball,
-    BlockPlacement,
-    BlockSlot,
     DownloadState,
-    Frame,
     InstallProgress,
     ProgressOptions,
     RenderingContext,
     ReporterState,
+    frame::{
+        BlockPlacement,
+        BlockSlot,
+        Frame,
+    },
 };
 use crate::format::{
     normalize,
@@ -24,7 +26,6 @@ use pnpm_reporter::{
     Stage,
     StatsMessage,
 };
-
 use std::fmt::Write as _;
 
 mod stats_counts;

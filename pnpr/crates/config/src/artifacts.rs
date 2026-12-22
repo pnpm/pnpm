@@ -3,10 +3,12 @@
 
 use super::{
     AccessSpec,
-    ArtifactQuotaFile,
     ByteSize,
-    StorageAccessFile,
-    validate_artifact_owner_name,
+    config_file::{
+        ArtifactQuotaFile,
+        StorageAccessFile,
+    },
+    registry_graph::validate_artifact_owner_name,
 };
 use crate::byte_size::parse_positive_byte_size;
 use indexmap::IndexMap;

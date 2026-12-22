@@ -98,7 +98,9 @@ impl OidcState {
     /// answers that session's write challenge. Storing the sign-in's session
     /// must not end `session` to make room.
     pub fn create_renewal_web_login(&self, session: &str) -> Result<WebLoginTokens> {
-        self.create_pending_web_login(Some(super::super::sha256_hex(session.as_bytes())))
+        self.create_pending_web_login(Some(super::super::token_store::sha256_hex(
+            session.as_bytes(),
+        )))
     }
 
     #[expect(
@@ -115,11 +117,11 @@ impl OidcState {
         if logins.entries.len() >= MAX_ENTRIES {
             return Err(unavailable());
         }
-        let code_hash = super::super::sha256_hex(letters.as_bytes());
+        let code_hash = super::super::token_store::sha256_hex(letters.as_bytes());
         if logins.code_to_login.contains_key(&code_hash) {
             return Err(unavailable());
         }
-        let poll_hash = super::super::sha256_hex(poll_token.as_bytes());
+        let poll_hash = super::super::token_store::sha256_hex(poll_token.as_bytes());
         logins.entries.insert(
             login_id.clone(),
             WebLoginEntry {
@@ -145,7 +147,7 @@ impl OidcState {
         let now = Timestamp::now().as_second();
         let logins = self.browser.web_logins.lock().expect("OIDC web login mutex poisoned");
         logins.code_to_login
-            .get(&super::super::sha256_hex(letters.as_bytes()))
+            .get(&super::super::token_store::sha256_hex(letters.as_bytes()))
             .and_then(|login_id| logins.entries.get(login_id))
             .is_some_and(|entry| {
                 entry.expires > now && matches!(entry.state, WebLoginState::Pending)
@@ -159,7 +161,9 @@ impl OidcState {
         let letters = normalize_user_code(user_code)?;
         let now = Timestamp::now().as_second();
         let mut logins = self.browser.web_logins.lock().expect("OIDC web login mutex poisoned");
-        let login_id = logins.code_to_login.remove(&super::super::sha256_hex(letters.as_bytes()))?;
+        let login_id = logins.code_to_login.remove(&super::super::token_store::sha256_hex(
+            letters.as_bytes(),
+        ))?;
         let entry = logins.entries.get_mut(&login_id)?;
         if entry.expires <= now || !matches!(entry.state, WebLoginState::Pending) {
             return None;
@@ -200,7 +204,7 @@ impl OidcState {
     /// Polls a web login session using the poll token. Consumes the session when ready.
     pub fn poll_web_login(&self, poll_token: &str) -> WebLoginPoll {
         let now = Timestamp::now().as_second();
-        let poll_hash = super::super::sha256_hex(poll_token.as_bytes());
+        let poll_hash = super::super::token_store::sha256_hex(poll_token.as_bytes());
         let mut logins = self.browser.web_logins.lock().expect("OIDC web login mutex poisoned");
         let Some(login_id) = logins.poll_to_login.get(&poll_hash).cloned() else {
             return WebLoginPoll::NotFound;

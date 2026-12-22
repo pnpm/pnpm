@@ -51,14 +51,10 @@ use pnpr_storage::{
 };
 use serde_json::Value;
 use ssri::Integrity;
-use std::{
-    collections::{
-        BTreeMap,
-        HashSet,
-    },
-    sync::Arc,
+use std::collections::{
+    BTreeMap,
+    HashSet,
 };
-use tokio::sync::Semaphore;
 
 mod preparation;
 mod slot_writes;

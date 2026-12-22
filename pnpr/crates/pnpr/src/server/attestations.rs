@@ -1,3 +1,32 @@
+use super::{
+    AppState,
+    TargetRegistry,
+    authentication::{
+        Action,
+        AuthedCaller,
+        authorize,
+    },
+    ecosystem::{
+        addressed_registry,
+        upstream_sources,
+    },
+    not_found,
+    osv_filtering::ensure_osv_allowed,
+    package_reads::{
+        RegistrySource,
+        hosted_read_namespace,
+        resolve_registry_source,
+    },
+    private_no_cache,
+    release_age::{
+        PublishTime,
+        ensure_upstream_version_allowed,
+    },
+    request_access::{
+        authorized_upstream,
+        upstream_cache_namespace,
+    },
+};
 use axum::{
     extract::{
         Path,
@@ -12,9 +41,6 @@ use axum::{
         Response,
     },
 };
-use serde::Deserialize;
-use serde_json::json;
-
 use pnpr_error::RegistryError;
 use pnpr_package_name::{
     CanonicalPackageName,
@@ -24,26 +50,8 @@ use pnpr_package_name::{
 use pnpr_policy::Identity;
 use pnpr_storage::publish::extract_predicate_type;
 use pnpr_upstream::FetchOutcome;
-
-use super::{
-    Action,
-    AppState,
-    AuthedCaller,
-    PublishTime,
-    RegistrySource,
-    TargetRegistry,
-    addressed_registry,
-    authorize,
-    authorized_upstream,
-    ecosystem::upstream_sources,
-    ensure_osv_allowed,
-    ensure_upstream_version_allowed,
-    hosted_read_namespace,
-    not_found,
-    private_no_cache,
-    resolve_registry_source,
-    upstream_cache_namespace,
-};
+use serde::Deserialize;
+use serde_json::json;
 
 #[derive(Deserialize)]
 pub(super) struct AttestationsPath {

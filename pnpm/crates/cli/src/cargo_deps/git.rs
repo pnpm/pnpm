@@ -9,8 +9,10 @@
 
 use super::{
     CreatedSlots,
-    add_cargo_checksum,
-    slot_is_complete,
+    materialize::{
+        add_cargo_checksum,
+        slot_is_complete,
+    },
 };
 use cargo_lock::package::GitReference;
 use futures_util::{

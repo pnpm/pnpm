@@ -1,7 +1,7 @@
 use super::super::{
     InstallError,
     StateInvalidation,
-    refuse_drifted_modules_dir,
+    modules_state::refuse_drifted_modules_dir,
 };
 use pnpm_config::{
     Config,

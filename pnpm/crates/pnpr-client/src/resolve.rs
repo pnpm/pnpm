@@ -13,8 +13,10 @@ use super::{
     ResolveProjectsOptions,
     ResolvedPackage,
     Stats,
-    WireViolation,
-    build_verify_error,
+    ecosystems::{
+        WireViolation,
+        build_verify_error,
+    },
     lockfile_format::{
         PNPM_LOCK_V9,
         expect_lockfile_format,
@@ -465,7 +467,7 @@ impl PnprClient {
             .await?
             .json(&resolve_request_body(&opts));
         let response = post.send().await?;
-        let response = super::check_status(response, "/-/pnpr/v0/resolve").await?;
+        let response = super::error::check_status(response, "/-/pnpr/v0/resolve").await?;
 
         let outcome = read_ndjson_frames(response, RESOLVE_NDJSON_LIMITS, |line| {
             handle_resolve_frame(parse_frame(line)?, &mut on_package, &permitted_importers, &opts)

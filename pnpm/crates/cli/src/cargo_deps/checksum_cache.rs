@@ -1,4 +1,4 @@
-use super::add_cargo_checksum;
+use super::materialize::add_cargo_checksum;
 use miette::Result;
 use pnpm_deps_restorer::CARGO_CHECKSUM_FILE;
 use pnpm_store_dir::{

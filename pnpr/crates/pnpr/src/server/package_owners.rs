@@ -7,21 +7,25 @@
 //! neither protocol defines one.
 
 use super::{
-    Action,
     AppState,
-    AuthedCaller,
-    Ownership,
-    RegistrySource,
     TargetRegistry,
-    authorize_with_ownership,
+    authentication::{
+        Action,
+        AuthedCaller,
+        Ownership,
+        authorize_with_ownership,
+    },
     documents::{
         HostedDocument,
         read_hosted_document,
     },
     ecosystem::addressed_registry,
+    package_reads::{
+        RegistrySource,
+        resolve_ecosystem_source,
+    },
     private_no_cache,
-    require_caller,
-    resolve_ecosystem_source,
+    request_access::require_caller,
     resolve_write_target_for,
 };
 use axum::{

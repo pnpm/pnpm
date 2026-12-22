@@ -9,9 +9,9 @@ use super::{
     PackageBinSource,
     ShimTargetCache,
     collect_packages_in_modules_dir,
+    conflicts::pick_winner,
     discovery::read_package,
     link_chosen_bins,
-    pick_winner,
 };
 use crate::{
     bin_resolver::{

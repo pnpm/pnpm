@@ -1,17 +1,19 @@
 use super::{
-    ChildrenOwnerEntry,
     FirstWalkMissing,
     OwnerMissingRecord,
     RunVersionsCache,
     WorkspaceTreeCtx,
-    collect_newly_visited,
-    fold_version,
-    fold_visited_versions,
+    children_ownership::ChildrenOwnerEntry,
     lock_recoverable,
+    reachable_nodes::{
+        collect_newly_visited,
+        fold_version,
+        fold_visited_versions,
+        walk_reachable_children,
+        walk_reachable_nodes,
+    },
     take_locked,
     take_write_locked,
-    walk_reachable_children,
-    walk_reachable_nodes,
 };
 use crate::{
     resolve_peers::MissingNames,
@@ -386,7 +388,7 @@ impl super::WorkspacePreferredVersions {
     }
 }
 
-fn owned_missing_names(names: &MissingNames<'_>) -> super::HashSet<String> {
+fn owned_missing_names(names: &MissingNames<'_>) -> rustc_hash::FxHashSet<String> {
     names
         .iter()
         .map(str::to_owned)

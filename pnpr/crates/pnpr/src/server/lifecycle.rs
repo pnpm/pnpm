@@ -8,27 +8,20 @@ use self::{
         sweep_abandoned_uploads,
     },
 };
-use std::{
-    future::IntoFuture,
-    net::SocketAddr,
-};
-use tokio::net::TcpListener;
-
-use axum::Router;
-use futures_util::FutureExt as _;
-
 use super::{
     AppState,
-    NodelayTcpListener,
     PeerAddr,
-    metrics_listener_router,
+    health::shutdown_signal,
     registry_graph::{
         Credentials,
         FileReferences,
     },
-    shutdown_signal,
+    routing::metrics_listener_router,
     state_and_router,
+    tcp_listener::NodelayTcpListener,
 };
+use axum::Router;
+use futures_util::FutureExt as _;
 use pnpr_auth::AuthState;
 use pnpr_config::{
     Config,
@@ -37,7 +30,12 @@ use pnpr_config::{
 };
 use pnpr_registry::Ecosystem;
 use pnpr_storage::Storage;
-use std::sync::Arc;
+use std::{
+    future::IntoFuture,
+    net::SocketAddr,
+    sync::Arc,
+};
+use tokio::net::TcpListener;
 
 /// Load the OSV index only for surfaces that consult it. An artifacts-only
 /// tier skips the database because artifact requests do not use OSV data.
@@ -104,7 +102,7 @@ async fn sweep_abandoned_archive_temps(config: &Config) -> pnpr_error::Result<()
 
 /// Sweep abandoned archive staging files periodically, in the hosted
 /// namespaces of the graph the server serves at each pass.
-fn spawn_periodic_archive_temp_sweep(inner: &Arc<super::AppInner>) {
+fn spawn_periodic_archive_temp_sweep(inner: &Arc<super::state::AppInner>) {
     let max_age = crate::cache_maintenance::archive_staging_max_age(&inner.config);
     let period =
         max_age.clamp(std::time::Duration::from_secs(30), std::time::Duration::from_mins(5));
@@ -123,7 +121,7 @@ fn spawn_periodic_archive_temp_sweep(inner: &Arc<super::AppInner>) {
 }
 
 /// One periodic pass of [`spawn_periodic_archive_temp_sweep`].
-async fn sweep_current_archive_temps(inner: &super::AppInner) -> pnpr_error::Result<()> {
+async fn sweep_current_archive_temps(inner: &super::state::AppInner) -> pnpr_error::Result<()> {
     let routing = inner.current_routing();
     let namespaces = hosted_archive_namespaces(&routing);
     let bases = pnpr_storage::archive_temp_bases(&inner.config.storage, &namespaces);
@@ -311,7 +309,7 @@ pub async fn serve(config: Config) -> pnpr_error::Result<()> {
 /// cache pass protects. `inner.config.routing` holds none of it. `None` while
 /// the server cannot serve its stored graph.
 fn current_routing_of(
-    inner: &Arc<super::AppInner>,
+    inner: &Arc<super::state::AppInner>,
 ) -> impl Fn() -> Option<RoutingConfig> + Send + 'static {
     let inner = Arc::clone(inner);
     move || {

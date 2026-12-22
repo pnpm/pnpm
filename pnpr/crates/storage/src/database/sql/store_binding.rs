@@ -2,8 +2,8 @@
 
 use super::{
     Connection,
-    Freshness,
     SqlDatabase,
+    transactions::Freshness,
 };
 use pnpr_error::{
     RegistryError,

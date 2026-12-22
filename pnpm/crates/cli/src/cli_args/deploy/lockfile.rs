@@ -1,32 +1,35 @@
 mod relocate;
 mod snapshots;
 
-use snapshots::{
-    DeploySnapshots,
-    convert_deploy_snapshots,
-};
-
 use super::{
     DeployError,
-    DeployWorkspaceSettings,
     ProjectInfo,
-    ProjectPathKey,
-    ResolveBases,
     SelectedProject,
-    bind_singleton_peers,
-    convert_package_key,
-    convert_package_metadata,
-    convert_resolved_dependency_spec,
-    create_file_url_key,
-    deploy_peer_edges,
-    deploy_workspace_settings,
-    is_ancestor_path,
-    omit_peers_of_excluded_dependencies,
-    prune_deploy_lockfile_graph,
-    relative_path,
-    same_path,
+    path_compare::{
+        ProjectPathKey,
+        is_ancestor_path,
+        same_path,
+    },
+    peers::{
+        bind_singleton_peers,
+        deploy_peer_edges,
+        omit_peers_of_excluded_dependencies,
+        prune_deploy_lockfile_graph,
+    },
+    resolution::{
+        ResolveBases,
+        convert_package_key,
+        convert_package_metadata,
+        convert_resolved_dependency_spec,
+        create_file_url_key,
+    },
+    target::relative_path,
+    workspace_manifest::{
+        DeployWorkspaceSettings,
+        deploy_workspace_settings,
+    },
 };
-use crate::State;
+use crate::state::State;
 use miette::Context;
 use pnpm_config::Config;
 use pnpm_fs::lexical_normalize;
@@ -50,6 +53,10 @@ use pnpm_workspace::Project;
 use serde_json::{
     Map,
     Value,
+};
+use snapshots::{
+    DeploySnapshots,
+    convert_deploy_snapshots,
 };
 use std::{
     collections::{
@@ -221,7 +228,7 @@ fn converted_deploy_lockfile(
     packages: HashMap<PackageKey, PackageMetadata>,
     converted: DeploySnapshots,
     dependency_groups: &[DependencyGroup],
-    peer_edges: &super::PeerSatisfactionEdges,
+    peer_edges: &pnpm_lockfile::PeerSatisfactionEdges,
 ) -> miette::Result<Lockfile> {
     let mut deploy_lockfile = lockfile.clone();
     deploy_lockfile.catalogs = None;

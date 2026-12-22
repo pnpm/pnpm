@@ -2,9 +2,9 @@ pub(crate) mod admission;
 
 use super::{
     super::{
-        ReleaseAgeFilter,
-        describe_tars,
-        filter_osv_vulnerable_versions,
+        osv_filtering::filter_osv_vulnerable_versions,
+        release_age::ReleaseAgeFilter,
+        tar_registry::describe_tars,
     },
     AppState,
     CanonicalPackageName,
@@ -37,8 +37,10 @@ use admission::Admissions;
 use contexts::TarContexts;
 use workers::Workers;
 
-type RenderFlight =
-    super::super::Singleflight<CacheKey, Result<Arc<RenderedPackument>, Arc<RegistryError>>>;
+type RenderFlight = super::super::singleflight::Singleflight<
+    CacheKey,
+    Result<Arc<RenderedPackument>, Arc<RegistryError>>,
+>;
 
 pub(crate) struct PackumentProcessing {
     pub(crate) workers: Workers,

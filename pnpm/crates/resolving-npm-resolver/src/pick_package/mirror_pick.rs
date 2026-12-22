@@ -4,17 +4,19 @@ use super::{
     PickPackageError,
     PickPackageOptions,
     PickPackageResult,
-    PickState,
-    get_file_mtime,
-    pick_from_meta,
-    pick_from_meta_fast,
-    pick_from_meta_offline,
+    mirror_persistence::get_file_mtime,
     route::{
         MirrorFastPathPlan,
         RouteInputs,
         RouteRequest,
         headers_allow_unvalidated_mirror,
         unvalidated_mirror_is_fresh,
+    },
+    state::PickState,
+    version_pick::{
+        pick_from_meta,
+        pick_from_meta_fast,
+        pick_from_meta_offline,
     },
 };
 use crate::{

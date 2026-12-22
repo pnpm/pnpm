@@ -1,7 +1,7 @@
 use super::{
     PackError,
     PackScripts,
-    realpath_missing,
+    output::realpath_missing,
 };
 use pnpm_executor::{
     RunPostinstallHooks,

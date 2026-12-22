@@ -1,16 +1,19 @@
 use super::{
     Arc,
     BodyProgress,
-    BodyVerification,
-    BufferBody,
-    Buffered,
     BufferedArchive,
     IgnoreEntryFilter,
     NetworkError,
     Path,
     TarballError,
-    buffer_body,
-    extract_body_while_downloading,
+    body::{
+        BodyVerification,
+        BufferBody,
+        Buffered,
+        buffer_body,
+        extract_body_while_downloading,
+        streams_while_downloading,
+    },
     extract_local_tarball_buffer_with_sha1,
     extract_tarball_buffer,
     extract_tarball_buffer_with_permit,
@@ -19,7 +22,6 @@ use super::{
     post_download_semaphore,
     read_local_tarball_buffer,
     streaming_extract_semaphore,
-    streams_while_downloading,
 };
 use crate::{
     TarLimits,

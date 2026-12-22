@@ -43,13 +43,9 @@ use std::{
     sync::Arc,
 };
 
-use futures_util::{
-    StreamExt,
-    stream::FuturesUnordered,
-};
+use futures_util::StreamExt;
 use pnpm_lockfile::{
     Lockfile,
-    LockfileResolution,
     PkgName,
 };
 use pnpm_reporter::{
@@ -59,11 +55,8 @@ use pnpm_reporter::{
 };
 use pnpm_resolving_resolver_base::{
     ResolutionPolicyViolation,
-    ResolutionVerification,
     ResolutionVerifier,
-    VerifyCtx,
 };
-use tokio::sync::Semaphore;
 
 use crate::{
     cache::{
@@ -76,10 +69,7 @@ use crate::{
         try_lockfile_verification_cache_by_hash,
         try_lockfile_verification_cache_with_stat,
     },
-    errors::{
-        RenderedViolation,
-        VerifyError,
-    },
+    errors::VerifyError,
     hash_lockfile,
 };
 

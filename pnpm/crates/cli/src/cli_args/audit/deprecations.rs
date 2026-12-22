@@ -15,8 +15,8 @@ use super::{
     walk_reachable,
 };
 use crate::{
-    State,
     cli_args::sanitize::sanitize_inline,
+    state::State,
 };
 use futures_util::{
     StreamExt,

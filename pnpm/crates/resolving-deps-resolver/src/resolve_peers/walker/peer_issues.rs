@@ -1,8 +1,8 @@
 use super::{
     MissingPeerInfo,
-    NodePeersContext,
     PeerWalkMode,
     Walker,
+    walk_context::NodePeersContext,
 };
 use crate::{
     dependencies_graph::{
@@ -11,6 +11,11 @@ use crate::{
         PeerDependencyIssue,
     },
     node_id::NodeId,
+    peer_provider::{
+        PeerScope,
+        ProviderPick,
+        provider_for,
+    },
     resolve_peers::context::{
         ComparablePeerRange,
         ParentPkgInfo,
@@ -30,12 +35,6 @@ use pnpm_deps_path::{
 };
 use rustc_hash::FxHashMap as HashMap;
 use std::sync::Arc;
-
-use crate::peer_provider::{
-    PeerScope,
-    ProviderPick,
-    provider_for,
-};
 
 impl Walker<'_> {
     /// `true` when a missing-peer issue for `peer_name` under the
@@ -136,11 +135,11 @@ impl Walker<'_> {
     /// peer hoist, a [`super::ParentRef::hoisted_provider`] binds an
     /// optional peer only inside the peer's range.
     fn inherited_provider<'refs>(
-        parent_refs: &'refs super::ParentRefs,
+        parent_refs: &'refs crate::resolve_peers::context::ParentRefs,
         peer_name: &str,
         peer_dep: &PeerDep,
         comparable_range: &ComparablePeerRange,
-    ) -> Option<&'refs super::ParentRef> {
+    ) -> Option<&'refs crate::resolve_peers::context::ParentRef> {
         let parent = parent_refs.get(peer_name)?;
         let is_hoisted_outside_optional_range = parent.hoisted_provider
             && peer_dep.optional
@@ -161,7 +160,7 @@ impl Walker<'_> {
         &mut self,
         peer_name: &str,
         comparable_range: &ComparablePeerRange,
-        parent: &super::ParentRef,
+        parent: &crate::resolve_peers::context::ParentRef,
         optional: bool,
         chain: &SharedChain<Arc<str>>,
     ) {

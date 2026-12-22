@@ -1,22 +1,26 @@
 use super::{
     DepType,
-    ImporterComponents,
-    InstalledLayouts,
-    SanitizedRegistries,
     SbomComponentType,
     SbomResult,
-    TransitiveEdges,
-    WalkContext,
-    WalkStores,
-    build_purl,
     confined_importer_dir,
-    extract_bugs_url,
-    extract_description,
-    extract_repository,
-    required_sbom_lockfile,
-    walk_importer_components,
+    installed_layouts::InstalledLayouts,
+    metadata::{
+        SanitizedRegistries,
+        build_purl,
+        extract_bugs_url,
+        extract_description,
+        extract_repository,
+    },
+    walk::{
+        ImporterComponents,
+        TransitiveEdges,
+        WalkContext,
+        WalkStores,
+        walk_importer_components,
+    },
+    workspace::required_sbom_lockfile,
 };
-use crate::State;
+use crate::state::State;
 use pnpm_lockfile::{
     Lockfile,
     PackageKey,

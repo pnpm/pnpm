@@ -4,7 +4,6 @@ use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_lockfile::{
     Lockfile,
-    PackageKey,
     PkgName,
 };
 use pnpm_testing_utils_registry::{

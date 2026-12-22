@@ -6,9 +6,11 @@ use super::{
     SharedArtifactStore,
     SlotClaim,
     UNIVERSAL_SCOPE,
-    is_variant_file,
-    object_name,
-    scope_marker_path,
+    artifact_identity::{
+        is_variant_file,
+        object_name,
+        scope_marker_path,
+    },
 };
 use futures_util::StreamExt as _;
 use pnpm_shared_artifact_protocol::{

@@ -4,7 +4,7 @@ use super::{
         ProjectMutation,
         project_requires_lifecycle_scripts,
     },
-    ProjectScriptRunner,
+    project_script_runner::ProjectScriptRunner,
 };
 use pnpm_config::{
     Config,

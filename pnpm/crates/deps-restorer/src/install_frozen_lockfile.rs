@@ -48,24 +48,16 @@ mod materialization;
 
 use crate::{
     AllowBuildPolicy,
-    BuildModules,
-    BuildModulesError,
     CreateVirtualStoreError,
     CreateVirtualStoreOutput,
     HoistedDepGraphError,
     LinkHoistedModulesError,
-    LinkHoistedModulesOpts,
     LinkRootComponentMembersError,
     LinkVirtualStoreBinsError,
-    LockfileToHoistedDepGraphOptions,
     SkippedSnapshots,
     SymlinkDirectDependenciesError,
     SymlinkPackageError,
     VersionPolicyError,
-    build_direct_deps_by_importer,
-    get_hoisted_dependencies,
-    lockfile_to_hoisted_dep_graph,
-    symlink_direct_dependencies::importer_root_dir,
 };
 
 mod build_phase;
@@ -84,22 +76,10 @@ use pnpm_config::{
 use pnpm_lockfile::{
     Lockfile,
     LockfileEntries,
-    PackageKey,
-    PackageMetadata,
-    Prefix,
-    SnapshotEntry,
 };
 use pnpm_lockfile_verification::VerifyError;
-use pnpm_matcher::create_matcher;
 use pnpm_package_manifest::DependencyGroup;
-use pnpm_patching::{
-    ExtendedPatchInfo,
-    PatchKeyConflictError,
-    ResolvePatchedDependenciesError,
-    get_patch_info,
-};
 use pnpm_reporter::{
-    IgnoredScriptsLog,
     LogEvent,
     LogLevel,
     Reporter,
@@ -113,15 +93,9 @@ use pnpm_store_dir::{
 use std::{
     collections::{
         BTreeMap,
-        BTreeSet,
         HashMap,
-        HashSet,
     },
     future::Future,
-    path::{
-        Path,
-        PathBuf,
-    },
     pin::Pin,
     sync::{
         Arc,

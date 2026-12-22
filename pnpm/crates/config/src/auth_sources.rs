@@ -1,10 +1,3 @@
-use std::{
-    borrow::Cow,
-    collections::BTreeMap,
-};
-
-use serde_json::Value;
-
 use super::{
     Config,
     EnvVar,
@@ -26,9 +19,14 @@ use super::{
 };
 use crate::npmrc_auth::NpmrcAuth;
 use pipe_trait::Pipe;
-use std::path::{
-    Path,
-    PathBuf,
+use serde_json::Value;
+use std::{
+    borrow::Cow,
+    collections::BTreeMap,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// The merged `.npmrc` view, and the same merge restricted to sources

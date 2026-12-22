@@ -16,8 +16,10 @@ use super::{
         LinkSlotsParallel,
         link_cold_chunk,
     },
-    snapshot_needs_build_marker,
-    warm::SlotBuilds,
+    warm::{
+        SlotBuilds,
+        snapshot_needs_build_marker,
+    },
 };
 use crate::{
     CasPathsByPkgId,

@@ -112,18 +112,10 @@ use super::{
 use clap::{
     CommandFactory,
     Parser,
-    Subcommand,
     ValueHint,
-    error::ErrorKind,
 };
 
-use derive_more::{
-    Display,
-    Error,
-};
 use miette::Diagnostic;
-use pipe_trait::Pipe;
-use pnpm_default_reporter::SummaryScope;
 use std::path::PathBuf;
 
 /// Package manager.

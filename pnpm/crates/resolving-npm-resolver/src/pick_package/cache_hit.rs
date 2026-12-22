@@ -10,11 +10,13 @@ use super::{
     PickPackageError,
     PickPackageOptions,
     PickPackageResult,
-    PickState,
-    PickerOpts,
-    pick_from_meta,
-    pick_from_meta_offline,
     route::CacheHitCheck,
+    state::PickState,
+    version_pick::{
+        PickerOpts,
+        pick_from_meta,
+        pick_from_meta_offline,
+    },
 };
 use crate::{
     mirror::MirrorProbe,

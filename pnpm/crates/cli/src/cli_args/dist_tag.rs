@@ -17,11 +17,6 @@ use pnpm_config::Config;
 use pnpm_network::{
     RetryOpts,
     ThrottledClient,
-    encode_uri_component,
-    read_limited_body,
-    redact_url_credentials,
-    retry_async,
-    send_with_retry,
 };
 use pnpm_network_web_auth::Host as WebAuthHost;
 use pnpm_reporter::Reporter;
@@ -36,15 +31,7 @@ use registry::{
     registry_for_package,
     set_dist_tag,
 };
-use reqwest::{
-    RequestBuilder,
-    Response,
-    StatusCode,
-};
-use std::collections::{
-    BTreeMap,
-    HashMap,
-};
+use std::collections::HashMap;
 
 const DIST_TAGS_BODY_LIMIT: usize = 1024 * 1024;
 const DIST_TAG_ERROR_BODY_LIMIT: usize = 64 * 1024;

@@ -1,8 +1,8 @@
 use super::{
     ResolveDependencyTreeError,
     TreeCtx,
-    link_file_deps_inside_package,
-    validate_and_record_non_local_manifest,
+    non_local_subdeps::validate_and_record_non_local_manifest,
+    package_root_link::link_file_deps_inside_package,
 };
 use pnpm_resolving_resolver_base::ResolveOptions;
 use std::sync::Arc;

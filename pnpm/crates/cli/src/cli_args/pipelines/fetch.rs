@@ -5,13 +5,15 @@ use super::{
     DedicatedProjects,
     InstallFamilyPlan,
     InstallFamilySelection,
-    RootExclusion,
     anchor_active_project,
-    select_install_family_plan,
+    selection::{
+        RootExclusion,
+        select_install_family_plan,
+    },
 };
 use crate::{
-    State,
     cli_args::fetch::FetchArgs,
+    state::State,
 };
 use miette::Context;
 use pnpm_config::Config;

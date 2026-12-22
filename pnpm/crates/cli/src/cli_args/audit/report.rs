@@ -5,10 +5,10 @@ use super::{
     AuditPathIndex,
     Include,
     PathInfo,
+    advisories::parse_audit_level,
     build_audit_path_index,
     infer_patched_versions,
     lockfile_to_audit_request,
-    parse_audit_level,
     satisfies_safe,
 };
 use derive_more::{

@@ -1,6 +1,6 @@
 use super::{
-    InstallScope,
     RunExecution,
+    workspace::InstallScope,
 };
 #[cfg(target_os = "macos")]
 use std::path::PathBuf;
@@ -47,9 +47,9 @@ fn project_dirs_to_capture(scope: &InstallScope<'_>) -> Vec<PathBuf> {
 pub(super) fn capture_time_machine_exclusions(
     _: &RunExecution<'_>,
     _: &InstallScope<'_>,
-    exclusions: &mut super::super::TimeMachineExclusions,
+    exclusions: &mut super::super::time_machine::TimeMachineExclusions,
 ) {
-    *exclusions = super::super::TimeMachineExclusions::empty();
+    *exclusions = super::super::time_machine::TimeMachineExclusions::empty();
 }
 
 #[cfg(all(test, target_os = "macos"))]

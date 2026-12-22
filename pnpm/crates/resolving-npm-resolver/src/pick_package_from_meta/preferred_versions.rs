@@ -1,5 +1,5 @@
-use super::{
-    semver_range::cached_range,
+use super::semver_range::{
+    cached_range,
     semver_satisfies_loose,
 };
 use derive_more::{

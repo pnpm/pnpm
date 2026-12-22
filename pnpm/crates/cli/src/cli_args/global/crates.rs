@@ -13,7 +13,6 @@ use super::{
     install::GlobalInstallTarget,
 };
 use crate::{
-    State,
     cargo_deps::binary::{
         CrateRelease,
         resolve_release,
@@ -29,6 +28,7 @@ use crate::{
         parse_crate_specifier,
     },
     shim_dispatch::native_shim_is_installed,
+    state::State,
 };
 use bins::{
     check_bins_free,

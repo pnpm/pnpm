@@ -3,7 +3,7 @@ use super::{
     OutdatedQuery,
     TargetVersion,
     ignored_dependencies_matcher,
-    project_dir,
+    workspace::project_dir,
 };
 use crate::cli_args::{
     ecosystem_deps::{

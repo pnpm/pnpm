@@ -125,7 +125,7 @@ fn bin_source(
 }
 
 fn package_bins(
-    package: &super::StorePackage,
+    package: &pnpm_store_dir::StoreLoaderPackage,
     metadata: &serde_json::Value,
     root: &Path,
 ) -> Vec<pnpm_cmd_shim::Command> {
@@ -192,7 +192,7 @@ fn holds_manifest(dir: &Path) -> bool {
 /// `directory` locates a package the store holds no files for. It is called
 /// only for such a package, because probing for it reads the disk.
 fn read_manifest(
-    package: &super::StorePackage,
+    package: &pnpm_store_dir::StoreLoaderPackage,
     store: &Path,
     directory: impl FnOnce() -> PathBuf,
 ) -> io::Result<serde_json::Value> {

@@ -178,7 +178,7 @@ pub(super) fn release_age_upgrade_needed<Cache: PackageMetaCache>(
     {
         return false;
     }
-    if opts.policy.trust_policy == Some(super::TrustPolicy::NoDowngrade) {
+    if opts.policy.trust_policy == Some(pnpm_resolving_resolver_base::TrustPolicy::NoDowngrade) {
         return true;
     }
     let Some(cutoff) = opts.policy.published_by else { return false };

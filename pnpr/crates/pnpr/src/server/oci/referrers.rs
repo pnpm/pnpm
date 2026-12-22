@@ -1,21 +1,25 @@
 use super::{
-    ReferrerDescriptor,
-    ReferrerFilter,
-    ReferrerPage,
-    ReferrerStep,
-    Referrers,
     Request,
     error,
-    indexed_referrer,
-    insert_header,
-    json,
-    method_not_allowed,
     query_param,
     read_hosted_document,
-    read_image_document,
-    read_manifest_bytes,
-    referrer_entry_step,
-    registry_error,
+    referrer_page::{
+        ReferrerDescriptor,
+        ReferrerFilter,
+        ReferrerPage,
+        ReferrerStep,
+        Referrers,
+        indexed_referrer,
+        read_image_document,
+        referrer_entry_step,
+    },
+    response::{
+        insert_header,
+        json,
+        method_not_allowed,
+        registry_error,
+    },
+    upload_body::read_manifest_bytes,
 };
 use axum::{
     http::{

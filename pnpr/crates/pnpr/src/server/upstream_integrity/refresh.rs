@@ -2,7 +2,7 @@ use super::{
     AppState,
     CanonicalPackageName,
     RegistryError,
-    packument_tarball_filename,
+    candidates::packument_tarball_filename,
 };
 use serde_json::Value;
 use std::collections::HashSet;
@@ -119,7 +119,8 @@ fn reconcile(
     name: &CanonicalPackageName,
 ) -> Result<Reconciliation, RegistryError> {
     let mut current: Value = serde_json::from_slice(&bytes)?;
-    let needs_backfill = !super::missing_integrity_tarballs(&current, name, None).is_empty();
+    let needs_backfill =
+        !super::candidates::missing_integrity_tarballs(&current, name, None).is_empty();
     let Some(previous) = previous else {
         return Ok(Reconciliation {
             packument: RefreshedPackument { bytes, needs_backfill },
@@ -136,8 +137,8 @@ fn reconcile(
         });
     };
     let ReconciledVersions { removed, changed } = reconcile_versions(&previous, &mut current, name);
-    let needs_backfill =
-        needs_backfill && !super::missing_integrity_tarballs(&current, name, None).is_empty();
+    let needs_backfill = needs_backfill
+        && !super::candidates::missing_integrity_tarballs(&current, name, None).is_empty();
     let bytes = if changed { serde_json::to_vec(&current)? } else { bytes };
     Ok(Reconciliation {
         packument: RefreshedPackument { bytes, needs_backfill },

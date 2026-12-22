@@ -1,13 +1,13 @@
 use super::{
-    DryRunIncompatibleWithPnpr,
     InstallArgs,
     pnpr_config_validation,
+    pnpr_config_validation::DryRunIncompatibleWithPnpr,
     uses_pnpr_server,
     workspace_install_selection,
 };
 use crate::{
-    State,
     cli_args::pipelines::InstallFamilySelection,
+    state::State,
 };
 use miette::Context;
 use pnpm_package_manager::{
@@ -37,7 +37,7 @@ impl InstallArgs {
 
     /// Validate pre-clean invariants and prepare frozen-lockfile hook/verification
     /// artifacts before `pnpm ci` cleans `node_modules`.
-    pub(crate) async fn prepare_for_ci<Reporter: super::Reporter + 'static>(
+    pub(crate) async fn prepare_for_ci<Reporter: pnpm_reporter::Reporter + 'static>(
         &self,
         state: &State,
         selection: Option<&InstallFamilySelection>,

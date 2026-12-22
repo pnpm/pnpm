@@ -51,10 +51,10 @@ use serde_json::{
 
 use super::{
     AppState,
-    RegistrySource,
     ecosystem::sha256_hex,
     osv_filtering::version_is_vulnerable,
-    upstream_cache_namespace,
+    package_reads::RegistrySource,
+    request_access::upstream_cache_namespace,
     upstream_packuments::{
         load_upstream_packument,
         lock_upstream_package,

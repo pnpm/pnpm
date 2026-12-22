@@ -26,13 +26,10 @@ use pnpr_libsql::{
     ConnectionPool,
     LibsqlConnector,
     first_row,
-    is_unique_violation,
 };
 use schema::{
-    claim_user_counter_slot,
     init_schema,
     missing_count_row,
-    reconcile_user_counter_overcount,
     retry_database_conflicts,
 };
 
@@ -53,7 +50,7 @@ use super::{
         deprovisioned_login_error,
     },
     dummy_verify,
-    hash_bcrypt,
+    htpasswd::hash_bcrypt,
     is_sha_hash,
     unix_millis,
     validation::{
@@ -65,10 +62,7 @@ use super::{
 };
 use async_trait::async_trait;
 use libsql::{
-    Connection,
     Database,
-    Row,
-    TransactionBehavior,
     params,
 };
 use pnpr_config::{

@@ -2,10 +2,12 @@ use super::{
     BatchReplaceMode,
     Inline,
     ManifestBatch,
-    locate,
-    locate_mapping,
     remove_top_level_block,
-    top_level_span,
+    scanning::{
+        locate,
+        locate_mapping,
+        top_level_span,
+    },
 };
 use crate::{
     flow,

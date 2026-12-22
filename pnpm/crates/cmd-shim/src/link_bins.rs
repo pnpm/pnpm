@@ -26,14 +26,8 @@ pub use source::{
 };
 
 use crate::{
-    bin_resolver::{
-        Command,
-        PackageBin,
-        commands_from_precalculated_bins,
-        get_bins_from_package_manifest,
-    },
+    bin_resolver::Command,
     capabilities::{
-        DirCreation,
         FsCreateDirAll,
         FsEnsureExecutableBits,
         FsReadDir,
@@ -46,10 +40,6 @@ use crate::{
     },
     shim::{
         ScriptRuntime,
-        is_sh_shim_basedir_anchor_current,
-        is_sh_shim_exec_current,
-        is_sh_shim_hardened,
-        is_sh_shim_msys_cmd_switch_doubled,
         is_shim_pointing_at,
         search_shim_script_runtime,
     },
@@ -60,12 +50,8 @@ use derive_more::{
 };
 use miette::Diagnostic;
 use rayon::prelude::*;
-use serde_json::Value;
 use std::{
-    collections::{
-        BTreeMap,
-        HashSet,
-    },
+    collections::HashSet,
     io,
     path::{
         Path,

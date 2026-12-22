@@ -4,7 +4,7 @@
 use super::{
     OidcState,
     network,
-    secure_url,
+    provider_config::secure_url,
     unavailable,
 };
 use openidconnect::{

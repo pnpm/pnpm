@@ -71,11 +71,7 @@ use std::{
         PathBuf,
     },
     sync::Arc,
-    time::{
-        Duration,
-        SystemTime,
-        UNIX_EPOCH,
-    },
+    time::Duration,
 };
 
 use bytes::Bytes;
@@ -84,34 +80,16 @@ use object_store::{
     ObjectMeta,
     ObjectStore,
     ObjectStoreExt,
-    PutMode,
-    PutOptions,
-    PutPayload,
-    UpdateVersion,
     local::LocalFileSystem,
-    path::Path as ObjectPath,
 };
 use pnpm_shared_artifact_protocol::{
     ArtifactBlobRequest,
-    ArtifactCandidate,
     ArtifactPayload,
     ArtifactProtocolError,
-    ArtifactSubject,
-    ArtifactVariant,
-    CompatibilityConstraints,
-    CompatibilityScopes,
     MAX_BLOB_SIZE,
-    MAX_CANDIDATES,
-    MAX_RESOLVE_RESPONSE_SIZE,
-    MAX_VARIANTS_PER_CANDIDATE,
     OwnerScope,
     PublishArtifactRequest,
-    ResolveArtifactsRequest,
-    ResolveArtifactsResponse,
-    ResolvedArtifact,
-    SignedArtifactEnvelope,
     blob_id,
-    compatibility_scopes,
     verify_blob,
 };
 use pnpr_config::{
@@ -124,11 +102,7 @@ use pnpr_error::{
     RegistryError,
     Result,
 };
-use sha2::Sha256;
-use tokio::time::{
-    interval,
-    sleep,
-};
+use tokio::time::sleep;
 
 const ARTIFACT_CACHE_DIR: &str = "shared-artifacts";
 const ARTIFACT_OBJECT_PREFIX: &str = ".artifacts";

@@ -1,6 +1,6 @@
 use super::{
-    Interval,
     parse_interval,
+    upstream::Interval,
 };
 use pnpr_error::RegistryError;
 use serde::Deserialize;

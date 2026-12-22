@@ -446,11 +446,11 @@ fn link_importer_top_level_bins(
 /// In hoisted mode, each importer snapshot already carries its retained groups.
 pub(super) fn importer_bin_groups<'a>(
     inputs: &'a BuildPhaseInputs<'a>,
-) -> &'a [super::DependencyGroup] {
-    const ALL_GROUPS: [super::DependencyGroup; 3] = [
-        super::DependencyGroup::Prod,
-        super::DependencyGroup::Dev,
-        super::DependencyGroup::Optional,
+) -> &'a [pnpm_package_manifest::DependencyGroup] {
+    const ALL_GROUPS: [pnpm_package_manifest::DependencyGroup; 3] = [
+        pnpm_package_manifest::DependencyGroup::Prod,
+        pnpm_package_manifest::DependencyGroup::Dev,
+        pnpm_package_manifest::DependencyGroup::Optional,
     ];
     if inputs.directories.is_hoisted { &ALL_GROUPS } else { inputs.graph.dependency_groups }
 }

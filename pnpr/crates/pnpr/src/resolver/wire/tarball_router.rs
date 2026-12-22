@@ -3,7 +3,7 @@ use endpoints::{
     upstream_endpoint_tarball_url,
 };
 
-use super::is_http_tarball_url;
+use super::osv::is_http_tarball_url;
 use pnpm_config::Config as PacquetConfig;
 use pnpm_lockfile::{
     Lockfile,

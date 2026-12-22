@@ -67,8 +67,13 @@ async fn serve_registry_version_manifest(
             Ok(document) => document,
             Err(response) => return response,
         };
-    if let Err(err) =
-        crate::server::filter_source_packument(state, &resolved_source, &name, &mut packument).await
+    if let Err(err) = crate::server::release_age::filter_source_packument(
+        state,
+        &resolved_source,
+        &name,
+        &mut packument,
+    )
+    .await
     {
         return err.into_response();
     }

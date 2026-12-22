@@ -8,8 +8,10 @@ use super::{
     ParentPkg,
     PeerIssues,
     ProjectManifests,
-    extract_peer_version,
-    satisfies,
+    snapshot::{
+        extract_peer_version,
+        satisfies,
+    },
 };
 use packages::linked_manifest;
 use pnpm_catalogs_resolver::{

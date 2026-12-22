@@ -1,19 +1,20 @@
 use super::{
-    GlobalPackageBinSnapshot,
     GlobalUpdateMode,
     apply_global_build_policy,
-    apply_pins,
-    apply_runtime_range_bumps,
     global_approval_store,
-    infer_local_package_alias,
-    is_registry_version_spec,
-    moves_past_declared_range,
-    needs_runtime_range_bump,
-    tag_checked_selectors,
+    remove::GlobalPackageBinSnapshot,
+    selectors::infer_local_package_alias,
+    tag_selectors::tag_checked_selectors,
     update_selectors,
+    update_selectors::{
+        apply_pins,
+        apply_runtime_range_bumps,
+        is_registry_version_spec,
+        moves_past_declared_range,
+        needs_runtime_range_bump,
+    },
 };
 use crate::{
-    State,
     cli_args::{
         add::{
             AddGroups,
@@ -22,6 +23,7 @@ use crate::{
         },
         permissions::prompt_approve_install_permissions,
     },
+    state::State,
 };
 use miette::Context;
 use node_semver::Version;

@@ -1,6 +1,6 @@
 use super::{
-    BlockPlacement,
     ReporterState,
+    frame::BlockPlacement,
 };
 use crate::format::zoom_out;
 

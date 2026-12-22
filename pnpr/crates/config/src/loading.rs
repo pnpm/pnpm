@@ -1,18 +1,18 @@
 use super::{
     Config,
-    ConfigFile,
     ConfigSource,
     DEFAULT_CONFIG_YAML,
     FeatureOverrides,
     GraphSource,
     HostedStoreConfig,
     RoutingConfig,
+    backend_config::build_identity_config,
     build_features,
-    build_identity_config,
-    build_log_config,
     build_osv_config,
+    config_file::ConfigFile,
     config_file_in,
     http_config::build_http_config,
+    logging::build_log_config,
     parse_allowed_private_networks,
     resolve_secrets,
     resolve_storage_paths,
@@ -258,8 +258,10 @@ impl Config {
             routing,
             graph_source: GraphSource::Database,
             registry_env,
-            release_records: super::build_release_records_config(file.release_records.take())?,
-            gc: super::build_gc_config(file.gc.take())?,
+            release_records: super::release_records::build_release_records_config(
+                file.release_records.take(),
+            )?,
+            gc: super::gc::build_gc_config(file.gc.take())?,
         })
     }
 }

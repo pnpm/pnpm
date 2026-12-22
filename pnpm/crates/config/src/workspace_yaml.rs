@@ -71,24 +71,7 @@ pub use structured_validation::{
 };
 
 use crate::{
-    AuditConfig,
-    AuditLevel,
-    CatalogMode,
     Config,
-    HoistingLimits,
-    InitType,
-    LinkWorkspacePackages,
-    NodeLinkerSetting,
-    NodePackageMapMode,
-    NodePackageMapType,
-    PackageImportMethod,
-    PmOnFail,
-    ResolutionMode,
-    RuntimeOnFail,
-    SaveWorkspaceProtocol,
-    TrustPolicy,
-    VerifyDepsBeforeRun,
-    VirtualStoreType,
     api::{
         EnvVar,
         GetCurrentDir,
@@ -97,9 +80,7 @@ use crate::{
     },
     config_types::is_config_file_key,
     known_settings::{
-        SCHEMA_DIRECTIVE_KEY,
         annotate_unknown_setting,
-        deprecated_setting_advice,
         is_known_setting_key,
     },
     naming_cases::{
@@ -107,52 +88,23 @@ use crate::{
         to_camel_case,
         to_kebab_case,
     },
-    proxy_keys::{
-        ProxyKeys,
-        ProxyValue,
-    },
     refused_keys::{
         is_refused_by_a_project_manifest,
         where_refused_key_belongs,
     },
-    resolve_child_concurrency,
 };
-use derive_more::{
-    Display,
-    Error,
-};
-use indexmap::IndexMap;
 use miette::Diagnostic;
 use package_configs::PackageConfigsSetting;
-use pnpm_env_replace::{
-    SentinelPlaceholders,
-    SystemEnv,
-    env_replace_lossy,
-};
 use pnpm_network::redact_and_sanitize;
-use pnpm_package_is_installable::SupportedArchitectures;
-use pnpm_store_dir::{
-    StoreDir,
-    StoreIndexFormat,
-};
-use pnpm_workspace_state::ConfigDependency;
 use registries::RegistryEntry;
 use serde::{
     Deserialize,
     Deserializer,
-    de::IgnoredAny,
 };
 use std::{
     collections::{
         BTreeMap,
-        BTreeSet,
-        HashMap,
         HashSet,
-    },
-    fs,
-    io::{
-        self,
-        ErrorKind,
     },
     path::{
         Path,
@@ -595,3 +547,4 @@ use credentials::{
     redact_registry_url,
     registry_url_has_userinfo,
 };
+use pnpm_env_replace::SystemEnv;

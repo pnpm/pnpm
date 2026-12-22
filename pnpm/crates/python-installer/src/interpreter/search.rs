@@ -3,7 +3,7 @@
 
 use super::{
     Interpreter,
-    VersionRequest,
+    request::VersionRequest,
 };
 use std::sync::Arc;
 

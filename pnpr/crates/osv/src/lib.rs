@@ -14,7 +14,6 @@ use records::{
 mod severity;
 
 use std::{
-    borrow::Cow,
     collections::{
         HashMap,
         HashSet,

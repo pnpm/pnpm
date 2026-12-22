@@ -1,13 +1,15 @@
 use super::{
     BaseCasPaths,
-    artifact_platform,
-    decoded_trusted_keys,
     dependency_package,
-    insert_side_effects_map,
     non_empty,
+    persisted::{
+        decoded_trusted_keys,
+        insert_side_effects_map,
+        quarantine_remote_side_effects,
+        store_holds,
+    },
     planning::CandidateGroup,
-    quarantine_remote_side_effects,
-    store_holds,
+    platform::artifact_platform,
 };
 use crate::{
     RemoteSideEffectsQuarantineBySnapshot,

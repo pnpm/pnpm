@@ -102,7 +102,10 @@ pub(super) fn held_projects_match_lockfile(
             let Some(current) = current else {
                 // Without either lockfile only a project with nothing to
                 // install is current.
-                return if held.iter().any(|stat| super::manifest_has_runtime_deps(stat.manifest)) {
+                return if held
+                    .iter()
+                    .any(|stat| crate::install_state::manifest_has_runtime_deps(stat.manifest))
+                {
                     Err(Stale::NoLockfile)
                 } else {
                     Ok(())
@@ -127,7 +130,7 @@ fn require_recorded_registry_routes(
             .iter()
             .any(|stat| {
                 stat.status == ProjectStatus::Unrecorded
-                    && super::manifest_has_runtime_deps(stat.manifest)
+                    && crate::install_state::manifest_has_runtime_deps(stat.manifest)
             })
     {
         return Err(Stale::SettingChanged("registryRoutes"));
@@ -189,7 +192,7 @@ fn require_recorded_in_current(
     if let Some((_, stat)) = unproven
         .iter()
         .find(|(importer_id, stat)| {
-            super::manifest_has_runtime_deps(stat.manifest)
+            crate::install_state::manifest_has_runtime_deps(stat.manifest)
                 && !current_records_importer(current, importer_id, stat.status)
         })
     {

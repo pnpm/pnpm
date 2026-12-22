@@ -108,29 +108,12 @@ mod prefetch;
 mod zip_archive;
 
 use std::{
-    borrow::Cow,
-    collections::{
-        BTreeMap,
-        HashMap,
-    },
-    io::{
-        self,
-        Cursor,
-        Read,
-    },
-    path::{
-        Component,
-        Path,
-        PathBuf,
-    },
+    collections::BTreeMap,
+    io::Read,
+    path::Path,
     sync::{
         Arc,
         LazyLock,
-    },
-    time::{
-        Duration,
-        Instant,
-        UNIX_EPOCH,
     },
 };
 

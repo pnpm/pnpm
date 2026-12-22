@@ -1,5 +1,5 @@
 #[cfg(unix)]
-use super::write_executable;
+use crate::_utils::write_executable;
 use assert_cmd::assert::OutputAssertExt;
 #[cfg(unix)]
 use assert_cmd::cargo::CommandCargoExt;

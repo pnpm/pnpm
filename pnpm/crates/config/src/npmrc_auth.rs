@@ -15,32 +15,17 @@ use crate::{
     Config,
     api::EnvVar,
     proxy_keys::ProxyValue,
-    workspace_yaml::LoadWorkspaceYamlError,
 };
-use indexmap::IndexMap;
-use pnpm_env_replace::env_replace_lossy;
 use pnpm_network::{
-    AuthHeaders,
-    DEFAULT_REGISTRY_SCOPE,
-    NoProxySetting,
     PerRegistryTls,
     RegistryTls,
-    base64_encode_bytes,
-    nerf_dart,
-    redact_npm_auth_key,
 };
 use std::{
-    borrow::Cow,
     collections::{
         BTreeMap,
-        BTreeSet,
         HashMap,
     },
-    path::{
-        Path,
-        PathBuf,
-    },
-    sync::Arc,
+    path::Path,
 };
 
 /// Subset of `.npmrc` keys pacquet honours for registry / auth setup.

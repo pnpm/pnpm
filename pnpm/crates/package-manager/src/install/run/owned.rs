@@ -11,8 +11,8 @@ impl InstallOwned {
 
 /// The install's owned inputs, each consumed by one phase.
 pub(super) struct InstallOwned {
-    pub(super) tarball_mem_cache: Arc<super::super::MemCache>,
-    pub(super) http_client_arc: Arc<super::super::ThrottledClient>,
+    pub(super) tarball_mem_cache: Arc<pnpm_tarball::MemCache>,
+    pub(super) http_client_arc: Arc<pnpm_network::ThrottledClient>,
     pub(super) projects: super::super::InstallProjects<Vec<DependencyGroup>>,
     pub(super) resolution: super::ResolutionInputs,
     pub(super) tool_resolver: Option<crate::SharedToolResolver>,

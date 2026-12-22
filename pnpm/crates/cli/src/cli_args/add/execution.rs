@@ -5,7 +5,6 @@ use super::{
     workspace_selectors,
 };
 use crate::{
-    State,
     cli_args::{
         pipelines::InstallFamilySelection,
         workspace_option::workspace_link_root,
@@ -21,7 +20,10 @@ use crate::{
         },
         selector::tool_install_selector,
     },
-    state::command_lockfile,
+    state::{
+        State,
+        command_lockfile,
+    },
 };
 use miette::Context;
 use pnpm_config::Config;

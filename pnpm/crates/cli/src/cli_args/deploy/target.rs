@@ -1,10 +1,12 @@
 use super::{
     DeployError,
-    DeployFiles,
-    is_ancestor_path,
-    is_child_path,
-    path_compare::has_path_prefix,
-    same_path,
+    lockfile::DeployFiles,
+    path_compare::{
+        has_path_prefix,
+        is_ancestor_path,
+        is_child_path,
+        same_path,
+    },
     warn,
 };
 use miette::{

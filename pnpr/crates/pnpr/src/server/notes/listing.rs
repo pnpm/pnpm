@@ -11,13 +11,15 @@ use super::{
 };
 use crate::server::{
     AppState,
-    PublishTarget,
     publications::{
         PublicationNoteLink,
         readable_publication_note,
     },
-    resolve_publish_target_for,
-    routes_to_upstream,
+    publishing::{
+        PublishTarget,
+        resolve_publish_target_for,
+        routes_to_upstream,
+    },
 };
 use axum::{
     Json,

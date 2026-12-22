@@ -10,7 +10,7 @@ use super::{
     TarballError,
     allocate_tarball_buffer,
     body_chunk_channel,
-    fetch_error,
+    fetch::fetch_error,
     spawn_extraction,
 };
 use crate::{

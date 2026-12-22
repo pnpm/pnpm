@@ -9,8 +9,8 @@
 
 use super::{
     AppState,
-    AuthedCaller,
     MAX_PUBLISH_BODY_BYTES,
+    authentication::AuthedCaller,
     private_no_cache,
 };
 use axum::{

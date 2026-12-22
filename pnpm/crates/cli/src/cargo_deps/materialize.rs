@@ -1,8 +1,8 @@
 use super::{
     CreatedSlots,
-    LockedCrate,
     checksum_cache,
-    registry_download_config,
+    lockfile::LockedCrate,
+    sparse_registry::registry_download_config,
 };
 use futures_util::{
     StreamExt,

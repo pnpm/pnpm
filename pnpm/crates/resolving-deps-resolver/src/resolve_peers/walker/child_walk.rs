@@ -1,14 +1,16 @@
 use super::{
-    ChildOutputs,
-    ChildParentRefs,
-    DeferredChildren,
     DepPathRecording,
     NodeOutput,
     NodeWalkContext,
     PeerWalkMode,
     SubtreePaths,
-    WalkResult,
     Walker,
+    walk_context::{
+        ChildOutputs,
+        ChildParentRefs,
+        DeferredChildren,
+        WalkResult,
+    },
 };
 use crate::{
     node_id::NodeId,

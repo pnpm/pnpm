@@ -1,7 +1,9 @@
 use super::{
-    CheckedReader,
-    StaleTgz,
     TarCopy,
+    verify::{
+        CheckedReader,
+        StaleTgz,
+    },
 };
 use axum::body::{
     Body,

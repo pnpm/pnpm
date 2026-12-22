@@ -6,8 +6,10 @@ use super::{
         prefetched_bin_source,
         read_dep_manifest,
     },
-    existing_commands,
-    read_location_bin_sources,
+    scan::{
+        existing_commands,
+        read_location_bin_sources,
+    },
 };
 use pnpm_cmd_shim::{
     BinOrigin,

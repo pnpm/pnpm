@@ -41,20 +41,9 @@ use build_requirements::{
 
 use crate::{
     ImportIndexedDirError,
-    ImportIndexedDirOpts,
     SkippedSnapshots,
     build_graph::build_graph,
     find_root_runtime_node_key,
-    import_indexed_dir,
-    store_index_key_for_resolution,
-    version_policy::{
-        PackageVersionPolicy,
-        PolicyMatch,
-        VersionPolicyError,
-        create_package_version_policy,
-        expand_package_version_spec,
-        expand_package_version_specs,
-    },
 };
 
 use derive_more::{
@@ -62,32 +51,14 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
-use pnpm_config::Config;
-use pnpm_deps_path::{
-    get_pkg_id_with_patch_hash,
-    remove_suffix,
-};
-use pnpm_executor::{
-    LifecycleScriptError,
-    RunPostinstallHooks,
-    run_postinstall_hooks,
-};
+use pnpm_deps_path::remove_suffix;
+use pnpm_executor::LifecycleScriptError;
 use pnpm_lockfile::{
     PackageKey,
     SnapshotEntry,
 };
-use pnpm_patching::{
-    PatchApplyError,
-    apply_patch_to_dir,
-};
-use pnpm_reporter::{
-    LogEvent,
-    LogLevel,
-    Reporter,
-    SkippedOptionalDependencyLog,
-    SkippedOptionalPackage,
-    SkippedOptionalReason,
-};
+use pnpm_patching::PatchApplyError;
+use pnpm_reporter::Reporter;
 use pnpm_workspace_task_scheduler::{
     ScheduleGraphOptions,
     TaskCompletion,

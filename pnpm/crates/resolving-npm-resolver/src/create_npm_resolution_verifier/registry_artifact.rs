@@ -2,13 +2,15 @@ use super::{
     DistStats,
     NpmResolutionVerifier,
     PublishedTarballUrlMapper,
-    current_history_violation,
-    current_revision_number,
-    lockfile_revision,
-    mapped_tarball_url_violation,
+    artifact_binding::{
+        current_history_violation,
+        current_revision_number,
+        lockfile_revision,
+        mapped_tarball_url_violation,
+        missing_artifact_violation,
+        select_revision,
+    },
     metadata_fetch::MetadataCacheMode,
-    missing_artifact_violation,
-    select_revision,
 };
 use crate::{
     lookup_context::RegistryArtifactHistory,

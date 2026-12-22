@@ -11,7 +11,6 @@ use command_extra::CommandExtra;
 use pnpm_store_dir::{
     STORE_VERSION,
     StoreDir,
-    StoreIndex,
 };
 use pnpm_testing_utils_registry::{
     bin::{

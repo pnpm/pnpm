@@ -1,8 +1,10 @@
 use super::{
-    LaneOverflow,
     Participant,
     ResolvedEpic,
-    next_prerelease_number,
+    versions::{
+        LaneOverflow,
+        next_prerelease_number,
+    },
 };
 use crate::error::VersioningError;
 use node_semver::Version;

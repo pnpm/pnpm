@@ -228,7 +228,8 @@ pub(super) fn record_reused_children(
 ) -> (TreeChildren, ChildrenRecording) {
     let mut realized: BTreeMap<String, NodeId> = BTreeMap::new();
     let mut by_id: Vec<crate::resolved_tree::ChildEdge> = Vec::new();
-    let optional_by_alias: super::HashMap<&str, bool> = context.child_refs
+    let optional_by_alias: rustc_hash::FxHashMap<&str, bool> = context
+        .child_refs
         .iter()
         .map(|(alias, _, optional)| (alias.as_str(), *optional))
         .collect();

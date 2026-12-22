@@ -132,15 +132,15 @@ impl BlobSlot {
     /// ownership inside the blocking task, so cancelling the caller's future
     /// removes `tmp_path` after the write finishes rather than before it
     /// creates the file.
-    pub async fn write_bytes(self, bytes: &[u8]) -> super::Result<Self> {
+    pub async fn write_bytes(self, bytes: &[u8]) -> pnpr_error::Result<Self> {
         let bytes = bytes.to_vec();
         self.run_blocking_write(move |path| std::fs::write(path, bytes)).await
     }
 
     pub(crate) async fn run_blocking_write(
         self,
-        write: impl FnOnce(&super::Path) -> std::io::Result<()> + Send + 'static,
-    ) -> super::Result<Self> {
+        write: impl FnOnce(&std::path::Path) -> std::io::Result<()> + Send + 'static,
+    ) -> pnpr_error::Result<Self> {
         tokio::task::spawn_blocking(move || {
             write(&self.tmp_path)?;
             Ok(self)
@@ -207,7 +207,7 @@ impl BlobWrite {
 
     /// The cache path [`Self::finalize`] promotes this write to.
     #[must_use]
-    pub fn final_path(&self) -> &super::Path {
+    pub fn final_path(&self) -> &std::path::Path {
         &self.final_path
     }
 

@@ -12,7 +12,6 @@ use crate::{
         CliArgs,
         cli_command::{
             CliPathArgs,
-            PresentationArgs,
             options::find_workspace_root_dir,
         },
         config_warnings::ConfigWarnings,

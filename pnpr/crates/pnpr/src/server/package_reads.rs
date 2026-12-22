@@ -1,34 +1,44 @@
 pub(super) use version_documents::serve_version_manifest;
 
 use super::{
-    Action,
     AppState,
-    DistView,
-    addressed_registry,
-    authorize,
-    caller_scoped,
-    caller_scoped_record,
-    dist_view,
-    ensure_osv_allowed,
-    is_osv_vulnerable_packument_version,
-    is_tar_registry,
+    authentication::{
+        Action,
+        authorize,
+    },
+    ecosystem::{
+        addressed_registry,
+        caller_scoped,
+        caller_scoped_record,
+        registry_endpoint,
+    },
     not_found,
+    osv_filtering::{
+        ensure_osv_allowed,
+        is_osv_vulnerable_packument_version,
+        resolve_version_or_tag,
+    },
     package_responses::{
         PackumentRequest,
+        packument_response,
         processing::{
             PackumentSource,
             admission::DocumentSource,
         },
+        tarball_response,
     },
-    packument_response,
-    read_source_packument,
-    registry_endpoint,
-    reload_source_packument_lacking_version,
-    resolve_version_or_tag,
-    serve_packument_via_upstream,
-    serve_tarball_via_upstream,
-    tar_integrities_of,
-    tarball_response,
+    tar_registry::{
+        DistView,
+        dist_view,
+        is_tar_registry,
+        tar_integrities_of,
+    },
+    upstream_packuments::{
+        read_source_packument,
+        reload_source_packument_lacking_version,
+        serve_packument_via_upstream,
+    },
+    upstream_tarballs::serve_tarball_via_upstream,
 };
 use axum::{
     http::HeaderMap,
@@ -410,7 +420,10 @@ async fn serve_hosted_packument(
             max_age,
         )
         .await?;
-        Ok::<_, RegistryError>(super::with_generation(response, Some(&view.generation)))
+        Ok::<_, RegistryError>(super::package_responses::with_generation(
+            response,
+            Some(&view.generation),
+        ))
     };
     state.inner.packuments.admissions
         .serve(DocumentSource::Stored, response)
@@ -428,7 +441,14 @@ async fn authorize_write_read(
     if matches!(identity, Identity::Anonymous) {
         return Err(RegistryError::Unauthenticated { resource: name.as_str().to_owned() });
     }
-    super::authorize_package_write(state, identity, source, name.as_str(), namespace).await
+    super::authentication::authorize_package_write(
+        state,
+        identity,
+        source,
+        name.as_str(),
+        namespace,
+    )
+    .await
 }
 
 pub(super) async fn serve_hosted_tarball(

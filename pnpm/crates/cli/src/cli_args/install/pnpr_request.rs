@@ -1,16 +1,20 @@
 use super::{
     PnprLink,
-    PnprSession,
-    pnpr_lockfile::pnpr_exotic_subdeps_policy,
-    pnpr_lockfile_dir,
-    prefetch_allowed,
+    pnpr_lockfile::{
+        pnpr_exotic_subdeps_policy,
+        pnpr_lockfile_dir,
+    },
+    pnpr_resolution::{
+        PnprSession,
+        prefetch_allowed,
+    },
 };
 use crate::{
-    State,
     cli_args::{
         pipelines::InstallFamilySelection,
         recursive::discover_workspace_projects,
     },
+    state::State,
 };
 use derive_more::{
     Display,

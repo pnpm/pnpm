@@ -8,9 +8,11 @@
 
 use super::{
     InstallWithFreshLockfileError,
-    compose_manifest_hooks,
-    parse_config_overrides,
-    resolved_overrides_map,
+    lockfile_build::{
+        compose_manifest_hooks,
+        parse_config_overrides,
+        resolved_overrides_map,
+    },
 };
 use crate::{
     InvalidPackageExtensionSelector,

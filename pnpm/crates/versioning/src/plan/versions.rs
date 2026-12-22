@@ -1,15 +1,12 @@
-use crate::intents::IntentBumpType;
-use pnpm_semver_include_prerelease::parse_strict_semver_range;
-use pnpm_semver_increment::ParsedVersion;
-
 use super::{
     BumpState,
     Participant,
     PlannedRelease,
-    parse_workspace_spec_alias,
+    project_refs::parse_workspace_spec_alias,
 };
 use crate::{
     error::VersioningError,
+    intents::IntentBumpType,
     settings::{
         ReleaseBumpType,
         VersioningSettings,
@@ -19,6 +16,8 @@ use node_semver::{
     Identifier,
     Version,
 };
+use pnpm_semver_include_prerelease::parse_strict_semver_range;
+use pnpm_semver_increment::ParsedVersion;
 use std::collections::BTreeMap;
 
 pub(super) fn bump_release_order(bump_type: IntentBumpType) -> u8 {

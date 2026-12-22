@@ -1,16 +1,17 @@
-use std::collections::HashMap;
-
 use super::{
-    Line,
-    is_top_level_key,
-    scanning::line_key,
+    scanning::{
+        Line,
+        is_top_level_key,
+        line_key,
+        strip_yaml_indent,
+        structural_indent,
+    },
     spacing::{
         ActiveBlockScalar,
         ScalarLine,
     },
-    strip_yaml_indent,
-    structural_indent,
 };
+use std::collections::HashMap;
 
 /// Map each unique column-0 mapping key in `all` to its first line index.
 pub(super) fn top_level_keys(text: &str, all: &[Line]) -> HashMap<String, usize> {

@@ -4,9 +4,9 @@
 //! command, in which case it has already run and this process is done.
 
 use super::{
-    ConfigOverrides,
     block_on_runtime,
     cli_args,
+    config_overrides::ConfigOverrides,
 };
 use std::ffi::OsString;
 

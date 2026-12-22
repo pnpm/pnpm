@@ -27,6 +27,7 @@ use super::{
     lifecycle_scripts,
     patched_engines::{
         remove_linked_copies,
+        skip_incompatible_optional,
         skip_incompatible_optional_at,
     },
     reject_frozen_store_build,
@@ -35,7 +36,6 @@ use super::{
         FrozenStoreWrites,
         SideEffectsUpload,
     },
-    skip_incompatible_optional,
 };
 use std::{
     fs,

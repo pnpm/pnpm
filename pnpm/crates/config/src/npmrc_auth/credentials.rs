@@ -1,8 +1,10 @@
 use super::{
     DEFAULT_REGISTRY,
     NpmrcAuth,
-    parse_token_helper_field,
-    split_scope_from_uri,
+    credential_keys::{
+        parse_token_helper_field,
+        split_scope_from_uri,
+    },
 };
 use crate::{
     Config,

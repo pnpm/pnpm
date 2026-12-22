@@ -1,8 +1,10 @@
 use super::{
     MissingPeerInfo,
-    NodePeers,
-    NodePeersContext,
     Walker,
+    walk_context::{
+        NodePeers,
+        NodePeersContext,
+    },
 };
 use crate::{
     node_id::NodeId,

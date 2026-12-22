@@ -12,11 +12,13 @@ pub(super) use workspace_rows::{
 };
 
 use super::{
-    OutdatedInWorkspace,
     OutdatedPackage,
     SortBy,
     TrustChange,
-    workspace::DependentProject,
+    workspace::{
+        DependentProject,
+        OutdatedInWorkspace,
+    },
 };
 use crate::cli_args::sanitize::sanitize_inline;
 use jiff::Timestamp;

@@ -20,12 +20,16 @@ mod parsed;
 mod slot;
 
 use super::{
-    Action,
     AppState,
-    Ownership,
-    RegistrySource,
-    authorize_with_ownership,
-    hosted_read_namespace,
+    authentication::{
+        Action,
+        Ownership,
+        authorize_with_ownership,
+    },
+    package_reads::{
+        RegistrySource,
+        hosted_read_namespace,
+    },
     publishing::{
         StagedBase,
         StagedPublish,

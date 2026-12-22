@@ -2,7 +2,7 @@ use super::{
     FsFileLen,
     PackError,
     collation::en_collator,
-    is_manifest_entry,
+    manifest_entry::is_manifest_entry,
 };
 use pnpm_cmd_shim::get_bins_from_package_manifest;
 use serde_json::Value;

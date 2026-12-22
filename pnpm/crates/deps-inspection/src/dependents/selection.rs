@@ -1,8 +1,3 @@
-use std::path::Path;
-
-use pnpm_fs::lexical_normalize;
-use pnpm_lockfile::LockfileResolution;
-
 use super::{
     BuildDependentsOptions,
     DepField,
@@ -18,11 +13,16 @@ use super::{
     WalkCtx,
     get_pkg_info,
 };
+use pnpm_fs::lexical_normalize;
 use pnpm_lockfile::{
     Lockfile,
+    LockfileResolution,
     PkgNameVerPeer,
 };
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    path::Path,
+};
 
 /// Match the search against the package's canonical name first, then against
 /// the aliases its incoming edges give it (`npm:` protocol aliases).

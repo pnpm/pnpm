@@ -5,9 +5,9 @@ use super::{
     },
     InstallError,
     InstallExecution,
-    InstallOwned,
     InstallRunOptions,
     InstallView,
+    owned::InstallOwned,
 };
 use crate::install::state_options::ResolveOnly;
 use pnpm_config::Config;

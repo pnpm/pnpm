@@ -1,9 +1,11 @@
 use super::{
     MIN_BUILDER_VERSION,
     PackAppError,
-    ParsedTarget,
-    output_file_name,
-    path_is_within,
+    config::{
+        ParsedTarget,
+        output_file_name,
+        path_is_within,
+    },
 };
 use crate::process::Command;
 use miette::{

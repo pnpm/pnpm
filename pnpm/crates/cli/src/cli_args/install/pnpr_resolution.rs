@@ -1,32 +1,36 @@
 mod persist_allowed_picks;
 
 use super::{
-    LocalLockfileInstall,
-    PnprBenchmarkRegistryOverride,
     PnprLink,
-    PnprRequestInputs,
     PnprTarget,
-    check_pnpr_applied_settings,
-    full_workspace_importer_ids,
-    install_from_local_lockfile,
-    link_pnpr_lockfile,
-    merge_and_save_pnpr_lockfile,
-    pnpr_catalogs,
     pnpr_local_specs::{
         PnprLocalDependencyUnsupported,
         check_pnpr_lockfile_specs_and_config,
         check_pnpr_project_specs_and_config,
     },
-    pnpr_lockfile_dir,
-    pnpr_request_inputs,
-    resolve_projects_for_pnpr,
-    resolve_projects_options,
-    selection_importer_ids,
-    verify_frozen_pnpr_preflight,
+    pnpr_lockfile::{
+        LocalLockfileInstall,
+        full_workspace_importer_ids,
+        install_from_local_lockfile,
+        link_pnpr_lockfile,
+        merge_and_save_pnpr_lockfile,
+        pnpr_lockfile_dir,
+        selection_importer_ids,
+        verify_frozen_pnpr_preflight,
+    },
+    pnpr_request::{
+        PnprBenchmarkRegistryOverride,
+        PnprRequestInputs,
+        check_pnpr_applied_settings,
+        pnpr_catalogs,
+        pnpr_request_inputs,
+        resolve_projects_for_pnpr,
+        resolve_projects_options,
+    },
 };
 use crate::{
-    State,
     cli_args::pipelines::InstallFamilySelection,
+    state::State,
 };
 use derive_more::{
     Display,

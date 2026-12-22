@@ -1,6 +1,6 @@
 use super::{
     INDENT,
-    resolves_implicitly,
+    implicit::resolves_implicitly,
     style::{
         CollectionStyle,
         ScalarLines,

@@ -67,7 +67,7 @@ pub(super) struct PreparedModulesState<'install> {
     pub(super) previous_modules_metadata: Option<Modules>,
     pub(super) is_inconsistent: bool,
     pub(super) lockfile_verification_override:
-        Option<super::LockfileVerificationOverride<'install>>,
+        Option<crate::LockfileVerificationOverride<'install>>,
     pub(super) prior_changes: crate::install::state_options::PriorTreeChanges,
     /// See [`ApplyPriorState::workspace_state`].
     ///

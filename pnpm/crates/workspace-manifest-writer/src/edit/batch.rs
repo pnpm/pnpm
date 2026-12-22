@@ -6,11 +6,6 @@ pub(super) mod new_block;
 
 pub(crate) use block_map::ReplaceMode as BatchReplaceMode;
 
-use std::{
-    collections::HashMap,
-    ops::Range,
-};
-
 use self::{
     apply::apply_in_top_target,
     block_map::{
@@ -21,25 +16,29 @@ use self::{
     new_block::NewBlock,
 };
 use super::{
-    Line,
-    TopLevelSpan,
     entry_scan::top_level_keys,
     insert_top_level_block,
-    lines,
     mapping::replace_values_batch,
     scanning::{
+        Line,
+        TopLevelSpan,
         block_end,
         child_indent,
         inline_value_on_line,
+        lines,
         mapping_at,
         top_level_span_at,
     },
-    separator_run_start,
+    spacing::separator_run_start,
 };
 use crate::{
     flow,
     model::Manifest,
     render,
+};
+use std::{
+    collections::HashMap,
+    ops::Range,
 };
 
 enum TopBlockAction {

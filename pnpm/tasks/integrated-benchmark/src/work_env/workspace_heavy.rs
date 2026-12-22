@@ -8,9 +8,11 @@
 //! the importer count, which is what `--measure-memory` records.
 
 use super::{
-    mint_pnpr_token,
     peer_heavy,
-    serves_npm_under_base_path,
+    server_config::{
+        mint_pnpr_token,
+        serves_npm_under_base_path,
+    },
 };
 use base64::{
     Engine as _,

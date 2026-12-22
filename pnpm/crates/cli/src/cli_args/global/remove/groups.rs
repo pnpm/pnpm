@@ -9,9 +9,11 @@ use super::{
 };
 use crate::{
     cli_args::global::{
-        restore_virtual_shims,
-        unprotected_bin_names,
-        virtual_shims_to_restore,
+        shims::{
+            restore_virtual_shims,
+            unprotected_bin_names,
+            virtual_shims_to_restore,
+        },
         warn_global,
     },
     shim_dispatch::global_shims_setting,

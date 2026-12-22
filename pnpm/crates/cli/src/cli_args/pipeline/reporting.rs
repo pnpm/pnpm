@@ -4,13 +4,15 @@ use super::{
     PipelineOutcome,
     PipelineResults,
     PipelineRun,
-    RunReport,
     SelectionMode,
     Status,
-    TaskCache,
     cache,
-    is_output_cacheable,
-    task_environment,
+    cache::TaskCache,
+    execution::{
+        is_output_cacheable,
+        task_environment,
+    },
+    report::RunReport,
 };
 use indexmap::IndexMap;
 use miette::IntoDiagnostic;

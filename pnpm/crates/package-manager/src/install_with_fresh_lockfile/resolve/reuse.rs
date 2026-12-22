@@ -269,7 +269,7 @@ impl ReuseSeedInputs<'_> {
                 lockfile.untracked_pnpmfile_read_package_hook(),
                 self.lockfile.untracked_pnpmfile_read_package_hook,
             )
-            && super::super::ignored_optional_dependencies_match(
+            && super::super::lockfile_build::ignored_optional_dependencies_match(
                 lockfile.ignored_optional_dependencies.as_deref(),
                 self.config.ignored_optional_dependencies.as_deref(),
             )
@@ -318,12 +318,12 @@ pub(in super::super) async fn lockfile_reuse_seed(
 
     let lockfile =
         inputs.lockfile.wanted.filter(|lockfile| inputs.package_settings_match(lockfile))?;
-    let override_settings_match = super::super::overrides_match(
+    let override_settings_match = super::super::lockfile_build::overrides_match(
         lockfile.overrides.as_ref(),
         inputs.lockfile.resolved_overrides,
     );
 
-    let rewrite_manifest_hook = super::super::compose_manifest_hooks(
+    let rewrite_manifest_hook = super::super::lockfile_build::compose_manifest_hooks(
         inputs.hooks.manifest_hook.clone(),
         inputs.hooks.overrides_hook.clone(),
     );

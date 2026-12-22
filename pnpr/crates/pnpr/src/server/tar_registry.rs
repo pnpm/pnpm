@@ -10,7 +10,7 @@ pub(super) use pnpr_route::split_package_identifier;
 
 use super::{
     AppState,
-    RegistrySource,
+    package_reads::RegistrySource,
 };
 use pnpm_package_manifest::{
     MAX_PRECALCULATED_BINS_BYTES,
@@ -48,7 +48,7 @@ pub(super) struct DistView<'a> {
     /// Whether the addressed registry declares `tarballs: tar`.
     pub(super) tar_registry: bool,
     /// The upstream's `minimumReleaseAge`, which hides young versions.
-    pub(super) release_age: Option<&'a Arc<super::ReleaseAgeFilter>>,
+    pub(super) release_age: Option<&'a Arc<super::release_age::ReleaseAgeFilter>>,
 }
 
 /// The tar-integrity table of `name` when `source` can serve the package.

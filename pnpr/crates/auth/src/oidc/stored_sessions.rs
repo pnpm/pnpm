@@ -164,7 +164,7 @@ impl OidcState {
     /// never holds a usable credential.
     #[must_use]
     pub fn session_key(raw: &str) -> String {
-        super::super::sha256_hex(raw.as_bytes())
+        super::super::token_store::sha256_hex(raw.as_bytes())
     }
 
     /// Whether `raw` has the shape of a session token, so a store lookup for

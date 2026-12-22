@@ -16,7 +16,6 @@ use super::{
     skills_review::review_skills_with_options,
 };
 use crate::{
-    State,
     cli_args::{
         approve_builds::{
             ApprovalStore,
@@ -40,6 +39,7 @@ use crate::{
         },
     },
     confirm_prompt::PromptAvailability,
+    state::State,
 };
 use miette::{
     Context,

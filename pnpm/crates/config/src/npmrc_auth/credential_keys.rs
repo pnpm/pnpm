@@ -1,6 +1,6 @@
 use super::{
     NpmrcAuth,
-    split_ssl_key,
+    tls::split_ssl_key,
 };
 use crate::workspace_yaml::LoadWorkspaceYamlError;
 use pnpm_network::DEFAULT_REGISTRY_SCOPE;

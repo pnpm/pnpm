@@ -1,6 +1,6 @@
 use super::{
     GlobalUpdateMode,
-    parse_npm_spec_body,
+    selectors::parse_npm_spec_body,
 };
 use node_semver::Version;
 use pnpm_global::GlobalPackageInfo;

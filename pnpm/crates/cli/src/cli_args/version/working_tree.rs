@@ -1,6 +1,6 @@
 use super::{
     VersionArgs,
-    VersionError,
+    error::VersionError,
     git::git_output,
 };
 use pnpm_config::Config;

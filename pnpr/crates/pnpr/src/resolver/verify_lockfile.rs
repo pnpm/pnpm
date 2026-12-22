@@ -6,11 +6,8 @@ use self::cached_verdict::{
     record_verdict,
 };
 use super::{
-    ResolveRequest,
     Resolver,
-    StreamedResolveInputs,
-    TarballRouter,
-    extract_admitted_body,
+    dispatch::extract_admitted_body,
     json_error,
     limits::{
         AdmittedResolve,
@@ -19,17 +16,24 @@ use super::{
         reject_oversized_graph,
         request_timeout_response,
     },
-    ndjson_single_frame,
-    osv_violations_for_lockfile_until,
-    parse_request,
-    reject_inline_url_auth,
-    reject_invalid_lockfile_dependency_names,
-    reject_invalid_registries,
-    reject_off_allowlist_fetches,
+    protocol::ResolveRequest,
     request_tarball_router,
+    request_validation::{
+        parse_request,
+        reject_inline_url_auth,
+        reject_invalid_lockfile_dependency_names,
+        reject_invalid_registries,
+        reject_off_allowlist_fetches,
+    },
+    streaming::StreamedResolveInputs,
     verdict_cache,
-    verify_done_frame,
-    violations_frame,
+    wire::{
+        TarballRouter,
+        ndjson_single_frame,
+        osv_violations_for_lockfile_until,
+        verify_done_frame,
+        violations_frame,
+    },
 };
 use axum::{
     body::Bytes,

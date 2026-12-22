@@ -41,9 +41,6 @@ use async_recursion::async_recursion;
 use pnpm_lockfile::{
     PkgName,
     PkgNameVerPeer,
-    ProjectSnapshot,
-    ResolvedDependencyMap,
-    SnapshotDepRef,
     SnapshotEntry,
 };
 use pnpm_resolving_resolver_base::{
@@ -51,13 +48,9 @@ use pnpm_resolving_resolver_base::{
     WantedDependency,
     is_valid_semver_range,
 };
-use rustc_hash::{
-    FxHashMap as HashMap,
-    FxHashSet as HashSet,
-};
+use rustc_hash::FxHashSet as HashSet;
 use std::{
     borrow::Cow,
-    collections::BTreeMap,
     sync::Arc,
 };
 
@@ -71,16 +64,13 @@ use crate::{
         prior_child_key,
         reusable_importer_dep,
     },
-    node_id::NodeId,
     parent_pkg_aliases::ParentPkgAliases,
     peer_provider::dependencies_named_as_peers,
     resolved_tree::{
-        AncestorPkgIds,
         DirectDep,
         PeerSet,
         ResolvedPackage,
         ResolvedPackageInput,
-        TreeChildren,
     },
     unwrap_package_name::unwrap_package_name,
 };

@@ -1,10 +1,12 @@
 use super::{
     BelongsTo,
-    LicensesInclude,
     PackageDirs,
-    collect_dependencies,
-    compare_package_names,
-    compare_versions,
+    dependencies::{
+        LicensesInclude,
+        collect_dependencies,
+        compare_package_names,
+        compare_versions,
+    },
 };
 use crate::cli_args::{
     listed_projects::listed_projects,

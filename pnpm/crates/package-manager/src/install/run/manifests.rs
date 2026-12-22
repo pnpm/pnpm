@@ -1,10 +1,12 @@
 use super::super::{
     InstallError,
-    ProjectScriptsInputs,
     SharedDevPreinstall,
-    projects_running_own_scripts,
-    run_root_hook,
-    selected_manifest_freshness_inputs,
+    lifecycle::run_root_hook,
+    workspace_state::{
+        ProjectScriptsInputs,
+        projects_running_own_scripts,
+        selected_manifest_freshness_inputs,
+    },
 };
 use crate::{
     ProjectMutation,

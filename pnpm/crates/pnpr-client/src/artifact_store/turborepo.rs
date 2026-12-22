@@ -17,13 +17,13 @@
 //! a replacement serves the machines its own build serves.
 
 use super::super::{
-    ARTIFACT_REQUEST_TIMEOUT,
     ArtifactBlobRequest,
     ArtifactCandidate,
     ArtifactPublication,
     PnprClientError,
     ResolveArtifactsOptions,
     SignedArtifactEnvelope,
+    artifacts::ARTIFACT_REQUEST_TIMEOUT,
     blob_transfer::{
         BlobBody,
         blob_body,

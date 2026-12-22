@@ -1,12 +1,14 @@
 use super::{
     PickedFromRegistry,
     detect_min_release_age_violation,
+    package_revision::{
+        select_package_revision,
+        tarball_revision,
+    },
     release_policy::{
         installable_under_policy,
         latest_allowed_by_policy,
     },
-    select_package_revision,
-    tarball_revision,
 };
 use crate::{
     errors::{

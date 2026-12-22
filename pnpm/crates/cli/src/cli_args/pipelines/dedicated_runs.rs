@@ -16,12 +16,14 @@ use super::{
     sync_dedicated_injected_deps,
 };
 use crate::{
-    State,
     cli_args::recursive::{
         AutoExcludeRoot,
         select_recursive_projects,
     },
-    state::DedicatedCaches,
+    state::{
+        DedicatedCaches,
+        State,
+    },
 };
 use indexmap::IndexMap;
 use miette::Context;

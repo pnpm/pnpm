@@ -9,13 +9,15 @@ use super::{
     SwitchSource,
     SwitchTarget,
     WantedPackageManager,
-    env_lockfile_sync_from_loaded,
     global_warn,
-    locked_package_manager_version,
-    locked_switch_source,
+    lockfile::{
+        env_lockfile_sync_from_loaded,
+        locked_package_manager_version,
+        locked_switch_source,
+        switch_env_root,
+    },
     sanitize_inline,
     should_persist_package_manager_lockfile,
-    switch_env_root,
     version_satisfies,
 };
 use crate::engine_pm::channel::PackageManager;

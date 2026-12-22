@@ -1,10 +1,12 @@
 use super::{
     Features,
     RoutingConfig,
-    namespace_collision_error,
-    registry_err,
-    validate_namespace,
-    validate_registry_key,
+    registry_graph::{
+        namespace_collision_error,
+        registry_err,
+        validate_namespace,
+        validate_registry_key,
+    },
 };
 use pnpr_error::RegistryError;
 use pnpr_registry::Registry;

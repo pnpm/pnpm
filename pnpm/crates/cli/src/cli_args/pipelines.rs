@@ -28,13 +28,6 @@ pub(crate) use selection::{
     select_workspace_projects,
 };
 
-use selection::{
-    InstallFamily,
-    RootExclusion,
-    select_install_family,
-    select_install_family_plan,
-};
-
 use super::{
     add::AddArgs,
     dedupe::{
@@ -57,35 +50,12 @@ use super::{
     update_changeset::UpdateChangesetContext,
 };
 use crate::{
-    State,
-    cli_args::{
-        config_warnings::{
-            warn_unapplied_package_configs,
-            warn_unmatched_registry_options,
-        },
-        legacy_pnpm_field::warn_ignored_pnpm_manifest_fields,
-        override_version_references::warn_deprecated_override_version_references,
-        reporter::{
-            ReporterType,
-            reporter_emit,
-        },
-    },
     config_deps,
-    ecosystem_add,
-    ecosystem_install,
-    package_specifier::EcosystemPackageSpecifier,
     state::check_root_project_engine,
 };
 use indexmap::IndexMap;
-
-use install::init_shared_state;
-
 use miette::Context;
-
-use pnpm_config::{
-    Config,
-    Host,
-};
+use pnpm_config::Config;
 use pnpm_injected_deps_syncer::{
     CopyFiles,
     injected_source_dirs,
@@ -99,7 +69,6 @@ use pnpm_package_manager::{
 use pnpm_reporter::Reporter;
 use std::{
     collections::{
-        BTreeMap,
         HashMap,
         HashSet,
     },

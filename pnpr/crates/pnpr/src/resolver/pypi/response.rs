@@ -2,9 +2,11 @@ use super::{
     super::{
         json_error,
         json_error_with_code,
-        parse_request,
         protocol::PypiResolveRequest,
-        request_validation::forbidden_off_allowlist,
+        request_validation::{
+            forbidden_off_allowlist,
+            parse_request,
+        },
         wire::{
             error_frame,
             error_frame_with_code,

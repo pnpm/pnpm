@@ -5,7 +5,7 @@
 use super::package_id;
 use crate::cli_args::{
     changelog::published_name,
-    publish::PackedDirectory,
+    publish::packed::PackedDirectory,
     release_notes::notes_registry_of_manifest,
 };
 use pnpm_config::Config;

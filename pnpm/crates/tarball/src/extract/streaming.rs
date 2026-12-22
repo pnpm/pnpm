@@ -12,12 +12,14 @@ use super::{
     LinkEntries,
     PendingFile,
     Read,
-    TAR_BLOCK,
     TarBudget,
     TarLimits,
     TarballError,
     clean_archive_entry_path,
-    is_tar_block,
+    limits::{
+        TAR_BLOCK,
+        is_tar_block,
+    },
     write_pending_files,
 };
 use crate::{

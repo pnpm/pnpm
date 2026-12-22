@@ -16,19 +16,9 @@ use crate::{
 use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_graph_hasher::{
     calc_global_virtual_store_path_with_subdeps,
-    calc_leaf_global_virtual_store_path,
     join_global_virtual_store_path,
 };
-use pnpm_lockfile::{
-    EnvLockfile,
-    LockfileResolution,
-    TarballUrlOptions,
-    npm_tarball_url,
-};
-use pnpm_package_is_installable::{
-    PackageInstallabilityManifest,
-    check_package,
-};
+use pnpm_lockfile::EnvLockfile;
 use pnpm_package_manager::{
     ImportIndexedDirOpts,
     import_indexed_dir,
@@ -40,9 +30,6 @@ use pnpm_reporter::{
     LogEvent,
     LogLevel,
     Reporter,
-    SkippedOptionalDependencyLog,
-    SkippedOptionalPackage,
-    SkippedOptionalReason,
 };
 use pnpm_store_dir::SharedVerifiedFilesCache;
 use pnpm_tarball::IngestTarballToStore;

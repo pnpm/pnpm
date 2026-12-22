@@ -3,9 +3,11 @@ use super::{
     RunArgs,
     RunContext,
     RunResults,
-    ScriptBudget,
-    ScriptPermit,
     run_stages,
+    script_budget::{
+        ScriptBudget,
+        ScriptPermit,
+    },
     script_concurrency,
 };
 use crate::cli_args::{

@@ -3,7 +3,6 @@ use super::{
     github_actions,
 };
 use crate::{
-    State,
     cli_args::{
         ecosystem_deps::excludes_only,
         install::{
@@ -17,7 +16,10 @@ use crate::{
         pipelines::InstallFamilySelection,
         recursive,
     },
-    state::command_lockfile,
+    state::{
+        State,
+        command_lockfile,
+    },
 };
 use miette::Context;
 use pnpm_config::Config;

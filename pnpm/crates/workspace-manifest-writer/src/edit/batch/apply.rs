@@ -6,7 +6,7 @@ use super::{
     },
     flow_map::FlowMap,
 };
-use crate::edit::Line;
+use crate::edit::scanning::Line;
 
 /// Outcome of applying one leaf upsert inside an existing top-level target.
 pub(super) struct TopApplyOutcome {

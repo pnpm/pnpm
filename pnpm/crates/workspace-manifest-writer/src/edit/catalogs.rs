@@ -12,9 +12,9 @@ use super::{
         target_map,
         target_map_mut,
     },
-    mapping_keys,
     remove_mapping_entries,
     remove_top_level_block,
+    scanning::mapping_keys,
 };
 use crate::{
     model::Manifest,

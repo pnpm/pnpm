@@ -1,7 +1,7 @@
 use super::{
     VersionArgs,
     VersionChange,
-    VersionError,
+    error::VersionError,
 };
 use node_semver::Version;
 use pnpm_publish::{

@@ -1,4 +1,4 @@
-use super::PackageRules;
+use pnpr_policy::PackageRules;
 
 /// A resolved hosted registry: the storage `namespace` it serves and the
 /// package patterns it claims.

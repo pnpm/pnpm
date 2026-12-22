@@ -1,19 +1,25 @@
 use super::{
-    Action,
     AppState,
-    DiscoverySource,
-    HostedGate,
-    Ownership,
-    RegistrySource,
-    allows_with_ownership,
-    authorize,
-    default_registry_target,
-    discovery_sources,
-    hosted_gate,
+    authentication::{
+        Action,
+        Ownership,
+        allows_with_ownership,
+        authorize,
+        needs_package_owners,
+    },
     hosted_storage,
-    needs_package_owners,
     not_found,
-    resolve_registry_source,
+    package_reads::{
+        HostedGate,
+        RegistrySource,
+        default_registry_target,
+        hosted_gate,
+        resolve_registry_source,
+    },
+    package_search::{
+        DiscoverySource,
+        discovery_sources,
+    },
     team_directory::{
         Team,
         Teams,
@@ -293,7 +299,7 @@ pub(super) fn visible_teams(
     scope: &str,
 ) -> Result<VisibleTeams, RegistryError> {
     team_registry(state, &state.routing(), identity, registry, scope)?;
-    super::require_caller(identity, "team listing")?;
+    super::request_access::require_caller(identity, "team listing")?;
     let auth = &state.inner.config.identity;
     let sees_all = auth.is_admin(identity) || auth.is_registry_admin(identity);
     let own = (!sees_all).then(|| identity.teams().to_vec());

@@ -327,7 +327,7 @@ pub fn recorded_local_path(recorded: &str, base_dir: &Path) -> PathBuf {
 /// normalized.
 fn resolve_normalized_spec(spec: &str, project_dir: &Path) -> PathBuf {
     match strip_tilde_prefix(spec) {
-        Some(rest) => resolve_path(&crate::home_dir().unwrap_or_default(), rest),
+        Some(rest) => resolve_path(&home::home_dir().unwrap_or_default(), rest),
         None => resolve_path(project_dir, spec),
     }
 }

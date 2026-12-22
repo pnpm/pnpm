@@ -3,12 +3,12 @@
 
 use super::{
     AppState,
-    AuthedCaller,
     MAX_LOGIN_BODY_BYTES,
+    authentication::AuthedCaller,
     json_response,
     parse_json_body,
     private_no_cache,
-    require_admin,
+    request_access::require_admin,
     team_mutations::respond,
     tokens::token_response_object,
 };

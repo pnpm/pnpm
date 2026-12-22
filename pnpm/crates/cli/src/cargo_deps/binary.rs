@@ -10,11 +10,13 @@
 use super::{
     CargoLockfilePolicy,
     CreatedSlots,
-    DownloadOptions,
-    LockedCrate,
     cargo_auth_headers,
-    download_crates,
     fetch_crate_index_file,
+    lockfile::LockedCrate,
+    materialize::{
+        DownloadOptions,
+        download_crates,
+    },
     prepare,
     registry_auth,
     release_age::{

@@ -1,23 +1,23 @@
-use std::{
-    path::PathBuf,
-    sync::Arc,
-};
-
-use pnpm_config::Config;
-use pnpm_package_manifest::PackageManifest;
-use pnpm_resolving_npm_resolver::InMemoryPackageMetaCache;
-
 use super::{
     InstallError,
-    InstallScope,
-    Lockfiles,
     RunExecution,
     lockfile_load::Loaded,
-    workspace::workspace_projects,
+    wanted::Lockfiles,
+    workspace::{
+        InstallScope,
+        workspace_projects,
+    },
 };
 use crate::{
     build_resolution_verifiers,
     verified_project_workspace_dirs,
+};
+use pnpm_config::Config;
+use pnpm_package_manifest::PackageManifest;
+use pnpm_resolving_npm_resolver::InMemoryPackageMetaCache;
+use std::{
+    path::PathBuf,
+    sync::Arc,
 };
 
 // One per-install packument cache shared with both the
@@ -59,7 +59,8 @@ pub(in crate::install) struct Verification {
     pub(in crate::install) meta_cache: Arc<InMemoryPackageMetaCache>,
     pub(in crate::install) planned_canonical_fetches:
         pnpm_resolving_resolver_base::PlannedCanonicalFetches,
-    pub(in crate::install) resolution_verifiers: Vec<Arc<dyn super::super::ResolutionVerifier>>,
+    pub(in crate::install) resolution_verifiers:
+        Vec<Arc<dyn pnpm_resolving_resolver_base::ResolutionVerifier>>,
     pub(in crate::install) exotic_subdeps: pnpm_lockfile_verification::ExoticSubdepsPolicy,
     pub(in crate::install) local_policy: pnpm_lockfile_verification::LocalResolutionPolicy,
     pub(in crate::install) derived_lockfile: Option<DerivedLockfileSource>,
@@ -147,7 +148,7 @@ impl Verification {
         Ok(())
     }
 
-    pub(super) fn take_valid_override<'install, Reporter: super::super::Reporter + 'static>(
+    pub(super) fn take_valid_override<'install, Reporter: pnpm_reporter::Reporter + 'static>(
         &self,
         wanted: &super::wanted::WantedLockfile<'_>,
         verification: &mut crate::install::InstallVerificationOptions<'install>,
@@ -174,7 +175,7 @@ impl Verification {
         }
     }
 
-    fn chain_hooked_verification<'install, Reporter: super::super::Reporter + 'static>(
+    fn chain_hooked_verification<'install, Reporter: pnpm_reporter::Reporter + 'static>(
         &self,
         override_check: crate::LockfileVerificationOverride<'install>,
         wanted: &super::wanted::WantedLockfile<'_>,
@@ -291,13 +292,13 @@ fn install_resolution_verifiers(
     clients: (
         &Arc<pnpm_network::ThrottledClient>,
         &Arc<InMemoryPackageMetaCache>,
-        Option<&Arc<super::super::AuthHeaders>>,
+        Option<&Arc<pnpm_network::AuthHeaders>>,
     ),
     shared: (
         &pnpm_resolving_resolver_base::PlannedCanonicalFetches,
         Option<&super::super::SharedInstallCaches>,
     ),
-) -> Result<Vec<Arc<dyn super::super::ResolutionVerifier>>, InstallError> {
+) -> Result<Vec<Arc<dyn pnpm_resolving_resolver_base::ResolutionVerifier>>, InstallError> {
     if trust_lockfile {
         return Ok(Vec::new());
     }

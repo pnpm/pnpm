@@ -8,7 +8,7 @@ use super::{
     PathBuf,
     Value,
     canonicalize_output_key,
-    is_manifest_entry,
+    manifest_entry::is_manifest_entry,
 };
 use icu_normalizer::DecomposingNormalizerBorrowed;
 use std::{

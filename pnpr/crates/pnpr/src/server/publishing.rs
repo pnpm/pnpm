@@ -39,15 +39,39 @@ mod release_records;
 mod tombstones;
 mod verification;
 
-use std::collections::HashSet;
-
+use super::{
+    AppState,
+    WriteTarget,
+    authentication::{
+        Action,
+        Credential,
+        Ownership,
+        authorize_against_packument,
+        authorize_package,
+        authorize_package_write,
+        authorize_with_ownership,
+    },
+    hosted_storage,
+    package_reads::{
+        HostedGate,
+        RegistrySource,
+        default_registry_target,
+        hosted_gate,
+        resolve_ecosystem_source,
+    },
+    parse_json_body,
+    request_access::authorized_upstream,
+    resolve_write_target,
+    staged_archives::StagedReferences,
+    tar_registry::{
+        restore_tgz_integrities,
+        tgz_integrity_key,
+    },
+};
 use axum::response::{
     IntoResponse,
     Response,
 };
-use serde_json::Value;
-use ssri::Integrity;
-
 use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_policy::Identity;
@@ -56,45 +80,13 @@ use pnpr_registry::{
     Registry,
 };
 use pnpr_storage::{
-    HostedDocumentVersion,
-    Storage,
     database::{
         PublicationRequest,
         PublishNotes,
     },
-    publish::{
-        PendingAttachment,
-        extract_attachments,
-        now_iso,
-        stream_decode_verify_and_write,
-        verify_and_write,
-        write_sigstore_bundle,
-    },
+    publish::now_iso,
 };
-
-use super::{
-    Action,
-    AppState,
-    Credential,
-    HostedGate,
-    Ownership,
-    RegistrySource,
-    WriteTarget,
-    authorize_against_packument,
-    authorize_package,
-    authorize_package_write,
-    authorize_with_ownership,
-    authorized_upstream,
-    default_registry_target,
-    hosted_gate,
-    hosted_storage,
-    parse_json_body,
-    resolve_ecosystem_source,
-    resolve_write_target,
-    restore_tgz_integrities,
-    staged_archives::StagedReferences,
-    tgz_integrity_key,
-};
+use serde_json::Value;
 
 /// Where a publish of `package` writes, given an optional explicit `/~<name>/`.
 pub(super) enum PublishTarget {

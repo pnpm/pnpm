@@ -1,7 +1,7 @@
 use super::{
-    MetadataCache,
     Provider,
     invalid_config,
+    provider_metadata::MetadataCache,
 };
 use pnpr_config::oidc::OidcProvider;
 use pnpr_error::Result;

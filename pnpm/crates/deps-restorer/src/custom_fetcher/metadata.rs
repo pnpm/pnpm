@@ -2,9 +2,9 @@ use super::{
     CustomFetchOutcome,
     CustomFetcherSession,
     ResolvedTarballMetadata,
-    decode_resolution,
     fetch_custom_tarball,
     fetch_identity,
+    outcomes::decode_resolution,
 };
 use crate::{
     InstallPackageBySnapshotError,

@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use super::new_pacquet_command;
 use assert_cmd::assert::OutputAssertExt;
 use command_extra::CommandExtra;
@@ -7,7 +5,10 @@ use pnpm_testing_utils_registry::bin::{
     AddMockedRegistry,
     CommandTempCwd,
 };
-use std::fs;
+use std::{
+    fs,
+    path::Path,
+};
 
 fn read_installed_name_and_version(workspace: &Path, alias: &str) -> (String, String) {
     let manifest_path = workspace

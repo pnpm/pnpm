@@ -1,7 +1,7 @@
 use super::{
-    Registry,
     environment::PythonPrepare,
     manifest,
+    registry::Registry,
 };
 use derive_more::{
     Display,

@@ -2,7 +2,6 @@
 //! lockfile pins and the projects in this repository built from source.
 
 use super::{
-    Registry,
     build,
     environment::{
         EnvironmentStore,
@@ -11,6 +10,7 @@ use super::{
     },
     host,
     projects,
+    registry::Registry,
     resolver,
     workspace,
 };

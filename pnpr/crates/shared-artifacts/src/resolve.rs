@@ -1,12 +1,16 @@
-use std::{
-    collections::HashSet,
-    future::ready,
-    sync::atomic::{
-        AtomicUsize,
-        Ordering as AtomicOrdering,
+use super::{
+    OwnerAccess,
+    SharedArtifactStore,
+    artifact_identity::{
+        artifact_matches_candidate,
+        entry_digest,
+        is_variant_file,
+        object_name,
+        owner_key,
     },
+    bad_request,
+    protocol_error,
 };
-
 use futures_util::{
     StreamExt as _,
     TryFutureExt as _,
@@ -17,19 +21,6 @@ use futures_util::{
 use object_store::{
     ObjectMeta,
     path::Path as ObjectPath,
-};
-use tokio::sync::Semaphore;
-
-use super::{
-    OwnerAccess,
-    SharedArtifactStore,
-    artifact_matches_candidate,
-    bad_request,
-    entry_digest,
-    is_variant_file,
-    object_name,
-    owner_key,
-    protocol_error,
 };
 use pnpm_shared_artifact_protocol::{
     ArtifactCandidate,
@@ -46,6 +37,15 @@ use pnpr_error::{
     RegistryError,
     Result,
 };
+use std::{
+    collections::HashSet,
+    future::ready,
+    sync::atomic::{
+        AtomicUsize,
+        Ordering as AtomicOrdering,
+    },
+};
+use tokio::sync::Semaphore;
 
 /// Candidates one lookup resolves at once, and variant reads it has in
 /// flight across them. Each candidate costs an object-store listing and then

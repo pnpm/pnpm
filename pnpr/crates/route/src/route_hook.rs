@@ -1,8 +1,3 @@
-use pnpm_network::{
-    AddressGuard,
-    LocalResponse,
-};
-
 use super::{
     Footprint,
     LocalFetch,
@@ -11,10 +6,14 @@ use super::{
     RouteClass,
     RouteContext,
     headers_credential_digest,
-    nerf_prefix,
-    scheme_of,
+    url_credentials::{
+        nerf_prefix,
+        scheme_of,
+    },
 };
 use pnpm_network::{
+    AddressGuard,
+    LocalResponse,
     MetadataCacheScope,
     UpstreamRouteHook,
 };

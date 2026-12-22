@@ -9,20 +9,14 @@ use crate::_utils;
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_fs::symlink_dir;
-use pnpm_modules_yaml::{
-    Host as ModulesHost,
-    read_modules_manifest,
-};
 use pnpm_testing_utils_registry::{
     bin::{
         AddMockedRegistry,
         CommandTempCwd,
     },
     fs::{
-        DirWitness,
         bump_mtime,
         is_symlink_or_junction,
-        symlink_file,
     },
 };
 use std::{

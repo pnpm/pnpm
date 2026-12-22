@@ -46,19 +46,9 @@ use derive_more::{
     Display,
     Error,
 };
-use indexmap::{
-    IndexMap,
-    IndexSet,
-};
+use indexmap::IndexSet;
 use miette::Diagnostic;
-use pnpm_lockfile::{
-    Lockfile,
-    PkgName,
-    PkgNameVerPeer,
-    ProjectSnapshot,
-    SnapshotEntry,
-    VersionPart,
-};
+use pnpm_lockfile::Lockfile;
 use std::{
     cell::RefCell,
     collections::{

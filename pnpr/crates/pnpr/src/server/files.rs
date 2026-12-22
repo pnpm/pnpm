@@ -10,9 +10,7 @@
 
 use super::{
     AppState,
-    AuthedCaller,
-    RegistrySource,
-    Singleflight,
+    authentication::AuthedCaller,
     ecosystem::{
         UpstreamDocument,
         addressed_registry,
@@ -25,7 +23,11 @@ use super::{
         upstream_for,
     },
     not_found,
-    resolve_ecosystem_source,
+    package_reads::{
+        RegistrySource,
+        resolve_ecosystem_source,
+    },
+    singleflight::Singleflight,
 };
 use axum::{
     Router,

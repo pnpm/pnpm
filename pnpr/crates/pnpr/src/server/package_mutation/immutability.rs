@@ -1,12 +1,13 @@
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_upstream::{
     tarball_basename_for_package,
     version_route_tarball_version,
 };
-use serde_json::Map;
-
-use pnpr_error::RegistryError;
-use pnpr_package_name::CanonicalPackageName;
-use serde_json::Value;
+use serde_json::{
+    Map,
+    Value,
+};
 
 #[derive(Default)]
 pub(super) struct PendingRestores {

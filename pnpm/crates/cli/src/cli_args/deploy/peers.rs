@@ -1,11 +1,14 @@
 use super::{
-    ConvertCtx,
     DeployError,
     ProjectInfo,
-    ResolveBases,
-    convert_importer_version_to_snapshot_ref,
-    convert_package_key,
+    lockfile::ConvertCtx,
+    resolution::{
+        ResolveBases,
+        convert_importer_version_to_snapshot_ref,
+        convert_package_key,
+    },
 };
+use indexmap::IndexSet;
 use pnpm_config::Config;
 use pnpm_lockfile::{
     ImporterDepVersion,
@@ -26,8 +29,6 @@ use std::collections::{
     HashSet,
     VecDeque,
 };
-
-use indexmap::IndexSet;
 
 mod deployed_graph;
 

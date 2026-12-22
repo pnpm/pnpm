@@ -1,11 +1,15 @@
 use super::super::{
     InstallError,
-    ProjectScriptsInputs,
-    drain_settled_projects,
-    project_lifecycle_graph,
-    project_script_stages,
-    projects_running_own_scripts,
-    run_projects_lifecycle_scripts,
+    lifecycle::{
+        project_lifecycle_graph,
+        project_script_stages,
+        run_projects_lifecycle_scripts,
+    },
+    modules_state::drain_settled_projects,
+    workspace_state::{
+        ProjectScriptsInputs,
+        projects_running_own_scripts,
+    },
 };
 use crate::peer_dependency_issues::{
     PeerReportWorkspace,

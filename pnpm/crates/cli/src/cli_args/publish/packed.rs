@@ -2,8 +2,8 @@
 
 use super::{
     PublishArgs,
-    PublishScope,
     run_publish_scripts,
+    scope::PublishScope,
 };
 use miette::{
     Context,

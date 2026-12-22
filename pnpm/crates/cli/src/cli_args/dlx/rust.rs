@@ -9,8 +9,8 @@ use super::{
     run_bin,
 };
 use crate::{
-    State,
     shim_dispatch::rust_toolchain::RUST_SHIM_BINS,
+    state::State,
 };
 use pnpm_config::Config;
 use pnpm_package_manifest::package_manager_spec::split_spec;

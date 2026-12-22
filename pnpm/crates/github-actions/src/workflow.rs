@@ -1,6 +1,6 @@
 use super::{
     ActionReference,
-    parse_comment_version,
+    versions::parse_comment_version,
 };
 use std::{
     collections::{

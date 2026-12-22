@@ -25,13 +25,10 @@ use super::{
 };
 use crate::{
     install::{
-        build_project_manifests_list,
         check_strict_dep_builds_for_fast_path,
         configured_or_discovered_workspace_dir,
         included_dependencies,
-        load_workspace_projects,
         lockfile_root_for,
-        project_requires_lifecycle_scripts,
         register_workspace_in_store,
     },
     install_state::{
@@ -40,18 +37,15 @@ use crate::{
         Scope,
     },
 };
-use pnpm_catalogs_config::get_catalogs_from_workspace_manifest;
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config::{
     Config,
     NodeLinker,
 };
-use pnpm_executor::PROJECT_LIFECYCLE_STAGES;
 use pnpm_lockfile::{
     LazyLockfile,
     MaybeLazyLockfile,
 };
-use pnpm_modules_yaml::IncludedDependencies;
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,

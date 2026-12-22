@@ -65,7 +65,7 @@ pub(super) async fn process_cas_entries(
     pending: Vec<(CachedFile, String)>,
     effect: CacheGcEffect,
     already_pruned_keys: &HashSet<String>,
-) -> super::Result<CasBatchOutcome> {
+) -> crate::Result<CasBatchOutcome> {
     let root = Arc::clone(cache_root);
     let root_path = cache_dir.to_path_buf();
     let seen_keys = match effect {

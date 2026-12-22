@@ -1,13 +1,14 @@
-#[cfg(unix)]
-use super::enable_gvs_in_workspace_yaml;
-#[cfg(unix)]
-use super::set_dir_modes;
 use super::{
     assert_merged_conflicted_lockfile,
     flatten_report,
     new_pacquet_command,
     write_conflicted_lockfile_fixture,
     write_required_incompatible_engine_fixture,
+};
+#[cfg(unix)]
+use super::{
+    enable_gvs_in_workspace_yaml,
+    set_dir_modes,
 };
 use assert_cmd::{
     assert::OutputAssertExt,

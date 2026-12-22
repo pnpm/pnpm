@@ -1,10 +1,9 @@
+use super::cache::is_expired;
 use pnpm_fs::{
     is_symlink_or_junction,
+    remove_dirent,
     symlink_metadata_with_retry,
 };
-
-use super::cache::is_expired;
-use pnpm_fs::remove_dirent;
 use std::{
     fs,
     io,

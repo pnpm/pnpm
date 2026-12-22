@@ -73,7 +73,7 @@ impl OidcState {
         let now = Timestamp::now().as_second();
         if login.provider != provider_name
             || login.expires <= now
-            || login.state_hash != super::super::sha256_hex(state.as_bytes())
+            || login.state_hash != super::super::token_store::sha256_hex(state.as_bytes())
             || code.is_empty()
             || code.len() > 8192
         {

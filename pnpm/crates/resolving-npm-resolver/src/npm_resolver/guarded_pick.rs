@@ -1,4 +1,4 @@
-use super::registry_response_status;
+use super::resolution_result::registry_response_status;
 use crate::{
     errors::{
         AllVersionsBlockedError,

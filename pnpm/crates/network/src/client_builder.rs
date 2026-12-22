@@ -1,24 +1,28 @@
-#[cfg(not(target_family = "wasm"))]
-use super::Addrs;
 use super::{
-    AppliedTls,
     DEFAULT_USER_AGENT,
     ForInstallsError,
     NetworkSettings,
-    NoProxyMatcher,
     RedirectGuard,
     TlsConfig,
     TlsError,
-    TrustRoots,
-    apply_tls,
     bundled_root_certs,
-    parse_proxy_url,
-    strip_userinfo,
+    certificates::{
+        AppliedTls,
+        TrustRoots,
+        apply_tls,
+    },
+    proxy::{
+        NoProxyMatcher,
+        parse_proxy_url,
+        strip_userinfo,
+    },
 };
 use crate::redirect_guard::{
     BlockedRedirect,
     MAX_REDIRECT_HOPS,
 };
+#[cfg(not(target_family = "wasm"))]
+use reqwest::dns::Addrs;
 use reqwest::{
     Client,
     Proxy,

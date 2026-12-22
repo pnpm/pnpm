@@ -1,6 +1,6 @@
 use super::{
-    ArtifactCleanupError,
-    FsGlobalRemoval,
+    activation::ArtifactCleanupError,
+    remove::FsGlobalRemoval,
 };
 use derive_more::{
     Display,

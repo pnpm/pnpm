@@ -7,13 +7,15 @@ use super::{
     LinkBinsError,
     LinkBinsOptions,
     ShimTargetCache,
-    chmod_tolerating_removal,
-    is_node_bin_name,
-    link_node_bin,
-    link_symlinked_executable,
+    executable::{
+        chmod_tolerating_removal,
+        is_node_bin_name,
+        link_node_bin,
+        link_symlinked_executable,
+        symlink_already_points_at,
+        target_requires_shim,
+    },
     linking_paths::LinkingPaths,
-    symlink_already_points_at,
-    target_requires_shim,
     windows_shim_policy::WindowsShimPolicy,
 };
 use crate::{

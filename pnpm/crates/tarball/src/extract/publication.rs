@@ -11,8 +11,8 @@
 
 use super::{
     archive_entry_segments,
-    check_trailer,
     clean_archive_entry_path,
+    limits::check_trailer,
 };
 use derive_more::{
     Display,

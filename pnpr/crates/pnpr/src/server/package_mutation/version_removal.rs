@@ -3,9 +3,9 @@
 
 use super::{
     super::{
-        Action,
         AppState,
         WriteTarget,
+        authentication::Action,
         hosted_storage,
     },
     read_authorized_packument,

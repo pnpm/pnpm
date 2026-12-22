@@ -6,7 +6,7 @@ use super::{
     TaskGraph,
     TaskKey,
     TaskNode,
-    task_concurrency,
+    synchronous::task_concurrency,
 };
 use indexmap::IndexMap;
 use std::{

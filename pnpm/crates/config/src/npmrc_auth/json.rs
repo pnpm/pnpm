@@ -1,7 +1,9 @@
 use super::{
     NpmrcAuth,
-    is_package_scope,
-    split_creds_key,
+    credential_keys::{
+        is_package_scope,
+        split_creds_key,
+    },
 };
 use crate::{
     Config,

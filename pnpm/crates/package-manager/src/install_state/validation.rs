@@ -29,10 +29,7 @@ pub(crate) use manifest_files::{
     records_need_refresh,
 };
 
-use file_stat::{
-    signature_trusted,
-    stat_trusted,
-};
+use file_stat::signature_trusted;
 use pnpm_config::Config;
 use pnpm_lockfile::Lockfile;
 use pnpm_package_manifest::PackageManifest;

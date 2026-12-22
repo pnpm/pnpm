@@ -1,4 +1,4 @@
-use super::VersionError;
+use super::error::VersionError;
 use node_semver::{
     Identifier,
     Version,

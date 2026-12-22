@@ -9,8 +9,28 @@ mod legacy_specs;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
-
+use super::{
+    AppState,
+    TargetRegistry,
+    authentication::{
+        Action,
+        AuthedCaller,
+        authorize,
+    },
+    ecosystem::{
+        addressed_registry,
+        hosted_sources,
+        upstream_sources,
+    },
+    not_found,
+    package_reads::{
+        HostedGate,
+        RegistrySource,
+        hosted_gate,
+        resolve_registry_source,
+    },
+    request_access::authorized_upstream,
+};
 use axum::{
     Router,
     body::Bytes,
@@ -26,6 +46,7 @@ use axum::{
     routing::post,
 };
 use indexmap::IndexMap;
+use pnpr_error::RegistryError;
 use pnpr_package_name::{
     CanonicalPackageName,
     Ecosystem,
@@ -43,26 +64,7 @@ use serde_json::{
     Map,
     Value,
 };
-
-use super::{
-    Action,
-    AppState,
-    AuthedCaller,
-    HostedGate,
-    RegistrySource,
-    TargetRegistry,
-    addressed_registry,
-    authorize,
-    authorized_upstream,
-    ecosystem::{
-        hosted_sources,
-        upstream_sources,
-    },
-    hosted_gate,
-    not_found,
-    resolve_registry_source,
-};
-use pnpr_error::RegistryError;
+use std::collections::HashMap;
 
 const MAX_AUDIT_BODY_BYTES: usize = 16 * 1024 * 1024;
 const CACHE_CONTROL_NO_STORE: &str = "private, no-cache, no-store, must-revalidate";

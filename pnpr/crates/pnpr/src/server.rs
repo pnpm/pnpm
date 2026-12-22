@@ -57,186 +57,42 @@ use lifecycle::load_active_osv_index;
 
 mod tcp_listener;
 mod uuid_v4;
-use tcp_listener::NodelayTcpListener;
 
 mod pnpr_protocol;
-use pnpr_protocol::{
-    pnpr_protocols_disabled,
-    serve_artifact_blob,
-    serve_artifact_blob_size,
-    serve_npm_handshake,
-    serve_pnpr_handshake,
-    serve_publish_artifact,
-    serve_resolve,
-    serve_resolve_artifacts,
-    serve_upload_artifact_blob,
-    serve_verify_lockfile,
-};
 
 mod pipeline_runs;
-use pipeline_runs::{
-    serve_get_pipeline_run,
-    serve_list_pipeline_runs,
-    serve_pipeline_ui,
-    serve_publish_pipeline_run,
-};
 
 mod organizations;
-use organizations::{
-    get_org_teams,
-    get_team_members,
-    serve_org_packages,
-};
 
 mod package_search;
-use package_search::{
-    DiscoverySource,
-    SearchPage,
-    discovery_sources,
-    hosted_search_names,
-    serve_search,
-};
 
 mod release_age;
-use release_age::{
-    PublishTime,
-    ReleaseAgeFilter,
-    ensure_packument_version_allowed,
-    ensure_upstream_version_allowed,
-    filter_source_packument,
-    may_hold_back,
-    needs_publish_time,
-    record_dist_tags,
-    upstream_policy,
-};
 
 mod osv_filtering;
-use osv_filtering::{
-    ensure_osv_allowed,
-    filter_osv_vulnerable_dist_tags,
-    filter_osv_vulnerable_versions,
-    is_osv_vulnerable_packument_version,
-    resolve_version_or_tag,
-};
 
 mod tar_registry;
-use tar_registry::{
-    DistView,
-    describe_tar,
-    describe_tars,
-    dist_view,
-    is_tar_registry,
-    restore_tgz_integrities,
-    split_package_identifier,
-    tar_integrities_of,
-    tgz_integrity_key,
-};
 
 mod tar_responses;
-use tar_responses::{
-    CachedTgz,
-    MAX_CONCURRENT_TAR_DECODES,
-    TarSource,
-    TgzTrust,
-    stored_tar_response,
-    tar_decode_limit,
-    tar_integrity_of_each_chunk,
-    tar_integrity_within,
-    tar_resource_integrity,
-    tar_response,
-};
 
 mod version_tarballs;
-use version_tarballs::{
-    VersionTgzCache,
-    serve_package_tarball,
-};
 
 mod tar_variants;
-use tar_variants::{
-    TarCopy,
-    TarVariantQueue,
-    open_variant,
-};
 
 mod conditional_requests;
 mod package_responses;
 mod split_packuments;
-use package_responses::{
-    DistBlock,
-    PackumentDists,
-    PublishTimes,
-    TarballDist,
-    declared_tarball_integrity,
-    expected_tarball_dist,
-    expected_timed_tarball_dist,
-    packument_bytes_response,
-    packument_response,
-    tarball_integrity_error,
-    tarball_response,
-    tarball_stream_error,
-    tarball_stream_error_for_package,
-    with_generation,
-};
+use package_responses::PublishTimes;
 
 mod package_reads;
-use package_reads::{
-    HostedGate,
-    RegistrySource,
-    default_registry_target,
-    hosted_gate,
-    hosted_read_namespace,
-    resolve_ecosystem_source,
-    resolve_registry_source,
-    resolves_to_private_source,
-    serve_hosted_version_blob,
-    serve_packument,
-    serve_registry_tarball,
-    serve_tarball,
-    serve_version_manifest,
-};
 
 mod revision_tarballs;
-use revision_tarballs::serve_revision_tarball;
 
 mod upstream_tarballs;
-use upstream_tarballs::{
-    BackgroundTarScans,
-    BoundTarballDists,
-    TarballOrigin,
-    UpstreamTarball,
-    cached_upstream_tarball,
-    serve_bound_upstream_tarball,
-    serve_tarball_via_upstream,
-    tarball_cache_name,
-};
 
 mod upstream_integrity;
 mod upstream_packuments;
-use upstream_packuments::{
-    PackumentRefetches,
-    PackumentWriteOrder,
-    load_packument_for_read,
-    load_upstream_packument,
-    read_source_packument,
-    recover_stale_upstream_packument,
-    reload_source_packument_lacking_version,
-    reload_upstream_packument_lacking_version,
-    serve_packument_via_upstream,
-};
 
 mod request_access;
-use request_access::{
-    authorized_upstream,
-    require_admin,
-    require_artifact_caller,
-    require_caller,
-    require_pipeline_caller,
-    require_resolver_caller,
-    revision_source_registry,
-    single_authorization_header,
-    upstream_cache_namespace,
-};
 
 mod restrictions;
 mod tokens;
@@ -250,8 +106,9 @@ mod client_ip;
 mod compiler_cache;
 mod documents;
 mod files;
+mod grant_admin;
+mod grant_directory;
 mod health;
-use health::shutdown_signal;
 mod keyed_semaphores;
 mod local_registry;
 mod managed_state;
@@ -261,14 +118,12 @@ mod notes;
 mod oci;
 mod oidc;
 mod owner_access;
-use owner_access::CallerOwners;
 mod package_mutation;
 mod package_owners;
 mod publications;
 mod publishing;
 mod pypi;
 mod rate_limit;
-use rate_limit::LoginRateLimiter;
 mod registry_directory;
 mod registry_graph;
 mod request_id;
@@ -277,9 +132,6 @@ mod scim;
 mod security_audit;
 mod session_store;
 mod singleflight;
-use singleflight::Singleflight;
-mod grant_admin;
-mod grant_directory;
 mod staged;
 mod staged_archives;
 mod step_up;
@@ -295,49 +147,11 @@ mod web_ui;
 mod tests;
 
 use self::{
-    authentication::{
-        Action,
-        AuthedCaller,
-        AuthorizationDecision,
-        Credential,
-        Ownership,
-        allows_with_ownership,
-        authenticate,
-        authorize,
-        authorize_against_packument,
-        authorize_package,
-        authorize_package_write,
-        authorize_with_ownership,
-        authorize_without_owners,
-        needs_package_owners,
-    },
-    ecosystem::{
-        addressed_registry,
-        caller_scoped,
-        caller_scoped_record,
-        registry_endpoint,
-    },
-    package_mutation::{
-        delete_package,
-        delete_tarball,
-        get_dist_tags,
-        remove_dist_tag,
-        set_dist_tag,
-        update_packument,
-    },
     publishing::{
         PublishTarget,
-        check_publish_tombstone,
-        publish_package,
         resolve_publish_target_for,
-        routes_to_upstream,
-        stage_publish,
-        validate_publish_doc,
     },
-    routing::{
-        metrics_listener_router,
-        router_with_auth_and_osv,
-    },
+    routing::router_with_auth_and_osv,
 };
 
 use axum::{
@@ -345,67 +159,28 @@ use axum::{
     body::Body,
     extract::{
         FromRequestParts,
-        Path,
         RawPathParams,
-        Request,
-        State,
         connect_info::Connected,
         rejection::RawPathParamsRejection,
     },
     http::{
-        HeaderMap,
         StatusCode,
         header,
         request::Parts,
     },
-    middleware::Next,
     response::{
         IntoResponse,
         Response,
     },
-    serve::IncomingStream,
 };
-use indexmap::IndexMap;
-use pnpr_auth::{
-    AuthState,
-    UpsertOutcome,
-};
-use pnpr_config::{
-    Config,
-    HostedConfig,
-};
+use pnpr_auth::AuthState;
+use pnpr_config::Config;
 use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_policy::Identity;
-use pnpr_registry::{
-    ConcreteKind,
-    Ecosystem,
-    Registry,
-    Resolved,
-};
-use pnpr_storage::{
-    Storage,
-    publish::{
-        iso_from_unix_millis,
-        now_iso,
-    },
-    streaming,
-};
+use pnpr_registry::Ecosystem;
+use pnpr_storage::Storage;
 
-use pnpr_upstream::{
-    CacheValidators,
-    FetchOutcome,
-    PackumentFetch,
-    Upstream,
-    UpstreamTarballRoute,
-    abbreviate_packument,
-    extract_upstream_revision_integrity,
-    extract_upstream_version_manifest,
-    extract_version_manifest,
-    rewrite_tarball_urls,
-    rewrite_upstream_tarball_urls,
-    tarball_basename_for_package,
-};
 use serde::{
     Deserialize,
     Deserializer,
@@ -415,18 +190,10 @@ use serde::{
         Visitor,
     },
 };
-use serde_json::{
-    Map,
-    Value,
-    json,
-};
-use ssri::Integrity;
+use serde_json::Value;
 use std::{
-    collections::HashSet,
     fmt,
-    net::SocketAddr,
     sync::Arc,
-    time::Duration,
 };
 
 /// MIME the npm registry uses for the abbreviated install-v1 form.
@@ -473,7 +240,22 @@ const MAX_RESOLVE_BODY_BYTES: usize = 32 * 1024 * 1024;
 const MAX_PIPELINE_RUN_BODY_BYTES: usize = 4 * 1024 * 1024;
 mod cdn;
 mod state;
+use self::{
+    authentication::{
+        AuthedCaller,
+        Credential,
+    },
+    ecosystem::caller_scoped,
+    routing::metrics_listener_router,
+};
+use package_responses::tarball_response;
+use release_age::PublishTime;
+use request_access::upstream_cache_namespace;
 use state::AppInner;
+use upstream_packuments::{
+    load_upstream_packument,
+    serve_packument_via_upstream,
+};
 
 #[derive(Clone)]
 pub(super) struct AppState {

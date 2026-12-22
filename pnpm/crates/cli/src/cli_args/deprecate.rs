@@ -20,31 +20,15 @@ use miette::Diagnostic;
 use node_semver::Range;
 use pnpm_config::Config;
 use pnpm_network::{
-    LimitedBody,
     RetryOpts,
     ThrottledClient,
-    read_limited_body,
-    redact_url_credentials,
-    retry_async,
-    send_with_retry,
 };
 use registry::{
     PackageMeta,
     put_package_meta,
 };
 
-use reqwest::{
-    Response,
-    StatusCode,
-};
-use serde::{
-    Deserialize,
-    Serialize,
-};
-use std::collections::{
-    BTreeMap,
-    HashMap,
-};
+use std::collections::HashMap;
 
 pub(crate) const DEPRECATION_ERROR_BODY_LIMIT: usize = 64 * 1024;
 

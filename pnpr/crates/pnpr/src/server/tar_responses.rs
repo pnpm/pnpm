@@ -25,8 +25,10 @@ pub(super) use decode::{
 
 use super::{
     AppState,
-    TarCopy,
-    open_variant,
+    tar_variants::{
+        TarCopy,
+        open_variant,
+    },
 };
 use axum::{
     body::Body,
@@ -53,7 +55,6 @@ use pnpr_storage::{
 };
 use ssri::Integrity;
 use verify::{
-    CheckedReader,
     StaleTgz,
     verified_body,
 };

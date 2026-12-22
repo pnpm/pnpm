@@ -2,8 +2,8 @@
 //! signature covers.
 
 use super::{
-    Packument,
     SignaturePackage,
+    registry::Packument,
 };
 use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_config::Config;

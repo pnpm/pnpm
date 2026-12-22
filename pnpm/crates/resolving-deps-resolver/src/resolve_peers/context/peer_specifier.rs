@@ -1,5 +1,3 @@
-use pnpm_resolving_resolver_base::parse_strict_semver_range;
-
 use crate::{
     node_id::NodeId,
     resolve_peers::ResolvePeersOptions,
@@ -17,6 +15,7 @@ use pnpm_deps_path::{
 use pnpm_resolving_resolver_base::{
     ResolveResult,
     get_peer_version_range,
+    parse_strict_semver_range,
 };
 use std::path::{
     Path,

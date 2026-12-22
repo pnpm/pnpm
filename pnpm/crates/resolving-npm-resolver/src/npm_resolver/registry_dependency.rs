@@ -1,8 +1,29 @@
-use std::{
-    collections::BTreeMap,
-    sync::Arc,
+use super::{
+    NPM_REGISTRY_RESOLVED_VIA,
+    NpmResolver,
+    PickedFromRegistry,
+    RegistryPick,
+    resolution_result::{
+        calculated_specifier,
+        trust_check_for_pick,
+    },
+    store_peek::fast_path_pick,
+    validate_revision_selector,
+    warn_once_on_trust_downgrade_fallback,
+    workspace_pick::{
+        wanted_spec,
+        workspace_packages_active,
+        workspace_shadow_pick,
+    },
 };
-
+use crate::{
+    MAX_PNPR_FORMAT_RELEASE_AGE_MINUTES,
+    PickPackageError,
+    TrustCheckOptions,
+    named_registry::pick_registry_for_package,
+    pick_package::PackageMetaCache,
+    pick_package_from_meta::RegistryPackageSpec,
+};
 use jiff::Timestamp;
 use pnpm_lockfile::{
     RegistryOptions,
@@ -18,28 +39,9 @@ use pnpm_resolving_resolver_base::{
     lag_minutes,
 };
 use pnpm_version_policy::PolicyMatch;
-
-use super::{
-    NPM_REGISTRY_RESOLVED_VIA,
-    NpmResolver,
-    PickedFromRegistry,
-    RegistryPick,
-    calculated_specifier,
-    fast_path_pick,
-    trust_check_for_pick,
-    validate_revision_selector,
-    wanted_spec,
-    warn_once_on_trust_downgrade_fallback,
-    workspace_packages_active,
-    workspace_shadow_pick,
-};
-use crate::{
-    MAX_PNPR_FORMAT_RELEASE_AGE_MINUTES,
-    PickPackageError,
-    TrustCheckOptions,
-    named_registry::pick_registry_for_package,
-    pick_package::PackageMetaCache,
-    pick_package_from_meta::RegistryPackageSpec,
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
 };
 
 /// The registry a dependency resolves against, and the prefix the lockfile

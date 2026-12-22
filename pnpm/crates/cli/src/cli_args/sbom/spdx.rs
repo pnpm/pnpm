@@ -2,12 +2,14 @@ use super::{
     SbomComponent,
     SbomComponentType,
     SbomResult,
-    base64_to_hex,
-    build_purl,
-    generate_uuid_v4,
     license::{
         LicenseKind,
         license_kind,
+    },
+    metadata::{
+        base64_to_hex,
+        build_purl,
+        generate_uuid_v4,
     },
 };
 use std::collections::{

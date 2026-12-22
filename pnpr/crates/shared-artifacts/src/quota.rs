@@ -9,12 +9,14 @@ use super::{
     SharedArtifactStore,
     acquire_artifact_lock,
     bad_request,
-    expire_stranded_publications,
-    finish_outcome,
     is_write_conflict,
+    publication_quota::{
+        expire_stranded_publications,
+        finish_outcome,
+        quota_write_retry_delay,
+        register_publication,
+    },
     quota_counter_underflow,
-    quota_write_retry_delay,
-    register_publication,
     storage_quota_error,
 };
 use futures_util::StreamExt as _;

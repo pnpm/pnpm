@@ -1,9 +1,9 @@
 use super::{
-    BlankLines,
     DEFAULT_INDENT,
     InitOptions,
     PackageManifest,
     PackageManifestError,
+    blank_lines::BlankLines,
     convert_engines_runtime_to_dependencies,
 };
 use serde::Serialize;

@@ -14,9 +14,7 @@ use pnpm_network::normalize_registry_url;
 use pnpm_config::{
     CliLayer,
     ColorMode,
-    Config,
     EnvVar,
-    GLOBAL_LAYOUT_VERSION,
     GetCurrentDir,
     GetHomeDir,
     LinkProbe,
@@ -28,34 +26,23 @@ use pnpm_config::{
     SaveWorkspaceProtocol,
     TrustPolicy,
     VerifyDepsBeforeRun,
-    default_state_dir,
     naming_cases::to_kebab_case,
-    resolve_child_concurrency,
 };
-use pnpm_fs::lexical_normalize;
-use pnpm_store_dir::StoreDir;
 use std::{
     collections::{
         BTreeMap,
         BTreeSet,
         HashSet,
     },
-    ffi::{
-        OsStr,
-        OsString,
-    },
-    path::Path,
+    ffi::OsString,
 };
 use tokens::{
     ConfigToken,
     claims_as_value,
     classify,
     is_forwarded,
-    parse_bool_or_enum,
-    parse_enum,
     scoped_registry_key,
     setting_value,
-    verify_deps_env_is_set,
 };
 
 /// CLI overrides parsed from pnpm's `--config.<key>=<value>` dotted-key
