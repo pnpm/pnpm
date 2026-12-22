@@ -217,15 +217,26 @@ pub(super) fn resolve_dest_dir_from_base(
     }
 }
 
-pub(super) fn output_names_match(left: &OsStr, right: &OsStr) -> bool {
-    left == right
-        || left.eq_ignore_ascii_case(right)
-        || ((!left.as_encoded_bytes().is_ascii() || !right.as_encoded_bytes().is_ascii())
-            && folded_output_name(left) == folded_output_name(right))
+/// A pack output filename, matched the way case- and
+/// normalization-insensitive filesystems such as APFS look names up.
+pub(super) struct OutputName<'name> {
+    name: &'name OsStr,
+    folded: String,
 }
 
-/// Fold case and Unicode normalization, which case- and
-/// normalization-insensitive filesystems such as APFS ignore in lookups.
+impl<'name> OutputName<'name> {
+    pub(super) fn new(name: &'name OsStr) -> Self {
+        Self { name, folded: folded_output_name(name) }
+    }
+
+    pub(super) fn matches(&self, other: &OsStr) -> bool {
+        self.name == other
+            || self.name.eq_ignore_ascii_case(other)
+            || ((!self.name.as_encoded_bytes().is_ascii() || !other.as_encoded_bytes().is_ascii())
+                && self.folded == folded_output_name(other))
+    }
+}
+
 fn folded_output_name(name: &OsStr) -> String {
     DecomposingNormalizerBorrowed::new_nfd()
         .normalize(&name.to_string_lossy().to_lowercase())
@@ -239,6 +250,7 @@ pub(super) fn output_could_be_packed(
     let Some(dest_name) = dest_file.file_name() else {
         return false;
     };
+    let dest_name = OutputName::new(dest_name);
     let dest_parent = dest_file.parent().map(realpath_missing);
     files_map
         .iter()
@@ -246,7 +258,7 @@ pub(super) fn output_could_be_packed(
             !is_manifest_entry(name)
                 && path
                     .file_name()
-                    .is_some_and(|path_name| output_names_match(path_name, dest_name))
+                    .is_some_and(|path_name| dest_name.matches(path_name))
                 && path.parent().map(realpath_missing) == dest_parent
         })
 }
@@ -267,7 +279,8 @@ pub(super) fn existing_output_entry(dest: &Path) -> Result<Option<PathBuf>, Pack
         .unwrap_or_else(|| Path::new("."));
     let directory = std::fs::canonicalize(parent).map_err(read_error(parent))?;
     let filename = dest.file_name().expect("pack output has a filename");
-    let mut alternate = None;
+    let output_name = OutputName::new(filename);
+    let mut alternates = Vec::new();
     // Read the directory entry instead of canonicalizing `dest`, which
     // follows a final symlink.
     for entry in std::fs::read_dir(&directory).map_err(read_error(&directory))? {
@@ -276,11 +289,21 @@ pub(super) fn existing_output_entry(dest: &Path) -> Result<Option<PathBuf>, Pack
         if name == filename {
             return Ok(Some(entry.path()));
         }
-        if output_names_match(&name, filename) {
-            alternate = Some(entry.path());
+        if output_name.matches(&name) {
+            alternates.push(entry.path());
         }
     }
-    Ok(alternate)
+    // A filesystem that folds case but not normalization, or the reverse,
+    // keeps some matching names as distinct siblings of the destination.
+    for alternate in alternates {
+        match same_file::is_same_file(&alternate, dest) {
+            Ok(true) => return Ok(Some(alternate)),
+            Ok(false) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(read_error(&alternate)(error)),
+        }
+    }
+    Ok(None)
 }
 
 /// The reported tarball path: relative to the project root when the

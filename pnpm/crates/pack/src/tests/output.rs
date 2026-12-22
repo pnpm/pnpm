@@ -8,7 +8,7 @@ use super::{
     touch,
 };
 use crate::{
-    output::output_names_match,
+    output::OutputName,
     pack_output_path,
 };
 use pnpm_reporter::SilentReporter;
@@ -62,8 +62,8 @@ fn pack_output_uses_the_filesystem_case_rules() {
 }
 
 #[test]
-fn output_names_match_folds_case_and_normalization() {
-    let matches = |left: &str, right: &str| output_names_match(left.as_ref(), right.as_ref());
+fn output_name_matches_across_case_and_normalization() {
+    let matches = |left: &str, right: &str| OutputName::new(left.as_ref()).matches(right.as_ref());
     assert!(matches("café.tgz", "cafe\u{301}.tgz"));
     assert!(matches("CAFÉ.tgz", "cafe\u{301}.tgz"));
     assert!(!matches("café.tgz", "cafe.tgz"));
@@ -73,22 +73,44 @@ fn output_names_match_folds_case_and_normalization() {
 fn pack_output_uses_the_filesystem_normalization_rules() {
     let composed = "café.tgz";
     let decomposed = "cafe\u{301}.tgz";
-    let (dir, mut opts) = fixture(&json!({
-        "name": "pkg", "version": "1.2.3", "files": [composed]
-    }));
-    touch(dir.path(), composed, "existing archive");
-    let same_entry = dir.path().join(decomposed).exists();
-    opts.output.out = Some(decomposed.to_owned());
-    for dry_run in [true, false] {
-        opts.output.dry_run = dry_run;
-        let packed = api::<SilentReporter, Host>(&opts).unwrap();
-        dbg!(dry_run, same_entry, &packed.contents);
-        assert_eq!(
-            packed.contents
-                .iter()
-                .any(|name| name == composed),
-            !same_entry,
-        );
+    for out in [decomposed, "CAFÉ.tgz"] {
+        let (dir, mut opts) = fixture(&json!({
+            "name": "pkg", "version": "1.2.3", "files": [composed, decomposed]
+        }));
+        touch(dir.path(), composed, "existing archive");
+        touch(dir.path(), decomposed, "sibling archive");
+        let entries: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        let expected: Vec<_> = [composed, decomposed]
+            .into_iter()
+            .filter(|name| {
+                entries
+                    .iter()
+                    .any(|entry| entry == *name)
+            })
+            .map(|name| {
+                let is_output =
+                    same_file::is_same_file(dir.path().join(name), dir.path().join(out))
+                        .unwrap_or(false);
+                (name, !is_output)
+            })
+            .collect();
+        opts.output.out = Some(out.to_owned());
+        for dry_run in [true, false] {
+            opts.output.dry_run = dry_run;
+            let packed = api::<SilentReporter, Host>(&opts).unwrap();
+            dbg!(out, dry_run, &expected, &packed.contents);
+            for (name, included) in &expected {
+                assert_eq!(
+                    packed.contents
+                        .iter()
+                        .any(|content| content == name),
+                    *included
+                );
+            }
+        }
     }
 }
 
