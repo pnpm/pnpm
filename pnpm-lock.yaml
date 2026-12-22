@@ -1087,7 +1087,7 @@ snapshots:
 			"dependencies": {
 				"@eslint/object-schema": "3.0.5",
 				"debug": "4.4.3",
-				"minimatch": "11.0.19",
+				"minimatch": "11.0.20",
 			},
 		},
 
@@ -1688,7 +1688,7 @@ snapshots:
 				"@eslint/js": "10.0.1",
 				"@stylistic/eslint-plugin": "6.1.0",
 				"eslint": "10.17.0",
-				"eslint-plugin-import-x": "4.20.3",
+				"eslint-plugin-import-x": "4.20.4",
 				"eslint-plugin-jest": "29.18.2",
 				"eslint-plugin-n": "18.6.0",
 				"eslint-plugin-promise": "7.3.0",
@@ -3329,7 +3329,7 @@ snapshots:
 				"@typescript-eslint/types": "8.76.0",
 				"@typescript-eslint/visitor-keys": "8.76.0",
 				"debug": "4.4.3",
-				"minimatch": "11.0.19",
+				"minimatch": "11.0.20",
 				"semver": "7.8.6",
 				"tinyglobby": "0.2.17",
 				"ts-api-utils": "2.5.0",
@@ -4668,8 +4668,8 @@ snapshots:
 			},
 		},
 
-		"eslint-plugin-import-x@4.20.3": {
-			"integrity": "sha512-dxbjBU0dCHzJSFn6x5kaABeJNwuSACgu6P6kVLZSRPuIufHukNKFrxTJQjShvWMEWp3sYoeIkUV0KjzeOuwePg==",
+		"eslint-plugin-import-x@4.20.4": {
+			"integrity": "sha512-yQKYwPDIe4S/F59sqE2x3nsQVEbOC3WcSH1rVnkgWs0M8cIRyBIbW9VgOwu2LtrXAvFZ7F3Cdk34gZYdkvN5DQ==",
 			"engines": {"node": "^18.18.0 || ^20.9.0 || >=21.1.0"},
 			"peerDependencies": {
 				"@typescript-eslint/parser": {
@@ -4877,7 +4877,7 @@ snapshots:
 				"imurmurhash": "0.1.4",
 				"is-glob": "4.0.3",
 				"json-stable-stringify-without-jsonify": "1.0.1",
-				"minimatch": "11.0.19",
+				"minimatch": "11.0.20",
 				"natural-compare": "1.4.0",
 				"optionator": "0.9.4",
 			},
@@ -5838,8 +5838,8 @@ snapshots:
 			},
 		},
 
-		"minimatch@11.0.19": {
-			"integrity": "sha512-k74Kq8GIMPEh/ygepGxIYNv/AMT1lf98ckFRB9HnSAkGdEjyXih2Y+kb/jGLU8myZtadZa2ldDunKROH4rEn6Q==",
+		"minimatch@11.0.20": {
+			"integrity": "sha512-X7fy4MvfXcAfczUoo+PJm3HGgJQW6AeDXTjrfTSj3CQe7kWrSP34FataWix0jI5+nyhWFoLtnP9nuyKWjpOqhw==",
 			"engines": {"node": "20 || >=22"},
 			"dependencies": {
 				"@isaacs/nonrecursive-glob-match": "1.1.9",
@@ -5921,7 +5921,7 @@ snapshots:
 				"nopt": "9.0.0",
 				"proc-log": "6.1.0",
 				"semver": "7.8.6",
-				"tar": "8.1.10",
+				"tar": "8.1.12",
 				"tinyglobby": "0.2.17",
 				"undici": "7.30.5",
 				"which": "6.0.1",
@@ -5939,7 +5939,7 @@ snapshots:
 				"nopt": "9.0.0",
 				"proc-log": "6.1.0",
 				"semver": "7.8.6",
-				"tar": "8.1.10",
+				"tar": "8.1.12",
 				"tinyglobby": "0.2.17",
 				"undici": "7.30.5",
 				"which": "6.0.1",
@@ -7146,8 +7146,8 @@ snapshots:
 			"engines": {"node": ">=6"},
 		},
 
-		"tar@8.1.10": {
-			"integrity": "sha512-2IlAw0dLp0+kNuJYBrd8mqvIWu7TBJUY3+C0iJW2FvjIKGlzxwVVGN37xrdjvMzCmwxBgDSSYUjJa5LvAvw5Cg==",
+		"tar@8.1.12": {
+			"integrity": "sha512-4XjYPYgLAbjmPxcXv/3CNUO3aNJ17yVhYGbGLlI7ZUnT9BU8Jy24Vs1+6IhLzx3DGPdTom1SNkuvvXblX4CH2w==",
 			"engines": {"node": ">=22"},
 		},
 
