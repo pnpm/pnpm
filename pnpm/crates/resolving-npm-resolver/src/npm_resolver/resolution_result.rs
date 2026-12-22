@@ -299,6 +299,7 @@ fn alias_matches(wanted_dependency: &WantedDependency, package_name: &str) -> bo
 pub(super) fn trust_check_for_pick(
     opts: &ResolveOptions,
     ignore_missing_time_field: bool,
+    warn: fn(&str),
 ) -> Option<TrustCheckOptions<'_>> {
     (opts.policy.trust_policy == Some(TrustPolicy::NoDowngrade)).then_some(TrustCheckOptions {
         trust_policy_exclude: opts.policy.trust_policy_exclude.as_ref(),
@@ -307,6 +308,7 @@ pub(super) fn trust_check_for_pick(
         }),
         now: opts.policy.trust_policy_ignore_after.and_then(|window| window.now),
         ignore_missing_time_field,
+        warn: Some(warn),
     })
 }
 

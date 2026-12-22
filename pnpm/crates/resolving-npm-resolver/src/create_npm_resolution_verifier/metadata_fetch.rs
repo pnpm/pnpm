@@ -2,10 +2,10 @@ use super::{
     Arc,
     FetchAttestationOptions,
     FetchFullMetadataCachedOptions,
+    FullMetaTime,
     NpmResolutionVerifier,
     OnceCell,
     Package,
-    Pipe,
     PkgName,
     PublishedAtTimeMap,
     TrustHistoryProjection,
@@ -242,7 +242,7 @@ impl NpmResolutionVerifier {
         &self,
         registry: &str,
         name: &PkgName,
-    ) -> Result<Option<Arc<PublishedAtTimeMap>>, String> {
+    ) -> Result<Option<Arc<FullMetaTime>>, String> {
         let key = package_key(registry, &name.to_string());
         let cell = {
             let mut cache = self.lookup_context.full_meta.lock().await;
@@ -257,13 +257,14 @@ impl NpmResolutionVerifier {
             let time_map = pkg.time
                 .as_ref()
                 .map(|raw| {
-                    raw.iter()
+                    let time = raw
+                        .iter()
                         .filter_map(|(version, value)| {
                             let timestamp = value.as_str()?;
                             Some((version.clone(), timestamp.to_string()))
                         })
-                        .collect::<PublishedAtTimeMap>()
-                        .pipe(Arc::new)
+                        .collect::<PublishedAtTimeMap>();
+                    Arc::new(FullMetaTime { time, dates_every_version: pkg.dates_every_version() })
                 });
             Ok(time_map)
         })

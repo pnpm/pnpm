@@ -95,7 +95,11 @@ pub(super) static WARNED_MISSING_TIME: std::sync::LazyLock<
     Mutex<indexmap::IndexSet<(String, SkippedTimeCheck)>>,
 > = std::sync::LazyLock::new(|| Mutex::new(indexmap::IndexSet::new()));
 
-pub(crate) fn warn_missing_time_once(pkg_name: &str, skipped_check: SkippedTimeCheck) {
+pub(crate) fn warn_missing_time_once(
+    pkg_name: &str,
+    skipped_check: SkippedTimeCheck,
+    warn: fn(&str),
+) {
     let mut warned = WARNED_MISSING_TIME.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let key = (pkg_name.to_string(), skipped_check);
     if warned.contains(&key) {
@@ -107,11 +111,9 @@ pub(crate) fn warn_missing_time_once(pkg_name: &str, skipped_check: SkippedTimeC
         warned.shift_remove_index(0);
     }
     warned.insert(key);
-    tracing::warn!(
-        target: "pnpm_resolving_npm_resolver::pick_package",
-        pkg_name,
+    warn(&format!(
         r#"The metadata of {pkg_name} is missing the "time" field; skipping the {skipped_check} check for this package."#,
-    );
+    ));
 }
 
 /// Convenience writer: persist `meta` to the on-disk mirror under

@@ -2,6 +2,7 @@ use crate::pick_package_from_meta::{
     PickVersionByVersionRangeOptions,
     RegistryPackageSpec,
     RegistryPackageSpecType,
+    UndatedVersions,
     apply_published_by_policy,
     pick_version_by_version_range,
 };
@@ -155,11 +156,16 @@ fn held_back_preferred(
     // `needs_full_metadata` is not this caller's problem: the pick
     // already succeeded on this metadata, which for an abbreviated
     // packument means every version cleared the cutoff, so `meta` is
-    // the filtered view.
+    // the filtered view. Admitting the versions a partial `time` map
+    // leaves undated keeps the dated ones filtered.
     let baseline_meta: &Package = match opts.policy.published_by {
         Some(cutoff) => {
-            view =
-                apply_published_by_policy(meta, cutoff, opts.policy.published_by_exclude.as_ref());
+            view = apply_published_by_policy(
+                meta,
+                cutoff,
+                opts.policy.published_by_exclude.as_ref(),
+                UndatedVersions::Admit,
+            );
             view.filtered.as_deref().unwrap_or(meta)
         }
         None => meta,

@@ -489,24 +489,22 @@ fn published_at_skips_reserved_unpublished_object() {
 }
 
 /// npmmirror answers abbreviated requests with a `time` map covering only
-/// the versions it has synced since it started recording publish times. Such
-/// a map can't decide maturity, and leaving it in place makes the
-/// `minimumReleaseAge` filter read every absent timestamp as "not mature".
+/// the versions it has synced since it started recording publish times.
 #[test]
-fn drop_incomplete_publish_times_discards_a_partial_map() {
+fn dates_every_version_is_false_for_a_partial_map() {
     let mut pkg = package_with_versions("acme", &["1.0.0", "1.1.0"], "1.1.0");
     pkg.time = Some(Arc::new(HashMap::from([(
         "1.1.0".to_string(),
         serde_json::Value::String("2025-01-10T08:30:00.000Z".to_string()),
     )])));
 
-    pkg.drop_incomplete_publish_times();
-
-    assert_eq!(pkg.time, None, "a map missing 1.0.0 cannot decide maturity");
+    assert!(!pkg.dates_every_version(), "the map is missing 1.0.0");
+    assert!(pkg.is_undated("1.0.0"));
+    assert!(!pkg.is_undated("1.1.0"));
 }
 
 #[test]
-fn drop_incomplete_publish_times_keeps_a_complete_map() {
+fn dates_every_version_is_true_for_a_complete_map() {
     let mut pkg = package_with_versions("acme", &["1.0.0", "1.1.0"], "1.1.0");
     pkg.time = Some(Arc::new(HashMap::from([
         ("1.0.0".to_string(), serde_json::Value::String("2025-01-01T08:30:00.000Z".to_string())),
@@ -514,23 +512,27 @@ fn drop_incomplete_publish_times_keeps_a_complete_map() {
         ("created".to_string(), serde_json::Value::String("2024-12-01T00:00:00.000Z".to_string())),
     ])));
 
-    pkg.drop_incomplete_publish_times();
+    assert!(pkg.dates_every_version(), "reserved keys alongside every version are still complete");
+}
 
-    assert!(pkg.time.is_some(), "reserved keys alongside every version are still complete");
+#[test]
+fn dates_every_version_is_false_without_a_map() {
+    let pkg = package_with_versions("acme", &["1.0.0"], "1.0.0");
+
+    assert!(!pkg.dates_every_version());
 }
 
 /// An empty timestamp is as unusable as an absent one.
 #[test]
-fn drop_incomplete_publish_times_discards_an_empty_timestamp() {
+fn is_undated_counts_an_empty_timestamp_as_absent() {
     let mut pkg = package_with_versions("acme", &["1.0.0"], "1.0.0");
     pkg.time = Some(Arc::new(HashMap::from([(
         "1.0.0".to_string(),
         serde_json::Value::String(String::new()),
     )])));
 
-    pkg.drop_incomplete_publish_times();
-
-    assert_eq!(pkg.time, None);
+    assert!(pkg.is_undated("1.0.0"));
+    assert!(!pkg.dates_every_version());
 }
 
 /// A `latest` whose manifest can't be decoded must be distinguishable

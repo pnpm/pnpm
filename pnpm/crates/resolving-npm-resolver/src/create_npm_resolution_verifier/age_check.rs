@@ -16,8 +16,9 @@ use super::{
 };
 
 impl NpmResolutionVerifier {
-    /// Tolerate an absent time map only when configured. An absent version in
-    /// a complete map is an unpublished pin and must still fail closed.
+    /// Tolerate a version the registry does not date only when configured. An
+    /// absent version in a map that dates every listed version is an
+    /// unpublished pin and must still fail closed.
     pub(super) async fn missing_publish_time_verdict(
         &self,
         registry: &str,
@@ -25,9 +26,16 @@ impl NpmResolutionVerifier {
     ) -> Option<ResolutionVerification> {
         if self.metadata.ignore_missing_time_field
                 // Already awaited by the lookup above, so this is a cache hit.
-                && matches!(self.fetch_full_meta_time(registry, name).await, Ok(None))
+                && matches!(
+                    self.fetch_full_meta_time(registry, name).await,
+                    Ok(time) if time.as_ref().is_none_or(|time| !time.dates_every_version),
+                )
         {
-            warn_missing_time_once(&name.to_string(), SkippedTimeCheck::MinimumReleaseAge);
+            warn_missing_time_once(
+                &name.to_string(),
+                SkippedTimeCheck::MinimumReleaseAge,
+                self.metadata.http_client.warning_handler(),
+            );
             return None;
         }
         Some(ResolutionVerification::Err {
@@ -237,7 +245,7 @@ impl NpmResolutionVerifier {
             return Ok(Some(value));
         }
         let full_meta_time = self.fetch_full_meta_time(registry, name).await?;
-        Ok(full_meta_time.and_then(|map| map.get(version).cloned()))
+        Ok(full_meta_time.and_then(|full| full.time.get(version).cloned()))
     }
 
     /// Returns the package's `modified` timestamp *iff* it proves the

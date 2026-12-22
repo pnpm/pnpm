@@ -31,6 +31,16 @@ use tokio::sync::{
 /// is irrelevant to the policy.
 pub(crate) type PublishedAtTimeMap = HashMap<String, String>;
 
+/// The publish times of a full packument, as the verifier's last-resort
+/// lookup reads them.
+#[derive(Debug)]
+pub(crate) struct FullMetaTime {
+    pub time: PublishedAtTimeMap,
+    /// See [`pnpm_registry::Package::dates_every_version`]. A version absent
+    /// from a map that dates every listed version is not published.
+    pub dates_every_version: bool,
+}
+
 /// The fields the verifier needs from the packument: the
 /// package-level last-modified timestamp and a per-version map of
 /// `dist.tarball`. The map's keys double as the set of version names
@@ -101,7 +111,7 @@ pub(crate) type SingleflightMap<Value> = Mutex<HashMap<String, Arc<OnceCell<Valu
 #[derive(Debug, Default)]
 pub(crate) struct PublishedAtLookupContext {
     pub published_at: SingleflightMap<Result<Option<String>, String>>,
-    pub full_meta: SingleflightMap<Result<Option<Arc<PublishedAtTimeMap>>, String>>,
+    pub full_meta: SingleflightMap<Result<Option<Arc<FullMetaTime>>, String>>,
     pub full_meta_for_trust: SingleflightMap<Result<Arc<TrustHistoryProjection>, String>>,
     /// `Ok(projection)` on a successful fetch, `Err(reason)` on a fetch
     /// failure (auth/network/5xx). The error is carried as a value rather than

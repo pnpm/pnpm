@@ -38,6 +38,7 @@ pub(crate) use release_age::{
 pub use release_age::{
     DistTagCandidates,
     DistTagReach,
+    UndatedVersions,
     filter_pkg_metadata_by_publish_date,
     filter_pkg_metadata_versions,
 };
@@ -148,6 +149,9 @@ pub struct PickPackageFromMetaOptions<'a> {
     /// restricts it to a trusted-versions allowlist
     /// (`ExactVersions`).
     pub published_by_exclude: Option<&'a PackageVersionPolicy>,
+    /// What the `publishedBy` filter does with versions a partial `time`
+    /// map leaves undated.
+    pub undated_versions: UndatedVersions,
 }
 
 /// Error from [`pick_package_from_meta`] and friends. The codes are
@@ -219,7 +223,12 @@ where
     let view: PublishedByView;
     let meta_ref: &Package = match opts.published_by {
         Some(cutoff) => {
-            view = apply_published_by_policy(meta, cutoff, opts.published_by_exclude);
+            view = apply_published_by_policy(
+                meta,
+                cutoff,
+                opts.published_by_exclude,
+                opts.undated_versions,
+            );
             mature_view(&view, meta, cutoff)?
         }
         None => meta,

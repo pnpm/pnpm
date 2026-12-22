@@ -19,7 +19,10 @@ use crate::{
         get_pkg_mirror_path,
         scoped_meta_dir,
     },
-    pick_package_from_meta::RegistryPackageSpec,
+    pick_package_from_meta::{
+        RegistryPackageSpec,
+        UndatedVersions,
+    },
     registry_url::to_registry_url,
 };
 
@@ -110,6 +113,8 @@ impl<'a> PickState<'a> {
                 include_latest_tag: opts.include_latest_tag,
                 current_version: opts.current_version,
                 ignore_missing_time_field: ctx.cache_policy.ignore_missing_time_field,
+                undated_versions: UndatedVersions::NeedFullMetadata,
+                warn: ctx.metadata.http.http_client.warning_handler(),
             },
             cache_key,
             scope,

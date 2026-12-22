@@ -448,9 +448,7 @@ mod ignore_missing_time_field {
     };
 
     /// A downgrade candidate (provenance → nothing) whose `time` map is
-    /// absent as a whole: a registry that strips the field, or one whose
-    /// partial map `Package::drop_incomplete_publish_times` normalized
-    /// away.
+    /// absent as a whole, as from a registry that strips the field.
     fn time_free_package() -> Package {
         let mut meta = make_package(
             "timeless",
@@ -482,11 +480,10 @@ mod ignore_missing_time_field {
             .expect("the opt-in skips the check on a packument with no time map");
     }
 
-    /// A packument that dates the versions it lists is saying it does
-    /// not have this one, so the gap stays a hard failure no matter how
-    /// the flag is set.
+    /// A registry that leaves some versions out of `time` cannot date the
+    /// version under check either, so the opt-in skips the check.
     #[test]
-    fn still_fails_when_the_time_map_omits_the_version() {
+    fn skips_the_check_when_the_time_map_omits_the_version() {
         let mut meta = make_package(
             "timeless",
             &[
@@ -498,8 +495,22 @@ mod ignore_missing_time_field {
             time.remove("2.0.0");
         });
         let opts = TrustCheckOptions { ignore_missing_time_field: true, ..Default::default() };
+        fail_if_trust_downgraded(&meta, "2.0.0", &opts)
+            .expect("the opt-in skips the check on a version the registry does not date");
+    }
+
+    /// A packument that does not list the version is saying it does not
+    /// have it, so the gap stays a hard failure no matter how the flag is
+    /// set.
+    #[test]
+    fn still_fails_when_the_packument_does_not_list_the_version() {
+        let meta = make_package(
+            "timeless",
+            &[("1.0.0", "2025-01-01T00:00:00.000Z", Evidence::Provenance)],
+        );
+        let opts = TrustCheckOptions { ignore_missing_time_field: true, ..Default::default() };
         let err = fail_if_trust_downgraded(&meta, "2.0.0", &opts)
-            .expect_err("a per-version hole is not a registry that omits the field");
+            .expect_err("an unlisted version is not a registry that omits the field");
         let TrustViolation::TrustCheckFailed { reason } = err else {
             panic!("expected TrustCheckFailed, got {err:?}");
         };

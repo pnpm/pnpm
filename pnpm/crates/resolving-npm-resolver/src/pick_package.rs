@@ -128,6 +128,7 @@ use crate::{
         PickPackageFromMetaOptions,
         RegistryPackageSpec,
         RegistryPackageSpecType,
+        UndatedVersions,
         cached_meta_misses_preferred_version,
         dominant_lockfile_version,
         filter_pkg_metadata_versions,

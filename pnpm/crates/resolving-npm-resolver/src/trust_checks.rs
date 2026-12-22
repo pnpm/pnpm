@@ -108,19 +108,17 @@ pub struct TrustCheckOptions<'a> {
 
     /// The `minimumReleaseAgeIgnoreMissingTime` opt-in, which declares
     /// that the registry cannot date its releases. The downgrade check
-    /// orders history by publish date, so a packument with no `time`
-    /// map leaves it nothing to order and the check is skipped with a
-    /// warning rather than aborting the install.
+    /// orders history by publish date, so when the history does not date
+    /// the version under check the check is skipped with a warning rather
+    /// than aborting the install.
     ///
-    /// Scoped to the whole map being absent, which
-    /// [`Package::drop_incomplete_publish_times`] makes the only shape a
-    /// registry that dates some of its versions can reach here in. A
-    /// packument that dates every version it lists is instead saying it
-    /// does not have this one, so that shape keeps failing closed
-    /// however this flag is set.
-    ///
-    /// [`Package::drop_incomplete_publish_times`]: pnpm_registry::Package::drop_incomplete_publish_times
+    /// Scoped to a version the history lists. A history that does not list
+    /// the version under check does not have it, so that shape keeps failing
+    /// closed however this flag is set.
     pub ignore_missing_time_field: bool,
+
+    /// Where the warning about a skipped check goes. `None` drops it.
+    pub warn: Option<fn(&str)>,
 }
 
 /// The publish history [`fail_if_trust_downgraded`] reads: a packument,
@@ -178,8 +176,8 @@ pub fn fail_if_trust_downgraded(
         return Ok(());
     }
 
-    if !meta.has_publish_times() {
-        return missing_trust_time(meta, opts.ignore_missing_time_field);
+    if !meta.has_publish_times() || lists_undated(meta, version) {
+        return missing_trust_time(meta, opts);
     }
 
     let version_date = trust_version_date(meta, version)?;
@@ -433,13 +431,19 @@ fn trust_version_date(
     Ok(version_date)
 }
 
+fn lists_undated(meta: &impl TrustHistory, version: &str) -> bool {
+    meta.published_at(version).is_none_or(str::is_empty) && meta.version_evidence(version).is_some()
+}
+
 fn missing_trust_time(
     meta: &impl TrustHistory,
-    ignore_missing_time_field: bool,
+    opts: &TrustCheckOptions<'_>,
 ) -> Result<(), TrustViolation> {
     let name = meta.package_name();
-    if ignore_missing_time_field {
-        warn_missing_time_once(name, SkippedTimeCheck::TrustPolicy);
+    if opts.ignore_missing_time_field {
+        if let Some(warn) = opts.warn {
+            warn_missing_time_once(name, SkippedTimeCheck::TrustPolicy, warn);
+        }
         return Ok(());
     }
     Err(TrustViolation::TrustCheckFailed {

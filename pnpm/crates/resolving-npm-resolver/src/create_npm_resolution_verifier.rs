@@ -114,6 +114,7 @@ use crate::{
     fetch_full_metadata_cached,
     fetch_full_metadata_cached::fetch_full_metadata_projected,
     lookup_context::{
+        FullMetaTime,
         PublishedAtLookupContext,
         PublishedAtTimeMap,
         RegistryArtifact,

@@ -56,7 +56,8 @@ pub struct Package {
     ///
     /// Optional, abbreviated metadata responses (`application/vnd.npm.install-v1+json`)
     /// omit this field; only the full-metadata fetcher used by the
-    /// verifier sees it populated.
+    /// verifier sees it populated. A map may date only some versions, see
+    /// [`Self::dates_every_version`].
     #[serde(default, skip_serializing_if = "Option::is_none", with = "arc_time_map")]
     pub time: Option<Arc<HashMap<String, serde_json::Value>>>,
 
@@ -142,39 +143,27 @@ impl Package {
             .as_str()
     }
 
-    /// Drop `time` unless it carries a publish timestamp for every
-    /// version this packument lists.
+    /// Whether `time` lacks a usable publish timestamp for `version`. An
+    /// empty string counts as absent.
+    #[must_use]
+    pub fn is_undated(&self, version: &str) -> bool {
+        self.published_at(version).is_none_or(str::is_empty)
+    }
+
+    /// Whether `time` dates every version this packument lists.
     ///
-    /// Registries may answer with a partial map: npmmirror adds `time`
-    /// to its abbreviated documents but fills it in only for the
-    /// versions it has synced since it started recording publish times,
-    /// leaving the rest out. A partial map is indistinguishable from a
-    /// complete one at the point of use, so the `minimumReleaseAge`
-    /// filter reads every absent timestamp as "not mature" and silently
-    /// drops the version, resolution then falls back to the lowest
-    /// match.
-    ///
-    /// A map that can't decide maturity is worth nothing to the
-    /// resolver, so it is normalized away where the document is parsed.
-    /// Every packument past that point carries either a complete `time`
-    /// or none at all, the shape the npm registry's own abbreviated
-    /// documents have, and the one the rest of the resolver is written
-    /// against.
-    /// A packument with no versions keeps whatever `time` it has (there
-    /// is nothing for the map to be incomplete about) and a version whose
-    /// entry is an empty string counts as absent.
-    pub fn drop_incomplete_publish_times(&mut self) {
-        let Some(time) = self.time.as_ref() else { return };
-        let complete = self.versions
-            .keys()
-            .all(|version| {
-                time.get(version)
-                    .and_then(serde_json::Value::as_str)
-                    .is_some_and(|at| !at.is_empty())
-            });
-        if !complete {
-            self.time = None;
-        }
+    /// Registries may answer with a partial map. npmmirror fills `time` in
+    /// its abbreviated documents only for the versions it has synced since
+    /// it started recording publish times, and some registries leave out
+    /// old versions in full documents too. The `minimumReleaseAge` picker
+    /// upgrades a partial abbreviated document to full metadata, then judges
+    /// each dated version by its date and each undated one as missing time.
+    #[must_use]
+    pub fn dates_every_version(&self) -> bool {
+        self.time.is_some()
+            && self.versions
+                .keys()
+                .all(|version| !self.is_undated(version))
     }
 
     /// Version under `dist-tags.<tag>`, or `None` when the tag is
