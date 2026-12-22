@@ -33,6 +33,7 @@ use crate::{
         },
         rebuild::{
             RebuildSelection,
+            pending_entry_is_project,
             run_rebuild,
         },
     },
@@ -43,12 +44,17 @@ use clap::{
     Args,
     Subcommand,
 };
-use miette::Context;
+use miette::{
+    Context,
+    IntoDiagnostic,
+};
 use pnpm_config::{
     Config,
     PermissionCapability,
 };
+use pnpm_deps_restorer::AllowBuildPolicy;
 use pnpm_package_manager::{
+    allow_build_key_from_ignored_build,
     resync_installed_agent_skills,
     skill_approval_key,
 };
@@ -92,6 +98,7 @@ pub(crate) fn check_pending_permissions(
 ) -> miette::Result<()> {
     let mut pending = pending_permissions(config)?;
     pending.exclude_requests(config, retain_builds_awaiting_approval)?;
+    pending.include_deferred_builds(config, manifest_dir)?;
     pending.include_installed_skills(config, manifest_dir)?;
     if pending.by_package.is_empty() {
         pnpm_diagnostics::println!("No packages are awaiting approval");
@@ -224,6 +231,35 @@ impl PendingPermissions {
         }
         Ok(())
     }
+
+    /// Add the dependency builds an `--ignore-scripts` install deferred
+    /// without consulting the build policy, while no decision covers them.
+    fn include_deferred_builds(
+        &mut self,
+        config: &Config,
+        manifest_dir: &Path,
+    ) -> miette::Result<()> {
+        let Some(modules) = self.scan.modules_manifest.as_ref() else { return Ok(()) };
+        let policy = AllowBuildPolicy::from_config(config).into_diagnostic()?;
+        let lockfile_dir = config.modules_dir_anchor().unwrap_or(&config.modules_dir);
+        let active_importer_id =
+            pnpm_workspace::importer_id_from_root_dir(lockfile_dir, manifest_dir);
+        let undecided = modules.pending_builds
+            .iter()
+            .filter(|entry| !pending_entry_is_project(lockfile_dir, &active_importer_id, entry))
+            .filter(|dep_path| {
+                policy
+                    .check(pnpm_deps_path::remove_suffix(dep_path))
+                    .is_none()
+            });
+        for dep_path in undecided {
+            self.by_package
+                .entry(allow_build_key_from_ignored_build(dep_path))
+                .or_default()
+                .insert(PermissionCapability::Build);
+        }
+        Ok(())
+    }
 }
 
 /// Read the pending build scripts and agent skills from `.modules.yaml`.
@@ -313,12 +349,17 @@ impl ApproveArgs {
 
     fn pending(&self, config: &Config, manifest_dir: &Path) -> miette::Result<PendingPermissions> {
         let mut pending = pending_permissions(config)?;
+        let selection = self.selection();
+        // A named run decides what the user names, so rediscovered skills
+        // must not narrow the capabilities a bare-name decision covers.
         if self.packages.is_empty() {
             pending.exclude_settled_requests(config)?;
-        }
-        let selection = self.selection();
-        if selection.contains(PermissionCapability::Skills) {
-            pending.include_installed_skills(config, manifest_dir)?;
+            if selection.contains(PermissionCapability::Build) {
+                pending.include_deferred_builds(config, manifest_dir)?;
+            }
+            if selection.contains(PermissionCapability::Skills) {
+                pending.include_installed_skills(config, manifest_dir)?;
+            }
         }
         selection.retain_in(&mut pending.by_package);
         Ok(pending)

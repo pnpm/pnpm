@@ -239,6 +239,33 @@ fn approve_recovers_skills_discovered_after_removing_a_denial() {
 }
 
 #[test]
+fn a_bare_denial_withdraws_a_build_grant_next_to_rediscovered_skills() {
+    let (harness, workspace) = project(
+        PACKAGE,
+        "permissions:\n  '@pnpm.e2e/with-agent-skills':\n    build: true\n    skills: false\n",
+    );
+    pnpm(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    assert_eq!(pending_skills(&workspace), None);
+
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "permissions:\n  '@pnpm.e2e/with-agent-skills':\n    build: true\n",
+    )
+    .expect("remove the skills denial");
+    pnpm(&workspace)
+        .with_args(["approve", &format!("!{PACKAGE}")])
+        .assert()
+        .success();
+
+    let yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read yaml");
+    assert!(yaml.contains("build: false") && yaml.contains("skills: false"), "{yaml}");
+    drop(harness);
+}
+
+#[test]
 fn install_links_approved_skills_and_prunes_revoked_ones() {
     let (harness, workspace) =
         project(PACKAGE, "permissions:\n  '@pnpm.e2e/with-agent-skills':\n    skills: true\n");

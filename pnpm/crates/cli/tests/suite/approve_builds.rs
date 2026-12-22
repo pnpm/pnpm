@@ -1163,3 +1163,33 @@ fn permissions_approval_rebuilds_the_selected_dependency() {
 
 mod non_interactive;
 mod shared_files;
+
+#[test]
+fn permissions_check_finds_a_build_deferred_by_ignore_scripts() {
+    let (harness, workspace) = workspace_with_unapproved_build();
+    pacquet(&workspace)
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+
+    let output = pacquet(&workspace)
+        .with_args(["permissions", "check"])
+        .assert()
+        .failure()
+        .get_output()
+        .clone();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("@pnpm.e2e/install-script-example"), "{stdout}");
+
+    pacquet(&workspace)
+        .with_args(["approve", "--all"])
+        .assert()
+        .success();
+    assert!(workspace.join(INSTALL_MARKER).exists(), "approval must run the deferred build");
+    pacquet(&workspace)
+        .with_args(["permissions", "check"])
+        .assert()
+        .success();
+
+    drop(harness);
+}
