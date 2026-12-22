@@ -64,14 +64,14 @@ fn pack_output_uses_the_filesystem_case_rules() {
 #[test]
 fn output_names_match_folds_case_and_normalization() {
     let matches = |left: &str, right: &str| output_names_match(left.as_ref(), right.as_ref());
-    assert!(matches("caf\u{e9}.tgz", "cafe\u{301}.tgz"));
-    assert!(matches("CAF\u{c9}.tgz", "cafe\u{301}.tgz"));
-    assert!(!matches("caf\u{e9}.tgz", "cafe.tgz"));
+    assert!(matches("café.tgz", "cafe\u{301}.tgz"));
+    assert!(matches("CAFÉ.tgz", "cafe\u{301}.tgz"));
+    assert!(!matches("café.tgz", "cafe.tgz"));
 }
 
 #[test]
 fn pack_output_uses_the_filesystem_normalization_rules() {
-    let composed = "caf\u{e9}.tgz";
+    let composed = "café.tgz";
     let decomposed = "cafe\u{301}.tgz";
     let (dir, mut opts) = fixture(&json!({
         "name": "pkg", "version": "1.2.3", "files": [composed]
