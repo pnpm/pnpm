@@ -33,14 +33,15 @@ use pnpm_fs::{
     read_symlink_dir,
     remove_symlink_dir,
 };
-#[cfg(windows)]
-use std::path::PathBuf;
 use std::{
     collections::HashSet,
     fs,
     io,
     sync::atomic::Ordering,
 };
+
+#[cfg(windows)]
+use std::path::PathBuf;
 
 #[test]
 fn partial_shim_failure_restores_exact_slots_and_hash_target() {

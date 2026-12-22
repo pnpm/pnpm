@@ -1,3 +1,11 @@
+use assert_cmd::cargo::CommandCargoExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use std::{
+    fs,
+    process::Command,
+};
+
 #[cfg(unix)]
 use super::{
     assert_fixture_paths,
@@ -8,15 +16,8 @@ use super::{
     snapshot_tree,
     symlink_entries,
 };
-use assert_cmd::cargo::CommandCargoExt;
-use command_extra::CommandExtra;
-use pnpm_testing_utils_registry::bin::CommandTempCwd;
 #[cfg(unix)]
 use std::path::Path;
-use std::{
-    fs,
-    process::Command,
-};
 
 #[cfg(unix)]
 #[test]

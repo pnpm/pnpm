@@ -31,8 +31,6 @@ use pnpm_package_manifest::PackageManifest;
 use pnpm_reporter::Reporter;
 use pnpm_workspace::WORKSPACE_MANIFEST_FILENAME;
 use serde_json::Value;
-#[cfg(windows)]
-use std::os::windows::fs::MetadataExt;
 use std::{
     fs,
     io,
@@ -42,6 +40,9 @@ use std::{
     },
     sync::atomic::AtomicU8,
 };
+
+#[cfg(windows)]
+use std::os::windows::fs::MetadataExt;
 
 #[cfg(windows)]
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;

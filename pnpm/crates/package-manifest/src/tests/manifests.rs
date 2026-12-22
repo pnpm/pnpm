@@ -9,8 +9,6 @@ use super::super::{
     safe_read_package_json_from_dir,
 };
 use crate::DependencyGroup;
-#[cfg(not(windows))]
-use command_extra::CommandExtra;
 use insta::assert_snapshot;
 use pipe_trait::Pipe;
 use pretty_assertions::assert_eq;
@@ -23,6 +21,9 @@ use tempfile::{
     NamedTempFile,
     tempdir,
 };
+
+#[cfg(not(windows))]
+use command_extra::CommandExtra;
 
 #[cfg(unix)]
 #[test]

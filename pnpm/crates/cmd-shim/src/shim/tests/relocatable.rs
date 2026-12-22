@@ -3,11 +3,12 @@ use super::super::{
     generate_sh_shim,
 };
 use crate::shim::is_relocatable_shim;
+use std::path::Path;
+
 #[cfg(unix)]
 use crate::shim::is_sh_shim_basedir_anchor_current;
 #[cfg(not(windows))]
 use command_extra::CommandExtra;
-use std::path::Path;
 
 #[test]
 fn generate_sh_shim_keeps_paths_outside_the_root_absolute() {

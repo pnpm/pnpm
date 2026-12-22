@@ -4,18 +4,10 @@ use super::super::{
     link_bins_of_packages,
 };
 use crate::capabilities::Host;
-#[cfg(unix)]
-use crate::shim::{
-    generate_sh_shim,
-    is_sh_shim_hardened,
-    is_shim_pointing_at,
-};
 use serde_json::{
     Value,
     json,
 };
-#[cfg(unix)]
-use std::fs::metadata;
 use std::{
     fs::{
         create_dir_all,
@@ -27,6 +19,15 @@ use std::{
     sync::Arc,
 };
 use tempfile::tempdir;
+
+#[cfg(unix)]
+use crate::shim::{
+    generate_sh_shim,
+    is_sh_shim_hardened,
+    is_shim_pointing_at,
+};
+#[cfg(unix)]
+use std::fs::metadata;
 
 #[cfg(unix)]
 #[test]

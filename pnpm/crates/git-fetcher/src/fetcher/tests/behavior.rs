@@ -11,6 +11,18 @@ use super::{
     make_bare_repo,
     make_bare_repo_with_prepare_script,
 };
+use crate::{
+    error::GitFetcherError,
+    prepare_package::AllowBuildRef,
+};
+use pnpm_reporter::SilentReporter;
+use pnpm_store_dir::StoreDir;
+use std::{
+    fs,
+    path::Path,
+};
+use tempfile::tempdir;
+
 #[cfg(unix)]
 use super::{
     failing_fetcher,
@@ -19,21 +31,10 @@ use super::{
     write_failing_git_shim,
     write_git_shim,
 };
-use crate::{
-    error::GitFetcherError,
-    prepare_package::AllowBuildRef,
-};
 #[cfg(unix)]
 use miette::Diagnostic;
-use pnpm_reporter::SilentReporter;
-use pnpm_store_dir::StoreDir;
 #[cfg(unix)]
 use pnpm_testing_utils::env_guard::EnvGuard;
-use std::{
-    fs,
-    path::Path,
-};
-use tempfile::tempdir;
 
 #[test]
 fn should_use_shallow_returns_false_for_empty_host_list() {

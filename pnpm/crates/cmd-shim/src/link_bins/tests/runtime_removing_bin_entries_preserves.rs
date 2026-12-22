@@ -25,8 +25,6 @@ use serde_json::{
     Value,
     json,
 };
-#[cfg(unix)]
-use std::fs::metadata;
 use std::{
     fs::{
         create_dir_all,
@@ -42,6 +40,9 @@ use std::{
     sync::Arc,
 };
 use tempfile::tempdir;
+
+#[cfg(unix)]
+use std::fs::metadata;
 
 #[test]
 fn removing_bin_entries_preserves_their_targets() {

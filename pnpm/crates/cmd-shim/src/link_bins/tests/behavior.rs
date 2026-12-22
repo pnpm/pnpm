@@ -25,8 +25,6 @@ use serde_json::{
     Value,
     json,
 };
-#[cfg(windows)]
-use std::fs::remove_file;
 use std::{
     fs::{
         create_dir_all,
@@ -42,6 +40,9 @@ use std::{
     sync::Arc,
 };
 use tempfile::tempdir;
+
+#[cfg(windows)]
+use std::fs::remove_file;
 
 #[test]
 fn link_bins_handles_missing_modules_dir() {
