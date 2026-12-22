@@ -98,11 +98,34 @@ test('depPathToFilename()', () => {
   expect(filename).toBe('file+test+foo-1.0.0.tgz_foo@2.0.0')
   expect(filename).not.toContain(':')
 
+  // Two tarball dependencies that differ only by `/` versus `+` escaped to the
+  // same filename, so they shared one virtual-store directory.
+  const slash = depPathToFilename('pkg@http://localhost:4873/objects/trusted/package.tgz', 120)
+  const plus = depPathToFilename('pkg@http://localhost:4873/objects/trusted+package.tgz', 120)
+  expect(slash).not.toBe(plus)
+
+  // `(` and `)` in a URL escape to `_`, so a path with them must not collide
+  // with a literal `_`.
+  expect(depPathToFilename('evil@https://cdn.example.com/pkg(1).tgz', 120))
+    .not.toBe(depPathToFilename('evil@https://cdn.example.com/pkg_1_.tgz', 120))
+
+  // A URL whose escaped form imitates a `_<hash>` directory name must not
+  // collide with a genuinely hashed one.
+  const hashed = depPathToFilename('pkg@https://example.com/t+p.tgz', 120)
+  expect(depPathToFilename(`pkg@https://example.com/t/p.tgz${hashed.slice(hashed.length - 33)}`, 120))
+    .not.toBe(hashed)
+
+  // A URL or git dependency carrying a peer suffix must not collide with the
+  // literal-underscore form of the same name.
+  expect(depPathToFilename('pkg@https://example.com/a.tgz(peer@1.0.0)', 120))
+    .not.toBe(depPathToFilename('pkg@https://example.com/a.tgz_peer@1.0.0', 120))
+
   expect(depPathToFilename('abcd/'.repeat(200), 120)).toBe('abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+ab_e7c10c3598ebbc0ca640b6524c68e602') // cspell:disable-line
   expect(depPathToFilename('/JSONSteam@1.0.0', 120)).toBe('JSONSteam@1.0.0_533d3b11e9111b7a24f914844c021ddf') // cspell:disable-line
 
-  expect(depPathToFilename('foo@git+https://github.com/something/foo#1234', 120)).toBe('foo@git+https+++github.com+something+foo+1234')
-  expect(depPathToFilename('foo@https://codeload.github.com/something/foo/tar.gz/1234#path:packages/foo', 120)).toBe('foo@https+++codeload.github.com+something+foo+tar.gz+1234+path+packages+foo')
+  expect(depPathToFilename('foo@git+https://github.com/something/foo', 120)).toBe('foo@git+https+++github.com+something+foo')
+  expect(depPathToFilename('foo@git+https://github.com/something/foo#1234', 120)).toBe('foo@git+https+++github.com+something+foo+1234_b1a78add6ab51a177ff8780d0f64b41d')
+  expect(depPathToFilename('foo@https://codeload.github.com/something/foo/tar.gz/1234#path:packages/foo', 120)).toBe('foo@https+++codeload.github.com+something+foo+tar.gz+1234+path+packages+foo_160b2e15ba002509e0f467796aa2dfd1')
 })
 
 test('tryGetPackageId', () => {

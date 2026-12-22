@@ -176,10 +176,69 @@ export function depPathToFilename (depPath: string, maxLengthWithoutHash: number
       .replace(/\)$/, '')
       .replace(/\)\(|\(|\)/g, '_')
   }
-  if (filename.length > maxLengthWithoutHash || filename !== filename.toLowerCase() && !filename.startsWith('file+')) {
-    return `${filename.substring(0, maxLengthWithoutHash - 33)}_${createShortHash(filename)}`
+  // Escaping a URL or local-path dependency replaces `/`, `#`, `:`, `(`, and
+  // others, so two distinct dep paths can produce one filename. When that is
+  // possible, hash the original dep path, which is injective, and always add
+  // the suffix, so the two directory names stay distinct.
+  const escapesAmbiguously = hasAmbiguousEscape(depPath, filename)
+  const hashInput = escapesAmbiguously ? depPath : filename
+  // Windows strips trailing dots and spaces from a path segment, so a name
+  // ending in them collides with the trimmed name. Replace them with `+` and
+  // hash.
+  let end = filename.length
+  while (end > 0 && (filename[end - 1] === '.' || filename[end - 1] === ' ')) end--
+  const escapedTrailing = end < filename.length
+  if (escapedTrailing) {
+    filename = filename.substring(0, end) + '+'.repeat(filename.length - end)
+  }
+  if (escapesAmbiguously || escapedTrailing || filename.length > maxLengthWithoutHash || filename !== filename.toLowerCase() && !filename.startsWith('file+')) {
+    return `${filename.substring(0, maxLengthWithoutHash - 33)}_${createShortHash(hashInput)}`
   }
   return filename
+}
+
+/**
+ * Whether escaping the URL or local path of a non-registry dependency could map
+ * two distinct dep paths to one filename. Only a `/` right after the scheme
+ * escapes unambiguously; every other replaced character is ambiguous because a
+ * literal `+` (or `_`, for `(`/`)`) reaches the same filename. A dep path whose
+ * escaped `filename` already looks hashed, a URL/git dep carrying a peer
+ * suffix, and a `(`/`)` in the location are ambiguous too.
+ *
+ * Unlike the Rust reference, this does not exempt registry-qualified versions
+ * (`<name>@<alias>:<version>`): that exemption only avoids hashing, and
+ * hashing an extra dep path is always safe (it never creates a collision),
+ * whereas a mis-ported exemption could wrongly skip hashing and reopen one.
+ * The cost is a hash suffix on a named-registry version whose value carries a
+ * special character, which is rare.
+ */
+function hasAmbiguousEscape (depPath: string, filename: string): boolean {
+  const withoutSuffix = removeSuffix(depPath)
+  const hasSuffix = withoutSuffix.length < depPath.length
+  const pkgId = withoutSuffix.replace(/^\//, '')
+  const isFileDepPath = pkgId.startsWith('file:')
+  const versionSeparator = pkgId.indexOf('@', 1)
+  if (!isFileDepPath && versionSeparator === -1) return false
+  const version = isFileDepPath ? pkgId : pkgId.slice(versionSeparator + 1)
+  const schemeEnd = version.indexOf(':')
+  if (schemeEnd === -1) return false
+  const location = version.slice(schemeEnd + 1)
+  if (endsWithHashSuffix(filename) || location.includes('(') || location.includes(')')) return true
+  // A local `file:` path is chosen by the project, so its peer suffix keeps the
+  // unhashed name; a URL or git dependency carrying a suffix is ambiguous.
+  if (hasSuffix && !isFileDepPath) return true
+  return /[+\\:*?"<>|#]/.test(location.replace(/^\/\//, ''))
+}
+
+/**
+ * Whether `filename` already has the `_<hash>` shape this module appends, so a
+ * crafted dep path whose escaped form imitates a hashed name is kept apart.
+ */
+function endsWithHashSuffix (filename: string): boolean {
+  const start = filename.length - 33
+  if (start < 0) return false
+  const suffix = filename.slice(start)
+  return suffix.startsWith('_') && /^[0-9a-f]{32}$/.test(suffix.slice(1))
 }
 
 function depPathToFilenameUnescaped (depPath: string): string {
