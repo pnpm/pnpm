@@ -124,7 +124,7 @@ fn a_corrupt_block_does_not_discard_the_rest_of_a_ca_bundle() {
 fn platform_verifier_detects_unreachable_trustd_under_sandbox() {
     use command_extra::CommandExtra;
 
-    use super::{
+    use super::super::{
         NetworkSettings,
         PerRegistryTls,
         ProxyConfig,

@@ -84,7 +84,7 @@ fn importer_task_groups_fold_unicode_normalization_aliases() {
     let nfc = "packages/café";
     let nfd = "packages/cafe\u{301}";
     fs::create_dir_all(dir.path().join(nfc)).expect("create project dir");
-    let groups = group_ids(super::importer_task_groups(dir.path(), vec![nfc, nfd]));
+    let groups = group_ids(super::task_groups::importer_task_groups(dir.path(), vec![nfc, nfd]));
     assert_eq!(groups, vec![vec![nfc, nfd]], "normalization aliases must share a task");
 }
 

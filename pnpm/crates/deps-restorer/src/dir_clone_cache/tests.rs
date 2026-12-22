@@ -88,13 +88,15 @@ fn content_slot_tracks_file_names_and_cas_paths() {
 #[cfg(target_os = "macos")]
 mod macos {
     use super::{
-        Config,
         DirCloneCache,
-        NodeLinker,
-        PackageImportMethod,
         content_slot_dir,
     };
     use crate::dir_clone_cache::EngineNameSource;
+    use pnpm_config::{
+        Config,
+        NodeLinker,
+        PackageImportMethod,
+    };
     use pnpm_lockfile::{
         PackageKey,
         SnapshotEntry,

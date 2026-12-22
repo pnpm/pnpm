@@ -14,8 +14,8 @@ use crate::{
         child_ops::{
             ensure_within_max_bytes,
             read_bounded_bytes,
+            write_child_file_in_pinned_dir,
         },
-        write_child_file_in_pinned_dir,
     },
     remove_dirent,
     retry::{

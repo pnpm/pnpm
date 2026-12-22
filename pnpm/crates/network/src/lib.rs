@@ -693,8 +693,6 @@ impl Default for ThrottledClient {
 }
 
 mod certificates;
-#[cfg(target_vendor = "apple")]
-use certificates::is_platform_verifier_available;
 
 mod client_set;
 use client_set::ClientSet;

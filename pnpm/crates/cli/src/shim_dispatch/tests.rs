@@ -1,7 +1,7 @@
 #[cfg(unix)]
 use super::runtime_env::managed_runtime_bin;
 #[cfg(windows)]
-use super::validate_candidate;
+use super::settings::validate_candidate;
 use super::{
     Candidate,
     ShimLaunch,

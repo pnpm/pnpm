@@ -1,8 +1,5 @@
 #[cfg(windows)]
-use super::{
-    Path,
-    windows_shim_command,
-};
+use super::windows_shim_command;
 #[cfg(not(windows))]
 use super::{
     install_shim,
@@ -10,6 +7,8 @@ use super::{
 };
 use command_extra::CommandExtra;
 use std::fs;
+#[cfg(windows)]
+use std::path::Path;
 #[cfg(not(windows))]
 use std::process::Command;
 

@@ -87,7 +87,7 @@ pub(super) fn build_client_with_root_fallback(
     variant: ClientVariant,
 ) -> Result<Client, TlsError> {
     #[cfg(target_vendor = "apple")]
-    let platform_supported = super::is_platform_verifier_available();
+    let platform_supported = super::certificates::is_platform_verifier_available();
     #[cfg(not(target_vendor = "apple"))]
     let platform_supported = true;
 

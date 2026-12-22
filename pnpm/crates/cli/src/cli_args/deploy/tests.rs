@@ -56,7 +56,7 @@ use super::{
     is_ancestor_path,
     is_child_path,
     same_path,
-    validate_deploy_target,
+    target::validate_deploy_target,
 };
 #[cfg(unix)]
 use super::{
