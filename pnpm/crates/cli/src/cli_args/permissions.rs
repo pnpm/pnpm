@@ -267,8 +267,7 @@ impl PendingPermissions {
 
 /// Whether a `pendingBuilds` entry is an importer id of the installed
 /// lockfile. An entry that also names an installed package counts as a
-/// dependency, so a project directory named after a dep path cannot hide
-/// that dependency's build.
+/// dependency.
 fn is_project_entry(current: Option<&Lockfile>, entry: &str) -> bool {
     let Some(current) = current.filter(|current| current.importers.contains_key(entry)) else {
         return false;
