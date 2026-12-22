@@ -243,7 +243,7 @@ impl NpmResolutionVerifier {
         &self,
         registry: &str,
         name: &PkgName,
-    ) -> Result<Option<Arc<FullMetaTime>>, String> {
+    ) -> Result<Arc<FullMetaTime>, String> {
         let key = package_key(registry, &name.to_string());
         let cell = {
             let mut cache = self.lookup_context.full_meta.lock().await;
@@ -255,17 +255,13 @@ impl NpmResolutionVerifier {
         };
         cell.get_or_init(|| async {
             let pkg = self.metadata.fetch_full_meta(registry, name).await?;
-            let time_map = pkg.time
-                .as_deref()
-                .map(|raw| {
-                    let undated_versions = pkg.versions
-                        .keys()
-                        .filter(|version| pkg.is_undated(version))
-                        .cloned()
-                        .collect();
-                    Arc::new(FullMetaTime { time: project_publish_times(raw), undated_versions })
-                });
-            Ok(time_map)
+            let undated_versions = pkg.versions
+                .keys()
+                .filter(|version| pkg.is_undated(version))
+                .cloned()
+                .collect();
+            let time = pkg.time.as_deref().map(project_publish_times);
+            Ok(Arc::new(FullMetaTime { time, undated_versions }))
         })
         .await
         .clone()

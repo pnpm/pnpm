@@ -35,7 +35,8 @@ pub(crate) type PublishedAtTimeMap = HashMap<String, String>;
 /// lookup reads them.
 #[derive(Debug)]
 pub(crate) struct FullMetaTime {
-    pub time: PublishedAtTimeMap,
+    /// `None` when the registry sent no `time` field.
+    pub time: Option<PublishedAtTimeMap>,
     /// The listed versions the registry does not date. A version that is
     /// neither dated nor listed is not published.
     pub undated_versions: std::collections::HashSet<String>,
@@ -118,7 +119,7 @@ pub(crate) type SingleflightMap<Value> = Mutex<HashMap<String, Arc<OnceCell<Valu
 #[derive(Debug, Default)]
 pub(crate) struct PublishedAtLookupContext {
     pub published_at: SingleflightMap<Result<Option<String>, String>>,
-    pub full_meta: SingleflightMap<Result<Option<Arc<FullMetaTime>>, String>>,
+    pub full_meta: SingleflightMap<Result<Arc<FullMetaTime>, String>>,
     pub full_meta_for_trust: SingleflightMap<Result<Arc<TrustHistoryProjection>, String>>,
     /// `Ok(projection)` on a successful fetch, `Err(reason)` on a fetch
     /// failure (auth/network/5xx). The error is carried as a value rather than

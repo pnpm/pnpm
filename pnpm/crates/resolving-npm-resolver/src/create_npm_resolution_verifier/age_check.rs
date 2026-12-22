@@ -28,12 +28,14 @@ impl NpmResolutionVerifier {
     ) -> Option<ResolutionVerification> {
         if self.metadata.ignore_missing_time_field
             // Already awaited by the lookup above, so this is a cache hit.
-            && let Ok(time) = self.fetch_full_meta_time(registry, name).await
-            && time.as_ref().is_none_or(|time| time.undated_versions.contains(version))
+            && let Ok(full) = self.fetch_full_meta_time(registry, name).await
+            && full.undated_versions.contains(version)
         {
             let pkg_name = name.to_string();
-            let subject =
-                UndatedSubject { pkg_name: &pkg_name, version: time.is_some().then_some(version) };
+            let subject = UndatedSubject {
+                pkg_name: &pkg_name,
+                version: full.time.is_some().then_some(version),
+            };
             warn_missing_time_once(
                 subject,
                 SkippedTimeCheck::MinimumReleaseAge,
@@ -248,7 +250,10 @@ impl NpmResolutionVerifier {
             return Ok(Some(value));
         }
         let full_meta_time = self.fetch_full_meta_time(registry, name).await?;
-        Ok(full_meta_time.and_then(|full| full.time.get(version).cloned()))
+        Ok(full_meta_time.time
+            .as_ref()
+            .and_then(|time| time.get(version))
+            .cloned())
     }
 
     /// Returns the package's `modified` timestamp *iff* it proves the

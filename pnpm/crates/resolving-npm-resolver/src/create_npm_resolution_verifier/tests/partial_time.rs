@@ -36,6 +36,10 @@ fn partially_dated_packument() -> String {
 }
 
 async fn verify_pin(version: &str) -> ResolutionVerification {
+    verify_pin_against(&partially_dated_packument(), version).await
+}
+
+async fn verify_pin_against(body: &str, version: &str) -> ResolutionVerification {
     let mut server = mockito::Server::new_async().await;
     let registry = format!("{}/", server.url());
     let _attestation_mock = server
@@ -46,7 +50,7 @@ async fn verify_pin(version: &str) -> ResolutionVerification {
     let _registry_mock = server
         .mock("GET", "/acme")
         .with_status(200)
-        .with_body(partially_dated_packument())
+        .with_body(body)
         .create_async()
         .await;
     let mut opts = default_opts(&registry);
@@ -73,6 +77,24 @@ async fn empty_timestamp_is_missing_time_under_the_opt_in() {
 #[tokio::test]
 async fn unlisted_pin_fails_on_a_partial_map_under_the_opt_in() {
     let result = verify_pin("1.2.0").await;
+
+    let ResolutionVerification::Err { code, .. } = result else {
+        panic!("expected Err, got {result:?}");
+    };
+    assert_eq!(code, "MINIMUM_RELEASE_AGE_VIOLATION");
+}
+
+/// A registry that sends no `time` field at all still does not vouch for a
+/// pin it does not list.
+#[tokio::test]
+async fn unlisted_pin_fails_without_a_time_map_under_the_opt_in() {
+    let mut body: serde_json::Value =
+        serde_json::from_str(&partially_dated_packument()).expect("parse");
+    body.as_object_mut()
+        .expect("object")
+        .remove("time");
+
+    let result = verify_pin_against(&body.to_string(), "1.2.0").await;
 
     let ResolutionVerification::Err { code, .. } = result else {
         panic!("expected Err, got {result:?}");
