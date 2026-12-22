@@ -516,7 +516,7 @@ pub(crate) async fn fetch_and_extract_conditional<Reporter: self::Reporter>(
 }
 
 /// Store-index key a tarball fetch reads and writes its
-/// [`PackageFilesIndex`] row at, for a resolution whose integrity addresses
+/// [`PackageFilesIndex`](pnpm_store_dir::PackageFilesIndex) row at, for a resolution whose integrity addresses
 /// the row. See [`crate::TarballPackage::integrity`].
 pub(crate) fn store_index_cache_key(
     package_integrity: &Integrity,

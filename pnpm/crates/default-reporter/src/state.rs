@@ -95,7 +95,7 @@ struct PackageDiff {
     real_name: Option<String>,
     version: Option<String>,
     latest: Option<String>,
-    /// See [`AddedRoot::registry_package`].
+    /// See [`AddedRoot::registry_package`](pnpm_reporter::AddedRoot::registry_package).
     registry_package: Option<String>,
 }
 

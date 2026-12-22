@@ -39,7 +39,7 @@ use ssri::Integrity;
 /// The version a tarball request resolves to, plus that version's declared
 /// `dist.integrity`. The version is found by matching `filename` against
 /// each version's `dist.tarball` basename rather than parsing it out of
-/// the filename, so a non-canonical name (see [`super::rewrite_tarball_urls`])
+/// the filename, so a non-canonical name (see [`super::rewrite_tarball_urls`](pnpr_upstream::rewrite_tarball_urls))
 /// resolves to the right version, integrity, and OSV identity.
 #[derive(Clone)]
 pub(super) struct TarballDist {
@@ -53,7 +53,7 @@ pub(super) struct TarballDist {
 }
 
 /// The `versions[v].dist` subset the tarball serve path reads. A tarball
-/// request that misses [`super::BoundTarballDists`] reads its package's
+/// request that misses [`super::BoundTarballDists`](super::upstream_tarballs::BoundTarballDists) reads its package's
 /// packument to bind the filename to a declared version and integrity;
 /// deserializing into this projection instead of a full `serde_json::Value`
 /// skips building (and allocating) the rest of the document on that hot path.

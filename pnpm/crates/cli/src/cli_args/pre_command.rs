@@ -3,7 +3,7 @@
 //! running. A pnpm pin with `onFail: "download"` switches the CLI to the
 //! wanted version; every other pin is validated in place and fails or warns.
 //! A pin that persists to the lockfile is also recorded there, whatever the
-//! command; see [`env_lockfile_sync_from_loaded`].
+//! command; see [`env_lockfile_sync_from_loaded`](lockfile::env_lockfile_sync_from_loaded).
 //!
 //! Mirrors the block at the top of pnpm's `pnpm/src/main.ts`.
 

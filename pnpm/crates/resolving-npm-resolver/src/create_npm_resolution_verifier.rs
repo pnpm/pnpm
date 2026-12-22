@@ -341,7 +341,7 @@ struct ReleaseAgeCheck {
     checked_at: Timestamp,
     cutoff: Option<Timestamp>,
     exclude: Option<PackageVersionPolicy>,
-    /// Saved copy of the trust-exclude patterns so [`TrustCheckOptions`]
+    /// Saved copy of the trust-exclude patterns so [`TrustCheckOptions`](crate::TrustCheckOptions)
     /// can borrow them per-call without reconstructing the policy.
     /// Kept in sync with `trust_policy_exclude`.
     sorted_excludes: Vec<String>,

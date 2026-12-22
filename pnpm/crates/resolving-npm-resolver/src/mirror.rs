@@ -273,7 +273,7 @@ impl EncodeMetaError {
 
 /// Atomically persist `meta` at `pkg_mirror` in the indexed format.
 ///
-/// Version fragments come from [`PackageVersions::fragments`], for a
+/// Version fragments come from [`PackageVersions::fragments`](pnpm_registry::PackageVersions::fragments), for a
 /// freshly-fetched packument these borrow the raw bytes the registry
 /// served, so the write is one buffered pass with no re-serialization.
 pub fn save_meta_indexed(
@@ -466,7 +466,7 @@ pub fn load_meta_headers(pkg_mirror: &Path) -> Option<MetaHeaders> {
 ///
 /// For the indexed format only the header and index records are read
 /// into memory; version fragments stay on disk behind the held-open
-/// file handle ([`PackageVersions::from_file_spans`]), so a cache full
+/// file handle ([`PackageVersions::from_file_spans`](pnpm_registry::PackageVersions::from_file_spans)), so a cache full
 /// of multi-megabyte packuments costs their index size in resident
 /// memory, not their body size. Past the held-handle budget (sized
 /// from the descriptor limit) a load buffers its fragments instead of

@@ -86,7 +86,7 @@ pub(super) struct ProxyState {
 pub(super) struct TarWork {
     pub(super) variants: super::tar_variants::TarVariantQueue,
     /// Permits for tar responses and publishes that decode a `.tgz`. See
-    /// [`super::MAX_CONCURRENT_TAR_DECODES`].
+    /// [`super::MAX_CONCURRENT_TAR_DECODES`](super::tar_responses::MAX_CONCURRENT_TAR_DECODES).
     pub(super) decodes: Arc<tokio::sync::Semaphore>,
     pub(super) background_scans: Arc<super::upstream_tarballs::BackgroundTarScans>,
 }

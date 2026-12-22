@@ -501,7 +501,7 @@ struct SyncLog {
     peer_dep_names: Vec<String>,
 }
 
-/// How much of a [`SyncLog`] a [`ResolvedTree`] view has already
+/// How much of a [`SyncLog`] a [`ResolvedTree`](crate::resolved_tree::ResolvedTree) view has already
 /// absorbed. [`WorkspaceTreeCtx::rebuild_discovery_tree`] sets it for a
 /// view built from scratch.
 #[derive(Debug, Default, Clone, Copy)]

@@ -1,13 +1,13 @@
 //! Networked-SQLite (libsql / Turso) auth backend.
 //!
-//! Backs both [`UserBackend`] and [`TokenBackend`] with one shared
+//! Backs both [`UserBackend`] and [`TokenBackend`](super::TokenBackend) with one shared
 //! database reached over the network, so several stateless pnpr
 //! replicas observe a consistent set of users and tokens, the
 //! prerequisite for running the registry as more than a single
 //! instance.
 //!
 //! A token issued on one replica must be resolvable on another, so every
-//! [`TokenBackend::lookup`] hits the database. Reads are
+//! [`TokenBackend::lookup`](super::TokenBackend::lookup) hits the database. Reads are
 //! therefore on the network hot path; an embedded-replica read cache is
 //! the natural next optimization (see
 //! [pnpm/pnpm#12199](https://github.com/pnpm/pnpm/issues/12199)).

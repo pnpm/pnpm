@@ -334,7 +334,7 @@ impl AddArgs {
     /// The `--config` selectors parsed into the `name → specifier` pairs to
     /// record, or `None` when `--config` was not passed.
     ///
-    /// Callers must run this *before* [`State::init`]: that scaffolds a
+    /// Callers must run this *before* [`State::init`](crate::state::State::init): that scaffolds a
     /// `package.json` on disk, so rejecting an invalid selector afterwards
     /// would leave a half-created project behind. A version-less selector
     /// resolves the `latest` tag, matching the default `add` behavior.

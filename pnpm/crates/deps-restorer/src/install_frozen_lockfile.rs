@@ -175,7 +175,7 @@ pub enum InstallFrozenLockfileError {
     LinkVirtualStoreBins(#[error(source)] LinkVirtualStoreBinsError),
 
     /// Surfaces any failure from the shared lifecycle-script build
-    /// phase: `patchedDependencies` resolution, the [`BuildModules`]
+    /// phase: `patchedDependencies` resolution, the [`BuildModules`](crate::BuildModules)
     /// run itself, or the post-build top-level bin link. Shared with
     /// the fresh-lockfile path via [`crate::run_build_phase`], so both install
     /// modes report the same `ERR_PNPM_*` codes for a failed build.

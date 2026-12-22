@@ -183,7 +183,7 @@ use prepare_modules_state::prepare_modules_state;
 /// to overlap verification with (fresh resolve, the lockfile-only and
 /// up-to-date short-circuits); the frozen materialization path instead
 /// runs verification concurrently with the fetch inside
-/// [`InstallFrozenLockfile`].
+/// [`InstallFrozenLockfile`](crate::InstallFrozenLockfile).
 async fn verify_lockfile_eagerly<Reporter: pnpm_reporter::Reporter>(
     lockfile: &Lockfile,
     verifiers: &[Arc<dyn ResolutionVerifier>],
@@ -491,7 +491,7 @@ pub struct InstallInvocation<'a> {
 
 pub struct InstallFetching<'a> {
     /// Shared in-memory tarball cache. Held behind [`Arc`] so the
-    /// prefetcher constructed in [`InstallWithFreshLockfile::run`]
+    /// prefetcher constructed in [`InstallWithFreshLockfile::run`](crate::InstallWithFreshLockfile::run)
     /// can capture an owned clone into the background download task
     /// while the install-side calls still take `&MemCache` via deref.
     pub tarball_mem_cache: Arc<MemCache>,

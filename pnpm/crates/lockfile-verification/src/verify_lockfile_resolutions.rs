@@ -3,7 +3,7 @@
 //! Walks every entry in `lockfile.packages`, dedupes by
 //! `(name, version, resolution)`, and asks every active verifier to
 //! evaluate each candidate. Verifiers handle their own protocol
-//! short-circuit by returning [`ResolutionVerification::Ok`] for
+//! short-circuit by returning [`ResolutionVerification::Ok`](pnpm_resolving_resolver_base::ResolutionVerification::Ok) for
 //! resolutions outside their scope; the runner is policy-neutral and
 //! dispatch-free at this layer.
 

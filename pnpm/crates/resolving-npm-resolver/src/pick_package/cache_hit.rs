@@ -1,4 +1,4 @@
-//! The in-memory-cache-hit path of [`super::handle_cache_hit`]: the
+//! The in-memory-cache-hit path of [`super::handle_cache_hit`](super::cache_hit::handle_cache_hit): the
 //! release-age upgrade, the plain pick, the offline store adjustment, and
 //! the registry-unverified guard.
 

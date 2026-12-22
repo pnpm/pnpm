@@ -100,7 +100,7 @@ use super::{
     },
 };
 
-/// How the current [`fn@resolve_node_seed`] call may reuse the prior
+/// How the current [`fn@resolve_node_seed`](fn@super::walk::resolve_node_seed) call may reuse the prior
 /// lockfile's resolution instead of re-resolving from the registry.
 ///
 /// Threaded down the recursion to drive the `resolvedDependencies` /

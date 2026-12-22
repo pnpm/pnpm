@@ -11,7 +11,7 @@
 //! `--reverse` runs the reverse graph, and `--parallel` starts every task
 //! concurrently. A task whose selector matched several scripts runs them
 //! side by side rather than one after another, and every script of the
-//! run draws on one [`ScriptBudget`], so `workspaceConcurrency` bounds
+//! run draws on one [`ScriptBudget`](script_budget::ScriptBudget), so `workspaceConcurrency` bounds
 //! the processes a run without `--parallel` has running, not the tasks
 //! it dispatched. The main-dispatch auto-exclusion of the workspace root
 //! is applied via [`AutoExcludeRoot::Enabled`].

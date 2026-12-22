@@ -132,7 +132,7 @@ impl Walker<'_> {
     }
 
     /// The provider `parent_refs` holds for `peer_name`. Like an optional
-    /// peer hoist, a [`super::ParentRef::hoisted_provider`] binds an
+    /// peer hoist, a [`super::ParentRef::hoisted_provider`](crate::resolve_peers::context::ParentRef::hoisted_provider) binds an
     /// optional peer only inside the peer's range.
     fn inherited_provider<'refs>(
         parent_refs: &'refs crate::resolve_peers::context::ParentRefs,

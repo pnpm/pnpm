@@ -1,4 +1,4 @@
-//! Cache+fetch orchestration around [`pick_package_from_meta`].
+//! Cache+fetch orchestration around [`pick_package_from_meta`](crate::pick_package_from_meta::pick_package_from_meta).
 //!
 //! Resolves a [`RegistryPackageSpec`] to a single
 //! [`PackageVersion`] by:
@@ -10,7 +10,7 @@
 //!    cache satisfies the request, using
 //!    [`crate::fetch_full_metadata_cached()`] which threads `If-None-Match`
 //!    and `If-Modified-Since` off the mirror's header line.
-//! 4. Handing the resolved packument to [`pick_package_from_meta`]
+//! 4. Handing the resolved packument to [`pick_package_from_meta`](crate::pick_package_from_meta::pick_package_from_meta)
 //!    for the actual version pick.
 //!
 //! Full vs. abbreviated metadata is selected per call from
@@ -24,7 +24,7 @@
 //! upgrades to full metadata via a follow-up fetch so the
 //! `minimumReleaseAge` check runs against real timestamps instead of
 //! silently degrading to its warn-and-skip fallback (see
-//! [`maybe_upgrade_abbreviated_meta_for_release_age`]).
+//! [`maybe_upgrade_abbreviated_meta_for_release_age`](release_age_upgrade::maybe_upgrade_abbreviated_meta_for_release_age)).
 //!
 //! Concurrency: the post-cache-miss flow is serialized per mirror path
 //! so concurrent picks for the same package coalesce

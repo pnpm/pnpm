@@ -352,7 +352,7 @@ pub(super) async fn recover_stale_upstream_packument(
 }
 
 /// Authorize and load an upstream registry's packument bytes (from its per-registry
-/// private cache, else a fresh fetch through the registry), or a [`Response`]
+/// private cache, else a fresh fetch through the registry), or a [`Response`](axum::response::Response)
 /// error the caller should return. Shared by the packument and version-manifest
 /// serving paths.
 pub(super) async fn load_upstream_packument_for(
