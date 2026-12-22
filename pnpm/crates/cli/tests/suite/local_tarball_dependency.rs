@@ -383,8 +383,6 @@ fn frozen_install_without_an_unsupported_optional_tarball(args: &[&str]) -> std:
     output
 }
 
-/// `--force` alone keeps an optional dependency for another platform
-/// skipped, so its deleted tarball is not read.
 #[test]
 fn frozen_install_force_skips_deleted_tarballs_in_unsupported_optional_dependencies() {
     let output = frozen_install_without_an_unsupported_optional_tarball(&[
@@ -395,8 +393,6 @@ fn frozen_install_force_skips_deleted_tarballs_in_unsupported_optional_dependenc
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 }
 
-/// `--force` under `forceIgnoresPlatform` installs an optional dependency for
-/// another platform, so its deleted tarball fails the install.
 #[test]
 fn frozen_install_force_ignoring_platform_verifies_tarballs_in_unsupported_optional_dependencies() {
     let output = frozen_install_without_an_unsupported_optional_tarball(&[
@@ -459,8 +455,6 @@ fn frozen_install_of_a_required_tarball_no_node_satisfies(args: &[&str]) -> std:
     output
 }
 
-/// `--force` lifts `engineStrict`, so a required local tarball whose
-/// `engines` the host does not satisfy does not fail a frozen install.
 #[test]
 fn frozen_install_force_lifts_engine_strict_for_a_required_tarball() {
     let output = frozen_install_of_a_required_tarball_no_node_satisfies(&[
@@ -472,8 +466,8 @@ fn frozen_install_force_lifts_engine_strict_for_a_required_tarball() {
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 }
 
-/// Without `--force`, `engineStrict` fails a frozen install on a required
-/// local tarball whose `engines` the host does not satisfy.
+/// Without this control, [`frozen_install_force_lifts_engine_strict_for_a_required_tarball`]
+/// would also pass on a fixture that never reached the engine check.
 #[test]
 fn frozen_install_engine_strict_rejects_a_required_tarball_no_node_satisfies() {
     let output = frozen_install_of_a_required_tarball_no_node_satisfies(&[
