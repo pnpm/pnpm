@@ -3,7 +3,11 @@ use super::{
     Request,
     error,
     parse_endpoint,
-    response::json,
+    response::{
+        json,
+        registry_error,
+    },
+    upload_body::now_millis,
 };
 use crate::server::{
     AppState,
@@ -91,7 +95,7 @@ pub(in crate::server) fn decode(
     if !state.inner.config.http.oci.bearer_auth || token.len() > 16 * 1024 {
         return Err(invalid());
     }
-    verify_claims(&signing_key(state)?, token, super::upload_body::now_millis() / 1000).map(Some)
+    verify_claims(&signing_key(state)?, token, now_millis() / 1000).map(Some)
 }
 
 fn verify_claims(key: &SigningKey, token: &str, now: u64) -> Result<Claims, RegistryError> {
@@ -178,7 +182,7 @@ pub(super) async fn issue(
 ) -> Response {
     match issue_token(&state, &identity, registry.as_deref(), &uri, &headers).await {
         Ok(response) => response,
-        Err(err) => super::response::registry_error(err),
+        Err(err) => registry_error(err),
     }
 }
 
@@ -217,8 +221,7 @@ async fn issue_token(
             .strip_suffix("/v2/token")
             .ok_or(RegistryError::NotFound)?,
     );
-    let claims =
-        Claims { parent, audience, expires: super::upload_body::now_millis() / 1000 + TTL, scopes };
+    let claims = Claims { parent, audience, expires: now_millis() / 1000 + TTL, scopes };
     let payload = serde_json::to_vec(&claims)?;
     let signature: Signature = signing_key(state)?.sign(&payload);
     let token = format!(

@@ -28,9 +28,8 @@ use pnpm_store_dir::SharedVerifiedFilesCache;
 use pretty_assertions::assert_eq;
 
 #[cfg(not(target_os = "windows"))]
-use super::super::download::IngestTarballToStore;
-#[cfg(not(target_os = "windows"))]
 use super::{
+    super::download::IngestTarballToStore,
     UNREACHABLE_URL,
     fast_fail_client,
     integrity,

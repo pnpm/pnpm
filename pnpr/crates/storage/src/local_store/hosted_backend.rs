@@ -1,6 +1,3 @@
-use crate::RecordReader;
-use futures_util::TryStreamExt as _;
-
 use super::{
     super::{
         DocumentWrite,
@@ -18,10 +15,12 @@ use super::{
     Store,
     read_dir_if_present,
 };
+use crate::RecordReader;
 use async_trait::async_trait;
 use axum::body::Body;
 use futures_util::{
     StreamExt,
+    TryStreamExt as _,
     stream,
     stream::BoxStream,
 };

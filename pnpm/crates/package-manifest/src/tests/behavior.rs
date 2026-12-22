@@ -25,9 +25,10 @@ use tempfile::{
 };
 
 #[cfg(unix)]
-use super::super::PackageManifestError;
-#[cfg(unix)]
-use super::super::safe_read_package_json_from_dir;
+use super::super::{
+    PackageManifestError,
+    safe_read_package_json_from_dir,
+};
 
 #[cfg(unix)]
 #[test]

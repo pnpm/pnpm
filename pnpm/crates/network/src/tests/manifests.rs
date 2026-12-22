@@ -1,13 +1,11 @@
 #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
-use super::super::NetworkSettings;
-#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
-use super::super::PerRegistryTls;
-#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
-use super::super::ProxyConfig;
-#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
-use super::super::ThrottledClient;
-#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
-use super::super::TlsConfig;
+use super::super::{
+    NetworkSettings,
+    PerRegistryTls,
+    ProxyConfig,
+    ThrottledClient,
+    TlsConfig,
+};
 use super::TEST_CA_PEM;
 #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
 use pnpm_testing_utils::env_guard::EnvGuard;

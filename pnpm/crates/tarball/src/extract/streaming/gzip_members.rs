@@ -1,7 +1,5 @@
 //! Hashing the tar a `.tgz` decodes to, one gzip member or all of them.
 
-use std::io::BufRead;
-
 use super::{
     super::{
         super::{
@@ -18,7 +16,10 @@ use super::{
 use crate::BodyHasher;
 use pnpm_store_dir::StoreDir;
 use ssri::Integrity;
-use std::io::Read;
+use std::io::{
+    BufRead,
+    Read,
+};
 
 /// Extract a `.tgz` for a resource pin, which installs its first gzip
 /// member. The member is the archive's tar only when nothing follows it.

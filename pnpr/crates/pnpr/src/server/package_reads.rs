@@ -5,6 +5,7 @@ use super::{
     authentication::{
         Action,
         authorize,
+        authorize_package_write,
     },
     ecosystem::{
         addressed_registry,
@@ -21,6 +22,7 @@ use super::{
             admission::DocumentSource,
         },
         tarball_response,
+        with_generation,
     },
     tar_registry::{
         DistView,
@@ -405,10 +407,7 @@ async fn serve_hosted_packument(
             max_age,
         )
         .await?;
-        Ok::<_, RegistryError>(super::package_responses::with_generation(
-            response,
-            Some(&view.generation),
-        ))
+        Ok::<_, RegistryError>(with_generation(response, Some(&view.generation)))
     };
     state.inner.packuments.admissions
         .serve(DocumentSource::Stored, response)
@@ -426,14 +425,7 @@ async fn authorize_write_read(
     if matches!(identity, Identity::Anonymous) {
         return Err(RegistryError::Unauthenticated { resource: name.as_str().to_owned() });
     }
-    super::authentication::authorize_package_write(
-        state,
-        identity,
-        source,
-        name.as_str(),
-        namespace,
-    )
-    .await
+    authorize_package_write(state, identity, source, name.as_str(), namespace).await
 }
 
 pub(super) async fn serve_hosted_tarball(
