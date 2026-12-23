@@ -927,6 +927,54 @@ fn frozen_lockfile_setting_drives_the_headless_install() {
     drop((root, mock_instance));
 }
 
+/// The current lockfile in `node_modules` must not stand in for a missing
+/// `pnpm-lock.yaml` under `--frozen-lockfile`, or a second run would pass
+/// (<https://github.com/pnpm/pnpm/issues/19315>).
+#[test]
+fn frozen_install_never_restores_a_missing_lockfile() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({
+            "dependencies": { "@pnpm.e2e/hello-world-js-bin": "1.0.0" },
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    fs::remove_file(&lockfile_path).expect("remove pnpm-lock.yaml");
+
+    for attempt in ["first", "second"] {
+        let assert = new_pacquet_command(&workspace)
+            .with_args(["install", "--frozen-lockfile"])
+            .assert()
+            .failure();
+        let stderr = String::from_utf8_lossy(&assert.get_output().stderr);
+        eprintln!("STDERR of the {attempt} run:\n{stderr}\n");
+        assert!(stderr.contains("ERR_PNPM_NO_LOCKFILE"));
+        assert!(!lockfile_path.exists(), "the {attempt} run wrote pnpm-lock.yaml");
+    }
+
+    new_pacquet_command(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    assert!(lockfile_path.is_file(), "an install that is not frozen must restore pnpm-lock.yaml");
+
+    drop((root, mock_instance));
+}
+
 /// `add`, `remove` and `update` pass their install the loader rather
 /// than the document it loaded, so the install reports the merge from
 /// its own load the way a plain install does.
