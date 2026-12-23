@@ -11,7 +11,10 @@ use super::{
     render_permissions,
 };
 use crate::{
-    cli_args::approve_builds::ApproveBuildsError,
+    cli_args::approve_builds::{
+        ApproveBuildsError,
+        retain_builds_awaiting_approval,
+    },
     confirm_prompt::PromptAvailability,
 };
 use pnpm_config::{
@@ -828,7 +831,7 @@ fn a_granted_build_can_be_rebuilt_but_is_not_awaiting_approval() {
         scan: crate::cli_args::ignored_builds::get_automatically_ignored_builds(&config).unwrap(),
     };
 
-    pending.exclude_requests(&config, super::retain_builds_awaiting_approval).unwrap();
+    pending.exclude_requests(&config, retain_builds_awaiting_approval).unwrap();
     assert!(pending.by_package.is_empty());
 
     let mut pending = super::PendingPermissions {
@@ -867,7 +870,7 @@ fn a_versionless_fallback_build_is_awaiting_approval() {
         scan: crate::cli_args::ignored_builds::get_automatically_ignored_builds(&config).unwrap(),
     };
 
-    pending.exclude_requests(&config, super::retain_builds_awaiting_approval).unwrap();
+    pending.exclude_requests(&config, retain_builds_awaiting_approval).unwrap();
 
     assert_eq!(pending.by_package, self::pending(&[("esbuild", &[Build])]));
 }

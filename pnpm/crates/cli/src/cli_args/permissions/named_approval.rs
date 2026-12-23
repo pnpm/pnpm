@@ -49,41 +49,47 @@ impl<'a> NamedRequests<'a> {
     }
 }
 
+/// [`NamedRequests`], also by the repository selectors of Git packages.
+struct RequestsBySelector {
+    pending: BTreeMap<String, Capabilities>,
+    recorded: BTreeMap<String, Capabilities>,
+}
+
+impl RequestsBySelector {
+    fn of(NamedRequests { pending, recorded }: NamedRequests<'_>) -> Self {
+        Self { pending: requests_by_selector(pending), recorded: requests_by_selector(recorded) }
+    }
+
+    /// What `pkg` requests, if an install recorded a request of it.
+    fn recorded(&self, pkg: &str) -> Option<&Capabilities> {
+        self.pending
+            .get(pkg)
+            .filter(|_| self.recorded.contains_key(pkg))
+    }
+}
+
 /// Decide the packages named in `params`.
 pub(super) fn named_approval<Reporter: self::Reporter>(
     params: &[String],
-    NamedRequests { pending, recorded }: NamedRequests<'_>,
+    named: NamedRequests<'_>,
     selection: &CapabilitySelection,
     prompt: PromptAvailability,
 ) -> miette::Result<Option<Approval>> {
-    let requests = requests_by_selector(pending);
-    let recorded = requests_by_selector(recorded);
-    let recorded_request = |pkg: &str| {
-        requests
-            .get(pkg)
-            .filter(|_| recorded.contains_key(pkg))
-    };
-    let pending_names = requests
+    let requests = RequestsBySelector::of(named);
+    let pending_names = requests.pending
         .keys()
         .cloned()
         .collect::<Vec<_>>();
     let partition = partition_params(params, &pending_names);
     partition.reject_contradictions()?;
     if !partition.unknown.is_empty() {
-        require_exact_selectors(&partition, pending)?;
-        warn_not_pending::<Reporter>(&partition.unknown, pending);
+        require_exact_selectors(&partition, named.pending)?;
+        warn_not_pending::<Reporter>(&partition.unknown, named.pending);
     }
     let mut decisions = Decisions::new();
     for pkg in IndexSet::<_>::from_iter(partition.approved) {
-        let known = recorded_request(&pkg)
-            .or_else(|| selection.named())
-            .or_else(|| requests.get(&pkg));
-        let selected = match known {
-            Some(capabilities) => capabilities.clone(),
-            None => match choose_capabilities(&pkg, prompt)? {
-                Some(chosen) => chosen,
-                None => return Ok(None),
-            },
+        let Some(selected) = capabilities_to_grant(&pkg, &requests, selection, prompt)? else {
+            return Ok(None);
         };
         if selected.is_empty() {
             pnpm_diagnostics::println!("No permissions selected for {pkg}.");
@@ -92,7 +98,7 @@ pub(super) fn named_approval<Reporter: self::Reporter>(
         }
     }
     for pkg in partition.denied {
-        let denied = recorded_request(&pkg).unwrap_or_else(|| selection.capabilities());
+        let denied = requests.recorded(&pkg).unwrap_or_else(|| selection.capabilities());
         let decided = PermissionVerdict::Deny.for_capabilities(denied);
         decisions.insert(pkg, decided);
     }
@@ -121,6 +127,25 @@ fn warn_not_pending<Reporter: self::Reporter>(
             not_pending.join(", "),
         ));
     }
+}
+
+/// What approving `pkg` grants: what an install recorded for it, else the
+/// capabilities the run named, else its deferred build, else the user's
+/// choice. `None` when the prompt is cancelled.
+fn capabilities_to_grant(
+    pkg: &str,
+    requests: &RequestsBySelector,
+    selection: &CapabilitySelection,
+    prompt: PromptAvailability,
+) -> miette::Result<Option<Capabilities>> {
+    let known = requests
+        .recorded(pkg)
+        .or_else(|| selection.named())
+        .or_else(|| requests.pending.get(pkg));
+    if let Some(capabilities) = known {
+        return Ok(Some(capabilities.clone()));
+    }
+    choose_capabilities(pkg, prompt)
 }
 
 fn choose_capabilities(
