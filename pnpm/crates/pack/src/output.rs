@@ -4,16 +4,18 @@ use super::{
     PackOutputOptions,
     PackResult,
     PackResultJson,
-    Path,
-    PathBuf,
-    Value,
     canonicalize_output_key,
     manifest_entry::is_manifest_entry,
 };
 use icu_normalizer::DecomposingNormalizerBorrowed;
+use serde_json::Value;
 use std::{
     borrow::Cow,
     ffi::OsStr,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// Project a [`PackResult`] into its JSON shape.

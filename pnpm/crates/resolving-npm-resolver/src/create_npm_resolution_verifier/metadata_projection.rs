@@ -1,17 +1,19 @@
-use super::{
-    Arc,
-    DistStats,
-    HashMap,
-    JsonValue,
-    Package,
-    PublishedAtTimeMap,
+use super::DistStats;
+use crate::{
     TrustEvidence,
     TrustHistory,
-    TrustHistoryProjection,
-};
-use crate::{
-    lookup_context::ProjectedTrust,
+    lookup_context::{
+        ProjectedTrust,
+        PublishedAtTimeMap,
+        TrustHistoryProjection,
+    },
     trust_checks::get_policy_trust_evidence,
+};
+use pnpm_registry::Package;
+use serde_json::Value as JsonValue;
+use std::{
+    collections::HashMap,
+    sync::Arc,
 };
 
 /// Project a packument to what [`fail_if_trust_downgraded`] reads from it.

@@ -1,25 +1,31 @@
 use super::{
-    Arc,
-    FetchAttestationOptions,
-    FetchFullMetadataCachedOptions,
-    FullMetaTime,
     NpmResolutionVerifier,
-    OnceCell,
-    Package,
-    PkgName,
-    PublishedAtTimeMap,
-    TrustHistoryProjection,
-    fetch_attestation_published_at,
-    fetch_full_metadata_cached,
-    fetch_full_metadata_projected,
-    load_local_meta_time,
-    package_key,
-    project_abbreviated_meta,
-    project_publish_times,
-    project_trust_meta,
-    redact_url_credentials,
+    metadata_projection::{
+        load_local_meta_time,
+        project_abbreviated_meta,
+        project_publish_times,
+        project_trust_meta,
+    },
     render_fetch_metadata_error,
 };
+use crate::{
+    FetchAttestationOptions,
+    FetchFullMetadataCachedOptions,
+    fetch_attestation_published_at,
+    fetch_full_metadata_cached,
+    fetch_full_metadata_cached::fetch_full_metadata_projected,
+    lookup_context::{
+        FullMetaTime,
+        PublishedAtTimeMap,
+        TrustHistoryProjection,
+        package_key,
+    },
+};
+use pnpm_lockfile::PkgName;
+use pnpm_network::redact_url_credentials;
+use pnpm_registry::Package;
+use std::sync::Arc;
+use tokio::sync::OnceCell;
 
 #[derive(Clone, Copy)]
 pub(super) enum MetadataCacheMode {

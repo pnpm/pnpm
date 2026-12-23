@@ -2,17 +2,19 @@
 //! versions undated.
 
 use super::{
+    super::create_npm_resolution_verifier,
     FAKE_INTEGRITY,
-    PkgName,
-    ResolutionVerification,
-    assert_eq,
-    create_npm_resolution_verifier,
     ctx,
     default_opts,
     now_at,
     registry_resolution,
 };
-use pnpm_resolving_resolver_base::ResolutionVerifier;
+use pnpm_lockfile::PkgName;
+use pnpm_resolving_resolver_base::{
+    ResolutionVerification,
+    ResolutionVerifier,
+};
+use pretty_assertions::assert_eq;
 
 /// `1.0.0` carries an empty timestamp and `1.1.0` a real one.
 fn partially_dated_packument() -> String {
