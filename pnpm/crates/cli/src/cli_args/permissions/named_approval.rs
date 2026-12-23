@@ -81,7 +81,7 @@ pub(super) fn widen_unrecorded_denials(
 ) {
     let recorded = requests_by_selector(recorded);
     for (pkg, decided) in decisions {
-        if decided.build == Some(false) && !recorded.contains_key(pkg) {
+        if !decided.build.unwrap_or(true) && !recorded.contains_key(pkg) {
             *decided = PermissionVerdict::Deny.for_capabilities(selection.capabilities());
         }
     }
