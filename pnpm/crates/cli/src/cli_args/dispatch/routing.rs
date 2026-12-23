@@ -4,6 +4,7 @@ use super::{
         dispatch_install,
         dispatch_query,
         dispatch_script,
+        pack::PACK_ERROR_CONTEXT,
     },
     CommandFuture,
     RunCtx,
@@ -13,6 +14,10 @@ use pnpm_reporter::{
     ExecutionTimeLog,
     LogEvent,
     LogLevel,
+};
+use std::fmt::{
+    self,
+    Write as _,
 };
 
 /// Route the command and await it, so a routing failure and a command
@@ -203,14 +208,47 @@ pub(super) fn print_json_error(error: &miette::Report) {
     pnpm_diagnostics::println!("{output}");
 }
 
+/// The `wrap_err` contexts of `error` followed by the first error below them.
+/// The causes of that error stay out, because they can carry secrets.
 pub(super) fn json_error_message(error: &miette::Report) -> String {
-    let mut messages = error.chain().map(ToString::to_string);
-    match (messages.next(), messages.next()) {
-        (Some(context), Some(source)) if context == super::super::pack::PACK_ERROR_CONTEXT => {
-            source
+    let context_count = error
+        .chain()
+        .take_while(|cause| is_wrap_err_context(*cause))
+        .count();
+    error
+        .chain()
+        .take(context_count + 1)
+        .map(ToString::to_string)
+        .filter(|message| message != PACK_ERROR_CONTEXT)
+        .collect::<Vec<_>>()
+        .join(": ")
+}
+
+// miette keeps the type of a `wrap_err` layer private and `downcast_ref`
+// cannot tell two layers of one message type apart, so the `Debug` form is
+// what identifies a layer.
+fn is_wrap_err_context(error: &(dyn std::error::Error + 'static)) -> bool {
+    let mut prefix = PrefixMatcher { remaining: r#"Error { msg: ""# };
+    // The matcher fails the write once the outcome is known, which skips
+    // rendering the rest of the chain.
+    let _ = write!(prefix, "{error:?}");
+    prefix.remaining.is_empty()
+}
+
+struct PrefixMatcher {
+    remaining: &'static str,
+}
+
+impl fmt::Write for PrefixMatcher {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        if let Some(remaining) = self.remaining.strip_prefix(text) {
+            self.remaining = remaining;
+            return Ok(());
         }
-        (Some(message), _) => message,
-        (None, _) => error.to_string(),
+        if text.starts_with(self.remaining) {
+            self.remaining = "";
+        }
+        Err(fmt::Error)
     }
 }
 

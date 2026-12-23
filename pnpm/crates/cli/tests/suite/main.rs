@@ -117,6 +117,7 @@ mod install_test;
 mod install_tools;
 mod interrupt;
 mod interrupt_windows;
+mod json_errors;
 mod licenses;
 mod lifecycle_scripts;
 mod link;
