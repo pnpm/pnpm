@@ -117,10 +117,10 @@ where
     time.as_deref().serialize(serializer)
 }
 
-/// A key that repeats in the document keeps its last value, as
-/// `JSON.parse` does. Some registries repeat keys, for example
-/// Artifactory serves `modified` twice, and a derived [`Deserialize`]
-/// would reject the whole document.
+/// A key that repeats in the document keeps its last value. Every
+/// copy must still decode as the field's type. Some registries repeat
+/// keys, for example Artifactory serves `modified` twice, and a derived
+/// [`Deserialize`] would reject the whole document.
 impl<'de> Deserialize<'de> for Package {
     fn deserialize<DeserializerT>(deserializer: DeserializerT) -> Result<Self, DeserializerT::Error>
     where
