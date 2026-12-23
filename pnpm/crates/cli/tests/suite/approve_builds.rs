@@ -1212,6 +1212,30 @@ fn a_named_approval_runs_a_build_deferred_by_ignore_scripts() {
 }
 
 #[test]
+fn a_skills_only_approval_does_not_look_for_deferred_builds() {
+    let (harness, workspace) = workspace_with_unapproved_build();
+    let yaml_path = workspace.join("pnpm-workspace.yaml");
+    let yaml = fs::read_to_string(&yaml_path).expect("read pnpm-workspace.yaml");
+    fs::write(&yaml_path, format!("{yaml}skills:\n  dirs: []\n")).expect("turn agent skills off");
+    pacquet(&workspace)
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+    fs::write(workspace.join("node_modules/.pnpm/lock.yaml"), "{").expect("break the lockfile");
+
+    pacquet(&workspace)
+        .with_args(["approve", "--all", "--capability=build"])
+        .assert()
+        .failure();
+    let skills_only = pacquet(&workspace)
+        .with_args(["approve", "--all", "--capability=skills"])
+        .assert();
+    assert!(stdout_of(skills_only).contains("There are no packages awaiting approval"));
+
+    drop(harness);
+}
+
+#[test]
 fn permissions_check_ignores_a_project_script_deferred_by_ignore_scripts() {
     let (harness, workspace) = workspace_with_unapproved_build();
     let package_json = serde_json::json!({

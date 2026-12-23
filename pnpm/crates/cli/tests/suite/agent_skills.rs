@@ -22,6 +22,7 @@ use std::{
 
 const PACKAGE: &str = "@pnpm.e2e/with-agent-skills";
 const LINK: &str = ".claude/skills/guide";
+const BUILD_PACKAGE: &str = "@pnpm.e2e/with-agent-skills-and-build";
 const NESTED_PACKAGE: &str = "@pnpm.e2e/with-nested-agent-skills";
 const NESTED_LINK: &str = ".claude/skills/migrate";
 const TWO_SKILLS_PACKAGE: &str = "@pnpm.e2e/with-two-skills";
@@ -262,6 +263,33 @@ fn a_bare_denial_withdraws_a_build_grant_next_to_rediscovered_skills() {
 
     let yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read yaml");
     assert!(yaml.contains("build: false") && yaml.contains("skills: false"), "{yaml}");
+    drop(harness);
+}
+
+#[test]
+fn a_bare_denial_covers_undecided_skills_next_to_a_deferred_build() {
+    let (harness, workspace) = project(
+        BUILD_PACKAGE,
+        "permissions:\n  '@pnpm.e2e/with-agent-skills-and-build':\n    skills: false\n",
+    );
+    pnpm(&workspace)
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+    assert_eq!(pending_skills(&workspace), None);
+
+    fs::write(workspace.join("pnpm-workspace.yaml"), "").expect("remove the skills denial");
+    pnpm(&workspace)
+        .with_args(["approve", &format!("!{BUILD_PACKAGE}")])
+        .assert()
+        .success();
+
+    let yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read yaml");
+    assert!(yaml.contains("build: false") && yaml.contains("skills: false"), "{yaml}");
+    pnpm(&workspace)
+        .with_args(["permissions", "check"])
+        .assert()
+        .success();
     drop(harness);
 }
 

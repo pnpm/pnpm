@@ -71,6 +71,22 @@ pub(super) fn named_approval<Reporter: self::Reporter>(
     Ok((!decisions.is_empty()).then_some(Approval { decisions, skills_dirs: Vec::new() }))
 }
 
+/// Deny every capability in `selection` to the denied packages that have no
+/// request in `recorded`. A build deferred by `--ignore-scripts` is found
+/// without a recorded request, so it must not narrow what the denial covers.
+pub(super) fn widen_unrecorded_denials(
+    decisions: &mut Decisions,
+    recorded: &BTreeMap<String, Capabilities>,
+    selection: &CapabilitySelection,
+) {
+    let recorded = requests_by_selector(recorded);
+    for (pkg, decided) in decisions {
+        if decided.build == Some(false) && !recorded.contains_key(pkg) {
+            *decided = PermissionVerdict::Deny.for_capabilities(selection.capabilities());
+        }
+    }
+}
+
 /// Warn about the `unknown` arguments that name no pending dependency, not
 /// even by its bare name.
 fn warn_not_pending<Reporter: self::Reporter>(

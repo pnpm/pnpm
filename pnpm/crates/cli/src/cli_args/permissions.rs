@@ -285,6 +285,11 @@ fn is_project_entry(current: Option<&Lockfile>, entry: &str) -> bool {
 /// Read the pending build scripts and agent skills from `.modules.yaml`.
 pub(crate) fn pending_permissions(config: &Config) -> miette::Result<PendingPermissions> {
     let scan = get_automatically_ignored_builds(config)?;
+    Ok(PendingPermissions { by_package: recorded_requests(&scan), scan })
+}
+
+/// The requests an install recorded as awaiting approval, by approval key.
+fn recorded_requests(scan: &IgnoredBuildsScan) -> BTreeMap<String, Capabilities> {
     let mut by_package: BTreeMap<String, Capabilities> = BTreeMap::new();
     for name in scan.names.iter().flatten() {
         by_package
@@ -301,11 +306,14 @@ pub(crate) fn pending_permissions(config: &Config) -> miette::Result<PendingPerm
             .or_default()
             .insert(PermissionCapability::Skills);
     }
-    Ok(PendingPermissions { by_package, scan })
+    by_package
 }
 
 use self::{
-    named_approval::named_approval,
+    named_approval::{
+        named_approval,
+        widen_unrecorded_denials,
+    },
     skills_review::review_skills,
 };
 use decisions::{
@@ -338,10 +346,18 @@ impl ApproveArgs {
             pnpm_diagnostics::println!("There are no packages awaiting approval");
             return Ok(());
         }
-        let Some(approval) = self.decide::<Reporter>(&pending.by_package, config, manifest_dir)?
+        let Some(mut approval) =
+            self.decide::<Reporter>(&pending.by_package, config, manifest_dir)?
         else {
             return Ok(());
         };
+        if !self.packages.is_empty() {
+            widen_unrecorded_denials(
+                &mut approval.decisions,
+                &recorded_requests(&pending.scan),
+                &self.selection(),
+            );
+        }
         let settings_dir = config.workspace_dir.clone().unwrap_or_else(|| dir.to_path_buf());
         if !approval.skills_dirs.is_empty() {
             ApprovalStore::Workspace(&settings_dir)
@@ -372,8 +388,10 @@ impl ApproveArgs {
         if self.packages.is_empty() {
             pending.exclude_settled_requests(config)?;
         }
-        pending.include_deferred_builds(config)?;
         let selection = self.selection();
+        if selection.contains(PermissionCapability::Build) {
+            pending.include_deferred_builds(config)?;
+        }
         // A named run decides what the user names, so rediscovered skills
         // must not narrow the capabilities a bare-name decision covers.
         if self.packages.is_empty() && selection.contains(PermissionCapability::Skills) {
