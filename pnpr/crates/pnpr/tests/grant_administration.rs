@@ -276,6 +276,7 @@ async fn a_grant_that_cannot_apply_is_refused() {
         json!({ "registries": ["local"], "subjects": { "bob": ["own"] } }),
         json!({ "registries": ["local"], "subjects": { "$everyone": ["read"] } }),
         json!({ "registries": ["local"], "subjects": { "$anonymous": ["read"] } }),
+        json!({ "registries": ["local"], "subjects": { "$anonymous": [] } }),
         json!({ "registries": ["local"], "subjects": { "$owners": ["read"] } }),
         json!({ "registries": ["local"], "subjects": { "team:absent": ["read"] } }),
         json!({ "registries": ["local"], "include": ["@bad/**/x"], "subjects": {} }),
@@ -584,6 +585,7 @@ async fn an_import_refuses_a_grant_that_cannot_apply() {
         "registries: [local]\n    subjects: { 'team:absent': [read] }",
         "registries: [local]\n    subjects: { $all: [own] }",
         "registries: [local]\n    subjects: { $anonymous: [read] }",
+        "registries: [local]\n    subjects: { $anonymous: [] }",
     ] {
         let file = dir.path().join("refused.yaml");
         std::fs::write(&file, format!("grants:\n  refused:\n    {grant}\n")).unwrap();

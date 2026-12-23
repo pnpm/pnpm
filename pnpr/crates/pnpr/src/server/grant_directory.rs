@@ -299,6 +299,17 @@ pub(super) fn written(write: GrantWrite, expected: Option<u64>) -> Result<u64, R
     }
 }
 
+/// Refuse a subject that is not an access token. Input is checked before its
+/// subjects are paired with their actions, which drops a subject given none.
+pub(crate) fn validate_subjects<'a>(
+    subjects: impl IntoIterator<Item = &'a String>,
+) -> Result<(), RegistryError> {
+    subjects
+        .into_iter()
+        .try_for_each(|subject| pnpr_config::validate_access_token(subject))
+        .map_err(|reason| RegistryError::BadRequest { reason })
+}
+
 /// Refuse a grant this server could not apply: a registry that does not
 /// exist, a pattern its ecosystem does not have, a subject that is not an
 /// access token, or an action that does not exist.
@@ -318,8 +329,8 @@ pub(crate) fn validate_for(
     if content.registries.is_empty() {
         return Err(invalid("a grant names at least one registry".to_string()));
     }
-    for (subject, action) in &content.subjects {
-        pnpr_config::validate_access_token(subject).map_err(invalid)?;
+    validate_subjects(content.subjects.iter().map(|(subject, _)| subject))?;
+    for (_, action) in &content.subjects {
         if Action::parse(action).is_none() {
             return Err(invalid(format!("unknown action {action:?}")));
         }

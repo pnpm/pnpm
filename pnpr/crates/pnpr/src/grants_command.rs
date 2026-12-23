@@ -7,7 +7,10 @@ use crate::{
     GrantsSubcommand,
     RegistryError,
     audit::Actor,
-    server::validate_grant,
+    server::{
+        validate_grant,
+        validate_grant_subjects,
+    },
 };
 use indexmap::IndexMap;
 use pnpm_diagnostics::{
@@ -153,6 +156,9 @@ async fn export(config: &Config, out: Option<&Path>) -> Result<(), RegistryError
 /// Reports whether [`ImportMode::Check`] found the stored grants differ.
 async fn import(config: &Config, file: &Path, mode: ImportMode) -> Result<bool, RegistryError> {
     let declared = read_file(file).await?;
+    for (name, grant) in &declared.grants {
+        validate_grant_subjects(grant.subjects.keys()).map_err(|err| refused_grant(name, &err))?;
+    }
     let storage = Storage::from_config(&config.storage)?;
     let stored = storage.read_grants(None).await?;
     let generation = stored.as_ref().map(|stored| stored.generation);
@@ -160,9 +166,7 @@ async fn import(config: &Config, file: &Path, mode: ImportMode) -> Result<bool, 
     let next = declared_grants(declared, &stored);
     for grant in &next {
         validate_grant(&config.routing, &grant.content)
-            .map_err(|err| RegistryError::BadRequest {
-                reason: format!("grant {:?}: {}", grant.content.name, err.log_message()),
-            })?;
+            .map_err(|err| refused_grant(&grant.content.name, &err))?;
     }
     let changes = describe(&stored, &next);
     if changes.is_empty() {
@@ -180,6 +184,10 @@ async fn import(config: &Config, file: &Path, mode: ImportMode) -> Result<bool, 
     store(&storage, next, generation).await?;
     println!("Stored the grants: {changes}");
     Ok(false)
+}
+
+fn refused_grant(name: &str, err: &RegistryError) -> RegistryError {
+    RegistryError::BadRequest { reason: format!("grant {name:?}: {}", err.log_message()) }
 }
 
 async fn read_file(file: &Path) -> Result<GrantsFile, RegistryError> {
