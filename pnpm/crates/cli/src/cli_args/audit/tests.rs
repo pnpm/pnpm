@@ -199,6 +199,7 @@ fn bulk_response_to_audit_report_keeps_only_installed_vulnerable_versions() {
                 severity: Some("high".to_string()),
                 vulnerable_versions: "<3.0.0".to_string(),
                 cwe: Some(Cwe::Many(vec!["CWE-1".to_string(), "CWE-2".to_string()])),
+                cvss: None,
             },
             RawBulkAdvisory {
                 id: Some(serde_json::json!(102)),
@@ -207,6 +208,7 @@ fn bulk_response_to_audit_report_keeps_only_installed_vulnerable_versions() {
                 severity: Some("critical".to_string()),
                 vulnerable_versions: "<2.0.0".to_string(),
                 cwe: None,
+                cvss: None,
             },
         ],
     );
@@ -266,6 +268,7 @@ snapshots:
             severity: Some("high".to_string()),
             vulnerable_versions: "<2.0.0".to_string(),
             cwe: None,
+            cvss: None,
         }],
     )]);
 
@@ -280,6 +283,112 @@ snapshots:
     assert_eq!(advisory.findings[0].paths, vec![".>foo>bar"]);
     assert_eq!(report.metadata.vulnerabilities.high, 1);
     assert_eq!(report.metadata.total_dependencies, 2);
+}
+
+#[test]
+fn render_json_report_keeps_registry_cvss_and_drops_malformed_cvss() {
+    let lockfile = parse_lockfile(
+        "
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      foo:
+        specifier: '1.0.0'
+        version: '1.0.0'
+
+snapshots:
+
+  foo@1.0.0: {}
+",
+    );
+    let audit_request = lockfile_to_audit_request(&lockfile, None, all_dependencies());
+    let bulk: BTreeMap<String, Vec<RawBulkAdvisory>> = serde_json::from_value(serde_json::json!({
+        "foo": [
+            {
+                "id": 1,
+                "url": "https://github.com/advisories/GHSA-aaaa-bbbb-cccc",
+                "title": "rated",
+                "severity": "critical",
+                "vulnerable_versions": "<2.0.0",
+                "cvss": {
+                    "score": 9.8,
+                    "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+                },
+            },
+            {
+                "id": 2,
+                "title": "malformed rating",
+                "severity": "high",
+                "vulnerable_versions": "<2.0.0",
+                "cvss": { "score": "high" },
+            },
+            {
+                "id": 4,
+                "title": "empty rating",
+                "severity": "high",
+                "vulnerable_versions": "<2.0.0",
+                "cvss": {},
+            },
+            {
+                "id": 5,
+                "title": "null score",
+                "severity": "high",
+                "vulnerable_versions": "<2.0.0",
+                "cvss": { "score": null, "vectorString": null },
+            },
+            {
+                "id": 6,
+                "title": "positional rating",
+                "severity": "high",
+                "vulnerable_versions": "<2.0.0",
+                "cvss": [9.8, null],
+            },
+            {
+                "id": 7,
+                "title": "zero score",
+                "severity": "low",
+                "vulnerable_versions": "<2.0.0",
+                "cvss": { "score": 0, "vectorString": null },
+            },
+            {
+                "id": 3,
+                "title": "unrated",
+                "severity": "low",
+                "vulnerable_versions": "<2.0.0",
+            },
+        ],
+    }))
+    .unwrap();
+
+    let report =
+        bulk_response_to_audit_report(bulk, &audit_request, &lockfile, None, all_dependencies());
+    let json: serde_json::Value =
+        serde_json::from_str(&render_json_report(&report, ConfigAuditLevel::Info).unwrap())
+            .unwrap();
+
+    assert_eq!(
+        json["advisories"]["1"]["cvss"],
+        serde_json::json!({
+            "score": 9.8,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        }),
+    );
+    assert_eq!(json["advisories"]["2"]["title"], "malformed rating");
+    assert!(json["advisories"]["2"].get("cvss").is_none());
+    assert!(json["advisories"]["3"].get("cvss").is_none());
+    assert_eq!(json["advisories"]["4"]["title"], "empty rating");
+    assert!(json["advisories"]["4"].get("cvss").is_none());
+    for id in ["5", "6"] {
+        assert!(json["advisories"][id]["title"].is_string());
+        assert!(json["advisories"][id].get("cvss").is_none());
+    }
+    assert_eq!(
+        json["advisories"]["7"]["cvss"],
+        serde_json::json!({ "score": 0.0, "vectorString": null }),
+    );
 }
 
 #[test]
@@ -311,6 +420,7 @@ snapshots:
             severity: Some("info".to_string()),
             vulnerable_versions: "*".to_string(),
             cwe: None,
+            cvss: None,
         }],
     )]);
 
@@ -350,6 +460,7 @@ snapshots:
             severity: Some("high".to_string()),
             vulnerable_versions: "<4.17.21".to_string(),
             cwe: None,
+            cvss: None,
         }],
     )]);
 
@@ -522,6 +633,7 @@ snapshots:
             severity: Some("high".to_string()),
             vulnerable_versions: "1.0.0 - 2.0.0".to_string(),
             cwe: None,
+            cvss: None,
         }],
     )]);
 
@@ -1229,6 +1341,7 @@ fn advisory(id: u64, title: &str, severity: ConfigAuditLevel, ghsa: &str) -> Aud
         patched_versions_unpublished: None,
         severity,
         cwe: String::new(),
+        cvss: None,
         github_advisory_id: normalize_ghsa_id(ghsa),
         url: format!("https://github.com/advisories/{ghsa}"),
     }
