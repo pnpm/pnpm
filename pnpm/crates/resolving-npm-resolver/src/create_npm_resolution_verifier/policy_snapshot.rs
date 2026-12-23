@@ -72,6 +72,9 @@ fn insert_structural_and_routing_policy(
     // Same cache identity rule for the missing-integrity structural check.
     map.insert("integrityRequired".to_string(), JsonValue::Bool(true));
     map.insert("variationResolutionsVerified".to_string(), JsonValue::Bool(true));
+    // Runs that dated versions from a partial `time` map. Earlier runs
+    // skipped the age check for the whole package.
+    map.insert("partialPublishTimes".to_string(), JsonValue::Bool(true));
     map.insert(
         "namedRegistriesRouting".to_string(),
         JsonValue::String(named_registries_routing_digest(&routing.registries_by_prefix)),

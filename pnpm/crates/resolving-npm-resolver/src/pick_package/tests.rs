@@ -22,6 +22,8 @@ mod offline_store_pick;
 
 mod mirror_probe_reads;
 
+mod undated_versions;
+
 use std::sync::Arc;
 
 use pnpm_network::{

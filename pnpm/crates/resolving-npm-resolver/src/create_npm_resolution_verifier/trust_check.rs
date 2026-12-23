@@ -22,6 +22,7 @@ impl NpmResolutionVerifier {
             "revisionHistoryBinding",
             "integrityRequired",
             "variationResolutionsVerified",
+            "partialPublishTimes",
         ]
         .into_iter()
         .all(|flag| {
@@ -59,6 +60,7 @@ impl NpmResolutionVerifier {
             trust_policy_ignore_after_minutes: self.trust.ignore_after,
             now: self.now,
             ignore_missing_time_field: self.metadata.ignore_missing_time_field,
+            warn: Some(self.metadata.http_client.warning_handler()),
         };
         match fail_if_trust_downgraded(meta.as_ref(), version, &trust_opts) {
             Ok(()) => None,

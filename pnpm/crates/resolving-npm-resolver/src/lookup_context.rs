@@ -31,6 +31,17 @@ use tokio::sync::{
 /// is irrelevant to the policy.
 pub(crate) type PublishedAtTimeMap = HashMap<String, String>;
 
+/// The publish times of a full packument, as the verifier's last-resort
+/// lookup reads them.
+#[derive(Debug)]
+pub(crate) struct FullMetaTime {
+    /// `None` when the registry sent no `time` field.
+    pub time: Option<PublishedAtTimeMap>,
+    /// The listed versions the registry does not date. A version that is
+    /// neither dated nor listed is not published.
+    pub undated_versions: std::collections::HashSet<String>,
+}
+
 /// The fields the verifier needs from the packument: the
 /// package-level last-modified timestamp and a per-version map of
 /// `dist.tarball`. The map's keys double as the set of version names
@@ -68,9 +79,16 @@ pub(crate) struct TrustHistoryProjection {
     pub name: String,
     /// version → publish timestamp; `None` when the packument has no `time`.
     pub time: Option<PublishedAtTimeMap>,
-    /// Every version whose manifest decodes, sorted by version, with its
-    /// trust evidence.
-    pub evidence: Vec<(String, Option<crate::TrustEvidence>)>,
+    /// Every listed version, sorted by version, with its trust evidence.
+    pub evidence: Vec<(String, ProjectedTrust)>,
+}
+
+/// The trust evidence of one listed version.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum ProjectedTrust {
+    Decoded(Option<crate::TrustEvidence>),
+    /// The trust fields do not decode. The trust check fails closed on it.
+    Undecodable,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -101,7 +119,7 @@ pub(crate) type SingleflightMap<Value> = Mutex<HashMap<String, Arc<OnceCell<Valu
 #[derive(Debug, Default)]
 pub(crate) struct PublishedAtLookupContext {
     pub published_at: SingleflightMap<Result<Option<String>, String>>,
-    pub full_meta: SingleflightMap<Result<Option<Arc<PublishedAtTimeMap>>, String>>,
+    pub full_meta: SingleflightMap<Result<Arc<FullMetaTime>, String>>,
     pub full_meta_for_trust: SingleflightMap<Result<Arc<TrustHistoryProjection>, String>>,
     /// `Ok(projection)` on a successful fetch, `Err(reason)` on a fetch
     /// failure (auth/network/5xx). The error is carried as a value rather than

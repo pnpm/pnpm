@@ -54,6 +54,7 @@ mod metadata_projection;
 use metadata_projection::{
     load_local_meta_time,
     project_abbreviated_meta,
+    project_publish_times,
     project_trust_meta,
 };
 
@@ -114,6 +115,7 @@ use crate::{
     fetch_full_metadata_cached,
     fetch_full_metadata_cached::fetch_full_metadata_projected,
     lookup_context::{
+        FullMetaTime,
         PublishedAtLookupContext,
         PublishedAtTimeMap,
         RegistryArtifact,
@@ -125,6 +127,7 @@ use crate::{
     pick_package::{
         PackageMetaCache,
         SkippedTimeCheck,
+        UndatedSubject,
         warn_missing_time_once,
     },
     registry_url::to_registry_url,

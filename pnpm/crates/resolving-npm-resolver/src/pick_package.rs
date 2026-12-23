@@ -67,6 +67,7 @@ pub use offline_store::OfflineStoreView;
 
 pub(crate) use mirror_persistence::{
     SkippedTimeCheck,
+    UndatedSubject,
     warn_missing_time_once,
 };
 pub(crate) use release_records::{
@@ -128,6 +129,7 @@ use crate::{
         PickPackageFromMetaOptions,
         RegistryPackageSpec,
         RegistryPackageSpecType,
+        UndatedVersions,
         cached_meta_misses_preferred_version,
         dominant_lockfile_version,
         filter_pkg_metadata_versions,

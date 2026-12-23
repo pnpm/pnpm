@@ -12,6 +12,8 @@ mod artifact_binding;
 
 mod pnpr_documents;
 
+mod partial_time;
+
 use super::{
     CreateNpmResolutionVerifierOptions,
     create_npm_resolution_verifier,

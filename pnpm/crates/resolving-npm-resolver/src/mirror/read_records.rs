@@ -142,7 +142,7 @@ pub(super) fn build_loaded_package(
     headers: MetaHeaders,
     homepage: Option<String>,
 ) -> Package {
-    let mut meta = Package {
+    Package {
         name,
         dist_tags,
         versions,
@@ -152,9 +152,7 @@ pub(super) fn build_loaded_package(
         homepage,
         mutex: Arc::default(),
         derived: DerivedPackuments::default(),
-    };
-    meta.drop_incomplete_publish_times();
-    meta
+    }
 }
 
 /// Where the headers and index records sit in a mirror file, per its
@@ -301,7 +299,6 @@ pub(super) fn load_legacy_ndjson_meta_with_headers(
     let mut meta: Package = serde_json::from_slice(&contents[newline + 1..]).ok()?;
     meta.etag.clone_from(&headers.etag);
     meta.modified = meta.modified.or_else(|| headers.modified.clone());
-    meta.drop_incomplete_publish_times();
     Some((meta, headers))
 }
 

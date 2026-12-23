@@ -4,31 +4,40 @@ use super::{
     HashMap,
     JsonValue,
     Package,
-    Pipe,
     PublishedAtTimeMap,
     TrustEvidence,
     TrustHistory,
     TrustHistoryProjection,
 };
-use crate::trust_checks::get_policy_trust_evidence;
+use crate::{
+    lookup_context::ProjectedTrust,
+    trust_checks::get_policy_trust_evidence,
+};
 
 /// Project a packument to what [`fail_if_trust_downgraded`] reads from it.
 ///
 /// The walk leaves `meta`'s hydration cache alone: `meta` may be the
-/// resolver's shared packument, which lives for the whole install.
+/// resolver's shared packument, which lives for the whole install. A
+/// version the policy-field decoder rejects falls back to the trust-only
+/// reader the packument's own [`TrustHistory`] uses, so only a version whose
+/// trust fields do not decode is [`ProjectedTrust::Undecodable`].
 ///
 /// [`fail_if_trust_downgraded`]: crate::trust_checks::fail_if_trust_downgraded
 pub(super) fn project_trust_meta(meta: &Package) -> TrustHistoryProjection {
-    let time = meta.time
-        .as_ref()
-        .map(|time| {
-            time.iter()
-                .filter_map(|(version, value)| Some((version.clone(), value.as_str()?.to_owned())))
-                .collect()
-        });
-    let evidence = meta.versions
+    let time = meta.time.as_deref().map(project_publish_times);
+    let mut decoded: HashMap<&String, Option<TrustEvidence>> = meta.versions
         .iter_policy_fields()
-        .map(|(version, fields)| (version.clone(), get_policy_trust_evidence(&fields)))
+        .map(|(version, fields)| (version, get_policy_trust_evidence(&fields)))
+        .collect();
+    let evidence = meta.versions
+        .keys()
+        .map(|version| {
+            let trust = decoded
+                .remove(version)
+                .or_else(|| TrustHistory::prior_evidence(meta, version))
+                .map_or(ProjectedTrust::Undecodable, ProjectedTrust::Decoded);
+            (version.clone(), trust)
+        })
         .collect();
     TrustHistoryProjection { name: meta.name.clone(), time, evidence }
 }
@@ -57,7 +66,10 @@ impl TrustHistory for TrustHistoryProjection {
         let index = self.evidence
             .binary_search_by(|(candidate, _)| candidate.as_str().cmp(version))
             .ok()?;
-        Some(self.evidence[index].1)
+        match self.evidence[index].1 {
+            ProjectedTrust::Decoded(evidence) => Some(evidence),
+            ProjectedTrust::Undecodable => None,
+        }
     }
 
     fn prior_evidence(&self, version: &str) -> Option<Option<TrustEvidence>> {
@@ -96,10 +108,8 @@ pub(super) fn project_abbreviated_meta(
     let version_time = include_time.then(|| {
         meta.time
             .as_deref()
-            .into_iter()
-            .flatten()
-            .filter_map(|(key, value)| Some((key.clone(), value.as_str()?.to_owned())))
-            .collect()
+            .map(project_publish_times)
+            .unwrap_or_default()
     });
     crate::lookup_context::AbbreviatedMetaProjection {
         modified: meta.modified.clone(),
@@ -120,16 +130,24 @@ pub(super) async fn load_local_meta_time(
     let meta_dir = crate::mirror::scoped_meta_dir(scope, crate::mirror::FULL_META_DIR);
     let mirror_path = crate::mirror::get_pkg_mirror_path(cache_dir, &meta_dir, registry, name).ok();
     let pkg = crate::mirror::load_meta_async(mirror_path.as_deref()).await?;
-    let raw = pkg.time.as_ref()?;
-    raw.iter()
+    pkg.time
+        .as_deref()
+        .map(project_publish_times)
+        .map(Arc::new)
+}
+
+/// The string entries of a packument's `time` map. An empty timestamp is
+/// left out, as [`Package::is_undated`] treats it as absent, so a lookup
+/// falls through to the next source and then to the missing-time policy.
+pub(super) fn project_publish_times(time: &HashMap<String, JsonValue>) -> PublishedAtTimeMap {
+    time.iter()
         .filter_map(|(version, value)| {
-            value
+            let timestamp = value
                 .as_str()
-                .map(|ts| (version.clone(), ts.to_string()))
+                .filter(|timestamp| !timestamp.is_empty())?;
+            Some((version.clone(), timestamp.to_owned()))
         })
-        .collect::<PublishedAtTimeMap>()
-        .pipe(Arc::new)
-        .pipe(Some)
+        .collect()
 }
 
 pub(super) fn project_artifact_history(

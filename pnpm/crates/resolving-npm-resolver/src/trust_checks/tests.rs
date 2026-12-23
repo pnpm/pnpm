@@ -445,12 +445,11 @@ mod ignore_missing_time_field {
         fail_if_trust_downgraded,
         make_package,
         mutate_time,
+        version_json,
     };
 
     /// A downgrade candidate (provenance → nothing) whose `time` map is
-    /// absent as a whole: a registry that strips the field, or one whose
-    /// partial map `Package::drop_incomplete_publish_times` normalized
-    /// away.
+    /// absent as a whole, as from a registry that strips the field.
     fn time_free_package() -> Package {
         let mut meta = make_package(
             "timeless",
@@ -482,11 +481,10 @@ mod ignore_missing_time_field {
             .expect("the opt-in skips the check on a packument with no time map");
     }
 
-    /// A packument that dates the versions it lists is saying it does
-    /// not have this one, so the gap stays a hard failure no matter how
-    /// the flag is set.
+    /// A registry that leaves some versions out of `time` cannot date the
+    /// version under check either, so the opt-in skips the check.
     #[test]
-    fn still_fails_when_the_time_map_omits_the_version() {
+    fn skips_the_check_when_the_time_map_omits_the_version() {
         let mut meta = make_package(
             "timeless",
             &[
@@ -498,12 +496,117 @@ mod ignore_missing_time_field {
             time.remove("2.0.0");
         });
         let opts = TrustCheckOptions { ignore_missing_time_field: true, ..Default::default() };
+        fail_if_trust_downgraded(&meta, "2.0.0", &opts)
+            .expect("the opt-in skips the check on a version the registry does not date");
+    }
+
+    /// A packument that does not list the version is saying it does not
+    /// have it, so the gap stays a hard failure no matter how the flag is
+    /// set.
+    #[test]
+    fn still_fails_when_the_packument_does_not_list_the_version() {
+        let meta = make_package(
+            "timeless",
+            &[("1.0.0", "2025-01-01T00:00:00.000Z", Evidence::Provenance)],
+        );
+        let opts = TrustCheckOptions { ignore_missing_time_field: true, ..Default::default() };
         let err = fail_if_trust_downgraded(&meta, "2.0.0", &opts)
-            .expect_err("a per-version hole is not a registry that omits the field");
+            .expect_err("an unlisted version is not a registry that omits the field");
         let TrustViolation::TrustCheckFailed { reason } = err else {
             panic!("expected TrustCheckFailed, got {err:?}");
         };
         assert!(reason.contains("missing time for version 2.0.0"), "got reason: {reason}");
+    }
+
+    /// The opt-in covers a registry that cannot date its releases, not a
+    /// version it does not list.
+    #[test]
+    fn still_fails_without_a_time_map_when_the_version_is_not_listed() {
+        let opts = TrustCheckOptions { ignore_missing_time_field: true, ..Default::default() };
+        let err = fail_if_trust_downgraded(&time_free_package(), "3.0.0", &opts)
+            .expect_err("an unlisted version fails closed");
+        assert!(matches!(err, TrustViolation::TrustCheckFailed { .. }), "got {err:?}");
+    }
+
+    /// An undated version with stronger evidence may have come first, so
+    /// the check cannot rule out a downgrade.
+    fn undated_provenance_package() -> Package {
+        let mut meta = make_package(
+            "timeless",
+            &[
+                ("1.0.0", "2025-01-01T00:00:00.000Z", Evidence::Provenance),
+                ("2.0.0", "2025-02-01T00:00:00.000Z", Evidence::None),
+            ],
+        );
+        mutate_time(&mut meta, |time| {
+            time.remove("1.0.0");
+        });
+        meta
+    }
+
+    #[test]
+    fn an_undated_stronger_version_fails_when_the_flag_is_off() {
+        let err = fail_if_trust_downgraded(
+            &undated_provenance_package(),
+            "2.0.0",
+            &TrustCheckOptions::default(),
+        )
+        .expect_err("an undated stronger version leaves the downgrade undecided");
+        assert!(matches!(err, TrustViolation::TrustCheckFailed { .. }), "got {err:?}");
+    }
+
+    #[test]
+    fn an_undated_stronger_version_skips_the_check_when_the_flag_is_on() {
+        let opts = TrustCheckOptions { ignore_missing_time_field: true, ..Default::default() };
+        fail_if_trust_downgraded(&undated_provenance_package(), "2.0.0", &opts)
+            .expect("the opt-in skips a check the history cannot decide");
+    }
+
+    /// Every undated entry is decoded before one that outranks the
+    /// current version is reported, so an undecodable entry fails the check
+    /// whichever order the versions come in.
+    #[test]
+    fn an_undecodable_undated_version_fails_in_either_order() {
+        let provenance = |version: &str| version_json("acme", version, Evidence::Provenance);
+        let undecodable = serde_json::json!({ "dist": "not-an-object" });
+        for (first, second) in
+            [(undecodable.clone(), provenance("1.0.1")), (provenance("1.0.0"), undecodable)]
+        {
+            let body = serde_json::json!({
+                "name": "acme",
+                "dist-tags": {},
+                "time": { "2.0.0": "2025-02-01T00:00:00.000Z" },
+                "versions": {
+                    "1.0.0": first,
+                    "1.0.1": second,
+                    "2.0.0": version_json("acme", "2.0.0", Evidence::None),
+                },
+            });
+            let meta: Package = serde_json::from_value(body).expect("deserialize");
+            let opts = TrustCheckOptions { ignore_missing_time_field: true, ..Default::default() };
+            let err = fail_if_trust_downgraded(&meta, "2.0.0", &opts)
+                .expect_err("an undecodable entry fails closed");
+            assert!(matches!(err, TrustViolation::TrustCheckFailed { .. }), "got {err:?}");
+        }
+    }
+
+    /// A timestamp that does not parse dates nothing, so the version is
+    /// treated like an undated one.
+    #[test]
+    fn an_unparsable_timestamp_on_a_stronger_version_fails_when_the_flag_is_off() {
+        let mut meta = make_package(
+            "acme",
+            &[
+                ("1.0.0", "2025-01-01T00:00:00.000Z", Evidence::StagedPublish),
+                ("2.0.0", "2025-02-01T00:00:00.000Z", Evidence::Provenance),
+            ],
+        );
+        mutate_time(&mut meta, |time| {
+            time.insert("1.0.0".to_string(), "not-a-date".into());
+        });
+        let err = fail_if_trust_downgraded(&meta, "2.0.0", &TrustCheckOptions::default())
+            .expect_err("an unparsable stronger version leaves the downgrade undecided");
+        assert!(matches!(err, TrustViolation::TrustCheckFailed { .. }), "got {err:?}");
     }
 
     #[test]

@@ -42,6 +42,7 @@ use crate::pick_package_from_meta::{
     PickVersionByVersionRangeOptions,
     RegistryPackageSpec,
     RegistryPackageSpecType,
+    UndatedVersions,
     apply_published_by_policy,
     pick_version_by_version_range,
 };
@@ -525,7 +526,7 @@ fn current_version_preference_does_not_bypass_release_age() {
     let opts = current_version_opts("2.1.4");
     let meta = make_package();
     let cutoff = parse_iso("2026-07-01T00:00:00.000Z");
-    let view = apply_published_by_policy(&meta, cutoff, None);
+    let view = apply_published_by_policy(&meta, cutoff, None, UndatedVersions::NeedFullMetadata);
     let selectors = preferred_selectors(&opts, "foo");
     let picked = pick_version_by_version_range(&PickVersionByVersionRangeOptions {
         meta: view.filtered.as_deref().unwrap_or(&meta),

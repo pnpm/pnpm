@@ -130,7 +130,11 @@ impl<Cache: PackageMetaCache + 'static> NpmResolver<Cache> {
         opts: &ResolveOptions,
         optional: bool,
     ) -> Result<RegistryPick, ResolveError> {
-        let trust_check = trust_check_for_pick(opts, self.cache_policy.ignore_missing_time_field);
+        let trust_check = trust_check_for_pick(
+            opts,
+            self.cache_policy.ignore_missing_time_field,
+            self.metadata.http_client.warning_handler(),
+        );
         let registry_options = &self.format.registry_options_by_url;
         let package = PnprPackage { registry, name: &spec.name };
         check_pnpr_trust_window(registry_options, package, trust_check.as_ref(), Timestamp::now())?;

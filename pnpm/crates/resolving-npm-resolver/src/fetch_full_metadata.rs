@@ -550,7 +550,6 @@ pub(crate) async fn decode_metadata_response<Output: Send + 'static>(
         // Each version's fragment is copied out of the body, so it can go
         // before `finish` writes the mirror.
         drop(raw_body);
-        meta.drop_incomplete_publish_times();
         let elapsed = started_at.elapsed();
         if normalize_to_abbreviated {
             meta = normalize_abbreviated_meta(meta);

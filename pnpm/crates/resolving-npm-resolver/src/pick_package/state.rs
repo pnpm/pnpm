@@ -19,7 +19,10 @@ use crate::{
         get_pkg_mirror_path,
         scoped_meta_dir,
     },
-    pick_package_from_meta::RegistryPackageSpec,
+    pick_package_from_meta::{
+        RegistryPackageSpec,
+        UndatedVersions,
+    },
     registry_url::to_registry_url,
 };
 
@@ -34,6 +37,7 @@ use super::{
     handle_cache_hit,
     maybe_upgrade_abbreviated_meta_for_release_age,
     metadata_cache_key,
+    version_pick::MissingTimeHandling,
 };
 
 /// The route classification and cache keys every layer of one pick shares.
@@ -109,7 +113,11 @@ impl<'a> PickState<'a> {
                 pick_lowest_version: opts.pick_lowest_version,
                 include_latest_tag: opts.include_latest_tag,
                 current_version: opts.current_version,
-                ignore_missing_time_field: ctx.cache_policy.ignore_missing_time_field,
+                missing_time: MissingTimeHandling {
+                    ignore: ctx.cache_policy.ignore_missing_time_field,
+                    undated_versions: UndatedVersions::NeedFullMetadata,
+                    warn: ctx.metadata.http.http_client.warning_handler(),
+                },
             },
             cache_key,
             scope,
