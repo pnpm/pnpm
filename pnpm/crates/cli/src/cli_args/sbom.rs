@@ -1,5 +1,7 @@
 //! `pnpm sbom`: generate a Software Bill of Materials.
 
+pub(super) use collection::sorted_importer_dependencies;
+
 use crate::{
     State,
     cli_args::{

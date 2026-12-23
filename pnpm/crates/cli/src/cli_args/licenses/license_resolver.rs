@@ -1,7 +1,7 @@
 use super::StoredPackage;
 use crate::cli_args::license_file::{
     MAX_LICENSE_FILE_SIZE,
-    open_no_follow,
+    open_no_follow_async,
 };
 use regex::Regex;
 use std::{
@@ -116,7 +116,7 @@ async fn read_first_license_file(
 /// file, is too large to be one, or cannot be read. A symlink is not
 /// followed: the license of a package is a file the package ships.
 async fn read_license_file(path: &Path) -> Option<Vec<u8>> {
-    let file = open_no_follow(path).ok().map(tokio::fs::File::from_std)?;
+    let file = open_no_follow_async(path).await.ok()?;
     let metadata = file
         .metadata()
         .await

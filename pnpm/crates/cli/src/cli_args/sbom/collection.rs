@@ -12,6 +12,7 @@ use super::{
     PackageKey,
     Path,
     PeerSatisfactionEdges,
+    PkgName,
     SanitizedRegistries,
     SbomComponentType,
     SbomResult,
@@ -75,6 +76,27 @@ fn importer_roots<'a>(
         .flatten()
         .filter_map(|(name, spec)| spec.version.resolved_key(name))
         .collect()
+}
+
+pub(crate) fn sorted_importer_dependencies(
+    include: IncludeFilter,
+    importer: &pnpm_lockfile::ProjectSnapshot,
+) -> Vec<(&PkgName, &pnpm_lockfile::ResolvedDependencySpec)> {
+    let dep_maps = [
+        include.dependencies.then_some(importer.dependencies.as_ref()).flatten(),
+        include.dev_dependencies.then_some(importer.dev_dependencies.as_ref()).flatten(),
+        include
+            .includes_project_optional_dependencies()
+            .then_some(importer.optional_dependencies.as_ref())
+            .flatten(),
+    ];
+    let mut dependencies: Vec<_> = dep_maps
+        .into_iter()
+        .flatten()
+        .flatten()
+        .collect();
+    dependencies.sort_unstable_by_key(|(name, _)| name.to_string());
+    dependencies
 }
 
 /// Every package `initial_keys` reach, each listed once.

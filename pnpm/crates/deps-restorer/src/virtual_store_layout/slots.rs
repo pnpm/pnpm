@@ -57,6 +57,19 @@ impl VirtualStoreLayout {
         true
     }
 
+    /// Whether the resolved slot stays inside the authorized local or global
+    /// virtual store after following directory symlinks.
+    #[must_use]
+    pub fn is_slot_canonically_contained(&self, key: &PackageKey) -> bool {
+        let Ok(store_dir) = std::fs::canonicalize(self.slot_store_dir(key)) else {
+            return false;
+        };
+        let Ok(slot_dir) = std::fs::canonicalize(self.slot_dir(key)) else {
+            return false;
+        };
+        pnpm_fs::is_subdir(&store_dir, &slot_dir)
+    }
+
     /// Whether the snapshot's slot is in the global virtual store, so
     /// other projects share it. Every slot is under
     /// [`Self::enable_global_virtual_store`], and the slots of runtimes and

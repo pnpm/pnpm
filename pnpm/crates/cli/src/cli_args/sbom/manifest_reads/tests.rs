@@ -1,6 +1,7 @@
 use super::{
     LicenseText,
     MAX_LICENSE_FILE_SIZE,
+    confined_package_dir,
     is_license_file_name,
     read_license_texts,
 };
@@ -17,8 +18,10 @@ fn license_texts_are_read_from_license_named_files_in_name_order() {
     std::fs::create_dir(dir.join("licenses")).expect("create licenses dir");
 
     let mut budget = MAX_LICENSE_FILE_SIZE;
+    let texts = read_license_texts(dir, &mut budget);
+    dbg!(&texts);
     assert_eq!(
-        read_license_texts(dir, &mut budget),
+        texts,
         [
             LicenseText { name: "COPYING".into(), content: "copying text".into() },
             LicenseText { name: "LICENSE".into(), content: "mit text".into() },
@@ -49,10 +52,9 @@ fn license_texts_skip_oversized_files_and_respect_budget() {
     std::fs::write(dir.join("LICENSE-small"), "ok").expect("write LICENSE-small");
 
     let mut budget = MAX_LICENSE_FILE_SIZE * 2;
-    assert_eq!(
-        read_license_texts(dir, &mut budget),
-        [LicenseText { name: "LICENSE-small".into(), content: "ok".into() }],
-    );
+    let texts = read_license_texts(dir, &mut budget);
+    dbg!(&texts);
+    assert_eq!(texts, [LicenseText { name: "LICENSE-small".into(), content: "ok".into() }]);
 
     let mut tiny_budget = 1;
     assert!(read_license_texts(dir, &mut tiny_budget).is_empty());
@@ -89,4 +91,29 @@ fn license_file_names_match_the_license_licence_and_copying_prefixes() {
     for name in ["README.md", "package.json", "CHANGELOG.md", "notice.txt"] {
         assert!(!is_license_file_name(OsStr::new(name)), "{name}");
     }
+}
+
+#[test]
+fn package_directory_is_confined_to_node_modules() {
+    let tmp = tempfile::TempDir::new().expect("create temp dir");
+    let node_modules = tmp.path().join("node_modules");
+    std::fs::create_dir(&node_modules).expect("create node_modules");
+    std::fs::create_dir(node_modules.join("package")).expect("create package");
+
+    assert!(confined_package_dir(tmp.path(), "package").is_some());
+    assert!(confined_package_dir(tmp.path(), "../outside").is_none());
+    assert!(confined_package_dir(tmp.path(), "/etc").is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn package_symlink_to_outside_directory_is_rejected() {
+    let tmp = tempfile::TempDir::new().expect("create temp dir");
+    let outside = tempfile::TempDir::new().expect("create outside dir");
+    let node_modules = tmp.path().join("node_modules");
+    std::fs::create_dir(&node_modules).expect("create node_modules");
+    std::os::unix::fs::symlink(outside.path(), node_modules.join("linked"))
+        .expect("create package symlink");
+
+    assert!(confined_package_dir(tmp.path(), "linked").is_none());
 }

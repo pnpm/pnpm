@@ -62,7 +62,11 @@ impl ManifestReads {
     /// Reads license texts from `dir` when `--gather-license-texts` is
     /// enabled and the report budget has room left.
     pub(super) fn read_license_texts(&mut self, dir: &Path) -> Vec<LicenseText> {
-        if self.license_texts != LicenseTextMode::Gather || self.remaining_license_bytes == 0 {
+        match self.license_texts {
+            LicenseTextMode::Skip => return Vec::new(),
+            LicenseTextMode::Gather => {}
+        }
+        if self.remaining_license_bytes == 0 {
             return Vec::new();
         }
         read_license_texts(dir, &mut self.remaining_license_bytes)
@@ -83,10 +87,16 @@ impl ManifestReads {
         if self.described.contains(&component.purl) {
             return;
         }
-        let pkg_dir = layout
-            .slot_dir(key)
-            .join("node_modules")
-            .join(&component.name);
+        if !layout.is_slot_contained(key) {
+            return;
+        }
+        if !layout.is_slot_canonically_contained(key) {
+            return;
+        }
+        let slot_dir = layout.slot_dir(key);
+        let Some(pkg_dir) = confined_package_dir(&slot_dir, &component.name) else {
+            return;
+        };
         if self.read_dirs.contains(&pkg_dir) {
             return;
         }
@@ -153,6 +163,17 @@ fn is_license_file_name(name: &std::ffi::OsStr) -> bool {
     lowercase.starts_with("license")
         || lowercase.starts_with("licence")
         || lowercase.starts_with("copying")
+}
+
+fn confined_package_dir(slot_dir: &Path, package_name: &str) -> Option<PathBuf> {
+    let node_modules = slot_dir.join("node_modules");
+    let package_dir = pnpm_fs::join_slash_separated_path(node_modules.clone(), package_name);
+    if !pnpm_fs::is_subdir(&node_modules, &package_dir) {
+        return None;
+    }
+    let node_modules = std::fs::canonicalize(node_modules).ok()?;
+    let package_dir = std::fs::canonicalize(package_dir).ok()?;
+    pnpm_fs::is_subdir(&node_modules, &package_dir).then_some(package_dir)
 }
 
 #[cfg(test)]

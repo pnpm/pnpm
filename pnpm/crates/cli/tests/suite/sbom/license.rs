@@ -304,6 +304,7 @@ fn sbom_cyclonedx_gathers_license_texts_of_installed_packages() {
         serde_json::json!([{ "license": { "id": "MIT" } }]),
         "the declared license stays unchanged",
     );
+    dbg!(&component["evidence"]["licenses"]);
     assert_eq!(
         component["evidence"]["licenses"],
         serde_json::json!([{
@@ -336,7 +337,11 @@ fn sbom_cyclonedx_gather_license_texts_with_lockfile_only_has_no_evidence() {
     fs::write(dependency_package_dir(tmp.path()).join("LICENSE"), "MIT License")
         .expect("write LICENSE");
 
-    let bom = run_sbom_json(tmp.path(), "cyclonedx", &["--gather-license-texts"]);
+    let bom = run_sbom_json(
+        tmp.path(),
+        "cyclonedx",
+        &["--gather-license-texts", "--config.virtual-store-type=project"],
+    );
     assert!(
         cyclonedx_component(&bom, "is-positive").get("evidence").is_none(),
         "--lockfile-only does not read package files",

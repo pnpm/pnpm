@@ -30,6 +30,7 @@ use super::{
     peer_names_from_manifest,
     platform_incompatible_optional,
     safe_read_project_manifest_from_dir,
+    sorted_importer_dependencies,
 };
 use std::{
     collections::BTreeMap,
@@ -161,8 +162,7 @@ fn collect_importer_components(
     let importer_peer_names = importer_peer_names(inputs, importer_id)?;
     let (dev_dep_names, prod_dep_names) = importer_dependency_names(importer);
 
-    let dep_maps = included_importer_dependencies(inputs.include, importer);
-    for (name, spec) in dep_maps.into_iter().flatten().flatten() {
+    for (name, spec) in sorted_importer_dependencies(inputs.include, importer) {
         if importer_peer_names.contains(&name.to_string()) {
             continue;
         }
@@ -357,9 +357,11 @@ fn enqueue_snapshot_children(
     let Some(snapshot) = ctx.snapshots.and_then(|snapshots| snapshots.get(key)) else {
         return;
     };
+    let mut children: Vec<_> = ctx.transitive.children(key, snapshot).collect();
+    children.sort_unstable_by_key(ToString::to_string);
     queue.extend(
-        ctx.transitive
-            .children(key, snapshot)
+        children
+            .into_iter()
             .map(|child| (child, parent_purl.to_owned())),
     );
 }
@@ -471,18 +473,4 @@ fn importer_dependency_names(
         .collect();
 
     (dev_dep_names, prod_dep_names)
-}
-
-fn included_importer_dependencies(
-    include: IncludeFilter,
-    importer: &pnpm_lockfile::ProjectSnapshot,
-) -> [Option<&pnpm_lockfile::ResolvedDependencyMap>; 3] {
-    [
-        include.dependencies.then_some(importer.dependencies.as_ref()).flatten(),
-        include.dev_dependencies.then_some(importer.dev_dependencies.as_ref()).flatten(),
-        include
-            .includes_project_optional_dependencies()
-            .then_some(importer.optional_dependencies.as_ref())
-            .flatten(),
-    ]
 }
