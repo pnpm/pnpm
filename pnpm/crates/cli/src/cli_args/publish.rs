@@ -107,6 +107,15 @@ pub(super) enum PublishedPackages {
     Recursive(Vec<PublishSummary>),
 }
 
+/// The registry endpoint a publish uploads to.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum PublishTarget {
+    /// The publish endpoint, which `publish` uses.
+    Registry,
+    /// The staging endpoint, which `stage publish` uses.
+    Staging,
+}
+
 impl PublishedPackages {
     /// The summaries in publish order, without the single/recursive split.
     pub(super) fn summaries(&self) -> &[PublishSummary] {
@@ -132,7 +141,7 @@ impl PublishArgs {
             dir,
             config,
             recursive,
-            /* stage */ false,
+            PublishTarget::Registry,
             before_packing_hooks,
         )
         .await?;
@@ -161,23 +170,15 @@ impl PublishArgs {
     /// Run the whole publish pipeline (git checks, packing, lifecycle
     /// scripts, the registry request) and return the summaries instead of
     /// printing, so `publish` and `stage publish` can render them differently.
-    /// `stage` sends the upload to the registry's staging endpoint.
-    #[cfg_attr(
-        dylint_lib = "perfectionist",
-        expect(
-            perfectionist::constant_branch_parameter,
-            reason = "`stage` passes through to the publish options; the only branches that name it are `?` and `.await` desugarings"
-        )
-    )]
     pub(super) async fn publish_packages<Reporter: self::Reporter>(
         &self,
         dir: &Path,
         config: &Config,
         recursive: bool,
-        stage: bool,
+        target: PublishTarget,
         before_packing_hooks: Vec<Arc<dyn PnpmfileHooks>>,
     ) -> miette::Result<PublishedPackages> {
-        self.validate_publish_flags(config, recursive, stage)?;
+        self.validate_publish_flags(config, recursive, target)?;
 
         // Upstream gates on `opts.gitChecks !== false`, which folds together
         // the `git-checks` config setting and the `--no-git-checks` flag.
@@ -194,14 +195,14 @@ impl PublishArgs {
 
         if recursive {
             let published =
-                self.run_recursive::<Reporter>(dir, config, stage, &before_packing_hooks).await?;
+                self.run_recursive::<Reporter>(dir, config, target, &before_packing_hooks).await?;
             return Ok(PublishedPackages::Recursive(published));
         }
         let bumped = self.apply_new_version(dir, config.workspace_dir.as_deref())?;
         let summary = self.publish_single::<Reporter>(
             dir,
             config,
-            stage,
+            target,
             &before_packing_hooks,
             bumped.as_ref(),
         )
@@ -214,12 +215,12 @@ impl PublishArgs {
         &self,
         dir: &Path,
         config: &Config,
-        stage: bool,
+        target: PublishTarget,
         before_packing_hooks: &[Arc<dyn PnpmfileHooks>],
         bumped: Option<&new_version::BumpedPackages>,
     ) -> miette::Result<PublishSummary> {
         let otp = resolve_otp_from_env::<Host>(self.flags.registry.otp.clone());
-        let opts = self.publish_options(config, otp, stage);
+        let opts = self.publish_options(config, otp, target);
         let http_client = build_publish_client(config)?;
         let network = PublishNetwork { client: &http_client, auth_headers: &config.auth_headers };
         let notes_summary = self.release_notes_text(dir)?;
