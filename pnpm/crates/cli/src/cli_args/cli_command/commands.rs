@@ -57,6 +57,7 @@ use super::super::{
     permissions::{
         ApproveArgs,
         PermissionsArgs,
+        PermissionsCommand,
     },
     ping::PingArgs,
     pipeline::PipelineArgs,
@@ -470,6 +471,9 @@ impl CliCommand {
                 | CliCommand::Ll(_)
                 | CliCommand::Why(_)
                 | CliCommand::Peers(_)
+                | CliCommand::Permissions(PermissionsArgs {
+                    command: Some(PermissionsCommand::Check),
+                })
                 | CliCommand::Ci(_),
         )
     }

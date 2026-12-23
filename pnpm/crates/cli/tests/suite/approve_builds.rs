@@ -1236,6 +1236,65 @@ fn a_skills_only_approval_does_not_look_for_deferred_builds() {
 }
 
 #[test]
+fn a_denial_is_saved_next_to_a_deferred_build_and_an_unreadable_lockfile() {
+    let (harness, workspace) = workspace_with_unapproved_build();
+    pacquet(&workspace)
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+    fs::write(workspace.join("node_modules/.pnpm/lock.yaml"), "{").expect("break the lockfile");
+
+    pacquet(&workspace)
+        .with_args(["approve", "--capability=build", &format!("!{INSTALL}")])
+        .assert()
+        .success();
+    assert_eq!(
+        allow_builds(&workspace),
+        std::collections::BTreeMap::from([(INSTALL.to_string(), false)]),
+    );
+
+    drop(harness);
+}
+
+#[test]
+fn permissions_check_covers_every_project_with_its_own_lockfile() {
+    let (harness, workspace, project) = install_project_with_its_own_lockfile();
+    let sibling = workspace.join("packages/clean");
+    fs::create_dir_all(&sibling).expect("create the sibling project");
+    fs::write(sibling.join("package.json"), r#"{ "name": "clean" }"#)
+        .expect("write the sibling package.json");
+
+    let check = |dir: &Path, args: &[&str]| {
+        pacquet(dir)
+            .with_args(args)
+            .with_args(["permissions", "check"])
+            .assert()
+    };
+    let output = check(&workspace, &[])
+        .failure()
+        .get_output()
+        .clone();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains(&format!("Packages awaiting approval in packages/app:\n  {INSTALL}")),
+        "{stdout}",
+    );
+    assert!(!stdout.contains("packages/clean"), "{stdout}");
+    check(&project, &[]).failure();
+    check(&sibling, &[]).success();
+    check(&sibling, &["-r"]).failure();
+    check(&workspace, &["--filter=clean"]).success();
+
+    pacquet(&project)
+        .with_args(["approve", INSTALL])
+        .assert()
+        .success();
+    check(&workspace, &[]).success();
+
+    drop(harness);
+}
+
+#[test]
 fn permissions_check_ignores_a_project_script_deferred_by_ignore_scripts() {
     let (harness, workspace) = workspace_with_unapproved_build();
     let package_json = serde_json::json!({

@@ -242,10 +242,10 @@ pub(super) fn peers<'a>(ctx: &RunCtx<'a>, args: PeersArgs) -> miette::Result<Com
     }))
 }
 
-/// Without `-r` or a workspace selector, `pnpm peers` run inside a subproject
-/// of a `sharedWorkspaceLockfile: false` workspace checks only that project's
+/// Without `-r` or a workspace selector, a check run inside a subproject of a
+/// `sharedWorkspaceLockfile: false` workspace covers only that project's
 /// dedicated lockfile.
-fn dedicated_subproject(
+pub(super) fn dedicated_subproject(
     config: &Config,
     dir: &std::path::Path,
     recursive_from_command_line: bool,

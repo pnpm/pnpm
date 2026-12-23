@@ -33,15 +33,36 @@ use std::collections::{
     BTreeSet,
 };
 
-/// Decide the packages named in `params`. `pending` holds only the
-/// requests for the capabilities in `selection`.
+/// The requests a named run decides, by approval key.
+#[derive(Clone, Copy)]
+pub(super) struct NamedRequests<'a> {
+    /// The requests for the capabilities the run decides.
+    pub(super) pending: &'a BTreeMap<String, Capabilities>,
+    /// The requests an install recorded. A package that is only in `pending`
+    /// has a deferred build, which does not tell what else it requests.
+    pub(super) recorded: &'a BTreeMap<String, Capabilities>,
+}
+
+impl<'a> NamedRequests<'a> {
+    pub(super) fn all_recorded(pending: &'a BTreeMap<String, Capabilities>) -> Self {
+        Self { pending, recorded: pending }
+    }
+}
+
+/// Decide the packages named in `params`.
 pub(super) fn named_approval<Reporter: self::Reporter>(
     params: &[String],
-    pending: &BTreeMap<String, Capabilities>,
+    NamedRequests { pending, recorded }: NamedRequests<'_>,
     selection: &CapabilitySelection,
     prompt: PromptAvailability,
 ) -> miette::Result<Option<Approval>> {
     let requests = requests_by_selector(pending);
+    let recorded = requests_by_selector(recorded);
+    let recorded_request = |pkg: &str| {
+        requests
+            .get(pkg)
+            .filter(|_| recorded.contains_key(pkg))
+    };
     let pending_names = requests
         .keys()
         .cloned()
@@ -54,8 +75,15 @@ pub(super) fn named_approval<Reporter: self::Reporter>(
     }
     let mut decisions = Decisions::new();
     for pkg in IndexSet::<_>::from_iter(partition.approved) {
-        let Some(selected) = capabilities_to_grant(&pkg, &requests, selection, prompt)? else {
-            return Ok(None);
+        let known = recorded_request(&pkg)
+            .or_else(|| selection.named())
+            .or_else(|| requests.get(&pkg));
+        let selected = match known {
+            Some(capabilities) => capabilities.clone(),
+            None => match choose_capabilities(&pkg, prompt)? {
+                Some(chosen) => chosen,
+                None => return Ok(None),
+            },
         };
         if selected.is_empty() {
             pnpm_diagnostics::println!("No permissions selected for {pkg}.");
@@ -64,26 +92,11 @@ pub(super) fn named_approval<Reporter: self::Reporter>(
         }
     }
     for pkg in partition.denied {
-        let denied = requests.get(&pkg).unwrap_or_else(|| selection.capabilities());
+        let denied = recorded_request(&pkg).unwrap_or_else(|| selection.capabilities());
         let decided = PermissionVerdict::Deny.for_capabilities(denied);
         decisions.insert(pkg, decided);
     }
     Ok((!decisions.is_empty()).then_some(Approval { decisions, skills_dirs: Vec::new() }))
-}
-
-/// Deny every capability in `selection` to the denied packages that have no
-/// request in `recorded`.
-pub(super) fn widen_unrecorded_denials(
-    decisions: &mut Decisions,
-    recorded: &BTreeMap<String, Capabilities>,
-    selection: &CapabilitySelection,
-) {
-    let recorded = requests_by_selector(recorded);
-    for (pkg, decided) in decisions {
-        if !decided.build.unwrap_or(true) && !recorded.contains_key(pkg) {
-            *decided = PermissionVerdict::Deny.for_capabilities(selection.capabilities());
-        }
-    }
 }
 
 /// Warn about the `unknown` arguments that name no pending dependency, not
@@ -108,20 +121,6 @@ fn warn_not_pending<Reporter: self::Reporter>(
             not_pending.join(", "),
         ));
     }
-}
-
-/// What approving `pkg` grants: what it requests, else the capabilities the
-/// run named, else the user's choice. `None` when the prompt is cancelled.
-fn capabilities_to_grant(
-    pkg: &str,
-    requests: &BTreeMap<String, Capabilities>,
-    selection: &CapabilitySelection,
-    prompt: PromptAvailability,
-) -> miette::Result<Option<Capabilities>> {
-    if let Some(requested) = requests.get(pkg).or_else(|| selection.named()) {
-        return Ok(Some(requested.clone()));
-    }
-    choose_capabilities(pkg, prompt)
 }
 
 fn choose_capabilities(

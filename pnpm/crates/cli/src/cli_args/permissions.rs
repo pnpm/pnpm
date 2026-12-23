@@ -67,7 +67,10 @@ use std::{
         BTreeMap,
         BTreeSet,
     },
-    path::Path,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// Review what dependencies may do: run build scripts (`build`) and provide
@@ -92,27 +95,74 @@ pub enum PermissionsCommand {
 
 #[derive(Debug, derive_more::Display, derive_more::Error, miette::Diagnostic)]
 #[display("Some dependencies have permissions awaiting approval")]
-#[diagnostic(code(ERR_PNPM_PERMISSIONS_PENDING), help(r#"Run "pnpm approve" to review them."#))]
-pub(crate) struct PermissionsPending;
+#[diagnostic(code(ERR_PNPM_PERMISSIONS_PENDING))]
+pub(crate) struct PermissionsPending {
+    #[help]
+    help: &'static str,
+}
 
 pub(crate) fn check_pending_permissions(
     config: &Config,
     manifest_dir: &Path,
 ) -> miette::Result<()> {
+    let undecided = undecided_permissions(config, manifest_dir)?;
+    if undecided.is_empty() {
+        pnpm_diagnostics::println!("No packages are awaiting approval");
+        return Ok(());
+    }
+    pnpm_diagnostics::println!("Packages awaiting approval:\n  {}", package_rows(&undecided));
+    Err(PermissionsPending { help: r#"Run "pnpm approve" to review them."# }.into())
+}
+
+/// [`check_pending_permissions`] for each of `projects`, given as directory
+/// and manifest name, in a workspace whose projects keep their own lockfiles.
+pub(crate) fn check_projects_pending_permissions(
+    config: &Config,
+    workspace_root: &Path,
+    projects: &[(PathBuf, Option<String>)],
+) -> miette::Result<()> {
+    let mut found = false;
+    for (project_dir, name) in projects {
+        let mut project_config = config.clone();
+        project_config.anchor_dedicated_project(project_dir, name.as_deref());
+        let undecided = undecided_permissions(&project_config, project_dir)?;
+        if undecided.is_empty() {
+            continue;
+        }
+        found = true;
+        pnpm_diagnostics::println!(
+            "Packages awaiting approval in {}:\n  {}",
+            pnpm_workspace::importer_id_from_root_dir(workspace_root, project_dir),
+            package_rows(&undecided),
+        );
+    }
+    if found {
+        let help = r#"Run "pnpm approve" in each listed project to review them."#;
+        return Err(PermissionsPending { help }.into());
+    }
+    pnpm_diagnostics::println!("No packages are awaiting approval");
+    Ok(())
+}
+
+/// What the dependencies installed for `manifest_dir` request without a
+/// decision.
+fn undecided_permissions(
+    config: &Config,
+    manifest_dir: &Path,
+) -> miette::Result<BTreeMap<String, Capabilities>> {
     let mut pending = pending_permissions(config)?;
     pending.exclude_requests(config, retain_builds_awaiting_approval)?;
     pending.include_deferred_builds(config)?;
     pending.include_installed_skills(config, manifest_dir)?;
-    if pending.by_package.is_empty() {
-        pnpm_diagnostics::println!("No packages are awaiting approval");
-        return Ok(());
-    }
-    let rows = package_choices(&pending.by_package)
+    Ok(pending.by_package)
+}
+
+fn package_rows(pending: &BTreeMap<String, Capabilities>) -> String {
+    package_choices(pending)
         .into_iter()
         .map(|(_, row)| row)
-        .collect::<Vec<_>>();
-    pnpm_diagnostics::println!("Packages awaiting approval:\n  {}", rows.join("\n  "));
-    Err(PermissionsPending.into())
+        .collect::<Vec<_>>()
+        .join("\n  ")
 }
 
 /// List the decisions in pnpm-workspace.yaml and what awaits approval.
@@ -239,17 +289,30 @@ impl PendingPermissions {
     /// without consulting the build policy, while no decision covers them.
     /// [`is_project_entry`] leaves out a project's own deferred scripts.
     fn include_deferred_builds(&mut self, config: &Config) -> miette::Result<()> {
-        let Some(modules) = self.scan.modules_manifest.as_ref() else { return Ok(()) };
-        if modules.pending_builds.is_empty() {
+        let has_deferred = self.scan.modules_manifest
+            .as_ref()
+            .is_some_and(|modules| !modules.pending_builds.is_empty());
+        if !has_deferred {
             return Ok(());
         }
         let current = Lockfile::load_current_from_install_state_dir(&config.install_state_dir)
             .into_diagnostic()
             .wrap_err("Loading the installed lockfile")?;
+        self.include_deferred_builds_outside(config, current.as_ref())
+    }
+
+    /// [`Self::include_deferred_builds`], leaving out the projects of
+    /// `current`. Without it, project entries are included too.
+    fn include_deferred_builds_outside(
+        &mut self,
+        config: &Config,
+        current: Option<&Lockfile>,
+    ) -> miette::Result<()> {
+        let Some(modules) = self.scan.modules_manifest.as_ref() else { return Ok(()) };
         let policy = AllowBuildPolicy::from_config(config).into_diagnostic()?;
         let undecided = modules.pending_builds
             .iter()
-            .filter(|entry| !is_project_entry(current.as_ref(), entry))
+            .filter(|entry| !is_project_entry(current, entry))
             .filter(|dep_path| {
                 policy
                     .check(pnpm_deps_path::remove_suffix(dep_path))
@@ -311,8 +374,8 @@ fn recorded_requests(scan: &IgnoredBuildsScan) -> BTreeMap<String, Capabilities>
 
 use self::{
     named_approval::{
+        NamedRequests,
         named_approval,
-        widen_unrecorded_denials,
     },
     skills_review::review_skills,
 };
@@ -382,7 +445,12 @@ impl ApproveArgs {
         }
         let selection = self.selection();
         if selection.contains(PermissionCapability::Build) {
-            pending.include_deferred_builds(config)?;
+            if self.only_denies() {
+                // A denial must be saved even when the lockfile is unreadable.
+                pending.include_deferred_builds_outside(config, None)?;
+            } else {
+                pending.include_deferred_builds(config)?;
+            }
         }
         // A named run decides what the user names, so rediscovered skills
         // must not narrow the capabilities a bare-name decision covers.
@@ -391,6 +459,13 @@ impl ApproveArgs {
         }
         selection.retain_in(&mut pending.by_package);
         Ok(pending)
+    }
+
+    fn only_denies(&self) -> bool {
+        !self.packages.is_empty()
+            && self.packages
+                .iter()
+                .all(|param| param.starts_with('!'))
     }
 
     pub(super) fn selection(&self) -> CapabilitySelection {
@@ -410,17 +485,18 @@ impl ApproveArgs {
         config: &'static Config,
         manifest_dir: &Path,
     ) -> miette::Result<Option<Approval>> {
-        let mut approval = self.decide::<Reporter>(&pending.by_package, config, manifest_dir)?;
-        if !self.packages.is_empty()
-            && let Some(approval) = &mut approval
-        {
-            widen_unrecorded_denials(
-                &mut approval.decisions,
-                &recorded_requests(&pending.scan),
-                &self.selection(),
-            );
+        if self.packages.is_empty() {
+            return self.decide::<Reporter>(&pending.by_package, config, manifest_dir);
         }
-        Ok(approval)
+        named_approval::<Reporter>(
+            &self.packages,
+            NamedRequests {
+                pending: &pending.by_package,
+                recorded: &recorded_requests(&pending.scan),
+            },
+            &self.selection(),
+            PromptAvailability::detect(config.ci),
+        )
     }
 
     fn decide<Reporter: self::Reporter>(
@@ -445,7 +521,8 @@ impl ApproveArgs {
         prompt: PromptAvailability,
     ) -> miette::Result<Option<Approval>> {
         if !self.packages.is_empty() {
-            return named_approval::<Reporter>(&self.packages, pending, &self.selection(), prompt);
+            let requests = NamedRequests::all_recorded(pending);
+            return named_approval::<Reporter>(&self.packages, requests, &self.selection(), prompt);
         }
         if self.all {
             return Ok(Some(Approval {

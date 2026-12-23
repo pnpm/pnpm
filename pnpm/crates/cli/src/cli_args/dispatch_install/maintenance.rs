@@ -34,6 +34,7 @@ use super::super::{
         apply_install_cli_config,
         derive_config_root,
         installed_project_config,
+        keeps_project_lockfiles,
         warn_about_config_root,
     },
     prune::PruneArgs,
@@ -43,9 +44,12 @@ use super::super::{
     unlink::UnlinkArgs,
 };
 use crate::cli_args::{
+    dispatch_query::dedicated_subproject,
+    listed_projects::listed_projects,
     permissions::{
         ListArgs,
         check_pending_permissions,
+        check_projects_pending_permissions,
     },
     reporter::{
         CliReporter,
@@ -299,13 +303,23 @@ pub(in super::super) fn permissions<'a>(
 }
 
 fn check_permissions<'a>(ctx: &RunCtx<'a>) -> CommandFuture<'a> {
+    let recursive = ctx.workspace.recursive;
+    let recursive_from_command_line = ctx.workspace.recursive_from_command_line;
     let config = ctx.prepared_config();
     let dir = ctx.locations.dir;
     let manifest_path = ctx.locations.manifest_path;
     let manifest_dir = manifest_path.parent().unwrap_or(dir);
     Box::pin(async move {
-        let config = installed_project_config(config.await?, manifest_path);
-        check_pending_permissions(config, manifest_dir)
+        let config = config.await?;
+        let Some(workspace_root) =
+            config.workspace_dir.as_deref().filter(|_| keeps_project_lockfiles(config))
+        else {
+            return check_pending_permissions(config, manifest_dir);
+        };
+        let recursive =
+            recursive && !dedicated_subproject(config, manifest_dir, recursive_from_command_line);
+        let projects = listed_projects(config, manifest_dir, recursive)?;
+        check_projects_pending_permissions(config, workspace_root, &projects)
     })
 }
 

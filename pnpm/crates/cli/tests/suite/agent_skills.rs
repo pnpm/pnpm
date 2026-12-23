@@ -285,7 +285,41 @@ fn a_bare_denial_covers_undecided_skills_next_to_a_deferred_build() {
         .success();
 
     let yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read yaml");
-    assert!(yaml.contains("build: false") && yaml.contains("skills: false"), "{yaml}");
+    assert!(
+        yaml.contains(&format!("'{BUILD_PACKAGE}': false")) && yaml.contains("skills: false"),
+        "{yaml}",
+    );
+    pnpm(&workspace)
+        .with_args(["permissions", "check"])
+        .assert()
+        .success();
+    drop(harness);
+}
+
+#[test]
+fn an_approval_grants_the_named_capabilities_next_to_a_deferred_build() {
+    let (harness, workspace) = project(
+        BUILD_PACKAGE,
+        "permissions:\n  '@pnpm.e2e/with-agent-skills-and-build':\n    skills: false\n",
+    );
+    pnpm(&workspace)
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+    assert_eq!(pending_skills(&workspace), None);
+
+    fs::write(workspace.join("pnpm-workspace.yaml"), "").expect("remove the skills denial");
+    pnpm(&workspace)
+        .with_args(["approve", "--capability=build,skills", BUILD_PACKAGE])
+        .assert()
+        .success();
+
+    assert!(
+        workspace
+            .join(LINK)
+            .join("SKILL.md")
+            .is_file(),
+    );
     pnpm(&workspace)
         .with_args(["permissions", "check"])
         .assert()
