@@ -136,7 +136,7 @@ include:
   '@acme/pnpm-policy': [minimumReleaseAge, trustPolicy]
 ```
 
-`bootConfig` accepts `minimumReleaseAge`, `minimumReleaseAgeExclude`, `minimumReleaseAgeStrict`, `minimumReleaseAgeIgnoreMissingTime`, `trustPolicy`, `trustPolicyExclude`, and `trustPolicyIgnoreAfter`. For each setting it leaves unset or sets to `null`, the boot phase uses the regular value of that setting. For a setting a config dependency owns, that is the value from the global `config.yaml`, the environment, or the built-in default. A setting given in the environment or on the command line, such as `--config.minimum-release-age=10080`, outranks `bootConfig`.
+`bootConfig` accepts `minimumReleaseAge`, `minimumReleaseAgeExclude`, `minimumReleaseAgeStrict`, `minimumReleaseAgeIgnoreMissingTime`, `trustPolicy`, `trustPolicyExclude`, and `trustPolicyIgnoreAfter`. For each setting it leaves unset or sets to `null`, the boot phase uses the regular value of that setting. For a setting a config dependency owns, that is the value from the global `config.yaml`, the environment, or the built-in default.
 
 ## Protecting the configuration
 

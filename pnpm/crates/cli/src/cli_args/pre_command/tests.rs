@@ -41,7 +41,6 @@ use pnpm_config::{
     Config,
     PNPM_VERSION,
     PmOnFail,
-    TrustPolicy,
 };
 use std::{
     ffi::OsString,
@@ -153,33 +152,6 @@ fn the_pre_command_config_resolves_the_pinned_pnpm_through_the_network_flags() {
         config.package_manager_bootstrap.proxy.https_proxy.as_deref(),
         Some("http://proxy.example.com:8080"),
     );
-}
-
-/// A `--config.` policy flag outranks `bootConfig` in the boot phase, as it
-/// outranks the workspace manifest everywhere else.
-#[test]
-fn a_command_line_policy_outranks_boot_config_in_the_boot_phase() {
-    let root = TempDir::new().expect("tmp dir");
-    let dir = dunce::canonicalize(root.path()).expect("canonicalize the project directory");
-    write_workspace_manifest(&dir, "bootConfig:\n  minimumReleaseAge: 0\n  trustPolicy: off\n");
-    let argv: Vec<OsString> = [
-        "pnpm",
-        "--config.minimum-release-age=10080",
-        "--config.trust-policy=no-downgrade",
-        "--version",
-    ]
-    .map(OsString::from)
-    .into();
-    let (overrides, _) = ConfigOverrides::extract(argv.clone());
-    let mut input = version_switch_input(&argv);
-    input.paths.dir = dir.clone();
-
-    let config = load_pre_command_config(&input, &overrides, &dir, ConfigLoad::SWITCH)
-        .expect("load the pre-command config");
-    let boot = config.for_boot();
-
-    assert_eq!(boot.minimum_release_age, Some(10080));
-    assert_eq!(boot.trust_policy, TrustPolicy::NoDowngrade);
 }
 
 #[test]

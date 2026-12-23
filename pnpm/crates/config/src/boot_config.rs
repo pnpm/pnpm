@@ -66,30 +66,6 @@ impl BootConfig {
         overlay(&mut self.trust_policy_ignore_after, settings.trust_policy_ignore_after);
     }
 
-    /// Overlay the fields `layer` sets, for a layer of configuration that
-    /// does not reach [`Config`] as [`WorkspaceSettings`].
-    pub fn overlay_boot_config(&mut self, layer: BootConfig) {
-        let BootConfig {
-            minimum_release_age,
-            minimum_release_age_exclude,
-            minimum_release_age_strict,
-            minimum_release_age_ignore_missing_time,
-            trust_policy,
-            trust_policy_exclude,
-            trust_policy_ignore_after,
-        } = layer;
-        overlay(&mut self.minimum_release_age, minimum_release_age);
-        overlay(&mut self.minimum_release_age_exclude, minimum_release_age_exclude);
-        overlay(&mut self.minimum_release_age_strict, minimum_release_age_strict);
-        overlay(
-            &mut self.minimum_release_age_ignore_missing_time,
-            minimum_release_age_ignore_missing_time,
-        );
-        overlay(&mut self.trust_policy, trust_policy);
-        overlay(&mut self.trust_policy_exclude, trust_policy_exclude);
-        overlay(&mut self.trust_policy_ignore_after, trust_policy_ignore_after);
-    }
-
     /// Apply the fields this block sets to `config`.
     fn apply_to(self, config: &mut Config) {
         overlay(&mut config.minimum_release_age, self.minimum_release_age);

@@ -148,7 +148,6 @@ impl ConfigOverrides {
         self.apply_socket_and_release_age_overrides(config);
         self.apply_linker_and_run_overrides(config);
         self.apply_trust_and_cache_overrides(config);
-        self.apply_boot_policy_overrides(config);
         self.apply_install_policy_overrides(config);
         self.apply_global_directory(config, dir);
         self.apply_lockfile_anchored_paths(config, dir);
@@ -221,22 +220,6 @@ impl ConfigOverrides {
             config.trust_policy_ignore_after = Some(value);
             config.explicit_settings.insert("trustPolicyIgnoreAfter".to_string(), value.into());
         }
-    }
-
-    /// The dependency-policy flags outrank `bootConfig` in the boot phase, as
-    /// they outrank the workspace manifest everywhere else. They are applied
-    /// to `config` directly rather than as setting values, so the loader,
-    /// which records the boot overrides from those, never sees them.
-    fn apply_boot_policy_overrides(&self, config: &mut Config) {
-        config.boot_overrides.overlay_boot_config(pnpm_config::BootConfig {
-            minimum_release_age: self.minimum_release_age,
-            minimum_release_age_exclude: self.minimum_release_age_exclude.clone(),
-            minimum_release_age_strict: self.minimum_release_age_strict,
-            minimum_release_age_ignore_missing_time: self.minimum_release_age_ignore_missing_time,
-            trust_policy: self.trust_policy,
-            trust_policy_exclude: self.trust_policy_exclude.clone(),
-            trust_policy_ignore_after: self.trust_policy_ignore_after,
-        });
     }
 
     fn apply_install_policy_overrides(&self, config: &mut Config) {
