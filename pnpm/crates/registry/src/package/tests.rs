@@ -409,6 +409,30 @@ fn package_deserializes_without_time_field() {
     assert!(pkg.published_at("1.0.0").is_none(), "no per-version lookup possible");
 }
 
+#[test]
+fn package_keeps_the_last_value_of_a_repeated_key() {
+    let body = r#"{
+        "name": "acme",
+        "modified": "2025-01-01T00:00:00.000Z",
+        "dist-tags": { "latest": "1.0.0" },
+        "versions": {
+            "1.0.0": { "name": "acme", "version": "1.0.0", "dist": { "tarball": "https://registry.example/acme/-/acme-1.0.0.tgz" } }
+        },
+        "time": { "1.0.0": "2025-01-01T00:00:00.000Z" },
+        "modified": "2025-01-15T12:00:00.000Z"
+    }"#;
+    let pkg: Package = serde_json::from_str(body).expect("deserialize a repeated key");
+    assert_eq!(pkg.modified.as_deref(), Some("2025-01-15T12:00:00.000Z"));
+    assert_eq!(pkg.latest().map(|version| version.version.to_string()), Some("1.0.0".to_string()));
+}
+
+#[test]
+fn package_requires_the_versions_map() {
+    let body = r#"{ "name": "acme", "dist-tags": {} }"#;
+    let error = serde_json::from_str::<Package>(body).expect_err("versions is required");
+    assert!(error.to_string().contains("missing field `versions`"), "{error}");
+}
+
 /// Some historical npm packages (e.g. `deep-diff@0.1.0`) ship
 /// `devDependencies` whose values are objects rather than the
 /// declared `Record<string, string>` shape. The full packument is
