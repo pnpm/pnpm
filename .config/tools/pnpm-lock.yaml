@@ -239,11 +239,11 @@ snapshots:
 					"optional": true,
 				},
 				"just": {
-					"specifier": "aqua:casey/just@1.59.0",
+					"specifier": "aqua:casey/just@1.60.0",
 					"optional": true,
 				},
 				"sccache": {
-					"specifier": "aqua:mozilla/sccache@0.21.0",
+					"specifier": "aqua:mozilla/sccache@0.22.0",
 					"optional": true,
 				},
 				"taplo": {
@@ -1113,19 +1113,19 @@ snapshots:
 			"hasBin": true,
 		},
 
-		"just@aqua:casey/just@1.59.0": {
+		"just@aqua:casey/just@1.60.0": {
 			"resolution": {
 				"type": "variations",
 				"variants": [
 					{
-						"integrity": "sha256-QJBEYXtvBlF8EDXlXKOMjIVv+LZQ5BvCqh74LVkDoj4=",
+						"integrity": "sha256-yPDDxDpK1AYYV6SR3OI0J/KCjyTP8uu23Y2AJLp5oTE=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"just": "just",
 							},
 							"type": "binary",
-							"url": "https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz",
+							"url": "https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-x86_64-unknown-linux-musl.tar.gz",
 						},
 						"targets": [
 							{
@@ -1140,14 +1140,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-I4cbFwK/1VD7X5AXeP1CkOzy7gNKRaiJ++ltibGICG0=",
+						"integrity": "sha256-D4fz+qC23kMW515ZlUPZARR2KZcCAVGRrQhYcEZhJco=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"just": "just",
 							},
 							"type": "binary",
-							"url": "https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-aarch64-unknown-linux-musl.tar.gz",
+							"url": "https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-aarch64-unknown-linux-musl.tar.gz",
 						},
 						"targets": [
 							{
@@ -1162,14 +1162,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-A26tnfm8MduumTSuO0I27RJNC6/P/TNDlGCuCE1cnLc=",
+						"integrity": "sha256-tuserHhfLN5iV7VBSEjkVAIVG0kcofoY22IsfIVU63c=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"just": "just",
 							},
 							"type": "binary",
-							"url": "https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-apple-darwin.tar.gz",
+							"url": "https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-x86_64-apple-darwin.tar.gz",
 						},
 						"targets": [
 							{
@@ -1179,14 +1179,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-ZXTOp3TtTK4S4ktqoRhX3jPoDatGZ89ij9WEDflqKp0=",
+						"integrity": "sha256-4QZwVASp2KYwk3hDdQO8MtXoHGCvsZSZbqgHnwk23r0=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"just": "just",
 							},
 							"type": "binary",
-							"url": "https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-aarch64-apple-darwin.tar.gz",
+							"url": "https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-aarch64-apple-darwin.tar.gz",
 						},
 						"targets": [
 							{
@@ -1196,14 +1196,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-nFRj4tCXTjG+5xNGqly/GRZ94VhaSrwbrns7BGBOqcA=",
+						"integrity": "sha256-oj/UL/NZKG9OUUTJXVd8Xc2l+K1Ah8DFftAxeMca3sA=",
 						"resolution": {
 							"archive": "zip",
 							"bin": {
 								"just": "just.exe",
 							},
 							"type": "binary",
-							"url": "https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-pc-windows-msvc.zip",
+							"url": "https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-x86_64-pc-windows-msvc.zip",
 						},
 						"targets": [
 							{
@@ -1218,23 +1218,23 @@ snapshots:
 					},
 				],
 			},
-			"version": "1.59.0",
+			"version": "1.60.0",
 			"hasBin": true,
 		},
 
-		"sccache@aqua:mozilla/sccache@0.21.0": {
+		"sccache@aqua:mozilla/sccache@0.22.0": {
 			"resolution": {
 				"type": "variations",
 				"variants": [
 					{
-						"integrity": "sha256-F443wLDUj4+V9ytuqeHywTJ76Tgi3JjeNtJchR3GXIA=",
+						"integrity": "sha256-Sz8W7MD7IGKWGEjseUQ/4aklvoC50fmmmFpPvYOeNXw=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"sccache": "sccache",
 							},
 							"type": "binary",
-							"url": "https://github.com/mozilla/sccache/releases/download/v0.21.0/sccache-v0.21.0-x86_64-unknown-linux-musl.tar.gz",
+							"url": "https://github.com/mozilla/sccache/releases/download/v0.22.0/sccache-v0.22.0-x86_64-unknown-linux-musl.tar.gz",
 						},
 						"targets": [
 							{
@@ -1249,14 +1249,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-NmWymqKKa/QOsTy8VZoFl4ItPPbIaAFd4drNg3ImaRg=",
+						"integrity": "sha256-ys1i08oZFn9quaCutXG+97HaNo7wCIF/P0AHT/pazrA=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"sccache": "sccache",
 							},
 							"type": "binary",
-							"url": "https://github.com/mozilla/sccache/releases/download/v0.21.0/sccache-v0.21.0-aarch64-unknown-linux-musl.tar.gz",
+							"url": "https://github.com/mozilla/sccache/releases/download/v0.22.0/sccache-v0.22.0-aarch64-unknown-linux-musl.tar.gz",
 						},
 						"targets": [
 							{
@@ -1271,14 +1271,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-YUcmLSBrwKs87/C65KvcvCLp4P+Zk66h8dViF7hBV94=",
+						"integrity": "sha256-cSCzsOjmFzalYdcgSfJZC6psGf3avqe2+ZMloAjkipg=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"sccache": "sccache",
 							},
 							"type": "binary",
-							"url": "https://github.com/mozilla/sccache/releases/download/v0.21.0/sccache-v0.21.0-x86_64-apple-darwin.tar.gz",
+							"url": "https://github.com/mozilla/sccache/releases/download/v0.22.0/sccache-v0.22.0-x86_64-apple-darwin.tar.gz",
 						},
 						"targets": [
 							{
@@ -1288,14 +1288,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-ZNAXmGkGrb7GytuuRtPEPt6c6aMwxaefxPAKqoCr7LE=",
+						"integrity": "sha256-bcZrRwiZTg+uRU8pDsAQy1TrPh1AlYDBxL1emarQ0qs=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"sccache": "sccache",
 							},
 							"type": "binary",
-							"url": "https://github.com/mozilla/sccache/releases/download/v0.21.0/sccache-v0.21.0-aarch64-apple-darwin.tar.gz",
+							"url": "https://github.com/mozilla/sccache/releases/download/v0.22.0/sccache-v0.22.0-aarch64-apple-darwin.tar.gz",
 						},
 						"targets": [
 							{
@@ -1305,14 +1305,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-cMASPbGdykWZxXKQiEa5dMThokUl40oxHOLGR2UEyiI=",
+						"integrity": "sha256-8+iT/A/alQ4C4lN/tLnSQ30c1Yhb32Y9qgYyxNLjvHY=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"sccache": "sccache.exe",
 							},
 							"type": "binary",
-							"url": "https://github.com/mozilla/sccache/releases/download/v0.21.0/sccache-v0.21.0-x86_64-pc-windows-msvc.tar.gz",
+							"url": "https://github.com/mozilla/sccache/releases/download/v0.22.0/sccache-v0.22.0-x86_64-pc-windows-msvc.tar.gz",
 						},
 						"targets": [
 							{
@@ -1322,14 +1322,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-SMeXw0hwHmr9HxbfKO2/sWcTFjwIgpYIsUquQMZce1w=",
+						"integrity": "sha256-9ICb9ahPEqj3hu6kI9106EH2KN9qliQ2pInkrf6m7mY=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"sccache": "sccache.exe",
 							},
 							"type": "binary",
-							"url": "https://github.com/mozilla/sccache/releases/download/v0.21.0/sccache-v0.21.0-aarch64-pc-windows-msvc.tar.gz",
+							"url": "https://github.com/mozilla/sccache/releases/download/v0.22.0/sccache-v0.22.0-aarch64-pc-windows-msvc.tar.gz",
 						},
 						"targets": [
 							{
@@ -1340,7 +1340,7 @@ snapshots:
 					},
 				],
 			},
-			"version": "0.21.0",
+			"version": "0.22.0",
 			"hasBin": true,
 		},
 

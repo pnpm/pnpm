@@ -225,7 +225,7 @@ indexmap = { version = "2.15.0", features = ["serde"] }
 insta = { version = "1.49.0", features = ["yaml", "glob", "walkdir"] }
 itertools = { version = "0.16.0" }
 libsql = { version = "0.9.30", default-features = false, features = ["core", "remote", "replication", "sync"] }
-lzma-rust2 = { version = "0.26.1", default-features = false, features = ["std", "optimization", "xz"] }
+lzma-rust2 = { version = "0.27.0", default-features = false, features = ["std", "optimization", "xz"] }
 futures-util = { version = "0.3.34" }
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
 gethostname = { version = "1.1.0" }
@@ -317,7 +317,7 @@ tracing = { version = "0.1.45" }
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 # Native IO features live in consumers' target dependencies so Cargo's feature
 # unification does not pull OS networking or process drivers into WASI builds.
-tokio = { version = "1.54.2", features = ["rt", "rt-multi-thread", "macros", "fs", "io-util", "sync"] }
+tokio = { version = "1.55.0", features = ["rt", "rt-multi-thread", "macros", "fs", "io-util", "sync"] }
 toml = { version = "1.2.3" }
 tlog_tiles = { version = "0.2.0" }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls12"] }
