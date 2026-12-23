@@ -86,6 +86,9 @@ registries:
 defaultRegistry: main
 ```
 
+The hosted registries serve nobody until a
+[grant](configuration.md#granting-access-to-a-hosted-registry) covers them.
+
 For a `cargo` upstream, `url` is a sparse index root; for `pypi`, a Simple API
 root.
 
@@ -210,9 +213,9 @@ also work under a named registry's base URL. Deleted filenames cannot be uploade
 ## Package owners
 
 A hosted crate, Python project, or image repository records the accounts that
-own it, starting with the account that first publishes it. Under the default
-[`publish` rule](configuration.md#the-packages-map), only its owners and the
-`auth.admins` can publish to it.
+own it, starting with the account that first publishes it. When a
+[grant](configuration.md#grants) gives `publish` to `$owners` only, just its
+owners and the `auth.admins` can publish to it.
 
 Owners and `auth.admins` can add and remove owners when a grant gives them
 `annotate` on the package. Anyone who can read the

@@ -105,8 +105,7 @@ pub(crate) async fn reload_graph(state: &AppState, graph: &GraphState) -> bool {
             let generation = stored.as_ref().map(|stored| stored.generation);
             match load_routing(state, stored.as_ref()) {
                 Ok(routing) => {
-                    drop(publish_routing(state, routing, generation));
-                    true
+                    publish_with_grants(state, routing, generation).await.is_some()
                 }
                 Err(err) => {
                     tracing::error!(
@@ -123,6 +122,19 @@ pub(crate) async fn reload_graph(state: &AppState, graph: &GraphState) -> bool {
             false
         }
     }
+}
+
+/// [`publish_routing`] once the grants are read again, or `None` when they
+/// cannot be read. A graph write drops the grants of the registry keys it
+/// frees, so grants read before the graph could open a new registry that
+/// reuses a key.
+pub(super) async fn publish_with_grants(
+    state: &AppState,
+    routing: RoutingConfig,
+    generation: Option<u64>,
+) -> Option<Arc<RoutingSnapshot>> {
+    crate::server::grant_directory::reload_grants(state).await
+        .then(|| publish_routing(state, routing, generation))
 }
 
 /// Serve `routing`, built from the stored generation `generation`, from now

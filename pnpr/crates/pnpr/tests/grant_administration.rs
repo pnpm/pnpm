@@ -366,20 +366,18 @@ async fn a_manager_changes_the_subjects_of_its_grant_and_nothing_else() {
 }
 
 #[tokio::test]
-async fn adding_a_registry_seeds_its_grant_and_removing_it_forgets_the_grant() {
+async fn adding_an_upstream_seeds_its_grant_and_removing_it_forgets_the_grant() {
     let dir = TempDir::new().unwrap();
     let app = app_router(load_config(dir.path()).await);
     let root = login(&app, "root").await;
-    let bob = login(&app, "bob").await;
     let registry = "/-/pnpr/v0/admin/registries/extra";
-    let entry = json!({ "type": "hosted", "namespace": "extra" });
+    let entry = json!({ "type": "upstream", "url": "https://registry.npmjs.org/", "public": true });
     assert_eq!(send(&app, "PUT", registry, Some(&root), Some(entry)).await.0, StatusCode::OK);
 
     let (status, seeded) = send(&app, "GET", &format!("{GRANTS}/extra"), Some(&root), None).await;
     assert_eq!(status, StatusCode::OK, "{seeded}");
     assert_eq!(seeded["registries"], json!(["extra"]));
-    assert_eq!(seeded["subjects"], json!({ "$all": ["read"], "$owners": ["annotate", "publish"] }));
-    assert_eq!(read(&app, "/npm/~extra/thing", &bob).await, StatusCode::NOT_FOUND);
+    assert_eq!(seeded["subjects"], json!({ "$all": ["cache", "read"] }));
 
     let shared = json!({ "registries": ["extra", "local"], "subjects": { "bob": ["publish"] } });
     assert_eq!(put_grant(&app, &root, "shared", shared).await.0, StatusCode::OK);
@@ -476,13 +474,12 @@ async fn restoring_a_revision_after_restricting_a_grant_never_seeds_default_gran
 }
 
 #[tokio::test]
-async fn restoring_a_revision_after_deleting_a_grant_leaves_no_grant_while_new_registries_seed() {
+async fn restoring_a_revision_after_deleting_a_grant_leaves_no_grant() {
     let dir = TempDir::new().unwrap();
     let config = load_config(dir.path()).await;
     let storage = Storage::from_config(&config.storage).unwrap();
     let app = app_router(config);
     let root = login(&app, "root").await;
-    let bob = login(&app, "bob").await;
 
     let vault_registry = "/-/pnpr/v0/admin/registries/vault";
     let vault_entry = json!({
@@ -494,6 +491,8 @@ async fn restoring_a_revision_after_deleting_a_grant_leaves_no_grant_while_new_r
         send(&app, "PUT", vault_registry, Some(&root), Some(vault_entry)).await.0,
         StatusCode::OK,
     );
+    let open = json!({ "registries": ["vault"], "subjects": { "$all": ["read"] } });
+    assert_eq!(put_grant(&app, &root, "vault", open).await.0, StatusCode::OK);
     let vault_grant = format!("{GRANTS}/vault");
     assert_eq!(
         send(&app, "DELETE", &vault_grant, Some(&root), None).await.0,
@@ -510,29 +509,6 @@ async fn restoring_a_revision_after_deleting_a_grant_leaves_no_grant_while_new_r
         send(&app, "GET", "/npm/~vault/@vault/secret", None, None).await.0,
         StatusCode::NOT_FOUND,
     );
-
-    let new_registry = "/-/pnpr/v0/admin/registries/new-reg";
-    let new_entry = json!({
-        "type": "hosted",
-        "namespace": "new-reg",
-        "packages": { "@new-reg/*": {} },
-    });
-    assert_eq!(
-        send(&app, "PUT", new_registry, Some(&root), Some(new_entry)).await.0,
-        StatusCode::OK,
-    );
-    let (status, seeded) = send(&app, "GET", &format!("{GRANTS}/new-reg"), Some(&root), None).await;
-    assert_eq!(status, StatusCode::OK, "{seeded}");
-    assert_eq!(seeded["registries"], json!(["new-reg"]));
-    assert_eq!(seeded["subjects"], json!({ "$all": ["read"], "$owners": ["annotate", "publish"] }));
-    let publish = crate::npm::publish_doc("@new-reg/pkg", "1.0.0", b"tarball-contents");
-    assert_eq!(
-        send(&app, "PUT", "/npm/~new-reg/@new-reg/pkg", Some(&bob), Some(publish))
-            .await
-            .0,
-        StatusCode::CREATED,
-    );
-    assert_eq!(send(&app, "GET", "/npm/~new-reg/@new-reg/pkg", None, None).await.0, StatusCode::OK);
 }
 
 #[tokio::test]
@@ -609,4 +585,5 @@ async fn an_import_refuses_a_grant_that_cannot_apply() {
     assert_eq!(grant_names(&app, &root).await, before);
 }
 
+mod hosted_registry_defaults;
 mod resolver_invalidation;

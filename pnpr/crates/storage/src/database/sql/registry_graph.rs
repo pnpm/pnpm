@@ -88,8 +88,9 @@ pub struct NewRegistryGraph<'a> {
     /// unless a grant already has its name. Ignored when [`Self::restored_from`]
     /// is `Some`, so restoring a revision never seeds grants.
     pub seeded: &'a [super::StoredGrant],
-    /// The keys of the registries the revision removes. They leave every
-    /// grant, and a grant left without a registry is removed.
+    /// The keys of the registries the revision removes, or replaces with one
+    /// their grants were not given on. They leave every grant, and a grant
+    /// left without a registry is removed.
     pub removed: &'a [String],
 }
 

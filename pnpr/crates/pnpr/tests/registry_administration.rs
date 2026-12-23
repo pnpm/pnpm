@@ -157,6 +157,14 @@ impl Replica {
         let (status, payload, _) = self.send(method, path, Some(&self.root), body).await;
         (status, payload)
     }
+
+    /// Give every signed-in caller `actions` on `registry`.
+    async fn open(&self, registry: &str, actions: &[&str]) {
+        let grant = json!({ "registries": [registry], "subjects": { "$authenticated": actions } });
+        let path = format!("/-/pnpr/v0/admin/grants/{registry}");
+        let (status, stored) = self.as_root("PUT", &path, Some(grant)).await;
+        assert_eq!(status, StatusCode::OK, "{stored}");
+    }
 }
 
 async fn send(
@@ -263,6 +271,7 @@ async fn a_hosted_registry_added_at_runtime_survives_a_restart() {
         "defaultRegistry": "local",
     });
     assert_eq!(replica.as_root("PUT", DOCUMENT, Some(graph)).await.0, StatusCode::OK);
+    replica.open("local", &["read", "publish"]).await;
     let publish = crate::npm::publish_doc("runtime-pkg", "1.0.0", b"tarball-contents");
     let (status, body, _) =
         replica.send("PUT", "/npm/runtime-pkg", Some(&replica.bob), Some(publish)).await;
@@ -859,6 +868,7 @@ async fn a_replica_that_still_serves_a_removed_hosted_registry_cannot_publish_in
         "packages": { "**": {} },
     });
     assert_eq!(writer.as_root("PUT", &path, Some(doomed.clone())).await.0, StatusCode::OK);
+    writer.open("doomed", &["read", "publish"]).await;
     let stale = Replica::with_auth(reload_config(dir.path()), auth).await;
     assert_eq!(writer.as_root("DELETE", &path, None).await.0, StatusCode::OK);
 
@@ -870,6 +880,7 @@ async fn a_replica_that_still_serves_a_removed_hosted_registry_cannot_publish_in
     assert_eq!(error["code"], "ERR_PNPR_REGISTRIES_UNAVAILABLE");
 
     assert_eq!(writer.as_root("PUT", &path, Some(doomed)).await.0, StatusCode::OK);
+    writer.open("doomed", &["read", "publish"]).await;
     let (status, body, _) =
         stale.send("PUT", target, Some(&stale.bob), publish("fenced-pkg")).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
@@ -897,6 +908,7 @@ async fn a_write_that_changes_nothing_serves_the_version_it_answers() {
         writer.as_root("PUT", &format!("{DOCUMENT}/extra"), Some(extra)).await.0,
         StatusCode::OK,
     );
+    writer.open("extra", &["read"]).await;
     assert!(!directory_lists(&behind, "extra").await);
 
     let (_, document, _) = behind.send("GET", DOCUMENT, Some(&behind.root), None).await;
@@ -906,7 +918,7 @@ async fn a_write_that_changes_nothing_serves_the_version_it_answers() {
 }
 
 #[tokio::test]
-async fn a_grant_changes_on_a_registry_another_replica_just_added() {
+async fn a_grant_covers_a_registry_another_replica_just_added() {
     let dir = TempDir::new().unwrap();
     let config = load_config(dir.path()).await;
     let auth = crate::tokens::seeded_auth(&config, ACCOUNTS);
@@ -918,15 +930,13 @@ async fn a_grant_changes_on_a_registry_another_replica_just_added() {
         StatusCode::OK,
     );
 
-    let seeded = "/-/pnpr/v0/admin/grants/fresh";
-    let (status, before) = behind.as_root("GET", seeded, None).await;
-    assert_eq!(status, StatusCode::OK, "{before}");
     let change = json!({
         "registries": ["fresh"],
         "include": ["@fresh/*"],
         "subjects": { "$authenticated": ["read"] },
     });
-    let (status, after) = behind.as_root("PUT", seeded, Some(change)).await;
+    let (status, after) =
+        behind.as_root("PUT", "/-/pnpr/v0/admin/grants/fresh", Some(change)).await;
     assert_eq!(status, StatusCode::OK, "{after}");
     assert_eq!(after["subjects"], json!({ "$authenticated": ["read"] }));
 }
@@ -979,6 +989,7 @@ async fn another_replica_follows_a_change_within_the_reload_interval() {
         writer.as_root("PUT", &format!("{DOCUMENT}/extra"), Some(extra)).await.0,
         StatusCode::OK,
     );
+    writer.open("extra", &["read"]).await;
     assert!(directory(&writer).await);
     assert!(!directory(&reader).await);
 
@@ -1345,7 +1356,9 @@ async fn a_replica_that_finds_no_stored_graph_stores_the_default_one() {
         .iter()
         .filter_map(|entry| entry["name"].as_str())
         .collect();
-    assert!(names.contains(&"npmjs") && names.contains(&"local"), "{directory}");
+    assert_eq!(names, ["npmjs"], "{directory}");
+    let (_, document) = replica.as_root("GET", DOCUMENT, None).await;
+    assert!(document["registries"]["local"].is_object(), "{document}");
     let storage = Storage::from_config(&reload_config(dir.path()).storage).unwrap();
     assert_eq!(storage.read_registry_graph_generation().await.unwrap(), Some(1));
 }

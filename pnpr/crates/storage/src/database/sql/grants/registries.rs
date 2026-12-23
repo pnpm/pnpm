@@ -20,7 +20,7 @@ use pnpr_error::{
 };
 
 /// What a graph write changes in the grants: the registries it removes leave
-/// every grant, and the registries it adds get their default grants.
+/// every grant, and the default grants of the registries it adds are seeded.
 pub(in crate::database::sql) fn follow_graph(
     connection: &dyn Connection,
     removed: &[String],

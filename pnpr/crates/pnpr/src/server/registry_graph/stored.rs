@@ -45,7 +45,7 @@ pub(crate) enum Credentials {
 /// Whether checking a revision seeds default grants for the registries it adds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DefaultGrants {
-    /// Seed them, so a newly added registry serves callers at once.
+    /// Seed those [`default_grants`] names.
     Seed,
     /// Leave the grants alone, as restoring an earlier revision does so it
     /// never gives back access that was taken away.
@@ -129,7 +129,8 @@ pub(crate) struct HostedChange {
     pub(crate) bound: Vec<HostedNamespace>,
     /// The default grants of the registries the revision adds.
     pub(crate) seeded: Vec<StoredGrant>,
-    /// The keys of the registries the revision removes.
+    /// The keys of the registries the revision removes, and of those it turns
+    /// into a hosted registry, whose earlier grants were given on something else.
     pub(crate) removed: Vec<String>,
 }
 
@@ -160,16 +161,23 @@ pub(crate) async fn check_revision(
         seeded,
         removed: previous
             .registry_names()
-            .filter(|name| next.registry_kind(name).is_none())
+            .filter(|name| match next.registry_kind(name) {
+                None => true,
+                Some(kind) => {
+                    kind == RegistryKind::Hosted
+                        && previous.registry_kind(name) != Some(RegistryKind::Hosted)
+                }
+            })
             .map(str::to_string)
             .collect(),
     };
     Ok(CheckedRevision { routing, hosted })
 }
 
-/// The grant each registry of `next` that `previous` lacks starts with, named
-/// after it, so a registry serves callers as soon as it is added. A router
-/// holds no package and gets none.
+/// The grant each upstream of `next` that `previous` lacks starts with, named
+/// after it, so an upstream serves callers as soon as it is added. A hosted
+/// registry gets none: it serves nobody until an admin grants access to it. A
+/// router holds no package and gets none either.
 pub(crate) fn default_grants(
     next: &RegistryGraphDocument,
     previous: &RegistryGraphDocument,
@@ -178,16 +186,11 @@ pub(crate) fn default_grants(
         .filter(|name| previous.registry_kind(name).is_none())
         .filter_map(|name| {
             let subjects: &[(&str, Action)] = match next.registry_kind(name)? {
-                RegistryKind::Hosted => &[
-                    ("$all", Action::Read),
-                    ("$owners", Action::Publish),
-                    ("$owners", Action::Annotate),
-                ],
                 RegistryKind::PublicUpstream => &[("$all", Action::Read), ("$all", Action::Cache)],
                 RegistryKind::PrivateUpstream => {
                     &[("$authenticated", Action::Read), ("$authenticated", Action::Cache)]
                 }
-                RegistryKind::Router => return None,
+                RegistryKind::Hosted | RegistryKind::Router => return None,
             };
             let content = GrantContent {
                 name: name.to_string(),
