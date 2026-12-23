@@ -57,14 +57,28 @@ pub fn runs_image(pid: u32, image: &str) -> Option<bool> {
 /// reuses the id, so a process older than the one `pid` names now is an
 /// earlier holder's child and is not counted. One whose age cannot be read
 /// is counted.
+///
+/// Creation times are wall-clock times, so a child started after the clock
+/// was set back past its parent's start is not counted either.
 #[must_use]
 pub fn has_children(pid: u32, ignoring: &str) -> Option<bool> {
     let parent_created = creation_time(pid);
     any_process(|entry| {
-        entry.th32ParentProcessID == pid
-            && !image_is(&entry.szExeFile, ignoring)
-            && !predates(creation_time(entry.th32ProcessID), parent_created)
+        is_child(entry, pid, ignoring, |child| predates(creation_time(child), parent_created))
     })
+}
+
+/// Whether `entry` is a child of the process `pid` names now, given whether
+/// a process `is_older` than that one.
+fn is_child(
+    entry: &PROCESSENTRY32W,
+    pid: u32,
+    ignoring: &str,
+    is_older: impl FnOnce(u32) -> bool,
+) -> bool {
+    entry.th32ParentProcessID == pid
+        && !image_is(&entry.szExeFile, ignoring)
+        && !is_older(entry.th32ProcessID)
 }
 
 /// Whether both creation times are known and `created` is the earlier one.

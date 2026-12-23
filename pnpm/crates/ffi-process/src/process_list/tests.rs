@@ -1,8 +1,10 @@
 #![allow(clippy::disallowed_methods, reason = "test setup starts a process the crate does not run")]
 
 use super::{
+    PROCESSENTRY32W,
     creation_time,
     has_children,
+    is_child,
     predates,
 };
 use command_extra::CommandExtra;
@@ -10,6 +12,28 @@ use std::process::{
     Command,
     Stdio,
 };
+
+fn process(id: u32, parent: u32, image: &str) -> PROCESSENTRY32W {
+    let mut entry =
+        PROCESSENTRY32W { th32ProcessID: id, th32ParentProcessID: parent, ..Default::default() };
+    for (slot, unit) in entry.szExeFile.iter_mut().zip(image.encode_utf16()) {
+        *slot = unit;
+    }
+    entry
+}
+
+#[test]
+fn a_process_older_than_its_listed_parent_is_not_its_child() {
+    let entry = process(8, 4, "node.exe");
+    assert!(is_child(&entry, 4, "conhost.exe", |_| false));
+    assert!(!is_child(&entry, 4, "conhost.exe", |id| id == 8));
+}
+
+#[test]
+fn only_a_process_naming_the_parent_and_not_ignored_is_its_child() {
+    assert!(!is_child(&process(8, 5, "node.exe"), 4, "conhost.exe", |_| false));
+    assert!(!is_child(&process(8, 4, "ConHost.exe"), 4, "conhost.exe", |_| false));
+}
 
 #[test]
 fn a_process_older_than_the_parent_is_an_earlier_holders_child() {
