@@ -106,7 +106,6 @@ jobs:
             printf '%s\n' "$assets" | grep -qxF "pnpm-linux-${name}-musl.tar.gz" || alpine=false
           done
           echo "alpine=${alpine}" >> "$GITHUB_OUTPUT"
-          # The distroless image is published for pnpm 12 and later.
           distroless=false
           if [ "${VERSION%%.*}" -ge 12 ]; then distroless=true; fi
           echo "distroless=${distroless}" >> "$GITHUB_OUTPUT"
