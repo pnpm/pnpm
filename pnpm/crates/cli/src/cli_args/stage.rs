@@ -14,6 +14,7 @@ mod summarize_tarball;
 use super::publish::{
     PublishArgs,
     PublishFlags,
+    PublishTarget,
 };
 use crate::cli_args::registry_client::{
     build_registry_client,
@@ -234,7 +235,7 @@ impl StageArgs {
             dir,
             config,
             recursive,
-            /* stage */ true,
+            PublishTarget::Staging,
             before_packing_hooks,
         )
         .await?;

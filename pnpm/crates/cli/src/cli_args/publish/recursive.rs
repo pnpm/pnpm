@@ -7,6 +7,7 @@
 
 use super::{
     PublishArgs,
+    PublishTarget,
     new_version::BumpedPackages,
     notes::check_packed_members,
     scope::PublishScope,
@@ -156,12 +157,12 @@ impl PublishArgs {
     fn checked_recursive_publish_options(
         &self,
         config: &Config,
-        stage: bool,
+        target: PublishTarget,
     ) -> miette::Result<pnpm_publish::PublishPackedPkgOptions> {
         let opts = self.publish_options(
             config,
             resolve_otp_from_env::<Host>(self.flags.registry.otp.clone()),
-            stage,
+            target,
         );
         if self.flags.batch {
             validate_batch_publish_options(&opts)?;
@@ -174,7 +175,7 @@ impl PublishArgs {
         &self,
         dir: &Path,
         config: &Config,
-        stage: bool,
+        target: PublishTarget,
         before_packing_hooks: &[Arc<dyn PnpmfileHooks>],
     ) -> miette::Result<Vec<PublishSummary>> {
         let workspace_root = config.workspace_dir.as_deref().unwrap_or(dir);
@@ -187,7 +188,7 @@ impl PublishArgs {
         }
 
         let (opts, to_publish) =
-            self.select_candidates::<Reporter>(graph, config, stage, (dir, workspace_root)).await?;
+            self.select_candidates::<Reporter>(graph, config, target, (dir, workspace_root)).await?;
 
         if to_publish.is_empty() {
             emit_info::<Reporter>(
@@ -245,10 +246,10 @@ impl PublishArgs {
         &self,
         graph: &pnpm_workspace_projects_filter::ProjectGraph<pnpm_package_manager::GraphPkg<'_>>,
         config: &Config,
-        stage: bool,
+        target: PublishTarget,
         (dir, workspace_root): (&Path, &Path),
     ) -> miette::Result<(pnpm_publish::PublishPackedPkgOptions, HashSet<PathBuf>)> {
-        let mut opts = self.checked_recursive_publish_options(config, stage)?;
+        let mut opts = self.checked_recursive_publish_options(config, target)?;
         // The candidate probes are metadata requests, so they don't get the
         // publish client's longer timeout.
         let http_client = build_registry_client(config)?;

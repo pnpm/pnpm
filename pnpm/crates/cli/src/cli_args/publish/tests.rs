@@ -1,6 +1,7 @@
 use super::{
     PublishArgs,
     PublishFlags,
+    PublishTarget,
     configured_publish_branch,
     packed::with_git_head,
     run_publish_scripts,
@@ -108,7 +109,7 @@ fn publish_options_falls_back_to_the_configured_access_and_tag() {
         tag: Some("next".to_owned()),
         ..Config::default()
     };
-    let options = publish_args().publish_options(&config, None, false);
+    let options = publish_args().publish_options(&config, None, PublishTarget::Registry);
     assert_eq!(options.registry.access.as_deref(), Some("restricted"));
     assert_eq!(options.registry.tag, "next");
 }
@@ -128,7 +129,7 @@ fn publish_flags_outrank_the_configured_access_and_tag() {
         },
         ..publish_flags()
     });
-    let options = args.publish_options(&config, None, false);
+    let options = args.publish_options(&config, None, PublishTarget::Registry);
     assert_eq!(options.registry.access.as_deref(), Some("public"));
     assert_eq!(options.registry.tag, "from-flag");
 }
@@ -139,15 +140,19 @@ fn publish_flags_outrank_the_configured_access_and_tag() {
 fn an_unrecognized_configured_access_is_kept_verbatim() {
     let config = Config { access: Some("everyone".to_owned()), ..Config::default() };
     assert_eq!(
-        publish_args().publish_options(&config, None, false).registry.access.as_deref(),
+        publish_args()
+            .publish_options(&config, None, PublishTarget::Registry)
+            .registry
+            .access
+            .as_deref(),
         Some("everyone"),
     );
 }
 
 #[test]
 fn publish_options_defaults_the_tag_to_latest_and_carries_the_otp() {
-    let options =
-        publish_args().publish_options(&Config::default(), Some("246810".to_owned()), false);
+    let options = publish_args()
+        .publish_options(&Config::default(), Some("246810".to_owned()), PublishTarget::Registry);
     assert_eq!(options.registry.tag, "latest");
     assert_eq!(options.registry.otp, Some("246810".to_owned()));
     assert_eq!(options.registry.provenance, None);
@@ -168,7 +173,7 @@ fn publish_options_applies_tag_access_provenance_and_dry_run() {
         },
         ..publish_flags()
     });
-    let options = args.publish_options(&Config::default(), None, false);
+    let options = args.publish_options(&Config::default(), None, PublishTarget::Registry);
     assert_eq!(options.registry.tag, "next");
     assert_eq!(options.registry.access.as_deref(), Some("restricted"));
     assert_eq!(options.registry.provenance, Some(true));
@@ -190,7 +195,7 @@ fn publish_options_layers_the_provenance_flags_over_the_config() {
     };
     let resolve = |args: &PublishArgs, configured| {
         let config = Config { provenance: configured, ..Default::default() };
-        args.publish_options(&config, None, false).registry.provenance
+        args.publish_options(&config, None, PublishTarget::Registry).registry.provenance
     };
     let unset = with_flags(false, false);
     let on = with_flags(true, false);
@@ -300,7 +305,7 @@ async fn publish_directory_errors_when_no_manifest_is_present() {
     let dir = tempfile::tempdir().expect("an empty project dir");
     let config = Config::default();
     let args = publish_args();
-    let opts = args.publish_options(&config, None, false);
+    let opts = args.publish_options(&config, None, PublishTarget::Registry);
     let client = ThrottledClient::default();
     let auth_headers = AuthHeaders::default();
     let network = PublishNetwork { client: &client, auth_headers: &auth_headers };
