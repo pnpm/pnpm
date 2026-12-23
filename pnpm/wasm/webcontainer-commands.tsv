@@ -95,6 +95,7 @@ ignored-builds	complete	available
 approve-builds	complete	available
 permissions	complete	available
 permissions approve	complete	available
+permissions check	complete	available
 permissions list	complete	available
 approve	routed	available
 link	complete	available

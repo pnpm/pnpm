@@ -57,6 +57,7 @@ use super::super::{
     permissions::{
         ApproveArgs,
         PermissionsArgs,
+        PermissionsCommand,
     },
     ping::PingArgs,
     pipeline::PipelineArgs,
@@ -470,8 +471,18 @@ impl CliCommand {
                 | CliCommand::Ll(_)
                 | CliCommand::Why(_)
                 | CliCommand::Peers(_)
+                | CliCommand::Permissions(PermissionsArgs {
+                    command: Some(PermissionsCommand::Check),
+                })
                 | CliCommand::Ci(_),
         )
+    }
+
+    /// Whether `recursiveInstall: false` narrows a run without selectors to
+    /// the active project and its workspace dependencies. `permissions check`
+    /// gates everything that is installed, however it was installed.
+    pub(in super::super) fn follows_recursive_install(&self) -> bool {
+        self.recursive_by_default() && !matches!(self, CliCommand::Permissions(_))
     }
 
     /// Whether this run prints the `Scope:` line naming the workspace

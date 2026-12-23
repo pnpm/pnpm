@@ -1163,3 +1163,191 @@ fn permissions_approval_rebuilds_the_selected_dependency() {
 
 mod non_interactive;
 mod shared_files;
+
+#[test]
+fn permissions_check_finds_a_build_deferred_by_ignore_scripts() {
+    let (harness, workspace) = workspace_with_unapproved_build();
+    pacquet(&workspace)
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+
+    let output = pacquet(&workspace)
+        .with_args(["permissions", "check"])
+        .assert()
+        .failure()
+        .get_output()
+        .clone();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("@pnpm.e2e/install-script-example"), "{stdout}");
+
+    pacquet(&workspace)
+        .with_args(["approve", "--all"])
+        .assert()
+        .success();
+    assert!(workspace.join(INSTALL_MARKER).exists(), "approval must run the deferred build");
+    pacquet(&workspace)
+        .with_args(["permissions", "check"])
+        .assert()
+        .success();
+
+    drop(harness);
+}
+
+#[test]
+fn a_named_approval_runs_a_build_deferred_by_ignore_scripts() {
+    let (harness, workspace) = workspace_with_unapproved_build();
+    pacquet(&workspace)
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+
+    pacquet(&workspace)
+        .with_args(["approve", "@pnpm.e2e/install-script-example"])
+        .assert()
+        .success();
+    assert!(workspace.join(INSTALL_MARKER).exists(), "approval must run the deferred build");
+
+    drop(harness);
+}
+
+#[test]
+fn a_skills_only_approval_does_not_look_for_deferred_builds() {
+    let (harness, workspace) = workspace_with_unapproved_build();
+    let yaml_path = workspace.join("pnpm-workspace.yaml");
+    let yaml = fs::read_to_string(&yaml_path).expect("read pnpm-workspace.yaml");
+    fs::write(&yaml_path, format!("{yaml}skills:\n  dirs: []\n")).expect("turn agent skills off");
+    pacquet(&workspace)
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+    fs::write(workspace.join("node_modules/.pnpm/lock.yaml"), "{").expect("break the lockfile");
+
+    pacquet(&workspace)
+        .with_args(["approve", "--all", "--capability=build"])
+        .assert()
+        .failure();
+    let skills_only = pacquet(&workspace)
+        .with_args(["approve", "--all", "--capability=skills"])
+        .assert();
+    assert!(stdout_of(skills_only).contains("There are no packages awaiting approval"));
+
+    drop(harness);
+}
+
+#[test]
+fn a_denial_is_saved_next_to_a_deferred_build_and_an_unreadable_lockfile() {
+    let (harness, workspace) = workspace_with_unapproved_build();
+    pacquet(&workspace)
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+    fs::write(workspace.join("node_modules/.pnpm/lock.yaml"), "{").expect("break the lockfile");
+
+    pacquet(&workspace)
+        .with_args(["approve", "--capability=build", &format!("!{INSTALL}")])
+        .assert()
+        .success();
+    assert_eq!(
+        allow_builds(&workspace),
+        std::collections::BTreeMap::from([(INSTALL.to_string(), false)]),
+    );
+
+    drop(harness);
+}
+
+#[test]
+fn permissions_check_covers_every_project_with_its_own_lockfile() {
+    let (harness, workspace, project) = install_project_with_its_own_lockfile();
+    let sibling = workspace.join("packages/clean");
+    fs::create_dir_all(&sibling).expect("create the sibling project");
+    fs::write(sibling.join("package.json"), r#"{ "name": "clean" }"#)
+        .expect("write the sibling package.json");
+
+    let check = |dir: &Path, args: &[&str]| {
+        pacquet(dir)
+            .with_args(args)
+            .with_args(["permissions", "check"])
+            .assert()
+    };
+    let output = check(&workspace, &[])
+        .failure()
+        .get_output()
+        .clone();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains(&format!("Packages awaiting approval in packages/app:\n  {INSTALL}")),
+        "{stdout}",
+    );
+    assert!(!stdout.contains("packages/clean"), "{stdout}");
+    check(&project, &[]).failure();
+    check(&sibling, &[]).success();
+    check(&sibling, &["-r"]).failure();
+    check(&workspace, &["--filter=clean"]).success();
+    check(&workspace, &["--config.recursive-install=false"]).failure();
+
+    pacquet(&project)
+        .with_args(["approve", INSTALL])
+        .assert()
+        .success();
+    check(&workspace, &[]).success();
+
+    drop(harness);
+}
+
+#[test]
+fn permissions_check_ignores_a_project_script_deferred_by_ignore_scripts() {
+    let (harness, workspace) = workspace_with_unapproved_build();
+    let package_json = serde_json::json!({
+        "dependencies": { "@pnpm.e2e/install-script-example": "1.0.0" },
+        "scripts": { "postinstall": "node -e 0" },
+    });
+    fs::write(workspace.join("package.json"), package_json.to_string())
+        .expect("write package.json");
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "allowBuilds:\n  '@pnpm.e2e/install-script-example': true\n",
+    )
+    .expect("approve the dependency build");
+    pacquet(&workspace)
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+    let modules = fs::read_to_string(workspace.join("node_modules/.modules.yaml"))
+        .expect("read .modules.yaml");
+    assert!(modules.contains(r#"".""#), "the project script must be deferred: {modules}");
+
+    pacquet(&workspace)
+        .with_args(["permissions", "check"])
+        .assert()
+        .success();
+
+    drop(harness);
+}
+
+#[test]
+fn permissions_check_finds_a_deferred_build_named_like_a_project_dir() {
+    let (harness, workspace) = workspace_with_unapproved_build();
+    let project_dir = workspace.join("@pnpm.e2e/install-script-example@1.0.0");
+    fs::create_dir_all(&project_dir).expect("create the project dir");
+    let project_json = serde_json::json!({
+        "name": "colliding-project",
+        "scripts": { "postinstall": "node -e 0" },
+    });
+    fs::write(project_dir.join("package.json"), project_json.to_string())
+        .expect("write the project package.json");
+    let yaml_path = workspace.join("pnpm-workspace.yaml");
+    let yaml = fs::read_to_string(&yaml_path).expect("read pnpm-workspace.yaml");
+    fs::write(&yaml_path, format!("packages:\n  - '@pnpm.e2e/*'\n{yaml}"))
+        .expect("write pnpm-workspace.yaml");
+    pacquet(&workspace)
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+    pacquet(&workspace)
+        .with_args(["permissions", "check"])
+        .assert()
+        .failure();
+
+    drop(harness);
+}

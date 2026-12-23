@@ -30,7 +30,7 @@ You can also pass package names, prefixing a name with `!` to deny it:
 pnpm approve drizzle-kit !esbuild
 ```
 
-A named package is approved or denied for everything it requests, including every skill it ships. If a named package has no pending request, pnpm asks which permissions to grant in advance. Each permission starts unchecked. Leaving one unchecked preserves its current setting. Cancelling the prompt saves no decisions from the command.
+A named package is approved or denied for every permission that the last install recorded as awaiting approval. This includes every skill it ships if its skills are recorded. If only its build is recorded, add `--capability=skills` to decide its skills. Approving a package also runs its build if `pnpm install --ignore-scripts` deferred it. To approve only the skills of such a package, pass `--capability=skills`. If a named package has no pending request, pnpm asks which permissions to grant in advance. Each permission starts unchecked. Leaving one unchecked preserves its current setting. Cancelling the prompt saves no decisions from the command.
 
 In CI or without an interactive terminal, naming a package to approve with no pending request fails before any decisions are saved. Pass [`--capability`](#--capability) to name the permissions to grant without a prompt. An explicit denial (`!<pkg>`) with no pending request denies every capability, or only the ones `--capability` names.
 
@@ -95,3 +95,11 @@ List only the named capabilities: `build`, `skills`, or both, comma-separated.
 Added in: v12.30.0
 
 List only the sections with the named statuses, comma-separated: `granted`, `denied`, or `pending`. [`pnpm ignored-builds`](./ignored-builds.md) is an alias of `pnpm permissions list --capability=build --status=denied,pending`.
+
+### pnpm permissions check
+
+Added in: v12.31.0
+
+Fail with `ERR_PNPM_PERMISSIONS_PENDING` when an installed dependency has a build script or agent skills without a permission decision. Use this command in CI to catch new permission requests after dependency updates.
+
+If [`sharedWorkspaceLockfile`](../workspaces.md#sharedworkspacelockfile) is `false`, running the command at the workspace root checks every project, and running it in a project checks only that project. Run `pnpm approve` in each project it lists.

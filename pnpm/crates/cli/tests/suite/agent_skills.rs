@@ -22,6 +22,7 @@ use std::{
 
 const PACKAGE: &str = "@pnpm.e2e/with-agent-skills";
 const LINK: &str = ".claude/skills/guide";
+const BUILD_PACKAGE: &str = "@pnpm.e2e/with-agent-skills-and-build";
 const NESTED_PACKAGE: &str = "@pnpm.e2e/with-nested-agent-skills";
 const NESTED_LINK: &str = ".claude/skills/migrate";
 const TWO_SKILLS_PACKAGE: &str = "@pnpm.e2e/with-two-skills";
@@ -169,6 +170,162 @@ fn approve_links_the_skills_and_records_the_grant() {
 
     let list = output_of(pnpm(&workspace).with_arg("permissions"));
     assert_eq!(list, "Granted:\n  @pnpm.e2e/with-agent-skills  skills\n");
+    drop(harness);
+}
+
+#[test]
+fn permissions_check_finds_skills_without_a_workspace_manifest() {
+    let (harness, workspace) = project(PACKAGE, "");
+    pnpm(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    pnpm(&workspace)
+        .with_args(["approve", &format!("!{PACKAGE}")])
+        .assert()
+        .success();
+    assert_eq!(pending_skills(&workspace), None);
+
+    fs::remove_file(workspace.join("pnpm-workspace.yaml"))
+        .expect("remove the denied permission and workspace manifest");
+    let output = pnpm(&workspace)
+        .with_args(["permissions", "check"])
+        .assert()
+        .failure()
+        .get_output()
+        .clone();
+    let output = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(output.contains("Packages awaiting approval:"), "{output}");
+    assert!(output.contains(PACKAGE) && output.contains("skills"), "{output}");
+    assert_eq!(pending_skills(&workspace), None);
+    drop(harness);
+}
+
+#[test]
+fn approve_recovers_skills_discovered_after_removing_a_denial() {
+    let (harness, workspace) =
+        project(PACKAGE, "permissions:\n  '@pnpm.e2e/with-agent-skills':\n    skills: false\n");
+    pnpm(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    assert_eq!(pending_skills(&workspace), None);
+
+    fs::write(workspace.join("pnpm-workspace.yaml"), "").expect("remove the denied permission");
+    pnpm(&workspace)
+        .with_args(["permissions", "check"])
+        .assert()
+        .failure();
+
+    pnpm(&workspace)
+        .with_args(["approve", "--all"])
+        .assert()
+        .success();
+    assert!(
+        workspace
+            .join(LINK)
+            .join("SKILL.md")
+            .is_file(),
+    );
+    assert_eq!(pending_skills(&workspace), None);
+    pnpm(&workspace)
+        .with_args(["permissions", "check"])
+        .assert()
+        .success();
+    drop(harness);
+}
+
+#[test]
+fn a_bare_denial_withdraws_a_build_grant_next_to_rediscovered_skills() {
+    let (harness, workspace) = project(
+        PACKAGE,
+        "permissions:\n  '@pnpm.e2e/with-agent-skills':\n    build: true\n    skills: false\n",
+    );
+    pnpm(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    assert_eq!(pending_skills(&workspace), None);
+
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "permissions:\n  '@pnpm.e2e/with-agent-skills':\n    build: true\n",
+    )
+    .expect("remove the skills denial");
+    pnpm(&workspace)
+        .with_args(["approve", &format!("!{PACKAGE}")])
+        .assert()
+        .success();
+
+    let yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read yaml");
+    assert!(yaml.contains("build: false") && yaml.contains("skills: false"), "{yaml}");
+    drop(harness);
+}
+
+#[test]
+fn a_bare_denial_covers_undecided_skills_next_to_a_deferred_build() {
+    let (harness, workspace) = project(
+        BUILD_PACKAGE,
+        "permissions:\n  '@pnpm.e2e/with-agent-skills-and-build':\n    skills: false\n",
+    );
+    pnpm(&workspace)
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+    assert_eq!(pending_skills(&workspace), None);
+
+    fs::write(workspace.join("pnpm-workspace.yaml"), "").expect("remove the skills denial");
+    pnpm(&workspace)
+        .with_args(["approve", &format!("!{BUILD_PACKAGE}")])
+        .assert()
+        .success();
+
+    let yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read yaml");
+    assert!(
+        yaml.contains(&format!("'{BUILD_PACKAGE}': false")) && yaml.contains("skills: false"),
+        "{yaml}",
+    );
+    pnpm(&workspace)
+        .with_args(["permissions", "check"])
+        .assert()
+        .success();
+    drop(harness);
+}
+
+#[test]
+fn an_approval_grants_the_named_capabilities_next_to_a_deferred_build() {
+    let (harness, workspace) = project(
+        BUILD_PACKAGE,
+        "permissions:\n  '@pnpm.e2e/with-agent-skills-and-build':\n    skills: false\n",
+    );
+    pnpm(&workspace)
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+    assert_eq!(pending_skills(&workspace), None);
+
+    fs::write(workspace.join("pnpm-workspace.yaml"), "").expect("remove the skills denial");
+    pnpm(&workspace)
+        .with_args(["approve", "--capability=build,skills", BUILD_PACKAGE])
+        .assert()
+        .success();
+
+    let yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read yaml");
+    assert!(yaml.contains(&format!("'{BUILD_PACKAGE}': true")), "{yaml}");
+    assert!(
+        workspace
+            .join(LINK)
+            .join("SKILL.md")
+            .is_file(),
+    );
+    pnpm(&workspace)
+        .with_args(["permissions", "check"])
+        .assert()
+        .success();
     drop(harness);
 }
 

@@ -1,0 +1,9 @@
+{
+  "name": "@pnpm.e2e/with-agent-skills-and-build",
+  "version": "1.0.0",
+  "description": "A package that ships agent skills and has an install script",
+  "license": "MIT",
+  "scripts": {
+    "install": "node -e 0"
+  }
+}

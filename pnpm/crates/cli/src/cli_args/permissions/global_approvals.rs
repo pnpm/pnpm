@@ -10,7 +10,10 @@ use super::{
         decisions_for_all,
         pending_builds_approved,
     },
-    named_approval::named_approval,
+    named_approval::{
+        NamedRequests,
+        named_approval,
+    },
     pending_permissions,
     repository_scope::group_requests,
     skills_review::review_skills_with_options,
@@ -345,7 +348,7 @@ impl ApproveArgs {
         if !self.packages.is_empty() {
             return named_approval::<Reporter>(
                 &self.packages,
-                pending,
+                NamedRequests::all_recorded(pending),
                 &self.selection(),
                 PromptAvailability::detect(config.ci),
             );

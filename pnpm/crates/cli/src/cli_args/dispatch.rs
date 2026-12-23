@@ -416,7 +416,7 @@ impl CliArgs {
                 recursive: self.workspace.recursive,
                 recursive_from_command_line: self.workspace.recursive_from_command_line,
                 no_recursive_from_command_line: self.workspace.no_recursive_from_command_line,
-                recursive_by_default_command: setup.recursive_by_default,
+                follows_recursive_install: setup.follows_recursive_install,
                 filter: &self.workspace.selection.filter,
                 filter_prod: &self.workspace.selection.filter_prod,
                 filter_order: &self.workspace.selection.filter_order,
