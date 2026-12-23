@@ -42,7 +42,7 @@ fn json_error_message_unwraps_pack_context() {
 #[test]
 fn json_error_message_joins_contexts_with_the_first_error() {
     let error = Err::<(), _>(CanonicalError { source: SensitiveCause })
-        .wrap_err("read the \"project\"")
+        .wrap_err(r#"read the "project""#)
         .wrap_err_with(|| format!("inspect {}", "packages/alpha"))
         .wrap_err("load the workspace")
         .unwrap_err();
