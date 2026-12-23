@@ -1,11 +1,11 @@
 //! The walker's and the linker's options, read from the install inputs.
 
-use super::{
-    BTreeSet,
-    HoistedLinkerInputs,
-    Lockfile,
-    LockfileToHoistedDepGraphOptions,
-    PathBuf,
+use super::HoistedLinkerInputs;
+use crate::LockfileToHoistedDepGraphOptions;
+use pnpm_lockfile::Lockfile;
+use std::{
+    collections::BTreeSet,
+    path::PathBuf,
 };
 
 pub(super) fn hoisted_walker_options<'a>(

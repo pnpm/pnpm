@@ -40,10 +40,6 @@ use pnpm_package_manifest::{
 use rayon::prelude::*;
 use std::{
     collections::BTreeSet,
-    fs::{
-        self,
-        DirEntry,
-    },
     io::ErrorKind,
     path::{
         Path,

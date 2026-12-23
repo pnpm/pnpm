@@ -1,15 +1,12 @@
 use super::{
     super::{
         InstallError,
-        LogEvent,
-        LogLevel,
-        PreparedModulesState,
-        RebuildOptions,
-        Reporter,
-        SummaryLog,
+        prepare_modules_state::PreparedModulesState,
     },
-    Dispatched,
-    dispatch::Decided,
+    dispatch::{
+        Decided,
+        Dispatched,
+    },
     execution::wait_for_workspace_dependencies,
     manifests::installed_project_manifests,
     settled::{
@@ -18,6 +15,7 @@ use super::{
     },
 };
 use crate::{
+    RebuildOptions,
     WorkspaceInstallSelection,
     install::{
         apply_materialization::completion::{
@@ -26,6 +24,12 @@ use crate::{
         },
         state_options::ProjectScriptSelection,
     },
+};
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
+    Reporter,
+    SummaryLog,
 };
 
 /// The parts of the run options that pick which projects run scripts.

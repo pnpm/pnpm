@@ -1,22 +1,27 @@
+#[cfg(unix)]
+use super::enable_gvs_in_workspace_yaml;
 use super::{
-    AddMockedRegistry,
-    Command,
-    CommandExtra,
-    CommandTempCwd,
-    STORE_VERSION,
-    fs,
-    is_symlink_or_junction,
     pnpm_in,
     write_required_incompatible_engine_fixture,
-};
-#[cfg(unix)]
-use super::{
-    Pipe,
-    enable_gvs_in_workspace_yaml,
 };
 use assert_cmd::{
     assert::OutputAssertExt,
     cargo::CommandCargoExt,
+};
+use command_extra::CommandExtra;
+#[cfg(unix)]
+use pipe_trait::Pipe;
+use pnpm_store_dir::STORE_VERSION;
+use pnpm_testing_utils_registry::{
+    bin::{
+        AddMockedRegistry,
+        CommandTempCwd,
+    },
+    fs::is_symlink_or_junction,
+};
+use std::{
+    fs,
+    process::Command,
 };
 
 #[test]

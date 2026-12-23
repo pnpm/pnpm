@@ -1,14 +1,18 @@
 //! The `ecosystem` a `registries` entry names, and the rules that span the
 //! whole map because of it.
 
-use super::{
-    Config,
-    Path,
+use super::super::{
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
-    fs,
 };
-use crate::Ecosystem;
+use crate::{
+    Config,
+    Ecosystem,
+};
+use std::{
+    fs,
+    path::Path,
+};
 
 fn load(yaml: &str) -> Result<Config, String> {
     let dir = tempfile::tempdir().unwrap();

@@ -41,8 +41,6 @@ ignore = [
 
 [perfectionist]
 enable = ["unordered_derives", "core_instead_of_std", "overly_long_method_chain"]
-# Not adopted yet: it flags most `use super::{...}` imports in test modules.
-disable = ["ancestor_private_import_paths"]
 
 # Code spans read fine in `--help` and stay useful as `cargo doc` docs, so
 # keep them; links and HTML remain forbidden and are cleaned from help text.

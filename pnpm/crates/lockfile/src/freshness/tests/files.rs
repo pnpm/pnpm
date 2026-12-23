@@ -1,10 +1,12 @@
 use super::{
-    Lockfile,
-    StalenessReason,
+    super::{
+        StalenessReason,
+        satisfies_package_manifest,
+    },
     manifest_from_json,
-    satisfies_package_manifest,
-    text_block,
 };
+use crate::Lockfile;
+use text_block_macros::text_block;
 
 /// A `publishDirectory` that differs from the manifest's
 /// `publishConfig.directory` surfaces as drift.

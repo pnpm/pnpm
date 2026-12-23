@@ -1,12 +1,8 @@
 //! The package directory a project-local build runs in.
 
-use super::{
-    super::{
-        PackageKey,
-        PathBuf,
-    },
-    BuildOneSnapshot,
-};
+use super::BuildOneSnapshot;
+use pnpm_lockfile::PackageKey;
+use std::path::PathBuf;
 
 /// The package directory to build in. `None` when the snapshot has no
 /// directory: it was skipped, or never linked.

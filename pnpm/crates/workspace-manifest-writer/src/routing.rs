@@ -2,11 +2,11 @@
 //! root manifest's include index declares.
 
 use super::{
-    Manifest,
     UpdateWorkspaceManifestError,
     UpdateWorkspaceManifestOptions,
     WORKSPACE_MANIFEST_FILENAME,
     edit_manifest_file,
+    model::Manifest,
     read_if_present,
     read_manifest_at,
     write_atomic,

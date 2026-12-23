@@ -1,37 +1,51 @@
-#[cfg(not(target_family = "wasm"))]
-use super::Addrs;
 use super::{
-    AppliedTls,
-    Arc,
-    Client,
     DEFAULT_USER_AGENT,
-    Duration,
     ForInstallsError,
-    HeaderMap,
-    HeaderValue,
-    LazyLock,
-    Name,
     NetworkSettings,
-    NoProxyMatcher,
-    NonZeroUsize,
-    Proxy,
     RedirectGuard,
-    Resolve,
-    Resolving,
-    Semaphore,
     TlsConfig,
     TlsError,
-    TrustRoots,
-    USER_AGENT,
-    apply_tls,
     bundled_root_certs,
-    parse_proxy_url,
-    strip_userinfo,
+    certificates::{
+        AppliedTls,
+        TrustRoots,
+        apply_tls,
+    },
+    proxy::{
+        NoProxyMatcher,
+        parse_proxy_url,
+        strip_userinfo,
+    },
 };
 use crate::redirect_guard::{
     BlockedRedirect,
     MAX_REDIRECT_HOPS,
 };
+#[cfg(not(target_family = "wasm"))]
+use reqwest::dns::Addrs;
+use reqwest::{
+    Client,
+    Proxy,
+    dns::{
+        Name,
+        Resolve,
+        Resolving,
+    },
+    header::{
+        HeaderMap,
+        HeaderValue,
+        USER_AGENT,
+    },
+};
+use std::{
+    num::NonZeroUsize,
+    sync::{
+        Arc,
+        LazyLock,
+    },
+    time::Duration,
+};
+use tokio::sync::Semaphore;
 
 /// Everything a client build shares across the per-registry variants.
 ///
@@ -73,7 +87,7 @@ pub(super) fn build_client_with_root_fallback(
     variant: ClientVariant,
 ) -> Result<Client, TlsError> {
     #[cfg(target_vendor = "apple")]
-    let platform_supported = super::is_platform_verifier_available();
+    let platform_supported = super::certificates::is_platform_verifier_available();
     #[cfg(not(target_vendor = "apple"))]
     let platform_supported = true;
 

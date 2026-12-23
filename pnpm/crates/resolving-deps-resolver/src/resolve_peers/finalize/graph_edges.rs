@@ -1,17 +1,25 @@
-use super::{
-    BTreeMap,
-    DepPath,
-    DependenciesGraph,
-    DependenciesGraphNode,
-    HashMap,
-    HashSet,
-    MissingPeerInfo,
-    NodeId,
-    ResolveResult,
-    ResolvedPackage,
-    peer_segment_names,
-    pkg_name_version,
+use crate::{
+    dependencies_graph::{
+        DependenciesGraph,
+        DependenciesGraphNode,
+    },
+    node_id::NodeId,
+    resolve_peers::{
+        context::peer_segment_names,
+        walker::MissingPeerInfo,
+    },
+    resolved_tree::{
+        ResolvedPackage,
+        pkg_name_version,
+    },
 };
+use pnpm_deps_path::DepPath;
+use pnpm_resolving_resolver_base::ResolveResult;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::collections::BTreeMap;
 
 /// Records arrive in walk order, with their shared minimum depth already set.
 /// The first supplies the payload; later records contribute edges and peers.

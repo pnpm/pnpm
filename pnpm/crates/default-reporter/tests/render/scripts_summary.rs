@@ -1,14 +1,5 @@
 use super::{
     CWD,
-    LogEvent,
-    LogLevel,
-    MaxLogLevel,
-    Output,
-    ReporterOptions,
-    ReporterState,
-    SkippedOptionalDependencyLog,
-    SkippedOptionalPackage,
-    SkippedOptionalReason,
     emitted_lines,
     lifecycle_exit,
     lifecycle_line,
@@ -16,14 +7,25 @@ use super::{
     render,
     state_with_options,
 };
-use pnpm_default_reporter::state::{
-    CommandOutcome,
-    LifecycleOptions,
+use pnpm_default_reporter::{
+    MaxLogLevel,
+    state::{
+        CommandOutcome,
+        LifecycleOptions,
+        Output,
+        ReporterOptions,
+        ReporterState,
+    },
 };
 use pnpm_reporter::{
     LifecycleLog,
     LifecycleMessage,
+    LogEvent,
+    LogLevel,
     SideEffectsCacheHitLog,
+    SkippedOptionalDependencyLog,
+    SkippedOptionalPackage,
+    SkippedOptionalReason,
 };
 
 const PROJECT: &str = "/repo/pnpm/npm/pnpm";

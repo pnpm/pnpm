@@ -1,39 +1,42 @@
-use super::{
-    super::{
-        clean::{
-            LockfileRemoval,
-            run as clean_builtin,
-        },
-        dispatch_script,
-        script_override,
+use super::super::{
+    bin::BinArgs,
+    bugs::BugsArgs,
+    cache::CacheCommand,
+    cat_file::CatFileArgs,
+    cat_index::CatIndexArgs,
+    clean::{
+        CleanArgs,
+        LockfileRemoval,
+        run as clean_builtin,
     },
-    BinArgs,
-    BugsArgs,
-    CacheCommand,
-    CatFileArgs,
-    CatIndexArgs,
-    CleanArgs,
-    CommandFuture,
-    Config,
-    ConfigArgs,
-    ConfigGetAliasArgs,
-    ConfigSetAliasArgs,
-    ConfigSubcommand,
-    DocsArgs,
-    DoctorArgs,
-    DoctorOutcome,
-    FindHashArgs,
-    IgnoredBuildsArgs,
-    PrefixArgs,
-    RepoArgs,
-    RootArgs,
-    RunCtx,
-    SelfUpdateArgs,
-    SetupArgs,
-    ShimArgs,
-    StoreCommand,
-    TasksArgs,
-    WithArgs,
+    config::{
+        ConfigArgs,
+        ConfigGetAliasArgs,
+        ConfigSetAliasArgs,
+        ConfigSubcommand,
+    },
+    dispatch::{
+        CommandFuture,
+        RunCtx,
+    },
+    dispatch_script,
+    docs::DocsArgs,
+    doctor::{
+        DoctorArgs,
+        DoctorOutcome,
+    },
+    find_hash::FindHashArgs,
+    ignored_builds::IgnoredBuildsArgs,
+    prefix::PrefixArgs,
+    repo::RepoArgs,
+    root::RootArgs,
+    script_override,
+    self_update::SelfUpdateArgs,
+    setup::SetupArgs,
+    shim::ShimArgs,
+    store::StoreCommand,
+    tasks::TasksArgs,
+    with::WithArgs,
 };
 use crate::cli_args::{
     permissions::{
@@ -43,6 +46,7 @@ use crate::cli_args::{
     },
     reporter::CliReporter,
 };
+use pnpm_config::Config;
 
 /// `pnpm ignored-builds` lists the builds that do not run: the denied ones
 /// and the ones awaiting approval.
@@ -244,7 +248,7 @@ pub(in super::super) fn store<'a>(
         // `status` computes the slots an install computes, which depend on
         // the settings an `updateConfig` hook returns.
         if matches!(command, StoreCommand::Status) {
-            super::apply_update_config(config, dir).await?;
+            super::super::dispatch::apply_update_config(config, dir).await?;
         }
         command.run::<CliReporter>(config, dir).await
     }))

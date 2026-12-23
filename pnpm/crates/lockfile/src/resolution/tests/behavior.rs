@@ -1,21 +1,23 @@
 use super::{
+    super::{
+        ByteOrder,
+        LockfileResolution,
+        RegistryOptions,
+        RegistryServerType,
+        TarballResolution,
+        platform_selection::libc_matches,
+        registry_server_type,
+        select_platform_variant,
+        selector_cpu,
+    },
     ARTIFACTORY_REGISTRY,
-    BTreeMap,
-    ByteOrder,
     GIT_COMMIT,
-    LockfileResolution,
-    RegistryOptions,
-    RegistryServerType,
-    TarballResolution,
-    assert_eq,
-    libc_matches,
-    registry_server_type,
-    select_platform_variant,
     selector,
-    selector_cpu,
     target,
     variant,
 };
+use pretty_assertions::assert_eq;
+use std::collections::BTreeMap;
 
 /// The flag is a hint: the fetch dispatch and the store-index key
 /// follow the URL, so a git-host archive URL counts as git-hosted even

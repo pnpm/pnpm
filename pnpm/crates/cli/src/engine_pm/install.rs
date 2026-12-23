@@ -24,7 +24,6 @@ use crate::{
                 build_engine_base_config,
                 link_exe_platform_binary,
                 package_dir,
-                pnpm_executable_path,
                 run_install,
                 shared_engine_slot_config,
             },

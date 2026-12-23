@@ -1,14 +1,16 @@
 use super::{
     DepType,
-    HashMap,
     SbomComponent,
     SbomComponentType,
     SbomResult,
-    base64_to_hex,
-    build_purl,
-    classify_license,
-    generate_uuid_v4,
+    license::classify_license,
+    metadata::{
+        base64_to_hex,
+        build_purl,
+        generate_uuid_v4,
+    },
 };
+use std::collections::HashMap;
 
 pub(super) struct CycloneDxOpts<'a> {
     pub(super) result: &'a SbomResult,

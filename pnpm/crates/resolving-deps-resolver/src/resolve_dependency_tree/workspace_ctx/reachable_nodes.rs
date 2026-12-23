@@ -1,15 +1,21 @@
 use super::{
-    Arc,
-    DependenciesTreeNode,
-    DirectDep,
-    HashMap,
-    HashSet,
-    NodeId,
     RecordedChildren,
-    ResolvedPackage,
-    ResolvedTree,
     RunVersionsCache,
 };
+use crate::{
+    node_id::NodeId,
+    resolved_tree::{
+        DependenciesTreeNode,
+        DirectDep,
+        ResolvedPackage,
+        ResolvedTree,
+    },
+};
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::sync::Arc;
 
 /// Fold one `name → version` pair into `versions` as a plain
 /// `version` selector; the first fold of a pair wins over later ones.

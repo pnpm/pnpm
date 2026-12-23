@@ -1,16 +1,17 @@
+use super::cache::is_expired;
 use pnpm_fs::{
     is_symlink_or_junction,
+    remove_dirent,
     symlink_metadata_with_retry,
 };
-
-use super::{
-    Path,
-    PathBuf,
-    SystemTime,
-    cache::is_expired,
+use std::{
     fs,
     io,
-    remove_dirent,
+    path::{
+        Path,
+        PathBuf,
+    },
+    time::SystemTime,
 };
 
 /// Reclaim the dlx cache entries that have outlived `max_age_minutes`.

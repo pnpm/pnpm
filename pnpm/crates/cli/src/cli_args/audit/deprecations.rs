@@ -3,11 +3,7 @@
 
 use super::{
     AuditGraph,
-    HashMap,
-    HashSet,
     Include,
-    PackageKey,
-    PackageMetadata,
     importers::load_audited_lockfiles,
     origins::{
         Audited,
@@ -19,12 +15,16 @@ use super::{
     walk_reachable,
 };
 use crate::{
-    State,
     cli_args::sanitize::sanitize_inline,
+    state::State,
 };
 use futures_util::{
     StreamExt,
     stream,
+};
+use pnpm_lockfile::{
+    PackageKey,
+    PackageMetadata,
 };
 use pnpm_package_manager::{
     PickPolicy,
@@ -39,6 +39,10 @@ use pnpm_resolving_resolver_base::{
 };
 use serde::Serialize;
 use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
     path::Path,
     sync::Arc,
 };

@@ -1,9 +1,9 @@
 //! Where each snapshot's slot is, and which directories hold slots.
 
 use super::{
-    SharedSlots,
     VirtualStoreLayout,
     is_single_gvs_path_component,
+    shared_slots::SharedSlots,
 };
 use pnpm_graph_hasher::join_global_virtual_store_path;
 use pnpm_lockfile::PackageKey;

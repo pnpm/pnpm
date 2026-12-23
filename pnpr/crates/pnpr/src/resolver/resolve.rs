@@ -30,14 +30,10 @@ use pnpm_network::{
     ThrottledClient,
 };
 use pnpm_package_manager::{
-    Install,
     ResolutionObserver,
     ResolvedPackages,
 };
-use pnpm_package_manifest::{
-    DependencyGroup,
-    PackageManifest,
-};
+use pnpm_package_manifest::PackageManifest;
 use pnpm_reporter::SilentReporter;
 use tokio::io::AsyncWriteExt;
 

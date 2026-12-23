@@ -1,38 +1,45 @@
 pub(super) mod processing;
 
-use pnpr_config::PackageDocumentsConfig;
-use serde::de::IgnoredAny;
-use serde_json::value::RawValue;
-
 use super::{
     ABBREVIATED_CONTENT_TYPE,
     AppState,
-    Body,
-    CanonicalPackageName,
-    DistView,
-    HeaderMap,
-    IndexMap,
-    Integrity,
-    RegistryError,
-    Response,
-    StatusCode,
-    UpstreamTarballRoute,
-    Value,
-    abbreviate_packument,
     conditional_requests::is_not_modified,
-    header,
     release_age::{
         PublishTime,
         time_entry,
     },
-    streaming,
+    tar_registry::DistView,
+};
+use axum::{
+    body::Body,
+    http::{
+        HeaderMap,
+        StatusCode,
+        header,
+    },
+    response::Response,
+};
+use indexmap::IndexMap;
+use pnpr_config::PackageDocumentsConfig;
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_storage::streaming;
+use pnpr_upstream::{
+    UpstreamTarballRoute,
+    abbreviate_packument,
     tarball_basename_for_package,
 };
+use serde::de::IgnoredAny;
+use serde_json::{
+    Value,
+    value::RawValue,
+};
+use ssri::Integrity;
 
 /// The version a tarball request resolves to, plus that version's declared
 /// `dist.integrity`. The version is found by matching `filename` against
 /// each version's `dist.tarball` basename rather than parsing it out of
-/// the filename, so a non-canonical name (see [`super::rewrite_tarball_urls`])
+/// the filename, so a non-canonical name (see [`super::rewrite_tarball_urls`](pnpr_upstream::rewrite_tarball_urls))
 /// resolves to the right version, integrity, and OSV identity.
 #[derive(Clone)]
 pub(super) struct TarballDist {
@@ -46,7 +53,7 @@ pub(super) struct TarballDist {
 }
 
 /// The `versions[v].dist` subset the tarball serve path reads. A tarball
-/// request that misses [`super::BoundTarballDists`] reads its package's
+/// request that misses [`super::BoundTarballDists`](super::upstream_tarballs::BoundTarballDists) reads its package's
 /// packument to bind the filename to a declared version and integrity;
 /// deserializing into this projection instead of a full `serde_json::Value`
 /// skips building (and allocating) the rest of the document on that hot path.

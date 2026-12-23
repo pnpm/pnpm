@@ -3,7 +3,7 @@
 //! and the npm-format views from which pnpr's facts are removed.
 
 use super::{
-    super::describe_tar,
+    super::tar_registry::describe_tar,
     DIST_FIELDS,
     PNPR_FIELDS,
 };
@@ -97,13 +97,13 @@ fn immutable(mut response: Response) -> Response {
 }
 
 fn json_bytes_response(body: Vec<u8>) -> Response {
-    super::super::packument_bytes_response(body, "application/json")
+    super::super::package_responses::packument_bytes_response(body, "application/json")
 }
 
 fn json_response(document: &Value) -> Response {
     match serde_json::to_vec(document) {
         Ok(body) => json_bytes_response(body),
-        Err(err) => super::super::RegistryError::Json(err).into_response(),
+        Err(err) => pnpr_error::RegistryError::Json(err).into_response(),
     }
 }
 

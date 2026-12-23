@@ -1,47 +1,52 @@
 pub(super) use version_documents::serve_version_manifest;
 
 use super::{
-    Action,
     AppState,
-    CanonicalPackageName,
-    ConcreteKind,
-    DistView,
-    Ecosystem,
-    HeaderMap,
-    Identity,
-    RegistryError,
-    Resolved,
-    Response,
-    Value,
-    addressed_registry,
-    authorize,
-    caller_scoped,
-    caller_scoped_record,
-    dist_view,
-    ensure_osv_allowed,
-    extract_upstream_version_manifest,
-    extract_version_manifest,
-    is_osv_vulnerable_packument_version,
-    is_tar_registry,
+    authentication::{
+        Action,
+        authorize,
+        authorize_package_write,
+    },
+    ecosystem::{
+        addressed_registry,
+        caller_scoped,
+        registry_endpoint,
+    },
     not_found,
+    osv_filtering::ensure_osv_allowed,
     package_responses::{
         PackumentRequest,
+        packument_response,
         processing::{
             PackumentSource,
             admission::DocumentSource,
         },
+        tarball_response,
+        with_generation,
     },
-    packument_response,
-    read_source_packument,
-    registry_endpoint,
-    reload_source_packument_lacking_version,
-    resolve_version_or_tag,
-    serve_packument_via_upstream,
-    serve_tarball_via_upstream,
-    tar_integrities_of,
-    tarball_response,
+    tar_registry::{
+        DistView,
+        dist_view,
+        is_tar_registry,
+    },
+    upstream_packuments::serve_packument_via_upstream,
+    upstream_tarballs::serve_tarball_via_upstream,
 };
-use axum::response::IntoResponse;
+use axum::{
+    http::HeaderMap,
+    response::{
+        IntoResponse,
+        Response,
+    },
+};
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
+use pnpr_registry::{
+    ConcreteKind,
+    Ecosystem,
+    Resolved,
+};
 
 mod version_documents;
 
@@ -402,7 +407,7 @@ async fn serve_hosted_packument(
             max_age,
         )
         .await?;
-        Ok::<_, RegistryError>(super::with_generation(response, Some(&view.generation)))
+        Ok::<_, RegistryError>(with_generation(response, Some(&view.generation)))
     };
     state.inner.packuments.admissions
         .serve(DocumentSource::Stored, response)
@@ -420,7 +425,7 @@ async fn authorize_write_read(
     if matches!(identity, Identity::Anonymous) {
         return Err(RegistryError::Unauthenticated { resource: name.as_str().to_owned() });
     }
-    super::authorize_package_write(state, identity, source, name.as_str(), namespace).await
+    authorize_package_write(state, identity, source, name.as_str(), namespace).await
 }
 
 pub(super) async fn serve_hosted_tarball(

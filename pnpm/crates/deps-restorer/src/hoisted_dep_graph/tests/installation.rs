@@ -3,7 +3,6 @@ use super::{
         DepHierarchy,
         DependenciesGraph,
         HoistedDepGraphError,
-        InstallabilityError,
         LockfileToDepGraphResult,
         LockfileToHoistedDepGraphOptions,
         lockfile_to_hoisted_dep_graph,
@@ -25,6 +24,7 @@ use pnpm_lockfile::{
     SnapshotEntry,
 };
 use pnpm_modules_yaml::DepPath;
+use pnpm_package_is_installable::InstallabilityError;
 use pretty_assertions::assert_eq;
 use std::{
     collections::{

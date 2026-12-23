@@ -1,22 +1,24 @@
 use super::{
     DelayedAliasResolver,
-    DependencyGroup,
-    HashMap,
-    Mutex,
     OverlayPickResolver,
     RecordingHooks,
-    ResolveDependencyTreeError,
-    ResolveDependencyTreeOptions,
-    ResolveOptions,
     StubResolver,
-    assert_eq,
     dependency_result,
     fake_manifest,
     fake_result,
-    resolve_dependency_tree,
     resolve_settlement_tree,
     settlement_versions,
 };
+use crate::resolve_dependency_tree::{
+    ResolveDependencyTreeError,
+    ResolveDependencyTreeOptions,
+    resolve_dependency_tree,
+};
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_resolving_resolver_base::ResolveOptions;
+use pretty_assertions::assert_eq;
+use rustc_hash::FxHashMap as HashMap;
+use std::sync::Mutex;
 
 /// A package's children follow the occurrence that owns them (the
 /// shallowest, here the one under `wrap`, whose level prefers

@@ -8,11 +8,13 @@ use reqwest::{
 
 use super::{
     FetchOutcome,
-    RegistryError,
-    Result,
     UPSTREAM_DISCOVERY_BODY_LIMIT,
     Upstream,
-    read_limited_body,
+};
+use pnpm_network::read_limited_body;
+use pnpr_error::{
+    RegistryError,
+    Result,
 };
 
 impl Upstream {

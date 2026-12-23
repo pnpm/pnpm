@@ -1,19 +1,27 @@
 use super::{
-    Arc,
-    DependencyGroup,
-    HashMap,
-    Mutex,
+    super::{
+        WorkspaceImporter,
+        resolve_workspace,
+    },
     RecordingResolver,
-    WorkspaceImporter,
     fake_manifest,
     fake_result,
-    graph_versions_of,
     importer_opts,
-    resolve_workspace,
-    reuse_graph_lockfile,
+    lockfile_fixtures::{
+        graph_versions_of,
+        reuse_graph_lockfile,
+    },
     workspace_opts,
 };
-use std::path::PathBuf;
+use pnpm_package_manifest::DependencyGroup;
+use rustc_hash::FxHashMap as HashMap;
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc,
+        Mutex,
+    },
+};
 
 #[tokio::test]
 async fn auto_dedupe_reopens_candidate_consumers_but_reuses_unrelated_subtrees() {

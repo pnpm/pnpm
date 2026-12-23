@@ -2,25 +2,29 @@ pub(crate) mod admission;
 
 use super::{
     super::{
-        ReleaseAgeFilter,
-        describe_tars,
-        filter_osv_vulnerable_versions,
-        rewrite_tarball_urls,
-        rewrite_upstream_tarball_urls,
+        AppState,
+        osv_filtering::filter_osv_vulnerable_versions,
+        release_age::ReleaseAgeFilter,
+        tar_registry::{
+            DistView,
+            describe_tars,
+        },
     },
-    AppState,
-    CanonicalPackageName,
-    DistView,
-    RegistryError,
     Representation,
-    Value,
 };
 use axum::body::Bytes;
 use jiff::Timestamp;
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::{
     BoundedCache,
     database::Generation,
 };
+use pnpr_upstream::{
+    rewrite_tarball_urls,
+    rewrite_upstream_tarball_urls,
+};
+use serde_json::Value;
 use std::sync::{
     Arc,
     Mutex,
@@ -35,8 +39,10 @@ use admission::Admissions;
 use contexts::TarContexts;
 use workers::Workers;
 
-type RenderFlight =
-    super::super::Singleflight<CacheKey, Result<Arc<RenderedPackument>, Arc<RegistryError>>>;
+type RenderFlight = super::super::singleflight::Singleflight<
+    CacheKey,
+    Result<Arc<RenderedPackument>, Arc<RegistryError>>,
+>;
 
 pub(crate) struct PackumentProcessing {
     pub(crate) workers: Workers,

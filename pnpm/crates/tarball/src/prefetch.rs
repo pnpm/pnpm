@@ -10,33 +10,26 @@ pub(crate) use cached_rows::{
     load_legacy_synthesized_cas_paths,
 };
 
-use super::{
-    Arc,
-    ArchiveStoreProjection,
-    HashMap,
-    IntoParallelIterator,
-    PackageContentCheck,
-    ParallelIterator,
-    TarballError,
-};
 use pnpm_package_manifest::{
     requires_build_from_cas_paths,
     requires_build_from_files,
     stored_requires_build_needs_manifest_check,
 };
-use pnpm_reporter::{
-    GlobalLog,
-    LogEvent,
-    LogLevel,
-};
 use pnpm_store_dir::{
     PackageFilesIndex,
     PendingFilesCheck,
-    PkgContentMismatch,
     SharedReadonlyStoreIndex,
     SharedVerifiedFilesCache,
     StoreDir,
     files_maps,
+};
+use rayon::iter::{
+    IntoParallelIterator,
+    ParallelIterator,
+};
+use std::{
+    collections::HashMap,
+    sync::Arc,
 };
 
 /// Pre-fetched cas-paths map shared across all per-snapshot futures.

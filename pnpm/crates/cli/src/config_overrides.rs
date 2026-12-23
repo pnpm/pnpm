@@ -14,12 +14,6 @@ use pnpm_network::normalize_registry_url;
 use pnpm_config::{
     CliLayer,
     ColorMode,
-    Config,
-    EnvVar,
-    GLOBAL_LAYOUT_VERSION,
-    GetCurrentDir,
-    GetHomeDir,
-    LinkProbe,
     LinkWorkspacePackages,
     NodeLinkerSetting,
     PackageImportMethod,
@@ -28,34 +22,23 @@ use pnpm_config::{
     SaveWorkspaceProtocol,
     TrustPolicy,
     VerifyDepsBeforeRun,
-    default_state_dir,
     naming_cases::to_kebab_case,
-    resolve_child_concurrency,
 };
-use pnpm_fs::lexical_normalize;
-use pnpm_store_dir::StoreDir;
 use std::{
     collections::{
         BTreeMap,
         BTreeSet,
         HashSet,
     },
-    ffi::{
-        OsStr,
-        OsString,
-    },
-    path::Path,
+    ffi::OsString,
 };
 use tokens::{
     ConfigToken,
     claims_as_value,
     classify,
     is_forwarded,
-    parse_bool_or_enum,
-    parse_enum,
     scoped_registry_key,
     setting_value,
-    verify_deps_env_is_set,
 };
 
 /// CLI overrides parsed from pnpm's `--config.<key>=<value>` dotted-key
@@ -63,7 +46,7 @@ use tokens::{
 /// to translate each `--config.<key>=<value>` token into a runtime config
 /// assignment that wins over `.npmrc` and `pnpm-workspace.yaml`; pacquet
 /// mirrors that by stripping the same tokens out of argv before clap sees
-/// them and re-applying them onto [`Config`] after the file-based layers
+/// them and re-applying them onto [`Config`](pnpm_config::Config) after the file-based layers
 /// have run.
 ///
 /// Unknown keys are accepted silently: pnpm exposes a long tail of config
@@ -134,7 +117,7 @@ pub struct ConfigOverrides {
     prefer_frozen_lockfile: Option<bool>,
     prefer_offline: Option<bool>,
     /// The raw `modulesDir` / `virtualStoreDir` spellings, kept unresolved
-    /// so [`Config::anchor_lockfile_paths`] can re-resolve them against
+    /// so [`Config::anchor_lockfile_paths`](pnpm_config::Config::anchor_lockfile_paths) can re-resolve them against
     /// whichever directory ends up anchoring the install.
     modules_dir: Option<String>,
     virtual_store_dir: Option<String>,
@@ -161,7 +144,7 @@ pub struct ConfigOverrides {
     http_proxy: Option<String>,
     no_proxy: Option<String>,
     /// Every kebab-case key [`Self::set`] received, whether or not its
-    /// value parsed, for [`Config::cli_settings`].
+    /// value parsed, for [`Config::cli_settings`](pnpm_config::Config::cli_settings).
     pub(super) settings: BTreeSet<String>,
 
     /// Every `--config.<key>=<value>` token and install flag as given, in
@@ -228,7 +211,7 @@ impl ConfigOverrides {
         &self.unported
     }
 
-    /// The [`CliLayer`] [`Config::current`] reads, with `registry_flag`, the
+    /// The [`CliLayer`] [`Config::current`](pnpm_config::Config::current) reads, with `registry_flag`, the
     /// `--registry` flag, outranking a `--config.registry` token.
     pub(crate) fn cli_layer(&self, registry_flag: Option<&str>) -> CliLayer {
         let mut setting_values = self.unported_settings().clone();

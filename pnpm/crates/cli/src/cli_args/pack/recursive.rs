@@ -1,28 +1,38 @@
-use super::{
-    Arc,
-    AutoExcludeRoot,
-    Catalogs,
-    Config,
-    HashMap,
-    Mutex,
-    PackArgs,
+use super::PackArgs;
+use crate::cli_args::{
+    catalogs::configured_catalogs,
+    recursive::{
+        AutoExcludeRoot,
+        check_workspace_requirements,
+        discover_workspace_projects,
+        filtered_projects_dependencies,
+        select_recursive_projects,
+    },
+};
+use pnpm_catalogs_types::Catalogs;
+use pnpm_config::Config;
+use pnpm_hooks::PnpmfileHooks;
+use pnpm_pack::{
     PackError,
     PackOutputLocks,
     PackResultJson,
-    Path,
-    PathBuf,
-    PnpmfileHooks,
-    Reporter,
     WorkspacePackageManifest,
     canonicalize_pack_dir,
-    check_workspace_requirements,
-    configured_catalogs,
-    discover_workspace_projects,
-    filtered_projects_dependencies,
     format_pack_output,
-    graph_sequencer,
     pack_output_parts,
-    select_recursive_projects,
+};
+use pnpm_reporter::Reporter;
+use pnpm_workspace_task_scheduler::graph_sequencer;
+use std::{
+    collections::HashMap,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::{
+        Arc,
+        Mutex,
+    },
 };
 
 /// The shared inputs of every project's pack in a recursive run, and the

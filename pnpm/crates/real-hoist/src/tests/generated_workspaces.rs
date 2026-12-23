@@ -3,8 +3,7 @@
 //! runs that hoister and does the same on each of them.
 
 use super::{
-    HoistOpts,
-    Lockfile,
+    super::HoistOpts,
     determinism::lockfile_yaml,
     resolution::edges_to_another_package,
 };
@@ -12,6 +11,7 @@ use crate::{
     hoist_until_peers_resolve,
     tree,
 };
+use pnpm_lockfile::Lockfile;
 use std::path::Path;
 
 /// Upstream reports `DEPENDS` for a node whose hoisted dependency does not

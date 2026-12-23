@@ -23,10 +23,6 @@ use std::{
             Ordering,
         },
     },
-    time::{
-        Duration,
-        Instant,
-    },
 };
 
 use async_trait::async_trait;
@@ -63,45 +59,19 @@ use pnpm_shared_artifact_protocol::{
     ArtifactManifest,
     ArtifactPayload,
     ArtifactSubject,
-    ArtifactVariant,
     BuilderProfile,
     CompatibilityConstraints,
-    MAX_RESOLVE_RESPONSE_SIZE,
-    MAX_VARIANTS_PER_CANDIDATE,
     OwnerScope,
     PackageIdentity,
     PublishArtifactRequest,
     ResolveArtifactsRequest,
-    ResolveArtifactsResponse,
-    ResolvedArtifact,
     SIGNATURE_ALGORITHM,
     SignedArtifactEnvelope,
     WORKSPACE_TASK_ARTIFACT_KIND,
 };
-use pnpr_config::{
-    ArtifactQuota,
-    HostedStoreConfig,
-    normalize_key_prefix,
-};
-use pnpr_error::RegistryError;
 use sha2::{
     Digest as _,
     Sha512,
-};
-use tempfile::TempDir;
-
-use super::{
-    ArtifactUsage,
-    CompilerCacheKey,
-    SharedArtifactStore,
-    artifact_operation_id,
-    is_variant_file,
-    is_write_conflict,
-    owner_key,
-    resolve::{
-        RESOLVE_CONCURRENCY,
-        ResolveBudget,
-    },
 };
 
 fn lookup(owner: &str) -> ResolveArtifactsRequest {

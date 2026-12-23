@@ -8,9 +8,6 @@
 
 use super::{
     Backend,
-    Connection,
-    HashMap,
-    HashSet,
     StoreIndex,
     StoreIndexError,
     files::FilesIndex,
@@ -19,6 +16,11 @@ use super::{
         ends_with_pkg_id,
         pkg_id_key_suffix,
     },
+};
+use rusqlite::Connection;
+use std::collections::{
+    HashMap,
+    HashSet,
 };
 
 pub(super) const CREATE_ALIAS_TABLE: &str = "

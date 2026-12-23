@@ -104,7 +104,7 @@ pub(crate) async fn install_for_shims<Reporter: self::Reporter>(
 ) -> miette::Result<InstalledToolchain> {
     let state_dir = super::settings::trusted_shim_settings().state_dir;
     let config = trusted_rust_config(&state_dir)?;
-    let client = crate::State::new_http_client(&config).map_err(miette::Report::new)?;
+    let client = crate::state::State::new_http_client(&config).map_err(miette::Report::new)?;
     install_toolchain::<Reporter>(&config, &client, request).await.map_err(miette::Report::new)
 }
 
@@ -333,7 +333,7 @@ fn prepare_toolchain(
         return Ok(toolchain);
     }
     crate::block_on_runtime("pacquet-global-shim-rust", async move {
-        let client = crate::State::new_http_client(&config).map_err(miette::Report::new)?;
+        let client = crate::state::State::new_http_client(&config).map_err(miette::Report::new)?;
         install_toolchain::<StderrReporter>(&config, &client, request).await
             .map_err(miette::Report::new)
     })
@@ -392,7 +392,7 @@ fn trusted_rust_config(state_dir: &Path) -> miette::Result<Config> {
     if state_dir.as_os_str().is_empty() {
         return Err(miette::miette!("the pnpm state directory could not be resolved"));
     }
-    super::trusted_runtime_config(&state_dir.join(RUST_ENVS_DIR_NAME))
+    super::runtime_env::trusted_runtime_config(&state_dir.join(RUST_ENVS_DIR_NAME))
 }
 
 /// Reports what a toolchain install says on stderr, where it does not mix

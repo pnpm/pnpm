@@ -1,24 +1,31 @@
 use super::{
-    Arc,
-    FetchAttestationOptions,
-    FetchFullMetadataCachedOptions,
     NpmResolutionVerifier,
-    OnceCell,
-    Package,
-    Pipe,
-    PkgName,
-    PublishedAtTimeMap,
-    TrustHistoryProjection,
-    fetch_attestation_published_at,
-    fetch_full_metadata_cached,
-    fetch_full_metadata_projected,
-    load_local_meta_time,
-    package_key,
-    project_abbreviated_meta,
-    project_trust_meta,
-    redact_url_credentials,
+    metadata_projection::{
+        load_local_meta_time,
+        project_abbreviated_meta,
+        project_publish_times,
+        project_trust_meta,
+    },
     render_fetch_metadata_error,
 };
+use crate::{
+    FetchAttestationOptions,
+    FetchFullMetadataCachedOptions,
+    fetch_attestation_published_at,
+    fetch_full_metadata_cached,
+    fetch_full_metadata_cached::fetch_full_metadata_projected,
+    lookup_context::{
+        FullMetaTime,
+        PublishedAtTimeMap,
+        TrustHistoryProjection,
+        package_key,
+    },
+};
+use pnpm_lockfile::PkgName;
+use pnpm_network::redact_url_credentials;
+use pnpm_registry::Package;
+use std::sync::Arc;
+use tokio::sync::OnceCell;
 
 #[derive(Clone, Copy)]
 pub(super) enum MetadataCacheMode {
@@ -242,7 +249,7 @@ impl NpmResolutionVerifier {
         &self,
         registry: &str,
         name: &PkgName,
-    ) -> Result<Option<Arc<PublishedAtTimeMap>>, String> {
+    ) -> Result<Arc<FullMetaTime>, String> {
         let key = package_key(registry, &name.to_string());
         let cell = {
             let mut cache = self.lookup_context.full_meta.lock().await;
@@ -254,18 +261,13 @@ impl NpmResolutionVerifier {
         };
         cell.get_or_init(|| async {
             let pkg = self.metadata.fetch_full_meta(registry, name).await?;
-            let time_map = pkg.time
-                .as_ref()
-                .map(|raw| {
-                    raw.iter()
-                        .filter_map(|(version, value)| {
-                            let timestamp = value.as_str()?;
-                            Some((version.clone(), timestamp.to_string()))
-                        })
-                        .collect::<PublishedAtTimeMap>()
-                        .pipe(Arc::new)
-                });
-            Ok(time_map)
+            let undated_versions = pkg.versions
+                .keys()
+                .filter(|version| pkg.is_undated(version))
+                .cloned()
+                .collect();
+            let time = pkg.time.as_deref().map(project_publish_times);
+            Ok(Arc::new(FullMetaTime { time, undated_versions }))
         })
         .await
         .clone()

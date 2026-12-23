@@ -7,23 +7,20 @@
 
 use super::{
     StageArgs,
-    StageContext,
     StageError,
     StageRegistryError,
-    fetch_stage_items,
-    fetch_stage_tarball,
     global_info,
     global_warn,
     is_uuid,
-    stage_endpoint_url,
-    stage_json_request,
-    stage_request_in_session,
-    summarize_tarball::read_tarball_manifest,
+    registry::{
+        StageContext,
+        fetch_stage_items,
+        stage_endpoint_url,
+        stage_json_request,
+        stage_request_in_session,
+    },
 };
-use crate::cli_args::{
-    recursive::sequence_graph,
-    sanitize::sanitize_inline,
-};
+use crate::cli_args::sanitize::sanitize_inline;
 #[cfg(target_family = "wasm")]
 use crate::dialoguer_wasm::MultiSelect;
 use derive_more::{
@@ -36,7 +33,6 @@ use miette::{
     Diagnostic,
     IntoDiagnostic,
 };
-use node_semver::Version;
 use ordering::{
     read_stage_approval_order,
     sort_items_for_approval,
@@ -49,29 +45,10 @@ use pnpm_network_web_auth::{
     StdinIsTty,
     StdoutIsTty,
 };
-use pnpm_package_manager::GraphPkg;
-use pnpm_package_manifest::PackageManifest;
 use pnpm_package_name::is_valid_old_npm_package_name;
 use pnpm_reporter::Reporter;
-use pnpm_resolving_resolver_base::{
-    ANY_VERSION_RANGE,
-    is_any_version_range,
-    is_valid_semver_range,
-};
-use pnpm_workspace::Project;
-use pnpm_workspace_projects_graph::{
-    CreateProjectsGraphOptions,
-    ProjectGraph,
-    create_projects_graph,
-};
 use serde_json::Value;
-use std::{
-    collections::{
-        HashMap,
-        HashSet,
-    },
-    path::PathBuf,
-};
+use std::collections::HashSet;
 
 /// `pnpm stage approve` with no `<stage-id>` outside an interactive
 /// terminal, where the staged versions cannot be chosen.

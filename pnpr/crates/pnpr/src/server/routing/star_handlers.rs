@@ -2,31 +2,37 @@ use super::{
     AppState,
     AuthedCaller,
     CanonicalPackageName,
-    Deserialize,
-    Ecosystem,
-    Path,
-    Response,
-    State,
     TargetRegistry,
     private_no_cache,
     resolve_write_target,
 };
 use crate::server::{
-    HostedGate,
-    RegistrySource,
     ecosystem::addressed_registry,
-    hosted_gate,
+    package_reads::{
+        HostedGate,
+        RegistrySource,
+        hosted_gate,
+        resolve_registry_source,
+    },
     publishing::registry_visible_to_caller,
-    resolve_registry_source,
 };
 use axum::{
     Json,
+    extract::{
+        Path,
+        State,
+    },
     http::Method,
-    response::IntoResponse,
+    response::{
+        IntoResponse,
+        Response,
+    },
 };
 use pnpr_error::RegistryError;
 use pnpr_policy::Identity;
+use pnpr_registry::Ecosystem;
 use pnpr_storage::database::StarAction;
+use serde::Deserialize;
 
 #[derive(Deserialize)]
 pub(super) struct StarPackage {

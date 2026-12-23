@@ -1,18 +1,22 @@
-use super::{
+use super::super::{
     Config,
     EnvVar,
     EnvVarOs,
     GetCurrentDir,
     GetHomeDir,
     LinkProbe,
-    OsString,
-    Path,
-    PathBuf,
-    assert_eq,
+};
+use pretty_assertions::assert_eq;
+use std::{
+    ffi::OsString,
     fs,
     io,
-    tempdir,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
+use tempfile::tempdir;
 
 /// `access` reads from the global `config.yaml`, is overridden by the
 /// project's `pnpm-workspace.yaml`, and `PNPM_CONFIG_ACCESS` wins over both.

@@ -1,6 +1,6 @@
 use super::{
+    super::FileMode,
     DirectoryAccess,
-    FileMode,
     create_directory_at,
     create_file_at,
     open_directory_at,

@@ -1,23 +1,26 @@
-use crate::{
-    intents::IntentBumpType,
-    is_valid_lane_name,
-};
-use pnpm_matcher::WildcardMatcher;
-
 use super::{
-    BTreeMap,
-    ChangeIntent,
-    HashMap,
-    HashSet,
     Participant,
     ProjectRefIndex,
     ResolvedEpic,
-    VersioningError,
-    VersioningSettings,
-    bump_release_order,
     is_dir_ref,
-    normalize_project_dir,
-    resolve_config_ref,
+    project_refs::resolve_config_ref,
+    versions::bump_release_order,
+};
+use crate::{
+    error::VersioningError,
+    intents::{
+        ChangeIntent,
+        IntentBumpType,
+    },
+    is_valid_lane_name,
+    ledger::normalize_project_dir,
+    settings::VersioningSettings,
+};
+use pnpm_matcher::WildcardMatcher;
+use std::collections::{
+    BTreeMap,
+    HashMap,
+    HashSet,
 };
 
 pub(super) fn resolve_lanes(

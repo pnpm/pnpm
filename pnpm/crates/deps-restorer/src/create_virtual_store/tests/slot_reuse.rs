@@ -1,7 +1,7 @@
 use super::{
     super::{
-        SlotReplacements,
         cache_keys::SlotReuse,
+        slot_replacements::SlotReplacements,
     },
     metadata_with_integrity,
     name,

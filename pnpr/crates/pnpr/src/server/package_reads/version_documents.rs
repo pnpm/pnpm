@@ -2,30 +2,44 @@
 //! records, `<base>/<name>/<version>+r<revision>`.
 
 use super::{
-    AppState,
-    CanonicalPackageName,
-    Ecosystem,
-    Identity,
-    RegistryError,
+    super::{
+        AppState,
+        ecosystem::{
+            addressed_registry,
+            caller_scoped_record,
+            registry_endpoint,
+        },
+        not_found,
+        osv_filtering::{
+            is_osv_vulnerable_packument_version,
+            resolve_version_or_tag,
+        },
+        tar_registry::{
+            dist_view,
+            tar_integrities_of,
+        },
+        upstream_packuments::{
+            read_source_packument,
+            reload_source_packument_lacking_version,
+        },
+    },
     RegistrySource,
+    hosted_read_namespace,
+    resolve_registry_source,
+};
+use axum::response::{
+    IntoResponse,
     Response,
-    Value,
-    addressed_registry,
-    caller_scoped_record,
-    dist_view,
+};
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
+use pnpr_registry::Ecosystem;
+use pnpr_upstream::{
     extract_upstream_version_manifest,
     extract_version_manifest,
-    hosted_read_namespace,
-    is_osv_vulnerable_packument_version,
-    not_found,
-    read_source_packument,
-    registry_endpoint,
-    reload_source_packument_lacking_version,
-    resolve_registry_source,
-    resolve_version_or_tag,
-    tar_integrities_of,
 };
-use axum::response::IntoResponse;
+use serde_json::Value;
 
 pub(in super::super) async fn serve_version_manifest(
     state: &AppState,
@@ -67,8 +81,13 @@ async fn serve_registry_version_manifest(
             Ok(document) => document,
             Err(response) => return response,
         };
-    if let Err(err) =
-        crate::server::filter_source_packument(state, &resolved_source, &name, &mut packument).await
+    if let Err(err) = crate::server::release_age::filter_source_packument(
+        state,
+        &resolved_source,
+        &name,
+        &mut packument,
+    )
+    .await
     {
         return err.into_response();
     }

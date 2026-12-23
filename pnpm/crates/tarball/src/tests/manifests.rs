@@ -1,25 +1,18 @@
 use super::{
-    Arc,
-    ArchiveStoreProjection,
-    AuthHeaders,
-    CafsFileInfo,
-    ErrorKind,
-    FetchTarballForResolution,
-    HashMap,
-    IngestTarballToStore,
-    MAX_UNTRUSTED_PREALLOC_BYTES,
-    MemCache,
-    PackageFilesIndex,
-    STREAM_ENTRY_BUFFER_MAX,
-    SharedVerifiedFilesCache,
-    SilentReporter,
-    StoreIndex,
-    StoreIndexWriter,
-    TarballError,
-    ThrottledClient,
-    apply_append_manifest,
-    apply_placeholder_manifest,
-    assert_eq,
+    super::{
+        ArchiveStoreProjection,
+        FetchTarballForResolution,
+        MAX_UNTRUSTED_PREALLOC_BYTES,
+        MemCache,
+        download::IngestTarballToStore,
+        error::TarballError,
+        extract::{
+            STREAM_ENTRY_BUFFER_MAX,
+            apply_append_manifest,
+            apply_placeholder_manifest,
+        },
+        local_tarball::read_local_tarball_metadata,
+    },
     checkable,
     extract_tarball_entries,
     fast_fail_client,
@@ -28,14 +21,31 @@ use super::{
     gzip_bytes,
     gzipped_archive,
     gzipped_tar,
-    read_local_tarball_metadata,
     stream_extract_gzipped_tarball,
     tar_with_entries,
     tar_with_raw_entry_name,
-    tempdir,
     tempdir_with_leaked_path,
     test_retry_opts,
 };
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use pnpm_reporter::SilentReporter;
+use pnpm_store_dir::{
+    CafsFileInfo,
+    PackageFilesIndex,
+    SharedVerifiedFilesCache,
+    StoreIndex,
+    StoreIndexWriter,
+};
+use pretty_assertions::assert_eq;
+use std::{
+    collections::HashMap,
+    io::ErrorKind,
+    sync::Arc,
+};
+use tempfile::tempdir;
 
 #[test]
 fn extract_tarball_records_requires_build_from_manifest() {
@@ -159,7 +169,7 @@ fn streaming_extract_rejects_manifest_beyond_prealloc_cap() {
     )
     .expect_err("oversized manifest must be rejected, not buffered");
 
-    assert!(!super::is_transient_error(&err));
+    assert!(!super::super::archive_retry::is_transient_error(&err));
     match err {
         TarballError::ReadTarballEntries(io_err) => {
             assert_eq!(io_err.kind(), ErrorKind::InvalidData);

@@ -1,26 +1,34 @@
 use super::{
-    ABBREVIATED_META_DIR,
+    super::{
+        FetchFullMetadataCachedOptions,
+        fetch_full_metadata_cached,
+    },
     ACCEPT_ABBREVIATED,
-    AuthHeaders,
-    FULL_FILTERED_META_DIR,
-    FULL_META_DIR,
-    FetchFullMetadataCachedOptions,
-    FetchMetadataError,
-    Matcher,
     PACKAGE_BODY,
-    TempDir,
-    ThrottledClient,
     assert_cache_loss_after_304_recovers,
     fast_retry_opts,
-    fetch_full_metadata_cached,
-    get_legacy_pkg_mirror_paths,
-    get_pkg_mirror_path,
-    load_meta,
-    load_meta_headers,
     no_retry_opts,
     remove_raced_mirror,
     write_stale_mirror,
 };
+use crate::{
+    FetchMetadataError,
+    mirror::{
+        ABBREVIATED_META_DIR,
+        FULL_FILTERED_META_DIR,
+        FULL_META_DIR,
+        get_legacy_pkg_mirror_paths,
+        get_pkg_mirror_path,
+        load_meta,
+        load_meta_headers,
+    },
+};
+use mockito::Matcher;
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn cold_cache_writes_mirror_on_200() {

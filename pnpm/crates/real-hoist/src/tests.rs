@@ -1,14 +1,12 @@
 pub(super) mod resolution;
 
 use super::{
-    HoistError,
     HoistOpts,
     HoisterDependencyKind,
     HoisterResult,
     HoisterTree,
     RcByPtr,
     engine,
-    hoist,
     percent_encode_path,
 };
 use indexmap::IndexSet;
@@ -20,19 +18,11 @@ use pnpm_lockfile::{
     PkgName,
     PkgNameVerPeer,
     PkgVerPeer,
-    ProjectSnapshot,
-    ResolvedDependencyMap,
     ResolvedDependencySpec,
-    SnapshotDepRef,
-    SnapshotEntry,
 };
-use pretty_assertions::assert_eq;
 use std::{
     cell::RefCell,
-    collections::{
-        BTreeSet,
-        HashMap,
-    },
+    collections::HashMap,
     rc::Rc,
 };
 

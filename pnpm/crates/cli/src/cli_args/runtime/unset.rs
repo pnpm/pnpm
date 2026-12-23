@@ -3,7 +3,6 @@ use super::{
     RuntimeUnsetRequest,
 };
 use crate::{
-    State,
     cli_args::{
         env::{
             cleanup_bin_links_for_removed_targets,
@@ -16,6 +15,7 @@ use crate::{
         },
         global_bin_lock::acquire_global_bin_lock,
     },
+    state::State,
 };
 use miette::IntoDiagnostic;
 use pnpm_config::Config;

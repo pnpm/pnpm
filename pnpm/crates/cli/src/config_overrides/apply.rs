@@ -1,20 +1,24 @@
 use super::{
-    Config,
     ConfigOverrides,
+    tokens::{
+        setting_value,
+        verify_deps_env_is_set,
+    },
+};
+use pnpm_config::{
+    Config,
     EnvVar,
     GLOBAL_LAYOUT_VERSION,
     GetCurrentDir,
     GetHomeDir,
     LinkProbe,
-    Path,
-    StoreDir,
+    NodePackageMapMode,
     default_state_dir,
-    lexical_normalize,
     resolve_child_concurrency,
-    setting_value,
-    verify_deps_env_is_set,
 };
-use pnpm_config::NodePackageMapMode;
+use pnpm_fs::lexical_normalize;
+use pnpm_store_dir::StoreDir;
+use std::path::Path;
 
 pub(crate) fn apply_store_dir_override<Sys>(
     config: &mut Config,

@@ -1,20 +1,15 @@
 use super::{
-    Config,
-    EnvVar,
-    EnvVarOs,
-    GetCurrentDir,
-    GetHomeDir,
+    super::{
+        Config,
+        EnvVar,
+        EnvVarOs,
+        GetCurrentDir,
+        GetHomeDir,
+        LinkProbe,
+    },
     HostNoHome,
-    LinkProbe,
-    OsString,
-    Path,
-    PathBuf,
-    assert_eq,
     capture_warnings,
-    fs,
-    io,
     load_with_project_and_user,
-    tempdir,
     write_file,
 };
 use crate::{
@@ -22,6 +17,17 @@ use crate::{
     auth_sources::npmrc_source,
     npmrc_auth::NpmrcAuth,
 };
+use pretty_assertions::assert_eq;
+use std::{
+    ffi::OsString,
+    fs,
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
+use tempfile::tempdir;
 
 /// The rescope warning names the file it read and every key it pinned,
 /// so a user can find and migrate the offending line.

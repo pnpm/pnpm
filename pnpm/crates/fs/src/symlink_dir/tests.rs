@@ -10,10 +10,10 @@ use super::symlink_dir;
 use super::to_native_separators;
 use super::{
     ForceSymlinkOutcome,
-    TriedOnce,
     force_absolute_symlink_dir,
     force_symlink_dir,
     read_symlink_dir,
+    replace::TriedOnce,
 };
 #[cfg(windows)]
 use super::{
@@ -127,7 +127,7 @@ fn force_symlink_reuses_an_up_to_date_link_without_a_create_attempt() {
     fs::create_dir_all(&target).expect("create target dir");
     force_symlink_dir(&target, &link).expect("create the link");
 
-    let outcome = super::force_symlink(&target, &link, refuse_to_create)
+    let outcome = super::reuse::force_symlink(&target, &link, refuse_to_create)
         .expect("an up-to-date link is reused without a create");
 
     assert_eq!(outcome, ForceSymlinkOutcome { reused: true, warning: None });

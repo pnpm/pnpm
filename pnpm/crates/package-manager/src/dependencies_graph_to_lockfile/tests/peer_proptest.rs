@@ -23,7 +23,6 @@ use model::{
     Settings,
     StubResolver,
     Workspace,
-    lockfile_of,
     lockfile_with_settings,
     move_dependency,
     outcome_of,

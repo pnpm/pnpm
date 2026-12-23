@@ -1,21 +1,25 @@
 use super::{
     CargoResolveOptions,
-    Deserialize,
-    NdjsonLimits,
     PnprClient,
     PnprClientError,
     PypiResolveOptions,
-    RenderedViolation,
-    VerifyError,
     VerifyLockfileOptions,
     lockfile_format::{
         CARGO_LOCK,
         PYLOCK,
         expect_sole_lockfile_format,
     },
-    read_ndjson_frames,
+    resolve::{
+        NdjsonLimits,
+        read_ndjson_frames,
+    },
     response_body_bounded,
 };
+use pnpm_lockfile_verification::{
+    RenderedViolation,
+    VerifyError,
+};
+use serde::Deserialize;
 
 fn parse_pypi_frame(line: &[u8]) -> Result<PypiFrame, PnprClientError> {
     serde_json::from_slice(line).map_err(|err| err.to_string()).map_err(PnprClientError::Protocol)
@@ -234,7 +238,7 @@ impl PnprClient {
     ) -> Result<Vec<u8>, PnprClientError> {
         let post = self.resolution_post("-/pnpr/v0/resolve", authorization).await?.json(request);
         let response = post.send().await?;
-        let response = super::check_status(response, "/-/pnpr/v0/resolve").await?;
+        let response = super::error::check_status(response, "/-/pnpr/v0/resolve").await?;
         let body = response_body_bounded(response, MAX_TERMINAL_RESPONSE_SIZE).await?;
         find_terminal_frame(&body)
     }
@@ -268,7 +272,7 @@ impl PnprClient {
             .await?
             .json(&request);
         let response = post.send().await?;
-        super::check_status(response, "/-/pnpr/v0/verify-lockfile").await
+        super::error::check_status(response, "/-/pnpr/v0/verify-lockfile").await
     }
 }
 

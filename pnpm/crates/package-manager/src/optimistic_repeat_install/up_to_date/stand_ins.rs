@@ -3,24 +3,30 @@
 //! records, before discovery reads any project manifest.
 
 use super::{
-    Config,
     CoveredProjects,
     FastPathContext,
     FastPathProjects,
-    PackageManifest,
-    Path,
-    PathBuf,
     UpToDateFastPathCheck,
-    WorkspaceState,
-    build_project_manifests_list,
     check_fast_path_repeat_install,
 };
-use crate::install_state::validation::{
-    ManifestStandIns,
-    manifest_stand_ins,
+use crate::{
+    install::build_project_manifests_list,
+    install_state::validation::{
+        ManifestStandIns,
+        manifest_stand_ins,
+    },
 };
+use pnpm_config::Config;
+use pnpm_package_manifest::PackageManifest;
 use pnpm_workspace::ProjectManifestPaths;
-use std::collections::HashMap;
+use pnpm_workspace_state::WorkspaceState;
+use std::{
+    collections::HashMap,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// What the check on the stand-ins decided.
 pub(super) enum RecordsCheck {

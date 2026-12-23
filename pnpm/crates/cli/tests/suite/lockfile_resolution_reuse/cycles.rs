@@ -1,13 +1,17 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    bump_mtime,
     dead_registry_url,
-    fs,
     pnpm_at,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::{
+    bin::{
+        AddMockedRegistry,
+        CommandTempCwd,
+    },
+    fs::bump_mtime,
+};
+use std::fs;
 
 /// A dependency cycle in the lockfile (`circular-deps-1-of-2` and
 /// `circular-deps-2-of-2` depend on each other) is reused like any other

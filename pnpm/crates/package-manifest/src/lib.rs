@@ -104,22 +104,12 @@ pub use truthiness::is_truthy;
 
 use std::{
     fmt,
-    fs,
-    io::{
-        self,
-        Write,
-    },
     path::{
         Path,
         PathBuf,
     },
 };
 
-use blank_lines::BlankLines;
-use node_semver::{
-    Range,
-    Version,
-};
 use serde::{
     Deserialize,
     Serialize,

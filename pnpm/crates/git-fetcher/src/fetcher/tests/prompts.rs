@@ -1,4 +1,4 @@
-use super::exec_git_with;
+use super::super::exec_git_with;
 use std::{
     collections::BTreeMap,
     env,

@@ -27,6 +27,49 @@
 
 pub(in crate::resolver) mod solve;
 
+use super::{
+    Resolver,
+    json_error,
+    limits::{
+        AdmittedResolve,
+        CancelToken,
+        ResolvePermit,
+        request_timeout_response,
+    },
+    package_route::PackageRoute,
+    protocol::CargoResolveRequest,
+    request_validation::{
+        forbidden_off_allowlist,
+        parse_request,
+    },
+};
+use crate::server::StripedLocks;
+use axum::{
+    http::StatusCode,
+    response::Response,
+};
+use futures_util::{
+    StreamExt,
+    TryStreamExt,
+    stream,
+};
+use locked_entry::LockedEntry;
+use pnpm_network::{
+    AuthHeaders,
+    MetadataCacheScope,
+    RetryOpts,
+    ThrottledClient,
+};
+use pnpr_policy::Identity;
+use pnpr_route::{
+    Footprint,
+    url_has_inline_credentials,
+};
+use solve::{
+    solve_cargo as run_solve_cargo,
+    spawn_init_discovery,
+    spawn_step_discovery,
+};
 use std::{
     collections::BTreeMap,
     path::{
@@ -45,51 +88,6 @@ use std::{
         Duration,
         SystemTime,
     },
-};
-
-use axum::{
-    http::StatusCode,
-    response::Response,
-};
-use futures_util::{
-    StreamExt,
-    TryStreamExt,
-    stream,
-};
-use pnpm_network::{
-    AuthHeaders,
-    MetadataCacheScope,
-    RetryOpts,
-    ThrottledClient,
-};
-
-use pnpr_policy::Identity;
-use pnpr_route::{
-    Footprint,
-    url_has_inline_credentials,
-};
-
-use crate::server::StripedLocks;
-use locked_entry::LockedEntry;
-use solve::{
-    solve_cargo as run_solve_cargo,
-    spawn_init_discovery,
-    spawn_step_discovery,
-};
-
-use super::{
-    Resolver,
-    json_error,
-    limits::{
-        AdmittedResolve,
-        CancelToken,
-        ResolvePermit,
-        request_timeout_response,
-    },
-    package_route::PackageRoute,
-    parse_request,
-    protocol::CargoResolveRequest,
-    request_validation::forbidden_off_allowlist,
 };
 
 /// How many index files one resolve may fetch. A crate graph reaches a few

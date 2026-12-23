@@ -1,6 +1,6 @@
 use super::{
+    super::StoreIndex,
     Detached,
-    StoreIndex,
 };
 use crate::{
     StoreDir,

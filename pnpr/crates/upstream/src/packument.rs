@@ -7,18 +7,18 @@ pub use routes::{
 
 mod routes;
 
-use super::{
-    CanonicalPackageName,
-    Integrity,
+use pnpm_checkable_integrity::OwnedCheckableIntegrity;
+use pnpm_lockfile::{
     MAX_TARBALL_REVISION,
     TarballRevision,
-    Value,
     has_complete_sha512_digest,
     is_revision_registry_tarball_url,
     revision_registry_tarball_url,
 };
-use pnpm_checkable_integrity::OwnedCheckableIntegrity;
+use pnpr_package_name::CanonicalPackageName;
 use routes::is_addressable_version;
+use serde_json::Value;
+use ssri::Integrity;
 
 /// Rewrite every `dist.tarball` in `value` to a URL served by *this*
 /// registry instead of whatever URL the source put there. When the version

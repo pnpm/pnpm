@@ -1,11 +1,11 @@
 use super::{
-    DirectByImporter,
     PeerSuffixes,
     dedupe_peer_dependents,
     deduplicate_dep_paths,
 };
 use crate::{
     PeerDependentsDedupe,
+    dedupe_injected_deps::DirectByImporter,
     dependencies_graph::{
         DependenciesGraph,
         DependenciesGraphNode,

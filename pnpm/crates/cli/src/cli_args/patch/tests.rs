@@ -1,12 +1,11 @@
 use super::{
     DialoguerPatchPrompt,
-    PatchCandidate,
-    PatchCandidateSet,
     PatchError,
     PatchPrompt,
-    PatchTarget,
-    reject_non_empty_custom_edit_dir,
-    reject_non_empty_edit_dir,
+    paths::{
+        reject_non_empty_custom_edit_dir,
+        reject_non_empty_edit_dir,
+    },
     render_success,
     select_patch_target,
     select_patch_target_with_prompt,
@@ -18,6 +17,11 @@ use crate::cli_args::patch::paths::{
     find_existing_patch_file,
 };
 use indexmap::IndexMap;
+use pnpm_package_manager::{
+    PatchCandidate,
+    PatchCandidateSet,
+    PatchTarget,
+};
 use std::{
     io::IsTerminal,
     path::Path,

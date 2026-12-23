@@ -11,10 +11,7 @@ use crate::{
     resolve_peers::{
         HoistMissingScope,
         ResolvePeersOptions,
-        cache::{
-            PeerProviderChildren,
-            PeersCacheItem,
-        },
+        cache::PeerProviderChildren,
         context::{
             ChainSuffixMemo,
             CurrentProviderSource,
@@ -161,7 +158,7 @@ impl PeerHoistDiscovery {
 /// the engine's view on the incompatible exceptions), so a subtree
 /// verdict recorded under one importer's walk short-circuits every
 /// compatible revisit. [`Walker::find_hit`] re-validates each
-/// [`PeersCacheItem`] against the current parent context, and a hoisted
+/// [`PeersCacheItem`](crate::resolve_peers::cache::PeersCacheItem) against the current parent context, and a hoisted
 /// provider that newly satisfies a cached missing peer rejects the
 /// stale item. This is the same sharing
 /// [`resolve_peers_workspace`](fn@super::resolve_peers_workspace)

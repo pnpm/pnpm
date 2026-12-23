@@ -1,55 +1,51 @@
 pub(super) use candidates::current_versions_from_importer;
 
-use super::{
-    Arc,
-    CatalogAnchor,
-    CatalogResolutionResult,
-    CatalogWantedDependency,
-    Catalogs,
-    Config,
-    Cow,
-    DefaultResolver,
-    DependencyGroup,
-    HashMap,
-    LatestQuery,
-    Lockfile,
-    Matcher,
-    PackageManifest,
-    PickPolicy,
-    ResolveOptions,
-    ResolverWantedDependency,
-    ThrottledClient,
-    Version,
-    VersionsOverrider,
-    configured_catalogs,
-    create_configured_registry_resolver,
-    create_matcher,
-    github_actions,
-    parse_catalog_protocol as dereference_catalog_protocol,
-    parse_overrides_iter,
-    project_dir,
-    resolve_from_catalog,
-};
+use super::workspace::project_dir;
 use crate::cli_args::{
+    catalogs::configured_catalogs,
     ecosystem_deps::{
         EcosystemFilterKind,
         collect_ecosystem_outdated,
         ecosystem_project_name,
         patterns_for_ecosystem,
     },
-    engine_deps::{
-        DeclaredEngineDep,
-        declared_engine_deps,
-        min_version_of_spec,
-    },
+    engine_deps::declared_engine_deps,
 };
 use candidates::{
     collect_importer_candidates,
     importer_outdated,
 };
-use pnpm_config::TrustPolicy;
+use node_semver::Version;
+use pnpm_catalogs_types::Catalogs;
+use pnpm_config::{
+    Config,
+    TrustPolicy,
+};
+use pnpm_config_parse_overrides::parse_overrides_iter;
+use pnpm_github_actions as github_actions;
+use pnpm_lockfile::Lockfile;
+use pnpm_matcher::{
+    Matcher,
+    create_matcher,
+};
+use pnpm_network::ThrottledClient;
+use pnpm_package_manager::{
+    PickPolicy,
+    VersionsOverrider,
+    create_configured_registry_resolver,
+};
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
+use pnpm_resolving_default_resolver::DefaultResolver;
 use pnpm_resolving_npm_resolver::TrustEvidence;
-use std::collections::HashSet;
+use pnpm_resolving_resolver_base::ResolveOptions;
+use std::{
+    borrow::Cow,
+    collections::HashSet,
+    sync::Arc,
+};
 
 mod candidates;
 mod crate_requirement;

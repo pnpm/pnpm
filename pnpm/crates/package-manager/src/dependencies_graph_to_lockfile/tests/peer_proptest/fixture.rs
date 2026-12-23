@@ -16,9 +16,11 @@ use serde_json::{
 
 use super::{
     Reuse,
-    Settings,
-    Workspace,
     model,
+    model::{
+        Settings,
+        Workspace,
+    },
 };
 
 pub(super) struct Fixture {

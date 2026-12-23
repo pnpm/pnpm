@@ -17,7 +17,7 @@ pub(crate) use pnpm_cmd_shim::{
 
 use super::{
     dispatch_target,
-    trusted_shim_settings,
+    settings::trusted_shim_settings,
 };
 use crate::cli_args::global_bin_lock::try_acquire_global_bin_lock;
 use miette::{

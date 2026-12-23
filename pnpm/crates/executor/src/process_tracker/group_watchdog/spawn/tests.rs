@@ -1,9 +1,11 @@
 use super::{
-    super::WatchdogProcess,
-    Command,
-    GroupWatchdog,
+    super::{
+        GroupWatchdog,
+        WatchdogProcess,
+    },
     registered,
 };
+use crate::process::Command;
 use std::{
     io::Read,
     process::Stdio,

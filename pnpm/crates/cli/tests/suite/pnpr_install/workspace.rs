@@ -1,8 +1,4 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    Lockfile,
     MISSING_PEERS_PARENT,
     WORKSPACE_HELLO,
     WORKSPACE_PARENT,
@@ -10,7 +6,6 @@ use super::{
     assert_standard_workspace_pnpr_from,
     configure_pnpr_auth,
     configure_workspace,
-    fs,
     is_preserved_key,
     mock_filtered_repair_response,
     pnpm_at,
@@ -34,7 +29,16 @@ use crate::_utils::{
     set_minimum_release_age,
 };
 use assert_cmd::assert::OutputAssertExt;
-use std::fmt::Write as _;
+use command_extra::CommandExtra;
+use pnpm_lockfile::Lockfile;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::{
+    fmt::Write as _,
+    fs,
+};
 
 /// The workspace the server reconstructs from a resolve request has no
 /// catalog sections of its own, so an unsent catalog leaves every

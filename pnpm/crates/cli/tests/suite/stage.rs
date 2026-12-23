@@ -24,10 +24,6 @@ use std::{
         PathBuf,
     },
     process::Command,
-    sync::{
-        Arc,
-        Mutex,
-    },
 };
 
 const STAGE_ID: &str = "1de6f3db-2ed9-4d72-b3dd-8f0e2b474a2f";

@@ -1,25 +1,11 @@
 use super::{
-    Arc,
-    ArtifactCandidate,
-    ArtifactQuota,
-    ArtifactSubject,
-    ArtifactUsage,
-    AtomicUsize,
+    super::{
+        ArtifactUsage,
+        SharedArtifactStore,
+        artifact_identity::is_variant_file,
+    },
     FailArtifactWrites,
     FailOnly,
-    HostedStoreConfig,
-    InMemory,
-    MAX_VARIANTS_PER_CANDIDATE,
-    ObjectPath,
-    ObjectStore,
-    ObjectStoreExt,
-    Ordering,
-    OwnerScope,
-    RegistryError,
-    ResolveArtifactsRequest,
-    SharedArtifactStore,
-    TempDir,
-    is_variant_file,
     lookup,
     publication,
     publication_for_platform,
@@ -28,6 +14,32 @@ use super::{
     workspace_task_publication,
 };
 use futures_util::StreamExt as _;
+use object_store::{
+    ObjectStore,
+    ObjectStoreExt,
+    memory::InMemory,
+    path::Path as ObjectPath,
+};
+use pnpm_shared_artifact_protocol::{
+    ArtifactCandidate,
+    ArtifactSubject,
+    MAX_VARIANTS_PER_CANDIDATE,
+    OwnerScope,
+    ResolveArtifactsRequest,
+};
+use pnpr_config::{
+    ArtifactQuota,
+    HostedStoreConfig,
+};
+use pnpr_error::RegistryError;
+use std::sync::{
+    Arc,
+    atomic::{
+        AtomicUsize,
+        Ordering,
+    },
+};
+use tempfile::TempDir;
 
 #[test]
 fn variant_files_have_canonical_envelope_digest_names() {
@@ -191,8 +203,8 @@ async fn a_legacy_artifact_claims_its_slot_whatever_its_order_or_position() {
         let store = SharedArtifactStore::new(&HostedStoreConfig::Fs, storage.path()).unwrap();
         let legacy = publication_tagged("ci/legacy", &tags);
         let (payload, _) = legacy.envelope.decode_payload().unwrap();
-        let owner = super::super::owner_key("acme", &payload.owner).unwrap();
-        let entry = super::super::entry_digest(&legacy.key, &payload.subject);
+        let owner = super::super::artifact_identity::owner_key("acme", &payload.owner).unwrap();
+        let entry = super::super::artifact_identity::entry_digest(&legacy.key, &payload.subject);
         // Named to sort before the matching one, and more of them than a
         // lookup would scan.
         let filler_count = if buried { MAX_VARIANTS_PER_CANDIDATE + 2 } else { 0 };
@@ -238,8 +250,8 @@ async fn an_artifact_stored_under_the_older_name_still_claims_its_slot() {
     let first = publication("ci/first");
     let envelope_bytes = serde_json::to_vec(&first.envelope).unwrap();
     let (payload, _) = first.envelope.decode_payload().unwrap();
-    let owner = super::super::owner_key("acme", &payload.owner).unwrap();
-    let entry = super::super::entry_digest(&first.key, &payload.subject);
+    let owner = super::super::artifact_identity::owner_key("acme", &payload.owner).unwrap();
+    let entry = super::super::artifact_identity::entry_digest(&first.key, &payload.subject);
     let envelope_digest = first.envelope.digest().unwrap();
     store
         .create_object(&format!("{owner}/entries/{entry}/{envelope_digest}.json"), envelope_bytes)
@@ -263,9 +275,9 @@ async fn an_artifact_stored_under_the_older_name_still_claims_its_slot() {
 async fn losing_a_race_for_a_slot_is_not_reported_as_idempotent() {
     let winner = publication("ci/winner");
     let (payload, _) = winner.envelope.decode_payload().unwrap();
-    let owner = super::super::owner_key("acme", &payload.owner).unwrap();
-    let entry = super::super::entry_digest(&winner.key, &payload.subject);
-    let slot = super::super::compatibility_slot(&payload.compatibility);
+    let owner = super::super::artifact_identity::owner_key("acme", &payload.owner).unwrap();
+    let entry = super::super::artifact_identity::entry_digest(&winner.key, &payload.subject);
+    let slot = super::super::artifact_identity::compatibility_slot(&payload.compatibility);
 
     // The loser passes the pre-check, then finds the slot taken at create time.
     let racing: Arc<dyn ObjectStore> = Arc::new(FailArtifactWrites {
@@ -314,9 +326,9 @@ async fn a_backfill_that_did_not_finish_runs_again() {
     let store = SharedArtifactStore::new(&HostedStoreConfig::Fs, storage.path()).unwrap();
     let stored = publication_tagged("ci/stored", &["pnpm:v1:linux-x64-node22-glibc2.17"]);
     let (payload, _) = stored.envelope.decode_payload().unwrap();
-    let owner = super::super::owner_key("acme", &payload.owner).unwrap();
-    let entry = super::super::entry_digest(&stored.key, &payload.subject);
-    let slot = super::super::compatibility_slot(&payload.compatibility);
+    let owner = super::super::artifact_identity::owner_key("acme", &payload.owner).unwrap();
+    let entry = super::super::artifact_identity::entry_digest(&stored.key, &payload.subject);
+    let slot = super::super::artifact_identity::compatibility_slot(&payload.compatibility);
     store
         .create_object(
             &format!("{owner}/entries/{entry}/{slot}.json"),
@@ -420,12 +432,12 @@ async fn a_backfill_writes_each_marker_once_however_many_variants_reach_it() {
     let floors = ["pnpm:v1:linux-x64-node22-glibc2.17", "pnpm:v1:linux-x64-node22-glibc2.31"];
     let stored = publication_tagged("ci/stored", &floors[..1]);
     let (payload, _) = stored.envelope.decode_payload().unwrap();
-    let owner = super::super::owner_key("acme", &payload.owner).unwrap();
-    let entry = super::super::entry_digest(&stored.key, &payload.subject);
+    let owner = super::super::artifact_identity::owner_key("acme", &payload.owner).unwrap();
+    let entry = super::super::artifact_identity::entry_digest(&stored.key, &payload.subject);
     for floor in floors {
         let legacy = publication_tagged("ci/stored", &[floor]);
         let (payload, _) = legacy.envelope.decode_payload().unwrap();
-        let slot = super::super::compatibility_slot(&payload.compatibility);
+        let slot = super::super::artifact_identity::compatibility_slot(&payload.compatibility);
         store
             .create_object(
                 &format!("{owner}/entries/{entry}/{slot}.json"),
@@ -454,9 +466,9 @@ async fn a_backfill_writes_each_marker_once_however_many_variants_reach_it() {
 async fn a_marker_written_by_a_failing_write_stays_charged() {
     let stored = publication_tagged("ci/stored", &["pnpm:v1:linux-arm64-node22-glibc2.17"]);
     let (payload, _) = stored.envelope.decode_payload().unwrap();
-    let owner = super::super::owner_key("acme", &payload.owner).unwrap();
-    let entry = super::super::entry_digest(&stored.key, &payload.subject);
-    let slot = super::super::compatibility_slot(&payload.compatibility);
+    let owner = super::super::artifact_identity::owner_key("acme", &payload.owner).unwrap();
+    let entry = super::super::artifact_identity::entry_digest(&stored.key, &payload.subject);
+    let slot = super::super::artifact_identity::compatibility_slot(&payload.compatibility);
     let marker = format!("{owner}/entries/{entry}/scopes/linux-arm64-node22");
     let backend: Arc<dyn ObjectStore> = Arc::new(FailArtifactWrites {
         inner: InMemory::new(),
@@ -521,9 +533,9 @@ async fn a_marker_written_by_a_failing_write_stays_charged() {
 async fn a_backfill_that_cannot_write_a_marker_gives_its_charge_back() {
     let stored = publication_tagged("ci/stored", &["pnpm:v1:linux-arm64-node22-glibc2.17"]);
     let (payload, _) = stored.envelope.decode_payload().unwrap();
-    let owner = super::super::owner_key("acme", &payload.owner).unwrap();
-    let entry = super::super::entry_digest(&stored.key, &payload.subject);
-    let slot = super::super::compatibility_slot(&payload.compatibility);
+    let owner = super::super::artifact_identity::owner_key("acme", &payload.owner).unwrap();
+    let entry = super::super::artifact_identity::entry_digest(&stored.key, &payload.subject);
+    let slot = super::super::artifact_identity::compatibility_slot(&payload.compatibility);
     let marker = format!("{owner}/entries/{entry}/scopes/linux-arm64-node22");
     let backend: Arc<dyn ObjectStore> = Arc::new(FailArtifactWrites {
         inner: InMemory::new(),
@@ -586,9 +598,9 @@ async fn an_owner_with_no_room_cannot_have_markers_written_for_them() {
     let store = SharedArtifactStore::new(&HostedStoreConfig::Fs, storage.path()).unwrap();
     let stored = publication_tagged("ci/stored", &["pnpm:v1:linux-arm64-node22-glibc2.17"]);
     let (payload, _) = stored.envelope.decode_payload().unwrap();
-    let owner = super::super::owner_key("acme", &payload.owner).unwrap();
-    let entry = super::super::entry_digest(&stored.key, &payload.subject);
-    let slot = super::super::compatibility_slot(&payload.compatibility);
+    let owner = super::super::artifact_identity::owner_key("acme", &payload.owner).unwrap();
+    let entry = super::super::artifact_identity::entry_digest(&stored.key, &payload.subject);
+    let slot = super::super::artifact_identity::compatibility_slot(&payload.compatibility);
     store
         .create_object(
             &format!("{owner}/entries/{entry}/{slot}.json"),

@@ -1,9 +1,8 @@
 use super::{
-    CanonicalPackageName,
     Ecosystem,
     RegistryConfigError,
-    fmt,
 };
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_package_pattern::{
     Namespace,
     Scope,
@@ -11,6 +10,7 @@ use pnpr_package_pattern::{
     split_namespace,
     split_scoped_name,
 };
+use std::fmt;
 
 /// A package-name pattern: one member of a concrete registry's declared
 /// namespace.

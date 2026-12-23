@@ -1,14 +1,9 @@
 use super::{
-    Config,
-    DependencyGroup,
-    Matcher,
     OutdatedArgs,
     OutdatedQuery,
-    PackageManifest,
     TargetVersion,
-    create_matcher,
     ignored_dependencies_matcher,
-    project_dir,
+    workspace::project_dir,
 };
 use crate::cli_args::{
     ecosystem_deps::{
@@ -18,6 +13,15 @@ use crate::cli_args::{
         validate_ecosystem_selectors,
     },
     engine_deps::declared_engine_deps,
+};
+use pnpm_config::Config;
+use pnpm_matcher::{
+    Matcher,
+    create_matcher,
+};
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
 };
 
 /// The dependency groups and the name matchers one outdated query walks.

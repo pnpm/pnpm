@@ -42,24 +42,12 @@ use crate::install_state::{
     LocalFileDependencyStatus,
     OptimisticRepeatInstallCheck,
     Scope,
-    catalogs_cache_matches,
     current_pnpmfiles,
     file_mtime,
-    file_mtime_from_metadata,
-    filesystem_now_ms_in_modules,
-    first_setting_drift,
     has_local_file_override,
     has_local_file_package_extension,
     local_file_dependency_status,
-    local_file_deps,
-    lockfile_modified_since,
-    manifest_has_required_peers,
-    manifest_has_runtime_deps,
-    materialized_shape_matches,
     modified_at_or_after,
-    recorded_elsewhere,
-    records_registry_keys_of,
-    records_registry_routes_of,
     settings::ComparedRegistryRoutes,
     validation,
 };
@@ -80,52 +68,21 @@ use freshness::{
 };
 use modules_dirs::{
     SelectedReach,
-    direct_dependency_link_dangling,
     first_project_missing_modules_dir,
     first_selected_project_missing_modules_dir,
     reached_project_dirs,
 };
-use project_structure::project_structure_matches;
-use settle::{
-    current_lockfile_file_has_content,
-    wanted_lockfile_file_has_content,
-};
 
 use std::{
     collections::HashSet,
-    fs,
-    io::{
-        ErrorKind,
-        Read,
-    },
     path::{
         Path,
         PathBuf,
     },
 };
 
-use pnpm_catalogs_resolver::{
-    CatalogAnchor,
-    CatalogResolutionResult,
-    WantedDependency,
-    resolve_from_catalog,
-};
-use pnpm_catalogs_types::Catalogs;
-use pnpm_config::{
-    Config,
-    LinkWorkspacePackages,
-    NodeLinker,
-};
-use pnpm_lockfile::{
-    ImporterDepVersion,
-    Lockfile,
-    ProjectSnapshot,
-};
-use pnpm_modules_yaml::Host;
-use pnpm_package_manifest::{
-    DependencyGroup,
-    PackageManifest,
-};
+use pnpm_config::Config;
+use pnpm_package_manifest::PackageManifest;
 use pnpm_workspace_state::{
     WorkspaceState,
     load_workspace_state,

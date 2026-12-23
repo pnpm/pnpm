@@ -1,25 +1,29 @@
 use super::{
-    BTreeMap,
-    ConfigDepError,
-    ConfigDependency,
-    EnvLockfile,
     FixtureResolver,
-    LockfileResolution,
-    PackageKey,
-    SilentReporter,
-    SpecifierAndResolution,
-    TempDir,
     build_resolver,
     clean_spec,
     harness,
     integrity_of,
     options,
+};
+use crate::{
+    ConfigDepError,
     pnpm_engine_packages,
     resolve_and_install_config_deps,
     resolve_package_manager_integrities,
+    running_version_unpublished,
 };
-use crate::running_version_unpublished;
 use pnpm_config::PNPM_VERSION;
+use pnpm_lockfile::{
+    EnvLockfile,
+    LockfileResolution,
+    PackageKey,
+    SpecifierAndResolution,
+};
+use pnpm_reporter::SilentReporter;
+use pnpm_workspace_state::ConfigDependency;
+use std::collections::BTreeMap;
+use tempfile::TempDir;
 
 /// The entries a forced resync repairs already record the pinned version,
 /// so `--frozen-lockfile` re-resolves them in memory: the caller gets usable

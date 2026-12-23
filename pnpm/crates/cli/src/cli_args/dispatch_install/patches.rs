@@ -1,23 +1,27 @@
-use super::{
-    CommandFuture,
-    Config,
-    Context,
-    EditArgs,
-    InstallArgs,
-    PatchArgs,
-    PatchCommitArgs,
-    PatchRemoveArgs,
-    Path,
-    RunCtx,
-    installed_project_config,
-    keeps_project_lockfiles,
-    run_dedicated_lockfile_workspace_install,
+use super::super::{
+    dispatch::{
+        CommandFuture,
+        RunCtx,
+    },
+    edit::EditArgs,
+    install::InstallArgs,
+    patch::PatchArgs,
+    patch_commit::PatchCommitArgs,
+    patch_remove::PatchRemoveArgs,
+    pipelines::{
+        installed_project_config,
+        keeps_project_lockfiles,
+        run_dedicated_lockfile_workspace_install,
+    },
 };
 use crate::{
-    State,
     cli_args::reporter::CliReporter,
+    state::State,
 };
 use indexmap::IndexMap;
+use miette::Context;
+use pnpm_config::Config;
+use std::path::Path;
 
 #[expect(
     clippy::unnecessary_wraps,

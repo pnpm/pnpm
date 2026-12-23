@@ -1,18 +1,24 @@
 use pretty_assertions::assert_eq;
 
 use super::{
-    AuthHeaders,
-    FULL_META_DIR,
-    FetchFullMetadataCachedOptions,
+    super::{
+        FetchFullMetadataCachedOptions,
+        fetch_full_metadata_cached,
+    },
     PACKAGE_BODY,
-    TempDir,
-    ThrottledClient,
-    fetch_full_metadata_cached,
-    get_pkg_mirror_path,
-    load_meta,
     no_retry_opts,
 };
-use crate::mirror::test_stats;
+use crate::mirror::{
+    FULL_META_DIR,
+    get_pkg_mirror_path,
+    load_meta,
+    test_stats,
+};
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn persist_returns_file_backed_package_matching_load_meta_without_reloading() {

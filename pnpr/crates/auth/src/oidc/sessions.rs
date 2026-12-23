@@ -12,7 +12,6 @@ use serde::{
 
 use super::{
     OidcState,
-    Result,
     SESSION_PREFIX,
     SessionUser,
     handoffs::Handoff,
@@ -24,6 +23,7 @@ use super::{
     },
     web_login::WebLogins,
 };
+use pnpr_error::Result;
 
 /// Browser sign-ins on this process: the sessions pnpr issued, the
 /// handoff codes that carry a session to the web UI, and pending web login

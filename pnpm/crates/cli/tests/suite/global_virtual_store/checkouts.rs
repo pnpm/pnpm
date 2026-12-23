@@ -1,14 +1,14 @@
 use super::{
-    CommandExtra,
-    CommandTempCwd,
-    fs,
     gvs_root,
     pacquet,
     set_gvs_workspace_yaml,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
 use std::{
     collections::BTreeMap,
+    fs,
     path::{
         Path,
         PathBuf,

@@ -1,7 +1,7 @@
 use super::{
     CrateRecord,
     RECORD_FILE,
-    check_bins_free,
+    bins::check_bins_free,
     check_crate_bin_conflicts,
     installed_crate,
     link_path,

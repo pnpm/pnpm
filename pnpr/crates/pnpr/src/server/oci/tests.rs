@@ -93,7 +93,7 @@ fn the_blob_ceiling_bounds_the_whole_upload_not_one_chunk() {
 
 #[test]
 fn a_content_range_is_read_whole_or_not_at_all() {
-    use super::parse_content_range;
+    use super::upload_body::parse_content_range;
 
     assert_eq!(parse_content_range("0-4"), Some((0, 4)));
     assert_eq!(parse_content_range(" 5 - 10 "), Some((5, 10)));

@@ -1,10 +1,8 @@
 //! The settings for build output shared between machines.
 
-use super::{
-    BTreeMap,
-    Deserialize,
-    overlay_some,
-};
+use super::super::overlay_some;
+use serde::Deserialize;
+use std::collections::BTreeMap;
 
 /// Organization-owned dependency build artifacts eligible for this workspace.
 ///

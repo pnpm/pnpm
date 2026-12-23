@@ -1,14 +1,16 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
     configure_pnpr_auth,
-    fs,
     pnpm_at,
     revision_fixture_tarball,
     start_pnpr,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::fs;
 
 #[test]
 fn install_with_pnpr_server_falls_back_locally_for_file_link_and_bare_local_specs() {

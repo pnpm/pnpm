@@ -1,19 +1,19 @@
 //! Writes to a workspace whose `pnpm-workspace.yaml` includes other files.
 
-use super::{
-    TempDir,
-    UpdateWorkspaceManifestOptions,
-    catalogs,
-    fs,
-    update_workspace_manifest,
-};
+use super::catalogs;
 use crate::{
     UpdateWorkspaceManifestError,
+    UpdateWorkspaceManifestOptions,
     set_allow_builds,
     set_overrides,
+    update_workspace_manifest,
     update_workspace_setting,
 };
-use std::path::Path;
+use std::{
+    fs,
+    path::Path,
+};
+use tempfile::TempDir;
 
 const ROOT: &str = "configDependencies:\n  policy: 1.0.0\ninclude:\n  ./catalog.yaml: [catalog]\n  ./legacy.yaml: [catalogs.react18]\n  ./deploy.yaml: [nodeLinker]\n  ./security.yaml: '*'\n  policy: [minimumReleaseAge, minimumReleaseAgeExclude]\n";
 

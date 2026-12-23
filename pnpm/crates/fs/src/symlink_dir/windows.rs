@@ -360,16 +360,17 @@ fn discard_failed_staging(candidate: &Path, error: io::Error) -> io::Error {
 /// into the `AlreadyExists` reuse signal. A transient Windows file lock
 /// on inspection or rename is retried, one [`attempt_commit`] per try.
 fn commit_staged_junction(link: &Path, staging: &Path) -> io::Result<()> {
-    let commit_error = match super::retry_transient_file_locks(|| attempt_commit(link, staging)) {
-        Ok(CommitAttempt::Committed) => return Ok(()),
-        Ok(CommitAttempt::DestinationTaken) => {
-            return Err(reuse_completed_destination(link, staging, ""));
-        }
-        Ok(CommitAttempt::InspectFailed(error)) => {
-            return Err(inspect_failed(link, staging, &error, ""));
-        }
-        Err(error) => error,
-    };
+    let commit_error =
+        match crate::retry::retry_transient_file_locks(|| attempt_commit(link, staging)) {
+            Ok(CommitAttempt::Committed) => return Ok(()),
+            Ok(CommitAttempt::DestinationTaken) => {
+                return Err(reuse_completed_destination(link, staging, ""));
+            }
+            Ok(CommitAttempt::InspectFailed(error)) => {
+                return Err(inspect_failed(link, staging, &error, ""));
+            }
+            Err(error) => error,
+        };
 
     // The commit either lost a cross-process race or genuinely failed;
     // re-inspecting the destination tells those apart.

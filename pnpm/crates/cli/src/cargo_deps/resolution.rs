@@ -1,9 +1,11 @@
 use super::{
     CargoLockfilePolicy,
     build_std,
-    ensure_workspace_directory,
     git,
-    read_workspace_file,
+    workspace_directory::{
+        ensure_workspace_directory,
+        read_workspace_file,
+    },
 };
 use crate::process::Command;
 use miette::{

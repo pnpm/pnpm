@@ -1,17 +1,19 @@
 use super::{
-    HashMap,
     JSR_PACKAGE_BODY,
-    LatestQuery,
-    LockfileResolution,
     PACKAGE_BODY,
-    ResolveOptions,
-    UpdateBehavior,
-    WantedDependency,
-    assert_eq,
     build_resolver,
     build_resolver_with_registries,
 };
-use pnpm_resolving_resolver_base::Resolver;
+use pnpm_lockfile::LockfileResolution;
+use pnpm_resolving_resolver_base::{
+    LatestQuery,
+    ResolveOptions,
+    Resolver,
+    UpdateBehavior,
+    WantedDependency,
+};
+use pretty_assertions::assert_eq;
+use std::collections::HashMap;
 
 #[tokio::test]
 async fn range_specifier_picks_max_in_range() {

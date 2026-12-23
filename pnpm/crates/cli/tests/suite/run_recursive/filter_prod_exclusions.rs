@@ -1,14 +1,16 @@
-use super::{
-    CommandExtra,
-    CommandTempCwd,
-    Path,
-    Value,
-    append_line_script,
-    fs,
-    json,
-    sorted_lines,
-};
+use super::sorted_lines;
+use crate::_utils::append_line_script;
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use serde_json::{
+    Value,
+    json,
+};
+use std::{
+    fs,
+    path::Path,
+};
 
 fn setup_filter_prod_workspace(workspace: &Path) {
     let root_manifest = check_records_package("ws-root", "ran.log");

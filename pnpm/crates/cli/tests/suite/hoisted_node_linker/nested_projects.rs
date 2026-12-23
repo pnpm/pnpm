@@ -1,7 +1,4 @@
 use super::{
-    AddMockedRegistry,
-    CommandTempCwd,
-    fs,
     fs_remove_dir_all,
     pnpm_at,
     read_pkg_version,
@@ -9,7 +6,14 @@ use super::{
 };
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
-use std::path::Path;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::{
+    fs,
+    path::Path,
+};
 
 /// `enclosing` keeps `ms@2.0.0`, because the other projects put `ms@2.1.3`
 /// at the root. `enclosing/nested` depends on `ms@2.1.3`.

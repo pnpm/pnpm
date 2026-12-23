@@ -1,12 +1,14 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    fs,
     pnpm_cmd,
     write_workspace,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::fs;
 
 /// `SOURCE_DATE_EPOCH` replaces the current time in the bookkeeping files a
 /// deploy writes, so two deploys of the same project are byte-identical.

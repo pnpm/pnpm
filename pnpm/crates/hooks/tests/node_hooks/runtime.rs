@@ -1,5 +1,5 @@
-use super::TempDir;
 use pnpm_hooks::PnpmfileHooks as _;
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn test_node_js_hooks_read_package() {

@@ -1,14 +1,16 @@
 use super::{
-    AsyncMutex,
+    Provider,
+    invalid_config,
+    provider_metadata::MetadataCache,
+};
+use pnpr_config::oidc::OidcProvider;
+use pnpr_error::Result;
+use std::collections::{
     HashMap,
     HashSet,
-    MetadataCache,
-    OidcProvider,
-    Provider,
-    Result,
-    Url,
-    invalid_config,
 };
+use tokio::sync::Mutex as AsyncMutex;
+use url::Url;
 
 pub(super) fn validate_provider(config: &OidcProvider) -> Result<()> {
     if config.name.is_empty()

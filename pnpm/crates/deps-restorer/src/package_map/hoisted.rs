@@ -1,18 +1,20 @@
 use super::{
     HoistedPackageMapOptions,
-    LinkBase,
-    LinkReference,
-    LinkTarget,
     PackageMap,
     PackageMapPackage,
-    PhysicalPackageIndex,
     add_external_link_package,
-    add_loose_dependencies,
     add_package,
-    get_node_modules_path,
+    dependencies::{
+        LinkBase,
+        LinkReference,
+        LinkTarget,
+        PhysicalPackageIndex,
+        add_loose_dependencies,
+        get_node_modules_path,
+        resolve_link_target,
+    },
     graph_package_id,
     importer_names,
-    resolve_link_target,
 };
 use crate::LockfileToDepGraphResult;
 use pnpm_config::NodePackageMapType;

@@ -2,7 +2,6 @@ use super::{
     LockedImporter,
     UpdatePlan,
     UpdateScope,
-    create_matcher,
     ignored_resolved_names,
     matches_update_pattern,
     matching::selectors_match_ignored_direct,
@@ -14,6 +13,7 @@ use crate::{
 };
 use pnpm_config::Config;
 use pnpm_lockfile::Lockfile;
+use pnpm_matcher::create_matcher;
 use pnpm_package_manifest::DependencyGroup;
 use pnpm_registry::RangeSpecStyle;
 use std::path::Path;

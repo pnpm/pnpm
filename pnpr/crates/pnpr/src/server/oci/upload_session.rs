@@ -1,38 +1,54 @@
 use super::{
-    Action,
-    BlobUpload,
-    Body,
-    CanonicalPackageName,
-    Digest,
+    super::{
+        authentication::Action,
+        package_reads::{
+            RegistrySource,
+            hosted_read_namespace,
+        },
+    },
     ECOSYSTEM,
-    ErrorCode,
-    Method,
     OciTarget,
     Refusal,
-    RegistryError,
-    RegistrySource,
     Request,
-    Response,
-    StatusCode,
-    Storage,
-    accepted,
-    append_body,
-    created,
     error,
-    hash_upload,
-    header,
-    hosted_read_namespace,
-    method_not_allowed,
-    no_content,
-    parse_content_range,
     query_param,
-    range_not_satisfiable,
-    registry_error,
-    upload_lock_key,
+    response::{
+        accepted,
+        created,
+        method_not_allowed,
+        no_content,
+        range_not_satisfiable,
+        registry_error,
+    },
+    upload_body::{
+        append_body,
+        hash_upload,
+        parse_content_range,
+        upload_lock_key,
+    },
 };
-use crate::server::{
+use crate::server::authentication::{
     AuthorizationDecision,
     authorize_without_owners,
+};
+use axum::{
+    body::Body,
+    http::{
+        Method,
+        StatusCode,
+        header,
+    },
+    response::Response,
+};
+use pnpr_error::RegistryError;
+use pnpr_oci::{
+    Digest,
+    ErrorCode,
+};
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_storage::{
+    Storage,
+    upload::BlobUpload,
 };
 
 impl Request {
@@ -262,7 +278,7 @@ impl Request {
                 if let Some(limit) = self.state.inner.config.http.oci.chunk_max_bytes {
                     response
                         .headers_mut()
-                        .insert("oci-chunk-max-length", super::HeaderValue::from(limit.get()));
+                        .insert("oci-chunk-max-length", axum::http::HeaderValue::from(limit.get()));
                 }
                 response
             }

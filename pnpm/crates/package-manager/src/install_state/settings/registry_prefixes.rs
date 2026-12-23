@@ -1,7 +1,5 @@
-use super::{
-    Config,
-    SettingsComparison,
-};
+use super::SettingsComparison;
+use pnpm_config::Config;
 use std::collections::BTreeMap;
 
 /// The `registryPrefixes` an install that verified the lockfile's keys

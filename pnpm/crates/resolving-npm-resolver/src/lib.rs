@@ -134,6 +134,7 @@ pub use pick_package_from_meta::{
     RegistryPackageSpec,
     RegistryPackageSpecType,
     RegistryRevisionSelector,
+    UndatedVersions,
     filter_pkg_metadata_by_publish_date,
     pick_lowest_version_by_version_range,
     pick_package_from_meta,

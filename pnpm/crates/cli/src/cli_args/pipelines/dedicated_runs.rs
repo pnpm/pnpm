@@ -2,25 +2,15 @@
 //! own lockfiles, each once the workspace projects it depends on are done.
 
 use super::{
-    Arc,
-    Config,
-    Context,
+    super::{
+        install::InstallArgs,
+        recursive::discover_workspace_projects,
+    },
     DedicatedProjectRuns,
     DedicatedProjects,
     DedicatedSync,
-    HashMap,
-    HashSet,
-    IndexMap,
-    InstallArgs,
-    Path,
-    PathBuf,
-    Reporter,
-    State,
-    ThrottledClient,
     ci_validation::PreparedDedicatedProject,
     dedicated_project_name,
-    discover_workspace_projects,
-    injected_source_dirs,
     pipelined_runs::early_starts,
     project_dependencies,
     project_names,
@@ -32,20 +22,40 @@ use crate::{
         AutoExcludeRoot,
         select_recursive_projects,
     },
-    state::DedicatedCaches,
+    state::{
+        DedicatedCaches,
+        State,
+    },
 };
+use indexmap::IndexMap;
+use miette::Context;
+use pnpm_config::Config;
+use pnpm_injected_deps_syncer::injected_source_dirs;
+use pnpm_network::ThrottledClient;
 use pnpm_package_manager::{
     InstallError,
     WorkspaceDependenciesInstalled,
 };
+use pnpm_reporter::Reporter;
 use pnpm_workspace_task_scheduler::{
     ScheduleGraphAsyncOptions,
     TaskCompletion,
     schedule_graph_async,
 };
 use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
     future::Future,
-    sync::Mutex,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::{
+        Arc,
+        Mutex,
+    },
 };
 
 impl DedicatedProjectRuns<'_> {

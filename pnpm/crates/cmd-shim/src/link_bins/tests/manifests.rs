@@ -1,4 +1,9 @@
-use super::{
+use super::super::{
+    LinkBinsError,
+    LinkBinsOptions,
+    link_bins,
+};
+use crate::capabilities::{
     FsCreateDirAll,
     FsEnsureExecutableBits,
     FsReadDir,
@@ -9,17 +14,20 @@ use super::{
     FsWalkFiles,
     FsWrite,
     Host,
-    LinkBinsError,
-    LinkBinsOptions,
-    Path,
-    PathBuf,
-    create_dir_all,
-    empty,
-    json,
-    link_bins,
-    tempdir,
-    write_file,
 };
+use serde_json::json;
+use std::{
+    fs::{
+        create_dir_all,
+        write as write_file,
+    },
+    iter::empty,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
+use tempfile::tempdir;
 
 #[test]
 fn link_bins_propagates_parse_manifest_error() {

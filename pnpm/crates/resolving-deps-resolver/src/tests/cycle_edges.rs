@@ -1,18 +1,22 @@
 use super::{
-    DependencyGroup,
-    HashMap,
-    Mutex,
-    ResolveDependencyTreeOptions,
-    ResolveOptions,
     StubResolver,
     fake_manifest,
     fake_result,
-    resolve_dependency_tree,
 };
-use crate::resolve_peers::{
-    ResolvePeersOptions,
-    resolve_peers,
+use crate::{
+    resolve_dependency_tree::{
+        ResolveDependencyTreeOptions,
+        resolve_dependency_tree,
+    },
+    resolve_peers::{
+        ResolvePeersOptions,
+        resolve_peers,
+    },
 };
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_resolving_resolver_base::ResolveOptions;
+use rustc_hash::FxHashMap as HashMap;
+use std::sync::Mutex;
 
 /// A two-package cycle keeps its closing edge: the tree builder's
 /// cycle gate drops only the *second* lap of a cycle, so `b`'s

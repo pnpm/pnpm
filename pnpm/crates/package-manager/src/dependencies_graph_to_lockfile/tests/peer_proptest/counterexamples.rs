@@ -2,16 +2,16 @@
 
 use super::{
     Reuse,
-    Workspace,
     in_order,
-    lockfile_of,
     model::{
         Edge,
         PackageVersion,
         Peer,
         PeerRange,
+        Workspace,
+        lockfile_of,
+        outcome_of,
     },
-    outcome_of,
     resolve,
 };
 use pretty_assertions::assert_eq;
@@ -313,10 +313,11 @@ fn incremental_install_preserves_a_valid_optional_peer_pin() {
         ],
         importers: vec![direct(1, 1), direct(0, 2)],
     };
-    let settings = super::Settings { auto_install_peers: false, ..super::Settings::default() };
+    let settings =
+        super::model::Settings { auto_install_peers: false, ..super::model::Settings::default() };
     let order = in_order(&workspace);
     let initial = super::resolve_with(&workspace, &order, settings, Reuse::Fresh).unwrap();
-    let lockfile = super::lockfile_with_settings(&initial, &workspace, settings);
+    let lockfile = super::model::lockfile_with_settings(&initial, &workspace, settings);
     workspace.importers[0].push(Edge { target: 0, major: 1 });
     let installed =
         super::resolve_with(&workspace, &order, settings, Reuse::Install(&lockfile)).unwrap();
@@ -329,13 +330,13 @@ fn incremental_install_preserves_a_valid_optional_peer_pin() {
         fresh.peers.direct_dependencies_by_importer["packages/a"]["p0"].as_str(),
         "p0@2.0.0(p1@2.0.0)",
     );
-    let installed_lockfile = super::lockfile_with_settings(&installed, &workspace, settings);
+    let installed_lockfile = super::model::lockfile_with_settings(&installed, &workspace, settings);
     let reinstalled =
         super::resolve_with(&workspace, &order, settings, Reuse::Install(&installed_lockfile))
             .unwrap();
     assert_eq!(
         installed_lockfile,
-        super::lockfile_with_settings(&reinstalled, &workspace, settings),
+        super::model::lockfile_with_settings(&reinstalled, &workspace, settings),
     );
 }
 
@@ -357,7 +358,7 @@ fn frozen_check_accepts_the_injected_childrens_owner_peer_split() {
                 importers: vec![direct(1, provider_major), direct(0, 1)],
             };
             for peers_suffix_max_length in [20, 1000] {
-                let settings = super::Settings {
+                let settings = super::model::Settings {
                     auto_install_peers: false,
                     injected: true,
                     format: pnpm_lockfile::LockfileFormat::V13,
@@ -367,7 +368,8 @@ fn frozen_check_accepts_the_injected_childrens_owner_peer_split() {
                 let resolved =
                     super::resolve_with(&workspace, &in_order(&workspace), settings, Reuse::Fresh)
                         .unwrap();
-                let lockfile = super::lockfile_with_settings(&resolved, &workspace, settings);
+                let lockfile =
+                    super::model::lockfile_with_settings(&resolved, &workspace, settings);
                 let fixture = super::fixture::Fixture::new(&workspace, settings);
                 fixture.frozen_check(&lockfile, settings).unwrap();
             }
@@ -420,10 +422,10 @@ fn injected_cycle_is_independent_of_importer_order() {
             vec![Edge { target: 1, major: 1 }, Edge { target: 2, major: 1 }],
         ],
     };
-    let settings = super::Settings { injected: true, ..Default::default() };
+    let settings = super::model::Settings { injected: true, ..Default::default() };
     let first = super::resolve_with(&workspace, &[0, 1], settings, Reuse::Fresh).unwrap();
     let expected = outcome_of(&first, &workspace);
-    let lockfile = super::lockfile_with_settings(&first, &workspace, settings);
+    let lockfile = super::model::lockfile_with_settings(&first, &workspace, settings);
     for order in [[0, 1], [1, 0]] {
         for reuse in [Reuse::Fresh, Reuse::Install(&lockfile)] {
             let result = super::resolve_with(&workspace, &order, settings, reuse).unwrap();
@@ -448,7 +450,7 @@ fn v13_round_trip_preserves_missing_peer_in_dependency_cycle() {
         ],
         importers: vec![direct(2, 1)],
     };
-    let settings = super::Settings {
+    let settings = super::model::Settings {
         auto_install_peers: false,
         format: pnpm_lockfile::LockfileFormat::V13,
         ..Default::default()
@@ -482,7 +484,7 @@ fn v13_round_trip_preserves_optional_peer_dependency_cycle() {
         ],
         importers: vec![direct(0, 1)],
     };
-    let settings = super::Settings {
+    let settings = super::model::Settings {
         auto_install_peers: false,
         format: pnpm_lockfile::LockfileFormat::V13,
         ..Default::default()
@@ -503,7 +505,7 @@ fn frozen_check_accepts_injected_catalog_optional_peer_dependency() {
         ],
         importers: vec![direct(1, 1), direct(0, 1)],
     };
-    let settings = super::Settings {
+    let settings = super::model::Settings {
         auto_install_peers: false,
         catalogs: true,
         injected: true,
@@ -512,7 +514,7 @@ fn frozen_check_accepts_injected_catalog_optional_peer_dependency() {
     };
     let result =
         super::resolve_with(&workspace, &in_order(&workspace), settings, Reuse::Fresh).unwrap();
-    let lockfile = super::lockfile_with_settings(&result, &workspace, settings);
+    let lockfile = super::model::lockfile_with_settings(&result, &workspace, settings);
     super::fixture::Fixture::new(&workspace, settings).frozen_check(&lockfile, settings).unwrap();
     let mut stale = lockfile.clone();
     for (key, snapshot) in stale.snapshots.as_mut().unwrap() {
@@ -567,7 +569,7 @@ fn v13_round_trip_preserves_injected_peer_provider_variants() {
             direct(1, 2),
         ],
     };
-    let settings = super::Settings {
+    let settings = super::model::Settings {
         injected: true,
         format: pnpm_lockfile::LockfileFormat::V13,
         ..Default::default()
@@ -590,7 +592,7 @@ fn v13_round_trip_preserves_hashed_catalog_injected_peers() {
             direct(2, 2),
         ],
     };
-    let settings = super::Settings {
+    let settings = super::model::Settings {
         peers_suffix_max_length: 20,
         catalogs: true,
         injected: true,
@@ -630,7 +632,7 @@ fn v13_round_trip_preserves_auto_installed_injected_peer_cycle() {
             direct(1, 2),
         ],
     };
-    let settings = super::Settings {
+    let settings = super::model::Settings {
         injected: true,
         format: pnpm_lockfile::LockfileFormat::V13,
         ..Default::default()
@@ -656,7 +658,7 @@ fn v13_round_trip_preserves_injected_transitive_peer_cycle() {
         ],
         importers: vec![direct(2, 1), direct(0, 2), direct(1, 1)],
     };
-    let settings = super::Settings {
+    let settings = super::model::Settings {
         injected: true,
         format: pnpm_lockfile::LockfileFormat::V13,
         ..Default::default()
@@ -683,7 +685,7 @@ fn v13_round_trip_preserves_hashed_auto_installed_peer_diamond() {
         ],
         importers: vec![direct(2, 2)],
     };
-    let settings = super::Settings {
+    let settings = super::model::Settings {
         peers_suffix_max_length: 20,
         injected: true,
         format: pnpm_lockfile::LockfileFormat::V13,
@@ -697,14 +699,14 @@ fn v13_round_trip_preserves_hashed_auto_installed_peer_diamond() {
 fn assert_v13_round_trip(
     result: &pnpm_resolving_deps_resolver::ResolveWorkspaceResult,
     workspace: &Workspace,
-    settings: super::Settings,
+    settings: super::model::Settings,
 ) {
-    let legacy = super::lockfile_with_settings(
+    let legacy = super::model::lockfile_with_settings(
         result,
         workspace,
-        super::Settings { format: pnpm_lockfile::LockfileFormat::V9, ..settings },
+        super::model::Settings { format: pnpm_lockfile::LockfileFormat::V9, ..settings },
     );
-    let next = super::lockfile_with_settings(result, workspace, settings);
+    let next = super::model::lockfile_with_settings(result, workspace, settings);
     assert_eq!(next.importers, legacy.importers);
     assert_eq!(next.snapshots, legacy.snapshots);
     for (key, expected) in legacy.packages.as_ref().unwrap() {
@@ -720,7 +722,7 @@ fn frozen_check_rejects_stale_recorded_catalog_children() {
         packages: vec![vec![depending_on(1, 1), leaf()], vec![leaf(), leaf()]],
         importers: vec![direct(1, 1)],
     };
-    let settings = super::Settings {
+    let settings = super::model::Settings {
         catalogs: true,
         injected: true,
         format: pnpm_lockfile::LockfileFormat::V13,
@@ -728,7 +730,7 @@ fn frozen_check_rejects_stale_recorded_catalog_children() {
     };
     let result =
         super::resolve_with(&workspace, &in_order(&workspace), settings, Reuse::Fresh).unwrap();
-    let lockfile = super::lockfile_with_settings(&result, &workspace, settings);
+    let lockfile = super::model::lockfile_with_settings(&result, &workspace, settings);
     let fixture = super::fixture::Fixture::new(&workspace, settings);
     fixture.frozen_check(&lockfile, settings).unwrap();
     for version in [None, Some("2.0.0")] {
@@ -796,7 +798,7 @@ fn optional_peer_dependency_cycle_is_stable_on_reinstall() {
             };
             let order = in_order(&workspace);
             let fresh = super::resolve_with(&workspace, &order, settings, Reuse::Fresh).unwrap();
-            let lockfile = super::lockfile_with_settings(&fresh, &workspace, settings);
+            let lockfile = super::model::lockfile_with_settings(&fresh, &workspace, settings);
             let reused =
                 super::resolve_with(&workspace, &order, settings, Reuse::Install(&lockfile))
                     .unwrap();
@@ -837,7 +839,7 @@ fn required_peer_fallback_cycle_is_stable_without_auto_install() {
     };
     let order = in_order(&workspace);
     let fresh = super::resolve_with(&workspace, &order, settings, Reuse::Fresh).unwrap();
-    let lockfile = super::lockfile_with_settings(&fresh, &workspace, settings);
+    let lockfile = super::model::lockfile_with_settings(&fresh, &workspace, settings);
     let reused =
         super::resolve_with(&workspace, &order, settings, Reuse::Install(&lockfile)).unwrap();
     let expected = outcome_of(&fresh, &workspace);
@@ -876,7 +878,7 @@ fn reinstall_preserves_injected_peer_dependency_classification() {
     for format in [pnpm_lockfile::LockfileFormat::V9, pnpm_lockfile::LockfileFormat::V13] {
         for peers_suffix_max_length in [20, 1000] {
             for catalogs in [false, true] {
-                let settings = super::Settings {
+                let settings = super::model::Settings {
                     auto_install_peers: false,
                     injected: true,
                     format,
@@ -886,7 +888,7 @@ fn reinstall_preserves_injected_peer_dependency_classification() {
                 let order = in_order(&workspace);
                 let fresh =
                     super::resolve_with(&workspace, &order, settings, Reuse::Fresh).unwrap();
-                let lockfile = super::lockfile_with_settings(&fresh, &workspace, settings);
+                let lockfile = super::model::lockfile_with_settings(&fresh, &workspace, settings);
                 let expected = outcome_of(&fresh, &workspace);
                 assert_eq!(expected.graph["p4@2.0.0"]["p2"], "p2@1.0.0");
                 let reused =
@@ -895,7 +897,8 @@ fn reinstall_preserves_injected_peer_dependency_classification() {
                 let actual = outcome_of(&reused, &workspace);
                 dbg!(&expected, &actual);
                 assert_eq!(expected, actual, "{settings:?}");
-                let reused_lockfile = super::lockfile_with_settings(&reused, &workspace, settings);
+                let reused_lockfile =
+                    super::model::lockfile_with_settings(&reused, &workspace, settings);
                 dbg!(&lockfile, &reused_lockfile);
                 assert_eq!(lockfile, reused_lockfile);
             }
@@ -906,8 +909,10 @@ fn reinstall_preserves_injected_peer_dependency_classification() {
 #[test]
 fn peer_only_importer_keeps_a_provider_locked_by_a_range() {
     use super::{
-        Settings,
-        lockfile_with_settings,
+        model::{
+            Settings,
+            lockfile_with_settings,
+        },
         resolve_with,
     };
     let workspace = Workspace {
@@ -949,8 +954,10 @@ fn peer_only_importer_keeps_a_provider_locked_by_a_range() {
 #[test]
 fn retained_peer_context_preserves_transitive_cycle_context() {
     use super::{
-        Settings,
-        lockfile_with_settings,
+        model::{
+            Settings,
+            lockfile_with_settings,
+        },
         resolve_with,
     };
     let any_peer = |target, also_dependency| PackageVersion {
@@ -987,8 +994,10 @@ fn retained_peer_context_preserves_transitive_cycle_context() {
 #[test]
 fn cyclic_provider_keeps_its_optional_dependency_context() {
     use super::{
-        Settings,
-        lockfile_with_settings,
+        model::{
+            Settings,
+            lockfile_with_settings,
+        },
         resolve_with,
     };
     let workspace = Workspace {
@@ -1031,8 +1040,10 @@ fn cyclic_provider_keeps_its_optional_dependency_context() {
 #[test]
 fn unchanged_locked_cycle_keeps_transitive_peer_context() {
     use super::{
-        Settings,
-        lockfile_with_settings,
+        model::{
+            Settings,
+            lockfile_with_settings,
+        },
         resolve_with,
     };
     let workspace = Workspace {
@@ -1081,8 +1092,10 @@ fn unchanged_locked_cycle_keeps_transitive_peer_context() {
 #[test]
 fn retained_leaf_provider_keeps_a_hashed_cycle_context() {
     use super::{
-        Settings,
-        lockfile_with_settings,
+        model::{
+            Settings,
+            lockfile_with_settings,
+        },
         resolve_with,
     };
     let workspace = Workspace {
@@ -1142,8 +1155,10 @@ fn retained_leaf_provider_keeps_a_hashed_cycle_context() {
 #[test]
 fn shared_children_do_not_reuse_another_occurrences_peer_context() {
     use super::{
-        Settings,
-        lockfile_with_settings,
+        model::{
+            Settings,
+            lockfile_with_settings,
+        },
         resolve_with,
     };
     let workspace = Workspace {
@@ -1194,8 +1209,10 @@ fn shared_children_do_not_reuse_another_occurrences_peer_context() {
 #[test]
 fn optional_cycle_peer_keeps_its_transitive_context() {
     use super::{
-        Settings,
-        lockfile_with_settings,
+        model::{
+            Settings,
+            lockfile_with_settings,
+        },
         resolve_with,
     };
     let workspace = Workspace {
@@ -1262,8 +1279,10 @@ fn optional_cycle_peer_keeps_its_transitive_context() {
 #[test]
 fn retained_direct_provider_preserves_shared_cycle_contexts() {
     use super::{
-        Settings,
-        lockfile_with_settings,
+        model::{
+            Settings,
+            lockfile_with_settings,
+        },
         resolve_with,
     };
     let workspace = Workspace {
@@ -1312,8 +1331,10 @@ fn retained_direct_provider_preserves_shared_cycle_contexts() {
 #[test]
 fn bare_non_leaf_provider_does_not_replace_an_injected_cycle_context() {
     use super::{
-        Settings,
-        lockfile_with_settings,
+        model::{
+            Settings,
+            lockfile_with_settings,
+        },
         resolve_with,
     };
     let workspace = Workspace {
@@ -1369,8 +1390,10 @@ fn bare_non_leaf_provider_does_not_replace_an_injected_cycle_context() {
 #[test]
 fn same_name_cycle_context_is_stable_on_reinstall() {
     use super::{
-        Settings,
-        lockfile_with_settings,
+        model::{
+            Settings,
+            lockfile_with_settings,
+        },
         resolve_with,
     };
     let workspace = Workspace {

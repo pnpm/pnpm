@@ -1,23 +1,31 @@
 use super::{
-    Arc,
-    ArtifactUsage,
-    Duration,
+    super::{
+        ArtifactUsage,
+        SharedArtifactStore,
+        artifact_identity::{
+            artifact_operation_id,
+            owner_key,
+        },
+    },
     FailArtifactWrites,
-    HostedStoreConfig,
-    InMemory,
-    ObjectPath,
-    ObjectStore,
-    ObjectStoreExt,
-    OwnerScope,
-    PutPayload,
-    RegistryError,
-    SharedArtifactStore,
-    TempDir,
-    artifact_operation_id,
-    owner_key,
     publication_tagged,
     publication_with_blob,
 };
+use object_store::{
+    ObjectStore,
+    ObjectStoreExt,
+    PutPayload,
+    memory::InMemory,
+    path::Path as ObjectPath,
+};
+use pnpm_shared_artifact_protocol::OwnerScope;
+use pnpr_config::HostedStoreConfig;
+use pnpr_error::RegistryError;
+use std::{
+    sync::Arc,
+    time::Duration,
+};
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn failed_reclamation_releases_its_gate_for_later_retries() {
@@ -113,9 +121,9 @@ async fn recovery_that_loses_gives_back_what_it_had_retaken() {
     let tags = ["pnpm:v1:linux-arm64-node22-glibc2.17", "pnpm:v1:linux-x64-node22-glibc2.17"];
     let ours = publication_tagged("ci/ours", &tags);
     let (payload, _) = ours.envelope.decode_payload().unwrap();
-    let owner = super::super::owner_key("acme", &payload.owner).unwrap();
-    let entry = super::super::entry_digest(&ours.key, &payload.subject);
-    let slot = super::super::compatibility_slot(&payload.compatibility);
+    let owner = super::super::artifact_identity::owner_key("acme", &payload.owner).unwrap();
+    let entry = super::super::artifact_identity::entry_digest(&ours.key, &payload.subject);
+    let slot = super::super::artifact_identity::compatibility_slot(&payload.compatibility);
     let variant = format!("{owner}/entries/{entry}/{slot}.json");
     store
         .create_object(&variant, serde_json::to_vec(&ours.envelope).unwrap())
@@ -156,9 +164,9 @@ async fn recovery_refuses_an_artifact_whose_blobs_were_collected() {
     let store = SharedArtifactStore::new(&HostedStoreConfig::Fs, storage.path()).unwrap();
     let ours = publication_with_blob("dependency-side-effects:v1:deps=abc", "ci/ours");
     let (payload, _) = ours.envelope.decode_payload().unwrap();
-    let owner = super::super::owner_key("acme", &payload.owner).unwrap();
-    let entry = super::super::entry_digest(&ours.key, &payload.subject);
-    let slot = super::super::compatibility_slot(&payload.compatibility);
+    let owner = super::super::artifact_identity::owner_key("acme", &payload.owner).unwrap();
+    let entry = super::super::artifact_identity::entry_digest(&ours.key, &payload.subject);
+    let slot = super::super::artifact_identity::compatibility_slot(&payload.compatibility);
     let variant = format!("{owner}/entries/{entry}/{slot}.json");
     // Stored, with the blob it names collected while the publication ran.
     store

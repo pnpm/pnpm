@@ -42,12 +42,9 @@ mod package_pattern;
 use package_pattern::{
     reject_shadowed_source,
     validate_namespace,
-    wildcard_shapes,
 };
 
 use indexmap::IndexMap;
-use pnpr_package_name::CanonicalPackageName;
-use std::fmt;
 
 /// The routing role of a registry. The per-registry serving details (upstream URL,
 /// credentials, access policy, hosted namespace) live in the `config` module; this

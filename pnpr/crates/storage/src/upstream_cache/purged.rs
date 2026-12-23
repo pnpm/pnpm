@@ -1,21 +1,22 @@
-use super::{
-    CanonicalPackageName,
+use super::super::{
     Ecosystem,
-    ErrorKind,
-    Path,
-    PathBuf,
-    Result,
-    Store,
-    fs,
+    local_store::Store,
     write_atomic,
 };
 use crate::BoundedCache;
+use pnpr_error::Result;
+use pnpr_package_name::CanonicalPackageName;
 use serde::{
     Deserialize,
     Serialize,
 };
 use std::{
     collections::HashSet,
+    io::ErrorKind,
+    path::{
+        Path,
+        PathBuf,
+    },
     sync::{
         Mutex,
         atomic::{
@@ -24,6 +25,7 @@ use std::{
         },
     },
 };
+use tokio::fs;
 
 /// Subdirectory at the disposable cache root holding durable markers for
 /// upstream packages whose authoritative `404` directory removal failed.

@@ -1,8 +1,17 @@
-use std::{
-    fmt::Display,
-    time::Instant,
+use super::{
+    ACTIVE_PUBLICATION_EXPIRY,
+    OwnerAccess,
+    PUBLICATION_RENEWAL_INTERVAL,
+    SharedArtifactStore,
+    artifact_identity::{
+        artifact_operation_id,
+        owner_key,
+        publisher_owner_key,
+        staged_record_path,
+    },
+    bad_request,
+    protocol_error,
 };
-
 use bytes::Bytes;
 use futures_util::{
     Stream,
@@ -28,18 +37,9 @@ use sha2::{
     Digest as _,
     Sha512,
 };
-
-use super::{
-    ACTIVE_PUBLICATION_EXPIRY,
-    OwnerAccess,
-    PUBLICATION_RENEWAL_INTERVAL,
-    SharedArtifactStore,
-    artifact_operation_id,
-    bad_request,
-    owner_key,
-    protocol_error,
-    publisher_owner_key,
-    staged_record_path,
+use std::{
+    fmt::Display,
+    time::Instant,
 };
 
 /// A blob up to this size is collected and written in one request. A larger

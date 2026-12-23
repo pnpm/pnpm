@@ -1,15 +1,17 @@
 use super::{
-    CanonicalPackageName,
-    TarballRevision,
-    abbreviate_packument,
-    extract_upstream_revision_integrity,
-    extract_version_manifest,
-    json,
+    super::{
+        abbreviate_packument,
+        extract_upstream_revision_integrity,
+        extract_version_manifest,
+        rewrite_tarball_urls,
+        rewrite_upstream_tarball_urls,
+        tarball_basename,
+    },
     now,
-    rewrite_tarball_urls,
-    rewrite_upstream_tarball_urls,
-    tarball_basename,
 };
+use pnpm_lockfile::TarballRevision;
+use pnpr_package_name::CanonicalPackageName;
+use serde_json::json;
 
 #[test]
 fn rewrites_npm_form_tarball() {

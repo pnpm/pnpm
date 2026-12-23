@@ -1,35 +1,44 @@
 use super::{
-    Arc,
-    HashSet,
-    Package,
-    PackageVersion,
-    PackageVersionPolicy,
     PickPackageError,
-    PickPackageFromMetaOptions,
-    RegistryPackageSpec,
-    RegistryPackageSpecType,
     SkippedTimeCheck,
-    Timestamp,
-    VersionSelectors,
-    filter_pkg_metadata_versions,
+    UndatedSubject,
     offline_store::tarball_key,
-    pick_lowest_version_by_version_range,
-    pick_package_from_meta,
-    pick_version_by_version_range,
     warn_missing_time_once,
 };
 use crate::{
     OfflineStoreView,
     PickPackageFromMetaError,
+    pick_package_from_meta::{
+        PickPackageFromMetaOptions,
+        RegistryPackageSpec,
+        RegistryPackageSpecType,
+        UndatedVersions,
+        filter_pkg_metadata_versions,
+        pick_lowest_version_by_version_range,
+        pick_package_from_meta,
+        pick_version_by_version_range,
+    },
 };
+use jiff::Timestamp;
 use node_semver::{
     Identifier,
     Version,
 };
+use pnpm_registry::{
+    Package,
+    PackageVersion,
+};
+use pnpm_resolving_resolver_base::VersionSelectors;
+use pnpm_version_policy::PackageVersionPolicy;
+use std::{
+    collections::HashSet,
+    sync::Arc,
+};
 
 /// Same fields as [`super::PickPackageOptions`] minus the dispatcher-only
-/// ones (registry, `dry_run`); plus the `ignore_missing_time_field`
-/// pull-up from the context.
+/// ones (registry, `dry_run`); plus the missing-time handling pulled up
+/// from the context.
+#[derive(Clone, Copy)]
 pub(super) struct PickerOpts<'a> {
     pub(super) preferred_version_selectors: Option<&'a VersionSelectors>,
     pub(super) published_by: Option<Timestamp>,
@@ -38,7 +47,17 @@ pub(super) struct PickerOpts<'a> {
     pub(super) pick_lowest_version: bool,
     pub(super) include_latest_tag: bool,
     pub(super) current_version: Option<&'a Version>,
-    pub(super) ignore_missing_time_field: bool,
+    pub(super) missing_time: MissingTimeHandling,
+}
+
+/// What the picker does about versions the registry does not date.
+#[derive(Clone, Copy)]
+pub(super) struct MissingTimeHandling {
+    /// `minimumReleaseAgeIgnoreMissingTime`.
+    pub(super) ignore: bool,
+    pub(super) undated_versions: UndatedVersions,
+    /// Where the warning about a skipped `minimumReleaseAge` check goes.
+    pub(super) warn: fn(&str),
 }
 
 /// Picker that may throw a recoverable
@@ -99,9 +118,13 @@ pub(super) fn filter_blocked_versions(
 }
 
 /// Picker used at terminal return sites where there's no further
-/// fall-through. When `ignore_missing_time_field` is on, a
-/// [`PickPackageFromMetaError::MissingTime`] surfaces as a one-shot
-/// warning and the picker retries without `publishedBy`.
+/// fall-through. A [`PickPackageFromMetaError::MissingTime`] is resolved
+/// here:
+///
+/// - A `time` map that dates some versions keeps filtering those by date.
+///   See [`pick_admitting_undated_versions`].
+/// - Without a `time` map, [`MissingTimeHandling::ignore`] turns the error into
+///   a one-shot warning, and the picker retries without `publishedBy`.
 pub(super) fn pick_matching_version_final(
     picker_opts: &PickerOpts<'_>,
     spec: &RegistryPackageSpec,
@@ -109,24 +132,71 @@ pub(super) fn pick_matching_version_final(
 ) -> Result<Option<Arc<PackageVersion>>, PickPackageFromMetaError> {
     match pick_matching_version_fast(picker_opts, spec, meta) {
         Ok(picked) => Ok(picked),
+        Err(PickPackageFromMetaError::MissingTime { pkg_name }) if meta.time.is_some() => {
+            pick_admitting_undated_versions(picker_opts, spec, meta, pkg_name)
+        }
         Err(PickPackageFromMetaError::MissingTime { pkg_name })
-            if picker_opts.ignore_missing_time_field =>
+            if picker_opts.missing_time.ignore =>
         {
-            warn_missing_time_once(&pkg_name, SkippedTimeCheck::MinimumReleaseAge);
+            let subject = UndatedSubject { pkg_name: &pkg_name, version: None };
+            warn_missing_time_once(
+                subject,
+                SkippedTimeCheck::MinimumReleaseAge,
+                picker_opts.missing_time.warn,
+            );
             let fallback = PickerOpts {
-                preferred_version_selectors: picker_opts.preferred_version_selectors,
                 published_by: None,
                 fallback_published_by: None,
                 published_by_exclude: None,
-                pick_lowest_version: picker_opts.pick_lowest_version,
-                include_latest_tag: picker_opts.include_latest_tag,
-                current_version: picker_opts.current_version,
-                ignore_missing_time_field: picker_opts.ignore_missing_time_field,
+                ..*picker_opts
             };
             pick_matching_version_fast(&fallback, spec, meta)
         }
         Err(other) => Err(other),
     }
+}
+
+/// Pick from a packument whose `time` map leaves some versions undated.
+///
+/// Dated versions are judged by their dates. Undated versions are candidates
+/// too, and the missing time matters only when one of them is picked. That
+/// pick then warns under [`MissingTimeHandling::ignore`] and fails with
+/// [`PickPackageFromMetaError::MissingTime`] otherwise.
+fn pick_admitting_undated_versions(
+    picker_opts: &PickerOpts<'_>,
+    spec: &RegistryPackageSpec,
+    meta: &Package,
+    pkg_name: String,
+) -> Result<Option<Arc<PackageVersion>>, PickPackageFromMetaError> {
+    let admitting = PickerOpts {
+        missing_time: MissingTimeHandling {
+            undated_versions: UndatedVersions::Admit,
+            ..picker_opts.missing_time
+        },
+        ..*picker_opts
+    };
+    let picked = pick_matching_version_fast(&admitting, spec, meta)?;
+    let picked_undated = picked
+        .as_ref()
+        .map(|manifest| manifest.version.to_string())
+        .filter(|version| {
+            meta.is_undated(version)
+                && !picker_opts.published_by_exclude.is_some_and(|policy| {
+                    policy.matches_version(&meta.name, version)
+                })
+        });
+    if let Some(version) = picked_undated {
+        if !picker_opts.missing_time.ignore {
+            return Err(PickPackageFromMetaError::MissingTime { pkg_name });
+        }
+        let subject = UndatedSubject { pkg_name: &pkg_name, version: Some(&version) };
+        warn_missing_time_once(
+            subject,
+            SkippedTimeCheck::MinimumReleaseAge,
+            picker_opts.missing_time.warn,
+        );
+    }
+    Ok(picked)
 }
 
 /// Picks within the selection cutoff, then the release-age cutoff when it
@@ -191,6 +261,7 @@ fn pick_ignoring_maturity(
         preferred_version_selectors: picker_opts.preferred_version_selectors,
         published_by: None,
         published_by_exclude: None,
+        undated_versions: UndatedVersions::NeedFullMetadata,
     };
     pick_package_from_meta(pick_lowest_version_by_version_range, &fallback_opts, meta, target_spec)
 }
@@ -319,6 +390,7 @@ pub(super) fn meta_opts<'a>(picker_opts: &'a PickerOpts<'_>) -> PickPackageFromM
         preferred_version_selectors: picker_opts.preferred_version_selectors,
         published_by: picker_opts.published_by,
         published_by_exclude: picker_opts.published_by_exclude,
+        undated_versions: picker_opts.missing_time.undated_versions,
     }
 }
 

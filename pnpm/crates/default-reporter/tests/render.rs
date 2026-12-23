@@ -4,13 +4,8 @@
 //! plain-text assertions and on for the ANSI-specific ones.
 
 use pnpm_default_reporter::{
-    MaxLogLevel,
     SummaryScope,
     colors::Colors,
-    format::{
-        pretty_bytes,
-        pretty_ms,
-    },
     state::{
         Output,
         ReporterOptions,
@@ -19,31 +14,20 @@ use pnpm_default_reporter::{
 };
 use pnpm_reporter::{
     AddedRoot,
-    ContextLog,
-    DedupeCheckLog,
     DependencyType,
     DeprecationLog,
-    EngineVersions,
-    ExecutionTimeLog,
     FetchingProgressLog,
     FetchingProgressMessage,
-    GlobalLog,
-    HookLog,
     IgnoredScriptsLog,
-    InstallCheckLog,
     LifecycleLog,
     LifecycleMessage,
     LifecycleStdio,
-    LockfileVerificationLog,
-    LockfileVerificationMessage,
     LogEvent,
     LogLevel,
     NonDeprecatedAlternative,
     PackageImportMethod,
-    PackageImportMethodLog,
     PackageManifestLog,
     PackageManifestMessage,
-    PnpmErrorLog,
     PnpmLog,
     ProgressLog,
     ProgressMessage,
@@ -51,19 +35,10 @@ use pnpm_reporter::{
     RootLog,
     RootMessage,
     ScopeLog,
-    SkippedOptionalDependencyLog,
-    SkippedOptionalPackage,
-    SkippedOptionalParent,
-    SkippedOptionalReason,
     Stage,
     StageLog,
-    StatsLog,
-    StatsMessage,
     SummaryLog,
-    UnsupportedPackage,
-    UnusedOverrideLog,
     UpdateCheckLog,
-    WantedPlatform,
 };
 
 const CWD: &str = "/repo";

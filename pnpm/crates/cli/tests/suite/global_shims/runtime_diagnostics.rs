@@ -1,16 +1,16 @@
-use super::fs;
+#[cfg(windows)]
+use super::windows_shim_command;
 #[cfg(not(windows))]
 use super::{
-    Command,
     install_shim,
     isolated_in,
 };
-#[cfg(windows)]
-use super::{
-    Path,
-    windows_shim_command,
-};
 use command_extra::CommandExtra;
+use std::fs;
+#[cfg(windows)]
+use std::path::Path;
+#[cfg(not(windows))]
+use std::process::Command;
 
 #[test]
 fn failed_runtime_download_explains_global_mirror_configuration() {

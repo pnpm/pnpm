@@ -1,8 +1,5 @@
 use super::{
-    Arc,
-    Identity,
-    Mutex,
-    ResolveRequest,
+    super::protocol::ResolveRequest,
     deps,
 };
 use crate::resolver::{
@@ -17,8 +14,15 @@ use crate::resolver::{
 };
 use pnpr_config::Config;
 use pnpr_fixtures::MockConfigPresets;
+use pnpr_policy::Identity;
 use pnpr_route::Footprint;
-use std::time::Duration;
+use std::{
+    sync::{
+        Arc,
+        Mutex,
+    },
+    time::Duration,
+};
 use tokio::{
     io::AsyncReadExt as _,
     net::TcpListener,

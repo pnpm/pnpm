@@ -1,15 +1,9 @@
 #[cfg(test)]
 pub(super) mod test_utils;
 
-use super::{
-    Arc,
-    DependencyGroup,
-    HashMap,
-    HashSet,
-    TreeCtx,
-};
 use crate::resolve_dependency_tree::{
     DependencySpec,
+    TreeCtx,
     direct_dep_specifier_unchanged,
 };
 use hashed_suffix::hashed_peer_keys;
@@ -19,6 +13,12 @@ use pnpm_lockfile::{
     PkgName,
     PkgNameVerPeer,
 };
+use pnpm_package_manifest::DependencyGroup;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::sync::Arc;
 
 mod hashed_suffix;
 

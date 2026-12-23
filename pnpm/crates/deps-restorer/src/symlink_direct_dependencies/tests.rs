@@ -1,9 +1,6 @@
 mod importer_paths;
 
-use super::{
-    SymlinkDirectDependencies,
-    SymlinkDirectDependenciesError,
-};
+use super::SymlinkDirectDependencies;
 use crate::SkippedSnapshots;
 use pnpm_cmd_shim::LinkBinsOptions;
 use pnpm_config::Config;
@@ -43,7 +40,7 @@ fn group_ids(groups: Vec<super::task_groups::ImporterTaskGroup<'_>>) -> Vec<Vec<
 fn importer_task_groups_fold_filesystem_name_aliases() {
     let dir = tempdir().expect("tempdir");
     fs::create_dir_all(dir.path().join("packages/app")).expect("create project dir");
-    let groups = group_ids(super::importer_task_groups(
+    let groups = group_ids(super::task_groups::importer_task_groups(
         dir.path(),
         vec![".", "packages/App", "packages/app"],
     ));
@@ -71,7 +68,7 @@ fn importer_task_groups_serialize_all_missing_dirs_together() {
     let dir = tempdir().expect("tempdir");
     let nfc = "packages/café";
     let nfd = "packages/cafe\u{301}";
-    let groups = group_ids(super::importer_task_groups(
+    let groups = group_ids(super::task_groups::importer_task_groups(
         dir.path(),
         vec!["packages/Ghost", nfc, nfd, "packages/ghost"],
     ));
@@ -87,7 +84,7 @@ fn importer_task_groups_fold_unicode_normalization_aliases() {
     let nfc = "packages/café";
     let nfd = "packages/cafe\u{301}";
     fs::create_dir_all(dir.path().join(nfc)).expect("create project dir");
-    let groups = group_ids(super::importer_task_groups(dir.path(), vec![nfc, nfd]));
+    let groups = group_ids(super::task_groups::importer_task_groups(dir.path(), vec![nfc, nfd]));
     assert_eq!(groups, vec![vec![nfc, nfd]], "normalization aliases must share a task");
 }
 

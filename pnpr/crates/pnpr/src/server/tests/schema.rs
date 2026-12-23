@@ -1,12 +1,14 @@
 use super::{
-    Method,
-    StatusCode,
-    TempDir,
     app_with_token,
     record,
     signed,
 };
+use axum::http::{
+    Method,
+    StatusCode,
+};
 use std::time::Duration;
+use tempfile::TempDir;
 use tower::ServiceExt as _;
 
 #[tokio::test]

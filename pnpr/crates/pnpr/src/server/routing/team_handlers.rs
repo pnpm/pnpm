@@ -1,11 +1,7 @@
 use super::{
     AppState,
     AuthedCaller,
-    Deserialize,
     MAX_TEAM_BODY_BYTES,
-    Path,
-    Response,
-    State,
     TargetRegistry,
     TeamScope,
     add_team_member,
@@ -23,12 +19,18 @@ use super::{
 use axum::{
     Router,
     body::Bytes,
-    extract::DefaultBodyLimit,
+    extract::{
+        DefaultBodyLimit,
+        Path,
+        State,
+    },
+    response::Response,
     routing::{
         delete,
         get,
     },
 };
+use serde::Deserialize;
 
 pub(super) fn team_routes(router: Router<AppState>, base: &str) -> Router<AppState> {
     let path = |tail: &str| format!("{base}{tail}");

@@ -1,28 +1,30 @@
 use super::{
-    BTreeMap,
-    BinaryArchive,
-    BinaryResolution,
-    BinarySpec,
-    DirectoryResolution,
+    super::{
+        BinaryArchive,
+        BinaryResolution,
+        BinarySpec,
+        DirectoryResolution,
+        GitResolution,
+        LockfileFormError,
+        LockfileResolution,
+        PlatformAssetResolution,
+        PlatformAssetTarget,
+        RegistryResolution,
+        TarballResolution,
+        TarballRevision,
+        VariationsResolution,
+    },
     GIT_COMMIT,
-    GitResolution,
-    LockfileFormError,
-    LockfileResolution,
-    PlatformAssetResolution,
-    PlatformAssetTarget,
     REVISION_SHA512,
-    RegistryResolution,
     SHA512,
-    TarballResolution,
-    TarballRevision,
-    VariationsResolution,
-    assert_eq,
     custom_cdn_resolution,
     integrity,
     render_resolution,
-    text_block,
     undeclared_form,
 };
+use pretty_assertions::assert_eq;
+use std::collections::BTreeMap;
+use text_block_macros::text_block;
 
 #[test]
 fn deserialize_tarball_resolution() {

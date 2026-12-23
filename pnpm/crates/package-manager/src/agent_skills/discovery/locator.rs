@@ -23,7 +23,7 @@ use std::{
     },
 };
 
-use super::SyncAgentSkills;
+use super::super::SyncAgentSkills;
 
 /// Resolves direct dependency directories across workspace importers.
 pub(super) struct Locator {

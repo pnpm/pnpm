@@ -4,8 +4,8 @@ use crate::server::{
         DocumentSource,
         SourceAdmission,
     },
+    request_access::upstream_cache_namespace,
     routing::state_and_router,
-    upstream_cache_namespace,
     upstream_packuments::lock_upstream_package,
 };
 use axum::{

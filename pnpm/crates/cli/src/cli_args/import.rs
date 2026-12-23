@@ -5,7 +5,7 @@ use std::path::{
     PathBuf,
 };
 
-use crate::State;
+use crate::state::State;
 use clap::Args;
 use miette::{
     Context,

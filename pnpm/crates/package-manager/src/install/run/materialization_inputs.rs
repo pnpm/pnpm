@@ -1,23 +1,25 @@
 //! The materialization's inputs, built from the parts of the run.
 
 use super::{
-    super::{
-        Arc,
-        AtomicU8,
-        IncludedDependencies,
-        PackageManifest,
-        PathBuf,
-        RebuildOptions,
-        prior_hoisted_locations,
-    },
-    Dispatched,
-    InstallScope,
-    Loaded,
-    Lockfiles,
+    super::prepare_modules_state::prior_hoisted_locations,
     Verification,
+    dispatch::Dispatched,
+    lockfile_load::Loaded,
+    wanted::Lockfiles,
+    workspace::InstallScope,
+};
+use crate::RebuildOptions;
+use pnpm_modules_yaml::IncludedDependencies;
+use pnpm_package_manifest::PackageManifest;
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::AtomicU8,
+    },
 };
 
-impl super::InstallWorkspace<'_> {
+impl super::workspace::InstallWorkspace<'_> {
     /// The install's borrowed and `Copy` inputs, as one value every phase reads.
     pub(super) fn materialization_lockfiles<'r, 'install>(
         &'r self,
@@ -118,11 +120,11 @@ impl Dispatched<'_> {
     }
 }
 
-impl super::RunMode {
+impl super::mode::RunMode {
     pub(super) fn materialization_execution<'r>(
         &mut self,
-        (owned, execution): (&'r super::InstallOwned, super::InstallExecution),
-        options: &super::InstallRunOptions<'_, '_>,
+        (owned, execution): (&'r super::owned::InstallOwned, super::InstallExecution),
+        options: &super::super::InstallRunOptions<'_, '_>,
         take_frozen_path: bool,
         early_host_detection: Option<pnpm_deps_restorer::materialization_plan::HostDetection>,
         prefix: &'r str,
@@ -140,8 +142,8 @@ impl super::RunMode {
     }
 }
 
-impl From<&super::InstallOwned> for crate::install::materialize::MaterializationDownloads {
-    fn from(owned: &super::InstallOwned) -> Self {
+impl From<&super::owned::InstallOwned> for crate::install::materialize::MaterializationDownloads {
+    fn from(owned: &super::owned::InstallOwned) -> Self {
         Self {
             tarball_mem_cache: Arc::clone(&owned.tarball_mem_cache),
             prefetch_downloads: None,
@@ -213,7 +215,7 @@ impl super::RunExecution<'_> {
     pub(super) fn take_apply_prior_state(
         &self,
         loaded: &mut Loaded<'_>,
-        modules: super::super::PreparedModulesState<'_>,
+        modules: super::super::prepare_modules_state::PreparedModulesState<'_>,
     ) -> crate::install::state_options::ApplyPriorState {
         crate::install::state_options::ApplyPriorState {
             lockfile: loaded.current.take(),

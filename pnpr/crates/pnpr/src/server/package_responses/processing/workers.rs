@@ -1,4 +1,4 @@
-use super::RegistryError;
+use pnpr_error::RegistryError;
 use std::sync::Arc;
 
 pub(crate) struct Workers {

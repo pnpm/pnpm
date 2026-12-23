@@ -1,34 +1,52 @@
 use super::{
-    Add,
     AddArgs,
     AddError,
     AddRequest,
-    BTreeMap,
-    Config,
-    Context,
-    DependencyGroup,
-    EngineError,
-    InstallFamilySelection,
-    LogEvent,
-    LogLevel,
-    Path,
-    PathBuf,
-    PnpmLog,
-    RangeSpecStyle,
-    Reporter,
-    State,
-    WorkspacePackages,
-    build_workspace_packages_map,
-    config_deps,
-    declared_package_manager,
-    describe_pin,
-    record_package_manager_pin,
-    resolve_project_pin,
-    tool_install_selector,
-    workspace_link_root,
     workspace_selectors,
 };
-use crate::state::command_lockfile;
+use crate::{
+    cli_args::{
+        pipelines::InstallFamilySelection,
+        workspace_option::workspace_link_root,
+    },
+    config_deps,
+    engine_pm::{
+        error::EngineError,
+        pin::{
+            declared_package_manager,
+            describe_pin,
+            record_package_manager_pin,
+            resolve_project_pin,
+        },
+        selector::tool_install_selector,
+    },
+    state::{
+        State,
+        command_lockfile,
+    },
+};
+use miette::Context;
+use pnpm_config::Config;
+use pnpm_package_manager::{
+    Add,
+    build_workspace_packages_map,
+};
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_registry::RangeSpecStyle;
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
+    PnpmLog,
+    Reporter,
+};
+use pnpm_resolving_resolver_base::WorkspacePackages;
+use std::{
+    collections::BTreeMap,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// The dependency groups one add works with, which are two different
 /// sets: `save_target` names the manifest group the added packages are

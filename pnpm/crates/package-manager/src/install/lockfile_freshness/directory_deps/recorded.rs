@@ -1,6 +1,5 @@
 use super::{
-    FreshnessCheckError,
-    ImporterSatisfactionCheck,
+    super::manifest::ImporterSatisfactionCheck,
     LocalDepContext,
     children::check_recorded_local_targets,
     peers::PeerShadowing,
@@ -10,6 +9,7 @@ use super::{
         snapshot_aliases,
     },
 };
+use crate::install::lockfile_freshness::FreshnessCheckError;
 use pnpm_lockfile::{
     PackageMetadata,
     SnapshotEntry,

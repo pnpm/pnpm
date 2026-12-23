@@ -1,8 +1,4 @@
 use super::{
-    PnprClient,
-    PnprClientError,
-    TestRegistry,
-    VerifyLockfileOptions,
     deps,
     options,
     register_token,
@@ -10,6 +6,12 @@ use super::{
     start_pnpr,
     start_pnpr_with_upstreams_at,
 };
+use pnpm_pnpr_client::{
+    PnprClient,
+    PnprClientError,
+    VerifyLockfileOptions,
+};
+use pnpm_testing_utils_registry::registry::TestRegistry;
 
 /// The streaming API surfaces each resolved tarball as a `package`
 /// frame *before* the terminal `done` frame carrying the lockfile, and

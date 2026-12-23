@@ -1,7 +1,9 @@
 use super::{
-    CreateVirtualStore,
-    CreateVirtualStoreError,
-    CreateVirtualStoreOutput,
+    super::super::{
+        CreateVirtualStore,
+        CreateVirtualStoreError,
+        CreateVirtualStoreOutput,
+    },
     Snapshots,
 };
 use crate::BuildModules;

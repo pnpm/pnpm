@@ -3,17 +3,21 @@
     reason = "test setup starts processes the executor does not run"
 )]
 use super::{
-    HashMap,
-    HashSet,
-    Host,
-    LinkBinsOptions,
-    PackageKey,
     hoisted_modules_dirs,
     link_options,
 };
-use pnpm_cmd_shim::link_bins;
+use pnpm_cmd_shim::{
+    Host,
+    LinkBinsOptions,
+    link_bins,
+};
+use pnpm_lockfile::PackageKey;
 use pnpm_testing_utils::spawn::output_retrying_busy;
 use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
     fs,
     process::Command,
 };

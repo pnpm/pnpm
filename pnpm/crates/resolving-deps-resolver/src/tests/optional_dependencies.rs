@@ -1,19 +1,23 @@
-use super::{
-    DependencyGroup,
-    LatestQuery,
-    Mutex,
-    PackageManifest,
+use super::fake_result;
+use crate::resolve_dependency_tree::{
     ResolveDependencyTreeOptions,
+    resolve_dependency_tree,
+};
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
+use pnpm_resolving_resolver_base::{
+    LatestQuery,
     ResolveFuture,
     ResolveLatestFuture,
     ResolveOptions,
     ResolveResult,
     Resolver,
     WantedDependency,
-    assert_eq,
-    fake_result,
-    resolve_dependency_tree,
 };
+use pretty_assertions::assert_eq;
+use std::sync::Mutex;
 
 #[tokio::test]
 async fn passes_optional_flag_to_the_resolver() {

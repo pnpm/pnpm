@@ -1,13 +1,15 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
     dead_registry_url,
-    fs,
     pnpm_at,
     write_two_member_workspace,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::fs;
 
 #[test]
 fn adding_and_removing_an_ignored_optional_dependency_uses_the_safe_path() {

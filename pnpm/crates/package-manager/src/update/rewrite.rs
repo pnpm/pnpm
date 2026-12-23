@@ -7,11 +7,14 @@ pub(super) use kept_range::{
 mod kept_range;
 
 use super::{
-    CatalogCtx,
-    LatestResolverChain,
-    LatestRewriteCtx,
     UpdateError,
-    latest_specifier,
+    catalogs::CatalogCtx,
+    latest::{
+        LatestResolverChain,
+        LatestRewriteCtx,
+        latest_specifier,
+        tag_version,
+    },
     overrides::{
         override_governed,
         override_owned_latest_rewrite,
@@ -28,7 +31,6 @@ use super::{
         matcher_one,
         update_target_name,
     },
-    tag_version,
 };
 use crate::manifest_spec_bumps::split_registry_alias;
 #[cfg(feature = "runtime-provisioning")]

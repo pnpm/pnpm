@@ -1,7 +1,5 @@
 use super::{
     super::{
-        Decision,
-        OptimisticRepeatInstallCheck,
         check_optimistic_repeat_install,
         deps_status::install_args_from_state,
     },
@@ -20,6 +18,8 @@ use super::{
     write_state,
 };
 use crate::install_state::{
+    Decision,
+    OptimisticRepeatInstallCheck,
     settings::current_settings,
     timestamps::{
         FileMtime,
@@ -543,7 +543,7 @@ fn run_gate_passes_on_unverified_registry_prefixes() {
 
     let status = super::single_project_deps_status(&dir, declared, &project_manifests);
 
-    assert_eq!(status, super::RunDepsStatus::UpToDate);
+    assert_eq!(status, super::super::deps_status::RunDepsStatus::UpToDate);
     let state = pnpm_workspace_state::load_workspace_state(dir.path())
         .expect("read the workspace state")
         .expect("a workspace state");
@@ -565,7 +565,7 @@ fn both_gates_agree_through_decide_apart_from_the_policy_table() {
     );
     assert_eq!(
         super::single_project_deps_status(&dir, config, &project_manifests),
-        super::RunDepsStatus::UpToDate,
+        super::super::deps_status::RunDepsStatus::UpToDate,
     );
 
     let mut drifted = config.clone();
@@ -578,7 +578,7 @@ fn both_gates_agree_through_decide_apart_from_the_policy_table() {
     ));
     assert_eq!(
         super::single_project_deps_status(&dir, drifted, &project_manifests),
-        super::RunDepsStatus::UpToDate,
+        super::super::deps_status::RunDepsStatus::UpToDate,
     );
 }
 /// A scope routed to another registry leaves the lockfile's plain keys from
@@ -677,7 +677,7 @@ fn run_gate_passes_when_a_scope_route_changes() {
 
         let status = super::single_project_deps_status(&dir, live, &projects);
 
-        assert_eq!(status, super::RunDepsStatus::UpToDate);
+        assert_eq!(status, super::super::deps_status::RunDepsStatus::UpToDate);
         let state = pnpm_workspace_state::load_workspace_state(dir.path()).unwrap().unwrap();
         assert_eq!(state.settings.registry_routes, Some(routes_of(resolved)));
         assert_eq!(super::recorded_state_text(dir.path()), recorded);
@@ -819,7 +819,7 @@ fn install_and_run_refuse_drifted_config_dependencies() {
     let status = super::single_project_deps_status(&dir, without_config_deps, &project_manifests);
     assert_eq!(
         status,
-        super::RunDepsStatus::Outdated {
+        super::super::deps_status::RunDepsStatus::Outdated {
             issue: "Configuration dependencies are not up to date".to_string(),
             install_args: Vec::new(),
             dependency_filters: Vec::new(),

@@ -3,10 +3,7 @@
 use super::{
     FindWorkspaceProjectsError,
     FindWorkspaceProjectsOpts,
-    PROJECT_MANIFEST_BASENAMES,
-    Path,
     WorkspacePattern,
-    dot_pruning_ignore_template,
     managed::{
         is_under_ignored_directory,
         resolve_ignored_directories,
@@ -14,11 +11,14 @@ use super::{
     negations::compile_negations,
     split_include_patterns,
     walk::{
+        dot_pruning_ignore_template,
         has_always_ignored_component,
         manifest_walk_ignores,
         split_parent_prefix,
     },
 };
+use crate::project_manifest::PROJECT_MANIFEST_BASENAMES;
+use std::path::Path;
 use wax::{
     Glob,
     Program as _,

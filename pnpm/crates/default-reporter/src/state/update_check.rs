@@ -1,4 +1,4 @@
-use super::standalone_install_command;
+use pnpm_config::standalone_install_command;
 
 /// Where the running pnpm came from, which is what decides how to update
 /// it.

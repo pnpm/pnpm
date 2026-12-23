@@ -22,10 +22,7 @@ use pnpm_testing_utils_registry::{
         AddMockedRegistry,
         CommandTempCwd,
     },
-    fs::{
-        bump_mtime,
-        is_symlink_or_junction,
-    },
+    fs::is_symlink_or_junction,
 };
 use pretty_assertions::assert_eq;
 use std::{

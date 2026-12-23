@@ -1,11 +1,13 @@
 use super::{
-    Lockfile,
-    StalenessReason,
-    assert_eq,
+    super::{
+        StalenessReason,
+        satisfies_package_manifest,
+    },
     manifest_from_json,
-    satisfies_package_manifest,
-    text_block,
 };
+use crate::Lockfile;
+use pretty_assertions::assert_eq;
+use text_block_macros::text_block;
 
 #[test]
 fn matching_manifest_and_lockfile_satisfies() {

@@ -1,42 +1,54 @@
 use super::{
-    BTreeMap,
-    BTreeSet,
-    BlockPlacement,
-    Colors,
     CommandOutcome,
+    MAX_SHOWN_WARNINGS,
+    NoticeState,
+    ReporterState,
+    approvals::pending_approval_packages,
+    cached_verdict,
+    checks::RESOLUTION_SKIPPED,
+    frame::{
+        BlockPlacement,
+        Frame,
+    },
+    progress_label,
+    update_check::{
+        detect_install_source,
+        is_strictly_newer,
+        update_command,
+    },
+};
+use crate::{
+    MaxLogLevel,
+    colors::Colors,
+    format::{
+        normalize,
+        pretty_ms,
+        relative,
+        zoom_out,
+    },
+};
+use jiff::Timestamp;
+use pnpm_reporter::{
     DedupeCheckLog,
     ExecutionTimeLog,
-    Frame,
     HookLog,
     IgnoredScriptsLog,
     InstallingConfigDepsLog,
     InstallingConfigDepsStatus,
     LockfileVerificationMessage,
     LogLevel,
-    MAX_SHOWN_WARNINGS,
-    MaxLogLevel,
-    NoticeState,
     PendingSkillsLog,
-    RESOLUTION_SKIPPED,
-    ReporterState,
     RequestRetryLog,
     SkippedOptionalDependencyLog,
     SkippedOptionalPackage,
     SkippedOptionalReason,
     UnusedOverrideLog,
     UpdateCheckLog,
-    cached_verdict,
-    detect_install_source,
-    is_strictly_newer,
-    normalize,
-    pending_approval_packages,
-    pretty_ms,
-    progress_label,
-    relative,
-    update_command,
-    zoom_out,
 };
-use jiff::Timestamp;
+use std::collections::{
+    BTreeMap,
+    BTreeSet,
+};
 
 fn format_pending_approval_packages(packages: &BTreeMap<String, BTreeSet<&str>>) -> String {
     packages

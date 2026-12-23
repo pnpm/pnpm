@@ -1,18 +1,22 @@
 use super::{
-    super::cargo_manifest_ops::{
-        DeclaredCargoDep,
-        declared_cargo_deps,
-        find_cargo_workspace_root,
-        same_declared_dep,
+    super::{
+        cargo_manifest_ops::{
+            DeclaredCargoDep,
+            declared_cargo_deps,
+            find_cargo_workspace_root,
+            same_declared_dep,
+        },
+        cargo_selection::{
+            SelectedCargoDep,
+            select_cargo_deps_to_update,
+        },
     },
     CargoUpdateOptions,
-    Reporter as CargoReporter,
-    SelectedCargoDep,
     execute_cargo_update,
-    select_cargo_deps_to_update,
 };
 use crate::ecosystem_install::InstallContext;
 use miette::Result;
+use pnpm_reporter::Reporter as CargoReporter;
 use std::{
     collections::BTreeMap,
     path::{

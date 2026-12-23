@@ -8,13 +8,15 @@ use super::{
     MANIFEST_PATCH_MIXED_CASE,
     MANIFEST_PATCH_WITH_DOT_SEGMENT,
     MANIFEST_SECOND_PATCH,
-    apply_patch_to_dir,
-    assert_eq,
-    fs,
-    preview_patch,
-    tempdir,
     write_patch,
 };
+use crate::apply::{
+    apply_patch_to_dir,
+    preview_patch,
+};
+use pretty_assertions::assert_eq;
+use std::fs;
+use tempfile::tempdir;
 
 /// The preview must read what the real apply writes, or the build gate
 /// and the build disagree about the same package.

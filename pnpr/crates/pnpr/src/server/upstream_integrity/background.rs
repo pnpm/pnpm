@@ -1,13 +1,13 @@
 use super::{
-    AppState,
-    CanonicalPackageName,
-    Upstream,
+    super::AppState,
     complete_missing_tarball_integrities,
 };
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::{
     BoundedCache,
     DocumentStamp,
 };
+use pnpr_upstream::Upstream;
 use std::{
     collections::HashMap,
     sync::Mutex,
@@ -86,7 +86,7 @@ fn start(
     upstream: &Upstream,
     name: &CanonicalPackageName,
     trigger: Trigger,
-) -> Result<(), super::RegistryError> {
+) -> Result<(), pnpr_error::RegistryError> {
     let key = (namespace, name.as_str().to_string());
     {
         let mut jobs = state.inner.proxy.integrity_backfill.jobs.lock().unwrap();
@@ -104,7 +104,7 @@ fn start(
             return Ok(());
         }
         if jobs.len() >= MAX_OUTSTANDING_PACKUMENTS {
-            return Err(super::RegistryError::TooManyRequests {
+            return Err(pnpr_error::RegistryError::TooManyRequests {
                 reason: format!("integrity backfill queue is full for {}", name.as_str()),
             });
         }
@@ -123,7 +123,7 @@ pub(in crate::server) async fn wait_for_pin(
     upstream: &Upstream,
     name: &CanonicalPackageName,
     filename: &str,
-) -> Result<(), super::RegistryError> {
+) -> Result<(), pnpr_error::RegistryError> {
     let key = (namespace.to_string(), name.as_str().to_string());
     let Some(stamp) = state.inner.storage.upstream_document_stamp(namespace, name).await? else {
         return Ok(());
@@ -159,7 +159,7 @@ async fn eligible_for_pin(
     namespace: &str,
     name: &CanonicalPackageName,
     filename: &str,
-) -> Result<bool, super::RegistryError> {
+) -> Result<bool, pnpr_error::RegistryError> {
     let Some(bytes) = state.inner.storage.read_upstream_document_any(namespace, name).await? else {
         return Ok(false);
     };
@@ -168,8 +168,8 @@ async fn eligible_for_pin(
     let osv_index = state.inner.osv_index.clone();
     state.inner.packuments.workers.run(move || {
         let doc = serde_json::from_slice(&bytes)?;
-        Ok::<_, super::RegistryError>(
-            super::missing_integrity_tarballs(&doc, &package, osv_index.as_ref())
+        Ok::<_, pnpr_error::RegistryError>(
+            super::candidates::missing_integrity_tarballs(&doc, &package, osv_index.as_ref())
                 .into_iter()
                 .take(super::MAX_PINNED_VERSIONS_PER_PACKUMENT)
                 .any(|candidate| candidate.filename == filename),
@@ -222,7 +222,7 @@ impl Job {
         &self,
         upstream: &Upstream,
         name: &CanonicalPackageName,
-    ) -> Result<Option<DocumentStamp>, super::RegistryError> {
+    ) -> Result<Option<DocumentStamp>, pnpr_error::RegistryError> {
         let Some(bytes) =
             self.state.inner.storage.read_upstream_document_any(&self.key.0, name).await?
         else {

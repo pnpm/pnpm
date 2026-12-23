@@ -1,8 +1,8 @@
 use super::{
     GlobalLog,
     LogLevel,
-    Serialize,
 };
+use serde::Serialize;
 use std::collections::BTreeMap;
 
 /// `pnpm:context` payload.

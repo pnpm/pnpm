@@ -1,22 +1,28 @@
 use super::{
     AppState,
-    AuthedCaller,
-    Body,
-    CallerOwners,
-    Ecosystem,
-    Response,
-    State,
-    StatusCode,
-    header,
+    authentication::AuthedCaller,
+    owner_access::CallerOwners,
     private_no_cache,
 };
 use axum::{
-    extract::Path,
-    http::HeaderMap,
-    response::IntoResponse,
+    body::Body,
+    extract::{
+        Path,
+        State,
+    },
+    http::{
+        HeaderMap,
+        StatusCode,
+        header,
+    },
+    response::{
+        IntoResponse,
+        Response,
+    },
 };
 use pnpm_shared_artifact_protocol::OwnerScope;
 use pnpr_error::RegistryError;
+use pnpr_registry::Ecosystem;
 
 /// Configuration-derived protocol capabilities.
 pub(super) async fn serve_pnpr_handshake(State(state): State<AppState>) -> Response {

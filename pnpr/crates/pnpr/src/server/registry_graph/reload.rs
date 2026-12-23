@@ -6,7 +6,6 @@
 use super::{
     super::{
         AppState,
-        RegistryError,
         managed_state::read_with_deadline,
     },
     RoutingSnapshot,
@@ -19,6 +18,7 @@ use super::{
     },
 };
 use pnpr_config::RoutingConfig;
+use pnpr_error::RegistryError;
 use pnpr_storage::database::StoredRegistryGraph;
 use std::{
     sync::{

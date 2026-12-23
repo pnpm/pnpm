@@ -1,18 +1,24 @@
-use super::{
-    Arc,
+use super::super::{
     BinOrigin,
-    Host,
     LinkBinsOptions,
     PackageBinSource,
-    Value,
-    create_dir_all,
-    json,
     link_bins_of_packages,
-    read_file,
-    read_to_string,
-    tempdir,
-    write_file,
 };
+use crate::capabilities::Host;
+use serde_json::{
+    Value,
+    json,
+};
+use std::{
+    fs::{
+        create_dir_all,
+        read as read_file,
+        read_to_string,
+        write as write_file,
+    },
+    sync::Arc,
+};
+use tempfile::tempdir;
 
 #[test]
 fn direct_origin_wins_over_hoisted_regardless_of_lexical() {

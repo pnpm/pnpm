@@ -58,7 +58,6 @@ use filter_graphs::{
     build_filter_graphs,
     selector_filter_options,
 };
-use indexmap::IndexMap;
 use miette::{
     Context,
     Diagnostic,
@@ -89,7 +88,6 @@ use pnpm_workspace_projects_graph::{
     BaseProject,
     ProjectGraph,
 };
-use serde::Serialize;
 use std::{
     collections::HashSet,
     path::{

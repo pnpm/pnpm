@@ -11,8 +11,8 @@ use super::{
     FileStat,
     RecordValidation,
     Vouched,
+    file_stat::stat_trusted,
     manifest_digest,
-    stat_trusted,
 };
 use pnpm_package_manifest::PackageManifest;
 use pnpm_workspace::{

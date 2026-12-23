@@ -1,14 +1,20 @@
-use super::{
+use miette::{
     IntoDiagnostic,
-    OsStr,
-    OsString,
-    Path,
-    PathBuf,
     Result,
+    WrapErr as _,
+};
+use std::{
+    ffi::{
+        OsStr,
+        OsString,
+    },
     fs,
     io,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
-use miette::WrapErr as _;
 
 pub(super) struct PinnedDirectory {
     pub(super) path: PathBuf,

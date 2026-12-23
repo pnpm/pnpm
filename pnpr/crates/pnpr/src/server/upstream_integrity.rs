@@ -18,30 +18,31 @@ use self::candidates::{
     MissingIntegrityTarball,
     missing_integrity_tarballs,
     packument_tarball,
-    packument_tarball_filename,
 };
 use super::{
     AppState,
-    CanonicalPackageName,
-    FetchOutcome,
-    Integrity,
-    RegistryError,
-    Upstream,
-    UpstreamTarballRoute,
-    is_osv_vulnerable_packument_version,
-    streaming,
-    tarball_integrity_error,
-    tarball_stream_error_for_package,
+    package_responses::{
+        tarball_integrity_error,
+        tarball_stream_error_for_package,
+    },
     timed,
     upstream_packuments::lock_upstream_package,
-    upstream_tarballs::tarball_cache_name,
 };
 use futures_util::{
     StreamExt,
     stream,
 };
 use pnpm_checkable_integrity::OwnedCheckableIntegrity;
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_storage::streaming;
+use pnpr_upstream::{
+    FetchOutcome,
+    Upstream,
+    UpstreamTarballRoute,
+};
 use serde_json::Value;
+use ssri::Integrity;
 
 /// A computed integrity and an optional downloaded blob awaiting publication.
 struct StagedPin {

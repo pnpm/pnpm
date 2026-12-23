@@ -21,51 +21,31 @@ pub use hoisted::{
 };
 
 mod verification;
-use verification::{
-    ConcurrentVerification,
-    fetch_verified,
-    load_custom_fetcher_session,
-};
 
 mod planning;
 use planning::{
     BuildInputs,
     FetchInputs,
     FrozenInputs,
-    HostDetectionInputs,
-    HostPlan,
     LinkInputs,
     MaterializationPlan,
     SkipSetPlan,
-    detect_host,
-    needs_installability_check,
-    plan_engine_name,
-    seed_skip_set,
-    settle_engine_name,
 };
 
 mod materialization;
 
 use crate::{
     AllowBuildPolicy,
-    BuildModules,
-    BuildModulesError,
     CreateVirtualStoreError,
     CreateVirtualStoreOutput,
     HoistedDepGraphError,
     LinkHoistedModulesError,
-    LinkHoistedModulesOpts,
     LinkRootComponentMembersError,
     LinkVirtualStoreBinsError,
-    LockfileToHoistedDepGraphOptions,
     SkippedSnapshots,
     SymlinkDirectDependenciesError,
     SymlinkPackageError,
     VersionPolicyError,
-    build_direct_deps_by_importer,
-    get_hoisted_dependencies,
-    lockfile_to_hoisted_dep_graph,
-    symlink_direct_dependencies::importer_root_dir,
 };
 
 mod build_phase;
@@ -84,22 +64,9 @@ use pnpm_config::{
 use pnpm_lockfile::{
     Lockfile,
     LockfileEntries,
-    PackageKey,
-    PackageMetadata,
-    Prefix,
-    SnapshotEntry,
 };
 use pnpm_lockfile_verification::VerifyError;
-use pnpm_matcher::create_matcher;
-use pnpm_package_manifest::DependencyGroup;
-use pnpm_patching::{
-    ExtendedPatchInfo,
-    PatchKeyConflictError,
-    ResolvePatchedDependenciesError,
-    get_patch_info,
-};
 use pnpm_reporter::{
-    IgnoredScriptsLog,
     LogEvent,
     LogLevel,
     Reporter,
@@ -113,15 +80,9 @@ use pnpm_store_dir::{
 use std::{
     collections::{
         BTreeMap,
-        BTreeSet,
         HashMap,
-        HashSet,
     },
     future::Future,
-    path::{
-        Path,
-        PathBuf,
-    },
     pin::Pin,
     sync::{
         Arc,
@@ -214,7 +175,7 @@ pub enum InstallFrozenLockfileError {
     LinkVirtualStoreBins(#[error(source)] LinkVirtualStoreBinsError),
 
     /// Surfaces any failure from the shared lifecycle-script build
-    /// phase: `patchedDependencies` resolution, the [`BuildModules`]
+    /// phase: `patchedDependencies` resolution, the [`BuildModules`](crate::BuildModules)
     /// run itself, or the post-build top-level bin link. Shared with
     /// the fresh-lockfile path via [`crate::run_build_phase`], so both install
     /// modes report the same `ERR_PNPM_*` codes for a failed build.

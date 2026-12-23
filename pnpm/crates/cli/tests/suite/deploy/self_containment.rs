@@ -1,11 +1,5 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    Lockfile,
-    Path,
     dangling_links,
-    fs,
     pack_pnpmfile_with_project,
     pnpm_cmd,
     write_peer_workspace,
@@ -15,6 +9,16 @@ use super::{
     write_workspace,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_lockfile::Lockfile;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::{
+    fs,
+    path::Path,
+};
 
 /// Post-Deploy Self-Containment Oracle:
 /// 1. `pnpm --dir <deploy_dir> --config.verify-deps-before-run=error run start`

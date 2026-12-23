@@ -1,5 +1,4 @@
 use super::{
-    AddRequest,
     CrateGroup,
     EcosystemPackageSpecifier,
     PackageSpecifierPlan,
@@ -7,6 +6,7 @@ use super::{
     RustupRequest,
     take_crate_groups,
 };
+use crate::cli_args::add::AddRequest;
 
 /// The selectors a plan leaves for the npm add path, which is what every
 /// assertion on them reads.

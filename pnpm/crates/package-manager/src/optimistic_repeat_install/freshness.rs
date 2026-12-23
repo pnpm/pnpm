@@ -16,35 +16,34 @@ pub(super) use policy::{
     RecordedGroups,
 };
 
-use missing_lockfile::settle_missing_wanted_lockfile;
-use registry_keys::state_unverified_by_changed_lockfile;
-
 use super::{
-    InstallInputs,
     LockfileConflictCheckFailure,
-    OptimisticRepeatInstallCheck,
-    PathBuf,
-    Scope,
-    WorkspaceState,
-    catalogs_cache_matches,
     current_lockfile::CurrentLockfile,
-    current_lockfile_file_has_content,
     deps_status::config_dependencies_drifted,
-    direct_dependency_link_dangling,
-    filesystem_now_ms_in_modules,
     first_held_project_missing_modules_dir,
     first_lockfile_requiring_conflict_safe_install,
-    first_setting_drift,
     held_project_dirs,
     local_file_blocks_fast_path,
     manifest_agreement::held_projects_match_lockfile,
+    modules_dirs::direct_dependency_link_dangling,
     pnpmfiles_drift,
-    project_structure_matches,
+    project_structure::project_structure_matches,
     relocation::{
         prove_move,
         rekeyed_validation_now,
     },
-    settle::current_lockfile_unusable_with_non_empty_wanted,
+    settle::{
+        current_lockfile_file_has_content,
+        current_lockfile_unusable_with_non_empty_wanted,
+    },
+};
+use crate::install_state::{
+    InstallInputs,
+    OptimisticRepeatInstallCheck,
+    Scope,
+    catalogs_cache_matches,
+    filesystem_now_ms_in_modules,
+    first_setting_drift,
     validation::{
         FileDigest,
         Vouched,
@@ -52,7 +51,13 @@ use super::{
         trusts_every_file,
     },
 };
-use std::collections::HashSet;
+use missing_lockfile::settle_missing_wanted_lockfile;
+use pnpm_workspace_state::WorkspaceState;
+use registry_keys::state_unverified_by_changed_lockfile;
+use std::{
+    collections::HashSet,
+    path::PathBuf,
+};
 
 mod drift;
 mod missing_lockfile;
@@ -500,7 +505,7 @@ fn refreshed_state(
     // A gate that skipped the route comparison would pair the routes it
     // carries over with whatever it read now.
     if !policy.registry_routes.compares()
-        && !super::records_registry_routes_of(&state.settings, check.config)
+        && !crate::install_state::records_registry_routes_of(&state.settings, check.config)
     {
         return None;
     }
@@ -528,7 +533,10 @@ fn refreshed_state(
             established_auto_dedupe: state.settings.auto_dedupe,
             // A gate that ignores `registryPrefixes` passes on a recorded
             // verification of other prefixes, which proves nothing about these.
-            registry_keys_verified: super::records_registry_keys_of(&state.settings, check.config),
+            registry_keys_verified: crate::install_state::records_registry_keys_of(
+                &state.settings,
+                check.config,
+            ),
             // Nothing resolved, so the lockfile's plain keys still come from
             // where the state says.
             registry_routes: state.settings.registry_routes.clone(),

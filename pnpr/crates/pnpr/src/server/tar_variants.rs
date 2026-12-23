@@ -7,10 +7,8 @@
 //! depends on its bytes, so an evicted one only means level 3 again until a
 //! later request regenerates it.
 
-use super::{
-    CanonicalPackageName,
-    ecosystem::sha256_hex,
-};
+use super::ecosystem::sha256_hex;
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::Storage;
 use std::{
     collections::HashSet,

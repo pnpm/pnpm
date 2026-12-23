@@ -28,10 +28,7 @@ mod env_installer_context;
 mod network;
 mod store;
 
-use crate::{
-    cli_args::config_warnings::emit_config_warning,
-    config_overrides::apply_store_dir_override,
-};
+use crate::cli_args::config_warnings::emit_config_warning;
 use engine_policy::{
     engine_resolve_options,
     engine_resolve_options_ignoring_maturity,
@@ -43,16 +40,9 @@ use miette::{
     Result,
     WrapErr,
 };
-use pnpm_catalogs_config::get_catalogs_from_workspace_manifest;
 use pnpm_config::{
     Config,
-    Host,
     PNPM_VERSION,
-    TrustedSettings,
-    WorkspaceSettings,
-    default_state_dir,
-    known_settings::is_known_setting_key,
-    resolve_configured_state_dir,
 };
 use pnpm_env_installer::{
     ConfigDepUpdates,
@@ -63,23 +53,11 @@ use pnpm_env_installer::{
     resolve_package_manager_integrities,
     running_version_unpublished,
 };
-use pnpm_hooks::{
-    HookContext,
-    HookLogFn,
-    PnpmfileHooks,
-    finder,
-};
 use pnpm_lockfile::{
     EnvDocumentFormat,
     EnvLockfile,
 };
-use pnpm_reporter::{
-    HookLog,
-    LogEvent,
-    LogLevel,
-    PnpmLog,
-    Reporter,
-};
+use pnpm_reporter::Reporter;
 use pnpm_resolving_resolver_base::{
     ResolutionPolicyOptions,
     ResolveOptions,
@@ -89,14 +67,8 @@ use pnpm_resolving_resolver_base::{
 use pnpm_workspace_state::ConfigDependency;
 use serde_json::Value;
 use std::{
-    collections::{
-        BTreeMap,
-        HashMap,
-    },
-    path::{
-        Path,
-        PathBuf,
-    },
+    collections::BTreeMap,
+    path::Path,
     sync::Arc,
 };
 

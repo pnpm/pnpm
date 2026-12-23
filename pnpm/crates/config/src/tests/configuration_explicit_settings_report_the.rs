@@ -1,28 +1,34 @@
 use super::{
-    Config,
-    EnvGuard,
-    EnvVar,
-    EnvVarOs,
-    GetCurrentDir,
-    GetHomeDir,
+    super::{
+        Config,
+        EnvVar,
+        EnvVarOs,
+        GetCurrentDir,
+        GetHomeDir,
+        LinkProbe,
+        NodePackageMapMode,
+        NodePackageMapType,
+    },
     HostNoHome,
-    LinkProbe,
-    NodePackageMapMode,
-    NodePackageMapType,
-    OsString,
-    Path,
-    PathBuf,
-    assert_eq,
     capture_warnings,
     config_from_workspace_yaml,
-    fs,
-    io,
     load_with_project_and_user,
     repo_on_branch,
     safe_host_var,
-    tempdir,
     write_file,
 };
+use pnpm_testing_utils::env_guard::EnvGuard;
+use pretty_assertions::assert_eq;
+use std::{
+    ffi::OsString,
+    fs,
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
+use tempfile::tempdir;
 
 /// `pnpm config get` reads the explicit-settings record, which therefore has
 /// to answer both spellings with the value the install will use, whichever

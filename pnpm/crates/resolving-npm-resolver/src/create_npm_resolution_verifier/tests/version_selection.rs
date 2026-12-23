@@ -1,18 +1,22 @@
 use super::{
+    super::create_npm_resolution_verifier,
     FAKE_INTEGRITY,
-    LockfileResolution,
-    PkgName,
-    ResolutionVerification,
-    TarballResolution,
-    assert_eq,
-    create_npm_resolution_verifier,
     ctx,
     default_opts,
     fake_integrity,
     registry_resolution,
 };
 use jiff::Timestamp;
-use pnpm_resolving_resolver_base::ResolutionVerifier;
+use pnpm_lockfile::{
+    LockfileResolution,
+    PkgName,
+    TarballResolution,
+};
+use pnpm_resolving_resolver_base::{
+    ResolutionVerification,
+    ResolutionVerifier,
+};
+use pretty_assertions::assert_eq;
 
 #[tokio::test]
 async fn verify_short_circuits_non_semver_version() {

@@ -1,6 +1,6 @@
 use super::{
+    super::FilterSource,
     Config,
-    FilterSource,
 };
 
 impl Config {

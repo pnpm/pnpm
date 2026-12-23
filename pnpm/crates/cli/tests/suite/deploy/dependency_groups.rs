@@ -1,18 +1,20 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    Lockfile,
     dangling_links,
     deploy_graph_keys,
     deploy_optional_edges,
-    fs,
     pnpm_cmd,
     virtual_store_entries,
     write_project,
     write_workspace,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_lockfile::Lockfile;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::fs;
 
 #[test]
 fn production_deploy_does_not_require_dev_only_workspace_sources() {

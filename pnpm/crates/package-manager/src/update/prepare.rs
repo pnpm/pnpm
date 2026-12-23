@@ -5,7 +5,6 @@ use super::{
     UpdateError,
     UpdateOptions,
     UpdateResources,
-    UpdateSeed,
     catalogs::{
         CatalogCtx,
         CatalogUpdates,
@@ -14,6 +13,7 @@ use super::{
         read_catalog_ctx_with_catalogs,
         reconcile_catalog_rewrites,
     },
+    install::UpdateSeed,
     latest::{
         LatestResolverChain,
         LatestRewriteCtx,

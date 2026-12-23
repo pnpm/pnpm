@@ -1,4 +1,5 @@
 use super::{
+    super::fetch_location,
     NativeCallbacks,
     NativeFetcherResult,
     NativeFetcherSettings,
@@ -6,7 +7,6 @@ use super::{
     callback_error,
     callback_location,
     callback_lockfile_dir,
-    fetch_location,
     reject_locked_integrity,
 };
 use crate::install_package_by_snapshot::{

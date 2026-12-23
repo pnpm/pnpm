@@ -14,7 +14,6 @@ use pnpm_testing_utils_registry::{
         CommandTempCwd,
     },
     fs::is_symlink_or_junction,
-    git_repo::GitRepoFixture,
 };
 use serde_json::Value;
 use std::{

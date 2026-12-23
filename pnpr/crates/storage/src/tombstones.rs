@@ -1,8 +1,6 @@
-use super::{
-    CanonicalPackageName,
-    Result,
-    Storage,
-};
+use super::Storage;
+use pnpr_error::Result;
+use pnpr_package_name::CanonicalPackageName;
 use serde::{
     Deserialize,
     Serialize,

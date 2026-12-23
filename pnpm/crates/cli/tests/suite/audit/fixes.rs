@@ -1,20 +1,20 @@
 use super::{
-    CommandTempCwd,
     advisory_entry,
     advisory_response,
     assert_failure,
     assert_success,
     audit_mock,
-    fs,
     pnpm_cmd,
     saved_ignored_ghsas,
-    set_minimum_release_age,
     stderr,
     stdout,
     write_audit_workspace,
 };
+use crate::_utils::set_minimum_release_age;
 use assert_cmd::assert::OutputAssertExt;
 use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use std::fs;
 
 #[test]
 fn audit_fix_override_writes_overrides_to_workspace_manifest() {

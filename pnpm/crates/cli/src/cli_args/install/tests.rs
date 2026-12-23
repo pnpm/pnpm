@@ -2,7 +2,7 @@ use super::{
     InstallArgs,
     InstallDependencyOptions,
     NodeLinkerArg,
-    PnprBenchmarkRegistryOverride,
+    pnpr_request::PnprBenchmarkRegistryOverride,
 };
 use crate::cli_args::install::pnpr_request::{
     BenchmarkRegistryRewrite,

@@ -47,6 +47,7 @@ pub use internal_symlink::{
 };
 pub use is_hardlinked::is_hardlinked;
 pub use is_not_found::is_not_found;
+pub use is_same_entry::is_same_entry;
 pub use is_subdir::is_subdir;
 pub use lexical_normalize::{
     lexical_normalize,
@@ -155,6 +156,7 @@ mod file_lock;
 mod internal_symlink;
 mod is_hardlinked;
 mod is_not_found;
+mod is_same_entry;
 mod is_subdir;
 mod lexical_normalize;
 mod link_failure;

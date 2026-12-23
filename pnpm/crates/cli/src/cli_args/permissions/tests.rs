@@ -4,14 +4,16 @@ use super::{
     Capabilities,
     CapabilitySelection,
     PermissionStatus,
-    PromptAvailability,
     decisions::{
         PackageDecisions,
         confirmation,
     },
     render_permissions,
 };
-use crate::cli_args::approve_builds::ApproveBuildsError;
+use crate::{
+    cli_args::approve_builds::ApproveBuildsError,
+    confirm_prompt::PromptAvailability,
+};
 use pnpm_config::{
     Config,
     PermissionCapability::{

@@ -1,19 +1,23 @@
 use super::{
-    Arc,
-    Footprint,
-    Identity,
-    Lockfile,
-    LockfileVerifyContext,
-    Mutex,
-    OsvIndex,
-    ResolutionVerifier,
-    Resolver,
-    VerifyFailure,
-    request_timeout_response,
-    verdict_cache::{
-        VerdictLookup,
-        VerdictRecord,
+    super::{
+        Resolver,
+        limits::request_timeout_response,
+        verdict_cache::{
+            VerdictLookup,
+            VerdictRecord,
+        },
     },
+    LockfileVerifyContext,
+    VerifyFailure,
+};
+use pnpm_lockfile::Lockfile;
+use pnpm_resolving_resolver_base::ResolutionVerifier;
+use pnpr_osv::OsvIndex;
+use pnpr_policy::Identity;
+use pnpr_route::Footprint;
+use std::sync::{
+    Arc,
+    Mutex,
 };
 
 pub(super) fn compute_verdict_hash(

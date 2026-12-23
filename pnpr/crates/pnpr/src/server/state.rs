@@ -1,26 +1,26 @@
 use super::{
-    AuthState,
-    CanonicalPackageName,
-    Config,
-    LoginRateLimiter,
-    RegistryError,
     ServerMetrics,
-    Singleflight,
-    Storage,
     StripedLocks,
     package_responses::processing::PackumentProcessing,
     publishing::retry::ReplayStorage,
+    rate_limit::LoginRateLimiter,
     registry_graph::{
         RoutingSnapshot,
         UpstreamGuardContext,
         build_snapshot,
     },
+    singleflight::Singleflight,
 };
+use pnpr_auth::AuthState;
 use pnpr_config::{
+    Config,
     GraphSource,
     RoutingConfig,
 };
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_route::RouteContext;
+use pnpr_storage::Storage;
 use std::sync::{
     Arc,
     RwLock,
@@ -77,26 +77,26 @@ pub(super) struct ProxyState {
     pub(super) tar: TarWork,
     pub(super) integrity_backfill: super::upstream_integrity::BackgroundIntegrity,
     pub(super) dists: TarballDistCaches,
-    pub(super) packument_refetches: super::PackumentRefetches,
-    pub(super) packument_writes: super::PackumentWriteOrder,
+    pub(super) packument_refetches: super::upstream_packuments::PackumentRefetches,
+    pub(super) packument_writes: super::upstream_packuments::PackumentWriteOrder,
     pub(super) manifest_fetches: super::files::ManifestFetches,
 }
 
 /// The work of serving and scanning tar variants of `.tgz` tarballs.
 pub(super) struct TarWork {
-    pub(super) variants: super::TarVariantQueue,
+    pub(super) variants: super::tar_variants::TarVariantQueue,
     /// Permits for tar responses and publishes that decode a `.tgz`. See
-    /// [`super::MAX_CONCURRENT_TAR_DECODES`].
+    /// [`super::MAX_CONCURRENT_TAR_DECODES`](super::tar_responses::MAX_CONCURRENT_TAR_DECODES).
     pub(super) decodes: Arc<tokio::sync::Semaphore>,
-    pub(super) background_scans: Arc<super::BackgroundTarScans>,
+    pub(super) background_scans: Arc<super::upstream_tarballs::BackgroundTarScans>,
 }
 
 /// The dists upstream tarball requests were bound to, so a repeated request
 /// reads no packument.
 #[derive(Default)]
 pub(super) struct TarballDistCaches {
-    pub(super) version_tgzs: super::VersionTgzCache,
-    pub(super) tarball_dists: super::BoundTarballDists,
+    pub(super) version_tgzs: super::version_tarballs::VersionTgzCache,
+    pub(super) tarball_dists: super::upstream_tarballs::BoundTarballDists,
 }
 
 pub(super) struct MutationLocks {
@@ -198,14 +198,16 @@ impl ProxyState {
         Self {
             packument_singleflight: Singleflight::new(),
             tar: TarWork {
-                variants: super::TarVariantQueue::new(),
-                decodes: Arc::new(tokio::sync::Semaphore::new(super::MAX_CONCURRENT_TAR_DECODES)),
-                background_scans: super::BackgroundTarScans::new(),
+                variants: super::tar_variants::TarVariantQueue::new(),
+                decodes: Arc::new(tokio::sync::Semaphore::new(
+                    super::tar_responses::MAX_CONCURRENT_TAR_DECODES,
+                )),
+                background_scans: super::upstream_tarballs::BackgroundTarScans::new(),
             },
             integrity_backfill: super::upstream_integrity::BackgroundIntegrity::default(),
             dists: TarballDistCaches::default(),
-            packument_refetches: super::PackumentRefetches::default(),
-            packument_writes: super::PackumentWriteOrder::default(),
+            packument_refetches: super::upstream_packuments::PackumentRefetches::default(),
+            packument_writes: super::upstream_packuments::PackumentWriteOrder::default(),
             manifest_fetches: super::files::ManifestFetches::default(),
         }
     }

@@ -4,6 +4,7 @@ use std::{
         Arc,
         Mutex,
         MutexGuard,
+        OnceLock,
         PoisonError,
     },
 };
@@ -16,7 +17,14 @@ use pnpm_network::{
 };
 use serde::{
     Deserialize,
+    Deserializer,
     Serialize,
+    de::{
+        self,
+        IgnoredAny,
+        MapAccess,
+        Visitor,
+    },
 };
 
 use crate::{
@@ -26,7 +34,7 @@ use crate::{
     package_versions::PackageVersions,
 };
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 #[cfg_attr(
     dylint_lib = "perfectionist",
     expect(
@@ -56,8 +64,9 @@ pub struct Package {
     ///
     /// Optional, abbreviated metadata responses (`application/vnd.npm.install-v1+json`)
     /// omit this field; only the full-metadata fetcher used by the
-    /// verifier sees it populated.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "arc_time_map")]
+    /// verifier sees it populated. A map may date only some versions, see
+    /// [`Self::dates_every_version`].
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "serialize_time_map")]
     pub time: Option<Arc<HashMap<String, serde_json::Value>>>,
 
     /// Package-level "last modified" timestamp the abbreviated
@@ -66,13 +75,13 @@ pub struct Package {
     /// upper bound on every version's publish time, if `modified`
     /// is older than the policy cutoff, every version in this
     /// package was published at least that long ago.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub modified: Option<String>,
 
     /// Last `ETag` the registry returned when this manifest was
     /// fetched. Threaded into `If-None-Match` on the next
     /// conditional GET by the cached metadata fetcher.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub etag: Option<String>,
 
     /// Package-level `homepage` URL, shown in the `Details` column of
@@ -82,52 +91,107 @@ pub struct Package {
     /// field; the abbreviated install metadata pacquet fetches by default
     /// (`application/vnd.npm.install-v1+json`) omits it, so it is `None`
     /// unless the registry serves it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub homepage: Option<String>,
 
-    #[serde(skip_serializing, skip_deserializing)]
+    #[serde(skip_serializing)]
     pub mutex: Arc<Mutex<u8>>,
 
     /// Packuments derived from this one by a policy filter, keyed by
     /// the deriving code's opaque policy key. See
     /// [`DerivedPackuments`].
-    #[serde(skip_serializing, skip_deserializing)]
+    #[serde(skip_serializing)]
     pub derived: DerivedPackuments,
 }
 
-/// Serde for [`Package::time`]: an `Arc` around the map serializes as
-/// the map itself, without requiring serde's `rc` feature.
-mod arc_time_map {
-    use std::{
-        collections::HashMap,
-        sync::Arc,
-    };
+/// An `Arc` around the map serializes as the map itself, without
+/// requiring serde's `rc` feature.
+#[expect(clippy::ref_option, reason = "serde's serialize_with passes the field by reference")]
+fn serialize_time_map<SerializerT>(
+    time: &Option<Arc<HashMap<String, serde_json::Value>>>,
+    serializer: SerializerT,
+) -> Result<SerializerT::Ok, SerializerT::Error>
+where
+    SerializerT: serde::Serializer,
+{
+    time.as_deref().serialize(serializer)
+}
 
-    use serde::{
-        Deserialize,
-        Deserializer,
-        Serialize,
-        Serializer,
-    };
-
-    #[expect(clippy::ref_option, reason = "serde's serialize_with passes the field by reference")]
-    pub(super) fn serialize<SerializerT>(
-        time: &Option<Arc<HashMap<String, serde_json::Value>>>,
-        serializer: SerializerT,
-    ) -> Result<SerializerT::Ok, SerializerT::Error>
-    where
-        SerializerT: Serializer,
-    {
-        time.as_deref().serialize(serializer)
-    }
-
-    pub(super) fn deserialize<'de, DeserializerT>(
-        deserializer: DeserializerT,
-    ) -> Result<Option<Arc<HashMap<String, serde_json::Value>>>, DeserializerT::Error>
+/// A key that repeats in the document keeps its last value. Every
+/// copy must still decode as the field's type. Some registries repeat
+/// keys, for example Artifactory serves `modified` twice, and a derived
+/// [`Deserialize`] would reject the whole document.
+impl<'de> Deserialize<'de> for Package {
+    fn deserialize<DeserializerT>(deserializer: DeserializerT) -> Result<Self, DeserializerT::Error>
     where
         DeserializerT: Deserializer<'de>,
     {
-        Ok(Option::<HashMap<String, serde_json::Value>>::deserialize(deserializer)?.map(Arc::new))
+        deserializer.deserialize_map(PackageVisitor)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(field_identifier, rename_all = "lowercase")]
+enum PackageField {
+    Name,
+    #[serde(rename = "dist-tags")]
+    DistTags,
+    Versions,
+    Time,
+    Modified,
+    Etag,
+    Homepage,
+    #[serde(other)]
+    Unknown,
+}
+
+struct PackageVisitor;
+
+impl<'de> Visitor<'de> for PackageVisitor {
+    type Value = Package;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("package metadata")
+    }
+
+    fn visit_map<MapT>(self, mut map: MapT) -> Result<Package, MapT::Error>
+    where
+        MapT: MapAccess<'de>,
+    {
+        let mut name = None;
+        let mut dist_tags = None;
+        let mut versions = None;
+        let mut time = None;
+        let mut modified = None;
+        let mut etag = None;
+        let mut homepage = None;
+        while let Some(field) = map.next_key()? {
+            match field {
+                PackageField::Name => name = Some(map.next_value()?),
+                PackageField::DistTags => dist_tags = Some(map.next_value()?),
+                PackageField::Versions => versions = Some(map.next_value()?),
+                PackageField::Time => {
+                    time = map.next_value::<Option<HashMap<_, _>>>()?.map(Arc::new);
+                }
+                PackageField::Modified => modified = map.next_value()?,
+                PackageField::Etag => etag = map.next_value()?,
+                PackageField::Homepage => homepage = map.next_value()?,
+                PackageField::Unknown => {
+                    map.next_value::<IgnoredAny>()?;
+                }
+            }
+        }
+        Ok(Package {
+            name: name.ok_or_else(|| de::Error::missing_field("name"))?,
+            dist_tags: dist_tags.ok_or_else(|| de::Error::missing_field("dist-tags"))?,
+            versions: versions.ok_or_else(|| de::Error::missing_field("versions"))?,
+            time,
+            modified,
+            etag,
+            homepage,
+            mutex: Arc::default(),
+            derived: DerivedPackuments::default(),
+        })
     }
 }
 
@@ -142,39 +206,29 @@ impl Package {
             .as_str()
     }
 
-    /// Drop `time` unless it carries a publish timestamp for every
-    /// version this packument lists.
+    /// Whether `time` lacks a usable publish timestamp for `version`. An
+    /// empty string counts as absent.
+    #[must_use]
+    pub fn is_undated(&self, version: &str) -> bool {
+        self.published_at(version).is_none_or(str::is_empty)
+    }
+
+    /// Whether `time` dates every version this packument lists.
     ///
-    /// Registries may answer with a partial map: npmmirror adds `time`
-    /// to its abbreviated documents but fills it in only for the
-    /// versions it has synced since it started recording publish times,
-    /// leaving the rest out. A partial map is indistinguishable from a
-    /// complete one at the point of use, so the `minimumReleaseAge`
-    /// filter reads every absent timestamp as "not mature" and silently
-    /// drops the version, resolution then falls back to the lowest
-    /// match.
-    ///
-    /// A map that can't decide maturity is worth nothing to the
-    /// resolver, so it is normalized away where the document is parsed.
-    /// Every packument past that point carries either a complete `time`
-    /// or none at all, the shape the npm registry's own abbreviated
-    /// documents have, and the one the rest of the resolver is written
-    /// against.
-    /// A packument with no versions keeps whatever `time` it has (there
-    /// is nothing for the map to be incomplete about) and a version whose
-    /// entry is an empty string counts as absent.
-    pub fn drop_incomplete_publish_times(&mut self) {
-        let Some(time) = self.time.as_ref() else { return };
-        let complete = self.versions
-            .keys()
-            .all(|version| {
-                time.get(version)
-                    .and_then(serde_json::Value::as_str)
-                    .is_some_and(|at| !at.is_empty())
-            });
-        if !complete {
-            self.time = None;
-        }
+    /// Registries may answer with a partial map. npmmirror fills `time` in
+    /// its abbreviated documents only for the versions it has synced since
+    /// it started recording publish times, and some registries leave out
+    /// old versions in full documents too. The `minimumReleaseAge` picker
+    /// upgrades a partial abbreviated document to full metadata, then judges
+    /// each dated version by its date and each undated one as missing time.
+    #[must_use]
+    pub fn dates_every_version(&self) -> bool {
+        *self.derived.0.dates_every_version.get_or_init(|| {
+            self.time.is_some()
+                && self.versions
+                    .keys()
+                    .all(|version| !self.is_undated(version))
+        })
     }
 
     /// Version under `dist-tags.<tag>`, or `None` when the tag is
@@ -217,8 +271,17 @@ impl PartialEq for Package {
 /// capped rather than grown: a long-lived host (the napi bindings, a
 /// daemon) runs many installs against one shared meta cache, and an
 /// uncapped memo would retain a derived copy from every one of them.
+///
+/// It also holds facts computed once from the document, such as
+/// [`Package::dates_every_version`].
 #[derive(Debug, Default, Clone)]
-pub struct DerivedPackuments(Arc<Mutex<DerivedMemo>>);
+pub struct DerivedPackuments(Arc<DerivedState>);
+
+#[derive(Debug, Default)]
+struct DerivedState {
+    memo: Mutex<DerivedMemo>,
+    dates_every_version: OnceLock<bool>,
+}
 
 /// Derived packuments in insertion order, so the eviction that keeps
 /// [`DerivedPackuments`] bounded drops the oldest policy.
@@ -260,7 +323,7 @@ impl DerivedPackuments {
     /// A poisoned memo is still readable: every entry is a fully-built
     /// packument, and a panic mid-`push` can't leave a half-written one.
     fn lock(&self) -> MutexGuard<'_, DerivedMemo> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.0.memo.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

@@ -8,7 +8,6 @@ use pnpm_testing_utils_registry::{
     command_env::CommandTestExt,
 };
 use std::{
-    collections::HashSet,
     ffi::OsStr,
     fs,
     path::Path,

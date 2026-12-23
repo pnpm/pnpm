@@ -131,7 +131,7 @@ mod on_postgres {
     #[ignore = "requires PNPR_TEST_POSTGRES_URL"]
     async fn slow_connection_opening_uses_startup_timeout() {
         super::slow_connection_uses_startup_deadline(
-            super::Db::network("PNPR_TEST_POSTGRES_URL").await,
+            super::super::Db::network("PNPR_TEST_POSTGRES_URL").await,
         )
         .await;
     }
@@ -139,11 +139,9 @@ mod on_postgres {
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     #[ignore = "requires PNPR_TEST_POSTGRES_URL"]
     async fn a_pending_lock_query_does_not_add_a_cleanup_timeout() {
-        use super::{
-            Adapter,
-            Duration,
-        };
-        let mut db = super::Db::network("PNPR_TEST_POSTGRES_URL").await;
+        use super::super::Adapter;
+        use std::time::Duration;
+        let mut db = super::super::Db::network("PNPR_TEST_POSTGRES_URL").await;
         let Adapter::Network(settings) = &mut db.adapter else { unreachable!() };
         settings.startup_timeout = Duration::from_millis(500);
         let holder = db.adapter();
@@ -183,7 +181,7 @@ mod on_postgres {
     #[ignore = "requires PNPR_TEST_POSTGRES_URL"]
     async fn initialization_shares_pool_capacity_and_preserves_request_timeout() {
         super::initialization_reuses_pool_capacity(
-            super::Db::network("PNPR_TEST_POSTGRES_URL").await,
+            super::super::Db::network("PNPR_TEST_POSTGRES_URL").await,
         )
         .await;
     }
@@ -192,7 +190,7 @@ mod on_postgres {
     #[ignore = "requires PNPR_TEST_POSTGRES_URL"]
     async fn schema_uses_startup_timeout() {
         super::schema_waits_longer_than_the_request_timeout(
-            super::Db::network("PNPR_TEST_POSTGRES_URL").await,
+            super::super::Db::network("PNPR_TEST_POSTGRES_URL").await,
         )
         .await;
     }
@@ -204,7 +202,7 @@ mod on_mysql {
     #[ignore = "requires PNPR_TEST_MYSQL_URL"]
     async fn slow_connection_opening_uses_startup_timeout() {
         super::slow_connection_uses_startup_deadline(
-            super::Db::network("PNPR_TEST_MYSQL_URL").await,
+            super::super::Db::network("PNPR_TEST_MYSQL_URL").await,
         )
         .await;
     }
@@ -212,15 +210,17 @@ mod on_mysql {
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     #[ignore = "requires PNPR_TEST_MYSQL_URL"]
     async fn initialization_shares_pool_capacity_and_preserves_request_timeout() {
-        super::initialization_reuses_pool_capacity(super::Db::network("PNPR_TEST_MYSQL_URL").await)
-            .await;
+        super::initialization_reuses_pool_capacity(
+            super::super::Db::network("PNPR_TEST_MYSQL_URL").await,
+        )
+        .await;
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     #[ignore = "requires PNPR_TEST_MYSQL_URL"]
     async fn schema_uses_startup_timeout() {
         super::schema_waits_longer_than_the_request_timeout(
-            super::Db::network("PNPR_TEST_MYSQL_URL").await,
+            super::super::Db::network("PNPR_TEST_MYSQL_URL").await,
         )
         .await;
     }

@@ -1,11 +1,13 @@
 use super::{
     ConfigYamlFields,
-    Value,
     login_fields,
     logout_fields,
 };
 use pretty_assertions::assert_eq;
-use serde_json::json;
+use serde_json::{
+    Value,
+    json,
+};
 
 /// The value `login_fields` assigns to `key`, or `None` when the login does
 /// not touch that field.

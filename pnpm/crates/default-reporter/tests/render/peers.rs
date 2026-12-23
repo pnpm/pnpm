@@ -1,6 +1,5 @@
 use super::{
     CWD,
-    Output,
     flush_checks,
     progress,
     render,
@@ -11,6 +10,7 @@ use super::{
 use pnpm_default_reporter::{
     SummaryScope,
     state::{
+        Output,
         ReporterOptions,
         ScopeOptions,
     },

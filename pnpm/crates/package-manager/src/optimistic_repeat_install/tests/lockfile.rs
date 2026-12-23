@@ -1,7 +1,5 @@
 use super::{
     super::{
-        Decision,
-        OptimisticRepeatInstallCheck,
         check_optimistic_repeat_install,
         deps_status::{
             RunDepsStatus,
@@ -12,7 +10,6 @@ use super::{
     FOO_LOCKFILE,
     FOO_LOCKFILE_WITHOUT_PACKAGES,
     FOO_MANIFEST,
-    MTIME_STEP_MS,
     backdate_validated_files,
     check,
     check_with_lockfile,
@@ -31,6 +28,8 @@ use super::{
     write_state,
 };
 use crate::install_state::{
+    Decision,
+    OptimisticRepeatInstallCheck,
     settings::current_settings,
     timestamps::{
         FileMtime,
@@ -45,7 +44,10 @@ use pnpm_lockfile::{
     MaybeLazyLockfile,
 };
 use pnpm_package_manifest::PackageManifest;
-use pnpm_testing_utils_registry::fs::set_mtime_ms;
+use pnpm_testing_utils_registry::fs::{
+    MTIME_STEP_MS,
+    set_mtime_ms,
+};
 use pnpm_workspace_state::{
     ProjectEntry,
     load_workspace_state,

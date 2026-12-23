@@ -7,19 +7,22 @@
 //! a publication never discloses a package.
 
 use super::{
-    Action,
     AppState,
-    AuthedCaller,
-    HostedGate,
-    Identity,
-    RegistrySource,
-    authorize_package,
-    hosted_gate,
+    authentication::{
+        Action,
+        AuthedCaller,
+        authorize_package,
+    },
     not_found,
     notes::{
         NoteRequest,
         note_text_response,
         read_note_body,
+    },
+    package_reads::{
+        HostedGate,
+        RegistrySource,
+        hosted_gate,
     },
     private_no_cache,
 };
@@ -37,6 +40,7 @@ use axum::{
 };
 use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
 use pnpr_registry::{
     Ecosystem,
     Resolved,

@@ -1,17 +1,19 @@
 use super::{
     CacheGcEffect,
     CacheReport,
-    HashSet,
-    Path,
-    PathBuf,
-    Result,
 };
+use crate::Result;
 use pnpm_fs::OpenDir;
 use std::{
+    collections::HashSet,
     ffi::OsStr,
     io::{
         self,
         ErrorKind,
+    },
+    path::{
+        Path,
+        PathBuf,
     },
 };
 

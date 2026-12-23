@@ -3,8 +3,8 @@
 
 use super::{
     ResolveRequest,
-    ToResolve,
     pkg_key,
+    plan::ToResolve,
 };
 use crate::{
     ConfigDepError,

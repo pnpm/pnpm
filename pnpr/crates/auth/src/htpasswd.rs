@@ -1,9 +1,9 @@
-use super::{
-    HashMap,
+use crate::validation::validate_username;
+use pnpr_error::{
     RegistryError,
     Result,
 };
-use crate::validation::validate_username;
+use std::collections::HashMap;
 
 // htpasswd I/O
 

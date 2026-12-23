@@ -1,30 +1,42 @@
 use super::{
-    Config,
-    Context,
-    EnvLockfile,
+    super::{
+        package_manager::{
+            PackageManagerToSync,
+            PinRoots,
+            package_manager_to_sync_for_version,
+            version_satisfies,
+        },
+        self_update::install_pnpm::pnpm_package_to_install,
+    },
     EnvLockfileSync,
-    HashSet,
     Invocation,
-    LockfileResolution,
-    PNPM_VERSION,
-    PackageKey,
-    PackageManagerToSync,
-    PackageMetadata,
-    Path,
-    PathBuf,
-    PinRoots,
-    PmOnFail,
     PreCommandPlan,
     SwitchProcessState,
     SwitchSource,
-    Value,
-    VersionPart,
-    is_package_manager_resolved,
-    package_manager_to_sync_for_version,
-    pnpm_package_to_install,
-    version_satisfies,
 };
-use pnpm_lockfile::SnapshotEntry;
+use miette::Context;
+use pnpm_config::{
+    Config,
+    PNPM_VERSION,
+    PmOnFail,
+};
+use pnpm_env_installer::is_package_manager_resolved;
+use pnpm_lockfile::{
+    EnvLockfile,
+    LockfileResolution,
+    PackageKey,
+    PackageMetadata,
+    SnapshotEntry,
+    VersionPart,
+};
+use serde_json::Value;
+use std::{
+    collections::HashSet,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 pub(super) fn env_lockfile_sync_plan(
     invocation: &Invocation,

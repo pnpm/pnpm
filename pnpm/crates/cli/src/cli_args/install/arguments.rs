@@ -1,7 +1,5 @@
-use super::{
-    LockfileDirArg,
-    NodeLinkerArg,
-};
+use super::NodeLinkerArg;
+use crate::cli_args::lockfile_dir::LockfileDirArg;
 #[derive(Debug, Default, Clone, clap::Args)]
 #[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm install`'s CLI options")]
 pub struct InstallLockfileArgs {

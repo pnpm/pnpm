@@ -1,4 +1,4 @@
-use super::{
+use super::super::workspace_yaml::{
     allow_builds,
     append_workspace_yaml_key,
     set_strict_dep_builds,

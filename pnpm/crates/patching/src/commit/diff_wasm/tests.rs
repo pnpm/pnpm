@@ -1,10 +1,10 @@
 use super::{
-    DiffFile,
     DiffOutputWriter,
     MAX_DIFF_LINES,
     append_changed_file_diff,
     read_diff_snapshots,
     snapshot::{
+        DiffFile,
         MAX_DIFF_ENTRIES,
         diff_file_contents,
         enforce_entry_limit,

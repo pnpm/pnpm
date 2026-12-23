@@ -21,13 +21,14 @@ mod listing;
 mod responses;
 
 use super::{
-    Action,
     AppState,
-    Identity,
-    RegistrySource,
     WriteTarget,
-    authorize_package,
+    authentication::{
+        Action,
+        authorize_package,
+    },
     not_found,
+    package_reads::RegistrySource,
     publications::{
         PublicationNoteLink,
         readable_publication_note,
@@ -43,6 +44,7 @@ use pnpr_package_name::{
     CanonicalPackageName,
     Ecosystem,
 };
+use pnpr_policy::Identity;
 use pnpr_storage::database::{
     NoteChange,
     SqlDatabase,

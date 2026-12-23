@@ -1,9 +1,9 @@
-use super::{
+use super::reuse::real_package_name_of;
+use pnpm_resolving_resolver_base::WantedDependency;
+use std::collections::{
     BTreeMap,
     BTreeSet,
-    reuse::real_package_name_of,
 };
-use pnpm_resolving_resolver_base::WantedDependency;
 
 /// Which dependencies `pnpm update` excludes from lockfile-resolution
 /// reuse. An excluded package re-resolves to highest-in-range, and its

@@ -1,17 +1,21 @@
 use super::{
     InstallArgs,
     NodeLinkerArg,
+};
+use crate::cli_args::{
+    legacy_pnpm_field::warn_ignored_pnpm_manifest_fields,
+    override_version_references::warn_deprecated_override_version_references,
+    package_manager::read_root_manifest_json,
+    yarn_workspaces_field::{
+        converts_yarn_workspaces,
+        warn_about_workspaces_field,
+    },
+};
+use pnpm_package_manager::{
     UpToDateFastPathCheck,
     install_already_up_to_date,
     install_already_up_to_date_from_records,
     install_already_up_to_date_per_project,
-    read_root_manifest_json,
-    warn_deprecated_override_version_references,
-    warn_ignored_pnpm_manifest_fields,
-};
-use crate::cli_args::yarn_workspaces_field::{
-    converts_yarn_workspaces,
-    warn_about_workspaces_field,
 };
 
 /// Which up-to-date attempt runs.

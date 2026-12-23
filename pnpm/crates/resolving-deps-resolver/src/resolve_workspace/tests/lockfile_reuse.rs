@@ -1,31 +1,37 @@
 use super::{
-    Arc,
-    DependencyGroup,
+    super::{
+        WorkspaceImporter,
+        resolve_workspace,
+    },
     FailureShape,
-    HashMap,
-    Mutex,
     RecordingResolver,
     WarmupProbeResolver,
-    WorkspaceImporter,
-    assert_eq,
     caret_entry,
     deps,
     fake_manifest,
     fake_result,
-    graph_versions_of,
     importer_opts,
-    importer_scoped_update_lockfile,
-    lockfile_recording_time,
-    lockfile_with_package,
+    lockfile_fixtures::{
+        graph_versions_of,
+        importer_scoped_update_lockfile,
+        lockfile_recording_time,
+        lockfile_with_package,
+        recorded_time,
+        resolve_pinned_versus_fresh,
+        reuse_graph_lockfile,
+        reuse_steal_lockfile,
+    },
     optional_failure_fixture,
     optional_failure_fixture_with_specifier,
-    recorded_time,
-    resolve_pinned_versus_fresh,
     resolve_single_importer,
-    resolve_workspace,
-    reuse_graph_lockfile,
-    reuse_steal_lockfile,
     workspace_opts,
+};
+use pnpm_package_manifest::DependencyGroup;
+use pretty_assertions::assert_eq;
+use rustc_hash::FxHashMap as HashMap;
+use std::sync::{
+    Arc,
+    Mutex,
 };
 
 /// Against a registry whose abbreviated metadata omits publish times,

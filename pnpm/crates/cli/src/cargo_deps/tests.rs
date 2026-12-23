@@ -1,30 +1,29 @@
 #[cfg(windows)]
 use super::workspace_directory::ensure_workspace_directory_windows;
+#[cfg(unix)]
 use super::{
-    ArchiveStoreProjection,
-    Config,
-    LockedCrate,
-    PathBuf,
-    add_cargo_checksum,
-    discover_workspace_roots,
-    parse_lockfile,
+    CRATES_SOURCE_DIRECTORY,
+    sources::{
+        link_workspace,
+        link_workspace_in,
+        write_cargo_config,
+        write_cargo_config_in,
+    },
+    workspace_directory::ensure_workspace_directory,
+};
+use super::{
+    lockfile::{
+        LockedCrate,
+        discover_workspace_roots,
+        parse_lockfile,
+    },
+    materialize::add_cargo_checksum,
     sources::{
         managed_config,
         sources_config,
         update_managed_config,
     },
     workspace_root,
-};
-#[cfg(unix)]
-use super::{
-    CRATES_SOURCE_DIRECTORY,
-    ensure_workspace_directory,
-    link_workspace,
-    sources::{
-        link_workspace_in,
-        write_cargo_config_in,
-    },
-    write_cargo_config,
 };
 use crate::cargo_deps::{
     materialize::{
@@ -39,6 +38,9 @@ use crate::cargo_deps::{
         sparse_index_path,
     },
 };
+use pnpm_config::Config;
+use pnpm_tarball::ArchiveStoreProjection;
+use std::path::PathBuf;
 
 use cargo_util_schemas::index::RegistryConfig;
 use pnpm_cargo_resolver::CRATES_IO_SPARSE_INDEX;

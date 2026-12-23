@@ -1,13 +1,13 @@
-use super::{
-    HoistedLinkerError,
-    Lockfile,
-    PackageKey,
-    SymlinkPackageError,
-};
+use super::HoistedLinkerError;
 use crate::{
     DependenciesGraphNode,
+    SymlinkPackageError,
     safe_join_modules_dir::safe_join_modules_dir,
     symlink_package,
+};
+use pnpm_lockfile::{
+    Lockfile,
+    PackageKey,
 };
 use std::{
     collections::HashSet,

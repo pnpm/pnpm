@@ -27,11 +27,7 @@ use crate::{
             Walker,
         },
     },
-    resolved_tree::{
-        ChildEdge,
-        DependenciesTreeNode,
-        TreeChildren,
-    },
+    resolved_tree::ChildEdge,
 };
 use pnpm_deps_path::DepPath;
 use pnpm_resolving_resolver_base::get_peer_version_range;

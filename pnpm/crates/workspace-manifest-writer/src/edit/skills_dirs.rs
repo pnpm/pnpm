@@ -1,14 +1,18 @@
 use super::{
     Inline,
-    Manifest,
     insert_top_level_block,
-    locate,
-    locate_mapping,
-    mapping_keys,
     remove_mapping_entries,
     remove_top_level_block,
+    scanning::{
+        locate,
+        locate_mapping,
+        mapping_keys,
+    },
+    sequences::upsert_sequence_entry,
+};
+use crate::{
+    model::Manifest,
     render,
-    upsert_sequence_entry,
 };
 
 const BLOCK: &str = "skills";

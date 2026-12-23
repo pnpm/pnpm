@@ -12,13 +12,13 @@ use crate::{
     ActionReference,
     GIT_CONCURRENCY,
     RepoVersion,
-    find_current,
     global_warn,
     process::{
         Child,
         Command,
         Stdio,
     },
+    versions::find_current,
 };
 
 use futures_util::{

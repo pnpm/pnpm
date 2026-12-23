@@ -25,14 +25,16 @@
 //! resolve to different locators has no single right answer, so it is not
 //! checked.
 
-use super::{
+use super::super::{
     HoisterResult,
     HoisterTree,
-    Rc,
 };
-use std::collections::{
-    HashMap,
-    HashSet,
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    rc::Rc,
 };
 
 /// One input locator: its ident and its edges by name. `None` marks a

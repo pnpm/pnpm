@@ -1,33 +1,43 @@
 use super::{
-    AuthState,
-    Body,
-    Bytes,
-    Duration,
-    HeaderValue,
-    Infallible,
-    IpNetwork,
-    MaxUsers,
-    Ordering,
-    PublicRoute,
-    Request,
-    ServiceExt,
-    StatusCode,
-    TempDir,
     body_bytes,
     body_json,
     config_for,
     drain_resolve_response,
     git_resolve_request,
-    header,
-    json,
-    router,
-    router_with_auth,
     spawn_counting_server,
     spawn_git_probe,
-    stream,
     verify_lockfile_request,
 };
 use crate::tokens::issue_token;
+use axum::{
+    body::{
+        Body,
+        Bytes,
+    },
+    http::{
+        HeaderValue,
+        Request,
+        StatusCode,
+        header,
+    },
+};
+use futures_util::stream;
+use pnpr::{
+    AuthState,
+    IpNetwork,
+    MaxUsers,
+    PublicRoute,
+    router,
+    router_with_auth,
+};
+use serde_json::json;
+use std::{
+    convert::Infallible,
+    sync::atomic::Ordering,
+    time::Duration,
+};
+use tempfile::TempDir;
+use tower::ServiceExt;
 
 #[tokio::test]
 async fn anonymous_resolve_cannot_trigger_git_egress() {

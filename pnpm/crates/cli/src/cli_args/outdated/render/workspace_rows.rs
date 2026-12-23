@@ -3,9 +3,11 @@
 
 use super::{
     super::{
-        OutdatedInWorkspace,
         OutdatedPackage,
-        workspace::DependentProject,
+        workspace::{
+            DependentProject,
+            OutdatedInWorkspace,
+        },
     },
     dependency_type_label,
 };

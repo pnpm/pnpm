@@ -6,8 +6,10 @@ use super::{
     agent_skills_dir_from_env,
     decide_sources,
     detected_agent_dirs,
-    discover_skill_sources,
-    discovery::SkillSource,
+    discovery::{
+        SkillSource,
+        discover_skill_sources,
+    },
     links::canonical_recorded_entry,
     sync_or_record_pending,
     sync_with_other_links,

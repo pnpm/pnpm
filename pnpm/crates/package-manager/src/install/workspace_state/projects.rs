@@ -1,10 +1,14 @@
-use super::super::{
+use super::super::ProjectMutation;
+use pnpm_package_manifest::{
     DependencyGroup,
-    HashSet,
     PackageManifest,
-    Path,
-    PathBuf,
-    ProjectMutation,
+};
+use std::{
+    collections::HashSet,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 pub(crate) fn build_project_manifests_list<'a>(

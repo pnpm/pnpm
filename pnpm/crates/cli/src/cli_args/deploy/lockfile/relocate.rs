@@ -1,10 +1,10 @@
 use super::{
+    super::resolution::{
+        ResolveBases,
+        convert_package_key,
+    },
     ConvertCtx,
-    Lockfile,
-    PkgName,
     ReferenceLocation,
-    ResolveBases,
-    convert_package_key,
 };
 use crate::cli_args::deploy::resolution::{
     convert_importer_dep_version,
@@ -15,12 +15,14 @@ use pnpm_diagnostics::miette::{
     IntoDiagnostic,
 };
 use pnpm_lockfile::{
+    Lockfile,
     NamedBindings,
     NextImporter,
     NextImporterDep,
     NextRef,
     NextSnapshotEntry,
     NextSnapshots,
+    PkgName,
     RestoreContext,
     restore_sections,
 };

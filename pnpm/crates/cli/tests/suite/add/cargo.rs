@@ -1,10 +1,6 @@
 mod detach;
 
 use super::{
-    Command,
-    CommandExtra,
-    TempDir,
-    assert_eq,
     cache_foo_index,
     cargo_add_project,
     prod_spec,
@@ -13,6 +9,10 @@ use assert_cmd::{
     assert::OutputAssertExt,
     cargo::CommandCargoExt,
 };
+use command_extra::CommandExtra;
+use pretty_assertions::assert_eq;
+use std::process::Command;
+use tempfile::TempDir;
 
 #[test]
 fn add_crate_updates_cargo_without_creating_a_node_manifest() {

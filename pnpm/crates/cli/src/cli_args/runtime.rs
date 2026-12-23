@@ -3,7 +3,6 @@ use self::unset::{
     run_unset,
 };
 use crate::{
-    State,
     cli_args::{
         add::{
             AddRequest,
@@ -12,6 +11,7 @@ use crate::{
         global::handle_global_add,
         remove::RemoveArgs,
     },
+    state::State,
 };
 use clap::Args;
 use derive_more::{

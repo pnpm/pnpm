@@ -1,14 +1,16 @@
 use super::{
-    DependencyGroup,
-    HashMap,
-    Mutex,
-    ResolveDependencyTreeOptions,
-    ResolveOptions,
     StubResolver,
     fake_manifest,
     fake_result,
+};
+use crate::resolve_dependency_tree::{
+    ResolveDependencyTreeOptions,
     resolve_dependency_tree,
 };
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_resolving_resolver_base::ResolveOptions;
+use rustc_hash::FxHashMap as HashMap;
+use std::sync::Mutex;
 
 fn opts(auto_install_peers: bool) -> ResolveDependencyTreeOptions {
     ResolveDependencyTreeOptions {

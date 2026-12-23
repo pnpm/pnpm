@@ -2,10 +2,10 @@ use super::{
     FreshInputs,
     errors::InstallWithFreshLockfileError,
     on_disk::await_lockfile_gate,
+    persist::verify_repair_if_filtered,
     plan::LockfileViews,
     resolution::Resolved,
     setup::pnpmfile_checksum,
-    verify_repair_if_filtered,
 };
 use crate::{
     DependenciesGraphToLockfileError,

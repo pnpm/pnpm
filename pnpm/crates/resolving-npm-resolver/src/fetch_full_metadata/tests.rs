@@ -412,7 +412,7 @@ async fn fetch_full_metadata_surfaces_5xx_as_network_error() {
 
     let err = fetch_full_metadata("acme", &opts).await.expect_err("503 must surface");
     assert!(
-        matches!(err, super::FetchMetadataError::Network { .. }),
+        matches!(err, crate::FetchMetadataError::Network { .. }),
         "expected Network variant, got: {err:?}",
     );
     let text = format!("{err:?}");
@@ -671,7 +671,7 @@ async fn fetch_full_metadata_surfaces_body_read_failure_distinctly() {
 
     let err = fetch_full_metadata("acme", &opts).await.expect_err("undecodable body must surface");
     assert!(
-        matches!(err, super::FetchMetadataError::BodyRead { .. }),
+        matches!(err, crate::FetchMetadataError::BodyRead { .. }),
         "expected BodyRead variant, got: {err:?}",
     );
     mock.assert_async().await;
@@ -919,7 +919,7 @@ async fn fetch_full_metadata_reports_unpublished_without_retrying() {
 
     let error = fetch_full_metadata("acme", &opts).await.expect_err("package was unpublished");
     assert!(
-        matches!(error, super::FetchMetadataError::Unpublished { .. }),
+        matches!(error, crate::FetchMetadataError::Unpublished { .. }),
         "expected Unpublished variant, got: {error:?}",
     );
     mock.assert_async().await;
@@ -967,7 +967,7 @@ async fn fetch_full_metadata_surfaces_decode_failure_distinctly() {
 
     let err = fetch_full_metadata("acme", &opts).await.expect_err("malformed JSON must surface");
     assert!(
-        matches!(err, super::FetchMetadataError::Decode { .. }),
+        matches!(err, crate::FetchMetadataError::Decode { .. }),
         "expected Decode variant, got: {err:?}",
     );
     mock.assert_async().await;
@@ -1121,7 +1121,7 @@ fn short_read_timeout_client() -> ThrottledClient {
     )
 }
 
-async fn fetch_from_stalled_registry(response: &'static [u8]) -> super::FetchMetadataError {
+async fn fetch_from_stalled_registry(response: &'static [u8]) -> crate::FetchMetadataError {
     let registry = start_stalled_registry(response).await;
     let http_client = short_read_timeout_client();
     let auth_headers = AuthHeaders::default();
@@ -1143,7 +1143,7 @@ async fn fetch_from_stalled_registry(response: &'static [u8]) -> super::FetchMet
 async fn fetch_full_metadata_reports_timeout_when_registry_never_responds() {
     let err = fetch_from_stalled_registry(b"").await;
     assert!(
-        matches!(err, super::FetchMetadataError::Network { .. }),
+        matches!(err, crate::FetchMetadataError::Network { .. }),
         "expected Network variant, got: {err:?}",
     );
     let rendered = err.to_string();
@@ -1157,7 +1157,7 @@ async fn fetch_full_metadata_reports_timeout_when_body_stalls() {
     )
     .await;
     assert!(
-        matches!(err, super::FetchMetadataError::BodyRead { .. }),
+        matches!(err, crate::FetchMetadataError::BodyRead { .. }),
         "expected BodyRead variant, got: {err:?}",
     );
     let rendered = err.to_string();

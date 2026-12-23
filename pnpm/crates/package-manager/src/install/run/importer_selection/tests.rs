@@ -1,9 +1,11 @@
-use super::{
-    HashSet,
-    ImporterSelection,
-    PackageManifest,
-    Path,
-    PathBuf,
+use super::ImporterSelection;
+use pnpm_package_manifest::PackageManifest;
+use std::{
+    collections::HashSet,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 #[test]

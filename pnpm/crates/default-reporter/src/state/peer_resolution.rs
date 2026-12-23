@@ -1,8 +1,8 @@
 use super::{
-    BlockPlacement,
     ReporterState,
-    zoom_out,
+    frame::BlockPlacement,
 };
+use crate::format::zoom_out;
 
 impl ReporterState {
     /// A line below the progress line while `prefix` resolves peer

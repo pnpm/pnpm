@@ -1,16 +1,22 @@
 use super::{
-    AppState,
-    Arc,
-    AtomicBool,
-    CanonicalPackageName,
-    Config,
-    MockConfigPresets,
-    Ordering,
-    PackumentProcessing,
-    TempDir,
-    Workers,
+    super::{
+        super::super::AppState,
+        PackumentProcessing,
+        workers::Workers,
+    },
     document,
 };
+use pnpr_config::Config;
+use pnpr_fixtures::MockConfigPresets;
+use pnpr_package_name::CanonicalPackageName;
+use std::sync::{
+    Arc,
+    atomic::{
+        AtomicBool,
+        Ordering,
+    },
+};
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn admission_precedes_polling_the_source_loader() {
@@ -109,7 +115,7 @@ async fn slow_upstream_misses_do_not_block_a_fresh_cached_package() {
     let (state, app) =
         crate::server::routing::state_and_router(config, pnpr_auth::AuthState::in_memory(), None)
             .unwrap();
-    let namespace = crate::server::upstream_cache_namespace(&state, "npmjs");
+    let namespace = crate::server::request_access::upstream_cache_namespace(&state, "npmjs");
     let name =
         CanonicalPackageName::parse("example-widget", pnpr_package_name::Ecosystem::Npm).unwrap();
     state.inner.storage
@@ -204,7 +210,7 @@ async fn upstream_admission_has_an_instance_wide_bound() {
 async fn shared_upstream_readers_admit_sources_before_waiting_for_workers() {
     let mut upstream = controlled_upstream(true, 2).await;
     let state = upstream.state.clone();
-    let namespace = crate::server::upstream_cache_namespace(&state, "npmjs");
+    let namespace = crate::server::request_access::upstream_cache_namespace(&state, "npmjs");
     let (started_tx, started_rx) = tokio::sync::oneshot::channel();
     let (release_tx, release_rx) = std::sync::mpsc::channel();
     let worker_state = state.clone();
@@ -229,7 +235,7 @@ async fn shared_upstream_readers_admit_sources_before_waiting_for_workers() {
                 pnpr_package_name::Ecosystem::Npm,
             )
             .unwrap();
-            crate::server::load_upstream_packument(
+            crate::server::upstream_packuments::load_upstream_packument(
                 &state,
                 &namespace,
                 &state.routing().upstream_clients["npmjs"],
@@ -341,9 +347,9 @@ fn allow_loopback_upstreams(config: &mut Config) {
 }
 
 async fn read_upstream(state: &AppState, name: &str) -> Option<Vec<u8>> {
-    let namespace = crate::server::upstream_cache_namespace(state, "npmjs");
+    let namespace = crate::server::request_access::upstream_cache_namespace(state, "npmjs");
     let name = CanonicalPackageName::parse(name, pnpr_package_name::Ecosystem::Npm).unwrap();
-    crate::server::load_upstream_packument(
+    crate::server::upstream_packuments::load_upstream_packument(
         state,
         &namespace,
         &state.routing().upstream_clients["npmjs"],
@@ -393,7 +399,8 @@ async fn duplicate_fetch_followers_leave_admission_for_other_packages() {
             std::task::Poll::Ready(())
         })
         .await;
-        let namespace = crate::server::upstream_cache_namespace(&upstream.state, "npmjs");
+        let namespace =
+            crate::server::request_access::upstream_cache_namespace(&upstream.state, "npmjs");
         let slots = upstream.state.inner.packuments.admissions.upstream(namespace.clone());
         assert_eq!(slots.available_permits(), 1);
         let other = tokio::time::timeout(
@@ -430,9 +437,9 @@ async fn rendered_cache_and_response_bytes_do_not_retain_fetch_admission() {
     let upstream = controlled_upstream(true, 4).await;
     let name =
         CanonicalPackageName::parse("other-example", pnpr_package_name::Ecosystem::Npm).unwrap();
-    let response = crate::server::serve_packument_via_upstream(
+    let response = crate::server::upstream_packuments::serve_packument_via_upstream(
         &upstream.state,
-        &crate::server::Identity::Anonymous,
+        &pnpr_policy::Identity::Anonymous,
         &axum::http::HeaderMap::new(),
         "npmjs",
         &name,
@@ -441,7 +448,8 @@ async fn rendered_cache_and_response_bytes_do_not_retain_fetch_admission() {
     )
     .await;
     assert_eq!(response.status(), axum::http::StatusCode::OK);
-    let namespace = crate::server::upstream_cache_namespace(&upstream.state, "npmjs");
+    let namespace =
+        crate::server::request_access::upstream_cache_namespace(&upstream.state, "npmjs");
     let slots = upstream.state.inner.packuments.admissions.upstream(namespace.clone());
     assert_eq!(slots.available_permits(), 2);
     drop(response);
@@ -456,9 +464,9 @@ async fn fetched_responses_wait_for_stored_capacity_before_rendering() {
     let mut request = tokio::spawn(async move {
         let name = CanonicalPackageName::parse("other-example", pnpr_package_name::Ecosystem::Npm)
             .unwrap();
-        crate::server::serve_packument_via_upstream(
+        crate::server::upstream_packuments::serve_packument_via_upstream(
             &state,
-            &crate::server::Identity::Anonymous,
+            &pnpr_policy::Identity::Anonymous,
             &axum::http::HeaderMap::new(),
             "npmjs",
             &name,

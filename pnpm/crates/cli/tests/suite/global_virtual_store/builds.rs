@@ -1,15 +1,8 @@
 //! The global-virtual-store tests that exercise the build policy.
 
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    StoreDir,
-    StoreIndex,
     allow_builds_yaml,
-    fs,
     hash_dirs,
-    is_symlink_or_junction,
     pacquet,
     pkg_in_slot,
     pkg_version_dir,
@@ -19,7 +12,20 @@ use super::{
     write_manifest,
 };
 use assert_cmd::assert::OutputAssertExt;
-use pnpm_testing_utils_registry::git_repo::GitRepoFixture;
+use command_extra::CommandExtra;
+use pnpm_store_dir::{
+    StoreDir,
+    StoreIndex,
+};
+use pnpm_testing_utils_registry::{
+    bin::{
+        AddMockedRegistry,
+        CommandTempCwd,
+    },
+    fs::is_symlink_or_junction,
+    git_repo::GitRepoFixture,
+};
+use std::fs;
 
 #[test]
 fn patched_bin_follows_the_package_to_a_new_global_slot() {

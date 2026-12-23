@@ -11,28 +11,36 @@ mod tarjan;
 mod tests;
 
 use super::{
-    super::walk::{
-        closes_cycle,
-        node_id_for,
+    super::{
+        lock_recoverable,
+        tree_ctx::TreeCtx,
+        walk::{
+            closes_cycle,
+            node_id_for,
+        },
     },
-    AncestorPkgIds,
-    Arc,
-    BTreeMap,
     ChildrenOwner,
-    HashMap,
-    NodeId,
-    PkgNameVerPeer,
     RecordedChildrenContext,
-    TreeChildren,
-    TreeCtx,
     children_ownership::{
         insert_tree_node,
         make_non_owner_nodes_lazy,
         record_first_importer,
     },
-    lock_recoverable,
 };
+use crate::{
+    node_id::NodeId,
+    resolved_tree::{
+        AncestorPkgIds,
+        TreeChildren,
+    },
+};
+use pnpm_lockfile::PkgNameVerPeer;
+use rustc_hash::FxHashMap as HashMap;
 use split_check::subtree_changes_owner_split;
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
+};
 
 /// Whether this package's recorded children were resolved under
 /// `context`, and can therefore be expanded from instead of walked

@@ -1,34 +1,48 @@
 use super::{
-    AdvisoryId,
-    BTreeMap,
+    super::{
+        fix::{
+            PackumentPublishInfo,
+            PublishInfoLookup,
+            filter_advisories_for_fix,
+            format_fix_with_update_output,
+            minimum_release_age_excludes,
+            override_fix_summary,
+            overrides::{
+                ExistingOverrideFixes,
+                create_overrides,
+                fix_existing_overrides,
+            },
+            prune_subsumed_advisories,
+        },
+        report::AdvisoryId,
+        version_ranges::{
+            is_range_subset,
+            patched_range_for_style,
+        },
+    },
+    age_cutoff,
+    deprecate,
+    fix_advisory,
+    publish_times,
+    report_of,
+};
+use crate::cli_args::audit::fix::update::{
+    InstalledPackages,
+    advisory_choices,
+    classify_for_update,
+    report_fixed_remaining,
+};
+use node_semver::Range;
+use pnpm_config::{
+    AuditLevel as ConfigAuditLevel,
     Config,
-    ConfigAuditLevel,
-    ExistingOverrideFixes,
+};
+use pnpm_registry::RangeSpecStyle;
+use pnpm_time::ReleaseCutoff;
+use std::collections::{
+    BTreeMap,
     HashMap,
     HashSet,
-    InstalledPackages,
-    PackumentPublishInfo,
-    PublishInfoLookup,
-    Range,
-    RangeSpecStyle,
-    ReleaseCutoff,
-    advisory_choices,
-    age_cutoff,
-    classify_for_update,
-    create_overrides,
-    deprecate,
-    filter_advisories_for_fix,
-    fix_advisory,
-    fix_existing_overrides,
-    format_fix_with_update_output,
-    is_range_subset,
-    minimum_release_age_excludes,
-    override_fix_summary,
-    patched_range_for_style,
-    prune_subsumed_advisories,
-    publish_times,
-    report_fixed_remaining,
-    report_of,
 };
 
 #[test]

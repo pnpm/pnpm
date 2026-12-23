@@ -1,9 +1,7 @@
-use super::{
-    Config,
-    Path,
-    WorkspaceSettings,
-    assert_eq,
-};
+use super::super::WorkspaceSettings;
+use crate::Config;
+use pretty_assertions::assert_eq;
+use std::path::Path;
 
 /// `verifyStoreIntegrity` is a camelCase key that serde's rename
 /// has to pick up, and the `apply_to` wiring has to thread it onto

@@ -1,12 +1,12 @@
 use super::{
-    Config,
+    super::Config,
     HostNoHome,
-    assert_eq,
-    fs,
     load_with_project_and_user,
-    tempdir,
     write_file,
 };
+use pretty_assertions::assert_eq;
+use std::fs;
+use tempfile::tempdir;
 
 #[test]
 pub fn user_username_password_pins_to_its_own_file_registry() {

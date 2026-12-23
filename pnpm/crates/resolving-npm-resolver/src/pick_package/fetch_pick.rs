@@ -29,9 +29,9 @@ use super::{
     PickPackageError,
     PickPackageOptions,
     PickPackageResult,
-    PickState,
-    pick_from_meta,
     route::fetch_failure_falls_back,
+    state::PickState,
+    version_pick::pick_from_meta,
 };
 
 impl PickState<'_> {

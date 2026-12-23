@@ -19,12 +19,12 @@ use pnpr_storage::{
 };
 
 use super::{
+    super::tar_registry::restore_tgz_integrities,
     attachments::{
         AttachmentKind,
         PreparedAttachment,
         PublishedTar,
     },
-    restore_tgz_integrities,
 };
 
 pub(super) fn record_publisher(incoming: &mut Value, identity: &Identity) {

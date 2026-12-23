@@ -1,6 +1,6 @@
 use super::{
-    ResolveRequest,
     Resolver,
+    protocol::ResolveRequest,
 };
 use pnpm_network::{
     AuthHeaders,

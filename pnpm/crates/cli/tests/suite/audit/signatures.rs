@@ -1,16 +1,20 @@
 use super::{
-    CommandTempCwd,
-    Path,
     assert_failure,
     assert_success,
-    fs,
     stderr,
     stdout,
     write_minimal_manifest,
     write_two_project_audit_workspace,
 };
 use command_extra::CommandExtra;
-use pnpm_testing_utils_registry::trusted_tls_server::TrustedTlsServer;
+use pnpm_testing_utils_registry::{
+    bin::CommandTempCwd,
+    trusted_tls_server::TrustedTlsServer,
+};
+use std::{
+    fs,
+    path::Path,
+};
 
 const SIGNATURE_KEYID: &str = "SHA256:test";
 

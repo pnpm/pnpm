@@ -9,8 +9,10 @@
 
 use super::{
     CreatedSlots,
-    add_cargo_checksum,
-    slot_is_complete,
+    materialize::{
+        add_cargo_checksum,
+        slot_is_complete,
+    },
 };
 use cargo_lock::package::GitReference;
 use futures_util::{
@@ -172,7 +174,7 @@ impl GitPackage {
 
     /// The commit identifies the source tree the package was vendored from,
     /// so it takes the place the registry checksum holds in
-    /// [`super::LockedCrate::store_slot`].
+    /// [`super::LockedCrate::store_slot`](super::lockfile::LockedCrate::store_slot).
     fn store_slot(&self, store_dir: &StoreDir) -> PathBuf {
         store_dir
             .crates()

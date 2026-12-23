@@ -7,8 +7,8 @@
 //! within the client's lifetime.
 
 use crate::{
-    HostSocketLimit,
     ThrottledClient,
+    host_socket_limit::HostSocketLimit,
     priority_semaphore::Permit,
     registry_limit::RegistryLimits,
 };

@@ -9,8 +9,15 @@ pub(crate) use peers_and_overrides::{
     validate_hoisted_peer_spec,
 };
 
-use std::collections::HashSet;
-
+use super::{
+    super::{
+        ResolveDependencyTreeError,
+        lock_recoverable,
+        tree_ctx::TreeCtx,
+    },
+    ChildEdge,
+    package_root_link::wanted_package_root_link,
+};
 use peers_and_overrides::{
     manifest_identity,
     override_authorizes_spec,
@@ -24,17 +31,12 @@ use pnpm_lockfile::{
     package_root_link_target,
 };
 use pnpm_network::redact_and_sanitize;
-use pnpm_resolving_resolver_base::ResolveResult;
-use serde_json::Value;
-
-use super::{
-    ChildEdge,
-    ResolveDependencyTreeError,
-    TreeCtx,
+use pnpm_resolving_resolver_base::{
+    ResolveResult,
     WantedDependency,
-    lock_recoverable,
-    wanted_package_root_link,
 };
+use serde_json::Value;
+use std::collections::HashSet;
 
 mod peers_and_overrides;
 

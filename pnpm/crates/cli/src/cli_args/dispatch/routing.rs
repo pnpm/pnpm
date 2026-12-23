@@ -1,14 +1,18 @@
 use super::{
-    CliCommand,
+    super::{
+        cli_command::CliCommand,
+        dispatch_install,
+        dispatch_query,
+        dispatch_script,
+    },
     CommandFuture,
+    RunCtx,
+};
+use pnpm_network_web_auth::OtpNonInteractiveError;
+use pnpm_reporter::{
     ExecutionTimeLog,
     LogEvent,
     LogLevel,
-    OtpNonInteractiveError,
-    RunCtx,
-    dispatch_install,
-    dispatch_query,
-    dispatch_script,
 };
 
 /// Route the command and await it, so a routing failure and a command

@@ -4,15 +4,15 @@
 //! result: the same lockfile gives the same directories in the same order,
 //! each serving the same snapshot keys in the same order.
 
-use super::{
+use super::super::{
     HoistOpts,
     HoisterResult,
-    Lockfile,
 };
 use crate::{
     hoist_until_peers_resolve,
     tree,
 };
+use pnpm_lockfile::Lockfile;
 use std::{
     collections::BTreeMap,
     fmt::Write as _,

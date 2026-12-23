@@ -7,11 +7,7 @@
 //! dependencies through it.
 
 use std::{
-    collections::BTreeMap,
-    path::{
-        Path,
-        PathBuf,
-    },
+    path::PathBuf,
     sync::Arc,
 };
 
@@ -24,19 +20,10 @@ use node_semver::Version;
 use pnpm_crypto_shasums_file::{
     FetchShasumsFileError,
     FetchVerifiedNodeShasumsError,
-    ShasumsFileItem,
-    fetch_shasums_file_cached_with_retry,
-    fetch_shasums_file_with_auth_headers,
-    fetch_verified_node_shasums_file_cached,
-    fetch_verified_node_shasums_file_with_auth_headers,
 };
 use pnpm_lockfile::{
-    BinaryArchive,
-    BinaryResolution,
-    BinarySpec,
     LockfileResolution,
     PlatformAssetResolution,
-    PlatformAssetTarget,
     VariationsResolution,
 };
 use pnpm_network::{
@@ -63,13 +50,8 @@ use pnpm_tool_protocol::{
     RUNTIME_PROTOCOL,
     strip_tool_protocol,
 };
-use ssri::Integrity;
 
 use crate::{
-    get_node_artifact_address::{
-        GetNodeArtifactAddressOptions,
-        get_node_artifact_address,
-    },
     get_node_mirror::{
         DEFAULT_NODE_MIRROR_BASE_URL,
         NodeMirrors,

@@ -1,35 +1,43 @@
 use super::{
-    BlockPlacement,
     DepKind,
     DiffBuckets,
-    HashMap,
     PackageDiff,
-    PackageManifestMessage,
     ReporterState,
     SUMMARY_ORDER,
-    SummaryLog,
-    SummaryScope,
-    Value,
-    WorkspaceSummary,
-    added_diff,
-    diff_key,
     empty_diff_buckets,
-    is_strictly_newer,
-    manifest_dep_versions,
-    normalized_prefix,
-    record_missing,
-    relative,
-    remove_optional_from_prod,
-    removed_diff,
+    frame::BlockPlacement,
+    manifest_diff::{
+        added_diff,
+        diff_key,
+        manifest_dep_versions,
+        record_missing,
+        remove_optional_from_prod,
+        removed_diff,
+    },
+    paths::normalized_prefix,
+    update_check::is_strictly_newer,
+    workspace_summary::WorkspaceSummary,
+};
+use crate::{
+    SummaryScope,
+    format::relative,
 };
 use node_semver::Version;
+use pnpm_reporter::{
+    PackageManifestMessage,
+    SummaryLog,
+};
 use pnpm_semver_include_prerelease::{
     VersionChange,
     classify_version_change,
     split_at_changed_field,
 };
 use pnpm_text_sanitize::sanitize_inline;
-use std::fmt::Write as _;
+use serde_json::Value;
+use std::{
+    collections::HashMap,
+    fmt::Write as _,
+};
 
 impl ReporterState {
     // --- summary ----------------------------------------------------------

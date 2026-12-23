@@ -1,25 +1,31 @@
-use std::path::Path;
-
-use pnpm_fs::lexical_normalize;
-use pnpm_lockfile::LockfileResolution;
-
 use super::{
+    super::{
+        TreeNodeId,
+        graph::DependencyGraph,
+        pkg_info::{
+            EdgeContext,
+            ManifestSource,
+            PkgInfoEnv,
+            get_pkg_info,
+        },
+        search::SearchMatch,
+    },
     BuildDependentsOptions,
     DepField,
-    DependencyGraph,
     DependentNode,
     DependentsTree,
-    EdgeContext,
-    HashMap,
-    Lockfile,
-    ManifestSource,
-    PkgInfoEnv,
-    PkgNameVerPeer,
     ReverseEdge,
-    SearchMatch,
-    TreeNodeId,
     WalkCtx,
-    get_pkg_info,
+};
+use pnpm_fs::lexical_normalize;
+use pnpm_lockfile::{
+    Lockfile,
+    LockfileResolution,
+    PkgNameVerPeer,
+};
+use std::{
+    collections::HashMap,
+    path::Path,
 };
 
 /// Match the search against the package's canonical name first, then against

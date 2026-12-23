@@ -2,13 +2,9 @@
 //! crate's sources and kept in the dlx cache.
 
 use super::{
-    Config,
     DlxError,
     DlxProgram,
     DlxSpawn,
-    Path,
-    PathBuf,
-    Reporter,
     cache::{
         dlx_command_cache_dir,
         get_prepare_dir,
@@ -18,7 +14,6 @@ use super::{
     run_bin,
 };
 use crate::{
-    State,
     cargo_deps::binary::{
         BIN_DIR,
         CrateRelease,
@@ -30,15 +25,22 @@ use crate::{
         RegistryPackageSpecifier,
         parse_crate_specifier,
     },
+    state::State,
 };
 use miette::{
     IntoDiagnostic,
     WrapErr,
 };
+use pnpm_config::Config;
 use pnpm_crypto_hash::create_short_hash;
 use pnpm_network::ThrottledClient;
+use pnpm_reporter::Reporter;
 use std::{
     fs,
+    path::{
+        Path,
+        PathBuf,
+    },
     sync::Arc,
     time::SystemTime,
 };

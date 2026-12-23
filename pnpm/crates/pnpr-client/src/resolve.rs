@@ -6,11 +6,6 @@ pub use applied_policies::AppliedPolicies;
 mod allowed_picks;
 
 use super::{
-    BTreeMap,
-    Deserialize,
-    HashSet,
-    IndexMap,
-    Lockfile,
     PnprClient,
     PnprClientError,
     ResolveOptions,
@@ -18,10 +13,10 @@ use super::{
     ResolveProjectsOptions,
     ResolvedPackage,
     Stats,
-    TarballRevision,
-    WireViolation,
-    build_verify_error,
-    hash_object_nullable_with_prefix,
+    ecosystems::{
+        WireViolation,
+        build_verify_error,
+    },
     lockfile_format::{
         PNPM_LOCK_V9,
         expect_lockfile_format,
@@ -29,6 +24,17 @@ use super::{
 };
 use applied_policies::assert_applied_policies;
 use futures_util::StreamExt as _;
+use indexmap::IndexMap;
+use pnpm_graph_hasher::hash_object_nullable_with_prefix;
+use pnpm_lockfile::{
+    Lockfile,
+    TarballRevision,
+};
+use serde::Deserialize;
+use std::collections::{
+    BTreeMap,
+    HashSet,
+};
 
 /// Cap on one NDJSON line in a streaming resolve response. Matches the
 /// terminal lockfile frame limit (`32 MiB`) while preventing a server from
@@ -461,7 +467,7 @@ impl PnprClient {
             .await?
             .json(&resolve_request_body(&opts));
         let response = post.send().await?;
-        let response = super::check_status(response, "/-/pnpr/v0/resolve").await?;
+        let response = super::error::check_status(response, "/-/pnpr/v0/resolve").await?;
 
         let outcome = read_ndjson_frames(response, RESOLVE_NDJSON_LIMITS, |line| {
             handle_resolve_frame(parse_frame(line)?, &mut on_package, &permitted_importers, &opts)

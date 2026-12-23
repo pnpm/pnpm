@@ -3,11 +3,13 @@
 use super::{
     LOG_NAMESPACE,
     LogId,
-    Storage,
     TileReader,
     log_error,
 };
-use crate::DocumentWrite;
+use crate::{
+    DocumentWrite,
+    Storage,
+};
 use pnpm_transparency_log::{
     Checkpoint,
     CheckpointPolicy,

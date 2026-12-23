@@ -1,27 +1,27 @@
-use super::{
+use crate::{
     Envelope,
     LogEvent,
     LogLevel,
     PeerDependencyIssuesLog,
-    Pipe,
     SkippedOptionalDependencyLog,
     SkippedOptionalPackage,
     SkippedOptionalReason,
     UnusedOverrideLog,
-    Value,
-    assert_eq,
 };
+use pipe_trait::Pipe;
+use pretty_assertions::assert_eq;
+use serde_json::Value;
 
 #[test]
 fn install_check_matches_the_package_installability_warning() {
-    let event = LogEvent::InstallCheck(super::InstallCheckLog {
+    let event = LogEvent::InstallCheck(crate::InstallCheckLog {
         level: LogLevel::Warn,
         message: "Unsupported engine for foo@1.0.0".to_string(),
         prefix: "/projects/x".to_string(),
-        unsupported: Some(super::UnsupportedPackage::Engine {
+        unsupported: Some(crate::UnsupportedPackage::Engine {
             pkg_id: "foo@1.0.0".to_string(),
-            wanted: super::EngineVersions { node: Some(">=99".to_string()), pnpm: None },
-            current: super::EngineVersions { node: Some("20.10.0".to_string()), pnpm: None },
+            wanted: crate::EngineVersions { node: Some(">=99".to_string()), pnpm: None },
+            current: crate::EngineVersions { node: Some("20.10.0".to_string()), pnpm: None },
         }),
     });
     assert_eq!(
@@ -41,13 +41,13 @@ fn install_check_matches_the_package_installability_warning() {
 
 #[test]
 fn install_check_names_the_wanted_platform() {
-    let event = LogEvent::InstallCheck(super::InstallCheckLog {
+    let event = LogEvent::InstallCheck(crate::InstallCheckLog {
         level: LogLevel::Warn,
         message: "Unsupported platform for fsevents@2.3.3".to_string(),
         prefix: "/projects/x".to_string(),
-        unsupported: Some(super::UnsupportedPackage::Platform {
+        unsupported: Some(crate::UnsupportedPackage::Platform {
             pkg_id: "fsevents@2.3.3".to_string(),
-            wanted: super::WantedPlatform {
+            wanted: crate::WantedPlatform {
                 os: Some(vec!["darwin".to_string()]),
                 ..Default::default()
             },
@@ -69,7 +69,7 @@ fn install_check_names_the_wanted_platform() {
 
 #[test]
 fn install_check_without_a_failed_check_has_only_the_message() {
-    let event = LogEvent::InstallCheck(super::InstallCheckLog {
+    let event = LogEvent::InstallCheck(crate::InstallCheckLog {
         level: LogLevel::Warn,
         message: "invalid".to_string(),
         prefix: "/projects/x".to_string(),
@@ -219,7 +219,7 @@ fn unused_override_event_matches_pnpm_wire_shape() {
 
 #[test]
 fn side_effects_cache_hit_names_the_package() {
-    let event = LogEvent::SideEffectsCacheHit(super::SideEffectsCacheHitLog {
+    let event = LogEvent::SideEffectsCacheHit(crate::SideEffectsCacheHitLog {
         level: LogLevel::Debug,
         prefix: "/projects/x".to_string(),
         dep_path: "esbuild@0.21.5".to_string(),

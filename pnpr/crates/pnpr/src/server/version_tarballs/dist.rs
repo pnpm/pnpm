@@ -1,13 +1,18 @@
 use super::{
-    Action,
+    super::{
+        authentication::Action,
+        package_reads::{
+            RegistrySource,
+            hosted_read_namespace,
+        },
+        request_access::{
+            authorized_upstream,
+            upstream_cache_namespace,
+        },
+        timed,
+    },
     CachedPackument,
-    CanonicalPackageName,
-    FetchOutcome,
-    RegistryError,
-    RegistrySource,
-    Upstream,
     VersionRequest,
-    authorized_upstream,
     cache::{
         DistOrigin,
         VersionTgz,
@@ -15,18 +20,23 @@ use super::{
         version_manifest_tgz,
         version_tgz,
     },
-    hosted_read_namespace,
-    timed,
-    upstream_cache_namespace,
 };
 use crate::server::{
-    authorize,
-    needs_publish_time,
-    read_source_packument,
-    recover_stale_upstream_packument,
-    reload_source_packument_lacking_version,
+    authentication::authorize,
+    release_age::needs_publish_time,
+    upstream_packuments::{
+        read_source_packument,
+        recover_stale_upstream_packument,
+        reload_source_packument_lacking_version,
+    },
 };
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::DocumentStamp;
+use pnpr_upstream::{
+    FetchOutcome,
+    Upstream,
+};
 use std::{
     sync::Arc,
     time::Instant,

@@ -1,10 +1,12 @@
 use super::{
-    HashMap,
-    HashSet,
-    PkgName,
     all_peer_versions,
     hashed_suffix,
     retained_peer_versions,
+};
+use pnpm_lockfile::PkgName;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
 };
 
 pub(in crate::resolve_importer) fn importer_locked_peer_versions(

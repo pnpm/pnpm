@@ -1,14 +1,23 @@
 //! The per-pick route state ([`PickState`]) and the layer methods every
 //! candidate path of a pick shares.
 
-use std::{
-    path::PathBuf,
-    sync::Arc,
+use super::{
+    PackageMetaCache,
+    PickPackageContext,
+    PickPackageError,
+    PickPackageOptions,
+    PickPackageResult,
+    cache_hit::handle_cache_hit,
+    mirror_persistence::metadata_cache_key,
+    release_age_upgrade::{
+        UpgradeOutcome,
+        maybe_upgrade_abbreviated_meta_for_release_age,
+    },
+    version_pick::{
+        MissingTimeHandling,
+        PickerOpts,
+    },
 };
-
-use pnpm_network::MetadataCacheScope;
-use pnpm_registry::Package;
-
 use crate::{
     mirror::{
         ABBREVIATED_META_DIR,
@@ -19,21 +28,17 @@ use crate::{
         get_pkg_mirror_path,
         scoped_meta_dir,
     },
-    pick_package_from_meta::RegistryPackageSpec,
+    pick_package_from_meta::{
+        RegistryPackageSpec,
+        UndatedVersions,
+    },
     registry_url::to_registry_url,
 };
-
-use super::{
-    PackageMetaCache,
-    PickPackageContext,
-    PickPackageError,
-    PickPackageOptions,
-    PickPackageResult,
-    PickerOpts,
-    UpgradeOutcome,
-    handle_cache_hit,
-    maybe_upgrade_abbreviated_meta_for_release_age,
-    metadata_cache_key,
+use pnpm_network::MetadataCacheScope;
+use pnpm_registry::Package;
+use std::{
+    path::PathBuf,
+    sync::Arc,
 };
 
 /// The route classification and cache keys every layer of one pick shares.
@@ -109,7 +114,11 @@ impl<'a> PickState<'a> {
                 pick_lowest_version: opts.pick_lowest_version,
                 include_latest_tag: opts.include_latest_tag,
                 current_version: opts.current_version,
-                ignore_missing_time_field: ctx.cache_policy.ignore_missing_time_field,
+                missing_time: MissingTimeHandling {
+                    ignore: ctx.cache_policy.ignore_missing_time_field,
+                    undated_versions: UndatedVersions::NeedFullMetadata,
+                    warn: ctx.metadata.http.http_client.warning_handler(),
+                },
             },
             cache_key,
             scope,

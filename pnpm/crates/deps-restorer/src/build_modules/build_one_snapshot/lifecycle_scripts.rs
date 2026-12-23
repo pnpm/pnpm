@@ -3,23 +3,29 @@
 use super::{
     super::{
         BuildModulesError,
-        LogEvent,
-        LogLevel,
-        PackageKey,
-        Path,
-        PathBuf,
         RebuildOptions,
-        Reporter,
-        RunPostinstallHooks,
-        SkippedOptionalDependencyLog,
-        SkippedOptionalPackage,
-        SkippedOptionalReason,
         bin_dirs_in_all_parent_dirs,
-        run_postinstall_hooks,
     },
     BuildOneSnapshot,
     dependency_bins,
     linked_copies,
+};
+use pnpm_executor::{
+    RunPostinstallHooks,
+    run_postinstall_hooks,
+};
+use pnpm_lockfile::PackageKey;
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
+    Reporter,
+    SkippedOptionalDependencyLog,
+    SkippedOptionalPackage,
+    SkippedOptionalReason,
+};
+use std::path::{
+    Path,
+    PathBuf,
 };
 
 /// The package whose lifecycle scripts a build runs.

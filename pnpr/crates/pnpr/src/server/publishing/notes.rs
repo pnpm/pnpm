@@ -4,11 +4,8 @@
 //! ecosystem's publish path sees it, so no ecosystem's format gains a field,
 //! and stored in the publish's own transaction.
 
-use super::{
-    RegistryError,
-    Value,
-};
 use crate::server::AppState;
+use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_registry::Ecosystem;
 use pnpr_storage::database::{
@@ -16,6 +13,7 @@ use pnpr_storage::database::{
     VersionNote,
     validate_note,
 };
+use serde_json::Value;
 
 const NOTES: &str = "notes";
 

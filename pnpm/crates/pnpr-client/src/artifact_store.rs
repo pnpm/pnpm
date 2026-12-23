@@ -10,7 +10,6 @@ pub use turborepo::TurborepoArtifactStore;
 use super::{
     ArtifactBlobRequest,
     ArtifactPublication,
-    BTreeMap,
     PnprClient,
     PnprClientError,
     ResolveArtifactsOptions,
@@ -21,7 +20,10 @@ use super::{
     },
 };
 use pnpm_network::AuthHeaders;
-use std::path::Path;
+use std::{
+    collections::BTreeMap,
+    path::Path,
+};
 
 pub enum ArtifactStore {
     Pnpr { client: PnprClient, authorization: Option<String> },

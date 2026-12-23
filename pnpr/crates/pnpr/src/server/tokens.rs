@@ -1,41 +1,40 @@
 mod credential_limits;
 mod payload;
 
-use credential_limits::credential_limits;
-
-use std::net::IpAddr;
-
+use super::{
+    AppState,
+    TargetRegistry,
+    authentication::AuthedCaller,
+    json_response,
+    not_found,
+    private_no_cache,
+    request_access::require_caller,
+};
 use axum::{
     extract::{
         Path,
         State,
     },
-    http::HeaderMap,
+    http::{
+        HeaderMap,
+        StatusCode,
+    },
     response::{
         IntoResponse,
         Response,
     },
 };
+use credential_limits::credential_limits;
 use pnpr_auth::TokenRecord;
 use pnpr_error::RegistryError;
 use pnpr_policy::Identity;
+use pnpr_storage::publish::iso_from_unix_millis;
 use serde::Deserialize;
 use serde_json::{
     Value,
     json,
 };
-
-use super::{
-    AppState,
-    AuthedCaller,
-    StatusCode,
-    TargetRegistry,
-    iso_from_unix_millis,
-    json_response,
-    not_found,
-    private_no_cache,
-    require_caller,
-};
+use std::net::IpAddr;
 
 #[derive(Deserialize)]
 pub(super) struct TokenPath {
@@ -56,7 +55,7 @@ pub(crate) async fn post_create_token(
     body: axum::body::Bytes,
 ) -> Response {
     let ip = client_ip.map(|axum::extract::Extension(super::ClientIp(ip))| ip);
-    let credential = super::single_authorization_header(&headers)
+    let credential = super::request_access::single_authorization_header(&headers)
         .ok()
         .flatten()
         .and_then(super::authentication::token_credentials);

@@ -1,12 +1,12 @@
 //! The variants an importer's rejected optional peers must stay unbound in.
 
-use super::{
-    DepPath,
-    DependenciesGraph,
-    DirectByImporter,
-    HashSet,
-    UnboundOptionalPeers,
+use crate::{
+    dedupe_injected_deps::DirectByImporter,
+    dependencies_graph::DependenciesGraph,
+    peer_dependents_dedupe::UnboundOptionalPeers,
 };
+use pnpm_deps_path::DepPath;
+use rustc_hash::FxHashSet as HashSet;
 
 /// Every variant in an importer's closure that leaves unbound one of the
 /// optional peers in `rejected_by_importer`, with the names it leaves

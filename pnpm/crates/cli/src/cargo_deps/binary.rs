@@ -10,12 +10,13 @@
 use super::{
     CargoLockfilePolicy,
     CreatedSlots,
-    DownloadOptions,
-    LockedCrate,
-    PreparedInstall as _,
     cargo_auth_headers,
-    download_crates,
     fetch_crate_index_file,
+    lockfile::LockedCrate,
+    materialize::{
+        DownloadOptions,
+        download_crates,
+    },
     prepare,
     registry_auth,
     release_age::{
@@ -39,6 +40,7 @@ use miette::{
 };
 use pnpm_cargo_resolver::IndexRelease;
 use pnpm_config::Config;
+use pnpm_install_coordinator::PreparedInstall as _;
 use pnpm_network::ThrottledClient;
 use pnpm_reporter::Reporter;
 use pnpm_tool_protocol::crate_version_requirement as version_requirement;

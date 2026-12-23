@@ -1,15 +1,21 @@
-use super::{
-    AsciiSet,
-    Diagnostic,
-    Digest,
+use derive_more::{
     Display,
     Error,
+};
+use miette::Diagnostic;
+use percent_encoding::{
+    AsciiSet,
     NON_ALPHANUMERIC,
-    Sha256,
     percent_decode_str,
+    utf8_percent_encode,
+};
+use pnpm_network::{
     redact_and_sanitize,
     redact_url_for_display,
-    utf8_percent_encode,
+};
+use sha2::{
+    Digest,
+    Sha256,
 };
 use std::fmt::Write as _;
 

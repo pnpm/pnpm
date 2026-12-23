@@ -1,7 +1,7 @@
 use super::{
     ForceSymlinkOutcome,
-    TriedOnce,
     force_symlink_inner,
+    replace::TriedOnce,
 };
 use std::{
     fs,

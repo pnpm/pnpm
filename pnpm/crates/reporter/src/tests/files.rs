@@ -1,12 +1,12 @@
-use super::{
+use crate::{
     Envelope,
     IgnoredScriptsLog,
     LogEvent,
     LogLevel,
-    Pipe,
-    Value,
-    assert_eq,
 };
+use pipe_trait::Pipe;
+use pretty_assertions::assert_eq;
+use serde_json::Value;
 
 /// `pnpm:ignored-scripts` carries a single field: `packageNames` (camelCase).
 /// Default-reporter needs the camelCase spelling.

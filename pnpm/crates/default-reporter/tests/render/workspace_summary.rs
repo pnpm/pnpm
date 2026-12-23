@@ -1,11 +1,5 @@
 use super::{
     CWD,
-    DependencyType,
-    LogEvent,
-    LogLevel,
-    Output,
-    ReporterOptions,
-    SummaryLog,
     added_root_at,
     added_root_with_latest_at,
     aliased_root_at,
@@ -18,6 +12,16 @@ use super::{
     state,
     state_with_options,
     summary,
+};
+use pnpm_default_reporter::state::{
+    Output,
+    ReporterOptions,
+};
+use pnpm_reporter::{
+    DependencyType,
+    LogEvent,
+    LogLevel,
+    SummaryLog,
 };
 use serde_json::json;
 
@@ -334,7 +338,7 @@ fn workspace_deprecations_join_the_checks_footer() {
                 "2.88.2",
                 0,
                 "/repo/packages/api",
-                Some(super::NonDeprecatedAlternative {
+                Some(pnpm_reporter::NonDeprecatedAlternative {
                     version: "3.0.0".to_string(),
                     outside_declared_range: false,
                 }),

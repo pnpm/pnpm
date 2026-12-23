@@ -12,12 +12,14 @@ use super::peers::BoundPeers;
 use crate::{
     HoisterDependencyKind,
     HoisterTree,
-    IndexMap,
-    IndexSet,
-    PkgNameVerPeer,
     RcByPtr,
     pkg_id,
 };
+use indexmap::{
+    IndexMap,
+    IndexSet,
+};
+use pnpm_lockfile::PkgNameVerPeer;
 use std::{
     collections::{
         HashMap,

@@ -1,6 +1,6 @@
 use super::{
     ForceSymlinkOutcome,
-    force_symlink,
+    reuse::force_symlink,
     to_native_separators,
 };
 use std::{

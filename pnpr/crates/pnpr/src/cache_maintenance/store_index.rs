@@ -1,8 +1,6 @@
 use super::{
     CacheGcEffect,
     CachedFile,
-    HashSet,
-    Path,
     inventory::{
         CachedFileRemoval,
         check_unmodified_cached_files_sync,
@@ -18,11 +16,13 @@ use pnpm_store_dir::{
     decode_package_files_index,
 };
 use std::{
+    collections::HashSet,
     ffi::OsStr,
     io::{
         self,
         ErrorKind,
     },
+    path::Path,
     sync::Arc,
 };
 
@@ -65,7 +65,7 @@ pub(super) async fn process_cas_entries(
     pending: Vec<(CachedFile, String)>,
     effect: CacheGcEffect,
     already_pruned_keys: &HashSet<String>,
-) -> super::Result<CasBatchOutcome> {
+) -> crate::Result<CasBatchOutcome> {
     let root = Arc::clone(cache_root);
     let root_path = cache_dir.to_path_buf();
     let seen_keys = match effect {

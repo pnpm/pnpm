@@ -7,8 +7,10 @@ mod higher_direct_dep_version {
     };
 
     use super::super::{
-        DirectDepVersion,
-        DirectDepVersions,
+        super::workspace_ctx::{
+            DirectDepVersion,
+            DirectDepVersions,
+        },
         higher_direct_dep_version,
     };
 

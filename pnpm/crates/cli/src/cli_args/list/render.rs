@@ -12,7 +12,6 @@ use crate::cli_args::deps_tree::{
     build::DependenciesHierarchy,
     render::{
         ColorFn,
-        LongPkgInfo,
         PeerVariants,
         TreeNode,
         TreeNodeGroup,
@@ -31,16 +30,8 @@ use crate::cli_args::deps_tree::{
         yellow,
     },
 };
-use serde_json::{
-    Map,
-    Value,
-    json,
-};
 use std::{
-    collections::{
-        HashMap,
-        HashSet,
-    },
+    collections::HashMap,
     path::Path,
 };
 

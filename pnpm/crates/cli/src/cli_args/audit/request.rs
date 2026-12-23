@@ -1,10 +1,8 @@
 //! Turning a lockfile into the dependency graph the registry audits.
 
-use super::{
-    BTreeMap,
+use super::package_version;
+use pnpm_lockfile::{
     EnvLockfile,
-    HashMap,
-    HashSet,
     ImporterDepVersion,
     Lockfile,
     PackageKey,
@@ -16,7 +14,11 @@ use super::{
     ResolvedDependencyMap,
     SnapshotEntry,
     SpecifierAndResolution,
-    package_version,
+};
+use std::collections::{
+    BTreeMap,
+    HashMap,
+    HashSet,
 };
 
 #[derive(Debug, Default)]

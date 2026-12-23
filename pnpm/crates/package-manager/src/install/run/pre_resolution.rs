@@ -1,13 +1,7 @@
 //! The pnpmfile's `preResolution` hook.
 
 use super::{
-    super::{
-        Arc,
-        InstallError,
-        Lockfile,
-        Path,
-        Reporter,
-    },
+    super::InstallError,
     InstallView,
     Verification,
     lockfile_load::Loaded,
@@ -15,12 +9,18 @@ use super::{
     wanted::WantedLockfile,
     workspace::InstallWorkspace,
 };
+use pnpm_lockfile::Lockfile;
 use pnpm_reporter::{
     HookLog,
     LogEvent,
     LogLevel,
+    Reporter,
 };
 use serde_json::Value;
+use std::{
+    path::Path,
+    sync::Arc,
+};
 
 pub(super) async fn apply_or_run_pre_resolution_hook<Reporter: self::Reporter>(
     install: InstallView<'_>,

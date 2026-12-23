@@ -1,11 +1,11 @@
 use super::{
-    Config,
+    super::NpmrcAuth,
     NoEnv,
-    NpmrcAuth,
-    Path,
     TEST_CA_PEM,
-    assert_eq,
 };
+use crate::Config;
+use pretty_assertions::assert_eq;
+use std::path::Path;
 
 #[test]
 fn ignores_comments_and_empty_lines() {

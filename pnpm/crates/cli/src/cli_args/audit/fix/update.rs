@@ -1,39 +1,53 @@
 use super::{
-    Arc,
-    AuditAdvisory,
-    AuditError,
-    BTreeMap,
-    DependencyGroup,
-    HashMap,
-    HashSet,
-    Lockfile,
-    PackageVersionGuard,
+    super::{
+        AuditAdvisory,
+        AuditError,
+        advisories::{
+            severity_name,
+            severity_number,
+        },
+        blue,
+        color_severity,
+        green,
+        package_semver,
+        red,
+        satisfies_including_prerelease,
+    },
     PublishInfoLookup,
-    Range,
-    RangeSpecStyle,
-    Reporter,
-    ResolutionObserver,
-    State,
-    Update,
-    Version,
-    blue,
-    color_severity,
-    green,
     minimum_release_age_excludes,
-    package_semver,
-    red,
-    satisfies_including_prerelease,
-    severity_name,
-    severity_number,
     write_age_excludes,
 };
-use crate::cli_args::audit::{
-    ReleaseAgeExclusions,
-    patched_range_for_style,
-    report::AdvisoryId,
+use crate::{
+    cli_args::audit::{
+        ReleaseAgeExclusions,
+        patched_range_for_style,
+        report::AdvisoryId,
+    },
+    state::State,
 };
 use miette::WrapErr;
+use node_semver::{
+    Range,
+    Version,
+};
+use pnpm_lockfile::Lockfile;
+use pnpm_package_manager::{
+    ResolutionObserver,
+    Update,
+};
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_registry::RangeSpecStyle;
+use pnpm_reporter::Reporter;
 use pnpm_resolving_deps_resolver::UpdateTargets;
+use pnpm_resolving_resolver_base::PackageVersionGuard;
+use std::{
+    collections::{
+        BTreeMap,
+        HashMap,
+        HashSet,
+    },
+    sync::Arc,
+};
 
 /// The advisories of a `--fix update` run, partitioned by how the update can
 /// act on each: ones with a concrete vulnerable range (guarded against and

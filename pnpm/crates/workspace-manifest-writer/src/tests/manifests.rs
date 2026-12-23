@@ -1,8 +1,4 @@
 use super::{
-    TempDir,
-    UpdateWorkspaceManifestOptions,
-    WORKSPACE_MANIFEST_FILENAME,
-    fs,
     run_allow_builds_clearing_legacy,
     run_patched_deps,
     run_patched_deps_path,
@@ -10,6 +6,12 @@ use super::{
     run_update_field,
     run_with,
 };
+use crate::{
+    UpdateWorkspaceManifestOptions,
+    WORKSPACE_MANIFEST_FILENAME,
+};
+use std::fs;
+use tempfile::TempDir;
 
 #[test]
 fn allow_builds_rejects_a_manifest_with_duplicate_keys() {
@@ -70,7 +72,7 @@ fn write_or_remove_manifest_ignores_missing_empty_manifest() {
     let manifest = crate::model::Manifest::parse(Some("")).expect("empty manifest");
 
     crate::write_or_remove_manifest(
-        &crate::ManifestTarget {
+        &crate::routing::ManifestTarget {
             path: path.clone(),
             included: false,
             base_dir: dir.path().to_path_buf(),
@@ -135,7 +137,11 @@ fn write_or_remove_manifest_reports_remove_errors() {
     let manifest = crate::model::Manifest::parse(Some("")).expect("empty manifest");
 
     let err = crate::write_or_remove_manifest(
-        &crate::ManifestTarget { path, included: false, base_dir: dir.path().to_path_buf() },
+        &crate::routing::ManifestTarget {
+            path,
+            included: false,
+            base_dir: dir.path().to_path_buf(),
+        },
         manifest,
     )
     .expect_err("directory remove should fail");
@@ -151,7 +157,11 @@ fn write_or_remove_manifest_reports_write_errors() {
     let manifest = crate::model::Manifest::parse(Some("packages:\n  - '*'\n")).expect("manifest");
 
     let err = crate::write_or_remove_manifest(
-        &crate::ManifestTarget { path, included: false, base_dir: dir.path().to_path_buf() },
+        &crate::routing::ManifestTarget {
+            path,
+            included: false,
+            base_dir: dir.path().to_path_buf(),
+        },
         manifest,
     )
     .expect_err("replacing a directory should fail");

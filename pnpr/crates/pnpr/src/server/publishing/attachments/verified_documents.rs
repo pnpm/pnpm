@@ -2,23 +2,25 @@
 //! record.
 
 use super::{
-    Arc,
-    CanonicalPackageName,
+    super::{
+        cleanup_tmp_slots,
+        manifest::serialize_staged_document,
+        provenance,
+        release_records,
+        verification::verify_published_manifests,
+    },
     PreparedAttachment,
-    RegistryError,
-    Semaphore,
-    Storage,
     TarballStorage,
-    Value,
     Verification,
     WrittenAttachments,
-    cleanup_tmp_slots,
-    provenance,
-    release_records,
-    serialize_staged_document,
-    verify_published_manifests,
     write_attachment_slots,
 };
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_storage::Storage;
+use serde_json::Value;
+use std::sync::Arc;
+use tokio::sync::Semaphore;
 
 /// Write every attachment of `prepared` and verify the archives against
 /// the merged document and the version's provenance statement.

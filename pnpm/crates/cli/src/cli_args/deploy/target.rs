@@ -1,33 +1,46 @@
 use super::{
-    AtomicU8,
-    Context,
-    CopyFiles,
     DeployError,
-    DeployFiles,
-    ImportIndexedDirOpts,
-    IntoDiagnostic,
-    Lockfile,
-    PackageImportMethod,
-    PackageManifest,
-    Path,
-    PathBuf,
-    Reporter,
-    Value,
-    WORKSPACE_MANIFEST_FILENAME,
-    apply_deploy_manifest_hook,
-    fs,
-    import_indexed_dir,
-    io,
-    is_ancestor_path,
-    is_child_path,
-    lexical_normalize,
-    path_compare::has_path_prefix,
-    remove_dirent,
-    same_path,
+    lockfile::DeployFiles,
+    path_compare::{
+        has_path_prefix,
+        is_ancestor_path,
+        is_child_path,
+        same_path,
+    },
     warn,
 };
-use pnpm_fs::write_atomic;
+use miette::{
+    Context,
+    IntoDiagnostic,
+};
+use pnpm_config::PackageImportMethod;
+use pnpm_directory_fetcher::CopyFiles;
+use pnpm_fs::{
+    lexical_normalize,
+    remove_dirent,
+    write_atomic,
+};
 use pnpm_local_spec::LocalSpec;
+use pnpm_lockfile::Lockfile;
+use pnpm_package_manager::{
+    ImportIndexedDirOpts,
+    apply_deploy_manifest_hook,
+    import_indexed_dir,
+};
+use pnpm_package_manifest::PackageManifest;
+use pnpm_reporter::Reporter;
+use pnpm_workspace::WORKSPACE_MANIFEST_FILENAME;
+use serde_json::Value;
+use std::{
+    fs,
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::atomic::AtomicU8,
+};
+
 #[cfg(windows)]
 use std::os::windows::fs::MetadataExt;
 

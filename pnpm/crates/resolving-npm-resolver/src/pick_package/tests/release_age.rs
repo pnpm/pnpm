@@ -1,31 +1,39 @@
 use super::{
+    super::{
+        InMemoryPackageMetaCache,
+        PickPackageContext,
+        PickPackageError,
+        PickPackageOptions,
+        persist_meta_to_mirror,
+        pick_package,
+        shared_packument_fetch_locker,
+    },
     ABBREVIATED_BODY,
-    ABBREVIATED_META_DIR,
-    Arc,
-    AuthHeaders,
-    InMemoryPackageMetaCache,
     PACKAGE_BODY,
     PARTIAL_TIME_PACKAGE_BODY,
-    PickPackageContext,
-    PickPackageError,
-    PickPackageOptions,
-    RetryOpts,
     STALE_PACKAGE_BODY,
-    TempDir,
-    ThrottledClient,
-    assert_eq,
-    create_package_version_policy,
     default_opts,
-    get_pkg_mirror_path,
-    load_meta,
     parse_cutoff,
-    persist_meta_to_mirror,
-    pick_package,
     range_spec,
-    shared_packument_fetch_locker,
     version_spec,
 };
-use crate::pick_package::metadata_cache::PackageMetaCache;
+use crate::{
+    mirror::{
+        ABBREVIATED_META_DIR,
+        get_pkg_mirror_path,
+        load_meta,
+    },
+    pick_package::metadata_cache::PackageMetaCache,
+};
+use pnpm_network::{
+    AuthHeaders,
+    RetryOpts,
+    ThrottledClient,
+};
+use pnpm_version_policy::create_package_version_policy;
+use pretty_assertions::assert_eq;
+use std::sync::Arc;
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn invalid_package_name_errors_synchronously() {

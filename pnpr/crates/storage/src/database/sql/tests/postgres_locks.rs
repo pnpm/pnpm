@@ -17,7 +17,6 @@ use std::time::Duration;
 
 mod on_postgres {
     use super::{
-        Duration,
         adapters,
         initialize,
         lock_schema_in_a_transaction,
@@ -26,6 +25,7 @@ mod on_postgres {
         write_after_an_ended_write,
     };
     use crate::database::sql::schema;
+    use std::time::Duration;
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     #[ignore = "requires PNPR_TEST_POSTGRES_URL"]

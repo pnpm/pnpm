@@ -1,12 +1,12 @@
-use super::{
-    DependencyGroup,
+use super::super::{
     PackageManifest,
     PackageManifestError,
-    assert_eq,
-    json,
-    read_to_string,
-    tempdir,
 };
+use crate::DependencyGroup;
+use pretty_assertions::assert_eq;
+use serde_json::json;
+use std::fs::read_to_string;
+use tempfile::tempdir;
 
 #[test]
 fn failed_save_preserves_existing_file_contents() {

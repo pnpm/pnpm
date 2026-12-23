@@ -2,11 +2,11 @@ use command_extra::CommandExtra;
 mod rules;
 
 use super::{
+    super::_utils::pnpm_in,
     TINY_BACKEND,
     add_python_registry,
     add_python_settings,
     assert_failure_contains,
-    pnpm_in,
     project,
     python,
     python_project,

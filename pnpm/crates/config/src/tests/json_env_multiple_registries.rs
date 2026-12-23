@@ -1,18 +1,24 @@
 use super::{
-    Config,
-    EnvVar,
-    EnvVarOs,
-    GetCurrentDir,
-    GetHomeDir,
-    LinkProbe,
-    OsString,
-    Path,
-    PathBuf,
-    assert_eq,
-    io,
-    tempdir,
+    super::{
+        Config,
+        EnvVar,
+        EnvVarOs,
+        GetCurrentDir,
+        GetHomeDir,
+        LinkProbe,
+    },
     write_file,
 };
+use pretty_assertions::assert_eq;
+use std::{
+    ffi::OsString,
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
+use tempfile::tempdir;
 
 /// Regression test for pnpm/pnpm#15530:
 /// When `.npmrc` sets `registry=https://nexus.abc.de/repository/npm-public/`,

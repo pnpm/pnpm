@@ -1,28 +1,42 @@
 use super::{
-    AssembleReleasePlanOptions,
-    AutoExcludeRoot,
-    Config,
-    HashMap,
-    HashSet,
-    Path,
     VersionArgs,
     VersionChange,
-    VersionError,
-    apply_release_plan,
-    assemble_release_plan,
-    changelog,
-    check_workspace_requirements,
-    confirmed_published_versions,
-    discover_workspace_projects,
-    read_change_intents,
-    read_ledger,
-    render_release_plan,
+    error::VersionError,
     run_version_lifecycle_hook,
-    select_recursive_projects,
-    to_engine_projects,
-    unpublished_release_dirs,
+};
+use crate::cli_args::{
+    change::{
+        render_release_plan,
+        to_engine_projects,
+    },
+    changelog,
+    changelog::{
+        confirmed_published_versions,
+        unpublished_release_dirs,
+    },
+    recursive::{
+        AutoExcludeRoot,
+        check_workspace_requirements,
+        discover_workspace_projects,
+        select_recursive_projects,
+    },
 };
 use miette::Context as _;
+use pnpm_config::Config;
+use pnpm_versioning::{
+    AssembleReleasePlanOptions,
+    apply_release_plan,
+    assemble_release_plan,
+    read_change_intents,
+    read_ledger,
+};
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    path::Path,
+};
 
 /// The project dirs `--filter` selects, or `None` for an unfiltered run.
 fn filtered_project_dirs(

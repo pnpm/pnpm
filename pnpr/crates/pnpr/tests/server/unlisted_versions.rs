@@ -3,22 +3,28 @@
 //! published upstream after the fetch is served before the packument expires.
 
 use super::{
-    Body,
-    Duration,
-    Request,
-    ServiceExt,
-    StatusCode,
-    TempDir,
     body_bytes,
     config_for,
-    json,
-    router,
     sha512_integrity,
 };
+use axum::{
+    body::Body,
+    http::{
+        Request,
+        StatusCode,
+    },
+};
+use pnpr::router;
+use serde_json::json;
 use std::{
     path::Path,
-    time::SystemTime,
+    time::{
+        Duration,
+        SystemTime,
+    },
 };
+use tempfile::TempDir;
+use tower::ServiceExt;
 
 const TTL: Duration = Duration::from_hours(24);
 
@@ -219,7 +225,7 @@ async fn a_new_literal_version_takes_precedence_over_the_cached_revision_address
     assert!(
         record
             .headers()
-            .get(super::header::CACHE_CONTROL)
+            .get(axum::http::header::CACHE_CONTROL)
             .is_none(),
     );
     let record = super::body_json(record.into_body()).await;

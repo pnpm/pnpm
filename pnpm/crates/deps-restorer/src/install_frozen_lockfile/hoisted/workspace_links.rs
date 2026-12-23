@@ -1,16 +1,23 @@
 use super::{
     HoistedLinkerError,
     HoistedLinkerInputs,
-    Lockfile,
-    PathBuf,
-    Reporter,
-    SkippedSnapshots,
 };
-use crate::SymlinkDirectDependencies;
-use std::collections::HashSet;
+use crate::{
+    SkippedSnapshots,
+    SymlinkDirectDependencies,
+};
+use pnpm_lockfile::Lockfile;
+use pnpm_reporter::Reporter;
+use std::{
+    collections::HashSet,
+    path::PathBuf,
+};
 
-pub(super) const ALL_DEPENDENCY_GROUPS: [super::DependencyGroup; 3] =
-    [super::DependencyGroup::Prod, super::DependencyGroup::Dev, super::DependencyGroup::Optional];
+pub(super) const ALL_DEPENDENCY_GROUPS: [pnpm_package_manifest::DependencyGroup; 3] = [
+    pnpm_package_manifest::DependencyGroup::Prod,
+    pnpm_package_manifest::DependencyGroup::Dev,
+    pnpm_package_manifest::DependencyGroup::Optional,
+];
 
 // The hoisted walker skips workspace links, which still need symlinks in each importer.
 pub(super) fn link_hoisted_workspace_dependencies<Reporter: self::Reporter>(

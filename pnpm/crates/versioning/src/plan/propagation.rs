@@ -1,17 +1,21 @@
 use super::{
     AssembleContext,
+    BumpState,
+    DependencyUpdate,
+    PlannedRelease,
+    ReleaseCause,
+    indices::PlanIntents,
+};
+use crate::{
+    error::VersioningError,
+    intents::ChangeIntent,
+    settings::ReleaseBumpType,
+};
+use std::collections::{
     BTreeMap,
     BTreeSet,
-    BumpState,
-    ChangeIntent,
-    DependencyUpdate,
     HashMap,
     HashSet,
-    PlanIntents,
-    PlannedRelease,
-    ReleaseBumpType,
-    ReleaseCause,
-    VersioningError,
 };
 
 /// Seed the state with the bump each participant's own intents ask for,

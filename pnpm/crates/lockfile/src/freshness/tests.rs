@@ -1,17 +1,10 @@
 use super::{
     LockfileSettingsCheck,
     PnpmfileChecksumCheck,
-    StalenessReason,
-    check_lockfile_settings,
-    satisfies_package_manifest,
 };
-use crate::Lockfile;
 use pnpm_catalogs_types::Catalogs;
 use pnpm_package_manifest::PackageManifest;
-use pretty_assertions::assert_eq;
-use std::collections::BTreeMap;
 use tempfile::tempdir;
-use text_block_macros::text_block;
 
 /// Build a `PackageManifest` from inline JSON. Writes it to a temp
 /// file so [`PackageManifest::from_path`] can parse it back through

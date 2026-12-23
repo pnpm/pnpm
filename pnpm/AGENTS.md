@@ -293,8 +293,10 @@ them in `crates/cli/tests/suite/process_lifetime/`.
   instead of `use super::*;`, and the same for any other glob whose
   target is a module you control. Two forms stay allowed: external-crate
   preludes such as `use rayon::prelude::*;` and root-of-module
-  re-exports such as `pub use submodule::*;` in a `lib.rs`. See
-  [No star imports](./CODE_STYLE_GUIDE.md#no-star-imports).
+  re-exports such as `pub use submodule::*;` in a `lib.rs`. Name through
+  `super::` only items the ancestor defines. Name an item it only imports
+  by the path its `use` writes, such as `use std::collections::HashMap;`.
+  See [No star imports](./CODE_STYLE_GUIDE.md#no-star-imports).
 
 ### Comments
 

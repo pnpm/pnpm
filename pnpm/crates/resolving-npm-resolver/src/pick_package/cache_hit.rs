@@ -1,26 +1,34 @@
-//! The in-memory-cache-hit path of [`super::handle_cache_hit`]: the
+//! The in-memory-cache-hit path of [`super::handle_cache_hit`](super::cache_hit::handle_cache_hit): the
 //! release-age upgrade, the plain pick, the offline store adjustment, and
 //! the registry-unverified guard.
 
 use super::{
     CachedPackument,
-    Package,
     PackageMetaCache,
-    PackageVersion,
     PackumentSource,
     PickPackageContext,
     PickPackageError,
     PickPackageOptions,
     PickPackageResult,
-    PickState,
-    PickerOpts,
-    RegistryPackageSpec,
-    pick_from_meta,
-    pick_from_meta_offline,
-    pick_stable_cached_range_version,
     route::CacheHitCheck,
+    state::PickState,
+    version_pick::{
+        PickerOpts,
+        pick_from_meta,
+        pick_from_meta_offline,
+    },
 };
-use crate::mirror::MirrorProbe;
+use crate::{
+    mirror::MirrorProbe,
+    pick_package_from_meta::{
+        RegistryPackageSpec,
+        pick_stable_cached_range_version,
+    },
+};
+use pnpm_registry::{
+    Package,
+    PackageVersion,
+};
 use std::sync::Arc;
 
 /// Shared cache-hit path. Invoked once on the optimistic pre-permit

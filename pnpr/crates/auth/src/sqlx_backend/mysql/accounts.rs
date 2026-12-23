@@ -1,14 +1,14 @@
 use super::{
-    AccountStatus,
-    AuthSqlBackend,
-    MaxUsers,
+    super::{
+        super::{
+            AccountStatus,
+            account::decode_sql_account_state,
+        },
+        AuthSqlBackend,
+        StoredUser,
+    },
     MysqlDatabase,
-    RegistryError,
-    Result,
-    Row,
-    StoredUser,
     claim_user_slot,
-    decode_sql_account_state,
     is_unique_violation,
     username_from_row,
 };
@@ -21,6 +21,12 @@ use crate::{
         status_revision_to_sql,
     },
 };
+use pnpr_config::MaxUsers;
+use pnpr_error::{
+    RegistryError,
+    Result,
+};
+use sqlx::Row;
 
 impl MysqlDatabase {
     pub(super) async fn stored_user_impl(&self, username: &str) -> Result<Option<StoredUser>> {

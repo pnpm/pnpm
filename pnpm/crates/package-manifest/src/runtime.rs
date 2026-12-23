@@ -7,12 +7,14 @@ use pnpm_tool_protocol::{
     strip_tool_protocol,
 };
 
-use super::{
-    Map,
-    PackageManifestError,
+use super::PackageManifestError;
+use node_semver::{
     Range,
-    Value,
     Version,
+};
+use serde_json::{
+    Map,
+    Value,
     json,
 };
 

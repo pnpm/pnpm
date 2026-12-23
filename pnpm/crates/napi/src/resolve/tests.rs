@@ -8,12 +8,14 @@
 use std::collections::HashMap;
 
 use super::{
-    NetworkConfigInput,
-    ProxyConfigInput,
     ResolveDependencyOptions,
     WantedDependencyInput,
     resolve_overlay,
     run_resolve_blocking,
+};
+use crate::install::{
+    NetworkConfigInput,
+    ProxyConfigInput,
 };
 
 /// Options anchored at `dir`, pinned `offline` so a stray registry-shaped

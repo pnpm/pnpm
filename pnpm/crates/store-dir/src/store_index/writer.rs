@@ -1,15 +1,21 @@
 use super::{
-    Arc,
-    AtomicBool,
     CafsFileInfo,
-    HashMap,
-    Ordering,
     PackageFilesIndex,
     SideEffectsDiff,
-    StoreDir,
     StoreIndex,
     StoreIndexError,
     StoreIndexFormat,
+};
+use crate::StoreDir;
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc,
+        atomic::{
+            AtomicBool,
+            Ordering,
+        },
+    },
 };
 
 mod estimate;

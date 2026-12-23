@@ -1,8 +1,8 @@
 use super::{
-    super::Decision,
     check,
     setup_fresh_install,
 };
+use crate::install_state::Decision;
 
 /// Settings drift (e.g. `node_linker` changed between installs)
 /// invalidates the cached state.

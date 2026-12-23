@@ -1,4 +1,4 @@
-use super::Config;
+use super::super::Config;
 use std::path::Path;
 
 impl Config {

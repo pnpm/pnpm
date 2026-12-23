@@ -1,29 +1,37 @@
 use super::{
-    AuditLevel,
-    BTreeMap,
+    super::{
+        LoadWorkspaceYamlError,
+        NAMED_UNRECOGNIZED_SETTINGS,
+        WORKSPACE_MANIFEST_FILENAME,
+        WorkspaceSettings,
+    },
     CASE,
+};
+use crate::{
+    AuditLevel,
     ColorMode,
     Config,
-    ConfigDependency,
-    ConfigDependencyDetail,
-    EnvVar,
-    LoadWorkspaceYamlError,
     LogLevel,
-    NAMED_UNRECOGNIZED_SETTINGS,
     NodeLinker,
     NodePackageMapMode,
     NodePackageMapSettings,
     NodePackageMapType,
-    Path,
     ReporterType,
-    StoreDir,
     TrustPolicy,
-    WORKSPACE_MANIFEST_FILENAME,
-    WorkspaceSettings,
-    assert_eq,
-    fs,
+    api::EnvVar,
 };
-use std::fmt::Write as _;
+use pnpm_store_dir::StoreDir;
+use pnpm_workspace_state::{
+    ConfigDependency,
+    ConfigDependencyDetail,
+};
+use pretty_assertions::assert_eq;
+use std::{
+    collections::BTreeMap,
+    fmt::Write as _,
+    fs,
+    path::Path,
+};
 
 #[test]
 fn parses_common_settings_from_yaml() {

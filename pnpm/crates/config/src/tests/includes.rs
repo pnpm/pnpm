@@ -1,13 +1,17 @@
 use super::{
-    Config,
+    super::{
+        Config,
+        LoadWorkspaceYamlError,
+        TrustPolicy,
+    },
     HostNoHome,
-    LoadWorkspaceYamlError,
-    TrustPolicy,
-    assert_eq,
-    fs,
-    tempdir,
 };
-use std::path::Path;
+use pretty_assertions::assert_eq;
+use std::{
+    fs,
+    path::Path,
+};
+use tempfile::tempdir;
 
 fn write(dir: &Path, files: &[(&str, &str)]) {
     for (name, text) in files {
@@ -61,7 +65,7 @@ fn settings_from_included_files_apply() {
     .expect("config loads");
     assert_eq!(config.minimum_release_age, Some(10080));
     assert_eq!(config.trust_policy, TrustPolicy::NoDowngrade);
-    assert_eq!(config.node_linker, super::NodeLinker::Hoisted);
+    assert_eq!(config.node_linker, super::super::NodeLinker::Hoisted);
     assert!(config.workspace_includes.is_some());
 }
 

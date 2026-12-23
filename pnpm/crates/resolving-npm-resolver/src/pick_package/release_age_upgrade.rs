@@ -1,20 +1,20 @@
 use super::{
-    Arc,
-    FetchMetadataError,
-    Package,
     PackageMetaCache,
     PackumentFetchLocker,
     PickPackageContext,
     PickPackageError,
     PickPackageOptions,
-    RegistryPackageSpec,
-    Semaphore,
-    parse_packument_timestamp,
 };
 use crate::{
     FetchFullMetadataCachedOptions,
+    FetchMetadataError,
     fetch_full_metadata_cached::fetch_release_age_upgrade,
+    pick_package_from_meta::RegistryPackageSpec,
 };
+use pnpm_registry::Package;
+use pnpm_resolving_resolver_base::parse_packument_timestamp;
+use std::sync::Arc;
+use tokio::sync::Semaphore;
 
 /// Outcome of [`maybe_upgrade_abbreviated_meta_for_release_age`]. Its `meta`
 /// is marked as checked whether or not the upgrade happened: a registry
@@ -66,7 +66,7 @@ pub(super) async fn maybe_upgrade_abbreviated_meta_for_release_age<Cache: Packag
         meta = cached.meta;
     }
     if ctx.metadata.fetch_locker.release_age_upgrade_was_checked(cache_key, &meta)
-        || meta.time.is_some()
+        || meta.dates_every_version()
     {
         return Ok(UpgradeOutcome::unchanged(meta));
     }
@@ -143,11 +143,9 @@ fn declined_upgrade<Cache: PackageMetaCache>(
 /// - a policy that forbids the registry: no fetch is available, so what
 ///   we have stands.
 /// - `opts.published_by.is_none()`: maturity check disabled.
-/// - `meta.time.is_some()`: the packument carries per-version publish
-///   timestamps. Documents whose `time` could not decide maturity are
-///   normalized to `None` at the parse boundary (see
-///   [`Package::drop_incomplete_publish_times`]), so a map that is here
-///   is complete. Nothing to upgrade.
+/// - [`Package::dates_every_version`]: the packument carries a publish
+///   timestamp for every version. Nothing to upgrade. A partial map, as
+///   npmmirror serves in abbreviated documents, still upgrades.
 /// - an upgrade fetch already ran for this document earlier in the
 ///   install (see [`PackumentFetchState`](super::metadata_cache::PackumentFetchState)): its outcome stands for
 ///   every later pick, so asking again is pure waste.
@@ -174,13 +172,13 @@ pub(super) fn release_age_upgrade_needed<Cache: PackageMetaCache>(
     // pnpr has, so npm's full document could add nothing to it.
     if ctx.cache_policy.network.forbids_registry()
         || full_metadata
-        || meta.time.is_some()
+        || meta.dates_every_version()
         || super::serves_pnpr_format(ctx, opts.registry)
         || ctx.metadata.fetch_locker.release_age_upgrade_was_checked(cache_key, meta)
     {
         return false;
     }
-    if opts.policy.trust_policy == Some(super::TrustPolicy::NoDowngrade) {
+    if opts.policy.trust_policy == Some(pnpm_resolving_resolver_base::TrustPolicy::NoDowngrade) {
         return true;
     }
     let Some(cutoff) = opts.policy.published_by else { return false };

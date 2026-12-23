@@ -1,9 +1,7 @@
 use std::ops::Range;
 
-use super::{
-    entry_scan::last_owned_line,
-    flow,
-};
+use super::entry_scan::last_owned_line;
+use crate::flow;
 
 /// How the value a key path names is written.
 pub(crate) enum Inline {

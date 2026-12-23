@@ -6,7 +6,6 @@
 use super::{
     super::{
         AppState,
-        RegistryError,
         managed_state::WRITE_ATTEMPTS,
     },
     reload::publish_routing,
@@ -27,6 +26,7 @@ use pnpr_config::{
     RegistryGraphDocument,
     RoutingConfig,
 };
+use pnpr_error::RegistryError;
 use pnpr_storage::database::{
     NewRegistryGraph,
     REGISTRY_GRAPH_REVISIONS_KEPT,

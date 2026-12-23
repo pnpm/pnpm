@@ -3,13 +3,13 @@
 
 use super::{
     AppState,
-    RegistryError,
     managed_state::read_with_deadline,
 };
 use pnpr_config::{
     GraphSource,
     RoutingConfig,
 };
+use pnpr_error::RegistryError;
 use pnpr_policy::{
     Action,
     Grant,

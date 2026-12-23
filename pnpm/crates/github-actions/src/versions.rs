@@ -1,9 +1,9 @@
 use super::{
     ActionReference,
-    HashMap,
     RepoVersion,
-    Version,
 };
+use node_semver::Version;
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum CommentVersion {

@@ -2,12 +2,12 @@
 
 use super::{
     AppState,
-    Identity,
-    RegistryError,
     managed_state::read_with_deadline,
 };
 use indexmap::IndexMap;
 use pnpr_auth::oidc::SessionUser;
+use pnpr_error::RegistryError;
+use pnpr_policy::Identity;
 use pnpr_storage::database::StoredTeams;
 use std::{
     collections::{

@@ -1,14 +1,16 @@
 use super::{
-    FreshInputs,
-    HashSet,
-    InstallWithFreshLockfileError,
-    Reporter,
-    ResolutionPrep,
+    super::{
+        FreshInputs,
+        errors::InstallWithFreshLockfileError,
+        report_peer_issues,
+        setup::ResolutionPrep,
+    },
     ResolvePass,
     Resolved,
     interactive_policy,
-    report_peer_issues,
 };
+use pnpm_reporter::Reporter;
+use std::collections::HashSet;
 
 pub(super) async fn enforce_resolution_policies<Reporter: self::Reporter + 'static>(
     install: FreshInputs<'_>,
@@ -94,7 +96,7 @@ fn covers_all_workspace_projects(install: FreshInputs<'_>) -> bool {
         return false;
     }
     let Some(selected) = install.projects.selected_ids else { return true };
-    !super::super::is_partial_workspace_selection(install.projects.real_ids, Some(selected))
+    !super::super::plan::is_partial_workspace_selection(install.projects.real_ids, Some(selected))
         && install.lockfiles.merge_wanted.is_some_and(|previous| {
             previous.importers.len() == selected.len()
         })

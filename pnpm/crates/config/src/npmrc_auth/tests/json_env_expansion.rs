@@ -1,10 +1,10 @@
 use super::{
-    EnvVar,
-    NpmrcAuth,
-    assert_eq,
+    super::NpmrcAuth,
     default_auth_token,
     scoped_auth_token,
 };
+use crate::api::EnvVar;
+use pretty_assertions::assert_eq;
 
 #[test]
 fn trusted_json_auth_expands_only_tokens_after_source_precedence() {

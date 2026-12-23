@@ -871,7 +871,7 @@ fn wildcard_and_typed_overrides_respect_specificity() {
 
 #[test]
 fn version_scoped_override_matches_catalog_dependency_by_catalog_specifier() {
-    use super::DependencyGroup;
+    use pnpm_package_manifest::DependencyGroup;
     use std::collections::BTreeMap;
 
     let mut catalogs = Catalogs::new();

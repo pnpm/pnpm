@@ -1,6 +1,4 @@
 use super::{
-    Arc,
-    Duration,
     Pools,
     Result,
     SqlBackendSettings,
@@ -12,6 +10,10 @@ use sqlx::{
     MySqlConnection,
     MySqlPool,
     mysql::MySqlPoolOptions,
+};
+use std::{
+    sync::Arc,
+    time::Duration,
 };
 
 /// Share a pool for these settings within the current runtime.

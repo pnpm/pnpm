@@ -2,36 +2,52 @@ use futures_util::future;
 use pipe_trait::Pipe;
 
 use super::{
-    AncestorPkgIds,
-    Arc,
-    BTreeMap,
-    ChildEdge,
-    ChildrenOwnerClaim,
-    ChildrenRecording,
-    Cow,
-    DirectDep,
-    NodeId,
-    NodeSeed,
-    ParentOrigin,
-    ParentPkgAliases,
+    super::{
+        ResolveDependencyTreeError,
+        UpdateReuseScope,
+        tree_ctx::TreeCtx,
+        walk::{
+            ChildEdge,
+            NodeSeed,
+            ParentOrigin,
+            level_aliases,
+            node_id_for,
+            resolve_node_seed,
+            walk_from_seeds,
+        },
+        workspace_ctx::{
+            ChildrenOwnerClaim,
+            ChildrenRecording,
+            RecordedChildrenContext,
+            is_current_children_owner,
+            record_children,
+        },
+    },
+    ReuseSource,
+};
+use crate::{
+    node_id::NodeId,
+    parent_pkg_aliases::ParentPkgAliases,
+    resolved_tree::{
+        AncestorPkgIds,
+        DirectDep,
+        TreeChildren,
+    },
+};
+use pnpm_lockfile::{
     PkgName,
     PkgNameVerPeer,
-    RecordedChildrenContext,
-    ResolveDependencyTreeError,
-    Resolver,
-    ReuseSource,
     SnapshotDepRef,
     SnapshotEntry,
-    TreeChildren,
-    TreeCtx,
-    UpdateReuseScope,
+};
+use pnpm_resolving_resolver_base::{
+    Resolver,
     WantedDependency,
-    is_current_children_owner,
-    level_aliases,
-    node_id_for,
-    record_children,
-    resolve_node_seed,
-    walk_from_seeds,
+};
+use std::{
+    borrow::Cow,
+    collections::BTreeMap,
+    sync::Arc,
 };
 
 /// A reused node whose package has been registered on the workspace tree
@@ -218,7 +234,8 @@ pub(super) fn record_reused_children(
 ) -> (TreeChildren, ChildrenRecording) {
     let mut realized: BTreeMap<String, NodeId> = BTreeMap::new();
     let mut by_id: Vec<crate::resolved_tree::ChildEdge> = Vec::new();
-    let optional_by_alias: super::HashMap<&str, bool> = context.child_refs
+    let optional_by_alias: rustc_hash::FxHashMap<&str, bool> = context
+        .child_refs
         .iter()
         .map(|(alias, _, optional)| (alias.as_str(), *optional))
         .collect();

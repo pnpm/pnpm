@@ -1,23 +1,29 @@
 use super::{
-    BTreeMap,
-    Config,
     ConfigOverlay,
-    HashMap,
-    Host,
     NoProxyOverlay,
-    Path,
     ProxyOverlay,
-    StoreDir,
     TlsOverlay,
+};
+use pnpm_config::{
+    Config,
+    Host,
     default_registry,
-    nerf_dart,
-    normalize_auth_key,
 };
 use pnpm_network::{
     ProxyConfig,
     TlsConfig,
     canonicalize_npm_registry_url,
+    nerf_dart,
+    normalize_auth_key,
     normalize_registry_url,
+};
+use pnpm_store_dir::StoreDir;
+use std::{
+    collections::{
+        BTreeMap,
+        HashMap,
+    },
+    path::Path,
 };
 
 /// Store, home and cache directories.

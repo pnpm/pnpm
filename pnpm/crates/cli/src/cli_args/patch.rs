@@ -1,12 +1,12 @@
 #[cfg(target_family = "wasm")]
 use crate::dialoguer_wasm::Select;
 use crate::{
-    State,
     cli_args::patch_state::{
         EditDirState,
         StateFileError,
         write_edit_dir_state,
     },
+    state::State,
 };
 use clap::{
     Args,
@@ -33,10 +33,6 @@ use paths::{
     reject_non_empty_edit_dir,
     resolve_path,
 };
-use pnpm_fs::{
-    is_subdir,
-    lexical_normalize,
-};
 use pnpm_lockfile::{
     LoadLockfileError,
     Lockfile,
@@ -54,11 +50,9 @@ use pnpm_package_manager::{
 use pnpm_patching::PatchApplyError;
 use pnpm_reporter::Reporter;
 use std::{
-    fs,
     io,
     io::IsTerminal,
     path::{
-        Component,
         Path,
         PathBuf,
     },

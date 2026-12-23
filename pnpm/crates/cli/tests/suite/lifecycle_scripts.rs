@@ -1,5 +1,3 @@
-use crate::_utils;
-
 /// Helpers for editing the `pnpm-workspace.yaml` that
 /// [`CommandTempCwd::add_mocked_registry`] wrote. Both edit in place
 /// rather than replacing the file: the harness's `storeDir`, `cacheDir`,

@@ -1,15 +1,15 @@
-use super::{
-    super::{
-        Config,
-        DependencyGroup,
-        Lockfile,
-        PackageManifest,
-        Path,
-        StalenessReason,
-        satisfies_package_manifest,
-    },
-    FreshnessCheckError,
+use super::FreshnessCheckError;
+use pnpm_config::Config;
+use pnpm_lockfile::{
+    Lockfile,
+    StalenessReason,
+    satisfies_package_manifest,
 };
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
+use std::path::Path;
 
 /// Per-importer slice of the freshness gate: the manifest of the
 /// project at `importer_id` must still be satisfied by the lockfile's

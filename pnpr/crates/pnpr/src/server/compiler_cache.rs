@@ -26,8 +26,8 @@ use serde::Deserialize;
 
 use super::{
     AppState,
-    AuthedCaller,
-    CallerOwners,
+    authentication::AuthedCaller,
+    owner_access::CallerOwners,
     private_no_cache,
 };
 

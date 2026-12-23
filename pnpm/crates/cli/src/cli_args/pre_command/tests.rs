@@ -1,23 +1,30 @@
 use super::{
-    CliNetworkArgs,
-    ConfigLoad,
+    super::{
+        cli_command::CliNetworkArgs,
+        package_manager::{
+            PackageManagerToSync,
+            PinRoots,
+            read_root_manifest,
+            wanted_package_manager,
+        },
+    },
     EntryPoint,
     Invocation,
-    PackageManagerToSync,
     PinInput,
-    PinRoots,
     PreCommandPlan,
     SwitchProcessState,
     SwitchSource,
     SwitchTarget,
-    apply_cli_layers,
-    load_pre_command_config,
-    locked_package_manager_to_fetch,
+    load_config::{
+        ConfigLoad,
+        load_pre_command_config,
+    },
+    lockfile::{
+        locked_package_manager_to_fetch,
+        read_env_lockfile,
+    },
     pin::switch_target_from_pin,
     pre_command_plan_with_state,
-    read_env_lockfile,
-    read_root_manifest,
-    wanted_package_manager,
 };
 use crate::{
     cli_args::{

@@ -1,22 +1,22 @@
 use super::{
-    BTreeMap,
-    EnvLockfile,
     Harness,
-    LockfileResolution,
-    PackageKey,
-    SilentReporter,
-    TempDir,
-    TestRegistry,
     build_resolver,
     clean_spec,
     harness_for,
     options,
-    resolve_and_install_config_deps,
 };
+use crate::resolve_and_install_config_deps;
 use pnpm_lockfile::{
+    EnvLockfile,
+    LockfileResolution,
+    PackageKey,
     RegistryOptions,
     RegistryServerType,
 };
+use pnpm_reporter::SilentReporter;
+use pnpm_testing_utils_registry::registry::TestRegistry;
+use std::collections::BTreeMap;
+use tempfile::TempDir;
 
 fn pnpr_harness(registry: &TestRegistry) -> Harness {
     let mut harness = harness_for(registry.url().to_string());

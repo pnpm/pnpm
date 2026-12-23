@@ -1,7 +1,7 @@
-use super::{
-    HashSet,
-    OnceLock,
-    npm_config_type_keys,
+use super::npm_config_type_keys;
+use std::{
+    collections::HashSet,
+    sync::OnceLock,
 };
 
 /// Keys from `pnpmTypes` that are valid in a global config file

@@ -1,14 +1,18 @@
 use super::{
-    JsonValue,
     NpmResolutionVerifier,
-    PkgName,
-    ResolutionVerification,
-    TRUST_DOWNGRADE_VIOLATION_CODE,
-    TrustCheckOptions,
-    TrustPolicy,
-    fail_if_trust_downgraded,
     format_trust_violation,
 };
+use crate::{
+    TrustCheckOptions,
+    trust_checks::fail_if_trust_downgraded,
+    violation_codes::TRUST_DOWNGRADE_VIOLATION_CODE,
+};
+use pnpm_lockfile::PkgName;
+use pnpm_resolving_resolver_base::{
+    ResolutionVerification,
+    TrustPolicy,
+};
+use serde_json::Value as JsonValue;
 
 impl NpmResolutionVerifier {
     /// Every unconditional binding must have been checked under the same
@@ -22,6 +26,7 @@ impl NpmResolutionVerifier {
             "revisionHistoryBinding",
             "integrityRequired",
             "variationResolutionsVerified",
+            "partialPublishTimes",
         ]
         .into_iter()
         .all(|flag| {
@@ -59,6 +64,7 @@ impl NpmResolutionVerifier {
             trust_policy_ignore_after_minutes: self.trust.ignore_after,
             now: self.now,
             ignore_missing_time_field: self.metadata.ignore_missing_time_field,
+            warn: Some(self.metadata.http_client.warning_handler()),
         };
         match fail_if_trust_downgraded(meta.as_ref(), version, &trust_opts) {
             Ok(()) => None,

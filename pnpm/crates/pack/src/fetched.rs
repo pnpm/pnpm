@@ -11,15 +11,17 @@ use super::{
     FsCreateDirAll,
     PackError,
     PackResult,
-    Path,
-    Value,
     sort_paths_en_locale,
 };
 use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_package_name::is_valid_old_npm_package_name;
-use std::io::{
-    Read,
-    Write,
+use serde_json::Value;
+use std::{
+    io::{
+        Read,
+        Write,
+    },
+    path::Path,
 };
 
 /// Inputs for [`pack_fetched_tarball`].

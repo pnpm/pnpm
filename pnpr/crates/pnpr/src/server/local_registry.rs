@@ -1,9 +1,9 @@
 use super::{
-    AppInner,
     AppState,
-    AuthedCaller,
     RoutingSnapshot,
+    authentication::AuthedCaller,
     routing::local_registry_router,
+    state::AppInner,
 };
 use axum::{
     Router,

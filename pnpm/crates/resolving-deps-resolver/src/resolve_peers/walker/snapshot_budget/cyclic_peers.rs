@@ -1,13 +1,17 @@
-use super::{
-    Arc,
-    HashMap,
-    HashSet,
-    NodeId,
+use super::super::Walker;
+use crate::{
     PeerWalkAbort,
-    Walker,
+    node_id::NodeId,
+    strongly_connected_components::try_components_of,
 };
-use crate::strongly_connected_components::try_components_of;
-use std::collections::VecDeque;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::{
+    collections::VecDeque,
+    sync::Arc,
+};
 
 impl Walker<'_> {
     pub(super) fn update_cyclic_peer_sccs(

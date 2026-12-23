@@ -1,6 +1,4 @@
 use super::{
-    AddMockedRegistry,
-    fs,
     pacquet,
     remove_dir_if_exists,
     setup_installed,
@@ -10,6 +8,8 @@ use super::{
 };
 use assert_cmd::assert::OutputAssertExt;
 use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::AddMockedRegistry;
+use std::fs;
 
 #[test]
 fn patch_commit_exact_version_writes_patch_and_reinstalls() {

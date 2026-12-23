@@ -35,7 +35,6 @@ use pnpm_workspace_projects_graph::{
 };
 use std::{
     borrow::Cow,
-    collections::HashMap,
     ops::Range,
     path::{
         Component,

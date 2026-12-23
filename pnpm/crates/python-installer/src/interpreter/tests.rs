@@ -1,11 +1,13 @@
 use super::{
     Install,
-    InterpreterCommand,
     Interpreters,
-    VersionRequest,
+    command::{
+        InterpreterCommand,
+        path_outside,
+    },
     download,
-    path_outside,
     request::{
+        VersionRequest,
         parse_version_request,
         version_request,
     },

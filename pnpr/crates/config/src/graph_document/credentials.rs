@@ -13,7 +13,7 @@ use pnpr_error::{
 };
 
 use super::{
-    RegistryFile,
+    super::config_file::RegistryFile,
     RegistryGraphDocument,
 };
 use crate::config_file::UpstreamFile;

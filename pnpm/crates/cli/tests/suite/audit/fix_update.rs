@@ -1,11 +1,13 @@
 use super::{
-    CommandTempCwd,
-    Path,
     advisory_response,
-    fs,
     pnpm_cmd,
 };
 use assert_cmd::assert::OutputAssertExt;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use std::{
+    fs,
+    path::Path,
+};
 
 const VULNERABLE_PKG: &str = "@pnpm.e2e/multi-version-a";
 const UNRELATED_PKG: &str = "@pnpm.e2e/multi-version-b";

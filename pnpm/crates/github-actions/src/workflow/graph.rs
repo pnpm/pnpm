@@ -1,7 +1,3 @@
-use super::{
-    QueryError,
-    Range,
-};
 use serde_saphyr::granit_parser::{
     Event,
     Parser,
@@ -9,7 +5,11 @@ use serde_saphyr::granit_parser::{
     Span,
     Tag,
 };
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    ops::Range,
+};
+use yamlpath::QueryError;
 
 pub(super) const MAX_MERGE_DEPTH: usize = 64;
 const YAML_CORE_TAG_PREFIX: &str = "tag:yaml.org,2002:";

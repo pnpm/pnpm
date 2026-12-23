@@ -9,7 +9,6 @@ use crate::{
 use callbacks::{
     NativeCallbacks,
     NativeFetcherResult,
-    Verified,
     WalkedDirectory,
     drive_fetcher,
 };

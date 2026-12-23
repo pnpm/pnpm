@@ -1,11 +1,13 @@
 use crate::{
-    RegistryError,
-    Result,
     dummy_verify,
     htpasswd::verify_sha1,
     is_bcrypt_hash,
     is_sha_hash,
     verify_bcrypt,
+};
+use pnpr_error::{
+    RegistryError,
+    Result,
 };
 use serde::{
     Deserialize,

@@ -1,9 +1,9 @@
 use super::{
-    GitFetcherError,
     join_checked,
     materialize_into,
     synthesize_files_index,
 };
+use crate::error::GitFetcherError;
 use pnpm_fs::file_mode::cas_path_digest;
 use pnpm_store_dir::StoreDir;
 use std::{

@@ -40,32 +40,16 @@ use derive_more::{
     Display,
     Error,
 };
-use futures_util::{
-    StreamExt,
-    stream::FuturesUnordered,
-};
 use indexmap::IndexMap;
 use miette::Diagnostic;
-use pnpm_reporter::{
-    LogEvent,
-    LogLevel,
-    PnpmLog,
-};
-use serde::Serialize;
 use std::{
     collections::{
         HashMap,
-        HashSet,
         VecDeque,
     },
     path::{
         Path,
         PathBuf,
-    },
-    sync::{
-        Condvar,
-        Mutex,
-        MutexGuard,
     },
 };
 
@@ -410,10 +394,5 @@ mod build;
 mod graph;
 
 mod synchronous;
-use synchronous::{
-    node_edges,
-    task_concurrency,
-};
 
 mod asynchronous;
-use asynchronous::AbortOnUnwind;

@@ -4,19 +4,10 @@ use platform::{
     artifact_platform,
     digest_integrity,
     package_version,
-    patch_hash,
 };
 
 mod persisted;
-use persisted::{
-    decoded_trusted_keys,
-    insert_side_effects_map,
-    quarantine_remote_side_effects,
-    store_holds,
-    stored_remote_side_effects_are_verified,
-    stored_remote_side_effects_blobs_are_valid,
-    take_persisted_remote_side_effects,
-};
+use persisted::take_persisted_remote_side_effects;
 
 mod remote;
 use remote::{

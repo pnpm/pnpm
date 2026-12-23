@@ -2,20 +2,24 @@
 //! choice, and what happens when a code is submitted.
 
 use super::{
-    Body,
-    Request,
-    ServiceExt,
-    StatusCode,
-    TempDir,
     config_with_multiple_login_providers,
     config_with_single_login_provider,
     config_without_oidc,
-    header,
     html,
-    router,
     start_login_at,
     submit_code,
 };
+use axum::{
+    body::Body,
+    http::{
+        Request,
+        StatusCode,
+        header,
+    },
+};
+use pnpr::router;
+use tempfile::TempDir;
+use tower::ServiceExt;
 
 #[tokio::test]
 async fn the_device_page_asks_only_for_the_code() {

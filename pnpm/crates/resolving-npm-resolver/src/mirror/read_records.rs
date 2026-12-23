@@ -1,23 +1,27 @@
 use super::{
-    Arc,
-    DerivedPackuments,
-    File,
-    HashMap,
     MAX_FRAGMENT_LEN,
     MAX_HEADERS_LEN,
     MAX_INDEX_LEN,
     MetaHeaders,
-    MirrorFile,
     MirrorIndex,
-    Package,
-    PackageVersions,
-    Path,
-    Read,
-    Value,
-    fs,
     parse_format_line,
     raise_open_file_limit_once,
     read_mirror_headers,
+};
+use pnpm_registry::{
+    DerivedPackuments,
+    MirrorFile,
+    Package,
+    PackageVersions,
+};
+use serde_json::Value;
+use std::{
+    collections::HashMap,
+    fs,
+    fs::File,
+    io::Read,
+    path::Path,
+    sync::Arc,
 };
 
 /// Result of probing a package mirror file's existence and headers.
@@ -142,7 +146,7 @@ pub(super) fn build_loaded_package(
     headers: MetaHeaders,
     homepage: Option<String>,
 ) -> Package {
-    let mut meta = Package {
+    Package {
         name,
         dist_tags,
         versions,
@@ -152,9 +156,7 @@ pub(super) fn build_loaded_package(
         homepage,
         mutex: Arc::default(),
         derived: DerivedPackuments::default(),
-    };
-    meta.drop_incomplete_publish_times();
-    meta
+    }
 }
 
 /// Where the headers and index records sit in a mirror file, per its
@@ -301,7 +303,6 @@ pub(super) fn load_legacy_ndjson_meta_with_headers(
     let mut meta: Package = serde_json::from_slice(&contents[newline + 1..]).ok()?;
     meta.etag.clone_from(&headers.etag);
     meta.modified = meta.modified.or_else(|| headers.modified.clone());
-    meta.drop_incomplete_publish_times();
     Some((meta, headers))
 }
 

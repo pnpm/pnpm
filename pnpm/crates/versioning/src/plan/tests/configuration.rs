@@ -1,13 +1,17 @@
 use super::{
-    AssembleReleasePlanOptions,
-    Ledger,
-    Path,
-    VersioningSettings,
-    assemble_release_plan,
-    check_versioning_invariants,
+    super::{
+        AssembleReleasePlanOptions,
+        assemble_release_plan,
+        check_versioning_invariants,
+    },
     epic,
     make_project,
 };
+use crate::{
+    ledger::Ledger,
+    settings::VersioningSettings,
+};
+use std::path::Path;
 
 #[test]
 fn a_package_matched_by_two_epics_is_a_configuration_error() {

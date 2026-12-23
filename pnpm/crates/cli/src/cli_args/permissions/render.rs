@@ -1,9 +1,9 @@
 use super::{
     CapabilitySelection,
-    disambiguated_labels,
     pending_permissions,
 };
 use crate::cli_args::approve_builds::{
+    disambiguated_labels,
     hidden_selector,
     is_printable_selector,
 };

@@ -41,7 +41,7 @@ fn direct_link(
     modules: &Path,
     aliases: &[&str],
     sources: Option<&[PackageBinSource]>,
-) -> Result<bool, super::HoistedLinkerError> {
+) -> Result<bool, super::super::HoistedLinkerError> {
     let dependencies = aliases
         .iter()
         .map(|alias| ((*alias).to_owned(), modules.join(alias)))

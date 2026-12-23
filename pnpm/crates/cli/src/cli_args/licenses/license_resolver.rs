@@ -1,4 +1,4 @@
-use super::StoredPackage;
+use super::super::stored_package::StoredPackage;
 use pnpm_package_manifest::person_name;
 use regex::Regex;
 use std::{
@@ -200,7 +200,7 @@ pub(super) fn extract_license_homepage(manifest: &serde_json::Value) -> Option<S
         }
         _ => return None,
     };
-    super::HostedGit::package_docs_url(repository)
+    pnpm_resolving_git_resolver::HostedGit::package_docs_url(repository)
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 use super::{
+    super::manifest,
     AddOptions,
-    manifest,
     pin_to_locked_version,
 };
 use pnpm_python_resolver::{

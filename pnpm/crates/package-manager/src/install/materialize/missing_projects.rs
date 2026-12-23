@@ -1,12 +1,12 @@
 //! Stand-in manifests for the projects a filtered install cannot read, such as
 //! projects a sparse checkout leaves off disk.
 
-use super::super::{
+use super::super::InstallError;
+use pnpm_lockfile::ProjectSnapshot;
+use pnpm_package_manifest::{
     DependencyGroup,
-    InstallError,
     PackageManifest,
 };
-use pnpm_lockfile::ProjectSnapshot;
 use serde_json::{
     Map,
     Value,

@@ -81,18 +81,11 @@ pub use encoding::{
     encode_package_files_index,
 };
 
-use crate::{
-    CafsFileInfo,
-    PackageFilesIndex,
-    SideEffectsDiff,
-};
 use derive_more::{
     Display,
     Error,
 };
 use miette::Diagnostic;
-use serde_json::Value;
-use smart_default::SmartDefault;
 use std::{
     collections::HashMap,
     rc::Rc,

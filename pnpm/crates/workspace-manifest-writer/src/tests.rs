@@ -253,14 +253,16 @@ fn run_update_field(
 /// pacquet writer produces for the same inputs.
 mod remove_unused_catalogs {
     use super::{
-        CatalogReferenceSources,
-        PackageManifest,
-        UpdateWorkspaceManifestOptions,
         catalogs,
         project,
         run_cleanup,
         run_with,
     };
+    use crate::{
+        CatalogReferenceSources,
+        UpdateWorkspaceManifestOptions,
+    };
+    use pnpm_package_manifest::PackageManifest;
 
     #[test]
     fn removes_the_default_catalog_when_nothing_references_it() {
@@ -813,11 +815,10 @@ mod remove_unused_catalogs {
 /// `minimumReleaseAgeExclude` are pruned against the versions the
 /// freshly resolved lockfile records.
 mod minimum_release_age_exclude_prune {
-    use crate::ResolvedPackageVersions;
-
-    use super::{
+    use super::run_with;
+    use crate::{
+        ResolvedPackageVersions,
         UpdateWorkspaceManifestOptions,
-        run_with,
     };
 
     fn resolved(entries: &[(&str, &[&str])]) -> ResolvedPackageVersions {
@@ -996,11 +997,10 @@ mod minimum_release_age_exclude_prune {
 /// The `trustPolicyExcludePrune` pass: entries of `trustPolicyExclude`
 /// are pruned against the versions the freshly resolved lockfile records.
 mod trust_policy_exclude_prune {
-    use crate::ResolvedPackageVersions;
-
-    use super::{
+    use super::run_with;
+    use crate::{
+        ResolvedPackageVersions,
         UpdateWorkspaceManifestOptions,
-        run_with,
     };
 
     fn resolved(entries: &[(&str, &[&str])]) -> ResolvedPackageVersions {

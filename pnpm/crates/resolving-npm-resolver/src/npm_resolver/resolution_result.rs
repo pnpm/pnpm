@@ -1,49 +1,63 @@
 use super::{
-    Algorithm,
-    Arc,
-    Integrity,
-    InvalidTarballIntegrityError,
-    LockfileResolution,
-    MissingTarballUrlError,
-    Package,
-    PackageDistribution,
-    PackageVersion,
-    PackageVersionPolicy,
     PickedFromRegistry,
-    PkgName,
-    PkgNameVer,
-    PkgResolutionId,
-    RangeSpecStyle,
-    RegistryPackageSpec,
-    RegistryResponseError,
-    RegistryRevisionSelector,
-    RegistryServerType,
-    ResolveError,
-    ResolveOptions,
-    ResolveResult,
-    TarballResolution,
-    TarballRevision,
-    TarballUrlOptions,
-    Timestamp,
-    TrustCheckOptions,
-    TrustPolicy,
-    Version,
-    WantedDependency,
     detect_min_release_age_violation,
-    npm_tarball_url,
-    redact_and_sanitize,
+    package_revision::{
+        select_package_revision,
+        tarball_revision,
+    },
     release_policy::{
         installable_under_policy,
         latest_allowed_by_policy,
     },
-    select_package_revision,
-    tarball_revision,
 };
-use crate::pick_package_from_meta::{
-    RegistryPackageSpecType,
-    semver_range::semver_satisfies_loose,
+use crate::{
+    errors::{
+        InvalidTarballIntegrityError,
+        MissingTarballUrlError,
+    },
+    pick_package_from_meta::{
+        RegistryPackageSpec,
+        RegistryPackageSpecType,
+        RegistryRevisionSelector,
+        semver_range::semver_satisfies_loose,
+    },
+    trust_checks::TrustCheckOptions,
 };
-use pnpm_resolving_resolver_base::NonDeprecatedAlternative;
+use jiff::Timestamp;
+use node_semver::Version;
+use pnpm_lockfile::{
+    LockfileResolution,
+    PkgName,
+    PkgNameVer,
+    RegistryServerType,
+    TarballResolution,
+    TarballRevision,
+    TarballUrlOptions,
+    npm_tarball_url,
+};
+use pnpm_network::redact_and_sanitize;
+use pnpm_registry::{
+    Package,
+    PackageDistribution,
+    PackageVersion,
+    RangeSpecStyle,
+};
+use pnpm_resolving_resolver_base::{
+    NonDeprecatedAlternative,
+    PkgResolutionId,
+    RegistryResponseError,
+    ResolveError,
+    ResolveOptions,
+    ResolveResult,
+    TrustPolicy,
+    WantedDependency,
+};
+use pnpm_version_policy::PackageVersionPolicy;
+use ssri::{
+    Algorithm,
+    Integrity,
+};
+use std::sync::Arc;
 
 /// Inputs used to construct a registry resolution.
 pub(crate) struct BuildResolveResult<'a> {
@@ -299,6 +313,7 @@ fn alias_matches(wanted_dependency: &WantedDependency, package_name: &str) -> bo
 pub(super) fn trust_check_for_pick(
     opts: &ResolveOptions,
     ignore_missing_time_field: bool,
+    warn: fn(&str),
 ) -> Option<TrustCheckOptions<'_>> {
     (opts.policy.trust_policy == Some(TrustPolicy::NoDowngrade)).then_some(TrustCheckOptions {
         trust_policy_exclude: opts.policy.trust_policy_exclude.as_ref(),
@@ -307,6 +322,7 @@ pub(super) fn trust_check_for_pick(
         }),
         now: opts.policy.trust_policy_ignore_after.and_then(|window| window.now),
         ignore_missing_time_field,
+        warn: Some(warn),
     })
 }
 

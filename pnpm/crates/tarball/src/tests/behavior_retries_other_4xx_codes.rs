@@ -1,35 +1,43 @@
 use super::{
-    Arc,
-    ArchiveStoreProjection,
-    AuthHeaders,
-    Duration,
+    super::{
+        ArchiveStoreProjection,
+        MemCache,
+        RetryOpts,
+        download::IngestTarballToStore,
+        error::TarballError,
+        extract::STREAM_ENTRY_BUFFER_MAX,
+        prefetch::PrefetchedCasPaths,
+        zip_archive::write_zip_entry_to_cas,
+    },
     EndlessReader,
     FASTIFY_ERROR_INTEGRITY,
     FASTIFY_ERROR_TARBALL,
-    HashMap,
-    IngestTarballToStore,
-    Integrity,
-    MemCache,
-    PrefetchedCasPaths,
-    RetryOpts,
-    STREAM_ENTRY_BUFFER_MAX,
-    SharedVerifiedFilesCache,
-    SilentReporter,
-    StoreIndexWriter,
-    TarballError,
-    ThrottledClient,
     UNREACHABLE_URL,
-    assert_eq,
     checkable,
     fast_retry_opts,
     fetch_and_extract_with_retry,
     integrity,
-    store_index_key,
     tempdir_with_leaked_path,
     test_retry_opts,
-    write_zip_entry_to_cas,
+};
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use pnpm_reporter::SilentReporter;
+use pnpm_store_dir::{
+    SharedVerifiedFilesCache,
+    StoreIndexWriter,
+    store_index_key,
 };
 use pnpm_testing_utils::untrusted_tls_server::UntrustedTlsServer;
+use pretty_assertions::assert_eq;
+use ssri::Integrity;
+use std::{
+    collections::HashMap,
+    sync::Arc,
+    time::Duration,
+};
 
 #[tokio::test]
 async fn retries_other_4xx_codes() {

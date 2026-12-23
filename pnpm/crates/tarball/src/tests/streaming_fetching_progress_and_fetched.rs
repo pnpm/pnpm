@@ -1,24 +1,21 @@
 use super::{
-    AuthHeaders,
-    Cursor,
+    super::{
+        download::download_priority,
+        error::TarballError,
+        extract::{
+            STREAM_ENTRY_BUFFER_MAX,
+            STREAM_EXTRACT_COMPRESSED_THRESHOLD,
+        },
+        zip_archive::{
+            extract_zip_entries,
+            write_zip_entry_to_cas,
+        },
+    },
     FASTIFY_ERROR_INTEGRITY,
     FASTIFY_ERROR_TARBALL,
-    Integrity,
-    MAX_THROUGHPUT_PRIORITY,
-    PackageFilesIndex,
-    Read,
-    STREAM_ENTRY_BUFFER_MAX,
-    STREAM_EXTRACT_COMPRESSED_THRESHOLD,
-    SilentReporter,
-    TarballError,
-    ThrottledClient,
-    UNPRIORITIZED,
-    assert_eq,
     build_zip,
     checkable,
-    download_priority,
     extract_tarball_entries,
-    extract_zip_entries,
     fast_retry_opts,
     fetch_and_extract_with_retry,
     gzip_bytes,
@@ -28,11 +25,24 @@ use super::{
     tar_with_raw_entry_name,
     tar_with_root_level_entries,
     tempdir_with_leaked_path,
-    write_zip_entry_to_cas,
 };
 use crate::{
     ArchiveLimit,
     TarLimits,
+};
+use pnpm_network::{
+    AuthHeaders,
+    MAX_THROUGHPUT_PRIORITY,
+    ThrottledClient,
+    UNPRIORITIZED,
+};
+use pnpm_reporter::SilentReporter;
+use pnpm_store_dir::PackageFilesIndex;
+use pretty_assertions::assert_eq;
+use ssri::Integrity;
+use std::io::{
+    Cursor,
+    Read,
 };
 
 /// `pnpm:fetching-progress` and `pnpm:progress` fire from inside the

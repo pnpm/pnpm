@@ -1,27 +1,35 @@
-use super::{
-    AuditLevel,
-    BTreeMap,
-    Config,
-    GetHomeDir,
+use super::super::{
     LoadWorkspaceYamlError,
-    NodeLinker,
-    Path,
-    PathBuf,
-    RegistryDeclaration,
-    RegistryEntry,
-    RegistryOptions,
-    RegistryServerType,
-    ResolutionMode,
-    TrustPolicy,
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
-    assert_eq,
-    fs,
+    registries::{
+        RegistryDeclaration,
+        RegistryEntry,
+    },
 };
 use crate::{
+    AuditLevel,
+    Config,
     MachineSettings,
+    NodeLinker,
     RegistryPrefixes,
+    ResolutionMode,
+    TrustPolicy,
     TrustedSettings,
+    api::GetHomeDir,
+};
+use pnpm_lockfile::{
+    RegistryOptions,
+    RegistryServerType,
+};
+use pretty_assertions::assert_eq;
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// `trustPolicy` accepts the two upstream string values; an absent

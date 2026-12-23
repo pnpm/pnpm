@@ -1,14 +1,18 @@
 use super::{
-    HashSet,
     PackageMetaCache,
-    PackageVersionPolicy,
     PackumentFetchLocker,
-    Path,
-    Timestamp,
+};
+use jiff::Timestamp;
+use node_semver::Version;
+use pnpm_resolving_resolver_base::{
     TrustPolicy,
     VersionSelectors,
 };
-use node_semver::Version;
+use pnpm_version_policy::PackageVersionPolicy;
+use std::{
+    collections::HashSet,
+    path::Path,
+};
 
 /// Process-shared context every [`super::pick_package`] call reads from.
 /// One per install.

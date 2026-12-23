@@ -1,11 +1,13 @@
 use super::{
     PACKAGE_BODY,
-    ResolveOptions,
-    WantedDependency,
-    assert_eq,
     build_resolver,
 };
-use pnpm_resolving_resolver_base::Resolver;
+use pnpm_resolving_resolver_base::{
+    ResolveOptions,
+    Resolver,
+    WantedDependency,
+};
+use pretty_assertions::assert_eq;
 
 #[tokio::test]
 async fn empty_specifier_resolves_to_the_max_published_version() {

@@ -18,49 +18,45 @@ pub(crate) use update::{
 };
 
 use super::{
-    Arc,
     AuditAdvisory,
     AuditError,
     AuditReport,
-    BTreeMap,
-    Config,
-    ConfigAuditLevel,
-    DependencyGroup,
-    Deserialize,
     FixContext,
-    HashMap,
-    HashSet,
-    IntoDiagnostic,
-    Lockfile,
-    MultiSelect,
-    PackageVersionGuard,
-    Range,
-    RangeSpecStyle,
     ReleaseAgeExclusions,
-    Reporter,
-    ResolutionObserver,
-    State,
-    Update,
-    Version,
-    blue,
-    color_severity,
-    encode_package_name,
-    green,
+    advisories::severity_number,
     normalize_ghsa_id,
-    package_semver,
-    parse_packument_timestamp,
-    red,
     satisfies_including_prerelease,
-    send_with_retry,
-    severity_name,
-    severity_number,
+};
+use miette::IntoDiagnostic;
+use node_semver::{
+    Range,
+    Version,
+};
+use pnpm_config::{
+    AuditLevel as ConfigAuditLevel,
+    Config,
 };
 use pnpm_network::{
+    encode_package_name,
     normalize_registry_url,
     redact_url_credentials,
+    send_with_retry,
 };
+use pnpm_registry::RangeSpecStyle;
+use pnpm_resolving_resolver_base::parse_packument_timestamp;
 use pnpm_time::ReleaseCutoff;
+use serde::Deserialize;
+use std::collections::{
+    BTreeMap,
+    HashMap,
+    HashSet,
+};
 use update::advisory_choices;
+
+#[cfg(target_family = "wasm")]
+use crate::dialoguer_wasm::MultiSelect;
+#[cfg(not(target_family = "wasm"))]
+use dialoguer::MultiSelect;
 
 /// Filter `report`'s advisories down to the set both fix methods and the
 /// interactive prompt operate on: severity at or above `audit_level` and

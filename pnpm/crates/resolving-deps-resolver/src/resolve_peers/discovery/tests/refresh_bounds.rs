@@ -1,36 +1,42 @@
-use super::{
-    Arc,
-    BTreeMap,
-    DepPath,
-    DirectDep,
-    HashSet,
-    NodeId,
-    PeerHoistDiscovery,
-    ResolvePeersOptions,
-    WorkspaceTreeCtx,
-    add_lazy_direct_dep,
-    child_edge,
-    package,
-    tree_node,
-};
+use super::super::PeerHoistDiscovery;
 use crate::{
     ImporterPeerInput,
     PeerWalkAbort,
     ResolutionCancel,
     ResolveImporterError,
     WorkspacePeerSettings,
-    resolve_dependency_tree::ResolveDependencyTreeError,
+    node_id::NodeId,
+    resolve_dependency_tree::{
+        ResolveDependencyTreeError,
+        WorkspaceTreeCtx,
+    },
+    resolve_peers::{
+        ResolvePeersOptions,
+        test_support::{
+            add_lazy_direct_dep,
+            child_edge,
+            package,
+            tree_node,
+        },
+    },
     resolve_peers_workspace,
+    resolved_tree::DirectDep,
 };
+use pnpm_deps_path::DepPath;
+use rustc_hash::FxHashSet as HashSet;
 use std::{
+    collections::BTreeMap,
     path::{
         Path,
         PathBuf,
     },
-    sync::atomic::{
-        AtomicBool,
-        AtomicUsize,
-        Ordering,
+    sync::{
+        Arc,
+        atomic::{
+            AtomicBool,
+            AtomicUsize,
+            Ordering,
+        },
     },
 };
 

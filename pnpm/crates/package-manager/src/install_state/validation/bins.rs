@@ -1,11 +1,11 @@
-use super::{
-    Config,
-    PackageManifest,
+use super::value_digest;
+use pnpm_config::Config;
+use pnpm_package_manifest::PackageManifest;
+use pnpm_workspace::importer_id_from_root_dir;
+use pnpm_workspace_state::Validation;
+use std::path::{
     Path,
     PathBuf,
-    Validation,
-    importer_id_from_root_dir,
-    value_digest,
 };
 
 pub(crate) fn workspace_bins_digest(

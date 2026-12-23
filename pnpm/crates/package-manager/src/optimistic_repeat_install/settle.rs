@@ -1,9 +1,9 @@
 use super::{
-    OptimisticRepeatInstallCheck,
     current_lockfile::CurrentLockfile,
     manifest_agreement::LinkedPackagesContext,
     manifest_string_field,
 };
+use crate::install_state::OptimisticRepeatInstallCheck;
 use pnpm_config::{
     Config,
     LinkWorkspacePackages,

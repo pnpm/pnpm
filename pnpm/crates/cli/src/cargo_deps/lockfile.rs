@@ -1,31 +1,47 @@
 use super::{
-    Arc,
-    BTreeMap,
-    BTreeSet,
     CargoLockfilePolicy,
-    CargoResolveOptions,
     CargoWorkspaceMetadata,
-    Command,
-    Config,
-    FromStr,
-    GitPackage,
-    GitSource,
-    IntoDiagnostic,
-    Path,
-    PathBuf,
-    PnprClient,
-    Result,
-    StoreDir,
-    StreamExt,
-    ThrottledClient,
-    TryStreamExt,
     WORKSPACE_INSTALL_CONCURRENCY,
-    fetch_sparse_index,
-    fs,
+    sparse_registry::fetch_sparse_index,
+};
+use crate::{
+    cargo_deps::git::{
+        GitPackage,
+        GitSource,
+    },
+    process::Command,
+};
+use futures_util::{
+    StreamExt,
+    TryStreamExt,
     stream,
 };
-use miette::WrapErr;
+use miette::{
+    IntoDiagnostic,
+    Result,
+    WrapErr,
+};
 use path_packages::with_path_packages;
+use pnpm_config::Config;
+use pnpm_network::ThrottledClient;
+use pnpm_pnpr_client::{
+    CargoResolveOptions,
+    PnprClient,
+};
+use pnpm_store_dir::StoreDir;
+use std::{
+    collections::{
+        BTreeMap,
+        BTreeSet,
+    },
+    fs,
+    path::{
+        Path,
+        PathBuf,
+    },
+    str::FromStr,
+    sync::Arc,
+};
 
 mod path_packages;
 

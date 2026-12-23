@@ -1,12 +1,14 @@
-use super::{
-    HashMap,
-    HashSet,
+use pnpm_lockfile::{
     ImporterDepVersion,
     PkgName,
     PkgNameVerPeer,
     ProjectSnapshot,
     SnapshotDepRef,
     SnapshotEntry,
+};
+use std::collections::{
+    HashMap,
+    HashSet,
     VecDeque,
 };
 

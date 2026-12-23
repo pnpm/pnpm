@@ -12,15 +12,12 @@
 //! like any publish before its outcome is looked up.
 
 use super::{
-    RegistryError,
     StagedPublish,
-    Value,
     promotion::promote_fenced,
 };
 use crate::server::{
     AppState,
-    Credential,
-    Identity,
+    authentication::Credential,
 };
 use axum::{
     body::Body,
@@ -30,7 +27,9 @@ use axum::{
     },
     response::Response,
 };
+use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
 use pnpr_storage::{
     database::{
         BatchDocument,
@@ -42,7 +41,10 @@ use pnpr_storage::{
     },
     transparency_log::LogId,
 };
-use serde_json::json;
+use serde_json::{
+    Value,
+    json,
+};
 use ssri::{
     Algorithm,
     IntegrityOpts,

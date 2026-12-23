@@ -12,28 +12,15 @@ mod artifact_binding;
 
 mod pnpr_documents;
 
-use super::{
-    CreateNpmResolutionVerifierOptions,
-    create_npm_resolution_verifier,
-    observed_dist_stats_sink,
-};
-use crate::{
-    mirror::{
-        ABBREVIATED_META_DIR,
-        get_pkg_mirror_path,
-        load_meta,
-    },
-    persist_meta_to_mirror,
-};
+mod partial_time;
+
+use super::CreateNpmResolutionVerifierOptions;
 use jiff::Timestamp;
 use pnpm_lockfile::{
     LockfileResolution,
     PkgName,
-    PlatformAssetResolution,
     RegistryResolution,
     TarballResolution,
-    TarballRevision,
-    VariationsResolution,
 };
 use pnpm_network::{
     AuthHeaders,
@@ -42,20 +29,12 @@ use pnpm_network::{
     ThrottledClient,
     UpstreamRouteHook,
 };
-use pnpm_registry::Package;
-use pnpm_resolving_resolver_base::{
-    ResolutionVerification,
-    TrustPolicy,
-    VerifyCtx,
-};
-use pnpm_version_policy::create_package_version_policy;
-use pretty_assertions::assert_eq;
+use pnpm_resolving_resolver_base::VerifyCtx;
 use ssri::Integrity;
 use std::{
     collections::HashMap,
     sync::Arc,
 };
-use tempfile::TempDir;
 
 const FAKE_INTEGRITY: &str = "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==";
 

@@ -6,7 +6,7 @@
 //! user picked so the regular update path can run with them as selectors.
 //!
 //! The outdated set is computed by the shared
-//! [`collect_outdated_for_importer`], whose root-importer wrapper also backs
+//! [`collect_outdated_for_importer`](crate::cli_args::outdated::collect_outdated_for_importer), whose root-importer wrapper also backs
 //! `pnpm outdated`. The two
 //! callers differ only in
 //! the [`TargetVersion`] they compare against: `update` targets the
@@ -26,13 +26,9 @@ use crate::{
         CheckboxTheme,
     },
     cli_args::{
-        global::has_pnpm_cli_dependency,
         outdated::{
             OutdatedPackage,
-            OutdatedQuery,
             TargetVersion,
-            collect_outdated_for_importer,
-            ignored_dependencies_matcher,
         },
         pipelines::InstallFamilySelection,
         sanitize::sanitize_inline,

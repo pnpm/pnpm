@@ -1,11 +1,17 @@
 use super::{
-    OsStr,
-    OsStrExt,
-    OsString,
-    OsStringExt,
-    PathBuf,
     join_paths,
     split_paths,
+};
+use std::{
+    ffi::{
+        OsStr,
+        OsString,
+    },
+    os::unix::ffi::{
+        OsStrExt,
+        OsStringExt,
+    },
+    path::PathBuf,
 };
 
 #[test]

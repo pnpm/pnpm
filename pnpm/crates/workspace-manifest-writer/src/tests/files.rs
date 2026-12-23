@@ -1,6 +1,4 @@
 use super::{
-    TempDir,
-    WORKSPACE_MANIFEST_FILENAME,
     run_allow_builds,
     run_allow_builds_clearing_legacy,
     run_ignore_ghsas,
@@ -9,6 +7,8 @@ use super::{
     run_scaffold_allow_builds,
     run_update_field,
 };
+use crate::WORKSPACE_MANIFEST_FILENAME;
+use tempfile::TempDir;
 
 #[test]
 fn allow_builds_no_op_when_unchanged_keeps_file() {

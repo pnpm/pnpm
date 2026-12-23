@@ -1,11 +1,13 @@
 use super::{
-    Certificate,
-    Identity,
-    LazyLock,
     RegistryTls,
     TlsConfig,
     TlsError,
 };
+use reqwest::{
+    Certificate,
+    Identity,
+};
+use std::sync::LazyLock;
 
 /// Which trust anchors a client built by
 /// [`ThrottledClient::for_installs`](crate::ThrottledClient::for_installs) verifies registry certificates

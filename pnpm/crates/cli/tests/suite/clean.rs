@@ -585,13 +585,13 @@ fn clean_does_not_remove_virtual_store_dir_outside_the_project_root() {
 /// module is Unix-only.
 #[cfg(unix)]
 mod scripts {
-    use super::{
-        CommandTempCwd,
-        Path,
-        fs,
-        seed_package,
-    };
+    use super::seed_package;
     use command_extra::CommandExtra;
+    use pnpm_testing_utils_registry::bin::CommandTempCwd;
+    use std::{
+        fs,
+        path::Path,
+    };
 
     fn write_manifest(dir: &Path, scripts: &serde_json::Value) {
         let manifest = serde_json::json!({

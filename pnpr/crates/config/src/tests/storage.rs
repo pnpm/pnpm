@@ -1,18 +1,24 @@
 use super::{
-    BackendConfig,
-    Config,
-    Ecosystem,
-    FeatureOverrides,
-    HostedStoreConfig,
-    Path,
-    PathBuf,
-    RegistryError,
-    S3Settings,
+    super::{
+        BackendConfig,
+        Config,
+        FeatureOverrides,
+        HostedStoreConfig,
+        S3Settings,
+    },
     listen,
     load_with_graph,
     s3_settings_for,
 };
-use std::fmt::Write as _;
+use pnpr_error::RegistryError;
+use pnpr_registry::Ecosystem;
+use std::{
+    fmt::Write as _,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 #[test]
 fn from_yaml_str_storage_is_resolved_relative_to_base_dir() {

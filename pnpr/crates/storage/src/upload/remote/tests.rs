@@ -1,7 +1,7 @@
 use super::{
+    super::UploadPrincipal,
     MAX_CHUNKS,
     RemoteUploadStore,
-    UploadPrincipal,
     UploadRecord,
     VersionedRecord,
     same_object_version,

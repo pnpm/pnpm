@@ -45,13 +45,7 @@ use serde::{
     Serialize,
 };
 use ssri::Integrity;
-use std::{
-    borrow::Cow,
-    collections::{
-        BTreeMap,
-        HashMap,
-    },
-};
+use std::collections::BTreeMap;
 
 /// For tarball hosted remotely or locally.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

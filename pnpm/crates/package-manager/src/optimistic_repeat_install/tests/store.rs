@@ -1,12 +1,14 @@
 use super::{
-    super::Decision,
     backdate_validated_files,
     check,
     isolated_included,
     setup_fresh_install,
     write_state,
 };
-use crate::install_state::settings::current_settings;
+use crate::install_state::{
+    Decision,
+    settings::current_settings,
+};
 use pnpm_config::Config;
 use pnpm_package_manifest::PackageManifest;
 use pnpm_workspace_state::ProjectEntry;
@@ -117,7 +119,7 @@ fn run_check_reports_an_older_global_virtual_store_layout_without_naming_a_setti
 
     assert_eq!(
         super::workspace_deps_status(&dir, config, &projects),
-        super::RunDepsStatus::Outdated {
+        super::super::deps_status::RunDepsStatus::Outdated {
             issue: "The global virtual store layout has changed".to_string(),
             install_args: Vec::new(),
             dependency_filters: Vec::new(),

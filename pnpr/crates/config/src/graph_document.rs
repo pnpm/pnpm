@@ -10,21 +10,27 @@ pub use edits::{
 pub(crate) use credentials::is_env_name;
 
 use super::{
-    DefaultRegistryFile,
-    Deserialize,
-    EnvVar,
-    IndexMap,
     IpNetwork,
     PublicRoute,
-    PublicRouteFile,
-    RegistryError,
-    RegistryFile,
     RoutePolicy,
     RoutingConfig,
-    Serialize,
-    SystemEnv,
+    config_file::{
+        DefaultRegistryFile,
+        PublicRouteFile,
+        RegistryFile,
+    },
     null_default::deserialize_null_default,
-    resolve_file_registries,
+    registry_graph::resolve_file_registries,
+};
+use indexmap::IndexMap;
+use pnpm_env_replace::{
+    EnvVar,
+    SystemEnv,
+};
+use pnpr_error::RegistryError;
+use serde::{
+    Deserialize,
+    Serialize,
 };
 
 mod credentials;

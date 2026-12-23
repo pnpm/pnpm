@@ -1,12 +1,14 @@
 use super::{
-    _utils,
-    CommandExtra,
-    fs,
     pnpm_at,
     two_project_workspace,
 };
+use crate::_utils;
 use assert_cmd::assert::OutputAssertExt;
-use std::fmt::Write as _;
+use command_extra::CommandExtra;
+use std::{
+    fmt::Write as _,
+    fs,
+};
 
 /// Under a global virtual store, each project of a workspace that keeps a
 /// lockfile per project still records what it installed in its own

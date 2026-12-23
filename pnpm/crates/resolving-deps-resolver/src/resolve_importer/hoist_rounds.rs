@@ -1,30 +1,44 @@
 use super::{
-    Arc,
-    BTreeMap,
-    DependencySpec,
-    DirectDep,
-    HashMap,
-    HashSet,
-    HoistMissingScope,
-    HoistPeersOptions,
     ImporterHoistState,
-    MissingPeerInfo,
     OptionalPeerCandidates,
-    ParentPkgAliases,
-    PeerDiscoveryResult,
-    PeerHoistDiscovery,
-    PreferredVersions,
     RequiredRound,
     ResolveImporterError,
-    Resolver,
-    WorkspaceRootDep,
-    apply_hoist_missing_scope,
-    extend_tree_with_hoisted_peers,
-    hoist_peers,
-    index_missing_names,
-    partition_missing_peers,
+    missing_peers::partition_missing_peers,
 };
-use crate::peer_provider::optional_peer_specifier;
+use crate::{
+    DirectDep,
+    parent_pkg_aliases::ParentPkgAliases,
+    peer_provider::{
+        HoistPeersOptions,
+        MissingPeerInfo,
+        WorkspaceRootDep,
+        hoist_peers,
+        optional_peer_specifier,
+    },
+    resolve_dependency_tree::{
+        DependencySpec,
+        extend_tree_with_hoisted_peers,
+    },
+    resolve_peers::{
+        HoistMissingScope,
+        PeerDiscoveryResult,
+        PeerHoistDiscovery,
+        apply_hoist_missing_scope,
+        index_missing_names,
+    },
+};
+use pnpm_resolving_resolver_base::{
+    PreferredVersions,
+    Resolver,
+};
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
+};
 
 impl ImporterHoistState {
     /// Resolve the importer's missing *required* peers to a fixpoint,

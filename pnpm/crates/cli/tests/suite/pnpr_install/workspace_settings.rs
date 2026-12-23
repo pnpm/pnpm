@@ -2,13 +2,9 @@
 //! flags that change how it treats the input lockfile.
 
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
     WORKSPACE_HELLO,
     configure_pnpr_auth,
     configure_workspace,
-    fs,
     pnpm_at,
     read_workspace_lockfile,
     start_pnpr,
@@ -17,7 +13,15 @@ use super::{
 };
 use crate::_utils::append_workspace_yaml_key;
 use assert_cmd::assert::OutputAssertExt;
-use std::path::Path;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::{
+    fs,
+    path::Path,
+};
 
 fn write_manifest(dir: &Path, manifest: &serde_json::Value) {
     fs::create_dir_all(dir).expect("create project dir");

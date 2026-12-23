@@ -8,51 +8,69 @@
 //! [`super::tar_responses`]).
 
 use super::{
-    Action,
     AppState,
-    CanonicalPackageName,
-    Ecosystem,
-    FetchOutcome,
-    HeaderMap,
-    Identity,
-    Integrity,
-    RegistryError,
-    RegistrySource,
-    Response,
-    Storage,
-    TarSource,
-    TgzTrust,
-    Upstream,
-    Value,
-    authorize,
-    authorized_upstream,
-    ensure_osv_allowed,
-    ensure_packument_version_allowed,
-    extract_upstream_revision_integrity,
-    header,
-    hosted_read_namespace,
+    authentication::{
+        Action,
+        authorize,
+    },
     not_found,
+    osv_filtering::ensure_osv_allowed,
+    package_reads::{
+        RegistrySource,
+        hosted_read_namespace,
+        resolve_registry_source,
+    },
+    package_responses::{
+        tarball_integrity_error,
+        tarball_response,
+        tarball_stream_error_for_package,
+    },
     private_no_cache,
-    read_source_packument,
-    resolve_registry_source,
-    revision_source_registry,
-    streaming,
-    tar_decode_limit,
-    tar_resource_integrity,
-    tar_response,
-    tarball_integrity_error,
-    tarball_response,
-    tarball_stream_error_for_package,
-    tgz_integrity_key,
-    upstream_cache_namespace,
+    release_age::ensure_packument_version_allowed,
+    request_access::{
+        authorized_upstream,
+        revision_source_registry,
+        upstream_cache_namespace,
+    },
+    tar_registry::tgz_integrity_key,
+    tar_responses::{
+        TarSource,
+        TgzTrust,
+        tar_decode_limit,
+        tar_resource_integrity,
+        tar_response,
+    },
+    upstream_packuments::read_source_packument,
 };
 use axum::{
     body::Body,
-    response::IntoResponse,
+    http::{
+        HeaderMap,
+        header,
+    },
+    response::{
+        IntoResponse,
+        Response,
+    },
 };
 use pnpm_checkable_integrity::OwnedCheckableIntegrity;
 use pnpm_crypto_hash::has_complete_sha512_digest;
 use pnpm_lockfile::TarballRevision;
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
+use pnpr_registry::Ecosystem;
+use pnpr_storage::{
+    Storage,
+    streaming,
+};
+use pnpr_upstream::{
+    FetchOutcome,
+    Upstream,
+    extract_upstream_revision_integrity,
+};
+use serde_json::Value;
+use ssri::Integrity;
 use tokio::io::{
     AsyncReadExt,
     AsyncSeekExt,

@@ -3,7 +3,7 @@ use std::collections::{
     HashSet,
 };
 
-use super::all_dep_refs;
+use super::descendants::all_dep_refs;
 use crate::{
     PkgNameVerPeer,
     SnapshotEntry,

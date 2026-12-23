@@ -81,7 +81,6 @@ use pnpm_diagnostics::{
     install_report_handler,
 };
 use pnpm_package_manager::configure_rayon_pool;
-use state::State;
 use std::{
     ffi::OsString,
     future::Future,

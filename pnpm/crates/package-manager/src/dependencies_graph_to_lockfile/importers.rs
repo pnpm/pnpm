@@ -1,11 +1,11 @@
 use super::{
-    Catalogs,
     DependenciesGraphToLockfileError,
     GraphToLockfileOptions,
     ImporterLockfileFlags,
     ImporterLockfileInput,
-    parse_catalog_protocol,
 };
+use pnpm_catalogs_protocol_parser::parse_catalog_protocol;
+use pnpm_catalogs_types::Catalogs;
 use pnpm_lockfile::{
     ImporterDepVersion,
     LockfileResolution,

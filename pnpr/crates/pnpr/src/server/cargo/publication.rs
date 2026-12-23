@@ -1,46 +1,62 @@
 use super::{
-    super::documents::HostedTarget,
-    Action,
-    AppState,
-    AuthedCaller,
-    Bytes,
-    CanonicalPackageName,
-    CrateDocument,
-    DOCUMENT_WRITE_RETRIES,
-    DocumentUpdate,
+    super::{
+        AppState,
+        TargetRegistry,
+        authentication::{
+            Action,
+            AuthedCaller,
+            Ownership,
+            authorize_package,
+            authorize_with_ownership,
+        },
+        documents::{
+            HostedTarget,
+            stage_hosted_artifact,
+            store_hosted_artifact,
+        },
+        ecosystem::sha256_hex,
+        json_response,
+        not_found,
+        package_reads::RegistrySource,
+        publishing::{
+            PublishTarget,
+            StagedPublish,
+            resolve_publish_target_for,
+        },
+        resolve_write_target_for,
+    },
     ECOSYSTEM,
-    HashMap,
-    Identity,
-    IndexEntry,
-    Ownership,
-    Path,
-    PublishMetadata,
-    PublishTarget,
-    RegistryError,
-    RegistrySource,
-    Response,
-    StagedPublish,
-    State,
-    StatusCode,
-    TargetRegistry,
-    authorize_package,
-    authorize_with_ownership,
     bad_request,
+    error_response,
+};
+use axum::{
+    body::Bytes,
+    extract::{
+        Path,
+        State,
+    },
+    http::StatusCode,
+    response::Response,
+};
+use pnpr_cargo::{
+    CrateDocument,
+    IndexEntry,
+    PublishMetadata,
     bounded_description,
     crate_filename,
-    error_response,
-    json_response,
-    not_found,
     ok_json,
     parse_publish_body,
     publish_ok_json,
-    resolve_publish_target_for,
-    resolve_write_target_for,
-    sha256_hex,
-    stage_hosted_artifact,
-    store_hosted_artifact,
     validate_crate_archive,
 };
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
+use pnpr_storage::{
+    DOCUMENT_WRITE_RETRIES,
+    DocumentUpdate,
+};
+use std::collections::HashMap;
 
 /// `PUT api/v1/crates/new`: `cargo publish`.
 pub(super) async fn put_publish(

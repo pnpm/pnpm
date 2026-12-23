@@ -1,17 +1,23 @@
 //! The `WWW-Authenticate: Cargo login_url=...` challenge on a 401.
 
 use super::{
-    AppState,
+    super::{
+        AppState,
+        ecosystem::{
+            addressed_registry,
+            registry_endpoint,
+            registry_requires_auth,
+        },
+    },
     ECOSYSTEM,
-    Response,
-    StatusCode,
-    addressed_registry,
-    registry_endpoint,
-    registry_requires_auth,
 };
-use axum::http::{
-    HeaderValue,
-    header,
+use axum::{
+    http::{
+        HeaderValue,
+        StatusCode,
+        header,
+    },
+    response::Response,
 };
 
 /// On a 401, tell `cargo` where to send the user to log in, the way the npm

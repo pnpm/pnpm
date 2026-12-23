@@ -2,25 +2,31 @@
 
 use super::{
     DroppedKeys,
-    ErrorKind,
     GLOBAL_CONFIG_YAML_FILENAME,
-    IgnoredAny,
-    IndexMap,
     LoadWorkspaceYamlError,
     MachineSettings,
-    Path,
-    SCHEMA_DIRECTIVE_KEY,
-    SystemEnv,
     TrustedSettings,
-    fs,
     parse_settings,
     parse_settings_file,
     read_readable_settings,
-    redact_and_sanitize,
     select_settings,
 };
-use crate::SettingsRead;
-use serde::de::DeserializeOwned;
+use crate::{
+    SettingsRead,
+    known_settings::SCHEMA_DIRECTIVE_KEY,
+};
+use indexmap::IndexMap;
+use pnpm_env_replace::SystemEnv;
+use pnpm_network::redact_and_sanitize;
+use serde::de::{
+    DeserializeOwned,
+    IgnoredAny,
+};
+use std::{
+    fs,
+    io::ErrorKind,
+    path::Path,
+};
 
 impl TrustedSettings {
     /// Read the global config.yaml at `<config_dir>/config.yaml`, if

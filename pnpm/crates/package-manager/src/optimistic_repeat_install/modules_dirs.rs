@@ -2,11 +2,11 @@ pub(super) mod direct_links;
 
 pub(super) use direct_links::direct_dependency_link_dangling;
 
-use super::{
+use super::manifest_string_field;
+use crate::install_state::{
     OptimisticRepeatInstallCheck,
     manifest_has_required_peers,
     manifest_has_runtime_deps,
-    manifest_string_field,
 };
 use pnpm_config::{
     Config,

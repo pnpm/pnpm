@@ -7,7 +7,7 @@ use pnpr_registry::Ecosystem;
 use serde::Serialize;
 
 use super::{
-    RegistryFile,
+    super::config_file::RegistryFile,
     RegistryGraphDocument,
 };
 

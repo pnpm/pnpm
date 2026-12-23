@@ -1,9 +1,5 @@
 use super::{
-    AddMockedRegistry,
-    CommandTempCwd,
     append_unused_filtered_patch,
-    append_workspace_yaml_key,
-    fs,
     pacquet,
     setup_configured_patch,
     setup_configured_patch_with_allow_unused,
@@ -11,6 +7,7 @@ use super::{
     setup_filtered_patch_workspace,
     setup_patch_remove_project,
 };
+use crate::_utils::append_workspace_yaml_key;
 #[cfg(unix)]
 use crate::_utils::{
     terminal::Terminal,
@@ -18,6 +15,11 @@ use crate::_utils::{
 };
 use assert_cmd::assert::OutputAssertExt;
 use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::fs;
 
 #[test]
 fn patch_remove_removes_patch_file_manifest_entry_and_reinstalls() {

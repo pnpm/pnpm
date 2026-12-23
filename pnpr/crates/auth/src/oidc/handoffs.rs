@@ -5,11 +5,11 @@ use super::{
     LoginSession,
     MAX_ENTRIES,
     OidcState,
-    Result,
     random_secret,
     rejected,
     unavailable,
 };
+use pnpr_error::Result;
 
 /// How long a handoff code can be redeemed. The UI redeems it on the page the
 /// sign-in redirects to.
@@ -40,7 +40,10 @@ impl OidcState {
             reason = "the TTL is a constant far below `i64::MAX` seconds"
         )]
         let expires = now + HANDOFF_TTL.as_secs() as i64;
-        handoffs.insert(super::super::sha256_hex(code.as_bytes()), Handoff { session, expires });
+        handoffs.insert(
+            super::super::token_store::sha256_hex(code.as_bytes()),
+            Handoff { session, expires },
+        );
         Ok(code)
     }
 
@@ -48,7 +51,7 @@ impl OidcState {
     /// before it expires.
     pub fn redeem_handoff(&self, code: &str) -> Result<LoginSession> {
         let now = Timestamp::now().as_second();
-        let hash = super::super::sha256_hex(code.as_bytes());
+        let hash = super::super::token_store::sha256_hex(code.as_bytes());
         self.browser.handoffs
             .lock()
             .expect("OIDC handoff mutex poisoned")

@@ -21,15 +21,9 @@ mod publication;
 mod responses;
 mod upstream;
 
-use responses::{
-    etag_text_response,
-    not_modified_with_etag,
-};
-
 use super::{
     AppState,
-    AuthedCaller,
-    RegistrySource,
+    authentication::AuthedCaller,
     conditional_requests::is_not_modified,
     documents::read_hosted_document,
     ecosystem::{
@@ -37,7 +31,6 @@ use super::{
         caller_scoped,
         split_registry_prefix,
     },
-    hosted_read_namespace,
     not_found,
     package_owners::{
         MAX_OWNER_BODY_BYTES,
@@ -47,9 +40,13 @@ use super::{
         list_owners,
         owner_routes,
     },
+    package_reads::{
+        RegistrySource,
+        hosted_read_namespace,
+        resolve_ecosystem_source,
+    },
     package_responses::tarball_response,
     private_no_cache,
-    resolve_ecosystem_source,
 };
 use axum::{
     Json,
@@ -85,6 +82,10 @@ use pnpr_maven::{
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_policy::Identity;
 use pnpr_registry::Ecosystem;
+use responses::{
+    etag_text_response,
+    not_modified_with_etag,
+};
 
 const ECOSYSTEM: Ecosystem = Ecosystem::Maven;
 

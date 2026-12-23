@@ -1,6 +1,6 @@
 use super::{
-    LatestRewriteCtx,
     UpdateError,
+    latest::LatestRewriteCtx,
     rewrite::{
         requested_version_rewrite,
         seed_requested_version,

@@ -1,8 +1,8 @@
 use super::{
+    super::Tool,
     Config,
-    HashMap,
-    Tool,
 };
+use std::collections::HashMap;
 
 impl Config {
     /// Where the builds of one tool are downloaded from, as

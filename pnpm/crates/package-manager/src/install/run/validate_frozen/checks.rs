@@ -1,19 +1,11 @@
 use super::{
     super::{
         super::{
-            Arc,
             CheckLockfileSettingsDriftOptions,
-            ExoticSubdepsPolicy,
             InstallError,
-            Lockfile,
-            Path,
-            PnpmfileChecksumCheck,
-            VerifyLockfileResolutionsOptions,
             check_lockfile_settings_drift,
             parse_config_overrides,
-            verify_lockfile_resolutions,
         },
-        InstallScope,
         RunExecution,
         dispatch::{
             FrozenDispatch,
@@ -22,8 +14,22 @@ use super::{
         frozen_local_tarballs::local_tarballs_keep_frozen_path,
         manifests::resolve_pnpmfile_hook,
         settled::Settled,
+        workspace::InstallScope,
     },
     SilentReporter,
+};
+use pnpm_lockfile::{
+    Lockfile,
+    PnpmfileChecksumCheck,
+};
+use pnpm_lockfile_verification::{
+    ExoticSubdepsPolicy,
+    VerifyLockfileResolutionsOptions,
+    verify_lockfile_resolutions,
+};
+use std::{
+    path::Path,
+    sync::Arc,
 };
 
 impl RunExecution<'_> {

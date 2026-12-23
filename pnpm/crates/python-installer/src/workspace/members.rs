@@ -8,7 +8,7 @@
 //! workspaces; per-project resolution needs no such split.
 
 use super::{
-    Manifest,
+    super::manifest::Manifest,
     Workspace,
 };
 use crate::manifest::UvWorkspace;

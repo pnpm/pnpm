@@ -4,7 +4,7 @@ use super::{
     MAX_INDEX_BYTES,
     read_cached_index,
 };
-use crate::Index;
+use crate::settings::Index;
 use miette::{
     IntoDiagnostic,
     Result,

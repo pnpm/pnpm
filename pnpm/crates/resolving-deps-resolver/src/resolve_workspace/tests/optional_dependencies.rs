@@ -1,21 +1,27 @@
 use super::{
-    DependencyGroup,
+    super::{
+        WorkspaceImporter,
+        resolve_workspace,
+    },
     FailingAliasResolver,
     FailureShape,
-    HashMap,
-    Mutex,
-    PackageManifest,
     RecordingResolver,
-    WorkspaceImporter,
-    assert_eq,
     fake_manifest,
     fake_result,
     importer_opts,
     optional_failure_fixture,
-    resolve_workspace,
     workspace_opts,
 };
-use std::str::FromStr;
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
+use pretty_assertions::assert_eq;
+use rustc_hash::FxHashMap as HashMap;
+use std::{
+    str::FromStr,
+    sync::Mutex,
+};
 
 /// A package shared across importers keeps the children missing-peer
 /// report from the importer that resolved it first, so a later importer
@@ -375,8 +381,9 @@ async fn a_locked_child_failure_is_ignored_only_when_platform_pruning_drops_its_
     let configure = |resolver: &mut FailingAliasResolver,
                      opts: &mut crate::WorkspaceResolveOptions| {
         exclude_native_platform(resolver, opts);
-        opts.reuse.lockfile =
-            Some(std::sync::Arc::new(super::lockfile_with_package("missing@1.0.0")));
+        opts.reuse.lockfile = Some(std::sync::Arc::new(
+            super::lockfile_fixtures::lockfile_with_package("missing@1.0.0"),
+        ));
     };
     let optional = serde_json::json!({"dependencies": {"kept":"1.0.0"}, "optionalDependencies": {"wrapper": "1.0.0"}});
     let result = resolve_with_missing_package_and(optional.clone(), &packages, configure)

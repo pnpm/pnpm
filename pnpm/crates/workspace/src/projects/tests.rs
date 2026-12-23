@@ -1,9 +1,11 @@
 use super::{
     FindWorkspaceProjectsError,
     FindWorkspaceProjectsOpts,
-    SpecializedPattern,
     find_workspace_projects,
-    specialized_pattern,
+    walk::{
+        SpecializedPattern,
+        specialized_pattern,
+    },
 };
 use pretty_assertions::assert_eq;
 use std::{

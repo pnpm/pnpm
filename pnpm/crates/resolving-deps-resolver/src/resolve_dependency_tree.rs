@@ -78,19 +78,13 @@ use pnpm_resolving_resolver_base::{
     WantedDependency,
 };
 use serde_json::Value;
-use std::{
-    collections::{
-        BTreeMap,
-        BTreeSet,
-    },
-    sync::{
-        Arc,
-        Mutex,
-        MutexGuard,
-        RwLock,
-        RwLockReadGuard,
-        RwLockWriteGuard,
-    },
+use std::sync::{
+    Arc,
+    Mutex,
+    MutexGuard,
+    RwLock,
+    RwLockReadGuard,
+    RwLockWriteGuard,
 };
 
 use crate::{

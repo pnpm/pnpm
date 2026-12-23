@@ -1,15 +1,17 @@
 use super::{
-    super::{
-        Config,
-        InstallError,
-        LayoutVersion,
-        NodeLinker,
-        Path,
-    },
+    super::InstallError,
     map_node_linker,
     normalized_pattern,
 };
-use pnpm_modules_yaml::NodeLinker as ModulesNodeLinker;
+use pnpm_config::{
+    Config,
+    NodeLinker,
+};
+use pnpm_modules_yaml::{
+    LayoutVersion,
+    NodeLinker as ModulesNodeLinker,
+};
+use std::path::Path;
 
 /// Refuses a mutation other than a plain install of every project on a
 /// drifted modules directory that only such an install may recreate: the drift

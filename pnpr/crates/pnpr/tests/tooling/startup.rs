@@ -1,8 +1,8 @@
-use super::{
+use pnpr::{
     Config,
-    TempDir,
-    check_config,
+    config_check::check_config,
 };
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn config_check_rejects_insecure_database_tokens() {

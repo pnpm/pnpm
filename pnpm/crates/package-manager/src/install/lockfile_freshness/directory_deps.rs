@@ -36,7 +36,6 @@ mod tests;
 
 use super::manifest::ImporterSatisfactionCheck;
 use crate::install::lockfile_freshness::FreshnessCheckError;
-use injected_manifest::is_deploy_file_url;
 use pnpm_catalogs_types::Catalogs;
 use pnpm_lockfile::StalenessReason;
 use spec::SpecDirs;

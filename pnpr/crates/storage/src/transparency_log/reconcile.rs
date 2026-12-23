@@ -8,7 +8,6 @@ mod tests;
 use super::{
     LOG_NAMESPACE,
     LogId,
-    Storage,
     StoredCheckpoint,
     TileReader,
     check_sequenced_at_least_head,
@@ -19,6 +18,7 @@ use super::{
     integrated_head,
     log_error,
 };
+use crate::Storage;
 use bundles::{
     check_authenticated_bound,
     check_bundle_bounds,

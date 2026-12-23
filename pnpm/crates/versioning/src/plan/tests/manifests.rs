@@ -1,13 +1,13 @@
 use super::{
-    Ledger,
     assemble,
     assemble_with_unpublished,
-    assert_eq,
     make_intent,
     make_project,
     on_lane,
     release,
 };
+use crate::ledger::Ledger;
+use pretty_assertions::assert_eq;
 
 #[test]
 fn a_first_release_on_a_lane_whose_manifest_is_already_an_unpublished_prerelease_is_verbatim() {

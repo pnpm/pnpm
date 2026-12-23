@@ -1,17 +1,23 @@
-use super::{
-    JsonValue,
+use super::PublishedTarballUrlMapper;
+use crate::{
+    lookup_context::{
+        RegistryArtifact,
+        RegistryArtifactHistory,
+    },
+    violation_codes::{
+        TARBALL_REVISION_MISMATCH_VIOLATION_CODE,
+        TARBALL_URL_MISMATCH_VIOLATION_CODE,
+    },
+};
+use pnpm_lockfile::{
     LockfileResolution,
-    PublishedTarballUrlMapper,
-    RegistryArtifact,
-    RegistryArtifactHistory,
-    ResolutionVerification,
-    TARBALL_REVISION_MISMATCH_VIOLATION_CODE,
-    TARBALL_URL_MISMATCH_VIOLATION_CODE,
     TarballRevision,
     has_complete_sha512_digest,
     is_revision_registry_tarball_url,
-    redact_url_for_display,
 };
+use pnpm_network::redact_url_for_display;
+use pnpm_resolving_resolver_base::ResolutionVerification;
+use serde_json::Value as JsonValue;
 
 pub(super) fn same_tarball_url(left: &str, right: &str) -> bool {
     canonical_tarball_url(left) == canonical_tarball_url(right)

@@ -1,20 +1,13 @@
 use super::{
-    AddMockedRegistry,
     BINDING_GYP_DELETION_HUNK,
-    CommandTempCwd,
     GYPFILE_FALSE_REMOVAL_PATCH,
-    GitRepoFixture,
     IS_POSITIVE_BINDING_GYP_PATCH,
     IS_POSITIVE_HOOKS_FILE_PATCH,
     IS_POSITIVE_POSTINSTALL_PATCH,
     MANIFEST_DELETION_PATCH,
     MARKER_PATCH,
-    Path,
-    Value,
-    append_workspace_yaml_key,
     assert_patch_apply_failure,
     assert_patch_install_scenario,
-    fs,
     is_positive_store_row,
     pacquet,
     patch_file_hash,
@@ -25,8 +18,21 @@ use super::{
     setup_configured_patch_with_yaml,
     snapshot_keys,
 };
+use crate::_utils::append_workspace_yaml_key;
 use assert_cmd::assert::OutputAssertExt;
-use pnpm_testing_utils_registry::fs::bump_mtime;
+use pnpm_testing_utils_registry::{
+    bin::{
+        AddMockedRegistry,
+        CommandTempCwd,
+    },
+    fs::bump_mtime,
+    git_repo::GitRepoFixture,
+};
+use serde_json::Value;
+use std::{
+    fs,
+    path::Path,
+};
 
 /// The map records the hash bare, so replacing the parenthesized form reaches
 /// only the segments and leaves `patchedDependencies` alone.

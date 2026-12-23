@@ -1,10 +1,5 @@
 use super::{
-    BTreeMap,
-    EnvLockfile,
     FixtureResolver,
-    PackageKey,
-    SpecifierAndResolution,
-    TempDir,
     clean_spec,
     harness,
     options,
@@ -13,8 +8,15 @@ use crate::{
     resolve_optional_subdeps,
     resolve_platforms::record_resolve_platforms,
 };
-use pnpm_lockfile::SnapshotEntry;
+use pnpm_lockfile::{
+    EnvLockfile,
+    PackageKey,
+    SnapshotEntry,
+    SpecifierAndResolution,
+};
 use pnpm_package_is_installable::SupportedPlatform;
+use std::collections::BTreeMap;
+use tempfile::TempDir;
 
 fn linux() -> Vec<SupportedPlatform> {
     vec!["linux-x64".parse().unwrap()]

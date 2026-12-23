@@ -34,7 +34,6 @@ use pretty_assertions::assert_eq;
 use rustc_hash::FxHashMap as HashMap;
 
 use crate::resolve_dependency_tree::{
-    ResolveDependencyTreeError,
     ResolveDependencyTreeOptions,
     resolve_dependency_tree,
 };

@@ -1,5 +1,4 @@
 use super::{
-    Arc,
     Config,
     EnvVar,
     EnvVarOs,
@@ -9,17 +8,22 @@ use super::{
     LinkProbe,
     LoadWorkspaceYamlError,
     MachineSettings,
-    Path,
-    PathBuf,
     TrustedSettings,
     WorkspaceSettings,
+    auth_sources::note_declared_registries,
     collect_explicit_settings,
     collect_explicit_trusted_settings,
     default_pnpm_home_dir,
     naming_cases::to_camel_case,
-    note_declared_registries,
     resolve_configured_state_dir,
     workspace_yaml::read_workspace_document,
+};
+use std::{
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
 };
 
 impl Config {

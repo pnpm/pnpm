@@ -1,13 +1,10 @@
 use super::{
     DirPolicy,
-    OpenDir,
-    Path,
-    PathBuf,
-    Result,
-    STORE_VERSION,
-    SystemTime,
     root_dir_policy,
 };
+use crate::Result;
+use pnpm_fs::OpenDir;
+use pnpm_store_dir::STORE_VERSION;
 use std::{
     cmp::Reverse,
     ffi::{
@@ -15,7 +12,12 @@ use std::{
         OsString,
     },
     io,
+    path::{
+        Path,
+        PathBuf,
+    },
     sync::Arc,
+    time::SystemTime,
     vec::IntoIter,
 };
 

@@ -15,8 +15,8 @@ use super::{
     MAX_OSV_NAME_BYTES,
     MAX_OSV_RECORD_BYTES,
     OsvIndex,
-    ingest_record_bytes,
     invalid_config,
+    records::ingest_record_bytes,
 };
 
 pub(super) fn load_from_zip(path: &Path) -> Result<OsvIndex, RegistryError> {

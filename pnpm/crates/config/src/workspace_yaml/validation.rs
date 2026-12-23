@@ -4,25 +4,29 @@ use jiff::{
 };
 
 use super::{
-    IgnoredAny,
-    IndexMap,
     LoadWorkspaceYamlError,
     NAMED_UNRECOGNIZED_SETTINGS,
-    Path,
     RemoteSideEffectsCacheSettings,
-    SCHEMA_DIRECTIVE_KEY,
-    SentinelPlaceholders,
     SideEffectsCacheSetting,
     TaskSettings,
     UnrecognizedSettings,
     WorkspaceKeyIssues,
     WorkspaceSettings,
-    deprecated_setting_advice,
-    is_camel_case,
-    is_known_setting_key,
-    is_refused_by_a_project_manifest,
     registries,
 };
+use crate::{
+    known_settings::{
+        SCHEMA_DIRECTIVE_KEY,
+        deprecated_setting_advice,
+        is_known_setting_key,
+    },
+    naming_cases::is_camel_case,
+    refused_keys::is_refused_by_a_project_manifest,
+};
+use indexmap::IndexMap;
+use pnpm_env_replace::SentinelPlaceholders;
+use serde::de::IgnoredAny;
+use std::path::Path;
 
 impl WorkspaceSettings {
     /// Validate every post-parse section (`noProxy`, `registries`, `tasks`, `pipelines`).

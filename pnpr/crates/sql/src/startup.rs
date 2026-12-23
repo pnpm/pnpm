@@ -1,5 +1,4 @@
 use super::{
-    Duration,
     RegistryError,
     Result,
 };
@@ -13,6 +12,7 @@ use std::{
         DerefMut,
     },
     sync::Arc,
+    time::Duration,
 };
 use tokio::sync::{
     Mutex,

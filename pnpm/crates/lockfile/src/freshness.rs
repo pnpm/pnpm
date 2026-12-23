@@ -28,24 +28,15 @@ pub use spec_diff::SpecDiff;
 
 use crate::{
     Lockfile,
-    ProjectSnapshot,
     RegistryContext,
-    ResolvedDependencyMap,
-    ResolvedDependencySpec,
 };
 use derive_more::{
     Display,
     Error,
 };
 use pnpm_catalogs_types::Catalogs;
-use pnpm_package_manifest::{
-    DependencyGroup,
-    PackageManifest,
-};
-use pnpm_resolving_parse_wanted_dependency::git_specifiers_are_equivalent;
 use std::collections::{
     BTreeMap,
-    BTreeSet,
     HashMap,
 };
 

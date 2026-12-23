@@ -1,9 +1,9 @@
 use super::{
     NPM_REGISTRY_RESOLVED_VIA,
     NpmResolver,
-    ResolvedRegistry,
     detect_min_release_age_violation,
     guarded_pick::RegistryPick,
+    registry_dependency::ResolvedRegistry,
     resolution_result::resolution_id,
     workspace_pick::{
         prefer_workspace_pick,

@@ -1,27 +1,16 @@
 use super::super::{
-    Arc,
-    Config,
-    ExoticSubdepsPolicy,
     InstallError,
-    Lockfile,
-    LogEvent,
-    LogLevel,
-    Path,
-    PnpmLog,
-    Reporter,
-    ResolutionVerifier,
-    Stage,
-    StageLog,
-    SystemTime,
+    errors::map_frozen_lockfile_error,
     frozen_tree_intact,
-    has_newly_allowed_ignored_builds,
     hoisted_linker_workspace_links_intact,
     hoisted_workspace_packages_present,
-    map_frozen_lockfile_error,
-    modules_consistent_with,
+    modules_state::{
+        has_newly_allowed_ignored_builds,
+        modules_consistent_with,
+        recorded_allow_builds_differ,
+        unapproved_recorded_ignored_builds,
+    },
     moved_tree_is_reusable,
-    recorded_allow_builds_differ,
-    unapproved_recorded_ignored_builds,
     update_workspace_state_or_warn,
     verify_lockfile_eagerly,
 };
@@ -34,7 +23,24 @@ use crate::install_state::{
         workspace_bins_digest,
     },
 };
+use pnpm_config::Config;
+use pnpm_lockfile::Lockfile;
+use pnpm_lockfile_verification::ExoticSubdepsPolicy;
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
+    PnpmLog,
+    Reporter,
+    Stage,
+    StageLog,
+};
+use pnpm_resolving_resolver_base::ResolutionVerifier;
 use pnpm_workspace::importer_id_from_root_dir;
+use std::{
+    path::Path,
+    sync::Arc,
+    time::SystemTime,
+};
 
 /// Whether any package in the lockfile resolves to a local directory.
 ///
@@ -347,7 +353,7 @@ pub(super) fn refresh_up_to_date_workspace<Reporter: self::Reporter>(
 }
 pub(super) async fn verify_up_to_date_lockfile<Reporter: self::Reporter + 'static>(
     wanted_lockfile: &Lockfile,
-    lockfile_verification_override: Option<super::super::LockfileVerificationOverride<'_>>,
+    lockfile_verification_override: Option<crate::LockfileVerificationOverride<'_>>,
     resolution_verifiers: &[Arc<dyn ResolutionVerifier>],
     policies: (ExoticSubdepsPolicy, pnpm_lockfile_verification::LocalResolutionPolicy),
     paths: (Option<pnpm_lockfile_verification::LockfileCacheSource<'_>>, &Path),

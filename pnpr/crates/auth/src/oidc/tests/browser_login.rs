@@ -1,15 +1,17 @@
 use super::{
-    HashMap,
-    LoginReturn,
-    OidcLogin,
-    OidcState,
-    Url,
+    super::{
+        LoginReturn,
+        OidcState,
+        rejected,
+    },
     config,
     groups,
     mock_provider,
-    rejected,
 };
 use jiff::Timestamp;
+use pnpr_config::oidc::OidcLogin;
+use std::collections::HashMap;
+use url::Url;
 
 #[tokio::test]
 async fn browser_login_binds_verified_subjects_through_scim() {
@@ -64,7 +66,7 @@ async fn browser_login_binds_verified_subjects_through_scim() {
                 &start.state,
                 &start.browser_secret,
                 "code",
-                |_| -> super::super::Result<String> {
+                |_| -> pnpr_error::Result<String> {
                     panic!("unverified claims must not reach SCIM binding")
                 }
             )
@@ -196,7 +198,7 @@ async fn scim_login_rejects_workload_subjects_before_directory_lookup() {
                 &start.state,
                 &start.browser_secret,
                 "code",
-                |_| -> super::super::Result<String> {
+                |_| -> pnpr_error::Result<String> {
                     panic!("workload subjects must not reach SCIM binding")
                 }
             )

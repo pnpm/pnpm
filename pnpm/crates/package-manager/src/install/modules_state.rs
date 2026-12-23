@@ -20,30 +20,36 @@ mod settings_diff;
 
 mod integrity;
 
-use super::{
-    BTreeMap,
+use super::InstallError;
+use crate::HoistedDependencies;
+use pnpm_cmd_shim::bin_dir_is_relocatable;
+use pnpm_config::{
     Config,
-    HoistedDependencies,
-    Host,
-    IncludedDependencies,
-    InstallError,
-    LayoutVersion,
-    Lockfile,
-    Modules,
-    ModulesNodeLinker,
     NodeLinker,
     PNPM_VERSION,
-    PackageManifest,
-    Path,
-    PathBuf,
+};
+use pnpm_lockfile::Lockfile;
+use pnpm_modules_yaml::{
+    Host,
+    IncludedDependencies,
+    LayoutVersion,
+    Modules,
+    NodeLinker as ModulesNodeLinker,
     write_modules_manifest,
 };
-use pnpm_cmd_shim::bin_dir_is_relocatable;
 use pnpm_package_manifest::{
     BINDING_GYP,
+    PackageManifest,
     manifest_opts_out_of_gyp_build,
 };
 use rayon::prelude::*;
+use std::{
+    collections::BTreeMap,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// Translate pacquet's [`Config::node_linker`] into the
 /// [`pnpm_modules_yaml::NodeLinker`] enum used on disk. The two

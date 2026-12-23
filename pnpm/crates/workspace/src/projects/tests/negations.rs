@@ -1,9 +1,9 @@
 use super::{
-    TempDir,
     find_project_names,
-    fs,
     make_project,
 };
+use std::fs;
+use tempfile::TempDir;
 
 #[test]
 fn subtree_exclusions_preserve_directory_only_exclusions_and_explicit_hidden_includes() {
@@ -58,7 +58,7 @@ fn subtree_exclusions_follow_symlink_spelling_without_excluding_other_paths_to_t
 #[cfg(unix)]
 #[test]
 fn subtree_exclusions_do_not_read_excluded_directories() {
-    use super::{
+    use super::super::{
         FindWorkspaceProjectsOpts,
         find_workspace_projects,
     };
@@ -96,7 +96,7 @@ fn subtree_exclusions_do_not_read_excluded_directories() {
                 ..Default::default()
             },
         )?;
-        Ok::<_, super::FindWorkspaceProjectsError>((root_glob.len(), prefixed_glob.len()))
+        Ok::<_, super::super::FindWorkspaceProjectsError>((root_glob.len(), prefixed_glob.len()))
     });
     fs::set_permissions(&generated, permissions).unwrap();
     fs::set_permissions(&pkg_generated, pkg_permissions).unwrap();

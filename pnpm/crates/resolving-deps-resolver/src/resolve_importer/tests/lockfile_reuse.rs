@@ -1,14 +1,14 @@
 use super::{
-    DependencyGroup,
-    HashMap,
-    Mutex,
     StubResolver,
-    assert_eq,
     default_opts,
     fake_manifest,
     fake_result,
-    resolve_importer,
 };
+use crate::resolve_importer;
+use pnpm_package_manifest::DependencyGroup;
+use pretty_assertions::assert_eq;
+use rustc_hash::FxHashMap as HashMap;
+use std::sync::Mutex;
 
 #[tokio::test]
 async fn reuses_preferred_version_instead_of_resolving_fresh() {

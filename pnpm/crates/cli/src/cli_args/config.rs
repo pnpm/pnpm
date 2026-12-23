@@ -23,12 +23,10 @@ use derive_more::{
     Display,
     Error,
 };
-use indexmap::IndexMap;
 use ini_values::collect_ini_values;
 use miette::Diagnostic;
 use pnpm_config::{
     Config,
-    DEFAULT_JSR_REGISTRY,
     GLOBAL_CONFIG_YAML_FILENAME,
     WORKSPACE_MANIFEST_FILENAME,
     YamlConfigTarget,
@@ -37,7 +35,6 @@ use pnpm_config::{
     naming_cases,
     property_path,
     property_path::Segment,
-    protected_settings,
     protected_settings::carries_global_credentials,
     refused_keys,
     validate_nested_setting,
@@ -48,10 +45,7 @@ use pnpm_workspace_manifest_writer::{
     update_private_manifest_field,
     update_workspace_setting,
 };
-use serde_json::{
-    Map,
-    Value,
-};
+use serde_json::Value;
 use std::path::{
     Path,
     PathBuf,

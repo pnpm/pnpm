@@ -25,9 +25,6 @@ mod tests;
 use super::{
     AppState,
     MAX_LOGIN_BODY_BYTES,
-    RegistryError,
-    Response,
-    StatusCode,
     authentication::carries_bearer_secret,
     parse_json_body,
 };
@@ -45,10 +42,14 @@ use axum::{
         State,
     },
     http::{
+        StatusCode,
         header,
         request::Parts,
     },
-    response::IntoResponse,
+    response::{
+        IntoResponse,
+        Response,
+    },
     routing::get,
 };
 use directory::{
@@ -58,6 +59,7 @@ use directory::{
     patch_user as patch_stored,
     replace_user as replace_stored,
 };
+use pnpr_error::RegistryError;
 use resources::{
     list_response,
     parse_filter,

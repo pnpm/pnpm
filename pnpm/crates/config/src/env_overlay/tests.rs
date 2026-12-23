@@ -1,6 +1,4 @@
-use super::{
-    TrustedSettings,
-    WorkspaceSettings,
+use super::parse::{
     parse_json_or_string,
     parse_tri_array,
 };
@@ -13,7 +11,9 @@ use crate::{
     SaveWorkspaceProtocol,
     TrustPolicy,
     VirtualStoreType,
+    WorkspaceSettings,
     api::EnvVar,
+    workspace_yaml::TrustedSettings,
 };
 use pnpm_store_dir::StoreIndexFormat;
 use pretty_assertions::assert_eq;
@@ -549,7 +549,10 @@ fn every_setting_is_read_from_the_environment() {
             .insert(crate::naming_cases::to_camel_case(&suffix.to_lowercase()));
         None
     };
-    TrustedSettings::from_reader(&super::StringReader { read: &record, read_allow_empty: &record });
+    TrustedSettings::from_reader(&super::string_reader::StringReader {
+        read: &record,
+        read_allow_empty: &record,
+    });
     let requested = requested.into_inner();
 
     let Ok(serde_json::Value::Object(settings)) =

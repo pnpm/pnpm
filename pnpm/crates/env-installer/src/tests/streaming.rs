@@ -1,19 +1,23 @@
 use super::{
-    BTreeMap,
-    ConfigDependency,
-    EnvLockfile,
-    HashMap,
-    LockfileResolution,
-    PackageKey,
-    SilentReporter,
-    TempDir,
     build_resolver,
     harness,
     integrity_of,
     options,
-    resolve_and_install_config_deps,
     tarball_url_of,
 };
+use crate::resolve_and_install_config_deps;
+use pnpm_lockfile::{
+    EnvLockfile,
+    LockfileResolution,
+    PackageKey,
+};
+use pnpm_reporter::SilentReporter;
+use pnpm_workspace_state::ConfigDependency;
+use std::collections::{
+    BTreeMap,
+    HashMap,
+};
+use tempfile::TempDir;
 
 /// Reaching the registry under a different host spelling than the one it
 /// advertises its tarballs on stands in for GitLab's npm registry, which

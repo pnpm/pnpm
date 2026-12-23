@@ -6410,6 +6410,7 @@ dependencies = [
  "pnpm-reporter",
  "pnpm-tarball",
  "pnpm-text-sanitize",
+ "same-file",
  "serde",
  "serde_json",
  "ssri",

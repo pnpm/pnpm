@@ -1,14 +1,16 @@
 use super::{
     CWD,
-    Colors,
-    ReporterState,
     emitted_lines,
     lifecycle_line,
     lifecycle_script,
     render,
     state,
 };
-use pnpm_default_reporter::format::visible_width;
+use pnpm_default_reporter::{
+    colors::Colors,
+    format::visible_width,
+    state::ReporterState,
+};
 
 const RED: &str = "\u{1b}[31m";
 const RESET: &str = "\u{1b}[39m";

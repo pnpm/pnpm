@@ -1,18 +1,24 @@
-use super::{
-    BTreeMap,
-    Context,
-    FsWalkFiles,
-    HashSet,
-    IntoDiagnostic,
-    PackageBinSource,
-    PathBuf,
-};
 use derive_more::{
     Display,
     Error,
 };
-use miette::Diagnostic;
-use pnpm_cmd_shim::choose_bins;
+use miette::{
+    Context,
+    Diagnostic,
+    IntoDiagnostic,
+};
+use pnpm_cmd_shim::{
+    FsWalkFiles,
+    PackageBinSource,
+    choose_bins,
+};
+use std::{
+    collections::{
+        BTreeMap,
+        HashSet,
+    },
+    path::PathBuf,
+};
 
 #[derive(Debug, Display, Error, Diagnostic)]
 #[display("Global bin targets disappeared during activation: {}", bin_names.join(", "))]

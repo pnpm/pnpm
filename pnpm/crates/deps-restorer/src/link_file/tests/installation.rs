@@ -7,7 +7,6 @@ use super::{
 use super::{
     super::{
         AUTO_FIRST_TIER,
-        Host,
         LINK_STATE_CLONE,
         LINK_STATE_HARDLINK,
         LinkFileError,
@@ -22,6 +21,7 @@ use super::{
     write_source,
 };
 use pnpm_config::PackageImportMethod;
+use pnpm_fs::Host;
 #[cfg(unix)]
 use pnpm_reporter::PackageImportMethod as WireImportMethod;
 use pnpm_reporter::SilentReporter;

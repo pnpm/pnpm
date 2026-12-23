@@ -198,7 +198,7 @@ async fn a_renamed_account_keeps_its_tokens_and_a_reused_name_cannot_reactivate_
     assert_eq!(auth.tokens.lookup(&token).await.unwrap(), None);
     assert!(
         auth.tokens
-            .find_by_key(&crate::sha256_hex(token.as_bytes()))
+            .find_by_key(&crate::token_store::sha256_hex(token.as_bytes()))
             .await
             .unwrap()
             .is_none(),
@@ -233,7 +233,7 @@ async fn a_renamed_account_keeps_its_tokens_and_a_reused_name_cannot_reactivate_
     assert_eq!(auth.tokens.lookup(&dormant).await.unwrap(), None);
     assert_eq!(
         auth.tokens
-            .find_by_key(&crate::sha256_hex(dormant.as_bytes()))
+            .find_by_key(&crate::token_store::sha256_hex(dormant.as_bytes()))
             .await
             .unwrap()
             .unwrap()

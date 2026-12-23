@@ -1,13 +1,17 @@
 use super::{
     ApplySharedSideEffectsOptions,
     BaseCasPaths,
-    RemoteCacheSetup,
     dependency_package,
-    insert_side_effects_map,
-    package_version,
-    patch_hash,
-    stored_remote_side_effects_are_verified,
-    stored_remote_side_effects_blobs_are_valid,
+    persisted::{
+        insert_side_effects_map,
+        stored_remote_side_effects_are_verified,
+        stored_remote_side_effects_blobs_are_valid,
+    },
+    platform::{
+        package_version,
+        patch_hash,
+    },
+    remote::RemoteCacheSetup,
 };
 use crate::{
     AllowBuildPolicy,

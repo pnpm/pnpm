@@ -1,26 +1,12 @@
-use std::fmt::Write as _;
-
-use sha2::{
-    Digest,
-    Sha256,
-};
-
 use super::{
     Advisory,
     BulkAdvisory,
-    Cow,
-    Deserialize,
-    HashMap,
-    HashSet,
     MAX_ADVISORY_ID_BYTES,
     MAX_EVENTS_PER_RANGE,
     MAX_EXPLICIT_RANGE_BYTES,
     MAX_RANGES_PER_AFFECTED,
     MAX_VERSIONS_PER_AFFECTED,
-    Range,
-    RegistryError,
     SemverRange,
-    Version,
     invalid_config,
     ranges::{
         OsvRange,
@@ -32,6 +18,24 @@ use super::{
         OsvSeverity,
         SeverityLevel,
     },
+};
+use node_semver::{
+    Range,
+    Version,
+};
+use pnpr_error::RegistryError;
+use serde::Deserialize;
+use sha2::{
+    Digest,
+    Sha256,
+};
+use std::{
+    borrow::Cow,
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    fmt::Write as _,
 };
 
 #[derive(Deserialize)]

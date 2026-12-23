@@ -59,7 +59,7 @@ async fn assert_cltest_lookalikes_rejected(users: &dyn crate::UserBackend) {
     let (_, cltest_id) = users.add_or_login("cltest", "password").await.unwrap();
     let err = users.provision_user("cltest").await.unwrap_err();
     assert_eq!(err.status_code(), axum::http::StatusCode::CONFLICT);
-    assert!(matches!(err, crate::RegistryError::AdminConflict { .. }));
+    assert!(matches!(err, pnpr_error::RegistryError::AdminConflict { .. }));
 
     for lookalike in
         ["CLTEST", "Cltest", "cLtest", "clTest", "cltést", "clte\u{0301}st", "clŧest", "c1test"]
@@ -92,7 +92,7 @@ async fn assert_cltest_lookalikes_rejected(users: &dyn crate::UserBackend) {
     assert_eq!(err.status_code(), axum::http::StatusCode::BAD_REQUEST);
     let err = users.rename_user(&other_id, "cltest").await.unwrap_err();
     assert_eq!(err.status_code(), axum::http::StatusCode::CONFLICT);
-    assert!(matches!(err, crate::RegistryError::AdminConflict { .. }));
+    assert!(matches!(err, pnpr_error::RegistryError::AdminConflict { .. }));
 
     users.rename_user(&cltest_id, "Cltest").await.unwrap();
     assert_eq!(users.account_id("cltest").await.unwrap(), None);

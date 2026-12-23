@@ -34,14 +34,6 @@ pub(super) use cache_keys::{
 };
 
 mod reachable_nodes;
-use reachable_nodes::{
-    collect_newly_visited,
-    fold_version,
-    fold_visited_versions,
-    merge_synced_child_spec,
-    walk_reachable_children,
-    walk_reachable_nodes,
-};
 
 mod peer_scope;
 mod version_snapshot;
@@ -57,17 +49,10 @@ mod cache_keys;
 
 mod update_scopes;
 
-use jiff::Timestamp;
 use pnpm_hooks::PnpmfileHooks;
 use pnpm_lockfile::{
     PkgName,
-    PkgNameVerPeer,
     RegistryContext,
-};
-use pnpm_resolving_resolver_base::{
-    PkgResolutionId,
-    ResolveOptions,
-    WorkspacePackages,
 };
 use rustc_hash::{
     FxHashMap as HashMap,
@@ -75,15 +60,9 @@ use rustc_hash::{
 };
 use std::{
     collections::BTreeMap,
-    hash::{
-        Hash,
-        Hasher,
-    },
-    path::PathBuf,
     sync::{
         Arc,
         Mutex,
-        MutexGuard,
         OnceLock,
         RwLock,
     },
@@ -91,16 +70,9 @@ use std::{
 
 use crate::{
     node_id::NodeId,
-    parent_pkg_aliases::ParentPkgAliases,
-    resolve_peers::MissingNames,
     resolved_tree::{
-        AncestorPkgIds,
         DependenciesTreeNode,
-        DirectDep,
-        PeerDep,
         ResolvedPackage,
-        ResolvedTree,
-        TreeChildren,
     },
 };
 
@@ -529,7 +501,7 @@ struct SyncLog {
     peer_dep_names: Vec<String>,
 }
 
-/// How much of a [`SyncLog`] a [`ResolvedTree`] view has already
+/// How much of a [`SyncLog`] a [`ResolvedTree`](crate::resolved_tree::ResolvedTree) view has already
 /// absorbed. [`WorkspaceTreeCtx::rebuild_discovery_tree`] sets it for a
 /// view built from scratch.
 #[derive(Debug, Default, Clone, Copy)]

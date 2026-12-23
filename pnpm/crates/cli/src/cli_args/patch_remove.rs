@@ -1,12 +1,12 @@
 #[cfg(target_family = "wasm")]
 use crate::dialoguer_wasm::MultiSelect;
 use crate::{
-    State,
     cli_args::patch_state::{
         StateFileError,
         clean_patch_state_and_edit_dirs,
         read_all_edit_dir_states,
     },
+    state::State,
 };
 use clap::Args;
 use derive_more::{

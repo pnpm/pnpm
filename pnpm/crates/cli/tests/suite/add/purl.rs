@@ -1,13 +1,7 @@
 use super::{
-    Command,
-    CommandExtra,
-    CommandTempCwd,
-    TempDir,
-    assert_eq,
     cache_foo_index_versions,
     cargo_add_project,
     exec_pnpm_in_temp_cwd,
-    get_filenames_in_folder,
     prod_spec,
 };
 use crate::_utils::flatten_report;
@@ -15,6 +9,14 @@ use assert_cmd::{
     assert::OutputAssertExt,
     cargo::CommandCargoExt,
 };
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::{
+    bin::CommandTempCwd,
+    fs::get_filenames_in_folder,
+};
+use pretty_assertions::assert_eq;
+use std::process::Command;
+use tempfile::TempDir;
 
 #[test]
 fn add_npm_purl_saves_the_scoped_package_it_names() {

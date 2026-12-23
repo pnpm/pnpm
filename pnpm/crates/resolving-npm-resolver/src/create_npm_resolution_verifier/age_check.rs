@@ -1,33 +1,54 @@
 use super::{
-    Arc,
-    MINIMUM_RELEASE_AGE_VIOLATION_CODE,
     NpmResolutionVerifier,
-    OnceCell,
-    PkgName,
-    ResolutionVerification,
-    SkippedTimeCheck,
-    Timestamp,
-    package_key,
-    parse_packument_timestamp,
-    to_registry_url,
     uncheckable,
-    version_key,
-    warn_missing_time_once,
 };
+use crate::{
+    lookup_context::{
+        package_key,
+        version_key,
+    },
+    pick_package::{
+        SkippedTimeCheck,
+        UndatedSubject,
+        warn_missing_time_once,
+    },
+    registry_url::to_registry_url,
+    violation_codes::MINIMUM_RELEASE_AGE_VIOLATION_CODE,
+};
+use jiff::Timestamp;
+use pnpm_lockfile::PkgName;
+use pnpm_resolving_resolver_base::{
+    ResolutionVerification,
+    parse_packument_timestamp,
+};
+use std::sync::Arc;
+use tokio::sync::OnceCell;
 
 impl NpmResolutionVerifier {
-    /// Tolerate an absent time map only when configured. An absent version in
-    /// a complete map is an unpublished pin and must still fail closed.
+    /// Tolerate a version the registry does not date only when configured.
+    /// A pin the packument does not list is not published and must still
+    /// fail closed.
     pub(super) async fn missing_publish_time_verdict(
         &self,
         registry: &str,
         name: &PkgName,
+        version: &str,
     ) -> Option<ResolutionVerification> {
         if self.metadata.ignore_missing_time_field
-                // Already awaited by the lookup above, so this is a cache hit.
-                && matches!(self.fetch_full_meta_time(registry, name).await, Ok(None))
+            // Already awaited by the lookup above, so this is a cache hit.
+            && let Ok(full) = self.fetch_full_meta_time(registry, name).await
+            && full.undated_versions.contains(version)
         {
-            warn_missing_time_once(&name.to_string(), SkippedTimeCheck::MinimumReleaseAge);
+            let pkg_name = name.to_string();
+            let subject = UndatedSubject {
+                pkg_name: &pkg_name,
+                version: full.time.is_some().then_some(version),
+            };
+            warn_missing_time_once(
+                subject,
+                SkippedTimeCheck::MinimumReleaseAge,
+                self.metadata.http_client.warning_handler(),
+            );
             return None;
         }
         Some(ResolutionVerification::Err {
@@ -69,7 +90,7 @@ impl NpmResolutionVerifier {
             Err(message) => return Some(ResolutionVerification::FetchFailed { message }),
         };
         let Some(published) = published else {
-            return self.missing_publish_time_verdict(registry, name).await;
+            return self.missing_publish_time_verdict(registry, name, version).await;
         };
         let Some(parsed) = parse_packument_timestamp(&published) else {
             return Some(ResolutionVerification::Err {
@@ -237,7 +258,10 @@ impl NpmResolutionVerifier {
             return Ok(Some(value));
         }
         let full_meta_time = self.fetch_full_meta_time(registry, name).await?;
-        Ok(full_meta_time.and_then(|map| map.get(version).cloned()))
+        Ok(full_meta_time.time
+            .as_ref()
+            .and_then(|time| time.get(version))
+            .cloned())
     }
 
     /// Returns the package's `modified` timestamp *iff* it proves the

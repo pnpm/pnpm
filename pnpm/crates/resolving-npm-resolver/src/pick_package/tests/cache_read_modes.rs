@@ -1,37 +1,47 @@
 use super::{
+    super::{
+        InMemoryPackageMetaCache,
+        PackumentSource,
+        PickPackageContext,
+        PickPackageError,
+        mirror_persistence::metadata_cache_key,
+        persist_meta_to_mirror,
+        pick_package,
+        shared_packument_fetch_locker,
+    },
     ABBREVIATED_BODY,
-    ABBREVIATED_META_DIR,
-    Arc,
-    AuthHeaders,
-    EXISTING_VERSION_SELECTOR_WEIGHT,
-    FULL_FILTERED_META_DIR,
-    FULL_META_DIR,
-    InMemoryPackageMetaCache,
-    MetadataCacheScope,
     PACKAGE_BODY,
-    PackumentSource,
-    PickPackageContext,
-    PickPackageError,
-    RetryOpts,
     STALE_PACKAGE_BODY,
-    TempDir,
+    default_opts,
+    range_spec,
+    version_spec,
+};
+use crate::{
+    mirror::{
+        ABBREVIATED_META_DIR,
+        FULL_FILTERED_META_DIR,
+        FULL_META_DIR,
+        get_legacy_pkg_mirror_paths,
+        get_pkg_mirror_path,
+    },
+    pick_package::metadata_cache::PackageMetaCache,
+};
+use pnpm_network::{
+    AuthHeaders,
+    MetadataCacheScope,
+    RetryOpts,
     ThrottledClient,
+};
+use pnpm_resolving_resolver_base::{
+    EXISTING_VERSION_SELECTOR_WEIGHT,
     VersionSelectorEntry,
     VersionSelectorType,
     VersionSelectorWithWeight,
     VersionSelectors,
-    assert_eq,
-    default_opts,
-    get_legacy_pkg_mirror_paths,
-    get_pkg_mirror_path,
-    metadata_cache_key,
-    persist_meta_to_mirror,
-    pick_package,
-    range_spec,
-    shared_packument_fetch_locker,
-    version_spec,
 };
-use crate::pick_package::metadata_cache::PackageMetaCache;
+use pretty_assertions::assert_eq;
+use std::sync::Arc;
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn filtered_full_metadata_reads_pnpm_jsonl_mirror_for_lowest_pick() {

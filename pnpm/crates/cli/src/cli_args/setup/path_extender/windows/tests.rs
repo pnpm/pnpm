@@ -4,10 +4,12 @@
 //! Windows host and are exercised by `pnpm setup` end to end there.
 
 use super::{
-    AddDirToEnvPathOpts,
-    AddingPosition,
+    super::{
+        AddDirToEnvPathOpts,
+        AddingPosition,
+        PathExtenderError,
+    },
     EnvVariableChange,
-    PathExtenderError,
     add_dir_to_windows_env_path_inner,
     first_number,
     get_env_value_from_registry,

@@ -1,33 +1,47 @@
 use super::{
-    AtomicU8,
-    BTreeMap,
+    StartedGate,
+    force_symlink,
+    full_pkg_id,
+    materialize,
+    prune_unexpected_siblings,
+    symlink_points_to,
+};
+use crate::{
     ConfigDepError,
-    ConfigDepsInstallOptions,
-    EnvLockfile,
-    Integrity,
-    LockfileResolution,
-    LogEvent,
-    LogLevel,
     NormalizedConfigDep,
     NormalizedSubdep,
+    options::ConfigDepsInstallOptions,
+};
+use pnpm_graph_hasher::{
+    calc_leaf_global_virtual_store_path,
+    join_global_virtual_store_path,
+};
+use pnpm_lockfile::{
+    EnvLockfile,
+    LockfileResolution,
+    TarballUrlOptions,
+    npm_tarball_url,
+};
+use pnpm_package_is_installable::{
     PackageInstallabilityManifest,
-    Path,
-    PathBuf,
+    check_package,
+};
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
     Reporter,
     SkippedOptionalDependencyLog,
     SkippedOptionalPackage,
     SkippedOptionalReason,
-    StartedGate,
-    TarballUrlOptions,
-    calc_leaf_global_virtual_store_path,
-    check_package,
-    force_symlink,
-    full_pkg_id,
-    join_global_virtual_store_path,
-    materialize,
-    npm_tarball_url,
-    prune_unexpected_siblings,
-    symlink_points_to,
+};
+use ssri::Integrity;
+use std::{
+    collections::BTreeMap,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::atomic::AtomicU8,
 };
 
 #[expect(

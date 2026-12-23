@@ -9,8 +9,6 @@ use scripts::{
     build_cleanup_command,
     create_install_script,
     may_create_lockfile,
-    remove_dir_all_with_retry,
-    sync_bench_repo,
     wipe_bench_dir,
 };
 
@@ -37,34 +35,11 @@ mod revision_mock;
 mod server_config;
 use server_config::{
     PnprResolverServer,
-    PnprServer,
-    PnprServerPaths,
     RevisionMockRegistry,
-    append_pnpr_auth_to_npmrc,
-    cold_revision_mock_command,
-    distinct_public_route_registries,
-    mint_pnpr_token,
-    pnpr_cache_dir,
-    serves_npm_under_base_path,
-    wait_for_pnpr_ready,
-    write_pnpr_benchmark_config,
 };
 
 mod measurements;
-use measurements::{
-    BenchmarkCommand,
-    BenchmarkDiagnostics,
-    BenchmarkTargetDiagnostics,
-    collect_pnpr_direct_ratios,
-    non_trivial_cold_batch,
-    read_benchmark_diagnostics,
-    read_benchmark_report,
-    read_phase_events,
-    render_diagnostics_markdown,
-    requires_fresh_pnpr_cold_batch_metrics,
-    summarize_phase_events,
-    write_benchmark_report,
-};
+use measurements::write_benchmark_report;
 
 mod diagnostics;
 

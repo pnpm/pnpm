@@ -1,5 +1,5 @@
 use super::{
-    UpdateError,
+    super::UpdateError,
     workspace_link_targets,
 };
 use crate::update::selectors::parse_update_param;

@@ -24,20 +24,12 @@ use tempfile::TempDir;
 use super::{
     FetchFullMetadataCachedOptions,
     fetch_full_metadata_cached,
-    fetch_full_metadata_projected,
 };
-use crate::{
-    FetchMetadataError,
-    mirror::{
-        ABBREVIATED_META_DIR,
-        FULL_FILTERED_META_DIR,
-        FULL_META_DIR,
-        get_legacy_pkg_mirror_paths,
-        get_pkg_mirror_path,
-        load_meta,
-        load_meta_headers,
-        save_meta_indexed,
-    },
+use crate::mirror::{
+    get_pkg_mirror_path,
+    load_meta,
+    load_meta_headers,
+    save_meta_indexed,
 };
 
 const PACKAGE_BODY: &str = r#"{

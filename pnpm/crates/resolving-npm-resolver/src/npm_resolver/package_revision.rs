@@ -1,19 +1,25 @@
-use super::{
-    Cow,
-    Integrity,
-    InvalidRevisionSpecifierError,
-    InvalidTarballRevisionMetadataError,
-    MalformedRevisionHistoryError,
-    NoMatchingRevisionError,
-    PackageVersion,
-    RegistryPackageSpec,
-    RegistryRevisionSelector,
-    ResolveError,
+use crate::{
+    errors::{
+        InvalidRevisionSpecifierError,
+        InvalidTarballRevisionMetadataError,
+        MalformedRevisionHistoryError,
+        NoMatchingRevisionError,
+    },
+    pick_package_from_meta::{
+        RegistryPackageSpec,
+        RegistryRevisionSelector,
+    },
+};
+use pnpm_lockfile::{
     TarballRevision,
     has_complete_sha512_digest,
     is_on_revision_tarball_route,
     is_revision_registry_tarball_url,
 };
+use pnpm_registry::PackageVersion;
+use pnpm_resolving_resolver_base::ResolveError;
+use ssri::Integrity;
+use std::borrow::Cow;
 
 /// The tarball's revision, when the registry serves one: it must pair
 /// with a `<registry>/<name>@<version>+r<revision>` URL and complete sha512

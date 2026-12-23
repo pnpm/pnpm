@@ -1,9 +1,11 @@
 use super::{
     CustomFetchOutcome,
-    NativeFetcherResult,
-    Verified,
     callbacks,
-    callbacks::WalkedDirectory,
+    callbacks::{
+        NativeFetcherResult,
+        Verified,
+        WalkedDirectory,
+    },
     failure,
 };
 use crate::InstallPackageBySnapshotError;

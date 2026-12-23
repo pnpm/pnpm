@@ -1,35 +1,32 @@
 use super::{
-    Arc,
-    Config,
-    ConvertCtx,
-    DirectSpecs,
-    HashMap,
-    Lockfile,
-    Path,
-    PathBuf,
-    PreferredVersions,
-    Reporter,
-    ResolveBases,
     SelectedProject,
-    State,
-    convert_package_key,
-    convert_resolved_dependency_spec,
-    convert_snapshot,
-    create_file_url_key,
-    get_preferred_versions_from_lockfile_and_manifests,
-    importer_id_from_root_dir,
-    lexical_normalize,
     lockfile::{
+        ConvertCtx,
         convert_deploy_packages,
         importer_package_dirs,
     },
-    project_snapshot_to_snapshot_entry,
-    same_path,
+    path_compare::same_path,
+    resolution::{
+        ResolveBases,
+        convert_package_key,
+        convert_resolved_dependency_spec,
+        convert_snapshot,
+        create_file_url_key,
+        project_snapshot_to_snapshot_entry,
+    },
     warn,
 };
+use crate::state::State;
+use pnpm_config::Config;
+use pnpm_fs::lexical_normalize;
 use pnpm_lockfile::{
     ImporterDepVersion,
+    Lockfile,
     SnapshotDepRef,
+};
+use pnpm_lockfile_preferred_versions::{
+    DirectSpecs,
+    get_preferred_versions_from_lockfile_and_manifests,
 };
 use pnpm_lockfile_verification::{
     VerifyLockfileResolutionsOptions,
@@ -38,6 +35,17 @@ use pnpm_lockfile_verification::{
 use pnpm_package_manager::{
     build_resolution_verifiers,
     config_exotic_subdeps_policy,
+};
+use pnpm_reporter::Reporter;
+use pnpm_resolving_resolver_base::PreferredVersions;
+use pnpm_workspace::importer_id_from_root_dir;
+use std::{
+    collections::HashMap,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
 };
 
 /// The source workspace lockfile whose pins a legacy deploy prefers.
@@ -259,9 +267,9 @@ impl LegacyDeploySource {
 }
 
 fn rebase_snapshot(
-    snapshot: &super::SnapshotEntry,
+    snapshot: &pnpm_lockfile::SnapshotEntry,
     ctx: &ConvertCtx<'_>,
-) -> miette::Result<super::SnapshotEntry> {
+) -> miette::Result<pnpm_lockfile::SnapshotEntry> {
     let mut converted = convert_snapshot(snapshot, ctx, ctx.lockfile_dir)?;
     for (source, target) in [
         (&snapshot.dependencies, &mut converted.dependencies),
@@ -286,11 +294,11 @@ fn rebase_snapshot(
 }
 
 fn rebase_importer(
-    snapshot: &super::ProjectSnapshot,
+    snapshot: &pnpm_lockfile::ProjectSnapshot,
     ctx: &ConvertCtx<'_>,
     root: &Path,
-    packages: Option<&HashMap<super::PackageKey, super::PackageMetadata>>,
-) -> miette::Result<super::ProjectSnapshot> {
+    packages: Option<&HashMap<pnpm_lockfile::PackageKey, pnpm_lockfile::PackageMetadata>>,
+) -> miette::Result<pnpm_lockfile::ProjectSnapshot> {
     let bases = ResolveBases { file_base: ctx.lockfile_dir, link_base: root };
     let mut snapshot = snapshot.clone();
     for dependencies in [
@@ -309,10 +317,12 @@ fn rebase_importer(
 }
 
 fn relative_file_key(
-    key: &super::PkgNameVerPeer,
+    key: &pnpm_lockfile::PkgNameVerPeer,
     ctx: &ConvertCtx<'_>,
-) -> miette::Result<super::PkgNameVerPeer> {
-    let super::VersionPart::File(path) = key.suffix.version() else { return Ok(key.clone()) };
+) -> miette::Result<pnpm_lockfile::PkgNameVerPeer> {
+    let pnpm_lockfile::VersionPart::File(path) = key.suffix.version() else {
+        return Ok(key.clone());
+    };
     if !path.starts_with("//") {
         return Ok(key.clone());
     }
@@ -323,7 +333,7 @@ fn relative_file_key(
     format!(
         "{}@file:{}{}",
         key.name,
-        super::relative_path(ctx.deploy_dir, &path),
+        super::target::relative_path(ctx.deploy_dir, &path),
         key.suffix.peer(),
     )
     .parse()
@@ -331,10 +341,10 @@ fn relative_file_key(
 }
 
 fn workspace_snapshot(
-    importer: &super::ProjectSnapshot,
+    importer: &pnpm_lockfile::ProjectSnapshot,
     ctx: &ConvertCtx<'_>,
     root: &Path,
-) -> miette::Result<super::SnapshotEntry> {
+) -> miette::Result<pnpm_lockfile::SnapshotEntry> {
     let bases = ResolveBases { file_base: ctx.lockfile_dir, link_base: root };
     let mut snapshot = project_snapshot_to_snapshot_entry(importer, ctx, &bases)?;
     for (source, target) in [
@@ -358,7 +368,7 @@ fn workspace_snapshot(
 }
 
 fn rebase_snapshot_keys(
-    snapshot: &mut super::SnapshotEntry,
+    snapshot: &mut pnpm_lockfile::SnapshotEntry,
     ctx: &ConvertCtx<'_>,
 ) -> miette::Result<()> {
     for reference in [&mut snapshot.dependencies, &mut snapshot.optional_dependencies]
@@ -377,11 +387,11 @@ fn rebase_snapshot_keys(
 mod tests;
 
 fn rebase_importer_version(
-    name: &super::PkgName,
-    spec: &super::ResolvedDependencySpec,
+    name: &pnpm_lockfile::PkgName,
+    spec: &pnpm_lockfile::ResolvedDependencySpec,
     ctx: &ConvertCtx<'_>,
     bases: &ResolveBases<'_>,
-    packages: Option<&HashMap<super::PackageKey, super::PackageMetadata>>,
+    packages: Option<&HashMap<pnpm_lockfile::PackageKey, pnpm_lockfile::PackageMetadata>>,
 ) -> miette::Result<ImporterDepVersion> {
     let mut converted = convert_resolved_dependency_spec(name, spec, ctx, bases)?.version;
     if let ImporterDepVersion::Alias(key) = &mut converted {

@@ -14,7 +14,7 @@ use std::{
 };
 
 use super::super::{
-    ResolveDependencyTreeError,
+    super::ResolveDependencyTreeError,
     failed_edge::is_droppable_resolve_error,
 };
 

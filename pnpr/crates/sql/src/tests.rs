@@ -1,11 +1,11 @@
+use super::SqlBackendSettings;
 #[cfg(feature = "backend-mysql")]
 use super::mysql_pool;
 #[cfg(feature = "backend-postgres")]
 use super::postgres_pool;
-use super::{
-    Arc,
-    Duration,
-    SqlBackendSettings,
+use std::{
+    sync::Arc,
+    time::Duration,
 };
 
 fn settings(url: &str) -> SqlBackendSettings {

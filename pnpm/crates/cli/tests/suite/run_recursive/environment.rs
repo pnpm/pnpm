@@ -2,13 +2,7 @@
 use super::process_group_probe;
 use super::{
     CONCURRENCY_PROBE_COMMAND,
-    CommandExtra,
-    CommandTempCwd,
-    fs,
-    json,
-    wait_for_marker_script,
     write_concurrency_probe,
-    write_marker_script,
     write_node_bin,
     write_workspace,
 };
@@ -17,7 +11,15 @@ use crate::_utils::{
     terminal::Terminal,
     wait_for_child,
 };
+use crate::_utils::{
+    wait_for_marker_script,
+    write_marker_script,
+};
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use serde_json::json;
+use std::fs;
 
 /// A per-task `concurrency: 1` serializes the scripts just as firmly as a
 /// dependency chain does, so at a terminal they must stay in pacquet's

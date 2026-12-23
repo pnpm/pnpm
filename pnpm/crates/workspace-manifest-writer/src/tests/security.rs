@@ -5,11 +5,11 @@ use super::{
 };
 
 #[cfg(unix)]
-use super::{
-    TempDir,
-    WORKSPACE_MANIFEST_FILENAME,
-    fs,
-};
+use crate::WORKSPACE_MANIFEST_FILENAME;
+#[cfg(unix)]
+use std::fs;
+#[cfg(unix)]
+use tempfile::TempDir;
 
 #[cfg(unix)]
 #[test]

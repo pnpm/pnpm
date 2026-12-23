@@ -9,8 +9,10 @@ use pnpm_resolving_resolver_base::{
 };
 
 use super::{
-    super::test_support::manifest_result,
-    DependencySpec,
+    super::{
+        DependencySpec,
+        test_support::manifest_result,
+    },
     extract_children,
     extract_peer_dependencies,
 };

@@ -4,25 +4,31 @@ pub use removal::{
 };
 
 use super::{
-    Command,
-    FsCreateDirAll,
-    FsEnsureExecutableBits,
-    FsReadDir,
-    FsReadFile,
-    FsReadHead,
-    FsReadToString,
-    FsSetExecutable,
-    FsWalkFiles,
-    FsWrite,
     LinkBinsError,
     LinkBinsOptions,
     PackageBinSource,
     ShimTargetCache,
     collect_packages_in_modules_dir,
+    conflicts::pick_winner,
     discovery::read_package,
-    get_bins_from_package_manifest,
     link_chosen_bins,
-    pick_winner,
+};
+use crate::{
+    bin_resolver::{
+        Command,
+        get_bins_from_package_manifest,
+    },
+    capabilities::{
+        FsCreateDirAll,
+        FsEnsureExecutableBits,
+        FsReadDir,
+        FsReadFile,
+        FsReadHead,
+        FsReadToString,
+        FsSetExecutable,
+        FsWalkFiles,
+        FsWrite,
+    },
 };
 use std::{
     collections::{

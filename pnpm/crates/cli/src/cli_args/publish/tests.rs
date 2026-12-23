@@ -237,7 +237,7 @@ async fn pack_for_publish_writes_a_tarball_and_returns_the_manifest() {
             &Config::default(),
             dest.path(),
             &[],
-            super::PublishScope::Single { summary: None, bumped: None },
+            super::scope::PublishScope::Single { summary: None, bumped: None },
         )
         .await
         .expect("packing succeeds");
@@ -312,7 +312,7 @@ async fn publish_directory_errors_when_no_manifest_is_present() {
             &opts,
             &network,
             &[],
-            super::PublishScope::Single { summary: None, bumped: None },
+            super::scope::PublishScope::Single { summary: None, bumped: None },
         )
         .await
         .expect_err("an empty directory has no package.json")

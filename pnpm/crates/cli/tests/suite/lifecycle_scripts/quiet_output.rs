@@ -1,13 +1,11 @@
-use super::{
-    _utils::{
-        ndjson_records,
-        pnpm_in,
-    },
-    workspace_yaml::{
-        allow_builds,
-        append_workspace_yaml_key,
-        set_strict_dep_builds,
-    },
+use super::workspace_yaml::{
+    allow_builds,
+    append_workspace_yaml_key,
+    set_strict_dep_builds,
+};
+use crate::_utils::{
+    ndjson_records,
+    pnpm_in,
 };
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::bin::CommandTempCwd;

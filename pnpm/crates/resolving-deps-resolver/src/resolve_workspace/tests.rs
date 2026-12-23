@@ -2,17 +2,7 @@
 //! [`fn@super::resolve_workspace`].
 
 mod lockfile_fixtures;
-use lockfile_fixtures::{
-    graph_versions_of,
-    importer_scoped_update_lockfile,
-    lockfile_recording_time,
-    lockfile_with_package,
-    recorded_time,
-    resolve_importer_scoped_update_direct,
-    resolve_pinned_versus_fresh,
-    reuse_graph_lockfile,
-    reuse_steal_lockfile,
-};
+use lockfile_fixtures::reuse_graph_lockfile;
 
 mod optional_dependencies;
 
@@ -60,7 +50,6 @@ use pnpm_package_manifest::{
 };
 use pnpm_resolving_resolver_base::{
     LatestQuery,
-    LinkWorkspacePackages,
     NoMatchingVersionError,
     PkgResolutionId,
     PreferredVersions,
@@ -81,13 +70,7 @@ use super::{
     WorkspaceResolveOptions,
     resolve_workspace,
 };
-use crate::{
-    resolve_importer::ResolveImporterOptions,
-    tests::{
-        RecordedReadPackageCalls,
-        RecordingHooks,
-    },
-};
+use crate::resolve_importer::ResolveImporterOptions;
 
 /// The `(pick_lowest_version, published_by)` pair recorded per alias.
 type RecordedOpts = (bool, Option<Timestamp>);

@@ -1,12 +1,7 @@
 use super::{
-    AccountStatus,
+    super::AccountStatus,
     LibsqlAuth,
-    RegistryError,
-    Result,
-    TransactionBehavior,
-    first_row,
-    params,
-    retry_database_conflicts,
+    schema::retry_database_conflicts,
 };
 use crate::{
     AccountLifecycle,
@@ -15,6 +10,15 @@ use crate::{
     account::should_apply_lifecycle,
     validation::status_revision_to_sql,
 };
+use libsql::{
+    TransactionBehavior,
+    params,
+};
+use pnpr_error::{
+    RegistryError,
+    Result,
+};
+use pnpr_libsql::first_row;
 use std::collections::HashMap;
 
 impl LibsqlAuth {

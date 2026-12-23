@@ -1,13 +1,17 @@
 use super::{
-    BTreeMap,
-    EnvVar,
-    IndexMap,
     LoadWorkspaceYamlError,
-    RegistryEntry,
+    registries::RegistryEntry,
+};
+use crate::api::EnvVar;
+use indexmap::IndexMap;
+use pnpm_env_replace::{
     SentinelPlaceholders,
     env_replace_lossy,
 };
-use std::ops::Range;
+use std::{
+    collections::BTreeMap,
+    ops::Range,
+};
 
 /// Flatten a `noProxy` yaml scalar into the raw string form the `.npmrc`
 /// spelling of the key would carry. `true` becomes the literal token the

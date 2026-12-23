@@ -1,5 +1,5 @@
 use super::{
-    VersionsOverrider,
+    super::VersionsOverrider,
     dep_spec,
     manifest_from_value,
     parsed,

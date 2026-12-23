@@ -1,26 +1,31 @@
-use pnpm_network::{
-    AddressGuard,
-    LocalResponse,
-};
-
 use super::{
-    AUTHORIZATION,
-    Arc,
     Footprint,
-    Identity,
     LocalFetch,
-    MetadataCacheScope,
-    Mutex,
     PrivateAccessDescriptor,
     ResolvedAlias,
     RouteClass,
     RouteContext,
-    UpstreamConfig,
-    UpstreamRouteHook,
-    fmt,
     headers_credential_digest,
-    nerf_prefix,
-    scheme_of,
+    url_credentials::{
+        nerf_prefix,
+        scheme_of,
+    },
+};
+use pnpm_network::{
+    AddressGuard,
+    LocalResponse,
+    MetadataCacheScope,
+    UpstreamRouteHook,
+};
+use pnpr_config::UpstreamConfig;
+use pnpr_policy::Identity;
+use reqwest::header::AUTHORIZATION;
+use std::{
+    fmt,
+    sync::{
+        Arc,
+        Mutex,
+    },
 };
 
 /// The [`UpstreamRouteHook`] pnpr installs on a resolve's

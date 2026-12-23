@@ -1,4 +1,4 @@
-use super::Manifest;
+use super::super::Manifest;
 use crate::manifest::DependencySelection;
 use pnpm_config::Config;
 

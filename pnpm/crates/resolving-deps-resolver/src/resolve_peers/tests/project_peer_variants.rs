@@ -1,28 +1,33 @@
 mod cache_equivalence;
 
-use super::{
-    super::{
-        WorkspaceResolvePeersResult,
-        test_support::resolve_with_cache_oracle,
-    },
-    Arc,
-    BTreeMap,
-    DepPath,
-    HashMap,
+use super::super::{
     ImporterPeerInput,
-    NodeId,
     ResolvePeersOptions,
-    ResolvedTree,
     WorkspacePeerSettings,
-    add_lazy_direct_dep,
-    child_edge,
-    package,
-    package_with_peer_dependencies,
-    tree_node,
+    WorkspaceResolvePeersResult,
+    test_support::{
+        add_lazy_direct_dep,
+        child_edge,
+        package,
+        package_with_peer_dependencies,
+        resolve_with_cache_oracle,
+        tree_node,
+    },
 };
-
-use crate::PeerDependentsDedupe;
-use rustc_hash::FxHashSet as HashSet;
+use crate::{
+    PeerDependentsDedupe,
+    node_id::NodeId,
+    resolved_tree::ResolvedTree,
+};
+use pnpm_deps_path::DepPath;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
+};
 
 type ProjectDependencies<'a> = &'a [(&'a str, &'a str)];
 type PackageShape<'a> = (&'a str, &'a [(&'a str, &'a str, bool)], ProjectDependencies<'a>);

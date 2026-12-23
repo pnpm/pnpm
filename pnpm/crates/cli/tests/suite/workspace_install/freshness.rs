@@ -1,15 +1,21 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
     assert_frozen_outdated,
-    bump_mtime,
-    fs,
-    is_symlink_or_junction,
     pnpm_at,
     two_project_workspace,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::{
+    bin::{
+        AddMockedRegistry,
+        CommandTempCwd,
+    },
+    fs::{
+        bump_mtime,
+        is_symlink_or_junction,
+    },
+};
+use std::fs;
 
 #[test]
 fn changed_workspace_importer_invalidates_lockfile() {
