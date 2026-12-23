@@ -17,7 +17,14 @@ use pnpm_network::{
 };
 use serde::{
     Deserialize,
+    Deserializer,
     Serialize,
+    de::{
+        self,
+        IgnoredAny,
+        MapAccess,
+        Visitor,
+    },
 };
 
 use crate::{
@@ -27,7 +34,7 @@ use crate::{
     package_versions::PackageVersions,
 };
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 #[cfg_attr(
     dylint_lib = "perfectionist",
     expect(
@@ -59,7 +66,7 @@ pub struct Package {
     /// omit this field; only the full-metadata fetcher used by the
     /// verifier sees it populated. A map may date only some versions, see
     /// [`Self::dates_every_version`].
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "arc_time_map")]
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "serialize_time_map")]
     pub time: Option<Arc<HashMap<String, serde_json::Value>>>,
 
     /// Package-level "last modified" timestamp the abbreviated
@@ -68,13 +75,13 @@ pub struct Package {
     /// upper bound on every version's publish time, if `modified`
     /// is older than the policy cutoff, every version in this
     /// package was published at least that long ago.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub modified: Option<String>,
 
     /// Last `ETag` the registry returned when this manifest was
     /// fetched. Threaded into `If-None-Match` on the next
     /// conditional GET by the cached metadata fetcher.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub etag: Option<String>,
 
     /// Package-level `homepage` URL, shown in the `Details` column of
@@ -84,52 +91,107 @@ pub struct Package {
     /// field; the abbreviated install metadata pacquet fetches by default
     /// (`application/vnd.npm.install-v1+json`) omits it, so it is `None`
     /// unless the registry serves it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub homepage: Option<String>,
 
-    #[serde(skip_serializing, skip_deserializing)]
+    #[serde(skip_serializing)]
     pub mutex: Arc<Mutex<u8>>,
 
     /// Packuments derived from this one by a policy filter, keyed by
     /// the deriving code's opaque policy key. See
     /// [`DerivedPackuments`].
-    #[serde(skip_serializing, skip_deserializing)]
+    #[serde(skip_serializing)]
     pub derived: DerivedPackuments,
 }
 
-/// Serde for [`Package::time`]: an `Arc` around the map serializes as
-/// the map itself, without requiring serde's `rc` feature.
-mod arc_time_map {
-    use std::{
-        collections::HashMap,
-        sync::Arc,
-    };
+/// An `Arc` around the map serializes as the map itself, without
+/// requiring serde's `rc` feature.
+#[expect(clippy::ref_option, reason = "serde's serialize_with passes the field by reference")]
+fn serialize_time_map<SerializerT>(
+    time: &Option<Arc<HashMap<String, serde_json::Value>>>,
+    serializer: SerializerT,
+) -> Result<SerializerT::Ok, SerializerT::Error>
+where
+    SerializerT: serde::Serializer,
+{
+    time.as_deref().serialize(serializer)
+}
 
-    use serde::{
-        Deserialize,
-        Deserializer,
-        Serialize,
-        Serializer,
-    };
-
-    #[expect(clippy::ref_option, reason = "serde's serialize_with passes the field by reference")]
-    pub(super) fn serialize<SerializerT>(
-        time: &Option<Arc<HashMap<String, serde_json::Value>>>,
-        serializer: SerializerT,
-    ) -> Result<SerializerT::Ok, SerializerT::Error>
-    where
-        SerializerT: Serializer,
-    {
-        time.as_deref().serialize(serializer)
-    }
-
-    pub(super) fn deserialize<'de, DeserializerT>(
-        deserializer: DeserializerT,
-    ) -> Result<Option<Arc<HashMap<String, serde_json::Value>>>, DeserializerT::Error>
+/// A key that repeats in the document keeps its last value. Every
+/// copy must still decode as the field's type. Some registries repeat
+/// keys, for example Artifactory serves `modified` twice, and a derived
+/// [`Deserialize`] would reject the whole document.
+impl<'de> Deserialize<'de> for Package {
+    fn deserialize<DeserializerT>(deserializer: DeserializerT) -> Result<Self, DeserializerT::Error>
     where
         DeserializerT: Deserializer<'de>,
     {
-        Ok(Option::<HashMap<String, serde_json::Value>>::deserialize(deserializer)?.map(Arc::new))
+        deserializer.deserialize_map(PackageVisitor)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(field_identifier, rename_all = "lowercase")]
+enum PackageField {
+    Name,
+    #[serde(rename = "dist-tags")]
+    DistTags,
+    Versions,
+    Time,
+    Modified,
+    Etag,
+    Homepage,
+    #[serde(other)]
+    Unknown,
+}
+
+struct PackageVisitor;
+
+impl<'de> Visitor<'de> for PackageVisitor {
+    type Value = Package;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("package metadata")
+    }
+
+    fn visit_map<MapT>(self, mut map: MapT) -> Result<Package, MapT::Error>
+    where
+        MapT: MapAccess<'de>,
+    {
+        let mut name = None;
+        let mut dist_tags = None;
+        let mut versions = None;
+        let mut time = None;
+        let mut modified = None;
+        let mut etag = None;
+        let mut homepage = None;
+        while let Some(field) = map.next_key()? {
+            match field {
+                PackageField::Name => name = Some(map.next_value()?),
+                PackageField::DistTags => dist_tags = Some(map.next_value()?),
+                PackageField::Versions => versions = Some(map.next_value()?),
+                PackageField::Time => {
+                    time = map.next_value::<Option<HashMap<_, _>>>()?.map(Arc::new);
+                }
+                PackageField::Modified => modified = map.next_value()?,
+                PackageField::Etag => etag = map.next_value()?,
+                PackageField::Homepage => homepage = map.next_value()?,
+                PackageField::Unknown => {
+                    map.next_value::<IgnoredAny>()?;
+                }
+            }
+        }
+        Ok(Package {
+            name: name.ok_or_else(|| de::Error::missing_field("name"))?,
+            dist_tags: dist_tags.ok_or_else(|| de::Error::missing_field("dist-tags"))?,
+            versions: versions.ok_or_else(|| de::Error::missing_field("versions"))?,
+            time,
+            modified,
+            etag,
+            homepage,
+            mutex: Arc::default(),
+            derived: DerivedPackuments::default(),
+        })
     }
 }
 
