@@ -196,6 +196,7 @@ snapshots:
                 severity: Some("critical".to_string()),
                 vulnerable_versions: vulnerable_versions.to_string(),
                 cwe: None,
+                cvss: None,
             }],
         )
     })

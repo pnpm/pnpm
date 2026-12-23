@@ -180,8 +180,18 @@ pub(crate) struct AuditAdvisory {
     pub(crate) patched_versions_unpublished: Option<bool>,
     pub(crate) severity: ConfigAuditLevel,
     pub(crate) cwe: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) cvss: Option<AuditCvss>,
     pub(crate) github_advisory_id: String,
     pub(crate) url: String,
+}
+
+/// The CVSS rating the registry sent with an advisory.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AuditCvss {
+    pub(crate) score: Option<f64>,
+    pub(crate) vector_string: Option<String>,
 }
 
 /// An advisory's `id` as the registry sent it. npm sends a number, while
@@ -222,6 +232,9 @@ pub(crate) struct RawBulkAdvisory {
     pub(crate) severity: Option<String>,
     pub(crate) vulnerable_versions: String,
     pub(crate) cwe: Option<Cwe>,
+    /// Kept untyped so a registry that sends a malformed rating drops only
+    /// the rating, not the whole audit response.
+    pub(crate) cvss: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -339,6 +352,7 @@ pub(crate) fn normalize_advisory(
         patched_versions_unpublished: None,
         severity,
         cwe: raw.cwe.map_or_else(String::new, Cwe::into_string),
+        cvss: raw.cvss.and_then(|cvss| serde_json::from_value(cvss).ok()),
         github_advisory_id: derive_github_advisory_id(&url),
         url,
     }
