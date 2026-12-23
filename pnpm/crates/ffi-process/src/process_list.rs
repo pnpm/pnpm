@@ -5,17 +5,30 @@
 //! "Terminate batch job (Y/N)?" prompt apart from a script still shutting
 //! down.
 
+use std::os::windows::io::{
+    AsRawHandle as _,
+    FromRawHandle as _,
+    OwnedHandle,
+};
 use windows_sys::Win32::{
     Foundation::{
         CloseHandle,
+        FILETIME,
         INVALID_HANDLE_VALUE,
     },
-    System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot,
-        PROCESSENTRY32W,
-        Process32FirstW,
-        Process32NextW,
-        TH32CS_SNAPPROCESS,
+    System::{
+        Diagnostics::ToolHelp::{
+            CreateToolhelp32Snapshot,
+            PROCESSENTRY32W,
+            Process32FirstW,
+            Process32NextW,
+            TH32CS_SNAPPROCESS,
+        },
+        Threading::{
+            GetProcessTimes,
+            OpenProcess,
+            PROCESS_QUERY_LIMITED_INFORMATION,
+        },
     },
 };
 
@@ -39,9 +52,57 @@ pub fn runs_image(pid: u32, image: &str) -> Option<bool> {
 /// `ignoring` is for the console host Windows starts for a console process
 /// that has no console to share, which is a child in the list but not one
 /// the caller is waiting on. `None` when the process list cannot be read.
+///
+/// Windows keeps a parent's id in the list after the parent exits and
+/// reuses the id, so a process older than the one `pid` names now is an
+/// earlier holder's child and is not counted. One whose age cannot be read
+/// is counted.
 #[must_use]
 pub fn has_children(pid: u32, ignoring: &str) -> Option<bool> {
-    any_process(|entry| entry.th32ParentProcessID == pid && !image_is(&entry.szExeFile, ignoring))
+    let parent_created = creation_time(pid);
+    any_process(|entry| {
+        entry.th32ParentProcessID == pid
+            && !image_is(&entry.szExeFile, ignoring)
+            && !predates(creation_time(entry.th32ProcessID), parent_created)
+    })
+}
+
+/// Whether both creation times are known and `created` is the earlier one.
+fn predates(created: Option<u64>, parent_created: Option<u64>) -> bool {
+    created
+        .zip(parent_created)
+        .is_some_and(|(created, parent_created)| created < parent_created)
+}
+
+/// When the process `pid` names was created, in 100-nanosecond intervals,
+/// or `None` when it is gone or refuses the query.
+fn creation_time(pid: u32) -> Option<u64> {
+    // SAFETY: the access mask and the id are taken by value, and a handle
+    // the call returns is this call's to own.
+    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if handle.is_null() {
+        return None;
+    }
+    // SAFETY: the handle is non-null and newly opened, so no other owner
+    // exists to close it.
+    let process = unsafe { OwnedHandle::from_raw_handle(handle) };
+    let [mut created, mut exited, mut kernel, mut user] =
+        [FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 }; 4];
+    // SAFETY: the handle is open for the call, owned by `process`, and was
+    // opened with the query access this needs. The outputs are four
+    // distinct, fully initialized stack locals that outlive the call.
+    let queried = unsafe {
+        GetProcessTimes(
+            process.as_raw_handle(),
+            &raw mut created,
+            &raw mut exited,
+            &raw mut kernel,
+            &raw mut user,
+        )
+    };
+    (queried != 0).then(|| {
+        (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime)
+    })
 }
 
 /// Whether any process in a snapshot `matches`, or `None` when the snapshot
@@ -98,3 +159,6 @@ fn image_is(exe_file: &[u16], name: &str) -> bool {
         .unwrap_or(exe_file.len());
     String::from_utf16_lossy(&exe_file[..length]).eq_ignore_ascii_case(name)
 }
+
+#[cfg(test)]
+mod tests;
