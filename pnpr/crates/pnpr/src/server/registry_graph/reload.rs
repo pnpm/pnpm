@@ -105,8 +105,7 @@ pub(crate) async fn reload_graph(state: &AppState, graph: &GraphState) -> bool {
             let generation = stored.as_ref().map(|stored| stored.generation);
             match load_routing(state, stored.as_ref()) {
                 Ok(routing) => {
-                    drop(publish_routing(state, routing, generation));
-                    true
+                    publish_with_grants(state, routing, generation).await.is_some()
                 }
                 Err(err) => {
                     tracing::error!(
@@ -123,6 +122,21 @@ pub(crate) async fn reload_graph(state: &AppState, graph: &GraphState) -> bool {
             false
         }
     }
+}
+
+/// [`publish_routing`] with the grants stored for this graph, or `None` when
+/// they cannot be read or another graph is stored by now. A registry key may
+/// name another registry in another graph, so the grants of one graph must
+/// not cover the other.
+pub(super) async fn publish_with_grants(
+    state: &AppState,
+    routing: RoutingConfig,
+    generation: Option<u64>,
+) -> Option<Arc<RoutingSnapshot>> {
+    crate::server::grant_directory::reload_grants_with(state, generation, || {
+        publish_routing(state, routing, generation)
+    })
+    .await
 }
 
 /// Serve `routing`, built from the stored generation `generation`, from now
@@ -177,3 +191,6 @@ fn load_routing(
     let document = stored_document(stored)?;
     loaded_routing(&state.inner.config, &document, Credentials::Resolve, FileReferences::Warn)
 }
+
+#[cfg(test)]
+mod tests;

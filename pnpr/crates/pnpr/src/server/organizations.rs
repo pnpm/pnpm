@@ -224,11 +224,12 @@ pub(super) fn upstream_org_package_is_visible(
 /// The hosted registry `@{scope}` addresses in a team request: the scope routes
 /// through the addressed registry (an explicit `/~<name>/`, or the
 /// path-less default) exactly as a package read in that scope would, then
-/// whether the caller may read anything in that registry gates it. A denial is
-/// masked as not-found, team and member names must not become an
-/// existence probe for a private registry. Returns the registry's name with
-/// its config. Teams belong to the instance, so the registry only decides who
-/// may ask.
+/// whether the caller may read anything in that registry gates it. An admin
+/// passes without a grant, so the first team can be created before any grant
+/// names it. A denial is masked as not-found, team and member names must not
+/// become an existence probe for a private registry. Returns the registry's
+/// name with its config. Teams belong to the instance, so the registry only
+/// decides who may ask.
 pub(super) fn team_registry<'a>(
     state: &AppState,
     routing: &'a RoutingConfig,
@@ -254,7 +255,9 @@ pub(super) fn team_registry<'a>(
     let Some((name, hosted)) = routing.hosted.get_key_value(&source) else {
         return Err(RegistryError::NotFound);
     };
-    if !hosted.rules.any_access_admits(identity) {
+    let auth = &state.inner.config.identity;
+    let is_admin = auth.is_admin(identity) || auth.is_registry_admin(identity);
+    if !is_admin && !hosted.rules.any_access_admits(identity) {
         return Err(RegistryError::NotFound);
     }
     Ok((name, hosted))

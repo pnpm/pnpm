@@ -114,6 +114,10 @@ pnpr -c ./pnpr.yaml registries import ./registries.yaml
 Without this step, the first start stores the
 [default registries](configuration.md#registries-in-the-database).
 
+Nobody can read or publish the `local` packages until a
+[grant](configuration.md#granting-access-to-a-hosted-registry) covers the
+registry.
+
 The Wrangler config declares the container, the Durable Object that owns it,
 and the public URL pnpr writes into tarball links:
 

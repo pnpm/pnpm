@@ -8,7 +8,10 @@ use super::{
         AppState,
         managed_state::WRITE_ATTEMPTS,
     },
-    reload::publish_routing,
+    reload::{
+        publish_with_grants,
+        reload_graph,
+    },
     stored::{
         Credentials,
         DefaultGrants,
@@ -108,6 +111,9 @@ pub(crate) struct EditOutcome {
     /// and for an edit that changes nothing, which stores no revision.
     pub(crate) version: String,
     pub(crate) changes: RegistryGraphChanges,
+    /// Whether this replica serves `version`. A stored revision whose grants
+    /// could not be read is left to the next reload.
+    pub(crate) served: bool,
 }
 
 impl EditOutcome {
@@ -173,37 +179,55 @@ where
     let unchanged =
         base.is_stored && serde_json::to_value(&base.document)? == serde_json::to_value(&next)?;
     if request.effect == Effect::DryRun || unchanged {
-        if request.effect == Effect::Write {
-            follow_grants(state).await;
-            serve_generation(state, checked.routing, base.generation);
-        }
+        let served = request.effect == Effect::DryRun
+            || serve_generation(state, checked.routing, base.generation).await;
         let version = base.version.clone();
-        return Ok(Some(EditOutcome { previous_version: base.version, version, changes }));
+        return Ok(Some(EditOutcome { previous_version: base.version, version, changes, served }));
     }
     let target = Target { current: base.generation, hosted: &checked.hosted };
     let Some(generation) = store_revision(state, request, target, &next).await? else {
         return Ok(None);
     };
-    follow_grants(state).await;
-    publish_routing(state, checked.routing, Some(generation));
+    let served = serve_with_grants(state, checked.routing, Some(generation)).await;
     let version = graph_version(Some(generation));
-    Ok(Some(EditOutcome { previous_version: base.version, version, changes }))
+    Ok(Some(EditOutcome { previous_version: base.version, version, changes, served }))
 }
 
-/// Read the grants before a graph is served, so the registries it adds are
-/// covered by the grants their write seeded. The caller holds the reload
-/// lock.
-async fn follow_grants(state: &AppState) {
-    crate::server::grant_directory::reload_grants(state).await;
+/// Serve `routing` with the grants its write left, or leave it to the next
+/// reload when they cannot be read. Reports whether it is served. The caller
+/// holds the reload lock.
+async fn serve_with_grants(
+    state: &AppState,
+    routing: RoutingConfig,
+    generation: Option<u64>,
+) -> bool {
+    let served = publish_with_grants(state, routing, generation).await.is_some()
+        || follow_newer_graph(state).await;
+    if !served {
+        state.inner.identity.managed.schedule_retry();
+    }
+    served
+}
+
+/// Serve the stored graph when another writer replaced the one an edit stored
+/// before this replica served it.
+async fn follow_newer_graph(state: &AppState) -> bool {
+    match &state.inner.identity.managed.graph {
+        Some(graph) => reload_graph(state, graph).await,
+        None => false,
+    }
 }
 
 /// Serve `routing`, of the stored generation `generation`, unless this
 /// replica serves that generation already, so an edit that stored nothing
 /// still leaves the replica on the version it answers with.
-fn serve_generation(state: &AppState, routing: RoutingConfig, generation: Option<u64>) {
-    if state.inner.current_routing().generation != generation {
-        publish_routing(state, routing, generation);
-    }
+async fn serve_generation(
+    state: &AppState,
+    routing: RoutingConfig,
+    generation: Option<u64>,
+) -> bool {
+    state.inner.current_routing().generation == generation
+        || serve_with_grants(state, routing, generation).await
 }
 
 async fn read_base(state: &AppState, request: GraphEdit<'_>) -> Result<Base, RegistryError> {
