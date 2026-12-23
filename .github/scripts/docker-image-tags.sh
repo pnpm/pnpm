@@ -2,19 +2,21 @@
 # Prints the mutable tags the Docker workflow points at a published release,
 # one "<target> <source>" pair per line.
 #
-# Usage: docker-image-tags.sh <image> <version> <alpine> < release-tags
+# Usage: docker-image-tags.sh <image> <version> [<variant>...] < release-tags
 #
 # stdin lists the tag names of the published stable releases, one per line.
 # `<major>` and `latest` move only for the highest stable version in that
 # major and overall, because maintenance releases of an older line are
-# published after newer ones. `<alpine>` is "true" when the release has
-# Alpine images, which get `<major>-alpine` and `alpine` the same way.
+# published after newer ones. Each `<variant>` names an image the release
+# also has, such as "alpine", which gets `<major>-<variant>` and `<variant>`
+# the same way.
 
 set -euo pipefail
 
 image=$1
 version=$2
-alpine=$3
+shift 2
+variants=("$@")
 major=${version%%.*}
 
 stable=$(sed -n 's/^v\([0-9]*\.[0-9]*\.[0-9]*\)$/\1/p')
@@ -25,16 +27,20 @@ fi
 newest=$(printf '%s\n' "$stable" "$version" | sort -V | tail -n 1)
 newest_in_major=$(printf '%s\n' "$stable" "$version" | grep "^${major}\." | sort -V | tail -n 1)
 
-print_tag() {
-  echo "${image}:$1 ${image}:${version}"
-  if [ "$alpine" = "true" ]; then
-    echo "${image}:$2 ${image}:${version}-alpine"
-  fi
+# Prints the default image's tag, then each variant's with the given prefix.
+print_tags() {
+  local tag=$1
+  local variant_prefix=$2
+  local variant
+  echo "${image}:${tag} ${image}:${version}"
+  for variant in ${variants[@]+"${variants[@]}"}; do
+    echo "${image}:${variant_prefix}${variant} ${image}:${version}-${variant}"
+  done
 }
 
 if [ "$version" = "$newest_in_major" ]; then
-  print_tag "$major" "${major}-alpine"
+  print_tags "$major" "${major}-"
 fi
 if [ "$version" = "$newest" ]; then
-  print_tag latest alpine
+  print_tags latest ''
 fi
