@@ -478,6 +478,13 @@ impl CliCommand {
         )
     }
 
+    /// Whether `recursiveInstall: false` narrows a run without selectors to
+    /// the active project and its workspace dependencies. `permissions check`
+    /// gates everything that is installed, however it was installed.
+    pub(in super::super) fn follows_recursive_install(&self) -> bool {
+        self.recursive_by_default() && !matches!(self, CliCommand::Permissions(_))
+    }
+
     /// Whether this run prints the `Scope:` line naming the workspace
     /// projects it selected. pnpm gates this on two things at once: the
     /// command must be one of the few that report scope, and the run must

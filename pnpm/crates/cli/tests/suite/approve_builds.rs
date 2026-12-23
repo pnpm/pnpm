@@ -1284,6 +1284,7 @@ fn permissions_check_covers_every_project_with_its_own_lockfile() {
     check(&sibling, &[]).success();
     check(&sibling, &["-r"]).failure();
     check(&workspace, &["--filter=clean"]).success();
+    check(&workspace, &["--config.recursive-install=false"]).failure();
 
     pacquet(&project)
         .with_args(["approve", INSTALL])

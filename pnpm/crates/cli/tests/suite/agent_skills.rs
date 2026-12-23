@@ -314,6 +314,8 @@ fn an_approval_grants_the_named_capabilities_next_to_a_deferred_build() {
         .assert()
         .success();
 
+    let yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read yaml");
+    assert!(yaml.contains(&format!("'{BUILD_PACKAGE}': true")), "{yaml}");
     assert!(
         workspace
             .join(LINK)
