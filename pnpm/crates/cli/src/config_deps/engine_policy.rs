@@ -32,7 +32,7 @@ pub async fn mature_pnpm_version_for_range(
 ) -> Result<String> {
     let boot_config = config.for_boot();
     let config = &*boot_config;
-    if engine_release_cutoff(config)?.is_none() {
+    if config.resolved_minimum_release_age().is_none() {
         return Ok(running_version.to_string());
     }
     let context = EnvInstallerContext::for_package_manager(config)?;
@@ -89,7 +89,7 @@ fn published_by_exclude(
 /// The resolve options carrying the maturity and trust policies of the
 /// install path.
 pub(super) fn engine_resolve_options(config: &Config) -> Result<ResolveOptions> {
-    let published_by = engine_release_cutoff(config)?;
+    let published_by = engine_release_cutoff(config);
     // The running version is already on this machine, so hiding it behind the
     // maturity cutoff protects nothing; it only makes a dist-tag that points
     // at it fall back to an older release, downgrading the user
@@ -136,15 +136,10 @@ pub(super) fn engine_resolve_options_ignoring_maturity(config: &Config) -> Resul
     })
 }
 
-/// Fail closed when the configured maturity cutoff cannot be represented.
-fn engine_release_cutoff(config: &Config) -> Result<Option<jiff::Timestamp>> {
+fn engine_release_cutoff(config: &Config) -> Option<jiff::Timestamp> {
     config
-        .resolved_minimum_release_age()
-        .map(|minutes| {
-            pnpm_time::release_cutoff(config.resolved_reference_time(), minutes)
-                .ok_or_else(|| miette::miette!("minimumReleaseAge cutoff is out of range"))
-        })
-        .transpose()
+        .minimum_release_age_cutoff(config.resolved_reference_time())
+        .map(pnpm_time::ReleaseCutoff::saturating_timestamp)
 }
 
 #[cfg(test)]

@@ -36,7 +36,6 @@ use super::{
         satisfies_safe,
     },
 };
-use jiff::Timestamp;
 use pnpm_config::{
     AuditLevel as ConfigAuditLevel,
     Config,
@@ -56,6 +55,7 @@ use pnpm_resolving_resolver_base::{
     PackageVersionGuard,
     PackageVersionGuardDecision,
 };
+use pnpm_time::ReleaseCutoff;
 use std::collections::{
     BTreeMap,
     HashMap,
@@ -1421,8 +1421,8 @@ async fn vulnerability_guard_rejects_only_vulnerable_versions() {
     assert_eq!(guard.exhaustion_policy(), GuardExhaustionPolicy::AcceptRejected);
 }
 
-fn age_cutoff() -> Timestamp {
-    pnpm_time::parse_rfc3339("2026-01-01T00:00:00Z").expect("valid cutoff")
+fn age_cutoff() -> ReleaseCutoff {
+    pnpm_time::parse_rfc3339("2026-01-01T00:00:00Z").map(ReleaseCutoff::At).expect("valid cutoff")
 }
 
 fn publish_times(package: &str, entries: &[(&str, &str)]) -> HashMap<String, PublishInfoLookup> {

@@ -93,6 +93,7 @@ pub use pnpm_resolving_resolver_base::{
     NeedsFullMetadataFor,
     NetworkPolicy,
 };
+pub use pnpm_time::ReleaseCutoff;
 pub use pnpm_version_policy as version_policy;
 pub use setting_types::{
     AuditConfig,

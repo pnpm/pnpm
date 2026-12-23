@@ -1,6 +1,7 @@
 use super::{
     action_matcher,
     opted_in,
+    release_age,
     selects_actions_only,
     without_action_selectors,
 };
@@ -76,6 +77,15 @@ fn drops_orphan_negated_package_selectors_when_only_actions_are_positively_selec
         without_action_selectors(&strings(&["react", "actions/checkout", "!lodash"])),
         strings(&["react", "!lodash"]),
     );
+}
+
+/// An age whose cutoff precedes the earliest timestamp holds back every
+/// tagged version, as a lesser age that rejects every version does.
+#[test]
+fn an_age_past_the_earliest_timestamp_holds_back_every_version() {
+    let config = Config { minimum_release_age: Some(u64::MAX), ..Config::new() };
+    let policy = release_age(&config).expect("derive the policy").expect("minimumReleaseAge is on");
+    assert_eq!(policy.published_by, jiff::Timestamp::MIN);
 }
 
 #[test]

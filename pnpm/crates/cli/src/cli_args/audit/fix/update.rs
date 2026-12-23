@@ -14,7 +14,7 @@ use super::{
         satisfies_including_prerelease,
     },
     PublishInfoLookup,
-    resolve_minimum_release_age_excludes,
+    minimum_release_age_excludes,
     write_age_excludes,
 };
 use crate::{
@@ -176,15 +176,11 @@ fn persist_age_excludes(
     settings_dir: &std::path::Path,
     publish_infos: &HashMap<String, PublishInfoLookup>,
 ) -> miette::Result<Vec<String>> {
-    let Some(minimum_release_age) = state.config.resolved_minimum_release_age() else {
+    let config = &state.config;
+    let Some(cutoff) = config.minimum_release_age_cutoff(config.resolved_reference_time()) else {
         return Ok(Vec::new());
     };
-    let added = resolve_minimum_release_age_excludes(
-        advisories,
-        publish_infos,
-        minimum_release_age,
-        state.config.resolved_reference_time(),
-    )?;
+    let added = minimum_release_age_excludes(advisories, publish_infos, cutoff)?;
     if !added.is_empty() {
         write_age_excludes(settings_dir, &added)?;
     }

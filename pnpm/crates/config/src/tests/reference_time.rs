@@ -16,6 +16,7 @@ use crate::{
     workspace_yaml::LoadWorkspaceYamlError,
 };
 use jiff::Timestamp;
+use pnpm_time::ReleaseCutoff;
 use pretty_assertions::assert_eq;
 use std::{
     ffi::OsString,
@@ -170,4 +171,16 @@ fn release_age_window_from_now_adds_the_lag_of_reference_time() {
     };
     let window = config.release_age_window_from_now().expect("age check is on");
     assert!((1440 + 2 * 1440..=1440 + 2 * 1440 + 1).contains(&window), "window {window}");
+}
+
+#[test]
+fn minimum_release_age_cutoff_is_none_only_when_the_age_check_is_off() {
+    let now = time("2026-01-01T00:00:00Z");
+    let cutoff = |minimum_release_age| {
+        Config { minimum_release_age, ..Config::default() }.minimum_release_age_cutoff(now)
+    };
+    assert_eq!(cutoff(None), None, "unset");
+    assert_eq!(cutoff(Some(0)), None, "zero");
+    assert_eq!(cutoff(Some(1440)), Some(ReleaseCutoff::At(time("2025-12-31T00:00:00Z"))));
+    assert_eq!(cutoff(Some(u64::MAX)), Some(ReleaseCutoff::BeforeEarliest));
 }

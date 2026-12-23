@@ -239,13 +239,16 @@ fn pick_within_fallback_cutoff(
     target_spec: &RegistryPackageSpec,
     meta: &Package,
 ) -> Result<Option<Arc<PackageVersion>>, PickPackageFromMetaError> {
-    if picker_opts.fallback_published_by <= picker_opts.published_by {
+    let (Some(cutoff), Some(fallback)) =
+        (picker_opts.published_by, picker_opts.fallback_published_by)
+    else {
+        return Ok(None);
+    };
+    if fallback <= cutoff {
         return Ok(None);
     }
-    let fallback_opts = PickPackageFromMetaOptions {
-        published_by: picker_opts.fallback_published_by,
-        ..meta_opts(picker_opts)
-    };
+    let fallback_opts =
+        PickPackageFromMetaOptions { published_by: Some(fallback), ..meta_opts(picker_opts) };
     pick_package_from_meta(pick_lowest_version_by_version_range, &fallback_opts, meta, target_spec)
 }
 

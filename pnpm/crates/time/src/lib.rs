@@ -15,6 +15,7 @@
 pub mod logic;
 
 pub use pnpm_time_arithmetic::{
+    ReleaseCutoff,
     release_cutoff,
     unix_millis,
 };

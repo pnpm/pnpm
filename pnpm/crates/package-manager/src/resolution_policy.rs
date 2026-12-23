@@ -40,6 +40,7 @@ use pnpm_resolving_npm_resolver::{
     shared_picked_manifest_cache,
 };
 use pnpm_resolving_resolver_base::Resolver;
+use pnpm_time::ReleaseCutoff;
 use std::sync::Arc;
 
 /// The version-pick knobs derived purely from [`Config`]. Computed once per
@@ -126,11 +127,8 @@ impl PickPolicy {
         let time_based = config.resolution_mode == ResolutionMode::TimeBased;
         let pick_lowest_direct = config.resolution_mode.picks_lowest_direct();
         let full_metadata = config.requires_full_metadata_for_resolution();
-        // On overflow we leave the policy inactive for this run, better
-        // than silently producing a cutoff in the wrong direction.
-        let published_by = config
-            .resolved_minimum_release_age()
-            .and_then(|minutes| pnpm_time::release_cutoff(now, minutes));
+        let published_by =
+            config.minimum_release_age_cutoff(now).map(ReleaseCutoff::saturating_timestamp);
         let published_by_exclude = config.minimum_release_age_exclude
             .as_deref()
             .filter(|patterns| !patterns.is_empty())

@@ -331,8 +331,9 @@ fn frozen_install_skips_deleted_tarballs_in_unsupported_optional_dependencies() 
     drop((root, mock_instance));
 }
 
-#[test]
-fn frozen_install_force_verifies_tarballs_in_unsupported_optional_dependencies() {
+/// Install a project whose optional dependency is a local tarball for another
+/// operating system, delete the tarball, and run a frozen install with `args`.
+fn frozen_install_without_an_unsupported_optional_tarball(args: &[&str]) -> std::process::Output {
     let CommandTempCwd {
         pacquet,
         root,
@@ -375,14 +376,108 @@ fn frozen_install_force_verifies_tarballs_in_unsupported_optional_dependencies()
     let output = Command::cargo_bin("pnpm")
         .expect("find the pnpm binary")
         .with_current_dir(&workspace)
-        .with_args(["install", "--frozen-lockfile", "--force"])
+        .with_args(args)
         .output()
-        .expect("run forced frozen install");
+        .expect("run frozen install");
+    drop((root, mock_instance));
+    output
+}
+
+#[test]
+fn frozen_install_force_skips_deleted_tarballs_in_unsupported_optional_dependencies() {
+    let output = frozen_install_without_an_unsupported_optional_tarball(&[
+        "install",
+        "--frozen-lockfile",
+        "--force",
+    ]);
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+}
+
+#[test]
+fn frozen_install_force_ignoring_platform_verifies_tarballs_in_unsupported_optional_dependencies() {
+    let output = frozen_install_without_an_unsupported_optional_tarball(&[
+        "install",
+        "--frozen-lockfile",
+        "--force",
+        "--config.force-ignores-platform=true",
+    ]);
     assert!(!output.status.success(), "force must verify previously skipped optional tarballs");
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("ERR_PNPM_TARBALL_READ_LOCAL_TARBALL"));
+    assert!(stderr.contains("ERR_PNPM_TARBALL_READ_LOCAL_TARBALL"), "{stderr}");
+}
 
+/// Install a project that requires a local tarball whose `engines.node` no
+/// Node.js version satisfies, and run a frozen install with `args`.
+fn frozen_install_of_a_required_tarball_no_node_satisfies(args: &[&str]) -> std::process::Output {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+
+    fs::write(
+        workspace.join("pkg-from-tarball-1.0.0.tgz"),
+        tarball_entries(&[
+            (
+                "package/package.json",
+                br#"{"name":"pkg-from-tarball","version":"1.0.0","engines":{"node":"<1"}}"#,
+            ),
+            ("package/index.js", b"module.exports = 'first'\n"),
+        ]),
+    )
+    .expect("write tarball");
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({
+            "name": "root",
+            "version": "1.0.0",
+            "dependencies": { "pkg-from-tarball": "file:./pkg-from-tarball-1.0.0.tgz" },
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+
+    let output = Command::cargo_bin("pnpm")
+        .expect("find the pnpm binary")
+        .with_current_dir(&workspace)
+        .with_args(args)
+        .output()
+        .expect("run frozen install");
     drop((root, mock_instance));
+    output
+}
+
+#[test]
+fn frozen_install_force_lifts_engine_strict_for_a_required_tarball() {
+    let output = frozen_install_of_a_required_tarball_no_node_satisfies(&[
+        "install",
+        "--frozen-lockfile",
+        "--force",
+        "--engine-strict",
+    ]);
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+}
+
+/// Without this control, [`frozen_install_force_lifts_engine_strict_for_a_required_tarball`]
+/// would also pass on a fixture that never reached the engine check.
+#[test]
+fn frozen_install_engine_strict_rejects_a_required_tarball_no_node_satisfies() {
+    let output = frozen_install_of_a_required_tarball_no_node_satisfies(&[
+        "install",
+        "--frozen-lockfile",
+        "--engine-strict",
+    ]);
+    assert!(!output.status.success(), "engineStrict must reject the tarball");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("ERR_PNPM_UNSUPPORTED_ENGINE"), "{stderr}");
 }
 
 #[test]

@@ -40,8 +40,12 @@ pub(in crate::server) fn ensure_release_age_allowed(
     if published.is_some_and(|published| published <= cutoff(policy, Timestamp::now())) {
         return Ok(());
     }
-    let detail = match published.and_then(|published| maturity(policy, published)) {
-        Some(matures) => format!("it is served from {matures}"),
+    let detail = match published.map(|published| maturity(policy, published)) {
+        Some(Some(matures)) => format!("it is served from {matures}"),
+        Some(None) => {
+            "it is never served, since it matures after the latest time pnpr can represent"
+                .to_string()
+        }
         None => "the upstream records no publish time for it".to_string(),
     };
     Err(RegistryError::ImmatureVersion {

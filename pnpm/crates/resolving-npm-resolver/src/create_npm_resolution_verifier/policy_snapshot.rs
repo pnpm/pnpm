@@ -169,16 +169,15 @@ pub(super) fn past_check_time_is_not_later(
     }
 }
 
-/// `Some` whenever the age check is active. An age older than the earliest
-/// representable instant saturates to [`Timestamp::MIN`], so it rejects every
-/// version instead of disabling the check.
+/// `Some` whenever the age check is active, saturated as
+/// [`pnpm_time::ReleaseCutoff::saturating_timestamp`] describes.
 pub(super) fn minimum_release_age_cutoff(
     opts: &VerificationReleaseAgeOptions,
     now: Option<Timestamp>,
 ) -> Option<Timestamp> {
     let minutes = opts.minimum_minutes.filter(|minutes| *minutes > 0)?;
     let now = now.unwrap_or_else(Timestamp::now);
-    pnpm_time::release_cutoff(now, minutes).unwrap_or(Timestamp::MIN).pipe(Some)
+    pnpm_time::release_cutoff(now, minutes).saturating_timestamp().pipe(Some)
 }
 
 pub(super) fn cached_policy_patterns(

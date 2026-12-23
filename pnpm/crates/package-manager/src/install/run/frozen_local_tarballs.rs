@@ -15,7 +15,7 @@ async fn detect_host(
     settled: &Settled<'_, '_>,
     lockfile: &pnpm_lockfile::Lockfile,
 ) -> Option<pnpm_deps_restorer::InstallabilityHost> {
-    let needs_check = !settled.install.context.config.force
+    let needs_check = !settled.install.context.config.installs_incompatible_packages()
         && match (lockfile.snapshots.as_ref(), lockfile.packages.as_ref()) {
             (Some(snaps), Some(pkgs)) if !snaps.is_empty() => {
                 pnpm_deps_restorer::any_installability_constraint(snaps, pkgs)
@@ -24,7 +24,7 @@ async fn detect_host(
         };
     pnpm_deps_restorer::materialization_plan::detect_installability_host(
         needs_check,
-        settled.install.context.config.engine_strict,
+        settled.install.context.config.effective_engine_strict(),
         settled.mode.effective_node_version.clone(),
         settled.owned.projects.supported_architectures.as_ref(),
     )

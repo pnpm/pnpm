@@ -423,6 +423,18 @@ fn tarballs_of_young_versions_are_refused() {
     assert!(message.contains("no publish time"), "{message}");
 }
 
+/// A version that has a publish time is not reported as lacking one when its
+/// maturity is past the latest time pnpr can represent.
+#[test]
+fn a_version_maturing_past_the_latest_time_is_never_served() {
+    let policy = ReleaseAgePolicy::new("npmjs", 10_000 * 365 * DAY, Vec::new()).unwrap();
+    let refused =
+        ensure_release_age_allowed(&policy, &name("acme"), "1.0.0", Some(instant(1)), None);
+    let message = refused.expect_err("the version is refused").to_string();
+    assert!(message.contains("never served"), "{message}");
+    assert!(!message.contains("no publish time"), "{message}");
+}
+
 #[test]
 fn published_in_reads_one_time_entry() {
     let doc = serde_json::to_vec(&packument()).unwrap();
