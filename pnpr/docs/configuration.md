@@ -582,6 +582,10 @@ grants:
       team:<team-id>: [read, publish, annotate]
 ```
 
+An import replaces every stored grant. Add this one to the file
+[`pnpr grants export`](cli.md#grants) writes and import that file, or create it
+with the [grant endpoints](endpoints.md#grant-endpoints).
+
 `$authenticated` admits every account on the pnpr instance, whatever team it is
 in. Allowing self-registration or adding an identity provider adds accounts to
 it. Use it only for access that is meant for the whole instance.
