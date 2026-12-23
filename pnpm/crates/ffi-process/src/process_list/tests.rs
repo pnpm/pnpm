@@ -1,7 +1,6 @@
 #![allow(clippy::disallowed_methods, reason = "test setup starts a process the crate does not run")]
 
 use super::{
-    PROCESSENTRY32W,
     creation_time,
     has_children,
     is_child,
@@ -12,6 +11,7 @@ use std::process::{
     Command,
     Stdio,
 };
+use windows_sys::Win32::System::Diagnostics::ToolHelp::PROCESSENTRY32W;
 
 fn process(id: u32, parent: u32, image: &str) -> PROCESSENTRY32W {
     let mut entry =
