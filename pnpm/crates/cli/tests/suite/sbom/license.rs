@@ -284,9 +284,18 @@ fn sbom_cyclonedx_gathers_license_texts_of_installed_packages() {
     fs::write(package_dir.join("README.md"), "not a license").expect("write README.md");
 
     let bom = parse_sbom_output(
-        &pacquet(tmp.path(), ["sbom", "--sbom-format", "cyclonedx", "--gather-license-texts"])
-            .output()
-            .expect("run pacquet"),
+        &pacquet(
+            tmp.path(),
+            [
+                "sbom",
+                "--sbom-format",
+                "cyclonedx",
+                "--gather-license-texts",
+                "--config.virtual-store-type=project",
+            ],
+        )
+        .output()
+        .expect("run pacquet"),
     );
 
     let component = cyclonedx_component(&bom, "is-positive");

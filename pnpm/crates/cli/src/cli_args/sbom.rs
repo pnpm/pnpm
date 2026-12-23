@@ -127,7 +127,7 @@ enum MetadataSource {
 
 /// Whether `--gather-license-texts` collects license file contents for
 /// `CycloneDX` evidence.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 enum LicenseTextMode {
     #[default]
     Skip,

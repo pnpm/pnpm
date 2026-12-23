@@ -23,11 +23,11 @@ fn license_texts_are_read_from_license_named_files_in_name_order() {
             LicenseText { name: "COPYING".into(), content: "copying text".into() },
             LicenseText { name: "LICENSE".into(), content: "mit text".into() },
             LicenseText { name: "licence.txt".into(), content: "french text".into() },
-        ]
+        ],
     );
     assert_eq!(
         budget,
-        MAX_LICENSE_FILE_SIZE - "copying text".len() - "mit text".len() - "french text".len()
+        MAX_LICENSE_FILE_SIZE - "copying text".len() - "mit text".len() - "french text".len(),
     );
 }
 
@@ -51,7 +51,7 @@ fn license_texts_skip_oversized_files_and_respect_budget() {
     let mut budget = MAX_LICENSE_FILE_SIZE * 2;
     assert_eq!(
         read_license_texts(dir, &mut budget),
-        [LicenseText { name: "LICENSE-small".into(), content: "ok".into() }]
+        [LicenseText { name: "LICENSE-small".into(), content: "ok".into() }],
     );
 
     let mut tiny_budget = 1;
@@ -66,11 +66,9 @@ fn license_texts_skip_symlinks_and_fifos() {
     let secret = outside.path().join("secret.txt");
     std::fs::write(&secret, "secret text").expect("write secret");
     std::os::unix::fs::symlink(&secret, tmp.path().join("LICENSE")).expect("create symlink");
-    let status = std::process::Command::new("mkfifo")
-        .arg(tmp.path().join("COPYING"))
-        .status()
-        .expect("run mkfifo");
-    assert!(status.success(), "mkfifo failed");
+    let fifo = tmp.path().join("COPYING");
+    pnpm_ffi_fs::create_fifo(&fifo, pnpm_ffi_fs::FileMode::from_mode(0o644))
+        .expect("create COPYING FIFO");
 
     let mut budget = MAX_LICENSE_FILE_SIZE;
     assert!(read_license_texts(tmp.path(), &mut budget).is_empty());
