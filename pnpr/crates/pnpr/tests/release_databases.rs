@@ -204,6 +204,8 @@ async fn exercise_scheme(bin: &Path, client: &Client, case: &SchemeCase) {
     assert!(stdout.contains("Configuration check: OK"), "{}: {stdout}", case.label);
 
     let (mut child, listen) = spawn_server(bin, &cfg, case.tls_ca.as_deref(), case.label).await;
+    // Startup stored the default registries, and the first request reads the grants.
+    open_local_registry(bin, &cfg, case).await;
     let base = format!("http://{listen}");
 
     let ready = client
@@ -245,6 +247,23 @@ async fn exercise_scheme(bin: &Path, client: &Client, case: &SchemeCase) {
 
     child.kill().await.unwrap();
     let _ = child.wait().await;
+}
+
+/// Let signed-in callers read `local` and publish to it.
+#[cfg(all(feature = "backend-postgres", feature = "backend-mysql"))]
+async fn open_local_registry(bin: &Path, cfg: &Path, case: &SchemeCase) {
+    let grants = cfg.with_file_name("grants.yaml");
+    let yaml = "grants:\n  local:\n    registries: [local]\n    subjects:\n      \
+                $authenticated: [read, publish]\n";
+    std::fs::write(&grants, yaml).unwrap();
+    let args = ["--config", cfg.to_str().unwrap(), "grants", "import", grants.to_str().unwrap()];
+    let (code, stdout, stderr) = run_cli(bin, &args, case.tls_ca.as_deref()).await;
+    assert_eq!(
+        code,
+        Some(0),
+        "{} grants import failed:\nstdout: {stdout}\nstderr: {stderr}",
+        case.label,
+    );
 }
 
 fn write_config(dir: &Path, database_url: &str, auth_token: Option<&str>) -> PathBuf {
