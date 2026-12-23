@@ -224,9 +224,9 @@ pub(super) fn json_error_message(error: &miette::Report) -> String {
         .join(": ")
 }
 
-/// miette keeps the type of a `wrap_err` layer private and `downcast_ref`
-/// cannot tell two layers of one message type apart, so the `Debug` form is
-/// what identifies a layer.
+// miette keeps the type of a `wrap_err` layer private and `downcast_ref`
+// cannot tell two layers of one message type apart, so the `Debug` form is
+// what identifies a layer.
 fn is_wrap_err_context(error: &(dyn std::error::Error + 'static)) -> bool {
     let mut prefix = PrefixMatcher { remaining: r#"Error { msg: ""# };
     // The matcher fails the write once the outcome is known, which skips
