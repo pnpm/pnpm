@@ -187,11 +187,18 @@ pub(crate) struct AuditAdvisory {
 }
 
 /// The CVSS rating the registry sent with an advisory.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AuditCvss {
     pub(crate) score: Option<f64>,
     pub(crate) vector_string: Option<String>,
+}
+
+impl AuditCvss {
+    /// `None` when the registry's rating does not have the expected shape.
+    fn from_raw(value: serde_json::Value) -> Option<Self> {
+        serde_json::from_value(value).ok()
+    }
 }
 
 /// An advisory's `id` as the registry sent it. npm sends a number, while
@@ -352,7 +359,7 @@ pub(crate) fn normalize_advisory(
         patched_versions_unpublished: None,
         severity,
         cwe: raw.cwe.map_or_else(String::new, Cwe::into_string),
-        cvss: raw.cvss.and_then(|cvss| serde_json::from_value(cvss).ok()),
+        cvss: raw.cvss.and_then(AuditCvss::from_raw),
         github_advisory_id: derive_github_advisory_id(&url),
         url,
     }
