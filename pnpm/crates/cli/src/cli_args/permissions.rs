@@ -346,18 +346,10 @@ impl ApproveArgs {
             pnpm_diagnostics::println!("There are no packages awaiting approval");
             return Ok(());
         }
-        let Some(mut approval) =
-            self.decide::<Reporter>(&pending.by_package, config, manifest_dir)?
+        let Some(approval) = self.decide_pending::<Reporter>(&pending, config, manifest_dir)?
         else {
             return Ok(());
         };
-        if !self.packages.is_empty() {
-            widen_unrecorded_denials(
-                &mut approval.decisions,
-                &recorded_requests(&pending.scan),
-                &self.selection(),
-            );
-        }
         let settings_dir = config.workspace_dir.clone().unwrap_or_else(|| dir.to_path_buf());
         if !approval.skills_dirs.is_empty() {
             ApprovalStore::Workspace(&settings_dir)
@@ -410,6 +402,25 @@ impl ApproveArgs {
             ApproveCommand::Approve => ApproveNonInteractive.into(),
             ApproveCommand::ApproveBuilds => ApproveBuildsError::NonInteractive.into(),
         }
+    }
+
+    fn decide_pending<Reporter: self::Reporter>(
+        &self,
+        pending: &PendingPermissions,
+        config: &'static Config,
+        manifest_dir: &Path,
+    ) -> miette::Result<Option<Approval>> {
+        let mut approval = self.decide::<Reporter>(&pending.by_package, config, manifest_dir)?;
+        if !self.packages.is_empty()
+            && let Some(approval) = &mut approval
+        {
+            widen_unrecorded_denials(
+                &mut approval.decisions,
+                &recorded_requests(&pending.scan),
+                &self.selection(),
+            );
+        }
+        Ok(approval)
     }
 
     fn decide<Reporter: self::Reporter>(
