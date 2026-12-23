@@ -2,11 +2,15 @@ use super::{
     super::{
         super::{
             AppState,
-            grant_directory::reload_grants,
+            grant_directory::{
+                reload_grants,
+                reload_written_grants,
+            },
             routing::state_and_router,
         },
         RoutingSnapshot,
     },
+    publish_with_grants,
     reload_graph,
 };
 use pnpr_auth::AuthState;
@@ -72,4 +76,39 @@ async fn the_grants_of_a_new_graph_never_open_the_one_before() {
     follow(&state).await;
     assert!(anyone_reads_vault(&state.inner.current_routing()));
     assert!(!anyone_reads_vault(&pinned));
+}
+
+#[tokio::test]
+async fn the_grants_of_an_unadopted_graph_wait_for_it() {
+    let dir = TempDir::new().unwrap();
+    let (state, served) = replica(&dir, &vault("before", "alice")).await;
+    let after = vault("after", "$all");
+    pnpr_fixtures::write_graph(&state.inner.config.storage, &after).await;
+
+    assert!(!reload_grants(&state).await);
+    let routing = pnpr_config::RoutingConfig::clone(&served);
+    assert!(publish_with_grants(&state, routing, served.generation).await.is_none());
+    assert!(!anyone_reads_vault(&state.inner.current_routing()));
+
+    reload_written_grants(&state).await.unwrap();
+    assert!(anyone_reads_vault(&state.inner.current_routing()));
+    assert!(!anyone_reads_vault(&served));
+}
+
+#[tokio::test]
+async fn a_revocation_applies_without_a_graph_poll() {
+    let dir = TempDir::new().unwrap();
+    let (state, served) = replica(&dir, &vault("before", "$all")).await;
+    let storage = &state.inner.storage;
+    for grant in storage
+        .read_grants(None)
+        .await
+        .unwrap()
+        .unwrap()
+        .grants
+    {
+        storage.remove_grant(&grant.id, None).await.unwrap();
+    }
+    assert!(reload_grants(&state).await);
+    assert!(!anyone_reads_vault(&served));
 }

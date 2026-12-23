@@ -8,7 +8,10 @@ use super::{
         AppState,
         managed_state::WRITE_ATTEMPTS,
     },
-    reload::publish_with_grants,
+    reload::{
+        publish_with_grants,
+        reload_graph,
+    },
     stored::{
         Credentials,
         DefaultGrants,
@@ -198,11 +201,21 @@ async fn serve_with_grants(
     routing: RoutingConfig,
     generation: Option<u64>,
 ) -> bool {
-    let served = publish_with_grants(state, routing, generation).await.is_some();
+    let served = publish_with_grants(state, routing, generation).await.is_some()
+        || follow_newer_graph(state).await;
     if !served {
         state.inner.identity.managed.schedule_retry();
     }
     served
+}
+
+/// Serve the stored graph when another writer replaced the one an edit stored
+/// before this replica served it.
+async fn follow_newer_graph(state: &AppState) -> bool {
+    match &state.inner.identity.managed.graph {
+        Some(graph) => reload_graph(state, graph).await,
+        None => false,
+    }
 }
 
 /// Serve `routing`, of the stored generation `generation`, unless this

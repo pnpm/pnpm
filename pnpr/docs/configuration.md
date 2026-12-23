@@ -786,7 +786,8 @@ Each record read has a five-second deadline. The registries, the SCIM
 directory, and the browser sessions reload independently:
 
 - If the stored registries cannot be read or loaded, the replica keeps
-  serving the registries it loaded last, with the grants it read last. When it has not loaded them for
+  serving the registries it loaded last, and grants stored after a newer change to
+  the registries wait until it serves that change. When it has not loaded them for
   60 seconds, or has never loaded them, it answers requests with `503` and the
   error code `ERR_PNPR_REGISTRIES_UNAVAILABLE`, and
   [`/-/ready`](endpoints.md#always-available) fails. The health probes, the

@@ -124,16 +124,16 @@ pub(crate) async fn reload_graph(state: &AppState, graph: &GraphState) -> bool {
     }
 }
 
-/// [`publish_routing`] once the grants are read again, or `None` when they
-/// cannot be read. A graph write drops the grants of the registry keys it
-/// frees, so grants read before the graph could open a new registry that
-/// reuses a key.
+/// [`publish_routing`] with the grants stored for this graph, or `None` when
+/// they cannot be read or another graph is stored by now. A registry key may
+/// name another registry in another graph, so the grants of one graph must
+/// not cover the other.
 pub(super) async fn publish_with_grants(
     state: &AppState,
     routing: RoutingConfig,
     generation: Option<u64>,
 ) -> Option<Arc<RoutingSnapshot>> {
-    crate::server::grant_directory::reload_grants_with(state, || {
+    crate::server::grant_directory::reload_grants_with(state, generation, || {
         publish_routing(state, routing, generation)
     })
     .await

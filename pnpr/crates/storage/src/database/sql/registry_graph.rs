@@ -297,7 +297,7 @@ fn occupied_namespace(
     Ok(None)
 }
 
-fn current_generation(connection: &dyn Connection) -> Result<Option<u64>> {
+pub(super) fn current_generation(connection: &dyn Connection) -> Result<Option<u64>> {
     connection
         .query_optional(
             "SELECT generation FROM registry_graph_revisions ORDER BY generation DESC LIMIT 1",
