@@ -90,7 +90,7 @@ impl UpdateArgs {
         dylint_lib = "perfectionist",
         expect(
             perfectionist::constant_branch_parameter,
-            reason = "update steps take the `Option`"
+            reason = "the `match` on `selection` picks where the workspace packages come from, `run` passing `None` and `run_selected` a selection; every later update step takes the same `Option`, so one function per caller would duplicate the whole pipeline"
         )
     )]
     pub(super) async fn run_inner<Reporter: self::Reporter + 'static>(
