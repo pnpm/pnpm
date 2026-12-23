@@ -198,10 +198,6 @@ pub(super) async fn reload_grants_with<Published>(
 /// when this replica holds them already. The outer `None` is a failed read, or
 /// another stored graph: it may bind a key to another registry, so its grants
 /// must not cover this one.
-#[expect(
-    clippy::option_option,
-    reason = "outer `None` is grants that must not be applied, inner `None` unchanged ones"
-)]
 async fn read_changed(state: &AppState, generation: Option<u64>) -> Option<Option<Grants>> {
     let managed = &state.inner.identity.managed;
     let known = managed.grants.snapshot().generation;
