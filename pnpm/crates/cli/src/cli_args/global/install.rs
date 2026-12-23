@@ -1,42 +1,58 @@
 use super::{
-    AddGroups,
+    GlobalUpdateMode,
+    apply_global_build_policy,
+    global_approval_store,
+    remove::GlobalPackageBinSnapshot,
+    selectors::infer_local_package_alias,
+    tag_selectors::tag_checked_selectors,
+    update_selectors,
+    update_selectors::{
+        apply_pins,
+        apply_runtime_range_bumps,
+        is_registry_version_spec,
+        moves_past_declared_range,
+        needs_runtime_range_bump,
+    },
+};
+use crate::{
+    cli_args::{
+        add::{
+            AddGroups,
+            add_packages,
+            apply_allow_build,
+        },
+        permissions::prompt_approve_install_permissions,
+    },
+    state::State,
+};
+use miette::Context;
+use node_semver::Version;
+use pnpm_cmd_shim::PackageBinSource;
+use pnpm_config::{
     CatalogMode,
     Config,
-    Context,
-    DependencyGroup,
-    GlobalPackageBinSnapshot,
-    GlobalPackageInfo,
-    GlobalUpdateMode,
-    HashMap,
-    HashSet,
-    Lockfile,
-    PackageBinSource,
-    Path,
-    PathBuf,
-    RangeSpecStyle,
-    Reporter,
-    State,
-    SupportedArchitectures,
-    Version,
-    WorkspaceSettings,
-    add_packages,
-    apply_allow_build,
-    apply_global_build_policy,
-    apply_pins,
-    apply_runtime_range_bumps,
-    global_approval_store,
-    infer_local_package_alias,
-    installed_versions,
-    is_registry_version_spec,
-    moves_past_declared_range,
-    needs_runtime_range_bump,
-    tag_checked_selectors,
-    update_selectors,
-};
-use crate::cli_args::permissions::prompt_approve_install_permissions;
-use pnpm_config::{
     GetHomeDir,
     Host,
+    WorkspaceSettings,
+};
+use pnpm_global::{
+    GlobalPackageInfo,
+    installed_versions,
+};
+use pnpm_lockfile::Lockfile;
+use pnpm_package_is_installable::SupportedArchitectures;
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_registry::RangeSpecStyle;
+use pnpm_reporter::Reporter;
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// The pnpm home a global group installs into.

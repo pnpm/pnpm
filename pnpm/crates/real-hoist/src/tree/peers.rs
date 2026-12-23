@@ -1,14 +1,14 @@
 //! A package's peer names and the providers its key's suffix records.
 
-use crate::{
-    HoistOpts,
-    IndexSet,
+use crate::HoistOpts;
+use indexmap::IndexSet;
+use pnpm_lockfile::{
     Lockfile,
+    PeerBindings,
     PkgName,
     PkgNameVerPeer,
     SnapshotEntry,
 };
-use pnpm_lockfile::PeerBindings;
 use std::{
     collections::{
         BTreeSet,

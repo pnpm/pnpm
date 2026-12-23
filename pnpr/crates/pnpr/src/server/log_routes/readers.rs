@@ -1,7 +1,5 @@
 use super::super::{
     AppState,
-    Identity,
-    Registry,
     RoutingSnapshot,
 };
 use pnpm_release_record::{
@@ -10,7 +8,11 @@ use pnpm_release_record::{
 };
 use pnpm_transparency_log::TILE_WIDTH;
 use pnpr_config::HostedConfig;
-use pnpr_registry::PackagePattern;
+use pnpr_policy::Identity;
+use pnpr_registry::{
+    PackagePattern,
+    Registry,
+};
 use pnpr_storage::transparency_log::LogId;
 
 fn log_registries<'a>(

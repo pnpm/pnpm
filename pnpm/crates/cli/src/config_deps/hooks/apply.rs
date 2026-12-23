@@ -3,25 +3,33 @@
     reason = "a hook's change to an `extraEnv` variable has three states: outer `None` leaves it alone, inner `None` removes it"
 )]
 
-use super::{
-    BTreeMap,
-    Config,
-    HashMap,
-    Host,
+use super::config_delta;
+use crate::config_overrides::apply_store_dir_override;
+use miette::{
     IntoDiagnostic,
-    Path,
-    PathBuf,
     Result,
+    WrapErr,
+};
+use pnpm_config::{
+    Config,
+    Host,
     TrustedSettings,
-    Value,
     WorkspaceSettings,
-    apply_store_dir_override,
-    config_delta,
     default_state_dir,
-    is_known_setting_key,
+    known_settings::is_known_setting_key,
     resolve_configured_state_dir,
 };
-use miette::WrapErr;
+use serde_json::Value;
+use std::{
+    collections::{
+        BTreeMap,
+        HashMap,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 struct HookExecutionChanges {
     changed_extra_bin_paths: Option<Vec<PathBuf>>,

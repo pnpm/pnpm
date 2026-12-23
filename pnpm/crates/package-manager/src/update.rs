@@ -9,7 +9,6 @@ pub(crate) use latest::is_workspace_local_path_specifier;
 mod install;
 use install::{
     UnsavedManifests,
-    UpdateSeed,
     hook_selected_manifests,
     nothing_to_update,
     run_prepared_selected_update,
@@ -31,37 +30,14 @@ use prepare::{
 };
 
 mod workspace;
-use workspace::{
-    WorkspaceLinkTarget,
-    workspace_specifier,
-};
 
 mod latest;
 
-use latest::{
-    LatestResolverChain,
-    LatestRewriteCtx,
-    emit_range_flag_ignored,
-    latest_specifier,
-    latest_version_for_spec,
-    tag_version,
-};
-
 mod catalogs;
-use catalogs::CatalogCtx;
 
 mod overrides;
-use overrides::{
-    override_governed,
-    warn_pinned_override,
-};
 
 mod rewrite;
-use rewrite::{
-    MatchedRewriteInputs,
-    record_matched_direct_update,
-    tag_rewrite,
-};
 
 mod seed_policy;
 

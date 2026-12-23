@@ -1,6 +1,6 @@
 //! Checking a registry signature against a registry key.
 
-use super::{
+use super::registry::{
     RegistryKey,
     parse_timestamp,
 };

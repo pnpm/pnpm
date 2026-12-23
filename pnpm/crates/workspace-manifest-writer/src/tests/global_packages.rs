@@ -1,7 +1,5 @@
-use super::{
-    TempDir,
-    fs,
-};
+use std::fs;
+use tempfile::TempDir;
 
 /// The global `config.yaml` that seeding it with `original` and writing
 /// `entries` leaves, or `None` when there is no file.

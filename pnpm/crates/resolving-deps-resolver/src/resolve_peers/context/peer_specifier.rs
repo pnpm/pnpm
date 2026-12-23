@@ -1,18 +1,25 @@
-use pnpm_resolving_resolver_base::parse_strict_semver_range;
-
-use super::{
+use crate::{
+    node_id::NodeId,
+    resolve_peers::ResolvePeersOptions,
+    resolved_tree::pkg_name,
+};
+use node_semver::{
+    Range,
+    Version,
+};
+use pnpm_deps_path::{
     DepPath,
-    NodeId,
+    PeerId,
+    index_of_dep_path_suffix,
+};
+use pnpm_resolving_resolver_base::{
+    ResolveResult,
+    get_peer_version_range,
+    parse_strict_semver_range,
+};
+use std::path::{
     Path,
     PathBuf,
-    PeerId,
-    Range,
-    ResolvePeersOptions,
-    ResolveResult,
-    Version,
-    get_peer_version_range,
-    index_of_dep_path_suffix,
-    pkg_name,
 };
 
 pub(super) fn version_gte(left: &str, right: &str) -> bool {

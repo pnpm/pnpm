@@ -30,29 +30,11 @@ use pnpm_network::{
     escaped_package_name,
 };
 use pnpm_network_web_auth::{
-    Clock as WebAuthClock,
-    EnterKeyListener,
     Host as WebAuthHost,
-    OpenUrl,
-    OtpChallenge,
-    OtpError,
-    OtpErrorBody,
-    PromptOtp,
-    Sleep,
-    StdinIsTty,
-    StdoutIsTty,
-    WebAuthFetch,
-    WebAuthFetchOptions,
-    WebAuthRetryOptions,
     WithOtpError,
-    with_otp_handling,
 };
-use pnpm_package_name::is_valid_old_npm_package_name;
 use pnpm_reporter::Reporter;
-use serde_json::{
-    Map,
-    Value,
-};
+use serde_json::Value;
 
 use crate::{
     PublishFailure,

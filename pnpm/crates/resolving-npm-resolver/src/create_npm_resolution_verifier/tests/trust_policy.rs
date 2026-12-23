@@ -1,12 +1,7 @@
 use std::time::Duration;
 
 use super::{
-    PkgName,
-    ResolutionVerification,
-    TrustPolicy,
-    assert_eq,
-    create_npm_resolution_verifier,
-    create_package_version_policy,
+    super::create_npm_resolution_verifier,
     ctx,
     default_opts,
     now_at,
@@ -15,8 +10,15 @@ use super::{
     time_free_trust_packument,
     trust_downgrade_packument,
 };
+use pnpm_lockfile::PkgName;
 use pnpm_network::RetryOpts;
-use pnpm_resolving_resolver_base::ResolutionVerifier;
+use pnpm_resolving_resolver_base::{
+    ResolutionVerification,
+    ResolutionVerifier,
+    TrustPolicy,
+};
+use pnpm_version_policy::create_package_version_policy;
+use pretty_assertions::assert_eq;
 
 /// `trust_policy = Off` keeps the trust check inactive (same tripwire
 /// rationale as the age-check test above).

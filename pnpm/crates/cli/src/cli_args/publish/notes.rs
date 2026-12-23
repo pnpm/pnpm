@@ -9,9 +9,9 @@
 pub(super) use parked::check_packed_members;
 
 use super::{
-    PackedDirectory,
     PublishArgs,
-    PublishScope,
+    packed::PackedDirectory,
+    scope::PublishScope,
 };
 use crate::cli_args::{
     changelog::published_name,

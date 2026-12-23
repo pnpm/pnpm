@@ -198,7 +198,7 @@ async fn ordinary_read_failure_does_not_delay_forced_refresh_for_expired_tarball
         .create_async()
         .await;
     assert!(
-        crate::server::load_upstream_packument(
+        crate::server::upstream_packuments::load_upstream_packument(
             &state,
             "ns",
             upstream,

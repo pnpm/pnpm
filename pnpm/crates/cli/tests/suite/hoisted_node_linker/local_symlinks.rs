@@ -1,13 +1,15 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    fs,
     write_manifest,
     write_workspace_yaml,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
 use std::{
+    fs,
     os::unix::fs::symlink,
     path::Path,
 };

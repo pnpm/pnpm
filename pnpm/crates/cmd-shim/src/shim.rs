@@ -29,10 +29,7 @@ pub(crate) use wasm::generate_wasm_shim;
 #[cfg(any(all(test, unix), target_family = "wasm"))]
 mod wasm;
 
-use crate::{
-    capabilities::FsReadHead,
-    path_util::lexical_normalize,
-};
+use crate::capabilities::FsReadHead;
 use pnpm_package_manifest::infer_script_runtime_from_shebang;
 use std::{
     fmt::Write as _,

@@ -1,20 +1,26 @@
 use super::{
-    InstallFamilySelection,
-    Lockfile,
-    MaybeLazyLockfile,
     PnprLink,
-    Reporter,
-    State,
-    pnpr_catalogs,
     pnpr_local_specs::{
         check_no_local_lockfile_specs_for_pnpr,
         check_no_local_specs_for_pnpr,
     },
-    pnpr_lockfile_dir,
-    resolve_projects_for_pnpr,
+    pnpr_lockfile::pnpr_lockfile_dir,
+    pnpr_request::{
+        pnpr_catalogs,
+        resolve_projects_for_pnpr,
+    },
+};
+use crate::{
+    cli_args::pipelines::InstallFamilySelection,
+    state::State,
 };
 use pnpm_hooks::PnpmfileHooks;
+use pnpm_lockfile::{
+    Lockfile,
+    MaybeLazyLockfile,
+};
 use pnpm_network::redact_url_for_display;
+use pnpm_reporter::Reporter;
 use std::sync::Arc;
 
 /// The pnpr server an install resolves through, and the pnpmfile hooks the

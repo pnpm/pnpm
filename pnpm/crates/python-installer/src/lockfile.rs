@@ -3,9 +3,6 @@
 //! resolves, else a local resolution.
 
 use super::{
-    Inputs,
-    Lockfile,
-    Registry,
     environment::{
         LockfileInputs,
         LockfileReplay,
@@ -15,10 +12,15 @@ use super::{
         resolve_via_pnpr,
     },
     projects,
+    registry::Registry,
     resolver,
     workspace,
 };
 use miette::Result;
+use pnpm_python_resolver::{
+    Inputs,
+    Lockfile,
+};
 use pnpm_reporter::{
     GlobalLog,
     LogEvent,

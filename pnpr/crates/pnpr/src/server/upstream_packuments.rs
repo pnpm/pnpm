@@ -18,39 +18,42 @@ pub(super) use write_order::{
 };
 
 use super::{
-    Action,
     AppState,
-    CacheValidators,
-    CanonicalPackageName,
-    DistView,
-    Duration,
-    Ecosystem,
-    HeaderMap,
-    HostedGate,
-    Identity,
-    PackumentFetch,
-    RegistryError,
-    RegistrySource,
-    Response,
-    Upstream,
-    authorize,
-    authorized_upstream,
-    default_registry_target,
-    filter_source_packument,
-    hosted_gate,
-    hosted_read_namespace,
-    not_found,
+    authentication::{
+        Action,
+        authorize,
+    },
+    package_reads::{
+        HostedGate,
+        RegistrySource,
+        default_registry_target,
+        hosted_gate,
+        hosted_read_namespace,
+        resolve_registry_source,
+    },
     package_responses::processing::admission::{
         DocumentSource,
         SourceAdmission,
     },
-    packument_response,
-    record_dist_tags,
-    resolve_registry_source,
+    release_age::{
+        filter_source_packument,
+        record_dist_tags,
+    },
+    request_access::{
+        authorized_upstream,
+        upstream_cache_namespace,
+    },
     timed,
-    upstream_cache_namespace,
 };
 use axum::body::Bytes;
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
+use pnpr_registry::Ecosystem;
+use pnpr_upstream::{
+    CacheValidators,
+    Upstream,
+};
 use purge::{
     read_unpurged_upstream_document,
     read_unpurged_upstream_document_any,
@@ -58,6 +61,7 @@ use purge::{
 use std::{
     future::Future,
     sync::Arc,
+    time::Duration,
 };
 
 mod missing_versions;
@@ -348,7 +352,7 @@ pub(super) async fn recover_stale_upstream_packument(
 }
 
 /// Authorize and load an upstream registry's packument bytes (from its per-registry
-/// private cache, else a fresh fetch through the registry), or a [`Response`]
+/// private cache, else a fresh fetch through the registry), or a [`Response`](axum::response::Response)
 /// error the caller should return. Shared by the packument and version-manifest
 /// serving paths.
 pub(super) async fn load_upstream_packument_for(

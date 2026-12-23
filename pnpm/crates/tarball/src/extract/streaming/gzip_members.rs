@@ -1,19 +1,24 @@
 //! Hashing the tar a `.tgz` decodes to, one gzip member or all of them.
 
-use std::io::BufRead;
-
 use super::{
-    BodyHasher,
+    super::{
+        super::{
+            IgnoreEntryFilter,
+            TarballError,
+        },
+        TarLimits,
+    },
     Extraction,
     HashingReader,
-    IgnoreEntryFilter,
-    Integrity,
-    Read,
-    StoreDir,
-    TarLimits,
-    TarballError,
     drain_after_archive,
     extract_tarball_entries_streaming,
+};
+use crate::BodyHasher;
+use pnpm_store_dir::StoreDir;
+use ssri::Integrity;
+use std::io::{
+    BufRead,
+    Read,
 };
 
 /// Extract a `.tgz` for a resource pin, which installs its first gzip

@@ -2,23 +2,23 @@ use super::{
     Approval,
     Capabilities,
     CapabilitySelection,
-    PermissionCapability,
     decisions::{
         Decisions,
         PermissionVerdict,
     },
-    partition_params,
-    prompt_for_choices,
     selection::ALL_CAPABILITIES,
 };
 use crate::{
     cli_args::approve_builds::{
         ApproveBuildsError,
         Partition,
+        partition_params,
+        prompt_for_choices,
     },
     confirm_prompt::PromptAvailability,
 };
 use indexmap::IndexSet;
+use pnpm_config::PermissionCapability;
 use pnpm_package_name::{
     git_repo_allow_build_key_from_dep_path,
     is_git_repo_dep_path,

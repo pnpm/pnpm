@@ -1,62 +1,56 @@
 pub(super) use slot_writes::write_attachment_slots;
 
 use super::{
-    Action,
-    AppState,
-    CanonicalPackageName,
-    Ecosystem,
-    HashSet,
-    HostedDocumentVersion,
-    Identity,
-    Integrity,
-    Ownership,
-    PendingAttachment,
-    RegistryError,
-    RegistrySource,
-    Storage,
-    Value,
-    WriteTarget,
-    authorize_against_packument,
-    authorize_package,
-    authorize_package_write,
-    authorize_with_ownership,
-    cleanup_tmp_slots,
-    extract_attachments,
-    hosted_storage,
+    super::{
+        AppState,
+        WriteTarget,
+        authentication::{
+            Action,
+            Ownership,
+            authorize_against_packument,
+            authorize_package,
+            authorize_package_write,
+            authorize_with_ownership,
+        },
+        hosted_storage,
+        package_reads::RegistrySource,
+        resolve_write_target,
+    },
     manifest::{
         check_publishable_versions,
         parse_hosted_packument,
         prepare_staged_document,
         record_publisher,
         restore_submitted_tgz_integrities,
-        serialize_staged_document,
     },
-    provenance,
-    release_records,
-    resolve_write_target,
     tombstones::{
         check_publish_tombstone,
         check_staged_tombstone,
     },
-    verification::verify_published_manifests,
 };
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
+use pnpr_registry::Ecosystem;
 use pnpr_storage::{
     BlobId,
+    HostedDocumentVersion,
+    Storage,
     database::{
         ArtifactBlob,
         BlobLookup,
         BlobRow,
     },
     publish::{
+        PendingAttachment,
+        extract_attachments,
         now_iso,
         sigstore_bundle_bytes,
     },
 };
-use std::{
-    collections::BTreeMap,
-    sync::Arc,
-};
-use tokio::sync::Semaphore;
+use serde_json::Value;
+use ssri::Integrity;
+use std::collections::BTreeMap;
 
 mod preparation;
 mod slot_writes;

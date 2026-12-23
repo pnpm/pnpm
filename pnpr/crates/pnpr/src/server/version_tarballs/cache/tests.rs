@@ -1,11 +1,11 @@
 use super::{
+    super::super::release_age::PublishTime,
     CAPACITY,
-    CanonicalPackageName,
     DistOrigin,
-    PublishTime,
     VersionTgz,
     VersionTgzCache,
 };
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::DocumentStamp;
 use std::{
     sync::Arc,

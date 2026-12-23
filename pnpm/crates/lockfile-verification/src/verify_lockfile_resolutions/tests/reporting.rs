@@ -1,30 +1,40 @@
 use super::{
+    super::{
+        VerifyLockfileResolutionsOptions,
+        candidates::{
+            collect_matching_candidates,
+            run_fan_out_matched,
+        },
+        verify_lockfile_resolutions,
+    },
     AlwaysFail,
-    Arc,
     FailFor,
+    SINGLE_PKG_LOCKFILE,
+    TWO_PKG_LOCKFILE,
+    parse,
+};
+use crate::VerifyError;
+use pnpm_lockfile::LockfileResolution;
+use pnpm_reporter::{
     LockfileVerificationMessage,
     LogEvent,
-    Mutex,
-    Path,
     Reporter,
-    ResolutionVerifier,
-    SINGLE_PKG_LOCKFILE,
     SilentReporter,
-    TWO_PKG_LOCKFILE,
-    TempDir,
-    VerifyError,
-    VerifyLockfileResolutionsOptions,
-    collect_matching_candidates,
-    parse,
-    run_fan_out_matched,
-    verify_lockfile_resolutions,
 };
-use pnpm_lockfile::LockfileResolution;
 use pnpm_resolving_resolver_base::{
     ResolutionVerification,
+    ResolutionVerifier,
     VerifyCtx,
     VerifyFuture,
 };
+use std::{
+    path::Path,
+    sync::{
+        Arc,
+        Mutex,
+    },
+};
+use tempfile::TempDir;
 
 const FOUR_PKG_LOCKFILE: &str = "lockfileVersion: '9.0'
 

@@ -45,23 +45,13 @@ mod attestations;
 
 mod time;
 
-use pnpm_lockfile::{
-    MAX_TARBALL_REVISION,
-    TarballRevision,
-    has_complete_sha512_digest,
-    is_revision_registry_tarball_url,
-    revision_registry_tarball_url,
-};
+use pnpm_lockfile::TarballRevision;
 use pnpm_network::{
     AddressGuard,
     GuardedDnsResolver,
-    HeadError,
     RedirectGuard,
     ThrottledClient,
-    ThrottledClientGuard,
     ThrottledResponse,
-    UNPRIORITIZED,
-    is_url_secure_for_credentials,
     native_dns_resolver,
     read_limited_body,
 };
@@ -86,8 +76,6 @@ use serde::{
     Deserialize,
     Serialize,
 };
-use serde_json::Value;
-use ssri::Integrity;
 use std::{
     fmt,
     sync::{

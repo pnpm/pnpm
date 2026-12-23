@@ -1,15 +1,15 @@
 use super::{
     super::{
         InstallError,
-        Reporter,
-        mutated_project_dirs,
-        run_pre_uninstall_scripts,
+        lifecycle::run_pre_uninstall_scripts,
+        workspace_state::mutated_project_dirs,
     },
     settled::{
         Settled,
         SettledProjects,
     },
 };
+use pnpm_reporter::Reporter;
 
 /// Runs before the lockfile and `node_modules` are touched, so a failing
 /// script leaves the project as it was.

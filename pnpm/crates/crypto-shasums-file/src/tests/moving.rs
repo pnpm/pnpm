@@ -2,10 +2,12 @@ use pretty_assertions::assert_eq;
 
 use crate::{
     NO_RETRY,
-    ShasumsTrust,
+    disk_cache::{
+        ShasumsTrust,
+        read_cached_shasums,
+        write_cached_shasums,
+    },
     fetch_moving_shasums_file_cached,
-    read_cached_shasums,
-    write_cached_shasums,
 };
 
 #[tokio::test]

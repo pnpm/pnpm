@@ -1,10 +1,12 @@
 use super::{
-    ColdCapture,
     CreateVirtualStoreError,
     cache_keys::dir_clone_cacheable,
+    cold::ColdCapture,
     removed_aliases_for,
-    snapshot_needs_build_marker,
-    warm::SlotBuilds,
+    warm::{
+        SlotBuilds,
+        snapshot_needs_build_marker,
+    },
 };
 use crate::InstallPackageBySnapshotError;
 use pnpm_lockfile::{

@@ -14,19 +14,19 @@
 
 use super::{
     AppState,
-    AuthedCaller,
-    Ecosystem,
-    Identity,
-    RegistrySource,
-    Response,
-    StatusCode,
     TargetRegistry,
-    addressed_registry,
-    caller_scoped,
-    hosted_read_namespace,
+    authentication::AuthedCaller,
+    ecosystem::{
+        addressed_registry,
+        caller_scoped,
+    },
     not_found,
+    package_reads::{
+        RegistrySource,
+        hosted_read_namespace,
+        resolve_registry_source,
+    },
     private_no_cache,
-    resolve_registry_source,
 };
 use axum::{
     body::Body,
@@ -36,9 +36,13 @@ use axum::{
     },
     http::{
         HeaderValue,
+        StatusCode,
         header,
     },
-    response::IntoResponse,
+    response::{
+        IntoResponse,
+        Response,
+    },
 };
 use base64::{
     Engine as _,
@@ -56,6 +60,8 @@ use pnpm_release_record::{
 };
 use pnpm_transparency_log::TilePath;
 use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
+use pnpr_registry::Ecosystem;
 use pnpr_storage::transparency_log::{
     InclusionProof,
     LogId,
@@ -353,7 +359,7 @@ async fn logged_record(
     };
     let namespace = hosted_read_namespace(state, identity, &source, name.as_str())
         .map_err(IntoResponse::into_response)?;
-    if super::ensure_osv_allowed(state, &name, version).is_err() {
+    if super::osv_filtering::ensure_osv_allowed(state, &name, version).is_err() {
         return Err(not_found());
     }
     if state.inner.config.release_records.log_signing_key.is_none() {

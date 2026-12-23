@@ -1,11 +1,9 @@
-use super::{
-    Body,
-    ObjectStore,
-    S3Store,
-};
+use super::S3Store;
 use crate::DocumentWrite;
+use axum::body::Body;
 use futures_util::TryStreamExt;
 use object_store::{
+    ObjectStore,
     ObjectStoreExt as _,
     PutPayload,
     memory::InMemory,

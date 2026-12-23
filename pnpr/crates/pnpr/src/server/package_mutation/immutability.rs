@@ -1,12 +1,11 @@
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_upstream::{
     tarball_basename_for_package,
     version_route_tarball_version,
 };
-use serde_json::Map;
-
-use super::{
-    CanonicalPackageName,
-    RegistryError,
+use serde_json::{
+    Map,
     Value,
 };
 
@@ -56,7 +55,7 @@ fn validate_published_version(
 
 /// Hold a published version's security-critical `dist` fields immutable across
 /// the partial-unpublish `PUT`, which otherwise persists the body verbatim.
-/// [`super::super::expected_tarball_dist`] resolves a tarball request to a version by
+/// [`super::super::expected_tarball_dist`](super::super::package_responses::expected_tarball_dist) resolves a tarball request to a version by
 /// `dist.tarball` basename and verifies the bytes against that version's string
 /// `dist.integrity`, so letting either drift (while the bytes on disk stay put)
 /// breaks installs of that version (`EINTEGRITY`, or a 404/502 redirect).

@@ -1,13 +1,15 @@
 use super::UpstreamTarball;
 use crate::server::{
     AppState,
-    CanonicalPackageName,
-    Integrity,
-    expected_tarball_dist,
-    tar_decode_limit,
-    tar_integrity_within,
+    package_responses::expected_tarball_dist,
+    tar_responses::{
+        tar_decode_limit,
+        tar_integrity_within,
+    },
 };
 use pnpm_checkable_integrity::CheckableIntegrity;
+use pnpr_package_name::CanonicalPackageName;
+use ssri::Integrity;
 use std::{
     collections::HashSet,
     io::{
@@ -206,7 +208,11 @@ impl PromotedTarballScan {
         let current = state.inner.packuments.workers
             .run(move || {
                 bytes.and_then(|bytes| {
-                    crate::server::expected_tarball_dist(&bytes, &name, &filename).ok().flatten()
+                    crate::server::package_responses::expected_tarball_dist(
+                        &bytes, &name, &filename,
+                    )
+                    .ok()
+                    .flatten()
                 })
             })
             .await

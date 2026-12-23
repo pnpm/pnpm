@@ -1,30 +1,36 @@
 use super::{
-    AccessList,
-    Body,
-    Config,
-    Ecosystem,
-    PackagePattern,
-    Registries,
-    Registry,
-    Request,
-    Router,
-    ServiceExt,
-    StatusCode,
-    TempDir,
     body_bytes,
     config_for,
     drain_resolve_response,
-    json,
     package_tar_and_tgz,
-    router_with_auth,
     sha512_integrity,
 };
 use crate::tokens::{
     issue_token,
     seeded_auth,
 };
-use axum::http::header;
-use serde_json::Value;
+use axum::{
+    Router,
+    body::Body,
+    http::{
+        Request,
+        StatusCode,
+        header,
+    },
+};
+use pnpr::{
+    AccessList,
+    Config,
+    Ecosystem,
+    PackagePattern,
+    Registries,
+    Registry,
+    router_with_auth,
+};
+use serde_json::{
+    Value,
+    json,
+};
 use std::sync::{
     Arc,
     atomic::{
@@ -32,6 +38,7 @@ use std::sync::{
         Ordering,
     },
 };
+use tempfile::TempDir;
 use tokio::{
     io::{
         AsyncReadExt,
@@ -39,6 +46,7 @@ use tokio::{
     },
     net::TcpListener,
 };
+use tower::ServiceExt;
 
 const CORP_BEARER: &str = "Bearer corp-upstream-secret";
 const PRESIGNED_QUERY: &str = "X-Amz-Signature=EXAMPLE_PRESIGNED_TOKEN";

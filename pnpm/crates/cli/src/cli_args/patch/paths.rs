@@ -1,15 +1,19 @@
-use super::{
-    Component,
-    PatchError,
-    PatchTarget,
-    Path,
-    PathBuf,
-    fs,
-    io,
+use super::PatchError;
+use indexmap::IndexMap;
+use pnpm_fs::{
     is_subdir,
     lexical_normalize,
 };
-use indexmap::IndexMap;
+use pnpm_package_manager::PatchTarget;
+use std::{
+    fs,
+    io,
+    path::{
+        Component,
+        Path,
+        PathBuf,
+    },
+};
 
 pub(super) fn resolve_path(dir: &Path, path: &Path) -> PathBuf {
     if path.is_absolute() { path.to_path_buf() } else { dir.join(path) }

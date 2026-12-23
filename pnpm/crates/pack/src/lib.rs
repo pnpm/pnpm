@@ -60,14 +60,7 @@ use derive_more::{
 };
 use manifest_entry::is_manifest_entry;
 use miette::Diagnostic;
-use pnpm_catalogs_types::Catalogs;
-use pnpm_cmd_shim::get_bins_from_package_manifest;
-use pnpm_config::NodeLinker;
-use pnpm_executor::{
-    LifecycleScriptError,
-    RunPostinstallHooks,
-    run_lifecycle_hook,
-};
+use pnpm_executor::LifecycleScriptError;
 use pnpm_exportable_manifest::{
     CreateExportableManifestError,
     CreateExportableManifestOptions,
@@ -87,21 +80,11 @@ use pnpm_fs_packlist::{
     packlist_with_sources,
     root_bundle_dep_names,
 };
-use pnpm_hooks::{
-    HookContext,
-    HookLogFn,
-    PnpmfileHooks,
-};
 use pnpm_package_manifest::{
     PackageManifestError,
     project_manifest_path,
 };
-use pnpm_reporter::{
-    HookLog,
-    LogEvent,
-    LogLevel,
-    Reporter,
-};
+use pnpm_reporter::Reporter;
 use serde_json::Value;
 use source::{
     PackSource,
@@ -110,16 +93,11 @@ use source::{
     with_registry_readme,
 };
 use std::{
-    collections::{
-        HashMap,
-        HashSet,
-    },
     io,
     path::{
         Path,
         PathBuf,
     },
-    sync::Arc,
 };
 
 /// The published manifest basename used in identity validation errors.
@@ -571,7 +549,6 @@ mod lifecycle;
 use lifecycle::apply_before_packing;
 
 mod node_linker;
-use node_linker::prevent_bundled_dependencies_with_pnp;
 
 impl PackManifestOptions {
     pub(crate) async fn export<Reporter: self::Reporter>(

@@ -2,39 +2,51 @@
 mod tests;
 
 use super::{
-    Arc,
-    BTreeMap,
-    ChildrenOwnerClaim,
-    ChildrenRecording,
-    DependencySpec,
-    DirectDep,
+    super::{
+        DependencySpec,
+        ResolveDependencyTreeError,
+        SkippedOptionalDependencyParent,
+        lock_recoverable,
+        manifest::extract_peer_dependencies,
+        tree_ctx::TreeCtx,
+        workspace_ctx::{
+            ChildrenOwnerClaim,
+            ChildrenRecording,
+            RecordedChildrenContext,
+            claim_children_owner,
+            claim_recorded_subtree_owners,
+            insert_tree_node,
+            is_current_children_owner,
+            make_non_owner_nodes_lazy,
+            record_children,
+            recorded_children_match,
+            recorded_prior_key,
+            register_peer_dep_names,
+        },
+    },
     FrontierNode,
-    HashMap,
-    HashSet,
-    NodeId,
     NodeKind,
     NodeSeed,
-    ParentPkgAliases,
     PendingNode,
-    PreferredVersionsOverlay,
-    RecordedChildrenContext,
-    ResolveDependencyTreeError,
     SeededNode,
-    SkippedOptionalDependencyParent,
-    TreeChildren,
-    TreeCtx,
-    catalogs_for_peers,
-    claim_children_owner,
-    claim_recorded_subtree_owners,
-    extract_peer_dependencies,
-    insert_tree_node,
-    is_current_children_owner,
-    lock_recoverable,
-    make_non_owner_nodes_lazy,
-    record_children,
-    recorded_children_match,
-    recorded_prior_key,
-    register_peer_dep_names,
+    child_seeds::catalogs_for_peers,
+};
+use crate::{
+    node_id::NodeId,
+    parent_pkg_aliases::ParentPkgAliases,
+    resolved_tree::{
+        DirectDep,
+        TreeChildren,
+    },
+};
+use pnpm_resolving_resolver_base::PreferredVersionsOverlay;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
 };
 
 /// Settle children ownership across every occurrence one level seeded.

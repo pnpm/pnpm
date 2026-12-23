@@ -1,20 +1,24 @@
 use super::{
-    AllowBuildRef,
-    GitFetcher,
-    GitFetcherError,
-    GitManifestQuery,
-    SilentReporter,
-    StoreDir,
-    Value,
+    super::{
+        GitFetcher,
+        GitManifestQuery,
+        read_git_manifest,
+    },
     deny_all_builds,
     make_bare_repo,
     make_bare_repo_with_prepare_script,
     make_bare_repo_with_sub_package,
     make_bare_repo_without_manifest,
     make_sha256_bare_repo,
-    read_git_manifest,
-    tempdir,
 };
+use crate::{
+    error::GitFetcherError,
+    prepare_package::AllowBuildRef,
+};
+use pnpm_reporter::SilentReporter;
+use pnpm_store_dir::StoreDir;
+use serde_json::Value;
+use tempfile::tempdir;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn fetcher_handles_repo_without_a_manifest() {

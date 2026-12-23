@@ -1,10 +1,10 @@
-use super::{
-    Ecosystem,
-    IndexMap,
-    PackagePattern,
-    RegistryError,
-};
 use crate::config_file::ClaimFile;
+use indexmap::IndexMap;
+use pnpr_error::RegistryError;
+use pnpr_registry::{
+    Ecosystem,
+    PackagePattern,
+};
 
 pub(in super::super) fn validate_registry_key(key: &str) -> Result<(), RegistryError> {
     if let Some((prefix, name)) = key.split_once('/')

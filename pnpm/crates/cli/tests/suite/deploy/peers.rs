@@ -1,16 +1,20 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    Lockfile,
-    PkgName,
-    fs,
     pnpm_cmd,
     write_ambiguous_peer_workspace,
     write_peer_workspace,
     write_project,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_lockfile::{
+    Lockfile,
+    PkgName,
+};
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::fs;
 
 /// The workspace resolves `lib`'s peer from `lib`'s own devDependencies, which
 /// a production deploy leaves behind. The deployed graph carries exactly one

@@ -1,8 +1,5 @@
 use super::{
     PACKAGE_BODY,
-    VersionSelectorEntry,
-    VersionSelectorType,
-    VersionSelectors,
     parse_cutoff,
     range_spec,
 };
@@ -13,6 +10,11 @@ use crate::{
         pick_matching_version_fast,
     },
     pick_package_from_meta::UndatedVersions,
+};
+use pnpm_resolving_resolver_base::{
+    VersionSelectorEntry,
+    VersionSelectorType,
+    VersionSelectors,
 };
 
 #[test]

@@ -1,14 +1,18 @@
-use super::{
-    BTreeMap,
-    Cow,
-    Deserialize,
-    HashMap,
-    Serialize,
-};
 use crate::{
     PkgNameVerPeer,
     Prefix,
     VersionPart,
+};
+use serde::{
+    Deserialize,
+    Serialize,
+};
+use std::{
+    borrow::Cow,
+    collections::{
+        BTreeMap,
+        HashMap,
+    },
 };
 
 /// The software serving a registry, declared through the `registries`

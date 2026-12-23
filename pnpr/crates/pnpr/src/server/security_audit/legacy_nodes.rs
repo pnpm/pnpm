@@ -15,11 +15,18 @@ use serde_json::{
 };
 
 use super::{
-    Action,
-    AppState,
+    super::{
+        AppState,
+        authentication::{
+            Action,
+            authorize,
+        },
+        package_reads::{
+            RegistrySource,
+            resolve_registry_source,
+        },
+    },
     PackageDestination,
-    RegistrySource,
-    authorize,
     classify_package,
     legacy_report::InstalledNode,
     legacy_specs::{
@@ -28,7 +35,6 @@ use super::{
         parse_name_and_spec,
         parse_npm_alias,
     },
-    resolve_registry_source,
 };
 
 pub(super) const MAX_DEPENDENCY_DEPTH: usize = 64;

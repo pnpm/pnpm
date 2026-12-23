@@ -22,11 +22,6 @@ mod manifest_verification;
 #[path = "auth_publish/publish_times.rs"]
 mod publish_times;
 
-use crate::{
-    npm,
-    storage as common,
-};
-
 use axum::{
     body::{
         Body,
@@ -36,14 +31,6 @@ use axum::{
         Request,
         StatusCode,
     },
-};
-use base64::engine::general_purpose::STANDARD as BASE64;
-use npm::{
-    npm_tgz,
-    npm_tgz_with,
-    publish_doc,
-    sha1_hex,
-    sri_sha512,
 };
 use pnpr::{
     Config,

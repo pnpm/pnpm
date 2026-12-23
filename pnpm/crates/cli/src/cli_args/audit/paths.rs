@@ -5,21 +5,27 @@ use live_graph::LiveGraph;
 
 use super::{
     AuditGraph,
-    BTreeMap,
     DepClass,
     Edge,
-    EnvLockfile,
-    HashMap,
-    HashSet,
     Include,
-    Lockfile,
     MAX_PATHS_PER_FINDING,
-    PackageKey,
-    PackageMetadata,
-    Rc,
-    Version,
     classify_graph,
     root_included,
+};
+use node_semver::Version;
+use pnpm_lockfile::{
+    EnvLockfile,
+    Lockfile,
+    PackageKey,
+    PackageMetadata,
+};
+use std::{
+    collections::{
+        BTreeMap,
+        HashMap,
+        HashSet,
+    },
+    rc::Rc,
 };
 
 #[derive(Debug, Default)]

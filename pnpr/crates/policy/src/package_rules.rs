@@ -3,10 +3,10 @@ use super::{
     Action,
     Grant,
     Identity,
-    PackagePattern,
     PackageRule,
     RuleTable,
 };
+use pnpr_registry::PackagePattern;
 use std::sync::{
     Arc,
     PoisonError,

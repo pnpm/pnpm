@@ -1,19 +1,25 @@
 use super::{
     ArtifactProtocolError,
-    BTreeSet,
     COMPATIBILITY_FLOOR_RANK_OFFSET,
     COMPATIBILITY_FLOOR_RANK_STRIDE,
     COMPATIBILITY_TAG_SCHEMA,
     CompatibilityConstraints,
-    HashSet,
     LinuxGlibcPlatform,
     MacOsPlatform,
-    Sha256,
     WindowsPlatform,
-    hex,
-    validate_scalar,
+    validation::{
+        hex,
+        validate_scalar,
+    },
 };
-use sha2::Digest as _;
+use sha2::{
+    Digest as _,
+    Sha256,
+};
+use std::collections::{
+    BTreeSet,
+    HashSet,
+};
 
 #[must_use]
 pub fn compatibility_rank(

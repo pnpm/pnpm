@@ -149,8 +149,9 @@ fn a_dependent_script_can_read_workspace_state_before_exclusions_are_pruned() {
 #[test]
 fn frozen_then_filtered_install_after_a_scope_route_moves() {
     let scenario = Scenario::new(SHARED);
-    let new_registry =
-        super::TestRegistry::start_with_own_storage(scenario.workspace().parent().unwrap());
+    let new_registry = pnpm_testing_utils_registry::registry::TestRegistry::start_with_own_storage(
+        scenario.workspace().parent().unwrap(),
+    );
     scenario.set_workspace_setting("trustLockfile", Some("true"));
     let registry = &scenario.fixture.registry.mock_instance;
     let route = |url: &str| {

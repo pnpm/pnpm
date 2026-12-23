@@ -2,9 +2,11 @@ use super::{
     StageError,
     is_uuid,
     parse_package_filter,
-    render_stage_item,
-    render_stage_publish_summary,
-    render_tarball_summary,
+    render::{
+        render_stage_item,
+        render_stage_publish_summary,
+        render_tarball_summary,
+    },
     require_stage_id,
     summarize_tarball::{
         create_tarball_filename,

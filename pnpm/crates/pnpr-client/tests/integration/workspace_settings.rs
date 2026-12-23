@@ -1,14 +1,18 @@
 use super::{
-    BTreeMap,
-    Ipv4Addr,
-    PnprClient,
-    ResolveProject,
-    ResolveProjectsOptions,
-    TcpListener,
     capture_one_request_with_response,
     deps,
     options,
 };
+use pnpm_pnpr_client::{
+    PnprClient,
+    ResolveProject,
+    ResolveProjectsOptions,
+};
+use std::{
+    collections::BTreeMap,
+    net::Ipv4Addr,
+};
+use tokio::net::TcpListener;
 
 #[tokio::test]
 async fn multi_project_request_sends_every_workspace_project_without_a_synthetic_root() {

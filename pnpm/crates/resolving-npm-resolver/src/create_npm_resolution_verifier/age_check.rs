@@ -1,20 +1,28 @@
 use super::{
-    Arc,
-    MINIMUM_RELEASE_AGE_VIOLATION_CODE,
     NpmResolutionVerifier,
-    OnceCell,
-    PkgName,
-    ResolutionVerification,
-    SkippedTimeCheck,
-    Timestamp,
-    UndatedSubject,
-    package_key,
-    parse_packument_timestamp,
-    to_registry_url,
     uncheckable,
-    version_key,
-    warn_missing_time_once,
 };
+use crate::{
+    lookup_context::{
+        package_key,
+        version_key,
+    },
+    pick_package::{
+        SkippedTimeCheck,
+        UndatedSubject,
+        warn_missing_time_once,
+    },
+    registry_url::to_registry_url,
+    violation_codes::MINIMUM_RELEASE_AGE_VIOLATION_CODE,
+};
+use jiff::Timestamp;
+use pnpm_lockfile::PkgName;
+use pnpm_resolving_resolver_base::{
+    ResolutionVerification,
+    parse_packument_timestamp,
+};
+use std::sync::Arc;
+use tokio::sync::OnceCell;
 
 impl NpmResolutionVerifier {
     /// Tolerate a version the registry does not date only when configured.

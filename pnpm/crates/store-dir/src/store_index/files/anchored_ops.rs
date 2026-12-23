@@ -1,5 +1,5 @@
 use super::{
-    StoreIndexError,
+    super::StoreIndexError,
     TEMP_FILE_PREFIX,
     decode_entry,
 };

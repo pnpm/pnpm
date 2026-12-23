@@ -1,13 +1,11 @@
 //! The arguments of the install the verify-deps-before-run gate spawns.
 
-use super::{
-    Config,
-    Path,
-    deps_install_root,
-    install_selection_args,
-};
+use super::install_selection_args;
 use crate::cli_args::dependency_selector::split_dependency_selector;
+use pnpm_config::Config;
+use pnpm_package_manager::deps_install_root;
 use pnpm_workspace_projects_filter::rebase_project_selector;
+use std::path::Path;
 
 /// The install the gate spawns in `dir`: `install_args` and the project
 /// selection. A recorded dependency-filtered install is repeated with its own

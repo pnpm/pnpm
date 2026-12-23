@@ -1,19 +1,23 @@
 use super::{
-    CafsFileInfo,
-    Diagnostic,
-    Display,
-    Error,
-    HashMap,
-    PackageFilesIndex,
     RECORD_DEF_EXT_TYPE,
     SLOT_HI,
     SLOT_LO,
-    SideEffectsDiff,
-    SmartDefault,
-    Value,
     write_map_header,
     write_str,
 };
+use crate::{
+    CafsFileInfo,
+    PackageFilesIndex,
+    SideEffectsDiff,
+};
+use derive_more::{
+    Display,
+    Error,
+};
+use miette::Diagnostic;
+use serde_json::Value;
+use smart_default::SmartDefault;
+use std::collections::HashMap;
 
 /// Encode a [`PackageFilesIndex`] to msgpackr-records bytes that match
 /// pnpm v11's wire format closely enough that `Packr({useRecords: true,

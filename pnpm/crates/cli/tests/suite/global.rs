@@ -15,14 +15,14 @@ use pnpm_testing_utils_registry::bin::AddMockedRegistry;
 use pnpm_testing_utils_registry::bin::CommandTempCwd;
 #[cfg(unix)]
 use pnpm_testing_utils_registry::command_env::CommandTestExt;
+use std::process::Command;
 #[cfg(unix)]
-use std::path::{
-    Path,
-    PathBuf,
-};
 use std::{
     fs,
-    process::Command,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// Create the global bin directory and seed the pnpm home with the mocked

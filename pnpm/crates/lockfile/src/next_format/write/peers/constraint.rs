@@ -1,9 +1,11 @@
 use super::{
+    binds_reference,
+    names_provider,
+};
+use crate::{
     BoundProviders,
     PkgName,
     SnapshotDepRef,
-    binds_reference,
-    names_provider,
 };
 
 #[derive(Clone, PartialEq, Eq)]

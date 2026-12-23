@@ -1,15 +1,17 @@
 use super::{
-    NetworkConfigInput,
-    NoProxyOverlay,
-    NoProxySetting,
-    NodeApiProject,
-    PeerIssuesOptions,
-    ProxyConfigInput,
-    build_overlay,
+    super::{
+        NetworkConfigInput,
+        NodeApiProject,
+        PeerIssuesOptions,
+        ProxyConfigInput,
+        overlay::build_overlay,
+        peer_issues::peer_issues_install_options,
+    },
     network_config,
-    peer_issues_install_options,
     peer_issues_options,
 };
+use crate::config::NoProxyOverlay;
+use pnpm_network::NoProxySetting;
 
 #[test]
 fn peer_issues_options_preserve_shared_engine_options() {

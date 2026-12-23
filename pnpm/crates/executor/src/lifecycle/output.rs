@@ -1,27 +1,33 @@
-use super::{
-    AsyncBufReadExt,
-    AsyncBufReader,
-    AsyncRead,
-    BufRead,
-    BufReader,
-    ExitStatus,
+use crate::{
+    process::ExitStatus,
+    process_tracker::SpawnedChild,
+};
+use pnpm_reporter::{
     LifecycleLog,
     LifecycleMessage,
     LifecycleStdio,
     LogEvent,
     LogLevel,
-    Read,
-    io,
-    thread,
 };
-use crate::process_tracker::SpawnedChild;
 use std::{
+    io,
+    io::{
+        BufRead,
+        BufReader,
+        Read,
+    },
     sync::{
         Arc,
         Mutex,
         mpsc,
     },
+    thread,
     time::Duration,
+};
+use tokio::io::{
+    AsyncBufReadExt,
+    AsyncRead,
+    BufReader as AsyncBufReader,
 };
 
 pub(super) const STREAMED_OUTPUT_CHUNK_BYTES: usize = 64 * 1024;

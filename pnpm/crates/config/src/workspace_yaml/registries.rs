@@ -28,7 +28,7 @@ pub use env_placeholders::{
 };
 
 use super::LoadWorkspaceYamlError;
-use crate::workspace_yaml::{
+use crate::workspace_yaml::credentials::{
     redact_registry_url,
     registry_url_has_userinfo,
 };

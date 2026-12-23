@@ -1,25 +1,17 @@
 use super::{
-    Arc,
-    Config,
-    DependencyGroup,
-    HashSet,
     InteractiveUpdateOptions,
     InteractiveUpdateProject,
-    Lockfile,
-    OutdatedPackage,
-    OutdatedQuery,
-    Path,
-    Reporter,
-    TargetVersion,
-    ThrottledClient,
     UpdateDetails,
-    ignored_dependencies_matcher,
 };
 use crate::cli_args::{
     ecosystem_deps::validate_ecosystem_selectors,
     outdated::{
+        OutdatedPackage,
+        OutdatedQuery,
         OutdatedRun,
+        TargetVersion,
         collect_outdated_for_importer_in_run,
+        ignored_dependencies_matcher,
     },
 };
 use futures_util::{
@@ -27,7 +19,17 @@ use futures_util::{
     future,
     stream,
 };
+use pnpm_config::Config;
 use pnpm_github_actions as github_actions;
+use pnpm_lockfile::Lockfile;
+use pnpm_network::ThrottledClient;
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_reporter::Reporter;
+use std::{
+    collections::HashSet,
+    path::Path,
+    sync::Arc,
+};
 
 pub(super) struct ChoiceFilter<'a> {
     pub(super) target_version: TargetVersion<'a>,

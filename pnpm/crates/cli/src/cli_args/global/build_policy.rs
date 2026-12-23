@@ -2,21 +2,23 @@
 //! global `config.yaml`, laid over the decisions the global packages
 //! directory's `pnpm-workspace.yaml` still holds.
 
-use super::{
+use crate::cli_args::approve_builds::{
     ApprovalStore,
-    Config,
     GlobalPackagesStore,
-    Path,
-    Reporter,
-    WorkspaceSettings,
     load_global_packages_config,
     load_legacy_global_settings,
 };
 use pnpm_config::{
+    Config,
     GLOBAL_CONFIG_YAML_FILENAME,
     GLOBAL_PACKAGES_UNSUPPORTED_KEYS,
+    WorkspaceSettings,
 };
-use pnpm_reporter::emit_global_warning;
+use pnpm_reporter::{
+    Reporter,
+    emit_global_warning,
+};
+use std::path::Path;
 
 /// Where the build decisions of the global packages are recorded.
 pub(crate) fn global_approval_store<'a>(

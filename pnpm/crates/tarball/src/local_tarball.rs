@@ -5,18 +5,13 @@
 
 use super::{
     ArchiveFormat,
-    Cursor,
     MAX_UNTRUSTED_PREALLOC_BYTES,
-    Path,
-    PathBuf,
-    Read,
     TarEnd,
     TarballError,
     allocate_tarball_buffer,
     clean_archive_entry_path,
     decompress_gzip,
     detect_archive_format,
-    io,
     is_eager_decode_limit_exceeded,
     oversized_manifest_error,
     post_download_semaphore,
@@ -30,6 +25,17 @@ use pnpm_package_manifest::{
     parse_manifest_bytes,
 };
 use ssri::Integrity;
+use std::{
+    io,
+    io::{
+        Cursor,
+        Read,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 use tar::Archive;
 
 #[cfg(not(target_os = "wasi"))]

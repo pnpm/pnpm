@@ -1,14 +1,20 @@
-use super::{
-    Arc,
-    BTreeMap,
-    ChildEdge,
-    HashMap,
-    HashSet,
-    MissingSummary,
-    NodeId,
-    ResolvedTree,
+use super::MissingSummary;
+use crate::{
+    node_id::NodeId,
+    resolved_tree::{
+        ChildEdge,
+        ResolvedTree,
+    },
 };
 use pnpm_strongly_connected_components::StronglyConnectedComponents;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
+};
 
 /// The resolved peers an ancestor still has to satisfy: the ones this node
 /// did not itself provide a child for.

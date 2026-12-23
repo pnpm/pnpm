@@ -24,13 +24,14 @@ pub(super) fn is_single_line_key(key: &str) -> bool {
 /// discriminator pnpm's tagged resolutions carry).
 pub(super) fn is_single_line_map(
     object_key: Option<&str>,
-    map: &serde_json::Map<String, super::Value>,
+    map: &serde_json::Map<String, serde_json::Value>,
 ) -> bool {
     match object_key {
         Some(key) if is_single_line_key(key) => true,
-        Some("resolution") => {
-            !matches!(map.get("type").and_then(super::Value::as_str), Some("variations" | "binary"))
-        }
+        Some("resolution") => !matches!(
+            map.get("type").and_then(serde_json::Value::as_str),
+            Some("variations" | "binary"),
+        ),
         _ => false,
     }
 }

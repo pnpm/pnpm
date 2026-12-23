@@ -1,10 +1,12 @@
-use super::{
-    Arc,
-    Duration,
-    HeaderMap,
+use pnpm_network::{
     RedirectGuard,
     ThrottledClient,
-    UpstreamConfig,
+};
+use pnpr_config::UpstreamConfig;
+use reqwest::header::HeaderMap;
+use std::{
+    sync::Arc,
+    time::Duration,
 };
 
 #[derive(Clone)]

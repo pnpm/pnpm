@@ -9,9 +9,9 @@
 
 use super::{
     super::reporter::EventFilter,
-    GlobalInstallTarget,
     check_bin_dir,
     global_dirs,
+    install::GlobalInstallTarget,
     selectors::{
         is_pnpm_cli_dependency,
         resolve_local_param,

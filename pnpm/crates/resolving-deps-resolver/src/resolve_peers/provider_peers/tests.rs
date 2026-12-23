@@ -1,6 +1,6 @@
 use super::{
+    super::context::ComparablePeerRange,
     CandidatePeer,
-    ComparablePeerRange,
     missing_peers,
     peers_accept_versions,
 };

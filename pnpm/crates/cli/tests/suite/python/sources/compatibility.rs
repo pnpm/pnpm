@@ -1,15 +1,15 @@
 use super::{
     super::{
         TINY_BACKEND,
+        approve,
         assert_failure_contains,
+        project,
         python,
         running_platform,
         serve,
         wheel,
     },
-    approve,
     declare_platforms,
-    project,
     repository,
 };
 use crate::_utils::pnpm_in;

@@ -1,11 +1,11 @@
-use super::{
-    fs,
-    pacquet,
-};
+use super::pacquet;
 use pnpm_testing_utils_registry::diagnostics::assert_diagnostic_contains;
-use std::path::{
-    Path,
-    PathBuf,
+use std::{
+    fs,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 const CHECKSUM: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";

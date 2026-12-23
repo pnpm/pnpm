@@ -1,20 +1,22 @@
 use super::{
-    Config,
     ConfigError,
     ConfigFlags,
-    Path,
-    Segment,
-    YamlConfigTarget,
-    config_types,
     get_config_file_info,
-    naming_cases,
     resolve_global,
     validate_yaml_target_key,
+};
+use pnpm_config::{
+    Config,
+    YamlConfigTarget,
+    config_types,
+    naming_cases,
+    property_path::Segment,
 };
 use pnpm_workspace_manifest_writer::{
     SettingInput,
     update_nested_setting,
 };
+use std::path::Path;
 
 pub(super) fn set(
     config: &Config,

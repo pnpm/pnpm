@@ -1,10 +1,6 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
     configure_pnpr_auth,
     configure_workspace,
-    fs,
     pnpm_at,
     pnpr_done_frame,
     read_workspace_lockfile,
@@ -13,6 +9,12 @@ use super::{
     write_workspace_project,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::fs;
 
 const OPTIONAL_PEERS: &str = "@pnpm.e2e/abc-optional-peers";
 

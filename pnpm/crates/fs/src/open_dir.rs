@@ -33,11 +33,6 @@ mod unix;
 #[cfg(windows)]
 mod windows;
 
-#[cfg(unix)]
-use self::child_ops::unique_child_tmp_name;
-#[cfg(any(windows, test))]
-use self::child_ops::write_child_file_in_pinned_dir;
-
 #[derive(Clone, Copy)]
 pub(super) enum ChildWrite {
     CreateNew,

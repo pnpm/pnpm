@@ -10,19 +10,21 @@ use super::{
     },
 };
 use crate::server::{
-    Action,
     AppState,
-    Ownership,
-    RegistrySource,
-    authorize_package,
-    authorize_with_ownership,
+    authentication::{
+        Action,
+        Ownership,
+        authorize_package,
+        authorize_with_ownership,
+    },
     documents::{
         HostedDocument,
         read_hosted_document,
     },
+    package_reads::RegistrySource,
     private_no_cache,
     pypi::upload_errors,
-    require_admin,
+    request_access::require_admin,
     resolve_write_target_for,
 };
 use axum::{

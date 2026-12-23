@@ -1,39 +1,51 @@
-use super::{
-    Context,
-    DependencyGroup,
-    ExoticSubdepsPolicy,
-    IncludedDependencies,
-    InstallFamilySelection,
-    InstallFrozenLockfileError,
-    Lockfile,
-    LockfileStat,
-    LockfileVerificationOverride,
-    MaybeLazyLockfile,
-    NodeLinker,
-    PnprClient,
-    PnprClientError,
+use super::super::{
     PnprLink,
-    PnprRequestInputs,
-    PnprSession,
-    Reporter,
-    SkippedSnapshots,
-    State,
-    TarballPrefetcher,
+    pnpr_pnpmfile::check_frozen_pnpmfile,
+    pnpr_request::PnprRequestInputs,
+    pnpr_resolution::PnprSession,
+    pnpr_verification::{
+        state_resolution_verifiers,
+        verify_pnpr_input_lockfile,
+    },
+    workspace_install_selection,
+};
+use crate::{
+    cli_args::pipelines::InstallFamilySelection,
+    state::State,
+};
+use miette::Context;
+use pnpm_config::NodeLinker;
+use pnpm_lockfile::{
+    Lockfile,
+    MaybeLazyLockfile,
+};
+use pnpm_lockfile_verification::{
+    ExoticSubdepsPolicy,
+    LockfileStat,
     VerifiedOfflineLockfile,
-    VerifyLockfileOptions,
     VerifyLockfileResolutionsOptions,
-    check_frozen_pnpmfile,
     lockfile_verification_is_cached_by_content,
     lockfile_verification_is_cached_with_stat,
-    materialization_closure,
     record_lockfile_verified_by_content,
     record_lockfile_verified_with_stat,
     stat_from_metadata,
-    state_resolution_verifiers,
     verify_lockfile_resolutions,
-    verify_pnpr_input_lockfile,
-    workspace_install_selection,
 };
+use pnpm_modules_yaml::IncludedDependencies;
+use pnpm_package_manager::{
+    InstallFrozenLockfileError,
+    LockfileVerificationOverride,
+    SkippedSnapshots,
+    TarballPrefetcher,
+    materialization_closure,
+};
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_pnpr_client::{
+    PnprClient,
+    PnprClientError,
+    VerifyLockfileOptions,
+};
+use pnpm_reporter::Reporter;
 
 type SingleLockfileSource<'s> = (&'s std::path::Path, LockfileStat);
 type OwnedLockfileSource = (std::path::PathBuf, LockfileStat);

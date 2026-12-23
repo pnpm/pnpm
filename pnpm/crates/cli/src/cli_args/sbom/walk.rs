@@ -1,38 +1,48 @@
 use super::{
     DepType,
-    HashMap,
-    HashSet,
-    IncludeFilter,
-    Install,
-    InstallabilityOptions,
-    InstalledLayouts,
-    ManifestReads,
+    SbomComponent,
+    SbomRelationship,
+    confined_importer_dir,
+    installed_layouts::{
+        Install,
+        InstalledLayouts,
+    },
+    manifest_reads::ManifestReads,
+    metadata::{
+        SanitizedRegistries,
+        build_purl,
+        build_purl_with_encoded_registry,
+        extract_bugs_url,
+        extract_repository,
+        integrity_string,
+        normalize_link_path,
+        peer_names_from_manifest,
+        platform_incompatible_optional,
+    },
+};
+use pnpm_lockfile::{
     PackageKey,
     PackageMetadata,
-    Path,
     PeerSatisfactionEdges,
     PkgName,
     PkgNameVerPeer,
-    SanitizedRegistries,
-    SbomComponent,
-    SbomRelationship,
     SnapshotEntry,
-    build_purl,
-    build_purl_with_encoded_registry,
-    confined_importer_dir,
+};
+use pnpm_modules_yaml::IncludedDependencies as IncludeFilter;
+use pnpm_package_is_installable::InstallabilityOptions;
+use pnpm_package_manifest::{
     extract_author,
-    extract_bugs_url,
     extract_homepage,
     extract_license,
-    extract_repository,
-    integrity_string,
-    normalize_link_path,
-    peer_names_from_manifest,
-    platform_incompatible_optional,
     safe_read_project_manifest_from_dir,
 };
 use std::{
-    collections::BTreeMap,
+    collections::{
+        BTreeMap,
+        HashMap,
+        HashSet,
+    },
+    path::Path,
     sync::OnceLock,
 };
 

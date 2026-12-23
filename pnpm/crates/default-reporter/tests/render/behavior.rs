@@ -1,18 +1,9 @@
 use super::{
     CWD,
-    DependencyType,
-    ExecutionTimeLog,
-    LogEvent,
-    LogLevel,
-    ReporterOptions,
-    StatsLog,
-    StatsMessage,
     added_root,
     emitted_lines,
     importing_done,
     interleaved_lifecycle_events,
-    pretty_bytes,
-    pretty_ms,
     progress,
     render,
     scope,
@@ -20,6 +11,21 @@ use super::{
     state,
     state_with_options,
     summary,
+};
+use pnpm_default_reporter::{
+    format::{
+        pretty_bytes,
+        pretty_ms,
+    },
+    state::ReporterOptions,
+};
+use pnpm_reporter::{
+    DependencyType,
+    ExecutionTimeLog,
+    LogEvent,
+    LogLevel,
+    StatsLog,
+    StatsMessage,
 };
 
 #[test]

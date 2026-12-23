@@ -1,7 +1,7 @@
 use super::{
+    super::Placement,
     FsRemoveDirAll,
     FsRemoveNonDirDirent,
-    Placement,
     clear_dir_blocking_file,
     clear_dirent_blocking_dir,
     dir_fits_at,

@@ -4,7 +4,6 @@ use super::{
     STAGED_ARCHIVES_DIR,
     StagedArchiveKey,
     StagedArchiveUsage,
-    StagedEntry,
     is_collectable,
     is_held,
     principal_namespace,
@@ -12,15 +11,16 @@ use super::{
 };
 use crate::{
     BlobId,
-    Result,
     Storage,
     database::{
+        StagedEntry,
         StagedId,
         StagedRecord,
         StagedState,
     },
     parse_blob_key,
 };
+use pnpr_error::Result;
 use std::collections::HashMap;
 
 impl Storage {

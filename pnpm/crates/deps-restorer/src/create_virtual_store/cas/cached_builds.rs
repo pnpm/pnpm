@@ -1,5 +1,5 @@
 use super::{
-    CreateVirtualStoreOutput,
+    super::CreateVirtualStoreOutput,
     immutable_download,
     retain_dependency_closure,
 };

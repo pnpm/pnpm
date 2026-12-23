@@ -1,8 +1,8 @@
 use super::{
-    DistributionKind,
     metadata_from_sdist,
     metadata_from_zip,
 };
+use crate::DistributionKind;
 use std::io::{
     Cursor,
     Write,

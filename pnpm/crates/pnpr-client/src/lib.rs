@@ -95,34 +95,16 @@ pub use pnpm_shared_artifact_protocol::{
 pub use resolve::AppliedPolicies;
 
 use std::{
-    collections::{
-        BTreeMap,
-        HashSet,
-    },
+    collections::BTreeMap,
     time::Duration,
 };
 
 use futures_util::StreamExt as _;
 use indexmap::IndexMap;
 use pnpm_catalogs_types::Catalogs;
-use pnpm_graph_hasher::hash_object_nullable_with_prefix;
 use pnpm_lockfile::{
     Lockfile,
     TarballRevision,
-};
-use pnpm_lockfile_verification::{
-    RenderedViolation,
-    VerifyError,
-};
-use pnpm_shared_artifact_protocol::{
-    ArtifactVariant,
-    MAX_CANDIDATES,
-    MAX_RESOLVE_RESPONSE_SIZE,
-    MAX_VARIANTS_PER_CANDIDATE,
-    ResolveArtifactsResponse,
-    ResolvedArtifact,
-    compatibility_rank_prevalidated,
-    validate_supported_tags,
 };
 use reqwest::Client;
 
@@ -686,18 +668,9 @@ use artifacts::ARTIFACT_REQUEST_TIMEOUT;
 
 mod resolution_request;
 mod resolve;
-use resolve::{
-    NdjsonLimits,
-    read_ndjson_frames,
-};
 
 mod ecosystem_cache;
 mod ecosystems;
 mod error;
 use error::check_status;
 mod lockfile_format;
-
-use ecosystems::{
-    WireViolation,
-    build_verify_error,
-};

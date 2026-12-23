@@ -1,16 +1,20 @@
 //! Following the links of an archive to the files they reach.
 
 use super::{
-    ArchiveLimit,
-    CafsFileInfo,
-    HashMap,
-    IgnoreEntryFilter,
+    super::{
+        super::{
+            IgnoreEntryFilter,
+            TarballError,
+        },
+        ArchiveLimit,
+    },
     LinkTarget,
-    TarballError,
 };
+use pnpm_store_dir::CafsFileInfo;
 use std::{
     collections::{
         BTreeSet,
+        HashMap,
         VecDeque,
     },
     ops::Bound,

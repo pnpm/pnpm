@@ -1,4 +1,4 @@
-use super::reference_time_moved_back;
+use super::equivalence::reference_time_moved_back;
 
 #[test]
 fn reference_time_drifts_only_when_it_moves_back() {

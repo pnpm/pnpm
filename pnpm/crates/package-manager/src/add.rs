@@ -8,10 +8,6 @@ use install::{
 };
 
 mod specifier;
-use specifier::{
-    normalized_save_specifier,
-    resolve_added_dependency,
-};
 
 mod alias;
 
@@ -22,7 +18,6 @@ mod protocol_selector;
 mod range_fallback;
 
 mod workspace_specifier;
-use workspace_specifier::workspace_projects_for_add;
 
 mod registry;
 

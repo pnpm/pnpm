@@ -1,12 +1,12 @@
-use super::{
-    CommandExtra,
-    CommandTempCwd,
-    Path,
-    assert_eq,
-    fs,
-    pnpm_at,
-};
+use super::pnpm_at;
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use pretty_assertions::assert_eq;
+use std::{
+    fs,
+    path::Path,
+};
 
 /// A `node -e` script that waits up to 30 seconds for the mark `other`
 /// leaves in the workspace root, then records `name` in `order.txt` there.

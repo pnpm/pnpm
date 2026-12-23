@@ -6,10 +6,12 @@
 
 use super::{
     PackAppArgs,
-    parse_runtime,
-    parse_target,
-    read_project_app_config,
-    validate_output_name,
+    config::{
+        parse_runtime,
+        parse_target,
+        read_project_app_config,
+        validate_output_name,
+    },
 };
 use crate::cli_args::pack_app::config::is_reserved_windows_name;
 use pnpm_config::Config;
@@ -350,7 +352,7 @@ fn output_name_falls_back_to_unscoped_package_name() {
     let dir = TempDir::new().unwrap();
     fs::write(dir.path().join("package.json"), r#"{"name":"@scope/my-app"}"#).unwrap();
     let project = read_project_app_config(dir.path()).unwrap();
-    let name = super::derive_output_name_from_package(&project, dir.path()).unwrap();
+    let name = super::config::derive_output_name_from_package(&project, dir.path()).unwrap();
     assert_eq!(name, "my-app");
     assert!(validate_output_name(&name).is_ok());
 }
@@ -359,7 +361,7 @@ fn output_name_falls_back_to_unscoped_package_name() {
 fn no_output_name_without_package_name() {
     let dir = TempDir::new().unwrap();
     let project = read_project_app_config(dir.path()).unwrap();
-    let err = super::derive_output_name_from_package(&project, dir.path()).unwrap_err();
+    let err = super::config::derive_output_name_from_package(&project, dir.path()).unwrap_err();
     assert_eq!(diagnostic_code(err), "ERR_PNPM_PACK_APP_NO_OUTPUT_NAME");
 }
 

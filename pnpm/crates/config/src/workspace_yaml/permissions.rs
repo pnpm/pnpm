@@ -2,10 +2,6 @@ pub use setting::deserialize_permissions;
 
 use super::{
     AllowBuild,
-    Config,
-    Deserialize,
-    HashMap,
-    IndexMap,
     NAMED_UNRECOGNIZED_SETTINGS,
     SkillsPermission,
     UnrecognizedSettings,
@@ -13,6 +9,10 @@ use super::{
     decided_allow_builds,
     overlay_some,
 };
+use crate::Config;
+use indexmap::IndexMap;
+use serde::Deserialize;
+use std::collections::HashMap;
 
 /// A capability a [`PackagePermissions`] entry decides.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

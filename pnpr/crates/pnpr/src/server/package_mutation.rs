@@ -16,8 +16,19 @@ mod immutability;
 mod unpublish;
 mod version_removal;
 
-use std::collections::HashSet;
-
+use super::{
+    AppState,
+    WriteTarget,
+    authentication::{
+        Action,
+        authorize_against_packument,
+        authorize_package,
+    },
+    hosted_storage,
+    package_reads::RegistrySource,
+    parse_json_body,
+    resolve_write_target,
+};
 use axum::{
     body::Body,
     http::{
@@ -29,8 +40,6 @@ use axum::{
         Response,
     },
 };
-use serde_json::Value;
-
 use immutability::{
     enforce_published_version_immutability,
     submitted_packument,
@@ -46,18 +55,8 @@ use pnpr_storage::{
     database::validate_document_dist_tags,
     wait_after_document_write_conflict,
 };
-
-use super::{
-    Action,
-    AppState,
-    RegistrySource,
-    WriteTarget,
-    authorize_against_packument,
-    authorize_package,
-    hosted_storage,
-    parse_json_body,
-    resolve_write_target,
-};
+use serde_json::Value;
+use std::collections::HashSet;
 
 /// Apply a partial unpublish based on its revision, or an owner update.
 pub(super) async fn update_packument(
@@ -116,7 +115,7 @@ fn prepare_packument_rewrite(
         .expect("submitted packument is an object")
         .remove("_rev");
     super::tar_registry::overlay_verified_tar_stats(&mut hosted, tar_integrities);
-    super::restore_tgz_integrities(&hosted, tar_integrities, packument);
+    super::tar_registry::restore_tgz_integrities(&hosted, tar_integrities, packument);
     if let Some(err) = enforce_published_version_immutability(&hosted, name, packument) {
         return Err(err.into_response());
     }

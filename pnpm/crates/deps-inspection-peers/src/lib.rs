@@ -33,7 +33,6 @@ use std::{
         HashMap,
         HashSet,
     },
-    fmt,
     path::{
         Path,
         PathBuf,
@@ -41,32 +40,17 @@ use std::{
     sync::Arc,
 };
 
-use node_semver::Version;
-use owo_colors::Stream;
 use serde::Serialize;
 
-use pnpm_catalogs_resolver::{
-    CatalogAnchor,
-    CatalogResolutionError,
-    CatalogResolutionResult,
-    WantedDependency,
-    resolve_from_catalog,
-};
+use pnpm_catalogs_resolver::CatalogResolutionError;
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config::PeerDependencyRules;
 use pnpm_lockfile::{
     Lockfile,
-    LockfileResolution,
-    PackageMetadata,
-    PkgName,
     PkgNameVerPeer,
     ProjectSnapshot,
-    ResolvedDependencySpec,
 };
 use pnpm_package_manifest::PackageManifest;
-use pnpm_resolving_parse_wanted_dependency::parse_wanted_dependency;
-use pnpm_resolving_resolver_base::get_peer_version_range;
-use pnpm_text_sanitize::sanitize;
 
 #[derive(Debug, Default, Clone, Serialize)]
 pub struct ParentPkg {
@@ -427,17 +411,12 @@ impl LinkedDependency<'_> {
 
 mod snapshot;
 mod undeclared;
-use snapshot::{
-    extract_peer_version,
-    satisfies,
-    walk_snapshot,
-};
+use snapshot::walk_snapshot;
 
 #[cfg(test)]
 mod tests;
 
 mod ranges;
-use ranges::intersect_multiple_ranges;
 
 mod render;
 

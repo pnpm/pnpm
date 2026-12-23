@@ -8,11 +8,15 @@
 //! that linked them, so a pnpm that links differently relinks under the lock.
 
 use super::{
-    EnginePackages,
     InstalledEngine,
     compute_engine_slot,
-    package_dir,
-    pnpm_executable_path,
+};
+use crate::{
+    cli_args::self_update::install_pnpm::{
+        package_dir,
+        pnpm_executable_path,
+    },
+    engine_pm::channel::EnginePackages,
 };
 use pnpm_config::{
     Config,

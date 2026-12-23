@@ -1,5 +1,4 @@
 use super::{
-    AuthSources,
     Config,
     EnvVar,
     EnvVarOs,
@@ -8,18 +7,21 @@ use super::{
     GetHomeDir,
     LinkProbe,
     LoadWorkspaceYamlError,
-    NpmrcAuth,
-    Path,
     TrustedSettings,
     WorkspaceSettings,
+    auth_sources::{
+        AuthSources,
+        note_declared_registries,
+    },
     build_package_manager_bootstrap,
     collect_explicit_trusted_settings,
     default_config_dir,
     default_state_dir,
     ensure_windows_dir_envs,
-    note_declared_registries,
     resolve_configured_state_dir,
 };
+use crate::npmrc_auth::NpmrcAuth;
+use std::path::Path;
 
 /// A failed [`Config::current_keeping_warnings`].
 #[derive(Debug)]

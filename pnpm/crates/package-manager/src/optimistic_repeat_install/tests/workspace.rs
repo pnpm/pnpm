@@ -2,12 +2,10 @@
 use super::FOO_LOCKFILE;
 use super::{
     super::{
-        Decision,
-        OptimisticRepeatInstallCheck,
         check_optimistic_repeat_install,
+        deps_status::RunDepsStatus,
     },
     FOO_MANIFEST,
-    RunDepsStatus,
     assert_content_check_converges_after_collision,
     backdate_validated_files,
     check,
@@ -24,7 +22,11 @@ use super::{
     write_local_tarball_lockfile,
     write_state,
 };
-use crate::install_state::settings::current_settings;
+use crate::install_state::{
+    Decision,
+    OptimisticRepeatInstallCheck,
+    settings::current_settings,
+};
 use pnpm_config::Config;
 use pnpm_lockfile::{
     Lockfile,

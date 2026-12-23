@@ -1,23 +1,27 @@
 use super::{
-    Arc,
-    DerivedPackuments,
-    File,
-    HashMap,
     MAX_FRAGMENT_LEN,
     MAX_HEADERS_LEN,
     MAX_INDEX_LEN,
     MetaHeaders,
-    MirrorFile,
     MirrorIndex,
-    Package,
-    PackageVersions,
-    Path,
-    Read,
-    Value,
-    fs,
     parse_format_line,
     raise_open_file_limit_once,
     read_mirror_headers,
+};
+use pnpm_registry::{
+    DerivedPackuments,
+    MirrorFile,
+    Package,
+    PackageVersions,
+};
+use serde_json::Value;
+use std::{
+    collections::HashMap,
+    fs,
+    fs::File,
+    io::Read,
+    path::Path,
+    sync::Arc,
 };
 
 /// Result of probing a package mirror file's existence and headers.

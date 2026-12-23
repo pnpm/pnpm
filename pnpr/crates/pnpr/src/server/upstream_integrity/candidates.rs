@@ -1,12 +1,12 @@
-use super::{
-    CanonicalPackageName,
-    RegistryError,
-    UpstreamTarballRoute,
-    is_osv_vulnerable_packument_version,
-    tarball_cache_name,
-    tarball_integrity_error,
+use super::super::{
+    osv_filtering::is_osv_vulnerable_packument_version,
+    package_responses::tarball_integrity_error,
+    upstream_tarballs::tarball_cache_name,
 };
 use pnpm_checkable_integrity::OwnedCheckableIntegrity;
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_upstream::UpstreamTarballRoute;
 use serde_json::Value;
 use std::collections::HashSet;
 

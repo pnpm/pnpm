@@ -159,8 +159,12 @@ fn push_single_quoted_char(expanded: &mut String, escaped: char) {
     expanded.push('\'');
 }
 
-pub(super) fn push_parameter_literal(expanded: &mut String, text: &str, landing: super::Landing) {
-    let quoted = matches!(landing, super::Landing::QuotedWord);
+pub(super) fn push_parameter_literal(
+    expanded: &mut String,
+    text: &str,
+    landing: super::mode::Landing,
+) {
+    let quoted = matches!(landing, super::mode::Landing::QuotedWord);
     if quoted {
         expanded.push('"');
     }

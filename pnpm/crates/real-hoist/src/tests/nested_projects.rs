@@ -3,17 +3,19 @@
 //! root's, so what the enclosing project holds shadows the root.
 
 use super::{
-    HoistOpts,
-    HoisterResult,
-    Lockfile,
-    Rc,
-    assert_eq,
+    super::{
+        HoistOpts,
+        HoisterResult,
+        hoist,
+    },
     child_of,
-    hoist,
 };
+use pnpm_lockfile::Lockfile;
+use pretty_assertions::assert_eq;
 use std::{
     collections::BTreeSet,
     path::Path,
+    rc::Rc,
 };
 
 fn hoist_lockfile(yaml: &str) -> HoisterResult {

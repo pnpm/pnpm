@@ -1,16 +1,14 @@
 use super::{
-    ArchiveStoreProjection,
-    AuthHeaders,
+    super::{
+        ArchiveStoreProjection,
+        FetchTarballForResolution,
+        MAX_UNTRUSTED_PREALLOC_BYTES,
+        MemCache,
+        download::IngestTarballToStore,
+        error::TarballError,
+    },
     FASTIFY_ERROR_INTEGRITY,
     FASTIFY_ERROR_TARBALL,
-    FetchTarballForResolution,
-    IngestTarballToStore,
-    MAX_UNTRUSTED_PREALLOC_BYTES,
-    MemCache,
-    SharedVerifiedFilesCache,
-    SilentReporter,
-    TarballError,
-    ThrottledClient,
     checkable,
     fast_retry_opts,
     gzipped_tar,
@@ -23,6 +21,12 @@ use crate::{
     CachedTarball,
     package_mem_cache_key,
 };
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use pnpm_reporter::SilentReporter;
+use pnpm_store_dir::SharedVerifiedFilesCache;
 use std::{
     collections::HashMap,
     sync::Arc,

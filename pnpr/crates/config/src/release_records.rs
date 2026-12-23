@@ -1,8 +1,6 @@
-use super::{
-    Deserialize,
-    RegistryError,
-};
 use pnpm_transparency_log::NoteSigner;
+use pnpr_error::RegistryError;
+use serde::Deserialize;
 use std::{
     fmt,
     sync::Arc,

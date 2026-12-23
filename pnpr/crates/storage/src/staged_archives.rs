@@ -32,7 +32,6 @@ mod sweep;
 use crate::{
     BlobId,
     database::{
-        StagedEntry,
         StagedId,
         StagedRecord,
         StagedState,

@@ -5,12 +5,16 @@ use super::{
     DedicatedProjects,
     InstallFamilyPlan,
     InstallFamilySelection,
-    RootExclusion,
-    State,
     anchor_active_project,
-    select_install_family_plan,
+    selection::{
+        RootExclusion,
+        select_install_family_plan,
+    },
 };
-use crate::cli_args::fetch::FetchArgs;
+use crate::{
+    cli_args::fetch::FetchArgs,
+    state::State,
+};
 use miette::Context;
 use pnpm_config::Config;
 use pnpm_lockfile::LazyLockfile;

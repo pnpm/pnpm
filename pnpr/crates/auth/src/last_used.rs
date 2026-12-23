@@ -1,6 +1,6 @@
 use super::{
     TokenBackend,
-    sha256_hex,
+    token_store::sha256_hex,
     unix_millis,
 };
 use std::{

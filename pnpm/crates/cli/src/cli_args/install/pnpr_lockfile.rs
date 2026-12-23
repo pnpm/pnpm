@@ -7,50 +7,36 @@ pub(super) use local::{
 mod local;
 
 use super::{
-    Context,
-    DependencyGroup,
-    IncludedDependencies,
-    InstallFamilySelection,
-    InstallFrozenLockfileError,
-    Lockfile,
-    LockfileVerificationOverride,
-    MaybeLazyLockfile,
-    NodeLinker,
-    PnprClient,
-    PnprClientError,
     PnprLink,
-    PnprRequestInputs,
-    PnprSession,
-    Reporter,
-    ResolveProject,
-    SkippedSnapshots,
-    State,
-    TarballPrefetcher,
-    VerifyLockfileOptions,
-    build_resolution_verifiers,
-    check_frozen_pnpmfile,
-    config_exotic_subdeps_policy,
-    materialization_closure,
-    merge_filtered_wanted_lockfile,
-    record_pnpmfile,
-    state_resolution_verifiers,
-    verified_project_workspace_dirs,
-    verify_pnpr_input_lockfile,
-    verify_settled_pnpr_lockfile,
+    pnpr_pnpmfile::record_pnpmfile,
+    pnpr_request::PnprRequestInputs,
+    pnpr_resolution::PnprSession,
+    pnpr_verification::verify_settled_pnpr_lockfile,
     workspace_install_selection,
+};
+use crate::{
+    cli_args::pipelines::InstallFamilySelection,
+    state::State,
+};
+use miette::Context;
+use pnpm_lockfile::{
+    Lockfile,
+    MaybeLazyLockfile,
 };
 use pnpm_lockfile_verification::{
     ExoticSubdepsPolicy,
-    LockfileStat,
-    VerifiedOfflineLockfile,
-    VerifyLockfileResolutionsOptions,
-    lockfile_verification_is_cached_by_content,
-    lockfile_verification_is_cached_with_stat,
     record_lockfile_verified_by_content,
     record_lockfile_verified_with_stat,
     stat_from_metadata,
-    verify_lockfile_resolutions,
 };
+use pnpm_package_manager::{
+    build_resolution_verifiers,
+    config_exotic_subdeps_policy,
+    merge_filtered_wanted_lockfile,
+    verified_project_workspace_dirs,
+};
+use pnpm_pnpr_client::ResolveProject;
+use pnpm_reporter::Reporter;
 
 pub(in crate::cli_args::install) fn pnpr_exotic_subdeps_policy(
     state: &State,

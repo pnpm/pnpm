@@ -1,12 +1,16 @@
 #[cfg(unix)]
 use super::{
-    GitFetcherError,
-    SilentReporter,
-    StoreDir,
     failing_fetcher,
-    tempdir,
     write_failing_git_shim,
 };
+#[cfg(unix)]
+use crate::error::GitFetcherError;
+#[cfg(unix)]
+use pnpm_reporter::SilentReporter;
+#[cfg(unix)]
+use pnpm_store_dir::StoreDir;
+#[cfg(unix)]
+use tempfile::tempdir;
 
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]

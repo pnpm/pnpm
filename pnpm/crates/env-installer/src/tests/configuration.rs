@@ -1,24 +1,32 @@
 use super::{
-    BTreeMap,
-    ConfigDepError,
-    ConfigDependency,
-    EnvLockfile,
-    InstallingConfigDepsStatus,
-    LogEvent,
-    Mutex,
-    PackageKey,
-    Reporter,
-    SilentReporter,
-    TempDir,
     build_resolver,
     clean_spec,
     contains_entry_named,
     harness,
-    install_config_deps,
     integrity_of,
     options,
+};
+use crate::{
+    ConfigDepError,
+    install_config_deps,
     resolve_and_install_config_deps,
 };
+use pnpm_lockfile::{
+    EnvLockfile,
+    PackageKey,
+};
+use pnpm_reporter::{
+    InstallingConfigDepsStatus,
+    LogEvent,
+    Reporter,
+    SilentReporter,
+};
+use pnpm_workspace_state::ConfigDependency;
+use std::{
+    collections::BTreeMap,
+    sync::Mutex,
+};
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn resolves_and_installs_config_dep_when_no_env_lockfile_exists() {

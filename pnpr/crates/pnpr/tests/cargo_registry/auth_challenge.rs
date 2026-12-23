@@ -2,24 +2,34 @@
 //! including 401s rejected by the authentication layer itself.
 
 use super::{
-    AuthState,
-    Body,
-    Ecosystem,
-    HostedSource,
-    Request,
-    ServiceExt,
-    StatusCode,
-    TempDir,
     cargo_config,
     crate_archive,
-    header,
     metadata,
-    mixed_router_config,
     publish_body,
     publish_request,
+};
+use crate::{
+    ecosystem::{
+        HostedSource,
+        mixed_router_config,
+    },
+    tokens::issue_token,
+};
+use axum::{
+    body::Body,
+    http::{
+        Request,
+        StatusCode,
+        header,
+    },
+};
+use pnpr::{
+    AuthState,
+    Ecosystem,
     router_with_auth,
 };
-use crate::tokens::issue_token;
+use tempfile::TempDir;
+use tower::ServiceExt;
 
 #[tokio::test]
 async fn a_401_on_a_private_cargo_registry_carries_the_login_url_challenge() {

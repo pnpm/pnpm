@@ -1,19 +1,27 @@
 use super::{
     BelongsTo,
-    DepType,
-    HashMap,
-    Include,
-    InstallabilityOptions,
     LicenseInfo,
+};
+use crate::cli_args::deps_tree::dep_types::{
+    DepType,
+    detect_dep_types,
+};
+use pnpm_lockfile::{
     Lockfile,
-    Ordering,
     PackageKey,
     PeerEdgeOptions,
     PeerSatisfactionEdges,
     ResolvedDependencyMap,
+};
+use pnpm_modules_yaml::IncludedDependencies as Include;
+use pnpm_package_is_installable::{
+    InstallabilityOptions,
     WantedPlatformRef,
-    detect_dep_types,
     platform_is_supported_with_inference,
+};
+use std::{
+    cmp::Ordering,
+    collections::HashMap,
 };
 
 /// Dependency groups selected by `pnpm licenses` flags.

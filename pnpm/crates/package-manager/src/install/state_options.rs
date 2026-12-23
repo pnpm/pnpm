@@ -1,22 +1,30 @@
 use super::{
-    Arc,
-    Catalogs,
-    Config,
-    HashSet,
-    IncludedDependencies,
-    Lockfile,
-    Modules,
-    NodeLinker,
-    PackageManifest,
-    Path,
-    PathBuf,
     ProjectMutation,
-    RebuildOptions,
-    ResolutionVerifier,
     WorkspaceInstallSelection,
-    WorkspaceState,
 };
+use crate::RebuildOptions;
+use pnpm_catalogs_types::Catalogs;
+use pnpm_config::{
+    Config,
+    NodeLinker,
+};
+use pnpm_lockfile::Lockfile;
+use pnpm_modules_yaml::{
+    IncludedDependencies,
+    Modules,
+};
+use pnpm_package_manifest::PackageManifest;
+use pnpm_resolving_resolver_base::ResolutionVerifier;
 use pnpm_store_dir::VerifiedFileIntegrity;
+use pnpm_workspace_state::WorkspaceState;
+use std::{
+    collections::HashSet,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
 
 #[derive(Clone, Copy)]
 pub(crate) struct CompletionMode {
@@ -178,7 +186,7 @@ pub(crate) struct LockfileVerificationInputs<'a, 'install> {
     pub(crate) exotic_subdeps: &'a pnpm_lockfile_verification::ExoticSubdepsPolicy,
     pub(crate) source: Option<pnpm_lockfile_verification::LockfileCacheSource<'a>>,
     pub(crate) local_policy: pnpm_lockfile_verification::LocalResolutionPolicy,
-    pub(crate) override_check: Option<super::LockfileVerificationOverride<'install>>,
+    pub(crate) override_check: Option<crate::LockfileVerificationOverride<'install>>,
     pub(crate) trust_lockfile: bool,
 }
 

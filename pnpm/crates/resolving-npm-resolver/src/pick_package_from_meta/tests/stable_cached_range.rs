@@ -8,8 +8,8 @@ use pnpm_resolving_resolver_base::{
 use pretty_assertions::assert_eq;
 
 use super::{
+    super::pick_stable_cached_range_version,
     make_package,
-    pick_stable_cached_range_version,
 };
 
 fn lockfile_selector(weight: u32) -> VersionSelectorEntry {

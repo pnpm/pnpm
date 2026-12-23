@@ -1,21 +1,29 @@
 use super::{
-    Catalogs,
-    Config,
-    IncludedDependencies,
-    MaybeLazyLockfile,
-    OptimisticRepeatInstallCheck,
-    PackageManifest,
-    Path,
-    PathBuf,
-    build_project_manifests_list,
-    configured_or_discovered_workspace_dir,
-    get_catalogs_from_workspace_manifest,
     lazy_wanted_lockfile,
-    lockfile_root_for,
     nothing_to_install::projects_have_nothing_to_install,
     stand_ins,
 };
-use std::borrow::Cow;
+use crate::{
+    install::{
+        build_project_manifests_list,
+        configured_or_discovered_workspace_dir,
+        lockfile_root_for,
+    },
+    install_state::OptimisticRepeatInstallCheck,
+};
+use pnpm_catalogs_config::get_catalogs_from_workspace_manifest;
+use pnpm_catalogs_types::Catalogs;
+use pnpm_config::Config;
+use pnpm_lockfile::MaybeLazyLockfile;
+use pnpm_modules_yaml::IncludedDependencies;
+use pnpm_package_manifest::PackageManifest;
+use std::{
+    borrow::Cow,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// Discovery twin of [`super::install_already_up_to_date`] for the
 /// verify-deps-before-run gate: assemble the same

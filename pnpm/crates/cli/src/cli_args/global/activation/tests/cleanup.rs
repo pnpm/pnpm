@@ -1,47 +1,67 @@
 use super::{
+    super::{
+        super::{
+            remove::{
+                cleanup_replaced_global_installs,
+                snapshot_global_package,
+            },
+            shims::{
+                plan_replaced_global_bins,
+                restore_virtual_shims,
+            },
+        },
+        ActivationBinSets,
+        activate_global_install_with_extra_bin_names,
+    },
     ACTIVATION_CALLS,
     ARTIFACT_PROBE_CALLS,
-    ActivationBinSets,
     ActivationFixture,
-    Arc,
     ArtifactProbeFailure,
     BACKUP_CLEANUP_HASH_CALLS,
     BackupCleanupFailure,
-    GlobalInstallCleanup,
-    GlobalPackageInfo,
-    GlobalRemovalTransaction,
-    GlobalShims,
     HASH_FAILURE_CALLS,
-    HashSet,
     HashSwapFailure,
-    Host,
-    Ordering,
-    PackageBinSource,
     RENAME_FAILURE_HASH_CALLS,
     RenameRollbackFailure,
     TrackingActivation,
     activate_global_install,
-    activate_global_install_with_extra_bin_names,
     arm_backup_cleanup_blocker,
     backup_cleanup_guard,
     backup_dirs,
     canonical,
-    cleanup_replaced_global_installs,
     diagnostic_source_messages,
-    force_symlink_dir,
-    fs,
     global_package_with_bins,
     hash_failure_guard,
-    io,
-    json,
-    plan_replaced_global_bins,
-    record_virtual_shim_state,
-    remove_global_install_entries,
     resolved_hash_target,
-    restore_virtual_shims,
-    snapshot_global_package,
     test_link_bins,
-    virtual_shim_owner,
+};
+use crate::cli_args::{
+    global::remove::{
+        GlobalInstallCleanup,
+        GlobalRemovalTransaction,
+        remove_global_install_entries,
+    },
+    shim::{
+        record_virtual_shim_state,
+        virtual_shim_owner,
+    },
+};
+use pnpm_cmd_shim::{
+    Host,
+    PackageBinSource,
+};
+use pnpm_config::GlobalShims;
+use pnpm_fs::force_symlink_dir;
+use pnpm_global::GlobalPackageInfo;
+use serde_json::json;
+use std::{
+    collections::HashSet,
+    fs,
+    io,
+    sync::{
+        Arc,
+        atomic::Ordering,
+    },
 };
 
 #[test]

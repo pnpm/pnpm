@@ -3,7 +3,7 @@
 
 use super::super::{
     FileStat,
-    stat_trusted,
+    file_stat::stat_trusted,
 };
 use pnpm_package_manifest::PackageManifest;
 use pnpm_workspace::{

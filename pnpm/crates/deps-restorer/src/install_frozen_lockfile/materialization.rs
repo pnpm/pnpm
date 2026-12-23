@@ -1,27 +1,31 @@
 use super::{
-    BuildInputs,
-    ConcurrentVerification,
-    FetchInputs,
-    FrozenInputs,
-    HostDetectionInputs,
-    HostPlan,
     InstallFrozenLockfile,
     InstallFrozenLockfileError,
-    LinkInputs,
-    MaterializationPlan,
-    SkipSetPlan,
     build_extra_env,
     build_phase::{
         BuildPhaseInputs,
         run_build_phase,
     },
-    detect_host,
-    fetch_verified,
-    load_custom_fetcher_session,
-    needs_installability_check,
-    plan_engine_name,
-    seed_skip_set,
-    settle_engine_name,
+    planning::{
+        BuildInputs,
+        FetchInputs,
+        FrozenInputs,
+        HostDetectionInputs,
+        HostPlan,
+        LinkInputs,
+        MaterializationPlan,
+        SkipSetPlan,
+        detect_host,
+        needs_installability_check,
+        plan_engine_name,
+        seed_skip_set,
+        settle_engine_name,
+    },
+    verification::{
+        ConcurrentVerification,
+        fetch_verified,
+        load_custom_fetcher_session,
+    },
 };
 use crate::{
     AllowBuildPolicy,
@@ -296,7 +300,7 @@ impl<'a> InstallFrozenLockfile<'a> {
 }
 
 async fn plan_frozen_host(
-    install: &super::FrozenInputs<'_>,
+    install: &super::planning::FrozenInputs<'_>,
     allow_build_policy: &AllowBuildPolicy,
     early_host_detection: Option<crate::materialization_plan::HostDetection>,
     node_version: Option<String>,
@@ -356,7 +360,7 @@ fn build_directories<'a>(
 }
 
 fn compute_frozen_skip_set<Reporter: self::Reporter>(
-    inputs: &super::FrozenInputs<'_>,
+    inputs: &super::planning::FrozenInputs<'_>,
     installability_host: Option<&crate::InstallabilityHost>,
     seed_skipped: Option<Vec<String>>,
 ) -> Result<SkippedSnapshots, InstallFrozenLockfileError> {

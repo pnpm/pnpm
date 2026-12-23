@@ -1,16 +1,20 @@
 use super::{
-    Config,
-    HashSet,
-    LogEvent,
+    super::{
+        package_manager::version_satisfies,
+        sanitize::sanitize_inline,
+    },
     PreCommandError,
-    Value,
-    apply_runtime_on_fail_override,
     global_warn,
-    is_runtime_alias,
-    sanitize_inline,
     system_runtime_version,
-    version_satisfies,
 };
+use pnpm_config::Config;
+use pnpm_package_manifest::{
+    apply_runtime_on_fail_override,
+    is_runtime_alias,
+};
+use pnpm_reporter::LogEvent;
+use serde_json::Value;
+use std::collections::HashSet;
 
 /// pnpm's `getWantedRuntimes` + `checkRuntime`: validate every runtime the
 /// root manifest pins against the runtime installed on the system.

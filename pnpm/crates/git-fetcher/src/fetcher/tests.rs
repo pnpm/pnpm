@@ -1,26 +1,8 @@
-use super::{
-    GitFetcher,
-    GitManifestQuery,
-    exec_git_with,
-    is_safe_repo_arg,
-    prepare_git_cmd,
-    read_git_manifest,
-    remote::extract_host,
-    should_use_shallow,
-    ssh_repo_host,
-};
+use super::exec_git_with;
 use crate::{
-    error::{
-        GitFetcherError,
-        PreparePackageError,
-    },
+    error::GitFetcherError,
     prepare_package::AllowBuildRef,
 };
-use pnpm_reporter::SilentReporter;
-use pnpm_store_dir::StoreDir;
-#[cfg(unix)]
-use pnpm_testing_utils::env_guard::EnvGuard;
-use serde_json::Value;
 use std::{
     fs,
     path::{
@@ -28,7 +10,11 @@ use std::{
         PathBuf,
     },
 };
-use tempfile::tempdir;
+
+#[cfg(unix)]
+use super::GitFetcher;
+#[cfg(unix)]
+use pnpm_store_dir::StoreDir;
 
 /// Run `git` (resolved through `PATH`) with `args` and capture stdout,
 /// a convenience wrapper around [`exec_git_with`] for fixture setup that

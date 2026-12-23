@@ -1,25 +1,11 @@
-use std::{
-    path::Path,
-    sync::{
-        Arc,
-        Mutex,
-        atomic::{
-            AtomicUsize,
-            Ordering,
-        },
-    },
+use std::sync::{
+    Arc,
+    Mutex,
 };
 
 use pnpm_lockfile::{
     Lockfile,
     LockfileResolution,
-    PkgName,
-};
-use pnpm_reporter::{
-    LockfileVerificationMessage,
-    LogEvent,
-    Reporter,
-    SilentReporter,
 };
 use pnpm_resolving_resolver_base::{
     ResolutionVerification,
@@ -27,23 +13,6 @@ use pnpm_resolving_resolver_base::{
     VerifyCtx,
     VerifyFuture,
 };
-use tempfile::TempDir;
-
-use super::{
-    RESOLUTION_SHAPE_MISMATCH_VIOLATION_CODE,
-    ReplacedCandidate,
-    ReplacedEntries,
-    VerifyLockfileResolutionsOptions,
-    candidates::{
-        collect_matching_candidates,
-        run_fan_out_matched,
-    },
-    collect_resolution_policy_violations,
-    lockfile_verification_is_cached,
-    lockfile_verification_is_cached_by_content,
-    verify_lockfile_resolutions,
-};
-use crate::VerifyError;
 
 const SINGLE_PKG_LOCKFILE: &str = "lockfileVersion: '9.0'
 

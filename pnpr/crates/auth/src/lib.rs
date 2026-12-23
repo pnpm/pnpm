@@ -66,7 +66,6 @@ pub use validation::{
 mod account;
 mod htpasswd;
 mod password_login;
-use htpasswd::hash_bcrypt;
 
 mod token_store;
 use token_store::{
@@ -97,10 +96,6 @@ use sqlx_backend::postgres::PostgresAuth;
 use std::{
     collections::HashMap,
     sync::Arc,
-    time::{
-        SystemTime,
-        UNIX_EPOCH,
-    },
 };
 
 #[cfg(feature = "backend-libsql")]

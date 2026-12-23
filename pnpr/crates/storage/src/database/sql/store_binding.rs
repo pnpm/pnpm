@@ -1,15 +1,17 @@
 //! Binding a database to its hosted store's `store_id`.
 
 use super::{
-    Connection,
-    Freshness,
     SqlDatabase,
+    transactions::Freshness,
 };
 use pnpr_error::{
     RegistryError,
     Result,
 };
-use pnpr_sql::DialectSql;
+use pnpr_sql::{
+    DialectSql,
+    adapter::Connection,
+};
 use std::sync::Arc;
 
 const PENDING_PREFIX: &str = "pending:";

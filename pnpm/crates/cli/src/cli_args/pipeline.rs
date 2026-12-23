@@ -38,44 +38,24 @@ use super::{
         reporter_emit,
     },
     run::{
-        RunContext,
         ScriptSelector,
-        run_stages,
         task_declaration,
     },
 };
-use crate::{
-    cli_args::recursive::filtered_projects_dependencies,
-    process::Command,
-};
+use crate::cli_args::recursive::filtered_projects_dependencies;
 
-use cache::{
-    CacheDisposition,
-    TaskCache,
-};
+use cache::TaskCache;
 use derive_more::{
     Display,
     Error,
 };
 use execution::{
     RunTaskOptions,
-    is_output_cacheable,
     run_pipeline_task,
-    task_environment,
 };
 use indexmap::IndexMap;
-use miette::{
-    Diagnostic,
-    IntoDiagnostic,
-};
+use miette::Diagnostic;
 use pnpm_config::Config;
-use pnpm_executor::ScriptOutput;
-use pnpm_injected_deps_syncer::{
-    BinLinkSettings,
-    CopyFiles,
-    SyncInjectedDeps,
-    sync_injected_deps,
-};
 use pnpm_package_manager::GraphPkg;
 use pnpm_reporter::{
     LogEvent,
@@ -83,10 +63,6 @@ use pnpm_reporter::{
     PnpmLog,
 };
 use pnpm_workspace::Project;
-use pnpm_workspace_projects_filter::{
-    GetChangedProjectsOptions,
-    get_changed_projects,
-};
 use pnpm_workspace_projects_graph::ProjectGraph;
 use pnpm_workspace_task_scheduler::{
     BuildPipelineTaskGraphOptions,
@@ -98,10 +74,8 @@ use pnpm_workspace_task_scheduler::{
     TaskNode,
     build_pipeline_task_graph,
     format_task,
-    render_task_graph_dry_run,
     schedule_tasks,
     sequence_tasks,
-    task_graph_to_json,
 };
 use report::RunReport;
 
@@ -123,7 +97,6 @@ use selection::{
     workspace_identity,
 };
 
-use serde_json::Value;
 use std::{
     collections::{
         HashMap,
@@ -135,7 +108,6 @@ use std::{
         PathBuf,
     },
     sync::Mutex,
-    time::Instant,
 };
 
 mod agent;

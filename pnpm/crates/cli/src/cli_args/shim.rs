@@ -54,16 +54,13 @@ use miette::{
 use pnpm_cmd_shim::{
     Host as CmdShimHost,
     get_bins_from_package_manifest,
-    is_safe_bin_name,
 };
 use pnpm_config::{
     Config,
     NamedShimPolicy,
     ShimPolicyValue,
 };
-use pnpm_crypto_hash::create_short_hash;
 use pnpm_global::bin_slot_exists;
-use pnpm_package_name::is_valid_old_npm_package_name;
 
 use policy::{
     clear_policy,
@@ -82,10 +79,7 @@ use std::{
     fmt::Write as _,
     fs,
     io,
-    path::{
-        Path,
-        PathBuf,
-    },
+    path::Path,
 };
 
 const MAX_VIRTUAL_SHIM_METADATA_BYTES: u64 = 64 * 1024;

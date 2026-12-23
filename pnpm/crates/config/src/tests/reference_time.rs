@@ -1,26 +1,32 @@
 use super::{
-    Config,
-    EnvVar,
-    EnvVarOs,
-    GetCurrentDir,
-    GetHomeDir,
+    super::{
+        Config,
+        EnvVar,
+        EnvVarOs,
+        GetCurrentDir,
+        GetHomeDir,
+        LinkProbe,
+    },
     HostNoHome,
-    LinkProbe,
-    OsString,
-    Path,
-    PathBuf,
-    assert_eq,
     config_from_workspace_yaml,
-    fs,
-    io,
     safe_host_var,
-    tempdir,
 };
 use crate::{
     TrustPolicy,
     workspace_yaml::LoadWorkspaceYamlError,
 };
 use jiff::Timestamp;
+use pretty_assertions::assert_eq;
+use std::{
+    ffi::OsString,
+    fs,
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
+use tempfile::tempdir;
 
 fn time(value: &str) -> Timestamp {
     pnpm_time::parse_rfc3339(value).expect("valid timestamp")

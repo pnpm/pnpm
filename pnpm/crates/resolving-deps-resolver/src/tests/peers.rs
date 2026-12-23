@@ -13,7 +13,6 @@ use std::{
 
 use pnpm_package_manifest::DependencyGroup;
 use pnpm_resolving_resolver_base::ResolveOptions;
-use pretty_assertions::assert_eq;
 
 use super::{
     StubResolver,
@@ -30,7 +29,6 @@ use crate::{
         resolve_peers,
     },
 };
-use pnpm_deps_path::DepPath;
 
 /// Shared fixture for the `dedupe_peers_*` pair: react@18 plus
 /// `@emotion/react@11` (peer: react) plus `@emotion/styled@11`

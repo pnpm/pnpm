@@ -1,15 +1,6 @@
 //! Whether the manifests on disk still agree with the lockfile.
 
 use super::{
-    Config,
-    DependencyGroup,
-    ImporterDepVersion,
-    Lockfile,
-    OptimisticRepeatInstallCheck,
-    PackageManifest,
-    Path,
-    ProjectSnapshot,
-    WorkspaceState,
     current_lockfile::{
         CurrentLockfile,
         OUTDATED_DEPS,
@@ -22,10 +13,25 @@ use super::{
         ProjectStatus,
         Stale,
     },
+};
+use crate::install_state::{
+    OptimisticRepeatInstallCheck,
     validation::manifest_digest,
 };
+use pnpm_config::Config;
+use pnpm_lockfile::{
+    ImporterDepVersion,
+    Lockfile,
+    ProjectSnapshot,
+};
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
+use pnpm_workspace_state::WorkspaceState;
 use rayon::prelude::*;
 use settings_drift::check_settings_match_lockfile;
+use std::path::Path;
 use transforms::ManifestTransforms;
 
 mod settings_drift;
@@ -96,7 +102,10 @@ pub(super) fn held_projects_match_lockfile(
             let Some(current) = current else {
                 // Without either lockfile only a project with nothing to
                 // install is current.
-                return if held.iter().any(|stat| super::manifest_has_runtime_deps(stat.manifest)) {
+                return if held
+                    .iter()
+                    .any(|stat| crate::install_state::manifest_has_runtime_deps(stat.manifest))
+                {
                     Err(Stale::NoLockfile)
                 } else {
                     Ok(())
@@ -121,7 +130,7 @@ fn require_recorded_registry_routes(
             .iter()
             .any(|stat| {
                 stat.status == ProjectStatus::Unrecorded
-                    && super::manifest_has_runtime_deps(stat.manifest)
+                    && crate::install_state::manifest_has_runtime_deps(stat.manifest)
             })
     {
         return Err(Stale::SettingChanged("registryRoutes"));
@@ -183,7 +192,7 @@ fn require_recorded_in_current(
     if let Some((_, stat)) = unproven
         .iter()
         .find(|(importer_id, stat)| {
-            super::manifest_has_runtime_deps(stat.manifest)
+            crate::install_state::manifest_has_runtime_deps(stat.manifest)
                 && !current_records_importer(current, importer_id, stat.status)
         })
     {

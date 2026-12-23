@@ -1,4 +1,4 @@
-use super::{
+use super::super::super::{
     CreateVirtualStore,
     CreateVirtualStoreError,
     CreateVirtualStoreOutput,
@@ -52,7 +52,7 @@ fn insert(
     overlays.remove(&cache_key);
     let Some(diff) = diff else { return };
     let base = &fetched.cas_paths_by_pkg_id.as_ref().expect("fetched packages")
-        [&super::super::cas_paths_key(key)]
+        [&super::super::super::cas_paths_key(key)]
         .cas_paths;
     // See `partition::EmptyBuilds::Restore`.
     let overlay = if diff.is_empty() {

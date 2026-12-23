@@ -1,10 +1,10 @@
 use super::{
-    Arc,
-    HashSet,
-    ParentPkgAliases,
     RecordedChildren,
     RecordedChildrenContext,
 };
+use crate::parent_pkg_aliases::ParentPkgAliases;
+use rustc_hash::FxHashSet as HashSet;
+use std::sync::Arc;
 
 impl RecordedChildren {
     /// Children recorded by a walk whose context a test does not vary.

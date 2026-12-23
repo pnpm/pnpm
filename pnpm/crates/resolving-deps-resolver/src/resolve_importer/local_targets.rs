@@ -1,16 +1,20 @@
-use super::{
-    BTreeMap,
+use crate::{
     DirectDep,
-    HashSet,
-    Path,
-    ResolvedTree,
-    WorkspaceRootDep,
-    io,
-    safe_read_project_manifest_from_dir,
-    unwrap_package_name,
+    peer_provider::WorkspaceRootDep,
+    resolved_tree::ResolvedTree,
+    unwrap_package_name::unwrap_package_name,
 };
 use node_semver::Version;
-use pnpm_package_manifest::PackageManifestError;
+use pnpm_package_manifest::{
+    PackageManifestError,
+    safe_read_project_manifest_from_dir,
+};
+use rustc_hash::FxHashSet as HashSet;
+use std::{
+    collections::BTreeMap,
+    io,
+    path::Path,
+};
 
 /// `link:` / `file:` and the path form of `workspace:` name a directory
 /// relative to the project that declares them, so the root's specifier

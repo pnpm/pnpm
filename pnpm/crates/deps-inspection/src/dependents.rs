@@ -16,10 +16,7 @@ use std::collections::{
     HashSet,
 };
 
-use pnpm_lockfile::{
-    Lockfile,
-    PkgNameVerPeer,
-};
+use pnpm_lockfile::Lockfile;
 
 use super::{
     TreeNodeId,
@@ -28,16 +25,8 @@ use super::{
         ImporterDependency,
     },
     peers_suffix_hash,
-    pkg_info::{
-        EdgeContext,
-        ManifestSource,
-        PkgInfoEnv,
-        get_pkg_info,
-    },
-    search::{
-        SearchMatch,
-        Searcher,
-    },
+    pkg_info::PkgInfoEnv,
+    search::Searcher,
 };
 
 /// One node of the reverse tree: a package or workspace project that

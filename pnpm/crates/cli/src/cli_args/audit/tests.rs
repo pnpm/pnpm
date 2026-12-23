@@ -1,36 +1,14 @@
 use super::{
-    BTreeMap,
-    Config,
-    ConfigAuditLevel,
-    GuardExhaustionPolicy,
-    HashMap,
-    LockedPackageRegistry,
-    MAX_PATHS_PER_FINDING,
-    PackageVersionGuard,
-    PackageVersionGuardDecision,
-    Range,
-    filter_ignored_advisories,
+    advisories::filter_ignored_advisories,
     fix::{
         PackumentPublishInfo,
         PublishInfoLookup,
         VulnerabilityGuard,
-        filter_advisories_for_fix,
-        format_fix_with_update_output,
-        minimum_release_age_excludes,
-        override_fix_summary,
-        overrides::{
-            ExistingOverrideFixes,
-            create_overrides,
-            fix_existing_overrides,
-        },
-        prune_subsumed_advisories,
+        overrides::create_overrides,
     },
-    locked_package_registries,
     paths::{
         AuditPathIndex,
         PathInfo,
-        build_audit_path_index,
-        package_version,
     },
     render::{
         render_json_report,
@@ -55,18 +33,14 @@ use super::{
     },
     version_ranges::{
         infer_patched_versions,
-        is_range_subset,
-        patched_range_for_style,
         satisfies_safe,
     },
 };
-use crate::cli_args::audit::fix::update::{
-    InstalledPackages,
-    advisory_choices,
-    classify_for_update,
-    report_fixed_remaining,
-};
 use jiff::Timestamp;
+use pnpm_config::{
+    AuditLevel as ConfigAuditLevel,
+    Config,
+};
 use pnpm_lockfile::{
     EnvLockfile,
     Lockfile,
@@ -77,7 +51,16 @@ use pnpm_lockfile::{
 };
 use pnpm_network::redact_url_credentials;
 use pnpm_registry::RangeSpecStyle;
-use std::collections::HashSet;
+use pnpm_resolving_resolver_base::{
+    GuardExhaustionPolicy,
+    PackageVersionGuard,
+    PackageVersionGuardDecision,
+};
+use std::collections::{
+    BTreeMap,
+    HashMap,
+    HashSet,
+};
 
 fn parse_lockfile(yaml: &str) -> Lockfile {
     serde_saphyr::from_str(yaml).expect("parse lockfile fixture")

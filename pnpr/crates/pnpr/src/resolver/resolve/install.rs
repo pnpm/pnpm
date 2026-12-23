@@ -1,18 +1,26 @@
-use super::{
-    Arc,
-    AuthHeaders,
+use super::super::protocol::ResolveRequest;
+use pnpm_config::{
     Config,
-    DependencyGroup,
-    Install,
-    PackageManifest,
-    Path,
-    ResolutionObserver,
-    ResolveRequest,
-    ResolvedPackages,
+    NodeLinker,
+};
+use pnpm_network::{
+    AuthHeaders,
     ThrottledClient,
 };
-use pnpm_config::NodeLinker;
+use pnpm_package_manager::{
+    Install,
+    ResolutionObserver,
+    ResolvedPackages,
+};
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
 use pnpm_tarball::MemCache;
+use std::{
+    path::Path,
+    sync::Arc,
+};
 
 /// Explicit metadata refreshes re-resolve pins; other requests default to reuse.
 fn prefer_frozen_lockfile(request: &ResolveRequest) -> Option<bool> {

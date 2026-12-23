@@ -1,13 +1,15 @@
 use super::{
-    DependencyGroup,
+    super::{
+        OutdatedQuery,
+        TargetVersion,
+    },
     OutdatedCandidate,
-    OutdatedQuery,
-    ResolvedCandidate,
-    TargetVersion,
     current_versions_from_importer,
     outdated_target,
+    resolved_candidate::ResolvedCandidate,
 };
 use pnpm_lockfile::Lockfile;
+use pnpm_package_manifest::DependencyGroup;
 use pretty_assertions::assert_eq;
 use std::sync::Arc;
 use text_block_macros::text_block;

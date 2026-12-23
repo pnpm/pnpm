@@ -1,4 +1,4 @@
-use super::Config;
+use pnpm_config::Config;
 use pnpm_workspace_manifest_writer::{
     PrunedAllowBuilds,
     PrunedPermissions,

@@ -1,13 +1,5 @@
 use super::{
     CWD,
-    DependencyType,
-    ExecutionTimeLog,
-    LogEvent,
-    LogLevel,
-    NonDeprecatedAlternative,
-    Output,
-    PackageManifestLog,
-    PackageManifestMessage,
     added_root,
     deprecation,
     deprecation_with_alternative,
@@ -17,6 +9,16 @@ use super::{
     resolution_done,
     state,
     summary,
+};
+use pnpm_default_reporter::state::Output;
+use pnpm_reporter::{
+    DependencyType,
+    ExecutionTimeLog,
+    LogEvent,
+    LogLevel,
+    NonDeprecatedAlternative,
+    PackageManifestLog,
+    PackageManifestMessage,
 };
 
 #[expect(
@@ -199,12 +201,12 @@ fn failed_command_prints_only_the_problems() {
 /// command to point at.
 #[test]
 fn a_global_install_points_at_no_command() {
-    let mut reporter = super::state_with_options(super::ReporterOptions {
+    let mut reporter = super::state_with_options(pnpm_default_reporter::state::ReporterOptions {
         scope: pnpm_default_reporter::state::ScopeOptions {
             is_global: true,
-            ..super::ReporterOptions::default().scope
+            ..pnpm_default_reporter::state::ReporterOptions::default().scope
         },
-        ..super::ReporterOptions::default()
+        ..pnpm_default_reporter::state::ReporterOptions::default()
     });
     render(&mut reporter, vec![deprecation("express", "0.14.1", 0, CWD)]);
     let Output::Frame(frame) = flush_checks(&mut reporter) else {

@@ -1,20 +1,20 @@
 use super::{
-    Arc,
-    FetchMetadataError,
-    Package,
     PackageMetaCache,
     PackumentFetchLocker,
     PickPackageContext,
     PickPackageError,
     PickPackageOptions,
-    RegistryPackageSpec,
-    Semaphore,
-    parse_packument_timestamp,
 };
 use crate::{
     FetchFullMetadataCachedOptions,
+    FetchMetadataError,
     fetch_full_metadata_cached::fetch_release_age_upgrade,
+    pick_package_from_meta::RegistryPackageSpec,
 };
+use pnpm_registry::Package;
+use pnpm_resolving_resolver_base::parse_packument_timestamp;
+use std::sync::Arc;
+use tokio::sync::Semaphore;
 
 /// Outcome of [`maybe_upgrade_abbreviated_meta_for_release_age`]. Its `meta`
 /// is marked as checked whether or not the upgrade happened: a registry
@@ -178,7 +178,7 @@ pub(super) fn release_age_upgrade_needed<Cache: PackageMetaCache>(
     {
         return false;
     }
-    if opts.policy.trust_policy == Some(super::TrustPolicy::NoDowngrade) {
+    if opts.policy.trust_policy == Some(pnpm_resolving_resolver_base::TrustPolicy::NoDowngrade) {
         return true;
     }
     let Some(cutoff) = opts.policy.published_by else { return false };

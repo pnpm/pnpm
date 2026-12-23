@@ -1,4 +1,4 @@
-use super::{
+use pnpr_error::{
     RegistryError,
     Result,
 };

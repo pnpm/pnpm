@@ -6,28 +6,36 @@ pub(super) use store::{
 };
 
 use super::{
-    Arc,
-    Environments,
-    Index,
-    Inputs,
     InstallOptions,
-    Interpreter,
+    host::Interpreter,
+    manifest,
+    settings::Index,
+    targets::Environments,
+};
+use miette::{
     IntoDiagnostic,
-    Lockfile,
+    Result,
+    WrapErr,
+    bail,
+};
+use pnpm_pnpr_client::{
     PYPI_ECOSYSTEM,
-    Path,
     PnprClient,
     PypiResolveOptions,
-    Result,
-    StoreIndexWriter,
-    bail,
-    io,
-    manifest,
 };
-use miette::WrapErr;
-use std::collections::{
-    BTreeMap,
-    BTreeSet,
+use pnpm_python_resolver::{
+    Inputs,
+    Lockfile,
+};
+use pnpm_store_dir::StoreIndexWriter;
+use std::{
+    collections::{
+        BTreeMap,
+        BTreeSet,
+    },
+    io,
+    path::Path,
+    sync::Arc,
 };
 
 mod store;

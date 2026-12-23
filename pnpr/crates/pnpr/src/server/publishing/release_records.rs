@@ -112,7 +112,7 @@ fn describe_archive(manifest: &mut Value, tar: &PublishedTar) {
     )
     .with_bins(inspection.bins.clone());
     let table = BTreeMap::from([(tgz_integrity.clone(), derived)]);
-    super::super::describe_tar(manifest, &table, false);
+    super::super::tar_registry::describe_tar(manifest, &table, false);
 }
 
 /// The PURL a version's archive is named by, in its release record and in

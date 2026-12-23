@@ -1,13 +1,17 @@
 use super::{
-    AppState,
-    FetchOutcome,
-    RegistryError,
-    TarballDist,
-    Upstream,
+    super::{
+        AppState,
+        package_responses::TarballDist,
+        timed,
+    },
     UpstreamTarball,
-    UpstreamTarballRoute,
     parse_tarball_dist,
-    timed,
+};
+use pnpr_error::RegistryError;
+use pnpr_upstream::{
+    FetchOutcome,
+    Upstream,
+    UpstreamTarballRoute,
 };
 
 pub(super) fn should_refresh_signed_tarball_url(
@@ -43,10 +47,15 @@ pub(super) async fn retry_expired_signed_tarball(
     let Some(dist) = rotated else {
         return Err(initial_err);
     };
-    crate::server::ensure_osv_allowed(state, tarball.name, &dist.version)?;
+    crate::server::osv_filtering::ensure_osv_allowed(state, tarball.name, &dist.version)?;
     let bound = (upstream, tarball.namespace, tarball.name);
-    crate::server::ensure_upstream_version_allowed(state, bound, &dist.version, &dist.published)
-        .await?;
+    crate::server::release_age::ensure_upstream_version_allowed(
+        state,
+        bound,
+        &dist.version,
+        &dist.published,
+    )
+    .await?;
     state.inner.proxy.dists.version_tgzs.invalidate_version(
         tarball.namespace.to_owned(),
         tarball.name,

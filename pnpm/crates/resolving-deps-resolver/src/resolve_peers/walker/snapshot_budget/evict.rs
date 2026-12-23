@@ -1,15 +1,19 @@
 use super::{
+    super::Walker,
     CancelState,
-    DirectDep,
     DirectDepBudget,
-    HashMap,
-    HashSet,
-    NodeId,
-    ParentRefs,
-    PeerWalkAbort,
     ScopedDiscoveryPaths,
-    Walker,
     refresh::collect_reachable_dependents,
+};
+use crate::{
+    PeerWalkAbort,
+    node_id::NodeId,
+    resolve_peers::context::ParentRefs,
+    resolved_tree::DirectDep,
+};
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
 };
 
 #[derive(Debug)]

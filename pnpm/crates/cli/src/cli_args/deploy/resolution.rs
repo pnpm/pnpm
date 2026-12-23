@@ -1,19 +1,28 @@
 use super::{
+    ProjectInfo,
+    lockfile::{
+        ConvertCtx,
+        ReferenceLocation,
+    },
+    path_compare::{
+        ProjectPathKey,
+        same_path,
+    },
+    target::relative_path,
+};
+use miette::{
     Context,
-    ConvertCtx,
-    DirectoryResolution,
-    HashMap,
-    ImporterDepVersion,
     IntoDiagnostic,
+};
+use pnpm_fs::lexical_normalize;
+use pnpm_lockfile::{
+    DirectoryResolution,
+    ImporterDepVersion,
     LockfileResolution,
     PackageKey,
     PackageMetadata,
-    Path,
-    PathBuf,
     PkgName,
     PkgNameVerPeer,
-    ProjectInfo,
-    ProjectPathKey,
     ProjectSnapshot,
     ResolvedDependencyMap,
     ResolvedDependencySpec,
@@ -21,10 +30,13 @@ use super::{
     SnapshotEntry,
     TarballResolution,
     VersionPart,
-    lexical_normalize,
-    lockfile::ReferenceLocation,
-    relative_path,
-    same_path,
+};
+use std::{
+    collections::HashMap,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 pub(super) struct ResolveBases<'a> {

@@ -1,10 +1,12 @@
 use super::{
-    super::selected_project_indices,
     dependency_specifier,
     project_with_foo,
     test_add,
 };
-use crate::add::manifest::prepare_selected_manifests;
+use crate::{
+    add::manifest::prepare_selected_manifests,
+    selected_project_indices,
+};
 use pnpm_config::Config;
 use pnpm_network::ThrottledClient;
 use pnpm_reporter::SilentReporter;

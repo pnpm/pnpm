@@ -1,12 +1,5 @@
 use super::{
     CWD,
-    DependencyType,
-    LogEvent,
-    LogLevel,
-    Output,
-    SkippedOptionalDependencyLog,
-    SkippedOptionalPackage,
-    SkippedOptionalReason,
     added_root,
     added_root_with_latest_at,
     flush_checks,
@@ -16,6 +9,15 @@ use super::{
     state,
     summary,
     update_check,
+};
+use pnpm_default_reporter::state::Output;
+use pnpm_reporter::{
+    DependencyType,
+    LogEvent,
+    LogLevel,
+    SkippedOptionalDependencyLog,
+    SkippedOptionalPackage,
+    SkippedOptionalReason,
 };
 
 #[test]
@@ -208,11 +210,11 @@ fn update_colors_the_bumped_fields_of_the_new_version() {
 }
 
 fn removed_root_with(name: &str, version: &str, registry_package: Option<&str>) -> LogEvent {
-    LogEvent::Root(super::RootLog {
+    LogEvent::Root(pnpm_reporter::RootLog {
         level: LogLevel::Debug,
-        message: super::RootMessage::Removed {
+        message: pnpm_reporter::RootMessage::Removed {
             prefix: CWD.to_string(),
-            removed: super::RemovedRoot {
+            removed: pnpm_reporter::RemovedRoot {
                 name: name.to_string(),
                 version: Some(version.to_string()),
                 dependency_type: Some(DependencyType::Prod),
@@ -282,11 +284,11 @@ fn summary_line_strips_control_characters() {
 #[test]
 fn replacing_a_registry_version_with_a_tarball_is_two_lines() {
     let mut reporter = state(false);
-    let tarball = LogEvent::Root(super::RootLog {
+    let tarball = LogEvent::Root(pnpm_reporter::RootLog {
         level: LogLevel::Debug,
-        message: super::RootMessage::Added {
+        message: pnpm_reporter::RootMessage::Added {
             prefix: CWD.to_string(),
-            added: super::AddedRoot {
+            added: pnpm_reporter::AddedRoot {
                 name: "foo".to_string(),
                 real_name: "foo".to_string(),
                 version: Some("1.0.1".to_string()),

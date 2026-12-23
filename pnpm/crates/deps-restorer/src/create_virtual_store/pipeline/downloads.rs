@@ -1,12 +1,12 @@
 //! The cold half of the pipeline: downloading the snapshots the store
 //! lacks, with the remote side-effects resolution alongside.
 
-use super::{
+use super::super::{
     CasIndexes,
-    ColdInputs,
     ConcurrentCheck,
     CreateVirtualStore,
     CreateVirtualStoreError,
+    cold::ColdInputs,
     partition,
     run_checked,
 };
@@ -155,7 +155,7 @@ impl<'a> CreateVirtualStore<'a> {
     async fn fetch_tool_variants<Reporter: self::Reporter>(
         &self,
         installer: &InstallPackageBySnapshot<'_>,
-        wanted: super::WantedEntries<'_>,
+        wanted: super::super::WantedEntries<'_>,
     ) -> Result<(), CreateVirtualStoreError> {
         let Some(supported) = self.selection.supported_architectures else { return Ok(()) };
         let targets: Vec<_> = supported
@@ -244,7 +244,7 @@ type ToolDownload<'w> = (&'w PackageKey, &'w pnpm_lockfile::BinaryResolution);
 /// the platforms `supportedArchitectures` lists, and failing to fetch them
 /// leaves it out, as the install already does.
 fn tool_variant_downloads<'w>(
-    wanted: super::WantedEntries<'w>,
+    wanted: super::super::WantedEntries<'w>,
     skipped: &crate::SkippedSnapshots,
     (materialized, foreign): (Option<&PlatformSelector>, &[&PlatformSelector]),
 ) -> [Vec<ToolDownload<'w>>; 2] {

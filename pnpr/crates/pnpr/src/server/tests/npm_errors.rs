@@ -1,18 +1,24 @@
 use super::{
-    Body,
-    Method,
-    RegistryError,
-    Request,
-    ServiceExt,
-    StatusCode,
-    TempDir,
     app_with_token,
-    header,
     record,
     signed,
     signed_json,
-    to_bytes,
 };
+use axum::{
+    body::{
+        Body,
+        to_bytes,
+    },
+    http::{
+        Method,
+        Request,
+        StatusCode,
+        header,
+    },
+};
+use pnpr_error::RegistryError;
+use tempfile::TempDir;
+use tower::ServiceExt;
 
 #[tokio::test]
 async fn npm_authentication_errors_distinguish_missing_and_invalid_tokens() {

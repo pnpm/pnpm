@@ -1,14 +1,16 @@
 use super::{
-    BTreeMap,
-    Catalogs,
-    Lockfile,
-    LockfileSettingsCheck,
-    StalenessReason,
-    assert_eq,
-    check_lockfile_settings,
+    super::{
+        LockfileSettingsCheck,
+        StalenessReason,
+        check_lockfile_settings,
+    },
     settings_check,
-    text_block,
 };
+use crate::Lockfile;
+use pnpm_catalogs_types::Catalogs;
+use pretty_assertions::assert_eq;
+use std::collections::BTreeMap;
+use text_block_macros::text_block;
 
 // `catalogs` drift, the first lockfile-settings check
 

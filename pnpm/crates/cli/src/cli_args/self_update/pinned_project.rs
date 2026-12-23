@@ -1,9 +1,5 @@
 use super::{
-    Config,
-    Context,
     ExternalManager,
-    PNPM_VERSION,
-    Path,
     externally_managed::refuse_without_pin,
     project_pin::{
         project_pin_refusal,
@@ -16,6 +12,12 @@ use crate::cli_args::package_manager::{
     WantedPackageManager,
     wanted_package_manager,
 };
+use miette::Context;
+use pnpm_config::{
+    Config,
+    PNPM_VERSION,
+};
+use std::path::Path;
 
 /// The project's package-manager pin, read from where the pre-command pass
 /// reads it (see [`PinRoots`]).

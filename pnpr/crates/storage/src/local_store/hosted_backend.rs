@@ -1,35 +1,48 @@
-use crate::RecordReader;
-use futures_util::TryStreamExt as _;
-
 use super::{
-    ARCHIVES_DIR,
-    Arc,
-    AsyncReadExt,
-    AsyncSeekExt,
-    Body,
-    BoxStream,
-    CanonicalPackageName,
-    DocumentWrite,
-    Ecosystem,
-    ErrorKind,
-    GetRange,
-    HostedBackend,
-    HostedDocumentForUpdate,
-    HostedDocumentVersion,
-    Path,
-    PathBuf,
-    RangedBlob,
-    Result,
-    SeekFrom,
+    super::{
+        DocumentWrite,
+        Ecosystem,
+        GetRange,
+        HostedBackend,
+        HostedDocumentForUpdate,
+        HostedDocumentVersion,
+        RangedBlob,
+        StoredArchive,
+        layout::ARCHIVES_DIR,
+        streaming,
+        unique_tmp_path,
+    },
     Store,
-    StoredArchive,
-    StreamExt,
-    async_trait,
-    fs,
     read_dir_if_present,
+};
+use crate::RecordReader;
+use async_trait::async_trait;
+use axum::body::Body;
+use futures_util::{
+    StreamExt,
+    TryStreamExt as _,
     stream,
-    streaming,
-    unique_tmp_path,
+    stream::BoxStream,
+};
+use pnpr_error::Result;
+use pnpr_package_name::CanonicalPackageName;
+use std::{
+    io::{
+        ErrorKind,
+        SeekFrom,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
+use tokio::{
+    fs,
+    io::{
+        AsyncReadExt,
+        AsyncSeekExt,
+    },
 };
 
 /// The single-node filesystem backend. It owns its directory tree
@@ -39,7 +52,7 @@ use super::{
 impl HostedBackend for Store {
     async fn check_readiness(&self) -> Result<()> {
         fs::create_dir_all(&self.root).await
-            .map_err(|err| super::RegistryError::StorageUnavailable {
+            .map_err(|err| pnpr_error::RegistryError::StorageUnavailable {
                 reason: format!("storage root '{}' is not accessible: {err}", self.root.display()),
             })?;
         Ok(())

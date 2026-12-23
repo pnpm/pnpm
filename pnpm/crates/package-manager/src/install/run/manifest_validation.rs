@@ -1,7 +1,7 @@
 use super::{
-    InstallError,
-    InstallScope,
+    super::InstallError,
     RunExecution,
+    workspace::InstallScope,
 };
 use pnpm_package_manifest::PackageManifest;
 use std::path::PathBuf;

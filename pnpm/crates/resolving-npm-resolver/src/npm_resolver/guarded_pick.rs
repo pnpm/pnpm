@@ -1,31 +1,39 @@
-use super::{
-    AllVersionsBlockedError,
-    Arc,
-    GuardExhaustionPolicy,
-    GuardRepickLimitError,
+use super::resolution_result::registry_response_status;
+use crate::{
+    errors::{
+        AllVersionsBlockedError,
+        GuardRepickLimitError,
+    },
+    pick_package::{
+        PackageMetaCache,
+        PickPackageContext,
+        PickPackageError,
+        PickPackageOptions,
+        pick_package,
+    },
+    pick_package_from_meta::RegistryPackageSpec,
+    registry_url::to_registry_url,
+    trust_checks::{
+        TrustCheckOptions,
+        TrustViolation,
+        fail_if_trust_downgraded,
+    },
+};
+use pnpm_network::redact_and_sanitize;
+use pnpm_registry::{
     Package,
-    PackageMetaCache,
     PackageVersion,
+};
+use pnpm_resolving_resolver_base::{
+    GuardExhaustionPolicy,
     PackageVersionGuardDecision,
-    PickPackageContext,
-    PickPackageError,
-    PickPackageOptions,
-    RegistryPackageSpec,
     RegistryResponseError,
     RegistryResponseErrorOptions,
     ResolveError,
     ResolveOptions,
     UpdateBehavior,
-    pick_package,
-    redact_and_sanitize,
-    registry_response_status,
-    to_registry_url,
 };
-use crate::trust_checks::{
-    TrustCheckOptions,
-    TrustViolation,
-    fail_if_trust_downgraded,
-};
+use std::sync::Arc;
 
 /// Picker output threaded through to [`build_resolve_result`](super::resolution_result::build_resolve_result).
 /// `meta` is shared as [`Arc<Package>`] to avoid deep-cloning the

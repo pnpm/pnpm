@@ -2,17 +2,19 @@ use std::fmt::Write as _;
 
 use pnpm_lockfile::PeerBindings;
 
-use super::{
-    SilentReporter,
-    VerifyError,
-    VerifyLockfileResolutionsOptions,
+use super::super::{
+    super::{
+        VerifyLockfileResolutionsOptions,
+        verify_lockfile_resolutions,
+    },
     parse,
-    verify_lockfile_resolutions,
 };
 use crate::{
     ExoticSubdepsPolicy,
     ExoticSubdepsScope,
+    VerifyError,
 };
+use pnpm_reporter::SilentReporter;
 
 fn hashed_suffix(segments: &[&str]) -> String {
     PeerBindings::Explicit(

@@ -3,11 +3,11 @@
     reason = "test setup starts processes the executor does not run"
 )]
 use super::{
-    ScriptRuntime,
+    super::ScriptRuntime,
     generate_wasm_shim,
-    json,
 };
 use command_extra::CommandExtra;
+use serde_json::json;
 use std::{
     fs,
     process::Command,

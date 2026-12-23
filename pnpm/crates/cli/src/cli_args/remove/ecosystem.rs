@@ -1,6 +1,5 @@
 use super::RemoveArgs;
 use crate::{
-    State,
     cargo_deps,
     cargo_manifest,
     ecosystem_install::{
@@ -9,6 +8,7 @@ use crate::{
         python,
     },
     package_specifier::EcosystemPackageSpecifier,
+    state::State,
 };
 use miette::{
     Result,

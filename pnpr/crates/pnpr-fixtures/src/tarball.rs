@@ -1,16 +1,22 @@
-use super::{
+use flate2::{
     Compression,
-    GzEncoder,
-    Path,
-    PathBuf,
+    write::GzEncoder,
+};
+use node_semver::{
     Range,
-    Value,
     Version,
-    WalkDir,
-    Write,
+};
+use serde_json::Value;
+use std::{
     fs,
     io,
+    io::Write,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
+use walkdir::WalkDir;
 
 pub(super) fn build_tarball(
     root: &Path,

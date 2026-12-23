@@ -1,14 +1,18 @@
 use super::{
+    super::reporter::ReporterType,
     CliArgs,
     CliCommand,
+};
+use clap::{
     CommandFactory,
-    Diagnostic,
+    error::ErrorKind,
+};
+use derive_more::{
     Display,
     Error,
-    ErrorKind,
-    Pipe,
-    ReporterType,
 };
+use miette::Diagnostic;
+use pipe_trait::Pipe;
 
 use crate::{
     cli_args::reporter::ReporterFlags,

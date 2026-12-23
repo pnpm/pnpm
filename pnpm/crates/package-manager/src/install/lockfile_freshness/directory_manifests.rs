@@ -13,21 +13,23 @@ use super::{
     },
     project_manifests_by_dir,
 };
-use crate::install::{
-    Arc,
-    Lockfile,
+use pnpm_lockfile::Lockfile;
+use pnpm_package_manifest::{
+    DependencyGroup,
     PackageManifest,
-    PathBuf,
 };
-use pnpm_package_manifest::DependencyGroup;
 use pnpm_resolving_deps_resolver::{
     ChildCatalogs,
     ManifestTransformHooks,
     directory_package_dir,
 };
-use std::collections::{
-    HashMap,
-    HashSet,
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    path::PathBuf,
+    sync::Arc,
 };
 
 mod read;

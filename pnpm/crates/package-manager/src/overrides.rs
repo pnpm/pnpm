@@ -33,10 +33,7 @@ use converge::{
 };
 use node_semver::Version;
 use pnpm_catalogs_types::Catalogs;
-use pnpm_config_parse_overrides::{
-    PackageSelector,
-    VersionOverride,
-};
+use pnpm_config_parse_overrides::VersionOverride;
 use pnpm_local_spec::LocalSpec;
 use pnpm_matcher::WildcardMatcher;
 use pnpm_package_manifest::{

@@ -1,29 +1,28 @@
 pub(super) use glob::collect_glob_manifests;
 
 use super::{
-    BTreeSet,
-    DirEntry,
-    ErrorKind,
     FindWorkspaceProjectsError,
-    Glob,
-    MergePatterns,
-    PROJECT_MANIFEST_BASENAMES,
-    Path,
-    PathBuf,
-    WorkspacePattern,
-    fs,
     managed::is_under_ignored_directory,
     negations::{
         is_negated_directory,
         is_pruned_by_subtree_negation,
     },
 };
-use ancestors::AncestorStack;
+use crate::project_manifest::PROJECT_MANIFEST_BASENAMES;
 use glob::WalkContext;
 use std::{
+    collections::BTreeSet,
     ffi::OsStr,
-    path::Component,
+    fs,
+    fs::DirEntry,
+    io::ErrorKind,
+    path::{
+        Component,
+        Path,
+        PathBuf,
+    },
 };
+use wax::Glob;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum SpecializedPattern<'pattern> {

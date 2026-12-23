@@ -25,6 +25,11 @@ use pnpm_local_spec::{
 };
 use pnpm_resolving_resolver_base::PkgResolutionId;
 
+#[cfg(not(target_family = "wasm"))]
+use home::home_dir;
+#[cfg(target_family = "wasm")]
+use pnpm_fs::home_dir;
+
 /// The wanted-dependency slice the local resolver consumes.
 #[derive(Debug, Default, Clone)]
 pub struct WantedLocalDependency {
@@ -327,7 +332,7 @@ pub fn recorded_local_path(recorded: &str, base_dir: &Path) -> PathBuf {
 /// normalized.
 fn resolve_normalized_spec(spec: &str, project_dir: &Path) -> PathBuf {
     match strip_tilde_prefix(spec) {
-        Some(rest) => resolve_path(&crate::home_dir().unwrap_or_default(), rest),
+        Some(rest) => resolve_path(&home_dir().unwrap_or_default(), rest),
         None => resolve_path(project_dir, spec),
     }
 }

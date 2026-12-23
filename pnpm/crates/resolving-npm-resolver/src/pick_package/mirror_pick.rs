@@ -1,28 +1,22 @@
 use super::{
-    Arc,
-    MetadataCacheScope,
-    Package,
     PackageMetaCache,
     PickPackageContext,
     PickPackageError,
     PickPackageOptions,
     PickPackageResult,
-    PickState,
-    RegistryPackageSpec,
-    Timestamp,
-    cached_meta_misses_preferred_version,
-    dominant_lockfile_version,
-    get_file_mtime,
-    pick_from_meta,
-    pick_from_meta_fast,
-    pick_from_meta_offline,
-    pick_stable_cached_range_version,
+    mirror_persistence::get_file_mtime,
     route::{
         MirrorFastPathPlan,
         RouteInputs,
         RouteRequest,
         headers_allow_unvalidated_mirror,
         unvalidated_mirror_is_fresh,
+    },
+    state::PickState,
+    version_pick::{
+        pick_from_meta,
+        pick_from_meta_fast,
+        pick_from_meta_offline,
     },
 };
 use crate::{
@@ -35,7 +29,17 @@ use crate::{
         load_meta_with_probe_async,
         probe_meta_headers_async,
     },
+    pick_package_from_meta::{
+        RegistryPackageSpec,
+        cached_meta_misses_preferred_version,
+        dominant_lockfile_version,
+        pick_stable_cached_range_version,
+    },
 };
+use jiff::Timestamp;
+use pnpm_network::MetadataCacheScope;
+use pnpm_registry::Package;
+use std::sync::Arc;
 
 impl PickState<'_> {
     /// The picks a read-only mirror can answer without taking the fetch

@@ -1,9 +1,9 @@
 use super::{
-    CanonicalPackageName,
     DerivedTar,
     TarIntegrityCache,
     is_tar_entry_recorded,
 };
+use pnpr_package_name::CanonicalPackageName;
 use std::{
     collections::BTreeMap,
     sync::Arc,

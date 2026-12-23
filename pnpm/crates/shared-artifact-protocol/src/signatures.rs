@@ -1,32 +1,40 @@
 use super::{
     ArtifactPayload,
     ArtifactProtocolError,
-    BASE64,
-    BTreeMap,
     MAX_ENCODED_SIGNATURE_SIZE,
     MAX_ENCODED_SIGNED_PAYLOAD_SIZE,
     MAX_SIGNED_PAYLOAD_SIZE,
     SIGNATURE_ALGORITHM,
-    Sha256,
-    Signature,
     SignedArtifactEnvelope,
-    SigningKey,
-    VerifyingKey,
-    hex,
-    validate_scalar,
+    validation::{
+        hex,
+        validate_scalar,
+    },
 };
-use base64::Engine as _;
+use base64::{
+    Engine as _,
+    engine::general_purpose::STANDARD as BASE64,
+};
 use p256::{
-    ecdsa::signature::{
-        Signer as _,
-        Verifier as _,
+    ecdsa::{
+        Signature,
+        SigningKey,
+        VerifyingKey,
+        signature::{
+            Signer as _,
+            Verifier as _,
+        },
     },
     pkcs8::{
         DecodePrivateKey as _,
         DecodePublicKey as _,
     },
 };
-use sha2::Digest as _;
+use sha2::{
+    Digest as _,
+    Sha256,
+};
+use std::collections::BTreeMap;
 
 fn decode_payload_json(payload_bytes: &[u8]) -> Result<ArtifactPayload, ArtifactProtocolError> {
     serde_json::from_slice(payload_bytes)

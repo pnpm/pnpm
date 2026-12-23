@@ -1,16 +1,20 @@
-use crate::{
-    BTreeMap,
+use crate::Config;
+use indexmap::IndexMap;
+use pnpm_patching_config::{
     CalcPatchHashError,
-    Config,
-    IndexMap,
     PatchGroupRecord,
     PatchInput,
-    Path,
-    PathBuf,
     ResolvePatchedDependenciesError,
     create_hex_hash_from_file,
     group_patched_dependencies,
     resolve_and_group,
+};
+use std::{
+    collections::BTreeMap,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 impl Config {

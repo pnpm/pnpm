@@ -1,10 +1,10 @@
-use super::{
+use super::error::VersionError;
+use node_semver::{
     Identifier,
-    Path,
     Version,
-    VersionError,
 };
 use pnpm_semver_include_prerelease::parse_exact_version;
+use std::path::Path;
 
 /// A parsed version argument: an exact version to set, or a release type to
 /// increment by.

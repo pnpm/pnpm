@@ -6,19 +6,15 @@ use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 #[cfg(unix)]
 use pipe_trait::Pipe;
-use pnpm_store_dir::STORE_VERSION;
+#[cfg(unix)]
+use pnpm_testing_utils_registry::fs::bump_mtime;
 use pnpm_testing_utils_registry::{
     bin::{
         AddMockedRegistry,
         CommandTempCwd,
     },
     diagnostics::assert_diagnostic_contains,
-    fixtures::{
-        BIG_LOCKFILE,
-        BIG_MANIFEST,
-    },
     fs::{
-        bump_mtime,
         get_all_files,
         get_all_folders,
         is_symlink_or_junction,
@@ -28,11 +24,8 @@ use std::{
     fmt::Write as _,
     fs::{
         self,
-        OpenOptions,
     },
-    io::Write,
     path::Path,
-    process::Command,
 };
 
 #[test]

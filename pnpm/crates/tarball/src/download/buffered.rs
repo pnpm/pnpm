@@ -1,22 +1,19 @@
 use super::{
-    Algorithm,
-    Arc,
-    ContentCoding,
-    ExtractedResource,
-    IgnoreEntryFilter,
-    Integrity,
-    IntegrityOpts,
-    MAX_UNTRUSTED_PREALLOC_BYTES,
-    PackageFilesIndex,
-    SemaphorePermit,
-    StoreDir,
-    StreamedResource,
-    TarLimits,
-    TarballError,
-    extract_archive_bytes,
-    extract_resource_stream,
-    post_download_semaphore,
-    spawn_extraction,
+    super::{
+        IgnoreEntryFilter,
+        MAX_UNTRUSTED_PREALLOC_BYTES,
+        TarLimits,
+        TarballError,
+        content_coding::ContentCoding,
+        extract::{
+            ExtractedResource,
+            StreamedResource,
+        },
+        extract_archive_bytes,
+        extract_resource_stream,
+        extraction_task::spawn_extraction,
+        post_download_semaphore,
+    },
     verify_tarball_integrity,
 };
 use crate::{
@@ -29,10 +26,21 @@ use crate::{
 };
 use pnpm_checkable_integrity::OwnedCheckableIntegrity;
 use pnpm_package_manifest::PackageBin;
+use pnpm_store_dir::{
+    PackageFilesIndex,
+    StoreDir,
+};
+use ssri::{
+    Algorithm,
+    Integrity,
+    IntegrityOpts,
+};
 use std::{
     collections::BTreeMap,
     io::Read,
+    sync::Arc,
 };
+use tokio::sync::SemaphorePermit;
 
 /// A whole archive response held in memory, as it arrived.
 pub(crate) struct BufferedArchive {

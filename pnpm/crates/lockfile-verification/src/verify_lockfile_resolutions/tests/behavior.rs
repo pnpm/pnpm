@@ -1,31 +1,43 @@
 use super::{
+    super::{
+        ReplacedCandidate,
+        ReplacedEntries,
+        VerifyLockfileResolutionsOptions,
+        collect_resolution_policy_violations,
+        verify_lockfile_resolutions,
+    },
     AlwaysFail,
-    Arc,
-    AtomicUsize,
     FailFor,
     FetchFails,
+    SINGLE_PKG_LOCKFILE,
+    TWO_PKG_LOCKFILE,
+    parse,
+};
+use crate::VerifyError;
+use pnpm_lockfile::{
     LockfileResolution,
-    LogEvent,
-    Mutex,
-    Ordering,
     PkgName,
-    ReplacedCandidate,
-    ReplacedEntries,
+};
+use pnpm_reporter::{
+    LogEvent,
     Reporter,
+    SilentReporter,
+};
+use pnpm_resolving_resolver_base::{
     ResolutionVerification,
     ResolutionVerifier,
-    SINGLE_PKG_LOCKFILE,
-    SilentReporter,
-    TWO_PKG_LOCKFILE,
-    TempDir,
     VerifyCtx,
-    VerifyError,
     VerifyFuture,
-    VerifyLockfileResolutionsOptions,
-    collect_resolution_policy_violations,
-    parse,
-    verify_lockfile_resolutions,
 };
+use std::sync::{
+    Arc,
+    Mutex,
+    atomic::{
+        AtomicUsize,
+        Ordering,
+    },
+};
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn a_fetch_failure_aborts_with_the_registry_error() {

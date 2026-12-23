@@ -2,12 +2,14 @@
 //! [`TargetDistances`] of that scope.
 
 use super::{
-    Arc,
-    UpdateReuseScope,
+    super::{
+        UpdateReuseScope,
+        lock_recoverable,
+    },
     WorkspaceTreeCtx,
-    lock_recoverable,
 };
 use crate::resolve_dependency_tree::reuse::TargetDistances;
+use std::sync::Arc;
 
 impl WorkspaceTreeCtx {
     pub(in super::super) fn update_reuse_scope_for(&self, importer_id: &str) -> &UpdateReuseScope {

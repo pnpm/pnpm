@@ -2,7 +2,7 @@
 //! bootstrap flag.
 
 use super::{
-    apply_cli_layers,
+    super::apply_cli_layers,
     pre_command_input,
     unparsed_switch_input,
     version_switch_input,
@@ -13,8 +13,10 @@ use crate::{
         pre_command::{
             EntryPoint,
             Invocation,
-            input::bootstrap_argv::BootstrapArgv,
-            should_skip_command_name,
+            input::{
+                bootstrap_argv::BootstrapArgv,
+                should_skip_command_name,
+            },
         },
     },
     config_overrides::ConfigOverrides,

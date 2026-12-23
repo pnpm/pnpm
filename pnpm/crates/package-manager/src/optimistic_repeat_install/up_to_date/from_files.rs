@@ -1,15 +1,15 @@
 //! The fast path's check on the manifest files, which discovery reads.
 
 use super::{
-    Config,
     CoveredProjects,
     FastPathContext,
     FastPathProjects,
     UpToDateFastPathCheck,
-    WorkspaceState,
-    build_project_manifests_list,
     check_fast_path_repeat_install,
 };
+use crate::install::build_project_manifests_list;
+use pnpm_config::Config;
+use pnpm_workspace_state::WorkspaceState;
 
 /// The repeat-install check on the manifests discovery reads. Discovery
 /// reads the projects `listed` names, when the caller already listed them.

@@ -1,11 +1,11 @@
-use super::{
-    DependencyGroup,
-    PackageManifest,
-};
 use crate::resolve_dependency_tree::{
     DependencySpec,
     ResolveDependencyTreeError,
     importer_direct_wanted_specs,
+};
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
 };
 use pretty_assertions::assert_eq;
 

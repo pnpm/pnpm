@@ -1,9 +1,9 @@
 use super::{
-    Deserialize,
-    Interval,
-    RegistryError,
     parse_interval,
+    upstream::Interval,
 };
+use pnpr_error::RegistryError;
+use serde::Deserialize;
 use std::time::Duration;
 
 /// How `pnpr gc` reclaims unreferenced archives.

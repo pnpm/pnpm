@@ -1,13 +1,19 @@
 use super::{
-    AsyncReadExt,
-    AsyncWriteExt,
-    CacheValidators,
-    CanonicalPackageName,
-    CircuitBreaker,
-    Duration,
-    RegistryError,
-    TcpListener,
+    super::{
+        CacheValidators,
+        circuit_breaker::CircuitBreaker,
+    },
     breaking_upstream,
+};
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use std::time::Duration;
+use tokio::{
+    io::{
+        AsyncReadExt,
+        AsyncWriteExt,
+    },
+    net::TcpListener,
 };
 
 #[tokio::test]
@@ -169,10 +175,11 @@ async fn body_timeouts_do_not_open_the_circuit() {
             });
         }
     });
-    let mut config = super::UpstreamConfig::with_defaults(url, super::HeaderMap::new());
+    let mut config =
+        pnpr_config::UpstreamConfig::with_defaults(url, reqwest::header::HeaderMap::new());
     config.requests.max_fails = 1;
     config.requests.timeout = Duration::from_millis(100);
-    let upstream = super::Upstream::new("test".to_owned(), &config);
+    let upstream = super::super::Upstream::new("test".to_owned(), &config);
     let name =
         CanonicalPackageName::parse("example-package", pnpr_package_name::Ecosystem::Npm).unwrap();
     for _ in 0..2 {
@@ -225,7 +232,9 @@ async fn document_fetch_recovers_after_the_circuit_cools_down() {
         std::time::Instant::now().checked_sub(upstream.breaker.fail_timeout);
     for _ in 0..2 {
         let result = upstream.fetch_document("document", None, 1024).await.unwrap();
-        let super::FetchOutcome::Ok(document) = result else { panic!("expected a document") };
+        let super::super::FetchOutcome::Ok(document) = result else {
+            panic!("expected a document")
+        };
         assert_eq!(document.bytes, b"recovered");
     }
     recovered.assert_async().await;
@@ -244,7 +253,7 @@ async fn unsupported_version_manifest_leaves_the_packument_available() {
         CanonicalPackageName::parse("@scope/example", pnpr_package_name::Ecosystem::Npm).unwrap();
     assert!(matches!(
         upstream.fetch_version_manifest(&name, "1.0.0", 1024).await.unwrap(),
-        super::FetchOutcome::NotFound,
+        super::super::FetchOutcome::NotFound,
     ));
     probe.assert_async().await;
     assert!(upstream.ensure_available().is_ok());

@@ -1,7 +1,5 @@
-use super::{
-    ProjectSnapshot,
-    ResolvedDependencySpec,
-};
+use super::ProjectSnapshot;
+use crate::ResolvedDependencySpec;
 use pnpm_package_manifest::DependencyGroup;
 use pretty_assertions::assert_eq;
 use text_block_macros::text_block;

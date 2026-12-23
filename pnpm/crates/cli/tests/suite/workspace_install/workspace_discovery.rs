@@ -1,12 +1,12 @@
-use super::{
-    CommandExtra,
-    CommandTempCwd,
-    Path,
-    assert_eq,
-    fs,
-    pnpm_at,
-};
+use super::pnpm_at;
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use pretty_assertions::assert_eq;
+use std::{
+    fs,
+    path::Path,
+};
 
 fn workspace(workspace: &Path) {
     fs::write(
@@ -39,7 +39,7 @@ fn assert_lib_target(workspace: &Path, directory: &str) {
         fs::canonicalize(workspace.join("packages/app/node_modules/lib")).unwrap(),
         fs::canonicalize(workspace.join("packages/lib").join(directory)).unwrap(),
     );
-    let lockfile = super::read_lockfile(&workspace.join("packages/app/pnpm-lock.yaml"));
+    let lockfile = crate::_utils::read_lockfile(&workspace.join("packages/app/pnpm-lock.yaml"));
     assert_eq!(lockfile.importers.len(), 1);
     assert!(lockfile.importers.contains_key("."));
 }

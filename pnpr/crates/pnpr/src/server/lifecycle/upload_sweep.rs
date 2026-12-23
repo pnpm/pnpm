@@ -31,7 +31,7 @@ pub(super) async fn sweep_abandoned_uploads(config: &Config) -> pnpr_error::Resu
 /// namespaces of the graph the server serves at each pass. See
 /// [`Storage::sweep_object_store_blob_uploads`] for why filesystem uploads
 /// wait for the next startup.
-pub(super) fn spawn_periodic_upload_sweep(inner: &Arc<crate::server::AppInner>) {
+pub(super) fn spawn_periodic_upload_sweep(inner: &Arc<crate::server::state::AppInner>) {
     let inner = Arc::downgrade(inner);
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_hours(1));

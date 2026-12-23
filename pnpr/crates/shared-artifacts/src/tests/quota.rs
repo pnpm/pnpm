@@ -1,29 +1,39 @@
 use super::{
-    Arc,
-    ArtifactQuota,
-    ArtifactUsage,
-    AtomicBool,
-    AtomicUsize,
-    CompilerCacheKey,
+    super::{
+        ArtifactUsage,
+        CompilerCacheKey,
+        SharedArtifactStore,
+        artifact_identity::artifact_operation_id,
+        is_write_conflict,
+    },
     FailArtifactWrites,
-    HostedStoreConfig,
-    InMemory,
-    ObjectPath,
-    ObjectStore,
-    ObjectStoreExt,
-    Ordering,
-    SharedArtifactStore,
-    TempDir,
-    artifact_operation_id,
     for_platform,
-    is_write_conflict,
     lookup,
-    normalize_key_prefix,
     publication,
     publication_for_platform,
     publication_tagged,
     publication_with_blob,
 };
+use object_store::{
+    ObjectStore,
+    ObjectStoreExt,
+    memory::InMemory,
+    path::Path as ObjectPath,
+};
+use pnpr_config::{
+    ArtifactQuota,
+    HostedStoreConfig,
+    normalize_key_prefix,
+};
+use std::sync::{
+    Arc,
+    atomic::{
+        AtomicBool,
+        AtomicUsize,
+        Ordering,
+    },
+};
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn compiler_cache_survives_side_effects_reclamation_and_shares_quota() {
@@ -336,9 +346,9 @@ async fn publication_finish_retries_a_transient_quota_write_failure() {
 async fn a_failed_reread_after_a_lost_race_still_releases_the_quota() {
     let winner = publication("ci/winner");
     let (payload, _) = winner.envelope.decode_payload().unwrap();
-    let owner = super::super::owner_key("acme", &payload.owner).unwrap();
-    let entry = super::super::entry_digest(&winner.key, &payload.subject);
-    let slot = super::super::compatibility_slot(&payload.compatibility);
+    let owner = super::super::artifact_identity::owner_key("acme", &payload.owner).unwrap();
+    let entry = super::super::artifact_identity::entry_digest(&winner.key, &payload.subject);
+    let slot = super::super::artifact_identity::compatibility_slot(&payload.compatibility);
     let backend: Arc<dyn ObjectStore> = Arc::new(FailArtifactWrites {
         inner: InMemory::new(),
         commit_before_error: true,
@@ -426,9 +436,9 @@ async fn publishing_into_an_entry_that_needs_markers_keeps_its_quota_straight() 
     let store = SharedArtifactStore::new(&HostedStoreConfig::Fs, storage.path()).unwrap();
     let stored = publication_tagged("ci/stored", &["pnpm:v1:linux-arm64-node22-glibc2.17"]);
     let (payload, _) = stored.envelope.decode_payload().unwrap();
-    let owner = super::super::owner_key("acme", &payload.owner).unwrap();
-    let entry = super::super::entry_digest(&stored.key, &payload.subject);
-    let slot = super::super::compatibility_slot(&payload.compatibility);
+    let owner = super::super::artifact_identity::owner_key("acme", &payload.owner).unwrap();
+    let entry = super::super::artifact_identity::entry_digest(&stored.key, &payload.subject);
+    let slot = super::super::artifact_identity::compatibility_slot(&payload.compatibility);
     store
         .create_object(
             &format!("{owner}/entries/{entry}/{slot}.json"),

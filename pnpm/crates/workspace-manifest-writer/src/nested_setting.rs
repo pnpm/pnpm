@@ -1,11 +1,13 @@
 use super::{
-    ManifestTarget,
-    WorkspaceManifests,
     field_updates::{
         WritePrivacy,
         write_target_text,
     },
     read_if_present,
+    routing::{
+        ManifestTarget,
+        WorkspaceManifests,
+    },
 };
 use miette::{
     Context,

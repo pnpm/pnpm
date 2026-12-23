@@ -1,18 +1,22 @@
 //! The clients one TLS configuration is served by.
 
 use super::{
-    Arc,
-    Client,
-    ClientBuildInputs,
-    ClientVariant,
     NetworkSettings,
-    NoProxyMatcher,
     RedirectGuard,
-    Resolve,
     TlsConfig,
     TlsError,
-    build_client_with_root_fallback,
+    client_builder::{
+        ClientBuildInputs,
+        ClientVariant,
+        build_client_with_root_fallback,
+    },
+    proxy::NoProxyMatcher,
 };
+use reqwest::{
+    Client,
+    dns::Resolve,
+};
+use std::sync::Arc;
 use tokio::sync::OnceCell;
 
 #[derive(Debug, Clone)]

@@ -1,6 +1,6 @@
 use super::{
+    super::errors::InstallWithFreshLockfileError,
     HookedLockfile,
-    InstallWithFreshLockfileError,
     after_all_resolved,
     capture_wanted_lockfile,
     save_wanted_lockfile,

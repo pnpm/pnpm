@@ -1,20 +1,26 @@
 use super::{
     super::{
-        Config,
         InstallError,
-        NodeLinker,
-        PROJECT_INSTALL_STAGES,
-        PROJECT_LIFECYCLE_STAGES,
-        PROJECT_POST_UNINSTALL_STAGES,
-        PROJECT_PRE_UNINSTALL_STAGES,
-        PackageManifest,
-        Path,
-        PathBuf,
         ProjectMutation,
-        Reporter,
         project_requires_lifecycle_scripts,
     },
-    ProjectScriptRunner,
+    project_script_runner::ProjectScriptRunner,
+};
+use pnpm_config::{
+    Config,
+    NodeLinker,
+};
+use pnpm_executor::{
+    PROJECT_INSTALL_STAGES,
+    PROJECT_LIFECYCLE_STAGES,
+    PROJECT_POST_UNINSTALL_STAGES,
+    PROJECT_PRE_UNINSTALL_STAGES,
+};
+use pnpm_package_manifest::PackageManifest;
+use pnpm_reporter::Reporter;
+use std::path::{
+    Path,
+    PathBuf,
 };
 
 /// The stages a project runs once this run has materialized it.

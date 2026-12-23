@@ -1,22 +1,30 @@
 use super::{
     API_VERSION_HEADER,
-    Body,
     CHALLENGE,
     DOCKER_CONTENT_DIGEST,
     DOCKER_UPLOAD_UUID,
+};
+use axum::{
+    body::Body,
+    http::{
+        HeaderValue,
+        Method,
+        StatusCode,
+        header,
+    },
+    response::{
+        IntoResponse,
+        Response,
+    },
+};
+use pnpr_error::RegistryError;
+use pnpr_oci::{
     Digest,
     ErrorBody,
     ErrorCode,
-    HeaderValue,
     ManifestEntry,
-    Method,
-    RegistryError,
-    Response,
-    Serialize,
-    StatusCode,
-    header,
 };
-use axum::response::IntoResponse;
+use serde::Serialize;
 
 /// Whether a response carries its body. A `HEAD` reply advertises the
 /// length it would have sent and sends nothing.

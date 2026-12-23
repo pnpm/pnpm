@@ -1,17 +1,25 @@
 use super::{
-    BTreeMap,
-    BTreeSet,
     DEPENDENCY_KINDS,
     EXCLUDED_DIRECTORIES,
-    IntoDiagnostic,
-    Path,
-    PathBuf,
-    Result,
-    fs,
-    io,
 };
 use crate::cargo_manifest::lookup_inherited_workspace_entry;
-use miette::WrapErr;
+use miette::{
+    IntoDiagnostic,
+    Result,
+    WrapErr,
+};
+use std::{
+    collections::{
+        BTreeMap,
+        BTreeSet,
+    },
+    fs,
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// A package found in a git checkout, with the manifest the vendored
 /// directory holds in place of the one the repository committed.

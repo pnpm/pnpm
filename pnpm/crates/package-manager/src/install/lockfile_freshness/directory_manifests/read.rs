@@ -1,8 +1,8 @@
 use super::{
+    super::FreshnessCheckError,
     DirectoryDep,
     DirectoryManifests,
     DirectoryWalk,
-    FreshnessCheckError,
     Visit,
 };
 use crate::install::lockfile_freshness::directory_deps::{

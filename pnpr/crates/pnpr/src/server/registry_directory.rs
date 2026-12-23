@@ -20,7 +20,7 @@ use serde_json::{
 
 use super::{
     AppState,
-    AuthedCaller,
+    authentication::AuthedCaller,
     private_no_cache,
 };
 use pnpr_policy::{

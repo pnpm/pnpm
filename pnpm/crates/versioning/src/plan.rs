@@ -13,7 +13,6 @@ use std::{
     collections::{
         BTreeMap,
         BTreeSet,
-        HashMap,
         HashSet,
     },
     path::{
@@ -23,10 +22,6 @@ use std::{
 };
 
 use derive_more::Display;
-use node_semver::{
-    Identifier,
-    Version,
-};
 use pnpm_semver_increment::ParsedVersion;
 
 use crate::{
@@ -35,7 +30,6 @@ use crate::{
     ledger::{
         Ledger,
         build_consumption_index,
-        normalize_project_dir,
     },
     settings::{
         ReleaseBumpType,
@@ -384,8 +378,6 @@ mod project_refs;
 use project_refs::{
     assert_internal_deps_use_workspace_protocol,
     collect_participants,
-    parse_workspace_spec_alias,
-    resolve_config_ref,
 };
 
 mod configuration;
@@ -400,15 +392,7 @@ use configuration::{
 
 mod versions;
 use versions::{
-    FixedGroupOutcome,
-    LaneOverflow,
-    VersionErrors,
-    bump_release_order,
-    compute_fixed_group_version,
-    compute_new_version,
     enforce_max_bump,
-    max_bump_type_of,
-    next_prerelease_number,
     reject_unversioned_packages,
 };
 
@@ -416,14 +400,11 @@ mod epic_bands;
 use epic_bands::{
     enforce_epic_bands,
     epic_band,
-    epic_rebase_floor,
-    rebased_member_version,
 };
 
 mod indices;
 use indices::{
     PlanIndices,
-    PlanIntents,
     build_plan_indices,
 };
 
@@ -433,7 +414,6 @@ use fixpoint::solve_fixpoint;
 mod propagation;
 use propagation::{
     assert_no_duplicate_release_identity,
-    bump_at_least,
     planned_releases,
     seed_bumps,
 };

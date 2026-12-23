@@ -27,8 +27,10 @@ use crate::server::{
         serve_upstream_artifact,
         sha256_integrity,
     },
-    tarball_response,
-    tarball_stream_error,
+    package_responses::{
+        tarball_response,
+        tarball_stream_error,
+    },
 };
 use axum::{
     http::header,

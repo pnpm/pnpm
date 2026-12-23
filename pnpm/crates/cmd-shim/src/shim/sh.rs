@@ -9,7 +9,6 @@ use super::{
     normalize_node_path_env_var,
 };
 use super::{
-    Path,
     ScriptRuntime,
     relative_target,
     relocatable::{
@@ -20,7 +19,10 @@ use super::{
     },
     sh_single_quote,
 };
-use std::fmt::Write as _;
+use std::{
+    fmt::Write as _,
+    path::Path,
+};
 
 /// Generate the Unix shell-shim contents for `target_path`, written to
 /// `shim_path`. `node_path` entries (empty for a plain shim) become the
@@ -403,12 +405,12 @@ fn normalize_sh_path(path: &str) -> String {
 pub fn is_shim_pointing_at(shim_content: &str, shim_path: &Path, target_path: &Path) -> bool {
     let target = normalize_sh_path(&target_path.to_string_lossy());
     let normalized_target =
-        normalize_sh_path(&super::lexical_normalize(target_path).to_string_lossy());
+        normalize_sh_path(&crate::path_util::lexical_normalize(target_path).to_string_lossy());
     let rel_target = relative_target(target_path, shim_path);
     shim_target_markers(shim_content)
         .any(|marker| {
             marker == target || marker == normalized_target || marker == rel_target || {
-                let normalized_marker = super::lexical_normalize(Path::new(marker));
+                let normalized_marker = crate::path_util::lexical_normalize(Path::new(marker));
                 let normalized_marker = normalized_marker.to_string_lossy();
                 normalize_sh_path(&normalized_marker) == normalized_target
             }

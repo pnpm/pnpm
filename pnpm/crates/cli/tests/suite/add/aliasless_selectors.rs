@@ -1,5 +1,4 @@
 use super::{
-    Path,
     prod_spec,
     write_json,
 };
@@ -19,7 +18,10 @@ use pnpm_testing_utils_registry::{
     fixtures::tarball_with_manifest,
 };
 use pretty_assertions::assert_eq;
-use std::fs;
+use std::{
+    fs,
+    path::Path,
+};
 
 /// Write `<workspace>/localpkg/package.json`, the package the
 /// directory-shaped selectors below point at.

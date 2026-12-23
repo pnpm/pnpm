@@ -1,40 +1,60 @@
 use super::{
-    Algorithm,
-    Arc,
-    ArchiveStoreProjection,
-    AtomicU8,
-    AuthHeaders,
-    BTreeMap,
-    CARGO_CHECKSUM_FILE,
-    CafsFileInfo,
-    Config,
     CreatedSlots,
-    Deserialize,
-    ImportIndexedDirOpts,
-    IngestTarballToStore,
+    checksum_cache,
+    lockfile::LockedCrate,
+    sparse_registry::registry_download_config,
+};
+use futures_util::{
+    StreamExt,
+    stream,
+};
+use miette::{
     IntoDiagnostic,
-    LockedCrate,
-    Path,
-    PathBuf,
-    Reporter,
     Result,
+    WrapErr,
+};
+use pnpm_checkable_integrity::OwnedCheckableIntegrity;
+use pnpm_config::Config;
+use pnpm_deps_restorer::{
+    CARGO_CHECKSUM_FILE,
+    ImportIndexedDirOpts,
+    import_indexed_dir,
+};
+use pnpm_network::{
+    AuthHeaders,
     RetryOpts,
-    Serialize,
+    ThrottledClient,
+};
+use pnpm_reporter::Reporter;
+use pnpm_store_dir::{
+    CafsFileInfo,
     SharedReadonlyStoreIndex,
     SharedVerifiedFilesCache,
     StoreDir,
     StoreIndex,
     StoreIndexWriter,
-    StreamExt,
-    ThrottledClient,
-    checksum_cache,
-    import_indexed_dir,
-    registry_download_config,
-    stream,
 };
-use miette::WrapErr;
-use pnpm_checkable_integrity::OwnedCheckableIntegrity;
+use pnpm_tarball::{
+    ArchiveStoreProjection,
+    IngestTarballToStore,
+};
 use rayon::prelude::*;
+use serde::{
+    Deserialize,
+    Serialize,
+};
+use ssri::Algorithm;
+use std::{
+    collections::BTreeMap,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::{
+        Arc,
+        atomic::AtomicU8,
+    },
+};
 
 #[derive(Serialize)]
 struct CargoChecksum<'a> {

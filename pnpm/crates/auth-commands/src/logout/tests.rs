@@ -29,7 +29,6 @@ use super::{
     RevokeOutcome,
     RevokeToken,
     logout,
-    revoke_log_url,
 };
 
 fn no_retry() -> RetryOpts {

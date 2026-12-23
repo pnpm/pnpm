@@ -1,7 +1,6 @@
 use super::{
     AccessArgs,
     AccessError,
-    Config,
 };
 use crate::cli_args::{
     registry_client::{
@@ -17,6 +16,7 @@ use crate::cli_args::{
         read_sanitized_error_body,
     },
 };
+use pnpm_config::Config;
 use pnpm_network::{
     RetryOpts,
     ThrottledClient,

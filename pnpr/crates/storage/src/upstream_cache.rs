@@ -6,21 +6,21 @@ mod purged;
 use super::{
     BlobWrite,
     CachedDocument,
-    CanonicalPackageName,
     DocumentStamp,
-    Ecosystem,
-    ErrorKind,
-    Path,
-    PathBuf,
-    RegistryError,
-    Result,
     Storage,
-    Store,
     write_atomic,
 };
-use std::time::{
-    Duration,
-    SystemTime,
+use pnpr_error::{
+    RegistryError,
+    Result,
+};
+use pnpr_package_name::CanonicalPackageName;
+use std::{
+    io::ErrorKind,
+    time::{
+        Duration,
+        SystemTime,
+    },
 };
 use tokio::fs;
 

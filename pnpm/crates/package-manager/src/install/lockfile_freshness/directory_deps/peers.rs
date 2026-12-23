@@ -129,7 +129,7 @@ pub(super) fn check_recorded_peer_specs_match(
 /// A lockfile without a snapshot for a directory peer can still prove that
 /// an auto-installed provider falls outside the configured range.
 pub(super) fn check_unrecorded_peer_catalogs(
-    check: &super::ImporterSatisfactionCheck<'_>,
+    check: &super::super::manifest::ImporterSatisfactionCheck<'_>,
     (dep, scope): (&LocalDepContext<'_>, &super::scope::AliasScope),
     (manifest, snapshot, metadata): (
         &PackageManifest,

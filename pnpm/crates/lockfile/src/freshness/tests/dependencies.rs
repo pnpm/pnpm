@@ -1,12 +1,14 @@
 use super::{
-    BTreeMap,
-    Lockfile,
-    StalenessReason,
-    assert_eq,
+    super::{
+        StalenessReason,
+        satisfies_package_manifest,
+    },
     manifest_from_json,
-    satisfies_package_manifest,
-    text_block,
 };
+use crate::Lockfile;
+use pretty_assertions::assert_eq;
+use std::collections::BTreeMap;
+use text_block_macros::text_block;
 
 #[test]
 fn dependencies_meta_mismatch_returns_dependencies_meta_mismatch() {

@@ -1,31 +1,37 @@
 use super::{
-    Arc,
-    CurrentPkg,
-    HashMap,
-    InvalidRevisionSpecifierError,
-    InvalidTarballIntegrityError,
     JSR_PACKAGE_BODY,
-    LockfileResolution,
-    MalformedRevisionHistoryError,
-    NoMatchingRevisionError,
     PACKAGE_BODY,
-    PkgResolutionId,
-    ResolveOptions,
-    TarballRevision,
-    UpdateBehavior,
-    WantedDependency,
-    assert_eq,
     build_resolver,
     build_resolver_with_registries,
-    json,
     reject_versions,
     revision_history_package_body,
     revision_package_body,
     shasum_only_package_body,
 };
+use crate::errors::{
+    InvalidRevisionSpecifierError,
+    InvalidTarballIntegrityError,
+    MalformedRevisionHistoryError,
+    NoMatchingRevisionError,
+};
+use pnpm_lockfile::{
+    LockfileResolution,
+    TarballRevision,
+};
 use pnpm_resolving_resolver_base::{
+    CurrentPkg,
+    PkgResolutionId,
+    ResolveOptions,
     Resolver,
     TrustPolicy,
+    UpdateBehavior,
+    WantedDependency,
+};
+use pretty_assertions::assert_eq;
+use serde_json::json;
+use std::{
+    collections::HashMap,
+    sync::Arc,
 };
 
 #[tokio::test]

@@ -15,9 +15,7 @@ pub use record::{
 
 mod record;
 
-use super::{
-    RegistryError,
-    Result,
+use std::time::{
     SystemTime,
     UNIX_EPOCH,
 };

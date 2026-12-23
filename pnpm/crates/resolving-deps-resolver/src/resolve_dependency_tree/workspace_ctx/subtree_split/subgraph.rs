@@ -1,13 +1,17 @@
 use super::super::{
-    Arc,
-    HashMap,
-    HashSet,
+    super::{
+        lock_recoverable,
+        tree_ctx::TreeCtx,
+    },
     RecordedChildren,
-    TreeCtx,
-    lock_recoverable,
 };
 use crate::resolved_tree::ChildEdge;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
 use serde_json::Value;
+use std::sync::Arc;
 
 pub(super) struct RawSubgraphNode {
     pub(super) pkg_id: Arc<str>,

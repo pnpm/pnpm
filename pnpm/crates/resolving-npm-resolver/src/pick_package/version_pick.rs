@@ -1,32 +1,38 @@
 use super::{
-    Arc,
-    HashSet,
-    Package,
-    PackageVersion,
-    PackageVersionPolicy,
     PickPackageError,
-    PickPackageFromMetaOptions,
-    RegistryPackageSpec,
-    RegistryPackageSpecType,
     SkippedTimeCheck,
-    Timestamp,
     UndatedSubject,
-    UndatedVersions,
-    VersionSelectors,
-    filter_pkg_metadata_versions,
     offline_store::tarball_key,
-    pick_lowest_version_by_version_range,
-    pick_package_from_meta,
-    pick_version_by_version_range,
     warn_missing_time_once,
 };
 use crate::{
     OfflineStoreView,
     PickPackageFromMetaError,
+    pick_package_from_meta::{
+        PickPackageFromMetaOptions,
+        RegistryPackageSpec,
+        RegistryPackageSpecType,
+        UndatedVersions,
+        filter_pkg_metadata_versions,
+        pick_lowest_version_by_version_range,
+        pick_package_from_meta,
+        pick_version_by_version_range,
+    },
 };
+use jiff::Timestamp;
 use node_semver::{
     Identifier,
     Version,
+};
+use pnpm_registry::{
+    Package,
+    PackageVersion,
+};
+use pnpm_resolving_resolver_base::VersionSelectors;
+use pnpm_version_policy::PackageVersionPolicy;
+use std::{
+    collections::HashSet,
+    sync::Arc,
 };
 
 /// Same fields as [`super::PickPackageOptions`] minus the dispatcher-only

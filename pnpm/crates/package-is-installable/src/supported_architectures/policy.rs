@@ -1,4 +1,4 @@
-use super::SupportedPlatform;
+use super::platform::SupportedPlatform;
 use serde::{
     Deserialize,
     Serialize,
@@ -84,7 +84,7 @@ impl ArchitecturePolicy {
     }
 }
 
-fn covers_host(resolve: &[SupportedPlatform], host: &super::NamedPlatform) -> bool {
+fn covers_host(resolve: &[SupportedPlatform], host: &super::platform::NamedPlatform) -> bool {
     resolve
         .iter()
         .any(|target| match target {
@@ -95,8 +95,8 @@ fn covers_host(resolve: &[SupportedPlatform], host: &super::NamedPlatform) -> bo
 
 fn uncovered_target<'a>(
     targets: &'a [SupportedPlatform],
-    covered: &[super::NamedPlatform],
-) -> Option<&'a super::NamedPlatform> {
+    covered: &[super::platform::NamedPlatform],
+) -> Option<&'a super::platform::NamedPlatform> {
     targets
         .iter()
         .find_map(|target| match target {

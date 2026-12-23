@@ -1,12 +1,16 @@
 use super::{
-    Component,
     MIN_BUILDER_VERSION,
     PackAppError,
-    Path,
     SUPPORTED_OS,
-    Value,
+};
+use pnpm_package_manifest::parse_manifest;
+use serde_json::Value;
+use std::{
     fs,
-    parse_manifest,
+    path::{
+        Component,
+        Path,
+    },
 };
 
 /// A parsed `<os>-<arch>[-<libc>]` target triplet.

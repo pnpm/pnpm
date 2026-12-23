@@ -1,22 +1,26 @@
 use super::{
-    BTreeMap,
-    ConfigDepError,
-    EnvLockfile,
     FixtureResolver,
-    PackageKey,
-    SilentReporter,
-    SpecifierAndResolution,
-    TempDir,
     build_resolver,
     clean_spec,
     harness,
-    is_package_manager_resolved,
     options,
+};
+use crate::{
+    ConfigDepError,
+    is_package_manager_resolved,
     pnpm_engine_packages,
     resolve_and_install_config_deps,
     resolve_package_manager_integrities,
 };
+use pnpm_lockfile::{
+    EnvLockfile,
+    PackageKey,
+    SpecifierAndResolution,
+};
 use pnpm_package_is_installable::SupportedPlatform;
+use pnpm_reporter::SilentReporter;
+use std::collections::BTreeMap;
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn records_optional_subdeps_with_platform_fields() {

@@ -1,13 +1,13 @@
 //! Networked-SQLite (libsql / Turso) auth backend.
 //!
-//! Backs both [`UserBackend`] and [`TokenBackend`] with one shared
+//! Backs both [`UserBackend`] and [`TokenBackend`](super::TokenBackend) with one shared
 //! database reached over the network, so several stateless pnpr
 //! replicas observe a consistent set of users and tokens, the
 //! prerequisite for running the registry as more than a single
 //! instance.
 //!
 //! A token issued on one replica must be resolvable on another, so every
-//! [`TokenBackend::lookup`] hits the database. Reads are
+//! [`TokenBackend::lookup`](super::TokenBackend::lookup) hits the database. Reads are
 //! therefore on the network hot path; an embedded-replica read cache is
 //! the natural next optimization (see
 //! [pnpm/pnpm#12199](https://github.com/pnpm/pnpm/issues/12199)).
@@ -26,49 +26,29 @@ use pnpr_libsql::{
     ConnectionPool,
     LibsqlConnector,
     first_row,
-    is_unique_violation,
 };
 use schema::{
-    claim_user_counter_slot,
     init_schema,
     missing_count_row,
-    reconcile_user_counter_overcount,
     retry_database_conflicts,
 };
 
 use super::{
     AccountCredential,
     AccountStatus,
-    CredentialKind,
     DEFAULT_BCRYPT_COST,
     PasswordChange,
-    TokenBackend,
-    TokenRecord,
     UpsertOutcome,
     UserBackend,
     UserCreation,
     UserRemoval,
-    account::{
-        decode_sql_account_state,
-        deprovisioned_login_error,
-    },
-    dummy_verify,
-    hash_bcrypt,
-    is_sha_hash,
-    unix_millis,
-    validation::{
-        token_timestamp_to_sql,
-        validate_username,
-    },
-    verify_returning_user,
+    account::decode_sql_account_state,
+    htpasswd::hash_bcrypt,
     with_auth_timeout,
 };
 use async_trait::async_trait;
 use libsql::{
-    Connection,
     Database,
-    Row,
-    TransactionBehavior,
     params,
 };
 use pnpr_config::{

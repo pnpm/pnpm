@@ -2,12 +2,14 @@ use super::{
     COPY_QUOTA_BYTES,
     CopyReservation,
     MAX_VARIANT_TAR_BYTES,
-    Ordering,
     TarVariantQueue,
 };
 use std::{
     path::PathBuf,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::Ordering,
+    },
 };
 
 fn reservation(queue: &TarVariantQueue, variant: &str) -> CopyReservation {
@@ -58,8 +60,11 @@ async fn a_copy_offered_to_a_full_queue_is_dropped() {
         &pnpr_config::DatabaseBackend::Sqlite(storage_dir.path().join("metadata.sqlite")),
     )
     .unwrap();
-    let name =
-        super::CanonicalPackageName::parse("left-pad", pnpr_package_name::Ecosystem::Npm).unwrap();
+    let name = pnpr_package_name::CanonicalPackageName::parse(
+        "left-pad",
+        pnpr_package_name::Ecosystem::Npm,
+    )
+    .unwrap();
     let queue = TarVariantQueue::new();
     let (sender, receiver) = tokio::sync::mpsc::channel(1);
     let mut kept = Vec::new();

@@ -1,11 +1,15 @@
 //! Reading the worker's stdout: routing each line to the request it answers.
 
 use super::{
-    ChildStdin,
-    ChildStdout,
-    FetcherCallback,
     PendingMap,
     WorkerError,
+};
+use crate::{
+    FetcherCallback,
+    async_process::{
+        ChildStdin,
+        ChildStdout,
+    },
 };
 use serde_json::Value;
 use std::sync::Arc;

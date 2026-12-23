@@ -41,9 +41,6 @@ use async_recursion::async_recursion;
 use pnpm_lockfile::{
     PkgName,
     PkgNameVerPeer,
-    ProjectSnapshot,
-    ResolvedDependencyMap,
-    SnapshotDepRef,
     SnapshotEntry,
 };
 use pnpm_resolving_resolver_base::{
@@ -51,13 +48,9 @@ use pnpm_resolving_resolver_base::{
     WantedDependency,
     is_valid_semver_range,
 };
-use rustc_hash::{
-    FxHashMap as HashMap,
-    FxHashSet as HashSet,
-};
+use rustc_hash::FxHashSet as HashSet;
 use std::{
     borrow::Cow,
-    collections::BTreeMap,
     sync::Arc,
 };
 
@@ -71,22 +64,18 @@ use crate::{
         prior_child_key,
         reusable_importer_dep,
     },
-    node_id::NodeId,
     parent_pkg_aliases::ParentPkgAliases,
     peer_provider::dependencies_named_as_peers,
     resolved_tree::{
-        AncestorPkgIds,
         DirectDep,
         PeerSet,
         ResolvedPackage,
         ResolvedPackageInput,
-        TreeChildren,
     },
     unwrap_package_name::unwrap_package_name,
 };
 
 use super::{
-    DependencySpec,
     ResolveDependencyTreeError,
     UpdateReuseScope,
     lock_recoverable,
@@ -100,28 +89,18 @@ use super::{
         NodeSeed,
         ParentOrigin,
         closes_cycle,
-        level_aliases,
         node_alias,
-        node_id_for,
-        resolve_node_seed,
-        walk_from_seeds,
     },
     workspace_ctx::{
-        ChildrenOwnerClaim,
-        ChildrenRecording,
-        DirectDepVersion,
-        DirectDepVersions,
         PackageRegistration,
-        RecordedChildrenContext,
         claim_children_owner,
         insert_tree_node,
         is_current_children_owner,
         make_non_owner_nodes_lazy,
-        record_children,
     },
 };
 
-/// How the current [`fn@resolve_node_seed`] call may reuse the prior
+/// How the current [`fn@resolve_node_seed`](fn@super::walk::resolve_node_seed) call may reuse the prior
 /// lockfile's resolution instead of re-resolving from the registry.
 ///
 /// Threaded down the recursion to drive the `resolvedDependencies` /

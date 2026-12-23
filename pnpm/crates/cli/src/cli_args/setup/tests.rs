@@ -9,14 +9,15 @@
 use command_extra::CommandExtra;
 
 use super::{
-    ConfigFileChangeType,
-    ConfigReport,
     LEGACY_HOME_DIR_SHIM_NAMES,
     ManualSetupShell,
-    PNPM_VERSION,
-    PathExtenderError,
-    PathExtenderReport,
     create_alias_scripts,
+    path_extender::{
+        ConfigFileChangeType,
+        ConfigReport,
+        PathExtenderError,
+        PathExtenderReport,
+    },
     remove_legacy_homedir_shims,
     render_env_path_outcome,
     render_setup_output,
@@ -24,6 +25,7 @@ use super::{
     standalone_manifest,
     write_windows_alias_wrapper,
 };
+use pnpm_config::PNPM_VERSION;
 use pretty_assertions::assert_eq;
 use std::path::{
     Path,
@@ -433,11 +435,9 @@ fn alias_scripts_follow_a_symlink_when_the_default_path_lacks_readlink() {
 /// reach.
 #[cfg(windows)]
 mod windows_alias_scripts {
-    use super::{
-        Path,
-        create_alias_scripts,
-    };
+    use super::super::create_alias_scripts;
     use command_extra::CommandExtra;
+    use std::path::Path;
 
     /// `cmd.exe` needs `System32` for its own startup. It follows the decoy on the
     /// `PATH` handed to the child, and the decoy coming first is what this test

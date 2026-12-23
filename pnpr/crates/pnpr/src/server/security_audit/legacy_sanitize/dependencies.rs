@@ -9,15 +9,19 @@ use serde_json::{
 };
 
 use super::{
-    LocalScopePool,
-    MAX_DEPENDENCY_DEPTH,
-    REDACTED_SCOPE_PREFIX,
+    super::{
+        legacy_nodes::MAX_DEPENDENCY_DEPTH,
+        legacy_specs::{
+            LocalScopePool,
+            REDACTED_SCOPE_PREFIX,
+            collect_reserved_scope_indices,
+            is_safe_semver_version,
+            parse_npm_alias,
+        },
+    },
     SanitizeCtx,
-    collect_reserved_scope_indices,
     copy_bool_fields,
     copy_sri_integrity,
-    is_safe_semver_version,
-    parse_npm_alias,
 };
 
 enum DependencyPlacement {

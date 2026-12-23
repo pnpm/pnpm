@@ -1,7 +1,7 @@
-use super::{
-    super::powershell::with_utf8_bom,
+use super::super::{
     ScriptRuntime,
     generate_pwsh_shim,
+    powershell::with_utf8_bom,
 };
 use command_extra::CommandExtra;
 use std::{

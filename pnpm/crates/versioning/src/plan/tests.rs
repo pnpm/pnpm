@@ -1,27 +1,15 @@
-use std::{
-    collections::HashSet,
-    path::{
-        Path,
-        PathBuf,
-    },
-};
+use std::path::PathBuf;
 
 use indexmap::IndexMap;
-use pretty_assertions::assert_eq;
 
 use super::{
     AssembleReleasePlanOptions,
     DependencyField,
-    DependencyUpdate,
     ManifestDependency,
     PlannedRelease,
-    ReleaseCause,
     ReleasePlan,
-    VersioningInvariantCode,
     WorkspaceProject,
     assemble_release_plan,
-    check_versioning_invariants,
-    materialize_workspace_range,
 };
 use crate::{
     intents::{
@@ -34,7 +22,6 @@ use crate::{
     },
     settings::{
         EpicSettings,
-        ReleaseBumpType,
         VersioningSettings,
     },
 };

@@ -1,14 +1,21 @@
 #[cfg(unix)]
 use super::{
-    Command,
-    CommandExtra,
-    CommandTempCwd,
-    CommandTestExt,
-    fs,
     global_command,
     global_shim_command,
     prepare_global_home,
     symlink_entries,
+};
+#[cfg(unix)]
+use command_extra::CommandExtra;
+#[cfg(unix)]
+use pnpm_testing_utils_registry::{
+    bin::CommandTempCwd,
+    command_env::CommandTestExt,
+};
+#[cfg(unix)]
+use std::{
+    fs,
+    process::Command,
 };
 
 /// A `globalShims` entry for the package writes context-aware shims: the

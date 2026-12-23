@@ -1,6 +1,6 @@
 use crate::{
     InstallError,
-    install::InstallWithFreshLockfileError,
+    InstallWithFreshLockfileError,
 };
 use derive_more::{
     Display,

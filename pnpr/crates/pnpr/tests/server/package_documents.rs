@@ -2,26 +2,32 @@
 //! for `application/vnd.pnpr.install-v2+json` reads them.
 
 use super::{
-    AuthState,
-    Body,
-    PackageRules,
-    Request,
-    ServiceExt,
-    StatusCode,
-    TempDir,
     access_rule,
     body_json,
     config_for,
     foo_packument,
-    header,
     header_of,
-    json,
-    router,
-    router_with_auth,
     sha512_integrity,
 };
 use crate::tokens::issue_token;
-use axum::response::Response;
+use axum::{
+    body::Body,
+    http::{
+        Request,
+        StatusCode,
+        header,
+    },
+    response::Response,
+};
+use pnpr::{
+    AuthState,
+    PackageRules,
+    router,
+    router_with_auth,
+};
+use serde_json::json;
+use tempfile::TempDir;
+use tower::ServiceExt;
 
 const INSTALL_V2: &str = "application/vnd.pnpr.install-v2+json";
 

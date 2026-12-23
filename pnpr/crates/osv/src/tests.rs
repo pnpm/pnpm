@@ -467,7 +467,7 @@ fn enabled_database_without_npm_advisories_is_rejected() {
     .expect("write record");
 
     let listen = "127.0.0.1:4873".parse().expect("listen addr");
-    let mut config = crate::Config::proxy(listen, dir.path().to_path_buf());
+    let mut config = pnpr_config::Config::proxy(listen, dir.path().to_path_buf());
     config.osv.enabled = true;
     config.osv.path = Some(dir.path().to_path_buf());
 
@@ -531,7 +531,7 @@ fn default_path_loads_from_storage_hidden_osv_directory() {
     writer.finish().expect("finish zip");
 
     let listen = "127.0.0.1:4873".parse().expect("listen addr");
-    let mut config = crate::Config::proxy(listen, storage);
+    let mut config = pnpr_config::Config::proxy(listen, storage);
     config.storage.cache_dir = cache.clone();
     config.osv.enabled = true;
     config.osv.path = None;

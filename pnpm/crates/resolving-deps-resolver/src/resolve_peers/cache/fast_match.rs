@@ -2,11 +2,15 @@ use super::{
     CacheMatch,
     FastProvider,
     FastProviderQuery,
-    NodeId,
-    ParentRefs,
     PeersCacheItem,
-    TreeChildren,
-    Walker,
+};
+use crate::{
+    node_id::NodeId,
+    resolve_peers::{
+        context::ParentRefs,
+        walker::Walker,
+    },
+    resolved_tree::TreeChildren,
 };
 
 impl Walker<'_> {

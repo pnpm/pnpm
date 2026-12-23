@@ -1,21 +1,11 @@
 use super::{
     EncodeMetaError,
-    File,
-    HashMap,
     MAX_FRAGMENT_LEN,
     MAX_HEADERS_LEN,
     MAX_INDEX_LEN,
     MIRROR_FORMAT_ID,
     MetaHeaders,
-    MirrorFile,
-    OpenOptions,
-    Package,
-    PackageVersions,
-    Path,
     SaveMetaError,
-    Value,
-    Write,
-    fs,
     read_records::{
         buffer_fragments,
         build_loaded_package,
@@ -23,13 +13,27 @@ use super::{
     },
     temp_sibling_path,
 };
+use pnpm_registry::{
+    MirrorFile,
+    Package,
+    PackageVersions,
+};
 use serde::Serialize;
+use serde_json::Value;
 use std::{
     borrow::Cow,
+    collections::HashMap,
+    fs,
+    fs::{
+        File,
+        OpenOptions,
+    },
     io::{
         self,
         BufWriter,
+        Write,
     },
+    path::Path,
 };
 
 pub(super) enum TempOpenMode {

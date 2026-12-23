@@ -1,9 +1,7 @@
 use super::{
     Discovery,
     InstallOptions,
-    Lockfile,
     Prepared,
-    Reporter,
     manifest,
     prepare,
     workspace::Workspace,
@@ -14,7 +12,11 @@ use miette::{
     WrapErr,
     bail,
 };
-use pnpm_python_resolver::LockIndex;
+use pnpm_python_resolver::{
+    LockIndex,
+    Lockfile,
+};
+use pnpm_reporter::Reporter;
 use std::{
     collections::BTreeSet,
     path::{

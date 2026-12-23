@@ -1,10 +1,10 @@
-use super::{
+use super::write_custom_resolvers_pnpmfile;
+use pnpm_hooks::PnpmfileHooks as _;
+use std::sync::{
     Arc,
     Mutex,
-    TempDir,
-    write_custom_resolvers_pnpmfile,
 };
-use pnpm_hooks::PnpmfileHooks as _;
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn test_node_js_hooks_pre_resolution() {

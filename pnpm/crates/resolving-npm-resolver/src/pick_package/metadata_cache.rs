@@ -1,4 +1,11 @@
+use dashmap::{
+    DashMap,
+    DashSet,
+};
+use jiff::Timestamp;
+use pnpm_registry::Package;
 use std::sync::{
+    Arc,
     Mutex,
     PoisonError,
     atomic::{
@@ -8,15 +15,7 @@ use std::sync::{
         Ordering,
     },
 };
-
-use super::{
-    Arc,
-    DashMap,
-    DashSet,
-    Package,
-    Semaphore,
-    Timestamp,
-};
+use tokio::sync::Semaphore;
 
 /// A cached packument together with its source.
 /// The two travel as one value so a reader can never pair a packument

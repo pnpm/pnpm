@@ -1,20 +1,24 @@
 use super::{
-    Config,
     ConfigError,
     ConfigFlags,
+};
+use indexmap::IndexMap;
+use pnpm_config::{
+    Config,
     DEFAULT_JSR_REGISTRY,
     GLOBAL_CONFIG_YAML_FILENAME,
-    IndexMap,
-    Map,
-    Path,
-    Segment,
-    Value,
     config_types,
     naming_cases,
     property_path,
+    property_path::Segment,
     protected_settings,
     refused_keys,
 };
+use serde_json::{
+    Map,
+    Value,
+};
+use std::path::Path;
 
 /// `castField`: coerce a string value per its key's type. Booleans, `null`,
 /// and `undefined` literals are recognized; numeric-typed keys parse to a

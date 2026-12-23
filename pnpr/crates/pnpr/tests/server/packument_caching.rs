@@ -1,23 +1,29 @@
 use super::{
-    AuthState,
-    Body,
-    Duration,
-    PackageRules,
-    Request,
-    ServiceExt,
-    StatusCode,
-    TempDir,
     access_rule,
     body_bytes,
     config_for,
     foo_packument,
-    header,
     header_of,
-    json,
+};
+use crate::tokens::issue_token;
+use axum::{
+    body::Body,
+    http::{
+        Request,
+        StatusCode,
+        header,
+    },
+};
+use pnpr::{
+    AuthState,
+    PackageRules,
     router,
     router_with_auth,
 };
-use crate::tokens::issue_token;
+use serde_json::json;
+use std::time::Duration;
+use tempfile::TempDir;
+use tower::ServiceExt;
 
 #[tokio::test]
 async fn public_packument_responses_carry_caching_headers() {
@@ -535,8 +541,8 @@ async fn hosted_packument_responses_use_global_packument_ttl_in_cache_control() 
     let mut config = config_for("http://127.0.0.1:1", tmp.path().to_path_buf());
     config.http.packument_ttl = Duration::from_mins(2);
     config.routing.hosted.insert("acme".to_string(), super::hosted_with_access("acme", "$all"));
-    config.routing.registries = super::Registries::new(
-        vec![("acme".to_string(), super::Registry::Hosted { patterns: vec![] })]
+    config.routing.registries = pnpr::Registries::new(
+        vec![("acme".to_string(), pnpr::Registry::Hosted { patterns: vec![] })]
             .into_iter()
             .collect(),
         Some("acme".to_string()),
@@ -606,8 +612,8 @@ async fn anonymous_only_package_carries_private_cache_headers_and_denies_authent
         "acme".to_string(),
         super::hosted_with_access("acme", "$anonymous"),
     );
-    config.routing.registries = super::Registries::new(
-        vec![("acme".to_string(), super::Registry::Hosted { patterns: vec![] })]
+    config.routing.registries = pnpr::Registries::new(
+        vec![("acme".to_string(), pnpr::Registry::Hosted { patterns: vec![] })]
             .into_iter()
             .collect(),
         Some("acme".to_string()),

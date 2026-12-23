@@ -1,11 +1,9 @@
-use super::{
-    DependencyGroup,
-    HashMap,
-    OutdatedDisplayVersions,
-    Version,
-};
+use super::super::OutdatedDisplayVersions;
+use node_semver::Version;
 use pnpm_lockfile::Lockfile;
+use pnpm_package_manifest::DependencyGroup;
 use pnpm_tool_protocol::registry_tool_comparison_version;
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ComparableVersion {

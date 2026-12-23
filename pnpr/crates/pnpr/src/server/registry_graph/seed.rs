@@ -1,12 +1,12 @@
 //! The registry graph a server stores on first start, when the metadata
 //! database holds none.
 
-use super::super::RegistryError;
 use crate::audit::Actor;
 use pnpr_config::{
     DEFAULT_REGISTRIES_YAML,
     RegistryGraphDocument,
 };
+use pnpr_error::RegistryError;
 use pnpr_storage::{
     Storage,
     database::{

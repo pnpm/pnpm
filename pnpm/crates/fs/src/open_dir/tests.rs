@@ -542,7 +542,7 @@ fn read_child_file_bounded_enforces_size_cap_and_pinned_helper_cleans_up_temps()
 
     let pinned = root.path().join("pinned");
     fs::create_dir_all(&pinned).unwrap();
-    super::write_child_file_in_pinned_dir(
+    super::child_ops::write_child_file_in_pinned_dir(
         &pinned,
         ".marker".as_ref(),
         b"first",
@@ -551,7 +551,7 @@ fn read_child_file_bounded_enforces_size_cap_and_pinned_helper_cleans_up_temps()
     )
     .unwrap();
     assert_eq!(
-        super::write_child_file_in_pinned_dir(
+        super::child_ops::write_child_file_in_pinned_dir(
             &pinned,
             ".marker".as_ref(),
             b"second",

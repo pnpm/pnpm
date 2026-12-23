@@ -1,14 +1,14 @@
-use super::{
-    Config,
-    Path,
+use super::super::{
     SideEffectsCacheSetting,
     WorkspaceSettings,
-    assert_eq,
 };
 use crate::{
+    Config,
     TrustedSettings,
     api::EnvVar,
 };
+use pretty_assertions::assert_eq;
+use std::path::Path;
 
 fn exclude_of(setting: Option<&SideEffectsCacheSetting>) -> Option<&Vec<String>> {
     match setting {

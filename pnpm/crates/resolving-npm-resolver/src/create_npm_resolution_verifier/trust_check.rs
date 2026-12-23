@@ -1,14 +1,18 @@
 use super::{
-    JsonValue,
     NpmResolutionVerifier,
-    PkgName,
-    ResolutionVerification,
-    TRUST_DOWNGRADE_VIOLATION_CODE,
-    TrustCheckOptions,
-    TrustPolicy,
-    fail_if_trust_downgraded,
     format_trust_violation,
 };
+use crate::{
+    TrustCheckOptions,
+    trust_checks::fail_if_trust_downgraded,
+    violation_codes::TRUST_DOWNGRADE_VIOLATION_CODE,
+};
+use pnpm_lockfile::PkgName;
+use pnpm_resolving_resolver_base::{
+    ResolutionVerification,
+    TrustPolicy,
+};
+use serde_json::Value as JsonValue;
 
 impl NpmResolutionVerifier {
     /// Every unconditional binding must have been checked under the same

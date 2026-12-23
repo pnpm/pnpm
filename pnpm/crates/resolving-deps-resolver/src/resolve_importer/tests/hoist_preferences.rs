@@ -1,31 +1,33 @@
 use super::{
-    Arc,
-    DepPath,
-    DependencyGroup,
-    HashMap,
-    Mutex,
-    PreferredVersions,
-    SnapshotEntry,
     StubResolver,
-    VersionSelectorEntry,
-    VersionSelectorType,
-    VersionSelectorWithWeight,
-    VersionSelectors,
     default_opts,
     fake_manifest,
     fake_result,
     peer_context_lockfile,
 };
 use crate::{
+    DepPath,
     ResolveImporterResult,
     WorkspaceTreeCtx,
     resolve_importer::resolve_importer_with_workspace,
 };
+use pnpm_lockfile::SnapshotEntry;
+use pnpm_package_manifest::DependencyGroup;
 use pnpm_resolving_resolver_base::{
     DIRECT_DEP_SELECTOR_WEIGHT,
     EXISTING_VERSION_SELECTOR_WEIGHT,
+    PreferredVersions,
+    VersionSelectorEntry,
+    VersionSelectorType,
+    VersionSelectorWithWeight,
+    VersionSelectors,
 };
+use rustc_hash::FxHashMap as HashMap;
 use serde_json::json;
+use std::sync::{
+    Arc,
+    Mutex,
+};
 
 #[tokio::test]
 async fn manifest_preferences_survive_a_wanted_lockfile_without_auto_install() {

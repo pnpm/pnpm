@@ -1,6 +1,6 @@
 use super::{
     Ecosystem,
-    wildcard_shapes,
+    package_pattern::wildcard_shapes,
 };
 
 /// A static registry-configuration defect. Surfaced by [`crate::Registries::validate`] and by

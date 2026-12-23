@@ -1,7 +1,7 @@
 use super::{
     AddError,
     AddResolveInputs,
-    normalized_save_specifier,
+    specifier::normalized_save_specifier,
 };
 use pnpm_config::Config;
 use pnpm_network::{

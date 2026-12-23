@@ -14,7 +14,7 @@
 //! spells a setting is accepted by every command, since the config
 //! overrides claim it before clap parses the command line.
 
-use super::CliArgs;
+use super::super::CliArgs;
 use crate::config_overrides::ConfigOverrides;
 use clap::{
     Arg,

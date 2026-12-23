@@ -31,18 +31,11 @@ use node_semver::Version;
 use pnpm_config::Config;
 use pnpm_package_manifest::DependencyGroup;
 use pnpm_versioning::{
-    AssembleReleasePlanOptions,
     IntentBumpType,
     ManifestDependency,
-    ReleasePlan,
-    VersioningError,
     VersioningSettings,
     WorkspaceProject,
-    assemble_release_plan,
-    check_versioning_invariants,
     index_project_refs,
-    read_change_intents,
-    read_ledger,
     to_project_dir,
     write_change_intent,
 };
@@ -57,10 +50,7 @@ use report::{
     run_check,
 };
 use std::{
-    collections::{
-        HashMap,
-        HashSet,
-    },
+    collections::HashSet,
     path::{
         Path,
         PathBuf,

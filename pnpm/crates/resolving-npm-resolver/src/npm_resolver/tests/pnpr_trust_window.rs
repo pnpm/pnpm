@@ -1,10 +1,4 @@
-use super::{
-    ResolveOptions,
-    TrustPolicy,
-    WantedDependency,
-    assert_eq,
-    build_resolver,
-};
+use super::build_resolver;
 use crate::{
     PickPackageError,
     TrustCheckOptions,
@@ -23,10 +17,14 @@ use pnpm_lockfile::{
 };
 use pnpm_resolving_resolver_base::{
     ResolutionPolicyOptions,
+    ResolveOptions,
     Resolver,
     TrustIgnoreAfter,
+    TrustPolicy,
+    WantedDependency,
 };
 use pnpm_version_policy::create_package_version_policy;
+use pretty_assertions::assert_eq;
 use std::{
     collections::BTreeMap,
     sync::Arc,

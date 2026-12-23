@@ -1,39 +1,49 @@
 use super::{
-    Arc,
-    ArchiveStoreProjection,
-    AuthHeaders,
-    CafsFileInfo,
+    super::{
+        ArchiveStoreProjection,
+        FetchTarballForResolution,
+        download::IngestTarballToStore,
+        error::TarballError,
+        extract::STREAM_EXTRACT_COMPRESSED_THRESHOLD,
+        local_tarball::read_local_tarball_metadata,
+        prefetch::{
+            PrefetchIntegrityCheck,
+            prefetch_cas_paths,
+        },
+    },
     FASTIFY_ERROR_INTEGRITY,
     FASTIFY_ERROR_TARBALL,
-    FetchTarballForResolution,
-    HashMap,
-    IngestTarballToStore,
-    Integrity,
-    PackageFilesIndex,
-    PrefetchIntegrityCheck,
-    STREAM_EXTRACT_COMPRESSED_THRESHOLD,
-    SharedVerifiedFilesCache,
-    SilentReporter,
-    StoreDir,
-    StoreIndex,
-    StoreIndexWriter,
-    TarballError,
-    ThrottledClient,
     UNREACHABLE_URL,
-    assert_eq,
     checkable,
     fast_fail_client,
     fast_retry_opts,
     fetch_and_extract_with_retry,
     incompressible_tarball,
     integrity,
-    prefetch_cas_paths,
-    read_local_tarball_metadata,
-    store_index_key,
-    tempdir,
     tempdir_with_leaked_path,
     test_retry_opts,
 };
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use pnpm_reporter::SilentReporter;
+use pnpm_store_dir::{
+    CafsFileInfo,
+    PackageFilesIndex,
+    SharedVerifiedFilesCache,
+    StoreDir,
+    StoreIndex,
+    StoreIndexWriter,
+    store_index_key,
+};
+use pretty_assertions::assert_eq;
+use ssri::Integrity;
+use std::{
+    collections::HashMap,
+    sync::Arc,
+};
+use tempfile::tempdir;
 
 #[tokio::test]
 async fn should_throw_error_on_checksum_mismatch() {

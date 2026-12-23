@@ -1,22 +1,27 @@
-use crate::RecordReader;
-
-use super::{
-    Arc,
-    Body,
-    CanonicalPackageName,
+use super::S3Store;
+use crate::{
     DocumentWrite,
-    Ecosystem,
     HostedBackend,
     HostedDocumentForUpdate,
     HostedDocumentVersion,
-    ObjectPath,
-    Path,
-    PathBuf,
-    Result,
-    S3Store,
-    async_trait,
-    fs,
+    RecordReader,
 };
+use async_trait::async_trait;
+use axum::body::Body;
+use object_store::path::Path as ObjectPath;
+use pnpr_error::Result;
+use pnpr_package_name::{
+    CanonicalPackageName,
+    Ecosystem,
+};
+use std::{
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
+use tokio::fs;
 
 /// The S3-compatible object-store backend. Document writes are
 /// compare-and-set on the object's version, so concurrent publishers on
@@ -34,7 +39,7 @@ impl HostedBackend for S3Store {
 
     async fn check_readiness(&self) -> Result<()> {
         fs::create_dir_all(&self.staging_dir).await
-            .map_err(|err| super::RegistryError::StorageUnavailable {
+            .map_err(|err| pnpr_error::RegistryError::StorageUnavailable {
                 reason: format!(
                     "s3 staging directory '{}' is not accessible: {err}",
                     self.staging_dir.display(),
@@ -48,10 +53,10 @@ impl HostedBackend for S3Store {
         let check = self.store.list_with_delimiter(prefix_path.as_ref());
         match tokio::time::timeout(std::time::Duration::from_secs(5), check).await {
             Ok(Ok(_)) => Ok(()),
-            Ok(Err(err)) => Err(super::RegistryError::StorageUnavailable {
+            Ok(Err(err)) => Err(pnpr_error::RegistryError::StorageUnavailable {
                 reason: format!("S3 store check failed: {err}"),
             }),
-            Err(_) => Err(super::RegistryError::StorageUnavailable {
+            Err(_) => Err(pnpr_error::RegistryError::StorageUnavailable {
                 reason: "S3 store check timed out after 5s".to_string(),
             }),
         }

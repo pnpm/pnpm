@@ -12,7 +12,6 @@ use super::{
     capture::CapturedScript,
     paths::{
         check_ancestors,
-        check_input_directories,
         validate_relative_path,
     },
 };
@@ -22,18 +21,12 @@ use fs_ops::{
     replace_output_file,
 };
 use inputs::HashedFile;
-use miette::IntoDiagnostic;
 use pnpm_config::TaskSettings;
 use pnpm_crypto_hash::{
-    create_hex_hash,
-    create_hex_hash_bytes,
     create_hex_hash_from_file,
     create_short_hash,
 };
-use pnpm_lockfile::{
-    Lockfile,
-    WantedLockfileSelection,
-};
+use pnpm_lockfile::WantedLockfileSelection;
 use pnpm_workspace_task_scheduler::TaskNode;
 use serde::{
     Deserialize,
@@ -41,7 +34,6 @@ use serde::{
 };
 use std::{
     collections::HashMap,
-    env,
     fs,
     io,
     path::{

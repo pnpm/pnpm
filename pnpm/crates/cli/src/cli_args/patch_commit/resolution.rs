@@ -1,18 +1,24 @@
 use super::{
-    EditDirState,
     PatchCommitError,
-    Path,
-    PathBuf,
     patched_identity,
+    resolve_path,
+};
+use crate::cli_args::patch_state::{
+    EditDirState,
     read_all_edit_dir_states,
     read_edit_dir_state,
-    resolve_path,
 };
 use pnpm_resolving_parse_wanted_dependency::{
     ParsedWantedDependency,
     parse_wanted_dependency,
 };
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 pub(super) struct ResolvedPatchDir {
     pub(super) patch_dir: PathBuf,

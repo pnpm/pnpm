@@ -93,7 +93,7 @@ struct EcosystemUpdateContext<'a, 'options> {
 }
 
 pub(crate) async fn run_ecosystem_updates_for_selection<Reporter: self::Reporter + 'static>(
-    state: &crate::State,
+    state: &crate::state::State,
     selection: Option<&crate::cli_args::pipelines::InstallFamilySelection>,
     standalone_dirs: &[PathBuf],
     options: EcosystemUpdateStepOptions<'_>,
@@ -110,7 +110,7 @@ pub(crate) async fn run_ecosystem_updates_for_selection<Reporter: self::Reporter
 }
 
 fn target_dirs_and_manifests<'a>(
-    state: &'a crate::State,
+    state: &'a crate::state::State,
     selection: Option<&'a crate::cli_args::pipelines::InstallFamilySelection>,
     standalone_dirs: &[PathBuf],
 ) -> (Vec<PathBuf>, Vec<&'a PackageManifest>) {

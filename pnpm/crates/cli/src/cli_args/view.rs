@@ -27,17 +27,11 @@ use derive_more::{
     Display,
     Error,
 };
-use jiff::Timestamp;
 use miette::Diagnostic;
 use node::{
     NodeView,
     fetch_node_view,
     node_runtime_specifier,
-};
-use owo_colors::{
-    OwoColorize,
-    Stream,
-    Style,
 };
 use pnpm_config::Config;
 use pnpm_package_manifest::safe_read_project_manifest_from_dir;

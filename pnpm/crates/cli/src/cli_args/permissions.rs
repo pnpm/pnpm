@@ -18,14 +18,11 @@ mod selection;
 mod skills_review;
 
 use crate::{
-    State,
     cli_args::{
         approve_builds::{
             ApprovalStore,
             ApproveBuildsError,
             disambiguated_labels,
-            partition_params,
-            prompt_for_choices,
             retain_undecided_builds,
             validate_params,
         },
@@ -39,6 +36,7 @@ use crate::{
         },
     },
     confirm_prompt::PromptAvailability,
+    state::State,
 };
 use clap::{
     Args,

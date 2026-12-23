@@ -1,19 +1,21 @@
 //! Locating and repairing the virtual-store slot a build runs in.
 
-use super::{
-    BuildModulesError,
-    HashMap,
+use super::BuildModulesError;
+use crate::{
     ImportIndexedDirOpts,
-    PackageKey,
-    Path,
-    PathBuf,
-    Reporter,
     import_indexed_dir,
 };
+use pnpm_lockfile::PackageKey;
+use pnpm_reporter::Reporter;
 use pnpm_store_dir::SideEffectsOverlay;
 use std::{
+    collections::HashMap,
     fs,
     io,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// Compute the package directory inside the virtual store for a snapshot key.

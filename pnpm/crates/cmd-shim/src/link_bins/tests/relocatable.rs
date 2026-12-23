@@ -1,30 +1,36 @@
-use super::{
-    Arc,
-    Host,
+use super::super::{
     LinkBinsOptions,
     PackageBinSource,
-    Path,
-    PathBuf,
-    create_dir_all,
-    is_shim_pointing_at,
-    json,
     link_bins_of_packages,
-    read_to_string,
-    tempdir,
-    write_file,
 };
-use crate::link_bins::bin_dir_is_relocatable;
+use crate::{
+    capabilities::Host,
+    link_bins::bin_dir_is_relocatable,
+    shim::is_shim_pointing_at,
+};
 use command_extra::CommandExtra;
 use pnpm_fs::lexical_normalize;
 use pnpm_testing_utils::spawn::output_retrying_busy;
+use serde_json::json;
 use std::{
     fs,
+    fs::{
+        create_dir_all,
+        read_to_string,
+        write as write_file,
+    },
     os::unix::fs::{
         MetadataExt,
         symlink,
     },
+    path::{
+        Path,
+        PathBuf,
+    },
     process::Command,
+    sync::Arc,
 };
+use tempfile::tempdir;
 
 fn link_node_path_printer(root: &Path, relocatable_root: Option<PathBuf>) -> PathBuf {
     let pkg_dir = root.join("node_modules/.pnpm/foo@1.0.0/node_modules/foo");

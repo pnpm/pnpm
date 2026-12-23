@@ -1,22 +1,28 @@
 use super::{
-    CommandExtra,
-    CommandTempCwd,
-    GitRepoFixture,
-    Value,
     allow_builds,
-    append_workspace_yaml_key,
-    assert_eq,
-    assert_success,
-    fs,
-    importer_version,
-    json,
     pnpm_at,
-    read_lockfile,
     write_dependencies,
 };
-use crate::_utils::with_pnpm_preparing_git_deps;
+use crate::_utils::{
+    append_workspace_yaml_key,
+    assert_success,
+    importer_version,
+    read_lockfile,
+    with_pnpm_preparing_git_deps,
+};
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
 use pnpm_config::VirtualStoreType;
+use pnpm_testing_utils_registry::{
+    bin::CommandTempCwd,
+    git_repo::GitRepoFixture,
+};
+use pretty_assertions::assert_eq;
+use serde_json::{
+    Value,
+    json,
+};
+use std::fs;
 
 #[test]
 fn store_status_rejects_a_corrupted_legacy_git_manifest() {

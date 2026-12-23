@@ -1,5 +1,5 @@
 use super::{
-    InstallError,
+    super::InstallError,
     RunExecution,
 };
 
@@ -14,7 +14,7 @@ impl RunExecution<'_> {
         {
             return Ok(());
         }
-        let hook = super::resolve_pnpmfile_hook(
+        let hook = super::manifests::resolve_pnpmfile_hook(
             self.install.context.config,
             &self.workspace.dirs.workspace_root,
             self.owned.projects.pnpmfile_hook_override.take(),
@@ -24,7 +24,7 @@ impl RunExecution<'_> {
                 .get_custom_fetchers()
                 .await
                 .map_err(|error| {
-                    super::super::map_frozen_lockfile_error(
+                    super::super::errors::map_frozen_lockfile_error(
                         pnpm_deps_restorer::InstallFrozenLockfileError::CustomFetcherHook(error),
                     )
                 })?;

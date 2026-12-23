@@ -1,11 +1,12 @@
-use super::{
-    Arc,
-    PackageVersions,
+use node_semver::{
     Range,
     Version,
-    VersionIndex,
 };
 use pipe_trait::Pipe;
+use pnpm_registry::{
+    PackageVersions,
+    VersionIndex,
+};
 use std::{
     collections::HashMap,
     hash::{
@@ -16,6 +17,7 @@ use std::{
     mem,
     ops::BitXor,
     sync::{
+        Arc,
         LazyLock,
         PoisonError,
         RwLock,

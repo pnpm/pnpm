@@ -1,33 +1,47 @@
 use super::{
-    Config,
-    Context,
+    super::{
+        self_update::install_pnpm::assert_release_is_installable,
+        with::{
+            PackageManagerCheck,
+            spawn_pnpm,
+        },
+    },
     EnvLockfileSync,
-    InstalledEngine,
-    OsString,
-    PNPM_VERSION,
-    PackageManager,
-    PackageManagerCheck,
-    Path,
     PreCommandPlan,
     SwitchPlan,
     SwitchSource,
     SwitchTarget,
-    assert_release_is_installable,
-    config_deps,
     emit_warning_on_stderr,
     error_causes,
     global_warn,
-    install_engine_from_env,
-    install_engine_to_store,
-    slice,
-    spawn_pnpm,
 };
-use crate::cli_args::{
-    dlx::exit_unless_success,
-    reporter::{
-        CliReporter,
-        EventFilter,
+use crate::{
+    cli_args::{
+        dlx::exit_unless_success,
+        reporter::{
+            CliReporter,
+            EventFilter,
+        },
     },
+    config_deps,
+    engine_pm::{
+        channel::PackageManager,
+        install::{
+            InstalledEngine,
+            install_engine_from_env,
+            install_engine_to_store,
+        },
+    },
+};
+use miette::Context;
+use pnpm_config::{
+    Config,
+    PNPM_VERSION,
+};
+use std::{
+    ffi::OsString,
+    path::Path,
+    slice,
 };
 
 pub(crate) enum PlanExecution {

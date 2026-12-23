@@ -1,22 +1,30 @@
 use super::{
-    Arc,
-    DirectDep,
-    HashMap,
-    HashSet,
-    ImporterPeerInput,
-    NodeId,
+    super::{
+        ImporterPeerInput,
+        ResolvePeersOptions,
+        WorkspacePeerSettings,
+        resolve_peers,
+        resolve_peers_workspace,
+        test_support::package,
+    },
     PeerCycleShape,
-    ResolvePeersOptions,
-    ResolvedTree,
-    TreeChildren,
-    WorkspacePeerSettings,
     order_test_shape,
-    package,
     peer_cycle_fixture,
     peer_cycle_graph_keys,
-    resolve_peers,
-    resolve_peers_workspace,
 };
+use crate::{
+    node_id::NodeId,
+    resolved_tree::{
+        DirectDep,
+        ResolvedTree,
+        TreeChildren,
+    },
+};
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::sync::Arc;
 
 /// End-to-end shape of a cycle package under canonical cycle-breaking:
 /// the ring's one back-edge (`ring03 → ring00`) is cut identically at

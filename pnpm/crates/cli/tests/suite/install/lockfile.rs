@@ -1,17 +1,6 @@
-#[cfg(unix)]
-use super::set_dir_modes;
 use super::{
-    AddMockedRegistry,
-    BIG_LOCKFILE,
-    BIG_MANIFEST,
-    CommandExtra,
-    CommandTempCwd,
-    OpenOptions,
-    STORE_VERSION,
-    Write,
     assert_merged_conflicted_lockfile,
     flatten_report,
-    fs,
     new_pacquet_command,
     write_conflicted_lockfile_fixture,
     write_required_incompatible_engine_fixture,
@@ -19,11 +8,30 @@ use super::{
 #[cfg(unix)]
 use super::{
     enable_gvs_in_workspace_yaml,
-    is_symlink_or_junction,
+    set_dir_modes,
 };
 use assert_cmd::{
     assert::OutputAssertExt,
     cargo::CommandCargoExt,
+};
+use command_extra::CommandExtra;
+use pnpm_store_dir::STORE_VERSION;
+#[cfg(unix)]
+use pnpm_testing_utils_registry::fs::is_symlink_or_junction;
+use pnpm_testing_utils_registry::{
+    bin::{
+        AddMockedRegistry,
+        CommandTempCwd,
+    },
+    fixtures::{
+        BIG_LOCKFILE,
+        BIG_MANIFEST,
+    },
+};
+use std::{
+    fs,
+    fs::OpenOptions,
+    io::Write,
 };
 
 #[test]

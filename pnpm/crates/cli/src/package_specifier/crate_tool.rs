@@ -1,5 +1,4 @@
 use super::{
-    AddRequest,
     CARGO_PROTOCOL,
     EcosystemPackageSpecifier,
     PackageSpecifierPlan,
@@ -7,6 +6,7 @@ use super::{
     RegistryPackageSpecifier,
     parse_specifier,
 };
+use crate::cli_args::add::AddRequest;
 use miette::Result;
 
 impl PackageSpecifierPlan {

@@ -1,9 +1,9 @@
 use super::{
-    DEFAULT_REGISTRY_SCOPE,
-    LoadWorkspaceYamlError,
     NpmrcAuth,
-    split_ssl_key,
+    tls::split_ssl_key,
 };
+use crate::workspace_yaml::LoadWorkspaceYamlError;
+use pnpm_network::DEFAULT_REGISTRY_SCOPE;
 
 /// Reject a `tokenHelper` that a workspace or project `.npmrc` contributed.
 ///

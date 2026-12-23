@@ -1,12 +1,10 @@
-use super::{
-    TempDir,
-    finder,
-};
 use pnpm_hooks::{
     HookContext,
     PnpmfileHooks as _,
+    finder,
 };
 use serde_json::json;
+use tempfile::TempDir;
 
 fn write_pnpmfile(dir: &std::path::Path, file_name: &str, source: &str) -> std::path::PathBuf {
     let path = dir.join(file_name);

@@ -7,9 +7,9 @@
 
 use super::{
     PublishArgs,
-    PublishScope,
     new_version::BumpedPackages,
     notes::check_packed_members,
+    scope::PublishScope,
 };
 use crate::cli_args::{
     changelog::published_name,

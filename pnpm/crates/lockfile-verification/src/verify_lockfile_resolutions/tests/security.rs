@@ -1,25 +1,28 @@
-use crate::{
-    LocalResolutionPolicy,
-    verify_lockfile_local_resolutions,
-};
-
 use super::{
-    Arc,
+    super::{
+        RESOLUTION_SHAPE_MISMATCH_VIOLATION_CODE,
+        VerifyLockfileResolutionsOptions,
+        collect_resolution_policy_violations,
+        lockfile_verification_is_cached,
+        lockfile_verification_is_cached_by_content,
+        verify_lockfile_resolutions,
+    },
     CapturingVerifier,
     FetchFails,
-    Mutex,
-    RESOLUTION_SHAPE_MISMATCH_VIOLATION_CODE,
-    ResolutionVerifier,
-    SilentReporter,
-    TempDir,
-    VerifyError,
-    VerifyLockfileResolutionsOptions,
-    collect_resolution_policy_violations,
-    lockfile_verification_is_cached,
-    lockfile_verification_is_cached_by_content,
     parse,
-    verify_lockfile_resolutions,
 };
+use crate::{
+    LocalResolutionPolicy,
+    VerifyError,
+    verify_lockfile_local_resolutions,
+};
+use pnpm_reporter::SilentReporter;
+use pnpm_resolving_resolver_base::ResolutionVerifier;
+use std::sync::{
+    Arc,
+    Mutex,
+};
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn rejects_a_traversal_snapshot_package_name() {

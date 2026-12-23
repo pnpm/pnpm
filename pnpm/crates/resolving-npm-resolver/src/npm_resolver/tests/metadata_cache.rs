@@ -1,25 +1,37 @@
 use super::{
-    Arc,
-    AuthHeaders,
-    HashMap,
-    InMemoryPackageMetaCache,
-    LockfileResolution,
-    MalformedRevisionHistoryError,
-    NpmResolver,
-    ResolveOptions,
-    RetryOpts,
-    TarballRevision,
-    TempDir,
-    ThrottledClient,
-    WantedDependency,
-    assert_eq,
     build_resolver,
-    json,
     revision_package_body,
-    shared_packument_fetch_locker,
-    shared_picked_manifest_cache,
 };
-use pnpm_resolving_resolver_base::Resolver;
+use crate::{
+    errors::MalformedRevisionHistoryError,
+    npm_resolver::NpmResolver,
+    pick_package::{
+        InMemoryPackageMetaCache,
+        shared_packument_fetch_locker,
+        shared_picked_manifest_cache,
+    },
+};
+use pnpm_lockfile::{
+    LockfileResolution,
+    TarballRevision,
+};
+use pnpm_network::{
+    AuthHeaders,
+    RetryOpts,
+    ThrottledClient,
+};
+use pnpm_resolving_resolver_base::{
+    ResolveOptions,
+    Resolver,
+    WantedDependency,
+};
+use pretty_assertions::assert_eq;
+use serde_json::json;
+use std::{
+    collections::HashMap,
+    sync::Arc,
+};
+use tempfile::TempDir;
 
 /// Two `NpmResolvers` pointing at different registries, sharing the
 /// same `picked_manifest_cache`, must not hand each other the

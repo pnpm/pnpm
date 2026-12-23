@@ -41,28 +41,12 @@ mod metadata_fetch;
 mod age_check;
 
 mod artifact_binding;
-use artifact_binding::{
-    current_history_violation,
-    current_revision_number,
-    lockfile_revision,
-    mapped_tarball_url_violation,
-    missing_artifact_violation,
-    select_revision,
-};
+use artifact_binding::lockfile_revision;
 
 mod metadata_projection;
-use metadata_projection::{
-    load_local_meta_time,
-    project_abbreviated_meta,
-    project_publish_times,
-    project_trust_meta,
-};
 
 use std::{
-    collections::{
-        BTreeMap,
-        HashMap,
-    },
+    collections::HashMap,
     path::PathBuf,
     sync::Arc,
 };
@@ -70,75 +54,31 @@ use std::{
 use dashmap::DashMap;
 use jiff::Timestamp;
 use miette::Diagnostic as _;
-use pipe_trait::Pipe;
 use pnpm_lockfile::{
     LockfileResolution,
     PkgName,
-    TarballRevision,
-    has_complete_sha512_digest,
-    is_git_hosted_tarball_url,
-    is_revision_registry_tarball_url,
-    normalized_registry_key,
 };
 use pnpm_network::{
     AuthHeaders,
     RetryOpts,
     ThrottledClient,
     redact_url_credentials,
-    redact_url_for_display,
 };
-use pnpm_registry::Package;
 use pnpm_resolving_resolver_base::{
     ResolutionVerification,
     ResolutionVerifier,
     TrustPolicy,
     VerifyCtx,
     VerifyFuture,
-    parse_packument_timestamp,
 };
 use pnpm_version_policy::PackageVersionPolicy;
 use serde_json::Value as JsonValue;
-use sha2::{
-    Digest,
-    Sha256,
-};
-use tokio::sync::OnceCell;
 
 use crate::{
-    FetchAttestationOptions,
-    FetchFullMetadataCachedOptions,
-    TrustCheckOptions,
-    TrustEvidence,
-    TrustHistory,
     TrustViolation,
-    fetch_attestation_published_at,
-    fetch_full_metadata_cached,
-    fetch_full_metadata_cached::fetch_full_metadata_projected,
-    lookup_context::{
-        FullMetaTime,
-        PublishedAtLookupContext,
-        PublishedAtTimeMap,
-        RegistryArtifact,
-        RegistryArtifactHistory,
-        TrustHistoryProjection,
-        package_key,
-        version_key,
-    },
-    pick_package::{
-        PackageMetaCache,
-        SkippedTimeCheck,
-        UndatedSubject,
-        warn_missing_time_once,
-    },
-    registry_url::to_registry_url,
-    trust_checks::fail_if_trust_downgraded,
-    violation_codes::{
-        MINIMUM_RELEASE_AGE_VIOLATION_CODE,
-        MISSING_TARBALL_INTEGRITY_VIOLATION_CODE,
-        TARBALL_REVISION_MISMATCH_VIOLATION_CODE,
-        TARBALL_URL_MISMATCH_VIOLATION_CODE,
-        TRUST_DOWNGRADE_VIOLATION_CODE,
-    },
+    lookup_context::PublishedAtLookupContext,
+    pick_package::PackageMetaCache,
+    violation_codes::MISSING_TARBALL_INTEGRITY_VIOLATION_CODE,
 };
 
 /// Per-version `dist` statistics that estimate a tarball's pipeline
@@ -341,7 +281,7 @@ struct ReleaseAgeCheck {
     checked_at: Timestamp,
     cutoff: Option<Timestamp>,
     exclude: Option<PackageVersionPolicy>,
-    /// Saved copy of the trust-exclude patterns so [`TrustCheckOptions`]
+    /// Saved copy of the trust-exclude patterns so [`TrustCheckOptions`](crate::TrustCheckOptions)
     /// can borrow them per-call without reconstructing the policy.
     /// Kept in sync with `trust_policy_exclude`.
     sorted_excludes: Vec<String>,

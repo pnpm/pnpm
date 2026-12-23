@@ -1,27 +1,29 @@
-use super::{
-    AccessArgs,
-    CommandFuture,
-    Config,
-    DeprecateArgs,
-    DistTagArgs,
-    LoginArgs,
-    LogoutArgs,
-    OwnerArgs,
-    PingArgs,
-    ProfileArgs,
-    RunCtx,
-    SearchArgs,
-    StarArgs,
-    StarsArgs,
-    TeamArgs,
-    TokenArgs,
-    UndeprecateArgs,
-    UnpublishArgs,
-    UnstarArgs,
-    ViewArgs,
-    WhoamiArgs,
+use super::super::{
+    access::AccessArgs,
+    deprecate::DeprecateArgs,
+    dispatch::{
+        CommandFuture,
+        RunCtx,
+    },
+    dist_tag::DistTagArgs,
+    login::LoginArgs,
+    logout::LogoutArgs,
+    owner::OwnerArgs,
+    ping::PingArgs,
+    profile::ProfileArgs,
+    search::SearchArgs,
+    star::StarArgs,
+    stars::StarsArgs,
+    team::TeamArgs,
+    token::TokenArgs,
+    undeprecate::UndeprecateArgs,
+    unpublish::UnpublishArgs,
+    unstar::UnstarArgs,
+    view::ViewArgs,
+    whoami::WhoamiArgs,
 };
 use crate::cli_args::reporter::CliReporter;
+use pnpm_config::Config;
 
 // `whoami` is a read-only registry query: it resolves the target registry's
 // auth header from config and GETs `-/whoami`, with no lockfile or install

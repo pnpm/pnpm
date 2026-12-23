@@ -2,40 +2,37 @@ mod recovery;
 
 use super::{
     ACTIVE_PUBLICATION_EXPIRY,
-    ArtifactPayload,
-    BACKFILLED_SCOPE,
-    BTreeMap,
-    BTreeSet,
-    CompatibilityScopes,
-    Duration,
-    MAX_RESOLVE_RESPONSE_SIZE,
-    ObjectStoreExt,
     OwnerAccess,
     PUBLICATION_RENEWAL_INTERVAL,
     PreparedPublication,
-    PublicationQuota,
-    PublishArtifactRequest,
-    RegistryError,
-    Result,
-    ScopeMarker,
     SharedArtifactStore,
     SlotClaim,
-    UNIVERSAL_SCOPE,
-    artifact_operation_id,
+    artifact_identity::artifact_operation_id,
     bad_request,
-    blob_id,
     check_stored_blob_size,
-    compatibility_scopes,
-    interval,
     prepare_publication,
     protocol_error,
-    publication_charge,
-    registered_now,
-    scope_marker_path,
-    scope_name,
-    scopes_prefix,
+    publication_quota::{
+        PublicationQuota,
+        publication_charge,
+        registered_now,
+    },
     verify_upload,
 };
+use pnpm_shared_artifact_protocol::{
+    MAX_RESOLVE_RESPONSE_SIZE,
+    PublishArtifactRequest,
+    blob_id,
+};
+use pnpr_error::{
+    RegistryError,
+    Result,
+};
+use std::{
+    collections::BTreeMap,
+    time::Duration,
+};
+use tokio::time::interval;
 
 impl SharedArtifactStore {
     pub async fn publish(

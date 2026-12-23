@@ -1,10 +1,10 @@
 //! Removing the links that point at a skipped optional dependency.
 
 use super::{
-    BuildModulesError,
+    super::BuildModulesError,
     BuildOneSnapshot,
-    PackageKey,
 };
+use pnpm_lockfile::PackageKey;
 use std::{
     io,
     path::{
@@ -84,7 +84,7 @@ pub(super) fn discard_failed_optional(
         .map_err(|UnlinkError { path, source }| {
             BuildModulesError::RemoveSkippedOptionalDependency { path, source }
         })?;
-    super::discard_skipped_optional_dependency(
+    super::super::discard_skipped_optional_dependency(
         context.pkg_roots(),
         context.directories.lockfile_dir,
         snapshot_key,

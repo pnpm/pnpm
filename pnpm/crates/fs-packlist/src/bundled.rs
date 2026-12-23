@@ -1,17 +1,23 @@
 use super::{
-    HashMap,
-    HashSet,
-    OsStr,
     PacklistError,
-    Path,
-    PathBuf,
     SelectedPackageFiles,
-    Value,
-    VecDeque,
     collect_own_files,
-    fs,
 };
 use pnpm_package_manifest::safe_read_package_json_from_dir;
+use serde_json::Value;
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+        VecDeque,
+    },
+    ffi::OsStr,
+    fs,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// Cap on `bundleDependencies` closure depth. Real packages bundle
 /// at most a handful of levels (most published packages bundle zero;
@@ -171,7 +177,7 @@ impl BundleWalk<'_> {
             .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
         let own = collect_own_files(
             &dir,
-            super::PackageRules {
+            super::ignore_walk::PackageRules {
                 workspace_dir: None,
                 manifest: &manifest,
                 include_alternate_manifests: false,

@@ -1,34 +1,44 @@
 use super::{
+    super::{
+        AppState,
+        JsonObject,
+        json_response,
+        parse_json_body,
+        publishing::{
+            cleanup_tmp_slots,
+            single_publish_notes,
+            stage_publish,
+            validate_publish_doc,
+        },
+    },
     APPROVAL_CLAIM_LEASE,
-    AppState,
     ApprovalClaim,
-    CanonicalPackageName,
-    Identity,
-    JsonObject,
-    RegistryError,
-    Response,
-    StatusCode,
     StoredStagedRecord,
-    Value,
-    cleanup_tmp_slots,
-    json,
-    json_response,
     load_authorized_record,
-    parse_json_body,
-    single_publish_notes,
-    stage_publish,
-    validate_publish_doc,
 };
 use crate::server::{
-    Credential,
+    authentication::Credential,
     publishing::{
         add_npm_notices,
         commit_publication,
         staged_approval_request,
     },
 };
-use axum::response::IntoResponse;
+use axum::{
+    http::StatusCode,
+    response::{
+        IntoResponse,
+        Response,
+    },
+};
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
 use pnpr_storage::publish::now_iso;
+use serde_json::{
+    Value,
+    json,
+};
 
 /// `POST /-/stage/:id/approve`: claim the record, publish the held document
 /// through the regular validate → stage → commit flow, then drop the record.

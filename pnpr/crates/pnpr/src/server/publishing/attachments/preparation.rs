@@ -3,13 +3,13 @@
 
 use super::{
     AttachmentKind,
-    CanonicalPackageName,
-    HashSet,
-    PendingAttachment,
     PreparedAttachment,
-    RegistryError,
-    Value,
 };
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_storage::publish::PendingAttachment;
+use serde_json::Value;
+use std::collections::HashSet;
 
 pub(super) fn prepare_attachments(
     name: &CanonicalPackageName,

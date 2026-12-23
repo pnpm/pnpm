@@ -1,8 +1,6 @@
-use super::{
-    Value,
-    apply_runtime_on_fail_override,
-};
+use super::apply_runtime_on_fail_override;
 use crate::PackageManifest;
+use serde_json::Value;
 use std::collections::{
     HashMap,
     VecDeque,

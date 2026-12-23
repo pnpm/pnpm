@@ -7,12 +7,14 @@ use pnpm_package_manifest::DependencyGroup;
 use rustc_hash::FxHashMap as HashMap;
 
 use super::{
+    super::{
+        WorkspaceImporter,
+        resolve_workspace,
+    },
     RecordingResolver,
-    WorkspaceImporter,
     fake_manifest,
     fake_result,
     importer_opts,
-    resolve_workspace,
     workspace_opts,
 };
 use crate::{

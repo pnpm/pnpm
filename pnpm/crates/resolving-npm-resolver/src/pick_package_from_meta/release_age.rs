@@ -1,14 +1,18 @@
-use super::{
-    Arc,
+use node_semver::Version;
+use pnpm_registry::{
     DerivedPackuments,
     Package,
-    PackageVersionPolicy,
     PackageVersions,
-    PolicyMatch,
-    Version,
-    parse_packument_timestamp,
 };
-use std::cell::OnceCell;
+use pnpm_resolving_resolver_base::parse_packument_timestamp;
+use pnpm_version_policy::{
+    PackageVersionPolicy,
+    PolicyMatch,
+};
+use std::{
+    cell::OnceCell,
+    sync::Arc,
+};
 
 /// What the `publishedBy` cutoff leaves visible, as computed by
 /// [`apply_published_by_policy`].

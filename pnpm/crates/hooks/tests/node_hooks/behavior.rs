@@ -1,13 +1,15 @@
 use super::{
-    Arc,
-    TempDir,
     cjs_hooks,
-    finder,
     read_package_err,
     write_custom_fetchers_pnpmfile,
     write_custom_resolvers_pnpmfile,
 };
-use pnpm_hooks::PnpmfileHooks as _;
+use pnpm_hooks::{
+    PnpmfileHooks as _,
+    finder,
+};
+use std::sync::Arc;
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn read_package_rejects_non_object_results() {

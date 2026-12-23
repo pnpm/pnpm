@@ -1,22 +1,26 @@
 use super::{
     BACKFILLED_SCOPE,
-    BTreeSet,
-    CompatibilityScopes,
-    MAX_RESOLVE_RESPONSE_SIZE,
     MAX_SCOPE_MARKER_BYTES,
     PreparedPublication,
-    Result,
     ScopeMarker,
     SharedArtifactStore,
-    SignedArtifactEnvelope,
     SlotClaim,
     UNIVERSAL_SCOPE,
-    compatibility_scopes,
-    is_variant_file,
-    object_name,
-    scope_marker_path,
+    artifact_identity::{
+        is_variant_file,
+        object_name,
+        scope_marker_path,
+    },
 };
 use futures_util::StreamExt as _;
+use pnpm_shared_artifact_protocol::{
+    CompatibilityScopes,
+    MAX_RESOLVE_RESPONSE_SIZE,
+    SignedArtifactEnvelope,
+    compatibility_scopes,
+};
+use pnpr_error::Result;
+use std::collections::BTreeSet;
 
 impl SharedArtifactStore {
     /// Reserves every scope this artifact reaches, so no other artifact

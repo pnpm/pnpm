@@ -9,17 +9,21 @@ use serde_json::{
 };
 
 use super::{
-    LocalScopePool,
-    PACKAGE_SPEC_FIELDS,
-    REDACTED_SCOPE_PREFIX,
+    super::{
+        legacy_nodes::PACKAGE_SPEC_FIELDS,
+        legacy_specs::{
+            LocalScopePool,
+            REDACTED_SCOPE_PREFIX,
+            collect_reserved_scope_indices,
+            entry_bool,
+            is_safe_semver_version,
+            node_modules_segments,
+            parse_npm_alias,
+        },
+    },
     SanitizeCtx,
-    collect_reserved_scope_indices,
     copy_bool_fields,
     copy_sri_integrity,
-    entry_bool,
-    is_safe_semver_version,
-    node_modules_segments,
-    parse_npm_alias,
 };
 
 struct ResolvedPackageCoordinate {

@@ -1,6 +1,6 @@
 //! Extracting a downloaded `.tar.xz` archive.
 
-use super::{
+use super::super::{
     IgnoreEntryFilter,
     TarLimits,
     TarballError,

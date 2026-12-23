@@ -1,11 +1,8 @@
 //! Configuration for authoritative storage and disposable proxy cache.
 
 use crate::{
-    ConfigFile,
-    Deserialize,
     HostedStoreConfig,
     LibsqlSettings,
-    RegistryError,
     backend_config::build_libsql_settings,
     byte_size::{
         ByteSize,
@@ -13,6 +10,7 @@ use crate::{
     },
     config_file::{
         CacheFile,
+        ConfigFile,
         LibsqlFile,
     },
     upstream::{
@@ -20,6 +18,8 @@ use crate::{
         parse_interval,
     },
 };
+use pnpr_error::RegistryError;
+use serde::Deserialize;
 use std::{
     path::{
         Path,
@@ -382,12 +382,13 @@ fn network_database(file: &DatabaseFile, url: &str) -> Result<DatabaseBackend, R
     let mysql = url
         .split_once(':')
         .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("mysql"));
-    let settings = crate::backend_config::build_sql_backend_settings(crate::SqlBackendFile {
-        url: url.to_string(),
-        max_connections: file.max_connections,
-        timeout: file.timeout.clone(),
-        startup_timeout: file.startup_timeout.clone(),
-    })?;
+    let settings =
+        crate::backend_config::build_sql_backend_settings(crate::config_file::SqlBackendFile {
+            url: url.to_string(),
+            max_connections: file.max_connections,
+            timeout: file.timeout.clone(),
+            startup_timeout: file.startup_timeout.clone(),
+        })?;
     Ok(if mysql { DatabaseBackend::Mysql(settings) } else { DatabaseBackend::Postgres(settings) })
 }
 

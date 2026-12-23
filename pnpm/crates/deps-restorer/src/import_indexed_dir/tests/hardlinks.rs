@@ -1,6 +1,8 @@
 use super::{
-    super::import_indexed_dir,
-    ImportIndexedDirOpts,
+    super::{
+        ImportIndexedDirOpts,
+        import_indexed_dir,
+    },
     cas_map,
     write_source,
 };

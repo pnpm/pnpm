@@ -1,16 +1,8 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    Lockfile,
     PNPMFILE_SENTINEL,
-    PackageKey,
-    PkgName,
-    append_workspace_yaml_key,
     assert_ignored_broken_source_lockfile,
     assert_workspace_lockfile_untouched,
     deployed_package_version,
-    fs,
     pack_pnpmfile_with_project,
     pnpm_cmd,
     set_app_foo_dependency,
@@ -21,8 +13,22 @@ use super::{
     write_root_project_depending_on_lib,
     write_workspace,
 };
+use crate::_utils::append_workspace_yaml_key;
 use assert_cmd::assert::OutputAssertExt;
-use std::process::Command;
+use command_extra::CommandExtra;
+use pnpm_lockfile::{
+    Lockfile,
+    PackageKey,
+    PkgName,
+};
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::{
+    fs,
+    process::Command,
+};
 
 #[test]
 fn legacy_deploy_includes_nested_linked_dependencies() {

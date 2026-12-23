@@ -6,16 +6,19 @@
 //! make pnpm write outside the package.
 
 use super::{
-    ArchiveLimit,
-    HashMap,
-    IgnoreEntryFilter,
-    Read,
-    TarballError,
+    super::{
+        IgnoreEntryFilter,
+        TarballError,
+    },
     clean_archive_entry_path,
 };
 use copies::LinkCopies;
 use pnpm_relative_path::has_windows_drive_prefix;
 use pnpm_store_dir::CafsFileInfo;
+use std::{
+    collections::HashMap,
+    io::Read,
+};
 
 /// What pnpm does with the symbolic and hard links of an archive.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]

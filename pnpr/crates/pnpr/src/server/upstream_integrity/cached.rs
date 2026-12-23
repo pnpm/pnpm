@@ -1,13 +1,13 @@
 use super::{
-    Integrity,
-    MissingIntegrityTarball,
     PackumentIntegrityResolver,
-    RegistryError,
+    candidates::MissingIntegrityTarball,
 };
 use pnpm_checkable_integrity::{
     CheckableIntegrity,
     OwnedCheckableIntegrity,
 };
+use pnpr_error::RegistryError;
+use ssri::Integrity;
 use tokio::io::AsyncReadExt;
 
 impl PackumentIntegrityResolver<'_> {

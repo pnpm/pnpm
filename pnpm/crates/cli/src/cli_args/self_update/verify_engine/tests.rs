@@ -1,14 +1,16 @@
 use super::{
+    super::SelfUpdateError,
     EngineComponent,
     EngineToVerify,
-    FailureCategory,
     PlatformBinaries,
-    SelfUpdateError,
-    SignatureFailure,
-    build_client,
     collect_engine_components,
-    find_signature_failure,
     plain_version,
+    signatures::{
+        FailureCategory,
+        SignatureFailure,
+        build_client,
+        find_signature_failure,
+    },
 };
 use crate::cli_args::self_update::{
     install_pnpm::{

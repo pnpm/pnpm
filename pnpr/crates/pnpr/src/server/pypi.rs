@@ -27,24 +27,15 @@ pub(super) use publication::{
 mod management;
 mod metadata;
 mod publication;
-use publication::post_upload;
-
 use super::{
-    Action,
     AppState,
-    AuthedCaller,
-    HostedGate,
-    Ownership,
-    RegistrySource,
     TargetRegistry,
-    authorize_package,
-    authorize_with_ownership,
+    authentication::AuthedCaller,
     documents::{
         lookup_in_hosted_document,
         read_hosted_document,
     },
     ecosystem::{
-        UpstreamCacheSubtree,
         UpstreamDocument,
         addressed_registry,
         caller_scoped,
@@ -55,31 +46,25 @@ use super::{
         registry_endpoint,
         serve_hosted_blob,
         serve_upstream_artifact,
-        sha256_hex,
         sha256_integrity,
         upstream_for,
     },
-    hosted_gate,
     not_found,
     package_owners::owner_routes,
-    private_no_cache,
-    publishing::{
-        PublishTarget,
-        StagedPublish,
-        resolve_publish_target_for,
+    package_reads::{
+        HostedGate,
+        RegistrySource,
+        hosted_gate,
+        resolve_ecosystem_source,
     },
-    resolve_ecosystem_source,
+    private_no_cache,
 };
 use axum::{
     Router,
-    body::{
-        Body,
-        Bytes,
-    },
+    body::Body,
     extract::{
         DefaultBodyLimit,
         Path,
-        Request,
         State,
     },
     http::{
@@ -105,34 +90,25 @@ use pnpr_package_name::{
 };
 use pnpr_policy::Identity;
 use pnpr_pypi::{
-    DistributionKind,
     FILES_PATH,
     HTML_CONTENT_TYPE,
     JSON_CONTENT_TYPE,
     ProjectDocument,
-    ProjectFile,
     SIMPLE_PATH,
     UPLOAD_PATH,
-    Upload,
-    Yanked,
-    multipart,
-    normalize_version,
-    parse_distribution_filename,
-    parse_upload,
     render_project_list_html,
     render_project_list_json,
     wants_json,
     wants_versioned_html,
 };
 use pnpr_registry::Ecosystem;
-use pnpr_storage::publish::now_iso;
+use publication::post_upload;
 use serde::{
     Deserialize,
     Serialize,
 };
 use serde_json::value::RawValue;
 use std::collections::{
-    BTreeMap,
     BTreeSet,
     HashMap,
 };

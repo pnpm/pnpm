@@ -1,14 +1,16 @@
 use super::{
-    CanonicalPackageName,
-    Duration,
-    Ecosystem,
+    super::{
+        Ecosystem,
+        Storage,
+    },
     PURGED_UPSTREAM_DIR,
-    Storage,
 };
 use pnpr_config::{
     DatabaseBackend,
     HostedStoreConfig,
 };
+use pnpr_package_name::CanonicalPackageName;
+use std::time::Duration;
 use tempfile::TempDir;
 
 fn storage_in(tmp: &TempDir) -> Storage {

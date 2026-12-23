@@ -1,9 +1,6 @@
 use super::{
     TeamContext,
     TeamError,
-    encode_uri_component,
-    redact_url_credentials,
-    send_with_retry,
 };
 use crate::cli_args::{
     registry_client::{
@@ -19,8 +16,11 @@ use crate::cli_args::{
 };
 use miette::IntoDiagnostic;
 use pnpm_network::{
+    encode_uri_component,
     normalize_registry_url,
     read_limited_body,
+    redact_url_credentials,
+    send_with_retry,
 };
 use reqwest::Response;
 use serde::Deserialize;

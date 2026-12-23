@@ -1,8 +1,8 @@
 use super::{
     built_executables,
     installed_release,
-    version_requirement,
 };
+use pnpm_tool_protocol::crate_version_requirement as version_requirement;
 use std::path::Path;
 
 #[test]

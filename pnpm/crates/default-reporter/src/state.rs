@@ -17,90 +17,35 @@ pub use options::{
 
 mod options;
 
-use std::{
-    collections::{
-        BTreeMap,
-        BTreeSet,
-        HashMap,
-        HashSet,
-    },
-    path::{
-        Component,
-        Path,
-        PathBuf,
-    },
+use std::collections::{
+    BTreeMap,
+    HashMap,
 };
 
 use jiff::Timestamp;
 use pnpm_reporter::{
-    AddedRoot,
     ContextLog,
-    DedupeCheckLog,
     DependencyType,
-    DeprecationLog,
-    ExecutionTimeLog,
-    FetchingProgressMessage,
-    HookLog,
-    IgnoredScriptsLog,
-    InstallCheckLog,
-    InstallingConfigDepsLog,
-    InstallingConfigDepsStatus,
     LifecycleMessage,
-    LifecycleStdio,
     LockfileVerificationMessage,
     LogEvent,
-    LogLevel,
     PackageImportMethod,
-    PackageManifestMessage,
-    PeerDependencyIssuesLog,
-    PendingSkillsLog,
-    ProgressMessage,
-    RemovedRoot,
-    RequestRetryLog,
-    ScopeLog,
-    SideEffectsCacheHitLog,
-    SkippedOptionalDependencyLog,
-    SkippedOptionalPackage,
     SkippedOptionalReason,
     Stage,
-    StatsMessage,
-    SummaryLog,
-    UnsupportedPackage,
-    UnusedOverrideLog,
-    UpdateCheckLog,
-    WantedPlatform,
 };
 use serde_json::Value;
 
-use pnpm_config::standalone_install_command;
 use pnpm_matcher::{
     Matcher,
     create_matcher,
 };
 
-use self::approvals::{
-    PendingApprovals,
-    pending_approval_packages,
-};
+use self::approvals::PendingApprovals;
 use crate::{
     MaxLogLevel,
     SummaryScope,
     colors::Colors,
-    format::{
-        contains_path,
-        cut_line,
-        format_prefix,
-        format_prefix_no_trim,
-        highlight_last_folder,
-        normalize,
-        pretty_bytes,
-        pretty_ms,
-        pretty_ms_compact,
-        printable_script_line,
-        relative,
-        visible_width,
-        zoom_out,
-    },
+    format::pretty_ms_compact,
 };
 
 /// What [`ReporterState::handle`] asks the sink to do after folding one event.
@@ -150,7 +95,7 @@ struct PackageDiff {
     real_name: Option<String>,
     version: Option<String>,
     latest: Option<String>,
-    /// See [`AddedRoot::registry_package`].
+    /// See [`AddedRoot::registry_package`](pnpm_reporter::AddedRoot::registry_package).
     registry_package: Option<String>,
 }
 
@@ -529,23 +474,13 @@ mod summary;
 mod checks;
 
 mod engine_ranges;
-use checks::{
-    ChecksState,
-    RESOLUTION_SKIPPED,
-};
+use checks::ChecksState;
 
 mod workspace_summary;
 use workspace_summary::WorkspaceSummary;
 
 mod manifest_diff;
-use manifest_diff::{
-    added_diff,
-    diff_key,
-    manifest_dep_versions,
-    record_missing,
-    remove_optional_from_prod,
-    removed_diff,
-};
+use manifest_diff::diff_key;
 
 mod lifecycle;
 
@@ -554,11 +489,6 @@ mod approvals;
 mod notices;
 
 mod update_check;
-use update_check::{
-    detect_install_source,
-    is_strictly_newer,
-    update_command,
-};
 
 mod frame;
 use frame::{
@@ -568,7 +498,6 @@ use frame::{
 };
 
 mod paths;
-use paths::normalized_prefix;
 
 impl DisplayState {
     fn finish(&mut self, append_only: bool) -> Output {

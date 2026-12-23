@@ -1,28 +1,36 @@
 use super::{
     ArtifactUsage,
     BACKFILLED_SCOPE,
-    HashSet,
-    MAX_RESOLVE_RESPONSE_SIZE,
     MAX_SCOPE_MARKER_BYTES,
-    ObjectPath,
-    ObjectStoreExt,
-    RegistryError,
-    Result,
     SharedArtifactStore,
-    SignedArtifactEnvelope,
     StoredArtifacts,
-    artifact_operation_id,
-    blob_id,
-    digest_segment,
-    entry_owner,
-    is_blob_path,
-    is_variant_file,
-    object_name,
-    scope_name,
-    staged_blob_path,
+    artifact_identity::{
+        artifact_operation_id,
+        digest_segment,
+        entry_owner,
+        is_blob_path,
+        is_variant_file,
+        object_name,
+        scope_name,
+        staged_blob_path,
+    },
     staged_recently,
 };
 use futures_util::StreamExt as _;
+use object_store::{
+    ObjectStoreExt,
+    path::Path as ObjectPath,
+};
+use pnpm_shared_artifact_protocol::{
+    MAX_RESOLVE_RESPONSE_SIZE,
+    SignedArtifactEnvelope,
+    blob_id,
+};
+use pnpr_error::{
+    RegistryError,
+    Result,
+};
+use std::collections::HashSet;
 
 impl SharedArtifactStore {
     pub(super) async fn try_reclaim_unreferenced_blobs(&self) -> Result<()> {

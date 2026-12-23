@@ -17,9 +17,10 @@
 
 use super::{
     AppState,
-    AuthedCaller,
-    Credential,
-    Identity,
+    authentication::{
+        AuthedCaller,
+        Credential,
+    },
     cargo::{
         CratePublication,
         authorize_crate_publish,
@@ -79,6 +80,7 @@ use base64::{
 use pnpr_cargo::PublishMetadata;
 use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
 use pnpr_pypi::Upload;
 use pnpr_registry::Ecosystem;
 use pnpr_storage::{

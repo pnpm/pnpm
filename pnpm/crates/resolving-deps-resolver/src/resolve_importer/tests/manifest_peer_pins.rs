@@ -1,9 +1,4 @@
 use super::{
-    Arc,
-    DependencyGroup,
-    HashMap,
-    HashSet,
-    Mutex,
     StubResolver,
     default_opts,
     fake_manifest,
@@ -17,7 +12,16 @@ use crate::{
     WorkspaceTreeCtx,
     resolve_importer::ImporterHoistState,
 };
+use pnpm_package_manifest::DependencyGroup;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
 use serde_json::json;
+use std::sync::{
+    Arc,
+    Mutex,
+};
 
 #[tokio::test]
 async fn retained_pins_use_source_qualified_package_manifests() {

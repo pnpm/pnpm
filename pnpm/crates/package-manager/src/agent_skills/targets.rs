@@ -1,5 +1,5 @@
 use super::{
-    SkillSource,
+    discovery::SkillSource,
     recorded_path,
 };
 use pnpm_config::Config;

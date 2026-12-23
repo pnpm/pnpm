@@ -1,11 +1,9 @@
 //! Release-age eligibility for registry update hints and recommendations.
 
-use super::{
-    Package,
-    PackageVersionPolicy,
-    Timestamp,
-    parse_packument_timestamp,
-};
+use jiff::Timestamp;
+use pnpm_registry::Package;
+use pnpm_resolving_resolver_base::parse_packument_timestamp;
+use pnpm_version_policy::PackageVersionPolicy;
 
 /// The raw `dist-tags.latest` when the active `minimumReleaseAge`
 /// policy would allow installing it, `None` otherwise. The install

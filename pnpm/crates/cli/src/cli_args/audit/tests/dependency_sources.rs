@@ -1,16 +1,22 @@
 use super::{
-    BTreeMap,
-    Config,
-    HashSet,
-    LockedPackageRegistry,
-    RawBulkAdvisory,
+    super::{
+        LockedPackageRegistry,
+        locked_package_registries,
+        paths::package_version,
+        report::{
+            RawBulkAdvisory,
+            bulk_response_to_audit_report,
+        },
+        request::lockfile_to_audit_request,
+    },
     all_dependencies,
-    bulk_response_to_audit_report,
-    locked_package_registries,
-    lockfile_to_audit_request,
-    package_version,
     parse_lockfile,
     prod_without_optional,
+};
+use pnpm_config::Config;
+use std::collections::{
+    BTreeMap,
+    HashSet,
 };
 
 #[test]

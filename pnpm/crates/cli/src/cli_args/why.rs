@@ -1,7 +1,6 @@
 //! `pnpm why`: show the packages that depend on `<pkg>`.
 
 use crate::{
-    State,
     cli_args::{
         deps_tree::{
             build::{
@@ -51,6 +50,7 @@ use crate::{
             select_recursive_projects,
         },
     },
+    state::State,
 };
 use clap::Args;
 use miette::IntoDiagnostic;

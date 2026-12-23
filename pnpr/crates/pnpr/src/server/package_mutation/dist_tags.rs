@@ -1,3 +1,19 @@
+use super::read_authorized_packument;
+use crate::server::{
+    AppState,
+    GENERATION_HEADER,
+    authentication::{
+        Action,
+        AuthorizationDecision,
+        authorize_without_owners,
+    },
+    hosted_storage,
+    not_found,
+    osv_filtering::filter_osv_vulnerable_dist_tags,
+    package_reads::RegistrySource,
+    resolve_write_target,
+    upstream_packuments::load_packument_for_read,
+};
 use axum::{
     body::Body,
     http::{
@@ -9,8 +25,6 @@ use axum::{
         Response,
     },
 };
-use serde_json::json;
-
 use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_policy::Identity;
@@ -24,21 +38,7 @@ use pnpr_storage::{
     },
     wait_after_document_write_conflict,
 };
-
-use super::read_authorized_packument;
-use crate::server::{
-    Action,
-    AppState,
-    AuthorizationDecision,
-    GENERATION_HEADER,
-    RegistrySource,
-    authorize_without_owners,
-    filter_osv_vulnerable_dist_tags,
-    hosted_storage,
-    load_packument_for_read,
-    not_found,
-    resolve_write_target,
-};
+use serde_json::json;
 
 /// `GET /-/package/:pkg/dist-tags` (path-less) or
 /// `GET /~<name>/-/package/:pkg/dist-tags`, return the packument's

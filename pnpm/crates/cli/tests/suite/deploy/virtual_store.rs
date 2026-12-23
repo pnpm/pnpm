@@ -1,15 +1,19 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    append_workspace_yaml_key,
-    fs,
     pnpm_cmd,
     write_project,
     write_workspace,
 };
+use crate::_utils::append_workspace_yaml_key;
 use assert_cmd::assert::OutputAssertExt;
-use std::path::Path;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::{
+    fs,
+    path::Path,
+};
 
 const FOO_ENTRY: &str = "@pnpm.e2e+foo@100.0.0";
 

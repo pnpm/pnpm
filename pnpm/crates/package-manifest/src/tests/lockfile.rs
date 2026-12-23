@@ -1,8 +1,8 @@
-use super::{
+use super::super::{
     PackageManifest,
     PackageManifestError,
-    tempdir,
 };
+use tempfile::tempdir;
 
 #[test]
 fn from_path_errors_no_importer_when_missing() {

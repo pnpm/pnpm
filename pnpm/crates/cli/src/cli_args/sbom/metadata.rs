@@ -1,25 +1,31 @@
-use super::{
-    HashMap,
-    HashSet,
-    HostedGit,
-    HostedOpts,
-    InstallabilityOptions,
+use percent_encoding::{
+    AsciiSet,
+    NON_ALPHANUMERIC,
+    utf8_percent_encode,
+};
+use pnpm_lockfile::{
     LockfileResolution,
     PackageMetadata,
     PkgNameVerPeer,
     RegistryContext,
     RegistryServerType,
     TarballUrlOptions,
-    WantedPlatformRef,
     npm_tarball_url,
-    platform_is_supported_with_inference,
     registry_server_type,
     revision_registry_tarball_url,
 };
-use percent_encoding::{
-    AsciiSet,
-    NON_ALPHANUMERIC,
-    utf8_percent_encode,
+use pnpm_package_is_installable::{
+    InstallabilityOptions,
+    WantedPlatformRef,
+    platform_is_supported_with_inference,
+};
+use pnpm_resolving_git_resolver::{
+    HostedGit,
+    HostedOpts,
+};
+use std::collections::{
+    HashMap,
+    HashSet,
 };
 
 /// The manifest's `repository` field as a URL an SBOM may publish.

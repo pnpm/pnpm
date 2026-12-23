@@ -1,32 +1,35 @@
-use command_extra::CommandExtra;
-use pnpr_fixtures::read_packument;
-
 use super::{
     BenchId,
-    BenchmarkCommand,
     LINKED_WORKSPACE_DEPTH,
     LINKED_WORKSPACE_WIDTH,
     PEER_HEAVY_DEPTH,
     PEER_HEAVY_PROVIDER,
     PEER_HEAVY_WIDTH,
     WorkEnv,
-    collect_pnpr_direct_ratios,
-    create_generated_projects,
-    create_install_script,
-    create_package_json,
-    create_pnpm_workspace,
-    fixtures::peer_heavy_package_name,
-    may_create_lockfile,
+    fixtures::{
+        create_generated_projects,
+        create_package_json,
+        create_pnpm_workspace,
+        peer_heavy_package_name,
+    },
     measurements::{
+        BenchmarkCommand,
         PhaseEvent,
         Statistics,
+        collect_pnpr_direct_ratios,
+        non_trivial_cold_batch,
+        read_phase_events,
+        render_diagnostics_markdown,
+        requires_fresh_pnpr_cold_batch_metrics,
+        summarize_phase_events,
+        write_benchmark_report,
     },
-    non_trivial_cold_batch,
     pnpr_restart::PnprRestartListener,
-    read_phase_events,
     registries_home::RegistriesHome,
-    render_diagnostics_markdown,
-    requires_fresh_pnpr_cold_batch_metrics,
+    scripts::{
+        create_install_script,
+        may_create_lockfile,
+    },
     seed_peer_heavy_registry,
     server_config::{
         cold_mock_config_yaml,
@@ -34,15 +37,15 @@ use super::{
         pnpr_benchmark_config_yaml,
         serves_npm_under_base_path,
     },
-    summarize_phase_events,
     workspace_heavy::{
         WORKSPACE_HEAVY_PACKAGE,
         WORKSPACE_HEAVY_PROJECT_COUNT,
     },
-    write_benchmark_report,
 };
 use crate::cli_args::BenchmarkScenario;
+use command_extra::CommandExtra;
 use pnpm_lockfile::Lockfile;
+use pnpr_fixtures::read_packument;
 use std::{
     collections::HashMap,
     fs,
@@ -536,8 +539,8 @@ fn cold_mock_config_declares_public_upstream_under_registries() {
 #[test]
 fn diagnostics_markdown_includes_create_virtual_store_line_item() {
     let markdown = render_diagnostics_markdown(
-        &super::BenchmarkDiagnostics {
-            targets: vec![super::BenchmarkTargetDiagnostics {
+        &super::measurements::BenchmarkDiagnostics {
+            targets: vec![super::measurements::BenchmarkTargetDiagnostics {
                 id: "pnpr@HEAD".to_string(),
                 hyperfine_mean_seconds: Some(7.5),
                 hyperfine_min_seconds: Some(7.5),
@@ -569,8 +572,8 @@ fn diagnostics_markdown_includes_create_virtual_store_line_item() {
 #[test]
 fn diagnostics_markdown_notes_fresh_install_cold_store_tarball_baseline_shift() {
     let markdown = render_diagnostics_markdown(
-        &super::BenchmarkDiagnostics {
-            targets: vec![super::BenchmarkTargetDiagnostics {
+        &super::measurements::BenchmarkDiagnostics {
+            targets: vec![super::measurements::BenchmarkTargetDiagnostics {
                 id: "pnpr@main".to_string(),
                 hyperfine_mean_seconds: Some(1.0),
                 hyperfine_min_seconds: Some(1.0),
@@ -591,8 +594,8 @@ fn diagnostics_markdown_notes_fresh_install_cold_store_tarball_baseline_shift() 
 #[test]
 fn diagnostics_markdown_omits_baseline_note_after_pnpr_main_is_instrumented() {
     let markdown = render_diagnostics_markdown(
-        &super::BenchmarkDiagnostics {
-            targets: vec![super::BenchmarkTargetDiagnostics {
+        &super::measurements::BenchmarkDiagnostics {
+            targets: vec![super::measurements::BenchmarkTargetDiagnostics {
                 id: "pnpr@main".to_string(),
                 hyperfine_mean_seconds: Some(1.0),
                 hyperfine_min_seconds: Some(1.0),

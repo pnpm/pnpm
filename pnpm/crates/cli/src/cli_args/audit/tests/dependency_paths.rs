@@ -1,24 +1,32 @@
 use super::{
-    BTreeMap,
-    EnvLockfile,
-    Include,
-    MAX_PATHS_PER_FINDING,
-    SnapshotEntry,
-    SpecifierAndResolution,
+    super::{
+        MAX_PATHS_PER_FINDING,
+        paths::build_audit_path_index,
+        request::{
+            Include,
+            lockfile_to_audit_request,
+        },
+    },
     all_dependencies,
-    build_audit_path_index,
     empty_lockfile,
     fixture_env_lockfile,
     fixture_lockfile,
-    lockfile_to_audit_request,
     parse_lockfile,
     path_info,
     prod_without_optional,
     snapshot,
     vulnerable_names,
 };
-use pnpm_lockfile::PeerEdgeOptions;
-use std::fmt::Write as _;
+use pnpm_lockfile::{
+    EnvLockfile,
+    PeerEdgeOptions,
+    SnapshotEntry,
+    SpecifierAndResolution,
+};
+use std::{
+    collections::BTreeMap,
+    fmt::Write as _,
+};
 
 #[test]
 fn lockfile_to_audit_request_includes_project_and_env_dependencies() {

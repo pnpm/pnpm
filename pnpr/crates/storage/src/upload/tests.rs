@@ -434,8 +434,12 @@ fn replicas() -> (Storage, Storage, TempDir, TempDir) {
                 temp.path().join("scratch"),
             ));
         let database = std::sync::Arc::clone(&database);
-        Storage::from_parts(hosted, crate::Store::new(temp.path().join("cache")), database)
-            .for_hosted("", Ecosystem::Oci)
+        Storage::from_parts(
+            hosted,
+            crate::local_store::Store::new(temp.path().join("cache")),
+            database,
+        )
+        .for_hosted("", Ecosystem::Oci)
     };
     (storage(&first), storage(&second), first, second)
 }

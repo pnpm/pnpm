@@ -1,12 +1,9 @@
 use super::{
-    Mutex,
-    ProcessTracker,
+    super::super::RunContext,
     ProjectExecution,
     ProjectScripts,
-    RunContext,
     ScriptRunState,
     SettledScript,
-    TaskCompletion,
     apply_script_result,
     reenters_running_script,
     run_settled_script,
@@ -15,10 +12,13 @@ use super::{
 };
 use indexmap::IndexMap;
 use miette::IntoDiagnostic;
+use pnpm_executor::ProcessTracker;
 use pnpm_workspace_task_scheduler::{
     ScheduleGraphOptions,
+    TaskCompletion,
     schedule_graph,
 };
+use std::sync::Mutex;
 
 /// Dispatch the task's scripts over the shared scheduler, then fold what
 /// each one settled as into the task's single [`ProjectExecution`].

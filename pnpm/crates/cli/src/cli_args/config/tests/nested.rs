@@ -1,14 +1,16 @@
 use super::{
-    ConfigFlags,
-    ConfigLocation,
-    TempDir,
-    config_delete,
-    config_set,
+    super::{
+        ConfigFlags,
+        ConfigLocation,
+        config_delete,
+        config_set,
+    },
     config_with_dir,
     flags,
-    json,
     read_yaml,
 };
+use serde_json::json;
+use tempfile::TempDir;
 
 #[test]
 fn dotted_set_edits_only_the_named_global_field() {

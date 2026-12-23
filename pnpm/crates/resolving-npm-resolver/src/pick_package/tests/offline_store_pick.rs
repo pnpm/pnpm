@@ -1,19 +1,23 @@
 use super::{
-    AuthHeaders,
-    InMemoryPackageMetaCache,
+    super::{
+        InMemoryPackageMetaCache,
+        PickPackageContext,
+        persist_meta_to_mirror,
+        pick_package,
+        shared_packument_fetch_locker,
+    },
     PACKAGE_BODY,
-    PickPackageContext,
-    RetryOpts,
-    ThrottledClient,
     default_opts,
-    persist_meta_to_mirror,
-    pick_package,
     range_spec,
-    shared_packument_fetch_locker,
 };
 use crate::{
     OfflineStoreView,
     mirror::ABBREVIATED_META_DIR,
+};
+use pnpm_network::{
+    AuthHeaders,
+    RetryOpts,
+    ThrottledClient,
 };
 use pnpm_store_dir::{
     PackageFilesIndex,

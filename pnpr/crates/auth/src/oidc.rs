@@ -21,19 +21,10 @@ mod web_login;
 use sessions::BrowserSessions;
 
 mod provider_config;
-use provider_config::{
-    build_providers,
-    secure_url,
-};
+use provider_config::build_providers;
 
 mod workload;
-use workload::{
-    bound_user,
-    match_workload_binding,
-    token_payload,
-    token_verifier,
-    verify_workload,
-};
+use workload::bound_user;
 
 mod network;
 
@@ -57,42 +48,22 @@ use base64::{
 use jiff::Timestamp;
 use openidconnect::{
     AccessTokenHash,
-    AuthType,
     AuthorizationCode,
-    ClientId,
-    ClientSecret,
     CsrfToken,
-    EndpointMaybeSet,
-    EndpointNotSet,
-    EndpointSet,
-    HttpRequest,
-    HttpResponse,
-    IssuerUrl,
-    JsonWebKeySetUrl,
     Nonce,
     OAuth2TokenResponse,
     PkceCodeChallenge,
     PkceCodeVerifier,
-    RedirectUrl,
     TokenResponse,
     core::{
         CoreAuthenticationFlow,
-        CoreClient,
-        CoreClientAuthMethod,
         CoreIdToken,
         CoreIdTokenVerifier,
-        CoreJsonWebKeySet,
-        CoreJwsSigningAlgorithm,
-        CoreProviderMetadata,
         CoreTokenResponse,
     },
 };
-use p256::ecdsa::{
-    Signature,
-    SigningKey,
-};
+use p256::ecdsa::SigningKey;
 use pnpr_config::oidc::{
-    OidcBinding,
     OidcLogin,
     OidcProvider,
     OidcTeamGrant,
@@ -102,28 +73,18 @@ use pnpr_error::{
     RegistryError,
     Result,
 };
-use serde::{
-    Deserialize,
-    Serialize,
-};
-use serde_json::Value;
 use std::{
     collections::{
         HashMap,
-        HashSet,
         VecDeque,
     },
     sync::Mutex,
-    time::{
-        Duration,
-        Instant,
-    },
+    time::Duration,
 };
 use tokio::sync::{
     Mutex as AsyncMutex,
     Semaphore,
 };
-use url::Url;
 
 const MAX_ENTRIES: usize = 1024;
 const LOGIN_TTL: Duration = Duration::from_mins(5);
@@ -188,8 +149,8 @@ pub struct LoginStart {
 impl OidcState {
     pub fn new(configs: &[OidcProvider], public_url: &str) -> Result<Self> {
         let providers = build_providers(configs, public_url)?;
-        let state_key =
-            SigningKey::from_bytes((&super::fresh_secret()).into()).map_err(|_| unavailable())?;
+        let state_key = SigningKey::from_bytes((&super::token_store::fresh_secret()).into())
+            .map_err(|_| unavailable())?;
         let http = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
@@ -235,7 +196,7 @@ impl OidcState {
             provider: provider_name.to_string(),
             nonce: nonce.secret().clone(),
             verifier: verifier.secret().clone(),
-            state_hash: super::sha256_hex(state.secret().as_bytes()),
+            state_hash: super::token_store::sha256_hex(state.secret().as_bytes()),
             expires: Timestamp::now().as_second() + LOGIN_TTL.as_secs() as i64,
             returns_to,
         };

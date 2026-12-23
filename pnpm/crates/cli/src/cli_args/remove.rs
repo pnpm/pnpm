@@ -1,13 +1,15 @@
 mod ecosystem;
 
 use crate::{
-    State,
     cli_args::{
         install::resolve_bool_override,
         lockfile_dir::LockfileDirArg,
         pipelines::InstallFamilySelection,
     },
-    state::command_lockfile,
+    state::{
+        State,
+        command_lockfile,
+    },
 };
 use clap::Args;
 use miette::Context;

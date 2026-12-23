@@ -1,14 +1,16 @@
 use super::{
-    Duration,
-    NetworkSettings,
-    NoProxySetting,
-    PerRegistryTls,
-    ProxyConfig,
-    ThrottledClient,
-    TlsConfig,
+    super::{
+        NetworkSettings,
+        NoProxySetting,
+        PerRegistryTls,
+        ProxyConfig,
+        ThrottledClient,
+        TlsConfig,
+    },
     client_with_fetch_timeout,
     drain_until_timed_out,
 };
+use std::time::Duration;
 
 /// Regression test for <https://github.com/pnpm/pnpm/issues/14604>.
 #[tokio::test]

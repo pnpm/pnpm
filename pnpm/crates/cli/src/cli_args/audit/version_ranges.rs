@@ -2,11 +2,11 @@
 
 use pnpm_semver_increment::ParsedVersion;
 
-use super::{
+use node_semver::{
     Range,
-    RangeSpecStyle,
     Version,
 };
+use pnpm_registry::RangeSpecStyle;
 
 pub(crate) fn satisfies_safe(version: &str, range: &str) -> bool {
     let Ok(version) = version.parse::<Version>() else { return false };

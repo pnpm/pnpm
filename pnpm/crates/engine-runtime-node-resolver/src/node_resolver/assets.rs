@@ -1,29 +1,39 @@
-use super::{
-    Arc,
-    AuthHeaders,
-    BTreeMap,
-    BinaryArchive,
-    BinaryResolution,
-    BinarySpec,
+use super::NodeResolverError;
+use crate::{
+    get_node_artifact_address::{
+        GetNodeArtifactAddressOptions,
+        get_node_artifact_address,
+    },
+    normalize_arch::node_major,
+};
+use pnpm_crypto_shasums_file::{
     FetchShasumsFileError,
     FetchVerifiedNodeShasumsError,
-    GetNodeArtifactAddressOptions,
-    Integrity,
-    LockfileResolution,
-    NodeResolverError,
-    Path,
-    PlatformAssetResolution,
-    PlatformAssetTarget,
-    RetryOpts,
     ShasumsFileItem,
-    ThrottledClient,
     fetch_shasums_file_cached_with_retry,
     fetch_shasums_file_with_auth_headers,
     fetch_verified_node_shasums_file_cached,
     fetch_verified_node_shasums_file_with_auth_headers,
-    get_node_artifact_address,
 };
-use crate::normalize_arch::node_major;
+use pnpm_lockfile::{
+    BinaryArchive,
+    BinaryResolution,
+    BinarySpec,
+    LockfileResolution,
+    PlatformAssetResolution,
+    PlatformAssetTarget,
+};
+use pnpm_network::{
+    AuthHeaders,
+    RetryOpts,
+    ThrottledClient,
+};
+use ssri::Integrity;
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    sync::Arc,
+};
 
 /// The musl assets `unofficial_mirror` publishes for `version`, or an
 /// empty list when that release has no musl builds.

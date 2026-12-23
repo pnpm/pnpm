@@ -1,40 +1,60 @@
 use super::{
-    BTreeMap,
-    BTreeSet,
-    CmdShimHost,
-    Config,
-    Context,
     GlobalError,
-    GlobalPackageBinSnapshot,
-    GlobalShims,
-    HashMap,
-    HashSet,
+    install::group_install_state_dir,
+    remove::GlobalPackageBinSnapshot,
+    scan_global_packages,
+};
+use crate::{
+    cli_args::shim::{
+        record_package_manager_shims,
+        virtual_shim_bins_to_restore,
+        virtual_shim_owner,
+        virtual_shim_restoration_owners,
+    },
+    shim_dispatch::{
+        ShimTarget,
+        install_native_shim,
+        migrate_legacy_shims,
+        remove_native_shim,
+    },
+};
+use miette::{
+    Context,
     IntoDiagnostic,
+};
+use pnpm_cmd_shim::{
+    FsEnsureExecutableBits,
+    Host as CmdShimHost,
     LinkBinsOptions,
     PackageBinSource,
-    Path,
-    ShimTarget,
     choose_bins,
-    get_installed_bin_names,
-    install::group_install_state_dir,
-    install_native_shim,
     link_bins_of_packages_with_excludes,
-    migrate_legacy_shims,
-    read_installed_packages,
-    record_package_manager_shims,
-    remove_native_shim,
-    scan_global_packages,
-    virtual_shim_bins_to_restore,
-    virtual_shim_owner,
-    virtual_shim_restoration_owners,
 };
-use pnpm_cmd_shim::FsEnsureExecutableBits;
+use pnpm_config::{
+    Config,
+    GlobalShims,
+};
 use pnpm_deps_restorer::hoisted_node_paths;
+use pnpm_global::{
+    get_installed_bin_names,
+    read_installed_packages,
+};
 use pnpm_tool_protocol::{
     RegistryToolRequest,
     is_tool_specifier,
 };
-use std::path::PathBuf;
+use std::{
+    collections::{
+        BTreeMap,
+        BTreeSet,
+        HashMap,
+        HashSet,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// Link `pkgs`' bins into the global bin dir. The commands of an `aqua:` or
 /// `gh-release:` tool become executables. Bins of a package that

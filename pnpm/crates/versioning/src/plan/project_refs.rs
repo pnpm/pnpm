@@ -2,16 +2,22 @@ use pnpm_semver_include_prerelease::is_valid_semver_range;
 use pnpm_semver_increment::ParsedVersion;
 
 use super::{
-    BTreeMap,
-    HashMap,
-    HashSet,
     InternalDep,
     Participant,
-    Path,
-    VersioningError,
-    VersioningSettings,
     WorkspaceProject,
-    normalize_project_dir,
+};
+use crate::{
+    error::VersioningError,
+    ledger::normalize_project_dir,
+    settings::VersioningSettings,
+};
+use std::{
+    collections::{
+        BTreeMap,
+        HashMap,
+        HashSet,
+    },
+    path::Path,
 };
 
 /// Whether a package reference is a workspace-relative directory path rather

@@ -1,15 +1,15 @@
 use super::{
-    Config,
-    State,
-    is_registry_version_spec,
+    update_selectors::is_registry_version_spec,
     warn_global,
 };
+use crate::state::State;
 use derive_more::{
     Display,
     Error,
 };
 use futures_util::future::try_join_all;
 use miette::Diagnostic;
+use pnpm_config::Config;
 use pnpm_package_manager::{
     PickPolicy,
     create_configured_registry_resolver,

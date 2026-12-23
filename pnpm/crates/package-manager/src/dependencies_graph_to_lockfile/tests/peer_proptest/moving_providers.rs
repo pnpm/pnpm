@@ -4,8 +4,8 @@ use super::{
     fixture,
     graph,
     in_order,
-    lockfile_with_settings,
     model,
+    model::lockfile_with_settings,
     resolve_with,
 };
 use proptest::prelude::*;

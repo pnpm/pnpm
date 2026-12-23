@@ -2,11 +2,13 @@
 //! installs it measures.
 
 use super::{
-    PnprResolverServer,
     WorkEnv,
-    remove_dir_all_with_retry,
+    scripts::remove_dir_all_with_retry,
+    server_config::{
+        PnprResolverServer,
+        wait_for_pnpr_ready,
+    },
     servers::PnprServerLogs,
-    wait_for_pnpr_ready,
 };
 use crate::cli_args::{
     BenchmarkScenario,
@@ -46,7 +48,7 @@ impl WorkEnv {
 
 /// The loopback socket through which hyperfine's `--prepare` asks the
 /// benchmark to restart one of its pnpr servers. The restart runs in this
-/// process, so every server stays a [`super::PnprServer`] guard that dies with the run.
+/// process, so every server stays a [`super::PnprServer`](super::server_config::PnprServer) guard that dies with the run.
 pub(super) struct PnprRestartListener {
     listener: TcpListener,
     stopped: AtomicBool,

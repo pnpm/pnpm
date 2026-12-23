@@ -1,14 +1,16 @@
 use super::{
-    Catalogs,
-    DependencyGroup,
-    Display,
-    Error,
-    Lockfile,
     PnprLink,
-    ResolveProject,
     pnpr_config_validation::validate_pnpr_config,
 };
+use derive_more::{
+    Display,
+    Error,
+};
+use pnpm_catalogs_types::Catalogs;
 use pnpm_local_spec::is_host_filesystem_specifier;
+use pnpm_lockfile::Lockfile;
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_pnpr_client::ResolveProject;
 use pnpm_tool_protocol::CrateToolRequest;
 
 /// The install declares a local filesystem dependency (`file:`, `link:`, a bare

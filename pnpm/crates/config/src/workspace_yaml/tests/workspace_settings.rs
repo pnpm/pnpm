@@ -1,17 +1,19 @@
-use super::{
-    CatalogMode,
-    Config,
-    EnvVar,
-    HoistingLimits,
-    LinkWorkspacePackages,
-    Path,
-    RegistryEntry,
-    StoreDir,
+use super::super::{
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
-    assert_eq,
+    registries::RegistryEntry,
+};
+use crate::{
+    CatalogMode,
+    Config,
+    HoistingLimits,
+    LinkWorkspacePackages,
+    api::EnvVar,
 };
 use pnpm_patching_config::UnusedPatchPolicy;
+use pnpm_store_dir::StoreDir;
+use pretty_assertions::assert_eq;
+use std::path::Path;
 
 /// `scope` is a valid key in the global `config.yaml` (pnpm's
 /// `isConfigFileKey` accepts it), so it must survive the workspace-only

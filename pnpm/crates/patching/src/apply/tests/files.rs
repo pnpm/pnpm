@@ -7,16 +7,20 @@ use super::{
     MANIFEST,
     MANIFEST_PATCH,
     MANIFEST_SECOND_PATCH,
-    PatchApplyError,
     applied_hunk,
+    write_patch,
+};
+use crate::apply::{
+    PatchApplyError,
     apply_patch_to_dir,
-    assert_eq,
-    fs,
     preview_patch,
-    tempdir,
+};
+use pretty_assertions::assert_eq;
+use std::fs;
+use tempfile::tempdir;
+use text_block_macros::{
     text_block,
     text_block_fnl,
-    write_patch,
 };
 
 #[test]

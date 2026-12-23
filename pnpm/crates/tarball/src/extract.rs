@@ -65,27 +65,15 @@ pub use streaming::{
     gzip_tar_reader,
 };
 
-use std::collections::BTreeMap;
-
 use super::{
-    Cow,
-    Cursor,
-    HashMap,
     IgnoreEntryFilter,
-    IntoParallelRefIterator,
     MAX_UNTRUSTED_PREALLOC_BYTES,
-    ParallelIterator,
-    Read,
     TarballError,
-    UNIX_EPOCH,
     cas_write_pool,
 };
-use pnpm_fs::file_mode;
 use pnpm_package_manifest::{
     BuildTriggers,
     PackageBin,
-    ScriptRuntime,
-    parse_manifest_bytes,
     parse_shebang_from_bytes,
     resolve_package_bins_with,
 };
@@ -95,7 +83,23 @@ use pnpm_store_dir::{
     StoreDir,
     WriteCasFileFromReaderError,
 };
+use rayon::iter::{
+    IntoParallelRefIterator,
+    ParallelIterator,
+};
 use ssri::Integrity;
+use std::{
+    borrow::Cow,
+    collections::{
+        BTreeMap,
+        HashMap,
+    },
+    io::{
+        Cursor,
+        Read,
+    },
+    time::UNIX_EPOCH,
+};
 use tar::Archive;
 
 /// Build the buffer the tarball body streams into, pre-sized from the
@@ -610,7 +614,6 @@ mod limits;
 mod links;
 use limits::{
     TAR_BLOCK,
-    check_trailer,
     is_tar_block,
 };
 

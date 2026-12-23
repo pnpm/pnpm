@@ -1,17 +1,19 @@
 use super::{
+    super::{
+        LockfileFormOptions,
+        LockfileResolution,
+        RegistryResolution,
+        RegistryServerType,
+        TarballResolution,
+    },
     ARTIFACTORY_REGISTRY,
-    LockfileFormOptions,
-    LockfileResolution,
-    RegistryResolution,
-    RegistryServerType,
     SHA512,
-    TarballResolution,
     artifactory_form,
-    assert_eq,
     integrity,
-    text_block,
     undeclared_form,
 };
+use pretty_assertions::assert_eq;
+use text_block_macros::text_block;
 
 /// A malformed built-in resolution must stay a parse error: the custom
 /// passthrough accepts only non-built-in `type` tags, so a `git` entry

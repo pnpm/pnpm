@@ -27,7 +27,7 @@ use std::{
 use tempfile::tempdir;
 
 #[cfg(unix)]
-use super::DiffTempFile;
+use super::diff_output::DiffTempFile;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
@@ -65,7 +65,8 @@ fn patch_commit_in_process_creates_and_applies_text_file_patches() {
     )
     .unwrap();
 
-    let diff = super::diff_folders_in_process(before.path(), after.path()).expect("diff dirs");
+    let diff =
+        super::diff_wasm::diff_folders_in_process(before.path(), after.path()).expect("diff dirs");
     let target = tempdir().expect("target dir");
     fs::create_dir_all(target.path().join("nested")).unwrap();
     fs::write(target.path().join("index.js"), "module.exports = false\n").unwrap();
@@ -104,7 +105,7 @@ fn patch_commit_in_process_rejects_binary_file_patches() {
     fs::write(before.path().join("asset.bin"), b"before\0").unwrap();
     fs::write(after.path().join("asset.bin"), b"after\0").unwrap();
 
-    let error = super::diff_folders_in_process(before.path(), after.path())
+    let error = super::diff_wasm::diff_folders_in_process(before.path(), after.path())
         .expect_err("binary patches need the git binary diff format");
 
     assert!(matches!(
@@ -124,7 +125,7 @@ fn patch_commit_in_process_rejects_files_with_too_many_lines() {
     fs::write(before.path().join("large.txt"), "original\n").unwrap();
     fs::write(after.path().join("large.txt"), lines).unwrap();
 
-    let error = super::diff_folders_in_process(before.path(), after.path())
+    let error = super::diff_wasm::diff_folders_in_process(before.path(), after.path())
         .expect_err("large line counts exceed the WebContainer diff limit");
 
     assert!(matches!(
@@ -146,7 +147,7 @@ fn patch_commit_in_process_allows_small_changes_beside_unchanged_large_files() {
     fs::write(before.path().join("small.txt"), "before\n").unwrap();
     fs::write(after.path().join("small.txt"), "after\n").unwrap();
 
-    let diff = super::diff_folders_in_process(before.path(), after.path())
+    let diff = super::diff_wasm::diff_folders_in_process(before.path(), after.path())
         .expect("unchanged large files do not count toward the line limit");
 
     assert!(diff.contains("diff --git a/small.txt b/small.txt"), "diff: {diff}");
@@ -160,7 +161,7 @@ fn patch_commit_in_process_rejects_control_characters_in_file_names() {
     let after = tempdir().expect("after dir");
     fs::write(after.path().join("tab\tname.js"), "text\n").unwrap();
 
-    let error = super::diff_folders_in_process(before.path(), after.path())
+    let error = super::diff_wasm::diff_folders_in_process(before.path(), after.path())
         .expect_err("control characters make patch paths ambiguous");
 
     assert!(matches!(
@@ -179,7 +180,7 @@ fn patch_commit_in_process_rejects_backslashes_in_file_names() {
     let after = tempdir().expect("after dir");
     fs::write(after.path().join(r"back\slash.js"), "text\n").unwrap();
 
-    let error = super::diff_folders_in_process(before.path(), after.path())
+    let error = super::diff_wasm::diff_folders_in_process(before.path(), after.path())
         .expect_err("backslashes must not become path separators");
 
     assert!(matches!(
@@ -201,7 +202,7 @@ fn patch_commit_in_process_rejects_changed_symlinks() {
     symlink("before.js", before.path().join("link.js")).unwrap();
     symlink("after.js", after.path().join("link.js")).unwrap();
 
-    let error = super::diff_folders_in_process(before.path(), after.path())
+    let error = super::diff_wasm::diff_folders_in_process(before.path(), after.path())
         .expect_err("changed symlinks are unsupported in WebContainers");
 
     assert!(matches!(
@@ -226,7 +227,8 @@ fn patch_commit_in_process_applies_binary_file_mode_only_changes() {
     fs::write(after.path().join("asset.bin"), binary).unwrap();
     fs::set_permissions(after.path().join("asset.bin"), fs::Permissions::from_mode(0o755)).unwrap();
 
-    let diff = super::diff_folders_in_process(before.path(), after.path()).expect("diff dirs");
+    let diff =
+        super::diff_wasm::diff_folders_in_process(before.path(), after.path()).expect("diff dirs");
     let target = tempdir().expect("target dir");
     let target_file = target.path().join("asset.bin");
     fs::write(&target_file, binary).unwrap();
@@ -967,8 +969,8 @@ fn apply_in_process_diff(name: &str, before: Option<&str>, after: Option<&str>) 
             fs::write(dir.path().join(name), contents).unwrap();
         }
     }
-    let diff =
-        super::diff_folders_in_process(before_dir.path(), after_dir.path()).expect("diff dirs");
+    let diff = super::diff_wasm::diff_folders_in_process(before_dir.path(), after_dir.path())
+        .expect("diff dirs");
     let patch_file = target.path().join("change.patch");
     fs::write(&patch_file, diff).unwrap();
     apply_patch_to_dir(target.path(), &patch_file).expect("apply generated patch");

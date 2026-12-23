@@ -1,15 +1,17 @@
 use super::{
-    Host,
-    PackError,
+    super::{
+        Host,
+        PackError,
+    },
     api,
     fixture,
-    json,
     tarball_entry_names,
     touch,
 };
 use crate::static_pack_sources;
 use miette::Diagnostic;
 use pnpm_reporter::SilentReporter;
+use serde_json::json;
 use std::path::Path;
 use tempfile::tempdir;
 

@@ -50,10 +50,9 @@ use pnpr_policy::Identity;
 use super::{
     AppState,
     PeerAddr,
-    RegistrySource,
     oidc::WorkloadScope,
+    request_access::single_authorization_header,
     restrictions::check_token_restrictions,
-    single_authorization_header,
 };
 
 #[derive(Clone)]

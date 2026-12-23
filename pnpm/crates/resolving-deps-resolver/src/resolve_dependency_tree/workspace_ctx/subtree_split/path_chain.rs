@@ -1,10 +1,10 @@
-use super::super::{
-    Arc,
-    ChildrenOwner,
-    HashSet,
-};
+use super::super::ChildrenOwner;
 use crate::resolved_tree::AncestorPkgIds;
-use std::cmp::Ordering;
+use rustc_hash::FxHashSet as HashSet;
+use std::{
+    cmp::Ordering,
+    sync::Arc,
+};
 
 pub(super) struct PathNode {
     pub(super) parent: Option<usize>,

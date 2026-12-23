@@ -1,14 +1,20 @@
 use super::{
-    DependencyGroup,
-    HashMap,
-    ImporterDepVersion,
-    Lockfile,
-    Path,
-    ProjectPathKey,
-    ResolveBases,
     SelectedProject,
     lockfile::importer_package_dirs,
-    resolution::resolve_importer_dep_version,
+    path_compare::ProjectPathKey,
+    resolution::{
+        ResolveBases,
+        resolve_importer_dep_version,
+    },
+};
+use pnpm_lockfile::{
+    ImporterDepVersion,
+    Lockfile,
+};
+use pnpm_package_manifest::DependencyGroup;
+use std::{
+    collections::HashMap,
+    path::Path,
 };
 
 /// The importers of the source lockfile that a deploy reads.

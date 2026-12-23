@@ -1,8 +1,6 @@
-use super::{
-    Config,
-    assert_eq,
-    tempdir,
-};
+use super::super::Config;
+use pretty_assertions::assert_eq;
+use tempfile::tempdir;
 
 #[test]
 fn patched_dependency_hashes_resolves_and_hashes_each_patch() {

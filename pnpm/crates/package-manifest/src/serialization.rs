@@ -1,17 +1,21 @@
 use super::{
-    BlankLines,
     DEFAULT_INDENT,
     InitOptions,
     PackageManifest,
     PackageManifestError,
-    Path,
-    PathBuf,
-    Serialize,
-    Value,
-    Write,
+    blank_lines::BlankLines,
     convert_engines_runtime_to_dependencies,
+};
+use serde::Serialize;
+use serde_json::Value;
+use std::{
     fs,
     io,
+    io::Write,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 #[derive(Clone)]

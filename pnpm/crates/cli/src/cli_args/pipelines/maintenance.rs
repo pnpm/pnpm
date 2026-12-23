@@ -1,22 +1,28 @@
 use super::{
-    Config,
-    Context,
+    super::{
+        dedupe,
+        dedupe::DedupeArgs,
+        install::resolve_bool_override,
+        prune::PruneArgs,
+    },
     DedicatedProjectRuns,
     DedicatedProjects,
-    DedupeArgs,
     InstallFamilyPlan,
+    RuntimePolicy,
+    anchor_active_project,
+    prepare_root_config,
+    selection::{
+        RootExclusion,
+        select_install_family_plan,
+    },
+};
+use crate::state::State;
+use miette::Context;
+use pnpm_config::Config;
+use pnpm_reporter::Reporter;
+use std::path::{
     Path,
     PathBuf,
-    PruneArgs,
-    Reporter,
-    RootExclusion,
-    RuntimePolicy,
-    State,
-    anchor_active_project,
-    dedupe,
-    prepare_root_config,
-    resolve_bool_override,
-    select_install_family_plan,
 };
 
 /// The reporter-generic body of `pnpm dedupe`: snapshots the lockfile

@@ -1,14 +1,12 @@
-use super::{
-    DependencyGroup,
-    Lockfile,
-    OptimisticRepeatInstallCheck,
-    Path,
-    WorkspaceState,
-};
+use crate::install_state::OptimisticRepeatInstallCheck;
+use pnpm_lockfile::Lockfile;
 use pnpm_modules_yaml::IncludedDependencies;
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_workspace_state::WorkspaceState;
 use std::{
     cell::OnceCell,
     collections::HashSet,
+    path::Path,
 };
 
 /// The current lockfile of one check, loaded the first time a phase needs it.

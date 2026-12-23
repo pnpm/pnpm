@@ -1,39 +1,55 @@
 use super::{
-    Action,
-    Body,
-    CanonicalPackageName,
-    DOCUMENT_WRITE_RETRIES,
-    Digest,
-    DocumentUpdate,
-    ErrorCode,
+    super::{
+        authentication::{
+            Action,
+            Ownership,
+            authorize_with_ownership,
+        },
+        documents::lookup_in_hosted_document,
+        package_reads::RegistrySource,
+    },
     HostedRepo,
-    ImageDocument,
-    Method,
     OciPublication,
-    Ownership,
     Refusal,
-    RegistryError,
-    RegistrySource,
     Request,
-    Response,
-    ResponseBody,
-    StatusCode,
-    authorize_with_ownership,
-    collect_body,
-    created,
     error,
-    header,
-    hosted_manifest_response,
-    insert_header,
-    lookup_in_hosted_document,
-    method_not_allowed,
-    no_content,
-    read_manifest_bytes,
-    registry_error,
-    unknown_repository,
+    response::{
+        ResponseBody,
+        created,
+        hosted_manifest_response,
+        insert_header,
+        method_not_allowed,
+        no_content,
+        registry_error,
+        unknown_repository,
+    },
+    upload_body::{
+        collect_body,
+        read_manifest_bytes,
+    },
 };
-use pnpr_oci::ManifestRemoval;
-use pnpr_storage::database::HostedLookup;
+use axum::{
+    body::Body,
+    http::{
+        Method,
+        StatusCode,
+        header,
+    },
+    response::Response,
+};
+use pnpr_error::RegistryError;
+use pnpr_oci::{
+    Digest,
+    ErrorCode,
+    ImageDocument,
+    ManifestRemoval,
+};
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_storage::{
+    DOCUMENT_WRITE_RETRIES,
+    DocumentUpdate,
+    database::HostedLookup,
+};
 
 impl Request {
     /// `HEAD`/`GET`/`PUT`/`DELETE /v2/<name>/manifests/<reference>`.

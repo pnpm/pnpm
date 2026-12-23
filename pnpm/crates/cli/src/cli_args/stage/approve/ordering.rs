@@ -1,24 +1,36 @@
 use super::{
-    ANY_VERSION_RANGE,
-    CreateProjectsGraphOptions,
-    GraphPkg,
-    HashMap,
-    HashSet,
-    PackageManifest,
-    PathBuf,
-    Project,
-    ProjectGraph,
+    super::{
+        StageError,
+        registry::{
+            StageContext,
+            fetch_stage_tarball,
+        },
+        summarize_tarball::read_tarball_manifest,
+    },
     StageApprovalItem,
-    StageContext,
-    StageError,
-    Value,
-    Version,
-    create_projects_graph,
-    fetch_stage_tarball,
+};
+use crate::cli_args::recursive::sequence_graph;
+use node_semver::Version;
+use pnpm_package_manager::GraphPkg;
+use pnpm_package_manifest::PackageManifest;
+use pnpm_resolving_resolver_base::{
+    ANY_VERSION_RANGE,
     is_any_version_range,
     is_valid_semver_range,
-    read_tarball_manifest,
-    sequence_graph,
+};
+use pnpm_workspace::Project;
+use pnpm_workspace_projects_graph::{
+    CreateProjectsGraphOptions,
+    ProjectGraph,
+    create_projects_graph,
+};
+use serde_json::Value;
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    path::PathBuf,
 };
 
 /// The dependency order derived from the exact tarballs being approved.

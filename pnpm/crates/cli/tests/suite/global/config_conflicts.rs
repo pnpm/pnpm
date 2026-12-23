@@ -1,14 +1,14 @@
 //! A `--global` command rejects the command-line settings it cannot
 //! honour, with pnpm's `CONFIG_CONFLICT_*_WITH_GLOBAL` errors.
 
-use super::{
-    CommandTempCwd,
-    Path,
-    global_command,
-};
+use super::global_command;
 use assert_cmd::assert::OutputAssertExt;
 use command_extra::CommandExtra;
-use pnpm_testing_utils_registry::diagnostics::assert_diagnostic_contains;
+use pnpm_testing_utils_registry::{
+    bin::CommandTempCwd,
+    diagnostics::assert_diagnostic_contains,
+};
+use std::path::Path;
 
 fn assert_conflict(args: &[&str], code: &str, setting: &str) {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();

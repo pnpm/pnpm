@@ -1,10 +1,10 @@
 use super::{
     super::{
+        FindWorkspaceProjectsOpts,
         ProjectManifestPaths,
         find_workspace_project_manifests,
+        find_workspace_projects,
     },
-    FindWorkspaceProjectsOpts,
-    find_workspace_projects,
     make_project,
 };
 use pretty_assertions::assert_eq;

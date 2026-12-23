@@ -1,32 +1,45 @@
 use super::{
+    super::{
+        replace_global_bin_slots,
+        slots::{
+            SavedBinSlot,
+            restore_bin_slots,
+        },
+    },
     ActivationFixture,
-    BinSlotKind,
     FirstRestoreFailure,
     HASH_FAILURE_CALLS,
-    HashSet,
     HashSwapFailure,
-    Host,
-    IntoDiagnostic,
-    Ordering,
     PARTIAL_WRITE_CALLS,
     PartialWriteFailure,
-    SavedBinSlot,
-    ShimTarget,
     activate_global_install,
     backup_dirs,
     canonical,
-    fs,
     hash_failure_guard,
-    install_native_shim,
-    io,
-    read_symlink_dir,
-    remove_symlink_dir,
-    replace_global_bin_slots,
     resolved_hash_target,
-    restore_bin_slots,
     slot_state,
     test_link_bins,
 };
+use crate::{
+    cli_args::global::activation::slots::BinSlotKind,
+    shim_dispatch::{
+        ShimTarget,
+        install_native_shim,
+    },
+};
+use miette::IntoDiagnostic;
+use pnpm_cmd_shim::Host;
+use pnpm_fs::{
+    read_symlink_dir,
+    remove_symlink_dir,
+};
+use std::{
+    collections::HashSet,
+    fs,
+    io,
+    sync::atomic::Ordering,
+};
+
 #[cfg(windows)]
 use std::path::PathBuf;
 

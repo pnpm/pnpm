@@ -24,7 +24,6 @@ use pnpm_config::{
     Config,
     property_path,
     property_path::{
-        Segment,
         get_object_value_by_property_path,
         parse_property_path,
     },

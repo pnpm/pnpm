@@ -8,14 +8,7 @@
 //! client-supplied registry. The client then links `node_modules` from the
 //! server-produced lockfile.
 
-use crate::{
-    _utils::{
-        CONFLICTED_DEPENDENCY,
-        assert_merged_conflicted_lockfile,
-        write_conflicted_lockfile_fixture,
-    },
-    cargo_install::crate_archive,
-};
+use crate::cargo_install::crate_archive;
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_lockfile::{

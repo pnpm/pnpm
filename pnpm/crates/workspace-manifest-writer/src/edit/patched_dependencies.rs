@@ -5,13 +5,15 @@ use indexmap::IndexMap;
 
 use super::{
     BatchReplaceMode,
-    Manifest,
     ManifestBatch,
     nested,
     remove_mapping_entries,
     remove_top_level_block,
-    render,
     upsert_top_level_entry,
+};
+use crate::{
+    model::Manifest,
+    render,
 };
 
 /// Whether committing a patch should keep or clear existing `fixes:` claims

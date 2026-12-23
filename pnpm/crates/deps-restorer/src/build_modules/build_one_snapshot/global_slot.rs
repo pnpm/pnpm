@@ -11,22 +11,14 @@
 //! the same targets.
 
 use super::{
+    super::BuildModulesError,
     BuildCandidate,
-    BuildModulesError,
     BuildOneSnapshot,
-    LogEvent,
-    LogLevel,
-    PackageKey,
-    Path,
-    Reporter,
-    SkippedOptionalDependencyLog,
-    SkippedOptionalPackage,
-    SkippedOptionalReason,
-    apply_patch_to_dir,
     dependency_bins,
     lifecycle_scripts,
     patched_engines::{
         remove_linked_copies,
+        skip_incompatible_optional,
         skip_incompatible_optional_at,
     },
     reject_frozen_store_build,
@@ -35,12 +27,24 @@ use super::{
         FrozenStoreWrites,
         SideEffectsUpload,
     },
-    skip_incompatible_optional,
+};
+use pnpm_lockfile::PackageKey;
+use pnpm_patching::apply_patch_to_dir;
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
+    Reporter,
+    SkippedOptionalDependencyLog,
+    SkippedOptionalPackage,
+    SkippedOptionalReason,
 };
 use std::{
     fs,
     io,
-    path::PathBuf,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// Whether `context` builds into global virtual store slots: the isolated

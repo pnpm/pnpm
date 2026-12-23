@@ -10,8 +10,8 @@ use super::{
 };
 use crate::{
     Storage,
-    Store,
     database::SqlDatabase,
+    local_store::Store,
 };
 use pnpr_error::{
     RegistryError,

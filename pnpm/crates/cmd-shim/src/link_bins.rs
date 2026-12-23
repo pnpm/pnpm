@@ -26,14 +26,8 @@ pub use source::{
 };
 
 use crate::{
-    bin_resolver::{
-        Command,
-        PackageBin,
-        commands_from_precalculated_bins,
-        get_bins_from_package_manifest,
-    },
+    bin_resolver::Command,
     capabilities::{
-        DirCreation,
         FsCreateDirAll,
         FsEnsureExecutableBits,
         FsReadDir,
@@ -46,11 +40,6 @@ use crate::{
     },
     shim::{
         ScriptRuntime,
-        is_sh_shim_basedir_anchor_current,
-        is_sh_shim_exec_current,
-        is_sh_shim_hardened,
-        is_sh_shim_msys_cmd_switch_doubled,
-        is_shim_pointing_at,
         search_shim_script_runtime,
     },
 };
@@ -60,12 +49,8 @@ use derive_more::{
 };
 use miette::Diagnostic;
 use rayon::prelude::*;
-use serde_json::Value;
 use std::{
-    collections::{
-        BTreeMap,
-        HashSet,
-    },
+    collections::HashSet,
     io,
     path::{
         Path,
@@ -449,40 +434,25 @@ mod tests;
 mod shim_writer;
 use shim_writer::{
     ShimSpec,
-    remove_stale_bin,
     write_shim,
 };
 
 mod executable;
-use executable::{
-    bin_node_paths,
-    chmod_tolerating_removal,
-    ensure_target_executable,
-    is_node_bin_name,
-    link_node_bin,
-    link_symlinked_executable,
-    symlink_already_points_at,
-    target_requires_shim,
-};
+use executable::ensure_target_executable;
 
 mod native_executable;
 use native_executable::sync_native_executables;
 
 mod conflicts;
-use conflicts::{
-    package_name,
-    pick_winner,
-};
+use conflicts::package_name;
 
 mod discovery;
 mod options;
 mod prepared;
-mod selection;
-use selection::choose_bins_with;
 mod refresh;
+mod selection;
 
 mod exclusions;
-use exclusions::ExcludedBins;
 
 mod linking_paths;
 use linking_paths::{

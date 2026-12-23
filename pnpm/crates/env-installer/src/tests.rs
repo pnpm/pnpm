@@ -1,35 +1,16 @@
 use crate::{
-    ConfigDepError,
     ConfigDependencyVerification,
     ConfigDepsInstallOptions,
-    install_config_deps,
-    is_package_manager_resolved,
-    pnpm_engine_packages,
-    prune_env_lockfile,
-    resolve_and_install_config_deps,
-    resolve_package_manager_integrities,
 };
 use pnpm_lockfile::{
-    EnvLockfile,
     LockfileResolution,
-    PackageKey,
-    PackageMetadata,
     RegistryResolution,
-    SnapshotDepRef,
-    SnapshotEntry,
-    SpecifierAndResolution,
     TarballResolution,
 };
 use pnpm_network::{
     AuthHeaders,
     RetryOpts,
     ThrottledClient,
-};
-use pnpm_reporter::{
-    InstallingConfigDepsStatus,
-    LogEvent,
-    Reporter,
-    SilentReporter,
 };
 use pnpm_resolving_npm_resolver::{
     InMemoryPackageMetaCache,
@@ -59,10 +40,7 @@ use std::{
         HashMap,
     },
     path::Path,
-    sync::{
-        Arc,
-        Mutex,
-    },
+    sync::Arc,
 };
 use tempfile::TempDir;
 

@@ -12,9 +12,9 @@
 //! max-of-runs needs a baseline first.
 
 use super::{
-    PnprResolverServer,
     WorkEnv,
     pnpr_restart::resolution_cold_servers,
+    server_config::PnprResolverServer,
 };
 use crate::cli_args::BenchmarkScenario;
 use std::collections::HashMap;

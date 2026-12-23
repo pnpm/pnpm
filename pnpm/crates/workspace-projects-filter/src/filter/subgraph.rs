@@ -1,12 +1,14 @@
-use super::{
-    HashMap,
-    Path,
-    PathBuf,
-    ProjectGraph,
-};
 use crate::parse_project_selector::DependencyTraversal;
 use indexmap::IndexSet;
-use std::borrow::Cow;
+use pnpm_workspace_projects_graph::ProjectGraph;
+use std::{
+    borrow::Cow,
+    collections::HashMap,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// Accumulates the projects the selectors of one [`filter_graph`](crate::filter::filter_graph) run
 /// pick, in the buckets whose union (dependencies, dependents,

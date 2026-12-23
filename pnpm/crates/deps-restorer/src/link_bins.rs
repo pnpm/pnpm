@@ -18,11 +18,7 @@ pub use shim_options::{
 };
 
 mod scan;
-use scan::{
-    existing_commands,
-    read_location_bin_sources,
-    run_with_readdir,
-};
+use scan::run_with_readdir;
 
 mod bins_dir;
 mod direct;

@@ -3,16 +3,12 @@
 
 use super::{
     AppState,
-    AuthedCaller,
     MAX_LOGIN_BODY_BYTES,
-    RegistryError,
-    Response,
-    StatusCode,
-    json,
+    authentication::AuthedCaller,
     json_response,
     parse_json_body,
     private_no_cache,
-    require_admin,
+    request_access::require_admin,
     team_mutations::respond,
     tokens::token_response_object,
 };
@@ -29,12 +25,16 @@ use axum::{
         Path,
         State,
     },
+    http::StatusCode,
+    response::Response,
     routing::{
         delete,
         get,
     },
 };
+use pnpr_error::RegistryError;
 use serde::Deserialize;
+use serde_json::json;
 
 const USERS: &str = "/-/pnpr/v0/admin/users";
 

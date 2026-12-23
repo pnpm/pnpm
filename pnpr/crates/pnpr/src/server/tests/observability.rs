@@ -28,7 +28,7 @@ use crate::server::{
     generate_request_id,
     is_valid_request_id,
     metrics::DURATION_BUCKETS,
-    metrics_listener_router,
+    routing::metrics_listener_router,
     state_and_router,
 };
 use pnpr_auth::AuthState;

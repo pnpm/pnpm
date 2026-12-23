@@ -1,6 +1,6 @@
 use super::{
+    super::PrefetchingResolver,
     FixedResolver,
-    PrefetchingResolver,
     manifestless_tarball_result,
     resolver,
     resolver_with_prefetch,

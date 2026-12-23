@@ -1,15 +1,19 @@
 use super::{
-    Config,
-    EnvVar,
-    GetCurrentDir,
-    GetHomeDir,
-    LinkProbe,
-    Path,
     WorkspaceSettings,
     explicit_or_default,
     explicit_pattern,
-    to_camel_case,
 };
+use crate::{
+    Config,
+    api::{
+        EnvVar,
+        GetCurrentDir,
+        GetHomeDir,
+        LinkProbe,
+    },
+    naming_cases::to_camel_case,
+};
+use std::path::Path;
 
 type Reset = fn(&mut Config, &Config);
 fn apply_named_reset(

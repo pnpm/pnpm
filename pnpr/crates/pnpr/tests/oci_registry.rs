@@ -29,10 +29,7 @@ mod uploads;
 #[path = "oci_registry/behavior.rs"]
 mod behavior;
 
-use crate::{
-    ecosystem as common,
-    pausing_store,
-};
+use crate::ecosystem as common;
 
 #[path = "../src/server/striped_locks.rs"]
 #[allow(dead_code, reason = "the collision fixture uses the production stripe mapping")]
@@ -58,9 +55,6 @@ use pnpr::{
     AuthState,
     Config,
     Ecosystem,
-    PackagePattern,
-    PackageRule,
-    PackageRules,
     router_with_auth,
 };
 use serde_json::{

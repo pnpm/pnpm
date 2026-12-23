@@ -1,26 +1,34 @@
 use super::{
-    BTreeSet,
-    HashMap,
-    HoistError,
-    HoistOpts,
-    HoisterResult,
-    Lockfile,
-    ProjectSnapshot,
-    Rc,
-    ResolvedDependencyMap,
-    SnapshotDepRef,
-    SnapshotEntry,
-    assert_eq,
+    super::{
+        HoistError,
+        HoistOpts,
+        HoisterResult,
+        hoist,
+    },
     child_of,
     dep_key,
     empty_lockfile,
-    hoist,
     lockfile_version,
     percent_encode_path,
     pkg_metadata_with_peer,
     pkg_name,
     resolved_dep,
     ver_peer,
+};
+use pnpm_lockfile::{
+    Lockfile,
+    ProjectSnapshot,
+    ResolvedDependencyMap,
+    SnapshotDepRef,
+    SnapshotEntry,
+};
+use pretty_assertions::assert_eq;
+use std::{
+    collections::{
+        BTreeSet,
+        HashMap,
+    },
+    rc::Rc,
 };
 
 #[test]

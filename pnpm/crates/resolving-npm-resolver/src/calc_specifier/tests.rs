@@ -7,8 +7,8 @@ use pnpm_registry::{
 use super::{
     calc_prefixed_specifier,
     calc_specifier,
-    calc_version_range,
 };
+use pnpm_resolving_resolver_base::calc_version_range;
 
 fn picked(version: &str) -> PackageVersion {
     serde_json::from_value(serde_json::json!({

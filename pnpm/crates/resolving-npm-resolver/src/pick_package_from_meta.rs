@@ -63,10 +63,7 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
-use node_semver::{
-    Range,
-    Version,
-};
+use node_semver::Version;
 use pipe_trait::Pipe;
 use pnpm_registry::{
     DerivedPackuments,
@@ -76,15 +73,10 @@ use pnpm_registry::{
     VersionIndex,
 };
 use pnpm_resolving_resolver_base::{
-    VersionSelectorEntry,
-    VersionSelectorType,
     VersionSelectors,
     parse_packument_timestamp,
 };
-use pnpm_version_policy::{
-    PackageVersionPolicy,
-    PolicyMatch,
-};
+use pnpm_version_policy::PackageVersionPolicy;
 
 /// Discriminator for [`RegistryPackageSpec::spec_type`]: the
 /// `tag` / `version` / `range` triple.

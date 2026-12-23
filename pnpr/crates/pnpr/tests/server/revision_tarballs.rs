@@ -1,37 +1,45 @@
 use super::{
-    AuthState,
-    Body,
-    Config,
-    Ecosystem,
-    HeaderValue,
-    PackagePattern,
-    PackageRules,
-    Registries,
-    Registry,
-    Request,
-    Router,
-    ServiceExt,
-    StatusCode,
-    TempDir,
-    Value,
     access_rule,
     body_bytes,
     config_for,
     enable_osv,
     gzip,
-    header,
     hosted_publish_request,
     hosted_with_access,
-    json,
     osv_database,
     package_tar_and_tgz,
     router_config,
-    router_with_auth,
     sha512_integrity,
     tar_of,
     upstream_endpoint_config,
 };
 use crate::tokens::issue_token;
+use axum::{
+    Router,
+    body::Body,
+    http::{
+        HeaderValue,
+        Request,
+        StatusCode,
+        header,
+    },
+};
+use pnpr::{
+    AuthState,
+    Config,
+    Ecosystem,
+    PackagePattern,
+    PackageRules,
+    Registries,
+    Registry,
+    router_with_auth,
+};
+use serde_json::{
+    Value,
+    json,
+};
+use tempfile::TempDir;
+use tower::ServiceExt;
 
 /// An upstream-backed registry whose upstream sends `x-upstream-auth`, and
 /// the bearer authorization of `alice`, who may read it.

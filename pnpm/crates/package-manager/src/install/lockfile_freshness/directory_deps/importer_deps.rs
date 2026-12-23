@@ -2,8 +2,7 @@
 //! one, and the lockfile entry each resolves to.
 
 use super::{
-    FreshnessCheckError,
-    ImporterSatisfactionCheck,
+    super::manifest::ImporterSatisfactionCheck,
     LocalDepContext,
     is_declared_local_directory,
     is_deploy_file_url_key,
@@ -16,6 +15,7 @@ use super::{
     spec,
     spec_dirs,
 };
+use crate::install::lockfile_freshness::FreshnessCheckError;
 use pnpm_package_manifest::DependencyGroup;
 use pnpm_resolving_deps_resolver::{
     dependency_is_injected,

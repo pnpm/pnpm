@@ -1,12 +1,16 @@
 //! The peer and resolution settings of the environment overlay.
 
 use super::{
+    parse::{
+        parse_json,
+        parse_json_or_string,
+    },
+    string_reader::StringReader,
+};
+use crate::{
     HoistingLimits,
     LinkWorkspacePackages,
-    StringReader,
     WorkspaceSettings,
-    parse_json,
-    parse_json_or_string,
 };
 
 impl WorkspaceSettings {

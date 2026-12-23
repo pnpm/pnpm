@@ -1,24 +1,28 @@
 use super::{
     BelongsTo,
-    Config,
-    Include,
     LicenseInfo,
-    LicensedDependency,
     LicensesArgs,
     LicensesDependencyOptions,
-    LicensesInclude,
-    collect_dependencies,
-    compare_package_names,
-    extract_license_author,
-    extract_license_homepage,
+    dependencies::{
+        LicensesInclude,
+        collect_dependencies,
+        compare_package_names,
+        select_newer_version,
+    },
+    license_resolver::{
+        extract_license_author,
+        extract_license_homepage,
+    },
+    lockfiles::LicensedDependency,
     record_license,
     render_package_name,
-    select_newer_version,
 };
+use pnpm_config::Config;
 use pnpm_lockfile::{
     Lockfile,
     PeerEdgeOptions,
 };
+use pnpm_modules_yaml::IncludedDependencies as Include;
 use pnpm_package_is_installable::InstallabilityOptions;
 use serde_json::json;
 use tempfile::TempDir;

@@ -26,12 +26,7 @@ mod resolution_shape;
 
 mod metrics;
 
-use axum::http::StatusCode;
-use pnpm_config::{
-    Config as PacquetConfig,
-    RegistryDeclaration,
-    ResolutionMode,
-};
+use pnpm_config::Config as PacquetConfig;
 use pnpm_lockfile::Lockfile;
 use pnpm_resolving_resolver_base::{
     PackageVersionGuard,
@@ -42,7 +37,6 @@ use std::{
     collections::{
         BTreeMap,
         HashMap,
-        HashSet,
     },
     net::SocketAddr,
     path::PathBuf,
@@ -55,24 +49,6 @@ use std::{
 
 use pnpr_fixtures::MockConfigPresets;
 
-use super::{
-    cache::{
-        MAX_RESOLUTION_CACHE_CANDIDATES_PER_KEY,
-        cached_resolution,
-    },
-    dispatch::reject_unusable_resolve,
-    protocol::{
-        ResolveRequest,
-        ResolveRequestProject,
-    },
-    reject_inline_url_auth,
-    reject_off_allowlist_fetches,
-    request_validation::{
-        reject_invalid_patch_hashes,
-        reject_unsafe_publish_directories,
-    },
-    resolution_cache_key,
-};
 use pnpr_config::{
     Config as RegistryConfig,
     PublicRoute,
@@ -142,7 +118,7 @@ fn public_registry_config(registry: &str) -> RegistryConfig {
     config
 }
 
-fn tarball_router(config: &RegistryConfig, identity: Identity) -> super::TarballRouter {
+fn tarball_router(config: &RegistryConfig, identity: Identity) -> super::wire::TarballRouter {
     tarball_router_with_registries(config, identity, HashMap::new())
 }
 
@@ -150,8 +126,8 @@ fn tarball_router_with_registries(
     config: &RegistryConfig,
     identity: Identity,
     registries: HashMap<String, String>,
-) -> super::TarballRouter {
-    super::TarballRouter::new(
+) -> super::wire::TarballRouter {
+    super::wire::TarballRouter::new(
         Arc::new(RouteContext::from_config(config)),
         identity,
         config.http.public_url().into_owned(),

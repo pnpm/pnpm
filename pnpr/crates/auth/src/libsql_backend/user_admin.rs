@@ -1,21 +1,27 @@
 use super::{
-    AccountCredential,
-    CredentialKind,
-    DEFAULT_BCRYPT_COST,
+    super::{
+        AccountCredential,
+        CredentialKind,
+        DEFAULT_BCRYPT_COST,
+        PasswordChange,
+        UserCreation,
+        UserRemoval,
+        htpasswd::hash_bcrypt,
+        unix_millis,
+        validation::{
+            token_timestamp_to_sql,
+            validate_username,
+        },
+    },
     LibsqlAuth,
-    PasswordChange,
-    Result,
-    UserCreation,
-    UserRemoval,
-    hash_bcrypt,
-    is_unique_violation,
-    params,
-    retry_database_conflicts,
-    token_timestamp_to_sql,
-    unix_millis,
-    validate_username,
+    schema::retry_database_conflicts,
 };
-use pnpr_error::RegistryError;
+use libsql::params;
+use pnpr_error::{
+    RegistryError,
+    Result,
+};
+use pnpr_libsql::is_unique_violation;
 
 /// Keeps the `users` counter, which the registration cap reads, in step with
 /// an admin's insert or delete in the same transaction.

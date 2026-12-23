@@ -27,62 +27,29 @@ pub(crate) use progress::{
 };
 
 use super::{
-    Arc,
     ArchiveLinks,
-    Duration,
     IgnoreEntryFilter,
-    Instant,
-    MAX_UNTRUSTED_PREALLOC_BYTES,
-    NetworkError,
-    Path,
-    STREAM_EXTRACT_COMPRESSED_THRESHOLD,
-    STREAM_EXTRACT_DURING_DOWNLOAD_THRESHOLD,
     SharedReportedProgressKeys,
     TarLimits,
     TarballError,
     VerifyChecksumError,
-    allocate_tarball_buffer,
-    body_chunk_channel,
-    content_coding::ContentCoding,
-    extract::{
-        BodyChunkSender,
-        ExtractedResource,
-        StreamedResource,
-    },
-    extract_archive_bytes,
-    extract_resource_stream,
-    extraction_task::spawn_extraction,
-    local_file_tarball_path,
-    open_local_tarball,
-    post_download_semaphore,
-    read_local_tarball_buffer,
-    streaming_extract_semaphore,
 };
 use crate::archive_integrity::ArchiveVerification;
-use futures_util::{
-    Stream,
-    StreamExt,
-};
 use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_lockfile::BinaryArchive;
 use pnpm_network::{
     AuthHeaders,
-    MAX_THROUGHPUT_PRIORITY,
     RetryOpts,
     ThrottledClient,
-    redact_url_for_display,
 };
 use pnpm_reporter::{
     FetchingProgressLog,
     FetchingProgressMessage,
     LogEvent,
     LogLevel,
-    ProgressLog,
-    ProgressMessage,
     Reporter,
 };
 use pnpm_store_dir::{
-    PackageFilesIndex,
     StoreDir,
     store_index_key,
 };
@@ -91,7 +58,13 @@ use ssri::{
     Integrity,
     IntegrityOpts,
 };
-use tokio::sync::SemaphorePermit;
+use std::{
+    sync::Arc,
+    time::{
+        Duration,
+        Instant,
+    },
+};
 
 /// Controls how archive files are projected into pnpm's content-addressable store.
 ///
@@ -543,7 +516,7 @@ pub(crate) async fn fetch_and_extract_conditional<Reporter: self::Reporter>(
 }
 
 /// Store-index key a tarball fetch reads and writes its
-/// [`PackageFilesIndex`] row at, for a resolution whose integrity addresses
+/// [`PackageFilesIndex`](pnpm_store_dir::PackageFilesIndex) row at, for a resolution whose integrity addresses
 /// the row. See [`crate::TarballPackage::integrity`].
 pub(crate) fn store_index_cache_key(
     package_integrity: &Integrity,
@@ -554,19 +527,9 @@ pub(crate) fn store_index_cache_key(
 }
 
 mod body;
-use body::{
-    BodyVerification,
-    BufferBody,
-    Buffered,
-    buffer_body,
-    extract_body_while_downloading,
-    streams_while_downloading,
-};
 
 mod buffered;
 
 mod fetch;
-
-use fetch::fetch_error;
 
 mod progress;

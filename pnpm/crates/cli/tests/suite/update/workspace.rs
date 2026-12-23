@@ -3,16 +3,11 @@ use super::{
     DEP,
     FOO,
     add_workspace_package,
-    append_workspace_yaml_key,
-    assert_eq,
     assert_update_fails,
     dep_spec,
-    fs,
     list_virtual_store,
-    lockfile_package_keys,
     pacquet,
     read_workspace_yaml,
-    set_ignore_dependencies,
     set_named_catalog,
     set_overrides,
     set_strict_catalog,
@@ -21,9 +16,16 @@ use super::{
     virtual_store_has,
     write_manifest,
 };
+use crate::_utils::{
+    append_workspace_yaml_key,
+    lockfile_package_keys,
+    set_ignore_dependencies,
+};
 use assert_cmd::assert::OutputAssertExt;
+use pretty_assertions::assert_eq;
 use std::{
     fmt::Write as _,
+    fs,
     path::Path,
 };
 

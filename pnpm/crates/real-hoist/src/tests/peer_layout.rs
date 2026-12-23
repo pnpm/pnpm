@@ -4,23 +4,25 @@
 //! that shows which mechanism kept the peer correct.
 
 use super::{
-    HoistOpts,
-    HoisterResult,
-    Lockfile,
-    Rc,
+    super::{
+        HoistOpts,
+        HoisterResult,
+        hoist,
+    },
     child_of,
-    hoist,
 };
 use crate::{
-    RegularPeers,
     build_tree,
     engine,
     repair,
     tree,
+    tree::RegularPeers,
 };
+use pnpm_lockfile::Lockfile;
 use std::{
     collections::VecDeque,
     path::Path,
+    rc::Rc,
 };
 
 fn hoist_lockfile(yaml: &str) -> HoisterResult {

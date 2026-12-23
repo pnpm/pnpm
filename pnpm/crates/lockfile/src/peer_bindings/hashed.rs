@@ -19,7 +19,6 @@ use crate::{
 use cycle_probe::CycleProbe;
 use descendants::{
     LinkCandidates,
-    all_dep_refs,
     collect_descendant_targets,
     push_unique_target,
     resolved_peer_target,

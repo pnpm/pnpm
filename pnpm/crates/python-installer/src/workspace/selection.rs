@@ -1,5 +1,5 @@
 use super::{
-    Manifest,
+    super::manifest::Manifest,
     Workspace,
 };
 use miette::{

@@ -1,22 +1,28 @@
 use super::{
-    Body,
-    Request,
-    ServiceExt,
-    StatusCode,
-    TempDir,
-    Value,
     app,
     basic,
-    body_bytes,
     digest_of,
     get,
-    header,
     image_manifest,
-    json,
     push_blob,
     push_image,
     token,
 };
+use crate::ecosystem::body_bytes;
+use axum::{
+    body::Body,
+    http::{
+        Request,
+        StatusCode,
+        header,
+    },
+};
+use serde_json::{
+    Value,
+    json,
+};
+use tempfile::TempDir;
+use tower::ServiceExt;
 
 #[tokio::test]
 async fn a_manifest_pushed_under_the_wrong_digest_is_refused() {

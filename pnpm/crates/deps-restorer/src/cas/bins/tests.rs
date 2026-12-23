@@ -1,8 +1,8 @@
 use super::{
     BinInstall,
-    StoreManifest,
     write_bins,
 };
+use pnpm_store_dir::StoreLoaderManifest as StoreManifest;
 use std::collections::{
     BTreeMap,
     HashMap,
@@ -28,7 +28,7 @@ fn stored_directories_bin_creates_commands_from_virtual_files() {
         packages: BTreeMap::from([
             (
                 ".".into(),
-                super::super::StorePackage {
+                pnpm_store_dir::StoreLoaderPackage {
                     root: Some(root.to_path_buf()),
                     dependencies: BTreeMap::from([("tool".into(), "tool@1".into())]),
                     files: None,
@@ -37,7 +37,7 @@ fn stored_directories_bin_creates_commands_from_virtual_files() {
             ),
             (
                 "tool@1".into(),
-                super::super::StorePackage {
+                pnpm_store_dir::StoreLoaderPackage {
                     files: Some(BTreeMap::from([
                         ("package.json".into(), digest.clone()),
                         ("commands/.gitkeep".into(), digest.clone()),
@@ -91,7 +91,7 @@ fn stored_alternate_manifest_bin_creates_commands() {
         packages: BTreeMap::from([
             (
                 ".".into(),
-                super::super::StorePackage {
+                pnpm_store_dir::StoreLoaderPackage {
                     root: Some(root.to_path_buf()),
                     dependencies: BTreeMap::from([("tool".into(), "tool@1".into())]),
                     files: None,
@@ -100,7 +100,7 @@ fn stored_alternate_manifest_bin_creates_commands() {
             ),
             (
                 "tool@1".into(),
-                super::super::StorePackage {
+                pnpm_store_dir::StoreLoaderPackage {
                     files: Some(BTreeMap::from([
                         ("package.yaml".into(), digest.clone()),
                         ("commands/hello".into(), digest),

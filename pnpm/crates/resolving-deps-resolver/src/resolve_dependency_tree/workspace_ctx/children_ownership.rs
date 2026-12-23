@@ -1,18 +1,26 @@
-use super::{
-    AncestorPkgIds,
-    Arc,
-    BTreeMap,
-    DependenciesTreeNode,
-    HashMap,
-    HashSet,
-    NodeId,
-    ParentPkgAliases,
-    PeerDep,
-    PkgNameVerPeer,
-    TreeChildren,
-    TreeCtx,
+use super::super::{
     UpdateReuseScope,
     lock_recoverable,
+    tree_ctx::TreeCtx,
+};
+use crate::{
+    node_id::NodeId,
+    parent_pkg_aliases::ParentPkgAliases,
+    resolved_tree::{
+        AncestorPkgIds,
+        DependenciesTreeNode,
+        PeerDep,
+        TreeChildren,
+    },
+};
+use pnpm_lockfile::PkgNameVerPeer;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]

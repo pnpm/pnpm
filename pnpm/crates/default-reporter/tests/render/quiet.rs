@@ -1,5 +1,20 @@
 use super::{
     CWD,
+    emitted_lines,
+    ignored_scripts,
+    lifecycle_exit,
+    lifecycle_line,
+    lifecycle_script,
+    state_with_options,
+};
+use pnpm_default_reporter::{
+    MaxLogLevel,
+    state::{
+        Output,
+        ReporterOptions,
+    },
+};
+use pnpm_reporter::{
     ExecutionTimeLog,
     LifecycleLog,
     LifecycleMessage,
@@ -8,15 +23,6 @@ use super::{
     LockfileVerificationMessage,
     LogEvent,
     LogLevel,
-    MaxLogLevel,
-    Output,
-    ReporterOptions,
-    emitted_lines,
-    ignored_scripts,
-    lifecycle_exit,
-    lifecycle_line,
-    lifecycle_script,
-    state_with_options,
 };
 
 fn assert_hidden(output: Output) {

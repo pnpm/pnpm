@@ -1,34 +1,44 @@
 use super::{
-    HashMap,
-    LockfileResolution,
-    NoMatchingVersionError,
+    PickedFromRegistry,
+    RegistryPick,
+    release_policy::latest_allowed_by_policy,
+    resolution_result::is_not_found_error,
+};
+use crate::{
+    named_registry::pick_registry_for_package,
+    parse_bare_specifier::parse_bare_specifier,
+    pick_package_from_meta::{
+        RegistryPackageSpec,
+        RegistryPackageSpecType,
+    },
+    resolve_from_workspace::{
+        ResolveFromWorkspaceError,
+        ResolveFromWorkspaceOptions,
+        SavedSpecifierOptions,
+        pick_matching_local_version_or_null,
+        resolve_from_local_package,
+        try_resolve_from_workspace,
+        try_resolve_from_workspace_packages,
+    },
+};
+use node_semver::Version;
+use pnpm_lockfile::LockfileResolution;
+use pnpm_network::redact_and_sanitize;
+use pnpm_registry::{
     Package,
     PackageVersion,
-    PickedFromRegistry,
-    RegistryPackageSpec,
-    RegistryPackageSpecType,
-    RegistryPick,
+};
+use pnpm_resolving_resolver_base::{
+    NoMatchingVersionError,
     ResolveError,
-    ResolveFromWorkspaceError,
-    ResolveFromWorkspaceOptions,
     ResolveOptions,
     ResolveResult,
-    SavedSpecifierOptions,
     TrustPolicy,
     UpdateBehavior,
-    Version,
     WantedDependency,
     WorkspacePackages,
-    is_not_found_error,
-    latest_allowed_by_policy,
-    parse_bare_specifier,
-    pick_matching_local_version_or_null,
-    pick_registry_for_package,
-    redact_and_sanitize,
-    resolve_from_local_package,
-    try_resolve_from_workspace,
-    try_resolve_from_workspace_packages,
 };
+use std::collections::HashMap;
 
 /// Retry a failed registry pick against the workspace. `prefer_workspace_error`
 /// decides which error wins when the workspace has the package but not a

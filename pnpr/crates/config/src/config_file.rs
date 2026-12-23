@@ -1,27 +1,31 @@
 use super::{
     AccessSpec,
     ByteSize,
-    Deserialize,
-    Ecosystem,
-    GcFile,
-    IndexMap,
-    Interval,
     LogFormat,
     LogLevel,
     MetricsConfig,
-    OciFile,
-    PackageDocumentsFile,
-    PathBuf,
-    ReleaseRecordsFile,
     ScimConfig,
-    Serialize,
     TarballFormat,
     TrustedProxyHeader,
-    UpstreamAuthFile,
+    gc::GcFile,
     null_default::deserialize_null_default,
+    oci::OciFile,
     oidc,
+    package_documents::PackageDocumentsFile,
+    release_records::ReleaseRecordsFile,
     storage_config::StorageFile,
+    upstream::{
+        Interval,
+        UpstreamAuthFile,
+    },
 };
+use indexmap::IndexMap;
+use pnpr_registry::Ecosystem;
+use serde::{
+    Deserialize,
+    Serialize,
+};
+use std::path::PathBuf;
 
 /// Disk shape of the `routes:` block.
 #[derive(Debug, Deserialize)]

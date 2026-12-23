@@ -1,10 +1,12 @@
 use super::{
     DroppedEdges,
-    Lockfile,
-    PkgNameVerPeer,
     peer_id_of,
     reachable_from_keys,
     snapshot_child_keys,
+};
+use pnpm_lockfile::{
+    Lockfile,
+    PkgNameVerPeer,
 };
 use std::collections::{
     HashMap,

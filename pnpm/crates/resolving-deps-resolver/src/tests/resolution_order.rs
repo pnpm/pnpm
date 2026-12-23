@@ -1,15 +1,17 @@
 use super::{
-    DependencyGroup,
-    HashMap,
-    Mutex,
-    ResolveDependencyTreeOptions,
-    ResolveOptions,
     StubResolver,
-    assert_eq,
     fake_manifest,
     fake_result,
+};
+use crate::resolve_dependency_tree::{
+    ResolveDependencyTreeOptions,
     resolve_dependency_tree,
 };
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_resolving_resolver_base::ResolveOptions;
+use pretty_assertions::assert_eq;
+use rustc_hash::FxHashMap as HashMap;
+use std::sync::Mutex;
 
 #[tokio::test]
 async fn dedupes_when_the_same_package_appears_in_two_subtrees() {

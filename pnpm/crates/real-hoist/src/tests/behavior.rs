@@ -1,22 +1,28 @@
 use super::{
-    HashMap,
-    HoistOpts,
-    HoisterResult,
-    Lockfile,
-    ProjectSnapshot,
-    Rc,
-    ResolvedDependencyMap,
-    SnapshotDepRef,
-    SnapshotEntry,
-    assert_eq,
+    super::{
+        HoistOpts,
+        HoisterResult,
+        hoist,
+    },
     child_of,
     dep_key,
     empty_lockfile,
-    hoist,
     lockfile_version,
     pkg_name,
     resolved_dep,
     ver_peer,
+};
+use pnpm_lockfile::{
+    Lockfile,
+    ProjectSnapshot,
+    ResolvedDependencyMap,
+    SnapshotDepRef,
+    SnapshotEntry,
+};
+use pretty_assertions::assert_eq;
+use std::{
+    collections::HashMap,
+    rc::Rc,
 };
 
 #[test]

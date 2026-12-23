@@ -1,16 +1,22 @@
 #[cfg(test)]
 mod tests;
 
-use super::{
-    Config,
-    HoistedLinkerError,
-    NodeLinker,
-    Path,
-    PathBuf,
+use super::HoistedLinkerError;
+use crate::{
     SymlinkDirectDependenciesError,
     SymlinkPackageError,
 };
-use std::collections::HashSet;
+use pnpm_config::{
+    Config,
+    NodeLinker,
+};
+use std::{
+    collections::HashSet,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 pub(super) fn link_selected_hoisted_direct_dependencies(
     config: &Config,

@@ -23,16 +23,18 @@ use pnpm_resolving_resolver_base::{
 use tempfile::TempDir;
 
 use super::{
-    super::candidates::collect_matching_candidates,
-    ReplacedCandidate,
-    ReplacedEntries,
+    super::{
+        ReplacedCandidate,
+        ReplacedEntries,
+        VerifyLockfileResolutionsOptions,
+        candidates::collect_matching_candidates,
+        collect_resolution_policy_violations,
+        verify_lockfile_resolutions,
+    },
     TWO_PKG_LOCKFILE,
-    VerifyError,
-    VerifyLockfileResolutionsOptions,
-    collect_resolution_policy_violations,
     parse,
-    verify_lockfile_resolutions,
 };
+use crate::VerifyError;
 
 struct PredicateVerifier {
     predicate: fn(&LockfileResolution, VerifyCtx<'_>) -> bool,

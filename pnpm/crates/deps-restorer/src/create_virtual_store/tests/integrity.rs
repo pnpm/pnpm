@@ -1,5 +1,5 @@
 use super::{
-    super::integrity_equal,
+    super::cache_keys::integrity_equal,
     metadata_with_integrity,
 };
 use pnpm_lockfile::PackageMetadata;

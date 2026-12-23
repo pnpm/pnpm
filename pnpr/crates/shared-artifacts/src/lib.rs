@@ -8,35 +8,14 @@ pub use compiler_cache::{
 };
 
 mod publication_quota;
-use publication_quota::{
-    PublicationQuota,
-    expire_stranded_publications,
-    finish_outcome,
-    publication_charge,
-    quota_write_retry_delay,
-    register_publication,
-    registered_now,
-};
+use publication_quota::registered_now;
 
 mod artifact_identity;
 use artifact_identity::{
-    artifact_matches_candidate,
-    artifact_operation_id,
     compatibility_slot,
-    digest_segment,
     entry_digest,
-    entry_owner,
-    is_blob_path,
-    is_variant_file,
-    object_name,
-    org_key,
     owner_key,
     publisher_owner_key,
-    scope_marker_path,
-    scope_name,
-    scopes_prefix,
-    staged_blob_path,
-    staged_record_path,
 };
 
 mod object_storage;
@@ -71,11 +50,7 @@ use std::{
         PathBuf,
     },
     sync::Arc,
-    time::{
-        Duration,
-        SystemTime,
-        UNIX_EPOCH,
-    },
+    time::Duration,
 };
 
 use bytes::Bytes;
@@ -84,34 +59,16 @@ use object_store::{
     ObjectMeta,
     ObjectStore,
     ObjectStoreExt,
-    PutMode,
-    PutOptions,
-    PutPayload,
-    UpdateVersion,
     local::LocalFileSystem,
-    path::Path as ObjectPath,
 };
 use pnpm_shared_artifact_protocol::{
     ArtifactBlobRequest,
-    ArtifactCandidate,
     ArtifactPayload,
     ArtifactProtocolError,
-    ArtifactSubject,
-    ArtifactVariant,
-    CompatibilityConstraints,
-    CompatibilityScopes,
     MAX_BLOB_SIZE,
-    MAX_CANDIDATES,
-    MAX_RESOLVE_RESPONSE_SIZE,
-    MAX_VARIANTS_PER_CANDIDATE,
     OwnerScope,
     PublishArtifactRequest,
-    ResolveArtifactsRequest,
-    ResolveArtifactsResponse,
-    ResolvedArtifact,
-    SignedArtifactEnvelope,
     blob_id,
-    compatibility_scopes,
     verify_blob,
 };
 use pnpr_config::{
@@ -124,11 +81,7 @@ use pnpr_error::{
     RegistryError,
     Result,
 };
-use sha2::Sha256;
-use tokio::time::{
-    interval,
-    sleep,
-};
+use tokio::time::sleep;
 
 const ARTIFACT_CACHE_DIR: &str = "shared-artifacts";
 const ARTIFACT_OBJECT_PREFIX: &str = ".artifacts";

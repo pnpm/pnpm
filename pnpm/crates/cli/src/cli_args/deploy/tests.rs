@@ -35,29 +35,35 @@ use pnpm_workspace::Project;
 use serde_json::json;
 
 use super::{
-    ConvertCtx,
-    DeployWorkspaceSettings,
     ProjectInfo,
-    ProjectPathKey,
     SelectedProject,
-    apply_deploy_hook,
-    convert_package_key,
-    convert_package_metadata,
-    create_deploy_files,
-    create_file_url_key,
     index_projects,
+    lockfile::{
+        ConvertCtx,
+        create_deploy_files,
+    },
+    path_compare::ProjectPathKey,
+    resolution::{
+        convert_package_key,
+        convert_package_metadata,
+        create_file_url_key,
+    },
+    target::apply_deploy_hook,
+    workspace_manifest::DeployWorkspaceSettings,
 };
 #[cfg(unix)]
 use super::{
-    DeployFiles,
-    write_deploy_files,
+    lockfile::DeployFiles,
+    target::write_deploy_files,
 };
 #[cfg(windows)]
 use super::{
-    is_ancestor_path,
-    is_child_path,
-    same_path,
-    validate_deploy_target,
+    path_compare::{
+        is_ancestor_path,
+        is_child_path,
+        same_path,
+    },
+    target::validate_deploy_target,
 };
 use crate::cli_args::deploy::{
     install::create_deploy_install_config,

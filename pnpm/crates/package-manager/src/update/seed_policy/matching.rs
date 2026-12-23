@@ -1,9 +1,11 @@
 use super::{
     super::{
-        LatestRewriteCtx,
+        latest::LatestRewriteCtx,
         latest_subtree::unmatched_direct_names,
-        override_governed,
-        warn_pinned_override,
+        overrides::{
+            override_governed,
+            warn_pinned_override,
+        },
     },
     UpdatePlan,
     UpdateScope,

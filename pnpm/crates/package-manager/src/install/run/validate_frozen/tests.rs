@@ -1,17 +1,19 @@
 use super::{
-    Arc,
-    HookedManifests,
-    Lockfile,
+    super::manifests::HookedManifests,
     PreparedFrozenInstall,
     PreparedPreResolution,
     matches_verified_lockfile,
 };
 use pnpm_lockfile::{
     LazyLockfile,
+    Lockfile,
     MaybeLazyLockfile,
     WantedLockfileSelection,
 };
-use std::fs;
+use std::{
+    fs,
+    sync::Arc,
+};
 use tempfile::tempdir;
 
 fn make_prepared(
@@ -80,8 +82,8 @@ fn matches_verified_lockfile_accepts_same_lazy_instance_and_rejects_modified_dis
 #[test]
 fn take_valid_override_rejects_weaker_prepared_policy() {
     use super::{
+        super::Verification,
         SilentReporter,
-        Verification,
     };
     use pnpm_lockfile_verification::{
         ExoticSubdepsPolicy,

@@ -1,14 +1,18 @@
-use super::{
+use libsql::{
     Connection,
-    Duration,
-    RegistryError,
-    Result,
     TransactionBehavior,
-    first_row,
-    is_unique_violation,
     params,
 };
-use pnpr_libsql::is_transaction_conflict;
+use pnpr_error::{
+    RegistryError,
+    Result,
+};
+use pnpr_libsql::{
+    first_row,
+    is_transaction_conflict,
+    is_unique_violation,
+};
+use std::time::Duration;
 
 /// Take one slot of the capped user counter, reporting whether the cap left
 /// one to take.

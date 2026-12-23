@@ -1,11 +1,13 @@
 use super::{
-    PackageKey,
+    super::children,
     ProviderConstraint,
     ProviderFinder,
-    SnapshotDepRef,
-    children,
 };
-use crate::next_format::tarjan;
+use crate::{
+    PackageKey,
+    SnapshotDepRef,
+    next_format::tarjan,
+};
 use std::collections::{
     HashMap,
     HashSet,

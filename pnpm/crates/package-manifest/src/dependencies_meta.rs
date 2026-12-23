@@ -1,7 +1,9 @@
 use super::{
-    Map,
     PackageManifest,
     PackageManifestError,
+};
+use serde_json::{
+    Map,
     Value,
 };
 

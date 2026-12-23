@@ -1,17 +1,19 @@
 use super::{
-    CanonicalPackageName,
-    Digest,
-    ImageDocument,
     MAX_REFERRER_READ_BYTES,
     MAX_REFERRER_READS,
+    query_param,
+    response::registry_error,
+};
+use axum::response::Response;
+use pnpr_oci::{
+    Digest,
+    ImageDocument,
     Manifest,
     ManifestEntry,
     ReferrerMetadata,
-    Response,
-    Serialize,
-    query_param,
-    registry_error,
 };
+use pnpr_package_name::CanonicalPackageName;
+use serde::Serialize;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

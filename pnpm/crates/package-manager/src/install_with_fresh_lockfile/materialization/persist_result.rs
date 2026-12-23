@@ -1,12 +1,14 @@
 use super::{
+    super::{
+        InstallWithFreshLockfileResult,
+        errors::InstallWithFreshLockfileError,
+        on_disk::OnDiskOutput,
+        persist::persist_fresh_lockfile,
+    },
     FreshMaterialization,
-    InstallWithFreshLockfileError,
-    InstallWithFreshLockfileResult,
-    Lockfile,
-    OnDiskOutput,
-    Reporter,
-    persist_fresh_lockfile,
 };
+use pnpm_lockfile::Lockfile;
+use pnpm_reporter::Reporter;
 
 impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
     pub(super) async fn strict_peer_failure(

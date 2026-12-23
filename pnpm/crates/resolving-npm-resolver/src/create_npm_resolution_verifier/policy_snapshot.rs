@@ -1,18 +1,22 @@
 use super::{
-    BTreeMap,
-    Digest,
-    HashMap,
-    JsonValue,
-    Pipe,
     ReleaseAgeCheck,
-    Sha256,
-    Timestamp,
     TrustCheck,
-    TrustPolicy,
     VerificationMetadataClient,
     VerificationRegistryRoutes,
     VerificationReleaseAgeOptions,
-    normalized_registry_key,
+};
+use jiff::Timestamp;
+use pipe_trait::Pipe;
+use pnpm_lockfile::normalized_registry_key;
+use pnpm_resolving_resolver_base::TrustPolicy;
+use serde_json::Value as JsonValue;
+use sha2::{
+    Digest,
+    Sha256,
+};
+use std::collections::{
+    BTreeMap,
+    HashMap,
 };
 
 pub(super) fn sorted_unique(values: Vec<String>) -> Vec<String> {

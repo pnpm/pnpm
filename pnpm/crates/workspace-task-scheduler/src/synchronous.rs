@@ -1,10 +1,4 @@
 use super::{
-    AbortOnUnwind,
-    Condvar,
-    HashMap,
-    IndexMap,
-    Mutex,
-    MutexGuard,
     NodeConcurrencyLimit,
     NodeEdges,
     ScheduleGraphOptions,
@@ -15,8 +9,20 @@ use super::{
     TaskGraph,
     TaskKey,
     TaskNode,
-    VecDeque,
+    asynchronous::AbortOnUnwind,
     graph_sequencer,
+};
+use indexmap::IndexMap;
+use std::{
+    collections::{
+        HashMap,
+        VecDeque,
+    },
+    sync::{
+        Condvar,
+        Mutex,
+        MutexGuard,
+    },
 };
 
 /// Dispatch every task whose dependencies have all completed successfully,

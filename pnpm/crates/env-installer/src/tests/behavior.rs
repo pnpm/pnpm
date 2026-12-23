@@ -1,6 +1,16 @@
 use super::{
-    EnvLockfile,
     FixtureResolver,
+    harness,
+    options,
+};
+use crate::{
+    is_package_manager_resolved,
+    pnpm_engine_packages,
+    prune_env_lockfile,
+    resolve_package_manager_integrities,
+};
+use pnpm_lockfile::{
+    EnvLockfile,
     LockfileResolution,
     PackageKey,
     PackageMetadata,
@@ -8,14 +18,8 @@ use super::{
     SnapshotDepRef,
     SnapshotEntry,
     SpecifierAndResolution,
-    TempDir,
-    harness,
-    is_package_manager_resolved,
-    options,
-    pnpm_engine_packages,
-    prune_env_lockfile,
-    resolve_package_manager_integrities,
 };
+use tempfile::TempDir;
 
 /// `force_resync` discards recorded entries that look up to date, so
 /// invalid resolutions written by an earlier pnpm are healed instead of

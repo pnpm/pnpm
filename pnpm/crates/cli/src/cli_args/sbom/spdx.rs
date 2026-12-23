@@ -1,16 +1,20 @@
 use super::{
-    HashMap,
-    HashSet,
     SbomComponent,
     SbomComponentType,
     SbomResult,
-    base64_to_hex,
-    build_purl,
-    generate_uuid_v4,
     license::{
         LicenseKind,
         license_kind,
     },
+    metadata::{
+        base64_to_hex,
+        build_purl,
+        generate_uuid_v4,
+    },
+};
+use std::collections::{
+    HashMap,
+    HashSet,
 };
 
 pub(super) fn sanitize_spdx_id(value: &str) -> String {

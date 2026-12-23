@@ -1,13 +1,11 @@
-use super::{
-    ConfigOverrides,
-    LinkWorkspacePackages,
-};
+use super::ConfigOverrides;
 use crate::cli_args::lockfile_dir::LockfileDirWithGlobal;
 use derive_more::{
     Display,
     Error,
 };
 use miette::Diagnostic;
+use pnpm_config::LinkWorkspacePackages;
 
 /// A command-line setting that a `--global` command rejects (`CONFIG_CONFLICT_*_WITH_GLOBAL`).
 /// Only fires for a value given on the command line.

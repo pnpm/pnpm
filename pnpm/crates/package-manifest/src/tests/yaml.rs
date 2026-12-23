@@ -1,12 +1,12 @@
-use super::{
-    DependencyGroup,
-    PackageManifest,
-    assert_eq,
-    json,
-    read_to_string,
-    tempdir,
+use super::super::PackageManifest;
+use crate::DependencyGroup;
+use pretty_assertions::assert_eq;
+use serde_json::json;
+use std::{
+    fs,
+    fs::read_to_string,
 };
-use std::fs;
+use tempfile::tempdir;
 
 #[test]
 fn yaml_save_preserves_comments_and_existing_key_order() {
@@ -116,7 +116,7 @@ fn yaml_scaffolding_preserves_trailing_newlines_in_values() {
     let path = dir.path().join("package.yaml");
     PackageManifest::init(
         &path,
-        super::InitOptions { license: Some("custom\n\n"), ..Default::default() },
+        super::super::InitOptions { license: Some("custom\n\n"), ..Default::default() },
     )
     .unwrap();
     assert_eq!(PackageManifest::from_path(path).unwrap().value()["license"], "custom\n\n");

@@ -1,7 +1,5 @@
-use super::{
-    Command,
-    GroupWatchdog,
-};
+use super::GroupWatchdog;
+use crate::process::Command;
 use std::{
     io,
     os::fd::AsFd as _,

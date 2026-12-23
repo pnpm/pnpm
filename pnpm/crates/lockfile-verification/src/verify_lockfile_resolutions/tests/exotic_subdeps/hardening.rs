@@ -4,21 +4,25 @@ use pnpm_resolving_resolver_base::ResolutionVerifier;
 use tempfile::TempDir;
 
 use super::{
-    FailFor,
-    ReplacedCandidate,
-    ReplacedEntries,
-    SilentReporter,
+    super::{
+        super::{
+            ReplacedCandidate,
+            ReplacedEntries,
+            VerifyLockfileResolutionsOptions,
+            verify_lockfile_resolutions,
+        },
+        FailFor,
+        parse,
+    },
     URL_SUBDEP_LOCKFILE,
-    VerifyError,
-    VerifyLockfileResolutionsOptions,
-    parse,
-    verify_lockfile_resolutions,
 };
 use crate::{
     ExoticSubdepsPolicy,
     ExoticSubdepsScope,
+    VerifyError,
     lockfile_verification_is_cached,
 };
+use pnpm_reporter::SilentReporter;
 
 #[tokio::test]
 async fn phantom_importer_cannot_provide_exotic_peer_when_known_importers_are_scoped() {

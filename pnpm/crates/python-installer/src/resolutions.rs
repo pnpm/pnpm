@@ -24,7 +24,7 @@ pub(super) struct Resolutions(Mutex<BTreeMap<String, Entry>>);
 impl PythonPrepare<'_> {
     pub(super) async fn shared_lockfile<Reporter: self::Reporter + 'static>(
         &self,
-        registry: &mut super::Registry<'_>,
+        registry: &mut super::registry::Registry<'_>,
         inputs: LockfileInputs<'_>,
     ) -> Result<Lockfile> {
         let Some(key) = self.resolution_key(&inputs)? else {

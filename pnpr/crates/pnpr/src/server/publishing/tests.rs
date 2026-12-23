@@ -208,7 +208,7 @@ fn a_publish_request_records_the_callers_credential() {
         publication_request,
         staged_approval_request,
     };
-    use crate::server::Credential;
+    use crate::server::authentication::Credential;
     use pnpm_release_record::Workload;
 
     let identity = Identity::user("alice");

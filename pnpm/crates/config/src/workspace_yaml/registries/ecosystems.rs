@@ -1,14 +1,14 @@
 //! Ecosystem index declarations and exclusive Python package routing.
 
 use super::{
+    super::LoadWorkspaceYamlError,
     Ecosystem,
     EcosystemIndex,
-    LoadWorkspaceYamlError,
     RegistryDeclaration,
     RegistryLookups,
     quote_and_join,
-    redact_registry_url,
 };
+use crate::workspace_yaml::credentials::redact_registry_url;
 use indexmap::IndexMap;
 use pnpm_lockfile::RegistryOptions;
 use pnpm_network::normalize_registry_url;

@@ -8,8 +8,8 @@ use super::{
     select_patches_from_indices,
 };
 use crate::{
-    State,
     cli_args::patch_state::StateFileError,
+    state::State,
 };
 use indexmap::IndexMap;
 use pnpm_patching::PatchFileRemovalError;

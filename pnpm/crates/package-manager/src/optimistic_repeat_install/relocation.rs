@@ -3,28 +3,32 @@
 //! tree still works where it is now.
 
 use super::{
-    Catalogs,
-    Config,
-    Host,
-    Lockfile,
-    OptimisticRepeatInstallCheck,
-    PackageManifest,
-    Path,
-    PathBuf,
-    WorkspaceState,
     current_lockfile::assert_loaded_current_lockfile_records,
-    current_pnpmfiles,
     freshness::{
         InputDrift,
         validation_now,
     },
     manifest_agreement::check_projects_content,
-    project_structure_matches,
+    project_structure::project_structure_matches,
+};
+use crate::install_state::{
+    OptimisticRepeatInstallCheck,
+    current_pnpmfiles,
     recorded_elsewhere,
 };
+use pnpm_catalogs_types::Catalogs;
+use pnpm_config::Config;
+use pnpm_lockfile::Lockfile;
+use pnpm_modules_yaml::Host;
+use pnpm_package_manifest::PackageManifest;
+use pnpm_workspace_state::WorkspaceState;
 use std::{
     collections::BTreeSet,
-    path::Component,
+    path::{
+        Component,
+        Path,
+        PathBuf,
+    },
 };
 
 /// `state` re-keyed onto `workspace_root` when it records these same
@@ -192,7 +196,7 @@ fn validated_moved_lockfile<'a>(
         .map_err(|_| "the wanted lockfile cannot be read or parsed")?
         .ok_or("a moved tree has no wanted lockfile to compare against")?;
     assert_loaded_current_lockfile_records(wanted, current.as_ref(), |current| {
-        super::materialized_shape_matches(wanted, current, modules.included, config)
+        crate::install_state::materialized_shape_matches(wanted, current, modules.included, config)
     })?;
     if let Some(current) = current.as_ref()
         && !crate::install::frozen_tree_intact(

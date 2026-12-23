@@ -1,8 +1,5 @@
 use super::{
     HANDOFF_COOKIE_PREFIX,
-    LoginReturn,
-    LoginSession,
-    OidcState,
     WorkloadScope,
     check_workload_request,
     redeem,
@@ -22,6 +19,9 @@ use axum::{
     },
 };
 use pnpr_auth::oidc::{
+    LoginReturn,
+    LoginSession,
+    OidcState,
     SessionRecord,
     SessionUser,
 };

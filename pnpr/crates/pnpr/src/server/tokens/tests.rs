@@ -1,6 +1,6 @@
 use crate::server::{
-    AuthedCaller,
     TargetRegistry,
+    authentication::AuthedCaller,
     state_and_router,
     tokens::{
         Caller,

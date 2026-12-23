@@ -4,21 +4,25 @@
 use std::sync::Mutex;
 
 use super::{
-    AuthHeaders,
-    InMemoryPackageMetaCache,
-    PickPackageContext,
-    PickPackageError,
-    RetryOpts,
-    TempDir,
-    ThrottledClient,
-    assert_eq,
+    super::{
+        InMemoryPackageMetaCache,
+        PickPackageContext,
+        PickPackageError,
+        pick_package,
+        shared_packument_fetch_locker,
+    },
     default_opts,
     parse_cutoff,
-    pick_package,
     range_spec,
-    shared_packument_fetch_locker,
 };
 use crate::PickPackageFromMetaError;
+use pnpm_network::{
+    AuthHeaders,
+    RetryOpts,
+    ThrottledClient,
+};
+use pretty_assertions::assert_eq;
+use tempfile::TempDir;
 
 static WARNINGS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 

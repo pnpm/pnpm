@@ -1,9 +1,11 @@
 use super::{
+    super::StageError,
     StageApprovalItem,
-    StageError,
+    ordering::{
+        sort_items_for_approval,
+        unavailable_dependencies,
+    },
     parse_stage_ids,
-    sort_items_for_approval,
-    unavailable_dependencies,
 };
 use crate::cli_args::stage::approve::ordering::{
     StageApprovalOrder,

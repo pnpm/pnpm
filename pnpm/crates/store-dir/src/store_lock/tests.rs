@@ -1,8 +1,8 @@
 use super::{
-    StoreDir,
     global_operation_lock_path,
     operation_lock_path,
 };
+use crate::StoreDir;
 use pnpm_fs::LockMode;
 use std::fs::{
     File,

@@ -2,11 +2,13 @@
 //! local link the last install made is gone.
 
 use super::{
-    OptimisticRepeatInstallCheck,
     included_groups,
     project_modules_dirs,
 };
-use crate::optimistic_repeat_install::manifest_string_field;
+use crate::{
+    install_state::OptimisticRepeatInstallCheck,
+    optimistic_repeat_install::manifest_string_field,
+};
 use pnpm_config::NodeLinker;
 use pnpm_fs::lexical_normalize;
 use pnpm_lockfile::{

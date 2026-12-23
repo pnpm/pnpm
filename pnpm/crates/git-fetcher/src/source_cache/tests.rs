@@ -1,7 +1,5 @@
-use super::{
-    GitSource,
-    GitSourceCache,
-};
+use super::GitSourceCache;
+use crate::GitSource;
 use pnpm_fs::copy_dir_contents;
 use pnpm_testing_utils::git_repo::GitRepoFixture;
 use std::{

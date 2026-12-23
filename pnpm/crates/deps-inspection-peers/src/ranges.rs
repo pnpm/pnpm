@@ -9,10 +9,8 @@ use pnpm_intervals::{
 use pnpm_semver_include_prerelease::split_comparators;
 use pnpm_semver_increment::ParsedVersion;
 
-use super::{
-    Version,
-    fmt,
-};
+use node_semver::Version;
+use std::fmt;
 
 pub(super) type Interval = pnpm_intervals::Interval<Version>;
 

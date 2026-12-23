@@ -1,11 +1,11 @@
-use super::{
+use super::super::{
     AuditGraph,
     DepClass,
-    HashMap,
     Include,
-    PackageKey,
 };
+use pnpm_lockfile::PackageKey;
 use pnpm_strongly_connected_components::StronglyConnectedComponents;
+use std::collections::HashMap;
 
 /// A component stays live while it has a pending target or a live dependency.
 pub(super) struct LiveGraph {

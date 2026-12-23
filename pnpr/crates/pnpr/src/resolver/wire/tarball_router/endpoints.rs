@@ -1,6 +1,6 @@
-use super::{
-    CanonicalPackageName,
-    TarballRouter,
+use super::TarballRouter;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_upstream::{
     revision_route_tarball_version,
     tarball_basename,
     tarball_basename_for_package,

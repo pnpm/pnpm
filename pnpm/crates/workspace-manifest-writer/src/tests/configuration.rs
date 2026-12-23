@@ -1,11 +1,11 @@
 use super::{
-    TempDir,
-    WORKSPACE_MANIFEST_FILENAME,
-    fs,
     run_config_dep,
     run_ignore_ghsas,
     run_patched_deps_path,
 };
+use crate::WORKSPACE_MANIFEST_FILENAME;
+use std::fs;
+use tempfile::TempDir;
 
 #[test]
 fn config_dependency_creates_block_when_absent() {

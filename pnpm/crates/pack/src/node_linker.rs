@@ -1,9 +1,7 @@
-use super::{
-    NodeLinker,
-    PackError,
-    Value,
-};
+use super::PackError;
+use pnpm_config::NodeLinker;
 use pnpm_package_manifest::is_truthy;
+use serde_json::Value;
 
 pub(super) fn prevent_bundled_dependencies_with_pnp(
     node_linker: NodeLinker,

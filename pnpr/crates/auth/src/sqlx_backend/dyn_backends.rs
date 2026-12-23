@@ -11,10 +11,10 @@ use super::{
         UserCreation,
         UserRemoval,
     },
-    Result,
     SqlAuth,
 };
 use async_trait::async_trait;
+use pnpr_error::Result;
 
 // `#[async_trait]` boxes every method's future as `Send`. Rust cannot prove
 // that for the `async fn` futures of a generic `Db: AuthSqlBackend`, but it

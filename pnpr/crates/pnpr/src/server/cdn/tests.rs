@@ -1,10 +1,10 @@
 use super::{
-    CdnInvalidation,
-    CloudflareCdnConfig,
+    super::ecosystem::sha256_hex,
     purge,
     purge_tags,
-    sha256_hex,
 };
+use pnpr_config::CloudflareCdnConfig;
+use pnpr_storage::database::CdnInvalidation;
 
 #[tokio::test]
 async fn purge_requires_a_successful_api_result() {
@@ -62,9 +62,9 @@ fn package_tags_match_the_worker_and_policy_purges_cover_every_package() {
 async fn cdn_public_tarballs_are_cacheable_and_private_responses_stay_private() {
     use crate::server::{
         AppState,
-        caller_scoped,
+        ecosystem::caller_scoped,
+        package_responses::tarball_response,
         state::AppInner,
-        tarball_response,
     };
     use axum::{
         body::Body,

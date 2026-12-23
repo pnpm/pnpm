@@ -1,7 +1,4 @@
 use super::{
-    AddMockedRegistry,
-    CommandTempCwd,
-    fs,
     fs_remove_dir_all,
     pnpm_at,
     write_manifest,
@@ -10,7 +7,14 @@ use super::{
 use crate::_utils::is_summary_change_line;
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
-use std::process::Command;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::{
+    fs,
+    process::Command,
+};
 
 /// The reporter's summary block under `header_line`, or `None` when the
 /// install printed none.

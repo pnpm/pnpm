@@ -7,7 +7,6 @@ use _utils::{
     importer_version,
     lockfile_package_keys,
     read_lockfile,
-    set_ignore_dependencies,
     set_minimum_release_age,
 };
 use assert_cmd::prelude::*;

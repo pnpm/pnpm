@@ -1,22 +1,36 @@
 use super::{
-    Arc,
-    BTreeMap,
-    ChildEdge,
-    DepPath,
     DepPathRecording,
-    DirectDep,
-    HashMap,
-    HashSet,
-    NodeId,
-    ParentPkgInfo,
-    ParentRefs,
-    PeerProviderChildren,
-    ResolvedPackage,
-    ResolvedTree,
-    SharedChain,
     SubtreePaths,
-    UndoRealize,
     Walker,
+};
+use crate::{
+    node_id::NodeId,
+    resolve_peers::{
+        cache::{
+            PeerProviderChildren,
+            UndoRealize,
+        },
+        context::{
+            ParentPkgInfo,
+            ParentRefs,
+            SharedChain,
+        },
+    },
+    resolved_tree::{
+        ChildEdge,
+        DirectDep,
+        ResolvedPackage,
+        ResolvedTree,
+    },
+};
+use pnpm_deps_path::DepPath;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
 };
 
 /// Output of [`Walker::resolve_node`], the per-node result the parent

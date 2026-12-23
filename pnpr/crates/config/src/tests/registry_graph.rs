@@ -1,12 +1,12 @@
 use super::{
-    Ecosystem,
-    FeatureOverrides,
-    Path,
-    RegistryError,
+    super::FeatureOverrides,
     listen,
     load_with_graph,
     load_with_graph_and_overrides,
 };
+use pnpr_error::RegistryError;
+use pnpr_registry::Ecosystem;
+use std::path::Path;
 
 /// A router registry routes each package to exactly one concrete source (the
 /// first listed source whose declared patterns claim it) the safe

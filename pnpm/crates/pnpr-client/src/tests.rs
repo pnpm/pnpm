@@ -10,8 +10,7 @@ use super::{
     ResolveProjectsOptions,
     ResolvedPackage,
     TrustPolicy,
-    VerifyError,
-    build_verify_error,
+    ecosystems::build_verify_error,
     resolve::{
         Frame,
         parse_frame,
@@ -20,6 +19,7 @@ use super::{
 use indexmap::IndexMap;
 use pnpm_graph_hasher::hash_object_nullable_with_prefix;
 use pnpm_lockfile::TarballRevision;
+use pnpm_lockfile_verification::VerifyError;
 use serde_json::{
     Value,
     json,

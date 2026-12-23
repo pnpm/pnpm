@@ -3,29 +3,37 @@ pub(crate) mod peers;
 mod aliased;
 
 use super::{
-    HashMap,
     HoistError,
     HoistOpts,
     HoisterDependencyKind,
     HoisterTree,
+    RcByPtr,
+};
+use indexmap::{
     IndexMap,
     IndexSet,
-    Lockfile,
-    PkgName,
-    PkgNameVerPeer,
-    ProjectSnapshot,
-    Rc,
-    RcByPtr,
-    RefCell,
-    SnapshotEntry,
-    VersionPart,
 };
 use percent_encoding::{
     AsciiSet,
     NON_ALPHANUMERIC,
     utf8_percent_encode,
 };
-use std::collections::BTreeSet;
+use pnpm_lockfile::{
+    Lockfile,
+    PkgName,
+    PkgNameVerPeer,
+    ProjectSnapshot,
+    SnapshotEntry,
+    VersionPart,
+};
+use std::{
+    cell::RefCell,
+    collections::{
+        BTreeSet,
+        HashMap,
+    },
+    rc::Rc,
+};
 
 /// The peers of each snapshot that the hoister handles as regular
 /// dependencies. See [`crate::repair`].

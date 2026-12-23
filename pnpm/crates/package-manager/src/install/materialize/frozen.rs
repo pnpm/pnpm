@@ -1,24 +1,30 @@
 use super::{
+    super::{
+        InstallError,
+        errors::map_frozen_lockfile_error,
+    },
     FrozenScope,
-    InstallError,
-    InstallFrozenLockfile,
-    Lockfile,
-    LockfileEntries,
     MaterializationInputs,
     MaterializationOutput,
     MaterializationWorkspace,
     Materialized,
-    Reporter,
-    anchored_project_manifests,
-    announce_headless_install,
-    frozen_project_anchor_ids,
     initial_materialization_ids,
-    map_frozen_lockfile_error,
-    present_builds_since,
-    previously_skipped,
-    prior_unbuilt_builds,
-    settle_frozen_verification,
+    scope::{
+        anchored_project_manifests,
+        announce_headless_install,
+        frozen_project_anchor_ids,
+        present_builds_since,
+        previously_skipped,
+        prior_unbuilt_builds,
+        settle_frozen_verification,
+    },
 };
+use crate::InstallFrozenLockfile;
+use pnpm_lockfile::{
+    Lockfile,
+    LockfileEntries,
+};
+use pnpm_reporter::Reporter;
 
 impl<'a> MaterializationInputs<'a, '_> {
     fn groups(&self, lockfile: &Lockfile) -> crate::GroupSelection {

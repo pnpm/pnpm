@@ -1,8 +1,8 @@
 use super::{
-    ComVer,
     LockfileVersion,
     LockfileVersionError,
 };
+use crate::ComVer;
 use pipe_trait::Pipe;
 use pretty_assertions::assert_eq;
 

@@ -3,10 +3,10 @@ use std::collections::{
     HashSet,
 };
 
-use super::{
+use super::search::{
     CombinationSearch,
+    MAX_COMBINATIONS,
     PeerGroups,
-    search::MAX_COMBINATIONS,
 };
 use crate::{
     BoundProviders,
@@ -46,7 +46,7 @@ fn complete_provider_set_is_checked_before_omissions_exhaust_the_budget() {
     let hash = pnpm_crypto_hash::create_short_hash(&names.join(")("));
     let snapshots = HashMap::new();
     let consumer = "consumer@1.0.0".parse().unwrap();
-    let mut cycle_probe = super::CycleProbe::new(&snapshots, &consumer);
+    let mut cycle_probe = super::cycle_probe::CycleProbe::new(&snapshots, &consumer);
     let recovered =
         super::match_candidates(&candidates, &HashMap::new(), &hash, &mut cycle_probe).unwrap();
     assert_eq!(recovered.len(), names.len());
@@ -229,7 +229,7 @@ fn spent_cycle_probe_budget_does_not_make_leaf_providers_cuttable() {
     let leaf: PkgNameVerPeer = "leaf@1.0.0".parse().unwrap();
     snapshots.insert(leaf.clone(), SnapshotEntry::default());
     let consumer = "consumer@1.0.0".parse().unwrap();
-    let mut cycle_probe = super::CycleProbe::new(&snapshots, &consumer);
+    let mut cycle_probe = super::cycle_probe::CycleProbe::new(&snapshots, &consumer);
 
     assert!(cycle_probe.may_be_cut(&"chain-0@1.0.0".parse().unwrap()));
     assert!(!cycle_probe.may_be_cut(&leaf));

@@ -1,13 +1,15 @@
 use super::{
+    super::{
+        RegistryServerType,
+        TarballUrlOptions,
+        is_git_hosted_tarball_url,
+        npm_tarball_url,
+    },
     ARTIFACTORY_REGISTRY,
     GIT_COMMIT,
     GIT_SHA256_COMMIT,
-    RegistryServerType,
-    TarballUrlOptions,
-    assert_eq,
-    is_git_hosted_tarball_url,
-    npm_tarball_url,
 };
+use pretty_assertions::assert_eq;
 
 #[test]
 fn is_git_hosted_tarball_url_rejects_false_positives() {

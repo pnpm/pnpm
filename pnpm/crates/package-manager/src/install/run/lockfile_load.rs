@@ -1,23 +1,12 @@
 use super::{
-    super::{
-        Arc,
-        HashSet,
-        InstallError,
-        Lockfile,
-        LogEvent,
-        LogLevel,
-        Path,
-        PathBuf,
-        PnpmLog,
-        Reporter,
-        emit_initial_package_manifest,
-        report_merged_lockfile_conflicts,
-    },
-    HookedManifests,
-    InstallOwned,
+    super::InstallError,
     InstallView,
-    RunMode,
-    resolve_pnpmfile_hook,
+    manifests::{
+        HookedManifests,
+        resolve_pnpmfile_hook,
+    },
+    mode::RunMode,
+    owned::InstallOwned,
     workspace::{
         InstallScope,
         InstallWorkspace,
@@ -25,7 +14,26 @@ use super::{
         workspace_projects,
     },
 };
+use crate::{
+    emit_initial_package_manifest,
+    report_merged_lockfile_conflicts,
+};
 use pnpm_config::Config;
+use pnpm_lockfile::Lockfile;
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
+    PnpmLog,
+    Reporter,
+};
+use std::{
+    collections::HashSet,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
 
 /// The lockfiles as loaded, and what the wanted one's load let start: the
 /// host probe, the pnpmfile, and the project manifests as its hooks
@@ -220,7 +228,7 @@ pub(super) struct LoadedWantedLockfile<'a> {
     pub(super) had_conflicts: bool,
 }
 pub(super) fn load_wanted_lockfile<'a, Reporter: self::Reporter>(
-    lockfile_source: super::super::MaybeLazyLockfile<'a>,
+    lockfile_source: pnpm_lockfile::MaybeLazyLockfile<'a>,
     frozen_lockfile: bool,
     context: (&Path, &str),
 ) -> Result<LoadedWantedLockfile<'a>, InstallError> {

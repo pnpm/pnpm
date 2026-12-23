@@ -1,12 +1,12 @@
-use super::{
+use super::super::WorkspaceSettings;
+use crate::{
     Config,
     GlobalShims,
     GlobalShimsSetting,
-    Path,
     ShimPolicy,
-    WorkspaceSettings,
-    assert_eq,
 };
+use pretty_assertions::assert_eq;
+use std::path::Path;
 
 #[test]
 fn global_shims_defaults_enable_the_managed_runtimes() {

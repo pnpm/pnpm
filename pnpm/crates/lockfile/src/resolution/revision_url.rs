@@ -1,7 +1,5 @@
-use super::{
-    Cow,
-    TarballRevision,
-};
+use super::TarballRevision;
+use std::borrow::Cow;
 
 /// Build the registry-relative tarball path `<name>@<version>+r<revision>`.
 #[must_use]

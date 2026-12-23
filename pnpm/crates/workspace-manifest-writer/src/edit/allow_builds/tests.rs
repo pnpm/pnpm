@@ -4,7 +4,7 @@ use super::allow_build_key_package_name;
 fn an_escaped_block_key_decodes_but_has_no_text_span() {
     let text = "\"allow\\u0042uilds\":\n  foo: true\n";
     assert_eq!(super::allow_builds_keys_in_text(text), vec!["foo".to_string()]);
-    assert!(super::top_level_span(text, "allowBuilds").is_none());
+    assert!(super::super::scanning::top_level_span(text, "allowBuilds").is_none());
 }
 
 #[test]

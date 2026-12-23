@@ -1,9 +1,9 @@
-use super::{
+use super::drift;
+use crate::install_state::{
     OptimisticRepeatInstallCheck,
     Scope,
-    WorkspaceState,
-    drift,
 };
+use pnpm_workspace_state::WorkspaceState;
 
 pub(super) fn installed_versions(
     check: &OptimisticRepeatInstallCheck<'_>,

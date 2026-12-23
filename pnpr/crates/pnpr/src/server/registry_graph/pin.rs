@@ -1,8 +1,5 @@
 use super::{
-    super::{
-        AppState,
-        RegistryError,
-    },
+    super::AppState,
     RoutingSnapshot,
     is_registry_admin_path,
 };
@@ -10,6 +7,7 @@ use axum::response::{
     IntoResponse,
     Response,
 };
+use pnpr_error::RegistryError;
 use std::{
     future::Future,
     sync::Arc,

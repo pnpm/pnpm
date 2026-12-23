@@ -1,12 +1,9 @@
 use super::{
-    Duration,
-    HashMap,
-    Identity,
-    Mutex,
-    ResolveRequest,
-    RouteContext,
-    StatusCode,
-    cached_resolution,
+    super::{
+        cache::cached_resolution,
+        protocol::ResolveRequest,
+        request_validation::reject_inline_url_auth,
+    },
     config_for_registry,
     lockfile,
     lockfile_tarball_url,
@@ -14,13 +11,20 @@ use super::{
     private_alias_footprint,
     private_hosted_footprint,
     registry_config,
-    reject_inline_url_auth,
     set_local_hosted_rules,
     store_resolution,
     tarball_router,
     upstream_with_access,
     upstream_with_token,
     user,
+};
+use axum::http::StatusCode;
+use pnpr_policy::Identity;
+use pnpr_route::RouteContext;
+use std::{
+    collections::HashMap,
+    sync::Mutex,
+    time::Duration,
 };
 
 #[test]
@@ -244,9 +248,9 @@ fn reject_inline_url_auth_scans_catalogs() {
 async fn warm_resolve_retains_private_footprint_from_verdict_cache_hit() {
     use crate::resolver::{
         Resolver,
+        cache::resolution_cache_key,
         dispatch::handle_resolve,
         request_tarball_router,
-        resolution_cache_key,
         verdict_cache::{
             VerdictLookup,
             VerdictRecord,

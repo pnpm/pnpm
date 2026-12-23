@@ -3,9 +3,9 @@
 
 use super::{
     FreshInputs,
-    Resolved,
-    ResolverSetup,
+    resolution::Resolved,
     resolve,
+    setup::ResolverSetup,
 };
 use pnpm_config::Config;
 use pnpm_reporter::Reporter;

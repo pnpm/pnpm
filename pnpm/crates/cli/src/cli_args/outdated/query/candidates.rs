@@ -1,42 +1,45 @@
 pub(crate) use versions::current_versions_from_importer;
 
 use super::{
-    CatalogAnchor,
-    CatalogResolutionResult,
-    CatalogWantedDependency,
-    Catalogs,
-    Cow,
     Declaration,
-    DeclaredEngineDep,
-    DependencyGroup,
-    HashMap,
     ImporterOutdated,
-    LatestQuery,
-    OutdatedDisplayVersions,
     OutdatedMetadata,
     OutdatedPackage,
     OutdatedQuery,
     OutdatedRun,
-    PackageManifest,
-    ResolverWantedDependency,
     TargetLinks,
     TargetVersion,
     TrustChange,
-    Version,
-    dereference_catalog_protocol,
+};
+use crate::cli_args::engine_deps::{
+    DeclaredEngineDep,
     min_version_of_spec,
+};
+use node_semver::Version;
+use pnpm_catalogs_protocol_parser::parse_catalog_protocol as dereference_catalog_protocol;
+use pnpm_catalogs_resolver::{
+    CatalogAnchor,
+    CatalogResolutionResult,
+    WantedDependency as CatalogWantedDependency,
     resolve_from_catalog,
 };
+use pnpm_catalogs_types::Catalogs;
 use pnpm_lockfile_preferred_versions::get_version_selector_type;
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
 use pnpm_resolving_npm_resolver::{
     TrustEvidence,
     get_manifest_trust_evidence,
 };
 use pnpm_resolving_resolver_base::{
+    LatestQuery,
     PreferredVersions,
     VersionSelectorEntry,
     VersionSelectorType,
     VersionSelectors,
+    WantedDependency as ResolverWantedDependency,
 };
 use pnpm_time::parse_packument_timestamp;
 use pnpm_tool_protocol::{
@@ -47,7 +50,11 @@ use resolved_candidate::{
     ResolvedCandidate,
     resolve_checked_candidates,
 };
-use std::sync::Arc;
+use std::{
+    borrow::Cow,
+    collections::HashMap,
+    sync::Arc,
+};
 use versions::ComparableVersion;
 
 pub(super) struct OutdatedCandidate<'a> {

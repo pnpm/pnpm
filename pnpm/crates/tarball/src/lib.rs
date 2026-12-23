@@ -108,29 +108,11 @@ mod prefetch;
 mod zip_archive;
 
 use std::{
-    borrow::Cow,
-    collections::{
-        BTreeMap,
-        HashMap,
-    },
-    io::{
-        self,
-        Cursor,
-        Read,
-    },
-    path::{
-        Component,
-        Path,
-        PathBuf,
-    },
+    collections::BTreeMap,
+    path::Path,
     sync::{
         Arc,
         LazyLock,
-    },
-    time::{
-        Duration,
-        Instant,
-        UNIX_EPOCH,
     },
 };
 
@@ -138,7 +120,6 @@ use dashmap::DashSet;
 use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_package_manifest::PackageBin;
 use pnpm_reporter::Reporter;
-use rayon::prelude::*;
 use ssri::Integrity;
 use tokio::sync::{
     RwLock,

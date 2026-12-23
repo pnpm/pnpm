@@ -11,13 +11,15 @@ use super::{
 };
 use crate::{
     RecordReader,
-    RegistryError,
-    Result,
     Storage,
     database::{
         StagedRecord,
         StagedState,
     },
+};
+use pnpr_error::{
+    RegistryError,
+    Result,
 };
 
 impl Storage {

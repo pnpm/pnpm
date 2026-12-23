@@ -1,11 +1,11 @@
 use super::{
-    IndexMap,
-    TempDir,
-    WORKSPACE_MANIFEST_FILENAME,
-    fs,
     patched_deps,
     run_patched_deps,
 };
+use crate::WORKSPACE_MANIFEST_FILENAME;
+use indexmap::IndexMap;
+use std::fs;
+use tempfile::TempDir;
 
 #[test]
 fn patched_dependency_creates_block_when_absent() {

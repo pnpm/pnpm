@@ -1,14 +1,7 @@
 #[cfg(test)]
 pub(in crate::cli_args) mod tests;
 
-use super::{
-    Config,
-    ConfigOverrides,
-    Context,
-    Host,
-    Invocation,
-    Path,
-};
+use super::Invocation;
 use crate::{
     cli_args::{
         cli_command::options::push_cli_token,
@@ -16,15 +9,20 @@ use crate::{
         reporter::configure_color,
     },
     config_overrides::{
+        ConfigOverrides,
         apply_state_dir_override,
         apply_store_dir_override,
     },
 };
+use miette::Context;
 use pnpm_config::{
     ColorMode,
+    Config,
     ConfigLoadFailure,
+    Host,
     SettingsRead,
 };
+use std::path::Path;
 
 /// The config every load starts from. `npmrc_auth_file` is seeded from the
 /// `--npmrc-auth-file` CLI flag before `current()` reads `.npmrc`, so the

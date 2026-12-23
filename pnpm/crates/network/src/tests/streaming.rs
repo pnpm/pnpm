@@ -1,8 +1,8 @@
 use super::{
-    Duration,
-    ThrottledClient,
+    super::ThrottledClient,
     origin_of,
 };
+use std::time::Duration;
 
 #[test]
 fn origin_of_extracts_scheme_host_and_port() {

@@ -1,10 +1,10 @@
 use clap::Parser;
 use pretty_assertions::assert_eq;
 
-use super::DependencySpecifiers;
 use crate::cli_args::{
     CliArgs,
     cli_command::CliCommand,
+    deps_tree::dependents::DependencySpecifiers,
 };
 
 fn dependency_specifiers(argv: &[&str]) -> DependencySpecifiers {

@@ -19,9 +19,9 @@ pub(super) use native_binary::{
 
 use super::SelfUpdateError;
 use crate::{
-    State,
     cli_args::add::add_package,
     process::Command,
+    state::State,
 };
 use miette::{
     Context,
@@ -31,7 +31,6 @@ use miette::{
 use pnpm_cmd_shim::{
     Host as CmdShimHost,
     get_bins_from_package_manifest,
-    replace_executable,
 };
 use pnpm_config::Config;
 use pnpm_global::{
@@ -41,7 +40,6 @@ use pnpm_global::{
     scan_global_packages,
 };
 use pnpm_graph_hasher::{
-    format_global_virtual_store_path,
     host_arch,
     host_libc,
     host_platform,

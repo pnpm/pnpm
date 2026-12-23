@@ -1,4 +1,4 @@
-use super::extract_host;
+use super::super::remote::extract_host;
 
 #[test]
 fn extract_host_handles_user_authority_and_port() {

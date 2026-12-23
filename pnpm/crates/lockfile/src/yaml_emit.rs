@@ -482,7 +482,6 @@ use style::{
 };
 
 mod implicit;
-use implicit::resolves_implicitly;
 
 mod scalars;
 use scalars::write_scalar;

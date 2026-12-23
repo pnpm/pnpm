@@ -11,30 +11,36 @@ mod graph;
 mod project_script_runner;
 mod uninstall;
 
-use project_script_runner::{
-    ProjectScriptRunner,
-    run_project_stages,
-};
-
 use super::{
-    Config,
-    HashMap,
     InstallError,
-    NodeLinker,
-    Path,
-    PathBuf,
-    Reporter,
-    RunPostinstallHooks,
     project_requires_lifecycle_scripts,
 };
-
-use pnpm_executor::LifecycleScriptError;
+use pnpm_config::{
+    Config,
+    NodeLinker,
+};
+use pnpm_executor::{
+    LifecycleScriptError,
+    RunPostinstallHooks,
+};
+use pnpm_reporter::Reporter;
 use pnpm_workspace_task_scheduler::{
     ScheduleGraphOptions,
     TaskCompletion,
     schedule_graph,
 };
-use std::sync::Mutex;
+use project_script_runner::{
+    ProjectScriptRunner,
+    run_project_stages,
+};
+use std::{
+    collections::HashMap,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Mutex,
+};
 
 /// Walk every workspace project's `package.json`. Returns `Ok(None)`
 /// when no `pnpm-workspace.yaml` exists in (or above) `workspace_root`,

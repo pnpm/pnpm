@@ -62,32 +62,11 @@ pub(crate) use skills_dirs::{
 };
 pub(crate) use spacing::uses_blank_line_style;
 
-use std::{
-    collections::{
-        HashMap,
-        HashSet,
-        VecDeque,
-    },
-    ops::Range,
-};
-
 use indexmap::IndexMap;
-use yamlpatch::{
-    Op,
-    Patch,
-};
-use yamlpath::{
-    Component,
-    Document,
-    Route,
-};
 
 use crate::{
     flow,
-    model::{
-        AllowBuildValue,
-        Manifest,
-    },
+    model::Manifest,
     render,
 };
 
@@ -372,15 +351,8 @@ mod patched_dependencies;
 mod policies;
 
 mod sequences;
-use sequences::{
-    detect_sequence_indent,
-    reconcile_sequence_items,
-    render_top_level_sequence,
-    upsert_sequence_entry,
-};
 
 mod allow_builds;
-use allow_builds::render_bool;
 
 mod batch;
 
@@ -391,7 +363,6 @@ mod inline_check;
 mod mapping;
 use mapping::{
     replace_value_at,
-    replace_value_text_at,
     write_rendered_entry_at,
 };
 
@@ -404,31 +375,18 @@ mod skills_dirs;
 mod scanning;
 
 use scanning::{
-    Line,
     Mapping,
     TopLevelSpan,
-    YAML_WHITESPACE,
-    comment_start,
-    is_sequence_item_line,
-    is_top_level_block_boundary,
-    is_top_level_key,
-    leading_comment_start,
-    lines,
     locate,
     locate_mapping,
-    locate_sequence,
     mapping_keys,
-    strip_yaml_indent,
-    structural_colon_index,
     structural_indent,
-    top_level_key_line,
     top_level_span,
 };
 
 mod spacing;
 
 use spacing::{
-    blank_run_start,
     ends_with_blank_line,
     orphaned_separator,
     separator_run_start,
