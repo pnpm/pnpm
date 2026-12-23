@@ -56,6 +56,7 @@ use pnpm_cmd_shim::{
 };
 use pnpm_config::Config;
 use pnpm_deps_restorer::materialization_plan::probe_engine_name;
+use pnpm_env_installer::RecordedEntries;
 use pnpm_lockfile::{
     EnvLockfile,
     PackageKey,
@@ -123,10 +124,11 @@ impl InstalledEngine {
 /// `env_root` is where the engine's env lockfile (its resolved package
 /// closure) is written, under the pnpm home directory. `spec` is the
 /// user's bare specifier (a version, range, or dist-tag) and `version` the
-/// exact version it resolved to. `force_resync` and `frozen_lockfile` are
-/// the [`resolve_package_manager_integrities`] flags of the same name; only
-/// a caller whose `env_root` is the project itself passes the latter, since
-/// a global env lockfile is not what `--frozen-lockfile` freezes.
+/// exact version it resolved to. `recorded_entries` and `frozen_lockfile`
+/// are the [`resolve_package_manager_integrities`] arguments of the same
+/// name; only a caller whose `env_root` is the project itself passes the
+/// latter, since a global env lockfile is not what `--frozen-lockfile`
+/// freezes.
 ///
 /// [`resolve_package_manager_integrities`]: pnpm_env_installer::resolve_package_manager_integrities
 pub(crate) async fn install_engine_to_store<Reporter: self::Reporter + 'static>(
@@ -136,7 +138,7 @@ pub(crate) async fn install_engine_to_store<Reporter: self::Reporter + 'static>(
     spec: &str,
     version: &str,
     frozen_lockfile: bool,
-    force_resync: bool,
+    recorded_entries: RecordedEntries,
 ) -> miette::Result<InstalledEngine> {
     let packages = registry_engine_packages(pm, version)?;
     let config = package_manager_engine_config(config)?.leak();
@@ -157,7 +159,7 @@ pub(crate) async fn install_engine_to_store<Reporter: self::Reporter + 'static>(
             spec,
             version,
             frozen_lockfile,
-            force_resync,
+            recorded_entries,
         )
         .await?
     };
