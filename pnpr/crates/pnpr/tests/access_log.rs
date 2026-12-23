@@ -40,7 +40,7 @@ const ACCESS_FIELDS: [&str; 9] = [
 ];
 
 #[derive(Debug, Default, Clone)]
-struct CapturedOutput(Arc<Mutex<Vec<u8>>>);
+pub(crate) struct CapturedOutput(Arc<Mutex<Vec<u8>>>);
 
 impl io::Write for CapturedOutput {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
@@ -57,9 +57,13 @@ impl io::Write for CapturedOutput {
 }
 
 impl CapturedOutput {
-    fn access_record(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         let bytes = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let text = String::from_utf8(bytes.clone()).unwrap();
+        String::from_utf8(bytes.clone()).unwrap()
+    }
+
+    fn access_record(&self) -> String {
+        let text = self.text();
         let records: Vec<&str> = text
             .lines()
             .filter(|line| line.contains("pnpr::access"))

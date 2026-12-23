@@ -21,13 +21,16 @@ use pnpr_storage::database::{
     StoredGrant,
     StoredGrants,
 };
-use std::sync::{
-    Arc,
-    PoisonError,
-    RwLock,
-    atomic::{
-        AtomicU64,
-        Ordering,
+use std::{
+    collections::BTreeSet,
+    sync::{
+        Arc,
+        PoisonError,
+        RwLock,
+        atomic::{
+            AtomicU64,
+            Ordering,
+        },
     },
 };
 
@@ -157,6 +160,27 @@ pub(super) fn apply(state: &AppState, grants: &Grants, routing: &RoutingConfig) 
     }
 }
 
+/// Report each stored subject a write of its grant would refuse. It matches
+/// no caller, and the other subjects of the grant still apply.
+fn warn_of_invalid_subjects(grants: &Grants) {
+    for StoredGrant { content, .. } in &grants.grants {
+        let subjects: BTreeSet<&str> = content.subjects
+            .iter()
+            .map(|(subject, _)| subject.as_str())
+            .collect();
+        for subject in subjects {
+            if let Err(reason) = pnpr_config::validate_access_token(subject) {
+                tracing::warn!(
+                    grant = %content.name,
+                    %subject,
+                    %reason,
+                    "a stored grant names an invalid subject, which gives nobody access; replace or remove it",
+                );
+            }
+        }
+    }
+}
+
 /// Read the grants when their stored generation moved, and cover the served
 /// registries with them. Reports whether this replica now holds the stored
 /// grants. It does not while another graph is stored than the one it serves.
@@ -218,7 +242,9 @@ async fn read_changed(state: &AppState, generation: Option<u64>) -> Option<Optio
     if managed.graph.is_some() && graph_generation != generation {
         return None;
     }
-    Some(Some(Grants { generation: Some(read), grants }))
+    let grants = Grants { generation: Some(read), grants };
+    warn_of_invalid_subjects(&grants);
+    Some(Some(grants))
 }
 
 /// Follow the stored registry graph now, so a grant may name a registry

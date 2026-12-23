@@ -158,6 +158,12 @@ async fn import(config: &Config, file: &Path, mode: ImportMode) -> Result<bool, 
     let generation = stored.as_ref().map(|stored| stored.generation);
     let stored = stored.map(|stored| stored.grants).unwrap_or_default();
     let next = declared_grants(declared, &stored);
+    for grant in &next {
+        validate_grant(&config.routing, &grant.content)
+            .map_err(|err| RegistryError::BadRequest {
+                reason: format!("grant {:?}: {}", grant.content.name, err.log_message()),
+            })?;
+    }
     let changes = describe(&stored, &next);
     if changes.is_empty() {
         println!("The stored grants already match the file.");
@@ -166,12 +172,6 @@ async fn import(config: &Config, file: &Path, mode: ImportMode) -> Result<bool, 
     if mode == ImportMode::Check {
         println!("Would change: {changes}");
         return Ok(true);
-    }
-    for grant in &next {
-        validate_grant(&config.routing, &grant.content)
-            .map_err(|err| RegistryError::BadRequest {
-                reason: format!("grant {:?}: {}", grant.content.name, err.log_message()),
-            })?;
     }
     if mode == ImportMode::DryRun {
         println!("Would change: {changes}");

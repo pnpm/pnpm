@@ -8,8 +8,6 @@ pub enum AccessToken {
     /// `$authenticated`: any caller carrying valid Bearer or Basic
     /// credentials.
     Authenticated,
-    /// `$anonymous`: only callers *without* valid credentials.
-    Anonymous,
     /// `$owners`: package owners / maintainers.
     Owners,
     /// An immutable account ID. Teams use the explicit `team:` form.
@@ -42,7 +40,6 @@ impl From<&str> for AccessToken {
         match token {
             "$all" => AccessToken::All,
             "$authenticated" => AccessToken::Authenticated,
-            "$anonymous" => AccessToken::Anonymous,
             "$owners" => AccessToken::Owners,
             name => AccessToken::User(name.to_string()),
         }
@@ -121,17 +118,7 @@ impl AccessList {
     /// Whether the access list admits every caller regardless of identity.
     #[must_use]
     pub fn admits_every_identity(&self) -> bool {
-        let mut has_anon = false;
-        let mut has_auth = false;
-        for token in &self.0 {
-            match token {
-                AccessToken::All => return true,
-                AccessToken::Anonymous => has_anon = true,
-                AccessToken::Authenticated => has_auth = true,
-                _ => {}
-            }
-        }
-        has_anon && has_auth
+        self.0.contains(&AccessToken::All)
     }
 }
 
@@ -220,7 +207,6 @@ impl Identity {
         match (token, self) {
             (AccessToken::All, _) => true,
             (AccessToken::Authenticated, Identity::User { .. }) => true,
-            (AccessToken::Anonymous, Identity::Anonymous) => true,
             (AccessToken::Owners, Identity::User { .. }) => is_owner,
             (AccessToken::User(id), Identity::User { id: user_id, .. }) => id == user_id,
             (AccessToken::Team(team), Identity::User { teams, .. }) => teams.contains(team),
@@ -235,7 +221,6 @@ impl std::fmt::Display for AccessToken {
         match self {
             AccessToken::All => formatter.write_str("$all"),
             AccessToken::Authenticated => formatter.write_str("$authenticated"),
-            AccessToken::Anonymous => formatter.write_str("$anonymous"),
             AccessToken::Owners => formatter.write_str("$owners"),
             AccessToken::User(name) => formatter.write_str(name),
             AccessToken::Team(id) => write!(formatter, "team:{id}"),

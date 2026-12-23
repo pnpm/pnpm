@@ -526,12 +526,16 @@ Subjects:
 
 | Subject | Admits |
 | --- | --- |
-| `$all` | Anyone, authenticated or not. |
+| `$all` | Anyone, authenticated or not. Use it only for packages you intend to make public. |
 | `$authenticated` | Any logged-in user. |
-| `$anonymous` | Callers with no credentials. |
 | `$owners` | The package's owners and the [`auth.admins`](#auth). The first publish of a new name makes the publisher its owner. An npm package's owners are its maintainers. Valid for `publish`, `annotate` and `delete`. |
 | `team:<id>` | The members of the [team](#teams) with that ID. The team must exist. |
 | `<account-id>` | Exactly that account ID. A bare subject is an account ID. |
+
+An unknown `$` subject is refused. If a stored grant already has one, pnpr logs a
+warning that names the grant, and the subject gives nobody access. The other
+subjects of the grant still apply. To fix the grant, replace or remove the
+subject.
 
 How grants are evaluated:
 
@@ -602,7 +606,7 @@ created by a version that gave it default grants keeps them. List the grants
 with [`pnpr grants export`](cli.md#grants) and check each one that names a
 hosted registry or `*`:
 
-- `$all` or `$anonymous` with `read` makes the packages public.
+- `$all` with `read` makes the packages public.
 - `$authenticated` admits every account on the instance.
 - `$owners` with `publish` lets any signed-in account publish a new name.
 

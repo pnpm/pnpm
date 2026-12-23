@@ -1,7 +1,7 @@
 //! Integration tests for the YAML-driven access rules: a registry's
 //! `packages:` map (`access` / `publish` values on pattern keys) compiles
 //! into that registry's runtime rules and gates requests, including the
-//! `$anonymous` rule and the explicit-entry 401/403 answers.
+//! `$all` and `$authenticated` rules and the explicit-entry 401/403 answers.
 //! Static-mode (no upstream) to keep the tests hermetic.
 
 use axum::{
@@ -123,18 +123,23 @@ async fn authenticated_access_token_from_yaml_gates_anonymous_reads() {
 }
 
 #[tokio::test]
-async fn anonymous_rule_admits_anonymous_and_forbids_authenticated() {
+async fn signing_in_never_loses_read_access() {
     let (_dir, config) = config_from_yaml(
-        "packages:\n  '@anon/*':\n    access: $anonymous\n  '**':\n    access: $all\n",
+        "packages:\n  '@secret/*':\n    access: $authenticated\n  '@closed/*':\n    access: []\n  \
+         '**':\n    access: $all\n",
     );
     let app = router(config);
-
-    // Anonymous read passes the access check (404 = allowed but absent).
-    assert_eq!(status_of(app.clone(), get("/npm/@anon/x")).await, StatusCode::NOT_FOUND);
-
-    // An authenticated caller is outside the `$anonymous` group → 403.
     let token = add_user_and_get_token(&app, "alice", "secret123").await;
-    assert_eq!(status_of(app, get_auth("/npm/@anon/x", &token)).await, StatusCode::FORBIDDEN);
+
+    // 404 = allowed but absent.
+    for (path, anonymous, signed_in) in [
+        ("/npm/lodash", StatusCode::NOT_FOUND, StatusCode::NOT_FOUND),
+        ("/npm/@secret/x", StatusCode::UNAUTHORIZED, StatusCode::NOT_FOUND),
+        ("/npm/@closed/x", StatusCode::UNAUTHORIZED, StatusCode::FORBIDDEN),
+    ] {
+        assert_eq!(status_of(app.clone(), get(path)).await, anonymous, "{path}");
+        assert_eq!(status_of(app.clone(), get_auth(path, &token)).await, signed_in, "{path}");
+    }
 }
 
 #[tokio::test]

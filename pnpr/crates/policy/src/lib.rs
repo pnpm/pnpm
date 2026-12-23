@@ -9,8 +9,8 @@
 //!
 //! Each permission is a list of tokens; a request is allowed when the
 //! caller's identity satisfies any token in the list. Tokens are the
-//! built-in pseudo-groups (`$all`, `$authenticated`, `$anonymous`,
-//! `$owners`), a bare account ID, or a `team:<id>` reference to a team of the
+//! built-in pseudo-groups (`$all`, `$authenticated`, `$owners`),
+//! a bare account ID, or a `team:<id>` reference to a team of the
 //! instance. The caller's [`Identity`] lists its teams, so evaluation needs
 //! only the identity.
 
@@ -92,10 +92,11 @@ impl Permission<'_> {
         self.table.permits(&self.package, self.action, identity, is_owner)
     }
 
-    /// Whether every caller, signed in or not, has the permission.
+    /// Whether every caller, signed in or not, has the permission. `$all` is
+    /// the only token a caller without credentials satisfies.
     #[must_use]
     pub fn admits_every_identity(&self) -> bool {
-        self.allows(&Identity::Anonymous) && self.allows(&Identity::account("", ""))
+        self.allows(&Identity::Anonymous)
     }
 
     /// Whether the package's owners have the permission.

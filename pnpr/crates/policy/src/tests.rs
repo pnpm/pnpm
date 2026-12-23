@@ -46,7 +46,6 @@ fn user(name: &str) -> Identity {
 fn token_parsing_maps_builtins_and_usernames() {
     assert_eq!(AccessToken::from("$all"), AccessToken::All);
     assert_eq!(AccessToken::from("$authenticated"), AccessToken::Authenticated);
-    assert_eq!(AccessToken::from("$anonymous"), AccessToken::Anonymous);
     assert_eq!(AccessToken::from("$owners"), AccessToken::Owners);
     assert_eq!(AccessToken::from("admin"), AccessToken::User("admin".to_string()));
     // Only the `$`-sigiled spellings are built-ins. The alias spellings
@@ -84,9 +83,9 @@ fn authenticated_admits_only_logged_in() {
 }
 
 #[test]
-fn anonymous_admits_only_logged_out() {
+fn an_unknown_builtin_admits_nobody() {
     let list = list("$anonymous");
-    assert!(list.allows(&Identity::Anonymous));
+    assert!(!list.allows(&Identity::Anonymous));
     assert!(!list.allows(&user("alice")));
 }
 
@@ -286,11 +285,8 @@ fn admits_every_identity_requires_universal_access() {
     let all = AccessList::from_tokens(["$all"]);
     assert!(all.admits_every_identity());
 
-    let both = AccessList::from_tokens(["$anonymous", "$authenticated"]);
-    assert!(both.admits_every_identity());
-
-    let anon_only = AccessList::from_tokens(["$anonymous"]);
-    assert!(!anon_only.admits_every_identity());
+    let mixed = AccessList::from_tokens(["$authenticated", "$all"]);
+    assert!(mixed.admits_every_identity());
 
     let auth_only = AccessList::from_tokens(["$authenticated"]);
     assert!(!auth_only.admits_every_identity());

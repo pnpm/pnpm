@@ -235,12 +235,10 @@ pub(super) fn grants_name_team(connection: &dyn Connection, id: &str) -> Result<
 fn is_public(subjects: &[(String, String)]) -> bool {
     subjects
         .iter()
-        .any(|(subject, action)| {
-            action == "read" && matches!(subject.as_str(), "$all" | "$anonymous")
-        })
+        .any(|(subject, action)| action == "read" && subject == "$all")
 }
 
-const PUBLIC_READ: &str = "action = 'read' AND subject IN ('$all', '$anonymous')";
+const PUBLIC_READ: &str = "action = 'read' AND subject = '$all'";
 
 /// Whether the grant `id` lets a caller read without signing in.
 fn gives_public_read(connection: &dyn Connection, id: &str) -> Result<bool> {
