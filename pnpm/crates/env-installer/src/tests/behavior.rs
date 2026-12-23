@@ -4,6 +4,7 @@ use super::{
     options,
 };
 use crate::{
+    RecordedEntries,
     is_package_manager_resolved,
     pnpm_engine_packages,
     prune_env_lockfile,
@@ -21,11 +22,11 @@ use pnpm_lockfile::{
 };
 use tempfile::TempDir;
 
-/// `force_resync` discards recorded entries that look up to date, so
-/// invalid resolutions written by an earlier pnpm are healed instead of
-/// surviving the fast path.
+/// [`RecordedEntries::Resync`] discards recorded entries that look up to
+/// date, so invalid resolutions written by an earlier pnpm are healed
+/// instead of surviving the fast path.
 #[tokio::test]
-async fn force_resync_overwrites_recorded_package_manager_entries() {
+async fn resync_overwrites_recorded_package_manager_entries() {
     let harness = harness();
     let root = TempDir::new().unwrap();
     let fixtures = || {
@@ -43,7 +44,7 @@ async fn force_resync_overwrites_recorded_package_manager_entries() {
         "12.0.0",
         &fixtures().with_non_derivable_tarball_urls(),
         &options(&harness, root.path(), false),
-        false,
+        RecordedEntries::Reuse,
     )
     .await
     .unwrap();
@@ -58,7 +59,7 @@ async fn force_resync_overwrites_recorded_package_manager_entries() {
         "12.0.0",
         &fixtures(),
         &options(&harness, root.path(), false),
-        true,
+        RecordedEntries::Resync,
     )
     .await
     .unwrap();
