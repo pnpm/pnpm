@@ -4,7 +4,10 @@ pub(crate) use client_ip::{
     ClientIp,
     resolve_client_ip,
 };
-pub(crate) use grant_directory::validate_for as validate_grant;
+pub(crate) use grant_directory::{
+    validate_for as validate_grant,
+    validate_subjects as validate_grant_subjects,
+};
 pub use lifecycle::{
     prepare_storage,
     serve,
