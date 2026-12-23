@@ -72,8 +72,7 @@ pub(super) fn named_approval<Reporter: self::Reporter>(
 }
 
 /// Deny every capability in `selection` to the denied packages that have no
-/// request in `recorded`. A build deferred by `--ignore-scripts` is found
-/// without a recorded request, so it must not narrow what the denial covers.
+/// request in `recorded`.
 pub(super) fn widen_unrecorded_denials(
     decisions: &mut Decisions,
     recorded: &BTreeMap<String, Capabilities>,
