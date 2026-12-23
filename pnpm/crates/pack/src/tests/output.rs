@@ -7,7 +7,10 @@ use super::{
     tarball_entry_names,
     touch,
 };
-use crate::pack_output_path;
+use crate::{
+    output::OutputName,
+    pack_output_path,
+};
 use pnpm_reporter::SilentReporter;
 use tempfile::tempdir;
 
@@ -56,6 +59,112 @@ fn pack_output_uses_the_filesystem_case_rules() {
             !same_entry,
         );
     }
+}
+
+#[test]
+fn output_name_matches_across_case_and_normalization() {
+    let matches = |left: &str, right: &str| OutputName::new(left.as_ref()).matches(right.as_ref());
+    assert!(matches("café.tgz", "cafe\u{301}.tgz"));
+    assert!(matches("CAFÉ.tgz", "cafe\u{301}.tgz"));
+    assert!(!matches("café.tgz", "cafe.tgz"));
+    assert!(matches("ΣΑΣ.tgz", "σασ.tgz"));
+}
+
+#[test]
+fn repacking_excludes_hard_links_to_the_output_under_another_case() {
+    let (dir, mut opts) = fixture(&json!({
+        "name": "pkg", "version": "1.2.3", "files": ["archive.tgz", "ARCHIVE.tgz"]
+    }));
+    touch(dir.path(), "archive.tgz", "existing archive");
+    match std::fs::hard_link(dir.path().join("archive.tgz"), dir.path().join("ARCHIVE.tgz")) {
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        linked => linked.unwrap(),
+    }
+    opts.output.out = Some("archive.tgz".to_owned());
+    for dry_run in [true, false] {
+        opts.output.dry_run = dry_run;
+        let packed = api::<SilentReporter, Host>(&opts).unwrap();
+        dbg!(dry_run, &packed.contents);
+        assert!(
+            !packed.contents
+                .iter()
+                .any(|name| name.eq_ignore_ascii_case("archive.tgz")),
+        );
+    }
+}
+
+#[test]
+fn pack_output_uses_the_filesystem_normalization_rules() {
+    let composed = "café.tgz";
+    let decomposed = "cafe\u{301}.tgz";
+    for out in [decomposed, "CAFÉ.tgz"] {
+        let (dir, mut opts) = fixture(&json!({
+            "name": "pkg", "version": "1.2.3", "files": [composed, decomposed]
+        }));
+        touch(dir.path(), composed, "existing archive");
+        touch(dir.path(), decomposed, "sibling archive");
+        let (entries, kept) = output_siblings(dir.path(), &[composed, decomposed], out);
+        opts.output.out = Some(out.to_owned());
+        for dry_run in [true, false] {
+            opts.output.dry_run = dry_run;
+            let packed = api::<SilentReporter, Host>(&opts).unwrap();
+            dbg!(out, dry_run, &kept, &packed.contents);
+            let packed_entries: Vec<_> = entries
+                .iter()
+                .filter(|name| packed.contents.contains(&(**name).to_owned()))
+                .collect();
+            assert_eq!(packed_entries, kept.iter().collect::<Vec<_>>());
+        }
+    }
+}
+
+/// The names that are their own directory entry, and those a pack to `out`
+/// keeps: every entry except the one that is the output file.
+fn output_siblings<'name>(
+    dir: &std::path::Path,
+    names: &[&'name str],
+    out: &str,
+) -> (Vec<&'name str>, Vec<&'name str>) {
+    let dir_entries: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(Result::unwrap)
+        .map(|entry| entry.file_name())
+        .collect();
+    let entries: Vec<_> = names
+        .iter()
+        .copied()
+        .filter(|name| {
+            dir_entries
+                .iter()
+                .any(|entry| entry == *name)
+        })
+        .collect();
+    let kept = entries
+        .iter()
+        .copied()
+        .filter(|name| !same_file::is_same_file(dir.join(name), dir.join(out)).unwrap_or(false))
+        .collect();
+    (entries, kept)
+}
+
+#[cfg(unix)]
+#[test]
+fn output_aliases_are_found_without_reading_the_archive() {
+    use crate::output::output_aliases;
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempdir().unwrap();
+    let dest = dir.path().join("archive.tgz");
+    let sibling = dir.path().join("sibling.tgz");
+    let alias = dir.path().join("alias.tgz");
+    let second_alias = dir.path().join("second-alias.tgz");
+    std::fs::write(&dest, "existing archive").unwrap();
+    std::fs::write(&sibling, "sibling archive").unwrap();
+    std::fs::hard_link(&dest, &alias).unwrap();
+    std::fs::hard_link(&dest, &second_alias).unwrap();
+    std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let found = output_aliases(vec![alias.clone(), sibling, second_alias.clone()], &dest);
+    std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(found.unwrap(), vec![alias, second_alias]);
 }
 
 #[cfg(unix)]
