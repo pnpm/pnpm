@@ -763,8 +763,8 @@ under a scope that an npm hosted registry serves:
 
 Reads resolve `@{scope}` to a hosted registry the same way a package read in
 that scope would, then check that the caller may read something in that
-registry. Unlike
-the stage endpoints, a denial here is **masked as `404`**. Team and member
+registry. The `auth.admins` and `auth.registryAdmins` pass without a grant.
+Unlike the stage endpoints, a denial here is **masked as `404`**. Team and member
 names must not become an existence probe for a private registry. An
 administrator of an instance without teams gets an empty array.
 
@@ -896,6 +896,8 @@ and `routes.public` keys, as JSON. A `{name}` is a key of
   change that leaves the document as it was stores no new version.
 - A hosted registry a change adds serves nobody until a
   [grant](configuration.md#granting-access-to-a-hosted-registry) covers it.
+- If pnpr stores a change but cannot read the grants to serve it, it answers
+  `503`, and the replica retries on a later request.
 - With `?dryRun=true`, a change is checked and its `changes` returned, but
   nothing is stored.
 - Every change accepts `If-Match` as the [grant endpoints](#grant-endpoints)

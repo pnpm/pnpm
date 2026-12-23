@@ -133,8 +133,10 @@ pub(super) async fn publish_with_grants(
     routing: RoutingConfig,
     generation: Option<u64>,
 ) -> Option<Arc<RoutingSnapshot>> {
-    crate::server::grant_directory::reload_grants(state).await
-        .then(|| publish_routing(state, routing, generation))
+    crate::server::grant_directory::reload_grants_with(state, || {
+        publish_routing(state, routing, generation)
+    })
+    .await
 }
 
 /// Serve `routing`, built from the stored generation `generation`, from now
@@ -189,3 +191,6 @@ fn load_routing(
     let document = stored_document(stored)?;
     loaded_routing(&state.inner.config, &document, Credentials::Resolve, FileReferences::Warn)
 }
+
+#[cfg(test)]
+mod tests;

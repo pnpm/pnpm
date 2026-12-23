@@ -173,16 +173,24 @@ async fn reload_stale_graph(state: &AppState, patience: Patience) {
 /// Reload the managed state and schedule the next reload.
 async fn reload_managed_state(state: AppState, _reload: OwnedMutexGuard<()>) {
     let managed = &state.inner.identity.managed;
-    let records_read = reload_records(&state).await;
-    // After the graph, so the grants cover the registries it now serves.
-    let grants_read = reload_grants(&state).await;
-    managed.schedule(if records_read && grants_read { STATE_TTL } else { STATE_RETRY });
+    let records = reload_records(&state).await;
+    // Only while this replica serves the stored graph: a grant on a key the
+    // stored graph binds to another registry must not open the served one.
+    let grants_read = records.registries_read && reload_grants(&state).await;
+    managed.schedule(if records.others_read && grants_read { STATE_TTL } else { STATE_RETRY });
     managed.completed_reloads.fetch_add(1, Ordering::Release);
 }
 
+/// Which records [`reload_records`] read.
+struct RecordsRead {
+    /// This replica serves the stored registry graph.
+    registries_read: bool,
+    others_read: bool,
+}
+
 /// Reload the registry graph alongside the SCIM directory, the teams, and
-/// the browser sessions. Reports whether every one of them was read.
-async fn reload_records(state: &AppState) -> bool {
+/// the browser sessions.
+async fn reload_records(state: &AppState) -> RecordsRead {
     let managed = &state.inner.identity.managed;
     // The sessions are read after the directory is. A directory change ends
     // sessions here on its own, and sessions read before the change would
@@ -204,7 +212,7 @@ async fn reload_records(state: &AppState) -> bool {
     let teams = reload_teams(state);
     let (registries_read, identities_read, teams_read) =
         tokio::join!(registries, identities, teams);
-    registries_read && identities_read && teams_read
+    RecordsRead { registries_read, others_read: identities_read && teams_read }
 }
 
 /// Bound refresh reads without cancelling writes whose commit outcome could be unknown.

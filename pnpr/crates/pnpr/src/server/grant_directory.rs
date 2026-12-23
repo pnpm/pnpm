@@ -161,27 +161,51 @@ pub(super) fn apply(state: &AppState, grants: &Grants, routing: &RoutingConfig) 
 /// registries with them. Reports whether this replica now holds the stored
 /// grants.
 pub(super) async fn reload_grants(state: &AppState) -> bool {
-    let directory = &state.inner.identity.managed.grants;
-    let known = directory.snapshot().generation;
-    match read_with_deadline(state.inner.storage.read_grants(known)).await {
-        Ok(Some(StoredGrants { generation, grants })) => {
-            let grants = Grants { generation: Some(generation), grants };
-            let _transition = directory.begin_transition();
-            // The served registries, not the ones this request pinned: a
-            // reload under a request must reach what later requests read.
-            apply(state, &grants, &state.inner.current_routing());
-            directory.publish(grants);
-            if let Some(resolver) = state.inner.resolver_shared.get() {
-                resolver.forget_results();
-            }
-            true
-        }
-        Ok(None) => true,
-        Err(err) => {
-            tracing::error!(error = %err, "could not read the grants; serving the last ones read");
-            false
+    let Ok(changed) = read_changed(state).await else { return false };
+    if let Some(grants) = changed {
+        let directory = &state.inner.identity.managed.grants;
+        let _transition = directory.begin_transition();
+        // The served registries, not the ones this request pinned: a
+        // reload under a request must reach what later requests read.
+        apply(state, &grants, &state.inner.current_routing());
+        directory.publish(grants);
+        if let Some(resolver) = state.inner.resolver_shared.get() {
+            resolver.forget_results();
         }
     }
+    true
+}
+
+/// [`reload_grants`] for a replica about to serve another graph with
+/// `publish`: the grants cover only that graph. The served graph may bind one
+/// of its keys to another registry, which the new grants were not given on.
+/// `None` when the grants cannot be read, and nothing is published.
+pub(super) async fn reload_grants_with<Published>(
+    state: &AppState,
+    publish: impl FnOnce() -> Published,
+) -> Option<Published> {
+    let changed = read_changed(state).await.ok()?;
+    let directory = &state.inner.identity.managed.grants;
+    let _transition = directory.begin_transition();
+    if let Some(grants) = changed {
+        directory.publish(grants);
+    }
+    Some(publish())
+}
+
+/// The stored grants, or `None` when this replica holds them already.
+async fn read_changed(state: &AppState) -> Result<Option<Grants>, RegistryError> {
+    let known = state.inner.identity.managed.grants.snapshot().generation;
+    read_with_deadline(state.inner.storage.read_grants(known)).await
+        .map(|stored| {
+            stored.map(|StoredGrants { generation, grants }| Grants {
+                generation: Some(generation),
+                grants,
+            })
+        })
+        .inspect_err(|err| {
+            tracing::error!(error = %err, "could not read the grants; serving the last ones read");
+        })
 }
 
 /// Follow the stored registry graph now, so a grant may name a registry

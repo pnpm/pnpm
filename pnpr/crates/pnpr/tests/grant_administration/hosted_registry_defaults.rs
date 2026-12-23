@@ -149,7 +149,7 @@ async fn assert_opens_only_by_grant(app: &axum::Router, config: &Config, hosted:
 async fn the_hosted_registry_of_the_first_startup_opens_only_by_grant() {
     let dir = TempDir::new().unwrap();
     let yaml = format!(
-        "storage: {}\nauth:\n  admins: [root]\n  registryAdmins: [root]\n",
+        "storage: {}\nauth:\n  admins: [alice]\n  registryAdmins: [root]\n",
         dir.path().join("storage").display(),
     );
     std::fs::write(config_path(dir.path()), yaml).unwrap();
@@ -158,6 +158,7 @@ async fn the_hosted_registry_of_the_first_startup_opens_only_by_grant() {
     let root = login(&app, "root").await;
     assert_eq!(grant_names(&app, &root).await, ["npmjs"]);
 
+    let alice = login(&app, "alice").await;
     let teams = "/npm/~local/-/org/acme/team";
     let bob = login(&app, "bob").await;
     let create = Some(json!({ "name": "readers" }));
@@ -166,7 +167,7 @@ async fn the_hosted_registry_of_the_first_startup_opens_only_by_grant() {
     assert_eq!(status, StatusCode::CREATED);
     let add = Some(json!({ "user": "carol" }));
     let (status, _) =
-        send(&app, "PUT", "/npm/~local/-/team/acme/readers/user", Some(&root), add).await;
+        send(&app, "PUT", "/npm/~local/-/team/acme/readers/user", Some(&alice), add).await;
     assert_eq!(status, StatusCode::CREATED);
     let team = team["id"].as_str().unwrap();
     let hosted = Hosted { key: "local", namespace: "local", team };
