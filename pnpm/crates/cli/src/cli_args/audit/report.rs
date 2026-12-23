@@ -190,13 +190,17 @@ pub(crate) struct AuditAdvisory {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AuditCvss {
-    pub(crate) score: Option<f64>,
+    pub(crate) score: f64,
     pub(crate) vector_string: Option<String>,
 }
 
 impl AuditCvss {
     /// `None` when the registry's rating does not have the expected shape.
     fn from_raw(value: serde_json::Value) -> Option<Self> {
+        // The derived deserializer also accepts a positional array.
+        if !value.is_object() {
+            return None;
+        }
         serde_json::from_value(value).ok()
     }
 }

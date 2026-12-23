@@ -343,6 +343,34 @@ snapshots:
                 "cvss": { "score": "high" },
             },
             {
+                "id": 4,
+                "title": "empty rating",
+                "severity": "high",
+                "vulnerable_versions": "<2.0.0",
+                "cvss": {},
+            },
+            {
+                "id": 5,
+                "title": "null score",
+                "severity": "high",
+                "vulnerable_versions": "<2.0.0",
+                "cvss": { "score": null, "vectorString": null },
+            },
+            {
+                "id": 6,
+                "title": "positional rating",
+                "severity": "high",
+                "vulnerable_versions": "<2.0.0",
+                "cvss": [9.8, null],
+            },
+            {
+                "id": 7,
+                "title": "zero score",
+                "severity": "low",
+                "vulnerable_versions": "<2.0.0",
+                "cvss": { "score": 0, "vectorString": null },
+            },
+            {
                 "id": 3,
                 "title": "unrated",
                 "severity": "low",
@@ -368,6 +396,16 @@ snapshots:
     assert_eq!(json["advisories"]["2"]["title"], "malformed rating");
     assert!(json["advisories"]["2"].get("cvss").is_none());
     assert!(json["advisories"]["3"].get("cvss").is_none());
+    assert_eq!(json["advisories"]["4"]["title"], "empty rating");
+    assert!(json["advisories"]["4"].get("cvss").is_none());
+    for id in ["5", "6"] {
+        assert!(json["advisories"][id]["title"].is_string());
+        assert!(json["advisories"][id].get("cvss").is_none());
+    }
+    assert_eq!(
+        json["advisories"]["7"]["cvss"],
+        serde_json::json!({ "score": 0.0, "vectorString": null }),
+    );
 }
 
 #[test]
