@@ -175,7 +175,8 @@ export function inspectionWorkflowSteps (entry) {
 }
 
 export function cleanCapabilitySteps (entry) {
-  const verifyRemoved = "const assert = require('node:assert/strict'); const fs = require('node:fs'); for (const directory of ['node_modules', 'packages/local/node_modules']) { const installed = fs.existsSync(directory) ? fs.readdirSync(directory).filter(name => name === '.pnpm' || !name.startsWith('.')) : []; assert.deepEqual(installed, [], directory + ' still has installed dependencies') } assert.equal(fs.existsSync('packages/local/package.json'), true, 'the linked workspace package was removed')"
+  // `clean` keeps the recovery state of recursive runs on every platform.
+  const verifyRemoved = "const assert = require('node:assert/strict'); const fs = require('node:fs'); for (const directory of ['node_modules', 'packages/local/node_modules']) { const remaining = fs.existsSync(directory) ? fs.readdirSync(directory).filter(name => name !== '.pnpm-task-run-state-v1') : []; assert.deepEqual(remaining, [], directory + ' has leftover entries') } assert.equal(fs.existsSync('packages/local/package.json'), true, 'the linked workspace package was removed')"
   return [
     { name: 'clean workspace dependencies', command: 'node', args: [entry, 'clean'], env: { npm_config_manage_package_manager_versions: 'false' } },
     { name: 'verify clean removed workspace dependencies', command: 'node', args: ['-e', verifyRemoved] },
