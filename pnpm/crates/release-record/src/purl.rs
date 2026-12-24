@@ -87,9 +87,14 @@ impl Purl {
     }
 
     /// The PURL of software that belongs to no package ecosystem, such as
-    /// `pkg:generic/openssl@3.0.0`.
+    /// `pkg:generic/openssl@3.0.0`. The segments of `name` before its last `/`
+    /// are the namespace.
     pub fn generic(name: &str, version: &str) -> Result<Self, PurlError> {
-        Purl::build("generic", None, name, version, &[])
+        let (namespace, name) = match name.rsplit_once('/') {
+            Some((namespace, name)) => (Some(namespace), name),
+            None => (None, name),
+        };
+        Purl::build("generic", namespace, name, version, &[])
     }
 
     /// The PURL of one distribution file of a Python release, named by the
@@ -226,7 +231,7 @@ impl Purl {
             return Err(PurlError::EmptyVersion);
         }
         let namespace = namespace
-            .map(|namespace| format!("{}/", encode(namespace)))
+            .map(|namespace| format!("{}/", encode_segments(namespace)))
             .unwrap_or_default();
         let (name, version) = (encode(name), encode(version));
         let mut pairs: Vec<String> = qualifiers
@@ -293,6 +298,14 @@ fn decode(text: &str) -> Option<String> {
             .ok()?
             .into_owned(),
     )
+}
+
+fn encode_segments(namespace: &str) -> String {
+    let segments: Vec<String> = namespace
+        .split('/')
+        .map(encode)
+        .collect();
+    segments.join("/")
 }
 
 fn encode(component: &str) -> String {

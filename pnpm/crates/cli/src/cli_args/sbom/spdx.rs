@@ -83,7 +83,7 @@ fn spdx_packages<'a>(
             sanitize_spdx_id(&component.name),
             sanitize_spdx_id(&component.version),
         );
-        spdx_id_map.insert(&component.bom_ref, spdx_id.clone());
+        spdx_id_map.insert(component.bom_ref.as_str(), spdx_id.clone());
         let license = licenses.license_value(index + 1, component.license.as_deref());
         spdx_packages.push(spdx_component_package(component, &license, &spdx_id));
     }

@@ -123,6 +123,7 @@ fn cyclonedx_identifies_a_github_release_tool_by_its_repository() {
     let project = project_with_tools(&[OPENFEATURE]);
     let sbom = run_sbom_json(project.path(), "cyclonedx", &[]);
 
+    dbg!(&sbom);
     let component = entry(&sbom["components"], "openfeature");
     assert_eq!(component["version"], "0.4.1");
     assert_eq!(component["purl"], "pkg:github/open-feature/cli@v0.4.1");
@@ -162,6 +163,7 @@ fn spdx_lists_every_platform_download_of_a_github_release_tool() {
     let sbom = run_sbom_json(project.path(), "spdx", &[]);
 
     let package = entry(&sbom["packages"], "openfeature");
+    dbg!(package);
     assert_eq!(
         package["externalRefs"][0]["referenceLocator"],
         "pkg:github/open-feature/cli@v0.4.1",
@@ -215,7 +217,7 @@ fn a_tool_downloaded_from_elsewhere_has_a_generic_purl() {
             alias: "k8s",
             reference: "aqua:kubernetes/kubernetes/kubectl@1.35.0",
             version: "1.35.0",
-            linux_url: "https://user:secret@dl.example.com/linux/kubectl",
+            linux_url: "https://user:secret@dl.example.com/linux/kubectl?token=secret#secret",
             macos_url: "https://dl.example.com/darwin/kubectl",
         },
         LockedTool {
@@ -236,19 +238,22 @@ fn a_tool_downloaded_from_elsewhere_has_a_generic_purl() {
     let sbom = run_sbom_json(project.path(), "cyclonedx", &[]);
 
     let purl = |name| &entry(&sbom["components"], name)["purl"];
-    assert_eq!(purl("k8s"), "pkg:generic/kubectl@1.35.0");
+    assert_eq!(purl("k8s"), "pkg:generic/kubernetes/kubernetes/kubectl@1.35.0");
     assert_eq!(purl("node"), "pkg:generic/node@24.6.0");
-    assert_eq!(purl("split"), "pkg:generic/split@1.0.0");
+    assert_eq!(purl("split"), "pkg:generic/acme/split@1.0.0");
     assert_eq!(
         entry(&sbom["components"], "k8s")["externalReferences"][0]["url"],
         "https://dl.example.com/linux/kubectl",
     );
+
+    let spdx = run_sbom_json(project.path(), "spdx", &[]);
+    let source_info = entry(&spdx["packages"], "k8s")["sourceInfo"].as_str().expect("sourceInfo");
+    eprintln!("SOURCE INFO:\n{source_info}\n");
+    assert!(!source_info.contains("secret"));
 }
 
-#[test]
-fn a_tool_locked_for_one_platform_has_one_download() {
+fn project_with_jq_for_linux(url: &str) -> TempDir {
     let project = TempDir::new().expect("create project");
-    let url = "https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-linux-amd64";
     write_lockfile(
         &project,
         "      jq:\n        specifier: aqua:jqlang/jq@1.8.2\n        version: aqua:jqlang/jq@1.8.2\n",
@@ -271,6 +276,13 @@ fn a_tool_locked_for_one_platform_has_one_download() {
         ),
         "  jq@aqua:jqlang/jq@1.8.2: {}\n",
     );
+    project
+}
+
+#[test]
+fn a_tool_locked_for_one_platform_has_one_download() {
+    let url = "https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-linux-amd64";
+    let project = project_with_jq_for_linux(url);
     let sbom = run_sbom_json(project.path(), "spdx", &[]);
 
     let package = entry(&sbom["packages"], "jq");
@@ -278,6 +290,20 @@ fn a_tool_locked_for_one_platform_has_one_download() {
     assert_eq!(package["checksums"][0]["checksumValue"], "00".repeat(32));
     assert_eq!(package.get("sourceInfo"), None);
     assert_eq!(package["externalRefs"][0]["referenceLocator"], "pkg:github/jqlang/jq@jq-1.8.2");
+}
+
+#[test]
+fn the_only_download_of_a_tool_is_listed_without_credentials() {
+    let project =
+        project_with_jq_for_linux("https://user:secret@dl.example.com/jq?token=secret#secret");
+
+    let spdx = run_sbom_json(project.path(), "spdx", &[]);
+    assert_eq!(entry(&spdx["packages"], "jq")["downloadLocation"], "https://dl.example.com/jq");
+    let cyclonedx = run_sbom_json(project.path(), "cyclonedx", &[]);
+    assert_eq!(
+        entry(&cyclonedx["components"], "jq")["externalReferences"][0]["url"],
+        "https://dl.example.com/jq",
+    );
 }
 
 #[test]

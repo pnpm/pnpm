@@ -1,4 +1,5 @@
 use super::{
+    BomRef,
     SbomComponent,
     metadata::{
         extract_bugs_url,
@@ -28,7 +29,7 @@ use std::{
 #[derive(Default)]
 pub(super) struct ManifestReads {
     /// The `bom_ref` of each component that carries the metadata of a manifest.
-    described: HashSet<String>,
+    described: HashSet<BomRef>,
     /// Package directories already read, whether a manifest was found or not.
     read_dirs: HashSet<PathBuf>,
 }
@@ -36,7 +37,7 @@ pub(super) struct ManifestReads {
 impl ManifestReads {
     /// Records that the component `bom_ref` already carries a manifest's
     /// metadata, such as a linked workspace project's own.
-    pub(super) fn mark_described(&mut self, bom_ref: String) {
+    pub(super) fn mark_described(&mut self, bom_ref: BomRef) {
         self.described.insert(bom_ref);
     }
 

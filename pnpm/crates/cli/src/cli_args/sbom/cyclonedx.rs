@@ -147,7 +147,7 @@ fn cyclonedx_component(component: &SbomComponent) -> serde_json::Value {
         "name": name,
         "version": component.version,
         "purl": component.purl,
-        "bom-ref": component.bom_ref,
+        "bom-ref": component.bom_ref.as_str(),
     });
     if let Some(group) = group {
         comp["group"] = serde_json::Value::String(group.to_string());
@@ -212,13 +212,13 @@ fn cyclonedx_dependencies(result: &SbomResult, root_purl: &str) -> Vec<serde_jso
     let mut deps_map: HashMap<&str, Vec<&str>> = HashMap::new();
     deps_map.entry(root_purl).or_default();
     for component in &result.components {
-        deps_map.entry(&component.bom_ref).or_default();
+        deps_map.entry(component.bom_ref.as_str()).or_default();
     }
     for relationship in &result.relationships {
         deps_map
-            .entry(&relationship.from)
+            .entry(relationship.from.as_str())
             .or_default()
-            .push(&relationship.to);
+            .push(relationship.to.as_str());
     }
     let mut refs: Vec<&&str> = deps_map.keys().collect();
     refs.sort_unstable();

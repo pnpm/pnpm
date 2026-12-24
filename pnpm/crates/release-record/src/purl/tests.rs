@@ -48,6 +48,10 @@ fn builds_github_purls_with_a_lowercase_repository_and_an_encoded_tag() {
 #[test]
 fn builds_generic_purls() {
     assert_eq!(Purl::generic("openssl", "3.0.0").unwrap().as_str(), "pkg:generic/openssl@3.0.0");
+    assert_eq!(
+        Purl::generic("acme/tools/widget", "1.0.0").unwrap().as_str(),
+        "pkg:generic/acme/tools/widget@1.0.0",
+    );
 }
 
 #[test]

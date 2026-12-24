@@ -1,4 +1,5 @@
 use super::{
+    BomRef,
     DepType,
     SbomComponent,
     SbomRelationship,
@@ -112,11 +113,11 @@ impl<'a> TransitiveEdges<'a> {
 pub(super) struct WalkStores {
     /// Keyed by [`SbomComponent::bom_ref`], so the components come out in its
     /// order.
-    pub(super) components_map: BTreeMap<String, SbomComponent>,
+    pub(super) components_map: BTreeMap<BomRef, SbomComponent>,
     pub(super) relationships: Vec<SbomRelationship>,
     /// Keyed by install as well, see [`Install::id`].
     pub(super) visited: HashSet<(PackageKey, usize)>,
-    pub(super) parent_ref_by_importer: HashMap<String, String>,
+    pub(super) parent_ref_by_importer: HashMap<String, BomRef>,
     pub(super) queue: Vec<String>,
     pub(super) visited_importers: HashSet<String>,
     pub(super) manifests: ManifestReads,
@@ -124,12 +125,12 @@ pub(super) struct WalkStores {
 
 /// What the importer walk accumulates.
 struct ImporterWalk<'a> {
-    components_map: &'a mut BTreeMap<String, SbomComponent>,
+    components_map: &'a mut BTreeMap<BomRef, SbomComponent>,
     relationships: &'a mut Vec<SbomRelationship>,
     visited: &'a mut HashSet<(PackageKey, usize)>,
     /// The parent reference for each importer: the root for selected importers,
     /// its workspace component for importers reached only through links.
-    parent_ref_by_importer: &'a mut HashMap<String, String>,
+    parent_ref_by_importer: &'a mut HashMap<String, BomRef>,
     queue: &'a mut Vec<String>,
     manifests: &'a mut ManifestReads,
 }
@@ -156,7 +157,7 @@ pub(super) struct ImporterComponents<'a> {
     pub(super) lockfile_dir: &'a Path,
     pub(super) include: IncludeFilter,
     pub(super) exclude_peers: bool,
-    pub(super) root_purl: &'a str,
+    pub(super) root_ref: &'a BomRef,
     pub(super) ctx: &'a WalkContext<'a>,
 }
 
@@ -169,7 +170,7 @@ fn collect_importer_components(
     let parent_ref = walk.parent_ref_by_importer
         .get(importer_id)
         .cloned()
-        .unwrap_or_else(|| inputs.root_purl.to_owned());
+        .unwrap_or_else(|| inputs.root_ref.clone());
 
     let importer_peer_names = importer_peer_names(inputs, importer_id)?;
     let (dev_dep_names, prod_dep_names) = importer_dependency_names(importer);
@@ -238,7 +239,7 @@ fn collect_linked_workspace_component(
     importer_id: &str,
     name: &PkgName,
     spec: &pnpm_lockfile::ResolvedDependencySpec,
-    parent_ref: &str,
+    parent_ref: &BomRef,
     dev_only: bool,
     walk: &mut ImporterWalk<'_>,
 ) -> miette::Result<bool> {
@@ -269,7 +270,7 @@ fn collect_linked_workspace_component(
         .to_string();
     let component = workspace_component(&ws_manifest, ws_name, ws_version, dev_only);
     let ws_ref = component.bom_ref.clone();
-    walk.relationships.push(SbomRelationship { from: parent_ref.to_owned(), to: ws_ref.clone() });
+    walk.relationships.push(SbomRelationship { from: parent_ref.clone(), to: ws_ref.clone() });
     walk.record_workspace_component(component);
     walk.parent_ref_by_importer.entry(target_id.clone()).or_insert(ws_ref);
     walk.queue.push(target_id);
@@ -285,7 +286,7 @@ fn workspace_component(
 ) -> SbomComponent {
     let purl = build_purl(&name, &version);
     SbomComponent {
-        bom_ref: purl.clone(),
+        bom_ref: BomRef::from_purl(&purl),
         purl,
         name,
         version,
@@ -307,14 +308,14 @@ fn workspace_component(
 
 fn walk_snapshot(
     initial_key: &PkgNameVerPeer,
-    initial_parent_ref: String,
+    initial_parent_ref: BomRef,
     ctx: &WalkContext<'_>,
     install: Option<Install<'_>>,
     walk: &mut ImporterWalk<'_>,
 ) -> miette::Result<()> {
     let install_id = install.map(|install| install.id).unwrap_or_default();
     let layout = install.map(|install| install.layout);
-    let mut queue: Vec<(PkgNameVerPeer, String)> = vec![(initial_key.clone(), initial_parent_ref)];
+    let mut queue: Vec<(PkgNameVerPeer, BomRef)> = vec![(initial_key.clone(), initial_parent_ref)];
 
     while let Some((key, parent_ref)) = queue.pop() {
         let pkg_meta = ctx.packages.and_then(|pkgs| pkgs.get(&key.without_peer()));
@@ -357,9 +358,9 @@ fn snapshot_version(key: &PkgNameVerPeer, pkg_meta: Option<&PackageMetadata>) ->
 }
 
 fn enqueue_snapshot_children(
-    queue: &mut Vec<(PkgNameVerPeer, String)>,
+    queue: &mut Vec<(PkgNameVerPeer, BomRef)>,
     key: &PkgNameVerPeer,
-    parent_ref: &str,
+    parent_ref: &BomRef,
     ctx: &WalkContext<'_>,
 ) {
     let Some(snapshot) = ctx.snapshots.and_then(|snapshots| snapshots.get(key)) else {
@@ -368,7 +369,7 @@ fn enqueue_snapshot_children(
     queue.extend(
         ctx.transitive
             .children(key, snapshot)
-            .map(|child| (child, parent_ref.to_owned())),
+            .map(|child| (child, parent_ref.clone())),
     );
 }
 
@@ -403,14 +404,14 @@ fn snapshot_component(
     let named_registry = ctx.registries.resolve_named(key)?;
     let resolution = pkg_meta.map(|meta| sole_variant(&meta.resolution));
     let (bom_ref, purl) = if let Some(purl) = tool_purl(key, &version, resolution)? {
-        (key.without_peer().to_string(), purl)
+        (BomRef::from_tool_key(key), purl)
     } else {
         let purl = build_purl_with_encoded_registry(
             &name,
             &version,
             named_registry.map(|entry| entry.encoded_repository_url.as_str()),
         );
-        (purl.clone(), purl)
+        (BomRef::from_purl(&purl), purl)
     };
     Ok(SbomComponent {
         bom_ref,
@@ -440,7 +441,7 @@ pub(super) fn walk_importer_components(
     stores: &mut WalkStores,
 ) -> miette::Result<()> {
     for importer_id in &stores.queue {
-        stores.parent_ref_by_importer.insert(importer_id.clone(), inputs.root_purl.to_owned());
+        stores.parent_ref_by_importer.insert(importer_id.clone(), inputs.root_ref.clone());
     }
     let mut walk = ImporterWalk {
         components_map: &mut stores.components_map,

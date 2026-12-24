@@ -23,7 +23,10 @@ use metadata::{
     sanitize_path_segment,
 };
 use miette::WrapErr;
-use pnpm_lockfile::Lockfile;
+use pnpm_lockfile::{
+    Lockfile,
+    PkgNameVerPeer,
+};
 use pnpm_package_manager::{
     importer_root_dir,
     validate_importer_id,
@@ -140,6 +143,26 @@ impl SbomArgs {
     }
 }
 
+/// Identifies a component within the document: its purl for a project or an npm
+/// package. A tool has its lockfile key, since several tools can come from one
+/// GitHub release and so share a purl.
+#[derive(Debug, derive_more::Display, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+struct BomRef(String);
+
+impl BomRef {
+    fn from_purl(purl: &str) -> Self {
+        Self(purl.to_string())
+    }
+
+    fn from_tool_key(key: &PkgNameVerPeer) -> Self {
+        Self(key.without_peer().to_string())
+    }
+
+    fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DepType {
     DevOnly,
@@ -156,10 +179,7 @@ enum DepType {
 struct SbomComponent {
     name: String,
     version: String,
-    /// Identifies the component within the document: its purl for an npm
-    /// package. A tool has its lockfile key, since several tools can come from
-    /// one GitHub release and so share a purl.
-    bom_ref: String,
+    bom_ref: BomRef,
     purl: String,
     dep_type: DepType,
     integrity: Option<String>,
@@ -174,11 +194,9 @@ struct SbomComponent {
     bugs_url: Option<String>,
 }
 
-/// An edge between two components, each named by its
-/// [`SbomComponent::bom_ref`].
 struct SbomRelationship {
-    from: String,
-    to: String,
+    from: BomRef,
+    to: BomRef,
 }
 
 #[cfg_attr(

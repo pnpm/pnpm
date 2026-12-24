@@ -3,7 +3,7 @@
 
 use super::metadata::{
     integrity_string,
-    url_without_credentials,
+    sanitize_http_url,
 };
 use miette::{
     IntoDiagnostic,
@@ -58,25 +58,15 @@ pub(super) fn tool_purl(
         Purl::cargo(&key.name.to_string(), crate_version)
     } else if let Some(release) = resolution.and_then(github_release) {
         Purl::github(&release.repository, &release.tag)
+    } else if let Some((name, _)) = key.suffix.registry_tool() {
+        Purl::generic(name, version)
     } else {
-        Purl::generic(&generic_name(key), version)
+        Purl::generic(&key.name.to_string(), version)
     };
     let purl = purl
         .into_diagnostic()
         .wrap_err_with(|| format!(r#"Cannot describe tool "{key}""#))?;
     Ok(Some(purl.to_string()))
-}
-
-/// The tool's own name, which an `aqua:` tool's alias need not be.
-fn generic_name(key: &PkgNameVerPeer) -> String {
-    match key.suffix.registry_tool() {
-        Some((tool, _)) => tool
-            .rsplit('/')
-            .next()
-            .unwrap_or(tool)
-            .to_string(),
-        None => key.name.to_string(),
-    }
 }
 
 /// The GitHub release that every download of `resolution` is a file of.
@@ -123,7 +113,7 @@ fn platform_download(variant: &PlatformAssetResolution) -> Option<PlatformDownlo
         .map(platform_name)
         .collect();
     Some(PlatformDownload {
-        url: url_without_credentials(&binary.url)?.to_string(),
+        url: sanitize_http_url(&binary.url)?,
         integrity: integrity_string(&variant.resolution),
         platforms: platforms.join(", "),
     })
