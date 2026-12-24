@@ -22,11 +22,12 @@ use pnpm_lockfile::{
     Lockfile,
     PackageKey,
     PkgName,
+    RegistryContext,
     ResolvedDependencySpec,
 };
 use pnpm_matcher::Matcher;
 use pnpm_resolving_deps_resolver::{
-    UpdateTargets,
+    locked_child_admits,
     real_package_name_of,
 };
 use std::collections::{
@@ -46,12 +47,14 @@ enum Dependent {
 /// under, by peer-stripped key.
 pub(super) struct Dependents<'a> {
     lockfile: &'a Lockfile,
-    by_package: HashMap<PackageKey, HashSet<(String, Dependent)>>,
+    by_package: HashMap<PackageKey, HashSet<(PkgName, Dependent)>>,
+    locked_by_name: HashMap<&'a PkgName, HashSet<PackageKey>>,
 }
 
 impl<'a> Dependents<'a> {
     pub(super) fn new(lockfile: &'a Lockfile) -> Self {
-        let mut by_package: HashMap<PackageKey, HashSet<(String, Dependent)>> = HashMap::new();
+        let mut by_package: HashMap<PackageKey, HashSet<(PkgName, Dependent)>> = HashMap::new();
+        let mut locked_by_name: HashMap<&PkgName, HashSet<PackageKey>> = HashMap::new();
         for (alias, dependency) in project_dependencies(lockfile) {
             let Some(key) = dependency.version.resolved_key(alias) else { continue };
             let Some(specifier) = declared_specifier(lockfile, alias, dependency) else {
@@ -60,30 +63,34 @@ impl<'a> Dependents<'a> {
             by_package
                 .entry(key.without_peer())
                 .or_default()
-                .insert((alias.to_string(), Dependent::Project { specifier }));
+                .insert((alias.clone(), Dependent::Project { specifier }));
         }
         for (dependent, snapshot) in lockfile.snapshots.iter().flatten() {
+            locked_by_name
+                .entry(&dependent.name)
+                .or_default()
+                .insert(dependent.without_peer());
             let children = [&snapshot.dependencies, &snapshot.optional_dependencies];
             for (alias, reference) in children.into_iter().flatten().flatten() {
                 let Some(key) = reference.resolve(alias) else { continue };
                 by_package
                     .entry(key.without_peer())
                     .or_default()
-                    .insert((alias.to_string(), Dependent::Package(dependent.without_peer())));
+                    .insert((alias.clone(), Dependent::Package(dependent.without_peer())));
             }
         }
-        Self { lockfile, by_package }
+        Self { lockfile, by_package, locked_by_name }
     }
 
-    fn of(&self, package: &PackageKey) -> impl Iterator<Item = &(String, Dependent)> {
+    fn of(&self, package: &PackageKey) -> impl Iterator<Item = &(PkgName, Dependent)> {
         self.by_package
             .get(package)
             .into_iter()
             .flatten()
     }
 
-    /// The names of `packages` and of everything that leads to them.
-    fn names_leading_to(&self, packages: &[PackageKey]) -> HashSet<String> {
+    /// `packages` and everything that leads to them.
+    fn leading_to(&self, packages: &[PackageKey]) -> HashSet<PackageKey> {
         let mut seen: HashSet<&PackageKey> = packages.iter().collect();
         let mut pending: Vec<&PackageKey> = packages.iter().collect();
         while let Some(package) = pending.pop() {
@@ -95,14 +102,12 @@ impl<'a> Dependents<'a> {
                 }
             }
         }
-        seen.into_iter()
-            .map(|package| package.name.to_string())
-            .collect()
+        seen.into_iter().cloned().collect()
     }
 
     fn locked_request(&self, package: &PackageKey) -> Option<Request> {
         let installed = installed_package(package, self.lockfile.packages.as_ref()?)?;
-        Some(Request::Locked { name: installed.name, specifier: installed.specifier })
+        Some(Request::Locked { name: package.name.clone(), specifier: installed.specifier })
     }
 }
 
@@ -138,12 +143,12 @@ fn declared_specifier(
 /// The vulnerable versions of one package.
 #[derive(Clone, Copy)]
 pub(super) struct Vulnerable<'a> {
-    pub(super) name: &'a str,
+    pub(super) name: &'a PkgName,
     pub(super) ranges: &'a [(AdvisoryId, Range)],
 }
 
 impl Vulnerable<'_> {
-    fn covers(self, name: &str, version: &Version) -> bool {
+    fn covers(self, name: &PkgName, version: &Version) -> bool {
         name == self.name
             && self.ranges.iter().any(|(_, range)| satisfies_including_prerelease(version, range))
     }
@@ -152,11 +157,31 @@ impl Vulnerable<'_> {
 /// Walks from the locked versions of one vulnerable package towards the
 /// projects, past every dependent that no safe version can reach.
 pub(super) struct BlockingDependents<'a> {
-    pub(super) vulnerable: Vulnerable<'a>,
-    pub(super) dependents: &'a Dependents<'a>,
-    pub(super) picks: &'a mut RegistryPicks,
+    vulnerable: Vulnerable<'a>,
+    dependents: &'a Dependents<'a>,
+    picks: &'a mut RegistryPicks,
+    scope: &'a UpdateScope,
+    /// The locked packages that lead to the vulnerable versions.
+    leading: HashSet<PackageKey>,
+    /// Each dependent that admits no safe version, with the locked packages
+    /// it holds back.
+    blocked_by: HashMap<PackageKey, Vec<PackageKey>>,
+}
+
+/// What the configuration says about the packages an update may move.
+pub(super) struct UpdateScope {
     /// `updateConfig.ignoreDependencies`.
-    pub(super) ignored: Option<&'a Matcher>,
+    pub(super) ignored: Option<Matcher>,
+    pub(super) registries: RegistryContext,
+}
+
+/// What the update does with a dependency of a pick.
+enum Resolution {
+    /// Keeps a locked version that does not lead to a vulnerable one.
+    KeepsSafe,
+    /// Keeps a locked version that holds a vulnerable one back.
+    KeepsBlocked,
+    Repicks,
 }
 
 /// A declaration of the locked `package`.
@@ -167,61 +192,48 @@ struct Declaration {
     request: Request,
 }
 
-impl BlockingDependents<'_> {
-    /// Adds the vulnerable locked versions to `targets`, and the dependents
-    /// [`Self::find`] returns for them.
-    pub(super) async fn add_targets(self, targets: &mut UpdateTargets) {
-        let locked = self.vulnerable_locked_versions();
-        for (package, version) in &locked {
-            targets.insert_version(package.name.to_string(), version.clone());
+impl<'a> BlockingDependents<'a> {
+    pub(super) fn new(
+        vulnerable: Vulnerable<'a>,
+        dependents: &'a Dependents<'a>,
+        picks: &'a mut RegistryPicks,
+        scope: &'a UpdateScope,
+    ) -> Self {
+        Self {
+            vulnerable,
+            dependents,
+            picks,
+            scope,
+            leading: HashSet::new(),
+            blocked_by: HashMap::new(),
         }
-        for package in self.find(locked.into_keys().collect()).await {
-            if let Some(version) = package.suffix.registry_version() {
-                targets.insert_version(package.name.to_string(), version.clone());
-            }
-        }
-    }
-
-    fn vulnerable_locked_versions(&self) -> HashMap<PackageKey, Version> {
-        let lockfile = self.dependents.lockfile;
-        lockfile.snapshots
-            .iter()
-            .flatten()
-            .filter_map(|(key, _)| {
-                let version = package_semver(key, lockfile.packages.as_ref())?;
-                self.vulnerable
-                    .covers(&key.name.to_string(), &version)
-                    .then(|| (key.without_peer(), version))
-            })
-            .collect()
     }
 
     /// The locked packages to re-resolve along with the `locked` versions of
     /// the vulnerable package: each dependent whose newer in-range version
     /// admits a safe version, and the dependents between the two.
-    async fn find(mut self, locked: Vec<PackageKey>) -> HashSet<PackageKey> {
-        let leading = self.dependents.names_leading_to(&locked);
+    pub(super) async fn find(mut self, locked: Vec<PackageKey>) -> HashSet<PackageKey> {
+        self.leading = self.dependents.leading_to(&locked);
         let mut movable = Vec::new();
-        let mut blocked_by: HashMap<PackageKey, Vec<PackageKey>> = HashMap::new();
         let mut seen: HashSet<PackageKey> = locked.iter().cloned().collect();
         let mut level = locked;
         while !level.is_empty() {
             let mut next = Vec::new();
             for declaration in self.declarations(&level).await {
-                if self.admits_fix(&declaration, &leading).await {
+                if self.admits_fix(&declaration).await {
                     movable.push(declaration.package);
                     continue;
                 }
                 let Some(dependent) = declaration.dependent else { continue };
                 next.extend(seen.insert(dependent.clone()).then(|| dependent.clone()));
-                blocked_by
+                self.blocked_by
                     .entry(dependent)
                     .or_default()
                     .push(declaration.package);
             }
             level = next;
         }
-        with_blocked(movable, &blocked_by)
+        with_blocked(movable, &self.blocked_by)
             .into_iter()
             .filter(|package| !self.is_ignored(package))
             .collect()
@@ -253,7 +265,7 @@ impl BlockingDependents<'_> {
                     Dependent::Project { specifier } => (specifier.clone(), None),
                     Dependent::Package(dependent) => {
                         let manifest = self.picks.get(&self.dependents.locked_request(dependent)?)?;
-                        let specifier = *manifest.dependencies().get(alias.as_str())?;
+                        let specifier = *manifest.dependencies().get(alias)?;
                         (specifier.to_string(), Some(dependent.clone()))
                     }
                 };
@@ -268,60 +280,130 @@ impl BlockingDependents<'_> {
 
     /// Whether re-resolving the declaration leaves nothing vulnerable below
     /// it. A dependent only moves to a newer version.
-    async fn admits_fix(&mut self, declaration: &Declaration, leading: &HashSet<String>) -> bool {
+    async fn admits_fix(&mut self, declaration: &Declaration) -> bool {
         let Some(pick) = self.picks.get(&declaration.request) else { return false };
-        let is_dependent =
-            declaration.package.name.to_string() != self.vulnerable.name;
+        let is_dependent = declaration.package.name != *self.vulnerable.name;
         let moves_forward = declaration.package.suffix
             .registry_version()
             .is_some_and(|locked| pick.version > *locked);
         if is_dependent && (!moves_forward || self.is_ignored(&declaration.package)) {
             return false;
         }
-        self.reaches_no_vulnerable_pick(declaration.request.clone(), leading).await
+        self.reaches_no_vulnerable_pick(declaration.request.clone()).await
     }
 
-    /// Follows only the dependencies in `leading`, the names the lockfile
-    /// reaches the vulnerable package through.
-    async fn reaches_no_vulnerable_pick(
-        &mut self,
-        request: Request,
-        leading: &HashSet<String>,
-    ) -> bool {
+    async fn reaches_no_vulnerable_pick(&mut self, request: Request) -> bool {
         let mut seen = HashSet::from([request.clone()]);
         let mut level = vec![request];
         while !level.is_empty() {
             self.picks.load(level.iter().cloned()).await;
             let mut next = Vec::new();
             for request in &level {
-                let Some(pick) = self.picks.get(request) else { return false };
-                if self.vulnerable.covers(&pick.name, &pick.version) {
+                let Some(children) = self.picks
+                    .get(request)
+                    .and_then(|pick| self.repicked(pick))
+                else {
                     return false;
-                }
-                next.extend(requests_for(pick, leading).filter(|child| seen.insert(child.clone())));
+                };
+                next.extend(
+                    children
+                        .into_iter()
+                        .filter(|child| seen.insert(child.clone())),
+                );
             }
             level = next;
         }
         true
     }
 
+    /// The dependencies of `pick` the update resolves again. `None` when
+    /// `pick` is vulnerable or keeps a dependency that holds back a fix.
+    fn repicked(&self, pick: &Pick) -> Option<Vec<Request>> {
+        if self.vulnerable.covers(&pick.name, &pick.version) {
+            return None;
+        }
+        let mut requests = Vec::new();
+        for (alias, specifier) in pick.dependencies() {
+            match self.resolution_of(&alias, specifier) {
+                Resolution::KeepsSafe => {}
+                Resolution::KeepsBlocked => return None,
+                Resolution::Repicks => {
+                    requests.push(Request::Declared { alias, specifier: specifier.to_string() });
+                }
+            }
+        }
+        Some(requests)
+    }
+
+    /// The update prefers a locked version the specifier admits, unless the
+    /// version is one it re-resolves.
+    fn resolution_of(&self, alias: &PkgName, specifier: &str) -> Resolution {
+        let admitted: Vec<&PackageKey> =
+            real_package_name_of(Some(&alias.to_string()), Some(specifier))
+                .map(|name| name.parse::<PkgName>())
+                .and_then(Result::ok)
+                .and_then(|name| self.dependents.locked_by_name.get(&name))
+                .into_iter()
+                .flatten()
+                .filter(|key| {
+                    locked_child_admits(alias, key, specifier, &self.scope.registries)
+                        .unwrap_or(false)
+                })
+                .collect();
+        if admitted
+            .iter()
+            .any(|key| self.blocked_by.contains_key(*key) && self.is_ignored(key))
+        {
+            return Resolution::KeepsBlocked;
+        }
+        if admitted.is_empty()
+            || admitted
+                .iter()
+                .any(|key| self.leading.contains(*key))
+        {
+            return Resolution::Repicks;
+        }
+        Resolution::KeepsSafe
+    }
+
+    /// Whether a pattern matches the package name or an alias a project
+    /// declares the package under.
     fn is_ignored(&self, package: &PackageKey) -> bool {
-        self.ignored.is_some_and(|ignored| ignored.matches(&package.name.to_string()))
+        let Some(ignored) = &self.scope.ignored else { return false };
+        ignored.matches(&package.name.to_string())
+            || self.dependents
+                .of(package)
+                .any(|(alias, dependent)| {
+                    matches!(dependent, Dependent::Project { .. })
+                        && ignored.matches(&alias.to_string())
+                })
     }
 }
 
-/// The dependencies of `pick` on the packages named in `names`.
-fn requests_for(pick: &Pick, names: &HashSet<String>) -> impl Iterator<Item = Request> {
-    pick.dependencies()
-        .into_iter()
-        .filter(|(alias, specifier)| {
-            real_package_name_of(Some(alias), Some(specifier))
-                .is_some_and(|name| names.contains(name.as_ref()))
-        })
-        .map(|(alias, specifier)| Request::Declared {
-            alias: alias.to_string(),
-            specifier: specifier.to_string(),
-        })
+/// The locked versions `vulnerabilities` covers, by package name and
+/// peer-stripped key.
+pub(super) fn vulnerable_locked_versions<'a>(
+    lockfile: &'a Lockfile,
+    vulnerabilities: &HashMap<String, Vec<(AdvisoryId, Range)>>,
+) -> HashMap<&'a PkgName, HashMap<PackageKey, Version>> {
+    let mut locked: HashMap<&PkgName, HashMap<PackageKey, Version>> = HashMap::new();
+    for key in lockfile.snapshots
+        .iter()
+        .flatten()
+        .map(|(key, _)| key)
+    {
+        let Some(ranges) = vulnerabilities.get(&key.name.to_string()) else { continue };
+        let vulnerable = Vulnerable { name: &key.name, ranges };
+        if let Some(version) = package_semver(key, lockfile.packages.as_ref())
+            && vulnerable.covers(&key.name, &version)
+        {
+            locked
+                .entry(&key.name)
+                .or_default()
+                .insert(key.without_peer(), version);
+        }
+    }
+    locked
 }
 
 /// `packages` and what each of them was found to block, all the way down to

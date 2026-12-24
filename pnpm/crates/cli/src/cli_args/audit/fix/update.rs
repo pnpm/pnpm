@@ -34,14 +34,19 @@ use crate::{
 use blocking_dependents::{
     BlockingDependents,
     Dependents,
+    UpdateScope,
     Vulnerable,
+    vulnerable_locked_versions,
 };
 use miette::WrapErr;
 use node_semver::{
     Range,
     Version,
 };
-use pnpm_lockfile::Lockfile;
+use pnpm_lockfile::{
+    Lockfile,
+    PackageKey,
+};
 use pnpm_package_manager::{
     ResolutionObserver,
     Update,
@@ -472,20 +477,39 @@ async fn update_targets(
     let Some(lockfile) = state.lockfile.get().wrap_err("load the lockfile")? else {
         return Ok(targets);
     };
-    let ignored = ignored_dependencies_matcher(state.config);
+    let locked_by_name = vulnerable_locked_versions(lockfile, vulnerabilities);
+    let scope = UpdateScope {
+        ignored: ignored_dependencies_matcher(state.config),
+        registries: state.config.registry_context(),
+    };
     let dependents = Dependents::new(lockfile);
-    let mut picks = RegistryPicks::new(state, lockfile, observer)?;
-    for (name, ranges) in vulnerabilities {
-        BlockingDependents {
-            vulnerable: Vulnerable { name, ranges },
-            dependents: &dependents,
-            picks: &mut picks,
-            ignored: ignored.as_ref(),
-        }
-        .add_targets(&mut targets)
-        .await;
+    let mut picks = RegistryPicks::new(state, observer)?;
+    for (name, locked) in locked_by_name {
+        let vulnerable = Vulnerable { name, ranges: &vulnerabilities[&name.to_string()] };
+        let blocking = BlockingDependents::new(vulnerable, &dependents, &mut picks, &scope)
+            .find(locked.keys().cloned().collect())
+            .await;
+        insert_versions(&mut targets, locked);
+        insert_versions(
+            &mut targets,
+            blocking
+                .into_iter()
+                .filter_map(|key| {
+                    let version = key.suffix.registry_version()?.clone();
+                    Some((key, version))
+                }),
+        );
     }
     Ok(targets)
+}
+
+fn insert_versions(
+    targets: &mut UpdateTargets,
+    versions: impl IntoIterator<Item = (PackageKey, Version)>,
+) {
+    for (key, version) in versions {
+        targets.insert_version(key.name.to_string(), version);
+    }
 }
 
 fn update_resources(

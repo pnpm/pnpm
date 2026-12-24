@@ -134,6 +134,25 @@ pub(crate) fn resolver_manifest_hooks(
     Ok(ImporterTransforms::new(config, versions_overrider, false)?.into_hooks())
 }
 
+/// What a fresh resolution in `lockfile_dir` applies to the manifest of each
+/// dependency, for a command that predicts what the resolution picks.
+pub fn dependency_manifest_hooks(
+    config: &Config,
+    catalogs: &Catalogs,
+    lockfile_dir: &Path,
+    pnpmfile_hook: Option<Arc<dyn pnpm_hooks::PnpmfileHooks>>,
+) -> Result<pnpm_resolving_deps_resolver::ManifestTransformHooks, InstallWithFreshLockfileError> {
+    let overrider = parse_config_overrides(config, catalogs)?
+        .map(|parsed| {
+            VersionsOverrider::new(&parsed, config.root_project_manifest_dir(lockfile_dir))
+                .with_catalogs(catalogs)
+        })
+        .map(Arc::new);
+    Ok(resolver_manifest_hooks(config, overrider)
+        .map_err(InstallWithFreshLockfileError::InvalidPackageExtensionSelector)?
+        .with_pnpmfile(pnpmfile_hook))
+}
+
 /// Everything that rewrites an importer's manifest before the resolve reads
 /// it. An empty overrider is dropped at construction: it would rewrite
 /// nothing and install hooks that rewrite nothing.

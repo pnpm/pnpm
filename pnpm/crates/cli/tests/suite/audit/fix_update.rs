@@ -18,6 +18,11 @@ const HOLDER_PKG: &str = "@pnpm.e2e/audit-fix-holder";
 const HOLDER_RANGE_PKG: &str = "@pnpm.e2e/audit-fix-holder-range";
 /// Its 1.0.0 pins [`HOLDER_PKG`] to 1.0.0 and its 1.1.0 depends on `^1.1.0`.
 const HOLDER_PIN_PKG: &str = "@pnpm.e2e/audit-fix-holder-pin";
+/// Its 1.0.0 pins [`HOLDER_PKG`] to 1.0.0 and its 1.1.0 depends on `^1.0.0`.
+const HOLDER_UNPINNED_PKG: &str = "@pnpm.e2e/audit-fix-holder-unpinned";
+/// Its 1.0.0 depends on `^1.0.0` of [`HELD_PKG`] and its 1.1.0 on another
+/// package that does.
+const BRIDGED_HOLDER_PKG: &str = "@pnpm.e2e/audit-fix-bridged-holder";
 
 /// The lockfile pins a vulnerable `multi-version-a@2.0.0`, a safe copy of the
 /// same package at 1.0.0, and `multi-version-b@3.0.0`, and every range admits
@@ -244,34 +249,106 @@ fn audit_fix_update_moves_a_catalog_dependency_that_holds_back_the_fix() {
 /// dependents to their newer versions would fix nothing.
 #[test]
 fn audit_fix_update_leaves_dependents_alone_when_moving_them_fixes_nothing() {
-    assert_fix_changes_nothing(HOLDER_RANGE_PKG, "<3.0.0", "");
+    assert_fix_changes_nothing(
+        &serde_json::json!({ HOLDER_RANGE_PKG: "1.0.0", HOLDER_PKG: "1.0.0" }),
+        &serde_json::json!({ HOLDER_RANGE_PKG: "1.0.0" }),
+        "<3.0.0",
+        "",
+    );
 }
 
 #[test]
 fn audit_fix_update_leaves_a_dependent_its_own_dependent_pins() {
-    assert_fix_changes_nothing(HOLDER_PIN_PKG, "<2.0.0", "");
+    let dependencies = serde_json::json!({ HOLDER_PIN_PKG: "1.0.0" });
+    assert_fix_changes_nothing(&dependencies, &dependencies, "<2.0.0", "");
+}
+
+#[test]
+fn audit_fix_update_leaves_a_dependent_that_reaches_the_vulnerable_version_through_a_new_package() {
+    assert_fix_changes_nothing(
+        &serde_json::json!({ BRIDGED_HOLDER_PKG: "1.0.0" }),
+        &serde_json::json!({ BRIDGED_HOLDER_PKG: "^1.0.0" }),
+        "<2.0.0",
+        "",
+    );
 }
 
 #[test]
 fn audit_fix_update_does_not_move_an_ignored_dependent() {
-    let settings = format!("updateConfig:\n  ignoreDependencies:\n    - '{HOLDER_PKG}'\n");
-    assert_fix_changes_nothing(HOLDER_RANGE_PKG, "<2.0.0", &settings);
+    assert_fix_changes_nothing(
+        &serde_json::json!({ HOLDER_RANGE_PKG: "1.0.0", HOLDER_PKG: "1.0.0" }),
+        &serde_json::json!({ HOLDER_RANGE_PKG: "1.0.0" }),
+        "<2.0.0",
+        &ignore_setting(HOLDER_PKG),
+    );
 }
 
-/// Lock `dependent` at 1.0.0 over `audit-fix-holder@1.0.0`, and assert that a
-/// fix for `vulnerable_versions` of [`HELD_PKG`] reports the vulnerability as
-/// remaining and leaves the lockfile as it was.
-fn assert_fix_changes_nothing(dependent: &str, vulnerable_versions: &str, settings: &str) {
+#[test]
+fn audit_fix_update_does_not_move_a_dependent_ignored_by_its_alias() {
+    assert_fix_changes_nothing(
+        &serde_json::json!({ "holder-alias": format!("npm:{HOLDER_PKG}@1.0.0") }),
+        &serde_json::json!({ "holder-alias": format!("npm:{HOLDER_PKG}@^1.0.0") }),
+        "<2.0.0",
+        &ignore_setting("holder-alias"),
+    );
+}
+
+/// `audit-fix-holder-unpinned@1.1.0` still admits the ignored holder at its
+/// locked version, so moving to it would fix nothing.
+#[test]
+fn audit_fix_update_leaves_a_dependent_that_would_keep_an_ignored_one() {
+    assert_fix_changes_nothing(
+        &serde_json::json!({ HOLDER_UNPINNED_PKG: "1.0.0" }),
+        &serde_json::json!({ HOLDER_UNPINNED_PKG: "^1.0.0" }),
+        "<2.0.0",
+        &ignore_setting(HOLDER_PKG),
+    );
+}
+
+#[test]
+fn audit_fix_update_reads_dependents_through_the_pnpmfile() {
+    let pnpmfile = format!(
+        "module.exports = {{ hooks: {{ readPackage (pkg) {{\n  if (pkg.name === '{HOLDER_PKG}') pkg.dependencies['{HELD_PKG}'] = '^1.0.0'\n  return pkg\n}} }} }}\n",
+    );
+    assert_fix_changes_nothing_with(
+        |workspace| fs::write(workspace.join(".pnpmfile.cjs"), pnpmfile).expect("write pnpmfile"),
+        &serde_json::json!({ HOLDER_PKG: "1.0.0" }),
+        &serde_json::json!({ HOLDER_PKG: "^1.0.0" }),
+        "<2.0.0",
+        "",
+    );
+}
+
+fn ignore_setting(pattern: &str) -> String {
+    format!("updateConfig:\n  ignoreDependencies:\n    - '{pattern}'\n")
+}
+
+fn assert_fix_changes_nothing(
+    pinned: &serde_json::Value,
+    declared: &serde_json::Value,
+    vulnerable_versions: &str,
+    settings: &str,
+) {
+    assert_fix_changes_nothing_with(|_| {}, pinned, declared, vulnerable_versions, settings);
+}
+
+/// Lock `pinned` and then `declared` in a workspace `prepare` set up, and
+/// assert that a fix for `vulnerable_versions` of [`HELD_PKG`] reports the
+/// vulnerability as remaining and leaves the lockfile as it was.
+fn assert_fix_changes_nothing_with(
+    prepare: impl FnOnce(&Path),
+    pinned: &serde_json::Value,
+    declared: &serde_json::Value,
+    vulnerable_versions: &str,
+    settings: &str,
+) {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
-    lock_with(
-        &workspace,
-        &serde_json::json!({ dependent: "1.0.0", HOLDER_PKG: "1.0.0" }),
-        &serde_json::json!({ dependent: "1.0.0" }),
-    );
+    prepare(&workspace);
+    lock_with(&workspace, pinned, declared);
     append_workspace_settings(&workspace, settings);
     let lockfile = read_lockfile(&workspace);
-    assert_locked(&workspace, &[(HOLDER_PKG, "1.0.0"), (HELD_PKG, "1.0.1")]);
+    assert_locked(&workspace, &[(HELD_PKG, "1.0.1")]);
 
     let audit_registry = AuditRegistry::reporting(
         &workspace,

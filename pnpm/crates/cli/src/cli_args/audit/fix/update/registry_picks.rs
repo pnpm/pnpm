@@ -12,16 +12,19 @@ use futures_util::{
     StreamExt,
     stream,
 };
+use miette::IntoDiagnostic;
 use node_semver::Version;
-use pnpm_config_parse_overrides::parse_overrides_iter;
-use pnpm_lockfile::Lockfile;
+use pnpm_hooks::HookContext;
+use pnpm_lockfile::PkgName;
 use pnpm_package_manager::{
     PickPolicy,
     ResolutionObserver,
-    VersionsOverrider,
     create_configured_registry_resolver,
+    dependency_manifest_hooks,
+    load_install_pnpmfiles,
 };
 use pnpm_resolving_default_resolver::DefaultResolver;
+use pnpm_resolving_deps_resolver::ManifestTransformHooks;
 use pnpm_resolving_resolver_base::{
     ResolutionPolicyOptions,
     ResolveOptions,
@@ -36,52 +39,47 @@ use std::{
     sync::Arc,
 };
 
-/// How many registry lookups run at once.
 const CONCURRENT_LOOKUPS: usize = 16;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) enum Request {
     /// The version the lockfile holds, which no resolution policy applies to.
-    Locked { name: String, specifier: String },
+    Locked { name: PkgName, specifier: String },
     /// The version an update picks for a declared dependency.
-    Declared { alias: String, specifier: String },
+    Declared { alias: PkgName, specifier: String },
 }
 
 pub(super) struct Pick {
-    pub(super) name: String,
+    pub(super) name: PkgName,
     pub(super) version: Version,
     manifest: Arc<Value>,
 }
 
 impl Pick {
-    /// The `(alias, specifier)` pairs the package installs. An entry of
+    /// The specifier of each alias the package installs. An entry of
     /// `optionalDependencies` replaces the same one of `dependencies`.
-    pub(super) fn dependencies(&self) -> HashMap<&str, &str> {
+    pub(super) fn dependencies(&self) -> HashMap<PkgName, &str> {
         ["dependencies", "optionalDependencies"]
             .into_iter()
             .filter_map(|field| self.manifest.get(field)?.as_object())
             .flatten()
-            .filter_map(|(alias, specifier)| Some((alias.as_str(), specifier.as_str()?)))
+            .filter_map(|(alias, specifier)| Some((alias.parse().ok()?, specifier.as_str()?)))
             .collect()
     }
 }
 
-/// The picks the update would make, under its own version guard and release
-/// age exclusions, and with the lockfile's overrides applied to what each
-/// picked package declares.
+/// The picks the update would make, under its own version guard and
+/// policies, with the manifests as the install would read them.
 pub(super) struct RegistryPicks {
     resolver: DefaultResolver,
     update_options: ResolveOptions,
-    overrider: Option<VersionsOverrider>,
+    accepts_violations: bool,
+    manifest_hooks: ManifestTransformHooks,
     picks: HashMap<Request, Option<Pick>>,
 }
 
 impl RegistryPicks {
-    pub(super) fn new(
-        state: &State,
-        lockfile: &Lockfile,
-        observer: &dyn ResolutionObserver,
-    ) -> miette::Result<Self> {
+    pub(super) fn new(state: &State, observer: &dyn ResolutionObserver) -> miette::Result<Self> {
         let policy = PickPolicy::from_config_with_extra_excludes(
             state.config,
             observer.minimum_release_age_exclude_override().as_deref(),
@@ -104,12 +102,12 @@ impl RegistryPicks {
                 },
                 ..ResolveOptions::default()
             },
-            overrider: overrider(state, lockfile)?,
+            accepts_violations: !state.config.resolved_minimum_release_age_strict(),
+            manifest_hooks: manifest_hooks(state)?,
             picks: HashMap::new(),
         })
     }
 
-    /// Looks up the `requests` not looked up yet.
     pub(super) async fn load(&mut self, requests: impl IntoIterator<Item = Request>) {
         let missing: HashSet<Request> = requests
             .into_iter()
@@ -140,35 +138,43 @@ impl RegistryPicks {
             Request::Declared { alias, specifier } => (alias, specifier, &self.update_options),
         };
         let wanted = WantedDependency {
-            alias: Some(alias.clone()),
+            alias: Some(alias.to_string()),
             bare_specifier: Some(specifier.clone()),
             ..WantedDependency::default()
         };
-        let package = match self.resolver.resolve(&wanted, options).await {
-            Ok(result) => result.package,
-            Err(error) => {
-                tracing::debug!(target: "pnpm_cli", %error, alias, specifier, "no pick to fix a vulnerability with");
-                return None;
+        let lookup = async {
+            let result = self.resolver.resolve(&wanted, options).await?;
+            if let Some(violation) = result.policy_violation.filter(|_| !self.accepts_violations) {
+                return Err(violation.reason.into());
             }
+            let (Some(name_ver), Some(manifest)) =
+                (result.package.name_ver, result.package.manifest)
+            else {
+                return Ok(None);
+            };
+            let manifest = self.manifest_hooks
+                .apply(manifest, HookContext::silent)
+                .await
+                .map_err(|error| error.to_string())?;
+            Ok(Some(Pick { name: name_ver.name, version: name_ver.suffix, manifest }))
         };
-        let name_ver = package.name_ver?;
-        let manifest = package.manifest?;
-        Some(Pick {
-            name: name_ver.name.to_string(),
-            version: name_ver.suffix,
-            manifest: match &self.overrider {
-                Some(overrider) => overrider.apply_to_arc(manifest, None),
-                None => manifest,
-            },
+        lookup.await.unwrap_or_else(|error: Box<dyn std::error::Error + Send + Sync>| {
+            tracing::debug!(
+                target: "pnpm_cli",
+                %error,
+                %alias,
+                specifier,
+                "no pick to fix a vulnerability with",
+            );
+            None
         })
     }
 }
 
-fn overrider(state: &State, lockfile: &Lockfile) -> miette::Result<Option<VersionsOverrider>> {
-    let Some(overrides) = lockfile.overrides.as_ref() else {
-        return Ok(None);
-    };
+fn manifest_hooks(state: &State) -> miette::Result<ManifestTransformHooks> {
+    let lockfile_dir = state.lockfile_dir();
+    let pnpmfile = load_install_pnpmfiles(state.config, lockfile_dir).into_diagnostic()?;
     let catalogs = configured_catalogs(state.config)?;
-    let overrides = parse_overrides_iter(overrides.iter(), &catalogs).map_err(miette::Report::new)?;
-    Ok(Some(VersionsOverrider::new(&overrides, state.lockfile_dir()).with_catalogs(&catalogs)))
+    dependency_manifest_hooks(state.config, &catalogs, lockfile_dir, pnpmfile)
+        .map_err(miette::Report::new)
 }
