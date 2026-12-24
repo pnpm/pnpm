@@ -8,6 +8,10 @@ pub(super) use self::{
         InvalidateOnDrop,
     },
     cached::verified_cached_tarball,
+    swr::{
+        expired_document_stamp,
+        open_recent_cached_upstream_tarball,
+    },
 };
 
 use self::background_scan::{
@@ -59,6 +63,7 @@ mod background_scan;
 mod bound_dists;
 mod cached;
 mod expired_signature;
+mod swr;
 
 use self::expired_signature::{
     retry_expired_signed_tarball,
@@ -122,6 +127,12 @@ pub(super) async fn serve_authorized_upstream_tarball(
     filename: &str,
     parsed_version: Option<&str>,
 ) -> Response {
+    if let Some(response) =
+        Box::pin(serve_swr_tarball(state, upstream, namespace, name, filename, parsed_version))
+            .await
+    {
+        return response;
+    }
     let ttl = upstream.packument_ttl().unwrap_or(state.inner.config.http.packument_ttl);
     let dist =
         Box::pin(bind_tarball_to_packument(state, upstream, namespace, name, filename, ttl)).await;
@@ -153,6 +164,30 @@ pub(super) async fn serve_authorized_upstream_tarball(
     }
 
     fetch_upstream_tarball(state, upstream, tarball).await
+}
+
+async fn serve_swr_tarball(
+    state: &AppState,
+    upstream: &Upstream,
+    namespace: &str,
+    name: &CanonicalPackageName,
+    filename: &str,
+    parsed_version: Option<&str>,
+) -> Option<Response> {
+    match Box::pin(swr::serve_stale_while_revalidating_tarball(
+        state,
+        upstream,
+        namespace,
+        name,
+        filename,
+        parsed_version,
+    ))
+    .await
+    {
+        Ok(Some(response)) => Some(response),
+        Ok(None) => None,
+        Err(err) => Some(err.into_response()),
+    }
 }
 
 /// The cache path segment a tarball request names, and the version its

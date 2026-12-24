@@ -40,30 +40,46 @@ pub(in crate::server) const REFETCH_INTERVAL: Duration = Duration::from_secs(60)
 
 const CAPACITY: usize = 16 * 1024;
 
+type RefetchKey = (String, CanonicalPackageName);
+
 #[derive(Default)]
 pub(in crate::server) struct PackumentRefetches {
-    forced_attempts: Mutex<HashMap<(String, CanonicalPackageName), Instant>>,
+    forced_attempts: Mutex<HashMap<RefetchKey, Instant>>,
+    revalidation_attempts: Mutex<HashMap<RefetchKey, Instant>>,
 }
 
 impl PackumentRefetches {
     fn claim_forced(&self, namespace: String, name: &CanonicalPackageName) -> bool {
-        let mut attempts = self.forced_attempts.lock().expect("packument refetch lock poisoned");
-        let key = (namespace, name.clone());
-        if attempts
-            .get(&key)
-            .is_some_and(|attempted| attempted.elapsed() < REFETCH_INTERVAL)
-        {
-            return false;
-        }
-        insert_attempt(&mut attempts, key);
-        true
+        claim_attempt(&self.forced_attempts, namespace, name)
+    }
+
+    pub(super) fn claim_revalidation(
+        &self,
+        namespace: String,
+        name: &CanonicalPackageName,
+    ) -> bool {
+        claim_attempt(&self.revalidation_attempts, namespace, name)
     }
 }
 
-fn insert_attempt(
-    attempts: &mut HashMap<(String, CanonicalPackageName), Instant>,
-    key: (String, CanonicalPackageName),
-) {
+fn claim_attempt(
+    attempts: &Mutex<HashMap<RefetchKey, Instant>>,
+    namespace: String,
+    name: &CanonicalPackageName,
+) -> bool {
+    let mut attempts = attempts.lock().expect("packument refetch lock poisoned");
+    let key = (namespace, name.clone());
+    if attempts
+        .get(&key)
+        .is_some_and(|attempted| attempted.elapsed() < REFETCH_INTERVAL)
+    {
+        return false;
+    }
+    insert_attempt(&mut attempts, key);
+    true
+}
+
+fn insert_attempt(attempts: &mut HashMap<RefetchKey, Instant>, key: RefetchKey) {
     if attempts.len() >= CAPACITY {
         attempts.retain(|_, attempted| attempted.elapsed() < REFETCH_INTERVAL);
     }

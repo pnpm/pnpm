@@ -1,4 +1,5 @@
 use super::{
+    blocking_packument_mock,
     body_bytes,
     config_for,
     sha512_integrity,
@@ -510,4 +511,87 @@ async fn a_refreshed_version_manifest_replaces_a_tarball_with_a_different_integr
         archive.remove_async().await;
     }
     packument.assert_async().await;
+}
+
+#[tokio::test]
+async fn a_version_download_is_served_before_expired_metadata_revalidates() {
+    let tgz = gzip(b"foo");
+    let mut upstream = mockito::Server::new_async().await;
+    let body = packument(&upstream.url(), "foo-1.0.0.tgz", &tgz);
+    let metadata = upstream
+        .mock("GET", "/foo")
+        .with_header("content-type", "application/json")
+        .with_body(&body)
+        .expect(1)
+        .create_async()
+        .await;
+    let archive = upstream
+        .mock("GET", "/foo/-/foo-1.0.0.tgz")
+        .with_body(&tgz)
+        .expect(1)
+        .create_async()
+        .await;
+    let tmp = TempDir::new().unwrap();
+    let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
+    let warm = router(config.clone());
+    assert_eq!(body_bytes(get(&warm, "/npm/foo@1.0.0").await.into_body()).await, tgz);
+    metadata.assert_async().await;
+    archive.assert_async().await;
+    metadata.remove_async().await;
+    archive.remove_async().await;
+
+    let (mut started, release, revalidated) =
+        blocking_packument_mock(&mut upstream, "/foo", body.into_bytes()).await;
+    let no_archive = upstream
+        .mock("GET", "/foo/-/foo-1.0.0.tgz")
+        .expect(0)
+        .create_async()
+        .await;
+    config.routing.upstreams.get_mut("npmjs").unwrap().caching.packument_ttl = Some(Duration::ZERO);
+    let app = router(config);
+
+    let response = tokio::time::timeout(Duration::from_secs(5), get(&app, "/npm/foo@1.0.0"))
+        .await
+        .expect("the cached version arrives while upstream metadata is blocked");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(body_bytes(response.into_body()).await, tgz);
+    tokio::time::timeout(Duration::from_secs(10), started.recv()).await
+        .expect("background metadata revalidation starts")
+        .unwrap();
+    release.send(()).unwrap();
+    revalidated.assert_async().await;
+    no_archive.assert_async().await;
+}
+
+#[tokio::test]
+async fn a_cache_false_upstream_never_serves_a_stale_version_tarball() {
+    let tgz = gzip(b"foo");
+    let mut upstream = mockito::Server::new_async().await;
+    let metadata = upstream
+        .mock("GET", "/foo")
+        .with_header("content-type", "application/json")
+        .with_body(packument(&upstream.url(), "foo-1.0.0.tgz", &tgz))
+        .expect(2)
+        .create_async()
+        .await;
+    let archive = upstream
+        .mock("GET", "/foo/-/foo-1.0.0.tgz")
+        .with_body(&tgz)
+        .expect(2)
+        .create_async()
+        .await;
+    let tmp = TempDir::new().unwrap();
+    let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
+    let npm = config.routing.upstreams.get_mut("npmjs").unwrap();
+    npm.caching.tarballs = false;
+    npm.caching.packument_ttl = Some(Duration::ZERO);
+    let app = router(config);
+
+    for _ in 0..2 {
+        let response = get(&app, "/npm/foo@1.0.0").await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(body_bytes(response.into_body()).await, tgz);
+    }
+    metadata.assert_async().await;
+    archive.assert_async().await;
 }

@@ -73,6 +73,7 @@ use std::time::Duration;
 mod cache;
 mod dist;
 mod immutable;
+mod swr;
 
 /// `GET {base}/<name>@<version>`: the version's tarball, as the published
 /// `.tgz` on a `.tgz` registry, as its tar on a tar registry, and as a
@@ -153,7 +154,9 @@ impl VersionRequest<'_> {
         {
             return self.serve_stored_tar(headers, hosted, &name).await;
         }
-        if let Some(response) = self.serve_immutable(headers, &source, &name, format).await {
+        if let Some(response) =
+            Box::pin(self.serve_cached_upstream(headers, &source, &name, format)).await
+        {
             return response;
         }
         let canonical = match format {
@@ -164,6 +167,19 @@ impl VersionRequest<'_> {
             return response;
         }
         self.serve_from_dist(headers, name, &source, format).await
+    }
+
+    async fn serve_cached_upstream(
+        &self,
+        headers: &HeaderMap,
+        source: &RegistrySource,
+        name: &CanonicalPackageName,
+        format: ResponseFormat,
+    ) -> Option<Response> {
+        if let Some(response) = self.serve_immutable(headers, source, name, format).await {
+            return Some(response);
+        }
+        Box::pin(self.serve_swr(headers, source, name, format)).await
     }
 
     async fn serve_immutable(
@@ -177,6 +193,20 @@ impl VersionRequest<'_> {
         let cache = ImmutablePackage::for_upstream(self.state, upstream, name)?;
         match self.immutable_response(&cache, source, headers, format).await {
             Ok(response) => response,
+            Err(err) => Some(err.into_response()),
+        }
+    }
+
+    async fn serve_swr(
+        &self,
+        headers: &HeaderMap,
+        source: &RegistrySource,
+        name: &CanonicalPackageName,
+        format: ResponseFormat,
+    ) -> Option<Response> {
+        match Box::pin(self.swr_response(headers, source, name, format)).await {
+            Ok(Some(response)) => Some(response),
+            Ok(None) => None,
             Err(err) => Some(err.into_response()),
         }
     }

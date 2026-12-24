@@ -55,6 +55,7 @@ use pnpr_upstream::{
     Upstream,
 };
 use purge::{
+    purge_cached_package,
     read_unpurged_upstream_document,
     read_unpurged_upstream_document_any,
 };
@@ -247,6 +248,56 @@ where
     Box::pin(state.inner.proxy.packument_singleflight.work(key, || Box::pin(read())))
         .await
         .map_err(RegistryError::Shared)
+}
+
+/// Refresh expired metadata in the background after serving a cached tarball.
+/// The singleflight coalesces with foreground reads, and a per-package claim
+/// throttles retries after an upstream failure leaves the metadata stale.
+pub(in crate::server) fn schedule_packument_revalidation(
+    state: &AppState,
+    namespace: String,
+    upstream: Upstream,
+    name: CanonicalPackageName,
+    ttl: Duration,
+) {
+    if upstream.ensure_may_fetch().is_err()
+        || !state.inner.proxy.packument_refetches.claim_revalidation(namespace.clone(), &name)
+    {
+        return;
+    }
+    let state = state.clone();
+    tokio::spawn(async move {
+        if let Err(err) = fetch_coalesced_upstream_packument(
+            &state,
+            &namespace,
+            &upstream,
+            &name,
+            PackumentRead::Cached(ttl),
+        )
+        .await
+        {
+            if is_auth_rejection(&err) {
+                // An authoritative access rejection (401/403/410) means the
+                // cached document must not keep serving stale bytes.
+                let _ = purge_cached_package(&state, &namespace, &name, 0).await;
+            }
+            tracing::debug!(
+                error = %err.log_message(),
+                package = %name.as_str(),
+                "background packument revalidation failed",
+            );
+        }
+    });
+}
+
+/// Whether an upstream fetch error is an authoritative access rejection
+/// (401/403/410) that invalidates any cached copy of the package.
+fn is_auth_rejection(err: &RegistryError) -> bool {
+    match err {
+        RegistryError::UpstreamStatus { status, .. } => matches!(status, 401 | 403 | 410),
+        RegistryError::Shared(inner) => is_auth_rejection(inner),
+        _ => false,
+    }
 }
 
 async fn fetch_and_cache_upstream_packument(
