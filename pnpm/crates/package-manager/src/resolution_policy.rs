@@ -91,7 +91,7 @@ impl PickPolicy {
     /// compiled. `pnpm audit --fix update` uses this to let the resolver
     /// install patched versions that the maturity cutoff would otherwise
     /// block. With no extra specs this is exactly [`Self::from_config`].
-    pub(crate) fn from_config_with_extra_excludes(
+    pub fn from_config_with_extra_excludes(
         config: &Config,
         extra_excludes: Option<&[String]>,
     ) -> Result<Self, VersionPolicyError> {

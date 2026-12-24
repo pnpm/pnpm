@@ -11,6 +11,13 @@ use std::{
 
 const VULNERABLE_PKG: &str = "@pnpm.e2e/multi-version-a";
 const UNRELATED_PKG: &str = "@pnpm.e2e/multi-version-b";
+const HELD_PKG: &str = "@pnpm.e2e/audit-multi-version";
+/// Its 1.0.0 depends on `^1.0.0` of [`HELD_PKG`] and its 1.1.0 on `^2.0.0`.
+const HOLDER_PKG: &str = "@pnpm.e2e/audit-fix-holder";
+/// Depends on `^1.0.0` of [`HOLDER_PKG`].
+const HOLDER_RANGE_PKG: &str = "@pnpm.e2e/audit-fix-holder-range";
+/// Its 1.0.0 pins [`HOLDER_PKG`] to 1.0.0 and its 1.1.0 depends on `^1.1.0`.
+const HOLDER_PIN_PKG: &str = "@pnpm.e2e/audit-fix-holder-pin";
 
 /// The lockfile pins a vulnerable `multi-version-a@2.0.0`, a safe copy of the
 /// same package at 1.0.0, and `multi-version-b@3.0.0`, and every range admits
@@ -154,8 +161,174 @@ fn audit_fix_update_changes_nothing_when_no_advisory_is_selected() {
     drop((root, npmrc_info));
 }
 
-/// A registry that reports `multi-version-a@2.0.x` as vulnerable, with the
-/// project's `.npmrc` pointing the audit request at it.
+#[test]
+fn audit_fix_update_moves_a_transitive_dependent_that_holds_back_the_fix() {
+    let CommandTempCwd { workspace, root, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let dependencies = serde_json::json!({ HOLDER_RANGE_PKG: "^1.0.0", UNRELATED_PKG: "^3.0.0" });
+    lock_with(
+        &workspace,
+        &serde_json::json!({ HOLDER_RANGE_PKG: "1.0.0", HOLDER_PKG: "1.0.0", UNRELATED_PKG: "3.0.0" }),
+        &dependencies,
+    );
+    assert_locked(&workspace, &[(HOLDER_PKG, "1.0.0"), (HELD_PKG, "1.0.1")]);
+
+    let audit_registry =
+        AuditRegistry::reporting(&workspace, npmrc_info.mock_instance.url(), HELD_PKG, "<2.0.0");
+    fix_with_update(&workspace);
+
+    assert_locked(
+        &workspace,
+        &[(HOLDER_PKG, "1.1.0"), (HELD_PKG, "2.0.1"), (UNRELATED_PKG, "3.0.0")],
+    );
+    assert_eq!(read_dependencies(&workspace), dependencies);
+    audit_registry.mock.assert();
+    drop((root, npmrc_info));
+}
+
+#[test]
+fn audit_fix_update_moves_every_dependent_on_the_way_to_the_fix() {
+    let CommandTempCwd { workspace, root, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    lock_with(
+        &workspace,
+        &serde_json::json!({ HOLDER_PIN_PKG: "1.0.0" }),
+        &serde_json::json!({ HOLDER_PIN_PKG: "^1.0.0" }),
+    );
+    assert_locked(&workspace, &[(HOLDER_PIN_PKG, "1.0.0"), (HOLDER_PKG, "1.0.0")]);
+
+    let audit_registry =
+        AuditRegistry::reporting(&workspace, npmrc_info.mock_instance.url(), HELD_PKG, "<2.0.0");
+    fix_with_update(&workspace);
+
+    assert_locked(
+        &workspace,
+        &[(HOLDER_PIN_PKG, "1.1.0"), (HOLDER_PKG, "1.1.0"), (HELD_PKG, "2.0.1")],
+    );
+    assert_eq!(read_dependencies(&workspace), serde_json::json!({ HOLDER_PIN_PKG: "^1.1.0" }));
+    audit_registry.mock.assert();
+    drop((root, npmrc_info));
+}
+
+#[test]
+fn audit_fix_update_moves_a_catalog_dependency_that_holds_back_the_fix() {
+    let CommandTempCwd { workspace, root, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let workspace_yaml = workspace.join("pnpm-workspace.yaml");
+    let settings = fs::read_to_string(&workspace_yaml).unwrap_or_default();
+    let write_catalog = |specifier: &str| {
+        fs::write(
+            &workspace_yaml,
+            format!("{settings}\ncatalog:\n  '{HOLDER_PKG}': {specifier}\n"),
+        )
+        .expect("write pnpm-workspace.yaml");
+    };
+    let dependencies = serde_json::json!({ HOLDER_PKG: "catalog:" });
+    write_catalog("1.0.0");
+    install_with(&workspace, &dependencies);
+    write_catalog("^1.0.0");
+    install_with(&workspace, &dependencies);
+    assert_locked(&workspace, &[(HOLDER_PKG, "1.0.0"), (HELD_PKG, "1.0.1")]);
+
+    let audit_registry =
+        AuditRegistry::reporting(&workspace, npmrc_info.mock_instance.url(), HELD_PKG, "<2.0.0");
+    fix_with_update(&workspace);
+
+    assert_locked(&workspace, &[(HOLDER_PKG, "1.1.0"), (HELD_PKG, "2.0.1")]);
+    assert_eq!(read_dependencies(&workspace), dependencies);
+    audit_registry.mock.assert();
+    drop((root, npmrc_info));
+}
+
+/// Every version of the vulnerable package is vulnerable, so moving its
+/// dependents to their newer versions would fix nothing.
+#[test]
+fn audit_fix_update_leaves_dependents_alone_when_moving_them_fixes_nothing() {
+    assert_fix_changes_nothing(HOLDER_RANGE_PKG, "<3.0.0", "");
+}
+
+#[test]
+fn audit_fix_update_leaves_a_dependent_its_own_dependent_pins() {
+    assert_fix_changes_nothing(HOLDER_PIN_PKG, "<2.0.0", "");
+}
+
+#[test]
+fn audit_fix_update_does_not_move_an_ignored_dependent() {
+    let settings = format!("updateConfig:\n  ignoreDependencies:\n    - '{HOLDER_PKG}'\n");
+    assert_fix_changes_nothing(HOLDER_RANGE_PKG, "<2.0.0", &settings);
+}
+
+/// Lock `dependent` at 1.0.0 over `audit-fix-holder@1.0.0`, and assert that a
+/// fix for `vulnerable_versions` of [`HELD_PKG`] reports the vulnerability as
+/// remaining and leaves the lockfile as it was.
+fn assert_fix_changes_nothing(dependent: &str, vulnerable_versions: &str, settings: &str) {
+    let CommandTempCwd { workspace, root, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    lock_with(
+        &workspace,
+        &serde_json::json!({ dependent: "1.0.0", HOLDER_PKG: "1.0.0" }),
+        &serde_json::json!({ dependent: "1.0.0" }),
+    );
+    append_workspace_settings(&workspace, settings);
+    let lockfile = read_lockfile(&workspace);
+    assert_locked(&workspace, &[(HOLDER_PKG, "1.0.0"), (HELD_PKG, "1.0.1")]);
+
+    let audit_registry = AuditRegistry::reporting(
+        &workspace,
+        npmrc_info.mock_instance.url(),
+        HELD_PKG,
+        vulnerable_versions,
+    );
+    let output = pnpm_cmd(&workspace, ["audit", "--fix", "update"])
+        .output()
+        .expect("run audit --fix update");
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    eprintln!("STDOUT:\n{stdout}\nSTDERR:\n{}", String::from_utf8_lossy(&output.stderr));
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stdout.contains("1 vulnerability remains"));
+    assert_eq!(read_lockfile(&workspace), lockfile);
+    audit_registry.mock.assert();
+    drop((root, npmrc_info));
+}
+
+/// Install `pinned` and then `declared`, which keeps the pinned versions
+/// locked where its ranges admit them.
+fn lock_with(workspace: &Path, pinned: &serde_json::Value, declared: &serde_json::Value) {
+    install_with(workspace, pinned);
+    install_with(workspace, declared);
+}
+
+fn install_with(workspace: &Path, dependencies: &serde_json::Value) {
+    let manifest = serde_json::json!({
+        "name": "audit-fix-update",
+        "version": "1.0.0",
+        "dependencies": dependencies,
+    });
+    fs::write(workspace.join("package.json"), manifest.to_string()).expect("write package.json");
+    pnpm_cmd(workspace, ["install"]).assert().success();
+}
+
+/// Assert the lockfile holds each package at the given version alone.
+fn assert_locked(workspace: &Path, expected: &[(&str, &str)]) {
+    let lockfile = read_lockfile(workspace);
+    eprintln!("LOCKFILE:\n{lockfile}");
+    for (name, version) in expected {
+        let marker = format!("  '{name}@");
+        let versions: std::collections::BTreeSet<&str> = lockfile
+            .lines()
+            .filter_map(|line| {
+                line.strip_prefix(&marker)?
+                    .split('\'')
+                    .next()
+            })
+            .collect();
+        assert_eq!(versions, [*version].into(), "{name}");
+    }
+}
+
+/// A registry that reports a package as vulnerable, with the project's
+/// `.npmrc` pointing the audit request at it.
 struct AuditRegistry {
     mock: mockito::Mock,
     _server: mockito::ServerGuard,
@@ -163,17 +336,26 @@ struct AuditRegistry {
 
 impl AuditRegistry {
     fn start(workspace: &Path, pnpr_url: &str) -> Self {
+        Self::reporting(workspace, pnpr_url, VULNERABLE_PKG, ">=2.0.0 <2.1.0")
+    }
+
+    fn reporting(
+        workspace: &Path,
+        pnpr_url: &str,
+        package: &str,
+        vulnerable_versions: &str,
+    ) -> Self {
         let mut server = mockito::Server::new();
         let mock = server
             .mock("POST", "/-/npm/v1/security/advisories/bulk")
             .with_status(200)
             .with_header("content-type", "application/json")
             .with_body(advisory_response(
-                VULNERABLE_PKG,
+                package,
                 9001,
                 "high",
-                ">=2.0.0 <2.1.0",
-                "vulnerable 2.0.x",
+                vulnerable_versions,
+                "vulnerable versions",
                 "GHSA-mult-1111-2222",
             ))
             .create();
@@ -201,12 +383,16 @@ fn fix_with_update(workspace: &Path) {
 
 fn enable_update_changesets(workspace: &Path) {
     fs::create_dir_all(workspace.join(".changeset")).expect("create .changeset");
+    append_workspace_settings(workspace, "updateConfig:\n  changeset: true\n");
+}
+
+fn append_workspace_settings(workspace: &Path, settings: &str) {
     let workspace_yaml = workspace.join("pnpm-workspace.yaml");
     let mut contents = fs::read_to_string(&workspace_yaml).unwrap_or_default();
     if !contents.is_empty() && !contents.ends_with('\n') {
         contents.push('\n');
     }
-    contents.push_str("updateConfig:\n  changeset: true\n");
+    contents.push_str(settings);
     fs::write(workspace_yaml, contents).expect("write pnpm-workspace.yaml");
 }
 
