@@ -40,11 +40,6 @@ pub use git_resolver::{
     GitResolver,
     ProbeFuture,
 };
-pub use hosted_git::{
-    HostedGit,
-    HostedGitType,
-    HostedOpts,
-};
 pub use parse_bare_specifier::{
     HostedPackageSpec,
     PartialSpec,
@@ -52,6 +47,11 @@ pub use parse_bare_specifier::{
     parse_bare_specifier,
 };
 pub use pnpm_git_utils::is_full_commit_hash;
+pub use pnpm_hosted_git::{
+    HostedGit,
+    HostedGitType,
+    HostedOpts,
+};
 pub use resolve_ref::{
     GitCommandRunner,
     GitResolveRefError,
@@ -66,7 +66,6 @@ pub use runners::{
 
 mod create_git_hosted_pkg_id;
 mod git_resolver;
-mod hosted_git;
 mod parse_bare_specifier;
 mod pinned_remote;
 mod resolve_ref;

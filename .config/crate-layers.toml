@@ -77,6 +77,7 @@ crates = [
   "pnpm-deps-path",
   "pnpm-exportable-manifest",
   "pnpm-fs-packlist",
+  "pnpm-hosted-git",
   "pnpm-local-spec",
   "pnpm-lockfile",
   "pnpm-modules-yaml",
@@ -319,7 +320,7 @@ pnpm-auth-commands = 8
 pnpm-catalogs-config = 2
 pnpm-catalogs-protocol-parser = 1
 pnpm-catalogs-resolver = 3
-pnpm-cli = 89
+pnpm-cli = 90
 pnpm-cmd-shim = 4
 pnpm-crate-tool = 3
 pnpm-config = 21
@@ -342,7 +343,7 @@ pnpm-engine-size-probe = 7
 pnpm-env-installer = 17
 pnpm-env-replace = 1
 pnpm-executor = 9
-pnpm-exportable-manifest = 6
+pnpm-exportable-manifest = 7
 pnpm-ffi-fs = 1
 pnpm-ffi-mimalloc = 1
 pnpm-ffi-webcontainer = 1
@@ -392,7 +393,7 @@ pnpm-release-record = 2
 pnpm-reporter = 1
 pnpm-resolving-default-resolver = 14
 pnpm-resolving-deps-resolver = 22
-pnpm-resolving-git-resolver = 10
+pnpm-resolving-git-resolver = 11
 pnpm-resolving-jsr-specifier-parser = 1
 pnpm-resolving-local-resolver = 7
 pnpm-resolving-npm-resolver = 17

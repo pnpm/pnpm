@@ -38,6 +38,7 @@ pnpm-engine-runtime-node-resolver = { workspace = true }
 pnpm-pnpr-client = { workspace = true }
 pnpm-env-installer = { workspace = true }
 pnpm-executor = { workspace = true, features = ["shell-emulator"] }
+pnpm-exportable-manifest = { workspace = true }
 pnpm-fs = { workspace = true }
 pnpm-git-fetcher = { workspace = true, features = ["shell-emulator"] }
 pnpm-github-actions = { workspace = true }

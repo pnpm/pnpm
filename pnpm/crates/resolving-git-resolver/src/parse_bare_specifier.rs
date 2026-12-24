@@ -16,7 +16,7 @@
 //!   unknown hosts pass through verbatim, for them the URL *is* the
 //!   identity, transport included.
 
-use crate::hosted_git::{
+use pnpm_hosted_git::{
     HostedGit,
     HostedOpts,
 };
@@ -252,7 +252,7 @@ fn from_hosted_git(hosted: HostedGit) -> HostedPackageSpec {
 
 #[expect(clippy::cast_possible_truncation, reason = "two hex digits make at most 255")]
 fn percent_decode_str(input: &str) -> String {
-    // See [`crate::hosted_git`]'s `percent_decode` for the same UTF-8
+    // See `pnpm_hosted_git`'s `percent_decode` for the same UTF-8
     // reassembly rationale.
     let mut buf: Vec<u8> = Vec::with_capacity(input.len());
     let bytes = input.as_bytes();

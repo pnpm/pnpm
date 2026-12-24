@@ -44,11 +44,11 @@ pub(super) fn parse_git_url(giturl: &str) -> Option<ParsedUrl> {
     whatwg_parse(&correct_url(giturl))
 }
 
-/// Convert a `url::Url` (via `reqwest::Url`) into the same fields
+/// Convert a `url::Url` into the same fields
 /// hosted-git-info reads off Node's `URL`. Falls back to a manual
 /// split for non-standard schemes the `url` crate refuses (rare).
 pub(super) fn whatwg_parse(giturl: &str) -> Option<ParsedUrl> {
-    let parsed = reqwest::Url::parse(giturl).ok()?;
+    let parsed = url::Url::parse(giturl).ok()?;
     let scheme = parsed.scheme().to_string();
     let username =
         if parsed.username().is_empty() { None } else { Some(parsed.username().to_string()) };

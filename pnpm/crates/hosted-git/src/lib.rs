@@ -1,6 +1,6 @@
 //! The subset of
 //! [`hosted-git-info`](https://github.com/npm/hosted-git-info/tree/v4.1.0)
-//! that pacquet's git resolver uses. v4.1.0 is the major pinned in the
+//! that pacquet uses. v4.1.0 is the major pinned in the
 //! root `package.json` (catalog entry `hosted-git-info: ^4.1.0`) and is
 //! what `node_modules/hosted-git-info/` ships.
 //!
@@ -28,8 +28,24 @@ use url_parse::{
     shortcut_segments,
 };
 
-use pnpm_network::encode_uri_component;
+use percent_encoding::{
+    AsciiSet,
+    NON_ALPHANUMERIC,
+    utf8_percent_encode,
+};
 use std::fmt;
+
+/// The characters JavaScript's `encodeURIComponent` escapes.
+const URI_COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'!')
+    .remove(b'~')
+    .remove(b'*')
+    .remove(b'\'')
+    .remove(b'(')
+    .remove(b')');
 
 /// The host families pacquet recognises. Mirrors upstream's
 /// `gitHosts` keys at
@@ -309,7 +325,7 @@ impl HostedGit {
                 let mut out = format!("https://gist.github.com/{}", self.project);
                 if let Some(committish) = &self.committish {
                     out.push('/');
-                    out.push_str(&encode_uri_component(committish));
+                    out.extend(utf8_percent_encode(committish, URI_COMPONENT));
                 }
                 return out;
             }
@@ -320,7 +336,7 @@ impl HostedGit {
                 domain = self.host_type.domain(),
                 user = self.user,
                 project = self.project,
-                committish = encode_uri_component(committish),
+                committish = utf8_percent_encode(committish, URI_COMPONENT),
             );
         }
         format!(
@@ -431,7 +447,7 @@ impl HostedGit {
     /// Returns `None` when no committish is set; every supported host
     /// uses an explicit ref or the literal `HEAD` / `master` placeholder
     /// from upstream's template. Pacquet only ever invokes
-    /// `tarball()` after [`crate::resolve_ref::resolve_ref`] has pinned
+    /// `tarball()` after the git resolver has pinned
     /// the commit, so the `None` here is precautionary.
     #[must_use]
     pub fn tarball(&self, opts: HostedOpts) -> Option<String> {
@@ -441,7 +457,7 @@ impl HostedGit {
         // `opts.no_committish` here.
         let _ = opts;
         let committish = self.committish.as_deref()?;
-        let encoded_committish = encode_uri_component(committish);
+        let encoded_committish = utf8_percent_encode(committish, URI_COMPONENT);
         Some(match self.host_type {
             HostedGitType::Github => format!(
                 "https://codeload.github.com/{user}/{project}/tar.gz/{ref}",
