@@ -127,6 +127,15 @@ function verifyPayload () {
       `The dist/ payload is incomplete; missing:\n${missing.map((file) => `  ${file}`).join('\n')}`
     )
   }
+  // `.bin` is the only dot entry that belongs to the payload. Any other is state
+  // pnpm keeps about the install, with the build host's paths and timestamps.
+  const stateFiles = fs.readdirSync(path.join(DIST_DIR, 'node_modules'))
+    .filter((name) => name.startsWith('.') && name !== '.bin')
+  if (stateFiles.length > 0) {
+    throw new Error(
+      `The dist/ payload contains install state:\n${stateFiles.map((name) => `  ${path.join(DIST_DIR, 'node_modules', name)}`).join('\n')}`
+    )
+  }
   // A symlink never reaches a consumer: `pnpm pack` drops it from the tarball
   // without a warning, so it would leave the same hole as a missing file.
   const symlinks = findSymlinks(DIST_DIR)

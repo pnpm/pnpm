@@ -94,6 +94,7 @@ async function bundleRuntimeDependencies (directory) {
     const modules = path.join(deployment, 'node_modules')
     await rm(path.join(modules, '.pnpm'), { recursive: true, force: true })
     await rm(path.join(modules, '.modules.yaml'), { force: true })
+    await rm(path.join(modules, '.pnpm-workspace-state-v1.json'), { force: true })
     await validateDependencies(modules)
     await rm(path.join(directory, 'node_modules'), { recursive: true, force: true })
     await rename(modules, path.join(directory, 'node_modules'))
