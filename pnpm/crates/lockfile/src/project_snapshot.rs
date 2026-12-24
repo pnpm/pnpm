@@ -128,6 +128,15 @@ impl ProjectSnapshot {
             .flatten()
     }
 
+    /// The direct dependency declared as `alias`, in any group.
+    #[must_use]
+    pub fn direct_dependency(&self, alias: &PkgName) -> Option<&'_ ResolvedDependencySpec> {
+        [DependencyGroup::Prod, DependencyGroup::Dev, DependencyGroup::Optional]
+            .into_iter()
+            .filter_map(|group| self.get_map_by_group(group))
+            .find_map(|dependencies| dependencies.get(alias))
+    }
+
     /// Every direct dependency, with its [`DirectEdge`].
     pub fn direct_edges(
         &self,

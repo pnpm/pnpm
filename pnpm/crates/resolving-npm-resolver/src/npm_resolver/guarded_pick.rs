@@ -91,6 +91,7 @@ impl<'a> PickFromRegistryOptions<'a> {
                 published_by: opts.policy.published_by,
                 fallback_published_by: opts.policy.fallback_published_by,
                 published_by_exclude: opts.policy.published_by_exclude.as_ref(),
+                latest_fallback: crate::LatestFallback::for_resolution(spec, opts),
                 trust_policy: opts.policy.trust_policy,
             },
             request: crate::MetadataPickRequest {

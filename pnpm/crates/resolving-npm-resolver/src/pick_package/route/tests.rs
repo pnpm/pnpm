@@ -51,6 +51,7 @@ const NO_POLICY: PackagePickPolicy<'static> = PackagePickPolicy {
     published_by: None,
     fallback_published_by: None,
     published_by_exclude: None,
+    latest_fallback: crate::LatestFallback::NewestMajor,
     trust_policy: None,
 };
 

@@ -1,4 +1,5 @@
 use crate::pick_package_from_meta::{
+    LatestFallback,
     PickVersionByVersionRangeOptions,
     RegistryPackageSpec,
     RegistryPackageSpecType,
@@ -165,6 +166,7 @@ fn held_back_preferred(
                 cutoff,
                 opts.policy.published_by_exclude.as_ref(),
                 UndatedVersions::Admit,
+                LatestFallback::for_resolution(spec, opts),
             );
             view.filtered.as_deref().unwrap_or(meta)
         }

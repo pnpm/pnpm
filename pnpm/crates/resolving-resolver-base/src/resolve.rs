@@ -314,6 +314,11 @@ pub struct VersionSelectionOptions {
     /// With [`UpdateBehavior::Latest`], an installed prerelease adds the
     /// dist-tag that follows its prerelease channel to the `latest` candidates.
     pub latest_current_version: Option<node_semver::Version>,
+    /// The version the project uses. A stable one keeps `latest` on stable
+    /// versions when `minimumReleaseAge` hides the version it names. `None`
+    /// leaves the resolver to judge by [`ResolutionRefreshOptions::current_pkg`]
+    /// and the declaration.
+    pub version_in_use: Option<node_semver::Version>,
 }
 
 /// When a resolution revalidates cached registry metadata against the

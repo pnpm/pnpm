@@ -40,9 +40,13 @@ fn fallback_preserves_the_first_pick_and_preferred_versions() {
     ] {
         let opts = PickerOpts {
             preferred_version_selectors: selectors,
-            published_by: Some(parse_cutoff(&format!("{cutoff}T00:00:00Z"))),
-            fallback_published_by: Some(parse_cutoff(&format!("{fallback}T00:00:00Z"))),
-            published_by_exclude: None,
+            policy: crate::PackagePickPolicy {
+                published_by: Some(parse_cutoff(&format!("{cutoff}T00:00:00Z"))),
+                fallback_published_by: Some(parse_cutoff(&format!("{fallback}T00:00:00Z"))),
+                published_by_exclude: None,
+                latest_fallback: crate::LatestFallback::NewestMajor,
+                trust_policy: None,
+            },
             pick_lowest_version: false,
             include_latest_tag: false,
             current_version: None,

@@ -38,6 +38,7 @@ pub(crate) use release_age::{
 pub use release_age::{
     DistTagCandidates,
     DistTagReach,
+    LatestFallback,
     UndatedVersions,
     filter_pkg_metadata_by_publish_date,
     filter_pkg_metadata_versions,
@@ -144,6 +145,8 @@ pub struct PickPackageFromMetaOptions<'a> {
     /// What the `publishedBy` filter does with versions a partial `time`
     /// map leaves undated.
     pub undated_versions: UndatedVersions,
+    /// Where `latest` moves when the `publishedBy` filter hides its target.
+    pub latest_fallback: LatestFallback,
 }
 
 /// Error from [`pick_package_from_meta`] and friends. The codes are
@@ -220,6 +223,7 @@ where
                 cutoff,
                 opts.published_by_exclude,
                 opts.undated_versions,
+                opts.latest_fallback,
             );
             mature_view(&view, meta, cutoff)?
         }

@@ -243,11 +243,20 @@ impl<'l> LockedVersions<'l> {
     /// The version and specifier the importer locks `name` at as a direct
     /// dependency.
     fn direct(&self, name: &PkgName) -> Option<(Option<&'l Version>, &'l str)> {
-        let (_, dependency) = self.importer?
-            .dependencies_by_groups(crate::DIRECT_GROUPS)
-            .find(|(alias, _)| *alias == name)?;
+        let dependency = self.importer?.direct_dependency(name)?;
         let version = dependency.version.as_regular().and_then(PkgVerPeer::version_semver);
         Some((version, dependency.specifier.as_str()))
+    }
+
+    /// The version of package `name` the importer locks for the direct
+    /// dependency declared as `alias`.
+    pub(super) fn version_in_use(&self, alias: &PkgName, name: &PkgName) -> Option<&'l Version> {
+        let version = &self.importer?.direct_dependency(alias)?.version;
+        let locked_name = version.as_alias().map_or(alias, |target| &target.name);
+        if locked_name != name {
+            return None;
+        }
+        version.registry_version()
     }
 
     /// Whether `version` is the one version of `name` the lockfile holds, which

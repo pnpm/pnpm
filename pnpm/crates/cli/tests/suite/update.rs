@@ -1423,6 +1423,7 @@ mod workspace;
 mod selectors;
 
 mod latest_transitive;
+mod new_major_prerelease;
 
 mod overrides;
 

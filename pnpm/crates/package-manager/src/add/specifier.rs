@@ -3,14 +3,16 @@ use super::{
     AddError,
     AddResolveInputs,
     alias::{
+        npm_alias_save_specifier,
         npm_alias_target,
-        resolve_npm_alias_save_specifier,
     },
     manifest::apply_catalog_decision,
     protocol_selector::resolve_jsr_save_specifier,
     range_fallback::add_range_fallback,
     registry::{
+        PreviousDeclaration,
         pick_latest_range,
+        project_latest_fallback,
         resolve_explicit_registry_spec,
     },
     selector::AddSelector,
@@ -240,8 +242,8 @@ pub(super) async fn bare_save_specifier(
 ) -> Result<SaveSpecifier, AddError> {
     let package_name = selector.package_name(package_selector);
     let explicit_spec = selector.explicit_spec(package_selector);
-    if let Some(ProtocolSelector::Npm { name, spec }) = npm_alias_target(package_selector)? {
-        return resolve_npm_alias_save_specifier(&name, spec, prev_specifier, manifest, inputs)
+    if let Some(target) = npm_alias_target(package_selector)? {
+        return npm_alias_save_specifier(package_name, target, prev_specifier, manifest, inputs)
             .await;
     }
     // `AddSelector::parse` already resolved a tool to the specifier
@@ -290,7 +292,10 @@ async fn registry_save_specifier(
             if let Some(specifier) = path_save_specifier(package_name, spec, manifest) {
                 return Ok(specifier.into());
             }
-            explicit_registry_save_specifier(package_name, spec, prev, manifest, inputs).await
+            let names = (package_name, package_name);
+            let latest_fallback = project_latest_fallback(names, prev, manifest, inputs);
+            let previous = PreviousDeclaration { specifier: prev, latest_fallback };
+            explicit_registry_save_specifier(package_name, spec, previous, manifest, inputs).await
         }
         (None, Some(prev)) => Ok(prev.to_string().into()),
         (None, None) => {
@@ -306,8 +311,14 @@ async fn registry_save_specifier(
                     pick_latest_range(package_name, manifest, inputs).await.map(SaveSpecifier::from)
                 }
                 tag => {
-                    explicit_registry_save_specifier(package_name, tag, None, manifest, inputs)
-                        .await
+                    explicit_registry_save_specifier(
+                        package_name,
+                        tag,
+                        PreviousDeclaration::default(),
+                        manifest,
+                        inputs,
+                    )
+                    .await
                 }
             }
         }
@@ -321,8 +332,14 @@ pub(super) async fn resolve_fallback_range(
     manifest: &PackageManifest,
     inputs: &AddResolveInputs<'_, '_>,
 ) -> Result<SaveSpecifier, AddError> {
-    let mut resolved =
-        explicit_registry_save_specifier(package_name, range, None, manifest, inputs).await?;
+    let mut resolved = explicit_registry_save_specifier(
+        package_name,
+        range,
+        PreviousDeclaration::default(),
+        manifest,
+        inputs,
+    )
+    .await?;
     if let Some(picked) = &resolved.picked {
         let version = picked.version.parse().expect("picked versions are valid");
         let previous_specifier = match pnpm_resolving_npm_resolver::infer_range_spec_style(range) {
@@ -344,13 +361,12 @@ pub(super) async fn resolve_fallback_range(
 pub(super) async fn explicit_registry_save_specifier(
     package_name: &str,
     spec: &str,
-    prev_specifier: Option<&str>,
+    previous: PreviousDeclaration<'_>,
     manifest: &PackageManifest,
     inputs: &AddResolveInputs<'_, '_>,
 ) -> Result<SaveSpecifier, AddError> {
     Ok(
-        match resolve_explicit_registry_spec(package_name, spec, prev_specifier, manifest, inputs)
-            .await?
+        match resolve_explicit_registry_spec(package_name, spec, previous, manifest, inputs).await?
         {
             Some(picked) => SaveSpecifier {
                 specifier: picked.range,

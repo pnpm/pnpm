@@ -29,6 +29,7 @@ use pretty_assertions::assert_eq;
 use super::{
     DistTagCandidates,
     DistTagReach,
+    LatestFallback,
     PickPackageFromMetaError,
     PickPackageFromMetaOptions,
     PickVersionByVersionRangeOptions,
@@ -677,6 +678,7 @@ fn preferred_selector_pick_uses_canonical_packument_name() {
             published_by: None,
             published_by_exclude: None,
             undated_versions: UndatedVersions::NeedFullMetadata,
+            latest_fallback: LatestFallback::NewestMajor,
         },
         &pkg,
         &spec("@acme/private", "^1.0.0", RegistryPackageSpecType::Range),
@@ -808,6 +810,7 @@ fn pick_from_meta_published_by_missing_time_fails() {
             published_by: Some(cutoff),
             published_by_exclude: None,
             undated_versions: UndatedVersions::NeedFullMetadata,
+            latest_fallback: LatestFallback::NewestMajor,
         },
         &pkg,
         &spec("acme", "^1.0.0", RegistryPackageSpecType::Range),
@@ -828,6 +831,7 @@ fn pick_from_meta_published_by_modified_shortcut() {
             published_by: Some(cutoff),
             published_by_exclude: None,
             undated_versions: UndatedVersions::NeedFullMetadata,
+            latest_fallback: LatestFallback::NewestMajor,
         },
         &pkg,
         &spec("acme", "^1.0.0", RegistryPackageSpecType::Range),
@@ -848,6 +852,7 @@ fn pick_from_meta_modified_shortcut_inclusive_at_cutoff() {
             published_by: Some(cutoff),
             published_by_exclude: None,
             undated_versions: UndatedVersions::NeedFullMetadata,
+            latest_fallback: LatestFallback::NewestMajor,
         },
         &pkg,
         &spec("acme", "^1.0.0", RegistryPackageSpecType::Range),
@@ -876,6 +881,7 @@ fn pick_from_meta_published_by_filters_immature_versions() {
             published_by: Some(cutoff),
             published_by_exclude: None,
             undated_versions: UndatedVersions::NeedFullMetadata,
+            latest_fallback: LatestFallback::NewestMajor,
         },
         &pkg,
         &spec("acme", "*", RegistryPackageSpecType::Range),
@@ -903,6 +909,7 @@ fn pick_from_meta_published_by_beats_deprecation_skip() {
             published_by: Some(cutoff),
             published_by_exclude: None,
             undated_versions: UndatedVersions::NeedFullMetadata,
+            latest_fallback: LatestFallback::NewestMajor,
         },
         &pkg,
         &spec("acme", "^2.0.0-beta.0", RegistryPackageSpecType::Range),
@@ -927,6 +934,7 @@ fn pick_from_meta_published_by_bare_name_exclude_skips_filter() {
             published_by: Some(cutoff),
             published_by_exclude: Some(&policy),
             undated_versions: UndatedVersions::NeedFullMetadata,
+            latest_fallback: LatestFallback::NewestMajor,
         },
         &pkg,
         &spec("acme", "*", RegistryPackageSpecType::Range),
@@ -951,6 +959,7 @@ fn pick_from_meta_published_by_trusted_version_passes_filter() {
             published_by: Some(cutoff),
             published_by_exclude: Some(&policy),
             undated_versions: UndatedVersions::NeedFullMetadata,
+            latest_fallback: LatestFallback::NewestMajor,
         },
         &pkg,
         &spec("acme", "*", RegistryPackageSpecType::Range),
@@ -1045,6 +1054,146 @@ fn filter_latest_fallback_prefers_prerelease_of_new_major_over_lower_major() {
     let filtered = filter_pkg_metadata_by_publish_date(&pkg, cutoff, None);
 
     assert_eq!(filtered.dist_tag("latest"), Some("1.0.0-beta.4"));
+}
+
+/// `latest` as a project with a stable version sees it, from a packument
+/// whose stable `2.0.0` target is too new.
+fn stable_fallback_pick(versions: &[(&str, Option<&str>)]) -> Option<String> {
+    let mut all = versions.to_vec();
+    all.push(("2.0.0", None));
+    let mut pkg = make_package("acme", &all, &[("latest", "2.0.0")]);
+    let mut times: Vec<(&str, &str)> = versions
+        .iter()
+        .map(|(version, _)| (*version, "2026-01-01T00:00:00.000Z"))
+        .collect();
+    times.push(("2.0.0", "2026-04-20T00:00:00.000Z"));
+    pkg.time = Some(make_time_map(&times));
+    pick_package_from_meta(
+        pick_version_by_version_range,
+        &PickPackageFromMetaOptions {
+            published_by: Some(parse_iso("2026-04-19T00:00:00.000Z")),
+            latest_fallback: LatestFallback::Stable,
+            ..PickPackageFromMetaOptions::default()
+        },
+        &pkg,
+        &RegistryPackageSpec::latest_tag("acme"),
+    )
+    .expect("the packument dates every version")
+    .map(|picked| picked.version.to_string())
+}
+
+#[test]
+fn stable_latest_fallback_skips_the_prerelease_of_the_new_major() {
+    assert_eq!(
+        stable_fallback_pick(&[("1.0.0", None), ("1.1.0", None), ("2.0.0-beta.1", None)]),
+        Some("1.1.0".to_string()),
+    );
+}
+
+#[test]
+fn stable_latest_fallback_prefers_a_deprecated_stable_version_over_a_prerelease() {
+    assert_eq!(
+        stable_fallback_pick(&[("1.0.0", Some("old")), ("2.0.0-beta.1", None)]),
+        Some("1.0.0".to_string()),
+    );
+}
+
+#[test]
+fn stable_latest_fallback_uses_a_prerelease_when_no_stable_version_is_left() {
+    assert_eq!(stable_fallback_pick(&[("2.0.0-beta.1", None)]), Some("2.0.0-beta.1".to_string()));
+}
+
+#[test]
+fn stable_latest_fallback_skips_a_stable_version_that_does_not_decode() {
+    let manifest =
+        |version: &str| serde_json::json!({ "name": "acme", "version": version, "dist": {} });
+    let corrupt = serde_json::json!({ "corrupt": "fragment" });
+    for (oldest, expected) in [(manifest("1.0.0"), "1.0.0"), (corrupt.clone(), "2.0.0-beta.1")] {
+        let mut pkg: Package = serde_json::from_value(serde_json::json!({
+            "name": "acme",
+            "dist-tags": { "latest": "2.0.0" },
+            "versions": {
+                "1.0.0": oldest,
+                "1.1.0": corrupt,
+                "2.0.0-beta.1": manifest("2.0.0-beta.1"),
+                "2.0.0": manifest("2.0.0"),
+            },
+        }))
+        .expect("packument parses");
+        pkg.time = Some(make_time_map(&[
+            ("1.0.0", "2026-01-01T00:00:00.000Z"),
+            ("1.1.0", "2026-02-01T00:00:00.000Z"),
+            ("2.0.0-beta.1", "2026-03-01T00:00:00.000Z"),
+            ("2.0.0", "2026-04-20T00:00:00.000Z"),
+        ]));
+        let picked = pick_package_from_meta(
+            pick_version_by_version_range,
+            &PickPackageFromMetaOptions {
+                published_by: Some(parse_iso("2026-04-19T00:00:00.000Z")),
+                latest_fallback: LatestFallback::Stable,
+                ..PickPackageFromMetaOptions::default()
+            },
+            &pkg,
+            &RegistryPackageSpec::latest_tag("acme"),
+        )
+        .expect("the packument dates every version")
+        .expect("a mature version decodes");
+        assert_eq!(picked.version.to_string(), expected);
+    }
+}
+
+#[test]
+fn stable_latest_fallback_does_not_change_the_shared_filtered_packument() {
+    let mut pkg = make_package(
+        "acme",
+        &[("1.0.0", None), ("2.0.0-beta.1", None), ("2.0.0", None)],
+        &[("latest", "2.0.0")],
+    );
+    pkg.time = Some(make_time_map(&[
+        ("1.0.0", "2026-01-01T00:00:00.000Z"),
+        ("2.0.0-beta.1", "2026-03-01T00:00:00.000Z"),
+        ("2.0.0", "2026-04-20T00:00:00.000Z"),
+    ]));
+    let pick = |latest_fallback| {
+        pick_package_from_meta(
+            pick_version_by_version_range,
+            &PickPackageFromMetaOptions {
+                published_by: Some(parse_iso("2026-04-19T00:00:00.000Z")),
+                latest_fallback,
+                ..PickPackageFromMetaOptions::default()
+            },
+            &pkg,
+            &RegistryPackageSpec::latest_tag("acme"),
+        )
+        .expect("the packument dates every version")
+        .map(|picked| picked.version.to_string())
+    };
+
+    assert_eq!(pick(LatestFallback::Stable).as_deref(), Some("1.0.0"));
+    assert_eq!(pick(LatestFallback::NewestMajor).as_deref(), Some("2.0.0-beta.1"));
+    assert_eq!(pick(LatestFallback::Stable).as_deref(), Some("1.0.0"));
+}
+
+#[test]
+fn declared_spec_decides_the_latest_fallback_by_its_lowest_version() {
+    let fallback = |spec_type, fetch_spec: &str| {
+        LatestFallback::for_declared_spec(&RegistryPackageSpec {
+            fetch_spec: fetch_spec.to_string(),
+            spec_type,
+            ..RegistryPackageSpec::latest_tag("acme")
+        })
+    };
+    let cases = [
+        (RegistryPackageSpecType::Range, "^1.0.0", LatestFallback::Stable),
+        (RegistryPackageSpecType::Range, "*", LatestFallback::Stable),
+        (RegistryPackageSpecType::Range, "^2.0.0-beta.0", LatestFallback::NewestMajor),
+        (RegistryPackageSpecType::Version, "1.0.0", LatestFallback::Stable),
+        (RegistryPackageSpecType::Version, "2.0.0-beta.0", LatestFallback::NewestMajor),
+        (RegistryPackageSpecType::Tag, "latest", LatestFallback::NewestMajor),
+    ];
+    for (spec_type, fetch_spec, expected) in cases {
+        assert_eq!(fallback(spec_type, fetch_spec), expected, "{fetch_spec}");
+    }
 }
 
 #[test]
@@ -1178,6 +1327,7 @@ fn lowest_picker_with_published_by_drops_immature_min() {
             published_by: Some(cutoff),
             published_by_exclude: None,
             undated_versions: UndatedVersions::NeedFullMetadata,
+            latest_fallback: LatestFallback::NewestMajor,
         },
         &pkg,
         &spec("acme", "*", RegistryPackageSpecType::Range),

@@ -135,6 +135,8 @@ pub struct PackagePickPolicy<'a> {
     pub fallback_published_by: Option<Timestamp>,
     /// `minimumReleaseAgeExclude` policy. `None` skips exclusion.
     pub published_by_exclude: Option<&'a PackageVersionPolicy>,
+    /// Where `latest` moves when the cutoff hides its target.
+    pub latest_fallback: crate::LatestFallback,
     /// Trust-policy validation requires current registry metadata.
     pub trust_policy: Option<TrustPolicy>,
 }

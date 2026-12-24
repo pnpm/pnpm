@@ -67,8 +67,8 @@ fn registry_version(spec: &pnpm_lockfile::ResolvedDependencySpec) -> Option<Comp
             .ok()
             .map(Into::into);
     }
-    ver.version_semver()
-        .or_else(|| ver.registry_qualified().map(|(_, version)| version))
+    spec.version
+        .registry_version()
         .cloned()
         .map(Into::into)
 }

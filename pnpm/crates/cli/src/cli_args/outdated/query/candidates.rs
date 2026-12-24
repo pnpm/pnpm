@@ -306,6 +306,8 @@ async fn resolve_outdated_target(
         TargetVersion::Latest => (bare_specifier, false),
         TargetVersion::WithinRange => (bare_specifier, true),
     };
+    let mut options = run.resolve_options.clone();
+    options.version.version_in_use = Some(candidate.current.version.clone());
     let result = run.resolver.resolve_latest(
         &LatestQuery {
             wanted_dependency: ResolverWantedDependency {
@@ -319,7 +321,7 @@ async fn resolve_outdated_target(
                 candidate.current.version.clone()
             }),
         },
-        &run.resolve_options,
+        &options,
     )
     .await;
     match result {
