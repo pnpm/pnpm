@@ -266,9 +266,6 @@ pub(crate) fn slow_download_warning(
 pub(super) static BUFFER_BYTES: Semaphore =
     Semaphore::const_new(4 * STREAM_EXTRACT_COMPRESSED_THRESHOLD);
 
-/// Let small chunked responses share the budget without each claiming a full archive.
-const CHUNKED_PREFIX: usize = 256 * 1024;
-
 async fn reserve_buffer(budget: &Semaphore, size: usize) -> SemaphorePermit<'_> {
     budget
         .acquire_many(
@@ -278,38 +275,10 @@ async fn reserve_buffer(budget: &Semaphore, size: usize) -> SemaphorePermit<'_> 
         .expect("the buffer budget stays open")
 }
 
-// Claim extra capacity as a chunked body grows, but never pause a live read.
-// The request's idle timeout keeps running between chunks.
-fn try_grow_reservation(
-    budget: &'static Semaphore,
-    permit: &mut SemaphorePermit<'static>,
-    capacity: usize,
-) {
-    let size = capacity.min(STREAM_EXTRACT_COMPRESSED_THRESHOLD);
-    if size > permit.num_permits() {
-        let extra = u32::try_from(size - permit.num_permits()).expect("capped buffer size");
-        if let Ok(additional) = budget.try_acquire_many(extra) {
-            permit.merge(additional);
-        }
-    }
-}
-
-async fn complete_buffer(
-    budget: &'static Semaphore,
-    mut permit: SemaphorePermit<'static>,
-    mut buf: Vec<u8>,
-) -> Buffered {
-    // The network slot bounds readers until the entire allocation counts
-    // against the budget, even if a chunk arrived while the budget was full.
-    if buf.capacity() > STREAM_EXTRACT_COMPRESSED_THRESHOLD {
-        buf.shrink_to_fit();
-    }
-    if buf.capacity() > permit.num_permits() {
-        // Readers holding partial reservations could deadlock one another.
-        drop(permit);
-        permit = reserve_buffer(budget, buf.capacity()).await;
-    } else if buf.capacity() < permit.num_permits() {
-        drop(permit.split(permit.num_permits() - buf.capacity()));
+fn finish_buffer(mut permit: SemaphorePermit<'static>, buf: Vec<u8>) -> Buffered {
+    let spare = permit.num_permits().saturating_sub(buf.capacity());
+    if spare > 0 {
+        drop(permit.split(spare));
     }
     Buffered::Complete(ArchiveBuffer::downloaded(buf, permit))
 }
@@ -317,9 +286,9 @@ async fn complete_buffer(
 pub(super) enum Buffered {
     /// The whole body fits in memory.
     Complete(ArchiveBuffer),
-    /// The body grew past the streaming threshold; the extractor takes the
-    /// rest of it, starting from these bytes.
-    Overflowed(bytes::Bytes),
+    /// The body reached the streaming threshold or exceeded its advertised
+    /// length. The extractor reads these chunks before the rest of the stream.
+    Overflowed(Vec<bytes::Bytes>),
 }
 
 pub(super) struct BufferBody<'a, 'progress, Body> {
@@ -340,18 +309,14 @@ where
 {
     let BufferBody { stream, progress, .. } = inputs;
 
-    // Pre-size from the advertised length, but only as far as this
-    // path will ever fill: past the threshold below the body is
-    // handed to the streaming extractor, so reserving for a larger
-    // advertised size would be reserving for bytes that never land
-    // here, and would let a server's claim, rather than its body,
-    // decide the size of an allocation.
+    // The read timeout runs between chunks. Reserve enough to reach the
+    // streaming threshold before polling a body with no advertised length.
     let reserve =
         inputs.expected_size.map(|size| size.min(STREAM_EXTRACT_COMPRESSED_THRESHOLD as u64));
-    let size =
-        usize::try_from(reserve.unwrap_or(CHUNKED_PREFIX as u64)).expect("capped buffer size");
+    let size = usize::try_from(reserve.unwrap_or(STREAM_EXTRACT_COMPRESSED_THRESHOLD as u64))
+        .expect("capped buffer size");
     let started = Instant::now();
-    let mut permit = reserve_buffer(budget, size).await;
+    let permit = reserve_buffer(budget, size).await;
     // Time waiting for local capacity says nothing about the registry's speed.
     progress.started_at += started.elapsed();
     let mut buf = allocate_tarball_buffer(reserve, inputs.package_url)?;
@@ -360,26 +325,23 @@ where
             inputs.http_client.downscale_on_timeout(inputs.package_url, &error);
             fetch_error(inputs.package_url, error)
         })?;
-        buf.extend_from_slice(&chunk);
-        try_grow_reservation(budget, &mut permit, buf.capacity());
         progress.on_chunk::<Reporter>(chunk.len());
-        // Nothing above bounds how much body a server may send: a
-        // chunked response advertises no length at all, and an
-        // advertised one is a claim like any other. Once the body
-        // has grown to the size at which it would be extracted as a
-        // stream anyway, stop accumulating it.
-        if buf.len() < STREAM_EXTRACT_COMPRESSED_THRESHOLD {
-            continue;
+        if chunk.len() > size - buf.len()
+            || buf.len() + chunk.len() >= STREAM_EXTRACT_COMPRESSED_THRESHOLD
+        {
+            buf.shrink_to_fit();
+            let prefix = ArchiveBuffer::downloaded(buf, permit);
+            return Ok(Buffered::Overflowed(vec![bytes::Bytes::from_owner(prefix), chunk]));
         }
-        // The buffer's capacity has doubled past what arrived; hand the
-        // extractor the bytes, not the headroom.
-        buf.shrink_to_fit();
-        let prefix = ArchiveBuffer::downloaded(buf, permit);
-        return Ok(Buffered::Overflowed(bytes::Bytes::from_owner(prefix)));
+        // Vec doubles its capacity on growth, which can exceed the reservation.
+        if buf.len() + chunk.len() > buf.capacity() && buf.capacity() > size / 2 {
+            buf.reserve_exact(size - buf.len());
+        }
+        buf.extend_from_slice(&chunk);
     }
     progress.warn_if_slow(inputs.http_client, inputs.package_url);
     progress.finish::<Reporter>();
-    Ok(complete_buffer(budget, permit, buf).await)
+    Ok(finish_buffer(permit, buf))
 }
 
 /// Whether a body should be extracted while it downloads: its advertised

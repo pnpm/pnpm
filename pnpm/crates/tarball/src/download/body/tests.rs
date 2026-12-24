@@ -2,7 +2,6 @@ use super::{
     BodyProgress,
     BufferBody,
     Buffered,
-    CHUNKED_PREFIX,
     buffer_body,
 };
 use crate::{
@@ -103,35 +102,41 @@ async fn completed_bodies_count_against_the_budget_while_waiting_for_extraction(
 }
 
 #[tokio::test]
-async fn growing_bodies_finish_reading_before_waiting_for_more_capacity() {
-    static BUDGET: Semaphore = Semaphore::const_new(2 * CHUNKED_PREFIX);
-    for expected_size in [None, Some(CHUNKED_PREFIX as u64)] {
-        let blocker = BUDGET.acquire().await.unwrap();
-        let eof = Cell::new(false);
-        let chunks = [Bytes::from(vec![1; CHUNKED_PREFIX]), Bytes::from_static(b"x")];
-        let body = chunks
-            .into_iter()
-            .chain(std::iter::from_fn(|| {
-                eof.set(true);
-                None
-            }));
-        let growing = buffer(&BUDGET, expected_size, body);
-        let mut growing = pin!(growing);
-        assert!(
-            growing
-                .as_mut()
-                .now_or_never()
-                .is_none(),
-        );
-        assert!(eof.get());
-        drop(blocker);
-        let Buffered::Complete(buffer) = growing.now_or_never().unwrap() else {
-            panic!("body should fit after the reservation grows");
-        };
-        assert_eq!(buffer.bytes.len(), CHUNKED_PREFIX + 1);
-        assert_eq!(buffer.bytes.last(), Some(&b'x'));
-        assert_eq!(2 * CHUNKED_PREFIX - BUDGET.available_permits(), buffer.bytes.capacity());
-    }
+async fn chunked_body_waits_before_reading_and_refunds_spare_capacity_at_eof() {
+    static BUDGET: Semaphore = Semaphore::const_new(STREAM_EXTRACT_COMPRESSED_THRESHOLD);
+    let blocker = BUDGET.acquire().await.unwrap();
+    let polled = Cell::new(false);
+    let chunks = [Bytes::from_static(b"first"), Bytes::from_static(b"second")];
+    let body = chunks
+        .into_iter()
+        .inspect(|_| {
+            polled.set(true);
+            assert_eq!(BUDGET.available_permits(), 0);
+        });
+    let read = buffer(&BUDGET, None, body);
+    let mut read = pin!(read);
+    assert!(read.as_mut().now_or_never().is_none());
+    assert!(!polled.get());
+    drop(blocker);
+    let Buffered::Complete(buffer) = read.now_or_never().unwrap() else {
+        panic!("small body should fit");
+    };
+    assert_eq!(buffer.bytes, b"firstsecond");
+    assert_eq!(
+        STREAM_EXTRACT_COMPRESSED_THRESHOLD - BUDGET.available_permits(),
+        buffer.bytes.capacity(),
+    );
+}
+
+#[tokio::test]
+async fn understated_length_hands_off_the_excess_chunk_without_growing_the_buffer() {
+    static BUDGET: Semaphore = Semaphore::const_new(5);
+    let chunks = [Bytes::from_static(b"first"), Bytes::from_static(b"second")];
+    let Buffered::Overflowed(prefix) = buffer(&BUDGET, Some(5), chunks).await else {
+        panic!("body outgrew its reservation");
+    };
+    assert_eq!(prefix.concat(), b"firstsecond");
+    assert_eq!(BUDGET.available_permits(), 0);
 }
 
 #[tokio::test]
@@ -155,8 +160,8 @@ async fn chunked_bodies_charge_retained_capacity_including_spare_bytes() {
 async fn streaming_releases_the_reservation_when_the_prefix_is_consumed() {
     static BUDGET: Semaphore = Semaphore::const_new(STREAM_EXTRACT_COMPRESSED_THRESHOLD);
     let size = STREAM_EXTRACT_COMPRESSED_THRESHOLD;
-    let Buffered::Overflowed(prefix) = buffer(&BUDGET, None, [Bytes::from(vec![1; size])]).await
-    else {
+    let chunks = [Bytes::from(vec![1; size - 1]), Bytes::from_static(b"x")];
+    let Buffered::Overflowed(prefix) = buffer(&BUDGET, None, chunks).await else {
         panic!("body reached the streaming threshold");
     };
     assert_eq!(BUDGET.available_permits(), 0);
