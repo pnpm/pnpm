@@ -2,6 +2,10 @@ use super::{
     AddError,
     AddResolveInputs,
     range_fallback::workspace_range_fallback,
+    registry::{
+        PreviousDeclaration,
+        project_latest_fallback,
+    },
     specifier::{
         ProtocolSelector,
         SaveSpecifier,
@@ -11,16 +15,23 @@ use super::{
 };
 use pnpm_package_manifest::PackageManifest;
 
-pub(super) async fn resolve_npm_alias_save_specifier(
-    name: &str,
+/// The package an `<alias>@npm:<name>[@<spec>]` selector installs.
+pub(super) struct NpmAliasTarget {
+    name: String,
     spec: Option<String>,
+}
+
+pub(super) async fn npm_alias_save_specifier(
+    alias: &str,
+    target: NpmAliasTarget,
     prev_specifier: Option<&str>,
     manifest: &PackageManifest,
     inputs: &AddResolveInputs<'_, '_>,
 ) -> Result<SaveSpecifier, AddError> {
+    let name = target.name.as_str();
     let previous_specifier =
         prev_specifier.and_then(|previous| previous_npm_alias_specifier(previous, name));
-    let target_specifier = spec
+    let target_specifier = target.spec
         .as_deref()
         .filter(|spec| !spec.is_empty());
     if target_specifier.is_none()
@@ -40,7 +51,15 @@ pub(super) async fn resolve_npm_alias_save_specifier(
             explicit_registry_save_specifier(
                 name,
                 target_specifier.unwrap_or_else(|| inputs.add.config.default_tag()),
-                previous_specifier.as_deref(),
+                PreviousDeclaration {
+                    specifier: previous_specifier.as_deref(),
+                    latest_fallback: project_latest_fallback(
+                        (alias, name),
+                        prev_specifier,
+                        manifest,
+                        inputs,
+                    ),
+                },
                 manifest,
                 inputs,
             )
@@ -51,9 +70,7 @@ pub(super) async fn resolve_npm_alias_save_specifier(
     Ok(saved)
 }
 
-pub(super) fn npm_alias_target(
-    package_selector: &str,
-) -> Result<Option<ProtocolSelector>, AddError> {
+pub(super) fn npm_alias_target(package_selector: &str) -> Result<Option<NpmAliasTarget>, AddError> {
     let parsed = pnpm_resolving_parse_wanted_dependency::parse_wanted_dependency(package_selector);
     if parsed.alias.is_none() {
         return Ok(None);
@@ -62,7 +79,10 @@ pub(super) fn npm_alias_target(
     else {
         return Ok(None);
     };
-    ProtocolSelector::parse(&specifier)
+    Ok(match ProtocolSelector::parse(&specifier)? {
+        Some(ProtocolSelector::Npm { name, spec }) => Some(NpmAliasTarget { name, spec }),
+        _ => None,
+    })
 }
 
 fn previous_npm_alias_specifier(previous: &str, name: &str) -> Option<String> {

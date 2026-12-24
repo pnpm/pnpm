@@ -14,7 +14,10 @@ use crate::_utils::{
 };
 use assert_cmd::prelude::*;
 use pretty_assertions::assert_eq;
-use std::path::Path;
+use std::{
+    fs,
+    path::Path,
+};
 
 /// Published at 1.0.0, 2.0.0-beta.0, and 2.0.0, of which only 2.0.0, the
 /// `latest` tag, is newer than [`hide_new_major`]'s cutoff.
@@ -106,22 +109,51 @@ fn the_locked_stable_version_decides_over_a_prerelease_range() {
     }
 }
 
-/// The lockfile records an `npm:` alias under the alias, not the package name.
+/// The production alias is on the prerelease under the same range, and only
+/// the locked version of the dependency being added may decide.
 #[test]
-fn add_latest_reads_the_locked_version_of_an_alias() {
+fn add_latest_reads_the_locked_version_of_the_added_dependency() {
     let (root, workspace, anchor) = setup();
     hide_new_major(&workspace);
-    write_manifest(
-        &workspace,
-        &format!(r#"{{ "aliased": "npm:{NEXT_MAJOR_BETA}@^1.0.0-beta.0" }}"#),
-    );
+    let manifest = |aliased: &str, added: &str| {
+        let manifest = serde_json::json!({
+            "dependencies": { "aliased": format!("npm:{NEXT_MAJOR_BETA}@{aliased}") },
+            "devDependencies": { NEXT_MAJOR_BETA: added },
+        });
+        fs::write(workspace.join("package.json"), manifest.to_string()).expect("write manifest");
+    };
+    manifest("2.0.0-beta.0", "1.0.0");
     pacquet(&workspace, ["install"]).assert().success();
+    let range = "^1.0.0-beta.0 || ^2.0.0-beta.0";
+    manifest(range, range);
 
-    let selector = format!("aliased@npm:{NEXT_MAJOR_BETA}@latest");
-    pacquet(&workspace, ["add", &selector]).assert().success();
+    let selector = format!("{NEXT_MAJOR_BETA}@latest");
+    pacquet(&workspace, ["add", "--save-dev", "--lockfile-only", &selector]).assert().success();
 
-    assert_eq!(lockfile_package_keys(&workspace), locked("1.0.0"));
+    let manifest = fs::read_to_string(workspace.join("package.json")).expect("read manifest");
+    let manifest: serde_json::Value = serde_json::from_str(&manifest).expect("parse manifest");
+    let saved = manifest["devDependencies"][NEXT_MAJOR_BETA].as_str().expect("saved specifier");
+    assert!(saved.contains("1.0.0") && !saved.contains("2.0.0"), "{saved}");
     drop((root, anchor));
+}
+
+/// The lockfile and the catalog record an `npm:` alias under the alias.
+#[test]
+fn add_latest_reads_the_locked_version_of_an_alias() {
+    let target = format!("npm:{NEXT_MAJOR_BETA}@^1.0.0-beta.0");
+    for declared in [target.as_str(), "catalog:"] {
+        let (root, workspace, anchor) = setup();
+        hide_new_major(&workspace);
+        append_workspace_yaml_key(&workspace, "catalog", serde_json::json!({ "aliased": target }));
+        write_manifest(&workspace, &format!(r#"{{ "aliased": "{declared}" }}"#));
+        pacquet(&workspace, ["install"]).assert().success();
+
+        let selector = format!("aliased@npm:{NEXT_MAJOR_BETA}@latest");
+        pacquet(&workspace, ["add", &selector]).assert().success();
+
+        assert_eq!(lockfile_package_keys(&workspace), locked("1.0.0"), "{declared}");
+        drop((root, anchor));
+    }
 }
 
 /// The range starts at a stable version, but the project is on 2.0.0-beta.0.

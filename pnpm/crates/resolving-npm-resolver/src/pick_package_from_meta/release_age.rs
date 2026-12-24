@@ -8,6 +8,7 @@ use pnpm_registry::{
     DerivedPackuments,
     Package,
     PackageVersions,
+    VersionIndex,
 };
 use pnpm_resolving_resolver_base::{
     ResolveOptions,
@@ -223,26 +224,29 @@ fn moved_to_prerelease(meta: &Package, filtered: &Package, tag: &str) -> bool {
 }
 
 /// The stable version `latest` moves to under [`LatestFallback::Stable`], or
-/// `None` when no stable version is left. A version whose manifest does not
-/// decode could not be picked, so the next one stands in for it.
+/// `None` when no stable version is left: the highest one that precedes the
+/// tag's target in `meta`, preferring a non-deprecated one. A version whose
+/// manifest does not decode could not be picked, so it is passed over.
 fn stable_latest_fallback(meta: &Package, filtered: &Package) -> Option<String> {
-    let target = meta.dist_tag("latest")?;
-    let mut versions = filtered.versions.clone();
-    loop {
-        let stable = DistTagCandidates::of_package_versions(&versions)
-            .repoint_within(
-                &[TagCandidateTier::SameLane, TagCandidateTier::LowerMajor],
-                "latest",
-                target,
-                DistTagReach::UpToTarget,
-                |candidate| versions.is_deprecated(candidate),
-            )?
-            .to_string();
-        if versions.get(&stable).is_some() {
-            return Some(stable);
-        }
-        versions = versions.filtered(|version| version != stable);
-    }
+    let target = Version::parse(meta.dist_tag("latest")?).ok()?;
+    let versions = &filtered.versions;
+    let order = versions.semver_order();
+    let stable = || {
+        order
+            .descending()
+            .filter(|(_, version)| version.pre_release.is_empty() && **version <= target)
+            .map(|(index, _)| index)
+    };
+    let decodes = |index: &VersionIndex| {
+        versions
+            .get(versions.key(*index))
+            .is_some()
+    };
+    stable()
+        .filter(|index| !versions.is_deprecated_at(*index))
+        .find(decodes)
+        .or_else(|| stable().find(decodes))
+        .map(|index| versions.key(index).to_string())
 }
 
 /// Every input the filter's output depends on, in one string: the same
@@ -456,24 +460,6 @@ impl<'a> DistTagCandidates<'a> {
         reach: DistTagReach,
         is_deprecated: impl Fn(&str) -> bool,
     ) -> Option<&'a str> {
-        const EVERY_TIER: [TagCandidateTier; 3] = [
-            TagCandidateTier::SameLane,
-            TagCandidateTier::PrereleaseOfMajor,
-            TagCandidateTier::LowerMajor,
-        ];
-        self.repoint_within(&EVERY_TIER, tag, target, reach, is_deprecated)
-    }
-
-    /// [`DistTagCandidates::repoint`] to a candidate of `tiers`, which are
-    /// listed best first.
-    fn repoint_within(
-        &self,
-        tiers: &[TagCandidateTier],
-        tag: &str,
-        target: &str,
-        reach: DistTagReach,
-        is_deprecated: impl Fn(&str) -> bool,
-    ) -> Option<&'a str> {
         let original = Version::parse(target).ok()?;
         match &self.ranked {
             RankedCandidates::Packument(versions) => {
@@ -484,7 +470,7 @@ impl<'a> DistTagCandidates<'a> {
                         .descending()
                         .map(|(index, version)| (versions.key(index), version))
                 };
-                self.walk(descending, tiers, tag, &original, reach, &is_deprecated)
+                self.walk(descending, tag, &original, reach, &is_deprecated)
             }
             RankedCandidates::Listed(listed) => {
                 let descending = || {
@@ -492,17 +478,16 @@ impl<'a> DistTagCandidates<'a> {
                         .iter()
                         .map(|(version, raw)| (*raw, version))
                 };
-                self.walk(descending, tiers, tag, &original, reach, &is_deprecated)
+                self.walk(descending, tag, &original, reach, &is_deprecated)
             }
         }
     }
 
-    /// [`DistTagCandidates::repoint_within`] over the candidates `descending`
+    /// [`DistTagCandidates::repoint`] over the candidates `descending`
     /// yields, from the highest version to the lowest.
     fn walk<'version, Candidates>(
         &self,
         descending: impl Fn() -> Candidates,
-        tiers: &[TagCandidateTier],
         tag: &str,
         original: &Version,
         reach: DistTagReach,
@@ -511,6 +496,11 @@ impl<'a> DistTagCandidates<'a> {
     where
         Candidates: Iterator<Item = (&'a str, &'version Version)>,
     {
+        const TIERS_BEST_FIRST: [TagCandidateTier; 3] = [
+            TagCandidateTier::SameLane,
+            TagCandidateTier::PrereleaseOfMajor,
+            TagCandidateTier::LowerMajor,
+        ];
         let in_tier = |tier: TagCandidateTier| {
             descending()
                 .zip(self.deprecated.iter())
@@ -520,16 +510,16 @@ impl<'a> DistTagCandidates<'a> {
                 })
                 .map(|((raw, _), deprecated)| (raw, deprecated))
         };
-        tiers
-            .iter()
-            .find_map(|&tier| {
+        TIERS_BEST_FIRST
+            .into_iter()
+            .find_map(|tier| {
                 in_tier(tier)
                     .find(|(raw, deprecated)| !*deprecated.get_or_init(|| is_deprecated(raw)))
             })
             .or_else(|| {
-                tiers
-                    .iter()
-                    .find_map(|&tier| in_tier(tier).next())
+                TIERS_BEST_FIRST
+                    .into_iter()
+                    .find_map(|tier| in_tier(tier).next())
             })
             .map(|(raw, _)| raw)
     }

@@ -108,8 +108,7 @@ impl LockedImporter<'_> {
             .get(self.id)?
             .direct_dependency(&alias)?
             .version
-            .ver_peer()?
-            .version_semver()
+            .registry_version()
             .cloned()
     }
 }

@@ -1,7 +1,10 @@
 use super::{
     AddError,
     AddResolveInputs,
-    registry::resolve_explicit_registry_spec,
+    registry::{
+        PreviousDeclaration,
+        resolve_explicit_registry_spec,
+    },
     specifier::{
         PickedPackage,
         SaveSpecifier,
@@ -108,7 +111,7 @@ pub(super) async fn resolve_jsr_save_specifier(
         // The range operator is read off the selector the user typed, the
         // way pnpm reads it for an alias-less request: there is no alias to
         // find a manifest entry by.
-        None,
+        PreviousDeclaration::default(),
         manifest,
         &inputs,
     )

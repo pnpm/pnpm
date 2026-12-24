@@ -33,13 +33,19 @@ pub(super) async fn pick_latest_range(
     inputs: &AddResolveInputs<'_, '_>,
 ) -> Result<String, AddError> {
     if needs_types_metadata(inputs.add, package_name) {
-        return resolve_explicit_registry_spec(package_name, "latest", None, manifest, inputs)
-            .await?
-            .map(|picked| picked.range)
-            .ok_or_else(|| AddError::ResolveLatest {
-                name: package_name.to_string(),
-                error: crate::resolve_latest::ResolveLatestError::NoLatestVersion,
-            });
+        return resolve_explicit_registry_spec(
+            package_name,
+            "latest",
+            PreviousDeclaration::default(),
+            manifest,
+            inputs,
+        )
+        .await?
+        .map(|picked| picked.range)
+        .ok_or_else(|| AddError::ResolveLatest {
+            name: package_name.to_string(),
+            error: crate::resolve_latest::ResolveLatestError::NoLatestVersion,
+        });
     }
     let config = inputs.add.config;
     let latest = inputs.resolution.latest_picker
@@ -89,7 +95,7 @@ pub(super) struct PickedRange {
 pub(super) async fn resolve_explicit_registry_spec(
     package_name: &str,
     spec: &str,
-    prev_specifier: Option<&str>,
+    previous: PreviousDeclaration<'_>,
     manifest: &PackageManifest,
     inputs: &AddResolveInputs<'_, '_>,
 ) -> Result<Option<PickedRange>, AddError> {
@@ -117,7 +123,7 @@ pub(super) async fn resolve_explicit_registry_spec(
         &registry,
         &policy,
         preferred_versions.get(package_name),
-        project_latest_fallback(package_name, prev_specifier, manifest, inputs),
+        previous.latest_fallback,
     );
 
     let pick = pick_package(&ctx, &spec_parsed, &opts).await
@@ -131,41 +137,50 @@ pub(super) async fn resolve_explicit_registry_spec(
         &picked.version,
         package_name,
         &registry,
-        prev_specifier,
+        previous.specifier,
         spec,
         add.range_spec_style,
     );
     Ok(Some(PickedRange { range, version: picked.version.to_string() }))
 }
-/// Where `latest` moves for a package the manifest already declares as
-/// `prev_specifier`, which may reference a catalog entry. The version locked
-/// for that specifier decides, and the specifier itself when none is.
-fn project_latest_fallback(
-    package_name: &str,
-    prev_specifier: Option<&str>,
+/// What the manifest declares for the dependency an add rewrites.
+#[derive(Default, Clone, Copy)]
+pub(super) struct PreviousDeclaration<'a> {
+    /// The specifier whose range operator the saved one keeps.
+    pub(super) specifier: Option<&'a str>,
+    /// Where `latest` moves for the version the project uses.
+    pub(super) latest_fallback: LatestFallback,
+}
+
+/// Where `latest` moves for package `name`, which the manifest declares under
+/// `alias` as `declared`. The locked version decides, and the declaration when
+/// none is locked.
+pub(super) fn project_latest_fallback(
+    (alias, name): (&str, &str),
+    declared: Option<&str>,
     manifest: &PackageManifest,
     inputs: &AddResolveInputs<'_, '_>,
 ) -> LatestFallback {
-    let Some(previous) = prev_specifier else {
+    let Some(declared) = declared else {
         return LatestFallback::default();
     };
+    let config = inputs.add.config;
     let manifest_dir = manifest
         .path()
         .parent()
         .expect("manifest path always has a parent dir");
-    let config = inputs.add.config;
     let locked = LockedVersions::of(inputs.add.lockfile.document, config, manifest_dir);
-    let locked_version = package_name
-        .parse::<PkgName>()
-        .ok()
-        .and_then(|name| locked.version_declared_as(&name, previous));
-    if let Some(version) = locked_version {
+    if let (Ok(alias), Ok(name)) = (alias.parse::<PkgName>(), name.parse::<PkgName>())
+        && let Some(version) = locked.version_in_use(&alias, &name)
+    {
         return LatestFallback::for_version_in_use(version);
     }
-    let registry = package_registry(config, package_name);
-    catalog_specifier(package_name, previous, inputs)
-        .and_then(|previous| parse_explicit_registry_spec(package_name, previous, &registry))
-        .map(|previous| LatestFallback::for_declared_spec(&previous))
+    catalog_specifier(alias, declared, inputs)
+        .and_then(|declared| {
+            parse_bare_specifier(declared, Some(alias), "latest", &package_registry(config, name))
+        })
+        .filter(|declared| declared.name == name)
+        .map(|declared| LatestFallback::for_declared_spec(&declared))
         .unwrap_or_default()
 }
 pub(super) fn add_pick_policy(

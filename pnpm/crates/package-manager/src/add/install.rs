@@ -248,26 +248,15 @@ impl<'l> LockedVersions<'l> {
         Some((version, dependency.specifier.as_str()))
     }
 
-    /// The version the importer locks package `name` at for a direct dependency
-    /// declared as `specifier`, or as `npm:<name>@<specifier>` under an alias.
-    pub(super) fn version_declared_as(
-        &self,
-        name: &PkgName,
-        specifier: &str,
-    ) -> Option<&'l Version> {
-        self.importer?
-            .dependencies_by_groups(crate::DIRECT_GROUPS)
-            .find(|(alias, dependency)| match dependency.version.as_alias() {
-                Some(target) => {
-                    target.name == *name
-                        && dependency.specifier == format!("npm:{name}@{specifier}")
-                }
-                None => *alias == name && dependency.specifier == specifier,
-            })?
-            .1
-            .version
-            .ver_peer()?
-            .version_semver()
+    /// The version of package `name` the importer locks for the direct
+    /// dependency declared as `alias`.
+    pub(super) fn version_in_use(&self, alias: &PkgName, name: &PkgName) -> Option<&'l Version> {
+        let version = &self.importer?.direct_dependency(alias)?.version;
+        let locked_name = version.as_alias().map_or(alias, |target| &target.name);
+        if locked_name != name {
+            return None;
+        }
+        version.registry_version()
     }
 
     /// Whether `version` is the one version of `name` the lockfile holds, which
