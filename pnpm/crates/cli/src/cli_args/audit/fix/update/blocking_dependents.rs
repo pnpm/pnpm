@@ -175,6 +175,9 @@ pub(super) struct UpdateScope {
     pub(super) registries: RegistryContext,
 }
 
+/// A runtime depends on no npm package.
+const RUNTIME_SCHEME: &str = "runtime:";
+
 /// A dependency to follow below a pick.
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Followed {
@@ -317,7 +320,6 @@ impl<'a> BlockingDependents<'a> {
     fn children_of(&self, followed: &Followed) -> Option<Vec<Followed>> {
         let pick = match self.picks.lookup(&followed.request) {
             Lookup::Picked(pick) => pick,
-            Lookup::Exotic => return Some(Vec::new()),
             Lookup::Unavailable => return followed.optional.then(Vec::new),
             Lookup::Rejected => return None,
         };
@@ -327,9 +329,9 @@ impl<'a> BlockingDependents<'a> {
         let children = pick
             .dependencies()
             .into_iter()
+            .filter(|(_, dependency)| !dependency.specifier.starts_with(RUNTIME_SCHEME))
             .filter_map(|(alias, dependency)| {
-                let request = self.request_for(alias, dependency.specifier)?;
-                Some(Followed { request, optional: followed.optional || dependency.optional })
+                self.follow(alias, dependency.specifier, followed.optional || dependency.optional)
             })
             .collect();
         Some(children)
@@ -339,7 +341,10 @@ impl<'a> BlockingDependents<'a> {
     /// locked version the specifier admits, unless it re-resolves that
     /// version. `None` for a locked version that does not lead to a
     /// vulnerable one.
-    fn request_for(&self, alias: PkgName, specifier: &str) -> Option<Request> {
+    ///
+    /// The install does not skip an optional dependency that a locked version
+    /// satisfies.
+    fn follow(&self, alias: PkgName, specifier: &str, optional: bool) -> Option<Followed> {
         let admitted = self.admitted_locked_versions(&alias, specifier);
         let leading: Vec<_> = admitted
             .iter()
@@ -348,13 +353,14 @@ impl<'a> BlockingDependents<'a> {
         if leading.is_empty() && !admitted.is_empty() {
             return None;
         }
-        leading
+        let request = leading
             .into_iter()
             .filter(|key| key.name != *self.vulnerable.name)
             .filter(|key| self.is_ignored(key))
             .max_by_key(|key| key.suffix.registry_version())
             .and_then(|key| self.dependents.locked_request(key))
-            .or_else(|| Some(Request::Declared { alias, specifier: specifier.to_string() }))
+            .unwrap_or_else(|| Request::Declared { alias, specifier: specifier.to_string() });
+        Some(Followed { request, optional: optional && admitted.is_empty() })
     }
 
     fn admitted_locked_versions(&self, alias: &PkgName, specifier: &str) -> Vec<&'a PackageKey> {

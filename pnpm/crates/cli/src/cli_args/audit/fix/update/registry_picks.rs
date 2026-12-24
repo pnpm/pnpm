@@ -19,7 +19,7 @@ use pnpm_lockfile::PkgName;
 use pnpm_package_manager::{
     PickPolicy,
     ResolutionObserver,
-    create_configured_registry_resolver,
+    create_configured_package_resolver,
     dependency_manifest_hooks,
     load_install_pnpmfiles,
 };
@@ -86,10 +86,9 @@ pub(super) enum Lookup {
     /// The registry has no version to pick. The install skips the dependency
     /// when it is optional.
     Unavailable,
-    /// The install would fail on the dependency.
+    /// The install would fail on the dependency, or it does not come from a
+    /// registry, so what it depends on is unknown.
     Rejected,
-    /// A source other than a registry, such as Git.
-    Exotic,
 }
 
 #[derive(Clone, Copy)]
@@ -104,7 +103,6 @@ pub(super) struct RegistryPicks {
     resolver: DefaultResolver,
     update_options: ResolveOptions,
     accepts_violations: bool,
-    blocks_exotic: bool,
     manifest_hooks: ManifestTransformHooks,
     lookups: HashMap<Request, Lookup>,
 }
@@ -116,7 +114,7 @@ impl RegistryPicks {
             observer.minimum_release_age_exclude_override().as_deref(),
         )
         .map_err(miette::Report::new)?;
-        let resolver = create_configured_registry_resolver(
+        let resolver = create_configured_package_resolver(
             state.config,
             Arc::clone(&state.http_client),
             &policy,
@@ -134,7 +132,6 @@ impl RegistryPicks {
                 ..ResolveOptions::default()
             },
             accepts_violations: !state.config.resolved_minimum_release_age_strict(),
-            blocks_exotic: state.config.block_exotic_subdeps,
             manifest_hooks: manifest_hooks(state)?,
             lookups: HashMap::new(),
         })
@@ -161,7 +158,7 @@ impl RegistryPicks {
     pub(super) fn get(&self, request: &Request) -> Option<&Pick> {
         match self.lookup(request) {
             Lookup::Picked(pick) => Some(pick),
-            Lookup::Unavailable | Lookup::Rejected | Lookup::Exotic => None,
+            Lookup::Unavailable | Lookup::Rejected => None,
         }
     }
 
@@ -182,7 +179,7 @@ impl RegistryPicks {
         };
         match self.resolver.resolve(&wanted, options).await {
             Ok(result) => self.judge(result).await,
-            Err(error) if error.is::<SpecNotSupportedByAnyResolverError>() => self.exotic(),
+            Err(error) if error.is::<SpecNotSupportedByAnyResolverError>() => Lookup::Rejected,
             Err(error) => {
                 tracing::debug!(target: "pnpm_cli", %error, %alias, specifier, "no version to pick");
                 Lookup::Unavailable
@@ -196,7 +193,7 @@ impl RegistryPicks {
         }
         let (Some(name_ver), Some(manifest)) = (result.package.name_ver, result.package.manifest)
         else {
-            return self.exotic();
+            return Lookup::Rejected;
         };
         match self.manifest_hooks.apply(manifest, HookContext::silent).await {
             Ok(manifest) => {
@@ -207,10 +204,6 @@ impl RegistryPicks {
                 Lookup::Rejected
             }
         }
-    }
-
-    fn exotic(&self) -> Lookup {
-        if self.blocks_exotic { Lookup::Rejected } else { Lookup::Exotic }
     }
 }
 
