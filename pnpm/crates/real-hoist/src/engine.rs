@@ -59,6 +59,8 @@ pub(crate) struct NodeInput {
     /// `name@ident`, upstream's `getAliasedLocator`.
     aliased_locator: Rc<str>,
     peer_names: IndexSet<Rc<str>>,
+    /// See [`HoisterTree::auto_installed_peers`].
+    auto_installed_peers: IndexSet<Rc<str>>,
     hoist_priority: u32,
     dependency_kind: HoisterDependencyKind,
 }
@@ -85,6 +87,19 @@ impl WorkNode {
             .borrow()
             .get(name)
             .map(Rc::clone)
+    }
+
+    /// The auto-installed peers this hoist border gave up to the copies in
+    /// the directory that holds it, by name.
+    fn given_up_peers(&self) -> Vec<(Rc<str>, Rc<WorkNode>)> {
+        if !self.is_hoist_border.get() {
+            return Vec::new();
+        }
+        let hoisted = self.hoisted_dependencies.borrow();
+        self.input.auto_installed_peers
+            .iter()
+            .filter_map(|name| Some((Rc::clone(name), Rc::clone(hoisted.get(name)?))))
+            .collect()
     }
 
     /// The current children, detached from the cell so the caller can

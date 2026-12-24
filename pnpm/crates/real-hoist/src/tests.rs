@@ -116,6 +116,7 @@ fn tree_node(
     dependencies: Vec<Rc<HoisterTree>>,
 ) -> Rc<HoisterTree> {
     Rc::new(HoisterTree {
+        auto_installed_peers: IndexSet::new(),
         identity: None,
         name: name.to_string(),
         ident_name: name.to_string(),
@@ -154,6 +155,7 @@ fn child_of(parent: &HoisterResult, name: &str) -> Rc<HoisterResult> {
 /// The `.` root [`hoist`] builds, over hand-made [`tree_node`] children.
 fn tree_root(dependencies: Vec<Rc<HoisterTree>>) -> Rc<HoisterTree> {
     Rc::new(HoisterTree {
+        auto_installed_peers: IndexSet::new(),
         identity: None,
         name: ".".to_string(),
         ident_name: ".".to_string(),
@@ -183,6 +185,8 @@ mod behavior;
 mod peer_bindings;
 
 mod peer_layout;
+
+mod limited_peers;
 
 mod nested_projects;
 

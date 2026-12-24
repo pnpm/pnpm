@@ -25,6 +25,8 @@ pub(crate) struct PeerView {
     /// dependencies (see [`crate::repair`]). Empty when
     /// `auto_install_peers` is on, so the hoister moves freely.
     pub(crate) names: IndexSet<String>,
+    /// See [`crate::HoisterTree::auto_installed_peers`].
+    pub(crate) auto_installed: IndexSet<String>,
     /// See [`crate::HoisterTree::identity`]. A peer provider held as a
     /// regular dependency is a child the package's other peer variants
     /// lack, so it only shares a directory with variants that hold the
@@ -78,14 +80,19 @@ pub(crate) fn peer_view(
     regular: Option<&BTreeSet<String>>,
 ) -> PeerView {
     if opts.auto_install_peers {
-        return PeerView { names: IndexSet::new(), identity: None };
+        let auto_installed = if opts.hoisting_limits.is_empty() {
+            IndexSet::new()
+        } else {
+            base_peer_names(dep_key, snapshot, source.lockfile)
+        };
+        return PeerView { names: IndexSet::new(), auto_installed, identity: None };
     }
     let mut names = base_peer_names(dep_key, snapshot, source.lockfile);
     let regular = regular.filter(|regular| !regular.is_empty());
     names.retain(|name| !regular.is_some_and(|regular| regular.contains(name)));
     let identity =
         regular.map(|regular| identity_with_providers(dep_key, snapshot, regular, source));
-    PeerView { names, identity }
+    PeerView { names, auto_installed: IndexSet::new(), identity }
 }
 
 /// The package id followed by each of `regular`'s peers and the provider

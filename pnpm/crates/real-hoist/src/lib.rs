@@ -119,6 +119,10 @@ pub struct HoisterTree {
     /// hoister moves freely). In declaration order, which breaks ties
     /// when peer providers are ordered before their dependents.
     pub peer_names: IndexSet<String>,
+    /// The names `autoInstallPeers` keeps out of `peer_names`, when
+    /// `hoistingLimits` is set. A hoist border does not hold such a peer
+    /// when the directory it sits in holds the same snapshot.
+    pub auto_installed_peers: IndexSet<String>,
     /// What the node deduplicates under, when its `reference` does not
     /// say: two nodes of one package version share a directory only when
     /// their identities match. `None` uses the reference with its peer
@@ -421,6 +425,7 @@ fn build_tree(
         ident_name: ".".to_string(),
         reference: String::new(),
         peer_names: IndexSet::new(),
+        auto_installed_peers: IndexSet::new(),
         dependency_kind: HoisterDependencyKind::Workspace,
         hoist_priority: 0,
         dependencies: RefCell::new(root_children),

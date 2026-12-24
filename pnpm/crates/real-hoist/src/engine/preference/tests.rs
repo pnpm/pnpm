@@ -12,6 +12,7 @@ use crate::{
     HoistingLimits,
     RcByPtr,
 };
+use indexmap::IndexSet;
 use std::{
     cell::{
         Cell,
@@ -27,6 +28,7 @@ fn tree_node(
     deps: Vec<Rc<HoisterTree>>,
 ) -> Rc<HoisterTree> {
     Rc::new(HoisterTree {
+        auto_installed_peers: IndexSet::new(),
         identity: None,
         name: name.to_string(),
         ident_name: name.to_string(),

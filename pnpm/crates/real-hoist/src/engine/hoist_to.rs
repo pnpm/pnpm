@@ -72,11 +72,14 @@ fn hoist_into(
     let mut hoist_idents = front_idents(&ident_map);
     let is_top = root_path.len() == 1;
     let fast_lookup_possible = options.fast_lookup_possible.get();
-    let used = match (is_top, fast_lookup_possible) {
+    let mut used = match (is_top, fast_lookup_possible) {
         (true, _) => FxHashMap::default(),
         (false, true) => zero_round_used_dependencies(root),
         (false, false) => used_dependencies(root_path),
     };
+    // The first-round map can hold another version that a nested node had
+    // hoisted out of it.
+    used.extend(root.given_up_peers());
     let mut outcome = PassOutcome::default();
     loop {
         let ctx = RootContext {

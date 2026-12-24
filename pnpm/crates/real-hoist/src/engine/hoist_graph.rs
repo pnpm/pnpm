@@ -37,9 +37,76 @@ impl PassOutcome {
     }
 }
 
+/// Let `border` give up each auto-installed peer that `root`, the directory
+/// it sits in, holds the same snapshot of. The rest of what a border holds
+/// may not leave it. Upstream has no counterpart: it keeps a peer edge out
+/// of the layout, while `autoInstallPeers` makes the peer a regular
+/// dependency. Returns whether the border gave up any.
+///
+/// The name stays in the border's `hoisted_dependencies`, where
+/// [`WorkNode::given_up_peers`] finds it.
+fn give_up_provided_peers(root: &WorkNode, border: &WorkNode) -> bool {
+    let mut gave_up = false;
+    for name in &border.input.auto_installed_peers {
+        let Some(provided) = root.dependency(name) else { continue };
+        let Some(own) = border.dependency(name) else { continue };
+        if !serves_snapshot_of(&provided, &own) {
+            continue;
+        }
+        border.dependencies.borrow_mut().shift_remove(name);
+        absorb(&provided, &own);
+        border.hoisted_dependencies
+            .borrow_mut()
+            .insert(Rc::clone(name), own);
+        gave_up = true;
+    }
+    gave_up
+}
+
+fn serves_snapshot_of(provided: &WorkNode, own: &WorkNode) -> bool {
+    let own_references = own.references.borrow();
+    provided.input.ident == own.input.ident
+        && own_references
+            .first()
+            .is_some_and(|reference| provided.references.borrow().contains(reference))
+}
+
+/// The copy of `child` in the directory that holds the hoisting root, when
+/// the root gave it up (see [`give_up_provided_peers`]).
+fn given_up_to_parent(pass: &Pass<'_>, child: &WorkNode) -> Option<Rc<WorkNode>> {
+    let name = &child.input.name;
+    let is_given_up = pass.ctx.root
+        .given_up_peers()
+        .iter()
+        .any(|(given_up, _)| given_up == name);
+    if !is_given_up {
+        return None;
+    }
+    pass.root_parent
+        .as_ref()?
+        .dependency(name)
+        .filter(|provided| provided.input.ident == child.input.ident)
+}
+
+/// Make `existing` serve the snapshot keys of `child`, a copy of the same
+/// package it replaces.
+fn absorb(existing: &Rc<WorkNode>, child: &Rc<WorkNode>) {
+    // A node that replaces itself serves its keys already, and borrowing
+    // its set twice would panic.
+    if Rc::ptr_eq(existing, child) {
+        return;
+    }
+    let references = child.references.borrow();
+    existing.references
+        .borrow_mut()
+        .extend(references.iter().map(Rc::clone));
+}
+
 /// State shared by every `hoistNodeDependencies` call of one pass.
 struct Pass<'pass> {
     ctx: &'pass RootContext<'pass>,
+    /// The node that holds the hoisting root.
+    root_parent: Option<Rc<WorkNode>>,
     /// Parents on the current recursion path, upstream's `seenNodes`.
     on_path: FxHashSet<*const WorkNode>,
     /// The hoisting root, then the nodes from it down to the parent
@@ -69,6 +136,11 @@ impl Pass<'_> {
 pub(super) fn hoist_graph(ctx: &RootContext<'_>, root_path: &[Rc<WorkNode>]) -> PassOutcome {
     let mut pass = Pass {
         ctx,
+        root_parent: root_path
+            .iter()
+            .rev()
+            .nth(1)
+            .map(Rc::clone),
         on_path: FxHashSet::default(),
         node_path: vec![Rc::clone(ctx.root)],
         aliased_path: root_path
@@ -85,7 +157,14 @@ pub(super) fn hoist_graph(ctx: &RootContext<'_>, root_path: &[Rc<WorkNode>]) -> 
     while !pass.next_wave.is_empty() {
         let wave = std::mem::take(&mut pass.next_wave);
         for dep in wave {
-            if dep.input.ident == ctx.root.input.ident || pass.is_closed(&dep) {
+            if dep.input.ident == ctx.root.input.ident {
+                continue;
+            }
+            if pass.is_closed(&dep) {
+                if !dep.input.auto_installed_peers.is_empty() {
+                    let border = decouple(ctx.root, &dep.0, ctx.arena);
+                    pass.outcome.is_graph_changed |= give_up_provided_peers(ctx.root, &border);
+                }
                 continue;
             }
             let decoupled = decouple(ctx.root, &dep.0, ctx.arena);
@@ -229,24 +308,17 @@ fn place_at_root(pass: &mut Pass<'_>, child: &Rc<WorkNode>) {
     let root = pass.ctx.root;
     let name = &child.input.name;
     if let Some(existing) = root.dependency(name) {
-        if !Rc::ptr_eq(&existing, child) {
-            let references = child.references.borrow();
-            existing.references
-                .borrow_mut()
-                .extend(references.iter().map(Rc::clone));
-        }
+        absorb(&existing, child);
+    } else if let Some(provided) = given_up_to_parent(pass, child) {
+        absorb(&provided, child);
     } else if root.input.ident != child.input.ident {
         root.dependencies
             .borrow_mut()
             .insert(Rc::clone(name), Rc::clone(child));
         pass.next_wave.insert(RcByPtr(Rc::clone(child)));
-    } else if !Rc::ptr_eq(root, child) {
+    } else {
         // The root is this package under this name, so it serves the
-        // child's snapshot keys itself. A child that is the root already
-        // serves them, and borrowing its set twice would panic.
-        let references = child.references.borrow();
-        root.references
-            .borrow_mut()
-            .extend(references.iter().map(Rc::clone));
+        // child's snapshot keys itself.
+        absorb(root, child);
     }
 }

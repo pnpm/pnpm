@@ -125,6 +125,10 @@ fn work_node(
             .into_iter()
             .map(Rc::from)
             .collect(),
+        auto_installed_peers: tree.auto_installed_peers
+            .iter()
+            .map(|name| Rc::from(name.as_str()))
+            .collect(),
         hoist_priority: if is_root { 0 } else { tree.hoist_priority },
         dependency_kind: if is_root {
             HoisterDependencyKind::Workspace
