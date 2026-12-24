@@ -240,9 +240,9 @@ fn build_staged<Reporter: self::Reporter>(
             })?;
         dependency_bins::record_mutation(context, snapshot_key)?;
         apply_patch_to_dir(staging, patch_file_path).map_err(BuildModulesError::PatchApply)?;
-        if skip_incompatible_optional_at::<Reporter>(context, snapshot_key, candidate, staging)? {
-            return Ok(None);
-        }
+    }
+    if skip_incompatible_optional_at::<Reporter>(context, snapshot_key, candidate, staging)? {
+        return Ok(None);
     }
     let has_side_effects = if candidate.should_run_scripts {
         dependency_bins::link_staged(context, snapshot_key)?;

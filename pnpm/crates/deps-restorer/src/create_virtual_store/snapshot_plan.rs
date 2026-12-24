@@ -219,6 +219,9 @@ fn warm_slot_is_current<Reporter: self::Reporter>(
     {
         return Ok(false);
     }
+    if awaits_patch(probe.layout, snapshot_key)? {
+        return Ok(false);
+    }
     if let Some(LockfileResolution::Directory(directory)) = resolution
         && probe.policy.reimports_directory(snapshot_key, directory)
     {
@@ -245,6 +248,23 @@ fn warm_slot_is_current<Reporter: self::Reporter>(
         return Ok(false);
     }
     slot_contents_complete::<Reporter>(probe, snapshot_key, snapshot, current_entry_unchanged)
+}
+
+/// Whether an interrupted install left the project-local slot without its
+/// patch.
+fn awaits_patch(
+    layout: &VirtualStoreLayout,
+    snapshot_key: &PackageKey,
+) -> Result<bool, CreateVirtualStoreError> {
+    if layout.is_global_slot(snapshot_key) || !crate::snapshot_has_patch(snapshot_key) {
+        return Ok(false);
+    }
+    crate::slot_marker::SlotMarker::Unpatched
+        .is_set(layout, snapshot_key)
+        .map_err(|error| CreateVirtualStoreError::InspectVirtualStoreSlot {
+            path: layout.slot_dir(snapshot_key),
+            error,
+        })
 }
 
 fn schedule_local_replacement(

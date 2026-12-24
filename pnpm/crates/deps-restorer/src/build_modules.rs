@@ -89,6 +89,13 @@ pub enum BuildModulesError {
     #[diagnostic(transparent)]
     PatchApply(#[error(source)] PatchApplyError),
 
+    #[display("Failed to record that {} is patched: {source}", path.display())]
+    RecordPatched {
+        path: PathBuf,
+        #[error(source)]
+        source: std::io::Error,
+    },
+
     #[display("Failed to mark {} as sharing files with the store: {source}", path.display())]
     MarkSharedFiles {
         path: PathBuf,

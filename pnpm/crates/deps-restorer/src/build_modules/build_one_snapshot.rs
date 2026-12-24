@@ -84,6 +84,9 @@ pub(crate) fn build_one_snapshot<Reporter: self::Reporter>(
         );
     }
     if already_built::<Reporter>(context, snapshot_key, &candidate, cache_key.as_deref())? {
+        if candidate.patch.is_some() {
+            lifecycle_scripts::record_patched(context, snapshot_key)?;
+        }
         skip_incompatible_optional::<Reporter>(context, snapshot_key, &candidate)?;
         return dependency_bins::refresh_private_hoisted_for(context, snapshot_key);
     }
@@ -329,6 +332,9 @@ fn apply_configured_patch<Reporter: self::Reporter>(
     }
     for pkg_dir in &unpatched_dirs {
         apply_patch_to_dir(pkg_dir, patch_file_path).map_err(BuildModulesError::PatchApply)?;
+    }
+    if !unpatched_dirs.is_empty() {
+        lifecycle_scripts::record_patched(context, snapshot_key)?;
     }
     if skip_incompatible_optional::<Reporter>(context, snapshot_key, candidate)? {
         return Ok(None);

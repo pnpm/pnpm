@@ -244,6 +244,9 @@ impl CreateVirtualDirBySnapshot<'_> {
         // unfinished install already patched must not be reused.
         let replaces_patched_copy =
             !shared_slot && crate::snapshot_has_patch(self.dependencies.package_key);
+        if replaces_patched_copy {
+            self.mark_unpatched()?;
+        }
         import_indexed_dir::<Reporter>(
             self.import.logged_methods,
             self.import_method(),
@@ -260,6 +263,16 @@ impl CreateVirtualDirBySnapshot<'_> {
             ),
         )
         .map_err(CreateVirtualDirError::ImportIndexedDir)
+    }
+
+    fn mark_unpatched(&self) -> Result<(), CreateVirtualDirError> {
+        let key = self.dependencies.package_key;
+        crate::slot_marker::SlotMarker::Unpatched
+            .set(self.layout, key)
+            .map_err(|error| CreateVirtualDirError::CreateSlotDir {
+                dir: self.layout.slot_dir(key),
+                error,
+            })
     }
 
     fn link_children(&self, node_modules: &Path) -> Result<(), CreateVirtualDirError> {

@@ -136,6 +136,23 @@ pub(super) fn builds_in_project_slots(context: &BuildOneSnapshot<'_>) -> bool {
         && !context.directories.layout.enable_global_virtual_store()
 }
 
+/// Record that the project-local slot of `snapshot_key` holds its patch.
+pub(super) fn record_patched(
+    context: &BuildOneSnapshot<'_>,
+    snapshot_key: &PackageKey,
+) -> Result<(), BuildModulesError> {
+    if !builds_in_project_slots(context) {
+        return Ok(());
+    }
+    let layout = context.directories.layout;
+    crate::slot_marker::SlotMarker::Unpatched
+        .clear(layout, snapshot_key)
+        .map_err(|source| BuildModulesError::RecordPatched {
+            path: layout.slot_dir(snapshot_key),
+            source,
+        })
+}
+
 /// Mark a slot that a side-effects cache restore may fill with shared files.
 pub(super) fn mark_restored_slot(
     context: &BuildOneSnapshot<'_>,
