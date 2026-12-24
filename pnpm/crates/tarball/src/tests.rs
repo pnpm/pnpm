@@ -542,8 +542,15 @@ fn extract_gzipped_tarball(
     store_dir: &pnpm_store_dir::StoreDir,
     ignore_file_pattern: Option<&crate::IgnoreEntryFilter>,
 ) -> Result<(pnpm_fs::CasPaths, pnpm_store_dir::PackageFilesIndex), TarballError> {
-    extract_gzipped_tarball_with_tar(gz_data, unpacked_size, limits, store_dir, ignore_file_pattern)
-        .map(|(files, index, _, _)| (files, index))
+    extract_gzipped_tarball_with_tar(
+        gz_data,
+        unpacked_size,
+        limits,
+        store_dir,
+        ignore_file_pattern,
+        true,
+    )
+    .map(|(files, index, _, _)| (files, index))
 }
 
 /// [`stream_extract_gzipped_tarball_with_tar`] without the tar's integrity.
@@ -553,6 +560,6 @@ fn stream_extract_gzipped_tarball(
     store_dir: &pnpm_store_dir::StoreDir,
     ignore_file_pattern: Option<&crate::IgnoreEntryFilter>,
 ) -> Result<(pnpm_fs::CasPaths, pnpm_store_dir::PackageFilesIndex), TarballError> {
-    stream_extract_gzipped_tarball_with_tar(gz_data, limits, store_dir, ignore_file_pattern)
+    stream_extract_gzipped_tarball_with_tar(gz_data, limits, store_dir, ignore_file_pattern, true)
         .map(|(files, index, _, _)| (files, index))
 }

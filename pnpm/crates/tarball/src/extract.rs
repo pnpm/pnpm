@@ -3,8 +3,8 @@
 pub(super) mod gzip;
 
 pub(crate) use gzip::{
+    ArchiveExtraction,
     GZIP_MAGIC,
-    GzipExtraction,
     STREAM_EXTRACT_COMPRESSED_THRESHOLD,
     STREAM_EXTRACT_DURING_DOWNLOAD_THRESHOLD,
     decompress_gzip,
@@ -69,6 +69,7 @@ use super::{
     IgnoreEntryFilter,
     MAX_UNTRUSTED_PREALLOC_BYTES,
     TarballError,
+    archive_integrity::TarHash,
     cas_write_pool,
 };
 use pnpm_package_manifest::{
@@ -87,7 +88,6 @@ use rayon::iter::{
     IntoParallelRefIterator,
     ParallelIterator,
 };
-use ssri::Integrity;
 use std::{
     borrow::Cow,
     collections::{
@@ -130,23 +130,24 @@ pub(crate) fn allocate_tarball_buffer(
 /// Extract a fully buffered archive, a `.tgz` or a plain tar, into the CAFS.
 /// A body that opens with the gzip magic is a `.tgz`; any other body is a tar.
 ///
-/// For a `.tgz` it also returns the outcome of hashing the tar it decodes to.
+/// The tar a `.tgz` decodes to is hashed when `learn_tar` holds.
 pub(crate) fn extract_archive_bytes(
     resource: &[u8],
     unpacked_size: Option<usize>,
     limits: TarLimits,
     store_dir: &StoreDir,
     ignore_file_pattern: Option<&IgnoreEntryFilter>,
-) -> Result<ExtractedArchiveBytes, TarballError> {
+    learn_tar: bool,
+) -> Result<ArchiveExtraction, TarballError> {
     if detect_archive_format(resource)? == ArchiveFormat::Gzip {
-        let (files, index, bins, tar) = extract_gzipped_tarball_with_tar(
+        return extract_gzipped_tarball_with_tar(
             resource,
             unpacked_size,
             limits,
             store_dir,
             ignore_file_pattern,
-        )?;
-        return Ok(ExtractedArchiveBytes { files, index, bins, tar: Some(tar) });
+            learn_tar,
+        );
     }
     let (files, index, bins) = extract_tarball_entries_with_bins(
         resource,
@@ -154,7 +155,7 @@ pub(crate) fn extract_archive_bytes(
         store_dir,
         ignore_file_pattern,
     )?;
-    Ok(ExtractedArchiveBytes { files, index, bins, tar: None })
+    Ok((files, index, bins, TarHash::IsResource))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -173,15 +174,6 @@ pub(crate) fn detect_archive_format(resource: &[u8]) -> Result<ArchiveFormat, Ta
         return Ok(ArchiveFormat::Tar);
     }
     Err(TarballError::UnrecognizedArchive)
-}
-
-/// The output of [`extract_archive_bytes`]. `tar` is `None` for a tar
-/// resource, which is its own tar.
-pub(crate) struct ExtractedArchiveBytes {
-    pub(crate) files: pnpm_fs::CasPaths,
-    pub(crate) index: PackageFilesIndex,
-    pub(crate) bins: Option<BTreeMap<String, PackageBin>>,
-    pub(crate) tar: Option<Result<Integrity, TarballError>>,
 }
 
 /// One regular-file tar entry whose path has been validated and

@@ -18,11 +18,11 @@ use super::{
 };
 use crate::{
     ArchiveIntegrity,
-    archive_integrity::ArchiveVerification,
-    extract::{
-        ExtractedArchiveBytes,
-        GZIP_MAGIC,
+    archive_integrity::{
+        ArchiveVerification,
+        TarHash,
     },
+    extract::GZIP_MAGIC,
 };
 use pnpm_checkable_integrity::OwnedCheckableIntegrity;
 use pnpm_package_manifest::PackageBin;
@@ -171,21 +171,23 @@ impl BufferedExtraction {
             self.verification.expected.as_ref().map(OwnedCheckableIntegrity::as_checkable),
             self.package_url.clone(),
         )?;
-        let ExtractedArchiveBytes { files, index, bins, tar } = extract_archive_bytes(
+        let (files, index, bins, tar) = extract_archive_bytes(
             &resource,
             self.unpacked_size,
             self.limits,
             &self.store_dir,
             self.ignore_file_pattern.as_deref(),
+            self.verification.learn_tar,
         )?;
-        let tar = tar.map(|tar| {
-            tar.map_err(|error| match error {
-                TarballError::IncompleteTar { reason, .. } => {
-                    TarballError::IncompleteTar { url: self.package_url.clone(), reason }
-                }
-                error => error,
-            })
-        });
+        let tar = match tar {
+            TarHash::Computed(Err(TarballError::IncompleteTar { reason, .. })) => {
+                TarHash::Computed(Err(TarballError::IncompleteTar {
+                    url: self.package_url.clone(),
+                    reason,
+                }))
+            }
+            tar => tar,
+        };
         let integrity = self.verification.finish(Ok(integrity), tar, &self.package_url)?;
         Ok((integrity, files, index, bins))
     }

@@ -360,7 +360,7 @@ impl ArchiveIngestion<'_> {
                 fetch_and_extract_archive_with_retry::<Reporter>(
                     self.fetching.http_client,
                     self.package.url,
-                    &ArchiveVerification::new(self.package.integrity, kind),
+                    &ArchiveVerification::new(self.package.integrity, kind).skipping_unpinned_tar(),
                     unpacked_size,
                     self.extraction_limits(),
                     download_priority(unpacked_size, file_count),
