@@ -231,9 +231,8 @@ flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] 
 gethostname = { version = "1.1.0" }
 getrandom = { version = "0.4.4" }
 miette = { version = "7.6.0", features = ["fancy"] }
-# `extended` carries the option calls; it is the only feature pnpm needs.
-libmimalloc-sys = { version = "0.1.49", features = ["extended"] }
-mimalloc = { version = "0.1.52" }
+libmimalloc-sys = { version = "3.7.3" }
+mimalloc = { version = "3.7.3" }
 ctor = { version = "1.0.15", default-features = false }
 napi = { version = "3.17.0", default-features = false, features = [
   "napi8",
