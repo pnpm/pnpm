@@ -10,10 +10,16 @@ use super::{
     importer_opts,
     workspace_opts,
 };
-use crate::resolve_workspace::{
-    ResolveWorkspaceResult,
-    WorkspaceImporter,
-    resolve_workspace,
+use crate::{
+    dependencies_graph::{
+        ParentChain,
+        PeerDependencyIssues,
+    },
+    resolve_workspace::{
+        ResolveWorkspaceResult,
+        WorkspaceImporter,
+        resolve_workspace,
+    },
 };
 use pnpm_package_manifest::DependencyGroup;
 use pnpm_resolving_resolver_base::ResolveResult;
@@ -92,6 +98,26 @@ async fn resolve(
     })
     .await
     .expect("resolve workspace")
+}
+
+/// The parent chain of every issue.
+fn parent_chains(issues: &PeerDependencyIssues) -> Vec<Vec<String>> {
+    let missing = issues.missing
+        .values()
+        .flatten()
+        .map(|issue| &issue.parents);
+    let bad = issues.bad
+        .values()
+        .flatten()
+        .map(|issue| &issue.parents);
+    let names = |parents: &ParentChain| {
+        parents.0
+            .to_root_vec()
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    };
+    missing.chain(bad).map(names).collect()
 }
 
 /// The instances of `name` in the graph.
@@ -251,14 +277,25 @@ async fn reports_the_peer_for_every_importer() {
         if let Some(react) = react {
             dependencies["react"] = react.into();
         }
+        let mut wrapped = dependencies.clone();
+        wrapped["wrapper"] = "^1.0.0".into();
+        wrapped
+            .as_object_mut()
+            .unwrap()
+            .remove("outer");
         let result = resolve(
             cycle_table(&serde_json::json!({ "inner": "^1.0.0" }), inner_with_react_peer()),
-            &[("a", dependencies.clone()), ("b", dependencies)],
+            &[("a", dependencies.clone()), ("b", dependencies), ("c", wrapped)],
             AutoInstallPeers::Off,
         )
         .await;
-        for importer in ["a", "b"] {
+        for (importer, chain) in [
+            ("a", &["outer", "inner"][..]),
+            ("b", &["outer", "inner"]),
+            ("c", &["wrapper", "outer", "inner"]),
+        ] {
             let issues = &result.peers.peer_dependency_issues_by_importer[importer];
+            assert_eq!(parent_chains(issues), [chain], "importer {importer}");
             assert_eq!(issues.missing.contains_key("react"), is_missing, "importer {importer}");
             assert_eq!(issues.bad.contains_key("react"), !is_missing, "importer {importer}");
         }

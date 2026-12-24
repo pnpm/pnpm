@@ -239,6 +239,18 @@ impl CutOnlyTargets {
         CutRoutes { targets: self.targets.iter().cloned().collect(), starts, edges }
     }
 
+    /// The packages the importer goes through to reach `target`, its direct
+    /// dependency first.
+    pub(super) fn ancestors_of<'a>(&'a self, target: &'a Arc<str>) -> Vec<&'a Arc<str>> {
+        let parent_of = |pkg_id: &&'a Arc<str>| match &self.arrivals[*pkg_id] {
+            Arrival::Direct(_) => None,
+            Arrival::Child { parent, .. } => Some(parent),
+        };
+        let mut ancestors: Vec<_> = std::iter::successors(parent_of(&target), parent_of).collect();
+        ancestors.reverse();
+        ancestors
+    }
+
     pub(super) fn reached(&self) -> impl Iterator<Item = &Arc<str>> {
         self.arrivals.keys()
     }

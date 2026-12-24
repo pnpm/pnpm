@@ -18,7 +18,10 @@ use super::{
     },
 };
 use crate::{
-    dependencies_graph::PeerDependencyIssues,
+    dependencies_graph::{
+        ParentChain,
+        PeerDependencyIssues,
+    },
     node_id::NodeId,
     resolve_peers::context::{
         ParentPkgInfo,
@@ -48,7 +51,7 @@ use std::{
 #[derive(Default)]
 pub(super) struct CutTargetState {
     /// The targets of the importer being walked.
-    planned: Vec<Arc<str>>,
+    planned: CutOnlyTargets,
     /// The planned targets no walked node has led to yet.
     unplaced: HashSet<Arc<str>>,
     /// Targets [`Walker::drain_pending_canonical_nodes`] still has to walk,
@@ -56,7 +59,37 @@ pub(super) struct CutTargetState {
     pub(super) positioned: VecDeque<(NodeId, CutPosition)>,
     /// The issues of each back-edge target's shared occurrence. Importers
     /// link that one occurrence, so its issues are theirs too.
-    issues: HashMap<Arc<str>, PeerDependencyIssues>,
+    issues: HashMap<Arc<str>, CutTargetIssues>,
+}
+
+struct CutTargetIssues {
+    issues: PeerDependencyIssues,
+    /// How many packages above the target the parent chains start with.
+    ancestor_count: usize,
+}
+
+impl CutTargetIssues {
+    /// The issues as an importer sees them that reaches the target below
+    /// `ancestors`.
+    fn below(&self, ancestors: &SharedChain<Arc<str>>) -> PeerDependencyIssues {
+        let mut issues = self.issues.clone();
+        let missing = issues.missing
+            .values_mut()
+            .flatten()
+            .map(|issue| &mut issue.parents);
+        let bad = issues.bad
+            .values_mut()
+            .flatten()
+            .map(|issue| &mut issue.parents);
+        for ParentChain(chain) in missing.chain(bad) {
+            *chain = chain
+                .to_root_vec()
+                .into_iter()
+                .skip(self.ancestor_count)
+                .fold(ancestors.clone(), |rebased, name| rebased.pushed(name));
+        }
+        issues
+    }
 }
 
 /// The parent context a cut edge's target would have been walked in.
@@ -111,8 +144,11 @@ impl Walker<'_> {
     /// Remember which back-edge targets the final walk of `direct` has to
     /// resolve at the position of the cut edge.
     pub(in super::super) fn plan_cut_only_targets(&mut self, direct: &[DirectDep]) {
-        let planned = self.cut_only_targets(direct).targets;
-        self.traversal.cut_targets.unplaced = planned.iter().cloned().collect();
+        let planned = self.cut_only_targets(direct);
+        self.traversal.cut_targets.unplaced = planned.targets
+            .iter()
+            .cloned()
+            .collect();
         self.traversal.cut_targets.planned = planned;
     }
 
@@ -207,7 +243,11 @@ impl Walker<'_> {
         let issues = std::mem::replace(&mut self.output.issues, importer_issues);
         if !issues.missing.is_empty() || !issues.bad.is_empty() {
             let pkg_id = Arc::clone(&self.tree.dependencies_tree[node_id].resolved_package_id);
-            self.traversal.cut_targets.issues.insert(pkg_id, issues);
+            let ancestor_count = walk.chain_names.iter().count();
+            self.traversal.cut_targets.issues.insert(
+                pkg_id,
+                CutTargetIssues { issues, ancestor_count },
+            );
         }
         output
     }
@@ -215,20 +255,29 @@ impl Walker<'_> {
     /// Report the issues of the planned targets for the importer being
     /// walked, whichever importer's walk resolved them.
     pub(in super::super) fn publish_cut_only_issues(&mut self) {
-        let CutTargetState { planned, issues, .. } = &mut self.traversal.cut_targets;
-        for target in std::mem::take(planned) {
-            let Some(issues) = issues.get(&target) else { continue };
-            for (peer_name, missing) in &issues.missing {
+        let planned = std::mem::take(&mut self.traversal.cut_targets.planned);
+        for target in &planned.targets {
+            let Some(target_issues) = self.traversal.cut_targets.issues.get(target) else {
+                continue;
+            };
+            let ancestors = planned
+                .ancestors_of(target)
+                .into_iter()
+                .fold(SharedChain::default(), |chain, pkg_id| {
+                    chain.pushed(Arc::clone(self.tree.packages[pkg_id].name()))
+                });
+            let PeerDependencyIssues { missing, bad } = target_issues.below(&ancestors);
+            for (peer_name, missing) in missing {
                 self.output.issues.missing
-                    .entry(peer_name.clone())
+                    .entry(peer_name)
                     .or_default()
-                    .extend(missing.iter().cloned());
+                    .extend(missing);
             }
-            for (peer_name, bad) in &issues.bad {
+            for (peer_name, bad) in bad {
                 self.output.issues.bad
-                    .entry(peer_name.clone())
+                    .entry(peer_name)
                     .or_default()
-                    .extend(bad.iter().cloned());
+                    .extend(bad);
             }
         }
     }
