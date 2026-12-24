@@ -273,6 +273,7 @@ impl<'a> OnDiskInputs<'a> {
                 &materialized.snapshot_placement.materialized,
             ),
             build_scope: linked.build_scope.as_ref(),
+            kept_copies: linked.kept_copies(&materialized.snapshot_placement.materialized),
         }
     }
 

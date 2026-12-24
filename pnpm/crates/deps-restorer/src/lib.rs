@@ -61,6 +61,7 @@ pub use build_options::{
     PatchedEngineCheck,
     ScriptPath,
 };
+pub use build_scope::KeptCopies;
 pub use claimed_commands::ClaimedCommands;
 pub use create_symlink_layout::*;
 pub use create_virtual_dir_by_snapshot::*;
@@ -206,9 +207,11 @@ pub fn store_index_key_for_resolution(
 
 #[must_use]
 pub fn snapshot_has_patch(snapshot_key: &pnpm_lockfile::PackageKey) -> bool {
-    pnpm_deps_path::index_of_dep_path_suffix(&snapshot_key.to_string())
-        .patch_hash_index
-        .is_some()
+    dep_path_has_patch(&snapshot_key.to_string())
+}
+
+pub(crate) fn dep_path_has_patch(dep_path: &str) -> bool {
+    pnpm_deps_path::index_of_dep_path_suffix(dep_path).patch_hash_index.is_some()
 }
 
 /// Whether the calling thread is inside a multi-thread tokio runtime, the

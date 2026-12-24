@@ -239,6 +239,11 @@ impl CreateVirtualDirBySnapshot<'_> {
         {
             return Ok(());
         }
+        let shared_slot = self.layout.is_global_slot(self.dependencies.package_key);
+        // The build phase patches the slot after this import, so a copy an
+        // unfinished install already patched must not be reused.
+        let replaces_patched_copy =
+            !shared_slot && crate::snapshot_has_patch(self.dependencies.package_key);
         import_indexed_dir::<Reporter>(
             self.import.logged_methods,
             self.import_method(),
@@ -246,10 +251,10 @@ impl CreateVirtualDirBySnapshot<'_> {
             cas_paths,
             slot_import_opts(
                 SlotForceInputs {
-                    shared_slot: self.layout.is_global_slot(self.dependencies.package_key),
+                    shared_slot,
                     source_is_mutable: self.source.is_mutable,
                     source_exists: self.source.source_exists,
-                    force_import: self.source.force,
+                    force_import: self.source.force || replaces_patched_copy,
                 },
                 self.import.swap_lock,
             ),

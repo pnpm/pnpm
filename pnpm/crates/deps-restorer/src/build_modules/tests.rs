@@ -223,6 +223,7 @@ fn frozen_backstop_run(
             importers: &importers,
             dependency_groups: None,
             build_scope: None,
+            kept_copies: crate::KeptCopies::None,
             variations_platform: None,
         },
         scripts: crate::BuildScriptOptions {

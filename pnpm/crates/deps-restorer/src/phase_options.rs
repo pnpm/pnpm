@@ -217,6 +217,8 @@ pub struct BuildPhaseGraph<'a> {
     pub materialized_snapshots: &'a [PackageKey],
     /// See [`crate::BuildGraphInputs::build_scope`].
     pub build_scope: Option<&'a HashSet<PackageKey>>,
+    /// See [`crate::BuildGraphInputs::kept_copies`].
+    pub kept_copies: crate::KeptCopies<'a>,
 }
 
 #[derive(Clone, Copy)]

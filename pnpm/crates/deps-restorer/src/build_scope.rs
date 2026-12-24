@@ -6,7 +6,39 @@ use crate::{
     linking::LinkPhaseInputs,
 };
 use pnpm_lockfile::PackageKey;
-use std::collections::HashSet;
+use std::{
+    collections::HashSet,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
+
+/// The patched package copies this run left as the previous install wrote them.
+///
+/// A kept copy already carries its patch, and only this record says so. The
+/// files cannot, because a hunk can match a file that it was already applied
+/// to.
+#[derive(Clone, Copy)]
+pub enum KeptCopies<'a> {
+    /// This run imported every copy.
+    None,
+    /// The copies of every snapshot this run did not import.
+    AllExcept(&'a [PackageKey]),
+    /// The patched copies in these directories. The hoisted linker can keep one copy
+    /// of a snapshot and import another.
+    PatchedDirs(&'a HashSet<PathBuf>),
+}
+
+impl KeptCopies<'_> {
+    pub(crate) fn contains(self, snapshot_key: &PackageKey, pkg_dir: &Path) -> bool {
+        match self {
+            KeptCopies::None => false,
+            KeptCopies::AllExcept(imported) => !imported.contains(snapshot_key),
+            KeptCopies::PatchedDirs(dirs) => dirs.contains(pkg_dir),
+        }
+    }
+}
 
 /// See [`crate::BuildGraphInputs::build_scope`].
 pub(crate) fn in_build_scope(

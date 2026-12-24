@@ -162,6 +162,8 @@ pub struct LinkPhaseOutput {
     pub hoisted_pkg_roots_by_key: Option<HashMap<PackageKey, Vec<PathBuf>>>,
     /// See [`crate::HoistedLinkerOutput::hoisted_build_snapshots`].
     pub hoisted_build_snapshots: Option<Vec<PackageKey>>,
+    /// See [`crate::HoistedLinkerOutput::hoisted_kept_patched_dirs`].
+    pub hoisted_kept_patched_dirs: Option<HashSet<PathBuf>>,
     /// See [`crate::BuildGraphInputs::build_scope`]. Set for the isolated
     /// linker only.
     pub build_scope: Option<HashSet<PackageKey>>,
@@ -185,6 +187,15 @@ impl LinkPhaseOutput {
         self.hoisted_build_snapshots.as_deref().unwrap_or(materialized)
     }
 
+    /// The patched copies this run did not import, given the snapshots
+    /// `CreateVirtualStore` materialized.
+    #[must_use]
+    pub fn kept_copies<'a>(&'a self, materialized: &'a [PackageKey]) -> crate::KeptCopies<'a> {
+        self.hoisted_kept_patched_dirs
+            .as_ref()
+            .map_or(crate::KeptCopies::AllExcept(materialized), crate::KeptCopies::PatchedDirs)
+    }
+
     /// The result of a run that materialized nothing.
     pub(crate) fn empty() -> Self {
         LinkPhaseOutput {
@@ -192,6 +203,7 @@ impl LinkPhaseOutput {
             hoisted_locations: BTreeMap::new(),
             hoisted_pkg_roots_by_key: None,
             hoisted_build_snapshots: None,
+            hoisted_kept_patched_dirs: None,
             build_scope: None,
             publicly_hoisted_for_post_build: Vec::new(),
             pending_bins: PendingBinLinks::default(),
@@ -370,6 +382,7 @@ fn write_project_links<Reporter: self::Reporter>(
         hoisted_locations: hoisted.hoisted_locations,
         hoisted_pkg_roots_by_key: hoisted.hoisted_pkg_roots_by_key,
         hoisted_build_snapshots: hoisted.hoisted_build_snapshots,
+        hoisted_kept_patched_dirs: hoisted.hoisted_kept_patched_dirs,
         build_scope,
         publicly_hoisted_for_post_build: links.publicly_hoisted_with_bins,
         pending_bins: PendingBinLinks {

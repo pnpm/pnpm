@@ -538,6 +538,117 @@ const IS_POSITIVE_PREPEND_PATCH: &str = concat!(
     " module.exports = function (n) {\n",
 );
 
+/// Installs `is-positive@1.0.0` under [`IS_POSITIVE_PREPEND_PATCH`], whose hunk
+/// also matches the file it was already applied to.
+struct PrependPatchProject {
+    _root: tempfile::TempDir,
+    _npmrc_info: AddMockedRegistry,
+    workspace: std::path::PathBuf,
+}
+
+impl PrependPatchProject {
+    fn new(extra_yaml: &str) -> Self {
+        let (root, workspace, npmrc_info) = setup_configured_patch_with_yaml(
+            "is-positive@1.0.0",
+            "is-positive@1.0.0.patch",
+            extra_yaml,
+        );
+        fs::write(workspace.join("patches/is-positive@1.0.0.patch"), IS_POSITIVE_PREPEND_PATCH)
+            .expect("write patch file");
+        Self { _root: root, _npmrc_info: npmrc_info, workspace }
+    }
+
+    /// Edits `pnpm-workspace.yaml`, which places slots in the project by default.
+    fn use_global_virtual_store(&self) {
+        let path = self.workspace.join("pnpm-workspace.yaml");
+        let yaml = fs::read_to_string(&path).expect("read pnpm-workspace.yaml");
+        let edited = yaml.replace("virtualStoreType: project\n", "virtualStoreType: global\n");
+        assert_ne!(edited, yaml);
+        fs::write(&path, edited).expect("write pnpm-workspace.yaml");
+    }
+
+    fn run_and_assert_patched_once(&self, args: &[&str]) {
+        pacquet(&self.workspace, args.iter().copied()).assert().success();
+        let index_js = read_installed_index(&self.workspace);
+        assert_eq!(
+            index_js.matches("// patched").count(),
+            1,
+            "after {args:?} is-positive/index.js is: {index_js}",
+        );
+    }
+
+    fn assert_rebuild_keeps_the_patch_applied_once(&self) {
+        self.run_and_assert_patched_once(&["install"]);
+        self.run_and_assert_patched_once(&["rebuild"]);
+        self.run_and_assert_patched_once(&["rebuild"]);
+
+        // The store must not have cached a package patched twice.
+        remove_dir_if_exists(&self.workspace.join("node_modules"));
+        self.run_and_assert_patched_once(&["install", "--frozen-lockfile"]);
+    }
+}
+
+/// Regression test for <https://github.com/pnpm/pnpm/issues/19318>.
+#[test]
+fn rebuild_keeps_the_patch_applied_once() {
+    PrependPatchProject::new("").assert_rebuild_keeps_the_patch_applied_once();
+}
+
+#[test]
+fn rebuild_keeps_the_patch_applied_once_with_hoisted_linker() {
+    PrependPatchProject::new("nodeLinker: hoisted\n").assert_rebuild_keeps_the_patch_applied_once();
+}
+
+#[test]
+fn rebuild_keeps_the_patch_applied_once_with_global_virtual_store() {
+    let project = PrependPatchProject::new("");
+    project.use_global_virtual_store();
+    project.assert_rebuild_keeps_the_patch_applied_once();
+}
+
+/// Approving a build sends every package to the build phase again.
+#[test]
+fn approving_a_build_keeps_the_patch_applied_once() {
+    let project = PrependPatchProject::new("strictDepBuilds: false\nsideEffectsCache: false\n");
+    fs::write(
+        project.workspace.join("package.json"),
+        serde_json::json!({
+            "dependencies": {
+                "@pnpm.e2e/pre-and-postinstall-scripts-example": "1.0.0",
+                "is-positive": "1.0.0",
+            },
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+    project.run_and_assert_patched_once(&["install"]);
+
+    append_workspace_yaml_key(
+        &project.workspace,
+        "allowBuilds",
+        "\n  '@pnpm.e2e/pre-and-postinstall-scripts-example': true",
+    );
+    project.run_and_assert_patched_once(&["install"]);
+    assert!(
+        project.workspace
+            .join("node_modules/@pnpm.e2e/pre-and-postinstall-scripts-example/generated-by-postinstall.js")
+            .exists(),
+        "the approved build must run",
+    );
+}
+
+/// An install that stops after patching a package leaves no current lockfile,
+/// so the next one imports the package again.
+#[test]
+fn install_after_an_unfinished_one_keeps_the_patch_applied_once() {
+    let project = PrependPatchProject::new("sideEffectsCache: false\n");
+    project.run_and_assert_patched_once(&["install"]);
+
+    fs::remove_file(project.workspace.join("node_modules/.pnpm/lock.yaml"))
+        .expect("remove the current lockfile");
+    project.run_and_assert_patched_once(&["install", "--frozen-lockfile"]);
+}
+
 /// Regression test for <https://github.com/pnpm/pnpm/issues/7565>.
 ///
 /// Under the hoisted linker, a workspace project's dependency whose

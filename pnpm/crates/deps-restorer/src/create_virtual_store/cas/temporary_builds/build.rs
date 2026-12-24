@@ -112,6 +112,7 @@ fn graph<'a>(
         importers: installer.importers,
         dependency_groups: None,
         build_scope: None,
+        kept_copies: crate::KeptCopies::None,
         variations_platform: Some(variations_platform),
     }
 }

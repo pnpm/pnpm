@@ -83,6 +83,9 @@ impl<'a> InstallFrozenLockfile<'a> {
                         &phase.fetched.snapshot_placement.materialized,
                     ),
                     build_scope: phase.linked.build_scope.as_ref(),
+                    kept_copies: phase.linked.kept_copies(
+                        &phase.fetched.snapshot_placement.materialized,
+                    ),
                 },
                 policy: install.build_policy(ctx.allow_build_policy),
                 extra_env: &build_extra_env,

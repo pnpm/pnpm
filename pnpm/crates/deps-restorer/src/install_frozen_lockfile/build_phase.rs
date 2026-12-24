@@ -333,6 +333,7 @@ fn build_graph_inputs<'a>(
             inputs.graph.dependency_groups,
         ),
         build_scope: inputs.graph.build_scope,
+        kept_copies: inputs.graph.kept_copies,
         variations_platform: Some(variations_platform),
     }
 }

@@ -92,6 +92,7 @@ async fn build_generated_peer_bin_is_considered_without_lockfile_has_bin() {
             dependency_groups: &[DependencyGroup::Prod],
             materialized_snapshots: &[],
             build_scope: None,
+            kept_copies: crate::KeptCopies::None,
         },
         policy: crate::BuildPhasePolicy {
             config,
@@ -170,6 +171,7 @@ async fn directory_peer_bin_is_considered_without_lockfile_has_bin() {
             dependency_groups: &[DependencyGroup::Prod],
             materialized_snapshots: &[],
             build_scope: None,
+            kept_copies: crate::KeptCopies::None,
         },
         policy: crate::BuildPhasePolicy {
             config,
@@ -285,6 +287,7 @@ async fn ignored_scripts_fast_path_defers_only_materialized_snapshots() {
             dependency_groups: &dependency_groups,
             materialized_snapshots: &materialized_snapshots,
             build_scope: None,
+            kept_copies: crate::KeptCopies::None,
         },
         policy: crate::BuildPhasePolicy {
             config,

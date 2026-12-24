@@ -167,6 +167,7 @@ fn a_cached_build_is_placed_and_reported() {
             importers: &importers,
             dependency_groups: None,
             build_scope: None,
+            kept_copies: crate::KeptCopies::None,
             variations_platform: None,
         },
         scripts: crate::BuildScriptOptions {
@@ -293,6 +294,7 @@ new file mode 100644
                 importers: &importers,
                 dependency_groups: None,
                 build_scope: None,
+                kept_copies: crate::KeptCopies::None,
                 variations_platform: None,
             },
             scripts: crate::BuildScriptOptions {

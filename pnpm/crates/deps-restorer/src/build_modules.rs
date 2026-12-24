@@ -563,6 +563,7 @@ impl BuildModules<'_> {
                 requires_build_map,
                 importers: self.graph.importers,
                 build_scope: self.graph.build_scope,
+                kept_copies: self.graph.kept_copies,
             },
             progress: crate::BuildProgress {
                 dep_graph: dep_states.graph.as_ref(),

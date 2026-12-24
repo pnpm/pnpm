@@ -302,9 +302,10 @@ fn reject_frozen_store_build<Reporter: self::Reporter>(
 /// whether one was applied (which feeds the cache-write gate). A snapshot with
 /// a patch entry but no resolved `patch_file_path` is a hard error.
 ///
-/// Every copy is patched, not just the primary slot. Under the hoisted linker
-/// a version conflict nests further copies under their consumers; leaving
-/// those unpatched would silently run the very code the patch replaces.
+/// Every copy this run imported is patched, not just the primary slot. Under
+/// the hoisted linker a version conflict nests further copies under their
+/// consumers; leaving those unpatched would silently run the very code the
+/// patch replaces. See [`crate::KeptCopies`] for the others.
 fn apply_configured_patch<Reporter: self::Reporter>(
     context: &BuildOneSnapshot<'_>,
     snapshot_key: &PackageKey,
@@ -316,17 +317,23 @@ fn apply_configured_patch<Reporter: self::Reporter>(
         .ok_or_else(|| BuildModulesError::PatchFilePathMissing {
             dep_path: snapshot_key.to_string(),
         })?;
-    dependency_bins::record_mutation(context, snapshot_key)?;
-    for patched_dir in context.pkg_roots().all(snapshot_key) {
-        if !patched_dir.exists() {
-            continue;
-        }
-        apply_patch_to_dir(&patched_dir, patch_file_path).map_err(BuildModulesError::PatchApply)?;
+    let unpatched_dirs: Vec<PathBuf> = context
+        .pkg_roots()
+        .all(snapshot_key)
+        .into_iter()
+        .filter(|pkg_dir| !context.graph.kept_copies.contains(snapshot_key, pkg_dir))
+        .filter(|pkg_dir| pkg_dir.exists())
+        .collect();
+    if !unpatched_dirs.is_empty() {
+        dependency_bins::record_mutation(context, snapshot_key)?;
+    }
+    for pkg_dir in &unpatched_dirs {
+        apply_patch_to_dir(pkg_dir, patch_file_path).map_err(BuildModulesError::PatchApply)?;
     }
     if skip_incompatible_optional::<Reporter>(context, snapshot_key, candidate)? {
         return Ok(None);
     }
-    Ok(Some(true))
+    Ok(Some(!unpatched_dirs.is_empty()))
 }
 
 fn is_build_candidate(requires_build: bool, has_patch: bool) -> bool {

@@ -112,10 +112,10 @@ fn build_and_place<Reporter: self::Reporter>(
     if slot.placed && side_effects::rebuild_found_empty_row(context, snapshot_key, cache_key) {
         return already_placed::<Reporter>(context, snapshot_key, candidate);
     }
-    if !slot.staged()? {
+    let Some(origin) = slot.stage()? else {
         return Ok(());
-    }
-    let built = build_staged::<Reporter>(context, snapshot_key, candidate, &slot.staging)
+    };
+    let built = build_staged::<Reporter>(context, snapshot_key, candidate, (&slot.staging, origin))
         .inspect_err(|_| slot.discard_staging())?;
     settle_built(context, (snapshot_key, cache_key), candidate, (slot, rerun), built)
 }
@@ -230,9 +230,9 @@ fn build_staged<Reporter: self::Reporter>(
     context: &BuildOneSnapshot<'_>,
     snapshot_key: &PackageKey,
     candidate: &BuildCandidate<'_>,
-    staging: &Path,
+    (staging, origin): (&Path, StagedFrom),
 ) -> Result<Option<bool>, BuildModulesError> {
-    if let Some(patch) = candidate.patch {
+    if let Some(patch) = candidate.patch.filter(|_| origin.needs_patch()) {
         let patch_file_path = patch.patch_file_path
             .as_deref()
             .ok_or_else(|| BuildModulesError::PatchFilePathMissing {
@@ -315,6 +315,24 @@ impl WhenPlaced {
     }
 }
 
+/// Where the files in a staging directory came from.
+#[derive(Clone, Copy)]
+enum StagedFrom {
+    /// The link phase imported them from the store.
+    Import,
+    /// They are a copy of the placed package, which carries its patch.
+    PlacedPackage,
+}
+
+impl StagedFrom {
+    fn needs_patch(self) -> bool {
+        match self {
+            StagedFrom::Import => true,
+            StagedFrom::PlacedPackage => false,
+        }
+    }
+}
+
 /// A package's directory in its slot, and this install's staging
 /// directory beside it.
 struct PlacedPackage {
@@ -336,21 +354,21 @@ impl PlacedPackage {
             })
     }
 
-    /// Whether a package is staged for the build. A placed package that
-    /// the link phase left alone is staged as a copy of it.
-    fn staged(&self) -> Result<bool, BuildModulesError> {
+    /// Stage a package for the build. A placed package that the link phase
+    /// left alone is staged as a copy of it. `None` when there is neither.
+    fn stage(&self) -> Result<Option<StagedFrom>, BuildModulesError> {
         if self.staging.is_dir() {
-            return Ok(true);
+            return Ok(Some(StagedFrom::Import));
         }
         if !self.placed {
-            return Ok(false);
+            return Ok(None);
         }
         pnpm_fs::copy_dirent(&self.target, &self.staging)
             .map_err(|source| BuildModulesError::PlaceBuiltPackage {
                 path: self.staging.clone(),
                 source,
             })?;
-        Ok(true)
+        Ok(Some(StagedFrom::PlacedPackage))
     }
 
     /// Import a cached build into the slot, as the link phase imports any

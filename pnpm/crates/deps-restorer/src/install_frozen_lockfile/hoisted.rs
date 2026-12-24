@@ -65,6 +65,7 @@ use std::{
         BTreeMap,
         BTreeSet,
         HashMap,
+        HashSet,
     },
     path::PathBuf,
     sync::atomic::AtomicU8,
@@ -95,6 +96,9 @@ pub struct HoistedLinkerOutput {
     /// `CreateVirtualStore`'s materialized list for the hoisted linker,
     /// whose snapshots all survive its skip filter.
     pub hoisted_build_snapshots: Option<Vec<PackageKey>>,
+    /// The directories of patched packages the linker left in place. `None`
+    /// for the isolated linker.
+    pub hoisted_kept_patched_dirs: Option<HashSet<std::path::PathBuf>>,
     /// See [`crate::link_hoisted_modules()`]'s return value.
     pub held_back_bins_dirs: Vec<crate::HeldBackBinsDir>,
     pub hoisted_bin_sources: crate::HoistedBinSources,
@@ -215,8 +219,14 @@ pub fn run_hoisted_linker<Reporter: self::Reporter>(
     // this list.
     let mut build_snapshots: Vec<PackageKey> = pkg_roots.keys().cloned().collect();
     build_snapshots.sort_by_cached_key(ToString::to_string);
+    let kept_patched_dirs = walked.graph
+        .values()
+        .filter(|node| node.present && crate::dep_path_has_patch(node.package.dep_path.as_str()))
+        .map(|node| node.dir.clone())
+        .collect();
     Ok(HoistedLinkerOutput {
         hoisted_pkg_roots_by_key: Some(pkg_roots),
+        hoisted_kept_patched_dirs: Some(kept_patched_dirs),
         hoisted_build_snapshots: Some(build_snapshots),
         hoisted_locations: walked.hoisted_locations,
         held_back_bins_dirs: bins.held_back_bins_dirs,
