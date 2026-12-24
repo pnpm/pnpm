@@ -13,7 +13,10 @@ use crate::{
     },
 };
 use jiff::Timestamp;
-use node_semver::Version;
+use node_semver::{
+    Range,
+    Version,
+};
 use pnpm_config::{
     Config,
     version_policy::PackageVersionPolicy,
@@ -118,11 +121,13 @@ pub(super) async fn latest_specifier(
 /// An explicit `<name>@<tag>` selector asks for the version behind exactly
 /// that tag, so (unlike [`latest_specifier`], which reaches for whichever
 /// of the declared range and the `latest` tag is higher) the tag is the
-/// whole specifier resolved here.
+/// whole specifier resolved here. The `previous` specifier only tells which
+/// version the project has.
 pub(super) async fn tag_version(
     ctx: &LatestRewriteCtx<'_, '_>,
     chain: &mut Option<LatestResolverChain>,
     name: &str,
+    previous: &str,
     tag: &str,
 ) -> Result<Option<Version>, UpdateError> {
     let chain = ensure_latest_resolver_chain(chain, ctx)?;
@@ -144,6 +149,9 @@ pub(super) async fn tag_version(
         },
         version: pnpm_resolving_resolver_base::VersionSelectionOptions {
             default_tag: Some(tag.to_string()),
+            latest_current_version: Range::parse(previous)
+                .ok()
+                .and_then(|declared| declared.min_version()),
             ..Default::default()
         },
         refresh: pnpm_resolving_resolver_base::ResolutionRefreshOptions {

@@ -1,10 +1,19 @@
+use super::{
+    RegistryPackageSpec,
+    RegistryPackageSpecType,
+    semver_range::cached_range,
+};
 use node_semver::Version;
 use pnpm_registry::{
     DerivedPackuments,
     Package,
     PackageVersions,
 };
-use pnpm_resolving_resolver_base::parse_packument_timestamp;
+use pnpm_resolving_resolver_base::{
+    ResolveOptions,
+    UpdateBehavior,
+    parse_packument_timestamp,
+};
 use pnpm_version_policy::{
     PackageVersionPolicy,
     PolicyMatch,
@@ -46,6 +55,7 @@ pub(crate) fn apply_published_by_policy(
     cutoff: jiff::Timestamp,
     exclude: Option<&PackageVersionPolicy>,
     undated: UndatedVersions,
+    latest_fallback: LatestFallback,
 ) -> PublishedByView {
     let exclude_result = exclude.map_or(PolicyMatch::No, |policy| policy.matches(&meta.name));
     if matches!(exclude_result, PolicyMatch::AnyVersion) {
@@ -61,7 +71,7 @@ pub(crate) fn apply_published_by_policy(
         _ => None,
     };
     PublishedByView {
-        filtered: Some(filter_by_publish_date(meta, cutoff, trusted, undated)),
+        filtered: Some(filter_by_publish_date(meta, cutoff, trusted, undated, latest_fallback)),
         needs_full_metadata: false,
     }
 }
@@ -75,6 +85,67 @@ pub enum UndatedVersions {
     NeedFullMetadata,
     /// Keep them, leaving the missing-time decision to the caller.
     Admit,
+}
+
+/// Where `latest` moves when the cutoff hides the stable version it names
+/// and leaves no other stable version of that major.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum LatestFallback {
+    /// To a prerelease of that major, ahead of a stable version of a lower
+    /// major.
+    #[default]
+    NewestMajor,
+    /// To a stable version of a lower major, so that a project on a stable
+    /// version does not move to a prerelease. Without one, `latest` moves as
+    /// under [`LatestFallback::NewestMajor`].
+    Stable,
+}
+
+impl LatestFallback {
+    /// The fallback for a project that uses `version`.
+    #[must_use]
+    pub fn for_version_in_use(version: &Version) -> Self {
+        if version.pre_release.is_empty() { Self::Stable } else { Self::NewestMajor }
+    }
+
+    /// The fallback for a project that declares `spec`, judged by the lowest
+    /// version the declaration admits. A dist-tag does not tell which version
+    /// the project uses.
+    #[must_use]
+    pub fn for_declared_spec(spec: &RegistryPackageSpec) -> Self {
+        let lowest = match spec.spec_type {
+            RegistryPackageSpecType::Version => Version::parse(&spec.fetch_spec).ok(),
+            RegistryPackageSpecType::Range => {
+                cached_range(&spec.fetch_spec).and_then(|range| range.min_version())
+            }
+            RegistryPackageSpecType::Tag => None,
+        };
+        lowest
+            .as_ref()
+            .map(Self::for_version_in_use)
+            .unwrap_or_default()
+    }
+
+    /// The fallback for resolving `spec` under `opts`, judged by the version
+    /// the project has, or by what it declares when an update to latest starts
+    /// from the declaration alone.
+    pub(crate) fn for_resolution(spec: &RegistryPackageSpec, opts: &ResolveOptions) -> Self {
+        if opts.policy.published_by.is_none() {
+            return Self::default();
+        }
+        if let Some(version) = &opts.version.latest_current_version {
+            return Self::for_version_in_use(version);
+        }
+        let locked = opts.refresh.current_pkg
+            .as_ref()
+            .filter(|current| current.name.as_deref() == Some(spec.name.as_str()))
+            .and_then(|current| Version::parse(current.version.as_deref()?).ok());
+        match locked {
+            Some(version) => Self::for_version_in_use(&version),
+            None if opts.refresh.update == UpdateBehavior::Latest => Self::for_declared_spec(spec),
+            None => Self::default(),
+        }
+    }
 }
 
 /// Filter a packument to versions published at or before `cutoff`,
@@ -98,16 +169,23 @@ pub fn filter_pkg_metadata_by_publish_date(
     cutoff: jiff::Timestamp,
     trusted_versions: Option<&[String]>,
 ) -> Arc<Package> {
-    filter_by_publish_date(meta, cutoff, trusted_versions, UndatedVersions::NeedFullMetadata)
+    filter_by_publish_date(
+        meta,
+        cutoff,
+        trusted_versions,
+        UndatedVersions::NeedFullMetadata,
+        LatestFallback::NewestMajor,
+    )
 }
 
 /// [`filter_pkg_metadata_by_publish_date`], keeping undated versions when
-/// `undated` admits them.
+/// `undated` admits them and moving `latest` as `latest_fallback` says.
 fn filter_by_publish_date(
     meta: &Package,
     cutoff: jiff::Timestamp,
     trusted_versions: Option<&[String]>,
     undated: UndatedVersions,
+    latest_fallback: LatestFallback,
 ) -> Arc<Package> {
     let mut policy_key = publish_date_policy_key(cutoff, trusted_versions);
     // The cutoff leads the key with a digit or a minus sign, so this prefix
@@ -115,9 +193,44 @@ fn filter_by_publish_date(
     if undated == UndatedVersions::Admit {
         policy_key.insert_str(0, "undated\0");
     }
-    meta.derived.get_or_derive(&policy_key, || {
+    let filtered = meta.derived.get_or_derive(&policy_key, || {
         filter_pkg_metadata_by_publish_date_uncached(meta, cutoff, trusted_versions, undated)
+    });
+    if latest_fallback == LatestFallback::NewestMajor {
+        return filtered;
+    }
+    let Some(stable) = stable_latest_fallback(meta, &filtered) else {
+        return filtered;
+    };
+    policy_key.insert_str(0, "stable\0");
+    meta.derived.get_or_derive(&policy_key, || {
+        let mut dist_tags = filtered.dist_tags.clone();
+        dist_tags.insert("latest".to_string(), stable.to_string());
+        Package { dist_tags, derived: DerivedPackuments::default(), ..(*filtered).clone() }
     })
+}
+
+/// The stable version `latest` moves to under [`LatestFallback::Stable`], when
+/// `filtered` moved the tag from a stable version of `meta` to a prerelease.
+fn stable_latest_fallback<'filtered>(
+    meta: &Package,
+    filtered: &'filtered Package,
+) -> Option<&'filtered str> {
+    let is_prerelease = |version: &str| {
+        Version::parse(version).is_ok_and(|version| !version.pre_release.is_empty())
+    };
+    let target = meta.dist_tag("latest")?;
+    if is_prerelease(target) || !is_prerelease(filtered.dist_tag("latest")?) {
+        return None;
+    }
+    DistTagCandidates::of_package_versions(&filtered.versions)
+        .repoint_within(
+            &[TagCandidateTier::SameLane, TagCandidateTier::LowerMajor],
+            "latest",
+            target,
+            DistTagReach::UpToTarget,
+            |candidate| filtered.versions.is_deprecated(candidate),
+        )
 }
 
 /// Every input the filter's output depends on, in one string: the same
@@ -331,6 +444,24 @@ impl<'a> DistTagCandidates<'a> {
         reach: DistTagReach,
         is_deprecated: impl Fn(&str) -> bool,
     ) -> Option<&'a str> {
+        const EVERY_TIER: [TagCandidateTier; 3] = [
+            TagCandidateTier::SameLane,
+            TagCandidateTier::PrereleaseOfMajor,
+            TagCandidateTier::LowerMajor,
+        ];
+        self.repoint_within(&EVERY_TIER, tag, target, reach, is_deprecated)
+    }
+
+    /// [`DistTagCandidates::repoint`] to a candidate of `tiers`, which are
+    /// listed best first.
+    fn repoint_within(
+        &self,
+        tiers: &[TagCandidateTier],
+        tag: &str,
+        target: &str,
+        reach: DistTagReach,
+        is_deprecated: impl Fn(&str) -> bool,
+    ) -> Option<&'a str> {
         let original = Version::parse(target).ok()?;
         match &self.ranked {
             RankedCandidates::Packument(versions) => {
@@ -341,7 +472,7 @@ impl<'a> DistTagCandidates<'a> {
                         .descending()
                         .map(|(index, version)| (versions.key(index), version))
                 };
-                self.walk(descending, tag, &original, reach, &is_deprecated)
+                self.walk(descending, tiers, tag, &original, reach, &is_deprecated)
             }
             RankedCandidates::Listed(listed) => {
                 let descending = || {
@@ -349,16 +480,17 @@ impl<'a> DistTagCandidates<'a> {
                         .iter()
                         .map(|(version, raw)| (*raw, version))
                 };
-                self.walk(descending, tag, &original, reach, &is_deprecated)
+                self.walk(descending, tiers, tag, &original, reach, &is_deprecated)
             }
         }
     }
 
-    /// [`DistTagCandidates::repoint`] over the candidates `descending`
+    /// [`DistTagCandidates::repoint_within`] over the candidates `descending`
     /// yields, from the highest version to the lowest.
     fn walk<'version, Candidates>(
         &self,
         descending: impl Fn() -> Candidates,
+        tiers: &[TagCandidateTier],
         tag: &str,
         original: &Version,
         reach: DistTagReach,
@@ -367,11 +499,6 @@ impl<'a> DistTagCandidates<'a> {
     where
         Candidates: Iterator<Item = (&'a str, &'version Version)>,
     {
-        const TIERS_BEST_FIRST: [TagCandidateTier; 3] = [
-            TagCandidateTier::SameLane,
-            TagCandidateTier::PrereleaseOfMajor,
-            TagCandidateTier::LowerMajor,
-        ];
         let in_tier = |tier: TagCandidateTier| {
             descending()
                 .zip(self.deprecated.iter())
@@ -381,16 +508,16 @@ impl<'a> DistTagCandidates<'a> {
                 })
                 .map(|((raw, _), deprecated)| (raw, deprecated))
         };
-        TIERS_BEST_FIRST
-            .into_iter()
-            .find_map(|tier| {
+        tiers
+            .iter()
+            .find_map(|&tier| {
                 in_tier(tier)
                     .find(|(raw, deprecated)| !*deprecated.get_or_init(|| is_deprecated(raw)))
             })
             .or_else(|| {
-                TIERS_BEST_FIRST
-                    .into_iter()
-                    .find_map(|tier| in_tier(tier).next())
+                tiers
+                    .iter()
+                    .find_map(|&tier| in_tier(tier).next())
             })
             .map(|(raw, _)| raw)
     }

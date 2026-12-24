@@ -62,6 +62,7 @@ pub(crate) struct PickFromRegistryOptions<'a> {
     pub pick_lowest_version: bool,
     /// Set when the `latest` dist-tag competes with the requested spec.
     pub latest_tag: Option<LatestTagCandidates<'a>>,
+    pub latest_fallback: crate::LatestFallback,
     pub checks: CandidateChecks<'a>,
     pub policy: crate::PackagePickPolicy<'a>,
     pub request: crate::MetadataPickRequest,
@@ -86,6 +87,7 @@ impl<'a> PickFromRegistryOptions<'a> {
                     current_version: opts.version.latest_current_version.as_ref(),
                 },
             ),
+            latest_fallback: crate::LatestFallback::for_resolution(spec, opts),
             checks: CandidateChecks::new(&opts.policy, trust_check),
             policy: crate::PackagePickPolicy {
                 published_by: opts.policy.published_by,
@@ -153,6 +155,7 @@ pub(super) fn pick_options<'o>(
         include_latest_tag: opts.latest_tag.is_some(),
         current_version: opts.latest_tag.and_then(|latest_tag| latest_tag.current_version),
         blocked_versions: (!blocked_versions.is_empty()).then_some(blocked_versions),
+        latest_fallback: opts.latest_fallback,
         policy: opts.policy,
         request: opts.request,
     }

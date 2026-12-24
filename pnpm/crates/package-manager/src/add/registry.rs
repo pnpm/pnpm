@@ -2,6 +2,7 @@ use super::{
     AddError,
     AddOptions,
     AddResolveInputs,
+    types::catalog_specifier,
 };
 use crate::{
     resolution_policy::{
@@ -14,6 +15,7 @@ use pnpm_config::Config;
 use pnpm_package_manifest::PackageManifest;
 use pnpm_registry::RangeSpecStyle;
 use pnpm_resolving_npm_resolver::{
+    LatestFallback,
     PickPackageOptions,
     calc_version_range,
     parse_bare_specifier,
@@ -114,6 +116,7 @@ pub(super) async fn resolve_explicit_registry_spec(
         &registry,
         &policy,
         preferred_versions.get(package_name),
+        declared_latest_fallback(package_name, prev_specifier, &registry, inputs),
     );
 
     let pick = pick_package(&ctx, &spec_parsed, &opts).await
@@ -132,6 +135,20 @@ pub(super) async fn resolve_explicit_registry_spec(
         add.range_spec_style,
     );
     Ok(Some(PickedRange { range, version: picked.version.to_string() }))
+}
+/// Where `latest` moves for a package the manifest already declares as
+/// `prev_specifier`, which may reference a catalog entry.
+fn declared_latest_fallback(
+    package_name: &str,
+    prev_specifier: Option<&str>,
+    registry: &str,
+    inputs: &AddResolveInputs<'_, '_>,
+) -> LatestFallback {
+    prev_specifier
+        .and_then(|previous| catalog_specifier(package_name, previous, inputs))
+        .and_then(|previous| parse_explicit_registry_spec(package_name, previous, registry))
+        .map(|previous| LatestFallback::for_declared_spec(&previous))
+        .unwrap_or_default()
 }
 pub(super) fn add_pick_policy(
     inputs: &AddResolveInputs<'_, '_>,
@@ -167,6 +184,7 @@ pub(super) fn explicit_registry_pick_options<'a>(
     registry: &'a str,
     policy: &'a PickPolicy,
     preferred_version_selectors: Option<&'a pnpm_resolving_resolver_base::VersionSelectors>,
+    latest_fallback: LatestFallback,
 ) -> PickPackageOptions<'a> {
     PickPackageOptions {
         registry,
@@ -175,6 +193,7 @@ pub(super) fn explicit_registry_pick_options<'a>(
         include_latest_tag: false,
         current_version: None,
         blocked_versions: None,
+        latest_fallback,
         policy: pnpm_resolving_npm_resolver::PackagePickPolicy {
             published_by: policy.published_by,
             fallback_published_by: None,

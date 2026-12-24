@@ -46,6 +46,7 @@ fn fallback_preserves_the_first_pick_and_preferred_versions() {
             pick_lowest_version: false,
             include_latest_tag: false,
             current_version: None,
+            latest_fallback: crate::LatestFallback::NewestMajor,
             missing_time: MissingTimeHandling {
                 ignore: false,
                 undated_versions: UndatedVersions::NeedFullMetadata,

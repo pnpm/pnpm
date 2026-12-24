@@ -450,6 +450,7 @@ fn version_publish_time(name: &str, version: &str) -> &'static str {
         ("@pnpm.e2e/bravo-dep", "1.0.0") => "2022-02-01T20:17:46.770Z",
         ("@pnpm.e2e/bravo-dep", "1.0.1") => "2022-02-22T20:17:46.770Z",
         ("@pnpm.e2e/bravo-dep", "1.1.0") => "2022-05-01T20:17:46.770Z",
+        ("@pnpm.e2e/next-major-beta", "2.0.0") => "2022-05-02T20:17:46.770Z",
         ("@pnpm.e2e/romeo-dep", "1.0.0") => "2022-03-01T20:17:46.770Z",
         ("@pnpm.e2e/romeo-dep", "1.1.0") => "2022-07-01T20:17:46.770Z",
         _ => DEFAULT_PUBLISH_TIME,

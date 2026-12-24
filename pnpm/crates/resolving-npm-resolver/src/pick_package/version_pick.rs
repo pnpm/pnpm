@@ -9,6 +9,7 @@ use crate::{
     OfflineStoreView,
     PickPackageFromMetaError,
     pick_package_from_meta::{
+        LatestFallback,
         PickPackageFromMetaOptions,
         RegistryPackageSpec,
         RegistryPackageSpecType,
@@ -47,6 +48,7 @@ pub(super) struct PickerOpts<'a> {
     pub(super) pick_lowest_version: bool,
     pub(super) include_latest_tag: bool,
     pub(super) current_version: Option<&'a Version>,
+    pub(super) latest_fallback: LatestFallback,
     pub(super) missing_time: MissingTimeHandling,
 }
 
@@ -262,6 +264,7 @@ fn pick_ignoring_maturity(
         published_by: None,
         published_by_exclude: None,
         undated_versions: UndatedVersions::NeedFullMetadata,
+        latest_fallback: picker_opts.latest_fallback,
     };
     pick_package_from_meta(pick_lowest_version_by_version_range, &fallback_opts, meta, target_spec)
 }
@@ -391,6 +394,7 @@ pub(super) fn meta_opts<'a>(picker_opts: &'a PickerOpts<'_>) -> PickPackageFromM
         published_by: picker_opts.published_by,
         published_by_exclude: picker_opts.published_by_exclude,
         undated_versions: picker_opts.missing_time.undated_versions,
+        latest_fallback: picker_opts.latest_fallback,
     }
 }
 

@@ -114,6 +114,7 @@ impl<'a> PickState<'a> {
                 pick_lowest_version: opts.pick_lowest_version,
                 include_latest_tag: opts.include_latest_tag,
                 current_version: opts.current_version,
+                latest_fallback: opts.latest_fallback,
                 missing_time: MissingTimeHandling {
                     ignore: ctx.cache_policy.ignore_missing_time_field,
                     undated_versions: UndatedVersions::NeedFullMetadata,
