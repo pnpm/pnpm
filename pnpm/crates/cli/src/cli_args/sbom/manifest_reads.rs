@@ -27,17 +27,17 @@ use std::{
 /// installed.
 #[derive(Default)]
 pub(super) struct ManifestReads {
-    /// Purls whose component carries the metadata of a manifest.
+    /// The `bom_ref` of each component that carries the metadata of a manifest.
     described: HashSet<String>,
     /// Package directories already read, whether a manifest was found or not.
     read_dirs: HashSet<PathBuf>,
 }
 
 impl ManifestReads {
-    /// Records that `purl`'s component already carries a manifest's
+    /// Records that the component `bom_ref` already carries a manifest's
     /// metadata, such as a linked workspace project's own.
-    pub(super) fn mark_described(&mut self, purl: String) {
-        self.described.insert(purl);
+    pub(super) fn mark_described(&mut self, bom_ref: String) {
+        self.described.insert(bom_ref);
     }
 
     /// Fills `component`'s metadata from the copy of `key` installed in
@@ -52,7 +52,7 @@ impl ManifestReads {
         let Some(layout) = layout else {
             return;
         };
-        if self.described.contains(&component.purl) {
+        if self.described.contains(&component.bom_ref) {
             return;
         }
         let pkg_dir = layout
@@ -73,6 +73,6 @@ impl ManifestReads {
         component.homepage = extract_homepage(&manifest);
         component.repository = extract_repository(&manifest);
         component.bugs_url = extract_bugs_url(&manifest);
-        self.mark_described(component.purl.clone());
+        self.mark_described(component.bom_ref.clone());
     }
 }

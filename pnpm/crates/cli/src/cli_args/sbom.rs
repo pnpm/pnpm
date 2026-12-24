@@ -36,6 +36,7 @@ use std::{
         PathBuf,
     },
 };
+use tools::PlatformDownload;
 use workspace::{
     merged_dedicated_lockfile_state,
     select_importer_ids,
@@ -155,10 +156,16 @@ enum DepType {
 struct SbomComponent {
     name: String,
     version: String,
+    /// Identifies the component within the document: its purl for an npm
+    /// package. A tool has its lockfile key, since several tools can come from
+    /// one GitHub release and so share a purl.
+    bom_ref: String,
     purl: String,
     dep_type: DepType,
     integrity: Option<String>,
     tarball_url: Option<String>,
+    /// The downloads of a component that has one for each platform.
+    platform_downloads: Vec<PlatformDownload>,
     license: Option<String>,
     description: Option<String>,
     author: Option<String>,
@@ -167,6 +174,8 @@ struct SbomComponent {
     bugs_url: Option<String>,
 }
 
+/// An edge between two components, each named by its
+/// [`SbomComponent::bom_ref`].
 struct SbomRelationship {
     from: String,
     to: String,
@@ -479,5 +488,7 @@ mod manifest_reads;
 mod license;
 
 mod metadata;
+
+mod tools;
 
 mod collection;

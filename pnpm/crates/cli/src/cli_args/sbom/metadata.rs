@@ -233,6 +233,9 @@ impl SanitizedRegistries {
                 self.registry_tarball_url(reg, name, version, named_registry)
             }
             LockfileResolution::Tarball(tarball) => Some(tarball.tarball.clone()),
+            LockfileResolution::Binary(binary) => {
+                url_without_credentials(&binary.url).map(|url| url.to_string())
+            }
             LockfileResolution::Git(git) => {
                 let needs_prefix = git.repo.contains("://") && !git.repo.starts_with("git+");
                 let prefix = if needs_prefix { "git+" } else { "" };

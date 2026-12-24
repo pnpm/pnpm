@@ -1,6 +1,7 @@
 //! [Package URLs](https://github.com/package-url/purl-spec) for the
-//! packages pnpr serves, built as the purl specification's "How to build a
-//! PURL" describes, with each type's normalization.
+//! packages pnpr serves and the tools pnpm installs, built as the purl
+//! specification's "How to build a PURL" describes, with each type's
+//! normalization.
 
 use derive_more::{
     Display,
@@ -74,6 +75,21 @@ impl Purl {
     /// The PURL of a crate version, such as `pkg:cargo/serde@1.0.210`.
     pub fn cargo(name: &str, version: &str) -> Result<Self, PurlError> {
         Purl::build("cargo", None, name, version, &[])
+    }
+
+    /// The PURL of a tag of the GitHub repository `<owner>/<name>`, such as
+    /// `pkg:github/example/widgets@v1.2.0`. The repository is lowercased, as
+    /// the github type requires.
+    pub fn github(repository: &str, tag: &str) -> Result<Self, PurlError> {
+        let repository = repository.to_lowercase();
+        let (owner, name) = repository.split_once('/').ok_or(PurlError::EmptyName)?;
+        Purl::build("github", Some(owner), name, tag, &[])
+    }
+
+    /// The PURL of software that belongs to no package ecosystem, such as
+    /// `pkg:generic/openssl@3.0.0`.
+    pub fn generic(name: &str, version: &str) -> Result<Self, PurlError> {
+        Purl::build("generic", None, name, version, &[])
     }
 
     /// The PURL of one distribution file of a Python release, named by the
