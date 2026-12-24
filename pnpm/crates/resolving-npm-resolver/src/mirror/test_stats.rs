@@ -33,10 +33,13 @@ pub(crate) fn snapshot(path: &Path) -> MirrorIoCounts {
         .unwrap_or_default()
 }
 
+/// Call once the open has settled what the probe sees: tests change the
+/// mirror as soon as they observe the count.
 pub(crate) fn record_header_probe(path: &Path) {
     counts().entry(path.to_path_buf()).or_default().header_probes += 1;
 }
 
+/// Call after the open, as [`record_header_probe`] is.
 pub(crate) fn record_meta_load(path: &Path) {
     counts().entry(path.to_path_buf()).or_default().meta_loads += 1;
 }

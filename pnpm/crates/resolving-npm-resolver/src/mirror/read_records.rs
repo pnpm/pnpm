@@ -57,9 +57,10 @@ impl MirrorProbe {
 }
 
 pub(super) fn probe_meta_headers(pkg_mirror: &Path) -> MirrorProbe {
+    let opened = File::open(pkg_mirror);
     #[cfg(test)]
     super::test_stats::record_header_probe(pkg_mirror);
-    let mut file = match File::open(pkg_mirror) {
+    let mut file = match opened {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return MirrorProbe::Missing,
         Err(_) => return MirrorProbe::Present { headers: None, mtime: None },
@@ -76,10 +77,11 @@ pub(super) fn load_meta_with_probe_with_hold_cap(
     pkg_mirror: &Path,
     hold_cap: usize,
 ) -> (Option<Package>, MirrorProbe) {
+    raise_open_file_limit_once();
+    let opened = File::open(pkg_mirror);
     #[cfg(test)]
     super::test_stats::record_meta_load(pkg_mirror);
-    raise_open_file_limit_once();
-    let mut file = match File::open(pkg_mirror) {
+    let mut file = match opened {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return (None, MirrorProbe::Missing);
