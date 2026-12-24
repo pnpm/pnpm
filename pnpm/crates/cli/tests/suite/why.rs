@@ -754,3 +754,4 @@ module.exports = {{ finders: {{ 'test-finder': (ctx) => {{
 }
 
 mod constraints;
+mod manifest_formats;

@@ -31,7 +31,7 @@ use pnpm_lockfile::{
     ProjectSnapshot,
 };
 use pnpm_modules_yaml::IncludedDependencies;
-use pnpm_package_manifest::parse_manifest_bytes;
+use pnpm_package_manifest::safe_read_project_manifest_from_dir;
 
 use super::{
     DependencyNode,
@@ -281,7 +281,7 @@ fn saved_direct_dep_names(importer: &ProjectSnapshot) -> HashSet<String> {
 
 /// Build the leaf [`DependencyNode`] for one extraneous package, taking
 /// its version and path from the symlink target for a `link:`
-/// dependency or from `package.json` for a regular directory.
+/// dependency or from the manifest of a regular directory.
 fn build_unsaved_node(name: &str, modules_dir: &Path, project_dir: &Path) -> DependencyNode {
     let entry_path = modules_dir.join(name);
     let (path, version) = if let Some(target) = resolve_link_target(&entry_path) {
@@ -289,7 +289,8 @@ fn build_unsaved_node(name: &str, modules_dir: &Path, project_dir: &Path) -> Dep
         let version = format!("link:{}", relative.to_string_lossy().replace('\\', "/"));
         (target.to_string_lossy().into_owned(), version)
     } else {
-        let version = read_package_version(&entry_path).unwrap_or_else(|| "undefined".to_string());
+        let version =
+            read_project_manifest(&entry_path).version.unwrap_or_else(|| "undefined".to_string());
         (entry_path.to_string_lossy().into_owned(), version)
     };
     DependencyNode {
@@ -321,15 +322,6 @@ fn resolve_link_target(link: &Path) -> Option<PathBuf> {
     Some(lexical_normalize(&joined))
 }
 
-fn read_package_version(pkg_dir: &Path) -> Option<String> {
-    let bytes = std::fs::read(pkg_dir.join("package.json")).ok()?;
-    let manifest = parse_manifest_bytes(&bytes).ok()?;
-    manifest
-        .get("version")
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_string)
-}
-
 #[derive(Debug, Default)]
 pub struct ProjectManifestSummary {
     pub name: Option<String>,
@@ -341,10 +333,7 @@ pub struct ProjectManifestSummary {
 /// treating an unreadable manifest as empty (mirroring the TypeScript
 /// `safeReadProjectManifestOnly`).
 pub fn read_project_manifest(project_dir: &Path) -> ProjectManifestSummary {
-    let Ok(bytes) = std::fs::read(project_dir.join("package.json")) else {
-        return ProjectManifestSummary::default();
-    };
-    let Ok(manifest) = parse_manifest_bytes(&bytes) else {
+    let Ok(Some(manifest)) = safe_read_project_manifest_from_dir(project_dir) else {
         return ProjectManifestSummary::default();
     };
     ProjectManifestSummary {

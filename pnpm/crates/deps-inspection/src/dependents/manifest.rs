@@ -7,7 +7,8 @@ use std::{
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
-    parse_manifest_bytes,
+    project_manifest_path,
+    safe_read_project_manifest_from_dir,
 };
 
 use super::DependencyKind;
@@ -50,15 +51,14 @@ impl<'a> ManifestProjector<'a> {
 
     fn load_manifest(&self, node_id: &TreeNodeId) -> Option<CachedManifest> {
         let source = self.resolved.get(node_id)?;
-        let path = source.path.join("package.json");
-        let bytes = std::fs::read(&path).ok()?;
-        let value = parse_manifest_bytes(&bytes).ok()?;
+        let value = safe_read_project_manifest_from_dir(&source.path).ok()??;
         let mut projection = serde_json::Map::new();
         for field in self.fields {
             if let Some(value) = value.get(field) {
                 projection.insert(field.clone(), value.clone());
             }
         }
+        let path = project_manifest_path(&source.path);
         Some(CachedManifest { manifest: PackageManifest::from_value(path, value), projection })
     }
 

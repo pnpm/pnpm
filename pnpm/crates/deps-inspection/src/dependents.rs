@@ -65,7 +65,7 @@ pub struct DependentNode {
     pub dep_field: Option<DepField>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dependents: Option<Vec<DependentNode>>,
-    /// The `manifest_fields` projection of this node's `package.json`,
+    /// The `manifest_fields` projection of this node's manifest,
     /// present only when [`BuildDependentsOptions::manifest_fields`] asked
     /// for fields and the manifest could be read. Workspace-project nodes
     /// carry no manifest.
