@@ -5,6 +5,13 @@ use std::process::Command;
 /// The override case also proves that pnpm sets the option
 /// `MIMALLOC_PURGE_DELAY` names.
 #[test]
+#[cfg_attr(
+    not(all(
+        any(target_os = "linux", target_os = "macos"),
+        any(target_arch = "x86_64", target_arch = "aarch64"),
+    )),
+    ignore = "pnpm sets the option only where it uses mimalloc and can count its threads"
+)]
 fn purge_delay_is_short_unless_the_environment_sets_it() {
     for (setting, expected) in [(None, 100), (Some("1234"), 1234)] {
         let mut pnpm = Command::cargo_bin("pnpm")

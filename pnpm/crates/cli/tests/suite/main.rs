@@ -21,10 +21,6 @@ mod add_jsr;
 mod add_missing_peer_types;
 mod add_types;
 mod agent_skills;
-#[cfg(all(
-    any(target_os = "linux", target_os = "macos", target_os = "windows"),
-    any(target_arch = "x86_64", target_arch = "aarch64"),
-))]
 mod allocator;
 mod approve_builds;
 mod audit;

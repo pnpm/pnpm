@@ -1,6 +1,7 @@
 use super::{
     NpmResolutionVerifier,
     metadata_projection::{
+        TimeProjection,
         load_local_meta_time,
         project_abbreviated_meta,
         project_publish_times,
@@ -116,19 +117,18 @@ impl NpmResolutionVerifier {
                     &opts,
                 )
                 .await
-                .map(|fetched| {
-                    project_abbreviated_meta(&fetched.meta, time_projection.include_time())
-                })
+                .map(|fetched| project_abbreviated_meta(&fetched.meta, time_projection))
                 .map_err(|error| render_fetch_metadata_error(&error))
             }
             MetadataCacheMode::Use => {
                 if let Some(shared) = self.read_shared_meta(registry, name)
                     && !shared.meta.versions.corrupt_mirror_fragment_found()
                 {
-                    return Ok(project_abbreviated_meta(
-                        &shared.meta,
-                        time_projection.include_time() || shared.kind.has_exact_times(),
-                    ));
+                    let time_projection = match shared.kind {
+                        SharedMetaKind::Full => TimeProjection::Include,
+                        SharedMetaKind::Abbreviated => time_projection,
+                    };
+                    return Ok(project_abbreviated_meta(&shared.meta, time_projection));
                 }
                 Self::fetch_abbreviated_meta_uncached(&name.to_string(), opts, time_projection)
                     .await
@@ -153,20 +153,19 @@ impl NpmResolutionVerifier {
         opts: FetchFullMetadataCachedOptions<'_>,
         time_projection: TimeProjection,
     ) -> Result<AbbreviatedMetaProjection, String> {
-        let include_time = time_projection.include_time();
         // Carry a fetch failure (auth/network/5xx) as the `Err` value
         // instead of collapsing it to a missing projection: the
         // tarball-URL check needs to tell a transport failure apart
         // from a version genuinely absent from the metadata, otherwise
         // it reports a 403 as a tampering-style mismatch.
         let result = fetch_full_metadata_projected(name, &opts, |meta| {
-            project_abbreviated_meta(meta, include_time)
+            project_abbreviated_meta(meta, time_projection)
         })
         .await;
         if result.is_err() && opts.pnpr_format && opts.offline {
             let fallback = FetchFullMetadataCachedOptions { pnpr_format: false, ..opts };
             if let Ok(projection) = fetch_full_metadata_projected(name, &fallback, |meta| {
-                project_abbreviated_meta(meta, include_time)
+                project_abbreviated_meta(meta, time_projection)
             })
             .await
             {
@@ -442,31 +441,7 @@ pub(super) struct SharedMeta {
     kind: SharedMetaKind,
 }
 
-#[derive(Clone, Copy)]
-enum TimeProjection {
-    Include,
-    Omit,
-}
-
 enum SharedMetaKind {
     Full,
     Abbreviated,
-}
-
-impl TimeProjection {
-    fn include_time(self) -> bool {
-        match self {
-            Self::Include => true,
-            Self::Omit => false,
-        }
-    }
-}
-
-impl SharedMetaKind {
-    fn has_exact_times(&self) -> bool {
-        match self {
-            Self::Full => true,
-            Self::Abbreviated => false,
-        }
-    }
 }

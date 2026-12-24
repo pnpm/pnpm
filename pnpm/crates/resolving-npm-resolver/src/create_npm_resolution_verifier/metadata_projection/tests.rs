@@ -1,4 +1,7 @@
-use super::project_abbreviated_meta;
+use super::{
+    TimeProjection,
+    project_abbreviated_meta,
+};
 use crate::lookup_context::ProjectedArtifact;
 use pnpm_registry::Package;
 use pretty_assertions::assert_eq;
@@ -41,17 +44,17 @@ fn package() -> Package {
 
 #[test]
 fn finds_every_published_version_and_no_other() {
-    let projection = project_abbreviated_meta(&package(), false);
+    let projection = project_abbreviated_meta(&package(), TimeProjection::Omit);
 
-    assert!(projection.version("9.0.0").is_some());
-    assert!(projection.version("10.0.0").is_some());
-    assert!(projection.version("9.0.1").is_none());
+    assert!(projection.version("9.0.0").is_some(), "{projection:?}");
+    assert!(projection.version("10.0.0").is_some(), "{projection:?}");
+    assert!(projection.version("9.0.1").is_none(), "{projection:?}");
     assert_eq!(projection.version("9.0.0").unwrap().stats.unpacked_size, Some(123));
 }
 
 #[test]
 fn keeps_integrities_only_for_versions_with_revisions() {
-    let projection = project_abbreviated_meta(&package(), false);
+    let projection = project_abbreviated_meta(&package(), TimeProjection::Omit);
 
     let plain = &projection.version("9.0.0").unwrap().artifact;
     assert!(matches!(plain, ProjectedArtifact::Unrevisioned { .. }), "{plain:?}");

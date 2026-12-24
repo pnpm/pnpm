@@ -84,14 +84,31 @@ impl TrustHistory for TrustHistoryProjection {
     }
 }
 
+/// Whether an [`AbbreviatedMetaProjection`] carries the document's publish
+/// times.
+#[derive(Clone, Copy)]
+pub(super) enum TimeProjection {
+    Include,
+    Omit,
+}
+
+impl TimeProjection {
+    pub(super) fn include_time(self) -> bool {
+        match self {
+            Self::Include => true,
+            Self::Omit => false,
+        }
+    }
+}
+
 /// Project a packument to what the artifact and release-age checks read
 /// from it. Works against either the abbreviated or the full form.
 pub(super) fn project_abbreviated_meta(
     meta: &Package,
-    include_time: bool,
+    time_projection: TimeProjection,
 ) -> AbbreviatedMetaProjection {
     // One uncached pass: `meta` may be the resolver's shared packument.
-    let mut versions = Vec::with_capacity(meta.versions.len());
+    let mut versions: Vec<(Box<str>, VersionProjection)> = Vec::with_capacity(meta.versions.len());
     versions.extend(
         meta.versions
             .iter_policy_fields()
@@ -105,15 +122,21 @@ pub(super) fn project_abbreviated_meta(
                 (version.as_str().into(), VersionProjection { artifact, stats })
             }),
     );
+    // `AbbreviatedMetaProjection::version` searches by this order.
+    if !versions.is_sorted_by(|left, right| left.0 <= right.0) {
+        versions.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+    }
     // `time` also carries package-level `created`/`modified` keys; keeping
     // them is harmless (lookups are by exact version) and cheaper than
     // filtering against the versions map.
-    let version_time = include_time.then(|| {
-        meta.time
-            .as_deref()
-            .map(project_publish_times)
-            .unwrap_or_default()
-    });
+    let version_time = time_projection
+        .include_time()
+        .then(|| {
+            meta.time
+                .as_deref()
+                .map(project_publish_times)
+                .unwrap_or_default()
+        });
     AbbreviatedMetaProjection { modified: meta.modified.clone(), versions, version_time }
 }
 

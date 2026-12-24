@@ -143,7 +143,7 @@ fn prepare_environment(
 ) -> miette::Result<()> {
     let single_threaded = pnpm_ffi_process::SingleThreaded::claim()
         .expect("the CLI claims the single-threaded witness once, at startup");
-    allocator::shorten_purge_delay(&single_threaded).into_diagnostic()?;
+    allocator::shorten_purge_delay();
     launch.mark_preparation(&single_threaded).into_diagnostic()?;
     if launch.is_shim() {
         return Ok(());

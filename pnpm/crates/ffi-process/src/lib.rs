@@ -23,6 +23,7 @@ pub use descriptors::inherit_only_stdio;
 pub use environment::{
     OtherThreads,
     SingleThreaded,
+    is_sole_thread,
 };
 #[cfg(unix)]
 pub use group_announcement::spawn_announcing_group;

@@ -55,16 +55,6 @@ impl SingleThreaded {
             .then_some(Self(std::marker::PhantomData))
     }
 
-    /// Check that the process runs no other thread, where the thread count
-    /// can be read. Where it cannot, the witness is the whole argument.
-    ///
-    /// # Errors
-    ///
-    /// Fails when another thread runs.
-    pub fn ensure_sole_thread(&self) -> Result<(), OtherThreads> {
-        ensure_sole_thread()
-    }
-
     /// Set `name` to `value`, as [`Self::set_vars`] does.
     ///
     /// # Errors
@@ -114,15 +104,31 @@ impl SingleThreaded {
     }
 }
 
-/// Raised when [`SingleThreaded`] refuses to change process-wide state because
-/// other threads run, and one of them could read it while it changes.
+/// Raised when [`SingleThreaded::set_vars`] refuses to change the
+/// environment because other threads run, and one of them could read it
+/// while it changes.
 #[derive(Debug, derive_more::Display, derive_more::Error)]
 #[display(
-    "Cannot change process-wide state: the process runs {threads} threads, and one of them could \
-     read it while it changes"
+    "Cannot change the process environment: the process runs {threads} threads, and one of them \
+     could read the environment while it changes"
 )]
 pub struct OtherThreads {
     pub threads: usize,
+}
+
+/// Whether the operating system reports that the calling thread is the only
+/// one in the process. `false` also where the count cannot be read, which
+/// includes Windows.
+#[must_use]
+pub fn is_sole_thread() -> bool {
+    #[cfg(unix)]
+    {
+        thread_count::thread_count() == Some(1)
+    }
+    #[cfg(not(unix))]
+    {
+        false
+    }
 }
 
 #[cfg(unix)]
