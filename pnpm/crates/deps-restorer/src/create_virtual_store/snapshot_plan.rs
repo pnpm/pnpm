@@ -219,6 +219,9 @@ fn warm_slot_is_current<Reporter: self::Reporter>(
     {
         return Ok(false);
     }
+    if repairs_unpatched_slot(probe, snapshot_key)? {
+        return Ok(false);
+    }
     if let Some(LockfileResolution::Directory(directory)) = resolution
         && probe.policy.reimports_directory(snapshot_key, directory)
     {
@@ -245,6 +248,27 @@ fn warm_slot_is_current<Reporter: self::Reporter>(
         return Ok(false);
     }
     slot_contents_complete::<Reporter>(probe, snapshot_key, snapshot, current_entry_unchanged)
+}
+
+/// Whether an interrupted install left the project-local slot without its
+/// patch and this run may import it again.
+fn repairs_unpatched_slot(
+    probe: &WarmSlotProbe<'_, '_>,
+    snapshot_key: &PackageKey,
+) -> Result<bool, CreateVirtualStoreError> {
+    let layout = probe.layout;
+    if layout.is_global_slot(snapshot_key)
+        || !crate::snapshot_has_patch(snapshot_key)
+        || !probe.policy.may_replace_unpatched_slot(snapshot_key)
+    {
+        return Ok(false);
+    }
+    crate::slot_marker::SlotMarker::Unpatched
+        .is_set(layout, snapshot_key)
+        .map_err(|error| CreateVirtualStoreError::InspectVirtualStoreSlot {
+            path: layout.slot_dir(snapshot_key),
+            error,
+        })
 }
 
 fn schedule_local_replacement(
@@ -403,6 +427,15 @@ impl SnapshotReusePolicy<'_> {
     ) -> bool {
         self.rebuild.is_none_or(|rebuild| {
             rebuild.reimports_directory(snapshot_key, &self.directory_source(directory))
+        })
+    }
+
+    /// Whether a slot still waiting for its patch is imported again. A
+    /// rebuild does that only for a package whose scripts it also runs, and
+    /// never over files the user edited. The slot stays marked otherwise.
+    fn may_replace_unpatched_slot(&self, snapshot_key: &PackageKey) -> bool {
+        self.rebuild.is_none_or(|rebuild| {
+            !rebuild.rebuilds_edited_files() && rebuild.selects_snapshot(snapshot_key)
         })
     }
 

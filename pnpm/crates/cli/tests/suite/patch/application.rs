@@ -18,7 +18,10 @@ use super::{
     setup_configured_patch_with_yaml,
     snapshot_keys,
 };
-use crate::_utils::append_workspace_yaml_key;
+use crate::_utils::{
+    append_workspace_yaml_key,
+    enable_gvs_in_workspace_yaml,
+};
 use assert_cmd::assert::OutputAssertExt;
 use pnpm_testing_utils_registry::{
     bin::{
@@ -537,6 +540,155 @@ const IS_POSITIVE_PREPEND_PATCH: &str = concat!(
     " \n",
     " module.exports = function (n) {\n",
 );
+
+/// Installs `is-positive@1.0.0` under [`IS_POSITIVE_PREPEND_PATCH`], whose hunk
+/// also matches the file it was already applied to.
+struct PrependPatchProject {
+    _root: tempfile::TempDir,
+    _npmrc_info: AddMockedRegistry,
+    workspace: std::path::PathBuf,
+}
+
+impl PrependPatchProject {
+    fn new(extra_yaml: &str) -> Self {
+        let (root, workspace, npmrc_info) = setup_configured_patch_with_yaml(
+            "is-positive@1.0.0",
+            "is-positive@1.0.0.patch",
+            extra_yaml,
+        );
+        fs::write(workspace.join("patches/is-positive@1.0.0.patch"), IS_POSITIVE_PREPEND_PATCH)
+            .expect("write patch file");
+        Self { _root: root, _npmrc_info: npmrc_info, workspace }
+    }
+
+    fn run_and_assert_patched_once(&self, args: &[&str]) {
+        pacquet(&self.workspace, args.iter().copied()).assert().success();
+        let index_js = read_installed_index(&self.workspace);
+        assert_eq!(
+            index_js.matches("// patched").count(),
+            1,
+            "after {args:?} is-positive/index.js is: {index_js}",
+        );
+    }
+
+    fn assert_rebuild_keeps_the_patch_applied_once(&self) {
+        self.run_and_assert_patched_once(&["install"]);
+        self.run_and_assert_patched_once(&["rebuild"]);
+        self.run_and_assert_patched_once(&["rebuild"]);
+
+        // The store must not have cached a package patched twice.
+        remove_dir_if_exists(&self.workspace.join("node_modules"));
+        self.run_and_assert_patched_once(&["install", "--frozen-lockfile"]);
+    }
+}
+
+/// Regression test for <https://github.com/pnpm/pnpm/issues/19318>.
+#[test]
+fn rebuild_keeps_the_patch_applied_once() {
+    PrependPatchProject::new("").assert_rebuild_keeps_the_patch_applied_once();
+}
+
+#[test]
+fn rebuild_keeps_the_patch_applied_once_with_hoisted_linker() {
+    PrependPatchProject::new("nodeLinker: hoisted\n").assert_rebuild_keeps_the_patch_applied_once();
+}
+
+#[test]
+fn rebuild_keeps_the_patch_applied_once_with_global_virtual_store() {
+    let project = PrependPatchProject::new("");
+    enable_gvs_in_workspace_yaml(&project.workspace, "");
+    project.assert_rebuild_keeps_the_patch_applied_once();
+}
+
+/// Approving a build sends every package to the build phase again.
+#[test]
+fn approving_a_build_keeps_the_patch_applied_once() {
+    let project = PrependPatchProject::new("strictDepBuilds: false\nsideEffectsCache: false\n");
+    fs::write(
+        project.workspace.join("package.json"),
+        serde_json::json!({
+            "dependencies": {
+                "@pnpm.e2e/pre-and-postinstall-scripts-example": "1.0.0",
+                "is-positive": "1.0.0",
+            },
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+    project.run_and_assert_patched_once(&["install"]);
+
+    append_workspace_yaml_key(
+        &project.workspace,
+        "allowBuilds",
+        "\n  '@pnpm.e2e/pre-and-postinstall-scripts-example': true",
+    );
+    project.run_and_assert_patched_once(&["install"]);
+    assert!(
+        project.workspace
+            .join("node_modules/@pnpm.e2e/pre-and-postinstall-scripts-example/generated-by-postinstall.js")
+            .exists(),
+        "the approved build must run",
+    );
+}
+
+/// An install that stops after patching a package leaves no current lockfile,
+/// so the next one imports the package again.
+#[test]
+fn install_after_an_unfinished_one_keeps_the_patch_applied_once() {
+    let project = PrependPatchProject::new("sideEffectsCache: false\n");
+    project.run_and_assert_patched_once(&["install"]);
+
+    fs::remove_file(project.workspace.join("node_modules/.pnpm/lock.yaml"))
+        .expect("remove the current lockfile");
+    project.run_and_assert_patched_once(&["install", "--frozen-lockfile"]);
+}
+
+/// The failing build of a dependency stops a forced install after it replaced
+/// the patched files and before it patched the new ones. The lockfile of the
+/// install before it still records the package.
+#[test]
+fn rebuild_patches_a_package_a_failed_forced_install_left_unpatched() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    let patched_name = "@pnpm.e2e/has-failing-postinstall-dep";
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({ "dependencies": { patched_name: "1.0.0" } }).to_string(),
+    )
+    .expect("write package.json");
+    fs::create_dir_all(workspace.join("patches")).expect("create patches dir");
+    fs::write(workspace.join("patches/marker.patch"), MARKER_PATCH).expect("write patch file");
+    append_workspace_yaml_key(
+        &workspace,
+        "patchedDependencies",
+        format!("\n  '{patched_name}@1.0.0': patches/marker.patch"),
+    );
+    append_workspace_yaml_key(&workspace, "sideEffectsCache", "false");
+    append_workspace_yaml_key(
+        &workspace,
+        "allowBuilds",
+        "\n  '@pnpm.e2e/failing-postinstall': true",
+    );
+    let marker = workspace
+        .join("node_modules")
+        .join(patched_name)
+        .join("patched-marker.txt");
+
+    pacquet(&workspace, ["install", "--ignore-scripts"]).assert().success();
+    assert!(marker.exists(), "the first install must patch the package");
+
+    pacquet(&workspace, ["install", "--force"]).assert().failure();
+    assert!(!marker.exists(), "the failed install must stop before it patches the package");
+
+    pacquet(&workspace, ["rebuild", "unrelated"]).assert().success();
+    assert!(!marker.exists(), "a rebuild of another package must leave the slot for a later one");
+
+    pacquet(&workspace, ["rebuild", patched_name]).assert().success();
+    assert!(marker.exists(), "the rebuild must patch the package");
+
+    drop((root, mock_instance));
+}
 
 /// Regression test for <https://github.com/pnpm/pnpm/issues/7565>.
 ///

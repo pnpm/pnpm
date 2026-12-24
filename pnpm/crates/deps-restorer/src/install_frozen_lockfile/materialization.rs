@@ -69,6 +69,7 @@ impl<'a> InstallFrozenLockfile<'a> {
                 install.platform.node_linker,
                 install.projects.workspace_root,
             );
+            let materialized = &phase.fetched.snapshot_placement.materialized;
             run_build_phase::<Reporter>(&BuildPhaseInputs {
                 cache: phase.fetched.build_cache(engine_name.as_deref(), phase.store_index_writer),
                 directories: build_directories(install.projects.workspace_root, ctx, phase.linked),
@@ -79,10 +80,8 @@ impl<'a> InstallFrozenLockfile<'a> {
                     packages,
                     importers: &install.lockfiles.wanted.importers,
                     dependency_groups: install.projects.dependency_groups,
-                    materialized_snapshots: phase.linked.build_snapshots(
-                        &phase.fetched.snapshot_placement.materialized,
-                    ),
-                    build_scope: phase.linked.build_scope.as_ref(),
+                    materialized_snapshots: phase.linked.build_snapshots(materialized),
+                    build_scope: phase.linked.build_scope(materialized),
                 },
                 policy: install.build_policy(ctx.allow_build_policy),
                 extra_env: &build_extra_env,

@@ -137,3 +137,43 @@ fn engine_strict_leaves_a_skipped_optional_patch_out_of_its_global_virtual_store
 
     drop((root, mock_instance));
 }
+
+#[test]
+fn rebuild_checks_the_engines_of_a_patched_package_in_its_global_virtual_store_slot() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({
+            "dependencies": { "legacy-node": "npm:@pnpm.e2e/for-legacy-node@1.0.0" }
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+    write_patch(&workspace);
+    enable_gvs_in_workspace_yaml(
+        &workspace,
+        &PATCHED_ENGINE_STRICT_YAML.replace("engineStrict: true", "engineStrict: false"),
+    );
+
+    pnpm_in(&workspace)
+        .with_args(["install"])
+        .assert()
+        .success();
+
+    let yaml_path = workspace.join("pnpm-workspace.yaml");
+    let yaml = fs::read_to_string(&yaml_path).expect("read pnpm-workspace.yaml");
+    fs::write(&yaml_path, yaml.replace("engineStrict: false", "engineStrict: true"))
+        .expect("write pnpm-workspace.yaml");
+    let output = pnpm_in(&workspace)
+        .with_args(["rebuild"])
+        .output()
+        .expect("run rebuild");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "stderr: {stderr}");
+    assert!(stderr.contains("ERR_PNPM_UNSUPPORTED_ENGINE"), "stderr: {stderr}");
+
+    drop((root, mock_instance));
+}

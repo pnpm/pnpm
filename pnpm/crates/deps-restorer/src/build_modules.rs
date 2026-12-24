@@ -89,6 +89,13 @@ pub enum BuildModulesError {
     #[diagnostic(transparent)]
     PatchApply(#[error(source)] PatchApplyError),
 
+    #[display("Failed to record that {} is patched: {source}", path.display())]
+    RecordPatched {
+        path: PathBuf,
+        #[error(source)]
+        source: std::io::Error,
+    },
+
     #[display("Failed to mark {} as sharing files with the store: {source}", path.display())]
     MarkSharedFiles {
         path: PathBuf,
@@ -471,9 +478,7 @@ impl BuildModules<'_> {
         deferred_builds(
             requires_build_map
                 .iter()
-                .filter(|(snapshot_key, _)| {
-                    crate::build_scope::in_build_scope(self.graph.build_scope, snapshot_key)
-                }),
+                .filter(|(snapshot_key, _)| self.graph.build_scope.contains(snapshot_key)),
             self.scripts.ignore,
         )
     }

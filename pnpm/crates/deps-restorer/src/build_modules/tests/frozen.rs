@@ -177,7 +177,7 @@ async fn frozen_store_skips_side_effects_upload() {
             requires_build_by_snapshot: None,
             importers: &importers,
             dependency_groups: None,
-            build_scope: None,
+            build_scope: crate::BuildScope::default(),
             variations_platform: None,
         },
         scripts: crate::BuildScriptOptions {
