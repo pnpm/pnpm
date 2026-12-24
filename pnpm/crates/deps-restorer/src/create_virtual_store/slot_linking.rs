@@ -234,8 +234,8 @@ pub(super) fn link_slot_group<Reporter: self::Reporter>(
         )
     })
 }
-/// The slot's import source, with a denied build's files shared through the
-/// configured import method.
+/// The slot's import source, with the files of a build that is not approved
+/// shared through the configured import method.
 ///
 /// A local directory imported into its global virtual store slot shares its
 /// files as well, so the next install can tell an unchanged slot from its hard
@@ -257,7 +257,7 @@ fn import_source(
         || crate::snapshot_has_patch(slot.snapshot_key)
         || opts.allow_build_policy
             .check(&slot.snapshot_key.without_peer().to_string())
-            .unwrap_or(true)
+            .unwrap_or(false)
     {
         return Ok(source);
     }
