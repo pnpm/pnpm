@@ -30,7 +30,9 @@ use zune_inflate::{
 /// zero-filled `vec![0; hint]` and aborts the process if that
 /// allocation fails.
 pub(crate) fn bounded_gzip_size_hint(unpacked_size: usize) -> usize {
-    unpacked_size.min(MAX_UNTRUSTED_PREALLOC_BYTES)
+    // zune-inflate's fast copies need spare bytes or an exact hint can double the buffer capacity.
+    const COPY_PADDING: usize = 512;
+    unpacked_size.saturating_add(COPY_PADDING).min(MAX_UNTRUSTED_PREALLOC_BYTES)
 }
 
 /// Decompress a whole gzipped archive into one contiguous buffer,

@@ -93,13 +93,27 @@ fn does_not_warn_for_short_or_fast_tarball_download() {
 
 #[test]
 fn gzip_size_hint_enforces_untrusted_preallocation_limit() {
-    assert_eq!(bounded_gzip_size_hint(1), 1);
+    assert_eq!(
+        bounded_gzip_size_hint(MAX_UNTRUSTED_PREALLOC_BYTES - 1),
+        MAX_UNTRUSTED_PREALLOC_BYTES,
+    );
     assert_eq!(bounded_gzip_size_hint(MAX_UNTRUSTED_PREALLOC_BYTES), MAX_UNTRUSTED_PREALLOC_BYTES);
     assert_eq!(
         bounded_gzip_size_hint(MAX_UNTRUSTED_PREALLOC_BYTES + 1),
         MAX_UNTRUSTED_PREALLOC_BYTES,
     );
     assert_eq!(bounded_gzip_size_hint(usize::MAX), MAX_UNTRUSTED_PREALLOC_BYTES);
+}
+
+#[test]
+fn exact_gzip_size_hint_avoids_growing_the_output_buffer() {
+    let size = gzip_isize_hint(FASTIFY_ERROR_TARBALL).expect("gzip trailer");
+    let decoded = decompress_gzip(FASTIFY_ERROR_TARBALL, Some(size)).expect("decompress gzip");
+
+    assert_eq!(decoded.len(), size);
+    let hint = bounded_gzip_size_hint(size);
+    assert_eq!(hint, size + 512);
+    assert!(decoded.capacity() <= hint);
 }
 
 /// Covers the wiring rather than the bound itself: nothing in
