@@ -520,7 +520,11 @@ test('from a subdirectory of a hosted git repo', async () => {
   const archiveRoot = `monorepo-${commit}`
   const pkgDir = path.join(archiveRoot, 'packages', 'nested')
   fs.mkdirSync(pkgDir, { recursive: true })
-  fs.writeFileSync(path.join(archiveRoot, 'package.json'), JSON.stringify({ name: 'monorepo-root', version: '0.0.0' }))
+  fs.writeFileSync(path.join(archiveRoot, 'package.json'), JSON.stringify({
+    name: 'monorepo-root',
+    version: '0.0.0',
+    scripts: { postinstall: 'echo root' },
+  }))
   fs.writeFileSync(path.join(pkgDir, 'package.json'), JSON.stringify({ name: '@my-namespace/nested', version: '1.0.0' }))
   const archivePath = 'monorepo.tgz'
   // Relative paths: GNU tar on Windows reads a `C:` prefix as a remote host.
@@ -532,8 +536,11 @@ test('from a subdirectory of a hosted git repo', async () => {
     .intercept({ path: `/my-org/monorepo/tar.gz/${commit}`, method: 'GET' })
     .reply(200, fs.readFileSync(archivePath))
 
-  await addDependenciesToPackage({}, [`github:my-org/monorepo#${commit}&path:/packages/nested`], testDefaults())
+  const { ignoredBuilds } = await addDependenciesToPackage({}, [
+    `github:my-org/monorepo#${commit}&path:/packages/nested`,
+  ], testDefaults({ allowBuilds: {} }))
 
+  expect(Array.from(ignoredBuilds ?? [])).toEqual([])
   project.has('@my-namespace/nested')
   expect(JSON.parse(fs.readFileSync('node_modules/@my-namespace/nested/package.json', 'utf8'))).toHaveProperty('name', '@my-namespace/nested')
 })

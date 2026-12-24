@@ -111,6 +111,8 @@ pnpm add <git remote url>
 
 Installs the package from the hosted Git provider, cloning it with Git.
 
+If the `files` list in `package.json` excludes `binding.gyp`, that file does not trigger a build during installation.
+
 You may install packages from Git by:
 
 * Latest commit from default branch:
@@ -166,6 +168,8 @@ You may also install just a subdirectory from a Git-hosted monorepo using the `p
 ```sh
 pnpm add RexSkz/test-git-subfolder-fetch#path:/packages/simple-react-app
 ```
+
+With `path:`, pnpm checks the package in the selected subdirectory for install scripts that need [build approval](./settings/build.md#allowbuilds).
 
 #### Install from a Git repository via a full URL
 
