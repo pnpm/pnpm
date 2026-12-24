@@ -23,6 +23,9 @@ const HOLDER_UNPINNED_PKG: &str = "@pnpm.e2e/audit-fix-holder-unpinned";
 /// Its 1.0.0 depends on `^1.0.0` of [`HELD_PKG`] and its 1.1.0 on another
 /// package that does.
 const BRIDGED_HOLDER_PKG: &str = "@pnpm.e2e/audit-fix-bridged-holder";
+/// Its 1.0.0 depends on `^1.0.0` of [`HELD_PKG`] and its 1.1.0 only on an
+/// optional package the registry does not have.
+const OPTIONAL_HOLDER_PKG: &str = "@pnpm.e2e/audit-fix-optional-holder";
 
 /// The lockfile pins a vulnerable `multi-version-a@2.0.0`, a safe copy of the
 /// same package at 1.0.0, and `multi-version-b@3.0.0`, and every range admits
@@ -241,6 +244,52 @@ fn audit_fix_update_moves_a_catalog_dependency_that_holds_back_the_fix() {
 
     assert_locked(&workspace, &[(HOLDER_PKG, "1.1.0"), (HELD_PKG, "2.0.1")]);
     assert_eq!(read_dependencies(&workspace), dependencies);
+    audit_registry.mock.assert();
+    drop((root, npmrc_info));
+}
+
+#[test]
+fn audit_fix_update_moves_a_dependent_that_adds_an_unavailable_optional_package() {
+    let CommandTempCwd { workspace, root, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    lock_with(
+        &workspace,
+        &serde_json::json!({ OPTIONAL_HOLDER_PKG: "1.0.0" }),
+        &serde_json::json!({ OPTIONAL_HOLDER_PKG: "^1.0.0" }),
+    );
+
+    let audit_registry =
+        AuditRegistry::reporting(&workspace, npmrc_info.mock_instance.url(), HELD_PKG, "<2.0.0");
+    fix_with_update(&workspace);
+
+    assert_locked(&workspace, &[(OPTIONAL_HOLDER_PKG, "1.1.0")]);
+    assert!(!read_lockfile(&workspace).contains(HELD_PKG));
+    audit_registry.mock.assert();
+    drop((root, npmrc_info));
+}
+
+#[test]
+fn audit_fix_update_does_not_run_an_ignored_pnpmfile() {
+    let CommandTempCwd { workspace, root, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    lock_with(
+        &workspace,
+        &serde_json::json!({ HOLDER_PKG: "1.0.0" }),
+        &serde_json::json!({ HOLDER_PKG: "^1.0.0" }),
+    );
+    append_workspace_settings(&workspace, "ignorePnpmfile: true\n");
+    fs::write(
+        workspace.join(".pnpmfile.cjs"),
+        "require('fs').writeFileSync(__dirname + '/pnpmfile-ran', '')\nmodule.exports = {}\n",
+    )
+    .expect("write pnpmfile");
+
+    let audit_registry =
+        AuditRegistry::reporting(&workspace, npmrc_info.mock_instance.url(), HELD_PKG, "<2.0.0");
+    fix_with_update(&workspace);
+
+    assert_locked(&workspace, &[(HOLDER_PKG, "1.1.0"), (HELD_PKG, "2.0.1")]);
+    assert!(!workspace.join("pnpmfile-ran").exists(), "the pnpmfile must not run");
     audit_registry.mock.assert();
     drop((root, npmrc_info));
 }

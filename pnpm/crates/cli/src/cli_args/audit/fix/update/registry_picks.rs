@@ -56,16 +56,31 @@ pub(super) struct Pick {
 }
 
 impl Pick {
-    /// The specifier of each alias the package installs. An entry of
+    /// The dependencies the package installs, by alias. An entry of
     /// `optionalDependencies` replaces the same one of `dependencies`.
-    pub(super) fn dependencies(&self) -> HashMap<PkgName, &str> {
-        ["dependencies", "optionalDependencies"]
+    pub(super) fn dependencies(&self) -> HashMap<PkgName, DeclaredDependency<'_>> {
+        [("dependencies", false), ("optionalDependencies", true)]
             .into_iter()
-            .filter_map(|field| self.manifest.get(field)?.as_object())
-            .flatten()
-            .filter_map(|(alias, specifier)| Some((alias.parse().ok()?, specifier.as_str()?)))
+            .filter_map(|(field, optional)| {
+                Some((self.manifest.get(field)?.as_object()?, optional))
+            })
+            .flat_map(|(entries, optional)| {
+                entries
+                    .iter()
+                    .map(move |entry| (entry, optional))
+            })
+            .filter_map(|((alias, specifier), optional)| {
+                let specifier = specifier.as_str()?;
+                Some((alias.parse().ok()?, DeclaredDependency { specifier, optional }))
+            })
             .collect()
     }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct DeclaredDependency<'a> {
+    pub(super) specifier: &'a str,
+    pub(super) optional: bool,
 }
 
 /// The picks the update would make, under its own version guard and
@@ -173,7 +188,11 @@ impl RegistryPicks {
 
 fn manifest_hooks(state: &State) -> miette::Result<ManifestTransformHooks> {
     let lockfile_dir = state.lockfile_dir();
-    let pnpmfile = load_install_pnpmfiles(state.config, lockfile_dir).into_diagnostic()?;
+    let pnpmfile = if state.config.ignore_pnpmfile {
+        None
+    } else {
+        load_install_pnpmfiles(state.config, lockfile_dir).into_diagnostic()?
+    };
     let catalogs = configured_catalogs(state.config)?;
     dependency_manifest_hooks(state.config, &catalogs, lockfile_dir, pnpmfile)
         .map_err(miette::Report::new)

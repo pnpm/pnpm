@@ -175,13 +175,12 @@ pub(super) struct UpdateScope {
     pub(super) registries: RegistryContext,
 }
 
-/// What the update does with a dependency of a pick.
-enum Resolution {
-    /// Keeps a locked version that does not lead to a vulnerable one.
-    KeepsSafe,
-    /// Keeps a locked version that holds a vulnerable one back.
-    KeepsBlocked,
-    Repicks,
+/// A dependency to follow below a pick.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Followed {
+    request: Request,
+    /// The install skips an optional dependency it cannot resolve.
+    optional: bool,
 }
 
 /// A declaration of the locked `package`.
@@ -265,7 +264,7 @@ impl<'a> BlockingDependents<'a> {
                     Dependent::Project { specifier } => (specifier.clone(), None),
                     Dependent::Package(dependent) => {
                         let manifest = self.picks.get(&self.dependents.locked_request(dependent)?)?;
-                        let specifier = *manifest.dependencies().get(alias)?;
+                        let specifier = manifest.dependencies().get(alias)?.specifier;
                         (specifier.to_string(), Some(dependent.clone()))
                     }
                 };
@@ -293,77 +292,71 @@ impl<'a> BlockingDependents<'a> {
     }
 
     async fn reaches_no_vulnerable_pick(&mut self, request: Request) -> bool {
-        let mut seen = HashSet::from([request.clone()]);
-        let mut level = vec![request];
+        let root = Followed { request, optional: false };
+        let mut seen = HashSet::from([root.clone()]);
+        let mut level = vec![root];
         while !level.is_empty() {
-            self.picks.load(level.iter().cloned()).await;
+            self.picks.load(level.iter().map(|followed| followed.request.clone())).await;
             let mut next = Vec::new();
-            for request in &level {
-                let Some(children) = self.picks
-                    .get(request)
-                    .and_then(|pick| self.repicked(pick))
-                else {
-                    return false;
-                };
-                next.extend(
-                    children
-                        .into_iter()
-                        .filter(|child| seen.insert(child.clone())),
-                );
+            for followed in &level {
+                match self.picks.get(&followed.request) {
+                    Some(pick) if self.vulnerable.covers(&pick.name, &pick.version) => {
+                        return false;
+                    }
+                    Some(pick) => next.extend(
+                        self.followed(pick)
+                            .filter(|child| seen.insert(child.clone())),
+                    ),
+                    None if followed.optional => {}
+                    None => return false,
+                }
             }
             level = next;
         }
         true
     }
 
-    /// The dependencies of `pick` the update resolves again. `None` when
-    /// `pick` is vulnerable or keeps a dependency that holds back a fix.
-    fn repicked(&self, pick: &Pick) -> Option<Vec<Request>> {
-        if self.vulnerable.covers(&pick.name, &pick.version) {
-            return None;
-        }
-        let mut requests = Vec::new();
-        for (alias, specifier) in pick.dependencies() {
-            match self.resolution_of(&alias, specifier) {
-                Resolution::KeepsSafe => {}
-                Resolution::KeepsBlocked => return None,
-                Resolution::Repicks => {
-                    requests.push(Request::Declared { alias, specifier: specifier.to_string() });
-                }
-            }
-        }
-        Some(requests)
+    fn followed(&self, pick: &Pick) -> impl Iterator<Item = Followed> {
+        pick.dependencies()
+            .into_iter()
+            .filter_map(|(alias, dependency)| {
+                let request = self.request_for(alias, dependency.specifier)?;
+                Some(Followed { request, optional: dependency.optional })
+            })
     }
 
-    /// The update prefers a locked version the specifier admits, unless the
-    /// version is one it re-resolves.
-    fn resolution_of(&self, alias: &PkgName, specifier: &str) -> Resolution {
-        let admitted: Vec<&PackageKey> =
-            real_package_name_of(Some(&alias.to_string()), Some(specifier))
-                .map(|name| name.parse::<PkgName>())
-                .and_then(Result::ok)
-                .and_then(|name| self.dependents.locked_by_name.get(&name))
-                .into_iter()
-                .flatten()
-                .filter(|key| {
-                    locked_child_admits(alias, key, specifier, &self.scope.registries)
-                        .unwrap_or(false)
-                })
-                .collect();
-        if admitted
+    /// What the update resolves a dependency of a pick to. It prefers a
+    /// locked version the specifier admits, unless it re-resolves that
+    /// version. `None` for a locked version that does not lead to a
+    /// vulnerable one.
+    fn request_for(&self, alias: PkgName, specifier: &str) -> Option<Request> {
+        let admitted = self.admitted_locked_versions(&alias, specifier);
+        let leading: Vec<_> = admitted
             .iter()
-            .any(|key| self.blocked_by.contains_key(*key) && self.is_ignored(key))
-        {
-            return Resolution::KeepsBlocked;
+            .filter(|key| self.leading.contains(**key))
+            .collect();
+        if leading.is_empty() && !admitted.is_empty() {
+            return None;
         }
-        if admitted.is_empty()
-            || admitted
-                .iter()
-                .any(|key| self.leading.contains(*key))
-        {
-            return Resolution::Repicks;
-        }
-        Resolution::KeepsSafe
+        leading
+            .into_iter()
+            .find(|key| self.is_ignored(key))
+            .and_then(|key| self.dependents.locked_request(key))
+            .or_else(|| Some(Request::Declared { alias, specifier: specifier.to_string() }))
+    }
+
+    fn admitted_locked_versions(&self, alias: &PkgName, specifier: &str) -> Vec<&'a PackageKey> {
+        let dependents: &'a Dependents<'a> = self.dependents;
+        real_package_name_of(Some(&alias.to_string()), Some(specifier))
+            .map(|name| name.parse::<PkgName>())
+            .and_then(Result::ok)
+            .and_then(|name| dependents.locked_by_name.get(&name))
+            .into_iter()
+            .flatten()
+            .filter(|key| {
+                locked_child_admits(alias, key, specifier, &self.scope.registries).unwrap_or(false)
+            })
+            .collect()
     }
 
     /// Whether a pattern matches the package name or an alias a project
