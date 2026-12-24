@@ -116,6 +116,21 @@ pub struct OtherThreads {
     pub threads: usize,
 }
 
+/// Whether the operating system reports that the calling thread is the only
+/// one in the process. `false` also where the count cannot be read, which
+/// includes Windows.
+#[must_use]
+pub fn is_sole_thread() -> bool {
+    #[cfg(unix)]
+    {
+        thread_count::thread_count() == Some(1)
+    }
+    #[cfg(not(unix))]
+    {
+        false
+    }
+}
+
 #[cfg(unix)]
 fn ensure_sole_thread() -> Result<(), OtherThreads> {
     match thread_count::thread_count() {

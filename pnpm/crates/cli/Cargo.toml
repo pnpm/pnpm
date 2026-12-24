@@ -164,6 +164,7 @@ libc = { workspace = true }
 # Keep in sync with the `#[global_allocator]` in `src/bin/main.rs`.
 [target.'cfg(all(any(target_os = "linux", target_os = "macos", target_os = "windows"), any(target_arch = "x86_64", target_arch = "aarch64")))'.dependencies]
 mimalloc = { workspace = true }
+pnpm-ffi-mimalloc = { workspace = true }
 
 [dev-dependencies]
 pnpm-testing-utils = { workspace = true }

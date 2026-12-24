@@ -224,13 +224,17 @@ impl NpmResolutionVerifier {
         version: &str,
         record: &pnpm_registry::PackageVersion,
     ) {
-        let Some(sink) = self.artifacts.observed_stats.as_ref() else {
-            return;
-        };
         let stats = DistStats {
             unpacked_size: record.dist.unpacked_size,
             file_count: record.dist.file_count,
             requires_build: record.dist.pnpr.as_ref().and_then(|pnpr| pnpr.requires_build),
+        };
+        self.observe_dist_stats(registry, name, version, stats);
+    }
+
+    fn observe_dist_stats(&self, registry: &str, name: &str, version: &str, stats: DistStats) {
+        let Some(sink) = self.artifacts.observed_stats.as_ref() else {
+            return;
         };
         if stats.unpacked_size.is_some()
             || stats.file_count.is_some()
@@ -259,27 +263,17 @@ impl NpmResolutionVerifier {
     ) -> Result<Option<RegistryArtifactHistory>, ResolutionVerification> {
         let fetch_error = |message| ResolutionVerification::FetchFailed { message };
         let mut meta = self.fetch_abbreviated_meta(registry, name).await.map_err(fetch_error)?;
-        if !self.metadata.offline
-            && !meta.version_artifacts
-                .as_ref()
-                .is_some_and(|artifacts| artifacts.contains_key(version))
-        {
+        if !self.metadata.offline && meta.version(version).is_none() {
             meta = self
                 .abbreviated_meta_lookup(registry, name, MetadataCacheMode::Revalidate)
                 .await
                 .map_err(fetch_error)?;
         }
-        if let Some(sink) = self.artifacts.observed_stats.as_ref()
-            && let Some(stats) = meta.version_dist_stats
-                .as_ref()
-                .and_then(|stats| stats.get(version))
-        {
-            sink.insert(
-                crate::observed_dist_stats_key(registry, name.to_string(), version.to_owned()),
-                *stats,
-            );
-        }
-        Ok(meta.version_artifacts.and_then(|artifacts| artifacts.get(version).cloned()))
+        let Some(published) = meta.version(version) else {
+            return Ok(None);
+        };
+        self.observe_dist_stats(registry, &name.to_string(), version, published.stats);
+        Ok(Some(published.artifact.to_history()))
     }
 }
 

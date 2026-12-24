@@ -21,6 +21,7 @@ mod add_jsr;
 mod add_missing_peer_types;
 mod add_types;
 mod agent_skills;
+mod allocator;
 mod approve_builds;
 mod audit;
 mod auth;

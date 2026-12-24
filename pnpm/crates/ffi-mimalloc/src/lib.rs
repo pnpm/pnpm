@@ -18,6 +18,25 @@ pub fn purge_delay() -> c_long {
     unsafe { libmimalloc_sys::mi_option_get(mi_option_purge_delay) }
 }
 
+/// Make `milliseconds` the purge delay, unless `MIMALLOC_PURGE_DELAY` names
+/// another. This replaces the default `purge-freed-memory-immediately` sets,
+/// which a workspace build can enable for a binary that did not ask for it.
+///
+/// Changes nothing unless [`pnpm_ffi_process::is_sole_thread`] confirms that no
+/// other thread can read the option during the write, so call it at the top of
+/// `main`. On Windows it never changes anything.
+pub fn set_default_purge_delay(milliseconds: c_long) {
+    if !pnpm_ffi_process::is_sole_thread() {
+        return;
+    }
+    // SAFETY: `libmimalloc-sys` links the library that defines this function,
+    // and the index is a valid option in mimalloc v2 and v3. The write is
+    // unsynchronized, and no other thread exists to read the option: the
+    // operating system just reported a count of one, and only this thread
+    // could spawn another.
+    unsafe { libmimalloc_sys::mi_option_set_default(PURGE_DELAY, milliseconds) };
+}
+
 #[cfg(feature = "purge-freed-memory-immediately")]
 ctor::declarative::ctor! {
     /// Purge freed memory without a delay, unless `MIMALLOC_PURGE_DELAY` says

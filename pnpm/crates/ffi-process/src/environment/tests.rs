@@ -1,4 +1,7 @@
-use super::SingleThreaded;
+use super::{
+    SingleThreaded,
+    is_sole_thread,
+};
 
 /// Pins that the witness is claimable once, which is what keeps a caller
 /// from minting one after the process has spawned a thread, and that a
@@ -29,4 +32,10 @@ fn the_witness_is_claimable_once_and_refuses_a_shared_environment() {
         written.expect("this platform does not count threads");
         assert_eq!(std::env::var("PNPM_FFI_PROCESS_TEST_VAR").as_deref(), Ok("set"));
     }
+}
+
+/// The test harness runs this test on a thread of its own.
+#[test]
+fn a_process_with_another_thread_has_no_sole_thread() {
+    assert!(!is_sole_thread());
 }

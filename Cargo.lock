@@ -4975,6 +4975,7 @@ dependencies = [
  "pnpm-env-replace",
  "pnpm-executor",
  "pnpm-ffi-fs",
+ "pnpm-ffi-mimalloc",
  "pnpm-ffi-process",
  "pnpm-ffi-signal",
  "pnpm-ffi-terminal",
@@ -5730,6 +5731,7 @@ version = "0.0.1"
 dependencies = [
  "ctor",
  "libmimalloc-sys",
+ "pnpm-ffi-process",
 ]
 
 [[package]]

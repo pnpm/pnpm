@@ -285,18 +285,13 @@ impl NpmResolutionVerifier {
         let Ok(meta) = self.fetch_abbreviated_meta(registry, name).await else {
             return None;
         };
-        let modified = meta.modified?;
-        let parsed = parse_packument_timestamp(&modified)?;
+        let modified = meta.modified.as_deref()?;
+        let parsed = parse_packument_timestamp(modified)?;
         if parsed >= cutoff {
             return None;
         }
-        if !meta.version_artifacts
-            .as_ref()
-            .is_some_and(|map| map.contains_key(version))
-        {
-            return None;
-        }
-        Some(modified)
+        meta.version(version)?;
+        Some(modified.to_owned())
     }
 
     /// The pinned version's publish timestamp from the abbreviated
