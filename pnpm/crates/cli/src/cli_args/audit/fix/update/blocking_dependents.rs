@@ -227,8 +227,9 @@ impl BlockingDependents<'_> {
             .collect()
     }
 
-    /// The declarations of `packages`, with their picks loaded. A peer dependency is not one, because
-    /// the package that provides it declares it.
+    /// The declarations of `packages`, with their picks loaded. A peer
+    /// dependency is not one, because the package that provides it declares
+    /// it.
     async fn declarations(&mut self, packages: &[PackageKey]) -> Vec<Declaration> {
         let declared: Vec<_> = packages
             .iter()
