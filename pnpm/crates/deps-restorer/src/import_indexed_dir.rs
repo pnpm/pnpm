@@ -140,6 +140,8 @@ pub enum ImportIndexedDirError {
 /// How [`populate_dir`] puts each indexed entry at its final path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Placement {
+    /// Into a private staging directory, which is renamed into place whole.
+    Staged,
     /// Nothing of this import is at the target yet: link straight at the
     /// final path and adopt a dirent a concurrent importer placed first,
     /// since the two are importing the same content-addressed file.

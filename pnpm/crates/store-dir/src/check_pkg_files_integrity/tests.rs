@@ -103,8 +103,8 @@ fn deferred_check_builds_the_maps_first_and_stats_only_when_run() {
     let (result, pending) = defer_pkg_files_integrity(&store_dir, entry);
     dbg!(&result);
     assert!(result.passed, "a well-formed row passes before its files are checked");
-    let path = result.files_map.get("index.js").expect("path inserted");
-    let cache = VerifiedFilesCache::new();
+    assert!(result.files_map.contains_key("index.js"), "path inserted");
+    let cache = VerifiedFilesCache::default();
     assert!(!pending.verify(&store_dir, &cache, &[]), "the file was never planted");
     assert!(cache.is_empty(), "a failed file is not cached as verified");
 
@@ -114,7 +114,8 @@ fn deferred_check_builds_the_maps_first_and_stats_only_when_run() {
         index_with("sha512", vec![("index.js", info(&digest, content.len() as u64, 0o644, None))]),
     );
     assert!(pending.verify(&store_dir, &cache, &[]), "the planted file verifies");
-    assert!(cache.contains_key(&path.path), "a verified file is cached for later rows");
+    let key = super::VerifiedFileKey { digest, executable: false };
+    assert!(cache.contains_key(&key), "a verified file is cached for later rows");
 }
 
 /// We can't easily set `mtime` from the standard library, but
@@ -132,7 +133,7 @@ fn careful_path_trusts_file_when_mtime_is_within_slack() {
         "sha512",
         vec![("index.js", info(&digest, content.len() as u64, 0o644, Some(future)))],
     );
-    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::new());
+    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::default());
     dbg!(&result);
     assert!(result.passed);
     assert_eq!(result.files_map.len(), 1);
@@ -158,7 +159,7 @@ fn careful_path_hands_the_mode_of_a_verified_file_to_the_files_map() {
         vec![("index.js", info(&digest, content.len() as u64, 0o644, Some(future)))],
     );
 
-    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::new());
+    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::default());
 
     assert!(result.passed);
     assert_eq!(result.files_map["index.js"].mode(), Some(pnpm_fs::FileMode::from_mode(0o640)));
@@ -184,7 +185,7 @@ fn a_cached_file_hands_its_verified_mode_to_a_later_row() {
             vec![(filename, info(&digest, content.len() as u64, 0o644, Some(future)))],
         )
     };
-    let cache = VerifiedFilesCache::new();
+    let cache = VerifiedFilesCache::default();
     assert!(check_pkg_files_integrity(&store_dir, row("LICENSE"), &cache).passed);
     // Only a fresh `stat` would see this; the cache answers instead.
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
@@ -231,7 +232,7 @@ fn careful_path_hands_verified_modes_to_side_effects_overlays() {
         tar_integrity: None,
     };
 
-    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::new());
+    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::default());
 
     assert!(result.passed);
     let overlay = &result.side_effects_maps.as_ref().unwrap()["k1"];
@@ -246,7 +247,7 @@ fn careful_path_fails_on_missing_cafs_file() {
     let store_dir = StoreDir::new(tmp.path());
     let digest = sha512_hex(b"nope");
     let entry = index_with("sha512", vec![("README", info(&digest, 4, 0o644, None))]);
-    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::new());
+    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::default());
     dbg!(&result);
     assert!(!result.passed, "missing file → fail");
     assert_eq!(result.files_map.len(), 1);
@@ -266,7 +267,7 @@ fn careful_path_fails_but_keeps_file_whose_content_hash_mismatches() {
         "sha512",
         vec![("whatever", info(&fake_digest, actual.len() as u64, 0o644, Some(0)))],
     );
-    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::new());
+    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::default());
     dbg!(&result);
     assert!(!result.passed, "bad hash → fail");
     eprintln!("path={path:?} exists={}", path.exists());
@@ -287,7 +288,7 @@ fn careful_path_fails_but_keeps_file_whose_size_mismatches_after_touch() {
     let digest = sha512_hex(content);
     let path = plant_cafs_file(&store_dir, &digest, 0o644, content);
     let entry = index_with("sha512", vec![("mismatch", info(&digest, 999, 0o644, Some(0)))]);
-    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::new());
+    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::default());
     dbg!(&result);
     assert!(!result.passed);
     eprintln!("path={path:?} exists={}", path.exists());
@@ -311,7 +312,7 @@ fn careful_path_dedups_by_digest_within_a_single_entry() {
         "sha512",
         vec![("a.txt", info_shared.clone_for_test()), ("b.txt", info_shared.clone_for_test())],
     );
-    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::new());
+    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::default());
     dbg!(&result);
     assert!(result.passed);
     assert_eq!(result.files_map.len(), 2);
@@ -334,14 +335,14 @@ fn careful_path_dedups_across_calls_via_shared_cache() {
     let future = now_ms() + 3_600_000;
     let info_shared = info(&digest, content.len() as u64, 0o644, Some(future));
 
-    let cache = VerifiedFilesCache::new();
+    let cache = VerifiedFilesCache::default();
 
     let entry_a = index_with("sha512", vec![("a-pkg/index.js", info_shared.clone_for_test())]);
     let result_a = check_pkg_files_integrity(&store_dir, entry_a, &cache);
     dbg!(&result_a);
     assert!(result_a.passed, "first call verifies the live file");
-    eprintln!("cache.contains_key(&path)={}", cache.contains_key(&path));
-    assert!(cache.contains_key(&path), "successful verify populates the shared cache");
+    let key = super::VerifiedFileKey { digest, executable: false };
+    assert!(cache.contains_key(&key), "successful verify populates the shared cache");
 
     std::fs::remove_file(&path).unwrap();
     let entry_b = index_with("sha512", vec![("b-pkg/index.js", info_shared.clone_for_test())]);
@@ -379,7 +380,7 @@ fn careful_path_dedups_per_resolved_path_not_per_digest() {
             ("bin/app", info(&digest, content.len() as u64, 0o755, Some(future))),
         ],
     );
-    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::new());
+    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::default());
     dbg!(&result);
     assert!(
         !result.passed,
@@ -398,7 +399,7 @@ fn careful_path_fails_unknown_algo_as_verification_failure() {
     let path = plant_cafs_file(&store_dir, &digest, 0o644, content);
     let entry =
         index_with("sha256", vec![("x", info(&digest, content.len() as u64, 0o644, Some(0)))]);
-    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::new());
+    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::default());
     dbg!(&result);
     assert!(!result.passed);
     eprintln!("path={path:?} exists={}", path.exists());
@@ -425,7 +426,7 @@ fn careful_path_fails_but_keeps_symlink_at_cafs_path() {
     std::os::unix::fs::symlink(&target, &link).unwrap();
     let entry =
         index_with("sha512", vec![("x", info(&digest, content.len() as u64, 0o644, Some(0)))]);
-    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::new());
+    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::default());
     dbg!(&result);
     assert!(!result.passed);
     assert!(
@@ -449,7 +450,7 @@ fn careful_path_fails_but_keeps_unreadable_file() {
     fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
     let entry =
         index_with("sha512", vec![("x", info(&digest, content.len() as u64, 0o644, Some(0)))]);
-    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::new());
+    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::default());
     fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
     dbg!(&result);
     assert!(!result.passed, "an unreadable blob is a verification miss");
@@ -484,7 +485,7 @@ fn re_hashing_a_file_is_tallied() {
     );
 
     let before = VerifiedFileIntegrity::snapshot();
-    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::new());
+    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::default());
     let this_call = VerifiedFileIntegrity::snapshot().since(before);
     dbg!(&result, before, this_call);
 
@@ -513,19 +514,19 @@ fn the_tally_covers_hashing_only() {
         "sha512",
         vec![("trusted", info(&digest, content.len() as u64, 0o644, Some(future)))],
     );
-    assert!(check_pkg_files_integrity(&store_dir, trusted, &VerifiedFilesCache::new()).passed);
+    assert!(check_pkg_files_integrity(&store_dir, trusted, &VerifiedFilesCache::default()).passed);
 
     let unknown_algo = index_with(
         "sha256",
         vec![("unknown-algo", info(&digest, content.len() as u64, 0o644, Some(0)))],
     );
     assert!(
-        !check_pkg_files_integrity(&store_dir, unknown_algo, &VerifiedFilesCache::new()).passed,
+        !check_pkg_files_integrity(&store_dir, unknown_algo, &VerifiedFilesCache::default()).passed,
     );
 
     let missing =
         index_with("sha512", vec![("missing", info(&sha512_hex(b"absent"), 6, 0o644, Some(0)))]);
-    assert!(!check_pkg_files_integrity(&store_dir, missing, &VerifiedFilesCache::new()).passed);
+    assert!(!check_pkg_files_integrity(&store_dir, missing, &VerifiedFilesCache::default()).passed);
 
     let recorded = VerifiedFileIntegrity::snapshot().since(before);
     dbg!(recorded);
@@ -544,7 +545,7 @@ fn careful_path_removes_directory_at_cafs_path() {
     let cafs_path = store_dir.cas_file_path_by_mode(&digest, 0o644).unwrap();
     fs::create_dir_all(&cafs_path).unwrap();
     let entry = index_with("sha512", vec![("impostor", info(&digest, 1_000_000, 0o644, Some(0)))]);
-    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::new());
+    let result = check_pkg_files_integrity(&store_dir, entry, &VerifiedFilesCache::default());
     dbg!(&result);
     assert!(!result.passed);
     eprintln!("cafs_path={cafs_path:?} exists={}", cafs_path.exists());
