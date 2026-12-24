@@ -155,9 +155,12 @@ pub const MAX_TARBALL_METADATA_BYTES: u64 = MAX_UNTRUSTED_PREALLOC_BYTES as u64;
 ///
 /// [#269]: https://github.com/pnpm/pacquet/pull/269
 fn post_download_semaphore() -> &'static Semaphore {
-    static SEM: LazyLock<Semaphore> =
-        LazyLock::new(|| Semaphore::new(num_cpus::get().saturating_mul(2).max(4)));
+    static SEM: LazyLock<Semaphore> = LazyLock::new(|| Semaphore::new(post_download_concurrency()));
     &SEM
+}
+
+fn post_download_concurrency() -> usize {
+    num_cpus::get().saturating_mul(2).max(4)
 }
 
 /// Admission cap for the extract-while-downloading path (see

@@ -139,7 +139,7 @@ impl ArchiveIngestion<'_> {
         };
         let extracted = crate::download::extract_tarball_buffer(
             crate::download::BufferedArchive {
-                buffer,
+                buffer: buffer.into(),
                 content_coding: crate::content_coding::ContentCoding::Identity,
                 verification: ArchiveVerification::new(
                     self.package.integrity,

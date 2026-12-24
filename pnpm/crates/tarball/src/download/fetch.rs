@@ -240,7 +240,7 @@ pub(super) async fn fetch_local_tarball<Reporter: self::Reporter>(
     extract_tarball_buffer_with_permit(
         permit,
         BufferedArchive {
-            buffer,
+            buffer: buffer.into(),
             content_coding: ContentCoding::Identity,
             verification: verification.clone(),
             unpacked_size: package_unpacked_size,
@@ -271,7 +271,7 @@ pub(crate) async fn fetch_local_tarball_with_sha1<Reporter: self::Reporter>(
     extract_local_tarball_buffer_with_sha1(
         permit,
         BufferedArchive {
-            buffer,
+            buffer: buffer.into(),
             content_coding: ContentCoding::Identity,
             verification: verification.clone(),
             unpacked_size: package_unpacked_size,
@@ -333,7 +333,7 @@ impl TarballDownload<'_> {
             )
             .await;
         }
-        let (buffered, _reservation) = buffer_body::<Reporter, _>(
+        let buffered = buffer_body::<Reporter, _>(
             &BUFFER_BYTES,
             BufferBody {
                 stream: &mut stream,
@@ -399,7 +399,7 @@ impl TarballDownload<'_> {
     async fn stream_overflowed<Reporter, Body, Guard>(
         self,
         content_coding: ContentCoding,
-        buffer: Vec<u8>,
+        buffer: bytes::Bytes,
         stream: Body,
         progress: BodyProgress<'_>,
         client: Guard,
@@ -414,7 +414,7 @@ impl TarballDownload<'_> {
             .expect("streaming-extract semaphore shouldn't be closed this soon");
         self.stream_body::<Reporter, _, _>(
             content_coding,
-            vec![bytes::Bytes::from(buffer)],
+            vec![buffer],
             stream,
             progress,
             client,
