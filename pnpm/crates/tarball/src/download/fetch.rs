@@ -12,6 +12,7 @@ use super::{
     BodyProgress,
     BufferedArchive,
     body::{
+        BUFFER_BYTES,
         BodyVerification,
         BufferBody,
         Buffered,
@@ -332,13 +333,16 @@ impl TarballDownload<'_> {
             )
             .await;
         }
-        let buffered = buffer_body::<Reporter, _>(BufferBody {
-            stream: &mut stream,
-            progress: &mut progress,
-            expected_size,
-            package_url: self.package_url,
-            http_client: self.http_client,
-        })
+        let (buffered, _reservation) = buffer_body::<Reporter, _>(
+            &BUFFER_BYTES,
+            BufferBody {
+                stream: &mut stream,
+                progress: &mut progress,
+                expected_size,
+                package_url: self.package_url,
+                http_client: self.http_client,
+            },
+        )
         .await
         .inspect_err(|error| {
             if error.is_fetch_timeout() {

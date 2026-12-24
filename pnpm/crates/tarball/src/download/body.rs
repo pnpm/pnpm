@@ -41,7 +41,10 @@ use std::{
         Instant,
     },
 };
-use tokio::sync::SemaphorePermit;
+use tokio::sync::{
+    Semaphore,
+    SemaphorePermit,
+};
 
 /// How a body extracted while it downloads is decoded, checked, and stored.
 pub(super) struct BodyVerification {
@@ -255,6 +258,31 @@ pub(crate) fn slow_download_warning(
     ))
 }
 
+// Leave room for several large downloads while the extractors catch up.
+// The network limit alone stops counting a buffer as soon as its download ends.
+pub(super) static BUFFER_BYTES: Semaphore =
+    Semaphore::const_new(4 * STREAM_EXTRACT_COMPRESSED_THRESHOLD);
+
+/// Let small chunked responses share the budget without each claiming a full archive.
+const CHUNKED_PREFIX: usize = 256 * 1024;
+
+async fn reserve_buffer<'a>(
+    budget: &'a Semaphore,
+    size: usize,
+    progress: &mut BodyProgress<'_>,
+) -> SemaphorePermit<'a> {
+    let started = Instant::now();
+    let permit = budget
+        .acquire_many(
+            u32::try_from(size).expect("buffer size is capped at the streaming threshold"),
+        )
+        .await
+        .expect("the buffer budget stays open");
+    // Time waiting for local capacity says nothing about the registry's speed.
+    progress.started_at += started.elapsed();
+    permit
+}
+
 /// The outcome of accumulating a response body in memory.
 pub(super) enum Buffered {
     /// The whole body fits in memory.
@@ -272,9 +300,10 @@ pub(super) struct BufferBody<'a, 'progress, Body> {
     pub(super) http_client: &'a ThrottledClient,
 }
 
-pub(super) async fn buffer_body<Reporter, Body>(
+pub(super) async fn buffer_body<'budget, Reporter, Body>(
+    budget: &'budget Semaphore,
     inputs: BufferBody<'_, '_, Body>,
-) -> Result<Buffered, TarballError>
+) -> Result<(Buffered, SemaphorePermit<'budget>), TarballError>
 where
     Reporter: self::Reporter,
     Body: Stream<Item = reqwest::Result<bytes::Bytes>> + Unpin,
@@ -289,12 +318,23 @@ where
     // decide the size of an allocation.
     let reserve =
         inputs.expected_size.map(|size| size.min(STREAM_EXTRACT_COMPRESSED_THRESHOLD as u64));
+    let size =
+        usize::try_from(reserve.unwrap_or(CHUNKED_PREFIX as u64)).expect("capped buffer size");
+    let mut permit = reserve_buffer(budget, size, progress).await;
     let mut buf = allocate_tarball_buffer(reserve, inputs.package_url)?;
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|error| {
             inputs.http_client.downscale_on_timeout(inputs.package_url, &error);
             fetch_error(inputs.package_url, error)
         })?;
+        if buf.len() + chunk.len() > permit.num_permits()
+            && permit.num_permits() < STREAM_EXTRACT_COMPRESSED_THRESHOLD
+        {
+            // Waiting for more bytes while holding a partial reservation can deadlock
+            // when every download needs to grow. The network slot still bounds this prefix.
+            drop(permit);
+            permit = reserve_buffer(budget, STREAM_EXTRACT_COMPRESSED_THRESHOLD, progress).await;
+        }
         buf.extend_from_slice(&chunk);
         progress.on_chunk::<Reporter>(chunk.len());
         // Nothing above bounds how much body a server may send: a
@@ -308,11 +348,14 @@ where
         // The buffer's capacity has doubled past what arrived; hand the
         // extractor the bytes, not the headroom.
         buf.shrink_to_fit();
-        return Ok(Buffered::Overflowed(buf));
+        return Ok((Buffered::Overflowed(buf), permit));
     }
     progress.warn_if_slow(inputs.http_client, inputs.package_url);
     progress.finish::<Reporter>();
-    Ok(Buffered::Complete(buf))
+    if permit.num_permits() > buf.capacity() {
+        drop(permit.split(permit.num_permits() - buf.capacity()));
+    }
+    Ok((Buffered::Complete(buf), permit))
 }
 
 /// Whether a body should be extracted while it downloads: its advertised
@@ -326,3 +369,6 @@ pub(super) fn streams_while_downloading(
         .or_else(|| unpacked_size.map(u64::try_from).and_then(Result::ok))
         .is_some_and(|size| size >= STREAM_EXTRACT_DURING_DOWNLOAD_THRESHOLD)
 }
+
+#[cfg(test)]
+mod tests;
