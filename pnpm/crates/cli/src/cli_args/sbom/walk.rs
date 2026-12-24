@@ -22,7 +22,7 @@ use super::{
     },
     tools::{
         platform_downloads,
-        sole_variant,
+        sole_binary,
         tool_purl,
     },
 };
@@ -395,7 +395,7 @@ fn snapshot_component(
     let name = key.name.to_string();
     let version = snapshot_version(key, pkg_meta);
     let named_registry = ctx.registries.resolve_named(key)?;
-    let resolution = pkg_meta.map(|meta| sole_variant(&meta.resolution));
+    let resolution = pkg_meta.map(|meta| sole_binary(&meta.resolution));
     let (bom_ref, purl) = if let Some(purl) = tool_purl(key, &version, resolution)? {
         (BomRef::from_tool_key(key), purl)
     } else {

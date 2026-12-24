@@ -29,14 +29,17 @@ pub(super) struct PlatformDownload {
     pub(super) platforms: String,
 }
 
-/// The variant of a resolution that records a single one, which is then the
-/// component's only download. Any other resolution is returned as it is.
-pub(super) fn sole_variant(resolution: &LockfileResolution) -> &LockfileResolution {
-    match resolution {
-        LockfileResolution::Variations(variations) => match variations.variants.as_slice() {
-            [variant] => &variant.resolution,
-            _ => resolution,
-        },
+/// The binary of a resolution that records it for a single variant, which is
+/// then the component's only download. Any other resolution is returned as it
+/// is.
+pub(super) fn sole_binary(resolution: &LockfileResolution) -> &LockfileResolution {
+    let LockfileResolution::Variations(variations) = resolution else {
+        return resolution;
+    };
+    match variations.variants.as_slice() {
+        [variant] if matches!(variant.resolution, LockfileResolution::Binary(_)) => {
+            &variant.resolution
+        }
         _ => resolution,
     }
 }
@@ -89,7 +92,8 @@ fn release_download(resolution: &LockfileResolution) -> Option<ReleaseDownload> 
     let LockfileResolution::Binary(binary) = resolution else {
         return None;
     };
-    let path = binary.url.strip_prefix(GITHUB_DOWNLOAD_URL)?.strip_prefix('/')?;
+    let url = sanitize_http_url(&binary.url)?;
+    let path = url.strip_prefix(GITHUB_DOWNLOAD_URL)?.strip_prefix('/')?;
     ReleaseDownload::from_path(path)
 }
 

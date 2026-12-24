@@ -307,6 +307,16 @@ fn the_only_download_of_a_tool_is_listed_without_credentials() {
 }
 
 #[test]
+fn credentials_in_a_github_download_do_not_change_the_purl() {
+    let project = project_with_jq_for_linux(
+        "https://user:secret@github.com/jqlang/jq/releases/download/jq-1.8.2/jq-linux-amd64?token=secret",
+    );
+    let sbom = run_sbom_json(project.path(), "cyclonedx", &[]);
+
+    assert_eq!(entry(&sbom["components"], "jq")["purl"], "pkg:github/jqlang/jq@jq-1.8.2");
+}
+
+#[test]
 fn a_crate_tool_has_a_cargo_purl() {
     let project = TempDir::new().expect("create project");
     write_lockfile(
