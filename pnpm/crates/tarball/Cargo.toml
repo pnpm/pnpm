@@ -54,6 +54,7 @@ pretty_assertions = { workspace = true }
 tempfile = { workspace = true }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
+libdeflater = { workspace = true }
 reqwest = { workspace = true }
 tokio = { workspace = true, features = ["net", "signal"] }
 zstd = { workspace = true }
