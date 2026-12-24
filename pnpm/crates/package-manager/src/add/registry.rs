@@ -158,9 +158,7 @@ fn project_latest_fallback(
     let locked_version = package_name
         .parse::<PkgName>()
         .ok()
-        .and_then(|name| locked.direct(&name))
-        .filter(|(_, locked_specifier)| *locked_specifier == previous)
-        .and_then(|(version, _)| version);
+        .and_then(|name| locked.version_declared_as(&name, previous));
     if let Some(version) = locked_version {
         return LatestFallback::for_version_in_use(version);
     }

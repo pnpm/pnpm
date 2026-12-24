@@ -206,7 +206,7 @@ fn filter_by_publish_date(
     meta.derived.get_or_derive(&policy_key, || {
         let mut dist_tags = filtered.dist_tags.clone();
         if let Some(stable) = stable_latest_fallback(meta, &filtered) {
-            dist_tags.insert("latest".to_string(), stable.to_string());
+            dist_tags.insert("latest".to_string(), stable);
         }
         Package { dist_tags, derived: DerivedPackuments::default(), ..(*filtered).clone() }
     })
@@ -222,22 +222,27 @@ fn moved_to_prerelease(meta: &Package, filtered: &Package, tag: &str) -> bool {
     before.pre_release.is_empty() && !after.pre_release.is_empty()
 }
 
-/// The stable version `latest` moves to under [`LatestFallback::Stable`].
-/// `None` when no stable version is left, or when the manifest of the best one
-/// does not decode and could not be picked.
-fn stable_latest_fallback<'filtered>(
-    meta: &Package,
-    filtered: &'filtered Package,
-) -> Option<&'filtered str> {
-    DistTagCandidates::of_package_versions(&filtered.versions)
-        .repoint_within(
-            &[TagCandidateTier::SameLane, TagCandidateTier::LowerMajor],
-            "latest",
-            meta.dist_tag("latest")?,
-            DistTagReach::UpToTarget,
-            |candidate| filtered.versions.is_deprecated(candidate),
-        )
-        .filter(|stable| filtered.versions.get(stable).is_some())
+/// The stable version `latest` moves to under [`LatestFallback::Stable`], or
+/// `None` when no stable version is left. A version whose manifest does not
+/// decode could not be picked, so the next one stands in for it.
+fn stable_latest_fallback(meta: &Package, filtered: &Package) -> Option<String> {
+    let target = meta.dist_tag("latest")?;
+    let mut versions = filtered.versions.clone();
+    loop {
+        let stable = DistTagCandidates::of_package_versions(&versions)
+            .repoint_within(
+                &[TagCandidateTier::SameLane, TagCandidateTier::LowerMajor],
+                "latest",
+                target,
+                DistTagReach::UpToTarget,
+                |candidate| versions.is_deprecated(candidate),
+            )?
+            .to_string();
+        if versions.get(&stable).is_some() {
+            return Some(stable);
+        }
+        versions = versions.filtered(|version| version != stable);
+    }
 }
 
 /// Every input the filter's output depends on, in one string: the same

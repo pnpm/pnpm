@@ -106,6 +106,24 @@ fn the_locked_stable_version_decides_over_a_prerelease_range() {
     }
 }
 
+/// The lockfile records an `npm:` alias under the alias, not the package name.
+#[test]
+fn add_latest_reads_the_locked_version_of_an_alias() {
+    let (root, workspace, anchor) = setup();
+    hide_new_major(&workspace);
+    write_manifest(
+        &workspace,
+        &format!(r#"{{ "aliased": "npm:{NEXT_MAJOR_BETA}@^1.0.0-beta.0" }}"#),
+    );
+    pacquet(&workspace, ["install"]).assert().success();
+
+    let selector = format!("aliased@npm:{NEXT_MAJOR_BETA}@latest");
+    pacquet(&workspace, ["add", &selector]).assert().success();
+
+    assert_eq!(lockfile_package_keys(&workspace), locked("1.0.0"));
+    drop((root, anchor));
+}
+
 /// The range starts at a stable version, but the project is on 2.0.0-beta.0.
 #[test]
 fn the_locked_prerelease_decides_over_a_stable_range() {

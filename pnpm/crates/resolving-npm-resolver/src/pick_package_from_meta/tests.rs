@@ -1105,34 +1105,41 @@ fn stable_latest_fallback_uses_a_prerelease_when_no_stable_version_is_left() {
 
 #[test]
 fn stable_latest_fallback_skips_a_stable_version_that_does_not_decode() {
-    let mut pkg: Package = serde_json::from_value(serde_json::json!({
-        "name": "acme",
-        "dist-tags": { "latest": "2.0.0" },
-        "versions": {
-            "1.0.0": { "name": "acme", "version": 1 },
-            "2.0.0-beta.1": { "name": "acme", "version": "2.0.0-beta.1", "dist": {} },
-            "2.0.0": { "name": "acme", "version": "2.0.0", "dist": {} },
-        },
-    }))
-    .expect("packument parses");
-    pkg.time = Some(make_time_map(&[
-        ("1.0.0", "2026-01-01T00:00:00.000Z"),
-        ("2.0.0-beta.1", "2026-03-01T00:00:00.000Z"),
-        ("2.0.0", "2026-04-20T00:00:00.000Z"),
-    ]));
-    let picked = pick_package_from_meta(
-        pick_version_by_version_range,
-        &PickPackageFromMetaOptions {
-            published_by: Some(parse_iso("2026-04-19T00:00:00.000Z")),
-            latest_fallback: LatestFallback::Stable,
-            ..PickPackageFromMetaOptions::default()
-        },
-        &pkg,
-        &RegistryPackageSpec::latest_tag("acme"),
-    )
-    .expect("the packument dates every version")
-    .expect("the prerelease decodes");
-    assert_eq!(picked.version.to_string(), "2.0.0-beta.1");
+    let manifest =
+        |version: &str| serde_json::json!({ "name": "acme", "version": version, "dist": {} });
+    let corrupt = serde_json::json!({ "corrupt": "fragment" });
+    for (oldest, expected) in [(manifest("1.0.0"), "1.0.0"), (corrupt.clone(), "2.0.0-beta.1")] {
+        let mut pkg: Package = serde_json::from_value(serde_json::json!({
+            "name": "acme",
+            "dist-tags": { "latest": "2.0.0" },
+            "versions": {
+                "1.0.0": oldest,
+                "1.1.0": corrupt,
+                "2.0.0-beta.1": manifest("2.0.0-beta.1"),
+                "2.0.0": manifest("2.0.0"),
+            },
+        }))
+        .expect("packument parses");
+        pkg.time = Some(make_time_map(&[
+            ("1.0.0", "2026-01-01T00:00:00.000Z"),
+            ("1.1.0", "2026-02-01T00:00:00.000Z"),
+            ("2.0.0-beta.1", "2026-03-01T00:00:00.000Z"),
+            ("2.0.0", "2026-04-20T00:00:00.000Z"),
+        ]));
+        let picked = pick_package_from_meta(
+            pick_version_by_version_range,
+            &PickPackageFromMetaOptions {
+                published_by: Some(parse_iso("2026-04-19T00:00:00.000Z")),
+                latest_fallback: LatestFallback::Stable,
+                ..PickPackageFromMetaOptions::default()
+            },
+            &pkg,
+            &RegistryPackageSpec::latest_tag("acme"),
+        )
+        .expect("the packument dates every version")
+        .expect("a mature version decodes");
+        assert_eq!(picked.version.to_string(), expected);
+    }
 }
 
 #[test]
