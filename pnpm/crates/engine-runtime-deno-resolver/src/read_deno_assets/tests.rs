@@ -39,6 +39,7 @@ async fn server_without_assets() -> mockito::ServerGuard {
     server
         .mock("GET", mockito::Matcher::Any)
         .with_status(404)
+        .expect_at_least(0)
         .create_async()
         .await;
     server

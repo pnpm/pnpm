@@ -70,10 +70,8 @@ pub enum ReadDenoAssetsError {
     },
 }
 
-/// Where Deno's releases are downloaded from.
 pub const DENO_DOWNLOAD_URL: &str = "https://github.com/denoland/deno/releases/download";
 
-/// A platform build a Deno release can ship.
 struct DenoBuild {
     triple: &'static str,
     os: &'static str,
@@ -164,20 +162,14 @@ async fn fetch_sha256(
     http_client: &ThrottledClient,
     url: &str,
 ) -> Result<Option<String>, ReadDenoAssetsError> {
-    let response = http_client
-        .acquire_for_url(url)
-        .await
-        .map_err(|error| ReadDenoAssetsError::GithubFailure {
-            url: url.to_string(),
-            error: Arc::new(error),
-        })?
+    let request_failed =
+        |error| ReadDenoAssetsError::GithubFailure { url: url.to_string(), error: Arc::new(error) };
+    let client = http_client.acquire_for_url(url).await.map_err(request_failed)?;
+    let response = client
         .get(url)
         .send()
         .await
-        .map_err(|error| ReadDenoAssetsError::GithubFailure {
-            url: url.to_string(),
-            error: Arc::new(error),
-        })?;
+        .map_err(request_failed)?;
     if response.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(None);
     }
@@ -187,13 +179,7 @@ async fn fetch_sha256(
             status: response.status().as_u16(),
         });
     }
-    let body = response
-        .text()
-        .await
-        .map_err(|error| ReadDenoAssetsError::GithubFailure {
-            url: url.to_string(),
-            error: Arc::new(error),
-        })?;
+    let body = response.text().await.map_err(request_failed)?;
     extract_sha256(&body)
         .map(Some)
         .ok_or_else(|| ReadDenoAssetsError::ParseHash { url: url.to_string() })
