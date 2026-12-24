@@ -9,8 +9,6 @@ use tempfile::TempDir;
 const LINUX_HASH: &str = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 const MACOS_HASH: &str = "sha256-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA=";
 
-/// A lockfile entry of a tool whose release has a file for Linux and one for
-/// macOS.
 struct LockedTool {
     alias: &'static str,
     /// The version part of the lockfile key, such as `gh-release:acme/tools@1.0.0`.
