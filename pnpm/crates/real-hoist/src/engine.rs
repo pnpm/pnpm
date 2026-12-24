@@ -59,7 +59,7 @@ pub(crate) struct NodeInput {
     /// `name@ident`, upstream's `getAliasedLocator`.
     aliased_locator: Rc<str>,
     peer_names: IndexSet<Rc<str>>,
-    /// See [`HoisterTree::auto_installed_peers`].
+    /// See [`crate::HoisterPeers::auto_installed`].
     auto_installed_peers: IndexSet<Rc<str>>,
     hoist_priority: u32,
     dependency_kind: HoisterDependencyKind,

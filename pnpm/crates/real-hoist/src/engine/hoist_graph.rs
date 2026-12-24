@@ -37,15 +37,20 @@ impl PassOutcome {
     }
 }
 
-/// Let `border` give up each auto-installed peer that `root`, the directory
-/// it sits in, holds the same snapshot of. The rest of what a border holds
+/// Let `border` give up each auto-installed peer that the hoisting root, the
+/// directory it sits in, holds the same snapshot of. The rest of what a border holds
 /// may not leave it. Upstream has no counterpart: it keeps a peer edge out
 /// of the layout, while `autoInstallPeers` makes the peer a regular
 /// dependency. Returns whether the border gave up any.
 ///
 /// The name stays in the border's `hoisted_dependencies`, where
 /// [`WorkNode::given_up_peers`] finds it.
-fn give_up_provided_peers(root: &WorkNode, border: &WorkNode) -> bool {
+fn give_up_provided_peers(ctx: &RootContext<'_>, border: &Rc<WorkNode>) -> bool {
+    if border.input.auto_installed_peers.is_empty() {
+        return false;
+    }
+    let root = ctx.root;
+    let border = decouple(root, border, ctx.arena);
     let mut gave_up = false;
     for name in &border.input.auto_installed_peers {
         let Some(provided) = root.dependency(name) else { continue };
@@ -161,10 +166,7 @@ pub(super) fn hoist_graph(ctx: &RootContext<'_>, root_path: &[Rc<WorkNode>]) -> 
                 continue;
             }
             if pass.is_closed(&dep) {
-                if !dep.input.auto_installed_peers.is_empty() {
-                    let border = decouple(ctx.root, &dep.0, ctx.arena);
-                    pass.outcome.is_graph_changed |= give_up_provided_peers(ctx.root, &border);
-                }
+                pass.outcome.is_graph_changed |= give_up_provided_peers(ctx, &dep.0);
                 continue;
             }
             let decoupled = decouple(ctx.root, &dep.0, ctx.arena);

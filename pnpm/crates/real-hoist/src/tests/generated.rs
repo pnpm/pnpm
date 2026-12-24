@@ -4,6 +4,7 @@
 use super::{
     super::{
         HoistOpts,
+        HoisterPeers,
         HoisterTree,
         RcByPtr,
     },
@@ -191,8 +192,7 @@ fn auto_install_peers(
         name: node.name.clone(),
         ident_name: node.ident_name.clone(),
         reference: node.reference.clone(),
-        peer_names: IndexSet::new(),
-        auto_installed_peers: node.peer_names.clone(),
+        peers: HoisterPeers { names: IndexSet::new(), auto_installed: node.peers.names.clone() },
         identity: None,
         dependency_kind: node.dependency_kind,
         hoist_priority: node.hoist_priority,

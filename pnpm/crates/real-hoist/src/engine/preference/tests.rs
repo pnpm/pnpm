@@ -8,11 +8,11 @@ use super::{
 };
 use crate::{
     HoisterDependencyKind,
+    HoisterPeers,
     HoisterTree,
     HoistingLimits,
     RcByPtr,
 };
-use indexmap::IndexSet;
 use std::{
     cell::{
         Cell,
@@ -28,15 +28,17 @@ fn tree_node(
     deps: Vec<Rc<HoisterTree>>,
 ) -> Rc<HoisterTree> {
     Rc::new(HoisterTree {
-        auto_installed_peers: IndexSet::new(),
         identity: None,
         name: name.to_string(),
         ident_name: name.to_string(),
         reference: reference.to_string(),
-        peer_names: peers
-            .iter()
-            .map(|&peer| peer.to_string())
-            .collect(),
+        peers: HoisterPeers {
+            names: peers
+                .iter()
+                .map(|&peer| peer.to_string())
+                .collect(),
+            ..HoisterPeers::default()
+        },
         dependency_kind: HoisterDependencyKind::Regular,
         hoist_priority: 0,
         dependencies: RefCell::new(deps.into_iter().map(RcByPtr).collect()),

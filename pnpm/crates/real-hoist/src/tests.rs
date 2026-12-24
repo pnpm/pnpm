@@ -3,6 +3,7 @@ pub(super) mod resolution;
 use super::{
     HoistOpts,
     HoisterDependencyKind,
+    HoisterPeers,
     HoisterResult,
     HoisterTree,
     RcByPtr,
@@ -107,7 +108,7 @@ fn nm_hoist(tree: &HoisterTree, opts: &HoistOpts) -> HoisterResult {
 
 /// Construct a [`HoisterTree`] node directly, for feeding [`nm_hoist`] an
 /// input the lockfile converter does not produce: nodes that share a
-/// `reference` while carrying `peer_names`, the shape the TypeScript
+/// `reference` while carrying peer names, the shape the TypeScript
 /// wrapper's `depPathByPkgId` gives every peer variant.
 fn tree_node(
     name: &str,
@@ -116,15 +117,17 @@ fn tree_node(
     dependencies: Vec<Rc<HoisterTree>>,
 ) -> Rc<HoisterTree> {
     Rc::new(HoisterTree {
-        auto_installed_peers: IndexSet::new(),
         identity: None,
         name: name.to_string(),
         ident_name: name.to_string(),
         reference: reference.to_string(),
-        peer_names: peer_names
-            .iter()
-            .map(|&peer| peer.to_string())
-            .collect(),
+        peers: HoisterPeers {
+            names: peer_names
+                .iter()
+                .map(|&peer| peer.to_string())
+                .collect(),
+            ..HoisterPeers::default()
+        },
         dependency_kind: HoisterDependencyKind::Regular,
         hoist_priority: 0,
         dependencies: RefCell::new(
@@ -155,12 +158,11 @@ fn child_of(parent: &HoisterResult, name: &str) -> Rc<HoisterResult> {
 /// The `.` root [`hoist`] builds, over hand-made [`tree_node`] children.
 fn tree_root(dependencies: Vec<Rc<HoisterTree>>) -> Rc<HoisterTree> {
     Rc::new(HoisterTree {
-        auto_installed_peers: IndexSet::new(),
         identity: None,
         name: ".".to_string(),
         ident_name: ".".to_string(),
         reference: String::new(),
-        peer_names: IndexSet::new(),
+        peers: HoisterPeers::default(),
         dependency_kind: HoisterDependencyKind::Workspace,
         hoist_priority: 0,
         dependencies: RefCell::new(

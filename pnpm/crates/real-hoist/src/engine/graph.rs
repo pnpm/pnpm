@@ -65,7 +65,7 @@ pub(super) fn peer_names_by_ident(tree: &HoisterTree) -> PeerNamesByIdent {
         by_ident
             .entry(tree_ident(&node))
             .or_default()
-            .extend(node.peer_names.iter().cloned());
+            .extend(node.peers.names.iter().cloned());
         pending.extend(
             node.dependencies
                 .borrow()
@@ -81,12 +81,12 @@ pub(super) fn peer_names_by_ident(tree: &HoisterTree) -> PeerNamesByIdent {
 fn peer_names_of(tree: &HoisterTree, by_ident: &PeerNamesByIdent) -> IndexSet<String> {
     let children = tree.dependencies.borrow();
     let own_regular = |name: &String| {
-        !tree.peer_names.contains(name)
+        !tree.peers.names.contains(name)
             && children
                 .iter()
                 .any(|child| child.0.name == *name)
     };
-    let mut names = tree.peer_names.clone();
+    let mut names = tree.peers.names.clone();
     let shared = by_ident
         .get(&tree_ident(tree))
         .into_iter()
@@ -125,9 +125,10 @@ fn work_node(
             .into_iter()
             .map(Rc::from)
             .collect(),
-        auto_installed_peers: tree.auto_installed_peers
+        auto_installed_peers: tree.peers.auto_installed
             .iter()
-            .map(|name| Rc::from(name.as_str()))
+            .map(String::as_str)
+            .map(Rc::from)
             .collect(),
         hoist_priority: if is_root { 0 } else { tree.hoist_priority },
         dependency_kind: if is_root {

@@ -9,11 +9,11 @@ use super::{
 };
 use crate::{
     HoisterDependencyKind,
+    HoisterPeers,
     HoisterTree,
     HoistingLimits,
     RcByPtr,
 };
-use indexmap::IndexSet;
 use std::{
     cell::{
         Cell,
@@ -24,12 +24,11 @@ use std::{
 
 fn tree_node(name: &str) -> Rc<HoisterTree> {
     Rc::new(HoisterTree {
-        auto_installed_peers: IndexSet::new(),
         identity: None,
         name: name.to_string(),
         ident_name: name.to_string(),
         reference: format!("{name}@1.0.0"),
-        peer_names: IndexSet::new(),
+        peers: HoisterPeers::default(),
         dependency_kind: HoisterDependencyKind::Regular,
         hoist_priority: 0,
         dependencies: RefCell::default(),
