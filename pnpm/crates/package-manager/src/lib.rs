@@ -81,6 +81,7 @@ pub use remove::*;
 pub use resolution_observer::*;
 pub use resolution_policy::{
     PickPolicy,
+    create_configured_package_resolver,
     create_configured_registry_resolver,
 };
 pub use resolve_latest::ResolveLatestError;

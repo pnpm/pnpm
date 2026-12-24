@@ -1,3 +1,6 @@
+mod blocking_dependents;
+mod registry_picks;
+
 use super::{
     super::{
         AuditAdvisory,
@@ -18,19 +21,32 @@ use super::{
     write_age_excludes,
 };
 use crate::{
-    cli_args::audit::{
-        ReleaseAgeExclusions,
-        patched_range_for_style,
-        report::AdvisoryId,
+    cli_args::{
+        audit::{
+            ReleaseAgeExclusions,
+            patched_range_for_style,
+            report::AdvisoryId,
+        },
+        outdated::ignored_dependencies_matcher,
     },
     state::State,
+};
+use blocking_dependents::{
+    BlockingDependents,
+    Dependents,
+    UpdateScope,
+    Vulnerable,
+    vulnerable_locked_versions,
 };
 use miette::WrapErr;
 use node_semver::{
     Range,
     Version,
 };
-use pnpm_lockfile::Lockfile;
+use pnpm_lockfile::{
+    Lockfile,
+    PackageKey,
+};
 use pnpm_package_manager::{
     ResolutionObserver,
     Update,
@@ -40,6 +56,7 @@ use pnpm_registry::RangeSpecStyle;
 use pnpm_reporter::Reporter;
 use pnpm_resolving_deps_resolver::UpdateTargets;
 use pnpm_resolving_resolver_base::PackageVersionGuard;
+use registry_picks::RegistryPicks;
 use std::{
     collections::{
         BTreeMap,
@@ -120,8 +137,10 @@ pub(crate) async fn fix_with_update<Reporter: self::Reporter + 'static>(
             (Vec::new(), Some(pnpm_package_manager::PolicyExcludes::Skip))
         }
     };
-    let resources = update_resources(state, &classification, age_excludes.clone(), policy_excludes);
-    update_non_vulnerable::<Reporter>(state, &classification, resources).await?;
+    let observer = fix_observer(&classification.vulnerabilities, age_excludes.clone());
+    let targets = update_targets(state, &classification.vulnerabilities, &*observer).await?;
+    let resources = update_resources(state, observer, policy_excludes);
+    update_non_vulnerable::<Reporter>(state, &targets, resources).await?;
 
     // A missing lockfile here means the update couldn't be verified; mirror
     // pnpm's `fixWithUpdate`, which errors rather than reporting everything
@@ -404,12 +423,11 @@ pub(crate) fn advisory_choices(
 
 async fn update_non_vulnerable<Reporter: self::Reporter + 'static>(
     state: &mut State,
-    classification: &UpdateClassification,
+    targets: &UpdateTargets,
     resources: pnpm_package_manager::UpdateResources,
 ) -> miette::Result<()> {
     let lockfile_path = state.lockfile_path();
     let lockfile = crate::state::command_lockfile(&state.lockfile, &lockfile_path)?;
-    let targets = vulnerable_locked_versions(lockfile.document, &classification.vulnerabilities);
     Update {
         manifest: &mut state.manifest,
         options: pnpm_package_manager::UpdateOptions {
@@ -423,7 +441,7 @@ async fn update_non_vulnerable<Reporter: self::Reporter + 'static>(
                 depth: usize::MAX,
                 workspace_packages: None,
                 interactive: false,
-                targets: Some(&targets),
+                targets: Some(targets),
             },
             version: pnpm_package_manager::UpdateVersionOptions {
                 latest: false,
@@ -446,37 +464,57 @@ async fn update_non_vulnerable<Reporter: self::Reporter + 'static>(
     Ok(())
 }
 
-/// The locked versions an advisory's vulnerable range covers. The update
-/// re-resolves only these, so every other dependency keeps its locked version.
-fn vulnerable_locked_versions(
-    lockfile: Option<&Lockfile>,
+/// The locked versions an advisory's vulnerable range covers, and the
+/// dependents that have to move for a safe version to replace them. The
+/// update re-resolves only these, so every other dependency keeps its locked
+/// version.
+async fn update_targets(
+    state: &State,
     vulnerabilities: &HashMap<String, Vec<(AdvisoryId, Range)>>,
-) -> UpdateTargets {
+    observer: &dyn ResolutionObserver,
+) -> miette::Result<UpdateTargets> {
     let mut targets = UpdateTargets::default();
-    let packages = lockfile.and_then(|lockfile| lockfile.packages.as_ref());
-    for key in lockfile
-        .and_then(|lockfile| lockfile.snapshots.as_ref())
-        .into_iter()
-        .flatten()
-        .map(|(key, _)| key)
-    {
-        let name = key.name.to_string();
-        let (Some(version), Some(entries)) =
-            (package_semver(key, packages), vulnerabilities.get(&name))
-        else {
-            continue;
-        };
-        if entries.iter().any(|(_, range)| satisfies_including_prerelease(&version, range)) {
-            targets.insert_version(name, version);
-        }
+    let Some(lockfile) = state.lockfile.get().wrap_err("load the lockfile")? else {
+        return Ok(targets);
+    };
+    let locked_by_name = vulnerable_locked_versions(lockfile, vulnerabilities);
+    let scope = UpdateScope {
+        ignored: ignored_dependencies_matcher(state.config),
+        registries: state.config.registry_context(),
+    };
+    let dependents = Dependents::new(lockfile);
+    let mut picks = RegistryPicks::new(state, observer)?;
+    for (name, locked) in locked_by_name {
+        let vulnerable = Vulnerable { name, ranges: &vulnerabilities[&name.to_string()] };
+        let blocking = BlockingDependents::new(vulnerable, &dependents, &mut picks, &scope)
+            .find(locked.keys().cloned().collect())
+            .await;
+        insert_versions(&mut targets, locked);
+        insert_versions(
+            &mut targets,
+            blocking
+                .into_iter()
+                .filter_map(|key| {
+                    let version = key.suffix.registry_version()?.clone();
+                    Some((key, version))
+                }),
+        );
     }
-    targets
+    Ok(targets)
+}
+
+fn insert_versions(
+    targets: &mut UpdateTargets,
+    versions: impl IntoIterator<Item = (PackageKey, Version)>,
+) {
+    for (key, version) in versions {
+        targets.insert_version(key.name.to_string(), version);
+    }
 }
 
 fn update_resources(
     state: &State,
-    classification: &UpdateClassification,
-    age_excludes: Vec<String>,
+    observer: Arc<dyn ResolutionObserver>,
     policy_excludes: Option<pnpm_package_manager::PolicyExcludes>,
 ) -> pnpm_package_manager::UpdateResources {
     pnpm_package_manager::UpdateResources {
@@ -490,6 +528,6 @@ fn update_resources(
         ],
         explicit_groups: pnpm_package_manager::UpdateExplicitGroups::default(),
         supported_architectures: state.config.supported_architectures.clone(),
-        resolution_observer: Some(fix_observer(&classification.vulnerabilities, age_excludes)),
+        resolution_observer: Some(observer),
     }
 }

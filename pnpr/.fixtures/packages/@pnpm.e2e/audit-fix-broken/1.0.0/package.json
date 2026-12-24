@@ -1,0 +1,7 @@
+{
+  "name": "@pnpm.e2e/audit-fix-broken",
+  "version": "1.0.0",
+  "dependencies": {
+    "@pnpm.e2e/this-does-not-exist": "1.0.0"
+  }
+}

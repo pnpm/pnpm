@@ -91,7 +91,7 @@ impl PickPolicy {
     /// compiled. `pnpm audit --fix update` uses this to let the resolver
     /// install patched versions that the maturity cutoff would otherwise
     /// block. With no extra specs this is exactly [`Self::from_config`].
-    pub(crate) fn from_config_with_extra_excludes(
+    pub fn from_config_with_extra_excludes(
         config: &Config,
         extra_excludes: Option<&[String]>,
     ) -> Result<Self, VersionPolicyError> {
@@ -146,6 +146,22 @@ impl PickPolicy {
     }
 }
 
+/// The resolvers of npm packages alone, from the default and the named
+/// registries. It leaves runtimes and tools unclaimed.
+///
+/// # Errors
+///
+/// See [`create_configured_registry_resolver`].
+pub fn create_configured_package_resolver(
+    config: &Config,
+    http_client: Arc<ThrottledClient>,
+    policy: &PickPolicy,
+) -> Result<DefaultResolver, MergeNamedRegistriesError> {
+    let npm = create_configured_npm_resolver(config, http_client, policy);
+    let named = create_configured_named_registry_resolver(config, &npm, policy)?;
+    Ok(DefaultResolver::new(vec![Box::new(npm), Box::new(named)]))
+}
+
 /// Constructs the registry resolver chain used by config-driven, command-level version
 /// lookups with the same registry, authentication, cache, network, and metadata
 /// settings as an install. The supplied [`PickPolicy`] keeps version selection
@@ -164,10 +180,8 @@ pub fn create_configured_registry_resolver(
     http_client: Arc<ThrottledClient>,
     policy: &PickPolicy,
 ) -> Result<DefaultResolver, MergeNamedRegistriesError> {
-    let npm = create_configured_npm_resolver(config, Arc::clone(&http_client), policy);
-    let named = create_configured_named_registry_resolver(config, &npm, policy)?;
     let registry_resolver: Arc<dyn Resolver> =
-        Arc::new(DefaultResolver::new(vec![Box::new(npm), Box::new(named)]));
+        Arc::new(create_configured_package_resolver(config, Arc::clone(&http_client), policy)?);
     let mut chain: Vec<Box<dyn Resolver>> = vec![Box::new(Arc::clone(&registry_resolver))];
     #[cfg(feature = "runtime-provisioning")]
     {

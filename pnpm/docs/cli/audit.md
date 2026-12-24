@@ -85,6 +85,8 @@ If an existing override still allows a vulnerable version, `--fix` updates its v
 
 Use `--fix=update` to fix vulnerabilities by updating the vulnerable packages in the lockfile instead of adding overrides.
 
+If a package only accepts vulnerable versions of its dependency, `--fix=update` also updates that package when a newer version within its declared range no longer leads to a vulnerable version. The [`minimumReleaseAge`](../settings/dependency-resolution.md#minimumreleaseage) and [`trustPolicy`](../settings/dependency-resolution.md#trustpolicy) settings apply to the newer version as in any update. Packages listed in [`update.ignoreDeps`](../settings/dependency-resolution.md#updateignoredeps) are not updated for this reason.
+
 When [`update.changeset`](../settings/dependency-resolution.md#updatechangeset) is `true`, `--fix=update` also writes a [change intent](../versioning.md) for the workspace packages whose dependencies it changed, with the same rules as [`pnpm update --changeset`](./update.md#--changeset).
 
 When [`minimumReleaseAge`](../settings/dependency-resolution.md#minimumreleaseage) would block the minimum patched version, `--fix` adds it to [`minimumReleaseAgeExclude`](../settings/dependency-resolution.md#minimumreleaseageexclude) in `pnpm-workspace.yaml` so it can be installed.

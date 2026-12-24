@@ -65,13 +65,11 @@ pub(crate) struct OutdatedRun {
     pub(super) catalogs: Catalogs,
 }
 
-/// The `trustPolicy` gate `pnpm update` resolves under, when `query`
-/// applies it.
-fn trust_gate(
+/// The `trustPolicy` gate `pnpm update` resolves under.
+pub(crate) fn trust_gate(
     config: &Config,
-    query: &OutdatedQuery<'_>,
 ) -> miette::Result<pnpm_resolving_resolver_base::ResolutionPolicyOptions> {
-    if !query.apply_trust_policy || config.trust_policy == TrustPolicy::Off {
+    if config.trust_policy == TrustPolicy::Off {
         return Ok(pnpm_resolving_resolver_base::ResolutionPolicyOptions::default());
     }
     Ok(pnpm_resolving_resolver_base::ResolutionPolicyOptions {
@@ -102,6 +100,11 @@ impl OutdatedRun {
         let resolver =
             create_configured_registry_resolver(config, Arc::clone(&http_client), &policy)
                 .map_err(miette::Report::new)?;
+        let trust_gate = if query.apply_trust_policy {
+            trust_gate(config)?
+        } else {
+            pnpm_resolving_resolver_base::ResolutionPolicyOptions::default()
+        };
         Ok(Self {
             config: Box::new(config.clone()),
             http_client,
@@ -117,7 +120,7 @@ impl OutdatedRun {
                 policy: pnpm_resolving_resolver_base::ResolutionPolicyOptions {
                     published_by: policy.published_by,
                     published_by_exclude: policy.published_by_exclude,
-                    ..trust_gate(config, query)?
+                    ..trust_gate
                 },
                 ..ResolveOptions::default()
             },
