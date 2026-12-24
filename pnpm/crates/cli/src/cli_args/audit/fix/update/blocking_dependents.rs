@@ -8,6 +8,7 @@ use super::{
         satisfies_including_prerelease,
     },
     registry_picks::{
+        Lookup,
         RegistryPicks,
         Request,
     },
@@ -178,7 +179,8 @@ pub(super) struct UpdateScope {
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Followed {
     request: Request,
-    /// The install skips an optional dependency it cannot resolve.
+    /// Whether it is reached through an optional dependency. The install
+    /// drops an optional subtree it cannot resolve.
     optional: bool,
 }
 
@@ -311,10 +313,13 @@ impl<'a> BlockingDependents<'a> {
     }
 
     /// The dependencies to follow below `followed`. `None` when its pick is
-    /// vulnerable, or is missing and required.
+    /// vulnerable, or the install would fail on it.
     fn children_of(&self, followed: &Followed) -> Option<Vec<Followed>> {
-        let Some(pick) = self.picks.get(&followed.request) else {
-            return followed.optional.then(Vec::new);
+        let pick = match self.picks.lookup(&followed.request) {
+            Lookup::Picked(pick) => pick,
+            Lookup::Exotic => return Some(Vec::new()),
+            Lookup::Unavailable => return followed.optional.then(Vec::new),
+            Lookup::Rejected => return None,
         };
         if self.vulnerable.covers(&pick.name, &pick.version) {
             return None;
@@ -324,7 +329,7 @@ impl<'a> BlockingDependents<'a> {
             .into_iter()
             .filter_map(|(alias, dependency)| {
                 let request = self.request_for(alias, dependency.specifier)?;
-                Some(Followed { request, optional: dependency.optional })
+                Some(Followed { request, optional: followed.optional || dependency.optional })
             })
             .collect();
         Some(children)
@@ -345,7 +350,8 @@ impl<'a> BlockingDependents<'a> {
         }
         leading
             .into_iter()
-            .find(|key| self.is_ignored(key))
+            .filter(|key| key.name != *self.vulnerable.name && self.is_ignored(key))
+            .max_by_key(|key| key.suffix.registry_version())
             .and_then(|key| self.dependents.locked_request(key))
             .or_else(|| Some(Request::Declared { alias, specifier: specifier.to_string() }))
     }

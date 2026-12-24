@@ -1,0 +1,7 @@
+{
+  "name": "@pnpm.e2e/audit-fix-optional-holder",
+  "version": "1.2.0",
+  "optionalDependencies": {
+    "@pnpm.e2e/audit-fix-broken": "1.0.0"
+  }
+}

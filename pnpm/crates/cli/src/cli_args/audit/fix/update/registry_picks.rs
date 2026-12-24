@@ -23,11 +23,15 @@ use pnpm_package_manager::{
     dependency_manifest_hooks,
     load_install_pnpmfiles,
 };
-use pnpm_resolving_default_resolver::DefaultResolver;
+use pnpm_resolving_default_resolver::{
+    DefaultResolver,
+    SpecNotSupportedByAnyResolverError,
+};
 use pnpm_resolving_deps_resolver::ManifestTransformHooks;
 use pnpm_resolving_resolver_base::{
     ResolutionPolicyOptions,
     ResolveOptions,
+    ResolveResult,
     WantedDependency,
 };
 use serde_json::Value;
@@ -77,6 +81,17 @@ impl Pick {
     }
 }
 
+pub(super) enum Lookup {
+    Picked(Pick),
+    /// The registry has no version to pick. The install skips the dependency
+    /// when it is optional.
+    Unavailable,
+    /// The install would fail on the dependency.
+    Rejected,
+    /// A source other than a registry, such as Git.
+    Exotic,
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct DeclaredDependency<'a> {
     pub(super) specifier: &'a str,
@@ -89,8 +104,9 @@ pub(super) struct RegistryPicks {
     resolver: DefaultResolver,
     update_options: ResolveOptions,
     accepts_violations: bool,
+    blocks_exotic: bool,
     manifest_hooks: ManifestTransformHooks,
-    picks: HashMap<Request, Option<Pick>>,
+    lookups: HashMap<Request, Lookup>,
 }
 
 impl RegistryPicks {
@@ -118,35 +134,42 @@ impl RegistryPicks {
                 ..ResolveOptions::default()
             },
             accepts_violations: !state.config.resolved_minimum_release_age_strict(),
+            blocks_exotic: state.config.block_exotic_subdeps,
             manifest_hooks: manifest_hooks(state)?,
-            picks: HashMap::new(),
+            lookups: HashMap::new(),
         })
     }
 
     pub(super) async fn load(&mut self, requests: impl IntoIterator<Item = Request>) {
         let missing: HashSet<Request> = requests
             .into_iter()
-            .filter(|request| !self.picks.contains_key(request))
+            .filter(|request| !self.lookups.contains_key(request))
             .collect();
         let this = &*self;
         let loaded: Vec<_> = stream::iter(missing)
             .map(|request| async move {
-                let pick = this.pick(&request).await;
-                (request, pick)
+                let lookup = this.look_up(&request).await;
+                (request, lookup)
             })
             .buffer_unordered(CONCURRENT_LOOKUPS)
             .collect()
             .await;
-        self.picks.extend(loaded);
+        self.lookups.extend(loaded);
     }
 
-    /// The pick for a loaded `request`. `None` when the registry has none,
-    /// so a dependency that cannot be looked up is left as it is locked.
+    /// The pick for a loaded `request`, if it has one.
     pub(super) fn get(&self, request: &Request) -> Option<&Pick> {
-        self.picks.get(request)?.as_ref()
+        match self.lookup(request) {
+            Lookup::Picked(pick) => Some(pick),
+            Lookup::Unavailable | Lookup::Rejected | Lookup::Exotic => None,
+        }
     }
 
-    async fn pick(&self, request: &Request) -> Option<Pick> {
+    pub(super) fn lookup(&self, request: &Request) -> &Lookup {
+        self.lookups.get(request).unwrap_or(&Lookup::Unavailable)
+    }
+
+    async fn look_up(&self, request: &Request) -> Lookup {
         let locked_options = ResolveOptions::default();
         let (alias, specifier, options) = match request {
             Request::Locked { name, specifier } => (name, specifier, &locked_options),
@@ -157,32 +180,37 @@ impl RegistryPicks {
             bare_specifier: Some(specifier.clone()),
             ..WantedDependency::default()
         };
-        let lookup = async {
-            let result = self.resolver.resolve(&wanted, options).await?;
-            if let Some(violation) = result.policy_violation.filter(|_| !self.accepts_violations) {
-                return Err(violation.reason.into());
+        match self.resolver.resolve(&wanted, options).await {
+            Ok(result) => self.judge(result).await,
+            Err(error) if error.is::<SpecNotSupportedByAnyResolverError>() => self.exotic(),
+            Err(error) => {
+                tracing::debug!(target: "pnpm_cli", %error, %alias, specifier, "no version to pick");
+                Lookup::Unavailable
             }
-            let (Some(name_ver), Some(manifest)) =
-                (result.package.name_ver, result.package.manifest)
-            else {
-                return Ok(None);
-            };
-            let manifest = self.manifest_hooks
-                .apply(manifest, HookContext::silent)
-                .await
-                .map_err(|error| error.to_string())?;
-            Ok(Some(Pick { name: name_ver.name, version: name_ver.suffix, manifest }))
+        }
+    }
+
+    async fn judge(&self, result: ResolveResult) -> Lookup {
+        if result.policy_violation.is_some() && !self.accepts_violations {
+            return Lookup::Rejected;
+        }
+        let (Some(name_ver), Some(manifest)) = (result.package.name_ver, result.package.manifest)
+        else {
+            return self.exotic();
         };
-        lookup.await.unwrap_or_else(|error: Box<dyn std::error::Error + Send + Sync>| {
-            tracing::debug!(
-                target: "pnpm_cli",
-                %error,
-                %alias,
-                specifier,
-                "no pick to fix a vulnerability with",
-            );
-            None
-        })
+        match self.manifest_hooks.apply(manifest, HookContext::silent).await {
+            Ok(manifest) => {
+                Lookup::Picked(Pick { name: name_ver.name, version: name_ver.suffix, manifest })
+            }
+            Err(error) => {
+                tracing::debug!(target: "pnpm_cli", %error, "a hook failed on a pick");
+                Lookup::Rejected
+            }
+        }
+    }
+
+    fn exotic(&self) -> Lookup {
+        if self.blocks_exotic { Lookup::Rejected } else { Lookup::Exotic }
     }
 }
 

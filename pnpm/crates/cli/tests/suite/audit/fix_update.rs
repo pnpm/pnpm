@@ -23,9 +23,12 @@ const HOLDER_UNPINNED_PKG: &str = "@pnpm.e2e/audit-fix-holder-unpinned";
 /// Its 1.0.0 depends on `^1.0.0` of [`HELD_PKG`] and its 1.1.0 on another
 /// package that does.
 const BRIDGED_HOLDER_PKG: &str = "@pnpm.e2e/audit-fix-bridged-holder";
-/// Its 1.0.0 depends on `^1.0.0` of [`HELD_PKG`] and its 1.1.0 only on an
-/// optional package the registry does not have.
+/// Its 1.0.0 depends on `^1.0.0` of [`HELD_PKG`]. Its 1.1.0 depends only on an
+/// optional package the registry does not have, and its 1.2.0 on an optional
+/// package that requires a missing one.
 const OPTIONAL_HOLDER_PKG: &str = "@pnpm.e2e/audit-fix-optional-holder";
+/// Its 1.0.0 pins [`HELD_PKG`] to 1.0.0 and its 1.1.0 depends on `^1.0.0`.
+const PINNED_VERSION_HOLDER_PKG: &str = "@pnpm.e2e/audit-fix-pinned-version-holder";
 
 /// The lockfile pins a vulnerable `multi-version-a@2.0.0`, a safe copy of the
 /// same package at 1.0.0, and `multi-version-b@3.0.0`, and every range admits
@@ -250,20 +253,51 @@ fn audit_fix_update_moves_a_catalog_dependency_that_holds_back_the_fix() {
 
 #[test]
 fn audit_fix_update_moves_a_dependent_that_adds_an_unavailable_optional_package() {
+    assert_moves_optional_holder("~1.1.0 || 1.0.0", "1.1.0");
+}
+
+#[test]
+fn audit_fix_update_moves_a_dependent_that_adds_a_broken_optional_subtree() {
+    assert_moves_optional_holder("^1.0.0", "1.2.0");
+}
+
+fn assert_moves_optional_holder(declared: &str, moved_to: &str) {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     lock_with(
         &workspace,
         &serde_json::json!({ OPTIONAL_HOLDER_PKG: "1.0.0" }),
-        &serde_json::json!({ OPTIONAL_HOLDER_PKG: "^1.0.0" }),
+        &serde_json::json!({ OPTIONAL_HOLDER_PKG: declared }),
     );
 
     let audit_registry =
         AuditRegistry::reporting(&workspace, npmrc_info.mock_instance.url(), HELD_PKG, "<2.0.0");
     fix_with_update(&workspace);
 
-    assert_locked(&workspace, &[(OPTIONAL_HOLDER_PKG, "1.1.0")]);
+    assert_locked(&workspace, &[(OPTIONAL_HOLDER_PKG, moved_to)]);
     assert!(!read_lockfile(&workspace).contains(HELD_PKG));
+    audit_registry.mock.assert();
+    drop((root, npmrc_info));
+}
+
+/// `updateConfig.ignoreDependencies` does not keep a vulnerable version, so it
+/// does not hold back the dependent that pins one either.
+#[test]
+fn audit_fix_update_moves_a_dependent_that_pins_an_ignored_vulnerable_package() {
+    let CommandTempCwd { workspace, root, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    lock_with(
+        &workspace,
+        &serde_json::json!({ PINNED_VERSION_HOLDER_PKG: "1.0.0" }),
+        &serde_json::json!({ PINNED_VERSION_HOLDER_PKG: "^1.0.0" }),
+    );
+    append_workspace_settings(&workspace, &ignore_setting(HELD_PKG));
+
+    let audit_registry =
+        AuditRegistry::reporting(&workspace, npmrc_info.mock_instance.url(), HELD_PKG, "<1.0.1");
+    fix_with_update(&workspace);
+
+    assert_locked(&workspace, &[(PINNED_VERSION_HOLDER_PKG, "1.1.0"), (HELD_PKG, "1.0.1")]);
     audit_registry.mock.assert();
     drop((root, npmrc_info));
 }
