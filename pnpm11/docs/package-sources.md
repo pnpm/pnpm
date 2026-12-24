@@ -111,6 +111,8 @@ pnpm add <git remote url>
 
 Installs the package from the hosted Git provider, cloning it with Git.
 
+If the `files` list in `package.json` excludes `binding.gyp`, that file does not trigger a build during installation.
+
 You may install packages from Git by:
 
 * Latest commit from default branch:

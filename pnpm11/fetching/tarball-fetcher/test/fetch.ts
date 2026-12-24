@@ -935,6 +935,15 @@ test('when extracting files with the same name, pick the last ones', async () =>
   expect(manifest?.name).toBe('pkg2')
 })
 
+async function fetchGitTarballFixture (dir: string, subdir?: string) {
+  const archive = execFileSync('tar', ['-czf', '-', 'repo'], { cwd: dir })
+  mockAgent.get(registry).intercept({ path: '/repo.tgz', method: 'GET' }).reply(200, archive)
+  const resolution = { tarball: `${registry}/repo.tgz`, path: subdir }
+  const indexKey = path.join(dir, 'index.json')
+  const result = await fetch.gitHostedTarball(cafs, resolution, { filesIndexFile: indexKey, lockfileDir: dir, pkg })
+  return { result, index: storeIndex.get(indexKey) }
+}
+
 test.each([
   { root: true, sub: false },
   { root: false, sub: true },
@@ -955,17 +964,28 @@ test.each([
     fs.mkdirSync(path.join(dir, 'repo/sub'))
     fs.writeFileSync(path.join(dir, 'repo/sub/package.json'), manifest('sub', sub))
   }
-  const archive = execFileSync('tar', ['-czf', '-', 'repo'], { cwd: dir })
-  mockAgent.get(registry).intercept({ path: '/repo.tgz', method: 'GET' }).reply(200, archive)
-  const resolution = { tarball: `${registry}/repo.tgz`, path: sub == null ? undefined : 'sub' }
-  const indexKey = path.join(dir, 'index.json')
-  const result = await fetch.gitHostedTarball(cafs, resolution, { filesIndexFile: indexKey, lockfileDir: dir, pkg })
+  const { result, index } = await fetchGitTarballFixture(dir, sub == null ? undefined : 'sub')
 
   expect(result.manifest?.name).toBe(sub == null ? 'root' : 'sub')
   expect(result.requiresBuild).toBe(sub ?? root)
   expect(result.requiresPrepare).toBe(false)
   expect(result.ignoredBuild).toBe(false)
-  expect(storeIndex.get(indexKey)).toMatchObject({ requiresBuild: result.requiresBuild, requiresPrepare: false })
+  expect(index).toMatchObject({ requiresBuild: result.requiresBuild, requiresPrepare: false })
+})
+
+test('git tarball does not require a build for a binding.gyp excluded from the root package', async () => {
+  const dir = temporaryDirectory()
+  const repo = path.join(dir, 'repo')
+  fs.mkdirSync(repo)
+  fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ name: 'root', version: '1.0.0', files: ['index.js'] }))
+  fs.writeFileSync(path.join(repo, 'index.js'), '')
+  fs.writeFileSync(path.join(repo, 'binding.gyp'), '{}')
+
+  const { result, index } = await fetchGitTarballFixture(dir)
+
+  expect(Array.from(result.filesMap.keys()).sort(lexCompare)).toStrictEqual(['index.js', 'package.json'])
+  expect(result.requiresBuild).toBe(false)
+  expect(index).toMatchObject({ requiresBuild: false })
 })
 
 test('use the subfolder when path is present', async () => {
