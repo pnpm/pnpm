@@ -959,10 +959,7 @@ fn no_optional_excludes_an_optional_link_dep_from_a_slot() {
 
     let lockfile = read_lockfile(&workspace.join("pnpm-lock.yaml"));
     let snapshots = snapshot_entries(&lockfile, "@pnpm.e2e/abc-optional-peers");
-    let (_, snapshot) = snapshots
-        .as_slice()
-        .first()
-        .expect("abc optional-peers snapshot");
+    let (_, snapshot) = snapshots.first().expect("abc optional-peers snapshot");
     let peer_name = "@pnpm.e2e/peer-c".parse().expect("parse peer name");
     assert!(
         snapshot.optional_dependencies

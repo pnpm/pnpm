@@ -666,7 +666,7 @@ fn run_gate_passes_when_a_scope_route_changes() {
         };
         let mut state = pnpm_workspace_state::load_workspace_state(dir.path()).unwrap().unwrap();
         state.settings.registry_routes = Some(routes_of(resolved));
-        state.settings.installed_registry_routes = installed.map(&routes_of);
+        state.settings.installed_registry_routes = installed.map(routes_of);
         pnpm_workspace_state::update_workspace_state(dir.path(), &state).unwrap();
         let live = config_of(live);
         // An edit the gate passes on would have it record the state again.
