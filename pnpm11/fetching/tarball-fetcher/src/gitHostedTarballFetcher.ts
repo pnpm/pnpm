@@ -44,7 +44,7 @@ export function createGitHostedTarballFetcher (fetchRemoteTarball: FetchFunction
         filesIndexFile: prepareResult.filesIndexFile,
         filesMap: prepareResult.filesMap,
         manifest: prepareResult.manifest ?? manifest,
-        requiresBuild,
+        requiresBuild: prepareResult.requiresBuild ?? requiresBuild,
         requiresPrepare: prepareResult.requiresPrepare,
         ignoredBuild: prepareResult.ignoredBuild,
         // Propagate the raw tarball integrity so the lockfile pins it and
@@ -67,6 +67,7 @@ interface PrepareGitHostedPkgResult {
   filesIndexFile: string
   filesMap: FilesMap
   manifest?: BundledManifest
+  requiresBuild?: boolean
   ignoredBuild: boolean
   requiresPrepare: boolean
 }

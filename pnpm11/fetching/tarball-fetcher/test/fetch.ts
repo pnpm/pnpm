@@ -1,4 +1,5 @@
 /// <reference path="../../../__typings__/index.d.ts" />
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
@@ -932,6 +933,39 @@ test('when extracting files with the same name, pick the last ones', async () =>
   const pkgJson = JSON.parse(fs.readFileSync(filesMap.get('package.json')!, 'utf8'))
   expect(pkgJson.name).toBe('pkg2')
   expect(manifest?.name).toBe('pkg2')
+})
+
+test.each([
+  { root: true, sub: false },
+  { root: false, sub: true },
+  { root: true, sub: true },
+  { root: false, sub: false },
+  { root: true, sub: undefined },
+  { root: false, sub: undefined },
+])('git tarball uses the selected package for requiresBuild (root=$root, sub=$sub)', async ({ root, sub }) => {
+  const dir = temporaryDirectory()
+  const manifest = (name: string, build: boolean) => JSON.stringify({
+    name,
+    version: '1.0.0',
+    scripts: build ? { postinstall: 'echo built' } : {},
+  })
+  fs.mkdirSync(path.join(dir, 'repo'))
+  fs.writeFileSync(path.join(dir, 'repo/package.json'), manifest('root', root))
+  if (sub != null) {
+    fs.mkdirSync(path.join(dir, 'repo/sub'))
+    fs.writeFileSync(path.join(dir, 'repo/sub/package.json'), manifest('sub', sub))
+  }
+  const archive = execFileSync('tar', ['-czf', '-', 'repo'], { cwd: dir })
+  mockAgent.get(registry).intercept({ path: '/repo.tgz', method: 'GET' }).reply(200, archive)
+  const resolution = { tarball: `${registry}/repo.tgz`, path: sub == null ? undefined : 'sub' }
+  const indexKey = path.join(dir, 'index.json')
+  const result = await fetch.gitHostedTarball(cafs, resolution, { filesIndexFile: indexKey, lockfileDir: dir, pkg })
+
+  expect(result.manifest?.name).toBe(sub == null ? 'root' : 'sub')
+  expect(result.requiresBuild).toBe(sub ?? root)
+  expect(result.requiresPrepare).toBe(false)
+  expect(result.ignoredBuild).toBe(false)
+  expect(storeIndex.get(indexKey)).toMatchObject({ requiresBuild: result.requiresBuild, requiresPrepare: false })
 })
 
 test('use the subfolder when path is present', async () => {
