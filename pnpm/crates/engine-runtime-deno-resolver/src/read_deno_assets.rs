@@ -1,16 +1,12 @@
-//! GitHub Releases asset enumerator for [`crate::DenoResolver`].
+//! Deno release reader for [`crate::DenoResolver`].
 //!
-//! Each Deno release publishes a `deno-<arch>-<vendor>-<os>.zip`
-//! per platform plus a sibling `<asset>.sha256sum` text file with
-//! the hex-encoded SHA-256. This module:
+//! Each Deno release publishes a `deno-<triple>.zip` per platform plus a
+//! sibling `<asset>.sha256sum` text file with the hex-encoded SHA-256.
+//! The checksum files are read from their download URLs, because GitHub's
+//! API limits how many release lists an address can request.
 //!
-//! 1. GETs `https://api.github.com/repos/denoland/deno/releases/tags/v<version>`
-//!    and pulls the `assets[]` list.
-//! 2. For each asset whose filename matches the deno-release pattern,
-//!    fetches the sibling `.sha256sum`, decodes the hex hash, and
-//!    builds a [`PlatformAssetResolution`].
-//! 3. Sorts the resulting variants lexically by URL, so the lockfile
-//!    stays diff-stable across runs.
+//! `dl.deno.land` is no substitute for the GitHub downloads: it serves
+//! archives with other checksums for the same version.
 
 use std::sync::Arc;
 
@@ -22,6 +18,7 @@ use derive_more::{
     Display,
     Error,
 };
+use futures_util::future::try_join_all;
 use miette::Diagnostic;
 use pnpm_lockfile::{
     BinaryArchive,
@@ -32,7 +29,6 @@ use pnpm_lockfile::{
     PlatformAssetTarget,
 };
 use pnpm_network::ThrottledClient;
-use serde::Deserialize;
 use ssri::Integrity;
 
 /// Errors raised by the asset enumerator. Surfaced through
@@ -65,22 +61,6 @@ pub enum ReadDenoAssetsError {
         url: String,
     },
 
-    #[display("Failed to GET release index for Deno v{version}")]
-    #[diagnostic(code(ERR_PNPM_DENO_GITHUB_FAILURE))]
-    FetchReleaseIndex {
-        version: String,
-        #[error(source)]
-        error: Arc<reqwest::Error>,
-    },
-
-    #[display("Failed to decode release index for Deno v{version}")]
-    #[diagnostic(code(ERR_PNPM_DENO_GITHUB_FAILURE))]
-    DecodeReleaseIndex {
-        version: String,
-        #[error(source)]
-        error: Arc<serde_json::Error>,
-    },
-
     #[display("Failed to parse integrity for {url}")]
     #[diagnostic(code(ERR_PNPM_DENO_PARSE_HASH))]
     Integrity {
@@ -90,98 +70,85 @@ pub enum ReadDenoAssetsError {
     },
 }
 
-#[derive(Deserialize)]
-struct ReleaseIndex {
-    #[serde(default)]
-    assets: Option<Vec<ReleaseAsset>>,
+/// Where Deno's releases are downloaded from.
+pub const DENO_DOWNLOAD_URL: &str = "https://github.com/denoland/deno/releases/download";
+
+/// A platform build a Deno release can ship.
+struct DenoBuild {
+    triple: &'static str,
+    os: &'static str,
+    cpus: &'static [&'static str],
 }
 
-#[derive(Deserialize)]
-struct ReleaseAsset {
-    name: String,
-    browser_download_url: String,
-}
+const DENO_BUILDS: &[DenoBuild] = &[
+    DenoBuild { triple: "aarch64-apple-darwin", os: "darwin", cpus: &["arm64"] },
+    DenoBuild { triple: "aarch64-pc-windows-msvc", os: "win32", cpus: &["arm64"] },
+    DenoBuild { triple: "aarch64-unknown-linux-gnu", os: "linux", cpus: &["arm64"] },
+    DenoBuild { triple: "x86_64-apple-darwin", os: "darwin", cpus: &["x64"] },
+    // Windows on ARM runs x64 binaries under emulation.
+    DenoBuild { triple: "x86_64-pc-windows-msvc", os: "win32", cpus: &["x64", "arm64"] },
+    DenoBuild { triple: "x86_64-unknown-linux-gnu", os: "linux", cpus: &["x64"] },
+];
 
-/// Fetch and decode every Deno release asset for `version`.
+/// The builds the `v{version}` release under `download_url` ships, sorted by
+/// URL so the lockfile stays diff-stable across runs. A build the release has
+/// no checksum file for is left out.
 pub async fn read_deno_assets(
     http_client: &ThrottledClient,
+    download_url: &str,
     version: &str,
 ) -> Result<Vec<PlatformAssetResolution>, ReadDenoAssetsError> {
-    let assets = release_assets(http_client, version).await?;
-    let mut variants = Vec::new();
-    for asset in &assets {
-        let Some(targets) = parse_asset_name(&asset.name) else { continue };
-        variants.push(asset_resolution(http_client, asset, targets).await?);
+    let release_url = format!("{download_url}/v{version}");
+    let reads = DENO_BUILDS.iter().map(|build| asset_resolution(http_client, &release_url, build));
+    let mut variants: Vec<_> = try_join_all(reads).await?
+        .into_iter()
+        .flatten()
+        .collect();
+    if variants.is_empty() {
+        return Err(ReadDenoAssetsError::MissingAssets { version: version.to_string() });
     }
     variants.sort_by(|a, b| variant_url(a).cmp(variant_url(b)));
     Ok(variants)
 }
 
-/// The assets GitHub lists for the `v{version}` release.
-async fn release_assets(
-    http_client: &ThrottledClient,
-    version: &str,
-) -> Result<Vec<ReleaseAsset>, ReadDenoAssetsError> {
-    let release_index_url =
-        format!("https://api.github.com/repos/denoland/deno/releases/tags/v{version}");
-    let fetch_failed = |error| ReadDenoAssetsError::FetchReleaseIndex {
-        version: version.to_string(),
-        error: Arc::new(error),
-    };
-    let response = http_client
-        .acquire_for_url(&release_index_url)
-        .await
-        .map_err(fetch_failed)?
-        .get(&release_index_url)
-        .send()
-        .await
-        .and_then(reqwest::Response::error_for_status)
-        .map_err(fetch_failed)?;
-    let body = response.text().await.map_err(fetch_failed)?;
-    let index: ReleaseIndex = serde_json::from_str(&body)
-        .map_err(|error| ReadDenoAssetsError::DecodeReleaseIndex {
-            version: version.to_string(),
-            error: Arc::new(error),
-        })?;
-    index.assets.ok_or_else(|| ReadDenoAssetsError::MissingAssets { version: version.to_string() })
-}
-
-/// The download one release asset describes, with the integrity read from
-/// the `.sha256sum` file beside it.
+/// The download of `build`, with the integrity read from the `.sha256sum`
+/// file beside it. `None` when the release has no such file.
 async fn asset_resolution(
     http_client: &ThrottledClient,
-    asset: &ReleaseAsset,
-    targets: Vec<PlatformAssetTarget>,
-) -> Result<PlatformAssetResolution, ReadDenoAssetsError> {
-    let sha256 = fetch_sha256(http_client, &asset.browser_download_url).await?;
-    // `fetch_sha256` already validates that `sha256` is a 64-char
-    // lower-case hex run via `extract_sha256`, so `decode_hex`
-    // cannot fail here. Map the impossible-failure branch to
-    // `ERR_PNPM_DENO_PARSE_HASH` rather than silently falling back to an
-    // empty byte slice so a future change to `extract_sha256`
-    // that loosens the validator surfaces with the right error
-    // code instead of an opaque integrity-parse failure.
+    release_url: &str,
+    build: &DenoBuild,
+) -> Result<Option<PlatformAssetResolution>, ReadDenoAssetsError> {
+    let url = format!("{release_url}/deno-{}.zip", build.triple);
+    let checksum_url = format!("{url}.sha256sum");
+    let Some(sha256) = fetch_sha256(http_client, &checksum_url).await? else {
+        return Ok(None);
+    };
+    // `extract_sha256` only yields 64 hex digits, so this fails only if its
+    // validation is loosened.
     let hex_bytes = decode_hex(&sha256)
-        .ok_or_else(|| ReadDenoAssetsError::ParseHash {
-            url: asset.browser_download_url.clone(),
-        })?;
+        .ok_or_else(|| ReadDenoAssetsError::ParseHash { url: checksum_url.clone() })?;
     let integrity: Integrity = format!("sha256-{}", BASE64_STANDARD.encode(hex_bytes))
         .parse()
         .map_err(|error| ReadDenoAssetsError::Integrity {
-            url: asset.browser_download_url.clone(),
+            url: checksum_url,
             error: Arc::new(error),
         })?;
     let binary = BinaryResolution {
-        url: asset.browser_download_url
-            .strip_suffix(".sha256sum")
-            .unwrap_or(&asset.browser_download_url)
-            .to_string(),
+        url,
         integrity,
-        bin: BinarySpec::Single(deno_bin_path(&targets[0].os).to_string()),
+        bin: BinarySpec::Single(deno_bin_path(build.os).to_string()),
         archive: BinaryArchive::Zip,
         prefix: None,
     };
-    Ok(PlatformAssetResolution { resolution: LockfileResolution::Binary(binary), targets })
+    let targets = build.cpus
+        .iter()
+        .map(|cpu| PlatformAssetTarget {
+            os: build.os.to_string(),
+            cpu: (*cpu).to_string(),
+            libc: None,
+        })
+        .collect();
+    Ok(Some(PlatformAssetResolution { resolution: LockfileResolution::Binary(binary), targets }))
 }
 
 fn variant_url(variant: &PlatformAssetResolution) -> &str {
@@ -191,39 +158,12 @@ fn variant_url(variant: &PlatformAssetResolution) -> &str {
     }
 }
 
-/// Parse `deno-<cpu>-<vendor-os>.zip.sha256sum` into the
-/// [`PlatformAssetTarget`]s the variant covers.
-fn parse_asset_name(name: &str) -> Option<Vec<PlatformAssetTarget>> {
-    let stem = name.strip_suffix(".zip.sha256sum")?;
-    let body = stem.strip_prefix("deno-")?;
-    let (cpu_raw, vendor_os) = body.split_once('-')?;
-    let cpu = match cpu_raw {
-        "aarch64" => "arm64",
-        "x86_64" => "x64",
-        _ => return None,
-    };
-    let os = match vendor_os {
-        "apple-darwin" => "darwin",
-        "unknown-linux-gnu" => "linux",
-        "pc-windows-msvc" => "win32",
-        _ => return None,
-    };
-    let mut targets =
-        vec![PlatformAssetTarget { os: os.to_string(), cpu: cpu.to_string(), libc: None }];
-    if os == "win32" && cpu == "x64" {
-        targets.push(PlatformAssetTarget {
-            os: "win32".to_string(),
-            cpu: "arm64".to_string(),
-            libc: None,
-        });
-    }
-    Some(targets)
-}
-
+/// The hash in the checksum file at `url`, or `None` when there is no such
+/// file.
 async fn fetch_sha256(
     http_client: &ThrottledClient,
     url: &str,
-) -> Result<String, ReadDenoAssetsError> {
+) -> Result<Option<String>, ReadDenoAssetsError> {
     let response = http_client
         .acquire_for_url(url)
         .await
@@ -238,6 +178,9 @@ async fn fetch_sha256(
             url: url.to_string(),
             error: Arc::new(error),
         })?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
     if !response.status().is_success() {
         return Err(ReadDenoAssetsError::GithubStatus {
             url: url.to_string(),
@@ -251,7 +194,9 @@ async fn fetch_sha256(
             url: url.to_string(),
             error: Arc::new(error),
         })?;
-    extract_sha256(&body).ok_or_else(|| ReadDenoAssetsError::ParseHash { url: url.to_string() })
+    extract_sha256(&body)
+        .map(Some)
+        .ok_or_else(|| ReadDenoAssetsError::ParseHash { url: url.to_string() })
 }
 
 /// Lift a 64-character hex string out of an arbitrary body, matching
