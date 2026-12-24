@@ -662,7 +662,7 @@ fn rebuild_patches_a_package_a_failed_forced_install_left_unpatched() {
     append_workspace_yaml_key(
         &workspace,
         "patchedDependencies",
-        &format!("\n  '{patched_name}@1.0.0': patches/marker.patch"),
+        format!("\n  '{patched_name}@1.0.0': patches/marker.patch"),
     );
     append_workspace_yaml_key(&workspace, "sideEffectsCache", "false");
     append_workspace_yaml_key(
