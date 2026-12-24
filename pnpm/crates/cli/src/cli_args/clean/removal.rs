@@ -14,6 +14,7 @@ use super::{
         PlannedClean,
     },
 };
+use crate::cli_args::task_run_state;
 use miette::{
     Context,
     IntoDiagnostic,
@@ -40,7 +41,7 @@ use std::{
 /// alongside the regular package directories. Any other dotfile (e.g.
 /// `.cache`) is left in place.
 pub(super) const PNPM_HIDDEN_ENTRIES: &[&str] =
-    &[".bin", ".modules.yaml", ".pnpm", ".pnpm-workspace-state-v1.json"];
+    &[".bin", ".modules.yaml", ".pnpm", ".pnpm-workspace-state-v1.json", task_run_state::STATE_DIR];
 
 /// Hidden entries removed from the shared workspace `node_modules` when a
 /// narrowed clean targets the root importer: `.pnpm` and `.modules.yaml` back

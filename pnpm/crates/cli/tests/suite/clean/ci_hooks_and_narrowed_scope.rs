@@ -111,11 +111,14 @@ fn clean_no_recursive_narrows_to_current_project_and_preserves_shared_virtual_st
 
     let reinstall = run_pnpm(&workspace, &["install"]);
     assert!(reinstall.status.success(), "{reinstall:?}");
+    let task_run_state = workspace.join("node_modules/.pnpm-task-run-state-v1");
+    fs::create_dir_all(&task_run_state).expect("create the task run state directory");
     let root_clean = run_pnpm(&workspace, &["clean", "--no-recursive"]);
     assert!(root_clean.status.success(), "{root_clean:?}");
     assert!(!workspace.join("node_modules/dep-a").exists(), "root direct link cleaned");
     assert!(pkg_a.join("node_modules/dep-b/package.json").exists(), "member link resolves");
     assert!(workspace.join("node_modules/.pnpm").exists(), "shared .pnpm preserved");
+    assert!(task_run_state.exists(), "the workspace's shared task run state preserved");
 
     drop(root);
 }

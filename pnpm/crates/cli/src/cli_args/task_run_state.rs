@@ -42,7 +42,7 @@ use std::{
 };
 
 const STATE_VERSION: u8 = 1;
-const STATE_DIR: &str = ".pnpm-task-run-state-v1";
+pub(super) const STATE_DIR: &str = ".pnpm-task-run-state-v1";
 const LATEST_STATE_FILE: &str = "latest.json";
 const PUBLISHED_SUFFIX: &str = ".published";
 const FINISHED_SUFFIX: &str = ".finished";
@@ -330,7 +330,11 @@ impl TaskRunState {
         }
         drop(file);
         drop(writer);
-        if let Err(error) = pnpm_fs::write_atomic(&self.finished_path, &[]) {
+        // A script of this run can delete the journal, as `pnpm clean` does.
+        // Writing the marker then would recreate the state directory.
+        if self.file_path.exists()
+            && let Err(error) = pnpm_fs::write_atomic(&self.finished_path, &[])
+        {
             if is_state_unavailable_error(&error) {
                 return Ok(());
             }
