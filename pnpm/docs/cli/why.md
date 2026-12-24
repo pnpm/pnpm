@@ -60,7 +60,7 @@ esbuild
       tsx@4.23.1
 ```
 
-A dependent whose `package.json` cannot be read is listed under `<unknown>`.
+A dependent whose manifest cannot be read is listed under `<unknown>`.
 
 ### --prod, -P, --production
 
