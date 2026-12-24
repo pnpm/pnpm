@@ -192,7 +192,7 @@ bcrypt = { version = "0.19.3" }
 bytes = { version = "1.12.2" }
 cap-primitives = { version = "4.0.3" }
 cargo-lock = { version = "11.1.0" }
-cargo-util-schemas = { version = "0.15.0" }
+cargo-util-schemas = { version = "0.16.0" }
 jiff = { version = "1.1.1" }
 console = { version = "0.16.8" }
 core-foundation = { version = "0.10.1" }
@@ -234,15 +234,15 @@ miette = { version = "7.6.0", features = ["fancy"] }
 libmimalloc-sys = { version = "3.7.3" }
 mimalloc = { version = "3.7.3" }
 ctor = { version = "1.0.15", default-features = false }
-napi = { version = "3.17.0", default-features = false, features = [
+napi = { version = "3.18.0", default-features = false, features = [
   "napi8",
   "object_indexmap",
   "serde-json",
   "tokio_rt",
   "async",
 ] }
-napi-build = { version = "2.7.0" }
-napi-derive = { version = "3.8.0" }
+napi-build = { version = "2.8.0" }
+napi-derive = { version = "3.9.0" }
 num_cpus = { version = "1.17.0" }
 object = { version = "0.41.1", default-features = false, features = ["read", "std"] }
 object_store = { version = "0.14.3", features = ["aws"] }
@@ -269,7 +269,7 @@ prost = { version = "0.14.6" }
 pubgrub = { version = "0.4.0" }
 pep440_rs = { version = "0.7.3" }
 pep508_rs = { version = "0.9.2" }
-pgp = { version = "0.23.0", default-features = false }
+pgp = { version = "0.23.1", default-features = false }
 qrcode = { version = "0.15.0", default-features = false }
 rayon = { version = "1.12.0" }
 regex = { version = "1.13.2" }
@@ -336,9 +336,9 @@ yamlpath = { version = "1.33.1" }
 wax = { version = "0.7.0" }
 which = { version = "8.0.7" }
 zeroize = { version = "1.9.2" }
-zip = { version = "9.10.0", default-features = false, features = ["deflate"] }
-zstd = { version = "0.14.5", default-features = false }
-zune-inflate = { version = "0.2.55" }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+zstd = { version = "0.14.6", default-features = false }
+zune-inflate = { version = "0.2.56" }
 
 # Dev dependencies
 assert_cmd = { version = "2.2.2" }
