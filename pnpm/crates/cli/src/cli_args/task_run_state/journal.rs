@@ -132,12 +132,7 @@ impl TaskRunStateContext {
         }
         let latest = match fs::read_to_string(&self.latest_state_path) {
             Ok(contents) => serde_json::from_str::<StateHeader>(&contents).ok(),
-            Err(error)
-                if error.kind() == io::ErrorKind::NotFound
-                    || is_state_unavailable_error(&error) =>
-            {
-                return Ok(None);
-            }
+            Err(error) if is_state_unavailable_error(&error) => return Ok(None),
             Err(error) => {
                 return Err(error)
                     .into_diagnostic()

@@ -194,12 +194,7 @@ impl TaskRunStateContext {
         let file_path = self.journal_path(&run);
         let contents = match fs::read(&file_path) {
             Ok(contents) => contents,
-            Err(error)
-                if error.kind() == io::ErrorKind::NotFound
-                    || is_state_unavailable_error(&error) =>
-            {
-                return Ok(None);
-            }
+            Err(error) if is_state_unavailable_error(&error) => return Ok(None),
             Err(error) => {
                 return Err(error)
                     .into_diagnostic()
@@ -333,7 +328,7 @@ impl TaskRunState {
         // This must not create the state directory again after `pnpm clean`
         // removed it during the run.
         if let Err(error) = File::create_new(&self.finished_path) {
-            if error.kind() == io::ErrorKind::NotFound || is_state_unavailable_error(&error) {
+            if is_state_unavailable_error(&error) {
                 return Ok(());
             }
             return Err(error)
@@ -439,8 +434,15 @@ impl StateStorageError {
     }
 }
 
+/// Whether the state cannot be stored or read, which must not fail the run.
+/// `NotFound` counts because `pnpm clean` can remove the state at any moment.
 fn is_state_unavailable_error(error: &io::Error) -> bool {
-    matches!(error.kind(), io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem)
+    matches!(
+        error.kind(),
+        io::ErrorKind::NotFound
+            | io::ErrorKind::PermissionDenied
+            | io::ErrorKind::ReadOnlyFilesystem
+    )
 }
 
 fn run_id(generation: u64) -> String {
