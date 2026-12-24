@@ -254,7 +254,8 @@ fn collect_linked_workspace_component(
     let ws_name = ws_manifest
         .get("name")
         .and_then(|value| value.as_str())
-        .map_or_else(|| name.to_string(), ToString::to_string);
+        .map(ToString::to_string)
+        .unwrap_or_else(|| name.to_string());
     let ws_version = ws_manifest
         .get("version")
         .and_then(|value| value.as_str())
