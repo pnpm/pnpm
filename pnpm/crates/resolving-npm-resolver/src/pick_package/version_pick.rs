@@ -7,9 +7,9 @@ use super::{
 };
 use crate::{
     OfflineStoreView,
+    PackagePickPolicy,
     PickPackageFromMetaError,
     pick_package_from_meta::{
-        LatestFallback,
         PickPackageFromMetaOptions,
         RegistryPackageSpec,
         RegistryPackageSpecType,
@@ -20,7 +20,6 @@ use crate::{
         pick_version_by_version_range,
     },
 };
-use jiff::Timestamp;
 use node_semver::{
     Identifier,
     Version,
@@ -30,7 +29,6 @@ use pnpm_registry::{
     PackageVersion,
 };
 use pnpm_resolving_resolver_base::VersionSelectors;
-use pnpm_version_policy::PackageVersionPolicy;
 use std::{
     collections::HashSet,
     sync::Arc,
@@ -42,13 +40,10 @@ use std::{
 #[derive(Clone, Copy)]
 pub(super) struct PickerOpts<'a> {
     pub(super) preferred_version_selectors: Option<&'a VersionSelectors>,
-    pub(super) published_by: Option<Timestamp>,
-    pub(super) fallback_published_by: Option<Timestamp>,
-    pub(super) published_by_exclude: Option<&'a PackageVersionPolicy>,
+    pub(super) policy: PackagePickPolicy<'a>,
     pub(super) pick_lowest_version: bool,
     pub(super) include_latest_tag: bool,
     pub(super) current_version: Option<&'a Version>,
-    pub(super) latest_fallback: LatestFallback,
     pub(super) missing_time: MissingTimeHandling,
 }
 
@@ -71,7 +66,7 @@ pub(super) fn pick_matching_version_fast(
     spec: &RegistryPackageSpec,
     meta: &Package,
 ) -> Result<Option<Arc<PackageVersion>>, PickPackageFromMetaError> {
-    if picker_opts.published_by.is_some() {
+    if picker_opts.policy.published_by.is_some() {
         pick_respecting_min_release_age(picker_opts, spec, meta)
     } else {
         pick_ignoring_release_age(picker_opts, spec, meta)
@@ -147,9 +142,12 @@ pub(super) fn pick_matching_version_final(
                 picker_opts.missing_time.warn,
             );
             let fallback = PickerOpts {
-                published_by: None,
-                fallback_published_by: None,
-                published_by_exclude: None,
+                policy: PackagePickPolicy {
+                    published_by: None,
+                    fallback_published_by: None,
+                    published_by_exclude: None,
+                    ..picker_opts.policy
+                },
                 ..*picker_opts
             };
             pick_matching_version_fast(&fallback, spec, meta)
@@ -183,7 +181,7 @@ fn pick_admitting_undated_versions(
         .map(|manifest| manifest.version.to_string())
         .filter(|version| {
             meta.is_undated(version)
-                && !picker_opts.published_by_exclude.is_some_and(|policy| {
+                && !picker_opts.policy.published_by_exclude.is_some_and(|policy| {
                     policy.matches_version(&meta.name, version)
                 })
         });
@@ -242,7 +240,7 @@ fn pick_within_fallback_cutoff(
     meta: &Package,
 ) -> Result<Option<Arc<PackageVersion>>, PickPackageFromMetaError> {
     let (Some(cutoff), Some(fallback)) =
-        (picker_opts.published_by, picker_opts.fallback_published_by)
+        (picker_opts.policy.published_by, picker_opts.policy.fallback_published_by)
     else {
         return Ok(None);
     };
@@ -264,7 +262,7 @@ fn pick_ignoring_maturity(
         published_by: None,
         published_by_exclude: None,
         undated_versions: UndatedVersions::NeedFullMetadata,
-        latest_fallback: picker_opts.latest_fallback,
+        latest_fallback: picker_opts.policy.latest_fallback,
     };
     pick_package_from_meta(pick_lowest_version_by_version_range, &fallback_opts, meta, target_spec)
 }
@@ -391,10 +389,10 @@ pub(super) fn pick_max(
 pub(super) fn meta_opts<'a>(picker_opts: &'a PickerOpts<'_>) -> PickPackageFromMetaOptions<'a> {
     PickPackageFromMetaOptions {
         preferred_version_selectors: picker_opts.preferred_version_selectors,
-        published_by: picker_opts.published_by,
-        published_by_exclude: picker_opts.published_by_exclude,
+        published_by: picker_opts.policy.published_by,
+        published_by_exclude: picker_opts.policy.published_by_exclude,
         undated_versions: picker_opts.missing_time.undated_versions,
-        latest_fallback: picker_opts.latest_fallback,
+        latest_fallback: picker_opts.policy.latest_fallback,
     }
 }
 

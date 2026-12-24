@@ -94,8 +94,7 @@ pub(super) async fn resolve_explicit_registry_spec(
     if spec.starts_with("npm:") {
         return Ok(None);
     }
-    let add = inputs.add;
-    let resolution = inputs.resolution;
+    let AddResolveInputs { add, resolution, .. } = *inputs;
     let registry = package_registry(add.config, package_name);
     let Some(spec_parsed) = parse_explicit_registry_spec(package_name, spec, &registry) else {
         return Ok(None);
@@ -193,11 +192,11 @@ pub(super) fn explicit_registry_pick_options<'a>(
         include_latest_tag: false,
         current_version: None,
         blocked_versions: None,
-        latest_fallback,
         policy: pnpm_resolving_npm_resolver::PackagePickPolicy {
             published_by: policy.published_by,
             fallback_published_by: None,
             published_by_exclude: policy.published_by_exclude.as_ref(),
+            latest_fallback,
             trust_policy: Some(config.trust_policy),
         },
         request: pnpm_resolving_npm_resolver::MetadataPickRequest {

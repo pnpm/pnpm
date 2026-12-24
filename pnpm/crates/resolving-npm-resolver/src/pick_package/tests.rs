@@ -149,11 +149,11 @@ fn default_opts(registry: &str) -> PickPackageOptions<'_> {
         include_latest_tag: false,
         current_version: None,
         blocked_versions: None,
-        latest_fallback: crate::LatestFallback::NewestMajor,
         policy: crate::PackagePickPolicy {
             published_by: None,
             fallback_published_by: None,
             published_by_exclude: None,
+            latest_fallback: crate::LatestFallback::NewestMajor,
             trust_policy: None,
         },
         request: crate::MetadataPickRequest {

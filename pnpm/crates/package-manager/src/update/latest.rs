@@ -136,35 +136,7 @@ pub(super) async fn tag_version(
         bare_specifier: Some(tag.to_string()),
         ..WantedDependency::default()
     };
-    let manifest_dir = ctx.manifest
-        .path()
-        .parent()
-        .expect("manifest path always has a parent dir")
-        .to_path_buf();
-    let opts = ResolveOptions {
-        project: pnpm_resolving_resolver_base::ResolverProjectOptions {
-            project_dir: manifest_dir.clone(),
-            lockfile_dir: manifest_dir,
-            ..Default::default()
-        },
-        version: pnpm_resolving_resolver_base::VersionSelectionOptions {
-            default_tag: Some(tag.to_string()),
-            latest_current_version: Range::parse(previous)
-                .ok()
-                .and_then(|declared| declared.min_version()),
-            ..Default::default()
-        },
-        refresh: pnpm_resolving_resolver_base::ResolutionRefreshOptions {
-            dry_run: ctx.lockfile_only,
-            ..Default::default()
-        },
-        policy: pnpm_resolving_resolver_base::ResolutionPolicyOptions {
-            published_by: chain.published_by,
-            published_by_exclude: chain.published_by_exclude.clone(),
-            ..Default::default()
-        },
-        ..ResolveOptions::default()
-    };
+    let opts = ctx.tag_resolve_options(chain, previous, tag.to_string());
     let resolved = Resolver::resolve(&chain.resolver, &wanted, &opts).await
         .map_err(|error| UpdateError::ResolveTag {
             name: name.to_string(),
@@ -265,6 +237,43 @@ pub(crate) fn is_workspace_local_path_specifier(bare_specifier: &str) -> bool {
 }
 
 impl LatestRewriteCtx<'_, '_> {
+    fn tag_resolve_options(
+        &self,
+        chain: &LatestResolverChain,
+        previous: &str,
+        tag: String,
+    ) -> ResolveOptions {
+        let manifest_dir = self.manifest
+            .path()
+            .parent()
+            .expect("manifest path always has a parent dir")
+            .to_path_buf();
+        ResolveOptions {
+            project: pnpm_resolving_resolver_base::ResolverProjectOptions {
+                project_dir: manifest_dir.clone(),
+                lockfile_dir: manifest_dir,
+                ..Default::default()
+            },
+            version: pnpm_resolving_resolver_base::VersionSelectionOptions {
+                default_tag: Some(tag),
+                latest_current_version: Range::parse(previous)
+                    .ok()
+                    .and_then(|declared| declared.min_version()),
+                ..Default::default()
+            },
+            refresh: pnpm_resolving_resolver_base::ResolutionRefreshOptions {
+                dry_run: self.lockfile_only,
+                ..Default::default()
+            },
+            policy: pnpm_resolving_resolver_base::ResolutionPolicyOptions {
+                published_by: chain.published_by,
+                published_by_exclude: chain.published_by_exclude.clone(),
+                ..Default::default()
+            },
+            ..ResolveOptions::default()
+        }
+    }
+
     fn resolve_options(&self, chain: &LatestResolverChain) -> ResolveOptions {
         let manifest_dir = self.manifest
             .path()

@@ -121,8 +121,6 @@ pub struct PickPackageOptions<'a> {
     /// candidate, the caller asks the normal picker to try again over
     /// the same packument with that version filtered out.
     pub blocked_versions: Option<&'a HashSet<String>>,
-    /// Where `latest` moves when `minimumReleaseAge` hides its target.
-    pub latest_fallback: crate::LatestFallback,
     pub policy: crate::PackagePickPolicy<'a>,
     pub request: crate::MetadataPickRequest,
 }
@@ -137,6 +135,8 @@ pub struct PackagePickPolicy<'a> {
     pub fallback_published_by: Option<Timestamp>,
     /// `minimumReleaseAgeExclude` policy. `None` skips exclusion.
     pub published_by_exclude: Option<&'a PackageVersionPolicy>,
+    /// Where `latest` moves when the cutoff hides its target.
+    pub latest_fallback: crate::LatestFallback,
     /// Trust-policy validation requires current registry metadata.
     pub trust_policy: Option<TrustPolicy>,
 }

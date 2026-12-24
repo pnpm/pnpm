@@ -1100,7 +1100,7 @@ fn stable_latest_fallback_prefers_a_deprecated_stable_version_over_a_prerelease(
 
 #[test]
 fn stable_latest_fallback_uses_a_prerelease_when_no_stable_version_is_left() {
-    assert_eq!(stable_fallback_pick(&[("2.0.0-beta.1", None)]), Some("2.0.0-beta.1".to_string()),);
+    assert_eq!(stable_fallback_pick(&[("2.0.0-beta.1", None)]), Some("2.0.0-beta.1".to_string()));
 }
 
 #[test]
