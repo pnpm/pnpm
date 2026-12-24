@@ -53,7 +53,10 @@ use pnpm_matcher::{
     Matcher,
     create_matcher,
 };
-use pnpm_package_manifest::DependencyGroup;
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
 use pnpm_registry::RangeSpecStyle;
 use pnpm_reporter::Reporter;
 use pnpm_resolving_deps_resolver::{
@@ -101,15 +104,24 @@ pub(super) struct LockedImporter<'a> {
 }
 
 impl LockedImporter<'_> {
-    /// The version locked for the direct dependency declared as `alias`.
-    pub(super) fn version_of(&self, alias: &str) -> Option<Version> {
-        let alias = alias.parse::<PkgName>().ok()?;
-        self.document?.importers
-            .get(self.id)?
-            .direct_dependency(&alias)?
-            .version
-            .registry_version()
-            .cloned()
+    /// The version locked for the direct dependency that `alias` declares as
+    /// `specifier`. `None` when the lockfile still holds another package under
+    /// that alias.
+    pub(super) fn version_of(&self, alias: &str, specifier: &str) -> Option<Version> {
+        let key = alias.parse::<PkgName>().ok()?;
+        let locked = &self.document?.importers.get(self.id)?.direct_dependency(&key)?.version;
+        let (name, range) = PackageManifest::resolve_registry_dependency(alias, specifier);
+        // Another protocol, such as `jsr:`, names its package its own way.
+        if !range.contains(':') {
+            let locked_name = locked
+                .as_alias()
+                .map(|target| &target.name)
+                .unwrap_or(&key);
+            if *locked_name != name.parse::<PkgName>().ok()? {
+                return None;
+            }
+        }
+        locked.registry_version().cloned()
     }
 }
 

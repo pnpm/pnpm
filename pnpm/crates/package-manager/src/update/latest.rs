@@ -177,7 +177,7 @@ async fn resolve_latest(
         prev_specifier: Some(spec.to_string()),
         ..WantedDependency::default()
     };
-    let opts = ctx.resolve_options(chain, name);
+    let opts = ctx.resolve_options(chain, (name, spec));
     Resolver::resolve(&chain.resolver, &wanted, &opts).await
         .map_err(|error| UpdateError::ResolveLatest { name: name.to_string(), error })
 }
@@ -259,7 +259,7 @@ impl LatestRewriteCtx<'_, '_> {
             version: pnpm_resolving_resolver_base::VersionSelectionOptions {
                 default_tag: Some(tag),
                 version_in_use: self.locked
-                    .version_of(name)
+                    .version_of(name, previous)
                     .or_else(|| Range::parse(previous).ok()?.min_version()),
                 ..Default::default()
             },
@@ -276,7 +276,11 @@ impl LatestRewriteCtx<'_, '_> {
         }
     }
 
-    fn resolve_options(&self, chain: &LatestResolverChain, name: &str) -> ResolveOptions {
+    fn resolve_options(
+        &self,
+        chain: &LatestResolverChain,
+        (name, spec): (&str, &str),
+    ) -> ResolveOptions {
         let manifest_dir = self.manifest
             .path()
             .parent()
@@ -290,7 +294,7 @@ impl LatestRewriteCtx<'_, '_> {
             },
             version: pnpm_resolving_resolver_base::VersionSelectionOptions {
                 default_tag: Some("latest".to_string()),
-                version_in_use: self.locked.version_of(name),
+                version_in_use: self.locked.version_of(name, spec),
                 ..Default::default()
             },
             refresh: pnpm_resolving_resolver_base::ResolutionRefreshOptions {
