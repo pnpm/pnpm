@@ -330,12 +330,10 @@ impl TaskRunState {
         }
         drop(file);
         drop(writer);
-        // A script of this run can delete the journal, as `pnpm clean` does.
-        // Writing the marker then would recreate the state directory.
-        if self.file_path.exists()
-            && let Err(error) = pnpm_fs::write_atomic(&self.finished_path, &[])
-        {
-            if is_state_unavailable_error(&error) {
+        // This must not create the state directory again after `pnpm clean`
+        // removed it during the run.
+        if let Err(error) = File::create_new(&self.finished_path) {
+            if error.kind() == io::ErrorKind::NotFound || is_state_unavailable_error(&error) {
                 return Ok(());
             }
             return Err(error)

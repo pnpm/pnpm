@@ -14,7 +14,6 @@ use super::{
         PlannedClean,
     },
 };
-use crate::cli_args::task_run_state;
 use miette::{
     Context,
     IntoDiagnostic,
@@ -41,7 +40,7 @@ use std::{
 /// alongside the regular package directories. Any other dotfile (e.g.
 /// `.cache`) is left in place.
 pub(super) const PNPM_HIDDEN_ENTRIES: &[&str] =
-    &[".bin", ".modules.yaml", ".pnpm", ".pnpm-workspace-state-v1.json", task_run_state::STATE_DIR];
+    &[".bin", ".modules.yaml", ".pnpm", ".pnpm-workspace-state-v1.json"];
 
 /// Hidden entries removed from the shared workspace `node_modules` when a
 /// narrowed clean targets the root importer: `.pnpm` and `.modules.yaml` back
@@ -228,6 +227,7 @@ impl CleanRun<'_> {
                 )
             {
                 let mode = ModulesCleanMode::for_target(
+                    self.scope,
                     &modules_in_project,
                     shared_modules_dir,
                     shared_vs_dir.as_deref(),
@@ -244,7 +244,7 @@ impl CleanRun<'_> {
         {
             targets.push((
                 lockfile_modules_dir,
-                ModulesCleanMode::AllEntries { preserved_entry: None },
+                ModulesCleanMode::AllEntries { preserved_entry: None, scope: self.scope },
             ));
         }
         targets
@@ -392,9 +392,9 @@ pub(super) fn clean_modules_dir(
     };
     if is_symlink_metadata(&metadata) {
         match mode {
-            ModulesCleanMode::AllEntries { preserved_entry: Some(_) }
+            ModulesCleanMode::AllEntries { preserved_entry: Some(_), .. }
             | ModulesCleanMode::PreserveSharedVirtualStore { .. } => return Ok(()),
-            ModulesCleanMode::AllEntries { preserved_entry: None } => {
+            ModulesCleanMode::AllEntries { preserved_entry: None, .. } => {
                 print_removing(cwd, modules_dir);
                 return remove_path(modules_dir);
             }

@@ -1,4 +1,5 @@
 use super::{
+    CleanScope,
     fs_ops::{
         inspect_existing_path,
         print_removing,
@@ -13,6 +14,7 @@ use super::{
         is_pnpm_entry,
     },
 };
+use crate::cli_args::task_run_state;
 use pnpm_fs::{
     is_subdir,
     is_symlink_metadata,
@@ -31,12 +33,13 @@ use std::{
 
 #[derive(Clone)]
 pub(super) enum ModulesCleanMode {
-    AllEntries { preserved_entry: Option<OsString> },
+    AllEntries { preserved_entry: Option<OsString>, scope: CleanScope },
     PreserveSharedVirtualStore { preserved_entry: Option<OsString> },
 }
 
 impl ModulesCleanMode {
     pub(super) fn for_target(
+        scope: CleanScope,
         modules_dir: &Path,
         shared_modules_dir: Option<&Path>,
         shared_virtual_store_dir: Option<&Path>,
@@ -51,14 +54,19 @@ impl ModulesCleanMode {
         if shared_modules_dir == Some(modules_dir) {
             Self::PreserveSharedVirtualStore { preserved_entry }
         } else {
-            Self::AllEntries { preserved_entry }
+            Self::AllEntries { preserved_entry, scope }
         }
     }
 
     pub(super) fn should_remove_dir_entry(&self, name: &OsStr) -> bool {
         let lossy = name.to_string_lossy();
         match self {
-            Self::AllEntries { preserved_entry } => {
+            // The whole workspace shares this state, whichever projects
+            // share a lockfile.
+            Self::AllEntries { scope, .. } if name == task_run_state::STATE_DIR => {
+                matches!(scope, CleanScope::WholeWorkspace)
+            }
+            Self::AllEntries { preserved_entry, .. } => {
                 preserved_entry.as_deref() != Some(name)
                     && is_pnpm_entry(&lossy, PNPM_HIDDEN_ENTRIES)
             }
@@ -74,8 +82,8 @@ impl ModulesCleanMode {
             && is_symlink_metadata(&metadata)
         {
             return Ok(match self {
-                Self::AllEntries { preserved_entry: None } => true,
-                Self::AllEntries { preserved_entry: Some(_) }
+                Self::AllEntries { preserved_entry: None, .. } => true,
+                Self::AllEntries { preserved_entry: Some(_), .. }
                 | Self::PreserveSharedVirtualStore { .. } => false,
             });
         }
