@@ -210,7 +210,7 @@ impl RootMetadata {
         };
 
         RootMetadata {
-            bom_ref: BomRef::from_purl(&build_purl(&name, &version)),
+            bom_ref: BomRef::from_purl(build_purl(&name, &version)),
             license: resolve(&["license", "licenses"], extract_license),
             description: resolve(&["description"], extract_description),
             author: resolve(&["author"], extract_author),

@@ -227,13 +227,6 @@ fn importer_peer_names(
 /// Record a `link:` dependency that resolves to another workspace
 /// importer as a component of its own, and queue that importer so its
 /// dependencies hang off it. `false` when the dependency is not one.
-#[cfg_attr(
-    dylint_lib = "perfectionist",
-    expect(
-        perfectionist::needless_borrowed_parameters,
-        reason = "Only a dependency linked to a workspace importer copies the parent reference, and the caller shares one borrowed reference across every dependency."
-    )
-)]
 fn collect_linked_workspace_component(
     inputs: &ImporterComponents<'_>,
     importer_id: &str,
@@ -286,7 +279,7 @@ fn workspace_component(
 ) -> SbomComponent {
     let purl = build_purl(&name, &version);
     SbomComponent {
-        bom_ref: BomRef::from_purl(&purl),
+        bom_ref: BomRef::from_purl(purl.clone()),
         purl,
         name,
         version,
@@ -411,7 +404,7 @@ fn snapshot_component(
             &version,
             named_registry.map(|entry| entry.encoded_repository_url.as_str()),
         );
-        (BomRef::from_purl(&purl), purl)
+        (BomRef::from_purl(purl.clone()), purl)
     };
     Ok(SbomComponent {
         bom_ref,

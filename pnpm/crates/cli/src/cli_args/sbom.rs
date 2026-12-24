@@ -150,8 +150,8 @@ impl SbomArgs {
 struct BomRef(String);
 
 impl BomRef {
-    fn from_purl(purl: &str) -> Self {
-        Self(purl.to_string())
+    fn from_purl(purl: String) -> Self {
+        Self(purl)
     }
 
     fn from_tool_key(key: &PkgNameVerPeer) -> Self {
