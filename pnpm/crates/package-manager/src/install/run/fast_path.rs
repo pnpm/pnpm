@@ -43,6 +43,16 @@ pub(super) struct UpToDateCheck<'a> {
     pub(super) resolve_only: bool,
     pub(super) disable_optimistic_repeat_install: bool,
 }
+impl UpToDateCheck<'_> {
+    /// Whether a `--frozen-lockfile` install has no lockfile to install from.
+    /// The repeat-install check would restore the file from the current
+    /// lockfile, and a frozen install must not write it.
+    fn frozen_lockfile_missing(&self) -> bool {
+        self.frozen_lockfile
+            && self.workspace.config.lockfile
+            && !self.workspace.lockfile.is_loaded_or_on_disk()
+    }
+}
 /// Whether nothing has changed since the previous successful install
 /// (settings, workspace structure, manifest mtimes), so the whole pipeline can
 /// be skipped and pnpm's "Already up to date" log emitted. The fast path runs
@@ -76,7 +86,7 @@ pub(super) fn repeat_install_verdict(
         && matches!(check.update_seed_policy, UpdateSeedPolicy::KeepAll)
         && !check.workspace.config.force
         && !check.disable_optimistic_repeat_install;
-    if !eligible {
+    if !eligible || check.frozen_lockfile_missing() {
         return Ok(RepeatInstallVerdict::Changed);
     }
     if let OptimisticRepeatInstallDecision::Skipped { reason } =
