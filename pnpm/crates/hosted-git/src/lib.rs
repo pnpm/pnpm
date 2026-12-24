@@ -303,17 +303,29 @@ impl HostedGit {
         Some(out)
     }
 
-    /// Package documentation URL matching normalize-package-data.
-    #[must_use]
-    pub fn package_docs_url(giturl: &str) -> Option<String> {
+    /// [`from_url`](Self::from_url) for a manifest's `repository` field, where
+    /// a GitHub `/tree/<ref>/<path>` URL usually points at a package's
+    /// directory. Only the first segment after `/tree/` is the ref, while
+    /// `from_url` also accepts a branch name that contains slashes.
+    fn from_repository_field(giturl: &str) -> Option<HostedGit> {
         let mut hosted = Self::from_url(giturl)?;
         if hosted.host_type == HostedGitType::Github
-            && let Some((_, tree_path)) = giturl.split_once("/tree/")
-            && let Some(committish) = tree_path.split(['/', '#', '?']).next()
+            && let Some((_, tree_path)) = giturl
+                .split('#')
+                .next()
+                .unwrap_or_default()
+                .split_once("/tree/")
+            && let Some(committish) = tree_path.split(['/', '?']).next()
         {
             hosted.committish = Some(percent_decode(committish));
         }
-        Some(hosted.docs())
+        Some(hosted)
+    }
+
+    /// Package documentation URL matching normalize-package-data.
+    #[must_use]
+    pub fn package_docs_url(giturl: &str) -> Option<String> {
+        Self::from_repository_field(giturl).map(|hosted| hosted.docs())
     }
 
     fn docs(&self) -> String {
@@ -410,26 +422,25 @@ impl HostedGit {
         Some(out)
     }
 
-    /// The `repository.url` that `npm pkg fix` writes for this repository:
+    /// The `repository.url` that `npm pkg fix` writes for `giturl`:
     /// [`https`](Self::https) when the input was a shortcut, otherwise the
     /// form of the input's own protocol, as upstream's `toString` renders
     /// it. Mirrors the `fixRepositoryField` step of
     /// [`@npmcli/package-json`](https://github.com/npm/package-json/blob/v7.0.5/lib/normalize.js).
     ///
-    /// Returns `None` when the repository has no owner or the host has no
-    /// URL form for that protocol.
+    /// Returns `None` when the host is not recognised, the repository has no
+    /// owner, or the host has no URL form for that protocol.
     #[must_use]
-    pub fn normalized_repository_url(&self) -> Option<String> {
-        if !self.names_repository() {
+    pub fn normalized_repository_url(giturl: &str) -> Option<String> {
+        let mut hosted = Self::from_repository_field(giturl)?;
+        if !hosted.names_repository() {
             return None;
         }
         // Upstream's gist templates drop credentials; see the module docs for
         // why `https` and `git` keep them.
-        let hosted = if self.host_type == HostedGitType::Gist {
-            &HostedGit { auth: None, ..self.clone() }
-        } else {
-            self
-        };
+        if hosted.host_type == HostedGitType::Gist {
+            hosted.auth = None;
+        }
         let opts = HostedOpts::default();
         match hosted.default_representation {
             Representation::Shortcut | Representation::Https => hosted.https(opts),

@@ -20,9 +20,7 @@ pub fn normalize_repository(manifest: &mut Map<String, Value>) {
         *repository = json!({ "type": "git", "url": std::mem::take(url) });
     }
     let Some(Value::String(url)) = repository.get_mut("url") else { return };
-    if let Some(normalized) =
-        HostedGit::from_url(url).and_then(|hosted| hosted.normalized_repository_url())
-    {
+    if let Some(normalized) = HostedGit::normalized_repository_url(url) {
         *url = normalized;
     }
 }

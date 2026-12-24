@@ -31,6 +31,10 @@ fn converts_repository_string_to_object() {
         ("bitbucket:foo/bar", "git+https://bitbucket.org/foo/bar.git"),
         ("github:pnpm/example#v1", "git+https://github.com/pnpm/example.git#v1"),
         ("github:pnpm/example#semver:^1", "git+https://github.com/pnpm/example.git#semver:^1"),
+        (
+            "https://github.com/pnpm/example/tree/main/packages/x",
+            "git+https://github.com/pnpm/example.git#main",
+        ),
         ("https://example.com/repo.git", "https://example.com/repo.git"),
     ] {
         let output = normalized(json!(repository));
