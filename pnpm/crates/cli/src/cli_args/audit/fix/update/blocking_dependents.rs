@@ -8,7 +8,6 @@ use super::{
         satisfies_including_prerelease,
     },
     registry_picks::{
-        Pick,
         RegistryPicks,
         Request,
     },
@@ -299,30 +298,36 @@ impl<'a> BlockingDependents<'a> {
             self.picks.load(level.iter().map(|followed| followed.request.clone())).await;
             let mut next = Vec::new();
             for followed in &level {
-                match self.picks.get(&followed.request) {
-                    Some(pick) if self.vulnerable.covers(&pick.name, &pick.version) => {
-                        return false;
-                    }
-                    Some(pick) => next.extend(
-                        self.followed(pick)
-                            .filter(|child| seen.insert(child.clone())),
-                    ),
-                    None if followed.optional => {}
-                    None => return false,
-                }
+                let Some(children) = self.children_of(followed) else { return false };
+                next.extend(
+                    children
+                        .into_iter()
+                        .filter(|child| seen.insert(child.clone())),
+                );
             }
             level = next;
         }
         true
     }
 
-    fn followed(&self, pick: &Pick) -> impl Iterator<Item = Followed> {
-        pick.dependencies()
+    /// The dependencies to follow below `followed`. `None` when its pick is
+    /// vulnerable, or is missing and required.
+    fn children_of(&self, followed: &Followed) -> Option<Vec<Followed>> {
+        let Some(pick) = self.picks.get(&followed.request) else {
+            return followed.optional.then(Vec::new);
+        };
+        if self.vulnerable.covers(&pick.name, &pick.version) {
+            return None;
+        }
+        let children = pick
+            .dependencies()
             .into_iter()
             .filter_map(|(alias, dependency)| {
                 let request = self.request_for(alias, dependency.specifier)?;
                 Some(Followed { request, optional: dependency.optional })
             })
+            .collect();
+        Some(children)
     }
 
     /// What the update resolves a dependency of a pick to. It prefers a
