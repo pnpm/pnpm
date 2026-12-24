@@ -33,6 +33,16 @@ pub(super) struct ParsedUrl {
     pub(super) hash: Option<String>,
 }
 
+impl ParsedUrl {
+    /// Cut `/<user>/<project>/tree/<ref>/<directory>` after the ref.
+    pub(super) fn drop_tree_directory(&mut self) {
+        let path = self.pathname.trim_start_matches('/');
+        if let Some((end, _)) = path.match_indices('/').nth(3) {
+            self.pathname = format!("/{}", &path[..end]);
+        }
+    }
+}
+
 /// Attempt `Url::parse`; if it fails, run upstream's `correctUrl`
 /// (handles `scheme://user@host:path` SCP-style URLs) and try again.
 /// Mirrors upstream's

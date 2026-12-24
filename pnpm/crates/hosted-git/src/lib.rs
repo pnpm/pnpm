@@ -24,7 +24,6 @@ use url_parse::{
     host_segments,
     is_github_shorthand,
     parse_git_url,
-    percent_decode,
     shortcut_segments,
 };
 
@@ -144,6 +143,15 @@ enum Representation {
     Http,
 }
 
+/// What follows `/tree/` in a GitHub URL.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TreePath {
+    /// A ref, which may contain slashes.
+    Ref,
+    /// A ref of one segment, then a directory in the repository.
+    RefAndDirectory,
+}
+
 /// What [`HostedGit::synthesized_package_name`] puts between the groups
 /// of a nested GitLab path. An npm name may carry it; a GitLab group
 /// path, which holds only letters, digits, `_`, `-`, and `.`, may not.
@@ -183,7 +191,12 @@ impl HostedGit {
     /// to an unsupported shape (e.g. a bitbucket `/get/…` archive
     /// URL, upstream's `extract` returns undefined for those and
     /// pacquet mirrors it).
+    #[must_use]
     pub fn from_url(giturl: &str) -> Option<HostedGit> {
+        Self::parse(giturl, TreePath::Ref)
+    }
+
+    fn parse(giturl: &str, tree_path: TreePath) -> Option<HostedGit> {
         if giturl.is_empty() {
             return None;
         }
@@ -196,7 +209,7 @@ impl HostedGit {
             correct_protocol(giturl)
         };
 
-        let parsed = parse_git_url(&normalised)?;
+        let mut parsed = parse_git_url(&normalised)?;
         // Look up host: shortcut first (so `github://...` wins over the
         // host's full URL parsing), then by domain.
         let shortcut_type = HostedGitType::from_shortcut(&parsed.scheme);
@@ -206,6 +219,9 @@ impl HostedGit {
         let segments = if shortcut_type.is_some() {
             shortcut_segments(&parsed)
         } else {
+            if host_type == HostedGitType::Github && tree_path == TreePath::RefAndDirectory {
+                parsed.drop_tree_directory();
+            }
             host_segments(host_type, &parsed)?
         };
 
@@ -308,18 +324,7 @@ impl HostedGit {
     /// directory. Only the first segment after `/tree/` is the ref, while
     /// `from_url` also accepts a branch name that contains slashes.
     fn from_repository_field(giturl: &str) -> Option<HostedGit> {
-        let mut hosted = Self::from_url(giturl)?;
-        if hosted.host_type == HostedGitType::Github
-            && let Some((_, tree_path)) = giturl
-                .split('#')
-                .next()
-                .unwrap_or_default()
-                .split_once("/tree/")
-            && let Some(committish) = tree_path.split(['/', '?']).next()
-        {
-            hosted.committish = Some(percent_decode(committish));
-        }
-        Some(hosted)
+        Self::parse(giturl, TreePath::RefAndDirectory)
     }
 
     /// Package documentation URL matching normalize-package-data.
