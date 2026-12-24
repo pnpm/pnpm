@@ -17,7 +17,7 @@ use pnpm_deps_inspection::{
     search::SearchMatch,
 };
 use pnpm_hooks::PnpmfileHooks;
-use pnpm_package_manifest::parse_manifest_bytes;
+use pnpm_package_manifest::safe_read_project_manifest_from_dir;
 
 use std::{
     collections::HashMap,
@@ -258,9 +258,9 @@ fn read_manifest(
     if let Some(manifest) = read_manifest_from_cafs(store_index, source) {
         return manifest;
     }
-    std::fs::read(source.path.join("package.json"))
+    safe_read_project_manifest_from_dir(&source.path)
         .ok()
-        .and_then(|bytes| parse_manifest_bytes(&bytes).ok())
+        .flatten()
         .unwrap_or(serde_json::Value::Null)
 }
 

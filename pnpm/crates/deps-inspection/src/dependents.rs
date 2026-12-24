@@ -65,7 +65,7 @@ pub struct DependentNode {
     pub dep_field: Option<DepField>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dependents: Option<Vec<DependentNode>>,
-    /// The `manifest_fields` projection of this node's `package.json`,
+    /// The `manifest_fields` projection of this node's manifest,
     /// present only when [`BuildDependentsOptions::manifest_fields`] asked
     /// for fields and the manifest could be read. Workspace-project nodes
     /// carry no manifest.
@@ -154,7 +154,7 @@ pub struct BuildDependentsOptions<'a> {
     pub graph: &'a DependencyGraph,
     pub search: &'a Searcher,
     pub importer_info: &'a HashMap<String, ImporterInfo>,
-    /// `package.json` fields to project onto every package node of the
+    /// Manifest fields to project onto every package node of the
     /// tree, in `manifest`. An empty slice omits this projection;
     /// [`Self::dependency_specifiers`] reads manifests independently.
     ///
@@ -168,7 +168,7 @@ pub struct BuildDependentsOptions<'a> {
 }
 
 /// Which [`DependentNode::requires`] fields [`build_dependents_tree`] fills.
-/// A package dependent's specifier costs a read of its `package.json`.
+/// A package dependent's specifier costs a read of its manifest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DependencySpecifiers {
     All,

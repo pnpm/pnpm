@@ -14,7 +14,7 @@ use owo_colors::{
     OwoColorize,
     Stream,
 };
-use pnpm_package_manifest::parse_manifest_bytes;
+use pnpm_package_manifest::safe_read_project_manifest_from_dir;
 
 use pnpm_text_sanitize::sanitize;
 
@@ -197,14 +197,11 @@ pub struct LongPkgInfo {
     pub repository: Option<String>,
 }
 
-/// Read the `--long` manifest details from `<pkg_dir>/package.json`.
+/// Read the `--long` details from the manifest in `pkg_dir`.
 /// Unreadable manifests degrade to a placeholder description, matching
 /// the TypeScript CLI.
 pub fn read_long_pkg_info(pkg_dir: &Path) -> LongPkgInfo {
-    let manifest: Option<serde_json::Value> = std::fs::read(pkg_dir.join("package.json"))
-        .ok()
-        .and_then(|bytes| parse_manifest_bytes(&bytes).ok());
-    let Some(manifest) = manifest else {
+    let Ok(Some(manifest)) = safe_read_project_manifest_from_dir(pkg_dir) else {
         return LongPkgInfo {
             description: Some("[Could not find additional info about this dependency]".to_string()),
             ..LongPkgInfo::default()
