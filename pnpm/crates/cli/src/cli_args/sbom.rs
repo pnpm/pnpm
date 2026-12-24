@@ -23,7 +23,10 @@ use metadata::{
     sanitize_path_segment,
 };
 use miette::WrapErr;
-use pnpm_lockfile::Lockfile;
+use pnpm_lockfile::{
+    Lockfile,
+    PkgNameVerPeer,
+};
 use pnpm_package_manager::{
     importer_root_dir,
     validate_importer_id,
@@ -36,6 +39,7 @@ use std::{
         PathBuf,
     },
 };
+use tools::PlatformDownload;
 use workspace::{
     merged_dedicated_lockfile_state,
     select_importer_ids,
@@ -139,6 +143,26 @@ impl SbomArgs {
     }
 }
 
+/// Identifies a component within the document: its purl for a project or an npm
+/// package. A tool has its lockfile key, since several tools can come from one
+/// GitHub release and so share a purl.
+#[derive(Debug, derive_more::Display, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+struct BomRef(String);
+
+impl BomRef {
+    fn from_purl(purl: String) -> Self {
+        Self(purl)
+    }
+
+    fn from_tool_key(key: &PkgNameVerPeer) -> Self {
+        Self(key.without_peer().to_string())
+    }
+
+    fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DepType {
     DevOnly,
@@ -155,10 +179,13 @@ enum DepType {
 struct SbomComponent {
     name: String,
     version: String,
+    bom_ref: BomRef,
     purl: String,
     dep_type: DepType,
     integrity: Option<String>,
     tarball_url: Option<String>,
+    /// The downloads of a component that has one for each platform.
+    platform_downloads: Vec<PlatformDownload>,
     license: Option<String>,
     description: Option<String>,
     author: Option<String>,
@@ -168,8 +195,8 @@ struct SbomComponent {
 }
 
 struct SbomRelationship {
-    from: String,
-    to: String,
+    from: BomRef,
+    to: BomRef,
 }
 
 #[cfg_attr(
@@ -479,5 +506,7 @@ mod manifest_reads;
 mod license;
 
 mod metadata;
+
+mod tools;
 
 mod collection;

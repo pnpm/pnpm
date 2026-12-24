@@ -42,7 +42,10 @@ rec {
       algorithms = { "SHA-512" = "sha512"; "SHA-1" = "sha1"; };
       hashOf = reference:
         lib.findFirst (hash: algorithms ? ${hash.alg}) null (reference.hashes or [ ]);
-      components = (lib.importJSON sbomFile).components;
+      # `pnpm store add` reads npm packages, not the downloads of tools.
+      components = lib.filter
+        (component: lib.hasPrefix "pkg:npm/" component.purl)
+        (lib.importJSON sbomFile).components;
       distributions = lib.concatMap
         (component: lib.filter
           (reference: reference.type == "distribution" && hashOf reference != null)
@@ -200,4 +203,4 @@ nix-build --max-jobs 16
 - A registry that needs credentials is not covered. Nix fetches each tarball without pnpm's registry credentials.
 - The recipe fetches a Git dependency when its lockfile entry has a `tarball` and an `integrity`, as one from GitHub has. It does not fetch other Git dependencies.
 - A lockfile written with [`lockfile.integrityTarget: tar`](./settings/store.md#lockfileintegritytarget) is not covered. Its hashes are of the uncompressed tar, and Nix checks the file it downloads.
-- A runtime the project declares in [`devEngines.runtime`](./package_json.md#devenginesruntime) is not covered. pnpm downloads it during the install, which the build cannot do.
+- A runtime the project declares in [`devEngines.runtime`](./package_json.md#devenginesruntime) is not covered, and neither is any other [tool](./tools.md) that does not come from npm. pnpm downloads them during the install, which the build cannot do.

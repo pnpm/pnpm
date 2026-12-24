@@ -126,12 +126,12 @@ const ENCODE_URI_COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'(')
     .remove(b')');
 
-/// Strip credentials, query parameters, and fragments from an `http` or
-/// `https` registry URL before publishing it in an SBOM, keeping origin and
+/// Strip credentials, query parameters, and fragments from the `http` or
+/// `https` URL of a registry or a download before publishing it in an SBOM, keeping origin and
 /// path so registries that differ only by path remain distinct. `None` when
 /// `raw` is not a valid `http(s)` URL with a host, so a malformed string can
 /// never publish embedded credentials.
-pub(super) fn sanitize_registry_url(raw: &str) -> Option<String> {
+pub(super) fn sanitize_http_url(raw: &str) -> Option<String> {
     let mut parsed = url::Url::parse(raw).ok()?;
     if !matches!(parsed.scheme(), "http" | "https") {
         return None;
@@ -173,7 +173,7 @@ fn sanitize_registry_entry(
     raw_url: &str,
     context: &RegistryContext,
 ) -> Option<SanitizedNamedRegistry> {
-    let sanitized_url = sanitize_registry_url(raw_url)?;
+    let sanitized_url = sanitize_http_url(raw_url)?;
     let encoded_repository_url = encode_repository_url(&sanitized_url);
     let server_type = registry_server_type(&context.registry_options_by_url, raw_url)
         .or_else(|| registry_server_type(&context.registry_options_by_url, &sanitized_url));
@@ -233,6 +233,7 @@ impl SanitizedRegistries {
                 self.registry_tarball_url(reg, name, version, named_registry)
             }
             LockfileResolution::Tarball(tarball) => Some(tarball.tarball.clone()),
+            LockfileResolution::Binary(binary) => sanitize_http_url(&binary.url),
             LockfileResolution::Git(git) => {
                 let needs_prefix = git.repo.contains("://") && !git.repo.starts_with("git+");
                 let prefix = if needs_prefix { "git+" } else { "" };

@@ -41,6 +41,16 @@ of workspace projects reached only through links belong to those projects' compo
 
 A component resolved from a [named registry](../settings/dependency-resolution.md#namedregistries) carries the purl `repository_url` qualifier (for example `pkg:npm/foo@1.0.0?repository_url=https%3A%2F%2Fnpm.work.example.com%2F`), so the same name and version served by two registries does not collapse onto one component. Credentials that a `namedRegistries` URL may embed (userinfo or a query string) are stripped from the qualifier, while the origin and path are kept, since two registries can differ only by path.
 
+A [tool](../tools.md) that does not come from npm has another purl:
+
+| Tool | purl |
+|---|---|
+| downloaded from the files of one GitHub release | `pkg:github/<owner>/<repository>@<tag>` |
+| built from a crate | `pkg:cargo/<name>@<version>` |
+| downloaded from elsewhere, such as Node.js | `pkg:generic/<name>@<version>` |
+
+If `pnpm-lock.yaml` records a download for each of several platforms, the SBOM lists them all. CycloneDX has a `distribution` external reference for each one, with the platforms in its `comment`. SPDX lists them in `sourceInfo`, and `downloadLocation` is `NOASSERTION`. Credentials, query strings, and fragments are stripped from the download URLs of tools.
+
 CycloneDX output marks components reachable only through `devDependencies` with `scope: "excluded"` and the `cdx:npm:package:development` property. Runtime components, including installed optional dependencies, use the default required scope.
 
 ## Options

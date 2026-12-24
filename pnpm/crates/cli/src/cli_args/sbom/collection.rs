@@ -1,4 +1,5 @@
 use super::{
+    BomRef,
     DepType,
     SbomComponentType,
     SbomResult,
@@ -143,7 +144,7 @@ pub(super) fn collect_components(
             lockfile_dir: &lockfile_dir,
             include,
             exclude_peers,
-            root_purl: &root.purl,
+            root_ref: &root.bom_ref,
             ctx: &ctx,
         },
         &mut stores,
@@ -185,7 +186,7 @@ struct RootMetadata {
     author: Option<String>,
     repository: Option<String>,
     bugs_url: Option<String>,
-    purl: String,
+    bom_ref: BomRef,
 }
 
 impl RootMetadata {
@@ -209,7 +210,7 @@ impl RootMetadata {
         };
 
         RootMetadata {
-            purl: build_purl(&name, &version),
+            bom_ref: BomRef::from_purl(build_purl(&name, &version)),
             license: resolve(&["license", "licenses"], extract_license),
             description: resolve(&["description"], extract_description),
             author: resolve(&["author"], extract_author),
