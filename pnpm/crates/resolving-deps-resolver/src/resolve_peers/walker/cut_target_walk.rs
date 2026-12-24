@@ -3,7 +3,9 @@
 
 use super::{
     MissingSummary,
+    NodeOutput,
     NodeWalkContext,
+    PeerWalkMode,
     RootWalk,
     Walker,
     cut_targets::{
@@ -16,6 +18,7 @@ use super::{
     },
 };
 use crate::{
+    dependencies_graph::PeerDependencyIssues,
     node_id::NodeId,
     resolve_peers::context::{
         ParentPkgInfo,
@@ -34,17 +37,26 @@ use rustc_hash::{
     FxHashSet as HashSet,
 };
 use std::{
-    collections::BTreeMap,
+    collections::{
+        BTreeMap,
+        VecDeque,
+    },
     sync::Arc,
 };
 
-/// A canonical back-edge target queued for
-/// [`Walker::drain_pending_canonical_nodes`].
-pub(in super::super) struct PendingCanonicalNode {
-    pub(super) node_id: NodeId,
-    /// Where the cut edge is, for a target the importer reaches no other way.
-    /// `None` resolves the target at importer context.
-    pub(super) position: Option<CutPosition>,
+/// The final walk's handling of [`Walker::cut_only_targets`].
+#[derive(Default)]
+pub(super) struct CutTargetState {
+    /// The targets of the importer being walked.
+    planned: Vec<Arc<str>>,
+    /// The planned targets no walked node has led to yet.
+    unplaced: HashSet<Arc<str>>,
+    /// Targets [`Walker::drain_pending_canonical_nodes`] still has to walk,
+    /// with the position of the first cut edge that led to each.
+    pub(super) positioned: VecDeque<(NodeId, CutPosition)>,
+    /// The issues of each back-edge target's shared occurrence. Importers
+    /// link that one occurrence, so its issues are theirs too.
+    issues: HashMap<Arc<str>, PeerDependencyIssues>,
 }
 
 /// The parent context a cut edge's target would have been walked in.
@@ -87,19 +99,6 @@ impl CutPosition {
     }
 }
 
-/// Whether, and how, the walk is inside
-/// [`Walker::drain_pending_canonical_nodes`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum CanonicalDrain {
-    Inactive,
-    /// The target is walked at importer context and emits no peer issues: its
-    /// real positions report their own state, and a miss at importer context
-    /// would demand an auto-install they do not need.
-    Silent,
-    /// The target is walked at its only position, which reports its issues.
-    Reporting,
-}
-
 /// One importer's walk of [`CutRoutes`].
 struct CutRouteWalk<'a> {
     routes: &'a CutRoutes,
@@ -112,22 +111,21 @@ impl Walker<'_> {
     /// Remember which back-edge targets the final walk of `direct` has to
     /// resolve at the position of the cut edge.
     pub(in super::super) fn plan_cut_only_targets(&mut self, direct: &[DirectDep]) {
-        self.traversal.cut_only_targets = self
-            .cut_only_targets(direct)
-            .targets
-            .into_iter()
-            .collect();
+        let planned = self.cut_only_targets(direct).targets;
+        self.traversal.cut_targets.unplaced = planned.iter().cloned().collect();
+        self.traversal.cut_targets.planned = planned;
     }
 
     /// Queue the cut-only targets among the `children` of a node at that
     /// node's child context. The first node to reach a target decides.
     pub(super) fn queue_cut_only_children(
         &mut self,
+        node_id: &NodeId,
         entry: &NodeEntry,
         children: &BTreeMap<String, NodeId>,
         child_walk: &NodeWalkContext<'_>,
     ) {
-        if self.traversal.cut_only_targets.is_empty() {
+        if self.traversal.cut_targets.unplaced.is_empty() {
             return;
         }
         let scc_ids = self.canonical_scc();
@@ -135,17 +133,102 @@ impl Walker<'_> {
             let Some(child) = self.tree.dependencies_tree.get(child_node_id) else { continue };
             let child_pkg_id = Arc::clone(&child.resolved_package_id);
             if !Self::cuts_cycle_edge(&scc_ids, &entry.pkg.id, &child_pkg_id)
-                || !self.traversal.cut_only_targets.remove(&child_pkg_id)
+                || !self.traversal.cut_targets.unplaced.remove(&child_pkg_id)
             {
                 continue;
             }
             let target = self.canonical_backedge_node(&child_pkg_id, entry.depth + 1);
-            let queued = self.traversal.pending_canonical_nodes
-                .iter_mut()
-                .rev()
-                .find(|pending| pending.node_id == target);
-            if let Some(pending) = queued {
-                pending.position = Some(CutPosition::of(child_walk));
+            if !self.traversal.visited_this_call.contains(&target) {
+                let position = self.cut_position(node_id, entry, child_walk);
+                self.traversal.cut_targets.positioned.push_back((target, position));
+            }
+        }
+    }
+
+    /// The context `node_id` gives the targets of its cut edges: `child_walk`
+    /// plus the providers behind those same edges, which the walk of the kept
+    /// edges leaves out.
+    fn cut_position(
+        &mut self,
+        node_id: &NodeId,
+        entry: &NodeEntry,
+        child_walk: &NodeWalkContext<'_>,
+    ) -> CutPosition {
+        let mut position = CutPosition::of(child_walk);
+        let own = self.cut_provider_refs(entry);
+        if !own.is_empty() {
+            let refs = Arc::make_mut(&mut position.parent_refs);
+            self.apply_own_parent_refs(refs, &own, node_id);
+            position.parent_dep_paths = self.record_child_parent_context(
+                &position.parent_refs,
+                &own,
+                true,
+                child_walk.parent_dep_paths,
+            );
+        }
+        position
+    }
+
+    /// The peer providers behind the cut edges of a package, as their shared
+    /// occurrences.
+    fn cut_provider_refs(&mut self, entry: &NodeEntry) -> ParentRefs {
+        let scc_ids = self.canonical_scc();
+        let edges = self.tree.children_by_id
+            .get(&entry.pkg.id)
+            .cloned()
+            .unwrap_or_default();
+        let mut providers = BTreeMap::new();
+        for edge in edges
+            .iter()
+            .filter(|edge| edge.pkg_id != entry.pkg.id)
+        {
+            let is_provider = Self::cuts_cycle_edge(&scc_ids, &entry.pkg.id, &edge.pkg_id)
+                && self.tree.packages
+                    .get(&edge.pkg_id)
+                    .is_some_and(|pkg| self.is_peer_relevant(&edge.alias, pkg));
+            if is_provider {
+                let provider = self.canonical_backedge_node(&edge.pkg_id, entry.depth + 1);
+                providers.insert(edge.alias.clone(), provider);
+            }
+        }
+        self.peer_provider_parent_refs(&providers)
+    }
+
+    /// Resolve a back-edge target's shared occurrence. Its issues are kept
+    /// apart: only the importers without another position for the target
+    /// report them, see [`Self::publish_cut_only_issues`].
+    pub(super) fn resolve_canonical_node(
+        &mut self,
+        node_id: &NodeId,
+        walk: &NodeWalkContext<'_>,
+    ) -> NodeOutput {
+        let importer_issues = std::mem::take(&mut self.output.issues);
+        let output = self.resolve_node(node_id, walk);
+        let issues = std::mem::replace(&mut self.output.issues, importer_issues);
+        if !issues.missing.is_empty() || !issues.bad.is_empty() {
+            let pkg_id = Arc::clone(&self.tree.dependencies_tree[node_id].resolved_package_id);
+            self.traversal.cut_targets.issues.insert(pkg_id, issues);
+        }
+        output
+    }
+
+    /// Report the issues of the planned targets for the importer being
+    /// walked, whichever importer's walk resolved them.
+    pub(in super::super) fn publish_cut_only_issues(&mut self) {
+        let CutTargetState { planned, issues, .. } = &mut self.traversal.cut_targets;
+        for target in std::mem::take(planned) {
+            let Some(issues) = issues.get(&target) else { continue };
+            for (peer_name, missing) in &issues.missing {
+                self.output.issues.missing
+                    .entry(peer_name.clone())
+                    .or_default()
+                    .extend(missing.iter().cloned());
+            }
+            for (peer_name, bad) in &issues.bad {
+                self.output.issues.bad
+                    .entry(peer_name.clone())
+                    .or_default()
+                    .extend(bad.iter().cloned());
             }
         }
     }
@@ -201,8 +284,17 @@ impl Walker<'_> {
         );
         let chains = self.cut_route_chains(node_id, &entry, walk);
         let child_walk = chains.context(&refs.refs, &parent_dep_paths);
+        let scc_ids = self.canonical_scc();
+        let mut cut_position = None;
         for edge in edges {
-            self.walk_cut_route_edge(edge, &entry, &child_walk, route_walk);
+            if Self::cuts_cycle_edge(&scc_ids, pkg_id, &edge.pkg_id) {
+                let position = cut_position.get_or_insert_with(|| {
+                    self.cut_position(node_id, &entry, &child_walk)
+                });
+                self.walk_cut_route_edge(edge, &entry, &position.context(), route_walk);
+            } else {
+                self.walk_cut_route_edge(edge, &entry, &child_walk, route_walk);
+            }
         }
         self.undo_realize(node_id, entry.preview_undo.take());
     }
@@ -310,8 +402,10 @@ impl Walker<'_> {
         summaries
     }
 
-    /// Whether this walk must not emit peer issues.
+    /// Whether this walk must not emit peer issues. A discovery drain walks
+    /// its targets at importer context, where a miss would demand an
+    /// auto-install their real positions do not need.
     pub(super) fn is_silent_drain(&self) -> bool {
-        self.traversal.canonical_drain == CanonicalDrain::Silent
+        self.traversal.in_canonical_drain && self.traversal.mode == PeerWalkMode::Discovery
     }
 }

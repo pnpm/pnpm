@@ -2,7 +2,6 @@ use super::{
     MissingPeerInfo,
     PeerWalkMode,
     Walker,
-    cut_target_walk::CanonicalDrain,
     walk_context::NodePeersContext,
 };
 use crate::{
@@ -362,7 +361,7 @@ impl Walker<'_> {
         self.traversal.visited_this_call.insert(node_id.clone());
         let has_ancestor = self.traversal.in_progress.len()
             > usize::from(self.traversal.in_progress.contains(node_id));
-        if self.traversal.canonical_drain != CanonicalDrain::Inactive || has_ancestor {
+        if self.traversal.in_canonical_drain || has_ancestor {
             self.traversal.visited_in_tree.insert(node_id.clone());
         }
     }

@@ -2,11 +2,7 @@ use super::{
     CycleTable,
     PeerWalkMode,
     Walker,
-    cut_target_walk::{
-        CanonicalDrain,
-        CutPosition,
-        PendingCanonicalNode,
-    },
+    cut_target_walk::CutPosition,
     walk_context::NodeOutput,
 };
 use crate::{
@@ -80,17 +76,17 @@ impl Walker<'_> {
             DependenciesTreeNode::new(Arc::clone(pkg_id), TreeChildren::Lazy, depth),
         );
         self.caches.canonical_cycles.backedge_nodes.insert(Arc::clone(pkg_id), node_id.clone());
-        self.traversal.pending_canonical_nodes.push(PendingCanonicalNode {
-            node_id: node_id.clone(),
-            position: None,
-        });
+        self.traversal.pending_canonical_nodes.push(node_id.clone());
         node_id
     }
 
-    /// Walk every queued canonical back-edge target, at its
-    /// [`PendingCanonicalNode::position`] or at importer-root context.
-    /// Targets realized during these walks queue more, so the drain loops
-    /// until quiet.
+    /// Walk every queued canonical back-edge target: the positioned cut-only
+    /// ones where they are, the others at importer-root context. Targets
+    /// realized during these walks queue more, so the drain loops until quiet.
+    ///
+    /// A positioned target goes first. A walk that reuses a cached subtree
+    /// does not report its mismatched peers again, so the walk whose issues
+    /// count has to come before the others.
     pub(in super::super) fn drain_pending_canonical_nodes(
         &mut self,
         importer_parents: &Arc<ParentRefs>,
@@ -100,24 +96,28 @@ impl Walker<'_> {
             Arc::clone(importer_parents),
             Arc::clone(importer_parent_dep_paths),
         );
-        while let Some(pending) = self.traversal.pending_canonical_nodes.pop() {
+        self.traversal.in_canonical_drain = true;
+        while let Some((node_id, position)) = self.next_canonical_node() {
             if self.traversal.snapshot_budget.poll_cancelled()
                 || self.traversal.snapshot_budget.is_stopped()
             {
                 break;
             }
-            if self.traversal.visited_this_call.contains(&pending.node_id) {
+            if self.traversal.visited_this_call.contains(&node_id) {
                 continue;
             }
-            let (drain, walk) = match &pending.position {
-                Some(position) => (CanonicalDrain::Reporting, position.context()),
-                None => (CanonicalDrain::Silent, importer_position.context()),
-            };
-            self.traversal.canonical_drain = drain;
-            let output = self.resolve_node(&pending.node_id, &walk);
+            let position = position.as_ref().unwrap_or(&importer_position);
+            let output = self.resolve_canonical_node(&node_id, &position.context());
             self.settle_canonical_budget(&output);
         }
-        self.traversal.canonical_drain = CanonicalDrain::Inactive;
+        self.traversal.in_canonical_drain = false;
+    }
+
+    fn next_canonical_node(&mut self) -> Option<(NodeId, Option<CutPosition>)> {
+        if let Some((node_id, position)) = self.traversal.cut_targets.positioned.pop_front() {
+            return Some((node_id, Some(position)));
+        }
+        Some((self.traversal.pending_canonical_nodes.pop()?, None))
     }
 
     fn settle_canonical_budget(&mut self, output: &NodeOutput) {

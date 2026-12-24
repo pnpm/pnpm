@@ -242,3 +242,92 @@ async fn auto_installs_a_peer_declared_below_the_cut_target() {
     assert_eq!(instances(&result, "leaf"), ["leaf@1.0.0(react@18.0.0)"]);
     assert_eq!(instances(&result, "inner"), ["inner@1.0.0(react@18.0.0)"]);
 }
+
+/// Both projects link the one instance of `inner`, so both get its issue.
+#[tokio::test]
+async fn reports_the_peer_for_every_importer() {
+    for (react, is_missing) in [(None, true), (Some("17.0.2"), false)] {
+        let mut dependencies = serde_json::json!({ "outer": "^1.0.0" });
+        if let Some(react) = react {
+            dependencies["react"] = react.into();
+        }
+        let result = resolve(
+            cycle_table(&serde_json::json!({ "inner": "^1.0.0" }), inner_with_react_peer()),
+            &[("a", dependencies.clone()), ("b", dependencies)],
+            AutoInstallPeers::Off,
+        )
+        .await;
+        for importer in ["a", "b"] {
+            let issues = &result.peers.peer_dependency_issues_by_importer[importer];
+            assert_eq!(issues.missing.contains_key("react"), is_missing, "importer {importer}");
+            assert_eq!(issues.bad.contains_key("react"), !is_missing, "importer {importer}");
+        }
+    }
+}
+
+/// `z` depends on `m` and `n`, both depend on `z`, and `n` has `m` as a peer.
+#[tokio::test]
+async fn binds_a_peer_provided_by_another_cut_edge() {
+    let table = HashMap::from_iter([
+        caret_entry(
+            "z",
+            serde_json::json!({
+                "name": "z",
+                "version": "1.0.0",
+                "dependencies": { "m": "^1.0.0", "n": "^1.0.0" },
+            }),
+        ),
+        caret_entry(
+            "m",
+            serde_json::json!({
+                "name": "m",
+                "version": "1.0.0",
+                "dependencies": { "z": "^1.0.0" },
+            }),
+        ),
+        caret_entry(
+            "n",
+            serde_json::json!({
+                "name": "n",
+                "version": "1.0.0",
+                "dependencies": { "z": "^1.0.0" },
+                "peerDependencies": { "m": "^1.0.0" },
+            }),
+        ),
+    ]);
+    for auto_install_peers in [AutoInstallPeers::On, AutoInstallPeers::Off] {
+        let result = resolve(
+            table.clone(),
+            &[(".", serde_json::json!({ "z": "^1.0.0" }))],
+            auto_install_peers,
+        )
+        .await;
+        assert_eq!(instances(&result, "n"), ["n@1.0.0(m@1.0.0)"]);
+        assert!(result.peers.peer_dependency_issues_by_importer.is_empty());
+        let direct = &result.peers.direct_dependencies_by_importer["."];
+        assert_eq!(direct.keys().collect::<Vec<_>>(), ["z"]);
+    }
+}
+
+/// `n` is queued behind the cut-only `m` that leads to it. Walking `n` first
+/// would leave `m` a cached subtree without the mismatch.
+#[tokio::test]
+async fn reports_a_bad_peer_version_below_a_cut_target_with_its_own_cut_edge() {
+    let package = |name: &str, dependencies: serde_json::Value| serde_json::json!({ "name": name, "version": "1.0.0", "dependencies": dependencies });
+    let mut inner = package("n", serde_json::json!({ "z": "^1.0.0" }));
+    inner["peerDependencies"] = serde_json::json!({ "react": "^18.0.0" });
+    let mut table = cycle_table(&serde_json::json!({}), inner_with_react_peer());
+    table.extend([
+        caret_entry("z", package("z", serde_json::json!({ "m": "^1.0.0", "n": "^1.0.0" }))),
+        caret_entry("m", package("m", serde_json::json!({ "n": "^1.0.0" }))),
+        caret_entry("n", inner),
+    ]);
+    let result = resolve(
+        table,
+        &[(".", serde_json::json!({ "z": "^1.0.0", "react": "17.0.2" }))],
+        AutoInstallPeers::Off,
+    )
+    .await;
+    let issues = &result.peers.peer_dependency_issues_by_importer["."];
+    assert_eq!(issues.bad["react"][0].found_version, "17.0.2");
+}

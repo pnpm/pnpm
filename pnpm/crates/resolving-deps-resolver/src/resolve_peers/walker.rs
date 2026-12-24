@@ -44,10 +44,7 @@ mod child_walk;
 
 mod cut_target_walk;
 mod cut_targets;
-use cut_target_walk::{
-    CanonicalDrain,
-    PendingCanonicalNode,
-};
+use cut_target_walk::CutTargetState;
 
 mod node_walk;
 
@@ -166,11 +163,10 @@ pub(super) struct PeerWalkTraversal {
     pub(super) visited_in_tree: HashSet<NodeId>,
     /// Canonical back-edge targets realized but not yet walked; the
     /// walk drivers drain this after their direct-dep loops.
-    pub(super) pending_canonical_nodes: Vec<PendingCanonicalNode>,
-    canonical_drain: CanonicalDrain,
-    /// What [`Walker::plan_cut_only_targets`] found for the importer being
-    /// walked.
-    cut_only_targets: HashSet<Arc<str>>,
+    pub(super) pending_canonical_nodes: Vec<NodeId>,
+    /// Set inside [`Walker::drain_pending_canonical_nodes`].
+    in_canonical_drain: bool,
+    cut_targets: CutTargetState,
     pub(super) snapshot_budget: SnapshotBudget,
 }
 
@@ -259,8 +255,8 @@ impl<'tree> Walker<'tree> {
                 visited_this_call: HashSet::default(),
                 visited_in_tree: HashSet::default(),
                 pending_canonical_nodes: Vec::new(),
-                canonical_drain: CanonicalDrain::Inactive,
-                cut_only_targets: HashSet::default(),
+                in_canonical_drain: false,
+                cut_targets: CutTargetState::default(),
                 snapshot_budget: SnapshotBudget::default(),
             },
             providers: PeerWalkProviders {
@@ -347,6 +343,7 @@ impl Walker<'_> {
         self.drain_pending_canonical_nodes(&root.importer_parents, &root.parent_dep_paths);
         self.resolve_pruned_peer_providers(&provider_direct, &root.context());
         self.drain_pending_canonical_nodes(&root.importer_parents, &root.parent_dep_paths);
+        self.publish_cut_only_issues();
     }
 
     fn importer_direct_dep_paths(

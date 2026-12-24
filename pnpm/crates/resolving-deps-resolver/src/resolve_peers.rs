@@ -600,6 +600,7 @@ fn walk_importer(
     }
     walker.resolve_pruned_peer_providers(&provider_direct, &walk);
     walker.drain_pending_canonical_nodes(&importer_parents, &importer_parent_dep_paths);
+    walker.publish_cut_only_issues();
     std::mem::take(&mut walker.output.issues)
 }
 
