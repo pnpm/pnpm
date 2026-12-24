@@ -105,7 +105,7 @@ fn collect_declared(
         .entry(tree_locator(node))
         .or_insert_with(|| DeclaredNode {
             ident: tree_ident(node),
-            has_peers: !node.peer_names.is_empty(),
+            has_peers: !node.peers.names.is_empty(),
             edges: HashMap::new(),
         });
     for dep in node.dependencies.borrow().iter() {

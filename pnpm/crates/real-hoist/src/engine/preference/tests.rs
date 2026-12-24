@@ -8,6 +8,7 @@ use super::{
 };
 use crate::{
     HoisterDependencyKind,
+    HoisterPeers,
     HoisterTree,
     HoistingLimits,
     RcByPtr,
@@ -31,10 +32,13 @@ fn tree_node(
         name: name.to_string(),
         ident_name: name.to_string(),
         reference: reference.to_string(),
-        peer_names: peers
-            .iter()
-            .map(|&peer| peer.to_string())
-            .collect(),
+        peers: HoisterPeers {
+            names: peers
+                .iter()
+                .map(|&peer| peer.to_string())
+                .collect(),
+            ..HoisterPeers::default()
+        },
         dependency_kind: HoisterDependencyKind::Regular,
         hoist_priority: 0,
         dependencies: RefCell::new(deps.into_iter().map(RcByPtr).collect()),

@@ -112,13 +112,7 @@ pub struct HoisterTree {
     /// is `""` or `"workspace:<id>"`; for regular nodes it's the
     /// snapshot key (`name@version(peer)`).
     pub reference: String,
-    /// Aliases that this node refuses to hoist past; its parent
-    /// must keep them in scope. The union of `peerDependencies` and
-    /// `transitivePeerDependencies` from the lockfile, unless
-    /// `autoInstallPeers` is set (which zeroes the set so the
-    /// hoister moves freely). In declaration order, which breaks ties
-    /// when peer providers are ordered before their dependents.
-    pub peer_names: IndexSet<String>,
+    pub peers: HoisterPeers,
     /// What the node deduplicates under, when its `reference` does not
     /// say: two nodes of one package version share a directory only when
     /// their identities match. `None` uses the reference with its peer
@@ -135,6 +129,22 @@ pub struct HoisterTree {
     /// Children of this node. Order matches insertion order, the
     /// hoister depends on it.
     pub dependencies: RefCell<IndexSet<RcByPtr<HoisterTree>>>,
+}
+
+/// The peers of a [`HoisterTree`] node, by name.
+#[derive(Debug, Default, Clone)]
+pub struct HoisterPeers {
+    /// Aliases that the node refuses to hoist past; its parent
+    /// must keep them in scope. The union of `peerDependencies` and
+    /// `transitivePeerDependencies` from the lockfile, unless
+    /// `autoInstallPeers` is set (which zeroes the set so the
+    /// hoister moves freely). In declaration order, which breaks ties
+    /// when peer providers are ordered before their dependents.
+    pub names: IndexSet<String>,
+    /// The peers `autoInstallPeers` keeps out of `names`, when
+    /// `hoistingLimits` is set. A hoist border does not hold such a peer
+    /// when the directory it sits in holds the same snapshot.
+    pub auto_installed: IndexSet<String>,
 }
 
 /// Output node from the hoister: one directory of the layout. Mirrors
@@ -170,7 +180,7 @@ pub type HoistingLimits = BTreeMap<String, BTreeSet<String>>;
 pub struct HoistOpts {
     pub hoisting_limits: HoistingLimits,
     pub external_dependencies: BTreeSet<String>,
-    /// When `true`, every package's `peer_names` is zeroed before
+    /// When `true`, every package's [`HoisterPeers::names`] is zeroed before
     /// the hoister runs, so the hoister moves peers freely. Set from
     /// pnpm's `autoInstallPeers` config.
     pub auto_install_peers: bool,
@@ -420,7 +430,7 @@ fn build_tree(
         name: ".".to_string(),
         ident_name: ".".to_string(),
         reference: String::new(),
-        peer_names: IndexSet::new(),
+        peers: HoisterPeers::default(),
         dependency_kind: HoisterDependencyKind::Workspace,
         hoist_priority: 0,
         dependencies: RefCell::new(root_children),

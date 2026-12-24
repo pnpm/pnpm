@@ -6,6 +6,7 @@ use super::{
     HoistError,
     HoistOpts,
     HoisterDependencyKind,
+    HoisterPeers,
     HoisterTree,
     RcByPtr,
 };
@@ -45,7 +46,7 @@ pub(super) fn external_placeholder(dep: &str) -> Rc<HoisterTree> {
         name: dep.to_string(),
         ident_name: dep.to_string(),
         reference: "link:".to_string(),
-        peer_names: IndexSet::new(),
+        peers: HoisterPeers::default(),
         dependency_kind: HoisterDependencyKind::ExternalSoftLink,
         hoist_priority: 0,
         dependencies: RefCell::new(IndexSet::new()),
@@ -64,7 +65,7 @@ fn package_root_link_node(
         name: alias.to_string(),
         ident_name: alias.to_string(),
         reference: dep_ref.to_string(),
-        peer_names: IndexSet::new(),
+        peers: HoisterPeers::default(),
         dependency_kind: HoisterDependencyKind::Workspace,
         hoist_priority: 0,
         dependencies: RefCell::new(IndexSet::new()),
@@ -113,7 +114,7 @@ pub(super) fn importer_node(
         name: percent_encode_path(importer_id),
         ident_name: percent_encode_path(importer_id),
         reference: format!("workspace:{importer_id}"),
-        peer_names: IndexSet::new(),
+        peers: HoisterPeers::default(),
         dependency_kind: HoisterDependencyKind::Workspace,
         hoist_priority: 0,
         dependencies: RefCell::new(children),
@@ -245,16 +246,18 @@ fn build_dep_node(
     // shared-by-identity invariant the hoister algorithm relies on
     // survives.
     let source = peers::PeerSource { lockfile, aliased: &cache.aliased };
-    let peers = peers::peer_view(dep_key, snapshot, source, opts, cache.regular_peers.get(dep_key));
+    let view = peers::peer_view(dep_key, snapshot, source, opts, cache.regular_peers.get(dep_key));
     cache.bound_peers
         .entry(dep_key.to_string())
-        .or_insert_with(|| Rc::new(peers::bound_peers(dep_key, snapshot, &peers.names, source)));
+        .or_insert_with(|| {
+            Rc::new(peers::bound_peers(dep_key, snapshot, &view.peers.names, source))
+        });
     let node = Rc::new(HoisterTree {
-        identity: peers.identity,
+        identity: view.identity,
         name: alias.to_string(),
         ident_name: dep_key.name.to_string(),
         reference: dep_key.to_string(),
-        peer_names: peers.names,
+        peers: view.peers,
         dependency_kind: HoisterDependencyKind::Regular,
         hoist_priority: 0,
         dependencies: RefCell::new(IndexSet::new()),
@@ -266,7 +269,7 @@ fn build_dep_node(
     let context = (lockfile, opts);
     link_transitive_peer_providers(dep_key, snapshot, context, cache, &mut children)?;
     let holder =
-        aliased::Holder { name: &node.name, key: Some(dep_key), peer_names: &node.peer_names };
+        aliased::Holder { name: &node.name, key: Some(dep_key), peer_names: &node.peers.names };
     link_aliased_peer_providers(&holder, context, cache, &mut children)?;
     *node.dependencies.borrow_mut() = children;
     Ok(Some(node))

@@ -533,6 +533,8 @@ Controls how far dependencies are hoisted when using `nodeLinker: hoisted`. This
 * **projects** - hoist only as far as each workspace project, preventing dependencies from being hoisted above the project that depends on them. pnpm also accepts its earlier name, `workspaces`.
 * **dependencies** - hoist only up to each workspace project's direct dependencies, preventing transitive dependencies from being hoisted into the project's `node_modules`.
 
+When a direct dependency gets its peer dependency from the project, it shares the project's copy.
+
 ### externalDependencies
 
 * Default: **[]**

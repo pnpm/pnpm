@@ -72,7 +72,7 @@ fn unheld_peers<'peers>(
     bound_peers: &'peers HashMap<String, Rc<BoundPeers>>,
 ) -> Vec<(&'peers String, &'peers PkgNameVerPeer)> {
     let bound: Vec<&(String, PkgNameVerPeer)> = regular_children(holder, children)
-        .filter(|child| !child.peer_names.is_empty())
+        .filter(|child| !child.peers.names.is_empty())
         .filter_map(|child| bound_peers.get(&child.reference))
         .flat_map(|bound| bound.iter())
         .collect();
