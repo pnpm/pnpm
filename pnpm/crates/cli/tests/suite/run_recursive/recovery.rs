@@ -525,3 +525,51 @@ fn recursive_run_recursion_guard_skips_originating_project() {
 
     drop(root);
 }
+
+#[test]
+fn recursive_run_succeeds_when_a_script_cleans_the_workspace() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let pnpm = serde_json::to_string(&assert_cmd::cargo::cargo_bin("pnpm")).expect("quote pnpm");
+    fs::write(
+        workspace.join("clean.cjs"),
+        format!(
+            "require('child_process').execFileSync({pnpm}, ['pm', 'clean'], {{ stdio: 'inherit' }})",
+        ),
+    )
+    .expect("write clean.cjs");
+    write_workspace(
+        &workspace,
+        &[
+            (
+                "cleaner",
+                json!({
+                    "name": "cleaner",
+                    "version": "1.0.0",
+                    "scripts": { "build": "node ../clean.cjs" },
+                }),
+            ),
+            (
+                "dependent",
+                json!({
+                    "name": "dependent",
+                    "version": "1.0.0",
+                    "dependencies": { "cleaner": "workspace:*" },
+                    "scripts": { "build": write_marker_script("ran.txt") },
+                }),
+            ),
+        ],
+    );
+
+    pacquet
+        .with_args(["-r", "run", "build"])
+        .assert()
+        .success();
+
+    assert!(workspace.join("dependent/ran.txt").exists(), "the dependent task must run");
+    assert!(
+        !workspace.join("node_modules/.pnpm-task-run-state-v1").exists(),
+        "finishing the run must not restore the cleaned state",
+    );
+
+    drop(root);
+}

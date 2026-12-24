@@ -227,6 +227,7 @@ impl CleanRun<'_> {
                 )
             {
                 let mode = ModulesCleanMode::for_target(
+                    self.scope,
                     &modules_in_project,
                     shared_modules_dir,
                     shared_vs_dir.as_deref(),
@@ -243,7 +244,7 @@ impl CleanRun<'_> {
         {
             targets.push((
                 lockfile_modules_dir,
-                ModulesCleanMode::AllEntries { preserved_entry: None },
+                ModulesCleanMode::AllEntries { preserved_entry: None, scope: self.scope },
             ));
         }
         targets
@@ -391,9 +392,9 @@ pub(super) fn clean_modules_dir(
     };
     if is_symlink_metadata(&metadata) {
         match mode {
-            ModulesCleanMode::AllEntries { preserved_entry: Some(_) }
+            ModulesCleanMode::AllEntries { preserved_entry: Some(_), .. }
             | ModulesCleanMode::PreserveSharedVirtualStore { .. } => return Ok(()),
-            ModulesCleanMode::AllEntries { preserved_entry: None } => {
+            ModulesCleanMode::AllEntries { preserved_entry: None, .. } => {
                 print_removing(cwd, modules_dir);
                 return remove_path(modules_dir);
             }

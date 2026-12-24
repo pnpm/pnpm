@@ -111,11 +111,40 @@ fn clean_no_recursive_narrows_to_current_project_and_preserves_shared_virtual_st
 
     let reinstall = run_pnpm(&workspace, &["install"]);
     assert!(reinstall.status.success(), "{reinstall:?}");
+    let task_run_state = workspace.join("node_modules/.pnpm-task-run-state-v1");
+    fs::create_dir_all(&task_run_state).expect("create the task run state directory");
     let root_clean = run_pnpm(&workspace, &["clean", "--no-recursive"]);
     assert!(root_clean.status.success(), "{root_clean:?}");
     assert!(!workspace.join("node_modules/dep-a").exists(), "root direct link cleaned");
     assert!(pkg_a.join("node_modules/dep-b/package.json").exists(), "member link resolves");
     assert!(workspace.join("node_modules/.pnpm").exists(), "shared .pnpm preserved");
+    assert!(task_run_state.exists(), "the workspace's shared task run state preserved");
+
+    drop(root);
+}
+
+#[test]
+fn narrowed_root_clean_keeps_the_task_run_state_with_dedicated_lockfiles() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let store_dir = root.path().join("store");
+    write_shared_workspace_with_root_and_member(&workspace, &store_dir);
+    let manifest_path = workspace.join("pnpm-workspace.yaml");
+    let manifest = fs::read_to_string(&manifest_path).expect("read pnpm-workspace.yaml");
+    fs::write(&manifest_path, format!("{manifest}sharedWorkspaceLockfile: false\n"))
+        .expect("write pnpm-workspace.yaml");
+    let install = run_pnpm(&workspace, &["install"]);
+    assert!(install.status.success(), "{install:?}");
+    let task_run_state = workspace.join("node_modules/.pnpm-task-run-state-v1");
+    fs::create_dir_all(&task_run_state).expect("create the task run state directory");
+
+    let narrowed = run_pnpm(&workspace, &["clean", "--no-recursive"]);
+    assert!(narrowed.status.success(), "{narrowed:?}");
+    assert!(!workspace.join("node_modules/dep-a").exists(), "root direct link cleaned");
+    assert!(task_run_state.exists(), "the workspace's task run state preserved");
+
+    let full = run_pnpm(&workspace, &["clean"]);
+    assert!(full.status.success(), "{full:?}");
+    assert!(!task_run_state.exists(), "a full clean removes the task run state");
 
     drop(root);
 }

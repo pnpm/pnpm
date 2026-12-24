@@ -37,6 +37,9 @@ fn clean_removes_packages_and_pnpm_entries_but_preserves_non_pnpm_dotfiles() {
     fs::create_dir_all(node_modules.join(".cache")).expect("create .cache");
     fs::write(node_modules.join(".cache").join("data"), "x").expect("write .cache/data");
     fs::write(node_modules.join(".modules.yaml"), "").expect("write .modules.yaml");
+    let task_run_state = node_modules.join(".pnpm-task-run-state-v1");
+    fs::create_dir_all(&task_run_state).expect("create the task run state directory");
+    fs::write(task_run_state.join("latest.json"), "{}").expect("write latest.json");
 
     let output = pacquet
         .with_args(["clean"])
@@ -51,6 +54,7 @@ fn clean_removes_packages_and_pnpm_entries_but_preserves_non_pnpm_dotfiles() {
     assert!(!node_modules.join("lodash").exists(), "lodash package should be removed");
     assert!(!node_modules.join(".pnpm").exists(), ".pnpm should be removed");
     assert!(!node_modules.join(".modules.yaml").exists(), ".modules.yaml should be removed");
+    assert!(!task_run_state.exists(), "the task run state should be removed");
 
     // Non-pnpm dotfiles (e.g. .cache) are preserved, along with the
     // node_modules directory itself.
