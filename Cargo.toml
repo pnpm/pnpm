@@ -228,6 +228,7 @@ libsql = { version = "0.9.30", default-features = false, features = ["core", "re
 lzma-rust2 = { version = "0.27.0", default-features = false, features = ["std", "optimization", "xz"] }
 futures-util = { version = "0.3.34" }
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
+libdeflater = { version = "1.27.1" }
 gethostname = { version = "1.1.0" }
 getrandom = { version = "0.4.4" }
 miette = { version = "7.6.0", features = ["fancy"] }
@@ -492,6 +493,8 @@ strip = "symbols"
 # The crates behind manifest and lockfile parsing, version picking and
 # resolution keep full optimization. At "s" those paths run 10-45% slower.
 [profile.release.package.granit-parser]
+opt-level = 3
+[profile.release.package.libdeflate-sys]
 opt-level = 3
 [profile.release.package.memchr]
 opt-level = 3

@@ -314,6 +314,26 @@ fn extract_tarball_applies_ignore_filter_dropping_entries_from_both_maps() {
     drop(tempdir);
 }
 
+/// A damaged trailer is judged by the decoder that reports what is wrong: a
+/// size that is not the content's is refused, a checksum is not compared.
+#[test]
+fn decompress_gzip_refuses_a_wrong_size_and_tolerates_a_wrong_checksum() {
+    let content = b"the content of the archive".repeat(100);
+    let gz_data = super::gzip_bytes(&content);
+    let size = u32::try_from(content.len()).expect("small content");
+    let trailer = gz_data.len() - 8;
+
+    for claimed in [0, size - 1, size + 1, u32::MAX] {
+        let mut lying = gz_data.clone();
+        lying[trailer + 4..].copy_from_slice(&claimed.to_le_bytes());
+        let err = decompress_gzip(&lying, None).expect_err("the size is not the content's");
+        assert!(matches!(err, TarballError::DecodeGzip(_)), "{claimed}: {err:?}");
+    }
+    let mut wrong_checksum = gz_data;
+    wrong_checksum[trailer] ^= 0xff;
+    assert_eq!(decompress_gzip(&wrong_checksum, None).expect("decompress"), content);
+}
+
 /// Nothing an archive says about itself bounds what it decodes to:
 /// `dist.unpackedSize` is the publisher's claim and the compressed
 /// length says nothing about the ratio, so the eager decode measures the

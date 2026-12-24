@@ -58,6 +58,10 @@ pub(crate) fn decompress_gzip(
     gz_data: &[u8],
     unpacked_size: Option<usize>,
 ) -> Result<Vec<u8>, TarballError> {
+    #[cfg(not(target_family = "wasm"))]
+    if let Some(tar_data) = decompress_whole_gzip(gz_data) {
+        return Ok(tar_data);
+    }
     let mut options = DeflateOptions::default()
         .set_confirm_checksum(false)
         .set_limit(MAX_UNTRUSTED_PREALLOC_BYTES);
@@ -69,6 +73,29 @@ pub(crate) fn decompress_gzip(
     DeflateDecoder::new_with_options(gz_data, options)
         .decode_gzip()
         .map_err(TarballError::DecodeGzip)
+}
+
+/// Decompress `gz_data` into a buffer of the size its trailer records.
+///
+/// `None` when that size is absent, exceeds the eager ceiling, or is not
+/// enough, and when the data is damaged. The caller then decodes it with a
+/// decoder that grows its output and reports what is wrong.
+#[cfg(not(target_family = "wasm"))]
+fn decompress_whole_gzip(gz_data: &[u8]) -> Option<Vec<u8>> {
+    thread_local! {
+        static DECOMPRESSOR: std::cell::RefCell<libdeflater::Decompressor> =
+            std::cell::RefCell::new(libdeflater::Decompressor::new());
+    }
+    let size = gzip_isize_hint(gz_data)?;
+    if size > MAX_UNTRUSTED_PREALLOC_BYTES {
+        return None;
+    }
+    let mut tar_data = vec![0; size];
+    let written = DECOMPRESSOR
+        .with_borrow_mut(|decompressor| decompressor.gzip_decompress(gz_data, &mut tar_data))
+        .ok()?;
+    tar_data.truncate(written);
+    Some(tar_data)
 }
 
 /// Whether `error` is [`decompress_gzip`] reporting that the archive
