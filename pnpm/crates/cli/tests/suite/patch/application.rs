@@ -681,6 +681,9 @@ fn rebuild_patches_a_package_a_failed_forced_install_left_unpatched() {
     pacquet(&workspace, ["install", "--force"]).assert().failure();
     assert!(!marker.exists(), "the failed install must stop before it patches the package");
 
+    pacquet(&workspace, ["rebuild", "unrelated"]).assert().success();
+    assert!(!marker.exists(), "a rebuild of another package must leave the slot for a later one");
+
     pacquet(&workspace, ["rebuild", patched_name]).assert().success();
     assert!(marker.exists(), "the rebuild must patch the package");
 

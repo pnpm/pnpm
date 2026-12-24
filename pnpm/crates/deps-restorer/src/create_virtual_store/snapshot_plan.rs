@@ -219,7 +219,9 @@ fn warm_slot_is_current<Reporter: self::Reporter>(
     {
         return Ok(false);
     }
-    if awaits_patch(probe.layout, snapshot_key)? {
+    if probe.policy.repairs_unpatched_slot(snapshot_key)
+        && awaits_patch(probe.layout, snapshot_key)?
+    {
         return Ok(false);
     }
     if let Some(LockfileResolution::Directory(directory)) = resolution
@@ -423,6 +425,15 @@ impl SnapshotReusePolicy<'_> {
     ) -> bool {
         self.rebuild.is_none_or(|rebuild| {
             rebuild.reimports_directory(snapshot_key, &self.directory_source(directory))
+        })
+    }
+
+    /// Whether a slot still waiting for its patch is imported again. A
+    /// rebuild does that only for a package whose scripts it also runs, and
+    /// never over files the user edited. The slot stays marked otherwise.
+    fn repairs_unpatched_slot(&self, snapshot_key: &PackageKey) -> bool {
+        self.rebuild.is_none_or(|rebuild| {
+            !rebuild.rebuilds_edited_files() && rebuild.selects_snapshot(snapshot_key)
         })
     }
 
