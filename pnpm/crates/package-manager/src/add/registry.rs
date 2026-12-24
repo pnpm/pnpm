@@ -2,6 +2,7 @@ use super::{
     AddError,
     AddOptions,
     AddResolveInputs,
+    install::LockedVersions,
     types::catalog_specifier,
 };
 use crate::{
@@ -12,6 +13,7 @@ use crate::{
     resolve_latest::LatestPicker,
 };
 use pnpm_config::Config;
+use pnpm_lockfile::PkgName;
 use pnpm_package_manifest::PackageManifest;
 use pnpm_registry::RangeSpecStyle;
 use pnpm_resolving_npm_resolver::{
@@ -115,7 +117,7 @@ pub(super) async fn resolve_explicit_registry_spec(
         &registry,
         &policy,
         preferred_versions.get(package_name),
-        declared_latest_fallback(package_name, prev_specifier, &registry, inputs),
+        project_latest_fallback(package_name, prev_specifier, manifest, inputs),
     );
 
     let pick = pick_package(&ctx, &spec_parsed, &opts).await
@@ -136,16 +138,35 @@ pub(super) async fn resolve_explicit_registry_spec(
     Ok(Some(PickedRange { range, version: picked.version.to_string() }))
 }
 /// Where `latest` moves for a package the manifest already declares as
-/// `prev_specifier`, which may reference a catalog entry.
-fn declared_latest_fallback(
+/// `prev_specifier`, which may reference a catalog entry. The version locked
+/// for that specifier decides, and the specifier itself when none is.
+fn project_latest_fallback(
     package_name: &str,
     prev_specifier: Option<&str>,
-    registry: &str,
+    manifest: &PackageManifest,
     inputs: &AddResolveInputs<'_, '_>,
 ) -> LatestFallback {
-    prev_specifier
-        .and_then(|previous| catalog_specifier(package_name, previous, inputs))
-        .and_then(|previous| parse_explicit_registry_spec(package_name, previous, registry))
+    let Some(previous) = prev_specifier else {
+        return LatestFallback::default();
+    };
+    let manifest_dir = manifest
+        .path()
+        .parent()
+        .expect("manifest path always has a parent dir");
+    let config = inputs.add.config;
+    let locked = LockedVersions::of(inputs.add.lockfile.document, config, manifest_dir);
+    let locked_version = package_name
+        .parse::<PkgName>()
+        .ok()
+        .and_then(|name| locked.direct(&name))
+        .filter(|(_, locked_specifier)| *locked_specifier == previous)
+        .and_then(|(version, _)| version);
+    if let Some(version) = locked_version {
+        return LatestFallback::for_version_in_use(version);
+    }
+    let registry = package_registry(config, package_name);
+    catalog_specifier(package_name, previous, inputs)
+        .and_then(|previous| parse_explicit_registry_spec(package_name, previous, &registry))
         .map(|previous| LatestFallback::for_declared_spec(&previous))
         .unwrap_or_default()
 }

@@ -4,6 +4,7 @@ use super::{
         CatalogCtx,
         effective_specifier,
     },
+    seed_policy::LockedImporter,
 };
 use crate::{
     package_manifest_prefix,
@@ -73,6 +74,7 @@ pub(super) struct LatestRewriteCtx<'a, 'borrow> {
     pub(super) resolution_observer: Option<&'borrow Arc<dyn crate::ResolutionObserver>>,
     pub(super) range_spec_style: RangeSpecStyle,
     pub(super) lockfile_only: bool,
+    pub(super) locked: LockedImporter<'borrow>,
 }
 /// The specifier `--latest` should write for `name`, or `None` when no
 /// resolver claims the dependency and its manifest entry therefore stands.
@@ -122,7 +124,7 @@ pub(super) async fn latest_specifier(
 /// that tag, so (unlike [`latest_specifier`], which reaches for whichever
 /// of the declared range and the `latest` tag is higher) the tag is the
 /// whole specifier resolved here. The `previous` specifier only tells which
-/// version the project has.
+/// version the project uses when the lockfile does not.
 pub(super) async fn tag_version(
     ctx: &LatestRewriteCtx<'_, '_>,
     chain: &mut Option<LatestResolverChain>,
@@ -136,7 +138,7 @@ pub(super) async fn tag_version(
         bare_specifier: Some(tag.to_string()),
         ..WantedDependency::default()
     };
-    let opts = ctx.tag_resolve_options(chain, previous, tag.to_string());
+    let opts = ctx.tag_resolve_options(chain, (name, previous), tag.to_string());
     let resolved = Resolver::resolve(&chain.resolver, &wanted, &opts).await
         .map_err(|error| UpdateError::ResolveTag {
             name: name.to_string(),
@@ -175,7 +177,7 @@ async fn resolve_latest(
         prev_specifier: Some(spec.to_string()),
         ..WantedDependency::default()
     };
-    let opts = ctx.resolve_options(chain);
+    let opts = ctx.resolve_options(chain, name);
     Resolver::resolve(&chain.resolver, &wanted, &opts).await
         .map_err(|error| UpdateError::ResolveLatest { name: name.to_string(), error })
 }
@@ -240,7 +242,7 @@ impl LatestRewriteCtx<'_, '_> {
     fn tag_resolve_options(
         &self,
         chain: &LatestResolverChain,
-        previous: &str,
+        (name, previous): (&str, &str),
         tag: String,
     ) -> ResolveOptions {
         let manifest_dir = self.manifest
@@ -256,9 +258,9 @@ impl LatestRewriteCtx<'_, '_> {
             },
             version: pnpm_resolving_resolver_base::VersionSelectionOptions {
                 default_tag: Some(tag),
-                latest_current_version: Range::parse(previous)
-                    .ok()
-                    .and_then(|declared| declared.min_version()),
+                version_in_use: self.locked
+                    .version_of(name)
+                    .or_else(|| Range::parse(previous).ok()?.min_version()),
                 ..Default::default()
             },
             refresh: pnpm_resolving_resolver_base::ResolutionRefreshOptions {
@@ -274,7 +276,7 @@ impl LatestRewriteCtx<'_, '_> {
         }
     }
 
-    fn resolve_options(&self, chain: &LatestResolverChain) -> ResolveOptions {
+    fn resolve_options(&self, chain: &LatestResolverChain, name: &str) -> ResolveOptions {
         let manifest_dir = self.manifest
             .path()
             .parent()
@@ -288,6 +290,7 @@ impl LatestRewriteCtx<'_, '_> {
             },
             version: pnpm_resolving_resolver_base::VersionSelectionOptions {
                 default_tag: Some("latest".to_string()),
+                version_in_use: self.locked.version_of(name),
                 ..Default::default()
             },
             refresh: pnpm_resolving_resolver_base::ResolutionRefreshOptions {

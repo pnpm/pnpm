@@ -96,6 +96,26 @@ fn update_latest_keeps_a_prerelease_project_on_the_new_major() {
     assert_eq!(packages, locked("2.0.0-beta.0"));
 }
 
+/// `^1.0.0-beta.0` admits prereleases, but the project is on stable 1.0.0.
+#[test]
+fn the_locked_stable_version_decides_over_a_prerelease_range() {
+    let selector = format!("{NEXT_MAJOR_BETA}@latest");
+    for args in [["update", "--latest"], ["update", &selector], ["add", &selector]] {
+        let (_, packages) = after_command("^1.0.0-beta.0", &args);
+        assert_eq!(packages, locked("1.0.0"), "{args:?}");
+    }
+}
+
+/// The range starts at a stable version, but the project is on 2.0.0-beta.0.
+#[test]
+fn the_locked_prerelease_decides_over_a_stable_range() {
+    let selector = format!("{NEXT_MAJOR_BETA}@latest");
+    for args in [["update", "--latest"], ["update", &selector], ["add", &selector]] {
+        let (_, packages) = after_command("^1.0.0 || ^2.0.0-beta.0", &args);
+        assert_eq!(packages, locked("2.0.0-beta.0"), "{args:?}");
+    }
+}
+
 /// `*` names no version, so the locked one decides.
 #[test]
 fn update_keeps_a_locked_stable_version_stable() {
@@ -113,16 +133,18 @@ fn update_keeps_a_locked_stable_version_stable() {
 
 #[test]
 fn outdated_does_not_offer_a_prerelease_to_a_stable_project() {
-    let (root, workspace, anchor) = setup();
-    hide_new_major(&workspace);
-    declare(&workspace, "^1.0.0");
-    pacquet(&workspace, ["install"]).assert().success();
+    for specifier in ["^1.0.0", "^1.0.0-beta.0"] {
+        let (root, workspace, anchor) = setup();
+        hide_new_major(&workspace);
+        declare(&workspace, specifier);
+        pacquet(&workspace, ["install"]).assert().success();
 
-    let output = pacquet(&workspace, ["outdated"]).output().expect("run pnpm outdated");
+        let output = pacquet(&workspace, ["outdated"]).output().expect("run pnpm outdated");
 
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert_eq!(output.status.code(), Some(0), "nothing should be outdated: {stdout}");
-    drop((root, anchor));
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(output.status.code(), Some(0), "{specifier}: {stdout}");
+        drop((root, anchor));
+    }
 }
 
 #[test]

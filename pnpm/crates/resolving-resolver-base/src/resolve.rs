@@ -310,13 +310,15 @@ pub struct VersionSelectionOptions {
     pub preferred_versions_overlay: Option<Arc<PreferredVersionsOverlay>>,
     pub default_tag: Option<String>,
     pub pick_lowest_version: bool,
-    /// The version the project has, such as the installed version
-    /// [`Resolver::resolve_latest`] compares against.
+    /// The installed version [`Resolver::resolve_latest`] compares against.
     /// With [`UpdateBehavior::Latest`], an installed prerelease adds the
     /// dist-tag that follows its prerelease channel to the `latest` candidates.
-    /// An installed stable version keeps `latest` on stable versions when
-    /// `minimumReleaseAge` hides the version it names.
     pub latest_current_version: Option<node_semver::Version>,
+    /// The version the project uses. A stable one keeps `latest` on stable
+    /// versions when `minimumReleaseAge` hides the version it names. `None`
+    /// leaves the resolver to judge by [`ResolutionRefreshOptions::current_pkg`]
+    /// and the declaration.
+    pub version_in_use: Option<node_semver::Version>,
 }
 
 /// When a resolution revalidates cached registry metadata against the
@@ -573,8 +575,8 @@ pub struct NonDeprecatedAlternative {
 pub struct LatestQuery {
     pub wanted_dependency: WantedDependency,
     pub compatible: bool,
-    /// Lockfile-resolved version, handed on as
-    /// [`VersionSelectionOptions::latest_current_version`].
+    /// Lockfile-resolved version. An installed prerelease also follows the
+    /// dist-tag of its prerelease channel.
     pub current_version: Option<node_semver::Version>,
 }
 

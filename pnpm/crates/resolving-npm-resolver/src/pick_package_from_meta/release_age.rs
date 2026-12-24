@@ -133,7 +133,7 @@ impl LatestFallback {
         if opts.policy.published_by.is_none() {
             return Self::default();
         }
-        if let Some(version) = &opts.version.latest_current_version {
+        if let Some(version) = &opts.version.version_in_use {
             return Self::for_version_in_use(version);
         }
         let locked = opts.refresh.current_pkg
@@ -199,38 +199,45 @@ fn filter_by_publish_date(
     if latest_fallback == LatestFallback::NewestMajor {
         return filtered;
     }
-    let Some(stable) = stable_latest_fallback(meta, &filtered) else {
+    if !moved_to_prerelease(meta, &filtered, "latest") {
         return filtered;
-    };
+    }
     policy_key.insert_str(0, "stable\0");
     meta.derived.get_or_derive(&policy_key, || {
         let mut dist_tags = filtered.dist_tags.clone();
-        dist_tags.insert("latest".to_string(), stable.to_string());
+        if let Some(stable) = stable_latest_fallback(meta, &filtered) {
+            dist_tags.insert("latest".to_string(), stable.to_string());
+        }
         Package { dist_tags, derived: DerivedPackuments::default(), ..(*filtered).clone() }
     })
 }
 
-/// The stable version `latest` moves to under [`LatestFallback::Stable`], when
-/// `filtered` moved the tag from a stable version of `meta` to a prerelease.
+/// Whether `filtered` moved `tag` from a stable version of `meta` to a
+/// prerelease.
+fn moved_to_prerelease(meta: &Package, filtered: &Package, tag: &str) -> bool {
+    let target = |package: &Package| Version::parse(package.dist_tag(tag)?).ok();
+    let (Some(before), Some(after)) = (target(meta), target(filtered)) else {
+        return false;
+    };
+    before.pre_release.is_empty() && !after.pre_release.is_empty()
+}
+
+/// The stable version `latest` moves to under [`LatestFallback::Stable`].
+/// `None` when no stable version is left, or when the manifest of the best one
+/// does not decode and could not be picked.
 fn stable_latest_fallback<'filtered>(
     meta: &Package,
     filtered: &'filtered Package,
 ) -> Option<&'filtered str> {
-    let is_prerelease = |version: &str| {
-        Version::parse(version).is_ok_and(|version| !version.pre_release.is_empty())
-    };
-    let target = meta.dist_tag("latest")?;
-    if is_prerelease(target) || !is_prerelease(filtered.dist_tag("latest")?) {
-        return None;
-    }
     DistTagCandidates::of_package_versions(&filtered.versions)
         .repoint_within(
             &[TagCandidateTier::SameLane, TagCandidateTier::LowerMajor],
             "latest",
-            target,
+            meta.dist_tag("latest")?,
             DistTagReach::UpToTarget,
             |candidate| filtered.versions.is_deprecated(candidate),
         )
+        .filter(|stable| filtered.versions.get(stable).is_some())
 }
 
 /// Every input the filter's output depends on, in one string: the same

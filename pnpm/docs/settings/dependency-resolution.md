@@ -503,7 +503,7 @@ minimumReleaseAge: 1440
 
 When the version tagged `latest` is too new, pnpm uses the newest version of the same major that is old enough. If that major has only prereleases that are old enough, the result depends on the project:
 
-* A project that uses a stable version of the package stays on stable versions, so `pnpm update --latest` picks one from an earlier major.
+* A project that uses a stable version of the package gets the newest stable version from an earlier major. If no stable version is old enough, it gets the newest of those prereleases.
 * A project that uses a prerelease of the package, or does not use the package yet, gets the newest of those prereleases.
 
 A registry declared [`serverType: pnpr`](../registries.md#servertype) supports a `minimumReleaseAge` of at most 43200 minutes (30 days).

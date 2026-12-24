@@ -42,9 +42,13 @@ use matching::{
     update_ignore_matcher,
     update_matcher_patterns,
 };
+use node_semver::Version;
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config::Config;
-use pnpm_lockfile::Lockfile;
+use pnpm_lockfile::{
+    Lockfile,
+    PkgName,
+};
 use pnpm_matcher::{
     Matcher,
     create_matcher,
@@ -94,6 +98,20 @@ pub(super) struct UpdateScope<'a> {
 pub(super) struct LockedImporter<'a> {
     pub(super) document: Option<&'a Lockfile>,
     pub(super) id: &'a str,
+}
+
+impl LockedImporter<'_> {
+    /// The version locked for the direct dependency declared as `alias`.
+    pub(super) fn version_of(&self, alias: &str) -> Option<Version> {
+        let alias = alias.parse::<PkgName>().ok()?;
+        self.document?.importers
+            .get(self.id)?
+            .direct_dependency(&alias)?
+            .version
+            .ver_peer()?
+            .version_semver()
+            .cloned()
+    }
 }
 
 /// What the branches accumulate on the way to a seed policy.

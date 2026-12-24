@@ -1104,6 +1104,38 @@ fn stable_latest_fallback_uses_a_prerelease_when_no_stable_version_is_left() {
 }
 
 #[test]
+fn stable_latest_fallback_skips_a_stable_version_that_does_not_decode() {
+    let mut pkg: Package = serde_json::from_value(serde_json::json!({
+        "name": "acme",
+        "dist-tags": { "latest": "2.0.0" },
+        "versions": {
+            "1.0.0": { "name": "acme", "version": 1 },
+            "2.0.0-beta.1": { "name": "acme", "version": "2.0.0-beta.1", "dist": {} },
+            "2.0.0": { "name": "acme", "version": "2.0.0", "dist": {} },
+        },
+    }))
+    .expect("packument parses");
+    pkg.time = Some(make_time_map(&[
+        ("1.0.0", "2026-01-01T00:00:00.000Z"),
+        ("2.0.0-beta.1", "2026-03-01T00:00:00.000Z"),
+        ("2.0.0", "2026-04-20T00:00:00.000Z"),
+    ]));
+    let picked = pick_package_from_meta(
+        pick_version_by_version_range,
+        &PickPackageFromMetaOptions {
+            published_by: Some(parse_iso("2026-04-19T00:00:00.000Z")),
+            latest_fallback: LatestFallback::Stable,
+            ..PickPackageFromMetaOptions::default()
+        },
+        &pkg,
+        &RegistryPackageSpec::latest_tag("acme"),
+    )
+    .expect("the packument dates every version")
+    .expect("the prerelease decodes");
+    assert_eq!(picked.version.to_string(), "2.0.0-beta.1");
+}
+
+#[test]
 fn stable_latest_fallback_does_not_change_the_shared_filtered_packument() {
     let mut pkg = make_package(
         "acme",
