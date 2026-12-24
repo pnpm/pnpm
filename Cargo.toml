@@ -494,8 +494,6 @@ strip = "symbols"
 # resolution keep full optimization. At "s" those paths run 10-45% slower.
 [profile.release.package.granit-parser]
 opt-level = 3
-[profile.release.package.libdeflate-sys]
-opt-level = 3
 [profile.release.package.memchr]
 opt-level = 3
 [profile.release.package.node-semver]
@@ -529,6 +527,32 @@ opt-level = 3
 [profile.release.package.serde-saphyr]
 opt-level = 3
 [profile.release.package.serde_json]
+opt-level = 3
+
+# The crates that unpack, hash, index, and link package files.
+[profile.release.package.dashmap]
+opt-level = 3
+[profile.release.package.hashbrown]
+opt-level = 3
+[profile.release.package.libdeflate-sys]
+opt-level = 3
+[profile.release.package.pnpm-deps-restorer]
+opt-level = 3
+[profile.release.package.pnpm-fs]
+opt-level = 3
+[profile.release.package.pnpm-store-dir]
+opt-level = 3
+[profile.release.package.pnpm-tarball]
+opt-level = 3
+[profile.release.package.rayon-core]
+opt-level = 3
+[profile.release.package.rmp-serde]
+opt-level = 3
+[profile.release.package.sha2]
+opt-level = 3
+[profile.release.package.tar]
+opt-level = 3
+[profile.release.package.zlib-rs]
 opt-level = 3
 
 # Use the `--profile release-debug` flag to show symbols in release mode.
