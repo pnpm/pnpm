@@ -29,6 +29,7 @@ use crate::{
     archive_integrity::{
         ArchiveHashers,
         ArchiveVerification,
+        TarHash,
     },
     content_coding::ContentCoding,
 };
@@ -43,7 +44,6 @@ use pnpm_store_dir::{
     PackageFilesIndex,
     StoreDir,
 };
-use ssri::Integrity;
 use std::{
     collections::{
         BTreeMap,
@@ -196,7 +196,7 @@ pub(crate) fn extract_resource_stream(
     resource_hasher.input(prefix);
     let mut hashing = HashingReader { inner: reader, hasher: resource_hasher, failure: None };
     let (extracted, tar) = if !gzip && !prefix.is_empty() && !is_tar_block(prefix) {
-        (Err(TarballError::UnrecognizedArchive), None)
+        (Err(TarballError::UnrecognizedArchive), TarHash::IsResource)
     } else {
         resource.extract(prefix.chain(&mut hashing), tar)
     };
@@ -206,11 +206,7 @@ pub(crate) fn extract_resource_stream(
 impl StreamedResource<'_> {
     /// Extract `body`, a tar when `tar_hasher` is `None` and a `.tgz`
     /// otherwise, and hash the tar a `.tgz` decodes to.
-    fn extract(
-        &self,
-        body: impl Read,
-        tar_hasher: Option<BodyHasher>,
-    ) -> (Extraction, Option<Result<Integrity, TarballError>>) {
+    fn extract(&self, body: impl Read, tar_hasher: Option<BodyHasher>) -> (Extraction, TarHash) {
         let Some(tar_hasher) = tar_hasher else {
             let extracted = extract_tarball_entries_streaming(
                 body,
@@ -218,18 +214,17 @@ impl StreamedResource<'_> {
                 self.store_dir,
                 self.ignore_file_pattern,
             );
-            return (extracted, None);
+            return (extracted, TarHash::IsResource);
         };
         if self.verification.kind == IntegrityKind::Resource {
-            let (extracted, tar) = extract_first_member(
+            return extract_first_member(
                 body,
-                tar_hasher,
+                self.verification.learn_tar.then_some(tar_hasher),
                 self.limits,
                 self.store_dir,
                 self.ignore_file_pattern,
                 self.package_url,
             );
-            return (extracted, Some(tar));
         }
         let mut tar = HashingReader {
             inner: flate2::read::MultiGzDecoder::new(body),
@@ -243,7 +238,7 @@ impl StreamedResource<'_> {
             self.ignore_file_pattern,
         );
         let tar = finish_tar_of(&extracted, tar, self.limits, self.package_url);
-        (extracted, Some(tar))
+        (extracted, TarHash::Computed(tar))
     }
 }
 
@@ -259,7 +254,7 @@ pub(crate) type Extraction = Result<
 fn finish_resource(
     mut hashing: HashingReader<impl Read>,
     extracted: Extraction,
-    tar: Option<Result<Integrity, TarballError>>,
+    tar: TarHash,
     resource: &StreamedResource<'_>,
 ) -> ExtractedResource {
     let integrity = match drain_after_archive(&mut hashing, resource.limits.max_non_payload) {

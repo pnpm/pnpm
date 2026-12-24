@@ -13,7 +13,10 @@ use super::{
     drain_after_archive,
     extract_tarball_entries_streaming,
 };
-use crate::BodyHasher;
+use crate::{
+    BodyHasher,
+    archive_integrity::TarHash,
+};
 use pnpm_store_dir::StoreDir;
 use ssri::Integrity;
 use std::io::{
@@ -22,19 +25,25 @@ use std::io::{
 };
 
 /// Extract a `.tgz` for a resource pin, which installs its first gzip
-/// member. The member is the archive's tar only when nothing follows it.
+/// member. The member is the archive's tar only when nothing follows it. It is
+/// hashed when there is a `tar_hasher`.
 ///
 /// A tar that runs past the end of the first member goes on into the
 /// members after it, as node-tar reads it.
 pub(super) fn extract_first_member(
     gz_data: impl Read,
-    tar_hasher: BodyHasher,
+    tar_hasher: Option<BodyHasher>,
     limits: TarLimits,
     store_dir: &StoreDir,
     ignore_file_pattern: Option<&IgnoreEntryFilter>,
     package_url: &str,
-) -> (Extraction, Result<Integrity, TarballError>) {
+) -> (Extraction, TarHash) {
     let mut members = GzipMembers::new(std::io::BufReader::new(gz_data));
+    let Some(tar_hasher) = tar_hasher else {
+        let extracted =
+            extract_tarball_entries_streaming(members, limits, store_dir, ignore_file_pattern);
+        return (extracted, TarHash::Skipped);
+    };
     let mut tar = HashingReader { inner: &mut members, hasher: tar_hasher, failure: None };
     let extracted =
         extract_tarball_entries_streaming(&mut tar, limits, store_dir, ignore_file_pattern);
@@ -45,7 +54,7 @@ pub(super) fn extract_first_member(
     // A tar that went on into later members has no first-member integrity,
     // so nothing more is decoded for it.
     if extracted.is_ok() && tar.inner.went_past_first() {
-        return (extracted, Err(data_follows()));
+        return (extracted, TarHash::Computed(Err(data_follows())));
     }
     tar.inner.stay_in_current_member();
     let tar_integrity = finish_tar_of(&extracted, tar, limits, package_url)
@@ -53,7 +62,7 @@ pub(super) fn extract_first_member(
             Ok(false) => Ok(tar),
             _ => Err(data_follows()),
         });
-    (extracted, tar_integrity)
+    (extracted, TarHash::Computed(tar_integrity))
 }
 
 /// The tar a `.tgz` decodes to, read the way extraction reads it: the first
@@ -163,16 +172,17 @@ fn finish_tar(
 }
 
 /// The streaming gzip extractor, also hashing the tar the archive
-/// decodes to.
+/// decodes to when `learn_tar` holds.
 pub(crate) fn stream_extract_gzipped_tarball_with_tar(
     gz_data: &[u8],
     limits: TarLimits,
     store_dir: &StoreDir,
     ignore_file_pattern: Option<&IgnoreEntryFilter>,
-) -> Result<crate::extract::GzipExtraction, TarballError> {
+    learn_tar: bool,
+) -> Result<crate::extract::ArchiveExtraction, TarballError> {
     let (extracted, tar) = extract_first_member(
         gz_data,
-        BodyHasher::new(None),
+        learn_tar.then(|| BodyHasher::new(None)),
         limits,
         store_dir,
         ignore_file_pattern,

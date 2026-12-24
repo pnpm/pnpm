@@ -10,6 +10,7 @@ use super::{
     stream_extract_gzipped_tarball_with_tar,
     write_pending_tar,
 };
+use crate::archive_integrity::TarHash;
 use pnpm_package_manifest::PackageBin;
 use pnpm_store_dir::{
     PackageFilesIndex,
@@ -191,67 +192,64 @@ pub(crate) const STREAM_EXTRACT_DURING_DOWNLOAD_THRESHOLD: u64 = 4 * 1024 * 1024
 /// with the same results in bounded memory.
 ///
 /// The outcome of hashing the tar the archive decodes to comes with the
-/// files.
+/// files when `learn_tar` holds.
 pub(crate) fn extract_gzipped_tarball_with_tar(
     gz_data: &[u8],
     unpacked_size: Option<usize>,
     limits: TarLimits,
     store_dir: &StoreDir,
     ignore_file_pattern: Option<&IgnoreEntryFilter>,
-) -> Result<GzipExtraction, TarballError> {
+    learn_tar: bool,
+) -> Result<ArchiveExtraction, TarballError> {
     // Route on the larger of the two claims about the unpacked size.
     // Neither is trustworthy, and taking the larger is the conservative
     // reading: a registry hint that under-reports cannot hide a trailer
     // that does not, or the other way round.
     let unpacked_size = unpacked_size.max(gzip_isize_hint(gz_data));
-    if should_stream_extract(gz_data.len(), unpacked_size) {
-        return stream_extract_gzipped_tarball_with_tar(
+    let extract_as_stream = || {
+        stream_extract_gzipped_tarball_with_tar(
             gz_data,
             limits,
             store_dir,
             ignore_file_pattern,
-        );
+            learn_tar,
+        )
+    };
+    if should_stream_extract(gz_data.len(), unpacked_size) {
+        return extract_as_stream();
     }
-    match decompress_gzip(gz_data, unpacked_size) {
-        Ok(tar_data) => {
-            // The eager decoder reads one gzip member. A tar that stops before
-            // its end-of-archive marker, or fails, may go on in the next
-            // member, which node-tar reads and the streaming path reads too.
-            let pending = match collect_pending_tar_entries(&tar_data, limits, ignore_file_pattern)
-            {
-                Ok(pending) if pending.end == TarEnd::Marker => pending,
-                _ => {
-                    return stream_extract_gzipped_tarball_with_tar(
-                        gz_data,
-                        limits,
-                        store_dir,
-                        ignore_file_pattern,
-                    );
-                }
-            };
-            let ((files, index, bins), tar) =
-                write_pending_tar(store_dir, pending, || eager_tar_integrity(gz_data, &tar_data))?;
-            Ok((files, index, bins, tar))
-        }
+    let tar_data = match decompress_gzip(gz_data, unpacked_size) {
+        Ok(tar_data) => tar_data,
         Err(error) if is_eager_decode_limit_exceeded(&error) => {
             tracing::debug!(
                 target: "pnpm::download",
                 gz_data_len = gz_data.len(),
                 "archive inflated past the eager decode ceiling; extracting it as a stream",
             );
-            stream_extract_gzipped_tarball_with_tar(gz_data, limits, store_dir, ignore_file_pattern)
+            return extract_as_stream();
         }
-        Err(error) => Err(error),
-    }
+        Err(error) => return Err(error),
+    };
+    // The eager decoder reads one gzip member. A tar that stops before
+    // its end-of-archive marker, or fails, may go on in the next
+    // member, which node-tar reads and the streaming path reads too.
+    let pending = match collect_pending_tar_entries(&tar_data, limits, ignore_file_pattern) {
+        Ok(pending) if pending.end == TarEnd::Marker => pending,
+        _ => return extract_as_stream(),
+    };
+    let ((files, index, bins), tar) = write_pending_tar(store_dir, pending, || {
+        if learn_tar {
+            TarHash::Computed(eager_tar_integrity(gz_data, &tar_data))
+        } else {
+            TarHash::Skipped
+        }
+    })?;
+    Ok((files, index, bins, tar))
 }
 
-/// The CAFS files, the store row, precalculated bins, and the outcome of hashing the decoded tar.
-pub(crate) type GzipExtraction = (
-    pnpm_fs::CasPaths,
-    PackageFilesIndex,
-    Option<BTreeMap<String, PackageBin>>,
-    Result<Integrity, TarballError>,
-);
+/// The CAFS files, the store row, precalculated bins, and what was learned about the tar.
+pub(crate) type ArchiveExtraction =
+    (pnpm_fs::CasPaths, PackageFilesIndex, Option<BTreeMap<String, PackageBin>>, TarHash);
 
 /// The integrity of `tar_data`, the eager decoder's output for `gz_data`,
 /// when it is the whole archive. The eager decoder reads one gzip member and
