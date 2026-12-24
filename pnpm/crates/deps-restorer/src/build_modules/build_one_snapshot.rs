@@ -182,7 +182,7 @@ impl<'c> BuildCandidate<'c> {
     }
 
     fn of(context: &BuildOneSnapshot<'c>, snapshot_key: &PackageKey) -> Option<Self> {
-        if !crate::build_scope::in_build_scope(context.graph.build_scope, snapshot_key)
+        if !context.graph.build_scope.contains(snapshot_key)
             || context.rebuild.is_some_and(|rebuild| {
                 rebuild.selected_snapshots.is_some() && !rebuild.selects_snapshot(snapshot_key)
             })
@@ -321,7 +321,7 @@ fn apply_configured_patch<Reporter: self::Reporter>(
         .pkg_roots()
         .all(snapshot_key)
         .into_iter()
-        .filter(|pkg_dir| !context.graph.kept_copies.contains(snapshot_key, pkg_dir))
+        .filter(|pkg_dir| !context.graph.build_scope.kept_copies.contains(snapshot_key, pkg_dir))
         .filter(|pkg_dir| pkg_dir.exists())
         .collect();
     if !unpatched_dirs.is_empty() {

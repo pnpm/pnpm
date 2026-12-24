@@ -164,9 +164,9 @@ pub struct LinkPhaseOutput {
     pub hoisted_build_snapshots: Option<Vec<PackageKey>>,
     /// See [`crate::HoistedLinkerOutput::hoisted_kept_patched_dirs`].
     pub hoisted_kept_patched_dirs: Option<HashSet<PathBuf>>,
-    /// See [`crate::BuildGraphInputs::build_scope`]. Set for the isolated
-    /// linker only.
-    pub build_scope: Option<HashSet<PackageKey>>,
+    /// See [`crate::BuildScope::snapshots`]. Set for the isolated linker
+    /// only.
+    pub buildable_snapshots: Option<HashSet<PackageKey>>,
     /// Publicly-hoisted aliases carrying bins. Public hoist promotes a
     /// transitive dep to `<root>/node_modules/<alias>`, whose bin then
     /// competes for the same `<root>/node_modules/.bin` slot as a root
@@ -187,13 +187,17 @@ impl LinkPhaseOutput {
         self.hoisted_build_snapshots.as_deref().unwrap_or(materialized)
     }
 
-    /// The patched copies this run did not import, given the snapshots
+    /// The scope of the build phase, given the snapshots
     /// `CreateVirtualStore` materialized.
     #[must_use]
-    pub fn kept_copies<'a>(&'a self, materialized: &'a [PackageKey]) -> crate::KeptCopies<'a> {
-        self.hoisted_kept_patched_dirs
-            .as_ref()
-            .map_or(crate::KeptCopies::AllExcept(materialized), crate::KeptCopies::PatchedDirs)
+    pub fn build_scope<'a>(&'a self, materialized: &'a [PackageKey]) -> crate::BuildScope<'a> {
+        crate::BuildScope {
+            snapshots: self.buildable_snapshots.as_ref(),
+            kept_copies: match &self.hoisted_kept_patched_dirs {
+                Some(dirs) => crate::KeptCopies::PatchedDirs(dirs),
+                None => crate::KeptCopies::AllExcept(materialized),
+            },
+        }
     }
 
     /// The result of a run that materialized nothing.
@@ -204,7 +208,7 @@ impl LinkPhaseOutput {
             hoisted_pkg_roots_by_key: None,
             hoisted_build_snapshots: None,
             hoisted_kept_patched_dirs: None,
-            build_scope: None,
+            buildable_snapshots: None,
             publicly_hoisted_for_post_build: Vec::new(),
             pending_bins: PendingBinLinks::default(),
         }
@@ -352,7 +356,7 @@ fn write_project_links<Reporter: self::Reporter>(
     mut claimed_importer_bins: crate::ClaimedCommands,
 ) -> Result<LinkPhaseOutput, LinkPhaseError> {
     let config = inputs.ctx.config;
-    let build_scope = crate::build_scope::isolated_build_scope(&inputs);
+    let buildable_snapshots = crate::build_scope::isolated_build_scope(&inputs);
     let hoisted = link_hoisted_projects::<Reporter>(&mut inputs, skipped)?;
 
     let bin_deps = public_workspace_bin_deps(pre_hoist.as_ref());
@@ -383,7 +387,7 @@ fn write_project_links<Reporter: self::Reporter>(
         hoisted_pkg_roots_by_key: hoisted.hoisted_pkg_roots_by_key,
         hoisted_build_snapshots: hoisted.hoisted_build_snapshots,
         hoisted_kept_patched_dirs: hoisted.hoisted_kept_patched_dirs,
-        build_scope,
+        buildable_snapshots,
         publicly_hoisted_for_post_build: links.publicly_hoisted_with_bins,
         pending_bins: PendingBinLinks {
             held_back_bins_dirs: hoisted.held_back_bins_dirs,

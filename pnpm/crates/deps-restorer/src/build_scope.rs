@@ -19,14 +19,15 @@ use std::{
 /// A kept copy already carries its patch, and only this record says so. The
 /// files cannot, because a hunk can match a file that it was already applied
 /// to.
-#[derive(Clone, Copy)]
+#[derive(Default, Clone, Copy)]
 pub enum KeptCopies<'a> {
     /// This run imported every copy.
+    #[default]
     None,
     /// The copies of every snapshot this run did not import.
     AllExcept(&'a [PackageKey]),
-    /// The patched copies in these directories. The hoisted linker can keep one copy
-    /// of a snapshot and import another.
+    /// The patched copies in these directories. The hoisted linker can keep
+    /// one copy of a snapshot and import another.
     PatchedDirs(&'a HashSet<PathBuf>),
 }
 
@@ -40,12 +41,21 @@ impl KeptCopies<'_> {
     }
 }
 
-/// See [`crate::BuildGraphInputs::build_scope`].
-pub(crate) fn in_build_scope(
-    build_scope: Option<&HashSet<PackageKey>>,
-    snapshot_key: &PackageKey,
-) -> bool {
-    build_scope.is_none_or(|scope| scope.contains(snapshot_key))
+/// What the build phase may change on disk.
+#[derive(Default, Clone, Copy)]
+pub struct BuildScope<'a> {
+    /// The snapshots this run may build, patch, or restore a cached build
+    /// into. A candidate outside it is left as it is on disk and is not
+    /// reported as ignored or deferred. `None` considers every candidate.
+    pub snapshots: Option<&'a HashSet<PackageKey>>,
+    /// The copies the build phase must not patch.
+    pub kept_copies: KeptCopies<'a>,
+}
+
+impl BuildScope<'_> {
+    pub(crate) fn contains(self, snapshot_key: &PackageKey) -> bool {
+        self.snapshots.is_none_or(|snapshots| snapshots.contains(snapshot_key))
+    }
 }
 
 /// Whether `unbuilt` records the snapshot at `dep_path`, under any of the

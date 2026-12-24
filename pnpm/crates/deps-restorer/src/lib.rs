@@ -61,7 +61,10 @@ pub use build_options::{
     PatchedEngineCheck,
     ScriptPath,
 };
-pub use build_scope::KeptCopies;
+pub use build_scope::{
+    BuildScope,
+    KeptCopies,
+};
 pub use claimed_commands::ClaimedCommands;
 pub use create_symlink_layout::*;
 pub use create_virtual_dir_by_snapshot::*;

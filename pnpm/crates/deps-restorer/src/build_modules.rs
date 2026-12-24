@@ -471,9 +471,7 @@ impl BuildModules<'_> {
         deferred_builds(
             requires_build_map
                 .iter()
-                .filter(|(snapshot_key, _)| {
-                    crate::build_scope::in_build_scope(self.graph.build_scope, snapshot_key)
-                }),
+                .filter(|(snapshot_key, _)| self.graph.build_scope.contains(snapshot_key)),
             self.scripts.ignore,
         )
     }
@@ -563,7 +561,6 @@ impl BuildModules<'_> {
                 requires_build_map,
                 importers: self.graph.importers,
                 build_scope: self.graph.build_scope,
-                kept_copies: self.graph.kept_copies,
             },
             progress: crate::BuildProgress {
                 dep_graph: dep_states.graph.as_ref(),

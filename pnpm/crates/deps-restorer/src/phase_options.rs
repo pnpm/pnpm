@@ -20,10 +20,7 @@ use pnpm_package_manifest::{
 };
 use pnpm_store_dir::StoreIndexWriter;
 use std::{
-    collections::{
-        HashMap,
-        HashSet,
-    },
+    collections::HashMap,
     path::{
         Path,
         PathBuf,
@@ -215,10 +212,7 @@ pub struct BuildPhaseGraph<'a> {
     /// `ignoreScripts`, only these can add new `pendingBuilds`; the
     /// install orchestrator separately carries forward existing entries.
     pub materialized_snapshots: &'a [PackageKey],
-    /// See [`crate::BuildGraphInputs::build_scope`].
-    pub build_scope: Option<&'a HashSet<PackageKey>>,
-    /// See [`crate::BuildGraphInputs::kept_copies`].
-    pub kept_copies: crate::KeptCopies<'a>,
+    pub build_scope: crate::BuildScope<'a>,
 }
 
 #[derive(Clone, Copy)]

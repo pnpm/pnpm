@@ -124,8 +124,7 @@ fn build_with_an_empty_row(rebuild: Option<&RebuildOptions>) -> Result<(), Strin
             requires_build_by_snapshot: None,
             importers: &importers,
             dependency_groups: None,
-            build_scope: None,
-            kept_copies: crate::KeptCopies::None,
+            build_scope: crate::BuildScope::default(),
             variations_platform: None,
         },
         scripts: crate::BuildScriptOptions {

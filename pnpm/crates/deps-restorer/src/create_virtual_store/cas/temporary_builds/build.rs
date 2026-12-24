@@ -111,8 +111,7 @@ fn graph<'a>(
         requires_build_by_snapshot: Some(&fetched.requires_build_by_snapshot),
         importers: installer.importers,
         dependency_groups: None,
-        build_scope: None,
-        kept_copies: crate::KeptCopies::None,
+        build_scope: crate::BuildScope::default(),
         variations_platform: Some(variations_platform),
     }
 }
