@@ -17,6 +17,7 @@ purge-freed-memory-immediately = ["dep:ctor"]
 [dependencies]
 ctor = { workspace = true, optional = true }
 libmimalloc-sys = { workspace = true }
+pnpm-ffi-process = { workspace = true }
 
 [lints]
 workspace = true

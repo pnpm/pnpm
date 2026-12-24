@@ -15,6 +15,7 @@ use crate::{
     fetch_full_metadata_cached,
     fetch_full_metadata_cached::fetch_full_metadata_projected,
     lookup_context::{
+        AbbreviatedMetaProjection,
         FullMetaTime,
         PublishedAtTimeMap,
         TrustHistoryProjection,
@@ -35,7 +36,7 @@ pub(super) enum MetadataCacheMode {
 
 impl NpmResolutionVerifier {
     /// Per-`(registry, name)` abbreviated-meta lookup. The result is
-    /// projected down to `(modified, versionNames)` and cached so
+    /// projected down to an [`AbbreviatedMetaProjection`] and cached so
     /// repeat verifications of the same package within an install
     /// cost at most one disk/network round-trip.
     ///
@@ -57,7 +58,7 @@ impl NpmResolutionVerifier {
         &self,
         registry: &str,
         name: &PkgName,
-    ) -> Result<crate::lookup_context::AbbreviatedMetaProjection, String> {
+    ) -> Result<Arc<AbbreviatedMetaProjection>, String> {
         self.abbreviated_meta_lookup(registry, name, MetadataCacheMode::Use).await
     }
 
@@ -66,7 +67,7 @@ impl NpmResolutionVerifier {
         registry: &str,
         name: &PkgName,
         cache_mode: MetadataCacheMode,
-    ) -> Result<crate::lookup_context::AbbreviatedMetaProjection, String> {
+    ) -> Result<Arc<AbbreviatedMetaProjection>, String> {
         // Whether the pnpr document's clamped dates may answer depends on this
         // verifier's window, so verifiers sharing the lookups do not share a
         // projection built under the other answer.
@@ -91,9 +92,13 @@ impl NpmResolutionVerifier {
                     .or_insert_with(|| Arc::new(OnceCell::new())),
             )
         };
-        cell.get_or_init(|| self.load_abbreviated_meta(registry, name, time_projection, cache_mode))
-            .await
-            .clone()
+        cell.get_or_init(|| async {
+            self.load_abbreviated_meta(registry, name, time_projection, cache_mode)
+                .await
+                .map(Arc::new)
+        })
+        .await
+        .clone()
     }
 
     async fn load_abbreviated_meta(
@@ -102,7 +107,7 @@ impl NpmResolutionVerifier {
         name: &PkgName,
         time_projection: TimeProjection,
         cache_mode: MetadataCacheMode,
-    ) -> Result<crate::lookup_context::AbbreviatedMetaProjection, String> {
+    ) -> Result<AbbreviatedMetaProjection, String> {
         let opts = self.abbreviated_meta_options(registry);
         match cache_mode {
             MetadataCacheMode::Revalidate => {
@@ -147,7 +152,7 @@ impl NpmResolutionVerifier {
         name: &str,
         opts: FetchFullMetadataCachedOptions<'_>,
         time_projection: TimeProjection,
-    ) -> Result<crate::lookup_context::AbbreviatedMetaProjection, String> {
+    ) -> Result<AbbreviatedMetaProjection, String> {
         let include_time = time_projection.include_time();
         // Carry a fetch failure (auth/network/5xx) as the `Err` value
         // instead of collapsing it to a missing projection: the

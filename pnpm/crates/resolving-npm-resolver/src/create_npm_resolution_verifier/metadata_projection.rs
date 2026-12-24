@@ -3,9 +3,14 @@ use crate::{
     TrustEvidence,
     TrustHistory,
     lookup_context::{
+        AbbreviatedMetaProjection,
+        ProjectedArtifact,
         ProjectedTrust,
         PublishedAtTimeMap,
+        RegistryArtifact,
+        RegistryArtifactHistory,
         TrustHistoryProjection,
+        VersionProjection,
     },
     trust_checks::get_policy_trust_evidence,
 };
@@ -79,31 +84,27 @@ impl TrustHistory for TrustHistoryProjection {
     }
 }
 
-/// Pull the `(modified, versionTarballs)` projection the verifier
-/// needs out of a packument document. Works against either the
-/// abbreviated or the full form; both carry `modified` and a
-/// `versions` map with per-version `dist.tarball`.
+/// Project a packument to what the artifact and release-age checks read
+/// from it. Works against either the abbreviated or the full form.
 pub(super) fn project_abbreviated_meta(
     meta: &Package,
     include_time: bool,
-) -> crate::lookup_context::AbbreviatedMetaProjection {
+) -> AbbreviatedMetaProjection {
     // One uncached pass: `meta` may be the resolver's shared packument.
-    let mut version_artifacts = HashMap::new();
-    let mut version_dist_stats = HashMap::new();
-    for (version, fields) in meta.versions.iter_policy_fields() {
-        let stats = DistStats {
-            unpacked_size: fields.dist.unpacked_size,
-            file_count: fields.dist.file_count,
-            requires_build: fields.dist.pnpr.as_ref().and_then(|pnpr| pnpr.requires_build),
-        };
-        if stats.unpacked_size.is_some()
-            || stats.file_count.is_some()
-            || stats.requires_build.is_some()
-        {
-            version_dist_stats.insert(version.clone(), stats);
-        }
-        version_artifacts.insert(version.clone(), project_artifact_history(&fields.dist));
-    }
+    let mut versions = Vec::with_capacity(meta.versions.len());
+    versions.extend(
+        meta.versions
+            .iter_policy_fields()
+            .map(|(version, fields)| {
+                let stats = DistStats {
+                    unpacked_size: fields.dist.unpacked_size,
+                    file_count: fields.dist.file_count,
+                    requires_build: fields.dist.pnpr.as_ref().and_then(|pnpr| pnpr.requires_build),
+                };
+                let artifact = project_artifact(&fields.dist);
+                (version.as_str().into(), VersionProjection { artifact, stats })
+            }),
+    );
     // `time` also carries package-level `created`/`modified` keys; keeping
     // them is harmless (lookups are by exact version) and cheaper than
     // filtering against the versions map.
@@ -113,12 +114,7 @@ pub(super) fn project_abbreviated_meta(
             .map(project_publish_times)
             .unwrap_or_default()
     });
-    crate::lookup_context::AbbreviatedMetaProjection {
-        modified: meta.modified.clone(),
-        version_artifacts: Some(version_artifacts),
-        version_dist_stats: Some(version_dist_stats),
-        version_time,
-    }
+    AbbreviatedMetaProjection { modified: meta.modified.clone(), versions, version_time }
 }
 
 /// The per-version publish times of the scoped on-disk mirror, keyed by
@@ -152,15 +148,31 @@ pub(super) fn project_publish_times(time: &HashMap<String, JsonValue>) -> Publis
         .collect()
 }
 
-pub(super) fn project_artifact_history(
-    dist: &pnpm_registry::PackageDistribution,
-) -> crate::lookup_context::RegistryArtifactHistory {
-    let revisions = dist.revisions
+fn project_artifact(dist: &pnpm_registry::PackageDistribution) -> ProjectedArtifact {
+    let revisions = project_revisions(dist);
+    let tarball = (!dist.tarball.is_empty()).then_some(dist.tarball.as_str());
+    let install_v2 = dist.install_v2_entry();
+    if dist.revision.is_none() && revisions.is_empty() {
+        return ProjectedArtifact::Unrevisioned { tarball: tarball.map(Box::from), install_v2 };
+    }
+    ProjectedArtifact::Revisioned(Box::new(RegistryArtifactHistory {
+        current: RegistryArtifact {
+            revision: dist.revision.clone(),
+            integrity: dist.integrity.clone(),
+            tarball: tarball.map(str::to_owned),
+        },
+        revisions,
+        install_v2,
+    }))
+}
+
+fn project_revisions(dist: &pnpm_registry::PackageDistribution) -> Vec<RegistryArtifact> {
+    dist.revisions
         .as_ref()
         .and_then(JsonValue::as_array)
         .into_iter()
         .flatten()
-        .map(|revision| crate::lookup_context::RegistryArtifact {
+        .map(|revision| RegistryArtifact {
             revision: revision.get("revision").cloned(),
             integrity: revision
                 .get("integrity")
@@ -172,14 +184,8 @@ pub(super) fn project_artifact_history(
                 .and_then(JsonValue::as_str)
                 .map(str::to_string),
         })
-        .collect();
-    crate::lookup_context::RegistryArtifactHistory {
-        current: crate::lookup_context::RegistryArtifact {
-            revision: dist.revision.clone(),
-            integrity: dist.integrity.clone(),
-            tarball: (!dist.tarball.is_empty()).then(|| dist.tarball.clone()),
-        },
-        revisions,
-        install_v2: dist.install_v2_entry(),
-    }
+        .collect()
 }
+
+#[cfg(test)]
+mod tests;
