@@ -9,7 +9,11 @@ use crate::{
     archive_integrity::ArchiveVerification,
     content_coding::ContentCoding,
     download::fetch::TarballDownload,
-    extract::STREAM_EXTRACT_COMPRESSED_THRESHOLD,
+    extract::{
+        STREAM_EXTRACT_COMPRESSED_THRESHOLD,
+        body_chunk_channel,
+        streaming::ChannelBytesReader,
+    },
     post_download_concurrency,
     post_download_semaphore,
 };
@@ -23,6 +27,10 @@ use pnpm_reporter::SilentReporter;
 use pnpm_store_dir::StoreDir;
 use std::{
     cell::Cell,
+    io::{
+        self,
+        Read,
+    },
     pin::pin,
 };
 use tokio::sync::{
@@ -156,17 +164,30 @@ async fn chunked_bodies_charge_retained_capacity_including_spare_bytes() {
     }
 }
 
-#[tokio::test]
-async fn streaming_releases_the_reservation_when_the_prefix_is_consumed() {
+#[test]
+fn streaming_releases_the_reservation_when_the_reader_advances_past_the_prefix() {
     static BUDGET: Semaphore = Semaphore::const_new(STREAM_EXTRACT_COMPRESSED_THRESHOLD);
-    let size = STREAM_EXTRACT_COMPRESSED_THRESHOLD;
-    let chunks = [Bytes::from(vec![1; size - 1]), Bytes::from_static(b"x")];
-    let Buffered::Overflowed(prefix) = buffer(&BUDGET, None, chunks).await else {
+    let prefix_size = STREAM_EXTRACT_COMPRESSED_THRESHOLD - 1;
+    let chunks = [Bytes::from(vec![1; prefix_size]), Bytes::from_static(b"x")];
+    let read = buffer(&BUDGET, None, chunks);
+    let Buffered::Overflowed(seed) = read.now_or_never().unwrap() else {
         panic!("body reached the streaming threshold");
     };
+    let (sender, receiver) = body_chunk_channel();
+    for chunk in seed {
+        sender.try_send(Ok(chunk)).unwrap();
+    }
+    drop(sender);
+    let mut reader = ChannelBytesReader::new(receiver);
+    let mut prefix = reader.by_ref().take(prefix_size as u64);
+    let consumed = io::copy(&mut prefix, &mut io::sink()).unwrap();
+    assert_eq!(consumed, prefix_size as u64);
     assert_eq!(BUDGET.available_permits(), 0);
-    drop(prefix);
-    assert_eq!(BUDGET.available_permits(), size);
+
+    let mut next = [0];
+    reader.read_exact(&mut next).unwrap();
+    assert_eq!(&next, b"x");
+    assert_eq!(BUDGET.available_permits(), STREAM_EXTRACT_COMPRESSED_THRESHOLD);
 }
 
 #[tokio::test]
