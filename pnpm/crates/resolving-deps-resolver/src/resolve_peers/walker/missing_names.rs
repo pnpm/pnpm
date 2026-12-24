@@ -6,7 +6,6 @@ use crate::{
         ResolvedTree,
     },
 };
-use pnpm_strongly_connected_components::StronglyConnectedComponents;
 use rustc_hash::{
     FxHashMap as HashMap,
     FxHashSet as HashSet,
@@ -63,22 +62,6 @@ impl<'a> MissingNames<'a> {
             .map(HashSet::iter)
             .flat_map(|value| value.map(String::as_str))
     }
-}
-
-/// Strongly-connected-component ids over the recorded children graph.
-pub(crate) fn children_scc_ids(tree: &ResolvedTree) -> HashMap<Arc<str>, usize> {
-    let (node_ids, adjacency) = children_graph_adjacency(tree);
-    let components =
-        StronglyConnectedComponents::compute(&adjacency, &vec![false; adjacency.len()]);
-    node_ids
-        .into_iter()
-        .zip(
-            components
-                .component_ids()
-                .iter()
-                .copied(),
-        )
-        .collect()
 }
 
 /// The children graph as a dense adjacency list, alongside the package ids

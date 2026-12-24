@@ -1,14 +1,19 @@
 use super::{
-    NodeWalkContext,
+    CycleTable,
     PeerWalkMode,
     Walker,
+    cut_target_walk::{
+        CanonicalDrain,
+        CutPosition,
+        PendingCanonicalNode,
+    },
+    walk_context::NodeOutput,
 };
 use crate::{
     node_id::NodeId,
     resolve_peers::context::{
         ParentPkgInfo,
         ParentRefs,
-        SharedChain,
     },
     resolved_tree::{
         DependenciesTreeNode,
@@ -19,6 +24,12 @@ use rustc_hash::FxHashMap as HashMap;
 use std::sync::Arc;
 
 impl Walker<'_> {
+    /// The cycle table of the walked children graph; see
+    /// [`CanonicalCycleGate::cycle_table`](super::super::discovery::CanonicalCycleGate::cycle_table).
+    pub(super) fn cycle_table(&self) -> Arc<CycleTable> {
+        self.caches.canonical_cycles.cycle_table(self.tree, self.caches.view_generation())
+    }
+
     /// The children-graph SCC table behind the canonical cycle gate; see
     /// [`CanonicalCycleGate::table`](super::super::discovery::CanonicalCycleGate::table).
     pub(in super::super) fn canonical_scc(&self) -> Arc<HashMap<Arc<str>, usize>> {
@@ -69,48 +80,55 @@ impl Walker<'_> {
             DependenciesTreeNode::new(Arc::clone(pkg_id), TreeChildren::Lazy, depth),
         );
         self.caches.canonical_cycles.backedge_nodes.insert(Arc::clone(pkg_id), node_id.clone());
-        self.traversal.pending_canonical_nodes.push(node_id.clone());
+        self.traversal.pending_canonical_nodes.push(PendingCanonicalNode {
+            node_id: node_id.clone(),
+            position: None,
+        });
         node_id
     }
 
-    /// Walk every queued canonical back-edge target at importer-root
-    /// context. Targets realized during these walks queue more, so the
-    /// drain loops until quiet.
+    /// Walk every queued canonical back-edge target, at its
+    /// [`PendingCanonicalNode::position`] or at importer-root context.
+    /// Targets realized during these walks queue more, so the drain loops
+    /// until quiet.
     pub(in super::super) fn drain_pending_canonical_nodes(
         &mut self,
         importer_parents: &Arc<ParentRefs>,
         importer_parent_dep_paths: &Arc<HashMap<String, ParentPkgInfo>>,
     ) {
-        self.traversal.in_canonical_drain = true;
-        while let Some(node_id) = self.traversal.pending_canonical_nodes.pop() {
+        let importer_position = CutPosition::at_importer(
+            Arc::clone(importer_parents),
+            Arc::clone(importer_parent_dep_paths),
+        );
+        while let Some(pending) = self.traversal.pending_canonical_nodes.pop() {
             if self.traversal.snapshot_budget.poll_cancelled()
                 || self.traversal.snapshot_budget.is_stopped()
             {
                 break;
             }
-            if self.traversal.visited_this_call.contains(&node_id) {
+            if self.traversal.visited_this_call.contains(&pending.node_id) {
                 continue;
             }
-            let output = self.resolve_node(
-                &node_id,
-                &NodeWalkContext {
-                    parent_refs: importer_parents,
-                    parent_dep_paths: importer_parent_dep_paths,
-                    chain_names: &SharedChain::default(),
-                    parent_node_ids: &SharedChain::default(),
-                    parent_pkg_ids: &SharedChain::default(),
-                },
-            );
-            match self.traversal.mode {
-                PeerWalkMode::Discovery if !self.traversal.snapshot_budget.is_stopped() => {
-                    self.record_canonical_budget(&output);
-                }
-                PeerWalkMode::Discovery => {
-                    self.traversal.snapshot_budget.clear_in_flight();
-                }
-                PeerWalkMode::Final => {}
-            }
+            let (drain, walk) = match &pending.position {
+                Some(position) => (CanonicalDrain::Reporting, position.context()),
+                None => (CanonicalDrain::Silent, importer_position.context()),
+            };
+            self.traversal.canonical_drain = drain;
+            let output = self.resolve_node(&pending.node_id, &walk);
+            self.settle_canonical_budget(&output);
         }
-        self.traversal.in_canonical_drain = false;
+        self.traversal.canonical_drain = CanonicalDrain::Inactive;
+    }
+
+    fn settle_canonical_budget(&mut self, output: &NodeOutput) {
+        match self.traversal.mode {
+            PeerWalkMode::Discovery if !self.traversal.snapshot_budget.is_stopped() => {
+                self.record_canonical_budget(output);
+            }
+            PeerWalkMode::Discovery => {
+                self.traversal.snapshot_budget.clear_in_flight();
+            }
+            PeerWalkMode::Final => {}
+        }
     }
 }

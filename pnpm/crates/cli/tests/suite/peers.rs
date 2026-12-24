@@ -1308,3 +1308,115 @@ mod named_registry;
 mod workspace_root;
 
 mod global;
+
+/// `@pnpm.e2e/circular-iterator` and `@pnpm.e2e/circular-ext` depend on each
+/// other, and the project reaches `circular-ext` only through that cycle.
+/// `packageExtensions` gives it a peer.
+fn write_peer_behind_cycle(workspace: &std::path::Path, settings: &str, dependencies: &Value) {
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({
+            "name": "peer-behind-cycle",
+            "version": "1.0.0",
+            "dependencies": dependencies,
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+    let workspace_manifest = workspace.join("pnpm-workspace.yaml");
+    let registry_settings = fs::read_to_string(&workspace_manifest).unwrap_or_default();
+    fs::write(
+        workspace_manifest,
+        format!(
+            "{registry_settings}\nstrictPeerDependencies: true\n{settings}packageExtensions:\n  '@pnpm.e2e/circular-ext':\n    peerDependencies:\n      '@pnpm.e2e/foo': 100.0.0\n",
+        ),
+    )
+    .expect("write workspace manifest");
+}
+
+#[test]
+fn install_auto_installs_a_peer_reached_only_through_a_cycle() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    write_peer_behind_cycle(
+        &workspace,
+        "",
+        &serde_json::json!({ "@pnpm.e2e/circular-iterator": "2.0.1" }),
+    );
+
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let lockfile = fs::read_to_string(&lockfile_path).expect("read the lockfile");
+    assert!(
+        lockfile.contains("'@pnpm.e2e/circular-ext@0.10.31(@pnpm.e2e/foo@100.0.0)'"),
+        "lockfile:\n{lockfile}",
+    );
+
+    let pnpm = |args: &[&str]| {
+        Command::cargo_bin("pnpm")
+            .expect("find the pnpm binary")
+            .with_current_dir(&workspace)
+            .without_ambient_pnpm_config()
+            .with_args(args)
+            .assert()
+            .success();
+    };
+    pnpm(&["peers", "check"]);
+    pnpm(&["add", "@pnpm.e2e/bar@100.0.0"]);
+    pnpm(&["remove", "@pnpm.e2e/bar"]);
+    assert_eq!(
+        fs::read_to_string(&lockfile_path).expect("read the lockfile"),
+        lockfile,
+        "resolving again must keep the peer",
+    );
+
+    drop((root, mock_instance));
+}
+
+#[test]
+fn strict_peer_dependencies_fails_over_a_peer_reached_only_through_a_cycle() {
+    for (settings, dependencies, issue) in [
+        (
+            "autoInstallPeers: false\n",
+            serde_json::json!({ "@pnpm.e2e/circular-iterator": "2.0.1" }),
+            "missing peer @pnpm.e2e/foo",
+        ),
+        (
+            "",
+            serde_json::json!({
+                "@pnpm.e2e/circular-iterator": "2.0.1",
+                "@pnpm.e2e/foo": "2.0.0",
+            }),
+            "unmet peer @pnpm.e2e/foo",
+        ),
+    ] {
+        let CommandTempCwd {
+            pacquet,
+            root,
+            workspace,
+            npmrc_info,
+            ..
+        } = CommandTempCwd::init().add_mocked_registry();
+        let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+        write_peer_behind_cycle(&workspace, settings, &dependencies);
+
+        let output = pacquet
+            .with_arg("install")
+            .output()
+            .expect("run pnpm install");
+        assert!(!output.status.success(), "install must fail: {output:?}");
+        let stderr = String::from_utf8(output.stderr).expect("stderr is UTF-8");
+        assert!(stderr.contains(issue), "stderr:\n{stderr}");
+
+        drop((root, mock_instance));
+    }
+}

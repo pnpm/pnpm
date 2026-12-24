@@ -19,13 +19,13 @@ use crate::{
             SharedChain,
         },
         walker::{
+            CycleTable,
             MissingSummary,
             NodeOutput,
             PeerWalkMode,
             RootWalk,
             SnapshotBudget,
             Walker,
-            children_scc_ids,
             index_peer_provider_children,
         },
     },
@@ -236,7 +236,7 @@ pub(super) struct CanonicalCycleGate {
 #[derive(Debug)]
 struct SccTable {
     view_generation: ViewGeneration,
-    ids: Arc<HashMap<Arc<str>, usize>>,
+    cycles: Arc<CycleTable>,
 }
 
 impl CanonicalCycleGate {
@@ -247,15 +247,24 @@ impl CanonicalCycleGate {
         tree: &ResolvedTree,
         view_generation: ViewGeneration,
     ) -> Arc<HashMap<Arc<str>, usize>> {
+        Arc::clone(&self.cycle_table(tree, view_generation).scc_ids)
+    }
+
+    /// [`Self::table`] with the search bounds derived from it.
+    pub(super) fn cycle_table(
+        &self,
+        tree: &ResolvedTree,
+        view_generation: ViewGeneration,
+    ) -> Arc<CycleTable> {
         let mut sccs = self.sccs.borrow_mut();
         if let Some(table) = sccs.as_ref()
             && table.view_generation == view_generation
         {
-            return Arc::clone(&table.ids);
+            return Arc::clone(&table.cycles);
         }
-        let ids = Arc::new(children_scc_ids(tree));
-        *sccs = Some(SccTable { view_generation, ids: Arc::clone(&ids) });
-        ids
+        let cycles = Arc::new(CycleTable::of(tree));
+        *sccs = Some(SccTable { view_generation, cycles: Arc::clone(&cycles) });
+        cycles
     }
 }
 
@@ -305,7 +314,7 @@ impl PeerHoistDiscovery {
         let root = RootWalk::of(&walker, parents_direct);
         let evicted =
             walker.evict_stale_scope_budget(parents_direct, walk_direct, &root.importer_parents);
-        let result = walk_discovery_direct(&mut walker, walk_direct, &root);
+        let result = walk_discovery_direct(&mut walker, parents_direct, walk_direct, &root);
         walker.refresh_unwalked_scope_budget(evicted, &root);
         self.external_peers = std::mem::take(&mut walker.nodes.external_peers);
         (self.caches, self.snapshot_budget) = walker.into_discovery_state();
@@ -330,6 +339,7 @@ fn resolve_discovery_dep(
 
 fn walk_discovery_direct(
     walker: &mut Walker<'_>,
+    parents_direct: &[DirectDep],
     walk_direct: &[DirectDep],
     root: &RootWalk,
 ) -> PeerDiscoveryResult {
@@ -356,6 +366,7 @@ fn walk_discovery_direct(
         return result;
     }
     walker.drain_pending_canonical_nodes(&root.importer_parents, &root.parent_dep_paths);
+    result.missing_summaries.extend(walker.discover_cut_only_targets(parents_direct, root));
     result.peer_dependency_issues = std::mem::take(&mut walker.output.issues);
     result.missing_ancestor_pkg_ids = std::mem::take(&mut walker.output.missing_ancestor_pkg_ids);
     result

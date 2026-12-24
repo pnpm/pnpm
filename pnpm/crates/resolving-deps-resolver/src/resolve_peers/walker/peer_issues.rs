@@ -2,6 +2,7 @@ use super::{
     MissingPeerInfo,
     PeerWalkMode,
     Walker,
+    cut_target_walk::CanonicalDrain,
     walk_context::NodePeersContext,
 };
 use crate::{
@@ -55,7 +56,7 @@ impl Walker<'_> {
         issue: MissingPeer,
         ancestor_pkg_ids: &SharedChain<Arc<str>>,
     ) {
-        if self.traversal.in_canonical_drain {
+        if self.is_silent_drain() {
             return;
         }
         self.output.issues.missing
@@ -164,7 +165,7 @@ impl Walker<'_> {
         optional: bool,
         chain: &SharedChain<Arc<str>>,
     ) {
-        if self.traversal.in_canonical_drain {
+        if self.is_silent_drain() {
             return;
         }
         let parents = self.issue_parents(chain);
@@ -361,7 +362,7 @@ impl Walker<'_> {
         self.traversal.visited_this_call.insert(node_id.clone());
         let has_ancestor = self.traversal.in_progress.len()
             > usize::from(self.traversal.in_progress.contains(node_id));
-        if self.traversal.in_canonical_drain || has_ancestor {
+        if self.traversal.canonical_drain != CanonicalDrain::Inactive || has_ancestor {
             self.traversal.visited_in_tree.insert(node_id.clone());
         }
     }
