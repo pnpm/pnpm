@@ -113,6 +113,7 @@ fn exact_gzip_size_hint_avoids_growing_the_output_buffer() {
     assert_eq!(decoded.len(), size);
     let hint = bounded_gzip_size_hint(size);
     assert_eq!(hint, size + 512);
+    dbg!(decoded.capacity(), hint);
     assert!(decoded.capacity() <= hint);
 }
 
