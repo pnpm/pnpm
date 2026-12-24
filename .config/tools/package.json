@@ -17,7 +17,7 @@
     "sccache": "aqua:mozilla/sccache@0.22.0",
     "taplo": "gh-release:tamasfe/taplo@0.10.0",
     "typos": "aqua:crate-ci/typos@1.53.0",
-    "vale": "aqua:vale-cli/vale@3.32.0",
+    "vale": "aqua:vale-cli/vale@3.33.1",
     "wasm-pack": "gh-release:wasm-bindgen/wasm-pack@0.15.2"
   },
   "dependenciesMeta": {

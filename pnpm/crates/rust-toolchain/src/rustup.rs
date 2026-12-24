@@ -124,7 +124,7 @@ async fn find_or_download<Reporter: self::Reporter>(
         dir: rustups.join(format!("{version}-{host}")),
         version: version.to_string(),
     };
-    if let Some(rustup) = version.map(&installed).filter(|rustup| is_complete(&rustup.dir)) {
+    if let Some(rustup) = version.map(installed).filter(|rustup| is_complete(&rustup.dir)) {
         return Ok(rustup);
     }
     if config.offline {

@@ -175,14 +175,15 @@ export function inspectionWorkflowSteps (entry) {
 }
 
 export function cleanCapabilitySteps (entry) {
+  // `clean` keeps the recovery state of recursive runs on every platform.
+  const verifyRemoved = "const assert = require('node:assert/strict'); const fs = require('node:fs'); for (const directory of ['node_modules', 'packages/local/node_modules']) { const remaining = fs.existsSync(directory) ? fs.readdirSync(directory).filter(name => name !== '.pnpm-task-run-state-v1') : []; assert.deepEqual(remaining, [], directory + ' has leftover entries') } assert.equal(fs.existsSync('packages/local/package.json'), true, 'the linked workspace package was removed')"
   return [
-    { name: 'clean workspace dependencies', command: 'node', args: [entry, 'clean'], env: { npm_config_manage_package_manager_versions: 'false' }, expectExitCode: 1, expectOutput: 'Directory not empty' },
-    { name: 'inspect entries left by WASI cleanup', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--list-clean-remnants'], expectOutput: 'clean left' },
-    { name: 'restore workspace dependencies before purge probe', command: 'node', args: [entry, 'install', '--offline'], env: { npm_config_manage_package_manager_versions: 'false' } },
-    { name: 'verify purge probe starts with installed dependencies', command: 'node', args: ['-e', "if (!require('node:fs').existsSync('node_modules/.pnpm')) throw new Error('purge probe has no installed virtual store')"] },
-    { name: 'clean alias purge reports the same filesystem error', command: 'node', args: [entry, 'purge'], env: { npm_config_manage_package_manager_versions: 'false' }, expectExitCode: 1, expectOutput: 'Directory not empty' },
-    { name: 'remove remaining virtual store through the WebContainer Node API', command: 'node', args: ['-e', "require('node:fs').rmSync('node_modules/.pnpm', { recursive: true, force: true })"] },
-    { name: 'verify Node recursive removal cleared the virtual store', command: 'node', args: ['-e', "if (require('node:fs').existsSync('node_modules/.pnpm')) throw new Error('Node recursive removal left .pnpm')"] },
+    { name: 'clean workspace dependencies', command: 'node', args: [entry, 'clean'], env: { npm_config_manage_package_manager_versions: 'false' } },
+    { name: 'verify clean removed workspace dependencies', command: 'node', args: ['-e', verifyRemoved] },
+    { name: 'restore workspace dependencies before purge', command: 'node', args: [entry, 'install', '--offline'], env: { npm_config_manage_package_manager_versions: 'false' } },
+    { name: 'verify purge starts with installed dependencies', command: 'node', args: ['-e', "if (!require('node:fs').existsSync('node_modules/.pnpm')) throw new Error('the workspace has no installed virtual store')"] },
+    { name: 'clean workspace dependencies with the purge alias', command: 'node', args: [entry, 'purge'], env: { npm_config_manage_package_manager_versions: 'false' } },
+    { name: 'verify purge removed workspace dependencies', command: 'node', args: ['-e', verifyRemoved] },
   ]
 }
 

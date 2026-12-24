@@ -30,11 +30,10 @@ pub fn set_default_purge_delay(milliseconds: c_long) {
         return;
     }
     // SAFETY: `libmimalloc-sys` links the library that defines this function,
-    // and the index is a valid option in mimalloc v2 and v3. The write is
-    // unsynchronized, and no other thread exists to read the option: the
-    // operating system just reported a count of one, and only this thread
-    // could spawn another.
-    unsafe { libmimalloc_sys::mi_option_set_default(PURGE_DELAY, milliseconds) };
+    // and the option is one it declares. The write is unsynchronized, and no
+    // other thread exists to read the option: the operating system just
+    // reported a count of one, and only this thread could spawn another.
+    unsafe { libmimalloc_sys::mi_option_set_default(mi_option_purge_delay, milliseconds) };
 }
 
 #[cfg(feature = "purge-freed-memory-immediately")]

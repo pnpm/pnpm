@@ -215,11 +215,8 @@ async fn update_ecosystem_targets<Reporter: self::Reporter + 'static>(
         lockfile_only: run.options.lockfile_only,
         frozen_lockfile: false,
     };
-    let toolchain_updated = if updates_rust_toolchain(run.options, run.parsed) {
-        update_rust_toolchains::<Reporter>(target_dirs, &install_context).await?
-    } else {
-        false
-    };
+    let toolchain_updated = updates_rust_toolchain(run.options, run.parsed)
+        && update_rust_toolchains::<Reporter>(target_dirs, &install_context).await?;
     let cargo_updated =
         update_cargo_projects::<Reporter>(target_dirs, install_context.clone(), &cargo_opts).await?;
     let py_updated =

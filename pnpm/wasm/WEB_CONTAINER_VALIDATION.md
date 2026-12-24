@@ -50,9 +50,8 @@ store integrity detection and pruning. The inspection flow also covers
 `install-clean` aliases in an isolated project. It does not cover every command
 or each operation's full error matrix; see `webcontainer-commands.tsv`.
 
-`clean` and its `purge` alias fail on the installed workspace while removing
-`node_modules/.pnpm`, reporting `Directory not empty`. The isolated `ci`
-workflow succeeds; workspace cleanup remains an observed filesystem failure.
+`clean` and its `purge` alias remove the installed dependencies of every project
+in the workspace and leave the linked workspace packages in place.
 
 The WebContainer host does not support the Linux `/proc/self/fd` permission
 grant path. The fallback opens the verified directory with `O_PATH`, changes
