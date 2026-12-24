@@ -167,6 +167,8 @@ You may also install just a subdirectory from a Git-hosted monorepo using the `p
 pnpm add RexSkz/test-git-subfolder-fetch#path:/packages/simple-react-app
 ```
 
+With `path:`, pnpm checks the package in the selected subdirectory for install scripts that need [build approval](./settings/build.md#allowbuilds).
+
 #### Install from a Git repository via a full URL
 
 If you want to be more explicit or are using alternative Git hosting, you might want to spell out full Git URL:
