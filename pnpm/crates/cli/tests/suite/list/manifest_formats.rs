@@ -1,5 +1,3 @@
-//! `list` describes a project or a local directory the same way whichever
-//! manifest file it holds.
 
 use super::{
     canonical,
