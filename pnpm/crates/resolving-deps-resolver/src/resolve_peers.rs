@@ -578,6 +578,7 @@ fn walk_importer(
         parent_node_ids: &parent_node_ids,
         parent_pkg_ids: &parent_pkg_ids_chain,
     };
+    walker.plan_cut_only_targets(&importer.direct);
     let (own_direct, provider_direct): (Vec<&DirectDep>, Vec<&DirectDep>) = importer
         .direct
         .iter()
@@ -599,6 +600,7 @@ fn walk_importer(
     }
     walker.resolve_pruned_peer_providers(&provider_direct, &walk);
     walker.drain_pending_canonical_nodes(&importer_parents, &importer_parent_dep_paths);
+    walker.publish_cut_only_issues();
     std::mem::take(&mut walker.output.issues)
 }
 

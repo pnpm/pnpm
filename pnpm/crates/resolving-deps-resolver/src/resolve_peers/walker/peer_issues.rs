@@ -55,7 +55,7 @@ impl Walker<'_> {
         issue: MissingPeer,
         ancestor_pkg_ids: &SharedChain<Arc<str>>,
     ) {
-        if self.traversal.in_canonical_drain {
+        if self.is_silent_drain() {
             return;
         }
         self.output.issues.missing
@@ -164,7 +164,7 @@ impl Walker<'_> {
         optional: bool,
         chain: &SharedChain<Arc<str>>,
     ) {
-        if self.traversal.in_canonical_drain {
+        if self.is_silent_drain() {
             return;
         }
         let parents = self.issue_parents(chain);

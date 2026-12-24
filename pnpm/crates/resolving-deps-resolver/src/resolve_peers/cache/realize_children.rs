@@ -111,7 +111,7 @@ impl Walker<'_> {
         output
     }
 
-    fn discard_unretained_node(&mut self, node_id: &NodeId) {
+    pub(in super::super) fn discard_unretained_node(&mut self, node_id: &NodeId) {
         self.tree.dependencies_tree.remove(node_id);
         self.caches.parent_pkgs_of_node.remove(node_id);
         self.nodes.external_peers.remove(node_id);

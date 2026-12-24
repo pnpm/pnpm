@@ -13,6 +13,7 @@ mod lockfile_reuse;
 
 mod version_selection;
 
+mod cut_cycle_peers;
 mod peer_dependencies;
 
 mod workspace_links;
