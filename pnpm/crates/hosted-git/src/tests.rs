@@ -140,6 +140,13 @@ fn docs_render() {
 }
 
 #[test]
+fn from_url_keeps_a_tree_branch_name_with_slashes() {
+    let hosted =
+        HostedGit::from_url("https://github.com/user/repo/tree/feature/foo").expect("recognised");
+    assert_eq!(hosted.committish.as_deref(), Some("feature/foo"));
+}
+
+#[test]
 fn ssh_render() {
     let hosted = HostedGit::from_url("foo/bar").expect("ok");
     assert_eq!(
@@ -301,14 +308,25 @@ fn normalized_repository_url_matches_npm_pkg_fix() {
         ("bitbucket:foo/bar", "git+https://bitbucket.org/foo/bar.git"),
         ("github:pnpm/example#v1", "git+https://github.com/pnpm/example.git#v1"),
         ("github:pnpm/example#semver:^1", "git+https://github.com/pnpm/example.git#semver:^1"),
+        ("github:pnpm/example#fix/tree/x", "git+https://github.com/pnpm/example.git#fix/tree/x"),
+        (
+            "https://github.com/pnpm/example/tree/main/packages/x",
+            "git+https://github.com/pnpm/example.git#main",
+        ),
+        ("https://github.com/tree/example#v1", "git+https://github.com/tree/example.git#v1"),
+        ("https://github.com/pnpm/tree#v1", "git+https://github.com/pnpm/tree.git#v1"),
+        ("https://github.com/tree/tree/tree/main/x", "git+https://github.com/tree/tree.git#main"),
         ("gist:abc123", "git+https://gist.github.com/abc123.git"),
         ("gist:abc123#deadbeef", "git+https://gist.github.com/abc123.git#deadbeef"),
         ("https://gist.github.com/foo/abc123", "git+https://gist.github.com/abc123.git"),
         ("git+ssh://git@gist.github.com/abc123.git", "git+ssh://git@gist.github.com/abc123.git"),
         ("git://gist.github.com/abc123.git", "git://gist.github.com/abc123.git"),
     ] {
-        let hosted = HostedGit::from_url(url).expect("recognised");
-        assert_eq!(hosted.normalized_repository_url().as_deref(), Some(expected), "url: {url}");
+        assert_eq!(
+            HostedGit::normalized_repository_url(url).as_deref(),
+            Some(expected),
+            "url: {url}",
+        );
     }
 }
 
@@ -382,7 +400,8 @@ fn gist_package_docs_url() {
 /// drops them, as upstream's gist templates do.
 #[test]
 fn gist_https_keeps_credentials() {
-    let hosted = HostedGit::from_url("https://user:token@gist.github.com/abc123.git").unwrap();
+    let url = "https://user:token@gist.github.com/abc123.git";
+    let hosted = HostedGit::from_url(url).unwrap();
     assert_eq!(
         hosted
             .https(HostedOpts::default())
@@ -390,7 +409,7 @@ fn gist_https_keeps_credentials() {
         "git+https://user:token@gist.github.com/abc123.git",
     );
     assert_eq!(
-        hosted.normalized_repository_url().unwrap(),
+        HostedGit::normalized_repository_url(url).unwrap(),
         "git+https://gist.github.com/abc123.git",
     );
 }

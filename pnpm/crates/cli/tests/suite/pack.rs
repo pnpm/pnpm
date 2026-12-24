@@ -60,6 +60,39 @@ fn pack_uses_embed_readme_and_manifest_obfuscation_settings() {
 }
 
 #[test]
+fn pack_writes_the_repository_url_that_pkg_fix_writes() {
+    for repository in [
+        json!("owner/repo"),
+        json!("github:owner/repo"),
+        json!({ "type": "git", "url": "github:owner/repo" }),
+    ] {
+        let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+        let source_manifest =
+            json!({ "name": "pkg", "version": "1.0.0", "repository": repository }).to_string();
+        fs::write(workspace.join("package.json"), &source_manifest).unwrap();
+
+        pacquet
+            .with_arg("pack")
+            .assert()
+            .success();
+
+        let manifest = read_manifest_from_tarball(&workspace.join("pkg-1.0.0.tgz"));
+        assert_eq!(
+            manifest["repository"],
+            json!({ "type": "git", "url": "git+https://github.com/owner/repo.git" }),
+            "repository: {repository}",
+        );
+        assert_eq!(
+            fs::read_to_string(workspace.join("package.json")).unwrap(),
+            source_manifest,
+            "repository: {repository}",
+        );
+
+        drop(root);
+    }
+}
+
+#[test]
 fn packing_reuses_the_hooks_that_updated_config() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
     fs::write(

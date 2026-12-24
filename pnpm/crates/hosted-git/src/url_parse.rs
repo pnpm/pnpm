@@ -33,6 +33,16 @@ pub(super) struct ParsedUrl {
     pub(super) hash: Option<String>,
 }
 
+impl ParsedUrl {
+    /// Cut `/<user>/<project>/tree/<ref>/<directory>` after the ref.
+    pub(super) fn drop_tree_directory(&mut self) {
+        let path = self.pathname.trim_start_matches('/');
+        if let Some((end, _)) = path.match_indices('/').nth(3) {
+            self.pathname = format!("/{}", &path[..end]);
+        }
+    }
+}
+
 /// Attempt `Url::parse`; if it fails, run upstream's `correctUrl`
 /// (handles `scheme://user@host:path` SCP-style URLs) and try again.
 /// Mirrors upstream's
@@ -44,11 +54,11 @@ pub(super) fn parse_git_url(giturl: &str) -> Option<ParsedUrl> {
     whatwg_parse(&correct_url(giturl))
 }
 
-/// Convert a `url::Url` (via `reqwest::Url`) into the same fields
+/// Convert a `url::Url` into the same fields
 /// hosted-git-info reads off Node's `URL`. Falls back to a manual
 /// split for non-standard schemes the `url` crate refuses (rare).
 pub(super) fn whatwg_parse(giturl: &str) -> Option<ParsedUrl> {
-    let parsed = reqwest::Url::parse(giturl).ok()?;
+    let parsed = url::Url::parse(giturl).ok()?;
     let scheme = parsed.scheme().to_string();
     let username =
         if parsed.username().is_empty() { None } else { Some(parsed.username().to_string()) };

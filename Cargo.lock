@@ -4974,6 +4974,7 @@ dependencies = [
  "pnpm-env-installer",
  "pnpm-env-replace",
  "pnpm-executor",
+ "pnpm-exportable-manifest",
  "pnpm-ffi-fs",
  "pnpm-ffi-mimalloc",
  "pnpm-ffi-process",
@@ -5699,6 +5700,7 @@ dependencies = [
  "miette 7.6.0",
  "pnpm-catalogs-resolver",
  "pnpm-catalogs-types",
+ "pnpm-hosted-git",
  "pnpm-local-spec",
  "pnpm-package-manifest",
  "pnpm-resolving-jsr-specifier-parser",
@@ -5981,6 +5983,14 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "pnpm-hosted-git"
+version = "0.0.1"
+dependencies = [
+ "percent-encoding",
+ "url",
 ]
 
 [[package]]
@@ -7013,6 +7023,7 @@ dependencies = [
  "node-semver",
  "pnpm-git-fetcher",
  "pnpm-git-utils",
+ "pnpm-hosted-git",
  "pnpm-http",
  "pnpm-lockfile",
  "pnpm-network",

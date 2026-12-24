@@ -1,6 +1,6 @@
 //! The subset of
 //! [`hosted-git-info`](https://github.com/npm/hosted-git-info/tree/v4.1.0)
-//! that pacquet's git resolver uses. v4.1.0 is the major pinned in the
+//! that pacquet uses. v4.1.0 is the major pinned in the
 //! root `package.json` (catalog entry `hosted-git-info: ^4.1.0`) and is
 //! what `node_modules/hosted-git-info/` ships.
 //!
@@ -24,12 +24,27 @@ use url_parse::{
     host_segments,
     is_github_shorthand,
     parse_git_url,
-    percent_decode,
     shortcut_segments,
 };
 
-use pnpm_network::encode_uri_component;
+use percent_encoding::{
+    AsciiSet,
+    NON_ALPHANUMERIC,
+    utf8_percent_encode,
+};
 use std::fmt;
+
+/// The characters JavaScript's `encodeURIComponent` escapes.
+const URI_COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'!')
+    .remove(b'~')
+    .remove(b'*')
+    .remove(b'\'')
+    .remove(b'(')
+    .remove(b')');
 
 /// The host families pacquet recognises. Mirrors upstream's
 /// `gitHosts` keys at
@@ -128,6 +143,15 @@ enum Representation {
     Http,
 }
 
+/// What follows `/tree/` in a GitHub URL.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TreePath {
+    /// A ref, which may contain slashes.
+    Ref,
+    /// A ref of one segment, then a directory in the repository.
+    RefAndDirectory,
+}
+
 /// What [`HostedGit::synthesized_package_name`] puts between the groups
 /// of a nested GitLab path. An npm name may carry it; a GitLab group
 /// path, which holds only letters, digits, `_`, `-`, and `.`, may not.
@@ -167,7 +191,12 @@ impl HostedGit {
     /// to an unsupported shape (e.g. a bitbucket `/get/…` archive
     /// URL, upstream's `extract` returns undefined for those and
     /// pacquet mirrors it).
+    #[must_use]
     pub fn from_url(giturl: &str) -> Option<HostedGit> {
+        Self::parse(giturl, TreePath::Ref)
+    }
+
+    fn parse(giturl: &str, tree_path: TreePath) -> Option<HostedGit> {
         if giturl.is_empty() {
             return None;
         }
@@ -180,7 +209,7 @@ impl HostedGit {
             correct_protocol(giturl)
         };
 
-        let parsed = parse_git_url(&normalised)?;
+        let mut parsed = parse_git_url(&normalised)?;
         // Look up host: shortcut first (so `github://...` wins over the
         // host's full URL parsing), then by domain.
         let shortcut_type = HostedGitType::from_shortcut(&parsed.scheme);
@@ -190,6 +219,9 @@ impl HostedGit {
         let segments = if shortcut_type.is_some() {
             shortcut_segments(&parsed)
         } else {
+            if host_type == HostedGitType::Github && tree_path == TreePath::RefAndDirectory {
+                parsed.drop_tree_directory();
+            }
             host_segments(host_type, &parsed)?
         };
 
@@ -287,17 +319,18 @@ impl HostedGit {
         Some(out)
     }
 
+    /// [`from_url`](Self::from_url) for a manifest's `repository` field, where
+    /// a GitHub `/tree/<ref>/<path>` URL usually points at a package's
+    /// directory. Only the first segment after `/tree/` is the ref, while
+    /// `from_url` also accepts a branch name that contains slashes.
+    fn from_repository_field(giturl: &str) -> Option<HostedGit> {
+        Self::parse(giturl, TreePath::RefAndDirectory)
+    }
+
     /// Package documentation URL matching normalize-package-data.
     #[must_use]
     pub fn package_docs_url(giturl: &str) -> Option<String> {
-        let mut hosted = Self::from_url(giturl)?;
-        if hosted.host_type == HostedGitType::Github
-            && let Some((_, tree_path)) = giturl.split_once("/tree/")
-            && let Some(committish) = tree_path.split(['/', '#', '?']).next()
-        {
-            hosted.committish = Some(percent_decode(committish));
-        }
-        Some(hosted.docs())
+        Self::from_repository_field(giturl).map(|hosted| hosted.docs())
     }
 
     fn docs(&self) -> String {
@@ -309,7 +342,7 @@ impl HostedGit {
                 let mut out = format!("https://gist.github.com/{}", self.project);
                 if let Some(committish) = &self.committish {
                     out.push('/');
-                    out.push_str(&encode_uri_component(committish));
+                    out.extend(utf8_percent_encode(committish, URI_COMPONENT));
                 }
                 return out;
             }
@@ -320,7 +353,7 @@ impl HostedGit {
                 domain = self.host_type.domain(),
                 user = self.user,
                 project = self.project,
-                committish = encode_uri_component(committish),
+                committish = utf8_percent_encode(committish, URI_COMPONENT),
             );
         }
         format!(
@@ -394,26 +427,25 @@ impl HostedGit {
         Some(out)
     }
 
-    /// The `repository.url` that `npm pkg fix` writes for this repository:
+    /// The `repository.url` that `npm pkg fix` writes for `giturl`:
     /// [`https`](Self::https) when the input was a shortcut, otherwise the
     /// form of the input's own protocol, as upstream's `toString` renders
     /// it. Mirrors the `fixRepositoryField` step of
     /// [`@npmcli/package-json`](https://github.com/npm/package-json/blob/v7.0.5/lib/normalize.js).
     ///
-    /// Returns `None` when the repository has no owner or the host has no
-    /// URL form for that protocol.
+    /// Returns `None` when the host is not recognised, the repository has no
+    /// owner, or the host has no URL form for that protocol.
     #[must_use]
-    pub fn normalized_repository_url(&self) -> Option<String> {
-        if !self.names_repository() {
+    pub fn normalized_repository_url(giturl: &str) -> Option<String> {
+        let mut hosted = Self::from_repository_field(giturl)?;
+        if !hosted.names_repository() {
             return None;
         }
         // Upstream's gist templates drop credentials; see the module docs for
         // why `https` and `git` keep them.
-        let hosted = if self.host_type == HostedGitType::Gist {
-            &HostedGit { auth: None, ..self.clone() }
-        } else {
-            self
-        };
+        if hosted.host_type == HostedGitType::Gist {
+            hosted.auth = None;
+        }
         let opts = HostedOpts::default();
         match hosted.default_representation {
             Representation::Shortcut | Representation::Https => hosted.https(opts),
@@ -431,7 +463,7 @@ impl HostedGit {
     /// Returns `None` when no committish is set; every supported host
     /// uses an explicit ref or the literal `HEAD` / `master` placeholder
     /// from upstream's template. Pacquet only ever invokes
-    /// `tarball()` after [`crate::resolve_ref::resolve_ref`] has pinned
+    /// `tarball()` after the git resolver has pinned
     /// the commit, so the `None` here is precautionary.
     #[must_use]
     pub fn tarball(&self, opts: HostedOpts) -> Option<String> {
@@ -441,7 +473,7 @@ impl HostedGit {
         // `opts.no_committish` here.
         let _ = opts;
         let committish = self.committish.as_deref()?;
-        let encoded_committish = encode_uri_component(committish);
+        let encoded_committish = utf8_percent_encode(committish, URI_COMPONENT);
         Some(match self.host_type {
             HostedGitType::Github => format!(
                 "https://codeload.github.com/{user}/{project}/tar.gz/{ref}",

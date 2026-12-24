@@ -91,24 +91,15 @@ fn peer_dependencies_meta_gets_explicit_optional() {
 }
 
 #[test]
-fn string_repository_becomes_git_object() {
+fn repository_is_normalized() {
     let out = run(json!({
         "name": "foo",
         "version": "1.0.0",
-        "repository": "https://github.com/foo/bar",
+        "repository": "github:foo/bar",
     }))
     .unwrap();
-    assert_eq!(out["repository"], json!({ "type": "git", "url": "https://github.com/foo/bar" }));
-}
-
-#[test]
-fn object_repository_is_left_untouched() {
-    let repo = json!({ "type": "git", "url": "git+ssh://x" });
-    let out = run(json!({
-        "name": "foo",
-        "version": "1.0.0",
-        "repository": repo,
-    }))
-    .unwrap();
-    assert_eq!(out["repository"], json!({ "type": "git", "url": "git+ssh://x" }));
+    assert_eq!(
+        out["repository"],
+        json!({ "type": "git", "url": "git+https://github.com/foo/bar.git" }),
+    );
 }

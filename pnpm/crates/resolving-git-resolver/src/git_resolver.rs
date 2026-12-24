@@ -16,6 +16,7 @@ use pnpm_git_fetcher::{
     GitManifestQuery,
     read_git_manifest,
 };
+use pnpm_hosted_git::HostedOpts;
 use pnpm_lockfile::{
     GitResolution,
     LockfileResolution,
@@ -50,7 +51,6 @@ use tokio::sync::OnceCell;
 
 use crate::{
     create_git_hosted_pkg_id::create_git_hosted_pkg_id,
-    hosted_git::HostedOpts,
     parse_bare_specifier::{
         HostedPackageSpec,
         parse_bare_specifier,
