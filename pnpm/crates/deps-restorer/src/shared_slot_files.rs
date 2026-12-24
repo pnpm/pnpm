@@ -1,5 +1,5 @@
 //! The marker of a project-local virtual store slot whose package files may
-//! be hard links shared outside the package: its build was denied when they
+//! be hard links shared outside the package: its build was not approved when they
 //! were imported, or they were restored from the side-effects cache. Every
 //! later build of the slot detaches those files first; a build of an unmarked
 //! slot skips that walk, since its files were imported private. The mark stays
