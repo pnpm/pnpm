@@ -43,6 +43,7 @@ use matching::{
     update_matcher_patterns,
 };
 use node_semver::Version;
+use pnpm_catalogs_protocol_parser::parse_catalog_protocol;
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config::Config;
 use pnpm_lockfile::{
@@ -109,11 +110,12 @@ impl LockedImporter<'_> {
     /// under that alias.
     pub(super) fn version_of(&self, alias: &str, specifier: &str) -> Option<Version> {
         let key = alias.parse::<PkgName>().ok()?;
-        let locked = self.document?.importers.get(self.id)?.direct_dependency(&key)?;
+        let lockfile = self.document?;
+        let locked = lockfile.importers.get(self.id)?.direct_dependency(&key)?;
         let (name, range) = PackageManifest::resolve_registry_dependency(alias, specifier);
         let same_package = if range.contains(':') {
             // Another protocol, such as `jsr:`, names its package its own way.
-            locked.specifier == specifier
+            recorded_specifier(lockfile, alias, &locked.specifier) == Some(specifier)
         } else {
             let locked_name = locked.version
                 .as_alias()
@@ -125,6 +127,23 @@ impl LockedImporter<'_> {
             .then(|| locked.version.registry_version().cloned())
             .flatten()
     }
+}
+
+/// What `specifier` stood for when `lockfile` was written: the catalog entry a
+/// `catalog:` reference names, or the specifier itself.
+fn recorded_specifier<'a>(
+    lockfile: &'a Lockfile,
+    alias: &str,
+    specifier: &'a str,
+) -> Option<&'a str> {
+    let Some(catalog) = parse_catalog_protocol(specifier) else {
+        return Some(specifier);
+    };
+    let entry = lockfile.catalogs
+        .as_ref()?
+        .get(catalog)?
+        .get(alias)?;
+    Some(&entry.specifier)
 }
 
 /// What the branches accumulate on the way to a seed policy.
