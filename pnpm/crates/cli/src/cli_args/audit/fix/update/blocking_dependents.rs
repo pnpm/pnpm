@@ -350,7 +350,8 @@ impl<'a> BlockingDependents<'a> {
         }
         leading
             .into_iter()
-            .filter(|key| key.name != *self.vulnerable.name && self.is_ignored(key))
+            .filter(|key| key.name != *self.vulnerable.name)
+            .filter(|key| self.is_ignored(key))
             .max_by_key(|key| key.suffix.registry_version())
             .and_then(|key| self.dependents.locked_request(key))
             .or_else(|| Some(Request::Declared { alias, specifier: specifier.to_string() }))
