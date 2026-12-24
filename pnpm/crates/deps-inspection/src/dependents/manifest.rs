@@ -7,7 +7,6 @@ use std::{
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
-    project_manifest_path,
     safe_read_project_manifest_from_dir,
 };
 
@@ -58,7 +57,9 @@ impl<'a> ManifestProjector<'a> {
                 projection.insert(field.clone(), value.clone());
             }
         }
-        let path = project_manifest_path(&source.path);
+        // Nominal whatever the format: this manifest is never saved, and
+        // finding the real path costs another stat per package.
+        let path = source.path.join("package.json");
         Some(CachedManifest { manifest: PackageManifest::from_value(path, value), projection })
     }
 
