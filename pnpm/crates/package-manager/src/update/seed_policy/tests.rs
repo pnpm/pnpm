@@ -101,7 +101,7 @@ fn ignored_aliases_keep_their_resolved_packages_out_of_lockfile_targets() {
 #[test]
 fn locked_version_is_ignored_when_the_alias_names_another_package() {
     let lockfile = Lockfile::parse(
-        "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      alias:\n        specifier: npm:real@^1.0.0\n        version: real@1.0.0\n      plain:\n        specifier: ^2.0.0\n        version: 2.0.0\nsnapshots:\n  real@1.0.0: {}\n  plain@2.0.0: {}\n",
+        "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      alias:\n        specifier: npm:real@^1.0.0\n        version: real@1.0.0\n      plain:\n        specifier: ^2.0.0\n        version: 2.0.0\n      jsr:\n        specifier: jsr:@scope/real@^3.0.0\n        version: '@jsr/scope__real@3.0.0'\nsnapshots:\n  real@1.0.0: {}\n  plain@2.0.0: {}\n",
         Path::new("pnpm-lock.yaml"),
     )
     .unwrap()
@@ -115,4 +115,6 @@ fn locked_version_is_ignored_when_the_alias_names_another_package() {
     assert_eq!(version_of("alias", "^1.0.0"), None);
     assert_eq!(version_of("plain", "^2.0.0").as_deref(), Some("2.0.0"));
     assert_eq!(version_of("plain", "npm:real@^1.0.0"), None);
+    assert_eq!(version_of("jsr", "jsr:@scope/real@^3.0.0").as_deref(), Some("3.0.0"));
+    assert_eq!(version_of("jsr", "jsr:@scope/other@^3.0.0"), None);
 }

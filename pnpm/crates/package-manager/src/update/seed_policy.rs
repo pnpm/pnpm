@@ -105,23 +105,25 @@ pub(super) struct LockedImporter<'a> {
 
 impl LockedImporter<'_> {
     /// The version locked for the direct dependency that `alias` declares as
-    /// `specifier`. `None` when the lockfile still holds another package under
-    /// that alias.
+    /// `specifier`. `None` when the lockfile may still hold another package
+    /// under that alias.
     pub(super) fn version_of(&self, alias: &str, specifier: &str) -> Option<Version> {
         let key = alias.parse::<PkgName>().ok()?;
-        let locked = &self.document?.importers.get(self.id)?.direct_dependency(&key)?.version;
+        let locked = self.document?.importers.get(self.id)?.direct_dependency(&key)?;
         let (name, range) = PackageManifest::resolve_registry_dependency(alias, specifier);
-        // Another protocol, such as `jsr:`, names its package its own way.
-        if !range.contains(':') {
-            let locked_name = locked
+        let same_package = if range.contains(':') {
+            // Another protocol, such as `jsr:`, names its package its own way.
+            locked.specifier == specifier
+        } else {
+            let locked_name = locked.version
                 .as_alias()
                 .map(|target| &target.name)
                 .unwrap_or(&key);
-            if *locked_name != name.parse::<PkgName>().ok()? {
-                return None;
-            }
-        }
-        locked.registry_version().cloned()
+            *locked_name == name.parse::<PkgName>().ok()?
+        };
+        same_package
+            .then(|| locked.version.registry_version().cloned())
+            .flatten()
     }
 }
 
