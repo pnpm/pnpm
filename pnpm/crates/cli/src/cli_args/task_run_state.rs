@@ -441,7 +441,7 @@ fn is_state_unavailable_error(error: &io::Error) -> bool {
         error.kind(),
         io::ErrorKind::NotFound
             | io::ErrorKind::PermissionDenied
-            | io::ErrorKind::ReadOnlyFilesystem
+            | io::ErrorKind::ReadOnlyFilesystem,
     )
 }
 
