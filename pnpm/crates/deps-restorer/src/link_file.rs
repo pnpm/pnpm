@@ -168,7 +168,11 @@ pub(crate) fn log_method_once<Reporter: self::Reporter>(
         WireImportMethod::Hardlink => LOG_FLAG_HARDLINK,
         WireImportMethod::Copy => LOG_FLAG_COPY,
     };
-    if logged.fetch_or(flag, Ordering::Relaxed) & flag == 0 {
+    // Every link of an install comes here. The load keeps them from contending
+    // for the cache line once the method is logged.
+    if logged.load(Ordering::Relaxed) & flag == 0
+        && logged.fetch_or(flag, Ordering::Relaxed) & flag == 0
+    {
         let method_name = match method {
             WireImportMethod::Clone => "clone",
             WireImportMethod::Hardlink => "hardlink",
