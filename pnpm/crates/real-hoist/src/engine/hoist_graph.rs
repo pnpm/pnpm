@@ -46,26 +46,24 @@ impl PassOutcome {
 /// The name stays in the border's `hoisted_dependencies`, where
 /// [`WorkNode::given_up_peers`] finds it.
 fn give_up_provided_peers(ctx: &RootContext<'_>, border: &Rc<WorkNode>) -> bool {
-    if border.input.auto_installed_peers.is_empty() {
+    let root = ctx.root;
+    let provided_peers: Vec<(Rc<WorkNode>, Rc<WorkNode>)> = border.input
+        .auto_installed_peers
+        .iter()
+        .filter_map(|name| Some((root.dependency(name)?, border.dependency(name)?)))
+        .filter(|(provided, own)| serves_snapshot_of(provided, own))
+        .collect();
+    if provided_peers.is_empty() {
         return false;
     }
-    let root = ctx.root;
     let border = decouple(root, border, ctx.arena);
-    let mut gave_up = false;
-    for name in &border.input.auto_installed_peers {
-        let Some(provided) = root.dependency(name) else { continue };
-        let Some(own) = border.dependency(name) else { continue };
-        if !serves_snapshot_of(&provided, &own) {
-            continue;
-        }
-        border.dependencies.borrow_mut().shift_remove(name);
+    for (provided, own) in provided_peers {
+        let name = Rc::clone(&own.input.name);
+        border.dependencies.borrow_mut().shift_remove(&name);
         absorb(&provided, &own);
-        border.hoisted_dependencies
-            .borrow_mut()
-            .insert(Rc::clone(name), own);
-        gave_up = true;
+        border.hoisted_dependencies.borrow_mut().insert(name, own);
     }
-    gave_up
+    true
 }
 
 fn serves_snapshot_of(provided: &WorkNode, own: &WorkNode) -> bool {
@@ -80,11 +78,7 @@ fn serves_snapshot_of(provided: &WorkNode, own: &WorkNode) -> bool {
 /// the root gave it up (see [`give_up_provided_peers`]).
 fn given_up_to_parent(pass: &Pass<'_>, child: &WorkNode) -> Option<Rc<WorkNode>> {
     let name = &child.input.name;
-    let is_given_up = pass.ctx.root
-        .given_up_peers()
-        .iter()
-        .any(|(given_up, _)| given_up == name);
-    if !is_given_up {
+    if !pass.ctx.root.gave_up_peer(name) {
         return None;
     }
     pass.root_parent

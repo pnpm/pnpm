@@ -89,15 +89,20 @@ impl WorkNode {
             .map(Rc::clone)
     }
 
-    /// The auto-installed peers this hoist border gave up to the copies in
-    /// the directory that holds it, by name.
+    /// Whether this hoist border gave up its auto-installed peer `name` to
+    /// the copy in the directory that holds it.
+    fn gave_up_peer(&self, name: &str) -> bool {
+        self.is_hoist_border.get()
+            && self.input.auto_installed_peers.contains(name)
+            && self.hoisted_dependencies.borrow().contains_key(name)
+    }
+
+    /// Each peer [`Self::gave_up_peer`] holds for, by name.
     fn given_up_peers(&self) -> Vec<(Rc<str>, Rc<WorkNode>)> {
-        if !self.is_hoist_border.get() {
-            return Vec::new();
-        }
         let hoisted = self.hoisted_dependencies.borrow();
         self.input.auto_installed_peers
             .iter()
+            .filter(|name| self.gave_up_peer(name))
             .filter_map(|name| Some((Rc::clone(name), Rc::clone(hoisted.get(name)?))))
             .collect()
     }

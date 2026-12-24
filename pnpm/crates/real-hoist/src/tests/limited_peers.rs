@@ -121,14 +121,20 @@ fn an_auto_installed_peer_no_project_provides_stays_under_the_border() {
     }
 }
 
-/// The snapshot of `host` is the same in both projects, but only the root
-/// provides its peer. The limit keeps `example` from relying on the root.
+/// The snapshot of `host` is the same in both projects, but only one of
+/// them provides its peer.
 #[test]
-fn a_project_that_lacks_the_peer_keeps_it_to_itself() {
+fn only_the_project_that_lacks_the_peer_nests_it() {
     let provides = [("host", HOST), ("react", "19.0.0")];
-    let result = hoist_projects(&lockfile(&provides, &[("host", HOST)]), &provides);
+    let lacks = [("host", HOST)];
+    for (root, example) in [(&provides[..], &lacks[..]), (&lacks[..], &provides[..])] {
+        let result = hoist_projects(&lockfile(root, example), root);
 
-    assert!(!child_names(&child_of(&result, "host")).contains("react"), "{result:#?}");
-    let example = child_of(&result, "example");
-    assert!(child_names(&child_of(&example, "host")).contains("react"), "{result:#?}");
+        let example_node = child_of(&result, "example");
+        for (node, dependencies) in [(&result, root), (&*example_node, example)] {
+            let host = child_of(node, "host");
+            let is_nested = child_names(&host).contains("react");
+            assert_eq!(is_nested, dependencies.len() == 1, "{result:#?}");
+        }
+    }
 }
