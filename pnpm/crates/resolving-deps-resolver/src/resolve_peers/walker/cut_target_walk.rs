@@ -51,6 +51,9 @@ pub(super) struct CutTargetState {
     pub(super) planned: CutOnlyTargets,
     /// The planned targets no walked node has led to yet.
     pub(super) unplaced: HashSet<Arc<str>>,
+    /// The occurrences the walk of the importer has placed for them. A locked
+    /// peer can give one another provider than the importer's plan.
+    pub(super) placed: HashSet<NodeId>,
     /// Targets [`Walker::drain_pending_canonical_nodes`] still has to walk,
     /// with the position of the first cut edge that led to each.
     pub(super) positioned: VecDeque<(NodeId, CutPosition)>,
@@ -124,6 +127,7 @@ impl Walker<'_> {
             .iter()
             .cloned()
             .collect();
+        self.traversal.cut_targets.placed.clear();
         self.traversal.cut_targets.planned = planned;
     }
 

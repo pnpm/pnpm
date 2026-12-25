@@ -147,6 +147,9 @@ impl Walker<'_> {
     /// its issues are reported with.
     fn place_cut_target(&mut self, pkg_id: &Arc<str>, target: &NodeId, position: &CutPosition) {
         let is_cut_only = self.traversal.cut_targets.unplaced.remove(pkg_id);
+        if is_cut_only {
+            self.traversal.cut_targets.placed.insert(target.clone());
+        }
         if self.traversal.visited_this_call.contains(target) {
             return;
         }
