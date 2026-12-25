@@ -37,12 +37,11 @@
 //! Such a holder's liveness cannot be told, so its directory's age decides
 //! when it counts as gone.
 //!
-//! An empty directory names no holder at all: it is either a claim that
-//! is about to be recorded or the remains of a release that could not
-//! remove the directory itself. A claimer with the file lock keeps every
-//! waiter from getting that lock, so a waiter that has it gives any other
-//! claimer [`UNRECORDED_GRACE`] to record itself and then removes the
-//! directory.
+//! An empty directory names no holder: it is either a claim about to be
+//! recorded or the remains of a release that could not remove the
+//! directory itself. [`DirLock::acquire_user_lock`] can tell the two apart,
+//! because every claimer of a per-user lock holds the file lock while it
+//! records itself. Elsewhere the directory's age decides.
 //!
 //! The lock is advisory in a second sense. [`DirLock::acquire`] gives
 //! up after a bounded wait and reports that it could not take the lock,
@@ -51,6 +50,7 @@
 //! refuses to run.
 
 use crate::{
+    FsCreateNew,
     FsRemoveDirAll,
     Host,
 };
@@ -60,10 +60,7 @@ use held_file::{
     LockedHeldFile,
 };
 use std::{
-    fs::{
-        self,
-        File,
-    },
+    fs,
     io::{
         self,
         Write as _,
@@ -92,11 +89,6 @@ const POLL_INTERVAL: Duration = Duration::from_millis(50);
 /// How long a Windows lock-directory release may keep a competing
 /// `create_dir` in the delete-pending state.
 const RELEASE_RETRY_BUDGET: Duration = Duration::from_secs(1);
-
-/// How long a waiter leaves an empty lock directory to a claimer that
-/// has yet to record itself. The claimer writes its record right after
-/// creating the directory, so this only has to cover a slow filesystem.
-const UNRECORDED_GRACE: Duration = Duration::from_secs(2);
 
 /// Names the file inside the lock directory that records who took it.
 const OWNER_FILE: &str = "owner";
@@ -141,6 +133,30 @@ impl DirLock {
         wait: Duration,
         abandoned_after: Duration,
     ) -> io::Result<Option<DirLock>> {
+        Self::acquire_with(path, wait, abandoned_after, EmptyDir::Unknown)
+    }
+
+    /// [`Self::acquire`] for a `path` that
+    /// [`crate::secure_user_lock_file_path`] returned, which also takes
+    /// over an empty lock directory at once.
+    ///
+    /// Every pnpm release that takes the lock at `path` must keep the OS
+    /// file lock too. A lock older than the file lock belongs to
+    /// [`Self::acquire`].
+    pub fn acquire_user_lock(
+        path: PathBuf,
+        wait: Duration,
+        abandoned_after: Duration,
+    ) -> io::Result<Option<DirLock>> {
+        Self::acquire_with(path, wait, abandoned_after, EmptyDir::Abandoned)
+    }
+
+    fn acquire_with(
+        path: PathBuf,
+        wait: Duration,
+        abandoned_after: Duration,
+        empty_dir: EmptyDir,
+    ) -> io::Result<Option<DirLock>> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -151,12 +167,12 @@ impl DirLock {
             abandoned_after,
             deadline,
             release_retry_started: None,
-            unrecorded: None,
+            empty_dir,
         };
         loop {
             match acquisition.poll()? {
                 CreateAttempt::Claimed => {
-                    if let Some(lock) = claim(&acquisition.path, &mut acquisition.held)? {
+                    if let Some(lock) = claim::<Host>(&acquisition.path, &mut acquisition.held)? {
                         return Ok(Some(lock));
                     }
                 }
@@ -188,15 +204,18 @@ struct Acquisition {
     abandoned_after: Duration,
     deadline: Instant,
     release_retry_started: Option<Instant>,
-    unrecorded: Option<UnrecordedDir>,
+    empty_dir: EmptyDir,
 }
 
-/// An empty lock directory, as first seen by this acquisition.
-struct UnrecordedDir {
-    /// Tells the directory apart from another one created at its path
-    /// between two polls.
-    modified: SystemTime,
-    since: Instant,
+/// What an empty lock directory means to a waiter that holds the file
+/// lock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EmptyDir {
+    /// A failed release left it behind.
+    Abandoned,
+    /// Its claimer may keep no file lock and still be about to record
+    /// itself.
+    Unknown,
 }
 
 impl Acquisition {
@@ -218,29 +237,13 @@ impl Acquisition {
         {
             return Ok(CreateAttempt::Retry);
         }
-        if self.unrecorded_grace_expired() && remove_empty_dir(&self.path).is_ok() {
-            self.unrecorded = None;
+        if self.empty_dir == EmptyDir::Abandoned
+            && self.held.id().is_some()
+            && remove_empty_dir(&self.path).is_ok()
+        {
             return Ok(CreateAttempt::Retry);
         }
         Ok(CreateAttempt::Held)
-    }
-
-    /// Whether this process holds the file lock and the directory has
-    /// been empty for [`UNRECORDED_GRACE`]. Timed by this process's own
-    /// clock, since the directory's timestamp may come from another
-    /// host's.
-    fn unrecorded_grace_expired(&mut self) -> bool {
-        let Some(modified) = self.held.id().and_then(|_| empty_dir_modified(&self.path)) else {
-            self.unrecorded = None;
-            return false;
-        };
-        match &self.unrecorded {
-            Some(seen) if seen.modified == modified => seen.since.elapsed() >= UNRECORDED_GRACE,
-            _ => {
-                self.unrecorded = Some(UnrecordedDir { modified, since: Instant::now() });
-                false
-            }
-        }
     }
 }
 
@@ -335,9 +338,9 @@ impl Drop for DirLock {
 /// was recorded. A lock that cannot be recorded is given back, since
 /// [`Drop`] would have no way to tell at release time whether it is still
 /// ours.
-fn claim(path: &Path, held: &mut HeldFile) -> io::Result<Option<DirLock>> {
+fn claim<Sys: FsCreateNew>(path: &Path, held: &mut HeldFile) -> io::Result<Option<DirLock>> {
     let token = mint_token();
-    match record_claim(path, &token, held.id()) {
+    match record_claim::<Sys>(path, &token, held.id()) {
         Ok(ClaimRecord::Written) => {
             Ok(Some(DirLock { path: path.to_path_buf(), token, held: held.take_locked() }))
         }
@@ -360,14 +363,18 @@ enum ClaimRecord {
 
 /// The marker goes in before the record, so a claimer that dies between
 /// the two is taken over at once rather than judged by age.
-fn record_claim(path: &Path, token: &str, held_id: Option<&str>) -> io::Result<ClaimRecord> {
+fn record_claim<Sys: FsCreateNew>(
+    path: &Path,
+    token: &str,
+    held_id: Option<&str>,
+) -> io::Result<ClaimRecord> {
     let marker = path.join(HELD_MARKER);
     if let Some(held_id) = held_id
-        && create_record(&marker, held_id)? == ClaimRecord::Lost
+        && create_record::<Sys>(&marker, held_id)? == ClaimRecord::Lost
     {
         return Ok(ClaimRecord::Lost);
     }
-    let owner = create_record(&path.join(OWNER_FILE), token)?;
+    let owner = create_record::<Sys>(&path.join(OWNER_FILE), token)?;
     if owner == ClaimRecord::Lost && held_id.is_some() {
         // Left in the winner's directory, the marker would have the next
         // waiter here take the winner for dead.
@@ -378,8 +385,8 @@ fn record_claim(path: &Path, token: &str, held_id: Option<&str>) -> io::Result<C
 
 /// Create a record that must not exist yet, so that of two claimers of
 /// one path only the first to record itself gets the lock.
-fn create_record(path: &Path, contents: &str) -> io::Result<ClaimRecord> {
-    match File::create_new(path).and_then(|mut file| file.write_all(contents.as_bytes())) {
+fn create_record<Sys: FsCreateNew>(path: &Path, contents: &str) -> io::Result<ClaimRecord> {
+    match Sys::create_new(path).and_then(|mut file| file.write_all(contents.as_bytes())) {
         Ok(()) => Ok(ClaimRecord::Written),
         Err(error)
             if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::AlreadyExists) =>
@@ -424,17 +431,6 @@ fn is_older_than(path: &Path, age: Duration) -> bool {
     SystemTime::now()
         .duration_since(modified)
         .is_ok_and(|elapsed| elapsed > age)
-}
-
-/// When the directory at `path` was last modified, or `None` when it is
-/// not empty or cannot be read.
-fn empty_dir_modified(path: &Path) -> Option<SystemTime> {
-    let modified = fs::metadata(path).and_then(|meta| meta.modified()).ok()?;
-    fs::read_dir(path)
-        .ok()?
-        .next()
-        .is_none()
-        .then_some(modified)
 }
 
 /// Remove this process's own lock directory, waiting out a handle that

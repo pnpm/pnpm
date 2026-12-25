@@ -128,14 +128,16 @@ fn wait_for_lock(
 ) -> io::Result<Option<pnpm_fs::DirLock>> {
     let lock_path = lock_path(modules_dir)?;
     let quiet_wait = QUIET_WAIT.min(wait);
-    if let Some(lock) = pnpm_fs::DirLock::acquire(lock_path.clone(), quiet_wait, ABANDONED_AFTER)? {
+    if let Some(lock) =
+        pnpm_fs::DirLock::acquire_user_lock(lock_path.clone(), quiet_wait, ABANDONED_AFTER)?
+    {
         return Ok(Some(lock));
     }
     warn(&format!(
         "Waiting for another pnpm process to finish replacing packages in {}",
         displayed(modules_dir),
     ));
-    pnpm_fs::DirLock::acquire(lock_path, wait.saturating_sub(quiet_wait), ABANDONED_AFTER)
+    pnpm_fs::DirLock::acquire_user_lock(lock_path, wait.saturating_sub(quiet_wait), ABANDONED_AFTER)
 }
 
 /// `modules_dir` as a warning shows it. A project chooses the path, so it
