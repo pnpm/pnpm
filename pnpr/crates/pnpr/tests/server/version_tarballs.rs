@@ -418,6 +418,13 @@ async fn an_unreachable_upstream_serves_the_stale_packument() {
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(body_bytes(response.into_body()).await, b"foo");
     }
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while packument_fetches.load(Ordering::SeqCst) < 2 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("background revalidation fetches the packument");
     assert_eq!(packument_fetches.load(Ordering::SeqCst), 2);
 }
 
