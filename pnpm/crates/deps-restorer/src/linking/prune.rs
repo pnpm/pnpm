@@ -24,13 +24,18 @@ pub(super) fn prune_importer_tree<Reporter: self::Reporter>(
     hoist: &PlannedHoist,
 ) -> Result<(), LinkPhaseError> {
     let config = inputs.ctx.config;
-    let current_lockfile = inputs.graph.current_lockfile.unwrap_or(inputs.graph.lockfile);
+    let previous = match inputs.graph.current_lockfile {
+        Some(lockfile) => {
+            crate::PreviousInstall { lockfile, skipped: inputs.prior.previously_skipped }
+        }
+        None => crate::PreviousInstall { lockfile: inputs.graph.lockfile, skipped },
+    };
     let wanted_hoisted = hoist.plan.as_ref().map(|plan| &plan.result.hoisted_dependencies);
     let removed_count = crate::PruneStaleModules {
         config,
         workspace_root: inputs.ctx.workspace_root,
         wanted_lockfile: inputs.graph.lockfile,
-        current_lockfile,
+        previous,
         prior_hoisted_dependencies: inputs.prior.hoisted_dependencies,
         wanted_hoisted_dependencies: wanted_hoisted,
         linked: crate::LinkedDirectDeps {
