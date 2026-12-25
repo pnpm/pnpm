@@ -25,11 +25,18 @@ use pnpr_policy::Identity;
 use pnpr_upstream::Upstream;
 use std::{
     collections::HashMap,
-    sync::Mutex,
+    sync::{
+        Arc,
+        Mutex,
+    },
     time::{
         Duration,
         Instant,
     },
+};
+use tokio::sync::{
+    OwnedSemaphorePermit,
+    Semaphore,
 };
 
 #[cfg(test)]
@@ -39,13 +46,24 @@ mod tests;
 pub(in crate::server) const REFETCH_INTERVAL: Duration = Duration::from_secs(60);
 
 const CAPACITY: usize = 16 * 1024;
+const MAX_BACKGROUND_REVALIDATIONS: usize = 8;
 
 type RefetchKey = (String, CanonicalPackageName);
 
-#[derive(Default)]
 pub(in crate::server) struct PackumentRefetches {
     forced_attempts: Mutex<HashMap<RefetchKey, Instant>>,
     revalidation_attempts: Mutex<HashMap<RefetchKey, Instant>>,
+    background_slots: Arc<Semaphore>,
+}
+
+impl Default for PackumentRefetches {
+    fn default() -> Self {
+        Self {
+            forced_attempts: Mutex::default(),
+            revalidation_attempts: Mutex::default(),
+            background_slots: Arc::new(Semaphore::new(MAX_BACKGROUND_REVALIDATIONS)),
+        }
+    }
 }
 
 impl PackumentRefetches {
@@ -53,12 +71,16 @@ impl PackumentRefetches {
         claim_attempt(&self.forced_attempts, namespace, name)
     }
 
-    pub(super) fn claim_revalidation(
+    /// Claim one bounded background slot and a per-package revalidation attempt.
+    /// When the background slots are all in use, skip this attempt rather than
+    /// queue a detached task that competes with foreground reads.
+    pub(super) fn try_claim_revalidation(
         &self,
         namespace: String,
         name: &CanonicalPackageName,
-    ) -> bool {
-        claim_attempt(&self.revalidation_attempts, namespace, name)
+    ) -> Option<OwnedSemaphorePermit> {
+        let slot = Arc::clone(&self.background_slots).try_acquire_owned().ok()?;
+        claim_attempt(&self.revalidation_attempts, namespace, name).then_some(slot)
     }
 }
 

@@ -241,13 +241,18 @@ impl VersionRequest<'_> {
         };
         let (filename, _) = tarball_cache_name(name, &tgz.filename)?;
         let integrity = declared_tarball_integrity(&tgz.dist, name, &filename, self.version)?;
-        ensure_upstream_version_allowed(
+        match ensure_upstream_version_allowed(
             self.state,
             (&swr.upstream, &swr.namespace, name),
             self.version,
             &tgz.published,
         )
-        .await?;
+        .await
+        {
+            Ok(()) => {}
+            Err(RegistryError::ImmatureVersion { .. }) => return Ok(None),
+            Err(err) => return Err(err),
+        }
         let Some((file, len)) =
             open_recent_cached_upstream_tarball(self.state, &swr.namespace, name, &filename).await?
         else {

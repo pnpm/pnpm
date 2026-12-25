@@ -260,13 +260,18 @@ pub(in crate::server) fn schedule_packument_revalidation(
     name: CanonicalPackageName,
     ttl: Duration,
 ) {
-    if upstream.ensure_may_fetch().is_err()
-        || !state.inner.proxy.packument_refetches.claim_revalidation(namespace.clone(), &name)
-    {
+    if upstream.ensure_may_fetch().is_err() {
         return;
     }
+    let Some(slot) =
+        state.inner.proxy.packument_refetches.try_claim_revalidation(namespace.clone(), &name)
+    else {
+        return;
+    };
     let state = state.clone();
     tokio::spawn(async move {
+        let _slot = slot;
+        let fetch_seq = state.inner.proxy.packument_writes.begin_fetch();
         if let Err(err) = fetch_coalesced_upstream_packument(
             &state,
             &namespace,
@@ -279,7 +284,7 @@ pub(in crate::server) fn schedule_packument_revalidation(
             if is_auth_rejection(&err) {
                 // An authoritative access rejection (401/403/410) means the
                 // cached document must not keep serving stale bytes.
-                let _ = purge_cached_package(&state, &namespace, &name, 0).await;
+                let _ = purge_cached_package(&state, &namespace, &name, fetch_seq).await;
             }
             tracing::debug!(
                 error = %err.log_message(),

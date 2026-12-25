@@ -1337,6 +1337,98 @@ async fn a_background_refresh_that_removes_the_version_evicts_the_cached_tarball
     no_archive.assert_async().await;
 }
 
+/// An authoritative upstream refusal during background revalidation must purge
+/// the cached package, so later downloads cannot keep serving stale bytes.
+#[tokio::test]
+async fn a_denied_background_refresh_purges_the_cached_tarball() {
+    let mut upstream = mockito::Server::new_async().await;
+    let bytes = b"foo tarball";
+    let metadata = upstream
+        .mock("GET", "/foo")
+        .with_header("content-type", "application/json")
+        .with_body(foo_packument(&upstream.url()).to_string())
+        .expect(1)
+        .create_async()
+        .await;
+    let archive = upstream
+        .mock("GET", "/foo/-/foo-1.0.0.tgz")
+        .with_body(bytes)
+        .expect(1)
+        .create_async()
+        .await;
+    let tmp = TempDir::new().unwrap();
+    let storage = tmp.path().to_path_buf();
+    let mut config = config_for(&upstream.url(), storage.clone());
+    let warm = router(config.clone());
+    let response = warm
+        .oneshot(
+            Request::get("/npm/foo/-/foo-1.0.0.tgz")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(body_bytes(response.into_body()).await, bytes);
+    metadata.assert_async().await;
+    archive.assert_async().await;
+    metadata.remove_async().await;
+    archive.remove_async().await;
+
+    let denied = upstream
+        .mock("GET", "/foo")
+        .with_status(403)
+        .expect_at_least(1)
+        .create_async()
+        .await;
+    let no_archive = upstream
+        .mock("GET", "/foo/-/foo-1.0.0.tgz")
+        .expect(0)
+        .create_async()
+        .await;
+    config.routing.upstreams.get_mut("npmjs").unwrap().caching.packument_ttl = Some(Duration::ZERO);
+    let app = router(config);
+
+    let response = tokio::time::timeout(
+        Duration::from_secs(5),
+        app.clone()
+            .oneshot(
+                Request::get("/npm/foo/-/foo-1.0.0.tgz")
+                    .body(Body::empty())
+                    .unwrap(),
+            ),
+    )
+    .await
+    .expect("the cached tarball arrives before revalidation")
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(body_bytes(response.into_body()).await, bytes);
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !denied.matched_async().await {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("background revalidation observes the refusal");
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while public_cache_blob(&storage, "foo", "foo-1.0.0.tgz").exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("an authoritative refusal purges the cached tarball");
+    let response = app
+        .oneshot(
+            Request::get("/npm/foo/-/foo-1.0.0.tgz")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_ne!(response.status(), StatusCode::OK, "a 403 must not be answered from stale cache");
+    no_archive.assert_async().await;
+}
+
 #[tokio::test]
 async fn an_old_cached_tarball_waits_for_metadata_refresh() {
     let mut upstream = mockito::Server::new_async().await;

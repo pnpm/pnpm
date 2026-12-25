@@ -217,7 +217,11 @@ async fn resolve_stale_dist(
         }
         (dist, StaleDistSource::Parsed)
     };
-    screen_bound_version(state, (upstream, namespace, name), &dist, parsed_version).await?;
+    match screen_bound_version(state, (upstream, namespace, name), &dist, parsed_version).await {
+        Ok(()) => {}
+        Err(RegistryError::ImmatureVersion { .. }) => return Ok(None),
+        Err(err) => return Err(err),
+    }
     Ok(Some((dist, source)))
 }
 
@@ -244,12 +248,23 @@ pub(in crate::server) async fn open_recent_cached_upstream_tarball(
     name: &CanonicalPackageName,
     filename: &str,
 ) -> Result<Option<(tokio::fs::File, u64)>, RegistryError> {
-    let Some((file, len)) =
-        state.inner.storage.open_upstream_blob(namespace, name, filename).await?
-    else {
+    let found = match state.inner.storage.open_upstream_blob(namespace, name, filename).await {
+        Ok(found) => found,
+        Err(err) => {
+            tracing::warn!(?err, package = %name.as_str(), %filename, "upstream tarball cache open failed");
+            return Ok(None);
+        }
+    };
+    let Some((file, len)) = found else {
         return Ok(None);
     };
-    let modified = file.metadata().await?.modified()?;
+    let modified = match file.metadata().await.and_then(|metadata| metadata.modified()) {
+        Ok(modified) => modified,
+        Err(err) => {
+            tracing::warn!(?err, package = %name.as_str(), %filename, "upstream tarball cache stat failed");
+            return Ok(None);
+        }
+    };
     let age = SystemTime::now().duration_since(modified).unwrap_or(Duration::ZERO);
     let max_age = state.inner.config.storage.cache.max_age.unwrap_or(DEFAULT_STALE_TARBALL_MAX_AGE);
     if age > max_age {
