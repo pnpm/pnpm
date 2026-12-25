@@ -100,16 +100,17 @@ impl Walker<'_> {
             .fold(SharedChain::default(), |chain, pkg_id| {
                 chain.pushed(Arc::clone(self.tree.packages[*pkg_id].name()))
             });
-        let planned = &self.traversal.cut_targets.providers;
+        let state = &self.traversal.cut_targets;
         let mut found = PeerDependencyIssues::default();
         for (providers, node_id) in self.backedge_nodes_of(target) {
-            let Some(issues) = self.traversal.cut_targets.issues.get(node_id) else { continue };
+            let Some(issues) = state.issues.get(node_id) else { continue };
             let is_shared = |peer_name: &String| {
-                providers.by_peer_name
-                    .get(peer_name)
-                    .is_none_or(|provider| {
-                        provider.as_ref() == planned.provider_at(target, peer_name)
-                    })
+                state.placed.contains(node_id)
+                    || providers.by_peer_name
+                        .get(peer_name)
+                        .is_none_or(|provider| {
+                            provider.as_ref() == state.providers.provider_at(target, peer_name)
+                        })
             };
             let PeerDependencyIssues { missing, bad } = issues.below(&chain);
             extend_issues(&mut found.missing, missing, is_shared);
