@@ -22,7 +22,7 @@ use std::path::{
     PathBuf,
 };
 
-pub(super) fn version_gte(left: &str, right: &str) -> bool {
+pub(in super::super) fn version_gte(left: &str, right: &str) -> bool {
     match (Version::parse(left), Version::parse(right)) {
         (Ok(left), Ok(right)) => left >= right,
         _ => left >= right,

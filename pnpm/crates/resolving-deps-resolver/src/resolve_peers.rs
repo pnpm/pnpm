@@ -563,6 +563,9 @@ fn plan_cut_providers(
 ) {
     let mut providers = Vec::with_capacity(importers.len());
     for importer in importers {
+        if walker.traversal.snapshot_budget.poll_cancelled() {
+            return;
+        }
         enter_importer_dirs(walker, importer);
         let parent_refs = importer_parent_refs(walker, importer, root_importer, root_parents);
         providers.push(walker.importer_providers(&importer.direct, &parent_refs));

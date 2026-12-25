@@ -168,13 +168,7 @@ impl Walker<'_> {
 
     /// The packages of [`Self::cut_provider_refs`], under the same names.
     pub(super) fn cut_provider_pkg_ids(&self, entry: &NodeEntry) -> BTreeMap<String, Arc<str>> {
-        let mut pkg_ids = BTreeMap::new();
-        for edge in self.cut_provider_edges(entry) {
-            let name = self.tree.packages[&edge.pkg_id].name().to_string();
-            pkg_ids.entry(name).or_insert_with(|| Arc::clone(&edge.pkg_id));
-            pkg_ids.insert(edge.alias, edge.pkg_id);
-        }
-        pkg_ids
+        self.provided_pkg_ids(&self.cut_provider_edges(entry))
     }
 
     fn cut_provider_edges(&self, entry: &NodeEntry) -> Vec<ChildEdge> {

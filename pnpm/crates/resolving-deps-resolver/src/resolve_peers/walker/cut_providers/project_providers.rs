@@ -26,6 +26,9 @@ impl<'a> PeerFlow<'a> {
         }
         let mut found = Vec::new();
         for targets in targets_by_scc.into_values() {
+            if self.is_cancelled() {
+                break;
+            }
             let reaching = self.importers_reaching(targets[0]);
             let is_seen_differently = targets
                 .iter()
@@ -83,24 +86,49 @@ impl<'a> PeerFlow<'a> {
         importers: &[&'a ImporterProviders],
         differing_directly: &[&'a str],
     ) -> bool {
-        let mut differing = names_seen_differently(target, importers, differing_directly);
-        let (Some(first), false) = (importers.first(), differing.is_empty()) else { return false };
-        let mut shared: Vec<&str> = self.declaring
-            .keys()
+        let Some((first, others)) = importers.split_first() else { return false };
+        let mut differing = names_differing_on_the_way(target, importers, differing_directly);
+        if differing.is_empty() {
+            return false;
+        }
+        let names: Vec<&str> = self.declaring.keys().copied().collect();
+        let taken: Vec<&str> = names
+            .iter()
             .copied()
-            .filter(|name| !differing.contains(name))
+            .filter(|name| self.demanding(name).contains(target))
             .collect();
+        if taken
+            .iter()
+            .any(|name| {
+                others
+                    .iter()
+                    .any(|other| other.provider_at(target, name) != first.provider_at(target, name))
+            })
+        {
+            return true;
+        }
+        let mut shared = names;
+        shared.retain(|name| !differing.contains(name));
         let mut next = 0;
         while let Some(&name) = differing.get(next) {
             let demanding = self.demanding(name);
-            if demanding.contains(target) {
+            let takes_it = |provider: &Provider| {
+                provider
+                    .pkg_id()
+                    .is_some_and(|pkg_id| demanding.contains(pkg_id))
+            };
+            if taken
+                .iter()
+                .filter_map(|name| first.provider_at(target, name))
+                .any(takes_it)
+            {
                 return true;
             }
             differing.extend(shared.extract_if(.., |shared_name| {
                 first
-                    .provider_at(target, shared_name)
-                    .and_then(Provider::pkg_id)
-                    .is_some_and(|pkg_id| demanding.contains(pkg_id))
+                    .providers_down_to(target, shared_name)
+                    .into_iter()
+                    .any(takes_it)
             }));
             next += 1;
         }
@@ -108,8 +136,9 @@ impl<'a> PeerFlow<'a> {
     }
 }
 
-/// The peers `importers` see different packages for at `target`.
-fn names_seen_differently<'a>(
+/// The peers `importers` see different packages for at `target`, or on the way
+/// to it. A provider from above can take one that a package below it hides.
+fn names_differing_on_the_way<'a>(
     target: &str,
     importers: &[&'a ImporterProviders],
     differing_directly: &[&'a str],
@@ -126,9 +155,10 @@ fn names_seen_differently<'a>(
         .chain(on_routes)
         .collect();
     names.retain(|name| {
+        let of_first = first.providers_down_to(target, name);
         others
             .iter()
-            .any(|other| other.provider_at(target, name) != first.provider_at(target, name))
+            .any(|other| other.providers_down_to(target, name) != of_first)
     });
     names.into_iter().collect()
 }
