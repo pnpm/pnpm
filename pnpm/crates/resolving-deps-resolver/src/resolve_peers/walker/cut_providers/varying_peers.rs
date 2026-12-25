@@ -37,23 +37,24 @@ pub(in super::super) struct VaryingPeers {
 }
 
 impl VaryingPeers {
+    /// `None` when the resolution was cancelled meanwhile.
     pub(super) fn of(
         graph: PackageGraph<'_>,
         importers: &[ImporterProviders],
         cancel: &CancelState,
-    ) -> Self {
+    ) -> Option<Self> {
         if cancel.poll_probe() {
-            return Self::default();
+            return None;
         }
         let mut flow = PeerFlow::of(graph, importers);
-        let targets = flow.targets_of_differing_importers(cancel);
+        let targets = flow.targets_of_differing_importers(cancel)?;
         if targets.is_empty() {
-            return Self::default();
+            return Some(Self::default());
         }
         let mut by_target: HashMap<Arc<str>, BTreeMap<_, _>> = HashMap::default();
         for name in flow.declared_peer_names() {
-            if cancel.poll_probe_amortized() {
-                return Self::default();
+            if cancel.poll_probe() {
+                return None;
             }
             for &target in &targets {
                 if let Some(requirement) = flow.varying_requirement(&name, target) {
@@ -69,11 +70,11 @@ impl VaryingPeers {
             .flat_map(BTreeMap::keys)
             .cloned()
             .collect();
-        VaryingPeers {
+        Some(VaryingPeers {
             placed_targets: targets.into_iter().cloned().collect(),
             by_provider: flow.varying_peers_of_providers(names),
             by_target,
-        }
+        })
     }
 
     /// Whether the occurrences of a cut target are resolved where the cut
