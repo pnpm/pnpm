@@ -14,7 +14,7 @@
     "dylint-link": "crate:dylint-link@6.7.0",
     "hyperfine": "aqua:sharkdp/hyperfine@2.0.0",
     "just": "aqua:casey/just@1.60.0",
-    "sccache": "aqua:mozilla/sccache@0.22.0",
+    "sccache": "aqua:mozilla/sccache@0.23.0",
     "taplo": "gh-release:tamasfe/taplo@0.10.0",
     "typos": "aqua:crate-ci/typos@1.53.0",
     "vale": "aqua:vale-cli/vale@3.33.1",
@@ -67,7 +67,7 @@
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "12.30.1",
+      "version": "12.31.0",
       "onFail": "download"
     }
   }
