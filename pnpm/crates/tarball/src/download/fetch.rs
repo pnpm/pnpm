@@ -12,6 +12,7 @@ use super::{
     BodyProgress,
     BufferedArchive,
     body::{
+        BUFFER_BYTES,
         BodyVerification,
         BufferBody,
         Buffered,
@@ -239,7 +240,7 @@ pub(super) async fn fetch_local_tarball<Reporter: self::Reporter>(
     extract_tarball_buffer_with_permit(
         permit,
         BufferedArchive {
-            buffer,
+            buffer: buffer.into(),
             content_coding: ContentCoding::Identity,
             verification: verification.clone(),
             unpacked_size: package_unpacked_size,
@@ -270,7 +271,7 @@ pub(crate) async fn fetch_local_tarball_with_sha1<Reporter: self::Reporter>(
     extract_local_tarball_buffer_with_sha1(
         permit,
         BufferedArchive {
-            buffer,
+            buffer: buffer.into(),
             content_coding: ContentCoding::Identity,
             verification: verification.clone(),
             unpacked_size: package_unpacked_size,
@@ -332,13 +333,16 @@ impl TarballDownload<'_> {
             )
             .await;
         }
-        let buffered = buffer_body::<Reporter, _>(BufferBody {
-            stream: &mut stream,
-            progress: &mut progress,
-            expected_size,
-            package_url: self.package_url,
-            http_client: self.http_client,
-        })
+        let buffered = buffer_body::<Reporter, _>(
+            &BUFFER_BYTES,
+            BufferBody {
+                stream: &mut stream,
+                progress: &mut progress,
+                expected_size,
+                package_url: self.package_url,
+                http_client: self.http_client,
+            },
+        )
         .await
         .inspect_err(|error| {
             if error.is_fetch_timeout() {
@@ -395,7 +399,7 @@ impl TarballDownload<'_> {
     async fn stream_overflowed<Reporter, Body, Guard>(
         self,
         content_coding: ContentCoding,
-        buffer: Vec<u8>,
+        prefix: Vec<bytes::Bytes>,
         stream: Body,
         progress: BodyProgress<'_>,
         client: Guard,
@@ -408,15 +412,8 @@ impl TarballDownload<'_> {
             .acquire()
             .await
             .expect("streaming-extract semaphore shouldn't be closed this soon");
-        self.stream_body::<Reporter, _, _>(
-            content_coding,
-            vec![bytes::Bytes::from(buffer)],
-            stream,
-            progress,
-            client,
-            permit,
-        )
-        .await
+        self.stream_body::<Reporter, _, _>(content_coding, prefix, stream, progress, client, permit)
+            .await
     }
 
     pub(super) async fn stream_body<Reporter, Body, Guard>(

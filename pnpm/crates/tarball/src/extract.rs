@@ -1,6 +1,7 @@
 //! Tarball decompression and entry extraction into the CAS.
 
 pub(super) mod gzip;
+pub(super) mod streaming;
 
 pub(crate) use gzip::{
     GZIP_MAGIC,
@@ -616,8 +617,6 @@ use limits::{
     TAR_BLOCK,
     is_tar_block,
 };
-
-mod streaming;
 
 use streaming::{
     EntryMeta,

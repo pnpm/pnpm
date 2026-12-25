@@ -42,9 +42,34 @@ use std::{
 };
 use tokio::sync::SemaphorePermit;
 
+/// Keep the reservation with the bytes even if the async waiter is cancelled
+/// while the blocking extractor is running.
+pub(crate) struct ArchiveBuffer {
+    pub(super) bytes: Vec<u8>,
+    _reservation: Option<SemaphorePermit<'static>>,
+}
+
+impl ArchiveBuffer {
+    pub(super) fn downloaded(bytes: Vec<u8>, reservation: SemaphorePermit<'static>) -> Self {
+        Self { bytes, _reservation: Some(reservation) }
+    }
+}
+
+impl From<Vec<u8>> for ArchiveBuffer {
+    fn from(bytes: Vec<u8>) -> Self {
+        Self { bytes, _reservation: None }
+    }
+}
+
+impl AsRef<[u8]> for ArchiveBuffer {
+    fn as_ref(&self) -> &[u8] {
+        &self.bytes
+    }
+}
+
 /// A whole archive response held in memory, as it arrived.
 pub(crate) struct BufferedArchive {
-    pub(crate) buffer: Vec<u8>,
+    pub(crate) buffer: ArchiveBuffer,
     pub(crate) content_coding: ContentCoding,
     pub(crate) verification: ArchiveVerification,
     pub(crate) unpacked_size: Option<usize>,
@@ -108,7 +133,7 @@ pub(crate) async fn extract_local_tarball_buffer_with_sha1(
         BufferedExtraction::new(archive, package_url.to_owned(), store_dir, ignore_file_pattern);
     let result = spawn_extraction(post_download_permit, move || {
         let mut sha1 = IntegrityOpts::new().algorithm(Algorithm::Sha1);
-        sha1.input(&extraction.buffer);
+        sha1.input(&extraction.buffer.bytes);
         let sha1 = sha1.result();
         extraction
             .run()
@@ -124,7 +149,7 @@ pub(crate) async fn extract_local_tarball_buffer_with_sha1(
 
 /// The owned inputs of one buffered extraction, moved onto its blocking task.
 struct BufferedExtraction {
-    buffer: Vec<u8>,
+    buffer: ArchiveBuffer,
     content_coding: ContentCoding,
     verification: ArchiveVerification,
     unpacked_size: Option<usize>,
@@ -154,7 +179,7 @@ impl BufferedExtraction {
     }
 
     fn run(mut self) -> Result<ExtractedFiles, TarballError> {
-        let body = std::mem::take(&mut self.buffer);
+        let body = std::mem::take(&mut self.buffer.bytes);
         let resource = match decode_buffered_body(self.content_coding, body, self.unpacked_size) {
             Ok(resource) => resource,
             Err(encoded) => return self.extract_stream(self.content_coding, &encoded),
