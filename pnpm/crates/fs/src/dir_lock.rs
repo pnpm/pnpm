@@ -40,7 +40,7 @@
 //! An empty directory names no holder: it is either a claim about to be
 //! recorded or the remains of a release that could not remove the
 //! directory itself. [`DirLock::acquire_user_lock`] can tell the two apart,
-//! because every claimer of a per-user lock holds the file lock while it
+//! because a claimer of a per-user lock holds the file lock while it
 //! records itself. Elsewhere the directory's age decides.
 //!
 //! The lock is advisory in a second sense. [`DirLock::acquire`] gives
@@ -142,7 +142,9 @@ impl DirLock {
     ///
     /// Every pnpm release that takes the lock at `path` must keep the OS
     /// file lock too. A lock older than the file lock belongs to
-    /// [`Self::acquire`].
+    /// [`Self::acquire`]. A claimer that failed to open its held file can
+    /// still lose the directory before recording itself, so the guarded
+    /// work must tolerate running unserialized.
     pub fn acquire_user_lock(
         path: PathBuf,
         wait: Duration,
@@ -375,7 +377,7 @@ fn record_claim<Sys: FsCreateNew>(
         return Ok(ClaimRecord::Lost);
     }
     let owner = create_record::<Sys>(&path.join(OWNER_FILE), token)?;
-    if owner == ClaimRecord::Lost && held_id.is_some() {
+    if owner == ClaimRecord::Lost && held_id.is_some_and(|held_id| names_held_file(path, held_id)) {
         // Left in the winner's directory, the marker would have the next
         // waiter here take the winner for dead.
         let _ = fs::remove_file(&marker);
@@ -416,12 +418,14 @@ fn mint_token() -> String {
 /// records settles it: its holder would hold that lock if it were still
 /// running. Any other directory is judged by its age.
 fn is_abandoned(path: &Path, abandoned_after: Duration, held_id: Option<&str>) -> bool {
-    if let Some(held_id) = held_id
-        && fs::read_to_string(path.join(HELD_MARKER)).is_ok_and(|marker| marker == held_id)
-    {
-        return true;
-    }
-    is_older_than(path, abandoned_after)
+    held_id.is_some_and(|held_id| names_held_file(path, held_id))
+        || is_older_than(path, abandoned_after)
+}
+
+/// Whether the directory at `path` records `held_id` as its holder's held
+/// file.
+fn names_held_file(path: &Path, held_id: &str) -> bool {
+    fs::read_to_string(path.join(HELD_MARKER)).is_ok_and(|marker| marker == held_id)
 }
 
 fn is_older_than(path: &Path, age: Duration) -> bool {

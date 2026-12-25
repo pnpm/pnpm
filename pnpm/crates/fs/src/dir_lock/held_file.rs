@@ -1,9 +1,9 @@
 //! The file whose OS lock proves that a lock directory's holder is alive.
 
 use super::{
-    HELD_MARKER,
     RELEASE_RETRY_BUDGET,
     is_transient_release_error,
+    names_held_file,
 };
 use std::{
     fs::{
@@ -198,9 +198,7 @@ impl Drop for HeldFile {
         let Some(held) = self.locked.take() else {
             return;
         };
-        let dir_records_held = fs::read_to_string(self.lock_path.join(HELD_MARKER))
-            .is_ok_and(|marker| marker == held.id);
-        if !dir_records_held {
+        if !names_held_file(&self.lock_path, &held.id) {
             held.remove_and_unlock();
         }
     }

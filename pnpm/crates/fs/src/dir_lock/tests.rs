@@ -480,6 +480,34 @@ fn a_claim_does_not_overwrite_its_successors_record() {
     );
 }
 
+/// A successor on another host replaces the directory between this claim's
+/// marker and its owner record.
+#[test]
+fn a_lost_claim_keeps_its_successors_held_marker() {
+    struct ReplacedAfterMarker;
+    impl FsCreateNew for ReplacedAfterMarker {
+        fn create_new(path: &Path) -> io::Result<File> {
+            if path.ends_with(super::OWNER_FILE) {
+                fs::write(path.with_file_name(super::HELD_MARKER), "another-host")?;
+                fs::write(path, "1-2-3")?;
+            }
+            File::create_new(path)
+        }
+    }
+
+    let root = tempdir().expect("create tempdir");
+    let path = root.path().join("engine.lock");
+    fs::create_dir(&path).expect("create the lock directory");
+    let mut held = HeldFile::open(&path);
+    assert_eq!(held.lock(), Liveness::Proven);
+
+    let claimed = super::claim::<ReplacedAfterMarker>(&path, &mut held).expect("claim");
+
+    assert!(claimed.is_none());
+    let marker = fs::read_to_string(path.join(super::HELD_MARKER)).expect("read the marker");
+    assert_eq!(marker, "another-host");
+}
+
 #[test]
 fn transient_release_error_classifier_is_windows_specific() {
     for kind in [io::ErrorKind::PermissionDenied, io::ErrorKind::ResourceBusy] {
