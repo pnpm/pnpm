@@ -45,14 +45,14 @@ impl VaryingPeers {
         if cancel.poll_probe() {
             return Self::default();
         }
-        let mut flow = PeerFlow::of(graph, importers, cancel);
-        let targets = flow.targets_of_differing_importers();
+        let mut flow = PeerFlow::of(graph, importers);
+        let targets = flow.targets_of_differing_importers(cancel);
         if targets.is_empty() {
             return Self::default();
         }
         let mut by_target: HashMap<Arc<str>, BTreeMap<_, _>> = HashMap::default();
         for name in flow.declared_peer_names() {
-            if flow.is_cancelled() {
+            if cancel.poll_probe_amortized() {
                 return Self::default();
             }
             for &target in &targets {
@@ -103,7 +103,6 @@ impl VaryingPeers {
 pub(super) struct PeerFlow<'a> {
     pub(super) graph: PackageGraph<'a>,
     pub(super) importers: &'a [ImporterProviders],
-    cancel: &'a CancelState,
     pub(super) dependents: HashMap<&'a Arc<str>, Vec<&'a Arc<str>>>,
     /// The packages with a child that provides a declared peer, by the name of
     /// the peer.
@@ -115,11 +114,7 @@ pub(super) struct PeerFlow<'a> {
 }
 
 impl<'a> PeerFlow<'a> {
-    fn of(
-        graph: PackageGraph<'a>,
-        importers: &'a [ImporterProviders],
-        cancel: &'a CancelState,
-    ) -> Self {
+    fn of(graph: PackageGraph<'a>, importers: &'a [ImporterProviders]) -> Self {
         let declaring = graph.declaring_packages();
         let mut dependents: HashMap<_, Vec<_>> = HashMap::default();
         let mut providing: HashMap<_, HashSet<_>> = HashMap::default();
@@ -140,7 +135,6 @@ impl<'a> PeerFlow<'a> {
         PeerFlow {
             graph,
             importers,
-            cancel,
             dependents,
             providing,
             declaring,
@@ -148,11 +142,6 @@ impl<'a> PeerFlow<'a> {
             arrivals_by_peer_name: HashMap::default(),
             varying_by_provider: HashMap::default(),
         }
-    }
-
-    /// Whether to stop. What the flow found up to then is not complete.
-    pub(super) fn is_cancelled(&self) -> bool {
-        self.cancel.poll_probe_amortized()
     }
 
     fn declared_peer_names(&self) -> Vec<String> {
