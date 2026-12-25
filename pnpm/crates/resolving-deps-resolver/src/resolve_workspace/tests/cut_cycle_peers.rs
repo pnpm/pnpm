@@ -21,6 +21,7 @@ use crate::{
         resolve_workspace,
     },
 };
+use pnpm_deps_path::DepPath;
 use pnpm_package_manifest::DependencyGroup;
 use pnpm_resolving_resolver_base::ResolveResult;
 use pretty_assertions::assert_eq;
@@ -367,4 +368,302 @@ async fn reports_a_bad_peer_version_below_a_cut_target_with_its_own_cut_edge() {
     .await;
     let issues = &result.peers.peer_dependency_issues_by_importer["."];
     assert_eq!(issues.bad["react"][0].found_version, "17.0.2");
+}
+
+fn inner_with_any_react_peer() -> serde_json::Value {
+    serde_json::json!({
+        "name": "inner",
+        "version": "1.0.0",
+        "dependencies": { "outer": "^1.0.0" },
+        "peerDependencies": { "react": "*" },
+    })
+}
+
+/// The React version `inner` binds when `importer` reaches it through the cut
+/// edge of `outer`.
+fn react_behind_the_cut_edge(result: &ResolveWorkspaceResult, importer: &str) -> String {
+    let outer = &result.peers.direct_dependencies_by_importer[importer]["outer"];
+    let inner = &result.peers.graph[outer].edges.children["inner"];
+    result.peers.graph[inner].edges.children["react"].to_string()
+}
+
+/// Two projects with different versions of the peer each reach their own
+/// version through the cycle.
+#[tokio::test]
+async fn keeps_an_instance_of_the_cycle_for_every_provided_version() {
+    let result = resolve(
+        cycle_table(&serde_json::json!({ "inner": "^1.0.0" }), inner_with_any_react_peer()),
+        &[
+            ("a", serde_json::json!({ "outer": "^1.0.0", "react": "17.0.2" })),
+            ("b", serde_json::json!({ "outer": "^1.0.0", "react": "18.0.0" })),
+        ],
+        AutoInstallPeers::Off,
+    )
+    .await;
+    assert_eq!(react_behind_the_cut_edge(&result, "a"), "react@17.0.2");
+    assert_eq!(react_behind_the_cut_edge(&result, "b"), "react@18.0.0");
+    assert_eq!(
+        instances(&result, "outer"),
+        ["outer@1.0.0(react@17.0.2)", "outer@1.0.0(react@18.0.0)"],
+    );
+}
+
+/// A project without the peer does not get the version of another project, and
+/// only that project is told that the peer is missing.
+#[tokio::test]
+async fn does_not_lend_a_provided_version_to_a_project_without_the_peer() {
+    for (with_react, without_react) in [("a", "b"), ("b", "a")] {
+        let result = resolve(
+            cycle_table(&serde_json::json!({ "inner": "^1.0.0" }), inner_with_any_react_peer()),
+            &[
+                (with_react, serde_json::json!({ "outer": "^1.0.0", "react": "17.0.2" })),
+                (without_react, serde_json::json!({ "outer": "^1.0.0" })),
+            ],
+            AutoInstallPeers::Off,
+        )
+        .await;
+        assert_eq!(react_behind_the_cut_edge(&result, with_react), "react@17.0.2");
+        let outer = &result.peers.direct_dependencies_by_importer[without_react]["outer"];
+        let inner = &result.peers.graph[outer].edges.children["inner"];
+        assert_eq!(inner.as_str(), "inner@1.0.0");
+        let issues = &result.peers.peer_dependency_issues_by_importer;
+        assert!(!issues.contains_key(with_react), "{issues:?}");
+        assert_eq!(parent_chains(&issues[without_react]), [["outer", "inner"]]);
+    }
+}
+
+/// The projects that provide the same version share its instances.
+#[tokio::test]
+async fn shares_an_instance_of_the_cycle_between_equal_providers() {
+    let project = |entry: &str, react: &str| serde_json::json!({ entry: "^1.0.0", "react": react });
+    let result = resolve(
+        cycle_table(&serde_json::json!({ "inner": "^1.0.0" }), inner_with_any_react_peer()),
+        &[
+            ("a", project("outer", "17.0.2")),
+            ("b", project("inner", "18.0.0")),
+            ("c", project("wrapper", "17.0.2")),
+            ("d", project("outer", "18.0.0")),
+        ],
+        AutoInstallPeers::Off,
+    )
+    .await;
+    for name in ["outer", "inner"] {
+        assert_eq!(
+            instances(&result, name),
+            [format!("{name}@1.0.0(react@17.0.2)"), format!("{name}@1.0.0(react@18.0.0)")],
+        );
+    }
+    assert_eq!(instances(&result, "wrapper"), ["wrapper@1.0.0(react@17.0.2)"]);
+    assert_eq!(react_behind_the_cut_edge(&result, "a"), "react@17.0.2");
+    assert_eq!(react_behind_the_cut_edge(&result, "d"), "react@18.0.0");
+}
+
+/// `renderer` is the same package in both projects, but its own peer differs.
+#[tokio::test]
+async fn keeps_an_instance_of_the_cycle_for_every_peer_of_its_provider() {
+    let mut inner = inner_with_any_react_peer();
+    inner["peerDependencies"] = serde_json::json!({ "renderer": "*" });
+    let mut table = cycle_table(&serde_json::json!({ "inner": "^1.0.0" }), inner);
+    table.extend([caret_entry(
+        "renderer",
+        serde_json::json!({
+            "name": "renderer",
+            "version": "1.0.0",
+            "peerDependencies": { "react": "*" },
+        }),
+    )]);
+    let project = |react: &str| serde_json::json!({ "outer": "^1.0.0", "renderer": "^1.0.0", "react": react });
+    let result = resolve(
+        table,
+        &[("a", project("17.0.2")), ("b", project("18.0.0"))],
+        AutoInstallPeers::Off,
+    )
+    .await;
+    for (importer, react) in [("a", "react@17.0.2"), ("b", "react@18.0.0")] {
+        let outer = &result.peers.direct_dependencies_by_importer[importer]["outer"];
+        let inner = &result.peers.graph[outer].edges.children["inner"];
+        let renderer = &result.peers.graph[inner].edges.children["renderer"];
+        assert_eq!(result.peers.graph[renderer].edges.children["react"].as_str(), react);
+    }
+}
+
+fn vue(version: &str) -> ((String, String), ResolveResult) {
+    let manifest = serde_json::json!({ "name": "vue", "version": version });
+    (("vue".to_string(), version.to_string()), fake_result("vue", version, None, manifest))
+}
+
+fn tool_with_its_own_react() -> ((String, String), ResolveResult) {
+    caret_entry(
+        "tool",
+        serde_json::json!({
+            "name": "tool",
+            "version": "1.0.0",
+            "dependencies": { "outer": "^1.0.0", "react": "17.0.2" },
+        }),
+    )
+}
+
+/// `tool` gives the cycle its own React, whatever the projects provide.
+#[tokio::test]
+async fn binds_the_peer_of_a_package_above_the_cycle() {
+    for (with_outer, without_outer) in [("b", "a"), ("a", "b")] {
+        let mut table =
+            cycle_table(&serde_json::json!({ "inner": "^1.0.0" }), inner_with_any_react_peer());
+        table.extend([tool_with_its_own_react()]);
+        let both = serde_json::json!({ "outer": "^1.0.0", "tool": "^1.0.0", "react": "18.0.0" });
+        let result = resolve(
+            table,
+            &[(with_outer, both), (without_outer, serde_json::json!({ "tool": "^1.0.0" }))],
+            AutoInstallPeers::Off,
+        )
+        .await;
+        assert_eq!(react_behind_the_cut_edge(&result, with_outer), "react@18.0.0");
+        for importer in [with_outer, without_outer] {
+            let tool = &result.peers.direct_dependencies_by_importer[importer]["tool"];
+            let outer = &result.peers.graph[tool].edges.children["outer"];
+            let inner = &result.peers.graph[outer].edges.children["inner"];
+            assert_eq!(
+                result.peers.graph[inner].edges.children["react"].as_str(),
+                "react@17.0.2",
+                "importer {importer}",
+            );
+        }
+    }
+}
+
+/// `outer` gives `inner` its own React, whatever the projects provide.
+#[tokio::test]
+async fn binds_a_peer_provided_next_to_the_cut_edge_in_every_project() {
+    for (with_inner, without_inner) in [("b", "a"), ("a", "b")] {
+        let result = resolve(
+            cycle_table(
+                &serde_json::json!({ "inner": "^1.0.0", "react": "^18.0.0" }),
+                inner_with_any_react_peer(),
+            ),
+            &[
+                (
+                    with_inner,
+                    serde_json::json!({ "inner": "^1.0.0", "outer": "^1.0.0", "react": "17.0.2" }),
+                ),
+                (without_inner, serde_json::json!({ "outer": "^1.0.0" })),
+            ],
+            AutoInstallPeers::Off,
+        )
+        .await;
+        for importer in [with_inner, without_inner] {
+            assert_eq!(
+                react_behind_the_cut_edge(&result, importer),
+                "react@18.0.0",
+                "importer {importer}",
+            );
+        }
+    }
+}
+
+/// `tool` provides `react` in both projects, and none of them has `vue`.
+#[tokio::test]
+async fn reports_a_missing_peer_when_only_an_unused_provider_differs() {
+    let mut inner = inner_with_any_react_peer();
+    inner["peerDependencies"] = serde_json::json!({ "react": "*", "vue": "*" });
+    let mut table = cycle_table(&serde_json::json!({ "inner": "^1.0.0" }), inner);
+    table.extend([tool_with_its_own_react()]);
+    let result = resolve(
+        table,
+        &[
+            ("a", serde_json::json!({ "tool": "^1.0.0" })),
+            ("b", serde_json::json!({ "tool": "^1.0.0", "react": "18.0.0" })),
+        ],
+        AutoInstallPeers::Off,
+    )
+    .await;
+    for importer in ["a", "b"] {
+        let issues = &result.peers.peer_dependency_issues_by_importer[importer];
+        assert_eq!(parent_chains(issues), [["tool", "outer", "inner"]], "importer {importer}");
+        assert!(issues.missing.contains_key("vue"), "importer {importer}");
+    }
+}
+
+/// Both projects have the React that `leaf` rejects, and only `vue` differs.
+#[tokio::test]
+async fn reports_a_bad_peer_version_when_another_peer_differs() {
+    let mut inner = inner_with_any_react_peer();
+    inner["dependencies"] = serde_json::json!({ "outer": "^1.0.0", "leaf": "^1.0.0" });
+    inner["peerDependencies"] = serde_json::json!({ "vue": "*" });
+    let mut table = cycle_table(&serde_json::json!({ "inner": "^1.0.0" }), inner);
+    table.extend([
+        vue("2.0.0"),
+        vue("3.0.0"),
+        caret_entry(
+            "leaf",
+            serde_json::json!({
+                "name": "leaf",
+                "version": "1.0.0",
+                "peerDependencies": { "react": "^18.0.0" },
+            }),
+        ),
+    ]);
+    let project =
+        |vue: &str| serde_json::json!({ "outer": "^1.0.0", "react": "17.0.2", "vue": vue });
+    let result =
+        resolve(table, &[("a", project("2.0.0")), ("b", project("3.0.0"))], AutoInstallPeers::Off)
+            .await;
+    for importer in ["a", "b"] {
+        let issues = &result.peers.peer_dependency_issues_by_importer[importer];
+        assert_eq!(parent_chains(issues), [["outer", "inner", "leaf"]], "importer {importer}");
+        assert!(issues.bad.contains_key("react"), "importer {importer}");
+    }
+}
+
+/// `tool` provides the peer of the cycle, so the React of the projects does
+/// not show in the instances of the cycle.
+#[tokio::test]
+async fn ignores_a_provider_the_cycle_does_not_see() {
+    for react in ["18.0.0", "17.0.2"] {
+        let mut table =
+            cycle_table(&serde_json::json!({ "inner": "^1.0.0" }), inner_with_any_react_peer());
+        table.extend([tool_with_its_own_react()]);
+        let result = resolve(
+            table,
+            &[
+                ("a", serde_json::json!({ "tool": "^1.0.0", "react": "18.0.0" })),
+                ("b", serde_json::json!({ "tool": "^1.0.0", "react": react })),
+            ],
+            AutoInstallPeers::Off,
+        )
+        .await;
+        assert_eq!(instances(&result, "outer"), ["outer@1.0.0"]);
+        assert_eq!(instances(&result, "inner"), ["inner@1.0.0(react@17.0.2)"]);
+    }
+}
+
+/// No project provides React. `tool` gives its own to the cycle, and `wrapper`
+/// has none to give.
+#[tokio::test]
+async fn does_not_lend_the_peer_of_a_package_above_the_cycle() {
+    for (with_tool, with_wrapper) in [("a", "b"), ("b", "a")] {
+        let mut table =
+            cycle_table(&serde_json::json!({ "inner": "^1.0.0" }), inner_with_any_react_peer());
+        table.extend([tool_with_its_own_react()]);
+        let result = resolve(
+            table,
+            &[
+                (with_tool, serde_json::json!({ "tool": "^1.0.0" })),
+                (with_wrapper, serde_json::json!({ "wrapper": "^1.0.0" })),
+            ],
+            AutoInstallPeers::Off,
+        )
+        .await;
+        for (importer, entry, react) in
+            [(with_tool, "tool", Some("react@17.0.2")), (with_wrapper, "wrapper", None)]
+        {
+            let entry = &result.peers.direct_dependencies_by_importer[importer][entry];
+            let outer = &result.peers.graph[entry].edges.children["outer"];
+            let inner = &result.peers.graph[outer].edges.children["inner"];
+            let bound = result.peers.graph[inner].edges.children.get("react");
+            assert_eq!(bound.map(DepPath::as_str), react, "importer {importer}");
+        }
+        let issues = &result.peers.peer_dependency_issues_by_importer;
+        assert!(!issues.contains_key(with_tool), "{issues:?}");
+        assert_eq!(parent_chains(&issues[with_wrapper]), [["wrapper", "outer", "inner"]]);
+    }
 }

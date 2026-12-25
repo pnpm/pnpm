@@ -77,6 +77,8 @@ pub(super) struct WalkedNode<'a> {
     pub(super) dep_path: &'a DepPath,
     /// This node's realized `alias → NodeId` children.
     pub(super) children: &'a BTreeMap<String, NodeId>,
+    /// The occurrences the cut edges of this node lead to.
+    pub(super) cut_children: &'a BTreeMap<String, NodeId>,
     /// The depPaths those same children resolved to.
     pub(super) child_dep_paths: BTreeMap<String, DepPath>,
     pub(super) ancestry: WalkedNodeAncestry<'a>,
@@ -153,7 +155,7 @@ impl Walker<'_> {
         );
         let transitive_peer_dependencies =
             transitive_peer_names(node.pkg, node.peers.resolved, node.peers.missing);
-        self.extend_record_edges(&mut record_edges, &node);
+        Self::extend_record_edges(&mut record_edges, &node);
         let optional_child_aliases = self.optional_child_aliases(&node.pkg.id, &record_edges);
         let record_order = self.output.next_record_order;
         self.output.next_record_order += 1;
@@ -220,13 +222,9 @@ impl Walker<'_> {
     /// suffix. A peer a descendant resolved (e.g. `debug`'s optional
     /// `supports-color`) is symlinked at the descendant that declares
     /// it, so it must not appear in this node's dependencies.
-    fn extend_record_edges(&mut self, edges: &mut BTreeMap<String, NodeId>, node: &WalkedNode<'_>) {
-        let remapped_backedges =
-            self.remapped_backedge_children(&node.pkg.id, node.children, node.ancestry.depth + 1);
+    fn extend_record_edges(edges: &mut BTreeMap<String, NodeId>, node: &WalkedNode<'_>) {
         edges.extend(node.children.clone());
-        for (alias, node_id) in remapped_backedges {
-            edges.insert(alias, node_id);
-        }
+        edges.extend(node.cut_children.clone());
         for (peer_alias, peer_node_id) in node.peers.own_resolved {
             edges.insert(peer_alias.clone(), peer_node_id.clone());
         }
@@ -266,38 +264,6 @@ impl Walker<'_> {
             );
         }
         graph_children
-    }
-
-    /// A back-edge child whose occurrence node the walk skipped would render
-    /// as its bare package id, a snapshot no variant of the target has.
-    /// These remap it to the target's shared canonical occurrence, which the
-    /// drivers walk at importer context.
-    fn remapped_backedge_children(
-        &mut self,
-        pkg_id: &Arc<str>,
-        children: &BTreeMap<String, NodeId>,
-        child_depth: i32,
-    ) -> Vec<(String, NodeId)> {
-        let canonical_scc = self.canonical_scc();
-        let mut remapped = Vec::new();
-        for (alias, child_node_id) in children {
-            if self.caches.node_dep_paths.contains_key(child_node_id) {
-                continue;
-            }
-            let Some(child_pkg_id) = self.tree.dependencies_tree
-                .get(child_node_id)
-                .map(|child| Arc::clone(&child.resolved_package_id))
-            else {
-                continue;
-            };
-            if Self::cuts_cycle_edge(&canonical_scc, pkg_id, &child_pkg_id) {
-                remapped.push((
-                    alias.clone(),
-                    self.canonical_backedge_node(&child_pkg_id, child_depth),
-                ));
-            }
-        }
-        remapped
     }
 
     /// Fill in `graph_children` edges that were skipped during the main
