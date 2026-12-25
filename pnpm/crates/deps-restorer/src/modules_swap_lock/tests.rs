@@ -2,9 +2,16 @@ use super::{
     ModulesSwapLock,
     lock_path,
 };
-use pnpm_reporter::SilentReporter;
+use pnpm_reporter::{
+    GlobalLog,
+    LogEvent,
+    LogLevel,
+    Reporter,
+    SilentReporter,
+};
 use std::{
     fs,
+    path::Path,
     sync::Mutex,
     time::Duration,
 };
@@ -57,27 +64,41 @@ fn an_install_that_could_not_take_the_lock_does_not_try_again() {
 #[test]
 fn waiting_for_another_holder_is_reported() {
     static WARNINGS: Mutex<Vec<String>> = Mutex::new(Vec::new());
-    fn record(message: &str) {
-        WARNINGS
-            .lock()
-            .unwrap()
-            .push(message.to_string());
+    struct RecordingReporter;
+    impl Reporter for RecordingReporter {
+        fn emit(event: &LogEvent) {
+            if let LogEvent::Global(GlobalLog { level: LogLevel::Warn, message }) = event {
+                WARNINGS
+                    .lock()
+                    .unwrap()
+                    .push(message.clone());
+            }
+        }
     }
 
     let temp_dir = tempfile::tempdir().unwrap();
     let modules_dir = temp_dir.path().join("node_modules");
-    let holder = super::acquire(&modules_dir, record, Duration::ZERO).expect("a free lock");
-    assert_eq!(*WARNINGS.lock().unwrap(), Vec::<String>::new());
+    let holder = ModulesSwapLock::new::<SilentReporter>(modules_dir.clone());
+    assert!(holder.hold());
 
-    assert!(super::acquire(&modules_dir, record, Duration::ZERO).is_none());
+    let warn = ModulesSwapLock::new::<RecordingReporter>(modules_dir.clone()).warn;
+    assert!(super::acquire(&modules_dir, warn, Duration::ZERO).is_none());
 
-    let warnings = WARNINGS.lock().unwrap().clone();
-    dbg!(&warnings);
-    assert_eq!(warnings.len(), 2);
-    assert!(warnings[0].starts_with("Waiting for another pnpm process"));
-    assert!(warnings[1].starts_with("Timed out waiting"));
-    let location = modules_dir.to_str().unwrap();
-    assert!(warnings[0].contains(location));
-    assert!(warnings[1].contains(location));
-    drop(holder);
+    let location = modules_dir.display();
+    assert_eq!(
+        *WARNINGS.lock().unwrap(),
+        [
+            format!("Waiting for another pnpm process to finish replacing packages in {location}"),
+            format!(
+                "Timed out waiting for another pnpm process to finish replacing packages in {location}. Continuing without waiting.",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_warning_drops_control_characters_from_the_path() {
+    let displayed = super::displayed(Path::new("project/\u{1b}[2Jnode_modules"));
+
+    assert!(!displayed.contains('\u{1b}'), "{displayed:?}");
 }

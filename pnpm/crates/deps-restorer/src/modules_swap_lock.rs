@@ -105,7 +105,7 @@ fn acquire(modules_dir: &Path, warn: fn(&str), wait: Duration) -> Option<pnpm_fs
         Ok(None) => {
             warn(&format!(
                 "Timed out waiting for another pnpm process to finish replacing packages in {}. Continuing without waiting.",
-                modules_dir.display(),
+                displayed(modules_dir),
             ));
             None
         }
@@ -133,9 +133,15 @@ fn wait_for_lock(
     }
     warn(&format!(
         "Waiting for another pnpm process to finish replacing packages in {}",
-        modules_dir.display(),
+        displayed(modules_dir),
     ));
     pnpm_fs::DirLock::acquire(lock_path, wait.saturating_sub(quiet_wait), ABANDONED_AFTER)
+}
+
+/// `modules_dir` as a warning shows it. A project chooses the path, so it
+/// may hold terminal control characters.
+fn displayed(modules_dir: &Path) -> String {
+    pnpm_text_sanitize::sanitize_inline(&modules_dir.display().to_string()).into_owned()
 }
 
 /// The lock file standing for `modules_dir` in the per-user lock

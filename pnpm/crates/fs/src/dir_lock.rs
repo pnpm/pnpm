@@ -54,17 +54,18 @@ use crate::{
     FsRemoveDirAll,
     Host,
 };
+use held_file::{
+    HeldFile,
+    Liveness,
+    LockedHeldFile,
+};
 use std::{
     fs::{
         self,
         File,
-        TryLockError,
     },
     io::{
         self,
-        Read as _,
-        Seek as _,
-        SeekFrom,
         Write as _,
     },
     path::{
@@ -103,11 +104,6 @@ const OWNER_FILE: &str = "owner";
 /// Names the file inside the lock directory that records which held
 /// file its holder keeps the OS lock on.
 const HELD_MARKER: &str = "held";
-
-/// The per-user lock directory the held files live in.
-const HELD_FILES_DIR: &str = "pnpm-dir-locks";
-
-const HELD_FILE_EXTENSION: &str = "held";
 
 /// A held lock. Released on drop.
 #[derive(Debug)]
@@ -159,7 +155,11 @@ impl DirLock {
         };
         loop {
             match acquisition.poll()? {
-                CreateAttempt::Claimed => return acquisition.claim().map(Some),
+                CreateAttempt::Claimed => {
+                    if let Some(lock) = claim(&acquisition.path, &mut acquisition.held)? {
+                        return Ok(Some(lock));
+                    }
+                }
                 CreateAttempt::Retry => continue,
                 CreateAttempt::Held => {}
             }
@@ -242,227 +242,6 @@ impl Acquisition {
             }
         }
     }
-
-    fn claim(self) -> io::Result<DirLock> {
-        claim(self.path, self.held)
-    }
-}
-
-/// What the OS lock on the held file says about the lock directory.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Liveness {
-    /// This process holds the file lock: no process that proves its
-    /// liveness through it holds the directory.
-    Proven,
-    /// Another process holds the file lock, and with it the directory
-    /// or the right to claim it.
-    Busy,
-    /// The file lock cannot be taken here, so the directory is the whole
-    /// lock, as for an older pnpm.
-    Unavailable,
-}
-
-/// The held file standing for the lock directory, locked on the first
-/// poll that finds it free.
-///
-/// On Windows the file handle is dropped before returning
-/// [`Liveness::Busy`], so a waiting process never keeps an unlocked
-/// handle open across [`POLL_INTERVAL`] and holds a released held file
-/// in the delete-pending state. On Unix an open descriptor does not
-/// keep an unlinked path alive, so a waiting process reuses its open
-/// handle across polls until the inode is unlinked or locked.
-struct HeldFile {
-    lock_path: PathBuf,
-    held_path: Option<PathBuf>,
-    #[cfg(not(windows))]
-    waiting: Option<File>,
-    locked: Option<LockedHeldFile>,
-    open_retry_started: Option<Instant>,
-}
-
-#[derive(Debug)]
-struct LockedHeldFile {
-    file: File,
-    path: PathBuf,
-    id: String,
-}
-
-impl LockedHeldFile {
-    /// Unlink the held file while still holding its OS lock, then drop
-    /// the handle so the lock releases only after the path is gone.
-    fn remove_and_unlock(self) {
-        let _ = fs::remove_file(&self.path);
-        drop(self.file);
-    }
-}
-
-impl HeldFile {
-    fn open(lock_path: &Path) -> Self {
-        Self {
-            lock_path: lock_path.to_path_buf(),
-            held_path: held_path(lock_path).ok(),
-            #[cfg(not(windows))]
-            waiting: None,
-            locked: None,
-            open_retry_started: None,
-        }
-    }
-
-    fn lock(&mut self) -> Liveness {
-        if self.locked.is_some() {
-            return Liveness::Proven;
-        }
-        let Some(held_path) = self.held_path.clone() else {
-            return Liveness::Unavailable;
-        };
-        for _ in 0..4 {
-            match self.try_lock_once(&held_path) {
-                Ok(Some(locked)) => {
-                    self.locked = Some(locked);
-                    return Liveness::Proven;
-                }
-                Ok(None) => {}
-                Err(liveness) => return liveness,
-            }
-        }
-        Liveness::Busy
-    }
-
-    /// Open and lock `path` once, returning `Ok(None)` when the previous
-    /// holder unlinked the inode between our open and our lock.
-    fn try_lock_once(&mut self, path: &Path) -> Result<Option<LockedHeldFile>, Liveness> {
-        #[cfg(not(windows))]
-        let file = if let Some(file) = self.waiting.take() {
-            file
-        } else {
-            let Some(file) = self.open_file(path)? else {
-                return Ok(None);
-            };
-            file
-        };
-        #[cfg(windows)]
-        let Some(file) = self.open_file(path)? else {
-            return Ok(None);
-        };
-
-        match crate::try_lock_file(&file, crate::LockMode::Exclusive) {
-            Ok(()) => {}
-            Err(TryLockError::WouldBlock) => {
-                if !crate::copy_file_exclusive::path_still_names(&file, path) {
-                    return Ok(None);
-                }
-                #[cfg(not(windows))]
-                {
-                    self.waiting = Some(file);
-                }
-                return Err(Liveness::Busy);
-            }
-            Err(TryLockError::Error(_)) => {
-                self.held_path = None;
-                return Err(Liveness::Unavailable);
-            }
-        }
-        if !crate::copy_file_exclusive::path_still_names(&file, path) {
-            return Ok(None);
-        }
-        let id = held_file_id(&file)
-            .map_err(|_| {
-                self.held_path = None;
-                Liveness::Unavailable
-            })?;
-        Ok(Some(LockedHeldFile { file, path: path.to_path_buf(), id }))
-    }
-
-    fn open_file(&mut self, path: &Path) -> Result<Option<File>, Liveness> {
-        match crate::open_secure_lock_file(path) {
-            Ok(file) => {
-                self.open_retry_started = None;
-                Ok(Some(file))
-            }
-            // On Unix, a held file unlinked by the releasing holder between
-            // `open` and `fstat` has `nlink == 0` and fails validation with
-            // `NotFound`; retry opening within the release retry budget.
-            Err(error) if error.kind() == io::ErrorKind::NotFound && self.within_retry_budget() => {
-                Ok(None)
-            }
-            Err(error) => Err(self.classify_open_error(&error)),
-        }
-    }
-
-    fn classify_open_error(&mut self, error: &io::Error) -> Liveness {
-        if is_transient_release_error(error) && self.within_retry_budget() {
-            return Liveness::Busy;
-        }
-        self.held_path = None;
-        Liveness::Unavailable
-    }
-
-    fn within_retry_budget(&mut self) -> bool {
-        self.open_retry_started.get_or_insert_with(Instant::now).elapsed() < RELEASE_RETRY_BUDGET
-    }
-
-    /// The identity of the held file this process holds the lock on.
-    fn id(&self) -> Option<&str> {
-        self.locked.as_ref().map(|held| held.id.as_str())
-    }
-
-    fn take_locked(&mut self) -> Option<LockedHeldFile> {
-        self.locked.take()
-    }
-}
-
-impl Drop for HeldFile {
-    fn drop(&mut self) {
-        let Some(held) = self.locked.take() else {
-            return;
-        };
-        let dir_records_held = fs::read_to_string(self.lock_path.join(HELD_MARKER))
-            .is_ok_and(|marker| marker == held.id);
-        if !dir_records_held {
-            held.remove_and_unlock();
-        }
-    }
-}
-
-/// The held file standing for `lock_path`.
-///
-/// The path is resolved first, so every alias of the lock directory
-/// shares one held file.
-fn held_path(lock_path: &Path) -> io::Result<PathBuf> {
-    let resolved = crate::realpath_missing(&crate::lexical_normalize(lock_path))?;
-    crate::secure_user_lock_file_path(HELD_FILES_DIR, &resolved, HELD_FILE_EXTENSION)
-}
-
-/// The identity recorded in a held file, written the first time the
-/// file is locked.
-#[expect(
-    clippy::verbose_file_reads,
-    reason = "the locking handle is the only one Windows lets at a locked file"
-)]
-fn held_file_id(mut file: &File) -> io::Result<String> {
-    let mut id = String::new();
-    file.seek(SeekFrom::Start(0))?;
-    file.read_to_string(&mut id)?;
-    if id.is_empty() {
-        id = mint_held_file_id()?;
-        file.write_all(id.as_bytes())?;
-    }
-    Ok(id)
-}
-
-/// An identity no held file on any host shares. It decides whether a
-/// waiter's file lock speaks for a directory's holder, so it comes from
-/// the operating system's randomness rather than from the clock and
-/// the pid, which two hosts can agree on.
-fn mint_held_file_id() -> io::Result<String> {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut bytes = [0_u8; 16];
-    getrandom::fill(&mut bytes).map_err(io::Error::other)?;
-    Ok(bytes
-        .iter()
-        .flat_map(|byte| [HEX[usize::from(byte >> 4)], HEX[usize::from(byte & 0xf)]])
-        .map(char::from)
-        .collect())
 }
 
 /// What one attempt at creating the lock directory settled.
@@ -540,7 +319,7 @@ impl Drop for DirLock {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return,
             _ => {}
         }
-        if release_lock_dir::<Host>(&self.path).is_ok()
+        if release_lock_dir::<Host>(&self.path, &self.token).is_ok()
             && let Some(held) = self.held.take()
         {
             // Unlinked under the OS lock and unlocked only now, so no
@@ -552,24 +331,63 @@ impl Drop for DirLock {
 }
 
 /// Record this process as the owner of a lock directory it just created.
-/// A lock that cannot be recorded is given back, since [`Drop`] would
-/// have no way to tell at release time whether it is still ours.
-fn claim(path: PathBuf, mut held: HeldFile) -> io::Result<DirLock> {
+/// Returns `None` when a waiter took the directory over before the claim
+/// was recorded. A lock that cannot be recorded is given back, since
+/// [`Drop`] would have no way to tell at release time whether it is still
+/// ours.
+fn claim(path: &Path, held: &mut HeldFile) -> io::Result<Option<DirLock>> {
     let token = mint_token();
-    if let Err(error) = record_claim(&path, &token, held.id()) {
-        let _ = release_lock_dir::<Host>(&path);
-        return Err(error);
+    match record_claim(path, &token, held.id()) {
+        Ok(ClaimRecord::Written) => {
+            Ok(Some(DirLock { path: path.to_path_buf(), token, held: held.take_locked() }))
+        }
+        Ok(ClaimRecord::Lost) => Ok(None),
+        Err(error) => {
+            let _ = release_lock_dir::<Host>(path, &token);
+            Err(error)
+        }
     }
-    Ok(DirLock { path, token, held: held.take_locked() })
+}
+
+/// What became of a claim's records.
+#[derive(Debug, PartialEq, Eq)]
+enum ClaimRecord {
+    Written,
+    /// The directory is gone, or another claimer recorded itself in the
+    /// one that replaced it.
+    Lost,
 }
 
 /// The marker goes in before the record, so a claimer that dies between
 /// the two is taken over at once rather than judged by age.
-fn record_claim(path: &Path, token: &str, held_id: Option<&str>) -> io::Result<()> {
-    if let Some(held_id) = held_id {
-        fs::write(path.join(HELD_MARKER), held_id)?;
+fn record_claim(path: &Path, token: &str, held_id: Option<&str>) -> io::Result<ClaimRecord> {
+    let marker = path.join(HELD_MARKER);
+    if let Some(held_id) = held_id
+        && create_record(&marker, held_id)? == ClaimRecord::Lost
+    {
+        return Ok(ClaimRecord::Lost);
     }
-    fs::write(path.join(OWNER_FILE), token)
+    let owner = create_record(&path.join(OWNER_FILE), token)?;
+    if owner == ClaimRecord::Lost && held_id.is_some() {
+        // Left in the winner's directory, the marker would have the next
+        // waiter here take the winner for dead.
+        let _ = fs::remove_file(&marker);
+    }
+    Ok(owner)
+}
+
+/// Create a record that must not exist yet, so that of two claimers of
+/// one path only the first to record itself gets the lock.
+fn create_record(path: &Path, contents: &str) -> io::Result<ClaimRecord> {
+    match File::create_new(path).and_then(|mut file| file.write_all(contents.as_bytes())) {
+        Ok(()) => Ok(ClaimRecord::Written),
+        Err(error)
+            if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::AlreadyExists) =>
+        {
+            Ok(ClaimRecord::Lost)
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// A value no concurrent acquisition shares. The clock supplies
@@ -622,12 +440,26 @@ fn empty_dir_modified(path: &Path) -> Option<SystemTime> {
 /// Remove this process's own lock directory, waiting out a handle that
 /// another program briefly holds on it. Nobody else retries the removal
 /// once the lock is released.
-fn release_lock_dir<Sys: FsRemoveDirAll>(path: &Path) -> io::Result<()> {
+///
+/// An attempt that fails may have removed the owner record, after which
+/// the directory at `path` can be a successor's. Only an empty one is
+/// removed from then on.
+fn release_lock_dir<Sys: FsRemoveDirAll>(path: &Path, token: &str) -> io::Result<()> {
+    let mut is_retry = false;
     crate::retry::retry_fs_operation_for(
-        || remove_lock_dir::<Sys>(path),
+        || {
+            if std::mem::replace(&mut is_retry, true) && !is_owned_by(path, token) {
+                return remove_empty_dir(path);
+            }
+            remove_lock_dir::<Sys>(path)
+        },
         crate::is_transient_file_lock_error,
         RELEASE_RETRY_BUDGET,
     )
+}
+
+fn is_owned_by(path: &Path, token: &str) -> bool {
+    fs::read_to_string(path.join(OWNER_FILE)).is_ok_and(|owner| owner == token)
 }
 
 /// Remove a lock directory once. A directory that is already gone counts
@@ -653,6 +485,8 @@ fn remove_empty_dir(path: &Path) -> io::Result<()> {
         _ => Ok(()),
     }
 }
+
+mod held_file;
 
 #[cfg(test)]
 mod tests;
