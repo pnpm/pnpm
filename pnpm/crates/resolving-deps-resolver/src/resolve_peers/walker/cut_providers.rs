@@ -10,6 +10,7 @@ use super::{
     walk_context::NodeEntry,
 };
 use crate::{
+    PeerWalkAbort,
     node_id::NodeId,
     resolve_peers::context::{
         ParentPkgInfo,
@@ -155,11 +156,12 @@ impl Walker<'_> {
         let table: Arc<CycleTable> = self.cycle_table();
         let graph = PackageGraph { tree: self.tree, scc_ids: &table.scc_ids };
         let cancel = &self.traversal.snapshot_budget.cancel;
-        self.traversal.cut_targets.providers = PlannedCutProviders {
-            varying: VaryingPeers::of(graph, &importers, cancel),
-            importers,
-            current_importer: 0,
+        let Some(varying) = VaryingPeers::of(graph, &importers, cancel) else {
+            self.traversal.snapshot_budget.abort = Some(PeerWalkAbort::Cancelled);
+            return;
         };
+        self.traversal.cut_targets.providers =
+            PlannedCutProviders { varying, importers, current_importer: 0 };
     }
 
     pub(in super::super) fn enter_importer(&mut self, importer_index: usize) {

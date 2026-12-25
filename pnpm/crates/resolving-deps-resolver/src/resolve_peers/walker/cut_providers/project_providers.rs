@@ -15,11 +15,12 @@ use std::sync::Arc;
 impl<'a> PeerFlow<'a> {
     /// The targets of the cut edges in every cycle that takes a peer from
     /// above which the importers see different providers for. The importers
-    /// can share one occurrence of each of the others.
+    /// can share one occurrence of each of the others. `None` when the
+    /// resolution was cancelled meanwhile.
     pub(super) fn targets_of_differing_importers(
         &mut self,
         cancel: &CancelState,
-    ) -> Vec<&'a Arc<str>> {
+    ) -> Option<Vec<&'a Arc<str>>> {
         let differing_directly = self.names_provided_differently();
         let mut targets_by_scc: HashMap<usize, Vec<&'a Arc<str>>> = HashMap::default();
         for target in self.graph.cut_targets() {
@@ -30,8 +31,8 @@ impl<'a> PeerFlow<'a> {
         }
         let mut found = Vec::new();
         for targets in targets_by_scc.into_values() {
-            if cancel.poll_probe_amortized() {
-                break;
+            if cancel.poll_probe() {
+                return None;
             }
             let reaching = self.importers_reaching(targets[0]);
             let is_seen_differently = targets
@@ -41,7 +42,7 @@ impl<'a> PeerFlow<'a> {
                 found.extend(targets);
             }
         }
-        found
+        Some(found)
     }
 
     fn names_provided_differently(&self) -> Vec<&'a str> {
