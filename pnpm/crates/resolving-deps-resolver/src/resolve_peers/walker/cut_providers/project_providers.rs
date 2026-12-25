@@ -5,6 +5,7 @@ use super::{
     Provider,
     varying_peers::PeerFlow,
 };
+use crate::resolve_peers::walker::snapshot_budget::CancelState;
 use rustc_hash::{
     FxHashMap as HashMap,
     FxHashSet as HashSet,
@@ -15,7 +16,10 @@ impl<'a> PeerFlow<'a> {
     /// The targets of the cut edges in every cycle that takes a peer from
     /// above which the importers see different providers for. The importers
     /// can share one occurrence of each of the others.
-    pub(super) fn targets_of_differing_importers(&mut self) -> Vec<&'a Arc<str>> {
+    pub(super) fn targets_of_differing_importers(
+        &mut self,
+        cancel: &CancelState,
+    ) -> Vec<&'a Arc<str>> {
         let differing_directly = self.names_provided_differently();
         let mut targets_by_scc: HashMap<usize, Vec<&'a Arc<str>>> = HashMap::default();
         for target in self.graph.cut_targets() {
@@ -26,7 +30,7 @@ impl<'a> PeerFlow<'a> {
         }
         let mut found = Vec::new();
         for targets in targets_by_scc.into_values() {
-            if self.is_cancelled() {
+            if cancel.poll_probe_amortized() {
                 break;
             }
             let reaching = self.importers_reaching(targets[0]);
@@ -87,28 +91,45 @@ impl<'a> PeerFlow<'a> {
         differing_directly: &[&'a str],
     ) -> bool {
         let Some((first, others)) = importers.split_first() else { return false };
-        let mut differing = names_differing_on_the_way(target, importers, differing_directly);
+        let differing = names_differing_on_the_way(target, importers, differing_directly);
         if differing.is_empty() {
             return false;
         }
-        let names: Vec<&str> = self.declaring.keys().copied().collect();
-        let taken: Vec<&str> = names
+        let taken = self.peers_taken_by(target);
+        let providers_from = |importer: &'a ImporterProviders| -> Vec<Option<&'a Provider>> {
+            taken
+                .iter()
+                .map(|name| importer.provider_at(target, name))
+                .collect()
+        };
+        let providers = providers_from(first);
+        others
             .iter()
-            .copied()
-            .filter(|name| self.demanding(name).contains(target))
-            .collect();
-        if taken
-            .iter()
-            .any(|name| {
-                others
-                    .iter()
-                    .any(|other| other.provider_at(target, name) != first.provider_at(target, name))
+            .any(|other| providers_from(other) != providers)
+            || self.any_takes_a_differing_peer(&providers, differing, |name| {
+                first.providers_down_to(target, name)
             })
-        {
-            return true;
-        }
-        let mut shared = names;
-        shared.retain(|name| !differing.contains(name));
+    }
+
+    fn peers_taken_by(&mut self, target: &Arc<str>) -> Vec<&'a str> {
+        let mut names: Vec<&str> = self.declaring.keys().copied().collect();
+        names.retain(|name| self.demanding(name).contains(target));
+        names
+    }
+
+    /// Whether one of `providers` takes a peer in `differing`, itself or
+    /// through the packages that `providers_of` returns for its peers.
+    fn any_takes_a_differing_peer(
+        &mut self,
+        providers: &[Option<&Provider>],
+        mut differing: Vec<&'a str>,
+        providers_of: impl Fn(&str) -> Vec<&'a Provider>,
+    ) -> bool {
+        let mut shared: Vec<&str> = self.declaring
+            .keys()
+            .copied()
+            .filter(|name| !differing.contains(name))
+            .collect();
         let mut next = 0;
         while let Some(&name) = differing.get(next) {
             let demanding = self.demanding(name);
@@ -117,18 +138,16 @@ impl<'a> PeerFlow<'a> {
                     .pkg_id()
                     .is_some_and(|pkg_id| demanding.contains(pkg_id))
             };
-            if taken
+            if providers
                 .iter()
-                .filter_map(|name| first.provider_at(target, name))
+                .copied()
+                .flatten()
                 .any(takes_it)
             {
                 return true;
             }
             differing.extend(shared.extract_if(.., |shared_name| {
-                first
-                    .providers_down_to(target, shared_name)
-                    .into_iter()
-                    .any(takes_it)
+                providers_of(shared_name).into_iter().any(takes_it)
             }));
             next += 1;
         }
