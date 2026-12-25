@@ -70,6 +70,15 @@ pub enum VersionPolicyError {
         #[error(not(source))]
         pattern: String,
     },
+
+    /// A `!` rule with versions, such as `!lodash@4.17.21`. A negated rule
+    /// removes whole packages from the earlier rules' matches.
+    #[display("A negated rule cannot list versions: \"{pattern}\". Negate the package name only.")]
+    #[diagnostic(code(ERR_PNPM_NEGATED_VERSION_RULE))]
+    NegatedVersionRule {
+        #[error(not(source))]
+        pattern: String,
+    },
 }
 
 /// The version key for policy comparisons. Opaque dependency sources stay exact.
@@ -328,6 +337,7 @@ impl std::fmt::Debug for PackageVersionPolicy {
 struct VersionPolicyRule {
     name_matcher: Matcher,
     exact_versions: Vec<String>,
+    negated: bool,
 }
 
 impl PackageVersionPolicy {
@@ -335,6 +345,15 @@ impl PackageVersionPolicy {
     #[must_use]
     pub fn matches_version(&self, name: &str, version: &str) -> bool {
         let key = policy_version_key(version);
+        if self.has_negation() {
+            return match self.ordered_match(name) {
+                PolicyMatch::No => false,
+                PolicyMatch::AnyVersion => true,
+                PolicyMatch::ExactVersions(versions) => versions
+                    .iter()
+                    .any(|exact| exact == key),
+            };
+        }
         self.rules
             .iter()
             .any(|rule| {
@@ -352,6 +371,9 @@ impl PackageVersionPolicy {
     /// A bare-name or wildcard rule matches every version.
     #[must_use]
     pub fn matches(&self, pkg_name: &str) -> PolicyMatch {
+        if self.has_negation() {
+            return self.ordered_match(pkg_name);
+        }
         let matching = self.rules
             .iter()
             .filter(|rule| rule.name_matcher.matches(pkg_name));
@@ -380,9 +402,47 @@ impl PackageVersionPolicy {
     /// exact versions of the other matching rules.
     #[must_use]
     pub fn covers_every_version(&self, pkg_name: &str) -> bool {
+        if self.has_negation() {
+            return self.ordered_match(pkg_name) == PolicyMatch::AnyVersion;
+        }
         self.rules
             .iter()
             .any(|rule| rule.exact_versions.is_empty() && rule.name_matcher.matches(pkg_name))
+    }
+
+    fn has_negation(&self) -> bool {
+        self.rules.iter().any(|rule| rule.negated)
+    }
+
+    /// Rules apply in order, like `--filter` selectors. A `!` rule removes
+    /// the package from what the rules before it matched. A list that
+    /// starts with a `!` rule starts from every package.
+    fn ordered_match(&self, pkg_name: &str) -> PolicyMatch {
+        let mut verdict = if self.rules.first().is_some_and(|rule| rule.negated) {
+            PolicyMatch::AnyVersion
+        } else {
+            PolicyMatch::No
+        };
+        for rule in self.rules
+            .iter()
+            .filter(|rule| rule.name_matcher.matches(pkg_name))
+        {
+            verdict = match verdict {
+                _ if rule.negated => PolicyMatch::No,
+                _ if rule.exact_versions.is_empty() => PolicyMatch::AnyVersion,
+                PolicyMatch::AnyVersion => PolicyMatch::AnyVersion,
+                PolicyMatch::No => PolicyMatch::ExactVersions(rule.exact_versions.clone()),
+                PolicyMatch::ExactVersions(mut versions) => {
+                    for version in &rule.exact_versions {
+                        if !versions.contains(version) {
+                            versions.push(version.clone());
+                        }
+                    }
+                    PolicyMatch::ExactVersions(versions)
+                }
+            };
+        }
+        verdict
     }
 }
 
@@ -401,12 +461,23 @@ where
         if is_negated_crate_rule(pattern) {
             return Err(VersionPolicyError::NegatedCrateRule { pattern: pattern.to_string() });
         }
-        let parsed = parse_version_policy_rule(pattern, VersionedNames::LiteralOrScopedPattern)?;
+        let (negated, rule) = match pattern.strip_prefix('!') {
+            Some(rest) => (true, rest),
+            None => (false, pattern),
+        };
+        let parsed = parse_version_policy_rule(rule, VersionedNames::LiteralOrScopedPattern)?;
+        if negated && !parsed.exact_versions.is_empty() {
+            return Err(VersionPolicyError::NegatedVersionRule { pattern: pattern.to_string() });
+        }
         // [`create_matcher`] takes a slice of patterns; we pass a single
         // entry per rule so the rule's own matcher returns true on a
         // name hit and falls through otherwise.
         let name_matcher = create_matcher(&[parsed.package_name.to_string()]);
-        rules.push(VersionPolicyRule { name_matcher, exact_versions: parsed.exact_versions });
+        rules.push(VersionPolicyRule {
+            name_matcher,
+            exact_versions: parsed.exact_versions,
+            negated,
+        });
     }
     Ok(PackageVersionPolicy { rules })
 }

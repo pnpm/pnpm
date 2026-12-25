@@ -536,6 +536,17 @@ minimumReleaseAgeExclude:
 - '@myorg/*'
 ```
 
+Entries apply in order. An entry that starts with `!` takes a package back out of the earlier entries, so this list exempts every package from your org except `@myorg/risky`:
+
+```yaml title="pnpm-workspace.yaml"
+minimumReleaseAge: 1440
+minimumReleaseAgeExclude:
+- '@myorg/*'
+- '!@myorg/risky'
+```
+
+A list that starts with a `!` entry starts from every package. A negated entry names a package or pattern without versions.
+
 You may also exempt specific versions (or a list of specific versions using a disjunction with `||`). A versioned entry can use `*` or `?` after a literal scope, such as `@myorg/tool-*@1.2.3`. This exempts matching packages at that version, including packages added later. Exact versions ignore SemVer build metadata. For example, an exception for `1.0.0-rc.1+build.7` matches `1.0.0-rc.1`.
 
 ```yaml title="pnpm-workspace.yaml"
