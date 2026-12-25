@@ -119,6 +119,17 @@ describe('readProjectPin', () => {
     })
   })
 
+  test('normalizes workspace patterns before deciding which project pins pnpm', () => {
+    const dir = project({
+      'pnpm-workspace.yaml': 'packages:\n  - packages/./*\n  - "!packages/missing/..//excluded/"\n',
+      'package.json': manifest({ packageManager: 'pnpm@11.20.0' }),
+      'packages/member/package.json': manifest({ packageManager: 'pnpm@12.1.0' }),
+      'packages/excluded/package.json': manifest({ packageManager: 'pnpm@12.1.0' }),
+    })
+    assert.equal(pinOf(path.join(dir, 'packages', 'member'))?.spec, '11.20.0')
+    assert.equal(pinOf(path.join(dir, 'packages', 'excluded'))?.spec, '12.1.0')
+  })
+
   test('reads the lockfile of the workspace root even when the workspace shares none', () => {
     const dir = project({
       'pnpm-workspace.yaml': 'packages:\n  - packages/*\nsharedWorkspaceLockfile: false\n',
