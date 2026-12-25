@@ -390,3 +390,20 @@ pub(super) struct NodePeersContext<'a> {
     pub(super) external_from_children: HashMap<String, NodeId>,
     pub(super) missing_from_children: &'a HashMap<String, MissingPeerInfo>,
 }
+
+pub(super) fn build_subtree_missing_summary(
+    pkg_id: &str,
+    missing_peers: &HashMap<String, MissingPeerInfo>,
+    missing_summaries: &mut Vec<Arc<MissingSummary>>,
+) -> Option<Arc<MissingSummary>> {
+    let own_missing = (!missing_peers.is_empty()).then(|| {
+        (pkg_id.to_string(), missing_peers.keys().cloned().collect())
+    });
+    match (own_missing, missing_summaries.len()) {
+        (None, 0) => None,
+        (None, 1) => missing_summaries.pop(),
+        (own, _) => {
+            Some(Arc::new(MissingSummary { own, children: std::mem::take(missing_summaries) }))
+        }
+    }
+}

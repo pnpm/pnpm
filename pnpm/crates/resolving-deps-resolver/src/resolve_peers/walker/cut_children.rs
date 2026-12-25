@@ -31,19 +31,21 @@ use std::{
 /// verdict, so that it links the occurrence that sees the same providers.
 #[derive(Default)]
 pub(super) struct CutChildren {
-    pub(super) nodes: BTreeMap<String, NodeId>,
+    nodes: BTreeMap<String, NodeId>,
     resolved_peers: BTreeMap<String, NodeId>,
     missing_peers: BTreeMap<String, MissingPeerInfo>,
 }
 
 impl CutChildren {
-    pub(super) fn add_peers_to(&mut self, outputs: &mut ChildOutputs) {
-        for (name, node_id) in std::mem::take(&mut self.resolved_peers) {
+    /// Add the peers to `outputs`, and return the targets.
+    pub(super) fn add_peers_to(self, outputs: &mut ChildOutputs) -> BTreeMap<String, NodeId> {
+        for (name, node_id) in self.resolved_peers {
             outputs.external_peers.entry(name).or_insert(node_id);
         }
-        for (name, info) in std::mem::take(&mut self.missing_peers) {
+        for (name, info) in self.missing_peers {
             merge_missing_peer_info(&mut outputs.missing_peers, &name, &info);
         }
+        self.nodes
     }
 }
 

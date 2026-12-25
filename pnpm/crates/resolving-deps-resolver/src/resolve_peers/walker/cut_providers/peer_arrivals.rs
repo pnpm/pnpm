@@ -3,10 +3,7 @@
 
 use super::{
     Provider,
-    varying_peers::{
-        PeerFlow,
-        provides,
-    },
+    varying_peers::PeerFlow,
 };
 use rustc_hash::{
     FxHashMap as HashMap,
@@ -28,8 +25,12 @@ pub(super) enum Arrival {
 }
 
 impl Arrival {
+    fn or<'a>(&'a self, other: &'a Self) -> &'a Self {
+        if *self == Arrival::Unreached { other } else { self }
+    }
+
     /// Whether `self` changed.
-    fn join(&mut self, other: &Arrival) -> bool {
+    pub(super) fn join(&mut self, other: &Arrival) -> bool {
         let joined = match (&*self, other) {
             (_, Arrival::Unreached) => return false,
             (Arrival::Unreached, other) => other.clone(),
@@ -59,6 +60,26 @@ impl PeerArrivals<'_> {
     }
 }
 
+impl<'a> PeerArrivals<'a> {
+    /// Whether this is news to `pkg_id`.
+    fn reach(&mut self, pkg_id: &'a Arc<str>, arrival: &Arrival) -> bool {
+        self.demanding.contains(pkg_id)
+            && self.anywhere
+                .entry(pkg_id)
+                .or_default()
+                .join(arrival)
+    }
+
+    fn reach_through_cut_edge(&mut self, pkg_id: &'a Arc<str>, arrival: &Arrival) {
+        if self.demanding.contains(pkg_id) {
+            self.through_cut_edges
+                .entry(pkg_id)
+                .or_default()
+                .join(arrival);
+        }
+    }
+}
+
 impl<'a> PeerFlow<'a> {
     pub(super) fn arrivals(&mut self, peer_name: &str) -> Rc<PeerArrivals<'a>> {
         if let Some(arrivals) = self.arrivals_by_peer_name.get(peer_name) {
@@ -75,12 +96,7 @@ impl<'a> PeerFlow<'a> {
         for importer in self.importers {
             let arrival = Arrival::One(importer.by_peer_name.get(peer_name).cloned());
             for pkg_id in &importer.direct_pkg_ids {
-                if arrivals.demanding.contains(pkg_id)
-                    && arrivals.anywhere
-                        .entry(pkg_id)
-                        .or_default()
-                        .join(&arrival)
-                {
+                if arrivals.reach(pkg_id, &arrival) {
                     pending.push(pkg_id);
                 }
             }
@@ -93,8 +109,7 @@ impl<'a> PeerFlow<'a> {
         arrivals
     }
 
-    /// Pass what `pkg_id` provides or inherits on to its children. A provider
-    /// behind a cut edge is seen through the other cut edges only.
+    /// Pass what `pkg_id` provides or inherits on to its children.
     fn pass_to_children(
         &self,
         peer_name: &str,
@@ -102,35 +117,16 @@ impl<'a> PeerFlow<'a> {
         arrivals: &mut PeerArrivals<'a>,
         pending: &mut Vec<&'a Arc<str>>,
     ) {
-        let Some(edges) = self.tree.children_by_id.get(pkg_id) else { return };
+        let own = self.graph.child_providers(pkg_id, peer_name);
         let inherited = arrivals.at(pkg_id);
-        let mut kept = Arrival::Unreached;
-        let mut cut = Arrival::Unreached;
-        for edge in edges.iter().filter(|edge| provides(self.tree, edge, peer_name)) {
-            let own = Arrival::One(Some(Provider::package(&edge.pkg_id)));
-            cut.join(&own);
-            if !self.is_cut(pkg_id, edge) {
-                kept.join(&own);
-            }
-        }
-        for edge in edges
-            .iter()
-            .filter(|edge| arrivals.demanding.contains(&edge.pkg_id))
-        {
-            let is_cut = self.is_cut(pkg_id, edge);
-            let own = if is_cut { &cut } else { &kept };
-            let arrival = if *own == Arrival::Unreached { &inherited } else { own };
+        let kept = own.kept.or(&inherited);
+        let cut = own.cut.or(&inherited);
+        for edge in self.graph.children_of(pkg_id) {
+            let is_cut = self.graph.is_cut(pkg_id, edge);
             if is_cut && edge.pkg_id != *pkg_id {
-                arrivals.through_cut_edges
-                    .entry(&edge.pkg_id)
-                    .or_default()
-                    .join(arrival);
+                arrivals.reach_through_cut_edge(&edge.pkg_id, cut);
             }
-            if arrivals.anywhere
-                .entry(&edge.pkg_id)
-                .or_default()
-                .join(arrival)
-            {
+            if arrivals.reach(&edge.pkg_id, if is_cut { cut } else { kept }) {
                 pending.push(&edge.pkg_id);
             }
         }
@@ -148,15 +144,7 @@ impl<'a> PeerFlow<'a> {
 
     fn find_demanding(&self, peer_name: &str) -> HashSet<&'a Arc<str>> {
         let provides_to_all = |pkg_id: &Arc<str>| {
-            self.tree.children_by_id
-                .get(pkg_id)
-                .is_some_and(|edges| {
-                    edges
-                        .iter()
-                        .any(|edge| {
-                            provides(self.tree, edge, peer_name) && !self.is_cut(pkg_id, edge)
-                        })
-                })
+            self.graph.child_providers(pkg_id, peer_name).kept != Arrival::Unreached
         };
         let mut demanding = HashSet::default();
         let mut pending = self.declaring
