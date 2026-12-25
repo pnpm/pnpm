@@ -5,7 +5,6 @@
 
 use super::{
     CycleTable,
-    MissingPeerInfo,
     NodeWalkContext,
     Walker,
     walk_context::NodeEntry,
@@ -32,6 +31,7 @@ use std::{
 };
 use varying_peers::VaryingPeers;
 
+mod package_graph;
 mod peer_arrivals;
 mod project_providers;
 mod varying_peers;

@@ -18,9 +18,9 @@ impl<'a> PeerFlow<'a> {
     pub(super) fn targets_of_differing_importers(&mut self) -> Vec<&'a Arc<str>> {
         let differing_directly = self.names_provided_differently();
         let mut targets_by_scc: HashMap<usize, Vec<&'a Arc<str>>> = HashMap::default();
-        for target in self.cut_targets() {
+        for target in self.graph.cut_targets() {
             targets_by_scc
-                .entry(self.scc_ids[target])
+                .entry(self.graph.scc_ids[target])
                 .or_default()
                 .push(target);
         }
@@ -118,7 +118,8 @@ fn names_seen_differently<'a>(
     let on_routes = importers
         .iter()
         .filter_map(|importer| importer.providers_on_route.get(target))
-        .flat_map(|providers| providers.keys().map(String::as_str));
+        .map(HashMap::keys)
+        .flat_map(|names| names.map(String::as_str));
     let mut names: HashSet<&str> = differing_directly
         .iter()
         .copied()

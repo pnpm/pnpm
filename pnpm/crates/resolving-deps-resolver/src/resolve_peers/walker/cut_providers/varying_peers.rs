@@ -6,21 +6,18 @@
 
 use super::{
     ImporterProviders,
-    MissingPeerInfo,
+    package_graph::PackageGraph,
     peer_arrivals::{
         Arrival,
         PeerArrivals,
     },
 };
 use crate::{
-    resolve_peers::walker::{
-        Walker,
-        walk_context::merge_missing_peer_info,
+    resolve_peers::walker::walk_context::{
+        MissingPeerInfo,
+        merge_missing_peer_info,
     },
-    resolved_tree::{
-        ChildEdge,
-        ResolvedTree,
-    },
+    resolved_tree::ResolvedTree,
 };
 use rustc_hash::{
     FxHashMap as HashMap,
@@ -45,7 +42,7 @@ impl VaryingPeers {
         scc_ids: &HashMap<Arc<str>, usize>,
         importers: &[ImporterProviders],
     ) -> Self {
-        let mut flow = PeerFlow::of(tree, scc_ids, importers);
+        let mut flow = PeerFlow::of(PackageGraph { tree, scc_ids }, importers);
         let targets = flow.targets_of_differing_importers();
         if targets.is_empty() {
             return Self::default();
@@ -98,8 +95,7 @@ impl VaryingPeers {
 }
 
 pub(super) struct PeerFlow<'a> {
-    pub(super) tree: &'a ResolvedTree,
-    pub(super) scc_ids: &'a HashMap<Arc<str>, usize>,
+    pub(super) graph: PackageGraph<'a>,
     pub(super) importers: &'a [ImporterProviders],
     pub(super) dependents: HashMap<&'a Arc<str>, Vec<&'a Arc<str>>>,
     /// The packages with a child that provides a declared peer, by the name of
@@ -112,20 +108,16 @@ pub(super) struct PeerFlow<'a> {
 }
 
 impl<'a> PeerFlow<'a> {
-    fn of(
-        tree: &'a ResolvedTree,
-        scc_ids: &'a HashMap<Arc<str>, usize>,
-        importers: &'a [ImporterProviders],
-    ) -> Self {
-        let declaring = declaring_packages(tree);
+    fn of(graph: PackageGraph<'a>, importers: &'a [ImporterProviders]) -> Self {
+        let declaring = graph.declaring_packages();
         let mut dependents: HashMap<_, Vec<_>> = HashMap::default();
         let mut providing: HashMap<_, HashSet<_>> = HashMap::default();
-        for (pkg_id, edge) in edges_of(tree) {
+        for (pkg_id, edge) in graph.edges() {
             dependents
                 .entry(&edge.pkg_id)
                 .or_default()
                 .push(pkg_id);
-            for name in provided_names(tree, edge) {
+            for name in graph.provided_names(edge) {
                 if declaring.contains_key(name) {
                     providing
                         .entry(name)
@@ -135,8 +127,7 @@ impl<'a> PeerFlow<'a> {
             }
         }
         PeerFlow {
-            tree,
-            scc_ids,
+            graph,
             importers,
             dependents,
             providing,
@@ -152,18 +143,6 @@ impl<'a> PeerFlow<'a> {
             .keys()
             .map(ToString::to_string)
             .collect()
-    }
-
-    pub(super) fn cut_targets(&self) -> Vec<&'a Arc<str>> {
-        let targets: HashSet<_> = edges_of(self.tree)
-            .filter(|(pkg_id, edge)| self.is_cut(pkg_id, edge))
-            .map(|(_, edge)| &edge.pkg_id)
-            .collect();
-        targets.into_iter().collect()
-    }
-
-    pub(super) fn is_cut(&self, pkg_id: &Arc<str>, edge: &ChildEdge) -> bool {
-        Walker::cuts_cycle_edge(self.scc_ids, pkg_id, &edge.pkg_id)
     }
 
     /// What `target` requires of a peer that its cut edges see different
@@ -234,8 +213,8 @@ impl<'a> PeerFlow<'a> {
             .get(peer_name)
             .into_iter()
             .flatten()
-            .flat_map(|pkg_id| self.tree.children_by_id[*pkg_id].iter())
-            .filter(|edge| provides(self.tree, edge, peer_name))
+            .flat_map(|pkg_id| self.graph.tree.children_by_id[*pkg_id].iter())
+            .filter(|edge| self.graph.provides(edge, peer_name))
             .map(|edge| &edge.pkg_id);
         importers
             .chain(children)
@@ -256,7 +235,7 @@ impl<'a> PeerFlow<'a> {
             if !arrivals.demanding.contains(pkg_id) || !reached.insert(pkg_id) {
                 continue;
             }
-            let edges = self.tree.children_by_id.get(pkg_id);
+            let edges = self.graph.tree.children_by_id.get(pkg_id);
             pending.extend(
                 edges
                     .into_iter()
@@ -268,7 +247,7 @@ impl<'a> PeerFlow<'a> {
         reached.sort_unstable();
         let mut requirement = HashMap::default();
         for pkg_id in reached {
-            let Some(pkg) = self.tree.packages.get(pkg_id) else { continue };
+            let Some(pkg) = self.graph.tree.packages.get(pkg_id) else { continue };
             let Some(peer_dep) = pkg.peer_set.taken().get(peer_name) else { continue };
             let info = MissingPeerInfo {
                 range: peer_dep.version.clone(),
@@ -280,44 +259,4 @@ impl<'a> PeerFlow<'a> {
         }
         requirement.remove(peer_name)
     }
-}
-
-fn edges_of(tree: &ResolvedTree) -> impl Iterator<Item = (&Arc<str>, &ChildEdge)> {
-    tree.children_by_id
-        .iter()
-        .flat_map(|(pkg_id, edges)| {
-            edges
-                .iter()
-                .map(move |edge| (pkg_id, edge))
-        })
-        .filter(|(pkg_id, edge)| **pkg_id != edge.pkg_id)
-}
-
-/// The peer names a child stands in for: its alias and its real name.
-fn provided_names<'a>(tree: &'a ResolvedTree, edge: &'a ChildEdge) -> [&'a str; 2] {
-    let alias = edge.alias.as_str();
-    [
-        alias,
-        tree.packages
-            .get(&edge.pkg_id)
-            .map_or(alias, |pkg| &**pkg.name()),
-    ]
-}
-
-pub(super) fn provides(tree: &ResolvedTree, edge: &ChildEdge, peer_name: &str) -> bool {
-    provided_names(tree, edge).contains(&peer_name)
-}
-
-/// The packages that declare each peer.
-fn declaring_packages(tree: &ResolvedTree) -> BTreeMap<&str, Vec<&Arc<str>>> {
-    let mut declaring: BTreeMap<_, Vec<_>> = BTreeMap::new();
-    for pkg in tree.packages.values() {
-        for peer_name in pkg.peer_set.taken().keys() {
-            declaring
-                .entry(peer_name.as_str())
-                .or_default()
-                .push(&pkg.id);
-        }
-    }
-    declaring
 }
