@@ -191,6 +191,14 @@ impl PackumentRead {
     }
 }
 
+/// A flight failure paired with the start sequence of the fetch that observed
+/// it, so an authoritative rejection is ordered against later writes.
+#[derive(Clone)]
+pub(super) struct PackumentFetchError {
+    pub(super) seq: u64,
+    pub(super) error: Arc<RegistryError>,
+}
+
 pub(super) async fn fetch_coalesced_upstream_packument(
     state: &AppState,
     namespace: &str,
@@ -199,30 +207,43 @@ pub(super) async fn fetch_coalesced_upstream_packument(
     read: PackumentRead,
 ) -> Result<Option<Arc<AdmittedPackument>>, RegistryError> {
     upstream.ensure_may_fetch()?;
+    fetch_coalesced_upstream_packument_keyed(state, namespace, upstream, name, read)
+        .await
+        .map_err(|failure| RegistryError::Shared(failure.error))
+}
+
+async fn fetch_coalesced_upstream_packument_keyed(
+    state: &AppState,
+    namespace: &str,
+    upstream: &Upstream,
+    name: &CanonicalPackageName,
+    read: PackumentRead,
+) -> Result<Option<Arc<AdmittedPackument>>, PackumentFetchError> {
     let key = (namespace.to_string(), name.clone(), PackumentFlightKind::Read(read));
     coalesce_upstream_packument_keyed(state, key, || async {
         let admission =
             state.inner.packuments.admissions.acquire(DocumentSource::Upstream(namespace)).await;
         match fetch_and_cache_upstream_packument(state, namespace, upstream, name, read).await {
             Ok(fetched) => Ok(fetched.map(|bytes| AdmittedPackument::new(bytes, admission))),
-            Err(err) if matches!(read, PackumentRead::Cached(_)) => {
+            Err(failure) if matches!(read, PackumentRead::Cached(_)) => {
                 let stale = recover_stale_upstream_packument(
                     state,
                     namespace,
                     upstream,
                     name,
-                    RegistryError::Shared(Arc::clone(&err)),
+                    RegistryError::Shared(Arc::clone(&failure.error)),
                 )
-                .await?;
+                .await
+                .map_err(|err| PackumentFetchError { seq: failure.seq, error: Arc::new(err) })?;
                 Ok(stale.map(|bytes| {
                     Arc::new(AdmittedPackument {
                         bytes: bytes.into(),
-                        stale_error: Some(err),
+                        stale_error: Some(failure.error),
                         _admission: admission,
                     })
                 }))
             }
-            Err(err) => Err(err),
+            Err(failure) => Err(failure),
         }
     })
     .await
@@ -240,14 +261,12 @@ async fn coalesce_upstream_packument_keyed<Read, Pending>(
     state: &AppState,
     key: (String, CanonicalPackageName, PackumentFlightKind),
     read: Read,
-) -> Result<Option<Arc<AdmittedPackument>>, RegistryError>
+) -> Result<Option<Arc<AdmittedPackument>>, PackumentFetchError>
 where
     Read: FnOnce() -> Pending + Send,
-    Pending: Future<Output = Result<Option<Arc<AdmittedPackument>>, Arc<RegistryError>>> + Send,
+    Pending: Future<Output = Result<Option<Arc<AdmittedPackument>>, PackumentFetchError>> + Send,
 {
-    Box::pin(state.inner.proxy.packument_singleflight.work(key, || Box::pin(read())))
-        .await
-        .map_err(RegistryError::Shared)
+    Box::pin(state.inner.proxy.packument_singleflight.work(key, || Box::pin(read()))).await
 }
 
 /// Refresh expired metadata in the background after serving a cached tarball.
@@ -271,8 +290,7 @@ pub(in crate::server) fn schedule_packument_revalidation(
     let state = state.clone();
     tokio::spawn(async move {
         let _slot = slot;
-        let fetch_seq = state.inner.proxy.packument_writes.begin_fetch();
-        if let Err(err) = fetch_coalesced_upstream_packument(
+        if let Err(failure) = fetch_coalesced_upstream_packument_keyed(
             &state,
             &namespace,
             &upstream,
@@ -281,13 +299,13 @@ pub(in crate::server) fn schedule_packument_revalidation(
         )
         .await
         {
-            if is_auth_rejection(&err) {
+            if is_auth_rejection(&failure.error) {
                 // An authoritative access rejection (401/403/410) means the
                 // cached document must not keep serving stale bytes.
-                let _ = purge_cached_package(&state, &namespace, &name, fetch_seq).await;
+                let _ = purge_cached_package(&state, &namespace, &name, failure.seq).await;
             }
             tracing::debug!(
-                error = %err.log_message(),
+                error = %failure.error.log_message(),
                 package = %name.as_str(),
                 "background packument revalidation failed",
             );
@@ -311,7 +329,7 @@ async fn fetch_and_cache_upstream_packument(
     upstream: &Upstream,
     name: &CanonicalPackageName,
     read: PackumentRead,
-) -> Result<Option<Vec<u8>>, Arc<RegistryError>> {
+) -> Result<Option<Vec<u8>>, PackumentFetchError> {
     if let Some(ttl) = read.ttl()
         && upstream.caches()
         && let Ok(Some(bytes)) = read_unpurged_upstream_document(state, namespace, name, ttl).await
@@ -320,6 +338,7 @@ async fn fetch_and_cache_upstream_packument(
     }
 
     let fetch_seq = state.inner.proxy.packument_writes.begin_fetch();
+    let fail = |err: RegistryError| PackumentFetchError { seq: fetch_seq, error: Arc::new(err) };
     let fetched = timed("packument:upstream_fetch", name.as_str(), async {
         match read {
             PackumentRead::Cached(_) => {
@@ -330,10 +349,11 @@ async fn fetch_and_cache_upstream_packument(
             }
         }
     })
-    .await?;
+    .await
+    .map_err(fail)?;
     let cached = cache_upstream_packument(state, namespace, upstream, name, fetched, fetch_seq)
         .await
-        .map_err(Arc::new)?;
+        .map_err(fail)?;
     // An upstream that caches nothing stores no document for the history to
     // follow.
     if upstream.caches()

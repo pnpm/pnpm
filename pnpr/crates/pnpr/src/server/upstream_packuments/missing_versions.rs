@@ -12,6 +12,7 @@ use super::{
         },
     },
     AdmittedPackument,
+    PackumentFetchError,
     PackumentFlightKind,
     PackumentRead,
     coalesce_upstream_packument_keyed,
@@ -180,8 +181,9 @@ pub(in crate::server) async fn reload_upstream_packument_for_expired_tarball(
                 return Ok(None);
             }
             let admission = admissions.acquire(DocumentSource::Stored).await;
-            let cached =
-                read_unpurged_upstream_document(state, namespace, name, REFETCH_INTERVAL).await?;
+            let cached = read_unpurged_upstream_document(state, namespace, name, REFETCH_INTERVAL)
+                .await
+                .map_err(|err| PackumentFetchError { seq: 0, error: Arc::new(err) })?;
             return Ok(cached.map(|bytes| AdmittedPackument::new(bytes, admission)));
         }
         let fetched = fetch_and_cache_upstream_packument(
@@ -194,6 +196,7 @@ pub(in crate::server) async fn reload_upstream_packument_for_expired_tarball(
         .await?;
         Ok(fetched.map(|bytes| AdmittedPackument::new(bytes, upstream_admission)))
     })
-    .await?;
+    .await
+    .map_err(|failure| failure.error)?;
     Ok(document.map(|document| document.bytes.to_vec()))
 }

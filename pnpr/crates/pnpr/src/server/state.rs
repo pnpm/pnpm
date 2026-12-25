@@ -17,7 +17,6 @@ use pnpr_config::{
     GraphSource,
     RoutingConfig,
 };
-use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_route::RouteContext;
 use pnpr_storage::Storage;
@@ -64,7 +63,10 @@ pub(crate) struct AppInner {
 
 type PackumentSingleflight = Singleflight<
     (String, CanonicalPackageName, super::upstream_packuments::PackumentFlightKind),
-    Result<Option<Arc<super::upstream_packuments::AdmittedPackument>>, Arc<RegistryError>>,
+    Result<
+        Option<Arc<super::upstream_packuments::AdmittedPackument>>,
+        super::upstream_packuments::PackumentFetchError,
+    >,
 >;
 pub(super) struct BuildServices {
     pub(super) artifacts: Option<pnpr_shared_artifacts::SharedArtifactStore>,
