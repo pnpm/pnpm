@@ -495,7 +495,7 @@ fn workspace_peer_walk_stops_while_planning_the_providers_of_a_cycle() {
         }
     });
     let unwalked = tree.dependencies_tree.len();
-    // Without a poll in the planning, the third one comes after the walk of `a`.
+    // Enough polls for the walk to expand `a`, unless the planning takes some.
     let polls = Arc::new(AtomicUsize::new(0));
     let result = resolve_peers_workspace(
         &mut tree,
@@ -503,7 +503,7 @@ fn workspace_peer_walk_stops_while_planning_the_providers_of_a_cycle() {
         Path::new("/workspace"),
         WorkspacePeerSettings {
             cancel: ResolutionCancel::new(Arc::new(move || {
-                polls.fetch_add(1, Ordering::Relaxed) >= 2
+                polls.fetch_add(1, Ordering::Relaxed) >= 4
             })),
             ..WorkspacePeerSettings::default()
         },
