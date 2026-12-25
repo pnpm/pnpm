@@ -123,4 +123,8 @@ pub(crate) const NODE_RELEASE_KEYS: &[TrustedReleaseKey] = &[
         fingerprint: "655F3B5C1FB3FA8D1A0CA6BDE4A7D232B936D2FD",
         armored_key: include_str!("node_release_keys/655F3B5C1FB3FA8D1A0CA6BDE4A7D232B936D2FD.asc"),
     },
+    TrustedReleaseKey {
+        fingerprint: "F97B429D4DB00B9643F6A4C645D265CD0412B8B5",
+        armored_key: include_str!("node_release_keys/F97B429D4DB00B9643F6A4C645D265CD0412B8B5.asc"),
+    },
 ];
