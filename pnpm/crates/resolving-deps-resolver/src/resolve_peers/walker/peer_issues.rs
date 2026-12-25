@@ -110,6 +110,7 @@ impl Walker<'_> {
                     range: raw_range.to_string(),
                     declaring_pkg_id: Arc::clone(&context.pkg.id),
                     optional,
+                    is_behind_cut_edge: false,
                 };
                 self.record_missing_peer_if_needed(peer_name, &info, context, &comparable_range);
                 missing.insert(peer_name.to_string(), info);
@@ -134,7 +135,7 @@ impl Walker<'_> {
     /// The provider `parent_refs` holds for `peer_name`. Like an optional
     /// peer hoist, a [`super::ParentRef::hoisted_provider`](crate::resolve_peers::context::ParentRef::hoisted_provider) binds an
     /// optional peer only inside the peer's range.
-    fn inherited_provider<'refs>(
+    pub(super) fn inherited_provider<'refs>(
         parent_refs: &'refs crate::resolve_peers::context::ParentRefs,
         peer_name: &str,
         peer_dep: &PeerDep,

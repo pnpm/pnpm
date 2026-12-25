@@ -15,6 +15,7 @@ use crate::{
             SharedChain,
         },
         walker::{
+            CutProviders,
             NodeOutput,
             PeerWalkMode,
             Walker,
@@ -262,7 +263,7 @@ impl Walker<'_> {
     ///    package id.
     /// 2. Cut the edges the canonical cycle gate cuts
     ///    ([`Walker::cuts_cycle_edge`]); a canonical back-edge is
-    ///    recorded against its target's shared occurrence instead.
+    ///    recorded against an occurrence of its target instead.
     /// 3. For each surviving child, allocate a per-occurrence
     ///    `NodeId` (leaves reuse the deterministic `NodeId::leaf`
     ///    for the leaf-collapse the eager walker does too) and
@@ -337,9 +338,17 @@ impl Walker<'_> {
                 return None;
             }
             // A canonical back-edge is still a real dependency edge:
-            // record it against the target's shared canonical
-            // occurrence without giving the walk a path through it.
-            return Some(self.canonical_backedge_node(&edge.pkg_id, context.child_depth));
+            // record it against an occurrence of the target without giving
+            // the walk a path through it. The final walk does so in
+            // [`Walker::place_cut_children`], which knows the providers.
+            return match self.traversal.mode {
+                PeerWalkMode::Final => None,
+                PeerWalkMode::Discovery => Some(self.backedge_node(
+                    &edge.pkg_id,
+                    context.child_depth,
+                    CutProviders::default(),
+                )),
+            };
         }
         let child_node_id = self.child_node_id_for_edge(edge, context.previewed);
         if self.ensure_child_node(&child_node_id, edge, context) {

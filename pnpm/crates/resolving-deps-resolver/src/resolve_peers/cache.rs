@@ -295,7 +295,9 @@ impl Walker<'_> {
             }
             PeerWalkMode::Final => {}
         }
-        for (peer_name, info) in output.missing_peers.iter() {
+        for (peer_name, info) in
+            output.missing_peers.iter().filter(|(_, info)| !info.is_behind_cut_edge)
+        {
             let declaring_chain = if own_peers.contains_key(peer_name) {
                 parent_pkg_ids_chain
             } else {
@@ -327,6 +329,7 @@ impl Walker<'_> {
                         range: peer_dep.version.clone(),
                         declaring_pkg_id: Arc::clone(&pkg.id),
                         optional: peer_dep.optional,
+                        is_behind_cut_edge: false,
                     },
                     parent_chain_names,
                     parent_pkg_ids_chain,

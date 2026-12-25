@@ -529,25 +529,53 @@ fn walk_importers(
     let root_parents = root_importer.map(|importer| {
         let previous_dirs =
             (walker.opts.project_dir.clone(), walker.opts.links.modules_dir.clone());
-        walker.opts.project_dir = Some(importer.root_dir.clone());
-        walker.opts.links.modules_dir.clone_from(&importer.modules_dir);
+        enter_importer_dirs(walker, importer);
         let parents = importer_own_parent_refs(walker, importer);
         (walker.opts.project_dir, walker.opts.links.modules_dir) = previous_dirs;
         parents
     });
+    if importers.len() > 1 && walker.has_peer_cycles() {
+        plan_cut_providers(walker, importers, root_importer, root_parents.as_ref());
+    }
     let mut issues_by_importer = BTreeMap::new();
-    for importer in importers {
+    for (importer_index, importer) in importers.iter().enumerate() {
         if walker.traversal.snapshot_budget.poll_cancelled()
             || walker.traversal.snapshot_budget.is_stopped()
         {
             break;
         }
+        walker.enter_importer(importer_index);
         let issues = walk_importer(walker, importer, root_importer, root_parents.as_ref());
         if !issues.bad.is_empty() || !issues.missing.is_empty() {
             issues_by_importer.insert(importer.id.clone(), issues);
         }
     }
     issues_by_importer
+}
+
+/// Plan the occurrences the cut edges need, from the providers each importer
+/// seeds the walk with.
+fn plan_cut_providers(
+    walker: &mut Walker<'_>,
+    importers: &[&ImporterPeerInput],
+    root_importer: Option<&ImporterPeerInput>,
+    root_parents: Option<&ParentRefs>,
+) {
+    let mut providers = Vec::with_capacity(importers.len());
+    for importer in importers {
+        enter_importer_dirs(walker, importer);
+        let parent_refs = importer_parent_refs(walker, importer, root_importer, root_parents);
+        providers.push(walker.importer_providers(&importer.direct, &parent_refs));
+    }
+    walker.plan_cut_providers(providers);
+}
+
+/// Swap in the per-importer `project_dir` / `modules_dir`, so that the
+/// `excludeLinksFromLockfile` link-remap resolves link targets against
+/// `importer` and encodes the importer-scoped target.
+fn enter_importer_dirs(walker: &mut Walker<'_>, importer: &ImporterPeerInput) {
+    walker.opts.project_dir = Some(importer.root_dir.clone());
+    walker.opts.links.modules_dir.clone_from(&importer.modules_dir);
 }
 
 /// Walk one importer's direct dependencies, returning the peer-dependency
@@ -558,12 +586,7 @@ fn walk_importer(
     root_importer: Option<&ImporterPeerInput>,
     root_parents: Option<&ParentRefs>,
 ) -> PeerDependencyIssues {
-    // Swap the per-importer `project_dir` / `modules_dir` in before
-    // the walk so the `excludeLinksFromLockfile` link-remap inside
-    // `resolve_node` resolves link targets against the right
-    // importer and encodes the correct importer-scoped target.
-    walker.opts.project_dir = Some(importer.root_dir.clone());
-    walker.opts.links.modules_dir.clone_from(&importer.modules_dir);
+    enter_importer_dirs(walker, importer);
     walker.providers.current_provider_sources = importer_provider_sources(importer, root_importer);
     let importer_parents =
         Arc::new(importer_parent_refs(walker, importer, root_importer, root_parents));
