@@ -15,9 +15,15 @@ use crate::{
         ParentPkgInfo,
         ParentRef,
         ParentRefs,
+        version_gte,
     },
-    resolved_tree::DirectDep,
+    resolved_tree::{
+        ChildEdge,
+        DirectDep,
+        ResolvedPackage,
+    },
 };
+use package_graph::PackageGraph;
 use rustc_hash::{
     FxHashMap as HashMap,
     FxHashSet as HashSet,
@@ -88,8 +94,8 @@ pub(in super::super) struct ImporterProviders {
     direct_pkg_ids: Vec<Arc<str>>,
     by_peer_name: HashMap<String, Provider>,
     /// What the packages on the way to each of its
-    /// [`Walker::cut_only_targets`] provide.
-    providers_on_route: HashMap<Arc<str>, HashMap<String, Provider>>,
+    /// [`Walker::cut_only_targets`] provide, the nearest to the target last.
+    providers_on_route: HashMap<Arc<str>, HashMap<String, Vec<Provider>>>,
 }
 
 impl ImporterProviders {
@@ -98,8 +104,23 @@ impl ImporterProviders {
     fn provider_at(&self, target: &str, peer_name: &str) -> Option<&Provider> {
         self.providers_on_route
             .get(target)
-            .and_then(|providers| providers.get(peer_name))
+            .and_then(|providers| providers.get(peer_name)?.last())
             .or_else(|| self.by_peer_name.get(peer_name))
+    }
+
+    /// Every provider of `peer_name` that a package between the importer and
+    /// `target` can see, without the repeated ones.
+    fn providers_down_to(&self, target: &str, peer_name: &str) -> Vec<&Provider> {
+        let on_route = self.providers_on_route
+            .get(target)
+            .and_then(|providers| providers.get(peer_name));
+        let mut providers: Vec<_> = self.by_peer_name
+            .get(peer_name)
+            .into_iter()
+            .chain(on_route.into_iter().flatten())
+            .collect();
+        providers.dedup();
+        providers
     }
 }
 
@@ -132,8 +153,10 @@ impl Walker<'_> {
     /// of `importers`.
     pub(in super::super) fn plan_cut_providers(&mut self, importers: Vec<ImporterProviders>) {
         let table: Arc<CycleTable> = self.cycle_table();
+        let graph = PackageGraph { tree: self.tree, scc_ids: &table.scc_ids };
+        let cancel = &self.traversal.snapshot_budget.cancel;
         self.traversal.cut_targets.providers = PlannedCutProviders {
-            varying: VaryingPeers::of(self.tree, &table.scc_ids, &importers),
+            varying: VaryingPeers::of(graph, &importers, cancel),
             importers,
             current_importer: 0,
         };
@@ -166,31 +189,70 @@ impl Walker<'_> {
         ImporterProviders { direct_pkg_ids, by_peer_name, providers_on_route }
     }
 
-    /// The nearest provider of every peer that the packages of `route` provide
-    /// on the way to `target`. A provider behind a cut edge is seen through the
-    /// other cut edges only.
-    fn providers_on(&self, route: &[&Arc<str>], target: &Arc<str>) -> HashMap<String, Provider> {
+    /// The providers of every peer that the packages of `route` provide on the
+    /// way to `target`, the nearest to it last. A provider behind a cut edge is
+    /// seen through the other cut edges only.
+    fn providers_on(
+        &self,
+        route: &[&Arc<str>],
+        target: &Arc<str>,
+    ) -> HashMap<String, Vec<Provider>> {
         let scc_ids = self.canonical_scc();
-        let mut providers = HashMap::default();
+        let mut providers: HashMap<String, Vec<Provider>> = HashMap::default();
         let next_on_route = route
             .iter()
             .skip(1)
             .copied()
             .chain([target]);
         for (pkg_id, next) in route.iter().zip(next_on_route) {
-            let leaves_through_cut = Self::cuts_cycle_edge(&scc_ids, pkg_id, next);
-            for edge in self.tree.children_by_id[*pkg_id].iter() {
-                let Some(pkg) = self.tree.packages.get(&edge.pkg_id) else { continue };
-                let is_seen =
-                    leaves_through_cut || !Self::cuts_cycle_edge(&scc_ids, pkg_id, &edge.pkg_id);
-                if is_seen && self.is_peer_relevant(&edge.alias, pkg) {
-                    let provider = Provider::package(&edge.pkg_id);
-                    providers.insert(pkg.name().to_string(), provider.clone());
-                    providers.insert(edge.alias.clone(), provider);
-                }
+            let (cut, kept): (Vec<_>, Vec<_>) = self.tree.children_by_id[*pkg_id]
+                .iter()
+                .partition(|edge| Self::cuts_cycle_edge(&scc_ids, pkg_id, &edge.pkg_id));
+            let mut seen = self.provided_pkg_ids(kept);
+            if Self::cuts_cycle_edge(&scc_ids, pkg_id, next) {
+                seen.extend(self.provided_pkg_ids(cut));
+            }
+            for (name, pkg_id) in seen {
+                providers
+                    .entry(name)
+                    .or_default()
+                    .push(Provider::package(&pkg_id));
             }
         }
         providers
+    }
+
+    /// The packages that sibling `edges` provide peers with. Each has the names
+    /// `insert_parent_ref` gives it, and the same one wins a shared name.
+    pub(super) fn provided_pkg_ids<'e>(
+        &self,
+        edges: impl IntoIterator<Item = &'e ChildEdge>,
+    ) -> BTreeMap<String, Arc<str>> {
+        let provided: Vec<_> = edges
+            .into_iter()
+            .filter_map(|edge| Some((edge, self.tree.packages.get(&edge.pkg_id)?)))
+            .filter(|(edge, pkg)| self.is_peer_relevant(&edge.alias, pkg))
+            .collect();
+        let mut by_real_name = BTreeMap::new();
+        for (_, pkg) in &provided {
+            by_real_name
+                .entry(pkg.name().to_string())
+                .and_modify(|current: &mut &ResolvedPackage| {
+                    if !version_gte(current.version(), pkg.version()) {
+                        *current = pkg;
+                    }
+                })
+                .or_insert(pkg);
+        }
+        by_real_name
+            .into_iter()
+            .map(|(name, pkg)| (name, Arc::clone(&pkg.id)))
+            .chain(
+                provided
+                    .iter()
+                    .map(|(edge, _)| (edge.alias.clone(), Arc::clone(&edge.pkg_id))),
+            )
+            .collect()
     }
 
     fn provider_of(&self, name: &str, parent: &ParentRef) -> Provider {

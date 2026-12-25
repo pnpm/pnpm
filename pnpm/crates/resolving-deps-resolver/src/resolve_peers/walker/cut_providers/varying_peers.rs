@@ -12,12 +12,12 @@ use super::{
         PeerArrivals,
     },
 };
-use crate::{
-    resolve_peers::walker::walk_context::{
+use crate::resolve_peers::walker::{
+    snapshot_budget::CancelState,
+    walk_context::{
         MissingPeerInfo,
         merge_missing_peer_info,
     },
-    resolved_tree::ResolvedTree,
 };
 use rustc_hash::{
     FxHashMap as HashMap,
@@ -38,17 +38,23 @@ pub(in super::super) struct VaryingPeers {
 
 impl VaryingPeers {
     pub(super) fn of(
-        tree: &ResolvedTree,
-        scc_ids: &HashMap<Arc<str>, usize>,
+        graph: PackageGraph<'_>,
         importers: &[ImporterProviders],
+        cancel: &CancelState,
     ) -> Self {
-        let mut flow = PeerFlow::of(PackageGraph { tree, scc_ids }, importers);
+        if cancel.poll_probe() {
+            return Self::default();
+        }
+        let mut flow = PeerFlow::of(graph, importers, cancel);
         let targets = flow.targets_of_differing_importers();
         if targets.is_empty() {
             return Self::default();
         }
         let mut by_target: HashMap<Arc<str>, BTreeMap<_, _>> = HashMap::default();
         for name in flow.declared_peer_names() {
+            if flow.is_cancelled() {
+                return Self::default();
+            }
             for &target in &targets {
                 if let Some(requirement) = flow.varying_requirement(&name, target) {
                     by_target
@@ -97,6 +103,7 @@ impl VaryingPeers {
 pub(super) struct PeerFlow<'a> {
     pub(super) graph: PackageGraph<'a>,
     pub(super) importers: &'a [ImporterProviders],
+    cancel: &'a CancelState,
     pub(super) dependents: HashMap<&'a Arc<str>, Vec<&'a Arc<str>>>,
     /// The packages with a child that provides a declared peer, by the name of
     /// the peer.
@@ -108,7 +115,11 @@ pub(super) struct PeerFlow<'a> {
 }
 
 impl<'a> PeerFlow<'a> {
-    fn of(graph: PackageGraph<'a>, importers: &'a [ImporterProviders]) -> Self {
+    fn of(
+        graph: PackageGraph<'a>,
+        importers: &'a [ImporterProviders],
+        cancel: &'a CancelState,
+    ) -> Self {
         let declaring = graph.declaring_packages();
         let mut dependents: HashMap<_, Vec<_>> = HashMap::default();
         let mut providing: HashMap<_, HashSet<_>> = HashMap::default();
@@ -129,6 +140,7 @@ impl<'a> PeerFlow<'a> {
         PeerFlow {
             graph,
             importers,
+            cancel,
             dependents,
             providing,
             declaring,
@@ -136,6 +148,11 @@ impl<'a> PeerFlow<'a> {
             arrivals_by_peer_name: HashMap::default(),
             varying_by_provider: HashMap::default(),
         }
+    }
+
+    /// Whether to stop. What the flow found up to then is not complete.
+    pub(super) fn is_cancelled(&self) -> bool {
+        self.cancel.poll_probe_amortized()
     }
 
     fn declared_peer_names(&self) -> Vec<String> {
