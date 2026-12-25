@@ -71,7 +71,11 @@ function deployNodeGyp () {
 
   const nmPrune = path.join(PNPM_ROOT, 'node_modules', '.bin', 'nm-prune')
   execFileSync(nmPrune, ['--force'], { cwd: DEPLOY_DIR, stdio: 'inherit' })
-  for (const stateFile of ['node_modules/.pnpm', 'node_modules/.modules.yaml']) {
+  for (const stateFile of [
+    'node_modules/.pnpm',
+    'node_modules/.modules.yaml',
+    'node_modules/.pnpm-workspace-state-v1.json',
+  ]) {
     fs.rmSync(path.join(DEPLOY_DIR, stateFile), { recursive: true, force: true })
   }
   // nm-prune keeps source maps, and a dependency's are dead weight in every
@@ -121,6 +125,15 @@ function verifyPayload () {
   if (missing.length > 0) {
     throw new Error(
       `The dist/ payload is incomplete; missing:\n${missing.map((file) => `  ${file}`).join('\n')}`
+    )
+  }
+  // `.bin` is the only dot entry that belongs to the payload. Any other is state
+  // pnpm keeps about the install, with the build host's paths and timestamps.
+  const stateFiles = fs.readdirSync(path.join(DIST_DIR, 'node_modules'))
+    .filter((name) => name.startsWith('.') && name !== '.bin')
+  if (stateFiles.length > 0) {
+    throw new Error(
+      `The dist/ payload contains install state:\n${stateFiles.map((name) => `  ${path.join(DIST_DIR, 'node_modules', name)}`).join('\n')}`
     )
   }
   // A symlink never reaches a consumer: `pnpm pack` drops it from the tarball
