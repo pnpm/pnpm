@@ -230,7 +230,7 @@ pub(crate) fn materialize_side_effects<Reporter: self::Reporter>(
 ) -> Result<(), BuildModulesError> {
     // Held only around this one replacement: the build phase runs
     // lifecycle scripts, which may start installs of their own.
-    let swap_lock = crate::ModulesSwapLock::new(directories.modules_dir.to_path_buf());
+    let swap_lock = crate::ModulesSwapLock::new::<Reporter>(directories.modules_dir.to_path_buf());
     import_indexed_dir::<Reporter>(
         directories.logged_methods,
         directories.import_method,

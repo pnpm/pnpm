@@ -37,12 +37,23 @@
 //! Such a holder's liveness cannot be told, so its directory's age decides
 //! when it counts as gone.
 //!
+//! An empty directory names no holder at all: it is either a claim that
+//! is about to be recorded or the remains of a release that could not
+//! remove the directory itself. A claimer with the file lock keeps every
+//! waiter from getting that lock, so a waiter that has it gives any other
+//! claimer [`UNRECORDED_GRACE`] to record itself and then removes the
+//! directory.
+//!
 //! The lock is advisory in a second sense. [`DirLock::acquire`] gives
 //! up after a bounded wait and reports that it could not take the lock,
 //! so a caller can proceed unserialized rather than fail. A lock is
 //! there to avoid a race, and a race lost is better than a command that
 //! refuses to run.
 
+use crate::{
+    FsRemoveDirAll,
+    Host,
+};
 use std::{
     fs::{
         self,
@@ -80,6 +91,11 @@ const POLL_INTERVAL: Duration = Duration::from_millis(50);
 /// How long a Windows lock-directory release may keep a competing
 /// `create_dir` in the delete-pending state.
 const RELEASE_RETRY_BUDGET: Duration = Duration::from_secs(1);
+
+/// How long a waiter leaves an empty lock directory to a claimer that
+/// has yet to record itself. The claimer writes its record right after
+/// creating the directory, so this only has to cover a slow filesystem.
+const UNRECORDED_GRACE: Duration = Duration::from_secs(2);
 
 /// Names the file inside the lock directory that records who took it.
 const OWNER_FILE: &str = "owner";
@@ -139,6 +155,7 @@ impl DirLock {
             abandoned_after,
             deadline,
             release_retry_started: None,
+            unrecorded: None,
         };
         loop {
             match acquisition.poll()? {
@@ -171,6 +188,15 @@ struct Acquisition {
     abandoned_after: Duration,
     deadline: Instant,
     release_retry_started: Option<Instant>,
+    unrecorded: Option<UnrecordedDir>,
+}
+
+/// An empty lock directory, as first seen by this acquisition.
+struct UnrecordedDir {
+    /// Tells the directory apart from another one created at its path
+    /// between two polls.
+    modified: SystemTime,
+    since: Instant,
 }
 
 impl Acquisition {
@@ -188,11 +214,33 @@ impl Acquisition {
         // and a directory already gone was removed by a process without
         // the held file.
         if is_abandoned(&self.path, self.abandoned_after, self.held.id())
-            && remove_lock_dir(&self.path)
+            && remove_lock_dir::<Host>(&self.path).is_ok()
         {
             return Ok(CreateAttempt::Retry);
         }
+        if self.unrecorded_grace_expired() && remove_empty_dir(&self.path).is_ok() {
+            self.unrecorded = None;
+            return Ok(CreateAttempt::Retry);
+        }
         Ok(CreateAttempt::Held)
+    }
+
+    /// Whether this process holds the file lock and the directory has
+    /// been empty for [`UNRECORDED_GRACE`]. Timed by this process's own
+    /// clock, since the directory's timestamp may come from another
+    /// host's.
+    fn unrecorded_grace_expired(&mut self) -> bool {
+        let Some(modified) = self.held.id().and_then(|_| empty_dir_modified(&self.path)) else {
+            self.unrecorded = None;
+            return false;
+        };
+        match &self.unrecorded {
+            Some(seen) if seen.modified == modified => seen.since.elapsed() >= UNRECORDED_GRACE,
+            _ => {
+                self.unrecorded = Some(UnrecordedDir { modified, since: Instant::now() });
+                false
+            }
+        }
     }
 
     fn claim(self) -> io::Result<DirLock> {
@@ -492,7 +540,7 @@ impl Drop for DirLock {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return,
             _ => {}
         }
-        if remove_lock_dir(&self.path)
+        if release_lock_dir::<Host>(&self.path).is_ok()
             && let Some(held) = self.held.take()
         {
             // Unlinked under the OS lock and unlocked only now, so no
@@ -509,7 +557,7 @@ impl Drop for DirLock {
 fn claim(path: PathBuf, mut held: HeldFile) -> io::Result<DirLock> {
     let token = mint_token();
     if let Err(error) = record_claim(&path, &token, held.id()) {
-        let _ = fs::remove_dir_all(&path);
+        let _ = release_lock_dir::<Host>(&path);
         return Err(error);
     }
     Ok(DirLock { path, token, held: held.take_locked() })
@@ -560,12 +608,49 @@ fn is_older_than(path: &Path, age: Duration) -> bool {
         .is_ok_and(|elapsed| elapsed > age)
 }
 
-/// Remove an abandoned lock directory. A directory that is already gone
-/// counts as removed, and the next `create_dir` decides who claims it.
-fn remove_lock_dir(path: &Path) -> bool {
-    match fs::remove_dir_all(path) {
-        Ok(()) => true,
-        Err(error) => error.kind() == io::ErrorKind::NotFound,
+/// When the directory at `path` was last modified, or `None` when it is
+/// not empty or cannot be read.
+fn empty_dir_modified(path: &Path) -> Option<SystemTime> {
+    let modified = fs::metadata(path).and_then(|meta| meta.modified()).ok()?;
+    fs::read_dir(path)
+        .ok()?
+        .next()
+        .is_none()
+        .then_some(modified)
+}
+
+/// Remove this process's own lock directory, waiting out a handle that
+/// another program briefly holds on it. Nobody else retries the removal
+/// once the lock is released.
+fn release_lock_dir<Sys: FsRemoveDirAll>(path: &Path) -> io::Result<()> {
+    crate::retry::retry_fs_operation_for(
+        || remove_lock_dir::<Sys>(path),
+        crate::is_transient_file_lock_error,
+        RELEASE_RETRY_BUDGET,
+    )
+}
+
+/// Remove a lock directory once. A directory that is already gone counts
+/// as removed, and the next `create_dir` decides who claims it.
+///
+/// Where Windows virtualizes the per-user directories, `remove_dir_all`
+/// deletes the entries and then fails with a sharing violation on the
+/// directory itself, every time, while a plain `remove_dir` succeeds.
+fn remove_lock_dir<Sys: FsRemoveDirAll>(path: &Path) -> io::Result<()> {
+    match Sys::remove_dir_all(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
+            remove_empty_dir(path).map_err(|_| error)
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Remove `path` only if it is an empty directory. The check and the
+/// removal are one step, so a claim recorded meanwhile is left alone.
+fn remove_empty_dir(path: &Path) -> io::Result<()> {
+    match fs::remove_dir(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
     }
 }
 

@@ -3,6 +3,7 @@ use super::{
     HeldFile,
     Liveness,
 };
+use crate::FsRemoveDirAll;
 use std::{
     fs::{
         self,
@@ -146,6 +147,108 @@ fn an_unrecorded_directory_is_left_to_its_claimer_while_fresh() {
 
     assert!(contended.is_none(), "a claim in progress is not stolen");
     assert!(path.is_dir(), "the claimer's directory is left alone");
+}
+
+/// A release that emptied the directory but could not remove it leaves
+/// nothing that names a holder
+/// ([pnpm/pnpm#19357](https://github.com/pnpm/pnpm/issues/19357)).
+#[test]
+fn an_empty_directory_is_taken_over_after_the_grace_period() {
+    let root = tempdir().expect("create tempdir");
+    let path = root.path().join("engine.lock");
+    fs::create_dir(&path).expect("plant what a failed release leaves behind");
+
+    let taken = DirLock::acquire(path.clone(), super::UNRECORDED_GRACE * 5, NEVER_ABANDONED)
+        .expect("acquire")
+        .expect("an empty leftover is taken over");
+    assert!(taken.is_owner().expect("inspect owner"));
+
+    drop(taken);
+    assert!(!path.exists());
+}
+
+/// A claimer without the file lock may record itself while a waiter is
+/// already timing its directory.
+#[test]
+fn a_claim_recorded_during_the_grace_period_is_left_alone() {
+    let root = tempdir().expect("create tempdir");
+    let path = root.path().join("engine.lock");
+    fs::create_dir(&path).expect("plant a lock mid-claim");
+
+    let waiter = thread::spawn({
+        let path = path.clone();
+        move || DirLock::acquire(path, super::UNRECORDED_GRACE * 2, NEVER_ABANDONED)
+    });
+    sleep(super::UNRECORDED_GRACE / 4);
+    fs::write(path.join(super::OWNER_FILE), "1-2-3").expect("record the claim");
+
+    let contended = waiter
+        .join()
+        .expect("waiter thread")
+        .expect("acquire");
+    assert!(contended.is_none(), "a recorded claim is not stolen");
+    assert!(path.join(super::OWNER_FILE).is_file());
+}
+
+/// Without the file lock a waiter cannot rule out a claimer that has it.
+#[test]
+fn an_empty_directory_is_not_timed_without_the_file_lock() {
+    let root = tempdir().expect("create tempdir");
+    let path = root.path().join("engine.lock");
+    fs::create_dir(&path).expect("plant a lock mid-claim");
+    let mut held = HeldFile::open(&path);
+    held.held_path = None;
+    let mut acquisition = super::Acquisition {
+        path,
+        held,
+        abandoned_after: NEVER_ABANDONED,
+        deadline: std::time::Instant::now(),
+        release_retry_started: None,
+        unrecorded: None,
+    };
+
+    assert!(matches!(acquisition.poll().expect("poll"), super::CreateAttempt::Held));
+    assert!(acquisition.unrecorded.is_none());
+}
+
+#[test]
+fn a_removal_that_only_empties_the_directory_is_finished() {
+    struct EmptiesThenFails;
+    impl FsRemoveDirAll for EmptiesThenFails {
+        fn remove_dir_all(path: &Path) -> io::Result<()> {
+            for entry in fs::read_dir(path)? {
+                fs::remove_file(entry?.path())?;
+            }
+            Err(io::Error::from(io::ErrorKind::ResourceBusy))
+        }
+    }
+
+    let root = tempdir().expect("create tempdir");
+    let path = root.path().join("engine.lock");
+    plant_dead_holders_lock(&path);
+
+    super::release_lock_dir::<EmptiesThenFails>(&path).expect("release the lock directory");
+
+    assert!(!path.exists());
+}
+
+#[test]
+fn a_removal_that_leaves_entries_reports_its_own_error() {
+    struct RemovesNothing;
+    impl FsRemoveDirAll for RemovesNothing {
+        fn remove_dir_all(_: &Path) -> io::Result<()> {
+            Err(io::Error::from(io::ErrorKind::PermissionDenied))
+        }
+    }
+
+    let root = tempdir().expect("create tempdir");
+    let path = root.path().join("engine.lock");
+    plant_dead_holders_lock(&path);
+
+    let error = super::remove_lock_dir::<RemovesNothing>(&path).expect_err("nothing was removed");
+
+    assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    assert!(path.join(super::OWNER_FILE).is_file());
 }
 
 /// Whoever holds the file lock owns the directory or the right to claim

@@ -29,6 +29,15 @@ pub trait FsRemoveDirent {
     fn remove_dirent(path: &Path) -> io::Result<()>;
 }
 
+/// Remove a directory tree, as [`fs::remove_dir_all`].
+///
+/// The seam exists for [`crate::DirLock`], whose release has to finish a
+/// removal that emptied the directory and then failed on the directory
+/// itself, which a temp dir on a healthy disk never does.
+pub trait FsRemoveDirAll {
+    fn remove_dir_all(path: &Path) -> io::Result<()>;
+}
+
 /// Clone a filesystem entry using copy-on-write, as [`reflink_copy::reflink`].
 /// The destination must not exist. Restricted containers may deny cloning
 /// while allowing ordinary copies, including pnpm/pnpm#14722.
@@ -81,6 +90,12 @@ impl FsCopyContents for Host {
 impl FsRename for Host {
     fn rename(src: &Path, dst: &Path) -> io::Result<()> {
         fs::rename(src, dst)
+    }
+}
+
+impl FsRemoveDirAll for Host {
+    fn remove_dir_all(path: &Path) -> io::Result<()> {
+        fs::remove_dir_all(path)
     }
 }
 
