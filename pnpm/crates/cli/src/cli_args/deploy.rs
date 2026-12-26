@@ -127,7 +127,7 @@ enum DeployError {
     )]
     DryRunNotSupported,
 
-    #[display("The selected project is missing from pnpm-lock.yaml: {project_id}")]
+    #[display("The selected project is missing from the source lockfile: {project_id}")]
     #[diagnostic(code(ERR_PNPM_CANNOT_DEPLOY))]
     MissingImporter { project_id: String },
 }

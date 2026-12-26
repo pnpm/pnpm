@@ -38,7 +38,7 @@ impl DeployArgs {
         !self.install_args.lockfile.fix && self.install_args.effective_frozen_lockfile(config)
     }
 
-    pub(super) async fn shared_source_lockfile<Reporter: pnpm_reporter::Reporter>(
+    pub(super) async fn shared_source_lockfile<Reporter: pnpm_reporter::Reporter + 'static>(
         &self,
         config: &Config,
         workspace_dir: &Path,
@@ -48,7 +48,8 @@ impl DeployArgs {
         hooks: Option<&Arc<dyn pnpm_hooks::PnpmfileHooks>>,
     ) -> miette::Result<Option<Arc<Lockfile>>> {
         let validated = if self.requires_current_lockfile(config) {
-            Box::pin(self.check_source_lockfile_is_current(config, selected, dir)).await?
+            Box::pin(self.check_source_lockfile_is_current::<Reporter>(config, selected, dir))
+                .await?
         } else {
             None
         };
@@ -71,7 +72,14 @@ impl DeployArgs {
         )
         .await?
         {
-            Ok(lockfile) => Ok(Some(lockfile)),
+            Ok(lockfile) => {
+                let project_id = importer_id_from_root_dir(
+                    config.lockfile_dir_for(workspace_dir),
+                    &selected.project.root_dir,
+                );
+                super::lockfile::deploy_importer(&lockfile, &project_id)?;
+                Ok(Some(lockfile))
+            }
             Err(warning) => {
                 warn::<Reporter>(deploy_dir, warning);
                 Ok(None)
@@ -85,7 +93,7 @@ impl DeployArgs {
     /// - Shared lockfile: the projects of [`DeployedImporters`].
     /// - One lockfile per project: the deployed project. The deploy reads no
     ///   other lockfile.
-    async fn check_source_lockfile_is_current(
+    async fn check_source_lockfile_is_current<Reporter: pnpm_reporter::Reporter + 'static>(
         &self,
         config: &Config,
         selected: &SelectedProject,
@@ -96,7 +104,17 @@ impl DeployArgs {
         } else {
             (deployed_project_install(config, selected)?, None)
         };
-        self.install_args.check_frozen_lockfile_is_current(&state, selection.as_ref()).await
+        let shared = config.shares_one_lockfile() && !self.legacy && !config.force_legacy_deploy;
+        let lockfile_dir = state.lockfile_dir();
+        let dirs = |lockfile: &Lockfile| {
+            self.deployed_project_dirs(config, selected, lockfile_dir, lockfile)
+        };
+        self.install_args.check_frozen_lockfile_is_current::<Reporter>(
+            &state,
+            selection.as_ref(),
+            shared.then_some(&dirs),
+        )
+        .await
     }
 
     /// The install of the command line's selection in a workspace that

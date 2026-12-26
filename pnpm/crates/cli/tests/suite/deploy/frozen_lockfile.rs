@@ -10,6 +10,7 @@ use crate::_utils::{
     assert_success,
     importer_has_group_dependency,
     importer_specifier,
+    ndjson_records,
     read_lockfile,
     read_manifest,
     set_dependency,
@@ -173,31 +174,37 @@ fn invalid_branch_lockfile_leaves_a_forced_deploy_target_intact() {
     let fixture = CommandTempCwd::init();
     let workspace = &fixture.workspace;
     write_divergent_lockfiles(workspace);
-    fs::write(workspace.join("pnpm-lock.feature!work.yaml"), "[broken").unwrap();
+    let branch = workspace.join("pnpm-lock.feature!work.yaml");
+    let mut lockfile = read_lockfile(&branch);
+    lockfile.importers.remove("packages/app");
+    lockfile.save_to_path(&branch, pnpm_lockfile::SymlinkedLockfile::Refuse).unwrap();
     let target = workspace.join("out");
     fs::create_dir(&target).unwrap();
     let marker = target.join("previous");
     fs::write(&marker, "keep").unwrap();
 
-    let output =
-        deploy_app(workspace, DeployMode::Shared, &["--force", "--no-frozen-lockfile", "out"]);
-    assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("ERR_PNPM_BROKEN_LOCKFILE"));
-    assert_eq!(fs::read_to_string(marker).unwrap(), "keep");
-    assert!(!target.join("package.json").exists());
+    let assert_preserved = |error: &str| {
+        let output =
+            deploy_app(workspace, DeployMode::Shared, &["--force", "--no-frozen-lockfile", "out"]);
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains(error));
+        assert_eq!(fs::read_to_string(&marker).unwrap(), "keep");
+        assert!(!target.join("package.json").exists());
+    };
+    assert_preserved("ERR_PNPM_CANNOT_DEPLOY");
+    fs::write(&branch, "[broken").unwrap();
+    assert_preserved("ERR_PNPM_BROKEN_LOCKFILE");
 }
 
-#[test]
-fn frozen_deploy_uses_the_pre_resolution_result_once() {
-    let fixture = CommandTempCwd::init();
-    let workspace = &fixture.workspace;
+fn write_pre_resolution_workspace(workspace: &Path) {
     fs::write(workspace.join("pnpm-workspace.yaml"), "packages: ['packages/*']\n").unwrap();
     write_project(workspace, "app", &serde_json::json!({"name": "app", "version": "1.0.0"}));
     write_project(workspace, "child", &serde_json::json!({"name": "child", "version": "2.0.0"}));
     fs::write(
         workspace.join(".pnpmfile.mjs"),
         r"export const hooks = {
-  preResolution ({ wantedLockfile: lock }) {
+  preResolution ({ wantedLockfile: lock }, logger) {
+    logger.warn('checking source graph')
     if (lock.importers?.['.']?.dependencies?.child) throw new Error('applied twice')
     const app = lock.importers?.['packages/app']
     if (app) app.dependencies = { child: { specifier: 'workspace:*', version: 'link:../child' } }
@@ -207,8 +214,39 @@ fn frozen_deploy_uses_the_pre_resolution_result_once() {
     .unwrap();
     install(workspace);
     set_dependency(&workspace.join("packages/app"), "dependencies", "child", "workspace:*");
-    assert_success(&deploy_app(workspace, DeployMode::Shared, &["--frozen-lockfile", "out"]));
+}
+
+#[test]
+fn frozen_deploy_uses_the_pre_resolution_result_once() {
+    let fixture = CommandTempCwd::init();
+    let workspace = &fixture.workspace;
+    write_pre_resolution_workspace(workspace);
+    let output = deploy_app(
+        workspace,
+        DeployMode::Shared,
+        &["--reporter=ndjson", "--frozen-lockfile", "out"],
+    );
+    assert_success(&output);
     assert_eq!(deployed_package_version(&workspace.join("out"), "child"), "2.0.0");
+    let logs = ndjson_records(&output);
+    assert_eq!(
+        logs.iter()
+            .filter(|event| event["name"] == "pnpm:hook")
+            .filter(|event| event["message"] == "checking source graph")
+            .count(),
+        1,
+        "{logs:?}",
+    );
+}
+
+#[test]
+fn frozen_deploy_checks_importers_added_by_pre_resolution() {
+    let fixture = CommandTempCwd::init();
+    let workspace = &fixture.workspace;
+    write_pre_resolution_workspace(workspace);
+    set_dependency(&workspace.join("packages/child"), "dependencies", "missing", "1.0.0");
+    let output = deploy_app(workspace, DeployMode::Shared, &["--frozen-lockfile", "out"]);
+    assert_outdated_lockfile(&output, &workspace.join("out"), "child added by preResolution");
 }
 
 #[test]

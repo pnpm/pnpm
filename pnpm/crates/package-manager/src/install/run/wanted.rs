@@ -106,6 +106,22 @@ pub(super) struct Lockfiles<'a> {
     pub(super) manifest_freshness_inputs: Vec<(String, &'a PackageManifest)>,
 }
 impl<'a> Lockfiles<'a> {
+    pub(super) fn refresh_deploy_scope(
+        &mut self,
+        deploy_dirs: Option<super::validate_frozen::DeployDirs<'_>>,
+        workspace_root: &Path,
+        projects: &[(PathBuf, &'a PackageManifest)],
+    ) {
+        if let (Some(dirs), Some(hooked)) = (deploy_dirs, &self.wanted.hooked) {
+            self.manifest_freshness_inputs =
+                crate::install::workspace_state::selected_manifest_freshness_inputs(
+                    workspace_root,
+                    projects,
+                    &dirs(hooked),
+                );
+        }
+    }
+
     fn new(
         loaded: Option<&'a Lockfile>,
         workspace_root: &Path,

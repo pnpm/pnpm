@@ -85,6 +85,8 @@ Fail the deployment if the workspace lockfile is not in sync with the `package.j
 
 The check is the one [`pnpm install --frozen-lockfile`](./install.md#--frozen-lockfile) runs for the same projects, so [`--ignore-manifest-check`](./install.md#--ignore-manifest-check) skips the comparison with `package.json`. With [`sharedWorkspaceLockfile`](../workspaces.md#sharedworkspacelockfile) set to `false`, pnpm checks only the lockfile of the deployed project.
 
+When creating a dedicated deployment lockfile from a shared lockfile, pnpm runs [`preResolution`](../pnpmfile.md#hookspreresolutionoptions-promisevoid) on the source lockfile during the frozen check. It validates the workspace dependencies the hook adds and does not run the hook again on the generated lockfile.
+
 The [`frozenLockfile`](../settings/store.md#frozenlockfile) setting turns the check on too, and `--no-frozen-lockfile` turns it off. Unlike `pnpm install`, `pnpm deploy` does not turn it on by default in CI.
 
 ### --ignore-scripts

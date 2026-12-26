@@ -92,6 +92,15 @@ pub(super) enum ReferenceLocation {
     Deploy,
 }
 
+pub(super) fn deploy_importer<'a>(
+    lockfile: &'a Lockfile,
+    project_id: &str,
+) -> Result<&'a ProjectSnapshot, DeployError> {
+    lockfile.importers
+        .get(project_id)
+        .ok_or_else(|| DeployError::MissingImporter { project_id: project_id.to_string() })
+}
+
 pub(super) fn create_deploy_files(
     lockfile: &Lockfile,
     selected: &SelectedProject,
@@ -110,9 +119,7 @@ pub(super) fn create_deploy_files(
         references: ReferenceLocation::Workspace,
     };
     let lockfile = &*relocate::prepare_source_lockfile(lockfile, &mut ctx)?;
-    let input_snapshot = lockfile.importers
-        .get(project_id)
-        .ok_or_else(|| DeployError::MissingImporter { project_id: project_id.to_string() })?;
+    let input_snapshot = deploy_importer(lockfile, project_id)?;
     let (declared_dependencies, peer_only_dependencies) =
         dependency_name_sets(&selected.project.manifest);
     let target_snapshot = deploy_snapshot(&DeployedDependencies {
