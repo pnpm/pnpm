@@ -182,15 +182,13 @@ where
     }
 
     if policy_excludes == PolicyExcludes::Forbidden {
-        return Err(MinimumReleaseAgeError::StrictRequiresSave {
-            violations: format_violation_error(&immature),
-        });
+        let violations = format_violation_error(&immature);
+        return Err(MinimumReleaseAgeError::StrictRequiresSave { violations });
     }
 
     if !can_prompt {
-        return Err(MinimumReleaseAgeError::NoMatureMatchingVersion {
-            message: format_violation_error(&immature),
-        });
+        let message = format_violation_error(&immature);
+        return Err(MinimumReleaseAgeError::NoMatureMatchingVersion { message });
     }
 
     let message = format_prompt(&immature);
