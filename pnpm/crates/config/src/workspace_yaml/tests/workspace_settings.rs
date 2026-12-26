@@ -1333,7 +1333,7 @@ fn registry_missing_time_only_affects_the_declared_url() {
 #[test]
 fn registry_metadata_options_preserve_a_global_missing_time_action() {
     let mut config = Config::default();
-    for field in ["missingTime: error", "supportsTimeField: true"] {
+    for field in ["serverType: artifactory", "missingTime: error", "supportsTimeField: true"] {
         let settings: WorkspaceSettings = serde_saphyr::from_str(&format!(
             "registries:\n  https://mirror.example.org/: {{{field}}}\n",
         ))
@@ -1343,6 +1343,7 @@ fn registry_metadata_options_preserve_a_global_missing_time_action() {
     let options = config.registry_options_by_url["https://mirror.example.org/"];
     assert_eq!(options.missing_time, Some(pnpm_lockfile::AgePolicyAction::Error));
     assert_eq!(options.supports_time_field, Some(true));
+    assert_eq!(options.server_type, None);
 }
 
 #[test]

@@ -486,11 +486,12 @@ pub(super) fn merge_registry_options(
     target: &mut BTreeMap<String, RegistryOptions>,
     layer: BTreeMap<String, RegistryOptions>,
 ) {
-    for (registry, mut options) in layer {
+    for (registry, options) in layer {
         let current = target.entry(registry).or_default();
-        options.missing_time = options.missing_time.or(current.missing_time);
-        options.supports_time_field = options.supports_time_field.or(current.supports_time_field);
-        options.server_type = options.server_type.or(current.server_type);
-        *current = options;
+        current.missing_time = options.missing_time.or(current.missing_time);
+        if options.server_type.is_some() || options.supports_time_field.is_some() {
+            current.server_type = options.server_type;
+            current.supports_time_field = options.supports_time_field;
+        }
     }
 }

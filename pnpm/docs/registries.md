@@ -155,7 +155,7 @@ registries:
 
 With `warn`, pnpm warns and skips the age check for undated versions. With `error`, pnpm requires a publication time. Both settings still enforce the minimum age for dated versions.
 
-If you use pnpr, upgrade it to a version that supports `missingTime` before setting this option. Older clients and servers can reject the registry configuration. Before downgrading, remove the registry overrides and choose one [global setting](./settings/dependency-resolution.md#minimumreleaseageignoremissingtime) for all registries. Older versions cannot enforce different rules per registry.
+If you use pnpr, upgrade it to a version that supports `missingTime` before setting this option. Older clients and servers can reject the registry configuration. Before downgrading, [move the entire age policy and its exclusions to the flat settings](./settings/dependency-resolution.md#agepolicy). Remove the registry overrides and choose one [global setting](./settings/dependency-resolution.md#minimumreleaseageignoremissingtime) for all registries. Older versions cannot enforce different rules per registry.
 
 ### supportsTimeField
 
