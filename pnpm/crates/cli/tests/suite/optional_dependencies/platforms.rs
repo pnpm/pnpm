@@ -2,14 +2,16 @@ use super::{
     ManifestDeps,
     WorkspaceFixture,
     append_workspace_yaml_key,
-    assert_success,
-    ndjson_records,
     pnpm_in,
     read_current_lockfile,
     read_skipped,
     read_wanted_lockfile,
     sorted_keys,
     write_manifest,
+};
+use crate::_utils::{
+    assert_success,
+    ndjson_records,
 };
 use assert_cmd::assert::OutputAssertExt;
 use command_extra::CommandExtra;
