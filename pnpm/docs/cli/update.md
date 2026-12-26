@@ -110,6 +110,28 @@ pnpm --recursive update --depth 0
 pnpm --recursive update typescript@latest
 ```
 
+### --recursive-update
+
+* Default: **false**
+* Type: **Boolean**
+
+Makes an unfiltered `pnpm update` run recursively across every workspace
+project, like `pnpm update -r`. It only takes effect inside a real workspace
+(`pnpm-workspace.yaml` present); outside a workspace it has no effect. An
+explicit `--recursive` / `--no-recursive` flag overrides the setting.
+
+Can also be set with the `RECURSIVE_UPDATE` environment variable or the
+`recursiveUpdate` key in `pnpm-workspace.yaml`.
+
+```sh
+pnpm update --recursive-update
+PNPM_CONFIG_RECURSIVE_UPDATE=true pnpm update
+```
+
+```yaml title="pnpm-workspace.yaml"
+recursiveUpdate: true
+```
+
 ### --depth &lt;number\>
 
 * Default: **Infinity**

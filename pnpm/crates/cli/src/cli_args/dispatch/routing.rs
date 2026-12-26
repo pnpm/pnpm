@@ -47,7 +47,12 @@ pub(super) fn route<'a>(
         CliCommand::InstallTest(args) => dispatch_install::install_test(ctx, args),
         CliCommand::Ci(args) => dispatch_install::ci(ctx, args),
         CliCommand::Pipeline(args) => dispatch_install::pipeline(ctx, args),
-        CliCommand::Update(args) => dispatch_install::update(ctx, args),
+        CliCommand::Update(args) => dispatch_install::update(
+            ctx,
+            args,
+            ctx.workspace.recursive_from_command_line,
+            ctx.workspace.no_recursive_from_command_line,
+        ),
         CliCommand::Rebuild(args) => dispatch_install::rebuild(ctx, args, "rebuild"),
         CliCommand::Rb(args) => dispatch_install::rebuild(ctx, args, "rb"),
         CliCommand::Remove(args) => dispatch_install::remove(ctx, args),
