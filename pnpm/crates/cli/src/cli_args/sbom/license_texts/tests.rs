@@ -93,7 +93,16 @@ fn license_texts_of_a_missing_directory_are_empty() {
 
 #[test]
 fn license_file_names_match_the_license_licence_and_copying_prefixes() {
-    for name in ["LICENSE", "LICENSE.md", "licence", "Licence.txt", "COPYING", "copying.lib"] {
+    for name in [
+        "LICENSE",
+        "LICENSE.md",
+        "licence",
+        "Licence.txt",
+        "COPYING",
+        "copying.lib",
+        "LICENSE.txt",
+        "LICENSE.MIT",
+    ] {
         assert!(is_license_file_name(OsStr::new(name)), "{name}");
     }
     for name in [
@@ -106,6 +115,10 @@ fn license_file_names_match_the_license_licence_and_copying_prefixes() {
         "licenses.json",
         "license-checker.py",
         "license.sh",
+        "License.vue",
+        "License.svelte",
+        "license-checker.coffee",
+        "licenses.yml",
     ] {
         assert!(!is_license_file_name(OsStr::new(name)), "{name}");
     }

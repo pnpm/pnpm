@@ -62,8 +62,9 @@ pub(super) fn read_license_texts(pkg_dir: &Path, remaining_bytes: &mut usize) ->
 /// Extensions of the code and data files a package may name after licenses,
 /// such as `license-checker.js` or `licenses.json`.
 const NON_LICENSE_EXTENSIONS: &[&str] = &[
-    "c", "cjs", "cpp", "cs", "cts", "go", "h", "java", "js", "json", "jsx", "map", "mjs", "mts",
-    "php", "ps1", "py", "rb", "rs", "sh", "ts", "tsx",
+    "c", "cjs", "coffee", "cpp", "cs", "css", "cts", "go", "h", "java", "js", "json", "jsx", "kt",
+    "less", "lua", "map", "mjs", "mts", "php", "pl", "ps1", "py", "rb", "rs", "scss", "sh",
+    "svelte", "swift", "toml", "ts", "tsx", "vue", "xml", "yaml", "yml",
 ];
 
 fn is_license_file_name(name: &std::ffi::OsStr) -> bool {
