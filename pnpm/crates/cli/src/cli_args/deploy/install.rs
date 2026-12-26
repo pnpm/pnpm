@@ -301,7 +301,10 @@ impl DeployArgs {
         if legacy {
             install.run_legacy_deploy::<ReporterT>(source_root, extra_workspace_dirs).await
         } else {
-            install.run_shared_deploy::<ReporterT>(extra_workspace_dirs).await
+            let pre_resolution_applied = self.requires_current_lockfile(state.config)
+                && !self.install_args.lockfile.ignore_manifest_check;
+            install.run_shared_deploy::<ReporterT>(extra_workspace_dirs, pre_resolution_applied)
+                .await
         }
         .wrap_err("installing deployed dependencies")
     }

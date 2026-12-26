@@ -2,6 +2,7 @@ use super::{
     DeployArgs,
     SelectedProject,
     deployed_importers::DeployedImporters,
+    warn,
 };
 use crate::{
     cli_args::pipelines::{
@@ -37,13 +38,54 @@ impl DeployArgs {
         !self.install_args.lockfile.fix && self.install_args.effective_frozen_lockfile(config)
     }
 
+    pub(super) async fn shared_source_lockfile<Reporter: pnpm_reporter::Reporter>(
+        &self,
+        config: &Config,
+        workspace_dir: &Path,
+        selected: &SelectedProject,
+        dir: &Path,
+        deploy_dir: &Path,
+        hooks: Option<&Arc<dyn pnpm_hooks::PnpmfileHooks>>,
+    ) -> miette::Result<Option<Arc<Lockfile>>> {
+        let validated = if self.requires_current_lockfile(config) {
+            Box::pin(self.check_source_lockfile_is_current(config, selected, dir)).await?
+        } else {
+            None
+        };
+        if !config.shares_one_lockfile() {
+            return Ok(None);
+        }
+        if self.legacy || config.force_legacy_deploy {
+            warn::<Reporter>(
+                deploy_dir,
+                "Shared workspace lockfile detected but configuration forces legacy deploy implementation.",
+            );
+            return Ok(None);
+        }
+        match self.load_deploy_lockfile::<Reporter>(
+            workspace_dir,
+            config,
+            selected,
+            validated,
+            hooks,
+        )
+        .await?
+        {
+            Ok(lockfile) => Ok(Some(lockfile)),
+            Err(warning) => {
+                warn::<Reporter>(deploy_dir, warning);
+                Ok(None)
+            }
+        }
+    }
+
     /// Fail unless a frozen install accepts the source lockfile for every
     /// project the deploy reads from it.
     ///
     /// - Shared lockfile: the projects of [`DeployedImporters`].
     /// - One lockfile per project: the deployed project. The deploy reads no
     ///   other lockfile.
-    pub(super) async fn check_source_lockfile_is_current(
+    async fn check_source_lockfile_is_current(
         &self,
         config: &Config,
         selected: &SelectedProject,

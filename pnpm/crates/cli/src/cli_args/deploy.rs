@@ -216,22 +216,25 @@ impl DeployArgs {
         // do so without having emptied the target first.
         let source_hooks = source_pnpmfile_hooks(config, &selected.project.root_dir)?;
 
-        let force_legacy = self.legacy || config.force_legacy_deploy;
         let deploy_dir = resolve_target_dir(dir, &self.target_dirs[0]);
-        let validated = if self.requires_current_lockfile(config) {
-            Box::pin(self.check_source_lockfile_is_current(config, &selected, dir)).await?
-        } else {
-            None
-        };
+        let shared = Box::pin(self.shared_source_lockfile::<ReporterT>(
+            config,
+            workspace_dir,
+            &selected,
+            dir,
+            &deploy_dir,
+            source_hooks.as_ref(),
+        ))
+        .await?;
         self.prepare_target::<ReporterT>(config, workspace_dir, &selected, &deploy_dir, dir)?;
 
-        if config.shares_one_lockfile() && !force_legacy {
+        if let Some(lockfile) = shared {
             match Box::pin(self.deploy_from_shared_lockfile::<ReporterT>(
                 config,
                 workspace_dir,
                 &selected,
                 &deploy_dir,
-                validated,
+                lockfile,
                 source_hooks.as_ref().map(Arc::clone),
             ))
             .await?
@@ -239,11 +242,6 @@ impl DeployArgs {
                 SharedDeployOutcome::Deployed => return Ok(()),
                 SharedDeployOutcome::Fallback(warning) => warn::<ReporterT>(&deploy_dir, warning),
             }
-        } else if config.shares_one_lockfile() && force_legacy {
-            warn::<ReporterT>(
-                &deploy_dir,
-                "Shared workspace lockfile detected but configuration forces legacy deploy implementation.",
-            );
         }
 
         self.run_legacy_deploy::<ReporterT>(config, &selected, &deploy_dir, source_hooks).await
@@ -314,23 +312,11 @@ impl DeployArgs {
         workspace_dir: &Path,
         selected: &SelectedProject,
         deploy_dir: &Path,
-        validated: Option<Arc<Lockfile>>,
+        lockfile: Arc<Lockfile>,
         source_hooks: Option<Arc<dyn pnpm_hooks::PnpmfileHooks>>,
     ) -> miette::Result<SharedDeployOutcome> {
         let deploy_dir = &real_deploy_dir(deploy_dir)?;
         let lockfile_dir = config.lockfile_dir_for(workspace_dir);
-        let lockfile = match self.load_deploy_lockfile::<ReporterT>(
-            workspace_dir,
-            config,
-            selected,
-            validated,
-            source_hooks.as_ref(),
-        )
-        .await?
-        {
-            Ok(lockfile) => lockfile,
-            Err(warning) => return Ok(SharedDeployOutcome::Fallback(warning)),
-        };
         let deploy_files = match self.prepare_shared_deploy(
             config,
             lockfile_dir,

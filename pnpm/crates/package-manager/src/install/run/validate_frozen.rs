@@ -87,6 +87,13 @@ pub(crate) struct PreparedFrozenRun {
     pub(crate) pre_resolution: Option<PreparedPreResolution>,
 }
 
+impl PreparedFrozenRun {
+    pub(crate) fn after_pre_resolution() -> Self {
+        Self { manifests: None, pre_resolution: Some(PreparedPreResolution::default()) }
+    }
+}
+
+#[derive(Default)]
 pub(crate) struct PreparedPreResolution {
     pub(crate) hooked_wanted: Option<Lockfile>,
     pub(crate) hooked_current: Option<Lockfile>,
@@ -121,7 +128,12 @@ where
             FrozenVirtualStoreClean::RemovesVirtualStore,
         )
         .await
-        .map(|prepared| prepared.reconciled.or(prepared.verified_wanted))
+        .map(|prepared| {
+            prepared.pre_resolution.hooked_wanted
+                .map(Arc::new)
+                .or(prepared.reconciled)
+                .or(prepared.verified_wanted)
+        })
     }
 
     /// Validate non-frozen preflight invariants (mode compatibility, workspace

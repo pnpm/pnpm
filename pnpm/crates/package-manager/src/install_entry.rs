@@ -14,6 +14,7 @@ use crate::{
         InstallRunOptions,
         InstallSaveOptions,
         InstallVerificationOptions,
+        PreparedFrozenRun,
         ProjectMutation,
         WorkspaceInstallSelection,
     },
@@ -327,8 +328,15 @@ where
     pub async fn run_shared_deploy<Reporter: self::Reporter + 'static>(
         self,
         extra_workspace_dirs: Vec<String>,
+        pre_resolution_applied: bool,
     ) -> Result<(), InstallError> {
         Box::pin(self.run_inner::<Reporter>(InstallRunOptions {
+            manifests: InstallManifestOptions {
+                prepared_frozen: pre_resolution_applied.then(
+                    PreparedFrozenRun::after_pre_resolution,
+                ),
+                ..Default::default()
+            },
             verification: InstallVerificationOptions { extra_workspace_dirs, ..Default::default() },
             ..Default::default()
         }))

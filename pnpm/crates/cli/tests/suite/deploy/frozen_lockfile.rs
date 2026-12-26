@@ -169,6 +169,49 @@ fn shared_deploy_uses_the_branch_lockfile_with_or_without_a_shared_base() {
 }
 
 #[test]
+fn invalid_branch_lockfile_leaves_a_forced_deploy_target_intact() {
+    let fixture = CommandTempCwd::init();
+    let workspace = &fixture.workspace;
+    write_divergent_lockfiles(workspace);
+    fs::write(workspace.join("pnpm-lock.feature!work.yaml"), "[broken").unwrap();
+    let target = workspace.join("out");
+    fs::create_dir(&target).unwrap();
+    let marker = target.join("previous");
+    fs::write(&marker, "keep").unwrap();
+
+    let output =
+        deploy_app(workspace, DeployMode::Shared, &["--force", "--no-frozen-lockfile", "out"]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("ERR_PNPM_BROKEN_LOCKFILE"));
+    assert_eq!(fs::read_to_string(marker).unwrap(), "keep");
+    assert!(!target.join("package.json").exists());
+}
+
+#[test]
+fn frozen_deploy_uses_the_pre_resolution_result_once() {
+    let fixture = CommandTempCwd::init();
+    let workspace = &fixture.workspace;
+    fs::write(workspace.join("pnpm-workspace.yaml"), "packages: ['packages/*']\n").unwrap();
+    write_project(workspace, "app", &serde_json::json!({"name": "app", "version": "1.0.0"}));
+    write_project(workspace, "child", &serde_json::json!({"name": "child", "version": "2.0.0"}));
+    fs::write(
+        workspace.join(".pnpmfile.mjs"),
+        r"export const hooks = {
+  preResolution ({ wantedLockfile: lock }) {
+    if (lock.importers?.['.']?.dependencies?.child) throw new Error('applied twice')
+    const app = lock.importers?.['packages/app']
+    if (app) app.dependencies = { child: { specifier: 'workspace:*', version: 'link:../child' } }
+  }
+}",
+    )
+    .unwrap();
+    install(workspace);
+    set_dependency(&workspace.join("packages/app"), "dependencies", "child", "workspace:*");
+    assert_success(&deploy_app(workspace, DeployMode::Shared, &["--frozen-lockfile", "out"]));
+    assert_eq!(deployed_package_version(&workspace.join("out"), "child"), "2.0.0");
+}
+
+#[test]
 fn shared_deploy_reconciles_merged_branch_dependencies_with_the_manifest() {
     let fixture = CommandTempCwd::init();
     let workspace = &fixture.workspace;
