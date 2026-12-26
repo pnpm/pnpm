@@ -9,10 +9,17 @@ use super::{
     sorted_keys,
     write_manifest,
 };
+use crate::_utils::{
+    assert_success,
+    ndjson_records,
+};
 use assert_cmd::assert::OutputAssertExt;
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::bin::CommandTempCwd;
-use std::fs;
+use std::{
+    fs,
+    path::Path,
+};
 
 #[test]
 fn supported_architectures_resolve_prunes_an_optional_subtree_from_the_lockfile() {
@@ -542,6 +549,80 @@ fn remove_optional_dependencies_when_architectures_change_and_a_dependency_is_ad
     }
 
     drop((root, npmrc_info)); // cleanup
+}
+
+/// The direct dependencies a run of pnpm reports as removed, and how many
+/// packages it counts as removed.
+fn reported_removals(workspace: &Path, args: &[&str]) -> (Vec<String>, u64) {
+    let output = pnpm_in(workspace)
+        .with_args(args)
+        .with_arg("--reporter=ndjson")
+        .output()
+        .expect("run pnpm");
+    assert_success(&output);
+    let records = ndjson_records(&output);
+    let names = records
+        .iter()
+        .filter_map(|record| record["removed"]["name"].as_str())
+        .map(str::to_owned)
+        .collect();
+    let count = records
+        .iter()
+        .filter_map(|record| record["removed"].as_u64())
+        .sum();
+    (names, count)
+}
+
+/// The lockfile records an optional dependency this host cannot use, but no
+/// install puts it in `node_modules`, so none takes it away either.
+#[test]
+fn a_skipped_optional_dependency_is_not_reported_as_removed() {
+    const KEPT: &str = "@pnpm.e2e/not-compatible-with-any-os";
+    const DROPPED: &str = "@pnpm.e2e/not-compatible-with-not-compatible-dep";
+    for node_linker in ["isolated", "hoisted"] {
+        let fixture = CommandTempCwd::init().add_mocked_registry();
+        let workspace = &fixture.workspace;
+        append_workspace_yaml_key(workspace, "nodeLinker", node_linker);
+        write_manifest(
+            workspace,
+            &serde_json::json!({
+                "dependencies": { "@pnpm.e2e/foo": "100.0.0" },
+                "optionalDependencies": { KEPT: "*", DROPPED: "*" },
+            }),
+        );
+
+        for args in [["install"].as_slice(), &["add", "@pnpm.e2e/bar"], &["remove", DROPPED]] {
+            assert_eq!(
+                reported_removals(workspace, args),
+                (vec![], 0),
+                "nodeLinker={node_linker}, args={args:?}",
+            );
+        }
+    }
+}
+
+#[test]
+fn an_optional_dependency_is_reported_as_removed_once_the_host_stops_supporting_it() {
+    const PKG: &str = "@pnpm.e2e/not-compatible-with-any-os";
+    for node_linker in ["isolated", "hoisted"] {
+        let fixture = CommandTempCwd::init().add_mocked_registry();
+        let workspace = &fixture.workspace;
+        append_workspace_yaml_key(workspace, "nodeLinker", node_linker);
+        write_manifest(workspace, &serde_json::json!({ "optionalDependencies": { PKG: "*" } }));
+        pnpm_in(workspace)
+            .with_args(["install", "--os", "this-os-does-not-exist"])
+            .assert()
+            .success();
+        let installed = workspace.join("node_modules").join(PKG);
+        assert!(installed.exists(), "nodeLinker={node_linker}");
+
+        let (removed, _) = reported_removals(workspace, &["install"]);
+        assert_eq!(removed, [PKG], "nodeLinker={node_linker}");
+        assert!(!installed.exists(), "nodeLinker={node_linker}");
+
+        let (removed, _) = reported_removals(workspace, &["add", "@pnpm.e2e/foo@100.0.0"]);
+        assert_eq!(removed, [""; 0], "nodeLinker={node_linker}");
+    }
 }
 
 /// The CLI-flag variant of the `supportedArchitectures` invalidation:
