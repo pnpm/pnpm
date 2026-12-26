@@ -119,6 +119,7 @@ fn package_directory_is_confined_to_node_modules() {
 
     assert!(confined_package_dir(tmp.path(), "package").is_some());
     assert!(confined_package_dir(tmp.path(), "../outside").is_none());
+    assert!(confined_package_dir(tmp.path(), r"..\outside").is_none());
     assert!(confined_package_dir(tmp.path(), "/etc").is_none());
 }
 

@@ -32,7 +32,7 @@ const MAX_TOTAL_LICENSE_TEXTS_BYTES: usize = 64 * 1024 * 1024;
 pub(super) struct ManifestReads {
     /// Purls whose component carries the metadata of a manifest.
     described: HashSet<String>,
-    /// Package directories already read, whether a manifest was found or not.
+    /// Package directories already tried, whether a manifest was found or not.
     read_dirs: HashSet<PathBuf>,
     /// `--gather-license-texts`: whether components also carry the license
     /// texts found in their installed package directory.
@@ -87,18 +87,17 @@ impl ManifestReads {
         if self.described.contains(&component.purl) {
             return;
         }
+        let slot_dir = layout.slot_dir(key);
+        if !self.read_dirs.insert(slot_dir.join("node_modules").join(&component.name)) {
+            return;
+        }
         if !layout.is_slot_canonically_contained(key) {
             return;
         }
-        let slot_dir = layout.slot_dir(key);
         let Some(pkg_dir) = confined_package_dir(&slot_dir, &component.name) else {
             return;
         };
-        if self.read_dirs.contains(&pkg_dir) {
-            return;
-        }
         let manifest = safe_read_package_json_from_dir(&pkg_dir);
-        self.read_dirs.insert(pkg_dir.clone());
         let Ok(Some(manifest)) = manifest else {
             return;
         };
