@@ -149,3 +149,16 @@ impl RegistryDeclaration {
         self.ecosystem.unwrap_or_default()
     }
 }
+
+/// The selected registry can override the default for undated versions.
+#[must_use]
+pub fn allow_missing_release_time(
+    options: Option<&BTreeMap<String, pnpm_lockfile::RegistryOptions>>,
+    registry: &str,
+    default: bool,
+) -> bool {
+    options
+        .and_then(|by_url| by_url.get(pnpm_network::normalize_registry_url(registry).as_ref()))
+        .and_then(|options| options.missing_time)
+        .map_or(default, |action| action == pnpm_lockfile::AgePolicyAction::Warn)
+}

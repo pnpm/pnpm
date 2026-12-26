@@ -32,3 +32,29 @@ fn a_skills_reset_does_not_clear_a_cli_skills_field() {
     assert_eq!(filter_hook_delta(&config, hook_delta.clone()), json!({ "saveExact": true }));
     assert_eq!(filter_hook_delta(&Config::default(), hook_delta.clone()), hook_delta);
 }
+
+#[test]
+fn grouped_hook_age_policy_respects_individual_cli_options() {
+    let mut config = Config {
+        minimum_release_age: Some(0),
+        minimum_release_age_strict: Some(false),
+        minimum_release_age_ignore_missing_time: true,
+        cli_settings: [
+            "minimumReleaseAge",
+            "minimumReleaseAgeStrict",
+            "minimumReleaseAgeExclude",
+            "minimumReleaseAgeExcludePrune",
+        ]
+        .map(str::to_owned)
+        .into(),
+        ..Config::default()
+    };
+    let hook =
+        json!({"agePolicy":{"min":"7d","onFail":"error","exclude":["example"],"unused":"prune"}});
+    super::apply_hook_delta(&mut config, &json!({}), &hook, std::path::Path::new(".")).unwrap();
+    assert_eq!(config.minimum_release_age, Some(0));
+    assert_eq!(config.minimum_release_age_strict, Some(false));
+    assert_eq!(config.minimum_release_age_exclude, None);
+    assert!(!config.minimum_release_age_exclude_prune);
+    assert!(!config.minimum_release_age_ignore_missing_time);
+}

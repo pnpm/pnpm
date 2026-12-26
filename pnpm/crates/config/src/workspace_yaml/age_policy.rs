@@ -93,6 +93,29 @@ impl OnFail {
 }
 
 impl WorkspaceSettings {
+    /// Expand the hook's policy before protecting individual command-line settings.
+    pub fn expand_age_policy_delta(delta: &mut serde_json::Value) -> serde_json::Result<()> {
+        let Some(map) = delta.as_object_mut() else { return Ok(()) };
+        let Some(value) = map.remove("agePolicy") else { return Ok(()) };
+        if value.is_null() {
+            for key in [
+                "minimumReleaseAge",
+                "minimumReleaseAgeStrict",
+                "minimumReleaseAgeIgnoreMissingTime",
+                "minimumReleaseAgeExclude",
+                "minimumReleaseAgeExcludePrune",
+            ] {
+                map.insert(key.to_owned(), serde_json::Value::Null);
+            }
+        } else {
+            let mut settings =
+                Self { age_policy: Some(serde_json::from_value(value)?), ..Self::default() };
+            settings.flatten_age_policy();
+            crate::insert_set_fields(map, &settings);
+        }
+        Ok(())
+    }
+
     pub(crate) fn flatten_age_policy(&mut self) {
         let Some(policy) = self.age_policy.take() else { return };
         let section = match policy {

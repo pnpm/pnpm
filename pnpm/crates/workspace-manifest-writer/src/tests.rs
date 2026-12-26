@@ -859,6 +859,14 @@ mod minimum_release_age_exclude_prune {
     }
 
     #[test]
+    fn grouped_age_exclusions_allow_indentless_sequences() {
+        let original =
+            "agePolicy:\n  min: 7d\n  exclude:\n  - gone\n  - kept # reason\n  unused: prune\n";
+        let out = run_age_cleanup(Some(original), Some(&resolved(&[("kept", &["1.0.0"])])));
+        assert_eq!(out.unwrap(), original.replace("  - gone\n", ""));
+    }
+
+    #[test]
     fn pruning_last_grouped_exclusion_does_not_restore_shadowed_entries() {
         let original =
             "minimumReleaseAgeExclude: [old]\nagePolicy:\n  min: 7d\n  exclude: [gone]\n";

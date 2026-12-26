@@ -818,7 +818,7 @@ fn self_update_ignores_workspace_registry_time_policy_in_both_directions() {
         let config = Config::new().current_for_self_update::<HostNoHome>(tmp.path()).unwrap();
         assert!(config.registry_supports_time_field(registry));
         assert_eq!(
-            pnpm_lockfile::allow_missing_release_time(
+            pnpm_resolving_resolver_base::allow_missing_release_time(
                 Some(&config.registry_options_by_url),
                 registry,
                 allow,

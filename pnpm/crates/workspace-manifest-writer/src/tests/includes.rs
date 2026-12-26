@@ -347,38 +347,28 @@ fn a_path_set_on_an_included_file_keeps_meaning_what_it_means_in_the_root() {
 
 #[test]
 fn age_exclusions_go_to_the_file_owning_the_group() {
-    let dir = workspace();
-    let path = dir.path().join("security.yaml");
-    fs::write(&path, "agePolicy:\n  min: 7d\n").unwrap();
+    let dir = TempDir::new().unwrap();
+    let root = "include:\n  ./security.yaml: [agePolicy]\n";
+    fs::write(dir.path().join("pnpm-workspace.yaml"), root).unwrap();
+    fs::write(dir.path().join("security.yaml"), "agePolicy:\n  min: 7d\n").unwrap();
     let opts = UpdateWorkspaceManifestOptions {
         added_minimum_release_age_excludes: &["example@1.0.0".to_string()],
         ..Default::default()
     };
     update_workspace_manifest(dir.path(), &opts).unwrap();
-    assert!(read(dir.path(), "security.yaml").contains("  exclude:\n    - example@1.0.0"));
-    assert_eq!(read(dir.path(), "pnpm-workspace.yaml"), ROOT);
+    let security = read(dir.path(), "security.yaml");
+    assert!(security.contains("  exclude:\n    - example@1.0.0"), "{security}");
+    assert_eq!(read(dir.path(), "pnpm-workspace.yaml"), root);
 }
 
 #[test]
-fn pruning_the_last_grouped_exclusion_keeps_flat_entries_inactive() {
-    let dir = TempDir::new().unwrap();
-    let root = "minimumReleaseAgeExclude: [kept]\ninclude:\n  ./security.yaml: [agePolicy]\n";
-    fs::write(dir.path().join("pnpm-workspace.yaml"), root).unwrap();
-    fs::write(
-        dir.path().join("security.yaml"),
-        "agePolicy:\n  unused: prune\n  exclude:\n    - gone\n",
-    )
-    .unwrap();
-    let resolved = crate::ResolvedPackageVersions::from([(
-        "kept".to_owned(),
-        std::collections::BTreeSet::from(["1.0.0".to_owned()]),
-    )]);
+fn automatic_exclusions_respect_a_separate_reservation() {
+    let dir = workspace();
+    fs::write(dir.path().join("security.yaml"), "agePolicy:\n  onFail: warn\n").unwrap();
     let opts = UpdateWorkspaceManifestOptions {
-        prune_minimum_release_age_excludes: true,
-        resolved_package_versions: Some(&resolved),
+        added_minimum_release_age_excludes: &["example@1.0.0".to_string()],
         ..Default::default()
     };
-    update_workspace_manifest(dir.path(), &opts).unwrap();
-    assert_eq!(read(dir.path(), "security.yaml"), "agePolicy:\n  unused: prune\n  exclude: []\n");
-    assert_eq!(read(dir.path(), "pnpm-workspace.yaml"), root);
+    let error = update_workspace_manifest(dir.path(), &opts).unwrap_err();
+    assert!(matches!(error, UpdateWorkspaceManifestError::OwnedByConfigDependency { .. }));
 }

@@ -113,7 +113,7 @@ impl<'a> PickState<'a> {
                 include_latest_tag: opts.include_latest_tag,
                 current_version: opts.current_version,
                 missing_time: MissingTimeHandling {
-                    ignore: pnpm_lockfile::allow_missing_release_time(
+                    ignore: pnpm_resolving_resolver_base::allow_missing_release_time(
                         ctx.pnpr_format.map(|format| format.registry_options),
                         opts.registry,
                         ctx.cache_policy.ignore_missing_time_field,

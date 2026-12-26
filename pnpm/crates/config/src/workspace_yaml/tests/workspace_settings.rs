@@ -1319,7 +1319,7 @@ fn registry_missing_time_only_affects_the_declared_url() {
     let mut config = Config::default();
     settings.apply_to(&mut config, Path::new("."));
     let allows = |url| {
-        pnpm_lockfile::allow_missing_release_time(
+        pnpm_resolving_resolver_base::allow_missing_release_time(
             Some(&config.registry_options_by_url),
             url,
             config.minimum_release_age_ignore_missing_time,
@@ -1343,4 +1343,20 @@ fn registry_metadata_options_preserve_a_global_missing_time_action() {
     let options = config.registry_options_by_url["https://mirror.example.org/"];
     assert_eq!(options.missing_time, Some(pnpm_lockfile::AgePolicyAction::Error));
     assert_eq!(options.supports_time_field, Some(true));
+}
+
+#[test]
+fn registry_missing_time_matches_the_npm_alias() {
+    let settings: WorkspaceSettings =
+        serde_saphyr::from_str("registries:\n  https://registry.npmjs.com/: {missingTime: error}")
+            .unwrap();
+    let mut config = Config::default();
+    settings.apply_to(&mut config, Path::new("."));
+    for registry in ["https://registry.npmjs.com", "https://registry.npmjs.org/"] {
+        assert!(!pnpm_resolving_resolver_base::allow_missing_release_time(
+            Some(&config.registry_options_by_url),
+            registry,
+            true,
+        ));
+    }
 }

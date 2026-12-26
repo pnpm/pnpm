@@ -91,6 +91,9 @@ impl Include {
         let SettingSlot::Setting(name) = slot else {
             return false;
         };
+        if key == "agePolicy" {
+            return true;
+        }
         name.strip_suffix(".unused") == Some(key)
             && match key {
                 "overrides" | "permissions" => matches!(self.source, IncludeSource::Local { .. }),
@@ -154,8 +157,29 @@ pub(super) fn defined_slots(key: &str, value: &Value) -> Vec<SettingSlot> {
         },
         _ => vec![SettingSlot::Setting(canonical_setting_name(key).to_string())],
     };
-    add_option_slots(&mut slots, key, value);
+    if key == "agePolicy" {
+        add_age_policy_slots(&mut slots, value);
+    } else {
+        add_option_slots(&mut slots, key, value);
+    }
     slots
+}
+
+fn add_age_policy_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
+    let failure = value.get("onFail");
+    let sets_action =
+        |key: &str| failure.is_some_and(|action| !action.is_mapping() || action.get(key).is_some());
+    for (defined, alias) in [
+        (!value.is_mapping() || value.get("min").is_some(), "minimumReleaseAge"),
+        (value.get("exclude").is_some(), "minimumReleaseAgeExclude"),
+        (value.get("unused").is_some(), "minimumReleaseAgeExcludePrune"),
+        (sets_action("noMatureVersion"), "minimumReleaseAgeStrict"),
+        (sets_action("missingTime"), "minimumReleaseAgeIgnoreMissingTime"),
+    ] {
+        if defined {
+            slots.push(SettingSlot::Setting(alias.to_owned()));
+        }
+    }
 }
 
 fn add_option_slots(slots: &mut Vec<SettingSlot>, key: &str, value: &Value) {

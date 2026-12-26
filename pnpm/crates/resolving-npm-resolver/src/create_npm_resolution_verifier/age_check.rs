@@ -34,7 +34,7 @@ impl NpmResolutionVerifier {
         name: &PkgName,
         version: &str,
     ) -> Option<ResolutionVerification> {
-        if pnpm_lockfile::allow_missing_release_time(
+        if pnpm_resolving_resolver_base::allow_missing_release_time(
             self.routing.registry_options_by_url.as_ref(),
             registry,
             self.metadata.ignore_missing_time_field,

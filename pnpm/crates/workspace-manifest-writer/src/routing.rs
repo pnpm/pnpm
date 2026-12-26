@@ -147,6 +147,20 @@ impl WorkspaceManifests {
         self.target_for(&slot)
     }
 
+    fn age_exclusion_target(
+        &self,
+        merged: Option<&Manifest>,
+    ) -> Result<ManifestTarget, UpdateWorkspaceManifestError> {
+        let slot = SettingSlot::Setting("minimumReleaseAgeExclude".to_owned());
+        let unowned = self.includes
+            .as_ref()
+            .is_none_or(|includes| includes.owner(&slot) == SettingOwner::Unowned);
+        if unowned && merged.is_some_and(|manifest| manifest.exceptions.nested_age) {
+            return self.target_for_setting("agePolicy");
+        }
+        self.target_for(&slot)
+    }
+
     /// The one file that owns every catalog, for a write of `catalogs` as a
     /// whole.
     fn target_for_all_catalogs(&self) -> Result<ManifestTarget, UpdateWorkspaceManifestError> {
@@ -250,13 +264,8 @@ pub(crate) fn update_included_manifests(
             source,
         })?;
     let catalogs = route_catalogs(manifests, opts.updated_catalogs)?;
-    let age_key = if merged.as_ref().is_some_and(|manifest| manifest.exceptions.nested_age) {
-        "agePolicy"
-    } else {
-        "minimumReleaseAgeExclude"
-    };
     let excludes_target = (!opts.added_minimum_release_age_excludes.is_empty())
-        .then(|| manifests.target_for_setting(age_key))
+        .then(|| manifests.age_exclusion_target(merged.as_ref()))
         .transpose()?;
     let mut edited = Vec::new();
     for target in manifests.targets() {

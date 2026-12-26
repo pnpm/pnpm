@@ -260,13 +260,13 @@ fn write_and_report_excludes<ReporterImpl: Reporter>(
         ExcludeReportMode::Loose if edits.added_to_age_policy => {
             level = LogLevel::Warn;
             format!(
-                "Added {count} {entry_word} to agePolicy.exclude in pnpm-workspace.yaml because no matching release was old enough.\n  {}",
+                "Added {count} {entry_word} to agePolicy.exclude in the workspace configuration because no matching release was old enough.\n  {}",
                 added.join("\n  "),
             )
         }
         ExcludeReportMode::ApprovedAtPrompt if edits.added_to_age_policy => {
             format!(
-                "Added {count} {entry_word} to agePolicy.exclude in pnpm-workspace.yaml (approved at the prompt)",
+                "Added {count} {entry_word} to agePolicy.exclude in the workspace configuration (approved at the prompt)",
             )
         }
         ExcludeReportMode::Loose => format!(

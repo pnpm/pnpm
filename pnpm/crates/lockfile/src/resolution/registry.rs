@@ -107,18 +107,6 @@ fn registry_options(
         .unwrap_or_default()
 }
 
-/// The selected registry can override the default for undated versions.
-#[must_use]
-pub fn allow_missing_release_time(
-    options: Option<&BTreeMap<String, RegistryOptions>>,
-    registry: &str,
-    default: bool,
-) -> bool {
-    options
-        .and_then(|by_url| registry_options(by_url, registry).missing_time)
-        .map_or(default, |action| action == AgePolicyAction::Warn)
-}
-
 /// Whether `registry`'s abbreviated metadata carries the `time` field, per its
 /// own declaration or its declared `serverType: pnpr`. [`None`] when neither
 /// applies, which leaves the answer to the `registrySupportsTimeField` setting.
