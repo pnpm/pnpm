@@ -9,7 +9,7 @@ use super::super::{
 use crate::model::Manifest;
 use pnpm_config::version_policy::{
     ResolvedPackageVersions,
-    drop_unresolved_spec,
+    prune_package_version_specs,
 };
 use std::ops::Range;
 use yamlpatch::Error;
@@ -59,8 +59,8 @@ fn prune_commented_list(
     let (mut cursor, limit) = list.location.byte_span;
     let all = lines(text);
     let mut edits = Vec::new();
-    for (index, entry) in before.iter().enumerate() {
-        let retained = drop_unresolved_spec(entry, resolved);
+    let pruned = prune_package_version_specs(before, resolved);
+    for (index, (entry, retained)) in before.iter().zip(pruned).enumerate() {
         if retained.as_ref() == Some(entry) {
             continue;
         }
