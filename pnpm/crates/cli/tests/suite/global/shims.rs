@@ -1,6 +1,6 @@
 #[cfg(unix)]
-use super::append_global_config;
 use super::{
+    append_global_config,
     global_command,
     global_shim_command,
     prepare_global_home,
