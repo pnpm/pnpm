@@ -60,6 +60,44 @@ fn git_branch_lockfile_writes_the_lockfile_of_the_current_branch() {
     drop((root, mock_instance));
 }
 
+#[test]
+fn store_status_checks_packages_only_in_the_current_branch_lockfile() {
+    let CommandTempCwd {
+        pacquet,
+        workspace,
+        root: _root,
+        npmrc_info: _registry,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    set_branch(&workspace, "feature/work");
+    write_dependencies(&workspace, &serde_json::json!({}));
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+
+    append_workspace_yaml_key(&workspace, "gitBranchLockfile", true);
+    pnpm_in(&workspace)
+        .with_args(["add", "is-odd@3.0.1"])
+        .assert()
+        .success();
+    let status = || {
+        pnpm_in(&workspace)
+            .with_args(["store", "status"])
+            .assert()
+    };
+    status().success();
+
+    let replacement = workspace.join("change.js");
+    fs::write(&replacement, "module.exports = 43").unwrap();
+    fs::rename(replacement, workspace.join("node_modules/is-odd/index.js")).unwrap();
+
+    let modified = status().code(1);
+    let stderr = String::from_utf8_lossy(&modified.get_output().stderr);
+    assert!(stderr.contains("ERR_PNPM_MODIFIED_DEPENDENCY"), "{stderr}");
+    assert!(stderr.contains("is-odd@3.0.1"), "{stderr}");
+}
+
 /// A branch installs for the first time against whatever the shared
 /// lockfile already resolved, rather than from nothing.
 #[test]
