@@ -481,3 +481,16 @@ pub(super) fn quote_and_join<'a>(values: impl IntoIterator<Item = &'a str>) -> S
 mod ecosystems;
 mod env_placeholders;
 mod python;
+
+pub(super) fn merge_registry_options(
+    target: &mut BTreeMap<String, RegistryOptions>,
+    layer: BTreeMap<String, RegistryOptions>,
+) {
+    for (registry, mut options) in layer {
+        let current = target.entry(registry).or_default();
+        options.missing_time = options.missing_time.or(current.missing_time);
+        options.supports_time_field = options.supports_time_field.or(current.supports_time_field);
+        options.server_type = options.server_type.or(current.server_type);
+        *current = options;
+    }
+}

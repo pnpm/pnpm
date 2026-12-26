@@ -243,14 +243,10 @@ impl WorkspaceSettings {
         let declared_prefixes = !lookups.registries_by_prefix.is_empty();
         config.registries_by_scope.extend(lookups.registries_by_scope);
         config.registries_by_prefix.extend(lookups.registries_by_prefix);
-        for (registry, mut options) in lookups.registry_options_by_url {
-            let current = config.registry_options_by_url.entry(registry).or_default();
-            options.missing_time = options.missing_time.or(current.missing_time);
-            options.supports_time_field =
-                options.supports_time_field.or(current.supports_time_field);
-            options.server_type = options.server_type.or(current.server_type);
-            *current = options;
-        }
+        registries::merge_registry_options(
+            &mut config.registry_options_by_url,
+            lookups.registry_options_by_url,
+        );
         config.indexes_by_ecosystem.extend(lookups.indexes_by_ecosystem);
         config.network_concurrency_by_registry.extend(lookups.network_concurrency_by_registry);
         declared_prefixes
