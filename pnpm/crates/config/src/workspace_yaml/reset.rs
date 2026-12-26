@@ -49,6 +49,15 @@ fn reset_node_package_map(config: &mut Config, defaults: &Config, key: &str) -> 
     true
 }
 
+fn reset_age_policy(config: &mut Config, defaults: &Config) {
+    config.minimum_release_age = defaults.minimum_release_age;
+    config.minimum_release_age_strict = defaults.minimum_release_age_strict;
+    config.minimum_release_age_ignore_missing_time =
+        defaults.minimum_release_age_ignore_missing_time;
+    config.minimum_release_age_exclude.clone_from(&defaults.minimum_release_age_exclude);
+    config.minimum_release_age_exclude_prune = defaults.minimum_release_age_exclude_prune;
+}
+
 fn reset_node_linker(config: &mut Config, defaults: &Config, key: &str) -> bool {
     if key != "nodeLinker" {
         return false;
@@ -220,15 +229,6 @@ impl WorkspaceSettings {
             save_prefix, tag_version_prefix, pipeline_base, child_concurrency, workspace_concurrency, catalogs,
             allow_builds, concurrency_groups, boot_config, global_packages_config,
         });
-        if key == "agePolicy" {
-            config.minimum_release_age = defaults.minimum_release_age;
-            config.minimum_release_age_strict = defaults.minimum_release_age_strict;
-            config.minimum_release_age_ignore_missing_time =
-                defaults.minimum_release_age_ignore_missing_time;
-            config.minimum_release_age_exclude.clone_from(&defaults.minimum_release_age_exclude);
-            config.minimum_release_age_exclude_prune = defaults.minimum_release_age_exclude_prune;
-            return true;
-        }
         if reset_node_package_map(config, defaults, key)
             || reset_node_linker(config, defaults, key)
             || Self::reset_derived_setting_to_default::<Sys>(config, defaults, key, base_dir)
@@ -254,6 +254,7 @@ impl WorkspaceSettings {
         Sys: EnvVar + GetCurrentDir + GetHomeDir + LinkProbe,
     {
         match key {
+            "agePolicy" => reset_age_policy(config, defaults),
             "macosBackup" => config.macos_backup.clone_from(&defaults.macos_backup),
             "storeDir" => config.reset_store_dir_to_default::<Sys>(base_dir),
             "lockfileDir" => reset_lockfile_dir(config, base_dir),

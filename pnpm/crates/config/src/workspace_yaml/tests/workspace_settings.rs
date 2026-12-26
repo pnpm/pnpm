@@ -1296,7 +1296,7 @@ fn age_policy_rejects_invalid_durations_and_unknown_keys() {
     ] {
         assert!(
             serde_saphyr::from_str::<WorkspaceSettings>(&format!("agePolicy: {value}")).is_err(),
-            "{value}"
+            "{value}",
         );
     }
 }

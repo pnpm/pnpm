@@ -81,6 +81,7 @@ pub use registries::{
     NeedsFullMetadataFor,
     RegistryDeclaration,
     RegistryPrefixes,
+    RegistryPublicationTime,
 };
 pub use release_tool::{
     ReleaseToolArchitecture,

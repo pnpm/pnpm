@@ -86,8 +86,8 @@ fn npm_only_field(declaration: &RegistryDeclaration) -> Option<&'static str> {
         ("prefix", declaration.prefixes.prefix.is_some()),
         ("aliases", !declaration.prefixes.aliases.is_empty()),
         ("serverType", declaration.server_type.is_some()),
-        ("missingTime", declaration.missing_time.is_some()),
-        ("supportsTimeField", declaration.supports_time_field.is_some()),
+        ("missingTime", declaration.publication_time.missing_time.is_some()),
+        ("supportsTimeField", declaration.publication_time.supports_time_field.is_some()),
     ]
     .into_iter()
     .find_map(|(field, is_set)| is_set.then_some(field))

@@ -368,13 +368,6 @@ fn extend_npm_routes(
 
 /// A declaration that says nothing about the server records no options: an
 /// absent entry is what "assume nothing about this registry" is spelled as.
-#[cfg_attr(
-    dylint_lib = "perfectionist",
-    expect(
-        perfectionist::needless_borrowed_parameters,
-        reason = "the URL is copied only when the declaration records server options"
-    )
-)]
 fn extend_registry_options(
     lookups: &mut RegistryLookups,
     normalized: &str,
@@ -382,8 +375,8 @@ fn extend_registry_options(
 ) {
     let options = RegistryOptions {
         server_type: declaration.server_type,
-        supports_time_field: declaration.supports_time_field,
-        missing_time: declaration.missing_time,
+        supports_time_field: declaration.publication_time.supports_time_field,
+        missing_time: declaration.publication_time.missing_time,
     };
     if options != RegistryOptions::default() {
         lookups.registry_options_by_url.insert(normalized.to_string(), options);
@@ -427,8 +420,8 @@ pub fn to_declarations(lookups: &RegistryLookups) -> IndexMap<String, RegistryDe
     for (registry, options) in &lookups.registry_options_by_url {
         let declaration = declarations.entry(registry.clone()).or_default();
         declaration.server_type = options.server_type;
-        declaration.supports_time_field = options.supports_time_field;
-        declaration.missing_time = options.missing_time;
+        declaration.publication_time.supports_time_field = options.supports_time_field;
+        declaration.publication_time.missing_time = options.missing_time;
     }
     ecosystems::extend_with_indexes(&mut declarations, &lookups.indexes_by_ecosystem);
     declarations

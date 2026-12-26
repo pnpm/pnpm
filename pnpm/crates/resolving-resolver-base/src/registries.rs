@@ -80,11 +80,8 @@ impl fmt::Display for Ecosystem {
 pub struct RegistryDeclaration {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_type: Option<RegistryServerType>,
-    /// See [`pnpm_lockfile::RegistryOptions::supports_time_field`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub supports_time_field: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub missing_time: Option<pnpm_lockfile::AgePolicyAction>,
+    #[serde(flatten)]
+    pub publication_time: RegistryPublicationTime,
     /// The most requests pnpm keeps in flight to this registry's origin, within
     /// the overall `networkConcurrency`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -109,6 +106,16 @@ pub struct RegistryDeclaration {
 }
 
 impl Eq for RegistryDeclaration {}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RegistryPublicationTime {
+    /// See [`pnpm_lockfile::RegistryOptions::supports_time_field`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supports_time_field: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing_time: Option<pnpm_lockfile::AgePolicyAction>,
+}
 
 /// The bare-specifier prefixes that address a registry.
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
