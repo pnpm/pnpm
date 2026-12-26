@@ -402,7 +402,7 @@ pub(super) fn unsupported_age_prune(
     manifest: &Manifest,
     opts: &super::UpdateWorkspaceManifestOptions<'_>,
 ) -> Option<String> {
-    if !manifest.exceptions.nested_age || !opts.prune_minimum_release_age_excludes {
+    if !opts.prune_minimum_release_age_excludes {
         return None;
     }
     let resolved = opts.resolved_package_versions?;
@@ -410,5 +410,7 @@ pub(super) fn unsupported_age_prune(
     let key = unsupported_age_key(manifest)?;
     let pruned =
         pnpm_config::version_policy::drop_unresolved_package_version_specs(current, resolved);
-    (pruned != current).then_some(key)
+    // A flat list can be removed as a whole without rewriting any of its items.
+    let remove_block = pruned.is_empty() && !manifest.exceptions.nested_age;
+    (pruned != current && !remove_block).then_some(key)
 }

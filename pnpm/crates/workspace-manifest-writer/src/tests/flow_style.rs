@@ -306,3 +306,22 @@ fn multiline_age_policy_allows_repeated_approvals_but_refuses_replacements() {
     assert!(matches!(error, crate::UpdateWorkspaceManifestError::UnsupportedInlineBlock { .. }));
     assert_eq!(fs::read_to_string(path).unwrap(), source);
 }
+
+#[test]
+fn repeated_approval_cannot_hide_a_failed_partial_prune_of_a_flat_list() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+    let source = "minimumReleaseAgeExclude: [\n  example@1.0.0,\n  stale@1.0.0,\n]\n";
+    fs::write(&path, source).unwrap();
+    let mut resolved = crate::ResolvedPackageVersions::default();
+    resolved.insert("example".to_string(), ["1.0.0".to_string()].into());
+    let opts = UpdateWorkspaceManifestOptions {
+        added_minimum_release_age_excludes: &["example@1.0.0".to_string()],
+        resolved_package_versions: Some(&resolved),
+        prune_minimum_release_age_excludes: true,
+        ..Default::default()
+    };
+    let error = update_workspace_manifest(dir.path(), &opts).unwrap_err();
+    assert!(matches!(error, crate::UpdateWorkspaceManifestError::UnsupportedInlineBlock { .. }));
+    assert_eq!(fs::read_to_string(path).unwrap(), source);
+}
