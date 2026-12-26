@@ -322,6 +322,15 @@ impl UpdatePipeline {
         self.args.update_config_dependencies::<Reporter>(self.cfg, &self.config_root).await?;
         let root_config = (&*self.manifest_path, &mut *self.cfg, &*self.config_root);
         prepare_root_config::<Reporter>(root_config, (false, RuntimePolicy::Config(false))).await?;
+        // `recursiveUpdate` makes an unfiltered workspace update operate
+        // recursively, but only within a real workspace (not a standalone
+        // project). An explicit `-r` / `--recursive` already sets this.
+        if !self.cfg.recursive
+            && self.cfg.recursive_update
+            && self.cfg.workspace_dir.is_some()
+        {
+            self.cfg.recursive = true;
+        }
         let mut family = select_install_family::<Reporter>(
             self.cfg,
             &self.prefix,
