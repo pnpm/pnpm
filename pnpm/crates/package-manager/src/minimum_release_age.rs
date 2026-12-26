@@ -36,15 +36,15 @@ use pnpm_resolving_npm_resolver::MINIMUM_RELEASE_AGE_VIOLATION_CODE;
 #[derive(Debug, Display, Error, Diagnostic)]
 pub enum MinimumReleaseAgeError {
     #[display(
-        "minimumReleaseAgeStrict cannot be combined with --no-save: approval would require writing to minimumReleaseAgeExclude in pnpm-workspace.yaml, which --no-save prevents."
+        "minimumReleaseAgeStrict cannot be combined with --no-save: approval would require writing to minimumReleaseAgeExclude in pnpm-workspace.yaml, which --no-save prevents.\n{violations}"
     )]
     #[diagnostic(
         code(ERR_PNPM_STRICT_MIN_RELEASE_AGE_REQUIRES_SAVE),
         help(
-            "Drop --no-save so the exclude list can be persisted, or set minimumReleaseAgeStrict: false."
+            "Drop --no-save so the exclude list can be persisted, add these picks to minimumReleaseAgeExclude, or set minimumReleaseAgeStrict: false."
         )
     )]
-    StrictRequiresSave,
+    StrictRequiresSave { violations: String },
 
     #[diagnostic(
         code(ERR_PNPM_NO_MATURE_MATCHING_VERSION),
@@ -182,7 +182,9 @@ where
     }
 
     if policy_excludes == PolicyExcludes::Forbidden {
-        return Err(MinimumReleaseAgeError::StrictRequiresSave);
+        return Err(MinimumReleaseAgeError::StrictRequiresSave {
+            violations: format_violation_error(&immature),
+        });
     }
 
     if !can_prompt {

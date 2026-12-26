@@ -152,10 +152,10 @@ async fn strict_no_save_is_rejected_only_once_a_pick_is_immature() {
     .await
     .expect_err("an immature pick cannot be approved without saving");
 
-    assert!(matches!(error, MinimumReleaseAgeError::StrictRequiresSave));
+    assert!(matches!(error, MinimumReleaseAgeError::StrictRequiresSave { .. }));
     assert_eq!(
         error.to_string(),
-        "minimumReleaseAgeStrict cannot be combined with --no-save: approval would require writing to minimumReleaseAgeExclude in pnpm-workspace.yaml, which --no-save prevents.",
+        "minimumReleaseAgeStrict cannot be combined with --no-save: approval would require writing to minimumReleaseAgeExclude in pnpm-workspace.yaml, which --no-save prevents.\n1 version does not meet the minimumReleaseAge constraint:\n  foo@1.0.0 foo@1.0.0 is too new",
     );
     assert!(prompt.messages.is_empty());
 }
