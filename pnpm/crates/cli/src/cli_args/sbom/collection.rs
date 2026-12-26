@@ -1,11 +1,11 @@
 use super::{
     BomRef,
     DepType,
-    LicenseTextMode,
     SbomComponentType,
     SbomResult,
     confined_importer_dir,
     installed_layouts::InstalledLayouts,
+    license_texts::LicenseTextMode,
     manifest_reads::ManifestReads,
     metadata::{
         SanitizedRegistries,

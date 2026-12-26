@@ -18,6 +18,10 @@ use cyclonedx::{
     serialize_cyclonedx,
 };
 use installed_layouts::InstalledLayouts;
+use license_texts::{
+    LicenseText,
+    LicenseTextMode,
+};
 use metadata::{
     sanitize_package_name,
     sanitize_path_segment,
@@ -53,21 +57,6 @@ enum MetadataSource {
     Lockfile,
     /// The manifests of the installed packages.
     InstalledPackages,
-}
-
-/// Whether `--gather-license-texts` collects license file contents for
-/// `CycloneDX` evidence.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-enum LicenseTextMode {
-    #[default]
-    Skip,
-    Gather,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct LicenseText {
-    name: String,
-    content: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -407,10 +396,7 @@ impl SbomArgs {
     /// `--gather-license-texts` emits `CycloneDX` license evidence, so it
     /// applies to that format alone.
     fn check_gather_license_texts(&self) -> miette::Result<()> {
-        if !self.document.gather_license_texts {
-            return Ok(());
-        }
-        if self.document.format != SbomFormat::CycloneDx {
+        if self.document.gather_license_texts && self.document.format != SbomFormat::CycloneDx {
             return Err(miette::miette!(
                 code = "ERR_PNPM_SBOM_GATHER_LICENSE_TEXTS_UNSUPPORTED_FORMAT",
                 "The --gather-license-texts option is only supported with --sbom-format cyclonedx."
@@ -551,6 +537,8 @@ mod installed_layouts;
 mod manifest_reads;
 
 mod license;
+
+mod license_texts;
 
 mod metadata;
 
