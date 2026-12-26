@@ -2,4 +2,4 @@
 "pnpm": minor
 ---
 
-Use `agePolicy: 7d` to wait a week before installing new releases. Set `agePolicy.onFail` to `error` to require a publication time and a release old enough to satisfy the policy.
+You can now group `minimumReleaseAge` and its related settings under `agePolicy`. For example, `agePolicy: 7d` is equivalent to `minimumReleaseAge: 10080`. The existing settings and defaults still work as before.
