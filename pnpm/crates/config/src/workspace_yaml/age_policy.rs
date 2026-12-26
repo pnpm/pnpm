@@ -105,7 +105,7 @@ impl WorkspaceSettings {
                 "minimumReleaseAgeExclude",
                 "minimumReleaseAgeExcludePrune",
             ] {
-                map.insert(key.to_owned(), serde_json::Value::Null);
+                map.entry(key).or_insert(serde_json::Value::Null);
             }
         } else {
             let mut settings =

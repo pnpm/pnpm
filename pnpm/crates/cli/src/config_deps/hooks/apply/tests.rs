@@ -58,3 +58,13 @@ fn grouped_hook_age_policy_respects_individual_cli_options() {
     assert!(!config.minimum_release_age_exclude_prune);
     assert!(!config.minimum_release_age_ignore_missing_time);
 }
+
+#[test]
+fn clearing_the_group_preserves_flat_values_set_by_the_same_hook() {
+    let mut config = Config { minimum_release_age: Some(60), ..Config::default() };
+    let input = json!({"agePolicy":{"min":60}});
+    let hook = json!({"agePolicy":null,"minimumReleaseAge":120,"minimumReleaseAgeStrict":false});
+    super::apply_hook_delta(&mut config, &input, &hook, std::path::Path::new(".")).unwrap();
+    assert_eq!(config.minimum_release_age, Some(120));
+    assert_eq!(config.minimum_release_age_strict, Some(false));
+}
