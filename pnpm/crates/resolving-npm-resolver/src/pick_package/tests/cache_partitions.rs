@@ -123,7 +123,7 @@ async fn optional_dependency_on_pnpr_registry_does_not_fetch_full_metadata() {
     let auth_headers = AuthHeaders::default();
     let meta_cache = InMemoryPackageMetaCache::default();
     let fetch_locker = shared_packument_fetch_locker();
-    let needs_full_metadata_for = |_: &str, _optional: bool| false;
+    let needs_full_metadata_for = |_: &str, _optional: bool, _check_age: bool| false;
     let ctx = PickPackageContext {
         pnpr_format: None,
         full_metadata: false,

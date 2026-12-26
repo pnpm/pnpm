@@ -337,6 +337,22 @@ async fn published_by_exclude_skips_upgrade_for_abbreviated_meta_without_time() 
         "1.0.0",
         "exclude policy should bypass release-age upgrade and pick from abbreviated meta",
     );
+    let offline = PickPackageContext {
+        needs_full_metadata_for: Some(&|_, _, check_age| check_age),
+        cache_policy: crate::MetadataCachePolicy {
+            network: pnpm_resolving_resolver_base::NetworkPolicy::Offline,
+            ..ctx.cache_policy
+        },
+        metadata: crate::MetadataRequestContext {
+            meta_cache: &InMemoryPackageMetaCache::default(),
+            ..ctx.metadata
+        },
+        ..ctx
+    };
+    let cached = pick_package(&offline, &range_spec("acme", "^1.0.0"), &opts)
+        .await
+        .unwrap();
+    assert_eq!(cached.picked_package.unwrap().version.to_string(), "1.0.0");
     abbrev_mock.assert_async().await;
 }
 

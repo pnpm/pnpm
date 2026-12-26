@@ -95,7 +95,7 @@ impl<'a> PickState<'a> {
         let (scope, cache_key) = Self::route_scope_and_key(ctx, spec, opts);
 
         let (full_metadata, use_filtered_full_metadata, base_meta_dir) =
-            Self::metadata_shape(ctx, opts);
+            Self::metadata_shape(ctx, spec, opts);
 
         // A `Private` route relocates the mirror under its descriptor
         // namespace so it can never be read by a caller who doesn't reproduce
@@ -139,7 +139,7 @@ impl<'a> PickState<'a> {
     ) -> (MetadataCacheScope, String) {
         let url = to_registry_url(opts.registry, &spec.name);
         let scope = ctx.metadata.http.auth_headers.metadata_scope(&url, Some(&spec.name));
-        let (full_metadata, use_filtered_full_metadata, _) = Self::metadata_shape(ctx, opts);
+        let (full_metadata, use_filtered_full_metadata, _) = Self::metadata_shape(ctx, spec, opts);
         let cache_key = metadata_cache_key(
             &scope,
             opts.registry,
@@ -158,10 +158,17 @@ impl<'a> PickState<'a> {
     /// while the others do not.
     fn metadata_shape<Cache: PackageMetaCache>(
         ctx: &PickPackageContext<'_, Cache>,
+        spec: &RegistryPackageSpec,
         opts: &PickPackageOptions<'_>,
     ) -> (bool, bool, &'static str) {
         let full_metadata = ctx.needs_full_metadata_for
-            .map(|needs_full_metadata| needs_full_metadata(opts.registry, opts.request.optional))
+            .map(|needs_full_metadata| {
+                needs_full_metadata(
+                    opts.registry,
+                    opts.request.optional,
+                    opts.policy.checks_release_age(spec),
+                )
+            })
             .unwrap_or(opts.request.optional || ctx.full_metadata);
         let use_filtered_full_metadata = full_metadata && ctx.filter_metadata;
         let base_meta_dir = if full_metadata {

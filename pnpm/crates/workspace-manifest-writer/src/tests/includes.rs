@@ -392,3 +392,15 @@ fn unowned_exclusions_stay_local_when_a_config_dependency_sets_the_minimum() {
     assert!(updated.contains("example@1.0.0"), "{updated}");
     assert_eq!(read(&package, "config.yaml"), "agePolicy:\n  min: 7d\n");
 }
+
+#[test]
+fn replacing_age_exclusions_uses_the_delegated_group() {
+    let dir = TempDir::new().unwrap();
+    let root = "include:\n  ./security.yaml: [agePolicy]\n";
+    fs::write(dir.path().join("pnpm-workspace.yaml"), root).unwrap();
+    fs::write(dir.path().join("security.yaml"), "agePolicy:\n  min: 7d\n").unwrap();
+    crate::set_minimum_release_age_excludes(dir.path(), &["example@1.0.0".to_string()]).unwrap();
+    let security = read(dir.path(), "security.yaml");
+    assert!(security.contains("  exclude:\n    - example@1.0.0"), "{security}");
+    assert_eq!(read(dir.path(), "pnpm-workspace.yaml"), root);
+}

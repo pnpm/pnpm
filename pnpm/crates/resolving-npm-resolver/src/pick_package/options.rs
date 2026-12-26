@@ -25,7 +25,7 @@ pub struct PickPackageContext<'a, Cache: PackageMetaCache> {
     /// it needs `time` and trust evidence for every entry.
     pub full_metadata: bool,
     /// Asked instead of `opts.request.optional || ctx.full_metadata` when the
-    /// caller can answer per `(registry, optional)`, a registry that declares
+    /// caller can answer per registry, optional dependency and age policy, a registry that declares
     /// `supportsTimeField` or `serverType: pnpr` needs no full metadata when
     /// the others do. The mirror path and cache key below are already keyed by
     /// registry, so two registries may disagree within one install.
@@ -152,6 +152,13 @@ pub struct PackagePickPolicy<'a> {
 }
 
 impl PackagePickPolicy<'_> {
+    pub(super) fn checks_release_age(
+        &self,
+        spec: &crate::pick_package_from_meta::RegistryPackageSpec,
+    ) -> bool {
+        self.release_age_applies_to(&spec.name) && !spec.is_excluded_pin(self.published_by_exclude)
+    }
+
     /// Whether the `minimumReleaseAge` cutoff narrows the versions of
     /// `name`. A package `minimumReleaseAgeExclude` lists without naming
     /// versions is picked as if the cutoff were off.
