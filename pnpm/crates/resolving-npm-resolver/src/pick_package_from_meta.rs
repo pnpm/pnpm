@@ -217,6 +217,7 @@ where
     // otherwise borrow the input through.
     let view: PublishedByView;
     let meta_ref: &Package = match opts.published_by {
+        Some(_) if is_excluded_pin(opts, spec) => meta,
         Some(cutoff) => {
             view = apply_published_by_policy(
                 meta,
@@ -300,6 +301,13 @@ fn manifest_under_requested_name(
     let mut pinned = (*manifest).clone();
     pinned.name.clone_from(&spec.name);
     Arc::new(pinned)
+}
+
+fn is_excluded_pin(opts: &PickPackageFromMetaOptions<'_>, spec: &RegistryPackageSpec) -> bool {
+    spec.spec_type == RegistryPackageSpecType::Version
+        && opts.published_by_exclude.is_some_and(|policy| {
+            policy.matches_version(&spec.name, &spec.fetch_spec)
+        })
 }
 
 /// The packument the maturity filter leaves to pick from.

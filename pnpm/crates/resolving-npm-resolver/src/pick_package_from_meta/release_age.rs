@@ -62,6 +62,9 @@ pub(crate) fn apply_published_by_policy(
     if matches!(exclude_result, PolicyMatch::AnyVersion) {
         return PublishedByView { filtered: None, needs_full_metadata: false };
     }
+    if meta.time.is_none() && undated == UndatedVersions::Admit {
+        return PublishedByView { filtered: None, needs_full_metadata: false };
+    }
     if meta.time.is_none() || (undated != UndatedVersions::Admit && !meta.dates_every_version()) {
         return PublishedByView { filtered: None, needs_full_metadata: true };
     }

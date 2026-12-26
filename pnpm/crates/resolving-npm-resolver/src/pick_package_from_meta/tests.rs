@@ -1596,3 +1596,26 @@ fn requiring_version_time_rejects_an_old_package_date() {
     );
     assert!(matches!(result, Err(PickPackageFromMetaError::MissingTime { .. })));
 }
+
+#[test]
+fn only_the_excluded_pin_can_skip_a_required_version_time() {
+    let mut pkg = make_package("acme", &[("1.0.0", None), ("2.0.0", None)], &[("latest", "2.0.0")]);
+    pkg.modified = Some("2024-01-01T00:00:00.000Z".to_string());
+    let policy = create_package_version_policy(["acme@1.0.0"]).unwrap();
+    let opts = PickPackageFromMetaOptions {
+        published_by: Some(parse_iso("2025-01-01T00:00:00.000Z")),
+        published_by_exclude: Some(&policy),
+        undated_versions: UndatedVersions::RequireVersionTime,
+        ..Default::default()
+    };
+    let pick = |version| {
+        pick_package_from_meta(
+            pick_version_by_version_range,
+            &opts,
+            &pkg,
+            &spec("acme", version, RegistryPackageSpecType::Version),
+        )
+    };
+    assert!(pick("1.0.0").unwrap().is_some());
+    assert!(matches!(pick("2.0.0"), Err(PickPackageFromMetaError::MissingTime { .. })));
+}

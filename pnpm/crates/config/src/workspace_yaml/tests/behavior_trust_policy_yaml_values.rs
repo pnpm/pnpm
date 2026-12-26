@@ -786,3 +786,21 @@ fn from_resolved_round_trips_through_apply_to() {
     assert_eq!(applied.fetch_retries, original.fetch_retries);
     assert_eq!(applied.user_agent, original.user_agent);
 }
+
+#[test]
+fn required_publish_times_only_request_full_metadata_where_needed() {
+    let settings: WorkspaceSettings = serde_saphyr::from_str(
+        "agePolicy: {min: 1d, onFail: error}\nregistries:\n  https://dated.example/: {supportsTimeField: true}\n  https://mirror.example/: {missingTime: warn}\n",
+    ).unwrap();
+    let mut config = Config::new();
+    settings.apply_to(&mut config, Path::new("/irrelevant"));
+    let needs_full = config.requires_full_metadata_for_registry_fn();
+    for (url, full) in [
+        ("https://dated.example/", false),
+        ("https://mirror.example/", false),
+        ("https://registry.npmjs.org/", true),
+    ] {
+        assert_eq!(config.requires_full_metadata_for_registry(url), full, "{url}");
+        assert_eq!(needs_full(url, false), full, "{url}");
+    }
+}
