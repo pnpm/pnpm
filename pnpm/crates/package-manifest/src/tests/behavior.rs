@@ -206,6 +206,23 @@ fn save_forgets_the_blank_line_of_a_removed_member() {
 }
 
 #[test]
+fn removing_several_dependencies_keeps_the_order_of_dependencies_meta() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("package.json");
+    std::fs::write(
+        &path,
+        r#"{"dependencies":{"a":"1.0.0","b":"1.0.0"},"dependenciesMeta":{"a":{},"e":{},"b":{},"d":{},"c":{}}}"#,
+    )
+    .unwrap();
+
+    let mut manifest = PackageManifest::from_path(path).unwrap();
+    manifest.remove_dependencies(&["a".to_string(), "b".to_string()], None);
+
+    assert_eq!(manifest.value()["dependencies"].to_string(), "{}");
+    assert_eq!(manifest.value()["dependenciesMeta"].to_string(), r#"{"e":{},"d":{},"c":{}}"#);
+}
+
+#[test]
 fn removing_the_last_dependency_keeps_the_order_of_the_other_fields() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("package.json");
