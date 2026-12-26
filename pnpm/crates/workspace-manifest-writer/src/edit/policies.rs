@@ -223,17 +223,15 @@ fn set_nested_age_excludes(manifest: &mut Manifest, items: &[String]) -> bool {
     {
         return false;
     }
-    if items.is_empty() {
-        remove_block_list_key(manifest, "agePolicy", "exclude");
-        // A shadowed legacy list must not become active after the last exclusion is pruned.
-        remove_exclude_list(manifest, MINIMUM_RELEASE_AGE_EXCLUDE);
-        manifest.exceptions.release_age = None;
+    // An empty list keeps legacy exclusions in other workspace files inactive.
+    let updated = if items.is_empty() {
+        upsert_sequence_entry(text, "agePolicy", "exclude", items)
     } else {
-        let updated = reconcile_nested_age_excludes(text, current, items)
-            .unwrap_or_else(|| upsert_sequence_entry(text, "agePolicy", "exclude", items));
-        manifest.document.set_text(updated);
-        manifest.exceptions.release_age = Some(items.to_vec());
-    }
+        reconcile_nested_age_excludes(text, current, items)
+            .unwrap_or_else(|| upsert_sequence_entry(text, "agePolicy", "exclude", items))
+    };
+    manifest.document.set_text(updated);
+    manifest.exceptions.release_age = Some(items.to_vec());
     true
 }
 

@@ -358,3 +358,27 @@ fn age_exclusions_go_to_the_file_owning_the_group() {
     assert!(read(dir.path(), "security.yaml").contains("  exclude:\n    - example@1.0.0"));
     assert_eq!(read(dir.path(), "pnpm-workspace.yaml"), ROOT);
 }
+
+#[test]
+fn pruning_the_last_grouped_exclusion_keeps_flat_entries_inactive() {
+    let dir = TempDir::new().unwrap();
+    let root = "minimumReleaseAgeExclude: [kept]\ninclude:\n  ./security.yaml: [agePolicy]\n";
+    fs::write(dir.path().join("pnpm-workspace.yaml"), root).unwrap();
+    fs::write(
+        dir.path().join("security.yaml"),
+        "agePolicy:\n  unused: prune\n  exclude:\n    - gone\n",
+    )
+    .unwrap();
+    let resolved = crate::ResolvedPackageVersions::from([(
+        "kept".to_owned(),
+        ["1.0.0".to_owned()].into_iter().collect(),
+    )]);
+    let opts = UpdateWorkspaceManifestOptions {
+        prune_minimum_release_age_excludes: true,
+        resolved_package_versions: Some(&resolved),
+        ..Default::default()
+    };
+    update_workspace_manifest(dir.path(), &opts).unwrap();
+    assert_eq!(read(dir.path(), "security.yaml"), "agePolicy:\n  unused: prune\n  exclude: []\n");
+    assert_eq!(read(dir.path(), "pnpm-workspace.yaml"), root);
+}

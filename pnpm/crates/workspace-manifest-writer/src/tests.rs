@@ -863,14 +863,14 @@ mod minimum_release_age_exclude_prune {
         let original =
             "minimumReleaseAgeExclude: [old]\nagePolicy:\n  min: 7d\n  exclude: [gone]\n";
         let out = run_age_cleanup(Some(original), Some(&resolved(&[])));
-        assert_eq!(out.unwrap(), "agePolicy:\n  min: 7d\n");
+        assert_eq!(out.unwrap(), original.replace("[gone]", "[]"));
     }
 
     #[test]
     fn pruning_an_inline_group_leaves_the_minimum() {
         let original = "agePolicy: {min: 7d, exclude: [gone]}\n";
         let out = run_age_cleanup(Some(original), Some(&resolved(&[])));
-        assert_eq!(out.unwrap(), "agePolicy: { min: 7d }\n");
+        assert_eq!(out.unwrap(), original.replace("[gone]", "[]"));
     }
 
     #[test]
