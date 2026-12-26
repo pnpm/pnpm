@@ -8,6 +8,7 @@ use super::{
 };
 use crate::{
     ConfigDepError,
+    RecordedEntries,
     pnpm_engine_packages,
     resolve_and_install_config_deps,
     resolve_package_manager_integrities,
@@ -29,7 +30,7 @@ use tempfile::TempDir;
 /// so `--frozen-lockfile` re-resolves them in memory: the caller gets usable
 /// entries and the lockfile on disk keeps the bytes it had.
 #[tokio::test]
-async fn force_resync_under_frozen_lockfile_resolves_without_writing() {
+async fn resync_under_frozen_lockfile_resolves_without_writing() {
     let harness = harness();
     let root = TempDir::new().unwrap();
     let recorded = FixtureResolver::new()
@@ -44,7 +45,7 @@ async fn force_resync_under_frozen_lockfile_resolves_without_writing() {
         "12.0.0",
         &recorded,
         &options(&harness, root.path(), false),
-        false,
+        RecordedEntries::Reuse,
     )
     .await
     .unwrap();
@@ -69,7 +70,7 @@ async fn force_resync_under_frozen_lockfile_resolves_without_writing() {
         "12.0.0",
         &repaired,
         &options(&harness, root.path(), true),
-        true,
+        RecordedEntries::Resync,
     )
     .await
     .expect("a forced resync is a repair, not a lockfile update");
@@ -111,7 +112,7 @@ async fn an_engine_package_pnpm_does_not_install_from_is_left_alone() {
         "12.0.0",
         &fixtures(),
         &options(&harness, root.path(), false),
-        false,
+        RecordedEntries::Reuse,
     )
     .await
     .unwrap();
@@ -124,7 +125,7 @@ async fn an_engine_package_pnpm_does_not_install_from_is_left_alone() {
         "12.0.0",
         &fixtures(),
         &options(&harness, root.path(), true),
-        false,
+        RecordedEntries::Reuse,
     )
     .await
     .expect("the block pins the wanted version, so there is nothing to update");
@@ -136,7 +137,7 @@ async fn an_engine_package_pnpm_does_not_install_from_is_left_alone() {
         "12.0.0",
         &fixtures(),
         &options(&harness, root.path(), false),
-        false,
+        RecordedEntries::Reuse,
     )
     .await
     .unwrap();
@@ -175,7 +176,7 @@ async fn frozen_lockfile_rejects_an_engine_package_pinned_at_another_version() {
         "12.0.0",
         &resolver,
         &options(&harness, root.path(), false),
-        false,
+        RecordedEntries::Reuse,
     )
     .await
     .unwrap();
@@ -208,7 +209,7 @@ async fn frozen_lockfile_rejects_an_engine_package_pinned_at_another_version() {
         "12.0.0",
         &resolver,
         &options(&harness, root.path(), true),
-        false,
+        RecordedEntries::Reuse,
     )
     .await
     .expect_err("an entry pinning another version is an outdated lockfile");
@@ -239,7 +240,7 @@ async fn frozen_lockfile_rejects_outdated_package_manager_entries() {
         "12.0.0",
         &resolver(),
         &options(&harness, root.path(), true),
-        false,
+        RecordedEntries::Reuse,
     )
     .await
     .expect_err("a missing entry has to be recorded, which a frozen lockfile forbids");
@@ -260,7 +261,7 @@ async fn frozen_lockfile_rejects_outdated_package_manager_entries() {
         "12.0.0",
         &resolver(),
         &options(&harness, root.path(), false),
-        false,
+        RecordedEntries::Reuse,
     )
     .await
     .unwrap();
@@ -278,7 +279,7 @@ async fn frozen_lockfile_rejects_outdated_package_manager_entries() {
                 "bin": "bin/pnpm.cjs",
             })),
         &options(&harness, root.path(), true),
-        false,
+        RecordedEntries::Reuse,
     )
     .await
     .expect_err("the recorded entry pins another version");
@@ -360,7 +361,7 @@ async fn array_engines_are_not_recorded() {
         "12.0.0",
         &resolver,
         &options(&harness, root.path(), false),
-        false,
+        RecordedEntries::Reuse,
     )
     .await
     .unwrap();
@@ -384,7 +385,7 @@ async fn an_unpublished_running_version_reads_as_nothing_to_record() {
         PNPM_VERSION,
         &FixtureResolver::new().unpublished("pnpm"),
         &options(&harness, root.path(), false),
-        false,
+        RecordedEntries::Reuse,
     )
     .await
     .expect_err("the registry publishes no such version");
@@ -416,7 +417,7 @@ async fn an_unpublished_other_version_stays_an_error() {
         wanted,
         &FixtureResolver::new().unpublished("pnpm"),
         &options(&harness, root.path(), false),
-        false,
+        RecordedEntries::Reuse,
     )
     .await
     .expect_err("the registry publishes no such version");
@@ -441,7 +442,7 @@ async fn another_failure_on_the_running_version_stays_an_error() {
         PNPM_VERSION,
         &FixtureResolver::new(),
         &options(&harness, root.path(), false),
-        false,
+        RecordedEntries::Reuse,
     )
     .await
     .expect_err("the fixture resolver resolves nothing");

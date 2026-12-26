@@ -23,6 +23,7 @@ use crate::{
 };
 use miette::Context;
 use pnpm_config::Config;
+use pnpm_env_installer::RecordedEntries;
 use pnpm_reporter::Reporter;
 use pnpm_store_dir::{
     PrivateInstall,
@@ -159,7 +160,7 @@ async fn provision_from_registry<Reporter: self::Reporter + 'static>(
         // lockfile under the pnpm home directory, never in the project's
         // `pnpm-lock.yaml`, so `--frozen-lockfile` has nothing to freeze here.
         false,
-        false,
+        RecordedEntries::Reuse,
     ))
     .await?;
 

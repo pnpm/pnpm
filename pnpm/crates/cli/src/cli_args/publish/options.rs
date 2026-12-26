@@ -4,7 +4,10 @@ use pnpm_publish::{
     PublishPackedPkgOptions,
 };
 
-use super::PublishArgs;
+use super::{
+    PublishArgs,
+    PublishTarget,
+};
 use crate::cli_args::release_notes::notes_registries;
 
 impl PublishArgs {
@@ -14,10 +17,11 @@ impl PublishArgs {
         &self,
         config: &Config,
         recursive: bool,
-        stage: bool,
+        target: PublishTarget,
     ) -> miette::Result<()> {
-        if stage {
-            self.publish_options(config, None, stage).validate()?;
+        match target {
+            PublishTarget::Registry => {}
+            PublishTarget::Staging => self.publish_options(config, None, target).validate()?,
         }
         if self.flags.batch && !recursive {
             return Err(miette::miette!(
@@ -36,9 +40,12 @@ impl PublishArgs {
         &self,
         config: &Config,
         otp: Option<String>,
-        stage: bool,
+        target: PublishTarget,
     ) -> PublishPackedPkgOptions {
-        let default_wait_timeout = if stage { 0 } else { config.publish_wait_timeout };
+        let (stage, default_wait_timeout) = match target {
+            PublishTarget::Registry => (false, config.publish_wait_timeout),
+            PublishTarget::Staging => (true, 0),
+        };
         PublishPackedPkgOptions {
             dry_run: self.flags.dry_run,
             stage,

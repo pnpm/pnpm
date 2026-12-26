@@ -44,13 +44,25 @@ const PACKAGE_MANAGER_DEPS_WITH_EXE: [&str; 2] = ["pnpm", "@pnpm/exe"];
 const PACKAGE_MANAGER_DEPS_PNPM_ONLY: [&str; 1] = ["pnpm"];
 const PNPM_EXE_INTRODUCED: (u64, u64, u64) = (6, 17, 1);
 
+/// What [`resolve_package_manager_integrities`] does with the package-manager
+/// entries the env lockfile already records.
+#[derive(Debug, Clone, Copy)]
+pub enum RecordedEntries {
+    /// Keep entries that already record the wanted version.
+    Reuse,
+    /// Discard the entries and resolve them again, even when they look up to
+    /// date.
+    Resync,
+}
+
 /// Resolve the closure of `package_manager_deps` (the packages a package
 /// manager is installed from) at `version`, record it in the env lockfile
 /// at `opts.root_dir`, and return that lockfile.
 ///
-/// `force_resync` skips the recorded-entries fast path, so entries that look
-/// up to date but are invalid (e.g. resolutions carrying tarball URLs
-/// written by an earlier pnpm) are discarded and re-resolved. Such entries
+/// [`RecordedEntries::Resync`] skips the recorded-entries fast path, so
+/// entries that look up to date but are invalid (e.g. resolutions carrying
+/// tarball URLs written by an earlier pnpm) are discarded and re-resolved.
+/// Such entries
 /// already record the version the manifest pins (only pnpm's own reading of
 /// them is at stake) so under `opts.lockfile.frozen` the re-resolution
 /// happens in memory and the lockfile is left untouched, rather than failing
@@ -63,25 +75,28 @@ pub async fn resolve_package_manager_integrities(
     version: &str,
     resolver: &dyn Resolver,
     opts: &ConfigDepsInstallOptions<'_>,
-    force_resync: bool,
+    recorded_entries: RecordedEntries,
 ) -> Result<EnvLockfile, ConfigDepError> {
     let mut env_lockfile = EnvLockfile::read(opts.root_dir)
         .map_err(ConfigDepError::ReadLockfile)?
         .unwrap_or_else(EnvLockfile::create);
-    if !force_resync
-        && is_package_manager_resolved_with_deps(
-            &env_lockfile,
-            wanted_specifier,
-            version,
-            package_manager_deps,
-        )
-    {
-        return Ok(env_lockfile);
-    }
-    let repair_in_memory = force_resync && opts.lockfile.frozen;
-    if opts.lockfile.frozen && !force_resync {
-        return frozen_lockfile_result(env_lockfile, version, package_manager_deps);
-    }
+    let repair_in_memory = match recorded_entries {
+        RecordedEntries::Reuse => {
+            if is_package_manager_resolved_with_deps(
+                &env_lockfile,
+                wanted_specifier,
+                version,
+                package_manager_deps,
+            ) {
+                return Ok(env_lockfile);
+            }
+            if opts.lockfile.frozen {
+                return frozen_lockfile_result(env_lockfile, version, package_manager_deps);
+            }
+            false
+        }
+        RecordedEntries::Resync => opts.lockfile.frozen,
+    };
 
     let (package_manager_dependencies, mut resolved) =
         resolve_direct_deps(package_manager_deps, wanted_specifier, version, resolver, opts).await?;

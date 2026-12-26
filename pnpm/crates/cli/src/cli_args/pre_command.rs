@@ -85,6 +85,7 @@ use pnpm_config::{
     PNPM_VERSION,
 };
 use pnpm_default_reporter::MaxLogLevel;
+use pnpm_env_installer::RecordedEntries;
 use pnpm_lockfile::EnvLockfile;
 use pnpm_network::redact_and_sanitize;
 use pnpm_reporter::{
@@ -480,7 +481,7 @@ pub(crate) enum SwitchSource {
     Resolve {
         env_root: PathBuf,
         frozen_lockfile: bool,
-        force_resync: bool,
+        recorded_entries: RecordedEntries,
         locked_version: Option<String>,
     },
 }

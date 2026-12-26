@@ -7,6 +7,7 @@ use super::{
 };
 use crate::{
     ConfigDepError,
+    RecordedEntries,
     is_package_manager_resolved,
     pnpm_engine_packages,
     resolve_and_install_config_deps,
@@ -93,7 +94,7 @@ async fn resolves_package_manager_dependencies_graph() {
         "11.0.0",
         &resolver,
         &options(&harness, root.path(), false),
-        false,
+        RecordedEntries::Reuse,
     )
     .await
     .unwrap();
@@ -171,7 +172,7 @@ async fn resolves_package_manager_dependencies_without_exe_from_v12() {
         "12.0.0",
         &resolver,
         &options(&harness, root.path(), false),
-        false,
+        RecordedEntries::Reuse,
     )
     .await
     .unwrap();
@@ -216,7 +217,7 @@ async fn resolves_package_manager_dependencies_without_exe_before_it_was_publish
         "6.16.0",
         &resolver,
         &options(&harness, root.path(), false),
-        false,
+        RecordedEntries::Reuse,
     )
     .await
     .unwrap();
@@ -267,7 +268,7 @@ async fn resolves_package_manager_dependencies_with_exe_at_first_published_versi
         "6.17.1",
         &resolver,
         &options(&harness, root.path(), false),
-        false,
+        RecordedEntries::Reuse,
     )
     .await
     .unwrap();
@@ -430,7 +431,7 @@ async fn package_manager_dependencies_ignore_the_resolve_platforms() {
         "12.0.0",
         &resolver,
         &opts,
-        false,
+        RecordedEntries::Reuse,
     )
     .await
     .unwrap();

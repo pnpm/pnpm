@@ -29,6 +29,7 @@ use pnpm_config::{
     Config,
     PmOnFail,
 };
+use pnpm_env_installer::RecordedEntries;
 use pnpm_lockfile::EnvLockfile;
 use pnpm_reporter::LogEvent;
 use serde_json::Value;
@@ -330,7 +331,7 @@ pub(super) fn switch_target_from_pin(
         source: SwitchSource::Resolve {
             env_root,
             frozen_lockfile,
-            force_resync: false,
+            recorded_entries: RecordedEntries::Reuse,
             locked_version: None,
         },
     }))

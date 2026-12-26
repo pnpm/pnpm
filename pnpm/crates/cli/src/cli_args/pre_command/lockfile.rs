@@ -20,7 +20,10 @@ use pnpm_config::{
     PNPM_VERSION,
     PmOnFail,
 };
-use pnpm_env_installer::is_package_manager_resolved;
+use pnpm_env_installer::{
+    RecordedEntries,
+    is_package_manager_resolved,
+};
 use pnpm_lockfile::{
     EnvLockfile,
     LockfileResolution,
@@ -111,7 +114,7 @@ pub(super) fn locked_switch_source(
     SwitchSource::Resolve {
         env_root: roots.env.clone(),
         frozen_lockfile,
-        force_resync: true,
+        recorded_entries: RecordedEntries::Resync,
         locked_version: Some(version),
     }
 }

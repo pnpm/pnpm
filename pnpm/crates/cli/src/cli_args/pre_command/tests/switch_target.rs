@@ -10,6 +10,7 @@ use pnpm_config::{
     Config,
     PmOnFail,
 };
+use pnpm_env_installer::RecordedEntries;
 use tempfile::TempDir;
 
 #[test]
@@ -36,7 +37,7 @@ fn switch_target_uses_global_env_when_lockfile_is_disabled() {
     let SwitchSource::Resolve {
         env_root,
         frozen_lockfile: false,
-        force_resync: false,
+        recorded_entries: RecordedEntries::Reuse,
         locked_version: None,
     } = target.source
     else {
@@ -142,7 +143,7 @@ fn switch_target_discards_package_manager_lockfile_resolution_with_non_integrity
     let SwitchSource::Resolve {
         env_root,
         frozen_lockfile: false,
-        force_resync: true,
+        recorded_entries: RecordedEntries::Resync,
         locked_version,
     } = target.source
     else {
@@ -165,7 +166,7 @@ fn switch_target_discards_package_manager_lockfile_dependency_with_non_registry_
     let SwitchSource::Resolve {
         env_root,
         frozen_lockfile: false,
-        force_resync: true,
+        recorded_entries: RecordedEntries::Resync,
         locked_version,
     } = target.source
     else {
@@ -189,7 +190,7 @@ fn switch_target_reresolves_when_locked_version_no_longer_satisfies_range() {
     let SwitchSource::Resolve {
         env_root,
         frozen_lockfile: false,
-        force_resync: false,
+        recorded_entries: RecordedEntries::Reuse,
         locked_version: None,
     } = target.source
     else {
@@ -218,7 +219,7 @@ fn switch_target_uses_global_env_for_legacy_package_manager_field() {
     let SwitchSource::Resolve {
         env_root,
         frozen_lockfile: false,
-        force_resync: false,
+        recorded_entries: RecordedEntries::Reuse,
         locked_version: None,
     } = target.source
     else {
@@ -264,7 +265,7 @@ fn switch_target_refuses_to_record_a_persisting_pin_under_frozen_lockfile() {
     let SwitchSource::Resolve {
         env_root,
         frozen_lockfile: true,
-        force_resync: false,
+        recorded_entries: RecordedEntries::Reuse,
         locked_version: None,
     } = target.source
     else {
@@ -293,7 +294,7 @@ fn switch_target_leaves_the_global_env_writable_under_frozen_lockfile() {
     let SwitchSource::Resolve {
         env_root,
         frozen_lockfile: false,
-        force_resync: false,
+        recorded_entries: RecordedEntries::Reuse,
         locked_version: None,
     } = target.source
     else {

@@ -31,6 +31,16 @@ pub struct ConfigLoadFailure {
     pub warnings: Vec<String>,
 }
 
+/// Whether the project's `pnpm-workspace.yaml` contributes the release
+/// policies that [`WorkspaceSettings::clear_self_update_policy`] removes.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum WorkspaceReleasePolicy {
+    /// The workspace file's policies apply, as for any command.
+    Apply,
+    /// The workspace file's policies are left out, for `self-update`.
+    Ignore,
+}
+
 impl Config {
     /// Load the merged configuration for a CLI run.
     ///
@@ -52,7 +62,8 @@ impl Config {
     where
         Sys: EnvVar + EnvVarOs + GetCurrentDir + GetHomeDir + LinkProbe,
     {
-        self.current_inner::<Sys>(start_dir, false).map_err(|failure| failure.error)
+        self.current_inner::<Sys>(start_dir, WorkspaceReleasePolicy::Apply)
+            .map_err(|failure| failure.error)
     }
 
     /// Like [`Config::current`], but a failure keeps the `.npmrc` warnings
@@ -64,7 +75,7 @@ impl Config {
     where
         Sys: EnvVar + EnvVarOs + GetCurrentDir + GetHomeDir + LinkProbe,
     {
-        self.current_inner::<Sys>(start_dir, false)
+        self.current_inner::<Sys>(start_dir, WorkspaceReleasePolicy::Apply)
     }
 
     /// Like [`Config::current`], but the project `pnpm-workspace.yaml` does
@@ -77,7 +88,8 @@ impl Config {
     where
         Sys: EnvVar + EnvVarOs + GetCurrentDir + GetHomeDir + LinkProbe,
     {
-        self.current_inner::<Sys>(start_dir, true).map_err(|failure| failure.error)
+        self.current_inner::<Sys>(start_dir, WorkspaceReleasePolicy::Ignore)
+            .map_err(|failure| failure.error)
     }
 
     /// [`Config::apply_workspace_yaml`], leaving out all of the workspace
@@ -88,7 +100,7 @@ impl Config {
         workspace_yaml: Option<(std::path::PathBuf, Option<WorkspaceSettings>)>,
         explicit: &mut ExplicitPaths,
         declared_registries: &mut crate::npmrc_auth::DeclaredRegistries,
-        for_self_update: bool,
+        release_policy: WorkspaceReleasePolicy,
     ) -> Result<(), LoadWorkspaceYamlError>
     where
         Sys: EnvVar + EnvVarOs + GetCurrentDir + GetHomeDir + LinkProbe,
@@ -98,7 +110,7 @@ impl Config {
                 workspace_yaml,
                 explicit,
                 declared_registries,
-                for_self_update,
+                release_policy,
             );
         }
         // Whole or not at all: a failure partway through must not leave the
@@ -109,7 +121,7 @@ impl Config {
             workspace_yaml,
             explicit,
             declared_registries,
-            for_self_update,
+            release_policy,
         );
         if applied.is_ok() {
             return applied;
@@ -119,7 +131,7 @@ impl Config {
             workspace_dir.map(|dir| (dir, None)),
             explicit,
             declared_registries,
-            for_self_update,
+            release_policy,
         )
     }
 
@@ -168,22 +180,15 @@ impl Config {
         .map(|dir| (dir, None))
     }
 
-    #[cfg_attr(
-        dylint_lib = "perfectionist",
-        expect(
-            perfectionist::constant_branch_parameter,
-            reason = "`for_self_update` passes through to the loader; the only branch that names it is a `match` on the result"
-        )
-    )]
     pub(super) fn current_inner<Sys>(
         mut self,
         start_dir: &std::path::Path,
-        for_self_update: bool,
+        release_policy: WorkspaceReleasePolicy,
     ) -> Result<Self, ConfigLoadFailure>
     where
         Sys: EnvVar + EnvVarOs + GetCurrentDir + GetHomeDir + LinkProbe,
     {
-        match self.load_sources::<Sys>(start_dir, for_self_update) {
+        match self.load_sources::<Sys>(start_dir, release_policy) {
             Ok(()) => Ok(self),
             Err(error) => Err(ConfigLoadFailure { error, warnings: self.npmrc_warnings }),
         }
@@ -192,7 +197,7 @@ impl Config {
     fn load_sources<Sys>(
         &mut self,
         start_dir: &std::path::Path,
-        for_self_update: bool,
+        release_policy: WorkspaceReleasePolicy,
     ) -> Result<(), LoadWorkspaceYamlError>
     where
         Sys: EnvVar + EnvVarOs + GetCurrentDir + GetHomeDir + LinkProbe,
@@ -236,7 +241,7 @@ impl Config {
             workspace_yaml,
             &mut explicit,
             &mut declared_registries,
-            for_self_update,
+            release_policy,
         )?;
 
         self.apply_override_and_derived_layers::<Sys>(

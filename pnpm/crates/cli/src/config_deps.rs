@@ -47,6 +47,7 @@ use pnpm_config::{
 use pnpm_env_installer::{
     ConfigDepUpdates,
     ConfigDepsInstallMode,
+    RecordedEntries,
     pnpm_engine_packages,
     read_config_dependency_lockfile,
     resolve_and_install_config_deps_updating,
@@ -129,20 +130,13 @@ pub async fn prepare<Reporter: self::Reporter>(
 ///
 /// A caller that reads back what it recorded, to install or verify it, wants
 /// [`sync_package_manager_dependencies`] instead.
-#[cfg_attr(
-    dylint_lib = "perfectionist",
-    expect(
-        perfectionist::constant_branch_parameter,
-        reason = "`force_resync` passes through to the resolver; the only branch that names it is an `.await` desugaring"
-    )
-)]
 pub async fn record_running_package_manager_pin(
     config: &Config,
     root_dir: &Path,
     wanted_specifier: &str,
     pnpm_version: &str,
     frozen_lockfile: bool,
-    force_resync: bool,
+    recorded_entries: RecordedEntries,
 ) -> Result<()> {
     let boot_config = config.for_boot();
     let config = &*boot_config;
@@ -155,7 +149,7 @@ pub async fn record_running_package_manager_pin(
         pnpm_version,
         &context.resolver,
         &options,
-        force_resync,
+        recorded_entries,
     )
     .await;
     match resolved {
@@ -189,7 +183,7 @@ pub async fn sync_package_manager_dependencies(
         wanted_specifier,
         pnpm_version,
         false,
-        false,
+        RecordedEntries::Reuse,
     )
     .await
 }
@@ -205,7 +199,7 @@ pub async fn sync_engine_dependencies(
     wanted_specifier: &str,
     version: &str,
     frozen_lockfile: bool,
-    force_resync: bool,
+    recorded_entries: RecordedEntries,
 ) -> Result<EnvLockfile> {
     let context = EnvInstallerContext::for_package_manager(config)?;
     let options = context.options(root_dir, frozen_lockfile, EnvDocumentFormat::for_pnpm(version));
@@ -215,7 +209,7 @@ pub async fn sync_engine_dependencies(
         version,
         &context.resolver,
         &options,
-        force_resync,
+        recorded_entries,
     )
     .await
     .map_err(miette::Report::new)
