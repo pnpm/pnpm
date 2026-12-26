@@ -344,7 +344,8 @@ impl DeployArgs {
         // it, belong to the lockfile dir, which `lockfileDir` can move
         // away from the workspace this deploy selected its project from.
         let lockfile_dir = config.lockfile_dir_for(workspace_dir);
-        let lockfile = match load_deploy_lockfile(workspace_dir, lockfile_dir)? {
+        let selection = config.wanted_lockfile_selection();
+        let lockfile = match load_deploy_lockfile(workspace_dir, lockfile_dir, &selection)? {
             Ok(lockfile) => lockfile,
             Err(warning) => return Ok(Err(warning)),
         };
