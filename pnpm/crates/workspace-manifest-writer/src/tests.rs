@@ -1123,6 +1123,21 @@ mod trust_policy_exclude_prune {
         assert_eq!(out.as_deref(), Some("minimumReleaseAgeExclude:\n  - foo@1.0.0\n"));
     }
 
+    #[test]
+    fn keeps_bare_names_beside_a_negated_entry_in_both_exclude_lists() {
+        let original = "minimumReleaseAgeExclude:\n  - unused\n  - '!risky'\ntrustPolicyExclude:\n  - unused\n  - '!risky'\n";
+        let out = run_with(
+            Some(original),
+            &UpdateWorkspaceManifestOptions {
+                prune_minimum_release_age_excludes: true,
+                prune_trust_policy_excludes: true,
+                resolved_package_versions: Some(&resolved(&[])),
+                ..Default::default()
+            },
+        );
+        assert_eq!(out.as_deref(), Some(original));
+    }
+
     /// An empty list has nothing to prune; removing the block would diverge
     /// from the TypeScript implementation, which leaves it untouched.
     #[test]

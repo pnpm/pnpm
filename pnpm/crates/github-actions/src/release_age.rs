@@ -57,13 +57,11 @@ pub struct ReleaseAge {
 impl ReleaseAge {
     fn exempts(&self, action: &ActionReference, version: &Version) -> bool {
         let Some(exclude) = &self.exclude else { return false };
-        [&action.name, &action.repo]
-            .into_iter()
-            .any(|name| match exclude.matches(name) {
-                PolicyMatch::No => false,
-                PolicyMatch::AnyVersion => true,
-                PolicyMatch::ExactVersions(versions) => lists_version(&versions, version),
-            })
+        match exclude.matches_any(&[&action.name, &action.repo]) {
+            PolicyMatch::No => false,
+            PolicyMatch::AnyVersion => true,
+            PolicyMatch::ExactVersions(versions) => lists_version(&versions, version),
+        }
     }
 
     fn admits(&self, created_at: Option<i64>) -> bool {

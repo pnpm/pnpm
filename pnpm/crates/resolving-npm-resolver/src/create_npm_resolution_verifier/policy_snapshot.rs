@@ -79,6 +79,9 @@ fn insert_structural_and_routing_policy(
     // Runs that dated versions from a partial `time` map. Earlier runs
     // skipped the age check for the whole package.
     map.insert("partialPublishTimes".to_string(), JsonValue::Bool(true));
+    // Runs that let a `!` entry narrow the exclude lists. Earlier runs read
+    // it as every other package.
+    map.insert(NEGATED_EXCLUDES_KEY.to_string(), JsonValue::Bool(true));
     map.insert(
         "namedRegistriesRouting".to_string(),
         JsonValue::String(named_registries_routing_digest(&routing.registries_by_prefix)),
@@ -134,6 +137,8 @@ pub(super) fn build_policy_snapshot(
     );
     map
 }
+
+pub(super) const NEGATED_EXCLUDES_KEY: &str = "negatedExcludes";
 
 /// Policy key for the fixed time a run checked at. Runs that check at the
 /// wall-clock time leave it out.

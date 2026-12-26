@@ -246,6 +246,22 @@ fn minimum_release_age_exclude_empty_removes_the_block() {
 }
 
 #[test]
+fn minimum_release_age_exclude_add_accepts_a_negated_scoped_entry() {
+    let original = "minimumReleaseAgeExclude:\n  - '@myorg/*'\n  - '!@myorg/risky'\n";
+    let added = ["@myorg/risky@1.2.3".to_string()];
+    let out = run_with(
+        Some(original),
+        &UpdateWorkspaceManifestOptions {
+            added_minimum_release_age_excludes: &added,
+            ..Default::default()
+        },
+    )
+    .expect("written");
+
+    assert_eq!(out, format!("{original}  - '@myorg/risky@1.2.3'\n"));
+}
+
+#[test]
 fn minimum_release_age_exclude_add_keeps_the_existing_entries_comments() {
     let added = ["new@1.0.0".to_string()];
     let out = run_with(

@@ -469,23 +469,31 @@ fn negation_only_rules_match_every_other_name() {
 }
 
 #[test]
-fn negated_rule_applies_in_order_to_versioned_rules() {
-    let policy = create_package_version_policy(["lodash@4.17.21", "!lodash"]).unwrap();
-    assert_eq!(policy.matches("lodash"), PolicyMatch::No);
-    assert!(!policy.matches_version("lodash", "4.17.21"));
+fn negated_rule_wins_in_any_position() {
+    for rules in [["!myorg-risky", "myorg-*"], ["myorg-*", "!myorg-risky"]] {
+        let policy = create_package_version_policy(rules).unwrap();
+        assert_eq!(policy.matches("myorg-a"), PolicyMatch::AnyVersion);
+        assert_eq!(policy.matches("myorg-risky"), PolicyMatch::No);
+        assert_eq!(policy.matches("fresh-pkg"), PolicyMatch::No);
+    }
+}
 
-    let policy = create_package_version_policy(["!lodash", "lodash@4.17.21"]).unwrap();
-    assert_eq!(policy.matches("lodash"), PolicyMatch::ExactVersions(vec!["4.17.21".into()]));
-    assert!(policy.matches_version("lodash", "4.17.21"));
-    assert!(!policy.matches_version("lodash", "4.17.20"));
+#[test]
+fn versioned_rule_applies_despite_a_negated_rule() {
+    for rules in [["lodash@4.17.21", "!lodash"], ["!lodash", "lodash@4.17.21"]] {
+        let policy = create_package_version_policy(rules).unwrap();
+        assert_eq!(policy.matches("lodash"), PolicyMatch::ExactVersions(vec!["4.17.21".into()]));
+        assert!(policy.matches_version("lodash", "4.17.21"));
+        assert!(!policy.matches_version("lodash", "4.17.20"));
+        assert_eq!(policy.matches("react"), PolicyMatch::AnyVersion);
+    }
+}
 
-    let policy =
-        create_package_version_policy(["!lodash", "lodash@4.17.21", "lodash@4.17.21 || 4.17.22"])
-            .unwrap();
-    assert_eq!(
-        policy.matches("lodash"),
-        PolicyMatch::ExactVersions(vec!["4.17.21".into(), "4.17.22".into()]),
-    );
+#[test]
+fn crate_rule_does_not_narrow_a_negation_only_list() {
+    let policy = create_package_version_policy(["!fresh-pkg", "crate:ripgrep"]).unwrap();
+    assert_eq!(policy.matches("lodash"), PolicyMatch::AnyVersion);
+    assert_eq!(policy.matches("fresh-pkg"), PolicyMatch::No);
 }
 
 #[test]
@@ -513,4 +521,26 @@ fn negated_scoped_rule_survives_merge_and_expansion() {
     let err =
         merge_package_version_specs(["!@myorg/risky@1.0.0 || oops"]).expect_err("must reject");
     assert!(matches!(err, VersionPolicyError::InvalidVersionUnion { .. }), "got: {err:?}");
+}
+
+#[test]
+fn merging_keeps_versions_exempt_beside_negated_rules() {
+    for (rules, name) in [
+        (["lodash@1.0.0", "!lodash", "lodash@2.0.0"], "lodash"),
+        (["@myorg/risky", "!@myorg/*", "@myorg/risky@2.0.0"], "@myorg/risky"),
+    ] {
+        let merged = merge_package_version_specs(rules).unwrap();
+        let policy = create_package_version_policy(&merged).unwrap();
+        assert!(policy.matches_version(name, "2.0.0"), "{merged:?}");
+        assert!(!policy.matches_version(name, "3.0.0"), "{merged:?}");
+    }
+}
+
+#[test]
+fn pruning_beside_a_negated_rule_exempts_no_new_package() {
+    let specs = ["unused", "gone@1.0.0", "!risky"].map(str::to_string);
+    let pruned = crate::drop_unresolved_package_version_specs(&specs, &[].into());
+    assert_eq!(pruned, ["unused", "!risky"]);
+    let policy = create_package_version_policy(&pruned).unwrap();
+    assert_eq!(policy.matches("react"), PolicyMatch::No);
 }

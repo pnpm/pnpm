@@ -11,8 +11,12 @@
 //!   whitespace around `||` and within versions is trimmed.
 //! - Name patterns, optionally versioned within a literal scope for exclusion policies.
 
-mod ordered_rules;
+mod compile;
 
+use compile::{
+    CRATE_PREFIX,
+    compile_rules,
+};
 use derive_more::{
     Display,
     Error,
@@ -22,14 +26,7 @@ use node_semver::{
     Version,
     npm,
 };
-use ordered_rules::{
-    has_negation,
-    ordered_match,
-};
-use pnpm_matcher::{
-    Matcher,
-    create_matcher,
-};
+use pnpm_matcher::Matcher;
 use pnpm_pkg_name_split::split_name_suffix;
 use std::{
     cmp::Ordering,
@@ -69,7 +66,7 @@ pub enum VersionPolicyError {
     },
 
     /// A `crate:` rule with a leading `!`, before or after the prefix. A
-    /// negated rule matches every other name, so it would exempt them all.
+    /// negated rule can match every other name, so it could exempt them all.
     #[display("A crate rule cannot be negated: \"{pattern}\". List the crates to exempt instead.")]
     #[diagnostic(code(ERR_PNPM_NEGATED_CRATE_RULE))]
     NegatedCrateRule {
@@ -78,7 +75,7 @@ pub enum VersionPolicyError {
     },
 
     /// A `!` rule with versions, such as `!lodash@4.17.21`. A negated rule
-    /// removes whole packages from the earlier rules' matches.
+    /// covers every version of a package.
     #[display("A negated rule cannot list versions: \"{pattern}\". Negate the package name only.")]
     #[diagnostic(code(ERR_PNPM_NEGATED_VERSION_RULE))]
     NegatedVersionRule {
@@ -149,7 +146,8 @@ where
 /// that package (every version excluded); otherwise the exact versions are
 /// deduplicated, sorted by semver, and joined into a single `name@v1 || v2`
 /// entry. Keeps `minimumReleaseAgeExclude` canonical when `pnpm audit --fix`
-/// appends patched versions.
+/// appends patched versions. Beside a `!` entry, which may take the bare name
+/// back out, versions stay a separate entry.
 pub fn merge_package_version_specs<Iter, Spec>(
     specs: Iter,
 ) -> Result<Vec<String>, VersionPolicyError>
@@ -157,29 +155,39 @@ where
     Iter: IntoIterator<Item = Spec>,
     Spec: AsRef<str>,
 {
+    let specs: Vec<Spec> = specs.into_iter().collect();
+    let absorbs = !has_negated_entry(&specs);
+    // The key's flag marks a versioned spec that a bare one must not absorb.
     // `None` => a bare name/pattern matched (every version); `Some(vec)` =>
     // the accumulated exact versions in first-seen order.
-    let mut by_package: indexmap::IndexMap<String, Option<Vec<String>>> = indexmap::IndexMap::new();
-    for spec in specs {
+    let mut by_package: MergedSpecs = indexmap::IndexMap::new();
+    for spec in &specs {
         let parsed =
             parse_version_policy_rule(spec.as_ref(), VersionedNames::LiteralOrScopedPattern)?;
-        absorb_spec(&mut by_package, parsed.package_name.to_string(), parsed.exact_versions);
+        let separate = !absorbs && !parsed.exact_versions.is_empty();
+        let key = (parsed.package_name.to_string(), separate);
+        absorb_spec(&mut by_package, key, parsed.exact_versions);
     }
     Ok(by_package
         .into_iter()
-        .map(|(name, versions)| render_merged_spec(name, versions))
+        .map(|((name, _), versions)| render_merged_spec(name, versions))
         .collect())
 }
 
+type MergedSpecs = indexmap::IndexMap<(String, bool), Option<Vec<String>>>;
+
+fn has_negated_entry(specs: &[impl AsRef<str>]) -> bool {
+    specs
+        .iter()
+        .map(AsRef::as_ref)
+        .any(|spec| spec.starts_with('!'))
+}
+
 /// Fold one parsed spec into the accumulator.
-fn absorb_spec(
-    by_package: &mut indexmap::IndexMap<String, Option<Vec<String>>>,
-    name: String,
-    exact_versions: Vec<String>,
-) {
-    let Some(slot) = by_package.get_mut(&name) else {
+fn absorb_spec(by_package: &mut MergedSpecs, key: (String, bool), exact_versions: Vec<String>) {
+    let Some(slot) = by_package.get_mut(&key) else {
         let versions = (!exact_versions.is_empty()).then_some(exact_versions);
-        by_package.insert(name, versions);
+        by_package.insert(key, versions);
         return;
     };
     if exact_versions.is_empty() {
@@ -221,6 +229,8 @@ pub type ResolvedPackageVersions =
 ///   [`merge_package_version_specs`], an emptied one is dropped.
 /// - A bare `name` (no version part, no `*`) is dropped when the
 ///   lockfile no longer resolves the package at all.
+/// - A list with a `!` entry keeps its bare names. Without them, the `!`
+///   entry would cover every other package.
 /// - Name patterns and specs that fail parsing are kept
 ///   verbatim, the pass never rejects a hand-written entry.
 #[must_use]
@@ -228,9 +238,10 @@ pub fn drop_unresolved_package_version_specs(
     specs: &[String],
     resolved: &ResolvedPackageVersions,
 ) -> Vec<String> {
+    let keep_names = has_negated_entry(specs);
     specs
         .iter()
-        .filter_map(|spec| drop_unresolved_spec(spec, resolved))
+        .filter_map(|spec| drop_unresolved_spec(spec, resolved, keep_names))
         .collect()
 }
 
@@ -256,11 +267,18 @@ pub fn prune_project_version_specs(
     drop_unresolved_package_version_specs(recorded, &possible)
 }
 
-fn drop_unresolved_spec(spec: &str, resolved: &ResolvedPackageVersions) -> Option<String> {
+fn drop_unresolved_spec(
+    spec: &str,
+    resolved: &ResolvedPackageVersions,
+    keep_names: bool,
+) -> Option<String> {
     let Ok(parsed) = parse_version_policy_rule(spec, VersionedNames::LiteralOrScopedPattern) else {
         return Some(spec.to_string());
     };
-    if parsed.package_name.starts_with('!') || parsed.package_name.contains(['*', '?']) {
+    let is_kept_name = keep_names && parsed.exact_versions.is_empty();
+    let is_pattern =
+        parsed.package_name.starts_with('!') || parsed.package_name.contains(['*', '?']);
+    if is_kept_name || is_pattern {
         return Some(spec.to_string());
     }
     let resolved_versions = resolved.get(parsed.package_name)?;
@@ -343,7 +361,6 @@ impl std::fmt::Debug for PackageVersionPolicy {
 struct VersionPolicyRule {
     name_matcher: Matcher,
     exact_versions: Vec<String>,
-    negated: bool,
 }
 
 impl PackageVersionPolicy {
@@ -351,15 +368,6 @@ impl PackageVersionPolicy {
     #[must_use]
     pub fn matches_version(&self, name: &str, version: &str) -> bool {
         let key = policy_version_key(version);
-        if has_negation(&self.rules) {
-            return match ordered_match(&self.rules, name) {
-                PolicyMatch::No => false,
-                PolicyMatch::AnyVersion => true,
-                PolicyMatch::ExactVersions(versions) => versions
-                    .iter()
-                    .any(|exact| exact == key),
-            };
-        }
         self.rules
             .iter()
             .any(|rule| {
@@ -377,12 +385,16 @@ impl PackageVersionPolicy {
     /// A bare-name or wildcard rule matches every version.
     #[must_use]
     pub fn matches(&self, pkg_name: &str) -> PolicyMatch {
-        if has_negation(&self.rules) {
-            return ordered_match(&self.rules, pkg_name);
-        }
+        self.matches_any(&[pkg_name])
+    }
+
+    /// [`Self::matches`] for one item that goes by several names. A `!` rule
+    /// that matches any of them takes the item out.
+    #[must_use]
+    pub fn matches_any(&self, names: &[&str]) -> PolicyMatch {
         let matching = self.rules
             .iter()
-            .filter(|rule| rule.name_matcher.matches(pkg_name));
+            .filter(|rule| rule.name_matcher.matches_any(names));
         let mut merged: Option<(Vec<String>, HashSet<String>)> = None;
         for rule in matching {
             if rule.exact_versions.is_empty() {
@@ -408,9 +420,6 @@ impl PackageVersionPolicy {
     /// exact versions of the other matching rules.
     #[must_use]
     pub fn covers_every_version(&self, pkg_name: &str) -> bool {
-        if has_negation(&self.rules) {
-            return ordered_match(&self.rules, pkg_name) == PolicyMatch::AnyVersion;
-        }
         self.rules
             .iter()
             .any(|rule| rule.exact_versions.is_empty() && rule.name_matcher.matches(pkg_name))
@@ -426,35 +435,31 @@ where
     Iter: IntoIterator<Item = Spec>,
     Spec: AsRef<str>,
 {
-    let mut rules: Vec<VersionPolicyRule> = Vec::new();
-    for pattern in patterns {
+    let patterns: Vec<Spec> = patterns.into_iter().collect();
+    let mut rules = Vec::new();
+    let mut negated = Vec::new();
+    for pattern in &patterns {
         let pattern = pattern.as_ref();
         if is_negated_crate_rule(pattern) {
             return Err(VersionPolicyError::NegatedCrateRule { pattern: pattern.to_string() });
         }
-        let (negated, rule) = match pattern.strip_prefix('!') {
-            Some(rest) => (true, rest),
-            None => (false, pattern),
-        };
-        let parsed = parse_version_policy_rule(rule, VersionedNames::LiteralOrScopedPattern)?;
-        if negated && !parsed.exact_versions.is_empty() {
+        let name = pattern.strip_prefix('!');
+        let parsed = parse_version_policy_rule(
+            name.unwrap_or(pattern),
+            VersionedNames::LiteralOrScopedPattern,
+        )?;
+        if name.is_none() {
+            rules.push(parsed);
+        } else if parsed.exact_versions.is_empty() {
+            negated.push(pattern.to_string());
+        } else {
             return Err(VersionPolicyError::NegatedVersionRule { pattern: pattern.to_string() });
         }
-        // [`create_matcher`] takes a slice of patterns; we pass a single
-        // entry per rule so the rule's own matcher returns true on a
-        // name hit and falls through otherwise.
-        let name_matcher = create_matcher(&[parsed.package_name.to_string()]);
-        rules.push(VersionPolicyRule {
-            name_matcher,
-            exact_versions: parsed.exact_versions,
-            negated,
-        });
     }
-    Ok(PackageVersionPolicy { rules })
+    Ok(PackageVersionPolicy { rules: compile_rules(rules, &negated) })
 }
 
 fn is_negated_crate_rule(rule: &str) -> bool {
-    const CRATE_PREFIX: &str = "crate:";
     rule.strip_prefix('!')
         .is_some_and(|rest| rest.starts_with(CRATE_PREFIX))
         || rule

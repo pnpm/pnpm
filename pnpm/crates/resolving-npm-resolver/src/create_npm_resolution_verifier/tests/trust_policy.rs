@@ -201,6 +201,28 @@ fn can_trust_past_check_reads_a_missing_tolerance_field_as_intolerant() {
     assert!(verifier.can_trust_past_check(&cached));
 }
 
+/// Earlier runs read `['myorg-*', '!myorg-risky']` as every package, and
+/// recorded the same strings.
+#[test]
+fn can_trust_past_check_rejects_an_earlier_reading_of_negated_excludes() {
+    for (patterns, trusted) in [(["myorg-*", "!myorg-risky"], false), (["myorg-*", "lodash"], true)]
+    {
+        let patterns = patterns.map(str::to_string).to_vec();
+        let mut age_opts = default_opts("https://registry.example/");
+        age_opts.release_age.exclude_patterns.clone_from(&patterns);
+        let mut trust_opts = default_opts("https://registry.example/");
+        trust_opts.trust.exclude_patterns = patterns;
+
+        for opts in [age_opts, trust_opts] {
+            let verifier = create_npm_resolution_verifier(opts);
+            assert!(verifier.can_trust_past_check(verifier.policy()));
+            let mut cached = verifier.policy().clone();
+            cached.remove("negatedExcludes");
+            assert_eq!(verifier.can_trust_past_check(&cached), trusted);
+        }
+    }
+}
+
 /// Repointing an alias is the change that matters: the alias set is
 /// identical, so a digest over alias names alone would still trust the
 /// cached policy and reuse resolutions fetched from the old host.
