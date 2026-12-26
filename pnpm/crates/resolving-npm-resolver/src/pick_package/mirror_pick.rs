@@ -386,13 +386,24 @@ impl PickState<'_> {
             *mirror_probe = MirrorProbe::Unprobed;
             meta = self.mirror_meta(disk_meta, mirror_probe).await;
         }
-        if meta.is_none() && mirror_probe.is_missing() {
-            meta = self.excluded_full_mirror(ctx, spec, opts).await;
-        }
-        let Some(meta) = meta else {
-            return Err(self.no_offline_meta_error(ctx, spec, opts).await);
+        let primary = if let Some(meta) = meta {
+            let result = self.offline_pick(ctx, spec, opts, meta).await?;
+            if result.picked_package.is_some() {
+                return Ok(result);
+            }
+            Some(result)
+        } else {
+            None
         };
-        self.offline_pick(ctx, spec, opts, meta).await
+        if let Some(other) = self.alternate_age_mirror(ctx, spec, opts)
+            && let Some(meta) = crate::mirror::load_meta_async(other.pkg_mirror.as_deref()).await
+        {
+            return other.offline_pick(ctx, spec, opts, Arc::new(meta)).await;
+        }
+        match primary {
+            Some(result) => Ok(result),
+            None => Err(self.no_offline_meta_error(ctx, spec, opts).await),
+        }
     }
 
     async fn no_offline_meta_error(

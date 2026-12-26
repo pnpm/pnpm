@@ -56,6 +56,7 @@ pub(super) struct PickState<'a> {
 }
 
 /// Which caches may answer a pick.
+#[derive(Clone, Copy)]
 pub(super) struct CacheUse {
     /// `updateChecksums` must reach the conditional registry request, so it
     /// can't be served from the in-memory cache, which may hold a
@@ -172,10 +173,18 @@ impl<'a> PickState<'a> {
                 )
             })
             .unwrap_or(opts.request.optional || ctx.full_metadata);
+        Self::mirror_shape(ctx, opts.registry, full_metadata)
+    }
+
+    fn mirror_shape(
+        ctx: &PickPackageContext<'_, impl PackageMetaCache>,
+        registry: &str,
+        full_metadata: bool,
+    ) -> (bool, bool, &'static str) {
         let use_filtered_full_metadata = full_metadata && ctx.filter_metadata;
         let base_meta_dir = if full_metadata {
             if use_filtered_full_metadata { FULL_FILTERED_META_DIR } else { FULL_META_DIR }
-        } else if super::serves_pnpr_format(ctx, opts.registry) {
+        } else if super::serves_pnpr_format(ctx, registry) {
             PNPR_META_DIR
         } else {
             ABBREVIATED_META_DIR
@@ -183,25 +192,46 @@ impl<'a> PickState<'a> {
         (full_metadata, use_filtered_full_metadata, base_meta_dir)
     }
 
-    /// Approving a release can switch the next pick to abbreviated metadata
-    /// after the approving install populated only the full mirror.
-    pub(super) async fn excluded_full_mirror(
+    /// An approval or a stricter timestamp policy can change the mirror
+    /// that an offline pick would have populated on the previous install.
+    pub(super) fn alternate_age_mirror(
         &self,
         ctx: &PickPackageContext<'_, impl PackageMetaCache>,
         spec: &RegistryPackageSpec,
         opts: &PickPackageOptions<'_>,
-    ) -> Option<Arc<Package>> {
-        if self.full_metadata
-            || opts.checks_release_age(spec)
-            || opts.policy.published_by.is_none()
-        {
+    ) -> Option<Self> {
+        opts.policy.published_by?;
+        let needs_full = ctx.needs_full_metadata_for?;
+        let requirements = pnpm_resolving_resolver_base::MetadataRequirements {
+            optional: opts.request.optional,
+            check_age: !opts.checks_release_age(spec),
+        };
+        let full_metadata = needs_full(opts.registry, requirements);
+        if full_metadata == self.full_metadata {
             return None;
         }
-        let base = if ctx.filter_metadata { FULL_FILTERED_META_DIR } else { FULL_META_DIR };
-        let dir = scoped_meta_dir(&self.scope, base);
+        let (_, use_filtered_full_metadata, base_meta_dir) =
+            Self::mirror_shape(ctx, opts.registry, full_metadata);
+        let dir = scoped_meta_dir(&self.scope, base_meta_dir);
         let path =
             get_pkg_mirror_path(ctx.metadata.cache_dir?, &dir, opts.registry, &spec.name).ok()?;
-        crate::mirror::load_meta_async(Some(&path)).await.map(Arc::new)
+        let cache_key = metadata_cache_key(
+            &self.scope,
+            opts.registry,
+            &spec.name,
+            full_metadata,
+            use_filtered_full_metadata,
+        );
+        Some(Self {
+            picker_opts: self.picker_opts,
+            scope: self.scope.clone(),
+            full_metadata,
+            use_filtered_full_metadata,
+            pkg_mirror: Some(path),
+            base_meta_dir,
+            cache_key,
+            cache_use: self.cache_use,
+        })
     }
 
     pub(super) async fn cached_pick<Cache: PackageMetaCache>(
@@ -217,7 +247,14 @@ impl<'a> PickState<'a> {
         let Some(cached) = ctx.metadata.meta_cache.get(&self.cache_key) else {
             return Ok(None);
         };
-        handle_cache_hit(ctx, self, spec, opts, cached, mirror_probe).await
+        let result = handle_cache_hit(ctx, self, spec, opts, cached, mirror_probe).await?;
+        if ctx.cache_policy.network.forbids_registry()
+            && opts.policy.published_by.is_some()
+            && result.as_ref().is_some_and(|pick| pick.picked_package.is_none())
+        {
+            return Ok(None);
+        }
+        Ok(result)
     }
 
     /// Run the release-age upgrade check over a packument, persisting and
