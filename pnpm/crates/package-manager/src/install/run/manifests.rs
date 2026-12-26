@@ -14,10 +14,17 @@ use crate::{
 };
 use pnpm_config::Config;
 use pnpm_executor::DEV_PREINSTALL_STAGE;
+use pnpm_lockfile::{
+    Lockfile,
+    ProjectSnapshot,
+};
 use pnpm_package_manifest::PackageManifest;
 use pnpm_reporter::Reporter;
 use std::{
-    collections::HashSet,
+    collections::{
+        HashMap,
+        HashSet,
+    },
     path::{
         Path,
         PathBuf,
@@ -81,6 +88,26 @@ impl HookedManifests {
         }
     }
 }
+pub async fn reconcile_deploy_lockfile<Reporter: self::Reporter>(
+    config: &Config,
+    lockfile_dir: &Path,
+    lockfile: &Lockfile,
+    pre_merge_importers: &HashMap<String, ProjectSnapshot>,
+    projects: &[(PathBuf, &PackageManifest)],
+    hooks: Option<&Arc<dyn pnpm_hooks::PnpmfileHooks>>,
+) -> Result<Option<Lockfile>, InstallError> {
+    let manifests =
+        HookedManifests::hook::<Reporter>(config, lockfile_dir, projects, hooks, &HashSet::new())
+            .await?;
+    let inputs = manifest_freshness_inputs(lockfile_dir, &manifests.view(projects), None);
+    Ok(crate::prune_merged_branch_lockfile::prune_merged_branch_lockfile(
+        lockfile,
+        pre_merge_importers,
+        &inputs,
+        config.auto_install_peers,
+    ))
+}
+
 /// The pnpmfile whose checksum the freshness gates compare against a
 /// lockfile's `pnpmfileChecksum`, resolved the way the install that records
 /// one resolves it. Building the handle costs a `stat`; the Node worker only

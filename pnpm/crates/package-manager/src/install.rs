@@ -57,6 +57,7 @@ pub use run::{
     MissingProjectOverrides,
     PreparedFrozenInstall,
     ResolutionInputs,
+    reconcile_deploy_lockfile,
 };
 pub(crate) use run::{
     PreparedFrozenRun,

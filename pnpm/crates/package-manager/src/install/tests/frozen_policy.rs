@@ -440,7 +440,10 @@ async fn frozen_run_with_drifted_pnpmfile_checksum(
     };
     match run {
         FrozenRun::Install => install.run::<SilentReporter>().await,
-        FrozenRun::Validate => install.validate_frozen(None).await,
+        FrozenRun::Validate => install
+            .validate_frozen(None)
+            .await
+            .map(|_| ()),
     }
 }
 

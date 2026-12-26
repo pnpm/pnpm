@@ -57,7 +57,12 @@ fn select_first(projects: Vec<Project>) -> SelectedProject {
         .into_iter()
         .next()
         .expect("first project");
-    SelectedProject { project, projects_by_path, workspace_projects: Vec::new() }
+    SelectedProject {
+        project,
+        other_merge_projects: Vec::new(),
+        projects_by_path,
+        workspace_projects: Vec::new(),
+    }
 }
 
 #[test]

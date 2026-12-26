@@ -221,9 +221,7 @@ impl DeployArgs {
         let pnpmfile_hook = source_hooks.map(|hooks| deploy_pnpmfile_hooks(hooks, legacy));
         let mut state = State::init(deploy_dir.join("package.json"), config, frozen_lockfile)
             .wrap_err("initialize the deploy install state")?;
-        if legacy {
-            state.lockfile = deployed_lockfile(&state, deploy_dir, frozen_lockfile);
-        }
+        state.lockfile = deployed_lockfile(&state, deploy_dir, frozen_lockfile);
         let preferred_versions = self.apply_legacy_source::<ReporterT>(
             &mut state,
             legacy_source,
