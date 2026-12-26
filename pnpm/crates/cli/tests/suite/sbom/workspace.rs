@@ -445,6 +445,36 @@ fn merged_sbom_reads_dependencies_installed_in_a_later_project() {
 /// the component describes the project the walk reached first.
 #[test]
 fn sbom_keeps_a_linked_project_metadata_over_an_installed_package_of_its_purl() {
+    let tmp = workspace_with_a_linked_and_an_installed_shared_lib(
+        "  .:\n    dependencies:\n      shared-lib:\n        specifier: workspace:*\n        version: link:packages/shared-lib\n  packages/app:\n    dependencies:\n      shared-lib:\n        specifier: 1.0.0\n        version: 1.0.0\n",
+    );
+
+    let sbom = run_installed_sbom(tmp.path(), &["--recursive"]);
+    dbg!(&sbom);
+    assert_eq!(
+        cyclonedx_component(&sbom, "shared-lib")["licenses"],
+        serde_json::json!([{ "license": { "id": "MIT" } }]),
+    );
+}
+
+#[test]
+fn sbom_keeps_a_production_package_metadata_over_a_dev_linked_project_of_its_purl() {
+    let tmp = workspace_with_a_linked_and_an_installed_shared_lib(
+        "  .:\n    dependencies:\n      z-lib:\n        specifier: npm:shared-lib@1.0.0\n        version: shared-lib@1.0.0\n    devDependencies:\n      a-lib:\n        specifier: workspace:shared-lib@*\n        version: link:packages/shared-lib\n  packages/app: {}\n",
+    );
+
+    let sbom = run_installed_sbom(tmp.path(), &["--recursive"]);
+    dbg!(&sbom);
+    assert_eq!(
+        cyclonedx_component(&sbom, "shared-lib")["licenses"],
+        serde_json::json!([{ "license": { "id": "ISC" } }]),
+    );
+}
+
+/// A workspace whose `shared-lib` project is licensed as MIT, next to an
+/// installed registry package of the same name and version licensed as ISC.
+/// `importers` holds the lockfile entries of the root and of `packages/app`.
+fn workspace_with_a_linked_and_an_installed_shared_lib(importers: &str) -> tempfile::TempDir {
     let tmp = tempfile::TempDir::new().expect("create temp dir");
     let workspace = tmp.path();
     for (dir, manifest) in [
@@ -462,20 +492,17 @@ fn sbom_keeps_a_linked_project_metadata_over_an_installed_package_of_its_purl() 
     fs::write(
         workspace.join("pnpm-lock.yaml"),
         format!(
-            "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      shared-lib:\n        specifier: workspace:*\n        version: link:packages/shared-lib\n  packages/app:\n    dependencies:\n      shared-lib:\n        specifier: 1.0.0\n        version: 1.0.0\n  packages/shared-lib: {{}}\npackages:\n  shared-lib@1.0.0:\n    resolution: {{integrity: {INTEGRITY}}}\nsnapshots:\n  shared-lib@1.0.0: {{}}\n",
+            "lockfileVersion: '9.0'\nimporters:\n{importers}  packages/shared-lib: {{}}\npackages:\n  shared-lib@1.0.0:\n    resolution: {{integrity: {INTEGRITY}}}\nsnapshots:\n  shared-lib@1.0.0: {{}}\n",
         ),
     )
     .expect("write lockfile");
-    fs::write(workspace.join("pnpm-workspace.yaml"), "packages:\n  - packages/*\n")
-        .expect("write workspace manifest");
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "packages:\n  - packages/*\nvirtualStoreType: project\n",
+    )
+    .expect("write workspace manifest");
     plant_installed_package(workspace, "shared-lib", "ISC");
-
-    let sbom = run_installed_sbom(workspace, &["--recursive"]);
-    dbg!(&sbom);
-    assert_eq!(
-        cyclonedx_component(&sbom, "shared-lib")["licenses"],
-        serde_json::json!([{ "license": { "id": "MIT" } }]),
-    );
+    tmp
 }
 
 /// The `CycloneDX` SBOM of the installed packages, not `--lockfile-only`.

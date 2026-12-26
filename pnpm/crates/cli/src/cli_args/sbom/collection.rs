@@ -78,8 +78,9 @@ fn importer_roots<'a>(
         .collect()
 }
 
-/// The dependencies of `importer` that `include` keeps, in name order, so that
-/// repeat runs walk them alike.
+/// The dependencies of `importer` that `include` keeps, in name order within each
+/// group. Production dependencies come first: when several dependencies share a
+/// purl, the first one walked describes the component.
 pub(super) fn sorted_importer_dependencies(
     include: IncludeFilter,
     importer: &pnpm_lockfile::ProjectSnapshot,
@@ -92,13 +93,15 @@ pub(super) fn sorted_importer_dependencies(
             .then_some(importer.optional_dependencies.as_ref())
             .flatten(),
     ];
-    let mut dependencies: Vec<_> = dep_maps
+    dep_maps
         .into_iter()
         .flatten()
-        .flatten()
-        .collect();
-    dependencies.sort_by_cached_key(|(name, _)| name.to_string());
-    dependencies
+        .flat_map(|dep_map| {
+            let mut dependencies: Vec<_> = dep_map.iter().collect();
+            dependencies.sort_by_cached_key(|(name, _)| name.to_string());
+            dependencies
+        })
+        .collect()
 }
 
 /// Every package `initial_keys` reach, each listed once.
