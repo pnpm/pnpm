@@ -250,7 +250,7 @@ object_store = { version = "0.14.3", features = ["aws"] }
 open = { version = "5.4.5" }
 os_display = { version = "0.1.4" }
 owo-colors = { version = "4.4.2", features = ["supports-colors"] }
-reflink-copy = { version = "0.1.34" }
+reflink-copy = { version = "0.1.35" }
 junction = { version = "2.1.0" }
 libc = { version = "0.2.192" }
 reqwest = { version = "0.13.5", default-features = false, features = [
@@ -322,7 +322,7 @@ toml = { version = "1.2.3" }
 tlog_tiles = { version = "0.2.0" }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls12"] }
 tokio-util = { version = "0.7.20", features = ["io", "io-util"] }
-unicode-security = "0.1.3"
+unicode-security = "0.1.4"
 url = { version = "2.5.9" }
 walkdir = { version = "3.1.1" }
 webpki-root-certs = { version = "1.0.12" }
