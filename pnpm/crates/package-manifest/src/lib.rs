@@ -485,11 +485,16 @@ impl PackageManifest {
     }
 
     fn remove_from_object(&mut self, key: &str, removed_packages: &[String]) {
-        if let Some(object) = self.value.get_mut(key).and_then(Value::as_object_mut) {
-            for name in removed_packages {
-                object.remove(name);
-            }
+        let Some(object) = self.value.get_mut(key).and_then(Value::as_object_mut) else { return };
+        if let [name] = removed_packages {
+            object.shift_remove(name);
+            return;
         }
+        let removed: std::collections::HashSet<&str> = removed_packages
+            .iter()
+            .map(String::as_str)
+            .collect();
+        object.retain(|name, _| !removed.contains(name.as_str()));
     }
 
     pub fn script(

@@ -380,7 +380,7 @@ fn remove_managed_runtime_entry(manifest: &mut Value, engines_field: &str, runti
         _ => false,
     };
     if remove_runtime {
-        engines.remove("runtime");
+        engines.shift_remove("runtime");
     }
 }
 

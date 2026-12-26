@@ -64,6 +64,39 @@ fn unmarking_the_last_tool_removes_dependencies_meta() {
 }
 
 #[test]
+fn unmarking_a_tool_keeps_the_order_of_the_other_keys() {
+    let mut manifest = manifest(json!({
+        "dependenciesMeta": {
+            "flagged": { "tool": true, "optional": true, "injected": true },
+            "tool": { "tool": true },
+            "b": { "injected": true },
+            "a": { "injected": true },
+        },
+    }));
+
+    manifest.unmark_tool("flagged");
+    manifest.unmark_tool("tool");
+
+    assert_eq!(
+        manifest.value()["dependenciesMeta"].to_string(),
+        r#"{"flagged":{"optional":true,"injected":true},"b":{"injected":true},"a":{"injected":true}}"#,
+    );
+}
+
+#[test]
+fn removing_dependencies_meta_keeps_the_order_of_the_other_fields() {
+    let mut manifest = manifest(json!({
+        "dependenciesMeta": { "tool": { "tool": true } },
+        "license": "MIT",
+        "type": "module",
+    }));
+
+    manifest.unmark_tool("tool");
+
+    assert_eq!(manifest.value().to_string(), r#"{"license":"MIT","type":"module"}"#);
+}
+
+#[test]
 fn marks_tool_reads_the_flag() {
     let manifest = manifest(json!({
         "dependenciesMeta": { "tool": { "tool": true }, "other": { "optional": true } },

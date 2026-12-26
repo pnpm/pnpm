@@ -79,7 +79,7 @@ pub(crate) fn record_package_manager_pin(
         return;
     }
 
-    manifest.remove("packageManager");
+    manifest.shift_remove("packageManager");
     let mut entry = Map::new();
     entry.insert("name".to_string(), Value::String(pm.name().to_string()));
     if let Some(reference) = reference {
@@ -101,9 +101,9 @@ fn clear_dev_engines_package_manager(manifest: &mut Map<String, Value>) {
     let Some(dev_engines) = manifest.get_mut("devEngines").and_then(Value::as_object_mut) else {
         return;
     };
-    dev_engines.remove("packageManager");
+    dev_engines.shift_remove("packageManager");
     if dev_engines.is_empty() {
-        manifest.remove("devEngines");
+        manifest.shift_remove("devEngines");
     }
 }
 

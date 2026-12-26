@@ -118,6 +118,51 @@ fn clearing_the_package_manager_keeps_a_dev_engines_runtime() {
     );
 }
 
+#[test]
+fn recording_a_pin_keeps_the_order_of_the_other_fields() {
+    let mut manifest = json!({
+        "packageManager": "yarn@4.9.2",
+        "name": "project",
+        "devEngines": { "packageManager": { "name": "npm" }, "runtime": {}, "os": {} },
+        "license": "MIT",
+        "type": "module",
+    });
+    record_package_manager_pin(manifest.as_object_mut().unwrap(), PackageManager::Npm, None);
+    assert_eq!(
+        manifest.to_string(),
+        r#"{"name":"project","devEngines":{"packageManager":{"name":"npm"},"runtime":{},"os":{}},"license":"MIT","type":"module"}"#,
+    );
+
+    record_package_manager_pin(
+        manifest.as_object_mut().unwrap(),
+        PackageManager::Yarn,
+        Some("4.9.2"),
+    );
+    assert_eq!(
+        manifest.to_string(),
+        r#"{"name":"project","devEngines":{"runtime":{},"os":{}},"license":"MIT","type":"module","packageManager":"yarn@4.9.2"}"#,
+    );
+}
+
+#[test]
+fn clearing_dev_engines_keeps_the_order_of_the_other_fields() {
+    let mut manifest = json!({
+        "devEngines": { "packageManager": { "name": "npm" } },
+        "name": "project",
+        "license": "MIT",
+        "type": "module",
+    });
+    record_package_manager_pin(
+        manifest.as_object_mut().unwrap(),
+        PackageManager::Yarn,
+        Some("4.9.2"),
+    );
+    assert_eq!(
+        manifest.to_string(),
+        r#"{"name":"project","license":"MIT","type":"module","packageManager":"yarn@4.9.2"}"#,
+    );
+}
+
 /// A specifier that locates a package to install under the package
 /// manager's name is an ordinary dependency, not a declaration of which
 /// package manager the project uses.

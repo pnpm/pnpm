@@ -60,12 +60,12 @@ impl PackageManifest {
             return;
         };
         let Some(entry) = meta.get_mut(name).and_then(Value::as_object_mut) else { return };
-        entry.remove("tool");
+        entry.shift_remove("tool");
         if entry.is_empty() {
-            meta.remove(name);
+            meta.shift_remove(name);
         }
         if meta.is_empty() {
-            manifest.remove(DEPENDENCIES_META);
+            manifest.shift_remove(DEPENDENCIES_META);
         }
     }
 }
