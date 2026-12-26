@@ -77,6 +77,7 @@ pub use registries::{
     BUILTIN_REGISTRIES_BY_PREFIX,
     DEFAULT_JSR_REGISTRY,
     Ecosystem,
+    MetadataRequirements,
     NeedsFullMetadataFn,
     NeedsFullMetadataFor,
     RegistryDeclaration,

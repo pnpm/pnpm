@@ -165,8 +165,10 @@ impl<'a> PickState<'a> {
             .map(|needs_full_metadata| {
                 needs_full_metadata(
                     opts.registry,
-                    opts.request.optional,
-                    opts.policy.checks_release_age(spec),
+                    pnpm_resolving_resolver_base::MetadataRequirements {
+                        optional: opts.request.optional,
+                        check_age: opts.checks_release_age(spec),
+                    },
                 )
             })
             .unwrap_or(opts.request.optional || ctx.full_metadata);
@@ -179,6 +181,27 @@ impl<'a> PickState<'a> {
             ABBREVIATED_META_DIR
         };
         (full_metadata, use_filtered_full_metadata, base_meta_dir)
+    }
+
+    /// Approving a release can switch the next pick to abbreviated metadata
+    /// after the approving install populated only the full mirror.
+    pub(super) async fn excluded_full_mirror(
+        &self,
+        ctx: &PickPackageContext<'_, impl PackageMetaCache>,
+        spec: &RegistryPackageSpec,
+        opts: &PickPackageOptions<'_>,
+    ) -> Option<Arc<Package>> {
+        if self.full_metadata
+            || opts.checks_release_age(spec)
+            || opts.policy.published_by.is_none()
+        {
+            return None;
+        }
+        let base = if ctx.filter_metadata { FULL_FILTERED_META_DIR } else { FULL_META_DIR };
+        let dir = scoped_meta_dir(&self.scope, base);
+        let path =
+            get_pkg_mirror_path(ctx.metadata.cache_dir?, &dir, opts.registry, &spec.name).ok()?;
+        crate::mirror::load_meta_async(Some(&path)).await.map(Arc::new)
     }
 
     pub(super) async fn cached_pick<Cache: PackageMetaCache>(

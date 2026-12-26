@@ -530,12 +530,12 @@ registries:
     assert!(config.requires_full_metadata_for_registry("https://registry.npmjs.org/"));
 
     let policy_fn = config.requires_full_metadata_for_registry_fn();
-    assert!(!policy_fn("https://pnpr.example.com/", false, true));
-    assert!(!policy_fn("https://pnpr.example.com", false, true));
-    assert!(!policy_fn("https://pnpr.example.com/", true, true));
-    assert!(!policy_fn("https://pnpr.example.com", true, true));
-    assert!(policy_fn("https://registry.npmjs.org/", false, true));
-    assert!(policy_fn("https://registry.npmjs.org/", true, true));
+    for optional in [false, true] {
+        let requirements = crate::MetadataRequirements { optional, check_age: true };
+        assert!(!policy_fn("https://pnpr.example.com/", requirements));
+        assert!(!policy_fn("https://pnpr.example.com", requirements));
+        assert!(policy_fn("https://registry.npmjs.org/", requirements));
+    }
 }
 
 /// Nothing is filtered when no registry can need full metadata.
@@ -801,7 +801,9 @@ fn required_publish_times_only_request_full_metadata_where_needed() {
         ("https://registry.npmjs.org/", true),
     ] {
         assert_eq!(config.requires_full_metadata_for_registry(url), full, "{url}");
-        assert_eq!(needs_full(url, false, true), full, "{url}");
-        assert!(!needs_full(url, false, false));
+        let checked = crate::MetadataRequirements { optional: false, check_age: true };
+        let excluded = crate::MetadataRequirements { check_age: false, ..checked };
+        assert_eq!(needs_full(url, checked), full, "{url}");
+        assert!(!needs_full(url, excluded));
     }
 }

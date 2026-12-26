@@ -6,6 +6,7 @@ use super::{
     DEFAULT_JSR_REGISTRY,
     DEFAULT_PYPI_INDEX_URL,
     Ecosystem,
+    MetadataRequirements,
     NeedsFullMetadataFor,
     RegistryDeclaration,
     RegistryLookups,
@@ -274,7 +275,11 @@ impl Config {
     #[must_use]
     pub fn requires_full_metadata_for_registry(&self, registry: &str) -> bool {
         let policy = self.registry_metadata_policy();
-        policy(&self.registry_options_by_url, registry, false, true)
+        policy(
+            &self.registry_options_by_url,
+            registry,
+            MetadataRequirements { optional: false, check_age: true },
+        )
     }
 
     /// Whether a full packument, once fetched, is stored and read in pnpm's
@@ -319,14 +324,18 @@ impl Config {
 
     fn registry_metadata_policy(
         &self,
-    ) -> impl Fn(&BTreeMap<String, pnpm_lockfile::RegistryOptions>, &str, bool, bool) -> bool + use<>
-    {
+    ) -> impl Fn(
+        &BTreeMap<String, pnpm_lockfile::RegistryOptions>,
+        &str,
+        MetadataRequirements,
+    ) -> bool
+    + use<> {
         let active = self.resolved_minimum_release_age().is_some();
         let ignore = self.minimum_release_age_ignore_missing_time;
         let default_supports_time_field = self.registry_supports_time_field;
         let trust_policy = self.trust_policy;
         let time_based = self.resolution_mode == ResolutionMode::TimeBased;
-        move |options, registry, optional, check_age| {
+        move |options, registry, requirements| {
             let supports_time_field =
                 pnpm_lockfile::registry_supports_time_field(options, registry)
                     .unwrap_or(default_supports_time_field);
@@ -335,9 +344,9 @@ impl Config {
                 trust_policy,
                 time_based,
                 supports_time_field,
-                optional,
+                requirements.optional,
                 server_type,
-            ) || (check_age
+            ) || (requirements.check_age
                 && active
                 && !supports_time_field
                 && !pnpm_resolving_resolver_base::allow_missing_release_time(
@@ -354,9 +363,7 @@ impl Config {
     pub fn requires_full_metadata_for_registry_fn(&self) -> NeedsFullMetadataFor {
         let options = self.registry_options_by_url.clone();
         let policy = self.registry_metadata_policy();
-        Arc::new(move |registry, optional, check_age| {
-            policy(&options, registry, optional, check_age)
-        })
+        Arc::new(move |registry, requirements| policy(&options, registry, requirements))
     }
 
     /// Every prefix a `<prefix>:` specifier may name: the declared ones over

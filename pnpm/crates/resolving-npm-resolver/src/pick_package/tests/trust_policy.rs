@@ -111,7 +111,8 @@ async fn abbreviated_packument_without_time_upgrades_to_full_when_trust_policy_i
     let auth_headers = AuthHeaders::default();
     let meta_cache = InMemoryPackageMetaCache::default();
     let fetch_locker = shared_packument_fetch_locker();
-    let needs_full_metadata_for = |_: &str, _optional: bool, _check_age: bool| false;
+    let needs_full_metadata_for =
+        |_: &str, _: pnpm_resolving_resolver_base::MetadataRequirements| false;
     let ctx = PickPackageContext {
         pnpr_format: None,
         full_metadata: false,

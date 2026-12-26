@@ -337,22 +337,44 @@ async fn published_by_exclude_skips_upgrade_for_abbreviated_meta_without_time() 
         "1.0.0",
         "exclude policy should bypass release-age upgrade and pick from abbreviated meta",
     );
-    let offline = PickPackageContext {
-        needs_full_metadata_for: Some(&|_, _, check_age| check_age),
-        cache_policy: crate::MetadataCachePolicy {
-            network: pnpm_resolving_resolver_base::NetworkPolicy::Offline,
-            ..ctx.cache_policy
-        },
-        metadata: crate::MetadataRequestContext {
-            meta_cache: &InMemoryPackageMetaCache::default(),
-            ..ctx.metadata
-        },
-        ..ctx
-    };
-    let cached = pick_package(&offline, &range_spec("acme", "^1.0.0"), &opts)
-        .await
-        .unwrap();
-    assert_eq!(cached.picked_package.unwrap().version.to_string(), "1.0.0");
+    let mirror =
+        get_pkg_mirror_path(cache_dir.path(), ABBREVIATED_META_DIR, &registry, "acme").unwrap();
+    let pin = create_package_version_policy(["acme@1.0.0"]).unwrap();
+    opts.policy.published_by_exclude = Some(&pin);
+    let spec = version_spec("acme", "1.0.0");
+    assert!(!opts.checks_release_age(&spec));
+    for full in [false, true] {
+        if full {
+            std::fs::remove_file(&mirror).unwrap();
+            persist_meta_to_mirror(
+                cache_dir.path(),
+                crate::mirror::FULL_META_DIR,
+                &registry,
+                &serde_json::from_str(PACKAGE_BODY).unwrap(),
+            )
+            .unwrap();
+        }
+        let offline = PickPackageContext {
+            needs_full_metadata_for: Some(&|_, requirements| requirements.check_age),
+            cache_policy: crate::MetadataCachePolicy {
+                network: pnpm_resolving_resolver_base::NetworkPolicy::Offline,
+                ..ctx.cache_policy
+            },
+            metadata: crate::MetadataRequestContext {
+                meta_cache: &InMemoryPackageMetaCache::default(),
+                ..ctx.metadata
+            },
+            ..ctx
+        };
+        let cached = pick_package(&offline, &spec, &opts).await.unwrap();
+        assert_eq!(cached.picked_package.unwrap().version.to_string(), "1.0.0");
+        if full {
+            opts.include_latest_tag = true;
+            opts.policy.published_by = Some(parse_cutoff("2025-01-01T00:00:00Z"));
+            let latest = pick_package(&offline, &spec, &opts).await.unwrap();
+            assert_eq!(latest.picked_package.unwrap().version.to_string(), "1.1.0");
+        }
+    }
     abbrev_mock.assert_async().await;
 }
 

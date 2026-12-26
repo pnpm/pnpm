@@ -28,9 +28,14 @@ pub const DEFAULT_JSR_REGISTRY: &str = "https://npm.jsr.io/";
 pub const BUILTIN_REGISTRIES_BY_PREFIX: &[(&str, &str)] =
     &[("gh", "https://npm.pkg.github.com/"), ("npmjs", "https://registry.npmjs.org/")];
 
-/// Whether the resolution has to read full packument metadata from a given
-/// registry, given whether the dependency is optional and needs an age check.
-pub type NeedsFullMetadataFn = dyn Fn(&str, bool, bool) -> bool + Send + Sync;
+#[derive(Clone, Copy)]
+pub struct MetadataRequirements {
+    pub optional: bool,
+    pub check_age: bool,
+}
+
+/// Whether the registry needs to serve the full packument for this pick.
+pub type NeedsFullMetadataFn = dyn Fn(&str, MetadataRequirements) -> bool + Send + Sync;
 
 /// Shared handle to a [`NeedsFullMetadataFn`].
 pub type NeedsFullMetadataFor = Arc<NeedsFullMetadataFn>;

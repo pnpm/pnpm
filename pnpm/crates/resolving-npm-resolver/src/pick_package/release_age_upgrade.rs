@@ -182,7 +182,7 @@ pub(super) fn release_age_upgrade_needed<Cache: PackageMetaCache>(
         return true;
     }
     let Some(cutoff) = opts.policy.published_by else { return false };
-    if !opts.policy.checks_release_age(spec) {
+    if !opts.checks_release_age(spec) {
         return false;
     }
     if !ctx.allows_missing_time(opts.registry) {

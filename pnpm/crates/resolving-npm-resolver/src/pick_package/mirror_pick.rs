@@ -386,6 +386,9 @@ impl PickState<'_> {
             *mirror_probe = MirrorProbe::Unprobed;
             meta = self.mirror_meta(disk_meta, mirror_probe).await;
         }
+        if meta.is_none() && mirror_probe.is_missing() {
+            meta = self.excluded_full_mirror(ctx, spec, opts).await;
+        }
         let Some(meta) = meta else {
             return Err(self.no_offline_meta_error(ctx, spec, opts).await);
         };

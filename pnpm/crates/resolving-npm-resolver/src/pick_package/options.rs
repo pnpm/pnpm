@@ -151,14 +151,17 @@ pub struct PackagePickPolicy<'a> {
     pub trust_policy: Option<TrustPolicy>,
 }
 
-impl PackagePickPolicy<'_> {
+impl PickPackageOptions<'_> {
     pub(super) fn checks_release_age(
         &self,
         spec: &crate::pick_package_from_meta::RegistryPackageSpec,
     ) -> bool {
-        self.release_age_applies_to(&spec.name) && !spec.is_excluded_pin(self.published_by_exclude)
+        self.policy.release_age_applies_to(&spec.name)
+            && (self.include_latest_tag || !spec.is_excluded_pin(self.policy.published_by_exclude))
     }
+}
 
+impl PackagePickPolicy<'_> {
     /// Whether the `minimumReleaseAge` cutoff narrows the versions of
     /// `name`. A package `minimumReleaseAgeExclude` lists without naming
     /// versions is picked as if the cutoff were off.
