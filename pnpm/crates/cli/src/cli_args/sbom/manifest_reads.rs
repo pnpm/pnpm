@@ -87,9 +87,6 @@ impl ManifestReads {
         if self.described.contains(&component.purl) {
             return;
         }
-        if !layout.is_slot_contained(key) {
-            return;
-        }
         if !layout.is_slot_canonically_contained(key) {
             return;
         }
@@ -100,11 +97,8 @@ impl ManifestReads {
         if self.read_dirs.contains(&pkg_dir) {
             return;
         }
-        if component.license_texts.is_empty() {
-            component.license_texts = self.read_license_texts(&pkg_dir);
-        }
         let manifest = safe_read_package_json_from_dir(&pkg_dir);
-        self.read_dirs.insert(pkg_dir);
+        self.read_dirs.insert(pkg_dir.clone());
         let Ok(Some(manifest)) = manifest else {
             return;
         };
@@ -114,13 +108,14 @@ impl ManifestReads {
         component.homepage = extract_homepage(&manifest);
         component.repository = extract_repository(&manifest);
         component.bugs_url = extract_bugs_url(&manifest);
+        component.license_texts = self.read_license_texts(&pkg_dir);
         self.mark_described(component.purl.clone());
     }
 }
 
 /// The license texts shipped in an installed package directory, ordered by
-/// file name. Best-effort: symlinks, non-regular files, oversized files,
-/// and entries that cannot be read as UTF-8 are skipped.
+/// file name. Best-effort: symlinks, non-regular files, oversized files, blank
+/// files, and files that are not UTF-8 are skipped.
 fn read_license_texts(pkg_dir: &Path, remaining_bytes: &mut usize) -> Vec<LicenseText> {
     let Ok(entries) = std::fs::read_dir(pkg_dir) else {
         return Vec::new();
@@ -149,20 +144,32 @@ fn read_license_texts(pkg_dir: &Path, remaining_bytes: &mut usize) -> Vec<Licens
         let Ok(content) = String::from_utf8(bytes) else {
             continue;
         };
+        if content.trim().is_empty() {
+            continue;
+        }
         *remaining_bytes = remaining_bytes.saturating_sub(content.len());
         texts.push(LicenseText { name: name.to_owned(), content });
     }
     texts
 }
 
+/// Extensions of the code and data files a package may name after licenses,
+/// such as `license-checker.js` or `licenses.json`.
+const NON_LICENSE_EXTENSIONS: &[&str] =
+    &["cjs", "cts", "js", "json", "jsx", "map", "mjs", "mts", "ts", "tsx"];
+
 fn is_license_file_name(name: &std::ffi::OsStr) -> bool {
     let Some(name) = name.to_str() else {
         return false;
     };
     let lowercase = name.to_ascii_lowercase();
-    lowercase.starts_with("license")
-        || lowercase.starts_with("licence")
-        || lowercase.starts_with("copying")
+    let has_license_prefix = ["license", "licence", "copying"]
+        .iter()
+        .any(|prefix| lowercase.starts_with(prefix));
+    let is_code_or_data = lowercase
+        .rsplit_once('.')
+        .is_some_and(|(_, extension)| NON_LICENSE_EXTENSIONS.contains(&extension));
+    has_license_prefix && !is_code_or_data
 }
 
 fn confined_package_dir(slot_dir: &Path, package_name: &str) -> Option<PathBuf> {

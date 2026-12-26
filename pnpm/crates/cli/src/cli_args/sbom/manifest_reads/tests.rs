@@ -44,6 +44,15 @@ fn license_texts_skip_files_that_are_not_text() {
 }
 
 #[test]
+fn license_texts_skip_blank_files() {
+    let tmp = tempfile::TempDir::new().expect("create temp dir");
+    std::fs::write(tmp.path().join("LICENSE"), " \n").expect("write blank LICENSE");
+
+    let mut budget = MAX_LICENSE_FILE_SIZE;
+    assert!(read_license_texts(tmp.path(), &mut budget).is_empty());
+}
+
+#[test]
 fn license_texts_skip_oversized_files_and_respect_budget() {
     let tmp = tempfile::TempDir::new().expect("create temp dir");
     let dir = tmp.path();
@@ -88,7 +97,15 @@ fn license_file_names_match_the_license_licence_and_copying_prefixes() {
     for name in ["LICENSE", "LICENSE.md", "licence", "Licence.txt", "COPYING", "copying.lib"] {
         assert!(is_license_file_name(OsStr::new(name)), "{name}");
     }
-    for name in ["README.md", "package.json", "CHANGELOG.md", "notice.txt"] {
+    for name in [
+        "README.md",
+        "package.json",
+        "CHANGELOG.md",
+        "notice.txt",
+        "license.js",
+        "LICENSE.d.ts",
+        "licenses.json",
+    ] {
         assert!(!is_license_file_name(OsStr::new(name)), "{name}");
     }
 }

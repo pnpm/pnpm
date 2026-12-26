@@ -1,7 +1,5 @@
 //! `pnpm sbom`: generate a Software Bill of Materials.
 
-pub(super) use collection::sorted_importer_dependencies;
-
 use crate::{
     State,
     cli_args::{
@@ -22,7 +20,10 @@ use clap::{
     Args,
     ValueHint,
 };
-use collection::collect_components;
+use collection::{
+    collect_components,
+    sorted_importer_dependencies,
+};
 use cyclonedx::{
     CycloneDxOpts,
     serialize_cyclonedx,

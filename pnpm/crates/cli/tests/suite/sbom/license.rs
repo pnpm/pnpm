@@ -283,20 +283,7 @@ fn sbom_cyclonedx_gathers_license_texts_of_installed_packages() {
         .expect("write LICENSE");
     fs::write(package_dir.join("README.md"), "not a license").expect("write README.md");
 
-    let bom = parse_sbom_output(
-        &pacquet(
-            tmp.path(),
-            [
-                "sbom",
-                "--sbom-format",
-                "cyclonedx",
-                "--gather-license-texts",
-                "--config.virtual-store-type=project",
-            ],
-        )
-        .output()
-        .expect("run pacquet"),
-    );
+    let bom = run_gathering_license_texts(tmp.path());
 
     let component = cyclonedx_component(&bom, "is-positive");
     assert_eq!(
@@ -373,6 +360,39 @@ fn sbom_cyclonedx_gathers_license_texts_of_linked_workspace_dependencies() {
 }
 
 #[test]
+fn sbom_cyclonedx_gathers_no_license_text_from_a_copy_without_a_manifest() {
+    let tmp = copy_fixture("simple-sbom");
+    let package_dir = dependency_package_dir(tmp.path());
+    fs::create_dir_all(&package_dir).expect("create the package directory");
+    fs::write(package_dir.join("LICENSE"), "MIT License").expect("write LICENSE");
+
+    let bom = run_gathering_license_texts(tmp.path());
+
+    let component = cyclonedx_component(&bom, "is-positive");
+    dbg!(component);
+    assert!(component.get("evidence").is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn sbom_cyclonedx_gathers_no_license_text_through_a_slot_linked_outside_the_store() {
+    let tmp = copy_fixture("simple-sbom");
+    write_dependency_manifest(tmp.path(), &serde_json::json!({ "license": "MIT" }));
+    fs::write(dependency_package_dir(tmp.path()).join("LICENSE"), "MIT License")
+        .expect("write LICENSE");
+    let slot = tmp.path().join("node_modules/.pnpm/is-positive@3.1.0");
+    let outside = tmp.path().join("outside");
+    fs::rename(&slot, &outside).expect("move the slot out of the store");
+    std::os::unix::fs::symlink(&outside, &slot).expect("link the slot");
+
+    let bom = run_gathering_license_texts(tmp.path());
+
+    let component = cyclonedx_component(&bom, "is-positive");
+    dbg!(component);
+    assert!(component.get("evidence").is_none());
+}
+
+#[test]
 fn sbom_gather_license_texts_requires_the_cyclonedx_format() {
     let tmp = copy_fixture("simple-sbom");
     let output = pacquet(tmp.path(), ["sbom", "--sbom-format", "spdx", "--gather-license-texts"])
@@ -387,6 +407,22 @@ fn sbom_gather_license_texts_requires_the_cyclonedx_format() {
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr),
     );
+}
+
+fn run_gathering_license_texts(workspace: &Path) -> serde_json::Value {
+    let output = pacquet(
+        workspace,
+        [
+            "sbom",
+            "--sbom-format",
+            "cyclonedx",
+            "--gather-license-texts",
+            "--config.virtual-store-type=project",
+        ],
+    )
+    .output()
+    .expect("run pacquet");
+    parse_sbom_output(&output)
 }
 
 fn dependency_package_dir(workspace: &Path) -> std::path::PathBuf {

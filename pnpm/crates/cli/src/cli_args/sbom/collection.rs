@@ -78,7 +78,9 @@ fn importer_roots<'a>(
         .collect()
 }
 
-pub(crate) fn sorted_importer_dependencies(
+/// The dependencies of `importer` that `include` keeps, in name order, so that
+/// repeat runs walk them alike.
+pub(super) fn sorted_importer_dependencies(
     include: IncludeFilter,
     importer: &pnpm_lockfile::ProjectSnapshot,
 ) -> Vec<(&PkgName, &pnpm_lockfile::ResolvedDependencySpec)> {
@@ -95,7 +97,7 @@ pub(crate) fn sorted_importer_dependencies(
         .flatten()
         .flatten()
         .collect();
-    dependencies.sort_unstable_by_key(|(name, _)| name.to_string());
+    dependencies.sort_by_cached_key(|(name, _)| name.to_string());
     dependencies
 }
 

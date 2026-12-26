@@ -128,9 +128,6 @@ impl ImporterWalk<'_> {
             if component.dep_type == DepType::ProdOnly && existing.dep_type == DepType::DevOnly {
                 existing.dep_type = DepType::ProdOnly;
             }
-            if existing.license_texts.is_empty() && !component.license_texts.is_empty() {
-                existing.license_texts = component.license_texts;
-            }
             return;
         }
         self.manifests.mark_described(component.purl.clone());
@@ -257,11 +254,9 @@ fn collect_linked_workspace_component(
     let mut component = workspace_component(&ws_manifest, ws_name, ws_version, dev_only);
     let ws_purl = component.purl.clone();
     walk.relationships.push(SbomRelationship { from: parent_purl.to_owned(), to: ws_purl.clone() });
-    let should_read_license_texts = inputs.ctx.installed.reads_installed_packages()
-        && walk.components_map
-            .get(&ws_purl)
-            .is_none_or(|existing| existing.license_texts.is_empty());
-    if should_read_license_texts {
+    if inputs.ctx.installed.reads_installed_packages()
+        && !walk.components_map.contains_key(&ws_purl)
+    {
         component.license_texts = walk.manifests.read_license_texts(&ws_dir);
     }
     walk.record_workspace_component(component);
@@ -358,7 +353,7 @@ fn enqueue_snapshot_children(
         return;
     };
     let mut children: Vec<_> = ctx.transitive.children(key, snapshot).collect();
-    children.sort_unstable_by_key(ToString::to_string);
+    children.sort_by_cached_key(ToString::to_string);
     queue.extend(
         children
             .into_iter()
