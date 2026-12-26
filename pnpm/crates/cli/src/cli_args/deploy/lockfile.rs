@@ -43,6 +43,7 @@ use pnpm_lockfile::{
     ProjectSnapshot,
     ResolvedDependencyMap,
     ResolvedDependencySpec,
+    WantedLockfileSelection,
 };
 use pnpm_package_manifest::{
     DependencyGroup,
@@ -386,6 +387,7 @@ fn set_manifest_dependencies(
 pub(super) fn load_deploy_lockfile(
     workspace_dir: &Path,
     lockfile_dir: &Path,
+    selection: &WantedLockfileSelection,
 ) -> miette::Result<Result<Lockfile, String>> {
     if !same_path(workspace_dir, lockfile_dir) && !is_ancestor_path(lockfile_dir, workspace_dir) {
         return Ok(Err(format!(
@@ -393,7 +395,7 @@ pub(super) fn load_deploy_lockfile(
             lockfile_dir.display(),
         )));
     }
-    let Some(lockfile) = Lockfile::load_wanted_from_dir(lockfile_dir)
+    let Some(lockfile) = Lockfile::load_wanted(lockfile_dir, selection)
         .map_err(miette::Report::new)
         .wrap_err("read shared lockfile")?
     else {

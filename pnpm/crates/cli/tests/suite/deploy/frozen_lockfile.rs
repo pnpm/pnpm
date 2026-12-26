@@ -5,7 +5,14 @@ use super::{
     write_project,
     write_root_project_depending_on_lib,
 };
-use crate::_utils::append_workspace_yaml_key;
+use crate::_utils::{
+    append_workspace_yaml_key,
+    assert_success,
+    importer_specifier,
+    read_lockfile,
+    read_manifest,
+    set_dependency,
+};
 use assert_cmd::assert::OutputAssertExt;
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::bin::CommandTempCwd;
@@ -110,6 +117,65 @@ fn lockfile_contents(workspace: &Path) -> Vec<Option<String>> {
     [".", "packages/app", "packages/lib"]
         .map(|dir| fs::read_to_string(workspace.join(dir).join("pnpm-lock.yaml")).ok())
         .to_vec()
+}
+
+fn write_divergent_lockfiles(workspace: &Path) {
+    fs::write(workspace.join("pnpm-workspace.yaml"), "packages: ['packages/*']\n").unwrap();
+    write_project(workspace, "app", &serde_json::json!({"name": "app", "version": "1.0.0"}));
+    write_project(workspace, "child", &serde_json::json!({"name": "child", "version": "2.0.0"}));
+    install(workspace);
+
+    fs::create_dir(workspace.join(".git")).unwrap();
+    fs::write(workspace.join(".git/HEAD"), "ref: refs/heads/feature/work\n").unwrap();
+    append_workspace_yaml_key(workspace, "gitBranchLockfile", true);
+    set_dependency(&workspace.join("packages/app"), "dependencies", "child", "workspace:*");
+    pnpm_cmd(workspace)
+        .with_args(["install", "--no-frozen-lockfile"])
+        .assert()
+        .success();
+}
+
+#[test]
+fn shared_deploy_uses_the_branch_lockfile_with_or_without_a_shared_base() {
+    let fixture = CommandTempCwd::init();
+    let workspace = &fixture.workspace;
+    write_divergent_lockfiles(workspace);
+
+    let assert_deployed = |flag: &str, target: &str| {
+        let output =
+            deploy_app(workspace, DeployMode::Shared, &["--prod", "--offline", flag, target]);
+        assert_success(&output);
+        for stream in [&output.stdout, &output.stderr] {
+            assert!(!String::from_utf8_lossy(stream).contains("Shared lockfile not found"));
+        }
+        let deployed = workspace.join(target);
+        let lockfile = read_lockfile(&deployed.join("pnpm-lock.yaml"));
+        assert_eq!(
+            read_manifest(&deployed)["dependencies"]["child"],
+            importer_specifier(&lockfile, ".", "child"),
+        );
+        assert_eq!(deployed_package_version(&deployed, "child"), "2.0.0");
+    };
+    assert_deployed("--frozen-lockfile", "frozen");
+    assert_deployed("--no-frozen-lockfile", "unfrozen");
+    fs::remove_file(workspace.join("pnpm-lock.yaml")).unwrap();
+    assert_deployed("--frozen-lockfile", "branch-only");
+    assert_deployed("--no-frozen-lockfile", "branch-only-unfrozen");
+}
+
+#[test]
+fn frozen_deploy_rejects_a_stale_branch_lockfile_even_with_a_current_shared_base() {
+    let fixture = CommandTempCwd::init();
+    let workspace = &fixture.workspace;
+    write_divergent_lockfiles(workspace);
+    let base = workspace.join("pnpm-lock.yaml");
+    let branch = workspace.join("pnpm-lock.feature!work.yaml");
+    let stale = fs::read(&base).unwrap();
+    fs::copy(&branch, base).unwrap();
+    fs::write(branch, stale).unwrap();
+
+    let output = deploy_app(workspace, DeployMode::Shared, &["--frozen-lockfile", "out"]);
+    assert_outdated_lockfile(&output, &workspace.join("out"), "stale branch lockfile");
 }
 
 #[test]
