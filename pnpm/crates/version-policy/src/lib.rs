@@ -11,6 +11,8 @@
 //!   whitespace around `||` and within versions is trimmed.
 //! - Name patterns, optionally versioned within a literal scope for exclusion policies.
 
+mod ordered_rules;
+
 use derive_more::{
     Display,
     Error,
@@ -19,6 +21,10 @@ use miette::Diagnostic;
 use node_semver::{
     Version,
     npm,
+};
+use ordered_rules::{
+    has_negation,
+    ordered_match,
 };
 use pnpm_matcher::{
     Matcher,
@@ -345,8 +351,8 @@ impl PackageVersionPolicy {
     #[must_use]
     pub fn matches_version(&self, name: &str, version: &str) -> bool {
         let key = policy_version_key(version);
-        if self.has_negation() {
-            return match self.ordered_match(name) {
+        if has_negation(&self.rules) {
+            return match ordered_match(&self.rules, name) {
                 PolicyMatch::No => false,
                 PolicyMatch::AnyVersion => true,
                 PolicyMatch::ExactVersions(versions) => versions
@@ -371,8 +377,8 @@ impl PackageVersionPolicy {
     /// A bare-name or wildcard rule matches every version.
     #[must_use]
     pub fn matches(&self, pkg_name: &str) -> PolicyMatch {
-        if self.has_negation() {
-            return self.ordered_match(pkg_name);
+        if has_negation(&self.rules) {
+            return ordered_match(&self.rules, pkg_name);
         }
         let matching = self.rules
             .iter()
@@ -402,47 +408,12 @@ impl PackageVersionPolicy {
     /// exact versions of the other matching rules.
     #[must_use]
     pub fn covers_every_version(&self, pkg_name: &str) -> bool {
-        if self.has_negation() {
-            return self.ordered_match(pkg_name) == PolicyMatch::AnyVersion;
+        if has_negation(&self.rules) {
+            return ordered_match(&self.rules, pkg_name) == PolicyMatch::AnyVersion;
         }
         self.rules
             .iter()
             .any(|rule| rule.exact_versions.is_empty() && rule.name_matcher.matches(pkg_name))
-    }
-
-    fn has_negation(&self) -> bool {
-        self.rules.iter().any(|rule| rule.negated)
-    }
-
-    /// Rules apply in order, like `--filter` selectors. A `!` rule removes
-    /// the package from what the rules before it matched. A list that
-    /// starts with a `!` rule starts from every package.
-    fn ordered_match(&self, pkg_name: &str) -> PolicyMatch {
-        let mut verdict = if self.rules.first().is_some_and(|rule| rule.negated) {
-            PolicyMatch::AnyVersion
-        } else {
-            PolicyMatch::No
-        };
-        for rule in self.rules
-            .iter()
-            .filter(|rule| rule.name_matcher.matches(pkg_name))
-        {
-            verdict = match verdict {
-                _ if rule.negated => PolicyMatch::No,
-                _ if rule.exact_versions.is_empty() => PolicyMatch::AnyVersion,
-                PolicyMatch::AnyVersion => PolicyMatch::AnyVersion,
-                PolicyMatch::No => PolicyMatch::ExactVersions(rule.exact_versions.clone()),
-                PolicyMatch::ExactVersions(mut versions) => {
-                    for version in &rule.exact_versions {
-                        if !versions.contains(version) {
-                            versions.push(version.clone());
-                        }
-                    }
-                    PolicyMatch::ExactVersions(versions)
-                }
-            };
-        }
-        verdict
     }
 }
 
@@ -506,6 +477,9 @@ fn parse_version_policy_rule(
     pattern: &str,
     versioned_names: VersionedNames,
 ) -> Result<ParsedRule<'_>, VersionPolicyError> {
+    if versioned_names.is_negated_scoped_name(pattern) {
+        return Ok(ParsedRule { package_name: pattern, exact_versions: Vec::new() });
+    }
     let Ok((package_name, versions_part)) = split_name_suffix(pattern) else {
         return Ok(ParsedRule { package_name: pattern, exact_versions: Vec::new() });
     };
@@ -546,6 +520,15 @@ impl VersionedNames {
             .into_iter()
             .flatten()
             .collect())
+    }
+
+    /// Whether `rule` is an exclusion such as `!@scope/foo`, whose only `@`
+    /// opens the scope.
+    fn is_negated_scoped_name(self, rule: &str) -> bool {
+        matches!(self, Self::LiteralOrScopedPattern)
+            && rule
+                .strip_prefix("!@")
+                .is_some_and(|name| !name.contains('@'))
     }
 
     fn allows(self, name: &str) -> bool {

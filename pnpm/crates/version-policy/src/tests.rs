@@ -2,6 +2,7 @@ use crate::{
     PolicyMatch,
     VersionPolicyError,
     create_package_version_policy,
+    expand_package_version_exclusions,
     expand_package_version_specs,
     merge_package_version_specs,
 };
@@ -500,4 +501,16 @@ fn rules_appended_after_a_leading_negation_add_to_it() {
     assert_eq!(policy.matches("react"), PolicyMatch::AnyVersion);
     assert_eq!(policy.matches("webpack"), PolicyMatch::No);
     assert_eq!(policy.matches("lodash"), PolicyMatch::AnyVersion);
+}
+
+#[test]
+fn negated_scoped_rule_survives_merge_and_expansion() {
+    let rules = ["@myorg/*", "!@myorg/risky"];
+    assert_eq!(merge_package_version_specs(rules).unwrap(), rules);
+    let expanded = expand_package_version_exclusions(rules).unwrap();
+    assert_eq!(expanded, rules.map(str::to_string).into());
+
+    let err =
+        merge_package_version_specs(["!@myorg/risky@1.0.0 || oops"]).expect_err("must reject");
+    assert!(matches!(err, VersionPolicyError::InvalidVersionUnion { .. }), "got: {err:?}");
 }
