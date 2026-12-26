@@ -380,16 +380,7 @@ fn unsupported_edit_target(
             return Some(key);
         }
     }
-    if opts.added_minimum_release_age_excludes.is_empty() {
-        return None;
-    }
-    if manifest.exceptions.nested_age {
-        return unsupported_inline_key(
-            manifest.document.text(),
-            &[&["agePolicy"], &["agePolicy", "exclude"]],
-        );
-    }
-    unsupported_inline_key(manifest.document.text(), &[&["minimumReleaseAgeExclude"]])
+    version_policies::unsupported_age_edit(manifest, opts)
 }
 
 fn add_updated_catalogs(

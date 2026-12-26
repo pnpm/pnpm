@@ -383,3 +383,33 @@ pub fn remove_overrides(
 
     write_or_remove_manifest(&target, manifest)
 }
+
+pub(super) fn unsupported_age_edit(
+    manifest: &crate::model::Manifest,
+    opts: &super::UpdateWorkspaceManifestOptions<'_>,
+) -> Option<String> {
+    let adding = !opts.added_minimum_release_age_excludes.is_empty();
+    let pruning = manifest.exceptions.nested_age
+        && opts.prune_minimum_release_age_excludes
+        && opts.resolved_package_versions.is_some()
+        && manifest.exceptions.release_age.is_some();
+    if !adding && !pruning {
+        return None;
+    }
+    if !manifest.exceptions.nested_age {
+        return unsupported_inline_key(manifest.document.text(), &[&["minimumReleaseAgeExclude"]]);
+    }
+    let key = unsupported_inline_key(
+        manifest.document.text(),
+        &[&["agePolicy"], &["agePolicy", "exclude"]],
+    )?;
+    if adding {
+        return Some(key);
+    }
+    let current = manifest.exceptions.release_age.as_deref()?;
+    let pruned = pnpm_config::version_policy::drop_unresolved_package_version_specs(
+        current,
+        opts.resolved_package_versions?,
+    );
+    (pruned != current).then_some(key)
+}
