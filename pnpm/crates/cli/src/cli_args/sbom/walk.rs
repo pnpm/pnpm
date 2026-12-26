@@ -30,6 +30,7 @@ use super::{
     peer_names_from_manifest,
     platform_incompatible_optional,
     safe_read_project_manifest_from_dir,
+    sorted_importer_dependencies,
 };
 use std::{
     collections::BTreeMap,
@@ -158,8 +159,7 @@ fn collect_importer_components(
     let importer_peer_names = importer_peer_names(inputs, importer_id)?;
     let (dev_dep_names, prod_dep_names) = importer_dependency_names(importer);
 
-    let dep_maps = included_importer_dependencies(inputs.include, importer);
-    for (name, spec) in dep_maps.into_iter().flatten().flatten() {
+    for (name, spec) in sorted_importer_dependencies(inputs.include, importer) {
         if importer_peer_names.contains(&name.to_string()) {
             continue;
         }
@@ -251,9 +251,14 @@ fn collect_linked_workspace_component(
         .and_then(|value| value.as_str())
         .unwrap_or("0.0.0")
         .to_string();
-    let component = workspace_component(&ws_manifest, ws_name, ws_version, dev_only);
+    let mut component = workspace_component(&ws_manifest, ws_name, ws_version, dev_only);
     let ws_purl = component.purl.clone();
     walk.relationships.push(SbomRelationship { from: parent_purl.to_owned(), to: ws_purl.clone() });
+    if inputs.ctx.installed.reads_installed_packages()
+        && !walk.components_map.contains_key(&ws_purl)
+    {
+        component.license_texts = walk.manifests.read_license_texts(&ws_dir);
+    }
     walk.record_workspace_component(component);
     walk.parent_purl_by_importer.entry(target_id.clone()).or_insert(ws_purl);
     walk.queue.push(target_id);
@@ -275,6 +280,7 @@ fn workspace_component(
         integrity: None,
         tarball_url: None,
         license: extract_license(ws_manifest),
+        license_texts: Vec::new(),
         description: ws_manifest
             .get("description")
             .and_then(|value| value.as_str())
@@ -346,9 +352,11 @@ fn enqueue_snapshot_children(
     let Some(snapshot) = ctx.snapshots.and_then(|snapshots| snapshots.get(key)) else {
         return;
     };
+    let mut children: Vec<_> = ctx.transitive.children(key, snapshot).collect();
+    children.sort_by_cached_key(ToString::to_string);
     queue.extend(
-        ctx.transitive
-            .children(key, snapshot)
+        children
+            .into_iter()
             .map(|child| (child, parent_purl.to_owned())),
     );
 }
@@ -405,6 +413,7 @@ fn snapshot_component(
             .copied()
             .unwrap_or(DepType::ProdOnly),
         license: None,
+        license_texts: Vec::new(),
         description: None,
         author: None,
         homepage: None,
@@ -459,18 +468,4 @@ fn importer_dependency_names(
         .collect();
 
     (dev_dep_names, prod_dep_names)
-}
-
-fn included_importer_dependencies(
-    include: IncludeFilter,
-    importer: &pnpm_lockfile::ProjectSnapshot,
-) -> [Option<&pnpm_lockfile::ResolvedDependencyMap>; 3] {
-    [
-        include.dependencies.then_some(importer.dependencies.as_ref()).flatten(),
-        include.dev_dependencies.then_some(importer.dev_dependencies.as_ref()).flatten(),
-        include
-            .includes_project_optional_dependencies()
-            .then_some(importer.optional_dependencies.as_ref())
-            .flatten(),
-    ]
 }

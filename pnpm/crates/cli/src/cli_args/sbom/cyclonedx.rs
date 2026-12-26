@@ -164,11 +164,34 @@ fn cyclonedx_component(component: &SbomComponent) -> serde_json::Value {
     if let Some(license) = &component.license {
         comp["licenses"] = serde_json::json!([classify_license(license)]);
     }
+    if let Some(evidence) = cyclonedx_license_evidence(component) {
+        comp["evidence"] = evidence;
+    }
     let ext_refs = cyclonedx_external_references(component);
     if !ext_refs.is_empty() {
         comp["externalReferences"] = serde_json::Value::Array(ext_refs);
     }
     comp
+}
+
+/// The license texts gathered from the installed package as `CycloneDX`
+/// license evidence, one entry per text.
+fn cyclonedx_license_evidence(component: &SbomComponent) -> Option<serde_json::Value> {
+    if component.license_texts.is_empty() {
+        return None;
+    }
+    let evidence: Vec<serde_json::Value> = component.license_texts
+        .iter()
+        .map(|entry| {
+            serde_json::json!({
+                "license": {
+                    "name": entry.name,
+                    "text": { "contentType": "text/plain", "content": entry.content }
+                }
+            })
+        })
+        .collect();
+    Some(serde_json::json!({ "licenses": evidence }))
 }
 
 /// Where a component came from: its archive (with the integrity the

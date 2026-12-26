@@ -6,10 +6,13 @@ use super::{
     IncludeFilter,
     InstallabilityOptions,
     InstalledLayouts,
+    LicenseTextMode,
     Lockfile,
+    ManifestReads,
     PackageKey,
     Path,
     PeerSatisfactionEdges,
+    PkgName,
     SanitizedRegistries,
     SbomComponentType,
     SbomResult,
@@ -75,6 +78,32 @@ fn importer_roots<'a>(
         .collect()
 }
 
+/// The dependencies of `importer` that `include` keeps, in name order within each
+/// group. Production dependencies come first: when several dependencies share a
+/// purl, the first one walked describes the component.
+pub(super) fn sorted_importer_dependencies(
+    include: IncludeFilter,
+    importer: &pnpm_lockfile::ProjectSnapshot,
+) -> Vec<(&PkgName, &pnpm_lockfile::ResolvedDependencySpec)> {
+    let dep_maps = [
+        include.dependencies.then_some(importer.dependencies.as_ref()).flatten(),
+        include.dev_dependencies.then_some(importer.dev_dependencies.as_ref()).flatten(),
+        include
+            .includes_project_optional_dependencies()
+            .then_some(importer.optional_dependencies.as_ref())
+            .flatten(),
+    ];
+    dep_maps
+        .into_iter()
+        .flatten()
+        .flat_map(|dep_map| {
+            let mut dependencies: Vec<_> = dep_map.iter().collect();
+            dependencies.sort_by_cached_key(|(name, _)| name.to_string());
+            dependencies
+        })
+        .collect()
+}
+
 /// Every package `initial_keys` reach, each listed once.
 fn reachable_keys(
     snapshots: Option<&HashMap<PackageKey, SnapshotEntry>>,
@@ -104,6 +133,7 @@ pub(super) fn collect_components(
     exclude_peers: bool,
     filter_importer_ids: Option<&[&str]>,
     installed: &InstalledLayouts,
+    license_texts: LicenseTextMode,
 ) -> miette::Result<SbomResult> {
     let lockfile = required_sbom_lockfile(state)?;
 
@@ -123,6 +153,7 @@ pub(super) fn collect_components(
 
     let mut stores = WalkStores {
         queue: initial_importer_ids(lockfile, filter_importer_ids),
+        manifests: ManifestReads::new(license_texts),
         ..Default::default()
     };
     walk_importer_components(
