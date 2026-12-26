@@ -308,6 +308,16 @@ pub(super) fn node_mutation_metadata_paths(config: &Config, manifest_path: &Path
 #[path = "add_metadata_paths_tests.rs"]
 mod add_metadata_paths_tests;
 
+/// Whether the caller explicitly asked for recursion (`--recursive`),
+/// explicitly opted out (`--no-recursive`), or left it unspecified so a
+/// workspace/default setting can decide.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RecursionState {
+    Unspecified,
+    Enabled,
+    Disabled,
+}
+
 pub(crate) struct UpdatePipeline {
     pub(crate) args: UpdateArgs,
     pub(crate) cfg: &'static mut Config,
@@ -315,6 +325,24 @@ pub(crate) struct UpdatePipeline {
     pub(crate) prefix: PathBuf,
     pub(crate) manifest_path: PathBuf,
     pub(crate) recursive_sort: bool,
+    pub(crate) recursion: RecursionState,
+}
+
+/// Applies the `recursiveUpdate` default to an unfiltered workspace update,
+/// but only within a real workspace (a directory containing
+/// `pnpm-workspace.yaml`). An explicit `--recursive` / `--no-recursive`
+/// flag on the command line always takes precedence.
+fn apply_recursive_update_default(cfg: &mut Config, recursion: RecursionState, config_root: &Path) {
+    let recursion_was_explicit =
+        matches!(recursion, RecursionState::Enabled | RecursionState::Disabled);
+    if !recursion_was_explicit
+        && !cfg.recursive
+        && cfg.recursive_update
+        && cfg.workspace_dir.is_some()
+        && config_root.join("pnpm-workspace.yaml").exists()
+    {
+        cfg.recursive = true;
+    }
 }
 
 impl UpdatePipeline {
@@ -322,6 +350,7 @@ impl UpdatePipeline {
         self.args.update_config_dependencies::<Reporter>(self.cfg, &self.config_root).await?;
         let root_config = (&*self.manifest_path, &mut *self.cfg, &*self.config_root);
         prepare_root_config::<Reporter>(root_config, (false, RuntimePolicy::Config(false))).await?;
+        apply_recursive_update_default(self.cfg, self.recursion, &self.config_root);
         let mut family = select_install_family::<Reporter>(
             self.cfg,
             &self.prefix,

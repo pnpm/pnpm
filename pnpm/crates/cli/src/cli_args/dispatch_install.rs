@@ -43,6 +43,7 @@ use super::{
     pipelines::{
         AddPipeline,
         InstallPipeline,
+        RecursionState,
         RemovePipeline,
         UpdatePipeline,
         apply_install_cli_config,
@@ -263,7 +264,12 @@ fn check_non_npm_targets(args: &AddArgs, plan: &PackageSpecifierPlan) -> miette:
     Ok(())
 }
 
-pub(super) fn update<'a>(ctx: &RunCtx<'a>, args: UpdateArgs) -> miette::Result<CommandFuture<'a>> {
+pub(super) fn update<'a>(
+    ctx: &RunCtx<'a>,
+    args: UpdateArgs,
+    recursive_from_command_line: bool,
+    no_recursive_from_command_line: bool,
+) -> miette::Result<CommandFuture<'a>> {
     if args.selection.global {
         let config = (ctx.loaders.global_packages_config)()?;
         args.install.lockfile_dir.apply_to_global(config)?;
@@ -277,6 +283,11 @@ pub(super) fn update<'a>(ctx: &RunCtx<'a>, args: UpdateArgs) -> miette::Result<C
     let manifest_path = ctx.locations.manifest_path;
     let cfg = (ctx.loaders.config)()?;
     let reporter = selected_reporter();
+    let recursion = match (recursive_from_command_line, no_recursive_from_command_line) {
+        (true, false) => RecursionState::Enabled,
+        (false, true) => RecursionState::Disabled,
+        _ => RecursionState::Unspecified,
+    };
     Ok(Box::pin(async move {
         let recursive_sort = cfg.sort;
         args.install.lockfile_dir.apply_to(cfg, dir);
@@ -290,6 +301,7 @@ pub(super) fn update<'a>(ctx: &RunCtx<'a>, args: UpdateArgs) -> miette::Result<C
             prefix: dir.to_path_buf(),
             manifest_path: manifest_path.to_path_buf(),
             recursive_sort,
+            recursion,
         };
         Box::pin(pipeline.run::<CliReporter>()).await?;
         Ok(())

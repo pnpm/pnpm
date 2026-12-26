@@ -158,6 +158,7 @@ pub(super) const EXCLUDED_PNPM_KEYS: &[&str] = &[
     "public-hoist-pattern",
     "publish-branch",
     "recursive-install",
+    "recursive-update",
     "resolve-peers-from-workspace-root",
     "runtime",
     "aggregate-output",

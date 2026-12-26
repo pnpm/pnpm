@@ -83,6 +83,7 @@ const defaultOptions: Partial<KebabCaseConfig> = {
   'prefer-workspace-packages': false,
   'public-hoist-pattern': [],
   'recursive-install': true,
+  'recursive-update': false,
   registry: npmDefaults.registry,
   'block-exotic-subdeps': true,
   'resolution-mode': 'highest',
