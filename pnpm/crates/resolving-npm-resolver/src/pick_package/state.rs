@@ -248,13 +248,11 @@ impl<'a> PickState<'a> {
         let Some(cached) = ctx.metadata.meta_cache.get(&self.cache_key) else {
             return Ok(None);
         };
-        let source = cached.source;
         let result = handle_cache_hit(ctx, self, spec, opts, cached, mirror_probe).await;
         if !ctx.cache_policy.network.forbids_registry() || matches!(result, Ok(None)) {
             return result;
         }
-        let result =
-            self.retry_offline_disk(ctx, spec, opts, result, Some(source), mirror_probe).await;
+        let result = self.retry_offline_disk(ctx, spec, opts, result, mirror_probe).await;
         self.with_offline_age_fallback(ctx, spec, opts, result).await
     }
 

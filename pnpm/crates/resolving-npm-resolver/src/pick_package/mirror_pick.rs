@@ -98,7 +98,7 @@ impl PickState<'_> {
         mirror_probe.headers()
     }
 
-    pub(super) fn mirror_mtime(&self, mirror_probe: &MirrorProbe) -> Option<Timestamp> {
+    fn mirror_mtime(&self, mirror_probe: &MirrorProbe) -> Option<Timestamp> {
         match mirror_probe {
             MirrorProbe::Missing => None,
             MirrorProbe::Present { mtime: Some(mtime), .. } => Some(*mtime),
@@ -387,7 +387,7 @@ impl PickState<'_> {
             meta = self.mirror_meta(disk_meta, mirror_probe).await;
         }
         let primary = match meta {
-            Some(meta) => self.offline_pick(ctx, spec, opts, meta, mirror_probe).await.map(Some),
+            Some(meta) => self.offline_pick(ctx, spec, opts, meta).await.map(Some),
             None => Ok(None),
         };
         match self.with_offline_age_fallback(ctx, spec, opts, primary).await? {
@@ -424,7 +424,6 @@ impl PickState<'_> {
         spec: &RegistryPackageSpec,
         opts: &PickPackageOptions<'_>,
         meta: Arc<Package>,
-        probe: &MirrorProbe,
     ) -> Result<PickPackageResult, PickPackageError> {
         let unfiltered_meta = Arc::clone(&meta);
         let (meta, picked) = pick_from_meta(&self.picker_opts, spec, meta, opts.blocked_versions)?;
@@ -447,14 +446,10 @@ impl PickState<'_> {
                 hint: None,
             });
         }
-        // `maybe_upgrade_abbreviated_meta_for_release_age` short-circuits
-        // when offline, so a later cache hit returns this same meta
-        // without any network access.
-        let written_at = match probe {
-            MirrorProbe::Present { mtime, .. } => *mtime,
-            _ => None,
-        };
-        self.promote_mirror(ctx, opts, &unfiltered_meta, written_at);
+        // A failed disk retry must not evict versions available only in memory.
+        if picked.is_some() {
+            self.promote_unverified(ctx, opts, &unfiltered_meta);
+        }
         Ok(PickPackageResult { meta, picked_package: picked })
     }
 }

@@ -1,6 +1,5 @@
 use super::{
     PackageMetaCache,
-    PackumentSource,
     PickPackageContext,
     PickPackageError,
     PickPackageOptions,
@@ -45,21 +44,15 @@ impl PickState<'_> {
         spec: &RegistryPackageSpec,
         opts: &PickPackageOptions<'_>,
         memory: OfflinePick,
-        source: Option<PackumentSource>,
         probe: &mut MirrorProbe,
     ) -> OfflinePick {
         if opts.policy.published_by.is_none() || !needs_another_copy(&memory) {
             return memory;
         }
-        if let Some(PackumentSource::Mirror { written_at: Some(time) }) = source
-            && self.mirror_mtime(probe) == Some(time)
-        {
-            return memory;
-        }
         let Some(meta) = self.mirror_meta(&mut None, probe).await else {
             return memory;
         };
-        prefer_match(memory, self.offline_pick(ctx, spec, opts, meta, probe).await.map(Some))
+        prefer_match(memory, self.offline_pick(ctx, spec, opts, meta).await.map(Some))
     }
 
     pub(super) async fn with_offline_age_fallback(
@@ -76,15 +69,14 @@ impl PickState<'_> {
             return primary;
         };
         let mut probe = MirrorProbe::Unprobed;
-        let (memory, source) = if other.cache_use.memory
+        let memory = if other.cache_use.memory
             && let Some(entry) = ctx.metadata.meta_cache.get(&other.cache_key)
         {
-            let source = entry.source;
-            (handle_cache_hit(ctx, &other, spec, opts, entry, &mut probe).await, Some(source))
+            handle_cache_hit(ctx, &other, spec, opts, entry, &mut probe).await
         } else {
-            (Ok(None), None)
+            Ok(None)
         };
-        let alternate = other.retry_offline_disk(ctx, spec, opts, memory, source, &mut probe).await;
+        let alternate = other.retry_offline_disk(ctx, spec, opts, memory, &mut probe).await;
         prefer_match(primary, alternate)
     }
 }

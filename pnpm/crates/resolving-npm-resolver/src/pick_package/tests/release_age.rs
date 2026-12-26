@@ -343,45 +343,48 @@ async fn published_by_exclude_skips_upgrade_for_abbreviated_meta_without_time() 
     abbrev_mock.assert_async().await;
 }
 
+fn seed_offline_mirrors(
+    cache_dir: &TempDir,
+    registry: &str,
+    abbreviated: Option<&str>,
+    full: Option<&str>,
+) {
+    for (dir, body) in [(ABBREVIATED_META_DIR, abbreviated), (crate::mirror::FULL_META_DIR, full)] {
+        if let Some(body) = body {
+            persist_meta_to_mirror(
+                cache_dir.path(),
+                dir,
+                registry,
+                &serde_json::from_str(body).unwrap(),
+            )
+            .unwrap();
+        }
+    }
+}
+
 #[tokio::test]
-async fn offline_age_checks_use_the_other_mirror_when_the_selected_one_lacks_the_pin() {
+async fn offline_age_checks_find_the_pin_across_memory_and_disk_mirrors() {
     let registry = "https://registry.example/";
     let pin = create_package_version_policy(["acme@1.1.0"]).unwrap();
-    for (abbreviated, full, excluded, latest, stale) in [
-        (Some(PACKAGE_BODY), None, false, false, false),
-        (None, Some(PACKAGE_BODY), false, false, false),
-        (Some(PACKAGE_BODY), Some(PARTIAL_TIME_PACKAGE_BODY), false, false, false),
-        (Some(PACKAGE_BODY), None, true, false, false),
-        (None, Some(PACKAGE_BODY), true, false, false),
-        (Some(ABBREVIATED_BODY), Some(PACKAGE_BODY), true, false, false),
-        (Some(ABBREVIATED_BODY), Some(PACKAGE_BODY), true, true, false),
-        (Some(PACKAGE_BODY), None, true, false, true),
-        (Some(PACKAGE_BODY), None, false, false, true),
+    for (abbreviated, full, excluded, latest, memory) in [
+        (Some(PACKAGE_BODY), None, false, false, None),
+        (None, Some(PACKAGE_BODY), false, false, None),
+        (Some(PACKAGE_BODY), Some(PARTIAL_TIME_PACKAGE_BODY), false, false, None),
+        (Some(PACKAGE_BODY), None, true, false, None),
+        (None, Some(PACKAGE_BODY), true, false, None),
+        (Some(ABBREVIATED_BODY), Some(PACKAGE_BODY), true, false, None),
+        (Some(ABBREVIATED_BODY), Some(PACKAGE_BODY), true, true, None),
+        (Some(PACKAGE_BODY), None, true, false, Some(STALE_PACKAGE_BODY)),
+        (Some(PACKAGE_BODY), None, false, false, Some(STALE_PACKAGE_BODY)),
+        (Some(STALE_PACKAGE_BODY), None, false, false, Some(PACKAGE_BODY)),
     ] {
         let cache_dir = TempDir::new().unwrap();
-        if let Some(body) = abbreviated {
-            persist_meta_to_mirror(
-                cache_dir.path(),
-                ABBREVIATED_META_DIR,
-                registry,
-                &serde_json::from_str(body).unwrap(),
-            )
-            .unwrap();
-        }
-        if let Some(body) = full {
-            persist_meta_to_mirror(
-                cache_dir.path(),
-                crate::mirror::FULL_META_DIR,
-                registry,
-                &serde_json::from_str(body).unwrap(),
-            )
-            .unwrap();
-        }
+        seed_offline_mirrors(&cache_dir, registry, abbreviated, full);
         let meta_cache = InMemoryPackageMetaCache::default();
-        if stale {
+        if let Some(body) = memory {
             meta_cache.set(
                 format!("{registry}\x00acme"),
-                Arc::new(serde_json::from_str(STALE_PACKAGE_BODY).unwrap()),
+                Arc::new(serde_json::from_str(body).unwrap()),
             );
         }
         let offline = PickPackageContext {
@@ -409,6 +412,12 @@ async fn offline_age_checks_use_the_other_mirror_when_the_selected_one_lacks_the
         opts.policy.published_by = Some(parse_cutoff("2025-01-01T00:00:00Z"));
         opts.policy.published_by_exclude = excluded.then_some(&pin);
         opts.include_latest_tag = latest;
+        if memory == Some(PACKAGE_BODY) {
+            let absent = pick_package(&offline, &version_spec("acme", "2.0.0"), &opts)
+                .await
+                .unwrap();
+            assert!(absent.picked_package.is_none());
+        }
         let cached = pick_package(&offline, &version_spec("acme", "1.1.0"), &opts)
             .await
             .unwrap();
