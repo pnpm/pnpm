@@ -1,7 +1,15 @@
 use super::{
     DirLock,
-    HeldFile,
-    Liveness,
+    held_file::{
+        HeldFile,
+        Liveness,
+        held_path,
+    },
+};
+use crate::{
+    FsCreateNew,
+    FsRemoveDirAll,
+    Host,
 };
 use std::{
     fs::{
@@ -11,6 +19,10 @@ use std::{
     },
     io,
     path::Path,
+    sync::atomic::{
+        AtomicUsize,
+        Ordering,
+    },
     thread,
     thread::sleep,
     time::Duration,
@@ -45,7 +57,7 @@ fn acquire_creates_the_lock_and_drop_releases_it() {
     let lock = DirLock::acquire(path.clone(), Duration::ZERO, NEVER_ABANDONED)
         .expect("acquire")
         .expect("uncontended lock is taken");
-    let held_path = super::held_path(&path).expect("resolve the held file");
+    let held_path = held_path(&path).expect("resolve the held file");
     assert!(path.is_dir(), "the lock directory exists while held");
     assert!(held_path.is_file(), "the held file exists while held");
 
@@ -148,6 +160,120 @@ fn an_unrecorded_directory_is_left_to_its_claimer_while_fresh() {
     assert!(path.is_dir(), "the claimer's directory is left alone");
 }
 
+/// A release that emptied the directory but could not remove it leaves
+/// nothing that names a holder
+/// ([pnpm/pnpm#19357](https://github.com/pnpm/pnpm/issues/19357)).
+#[test]
+fn an_empty_user_lock_directory_is_taken_over_at_once() {
+    let root = tempdir().expect("create tempdir");
+    let path = root.path().join("engine.lock");
+    fs::create_dir(&path).expect("plant what a failed release leaves behind");
+
+    let taken = DirLock::acquire_user_lock(path.clone(), Duration::ZERO, NEVER_ABANDONED)
+        .expect("acquire")
+        .expect("an empty leftover is taken over");
+    assert!(taken.is_owner().expect("inspect owner"));
+
+    drop(taken);
+    assert!(!path.exists());
+}
+
+#[test]
+fn a_recorded_user_lock_is_not_taken_over() {
+    let root = tempdir().expect("create tempdir");
+    let path = root.path().join("engine.lock");
+    fs::create_dir(&path).expect("plant a lock");
+    fs::write(path.join(super::OWNER_FILE), "1-2-3").expect("plant the owner record");
+
+    let contended =
+        DirLock::acquire_user_lock(path.clone(), Duration::ZERO, NEVER_ABANDONED).expect("acquire");
+
+    assert!(contended.is_none());
+    assert!(path.join(super::OWNER_FILE).is_file());
+}
+
+/// The claimer of an empty directory may be the one holding the file lock.
+#[test]
+fn an_empty_user_lock_directory_whose_held_file_is_locked_is_not_taken_over() {
+    let root = tempdir().expect("create tempdir");
+    let path = root.path().join("engine.lock");
+    fs::create_dir(&path).expect("plant a lock mid-claim");
+    let held = open_held_file(&path);
+    crate::try_lock_file(&held, crate::LockMode::Exclusive).expect("hold the file lock");
+
+    let contended =
+        DirLock::acquire_user_lock(path.clone(), Duration::ZERO, NEVER_ABANDONED).expect("acquire");
+
+    assert!(contended.is_none());
+    assert!(path.is_dir());
+}
+
+#[test]
+fn a_removal_that_only_empties_the_directory_is_finished() {
+    struct EmptiesThenFails;
+    impl FsRemoveDirAll for EmptiesThenFails {
+        fn remove_dir_all(path: &Path) -> io::Result<()> {
+            for entry in fs::read_dir(path)? {
+                fs::remove_file(entry?.path())?;
+            }
+            Err(io::Error::from(io::ErrorKind::ResourceBusy))
+        }
+    }
+
+    let root = tempdir().expect("create tempdir");
+    let path = root.path().join("engine.lock");
+    plant_dead_holders_lock(&path);
+
+    super::release_lock_dir::<EmptiesThenFails>(&path, "1-2-3")
+        .expect("release the lock directory");
+
+    assert!(!path.exists());
+}
+
+/// Retries happen only where file locks are transient, so on other
+/// platforms this passes after the first attempt.
+#[test]
+fn a_release_retry_leaves_a_successors_directory_alone() {
+    static ATTEMPTS: AtomicUsize = AtomicUsize::new(0);
+    struct ReplacedMeanwhile;
+    impl FsRemoveDirAll for ReplacedMeanwhile {
+        fn remove_dir_all(path: &Path) -> io::Result<()> {
+            ATTEMPTS.fetch_add(1, Ordering::Relaxed);
+            fs::write(path.join(super::OWNER_FILE), "successor")?;
+            Err(io::Error::from(io::ErrorKind::ResourceBusy))
+        }
+    }
+
+    let root = tempdir().expect("create tempdir");
+    let path = root.path().join("engine.lock");
+    plant_dead_holders_lock(&path);
+
+    super::release_lock_dir::<ReplacedMeanwhile>(&path, "1-2-3")
+        .expect_err("the successor's directory stays");
+
+    assert_eq!(ATTEMPTS.load(Ordering::Relaxed), 1);
+    assert!(path.join(super::OWNER_FILE).is_file());
+}
+
+#[test]
+fn a_removal_that_leaves_entries_reports_its_own_error() {
+    struct RemovesNothing;
+    impl FsRemoveDirAll for RemovesNothing {
+        fn remove_dir_all(_: &Path) -> io::Result<()> {
+            Err(io::Error::from(io::ErrorKind::PermissionDenied))
+        }
+    }
+
+    let root = tempdir().expect("create tempdir");
+    let path = root.path().join("engine.lock");
+    plant_dead_holders_lock(&path);
+
+    let error = super::remove_lock_dir::<RemovesNothing>(&path).expect_err("nothing was removed");
+
+    assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    assert!(path.join(super::OWNER_FILE).is_file());
+}
+
 /// Whoever holds the file lock owns the directory or the right to claim
 /// it, so a waiter that cannot get the file lock waits even when the
 /// directory looks abandoned.
@@ -238,7 +364,7 @@ fn a_live_holder_keeps_the_held_file_locked() {
         .expect("reacquire")
         .expect("unlinked held inode does not block a new acquisition");
     drop(reacquired);
-    assert!(!super::held_path(&path).expect("resolve held file").exists());
+    assert!(!held_path(&path).expect("resolve held file").exists());
 }
 
 /// A holder that died without running `Drop` leaves its held file on disk
@@ -261,11 +387,11 @@ fn a_dead_holders_held_file_keeps_its_identity_until_taken_over() {
         .expect("acquire")
         .expect("a dead holder's lock is taken over");
     drop(taken);
-    assert!(!super::held_path(&path).expect("resolve held file").exists());
+    assert!(!held_path(&path).expect("resolve held file").exists());
 }
 
 fn open_held_file(lock_path: &Path) -> File {
-    let held_path = super::held_path(lock_path).expect("resolve the held file");
+    let held_path = held_path(lock_path).expect("resolve the held file");
     pnpm_fs_open(&held_path)
 }
 
@@ -304,17 +430,82 @@ fn a_holder_that_lost_its_lock_does_not_release_its_successors() {
 
 #[test]
 fn claiming_a_directory_that_cannot_hold_the_record_fails() {
+    struct DeniedCreation;
+    impl FsCreateNew for DeniedCreation {
+        fn create_new(_: &Path) -> io::Result<File> {
+            Err(io::Error::from(io::ErrorKind::PermissionDenied))
+        }
+    }
+
     let root = tempdir().expect("create tempdir");
     let path = root.path().join("engine.lock");
-    // A directory where the owner record belongs: the lock directory is
-    // real, so the cleanup assertion below has something to observe, and
-    // writing the record into it still fails.
-    fs::create_dir_all(path.join("owner")).expect("block the owner record");
+    fs::create_dir(&path).expect("create the lock directory");
 
-    let error = super::claim(path.clone(), HeldFile::open(&path))
+    let error = super::claim::<DeniedCreation>(&path, &mut HeldFile::open(&path))
         .expect_err("an unrecordable lock is not taken");
 
-    assert!(!path.exists(), "the lock directory is given back: {error}");
+    assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    assert!(!path.exists(), "the lock directory is given back");
+}
+
+/// A waiter may take the directory over between its creation and the
+/// claim's first record.
+#[test]
+fn a_claim_whose_directory_is_gone_is_lost() {
+    let root = tempdir().expect("create tempdir");
+    let path = root.path().join("engine.lock");
+
+    let claimed = super::claim::<Host>(&path, &mut HeldFile::open(&path)).expect("claim");
+
+    assert!(claimed.is_none());
+}
+
+#[test]
+fn a_claim_does_not_overwrite_its_successors_record() {
+    let root = tempdir().expect("create tempdir");
+    let path = root.path().join("engine.lock");
+    fs::create_dir(&path).expect("plant the successor's directory");
+    fs::write(path.join(super::OWNER_FILE), "1-2-3").expect("record the successor");
+    let mut held = HeldFile::open(&path);
+    assert_eq!(held.lock(), Liveness::Proven);
+
+    let claimed = super::claim::<Host>(&path, &mut held).expect("claim");
+
+    assert!(claimed.is_none());
+    let owner = fs::read_to_string(path.join(super::OWNER_FILE)).expect("read the owner record");
+    assert_eq!(owner, "1-2-3");
+    assert!(
+        !path.join(super::HELD_MARKER).exists(),
+        "the successor is not marked as this process's",
+    );
+}
+
+/// A successor on another host replaces the directory between this claim's
+/// marker and its owner record.
+#[test]
+fn a_lost_claim_keeps_its_successors_held_marker() {
+    struct ReplacedAfterMarker;
+    impl FsCreateNew for ReplacedAfterMarker {
+        fn create_new(path: &Path) -> io::Result<File> {
+            if path.ends_with(super::OWNER_FILE) {
+                fs::write(path.with_file_name(super::HELD_MARKER), "another-host")?;
+                fs::write(path, "1-2-3")?;
+            }
+            File::create_new(path)
+        }
+    }
+
+    let root = tempdir().expect("create tempdir");
+    let path = root.path().join("engine.lock");
+    fs::create_dir(&path).expect("create the lock directory");
+    let mut held = HeldFile::open(&path);
+    assert_eq!(held.lock(), Liveness::Proven);
+
+    let claimed = super::claim::<ReplacedAfterMarker>(&path, &mut held).expect("claim");
+
+    assert!(claimed.is_none());
+    let marker = fs::read_to_string(path.join(super::HELD_MARKER)).expect("read the marker");
+    assert_eq!(marker, "another-host");
 }
 
 #[test]
