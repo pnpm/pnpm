@@ -48,7 +48,7 @@ async fn verify_pin_against(
 ) -> ResolutionVerification {
     let mut server = mockito::Server::new_async().await;
     let registry = format!("{}/", server.url());
-    let _head_mock = server
+    let head_mock = server
         .mock("HEAD", "/acme")
         .with_header("last-modified", "Mon, 01 Jan 2024 00:00:00 GMT")
         .expect(0)
@@ -81,11 +81,13 @@ async fn verify_pin_against(
     )]));
     opts.now = Some(now_at("2025-12-01T00:00:00Z"));
     let verifier = create_npm_resolution_verifier(opts);
-    verifier.verify(
+    let result = verifier.verify(
         &registry_resolution(),
         ctx(&"acme".parse::<PkgName>().expect("parse"), version),
     )
-    .await
+    .await;
+    head_mock.assert_async().await;
+    result
 }
 
 /// An empty timestamp is missing time, not an invalid date, so the opt-in
@@ -125,19 +127,17 @@ async fn unlisted_pin_fails_without_a_time_map_under_the_opt_in() {
     assert_eq!(code, "MINIMUM_RELEASE_AGE_VIOLATION");
 }
 
-/// A record written before partial maps were dated skipped the age check
-/// for the whole package, so it is verified again.
 #[test]
-fn can_trust_past_check_rejects_a_record_without_partial_publish_times() {
+fn cached_age_checks_require_both_version_time_rules() {
     let mut opts = default_opts("https://registry.example/");
     opts.release_age.minimum_minutes = Some(60 * 24);
     let verifier = create_npm_resolution_verifier(opts);
-    let mut cached = verifier.policy().clone();
-    assert!(verifier.can_trust_past_check(&cached));
-
-    cached.remove("partialPublishTimes");
-
-    assert!(!verifier.can_trust_past_check(&cached));
+    assert!(verifier.can_trust_past_check(verifier.policy()));
+    for key in ["partialPublishTimes", "versionTimeRequiredWhenStrict"] {
+        let mut cached = verifier.policy().clone();
+        cached.remove(key);
+        assert!(!verifier.can_trust_past_check(&cached), "{key}");
+    }
 }
 
 /// The verifier's trust history keeps a version whose trust fields do not

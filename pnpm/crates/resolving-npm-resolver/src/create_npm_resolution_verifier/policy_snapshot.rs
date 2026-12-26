@@ -79,6 +79,7 @@ fn insert_structural_and_routing_policy(
     // Runs that dated versions from a partial `time` map. Earlier runs
     // skipped the age check for the whole package.
     map.insert("partialPublishTimes".to_string(), JsonValue::Bool(true));
+    map.insert("versionTimeRequiredWhenStrict".to_string(), JsonValue::Bool(true));
     map.insert(
         "namedRegistriesRouting".to_string(),
         JsonValue::String(named_registries_routing_digest(&routing.registries_by_prefix)),

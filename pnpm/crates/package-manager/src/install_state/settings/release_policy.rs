@@ -12,14 +12,15 @@ use pnpm_config::version_policy::{
 
 pub(super) fn registry_time_settings(
     config: &pnpm_config::Config,
-) -> std::collections::BTreeMap<String, bool> {
-    config.registry_options_by_url
+) -> Option<std::collections::BTreeMap<String, bool>> {
+    let settings = config.registry_options_by_url
         .iter()
         .filter_map(|(url, options)| {
             let action = options.missing_time?;
             Some((url.clone(), action == pnpm_lockfile::AgePolicyAction::Warn))
         })
-        .collect()
+        .collect::<std::collections::BTreeMap<_, _>>();
+    (!settings.is_empty() || !config.minimum_release_age_ignore_missing_time).then_some(settings)
 }
 
 impl SettingsComparison<'_> {
@@ -91,11 +92,6 @@ impl SettingsComparison<'_> {
             "minimumReleaseAge",
             recorded.minimum_release_age != live.minimum_release_age,
         );
-        return_drift_if!(
-            self,
-            "registryIgnoreMissingTime",
-            recorded.registry_ignore_missing_time != live.registry_ignore_missing_time
-        );
         let excludes_changed = !self.excludes_match(
             recorded.minimum_release_age_exclude.as_deref(),
             live.minimum_release_age_exclude.as_deref(),
@@ -107,6 +103,11 @@ impl SettingsComparison<'_> {
             "minimumReleaseAgeIgnoreMissingTime",
             recorded.minimum_release_age_ignore_missing_time
                 != live.minimum_release_age_ignore_missing_time,
+        );
+        return_drift_if!(
+            self,
+            "registryIgnoreMissingTime",
+            recorded.registry_ignore_missing_time != live.registry_ignore_missing_time
         );
         return_drift_if!(
             self,

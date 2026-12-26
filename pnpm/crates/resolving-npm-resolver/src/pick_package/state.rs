@@ -112,15 +112,7 @@ impl<'a> PickState<'a> {
                 pick_lowest_version: opts.pick_lowest_version,
                 include_latest_tag: opts.include_latest_tag,
                 current_version: opts.current_version,
-                missing_time: MissingTimeHandling {
-                    ignore: pnpm_resolving_resolver_base::allow_missing_release_time(
-                        ctx.pnpr_format.map(|format| format.registry_options),
-                        opts.registry,
-                        ctx.cache_policy.ignore_missing_time_field,
-                    ),
-                    undated_versions: UndatedVersions::NeedFullMetadata,
-                    warn: ctx.metadata.http.http_client.warning_handler(),
-                },
+                missing_time: MissingTimeHandling::new(ctx, opts.registry),
             },
             cache_key,
             scope,
@@ -253,3 +245,18 @@ fn mirror_is_older_than(path: Option<&std::path::Path>, max_age: jiff::SignedDur
 
 #[cfg(test)]
 mod tests;
+
+impl MissingTimeHandling {
+    fn new<Cache: PackageMetaCache>(ctx: &PickPackageContext<'_, Cache>, registry: &str) -> Self {
+        let ignore = ctx.allows_missing_time(registry);
+        Self {
+            ignore,
+            undated_versions: if ignore {
+                UndatedVersions::NeedFullMetadata
+            } else {
+                UndatedVersions::RequireVersionTime
+            },
+            warn: ctx.metadata.http.http_client.warning_handler(),
+        }
+    }
+}

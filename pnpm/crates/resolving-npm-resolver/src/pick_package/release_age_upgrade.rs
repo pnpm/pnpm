@@ -185,6 +185,9 @@ pub(super) fn release_age_upgrade_needed<Cache: PackageMetaCache>(
     if !opts.policy.release_age_applies_to(&spec.name) {
         return false;
     }
+    if !ctx.allows_missing_time(opts.registry) {
+        return true;
+    }
     // Inclusive `<=` at the boundary: matches the per-version `<=` filter in
     // `filter_pkg_metadata_by_publish_date`. When `modified` is missing or
     // unparsable this falls through to the upgrade, better to spend one

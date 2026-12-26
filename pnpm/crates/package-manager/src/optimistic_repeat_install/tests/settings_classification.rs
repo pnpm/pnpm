@@ -505,3 +505,12 @@ fn repeat_layout() -> crate::RepeatInstallLayout<'static> {
         supported_architectures: None,
     }
 }
+
+#[test]
+fn requiring_publish_times_invalidates_an_older_install_without_a_timestamp_check() {
+    let config = Config { minimum_release_age_ignore_missing_time: false, ..Config::default() };
+    let mut state = recorded_state(&config);
+    assert_eq!(install_gate_drift(&state, &config), None);
+    state.settings.registry_ignore_missing_time = None;
+    assert_eq!(install_gate_drift(&state, &config), Some("registryIgnoreMissingTime"));
+}

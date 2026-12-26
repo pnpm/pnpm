@@ -225,7 +225,7 @@ where
                 opts.undated_versions,
                 opts.latest_fallback,
             );
-            mature_view(&view, meta, cutoff)?
+            mature_view(&view, meta, cutoff, opts.undated_versions)?
         }
         None => meta,
     };
@@ -314,13 +314,14 @@ fn mature_view<'a>(
     view: &'a PublishedByView,
     meta: &'a Package,
     cutoff: jiff::Timestamp,
+    undated: UndatedVersions,
 ) -> Result<&'a Package, PickPackageFromMetaError> {
     if !view.needs_full_metadata {
         return Ok(view.filtered.as_deref().unwrap_or(meta));
     }
     let modified_date = meta.modified.as_deref().and_then(parse_packument_timestamp);
     match modified_date {
-        Some(date) if date <= cutoff => Ok(meta),
+        Some(date) if undated != UndatedVersions::RequireVersionTime && date <= cutoff => Ok(meta),
         _ => Err(PickPackageFromMetaError::MissingTime { pkg_name: meta.name.clone() }),
     }
 }

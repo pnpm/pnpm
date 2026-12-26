@@ -1579,3 +1579,20 @@ fn release_age_exclusion_preserves_the_registry_build_key() {
     assert!(filtered.versions.contains_key(version));
     assert_eq!(filtered.dist_tag("latest"), Some(version));
 }
+
+#[test]
+fn requiring_version_time_rejects_an_old_package_date() {
+    let mut pkg = make_package("acme", &[("1.0.0", None)], &[("latest", "1.0.0")]);
+    pkg.modified = Some("2024-01-01T00:00:00.000Z".to_string());
+    let result = pick_package_from_meta(
+        pick_version_by_version_range,
+        &PickPackageFromMetaOptions {
+            published_by: Some(parse_iso("2025-01-01T00:00:00.000Z")),
+            undated_versions: UndatedVersions::RequireVersionTime,
+            ..Default::default()
+        },
+        &pkg,
+        &spec("acme", "^1.0.0", RegistryPackageSpecType::Range),
+    );
+    assert!(matches!(result, Err(PickPackageFromMetaError::MissingTime { .. })));
+}

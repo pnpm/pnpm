@@ -156,7 +156,12 @@ async fn published_by_upgrades_metadata_with_partial_time_map() {
             "application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*",
         )
         .with_status(200)
-        .with_body(PARTIAL_TIME_PACKAGE_BODY)
+        .with_body({
+            let mut body: serde_json::Value =
+                serde_json::from_str(PARTIAL_TIME_PACKAGE_BODY).unwrap();
+            body["modified"] = "2024-12-01T00:00:00Z".into();
+            body.to_string()
+        })
         .expect(1)
         .create_async()
         .await;
@@ -175,14 +180,24 @@ async fn published_by_upgrades_metadata_with_partial_time_map() {
     let auth_headers = AuthHeaders::default();
     let meta_cache = InMemoryPackageMetaCache::default();
     let fetch_locker = shared_packument_fetch_locker();
+    let registry_options = std::collections::BTreeMap::from([(
+        registry.clone(),
+        pnpm_lockfile::RegistryOptions {
+            missing_time: Some(pnpm_lockfile::AgePolicyAction::Error),
+            ..Default::default()
+        },
+    )]);
     let ctx = PickPackageContext {
-        pnpr_format: None,
+        pnpr_format: Some(super::super::PnprFormatPolicy {
+            registry_options: &registry_options,
+            minimum_release_age: Some(1440),
+        }),
         full_metadata: false,
         needs_full_metadata_for: None,
         filter_metadata: false,
         cache_policy: crate::MetadataCachePolicy {
             network: pnpm_resolving_resolver_base::NetworkPolicy::Online,
-            ignore_missing_time_field: false,
+            ignore_missing_time_field: true,
         },
         store_view: None,
         metadata: crate::MetadataRequestContext {

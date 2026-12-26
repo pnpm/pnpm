@@ -44,6 +44,16 @@ pub struct PickPackageContext<'a, Cache: PackageMetaCache> {
     pub metadata: MetadataRequestContext<'a, Cache>,
 }
 
+impl<Cache: PackageMetaCache> PickPackageContext<'_, Cache> {
+    pub(super) fn allows_missing_time(&self, registry: &str) -> bool {
+        pnpm_resolving_resolver_base::allow_missing_release_time(
+            self.pnpr_format.map(|format| format.registry_options),
+            registry,
+            self.cache_policy.ignore_missing_time_field,
+        )
+    }
+}
+
 /// What a pick needs to read pnpr's own package document.
 #[derive(Debug, Clone, Copy)]
 pub struct PnprFormatPolicy<'a> {
