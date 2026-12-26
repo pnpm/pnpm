@@ -48,6 +48,12 @@ async fn verify_pin_against(
 ) -> ResolutionVerification {
     let mut server = mockito::Server::new_async().await;
     let registry = format!("{}/", server.url());
+    let _head_mock = server
+        .mock("HEAD", "/acme")
+        .with_header("last-modified", "Mon, 01 Jan 2024 00:00:00 GMT")
+        .expect(0)
+        .create_async()
+        .await;
     let _attestation_mock = server
         .mock("GET", format!("/-/npm/v1/attestations/acme@{version}").as_str())
         .with_status(404)
@@ -62,6 +68,13 @@ async fn verify_pin_against(
     let mut opts = default_opts(&registry);
     opts.release_age.minimum_minutes = Some(60 * 24);
     opts.metadata.ignore_missing_time_field = true;
+    if missing_time == Some(pnpm_lockfile::AgePolicyAction::Error) {
+        let planned = pnpm_resolving_resolver_base::PlannedCanonicalFetches::default();
+        planned
+            .set(std::collections::HashSet::from([("acme".to_string(), version.to_string(), None)]))
+            .unwrap();
+        opts.artifacts.canonical_fetches = Some(planned);
+    }
     opts.registry_options_by_url = Some(std::collections::BTreeMap::from([(
         registry.clone(),
         pnpm_lockfile::RegistryOptions { missing_time, ..Default::default() },
@@ -189,12 +202,11 @@ fn trust_projection_reads_trust_fields_of_an_incomplete_manifest() {
 
 #[tokio::test]
 async fn registry_can_require_timestamps_when_the_global_policy_warns() {
-    let result = verify_pin_against(
-        &partially_dated_packument(),
-        "1.0.0",
-        Some(pnpm_lockfile::AgePolicyAction::Error),
-    )
-    .await;
+    let mut body: serde_json::Value = serde_json::from_str(&partially_dated_packument()).unwrap();
+    body["modified"] = "2024-01-01T00:00:00.000Z".into();
+    let result =
+        verify_pin_against(&body.to_string(), "1.0.0", Some(pnpm_lockfile::AgePolicyAction::Error))
+            .await;
     let ResolutionVerification::Err { reason, .. } = result else {
         panic!("expected Err, got {result:?}");
     };

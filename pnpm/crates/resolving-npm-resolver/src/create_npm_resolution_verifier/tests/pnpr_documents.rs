@@ -82,6 +82,7 @@ async fn pnpr_document_verifies_current_and_historical_revisions() {
         .await;
 
     let mut opts = default_opts(&registry);
+    opts.metadata.ignore_missing_time_field = true;
     opts.release_age.minimum_minutes = Some(1);
     opts.now = Some(now_at("2025-02-01T00:00:00Z"));
     declare_pnpr_registry(&mut opts, &registry);

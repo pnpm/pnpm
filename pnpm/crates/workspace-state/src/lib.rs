@@ -363,6 +363,9 @@ pub struct WorkspaceStateSettings {
     /// recorded for the same reason as [`Self::minimum_release_age`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minimum_release_age_ignore_missing_time: Option<bool>,
+    /// Registry overrides for accepting versions without a publication time.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub registry_ignore_missing_time: BTreeMap<String, bool>,
     /// pnpm resolves this to `true` when `minimumReleaseAge` is
     /// explicitly configured and the user didn't set it themselves, so
     /// the recorded value is that resolved form, not the raw setting.

@@ -41,11 +41,7 @@ impl NpmResolutionVerifier {
         };
         let reason = if !full.undated_versions.contains(version) {
             "version not present in registry manifest"
-        } else if !pnpm_resolving_resolver_base::allow_missing_release_time(
-            self.routing.registry_options_by_url.as_ref(),
-            registry,
-            self.metadata.ignore_missing_time_field,
-        ) {
+        } else if !self.allows_missing_time(registry) {
             "missing publish time"
         } else {
             let pkg_name = name.to_string();
@@ -64,6 +60,14 @@ impl NpmResolutionVerifier {
             code: MINIMUM_RELEASE_AGE_VIOLATION_CODE,
             reason: uncheckable("minimumReleaseAge", reason),
         })
+    }
+
+    fn allows_missing_time(&self, registry: &str) -> bool {
+        pnpm_resolving_resolver_base::allow_missing_release_time(
+            self.routing.registry_options_by_url.as_ref(),
+            registry,
+            self.metadata.ignore_missing_time_field,
+        )
     }
 
     pub(super) async fn run_age_check(
@@ -87,6 +91,7 @@ impl NpmResolutionVerifier {
             .as_ref()
             .and_then(|cell| cell.get())
             .is_some_and(|planned| planned.contains(&planned_key))
+            && self.allows_missing_time(registry)
             && self.head_modified_is_before(registry, name, cutoff).await
         {
             return None;
@@ -207,6 +212,13 @@ impl NpmResolutionVerifier {
         name: &PkgName,
         version: &str,
     ) -> Result<Option<String>, String> {
+        // A package-level bound must never populate the shared version timestamp cache.
+        if self.allows_missing_time(registry)
+            && let Some(value) =
+                self.try_abbreviated_modified_shortcut(registry, name, version).await
+        {
+            return Ok(Some(value));
+        }
         let key = version_key(registry, &name.to_string(), version);
         let cell = {
             let mut cache = self.lookup_context.published_at.lock().await;
@@ -221,40 +233,14 @@ impl NpmResolutionVerifier {
             .clone()
     }
 
-    /// Layered publish-timestamp lookup:
-    ///
-    /// 1. **Abbreviated-`modified` shortcut.** Abbreviated metadata is
-    ///    a small per-name document the resolver typically already
-    ///    holds. Its package-level `modified` is an upper bound on
-    ///    every version's publish time, if it's older than the
-    ///    cutoff *and* the pinned version is still listed in
-    ///    `versions`, the gate is satisfied without per-version
-    ///    timestamps. Costs at most one abbreviated GET per name on
-    ///    cold cache; the full-meta fallback below is hundreds of KB
-    ///    bigger per package.
-    /// 2. **Abbreviated per-version `time`.** When the document step 1
-    ///    read carries a `time` map, it already holds the exact
-    ///    per-version timestamp, so a recent `modified` does not have
-    ///    to escalate to the per-version fallbacks below. Registries
-    ///    that serve `time` in abbreviated metadata (Verdaccio 5.15.1+,
-    ///    pnpr) do, and so does a mirror the resolver upgraded to the
-    ///    full document for its own release-age check.
-    /// 3. **On-disk full-meta mirror.** If a previous verification
-    ///    populated `<cache_dir>/v12/metadata-full/.../<name>.jsonl`,
-    ///    take the per-version timestamp from there with no network.
-    /// 4. **Npm attestation endpoint.** Small payload, just this
-    ///    version's Sigstore-anchored timestamp. Wins on cold cache
-    ///    when the package was published with provenance.
-    /// 5. **Full metadata fetch.** Last resort.
+    /// Look up the version timestamp in abbreviated metadata, the local
+    /// mirror and attestations before requesting the full registry document.
     pub(super) async fn resolve_published_at(
         &self,
         registry: &str,
         name: &PkgName,
         version: &str,
     ) -> Result<Option<String>, String> {
-        if let Some(value) = self.try_abbreviated_modified_shortcut(registry, name, version).await {
-            return Ok(Some(value));
-        }
         if let Some(value) = self.abbreviated_version_time(registry, name, version).await {
             return Ok(Some(value));
         }

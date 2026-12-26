@@ -10,6 +10,18 @@ use pnpm_config::version_policy::{
     prune_project_version_specs,
 };
 
+pub(super) fn registry_time_settings(
+    config: &pnpm_config::Config,
+) -> std::collections::BTreeMap<String, bool> {
+    config.registry_options_by_url
+        .iter()
+        .filter_map(|(url, options)| {
+            let action = options.missing_time?;
+            Some((url.clone(), action == pnpm_lockfile::AgePolicyAction::Warn))
+        })
+        .collect()
+}
+
 impl SettingsComparison<'_> {
     /// Whether the recorded `allowBuilds` differ from the live ones only
     /// by entries a `permissions.unused: prune` pass provably dropped,
@@ -78,6 +90,11 @@ impl SettingsComparison<'_> {
             self,
             "minimumReleaseAge",
             recorded.minimum_release_age != live.minimum_release_age,
+        );
+        return_drift_if!(
+            self,
+            "registryIgnoreMissingTime",
+            recorded.registry_ignore_missing_time != live.registry_ignore_missing_time
         );
         let excludes_changed = !self.excludes_match(
             recorded.minimum_release_age_exclude.as_deref(),
