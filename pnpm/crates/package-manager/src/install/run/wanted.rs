@@ -85,6 +85,10 @@ impl WantedLockfile<'_> {
         self.hooked.take()
     }
 
+    pub(super) fn into_reconciled(self) -> Option<Lockfile> {
+        self.fast_updated.or(self.merged_branch).or(self.synthesized)
+    }
+
     pub(super) fn matches_single_on_disk_file(&self, loaded: &Loaded<'_>) -> bool {
         self.loaded.is_some()
             && self.synthesized.is_none()

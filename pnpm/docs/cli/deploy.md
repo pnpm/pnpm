@@ -112,7 +112,7 @@ Packages in `devDependencies` won't be installed.
 
 Force legacy deploy implementation.
 
-By default, `pnpm deploy` will try creating a dedicated lockfile from a shared lockfile for deployment. The `--legacy` flag disables this behavior.
+By default, `pnpm deploy` will try creating a dedicated lockfile from a shared lockfile for deployment. With [`gitBranchLockfile`](../settings/store.md#gitbranchlockfile) enabled, it selects the source lockfile the same way as `pnpm install`. The `--legacy` flag disables dedicated lockfile creation.
 
 Legacy deploy checks patch usage only for package names in the deployed dependency graph. An unmatched patch for a deployed package still triggers an unused-patch diagnostic.
 

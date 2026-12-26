@@ -333,6 +333,7 @@ fn deploy_normalizes_registry_specifiers_and_preserves_snapshot_references() {
         }))
         .unwrap();
         let selected = SelectedProject {
+            other_merge_projects: Vec::new(),
             project: Project {
                 root_dir: tmp.path().to_path_buf(),
                 manifest: PackageManifest::from_value(
@@ -428,6 +429,7 @@ fn deploy_preserves_metadata_only_peers_in_an_excluded_group() {
     }))
     .unwrap();
     let selected = SelectedProject {
+        other_merge_projects: Vec::new(),
         project: Project {
             root_dir: tmp.path().to_path_buf(),
             manifest: PackageManifest::from_value(

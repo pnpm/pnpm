@@ -2,6 +2,7 @@ mod relocate;
 mod snapshots;
 
 use super::{
+    DeployArgs,
     DeployError,
     ProjectInfo,
     SelectedProject,
@@ -67,6 +68,7 @@ use std::{
         Path,
         PathBuf,
     },
+    sync::Arc,
 };
 
 pub(super) struct DeployFiles {
@@ -382,27 +384,54 @@ fn set_manifest_dependencies(
     }
 }
 
-/// Importer paths must remain inside the shared lockfile directory.
-pub(super) fn load_deploy_lockfile(
-    workspace_dir: &Path,
-    lockfile_dir: &Path,
-) -> miette::Result<Result<Lockfile, String>> {
-    if !same_path(workspace_dir, lockfile_dir) && !is_ancestor_path(lockfile_dir, workspace_dir) {
-        return Ok(Err(format!(
-            "The lockfile at {} does not contain the workspace, so its importer paths cannot be deployed. Falling back to installing without it.",
-            lockfile_dir.display(),
-        )));
+impl DeployArgs {
+    /// Importer paths must remain inside the shared lockfile directory.
+    pub(super) async fn load_deploy_lockfile<ReporterT: pnpm_reporter::Reporter>(
+        &self,
+        workspace_dir: &Path,
+        config: &Config,
+        selected: &SelectedProject,
+        validated: Option<Arc<Lockfile>>,
+        hooks: Option<&Arc<dyn pnpm_hooks::PnpmfileHooks>>,
+    ) -> miette::Result<Result<Arc<Lockfile>, String>> {
+        let lockfile_dir = config.lockfile_dir_for(workspace_dir);
+        if !same_path(workspace_dir, lockfile_dir) && !is_ancestor_path(lockfile_dir, workspace_dir)
+        {
+            return Ok(Err(format!(
+                "The lockfile at {} does not contain the workspace, so its importer paths cannot be deployed. Falling back to installing without it.",
+                lockfile_dir.display(),
+            )));
+        }
+        if let Some(lockfile) = validated {
+            return Ok(Ok(lockfile));
+        }
+        let loaded =
+            Lockfile::load_wanted_detailed(lockfile_dir, &config.wanted_lockfile_selection())
+                .map_err(miette::Report::new)
+                .wrap_err("read shared lockfile")?;
+        let Some(lockfile) = loaded.lockfile else {
+            return Ok(Err(
+                "Shared lockfile not found. Falling back to installing without a lockfile."
+                    .to_string(),
+            ));
+        };
+        if let Some(importers) = loaded.pre_merge_importers {
+            let projects = self.merge_manifests(config, selected, lockfile_dir, &lockfile);
+            if let Some(pruned) = pnpm_package_manager::reconcile_deploy_lockfile::<ReporterT>(
+                config,
+                lockfile_dir,
+                &lockfile,
+                &importers,
+                &projects,
+                hooks,
+            )
+            .await?
+            {
+                return Ok(Ok(Arc::new(pruned)));
+            }
+        }
+        Ok(Ok(lockfile))
     }
-    let Some(lockfile) = Lockfile::load_wanted_from_dir(lockfile_dir)
-        .map_err(miette::Report::new)
-        .wrap_err("read shared lockfile")?
-    else {
-        return Ok(Err(
-            "Shared lockfile not found. Falling back to installing without a lockfile.".to_string(),
-        ));
-    };
-
-    Ok(Ok(lockfile))
 }
 
 fn deploy_manifest(

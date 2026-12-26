@@ -10,10 +10,12 @@ use crate::{
     state::State,
 };
 use miette::Context;
+use pnpm_lockfile::Lockfile;
 use pnpm_package_manager::{
     FrozenVirtualStoreClean,
     PreparedFrozenInstall,
 };
+use std::sync::Arc;
 
 impl InstallArgs {
     /// Fail unless a frozen install of `selection` accepts the lockfile as it
@@ -25,7 +27,7 @@ impl InstallArgs {
         &self,
         state: &State,
         selection: Option<&InstallFamilySelection>,
-    ) -> miette::Result<()> {
+    ) -> miette::Result<Option<Arc<Lockfile>>> {
         let lockfile_path = state.lockfile_path();
         let mut link = self.resolve_link_options(state.config, &lockfile_path, true);
         link.lockfile.trust = true;

@@ -71,6 +71,7 @@ pub struct PreparedFrozenInstall {
     manifests: HookedManifests,
     pre_resolution: PreparedPreResolution,
     verified_wanted: Option<Arc<Lockfile>>,
+    reconciled: Option<Arc<Lockfile>>,
     had_conflicts: bool,
     verified_policy: Option<serde_json::Map<String, serde_json::Value>>,
 }
@@ -78,6 +79,7 @@ pub struct PreparedFrozenInstall {
 struct VerifiedSettledFrozen {
     pre_resolution: PreparedPreResolution,
     verified_policy: Option<serde_json::Map<String, serde_json::Value>>,
+    reconciled: Option<Arc<Lockfile>>,
 }
 
 pub(crate) struct PreparedFrozenRun {
@@ -113,13 +115,13 @@ where
     pub(crate) async fn validate_frozen_silent(
         self,
         selection: Option<WorkspaceInstallSelection<'_>>,
-    ) -> Result<(), InstallError> {
+    ) -> Result<Option<Arc<Lockfile>>, InstallError> {
         self.prepare_frozen::<SilentReporter>(
             selection,
             FrozenVirtualStoreClean::RemovesVirtualStore,
         )
         .await
-        .map(|_| ())
+        .map(|prepared| prepared.reconciled.or(prepared.verified_wanted))
     }
 
     /// Validate non-frozen preflight invariants (mode compatibility, workspace
@@ -288,7 +290,11 @@ impl<'a> RunExecution<'a> {
             .or_else(|| loaded.wanted.lockfile.cloned().map(Arc::new));
         let had_conflicts = loaded.wanted.had_conflicts;
         let manifests = std::mem::take(&mut loaded.manifests);
-        let VerifiedSettledFrozen { pre_resolution, verified_policy } = {
+        let VerifiedSettledFrozen {
+            pre_resolution,
+            verified_policy,
+            reconciled,
+        } = {
             let project_manifests = manifests.view(&scope.project_manifests);
             self.validate_project_manifests(&project_manifests)?;
             self.verify_settled_frozen::<Reporter>(&scope, &mut loaded, &project_manifests).await?
@@ -298,6 +304,7 @@ impl<'a> RunExecution<'a> {
             manifests,
             pre_resolution,
             verified_wanted,
+            reconciled,
             had_conflicts,
             verified_policy,
         })
@@ -385,7 +392,8 @@ impl<'a> RunExecution<'a> {
             });
         let pre_resolution =
             PreparedPreResolution { hooked_wanted: lockfiles.wanted.take_hooked(), hooked_current };
-        Ok(VerifiedSettledFrozen { pre_resolution, verified_policy })
+        let reconciled = lockfiles.wanted.into_reconciled().map(Arc::new);
+        Ok(VerifiedSettledFrozen { pre_resolution, verified_policy, reconciled })
     }
 }
 

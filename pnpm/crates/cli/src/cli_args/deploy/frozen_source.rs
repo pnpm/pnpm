@@ -18,6 +18,8 @@ use crate::{
 use miette::Context;
 use pnpm_config::Config;
 use pnpm_fs::lexical_normalize;
+use pnpm_lockfile::Lockfile;
+use pnpm_package_manifest::PackageManifest;
 use pnpm_workspace::importer_id_from_root_dir;
 use std::{
     collections::HashSet,
@@ -46,7 +48,7 @@ impl DeployArgs {
         config: &Config,
         selected: &SelectedProject,
         dir: &Path,
-    ) -> miette::Result<()> {
+    ) -> miette::Result<Option<Arc<Lockfile>>> {
         let (state, selection) = if config.shares_one_lockfile() {
             self.deployed_projects_install(config, selected, dir)?
         } else {
@@ -77,20 +79,47 @@ impl DeployArgs {
         if let Some(selection) = &mut selection
             && let Some(lockfile) = state.lockfile.get().map_err(miette::Report::new)?
         {
-            let lockfile_dir = state.lockfile_dir();
-            let project_id = importer_id_from_root_dir(lockfile_dir, &selected.project.root_dir);
-            let groups = self.install_args.dependency_options
-                .dependency_groups(config.optional)
-                .collect::<Vec<_>>();
-            let project_dirs: HashSet<PathBuf> =
-                DeployedImporters::walk(lockfile, selected, lockfile_dir, &project_id, &groups)
-                    .ids
-                    .into_iter()
-                    .map(|id| lexical_normalize(&lockfile_dir.join(id)))
-                    .collect();
-            selection.install.dirs = Arc::new(project_dirs);
+            selection.install.dirs = Arc::new(self.deployed_project_dirs(
+                config,
+                selected,
+                state.lockfile_dir(),
+                lockfile,
+            ));
         }
         Ok((state, selection))
+    }
+
+    fn deployed_project_dirs(
+        &self,
+        config: &Config,
+        selected: &SelectedProject,
+        lockfile_dir: &Path,
+        lockfile: &Lockfile,
+    ) -> HashSet<PathBuf> {
+        let project_id = importer_id_from_root_dir(lockfile_dir, &selected.project.root_dir);
+        let groups = self.install_args.dependency_options
+            .dependency_groups(config.optional)
+            .collect::<Vec<_>>();
+        DeployedImporters::walk(lockfile, selected, lockfile_dir, &project_id, &groups)
+            .ids
+            .into_iter()
+            .map(|id| lexical_normalize(&lockfile_dir.join(id)))
+            .collect()
+    }
+
+    pub(super) fn merge_manifests<'a>(
+        &self,
+        config: &Config,
+        selected: &'a SelectedProject,
+        lockfile_dir: &Path,
+        lockfile: &Lockfile,
+    ) -> Vec<(PathBuf, &'a PackageManifest)> {
+        let dirs = self.deployed_project_dirs(config, selected, lockfile_dir, lockfile);
+        std::iter::once(&selected.project)
+            .chain(&selected.other_merge_projects)
+            .filter(|project| dirs.contains(&lexical_normalize(&project.root_dir)))
+            .map(|project| (project.root_dir.clone(), &project.manifest))
+            .collect()
     }
 }
 
