@@ -386,23 +386,44 @@ impl PickState<'_> {
             *mirror_probe = MirrorProbe::Unprobed;
             meta = self.mirror_meta(disk_meta, mirror_probe).await;
         }
-        let primary = if let Some(meta) = meta {
-            let result = self.offline_pick(ctx, spec, opts, meta).await?;
-            if result.picked_package.is_some() {
-                return Ok(result);
-            }
-            Some(result)
-        } else {
-            None
+        let primary = match meta {
+            Some(meta) => self.offline_pick(ctx, spec, opts, meta).await.map(Some),
+            None => Ok(None),
         };
-        if let Some(other) = self.alternate_age_mirror(ctx, spec, opts)
-            && let Some(meta) = crate::mirror::load_meta_async(other.pkg_mirror.as_deref()).await
-        {
-            return other.offline_pick(ctx, spec, opts, Arc::new(meta)).await;
-        }
-        match primary {
+        match self.with_offline_age_fallback(ctx, spec, opts, primary).await? {
             Some(result) => Ok(result),
             None => Err(self.no_offline_meta_error(ctx, spec, opts).await),
+        }
+    }
+
+    pub(super) async fn with_offline_age_fallback(
+        &self,
+        ctx: &PickPackageContext<'_, impl PackageMetaCache>,
+        spec: &RegistryPackageSpec,
+        opts: &PickPackageOptions<'_>,
+        primary: Result<Option<PickPackageResult>, PickPackageError>,
+    ) -> Result<Option<PickPackageResult>, PickPackageError> {
+        match &primary {
+            Ok(Some(result)) if result.picked_package.is_some() => return primary,
+            Ok(_)
+            | Err(
+                PickPackageError::NoOfflineMeta { .. }
+                | PickPackageError::Pick(crate::PickPackageFromMetaError::MissingTime { .. }),
+            ) => {}
+            Err(_) => return primary,
+        }
+        let Some(other) = self.alternate_age_mirror(ctx, spec, opts) else {
+            return primary;
+        };
+        let Some(meta) = other.offline_age_metadata(ctx).await else {
+            return primary;
+        };
+        match other.offline_pick(ctx, spec, opts, meta).await {
+            Ok(result) if result.picked_package.is_none() && !matches!(primary, Ok(None)) => {
+                primary
+            }
+            Err(PickPackageError::NoOfflineMeta { .. }) => primary,
+            result => result.map(Some),
         }
     }
 

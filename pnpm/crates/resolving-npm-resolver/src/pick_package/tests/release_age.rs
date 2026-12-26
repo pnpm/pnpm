@@ -349,6 +349,8 @@ async fn offline_age_checks_use_the_other_mirror_when_the_selected_one_lacks_the
     let pin = create_package_version_policy(["acme@1.1.0"]).unwrap();
     for (abbreviated, full, excluded, latest) in [
         (Some(PACKAGE_BODY), None, false, false),
+        (None, Some(PACKAGE_BODY), false, false),
+        (Some(PACKAGE_BODY), Some(PARTIAL_TIME_PACKAGE_BODY), false, false),
         (Some(PACKAGE_BODY), None, true, false),
         (None, Some(PACKAGE_BODY), true, false),
         (Some(ABBREVIATED_BODY), Some(PACKAGE_BODY), true, false),
@@ -402,6 +404,18 @@ async fn offline_age_checks_use_the_other_mirror_when_the_selected_one_lacks_the
             .await
             .unwrap();
         assert_eq!(cached.picked_package.unwrap().version.to_string(), "1.1.0");
+        let memory_only = PickPackageContext {
+            metadata: crate::MetadataRequestContext { cache_dir: None, ..offline.metadata },
+            ..offline
+        };
+        opts.include_latest_tag = false;
+        opts.policy.published_by_exclude = None;
+        if !excluded && abbreviated.is_none() {
+            let absent = pick_package(&memory_only, &version_spec("acme", "2.0.0"), &opts)
+                .await
+                .unwrap();
+            assert!(absent.picked_package.is_none());
+        }
     }
 }
 

@@ -213,8 +213,9 @@ impl<'a> PickState<'a> {
         let (_, use_filtered_full_metadata, base_meta_dir) =
             Self::mirror_shape(ctx, opts.registry, full_metadata);
         let dir = scoped_meta_dir(&self.scope, base_meta_dir);
-        let path =
-            get_pkg_mirror_path(ctx.metadata.cache_dir?, &dir, opts.registry, &spec.name).ok()?;
+        let pkg_mirror = ctx.metadata.cache_dir.and_then(|root| {
+            get_pkg_mirror_path(root, &dir, opts.registry, &spec.name).ok()
+        });
         let cache_key = metadata_cache_key(
             &self.scope,
             opts.registry,
@@ -227,11 +228,23 @@ impl<'a> PickState<'a> {
             scope: self.scope.clone(),
             full_metadata,
             use_filtered_full_metadata,
-            pkg_mirror: Some(path),
+            pkg_mirror,
             base_meta_dir,
             cache_key,
             cache_use: self.cache_use,
         })
+    }
+
+    pub(super) async fn offline_age_metadata(
+        &self,
+        ctx: &PickPackageContext<'_, impl PackageMetaCache>,
+    ) -> Option<Arc<Package>> {
+        if self.cache_use.memory
+            && let Some(entry) = ctx.metadata.meta_cache.get(&self.cache_key)
+        {
+            return Some(entry.meta);
+        }
+        crate::mirror::load_meta_async(self.pkg_mirror.as_deref()).await.map(Arc::new)
     }
 
     pub(super) async fn cached_pick<Cache: PackageMetaCache>(
@@ -247,14 +260,11 @@ impl<'a> PickState<'a> {
         let Some(cached) = ctx.metadata.meta_cache.get(&self.cache_key) else {
             return Ok(None);
         };
-        let result = handle_cache_hit(ctx, self, spec, opts, cached, mirror_probe).await?;
-        if ctx.cache_policy.network.forbids_registry()
-            && opts.policy.published_by.is_some()
-            && result.as_ref().is_some_and(|pick| pick.picked_package.is_none())
-        {
-            return Ok(None);
+        let result = handle_cache_hit(ctx, self, spec, opts, cached, mirror_probe).await;
+        if !ctx.cache_policy.network.forbids_registry() || matches!(result, Ok(None)) {
+            return result;
         }
-        Ok(result)
+        self.with_offline_age_fallback(ctx, spec, opts, result).await
     }
 
     /// Run the release-age upgrade check over a packument, persisting and
