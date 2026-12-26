@@ -50,7 +50,7 @@ async fn cached_tarball_is_evicted_when_refresh_removes_its_version() {
         .mock("GET", "/foo")
         .with_status(200)
         .with_body(json!({"name": "foo", "versions": {}, "dist-tags": {}}).to_string())
-        .expect(1)
+        .expect_at_least(1)
         .create_async()
         .await;
     let tarball = upstream
@@ -60,6 +60,20 @@ async fn cached_tarball_is_evicted_when_refresh_removes_its_version() {
         .expect(0)
         .create_async()
         .await;
+    let refreshed = app
+        .clone()
+        .oneshot(
+            Request::get("/npm/foo")
+                .header("cache-control", "no-cache")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(refreshed.status(), StatusCode::OK);
+    let _ = body_bytes(refreshed.into_body()).await;
+    removed.assert_async().await;
+    assert!(!cache.exists());
     let response = app
         .oneshot(
             Request::get("/npm/foo/-/foo-1.0.0.tgz")
@@ -70,8 +84,6 @@ async fn cached_tarball_is_evicted_when_refresh_removes_its_version() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
     let _ = body_bytes(response.into_body()).await;
-    assert!(!cache.exists());
-    removed.assert_async().await;
     tarball.assert_async().await;
 }
 
@@ -388,7 +400,7 @@ async fn an_inflight_download_cannot_restore_an_evicted_blob() {
 }
 
 #[tokio::test]
-async fn version_downloads_refresh_metadata_before_serving_cached_bytes() {
+async fn version_downloads_serve_cached_bytes_then_refresh_metadata() {
     let mut upstream = mockito::Server::new_async().await;
     let bytes = b"archive";
     let mut doc = foo_packument(&upstream.url());
@@ -408,7 +420,8 @@ async fn version_downloads_refresh_metadata_before_serving_cached_bytes() {
         .create_async()
         .await;
     let tmp = TempDir::new().unwrap();
-    let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
+    let storage = tmp.path().to_path_buf();
+    let mut config = config_for(&upstream.url(), storage.clone());
     config.routing.upstreams.get_mut("npmjs").unwrap().caching.packument_ttl = Some(Duration::ZERO);
     let app = router(config);
     let response = app
@@ -434,8 +447,38 @@ async fn version_downloads_refresh_metadata_before_serving_cached_bytes() {
         .mock("GET", "/foo")
         .with_status(200)
         .with_body(json!({"name":"foo", "versions":{}}).to_string())
+        .expect_at_least(1)
         .create_async()
         .await;
+    let response = tokio::time::timeout(
+        Duration::from_secs(5),
+        app.clone()
+            .oneshot(
+                Request::get("/npm/foo@1.0.0")
+                    .body(Body::empty())
+                    .unwrap(),
+            ),
+    )
+    .await
+    .expect("the cached version arrives before revalidation")
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(body_bytes(response.into_body()).await, bytes);
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !removed.matched_async().await {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("background revalidation fetches the packument");
+    removed.assert_async().await;
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while public_cache_blob(&storage, "foo", "foo-1.0.0.tgz").exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the removed version's cached tarball is evicted");
     let response = app
         .oneshot(
             Request::get("/npm/foo@1.0.0")
@@ -447,7 +490,6 @@ async fn version_downloads_refresh_metadata_before_serving_cached_bytes() {
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
     stale_manifest.assert_async().await;
     archive.assert_async().await;
-    removed.assert_async().await;
 }
 
 #[tokio::test]

@@ -275,8 +275,7 @@ registries:
 | `immutableTarballs` | Serve cached npm tarballs using local package metadata regardless of its age. Defaults to `false`. See [Immutable tarballs](#immutable-tarballs). |
 | `cache` | Whether tarballs fetched from this registry are cached locally. Defaults to `true`; `false` streams verified tarballs through a temporary file. With caching on, pnpr computes missing SHA-512 `dist.integrity` values in the background for up to 64 versions per fetched packument. It reuses cached tarballs and retains matching integrities across refreshes. Initial metadata responses may omit these integrities until the work completes. Downloads that need a computed integrity wait for scheduled backfill, up to the upstream `timeout`. Failed pins are retried on the next metadata refresh. Backfill work waits for capacity and retries when metadata changes during a download. At most 256 package jobs can be queued or active. When that limit is reached, metadata still responds, but downloads that need a computed integrity return HTTP 429 until capacity is available. Computing integrities does not extend metadata freshness. |
 
-By default, tarball requests refresh stale package metadata before serving cached bytes.
-A refresh deletes cached tarballs for versions the upstream removed.
+By default, tarball requests serve a cached archive immediately when the cached package metadata still binds it, even if that metadata has expired, and refresh the metadata in the background. The archive is served this way only while it is within `storage.cache.maxAge`, or 30 days when no cache age is configured. A cache miss, older archive, or request the cached metadata cannot bind waits for the metadata refresh. A refresh deletes cached tarballs for versions the upstream removed.
 
 Timeouts while reading a response body do not count toward `maxFails`.
 An open circuit returns HTTP 503 with the configured upstream name and a
@@ -919,7 +918,7 @@ fresh packument. Fetching from the upstream requires the `cache` grant.
 
 ### Immutable tarballs
 
-Set `immutableTarballs: true` on an npm upstream in `registries.yaml` to serve cached tarballs without contacting the upstream when `packumentTtl` expires. This covers tarball filename URLs and `name@version` downloads. zstd responses are served from `name@version` URLs only.
+Set `immutableTarballs: true` on an npm upstream in `registries.yaml` to serve cached tarballs without contacting the upstream when `packumentTtl` expires. This covers tarball filename URLs and `name@version` downloads. zstd responses are served from `name@version` URLs only. Without this setting, expired metadata revalidates in the background while the cached tarball is served.
 
 The setting has no effect with `cache: false`. pnpr needs both the cached archive and local metadata identifying its version and integrity. A cache miss follows the usual lookup. Package metadata requests still use `packumentTtl`. An unpublished version can remain downloadable until a metadata refresh discovers its removal or the archive is evicted.
 

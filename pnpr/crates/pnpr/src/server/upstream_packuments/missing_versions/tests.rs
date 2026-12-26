@@ -1,6 +1,7 @@
 use super::{
     super::super::AppState,
     CAPACITY,
+    MAX_BACKGROUND_REVALIDATIONS,
     PackumentRefetches,
 };
 use pnpr_config::Config;
@@ -27,6 +28,30 @@ fn a_package_is_claimed_once_per_interval() {
     assert!(!refetches.claim_forced("npmjs".to_owned(), &package("example-widget")));
     assert!(refetches.claim_forced("npmjs".to_owned(), &package("example-gadget")));
     assert!(refetches.claim_forced("mirror".to_owned(), &package("example-widget")));
+}
+
+#[test]
+fn background_revalidations_are_bounded() {
+    let refetches = PackumentRefetches::default();
+    let slots: Vec<_> = (0..MAX_BACKGROUND_REVALIDATIONS)
+        .map(|index| {
+            refetches
+                .try_claim_revalidation(
+                    "npmjs".to_owned(),
+                    &package(&format!("example-widget-{index}")),
+                )
+                .expect("a background slot is available")
+        })
+        .collect();
+    let exhausted = refetches
+        .try_claim_revalidation("npmjs".to_owned(), &package("example-gadget"))
+        .is_none();
+    assert!(exhausted);
+    drop(slots);
+    let available = refetches
+        .try_claim_revalidation("npmjs".to_owned(), &package("example-gadget"))
+        .is_some();
+    assert!(available);
 }
 
 #[test]

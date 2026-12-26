@@ -12,6 +12,7 @@ use super::{
         },
     },
     AdmittedPackument,
+    PackumentFetchError,
     PackumentFlightKind,
     PackumentRead,
     coalesce_upstream_packument_keyed,
@@ -25,11 +26,18 @@ use pnpr_policy::Identity;
 use pnpr_upstream::Upstream;
 use std::{
     collections::HashMap,
-    sync::Mutex,
+    sync::{
+        Arc,
+        Mutex,
+    },
     time::{
         Duration,
         Instant,
     },
+};
+use tokio::sync::{
+    OwnedSemaphorePermit,
+    Semaphore,
 };
 
 #[cfg(test)]
@@ -39,31 +47,62 @@ mod tests;
 pub(in crate::server) const REFETCH_INTERVAL: Duration = Duration::from_secs(60);
 
 const CAPACITY: usize = 16 * 1024;
+const MAX_BACKGROUND_REVALIDATIONS: usize = 8;
 
-#[derive(Default)]
+type RefetchKey = (String, CanonicalPackageName);
+
 pub(in crate::server) struct PackumentRefetches {
-    forced_attempts: Mutex<HashMap<(String, CanonicalPackageName), Instant>>,
+    forced_attempts: Mutex<HashMap<RefetchKey, Instant>>,
+    revalidation_attempts: Mutex<HashMap<RefetchKey, Instant>>,
+    background_slots: Arc<Semaphore>,
+}
+
+impl Default for PackumentRefetches {
+    fn default() -> Self {
+        Self {
+            forced_attempts: Mutex::default(),
+            revalidation_attempts: Mutex::default(),
+            background_slots: Arc::new(Semaphore::new(MAX_BACKGROUND_REVALIDATIONS)),
+        }
+    }
 }
 
 impl PackumentRefetches {
     fn claim_forced(&self, namespace: String, name: &CanonicalPackageName) -> bool {
-        let mut attempts = self.forced_attempts.lock().expect("packument refetch lock poisoned");
-        let key = (namespace, name.clone());
-        if attempts
-            .get(&key)
-            .is_some_and(|attempted| attempted.elapsed() < REFETCH_INTERVAL)
-        {
-            return false;
-        }
-        insert_attempt(&mut attempts, key);
-        true
+        claim_attempt(&self.forced_attempts, namespace, name)
+    }
+
+    /// Claim one bounded background slot and a per-package revalidation attempt.
+    /// When the background slots are all in use, skip this attempt rather than
+    /// queue a detached task that competes with foreground reads.
+    pub(super) fn try_claim_revalidation(
+        &self,
+        namespace: String,
+        name: &CanonicalPackageName,
+    ) -> Option<OwnedSemaphorePermit> {
+        let slot = Arc::clone(&self.background_slots).try_acquire_owned().ok()?;
+        claim_attempt(&self.revalidation_attempts, namespace, name).then_some(slot)
     }
 }
 
-fn insert_attempt(
-    attempts: &mut HashMap<(String, CanonicalPackageName), Instant>,
-    key: (String, CanonicalPackageName),
-) {
+fn claim_attempt(
+    attempts: &Mutex<HashMap<RefetchKey, Instant>>,
+    namespace: String,
+    name: &CanonicalPackageName,
+) -> bool {
+    let mut attempts = attempts.lock().expect("packument refetch lock poisoned");
+    let key = (namespace, name.clone());
+    if attempts
+        .get(&key)
+        .is_some_and(|attempted| attempted.elapsed() < REFETCH_INTERVAL)
+    {
+        return false;
+    }
+    insert_attempt(&mut attempts, key);
+    true
+}
+
+fn insert_attempt(attempts: &mut HashMap<RefetchKey, Instant>, key: RefetchKey) {
     if attempts.len() >= CAPACITY {
         attempts.retain(|_, attempted| attempted.elapsed() < REFETCH_INTERVAL);
     }
@@ -142,8 +181,9 @@ pub(in crate::server) async fn reload_upstream_packument_for_expired_tarball(
                 return Ok(None);
             }
             let admission = admissions.acquire(DocumentSource::Stored).await;
-            let cached =
-                read_unpurged_upstream_document(state, namespace, name, REFETCH_INTERVAL).await?;
+            let cached = read_unpurged_upstream_document(state, namespace, name, REFETCH_INTERVAL)
+                .await
+                .map_err(|err| PackumentFetchError { seq: 0, error: Arc::new(err) })?;
             return Ok(cached.map(|bytes| AdmittedPackument::new(bytes, admission)));
         }
         let fetched = fetch_and_cache_upstream_packument(
@@ -156,6 +196,7 @@ pub(in crate::server) async fn reload_upstream_packument_for_expired_tarball(
         .await?;
         Ok(fetched.map(|bytes| AdmittedPackument::new(bytes, upstream_admission)))
     })
-    .await?;
+    .await
+    .map_err(|failure| failure.error)?;
     Ok(document.map(|document| document.bytes.to_vec()))
 }

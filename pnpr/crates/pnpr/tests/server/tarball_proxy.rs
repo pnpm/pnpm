@@ -1,6 +1,7 @@
 use super::{
     access_rule,
     await_no_tgz,
+    blocking_packument_mock,
     body_bytes,
     body_json,
     config_for,
@@ -32,7 +33,10 @@ use serde_json::{
     Value,
     json,
 };
-use std::time::Duration;
+use std::time::{
+    Duration,
+    SystemTime,
+};
 use tempfile::TempDir;
 use tower::ServiceExt;
 
@@ -1154,4 +1158,356 @@ async fn uncached_upstream_tarball_over_max_tarball_size_is_refused() {
         .await
         .unwrap();
     assert_eq!(refused.status(), StatusCode::BAD_GATEWAY);
+}
+
+/// An expired packument must not hold up a cached tarball: the bytes are
+/// served while the background revalidation is still blocked upstream, which
+/// fetches the packument once and never re-fetches the tarball.
+#[tokio::test]
+async fn cached_tarball_is_served_before_expired_metadata_revalidates() {
+    let mut upstream = mockito::Server::new_async().await;
+    let bytes = b"foo tarball";
+    let packument = foo_packument(&upstream.url()).to_string();
+    let metadata = upstream
+        .mock("GET", "/foo")
+        .with_header("content-type", "application/json")
+        .with_body(&packument)
+        .expect(1)
+        .create_async()
+        .await;
+    let archive = upstream
+        .mock("GET", "/foo/-/foo-1.0.0.tgz")
+        .with_status(200)
+        .with_header("content-type", "application/octet-stream")
+        .with_body(bytes)
+        .expect(1)
+        .create_async()
+        .await;
+    let tmp = TempDir::new().unwrap();
+    let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
+    let warm = router(config.clone());
+    assert_eq!(
+        warm.clone()
+            .oneshot(
+                Request::get("/npm/foo")
+                    .body(Body::empty())
+                    .unwrap()
+            )
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK,
+    );
+    let response = warm
+        .oneshot(
+            Request::get("/npm/foo/-/foo-1.0.0.tgz")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(body_bytes(response.into_body()).await, bytes);
+    metadata.assert_async().await;
+    archive.assert_async().await;
+    metadata.remove_async().await;
+    archive.remove_async().await;
+
+    let (mut started, release, revalidated) =
+        blocking_packument_mock(&mut upstream, "/foo", packument.into_bytes()).await;
+    let no_archive = upstream
+        .mock("GET", "/foo/-/foo-1.0.0.tgz")
+        .expect(0)
+        .create_async()
+        .await;
+    config.routing.upstreams.get_mut("npmjs").unwrap().caching.packument_ttl = Some(Duration::ZERO);
+    let app = router(config);
+
+    let response = tokio::time::timeout(
+        Duration::from_secs(5),
+        app.clone()
+            .oneshot(
+                Request::get("/npm/foo/-/foo-1.0.0.tgz")
+                    .body(Body::empty())
+                    .unwrap(),
+            ),
+    )
+    .await
+    .expect("the cached tarball arrives while upstream metadata is still blocked")
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(body_bytes(response.into_body()).await, bytes);
+    tokio::time::timeout(Duration::from_secs(10), started.recv()).await
+        .expect("background metadata revalidation starts")
+        .unwrap();
+    release.send(()).unwrap();
+    revalidated.assert_async().await;
+    no_archive.assert_async().await;
+}
+
+#[tokio::test]
+async fn a_background_refresh_that_removes_the_version_evicts_the_cached_tarball() {
+    let mut upstream = mockito::Server::new_async().await;
+    let bytes = b"foo tarball";
+    let metadata = upstream
+        .mock("GET", "/foo")
+        .with_header("content-type", "application/json")
+        .with_body(foo_packument(&upstream.url()).to_string())
+        .expect(1)
+        .create_async()
+        .await;
+    let archive = upstream
+        .mock("GET", "/foo/-/foo-1.0.0.tgz")
+        .with_body(bytes)
+        .expect(1)
+        .create_async()
+        .await;
+    let tmp = TempDir::new().unwrap();
+    let storage = tmp.path().to_path_buf();
+    let mut config = config_for(&upstream.url(), storage.clone());
+    let warm = router(config.clone());
+    let response = warm
+        .oneshot(
+            Request::get("/npm/foo/-/foo-1.0.0.tgz")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(body_bytes(response.into_body()).await, bytes);
+    metadata.assert_async().await;
+    archive.assert_async().await;
+    metadata.remove_async().await;
+    archive.remove_async().await;
+
+    let removed = upstream
+        .mock("GET", "/foo")
+        .with_header("content-type", "application/json")
+        .with_body(json!({"name": "foo", "versions": {}}).to_string())
+        .expect_at_least(1)
+        .create_async()
+        .await;
+    let no_archive = upstream
+        .mock("GET", "/foo/-/foo-1.0.0.tgz")
+        .expect(0)
+        .create_async()
+        .await;
+    config.routing.upstreams.get_mut("npmjs").unwrap().caching.packument_ttl = Some(Duration::ZERO);
+    let app = router(config);
+
+    let response = tokio::time::timeout(
+        Duration::from_secs(5),
+        app.clone()
+            .oneshot(
+                Request::get("/npm/foo/-/foo-1.0.0.tgz")
+                    .body(Body::empty())
+                    .unwrap(),
+            ),
+    )
+    .await
+    .expect("the cached tarball arrives before revalidation")
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(body_bytes(response.into_body()).await, bytes);
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !removed.matched_async().await {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("background revalidation fetches the packument");
+    removed.assert_async().await;
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while public_cache_blob(&storage, "foo", "foo-1.0.0.tgz").exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the removed version's cached tarball is evicted");
+    let response = app
+        .oneshot(
+            Request::get("/npm/foo/-/foo-1.0.0.tgz")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    no_archive.assert_async().await;
+}
+
+/// An authoritative upstream refusal during background revalidation must purge
+/// the cached package, so later downloads cannot keep serving stale bytes.
+#[tokio::test]
+async fn a_denied_background_refresh_purges_the_cached_tarball() {
+    let mut upstream = mockito::Server::new_async().await;
+    let bytes = b"foo tarball";
+    let metadata = upstream
+        .mock("GET", "/foo")
+        .with_header("content-type", "application/json")
+        .with_body(foo_packument(&upstream.url()).to_string())
+        .expect(1)
+        .create_async()
+        .await;
+    let archive = upstream
+        .mock("GET", "/foo/-/foo-1.0.0.tgz")
+        .with_body(bytes)
+        .expect(1)
+        .create_async()
+        .await;
+    let tmp = TempDir::new().unwrap();
+    let storage = tmp.path().to_path_buf();
+    let mut config = config_for(&upstream.url(), storage.clone());
+    let warm = router(config.clone());
+    let response = warm
+        .oneshot(
+            Request::get("/npm/foo/-/foo-1.0.0.tgz")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(body_bytes(response.into_body()).await, bytes);
+    metadata.assert_async().await;
+    archive.assert_async().await;
+    metadata.remove_async().await;
+    archive.remove_async().await;
+
+    let denied = upstream
+        .mock("GET", "/foo")
+        .with_status(403)
+        .expect_at_least(1)
+        .create_async()
+        .await;
+    let no_archive = upstream
+        .mock("GET", "/foo/-/foo-1.0.0.tgz")
+        .expect(0)
+        .create_async()
+        .await;
+    config.routing.upstreams.get_mut("npmjs").unwrap().caching.packument_ttl = Some(Duration::ZERO);
+    let app = router(config);
+
+    let response = tokio::time::timeout(
+        Duration::from_secs(5),
+        app.clone()
+            .oneshot(
+                Request::get("/npm/foo/-/foo-1.0.0.tgz")
+                    .body(Body::empty())
+                    .unwrap(),
+            ),
+    )
+    .await
+    .expect("the cached tarball arrives before revalidation")
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(body_bytes(response.into_body()).await, bytes);
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !denied.matched_async().await {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("background revalidation observes the refusal");
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while public_cache_blob(&storage, "foo", "foo-1.0.0.tgz").exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("an authoritative refusal purges the cached tarball");
+    let response = app
+        .oneshot(
+            Request::get("/npm/foo/-/foo-1.0.0.tgz")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_ne!(response.status(), StatusCode::OK, "a 403 must not be answered from stale cache");
+    no_archive.assert_async().await;
+}
+
+#[tokio::test]
+async fn an_old_cached_tarball_waits_for_metadata_refresh() {
+    let mut upstream = mockito::Server::new_async().await;
+    let old_bytes = b"old foo tarball";
+    let mut initial_doc = foo_packument(&upstream.url());
+    initial_doc["versions"]["1.0.0"]["dist"]["integrity"] = json!(sha512_integrity(old_bytes));
+    let initial = upstream
+        .mock("GET", "/foo")
+        .with_header("content-type", "application/json")
+        .with_body(initial_doc.to_string())
+        .expect(1)
+        .create_async()
+        .await;
+    let old_archive = upstream
+        .mock("GET", "/foo/-/foo-1.0.0.tgz")
+        .with_body(old_bytes)
+        .expect(1)
+        .create_async()
+        .await;
+    let tmp = TempDir::new().unwrap();
+    let storage = tmp.path().to_path_buf();
+    let mut config = config_for(&upstream.url(), storage.clone());
+    let warm = router(config.clone());
+    let response = warm
+        .oneshot(
+            Request::get("/npm/foo/-/foo-1.0.0.tgz")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(body_bytes(response.into_body()).await, old_bytes);
+    initial.assert_async().await;
+    old_archive.assert_async().await;
+    initial.remove_async().await;
+    old_archive.remove_async().await;
+
+    let new_bytes = b"new foo tarball";
+    let mut updated = foo_packument(&upstream.url());
+    updated["versions"]["1.0.0"]["dist"]["integrity"] = json!(sha512_integrity(new_bytes));
+    let refreshed = upstream
+        .mock("GET", "/foo")
+        .with_header("content-type", "application/json")
+        .with_body(updated.to_string())
+        .expect(1)
+        .create_async()
+        .await;
+    let new_archive = upstream
+        .mock("GET", "/foo/-/foo-1.0.0.tgz")
+        .with_body(new_bytes)
+        .expect(1)
+        .create_async()
+        .await;
+
+    let blob = public_cache_blob(&storage, "foo", "foo-1.0.0.tgz");
+    std::fs::File::options()
+        .write(true)
+        .open(&blob)
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_hours(2))
+        .unwrap();
+    config.storage.cache.max_age = Some(Duration::from_hours(1));
+    config.routing.upstreams.get_mut("npmjs").unwrap().caching.packument_ttl = Some(Duration::ZERO);
+    let app = router(config);
+
+    let response = tokio::time::timeout(
+        Duration::from_secs(10),
+        app.oneshot(
+            Request::get("/npm/foo/-/foo-1.0.0.tgz")
+                .body(Body::empty())
+                .unwrap(),
+        ),
+    )
+    .await
+    .expect("the old archive waits for the metadata refresh")
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(body_bytes(response.into_body()).await, new_bytes);
+    refreshed.assert_async().await;
+    new_archive.assert_async().await;
 }

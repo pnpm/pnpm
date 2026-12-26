@@ -434,6 +434,9 @@ async fn stale_cached_tgz_scenario(accept: Option<&str>) {
     let tmp = TempDir::new().unwrap();
     let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
     config.http.packument_ttl = std::time::Duration::ZERO;
+    // This test asserts refresh eviction, so do not serve the cached tgz stale
+    // while the expired packument revalidates in the background.
+    config.storage.cache.max_age = Some(std::time::Duration::ZERO);
     let graph = vec![
         ("npmjs".to_string(), Registry::Upstream { patterns: vec![] }),
         ("zstd".to_string(), Registry::Router { sources: vec!["npmjs".to_string()] }),
