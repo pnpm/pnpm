@@ -431,10 +431,7 @@ fn collect_entries(
             continue;
         };
         let block_end_idx = ((idx + 1)..to)
-            .find(|&next| {
-                structural_indent(all[next].content(text))
-                    .is_some_and(|indent| indent <= entry_indent)
-            })
+            .find(|&next| ends_mapping_entry(all[next].content(text), entry_indent))
             .unwrap_or(to);
         let block_end = all
             .get(block_end_idx)
@@ -455,6 +452,13 @@ fn collect_entries(
         idx = block_end_idx;
     }
     entries
+}
+
+fn ends_mapping_entry(line: &str, entry_indent: usize) -> bool {
+    structural_indent(line)
+        .is_some_and(|indent| {
+            indent < entry_indent || (indent == entry_indent && !is_sequence_item_line(line))
+        })
 }
 
 /// The starting offset of a top-level key's line.

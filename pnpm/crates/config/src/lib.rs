@@ -89,6 +89,7 @@ pub use pnpm_patching_config::UnusedPatchPolicy;
 pub use pnpm_resolving_resolver_base::{
     BUILTIN_REGISTRIES_BY_PREFIX,
     DEFAULT_JSR_REGISTRY,
+    MetadataRequirements,
     NeedsFullMetadataFn,
     NeedsFullMetadataFor,
     NetworkPolicy,

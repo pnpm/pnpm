@@ -147,6 +147,34 @@ impl WorkspaceManifests {
         self.target_for(&slot)
     }
 
+    fn merged_manifest(&self) -> Result<Option<Manifest>, UpdateWorkspaceManifestError> {
+        self.merged_text
+            .as_deref()
+            .map(Some)
+            .map(Manifest::parse)
+            .transpose()
+            .map_err(|source| UpdateWorkspaceManifestError::Parse {
+                path: self.root.clone(),
+                source,
+            })
+    }
+
+    fn age_exclusion_target(
+        &self,
+        merged: Option<&Manifest>,
+    ) -> Result<ManifestTarget, UpdateWorkspaceManifestError> {
+        let slot = SettingSlot::Setting("minimumReleaseAgeExclude".to_owned());
+        if let Some(includes) = &self.includes
+            && includes.owner(&slot) == SettingOwner::Unowned
+            && merged.is_some_and(|manifest| manifest.exceptions.nested_age)
+            && let SettingOwner::Include(IncludeSource::Local { path, .. }) =
+                includes.owner(&SettingSlot::Setting("agePolicy".to_owned()))
+        {
+            return Ok(included_target(path));
+        }
+        self.target_for(&slot)
+    }
+
     /// The one file that owns every catalog, for a write of `catalogs` as a
     /// whole.
     fn target_for_all_catalogs(&self) -> Result<ManifestTarget, UpdateWorkspaceManifestError> {
@@ -227,7 +255,12 @@ pub(crate) fn read_owning_manifest(
     dir: &Path,
     key: &str,
 ) -> Result<(ManifestTarget, Manifest), UpdateWorkspaceManifestError> {
-    let target = WorkspaceManifests::read(dir)?.target_for_setting(key)?;
+    let manifests = WorkspaceManifests::read(dir)?;
+    let target = if key == "minimumReleaseAgeExclude" {
+        manifests.age_exclusion_target(manifests.merged_manifest()?.as_ref())?
+    } else {
+        manifests.target_for_setting(key)?
+    };
     let manifest = read_manifest_at(&target.path)?;
     Ok((target, manifest))
 }
@@ -240,18 +273,10 @@ pub(crate) fn update_included_manifests(
     opts: &UpdateWorkspaceManifestOptions<'_>,
     pruned: &mut crate::PrunedExclusions,
 ) -> Result<(), UpdateWorkspaceManifestError> {
-    let merged = manifests.merged_text
-        .as_deref()
-        .map(Some)
-        .map(Manifest::parse)
-        .transpose()
-        .map_err(|source| UpdateWorkspaceManifestError::Parse {
-            path: manifests.root.clone(),
-            source,
-        })?;
+    let merged = manifests.merged_manifest()?;
     let catalogs = route_catalogs(manifests, opts.updated_catalogs)?;
     let excludes_target = (!opts.added_minimum_release_age_excludes.is_empty())
-        .then(|| manifests.target_for_setting("minimumReleaseAgeExclude"))
+        .then(|| manifests.age_exclusion_target(merged.as_ref()))
         .transpose()?;
     let mut edited = Vec::new();
     for target in manifests.targets() {

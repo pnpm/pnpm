@@ -156,7 +156,12 @@ async fn published_by_upgrades_metadata_with_partial_time_map() {
             "application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*",
         )
         .with_status(200)
-        .with_body(PARTIAL_TIME_PACKAGE_BODY)
+        .with_body({
+            let mut body: serde_json::Value =
+                serde_json::from_str(PARTIAL_TIME_PACKAGE_BODY).unwrap();
+            body["modified"] = "2024-12-01T00:00:00Z".into();
+            body.to_string()
+        })
         .expect(1)
         .create_async()
         .await;
@@ -175,14 +180,24 @@ async fn published_by_upgrades_metadata_with_partial_time_map() {
     let auth_headers = AuthHeaders::default();
     let meta_cache = InMemoryPackageMetaCache::default();
     let fetch_locker = shared_packument_fetch_locker();
+    let registry_options = std::collections::BTreeMap::from([(
+        registry.clone(),
+        pnpm_lockfile::RegistryOptions {
+            missing_time: Some(pnpm_lockfile::AgePolicyAction::Error),
+            ..Default::default()
+        },
+    )]);
     let ctx = PickPackageContext {
-        pnpr_format: None,
+        pnpr_format: Some(super::super::PnprFormatPolicy {
+            registry_options: &registry_options,
+            minimum_release_age: Some(1440),
+        }),
         full_metadata: false,
         needs_full_metadata_for: None,
         filter_metadata: false,
         cache_policy: crate::MetadataCachePolicy {
             network: pnpm_resolving_resolver_base::NetworkPolicy::Online,
-            ignore_missing_time_field: false,
+            ignore_missing_time_field: true,
         },
         store_view: None,
         metadata: crate::MetadataRequestContext {
@@ -198,8 +213,11 @@ async fn published_by_upgrades_metadata_with_partial_time_map() {
     };
 
     let mut opts = default_opts(&registry);
+    let pin = create_package_version_policy(["acme@1.0.0"]).unwrap();
+    opts.policy.published_by_exclude = Some(&pin);
+    opts.include_latest_tag = true;
     opts.policy.published_by = Some(parse_cutoff("2025-01-01T00:00:00Z"));
-    let result = pick_package(&ctx, &range_spec("acme", "^1.0.0"), &opts).await.expect("ok");
+    let result = pick_package(&ctx, &version_spec("acme", "1.0.0"), &opts).await.expect("ok");
 
     assert_eq!(result.picked_package.expect("picked").version.to_string(), "1.1.0");
     abbrev_mock.assert_async().await;
@@ -323,6 +341,100 @@ async fn published_by_exclude_skips_upgrade_for_abbreviated_meta_without_time() 
         "exclude policy should bypass release-age upgrade and pick from abbreviated meta",
     );
     abbrev_mock.assert_async().await;
+}
+
+fn seed_offline_mirrors(
+    cache_dir: &TempDir,
+    registry: &str,
+    abbreviated: Option<&str>,
+    full: Option<&str>,
+) {
+    for (dir, body) in [(ABBREVIATED_META_DIR, abbreviated), (crate::mirror::FULL_META_DIR, full)] {
+        if let Some(body) = body {
+            persist_meta_to_mirror(
+                cache_dir.path(),
+                dir,
+                registry,
+                &serde_json::from_str(body).unwrap(),
+            )
+            .unwrap();
+        }
+    }
+}
+
+#[tokio::test]
+async fn offline_age_checks_find_the_pin_across_memory_and_disk_mirrors() {
+    let registry = "https://registry.example/";
+    let pin = create_package_version_policy(["acme@1.1.0"]).unwrap();
+    for (abbreviated, full, excluded, latest, memory) in [
+        (Some(PACKAGE_BODY), None, false, false, None),
+        (None, Some(PACKAGE_BODY), false, false, None),
+        (Some(PACKAGE_BODY), Some(PARTIAL_TIME_PACKAGE_BODY), false, false, None),
+        (Some(PACKAGE_BODY), None, true, false, None),
+        (None, Some(PACKAGE_BODY), true, false, None),
+        (Some(ABBREVIATED_BODY), Some(PACKAGE_BODY), true, false, None),
+        (Some(ABBREVIATED_BODY), Some(PACKAGE_BODY), true, true, None),
+        (Some(PACKAGE_BODY), None, true, false, Some(STALE_PACKAGE_BODY)),
+        (Some(PACKAGE_BODY), None, false, false, Some(STALE_PACKAGE_BODY)),
+        (Some(STALE_PACKAGE_BODY), None, false, false, Some(PACKAGE_BODY)),
+    ] {
+        let cache_dir = TempDir::new().unwrap();
+        seed_offline_mirrors(&cache_dir, registry, abbreviated, full);
+        let meta_cache = InMemoryPackageMetaCache::default();
+        if let Some(body) = memory {
+            meta_cache.set(
+                format!("{registry}\x00acme"),
+                Arc::new(serde_json::from_str(body).unwrap()),
+            );
+        }
+        let offline = PickPackageContext {
+            pnpr_format: None,
+            full_metadata: false,
+            needs_full_metadata_for: Some(&|_, requirements| requirements.check_age),
+            filter_metadata: false,
+            cache_policy: crate::MetadataCachePolicy {
+                network: pnpm_resolving_resolver_base::NetworkPolicy::Offline,
+                ignore_missing_time_field: false,
+            },
+            metadata: crate::MetadataRequestContext {
+                meta_cache: &meta_cache,
+                fetch_locker: &shared_packument_fetch_locker(),
+                cache_dir: Some(cache_dir.path()),
+                http: crate::MetadataHttpClient {
+                    http_client: &ThrottledClient::default(),
+                    auth_headers: &AuthHeaders::default(),
+                    retry_opts: RetryOpts::default(),
+                },
+            },
+            store_view: None,
+        };
+        let mut opts = default_opts(registry);
+        opts.policy.published_by = Some(parse_cutoff("2025-01-01T00:00:00Z"));
+        opts.policy.published_by_exclude = excluded.then_some(&pin);
+        opts.include_latest_tag = latest;
+        if memory == Some(PACKAGE_BODY) {
+            let absent = pick_package(&offline, &version_spec("acme", "2.0.0"), &opts)
+                .await
+                .unwrap();
+            assert!(absent.picked_package.is_none());
+        }
+        let cached = pick_package(&offline, &version_spec("acme", "1.1.0"), &opts)
+            .await
+            .unwrap();
+        assert_eq!(cached.picked_package.unwrap().version.to_string(), "1.1.0");
+        let memory_only = PickPackageContext {
+            metadata: crate::MetadataRequestContext { cache_dir: None, ..offline.metadata },
+            ..offline
+        };
+        opts.include_latest_tag = false;
+        opts.policy.published_by_exclude = None;
+        if !excluded && abbreviated.is_none() {
+            let absent = pick_package(&memory_only, &version_spec("acme", "2.0.0"), &opts)
+                .await
+                .unwrap();
+            assert!(absent.picked_package.is_none());
+        }
+    }
 }
 
 /// A release-age upgrade is remembered within one install, but not by a

@@ -43,6 +43,13 @@ pub enum RegistryServerType {
     Pnpr,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AgePolicyAction {
+    Warn,
+    Error,
+}
+
 /// Non-secret, per-registry settings from the `registries` setting.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -58,6 +65,8 @@ pub struct RegistryOptions {
     /// others.
     #[serde(default)]
     pub supports_time_field: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing_time: Option<AgePolicyAction>,
 }
 
 /// registry.npmjs.org is the one registry whose layout pnpm knows without
@@ -80,6 +89,13 @@ pub fn registry_server_type(
     registry_options_by_url: &BTreeMap<String, RegistryOptions>,
     registry: &str,
 ) -> Option<RegistryServerType> {
+    registry_options(registry_options_by_url, registry).server_type
+}
+
+fn registry_options(
+    registry_options_by_url: &BTreeMap<String, RegistryOptions>,
+    registry: &str,
+) -> RegistryOptions {
     let key = if registry.ends_with('/') {
         Cow::Borrowed(registry)
     } else {
@@ -89,7 +105,6 @@ pub fn registry_server_type(
         .get(key.as_ref())
         .copied()
         .unwrap_or_default()
-        .server_type
 }
 
 /// Whether `registry`'s abbreviated metadata carries the `time` field, per its
@@ -103,15 +118,7 @@ pub fn registry_supports_time_field(
     registry_options_by_url: &BTreeMap<String, RegistryOptions>,
     registry: &str,
 ) -> Option<bool> {
-    let key = if registry.ends_with('/') {
-        Cow::Borrowed(registry)
-    } else {
-        Cow::Owned(format!("{registry}/"))
-    };
-    let options = registry_options_by_url
-        .get(key.as_ref())
-        .copied()
-        .unwrap_or_default();
+    let options = registry_options(registry_options_by_url, registry);
     options.supports_time_field.or_else(|| {
         (options.server_type == Some(RegistryServerType::Pnpr)).then_some(true)
     })

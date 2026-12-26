@@ -277,7 +277,7 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("registries_by_scope", Recorded { key: "registryRoutes", change: |config| { config.registries_by_scope.insert("@foo".into(), "https://example.test/".into()); } }),
     ("registry", NotAnInput("switching the default registry is a switch between mirrors of one registry")),
     ("registry_creds_by_uri", NotAnInput(AUTH)),
-    ("registry_options_by_url", NotAnInput(NETWORK)),
+    ("registry_options_by_url", Recorded { key: "registryIgnoreMissingTime", change: |config| { config.registry_options_by_url.entry("https://example.test/".into()).or_default().missing_time = Some(pnpm_lockfile::AgePolicyAction::Error); } }),
     ("registry_supports_time_field", NotAnInput(RESOLUTION_ONLY)),
     ("remote_cache", NotAnInput(STORE_INTERNALS)),
     ("remote_side_effects_cache", NotAnInput(STORE_INTERNALS)),
@@ -504,4 +504,13 @@ fn repeat_layout() -> crate::RepeatInstallLayout<'static> {
         included: isolated_included(),
         supported_architectures: None,
     }
+}
+
+#[test]
+fn requiring_publish_times_invalidates_an_older_install_without_a_timestamp_check() {
+    let config = Config { minimum_release_age_ignore_missing_time: false, ..Config::default() };
+    let mut state = recorded_state(&config);
+    assert_eq!(install_gate_drift(&state, &config), None);
+    state.settings.registry_ignore_missing_time = None;
+    assert_eq!(install_gate_drift(&state, &config), Some("registryIgnoreMissingTime"));
 }

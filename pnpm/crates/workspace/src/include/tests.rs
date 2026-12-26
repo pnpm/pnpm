@@ -1254,3 +1254,44 @@ fn package_patch_merge_handles_null_unused_null_root_and_rules_map_edge_cases() 
         Some("node_modules/.pnpm-config/policy/inside.patch"),
     );
 }
+
+#[test]
+fn grouped_age_settings_cannot_override_another_owner() {
+    for (key, value) in [
+        ("minimumReleaseAge", "1d"),
+        ("minimumReleaseAge", "{min: 0}"),
+        ("minimumReleaseAgeExclude", "{exclude: [gone]}"),
+        ("minimumReleaseAgeExcludePrune", "{unused: prune}"),
+        ("minimumReleaseAgeStrict", "{onFail: warn}"),
+        ("minimumReleaseAgeIgnoreMissingTime", "{onFail: {missingTime: warn}}"),
+    ] {
+        let dir = workspace(&[
+            ("pnpm-workspace.yaml", &format!("include:\n  ./policy.yaml: '*'\n{key}: true\n")),
+            ("policy.yaml", &format!("agePolicy: {value}\n")),
+        ]);
+        let error = load(dir.path()).unwrap_err();
+        assert!(matches!(error, IncludeError::DuplicateSetting { .. }), "{error:?}");
+    }
+}
+
+#[test]
+fn null_age_policy_fields_leave_flat_settings_to_their_owner() {
+    for policy in [
+        "null",
+        "{min: null, exclude: null, unused: null, onFail: null}",
+        "{onFail: {noMatureVersion: null, missingTime: null}}",
+    ] {
+        let dir = workspace(&[
+            (
+                "pnpm-workspace.yaml",
+                concat!(
+                    "include:\n  ./policy.yaml: '*'\nminimumReleaseAge: 1440\n",
+                    "minimumReleaseAgeExclude: []\nminimumReleaseAgeExcludePrune: true\n",
+                    "minimumReleaseAgeStrict: true\nminimumReleaseAgeIgnoreMissingTime: false\n",
+                ),
+            ),
+            ("policy.yaml", &format!("agePolicy: {policy}\n")),
+        ]);
+        load(dir.path()).unwrap();
+    }
+}

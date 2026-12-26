@@ -6,6 +6,7 @@ use super::{
     DEFAULT_JSR_REGISTRY,
     DEFAULT_PYPI_INDEX_URL,
     Ecosystem,
+    MetadataRequirements,
     NeedsFullMetadataFor,
     RegistryDeclaration,
     RegistryLookups,
@@ -256,10 +257,8 @@ impl Config {
     /// when the registry advertises it, so it is gated on
     /// `!registrySupportsTimeField`.
     ///
-    /// `minimumReleaseAge` is intentionally absent: the resolver upgrades
-    /// abbreviated metadata to full on demand for the maturity check (see
-    /// `maybe_upgrade_abbreviated_meta_for_release_age`), so it doesn't
-    /// need the full packument requested up front.
+    /// Requiring a timestamp for each release also needs full metadata
+    /// when the abbreviated document omits publication times.
     #[must_use]
     pub fn requires_full_metadata_for_resolution(&self) -> bool {
         self.requires_full_metadata_for_registry(&self.registry)
@@ -275,9 +274,12 @@ impl Config {
     /// [`Self::requires_full_metadata_for_resolution`] does.
     #[must_use]
     pub fn requires_full_metadata_for_registry(&self, registry: &str) -> bool {
-        let server_type =
-            pnpm_lockfile::registry_server_type(&self.registry_options_by_url, registry);
-        self.full_metadata_policy(self.registry_supports_time_field(registry), false, server_type)
+        let policy = self.registry_metadata_policy();
+        policy(
+            &self.registry_options_by_url,
+            registry,
+            MetadataRequirements { optional: false, check_age: true },
+        )
     }
 
     /// Whether a full packument, once fetched, is stored and read in pnpm's
@@ -320,28 +322,48 @@ impl Config {
         )
     }
 
-    /// [`Self::requires_full_metadata_for_registry`] as a closure the resolver
-    /// can hold, capturing the facts it needs rather than the config.
-    #[must_use]
-    pub fn requires_full_metadata_for_registry_fn(&self) -> NeedsFullMetadataFor {
-        let registry_options_by_url = self.registry_options_by_url.clone();
+    fn registry_metadata_policy(
+        &self,
+    ) -> impl Fn(
+        &BTreeMap<String, pnpm_lockfile::RegistryOptions>,
+        &str,
+        MetadataRequirements,
+    ) -> bool
+    + use<> {
+        let active = self.resolved_minimum_release_age().is_some();
+        let ignore = self.minimum_release_age_ignore_missing_time;
         let default_supports_time_field = self.registry_supports_time_field;
         let trust_policy = self.trust_policy;
         let time_based = self.resolution_mode == ResolutionMode::TimeBased;
-        Arc::new(move |registry: &str, optional: bool| {
+        move |options, registry, requirements| {
             let supports_time_field =
-                pnpm_lockfile::registry_supports_time_field(&registry_options_by_url, registry)
+                pnpm_lockfile::registry_supports_time_field(options, registry)
                     .unwrap_or(default_supports_time_field);
-            let server_type =
-                pnpm_lockfile::registry_server_type(&registry_options_by_url, registry);
+            let server_type = pnpm_lockfile::registry_server_type(options, registry);
             full_metadata_policy(
                 trust_policy,
                 time_based,
                 supports_time_field,
-                optional,
+                requirements.optional,
                 server_type,
-            )
-        })
+            ) || (requirements.check_age
+                && active
+                && !supports_time_field
+                && !pnpm_resolving_resolver_base::allow_missing_release_time(
+                    Some(options),
+                    registry,
+                    ignore,
+                ))
+        }
+    }
+
+    /// [`Self::requires_full_metadata_for_registry`] as a closure the resolver
+    /// can hold, capturing the facts it needs rather than the config.
+    #[must_use]
+    pub fn requires_full_metadata_for_registry_fn(&self) -> NeedsFullMetadataFor {
+        let options = self.registry_options_by_url.clone();
+        let policy = self.registry_metadata_policy();
+        Arc::new(move |registry, requirements| policy(&options, registry, requirements))
     }
 
     /// Every prefix a `<prefix>:` specifier may name: the declared ones over

@@ -168,7 +168,7 @@ fn pnpr_registry_options(
         registry.to_string(),
         pnpm_lockfile::RegistryOptions {
             server_type: Some(pnpm_lockfile::RegistryServerType::Pnpr),
-            supports_time_field: None,
+            ..Default::default()
         },
     )])
 }

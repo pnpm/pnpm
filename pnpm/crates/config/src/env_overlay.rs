@@ -441,6 +441,9 @@ impl WorkspaceSettings {
             "MINIMUM_RELEASE_AGE_IGNORE_MISSING_TIME"
         );
         json_field!(settings, reader, minimum_release_age_strict, "MINIMUM_RELEASE_AGE_STRICT");
+        settings.age_policy =
+            reader.value("AGE_POLICY").and_then(|value| parse_json_or_string(&value));
+        settings.flatten_age_policy();
         string_field!(settings, reader, reference_time, "REFERENCE_TIME");
         json_field!(settings, reader, trust_lockfile, "TRUST_LOCKFILE");
         enum_field!(settings, reader, trust_policy, "TRUST_POLICY", TrustPolicy);

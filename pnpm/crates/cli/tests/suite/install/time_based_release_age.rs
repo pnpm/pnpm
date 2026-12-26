@@ -188,3 +188,50 @@ fn time_based_fallback_selects_a_mature_version_before_an_immature_maintenance_r
     child_mock.assert();
     drop(root);
 }
+
+#[test]
+fn grouped_age_policy_enforces_the_minimum_over_flat_settings() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = time_based_install_with_newer_subdep(0, false);
+    append_workspace_yaml_key(&workspace, "agePolicy", "{min: 5200w, onFail: error}");
+
+    let output = pacquet
+        .with_arg("install")
+        .output()
+        .expect("run pnpm install");
+    assert!(!output.status.success());
+    assert_diagnostic_contains(
+        &String::from_utf8_lossy(&output.stderr),
+        "ERR_PNPM_NO_MATURE_MATCHING_VERSION",
+    );
+    drop((root, npmrc_info));
+}
+
+#[test]
+fn grouped_age_policy_warns_and_records_the_younger_release() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = time_based_install_with_newer_subdep(0, true);
+    append_workspace_yaml_key(&workspace, "agePolicy", "\n  min: 5200w\n  onFail: warn");
+    let output = pacquet
+        .with_args(["install", "--reporter=append-only"])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{stderr} {stdout}");
+    assert!(format!("{stdout}{stderr}").contains("agePolicy.exclude"), "{stderr} {stdout}");
+    let yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).unwrap();
+    assert!(yaml.contains("  exclude:"), "{yaml}");
+    assert!(!yaml.contains("minimumReleaseAgeExclude"), "{yaml}");
+    drop((root, npmrc_info));
+}

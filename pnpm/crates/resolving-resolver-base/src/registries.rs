@@ -28,9 +28,14 @@ pub const DEFAULT_JSR_REGISTRY: &str = "https://npm.jsr.io/";
 pub const BUILTIN_REGISTRIES_BY_PREFIX: &[(&str, &str)] =
     &[("gh", "https://npm.pkg.github.com/"), ("npmjs", "https://registry.npmjs.org/")];
 
-/// Whether the resolution has to read full packument metadata from a given
-/// registry (and whether the dependency is optional).
-pub type NeedsFullMetadataFn = dyn Fn(&str, bool) -> bool + Send + Sync;
+#[derive(Clone, Copy)]
+pub struct MetadataRequirements {
+    pub optional: bool,
+    pub check_age: bool,
+}
+
+/// Whether the registry needs to serve the full packument for this pick.
+pub type NeedsFullMetadataFn = dyn Fn(&str, MetadataRequirements) -> bool + Send + Sync;
 
 /// Shared handle to a [`NeedsFullMetadataFn`].
 pub type NeedsFullMetadataFor = Arc<NeedsFullMetadataFn>;
@@ -80,9 +85,8 @@ impl fmt::Display for Ecosystem {
 pub struct RegistryDeclaration {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_type: Option<RegistryServerType>,
-    /// See [`pnpm_lockfile::RegistryOptions::supports_time_field`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub supports_time_field: Option<bool>,
+    #[serde(flatten)]
+    pub publication_time: RegistryPublicationTime,
     /// The most requests pnpm keeps in flight to this registry's origin, within
     /// the overall `networkConcurrency`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -107,6 +111,16 @@ pub struct RegistryDeclaration {
 }
 
 impl Eq for RegistryDeclaration {}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RegistryPublicationTime {
+    /// See [`pnpm_lockfile::RegistryOptions::supports_time_field`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supports_time_field: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing_time: Option<pnpm_lockfile::AgePolicyAction>,
+}
 
 /// The bare-specifier prefixes that address a registry.
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
@@ -139,4 +153,18 @@ impl RegistryDeclaration {
     pub fn ecosystem(&self) -> Ecosystem {
         self.ecosystem.unwrap_or_default()
     }
+}
+
+/// The selected registry can override the default for undated versions.
+#[must_use]
+pub fn allow_missing_release_time(
+    options: Option<&BTreeMap<String, pnpm_lockfile::RegistryOptions>>,
+    registry: &str,
+    default: bool,
+) -> bool {
+    options
+        .and_then(|by_url| by_url.get(pnpm_network::normalize_registry_url(registry).as_ref()))
+        .and_then(|options| options.missing_time)
+        .map(|action| action == pnpm_lockfile::AgePolicyAction::Warn)
+        .unwrap_or(default)
 }

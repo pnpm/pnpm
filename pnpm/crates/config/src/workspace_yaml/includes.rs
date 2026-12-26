@@ -166,6 +166,7 @@ impl WorkspaceSettings {
     }
 
     fn finish_config_dependency_entry(&mut self) {
+        self.flatten_age_policy();
         self.flatten_package_maps();
         self.restrict_config_dependency_skills();
     }

@@ -79,15 +79,15 @@ impl DeclaredIndexes {
     }
 }
 
-/// The field this declaration sets that only an npm registry has: the two
-/// that route npm packages, and the two that describe an npm server.
+/// The first npm-only field in a registry declaration.
 fn npm_only_field(declaration: &RegistryDeclaration) -> Option<&'static str> {
     [
         ("scopes", declaration.scopes.is_some()),
         ("prefix", declaration.prefixes.prefix.is_some()),
         ("aliases", !declaration.prefixes.aliases.is_empty()),
         ("serverType", declaration.server_type.is_some()),
-        ("supportsTimeField", declaration.supports_time_field.is_some()),
+        ("missingTime", declaration.publication_time.missing_time.is_some()),
+        ("supportsTimeField", declaration.publication_time.supports_time_field.is_some()),
     ]
     .into_iter()
     .find_map(|(field, is_set)| is_set.then_some(field))

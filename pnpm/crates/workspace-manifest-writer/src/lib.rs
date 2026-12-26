@@ -271,6 +271,7 @@ impl PrunedPermissions {
 /// The policy changes committed to the workspace manifest and its includes.
 #[derive(Default)]
 pub struct PrunedExclusions {
+    pub added_to_age_policy: bool,
     pub allow_builds: Option<PrunedAllowBuilds>,
     pub minimum_release_age: Option<PrunedList>,
     pub permissions: Option<PrunedPermissions>,
@@ -335,6 +336,7 @@ fn edit_manifest_file(
         changed |= prune_version_policies(&mut manifest, opts, resolved, pruned);
     }
     if !opts.added_minimum_release_age_excludes.is_empty() {
+        pruned.added_to_age_policy = manifest.exceptions.nested_age;
         changed |= add_minimum_release_age_excludes(&mut manifest, opts, path)?;
     }
     Ok(changed.then_some(manifest))
@@ -378,10 +380,7 @@ fn unsupported_edit_target(
             return Some(key);
         }
     }
-    if opts.added_minimum_release_age_excludes.is_empty() {
-        return None;
-    }
-    unsupported_inline_key(manifest.document.text(), &[&["minimumReleaseAgeExclude"]])
+    version_policies::unsupported_age_prune(manifest, opts)
 }
 
 fn add_updated_catalogs(
@@ -492,13 +491,7 @@ fn add_minimum_release_age_excludes(
             .chain(opts.added_minimum_release_age_excludes),
     )
     .map_err(UpdateWorkspaceManifestError::VersionPolicy)?;
-    if let Some(bad) = merged.iter().find(|exclude| has_control_char(exclude)) {
-        return Err(UpdateWorkspaceManifestError::InvalidControlCharacter {
-            path: path.to_path_buf(),
-            value: bad.clone(),
-        });
-    }
-    Ok(edit::set_minimum_release_age_excludes(manifest, &merged))
+    version_policies::replace_age_excludes(manifest, &merged, path)
 }
 
 /// The first catalog name, dependency name, or specifier in `catalogs` that

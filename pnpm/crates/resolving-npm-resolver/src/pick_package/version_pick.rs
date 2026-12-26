@@ -129,7 +129,11 @@ pub(super) fn pick_matching_version_final(
 ) -> Result<Option<Arc<PackageVersion>>, PickPackageFromMetaError> {
     match pick_matching_version_fast(picker_opts, spec, meta) {
         Ok(picked) => Ok(picked),
-        Err(PickPackageFromMetaError::MissingTime { pkg_name }) if meta.time.is_some() => {
+        Err(PickPackageFromMetaError::MissingTime { pkg_name })
+            if meta.time.is_some()
+                || (!picker_opts.missing_time.ignore
+                    && picker_opts.policy.published_by_exclude.is_some()) =>
+        {
             pick_admitting_undated_versions(picker_opts, spec, meta, pkg_name)
         }
         Err(PickPackageFromMetaError::MissingTime { pkg_name })

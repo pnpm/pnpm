@@ -214,14 +214,19 @@ fn dedupe_writes_lockfile() {
 /// The registry requests of `dedupe_args` run on the metadata cache that
 /// locking a pinned dependency left behind.
 fn warm_cache_dedupe_requests(
-    workspace_yaml: &str,
+    lockfile_format: Option<&str>,
     dedupe_args: &[&str],
 ) -> Vec<pnpm_testing_utils_registry::registry::RecordedRequest> {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_recording_mocked_registry_without_fields(&[]);
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    fs::write(workspace.join("pnpm-workspace.yaml"), workspace_yaml)
-        .expect("write pnpm-workspace.yaml");
+    if let Some(format) = lockfile_format {
+        crate::_utils::append_workspace_yaml_key(
+            &workspace,
+            "lockfile",
+            format!("{{format: {format}}}"),
+        );
+    }
     fs::write(
         workspace.join("package.json"),
         serde_json::json!({
@@ -250,16 +255,16 @@ fn warm_cache_dedupe_requests(
 
 #[test]
 fn dedupe_check_reads_cached_registry_metadata_for_locked_versions() {
-    assert_eq!(warm_cache_dedupe_requests("", &["dedupe", "--check"]), []);
+    assert_eq!(warm_cache_dedupe_requests(None, &["dedupe", "--check"]), []);
 }
 
 #[test]
 fn dedupe_reads_cached_registry_metadata_for_locked_versions() {
-    for workspace_yaml in ["", "lockfile:\n  format: v13\n"] {
+    for lockfile_format in [None, Some("v13")] {
         assert_eq!(
-            warm_cache_dedupe_requests(workspace_yaml, &["dedupe", "--lockfile-only"]),
+            warm_cache_dedupe_requests(lockfile_format, &["dedupe", "--lockfile-only"]),
             [],
-            "{workspace_yaml:?}",
+            "{lockfile_format:?}",
         );
     }
 }

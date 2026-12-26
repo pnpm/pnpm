@@ -53,7 +53,7 @@ struct Install {
 impl Install {
     fn new(registry: &str, declared: bool) -> Self {
         let server_type = declared.then_some(RegistryServerType::Pnpr);
-        let options = RegistryOptions { server_type, supports_time_field: None };
+        let options = RegistryOptions { server_type, ..Default::default() };
         Install {
             http_client: ThrottledClient::default(),
             auth_headers: AuthHeaders::default(),

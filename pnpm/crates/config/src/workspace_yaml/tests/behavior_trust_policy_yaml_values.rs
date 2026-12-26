@@ -350,7 +350,7 @@ fn rebuilds_the_declarations_from_the_lookups() {
         "https://npm.corp.example/".to_owned(),
         RegistryOptions {
             server_type: Some(RegistryServerType::Artifactory),
-            supports_time_field: None,
+            ..Default::default()
         },
     )]);
 
@@ -364,7 +364,6 @@ fn rebuilds_the_declarations_from_the_lookups() {
                 ..RegistryPrefixes::default()
             },
             server_type: Some(RegistryServerType::Artifactory),
-            supports_time_field: None,
             ..RegistryDeclaration::default()
         }),
     );
@@ -531,12 +530,12 @@ registries:
     assert!(config.requires_full_metadata_for_registry("https://registry.npmjs.org/"));
 
     let policy_fn = config.requires_full_metadata_for_registry_fn();
-    assert!(!policy_fn("https://pnpr.example.com/", false));
-    assert!(!policy_fn("https://pnpr.example.com", false));
-    assert!(!policy_fn("https://pnpr.example.com/", true));
-    assert!(!policy_fn("https://pnpr.example.com", true));
-    assert!(policy_fn("https://registry.npmjs.org/", false));
-    assert!(policy_fn("https://registry.npmjs.org/", true));
+    for optional in [false, true] {
+        let requirements = crate::MetadataRequirements { optional, check_age: true };
+        assert!(!policy_fn("https://pnpr.example.com/", requirements));
+        assert!(!policy_fn("https://pnpr.example.com", requirements));
+        assert!(policy_fn("https://registry.npmjs.org/", requirements));
+    }
 }
 
 /// Nothing is filtered when no registry can need full metadata.
@@ -786,4 +785,25 @@ fn from_resolved_round_trips_through_apply_to() {
     assert_eq!(applied.save_exact, original.save_exact);
     assert_eq!(applied.fetch_retries, original.fetch_retries);
     assert_eq!(applied.user_agent, original.user_agent);
+}
+
+#[test]
+fn required_publish_times_only_request_full_metadata_where_needed() {
+    let settings: WorkspaceSettings = serde_saphyr::from_str(
+        "agePolicy: {min: 1d, onFail: error}\nregistries:\n  https://dated.example/: {supportsTimeField: true}\n  https://mirror.example/: {missingTime: warn}\n",
+    ).unwrap();
+    let mut config = Config::new();
+    settings.apply_to(&mut config, Path::new("/irrelevant"));
+    let needs_full = config.requires_full_metadata_for_registry_fn();
+    for (url, full) in [
+        ("https://dated.example/", false),
+        ("https://mirror.example/", false),
+        ("https://registry.npmjs.org/", true),
+    ] {
+        assert_eq!(config.requires_full_metadata_for_registry(url), full, "{url}");
+        let checked = crate::MetadataRequirements { optional: false, check_age: true };
+        let excluded = crate::MetadataRequirements { check_age: false, ..checked };
+        assert_eq!(needs_full(url, checked), full, "{url}");
+        assert!(!needs_full(url, excluded));
+    }
 }

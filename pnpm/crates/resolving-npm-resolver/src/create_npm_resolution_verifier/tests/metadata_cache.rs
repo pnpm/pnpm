@@ -168,6 +168,7 @@ async fn planned_fetch_head_shortcut_skips_the_metadata_body() {
         .create_async()
         .await;
     let mut opts = default_opts(&registry);
+    opts.metadata.ignore_missing_time_field = true;
     opts.release_age.minimum_minutes = Some(60 * 24);
     opts.now = Some(now_at("2025-12-01T00:00:00Z"));
     let planned = pnpm_resolving_resolver_base::PlannedCanonicalFetches::default();
@@ -202,6 +203,7 @@ async fn planned_fetch_head_shortcut_declines_the_latest_representable_date() {
         .create_async()
         .await;
     let mut opts = default_opts(&registry);
+    opts.metadata.ignore_missing_time_field = true;
     opts.release_age.minimum_minutes = Some(60 * 24);
     opts.now = Some(now_at("2025-12-01T00:00:00Z"));
     let planned = pnpm_resolving_resolver_base::PlannedCanonicalFetches::default();

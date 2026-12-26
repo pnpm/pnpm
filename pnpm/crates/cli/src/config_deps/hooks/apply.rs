@@ -135,7 +135,11 @@ pub(super) fn apply_hook_delta(
     current: &Value,
     base_dir: &Path,
 ) -> Result<()> {
-    let delta = filter_hook_delta(config, config_delta(input, current));
+    let mut delta = config_delta(input, current);
+    WorkspaceSettings::expand_age_policy_delta(&mut delta)
+        .into_diagnostic()
+        .wrap_err("invalid agePolicy from updateConfig")?;
+    let delta = filter_hook_delta(config, delta);
     let lockfile_dir_paths_before_hook =
         lockfile_dir_paths_before_hook(config, input, current, &delta, base_dir);
     // `config_delta` only walks keys present in the hook output, so a
@@ -415,22 +419,18 @@ fn apply_project_selector_changes(
     let prev_filter = config.filter.clone();
     let prev_filter_prod = config.filter_prod.clone();
     let prefix = if config.dir.as_os_str().is_empty() { base_dir } else { &config.dir };
+    let rebase = |selector: String| {
+        pnpm_workspace_projects_filter::rebase_project_selector(&selector, base_dir, prefix)
+    };
     if let Some(filter) = filter {
-        config.filter = filter
-            .into_iter()
-            .map(|selector| {
-                pnpm_workspace_projects_filter::rebase_project_selector(&selector, base_dir, prefix)
-            })
-            .collect();
+        config.filter = filter.into_iter().map(rebase).collect();
     } else if !config.cli_settings.contains("filter") {
         config.filter.clear();
     }
     if let Some(filter_prod) = filter_prod {
         config.filter_prod = filter_prod
             .into_iter()
-            .map(|selector| {
-                pnpm_workspace_projects_filter::rebase_project_selector(&selector, base_dir, prefix)
-            })
+            .map(rebase)
             .collect();
     }
     if config.filter != prev_filter || config.filter_prod != prev_filter_prod {

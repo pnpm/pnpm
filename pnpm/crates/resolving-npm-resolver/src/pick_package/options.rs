@@ -25,7 +25,7 @@ pub struct PickPackageContext<'a, Cache: PackageMetaCache> {
     /// it needs `time` and trust evidence for every entry.
     pub full_metadata: bool,
     /// Asked instead of `opts.request.optional || ctx.full_metadata` when the
-    /// caller can answer per `(registry, optional)`, a registry that declares
+    /// caller can answer per registry, optional dependency and age policy, a registry that declares
     /// `supportsTimeField` or `serverType: pnpr` needs no full metadata when
     /// the others do. The mirror path and cache key below are already keyed by
     /// registry, so two registries may disagree within one install.
@@ -42,6 +42,16 @@ pub struct PickPackageContext<'a, Cache: PackageMetaCache> {
     /// pick over a newer one the fetcher could only reject.
     pub store_view: Option<&'a crate::OfflineStoreView>,
     pub metadata: MetadataRequestContext<'a, Cache>,
+}
+
+impl<Cache: PackageMetaCache> PickPackageContext<'_, Cache> {
+    pub(super) fn allows_missing_time(&self, registry: &str) -> bool {
+        pnpm_resolving_resolver_base::allow_missing_release_time(
+            self.pnpr_format.map(|format| format.registry_options),
+            registry,
+            self.cache_policy.ignore_missing_time_field,
+        )
+    }
 }
 
 /// What a pick needs to read pnpr's own package document.
@@ -139,6 +149,16 @@ pub struct PackagePickPolicy<'a> {
     pub latest_fallback: crate::LatestFallback,
     /// Trust-policy validation requires current registry metadata.
     pub trust_policy: Option<TrustPolicy>,
+}
+
+impl PickPackageOptions<'_> {
+    pub(super) fn checks_release_age(
+        &self,
+        spec: &crate::pick_package_from_meta::RegistryPackageSpec,
+    ) -> bool {
+        self.policy.release_age_applies_to(&spec.name)
+            && (self.include_latest_tag || !spec.is_excluded_pin(self.policy.published_by_exclude))
+    }
 }
 
 impl PackagePickPolicy<'_> {

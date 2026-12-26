@@ -468,6 +468,7 @@ fn current_policy_settings(config: &Config) -> WorkspaceStateSettings {
             .filter(|_| config.reference_time_applies())
             .map(|time| time.to_string()),
         project_scoped_optional_peers: config.project_scoped_optional_peers.then_some(true),
+        registry_ignore_missing_time: release_policy::registry_time_settings(config),
         registry_prefixes: recorded_registry_prefixes(config),
         default_registry: recorded_default_registry(config),
         registry_routes: Some(recorded_registry_routes(config)),

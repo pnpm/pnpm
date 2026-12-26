@@ -27,6 +27,7 @@ impl NpmResolutionVerifier {
             "integrityRequired",
             "variationResolutionsVerified",
             "partialPublishTimes",
+            "versionTimeRequiredWhenStrict",
         ]
         .into_iter()
         .all(|flag| {

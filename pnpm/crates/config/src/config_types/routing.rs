@@ -92,6 +92,7 @@ pub(super) const PNPM_CONFIG_FILE_KEYS: &[&str] = &[
 /// `config.yaml` that have no scalar CLI config type
 /// (`structuredConfigFileKeys` in `configFileKey.ts`, plus v12-only sections).
 pub(super) const STRUCTURED_CONFIG_FILE_KEYS: &[&str] = &[
+    "age-policy",
     "concurrency-groups",
     "global-packages-config",
     "macos-backup",

@@ -79,6 +79,7 @@ async fn pick_with_cutoff(
     name: &str,
     body: &str,
     ignore_missing_time_field: bool,
+    missing_time: Option<pnpm_lockfile::AgePolicyAction>,
 ) -> Result<Option<String>, PickPackageError> {
     let mut server = mockito::Server::new_async().await;
     let _registry_mock = server
@@ -94,8 +95,15 @@ async fn pick_with_cutoff(
     let auth_headers = AuthHeaders::default();
     let meta_cache = InMemoryPackageMetaCache::default();
     let fetch_locker = shared_packument_fetch_locker();
+    let registry_options = std::collections::BTreeMap::from([(
+        registry.clone(),
+        pnpm_lockfile::RegistryOptions { missing_time, ..Default::default() },
+    )]);
     let ctx = PickPackageContext {
-        pnpr_format: None,
+        pnpr_format: Some(crate::PnprFormatPolicy {
+            registry_options: &registry_options,
+            minimum_release_age: None,
+        }),
         full_metadata: false,
         needs_full_metadata_for: None,
         filter_metadata: false,
@@ -137,7 +145,7 @@ async fn dated_versions_keep_the_age_check_when_an_old_version_is_undated() {
             ],
         );
 
-        let picked = pick_with_cutoff(&name, &body, ignore_missing_time_field)
+        let picked = pick_with_cutoff(&name, &body, ignore_missing_time_field, None)
             .await
             .expect("ok");
 
@@ -156,7 +164,7 @@ async fn picking_an_undated_version_warns_under_the_opt_in() {
     let body =
         packument(name, "1.1.0", &[("1.0.0", Some("2024-06-01T00:00:00.000Z")), ("1.1.0", None)]);
 
-    let picked = pick_with_cutoff(name, &body, true).await.expect("ok");
+    let picked = pick_with_cutoff(name, &body, true, None).await.expect("ok");
 
     assert_eq!(picked.as_deref(), Some("1.1.0"));
     assert_eq!(
@@ -173,10 +181,25 @@ async fn picking_an_undated_version_fails_without_the_opt_in() {
     let body =
         packument(name, "1.1.0", &[("1.0.0", Some("2024-06-01T00:00:00.000Z")), ("1.1.0", None)]);
 
-    let err = pick_with_cutoff(name, &body, false).await.expect_err("missing time");
+    let err = pick_with_cutoff(name, &body, false, None).await.expect_err("missing time");
 
     assert!(
         matches!(err, PickPackageError::Pick(PickPackageFromMetaError::MissingTime { .. }),),
         "got {err:?}",
     );
+}
+
+#[tokio::test]
+async fn registry_missing_time_overrides_the_global_action_in_both_directions() {
+    use pnpm_lockfile::AgePolicyAction;
+    let name = "undated-with-override";
+    let body = packument(name, "1.0.0", &[("1.0.0", None)]);
+    let picked = pick_with_cutoff(name, &body, false, Some(AgePolicyAction::Warn))
+        .await
+        .unwrap();
+    assert_eq!(picked.as_deref(), Some("1.0.0"));
+    let error = pick_with_cutoff(name, &body, true, Some(AgePolicyAction::Error))
+        .await
+        .unwrap_err();
+    assert!(matches!(error, PickPackageError::Pick(PickPackageFromMetaError::MissingTime { .. })));
 }

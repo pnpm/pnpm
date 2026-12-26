@@ -301,6 +301,10 @@ fn render_block_sequence_entry(entry_indent: usize, key: &str, items: &[String])
     let mut rendered = String::new();
     rendered.push_str(&" ".repeat(entry_indent));
     rendered.push_str(&render::render_value(key));
+    if items.is_empty() {
+        rendered.push_str(": []\n");
+        return rendered;
+    }
     rendered.push_str(":\n");
     for item in items {
         rendered.push_str(&" ".repeat(item_indent));

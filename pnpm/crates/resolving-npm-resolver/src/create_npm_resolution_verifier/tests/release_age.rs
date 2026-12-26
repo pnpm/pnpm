@@ -402,6 +402,7 @@ async fn min_age_pass_via_abbreviated_modified_shortcut() {
         .create_async()
         .await;
     let mut opts = default_opts(&registry);
+    opts.metadata.ignore_missing_time_field = true;
     opts.release_age.minimum_minutes = Some(60 * 24); // 1 day
     opts.now = Some(now_at("2025-12-01T00:00:00Z"));
     let verifier = create_npm_resolution_verifier(opts);

@@ -2,6 +2,7 @@ use super::{
     UpdateWorkspaceManifestError,
     edit,
     has_control_char,
+    model::Manifest,
     routing::read_owning_manifest,
     unsupported_inline_key,
     write_or_remove_manifest,
@@ -333,37 +334,50 @@ pub fn set_audit_ignore_ghsas(
     write_or_remove_manifest(&target, manifest)
 }
 
-/// Set `dir`'s `pnpm-workspace.yaml` top-level `minimumReleaseAgeExclude:` to
-/// `excludes` (the complete desired list), creating the file/block if absent
-/// and removing the block when `excludes` is empty. The caller merges with any
-/// existing entries (via `pnpm_config::version_policy::merge_package_version_specs`)
-/// before calling. Used by `pnpm audit --fix` to let patched versions through
-/// the `minimumReleaseAge` maturity cutoff.
+/// Replace the complete list of release age exclusions in its owning file.
 pub fn set_minimum_release_age_excludes(
     dir: &Path,
     excludes: &[String],
 ) -> Result<(), UpdateWorkspaceManifestError> {
     let (target, mut manifest) = read_owning_manifest(dir, "minimumReleaseAgeExclude")?;
-    let path = target.path.clone();
+    if !replace_age_excludes(&mut manifest, excludes, &target.path)? {
+        return Ok(());
+    }
+    write_or_remove_manifest(&target, manifest)
+}
 
+pub(super) fn replace_age_excludes(
+    manifest: &mut Manifest,
+    excludes: &[String],
+    path: &Path,
+) -> Result<bool, UpdateWorkspaceManifestError> {
     if let Some(bad) = excludes.iter().find(|exclude| has_control_char(exclude)) {
         return Err(UpdateWorkspaceManifestError::InvalidControlCharacter {
-            path,
+            path: path.to_path_buf(),
             value: bad.clone(),
         });
     }
-
-    if let Some(key) =
-        unsupported_inline_key(manifest.document.text(), &[&["minimumReleaseAgeExclude"]])
+    if (manifest.exceptions.nested_age || !excludes.is_empty())
+        && manifest.exceptions.release_age.as_deref().unwrap_or_default() == excludes
     {
-        return Err(UpdateWorkspaceManifestError::UnsupportedInlineBlock { path, key });
+        return Ok(false);
     }
-
-    if !edit::set_minimum_release_age_excludes(&mut manifest, excludes) {
-        return Ok(());
+    if let Some(key) = unsupported_age_key(manifest) {
+        return Err(UpdateWorkspaceManifestError::UnsupportedInlineBlock {
+            path: path.to_path_buf(),
+            key,
+        });
     }
+    Ok(edit::set_minimum_release_age_excludes(manifest, excludes))
+}
 
-    write_or_remove_manifest(&target, manifest)
+fn unsupported_age_key(manifest: &Manifest) -> Option<String> {
+    let paths: &[&[&str]] = if manifest.exceptions.nested_age {
+        &[&["agePolicy"], &["agePolicy", "exclude"]]
+    } else {
+        &[&["minimumReleaseAgeExclude"]]
+    };
+    unsupported_inline_key(manifest.document.text(), paths)
 }
 
 /// Delete `selectors` from `dir`'s `pnpm-workspace.yaml` `overrides:` block,
@@ -382,4 +396,21 @@ pub fn remove_overrides(
     }
 
     write_or_remove_manifest(&target, manifest)
+}
+
+pub(super) fn unsupported_age_prune(
+    manifest: &Manifest,
+    opts: &super::UpdateWorkspaceManifestOptions<'_>,
+) -> Option<String> {
+    if !opts.prune_minimum_release_age_excludes {
+        return None;
+    }
+    let resolved = opts.resolved_package_versions?;
+    let current = manifest.exceptions.release_age.as_deref()?;
+    let key = unsupported_age_key(manifest)?;
+    let pruned =
+        pnpm_config::version_policy::drop_unresolved_package_version_specs(current, resolved);
+    // A flat list can be removed as a whole without rewriting any of its items.
+    let remove_block = pruned.is_empty() && !manifest.exceptions.nested_age;
+    (pruned != current && !remove_block).then_some(key)
 }
