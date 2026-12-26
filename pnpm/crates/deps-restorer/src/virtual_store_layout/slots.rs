@@ -57,17 +57,14 @@ impl VirtualStoreLayout {
         true
     }
 
-    /// Whether the resolved slot stays inside the authorized local or global
-    /// virtual store after following directory symlinks.
+    /// The slot directory with its symlinks resolved, or `None` when the slot
+    /// is missing or resolves outside the local or global virtual store that
+    /// holds it.
     #[must_use]
-    pub fn is_slot_canonically_contained(&self, key: &PackageKey) -> bool {
-        let Ok(store_dir) = std::fs::canonicalize(self.slot_store_dir(key)) else {
-            return false;
-        };
-        let Ok(slot_dir) = std::fs::canonicalize(self.slot_dir(key)) else {
-            return false;
-        };
-        pnpm_fs::is_subdir(&store_dir, &slot_dir)
+    pub fn canonical_slot_dir(&self, key: &PackageKey) -> Option<PathBuf> {
+        let store_dir = std::fs::canonicalize(self.slot_store_dir(key)).ok()?;
+        let slot_dir = std::fs::canonicalize(self.slot_dir(key)).ok()?;
+        pnpm_fs::is_subdir(&store_dir, &slot_dir).then_some(slot_dir)
     }
 
     /// Whether the snapshot's slot is in the global virtual store, so

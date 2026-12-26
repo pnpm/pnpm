@@ -87,14 +87,17 @@ impl ManifestReads {
         if self.described.contains(&component.purl) {
             return;
         }
-        let slot_dir = layout.slot_dir(key);
-        if !self.read_dirs.insert(slot_dir.join("node_modules").join(&component.name)) {
+        let requested_dir = layout
+            .slot_dir(key)
+            .join("node_modules")
+            .join(&component.name);
+        if !self.read_dirs.insert(requested_dir) {
             return;
         }
-        if !layout.is_slot_canonically_contained(key) {
-            return;
-        }
-        let Some(pkg_dir) = confined_package_dir(&slot_dir, &component.name) else {
+        let Some(pkg_dir) = layout
+            .canonical_slot_dir(key)
+            .and_then(|slot_dir| confined_package_dir(&slot_dir, &component.name))
+        else {
             return;
         };
         let manifest = safe_read_package_json_from_dir(&pkg_dir);
@@ -154,8 +157,10 @@ fn read_license_texts(pkg_dir: &Path, remaining_bytes: &mut usize) -> Vec<Licens
 
 /// Extensions of the code and data files a package may name after licenses,
 /// such as `license-checker.js` or `licenses.json`.
-const NON_LICENSE_EXTENSIONS: &[&str] =
-    &["cjs", "cts", "js", "json", "jsx", "map", "mjs", "mts", "ts", "tsx"];
+const NON_LICENSE_EXTENSIONS: &[&str] = &[
+    "c", "cjs", "cpp", "cs", "cts", "go", "h", "java", "js", "json", "jsx", "map", "mjs", "mts",
+    "php", "ps1", "py", "rb", "rs", "sh", "ts", "tsx",
+];
 
 fn is_license_file_name(name: &std::ffi::OsStr) -> bool {
     let Some(name) = name.to_str() else {
@@ -171,13 +176,15 @@ fn is_license_file_name(name: &std::ffi::OsStr) -> bool {
     has_license_prefix && !is_code_or_data
 }
 
+/// The resolved directory of `package_name` in the slot, or `None` when it is
+/// missing or resolves outside the slot's own `node_modules`. `slot_dir` must be
+/// canonical.
 fn confined_package_dir(slot_dir: &Path, package_name: &str) -> Option<PathBuf> {
     let node_modules = slot_dir.join("node_modules");
     let package_dir = pnpm_fs::join_slash_separated_path(node_modules.clone(), package_name);
     if !pnpm_fs::is_subdir(&node_modules, &package_dir) {
         return None;
     }
-    let node_modules = std::fs::canonicalize(node_modules).ok()?;
     let package_dir = std::fs::canonicalize(package_dir).ok()?;
     pnpm_fs::is_subdir(&node_modules, &package_dir).then_some(package_dir)
 }
