@@ -347,14 +347,16 @@ async fn published_by_exclude_skips_upgrade_for_abbreviated_meta_without_time() 
 async fn offline_age_checks_use_the_other_mirror_when_the_selected_one_lacks_the_pin() {
     let registry = "https://registry.example/";
     let pin = create_package_version_policy(["acme@1.1.0"]).unwrap();
-    for (abbreviated, full, excluded, latest) in [
-        (Some(PACKAGE_BODY), None, false, false),
-        (None, Some(PACKAGE_BODY), false, false),
-        (Some(PACKAGE_BODY), Some(PARTIAL_TIME_PACKAGE_BODY), false, false),
-        (Some(PACKAGE_BODY), None, true, false),
-        (None, Some(PACKAGE_BODY), true, false),
-        (Some(ABBREVIATED_BODY), Some(PACKAGE_BODY), true, false),
-        (Some(ABBREVIATED_BODY), Some(PACKAGE_BODY), true, true),
+    for (abbreviated, full, excluded, latest, stale) in [
+        (Some(PACKAGE_BODY), None, false, false, false),
+        (None, Some(PACKAGE_BODY), false, false, false),
+        (Some(PACKAGE_BODY), Some(PARTIAL_TIME_PACKAGE_BODY), false, false, false),
+        (Some(PACKAGE_BODY), None, true, false, false),
+        (None, Some(PACKAGE_BODY), true, false, false),
+        (Some(ABBREVIATED_BODY), Some(PACKAGE_BODY), true, false, false),
+        (Some(ABBREVIATED_BODY), Some(PACKAGE_BODY), true, true, false),
+        (Some(PACKAGE_BODY), None, true, false, true),
+        (Some(PACKAGE_BODY), None, false, false, true),
     ] {
         let cache_dir = TempDir::new().unwrap();
         if let Some(body) = abbreviated {
@@ -375,6 +377,13 @@ async fn offline_age_checks_use_the_other_mirror_when_the_selected_one_lacks_the
             )
             .unwrap();
         }
+        let meta_cache = InMemoryPackageMetaCache::default();
+        if stale {
+            meta_cache.set(
+                format!("{registry}\x00acme"),
+                Arc::new(serde_json::from_str(STALE_PACKAGE_BODY).unwrap()),
+            );
+        }
         let offline = PickPackageContext {
             pnpr_format: None,
             full_metadata: false,
@@ -385,7 +394,7 @@ async fn offline_age_checks_use_the_other_mirror_when_the_selected_one_lacks_the
                 ignore_missing_time_field: false,
             },
             metadata: crate::MetadataRequestContext {
-                meta_cache: &InMemoryPackageMetaCache::default(),
+                meta_cache: &meta_cache,
                 fetch_locker: &shared_packument_fetch_locker(),
                 cache_dir: Some(cache_dir.path()),
                 http: crate::MetadataHttpClient {

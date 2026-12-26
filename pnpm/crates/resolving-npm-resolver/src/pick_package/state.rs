@@ -235,18 +235,6 @@ impl<'a> PickState<'a> {
         })
     }
 
-    pub(super) async fn offline_age_metadata(
-        &self,
-        ctx: &PickPackageContext<'_, impl PackageMetaCache>,
-    ) -> Option<Arc<Package>> {
-        if self.cache_use.memory
-            && let Some(entry) = ctx.metadata.meta_cache.get(&self.cache_key)
-        {
-            return Some(entry.meta);
-        }
-        crate::mirror::load_meta_async(self.pkg_mirror.as_deref()).await.map(Arc::new)
-    }
-
     pub(super) async fn cached_pick<Cache: PackageMetaCache>(
         &self,
         ctx: &PickPackageContext<'_, Cache>,
@@ -260,10 +248,13 @@ impl<'a> PickState<'a> {
         let Some(cached) = ctx.metadata.meta_cache.get(&self.cache_key) else {
             return Ok(None);
         };
+        let source = cached.source;
         let result = handle_cache_hit(ctx, self, spec, opts, cached, mirror_probe).await;
         if !ctx.cache_policy.network.forbids_registry() || matches!(result, Ok(None)) {
             return result;
         }
+        let result =
+            self.retry_offline_disk(ctx, spec, opts, result, Some(source), mirror_probe).await;
         self.with_offline_age_fallback(ctx, spec, opts, result).await
     }
 

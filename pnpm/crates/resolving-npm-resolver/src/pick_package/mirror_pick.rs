@@ -98,7 +98,7 @@ impl PickState<'_> {
         mirror_probe.headers()
     }
 
-    fn mirror_mtime(&self, mirror_probe: &MirrorProbe) -> Option<Timestamp> {
+    pub(super) fn mirror_mtime(&self, mirror_probe: &MirrorProbe) -> Option<Timestamp> {
         match mirror_probe {
             MirrorProbe::Missing => None,
             MirrorProbe::Present { mtime: Some(mtime), .. } => Some(*mtime),
@@ -387,43 +387,12 @@ impl PickState<'_> {
             meta = self.mirror_meta(disk_meta, mirror_probe).await;
         }
         let primary = match meta {
-            Some(meta) => self.offline_pick(ctx, spec, opts, meta).await.map(Some),
+            Some(meta) => self.offline_pick(ctx, spec, opts, meta, mirror_probe).await.map(Some),
             None => Ok(None),
         };
         match self.with_offline_age_fallback(ctx, spec, opts, primary).await? {
             Some(result) => Ok(result),
             None => Err(self.no_offline_meta_error(ctx, spec, opts).await),
-        }
-    }
-
-    pub(super) async fn with_offline_age_fallback(
-        &self,
-        ctx: &PickPackageContext<'_, impl PackageMetaCache>,
-        spec: &RegistryPackageSpec,
-        opts: &PickPackageOptions<'_>,
-        primary: Result<Option<PickPackageResult>, PickPackageError>,
-    ) -> Result<Option<PickPackageResult>, PickPackageError> {
-        match &primary {
-            Ok(Some(result)) if result.picked_package.is_some() => return primary,
-            Ok(_)
-            | Err(
-                PickPackageError::NoOfflineMeta { .. }
-                | PickPackageError::Pick(crate::PickPackageFromMetaError::MissingTime { .. }),
-            ) => {}
-            Err(_) => return primary,
-        }
-        let Some(other) = self.alternate_age_mirror(ctx, spec, opts) else {
-            return primary;
-        };
-        let Some(meta) = other.offline_age_metadata(ctx).await else {
-            return primary;
-        };
-        match other.offline_pick(ctx, spec, opts, meta).await {
-            Ok(result) if result.picked_package.is_none() && !matches!(primary, Ok(None)) => {
-                primary
-            }
-            Err(PickPackageError::NoOfflineMeta { .. }) => primary,
-            result => result.map(Some),
         }
     }
 
@@ -449,12 +418,13 @@ impl PickState<'_> {
     }
 
     /// The offline disk read with its store-aware adjustment.
-    async fn offline_pick<Cache: PackageMetaCache>(
+    pub(super) async fn offline_pick<Cache: PackageMetaCache>(
         &self,
         ctx: &PickPackageContext<'_, Cache>,
         spec: &RegistryPackageSpec,
         opts: &PickPackageOptions<'_>,
         meta: Arc<Package>,
+        probe: &MirrorProbe,
     ) -> Result<PickPackageResult, PickPackageError> {
         let unfiltered_meta = Arc::clone(&meta);
         let (meta, picked) = pick_from_meta(&self.picker_opts, spec, meta, opts.blocked_versions)?;
@@ -480,7 +450,11 @@ impl PickState<'_> {
         // `maybe_upgrade_abbreviated_meta_for_release_age` short-circuits
         // when offline, so a later cache hit returns this same meta
         // without any network access.
-        self.promote_unverified(ctx, opts, &unfiltered_meta);
+        let written_at = match probe {
+            MirrorProbe::Present { mtime, .. } => *mtime,
+            _ => None,
+        };
+        self.promote_mirror(ctx, opts, &unfiltered_meta, written_at);
         Ok(PickPackageResult { meta, picked_package: picked })
     }
 }
