@@ -24,12 +24,13 @@ use miette::{
     Context as _,
     IntoDiagnostic as _,
 };
+#[cfg(not(target_os = "wasi"))]
+use pnpm_cmd_shim::replace_executable as publish_executable;
 use pnpm_cmd_shim::{
     is_safe_bin_name,
     native_shim_executable_path as executable_path,
     native_shim_name,
     native_shim_target_path as target_file_path,
-    replace_executable,
     write_native_shim_target,
 };
 use std::{
@@ -45,6 +46,8 @@ use std::{
         PathBuf,
     },
 };
+#[cfg(target_os = "wasi")]
+use wasm_shim::publish as publish_executable;
 
 const LEGACY_DISPATCHER_NAME: &str = ".pnpm-shim-v1";
 const LEGACY_CONTEXT_AWARE_MARKER: &str = "# pnpm-shim-style=context-aware";
@@ -69,28 +72,32 @@ pub(crate) fn install_native_shim_from(
     target: &ShimTarget,
 ) -> io::Result<()> {
     fs::create_dir_all(bin_dir)?;
+    let target_file = target_file_path(bin_dir, name);
+    let executable = executable_path(bin_dir, name);
+    let previous_target = match fs::read(&target_file) {
+        Ok(bytes) => Some(bytes),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    write_native_shim_target(bin_dir, name, target)?;
+    if let Err(error) = publish_executable(source, &executable) {
+        // The slot still holds the executable that was published before, so
+        // its recorded target comes back: a surviving shim paired with the
+        // new target would dispatch to a target the caller never installed.
+        let restored = restore_native_shim_target(&target_file, previous_target.as_deref());
+        return Err(failed_native_shim_publish(error, restored, &executable));
+    }
     // A legacy shim, or a direct shim being turned context-aware, may hold
     // the slot in the text flavors. On Unix the executable replaces the
-    // single flavor in place.
+    // single flavor in place. Remove the text flavors after the native shim
+    // is published, with the extensionless launcher last so its markers keep
+    // the shim discoverable for a retry if an earlier removal fails.
     if cfg!(windows) {
-        for flavor in ["", ".cmd", ".ps1"] {
+        for flavor in [".cmd", ".ps1", ""] {
             remove_if_exists(&bin_dir.join(format!("{name}{flavor}")))?;
         }
     }
-    let target_file = target_file_path(bin_dir, name);
-    let executable = executable_path(bin_dir, name);
-    write_native_shim_target(bin_dir, name, target)?;
-    #[cfg(not(target_os = "wasi"))]
-    let published = replace_executable(source, &executable);
-    #[cfg(target_os = "wasi")]
-    let published = wasm_shim::publish(source, &executable);
-    published.inspect_err(|_| {
-        // A sidecar without an executable would list as a shim; a sidecar
-        // beside an older executable is a live shim with its new target.
-        if !executable.exists() {
-            let _ = fs::remove_file(&target_file);
-        }
-    })
+    Ok(())
 }
 
 /// Remove the shim `name` and its sidecar. A missing shim is not an error.
@@ -130,14 +137,37 @@ pub(crate) fn native_shim_paths(bin_dir: &Path, name: &str) -> [PathBuf; 2] {
 }
 
 /// Republish every shim in `bin_dir` from `source`, migrating legacy
-/// shims first. Self-update uses this so the shims carry the newly
-/// installed engine; a bin dir without shims stays without them.
+/// shims first. Self-update and `pnpm shim refresh` use this so the shims
+/// carry the running pnpm; a bin dir without shims stays without them.
 pub(crate) fn refresh_native_shims(source: &Path, bin_dir: &Path) -> io::Result<()> {
     migrate_legacy_shims_from(source, bin_dir)?;
     for name in native_shims(bin_dir)? {
-        replace_executable(source, &executable_path(bin_dir, &name))?;
+        if !native_shim_is_installed(bin_dir, &name) {
+            continue;
+        }
+        // The Windows linker also records direct `.exe` bins as executable
+        // targets; their command shims distinguish them from native shims.
+        if cfg!(windows) && is_direct_windows_executable(bin_dir, &name)? {
+            continue;
+        }
+        publish_executable(source, &executable_path(bin_dir, &name))?;
     }
     Ok(())
+}
+
+fn is_direct_windows_executable(bin_dir: &Path, name: &str) -> io::Result<bool> {
+    if !matches!(native_shim_target(bin_dir, name)?, Some(ShimTarget::Executable(_))) {
+        return Ok(false);
+    }
+    for extension in ["cmd", "ps1"] {
+        if bin_dir
+            .join(format!("{name}.{extension}"))
+            .try_exists()?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 pub(crate) fn migrate_legacy_shims(bin_dir: &Path) -> io::Result<()> {
@@ -360,6 +390,38 @@ fn remove_if_exists(path: &Path) -> io::Result<()> {
     }
 }
 
+fn restore_native_shim_target(target_file: &Path, previous: Option<&[u8]>) -> io::Result<()> {
+    match previous {
+        Some(bytes) => pnpm_fs::write_atomic(target_file, bytes),
+        None => remove_if_exists(target_file),
+    }
+}
+
+fn failed_native_shim_publish(
+    publish_error: io::Error,
+    restore_result: io::Result<()>,
+    executable: &Path,
+) -> io::Error {
+    let kind = publish_error.kind();
+    match restore_result {
+        Ok(()) => publish_error,
+        Err(restore_error) => match remove_if_exists(executable) {
+            Ok(()) => io::Error::new(
+                kind,
+                format!(
+                    "{publish_error}; could not restore the previous shim target: {restore_error}; removed the previous shim executable",
+                ),
+            ),
+            Err(remove_error) => io::Error::new(
+                kind,
+                format!(
+                    "{publish_error}; could not restore the previous shim target: {restore_error}; could not remove the previous shim executable: {remove_error}",
+                ),
+            ),
+        },
+    }
+}
+
 #[cfg(windows)]
 fn shim_name(file_name: &OsStr) -> Option<String> {
     let file_name = file_name.to_str()?;
@@ -372,5 +434,8 @@ fn shim_name(file_name: &OsStr) -> Option<String> {
     Some(file_name.to_str()?.to_string())
 }
 
-#[cfg(target_os = "wasi")]
+#[cfg(any(target_os = "wasi", test))]
 mod wasm_shim;
+
+#[cfg(test)]
+mod tests;
