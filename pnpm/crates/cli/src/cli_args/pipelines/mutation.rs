@@ -334,7 +334,7 @@ pub(crate) struct UpdatePipeline {
 /// flag on the command line always takes precedence.
 fn apply_recursive_update_default(cfg: &mut Config, recursion: RecursionState, config_root: &Path) {
     let recursion_was_explicit =
-        matches!(recursion, RecursionState::Enabled | RecursionState::Disabled,);
+        matches!(recursion, RecursionState::Enabled | RecursionState::Disabled);
     if !recursion_was_explicit
         && !cfg.recursive
         && cfg.recursive_update
