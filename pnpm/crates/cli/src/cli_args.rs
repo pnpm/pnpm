@@ -46,6 +46,7 @@ pub mod install_options;
 pub mod install_test;
 pub mod lane;
 pub(crate) mod legacy_pnpm_field;
+pub(crate) mod license_file;
 pub mod licenses;
 pub mod link;
 pub mod list;

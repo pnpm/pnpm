@@ -1,8 +1,8 @@
 use super::{
-    MAX_LICENSE_FILE_SIZE,
     detect_license_from_text,
     resolve_license_from_dir,
 };
+use crate::cli_args::license_file::MAX_LICENSE_FILE_SIZE;
 use tempfile::TempDir;
 
 #[test]

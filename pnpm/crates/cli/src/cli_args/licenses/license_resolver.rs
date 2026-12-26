@@ -1,4 +1,8 @@
 use super::super::stored_package::StoredPackage;
+use crate::cli_args::license_file::{
+    MAX_LICENSE_FILE_SIZE,
+    open_no_follow_async,
+};
 use pnpm_package_manifest::person_name;
 use regex::Regex;
 use std::{
@@ -7,8 +11,6 @@ use std::{
     sync::OnceLock,
 };
 use tokio::io::AsyncReadExt;
-
-const MAX_LICENSE_FILE_SIZE: usize = 1024 * 1024;
 
 const LICENSE_FILES: &[&str] = &[
     "LICENSE",
@@ -115,7 +117,7 @@ async fn read_first_license_file(
 /// file, is too large to be one, or cannot be read. A symlink is not
 /// followed: the license of a package is a file the package ships.
 async fn read_license_file(path: &Path) -> Option<Vec<u8>> {
-    let file = open_no_follow(path).await.ok()?;
+    let file = open_no_follow_async(path).await.ok()?;
     let metadata = file
         .metadata()
         .await
@@ -130,17 +132,6 @@ async fn read_license_file(path: &Path) -> Option<Vec<u8>> {
         .await
         .ok()?;
     (contents.len() <= MAX_LICENSE_FILE_SIZE).then_some(contents)
-}
-
-#[cfg(not(target_os = "wasi"))]
-async fn open_no_follow(path: &Path) -> std::io::Result<tokio::fs::File> {
-    let mut options = tokio::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    options.custom_flags(libc::O_NOFOLLOW);
-    #[cfg(windows)]
-    options.custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT);
-    options.open(path).await
 }
 
 fn detect_license_from_text(contents: &str) -> Option<String> {
@@ -205,8 +196,3 @@ pub(super) fn extract_license_homepage(manifest: &serde_json::Value) -> Option<S
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(target_os = "wasi")]
-fn open_no_follow(path: &Path) -> std::future::Ready<std::io::Result<tokio::fs::File>> {
-    std::future::ready(pnpm_fs::open_file_without_following(path).map(tokio::fs::File::from_std))
-}
