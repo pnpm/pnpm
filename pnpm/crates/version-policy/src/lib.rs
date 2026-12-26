@@ -11,7 +11,10 @@
 //!   whitespace around `||` and within versions is trimmed.
 //! - Name patterns, optionally versioned within a literal scope for exclusion policies.
 
+pub use merge::merge_package_version_specs;
+
 mod compile;
+mod merge;
 
 use compile::{
     CRATE_PREFIX,
@@ -21,6 +24,7 @@ use derive_more::{
     Display,
     Error,
 };
+use merge::render_merged_spec;
 use miette::Diagnostic;
 use node_semver::{
     Version,
@@ -28,10 +32,7 @@ use node_semver::{
 };
 use pnpm_matcher::Matcher;
 use pnpm_pkg_name_split::split_name_suffix;
-use std::{
-    cmp::Ordering,
-    collections::HashSet,
-};
+use std::collections::HashSet;
 
 /// Error from [`expand_package_version_specs`] or
 /// [`create_package_version_policy`].
@@ -140,77 +141,6 @@ where
     VersionedNames::LiteralOrScopedPattern.expand_specs(specs)
 }
 
-/// Merge a list of package-version-policy specs into one canonical entry per
-/// package, preserving first-seen package order. Specs for the same package
-/// are combined: a bare name/pattern absorbs any version-specific specs for
-/// that package (every version excluded); otherwise the exact versions are
-/// deduplicated, sorted by semver, and joined into a single `name@v1 || v2`
-/// entry. Keeps `minimumReleaseAgeExclude` canonical when `pnpm audit --fix`
-/// appends patched versions. Beside a `!` entry, which may take the bare name
-/// back out, versions stay a separate entry.
-pub fn merge_package_version_specs<Iter, Spec>(
-    specs: Iter,
-) -> Result<Vec<String>, VersionPolicyError>
-where
-    Iter: IntoIterator<Item = Spec>,
-    Spec: AsRef<str>,
-{
-    let specs: Vec<Spec> = specs.into_iter().collect();
-    let absorbs = !has_negated_entry(&specs);
-    // The key's flag marks a versioned spec that a bare one must not absorb.
-    // `None` => a bare name/pattern matched (every version); `Some(vec)` =>
-    // the accumulated exact versions in first-seen order.
-    let mut by_package: MergedSpecs = indexmap::IndexMap::new();
-    for spec in &specs {
-        let parsed =
-            parse_version_policy_rule(spec.as_ref(), VersionedNames::LiteralOrScopedPattern)?;
-        let separate = !absorbs && !parsed.exact_versions.is_empty();
-        let key = (parsed.package_name.to_string(), separate);
-        absorb_spec(&mut by_package, key, parsed.exact_versions);
-    }
-    Ok(by_package
-        .into_iter()
-        .map(|((name, _), versions)| render_merged_spec(name, versions))
-        .collect())
-}
-
-type MergedSpecs = indexmap::IndexMap<(String, bool), Option<Vec<String>>>;
-
-fn has_negated_entry(specs: &[impl AsRef<str>]) -> bool {
-    specs
-        .iter()
-        .map(AsRef::as_ref)
-        .any(|spec| spec.starts_with('!'))
-}
-
-/// Fold one parsed spec into the accumulator.
-fn absorb_spec(by_package: &mut MergedSpecs, key: (String, bool), exact_versions: Vec<String>) {
-    let Some(slot) = by_package.get_mut(&key) else {
-        let versions = (!exact_versions.is_empty()).then_some(exact_versions);
-        by_package.insert(key, versions);
-        return;
-    };
-    if exact_versions.is_empty() {
-        *slot = None;
-        return;
-    }
-    let Some(existing) = slot else { return };
-    existing.extend(exact_versions);
-}
-
-/// One package's canonical entry: the bare name, or `name@v1 || v2` with the
-/// versions in semver order.
-fn render_merged_spec(name: String, versions: Option<Vec<String>>) -> String {
-    let Some(mut versions) = versions else { return name };
-    versions.sort_by(|left, right| {
-        npm::compare(left, right, false)
-            .unwrap_or(Ordering::Equal)
-            .then_with(|| left.cmp(right))
-    });
-    versions.dedup();
-    format!("{name}@{}", versions.join(" || "))
-}
-
 /// Package name → the exact versions the freshly resolved lockfile
 /// records for it. A package resolved only from a non-semver source
 /// (git, tarball, `file:`) maps to an empty set: its presence can still
@@ -229,8 +159,8 @@ pub type ResolvedPackageVersions =
 ///   An emptied entry is dropped.
 /// - A bare `name` (no version part, no `*`) is dropped when the
 ///   lockfile no longer resolves the package at all.
-/// - A list with a `!` entry keeps its bare names. Without them, the `!`
-///   entry would cover every other package.
+/// - Bare names stay when a list with a `!` entry would lose its last name
+///   or pattern. The `!` entry would then cover every other package.
 /// - Name patterns and specs that fail parsing are kept
 ///   verbatim, the pass never rejects a hand-written entry.
 #[must_use]
@@ -251,10 +181,22 @@ pub fn prune_package_version_specs(
     specs: &[String],
     resolved: &ResolvedPackageVersions,
 ) -> Vec<Option<String>> {
-    let keep_names = has_negated_entry(specs);
+    let pruned: Vec<Option<String>> = specs
+        .iter()
+        .map(|spec| drop_unresolved_spec(spec, resolved))
+        .collect();
+    if !has_negated_entry(specs)
+        || pruned
+            .iter()
+            .flatten()
+            .any(|spec| selects_names(spec))
+    {
+        return pruned;
+    }
     specs
         .iter()
-        .map(|spec| drop_unresolved_spec(spec, resolved, keep_names))
+        .zip(pruned)
+        .map(|(spec, pruned)| if selects_names(spec) { Some(spec.clone()) } else { pruned })
         .collect()
 }
 
@@ -292,18 +234,23 @@ pub fn unused_package_version_specs<'a>(
         .map(|(spec, _)| spec.as_str())
 }
 
-fn drop_unresolved_spec(
-    spec: &str,
-    resolved: &ResolvedPackageVersions,
-    keep_names: bool,
-) -> Option<String> {
+fn has_negated_entry(specs: &[impl AsRef<str>]) -> bool {
+    specs
+        .iter()
+        .map(AsRef::as_ref)
+        .any(|spec| spec.starts_with('!'))
+}
+
+fn selects_names(spec: &str) -> bool {
+    parse_version_policy_rule(spec, VersionedNames::LiteralOrScopedPattern)
+        .is_ok_and(|rule| rule.selects_names())
+}
+
+fn drop_unresolved_spec(spec: &str, resolved: &ResolvedPackageVersions) -> Option<String> {
     let Ok(parsed) = parse_version_policy_rule(spec, VersionedNames::LiteralOrScopedPattern) else {
         return Some(spec.to_string());
     };
-    let is_kept_name = keep_names && parsed.exact_versions.is_empty();
-    let is_pattern =
-        parsed.package_name.starts_with('!') || parsed.package_name.contains(['*', '?']);
-    if is_kept_name || is_pattern {
+    if parsed.package_name.starts_with('!') || parsed.package_name.contains(['*', '?']) {
         return Some(spec.to_string());
     }
     let resolved_versions = resolved.get(parsed.package_name)?;

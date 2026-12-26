@@ -8,16 +8,24 @@ use pnpm_matcher::create_matcher;
 
 pub(crate) const CRATE_PREFIX: &str = "crate:";
 
+impl ParsedRule<'_> {
+    /// Whether the rule picks packages by name or pattern alone. A `crate:`
+    /// rule names no npm package.
+    pub(crate) fn selects_names(&self) -> bool {
+        self.exact_versions.is_empty()
+            && !self.package_name.starts_with('!')
+            && !self.package_name.starts_with(CRATE_PREFIX)
+    }
+}
+
 /// The `!` rules in `negated` win over every rule without versions, wherever
 /// they stand in the list. Without a rule that selects names, they match all
-/// names except their own. A `crate:` rule selects no npm name.
+/// names except their own.
 pub(crate) fn compile_rules(
     rules: Vec<ParsedRule<'_>>,
     negated: &[String],
 ) -> Vec<VersionPolicyRule> {
-    let selects_names = rules
-        .iter()
-        .any(|rule| rule.exact_versions.is_empty() && !rule.package_name.starts_with(CRATE_PREFIX));
+    let selects_names = rules.iter().any(ParsedRule::selects_names);
     let mut compiled: Vec<VersionPolicyRule> = rules
         .into_iter()
         .map(|rule| compile_rule(rule, negated))

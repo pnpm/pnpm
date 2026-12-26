@@ -544,3 +544,13 @@ fn pruning_beside_a_negated_rule_exempts_no_new_package() {
     let policy = create_package_version_policy(&pruned).unwrap();
     assert_eq!(policy.matches("react"), PolicyMatch::No);
 }
+
+#[test]
+fn pruning_drops_unused_names_while_another_name_or_pattern_stays() {
+    for kept in ["used", "fo?"] {
+        let specs = [kept, "unused", "!risky"].map(str::to_string);
+        let resolved = [("used".to_string(), ["1.0.0".to_string()].into())].into();
+        let pruned = crate::drop_unresolved_package_version_specs(&specs, &resolved);
+        assert_eq!(pruned, [kept, "!risky"]);
+    }
+}
