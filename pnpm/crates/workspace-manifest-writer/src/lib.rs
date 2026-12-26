@@ -380,7 +380,7 @@ fn unsupported_edit_target(
             return Some(key);
         }
     }
-    version_policies::unsupported_age_edit(manifest, opts)
+    version_policies::unsupported_age_prune(manifest, opts)
 }
 
 fn add_updated_catalogs(
@@ -491,13 +491,7 @@ fn add_minimum_release_age_excludes(
             .chain(opts.added_minimum_release_age_excludes),
     )
     .map_err(UpdateWorkspaceManifestError::VersionPolicy)?;
-    if let Some(bad) = merged.iter().find(|exclude| has_control_char(exclude)) {
-        return Err(UpdateWorkspaceManifestError::InvalidControlCharacter {
-            path: path.to_path_buf(),
-            value: bad.clone(),
-        });
-    }
-    Ok(edit::set_minimum_release_age_excludes(manifest, &merged))
+    version_policies::replace_age_excludes(manifest, &merged, path)
 }
 
 /// The first catalog name, dependency name, or specifier in `catalogs` that

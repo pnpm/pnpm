@@ -289,3 +289,20 @@ fn multiline_age_policy_is_refused_only_when_an_exclusion_needs_pruning() {
     prune(&resolved).unwrap();
     assert_eq!(fs::read_to_string(path).unwrap(), source);
 }
+
+#[test]
+fn multiline_age_policy_allows_repeated_approvals_but_refuses_replacements() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+    let source = "agePolicy: {min: 7d,\n  exclude: [example@1.0.0]}\n";
+    fs::write(&path, source).unwrap();
+    let opts = UpdateWorkspaceManifestOptions {
+        added_minimum_release_age_excludes: &["example@1.0.0".to_string()],
+        ..Default::default()
+    };
+    update_workspace_manifest(dir.path(), &opts).unwrap();
+    let error =
+        crate::set_minimum_release_age_excludes(dir.path(), &["other".to_string()]).unwrap_err();
+    assert!(matches!(error, crate::UpdateWorkspaceManifestError::UnsupportedInlineBlock { .. }));
+    assert_eq!(fs::read_to_string(path).unwrap(), source);
+}
