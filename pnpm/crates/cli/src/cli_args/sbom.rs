@@ -55,6 +55,21 @@ enum MetadataSource {
     InstalledPackages,
 }
 
+/// Whether `--gather-license-texts` collects license file contents for
+/// `CycloneDX` evidence.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum LicenseTextMode {
+    #[default]
+    Skip,
+    Gather,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LicenseText {
+    name: String,
+    content: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum SbomFormat {
     #[clap(name = "cyclonedx")]
@@ -105,6 +120,11 @@ pub struct SbomDocumentArgs {
     /// SBOM supplier name (`CycloneDX` `metadata.supplier`).
     #[clap(long = "sbom-supplier")]
     pub supplier: Option<String>,
+    /// Attach the license texts found in each installed package as
+    /// `CycloneDX` license evidence. Only valid with
+    /// `--sbom-format cyclonedx`.
+    #[clap(long)]
+    pub gather_license_texts: bool,
 }
 
 #[derive(Debug, Clone, clap::Args)]
@@ -187,6 +207,7 @@ struct SbomComponent {
     /// The downloads of a component that has one for each platform.
     platform_downloads: Vec<PlatformDownload>,
     license: Option<String>,
+    license_texts: Vec<LicenseText>,
     description: Option<String>,
     author: Option<String>,
     homepage: Option<String>,
@@ -240,6 +261,7 @@ impl SbomArgs {
     pub fn run(self, state: State) -> miette::Result<()> {
         let (state, dedicated_layouts) = self.merged_state(state)?;
         self.check_spec_version()?;
+        self.check_gather_license_texts()?;
 
         let include = self.include_filter(state.config.optional);
         let authors = self.author_list();
@@ -273,6 +295,7 @@ impl SbomArgs {
             self.dependencies.exclude_peers,
             filter_ids.as_deref(),
             &installed,
+            self.license_text_mode(),
         )?;
         self.write_single_sbom(&result, &self.serialize(&result, &authors, false))
     }
@@ -333,6 +356,14 @@ impl SbomArgs {
         }
     }
 
+    fn license_text_mode(&self) -> LicenseTextMode {
+        if self.document.gather_license_texts {
+            LicenseTextMode::Gather
+        } else {
+            LicenseTextMode::Skip
+        }
+    }
+
     /// Where the installed packages of the one lockfile live.
     fn shared_layout(
         &self,
@@ -368,6 +399,21 @@ impl SbomArgs {
             return Err(miette::miette!(
                 code = "ERR_PNPM_SBOM_INVALID_SPEC_VERSION",
                 r#"Invalid CycloneDX spec version "{spec_ver}". Supported versions: 1.5, 1.6, 1.7."#
+            ));
+        }
+        Ok(())
+    }
+
+    /// `--gather-license-texts` emits `CycloneDX` license evidence, so it
+    /// applies to that format alone.
+    fn check_gather_license_texts(&self) -> miette::Result<()> {
+        if !self.document.gather_license_texts {
+            return Ok(());
+        }
+        if self.document.format != SbomFormat::CycloneDx {
+            return Err(miette::miette!(
+                code = "ERR_PNPM_SBOM_GATHER_LICENSE_TEXTS_UNSUPPORTED_FORMAT",
+                "The --gather-license-texts option is only supported with --sbom-format cyclonedx."
             ));
         }
         Ok(())
@@ -419,6 +465,7 @@ impl SbomArgs {
                 self.dependencies.exclude_peers,
                 Some(&filter),
                 installed,
+                self.license_text_mode(),
             )?;
             // A project with no manifest of its own describes nothing.
             if result.root_name == "unknown" {
