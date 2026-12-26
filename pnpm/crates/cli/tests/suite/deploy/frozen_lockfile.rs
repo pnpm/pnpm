@@ -8,6 +8,7 @@ use super::{
 use crate::_utils::{
     append_workspace_yaml_key,
     assert_success,
+    importer_has_group_dependency,
     importer_specifier,
     read_lockfile,
     read_manifest,
@@ -158,9 +159,55 @@ fn shared_deploy_uses_the_branch_lockfile_with_or_without_a_shared_base() {
     };
     assert_deployed("--frozen-lockfile", "frozen");
     assert_deployed("--no-frozen-lockfile", "unfrozen");
-    fs::remove_file(workspace.join("pnpm-lock.yaml")).unwrap();
+    fs::rename(
+        workspace.join("pnpm-lock.yaml"),
+        workspace.join("packages/app/pnpm-lock.feature!work.yaml"),
+    )
+    .unwrap();
     assert_deployed("--frozen-lockfile", "branch-only");
     assert_deployed("--no-frozen-lockfile", "branch-only-unfrozen");
+}
+
+#[test]
+fn shared_deploy_reconciles_merged_branch_dependencies_with_the_manifest() {
+    let fixture = CommandTempCwd::init();
+    let workspace = &fixture.workspace;
+    write_divergent_lockfiles(workspace);
+    fs::write(workspace.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    append_workspace_yaml_key(workspace, "mergeGitBranchLockfilesBranchPattern", "[main]");
+    deploy_app(workspace, DeployMode::Shared, &["--frozen-lockfile", "added"]).assert().success();
+    assert_eq!(deployed_package_version(&workspace.join("added"), "child"), "2.0.0");
+
+    write_project(workspace, "app", &serde_json::json!({"name": "app", "version": "1.0.0"}));
+    for (flag, target) in [("--frozen-lockfile", "removed"), ("--no-frozen-lockfile", "unfrozen")] {
+        deploy_app(workspace, DeployMode::Shared, &[flag, target]).assert().success();
+        let deployed = workspace.join(target);
+        assert!(read_manifest(&deployed)["dependencies"].get("child").is_none());
+        let lockfile = read_lockfile(&deployed.join("pnpm-lock.yaml"));
+        assert!(!importer_has_group_dependency(&lockfile, ".", "dependencies", "child"));
+        assert!(!deployed.join("node_modules/child").exists());
+    }
+}
+
+#[test]
+fn merged_deploy_keeps_dependencies_added_by_read_package() {
+    let fixture = CommandTempCwd::init();
+    let workspace = &fixture.workspace;
+    fs::write(workspace.join("pnpm-workspace.yaml"), "packages: ['packages/*']\n").unwrap();
+    write_project(workspace, "app", &serde_json::json!({"name": "app", "version": "1.0.0"}));
+    write_project(workspace, "child", &serde_json::json!({"name": "child", "version": "2.0.0"}));
+    write_app_hook(workspace, "pkg.dependencies = { child: 'workspace:*', ...pkg.dependencies }");
+    install(workspace);
+    let base = workspace.join("pnpm-lock.yaml");
+    fs::copy(&base, workspace.join("pnpm-lock.feature.yaml")).unwrap();
+    let mut lockfile = read_lockfile(&base);
+    lockfile.importers.remove("packages/app");
+    lockfile.save_to_path(&base, pnpm_lockfile::SymlinkedLockfile::Refuse).unwrap();
+    append_workspace_yaml_key(workspace, "mergeGitBranchLockfiles", true);
+    for (flag, target) in [("--frozen-lockfile", "frozen"), ("--no-frozen-lockfile", "unfrozen")] {
+        assert_success(&deploy_app(workspace, DeployMode::Shared, &[flag, target]));
+        assert_eq!(deployed_package_version(&workspace.join(target), "child"), "2.0.0");
+    }
 }
 
 #[test]

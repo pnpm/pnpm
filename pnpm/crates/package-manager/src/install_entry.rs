@@ -99,7 +99,7 @@ where
     pub async fn validate_frozen(
         self,
         selection: Option<WorkspaceInstallSelection<'_>>,
-    ) -> Result<(), InstallError> {
+    ) -> Result<Option<Arc<pnpm_lockfile::Lockfile>>, InstallError> {
         Box::pin(self.validate_frozen_silent(selection)).await
     }
 
