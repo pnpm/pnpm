@@ -371,7 +371,7 @@ fn pruning_the_last_grouped_exclusion_keeps_flat_entries_inactive() {
     .unwrap();
     let resolved = crate::ResolvedPackageVersions::from([(
         "kept".to_owned(),
-        ["1.0.0".to_owned()].into_iter().collect(),
+        std::collections::BTreeSet::from(["1.0.0".to_owned()]),
     )]);
     let opts = UpdateWorkspaceManifestOptions {
         prune_minimum_release_age_excludes: true,
