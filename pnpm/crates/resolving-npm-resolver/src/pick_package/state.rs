@@ -113,7 +113,11 @@ impl<'a> PickState<'a> {
                 include_latest_tag: opts.include_latest_tag,
                 current_version: opts.current_version,
                 missing_time: MissingTimeHandling {
-                    ignore: ctx.cache_policy.ignore_missing_time_field,
+                    ignore: pnpm_resolving_resolver_base::allow_missing_release_time(
+                        ctx.pnpr_format.map(|format| format.registry_options),
+                        opts.registry,
+                        ctx.cache_policy.ignore_missing_time_field,
+                    ),
                     undated_versions: UndatedVersions::NeedFullMetadata,
                     warn: ctx.metadata.http.http_client.warning_handler(),
                 },

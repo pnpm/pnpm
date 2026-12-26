@@ -9,6 +9,7 @@ pub use platform_selection::{
 };
 pub use pnpm_crypto_hash::has_complete_sha512_digest;
 pub use registry::{
+    AgePolicyAction,
     DeclaredRegistryPrefixes,
     RegistryContext,
     RegistryOptions,

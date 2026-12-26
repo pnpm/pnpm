@@ -271,6 +271,7 @@ impl PrunedPermissions {
 /// The policy changes committed to the workspace manifest and its includes.
 #[derive(Default)]
 pub struct PrunedExclusions {
+    pub added_to_age_policy: bool,
     pub allow_builds: Option<PrunedAllowBuilds>,
     pub minimum_release_age: Option<PrunedList>,
     pub permissions: Option<PrunedPermissions>,
@@ -335,6 +336,7 @@ fn edit_manifest_file(
         changed |= prune_version_policies(&mut manifest, opts, resolved, pruned);
     }
     if !opts.added_minimum_release_age_excludes.is_empty() {
+        pruned.added_to_age_policy = manifest.exceptions.nested_age;
         changed |= add_minimum_release_age_excludes(&mut manifest, opts, path)?;
     }
     Ok(changed.then_some(manifest))
@@ -380,6 +382,12 @@ fn unsupported_edit_target(
     }
     if opts.added_minimum_release_age_excludes.is_empty() {
         return None;
+    }
+    if manifest.exceptions.nested_age {
+        return unsupported_inline_key(
+            manifest.document.text(),
+            &[&["agePolicy"], &["agePolicy", "exclude"]],
+        );
     }
     unsupported_inline_key(manifest.document.text(), &[&["minimumReleaseAgeExclude"]])
 }

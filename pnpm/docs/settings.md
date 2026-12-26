@@ -160,6 +160,7 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
 * [optional](./settings/dependency-resolution.md#optional)
 * [ignoredOptionalDependencies](./settings/dependency-resolution.md#ignoredoptionaldependencies)
 * [forceIgnoresPlatform](./settings/dependency-resolution.md#forceignoresplatform)
+* [agePolicy](./settings/dependency-resolution.md#agepolicy)
 * [minimumReleaseAge](./settings/dependency-resolution.md#minimumreleaseage)
 * [minimumReleaseAgeExclude](./settings/dependency-resolution.md#minimumreleaseageexclude)
 * [minimumReleaseAgeExcludePrune](./settings/dependency-resolution.md#minimumreleaseageexcludeprune)

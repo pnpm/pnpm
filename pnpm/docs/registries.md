@@ -27,6 +27,7 @@ An entry may carry:
 | [`packages`](#packages)                   | `string[]` | The Python package names or prefixes routed to this registry.       |
 | [`prefix`](#prefix)                       | `string`   | The bare-specifier prefix this registry answers to.                  |
 | [`serverType`](#servertype)               | `string`   | How the server lays out tarball URLs: `npm`, `artifactory`, or `pnpr`. |
+| [`missingTime`](#missingtime) | `warn` or `error` | How to handle npm releases without publication times. |
 | [`supportsTimeField`](#supportstimefield) | `boolean`  | Whether the server's abbreviated metadata carries the `time` field.  |
 | [`networkConcurrency`](#networkconcurrency) | `number` | The most requests pnpm keeps in flight to this registry's origin.    |
 
@@ -137,6 +138,24 @@ pnpm tells a tar from a `.tgz` by the first bytes of the decoded response, so no
 - **A missing hash.** A tar registry that does not know a version's tar hash yet omits `dist.integrity`. pnpm then downloads the tarball during resolution and records the hash of the tar it received.
 - **A proxy that rewrites `Accept-Encoding`**, such as Cloudflare's edge in front of a Worker, can keep zstd from reaching the registry. The registry then sends the tar gzip-coded or uncompressed. The tar and its hash are the same either way, so installs are unaffected and only the download size changes. pnpr's [Cloudflare guide](/pnpr/cloudflare) shows how its Worker gets zstd through.
 - **Size limits.** pnpm checks a tarball's hash only after it decoded it, so it bounds what it decodes first. The files of one package may not exceed [`maxTarballUnpackedSize`](./settings/network.md#maxtarballunpackedsize). The files of a tar may not exceed the package's `dist.unpackedSize` either. The headers and skipped entries of one archive may not exceed 256 MiB, and a zstd response may not use a window larger than 8 MiB.
+
+### missingTime
+
+Override [`agePolicy.onFail.missingTime`](./settings/dependency-resolution.md#agepolicy) for one npm registry. For example, require publication times everywhere except on a private mirror that omits them.
+
+```yaml
+agePolicy:
+  min: 7d
+  onFail: error
+registries:
+  https://mirror.example.org/:
+    scopes: ["@example"]
+    missingTime: warn
+```
+
+With `warn`, pnpm warns and skips the age check for undated versions. With `error`, pnpm requires a publication time. Both settings still enforce the minimum age for dated versions.
+
+If you use pnpr, upgrade it to a version that supports `missingTime` before setting this option. Older clients and servers can reject the registry configuration. Before downgrading, [move the entire age policy and its exclusions to the flat settings](./settings/dependency-resolution.md#agepolicy). Remove the registry overrides and choose one [global setting](./settings/dependency-resolution.md#minimumreleaseageignoremissingtime) for all registries. Older versions cannot enforce different rules per registry.
 
 ### supportsTimeField
 

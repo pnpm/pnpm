@@ -179,7 +179,7 @@ fn registry_server_type_is_undeclared_by_default_and_tolerates_a_missing_trailin
         ARTIFACTORY_REGISTRY.to_string(),
         RegistryOptions {
             server_type: Some(RegistryServerType::Artifactory),
-            supports_time_field: None,
+            ..Default::default()
         },
     )]);
     assert_eq!(

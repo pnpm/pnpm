@@ -350,7 +350,7 @@ fn rebuilds_the_declarations_from_the_lookups() {
         "https://npm.corp.example/".to_owned(),
         RegistryOptions {
             server_type: Some(RegistryServerType::Artifactory),
-            supports_time_field: None,
+            ..Default::default()
         },
     )]);
 
@@ -364,7 +364,6 @@ fn rebuilds_the_declarations_from_the_lookups() {
                 ..RegistryPrefixes::default()
             },
             server_type: Some(RegistryServerType::Artifactory),
-            supports_time_field: None,
             ..RegistryDeclaration::default()
         }),
     );

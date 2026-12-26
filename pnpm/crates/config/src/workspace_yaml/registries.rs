@@ -368,28 +368,19 @@ fn extend_npm_routes(
 
 /// A declaration that says nothing about the server records no options: an
 /// absent entry is what "assume nothing about this registry" is spelled as.
-#[cfg_attr(
-    dylint_lib = "perfectionist",
-    expect(
-        perfectionist::needless_borrowed_parameters,
-        reason = "the URL is copied only when the declaration records server options"
-    )
-)]
 fn extend_registry_options(
     lookups: &mut RegistryLookups,
     normalized: &str,
     declaration: &RegistryDeclaration,
 ) {
-    if declaration.server_type.is_none() && declaration.supports_time_field.is_none() {
-        return;
+    let options = RegistryOptions {
+        server_type: declaration.server_type,
+        supports_time_field: declaration.publication_time.supports_time_field,
+        missing_time: declaration.publication_time.missing_time,
+    };
+    if options != RegistryOptions::default() {
+        lookups.registry_options_by_url.insert(normalized.to_string(), options);
     }
-    lookups.registry_options_by_url.insert(
-        normalized.to_string(),
-        RegistryOptions {
-            server_type: declaration.server_type,
-            supports_time_field: declaration.supports_time_field,
-        },
-    );
 }
 
 /// Rebuild the declarations from the lookups they were split into, for a
@@ -429,7 +420,8 @@ pub fn to_declarations(lookups: &RegistryLookups) -> IndexMap<String, RegistryDe
     for (registry, options) in &lookups.registry_options_by_url {
         let declaration = declarations.entry(registry.clone()).or_default();
         declaration.server_type = options.server_type;
-        declaration.supports_time_field = options.supports_time_field;
+        declaration.publication_time.supports_time_field = options.supports_time_field;
+        declaration.publication_time.missing_time = options.missing_time;
     }
     ecosystems::extend_with_indexes(&mut declarations, &lookups.indexes_by_ecosystem);
     declarations
@@ -489,3 +481,17 @@ pub(super) fn quote_and_join<'a>(values: impl IntoIterator<Item = &'a str>) -> S
 mod ecosystems;
 mod env_placeholders;
 mod python;
+
+pub(super) fn merge_registry_options(
+    target: &mut BTreeMap<String, RegistryOptions>,
+    layer: BTreeMap<String, RegistryOptions>,
+) {
+    for (registry, options) in layer {
+        let current = target.entry(registry).or_default();
+        current.missing_time = options.missing_time.or(current.missing_time);
+        if options.server_type.is_some() || options.supports_time_field.is_some() {
+            current.server_type = options.server_type;
+            current.supports_time_field = options.supports_time_field;
+        }
+    }
+}

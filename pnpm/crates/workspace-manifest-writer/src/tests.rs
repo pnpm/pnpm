@@ -851,6 +851,50 @@ mod minimum_release_age_exclude_prune {
     }
 
     #[test]
+    fn grouped_age_exclusions_preserve_comments_and_siblings() {
+        let original =
+            "agePolicy:\n  min: 7d\n  exclude:\n    - gone\n    - kept # reason\n  unused: prune\n";
+        let out = run_age_cleanup(Some(original), Some(&resolved(&[("kept", &["1.0.0"])])));
+        assert_eq!(out.unwrap(), original.replace("    - gone\n", ""));
+    }
+
+    #[test]
+    fn grouped_age_exclusions_allow_indentless_sequences() {
+        let original =
+            "agePolicy:\n  min: 7d\n  exclude:\n  - gone\n  - kept # reason\n  unused: prune\n";
+        let out = run_age_cleanup(Some(original), Some(&resolved(&[("kept", &["1.0.0"])])));
+        assert_eq!(out.unwrap(), original.replace("  - gone\n", ""));
+    }
+
+    #[test]
+    fn pruning_last_grouped_exclusion_does_not_restore_shadowed_entries() {
+        let original =
+            "minimumReleaseAgeExclude: [old]\nagePolicy:\n  min: 7d\n  exclude: [gone]\n";
+        let out = run_age_cleanup(Some(original), Some(&resolved(&[])));
+        assert_eq!(out.unwrap(), original.replace("[gone]", "[]"));
+    }
+
+    #[test]
+    fn pruning_an_inline_group_leaves_the_minimum() {
+        let original = "agePolicy: {min: 7d, exclude: [gone]}\n";
+        let out = run_age_cleanup(Some(original), Some(&resolved(&[])));
+        assert_eq!(out.unwrap(), original.replace("[gone]", "[]"));
+    }
+
+    #[test]
+    fn additions_use_the_grouped_age_policy() {
+        let out = run_with(
+            Some("agePolicy:\n  min: 7d\n"),
+            &UpdateWorkspaceManifestOptions {
+                added_minimum_release_age_excludes: &["example@1.0.0".to_owned()],
+                ..Default::default()
+            },
+        );
+        let text = out.unwrap();
+        assert!(text.contains("  exclude:\n    - example@1.0.0"), "{text}");
+    }
+
+    #[test]
     fn drops_a_versioned_entry_whose_version_is_no_longer_resolved() {
         let original = "packages:\n  - '*'\nminimumReleaseAgeExclude:\n  - foo@1.0.0\n";
         let out = run_age_cleanup(Some(original), Some(&resolved(&[("foo", &["2.0.0"])])));
