@@ -77,9 +77,14 @@ The CycloneDX specification version to emit. Only valid with `--sbom-format cycl
 
 * Only valid with `--sbom-format cyclonedx`
 
-Attach the license texts found in each installed package and linked workspace project as CycloneDX license evidence on the dependency's component. The declared license stays unchanged. License files are matched by name (`LICENSE*`, `LICENCE*`, and `COPYING*`, case-insensitive). Files with a common source code or data extension, such as `.js` or `.json`, are skipped. Any other text file with a matching name is attached in full.
+Attach the license texts found in each installed package and linked workspace project as CycloneDX license evidence on the dependency's component. The declared license stays unchanged. License files are matched by name (`LICENSE*`, `LICENCE*`, and `COPYING*`, case-insensitive) at the top level of the package directory. Every matching file is attached in full, except:
 
-A package without a license file produces no evidence, and neither does a run with `--lockfile-only`. Files over 1 MiB are skipped, and one SBOM includes at most 64 MiB of license texts.
+* files with a common source code or data extension, such as `.js` or `.json`
+* symlinks
+* blank files and files that are not UTF-8 text
+* files over 1 MiB
+
+A package without a license file produces no evidence, and neither does a run with `--lockfile-only`. One SBOM includes at most 64 MiB of license texts.
 
 ### --lockfile-only
 
