@@ -21,7 +21,9 @@ Aliases: `ls`
 
 List licenses for project dependencies.
 
-The command requires a `pnpm-lock.yaml` file. A workspace project not yet
+The command requires a lockfile. With [`gitBranchLockfile`](../settings/store.md#gitbranchlockfile)
+enabled, it reads the current branch's lockfile first and falls back to
+`pnpm-lock.yaml` if the branch has no lockfile. A workspace project not yet
 recorded in the lockfile has no licenses to list. When no licenses match, text
 output says `No licenses in packages found` and `--json` outputs `{}`.
 
