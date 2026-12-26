@@ -1,6 +1,6 @@
 use super::{
-    WorkspaceSettings,
     overlay_some,
+    settings::WorkspaceSettings,
 };
 use pnpm_lockfile::AgePolicyAction;
 use pnpm_workspace::map_settings::CatalogCleanup;

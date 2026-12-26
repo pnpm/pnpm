@@ -169,6 +169,11 @@ impl WorkspaceSettings {
     /// come from the built-in defaults, the global `config.yaml`, and
     /// `PNPM_CONFIG_*` env vars only (plus CLI flags, applied by the caller).
     pub fn clear_self_update_policy(&mut self) {
+        for entry in self.registries.iter_mut().flat_map(IndexMap::values_mut) {
+            if let RegistryEntry::Declaration(declaration) = entry {
+                declaration.publication_time.missing_time = None;
+            }
+        }
         self.age_policy = None;
         self.minimum_release_age = None;
         self.minimum_release_age_exclude = None;

@@ -802,3 +802,28 @@ fn age_policy_failure_actions_are_independent() {
         assert_eq!(config.minimum_release_age_ignore_missing_time, allow_undated, "{yaml}");
     }
 }
+
+#[test]
+fn self_update_ignores_workspace_registry_time_policy_in_both_directions() {
+    let tmp = tempdir().unwrap();
+    let registry = "https://mirror.example.org/";
+    for (action, allow) in [("warn", false), ("error", true)] {
+        fs::write(
+            tmp.path().join("pnpm-workspace.yaml"),
+            format!(
+                "registries:\n  {registry}: {{missingTime: {action}, supportsTimeField: true}}\n",
+            ),
+        )
+        .unwrap();
+        let config = Config::new().current_for_self_update::<HostNoHome>(tmp.path()).unwrap();
+        assert!(config.registry_supports_time_field(registry));
+        assert_eq!(
+            pnpm_lockfile::allow_missing_release_time(
+                Some(&config.registry_options_by_url),
+                registry,
+                allow,
+            ),
+            allow,
+        );
+    }
+}
