@@ -15,6 +15,7 @@ use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
 };
+use pnpm_testing_utils::diagnostics::assert_diagnostic_contains;
 use pnpm_testing_utils_registry::{
     bin::{
         AddMockedRegistry,
@@ -858,6 +859,7 @@ fn update_no_save_is_refused_when_a_pick_is_immature() {
     let stderr = String::from_utf8_lossy(&output.get_output().stderr).into_owned();
 
     assert!(stderr.contains("ERR_PNPM_STRICT_MIN_RELEASE_AGE_REQUIRES_SAVE"), "{stderr}");
+    assert_diagnostic_contains(&stderr, &format!("{BRAVO_DEP}@1.1.0"));
     let after = fs::read_to_string(&workspace_yaml).expect("read pnpm-workspace.yaml");
     assert_eq!(after, before);
 
