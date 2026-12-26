@@ -83,6 +83,8 @@ pub struct RegistryDeclaration {
     /// See [`pnpm_lockfile::RegistryOptions::supports_time_field`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supports_time_field: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing_time: Option<pnpm_lockfile::AgePolicyAction>,
     /// The most requests pnpm keeps in flight to this registry's origin, within
     /// the overall `networkConcurrency`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

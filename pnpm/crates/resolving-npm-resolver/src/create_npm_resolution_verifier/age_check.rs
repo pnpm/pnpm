@@ -34,7 +34,11 @@ impl NpmResolutionVerifier {
         name: &PkgName,
         version: &str,
     ) -> Option<ResolutionVerification> {
-        if self.metadata.ignore_missing_time_field
+        if pnpm_lockfile::allow_missing_release_time(
+            self.routing.registry_options_by_url.as_ref(),
+            registry,
+            self.metadata.ignore_missing_time_field,
+        )
             // Already awaited by the lookup above, so this is a cache hit.
             && let Ok(full) = self.fetch_full_meta_time(registry, name).await
             && full.undated_versions.contains(version)

@@ -796,7 +796,7 @@ async fn published_tarball_mapper_binds_routed_pnpr_install_v2_documents() {
         registry.clone(),
         pnpm_lockfile::RegistryOptions {
             server_type: Some(pnpm_lockfile::RegistryServerType::Pnpr),
-            supports_time_field: None,
+            ..Default::default()
         },
     );
     opts.registry_options_by_url = Some(reg_opts);
@@ -856,7 +856,7 @@ async fn published_tarball_mapper_preserves_hosted_pnpr_install_v2_revision_urls
         registry.clone(),
         pnpm_lockfile::RegistryOptions {
             server_type: Some(pnpm_lockfile::RegistryServerType::Pnpr),
-            supports_time_field: None,
+            ..Default::default()
         },
     );
     opts.registry_options_by_url = Some(reg_opts);

@@ -631,7 +631,9 @@ pub struct WorkspaceSettings {
     /// [`Config::dlx_cache_max_age`](crate::settings::Config::dlx_cache_max_age).
     pub dlx_cache_max_age: Option<u64>,
 
-    /// `minimumReleaseAge` from `pnpm-workspace.yaml`. Milliseconds;
+    pub age_policy: Option<super::age_policy::AgePolicy>,
+
+    /// `minimumReleaseAge` in minutes.
     /// see [`Config::minimum_release_age`](crate::settings::Config::minimum_release_age).
     pub minimum_release_age: Option<u64>,
 
@@ -902,7 +904,8 @@ impl WorkspaceSettings {
         text: &str,
         path: &Path,
     ) -> Result<Self, LoadWorkspaceYamlError> {
-        let settings = parse_settings_file::<Sys, Self>(text, path)?;
+        let mut settings = parse_settings_file::<Sys, Self>(text, path)?;
+        settings.flatten_age_policy();
         settings.validate_all_sections()?;
         settings.validate_reference_time()?;
         settings.reject_repo_controlled_trust_material(path)?;

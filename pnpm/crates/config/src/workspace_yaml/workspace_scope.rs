@@ -169,6 +169,7 @@ impl WorkspaceSettings {
     /// come from the built-in defaults, the global `config.yaml`, and
     /// `PNPM_CONFIG_*` env vars only (plus CLI flags, applied by the caller).
     pub fn clear_self_update_policy(&mut self) {
+        self.age_policy = None;
         self.minimum_release_age = None;
         self.minimum_release_age_exclude = None;
         self.minimum_release_age_ignore_missing_time = None;
@@ -187,6 +188,7 @@ impl WorkspaceSettings {
     /// that pnpm reads from `pnpm-workspace.yaml`, the environment, or the
     /// command line, never from the global `config.yaml`.
     pub fn clear_workspace_only_fields(&mut self) {
+        self.flatten_age_policy();
         // Only the layout half of a registry declaration is workspace-only: it
         // decides which tarball URLs are omitted from the lockfile, so a
         // machine-local setting would make one developer write a lockfile
@@ -211,6 +213,7 @@ impl WorkspaceSettings {
     /// (returned separately so merging it preserves global mirrors for other
     /// channels). Matches `inheritDlxConfig` in `@pnpm/config.reader`.
     pub(crate) fn into_dlx_local_settings(mut self) -> (Self, Option<String>) {
+        self.flatten_age_policy();
         self.flatten_package_maps();
         let release_mirror = self.node_download_mirrors
             .as_mut()

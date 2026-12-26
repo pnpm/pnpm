@@ -1265,3 +1265,67 @@ fn catalog_mode_and_save_target_follow_the_nested_spelling() {
             .is_err(),
     );
 }
+
+#[test]
+fn age_policy_shorthand_and_minimum_accept_whole_durations() {
+    for (duration, minutes) in
+        [("0", 0), ("90", 90), ("30m", 30), ("12h", 720), ("7d", 10080), ("2w", 20160)]
+    {
+        for value in [duration.to_owned(), format!("{{min: {duration}}}")] {
+            let settings: WorkspaceSettings =
+                serde_saphyr::from_str(&format!("agePolicy: {value}")).unwrap();
+            let mut config = Config::default();
+            settings.apply_to(&mut config, Path::new("."));
+            assert_eq!(config.minimum_release_age, Some(minutes));
+        }
+    }
+}
+
+#[test]
+fn age_policy_rejects_invalid_durations_and_unknown_keys() {
+    for value in [
+        "-1",
+        "3s",
+        "1.5d",
+        "18446744073709551615w",
+        "{min: 3y}",
+        "{minimum: 2d}",
+        "{onFail: fallback}",
+        "{onFail: {missingTime: ignore}}",
+        "{onFail: {tooNew: warn}}",
+    ] {
+        assert!(
+            serde_saphyr::from_str::<WorkspaceSettings>(&format!("agePolicy: {value}")).is_err(),
+            "{value}"
+        );
+    }
+}
+
+#[test]
+fn age_policy_preserves_implicit_minimum_and_overrides_flat_options() {
+    let settings: WorkspaceSettings = serde_saphyr::from_str("minimumReleaseAgeIgnoreMissingTime: true\nagePolicy: {onFail: {missingTime: error}, exclude: [example], unused: prune}").unwrap();
+    let mut config = Config::default();
+    settings.apply_to(&mut config, Path::new("."));
+    assert_eq!(config.minimum_release_age, Config::default().minimum_release_age);
+    assert_eq!(config.minimum_release_age_strict, None);
+    assert!(!config.minimum_release_age_ignore_missing_time);
+    assert!(config.minimum_release_age_exclude_prune);
+    assert_eq!(config.minimum_release_age_exclude, Some(vec!["example".to_string()]));
+}
+
+#[test]
+fn registry_missing_time_only_affects_the_declared_url() {
+    let settings: WorkspaceSettings = serde_saphyr::from_str("agePolicy: {onFail: error}\nregistries:\n  https://mirror.example.org/private/: {missingTime: warn}").unwrap();
+    let mut config = Config::default();
+    settings.apply_to(&mut config, Path::new("."));
+    let allows = |url| {
+        pnpm_lockfile::allow_missing_release_time(
+            Some(&config.registry_options_by_url),
+            url,
+            config.minimum_release_age_ignore_missing_time,
+        )
+    };
+    assert!(allows("https://mirror.example.org/private"));
+    assert!(!allows("https://mirror.example.org/"));
+    assert!(!allows("https://registry.npmjs.org/"));
+}

@@ -344,3 +344,17 @@ fn a_path_set_on_an_included_file_keeps_meaning_what_it_means_in_the_root() {
         "nodeLinker: hoisted\nstoreDir: ../store\n",
     );
 }
+
+#[test]
+fn age_exclusions_go_to_the_file_owning_the_group() {
+    let dir = workspace();
+    let path = dir.path().join("security.yaml");
+    fs::write(&path, "agePolicy:\n  min: 7d\n").unwrap();
+    let opts = UpdateWorkspaceManifestOptions {
+        added_minimum_release_age_excludes: &["example@1.0.0".to_string()],
+        ..Default::default()
+    };
+    update_workspace_manifest(dir.path(), &opts).unwrap();
+    assert!(read(dir.path(), "security.yaml").contains("  exclude:\n    - example@1.0.0"));
+    assert_eq!(read(dir.path(), "pnpm-workspace.yaml"), ROOT);
+}

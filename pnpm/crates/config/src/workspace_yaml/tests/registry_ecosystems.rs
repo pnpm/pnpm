@@ -162,7 +162,7 @@ fn a_url_a_layer_serves_to_pypi_loses_the_npm_routes_it_had() {
         "https://one.example.com/".to_string(),
         pnpm_lockfile::RegistryOptions {
             server_type: Some(pnpm_lockfile::RegistryServerType::Artifactory),
-            supports_time_field: None,
+            ..Default::default()
         },
     );
     WorkspaceSettings::load_at(dir.path())

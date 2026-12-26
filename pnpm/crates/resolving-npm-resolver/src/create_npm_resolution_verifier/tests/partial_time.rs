@@ -38,10 +38,14 @@ fn partially_dated_packument() -> String {
 }
 
 async fn verify_pin(version: &str) -> ResolutionVerification {
-    verify_pin_against(&partially_dated_packument(), version).await
+    verify_pin_against(&partially_dated_packument(), version, None).await
 }
 
-async fn verify_pin_against(body: &str, version: &str) -> ResolutionVerification {
+async fn verify_pin_against(
+    body: &str,
+    version: &str,
+    missing_time: Option<pnpm_lockfile::AgePolicyAction>,
+) -> ResolutionVerification {
     let mut server = mockito::Server::new_async().await;
     let registry = format!("{}/", server.url());
     let _attestation_mock = server
@@ -58,6 +62,10 @@ async fn verify_pin_against(body: &str, version: &str) -> ResolutionVerification
     let mut opts = default_opts(&registry);
     opts.release_age.minimum_minutes = Some(60 * 24);
     opts.metadata.ignore_missing_time_field = true;
+    opts.registry_options_by_url = Some(std::collections::BTreeMap::from([(
+        registry.clone(),
+        pnpm_lockfile::RegistryOptions { missing_time, ..Default::default() },
+    )]));
     opts.now = Some(now_at("2025-12-01T00:00:00Z"));
     let verifier = create_npm_resolution_verifier(opts);
     verifier.verify(
@@ -96,7 +104,7 @@ async fn unlisted_pin_fails_without_a_time_map_under_the_opt_in() {
         .expect("object")
         .remove("time");
 
-    let result = verify_pin_against(&body.to_string(), "1.2.0").await;
+    let result = verify_pin_against(&body.to_string(), "1.2.0", None).await;
 
     let ResolutionVerification::Err { code, .. } = result else {
         panic!("expected Err, got {result:?}");
@@ -177,4 +185,15 @@ fn trust_projection_reads_trust_fields_of_an_incomplete_manifest() {
         crate::fail_if_trust_downgraded(&projection, "1.1.0", &crate::TrustCheckOptions::default());
 
     assert!(result.is_ok(), "got {result:?}");
+}
+
+#[tokio::test]
+async fn registry_can_require_timestamps_when_the_global_policy_warns() {
+    let result = verify_pin_against(
+        &partially_dated_packument(),
+        "1.0.0",
+        Some(pnpm_lockfile::AgePolicyAction::Error),
+    )
+    .await;
+    assert!(matches!(result, ResolutionVerification::Err { .. }));
 }

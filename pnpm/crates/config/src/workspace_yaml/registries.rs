@@ -380,16 +380,14 @@ fn extend_registry_options(
     normalized: &str,
     declaration: &RegistryDeclaration,
 ) {
-    if declaration.server_type.is_none() && declaration.supports_time_field.is_none() {
-        return;
+    let options = RegistryOptions {
+        server_type: declaration.server_type,
+        supports_time_field: declaration.supports_time_field,
+        missing_time: declaration.missing_time,
+    };
+    if options != RegistryOptions::default() {
+        lookups.registry_options_by_url.insert(normalized.to_string(), options);
     }
-    lookups.registry_options_by_url.insert(
-        normalized.to_string(),
-        RegistryOptions {
-            server_type: declaration.server_type,
-            supports_time_field: declaration.supports_time_field,
-        },
-    );
 }
 
 /// Rebuild the declarations from the lookups they were split into, for a
@@ -430,6 +428,7 @@ pub fn to_declarations(lookups: &RegistryLookups) -> IndexMap<String, RegistryDe
         let declaration = declarations.entry(registry.clone()).or_default();
         declaration.server_type = options.server_type;
         declaration.supports_time_field = options.supports_time_field;
+        declaration.missing_time = options.missing_time;
     }
     ecosystems::extend_with_indexes(&mut declarations, &lookups.indexes_by_ecosystem);
     declarations

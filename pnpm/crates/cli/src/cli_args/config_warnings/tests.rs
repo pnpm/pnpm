@@ -31,7 +31,7 @@ fn config_with(registries: &[(&str, &str)], registry_options_by_url: &[&str]) ->
                 (*registry).to_string(),
                 RegistryOptions {
                     server_type: Some(RegistryServerType::Artifactory),
-                    supports_time_field: None,
+                    ..Default::default()
                 },
             )
         })

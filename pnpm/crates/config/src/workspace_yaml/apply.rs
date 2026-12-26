@@ -68,6 +68,7 @@ impl WorkspaceSettings {
             )*};
         }
 
+        self.flatten_age_policy();
         self.flatten_package_maps();
         identically_named_settings!(apply);
         self.apply_lockfile(config);

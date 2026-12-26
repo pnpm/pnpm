@@ -8,6 +8,7 @@ thread_local! {
 /// that method's documentation for why each one is here.
 const UNREPORTED_SETTINGS: &[&str] = &[
     // Shapes only a file has; the resolved form reports elsewhere.
+    "agePolicy",
     "registries",
     "namedRegistries",
     "catalog",

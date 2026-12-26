@@ -778,3 +778,27 @@ pub fn exclude_prune_settings_from_pnpm_config_env() {
     assert!(config.minimum_release_age_exclude_prune);
     assert!(config.trust_policy_exclude_prune);
 }
+
+#[test]
+fn age_policy_failure_actions_are_independent() {
+    let tmp = tempdir().unwrap();
+    for (yaml, strict, allow_undated) in [
+        ("agePolicy: 7d", true, true),
+        ("agePolicy: {exclude: [example]}", false, true),
+        ("agePolicy: {min: 7d, onFail: warn}", false, true),
+        ("agePolicy: {onFail: error}", true, false),
+        ("agePolicy: {onFail: {noMatureVersion: error, missingTime: warn}}", true, true),
+        ("agePolicy: {onFail: {noMatureVersion: warn, missingTime: error}}", false, false),
+        ("agePolicy: {min: 7d, onFail: {missingTime: error}}", true, false),
+        (
+            "minimumReleaseAgeIgnoreMissingTime: false\nagePolicy: {onFail: {noMatureVersion: warn}}",
+            false,
+            false,
+        ),
+    ] {
+        fs::write(tmp.path().join("pnpm-workspace.yaml"), yaml).unwrap();
+        let config = Config::new().current::<HostNoHome>(tmp.path()).unwrap();
+        assert_eq!(config.resolved_minimum_release_age_strict(), strict, "{yaml}");
+        assert_eq!(config.minimum_release_age_ignore_missing_time, allow_undated, "{yaml}");
+    }
+}

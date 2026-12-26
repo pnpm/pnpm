@@ -114,9 +114,6 @@ fn remove_audit_config_ghsas(manifest: &mut Manifest, block: &str) -> bool {
 /// `block` are never touched. A missing block or key is a no-op.
 fn remove_block_list_key(manifest: &mut Manifest, block: &str, key: &str) {
     let text = manifest.document.text();
-    if locate(text, &[block]).is_none() {
-        return;
-    }
     let keys = mapping_keys(text, &[block]);
     if !keys.iter().any(|k| k == key) {
         return;
@@ -167,6 +164,9 @@ pub(crate) fn set_minimum_release_age_excludes(manifest: &mut Manifest, items: &
 /// and only the changed entries are re-rendered. Returns whether anything
 /// changed.
 fn set_exclude_list(manifest: &mut Manifest, list: ExcludeList, items: &[String]) -> bool {
+    if list.key == MINIMUM_RELEASE_AGE_EXCLUDE.key && manifest.exceptions.nested_age {
+        return set_nested_age_excludes(manifest, items);
+    }
     let ExcludeList { key: block, decoded } = list;
 
     if items.is_empty() {
@@ -210,6 +210,47 @@ fn set_exclude_list(manifest: &mut Manifest, list: ExcludeList, items: &[String]
     replace_exclude_sequence(manifest, block, items);
     *decoded(manifest) = Some(items.to_vec());
     true
+}
+
+fn set_nested_age_excludes(manifest: &mut Manifest, items: &[String]) -> bool {
+    let current = manifest.exceptions.release_age.as_deref().unwrap_or_default();
+    if current == items {
+        return false;
+    }
+    let text = manifest.document.text();
+    if matches!(locate_mapping(text, &["agePolicy"]), Inline::Unsupported)
+        || matches!(locate_sequence(text, &["agePolicy", "exclude"]), Inline::Unsupported)
+    {
+        return false;
+    }
+    if items.is_empty() {
+        remove_block_list_key(manifest, "agePolicy", "exclude");
+        // A shadowed legacy list must not become active after the last exclusion is pruned.
+        remove_exclude_list(manifest, MINIMUM_RELEASE_AGE_EXCLUDE);
+        manifest.exceptions.release_age = None;
+    } else {
+        let updated = reconcile_nested_age_excludes(text, current, items)
+            .unwrap_or_else(|| upsert_sequence_entry(text, "agePolicy", "exclude", items));
+        manifest.document.set_text(updated);
+        manifest.exceptions.release_age = Some(items.to_vec());
+    }
+    true
+}
+
+fn reconcile_nested_age_excludes(
+    text: &str,
+    current: &[String],
+    items: &[String],
+) -> Option<String> {
+    let mapping = locate(text, &["agePolicy"])?;
+    let entry = mapping.entries
+        .iter()
+        .find(|entry| entry.key == "exclude")?;
+    let range = entry.line_start + mapping.entry_indent..entry.block_end;
+    let updated = reconcile_sequence_items(&text[range.clone()], "exclude", current, items)?;
+    let mut result = text.to_owned();
+    result.replace_range(range, &updated);
+    Some(result)
 }
 
 fn replace_exclude_sequence(manifest: &mut Manifest, block: &str, items: &[String]) {

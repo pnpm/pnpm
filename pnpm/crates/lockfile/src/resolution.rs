@@ -9,11 +9,13 @@ pub use platform_selection::{
 };
 pub use pnpm_crypto_hash::has_complete_sha512_digest;
 pub use registry::{
+    AgePolicyAction,
     DeclaredRegistryPrefixes,
     RegistryContext,
     RegistryOptions,
     RegistryServerType,
     TarballUrlOptions,
+    allow_missing_release_time,
     normalized_registry_key,
     npm_tarball_url,
     pick_registry_for_package,

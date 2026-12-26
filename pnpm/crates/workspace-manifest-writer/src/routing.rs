@@ -250,8 +250,13 @@ pub(crate) fn update_included_manifests(
             source,
         })?;
     let catalogs = route_catalogs(manifests, opts.updated_catalogs)?;
+    let age_key = if merged.as_ref().is_some_and(|manifest| manifest.exceptions.nested_age) {
+        "agePolicy"
+    } else {
+        "minimumReleaseAgeExclude"
+    };
     let excludes_target = (!opts.added_minimum_release_age_excludes.is_empty())
-        .then(|| manifests.target_for_setting("minimumReleaseAgeExclude"))
+        .then(|| manifests.target_for_setting(age_key))
         .transpose()?;
     let mut edited = Vec::new();
     for target in manifests.targets() {

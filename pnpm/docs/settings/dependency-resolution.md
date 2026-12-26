@@ -482,6 +482,30 @@ pnpm v11 behaved as if this setting were `true`. To install optional
 dependencies for other platforms on purpose, prefer
 [`supportedArchitectures`](#supportedarchitectures).
 
+### agePolicy
+
+Use `agePolicy: 7d` to wait a week before installing a new release. To set exceptions or change how pnpm handles missing publication times, use a mapping.
+
+```yaml
+agePolicy:
+  min: 7d
+  onFail:
+    noMatureVersion: error
+    missingTime: warn
+  exclude:
+    - example-package
+  unused: prune
+```
+
+* `min` accepts whole minutes or a whole number followed by `m`, `h`, `d`, or `w` for minutes, hours, days, or weeks. Set it to `0` to disable the check.
+* `onFail: error` enforces both checks. `onFail: warn` allows both exceptions. To control them separately, set either or both fields under `onFail`.
+  * [`noMatureVersion`](#minimumreleaseagestrict) applies when no version in the requested range is old enough. `error` stops resolution. `warn` allows pnpm to install a younger release. The default is `error` when you set a minimum and `warn` otherwise.
+  * [`missingTime`](#minimumreleaseageignoremissingtime) defaults to `warn`. pnpm warns and skips the age check for an undated release. Set it to `error` to require a publication time. You can [override this for one npm registry](../registries.md#missingtime).
+* [`exclude`](#minimumreleaseageexclude) lists exempt packages or versions.
+* [`unused`](#minimumreleaseageexcludeprune) accepts `ignore` (the default) or `prune` to remove unused exclusions from the workspace file.
+
+Each option takes precedence over its corresponding `minimumReleaseAge` setting in the same file.
+
 ### minimumReleaseAge
 
 * Default: **1440**
