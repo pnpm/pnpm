@@ -179,6 +179,22 @@ fn test_fix_keeps_object_bin() {
 }
 
 #[test]
+fn test_fix_keeps_the_order_of_the_other_fields() {
+    let mut manifest = json!({
+        "name": "test-pkg",
+        "version": 1,
+        "description": "hello",
+        "license": "MIT",
+        "type": "module"
+    });
+    fix_manifest(&mut manifest);
+    assert_eq!(
+        manifest.to_string(),
+        r#"{"name":"test-pkg","description":"hello","license":"MIT","type":"module"}"#,
+    );
+}
+
+#[test]
 fn test_fix_normalizes_repository() {
     let mut manifest = json!({ "name": "test-pkg", "repository": "pnpm/example" });
     fix_manifest(&mut manifest);
@@ -210,6 +226,23 @@ fn test_delete_nested_key() {
     assert!(delete_object_value_by_property_path(&mut value, "scripts.build").unwrap());
     assert!(value["scripts"].get("build").is_none());
     assert_eq!(value["scripts"]["test"], "echo test");
+}
+
+#[test]
+fn test_delete_keeps_the_order_of_the_other_keys() {
+    let mut value = json!({
+        "exports": {
+            "types": "./index.d.ts",
+            "node": "./node.js",
+            "browser": "./browser.js",
+            "default": "./other.js"
+        }
+    });
+    assert!(delete_object_value_by_property_path(&mut value, "exports.types").unwrap());
+    assert_eq!(
+        value.to_string(),
+        r#"{"exports":{"node":"./node.js","browser":"./browser.js","default":"./other.js"}}"#,
+    );
 }
 
 #[test]

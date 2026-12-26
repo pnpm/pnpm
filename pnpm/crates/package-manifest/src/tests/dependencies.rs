@@ -894,10 +894,10 @@ fn save_drops_a_dependency_field_the_removal_emptied() {
         read_to_string(&path).unwrap(),
         r#"{
   "name": "foo",
+  "peerDependencies": {},
   "devDependencies": {
     "baz": "1.0.0"
-  },
-  "peerDependencies": {}
+  }
 }
 "#,
     );

@@ -381,7 +381,7 @@ fn remove_ill_typed_field(
         .get(field)
         .is_some_and(|value| !well_typed(value))
     {
-        obj.remove(field);
+        obj.shift_remove(field);
     }
 }
 

@@ -487,7 +487,7 @@ impl PackageManifest {
     fn remove_from_object(&mut self, key: &str, removed_packages: &[String]) {
         if let Some(object) = self.value.get_mut(key).and_then(Value::as_object_mut) {
             for name in removed_packages {
-                object.remove(name);
+                object.shift_remove(name);
             }
         }
     }

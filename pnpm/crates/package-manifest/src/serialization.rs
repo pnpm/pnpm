@@ -109,7 +109,7 @@ pub(super) fn normalize_dependency_fields(manifest: &mut Value, keep_empty: &[&s
             _ => continue,
         };
         if is_empty_object && !keep_empty.contains(&field) {
-            manifest.remove(field);
+            manifest.shift_remove(field);
         }
     }
 }

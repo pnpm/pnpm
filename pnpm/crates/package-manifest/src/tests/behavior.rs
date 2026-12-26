@@ -205,6 +205,44 @@ fn save_forgets_the_blank_line_of_a_removed_member() {
     );
 }
 
+#[test]
+fn removing_the_last_dependency_keeps_the_order_of_the_other_fields() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("package.json");
+    std::fs::write(
+        &path,
+        r#"{"name":"foo","dependencies":{"a":"1.0.0"},"dependenciesMeta":{"a":{},"c":{},"b":{}},"license":"MIT","type":"module"}"#,
+    )
+    .unwrap();
+    let mut manifest = PackageManifest::from_path(path.clone()).unwrap();
+    manifest.remove_dependencies(&["a".to_string()], None);
+    manifest.save().unwrap();
+
+    assert_eq!(
+        read_to_string(&path).unwrap(),
+        r#"{"name":"foo","dependenciesMeta":{"c":{},"b":{}},"license":"MIT","type":"module"}"#,
+    );
+}
+
+#[test]
+fn removing_a_runtime_keeps_the_order_of_the_other_dev_engines() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("package.json");
+    std::fs::write(
+        &path,
+        r#"{"devEngines":{"runtime":{"name":"node","version":"22","onFail":"download"},"os":{"name":"linux"},"cpu":{"name":"x64"}}}"#,
+    )
+    .unwrap();
+    let mut manifest = PackageManifest::from_path(path.clone()).unwrap();
+    manifest.remove_dependencies(&["node".to_string()], Some(DependencyGroup::Dev));
+    manifest.save().unwrap();
+
+    assert_eq!(
+        read_to_string(&path).unwrap(),
+        r#"{"devEngines":{"os":{"name":"linux"},"cpu":{"name":"x64"}}}"#,
+    );
+}
+
 /// The preserved indentation unit is capped at 10 characters on write,
 /// like `JSON.stringify`'s `space` argument.
 #[test]

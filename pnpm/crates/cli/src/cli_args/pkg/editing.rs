@@ -234,5 +234,5 @@ fn remove_value(current: &mut Value, last: &Segment) -> miette::Result<bool> {
         }
     };
     let Some(obj) = current.as_object_mut() else { return Ok(false) };
-    Ok(obj.remove(&key).is_some())
+    Ok(obj.shift_remove(&key).is_some())
 }
