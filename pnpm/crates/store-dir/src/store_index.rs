@@ -152,6 +152,7 @@ impl StoreIndex {
         let conn = Connection::open_with_flags(&db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
             .map_err(|source| StoreIndexError::Open { path: db_path.clone(), source })?;
         conn.busy_timeout(std::time::Duration::from_secs(5))
+            .and_then(|()| conn.execute_batch(schema::MMAP_PRAGMA))
             .map_err(|source| StoreIndexError::Open { path: db_path, source })?;
         Ok(StoreIndex::sqlite(
             conn,

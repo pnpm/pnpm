@@ -150,7 +150,7 @@ fn save_content_to_path(
         return Ok(existing.metadata);
     }
     let target = lockfile_write_target(path, symlinked).map_err(SaveLockfileError::WriteFile)?;
-    write_atomic(&target, output.as_bytes())
+    write_atomic(&target, output.as_bytes(), Durability::Synced)
 }
 
 /// The text [`save_value_to_path`] would leave in the lockfile at `path`,
@@ -418,6 +418,9 @@ impl Lockfile {
     ///   is written atomically: serialize → write next-to + rename.
     ///   The rename is the only step an observer can race against,
     ///   so a partial install will never leave a torn lockfile.
+    ///
+    /// The file is not flushed to the device, like the `node_modules` it
+    /// describes. A blank file, which a power loss can leave, loads as absent.
     pub fn save_current_to_install_state_dir(
         &self,
         install_state_dir: &Path,
@@ -441,18 +444,35 @@ impl Lockfile {
             // `Shape::Suffixed`.
             let content =
                 serialize_yaml::to_string(self).map_err(SaveLockfileError::SerializeYaml)?;
-            write_atomic(&target, content.as_bytes()).map(drop)
+            write_atomic(&target, content.as_bytes(), Durability::Cached).map(drop)
         }
     }
 }
 
-/// Makes the temp file a faithful stand-in for `target`: flushed, so the rename
-/// can't publish a directory entry whose data didn't survive a power loss, and
-/// carrying `target`'s mode, which the rename would otherwise reset to the umask
-/// default.
-fn fill_temp_file(file: &mut fs::File, content: &[u8], target: &Path) -> io::Result<()> {
+/// Whether an atomic write survives a power loss.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Durability {
+    /// Flushed before the rename, so the rename can't publish a directory entry
+    /// whose data was lost. The flush waits for the filesystem to commit
+    /// everything else the process wrote.
+    Synced,
+    /// Left to the operating system's write-back.
+    Cached,
+}
+
+/// Makes the temp file a faithful stand-in for `target`: as durable as
+/// `durability` asks, and carrying `target`'s mode, which the rename would
+/// otherwise reset to the umask default.
+fn fill_temp_file(
+    file: &mut fs::File,
+    content: &[u8],
+    target: &Path,
+    durability: Durability,
+) -> io::Result<()> {
     file.write_all(content)?;
-    pnpm_fs::sync_file(file)?;
+    if durability == Durability::Synced {
+        pnpm_fs::sync_file(file)?;
+    }
     carry_mode_across(file, target)
 }
 
@@ -496,7 +516,11 @@ fn lockfile_file_name(target: &Path) -> String {
 /// the hardening already in `pnpm_fs::ensure_file::write_atomic`.
 /// The metadata of the written file, read through a handle kept across the
 /// rename where the platform allows renaming an open file.
-fn write_atomic(target: &Path, content: &[u8]) -> Result<Option<fs::Metadata>, SaveLockfileError> {
+fn write_atomic(
+    target: &Path,
+    content: &[u8],
+    durability: Durability,
+) -> Result<Option<fs::Metadata>, SaveLockfileError> {
     /// Sixteen fresh counter values is plenty, under benign
     /// conditions we never collide; under shared-store-across-
     /// containers the chance of 16 consecutive same-pid same-counter
@@ -531,7 +555,7 @@ fn write_atomic(target: &Path, content: &[u8]) -> Result<Option<fs::Metadata>, S
             Err(error) => return Err(SaveLockfileError::WriteFile(error)),
         };
 
-        if let Err(error) = fill_temp_file(&mut file, content, target) {
+        if let Err(error) = fill_temp_file(&mut file, content, target, durability) {
             drop(file);
             let _ = fs::remove_file(&tmp);
             return Err(SaveLockfileError::WriteFile(error));

@@ -144,7 +144,7 @@ impl VerifiedFileIntegrity {
     }
 }
 
-/// CAFS paths whose on-disk integrity has already been verified during
+/// CAFS files whose on-disk integrity has already been verified during
 /// the current install, with the mode the check read (`None` where the
 /// platform has no POSIX mode). The caller threads one cache through
 /// every [`check_pkg_files_integrity`] invocation so a CAFS blob that
@@ -156,7 +156,15 @@ impl VerifiedFileIntegrity {
 /// readers and writers. `DashMap` gives us that without any external
 /// locking. Race-window duplicate verifies are benign (the per-file verify
 /// path is idempotent) and rare in practice.
-pub type VerifiedFilesCache = DashMap<PathBuf, Option<pnpm_fs::FileMode>>;
+pub type VerifiedFilesCache =
+    DashMap<VerifiedFileKey, Option<pnpm_fs::FileMode>, rustc_hash::FxBuildHasher>;
+
+/// A CAFS file as a store-index row names it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct VerifiedFileKey {
+    pub(super) digest: String,
+    pub(super) executable: bool,
+}
 
 /// Shared handle to a [`VerifiedFilesCache`], what every install-scope
 /// caller passes around. `Arc` so the same cache survives across the

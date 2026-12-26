@@ -133,9 +133,9 @@ pub fn file_mode_of(metadata: &std::fs::Metadata) -> FileMode {
 /// mode may have lost its exec bit on a copy / reflink fallback.
 #[must_use]
 pub fn cas_path_is_executable(path: &Path) -> bool {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name.ends_with("-exec"))
+    path.as_os_str()
+        .as_encoded_bytes()
+        .ends_with(b"-exec")
 }
 
 /// The sha512 hex digest of a CAS file's contents, read from its path
@@ -173,23 +173,25 @@ const CAS_DIGEST_MIN_LENGTH: usize = 40;
 /// `isCafsFile`.
 #[must_use]
 pub fn is_cas_file_path(path: &Path) -> bool {
-    fn component(path: Option<&Path>) -> Option<&str> {
-        path?.file_name()?.to_str()
-    }
-    fn is_lower_hex(value: &str) -> bool {
+    fn is_lower_hex(value: &[u8]) -> bool {
         value
-            .bytes()
+            .iter()
             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
     }
-    let Some(name) = component(Some(path)) else { return false };
-    let digest = name.strip_suffix("-exec").unwrap_or(name);
-    let shard_dir = path.parent();
-    let Some(shard) = component(shard_dir) else { return false };
+    // Every link of an install asks this, so it reads the path's bytes instead
+    // of parsing its components.
+    let mut components = path
+        .as_os_str()
+        .as_encoded_bytes()
+        .rsplit(|&byte| std::path::is_separator(char::from(byte)));
+    let Some(name) = components.next() else { return false };
+    let digest = name.strip_suffix(b"-exec").unwrap_or(name);
+    let Some(shard) = components.next() else { return false };
     digest.len() >= CAS_DIGEST_MIN_LENGTH
         && is_lower_hex(digest)
         && shard.len() == 2
         && is_lower_hex(shard)
-        && component(shard_dir.and_then(Path::parent)) == Some("files")
+        && components.next() == Some(b"files")
 }
 
 /// Open `path` for permission changes,

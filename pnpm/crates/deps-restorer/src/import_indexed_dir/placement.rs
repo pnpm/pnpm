@@ -19,11 +19,11 @@ use pnpm_fs::{
 };
 use pnpm_reporter::Reporter;
 use rayon::prelude::*;
+use rustc_hash::{
+    FxHashMap,
+    FxHashSet,
+};
 use std::{
-    collections::{
-        HashMap,
-        HashSet,
-    },
     fs,
     io,
     path::{
@@ -143,32 +143,35 @@ fn entries_by_target_dir<'a>(
     cas_paths: &'a pnpm_fs::CasPaths,
     marker: Option<&str>,
 ) -> Vec<Vec<(&'a str, &'a StoreFile)>> {
-    let mut groups: HashMap<Option<&Path>, Vec<(&str, &StoreFile)>> = HashMap::new();
+    let mut groups: FxHashMap<&str, Vec<(&str, &StoreFile)>> = FxHashMap::default();
     for (cleaned_entry, store_path) in cas_paths {
         if Some(cleaned_entry.as_str()) == marker {
             continue;
         }
         groups
-            .entry(Path::new(cleaned_entry).parent())
+            .entry(parent_dir(cleaned_entry))
             .or_default()
             .push((cleaned_entry, store_path));
     }
     groups.into_values().collect()
 }
+
+/// The directory of `entry`, a `/`-separated path in a package. Empty for a
+/// file at the package root.
+fn parent_dir(entry: &str) -> &str {
+    entry.rsplit_once('/').map_or("", |(parent, _)| parent)
+}
+
 pub(super) fn create_indexed_dirs(
     dir_path: &Path,
     cas_paths: &pnpm_fs::CasPaths,
     placement: Placement,
 ) -> Result<(), ImportIndexedDirError> {
-    let mut rel_dirs: HashSet<&str> = HashSet::new();
-    for entry in cas_paths.keys() {
-        if let Some(parent) = Path::new(entry).parent()
-            && let Some(rel) = parent.to_str()
-            && !rel.is_empty()
-        {
-            rel_dirs.insert(rel);
-        }
-    }
+    let rel_dirs: FxHashSet<&str> = cas_paths
+        .keys()
+        .map(|entry| parent_dir(entry))
+        .filter(|parent| !parent.is_empty())
+        .collect();
 
     // The package root itself: pnpm's `importIndexedDir` mkdirs
     // `newDir` before calling `tryImportIndexedDir`, so do that here
@@ -217,7 +220,7 @@ fn place_entry<Reporter: self::Reporter>(
     };
     let store_path = source.as_ref();
     match placement {
-        Placement::Fresh => {
+        Placement::Staged | Placement::Fresh => {
             import_into_fresh_target::<Reporter>(logged_methods, import_method, store_path, target)
                 .map_err(ImportIndexedDirError::LinkFile)
         }
@@ -231,8 +234,8 @@ fn place_entry<Reporter: self::Reporter>(
     }
 }
 
-/// The completion marker is always placed atomically, in either
-/// placement, so no reader observes it half-written. A repair adds the
+/// The completion marker is placed atomically wherever a reader can see the
+/// directory, so none observes it half-written. A repair adds the
 /// clearing pass, since the marker path may hold a directory in a tree
 /// damaged badly enough to need one.
 fn place_marker<Reporter: self::Reporter>(
@@ -247,6 +250,15 @@ fn place_marker<Reporter: self::Reporter>(
     else {
         return Ok(());
     };
+    if placement == Placement::Staged {
+        return import_into_fresh_target::<Reporter>(
+            logged_methods,
+            import_method,
+            &store_path,
+            target,
+        )
+        .map_err(ImportIndexedDirError::LinkFile);
+    }
     if placement == Placement::Repair {
         clear_dir_blocking_file::<Host>(target)?;
     }

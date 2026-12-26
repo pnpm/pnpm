@@ -229,6 +229,7 @@ libsql = { version = "0.9.30", default-features = false, features = ["core", "re
 lzma-rust2 = { version = "0.27.0", default-features = false, features = ["std", "optimization", "xz"] }
 futures-util = { version = "0.3.34" }
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
+libdeflater = { version = "1.27.1" }
 gethostname = { version = "1.1.0" }
 getrandom = { version = "0.4.4" }
 miette = { version = "7.6.0", features = ["fancy"] }
@@ -526,6 +527,32 @@ opt-level = 3
 [profile.release.package.serde-saphyr]
 opt-level = 3
 [profile.release.package.serde_json]
+opt-level = 3
+
+# The crates that unpack, hash, index, and link package files.
+[profile.release.package.dashmap]
+opt-level = 3
+[profile.release.package.hashbrown]
+opt-level = 3
+[profile.release.package.libdeflate-sys]
+opt-level = 3
+[profile.release.package.pnpm-deps-restorer]
+opt-level = 3
+[profile.release.package.pnpm-fs]
+opt-level = 3
+[profile.release.package.pnpm-store-dir]
+opt-level = 3
+[profile.release.package.pnpm-tarball]
+opt-level = 3
+[profile.release.package.rayon-core]
+opt-level = 3
+[profile.release.package.rmp-serde]
+opt-level = 3
+[profile.release.package.sha2]
+opt-level = 3
+[profile.release.package.tar]
+opt-level = 3
+[profile.release.package.zlib-rs]
 opt-level = 3
 
 # Use the `--profile release-debug` flag to show symbols in release mode.

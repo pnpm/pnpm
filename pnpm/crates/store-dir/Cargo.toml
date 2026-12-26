@@ -28,6 +28,7 @@ pipe-trait = { workspace = true }
 rayon = { workspace = true }
 rmp-serde = { workspace = true }
 rusqlite = { workspace = true }
+rustc-hash = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

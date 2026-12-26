@@ -38,15 +38,17 @@ fs.writeFileSync('payload.txt', process.env.BUILD_STAMP)",
 enum BuildPermission {
     Allowed,
     Denied,
+    Undecided,
 }
 
 fn set_build_permission(project: &Path, permission: BuildPermission) {
-    let allowed = match permission {
-        BuildPermission::Allowed => true,
-        BuildPermission::Denied => false,
+    let policy = match permission {
+        BuildPermission::Allowed => "allowBuilds:\n  'writer@file:../writer.tgz': true\n",
+        BuildPermission::Denied => "allowBuilds:\n  'writer@file:../writer.tgz': false\n",
+        BuildPermission::Undecided => "strictDepBuilds: false\n",
     };
     fs::write(project.join("pnpm-workspace.yaml"), format!(
-        "storeDir: ../store\nvirtualStoreType: project\npackageImportMethod: hardlink\nsideEffectsCache: false\nallowBuilds:\n  'writer@file:../writer.tgz': {allowed}\n",
+        "storeDir: ../store\nvirtualStoreType: project\npackageImportMethod: hardlink\nsideEffectsCache: false\n{policy}",
     )).unwrap();
 }
 
@@ -69,11 +71,19 @@ fn install(root: &Path, name: &str, permission: BuildPermission, group: &str) ->
 
 #[test]
 fn script_writes_are_private_on_install_and_after_a_denied_build_is_enabled() {
+    assert_script_writes_are_private(BuildPermission::Denied);
+}
+
+#[test]
+fn script_writes_are_private_on_install_and_after_an_undecided_build_is_enabled() {
+    assert_script_writes_are_private(BuildPermission::Undecided);
+}
+
+fn assert_script_writes_are_private(unapproved: BuildPermission) {
     let root = tempfile::tempdir().unwrap();
     write_fixture(root.path());
-    let sibling =
-        install(root.path(), "denied", BuildPermission::Denied, "dependencies").join(PAYLOAD);
-    let rebuilt = install(root.path(), "rebuilt", BuildPermission::Denied, "dependencies");
+    let sibling = install(root.path(), "sibling", unapproved, "dependencies").join(PAYLOAD);
+    let rebuilt = install(root.path(), "rebuilt", unapproved, "dependencies");
     let store = pnpm_store_dir::StoreDir::new(root.path().join("store"))
         .cas_file_path(Sha512::digest(ORIGINAL), false);
     assert!(same_file::is_same_file(rebuilt.join(PAYLOAD), &store).unwrap());

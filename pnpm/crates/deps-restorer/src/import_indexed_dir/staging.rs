@@ -156,7 +156,7 @@ fn populate_staging_dir<Reporter: self::Reporter>(
         import_method,
         &paths.stage,
         cas_paths,
-        Placement::Fresh,
+        Placement::Staged,
         symlink_targets.map(|policy| (dir_path, policy)),
     ) {
         let _ = fs::remove_dir_all(&paths.stage);

@@ -33,10 +33,19 @@ async fn fetch(
     kind: IntegrityKind,
     store_dir: &'static StoreDir,
 ) -> Result<ArchiveIntegrity, TarballError> {
+    let verification = ArchiveVerification::new(integrity.map(checkable), kind);
+    fetch_verified(url, &verification, store_dir).await
+}
+
+async fn fetch_verified(
+    url: &str,
+    verification: &ArchiveVerification,
+    store_dir: &'static StoreDir,
+) -> Result<ArchiveIntegrity, TarballError> {
     fetch_and_extract_with_retry::<SilentReporter>(
         &ThrottledClient::default(),
         url,
-        &ArchiveVerification::new(integrity.map(checkable), kind),
+        verification,
         None,
         crate::TarLimits::default(),
         0,
@@ -71,6 +80,28 @@ async fn a_tgz_reports_the_integrity_of_its_tar() {
             .await
             .expect("the tgz must extract");
         assert_eq!(integrity, ArchiveIntegrity { resource: sha512(&tgz), tar: Some(sha512(&tar)) });
+    }
+}
+
+#[tokio::test]
+async fn only_a_resource_pin_skips_the_tar_hash() {
+    for tar in [small_tar(), many_file_tar(), large_tar()] {
+        let tgz = gzip_bytes(&tar);
+        let resource = sha512(&tgz);
+        let cases = [
+            (Some(&resource), IntegrityKind::Resource, None),
+            (None, IntegrityKind::Resource, Some(sha512(&tar))),
+            (Some(&resource), IntegrityKind::ResourceOrTar, Some(sha512(&tar))),
+        ];
+        for (pin, kind, expected) in cases {
+            let (_store_keep, store_dir) = tempdir_with_leaked_path();
+            let (_server, _mock, url) = serve(tgz.clone(), None).await;
+            let verification =
+                ArchiveVerification::new(pin.map(checkable), kind).skipping_unpinned_tar();
+            let integrity =
+                fetch_verified(&url, &verification, store_dir).await.expect("the tgz must extract");
+            assert_eq!(integrity, ArchiveIntegrity { resource: resource.clone(), tar: expected });
+        }
     }
 }
 
