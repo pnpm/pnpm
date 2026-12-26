@@ -1,17 +1,23 @@
-use super::{
-    Arc,
-    BTreeMap,
+use super::super::{
     DependencySpec,
-    DirectDepVersion,
-    DirectDepVersions,
+    lock_recoverable,
+    tree_ctx::TreeCtx,
+    workspace_ctx::{
+        DirectDepVersion,
+        DirectDepVersions,
+    },
+};
+use pnpm_lockfile::{
     PkgName,
     PkgNameVerPeer,
     ProjectSnapshot,
     ResolvedDependencyMap,
     SnapshotDepRef,
     SnapshotEntry,
-    TreeCtx,
-    lock_recoverable,
+};
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
 };
 
 /// Record the importer direct deps whose manifest specifier differs from
@@ -278,10 +284,10 @@ pub(crate) async fn preseed_changed_direct_versions<Chain>(
     resolver: &Chain,
     wanted: &[DependencySpec],
     importer_id: &str,
-    parent_pkg_aliases: &Arc<super::ParentPkgAliases>,
-) -> Result<(), super::ResolveDependencyTreeError>
+    parent_pkg_aliases: &Arc<crate::parent_pkg_aliases::ParentPkgAliases>,
+) -> Result<(), super::super::ResolveDependencyTreeError>
 where
-    Chain: super::Resolver + ?Sized,
+    Chain: pnpm_resolving_resolver_base::Resolver + ?Sized,
 {
     let Some(lockfile) = ctx.workspace.reuse.lockfile.as_deref() else {
         return Ok(());
@@ -328,10 +334,10 @@ async fn preseed_one_changed_direct<Chain>(
     resolver: &Chain,
     spec: DependencySpec,
     importer_id: &str,
-    parent_pkg_aliases: &Arc<super::ParentPkgAliases>,
-) -> Result<Option<(String, String)>, super::ResolveDependencyTreeError>
+    parent_pkg_aliases: &Arc<crate::parent_pkg_aliases::ParentPkgAliases>,
+) -> Result<Option<(String, String)>, super::super::ResolveDependencyTreeError>
 where
-    Chain: super::Resolver + ?Sized,
+    Chain: pnpm_resolving_resolver_base::Resolver + ?Sized,
 {
     let resolved = resolve_direct_dependency(
         ctx,
@@ -358,13 +364,13 @@ pub(crate) async fn resolve_direct_dependency_detached<Chain>(
     resolver: &Chain,
     spec: DependencySpec,
     importer_id: &str,
-    parent_pkg_aliases: &Arc<super::ParentPkgAliases>,
+    parent_pkg_aliases: &Arc<crate::parent_pkg_aliases::ParentPkgAliases>,
 ) -> Result<
     Option<Arc<pnpm_resolving_resolver_base::ResolveResult>>,
-    super::ResolveDependencyTreeError,
+    super::super::ResolveDependencyTreeError,
 >
 where
-    Chain: super::Resolver + ?Sized,
+    Chain: pnpm_resolving_resolver_base::Resolver + ?Sized,
 {
     resolve_direct_dependency(
         ctx,
@@ -400,15 +406,15 @@ impl DirectResolution {
         self,
         ctx: &TreeCtx,
         resolver: &Chain,
-        wanted: &mut super::WantedDependency,
-        edge: &super::ChildEdge<'_>,
+        wanted: &mut pnpm_resolving_resolver_base::WantedDependency,
+        edge: &super::super::walk::ChildEdge<'_>,
         prior_key: Option<&PkgNameVerPeer>,
     ) -> Result<
         Option<Arc<pnpm_resolving_resolver_base::ResolveResult>>,
-        super::ResolveDependencyTreeError,
+        super::super::ResolveDependencyTreeError,
     >
     where
-        Chain: super::Resolver + ?Sized,
+        Chain: pnpm_resolving_resolver_base::Resolver + ?Sized,
     {
         match self {
             DirectResolution::ChangedDirectPreseed => {
@@ -430,14 +436,14 @@ async fn resolve_direct_dependency<Chain>(
     resolver: &Chain,
     spec: DependencySpec,
     importer_id: &str,
-    parent_pkg_aliases: &Arc<super::ParentPkgAliases>,
+    parent_pkg_aliases: &Arc<crate::parent_pkg_aliases::ParentPkgAliases>,
     purpose: DirectResolution,
 ) -> Result<
     Option<Arc<pnpm_resolving_resolver_base::ResolveResult>>,
-    super::ResolveDependencyTreeError,
+    super::super::ResolveDependencyTreeError,
 >
 where
-    Chain: super::Resolver + ?Sized,
+    Chain: pnpm_resolving_resolver_base::Resolver + ?Sized,
 {
     let mut wanted_dep = super::super::wanted_from_spec(spec);
     let reuse = super::ReuseSource::Importer { importer_id: importer_id.to_string() };
@@ -451,7 +457,7 @@ where
         return Ok(Some(Arc::new(reused.result)));
     }
     let ancestors = Arc::new(Vec::new());
-    let edge = super::ChildEdge {
+    let edge = super::super::walk::ChildEdge {
         ancestor_ids: &ancestors,
         depth: 0,
         parent_optional: false,
@@ -459,7 +465,7 @@ where
         pick_overlay: ctx.options.base.version.preferred_versions_overlay.clone(),
         parent_dir: None,
         parent_pkg_aliases,
-        parent_origin: super::ParentOrigin::RootOrLocal,
+        parent_origin: super::super::walk::ParentOrigin::RootOrLocal,
     };
     purpose.try_resolve_edge(ctx, resolver, &mut wanted_dep, &edge, prior_key.as_ref()).await
 }

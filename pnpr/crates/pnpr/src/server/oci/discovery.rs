@@ -1,33 +1,49 @@
 use super::{
-    Action,
-    CanonicalPackageName,
+    super::{
+        authentication::{
+            Action,
+            authorize,
+        },
+        documents::read_hosted_document,
+        ecosystem::{
+            addressed_registry,
+            hosted_sources,
+        },
+        package_reads::{
+            RegistrySource,
+            resolve_ecosystem_source,
+        },
+        private_no_cache,
+    },
     Catalog,
     ECOSYSTEM,
-    Ecosystem,
+    Refusal,
+    Request,
+    TagList,
+    error,
+    query_param,
+    response::{
+        insert_header,
+        json,
+        method_not_allowed,
+        registry_error,
+        unknown_repository,
+    },
+};
+use axum::{
+    http::{
+        Method,
+        StatusCode,
+    },
+    response::Response,
+};
+use pnpr_error::RegistryError;
+use pnpr_oci::{
     ErrorCode,
     ImageDocument,
-    Method,
-    Refusal,
-    RegistryError,
-    RegistrySource,
-    Request,
-    Response,
-    StatusCode,
-    TagList,
-    addressed_registry,
-    authorize,
-    error,
-    hosted_sources,
-    insert_header,
-    json,
-    method_not_allowed,
-    private_no_cache,
-    query_param,
-    read_hosted_document,
-    registry_error,
-    resolve_ecosystem_source,
-    unknown_repository,
 };
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_registry::Ecosystem;
 
 impl Request {
     pub(super) fn page_size(&self) -> Result<Option<usize>, Refusal> {

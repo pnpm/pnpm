@@ -1,14 +1,28 @@
 use super::{
-    Arc,
+    RegistryPackageSpec,
+    RegistryPackageSpecType,
+    semver_range::cached_range,
+};
+use node_semver::Version;
+use pnpm_registry::{
     DerivedPackuments,
     Package,
-    PackageVersionPolicy,
     PackageVersions,
-    PolicyMatch,
-    Version,
+    VersionIndex,
+};
+use pnpm_resolving_resolver_base::{
+    ResolveOptions,
+    UpdateBehavior,
     parse_packument_timestamp,
 };
-use std::cell::OnceCell;
+use pnpm_version_policy::{
+    PackageVersionPolicy,
+    PolicyMatch,
+};
+use std::{
+    cell::OnceCell,
+    sync::Arc,
+};
 
 /// What the `publishedBy` cutoff leaves visible, as computed by
 /// [`apply_published_by_policy`].
@@ -19,10 +33,11 @@ pub(crate) struct PublishedByView {
     pub(crate) filtered: Option<Arc<Package>>,
 
     /// The cutoff could not be applied: the metadata is abbreviated, so
-    /// there are no per-version timestamps to filter on. Whether that
-    /// is fatal is the caller's call, the pick needs full metadata to
-    /// honor the cutoff, while a caller reasoning about a pick that
-    /// already succeeded knows the versions cleared the cutoff some
+    /// there are no per-version timestamps to filter on, or its `time` map
+    /// leaves some versions undated and the caller did not admit them.
+    /// Whether that is fatal is the caller's call, the pick needs full
+    /// metadata to honor the cutoff, while a caller reasoning about a pick
+    /// that already succeeded knows the versions cleared the cutoff some
     /// other way.
     pub(crate) needs_full_metadata: bool,
 }
@@ -40,12 +55,16 @@ pub(crate) fn apply_published_by_policy(
     meta: &Package,
     cutoff: jiff::Timestamp,
     exclude: Option<&PackageVersionPolicy>,
+    undated: UndatedVersions,
+    latest_fallback: LatestFallback,
 ) -> PublishedByView {
     let exclude_result = exclude.map_or(PolicyMatch::No, |policy| policy.matches(&meta.name));
     if matches!(exclude_result, PolicyMatch::AnyVersion) {
         return PublishedByView { filtered: None, needs_full_metadata: false };
     }
-    if meta.time.is_none() {
+    if meta.time.is_none()
+        || (undated == UndatedVersions::NeedFullMetadata && !meta.dates_every_version())
+    {
         return PublishedByView { filtered: None, needs_full_metadata: true };
     }
     let trusted = match &exclude_result {
@@ -53,8 +72,80 @@ pub(crate) fn apply_published_by_policy(
         _ => None,
     };
     PublishedByView {
-        filtered: Some(filter_pkg_metadata_by_publish_date(meta, cutoff, trusted)),
+        filtered: Some(filter_by_publish_date(meta, cutoff, trusted, undated, latest_fallback)),
         needs_full_metadata: false,
+    }
+}
+
+/// How the `publishedBy` filter treats a version the packument's `time` map
+/// does not date, when the map dates other versions.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum UndatedVersions {
+    /// Report the packument as needing full metadata, which may date them.
+    #[default]
+    NeedFullMetadata,
+    /// Keep them, leaving the missing-time decision to the caller.
+    Admit,
+}
+
+/// Where `latest` moves when the cutoff hides the stable version it names
+/// and leaves no other stable version of that major.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum LatestFallback {
+    /// To a prerelease of that major, ahead of a stable version of a lower
+    /// major.
+    #[default]
+    NewestMajor,
+    /// To a stable version of a lower major, so that a project on a stable
+    /// version does not move to a prerelease. Without one, `latest` moves as
+    /// under [`LatestFallback::NewestMajor`].
+    Stable,
+}
+
+impl LatestFallback {
+    /// The fallback for a project that uses `version`.
+    #[must_use]
+    pub fn for_version_in_use(version: &Version) -> Self {
+        if version.pre_release.is_empty() { Self::Stable } else { Self::NewestMajor }
+    }
+
+    /// The fallback for a project that declares `spec`, judged by the lowest
+    /// version the declaration admits. A dist-tag does not tell which version
+    /// the project uses.
+    #[must_use]
+    pub fn for_declared_spec(spec: &RegistryPackageSpec) -> Self {
+        let lowest = match spec.spec_type {
+            RegistryPackageSpecType::Version => Version::parse(&spec.fetch_spec).ok(),
+            RegistryPackageSpecType::Range => {
+                cached_range(&spec.fetch_spec).and_then(|range| range.min_version())
+            }
+            RegistryPackageSpecType::Tag => None,
+        };
+        lowest
+            .as_ref()
+            .map(Self::for_version_in_use)
+            .unwrap_or_default()
+    }
+
+    /// The fallback for resolving `spec` under `opts`, judged by the version
+    /// the project has, or by what it declares when an update to latest starts
+    /// from the declaration alone.
+    pub(crate) fn for_resolution(spec: &RegistryPackageSpec, opts: &ResolveOptions) -> Self {
+        if opts.policy.published_by.is_none() {
+            return Self::default();
+        }
+        if let Some(version) = &opts.version.version_in_use {
+            return Self::for_version_in_use(version);
+        }
+        let locked = opts.refresh.current_pkg
+            .as_ref()
+            .filter(|current| current.name.as_deref() == Some(spec.name.as_str()))
+            .and_then(|current| Version::parse(current.version.as_deref()?).ok());
+        match locked {
+            Some(version) => Self::for_version_in_use(&version),
+            None if opts.refresh.update == UpdateBehavior::Latest => Self::for_declared_spec(spec),
+            None => Self::default(),
+        }
     }
 }
 
@@ -79,10 +170,83 @@ pub fn filter_pkg_metadata_by_publish_date(
     cutoff: jiff::Timestamp,
     trusted_versions: Option<&[String]>,
 ) -> Arc<Package> {
-    let policy_key = publish_date_policy_key(cutoff, trusted_versions);
+    filter_by_publish_date(
+        meta,
+        cutoff,
+        trusted_versions,
+        UndatedVersions::NeedFullMetadata,
+        LatestFallback::NewestMajor,
+    )
+}
+
+/// [`filter_pkg_metadata_by_publish_date`], keeping undated versions when
+/// `undated` admits them and moving `latest` as `latest_fallback` says.
+fn filter_by_publish_date(
+    meta: &Package,
+    cutoff: jiff::Timestamp,
+    trusted_versions: Option<&[String]>,
+    undated: UndatedVersions,
+    latest_fallback: LatestFallback,
+) -> Arc<Package> {
+    let mut policy_key = publish_date_policy_key(cutoff, trusted_versions);
+    // The cutoff leads the key with a digit or a minus sign, so this prefix
+    // cannot collide with a key that does not admit undated versions.
+    if undated == UndatedVersions::Admit {
+        policy_key.insert_str(0, "undated\0");
+    }
+    let filtered = meta.derived.get_or_derive(&policy_key, || {
+        filter_pkg_metadata_by_publish_date_uncached(meta, cutoff, trusted_versions, undated)
+    });
+    if latest_fallback == LatestFallback::NewestMajor {
+        return filtered;
+    }
+    if !moved_to_prerelease(meta, &filtered, "latest") {
+        return filtered;
+    }
+    policy_key.insert_str(0, "stable\0");
     meta.derived.get_or_derive(&policy_key, || {
-        filter_pkg_metadata_by_publish_date_uncached(meta, cutoff, trusted_versions)
+        let mut dist_tags = filtered.dist_tags.clone();
+        if let Some(stable) = stable_latest_fallback(meta, &filtered) {
+            dist_tags.insert("latest".to_string(), stable);
+        }
+        Package { dist_tags, derived: DerivedPackuments::default(), ..(*filtered).clone() }
     })
+}
+
+/// Whether `filtered` moved `tag` from a stable version of `meta` to a
+/// prerelease.
+fn moved_to_prerelease(meta: &Package, filtered: &Package, tag: &str) -> bool {
+    let target = |package: &Package| Version::parse(package.dist_tag(tag)?).ok();
+    let (Some(before), Some(after)) = (target(meta), target(filtered)) else {
+        return false;
+    };
+    before.pre_release.is_empty() && !after.pre_release.is_empty()
+}
+
+/// The stable version `latest` moves to under [`LatestFallback::Stable`], or
+/// `None` when no stable version is left: the highest one that precedes the
+/// tag's target in `meta`, preferring a non-deprecated one. A version whose
+/// manifest does not decode could not be picked, so it is passed over.
+fn stable_latest_fallback(meta: &Package, filtered: &Package) -> Option<String> {
+    let target = Version::parse(meta.dist_tag("latest")?).ok()?;
+    let versions = &filtered.versions;
+    let order = versions.semver_order();
+    let stable = || {
+        order
+            .descending()
+            .filter(|(_, version)| version.pre_release.is_empty() && **version <= target)
+            .map(|(index, _)| index)
+    };
+    let decodes = |index: &VersionIndex| {
+        versions
+            .get(versions.key(*index))
+            .is_some()
+    };
+    stable()
+        .filter(|index| !versions.is_deprecated_at(*index))
+        .find(decodes)
+        .or_else(|| stable().find(decodes))
+        .map(|index| versions.key(index).to_string())
 }
 
 /// Every input the filter's output depends on, in one string: the same
@@ -109,6 +273,7 @@ pub(super) fn filter_pkg_metadata_by_publish_date_uncached(
     meta: &Package,
     cutoff: jiff::Timestamp,
     trusted_versions: Option<&[String]>,
+    undated: UndatedVersions,
 ) -> Package {
     let time = meta.time
         .as_ref()
@@ -128,7 +293,8 @@ pub(super) fn filter_pkg_metadata_by_publish_date_uncached(
             let trusted = trusted_versions.is_some_and(|allow| {
                 pnpm_version_policy::lists_policy_version(allow, version)
             });
-            mature || trusted
+            let admitted_undated = undated == UndatedVersions::Admit && meta.is_undated(version);
+            mature || trusted || admitted_undated
         },
         true,
     )

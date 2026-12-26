@@ -1,30 +1,37 @@
 use super::{
-    FinalScope,
     FreshInputs,
-    FreshPlan,
-    HostProbeInputs,
-    InstallShape,
     InstallWithFreshLockfileResult,
-    LockfileOnlyOptions,
-    LockfileViews,
-    MaterializationScope,
-    OnDiskInputs,
-    OnDiskOutput,
     OwnedInputs,
-    PlanLockfiles,
-    PlanScope,
-    Resolved,
-    ResolverSetup,
-    build_lockfile_phase,
     errors::InstallWithFreshLockfileError,
-    finish_early_materialization,
-    finish_lockfile_only,
+    lockfile_build::build_lockfile_phase,
     manifest_transforms,
+    on_disk::{
+        OnDiskInputs,
+        OnDiskOutput,
+        finish_early_materialization,
+        run_on_disk_phases,
+    },
     override_warnings::warn_stale_overrides,
-    persist_fresh_lockfile,
-    plan_fresh_materialization,
+    persist::{
+        LockfileOnlyOptions,
+        finish_lockfile_only,
+    },
+    plan::{
+        FinalScope,
+        FreshPlan,
+        HostProbeInputs,
+        LockfileViews,
+        MaterializationScope,
+        PlanLockfiles,
+        PlanScope,
+        plan_fresh_materialization,
+    },
+    resolution::Resolved,
     resolver_setup,
-    run_on_disk_phases,
+    setup::{
+        InstallShape,
+        ResolverSetup,
+    },
 };
 use crate::{
     AllowBuildPolicy,
@@ -220,6 +227,7 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
                     log: self.resolved.hooks.after_all_resolved_log,
                 },
             built_lockfile,
+            unused_patch_prune: self.resolved.patches.prune,
             peer_issue_importer_ids: self.resolved.graph.peer_issue_importer_ids,
 
             requester: self.install.projects.requester,
@@ -280,7 +288,7 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
         known: &ResolvedPackageFacts,
     ) -> Result<OnDiskOutput, InstallWithFreshLockfileError> {
         let modules_dir = self.install.drivers.config.modules_dir.clone();
-        let swap_lock = pnpm_deps_restorer::ModulesSwapLock::new(modules_dir);
+        let swap_lock = pnpm_deps_restorer::ModulesSwapLock::new::<Reporter>(modules_dir);
         run_on_disk_phases::<Reporter>(
             OnDiskInputs {
                 // Ahead of `ctx`, which borrows the stores `take_writer` mutates.

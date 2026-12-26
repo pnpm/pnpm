@@ -23,15 +23,8 @@ use std::{
         HashMap,
         HashSet,
     },
-    ffi::{
-        OsStr,
-        OsString,
-    },
     fs,
-    fs::{
-        File,
-        OpenOptions,
-    },
+    fs::File,
     io,
     io::Write as _,
     path::{
@@ -45,15 +38,11 @@ use std::{
             Ordering,
         },
     },
-    time::{
-        Duration,
-        SystemTime,
-        UNIX_EPOCH,
-    },
+    time::Duration,
 };
 
 const STATE_VERSION: u8 = 1;
-const STATE_DIR: &str = ".pnpm-task-run-state-v1";
+pub(super) const STATE_DIR: &str = ".pnpm-task-run-state-v1";
 const LATEST_STATE_FILE: &str = "latest.json";
 const PUBLISHED_SUFFIX: &str = ".published";
 const FINISHED_SUFFIX: &str = ".finished";
@@ -205,12 +194,7 @@ impl TaskRunStateContext {
         let file_path = self.journal_path(&run);
         let contents = match fs::read(&file_path) {
             Ok(contents) => contents,
-            Err(error)
-                if error.kind() == io::ErrorKind::NotFound
-                    || is_state_unavailable_error(&error) =>
-            {
-                return Ok(None);
-            }
+            Err(error) if is_state_unavailable_error(&error) => return Ok(None),
             Err(error) => {
                 return Err(error)
                     .into_diagnostic()
@@ -341,7 +325,9 @@ impl TaskRunState {
         }
         drop(file);
         drop(writer);
-        if let Err(error) = pnpm_fs::write_atomic(&self.finished_path, &[]) {
+        // This must not create the state directory again after `pnpm clean`
+        // removed it during the run.
+        if let Err(error) = File::create_new(&self.finished_path) {
             if is_state_unavailable_error(&error) {
                 return Ok(());
             }
@@ -448,8 +434,15 @@ impl StateStorageError {
     }
 }
 
+/// Whether the state cannot be stored or read, which must not fail the run.
+/// `NotFound` counts because `pnpm clean` can remove the state at any moment.
 fn is_state_unavailable_error(error: &io::Error) -> bool {
-    matches!(error.kind(), io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem)
+    matches!(
+        error.kind(),
+        io::ErrorKind::NotFound
+            | io::ErrorKind::PermissionDenied
+            | io::ErrorKind::ReadOnlyFilesystem,
+    )
 }
 
 fn run_id(generation: u64) -> String {

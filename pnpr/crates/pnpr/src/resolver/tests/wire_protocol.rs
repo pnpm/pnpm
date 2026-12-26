@@ -1,13 +1,10 @@
 use super::{
+    super::{
+        cache::cached_resolution,
+        protocol::ResolveRequest,
+        request_validation::reject_inline_url_auth,
+    },
     AllowAllVersions,
-    Arc,
-    Duration,
-    HashMap,
-    Identity,
-    Mutex,
-    ResolveRequest,
-    RouteContext,
-    cached_resolution,
     config,
     config_for_registry,
     lockfile,
@@ -16,12 +13,21 @@ use super::{
     private_alias_footprint,
     public_registry_config,
     registry_config,
-    reject_inline_url_auth,
     set_local_hosted_rules,
     tarball_router,
     tarball_router_with_registries,
     upstream_with_access,
     user,
+};
+use pnpr_policy::Identity;
+use pnpr_route::RouteContext;
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc,
+        Mutex,
+    },
+    time::Duration,
 };
 
 #[test]
@@ -94,7 +100,7 @@ fn a_package_frame_carries_unpacked_size_and_omits_it_when_unknown() {
 
     let (tx, mut rx) = tokio::sync::mpsc::channel(8);
     let registry = public_registry_config("https://r.test/");
-    let observer = super::super::StreamObserver {
+    let observer = super::super::wire::StreamObserver {
         tx,
         package_version_guard: Some(Arc::new(AllowAllVersions)),
         tarball_router: tarball_router(&registry, Identity::Anonymous),

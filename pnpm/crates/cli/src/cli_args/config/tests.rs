@@ -7,10 +7,12 @@ use super::{
     ConfigFlags,
     ConfigLocation,
     config_delete,
-    config_get,
-    config_list,
     config_set,
     ini,
+    values::{
+        config_get,
+        config_list,
+    },
 };
 use indexmap::IndexMap;
 use pnpm_config::{

@@ -498,6 +498,107 @@ snapshots:
     );
 }
 
+#[test]
+fn licenses_dev_only_leaves_out_project_optional_dependencies() {
+    let workspace = tempfile::tempdir().expect("create workspace");
+    fs::write(
+        workspace.path().join("package.json"),
+        json!({
+            "dependencies": { "prod-pkg": "1.0.0" },
+            "devDependencies": { "dev-pkg": "1.0.0" },
+            "optionalDependencies": { "opt-pkg": "1.0.0" },
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+    fs::write(
+        workspace.path().join("pnpm-lock.yaml"),
+        r"
+lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      prod-pkg:
+        specifier: 1.0.0
+        version: 1.0.0
+    devDependencies:
+      dev-pkg:
+        specifier: 1.0.0
+        version: 1.0.0
+    optionalDependencies:
+      opt-pkg:
+        specifier: 1.0.0
+        version: 1.0.0
+packages:
+  dev-opt-pkg@1.0.0:
+    resolution: {integrity: sha512-dev-opt}
+  dev-pkg@1.0.0:
+    resolution: {integrity: sha512-dev}
+  opt-pkg@1.0.0:
+    resolution: {integrity: sha512-opt}
+  prod-pkg@1.0.0:
+    resolution: {integrity: sha512-prod}
+snapshots:
+  dev-opt-pkg@1.0.0:
+    optional: true
+  dev-pkg@1.0.0:
+    optionalDependencies:
+      dev-opt-pkg: 1.0.0
+  opt-pkg@1.0.0:
+    optional: true
+  prod-pkg@1.0.0: {}
+",
+    )
+    .expect("write lockfile");
+    for name in ["dev-opt-pkg", "dev-pkg", "opt-pkg", "prod-pkg"] {
+        let package_dir = workspace
+            .path()
+            .join(format!("node_modules/.pnpm/{name}@1.0.0/node_modules/{name}"));
+        fs::create_dir_all(&package_dir).expect("create package directory");
+        fs::write(
+            package_dir.join("package.json"),
+            json!({ "name": name, "version": "1.0.0", "license": "MIT" }).to_string(),
+        )
+        .expect("write package manifest");
+    }
+
+    assert_eq!(
+        listed_names(
+            workspace.path(),
+            &["licenses", "list", "--json", "--dev", "--config.virtual-store-type=project"]
+        ),
+        ["dev-opt-pkg", "dev-pkg"],
+    );
+    assert_eq!(
+        listed_names(
+            workspace.path(),
+            &[
+                "licenses",
+                "list",
+                "--json",
+                "--dev",
+                "--no-optional",
+                "--config.virtual-store-type=project"
+            ]
+        ),
+        ["dev-pkg"],
+    );
+    assert_eq!(
+        listed_names(
+            workspace.path(),
+            &["licenses", "list", "--json", "--optional", "--config.virtual-store-type=project"]
+        ),
+        ["opt-pkg"],
+    );
+    assert_eq!(
+        listed_names(
+            workspace.path(),
+            &["licenses", "list", "--json", "--prod", "--config.virtual-store-type=project"]
+        ),
+        ["opt-pkg", "prod-pkg"],
+    );
+}
+
 fn hoisted_project(recorded_dep_path: &str) -> tempfile::TempDir {
     let workspace = tempfile::tempdir().expect("create workspace");
     fs::write(

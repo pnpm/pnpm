@@ -1,7 +1,6 @@
 //! Reuse gate: decide whether the prior lockfile already satisfies a
 //! wanted dependency, so the tree walker can reuse its recorded
 //! resolution + subtree instead of re-resolving from the registry.
-//! See `pnpm/plans/LOCKFILE_RESOLUTION_REUSE.md`.
 
 pub(crate) use peer_binding::{
     LinkedImporters,

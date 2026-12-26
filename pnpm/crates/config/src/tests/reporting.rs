@@ -1,19 +1,14 @@
 use super::{
-    Config,
-    EnvVar,
-    EnvVarOs,
-    GetCurrentDir,
-    GetHomeDir,
+    super::{
+        Config,
+        EnvVar,
+        EnvVarOs,
+        GetCurrentDir,
+        GetHomeDir,
+        LinkProbe,
+    },
     HostNoHome,
-    LinkProbe,
-    OsString,
-    Path,
-    PathBuf,
-    assert_eq,
-    fs,
-    io,
     load_with_project_and_user,
-    tempdir,
     write_file,
 };
 use crate::{
@@ -21,6 +16,17 @@ use crate::{
     auth_sources::npmrc_source,
     npmrc_auth::NpmrcAuth,
 };
+use pretty_assertions::assert_eq;
+use std::{
+    ffi::OsString,
+    fs,
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
+use tempfile::tempdir;
 
 #[test]
 pub fn unreadable_npmrc_becomes_a_source_carrying_its_warning() {

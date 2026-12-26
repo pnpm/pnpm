@@ -4,18 +4,20 @@ use super::{
     maven_timestamp_now,
 };
 use crate::server::{
-    Action,
     AppState,
-    Ownership,
-    RegistrySource,
-    authorize_package,
-    authorize_with_ownership,
+    authentication::{
+        Action,
+        Ownership,
+        authorize_package,
+        authorize_with_ownership,
+    },
     documents::{
         HostedDocument,
         HostedTarget,
         SlotAction,
         stage_hosted_slot,
     },
+    package_reads::RegistrySource,
     private_no_cache,
     publishing::{
         PublishTarget,

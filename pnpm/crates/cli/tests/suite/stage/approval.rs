@@ -1,13 +1,9 @@
 use super::{
-    Arc,
-    Matcher,
-    Mutex,
     SECOND_STAGE_ID,
     STAGE_ID,
     apply_test_registry,
     assert_failure_with_code,
     assert_success,
-    json,
     package_tarball,
     pacquet,
     stage,
@@ -15,6 +11,12 @@ use super::{
     write_registry_config,
 };
 use command_extra::CommandExtra;
+use mockito::Matcher;
+use serde_json::json;
+use std::sync::{
+    Arc,
+    Mutex,
+};
 
 #[test]
 fn approve_and_reject_send_the_configured_otp_and_stage_headers() {

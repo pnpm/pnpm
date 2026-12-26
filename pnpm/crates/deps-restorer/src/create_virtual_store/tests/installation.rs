@@ -2,8 +2,8 @@ use super::{
     super::{
         CreateVirtualStore,
         CreateVirtualStoreStoreContext,
+        cache_keys::snapshot_deps_equal,
         removed_child_aliases,
-        snapshot_deps_equal,
     },
     DUMMY_SHA512,
     SeededStoreInstall,

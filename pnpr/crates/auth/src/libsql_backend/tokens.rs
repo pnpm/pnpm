@@ -1,12 +1,9 @@
 use super::{
+    super::{
+        TokenBackend,
+        TokenRecord,
+    },
     LibsqlAuth,
-    RegistryError,
-    Result,
-    Row,
-    TokenBackend,
-    TokenRecord,
-    first_row,
-    params,
 };
 use crate::{
     NewToken,
@@ -22,6 +19,15 @@ use crate::{
     },
 };
 use async_trait::async_trait;
+use libsql::{
+    Row,
+    params,
+};
+use pnpr_error::{
+    RegistryError,
+    Result,
+};
+use pnpr_libsql::first_row;
 
 /// The `tokens` columns selected (in order) by every token read, so
 /// [`row_to_keyed_record`] can decode any of them the same way.

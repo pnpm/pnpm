@@ -18,10 +18,6 @@ use std::{
     },
 };
 
-/// The ignore rule that older pnpm versions added for links named
-/// `pnpm-<package>-<skill>`.
-const LEGACY_GITIGNORE_RULE: &str = "pnpm-*";
-
 /// The name of the `.gitignore` block that lists pnpm's entries.
 const GITIGNORE_SECTION: &str = "pnpm";
 
@@ -213,7 +209,7 @@ fn update_gitignore(path: &Path, rules: &BTreeSet<String>) -> Result<(), AgentSk
 }
 
 /// `existing` with its first `# pnpm` block listing `rules`, or with one
-/// appended, and without any other `# pnpm` block or the legacy rule. An
+/// appended, and without any other `# pnpm` block. An
 /// empty `rules` removes the block.
 fn updated_gitignore(existing: &str, rules: &BTreeSet<String>) -> String {
     let block = (!rules.is_empty()).then(|| {
@@ -237,19 +233,16 @@ fn updated_gitignore(existing: &str, rules: &BTreeSet<String>) -> String {
         }
     }
     updated.push_str(&existing[cursor..]);
-    let mut lines: Vec<&str> = updated
-        .lines()
-        .filter(|line| line.trim_end() != LEGACY_GITIGNORE_RULE)
-        .collect();
     if sections.is_empty()
         && let Some(block) = &block
     {
-        lines.push(block);
+        if !updated.is_empty() && !updated.ends_with('\n') {
+            updated.push('\n');
+        }
+        updated.push_str(block);
+        updated.push('\n');
     }
-    lines
-        .iter()
-        .flat_map(|line| [*line, "\n"])
-        .collect()
+    updated
 }
 
 /// The offset after the line break that follows `offset`, or the end of

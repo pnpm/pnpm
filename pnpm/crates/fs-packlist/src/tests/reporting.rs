@@ -1,9 +1,9 @@
 use super::{
-    json,
-    packlist,
-    tempdir,
+    super::packlist,
     touch,
 };
+use serde_json::json;
+use tempfile::tempdir;
 
 #[test]
 fn files_field_does_not_force_include_changelog_files() {

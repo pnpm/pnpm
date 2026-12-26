@@ -8,10 +8,6 @@ use install::{
 };
 
 mod specifier;
-use specifier::{
-    normalized_save_specifier,
-    resolve_added_dependency,
-};
 
 mod alias;
 
@@ -22,7 +18,6 @@ mod protocol_selector;
 mod range_fallback;
 
 mod workspace_specifier;
-use workspace_specifier::workspace_projects_for_add;
 
 mod registry;
 
@@ -453,13 +448,10 @@ impl AddResolution<'_> {
         mem_cache: Option<&std::sync::Arc<MemCache>>,
     ) -> &pnpm_tool_registry_resolver::ToolRegistryResolver {
         self.tool_resolver.get_or_init(|| {
-            let (resolve, required) = config.tool_platforms();
-            let resolver = pnpm_tool_registry_resolver::ToolRegistryResolver::new(
+            let resolver = crate::resolution_policy::create_configured_tool_registry_resolver(
+                config,
                 std::sync::Arc::clone(http_client),
-                pnpm_tool_registry_resolver::GitHubAuth::from_strict_ssl(config.tls.strict_ssl),
-            )
-            .with_platforms(resolve, required)
-            .with_release_tools(config.gh_release_tools.clone().unwrap_or_default());
+            );
             match mem_cache {
                 Some(mem_cache) => {
                     let cache = std::sync::Arc::clone(mem_cache);

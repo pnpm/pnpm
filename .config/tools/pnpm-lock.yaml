@@ -7,172 +7,172 @@ importers:
     configDependencies: {}
     packageManagerDependencies:
       pnpm:
-        specifier: 12.29.0
-        version: 12.29.0
+        specifier: 12.31.0
+        version: 12.31.0
 
 packages:
 
-  '@pnpm/exe.android-arm64@12.29.0':
-    resolution: {integrity: sha512-ZmPIJSxTwkYLwBTkxkv41jKaNUFL9+0u1rTSrYs+PJo+WJGYQ58LJhMZhaqFWmItcf+yczBevOAVb/FfNPe2Yw==}
+  '@pnpm/exe.android-arm64@12.31.0':
+    resolution: {integrity: sha512-myc3sYU2sGtWKwjdAGNvrC0WnKivnc7DQATat9uV09EhvHV42u5hzbD6E261g51cTYsLBLlWPi0c6Tk9iRmjfw==}
     cpu: [arm64]
     os: [android]
 
-  '@pnpm/exe.android-x64@12.29.0':
-    resolution: {integrity: sha512-GmerSw4ZcDDwWLBovWyx9G/BW+NqMTa1a0c5shkbga/8ONTlL0zdR0cDeFoP24u2TFq8KehAEmYdyAf8W+BZNA==}
+  '@pnpm/exe.android-x64@12.31.0':
+    resolution: {integrity: sha512-wa9e51sHh04Ug2HlLRJLVIPHeVoq0NyLQuti7/9PZGTrVlxZSfMh/z1+x1QXUWuxV44bgPnyvmYL3PL7T+QYpw==}
     cpu: [x64]
     os: [android]
 
-  '@pnpm/exe.darwin-arm64@12.29.0':
-    resolution: {integrity: sha512-TORKHG9GItCv7/14kQ6zZXSn/bygexOmhQGQnGHNVMjOZnIGO//3tgyXFJGYUhsVCst9F3JllzvWfFikxpE9HA==}
+  '@pnpm/exe.darwin-arm64@12.31.0':
+    resolution: {integrity: sha512-3lh5EZ3/x7mqcmhMcPeQNesUEP7cshw/xi2hiC7Agsv0MtFXaDuEYXSBafADmVjh04zKNQSbDoM3sLvnujHSiw==}
     cpu: [arm64]
     os: [darwin]
 
-  '@pnpm/exe.darwin-x64@12.29.0':
-    resolution: {integrity: sha512-/zm+wzVr5L3KUXobSRf7o2XKKxwF4wuD+b0XiuvvU2vRvRi8QsBgDr1YBkZekaHzl879Rnmqa1KJOxcriby0eA==}
+  '@pnpm/exe.darwin-x64@12.31.0':
+    resolution: {integrity: sha512-n42JtIdYRR2a+hjSscRH18q0igZPhr5mX8DOyRpRBX48pRwgRftlarqQwZZQ4etadE17+NHJX3rlS77940fWCQ==}
     cpu: [x64]
     os: [darwin]
 
-  '@pnpm/exe.freebsd-x64@12.29.0':
-    resolution: {integrity: sha512-XhKuxemgNKnVofGv/p0CLD16h6pCxwYmueBYEU4perAa7aGLlMlXb8LiuXozH1rDEg0TdHu1hUSGH38sX/NHsQ==}
+  '@pnpm/exe.freebsd-x64@12.31.0':
+    resolution: {integrity: sha512-7j5KJQBz5rlB4lmHP4IKdd598kUDSzyETEW7pUHMcqHTO5Ofwt461b4S8D0H4p2BNqL9k8PyYGJffl7elb+hZQ==}
     cpu: [x64]
     os: [freebsd]
 
-  '@pnpm/exe.linux-arm64-musl@12.29.0':
-    resolution: {integrity: sha512-QLxTQdIv48YhEDVpqjjWPO1DHOalo0mHKf64yxwFpItf0M1oJS9+DdGj2OKB6g65ZIB9RAsImV4rOl66Zm/VqQ==}
+  '@pnpm/exe.linux-arm64-musl@12.31.0':
+    resolution: {integrity: sha512-LNjpKM5x3Nu2LqIHfn1QBD6CssAPcpUeOlnwPW8+hTEl9SXm+X0GIm749YiI4e8ZEKCvUgnkJCtNjA3CRCMAlg==}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  '@pnpm/exe.linux-arm64@12.29.0':
-    resolution: {integrity: sha512-tejnXtwjwGTI/vmQU5oX5ixkL0EWtLh0Hdi2o+ULaMNxMHMX4nYmV6WXOI4btYxHpC1bz3vx9XhVl4urDg5I3g==}
+  '@pnpm/exe.linux-arm64@12.31.0':
+    resolution: {integrity: sha512-zsHXvsTqMDcydOY6DGD4JeNqWJD74IGPk+UodofXCAqBQza1BKnatmJJgoryqP6Mspnc4+cIdGXSlykB4mwbHg==}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.linux-loong64@12.29.0':
-    resolution: {integrity: sha512-Ygo4BKonDop7DmVHOsR6WAdMQbZRGAGbfKByn1GCdpH6F34rDUnsWgife3T4llhy4eNcDMp7KDgkhs3qve+rfw==}
+  '@pnpm/exe.linux-loong64@12.31.0':
+    resolution: {integrity: sha512-3t6Kf8E0i2BGAfuZrlDhW+ss66MhtCMvS0wN8F50FD/Mj6v/TjoVVnC0NW2XOYvjDDPIGnAcE18nYeHQQqo80w==}
     cpu: [loong64]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.linux-ppc64@12.29.0':
-    resolution: {integrity: sha512-wVfbR0Tydxj2Fpa/Cc3jQl0slz3FnPhjzuQ36qLgG1fgNLw5T4kfGjjJenXjZuJMXSKDyJM62TlFQ6aBMtoQ9g==}
+  '@pnpm/exe.linux-ppc64@12.31.0':
+    resolution: {integrity: sha512-vThFJ1mSUaT0XpBKDk4/TPLU2pKI0KBH1psQx755ulvv5kQKBrzHbibSEV9+2FBIsAse/ZUELb5/Hf7sfvdNLQ==}
     cpu: [ppc64]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.linux-riscv64@12.29.0':
-    resolution: {integrity: sha512-NSR1TLEBufeEyMay1wJFJHcYEcUUxsmN9rtItggiXRKRf2bVI5OxEL7K+QG2PCY7vPc5Nie6Rg6AsHlw9wExnQ==}
+  '@pnpm/exe.linux-riscv64@12.31.0':
+    resolution: {integrity: sha512-hbwxUdpoAvwvS4hGAXgKeaTZobHvE5UpuaMkuEN58x7hwAN/WgG0vm5kATtvfm0YCP+0lS0xn0u9QHrsyCFYzQ==}
     cpu: [riscv64]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.linux-s390x@12.29.0':
-    resolution: {integrity: sha512-w6q9l2BTxBw1GlhYFHES8bxD8PvAFMb9EUH9ZlTkl39jowuKsOhW1buvLCGbj1U8V1mpHQ3hARG10OnxIu4n6g==}
+  '@pnpm/exe.linux-s390x@12.31.0':
+    resolution: {integrity: sha512-El49fqB5a4pHQXIf4eX+OzWb7+3ehVbiWBAkLp2eZVr3NDPbacR+2L8sC01nk+iljtypSTzOQcIxapMZuzV2Aw==}
     cpu: [s390x]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.linux-x64-musl@12.29.0':
-    resolution: {integrity: sha512-zUBAx9QItglXuR1ds6BYCNi/K+jYzIshfOUZca8wrbarVv9l6dsck7YDTV5Lu/I5slG5+N83wo7txij9azzdnQ==}
+  '@pnpm/exe.linux-x64-musl@12.31.0':
+    resolution: {integrity: sha512-50WiKd0HLE2qx21OzK+l1WBGOxJJlyE7d/Cg++UH6WLxIxptK7RNbHbF7pgz0qXtOtZP5pUKLf/W1CpK3iRlMg==}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  '@pnpm/exe.linux-x64@12.29.0':
-    resolution: {integrity: sha512-mDruKCmsGUqjfdPn8UuE8f/AyzOnM4jOOcV+biMlUwTZ2JnmZJ2z0Jn0aszNxaMiBR7np8qKvUq+hp+zHYbTQQ==}
+  '@pnpm/exe.linux-x64@12.31.0':
+    resolution: {integrity: sha512-FbXjzFxWxRxmNgeD6M6/YIHQuA+z3/hyvlPqCvrfe8aN0vekv+QUp7FrutIwqd2iqhOSuZWQHCTulRdCV/Qz6g==}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.netbsd-x64@12.29.0':
-    resolution: {integrity: sha512-kDApgDB2yTTGVbF8JvjdKA+hBSMLrJHImYhRoHoIgvGJw5AZ5SyVImXV3ulZxncYnUTF6390UfO5DG9Yp7seCg==}
+  '@pnpm/exe.netbsd-x64@12.31.0':
+    resolution: {integrity: sha512-9ZUyCb9MhLbHXiug3cxupBccda4n8OBFzOEfEe50tC2DUmS6lrfpeznHsi0k5DrNMpW9zuQs46/dGoRnUdl1oQ==}
     cpu: [x64]
     os: [netbsd]
 
-  '@pnpm/exe.win32-arm64@12.29.0':
-    resolution: {integrity: sha512-R5Hdr1GMPRQX6gkpYEjkkLZWCJobRKu0hfmQ+F3Fk9wlc3WXBRXYlr9w7eE7/QCAIUOIyO/UW9p8hhlzYOXiHg==}
+  '@pnpm/exe.win32-arm64@12.31.0':
+    resolution: {integrity: sha512-wb17+z33doGg4urel6mlxqF+DeA7nuD05fgtRrXt+zDZeXDkyReEh5t16S4SiKt9bPcixhRO2CcxXkSlvpSkHA==}
     cpu: [arm64]
     os: [win32]
 
-  '@pnpm/exe.win32-x64@12.29.0':
-    resolution: {integrity: sha512-5tZodpAuQ2IDOP3sCDBJwjeq9C0y0vycMOoAUdQzX1urqIcusSRaDy4rwooBLyXZPDbN/0z71kqLTgLfJ9k0MQ==}
+  '@pnpm/exe.win32-x64@12.31.0':
+    resolution: {integrity: sha512-Nhj88NukbtfxL4tkH7S050ALVyNWASRIUnWaWccd4QRcDEansWbirYajrm/FeZt+VLz4gmi9lUGNi78wl0vT6Q==}
     cpu: [x64]
     os: [win32]
 
-  pnpm@12.29.0:
-    resolution: {integrity: sha512-3q6a4pKKUXx0tiL0aCmoYSZcAk2KJvCQDVUaiU8CaVG4w6i/oJzM2hUtNUra4p/eozZn9nrWsZwHlFClI5oocQ==}
+  pnpm@12.31.0:
+    resolution: {integrity: sha512-kM3+6MZe+YIIFSUmk7DKFNFrsVKD+1cp2Cs33DPEb2mg3CU5wMyop/c3paHiCjUdYwYRzggJUE+CTap+NvS50A==}
     engines: {node: '>=18'}
     hasBin: true
 
 snapshots:
 
-  '@pnpm/exe.android-arm64@12.29.0':
+  '@pnpm/exe.android-arm64@12.31.0':
     optional: true
 
-  '@pnpm/exe.android-x64@12.29.0':
+  '@pnpm/exe.android-x64@12.31.0':
     optional: true
 
-  '@pnpm/exe.darwin-arm64@12.29.0':
+  '@pnpm/exe.darwin-arm64@12.31.0':
     optional: true
 
-  '@pnpm/exe.darwin-x64@12.29.0':
+  '@pnpm/exe.darwin-x64@12.31.0':
     optional: true
 
-  '@pnpm/exe.freebsd-x64@12.29.0':
+  '@pnpm/exe.freebsd-x64@12.31.0':
     optional: true
 
-  '@pnpm/exe.linux-arm64-musl@12.29.0':
+  '@pnpm/exe.linux-arm64-musl@12.31.0':
     optional: true
 
-  '@pnpm/exe.linux-arm64@12.29.0':
+  '@pnpm/exe.linux-arm64@12.31.0':
     optional: true
 
-  '@pnpm/exe.linux-loong64@12.29.0':
+  '@pnpm/exe.linux-loong64@12.31.0':
     optional: true
 
-  '@pnpm/exe.linux-ppc64@12.29.0':
+  '@pnpm/exe.linux-ppc64@12.31.0':
     optional: true
 
-  '@pnpm/exe.linux-riscv64@12.29.0':
+  '@pnpm/exe.linux-riscv64@12.31.0':
     optional: true
 
-  '@pnpm/exe.linux-s390x@12.29.0':
+  '@pnpm/exe.linux-s390x@12.31.0':
     optional: true
 
-  '@pnpm/exe.linux-x64-musl@12.29.0':
+  '@pnpm/exe.linux-x64-musl@12.31.0':
     optional: true
 
-  '@pnpm/exe.linux-x64@12.29.0':
+  '@pnpm/exe.linux-x64@12.31.0':
     optional: true
 
-  '@pnpm/exe.netbsd-x64@12.29.0':
+  '@pnpm/exe.netbsd-x64@12.31.0':
     optional: true
 
-  '@pnpm/exe.win32-arm64@12.29.0':
+  '@pnpm/exe.win32-arm64@12.31.0':
     optional: true
 
-  '@pnpm/exe.win32-x64@12.29.0':
+  '@pnpm/exe.win32-x64@12.31.0':
     optional: true
 
-  pnpm@12.29.0:
+  pnpm@12.31.0:
     optionalDependencies:
-      '@pnpm/exe.android-arm64': 12.29.0
-      '@pnpm/exe.android-x64': 12.29.0
-      '@pnpm/exe.darwin-arm64': 12.29.0
-      '@pnpm/exe.darwin-x64': 12.29.0
-      '@pnpm/exe.freebsd-x64': 12.29.0
-      '@pnpm/exe.linux-arm64': 12.29.0
-      '@pnpm/exe.linux-arm64-musl': 12.29.0
-      '@pnpm/exe.linux-loong64': 12.29.0
-      '@pnpm/exe.linux-ppc64': 12.29.0
-      '@pnpm/exe.linux-riscv64': 12.29.0
-      '@pnpm/exe.linux-s390x': 12.29.0
-      '@pnpm/exe.linux-x64': 12.29.0
-      '@pnpm/exe.linux-x64-musl': 12.29.0
-      '@pnpm/exe.netbsd-x64': 12.29.0
-      '@pnpm/exe.win32-arm64': 12.29.0
-      '@pnpm/exe.win32-x64': 12.29.0
+      '@pnpm/exe.android-arm64': 12.31.0
+      '@pnpm/exe.android-x64': 12.31.0
+      '@pnpm/exe.darwin-arm64': 12.31.0
+      '@pnpm/exe.darwin-x64': 12.31.0
+      '@pnpm/exe.freebsd-x64': 12.31.0
+      '@pnpm/exe.linux-arm64': 12.31.0
+      '@pnpm/exe.linux-arm64-musl': 12.31.0
+      '@pnpm/exe.linux-loong64': 12.31.0
+      '@pnpm/exe.linux-ppc64': 12.31.0
+      '@pnpm/exe.linux-riscv64': 12.31.0
+      '@pnpm/exe.linux-s390x': 12.31.0
+      '@pnpm/exe.linux-x64': 12.31.0
+      '@pnpm/exe.linux-x64-musl': 12.31.0
+      '@pnpm/exe.netbsd-x64': 12.31.0
+      '@pnpm/exe.win32-arm64': 12.31.0
+      '@pnpm/exe.win32-x64': 12.31.0
 
 ---
 {
@@ -199,8 +199,8 @@ snapshots:
 					"optional": true,
 				},
 				"cargo-dylint": {
-					"specifier": "crate:cargo-dylint@6.6.0",
-					"version": "crate:6.6.0",
+					"specifier": "crate:cargo-dylint@6.7.0",
+					"version": "crate:6.7.0",
 				},
 				"cargo-fixit": {
 					"specifier": "crate:cargo-fixit@0.1.17",
@@ -231,19 +231,19 @@ snapshots:
 					"optional": true,
 				},
 				"dylint-link": {
-					"specifier": "crate:dylint-link@6.6.0",
-					"version": "crate:6.6.0",
+					"specifier": "crate:dylint-link@6.7.0",
+					"version": "crate:6.7.0",
 				},
 				"hyperfine": {
 					"specifier": "aqua:sharkdp/hyperfine@2.0.0",
 					"optional": true,
 				},
 				"just": {
-					"specifier": "aqua:casey/just@1.59.0",
+					"specifier": "aqua:casey/just@1.60.0",
 					"optional": true,
 				},
 				"sccache": {
-					"specifier": "aqua:mozilla/sccache@0.21.0",
+					"specifier": "aqua:mozilla/sccache@0.23.0",
 					"optional": true,
 				},
 				"taplo": {
@@ -255,11 +255,11 @@ snapshots:
 					"optional": true,
 				},
 				"vale": {
-					"specifier": "aqua:vale-cli/vale@3.31.0",
+					"specifier": "aqua:vale-cli/vale@3.33.1",
 					"optional": true,
 				},
 				"wasm-pack": {
-					"specifier": "gh-release:wasm-bindgen/wasm-pack@0.15.1",
+					"specifier": "gh-release:wasm-bindgen/wasm-pack@0.15.2",
 					"optional": true,
 				},
 			},
@@ -359,8 +359,8 @@ snapshots:
 			"hasBin": true,
 		},
 
-		"cargo-dylint@crate:6.6.0": {
-			"integrity": "sha256-Q4Vn24og3QjzGRuuPRL+rKraeD5R0JnSmVCpgqLbx+E=",
+		"cargo-dylint@crate:6.7.0": {
+			"integrity": "sha256-8L7JNrehRBiwGl2l84cgTzN1ieJ4fHPd1Wg564pVge8=",
 			"hasBin": true,
 		},
 
@@ -986,8 +986,8 @@ snapshots:
 			"hasBin": true,
 		},
 
-		"dylint-link@crate:6.6.0": {
-			"integrity": "sha256-cmAK+Kt5IU45R01mmoWnPlqINJGLJMHCESmVJ5xo/IM=",
+		"dylint-link@crate:6.7.0": {
+			"integrity": "sha256-liOayNHdmeUrsuXf2r4I3427ghsdJGSwXVe8081aa08=",
 			"hasBin": true,
 		},
 
@@ -1113,19 +1113,19 @@ snapshots:
 			"hasBin": true,
 		},
 
-		"just@aqua:casey/just@1.59.0": {
+		"just@aqua:casey/just@1.60.0": {
 			"resolution": {
 				"type": "variations",
 				"variants": [
 					{
-						"integrity": "sha256-QJBEYXtvBlF8EDXlXKOMjIVv+LZQ5BvCqh74LVkDoj4=",
+						"integrity": "sha256-yPDDxDpK1AYYV6SR3OI0J/KCjyTP8uu23Y2AJLp5oTE=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"just": "just",
 							},
 							"type": "binary",
-							"url": "https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz",
+							"url": "https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-x86_64-unknown-linux-musl.tar.gz",
 						},
 						"targets": [
 							{
@@ -1140,14 +1140,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-I4cbFwK/1VD7X5AXeP1CkOzy7gNKRaiJ++ltibGICG0=",
+						"integrity": "sha256-D4fz+qC23kMW515ZlUPZARR2KZcCAVGRrQhYcEZhJco=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"just": "just",
 							},
 							"type": "binary",
-							"url": "https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-aarch64-unknown-linux-musl.tar.gz",
+							"url": "https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-aarch64-unknown-linux-musl.tar.gz",
 						},
 						"targets": [
 							{
@@ -1162,14 +1162,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-A26tnfm8MduumTSuO0I27RJNC6/P/TNDlGCuCE1cnLc=",
+						"integrity": "sha256-tuserHhfLN5iV7VBSEjkVAIVG0kcofoY22IsfIVU63c=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"just": "just",
 							},
 							"type": "binary",
-							"url": "https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-apple-darwin.tar.gz",
+							"url": "https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-x86_64-apple-darwin.tar.gz",
 						},
 						"targets": [
 							{
@@ -1179,14 +1179,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-ZXTOp3TtTK4S4ktqoRhX3jPoDatGZ89ij9WEDflqKp0=",
+						"integrity": "sha256-4QZwVASp2KYwk3hDdQO8MtXoHGCvsZSZbqgHnwk23r0=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"just": "just",
 							},
 							"type": "binary",
-							"url": "https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-aarch64-apple-darwin.tar.gz",
+							"url": "https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-aarch64-apple-darwin.tar.gz",
 						},
 						"targets": [
 							{
@@ -1196,14 +1196,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-nFRj4tCXTjG+5xNGqly/GRZ94VhaSrwbrns7BGBOqcA=",
+						"integrity": "sha256-oj/UL/NZKG9OUUTJXVd8Xc2l+K1Ah8DFftAxeMca3sA=",
 						"resolution": {
 							"archive": "zip",
 							"bin": {
 								"just": "just.exe",
 							},
 							"type": "binary",
-							"url": "https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-pc-windows-msvc.zip",
+							"url": "https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-x86_64-pc-windows-msvc.zip",
 						},
 						"targets": [
 							{
@@ -1218,23 +1218,23 @@ snapshots:
 					},
 				],
 			},
-			"version": "1.59.0",
+			"version": "1.60.0",
 			"hasBin": true,
 		},
 
-		"sccache@aqua:mozilla/sccache@0.21.0": {
+		"sccache@aqua:mozilla/sccache@0.23.0": {
 			"resolution": {
 				"type": "variations",
 				"variants": [
 					{
-						"integrity": "sha256-F443wLDUj4+V9ytuqeHywTJ76Tgi3JjeNtJchR3GXIA=",
+						"integrity": "sha256-FKfbvGY5A0GlEHxELQHix5s4TZcw6qXkgMf7t1Ez/ss=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"sccache": "sccache",
 							},
 							"type": "binary",
-							"url": "https://github.com/mozilla/sccache/releases/download/v0.21.0/sccache-v0.21.0-x86_64-unknown-linux-musl.tar.gz",
+							"url": "https://github.com/mozilla/sccache/releases/download/v0.23.0/sccache-v0.23.0-x86_64-unknown-linux-musl.tar.gz",
 						},
 						"targets": [
 							{
@@ -1249,14 +1249,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-NmWymqKKa/QOsTy8VZoFl4ItPPbIaAFd4drNg3ImaRg=",
+						"integrity": "sha256-H7tvHhHNL//xI7RIxF1LQ2958winE0qfG/s/ETgQkAc=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"sccache": "sccache",
 							},
 							"type": "binary",
-							"url": "https://github.com/mozilla/sccache/releases/download/v0.21.0/sccache-v0.21.0-aarch64-unknown-linux-musl.tar.gz",
+							"url": "https://github.com/mozilla/sccache/releases/download/v0.23.0/sccache-v0.23.0-aarch64-unknown-linux-musl.tar.gz",
 						},
 						"targets": [
 							{
@@ -1271,14 +1271,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-YUcmLSBrwKs87/C65KvcvCLp4P+Zk66h8dViF7hBV94=",
+						"integrity": "sha256-ObsYVDDa97s/zm4d3Fvk2XoctoJAMYGNKaHhDr0evzc=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"sccache": "sccache",
 							},
 							"type": "binary",
-							"url": "https://github.com/mozilla/sccache/releases/download/v0.21.0/sccache-v0.21.0-x86_64-apple-darwin.tar.gz",
+							"url": "https://github.com/mozilla/sccache/releases/download/v0.23.0/sccache-v0.23.0-x86_64-apple-darwin.tar.gz",
 						},
 						"targets": [
 							{
@@ -1288,14 +1288,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-ZNAXmGkGrb7GytuuRtPEPt6c6aMwxaefxPAKqoCr7LE=",
+						"integrity": "sha256-f7WLn2KYQtKSKRK6ge8nsGxB8y4rW0TbOJtKmNpVdTs=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"sccache": "sccache",
 							},
 							"type": "binary",
-							"url": "https://github.com/mozilla/sccache/releases/download/v0.21.0/sccache-v0.21.0-aarch64-apple-darwin.tar.gz",
+							"url": "https://github.com/mozilla/sccache/releases/download/v0.23.0/sccache-v0.23.0-aarch64-apple-darwin.tar.gz",
 						},
 						"targets": [
 							{
@@ -1305,14 +1305,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-cMASPbGdykWZxXKQiEa5dMThokUl40oxHOLGR2UEyiI=",
+						"integrity": "sha256-Rq+TDWnuN+WiFTgT1ya3dZdRfHegHQdExW4tGaTnvJ0=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"sccache": "sccache.exe",
 							},
 							"type": "binary",
-							"url": "https://github.com/mozilla/sccache/releases/download/v0.21.0/sccache-v0.21.0-x86_64-pc-windows-msvc.tar.gz",
+							"url": "https://github.com/mozilla/sccache/releases/download/v0.23.0/sccache-v0.23.0-x86_64-pc-windows-msvc.tar.gz",
 						},
 						"targets": [
 							{
@@ -1322,14 +1322,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-SMeXw0hwHmr9HxbfKO2/sWcTFjwIgpYIsUquQMZce1w=",
+						"integrity": "sha256-v7plCz834d+QCBjH9ucZ/KPlxTvVOhdfbdLq9LCxK/I=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"sccache": "sccache.exe",
 							},
 							"type": "binary",
-							"url": "https://github.com/mozilla/sccache/releases/download/v0.21.0/sccache-v0.21.0-aarch64-pc-windows-msvc.tar.gz",
+							"url": "https://github.com/mozilla/sccache/releases/download/v0.23.0/sccache-v0.23.0-aarch64-pc-windows-msvc.tar.gz",
 						},
 						"targets": [
 							{
@@ -1340,7 +1340,7 @@ snapshots:
 					},
 				],
 			},
-			"version": "0.21.0",
+			"version": "0.23.0",
 			"hasBin": true,
 		},
 
@@ -1575,19 +1575,19 @@ snapshots:
 			"hasBin": true,
 		},
 
-		"vale@aqua:vale-cli/vale@3.31.0": {
+		"vale@aqua:vale-cli/vale@3.33.1": {
 			"resolution": {
 				"type": "variations",
 				"variants": [
 					{
-						"integrity": "sha256-eKHrTDuhNekIZ8rTHUw4M6oU+5lqGsHIwVsb2t+VxAc=",
+						"integrity": "sha256-cuo7Wz/XOgbANuMDJ/66DQ+Qt2uwkhFkvjifP+7qa/E=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"vale": "vale",
 							},
 							"type": "binary",
-							"url": "https://github.com/vale-cli/vale/releases/download/v3.31.0/vale_3.31.0_Linux_64-bit.tar.gz",
+							"url": "https://github.com/vale-cli/vale/releases/download/v3.33.1/vale_3.33.1_Linux_64-bit.tar.gz",
 						},
 						"targets": [
 							{
@@ -1602,14 +1602,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-YpBD5iepfQUAHRqBv13eK4qjOEKNEmsjPAcCc6T2G+A=",
+						"integrity": "sha256-Wx9SZMAGLb7aQ7Ho7QXXIXCJCCwXiRF2UvWAR3XrDns=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"vale": "vale",
 							},
 							"type": "binary",
-							"url": "https://github.com/vale-cli/vale/releases/download/v3.31.0/vale_3.31.0_Linux_arm64.tar.gz",
+							"url": "https://github.com/vale-cli/vale/releases/download/v3.33.1/vale_3.33.1_Linux_arm64.tar.gz",
 						},
 						"targets": [
 							{
@@ -1624,14 +1624,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-qL1Oeh/RyBLQe3f5bEWTm53x0rUjD/jse/nLr+V5WT4=",
+						"integrity": "sha256-yC+TlwkPA7s3V2zKQjCoOpk5Id9ENiIWlRhQHMXYO00=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"vale": "vale",
 							},
 							"type": "binary",
-							"url": "https://github.com/vale-cli/vale/releases/download/v3.31.0/vale_3.31.0_macOS_64-bit.tar.gz",
+							"url": "https://github.com/vale-cli/vale/releases/download/v3.33.1/vale_3.33.1_macOS_64-bit.tar.gz",
 						},
 						"targets": [
 							{
@@ -1641,14 +1641,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-RXHLiAfl/V4AjxrCxX7zkMaZ3XOTYCQyg4OVLo/DfiA=",
+						"integrity": "sha256-H7Jt9ymv3OHJMrIry66gi+2+yNgdRdv3dg/+Nx+DZsg=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"vale": "vale",
 							},
 							"type": "binary",
-							"url": "https://github.com/vale-cli/vale/releases/download/v3.31.0/vale_3.31.0_macOS_arm64.tar.gz",
+							"url": "https://github.com/vale-cli/vale/releases/download/v3.33.1/vale_3.33.1_macOS_arm64.tar.gz",
 						},
 						"targets": [
 							{
@@ -1658,14 +1658,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-QUwrrzmnD6OMMmvDm8mzTFqniqKg4bsodQ6l/wu+Sro=",
+						"integrity": "sha256-unCmTlZeOEqd16bJCJoPsd0AgcW/MSsdz536rNY7XFA=",
 						"resolution": {
 							"archive": "zip",
 							"bin": {
 								"vale": "vale.exe",
 							},
 							"type": "binary",
-							"url": "https://github.com/vale-cli/vale/releases/download/v3.31.0/vale_3.31.0_Windows_64-bit.zip",
+							"url": "https://github.com/vale-cli/vale/releases/download/v3.33.1/vale_3.33.1_Windows_64-bit.zip",
 						},
 						"targets": [
 							{
@@ -1680,23 +1680,23 @@ snapshots:
 					},
 				],
 			},
-			"version": "3.31.0",
+			"version": "3.33.1",
 			"hasBin": true,
 		},
 
-		"wasm-pack@gh-release:wasm-bindgen/wasm-pack@0.15.1": {
+		"wasm-pack@gh-release:wasm-bindgen/wasm-pack@0.15.2": {
 			"resolution": {
 				"type": "variations",
 				"variants": [
 					{
-						"integrity": "sha256-QQEBAJc5udAcfVr/qq1unJoktMumeRpIBduOibm/evI=",
+						"integrity": "sha256-Leb1cdwNyqXhQZMDELKsY74W2TcS90iXwRA5mhYgOt8=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"wasm-pack": "wasm-pack",
 							},
 							"type": "binary",
-							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.1/wasm-pack-v0.15.1-x86_64-unknown-linux-musl.tar.gz",
+							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.2/wasm-pack-v0.15.2-x86_64-unknown-linux-musl.tar.gz",
 						},
 						"targets": [
 							{
@@ -1711,14 +1711,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-cASFPHklrhmEAztfJYZuxgS7ySHvlW1ebFWVvFr20ww=",
+						"integrity": "sha256-Z63QH4N+DxWWYG3QOqf/kj28ZqvCUEritIDDHWcCMHo=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"wasm-pack": "wasm-pack",
 							},
 							"type": "binary",
-							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.1/wasm-pack-v0.15.1-aarch64-unknown-linux-musl.tar.gz",
+							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.2/wasm-pack-v0.15.2-aarch64-unknown-linux-musl.tar.gz",
 						},
 						"targets": [
 							{
@@ -1733,14 +1733,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-k4dxWtNFof5YdR1gyA9J2ROZV1QHKLr9BmjQBaN872I=",
+						"integrity": "sha256-8Ez34FXGq6GyXOyggttEadVT6KWK2xSRs8e4Y5TcxyE=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"wasm-pack": "wasm-pack",
 							},
 							"type": "binary",
-							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.1/wasm-pack-v0.15.1-x86_64-apple-darwin.tar.gz",
+							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.2/wasm-pack-v0.15.2-x86_64-apple-darwin.tar.gz",
 						},
 						"targets": [
 							{
@@ -1750,14 +1750,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-vK8qQYrjnIdLBy6hIv7FjhGXCGLL2P1Oyi8AoX92xTY=",
+						"integrity": "sha256-yKQd9Q+a4Z68TrYbv8/EZpJZyEwlS7zYFYJOoinfy1o=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"wasm-pack": "wasm-pack",
 							},
 							"type": "binary",
-							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.1/wasm-pack-v0.15.1-aarch64-apple-darwin.tar.gz",
+							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.2/wasm-pack-v0.15.2-aarch64-apple-darwin.tar.gz",
 						},
 						"targets": [
 							{
@@ -1767,14 +1767,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-gK/h+VqqP3RCkXxEV8gxa9Gjg8HyfrDkBgH/PuMhdYM=",
+						"integrity": "sha256-ZU7JnqAOgV+VWNRw6hFw6D9edslc3Ifqeu9JnjgJmUc=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"wasm-pack": "wasm-pack.exe",
 							},
 							"type": "binary",
-							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.1/wasm-pack-v0.15.1-x86_64-pc-windows-msvc.tar.gz",
+							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.2/wasm-pack-v0.15.2-x86_64-pc-windows-msvc.tar.gz",
 						},
 						"targets": [
 							{
@@ -1784,14 +1784,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-6g19pXuE/iVoha4O6dKfUQMDyavAyCU6otffutSdvsg=",
+						"integrity": "sha256-moHAfCx5yzGYCUR9gj89bU4pouU1yQh5v9RgRc4Hdes=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"wasm-pack": "wasm-pack.exe",
 							},
 							"type": "binary",
-							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.1/wasm-pack-v0.15.1-aarch64-pc-windows-msvc.tar.gz",
+							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.2/wasm-pack-v0.15.2-aarch64-pc-windows-msvc.tar.gz",
 						},
 						"targets": [
 							{
@@ -1802,7 +1802,7 @@ snapshots:
 					},
 				],
 			},
-			"version": "0.15.1",
+			"version": "0.15.2",
 			"hasBin": true,
 		},
 	},

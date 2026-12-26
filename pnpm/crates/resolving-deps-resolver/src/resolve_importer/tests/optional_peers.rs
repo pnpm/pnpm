@@ -1,23 +1,31 @@
 use super::{
-    Arc,
-    DepPath,
-    DependencyGroup,
-    HashMap,
-    HashSet,
-    Mutex,
-    PreferredVersions,
-    ResolveImporterOptions,
     StubResolver,
-    VersionSelectorEntry,
-    VersionSelectorType,
-    VersionSelectors,
     aliased_fake_result,
-    assert_eq,
     default_opts,
     fake_manifest,
     fake_manifest_json,
     fake_result,
+};
+use crate::{
+    DepPath,
     resolve_importer,
+    resolve_importer::ResolveImporterOptions,
+};
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_resolving_resolver_base::{
+    PreferredVersions,
+    VersionSelectorEntry,
+    VersionSelectorType,
+    VersionSelectors,
+};
+use pretty_assertions::assert_eq;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::sync::{
+    Arc,
+    Mutex,
 };
 
 /// An optional peer with a real `peerDependencies` entry whose

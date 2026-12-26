@@ -1,23 +1,27 @@
 use super::{
-    BTreeSet,
-    Command,
-    CommandCargoExt,
-    CommandExtra,
-    CommandTempCwd,
     DEP,
     HELLO,
     LEGEND,
     PKG,
-    Path,
-    Value,
     canonical,
-    fs,
-    json,
     pnpm_in,
     recursive_project_names,
     run_ok,
     setup_registry,
     write_workspace,
+};
+use assert_cmd::cargo::CommandCargoExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use serde_json::{
+    Value,
+    json,
+};
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::Path,
+    process::Command,
 };
 
 #[test]

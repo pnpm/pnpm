@@ -1,13 +1,10 @@
 use super::moving_providers::{
-    append_v11_compat_workspace_yaml,
     install_lockfile,
-    normalize_for_v11_comparison,
     registry_from_manifests,
 };
 use crate::_utils::{
     ManifestDeps,
     WorkspaceFixture,
-    read_v11_bundle_path,
 };
 use pnpm_lockfile::Lockfile;
 use serde_json::json;
@@ -36,17 +33,7 @@ fn assert_importer_peer_bindings(lockfile: &Lockfile, label: &str) {
 
 #[test]
 fn aliased_package_retains_a_different_version_of_its_own_name_as_a_peer() {
-    let bundle = read_v11_bundle_path();
-    let mut fresh_by_settings = std::collections::HashMap::new();
-    for (bundle, format, suffix_length) in bundle
-        .as_deref()
-        .map(|bundle| (Some(bundle), "v9"))
-        .into_iter()
-        .chain([(None, "v13")])
-        .flat_map(|(bundle, format)| {
-            [1, 1000].map(move |suffix_length| (bundle, format, suffix_length))
-        })
-    {
+    for suffix_length in [1, 1000] {
         let registry_dir = tempfile::tempdir().unwrap();
         let mut fixture = WorkspaceFixture::new();
         fixture.registry.mock_instance = registry_from_manifests(
@@ -58,20 +45,10 @@ fn aliased_package_retains_a_different_version_of_its_own_name_as_a_peer() {
                 json!({"name":"consumer","version":"1.0.0","peerDependencies":{"provider":"*"}}),
             ],
         );
-        let format_setting = if bundle.is_some() {
-            String::new()
-        } else {
-            format!("lockfile:\n  format: {format}\n")
-        };
-        append_v11_compat_workspace_yaml(
-            &fixture,
-            &format!(
-                "autoInstallPeers: false\npeersSuffixMaxLength: {suffix_length}\n{format_setting}",
+        fixture.append_workspace_yaml(&format!(
+                "autoInstallPeers: false\npeersSuffixMaxLength: {suffix_length}\nlockfile:\n  format: v13\n",
             ),
         );
-        if bundle.is_some() {
-            fixture.append_workspace_yaml("dedupePeerDependents: false\n");
-        }
 
         fixture.write_root_manifest(
             "root",
@@ -88,16 +65,13 @@ fn aliased_package_retains_a_different_version_of_its_own_name_as_a_peer() {
                 ..Default::default()
             },
         );
-        install_lockfile(&fixture, bundle);
+        install_lockfile(&fixture);
         let lockfile = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-        let label = format!("{bundle:?} {format} {suffix_length}");
+        let label = suffix_length.to_string();
         assert_importer_peer_bindings(&lockfile, &label);
-        install_lockfile(&fixture, bundle);
+        install_lockfile(&fixture);
         let reused = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
+        dbg!(&lockfile, &reused);
         assert_eq!(lockfile, reused, "{label}");
-        let normalized = normalize_for_v11_comparison(lockfile, &fixture);
-        if let Some(previous) = fresh_by_settings.insert(suffix_length, normalized.clone()) {
-            assert_eq!(previous, normalized, "fresh parity, {suffix_length}");
-        }
     }
 }

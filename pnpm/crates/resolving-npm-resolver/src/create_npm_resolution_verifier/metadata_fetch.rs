@@ -1,24 +1,33 @@
 use super::{
-    Arc,
-    FetchAttestationOptions,
-    FetchFullMetadataCachedOptions,
     NpmResolutionVerifier,
-    OnceCell,
-    Package,
-    Pipe,
-    PkgName,
-    PublishedAtTimeMap,
-    TrustHistoryProjection,
-    fetch_attestation_published_at,
-    fetch_full_metadata_cached,
-    fetch_full_metadata_projected,
-    load_local_meta_time,
-    package_key,
-    project_abbreviated_meta,
-    project_trust_meta,
-    redact_url_credentials,
+    metadata_projection::{
+        TimeProjection,
+        load_local_meta_time,
+        project_abbreviated_meta,
+        project_publish_times,
+        project_trust_meta,
+    },
     render_fetch_metadata_error,
 };
+use crate::{
+    FetchAttestationOptions,
+    FetchFullMetadataCachedOptions,
+    fetch_attestation_published_at,
+    fetch_full_metadata_cached,
+    fetch_full_metadata_cached::fetch_full_metadata_projected,
+    lookup_context::{
+        AbbreviatedMetaProjection,
+        FullMetaTime,
+        PublishedAtTimeMap,
+        TrustHistoryProjection,
+        package_key,
+    },
+};
+use pnpm_lockfile::PkgName;
+use pnpm_network::redact_url_credentials;
+use pnpm_registry::Package;
+use std::sync::Arc;
+use tokio::sync::OnceCell;
 
 #[derive(Clone, Copy)]
 pub(super) enum MetadataCacheMode {
@@ -28,7 +37,7 @@ pub(super) enum MetadataCacheMode {
 
 impl NpmResolutionVerifier {
     /// Per-`(registry, name)` abbreviated-meta lookup. The result is
-    /// projected down to `(modified, versionNames)` and cached so
+    /// projected down to an [`AbbreviatedMetaProjection`] and cached so
     /// repeat verifications of the same package within an install
     /// cost at most one disk/network round-trip.
     ///
@@ -50,7 +59,7 @@ impl NpmResolutionVerifier {
         &self,
         registry: &str,
         name: &PkgName,
-    ) -> Result<crate::lookup_context::AbbreviatedMetaProjection, String> {
+    ) -> Result<Arc<AbbreviatedMetaProjection>, String> {
         self.abbreviated_meta_lookup(registry, name, MetadataCacheMode::Use).await
     }
 
@@ -59,7 +68,7 @@ impl NpmResolutionVerifier {
         registry: &str,
         name: &PkgName,
         cache_mode: MetadataCacheMode,
-    ) -> Result<crate::lookup_context::AbbreviatedMetaProjection, String> {
+    ) -> Result<Arc<AbbreviatedMetaProjection>, String> {
         // Whether the pnpr document's clamped dates may answer depends on this
         // verifier's window, so verifiers sharing the lookups do not share a
         // projection built under the other answer.
@@ -84,9 +93,13 @@ impl NpmResolutionVerifier {
                     .or_insert_with(|| Arc::new(OnceCell::new())),
             )
         };
-        cell.get_or_init(|| self.load_abbreviated_meta(registry, name, time_projection, cache_mode))
-            .await
-            .clone()
+        cell.get_or_init(|| async {
+            self.load_abbreviated_meta(registry, name, time_projection, cache_mode)
+                .await
+                .map(Arc::new)
+        })
+        .await
+        .clone()
     }
 
     async fn load_abbreviated_meta(
@@ -95,7 +108,7 @@ impl NpmResolutionVerifier {
         name: &PkgName,
         time_projection: TimeProjection,
         cache_mode: MetadataCacheMode,
-    ) -> Result<crate::lookup_context::AbbreviatedMetaProjection, String> {
+    ) -> Result<AbbreviatedMetaProjection, String> {
         let opts = self.abbreviated_meta_options(registry);
         match cache_mode {
             MetadataCacheMode::Revalidate => {
@@ -104,19 +117,18 @@ impl NpmResolutionVerifier {
                     &opts,
                 )
                 .await
-                .map(|fetched| {
-                    project_abbreviated_meta(&fetched.meta, time_projection.include_time())
-                })
+                .map(|fetched| project_abbreviated_meta(&fetched.meta, time_projection))
                 .map_err(|error| render_fetch_metadata_error(&error))
             }
             MetadataCacheMode::Use => {
                 if let Some(shared) = self.read_shared_meta(registry, name)
                     && !shared.meta.versions.corrupt_mirror_fragment_found()
                 {
-                    return Ok(project_abbreviated_meta(
-                        &shared.meta,
-                        time_projection.include_time() || shared.kind.has_exact_times(),
-                    ));
+                    let time_projection = match shared.kind {
+                        SharedMetaKind::Full => TimeProjection::Include,
+                        SharedMetaKind::Abbreviated => time_projection,
+                    };
+                    return Ok(project_abbreviated_meta(&shared.meta, time_projection));
                 }
                 Self::fetch_abbreviated_meta_uncached(&name.to_string(), opts, time_projection)
                     .await
@@ -140,21 +152,20 @@ impl NpmResolutionVerifier {
         name: &str,
         opts: FetchFullMetadataCachedOptions<'_>,
         time_projection: TimeProjection,
-    ) -> Result<crate::lookup_context::AbbreviatedMetaProjection, String> {
-        let include_time = time_projection.include_time();
+    ) -> Result<AbbreviatedMetaProjection, String> {
         // Carry a fetch failure (auth/network/5xx) as the `Err` value
         // instead of collapsing it to a missing projection: the
         // tarball-URL check needs to tell a transport failure apart
         // from a version genuinely absent from the metadata, otherwise
         // it reports a 403 as a tampering-style mismatch.
         let result = fetch_full_metadata_projected(name, &opts, |meta| {
-            project_abbreviated_meta(meta, include_time)
+            project_abbreviated_meta(meta, time_projection)
         })
         .await;
         if result.is_err() && opts.pnpr_format && opts.offline {
             let fallback = FetchFullMetadataCachedOptions { pnpr_format: false, ..opts };
             if let Ok(projection) = fetch_full_metadata_projected(name, &fallback, |meta| {
-                project_abbreviated_meta(meta, include_time)
+                project_abbreviated_meta(meta, time_projection)
             })
             .await
             {
@@ -242,7 +253,7 @@ impl NpmResolutionVerifier {
         &self,
         registry: &str,
         name: &PkgName,
-    ) -> Result<Option<Arc<PublishedAtTimeMap>>, String> {
+    ) -> Result<Arc<FullMetaTime>, String> {
         let key = package_key(registry, &name.to_string());
         let cell = {
             let mut cache = self.lookup_context.full_meta.lock().await;
@@ -254,18 +265,13 @@ impl NpmResolutionVerifier {
         };
         cell.get_or_init(|| async {
             let pkg = self.metadata.fetch_full_meta(registry, name).await?;
-            let time_map = pkg.time
-                .as_ref()
-                .map(|raw| {
-                    raw.iter()
-                        .filter_map(|(version, value)| {
-                            let timestamp = value.as_str()?;
-                            Some((version.clone(), timestamp.to_string()))
-                        })
-                        .collect::<PublishedAtTimeMap>()
-                        .pipe(Arc::new)
-                });
-            Ok(time_map)
+            let undated_versions = pkg.versions
+                .keys()
+                .filter(|version| pkg.is_undated(version))
+                .cloned()
+                .collect();
+            let time = pkg.time.as_deref().map(project_publish_times);
+            Ok(Arc::new(FullMetaTime { time, undated_versions }))
         })
         .await
         .clone()
@@ -435,31 +441,7 @@ pub(super) struct SharedMeta {
     kind: SharedMetaKind,
 }
 
-#[derive(Clone, Copy)]
-enum TimeProjection {
-    Include,
-    Omit,
-}
-
 enum SharedMetaKind {
     Full,
     Abbreviated,
-}
-
-impl TimeProjection {
-    fn include_time(self) -> bool {
-        match self {
-            Self::Include => true,
-            Self::Omit => false,
-        }
-    }
-}
-
-impl SharedMetaKind {
-    fn has_exact_times(&self) -> bool {
-        match self {
-            Self::Full => true,
-            Self::Abbreviated => false,
-        }
-    }
 }

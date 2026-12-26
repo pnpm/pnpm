@@ -1,20 +1,24 @@
-use super::{
-    Arc,
+use super::apply::apply_hook_delta;
+use miette::{
+    IntoDiagnostic,
+    Result,
+    WrapErr,
+};
+use pnpm_config::{
     Config,
     Host,
-    IntoDiagnostic,
-    Path,
-    Result,
+    SECTIONS_SET_BY_MEMBER,
     TrustedSettings,
-    Value,
     WorkspaceSettings,
-    apply::apply_hook_delta,
 };
-use miette::WrapErr;
-use pnpm_config::SECTIONS_SET_BY_MEMBER;
 use pnpm_workspace::{
     PackageEntry,
     WorkspaceIncludes,
+};
+use serde_json::Value;
+use std::{
+    path::Path,
+    sync::Arc,
 };
 
 /// Apply the settings of the config dependencies the workspace manifest
@@ -128,7 +132,7 @@ fn entry_settings(includes: &WorkspaceIncludes) -> Result<serde_json::Map<String
         let PackageEntry::Loaded { path, text } = entry else {
             continue;
         };
-        let entry = WorkspaceSettings::read_config_dependency_entry::<Host>(text, path)
+        let entry = WorkspaceSettings::read_config_dependency_package_entry::<Host>(text, path)
             .map_err(miette::Report::new)?;
         if let Value::Object(values) = serde_json::to_value(entry).into_diagnostic()? {
             settings.extend(

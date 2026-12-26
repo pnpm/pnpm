@@ -1,33 +1,51 @@
 use super::{
-    AutoExcludeRoot,
-    Config,
-    DedicatedLayouts,
-    Display,
-    Entry,
-    Hash,
-    HashMap,
-    HashSet,
-    InstalledLayouts,
-    LazyLockfile,
-    Lockfile,
     MetadataSource,
-    PackageKey,
-    Path,
-    PathBuf,
-    SnapshotEntry,
-    State,
-    VirtualStoreLayout,
-    discover_workspace_projects,
-    importer_root_dir,
-    lockfile_layout,
-    print_no_projects_matched,
-    project_names,
-    select_recursive_projects,
-    selected_workspace_importer_ids,
-    selectors_narrow_the_run,
-    validate_importer_id,
+    installed_layouts::{
+        DedicatedLayouts,
+        InstalledLayouts,
+    },
+};
+use crate::{
+    cli_args::{
+        lockfile_layout::lockfile_layout,
+        pipelines::project_names,
+        recursive::{
+            AutoExcludeRoot,
+            discover_workspace_projects,
+            print_no_projects_matched,
+            select_recursive_projects,
+            selected_workspace_importer_ids,
+            selectors_narrow_the_run,
+        },
+    },
+    state::State,
 };
 use miette::WrapErr;
+use pnpm_config::Config;
+use pnpm_deps_restorer::VirtualStoreLayout;
+use pnpm_lockfile::{
+    LazyLockfile,
+    Lockfile,
+    PackageKey,
+    SnapshotEntry,
+};
+use pnpm_package_manager::{
+    importer_root_dir,
+    validate_importer_id,
+};
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+        hash_map::Entry,
+    },
+    fmt::Display,
+    hash::Hash,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// The selected importer ids the lockfile has no entry for, sorted so the
 /// error names them in a stable order.

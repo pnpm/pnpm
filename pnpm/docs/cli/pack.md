@@ -47,6 +47,17 @@ exclude it in `.npmignore`, or in `.gitignore` if the package has no
 `.npmignore`. [`pnpm publish`](./publish.md) packs the same files and fails the
 same way.
 
+If the output tarball already exists, `pnpm pack` excludes it from the new archive.
+Other tarballs follow the usual file selection rules.
+
+## Repository URL
+
+In the tarball's `package.json`, a `repository` string becomes an object, and a
+GitHub, GitLab, Bitbucket, or gist URL is written the way
+[`pnpm pkg fix`](./pkg.md#fix) writes it. For example, `owner/repo` becomes
+`git+https://github.com/owner/repo.git`. The project's own `package.json` does
+not change.
+
 ## Private workspace dependencies
 
 A package that is not private cannot list a private workspace package in

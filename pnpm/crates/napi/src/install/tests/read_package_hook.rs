@@ -1,10 +1,11 @@
 use super::{
-    Arc,
-    EngineMode,
-    InstallOptions,
+    super::{
+        EngineMode,
+        InstallOptions,
+        rebuild::rebuild_options,
+        run_install_inner,
+    },
     install_options_for,
-    rebuild_options,
-    run_install_inner,
 };
 use async_trait::async_trait;
 use indexmap::IndexMap;
@@ -19,7 +20,10 @@ use pnpm_hooks::{
 use serde_json::Value;
 use std::{
     path::Path,
-    sync::Mutex,
+    sync::{
+        Arc,
+        Mutex,
+    },
 };
 
 const FOO: &str = "@pnpm.e2e/foo";
@@ -59,10 +63,6 @@ impl PnpmfileHooks for RecordingReadPackageHook {
         _: PreResolutionHookLogger,
     ) -> Result<PreResolutionHookContext, HookError> {
         Ok(ctx)
-    }
-
-    async fn filter_log(&self, _: Value, _: HookContext) -> bool {
-        true
     }
 
     async fn has_read_package(&self) -> Result<bool, HookError> {

@@ -26,29 +26,15 @@ pub use validation::{
     verify_blob_digest,
 };
 
-use std::collections::{
-    BTreeMap,
-    BTreeSet,
-    HashSet,
-};
+use std::collections::BTreeMap;
 
-use base64::engine::general_purpose::STANDARD as BASE64;
 use derive_more::{
     Display,
     Error,
 };
-use p256::ecdsa::{
-    Signature,
-    SigningKey,
-    VerifyingKey,
-};
 use serde::{
     Deserialize,
     Serialize,
-};
-use sha2::{
-    Sha256,
-    Sha512,
 };
 
 pub const DEPENDENCY_SIDE_EFFECTS_ARTIFACT_KIND: &str = "dependency-side-effects:v1";
@@ -344,11 +330,4 @@ mod signatures;
 
 mod compatibility;
 
-use compatibility::validate_compatibility;
-
 mod validation;
-
-use validation::{
-    hex,
-    validate_scalar,
-};

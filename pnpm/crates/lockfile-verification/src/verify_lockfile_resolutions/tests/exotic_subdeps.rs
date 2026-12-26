@@ -9,20 +9,22 @@ use pnpm_resolving_resolver_base::ResolutionVerifier;
 use tempfile::TempDir;
 
 use super::{
+    super::{
+        ReplacedCandidate,
+        ReplacedEntries,
+        VerifyLockfileResolutionsOptions,
+        verify_lockfile_resolutions,
+    },
     FailFor,
-    ReplacedCandidate,
-    ReplacedEntries,
-    SilentReporter,
-    VerifyError,
-    VerifyLockfileResolutionsOptions,
     parse,
-    verify_lockfile_resolutions,
 };
 use crate::{
     ExoticSubdepsPolicy,
+    VerifyError,
     lockfile_verification_is_cached,
     record_lockfile_verified_by_content,
 };
+use pnpm_reporter::SilentReporter;
 
 const URL_SUBDEP_LOCKFILE: &str = "lockfileVersion: '9.0'
 

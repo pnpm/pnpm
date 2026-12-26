@@ -1,9 +1,11 @@
 //! Recreating a source symlink in an imported package.
 
 use super::{
-    ImportIndexedDirError,
-    Placement,
-    SymlinkTargets,
+    super::{
+        ImportIndexedDirError,
+        Placement,
+        SymlinkTargets,
+    },
     clear_dir_blocking_file,
     file_matches_store_entry,
 };

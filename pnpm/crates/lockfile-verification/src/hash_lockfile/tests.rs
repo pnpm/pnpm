@@ -46,6 +46,46 @@ metadata:
     - [ { z: false, a: -7 }, 3.5, '雪' ]
 ";
 
+/// Direct dependencies of every shape the `time:` pruning reads: a peer
+/// suffix, an npm alias, `file:` and `link:` targets, and every dependency
+/// group, next to a transitive entry the pruning drops.
+const DEPENDENCY_SHAPES_WITH_TIME_YAML: &str = "lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      react-dom:
+        specifier: ^17.0.2
+        version: 17.0.2(react@17.0.2)
+      lodash-alias:
+        specifier: npm:lodash@^4.17.21
+        version: lodash@4.17.21
+      local-tarball:
+        specifier: file:local.tgz
+        version: file:local.tgz
+      sibling:
+        specifier: link:../sibling
+        version: link:../sibling
+    devDependencies:
+      typescript:
+        specifier: ^5.0.0
+        version: 5.0.4
+  packages/app:
+    optionalDependencies:
+      fsevents:
+        specifier: ^2.3.0
+        version: 2.3.3
+
+time:
+  react-dom@17.0.2: '2021-03-22T14:00:00.000Z'
+  lodash@4.17.21: '2021-02-20T15:42:16.891Z'
+  local-tarball@file:local.tgz: '2021-01-01T00:00:00.000Z'
+  typescript@5.0.4: '2023-04-04T00:00:00.000Z'
+  fsevents@2.3.3: '2023-08-22T00:00:00.000Z'
+  scheduler@0.20.2: '2020-10-20T00:00:00.000Z'
+";
+
 fn parse(yaml: &str) -> Lockfile {
     serde_saphyr::from_str(yaml).expect("parse fixture lockfile")
 }
@@ -76,6 +116,7 @@ fn hash_matches_the_value_tree_digest() {
     let fixtures = [
         LOCKFILE_YAML.to_string(),
         NESTED_LOCKFILE_YAML.to_string(),
+        DEPENDENCY_SHAPES_WITH_TIME_YAML.to_string(),
         with_time("{}"),
         with_time(
             "react@17.0.2: '2021-03-22T14:00:00.000Z'\n  scheduler@0.20.2: '2020-10-20T00:00:00.000Z'",

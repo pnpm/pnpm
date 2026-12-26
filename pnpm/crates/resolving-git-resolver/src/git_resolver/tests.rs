@@ -241,6 +241,22 @@ async fn archive_probe_failure_records_git_over_https() {
 }
 
 #[tokio::test]
+async fn sha256_commit_of_a_hosted_repo_records_git_without_probing_the_archive() {
+    let commit = "0123456789abcdef".repeat(4);
+    let (result, _, probe) =
+        resolve_with(true, &format!("{commit}\tHEAD\n"), "gitlab:foo/bar").await;
+
+    match &result.resolution {
+        LockfileResolution::Git(git) => {
+            assert_eq!(git.repo, "https://gitlab.com/foo/bar.git");
+            assert_eq!(git.commit, commit);
+        }
+        other => panic!("expected Git, got {other:?}"),
+    }
+    assert!(probe.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn hosted_ssh_input_resolves_through_the_https_identity() {
     const COMMIT: &str = "1234567890123456789012345678901234567890";
     let (result, runner, _probe) =

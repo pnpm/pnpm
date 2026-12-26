@@ -21,22 +21,16 @@ mod publication;
 mod responses;
 mod upstream;
 
-use responses::{
-    etag_text_response,
-    not_modified_with_etag,
-};
-
 use super::{
     AppState,
-    AuthedCaller,
-    RegistrySource,
+    authentication::AuthedCaller,
     conditional_requests::is_not_modified,
     documents::read_hosted_document,
     ecosystem::{
         addressed_registry,
         caller_scoped,
+        split_registry_prefix,
     },
-    hosted_read_namespace,
     not_found,
     package_owners::{
         MAX_OWNER_BODY_BYTES,
@@ -46,9 +40,13 @@ use super::{
         list_owners,
         owner_routes,
     },
+    package_reads::{
+        RegistrySource,
+        hosted_read_namespace,
+        resolve_ecosystem_source,
+    },
     package_responses::tarball_response,
     private_no_cache,
-    resolve_ecosystem_source,
 };
 use axum::{
     Json,
@@ -84,6 +82,10 @@ use pnpr_maven::{
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_policy::Identity;
 use pnpr_registry::Ecosystem;
+use responses::{
+    etag_text_response,
+    not_modified_with_etag,
+};
 
 const ECOSYSTEM: Ecosystem = Ecosystem::Maven;
 
@@ -129,16 +131,6 @@ async fn dispatch(
         }
         Method::DELETE => management::handle_delete(&state, &identity, registry, inner_path).await,
         _ => StatusCode::METHOD_NOT_ALLOWED.into_response(),
-    }
-}
-
-fn split_registry_prefix(raw_path: &str) -> (Option<&str>, &str) {
-    let Some(after_tilde) = raw_path.strip_prefix('~') else {
-        return (None, raw_path);
-    };
-    match after_tilde.split_once('/') {
-        Some((registry, rest)) if !registry.is_empty() => (Some(registry), rest),
-        _ => (Some(after_tilde), ""),
     }
 }
 

@@ -7,9 +7,9 @@ use super::{
     },
     Graph,
     Provider,
-    RestoredKey,
     Sid,
     child_named,
+    keys::RestoredKey,
     unbound::UnboundPeers,
 };
 use crate::{

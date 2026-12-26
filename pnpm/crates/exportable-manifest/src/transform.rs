@@ -2,6 +2,7 @@
 //! steps run in order: required-field validation, `bin` normalization,
 //! `peerDependenciesMeta` defaulting, then `repository` normalization.
 
+use crate::normalize_repository;
 use derive_more::{
     Display,
     Error,
@@ -38,7 +39,7 @@ pub fn transform(manifest: &mut Map<String, Value>) -> Result<(), TransformError
     transform_required_fields(manifest)?;
     transform_bin(manifest)?;
     transform_peer_dependencies_meta(manifest);
-    transform_repository(manifest);
+    normalize_repository(manifest);
     Ok(())
 }
 
@@ -112,21 +113,6 @@ fn transform_peer_dependencies_meta(manifest: &mut Map<String, Value>) {
         out.insert(key.clone(), Value::Object(entry));
     }
     manifest.insert("peerDependenciesMeta".to_string(), Value::Object(out));
-}
-
-/// Normalize a string `repository` into the object form
-/// `{ type: "git", url: <string> }`. npm's `normalize-package-data`
-/// performs the same conversion before publishing; some registries
-/// reject a bare-string `repository`. See
-/// [pnpm/pnpm#12099](https://github.com/pnpm/pnpm/issues/12099).
-fn transform_repository(manifest: &mut Map<String, Value>) {
-    let Some(Value::String(url)) = manifest.get("repository") else {
-        return;
-    };
-    let mut repository = Map::new();
-    repository.insert("type".to_string(), Value::String("git".to_string()));
-    repository.insert("url".to_string(), Value::String(url.clone()));
-    manifest.insert("repository".to_string(), Value::Object(repository));
 }
 
 #[cfg(test)]

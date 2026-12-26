@@ -1,13 +1,4 @@
-use super::{
-    Config,
-    Context,
-    EnvLockfile,
-    PackageManifest,
-    Path,
-    Value,
-    infer_range_spec_style,
-    version_lt,
-};
+use super::version_lt;
 use crate::{
     cli_args::{
         package_manager::{
@@ -27,6 +18,13 @@ use crate::{
     },
     config_deps,
 };
+use miette::Context;
+use pnpm_config::Config;
+use pnpm_lockfile::EnvLockfile;
+use pnpm_package_manifest::PackageManifest;
+use pnpm_resolving_npm_resolver::infer_range_spec_style;
+use serde_json::Value;
+use std::path::Path;
 
 /// The message refusing an implicit-`latest` update that would downgrade a
 /// project pinned to a newer pnpm than the registry's `latest`. `env_root`

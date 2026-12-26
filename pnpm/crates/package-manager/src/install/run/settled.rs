@@ -1,11 +1,11 @@
 //! What the run has settled before it dispatches.
 
 use super::{
-    InstallOwned,
     InstallView,
-    RunMode,
     Verification,
     lockfile_load::Loaded,
+    mode::RunMode,
+    owned::InstallOwned,
     wanted::Lockfiles,
     workspace::{
         InstallScope,

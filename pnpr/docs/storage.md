@@ -360,7 +360,9 @@ artifacts:
 The registries live in the shared database with the package metadata. The
 first start stores the
 [default registries](configuration.md#registries-in-the-database), and
-[`pnpr registries import`](cli.md#registries) replaces them with your own.
+[`pnpr registries import`](cli.md#registries) replaces them with your own. A
+hosted registry serves nobody until a
+[grant](configuration.md#granting-access-to-a-hosted-registry) covers it.
 
 ```sh
 export AWS_ACCESS_KEY_ID="<r2-access-key-id>"

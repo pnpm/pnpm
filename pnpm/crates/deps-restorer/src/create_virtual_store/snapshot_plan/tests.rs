@@ -1,7 +1,7 @@
 use super::{
     SnapshotPlan,
     SnapshotPlanInputs,
-    optional_children_match,
+    children::optional_children_match,
     plan_snapshots,
 };
 use crate::{

@@ -2,18 +2,22 @@
 //! `serverType: pnpr`, and what an undeclared pnpr gets instead.
 
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    Ecosystem,
     declare_pnpr_registries,
-    fs,
     point_npmrc_registry_at,
     start_pnpr_registry,
     start_pnpr_registry_with,
 };
 use assert_cmd::assert::OutputAssertExt;
-use std::io::Write as _;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use pnpr::Ecosystem;
+use std::{
+    fs,
+    io::Write as _,
+};
 
 /// A `.tgz` of `split-pkg@<version>`.
 fn package_tarball(version: &str) -> Vec<u8> {

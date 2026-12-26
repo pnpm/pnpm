@@ -115,6 +115,8 @@ The entry has the form `"<alias>": "aqua:<name>@<selector>"`:
 * `<selector>` is a semver range, a version, or a release tag. Without one, pnpm takes the newest stable release.
 * `<alias>` is the name of the dependency. Without one, `pnpm add` uses the last part of the tool's name: `jq` for `jqlang/jq`.
 
+For range matching, pnpm treats a two-part version like `26.1` as `26.1.0`. The lockfile and `pnpm outdated` keep the published version, `26.1`. A bare `26.1` also allows newer patches such as `26.1.1`. Use `=26.1` to pin the tool to `26.1`.
+
 `pnpm install` links the tool's commands into `node_modules/.bin`, as for [every tool](#how-a-tool-is-installed). The commands come from the registry and not from the alias: `cli/cli` provides `gh`, whatever it is listed as. `pnpm add aqua:cli/cli` lists it as `cli`, and `pnpm add gh@aqua:cli/cli` as `gh`.
 
 On Windows, a command whose file is an `.exe` also gets `<command>.exe` in `node_modules/.bin`, beside its `.cmd` shim. Cargo can run it as a subcommand and rustc as a linker or a wrapper. The same holds for the commands of npm packages. The `.exe` of a command that ships other files is a hard link of pnpm, which runs the command from its own directory. pnpm leaves that `.exe` out when the project is on another drive than pnpm. An install through `@pnpm/napi` adds no `.exe`.
@@ -129,15 +131,17 @@ An install fails when the tool has no download for the platform pnpm runs on. To
 `pnpm-lock.yaml` records the tool as `<name>@aqua:<registry name>@<version>`, such as `jq@aqua:jqlang/jq@1.8.2`, with the download URL and the checksum for every platform its release has a file for. An install from the lockfile makes no request to the registry, and asks GitHub's API only for a download that keeps failing.
 
 * The checksum is the one GitHub reports for the file. When GitHub reports none, pnpm downloads each distinct file it needs to lock and computes its checksum. Use [`supportedArchitectures.resolve`](./settings/dependency-resolution.md#lockfile-coverage-and-local-downloads) to limit the platforms it locks.
-* [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage) applies to the tool's release, and to the release of the registry that pnpm reads.
+* [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage) applies to the tool's release, and to the release of the registry that pnpm reads. When a tool's versions come from GitHub tags or another source without a publication time, [`minimumReleaseAgeIgnoreMissingTime`](./settings/dependency-resolution.md#minimumreleaseageignoremissingtime) decides whether pnpm allows them or fails resolution.
 
 [`pnpm update --latest`](./cli/update.md#--latest--l) moves the selector to the newest stable release and keeps its range operator, such as `^1.8.2` to `^1.9.0`. A selector that names a prerelease newer than the stable release keeps it.
 
 [`pnpm add -g`](./global-packages.md#tools-from-their-publishers) installs a tool globally.
 
-Resolving a tool asks GitHub's API for the tool's releases. GitHub allows 60 such requests an hour from one address without a credential. pnpm sends the token in `GH_TOKEN`, or else `GITHUB_TOKEN`, when one is set.
+Resolving a tool asks GitHub's API for the tool's releases, or for its tags when the registry entry sets `version_source: github_tag`. GitHub allows 60 such requests an hour from one address without a credential. pnpm sends the token in `GH_TOKEN`, or else `GITHUB_TOKEN`, when one is set.
 
 When a download from `https://github.com/<owner>/<repository>/releases/download/` still answers with a server error, `408`, or `429` after the [retries](./settings/network.md#fetchretries), pnpm downloads the file through GitHub's API and checks it against the checksum in `pnpm-lock.yaml`. This takes two API requests for each file.
+
+To read releases and downloads through a pnpr cache, set [`tools.github.mirror`](./settings/cli.md#tools). pnpm then reads GitHub's API, the aqua registry, and downloads from `https://github.com/<owner>/<repository>/releases/download/` through the mirror. An `aqua:` tool whose registry entry names another download URL is still downloaded from that URL. `pnpm-lock.yaml` keeps the github.com URLs.
 
 pnpm installs a tool that is released as a program on its own, as a gzip-compressed program (`.gz`), or as a `.tar.gz`, `.tar.xz`, `.tar.zst`, or `.zip` archive. A tool the registry builds from source, or one released in another format, fails with an error that names the reason. A `.tar.zst` archive may use a zstd window of up to 128 MiB, the most that `zstd --long=27` uses. The [WebAssembly distribution](./webcontainers.md) does not install `.tar.zst` archives.
 

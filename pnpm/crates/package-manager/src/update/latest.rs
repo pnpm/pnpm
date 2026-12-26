@@ -4,6 +4,7 @@ use super::{
         CatalogCtx,
         effective_specifier,
     },
+    seed_policy::LockedImporter,
 };
 use crate::{
     package_manifest_prefix,
@@ -13,7 +14,10 @@ use crate::{
     },
 };
 use jiff::Timestamp;
-use node_semver::Version;
+use node_semver::{
+    Range,
+    Version,
+};
 use pnpm_config::{
     Config,
     version_policy::PackageVersionPolicy,
@@ -70,6 +74,7 @@ pub(super) struct LatestRewriteCtx<'a, 'borrow> {
     pub(super) resolution_observer: Option<&'borrow Arc<dyn crate::ResolutionObserver>>,
     pub(super) range_spec_style: RangeSpecStyle,
     pub(super) lockfile_only: bool,
+    pub(super) locked: LockedImporter<'borrow>,
 }
 /// The specifier `--latest` should write for `name`, or `None` when no
 /// resolver claims the dependency and its manifest entry therefore stands.
@@ -118,11 +123,13 @@ pub(super) async fn latest_specifier(
 /// An explicit `<name>@<tag>` selector asks for the version behind exactly
 /// that tag, so (unlike [`latest_specifier`], which reaches for whichever
 /// of the declared range and the `latest` tag is higher) the tag is the
-/// whole specifier resolved here.
+/// whole specifier resolved here. The `previous` specifier only tells which
+/// version the project uses when the lockfile does not.
 pub(super) async fn tag_version(
     ctx: &LatestRewriteCtx<'_, '_>,
     chain: &mut Option<LatestResolverChain>,
     name: &str,
+    previous: &str,
     tag: &str,
 ) -> Result<Option<Version>, UpdateError> {
     let chain = ensure_latest_resolver_chain(chain, ctx)?;
@@ -131,32 +138,7 @@ pub(super) async fn tag_version(
         bare_specifier: Some(tag.to_string()),
         ..WantedDependency::default()
     };
-    let manifest_dir = ctx.manifest
-        .path()
-        .parent()
-        .expect("manifest path always has a parent dir")
-        .to_path_buf();
-    let opts = ResolveOptions {
-        project: pnpm_resolving_resolver_base::ResolverProjectOptions {
-            project_dir: manifest_dir.clone(),
-            lockfile_dir: manifest_dir,
-            ..Default::default()
-        },
-        version: pnpm_resolving_resolver_base::VersionSelectionOptions {
-            default_tag: Some(tag.to_string()),
-            ..Default::default()
-        },
-        refresh: pnpm_resolving_resolver_base::ResolutionRefreshOptions {
-            dry_run: ctx.lockfile_only,
-            ..Default::default()
-        },
-        policy: pnpm_resolving_resolver_base::ResolutionPolicyOptions {
-            published_by: chain.published_by,
-            published_by_exclude: chain.published_by_exclude.clone(),
-            ..Default::default()
-        },
-        ..ResolveOptions::default()
-    };
+    let opts = ctx.tag_resolve_options(chain, (name, previous), tag.to_string());
     let resolved = Resolver::resolve(&chain.resolver, &wanted, &opts).await
         .map_err(|error| UpdateError::ResolveTag {
             name: name.to_string(),
@@ -195,7 +177,7 @@ async fn resolve_latest(
         prev_specifier: Some(spec.to_string()),
         ..WantedDependency::default()
     };
-    let opts = ctx.resolve_options(chain);
+    let opts = ctx.resolve_options(chain, (name, spec));
     Resolver::resolve(&chain.resolver, &wanted, &opts).await
         .map_err(|error| UpdateError::ResolveLatest { name: name.to_string(), error })
 }
@@ -257,7 +239,48 @@ pub(crate) fn is_workspace_local_path_specifier(bare_specifier: &str) -> bool {
 }
 
 impl LatestRewriteCtx<'_, '_> {
-    fn resolve_options(&self, chain: &LatestResolverChain) -> ResolveOptions {
+    fn tag_resolve_options(
+        &self,
+        chain: &LatestResolverChain,
+        (name, previous): (&str, &str),
+        tag: String,
+    ) -> ResolveOptions {
+        let manifest_dir = self.manifest
+            .path()
+            .parent()
+            .expect("manifest path always has a parent dir")
+            .to_path_buf();
+        ResolveOptions {
+            project: pnpm_resolving_resolver_base::ResolverProjectOptions {
+                project_dir: manifest_dir.clone(),
+                lockfile_dir: manifest_dir,
+                ..Default::default()
+            },
+            version: pnpm_resolving_resolver_base::VersionSelectionOptions {
+                default_tag: Some(tag),
+                version_in_use: self.locked
+                    .version_of(name, previous)
+                    .or_else(|| Range::parse(previous).ok()?.min_version()),
+                ..Default::default()
+            },
+            refresh: pnpm_resolving_resolver_base::ResolutionRefreshOptions {
+                dry_run: self.lockfile_only,
+                ..Default::default()
+            },
+            policy: pnpm_resolving_resolver_base::ResolutionPolicyOptions {
+                published_by: chain.published_by,
+                published_by_exclude: chain.published_by_exclude.clone(),
+                ..Default::default()
+            },
+            ..ResolveOptions::default()
+        }
+    }
+
+    fn resolve_options(
+        &self,
+        chain: &LatestResolverChain,
+        (name, spec): (&str, &str),
+    ) -> ResolveOptions {
         let manifest_dir = self.manifest
             .path()
             .parent()
@@ -271,6 +294,7 @@ impl LatestRewriteCtx<'_, '_> {
             },
             version: pnpm_resolving_resolver_base::VersionSelectionOptions {
                 default_tag: Some("latest".to_string()),
+                version_in_use: self.locked.version_of(name, spec),
                 ..Default::default()
             },
             refresh: pnpm_resolving_resolver_base::ResolutionRefreshOptions {
@@ -285,6 +309,7 @@ impl LatestRewriteCtx<'_, '_> {
             },
             locked_package_policy: pnpm_resolving_resolver_base::LockedPackagePolicy::Verify,
             requires_original_manifest: false,
+            locked_manifest_stands_in: false,
             specifier: pnpm_resolving_resolver_base::ResolverSpecifierOptions {
                 calc_specifier: true,
                 range_spec_style: Some(self.range_spec_style),

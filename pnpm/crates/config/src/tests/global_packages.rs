@@ -1,25 +1,31 @@
 use super::{
-    Config,
-    EnvVar,
-    EnvVarOs,
-    GetCurrentDir,
-    GetHomeDir,
-    LinkProbe,
+    super::{
+        Config,
+        EnvVar,
+        EnvVarOs,
+        GetCurrentDir,
+        GetHomeDir,
+        LinkProbe,
+        TrustPolicy,
+    },
     NPM_DEFAULT_REGISTRY,
-    OsString,
-    Path,
-    PathBuf,
-    TrustPolicy,
-    assert_eq,
-    fs,
-    io,
-    tempdir,
     write_file,
 };
 use crate::{
     CliLayer,
     CommandTarget,
 };
+use pretty_assertions::assert_eq;
+use std::{
+    ffi::OsString,
+    fs,
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
+use tempfile::tempdir;
 
 const GLOBAL_CONFIG: &str = "\
 trustPolicy: no-downgrade

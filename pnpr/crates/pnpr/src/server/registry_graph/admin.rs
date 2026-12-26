@@ -5,11 +5,7 @@
 use super::{
     super::{
         AppState,
-        AuthedCaller,
-        RegistryError,
-        Response,
-        StatusCode,
-        iso_from_unix_millis,
+        authentication::AuthedCaller,
         json_response,
         parse_json_body,
         private_no_cache,
@@ -41,16 +37,22 @@ use axum::{
     http::{
         HeaderMap,
         HeaderValue,
+        StatusCode,
         header,
     },
+    response::Response,
     routing::{
         get,
         post,
     },
 };
 use pnpr_config::RegistryGraphDocument;
+use pnpr_error::RegistryError;
 use pnpr_policy::Identity;
-use pnpr_storage::database::RegistryGraphRevision;
+use pnpr_storage::{
+    database::RegistryGraphRevision,
+    publish::iso_from_unix_millis,
+};
 use serde::Deserialize;
 use serde_json::{
     Value,
@@ -147,7 +149,7 @@ async fn put_document(
                 "registries replaced",
             );
         }
-        Ok(outcome_response(&outcome))
+        outcome_response(&outcome)
     };
     private_no_cache(respond(result.await))
 }
@@ -196,7 +198,7 @@ async fn put_registry(
                 "registry updated",
             );
         }
-        Ok(outcome_response(&outcome))
+        outcome_response(&outcome)
     };
     private_no_cache(respond(result.await))
 }
@@ -228,7 +230,7 @@ async fn delete_registry(
                 "registry deleted",
             );
         }
-        Ok(outcome_response(&outcome))
+        outcome_response(&outcome)
     };
     private_no_cache(respond(result.await))
 }
@@ -300,7 +302,7 @@ async fn restore_revision(
                 "registries restored",
             );
         }
-        Ok(outcome_response(&outcome))
+        outcome_response(&outcome)
     };
     private_no_cache(respond(result.await))
 }
@@ -359,9 +361,18 @@ fn revision_view(revision: &RegistryGraphRevision) -> Value {
     })
 }
 
-fn outcome_response(outcome: &EditOutcome) -> Response {
+/// The outcome, or a `503` while this replica does not serve it yet.
+fn outcome_response(outcome: &EditOutcome) -> Result<Response, RegistryError> {
+    if !outcome.served {
+        return Err(RegistryError::StorageUnavailable {
+            reason: format!(
+                "version {} of the registries is stored, but the grants could not be read to serve it",
+                outcome.version,
+            ),
+        });
+    }
     let body = json!({ "version": outcome.version, "changes": outcome.changes });
-    versioned(json_response(StatusCode::OK, &body), &outcome.version)
+    Ok(versioned(json_response(StatusCode::OK, &body), &outcome.version))
 }
 
 /// One of the `auth.admins` or `auth.registryAdmins`.

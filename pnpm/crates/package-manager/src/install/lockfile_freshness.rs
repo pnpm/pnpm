@@ -36,18 +36,24 @@ mod normalized_manifests;
 use rayon::prelude::*;
 
 use super::{
-    Arc,
-    Catalogs,
-    Config,
-    Lockfile,
-    PackageManifest,
-    Path,
-    PathBuf,
-    StalenessReason,
     build_project_manifests_list,
     configured_or_discovered_workspace_dir,
 };
 use normalized_manifests::override_normalized_manifests;
+use pnpm_catalogs_types::Catalogs;
+use pnpm_config::Config;
+use pnpm_lockfile::{
+    Lockfile,
+    StalenessReason,
+};
+use pnpm_package_manifest::PackageManifest;
+use std::{
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
 
 /// Inputs for [`wanted_lockfile_satisfies_workspace`].
 pub struct WantedLockfileSatisfactionCheck<'a> {

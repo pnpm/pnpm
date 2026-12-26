@@ -343,13 +343,15 @@ fn ci_cleans_node_modules_when_the_project_declares_a_clean_script() {
 #[cfg(unix)]
 mod scripts {
     use super::{
-        CommandTempCwd,
         run,
         workspace_with_member_scripts,
     };
     use assert_cmd::cargo::CommandCargoExt;
     use command_extra::CommandExtra;
-    use pnpm_testing_utils_registry::command_env::CommandTestExt;
+    use pnpm_testing_utils_registry::{
+        bin::CommandTempCwd,
+        command_env::CommandTestExt,
+    };
     use std::process::Command;
 
     /// [pnpm/pnpm#14976](https://github.com/pnpm/pnpm/issues/14976)

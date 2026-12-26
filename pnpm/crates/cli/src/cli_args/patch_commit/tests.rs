@@ -1,9 +1,11 @@
 use super::{
-    cleanup_after_diff,
-    normalize_patches_dir_name,
     patch_target_from_state,
-    path_from_forward_slash,
-    remove_dir_if_exists,
+    paths::{
+        cleanup_after_diff,
+        normalize_patches_dir_name,
+        path_from_forward_slash,
+        remove_dir_if_exists,
+    },
 };
 use crate::cli_args::patch_state::EditDirState;
 use pnpm_lockfile::{

@@ -1,12 +1,16 @@
 use super::{
+    super::{
+        ResolveDependencyTreeError,
+        SkippedOptionalDependency,
+        reuse::wanted_lockfile_contains_satisfying_entry,
+        tree_ctx::TreeCtx,
+    },
     ChildEdge,
-    ResolveDependencyTreeError,
+    level_walk::pkgs_info_from_ids,
+};
+use pnpm_resolving_resolver_base::{
     ResolveOptions,
-    SkippedOptionalDependency,
-    TreeCtx,
     WantedDependency,
-    pkgs_info_from_ids,
-    wanted_lockfile_contains_satisfying_entry,
 };
 
 /// Whether dropping a failed optional edge reaches the
@@ -138,6 +142,7 @@ pub(super) fn is_droppable_resolve_error(err: &ResolveDependencyTreeError) -> bo
             | ResolveDependencyTreeError::GitResolve(_)
             | ResolveDependencyTreeError::UnsupportedProtocol(_)
             | ResolveDependencyTreeError::Pick(_)
+            | ResolveDependencyTreeError::Workspace(_)
             | ResolveDependencyTreeError::SpecNotSupported { .. },
     )
 }

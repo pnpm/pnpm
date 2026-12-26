@@ -1,120 +1,51 @@
 //! `pnpm sbom`: generate a Software Bill of Materials.
 
 use crate::{
-    State,
     cli_args::{
         install::resolve_bool_override,
         lockfile_layout::lockfile_layout,
-        pipelines::project_names,
-        recursive::{
-            AutoExcludeRoot,
-            discover_workspace_projects,
-            print_no_projects_matched,
-            select_recursive_projects,
-            selected_workspace_importer_ids,
-            selectors_narrow_the_run,
-        },
+        recursive::selectors_narrow_the_run,
     },
+    state::State,
 };
 use clap::{
     Args,
     ValueHint,
 };
-use collection::{
-    collect_components,
-    sorted_importer_dependencies,
-};
+use collection::collect_components;
 use cyclonedx::{
     CycloneDxOpts,
     serialize_cyclonedx,
 };
-use installed_layouts::{
-    DedicatedLayouts,
-    Install,
-    InstalledLayouts,
+use installed_layouts::InstalledLayouts;
+use license_texts::{
+    LicenseText,
+    LicenseTextMode,
 };
-use license::classify_license;
-use manifest_reads::ManifestReads;
 use metadata::{
-    SanitizedRegistries,
-    base64_to_hex,
-    build_purl,
-    build_purl_with_encoded_registry,
-    extract_bugs_url,
-    extract_description,
-    extract_repository,
-    generate_uuid_v4,
-    integrity_string,
-    normalize_link_path,
-    peer_names_from_manifest,
-    platform_incompatible_optional,
     sanitize_package_name,
     sanitize_path_segment,
 };
 use miette::WrapErr;
-use pnpm_config::Config;
-use pnpm_deps_restorer::VirtualStoreLayout;
 use pnpm_lockfile::{
-    LazyLockfile,
     Lockfile,
-    LockfileResolution,
-    PackageKey,
-    PackageMetadata,
-    PeerSatisfactionEdges,
-    PkgName,
     PkgNameVerPeer,
-    RegistryContext,
-    RegistryServerType,
-    SnapshotEntry,
-    TarballUrlOptions,
-    npm_tarball_url,
-    registry_server_type,
-    revision_registry_tarball_url,
-};
-use pnpm_package_is_installable::{
-    InstallabilityOptions,
-    WantedPlatformRef,
-    platform_is_supported_with_inference,
 };
 use pnpm_package_manager::{
     importer_root_dir,
     validate_importer_id,
 };
-use pnpm_package_manifest::{
-    extract_author,
-    extract_homepage,
-    extract_license,
-    safe_read_package_json_from_dir,
-    safe_read_project_manifest_from_dir,
-};
-use pnpm_resolving_git_resolver::{
-    HostedGit,
-    HostedOpts,
-};
 use spdx::serialize_spdx;
 use std::{
-    collections::{
-        HashMap,
-        HashSet,
-        hash_map::Entry,
-    },
-    fmt::Display,
-    hash::Hash,
+    collections::HashSet,
     path::{
         Path,
         PathBuf,
     },
 };
-use walk::{
-    ImporterComponents,
-    TransitiveEdges,
-    WalkContext,
-    WalkStores,
-    walk_importer_components,
-};
+use tools::PlatformDownload;
 use workspace::{
     merged_dedicated_lockfile_state,
-    required_sbom_lockfile,
     select_importer_ids,
     sorted_importer_ids,
 };
@@ -126,21 +57,6 @@ enum MetadataSource {
     Lockfile,
     /// The manifests of the installed packages.
     InstalledPackages,
-}
-
-/// Whether `--gather-license-texts` collects license file contents for
-/// `CycloneDX` evidence.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-enum LicenseTextMode {
-    #[default]
-    Skip,
-    Gather,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct LicenseText {
-    name: String,
-    content: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -236,6 +152,26 @@ impl SbomArgs {
     }
 }
 
+/// Identifies a component within the document: its purl for a project or an npm
+/// package. A tool has its lockfile key, since several tools can come from one
+/// GitHub release and so share a purl.
+#[derive(Debug, derive_more::Display, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+struct BomRef(String);
+
+impl BomRef {
+    fn from_purl(purl: String) -> Self {
+        Self(purl)
+    }
+
+    fn from_tool_key(key: &PkgNameVerPeer) -> Self {
+        Self(key.without_peer().to_string())
+    }
+
+    fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DepType {
     DevOnly,
@@ -252,10 +188,13 @@ enum DepType {
 struct SbomComponent {
     name: String,
     version: String,
+    bom_ref: BomRef,
     purl: String,
     dep_type: DepType,
     integrity: Option<String>,
     tarball_url: Option<String>,
+    /// The downloads of a component that has one for each platform.
+    platform_downloads: Vec<PlatformDownload>,
     license: Option<String>,
     license_texts: Vec<LicenseText>,
     description: Option<String>,
@@ -266,8 +205,8 @@ struct SbomComponent {
 }
 
 struct SbomRelationship {
-    from: String,
-    to: String,
+    from: BomRef,
+    to: BomRef,
 }
 
 #[cfg_attr(
@@ -457,10 +396,7 @@ impl SbomArgs {
     /// `--gather-license-texts` emits `CycloneDX` license evidence, so it
     /// applies to that format alone.
     fn check_gather_license_texts(&self) -> miette::Result<()> {
-        if !self.document.gather_license_texts {
-            return Ok(());
-        }
-        if self.document.format != SbomFormat::CycloneDx {
+        if self.document.gather_license_texts && self.document.format != SbomFormat::CycloneDx {
             return Err(miette::miette!(
                 code = "ERR_PNPM_SBOM_GATHER_LICENSE_TEXTS_UNSUPPORTED_FORMAT",
                 "The --gather-license-texts option is only supported with --sbom-format cyclonedx."
@@ -602,6 +538,10 @@ mod manifest_reads;
 
 mod license;
 
+mod license_texts;
+
 mod metadata;
+
+mod tools;
 
 mod collection;

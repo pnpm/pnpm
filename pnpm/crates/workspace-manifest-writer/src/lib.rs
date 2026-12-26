@@ -20,7 +20,10 @@ pub use build_settings::{
     set_permissions,
 };
 pub use catalog_references::CatalogReferenceSources;
-pub use edit::PatchFixClaimMode;
+pub use edit::{
+    PatchFixClaimMode,
+    allow_build_key_package_name,
+};
 pub use field_updates::{
     EditManifestFieldError,
     ManifestEdit,
@@ -37,7 +40,9 @@ pub use nested_setting::{
 pub use pnpm_config::version_policy::ResolvedPackageVersions;
 pub use version_policies::{
     commit_patched_dependency,
+    removable_patched_dependencies,
     remove_overrides,
+    remove_patched_dependencies,
     set_audit_ignore_ghsas,
     set_config_dependencies,
     set_minimum_release_age_excludes,
@@ -73,7 +78,6 @@ use model::Manifest;
 use routing::{
     ManifestTarget,
     WorkspaceManifests,
-    read_owning_manifest,
 };
 
 /// Base name of pnpm's workspace manifest.
@@ -208,7 +212,10 @@ pub struct UpdateWorkspaceManifestOptions<'a> {
     pub resolved_package_versions: Option<&'a ResolvedPackageVersions>,
     pub prune_minimum_release_age_excludes: bool,
     pub prune_trust_policy_excludes: bool,
-    pub prune_allow_builds: bool,
+    /// The `permissions.unused: prune` pass: drop the `permissions` and
+    /// `allowBuilds` entries whose package the lockfile no longer
+    /// records, decided entries and undecided placeholders alike.
+    pub prune_unused_permissions: bool,
     /// Entries to merge into the project-local `minimumReleaseAgeExclude`
     /// list after its cleanup pass.
     pub added_minimum_release_age_excludes: &'a [String],
@@ -220,10 +227,53 @@ pub struct PrunedList {
     pub after: Option<Vec<String>>,
 }
 
+/// The decided `allowBuilds` entries around a prune, name → decision.
+/// Undecided placeholders are not part of it: the recorded install state
+/// holds decisions only, so a placeholder-only prune changes nothing it
+/// compares.
+pub struct PrunedAllowBuilds {
+    pub before: std::collections::BTreeMap<String, bool>,
+    /// The surviving decisions; `None` when none do.
+    pub after: Option<std::collections::BTreeMap<String, bool>>,
+}
+
+/// The decided capabilities of the `permissions` entries a prune removed,
+/// so the recorded install state can drop them: the `build` decisions
+/// feed the recorded `allowBuilds`, the `skills` ones the recorded
+/// `allowSkills`.
+pub struct PrunedPermissions {
+    pub build: std::collections::BTreeMap<String, bool>,
+    pub skills: std::collections::BTreeMap<String, pnpm_config::SkillsPermission>,
+}
+
+impl PrunedPermissions {
+    pub(crate) fn of(
+        rules: &IndexMap<String, pnpm_config::PackagePermissions>,
+        prunable: &std::collections::HashSet<String>,
+    ) -> Self {
+        let mut build = std::collections::BTreeMap::new();
+        let mut skills = std::collections::BTreeMap::new();
+        for (key, entry) in rules {
+            if !prunable.contains(key) {
+                continue;
+            }
+            if let Some(allowed) = entry.build.as_ref().and_then(pnpm_config::AllowBuild::decided) {
+                build.insert(key.clone(), allowed);
+            }
+            if let Some(decision) = &entry.skills {
+                skills.insert(key.clone(), decision.clone());
+            }
+        }
+        Self { build, skills }
+    }
+}
+
 /// The policy changes committed to the workspace manifest and its includes.
 #[derive(Default)]
 pub struct PrunedExclusions {
+    pub allow_builds: Option<PrunedAllowBuilds>,
     pub minimum_release_age: Option<PrunedList>,
+    pub permissions: Option<PrunedPermissions>,
     pub trust_policy: Option<PrunedList>,
 }
 
@@ -373,10 +423,61 @@ fn prune_version_policies(
         pruned.trust_policy = Some(change);
         changed = true;
     }
-    if opts.prune_allow_builds {
-        changed |= edit::prune_allow_builds(manifest, resolved);
+    if opts.prune_unused_permissions {
+        changed |= prune_unused_permissions(manifest, resolved, pruned);
     }
     changed
+}
+
+/// The `permissions.unused: prune` pass over both permission blocks.
+fn prune_unused_permissions(
+    manifest: &mut Manifest,
+    resolved: &ResolvedPackageVersions,
+    pruned: &mut PrunedExclusions,
+) -> bool {
+    let mut changed = false;
+    if let Some(change) =
+        prune_keeping_yaml_valid(manifest, |manifest| edit::prune_allow_builds(manifest, resolved))
+    {
+        pruned.allow_builds = Some(change);
+        changed = true;
+    }
+    if let Some(change) =
+        prune_keeping_yaml_valid(manifest, |manifest| edit::prune_permissions(manifest, resolved))
+    {
+        pruned.permissions = Some(change);
+        changed = true;
+        // The recorded install state merges both blocks' decisions, so a
+        // permissions prune must report the `allowBuilds` block even when
+        // it survives untouched: the patch keeps the block's own decision
+        // for a package its pruned permission shadowed.
+        if pruned.allow_builds.is_none() {
+            pruned.allow_builds = Some(edit::current_allow_builds(manifest));
+        }
+    }
+    changed
+}
+
+/// Runs a permission prune `edit` on `manifest`, undoing it when the
+/// edited text no longer parses. Removing an entry can remove a collection
+/// anchor that a surviving entry's alias still uses.
+fn prune_keeping_yaml_valid<Change>(
+    manifest: &mut Manifest,
+    edit: impl FnOnce(&mut Manifest) -> Option<Change>,
+) -> Option<Change> {
+    let text = manifest.document.text().to_string();
+    let keys = manifest.document.keys.clone();
+    let allow_builds = manifest.allow_builds.clone();
+    let permissions_rules = manifest.permissions_rules.clone();
+    let change = edit(manifest)?;
+    if serde_saphyr::from_str::<serde::de::IgnoredAny>(manifest.document.text()).is_ok() {
+        return Some(change);
+    }
+    manifest.document.set_text(text);
+    manifest.document.keys = keys;
+    manifest.allow_builds = allow_builds;
+    manifest.permissions_rules = permissions_rules;
+    None
 }
 
 fn add_minimum_release_age_excludes(

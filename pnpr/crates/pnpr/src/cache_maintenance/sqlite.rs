@@ -19,10 +19,6 @@ use self::conn::{
 };
 use super::{
     CacheGcEffect,
-    Duration,
-    Path,
-    PathBuf,
-    SystemTime,
     store_index::store_index_family_bytes,
 };
 use pnpm_fs::OpenDir;
@@ -33,7 +29,11 @@ use rusqlite::{
 use std::{
     io,
     sync::Arc,
-    time::UNIX_EPOCH,
+    time::{
+        Duration,
+        SystemTime,
+        UNIX_EPOCH,
+    },
 };
 
 const EMPTY_VERDICT_DB_BYTES: u64 = 12 * 1024;

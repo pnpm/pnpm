@@ -5,10 +5,10 @@
 //!    field tracks every GitHub release. Using the registry avoids the
 //!    paginated GitHub releases API and keeps `minimumReleaseAge`
 //!    enforcement uniform with the rest of the install.
-//! 2. **Asset enumeration** then talks to the GitHub Releases API for
-//!    that tag, downloads each artifact's per-file `.sha256sum`, and
-//!    emits one [`PlatformAssetResolution`](pnpm_lockfile::PlatformAssetResolution)
-//!    per `(os, cpu)` triple.
+//! 2. **Asset enumeration** then downloads the `.sha256sum` file of each
+//!    platform build from the GitHub release for that version, and emits one
+//!    [`PlatformAssetResolution`](pnpm_lockfile::PlatformAssetResolution)
+//!    per build.
 
 #[cfg(target_family = "wasm")]
 extern crate pnpm_http as reqwest;

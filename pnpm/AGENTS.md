@@ -12,7 +12,7 @@ Guidance for AI coding agents working in `pnpm/`.
 
 1. **Log emissions are observable behavior.** When a change touches a
    function that fires `pnpm:<channel>` events through the reporter, keep the
-   payload and ordering in the format `@pnpm/cli.default-reporter` parses. See
+   payload and ordering in the NDJSON wire format. See
    [Reporter / log events](./CODE_STYLE_GUIDE.md#reporter--log-events)
    in the style guide for the convention (channel mapping, threading
    `R: Reporter`, emit-site placement, recording-fake tests).
@@ -38,65 +38,39 @@ rather than guessing.
 
 ## Modeling branded string types
 
-TypeScript pnpm leans on *branded* string types. A branded string is a
-plain string narrowed by a phantom property (for example,
-`type PkgName = string & { __brand: 'PkgName' }`), so the type system can
-track intent that the runtime cannot see. Some brands are stamped through
-a validating constructor. Others are minted with a bare `as` type assertion and
-have no runtime check at all. Both stacks must preserve that distinction,
-because it is part of the public contract pnpm exposes through manifest,
-lockfile, state, and config files. The TypeScript brand and the Rust newtype
-must agree on validation policy.
+Domain string types (for example, package names, package IDs, and specifiers)
+must be modeled as distinct Rust types rather than plain `String` or `&str`, so
+mixing up slots is a compile-time error and validation invariants are enforced
+at construction.
 
-Rules for a Rust newtype standing in for a branded string type ("the
-TypeScript side" below is its TypeScript counterpart):
-
-1. **Declare a newtype wrapper.** Do not collapse the brand into a plain
-   `String` or `&str`. Give the type its own struct so misuse is a type
-   error in pacquet too.
-2. **If upstream always validates before construction, validate too.**
-   When every brand site in pnpm runs through a checking factory, pacquet's
-   wrapper must construct only via `TryFrom<String>` and/or `FromStr`. Do
-   not provide an infallible public constructor that takes an arbitrary
-   string.
-3. **If upstream never validates, just brand for type-safety.** Some
-   upstream brands exist purely to keep the type system from confusing
-   one string slot with another. For example, a brand may exist to prevent
-   a `PkgId` from being passed where a `PkgName` is expected, even though
-   the value is never validated at runtime. In that case the Rust wrapper
-   should expose an infallible `From<String>` (and `From<&str>` when
-   convenient). The type-safety win is the whole point, and no validator
-   is needed.
-4. **If upstream occasionally constructs without validation, expose
-   `from_str_unchecked`.** When pnpm sometimes mints the brand via a bare
-   `as` assertion, skipping its validator, add a `from_str_unchecked` (or
-   similarly named) constructor on the Rust side so callers can opt into
-   the same unchecked path explicitly. Keep the validating constructor as
-   well. `from_str_unchecked` is the escape hatch, not the default.
-5. **Match upstream serde behavior.** If the branded type crosses a
+1. **Declare a newtype wrapper.** Do not collapse domain strings into plain
+   `String` or `&str`. Give each distinct concept its own struct.
+2. **Validate at construction.** When a type has format or domain invariants,
+   construct only via `TryFrom<String>` and/or `FromStr`. Do not provide an
+   infallible public constructor that takes an arbitrary string.
+3. **Unvalidated type-safety wrappers.** When a type exists purely to keep the
+   type system from confusing one string slot with another and has no runtime
+   validation, expose an infallible `From<String>` (and `From<&str>` when
+   convenient).
+4. **Use `from_str_unchecked` only as an escape hatch.** When already-validated
+   or trusted inputs need to bypass re-validation, add a `from_str_unchecked`
+   constructor while keeping the validating constructor as the default.
+5. **Preserve validation across serde boundaries.** If a newtype crosses a
    JSON, YAML, or INI boundary (manifest files, lockfiles, state files,
-   config files, and similar), wire the wrapper into serde so the
-   validation policy survives serialization:
-   - `#[serde(try_from = "String")]` for deserialization, so
-     deserialized values go through the validator.
+   config files, and similar), wire it into serde so validation survives
+   deserialization:
+   - `#[serde(try_from = "String")]` for deserialization.
    - `#[serde(into = "String")]` for serialization.
    Use both when the type is round-tripped.
 6. **Derive simple conversions with `derive_more`.** When the conversion
-   impls implied by the rules above are mechanical (a one-liner that
-   wraps or unwraps the inner field), use `#[derive(derive_more::From)]`
-   and `#[derive(derive_more::Into)]` rather than handwriting an `impl`
-   block. Fall back to a manual `impl` only when the conversion needs
-   custom logic, such as validation or normalization. `derive_more` is
-   already a workspace dependency.
-7. **String-literal unions become `enum`s.** If upstream uses a string
-   literal type or a union of string literals (for example,
-   `'auto' | 'always' | 'never'`), model it as a Rust `enum`, not a
-   newtype wrapper. The set of valid values is closed, so encode that.
-8. **Template literal types are branded strings.** If upstream uses a
-   string template literal type (for example,
-   ``` `${string}@${string}` ```), treat it the same as a branded string
-   type. Use a newtype wrapper with the validation discipline from rules
-   2 through 5 above.
+   impls above are mechanical (a one-liner that wraps or unwraps the inner
+   field), use `#[derive(derive_more::From)]` and `#[derive(derive_more::Into)]`
+   rather than handwriting an `impl` block. Fall back to a manual `impl` only
+   when the conversion needs custom logic, such as validation or normalization.
+   `derive_more` is already a workspace dependency.
+7. **Closed string sets become `enum`s.** When the set of valid string values
+   is closed (for example, `'auto' | 'always' | 'never'`), model it as a Rust
+   `enum`, not a newtype wrapper.
 
 ## Follow the project guides
 
@@ -105,10 +79,9 @@ TypeScript side" below is its TypeScript counterpart):
 
 ## Repo layout (inside `pnpm/`)
 
-- `crates/` — library and binary crates that make up pacquet.
-  - `cli`, `package-manager`, `package-manifest`, `lockfile`, `store-dir`,
-    `tarball`, `registry`, `network`, `npmrc`, `fs`, `executor`,
-    `diagnostics`, `testing-utils`, `testing-utils-registry`.
+- `crates/` — library and binary crates that make up pacquet (for example, `cli`,
+  `package-manager`, `package-manifest`, `lockfile`, `store-dir`, `config`,
+  `reporter`, `testing-utils`).
 - `tasks/` — developer tooling: `integrated-benchmark`, `micro-benchmark`,
   `registry-mock`.
 - `CONTRIBUTING.md` — commit-message format, writing style, setup, and the
@@ -196,25 +169,15 @@ Warnings are errors (`--deny warnings` in lint). Do not silence them with
 - Tests that need the mocked registry start `pnpr` through
   `pnpm-testing-utils-registry`; `cargo test` / `cargo nextest run` should not
   require a separate `just registry-mock launch` step.
-- The active test-porting plan lives in
-  [`plans/TEST_PORTING.md`](./plans/TEST_PORTING.md). It enumerates the
-  upstream TypeScript tests scheduled to be ported (with file paths and line
-  numbers) and the conventions expected of the ports — `known_failures`
-  modules, `pnpm_testing_utils::allow_known_failure!` at the
-  not-yet-implemented boundary, and the practice of temporarily breaking the
-  subject under test to verify the ported test actually catches the
-  regression. Consult it before adding ported tests, and update its
-  checkboxes as items land.
-- When temporarily breaking an implementation (to prove a test catches the
-  regression, or for any other experiment), revert with `git restore <file>`,
+- When temporarily breaking an implementation (to prove a test catches a
+  regression, or for any other experiment), revert the temporary edit directly
+  (or use `git restore <file>` when the file has no other unstaged changes),
   never by moving a saved backup copy into place. Cargo's freshness check is
   mtime-based, and an mtime-preserving restore leaves the binary compiled
   from the broken source looking fresh — later test runs then fail in
   impossible-looking, "flaky" ways with nothing pointing at the stale
-  artifact. Details in the "Test the tests" section of
-  [`plans/TEST_PORTING.md`](./plans/TEST_PORTING.md). If test outcomes ever
-  flip with no code change, `touch` the implementation file and rerun before
-  debugging anything else.
+  artifact. If test outcomes ever flip with no code change, `touch` the
+  implementation file and rerun before debugging anything else.
 
 ### No "tolerant" tests for missing tools
 
@@ -330,8 +293,10 @@ them in `crates/cli/tests/suite/process_lifetime/`.
   instead of `use super::*;`, and the same for any other glob whose
   target is a module you control. Two forms stay allowed: external-crate
   preludes such as `use rayon::prelude::*;` and root-of-module
-  re-exports such as `pub use submodule::*;` in a `lib.rs`. See
-  [No star imports](./CODE_STYLE_GUIDE.md#no-star-imports).
+  re-exports such as `pub use submodule::*;` in a `lib.rs`. Name through
+  `super::` only items the ancestor defines. Name an item it only imports
+  by the path its `use` writes, such as `use std::collections::HashMap;`.
+  See [No star imports](./CODE_STYLE_GUIDE.md#no-star-imports).
 
 ### Comments
 
@@ -412,8 +377,7 @@ Pacquet-specific notes:
 ## Errors and diagnostics
 
 User-facing errors go through `miette` via the `pnpm-diagnostics` crate.
-Match pnpm's error codes and messages where pnpm defines them — error codes
-are part of the public contract, not implementation detail. See
+Error codes are part of the public contract, not an implementation detail. See
 <https://pnpm.io/errors> for the canonical list.
 
 ## Commit and PR hygiene

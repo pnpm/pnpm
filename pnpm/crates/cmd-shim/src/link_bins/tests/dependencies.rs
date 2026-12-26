@@ -1,16 +1,22 @@
-use super::{
-    Arc,
-    Host,
+use super::super::{
     LinkBinsOptions,
     PackageBinSource,
-    create_dir_all,
-    is_shim_pointing_at,
-    json,
     link_bins_of_packages,
-    read_to_string,
-    tempdir,
-    write_file,
 };
+use crate::{
+    capabilities::Host,
+    shim::is_shim_pointing_at,
+};
+use serde_json::json;
+use std::{
+    fs::{
+        create_dir_all,
+        read_to_string,
+        write as write_file,
+    },
+    sync::Arc,
+};
+use tempfile::tempdir;
 
 #[test]
 fn same_package_bin_conflict_prefers_latest_version() {

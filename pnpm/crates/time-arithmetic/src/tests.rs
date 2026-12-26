@@ -1,4 +1,5 @@
 use super::{
+    ReleaseCutoff,
     duration_minutes,
     release_cutoff,
     unix_millis,
@@ -40,20 +41,44 @@ fn release_age_duration_rejects_overflow() {
 #[test]
 fn release_cutoff_subtracts_the_age() {
     let now = at_nanosecond(1_700_000_000_000_000_000);
-    assert_eq!(release_cutoff(now, 0), Some(now));
+    assert_eq!(release_cutoff(now, 0), ReleaseCutoff::At(now));
     assert_eq!(
         release_cutoff(now, 1440),
-        Some(at_nanosecond(1_700_000_000_000_000_000 - 86_400_000_000_000)),
+        ReleaseCutoff::At(at_nanosecond(1_700_000_000_000_000_000 - 86_400_000_000_000)),
     );
 }
 
 #[test]
-fn release_cutoff_is_none_exactly_before_the_earliest_timestamp() {
+fn release_cutoff_is_before_earliest_exactly_before_the_earliest_timestamp() {
     let now = Timestamp::MIN
         .checked_add(SignedDuration::from_mins(2))
         .unwrap();
-    assert_eq!(release_cutoff(now, 2), Some(Timestamp::MIN));
-    assert_eq!(release_cutoff(now, 3), None);
-    assert_eq!(release_cutoff(Timestamp::MAX, i64::MAX.unsigned_abs() / 60_000 + 1), None);
-    assert_eq!(release_cutoff(Timestamp::MAX, u64::MAX), None);
+    assert_eq!(release_cutoff(now, 2), ReleaseCutoff::At(Timestamp::MIN));
+    assert_eq!(release_cutoff(now, 3), ReleaseCutoff::BeforeEarliest);
+    assert_eq!(
+        release_cutoff(Timestamp::MAX, i64::MAX.unsigned_abs() / 60_000 + 1),
+        ReleaseCutoff::BeforeEarliest,
+    );
+    assert_eq!(release_cutoff(Timestamp::MAX, u64::MAX), ReleaseCutoff::BeforeEarliest);
+}
+
+#[test]
+fn a_cutoff_admits_up_to_and_including_its_instant() {
+    let cutoff = ReleaseCutoff::At(at_nanosecond(0));
+    assert!(cutoff.admits(Timestamp::MIN));
+    assert!(cutoff.admits(at_nanosecond(0)));
+    assert!(!cutoff.admits(at_nanosecond(1)));
+}
+
+#[test]
+fn a_cutoff_before_the_earliest_timestamp_admits_nothing() {
+    assert!(!ReleaseCutoff::BeforeEarliest.admits(Timestamp::MIN));
+    assert!(!ReleaseCutoff::BeforeEarliest.admits(Timestamp::MAX));
+}
+
+#[test]
+fn a_saturated_cutoff_is_its_instant_or_the_earliest_timestamp() {
+    let now = at_nanosecond(1_700_000_000_000_000_000);
+    assert_eq!(ReleaseCutoff::At(now).saturating_timestamp(), now);
+    assert_eq!(ReleaseCutoff::BeforeEarliest.saturating_timestamp(), Timestamp::MIN);
 }

@@ -1,12 +1,10 @@
 use super::{
-    Arc,
-    FsReadDir,
-    FsReadFile,
     LinkBinsError,
     PackageBinSource,
-    Path,
-    Value,
-    io,
+};
+use crate::capabilities::{
+    FsReadDir,
+    FsReadFile,
 };
 use pnpm_package_manifest::{
     PROJECT_MANIFEST_BASENAMES,
@@ -14,7 +12,15 @@ use pnpm_package_manifest::{
     parse_manifest_bytes,
     parse_project_manifest,
 };
-use std::path::PathBuf;
+use serde_json::Value;
+use std::{
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
 
 /// Read the installed packages directly under `modules_dir`, including
 /// scoped packages one directory deeper.

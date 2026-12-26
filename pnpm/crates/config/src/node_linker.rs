@@ -202,9 +202,10 @@ impl Config {
 fn mirror_hoist(hoist: &HoistSetting, target: &mut serde_json::Map<String, serde_json::Value>) {
     let (private, public) = match hoist {
         HoistSetting::Enabled(false) => (Some(Vec::new()), Some(Vec::new())),
-        HoistSetting::Enabled(true) => {
-            (Some(crate::default_hoist_pattern()), Some(crate::default_public_hoist_pattern()))
-        }
+        HoistSetting::Enabled(true) => (
+            Some(crate::defaults::default_hoist_pattern()),
+            Some(crate::defaults::default_public_hoist_pattern()),
+        ),
         HoistSetting::Patterns(patterns) => (patterns.private.clone(), patterns.public.clone()),
     };
     if matches!(hoist, HoistSetting::Enabled(false)) {
@@ -265,8 +266,8 @@ fn apply_isolated_hoist(config: &mut Config, hoist: Option<HoistSetting>) {
         }
         HoistSetting::Enabled(true) => {
             config.hoist = true;
-            *private = Some(crate::default_hoist_pattern());
-            *public = Some(crate::default_public_hoist_pattern());
+            *private = Some(crate::defaults::default_hoist_pattern());
+            *public = Some(crate::defaults::default_public_hoist_pattern());
         }
         HoistSetting::Patterns(patterns) => {
             if let Some(patterns) = patterns.private {

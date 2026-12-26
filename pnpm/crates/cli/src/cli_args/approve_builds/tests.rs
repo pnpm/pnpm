@@ -64,7 +64,7 @@ fn rejects_positional_arguments_with_all() {
 
 /// The approval run records `skills.dirs` in the global `config.yaml` after
 /// its config was loaded, so the overlay must carry the freshly written value
-/// into the linking step. A project's list never reaches it.
+/// into the linking step.
 #[test]
 fn overlays_the_global_configs_skills_dirs() {
     let dir = tempfile::TempDir::new().expect("create temp dir");

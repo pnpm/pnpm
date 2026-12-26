@@ -1,13 +1,15 @@
 use super::{
-    ResolveOptions,
     TRUST_DOWNGRADE_PACKAGE_BODY,
-    TrustPolicy,
-    WantedDependency,
-    assert_eq,
     build_resolver,
     trust_downgrade_body_without_time,
 };
-use pnpm_resolving_resolver_base::Resolver;
+use pnpm_resolving_resolver_base::{
+    ResolveOptions,
+    Resolver,
+    TrustPolicy,
+    WantedDependency,
+};
+use pretty_assertions::assert_eq;
 
 async fn resolve_under_no_downgrade(
     body: &str,

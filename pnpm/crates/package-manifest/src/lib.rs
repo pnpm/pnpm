@@ -56,6 +56,7 @@ pub use metadata::{
     extract_author,
     extract_homepage,
     extract_license,
+    person_name,
 };
 pub use project::{
     PROJECT_MANIFEST_BASENAMES,
@@ -103,22 +104,12 @@ pub use truthiness::is_truthy;
 
 use std::{
     fmt,
-    fs,
-    io::{
-        self,
-        Write,
-    },
     path::{
         Path,
         PathBuf,
     },
 };
 
-use blank_lines::BlankLines;
-use node_semver::{
-    Range,
-    Version,
-};
 use serde::{
     Deserialize,
     Serialize,
@@ -494,11 +485,16 @@ impl PackageManifest {
     }
 
     fn remove_from_object(&mut self, key: &str, removed_packages: &[String]) {
-        if let Some(object) = self.value.get_mut(key).and_then(Value::as_object_mut) {
-            for name in removed_packages {
-                object.remove(name);
-            }
+        let Some(object) = self.value.get_mut(key).and_then(Value::as_object_mut) else { return };
+        if let [name] = removed_packages {
+            object.shift_remove(name);
+            return;
         }
+        let removed: std::collections::HashSet<&str> = removed_packages
+            .iter()
+            .map(String::as_str)
+            .collect();
+        object.retain(|name, _| !removed.contains(name.as_str()));
     }
 
     pub fn script(

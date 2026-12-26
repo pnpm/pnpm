@@ -1,24 +1,32 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    DirWitness,
-    ModulesHost,
-    fs,
     fs_remove_dir_all,
     is_real_dir,
-    is_symlink_or_junction,
     pnpm_at,
     pnpm_in,
-    read_modules_manifest,
     read_pkg_version,
     retouch_recorded_integrity,
-    symlink_dir,
-    symlink_file,
     write_manifest,
     write_workspace_yaml,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_fs::symlink_dir;
+use pnpm_modules_yaml::{
+    Host as ModulesHost,
+    read_modules_manifest,
+};
+use pnpm_testing_utils_registry::{
+    bin::{
+        AddMockedRegistry,
+        CommandTempCwd,
+    },
+    fs::{
+        DirWitness,
+        is_symlink_or_junction,
+        symlink_file,
+    },
+};
+use std::fs;
 
 #[test]
 fn lifecycle_scripts_do_not_fail_on_repeat_hoisted_install() {

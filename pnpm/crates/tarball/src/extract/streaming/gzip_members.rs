@@ -1,19 +1,24 @@
 //! Hashing the tar a `.tgz` decodes to, one gzip member or all of them.
 
-use std::io::BufRead;
-
 use super::{
-    BodyHasher,
+    super::{
+        super::{
+            IgnoreEntryFilter,
+            TarballError,
+        },
+        TarLimits,
+    },
     Extraction,
     HashingReader,
-    IgnoreEntryFilter,
-    Integrity,
-    Read,
-    StoreDir,
-    TarLimits,
-    TarballError,
     drain_after_archive,
     extract_tarball_entries_streaming,
+};
+use crate::BodyHasher;
+use pnpm_store_dir::StoreDir;
+use ssri::Integrity;
+use std::io::{
+    BufRead,
+    Read,
 };
 
 /// Extract a `.tgz` for a resource pin, which installs its first gzip
@@ -51,64 +56,72 @@ pub(super) fn extract_first_member(
     (extracted, tar_integrity)
 }
 
-/// Decodes the first gzip member of a `.tgz`, and the members after it when
-/// a read reaches the end of the first.
-struct GzipMembers<Compressed: BufRead> {
-    decoder: Option<GzipMember<Compressed>>,
-    may_cross: bool,
+/// The tar a `.tgz` decodes to, read the way extraction reads it: the first
+/// gzip member, and the members after it only when the tar runs past the
+/// first.
+pub fn gzip_tar_reader<Compressed: Read>(
+    gz_data: Compressed,
+) -> GzipMembers<std::io::BufReader<Compressed>> {
+    GzipMembers::new(std::io::BufReader::new(gz_data))
 }
 
-enum GzipMember<Compressed: BufRead> {
-    First(flate2::bufread::GzDecoder<Compressed>),
-    Rest(flate2::bufread::MultiGzDecoder<Compressed>),
+/// Decodes the first gzip member of a `.tgz`, and each member after it when
+/// a read reaches the end of the one before.
+pub struct GzipMembers<Compressed: BufRead> {
+    member: Option<flate2::bufread::GzDecoder<Compressed>>,
+    may_cross: bool,
+    went_past_first: bool,
 }
 
 impl<Compressed: BufRead> GzipMembers<Compressed> {
     fn new(compressed: Compressed) -> Self {
-        let first = GzipMember::First(flate2::bufread::GzDecoder::new(compressed));
-        Self { decoder: Some(first), may_cross: true }
+        let first = flate2::bufread::GzDecoder::new(compressed);
+        Self { member: Some(first), may_cross: true, went_past_first: false }
     }
 
-    /// End the decoded stream at the end of the first member.
-    fn stay_in_current_member(&mut self) {
+    /// End the decoded stream at the end of the current member.
+    pub fn stay_in_current_member(&mut self) {
         self.may_cross = false;
     }
 
     fn went_past_first(&self) -> bool {
-        matches!(self.decoder, Some(GzipMember::Rest(_)))
+        self.went_past_first
     }
 
     /// Whether data follows the first member: a read went past it, or the
     /// compressed input goes on after it.
     fn data_follows_first(&mut self) -> std::io::Result<bool> {
-        match &mut self.decoder {
-            Some(GzipMember::First(first)) => Ok(!first.get_mut().fill_buf()?.is_empty()),
-            _ => Ok(true),
+        if self.went_past_first {
+            return Ok(true);
         }
+        Ok(!self
+            .current()
+            .get_mut()
+            .fill_buf()?
+            .is_empty())
+    }
+
+    fn current(&mut self) -> &mut flate2::bufread::GzDecoder<Compressed> {
+        self.member.as_mut().expect("the member is only taken to be replaced")
     }
 }
 
 impl<Compressed: BufRead> Read for GzipMembers<Compressed> {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         loop {
-            match &mut self.decoder {
-                Some(GzipMember::First(first)) => {
-                    let read = first.read(buf)?;
-                    if read != 0
-                        || buf.is_empty()
-                        || !self.may_cross
-                        || first.get_mut().fill_buf()?.is_empty()
-                    {
-                        return Ok(read);
-                    }
-                }
-                Some(GzipMember::Rest(rest)) => return rest.read(buf),
-                None => unreachable!("the decoder is only taken to be replaced"),
+            let may_cross = self.may_cross;
+            let member = self.current();
+            let read = member.read(buf)?;
+            if read != 0 || buf.is_empty() || !may_cross || member.get_mut().fill_buf()?.is_empty()
+            {
+                return Ok(read);
             }
-            if let Some(GzipMember::First(first)) = self.decoder.take() {
-                let rest = flate2::bufread::MultiGzDecoder::new(first.into_inner());
-                self.decoder = Some(GzipMember::Rest(rest));
-            }
+            let compressed = self.member
+                .take()
+                .expect("the member is only taken to be replaced")
+                .into_inner();
+            self.member = Some(flate2::bufread::GzDecoder::new(compressed));
+            self.went_past_first = true;
         }
     }
 }

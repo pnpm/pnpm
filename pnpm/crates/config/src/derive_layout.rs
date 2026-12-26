@@ -6,15 +6,19 @@ use super::{
     GLOBAL_LAYOUT_VERSION,
     GetCurrentDir,
     GetHomeDir,
-    HashMap,
     LinkProbe,
     LoadWorkspaceYamlError,
     NodeLinker,
-    NpmrcAuth,
-    Path,
-    PathBuf,
     default_pnpm_home_dir,
     esm_node_path_loader,
+};
+use crate::npmrc_auth::NpmrcAuth;
+use std::{
+    collections::HashMap,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 impl Config {

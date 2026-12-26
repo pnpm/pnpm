@@ -1,4 +1,4 @@
-use super::super::HashMap;
+use rustc_hash::FxHashMap as HashMap;
 
 /// Compact bitset over interned shadowable alias indices. Up to 128 aliases fit
 /// inline with zero heap allocation; larger workspaces spill into heap words.

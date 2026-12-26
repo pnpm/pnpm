@@ -132,11 +132,8 @@ pub(super) async fn update_from_params<Reporter: self::Reporter>(
     groups_selected: bool,
 ) -> miette::Result<(bool, Option<Vec<String>>)> {
     let (rust_named, params) = super::split_rust_param(params);
-    let updated = if rust_named || (params.is_empty() && !groups_selected) {
-        update_global_rust::<Reporter>(global_bin_dir).await?
-    } else {
-        false
-    };
+    let updated = (rust_named || (params.is_empty() && !groups_selected))
+        && update_global_rust::<Reporter>(global_bin_dir).await?;
     if rust_named && params.is_empty() {
         if !updated {
             pnpm_diagnostics::println!("No global Rust toolchain is installed");

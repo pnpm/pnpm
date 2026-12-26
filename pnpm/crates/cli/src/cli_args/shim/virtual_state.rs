@@ -1,20 +1,24 @@
 use super::{
     MAX_VIRTUAL_SHIM_METADATA_BYTES,
-    Path,
-    PathBuf,
     VIRTUAL_SHIM_STATE_PREFIX,
     VirtualShimState,
-    create_short_hash,
-    fs,
-    io,
-    is_safe_bin_name,
-    is_valid_old_npm_package_name,
 };
 use miette::{
     Context,
     IntoDiagnostic,
 };
-use std::io::Read as _;
+use pnpm_cmd_shim::is_safe_bin_name;
+use pnpm_crypto_hash::create_short_hash;
+use pnpm_package_name::is_valid_old_npm_package_name;
+use std::{
+    fs,
+    io,
+    io::Read as _,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 pub(super) fn read_virtual_shim_state(path: &Path) -> miette::Result<Option<VirtualShimState>> {
     let file = match fs::File::open(path) {

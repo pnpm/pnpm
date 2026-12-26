@@ -1,13 +1,15 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    append_workspace_yaml_key,
-    fs,
     pnpm_cmd,
     write_workspace,
 };
+use crate::_utils::append_workspace_yaml_key;
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::fs;
 
 /// A workspace dependency deployed from a shared lockfile is a copy of its
 /// source directory. `packageImportMethod: hardlink` makes every other

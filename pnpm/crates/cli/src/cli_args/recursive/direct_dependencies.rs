@@ -2,28 +2,32 @@
 //! `--filter` selectors of [`Config::dependency_filters`].
 
 use super::{
-    Config,
-    FilterSource,
-    Project,
-    ProjectSelector,
     filter_graphs,
     filter_graphs::{
         FilterGraphs,
         build_filter_graphs,
         selector_filter_options,
     },
-    parse_project_selector,
 };
 use crate::cli_args::dependency_selector::{
     DependencyGroupSelector,
     split_dependency_selector,
+};
+use pnpm_config::{
+    Config,
+    FilterSource,
 };
 use pnpm_package_manager::{
     DirectDependencyFilter,
     DirectDependencyRule,
 };
 use pnpm_package_manifest::DependencyGroup;
-use pnpm_workspace_projects_filter::FilterWorkspaceProjectsOptions;
+use pnpm_workspace::Project;
+use pnpm_workspace_projects_filter::{
+    FilterWorkspaceProjectsOptions,
+    ProjectSelector,
+    parse_project_selector,
+};
 use std::{
     collections::{
         HashMap,

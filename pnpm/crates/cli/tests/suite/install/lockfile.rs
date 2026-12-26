@@ -1,17 +1,6 @@
-#[cfg(unix)]
-use super::set_dir_modes;
 use super::{
-    AddMockedRegistry,
-    BIG_LOCKFILE,
-    BIG_MANIFEST,
-    CommandExtra,
-    CommandTempCwd,
-    OpenOptions,
-    STORE_VERSION,
-    Write,
     assert_merged_conflicted_lockfile,
     flatten_report,
-    fs,
     new_pacquet_command,
     write_conflicted_lockfile_fixture,
     write_required_incompatible_engine_fixture,
@@ -19,11 +8,30 @@ use super::{
 #[cfg(unix)]
 use super::{
     enable_gvs_in_workspace_yaml,
-    is_symlink_or_junction,
+    set_dir_modes,
 };
 use assert_cmd::{
     assert::OutputAssertExt,
     cargo::CommandCargoExt,
+};
+use command_extra::CommandExtra;
+use pnpm_store_dir::STORE_VERSION;
+#[cfg(unix)]
+use pnpm_testing_utils_registry::fs::is_symlink_or_junction;
+use pnpm_testing_utils_registry::{
+    bin::{
+        AddMockedRegistry,
+        CommandTempCwd,
+    },
+    fixtures::{
+        BIG_LOCKFILE,
+        BIG_MANIFEST,
+    },
+};
+use std::{
+    fs,
+    fs::OpenOptions,
+    io::Write,
 };
 
 #[test]
@@ -906,6 +914,54 @@ fn frozen_lockfile_setting_drives_the_headless_install() {
         .assert()
         .success();
     assert!(workspace.join("pnpm-lock.yaml").is_file(), "--no-frozen-lockfile must overrule");
+
+    drop((root, mock_instance));
+}
+
+/// The current lockfile in `node_modules` must not stand in for a missing
+/// `pnpm-lock.yaml` under `--frozen-lockfile`, or a second run would pass
+/// (<https://github.com/pnpm/pnpm/issues/19315>).
+#[test]
+fn frozen_install_never_restores_a_missing_lockfile() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({
+            "dependencies": { "@pnpm.e2e/hello-world-js-bin": "1.0.0" },
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    fs::remove_file(&lockfile_path).expect("remove pnpm-lock.yaml");
+
+    for attempt in ["first", "second"] {
+        let assert = new_pacquet_command(&workspace)
+            .with_args(["install", "--frozen-lockfile"])
+            .assert()
+            .failure();
+        let stderr = String::from_utf8_lossy(&assert.get_output().stderr);
+        eprintln!("STDERR of the {attempt} run:\n{stderr}\n");
+        assert!(stderr.contains("ERR_PNPM_NO_LOCKFILE"));
+        assert!(!lockfile_path.exists(), "the {attempt} run wrote pnpm-lock.yaml");
+    }
+
+    new_pacquet_command(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    assert!(lockfile_path.is_file(), "an install that is not frozen must restore pnpm-lock.yaml");
 
     drop((root, mock_instance));
 }

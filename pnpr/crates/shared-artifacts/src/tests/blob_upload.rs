@@ -1,20 +1,17 @@
 use super::{
-    BASE64,
-    HostedStoreConfig,
-    OwnerScope,
-    Sha512,
-    SharedArtifactStore,
-    TempDir,
+    super::SharedArtifactStore,
     lookup,
     publication_with_blob,
 };
-use crate::{
-    blob_id,
+use crate::artifact_identity::{
     org_key,
     staged_record_path,
 };
 use async_trait::async_trait;
-use base64::Engine as _;
+use base64::{
+    Engine as _,
+    engine::general_purpose::STANDARD as BASE64,
+};
 use bytes::Bytes;
 use futures_util::{
     Stream,
@@ -40,11 +37,20 @@ use object_store::{
     memory::InMemory,
     path::Path as ObjectPath,
 };
-use sha2::Digest as _;
+use pnpm_shared_artifact_protocol::{
+    OwnerScope,
+    blob_id,
+};
+use pnpr_config::HostedStoreConfig;
+use sha2::{
+    Digest as _,
+    Sha512,
+};
 use std::{
     convert::Infallible,
     sync::Arc,
 };
+use tempfile::TempDir;
 
 fn body(bytes: &[u8]) -> impl Stream<Item = Result<Bytes, Infallible>> + Unpin + use<> {
     let chunks: Vec<_> = bytes

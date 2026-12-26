@@ -1,8 +1,6 @@
-use super::{
-    FindWorkspaceProjectsError,
-    Path,
-};
+use super::FindWorkspaceProjectsError;
 use crate::directory_patterns::negated_directory_pattern;
+use std::path::Path;
 use wax::{
     Glob,
     Program as _,

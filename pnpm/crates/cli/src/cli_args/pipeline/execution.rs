@@ -1,38 +1,52 @@
 use super::{
-    BinLinkSettings,
-    CacheDisposition,
-    Config,
-    CopyFiles,
-    ExecutionStatus,
-    GraphPkg,
-    HashMap,
-    Instant,
-    IntoDiagnostic,
-    LogEvent,
-    LogLevel,
-    Path,
-    PathBuf,
+    super::{
+        recursive::{
+            ExecutionStatus,
+            Status,
+        },
+        run::{
+            RunContext,
+            run_stages,
+        },
+    },
     PipelineInvocation,
-    PnpmLog,
-    ProjectGraph,
-    RunContext,
-    RunReport,
-    ScriptOutput,
-    Status,
-    SyncInjectedDeps,
-    TaskCachePlan,
-    TaskNode,
-    Value,
+    cache::CacheDisposition,
     cache_tiers::CacheTiers,
     capture,
     cargo_cache,
-    env,
-    run_stages,
-    sync_injected_deps,
+    report::RunReport,
+    reporting::TaskCachePlan,
 };
 use crate::cli_args::{
     reporter::script_output_colors,
     run::project_modules_dirs,
+};
+use miette::IntoDiagnostic;
+use pnpm_config::Config;
+use pnpm_executor::ScriptOutput;
+use pnpm_injected_deps_syncer::{
+    BinLinkSettings,
+    CopyFiles,
+    SyncInjectedDeps,
+    sync_injected_deps,
+};
+use pnpm_package_manager::GraphPkg;
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
+    PnpmLog,
+};
+use pnpm_workspace_projects_graph::ProjectGraph;
+use pnpm_workspace_task_scheduler::TaskNode;
+use serde_json::Value;
+use std::{
+    collections::HashMap,
+    env,
+    path::{
+        Path,
+        PathBuf,
+    },
+    time::Instant,
 };
 
 #[derive(Clone, Copy)]
@@ -336,7 +350,7 @@ fn execute_task_scripts(options: &RunTaskOptions<'_, '_>) -> miette::Result<Task
                 &mut captured_bytes,
                 &root_str,
                 selected,
-                options.config.enable_pre_post_scripts,
+                options.config.runs_pre_post_scripts(),
             );
         }
         let exit = exit?.status;

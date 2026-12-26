@@ -1,10 +1,12 @@
 use super::{
-    ColorMode,
     ConfigOverrides,
     parse_bool,
-    parse_bool_or_enum,
-    parse_enum,
+    tokens::{
+        parse_bool_or_enum,
+        parse_enum,
+    },
 };
+use pnpm_config::ColorMode;
 use pnpm_network::normalize_registry_url;
 
 impl ConfigOverrides {

@@ -1,14 +1,18 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    bump_mtime,
-    fs,
     install_with_peer_alias_deps,
     new_pacquet_command,
     read_lockfile,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::{
+    bin::{
+        AddMockedRegistry,
+        CommandTempCwd,
+    },
+    fs::bump_mtime,
+};
+use std::fs;
 
 /// `@pnpm.e2e/abc-parent-with-missing-peers@1.0.0` depends on
 /// `@pnpm.e2e/abc@1.0.0`, which declares `peer-a`, `peer-b`, and

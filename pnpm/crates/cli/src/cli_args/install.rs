@@ -24,15 +24,11 @@ pub(crate) use pnpr_resolution::{
 mod arguments;
 
 use crate::{
-    State,
     cli_args::{
-        legacy_pnpm_field::warn_ignored_pnpm_manifest_fields,
-        lockfile_dir::LockfileDirArg,
-        package_manager::read_root_manifest_json,
         pipelines::InstallFamilySelection,
-        recursive::discover_workspace_projects,
         supported_architectures::SupportedArchitecturesArgs,
     },
+    state::State,
 };
 use clap::{
     Args,
@@ -45,84 +41,18 @@ use derive_more::{
 use miette::{
     Context,
     Diagnostic,
-    IntoDiagnostic,
 };
-use pnpm_catalogs_config::get_catalogs_from_workspace_manifest;
-use pnpm_catalogs_types::Catalogs;
 use pnpm_config::NodeLinker;
-use pnpm_lockfile::{
-    Lockfile,
-    LockfileResolution,
-    MaybeLazyLockfile,
-};
-use pnpm_modules_yaml::IncludedDependencies;
+use pnpm_lockfile::MaybeLazyLockfile;
 use pnpm_package_manager::{
-    InstallFrozenLockfileError,
-    LockfileVerificationOverride,
     PolicyExcludes,
-    SkippedSnapshots,
-    TarballPrefetcher,
-    UpToDateFastPathCheck,
     UpdateSeedPolicy,
-    WantedLockfileSatisfactionCheck,
     WorkspaceInstallSelection,
-    build_resolution_verifiers,
-    config_exotic_subdeps_policy,
-    install_already_up_to_date,
-    install_already_up_to_date_from_records,
-    install_already_up_to_date_per_project,
-    materialization_closure,
-    merge_filtered_wanted_lockfile,
-    report_merged_lockfile_conflicts,
-    verified_project_workspace_dirs,
-    wanted_lockfile_satisfies_workspace,
 };
 use pnpm_package_manifest::DependencyGroup;
-use pnpm_pnpr_client::{
-    PnprClient,
-    PnprClientError,
-    PublishConfig,
-    ResolveProject,
-    ResolveProjectsOptions,
-    VerifyLockfileOptions,
-};
 use pnpm_reporter::Reporter;
 use pnpr_config_validation::DryRunIncompatibleWithPnpr;
-use pnpr_lockfile::{
-    LocalLockfileInstall,
-    full_workspace_importer_ids,
-    install_from_local_lockfile,
-    link_pnpr_lockfile,
-    merge_and_save_pnpr_lockfile,
-    pnpr_lockfile_dir,
-    selection_importer_ids,
-    verify_frozen_pnpr_preflight,
-};
-use pnpr_pnpmfile::{
-    check_frozen_pnpmfile,
-    record_pnpmfile,
-};
-use pnpr_request::{
-    PnprBenchmarkRegistryOverride,
-    PnprRequestInputs,
-    check_pnpr_applied_settings,
-    pnpr_catalogs,
-    pnpr_request_inputs,
-    resolve_projects_for_pnpr,
-    resolve_projects_options,
-};
-use pnpr_resolution::{
-    PnprSession,
-    install_via_pnpr_inner,
-    prefetch_allowed,
-};
-use pnpr_verification::{
-    state_resolution_verifiers,
-    verify_pnpr_input_lockfile,
-    verify_settled_pnpr_lockfile,
-};
-
-use std::path::PathBuf;
+use pnpr_resolution::install_via_pnpr_inner;
 
 /// `--node-linker` value parser. CLI mirror of
 /// [`pnpm_config::NodeLinker`] so the config crate stays free
@@ -449,10 +379,12 @@ impl InstallArgs {
         // A trust flag reaches only these options, while the repeat check
         // compares the configured `trustLockfile`, so it cannot vouch for
         // an install whose flag overrides the setting. `pnpm ci` cleans
-        // before installing, so it never takes the repeat check either.
+        // before installing. A dry run must skip the check because it can
+        // restore a missing lockfile or refresh the workspace state.
         base_install.lockfile_policy.disable_optimistic_repeat =
             !state.config.dependency_filters.is_empty()
                 || self.materialization.entry_mode.is_clean_install()
+                || self.materialization.dry_run
                 || self.materialization.verify_deps_before_run_install
                 || link.lockfile.trust != state.config.trust_lockfile;
         base_install.execution.skip_runtimes = link.skip_runtimes;

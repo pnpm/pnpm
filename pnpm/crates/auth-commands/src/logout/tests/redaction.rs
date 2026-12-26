@@ -1,24 +1,30 @@
 use super::{
+    super::{
+        FsReadToString,
+        FsWrite,
+        Host,
+        LogoutOptions,
+        RevokeOutcome,
+        RevokeToken,
+        logout,
+        revoke_log_url,
+    },
     CaptureWriter,
-    FsReadToString,
-    FsWrite,
-    Host,
-    LogEvent,
-    LogLevel,
-    LogoutOptions,
-    PnpmLog,
-    Reporter,
-    RetryOpts,
-    RevokeOutcome,
-    RevokeToken,
-    ThrottledClient,
     auth_config,
-    logout,
     no_retry,
     refused_local_addr,
-    revoke_log_url,
     unused_client,
     warns,
+};
+use pnpm_network::{
+    RetryOpts,
+    ThrottledClient,
+};
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
+    PnpmLog,
+    Reporter,
 };
 use std::{
     io,

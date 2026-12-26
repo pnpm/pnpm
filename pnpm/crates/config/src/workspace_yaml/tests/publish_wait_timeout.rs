@@ -1,9 +1,7 @@
-use super::{
-    Config,
-    Path,
-    WorkspaceSettings,
-    assert_eq,
-};
+use super::super::WorkspaceSettings;
+use crate::Config;
+use pretty_assertions::assert_eq;
+use std::path::Path;
 
 #[test]
 fn publish_wait_timeout_defaults_to_disabled_and_supports_configuration_layers() {

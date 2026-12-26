@@ -134,7 +134,6 @@ where
 
 /// Run `operation` until it succeeds, `is_transient` rejects its error, or
 /// `budget` has passed, with the backoff of [`rename_with_retry`].
-#[cfg(windows)]
 pub(crate) fn retry_fs_operation_for<Func, Value, Classify>(
     operation: Func,
     is_transient: Classify,

@@ -35,6 +35,7 @@ pub use types::{
 pub use verify::{
     UnusedPatchError,
     UnusedPatchPolicy,
+    UnusedPatchReport,
     UnusedPatches,
     all_patch_keys,
     verify_patches,

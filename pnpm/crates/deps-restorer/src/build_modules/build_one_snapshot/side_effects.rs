@@ -1,19 +1,21 @@
 use super::{
     super::{
         BuildModulesError,
-        LogEvent,
-        LogLevel,
-        PackageKey,
-        Path,
-        Reporter,
         materialize_side_effects,
-        store_index_key_for_resolution,
     },
     BuildCandidate,
     BuildOneSnapshot,
     report_broken_slot,
 };
-use pnpm_reporter::SideEffectsCacheHitLog;
+use crate::store_index_key_for_resolution;
+use pnpm_lockfile::PackageKey;
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
+    Reporter,
+    SideEffectsCacheHitLog,
+};
+use std::path::Path;
 
 /// The side-effects cache key, computed once per snapshot before the
 /// `is_built` gate. The same value is later consumed by the WRITE-path

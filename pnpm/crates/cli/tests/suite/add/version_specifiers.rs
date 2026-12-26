@@ -1,19 +1,23 @@
 use super::{
-    CommandExtra,
-    CommandTempCwd,
-    DependencyGroup,
-    PackageManifest,
-    Pipe,
     add_with_save_settings,
     add_with_settings,
-    assert_eq,
-    bravo_dep_mature_up_to_1_0_1_minimum_release_age,
     exec_pnpm_in_temp_cwd,
     prod_spec,
+};
+use crate::_utils::{
+    bravo_dep_mature_up_to_1_0_1_minimum_release_age,
+    pnpm_in,
     set_minimum_release_age,
 };
-use crate::_utils::pnpm_in;
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pipe_trait::Pipe;
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use pretty_assertions::assert_eq;
 
 #[test]
 fn save_prefix_defaults_to_caret() {

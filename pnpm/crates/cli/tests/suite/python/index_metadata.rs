@@ -1,6 +1,6 @@
 use super::{
+    super::_utils::pnpm_in,
     assert_failure_contains,
-    pnpm_in,
     project,
     wheel,
 };

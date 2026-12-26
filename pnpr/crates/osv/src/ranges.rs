@@ -9,11 +9,11 @@ use serde::Deserialize;
 use super::{
     MAX_RANGE_COVERAGE_CHECKS,
     MAX_RANGES_PER_AFFECTED,
-    RegistryError,
     SemverEvent,
     SemverRange,
     invalid_config,
 };
+use pnpr_error::RegistryError;
 
 #[derive(Deserialize)]
 pub(super) struct OsvRange {

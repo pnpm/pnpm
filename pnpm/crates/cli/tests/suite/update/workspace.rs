@@ -3,16 +3,11 @@ use super::{
     DEP,
     FOO,
     add_workspace_package,
-    append_workspace_yaml_key,
-    assert_eq,
     assert_update_fails,
     dep_spec,
-    fs,
     list_virtual_store,
-    lockfile_package_keys,
     pacquet,
     read_workspace_yaml,
-    set_ignore_dependencies,
     set_named_catalog,
     set_overrides,
     set_strict_catalog,
@@ -21,9 +16,19 @@ use super::{
     virtual_store_has,
     write_manifest,
 };
+use crate::_utils::{
+    append_workspace_yaml_key,
+    importer_specifier,
+    importer_version,
+    lockfile_package_keys,
+    read_lockfile,
+    set_ignore_dependencies,
+};
 use assert_cmd::assert::OutputAssertExt;
+use pretty_assertions::assert_eq;
 use std::{
     fmt::Write as _,
+    fs,
     path::Path,
 };
 
@@ -65,10 +70,10 @@ fn update_patches_preserves_an_implicit_workspace_dependency() {
     assert!(dependency.exists(), "workspace dependency should remain linked");
     let lockfile_path = workspace.join("pnpm-lock.yaml");
     let lockfile = fs::read_to_string(&lockfile_path).expect("read lockfile");
-    let parsed = super::read_lockfile(&lockfile_path);
-    assert_eq!(super::importer_specifier(&parsed, ".", "workspace-only"), "^1.0.0", "{lockfile}");
+    let parsed = read_lockfile(&lockfile_path);
+    assert_eq!(importer_specifier(&parsed, ".", "workspace-only"), "^1.0.0", "{lockfile}");
     assert_eq!(
-        super::importer_version(&parsed, ".", "workspace-only"),
+        importer_version(&parsed, ".", "workspace-only"),
         "link:workspace-only",
         "{lockfile}",
     );
@@ -662,9 +667,9 @@ fn update_no_save_applies_read_package_to_workspace_projects() {
     );
     let lock_path = workspace.join("pnpm-lock.yaml");
     let lock = fs::read_to_string(&lock_path).expect("read pnpm-lock.yaml");
-    let parsed = super::read_lockfile(&lock_path);
+    let parsed = read_lockfile(&lock_path);
     assert_eq!(
-        super::importer_specifier(&parsed, "packages/a", DEP),
+        importer_specifier(&parsed, "packages/a", DEP),
         "100.1.0",
         "the workspace project's importer entry must follow readPackage's rewrite: {lock}",
     );

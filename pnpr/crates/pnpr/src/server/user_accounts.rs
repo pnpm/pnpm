@@ -4,26 +4,36 @@ mod profile;
 
 use super::{
     AppState,
-    AuthedCaller,
-    Body,
-    Deserialize,
-    Identity,
-    Path,
-    RegistryError,
-    Response,
-    State,
-    StatusCode,
     TargetRegistry,
-    UpsertOutcome,
-    Value,
-    header,
-    json,
+    authentication::AuthedCaller,
     json_response,
     parse_json_body,
     private_no_cache,
-    require_caller,
+    request_access::require_caller,
 };
-use axum::response::IntoResponse;
+use axum::{
+    body::Body,
+    extract::{
+        Path,
+        State,
+    },
+    http::{
+        StatusCode,
+        header,
+    },
+    response::{
+        IntoResponse,
+        Response,
+    },
+};
+use pnpr_auth::UpsertOutcome;
+use pnpr_error::RegistryError;
+use pnpr_policy::Identity;
+use serde::Deserialize;
+use serde_json::{
+    Value,
+    json,
+};
 
 pub(crate) async fn get_whoami(
     AuthedCaller(identity): AuthedCaller,

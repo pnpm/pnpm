@@ -1,27 +1,33 @@
 use super::{
-    AccessList,
-    AuthState,
-    Body,
-    Ecosystem,
-    PackagePattern,
-    Registries,
-    Registry,
-    Request,
-    ServiceExt,
-    StatusCode,
-    TempDir,
     access_rule,
     body_bytes,
     body_json,
     config_for,
-    header,
     hosted_with_access,
-    json,
-    router_with_auth,
     seed_hosted,
     sha512_integrity,
 };
 use crate::tokens::issue_token;
+use axum::{
+    body::Body,
+    http::{
+        Request,
+        StatusCode,
+        header,
+    },
+};
+use pnpr::{
+    AccessList,
+    AuthState,
+    Ecosystem,
+    PackagePattern,
+    Registries,
+    Registry,
+    router_with_auth,
+};
+use serde_json::json;
+use tempfile::TempDir;
+use tower::ServiceExt;
 
 #[tokio::test]
 async fn hosted_registry_serves_only_what_it_hosts() {

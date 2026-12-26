@@ -244,7 +244,9 @@ Reads and stores the
 `pnpr registries import` stores such a file as a new revision, after the same
 checks the [registry admin endpoints](endpoints.md#registry-admin-endpoints)
 apply. `pnpr registries import --check` compares the file with the stored
-registries and fails when they differ, without storing anything. These
+registries and fails when they differ, without storing anything. A hosted
+registry an import adds serves nobody until a
+[grant](configuration.md#granting-access-to-a-hosted-registry) covers it. These
 commands connect to the configured database directly. Run
 `pnpr registries --help` for their options.
 

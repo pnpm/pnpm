@@ -1,20 +1,22 @@
-use super::{
-    super::{
-        AuditAdvisory,
-        paths,
-        request,
-    },
+use super::super::{
+    AuditAdvisory,
     AuditGraph,
     AuditReport,
     AuditVulnerabilityCounts,
-    BTreeMap,
-    Config,
+    Include,
+    normalize_ghsa_id,
+    paths,
+    request,
+};
+use pnpm_config::Config;
+use pnpm_lockfile::{
     EnvLockfile,
+    Lockfile,
+};
+use std::collections::{
+    BTreeMap,
     HashMap,
     HashSet,
-    Include,
-    Lockfile,
-    normalize_ghsa_id,
 };
 
 /// Recorded top-level `patchedDependencies` hashes and per-instance snapshot

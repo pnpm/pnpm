@@ -13,10 +13,174 @@ use pnpm_workspace::map_settings::{
     Rules,
     WarningPolicy,
 };
+use serde::{
+    Deserialize,
+    Deserializer,
+    de::{
+        DeserializeOwned,
+        Error,
+        MapAccess,
+        Visitor,
+        value::{
+            MapAccessDeserializer,
+            StrDeserializer,
+        },
+    },
+};
 use serde_json::{
     Map,
     Value,
 };
+use std::{
+    fmt,
+    marker::PhantomData,
+};
+
+pub(super) enum RuleEntry<Entry> {
+    Nested(IndexMap<String, Entry>),
+    Package(Entry),
+}
+
+pub(super) enum UnusedEntry<Policy, Entry> {
+    Policy(Policy),
+    Package(Entry),
+}
+
+pub(super) struct RuleMapEntries<Policy, Entry> {
+    pub(super) rules: Option<RuleEntry<Entry>>,
+    pub(super) unused: Option<UnusedEntry<Policy, Entry>>,
+    pub(super) packages: IndexMap<String, Entry>,
+}
+
+// Read the outer map and any nested `rules` map without serde's untagged-enum
+// buffering, which turns YAML boolean-word keys (`on`, `true`, ...) into booleans
+// instead of reading them as strings.
+impl<'de, Policy, Entry> Deserialize<'de> for RuleMapEntries<Policy, Entry>
+where
+    Policy: Deserialize<'de>,
+    Entry: DeserializeOwned,
+{
+    fn deserialize<Deser: Deserializer<'de>>(deserializer: Deser) -> Result<Self, Deser::Error> {
+        deserializer.deserialize_map(RuleMapEntriesVisitor(PhantomData))
+    }
+}
+
+struct RuleMapEntriesVisitor<Policy, Entry>(PhantomData<(Policy, Entry)>);
+
+impl<'de, Policy, Entry> Visitor<'de> for RuleMapEntriesVisitor<Policy, Entry>
+where
+    Policy: Deserialize<'de>,
+    Entry: DeserializeOwned,
+{
+    type Value = RuleMapEntries<Policy, Entry>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a package rules mapping")
+    }
+
+    fn visit_map<Access: MapAccess<'de>>(
+        self,
+        mut map: Access,
+    ) -> Result<Self::Value, Access::Error> {
+        let mut rules = None;
+        let mut unused = None;
+        let mut packages = IndexMap::new();
+        while let Some(key) = map.next_key::<String>()? {
+            match key.as_str() {
+                "rules" => {
+                    if rules.is_some() {
+                        return Err(Access::Error::duplicate_field("rules"));
+                    }
+                    rules = Some(map.next_value::<Option<RuleEntry<Entry>>>()?);
+                }
+                "unused" => {
+                    if unused.is_some() {
+                        return Err(Access::Error::duplicate_field("unused"));
+                    }
+                    unused = Some(map.next_value::<Option<UnusedEntry<Policy, Entry>>>()?);
+                }
+                _ => {
+                    packages.insert(key, map.next_value::<Entry>()?);
+                }
+            }
+        }
+        Ok(RuleMapEntries { rules: rules.flatten(), unused: unused.flatten(), packages })
+    }
+}
+
+impl<'de, Entry: DeserializeOwned> Deserialize<'de> for RuleEntry<Entry> {
+    fn deserialize<Deser: Deserializer<'de>>(deserializer: Deser) -> Result<Self, Deser::Error> {
+        deserializer.deserialize_any(RuleEntryVisitor(PhantomData))
+    }
+}
+
+struct RuleEntryVisitor<Entry>(PhantomData<Entry>);
+
+impl<'de, Entry: DeserializeOwned> Visitor<'de> for RuleEntryVisitor<Entry> {
+    type Value = RuleEntry<Entry>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a rules mapping or package entry")
+    }
+
+    fn visit_str<Err: Error>(self, value: &str) -> Result<Self::Value, Err> {
+        Entry::deserialize(StrDeserializer::<Err>::new(value)).map(RuleEntry::Package)
+    }
+
+    fn visit_map<Access: MapAccess<'de>>(
+        self,
+        mut map: Access,
+    ) -> Result<Self::Value, Access::Error> {
+        let mut raw = IndexMap::new();
+        while let Some(key) = map.next_key::<String>()? {
+            raw.insert(key, map.next_value::<Value>()?);
+        }
+        if let Ok(nested) = raw
+            .iter()
+            .map(|(pkg, value)| Entry::deserialize(value).map(|entry| (pkg.clone(), entry)))
+            .collect::<Result<IndexMap<String, Entry>, _>>()
+        {
+            return Ok(RuleEntry::Nested(nested));
+        }
+        let object = Value::Object(raw.into_iter().collect());
+        Entry::deserialize(object).map(RuleEntry::Package).map_err(Access::Error::custom)
+    }
+}
+
+impl<'de, Policy, Entry> Deserialize<'de> for UnusedEntry<Policy, Entry>
+where
+    Policy: Deserialize<'de>,
+    Entry: Deserialize<'de>,
+{
+    fn deserialize<Deser: Deserializer<'de>>(deserializer: Deser) -> Result<Self, Deser::Error> {
+        deserializer.deserialize_any(UnusedEntryVisitor(PhantomData))
+    }
+}
+
+struct UnusedEntryVisitor<Policy, Entry>(PhantomData<(Policy, Entry)>);
+
+impl<'de, Policy, Entry> Visitor<'de> for UnusedEntryVisitor<Policy, Entry>
+where
+    Policy: Deserialize<'de>,
+    Entry: Deserialize<'de>,
+{
+    type Value = UnusedEntry<Policy, Entry>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("an unused policy or package entry")
+    }
+
+    fn visit_str<Err: Error>(self, value: &str) -> Result<Self::Value, Err> {
+        if let Ok(policy) = Policy::deserialize(StrDeserializer::<Err>::new(value)) {
+            return Ok(UnusedEntry::Policy(policy));
+        }
+        Entry::deserialize(StrDeserializer::<Err>::new(value)).map(UnusedEntry::Package)
+    }
+
+    fn visit_map<Access: MapAccess<'de>>(self, map: Access) -> Result<Self::Value, Access::Error> {
+        Entry::deserialize(MapAccessDeserializer::new(map)).map(UnusedEntry::Package)
+    }
+}
 
 fn warn_unused<MapType>(rules: Option<&Rules<MapType>>) -> Option<bool> {
     rules

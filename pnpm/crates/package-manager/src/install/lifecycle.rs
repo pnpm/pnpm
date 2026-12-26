@@ -11,32 +11,36 @@ mod graph;
 mod project_script_runner;
 mod uninstall;
 
-use project_script_runner::{
-    ProjectScriptRunner,
-    run_project_stages,
-};
-
 use super::{
-    Config,
-    DEV_PREINSTALL_ALREADY_RAN_ENV,
-    HashMap,
     InstallError,
-    NodeLinker,
-    Path,
-    PathBuf,
-    ROOT_PREINSTALL_ALREADY_RAN_ENV,
-    Reporter,
-    RunPostinstallHooks,
     project_requires_lifecycle_scripts,
 };
-
-use pnpm_executor::LifecycleScriptError;
+use pnpm_config::{
+    Config,
+    NodeLinker,
+};
+use pnpm_executor::{
+    LifecycleScriptError,
+    RunPostinstallHooks,
+};
+use pnpm_reporter::Reporter;
 use pnpm_workspace_task_scheduler::{
     ScheduleGraphOptions,
     TaskCompletion,
     schedule_graph,
 };
-use std::sync::Mutex;
+use project_script_runner::{
+    ProjectScriptRunner,
+    run_project_stages,
+};
+use std::{
+    collections::HashMap,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Mutex,
+};
 
 /// Walk every workspace project's `package.json`. Returns `Ok(None)`
 /// when no `pnpm-workspace.yaml` exists in (or above) `workspace_root`,
@@ -127,27 +131,6 @@ pub(super) fn project_lifecycle_extra_env(
         );
     }
     extra_env
-}
-
-/// Whether the delegating CLI claims to have run the hook already.
-///
-/// Only the exact `true` the TypeScript CLI writes counts. Every other
-/// value (unset, empty, `false`) runs the hook, so a stray assignment
-/// in someone's environment cannot silently suppress it.
-///
-/// The marker reaches no process this install spawns ([`build_env`]
-/// drops it) so a nested `pnpm install` started from a lifecycle script
-/// still runs its own hook.
-///
-/// [`build_env`]: pnpm_executor::build_env
-pub(super) fn dev_preinstall_already_ran() -> bool {
-    std::env::var(DEV_PREINSTALL_ALREADY_RAN_ENV).is_ok_and(|value| value == "true")
-}
-
-/// Whether the delegating CLI claims to have run the root's `preinstall`
-/// already, under the same rules as [`dev_preinstall_already_ran`].
-pub(super) fn root_preinstall_already_ran() -> bool {
-    std::env::var(ROOT_PREINSTALL_ALREADY_RAN_ENV).is_ok_and(|value| value == "true")
 }
 
 /// The workspace root's `pnpm:devPreinstall` for the per-project installs of

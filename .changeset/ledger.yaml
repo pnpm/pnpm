@@ -4292,6 +4292,10 @@
   intents:
     - napi-dependents-project-optional
     - napi-network-overlay-merges
+"@pnpm/napi@12.31.0":
+  dir: pnpm/npm/napi
+  intents:
+    - napi-released-platform-matrix
 "@pnpm/napi@12.4.0":
   dir: pnpm/npm/napi
   intents:
@@ -5075,6 +5079,20 @@
     - pnpr-wrapper-ancestor-binary
     - refresh-docker-base-images
     - resolve-shared-artifacts-concurrently
+"@pnpm/pnpr@0.1.0-alpha.25":
+  dir: pnpr/npm/pnpr
+  intents:
+    - cycle-only-peers
+    - mimalloc-3-7-3
+    - partial-time-map-release-age
+    - pnpr-cargo-login-url-challenge
+    - pnpr-file-mirrors
+    - pnpr-github-release-mirror
+    - pnpr-hosted-registry-no-default-grants
+    - pnpr-never-served-version
+    - pnpr-remove-anonymous-subject
+    - pnpr-sigstore-utf16-length
+    - pnpr-sqlite-wal-fix
 "@pnpm/pnpr@0.1.0-alpha.3":
   dir: pnpr/npm/pnpr
   intents:
@@ -6756,6 +6774,11 @@ get-pnpm@0.2.0:
     - get-pnpm-uppercase-proxy-env
     - resolve-installer-registry
     - retry-malformed-pnpm-metadata
+get-pnpm@0.2.1:
+  dir: pnpm/npm/get-pnpm
+  intents:
+    - get-pnpm-no-url-credentials-over-http
+    - get-pnpm-npmrc-placeholder-fallbacks
 pnpm@11.13.0:
   dir: pnpm11/pnpm
   intents:
@@ -10575,6 +10598,82 @@ pnpm@12.30.0:
     - yarn-musl-only-release-on-musl
     - yarn-url-entries-with-userinfo
     - zip-symlinks-left-out
+pnpm@12.30.1:
+  dir: pnpm/npm/pnpm
+  intents:
+    - git-dependencies-from-sha256-repositories
+    - pnpm-update-1b3d320c
+    - v13-lockfile-tool-specifiers
+pnpm@12.31.0:
+  dir: pnpm/npm/pnpm
+  intents:
+    - ambiguous-workspace-package
+    - aqua-github-tag-version-source
+    - aqua-two-part-versions
+    - audit-fix-update-blocking-dependents
+    - audit-json-cvss
+    - auto-dedupe-auto-installed-peer-deps
+    - bound-tarball-buffers
+    - clean-task-run-state
+    - config-set-list-setting
+    - ctrl-c-recycled-process-id
+    - cycle-only-peers
+    - deno-runtime-without-github-api
+    - deploy-honors-frozen-lockfile
+    - deploy-rejects-dry-run
+    - engine-bin-dir-not-verbatim
+    - fetch-filter-lockfile-only
+    - frozen-force-skips-foreign-optional-tarballs
+    - frozen-install-keeps-lockfile-missing
+    - get-pnpm-no-url-credentials-over-http
+    - git-uppercase-commit-hash
+    - github-release-mirror
+    - gzip-output-buffer
+    - hoisted-aliased-peer-provider
+    - hoisting-limits-shared-peer
+    - huge-minimum-release-age-holds-back-every-version
+    - injected-global-slot-stays-in-place
+    - install-dry-run-preserve-state
+    - interactive-prompts-application-cursor-keys
+    - json-error-names-the-cause
+    - licenses-dev-leaves-out-optional
+    - list-why-manifest-formats
+    - local-tar-file-dependency
+    - lower-install-peak-memory
+    - mimalloc-3-7-3
+    - multi-member-gzip-readers
+    - npm-range-alias-reuses-lockfile
+    - offline-locked-optional-missing-from-store
+    - omit-workspace-state-from-bundle
+    - outdated-long-release-age
+    - pack-exclude-output
+    - pack-normalize-repository
+    - package-patch-unused-delegation
+    - partial-time-map-release-age
+    - patch-remove-kept-patch-outside-dir
+    - peer-range-intersection-comparator-spellings
+    - permissions-unused-prune
+    - prune-unused-patches
+    - pruned-time-hash
+    - publish-githead
+    - quiet-pandas-check
+    - rebuild-keeps-patch-applied-once
+    - release-refresh-node-release-keys
+    - repeated-packument-keys
+    - restore-project-skill-dirs
+    - rule-map-boolean-word-keys
+    - run-ignores-scope-registry-changes
+    - run-skips-hooks-with-ignore-scripts
+    - sbom-author-person-string
+    - sbom-tool-purls
+    - shim-unsafe-shebang
+    - sigterm-reaches-foreground-script
+    - stable-latest-fallback
+    - store-prune-names-failing-project
+    - warn-global-auth-inferred-routes
+    - webcontainer-clean
+    - windows-project-path-separators
+    - workspace-override-boolean-words
 pnpm@12.4.0:
   dir: pnpm/npm/pnpm
   intents:

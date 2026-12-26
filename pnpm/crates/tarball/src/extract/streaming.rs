@@ -1,28 +1,25 @@
 pub(crate) use gzip_members::stream_extract_gzipped_tarball_with_tar;
+pub use gzip_members::{
+    GzipMembers,
+    gzip_tar_reader,
+};
 
 use super::{
-    Archive,
-    BTreeMap,
-    BuildTriggers,
-    CafsFileInfo,
+    super::{
+        IgnoreEntryFilter,
+        TarballError,
+    },
     ExtractedEntries,
     GZIP_MAGIC,
-    HashMap,
-    IgnoreEntryFilter,
     LinkEntries,
-    PackageBin,
-    PackageFilesIndex,
     PendingFile,
-    Read,
-    ScriptRuntime,
-    StoreDir,
-    TAR_BLOCK,
     TarBudget,
     TarLimits,
-    TarballError,
     clean_archive_entry_path,
-    file_mode,
-    is_tar_block,
+    limits::{
+        TAR_BLOCK,
+        is_tar_block,
+    },
     write_pending_files,
 };
 use crate::{
@@ -35,7 +32,26 @@ use crate::{
     },
     content_coding::ContentCoding,
 };
+use pnpm_fs::file_mode;
+use pnpm_package_manifest::{
+    BuildTriggers,
+    PackageBin,
+    ScriptRuntime,
+};
+use pnpm_store_dir::{
+    CafsFileInfo,
+    PackageFilesIndex,
+    StoreDir,
+};
 use ssri::Integrity;
+use std::{
+    collections::{
+        BTreeMap,
+        HashMap,
+    },
+    io::Read,
+};
+use tar::Archive;
 
 /// Body chunks in flight between the download loop and the extractor.
 ///

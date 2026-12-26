@@ -1,11 +1,8 @@
 use super::{
-    CommandTempCwd,
-    Matcher,
     advisory_entry,
     advisory_response,
     assert_failure,
     assert_success,
-    fs,
     pnpm_cmd,
     signatures::{
         keys_mock,
@@ -25,10 +22,15 @@ use crate::_utils::{
 };
 use assert_cmd::assert::OutputAssertExt;
 use command_extra::CommandExtra;
+use mockito::Matcher;
 use pnpm_testing_utils_registry::{
-    bin::AddMockedRegistry,
+    bin::{
+        AddMockedRegistry,
+        CommandTempCwd,
+    },
     git_repo::GitRepoFixture,
 };
+use std::fs;
 
 #[test]
 fn audit_reports_vulnerabilities_after_installing_tarball_file_git_and_named_registry_deps() {

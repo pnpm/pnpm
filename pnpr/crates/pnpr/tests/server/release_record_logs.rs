@@ -3,30 +3,23 @@
 //! `<base>/<name>/<version>+r<revision>/evidence`.
 
 use super::{
-    AccessList,
-    AuthState,
-    Body,
-    Config,
-    Ecosystem,
-    HostedConfig,
-    PackagePattern,
-    PackageRules,
-    Registries,
-    Registry,
-    Request,
-    ServiceExt,
-    StatusCode,
     access_rule,
     body_bytes,
     body_json,
     config_for,
-    header,
     hosted_publish_request,
-    router_with_auth,
     tar_of,
 };
 use crate::tokens::issue_token;
-use axum::Router;
+use axum::{
+    Router,
+    body::Body,
+    http::{
+        Request,
+        StatusCode,
+        header,
+    },
+};
 use base64::{
     Engine as _,
     engine::general_purpose::STANDARD,
@@ -49,8 +42,21 @@ use pnpm_transparency_log::{
     verify_consistency,
     verify_inclusion,
 };
+use pnpr::{
+    AccessList,
+    AuthState,
+    Config,
+    Ecosystem,
+    HostedConfig,
+    PackagePattern,
+    PackageRules,
+    Registries,
+    Registry,
+    router_with_auth,
+};
 use std::sync::Arc;
 use tempfile::TempDir;
+use tower::ServiceExt;
 
 /// Go's `note` test key.
 const LOG_SIGNING_KEY: &str =

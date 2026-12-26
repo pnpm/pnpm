@@ -1,8 +1,7 @@
 use super::{
     BenchId,
-    PNPM_BUNDLE_PATHS,
     WorkEnv,
-    sync_bench_repo,
+    scripts::sync_bench_repo,
 };
 use crate::{
     cli_args::TargetKind,
@@ -23,10 +22,9 @@ use std::{
 };
 
 impl WorkEnv {
-    /// Source-tree location for a pacquet revision: `<bench_dir>/pacquet`.
-    fn pacquet_source_dir(&self, revision: &str) -> PathBuf {
-        self.bench_dir(BenchId::PacquetRevision(revision))
-            .join("pacquet")
+    /// Source-tree location for a direct client revision: `<bench_dir>/pacquet`.
+    fn pacquet_source_dir(&self, id: BenchId) -> PathBuf {
+        self.bench_dir(id).join("pacquet")
     }
     /// Source-tree location for a pnpr revision: `<bench_dir>/pacquet`.
     /// A pnpr target builds from the same monorepo clone as a pacquet
@@ -35,11 +33,6 @@ impl WorkEnv {
     pub(super) fn pnpr_source_dir(&self, revision: &str) -> PathBuf {
         self.bench_dir(BenchId::PnprRevision(revision))
             .join("pacquet")
-    }
-    /// Source-tree location for a pnpm revision: `<bench_dir>/pnpm-source`.
-    fn pnpm_source_dir(&self, revision: &str) -> PathBuf {
-        self.bench_dir(BenchId::PnpmRevision(revision))
-            .join("pnpm-source")
     }
     pub(super) fn resolve_revision(repository: &Path, revision: &str) -> String {
         let output = Command::new("git")
@@ -58,9 +51,9 @@ impl WorkEnv {
             .trim()
             .to_string()
     }
-    /// Output binary a `pacquet@<rev>` target runs.
-    fn pnpm_binary(&self, revision: &str) -> PathBuf {
-        WorkEnv::client_binary_in(&self.pacquet_source_dir(revision))
+    /// Output binary a direct client target runs.
+    fn pnpm_binary(&self, id: BenchId) -> PathBuf {
+        WorkEnv::client_binary_in(&self.pacquet_source_dir(id))
     }
     /// The client binary a `pnpr@<rev>` build produces (the pnpr
     /// target builds the client and `pnpr` bins together).
@@ -133,7 +126,7 @@ impl WorkEnv {
     pub fn build(&self) {
         eprintln!("Building...");
         // Build `pnpr@<rev>` targets first: a pnpr build also produces the
-        // `pacquet` client binary, so a same-revision `pacquet@<rev>` can
+        // `pnpm` client binary, so a same-revision `pnpm@<rev>` can
         // reuse it (see [`Self::build_pacquet`]) instead of compiling the
         // identical commit a second time.
         let pnpr_first = self.options.selection.targets
@@ -146,14 +139,18 @@ impl WorkEnv {
             );
         for target in pnpr_first {
             match target.kind {
-                TargetKind::Pacquet => self.build_pacquet(&target.rev),
-                TargetKind::Pnpm => self.build_pnpm(&target.rev),
+                TargetKind::Pnpm => {
+                    self.build_pacquet(BenchId::PnpmRevision(&target.rev), &target.rev);
+                }
+                TargetKind::Pacquet => {
+                    self.build_pacquet(BenchId::PacquetRevision(&target.rev), &target.rev);
+                }
                 TargetKind::Pnpr => self.build_pnpr(&target.rev),
             }
         }
     }
-    pub(super) fn build_pacquet(&self, revision: &str) {
-        let dest = self.pnpm_binary(revision);
+    pub(super) fn build_pacquet(&self, id: BenchId, revision: &str) {
+        let dest = self.pnpm_binary(id);
 
         // Restored from the per-commit CI binary cache: nothing to build.
         if self.options.build.reuse_prebuilt_binaries && dest.is_file() {
@@ -161,14 +158,14 @@ impl WorkEnv {
             return;
         }
 
-        if self.reuse_pnpr_client_binary(revision) {
+        if self.reuse_pnpr_client_binary(id, revision) {
             return;
         }
 
         eprintln!("Revision: {revision:?} (pacquet)");
 
         let repository = self.repository();
-        let revision_repo = self.pacquet_source_dir(revision);
+        let revision_repo = self.pacquet_source_dir(id);
 
         // Resolve the revision against the source repository *before*
         // fetching, so the fetch can request the exact commit. A bare
@@ -195,7 +192,7 @@ impl WorkEnv {
         WorkEnv::remove_sibling_client_binary(&revision_repo, bin);
     }
     /// Reuse the client built by this revision's pnpr target, retaining its binary name.
-    fn reuse_pnpr_client_binary(&self, revision: &str) -> bool {
+    fn reuse_pnpr_client_binary(&self, id: BenchId, revision: &str) -> bool {
         if self.options.selection.targets
             .iter()
             .any(|target| target.kind == TargetKind::Pnpr && target.rev == revision)
@@ -209,7 +206,7 @@ impl WorkEnv {
                 // the bin name its revision declares.
                 let bin_name = from_pnpr.file_name().expect("client binary path has a file name");
                 let dest = self
-                    .pacquet_source_dir(revision)
+                    .pacquet_source_dir(id)
                     .join("target")
                     .join("release")
                     .join(bin_name);
@@ -218,7 +215,7 @@ impl WorkEnv {
                 }
                 fs::copy(&from_pnpr, &dest).expect("copy the client binary from the pnpr build");
                 let built = bin_name.to_str().expect("client bin name is UTF-8");
-                WorkEnv::remove_sibling_client_binary(&self.pacquet_source_dir(revision), built);
+                WorkEnv::remove_sibling_client_binary(&self.pacquet_source_dir(id), built);
                 return true;
             }
         }
@@ -259,45 +256,5 @@ impl WorkEnv {
             .with_arg("--bin=pnpr")
             .pipe_mut(executor("cargo build"));
         WorkEnv::remove_sibling_client_binary(&revision_repo, bin);
-    }
-    pub(super) fn build_pnpm(&self, revision: &str) {
-        let revision_repo = self.pnpm_source_dir(revision);
-        if self.options.build.reuse_prebuilt_binaries
-            && PNPM_BUNDLE_PATHS
-                .iter()
-                .any(|path| revision_repo.join(path).is_file())
-        {
-            eprintln!("Revision: {revision:?} (pnpm), reusing prebuilt bundle");
-            return;
-        }
-
-        eprintln!("Revision: {revision:?} (pnpm)");
-
-        let repository = self.pnpm_repository();
-        let commit = WorkEnv::resolve_revision(repository, revision);
-        eprintln!("Resolved {revision:?} to {commit}");
-
-        sync_bench_repo(repository, &revision_repo, &commit);
-
-        eprintln!("Installing pnpm deps for {revision:?}...");
-        Command::new("pnpm")
-            .with_current_dir(&revision_repo)
-            .with_arg("install")
-            .pipe_mut(executor("pnpm install"));
-
-        eprintln!("Compiling pnpm for {revision:?}...");
-        // `pnpm run compile-only` rather than `pnpm run compile`,
-        // the root `compile` script also runs `update-manifests`,
-        // which fires a second `pnpm install` and rewrites tracked
-        // manifest files (a no-op for the benchmark). `compile-only` keeps
-        // the workspace-manifest-reader / typecheck-only setup steps
-        // *and* the final `pn -F=pnpm compile` that produces
-        // `pnpm/dist/pnpm.{mjs,cjs}`, i.e. everything the install
-        // script actually needs.
-        Command::new("pnpm")
-            .with_current_dir(&revision_repo)
-            .with_arg("run")
-            .with_arg("compile-only")
-            .pipe_mut(executor("pnpm run compile-only"));
     }
 }

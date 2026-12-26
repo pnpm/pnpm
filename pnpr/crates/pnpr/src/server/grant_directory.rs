@@ -3,13 +3,13 @@
 
 use super::{
     AppState,
-    RegistryError,
     managed_state::read_with_deadline,
 };
 use pnpr_config::{
     GraphSource,
     RoutingConfig,
 };
+use pnpr_error::RegistryError;
 use pnpr_policy::{
     Action,
     Grant,
@@ -21,13 +21,16 @@ use pnpr_storage::database::{
     StoredGrant,
     StoredGrants,
 };
-use std::sync::{
-    Arc,
-    PoisonError,
-    RwLock,
-    atomic::{
-        AtomicU64,
-        Ordering,
+use std::{
+    collections::BTreeSet,
+    sync::{
+        Arc,
+        PoisonError,
+        RwLock,
+        atomic::{
+            AtomicU64,
+            Ordering,
+        },
     },
 };
 
@@ -157,31 +160,91 @@ pub(super) fn apply(state: &AppState, grants: &Grants, routing: &RoutingConfig) 
     }
 }
 
-/// Read the grants when their stored generation moved, and cover the served
-/// registries with them. Reports whether this replica now holds the stored
-/// grants.
-pub(super) async fn reload_grants(state: &AppState) -> bool {
-    let directory = &state.inner.identity.managed.grants;
-    let known = directory.snapshot().generation;
-    match read_with_deadline(state.inner.storage.read_grants(known)).await {
-        Ok(Some(StoredGrants { generation, grants })) => {
-            let grants = Grants { generation: Some(generation), grants };
-            let _transition = directory.begin_transition();
-            // The served registries, not the ones this request pinned: a
-            // reload under a request must reach what later requests read.
-            apply(state, &grants, &state.inner.current_routing());
-            directory.publish(grants);
-            if let Some(resolver) = state.inner.resolver_shared.get() {
-                resolver.forget_results();
+/// Report each stored subject a write of its grant would refuse. It matches
+/// no caller, and the other subjects of the grant still apply.
+fn warn_of_invalid_subjects(grants: &Grants) {
+    for StoredGrant { content, .. } in &grants.grants {
+        let subjects: BTreeSet<&str> = content.subjects
+            .iter()
+            .map(|(subject, _)| subject.as_str())
+            .collect();
+        for subject in subjects {
+            if let Err(reason) = pnpr_config::validate_access_token(subject) {
+                tracing::warn!(
+                    grant = %content.name,
+                    %subject,
+                    %reason,
+                    "a stored grant names an invalid subject, which gives nobody access; replace or remove it",
+                );
             }
-            true
-        }
-        Ok(None) => true,
-        Err(err) => {
-            tracing::error!(error = %err, "could not read the grants; serving the last ones read");
-            false
         }
     }
+}
+
+/// Read the grants when their stored generation moved, and cover the served
+/// registries with them. Reports whether this replica now holds the stored
+/// grants. It does not while another graph is stored than the one it serves.
+pub(super) async fn reload_grants(state: &AppState) -> bool {
+    let served = state.inner.current_routing().generation;
+    let Some(changed) = read_changed(state, served).await else { return false };
+    if let Some(grants) = changed {
+        let directory = &state.inner.identity.managed.grants;
+        let _transition = directory.begin_transition();
+        // The served registries, not the ones this request pinned: a
+        // reload under a request must reach what later requests read.
+        apply(state, &grants, &state.inner.current_routing());
+        directory.publish(grants);
+        if let Some(resolver) = state.inner.resolver_shared.get() {
+            resolver.forget_results();
+        }
+    }
+    true
+}
+
+/// [`reload_grants`] for a replica about to serve the graph `generation` with
+/// `publish`, leaving the rules of the graph it still serves alone. `None`
+/// when the grants of that graph cannot be read, and nothing is published.
+pub(super) async fn reload_grants_with<Published>(
+    state: &AppState,
+    generation: Option<u64>,
+    publish: impl FnOnce() -> Published,
+) -> Option<Published> {
+    let changed = read_changed(state, generation).await?;
+    let directory = &state.inner.identity.managed.grants;
+    let _transition = directory.begin_transition();
+    if let Some(grants) = changed {
+        directory.publish(grants);
+    }
+    Some(publish())
+}
+
+/// The stored grants to cover the graph `generation` with, or an inner `None`
+/// when this replica holds them already. The outer `None` is a failed read, or
+/// another stored graph: it may bind a key to another registry, so its grants
+/// must not cover this one.
+async fn read_changed(state: &AppState, generation: Option<u64>) -> Option<Option<Grants>> {
+    let managed = &state.inner.identity.managed;
+    let known = managed.grants.snapshot().generation;
+    let stored = read_with_deadline(state.inner.storage.read_grants(known))
+        .await
+        .inspect_err(|err| {
+            tracing::error!(error = %err, "could not read the grants; serving the last ones read");
+        })
+        .ok()?;
+    let Some(StoredGrants {
+        generation: read,
+        graph_generation,
+        grants,
+    }) = stored
+    else {
+        return Some(None);
+    };
+    if managed.graph.is_some() && graph_generation != generation {
+        return None;
+    }
+    let grants = Grants { generation: Some(read), grants };
+    warn_of_invalid_subjects(&grants);
+    Some(Some(grants))
 }
 
 /// Follow the stored registry graph now, so a grant may name a registry
@@ -195,10 +258,18 @@ pub(super) async fn reload_written_registries(state: &AppState) {
 }
 
 /// Publish a grant write this replica just made. Waits for a reload in
-/// progress, which may have read the grants before the write.
+/// progress, which may have read the grants before the write, and follows a
+/// graph another replica stored since.
 pub(super) async fn reload_written_grants(state: &AppState) -> Result<(), RegistryError> {
-    let _reload = state.inner.identity.managed.reload.lock().await;
+    let managed = &state.inner.identity.managed;
+    let _reload = managed.reload.lock().await;
     if reload_grants(state).await {
+        return Ok(());
+    }
+    if let Some(graph) = &managed.graph
+        && super::registry_graph::reload_graph(state, graph).await
+        && reload_grants(state).await
+    {
         return Ok(());
     }
     Err(RegistryError::StorageUnavailable {
@@ -228,6 +299,17 @@ pub(super) fn written(write: GrantWrite, expected: Option<u64>) -> Result<u64, R
     }
 }
 
+/// Refuse a subject that is not an access token. Input is checked before its
+/// subjects are paired with their actions, which drops a subject given none.
+pub(crate) fn validate_subjects<'a>(
+    subjects: impl IntoIterator<Item = &'a String>,
+) -> Result<(), RegistryError> {
+    subjects
+        .into_iter()
+        .try_for_each(|subject| pnpr_config::validate_access_token(subject))
+        .map_err(|reason| RegistryError::BadRequest { reason })
+}
+
 /// Refuse a grant this server could not apply: a registry that does not
 /// exist, a pattern its ecosystem does not have, a subject that is not an
 /// access token, or an action that does not exist.
@@ -247,8 +329,8 @@ pub(crate) fn validate_for(
     if content.registries.is_empty() {
         return Err(invalid("a grant names at least one registry".to_string()));
     }
-    for (subject, action) in &content.subjects {
-        pnpr_config::validate_access_token(subject).map_err(invalid)?;
+    validate_subjects(content.subjects.iter().map(|(subject, _)| subject))?;
+    for (_, action) in &content.subjects {
         if Action::parse(action).is_none() {
             return Err(invalid(format!("unknown action {action:?}")));
         }

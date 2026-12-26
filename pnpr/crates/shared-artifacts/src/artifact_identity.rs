@@ -1,15 +1,19 @@
-use super::{
+use object_store::path::Path as ObjectPath;
+use pnpm_shared_artifact_protocol::{
     ArtifactCandidate,
     ArtifactPayload,
     ArtifactSubject,
     CompatibilityConstraints,
-    ObjectPath,
     OwnerScope,
+};
+use pnpr_error::{
     RegistryError,
     Result,
+};
+use sha2::{
+    Digest as _,
     Sha256,
 };
-use sha2::Digest as _;
 
 pub(super) fn scopes_prefix(owner: &str, entry: &str) -> String {
     format!("{owner}/entries/{entry}/scopes/")

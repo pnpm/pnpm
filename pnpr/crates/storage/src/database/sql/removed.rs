@@ -50,6 +50,7 @@ fn ecosystem_package_tables(ecosystem: Ecosystem) -> &'static [&'static str] {
         Ecosystem::Maven => &["maven_files", "maven_versions"],
         Ecosystem::Pypi => &["pypi_files"],
         Ecosystem::Oci => &["oci_tags", "oci_manifests"],
+        Ecosystem::Files => &[],
     }
 }
 
@@ -295,6 +296,7 @@ fn record_removed_entries(
             params![namespace, name, column_gen],
         ),
         Ecosystem::Oci => record_removed_all_oci_digests(connection, key, generation),
+        Ecosystem::Files => Err(key.not_hostable()),
     }
 }
 

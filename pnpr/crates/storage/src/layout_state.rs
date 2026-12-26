@@ -3,7 +3,6 @@
 
 use crate::{
     HostedBackend,
-    Result,
     Storage,
     database::sql::{
         StoreBinding,
@@ -16,7 +15,10 @@ use crate::{
         new_store_id,
     },
 };
-use pnpr_error::RegistryError;
+use pnpr_error::{
+    RegistryError,
+    Result,
+};
 use pnpr_package_name::Ecosystem;
 use std::sync::Arc;
 use tokio::fs;

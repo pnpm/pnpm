@@ -1,11 +1,6 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    Path,
     append_workspace_yaml_key,
     assert_no_post_import_linking,
-    fs,
     gvs_root,
     harness_store_and_cache_yaml,
     pacquet,
@@ -17,6 +12,15 @@ use super::{
     write_manifest,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::{
+    fs,
+    path::Path,
+};
 
 #[test]
 fn frozen_install_relinks_a_tree_with_an_older_global_store_layout() {

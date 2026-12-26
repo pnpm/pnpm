@@ -11,7 +11,7 @@
 //! `--reverse` runs the reverse graph, and `--parallel` starts every task
 //! concurrently. A task whose selector matched several scripts runs them
 //! side by side rather than one after another, and every script of the
-//! run draws on one [`ScriptBudget`], so `workspaceConcurrency` bounds
+//! run draws on one [`ScriptBudget`](script_budget::ScriptBudget), so `workspaceConcurrency` bounds
 //! the processes a run without `--parallel` has running, not the tasks
 //! it dispatched. The main-dispatch auto-exclusion of the workspace root
 //! is applied via [`AutoExcludeRoot::Enabled`].
@@ -20,39 +20,25 @@ pub(in crate::cli_args) use selection::task_declaration;
 
 use super::{
     RunArgs,
-    RunContext,
     ScriptSelector,
     get_run_script_commands,
-    render_project_commands,
-    run_stages,
-    script_concurrency,
-    throw_or_filter_hidden_scripts,
 };
 use crate::cli_args::{
     recursive::{
         AutoExcludeRoot,
         ExecutionStatus,
-        Status,
         check_workspace_requirements,
-        count_failures,
         discover_workspace_projects,
-        filtered_projects_dependencies,
-        find_resume_root,
         print_no_projects_matched,
         projects_to_verify,
         select_recursive_projects,
-        write_recursive_summary,
     },
     reporter::{
         ReporterType,
         reporter_emit,
         suppresses_info_output,
     },
-    task_run_state::{
-        TaskRunExecutionSettings,
-        TaskRunStateContext,
-        task_run_execution_settings,
-    },
+    task_run_state::TaskRunStateContext,
     verify_deps::verify_deps_before_recursive_run,
 };
 use derive_more::{
@@ -65,52 +51,30 @@ use execution::{
     TaskRunner,
 };
 use indexmap::IndexMap;
-use miette::{
-    Diagnostic,
-    IntoDiagnostic,
-};
-use pnpm_config::{
-    Config,
-    TaskSettings,
-};
+use miette::Diagnostic;
+use pnpm_config::Config;
 use pnpm_executor::{
-    ProcessTracker,
     ScriptExit,
-    ScriptOutput,
     exit_like,
 };
 use pnpm_package_manager::GraphPkg;
 use pnpm_reporter::{
     LogEvent,
     LogLevel,
-    PnpmLog,
     ScopeLog,
 };
 use pnpm_workspace_projects_graph::ProjectGraph;
 use pnpm_workspace_task_scheduler::{
-    BuildTaskGraphOptions,
     ScheduleTasksOptions,
     SequenceTasksOptions,
-    TaskCompletion,
-    TaskDeclaration,
     TaskGraph,
     TaskKey,
     TaskNode,
-    build_task_graph,
     is_serial_task_graph,
-    render_task_graph_dry_run,
-    resume_task_graph_from,
-    reverse_task_graph,
     schedule_tasks,
     sequence_tasks,
-    task_graph_to_json,
-    task_summary_key,
 };
-use script_budget::{
-    ScriptBudget,
-    ScriptPermit,
-    run_script_budget,
-};
+use script_budget::run_script_budget;
 use selection::{
     HiddenScriptCheck,
     RunReporting,
@@ -134,19 +98,7 @@ use std::{
         HashSet,
     },
     env,
-    path::{
-        Path,
-        PathBuf,
-    },
-    sync::{
-        Condvar,
-        Mutex,
-        atomic::{
-            AtomicUsize,
-            Ordering,
-        },
-    },
-    time::Instant,
+    path::Path,
 };
 
 /// Errors surfaced by a recursive run. The codes are the shared pnpm
@@ -505,7 +457,7 @@ impl RecursiveRun<'_, '_> {
         else {
             return Vec::new();
         };
-        get_run_script_commands(manifest, script, main, self.config.enable_pre_post_scripts)
+        get_run_script_commands(manifest, script, main, self.config.runs_pre_post_scripts())
     }
 
     /// Schedule every task and collect what each left behind.

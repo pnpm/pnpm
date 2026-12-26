@@ -1,5 +1,4 @@
 use super::{
-    super::Decision,
     backdate_validated_files,
     check,
     check_with_catalogs,
@@ -7,7 +6,10 @@ use super::{
     setup_fresh_install_with_config,
     write_state,
 };
-use crate::install_state::settings::current_settings_with_catalogs;
+use crate::install_state::{
+    Decision,
+    settings::current_settings_with_catalogs,
+};
 use indexmap::IndexMap;
 use pnpm_catalogs_types::Catalogs;
 use pnpm_lockfile::Lockfile;
@@ -304,7 +306,7 @@ fn returns_up_to_date_when_a_linked_workspace_dependency_is_overridden_and_manif
             .unwrap();
     let lockfile = Lockfile::load_wanted_from_dir(workspace_root).expect("parse pnpm-lock.yaml");
     let decision = super::super::check_optimistic_repeat_install(
-        &super::super::OptimisticRepeatInstallCheck {
+        &crate::install_state::OptimisticRepeatInstallCheck {
             workspace_root,
             config,
             project_manifests: crate::DeclaredManifests::new(&[

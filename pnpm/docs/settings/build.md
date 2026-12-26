@@ -9,8 +9,12 @@ sidebar_label: "Build"
 * Default: **false**
 * Type: **Boolean**
 
-Do not execute any scripts defined in the project `package.json` and its
-dependencies.
+Skip lifecycle scripts for commands such as `pnpm install`, `pnpm pack`,
+`pnpm publish`, and `pnpm version`. During installation, this applies to both
+the project and its dependencies.
+
+`pnpm run` and shortcuts such as `pnpm test` still run the requested script,
+but not its pre- and post-scripts, as npm does.
 
 :::note
 
@@ -425,7 +429,7 @@ Changing [`trustLockfile`](./dependency-resolution.md#trustlockfile) alone does 
 
 When the command is filtered, for example `pnpm --filter foo run build`, the check covers the selected projects and the workspace projects they depend on, and the install it runs is filtered the same way.
 
-After a scope changes registries, a frozen install keeps the locked packages. A filtered command that would resolve dependencies checks whether its selected projects have already been resolved against the new registry. Run an unfiltered `pnpm install --no-frozen-lockfile` to update every project.
+Changing the registry of a scope alone does not trigger an install before a script runs. A frozen install keeps the locked packages. Run an unfiltered `pnpm install --no-frozen-lockfile` to resolve them against the new registry.
 
 ### strictDepBuilds
 
@@ -574,6 +578,12 @@ permissions:
 
 `warn` (the default) reports selectors in `permissions` or `allowBuilds` that match no dependency during a full workspace resolution. Both `warn` and `ignore` keep the permissions for future installs. The warning covers the workspace and locally included files. It skips rules supplied by config dependencies or added by an `updateConfig` hook.
 
+Added in: v12.31.0
+
+`prune` removes the entries instead. `pnpm install`, `pnpm add`, `pnpm update`, `pnpm remove`, and `pnpm dedupe` drop the `permissions` and `allowBuilds` entries whose package is no longer in the freshly written lockfile at all. The placeholder entries pnpm adds for builds awaiting a decision are dropped too. An entry whose package still resolves, at any version, stays, and so does a key whose package name cannot be confirmed, such as a hashless git repository key. Pruning also checks resolved configuration dependencies and their transitive dependencies.
+
+With [per-project lockfiles](../workspaces.md#sharedworkspacelockfile), a full workspace install checks every project's lockfile before pruning. A filtered install skips cleanup in that layout. Comments on the entries that are kept survive the rewrite.
+
 
 ### skills.dirs
 
@@ -582,22 +592,17 @@ Added in: v12.11.0
 * Default: **the agent skill directories detected under the workspace root for projects or the home directory for global packages, plus the directory of the agent running pnpm**
 * Type: **String[]**
 
-The directories that pnpm links approved [agent skills](../agent-skills.md) into. Which agents you use depends on your machine, so set the directories in the global `config.yaml`, with `PNPM_CONFIG_SKILLS_DIRS`, or with `--config.skills.dirs`. Paths are relative to the workspace root. When set, the list replaces the detected directories, and pnpm creates the ones that are missing. The first time skills are approved, `pnpm approve` lists the detected directories, asks which ones to link into, and saves the answer in the global `config.yaml`. If you select no directories, pnpm keeps using the detected directories.
-
-```yaml title="config.yaml"
-skills:
-  dirs:
-    - .claude/skills
-```
-
-An empty list turns agent skills off. pnpm stops offering them for approval and removes the ones it linked.
-
-A project's `pnpm-workspace.yaml` may set only the empty list, which turns agent skills off for the project. pnpm ignores a non-empty list there, with a warning. `PNPM_CONFIG_SKILLS_DIRS` and `--config.skills.dirs` still override the project's value.
+The directories that pnpm links approved [agent skills](../agent-skills.md) into. Set a default list in `pnpm-workspace.yaml` for everyone working on the project. Paths are relative to the workspace root. pnpm creates missing directories. Choose destinations outside the directories that approved packages ship their skills in.
 
 ```yaml title="pnpm-workspace.yaml"
 skills:
-  dirs: []
+  dirs:
+    - .agents/skills
 ```
+
+To use different directories on your machine, set `skills.dirs` in the global `config.yaml`. Your list replaces the project list. An empty list (`[]`) in either file turns agent skills off. pnpm stops offering them for approval and removes the ones it linked. `PNPM_CONFIG_SKILLS_DIRS` and `--config.skills.dirs` override both files.
+
+If no list is set, pnpm detects directories. The first time you approve skills, `pnpm approve` asks which detected directories to use and saves your choice in the global `config.yaml`. If you select none, pnpm keeps using the detected directories.
 
 Global packages link into directories under the home directory. There, `globalPackagesConfig.skills.dirs` outranks the top-level `skills.dirs`. Its paths must stay inside the home directory.
 

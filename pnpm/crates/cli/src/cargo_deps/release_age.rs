@@ -45,12 +45,11 @@ impl ReleaseAgePolicy {
     /// `None` when `minimumReleaseAge` is off.
     pub(super) fn from_config(config: &Config) -> Result<Option<Self>> {
         let policy = PickPolicy::from_config(config).map_err(miette::Report::new)?;
-        let Some(minutes) = config.resolved_minimum_release_age() else {
+        let (Some(minutes), Some(cutoff)) =
+            (config.resolved_minimum_release_age(), policy.published_by)
+        else {
             return Ok(None);
         };
-        // An age reaching past the earliest instant rejects every dated
-        // release rather than turning the check off.
-        let cutoff = policy.published_by.unwrap_or(Timestamp::MIN);
         let crate_rules: Vec<&str> = config.minimum_release_age_exclude
             .iter()
             .flatten()

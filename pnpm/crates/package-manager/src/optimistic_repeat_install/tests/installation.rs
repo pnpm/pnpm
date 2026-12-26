@@ -1,7 +1,5 @@
 use super::{
     super::{
-        Decision,
-        OptimisticRepeatInstallCheck,
         check_optimistic_repeat_install,
         deps_status::install_args_from_state,
     },
@@ -20,6 +18,8 @@ use super::{
     write_state,
 };
 use crate::install_state::{
+    Decision,
+    OptimisticRepeatInstallCheck,
     settings::current_settings,
     timestamps::{
         FileMtime,
@@ -543,7 +543,7 @@ fn run_gate_passes_on_unverified_registry_prefixes() {
 
     let status = super::single_project_deps_status(&dir, declared, &project_manifests);
 
-    assert_eq!(status, super::RunDepsStatus::UpToDate);
+    assert_eq!(status, super::super::deps_status::RunDepsStatus::UpToDate);
     let state = pnpm_workspace_state::load_workspace_state(dir.path())
         .expect("read the workspace state")
         .expect("a workspace state");
@@ -565,7 +565,7 @@ fn both_gates_agree_through_decide_apart_from_the_policy_table() {
     );
     assert_eq!(
         super::single_project_deps_status(&dir, config, &project_manifests),
-        super::RunDepsStatus::UpToDate,
+        super::super::deps_status::RunDepsStatus::UpToDate,
     );
 
     let mut drifted = config.clone();
@@ -578,7 +578,7 @@ fn both_gates_agree_through_decide_apart_from_the_policy_table() {
     ));
     assert_eq!(
         super::single_project_deps_status(&dir, drifted, &project_manifests),
-        super::RunDepsStatus::UpToDate,
+        super::super::deps_status::RunDepsStatus::UpToDate,
     );
 }
 /// A scope routed to another registry leaves the lockfile's plain keys from
@@ -615,46 +615,76 @@ fn returns_skipped_when_a_scope_moves_to_another_registry() {
         Decision::Skipped { reason } if reason.contains("settings"),
     ));
 }
+/// A script runs the same whichever registry a scope routes to, so the run
+/// gate leaves resolving against the new one to the next install. It writes
+/// no state, so the record that asks for that install stays as the last
+/// install left it.
 #[test]
-fn run_checks_registry_routes_when_its_install_can_resolve_the_whole_lockfile() {
-    for (ci, filtered, shared_lockfile, selected_resolved, expects_drift) in [
-        (true, false, true, false, false),
-        (false, true, true, true, false),
-        (false, true, true, false, true),
-        (false, true, false, true, true),
-        (false, false, true, true, true),
+fn run_gate_passes_when_a_scope_route_changes() {
+    #[derive(Clone, Copy)]
+    enum Scope {
+        Routed,
+        Unrouted,
+    }
+    struct Case {
+        name: &'static str,
+        resolved: Scope,
+        installed: Option<Scope>,
+        live: Scope,
+    }
+    for Case { name, resolved, installed, live } in [
+        Case {
+            name: "the route was removed",
+            resolved: Scope::Routed,
+            installed: None,
+            live: Scope::Unrouted,
+        },
+        Case {
+            name: "the route was added",
+            resolved: Scope::Unrouted,
+            installed: None,
+            live: Scope::Routed,
+        },
+        Case {
+            name: "the projects were installed under another route",
+            resolved: Scope::Unrouted,
+            installed: Some(Scope::Routed),
+            live: Scope::Unrouted,
+        },
     ] {
+        eprintln!("case: {name}");
         let (dir, config) = super::setup_content_check_project();
-        let mut config = config.clone();
-        config.ci = ci;
-        config.shared_workspace_lockfile = shared_lockfile;
-        config.registries_by_scope.insert("@example".into(), "https://registry.example/".into());
-        if filtered {
-            config.filter.push(".".into());
-        }
+        let mut routed = config.clone();
+        routed.registries_by_scope.insert("@example".into(), "https://registry.example/".into());
+        let routed: &'static Config = routed.leak();
+        let config_of = |scope: Scope| match scope {
+            Scope::Routed => routed,
+            Scope::Unrouted => config,
+        };
+        let routes_of = |scope: Scope| {
+            crate::install_state::settings::recorded_registry_routes(config_of(scope))
+        };
         let mut state = pnpm_workspace_state::load_workspace_state(dir.path()).unwrap().unwrap();
-        state.settings.selected_registry_routes_resolved = selected_resolved;
-        state.settings.installed_registry_routes =
-            Some(crate::install_state::settings::recorded_registry_routes(&config));
+        state.settings.registry_routes = Some(routes_of(resolved));
+        state.settings.installed_registry_routes = installed.map(routes_of);
         pnpm_workspace_state::update_workspace_state(dir.path(), &state).unwrap();
+        let live = config_of(live);
+        // An edit the gate passes on would have it record the state again.
+        fs::write(dir.path().join("package.json"), super::FOO_MANIFEST_EDITED).unwrap();
+        let recorded = super::recorded_state_text(dir.path());
         let manifest = PackageManifest::from_path(dir.path().join("package.json")).unwrap();
         let projects = [(dir.path().to_path_buf(), &manifest)];
-        let status = super::workspace_deps_status_for_selected(
-            &dir,
-            config.leak(),
-            &projects,
-            &[dir.path()],
-        );
-        let expected = if expects_drift {
-            super::RunDepsStatus::Outdated {
-                issue: "The value of the registryRoutes setting has changed".into(),
-                install_args: Vec::new(),
-                dependency_filters: Vec::new(),
-            }
-        } else {
-            super::RunDepsStatus::UpToDate
-        };
-        assert_eq!(status, expected);
+
+        let status = super::single_project_deps_status(&dir, live, &projects);
+
+        assert_eq!(status, super::super::deps_status::RunDepsStatus::UpToDate);
+        let state = pnpm_workspace_state::load_workspace_state(dir.path()).unwrap().unwrap();
+        assert_eq!(state.settings.registry_routes, Some(routes_of(resolved)));
+        assert_eq!(super::recorded_state_text(dir.path()), recorded);
+        assert!(matches!(
+            check(dir.path(), live, pnpm_config::NodeLinker::Isolated, &projects),
+            Decision::Skipped { reason } if reason.contains("settings"),
+        ));
     }
 }
 
@@ -782,7 +812,7 @@ fn install_and_run_refuse_drifted_config_dependencies() {
     let status = super::single_project_deps_status(&dir, without_config_deps, &project_manifests);
     assert_eq!(
         status,
-        super::RunDepsStatus::Outdated {
+        super::super::deps_status::RunDepsStatus::Outdated {
             issue: "Configuration dependencies are not up to date".to_string(),
             install_args: Vec::new(),
             dependency_filters: Vec::new(),

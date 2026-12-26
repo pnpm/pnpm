@@ -1,4 +1,4 @@
-use super::PatchCommitError;
+use super::super::PatchCommitError;
 #[cfg(any(unix, target_family = "wasm"))]
 use std::io;
 use std::{

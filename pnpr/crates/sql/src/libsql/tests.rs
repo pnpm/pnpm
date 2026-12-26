@@ -104,3 +104,9 @@ fn step_and_script_transitions_track_autocommit_and_staged_writes() {
         StreamState::Committed,
     );
 }
+
+#[test]
+fn rusqlite_and_libsql_each_run_the_sqlite_they_were_built_with() {
+    assert_eq!(rusqlite::version_number(), rusqlite::ffi::SQLITE_VERSION_NUMBER);
+    assert_eq!(libsql::version_number(), libsql::ffi::SQLITE_VERSION_NUMBER);
+}

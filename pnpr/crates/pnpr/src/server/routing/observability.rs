@@ -32,10 +32,10 @@ use tracing::Instrument;
 
 use crate::server::{
     AppState,
-    AuthedCaller,
     ClientIp,
     PeerAddr,
     RequestId,
+    authentication::AuthedCaller,
     generate_request_id,
     is_valid_request_id,
     loggable_uri,

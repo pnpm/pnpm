@@ -1,12 +1,10 @@
 use super::super::{
-    AppInner,
-    Ecosystem,
-    Upstream,
     compute_upstream_cache_namespace,
     ecosystem::{
         is_fetchable_artifact_url,
         upstream_fetch_guard,
     },
+    state::AppInner,
 };
 use indexmap::IndexMap;
 use pnpm_network::{
@@ -18,7 +16,9 @@ use pnpr_config::{
     RoutingConfig,
     UpstreamConfig,
 };
+use pnpr_registry::Ecosystem;
 use pnpr_route::RouteContext;
+use pnpr_upstream::Upstream;
 use reqwest::header::HeaderMap;
 use std::{
     ops::Deref,
@@ -97,7 +97,7 @@ impl UpstreamClientKey {
         Self {
             url: upstream.url.clone(),
             headers: upstream.headers.clone(),
-            caching: upstream.caching,
+            caching: upstream.caching.clone(),
             timeout: upstream.requests.timeout,
             max_packument_size: upstream.requests.max_packument_size,
             max_fails: upstream.requests.max_fails,

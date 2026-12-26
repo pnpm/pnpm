@@ -3,12 +3,7 @@
 
 use super::{
     AuditGraph,
-    EnvLockfile,
-    HashMap,
-    HashSet,
     Include,
-    Lockfile,
-    PackageKey,
     build_audit_path_index,
     importer_roots,
     package_version,
@@ -16,8 +11,17 @@ use super::{
     walk_reachable,
 };
 use crate::cli_args::sanitize::sanitize_inline;
+use pnpm_lockfile::{
+    EnvLockfile,
+    Lockfile,
+    PackageKey,
+};
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::{
+    BTreeSet,
+    HashMap,
+    HashSet,
+};
 
 /// How many projects a package's line names before it counts the rest.
 const MAX_LISTED_PROJECTS: usize = 3;

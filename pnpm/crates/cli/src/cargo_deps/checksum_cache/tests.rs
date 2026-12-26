@@ -1,8 +1,8 @@
 use super::{
-    CARGO_CHECKSUM_FILE,
     ChecksumCache,
     checksum_cache_key,
 };
+use pnpm_deps_restorer::CARGO_CHECKSUM_FILE;
 use pnpm_store_dir::{
     SharedVerifiedFilesCache,
     StoreDir,

@@ -1,16 +1,21 @@
 use super::{
-    HashMap,
-    HashSet,
     SbomComponent,
     SbomComponentType,
     SbomResult,
-    base64_to_hex,
-    build_purl,
-    generate_uuid_v4,
     license::{
         LicenseKind,
         license_kind,
     },
+    metadata::{
+        base64_to_hex,
+        build_purl,
+        generate_uuid_v4,
+    },
+    tools::PlatformDownload,
+};
+use std::collections::{
+    HashMap,
+    HashSet,
 };
 
 pub(super) fn sanitize_spdx_id(value: &str) -> String {
@@ -56,7 +61,7 @@ pub(super) fn serialize_spdx(result: &SbomResult, compact: bool) -> String {
 }
 
 /// The root package followed by one package per component, and the SPDX id
-/// each purl was given.
+/// each component reference was given.
 fn spdx_packages<'a>(
     result: &'a SbomResult,
     licenses: &mut ExtractedLicenses,
@@ -78,7 +83,7 @@ fn spdx_packages<'a>(
             sanitize_spdx_id(&component.name),
             sanitize_spdx_id(&component.version),
         );
-        spdx_id_map.insert(&component.purl, spdx_id.clone());
+        spdx_id_map.insert(component.bom_ref.as_str(), spdx_id.clone());
         let license = licenses.license_value(index + 1, component.license.as_deref());
         spdx_packages.push(spdx_component_package(component, &license, &spdx_id));
     }
@@ -333,7 +338,20 @@ fn spdx_component_package(
     {
         pkg["checksums"] = serde_json::Value::Array(checksums);
     }
+    if !component.platform_downloads.is_empty() {
+        pkg["sourceInfo"] = serde_json::Value::String(source_info(&component.platform_downloads));
+    }
     pkg
+}
+
+/// The download of every platform. `downloadLocation` holds one address, so a
+/// package with several has them here.
+fn source_info(downloads: &[PlatformDownload]) -> String {
+    let lines: Vec<String> = downloads
+        .iter()
+        .map(|download| format!("{}: {}", download.platforms, download.url))
+        .collect();
+    lines.join("\n")
 }
 
 /// The SPDX package describing the project the SBOM is for.

@@ -124,6 +124,22 @@ async fn the_range_fallback_skips_a_trust_downgrade() {
     assert_eq!(version, "1.0.0");
 }
 
+/// An age whose cutoff precedes the earliest timestamp leaves no version
+/// mature, which keeps the running pnpm, as a lesser age that rejects every
+/// version does.
+#[tokio::test]
+async fn the_running_pnpm_is_kept_under_an_age_past_the_earliest_timestamp() {
+    let server = serve_pnpm(&[("1.0.0", OLD), ("1.1.0", OLD)]).await;
+    let (mut config, _cache) = config_with_cutoff(&server, None);
+    config.minimum_release_age = Some(u64::MAX);
+
+    let version = mature_pnpm_version_for_range(&config, "^1.0.0", "1.1.0")
+        .await
+        .expect("pick a version");
+
+    assert_eq!(version, "1.1.0");
+}
+
 /// Without a cutoff there is nothing to check, so the registry is not asked.
 #[tokio::test]
 async fn the_running_pnpm_is_recorded_without_a_cutoff() {

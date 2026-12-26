@@ -8,31 +8,15 @@ mod circuit_breaker;
 
 mod metadata_requests;
 
-use super::{
-    CacheValidators,
-    CircuitBreaker,
-    FetchOutcome,
-    PackumentFetch,
-    TarballRevision,
-    Upstream,
-    abbreviate_packument,
-    extract_upstream_revision_integrity,
-    extract_version_manifest,
-    http::UPSTREAM_ERROR_BODY_LIMIT,
-    rewrite_tarball_urls,
-    rewrite_upstream_tarball_urls,
-    tarball_basename,
-};
+use super::Upstream;
 use jiff::Timestamp;
 use pnpr_config::UpstreamConfig;
 use pnpr_error::RegistryError;
-use pnpr_package_name::CanonicalPackageName;
 use reqwest::header::{
     AUTHORIZATION,
     HeaderMap,
     HeaderValue,
 };
-use serde_json::json;
 use std::time::Duration;
 use tokio::{
     io::{
@@ -77,6 +61,7 @@ fn breaking_upstream(url: String, max_fails: u32) -> Upstream {
                 packument_ttl: None,
                 tarballs: true,
                 immutable_tarballs: false,
+                checksums: None,
             },
             requests: pnpr_config::UpstreamRequestPolicy {
                 timeout: UpstreamConfig::DEFAULT_TIMEOUT,

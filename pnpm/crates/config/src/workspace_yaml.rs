@@ -65,40 +65,17 @@ pub use settings::{
 };
 pub use structured_validation::{
     YamlConfigTarget,
+    list_form_of_plain_value,
     render_yaml_top_level_field,
     validate_nested_setting,
     validate_structured_setting,
 };
 
 use crate::{
-    AuditLevel,
-    CatalogMode,
     Config,
-    HoistingLimits,
-    InitType,
-    LinkWorkspacePackages,
-    NodeLinkerSetting,
-    NodePackageMapMode,
-    NodePackageMapType,
-    PackageImportMethod,
-    PmOnFail,
-    ResolutionMode,
-    RuntimeOnFail,
-    SaveWorkspaceProtocol,
-    TrustPolicy,
-    VerifyDepsBeforeRun,
-    VirtualStoreType,
-    api::{
-        EnvVar,
-        GetCurrentDir,
-        GetHomeDir,
-        LinkProbe,
-    },
     config_types::is_config_file_key,
     known_settings::{
-        SCHEMA_DIRECTIVE_KEY,
         annotate_unknown_setting,
-        deprecated_setting_advice,
         is_known_setting_key,
     },
     naming_cases::{
@@ -106,52 +83,15 @@ use crate::{
         to_camel_case,
         to_kebab_case,
     },
-    proxy_keys::{
-        ProxyKeys,
-        ProxyValue,
-    },
     refused_keys::{
         is_refused_by_a_project_manifest,
         where_refused_key_belongs,
     },
-    resolve_child_concurrency,
-};
-use derive_more::{
-    Display,
-    Error,
-};
-use indexmap::IndexMap;
-use miette::Diagnostic;
-use package_configs::PackageConfigsSetting;
-use pnpm_env_replace::{
-    SentinelPlaceholders,
-    SystemEnv,
-    env_replace_lossy,
-};
-use pnpm_network::redact_and_sanitize;
-use pnpm_package_is_installable::SupportedArchitectures;
-use pnpm_store_dir::{
-    StoreDir,
-    StoreIndexFormat,
-};
-use pnpm_workspace_state::ConfigDependency;
-use registries::RegistryEntry;
-use serde::{
-    Deserialize,
-    Deserializer,
-    de::IgnoredAny,
 };
 use std::{
     collections::{
         BTreeMap,
-        BTreeSet,
-        HashMap,
         HashSet,
-    },
-    fs,
-    io::{
-        self,
-        ErrorKind,
     },
     path::{
         Path,
@@ -537,24 +477,8 @@ mod permissions;
 mod workspace_scope;
 
 mod env;
-use env::{
-    expand_home_prefix,
-    strip_home_prefix,
-};
 
 mod environment_values;
-use environment_values::{
-    DocumentPlaceholders,
-    Placeholder,
-    UnresolvedPlaceholders,
-    document_placeholders,
-    has_env_placeholder,
-    no_proxy_scalar,
-    substitute_json_string,
-    substitute_optional_inner_string,
-    substitute_optional_string,
-    substitute_registry_entries,
-};
 
 mod apply;
 
@@ -577,7 +501,3 @@ mod readable;
 mod error;
 
 mod credentials;
-use credentials::{
-    redact_registry_url,
-    registry_url_has_userinfo,
-};

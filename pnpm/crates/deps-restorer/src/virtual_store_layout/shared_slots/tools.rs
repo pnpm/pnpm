@@ -10,7 +10,7 @@ use crate::{
     SideEffectsCacheKey,
     virtual_store_layout::{
         BuildGating,
-        GvsHasher,
+        graph_hash::GvsHasher,
     },
 };
 use pnpm_config::Config;

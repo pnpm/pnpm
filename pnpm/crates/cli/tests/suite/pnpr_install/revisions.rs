@@ -1,11 +1,6 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    Ecosystem,
     configure_pnpr_auth,
     declare_pnpr_registries,
-    fs,
     pnpm_at,
     point_npmrc_registry_at,
     revision_fixture_tarball,
@@ -15,6 +10,13 @@ use super::{
     start_pnpr_registry,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use pnpr::Ecosystem;
+use std::fs;
 
 #[test]
 fn revision_install_and_frozen_reinstall_work_through_pnpr() {

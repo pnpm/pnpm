@@ -1,21 +1,25 @@
 use super::{
-    HashMap,
-    HoistOpts,
-    HoisterResult,
-    Lockfile,
-    ProjectSnapshot,
-    ResolvedDependencyMap,
-    SnapshotDepRef,
-    SnapshotEntry,
-    assert_eq,
+    super::{
+        HoistOpts,
+        HoisterResult,
+        hoist,
+    },
     dep_key,
     empty_lockfile,
-    hoist,
     percent_encode_path,
     pkg_name,
     resolved_dep,
     ver_peer,
 };
+use pnpm_lockfile::{
+    Lockfile,
+    ProjectSnapshot,
+    ResolvedDependencyMap,
+    SnapshotDepRef,
+    SnapshotEntry,
+};
+use pretty_assertions::assert_eq;
+use std::collections::HashMap;
 
 #[test]
 fn keeps_encode_uri_component_unreserved_characters() {

@@ -1,11 +1,15 @@
-use super::{
+use pnpm_config::{
     Config,
-    Lockfile,
     NodeLinker,
-    Path,
 };
-use pnpm_lockfile::PackageKey;
-use std::collections::BTreeMap;
+use pnpm_lockfile::{
+    Lockfile,
+    PackageKey,
+};
+use std::{
+    collections::BTreeMap,
+    path::Path,
+};
 
 /// On-disk probe backing the frozen no-op short-circuit: the
 /// short-circuit skips the materialization walk entirely, so it must
@@ -230,7 +234,7 @@ fn hoisted_packages_present(
         return true;
     }
     let Ok(Some(modules)) =
-        pnpm_modules_yaml::read_modules_manifest::<super::Host>(&config.modules_dir)
+        pnpm_modules_yaml::read_modules_manifest::<pnpm_modules_yaml::Host>(&config.modules_dir)
     else {
         return false;
     };

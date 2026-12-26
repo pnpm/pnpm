@@ -3,7 +3,7 @@
 //! running. A pnpm pin with `onFail: "download"` switches the CLI to the
 //! wanted version; every other pin is validated in place and fails or warns.
 //! A pin that persists to the lockfile is also recorded there, whatever the
-//! command; see [`env_lockfile_sync_from_loaded`].
+//! command; see [`env_lockfile_sync_from_loaded`](lockfile::env_lockfile_sync_from_loaded).
 //!
 //! Mirrors the block at the top of pnpm's `pnpm/src/main.ts`.
 
@@ -30,45 +30,28 @@ pub(crate) use pin::{
 mod system_runtime_version;
 
 use super::{
-    cli_command::{
-        CliCommand,
-        CliNetworkArgs,
-    },
     package_manager::{
-        PACKAGE_MANAGER_SWITCH_ENV_VARS,
         PackageManagerToSync,
         PinRoots,
         WantedPackageManager,
-        package_manager_to_sync_for_version,
         read_root_manifest,
-        should_persist_package_manager_lockfile,
         version_satisfies,
         wanted_package_manager,
     },
     reporter::{
-        ReporterFlags,
         ReporterType,
         reporter_emit,
     },
     sanitize::sanitize_inline,
-    self_update::install_pnpm::{
-        assert_release_is_installable,
-        pnpm_package_to_install,
-    },
+    self_update::install_pnpm::assert_release_is_installable,
 };
 use crate::{
     cli_args::config_warnings::emit_config_warning,
-    config_deps,
     config_overrides::ConfigOverrides,
     engine_pm::{
         channel::PackageManager,
-        install::{
-            InstalledEngine,
-            install_engine_from_env,
-            install_engine_to_store,
-        },
+        install::install_engine_from_env,
     },
-    flag_relocation::ArgTable,
 };
 use derive_more::{
     Display,
@@ -82,13 +65,9 @@ use load_config::{
     try_load_record_config,
 };
 use lockfile::{
-    env_lockfile_sync_from_loaded,
     env_lockfile_sync_plan,
     locked_package_manager_to_fetch,
-    locked_package_manager_version,
-    locked_switch_source,
     read_env_lockfile,
-    switch_env_root,
 };
 use miette::{
     Context,
@@ -100,27 +79,13 @@ use pin::{
     should_read_pin_lockfile,
 };
 use pnpm_config::{
-    ColorMode,
     Config,
     ConfigLoadFailure,
-    Host,
     PNPM_VERSION,
-    PmOnFail,
 };
 use pnpm_default_reporter::MaxLogLevel;
-use pnpm_env_installer::is_package_manager_resolved;
-use pnpm_lockfile::{
-    EnvLockfile,
-    LockfileResolution,
-    PackageKey,
-    PackageMetadata,
-    VersionPart,
-};
+use pnpm_lockfile::EnvLockfile;
 use pnpm_network::redact_and_sanitize;
-use pnpm_package_manifest::{
-    apply_runtime_on_fail_override,
-    is_runtime_alias,
-};
 use pnpm_reporter::{
     GlobalLog,
     LogEvent,
@@ -133,11 +98,7 @@ use runtime::{
 };
 use serde_json::Value;
 use std::{
-    collections::HashSet,
-    ffi::{
-        OsStr,
-        OsString,
-    },
+    ffi::OsString,
     path::{
         Path,
         PathBuf,

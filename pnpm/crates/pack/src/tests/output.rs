@@ -1,13 +1,237 @@
 use super::{
-    Host,
-    PackError,
+    super::{
+        Host,
+        PackError,
+    },
     api,
     fixture,
-    json,
+    tarball_entry_names,
+    touch,
 };
-use crate::pack_output_path;
+use crate::{
+    output::OutputName,
+    pack_output_path,
+};
 use pnpm_reporter::SilentReporter;
+use serde_json::json;
 use tempfile::tempdir;
+
+#[test]
+fn repacking_excludes_only_the_output_archive() {
+    for out in [None, Some("artifacts/%s-%v.tgz")] {
+        let (dir, mut opts) = fixture(&json!({ "name": "pkg", "version": "1.2.3" }));
+        opts.output.out = out.map(str::to_owned);
+        touch(dir.path(), "fixtures/pkg-1.2.3.tgz", "fixture");
+        let first = api::<SilentReporter, Host>(&opts).unwrap();
+        let archive = dir.path().join(&first.tarball_path);
+        let entries = tarball_entry_names(&archive);
+        dbg!(&entries);
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry == "package/fixtures/pkg-1.2.3.tgz"),
+        );
+
+        for dry_run in [true, false] {
+            opts.output.dry_run = dry_run;
+            let repeated = api::<SilentReporter, Host>(&opts).unwrap();
+            assert_eq!(repeated.contents, first.contents);
+            assert_eq!(repeated.unpacked_size, first.unpacked_size);
+        }
+        assert_eq!(tarball_entry_names(&archive), entries);
+    }
+}
+
+#[test]
+fn pack_output_uses_the_filesystem_case_rules() {
+    let (dir, mut opts) = fixture(&json!({
+        "name": "pkg", "version": "1.2.3", "files": ["archive.tgz"]
+    }));
+    touch(dir.path(), "archive.tgz", "existing archive");
+    let same_entry = dir.path().join("ARCHIVE.tgz").exists();
+    opts.output.out = Some("ARCHIVE.tgz".to_owned());
+    for dry_run in [true, false] {
+        opts.output.dry_run = dry_run;
+        let packed = api::<SilentReporter, Host>(&opts).unwrap();
+        dbg!(dry_run, same_entry, &packed.contents);
+        assert_eq!(
+            packed.contents
+                .iter()
+                .any(|name| name == "archive.tgz"),
+            !same_entry,
+        );
+    }
+}
+
+#[test]
+fn output_name_matches_across_case_and_normalization() {
+    let matches = |left: &str, right: &str| OutputName::new(left.as_ref()).matches(right.as_ref());
+    assert!(matches("café.tgz", "cafe\u{301}.tgz"));
+    assert!(matches("CAFÉ.tgz", "cafe\u{301}.tgz"));
+    assert!(!matches("café.tgz", "cafe.tgz"));
+    assert!(matches("ΣΑΣ.tgz", "σασ.tgz"));
+}
+
+#[test]
+fn repacking_excludes_hard_links_to_the_output_under_another_case() {
+    let (dir, mut opts) = fixture(&json!({
+        "name": "pkg", "version": "1.2.3", "files": ["archive.tgz", "ARCHIVE.tgz"]
+    }));
+    touch(dir.path(), "archive.tgz", "existing archive");
+    match std::fs::hard_link(dir.path().join("archive.tgz"), dir.path().join("ARCHIVE.tgz")) {
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        linked => linked.unwrap(),
+    }
+    opts.output.out = Some("archive.tgz".to_owned());
+    for dry_run in [true, false] {
+        opts.output.dry_run = dry_run;
+        let packed = api::<SilentReporter, Host>(&opts).unwrap();
+        dbg!(dry_run, &packed.contents);
+        assert!(
+            !packed.contents
+                .iter()
+                .any(|name| name.eq_ignore_ascii_case("archive.tgz")),
+        );
+    }
+}
+
+#[test]
+fn pack_output_uses_the_filesystem_normalization_rules() {
+    let composed = "café.tgz";
+    let decomposed = "cafe\u{301}.tgz";
+    for out in [decomposed, "CAFÉ.tgz"] {
+        let (dir, mut opts) = fixture(&json!({
+            "name": "pkg", "version": "1.2.3", "files": [composed, decomposed]
+        }));
+        touch(dir.path(), composed, "existing archive");
+        touch(dir.path(), decomposed, "sibling archive");
+        let (entries, kept) = output_siblings(dir.path(), &[composed, decomposed], out);
+        opts.output.out = Some(out.to_owned());
+        for dry_run in [true, false] {
+            opts.output.dry_run = dry_run;
+            let packed = api::<SilentReporter, Host>(&opts).unwrap();
+            dbg!(out, dry_run, &kept, &packed.contents);
+            let packed_entries: Vec<_> = entries
+                .iter()
+                .filter(|name| packed.contents.contains(&(**name).to_owned()))
+                .collect();
+            assert_eq!(packed_entries, kept.iter().collect::<Vec<_>>());
+        }
+    }
+}
+
+/// The names that are their own directory entry, and those a pack to `out`
+/// keeps: every entry except the one that is the output file.
+fn output_siblings<'name>(
+    dir: &std::path::Path,
+    names: &[&'name str],
+    out: &str,
+) -> (Vec<&'name str>, Vec<&'name str>) {
+    let dir_entries: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(Result::unwrap)
+        .map(|entry| entry.file_name())
+        .collect();
+    let entries: Vec<_> = names
+        .iter()
+        .copied()
+        .filter(|name| {
+            dir_entries
+                .iter()
+                .any(|entry| entry == *name)
+        })
+        .collect();
+    let kept = entries
+        .iter()
+        .copied()
+        .filter(|name| !same_file::is_same_file(dir.join(name), dir.join(out)).unwrap_or(false))
+        .collect();
+    (entries, kept)
+}
+
+#[cfg(unix)]
+#[test]
+fn output_aliases_are_found_without_reading_the_archive() {
+    use crate::output::output_aliases;
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempdir().unwrap();
+    let dest = dir.path().join("archive.tgz");
+    let sibling = dir.path().join("sibling.tgz");
+    let alias = dir.path().join("alias.tgz");
+    let second_alias = dir.path().join("second-alias.tgz");
+    std::fs::write(&dest, "existing archive").unwrap();
+    std::fs::write(&sibling, "sibling archive").unwrap();
+    std::fs::hard_link(&dest, &alias).unwrap();
+    std::fs::hard_link(&dest, &second_alias).unwrap();
+    std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let found = output_aliases(vec![alias.clone(), sibling, second_alias.clone()], &dest);
+    std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(found.unwrap(), vec![alias, second_alias]);
+}
+
+#[cfg(unix)]
+#[test]
+fn pack_writes_to_an_output_directory_without_read_permission() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let outer = tempdir().unwrap();
+    let out_dir = outer.path().join("out");
+    std::fs::create_dir(&out_dir).unwrap();
+    std::fs::set_permissions(&out_dir, std::fs::Permissions::from_mode(0o300)).unwrap();
+    let (_dir, mut opts) = fixture(&json!({ "name": "pkg", "version": "1.2.3" }));
+    opts.output.out = Some(
+        out_dir
+            .join("archive.tgz")
+            .to_string_lossy()
+            .into_owned(),
+    );
+
+    let first = api::<SilentReporter, Host>(&opts);
+    let repeated = first
+        .as_ref()
+        .ok()
+        .map(|_| {
+            let mut results = Vec::new();
+            for dry_run in [true, false] {
+                opts.output.dry_run = dry_run;
+                results.push(api::<SilentReporter, Host>(&opts));
+            }
+            results
+        });
+    let _ = std::fs::set_permissions(&out_dir, std::fs::Permissions::from_mode(0o755));
+    let first = first.unwrap();
+    assert_eq!(
+        first.tarball_path,
+        out_dir
+            .join("archive.tgz")
+            .display()
+            .to_string(),
+    );
+    for result in repeated.unwrap() {
+        let result = result.unwrap();
+        assert_eq!(result.contents, first.contents);
+        assert_eq!(result.unpacked_size, first.unpacked_size);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn pack_replaces_the_output_symlink_and_keeps_its_target() {
+    let (dir, mut opts) = fixture(&json!({ "name": "pkg", "version": "1.2.3" }));
+    touch(dir.path(), "fixture.tgz", "fixture");
+    let archive = dir.path().join("archive.tgz");
+    std::os::unix::fs::symlink("fixture.tgz", &archive).unwrap();
+    opts.output.out = Some("archive.tgz".to_owned());
+    let packed = api::<SilentReporter, Host>(&opts).unwrap();
+    dbg!(&packed.contents);
+    assert!(
+        packed.contents
+            .iter()
+            .any(|name| name == "fixture.tgz"),
+    );
+    assert!(!archive.is_symlink());
+    assert_eq!(std::fs::read(dir.path().join("fixture.tgz")).unwrap(), b"fixture");
+}
 
 #[test]
 fn base_dir_containing_placeholders_is_not_substituted_by_out_template() {

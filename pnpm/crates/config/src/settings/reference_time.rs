@@ -6,6 +6,7 @@ use crate::{
 };
 use jiff::Timestamp;
 use pnpm_resolving_resolver_base::lag_minutes;
+use pnpm_time::ReleaseCutoff;
 
 impl Config {
     /// The time `minimumReleaseAge` and `trustPolicyIgnoreAfter` count back
@@ -14,6 +15,13 @@ impl Config {
     #[must_use]
     pub fn resolved_reference_time(&self) -> Timestamp {
         self.reference_time.unwrap_or_else(Timestamp::now)
+    }
+
+    /// The cutoff [`Self::resolved_minimum_release_age`] puts on publication
+    /// times at `now`. `None` when `minimumReleaseAge` is off.
+    #[must_use]
+    pub fn minimum_release_age_cutoff(&self, now: Timestamp) -> Option<ReleaseCutoff> {
+        self.resolved_minimum_release_age().map(|minutes| pnpm_time::release_cutoff(now, minutes))
     }
 
     /// Whether [`Self::reference_time`] changes anything: it is set,

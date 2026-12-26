@@ -1,16 +1,22 @@
 use super::{
-    AuthHeaders,
-    FULL_META_DIR,
-    FetchFullMetadataCachedOptions,
+    super::{
+        FetchFullMetadataCachedOptions,
+        fetch_full_metadata_cached,
+    },
     PACKAGE_BODY,
-    TempDir,
-    ThrottledClient,
     corrupt_gzip_body_mock,
     fast_retry_opts,
-    fetch_full_metadata_cached,
+};
+use crate::mirror::{
+    FULL_META_DIR,
     get_pkg_mirror_path,
     load_meta_headers,
 };
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn body_read_failure_retries_and_writes_mirror() {

@@ -1,11 +1,11 @@
 use super::{
-    assert_eq,
-    fs,
     pacquet,
-    read_lockfile,
     setup,
 };
+use crate::_utils::read_lockfile;
 use assert_cmd::assert::OutputAssertExt;
+use pretty_assertions::assert_eq;
+use std::fs;
 
 /// `vue-loader` has an entry in pnpm's built-in compatibility database that
 /// adds peer dependencies. The entry extends the published package, not a

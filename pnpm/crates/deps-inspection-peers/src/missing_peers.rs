@@ -1,8 +1,10 @@
 use super::{
+    MissingPeerIssue,
+    ranges::intersect_multiple_ranges,
+};
+use std::collections::{
     BTreeMap,
     HashSet,
-    MissingPeerIssue,
-    intersect_multiple_ranges,
 };
 
 pub(super) fn merge_missing_peers(

@@ -133,6 +133,7 @@ async fn resolve_types_selector_skips_workspace_offline_and_local_catalog_target
                     "name": "local-pkg",
                     "version": "1.0.0",
                 }),
+                duplicates: Vec::new(),
             },
         )]),
     );

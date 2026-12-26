@@ -24,7 +24,6 @@ use crate::{
                 build_engine_base_config,
                 link_exe_platform_binary,
                 package_dir,
-                pnpm_executable_path,
                 run_install,
                 shared_engine_slot_config,
             },
@@ -497,7 +496,10 @@ fn resolve_slot(install_dir: &Path, package_name: &str) -> miette::Result<PathBu
             "the installed {package_name} at {real_display} did not materialize in the global virtual store"
         ));
     }
+    // The slot becomes a bin directory on PATH, where a `\\?\` path breaks
+    // the `..` in the `.cmd` shims.
     slot_from_package_dir(&real, package_name)
+        .map(|slot| dunce::simplified(&slot).to_path_buf())
         .ok_or_else(|| {
             miette::miette!("could not locate the {package_name} global-virtual-store slot")
         })

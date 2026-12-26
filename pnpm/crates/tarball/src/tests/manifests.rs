@@ -1,25 +1,18 @@
 use super::{
-    Arc,
-    ArchiveStoreProjection,
-    AuthHeaders,
-    CafsFileInfo,
-    ErrorKind,
-    FetchTarballForResolution,
-    HashMap,
-    IngestTarballToStore,
-    MAX_UNTRUSTED_PREALLOC_BYTES,
-    MemCache,
-    PackageFilesIndex,
-    STREAM_ENTRY_BUFFER_MAX,
-    SharedVerifiedFilesCache,
-    SilentReporter,
-    StoreIndex,
-    StoreIndexWriter,
-    TarballError,
-    ThrottledClient,
-    apply_append_manifest,
-    apply_placeholder_manifest,
-    assert_eq,
+    super::{
+        ArchiveStoreProjection,
+        FetchTarballForResolution,
+        MAX_UNTRUSTED_PREALLOC_BYTES,
+        MemCache,
+        download::IngestTarballToStore,
+        error::TarballError,
+        extract::{
+            STREAM_ENTRY_BUFFER_MAX,
+            apply_append_manifest,
+            apply_placeholder_manifest,
+        },
+        local_tarball::read_local_tarball_metadata,
+    },
     checkable,
     extract_tarball_entries,
     fast_fail_client,
@@ -28,14 +21,31 @@ use super::{
     gzip_bytes,
     gzipped_archive,
     gzipped_tar,
-    read_local_tarball_metadata,
     stream_extract_gzipped_tarball,
     tar_with_entries,
     tar_with_raw_entry_name,
-    tempdir,
     tempdir_with_leaked_path,
     test_retry_opts,
 };
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use pnpm_reporter::SilentReporter;
+use pnpm_store_dir::{
+    CafsFileInfo,
+    PackageFilesIndex,
+    SharedVerifiedFilesCache,
+    StoreIndex,
+    StoreIndexWriter,
+};
+use pretty_assertions::assert_eq;
+use std::{
+    collections::HashMap,
+    io::ErrorKind,
+    sync::Arc,
+};
+use tempfile::tempdir;
 
 #[test]
 fn extract_tarball_records_requires_build_from_manifest() {
@@ -159,7 +169,7 @@ fn streaming_extract_rejects_manifest_beyond_prealloc_cap() {
     )
     .expect_err("oversized manifest must be rejected, not buffered");
 
-    assert!(!super::is_transient_error(&err));
+    assert!(!super::super::archive_retry::is_transient_error(&err));
     match err {
         TarballError::ReadTarballEntries(io_err) => {
             assert_eq!(io_err.kind(), ErrorKind::InvalidData);
@@ -251,6 +261,59 @@ async fn read_local_tarball_metadata_tolerates_an_archive_with_no_manifest() {
         .await
         .expect("an archive without a manifest still reads");
     assert!(metadata.manifest.is_none(), "got {:?}", metadata.manifest);
+}
+
+#[tokio::test]
+async fn read_local_tarball_metadata_reads_an_uncompressed_tar() {
+    let local_dir = tempdir().unwrap();
+    let tarball_path = local_dir.path().join("pkg.tar");
+    std::fs::write(
+        &tarball_path,
+        tar_with_entries(&[("package/package.json", br#"{"name":"plain","version":"1.0.0"}"#)]),
+    )
+    .unwrap();
+
+    let metadata = read_local_tarball_metadata(&tarball_path, crate::IntegrityKind::Resource)
+        .await
+        .expect("a plain tar must resolve");
+    let manifest = metadata.manifest.expect("bundled manifest");
+    assert_eq!(manifest.get("name").and_then(serde_json::Value::as_str), Some("plain"));
+    assert!(metadata.has_manifest_entry);
+}
+
+#[tokio::test]
+async fn read_local_tarball_metadata_rejects_an_oversized_manifest_in_an_uncompressed_tar() {
+    let local_dir = tempdir().unwrap();
+    let tarball_path = local_dir.path().join("pkg.tar");
+    let mut header = tar::Header::new_gnu();
+    header.set_path("package/package.json").expect("set tar entry path");
+    header.set_size(MAX_UNTRUSTED_PREALLOC_BYTES as u64 + 1);
+    header.set_mode(0o644);
+    header.set_entry_type(tar::EntryType::Regular);
+    header.set_cksum();
+    std::fs::write(&tarball_path, header.as_bytes()).unwrap();
+
+    let err = read_local_tarball_metadata(&tarball_path, crate::IntegrityKind::Resource)
+        .await
+        .expect_err("an oversized manifest must be rejected, not parsed");
+    match err {
+        TarballError::ReadTarballEntries(io_err) => {
+            assert_eq!(io_err.kind(), ErrorKind::InvalidData);
+        }
+        other => panic!("expected ReadTarballEntries(InvalidData), got: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn read_local_tarball_metadata_rejects_an_unrecognized_archive() {
+    let local_dir = tempdir().unwrap();
+    let tarball_path = local_dir.path().join("pkg.tgz");
+    std::fs::write(&tarball_path, b"not an archive").unwrap();
+
+    let err = read_local_tarball_metadata(&tarball_path, crate::IntegrityKind::Resource)
+        .await
+        .expect_err("bytes that are neither gzip nor tar must fail the read");
+    assert!(matches!(err, TarballError::UnrecognizedArchive), "got {err:?}");
 }
 
 #[tokio::test]

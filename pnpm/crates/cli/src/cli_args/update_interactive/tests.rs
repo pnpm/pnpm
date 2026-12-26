@@ -3,11 +3,9 @@ mod named_registry;
 mod selectors;
 
 use super::{
-    ChoiceNotes,
     InteractiveUpdateProject,
     PromptRow,
     PromptStyle,
-    TargetVersion,
     UpdateDetails,
     UpdatePrompt,
     dependencies_prompt_message,
@@ -15,12 +13,14 @@ use super::{
         ChoiceFilter,
         collect_filtered_choices,
     },
+    notes::ChoiceNotes,
 };
 use crate::{
     checkbox_prompt::KeyOutcome,
     cli_args::{
         outdated::{
             OutdatedPackage,
+            TargetVersion,
             TrustChange,
         },
         update::UpdateArgs,
@@ -1020,8 +1020,9 @@ impl UpdateFixture {
         let mut parsed =
             Harness::try_parse_from(args.iter().copied()).expect("parse update arguments").args;
         parsed.prompt = UpdatePrompt::Scripted;
-        let state = crate::State::init(self.project.join("package.json"), self.config, false)
-            .expect("initialize the state");
+        let state =
+            crate::state::State::init(self.project.join("package.json"), self.config, false)
+                .expect("initialize the state");
         parsed.run::<Reporter>(state).await.expect("run pacquet update");
     }
 

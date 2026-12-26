@@ -1,33 +1,43 @@
 use super::{
-    Config,
-    Context,
+    super::self_update::install_pnpm::assert_release_is_installable,
     EnvLockfileSync,
-    InstalledEngine,
-    OsString,
-    PNPM_VERSION,
-    PackageManager,
-    Path,
     PreCommandPlan,
     SwitchPlan,
     SwitchSource,
     SwitchTarget,
-    assert_release_is_installable,
-    config_deps,
     emit_warning_on_stderr,
     error_causes,
     global_warn,
-    install_engine_from_env,
-    install_engine_to_store,
 };
 use crate::{
     cli_args::reporter::{
         CliReporter,
         EventFilter,
     },
+    config_deps,
+    engine_pm::{
+        channel::PackageManager,
+        install::{
+            InstalledEngine,
+            install_engine_from_env,
+            install_engine_to_store,
+        },
+    },
     process::Command,
     shim_dispatch::hand_over_to_pnpm,
 };
-use miette::IntoDiagnostic as _;
+use miette::{
+    Context,
+    IntoDiagnostic as _,
+};
+use pnpm_config::{
+    Config,
+    PNPM_VERSION,
+};
+use std::{
+    ffi::OsString,
+    path::Path,
+};
 
 /// Carry out what the pre-command checks planned. A switch hands this
 /// process over to the pinned pnpm and does not return. Otherwise returns the

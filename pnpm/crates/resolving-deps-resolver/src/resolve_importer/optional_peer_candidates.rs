@@ -1,37 +1,47 @@
 //! Picks the version a missing optional peer of the importer is hoisted at.
 
 use super::{
-    BTreeMap,
-    CandidatePeer,
-    CandidatePeers,
-    HashMap,
-    HashSet,
     ImporterHoistState,
-    MissingPeer,
-    MissingPeerInfo,
-    ParentPkgAliases,
-    PreferredVersions,
     ResolveImporterError,
-    Resolver,
-    accepts_optional_peer_candidate,
-    get_hoistable_optional_peers_with_preferred_versions,
-    hoist_peers,
     hoist_rounds::hoisted_dependency,
     missing_peers::{
         MissingPeerKind,
         classify_missing_peer,
     },
-    resolve_direct_dependency_detached,
 };
-use crate::ParentChain;
+use crate::{
+    ParentChain,
+    dependencies_graph::MissingPeer,
+    parent_pkg_aliases::ParentPkgAliases,
+    peer_provider::{
+        MissingPeerInfo,
+        get_hoistable_optional_peers_with_preferred_versions,
+        hoist_peers,
+    },
+    resolve_dependency_tree::resolve_direct_dependency_detached,
+    resolve_peers::{
+        CandidatePeer,
+        CandidatePeers,
+        accepts_optional_peer_candidate,
+    },
+};
 use futures_util::future;
 use node_semver::Version;
 use pipe_trait::Pipe;
 use pnpm_resolving_resolver_base::{
     EXISTING_VERSION_SELECTOR_WEIGHT,
+    PreferredVersions,
+    Resolver,
     SharedDependencyManifest,
 };
-use std::cell::RefCell;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::{
+    cell::RefCell,
+    collections::BTreeMap,
+};
 
 /// Resolve current-graph providers before consulting manifest preferences.
 #[derive(Clone, Copy)]

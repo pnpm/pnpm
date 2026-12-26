@@ -32,11 +32,6 @@ pub use peer_issues::get_peer_dependency_issues;
 pub use rebuild::rebuild;
 
 use std::{
-    collections::{
-        BTreeSet,
-        HashMap,
-    },
-    net::IpAddr,
     path::{
         Path,
         PathBuf,
@@ -47,16 +42,11 @@ use std::{
     },
 };
 
-use indexmap::IndexMap;
 use napi_derive::napi;
 use pnpm_hooks::PnpmfileHooks;
 use pnpm_lockfile::{
     LazyLockfile,
     MaybeLazyLockfile,
-};
-use pnpm_network::{
-    NoProxySetting,
-    ThrottledClient,
 };
 use pnpm_package_manager::{
     DepsRequiringBuildSink,
@@ -74,19 +64,10 @@ use pnpm_tarball::MemCache;
 use tokio::sync::Mutex;
 
 use crate::{
-    config::{
-        ConfigOverlay,
-        NoProxyOverlay,
-        ProxyOverlay,
-        TlsOverlay,
-        resolve_config,
-    },
+    config::resolve_config,
     error::{
-        invalid_manifest_error,
-        invalid_option_error,
         missing_root_project_error,
         to_napi_error,
-        unsupported_option_error,
     },
     hooks::{
         BatchHookSink,
@@ -98,7 +79,6 @@ use crate::{
     native_reporter::{
         NativeRenderer,
         OutputSink,
-        ReporterOptions,
     },
     reporter_bridge::{
         EngineCallGuard,

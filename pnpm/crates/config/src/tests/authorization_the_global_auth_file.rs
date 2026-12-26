@@ -1,21 +1,27 @@
 use super::{
+    STORED_LOGIN,
+    load_with_auth_file,
+    load_with_auth_file_and_npmrc,
+};
+use crate::{
     Config,
     EnvVar,
     EnvVarOs,
     GetCurrentDir,
     GetHomeDir,
     LinkProbe,
-    OsString,
-    Path,
-    PathBuf,
-    STORED_LOGIN,
-    assert_eq,
+};
+use pretty_assertions::assert_eq;
+use std::{
+    ffi::OsString,
     fs,
     io,
-    load_with_auth_file,
-    load_with_auth_file_and_npmrc,
-    tempdir,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
+use tempfile::tempdir;
 
 #[test]
 fn npm_alias_normalizes_workspace_routes_and_json_credentials() {

@@ -24,10 +24,16 @@ use serde_json::{
 };
 
 use super::{
-    AppState,
+    super::{
+        AppState,
+        ecosystem::{
+            addressed_registry,
+            upstream_sources,
+        },
+        not_found,
+        request_access::authorized_upstream,
+    },
     PackageDestination,
-    addressed_registry,
-    authorized_upstream,
     bad_request_json,
     encoding::decode_request_body,
     json_response,
@@ -46,8 +52,6 @@ use super::{
         build_osv_legacy_report,
     },
     legacy_sanitize::build_upstream_legacy_payload,
-    not_found,
-    upstream_sources,
 };
 
 struct PreparedLegacyUpstream {

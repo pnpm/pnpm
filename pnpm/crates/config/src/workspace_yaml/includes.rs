@@ -18,6 +18,7 @@ use pnpm_workspace::{
     SettingSlot,
     WorkspaceIncludes,
     WorkspaceManifestDocument,
+    map_settings::MapSetting,
 };
 use std::path::Path;
 
@@ -114,6 +115,34 @@ impl WorkspaceSettings {
         text: &str,
         path: &Path,
     ) -> Result<Self, LoadWorkspaceYamlError> {
+        let mut settings = Self::parse_config_dependency_entry::<Sys>(text, path)?;
+        settings.finish_config_dependency_entry();
+        Ok(settings)
+    }
+
+    /// The settings of one config dependency's entry, read as
+    /// [`Self::read_config_dependency_entry`] does. Its nested
+    /// `patchedDependencies.unused` applies only to its own patches, as it
+    /// does when the workspace manifest merges the entry.
+    pub fn read_config_dependency_package_entry<Sys: EnvVar>(
+        text: &str,
+        path: &Path,
+    ) -> Result<Self, LoadWorkspaceYamlError> {
+        let mut settings = Self::parse_config_dependency_entry::<Sys>(text, path)?;
+        settings.patched_dependencies = settings.patched_dependencies
+            .take()
+            .map(|setting| match setting {
+                MapSetting::Section(section) => MapSetting::Flat(section.into_scoped_rules()),
+                flat @ MapSetting::Flat(_) => flat,
+            });
+        settings.finish_config_dependency_entry();
+        Ok(settings)
+    }
+
+    fn parse_config_dependency_entry<Sys: EnvVar>(
+        text: &str,
+        path: &Path,
+    ) -> Result<Self, LoadWorkspaceYamlError> {
         let mut settings = parse_settings_file::<Sys, Self>(text, path)?;
         settings.validate_registries()?;
         settings.reject_repo_controlled_trust_material(path)?;
@@ -128,10 +157,21 @@ impl WorkspaceSettings {
                 }
                 error => error,
             })?;
-        settings.lift_catalog_options();
-        // A config dependency is the project's choice, like the
-        // `pnpm-workspace.yaml` that the loader drops a list from.
-        settings.drop_skills_dirs_list();
         Ok(settings)
+    }
+
+    fn finish_config_dependency_entry(&mut self) {
+        self.lift_catalog_options();
+        self.restrict_config_dependency_skills();
+    }
+
+    /// A config dependency can opt out but cannot choose where to link skills.
+    pub(crate) fn restrict_config_dependency_skills(&mut self) {
+        if let Some(skills) = &mut self.skills {
+            skills.dirs = skills.dirs.take().filter(Vec::is_empty);
+            if *skills == super::SkillsSettings::default() {
+                self.skills = None;
+            }
+        }
     }
 }

@@ -1,9 +1,11 @@
-use super::{
-    Diagnostic,
+use derive_more::{
     Display,
     Error,
-    PathBuf,
+};
+use miette::Diagnostic;
+use std::{
     io,
+    path::PathBuf,
 };
 
 /// Error when reading `pnpm-workspace.yaml`.

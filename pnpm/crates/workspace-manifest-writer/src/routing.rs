@@ -2,11 +2,11 @@
 //! root manifest's include index declares.
 
 use super::{
-    Manifest,
     UpdateWorkspaceManifestError,
     UpdateWorkspaceManifestOptions,
     WORKSPACE_MANIFEST_FILENAME,
     edit_manifest_file,
+    model::Manifest,
     read_if_present,
     read_manifest_at,
     write_atomic,
@@ -65,6 +65,16 @@ impl ManifestTarget {
     /// file's [`Self::base_dir`].
     pub(crate) fn path_from(&self, workspace_dir: &Path, value: &str) -> String {
         rebase_path(value, workspace_dir, &self.base_dir).unwrap_or_else(|| value.to_string())
+    }
+
+    /// The file that `value`, a path written in this file, names once the
+    /// workspace loads it. The path is not normalized further, so the file
+    /// system resolves it the way it resolves the loaded setting.
+    pub(crate) fn resolve(&self, workspace_dir: &Path, value: &str) -> PathBuf {
+        // The loader rebases a path only when its file is in another directory.
+        let rebased = self.included && self.base_dir != pnpm_fs::lexical_normalize(workspace_dir);
+        let loaded = rebased.then(|| rebase_path(value, &self.base_dir, workspace_dir)).flatten();
+        workspace_dir.join(loaded.as_deref().unwrap_or(value))
     }
 
     /// The value of the setting `key`, with the relative paths it holds

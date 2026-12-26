@@ -22,29 +22,15 @@ pub(crate) use execution::{
 mod arguments;
 
 use crate::{
-    State,
     cargo_manifest::CargoDependencyKind,
     cli_args::{
         install::{
             included_dependency_groups,
             resolve_bool_override,
         },
-        lockfile_dir::LockfileDirArg,
-        pipelines::InstallFamilySelection,
         recursive,
         supported_architectures::SupportedArchitecturesArgs,
         workspace_option::workspace_link_root,
-    },
-    config_deps,
-    engine_pm::{
-        error::EngineError,
-        pin::{
-            declared_package_manager,
-            describe_pin,
-            record_package_manager_pin,
-            resolve_project_pin,
-        },
-        selector::tool_install_selector,
     },
 };
 use clap::Args;
@@ -54,34 +40,21 @@ use derive_more::{
 };
 
 use miette::{
-    Context,
     Diagnostic,
     IntoDiagnostic,
 };
 use pnpm_config::Config;
-use pnpm_package_manager::{
-    Add,
-    build_workspace_packages_map,
-};
+use pnpm_package_manager::build_workspace_packages_map;
 use pnpm_package_manifest::{
     DependencyGroup,
     PROJECT_MANIFEST_BASENAMES,
 };
 use pnpm_registry::RangeSpecStyle;
-use pnpm_reporter::{
-    LogEvent,
-    LogLevel,
-    PnpmLog,
-    Reporter,
-};
 use pnpm_resolving_parse_wanted_dependency::parse_wanted_dependency;
 use pnpm_resolving_resolver_base::WorkspacePackages;
 use std::{
     collections::BTreeMap,
-    path::{
-        Path,
-        PathBuf,
-    },
+    path::Path,
 };
 
 #[derive(Debug, Clone, Args)]
@@ -360,7 +333,7 @@ impl AddArgs {
     /// The `--config` selectors parsed into the `name → specifier` pairs to
     /// record, or `None` when `--config` was not passed.
     ///
-    /// Callers must run this *before* [`State::init`]: that scaffolds a
+    /// Callers must run this *before* [`State::init`](crate::state::State::init): that scaffolds a
     /// `package.json` on disk, so rejecting an invalid selector afterwards
     /// would leave a half-created project behind. A version-less selector
     /// resolves the `latest` tag, matching the default `add` behavior.

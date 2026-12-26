@@ -1,34 +1,44 @@
 use super::{
-    Arc,
-    ArchiveStoreProjection,
-    AuthHeaders,
-    CafsFileInfo,
-    HashMap,
-    IngestTarballToStore,
-    PackageFilesIndex,
-    PathBuf,
-    PrefetchIntegrityCheck,
-    PrefetchedCasPaths,
-    SharedReportedProgressKeys,
-    SharedVerifiedFilesCache,
-    SilentReporter,
-    StoreIndex,
-    StoreIndexWriter,
-    TarballError,
+    super::{
+        ArchiveStoreProjection,
+        SharedReportedProgressKeys,
+        download::{
+            IngestTarballToStore,
+            store_index_cache_key,
+        },
+        error::TarballError,
+        prefetch::{
+            PrefetchIntegrityCheck,
+            PrefetchedCasPaths,
+            prefetch_cas_paths,
+        },
+    },
     UNREACHABLE_URL,
-    assert_eq,
     checkable,
     fast_fail_client,
     gzipped_tar,
     integrity,
-    prefetch_cas_paths,
-    store_index_cache_key,
-    store_index_key,
     store_paths,
-    tempdir,
     tempdir_with_leaked_path,
     test_retry_opts,
 };
+use pnpm_network::AuthHeaders;
+use pnpm_reporter::SilentReporter;
+use pnpm_store_dir::{
+    CafsFileInfo,
+    PackageFilesIndex,
+    SharedVerifiedFilesCache,
+    StoreIndex,
+    StoreIndexWriter,
+    store_index_key,
+};
+use pretty_assertions::assert_eq;
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::Arc,
+};
+use tempfile::tempdir;
 
 /// When the `SQLite` index already has an entry for this
 /// `(integrity, pkg_id)` pair and every referenced CAFS file is on

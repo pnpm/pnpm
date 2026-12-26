@@ -1,19 +1,23 @@
-use super::{
-    FsReadDir,
-    HashSet,
-    LinkBinsError,
-    Path,
-};
-use crate::link_bins::{
-    native_executable::{
-        has_record,
-        recorded_bin,
-        remove_native_executable,
-        remove_records,
+use super::super::LinkBinsError;
+use crate::{
+    capabilities::FsReadDir,
+    link_bins::{
+        native_executable::{
+            has_record,
+            recorded_bin,
+            remove_native_executable,
+            remove_records,
+        },
+        shim_writer::remove_if_exists,
     },
-    shim_writer::remove_if_exists,
 };
-use std::path::PathBuf;
+use std::{
+    collections::HashSet,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 pub(super) fn remove_unclaimed(
     name: &str,

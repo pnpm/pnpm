@@ -1,4 +1,4 @@
-use super::{
+use crate::{
     AddedRoot,
     BrokenModulesLog,
     ContextLog,
@@ -13,9 +13,9 @@ use super::{
     LockfileLog,
     LogEvent,
     LogLevel,
+    NonDeprecatedAlternative,
     PackageImportMethod,
     PackageImportMethodLog,
-    Pipe,
     PnpmErrorLog,
     PnpmLog,
     PromptAction,
@@ -29,10 +29,10 @@ use super::{
     StageLog,
     StatsLog,
     StatsMessage,
-    Value,
-    assert_eq,
 };
-use crate::NonDeprecatedAlternative;
+use pipe_trait::Pipe;
+use pretty_assertions::assert_eq;
+use serde_json::Value;
 
 #[test]
 fn prompt_event_matches_pnpm_wire_shape() {

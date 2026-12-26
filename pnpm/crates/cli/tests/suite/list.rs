@@ -964,6 +964,7 @@ fn list_accepts_the_global_loglevel_flag() {
 }
 
 mod local_refs;
+mod manifest_formats;
 mod workspace;
 
 #[test]

@@ -18,18 +18,12 @@ mod hosted_backend;
 
 mod records;
 
-use crate::{
+use crate::layout::{
+    ARCHIVES_DIR,
     DOCUMENT_FILE,
-    DocumentWrite,
-    HostedBackend,
-    HostedDocumentForUpdate,
-    HostedDocumentVersion,
     PACKAGES_DIR,
-    layout::ARCHIVES_DIR,
     package_segments,
 };
-use async_trait::async_trait;
-use axum::body::Body;
 use futures_util::StreamExt;
 use object_store::{
     MultipartUpload,
@@ -42,10 +36,7 @@ use object_store::{
     WriteMultipart,
     path::Path as ObjectPath,
 };
-use pnpr_error::{
-    RegistryError,
-    Result,
-};
+use pnpr_error::Result;
 use pnpr_package_name::{
     CanonicalPackageName,
     Ecosystem,

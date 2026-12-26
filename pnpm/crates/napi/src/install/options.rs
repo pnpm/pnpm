@@ -1,9 +1,7 @@
-use super::{
-    HashMap,
-    IndexMap,
-    ReporterOptions,
-    napi,
-};
+use crate::native_reporter::ReporterOptions;
+use indexmap::IndexMap;
+use napi_derive::napi;
+use std::collections::HashMap;
 
 /// One importer: an absolute directory plus its in-memory manifest.
 #[napi(object)]

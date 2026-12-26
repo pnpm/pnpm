@@ -86,7 +86,7 @@ jobs:
             echo "SCCACHE_DIR=$RUNNER_TEMP/sccache"
             echo "SCCACHE_CACHE_SIZE=2G"
             echo "SCCACHE_IDLE_TIMEOUT=0"
-            echo "RUSTC_WRAPPER=$GITHUB_WORKSPACE/.config/tools/node_modules/sccache/sccache"
+            echo "RUSTC_WRAPPER=$GITHUB_WORKSPACE/.config/tools/node_modules/.bin/sccache"
             echo "CARGO_INCREMENTAL=0"
           } >> "$GITHUB_ENV"
 
@@ -177,7 +177,7 @@ jobs:
           name: codecov
 
       - name: Upload to codecov.io
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: true

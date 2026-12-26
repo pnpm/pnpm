@@ -40,6 +40,7 @@ use pnpm_resolving_npm_resolver::{
     shared_picked_manifest_cache,
 };
 use pnpm_resolving_resolver_base::Resolver;
+use pnpm_time::ReleaseCutoff;
 use std::sync::Arc;
 
 /// The version-pick knobs derived purely from [`Config`]. Computed once per
@@ -90,7 +91,7 @@ impl PickPolicy {
     /// compiled. `pnpm audit --fix update` uses this to let the resolver
     /// install patched versions that the maturity cutoff would otherwise
     /// block. With no extra specs this is exactly [`Self::from_config`].
-    pub(crate) fn from_config_with_extra_excludes(
+    pub fn from_config_with_extra_excludes(
         config: &Config,
         extra_excludes: Option<&[String]>,
     ) -> Result<Self, VersionPolicyError> {
@@ -126,11 +127,8 @@ impl PickPolicy {
         let time_based = config.resolution_mode == ResolutionMode::TimeBased;
         let pick_lowest_direct = config.resolution_mode.picks_lowest_direct();
         let full_metadata = config.requires_full_metadata_for_resolution();
-        // On overflow we leave the policy inactive for this run, better
-        // than silently producing a cutoff in the wrong direction.
-        let published_by = config
-            .resolved_minimum_release_age()
-            .and_then(|minutes| pnpm_time::release_cutoff(now, minutes));
+        let published_by =
+            config.minimum_release_age_cutoff(now).map(ReleaseCutoff::saturating_timestamp);
         let published_by_exclude = config.minimum_release_age_exclude
             .as_deref()
             .filter(|patterns| !patterns.is_empty())
@@ -146,6 +144,22 @@ impl PickPolicy {
             published_by_exclude,
         })
     }
+}
+
+/// The resolvers of npm packages alone, from the default and the named
+/// registries. It leaves runtimes and tools unclaimed.
+///
+/// # Errors
+///
+/// See [`create_configured_registry_resolver`].
+pub fn create_configured_package_resolver(
+    config: &Config,
+    http_client: Arc<ThrottledClient>,
+    policy: &PickPolicy,
+) -> Result<DefaultResolver, MergeNamedRegistriesError> {
+    let npm = create_configured_npm_resolver(config, http_client, policy);
+    let named = create_configured_named_registry_resolver(config, &npm, policy)?;
+    Ok(DefaultResolver::new(vec![Box::new(npm), Box::new(named)]))
 }
 
 /// Constructs the registry resolver chain used by config-driven, command-level version
@@ -166,10 +180,8 @@ pub fn create_configured_registry_resolver(
     http_client: Arc<ThrottledClient>,
     policy: &PickPolicy,
 ) -> Result<DefaultResolver, MergeNamedRegistriesError> {
-    let npm = create_configured_npm_resolver(config, Arc::clone(&http_client), policy);
-    let named = create_configured_named_registry_resolver(config, &npm, policy)?;
     let registry_resolver: Arc<dyn Resolver> =
-        Arc::new(DefaultResolver::new(vec![Box::new(npm), Box::new(named)]));
+        Arc::new(create_configured_package_resolver(config, Arc::clone(&http_client), policy)?);
     let mut chain: Vec<Box<dyn Resolver>> = vec![Box::new(Arc::clone(&registry_resolver))];
     #[cfg(feature = "runtime-provisioning")]
     {
@@ -193,17 +205,38 @@ pub fn create_configured_registry_resolver(
         ));
         let auth = pnpm_engine_pm_yarn_resolver::GitHubAuth::from_strict_ssl(config.tls.strict_ssl);
         chain.push(Box::new(YarnResolver::new(Arc::clone(&http_client), auth)));
-        let (resolve, required) = config.tool_platforms();
-        chain.push(Box::new(
-            pnpm_tool_registry_resolver::ToolRegistryResolver::new(http_client, auth)
-                .with_platforms(resolve, required)
-                .with_release_tools(config.gh_release_tools.clone().unwrap_or_default()),
-        ));
+        chain.push(Box::new(create_configured_tool_registry_resolver(config, http_client)));
         chain.push(Box::new(pnpm_crate_tool::CrateToolResolver));
     }
     #[cfg(not(feature = "runtime-provisioning"))]
     chain.push(Box::new(pnpm_resolving_default_resolver::UnavailableToolResolver));
     Ok(DefaultResolver::new(chain))
+}
+
+#[cfg(feature = "runtime-provisioning")]
+pub(crate) fn create_configured_tool_registry_resolver(
+    config: &Config,
+    http_client: Arc<ThrottledClient>,
+) -> pnpm_tool_registry_resolver::ToolRegistryResolver {
+    let (resolve, required) = config.tool_platforms();
+    let auth = pnpm_tool_registry_resolver::GitHubAuth::from_strict_ssl(config.tls.strict_ssl);
+    let mirror = config
+        .tool_mirror(Tool::GitHub)
+        .map(|base| {
+            pnpm_tool_registry_resolver::GithubMirror::new(
+                base.to_owned(),
+                (*config.auth_headers).clone(),
+            )
+        });
+    pnpm_tool_registry_resolver::ToolRegistryResolver::new(http_client, auth)
+        .with_github_mirror(mirror)
+        .with_platforms(resolve, required)
+        .with_release_tools(config.gh_release_tools.clone().unwrap_or_default())
+        .with_missing_release_time(
+            pnpm_tool_registry_resolver::MissingReleaseTime::from_ignore_missing_time(
+                config.minimum_release_age_ignore_missing_time,
+            ),
+        )
 }
 
 fn create_configured_named_registry_resolver(

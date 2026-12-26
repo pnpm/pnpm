@@ -3,29 +3,38 @@ pub(crate) mod peers;
 mod aliased;
 
 use super::{
-    HashMap,
     HoistError,
     HoistOpts,
     HoisterDependencyKind,
+    HoisterPeers,
     HoisterTree,
+    RcByPtr,
+};
+use indexmap::{
     IndexMap,
     IndexSet,
-    Lockfile,
-    PkgName,
-    PkgNameVerPeer,
-    ProjectSnapshot,
-    Rc,
-    RcByPtr,
-    RefCell,
-    SnapshotEntry,
-    VersionPart,
 };
 use percent_encoding::{
     AsciiSet,
     NON_ALPHANUMERIC,
     utf8_percent_encode,
 };
-use std::collections::BTreeSet;
+use pnpm_lockfile::{
+    Lockfile,
+    PkgName,
+    PkgNameVerPeer,
+    ProjectSnapshot,
+    SnapshotEntry,
+    VersionPart,
+};
+use std::{
+    cell::RefCell,
+    collections::{
+        BTreeSet,
+        HashMap,
+    },
+    rc::Rc,
+};
 
 /// The peers of each snapshot that the hoister handles as regular
 /// dependencies. See [`crate::repair`].
@@ -37,7 +46,7 @@ pub(super) fn external_placeholder(dep: &str) -> Rc<HoisterTree> {
         name: dep.to_string(),
         ident_name: dep.to_string(),
         reference: "link:".to_string(),
-        peer_names: IndexSet::new(),
+        peers: HoisterPeers::default(),
         dependency_kind: HoisterDependencyKind::ExternalSoftLink,
         hoist_priority: 0,
         dependencies: RefCell::new(IndexSet::new()),
@@ -56,7 +65,7 @@ fn package_root_link_node(
         name: alias.to_string(),
         ident_name: alias.to_string(),
         reference: dep_ref.to_string(),
-        peer_names: IndexSet::new(),
+        peers: HoisterPeers::default(),
         dependency_kind: HoisterDependencyKind::Workspace,
         hoist_priority: 0,
         dependencies: RefCell::new(IndexSet::new()),
@@ -105,7 +114,7 @@ pub(super) fn importer_node(
         name: percent_encode_path(importer_id),
         ident_name: percent_encode_path(importer_id),
         reference: format!("workspace:{importer_id}"),
-        peer_names: IndexSet::new(),
+        peers: HoisterPeers::default(),
         dependency_kind: HoisterDependencyKind::Workspace,
         hoist_priority: 0,
         dependencies: RefCell::new(children),
@@ -122,6 +131,7 @@ pub(super) struct TreeCache {
     pub(super) regular_peers: RegularPeers,
     /// The peers each node binds, by the node's `reference`.
     pub(super) bound_peers: peers::BoundPeersByKey,
+    pub(super) aliased: peers::AliasedNames,
 }
 
 /// Whether the lockfile may leave out the snapshot an edge points at.
@@ -235,17 +245,19 @@ fn build_dep_node(
     // outer call returns the cell holds the populated set, and the
     // shared-by-identity invariant the hoister algorithm relies on
     // survives.
-    let peers =
-        peers::peer_view(dep_key, snapshot, lockfile, opts, cache.regular_peers.get(dep_key));
+    let source = peers::PeerSource { lockfile, aliased: &cache.aliased };
+    let view = peers::peer_view(dep_key, snapshot, source, opts, cache.regular_peers.get(dep_key));
     cache.bound_peers
         .entry(dep_key.to_string())
-        .or_insert_with(|| Rc::new(peers::bound_peers(dep_key, snapshot, &peers.names, lockfile)));
+        .or_insert_with(|| {
+            Rc::new(peers::bound_peers(dep_key, snapshot, &view.peers.names, source))
+        });
     let node = Rc::new(HoisterTree {
-        identity: peers.identity,
+        identity: view.identity,
         name: alias.to_string(),
         ident_name: dep_key.name.to_string(),
         reference: dep_key.to_string(),
-        peer_names: peers.names,
+        peers: view.peers,
         dependency_kind: HoisterDependencyKind::Regular,
         hoist_priority: 0,
         dependencies: RefCell::new(IndexSet::new()),
@@ -257,7 +269,7 @@ fn build_dep_node(
     let context = (lockfile, opts);
     link_transitive_peer_providers(dep_key, snapshot, context, cache, &mut children)?;
     let holder =
-        aliased::Holder { name: &node.name, key: Some(dep_key), peer_names: &node.peer_names };
+        aliased::Holder { name: &node.name, key: Some(dep_key), peer_names: &node.peers.names };
     link_aliased_peer_providers(&holder, context, cache, &mut children)?;
     *node.dependencies.borrow_mut() = children;
     Ok(Some(node))
@@ -287,10 +299,12 @@ fn link_transitive_peer_providers(
         .get(&dep_key.to_string())
         .map(Rc::clone)
         .unwrap_or_default();
-    let providers = peers::unlinked_peer_providers((dep_key, snapshot), lockfile, &bound, has_edge);
-    for provider in providers {
+    let source = peers::PeerSource { lockfile, aliased: &cache.aliased };
+    let providers = peers::unlinked_peer_providers((dep_key, snapshot), source, &bound, has_edge);
+    for (peer, provider) in providers {
+        let Ok(alias) = PkgName::parse(&peer) else { continue };
         if let Some(provider_node) =
-            build_dep_node(&provider.name, &provider, Edge::Optional, lockfile, opts, cache)?
+            build_dep_node(&alias, &provider, Edge::Optional, lockfile, opts, cache)?
         {
             children.insert(RcByPtr(provider_node));
         }

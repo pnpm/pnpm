@@ -1,14 +1,16 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
     flatten_miette_report,
-    fs,
     pnpm_cmd,
     write_project,
     write_workspace,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::fs;
 
 #[test]
 fn deploy_refuses_non_empty_target_without_force() {

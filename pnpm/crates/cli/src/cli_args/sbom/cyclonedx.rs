@@ -1,14 +1,16 @@
 use super::{
     DepType,
-    HashMap,
     SbomComponent,
     SbomComponentType,
     SbomResult,
-    base64_to_hex,
-    build_purl,
-    classify_license,
-    generate_uuid_v4,
+    license::classify_license,
+    metadata::{
+        base64_to_hex,
+        build_purl,
+        generate_uuid_v4,
+    },
 };
+use std::collections::HashMap;
 
 pub(super) struct CycloneDxOpts<'a> {
     pub(super) result: &'a SbomResult,
@@ -145,7 +147,7 @@ fn cyclonedx_component(component: &SbomComponent) -> serde_json::Value {
         "name": name,
         "version": component.version,
         "purl": component.purl,
-        "bom-ref": component.purl,
+        "bom-ref": component.bom_ref.as_str(),
     });
     if let Some(group) = group {
         comp["group"] = serde_json::Value::String(group.to_string());
@@ -194,17 +196,17 @@ fn cyclonedx_license_evidence(component: &SbomComponent) -> Option<serde_json::V
     Some(serde_json::json!({ "licenses": evidence }))
 }
 
-/// Where a component came from: its archive (with the integrity the
-/// lockfile pins), its homepage, its repository and its issue tracker.
+/// Where a component came from: its archive, or the one of each platform
+/// (with the integrity the lockfile pins), its homepage, its repository and
+/// its issue tracker.
 fn cyclonedx_external_references(component: &SbomComponent) -> Vec<serde_json::Value> {
     let mut ext_refs: Vec<serde_json::Value> = Vec::new();
     if let Some(tarball) = &component.tarball_url {
-        let mut dist_ref = serde_json::json!({ "type": "distribution", "url": tarball });
-        if let Some(integrity) = &component.integrity
-            && let Some(hashes) = integrity_to_hashes(integrity)
-        {
-            dist_ref["hashes"] = serde_json::Value::Array(hashes);
-        }
+        ext_refs.push(distribution_reference(tarball, component.integrity.as_deref()));
+    }
+    for download in &component.platform_downloads {
+        let mut dist_ref = distribution_reference(&download.url, download.integrity.as_deref());
+        dist_ref["comment"] = serde_json::Value::String(download.platforms.clone());
         ext_refs.push(dist_ref);
     }
     if let Some(homepage) = &component.homepage {
@@ -219,28 +221,36 @@ fn cyclonedx_external_references(component: &SbomComponent) -> Vec<serde_json::V
     ext_refs
 }
 
+fn distribution_reference(url: &str, integrity: Option<&str>) -> serde_json::Value {
+    let mut dist_ref = serde_json::json!({ "type": "distribution", "url": url });
+    if let Some(hashes) = integrity.and_then(integrity_to_hashes) {
+        dist_ref["hashes"] = serde_json::Value::Array(hashes);
+    }
+    dist_ref
+}
+
 /// The `dependencies` graph, with one entry per component (including
 /// the ones nothing depends on) in a deterministic order.
 fn cyclonedx_dependencies(result: &SbomResult, root_purl: &str) -> Vec<serde_json::Value> {
     let mut deps_map: HashMap<&str, Vec<&str>> = HashMap::new();
     deps_map.entry(root_purl).or_default();
     for component in &result.components {
-        deps_map.entry(&component.purl).or_default();
+        deps_map.entry(component.bom_ref.as_str()).or_default();
     }
     for relationship in &result.relationships {
         deps_map
-            .entry(&relationship.from)
+            .entry(relationship.from.as_str())
             .or_default()
-            .push(&relationship.to);
+            .push(relationship.to.as_str());
     }
     let mut refs: Vec<&&str> = deps_map.keys().collect();
     refs.sort_unstable();
     refs.iter()
-        .map(|ref_purl| {
-            let mut dep_list = deps_map[*ref_purl].clone();
+        .map(|bom_ref| {
+            let mut dep_list = deps_map[*bom_ref].clone();
             dep_list.sort_unstable();
             dep_list.dedup();
-            serde_json::json!({ "ref": ref_purl, "dependsOn": dep_list })
+            serde_json::json!({ "ref": bom_ref, "dependsOn": dep_list })
         })
         .collect()
 }

@@ -8,28 +8,36 @@ pub use pnpm_package_name::{
     short_package_label,
 };
 
-use super::{
-    Config,
-    HashMap,
-    HashSet,
-    PackageKey,
+use super::parse_name_version_from_key;
+use crate::version_policy::{
     PackageVersionPolicy,
     PolicyMatch,
     VersionPolicyError,
     create_package_version_policy,
     expand_package_version_specs,
+};
+use pnpm_config::{
+    Config,
+    version_policy::{
+        lists_policy_version,
+        policy_version_key,
+    },
+};
+use pnpm_deps_path::{
     get_pkg_id_with_patch_hash,
-    parse_name_version_from_key,
     remove_suffix,
 };
-use pnpm_config::version_policy::{
-    lists_policy_version,
-    policy_version_key,
+use pnpm_lockfile::{
+    PackageKey,
+    Prefix,
 };
-use pnpm_lockfile::Prefix;
 use pnpm_package_name::is_git_repo_dep_path;
 use pnpm_text_sanitize::sanitize_inline;
 use pnpm_tool_protocol::is_crate_name;
+use std::collections::{
+    HashMap,
+    HashSet,
+};
 
 /// Build policy derived from `allowBuilds` and
 /// `dangerouslyAllowAllBuilds` in `pnpm-workspace.yaml`.

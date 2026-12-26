@@ -1,11 +1,11 @@
-use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    fs,
-    pnpm_at,
-};
+use super::pnpm_at;
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::fs;
 
 /// `@pnpm.e2e/abc-parent-with-missing-peers` depends on `@pnpm.e2e/abc`,
 /// whose peers `peer-a`, `peer-b` and `peer-c` the root provides, so the

@@ -1,6 +1,10 @@
 pub(crate) mod decisions;
 pub(crate) mod render;
 
+pub(crate) use check::{
+    check_pending_permissions,
+    check_projects_pending_permissions,
+};
 pub(crate) use decisions::Approval;
 pub(crate) use render::{
     PermissionStatus,
@@ -11,6 +15,7 @@ pub(crate) use selection::{
     CapabilitySelection,
 };
 
+mod check;
 mod global_approvals;
 mod named_approval;
 mod repository_scope;
@@ -18,14 +23,11 @@ mod selection;
 mod skills_review;
 
 use crate::{
-    State,
     cli_args::{
         approve_builds::{
             ApprovalStore,
             ApproveBuildsError,
             disambiguated_labels,
-            partition_params,
-            prompt_for_choices,
             retain_undecided_builds,
             validate_params,
         },
@@ -39,17 +41,27 @@ use crate::{
         },
     },
     confirm_prompt::PromptAvailability,
+    state::State,
 };
 use clap::{
     Args,
     Subcommand,
 };
-use miette::Context;
+use miette::{
+    Context,
+    IntoDiagnostic,
+};
 use pnpm_config::{
     Config,
     PermissionCapability,
 };
+use pnpm_deps_restorer::AllowBuildPolicy;
+use pnpm_lockfile::{
+    Lockfile,
+    PackageKey,
+};
 use pnpm_package_manager::{
+    allow_build_key_from_ignored_build,
     resync_installed_agent_skills,
     skill_approval_key,
 };
@@ -78,6 +90,8 @@ pub enum PermissionsCommand {
     /// List the decisions in pnpm-workspace.yaml and what awaits approval.
     #[clap(visible_alias = "ls")]
     List(ListArgs),
+    /// Fail when dependencies have permissions awaiting approval.
+    Check,
 }
 
 /// List the decisions in pnpm-workspace.yaml and what awaits approval.
@@ -134,33 +148,140 @@ pub(crate) struct PendingPermissions {
 }
 
 impl PendingPermissions {
-    /// Drop the builds `config` denies and, while agent skills are off, every
-    /// skill request. A run that names no packages decides only what awaits
-    /// a decision, so it never turns a denial into an approval.
+    /// Keep approved builds that still need rebuilding and drop settled skills.
     fn exclude_settled_requests(&mut self, config: &Config) -> miette::Result<()> {
+        self.exclude_requests(config, retain_undecided_builds)
+    }
+
+    /// Keep only requests that still need a decision.
+    fn exclude_requests(
+        &mut self,
+        config: &Config,
+        retain_builds: impl Fn(
+            &mut Vec<String>,
+            Option<&pnpm_modules_yaml::Modules>,
+            &Config,
+        ) -> miette::Result<()>,
+    ) -> miette::Result<()> {
         let mut undecided: Vec<String> = self.by_package
             .iter()
             .filter(|(_, capabilities)| capabilities.contains(&PermissionCapability::Build))
             .map(|(pkg, _)| pkg.clone())
             .collect();
-        retain_undecided_builds(&mut undecided, self.scan.modules_manifest.as_ref(), config)?;
+
+        retain_builds(&mut undecided, self.scan.modules_manifest.as_ref(), config)?;
+
+        let skills_policy = pnpm_deps_restorer::SkillsPolicy::from_approvals(&config.allow_skills)
+            .map_err(miette::Report::new)?;
+        let undecided_skills = self.scan.modules_manifest
+            .iter()
+            .flat_map(|modules| modules.pending_skills.iter().flatten())
+            .filter(|dep_path| skills_policy.check(dep_path.as_str()).is_none())
+            .map(pnpm_modules_yaml::DepPath::as_str)
+            .map(skill_approval_key)
+            .collect::<BTreeSet<_>>();
         let skills_off = config.agent_skills_turned_off();
         self.by_package.retain(|pkg, capabilities| {
             if !undecided.contains(pkg) {
                 capabilities.remove(&PermissionCapability::Build);
             }
-            if skills_off {
+            if skills_off || !undecided_skills.contains(pkg) {
                 capabilities.remove(&PermissionCapability::Skills);
             }
             !capabilities.is_empty()
         });
         Ok(())
     }
+
+    fn include_installed_skills(
+        &mut self,
+        config: &Config,
+        manifest_dir: &Path,
+    ) -> miette::Result<()> {
+        if config.agent_skills_turned_off() {
+            return Ok(());
+        }
+        for package in pnpm_package_manager::skill_approval_options(config, manifest_dir)
+            .map_err(miette::Report::new)?
+            .skills_by_key
+            .into_keys()
+        {
+            self.by_package
+                .entry(package)
+                .or_default()
+                .insert(PermissionCapability::Skills);
+        }
+        Ok(())
+    }
+
+    /// Add the dependency builds an `--ignore-scripts` install deferred
+    /// without consulting the build policy, while no decision covers them.
+    /// [`is_project_entry`] leaves out a project's own deferred scripts.
+    fn include_deferred_builds(&mut self, config: &Config) -> miette::Result<()> {
+        let has_deferred = self.scan.modules_manifest
+            .as_ref()
+            .is_some_and(|modules| !modules.pending_builds.is_empty());
+        if !has_deferred {
+            return Ok(());
+        }
+        let current = Lockfile::load_current_from_install_state_dir(&config.install_state_dir)
+            .into_diagnostic()
+            .wrap_err("Loading the installed lockfile")?;
+        self.include_deferred_builds_outside(config, current.as_ref())
+    }
+
+    /// [`Self::include_deferred_builds`], leaving out the projects of
+    /// `current`. Without it, project entries are included too.
+    fn include_deferred_builds_outside(
+        &mut self,
+        config: &Config,
+        current: Option<&Lockfile>,
+    ) -> miette::Result<()> {
+        let Some(modules) = self.scan.modules_manifest.as_ref() else { return Ok(()) };
+        let policy = AllowBuildPolicy::from_config(config).into_diagnostic()?;
+        let undecided = modules.pending_builds
+            .iter()
+            .filter(|entry| !is_project_entry(current, entry))
+            .filter(|dep_path| {
+                policy
+                    .check(pnpm_deps_path::remove_suffix(dep_path))
+                    .is_none()
+            });
+        for dep_path in undecided {
+            self.by_package
+                .entry(allow_build_key_from_ignored_build(dep_path))
+                .or_default()
+                .insert(PermissionCapability::Build);
+        }
+        Ok(())
+    }
+}
+
+/// Whether a `pendingBuilds` entry is an importer id of the installed
+/// lockfile. An entry that also names an installed package counts as a
+/// dependency.
+fn is_project_entry(current: Option<&Lockfile>, entry: &str) -> bool {
+    let Some(current) = current.filter(|current| current.importers.contains_key(entry)) else {
+        return false;
+    };
+    let Ok(key) = entry.parse::<PackageKey>() else { return true };
+    let is_snapshot = current.snapshots
+        .as_ref()
+        .is_some_and(|snapshots| snapshots.contains_key(&key));
+    let is_package = current.packages
+        .as_ref()
+        .is_some_and(|packages| packages.contains_key(&key.without_peer()));
+    !is_snapshot && !is_package
 }
 
 /// Read the pending build scripts and agent skills from `.modules.yaml`.
 pub(crate) fn pending_permissions(config: &Config) -> miette::Result<PendingPermissions> {
     let scan = get_automatically_ignored_builds(config)?;
+    Ok(PendingPermissions { by_package: recorded_requests(&scan), scan })
+}
+
+/// The requests an install recorded as awaiting approval, by approval key.
+fn recorded_requests(scan: &IgnoredBuildsScan) -> BTreeMap<String, Capabilities> {
     let mut by_package: BTreeMap<String, Capabilities> = BTreeMap::new();
     for name in scan.names.iter().flatten() {
         by_package
@@ -177,11 +298,14 @@ pub(crate) fn pending_permissions(config: &Config) -> miette::Result<PendingPerm
             .or_default()
             .insert(PermissionCapability::Skills);
     }
-    Ok(PendingPermissions { by_package, scan })
+    by_package
 }
 
 use self::{
-    named_approval::named_approval,
+    named_approval::{
+        NamedRequests,
+        named_approval,
+    },
     skills_review::review_skills,
 };
 use decisions::{
@@ -208,17 +332,13 @@ impl ApproveArgs {
         if self.global {
             return self.run_global::<Reporter>(config).await;
         }
-        let mut pending = pending_permissions(config)?;
-        self.selection().retain_in(&mut pending.by_package);
-        if self.packages.is_empty() {
-            pending.exclude_settled_requests(config)?;
-        }
+        let manifest_dir = manifest_path.parent().unwrap_or(dir);
+        let pending = self.pending(config, manifest_dir)?;
         if pending.by_package.is_empty() && self.packages.is_empty() {
             pnpm_diagnostics::println!("There are no packages awaiting approval");
             return Ok(());
         }
-        let manifest_dir = manifest_path.parent().unwrap_or(dir);
-        let Some(approval) = self.decide::<Reporter>(&pending.by_package, config, manifest_dir)?
+        let Some(approval) = self.decide_pending::<Reporter>(&pending, config, manifest_dir)?
         else {
             return Ok(());
         };
@@ -247,6 +367,36 @@ impl ApproveArgs {
         Box::pin(run_rebuild::<Reporter>(&rebuild_state, selection, None)).await
     }
 
+    fn pending(&self, config: &Config, manifest_dir: &Path) -> miette::Result<PendingPermissions> {
+        let mut pending = pending_permissions(config)?;
+        if self.packages.is_empty() {
+            pending.exclude_settled_requests(config)?;
+        }
+        let selection = self.selection();
+        if selection.contains(PermissionCapability::Build) {
+            if self.only_denies() {
+                // A denial must be saved even when the lockfile is unreadable.
+                pending.include_deferred_builds_outside(config, None)?;
+            } else {
+                pending.include_deferred_builds(config)?;
+            }
+        }
+        // A named run decides what the user names, so rediscovered skills
+        // must not narrow the capabilities a bare-name decision covers.
+        if self.packages.is_empty() && selection.contains(PermissionCapability::Skills) {
+            pending.include_installed_skills(config, manifest_dir)?;
+        }
+        selection.retain_in(&mut pending.by_package);
+        Ok(pending)
+    }
+
+    fn only_denies(&self) -> bool {
+        !self.packages.is_empty()
+            && self.packages
+                .iter()
+                .all(|param| param.starts_with('!'))
+    }
+
     pub(super) fn selection(&self) -> CapabilitySelection {
         CapabilitySelection::of(&self.capabilities)
     }
@@ -256,6 +406,26 @@ impl ApproveArgs {
             ApproveCommand::Approve => ApproveNonInteractive.into(),
             ApproveCommand::ApproveBuilds => ApproveBuildsError::NonInteractive.into(),
         }
+    }
+
+    fn decide_pending<Reporter: self::Reporter>(
+        &self,
+        pending: &PendingPermissions,
+        config: &'static Config,
+        manifest_dir: &Path,
+    ) -> miette::Result<Option<Approval>> {
+        if self.packages.is_empty() {
+            return self.decide::<Reporter>(&pending.by_package, config, manifest_dir);
+        }
+        named_approval::<Reporter>(
+            &self.packages,
+            NamedRequests {
+                pending: &pending.by_package,
+                recorded: &recorded_requests(&pending.scan),
+            },
+            &self.selection(),
+            PromptAvailability::detect(config.ci),
+        )
     }
 
     fn decide<Reporter: self::Reporter>(
@@ -280,7 +450,8 @@ impl ApproveArgs {
         prompt: PromptAvailability,
     ) -> miette::Result<Option<Approval>> {
         if !self.packages.is_empty() {
-            return named_approval::<Reporter>(&self.packages, pending, &self.selection(), prompt);
+            let requests = NamedRequests::all_recorded(pending);
+            return named_approval::<Reporter>(&self.packages, requests, &self.selection(), prompt);
         }
         if self.all {
             return Ok(Some(Approval {

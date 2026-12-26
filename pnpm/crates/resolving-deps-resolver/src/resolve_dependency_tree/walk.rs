@@ -43,166 +43,63 @@ mod warm_children;
 
 mod manifest_hooks;
 mod workspace_resolution;
-use workspace_resolution::resolve_wanted_cached;
 
 mod child_seeds;
-use child_seeds::{
-    ChildSeedScope,
-    catalogs_for_peers,
-    child_wanted,
-    landed_on_prior_entry,
-    overlay_lookup_names,
-    resolves_children_through_catalogs,
-    seed_node_children,
-    walk_child_specs,
-};
+use child_seeds::seed_node_children;
 
 mod level_walk;
 use level_walk::{
     assign_level_owners,
-    pkgs_info_from_ids,
     seeded_dep,
     settle_level,
     settle_seeds,
 };
 
 mod locked_versions;
-use locked_versions::{
-    ensure_same_registry_revision,
-    keeps_locked_runtime,
-    keeps_locked_version,
-    overlay_version_view,
-    pin_locked_version,
-    pin_patched_revision,
-};
 
 mod edge_resolution;
 
 mod failed_edge;
 
 mod non_local_subdeps;
-use non_local_subdeps::{
-    reject_non_local_filesystem_subdep,
-    validate_and_record_non_local_manifest,
-};
 
 mod package_root_link;
-use package_root_link::{
-    link_file_deps_inside_package,
-    package_root_link_result,
-    wanted_package_root_link,
-};
 
 use async_recursion::async_recursion;
 use futures_util::future;
 use pipe_trait::Pipe;
-use pnpm_catalogs_types::Catalogs;
-use pnpm_lockfile::{
-    LockfileResolution,
-    PkgNameVerPeer,
-    SnapshotEntry,
-    TarballRevision,
-};
+use pnpm_lockfile::PkgNameVerPeer;
 use pnpm_resolving_resolver_base::{
-    CurrentPkg,
     PreferredVersionsOverlay,
-    ResolveOptions,
     Resolver,
-    UpdateBehavior,
     WantedDependency,
 };
-use rustc_hash::{
-    FxHashMap as HashMap,
-    FxHashSet as HashSet,
-};
-use serde_json::Value;
+use rustc_hash::FxHashSet as HashSet;
 use std::{
-    borrow::Cow,
-    collections::BTreeMap,
     path::Path,
     sync::Arc,
 };
 
 use crate::{
-    lockfile_reuse::{
-        current_pkg_from_lockfile,
-        prior_child_key,
-    },
     node_id::NodeId,
     parent_pkg_aliases::ParentPkgAliases,
-    peer_provider::{
-        dependencies_named_as_peers,
-        peer_shadowed_dependencies,
-    },
     resolved_tree::{
         AncestorPkgIds,
         DirectDep,
-        ResolvedPackage,
-        ResolvedPackageInput,
-        TreeChildren,
     },
 };
 
 use super::{
     DependencySpec,
     ResolveDependencyTreeError,
-    SkippedOptionalDependency,
-    SkippedOptionalDependencyParent,
-    catalogs::catalog_anchor,
-    lock_recoverable,
-    manifest::{
-        build_pkg_id_with_patch_hash,
-        extract_children,
-        extract_peer_dependencies,
-        is_exotic_resolved_via,
-        pkg_is_leaf,
-        report_created_package,
-    },
-    read_recoverable,
+    manifest::pkg_is_leaf,
     reuse::{
         PendingReusedNode,
         ReuseSource,
         finish_reused_node,
-        higher_direct_dep_version,
-        node_depends_on_changed_direct_dep,
-        real_package_name_of,
-        reuses_node,
-        seed_reused_node,
-        try_reuse_node,
-        wanted_lockfile_contains_satisfying_entry,
     },
-    tree_ctx::{
-        TreeCtx,
-        declaring_manifest_dir,
-        opts_for_child_spec,
-        project_relative_cache_scope,
-    },
-    update_scope::{
-        is_update_target,
-        update_unpins_edge,
-    },
-    workspace_ctx::{
-        ChildrenOwnerClaim,
-        ChildrenRecording,
-        PackageRegistration,
-        RecordedChildrenContext,
-        SharedWorkspaceWantedKey,
-        WantedKey,
-        WorkspaceFinalWantedKey,
-        children_warmup_claimed,
-        claim_children_owner,
-        claim_children_warmup,
-        claim_recorded_subtree_owners,
-        insert_tree_node,
-        is_current_children_owner,
-        make_non_owner_nodes_lazy,
-        record_children,
-        recorded_children_match,
-        recorded_prior_key,
-        register_peer_dep_names,
-        register_shadowable_dep_names,
-    },
-    write_recoverable,
+    tree_ctx::TreeCtx,
+    workspace_ctx::ChildrenOwnerClaim,
 };
 
 /// Walk the snapshot children of any reused seeds in `seeds` once the

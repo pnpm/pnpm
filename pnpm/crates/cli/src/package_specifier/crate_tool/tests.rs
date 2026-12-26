@@ -1,7 +1,5 @@
-use super::{
-    AddRequest,
-    PackageSpecifierPlan,
-};
+use super::super::PackageSpecifierPlan;
+use crate::cli_args::add::AddRequest;
 use pretty_assertions::assert_eq;
 
 #[test]

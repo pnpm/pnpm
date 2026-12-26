@@ -1211,6 +1211,90 @@ fn publish_new_version_keeps_installed_workspace_dep_versions() {
     mock.assert();
 }
 
+#[test]
+fn publish_emits_packument_only_git_head() {
+    use base64::Engine as _;
+    use flate2::read::GzDecoder;
+    use std::io::Read as _;
+    use tar::Archive;
+
+    let dir = tempfile::tempdir().expect("workspace");
+    let mut server = mockito::Server::new();
+    let registry = format!("{}/", server.url());
+    write_project(
+        dir.path(),
+        &registry,
+        &json!({
+            "name": "test-publish-githead",
+            "version": "1.0.0",
+        }),
+    );
+    pnpm_testing_utils_registry::git_repo::init_isolated_repo(dir.path());
+    for args in [vec!["add", "."], vec!["commit", "-m", "init"]] {
+        Command::new("git")
+            .with_current_dir(dir.path())
+            .with_args(args)
+            .assert()
+            .success();
+    }
+    let head = String::from_utf8(
+        Command::new("git")
+            .with_current_dir(dir.path())
+            .with_args(["rev-parse", "HEAD"])
+            .output()
+            .expect("rev-parse HEAD")
+            .stdout,
+    )
+    .expect("utf8 sha")
+    .trim()
+    .to_owned();
+
+    let captured = std::sync::Arc::new(std::sync::Mutex::new(None::<Value>));
+    let captured_ref = std::sync::Arc::clone(&captured);
+    let mock = server
+        .mock("PUT", "/test-publish-githead")
+        .match_request(move |request| {
+            let body: Value = serde_json::from_slice(request.body().expect("body")).expect("json");
+            *captured_ref.lock().unwrap() = Some(body);
+            true
+        })
+        .with_status(200)
+        .with_body(r#"{"ok":true}"#)
+        .expect(1)
+        .create();
+
+    assert_success(&publish(dir.path(), &[]));
+    mock.assert();
+
+    let doc = captured
+        .lock()
+        .unwrap()
+        .take()
+        .expect("captured publish body");
+    assert!(doc.get("gitHead").is_none());
+    let version = &doc["versions"]["1.0.0"];
+    assert_eq!(version["gitHead"], head);
+
+    let encoded_tgz = doc["_attachments"]["test-publish-githead-1.0.0.tgz"]["data"]
+        .as_str()
+        .expect("tarball base64");
+    let tgz_bytes =
+        base64::engine::general_purpose::STANDARD.decode(encoded_tgz).expect("decode tarball");
+    let mut archive = Archive::new(GzDecoder::new(tgz_bytes.as_slice()));
+    let mut packed_manifest = None;
+    for entry in archive.entries().expect("tar entries") {
+        let mut entry = entry.expect("entry");
+        if entry.path().expect("path").as_os_str() == "package/package.json" {
+            let mut text = String::new();
+            entry.read_to_string(&mut text).expect("read package.json");
+            packed_manifest = Some(serde_json::from_str::<Value>(&text).expect("parse manifest"));
+            break;
+        }
+    }
+    let packed_manifest = packed_manifest.expect("tarball has package/package.json");
+    assert!(packed_manifest.get("gitHead").is_none(), "tarball must not include gitHead");
+}
+
 mod dir_flag;
 mod publish_directory;
 mod wait;

@@ -122,10 +122,14 @@ fn skills_gitignore_false_removes_the_block_and_writes_no_other_gitignore() {
     let cursor_ignore = root.path().join(".cursor/skills/.gitignore");
     fs::create_dir_all(root.path().join(".claude/skills")).unwrap();
     fs::create_dir_all(root.path().join(".cursor/skills")).unwrap();
-    let own_rules = "*\n!.gitignore";
+    let own_rules = "pnpm-*\n!.gitignore";
     fs::write(&cursor_ignore, own_rules).unwrap();
     let listed = sync(root.path(), &lockfile, &config(&[("foo", true)], None), &[], None).unwrap();
     assert_eq!(fs::read_to_string(&claude_ignore).unwrap(), "# pnpm\n/guide\n# pnpm end\n");
+    assert_eq!(
+        fs::read_to_string(&cursor_ignore).unwrap(),
+        "pnpm-*\n!.gitignore\n# pnpm\n/guide\n# pnpm end\n",
+    );
     fs::write(&cursor_ignore, own_rules).unwrap();
     let unlisted =
         |approved| Config { skills_gitignore: Some(false), ..config(&[("foo", approved)], None) };
@@ -490,6 +494,27 @@ fn skill_names_differing_in_case_take_the_prefixed_names() {
 }
 
 #[test]
+fn a_skill_directory_cannot_be_its_own_link_destination() {
+    let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
+    let enabled = config(&[("foo", true)], Some(&["node_modules/foo/skills"]));
+    let error = sync(root.path(), &lockfile, &enabled, &[], None).unwrap_err();
+    assert!(error.to_string().contains("outside the package"), "{error}");
+}
+
+#[test]
+fn rejects_a_destination_under_a_symlinked_source_before_creating_it() {
+    let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
+    let package = root.path().join("node_modules/foo");
+    let source = package.join("shipped");
+    fs::rename(package.join("skills"), &source).unwrap();
+    pnpm_fs::symlink_dir(&source, &package.join("skills")).unwrap();
+    let enabled = config(&[("foo", true)], Some(&["node_modules/foo/shipped/new"]));
+    let error = sync(root.path(), &lockfile, &enabled, &[], None).unwrap_err();
+    assert!(error.to_string().contains("outside the package"), "{error}");
+    assert!(!source.join("new").exists());
+}
+
+#[test]
 fn an_occupied_fallback_keeps_the_existing_links() {
     let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"]), ("bar", "1.0.0", &["guide"])]);
     let skills = root.path().join(".claude/skills");
@@ -509,7 +534,7 @@ fn an_occupied_fallback_keeps_the_existing_links() {
 
 #[cfg(unix)]
 #[test]
-fn replaces_a_dangling_link() {
+fn preserves_an_unrecorded_dangling_link() {
     let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
     let skills = root.path().join(".claude/skills");
     fs::create_dir_all(&skills).unwrap();
@@ -517,7 +542,8 @@ fn replaces_a_dangling_link() {
 
     sync(root.path(), &lockfile, &config(&[("foo", true)], None), &[], None).unwrap();
 
-    assert!(skills.join("guide/SKILL.md").is_file());
+    assert_eq!(fs::read_link(skills.join("guide")).unwrap(), root.path().join("removed"));
+    assert!(skills.join("pnpm-foo-guide/SKILL.md").is_file());
 }
 
 #[test]
@@ -782,6 +808,42 @@ fn the_highest_version_decides() {
     let state = sync(root.path(), &lockfile, &config(&[], None), &[], None).unwrap();
 
     assert_eq!(state, AgentSkillsState::default());
+}
+
+#[test]
+fn records_the_resolved_skill_directory_for_cleanup() {
+    let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
+    let alias = root.path().join("selected");
+    let original = root.path().join("original/skills");
+    fs::create_dir_all(&original).unwrap();
+    pnpm_fs::symlink_dir(&original, &alias).unwrap();
+    let enabled = config(&[("foo", true)], Some(&["selected"]));
+    let previous = ["selected/guide".to_string()];
+    let state = sync(root.path(), &lockfile, &enabled, &previous, None).unwrap();
+    assert_eq!(state.linked, ["original/skills/guide"]);
+    let ignore = fs::read_to_string(original.join(".gitignore")).unwrap();
+    assert!(ignore.contains("/guide"), "{ignore}");
+    assert!(!super::targets::targets_changed(&enabled, root.path(), None, &state.linked));
+
+    pnpm_fs::remove_symlink_dir(&alias).unwrap();
+    fs::create_dir(&alias).unwrap();
+    assert!(super::targets::targets_changed(&enabled, root.path(), None, &state.linked));
+    sync(root.path(), &lockfile, &config(&[], Some(&[])), &state.linked, None).unwrap();
+    assert!(!original.join("guide").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn records_literal_backslashes_in_unix_skill_directories() {
+    let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
+    let enabled = config(&[("foo", true)], Some(&[r"chosen\skills"]));
+    let state = sync(root.path(), &lockfile, &enabled, &[], None).unwrap();
+    assert_eq!(state.linked, [r"chosen\skills/guide"]);
+    assert!(
+        root.path()
+            .join(r"chosen\skills/guide/SKILL.md")
+            .is_file(),
+    );
 }
 
 #[cfg(unix)]

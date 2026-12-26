@@ -5,40 +5,59 @@ pub(super) use matching::{
 };
 
 use super::{
-    CatalogCtx,
-    LatestResolverChain,
-    LatestRewriteCtx,
-    MatchedRewriteInputs,
     UpdateError,
-    WorkspaceLinkTarget,
-    emit_range_flag_ignored,
-    latest_specifier,
+    catalogs::CatalogCtx,
+    latest::{
+        LatestResolverChain,
+        LatestRewriteCtx,
+        emit_range_flag_ignored,
+        latest_specifier,
+    },
     latest_subtree::widen_drop_targets_to_subtrees,
     overrides::{
         OverriddenDirect,
         override_holds_declaration,
     },
-    record_matched_direct_update,
+    rewrite::{
+        MatchedRewriteInputs,
+        record_matched_direct_update,
+        tag_rewrite,
+    },
     selectors::{
         ParsedSelector,
         expand_update_selectors,
         insert_update_target,
     },
-    tag_rewrite,
-    workspace_specifier,
+    workspace::{
+        WorkspaceLinkTarget,
+        workspace_specifier,
+    },
 };
 use crate::{
     ImporterUpdateSeedPolicy,
     UpdateSeedPolicy,
 };
+use matching::{
+    name_matched_seed_policy,
+    update_ignore_matcher,
+    update_matcher_patterns,
+};
+use node_semver::Version;
+use pnpm_catalogs_protocol_parser::parse_catalog_protocol;
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config::Config;
-use pnpm_lockfile::Lockfile;
+use pnpm_lockfile::{
+    Lockfile,
+    PkgName,
+};
 use pnpm_matcher::{
     Matcher,
     create_matcher,
 };
-use pnpm_package_manifest::DependencyGroup;
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
 use pnpm_registry::RangeSpecStyle;
 use pnpm_reporter::Reporter;
 use pnpm_resolving_deps_resolver::{
@@ -52,12 +71,6 @@ use pnpm_resolving_resolver_base::{
 use std::collections::{
     BTreeMap,
     HashSet,
-};
-
-use matching::{
-    name_matched_seed_policy,
-    update_ignore_matcher,
-    update_matcher_patterns,
 };
 
 pub(super) fn selected_seed_policy(
@@ -89,6 +102,48 @@ pub(super) struct UpdateScope<'a> {
 pub(super) struct LockedImporter<'a> {
     pub(super) document: Option<&'a Lockfile>,
     pub(super) id: &'a str,
+}
+
+impl LockedImporter<'_> {
+    /// The version locked for the direct dependency that `alias` declares as
+    /// `specifier`. `None` when the lockfile may still hold another package
+    /// under that alias.
+    pub(super) fn version_of(&self, alias: &str, specifier: &str) -> Option<Version> {
+        let key = alias.parse::<PkgName>().ok()?;
+        let lockfile = self.document?;
+        let locked = lockfile.importers.get(self.id)?.direct_dependency(&key)?;
+        let (name, range) = PackageManifest::resolve_registry_dependency(alias, specifier);
+        let same_package = if range.contains(':') {
+            // Another protocol, such as `jsr:`, names its package its own way.
+            recorded_specifier(lockfile, alias, &locked.specifier) == Some(specifier)
+        } else {
+            let locked_name = locked.version
+                .as_alias()
+                .map(|target| &target.name)
+                .unwrap_or(&key);
+            *locked_name == name.parse::<PkgName>().ok()?
+        };
+        same_package
+            .then(|| locked.version.registry_version().cloned())
+            .flatten()
+    }
+}
+
+/// What `specifier` stood for when `lockfile` was written: the catalog entry a
+/// `catalog:` reference names, or the specifier itself.
+fn recorded_specifier<'a>(
+    lockfile: &'a Lockfile,
+    alias: &str,
+    specifier: &'a str,
+) -> Option<&'a str> {
+    let Some(catalog) = parse_catalog_protocol(specifier) else {
+        return Some(specifier);
+    };
+    let entry = lockfile.catalogs
+        .as_ref()?
+        .get(catalog)?
+        .get(alias)?;
+    Some(&entry.specifier)
 }
 
 /// What the branches accumulate on the way to a seed policy.

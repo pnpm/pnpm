@@ -2,15 +2,7 @@ use super::{
     BenchId,
     PNPR_SERVER_REGISTRY_ENV,
     PNPR_TARBALL_REWRITE_FROM_ENV,
-    PnprResolverServer,
-    PnprServer,
-    PnprServerPaths,
-    RevisionMockRegistry,
     WorkEnv,
-    append_pnpr_auth_to_npmrc,
-    cold_revision_mock_command,
-    distinct_public_route_registries,
-    mint_pnpr_token,
     mock_home::{
         COLD_ORIGIN,
         REVISION_MOCK,
@@ -23,10 +15,20 @@ use super::{
         served_revision_mock_origin,
         spawn_revision_mock,
     },
-    server_config::RevisionMockLaunch,
-    serves_npm_under_base_path,
-    wait_for_pnpr_ready,
-    write_pnpr_benchmark_config,
+    server_config::{
+        PnprResolverServer,
+        PnprServer,
+        PnprServerPaths,
+        RevisionMockLaunch,
+        RevisionMockRegistry,
+        append_pnpr_auth_to_npmrc,
+        cold_revision_mock_command,
+        distinct_public_route_registries,
+        mint_pnpr_token,
+        serves_npm_under_base_path,
+        wait_for_pnpr_ready,
+        write_pnpr_benchmark_config,
+    },
 };
 use crate::{
     cli_args::{
@@ -480,7 +482,7 @@ impl WorkEnv {
     /// untimed cache priming.
     ///
     /// When a revision has its own tarball-serving mock (see
-    /// [`Self::plan_revision_mocks`]), its `pacquet@<rev>` and `pnpr@<rev>`
+    /// [`Self::plan_revision_mocks`]), its `pnpm@<rev>` and `pnpr@<rev>`
     /// targets fetch from that mock instead of the shared one.
     pub(super) fn registry_for<'a>(
         &'a self,

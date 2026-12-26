@@ -1,13 +1,17 @@
-use super::{
-    Arc,
-    Hash,
-    Hasher,
-    PathBuf,
-    PkgNameVerPeer,
+use jiff::Timestamp;
+use pnpm_lockfile::PkgNameVerPeer;
+use pnpm_resolving_resolver_base::{
     PkgResolutionId,
     ResolveOptions,
-    Timestamp,
     WorkspacePackages,
+};
+use std::{
+    hash::{
+        Hash,
+        Hasher,
+    },
+    path::PathBuf,
+    sync::Arc,
 };
 
 /// Cache key for [`WorkspaceTreeCtx`](crate::WorkspaceTreeCtx)'s `resolved_by_wanted` map.

@@ -10,6 +10,7 @@ use derive_more::{
     Display,
     Error,
 };
+use node_semver::Version;
 use serde::{
     Deserialize,
     Serialize,
@@ -237,6 +238,13 @@ impl ImporterDepVersion {
             ImporterDepVersion::Alias(alias) => Some(&alias.suffix),
             ImporterDepVersion::Link(_) | ImporterDepVersion::File(_) => None,
         }
+    }
+
+    /// The version of the registry package this dependency resolves to, from
+    /// the default registry or a named one.
+    #[must_use]
+    pub fn registry_version(&self) -> Option<&'_ Version> {
+        self.ver_peer()?.registry_version()
     }
 }
 

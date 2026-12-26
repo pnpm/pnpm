@@ -1,9 +1,10 @@
 use super::{
-    Host,
-    PackError,
+    super::{
+        Host,
+        PackError,
+    },
     api,
     fixture,
-    json,
     touch,
 };
 use crate::dotenv::{
@@ -11,7 +12,10 @@ use crate::dotenv::{
     named_in_files,
 };
 use pnpm_reporter::SilentReporter;
-use serde_json::Value;
+use serde_json::{
+    Value,
+    json,
+};
 
 fn rejected_files(error: PackError) -> Vec<String> {
     let PackError::UnlistedDotenvFiles { files, .. } = error else {

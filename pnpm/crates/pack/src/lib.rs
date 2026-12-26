@@ -60,14 +60,7 @@ use derive_more::{
 };
 use manifest_entry::is_manifest_entry;
 use miette::Diagnostic;
-use pnpm_catalogs_types::Catalogs;
-use pnpm_cmd_shim::get_bins_from_package_manifest;
-use pnpm_config::NodeLinker;
-use pnpm_executor::{
-    LifecycleScriptError,
-    RunPostinstallHooks,
-    run_lifecycle_hook,
-};
+use pnpm_executor::LifecycleScriptError;
 use pnpm_exportable_manifest::{
     CreateExportableManifestError,
     CreateExportableManifestOptions,
@@ -87,21 +80,11 @@ use pnpm_fs_packlist::{
     packlist_with_sources,
     root_bundle_dep_names,
 };
-use pnpm_hooks::{
-    HookContext,
-    HookLogFn,
-    PnpmfileHooks,
-};
 use pnpm_package_manifest::{
     PackageManifestError,
     project_manifest_path,
 };
-use pnpm_reporter::{
-    HookLog,
-    LogEvent,
-    LogLevel,
-    Reporter,
-};
+use pnpm_reporter::Reporter;
 use serde_json::Value;
 use source::{
     PackSource,
@@ -110,16 +93,11 @@ use source::{
     with_registry_readme,
 };
 use std::{
-    collections::{
-        HashMap,
-        HashSet,
-    },
     io,
     path::{
         Path,
         PathBuf,
     },
-    sync::Arc,
 };
 
 /// The published manifest basename used in identity validation errors.
@@ -358,14 +336,15 @@ where
 {
     let (tarball_name, pack_destination) =
         resolve_output(&opts.output, &source.normalized_name, &source.published_version)?;
-    let files_map = packed_files_map(opts, &source)?;
+    let dest_dir = resolve_dest_dir(&source.dir, &opts.output, pack_destination.as_deref());
+    let dest_file = dest_dir.join(&tarball_name);
+    let files_map = packed_files_map(opts, &source, &dest_file)?;
     reject_unlisted_dotenv_files(&source.dir, &source.publish_manifest, &files_map)?;
     check_packed_bins_for_crlf(&files_map, &source.bins)?;
     let manifest_json = serde_json::to_string_pretty(&source.publish_manifest)
         .expect("publish manifest serializes to JSON")
         .into_bytes();
 
-    let dest_dir = resolve_dest_dir(&source.dir, &opts.output, pack_destination.as_deref());
     if !opts.output.dry_run {
         create_dest_dir::<Sys>(&dest_dir)?;
     }
@@ -378,11 +357,8 @@ where
 
     let mut archive = None;
     if !opts.output.dry_run {
-        let packed = PackedTarball {
-            dest_file: dest_dir.join(&tarball_name),
-            files_map: &files_map,
-            manifest_json: &manifest_json,
-        };
+        let packed =
+            PackedTarball { dest_file, files_map: &files_map, manifest_json: &manifest_json };
         archive = Some(write_tarball::<Sys>(&opts.output, &packed, &source.bins).await?);
         if !opts.scripts.ignore {
             opts.scripts.run_if_present::<Reporter>(
@@ -407,6 +383,7 @@ where
 fn packed_files_map(
     opts: &PackOptions,
     source: &PackSource,
+    dest_file: &Path,
 ) -> Result<indexmap::IndexMap<String, PathBuf>, PackError> {
     let mut files_map = package_file_sources(
         &opts.dir,
@@ -414,6 +391,25 @@ fn packed_files_map(
         &source.dir,
         &source.publish_manifest,
     )?;
+    let existing_output = if output::output_could_be_packed(&files_map, dest_file) {
+        output::existing_output_entries(dest_file)?
+    } else {
+        Vec::new()
+    };
+
+    if let Some(output_dir) = existing_output.first().and_then(|entry| entry.parent()) {
+        files_map.retain(|name, path| {
+            is_manifest_entry(name)
+                || !existing_output
+                    .iter()
+                    .any(|entry| path.file_name() == entry.file_name())
+                || path
+                    .parent()
+                    .map(realpath_missing)
+                    .as_deref()
+                    != Some(output_dir)
+        });
+    }
     reject_unshipped_private_dependencies(source, &files_map)?;
     // A composed entry supersedes any same-named on-disk file (e.g. a stale
     // committed CHANGELOG.md), so drop it from the file map before packing.
@@ -466,11 +462,6 @@ fn reject_unshipped_private_dependencies(
     source.private_workspace_dependencies
         .reject(&source.publish_manifest, &shipped)
         .map_err(PackError::PrivateWorkspaceDependency)
-}
-
-fn create_dest_dir<Sys: FsCreateDirAll>(dest_dir: &Path) -> Result<(), PackError> {
-    Sys::create_dir_all(dest_dir)
-        .map_err(|source| PackError::CreateDir { path: dest_dir.display().to_string(), source })
 }
 
 struct PackedTarball<'a> {
@@ -545,6 +536,7 @@ impl std::io::Write for DigestingWriter<'_> {
 mod output;
 
 use output::{
+    create_dest_dir,
     packed_tarball_path,
     realpath_missing,
     resolve_dest_dir,
@@ -566,7 +558,6 @@ mod lifecycle;
 use lifecycle::apply_before_packing;
 
 mod node_linker;
-use node_linker::prevent_bundled_dependencies_with_pnp;
 
 impl PackManifestOptions {
     pub(crate) async fn export<Reporter: self::Reporter>(

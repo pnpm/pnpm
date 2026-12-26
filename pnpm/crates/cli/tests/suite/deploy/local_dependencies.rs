@@ -1,14 +1,14 @@
-use std::process::Command;
-
+use super::pnpm_cmd;
+use crate::_utils::append_workspace_yaml_key;
 use assert_cmd::assert::OutputAssertExt;
-
-use super::{
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::{
     AddMockedRegistry,
-    CommandExtra,
     CommandTempCwd,
-    append_workspace_yaml_key,
+};
+use std::{
     fs,
-    pnpm_cmd,
+    process::Command,
 };
 
 /// A `file:` dependency may live outside the lockfile directory. Install

@@ -40,10 +40,6 @@ use pnpm_package_manifest::{
 use rayon::prelude::*;
 use std::{
     collections::BTreeSet,
-    fs::{
-        self,
-        DirEntry,
-    },
     io::ErrorKind,
     path::{
         Path,
@@ -375,10 +371,13 @@ fn collect_pattern_manifests(
     merge: &MergePatterns<'_>,
 ) -> Result<BTreeSet<PathBuf>, FindWorkspaceProjectsError> {
     let mut manifest_paths: BTreeSet<PathBuf> = BTreeSet::new();
+    // `join` keeps the pattern's `/` separators, which would mix with a
+    // Windows root's `\`. Normalize the pattern only: the root keeps its
+    // spelling, `..` included, as the glob walk does.
     match specialized_pattern(&pattern.normalized) {
         Some(SpecializedPattern::ChildrenOf(parent)) => {
             collect_manifests_in_children(
-                &merge.workspace_root.join(parent),
+                &merge.workspace_root.join(pnpm_fs::lexical_normalize(Path::new(parent))),
                 merge.workspace_root,
                 merge.user_negations,
                 merge.ignored_directories,
@@ -388,7 +387,7 @@ fn collect_pattern_manifests(
         }
         Some(SpecializedPattern::Literal(directory)) => {
             collect_literal_manifests_in(
-                &merge.workspace_root.join(directory),
+                &merge.workspace_root.join(pnpm_fs::lexical_normalize(Path::new(directory))),
                 merge.workspace_root,
                 merge.user_negations,
                 merge.ignored_directories,

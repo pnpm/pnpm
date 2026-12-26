@@ -11,22 +11,14 @@
 //! the same targets.
 
 use super::{
+    super::BuildModulesError,
     BuildCandidate,
-    BuildModulesError,
     BuildOneSnapshot,
-    LogEvent,
-    LogLevel,
-    PackageKey,
-    Path,
-    Reporter,
-    SkippedOptionalDependencyLog,
-    SkippedOptionalPackage,
-    SkippedOptionalReason,
-    apply_patch_to_dir,
     dependency_bins,
     lifecycle_scripts,
     patched_engines::{
         remove_linked_copies,
+        skip_incompatible_optional,
         skip_incompatible_optional_at,
     },
     reject_frozen_store_build,
@@ -35,12 +27,24 @@ use super::{
         FrozenStoreWrites,
         SideEffectsUpload,
     },
-    skip_incompatible_optional,
+};
+use pnpm_lockfile::PackageKey;
+use pnpm_patching::apply_patch_to_dir;
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
+    Reporter,
+    SkippedOptionalDependencyLog,
+    SkippedOptionalPackage,
+    SkippedOptionalReason,
 };
 use std::{
     fs,
     io,
-    path::PathBuf,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// Whether `context` builds into global virtual store slots: the isolated
@@ -105,10 +109,10 @@ fn build_and_place<Reporter: self::Reporter>(
     )? {
         return Ok(());
     }
-    if !slot.staged()? {
+    let Some(origin) = slot.stage()? else {
         return Ok(());
-    }
-    let built = build_staged::<Reporter>(context, snapshot_key, candidate, &slot.staging)
+    };
+    let built = build_staged::<Reporter>(context, snapshot_key, candidate, (&slot.staging, origin))
         .inspect_err(|_| slot.discard_staging())?;
     settle_built(context, (snapshot_key, cache_key), candidate, slot, built)
 }
@@ -179,9 +183,9 @@ fn build_staged<Reporter: self::Reporter>(
     context: &BuildOneSnapshot<'_>,
     snapshot_key: &PackageKey,
     candidate: &BuildCandidate<'_>,
-    staging: &Path,
+    (staging, origin): (&Path, StagedFrom),
 ) -> Result<Option<bool>, BuildModulesError> {
-    if let Some(patch) = candidate.patch {
+    if let Some(patch) = candidate.patch.filter(|_| origin.needs_patch()) {
         let patch_file_path = patch.patch_file_path
             .as_deref()
             .ok_or_else(|| BuildModulesError::PatchFilePathMissing {
@@ -189,9 +193,9 @@ fn build_staged<Reporter: self::Reporter>(
             })?;
         dependency_bins::record_mutation(context, snapshot_key)?;
         apply_patch_to_dir(staging, patch_file_path).map_err(BuildModulesError::PatchApply)?;
-        if skip_incompatible_optional_at::<Reporter>(context, snapshot_key, candidate, staging)? {
-            return Ok(None);
-        }
+    }
+    if skip_incompatible_optional_at::<Reporter>(context, snapshot_key, candidate, staging)? {
+        return Ok(None);
     }
     let has_side_effects = if candidate.should_run_scripts {
         dependency_bins::link_staged(context, snapshot_key)?;
@@ -264,6 +268,24 @@ impl WhenPlaced {
     }
 }
 
+/// Where the files in a staging directory came from.
+#[derive(Clone, Copy)]
+enum StagedFrom {
+    /// The link phase imported them from the store.
+    Import,
+    /// They are a copy of the placed package, which carries its patch.
+    PlacedPackage,
+}
+
+impl StagedFrom {
+    fn needs_patch(self) -> bool {
+        match self {
+            StagedFrom::Import => true,
+            StagedFrom::PlacedPackage => false,
+        }
+    }
+}
+
 /// A package's directory in its slot, and this install's staging
 /// directory beside it.
 struct PlacedPackage {
@@ -285,21 +307,21 @@ impl PlacedPackage {
             })
     }
 
-    /// Whether a package is staged for the build. A placed package that
-    /// the link phase left alone is staged as a copy of it.
-    fn staged(&self) -> Result<bool, BuildModulesError> {
+    /// Stage a package for the build. A placed package that the link phase
+    /// left alone is staged as a copy of it. `None` when there is neither.
+    fn stage(&self) -> Result<Option<StagedFrom>, BuildModulesError> {
         if self.staging.is_dir() {
-            return Ok(true);
+            return Ok(Some(StagedFrom::Import));
         }
         if !self.placed {
-            return Ok(false);
+            return Ok(None);
         }
         pnpm_fs::copy_dirent(&self.target, &self.staging)
             .map_err(|source| BuildModulesError::PlaceBuiltPackage {
                 path: self.staging.clone(),
                 source,
             })?;
-        Ok(true)
+        Ok(Some(StagedFrom::PlacedPackage))
     }
 
     /// Import a cached build into the slot, as the link phase imports any

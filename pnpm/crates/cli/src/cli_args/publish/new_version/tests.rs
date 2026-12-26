@@ -1,5 +1,5 @@
 use super::{
-    PublishArgs,
+    super::PublishArgs,
     set_projects_version,
 };
 use crate::cli_args::{

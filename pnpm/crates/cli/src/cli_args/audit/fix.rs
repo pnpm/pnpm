@@ -18,49 +18,45 @@ pub(crate) use update::{
 };
 
 use super::{
-    Arc,
     AuditAdvisory,
     AuditError,
     AuditReport,
-    BTreeMap,
-    Config,
-    ConfigAuditLevel,
-    DependencyGroup,
-    Deserialize,
     FixContext,
-    HashMap,
-    HashSet,
-    IntoDiagnostic,
-    Lockfile,
-    MultiSelect,
-    PackageVersionGuard,
-    Range,
-    RangeSpecStyle,
     ReleaseAgeExclusions,
-    Reporter,
-    ResolutionObserver,
-    State,
-    Timestamp,
-    Update,
-    Version,
-    blue,
-    color_severity,
-    encode_package_name,
-    green,
+    advisories::severity_number,
     normalize_ghsa_id,
-    package_semver,
-    parse_packument_timestamp,
-    red,
     satisfies_including_prerelease,
-    send_with_retry,
-    severity_name,
-    severity_number,
+};
+use miette::IntoDiagnostic;
+use node_semver::{
+    Range,
+    Version,
+};
+use pnpm_config::{
+    AuditLevel as ConfigAuditLevel,
+    Config,
 };
 use pnpm_network::{
+    encode_package_name,
     normalize_registry_url,
     redact_url_credentials,
+    send_with_retry,
+};
+use pnpm_registry::RangeSpecStyle;
+use pnpm_resolving_resolver_base::parse_packument_timestamp;
+use pnpm_time::ReleaseCutoff;
+use serde::Deserialize;
+use std::collections::{
+    BTreeMap,
+    HashMap,
+    HashSet,
 };
 use update::advisory_choices;
+
+#[cfg(target_family = "wasm")]
+use crate::dialoguer_wasm::MultiSelect;
+#[cfg(not(target_family = "wasm"))]
+use dialoguer::MultiSelect;
 
 /// Filter `report`'s advisories down to the set both fix methods and the
 /// interactive prompt operate on: severity at or above `audit_level` and
@@ -145,11 +141,13 @@ pub(super) async fn fix_override(
         return Ok(output);
     }
     write_overrides(context.settings_dir, &overrides, &existing_fixes)?;
-    let minimum_release_age = match release_age_exclusions {
-        ReleaseAgeExclusions::AddForPatches => config.resolved_minimum_release_age(),
+    let cutoff = match release_age_exclusions {
+        ReleaseAgeExclusions::AddForPatches => {
+            config.minimum_release_age_cutoff(config.resolved_reference_time())
+        }
         ReleaseAgeExclusions::SkipAdditions => None,
     };
-    if let Some(minimum_release_age) = minimum_release_age {
+    if let Some(cutoff) = cutoff {
         let mut fixing_advisories = pruned_advisories;
         fixing_advisories.extend(
             advisories
@@ -157,12 +155,8 @@ pub(super) async fn fix_override(
                 .filter(|(id, _)| existing_fixes.fixing_advisories.contains(*id))
                 .map(|(id, advisory)| (id.clone(), advisory.clone())),
         );
-        let added = resolve_minimum_release_age_excludes(
-            &fixing_advisories,
-            context.publish_infos,
-            minimum_release_age,
-            config.resolved_reference_time(),
-        )?;
+        let added =
+            minimum_release_age_excludes(&fixing_advisories, context.publish_infos, cutoff)?;
         append_override_age_excludes(&mut output, context.settings_dir, &added)?;
     }
     Ok(output)
@@ -317,37 +311,19 @@ fn publish_timestamps(time: HashMap<String, serde_json::Value>) -> Option<HashMa
     Some(timestamps)
 }
 
-/// Compute the age-gate exclusions for `advisories` using the publish-time
-/// maps the report validation already fetched, so a patched version published
-/// long before the cutoff gets no pointless `minimumReleaseAgeExclude` entry.
-/// Ports the publish-time lookup of pnpm's `createMinimumReleaseAgeExcludes`.
-fn resolve_minimum_release_age_excludes(
-    advisories: &BTreeMap<String, AuditAdvisory>,
-    publish_infos: &HashMap<String, PublishInfoLookup>,
-    minimum_release_age: u64,
-    now: Timestamp,
-) -> miette::Result<Vec<String>> {
-    // On overflow leave the cutoff uncomputable, as `PickPolicy::from_config`
-    // does; with no effective gate no bypass entries are needed.
-    let Some(cutoff) = pnpm_time::release_cutoff(now, minimum_release_age) else {
-        return Ok(Vec::new());
-    };
-    minimum_release_age_excludes(advisories, publish_infos, cutoff)
-}
-
 /// The `minimumReleaseAgeExclude` entries needed to keep the age gate from
 /// blocking the patched versions: one `name@version` spec per fixable
 /// advisory whose fix, the version
 /// [`PackumentPublishInfo::lowest_non_deprecated_version`] resolves the
-/// patched range to, is younger than `cutoff`. A version published at or
-/// before the cutoff doesn't need a bypass, and a version whose publish time
-/// is unknown keeps its entry so a genuinely fresh fix stays installable. An
+/// patched range to, is not admitted by `cutoff`. A version the cutoff admits
+/// doesn't need a bypass, and a version whose publish time is unknown keeps
+/// its entry so a genuinely fresh fix stays installable. An
 /// advisory the packument offers no fix for, or whose registry origin is
 /// ambiguous, gets no entry. Ports pnpm's `createMinimumReleaseAgeExcludes`.
 pub(crate) fn minimum_release_age_excludes(
     advisories: &BTreeMap<String, AuditAdvisory>,
     publish_infos: &HashMap<String, PublishInfoLookup>,
-    cutoff: Timestamp,
+    cutoff: ReleaseCutoff,
 ) -> miette::Result<Vec<String>> {
     let specs: Vec<String> = advisories
         .values()
@@ -369,7 +345,7 @@ pub(crate) fn minimum_release_age_excludes(
             let range = patched.parse::<Range>().ok()?;
             let (key, lowest) = info.lowest_non_deprecated_version(&range)?;
             match info.time.get(key).and_then(|raw| parse_packument_timestamp(raw)) {
-                Some(published_at) if published_at <= cutoff => None,
+                Some(published_at) if cutoff.admits(published_at) => None,
                 // A present-but-unparsable timestamp fails open like unknown
                 // publish times.
                 _ => Some(format!("{name}@{lowest}")),

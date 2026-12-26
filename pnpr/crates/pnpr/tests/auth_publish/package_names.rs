@@ -1,15 +1,19 @@
 use super::{
-    Body,
-    Request,
-    ServiceExt,
-    StatusCode,
-    TempDir,
     add_user_and_get_token,
     body_bytes,
-    publish_doc,
     router,
     static_config,
 };
+use crate::npm::publish_doc;
+use axum::{
+    body::Body,
+    http::{
+        Request,
+        StatusCode,
+    },
+};
+use tempfile::TempDir;
+use tower::ServiceExt;
 
 #[tokio::test]
 async fn publishing_rejects_invalid_new_names_before_storing_them() {

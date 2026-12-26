@@ -1,15 +1,19 @@
 //! The repository scopes a token issue grants.
 
 use crate::server::{
-    Action,
     AppState,
-    Identity,
-    RegistrySource,
-    authorize,
-    authorize_package,
-    resolve_ecosystem_source,
+    authentication::{
+        Action,
+        authorize,
+        authorize_package,
+    },
+    package_reads::{
+        RegistrySource,
+        resolve_ecosystem_source,
+    },
 };
 use pnpr_error::RegistryError;
+use pnpr_policy::Identity;
 use std::collections::BTreeMap;
 
 /// The scope request a token issue carries.

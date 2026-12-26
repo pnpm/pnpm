@@ -72,11 +72,20 @@ including when using [`lockfile.format: v13`](../settings/store.md#lockfileforma
 ## Options
 
 `pnpm deploy` accepts the options of [`pnpm install`](./install.md) for the install it runs into the target directory.
+It rejects `--dry-run` with `ERR_PNPM_DEPLOY_DRY_RUN`, because a deploy cannot run without writing the target directory.
 
 ### --force
 
 Allow deployment to a non-empty target directory. Without this flag, pnpm fails
 with `ERR_PNPM_DEPLOY_DIR_NOT_EMPTY` if the target directory is not empty.
+
+### --frozen-lockfile
+
+Fail the deployment if the workspace lockfile is not in sync with the `package.json` of the deployed project, or of a workspace project deployed with it. The failure is `ERR_PNPM_OUTDATED_LOCKFILE`, or `ERR_PNPM_NO_LOCKFILE` when the lockfile is missing and a project it would cover has dependencies. Nothing is written to the target directory.
+
+The check is the one [`pnpm install --frozen-lockfile`](./install.md#--frozen-lockfile) runs for the same projects, so [`--ignore-manifest-check`](./install.md#--ignore-manifest-check) skips the comparison with `package.json`. With [`sharedWorkspaceLockfile`](../workspaces.md#sharedworkspacelockfile) set to `false`, pnpm checks only the lockfile of the deployed project.
+
+The [`frozenLockfile`](../settings/store.md#frozenlockfile) setting turns the check on too, and `--no-frozen-lockfile` turns it off. Unlike `pnpm install`, `pnpm deploy` does not turn it on by default in CI.
 
 ### --ignore-scripts
 

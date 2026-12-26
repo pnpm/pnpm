@@ -38,9 +38,11 @@ pnpm-engine-runtime-node-resolver = { workspace = true }
 pnpm-pnpr-client = { workspace = true }
 pnpm-env-installer = { workspace = true }
 pnpm-executor = { workspace = true, features = ["shell-emulator"] }
+pnpm-exportable-manifest = { workspace = true }
 pnpm-fs = { workspace = true }
 pnpm-git-fetcher = { workspace = true, features = ["shell-emulator"] }
 pnpm-github-actions = { workspace = true }
+pnpm-github-releases = { workspace = true }
 pnpm-global = { workspace = true }
 pnpm-graph-hasher = { workspace = true }
 pnpm-hooks = { workspace = true }
@@ -71,6 +73,7 @@ pnpm-package-manager = { workspace = true, features = ["runtime-provisioning", "
 pnpm-patching = { workspace = true }
 pnpm-package-is-installable = { workspace = true }
 pnpm-registry = { workspace = true }
+pnpm-release-record = { workspace = true }
 pnpm-release-notes = { workspace = true }
 pnpm-reporter = { workspace = true }
 pnpm-resolving-deps-resolver = { workspace = true }
@@ -90,7 +93,6 @@ pnpm-text-sanitize = { workspace = true }
 pnpm-text-section = { workspace = true }
 pnpm-diagnostics = { workspace = true }
 pnpm-directory-fetcher = { workspace = true }
-pnpm-exportable-manifest = { workspace = true }
 pnpm-time = { workspace = true }
 pnpm-tool-protocol = { workspace = true }
 pnpm-versioning = { workspace = true }
@@ -165,6 +167,7 @@ libc = { workspace = true }
 # Keep in sync with the `#[global_allocator]` in `src/bin/main.rs`.
 [target.'cfg(all(any(target_os = "linux", target_os = "macos", target_os = "windows"), any(target_arch = "x86_64", target_arch = "aarch64")))'.dependencies]
 mimalloc = { workspace = true }
+pnpm-ffi-mimalloc = { workspace = true }
 
 [dev-dependencies]
 pnpm-testing-utils = { workspace = true }
@@ -179,7 +182,6 @@ command-extra = { workspace = true }
 dialoguer = { workspace = true }
 flate2 = { workspace = true }
 insta = { workspace = true }
-libsqlite3-sys = { workspace = true }
 mockito = { workspace = true }
 pretty_assertions = { workspace = true }
 rusqlite = { workspace = true }
@@ -205,6 +207,3 @@ pnpm-http = { workspace = true }
 
 [lints]
 workspace = true
-
-[package.metadata.cargo-udeps.ignore]
-development = ["libsqlite3-sys"]

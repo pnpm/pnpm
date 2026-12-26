@@ -1,19 +1,23 @@
 use super::{
     FreshInputs,
-    ManifestSlots,
     OwnedInputs,
     errors::InstallWithFreshLockfileError,
-    fix_lockfile_copy,
     hook_log_fn,
-    include_transitive_optional_dependencies,
-    is_partial_workspace_selection,
     manifest_transforms,
+    persist::fix_lockfile_copy,
+    plan::{
+        include_transitive_optional_dependencies,
+        is_partial_workspace_selection,
+    },
+    resolution::{
+        ManifestSlots,
+        start_early_materialization,
+    },
     resolver_setup,
     seed_policy::{
         UpdateSeedPolicy,
         update_reuse_scopes,
     },
-    start_early_materialization,
 };
 
 mod stores;
@@ -314,6 +318,9 @@ impl TrustGate {
 pub(super) struct Patches {
     pub(super) record: Option<Arc<pnpm_patching::PatchGroupRecord>>,
     pub(super) hashes: Option<BTreeMap<String, String>>,
+    /// The unused entries [`Self::hashes`] no longer holds, to remove once
+    /// the lockfile is saved.
+    pub(super) prune: Option<crate::patch::UnusedPatchPrune>,
 }
 impl Patches {
     fn resolve(config: &Config) -> Result<Self, InstallWithFreshLockfileError> {
@@ -325,7 +332,30 @@ impl Patches {
             hashes: config
                 .patched_dependency_hashes()
                 .map_err(InstallWithFreshLockfileError::CalcPatchHashes)?,
+            prune: None,
         })
+    }
+
+    /// Leave the `unused` patches that `unused: prune` removes out of the
+    /// lockfile.
+    pub(super) fn prune_unused(
+        &mut self,
+        config: &Config,
+        unused: Vec<String>,
+    ) -> Result<(), InstallWithFreshLockfileError> {
+        let Some(prune) = crate::patch::UnusedPatchPrune::plan(config, unused)
+            .map_err(InstallWithFreshLockfileError::PruneUnusedPatches)?
+        else {
+            return Ok(());
+        };
+        if let Some(hashes) = &mut self.hashes {
+            hashes.retain(|key, _| !prune.patches().contains(key));
+        }
+        self.hashes = self.hashes
+            .take()
+            .filter(|hashes| !hashes.is_empty());
+        self.prune = Some(prune);
+        Ok(())
     }
 }
 /// Where lockfile reuse is suppressed: `pnpm update` must re-resolve

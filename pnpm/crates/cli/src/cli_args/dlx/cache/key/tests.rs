@@ -1,13 +1,15 @@
 use super::{
-    BTreeMap,
     CacheKeyInputs,
     CachePolicyInputs,
-    SupportedArchitectures,
     architecture_key_inputs,
     create_cache_key,
 };
-use pnpm_package_is_installable::ArchitectureAxes;
+use pnpm_package_is_installable::{
+    ArchitectureAxes,
+    SupportedArchitectures,
+};
 use serde_json::json;
+use std::collections::BTreeMap;
 
 fn cache_key_for(axes: &SupportedArchitectures) -> String {
     let pkgs = vec!["node@runtime:22.0.0".to_string()];

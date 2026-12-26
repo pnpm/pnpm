@@ -1,0 +1,7 @@
+{
+  "name": "@pnpm.e2e/audit-fix-holder-range",
+  "version": "1.0.0",
+  "dependencies": {
+    "@pnpm.e2e/audit-fix-holder": "^1.0.0"
+  }
+}

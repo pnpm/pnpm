@@ -1,15 +1,10 @@
-use super::{
-    Arc,
-    Config,
+use super::SelectedProject;
+use miette::{
     Context,
-    HashMap,
-    HashSet,
     IntoDiagnostic,
-    Path,
-    PathBuf,
-    SelectedProject,
 };
 use pnpm_config::{
+    Config,
     DeployedManifest,
     DeployedManifests,
 };
@@ -19,7 +14,18 @@ use pnpm_exportable_manifest::{
 };
 use pnpm_fs::write_atomic;
 use pnpm_package_manifest::safe_read_package_json_from_dir;
-use std::fs;
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    fs,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
 
 /// The published manifests of the workspace packages, as `pnpm pack` writes
 /// them, with the scripts kept. The deploy install uses the ones of the

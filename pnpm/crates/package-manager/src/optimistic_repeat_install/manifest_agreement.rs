@@ -1,15 +1,6 @@
 //! Whether the manifests on disk still agree with the lockfile.
 
 use super::{
-    Config,
-    DependencyGroup,
-    ImporterDepVersion,
-    Lockfile,
-    OptimisticRepeatInstallCheck,
-    PackageManifest,
-    Path,
-    ProjectSnapshot,
-    WorkspaceState,
     current_lockfile::{
         CurrentLockfile,
         OUTDATED_DEPS,
@@ -18,13 +9,29 @@ use super::{
         selection_matches_wanted_lockfile,
     },
     freshness::{
+        GatePolicy,
         ProjectStatus,
         Stale,
     },
+};
+use crate::install_state::{
+    OptimisticRepeatInstallCheck,
     validation::manifest_digest,
 };
+use pnpm_config::Config;
+use pnpm_lockfile::{
+    ImporterDepVersion,
+    Lockfile,
+    ProjectSnapshot,
+};
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
+use pnpm_workspace_state::WorkspaceState;
 use rayon::prelude::*;
 use settings_drift::check_settings_match_lockfile;
+use std::path::Path;
 use transforms::ManifestTransforms;
 
 mod settings_drift;
@@ -62,13 +69,14 @@ pub(crate) fn manifest_stats(
 /// still be satisfied by it, and the current lockfile must record what it
 /// materializes for each project whose install was never proven against it.
 /// `current` stands in for a missing wanted lockfile.
-pub(crate) fn held_projects_match_lockfile(
+pub(super) fn held_projects_match_lockfile(
     check: &OptimisticRepeatInstallCheck<'_>,
     state: &WorkspaceState,
     held: &[&ManifestStat<'_>],
     current: &CurrentLockfile<'_>,
+    policy: &GatePolicy<'_>,
 ) -> Result<(), Stale> {
-    require_recorded_registry_routes(state, held)?;
+    require_recorded_registry_routes(state, held, policy)?;
     let lockfile = check.lockfile
         .get()
         .map_err(|_| Stale::Content("the wanted lockfile cannot be read or parsed"))?;
@@ -94,7 +102,10 @@ pub(crate) fn held_projects_match_lockfile(
             let Some(current) = current else {
                 // Without either lockfile only a project with nothing to
                 // install is current.
-                return if held.iter().any(|stat| super::manifest_has_runtime_deps(stat.manifest)) {
+                return if held
+                    .iter()
+                    .any(|stat| crate::install_state::manifest_has_runtime_deps(stat.manifest))
+                {
                     Err(Stale::NoLockfile)
                 } else {
                     Ok(())
@@ -110,14 +121,16 @@ pub(crate) fn held_projects_match_lockfile(
 fn require_recorded_registry_routes(
     state: &WorkspaceState,
     held: &[&ManifestStat<'_>],
+    policy: &GatePolicy<'_>,
 ) -> Result<(), Stale> {
     // A plain lockfile key cannot prove which registry an unrecorded project used.
-    if state.settings.installed_registry_routes.is_some()
+    if policy.registry_routes.compares()
+        && state.settings.installed_registry_routes.is_some()
         && held
             .iter()
             .any(|stat| {
                 stat.status == ProjectStatus::Unrecorded
-                    && super::manifest_has_runtime_deps(stat.manifest)
+                    && crate::install_state::manifest_has_runtime_deps(stat.manifest)
             })
     {
         return Err(Stale::SettingChanged("registryRoutes"));
@@ -179,7 +192,7 @@ fn require_recorded_in_current(
     if let Some((_, stat)) = unproven
         .iter()
         .find(|(importer_id, stat)| {
-            super::manifest_has_runtime_deps(stat.manifest)
+            crate::install_state::manifest_has_runtime_deps(stat.manifest)
                 && !current_records_importer(current, importer_id, stat.status)
         })
     {

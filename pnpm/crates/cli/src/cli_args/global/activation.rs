@@ -23,13 +23,8 @@ use pnpm_cmd_shim::{
     FsWalkFiles,
     Host,
     PackageBinSource,
-    remove_bin,
 };
-use pnpm_fs::{
-    read_symlink_dir,
-    relative_path,
-    remove_symlink_dir,
-};
+use pnpm_fs::remove_symlink_dir;
 use slots::{
     SavedBinSlot,
     backup_bin_slots,

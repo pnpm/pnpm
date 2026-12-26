@@ -1,6 +1,6 @@
 use super::{
+    super::errors::InstallWithFreshLockfileError,
     HookedLockfile,
-    InstallWithFreshLockfileError,
     after_all_resolved,
     capture_wanted_lockfile,
     save_wanted_lockfile,
@@ -98,10 +98,6 @@ impl PnpmfileHooks for SpyAfterAllResolvedHook {
         _: PreResolutionHookLogger,
     ) -> Result<PreResolutionHookContext, HookError> {
         Ok(ctx)
-    }
-
-    async fn filter_log(&self, _: Value, _: HookContext) -> bool {
-        true
     }
 
     async fn has_after_all_resolved(&self) -> Result<bool, HookError> {

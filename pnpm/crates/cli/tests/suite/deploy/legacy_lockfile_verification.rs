@@ -1,15 +1,17 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    Path,
-    append_workspace_yaml_key,
     deployed_package_version,
     pnpm_cmd,
     set_app_foo_dependency,
     write_workspace,
 };
+use crate::_utils::append_workspace_yaml_key;
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::path::Path;
 
 /// A workspace whose lockfile pins `@pnpm.e2e/foo@100.0.0`, then a
 /// `minimumReleaseAge` of 100 years that rejects every version the mocked

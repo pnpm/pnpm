@@ -98,20 +98,43 @@ pub async fn resolve_ref<Runner: GitCommandRunner + ?Sized>(
     ref_: &str,
     range: Option<&str>,
 ) -> Result<String, GitResolveRefError> {
-    let committish = is_committish(ref_);
-    if committish && ref_.len() == 40 {
-        return Ok(ref_.to_string());
+    let looks_committish = is_committish(ref_);
+    // Git prints object ids in lowercase, so a hash is matched against
+    // `ls-remote` output and recorded in that case.
+    let commit_prefix = ref_.to_ascii_lowercase();
+    // A full SHA-1 hash skips the round trip to the remote. Longer hex can't:
+    // only the remote's object format says whether it is a commit hash.
+    if looks_committish && ref_.len() == 40 {
+        return Ok(commit_prefix);
     }
     // Pass `None` for the ref filter when either `range` is set or the
     // ref looks like a committish: there is no single canonical ref
     // name to filter on in those cases.
-    let filter = if range.is_some() || committish { None } else { Some(ref_) };
+    let filter = if range.is_some() || looks_committish { None } else { Some(ref_) };
     let refs = get_repo_refs(runner, repo, filter).await.map_err(GitResolveRefError::Runner)?;
-    let commit = resolve_ref_from_refs(&refs, repo, ref_, committish, range)?;
-    if committish && !commit.starts_with(ref_) {
+    let committish = looks_committish && can_be_commit_hash(ref_, &refs);
+    if committish && ref_.len() == 64 {
+        return Ok(commit_prefix);
+    }
+    let commit_prefix = committish.then_some(commit_prefix.as_str());
+    let commit = resolve_ref_from_refs(&refs, repo, ref_, commit_prefix, range)?;
+    if let Some(commit_prefix) = enforced_commit_prefix(ref_, commit_prefix, range)
+        && !commit.starts_with(commit_prefix)
+    {
         return Err(GitResolveRefError::AmbiguousRef { ref_: ref_.to_string(), commit });
     }
     Ok(commit)
+}
+
+/// The commit prefix the resolved commit must start with. Without a range, a
+/// tip that does not start with an uppercase reference matched it by name,
+/// as `ls-remote` prints no uppercase hash, so that name is not checked.
+fn enforced_commit_prefix<'prefix>(
+    ref_: &str,
+    commit_prefix: Option<&'prefix str>,
+    range: Option<&str>,
+) -> Option<&'prefix str> {
+    commit_prefix.filter(|commit_prefix| range.is_some() || *commit_prefix == ref_)
 }
 
 /// Read all matching refs from a git repository.
@@ -124,14 +147,25 @@ pub async fn get_repo_refs<Runner: GitCommandRunner + ?Sized>(
     Ok(parse_ls_remote(&stdout))
 }
 
-/// `true` when `ref` is a 7-40-character lowercase hex string.
+/// `true` when `ref` is a 7-64-character hex string in either letter case,
+/// the shape of a SHA-1 or SHA-256 commit hash, abbreviated or full.
 fn is_committish(ref_: &str) -> bool {
-    let bytes = ref_.as_bytes();
-    bytes.len() >= 7
-        && bytes.len() <= 40
-        && bytes
-            .iter()
-            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    (7..=64).contains(&ref_.len()) && ref_.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// Whether `ref_`, a hex string, can be a commit hash of the remote
+/// that listed `refs`. Past 40 characters it cannot in a SHA-1 repository,
+/// where it is a branch or tag name. A remote that lists no refs has no
+/// branch or tag to name.
+fn can_be_commit_hash(ref_: &str, refs: &HashMap<String, String>) -> bool {
+    ref_.len() <= 40 || !lists_sha1_commits(refs)
+}
+
+/// Whether `refs`, as [`get_repo_refs`] reads them, come from a SHA-1
+/// repository.
+fn lists_sha1_commits(refs: &HashMap<String, String>) -> bool {
+    refs.values()
+        .any(|commit| commit.len() == 40)
 }
 
 /// Parse the `git ls-remote` stdout into `{ ref_name -> commit_sha }`.
@@ -152,11 +186,11 @@ fn resolve_ref_from_refs(
     refs: &HashMap<String, String>,
     repo: &str,
     ref_: &str,
-    committish: bool,
+    commit_prefix: Option<&str>,
     range: Option<&str>,
 ) -> Result<String, GitResolveRefError> {
     let Some(range) = range else {
-        return resolve_exact_ref(refs, ref_, committish)
+        return resolve_exact_ref(refs, ref_, commit_prefix)
             .ok_or_else(|| GitResolveRefError::UnknownRef {
                 ref_: ref_.to_string(),
                 repo: redact_and_sanitize(repo),
@@ -165,12 +199,12 @@ fn resolve_ref_from_refs(
     resolve_range(refs, repo, range)
 }
 
-/// Exact-ref lookup, in priority order, falling back for a `committish` to
-/// any ref tip starting with the partial commit string.
+/// Exact-ref lookup, in priority order, falling back for a `commit_prefix` to
+/// the one ref tip starting with it.
 fn resolve_exact_ref(
     refs: &HashMap<String, String>,
     ref_: &str,
-    committish: bool,
+    commit_prefix: Option<&str>,
 ) -> Option<String> {
     let lookup_keys = [
         ref_.to_string(),
@@ -185,15 +219,13 @@ fn resolve_exact_ref(
     {
         return Some(commit.clone());
     }
-    if !committish {
-        return None;
-    }
+    let commit_prefix = commit_prefix?;
     // Dedupe across multiple refs that point at the same commit
     // (`refs/heads/main` and `refs/tags/v1` may both point at the same SHA);
     // an ambiguous prefix resolves to nothing.
     let mut matches: BTreeSet<&String> = refs
         .values()
-        .filter(|value| value.starts_with(ref_))
+        .filter(|value| value.starts_with(commit_prefix))
         .collect();
     if matches.len() != 1 {
         return None;

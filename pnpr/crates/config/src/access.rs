@@ -1,11 +1,13 @@
-use super::{
+use pnpr_error::RegistryError;
+use pnpr_policy::{
     AccessList,
     AccessToken,
-    BTreeSet,
+};
+use serde::{
     Deserialize,
-    RegistryError,
     Serialize,
 };
+use std::collections::BTreeSet;
 
 /// A YAML permission value: a sequence of tokens, or a scalar naming exactly
 /// one token. Every entry is taken verbatim; there is no whitespace
@@ -101,13 +103,11 @@ pub fn validate_member_name(member: &str) -> Result<(), String> {
 pub fn validate_access_token(token: &str) -> Result<(), String> {
     validate_single_token(token)?;
     if let Some(builtin) = token.strip_prefix('$') {
-        if !matches!(builtin, "all" | "authenticated" | "anonymous" | "owners") {
-            return Err(format!(
-                "unknown built-in access token {token:?}; the built-in groups are `$all`, \
-                 `$authenticated`, `$anonymous`, and `$owners`",
-            ));
-        }
-        return Ok(());
+        return if matches!(builtin, "all" | "authenticated" | "owners") {
+            Ok(())
+        } else {
+            Err(unknown_builtin(token))
+        };
     }
     if let Some((kind, name)) = token.split_once(':') {
         return match kind {
@@ -126,10 +126,21 @@ pub fn validate_access_token(token: &str) -> Result<(), String> {
         };
     }
     let bare = token.strip_prefix('@').unwrap_or(token);
-    if matches!(bare, "all" | "authenticated" | "anonymous" | "owners") {
-        return Err(format!(r#"unknown access token {token:?}; did you mean "${bare}"?"#));
+    match bare {
+        "all" | "authenticated" | "owners" => {
+            Err(format!(r#"unknown access token {token:?}; did you mean "${bare}"?"#))
+        }
+        // Reserved, so Verdaccio's spelling is not read as an account ID.
+        "anonymous" => Err(unknown_builtin(token)),
+        _ => Ok(()),
     }
-    Ok(())
+}
+
+fn unknown_builtin(token: &str) -> String {
+    format!(
+        "unknown built-in access token {token:?}; the built-in groups are `$all`, \
+         `$authenticated`, and `$owners`",
+    )
 }
 
 /// Reject a value that is not exactly one token: the empty string, or a

@@ -1,17 +1,21 @@
 use super::{
-    BTreeMap,
-    Config,
-    Deserialize,
-    HashMap,
+    super::sanitize_response_body,
     SignaturesError,
+};
+use pnpm_config::Config;
+use pnpm_network::{
     ThrottledClient,
     encode_package_name,
+    normalize_registry_url,
     redact_url_credentials,
-    sanitize_response_body,
     send_with_retry,
     walk_reqwest_chain,
 };
-use pnpm_network::normalize_registry_url;
+use serde::Deserialize;
+use std::collections::{
+    BTreeMap,
+    HashMap,
+};
 
 #[derive(Debug, Clone, Deserialize)]
 pub(super) struct RegistryKey {

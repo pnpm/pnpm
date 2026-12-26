@@ -1,14 +1,12 @@
 //! Whether a recorded registry-key verification still covers the lockfile.
 
 use super::{
-    super::{
-        OptimisticRepeatInstallCheck,
-        WorkspaceState,
-    },
     GatePolicy,
     InputDrift,
     Stale,
 };
+use crate::install_state::OptimisticRepeatInstallCheck;
+use pnpm_workspace_state::WorkspaceState;
 
 /// A recorded registry-key verification covers the lockfile it was made for,
 /// and a passing check carries it forward. A changed lockfile with outdated

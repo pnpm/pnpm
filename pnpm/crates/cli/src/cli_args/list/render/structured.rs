@@ -1,15 +1,23 @@
 use super::{
-    DependencyNode,
-    HashSet,
-    LongPkgInfo,
-    Map,
-    Path,
     ProjectHierarchy,
-    Value,
     has_pkg_name_prefix,
+};
+use crate::cli_args::deps_tree::{
+    DependencyNode,
+    render::{
+        LongPkgInfo,
+        plain,
+        read_long_pkg_info,
+    },
+};
+use serde_json::{
+    Map,
+    Value,
     json,
-    plain,
-    read_long_pkg_info,
+};
+use std::{
+    collections::HashSet,
+    path::Path,
 };
 
 // --- parseable ---------------------------------------------------------------

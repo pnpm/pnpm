@@ -1,24 +1,32 @@
 use super::{
-    Arc,
-    BTreeSet,
-    DepsRequiringBuildSink,
-    EngineMode,
-    InstallOptions,
-    NetworkConfigInput,
-    NoProxyOverlay,
-    NoProxySetting,
-    ProxyConfigInput,
-    begin_stats,
-    build_overlay,
+    super::{
+        EngineMode,
+        InstallOptions,
+        NetworkConfigInput,
+        ProxyConfigInput,
+        is_lockfile_only,
+        overlay::build_overlay,
+        run_install_inner,
+        take_deps_requiring_build,
+        validation::reject_unsupported_install_options,
+    },
     install_options,
     install_options_for,
-    is_lockfile_only,
     network_config,
-    reject_unsupported_install_options,
-    run_install_inner,
     script_deps_install_options,
-    take_deps_requiring_build,
-    take_stats,
+};
+use crate::{
+    config::NoProxyOverlay,
+    reporter_bridge::{
+        begin_stats,
+        take_stats,
+    },
+};
+use pnpm_network::NoProxySetting;
+use pnpm_package_manager::DepsRequiringBuildSink;
+use std::{
+    collections::BTreeSet,
+    sync::Arc,
 };
 
 #[test]

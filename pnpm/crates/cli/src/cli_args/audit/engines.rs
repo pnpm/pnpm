@@ -3,12 +3,7 @@
 
 use super::{
     AuditGraph,
-    HashMap,
-    HashSet,
     Include,
-    Lockfile,
-    PackageKey,
-    PackageMetadata,
     importers::load_audited_lockfiles,
     origins::{
         Audited,
@@ -28,14 +23,25 @@ use pnpm_deps_restorer::{
     incompatible_required_packages,
     materialization_plan::with_locked_runtime_node,
 };
-use pnpm_lockfile::ProjectSnapshot;
+use pnpm_lockfile::{
+    Lockfile,
+    PackageKey,
+    PackageMetadata,
+    ProjectSnapshot,
+};
 use pnpm_package_is_installable::{
     InstallabilityError,
     UnsupportedEngineError,
     UnsupportedPlatformError,
 };
 use serde::Serialize;
-use std::path::Path;
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    path::Path,
+};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -81,7 +87,7 @@ pub(super) struct PlatformFields {
 /// The installed packages that an install warns about because they don't
 /// support the host. `None` when the selectors matched no project.
 pub(super) fn find_incompatible(
-    state: &crate::State,
+    state: &crate::state::State,
     include: Include,
     lockfile_dir: &Path,
 ) -> miette::Result<Option<Vec<IncompatiblePackage>>> {
@@ -139,7 +145,7 @@ impl Audited for IncompatiblePackage {
 /// the system Node.js, and the `supportedArchitectures`. The pin is read
 /// from the whole lockfile, since a workspace filter can leave the root
 /// project out of the audited importers.
-fn installability_host(state: &crate::State) -> miette::Result<InstallabilityHost> {
+fn installability_host(state: &crate::state::State) -> miette::Result<InstallabilityHost> {
     let config = state.config;
     let mut host =
         InstallabilityHost::detect_with(config.engine_strict, config.node_version.clone());

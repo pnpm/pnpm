@@ -10,29 +10,33 @@ pub(super) use namespace::{
 mod namespace;
 mod rules;
 
-use std::collections::BTreeSet;
-
-use rules::claimed;
-
 use super::{
-    DefaultRegistryFile,
-    Ecosystem,
-    EnvVar,
     HostedConfig,
-    HostedFile,
-    IndexMap,
+    TarballFormat,
+    UpstreamConfig,
+    config_file::{
+        DefaultRegistryFile,
+        HostedFile,
+        RegistryFile,
+        UpstreamFile,
+    },
+    upstream::{
+        UpstreamConfigFile,
+        resolve_upstream_config,
+    },
+};
+use indexmap::IndexMap;
+use pnpm_env_replace::EnvVar;
+use pnpr_error::RegistryError;
+use pnpr_registry::{
+    Ecosystem,
     PackagePattern,
     Registries,
     Registry,
     RegistryConfigError,
-    RegistryError,
-    RegistryFile,
-    TarballFormat,
-    UpstreamConfig,
-    UpstreamConfigFile,
-    UpstreamFile,
-    resolve_upstream_config,
 };
+use rules::claimed;
+use std::collections::BTreeSet;
 
 /// Turn a static [`RegistryConfigError`] into the server-wide config error so a
 /// bad registry set fails startup and config reload like any other.
@@ -216,6 +220,13 @@ pub(super) fn build_hosted_entry(
     let namespace = registry.namespace.unwrap_or_default();
     validate_namespace(name, &namespace)?;
     let ecosystem = registry.ecosystem.unwrap_or_default();
+    if !ecosystem.hostable() {
+        return Err(RegistryError::InvalidConfig {
+            reason: format!(
+                "registry {name:?} serves `{ecosystem}`, which only an upstream serves",
+            ),
+        });
+    }
     if let Some((other, _)) = hosted
         .iter()
         .find(|(other_name, existing): &(&String, &HostedConfig)| {
@@ -285,6 +296,7 @@ pub(super) fn resolve_upstream_registry<Sys: EnvVar>(
             ),
         });
     }
+    let checksums = upstream_checksums(name, &file)?;
     let upstream_config_file = UpstreamConfigFile {
         url: file.url,
         auth: file.auth,
@@ -301,7 +313,37 @@ pub(super) fn resolve_upstream_registry<Sys: EnvVar>(
         minimum_release_age: file.minimum_release_age,
         minimum_release_age_exclude: file.minimum_release_age_exclude,
     };
-    resolve_upstream_config::<Sys>(name, upstream_config_file)
+    let mut resolved = resolve_upstream_config::<Sys>(name, upstream_config_file)?;
+    resolved.caching.checksums = checksums;
+    Ok(resolved)
+}
+
+/// The checksum source of a `files` upstream: a `checksums` manifest name or
+/// `api: github`, which no other ecosystem reads.
+fn upstream_checksums(
+    name: &str,
+    file: &UpstreamFile,
+) -> Result<Option<crate::FileChecksums>, RegistryError> {
+    let field = match (&file.checksums, file.api) {
+        (None, None) => return Ok(None),
+        (Some(_), Some(_)) => "`checksums` and `api`, which exclude each other",
+        (Some(_), None) => "`checksums`",
+        (None, Some(_)) => "`api`",
+    };
+    let invalid = |reason: &str| RegistryError::InvalidConfig {
+        reason: format!("upstream registry {name:?} declares {field}, {reason}"),
+    };
+    if file.ecosystem != Some(Ecosystem::Files) {
+        return Err(invalid("which only a `files` registry reads"));
+    }
+    match &file.checksums {
+        _ if file.api.is_some() && file.checksums.is_some() => Err(invalid("so declare one")),
+        Some(manifest) if !crate::is_plain_file_name(manifest) => {
+            Err(invalid("which must be a file name"))
+        }
+        Some(manifest) => Ok(Some(crate::FileChecksums::Manifest(manifest.clone()))),
+        None => Ok(Some(crate::FileChecksums::GitHub)),
+    }
 }
 
 /// Public origins must reject credentials and access gates rather than silently

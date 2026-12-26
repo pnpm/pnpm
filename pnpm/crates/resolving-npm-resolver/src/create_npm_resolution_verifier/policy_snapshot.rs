@@ -1,18 +1,22 @@
 use super::{
-    BTreeMap,
-    Digest,
-    HashMap,
-    JsonValue,
-    Pipe,
     ReleaseAgeCheck,
-    Sha256,
-    Timestamp,
     TrustCheck,
-    TrustPolicy,
     VerificationMetadataClient,
     VerificationRegistryRoutes,
     VerificationReleaseAgeOptions,
-    normalized_registry_key,
+};
+use jiff::Timestamp;
+use pipe_trait::Pipe;
+use pnpm_lockfile::normalized_registry_key;
+use pnpm_resolving_resolver_base::TrustPolicy;
+use serde_json::Value as JsonValue;
+use sha2::{
+    Digest,
+    Sha256,
+};
+use std::collections::{
+    BTreeMap,
+    HashMap,
 };
 
 pub(super) fn sorted_unique(values: Vec<String>) -> Vec<String> {
@@ -72,6 +76,9 @@ fn insert_structural_and_routing_policy(
     // Same cache identity rule for the missing-integrity structural check.
     map.insert("integrityRequired".to_string(), JsonValue::Bool(true));
     map.insert("variationResolutionsVerified".to_string(), JsonValue::Bool(true));
+    // Runs that dated versions from a partial `time` map. Earlier runs
+    // skipped the age check for the whole package.
+    map.insert("partialPublishTimes".to_string(), JsonValue::Bool(true));
     map.insert(
         "namedRegistriesRouting".to_string(),
         JsonValue::String(named_registries_routing_digest(&routing.registries_by_prefix)),
@@ -162,16 +169,15 @@ pub(super) fn past_check_time_is_not_later(
     }
 }
 
-/// `Some` whenever the age check is active. An age older than the earliest
-/// representable instant saturates to [`Timestamp::MIN`], so it rejects every
-/// version instead of disabling the check.
+/// `Some` whenever the age check is active, saturated as
+/// [`pnpm_time::ReleaseCutoff::saturating_timestamp`] describes.
 pub(super) fn minimum_release_age_cutoff(
     opts: &VerificationReleaseAgeOptions,
     now: Option<Timestamp>,
 ) -> Option<Timestamp> {
     let minutes = opts.minimum_minutes.filter(|minutes| *minutes > 0)?;
     let now = now.unwrap_or_else(Timestamp::now);
-    pnpm_time::release_cutoff(now, minutes).unwrap_or(Timestamp::MIN).pipe(Some)
+    pnpm_time::release_cutoff(now, minutes).saturating_timestamp().pipe(Some)
 }
 
 pub(super) fn cached_policy_patterns(

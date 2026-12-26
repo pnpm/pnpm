@@ -3,23 +3,31 @@
 use super::{
     AuditIndexRequest,
     AuditPathIndex,
-    BTreeMap,
-    ConfigAuditLevel,
-    Deserialize,
-    Diagnostic,
-    Display,
-    EnvLockfile,
-    Error,
-    HashSet,
     Include,
-    Lockfile,
     PathInfo,
-    Serialize,
+    advisories::parse_audit_level,
     build_audit_path_index,
     infer_patched_versions,
     lockfile_to_audit_request,
-    parse_audit_level,
     satisfies_safe,
+};
+use derive_more::{
+    Display,
+    Error,
+};
+use miette::Diagnostic;
+use pnpm_config::AuditLevel as ConfigAuditLevel;
+use pnpm_lockfile::{
+    EnvLockfile,
+    Lockfile,
+};
+use serde::{
+    Deserialize,
+    Serialize,
+};
+use std::collections::{
+    BTreeMap,
+    HashSet,
 };
 
 #[derive(Debug, Display, Error, Diagnostic)]
@@ -180,8 +188,29 @@ pub(crate) struct AuditAdvisory {
     pub(crate) patched_versions_unpublished: Option<bool>,
     pub(crate) severity: ConfigAuditLevel,
     pub(crate) cwe: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) cvss: Option<AuditCvss>,
     pub(crate) github_advisory_id: String,
     pub(crate) url: String,
+}
+
+/// The CVSS rating the registry sent with an advisory.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AuditCvss {
+    pub(crate) score: f64,
+    pub(crate) vector_string: Option<String>,
+}
+
+impl AuditCvss {
+    /// `None` when the registry's rating does not have the expected shape.
+    fn from_raw(value: serde_json::Value) -> Option<Self> {
+        // The derived deserializer also accepts a positional array.
+        if !value.is_object() {
+            return None;
+        }
+        serde_json::from_value(value).ok()
+    }
 }
 
 /// An advisory's `id` as the registry sent it. npm sends a number, while
@@ -222,6 +251,9 @@ pub(crate) struct RawBulkAdvisory {
     pub(crate) severity: Option<String>,
     pub(crate) vulnerable_versions: String,
     pub(crate) cwe: Option<Cwe>,
+    /// Kept untyped so a registry that sends a malformed rating drops only
+    /// the rating, not the whole audit response.
+    pub(crate) cvss: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -339,6 +371,7 @@ pub(crate) fn normalize_advisory(
         patched_versions_unpublished: None,
         severity,
         cwe: raw.cwe.map_or_else(String::new, Cwe::into_string),
+        cvss: raw.cvss.and_then(AuditCvss::from_raw),
         github_advisory_id: derive_github_advisory_id(&url),
         url,
     }

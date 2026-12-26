@@ -1,14 +1,16 @@
-use super::{
-    SilentReporter,
-    VerifyError,
-    VerifyLockfileResolutionsOptions,
+use super::super::{
+    super::{
+        VerifyLockfileResolutionsOptions,
+        verify_lockfile_resolutions,
+    },
     parse,
-    verify_lockfile_resolutions,
 };
 use crate::{
     ExoticSubdepsPolicy,
     ExoticSubdepsScope,
+    VerifyError,
 };
+use pnpm_reporter::SilentReporter;
 
 #[tokio::test]
 async fn non_canonical_importer_keys_cannot_impersonate_root_to_grant_git_peer_exemption() {

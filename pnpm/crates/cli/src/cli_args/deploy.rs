@@ -1,20 +1,14 @@
-use crate::{
-    State,
-    cli_args::{
-        install::{
-            InstallArgs,
-            NodeLinkerArg,
-            resolve_bool_override,
-        },
-        recursive::{
-            AutoExcludeRoot,
-            discover_workspace_projects,
-            select_recursive_projects,
-        },
-        workspace_packages::build_workspace_package_manifest_map,
+use crate::cli_args::{
+    install::InstallArgs,
+    recursive::{
+        AutoExcludeRoot,
+        discover_workspace_projects,
+        select_recursive_projects,
     },
+    workspace_packages::build_workspace_package_manifest_map,
 };
 use clap::Args;
+use deployed_importers::DeployedImporters;
 use derive_more::{
     Display,
     Error,
@@ -25,140 +19,47 @@ use install::{
 };
 use legacy_source::LegacyDeploySource;
 use lockfile::{
-    ConvertCtx,
     DeployFiles,
     create_deploy_files,
-    deployed_workspace_projects,
     load_deploy_lockfile,
 };
-use miette::{
-    Context,
-    Diagnostic,
-    IntoDiagnostic,
-};
-use path_compare::{
-    ProjectPathKey,
-    is_ancestor_path,
-    is_child_path,
-    same_path,
-};
-use peers::{
-    LinkedWorkspaceProject,
-    bind_singleton_peers,
-    deploy_peer_edges,
-    omit_peers_of_excluded_dependencies,
-    prune_deploy_lockfile_graph,
-};
+use miette::Diagnostic;
+use path_compare::ProjectPathKey;
 use pnpm_config::{
     Config,
     DeployedManifests,
-    NodeLinker,
-    PackageImportMethod,
 };
-use pnpm_directory_fetcher::CopyFiles;
 use pnpm_exportable_manifest::WorkspacePackageManifest;
-use pnpm_fs::{
-    lexical_normalize,
-    remove_dirent,
-};
-use pnpm_lockfile::{
-    DirectoryResolution,
-    ImporterDepVersion,
-    LazyLockfile,
-    Lockfile,
-    LockfileResolution,
-    PackageKey,
-    PackageMetadata,
-    PeerSatisfactionEdges,
-    PkgName,
-    PkgNameVerPeer,
-    ProjectSnapshot,
-    ResolvedDependencyMap,
-    ResolvedDependencySpec,
-    SnapshotDepRef,
-    SnapshotEntry,
-    TarballResolution,
-    VersionPart,
-    WantedLockfileSelection,
-};
-use pnpm_lockfile_preferred_versions::{
-    DirectSpecs,
-    get_preferred_versions_from_lockfile_and_manifests,
-};
-use pnpm_package_manager::{
-    ImportIndexedDirOpts,
-    apply_deploy_manifest_hook,
-    import_indexed_dir,
-    manifest_has_bin,
-};
-use pnpm_package_manifest::{
-    DependencyGroup,
-    PackageManifest,
-};
+use pnpm_fs::lexical_normalize;
+use pnpm_package_manager::manifest_has_bin;
+use pnpm_package_manifest::PackageManifest;
 use pnpm_reporter::{
     LogEvent,
     LogLevel,
     PnpmLog,
     Reporter,
 };
-use pnpm_resolving_resolver_base::PreferredVersions;
 use pnpm_workspace::{
     Project,
-    WORKSPACE_MANIFEST_FILENAME,
     importer_id_from_root_dir,
 };
 use published_manifests::PublishedManifests;
-use resolution::{
-    ResolveBases,
-    convert_importer_version_to_snapshot_ref,
-    convert_package_key,
-    convert_package_metadata,
-    convert_resolved_dependency_spec,
-    convert_snapshot,
-    create_file_url_key,
-    project_snapshot_to_snapshot_entry,
-};
-use serde_json::{
-    Map,
-    Value,
-};
+use serde_json::Value;
 use std::{
-    collections::{
-        HashMap,
-        HashSet,
-        VecDeque,
-    },
-    fs,
-    io,
+    collections::HashMap,
     path::{
         Path,
         PathBuf,
     },
-    sync::{
-        Arc,
-        atomic::AtomicU8,
-    },
+    sync::Arc,
 };
 use target::{
     apply_deploy_hook,
-    copy_project,
-    prepare_deploy_dir,
     real_deploy_dir,
-    relative_path,
     resolve_target_dir,
-    validate_deploy_target,
     write_deploy_files,
 };
-use workspace_manifest::{
-    DeployWorkspaceSettings,
-    deploy_workspace_settings,
-};
-use workspace_project_builds::{
-    NamedProjectRoot,
-    approve_legacy_workspace_project_builds,
-    approve_workspace_project_builds,
-    deployed_workspace_project_dirs,
-};
+use workspace_project_builds::NamedProjectRoot;
 
 #[derive(Debug, Args)]
 pub struct DeployArgs {
@@ -218,6 +119,15 @@ enum DeployError {
         )
     )]
     AmbiguousPeer { package: String, peer: String, versions: String },
+
+    #[display("The --dry-run option is not supported by deploy")]
+    #[diagnostic(
+        code(ERR_PNPM_DEPLOY_DRY_RUN),
+        help(
+            "A deploy creates the target directory and installs into it, so it cannot run without writing to disk."
+        )
+    )]
+    DryRunNotSupported,
 
     #[display("The selected project is missing from pnpm-lock.yaml: {project_id}")]
     #[diagnostic(code(ERR_PNPM_CANNOT_DEPLOY))]
@@ -284,7 +194,18 @@ impl SelectedProject {
     }
 }
 
+const FORCED_LEGACY_WARNING: &str =
+    "Shared workspace lockfile detected but configuration forces legacy deploy implementation.";
+
 impl DeployArgs {
+    /// Reject `--dry-run` before any step that writes to disk.
+    pub fn reject_dry_run(&self) -> miette::Result<()> {
+        if self.install_args.materialization.dry_run {
+            return Err(DeployError::DryRunNotSupported.into());
+        }
+        Ok(())
+    }
+
     pub async fn run<ReporterT: Reporter + 'static>(
         self,
         config: &'static Config,
@@ -304,6 +225,9 @@ impl DeployArgs {
 
         let force_legacy = self.legacy || config.force_legacy_deploy;
         let deploy_dir = resolve_target_dir(dir, &self.target_dirs[0]);
+        if self.requires_current_lockfile(config) {
+            Box::pin(self.check_source_lockfile_is_current(config, &selected, dir)).await?;
+        }
         self.prepare_target::<ReporterT>(config, workspace_dir, &selected, &deploy_dir, dir)?;
         let published_manifests = PublishedManifests::write(config, &selected, &deploy_dir)?;
 
@@ -322,10 +246,7 @@ impl DeployArgs {
                 SharedDeployOutcome::Fallback(warning) => warn::<ReporterT>(&deploy_dir, warning),
             }
         } else if config.shares_one_lockfile() && force_legacy {
-            warn::<ReporterT>(
-                &deploy_dir,
-                "Shared workspace lockfile detected but configuration forces legacy deploy implementation.",
-            );
+            warn::<ReporterT>(&deploy_dir, FORCED_LEGACY_WARNING);
         }
 
         self.run_legacy_deploy::<ReporterT>(
@@ -368,40 +289,6 @@ impl DeployArgs {
             legacy_source,
         ))
         .await
-    }
-
-    fn prepare_target<ReporterT: Reporter>(
-        &self,
-        config: &Config,
-        workspace_dir: &Path,
-        selected: &SelectedProject,
-        deploy_dir: &Path,
-        dir: &Path,
-    ) -> miette::Result<()> {
-        validate_deploy_target(
-            deploy_dir,
-            workspace_dir,
-            &selected.project.root_dir,
-            dir,
-            self.install_args.materialization.force,
-        )?;
-        prepare_deploy_dir::<ReporterT>(
-            workspace_dir,
-            deploy_dir,
-            self.install_args.materialization.force,
-        )?;
-        let extra_symlink_roots: Vec<&Path> = config.enable_global_virtual_store
-            .then(|| config.virtual_store_dir())
-            .into_iter()
-            .collect();
-        copy_project(
-            &selected.project.root_dir,
-            deploy_dir,
-            CopyFiles::from_deploy_all_files(config.deploy_all_files),
-            &extra_symlink_roots,
-        )?;
-
-        Ok(())
     }
 
     async fn deploy_from_shared_lockfile<ReporterT: Reporter + 'static>(
@@ -455,13 +342,15 @@ impl DeployArgs {
         let dependency_groups = self.install_args.dependency_options
             .dependency_groups(config.optional)
             .collect::<Vec<_>>();
-        if external_links::has_external_link(
+        if DeployedImporters::walk(
             &lockfile,
             selected,
             lockfile_dir,
             &project_id,
             &dependency_groups,
-        ) {
+        )
+        .has_external_link
+        {
             return Ok(Err(
                 "Resolving dependencies for a linked package outside the workspace.".to_owned()
             ));
@@ -594,6 +483,7 @@ fn warn<ReporterT: Reporter>(prefix: &Path, message: impl Into<String>) {
 #[cfg(test)]
 mod tests;
 
+mod prepare;
 mod target;
 
 mod path_compare;
@@ -602,7 +492,8 @@ mod resolution;
 
 mod peers;
 
-mod external_links;
+mod deployed_importers;
+mod frozen_source;
 mod lockfile;
 
 mod install;

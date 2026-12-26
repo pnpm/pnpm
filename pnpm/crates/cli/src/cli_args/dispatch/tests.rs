@@ -4,7 +4,11 @@ use crate::cli_args::{
     pack::PACK_ERROR_CONTEXT,
 };
 use clap::Parser;
-use miette::Diagnostic;
+use miette::{
+    Context,
+    Diagnostic,
+    IntoDiagnostic,
+};
 
 #[derive(Debug, derive_more::Display, derive_more::Error, Diagnostic)]
 #[display("canonical publish failure")]
@@ -33,6 +37,30 @@ fn json_error_message_unwraps_pack_context() {
         miette::Report::new(CanonicalError { source: SensitiveCause }).wrap_err(PACK_ERROR_CONTEXT);
 
     assert_eq!(json_error_message(&error), "canonical publish failure");
+}
+
+#[test]
+fn json_error_message_joins_contexts_with_the_first_error() {
+    let error = Err::<(), _>(CanonicalError { source: SensitiveCause })
+        .wrap_err(r#"read the "project""#)
+        .wrap_err_with(|| format!("inspect {}", "packages/alpha"))
+        .wrap_err("load the workspace")
+        .unwrap_err();
+
+    assert_eq!(
+        json_error_message(&error),
+        r#"load the workspace: inspect packages/alpha: read the "project": canonical publish failure"#,
+    );
+}
+
+#[test]
+fn json_error_message_keeps_the_context_of_a_foreign_error() {
+    let error = Err::<(), _>(std::io::Error::other("disk failure"))
+        .into_diagnostic()
+        .wrap_err("read node_modules")
+        .unwrap_err();
+
+    assert_eq!(json_error_message(&error), "read node_modules: disk failure");
 }
 
 fn load_calls(store_use: super::configuration::StoreUse, config_dependencies: bool) -> Vec<bool> {

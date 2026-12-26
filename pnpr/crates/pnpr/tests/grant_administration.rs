@@ -13,6 +13,8 @@ use axum::{
 };
 use pnpr::{
     Config,
+    LogConfig,
+    logging::log_subscriber,
     router_with_auth,
 };
 use pnpr_package_name::{
@@ -22,6 +24,7 @@ use pnpr_package_name::{
 use pnpr_storage::{
     HostedDocumentVersion,
     Storage,
+    database::GrantContent,
 };
 use serde_json::{
     Value,
@@ -37,6 +40,9 @@ use std::{
 };
 use tempfile::TempDir;
 use tower::ServiceExt;
+use tracing_subscriber::EnvFilter;
+
+use crate::access_log::CapturedOutput;
 
 /// `local` lets everyone read all but `@secret/*`, which only `root` reads.
 /// `hidden` lets only `root` read anything.
@@ -269,6 +275,8 @@ async fn a_grant_that_cannot_apply_is_refused() {
         json!({ "registries": ["main"], "subjects": { "bob": ["read"] } }),
         json!({ "registries": ["local"], "subjects": { "bob": ["own"] } }),
         json!({ "registries": ["local"], "subjects": { "$everyone": ["read"] } }),
+        json!({ "registries": ["local"], "subjects": { "$anonymous": ["read"] } }),
+        json!({ "registries": ["local"], "subjects": { "$anonymous": [] } }),
         json!({ "registries": ["local"], "subjects": { "$owners": ["read"] } }),
         json!({ "registries": ["local"], "subjects": { "team:absent": ["read"] } }),
         json!({ "registries": ["local"], "include": ["@bad/**/x"], "subjects": {} }),
@@ -366,20 +374,18 @@ async fn a_manager_changes_the_subjects_of_its_grant_and_nothing_else() {
 }
 
 #[tokio::test]
-async fn adding_a_registry_seeds_its_grant_and_removing_it_forgets_the_grant() {
+async fn adding_an_upstream_seeds_its_grant_and_removing_it_forgets_the_grant() {
     let dir = TempDir::new().unwrap();
     let app = app_router(load_config(dir.path()).await);
     let root = login(&app, "root").await;
-    let bob = login(&app, "bob").await;
     let registry = "/-/pnpr/v0/admin/registries/extra";
-    let entry = json!({ "type": "hosted", "namespace": "extra" });
+    let entry = json!({ "type": "upstream", "url": "https://registry.npmjs.org/", "public": true });
     assert_eq!(send(&app, "PUT", registry, Some(&root), Some(entry)).await.0, StatusCode::OK);
 
     let (status, seeded) = send(&app, "GET", &format!("{GRANTS}/extra"), Some(&root), None).await;
     assert_eq!(status, StatusCode::OK, "{seeded}");
     assert_eq!(seeded["registries"], json!(["extra"]));
-    assert_eq!(seeded["subjects"], json!({ "$all": ["read"], "$owners": ["annotate", "publish"] }));
-    assert_eq!(read(&app, "/npm/~extra/thing", &bob).await, StatusCode::NOT_FOUND);
+    assert_eq!(seeded["subjects"], json!({ "$all": ["cache", "read"] }));
 
     let shared = json!({ "registries": ["extra", "local"], "subjects": { "bob": ["publish"] } });
     assert_eq!(put_grant(&app, &root, "shared", shared).await.0, StatusCode::OK);
@@ -476,13 +482,12 @@ async fn restoring_a_revision_after_restricting_a_grant_never_seeds_default_gran
 }
 
 #[tokio::test]
-async fn restoring_a_revision_after_deleting_a_grant_leaves_no_grant_while_new_registries_seed() {
+async fn restoring_a_revision_after_deleting_a_grant_leaves_no_grant() {
     let dir = TempDir::new().unwrap();
     let config = load_config(dir.path()).await;
     let storage = Storage::from_config(&config.storage).unwrap();
     let app = app_router(config);
     let root = login(&app, "root").await;
-    let bob = login(&app, "bob").await;
 
     let vault_registry = "/-/pnpr/v0/admin/registries/vault";
     let vault_entry = json!({
@@ -494,6 +499,8 @@ async fn restoring_a_revision_after_deleting_a_grant_leaves_no_grant_while_new_r
         send(&app, "PUT", vault_registry, Some(&root), Some(vault_entry)).await.0,
         StatusCode::OK,
     );
+    let open = json!({ "registries": ["vault"], "subjects": { "$all": ["read"] } });
+    assert_eq!(put_grant(&app, &root, "vault", open).await.0, StatusCode::OK);
     let vault_grant = format!("{GRANTS}/vault");
     assert_eq!(
         send(&app, "DELETE", &vault_grant, Some(&root), None).await.0,
@@ -510,29 +517,6 @@ async fn restoring_a_revision_after_deleting_a_grant_leaves_no_grant_while_new_r
         send(&app, "GET", "/npm/~vault/@vault/secret", None, None).await.0,
         StatusCode::NOT_FOUND,
     );
-
-    let new_registry = "/-/pnpr/v0/admin/registries/new-reg";
-    let new_entry = json!({
-        "type": "hosted",
-        "namespace": "new-reg",
-        "packages": { "@new-reg/*": {} },
-    });
-    assert_eq!(
-        send(&app, "PUT", new_registry, Some(&root), Some(new_entry)).await.0,
-        StatusCode::OK,
-    );
-    let (status, seeded) = send(&app, "GET", &format!("{GRANTS}/new-reg"), Some(&root), None).await;
-    assert_eq!(status, StatusCode::OK, "{seeded}");
-    assert_eq!(seeded["registries"], json!(["new-reg"]));
-    assert_eq!(seeded["subjects"], json!({ "$all": ["read"], "$owners": ["annotate", "publish"] }));
-    let publish = crate::npm::publish_doc("@new-reg/pkg", "1.0.0", b"tarball-contents");
-    assert_eq!(
-        send(&app, "PUT", "/npm/~new-reg/@new-reg/pkg", Some(&bob), Some(publish))
-            .await
-            .0,
-        StatusCode::CREATED,
-    );
-    assert_eq!(send(&app, "GET", "/npm/~new-reg/@new-reg/pkg", None, None).await.0, StatusCode::OK);
 }
 
 #[tokio::test]
@@ -600,6 +584,8 @@ async fn an_import_refuses_a_grant_that_cannot_apply() {
         "registries: [absent]\n    subjects: { $all: [read] }",
         "registries: [local]\n    subjects: { 'team:absent': [read] }",
         "registries: [local]\n    subjects: { $all: [own] }",
+        "registries: [local]\n    subjects: { $anonymous: [read] }",
+        "registries: [local]\n    subjects: { $anonymous: [] }",
     ] {
         let file = dir.path().join("refused.yaml");
         std::fs::write(&file, format!("grants:\n  refused:\n    {grant}\n")).unwrap();
@@ -609,4 +595,59 @@ async fn an_import_refuses_a_grant_that_cannot_apply() {
     assert_eq!(grant_names(&app, &root).await, before);
 }
 
+/// `bob` reads through the grant's other subject, so the invalid one neither
+/// drops the grant nor widens it.
+#[tokio::test]
+async fn a_stored_grant_naming_an_invalid_subject_is_reported_and_gives_that_subject_nothing() {
+    let dir = TempDir::new().unwrap();
+    let config = load_config(dir.path()).await;
+    let content = GrantContent {
+        name: "legacy".to_string(),
+        registries: vec!["local".to_string()],
+        include: vec!["@secret/*".to_string()],
+        subjects: ["$anonymous", "bob"]
+            .map(|subject| (subject.to_string(), "read".to_string()))
+            .to_vec(),
+        ..GrantContent::default()
+    };
+    let storage = Storage::from_config(&config.storage).unwrap();
+    storage.put_grant("legacy-id", content, None).await.unwrap();
+
+    let output = CapturedOutput::default();
+    let writer = {
+        let output = output.clone();
+        move || output.clone()
+    };
+    let subscriber = log_subscriber(&LogConfig::default(), EnvFilter::new("warn"), writer, false);
+    let _default = tracing::subscriber::set_default(subscriber);
+
+    let app = app_router(config);
+    let alice = login(&app, "alice").await;
+    let bob = login(&app, "bob").await;
+    let secret = "/npm/@secret/thing";
+    assert_eq!(send(&app, "GET", secret, None, None).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(read(&app, secret, &alice).await, StatusCode::FORBIDDEN);
+    assert_eq!(read(&app, secret, &bob).await, StatusCode::NOT_FOUND);
+    let logs = output.text();
+    let reports: Vec<&str> = logs
+        .lines()
+        .filter(|line| line.contains("names an invalid subject"))
+        .collect();
+    assert_eq!(reports.len(), 1, "{logs}");
+    assert!(reports[0].contains("legacy") && reports[0].contains("$anonymous"), "{logs}");
+
+    // The export writes the subject as it is stored, and the unedited file is
+    // refused even though it matches the database.
+    let config = reload_config(dir.path());
+    let file = dir.path().join("grants.yaml");
+    let export = pnpr::GrantsSubcommand::Export { out: Some(file.clone()) };
+    run_grants(&config, export).await.unwrap();
+    for check in [false, true] {
+        let import = pnpr::GrantsSubcommand::Import { file: file.clone(), dry_run: false, check };
+        let error = run_grants(&config, import).await.unwrap_err().to_string();
+        assert!(error.contains("legacy") && error.contains("$anonymous"), "{error}");
+    }
+}
+
+mod hosted_registry_defaults;
 mod resolver_invalidation;

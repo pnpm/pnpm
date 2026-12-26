@@ -1,8 +1,10 @@
 use super::{
-    EnvVar,
-    IndexMap,
     LoadWorkspaceYamlError,
-    RegistryEntry,
+    registries::RegistryEntry,
+};
+use crate::api::EnvVar;
+use indexmap::IndexMap;
+use pnpm_env_replace::{
     SentinelPlaceholders,
     env_replace_lossy,
 };

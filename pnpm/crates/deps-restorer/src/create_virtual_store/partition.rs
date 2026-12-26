@@ -15,7 +15,7 @@ use super::{
     SnapshotWithCacheKey,
     StoreIndexKeysBySnapshot,
     WantedEntries,
-    snapshot_needs_build_marker,
+    warm::snapshot_needs_build_marker,
 };
 use crate::AllowBuildPolicy;
 use pnpm_config::{

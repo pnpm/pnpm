@@ -1,26 +1,9 @@
-use axum::{
-    body::Bytes,
-    http::StatusCode,
-    response::Response,
-};
-use pnpr_policy::Identity;
-use pnpr_registry::Ecosystem;
-use pnpr_route::{
-    Footprint,
-    RouteContext,
-};
-use std::sync::{
-    Arc,
-    Mutex,
-};
-
 use super::{
-    ObservedDistStats,
-    PacquetConfig,
-    ResolveRequest,
     Resolver,
-    StreamedResolveInputs,
-    cached_resolution,
+    cache::{
+        cached_resolution,
+        resolution_cache_key,
+    },
     cargo,
     json_error,
     limits::{
@@ -31,6 +14,7 @@ use super::{
     protocol::{
         self,
         EcosystemProbe,
+        ResolveRequest,
     },
     pypi,
     request_tarball_router,
@@ -45,10 +29,12 @@ use super::{
         reject_off_allowlist_fetches,
         reject_unsafe_publish_directories,
     },
-    resolution_cache_key,
     resolve,
-    stream_resolve_response,
-    verify_request_lockfile,
+    streaming::{
+        StreamedResolveInputs,
+        stream_resolve_response,
+    },
+    verify_lockfile::verify_request_lockfile,
     wire::{
         LockfileOrigin,
         TarballRouter,
@@ -59,6 +45,23 @@ use super::{
         try_done_frame_until,
         violations_frame,
     },
+};
+use axum::{
+    body::Bytes,
+    http::StatusCode,
+    response::Response,
+};
+use pnpm_config::Config as PacquetConfig;
+use pnpm_resolving_npm_resolver::ObservedDistStats;
+use pnpr_policy::Identity;
+use pnpr_registry::Ecosystem;
+use pnpr_route::{
+    Footprint,
+    RouteContext,
+};
+use std::sync::{
+    Arc,
+    Mutex,
 };
 
 pub(super) async fn extract_admitted_body(
@@ -135,7 +138,9 @@ async fn handle_admitted_resolve(
         // An arm rather than a catch-all so an ecosystem added to the shared
         // enum has to decide here too, even though `resolves` turns this one
         // away before the dispatch runs.
-        Ecosystem::Maven | Ecosystem::Oci => super::refuse_unresolvable(probe.ecosystem),
+        Ecosystem::Maven | Ecosystem::Oci | Ecosystem::Files => {
+            super::refuse_unresolvable(probe.ecosystem)
+        }
     }
 }
 
@@ -393,7 +398,7 @@ fn cached_resolution_response(
     };
     runtime.cache.metrics.resolver.record_cache_hit(cached.footprint);
     let expired = || tokio::time::Instant::now() >= deadline;
-    let Some(done_res) = super::try_done_frame_with_allowed_picks_until(
+    let Some(done_res) = super::wire::try_done_frame_with_allowed_picks_until(
         &cached.lockfile,
         &protocol::AppliedPolicies::from_request(request),
         &cached.allowed_picks,

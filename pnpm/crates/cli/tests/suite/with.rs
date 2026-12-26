@@ -315,12 +315,12 @@ fn a_held_engine_lock_installs_the_engine_privately() {
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
     write_manifest(&workspace, &serde_json::json!({ "name": "project", "version": "1.0.0" }));
     let engine_store = root.path().join("pnpm-home/package-manager-store/v11");
-    // A lock directory with no liveness record is one an older pnpm
-    // holds, and counts as held until it ages out.
-    fs::create_dir_all(engine_store.join(format!(
-        "tmp/engine-locks/@pnpm+exe@{PINNED_PNPM_VERSION}.lock",
-    )))
-    .expect("hold the engine slot lock");
+    // A lock directory with an owner but no liveness record is one an older
+    // pnpm holds, and counts as held until it ages out.
+    let lock_dir =
+        engine_store.join(format!("tmp/engine-locks/@pnpm+exe@{PINNED_PNPM_VERSION}.lock"));
+    fs::create_dir_all(&lock_dir).expect("create the engine slot lock");
+    fs::write(lock_dir.join("owner"), "held-by-test").expect("hold the engine slot lock");
 
     let registry_arg = format!("--config.registry={}", mock_instance.url());
     let output = test_command(pacquet, root.path())

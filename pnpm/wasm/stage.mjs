@@ -94,12 +94,20 @@ async function bundleRuntimeDependencies (directory) {
     const modules = path.join(deployment, 'node_modules')
     await rm(path.join(modules, '.pnpm'), { recursive: true, force: true })
     await rm(path.join(modules, '.modules.yaml'), { force: true })
+    await rm(path.join(modules, '.pnpm-workspace-state-v1.json'), { force: true })
+    await rejectInstallState(modules)
     await validateDependencies(modules)
     await rm(path.join(directory, 'node_modules'), { recursive: true, force: true })
     await rename(modules, path.join(directory, 'node_modules'))
   } finally {
     await rm(deployment, { recursive: true, force: true })
   }
+}
+
+/** `.bin` is the only dot entry of `node_modules` that is not pnpm's install state. */
+async function rejectInstallState (modules) {
+  const stateFiles = (await readdir(modules)).filter(name => name.startsWith('.') && name !== '.bin')
+  if (stateFiles.length > 0) throw new Error(`The bundled WASM runtime contains install state: ${stateFiles.join(', ')}`)
 }
 
 async function validateDependencies (directory) {

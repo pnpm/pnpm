@@ -1,12 +1,14 @@
 use super::{
-    PacklistOptions,
-    fs,
-    json,
-    packlist,
-    packlist_with_options,
-    tempdir,
+    super::{
+        PacklistOptions,
+        packlist,
+        packlist_with_options,
+    },
     touch,
 };
+use serde_json::json;
+use std::fs;
+use tempfile::tempdir;
 
 #[cfg(unix)]
 use super::write;

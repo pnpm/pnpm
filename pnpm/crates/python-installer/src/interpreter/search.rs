@@ -2,8 +2,8 @@
 //! project, and which of them an install falls back on.
 
 use super::{
-    Interpreter,
-    VersionRequest,
+    super::host::Interpreter,
+    request::VersionRequest,
 };
 use std::sync::Arc;
 

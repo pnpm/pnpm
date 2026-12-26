@@ -1,7 +1,3 @@
-use crate::lifecycle::{
-    DEV_PREINSTALL_ALREADY_RAN_ENV,
-    ROOT_PREINSTALL_ALREADY_RAN_ENV,
-};
 use serde_json::Value;
 use std::{
     collections::HashMap,
@@ -81,12 +77,6 @@ fn build_env_for_platform(
     //    pnpm-controlled keys the caller merged in, such as
     //    `NODE_OPTIONS`) is applied BEFORE the reserved per-call stamps
     //    below, so pnpm's own stamps win on conflict.
-    //    `extra_env` is also the one route by which a delegation marker
-    //    ([`DEV_PREINSTALL_ALREADY_RAN_ENV`] or
-    //    [`ROOT_PREINSTALL_ALREADY_RAN_ENV`]) could re-enter after
-    //    [`filter_parent_env`] dropped it, so it is refused here, under
-    //    the same casing rule that filter uses, since on Windows a
-    //    differently-cased entry names the same variable.
     //    On Windows an `extra_env` key also replaces every differently
     //    cased spelling already present.
     // Sorted, so that on Windows the spelling of a name that sorts last
@@ -94,9 +84,6 @@ fn build_env_for_platform(
     let mut extra_env: Vec<_> = opts.environment.extra_env.iter().collect();
     extra_env.sort_unstable_by_key(|(name, _)| *name);
     for (k, v) in extra_env {
-        if is_delegation_marker(k, is_windows) {
-            continue;
-        }
         if is_windows {
             env.retain(|key, _| !key.eq_ignore_ascii_case(k));
         }
@@ -139,14 +126,10 @@ fn filter_parent_env(env: HashMap<String, String>, is_windows: bool) -> HashMap<
 }
 
 /// Whether `key` must be dropped from the inherited parent env: an
-/// `npm_package_*` stamp, a `(npm|pnpm)_config_*` auth credential, a
+/// `npm_package_*` stamp, a `(npm|pnpm)_config_*` auth credential, or a
 /// per-call stamp [`build_env`] re-derives (`NODE`, `INIT_CWD`,
-/// `PNPM_SCRIPT_SRC_DIR`), or a delegation marker
-/// ([`DEV_PREINSTALL_ALREADY_RAN_ENV`], [`ROOT_PREINSTALL_ALREADY_RAN_ENV`]).
-/// Stripping the auth credentials keeps them out of dependency lifecycle
-/// scripts; stripping the delegation markers keeps them scoped to the
-/// install that received them, so a nested install started by a script
-/// still runs its own hooks.
+/// `PNPM_SCRIPT_SRC_DIR`). Stripping the auth credentials keeps them out
+/// of dependency lifecycle scripts.
 ///
 /// `is_windows` toggles case-insensitive matching so test code can
 /// drive both branches without `#[cfg(windows)]` gating the test
@@ -161,13 +144,7 @@ fn is_stamping_key(key: &str, is_windows: bool) -> bool {
     {
         return true;
     }
-    const DROPPED: [&str; 5] = [
-        "NODE",
-        "INIT_CWD",
-        "PNPM_SCRIPT_SRC_DIR",
-        DEV_PREINSTALL_ALREADY_RAN_ENV,
-        ROOT_PREINSTALL_ALREADY_RAN_ENV,
-    ];
+    const DROPPED: [&str; 3] = ["NODE", "INIT_CWD", "PNPM_SCRIPT_SRC_DIR"];
     if is_windows {
         return DROPPED
             .iter()
@@ -239,20 +216,6 @@ pub(crate) fn env_value<'a>(
     } else {
         env.get(name)
     }
-}
-
-/// Whether `key` names [`DEV_PREINSTALL_ALREADY_RAN_ENV`] or
-/// [`ROOT_PREINSTALL_ALREADY_RAN_ENV`], under the same casing rule
-/// [`is_stamping_key`] applies: on Windows every spelling is the same
-/// variable, so every spelling must be dropped.
-fn is_delegation_marker(key: &str, is_windows: bool) -> bool {
-    const MARKERS: [&str; 2] = [DEV_PREINSTALL_ALREADY_RAN_ENV, ROOT_PREINSTALL_ALREADY_RAN_ENV];
-    if is_windows {
-        return MARKERS
-            .iter()
-            .any(|name| key.eq_ignore_ascii_case(name));
-    }
-    MARKERS.contains(&key)
 }
 
 /// Return the slice of `key` after `prefix` when `key` starts with it,

@@ -1,17 +1,19 @@
 use super::{
-    DependencyGroup,
-    HashMap,
-    Mutex,
     ReplacingHook,
-    ResolveDependencyTreeError,
-    ResolveDependencyTreeOptions,
-    ResolveOptions,
     StubResolver,
-    assert_eq,
     fake_manifest,
     fake_result,
+};
+use crate::resolve_dependency_tree::{
+    ResolveDependencyTreeError,
+    ResolveDependencyTreeOptions,
     resolve_dependency_tree,
 };
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_resolving_resolver_base::ResolveOptions;
+use pretty_assertions::assert_eq;
+use rustc_hash::FxHashMap as HashMap;
+use std::sync::Mutex;
 
 /// A transitive dependency whose alias contains `..` segments would
 /// escape the `node_modules` directory when joined onto a modules

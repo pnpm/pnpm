@@ -337,7 +337,7 @@ impl<'a> CreateVirtualStore<'a> {
     fn link_plan(
         &self,
         survivors: &[super::SnapshotWithCacheKey<'_>],
-        slot_replacements: super::SlotReplacements,
+        slot_replacements: super::slot_replacements::SlotReplacements,
     ) -> LinkPlan<'a> {
         let config = self.ctx.config;
         LinkPlan {

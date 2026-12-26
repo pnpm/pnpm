@@ -17,15 +17,13 @@
 //! a replacement serves the machines its own build serves.
 
 use super::super::{
-    ARTIFACT_REQUEST_TIMEOUT,
     ArtifactBlobRequest,
     ArtifactCandidate,
     ArtifactPublication,
-    BTreeMap,
     PnprClientError,
     ResolveArtifactsOptions,
-    ResolveArtifactsResponse,
     SignedArtifactEnvelope,
+    artifacts::ARTIFACT_REQUEST_TIMEOUT,
     blob_transfer::{
         BlobBody,
         blob_body,
@@ -47,6 +45,7 @@ use pnpm_shared_artifact_protocol::{
     MAX_ENCODED_SIGNATURE_SIZE,
     MAX_ENCODED_SIGNED_PAYLOAD_SIZE,
     OwnerScope,
+    ResolveArtifactsResponse,
     ResolvedArtifact,
     compatibility_scopes,
 };
@@ -55,7 +54,10 @@ use reqwest::{
     StatusCode,
     redirect::Policy,
 };
-use std::path::Path;
+use std::{
+    collections::BTreeMap,
+    path::Path,
+};
 
 /// The scope of an artifact that applies to every machine.
 const UNIVERSAL_SCOPE: &str = "universal";

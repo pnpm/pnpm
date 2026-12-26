@@ -3,35 +3,38 @@ use endpoints::{
     upstream_endpoint_tarball_url,
 };
 
-use super::{
-    Arc,
-    BTreeMap,
-    BUILTIN_REGISTRIES_BY_PREFIX,
-    CanonicalPackageName,
-    HashMap,
-    Identity,
+use super::osv::is_http_tarball_url;
+use pnpm_config::Config as PacquetConfig;
+use pnpm_lockfile::{
     Lockfile,
     LockfileResolution,
-    MappedTarballUrl,
     PackageKey,
     PackageMetadata,
-    PacquetConfig,
+    TarballResolution,
+    is_git_hosted_tarball_url,
+    pick_registry_for_package,
+};
+use pnpm_package_manager::tarball_url_and_integrity;
+use pnpm_resolving_npm_resolver::{
+    BUILTIN_REGISTRIES_BY_PREFIX,
+    MappedTarballUrl,
     PublishedTarballUrlMapper,
     ReverseRoutedTarballUrl,
+    VerificationRegistryRoutes,
+};
+use pnpr_policy::Identity;
+use pnpr_route::{
     RouteClass,
     RouteContext,
-    TarballResolution,
-    VerificationRegistryRoutes,
-    is_git_hosted_tarball_url,
-    is_http_tarball_url,
-    pick_registry_for_package,
-    revision_route_tarball_version,
     sanitize_registry_tarball_url,
     strip_url_credentials,
-    tarball_basename,
-    tarball_basename_for_package,
-    tarball_url_and_integrity,
-    version_route_tarball_version,
+};
+use std::{
+    collections::{
+        BTreeMap,
+        HashMap,
+    },
+    sync::Arc,
 };
 
 use crate::server::ServerMetrics;

@@ -7,7 +7,6 @@ use super::{
 };
 use crate::server::{
     AppState,
-    RegistrySource,
     conditional_requests::is_not_modified,
     ecosystem::{
         UpstreamCacheSubtree,
@@ -17,6 +16,7 @@ use crate::server::{
         sha256_hex,
         upstream_for,
     },
+    package_reads::RegistrySource,
     package_responses::tarball_response,
     upstream_tarballs::cached_upstream_tarball,
 };

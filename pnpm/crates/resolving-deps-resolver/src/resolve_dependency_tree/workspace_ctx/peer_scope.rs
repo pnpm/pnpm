@@ -1,13 +1,17 @@
 use super::{
-    Arc,
-    DirectDep,
-    HashSet,
+    super::lock_recoverable,
     WorkspaceTreeCtx,
-    lock_recoverable,
 };
-use crate::resolved_tree::ChildEdge;
+use crate::resolved_tree::{
+    ChildEdge,
+    DirectDep,
+};
 use pnpm_lockfile::PkgNameVerPeer;
-use std::collections::BTreeSet;
+use rustc_hash::FxHashSet as HashSet;
+use std::{
+    collections::BTreeSet,
+    sync::Arc,
+};
 
 impl WorkspaceTreeCtx {
     /// Peer ranges which bind to the importer's provider.

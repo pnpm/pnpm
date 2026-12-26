@@ -1,26 +1,11 @@
-use tokio::time::Instant;
-
 use super::{
-    ActiveConfig,
-    Arc,
-    AuthHeaders,
-    CachedResolution,
-    Duration,
-    Footprint,
-    HashMap,
-    KEEPALIVE_INTERVAL,
-    Lockfile,
-    Mutex,
-    OsvIndex,
-    PackageVersionGuard,
-    ResolveRequest,
     Resolver,
-    Response,
-    StoreCandidate,
-    StreamObserver,
-    TarballRouter,
-    ThrottledClient,
-    error_frame_with_code,
+    cache::{
+        CachedResolution,
+        StoreCandidate,
+        store_resolution_candidate,
+    },
+    config_cache::ActiveConfig,
     limits::{
         CancelOnDrop,
         CancelToken,
@@ -31,18 +16,40 @@ use super::{
         STREAM_CHANNEL_CAPACITY,
         lockfile_exceeds_graph_limit,
     },
-    ndjson_stream_response,
-    osv_violations_for_lockfile_until,
-    progress_frame,
+    protocol::ResolveRequest,
     resolve,
-    store_resolution_candidate,
-    try_done_frame_with_allowed_picks_until,
-    violations_frame,
     wire::{
         AbortOnDrop,
+        KEEPALIVE_INTERVAL,
         LockfileOrigin,
+        StreamObserver,
+        TarballRouter,
+        error_frame_with_code,
+        ndjson_stream_response,
+        osv_violations_for_lockfile_until,
+        progress_frame,
+        try_done_frame_with_allowed_picks_until,
+        violations_frame,
     },
 };
+use axum::response::Response;
+use pnpm_lockfile::Lockfile;
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use pnpm_resolving_resolver_base::PackageVersionGuard;
+use pnpr_osv::OsvIndex;
+use pnpr_route::Footprint;
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc,
+        Mutex,
+    },
+    time::Duration,
+};
+use tokio::time::Instant;
 
 pub(super) struct TerminalSender {
     tx: tokio::sync::mpsc::Sender<Vec<u8>>,

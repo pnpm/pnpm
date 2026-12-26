@@ -30,7 +30,13 @@ use pnpm_workspace_projects_graph::{
     ProjectGraph,
     create_projects_graph,
 };
-use std::path::Path;
+use std::{
+    collections::HashMap,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// The graph a recursive run resolves selection and order through, with
 /// the prod-pruned twin a `--filter-prod` selector is matched against.
@@ -60,6 +66,30 @@ pub(super) fn build_filter_graphs<'a>(
             build_graph(projects, CreateProjectsGraphOptions { ignore_dev_deps: true, ..options })
         }),
     })
+}
+
+/// Each project's workspace edges in the graphs [`build_filter_graphs`]
+/// builds from `projects`, keyed by root directory.
+pub(crate) struct ManifestEdges {
+    pub(crate) all: HashMap<PathBuf, Vec<PathBuf>>,
+    /// Set when `--filter-prod` is configured.
+    pub(crate) prod: Option<HashMap<PathBuf, Vec<PathBuf>>>,
+}
+
+pub(crate) fn manifest_edges(
+    projects: &[Project],
+    config: &Config,
+    prefix: &Path,
+) -> miette::Result<ManifestEdges> {
+    let FilterGraphs { all, prod_all } = build_filter_graphs(projects, config, prefix)?;
+    Ok(ManifestEdges { all: graph_edges(all), prod: prod_all.map(graph_edges) })
+}
+
+fn graph_edges(graph: ProjectGraph<GraphPkg<'_>>) -> HashMap<PathBuf, Vec<PathBuf>> {
+    graph
+        .into_iter()
+        .map(|(dir, node)| (dir, node.dependencies))
+        .collect()
 }
 
 /// The options the graphs of a recursive run are built with: the configured
@@ -130,8 +160,8 @@ pub(super) fn selector_filter_options(
 ///
 /// Both lists count: a range-scoped override can stop or start applying
 /// when the catalog entry it is matched against changes.
-pub(crate) fn overridden_project_dependencies(
-    graph: &ProjectGraph<GraphPkg<'_>>,
+pub(crate) fn overridden_project_dependencies<Pkg: GraphProject>(
+    graph: &ProjectGraph<Pkg>,
     config: &Config,
     workspace_dir: &Path,
 ) -> miette::Result<Option<ProjectDependencies>> {
@@ -145,20 +175,20 @@ pub(crate) fn overridden_project_dependencies(
     Ok(Some(
         graph
             .iter()
-            .map(|(dir, node)| (dir.clone(), declared_and_rewritten(node.package, &rewriter)))
+            .map(|(dir, node)| (dir.clone(), declared_and_rewritten(&node.package, &rewriter)))
             .collect(),
     ))
 }
 
 /// Every group, declared and rewritten, is kept apart rather than merged,
 /// so no entry is replaced by a namesake from another group.
-fn declared_and_rewritten(
-    project: GraphPkg<'_>,
+fn declared_and_rewritten<Pkg: GraphProject>(
+    project: &Pkg,
     rewriter: &dyn DependencyRewriter,
 ) -> Vec<(String, String)> {
     let declared = project.dependency_groups(false);
     let mut rewritten = declared.clone();
-    rewriter.rewrite_dependencies(&project, &mut rewritten);
+    rewriter.rewrite_dependencies(project, &mut rewritten);
     [declared, rewritten]
         .into_iter()
         .flat_map(unmerged_dependencies)

@@ -1,22 +1,26 @@
 //! Sending a request to an upstream and checking its response status.
 
 use super::{
-    CanonicalPackageName,
+    Upstream,
+    http::read_upstream_error_body,
+    version_route_tarball_version,
+};
+use pnpm_network::{
     HeadError,
-    HeaderMap,
-    Instant,
     RedirectGuard,
-    RegistryError,
-    Result,
     ThrottledClient,
     ThrottledClientGuard,
     UNPRIORITIZED,
-    Upstream,
-    http::read_upstream_error_body,
     is_url_secure_for_credentials,
     redact_url_for_display,
-    version_route_tarball_version,
 };
+use pnpr_error::{
+    RegistryError,
+    Result,
+};
+use pnpr_package_name::CanonicalPackageName;
+use reqwest::header::HeaderMap;
+use std::time::Instant;
 
 /// Where an upstream packument's `dist.tarball` points for a version.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,5 +1,5 @@
 use super::{
-    InstallExecution,
+    super::InstallExecution,
     effective_lockfile_only,
     fetches_into_store,
 };

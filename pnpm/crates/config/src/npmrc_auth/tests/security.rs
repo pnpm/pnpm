@@ -1,11 +1,13 @@
 use super::{
-    Config,
-    EnvVar,
+    super::NpmrcAuth,
     NoEnv,
-    NpmrcAuth,
-    Path,
-    assert_eq,
 };
+use crate::{
+    Config,
+    api::EnvVar,
+};
+use pretty_assertions::assert_eq;
+use std::path::Path;
 
 #[test]
 fn cascade_legacy_proxy_null_falls_through_to_env() {

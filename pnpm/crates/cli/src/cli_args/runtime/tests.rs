@@ -5,11 +5,11 @@ use super::{
     unset::ensure_project_runtime_matches,
 };
 use crate::{
-    State,
     shim_dispatch::{
         ShimTarget,
         native_shim::install_native_shim_from,
     },
+    state::State,
 };
 use pnpm_config::{
     Config,

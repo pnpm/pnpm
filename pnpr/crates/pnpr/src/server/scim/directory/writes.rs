@@ -7,7 +7,6 @@ use super::{
 };
 use crate::server::{
     AppState,
-    RegistryError,
     managed_state::WRITE_ATTEMPTS,
     scim::resources::apply_patch,
     team_directory::remove_from_teams,
@@ -16,6 +15,7 @@ use pnpr_auth::{
     AccountLifecycle,
     AccountStatusOutcome,
 };
+use pnpr_error::RegistryError;
 use pnpr_storage::database::{
     NewScimUser,
     ScimUserRemoval,

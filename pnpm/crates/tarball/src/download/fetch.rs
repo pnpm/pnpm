@@ -1,37 +1,28 @@
 use super::{
-    Arc,
-    AuthHeaders,
+    super::{
+        IgnoreEntryFilter,
+        NetworkError,
+        TarballError,
+        local_file_tarball_path,
+        open_local_tarball,
+        post_download_semaphore,
+        read_local_tarball_buffer,
+        streaming_extract_semaphore,
+    },
     BodyProgress,
-    BodyVerification,
-    BufferBody,
-    Buffered,
     BufferedArchive,
-    FetchingProgressLog,
-    FetchingProgressMessage,
-    IgnoreEntryFilter,
-    Integrity,
-    LogEvent,
-    LogLevel,
-    NetworkError,
-    PackageFilesIndex,
-    Path,
-    Reporter,
-    SemaphorePermit,
-    StoreDir,
-    Stream,
-    TarballError,
-    ThrottledClient,
-    buffer_body,
-    extract_body_while_downloading,
+    body::{
+        BUFFER_BYTES,
+        BodyVerification,
+        BufferBody,
+        Buffered,
+        buffer_body,
+        extract_body_while_downloading,
+        streams_while_downloading,
+    },
     extract_local_tarball_buffer_with_sha1,
     extract_tarball_buffer,
     extract_tarball_buffer_with_permit,
-    local_file_tarball_path,
-    open_local_tarball,
-    post_download_semaphore,
-    read_local_tarball_buffer,
-    streaming_extract_semaphore,
-    streams_while_downloading,
 };
 use crate::{
     TarLimits,
@@ -39,8 +30,30 @@ use crate::{
     content_coding::ContentCoding,
     download::buffered::ExtractedFiles,
 };
+use futures_util::Stream;
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
 use pnpm_package_manifest::PackageBin;
-use std::collections::BTreeMap;
+use pnpm_reporter::{
+    FetchingProgressLog,
+    FetchingProgressMessage,
+    LogEvent,
+    LogLevel,
+    Reporter,
+};
+use pnpm_store_dir::{
+    PackageFilesIndex,
+    StoreDir,
+};
+use ssri::Integrity;
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    sync::Arc,
+};
+use tokio::sync::SemaphorePermit;
 
 /// Run one full tarball-fetch attempt: network, body, integrity hash,
 /// decompress, extract into the CAFS. Returns the cas-paths map and the
@@ -227,7 +240,7 @@ pub(super) async fn fetch_local_tarball<Reporter: self::Reporter>(
     extract_tarball_buffer_with_permit(
         permit,
         BufferedArchive {
-            buffer,
+            buffer: buffer.into(),
             content_coding: ContentCoding::Identity,
             verification: verification.clone(),
             unpacked_size: package_unpacked_size,
@@ -258,7 +271,7 @@ pub(crate) async fn fetch_local_tarball_with_sha1<Reporter: self::Reporter>(
     extract_local_tarball_buffer_with_sha1(
         permit,
         BufferedArchive {
-            buffer,
+            buffer: buffer.into(),
             content_coding: ContentCoding::Identity,
             verification: verification.clone(),
             unpacked_size: package_unpacked_size,
@@ -320,13 +333,16 @@ impl TarballDownload<'_> {
             )
             .await;
         }
-        let buffered = buffer_body::<Reporter, _>(BufferBody {
-            stream: &mut stream,
-            progress: &mut progress,
-            expected_size,
-            package_url: self.package_url,
-            http_client: self.http_client,
-        })
+        let buffered = buffer_body::<Reporter, _>(
+            &BUFFER_BYTES,
+            BufferBody {
+                stream: &mut stream,
+                progress: &mut progress,
+                expected_size,
+                package_url: self.package_url,
+                http_client: self.http_client,
+            },
+        )
         .await
         .inspect_err(|error| {
             if error.is_fetch_timeout() {
@@ -383,7 +399,7 @@ impl TarballDownload<'_> {
     async fn stream_overflowed<Reporter, Body, Guard>(
         self,
         content_coding: ContentCoding,
-        buffer: Vec<u8>,
+        prefix: Vec<bytes::Bytes>,
         stream: Body,
         progress: BodyProgress<'_>,
         client: Guard,
@@ -396,15 +412,8 @@ impl TarballDownload<'_> {
             .acquire()
             .await
             .expect("streaming-extract semaphore shouldn't be closed this soon");
-        self.stream_body::<Reporter, _, _>(
-            content_coding,
-            vec![bytes::Bytes::from(buffer)],
-            stream,
-            progress,
-            client,
-            permit,
-        )
-        .await
+        self.stream_body::<Reporter, _, _>(content_coding, prefix, stream, progress, client, permit)
+            .await
     }
 
     pub(super) async fn stream_body<Reporter, Body, Guard>(

@@ -22,10 +22,6 @@ use super::{
         native_target_name,
     },
 };
-use p256::ecdsa::{
-    Signature,
-    VerifyingKey,
-};
 use pnpm_config::Config;
 use pnpm_graph_hasher::{
     host_arch,
@@ -38,14 +34,7 @@ use pnpm_lockfile::{
     PkgName,
     SnapshotDepRef,
 };
-use pnpm_network::{
-    RetryOpts,
-    ThrottledClient,
-    encode_package_name,
-    redact_and_sanitize,
-    send_with_retry,
-};
-use serde::Deserialize;
+use pnpm_network::redact_and_sanitize;
 use signatures::{
     CANONICAL_NPM_REGISTRY,
     FailureCategory,

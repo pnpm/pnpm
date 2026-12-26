@@ -186,6 +186,9 @@ pub enum InstallWithFreshLockfileError {
     #[diagnostic(transparent)]
     UnusedPatch(#[error(source)] pnpm_patching::UnusedPatchError),
 
+    #[diagnostic(transparent)]
+    PruneUnusedPatches(#[error(source)] crate::PruneUnusedPatchesError),
+
     /// A user-declared registry prefix mapped an alias to a
     /// URL that is not HTTP or HTTPS. Surfaced at resolver construction so the
     /// install fails fast with a specific error code instead of a

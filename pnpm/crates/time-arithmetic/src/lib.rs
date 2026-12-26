@@ -8,8 +8,12 @@
 //!   which always fit in an `i64`.
 //! - [`duration_minutes`] returns `None` exactly when the minutes overflow an
 //!   `i64` as milliseconds.
-//! - [`release_cutoff`] returns `now` less the age, and `None` exactly when
-//!   that instant precedes the earliest timestamp jiff represents.
+//! - [`release_cutoff`] returns `now` less the age, and
+//!   [`ReleaseCutoff::BeforeEarliest`] exactly when that instant precedes the
+//!   earliest timestamp jiff represents.
+//! - [`ReleaseCutoff::admits`] admits a publication time exactly when it is
+//!   at or before the cutoff, so a greater age admits no version that a
+//!   lesser one rejects.
 
 #[cfg(creusot)]
 pub mod logic;
@@ -24,7 +28,10 @@ use jiff::{
     Timestamp,
 };
 #[cfg(creusot)]
-use logic::age_nanos;
+use logic::{
+    admits_nanos,
+    age_nanos,
+};
 #[cfg(creusot)]
 use pnpm_creusot_models::jiff_model::{
     duration_nanos,
@@ -32,6 +39,43 @@ use pnpm_creusot_models::jiff_model::{
     timestamp_nanos,
     timestamp_range,
 };
+
+/// The cutoff a `minimumReleaseAge` puts on publication times.
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(not(creusot), derive(PartialEq, Eq))]
+pub enum ReleaseCutoff {
+    /// A version published at or before this instant is old enough.
+    At(Timestamp),
+    /// The age reaches back before [`Timestamp::MIN`], so no version is old
+    /// enough.
+    BeforeEarliest,
+}
+
+impl ReleaseCutoff {
+    /// Whether a version published at `published_at` is old enough.
+    #[cfg_attr(creusot, ensures(result == admits_nanos(self, timestamp_nanos(published_at))))]
+    #[must_use]
+    pub fn admits(self, published_at: Timestamp) -> bool {
+        match self {
+            Self::At(cutoff) => published_at.as_nanosecond() <= cutoff.as_nanosecond(),
+            Self::BeforeEarliest => false,
+        }
+    }
+
+    /// The cutoff as the latest admitted publication time, with
+    /// [`Self::BeforeEarliest`] saturated to [`Timestamp::MIN`]. A caller
+    /// that holds the cutoff as a timestamp then also admits a version
+    /// published at [`Timestamp::MIN`] itself.
+    // Creusot cannot translate `Timestamp::MIN`, a constant of another crate.
+    #[cfg(not(creusot))]
+    #[must_use]
+    pub fn saturating_timestamp(self) -> Timestamp {
+        match self {
+            Self::At(cutoff) => cutoff,
+            Self::BeforeEarliest => Timestamp::MIN,
+        }
+    }
+}
 
 /// Milliseconds since the Unix epoch, rounded down.
 #[cfg_attr(creusot, ensures(result@ == timestamp_nanos(timestamp).div_euclid(1_000_000)))]
@@ -58,20 +102,27 @@ pub fn duration_minutes(minutes: i64) -> Option<SignedDuration> {
     minutes.checked_mul(60_000).map(SignedDuration::from_millis)
 }
 
-/// The latest publication time that a `minimumReleaseAge` of `minutes`
-/// admits at `now`.
+/// The cutoff that a `minimumReleaseAge` of `minutes` puts on publication
+/// times at `now`.
 #[cfg_attr(creusot, ensures(match result {
-    Some(cutoff) => min_timestamp_nanos() <= timestamp_nanos(now) - age_nanos(minutes@)
+    ReleaseCutoff::At(cutoff) => min_timestamp_nanos() <= timestamp_nanos(now) - age_nanos(minutes@)
         && timestamp_nanos(cutoff) == timestamp_nanos(now) - age_nanos(minutes@),
-    None => timestamp_nanos(now) - age_nanos(minutes@) < min_timestamp_nanos(),
+    ReleaseCutoff::BeforeEarliest => timestamp_nanos(now) - age_nanos(minutes@) < min_timestamp_nanos(),
 }))]
 #[must_use]
-pub fn release_cutoff(now: Timestamp, minutes: u64) -> Option<Timestamp> {
+pub fn release_cutoff(now: Timestamp, minutes: u64) -> ReleaseCutoff {
     #[cfg(creusot)]
     proof_assert! { timestamp_range(now); true };
-    let minutes = i64::try_from(minutes).ok()?;
-    let age = duration_minutes(minutes)?;
-    now.checked_sub(age).ok()
+    let Ok(minutes) = i64::try_from(minutes) else {
+        return ReleaseCutoff::BeforeEarliest;
+    };
+    let Some(age) = duration_minutes(minutes) else {
+        return ReleaseCutoff::BeforeEarliest;
+    };
+    match now.checked_sub(age) {
+        Ok(cutoff) => ReleaseCutoff::At(cutoff),
+        Err(_) => ReleaseCutoff::BeforeEarliest,
+    }
 }
 
 #[cfg(test)]

@@ -1,18 +1,22 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    append_workspace_yaml_key,
-    fs,
     pnpm_cmd,
     write_project,
 };
+use crate::_utils::append_workspace_yaml_key;
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
 use serde_json::{
     Value,
     json,
 };
-use std::path::Path;
+use std::{
+    fs,
+    path::Path,
+};
 
 const DEPLOY_VARIANTS: [&[&str]; 3] =
     [&["--config.node-linker=isolated"], &["--config.node-linker=hoisted"], &["--legacy"]];

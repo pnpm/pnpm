@@ -1,18 +1,4 @@
-use super::{
-    Config,
-    Context,
-    DependencyGroup,
-    InstallFamilySelection,
-    Matcher,
-    Path,
-    Reporter,
-    State,
-    Update,
-    UpdateArgs,
-    build_workspace_packages_map,
-    github_actions,
-    recursive,
-};
+use super::UpdateArgs;
 use crate::{
     cli_args::{
         ecosystem_deps::excludes_only,
@@ -24,9 +10,25 @@ use crate::{
             pnpr_target,
             resolves_locally_after,
         },
+        pipelines::InstallFamilySelection,
+        recursive,
     },
-    state::command_lockfile,
+    state::{
+        State,
+        command_lockfile,
+    },
 };
+use miette::Context;
+use pnpm_config::Config;
+use pnpm_github_actions as github_actions;
+use pnpm_matcher::Matcher;
+use pnpm_package_manager::{
+    Update,
+    build_workspace_packages_map,
+};
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_reporter::Reporter;
+use std::path::Path;
 
 /// The workspace's packages when the update runs inside one.
 fn discovered_workspace_packages(
@@ -88,7 +90,7 @@ impl UpdateArgs {
         dylint_lib = "perfectionist",
         expect(
             perfectionist::constant_branch_parameter,
-            reason = "update steps take the `Option`"
+            reason = "the `match` on `selection` picks where the workspace packages come from, `run` passing `None` and `run_selected` a selection; every later update step takes the same `Option`, so one function per caller would duplicate the whole pipeline"
         )
     )]
     pub(super) async fn run_inner<Reporter: self::Reporter + 'static>(

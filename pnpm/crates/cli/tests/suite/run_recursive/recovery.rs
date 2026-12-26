@@ -1,21 +1,27 @@
 use super::{
-    Command,
-    CommandExtra,
-    CommandTempCwd,
-    Value,
-    append_line_script,
     assert_recursive_run_bail_cancels_in_flight,
     build_appends_run_order,
     build_writes_marker,
-    fs,
-    json,
     summary_statuses,
-    write_marker_script,
     write_workspace,
+};
+use crate::_utils::{
+    append_line_script,
+    write_marker_script,
 };
 use assert_cmd::{
     assert::OutputAssertExt,
     cargo::CommandCargoExt,
+};
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use serde_json::{
+    Value,
+    json,
+};
+use std::{
+    fs,
+    process::Command,
 };
 
 /// `--no-sort` disregards ordering entirely, so there is no graph for
@@ -515,6 +521,54 @@ fn recursive_run_recursion_guard_skips_originating_project() {
             .join("ran.txt")
             .exists(),
         "other projects should still run",
+    );
+
+    drop(root);
+}
+
+#[test]
+fn recursive_run_succeeds_when_a_script_cleans_the_workspace() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let pnpm = serde_json::to_string(&assert_cmd::cargo::cargo_bin("pnpm")).expect("quote pnpm");
+    fs::write(
+        workspace.join("clean.cjs"),
+        format!(
+            "require('child_process').execFileSync({pnpm}, ['pm', 'clean'], {{ stdio: 'inherit' }})",
+        ),
+    )
+    .expect("write clean.cjs");
+    write_workspace(
+        &workspace,
+        &[
+            (
+                "cleaner",
+                json!({
+                    "name": "cleaner",
+                    "version": "1.0.0",
+                    "scripts": { "build": "node ../clean.cjs" },
+                }),
+            ),
+            (
+                "dependent",
+                json!({
+                    "name": "dependent",
+                    "version": "1.0.0",
+                    "dependencies": { "cleaner": "workspace:*" },
+                    "scripts": { "build": write_marker_script("ran.txt") },
+                }),
+            ),
+        ],
+    );
+
+    pacquet
+        .with_args(["-r", "run", "build"])
+        .assert()
+        .success();
+
+    assert!(workspace.join("dependent/ran.txt").exists(), "the dependent task must run");
+    assert!(
+        !workspace.join("node_modules/.pnpm-task-run-state-v1").exists(),
+        "finishing the run must not restore the cleaned state",
     );
 
     drop(root);

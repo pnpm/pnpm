@@ -1,7 +1,9 @@
 use super::{
-    CreateVirtualStore,
-    CreateVirtualStoreError,
-    CreateVirtualStoreOutput,
+    super::super::{
+        CreateVirtualStore,
+        CreateVirtualStoreError,
+        CreateVirtualStoreOutput,
+    },
     Snapshots,
 };
 use crate::BuildModules;
@@ -106,7 +108,7 @@ fn graph<'a>(
         requires_build_by_snapshot: Some(&fetched.requires_build_by_snapshot),
         importers: installer.importers,
         dependency_groups: None,
-        build_scope: None,
+        build_scope: crate::BuildScope::default(),
         variations_platform: Some(variations_platform),
     }
 }

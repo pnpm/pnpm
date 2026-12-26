@@ -1,5 +1,4 @@
 use super::{
-    AuthSources,
     Config,
     EnvVar,
     EnvVarOs,
@@ -8,10 +7,9 @@ use super::{
     GetHomeDir,
     LinkProbe,
     LoadWorkspaceYamlError,
-    NpmrcAuth,
-    Path,
     TrustedSettings,
     WorkspaceSettings,
+    auth_sources::AuthSources,
     build_package_manager_bootstrap,
     collect_explicit_trusted_settings,
     default_config_dir,
@@ -19,6 +17,8 @@ use super::{
     ensure_windows_dir_envs,
     resolve_configured_state_dir,
 };
+use crate::npmrc_auth::NpmrcAuth;
+use std::path::Path;
 
 /// A failed [`Config::current_keeping_warnings`].
 #[derive(Debug)]
@@ -190,17 +190,7 @@ impl Config {
     where
         Sys: EnvVar + EnvVarOs + GetCurrentDir + GetHomeDir + LinkProbe,
     {
-        ensure_windows_dir_envs::<Sys>().map_err(LoadWorkspaceYamlError::UnexpandedEnvInPath)?;
-        let default_state_dir = default_state_dir::<Sys>().unwrap_or_default();
-        self.state_dir.clone_from(&default_state_dir);
-
-        self.anchor_default_module_dirs(start_dir);
-
-        // The global `config.yaml` is loaded up front: its `npmrcAuthFile`
-        // participates in the user-level path resolution below, and its
-        // directory is where `auth.ini` lives.
-        let global_config_dir = self.config_dir.clone().or_else(default_config_dir::<Sys>);
-        self.config_dir.clone_from(&global_config_dir);
+        let (default_state_dir, global_config_dir) = self.prepare_default_dirs::<Sys>(start_dir)?;
         let global_settings = self.load_global_settings::<Sys>()?;
 
         // Captured here, before any later layer can flip the boolean:
@@ -242,20 +232,57 @@ impl Config {
             for_self_update,
         )?;
 
+        self.apply_override_and_derived_layers::<Sys>(
+            &mut npmrc_auth,
+            explicit,
+            &declared_registries,
+            &default_state_dir,
+            start_dir,
+        )
+    }
+
+    fn prepare_default_dirs<Sys>(
+        &mut self,
+        start_dir: &Path,
+    ) -> Result<(std::path::PathBuf, Option<std::path::PathBuf>), LoadWorkspaceYamlError>
+    where
+        Sys: EnvVar + GetHomeDir,
+    {
+        ensure_windows_dir_envs::<Sys>().map_err(LoadWorkspaceYamlError::UnexpandedEnvInPath)?;
+        let default_state_dir = default_state_dir::<Sys>().unwrap_or_default();
+        self.state_dir.clone_from(&default_state_dir);
+        self.anchor_default_module_dirs(start_dir);
+
+        // The global `config.yaml` is loaded up front: its `npmrcAuthFile`
+        // participates in the user-level path resolution below, and its
+        // directory is where `auth.ini` lives.
+        let global_config_dir = self.config_dir.clone().or_else(default_config_dir::<Sys>);
+        self.config_dir.clone_from(&global_config_dir);
+        Ok((default_state_dir, global_config_dir))
+    }
+
+    fn apply_override_and_derived_layers<Sys>(
+        &mut self,
+        npmrc_auth: &mut NpmrcAuth,
+        mut explicit: ExplicitPaths,
+        declared_registries: &crate::npmrc_auth::DeclaredRegistries,
+        default_state_dir: &Path,
+        start_dir: &Path,
+    ) -> Result<(), LoadWorkspaceYamlError>
+    where
+        Sys: EnvVar + EnvVarOs + GetCurrentDir + GetHomeDir + LinkProbe,
+    {
         // Apply `_auth` routes after workspace yaml (so they win over
         // repo-controlled registries) but before `PNPM_CONFIG_*` (so an
         // explicit `pnpm_config_registry` / `--registry` still wins),
         // pnpm's "CLI > _auth > yaml" precedence.
-        npmrc_auth.apply_json_env_registries(self, &declared_registries);
+        npmrc_auth.apply_json_env_registries(self, declared_registries);
 
-        self.apply_env_settings::<Sys>(&mut explicit, &default_state_dir, start_dir);
-        self.apply_cli_setting_values(&mut explicit, &default_state_dir, start_dir);
+        self.apply_env_settings::<Sys>(&mut explicit, default_state_dir, start_dir);
+        self.apply_cli_setting_values(&mut explicit, default_state_dir, start_dir);
         self.apply_cli_registries();
-
-        self.apply_store_derivations::<Sys>(explicit, &mut npmrc_auth, start_dir)?;
-
+        self.apply_store_derivations::<Sys>(explicit, npmrc_auth, start_dir)?;
         self.apply_layout_derivations::<Sys>();
-
         Ok(())
     }
 
@@ -348,6 +375,7 @@ impl Config {
         let mut env_settings = TrustedSettings::from_pnpm_config_env::<Sys>();
         explicit.note(&env_settings.settings);
         self.boot_overrides.overlay(&env_settings.settings);
+        let allow_builds_override = env_settings.settings.allow_builds.is_some();
         env_settings.substitute_env_trusted_lossy::<Sys>();
         // `PNPM_CONFIG_REGISTRY` comes from the environment, not the
         // repository, so it overrides the bootstrap default registry too.
@@ -362,6 +390,7 @@ impl Config {
         env_settings.keep_omitted_side_effects_cache_gates();
         env_settings.apply_to(self, start_dir);
         self.workspace_dir = saved_workspace_dir;
+        self.allow_builds_override |= allow_builds_override;
         self.apply_remote_side_effects_cache_env::<Sys>();
         self.apply_remote_cache_env::<Sys>();
         if let Some(configured_state_dir) = configured_state_dir
@@ -393,6 +422,7 @@ impl Config {
         let mut settings = TrustedSettings::from_string_values(&self.cli.setting_values);
         explicit.note(&settings.settings);
         self.boot_overrides.overlay(&settings.settings);
+        let allow_builds_override = settings.settings.allow_builds.is_some();
         collect_explicit_trusted_settings(&mut self.explicit_settings, &settings);
         if let Some(configured_state_dir) = settings.machine.state_dir.take() {
             self.state_dir = resolve_configured_state_dir(default_state_dir, &configured_state_dir);
@@ -403,5 +433,6 @@ impl Config {
         let saved_workspace_dir = self.workspace_dir.clone();
         settings.apply_to(self, start_dir);
         self.workspace_dir = saved_workspace_dir;
+        self.allow_builds_override |= allow_builds_override;
     }
 }

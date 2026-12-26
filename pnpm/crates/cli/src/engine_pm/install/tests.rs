@@ -7,14 +7,16 @@ use super::{
     install_then_link,
     link_engine_bins,
     linked_bins,
-    package_dir,
     package_manager_engine_config,
     resolve_slot,
 };
 use crate::{
-    cli_args::reporter::{
-        CliReporter,
-        EventFilter,
+    cli_args::{
+        reporter::{
+            CliReporter,
+            EventFilter,
+        },
+        self_update::install_pnpm::package_dir,
     },
     engine_pm::channel::EnginePackages,
 };
@@ -404,7 +406,8 @@ fn slot_resolution_follows_the_wrapper_symlink_into_the_store() {
 
     let resolved = resolve_slot(&install_dir, "@pnpm/exe").expect("resolve the slot");
 
-    assert_eq!(resolved, fs::canonicalize(&slot).expect("canonicalize the slot"));
+    assert_eq!(resolved, dunce::canonicalize(&slot).expect("canonicalize the slot"));
+    assert!(!resolved.to_string_lossy().starts_with(r"\\?\"), "{}", resolved.display());
 }
 
 #[test]

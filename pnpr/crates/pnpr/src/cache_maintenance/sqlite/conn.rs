@@ -1,14 +1,16 @@
-use super::{
-    Duration,
-    Path,
-    PathBuf,
-};
 use pnpm_fs::OpenDir;
 use rusqlite::{
     Connection,
     OpenFlags,
 };
-use std::ffi::OsStr;
+use std::{
+    ffi::OsStr,
+    path::{
+        Path,
+        PathBuf,
+    },
+    time::Duration,
+};
 
 const SQLITE_BUSY_WAIT: Duration = Duration::from_secs(5);
 pub(super) const SQLITE_PAGE_BYTES: u64 = 4096;

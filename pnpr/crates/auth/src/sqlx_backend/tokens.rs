@@ -2,15 +2,17 @@ use super::{
     super::{
         NewToken,
         TokenRecord,
-        sha256_hex,
-        token_store::mint_token,
+        token_store::{
+            mint_token,
+            sha256_hex,
+            unix_millis,
+        },
+        with_auth_timeout,
     },
     AuthSqlBackend,
-    Result,
     SqlAuth,
-    unix_millis,
-    with_auth_timeout,
 };
+use pnpr_error::Result;
 
 impl<Db> SqlAuth<Db> {
     pub(super) async fn issue_token(

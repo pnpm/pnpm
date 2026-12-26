@@ -17,14 +17,12 @@ pub use interrupt::{
 };
 pub use job_control::arm_process_tree_cleanup;
 pub use lifecycle::{
-    DEV_PREINSTALL_ALREADY_RAN_ENV,
     DEV_PREINSTALL_STAGE,
     LifecycleScriptError,
     PROJECT_INSTALL_STAGES,
     PROJECT_LIFECYCLE_STAGES,
     PROJECT_POST_UNINSTALL_STAGES,
     PROJECT_PRE_UNINSTALL_STAGES,
-    ROOT_PREINSTALL_ALREADY_RAN_ENV,
     RunPostinstallHooks,
     StreamedScript,
     push_script_arg,

@@ -225,8 +225,8 @@ pub(super) fn storage(db: &Db) -> Storage {
         Adapter::Network(settings) => {
             let config = config(&db.tmp);
             Storage::from_parts(
-                std::sync::Arc::new(crate::Store::new(config.hosted_dir)),
-                crate::Store::new(config.cache_dir),
+                std::sync::Arc::new(crate::local_store::Store::new(config.hosted_dir)),
+                crate::local_store::Store::new(config.cache_dir),
                 std::sync::Arc::new(super::SqlDatabase::open_network(settings).unwrap()),
             )
         }
@@ -237,8 +237,8 @@ pub(super) fn storage(db: &Db) -> Storage {
             let replica = replica.then(|| format!("instance-{instance}"));
             let config = config(&db.tmp);
             Storage::from_parts(
-                std::sync::Arc::new(crate::Store::new(config.hosted_dir)),
-                crate::Store::new(config.cache_dir),
+                std::sync::Arc::new(crate::local_store::Store::new(config.hosted_dir)),
+                crate::local_store::Store::new(config.cache_dir),
                 server.instance(replica.as_deref(), 3600),
             )
         }

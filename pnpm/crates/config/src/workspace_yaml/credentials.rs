@@ -1,4 +1,4 @@
-use super::redact_and_sanitize;
+use pnpm_network::redact_and_sanitize;
 
 /// Whether the authority of `url` carries a `user:pass@` prefix. The authority
 /// ends at the first `/`, `?`, or `#`, so a later `@` in the path is not one.

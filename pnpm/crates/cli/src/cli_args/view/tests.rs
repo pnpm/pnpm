@@ -1,7 +1,9 @@
 use super::{
     nearest_manifest_name,
-    render_fields,
-    render_summary,
+    render::{
+        render_fields,
+        render_summary,
+    },
 };
 use crate::cli_args::view::render::{
     bin_summary,

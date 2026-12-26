@@ -42,137 +42,53 @@ pub(crate) use workspace_pick::{
 
 mod release_policy;
 mod resolution_result;
-use release_policy::latest_allowed_by_policy;
-use resolution_result::{
-    calculated_specifier,
-    is_not_found_error,
-    registry_response_status,
-    trust_check_for_pick,
-};
 
 mod package_revision;
-use package_revision::{
-    select_package_revision,
-    tarball_revision,
-};
 
 mod guarded_pick;
 
 mod workspace_pick;
-use workspace_pick::{
-    resolve_workspace_protocol,
-    wanted_spec,
-    workspace_packages_active,
-    workspace_shadow_pick,
-};
+use workspace_pick::resolve_workspace_protocol;
 
 mod store_peek;
-use store_peek::fast_path_pick;
 
 mod registry_dependency;
 use crate::{
     OfflineStoreView,
-    errors::{
-        AllVersionsBlockedError,
-        GuardRepickLimitError,
-        InvalidRevisionSpecifierError,
-        InvalidTarballIntegrityError,
-        InvalidTarballRevisionMetadataError,
-        MalformedRevisionHistoryError,
-        MissingTarballUrlError,
-        NoMatchingRevisionError,
-    },
-    named_registry::pick_registry_for_package,
-    parse_bare_specifier::{
-        parse_bare_specifier,
-        parse_jsr_specifier_to_registry_package_spec,
-    },
+    parse_bare_specifier::parse_jsr_specifier_to_registry_package_spec,
     pick_package::{
         PackageMetaCache,
         PickPackageContext,
-        PickPackageError,
-        PickPackageOptions,
-        pick_package,
     },
-    pick_package_from_meta::{
-        RegistryPackageSpec,
-        RegistryPackageSpecType,
-        RegistryRevisionSelector,
-    },
-    registry_url::to_registry_url,
-    resolve_from_workspace::{
-        ResolveFromWorkspaceError,
-        ResolveFromWorkspaceOptions,
-        SavedSpecifierOptions,
-        pick_matching_local_version_or_null,
-        resolve_from_local_package,
-        try_resolve_from_workspace,
-        try_resolve_from_workspace_packages,
-    },
+    pick_package_from_meta::RegistryPackageSpec,
     trust_checks::TrustCheckOptions,
     violation_codes::MINIMUM_RELEASE_AGE_VIOLATION_CODE,
 };
-use jiff::Timestamp;
-use node_semver::Version;
 use pnpm_lockfile::{
     DeclaredRegistryPrefixes,
-    LockfileResolution,
-    PkgName,
-    PkgNameVer,
     RegistryOptions,
-    RegistryServerType,
-    TarballResolution,
-    TarballRevision,
-    TarballUrlOptions,
-    has_complete_sha512_digest,
-    is_on_revision_tarball_route,
-    is_revision_registry_tarball_url,
-    npm_tarball_url,
     registry_server_type,
 };
 use pnpm_network::{
     AuthHeaders,
     RetryOpts,
     ThrottledClient,
-    redact_and_sanitize,
-};
-use pnpm_registry::{
-    Package,
-    PackageDistribution,
-    PackageVersion,
-    RangeSpecStyle,
 };
 use pnpm_resolving_resolver_base::{
     DEFAULT_JSR_REGISTRY,
-    GuardExhaustionPolicy,
     LatestInfo,
     LatestQuery,
     NeedsFullMetadataFor,
-    NoMatchingVersionError,
-    PackageVersionGuardDecision,
-    PkgResolutionId,
-    RegistryResponseError,
-    RegistryResponseErrorOptions,
     ResolveError,
     ResolveFuture,
     ResolveLatestFuture,
     ResolveOptions,
     ResolveResult,
     Resolver,
-    TrustPolicy,
     UpdateBehavior,
     WantedDependency,
-    WorkspacePackages,
-    parse_packument_timestamp,
-};
-use pnpm_version_policy::PackageVersionPolicy;
-use registry_dependency::ResolvedRegistry;
-use ssri::{
-    Algorithm,
-    Integrity,
 };
 use std::{
-    borrow::Cow,
     collections::{
         BTreeMap,
         HashMap,
@@ -429,7 +345,7 @@ impl<Cache: PackageMetaCache + 'static> NpmResolver<Cache> {
         let result = match self.resolve_impl(&wanted, &resolve_opts).await {
             Ok(result) => result,
             Err(err) if swallowed_as_no_latest(&err, opts) => {
-                return Ok(Some(LatestInfo { latest_manifest: None }));
+                return Ok(Some(LatestInfo { latest_manifest: None, published_at: None }));
             }
             Err(err) => return Err(err),
         };
@@ -440,9 +356,12 @@ impl<Cache: PackageMetaCache + 'static> NpmResolver<Cache> {
             .as_ref()
             .is_some_and(|violation| violation.code == MINIMUM_RELEASE_AGE_VIOLATION_CODE)
         {
-            return Ok(Some(LatestInfo { latest_manifest: None }));
+            return Ok(Some(LatestInfo { latest_manifest: None, published_at: None }));
         }
-        Ok(Some(LatestInfo { latest_manifest: result.package.manifest }))
+        Ok(Some(LatestInfo {
+            latest_manifest: result.package.manifest,
+            published_at: result.package.published_at,
+        }))
     }
 }
 

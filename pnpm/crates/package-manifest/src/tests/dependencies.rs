@@ -1,19 +1,25 @@
 use super::{
-    DependencyGroup,
-    HashMap,
-    NamedTempFile,
-    PackageManifest,
-    PackageManifestError,
-    Write,
-    apply_runtime_on_fail_override,
-    assert_eq,
-    convert_dependencies_to_engines_runtime,
-    convert_engines_runtime_to_dependencies,
-    downloaded_node_version_from_engines_runtime,
-    json,
+    super::{
+        PackageManifest,
+        PackageManifestError,
+        apply_runtime_on_fail_override,
+        convert_dependencies_to_engines_runtime,
+        convert_engines_runtime_to_dependencies,
+        downloaded_node_version_from_engines_runtime,
+        node_version_from_engines_runtime,
+    },
     manifest_from_json,
-    node_version_from_engines_runtime,
-    read_to_string,
+};
+use crate::DependencyGroup;
+use pretty_assertions::assert_eq;
+use serde_json::json;
+use std::{
+    collections::HashMap,
+    fs::read_to_string,
+    io::Write,
+};
+use tempfile::{
+    NamedTempFile,
     tempdir,
 };
 
@@ -888,10 +894,10 @@ fn save_drops_a_dependency_field_the_removal_emptied() {
         read_to_string(&path).unwrap(),
         r#"{
   "name": "foo",
+  "peerDependencies": {},
   "devDependencies": {
     "baz": "1.0.0"
-  },
-  "peerDependencies": {}
+  }
 }
 "#,
     );

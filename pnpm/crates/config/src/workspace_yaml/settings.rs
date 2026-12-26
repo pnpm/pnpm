@@ -1,54 +1,64 @@
 use super::{
     AllowBuild,
     AuditSettings,
-    BTreeMap,
-    BTreeSet,
     CargoSettings,
-    CatalogMode,
-    ConfigDependency,
-    Deserialize,
-    Deserializer,
-    EnvVar,
-    HashMap,
-    HoistingLimits,
-    IndexMap,
-    InitType,
-    LinkWorkspacePackages,
     LoadWorkspaceYamlError,
     LockfileSetting,
-    NodeLinkerSetting,
-    NodePackageMapMode,
-    NodePackageMapType,
-    PackageConfigsSetting,
     PackageExtension,
-    PackageImportMethod,
     PackagePermissions,
-    Path,
-    PathBuf,
-    PmOnFail,
     PnpmfileSetting,
     PythonSettings,
-    RegistryEntry,
     ReleaseToolEntry,
     RemoteCacheSettings,
     RemoteSideEffectsCacheSettings,
+    SideEffectsCacheSetting,
+    SkillsSettings,
+    TaskSettings,
+    UpdateSettings,
+    WORKSPACE_MANIFEST_FILENAME,
+    WorkspaceKeyIssues,
+    package_configs::PackageConfigsSetting,
+    parse_settings_file,
+    read_workspace_document,
+    registries::RegistryEntry,
+};
+use crate::{
+    CatalogMode,
+    HoistingLimits,
+    InitType,
+    LinkWorkspacePackages,
+    NodeLinkerSetting,
+    NodePackageMapMode,
+    NodePackageMapType,
+    PackageImportMethod,
+    PmOnFail,
     ResolutionMode,
     RuntimeOnFail,
     SaveWorkspaceProtocol,
-    SideEffectsCacheSetting,
-    SkillsSettings,
-    StoreIndexFormat,
-    SupportedArchitectures,
-    SystemEnv,
-    TaskSettings,
     TrustPolicy,
-    UpdateSettings,
     VerifyDepsBeforeRun,
     VirtualStoreType,
-    WORKSPACE_MANIFEST_FILENAME,
-    WorkspaceKeyIssues,
-    parse_settings_file,
-    read_workspace_document,
+    api::EnvVar,
+};
+use indexmap::IndexMap;
+use pnpm_env_replace::SystemEnv;
+use pnpm_package_is_installable::SupportedArchitectures;
+use pnpm_store_dir::StoreIndexFormat;
+use pnpm_workspace_state::ConfigDependency;
+use serde::{
+    Deserialize,
+    Deserializer,
+};
+use std::{
+    collections::{
+        BTreeMap,
+        BTreeSet,
+        HashMap,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// `serde` helper for fields that need to distinguish "missing key"
@@ -380,7 +390,7 @@ pub struct WorkspaceSettings {
     /// [`allow_builds`](Self::allow_builds) entry.
     #[serde(default, deserialize_with = "super::deserialize_permissions")]
     pub permissions:
-        Option<pnpm_workspace::map_settings::Rules<IndexMap<String, PackagePermissions>>>,
+        Option<pnpm_workspace::map_settings::PermissionRules<IndexMap<String, PackagePermissions>>>,
 
     /// `skills` from `pnpm-workspace.yaml`. See [`SkillsSettings`].
     pub skills: Option<SkillsSettings>,

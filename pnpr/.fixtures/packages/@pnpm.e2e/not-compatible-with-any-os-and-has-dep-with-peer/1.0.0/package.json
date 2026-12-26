@@ -1,0 +1,11 @@
+{
+  "name": "@pnpm.e2e/not-compatible-with-any-os-and-has-dep-with-peer",
+  "version": "1.0.0",
+  "os": [
+    "this-os-does-not-exist"
+  ],
+  "dependencies": {
+    "@pnpm.e2e/foo": "100.0.0",
+    "@pnpm.e2e/has-foo100-peer": "1.0.0"
+  }
+}

@@ -1,12 +1,13 @@
 use super::{
-    Decision,
-    RunDepsStatus,
+    super::deps_status::RunDepsStatus,
     content_check_decision,
     setup_content_check_project,
     workspace_deps_status,
 };
+use crate::install_state::Decision;
 use pnpm_lockfile::Lockfile;
 use pnpm_package_manifest::PackageManifest;
+use pnpm_testing_utils_registry::fs::set_mtime_ms;
 use pnpm_workspace_state::{
     load_workspace_state,
     update_workspace_state,
@@ -99,7 +100,7 @@ fn run_gate_state_refresh_on_ci_keeps_pending_auto_dedupe_baseline() {
     let mut state = load_workspace_state(dir.path()).unwrap().unwrap();
     state.settings.auto_dedupe = None;
     let lockfile_path = dir.path().join(Lockfile::FILE_NAME);
-    super::set_mtime_ms(&lockfile_path, state.last_validated_timestamp);
+    set_mtime_ms(&lockfile_path, state.last_validated_timestamp);
     update_workspace_state(dir.path(), &state).unwrap();
 
     let manifest = PackageManifest::from_path(dir.path().join("package.json")).unwrap();

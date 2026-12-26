@@ -6,17 +6,17 @@ pub(super) use disagreement::disagreement;
 mod disagreement;
 
 use super::{
-    Environments,
-    Interpreter,
-    Interpreters,
     Prepared,
     build::MetadataScope,
     environment::{
         PythonPrepare,
         Shared,
     },
+    host::Interpreter,
     interpreter,
+    interpreter::Interpreters,
     manifest,
+    targets::Environments,
     workspace::{
         self,
         members::Membership,

@@ -31,32 +31,81 @@ use tokio::sync::{
 /// is irrelevant to the policy.
 pub(crate) type PublishedAtTimeMap = HashMap<String, String>;
 
-/// The fields the verifier needs from the packument: the
-/// package-level last-modified timestamp and a per-version map of
-/// `dist.tarball`. The map's keys double as the set of version names
-/// the abbreviated-modified shortcut checks; the values feed the
-/// tarball-URL binding. Projected off the abbreviated packument so the
-/// verifier can keep the rest of the document GC-able after the
-/// lookup, the full document runs to hundreds of KB per package and
-/// OOMs CI runners on multi-thousand entry installs; only the
-/// short tarball-URL strings are retained.
-#[derive(Debug, Default, Clone)]
+/// The publish times of a full packument, as the verifier's last-resort
+/// lookup reads them.
+#[derive(Debug)]
+pub(crate) struct FullMetaTime {
+    /// `None` when the registry sent no `time` field.
+    pub time: Option<PublishedAtTimeMap>,
+    /// The listed versions the registry does not date. A version that is
+    /// neither dated nor listed is not published.
+    pub undated_versions: std::collections::HashSet<String>,
+}
+
+/// The fields the verifier needs from the abbreviated packument.
+///
+/// One is kept for every package of the lockfile until the install ends, and
+/// it covers every published version, so what it holds per version is kept
+/// small.
+#[derive(Debug)]
 pub(crate) struct AbbreviatedMetaProjection {
     pub modified: Option<String>,
-    /// version → `dist.tarball`; key presence means the version is published.
-    pub version_artifacts: Option<HashMap<String, RegistryArtifactHistory>>,
-    /// version → `dist` work statistics (`unpackedSize`, `fileCount`),
-    /// for the versions whose registry published either. Carried so the
-    /// verifier can surface tarball work estimates to fetch scheduling
-    /// (the verifier's [`ObservedDistStats`] sink) without a second
-    /// metadata round-trip.
-    ///
-    /// [`ObservedDistStats`]: crate::ObservedDistStats
-    pub version_dist_stats: Option<HashMap<String, crate::DistStats>>,
+    /// Every published version, sorted by version.
+    pub versions: Vec<(Box<str>, VersionProjection)>,
     /// version → publish timestamp from the document's `time` map.
     /// `None` for a pnpr document whose clamped dates cannot answer the
     /// release-age window.
     pub version_time: Option<HashMap<String, String>>,
+}
+
+impl AbbreviatedMetaProjection {
+    /// What the packument lists for `version`, or `None` when it is not
+    /// published.
+    pub fn version(&self, version: &str) -> Option<&VersionProjection> {
+        let index = self.versions
+            .binary_search_by(|(candidate, _)| candidate.as_ref().cmp(version))
+            .ok()?;
+        Some(&self.versions[index].1)
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct VersionProjection {
+    pub artifact: ProjectedArtifact,
+    /// Carried so the verifier can surface tarball work estimates to fetch
+    /// scheduling (the verifier's [`ObservedDistStats`] sink) without a second
+    /// metadata round-trip.
+    ///
+    /// [`ObservedDistStats`]: crate::ObservedDistStats
+    pub stats: crate::DistStats,
+}
+
+/// A version's `dist`, reduced to what its [`RegistryArtifactHistory`] needs.
+#[derive(Debug)]
+pub(crate) enum ProjectedArtifact {
+    /// A version outside the revision protocol. Its integrity is left out:
+    /// the verifier compares integrities only between revisions.
+    Unrevisioned {
+        tarball: Option<Box<str>>,
+        install_v2: Option<pnpm_registry::InstallV2Entry>,
+    },
+    Revisioned(Box<RegistryArtifactHistory>),
+}
+
+impl ProjectedArtifact {
+    pub fn to_history(&self) -> RegistryArtifactHistory {
+        match self {
+            Self::Unrevisioned { tarball, install_v2 } => RegistryArtifactHistory {
+                current: RegistryArtifact {
+                    tarball: tarball.as_deref().map(str::to_owned),
+                    ..RegistryArtifact::default()
+                },
+                revisions: Vec::new(),
+                install_v2: *install_v2,
+            },
+            Self::Revisioned(history) => RegistryArtifactHistory::clone(history),
+        }
+    }
 }
 
 /// The fields of a full packument the trust check reads, one evidence
@@ -68,9 +117,16 @@ pub(crate) struct TrustHistoryProjection {
     pub name: String,
     /// version → publish timestamp; `None` when the packument has no `time`.
     pub time: Option<PublishedAtTimeMap>,
-    /// Every version whose manifest decodes, sorted by version, with its
-    /// trust evidence.
-    pub evidence: Vec<(String, Option<crate::TrustEvidence>)>,
+    /// Every listed version, sorted by version, with its trust evidence.
+    pub evidence: Vec<(String, ProjectedTrust)>,
+}
+
+/// The trust evidence of one listed version.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum ProjectedTrust {
+    Decoded(Option<crate::TrustEvidence>),
+    /// The trust fields do not decode. The trust check fails closed on it.
+    Undecodable,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -101,14 +157,14 @@ pub(crate) type SingleflightMap<Value> = Mutex<HashMap<String, Arc<OnceCell<Valu
 #[derive(Debug, Default)]
 pub(crate) struct PublishedAtLookupContext {
     pub published_at: SingleflightMap<Result<Option<String>, String>>,
-    pub full_meta: SingleflightMap<Result<Option<Arc<PublishedAtTimeMap>>, String>>,
+    pub full_meta: SingleflightMap<Result<Arc<FullMetaTime>, String>>,
     pub full_meta_for_trust: SingleflightMap<Result<Arc<TrustHistoryProjection>, String>>,
     /// `Ok(projection)` on a successful fetch, `Err(reason)` on a fetch
     /// failure (auth/network/5xx). The error is carried as a value rather than
     /// discarded so the tarball-URL check can tell a transport failure apart
     /// from a version genuinely absent from the metadata; the age shortcut
     /// ignores it and falls back to per-version lookups.
-    pub abbreviated_meta: SingleflightMap<Result<AbbreviatedMetaProjection, String>>,
+    pub abbreviated_meta: SingleflightMap<Result<Arc<AbbreviatedMetaProjection>, String>>,
     pub release_records: SingleflightMap<Result<Option<Integrity>, String>>,
     pub local_meta: SingleflightMap<Option<Arc<PublishedAtTimeMap>>>,
     /// Package-level `Last-Modified` header from a packument `HEAD`

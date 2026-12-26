@@ -23,15 +23,13 @@ pub use sh::{
     is_shim_pointing_at,
 };
 pub use sh_anchored_target::is_sh_shim_basedir_anchor_current;
+pub use sh_exec_lines::is_sh_shim_exec_current;
 #[cfg(target_family = "wasm")]
 pub(crate) use wasm::generate_wasm_shim;
 #[cfg(any(all(test, unix), target_family = "wasm"))]
 mod wasm;
 
-use crate::{
-    capabilities::FsReadHead,
-    path_util::lexical_normalize,
-};
+use crate::capabilities::FsReadHead;
 use pnpm_package_manifest::infer_script_runtime_from_shebang;
 use std::{
     fmt::Write as _,
@@ -50,6 +48,16 @@ use std::{
 /// this point and a real failure deserves to surface.
 pub fn search_script_runtime<Sys: FsReadHead>(path: &Path) -> io::Result<Option<ScriptRuntime>> {
     let runtime_from_shebang = read_shebang::<Sys>(path)?;
+    Ok(infer_script_runtime_from_shebang(path, runtime_from_shebang))
+}
+
+/// [`search_script_runtime`] for a runtime that a shim will embed. A shebang
+/// that fails [`ScriptRuntime::is_shell_safe`] counts as absent, so the
+/// runtime comes from the extension, or the file runs directly.
+pub fn search_shim_script_runtime<Sys: FsReadHead>(
+    path: &Path,
+) -> io::Result<Option<ScriptRuntime>> {
+    let runtime_from_shebang = read_shebang::<Sys>(path)?.filter(ScriptRuntime::is_shell_safe);
     Ok(infer_script_runtime_from_shebang(path, runtime_from_shebang))
 }
 
@@ -341,5 +349,7 @@ mod relocatable;
 mod replaced_batch;
 
 mod sh_anchored_target;
+
+mod sh_exec_lines;
 
 mod sh;

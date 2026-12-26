@@ -1,7 +1,4 @@
-use super::{
-    locked_peers::test_utils::importer_locked_peer_versions,
-    missing_peers::merge_ranges,
-};
+use super::locked_peers::test_utils::importer_locked_peer_versions;
 mod workspace_links;
 
 mod resolution_order;
@@ -29,12 +26,8 @@ use std::{
 };
 
 use pnpm_lockfile::SnapshotEntry;
-use pnpm_package_manifest::{
-    DependencyGroup,
-    PackageManifest,
-};
+use pnpm_package_manifest::PackageManifest;
 use pnpm_resolving_resolver_base::{
-    EXISTING_VERSION_SELECTOR_WEIGHT,
     LatestQuery,
     PreferredVersions,
     ResolveError,
@@ -43,27 +36,14 @@ use pnpm_resolving_resolver_base::{
     ResolveOptions,
     ResolveResult,
     Resolver,
-    VersionSelectorEntry,
-    VersionSelectorType,
-    VersionSelectorWithWeight,
-    VersionSelectors,
     WantedDependency,
 };
-use pretty_assertions::assert_eq;
 use rustc_hash::{
     FxHashMap as HashMap,
     FxHashSet as HashSet,
 };
 
-use crate::{
-    DepPath,
-    ResolveDependencyTreeError,
-    resolve_importer,
-    resolve_importer::{
-        ResolveImporterError,
-        ResolveImporterOptions,
-    },
-};
+use crate::resolve_importer::ResolveImporterOptions;
 
 /// A `packages:`/`snapshots:` pair keyed by the given depPaths, with
 /// every field the peer-context tests do not read left empty.

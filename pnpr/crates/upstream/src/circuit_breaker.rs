@@ -1,7 +1,9 @@
-use super::{
-    Duration,
-    Instant,
-    Mutex,
+use std::{
+    sync::Mutex,
+    time::{
+        Duration,
+        Instant,
+    },
 };
 
 /// Verdaccio's `max_fails` / `fail_timeout` circuit breaker. After

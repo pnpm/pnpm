@@ -3,21 +3,29 @@
 //! the version is served from what the archive says.
 
 use super::{
-    Body,
-    Request,
-    ServiceExt,
-    StatusCode,
-    TempDir,
-    Value,
     add_user_and_get_token,
     body_bytes,
     body_json,
-    json,
-    publish_doc,
     router,
     static_config,
 };
-use crate::npm::tgz_of;
+use crate::npm::{
+    publish_doc,
+    tgz_of,
+};
+use axum::{
+    body::Body,
+    http::{
+        Request,
+        StatusCode,
+    },
+};
+use serde_json::{
+    Value,
+    json,
+};
+use tempfile::TempDir;
+use tower::ServiceExt;
 
 async fn publish(
     app: &axum::Router,

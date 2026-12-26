@@ -1,12 +1,14 @@
 use super::{
-    CommandTempCwd,
     LEGEND,
-    Value,
     canonical,
-    fs,
-    json,
     run_ok,
 };
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use serde_json::{
+    Value,
+    json,
+};
+use std::fs;
 
 #[test]
 fn list_and_why_format_aliased_file_and_scoped_link_dependencies() {

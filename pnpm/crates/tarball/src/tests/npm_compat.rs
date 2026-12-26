@@ -1,5 +1,5 @@
 use super::{
-    TarLimits,
+    super::TarLimits,
     extract_gzipped_tarball,
     stream_extract_gzipped_tarball,
     tar_resources::sha512,

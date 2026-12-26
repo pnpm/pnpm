@@ -1,14 +1,14 @@
 use super::{
-    TempDir,
-    WORKSPACE_MANIFEST_FILENAME,
     run_allow_builds,
     run_ignore_ghsas,
     run_permissions_clearing_legacy,
-    run_prune_allow_builds,
+    run_prune_unused_permissions,
     run_remove_overrides,
     run_scaffold_allow_builds,
     run_update_field,
 };
+use crate::WORKSPACE_MANIFEST_FILENAME;
+use tempfile::TempDir;
 
 #[test]
 fn allow_builds_no_op_when_unchanged_keeps_file() {
@@ -138,7 +138,7 @@ fn delete_last_field_removes_file() {
 #[test]
 fn prune_allow_builds_deletes_block_and_file_when_empty() {
     let original = "allowBuilds:\n  foo: set this to true or false\n";
-    let out = run_prune_allow_builds(Some(original), &[]);
+    let out = run_prune_unused_permissions(Some(original), &[]);
     assert_eq!(out, None);
 }
 
@@ -147,7 +147,7 @@ fn prune_allow_builds_prunes_a_dep_path_key_by_its_package_name() {
     let original = "allowBuilds:\n  \
          foo@git+https://github.com/org/foo.git#0000000000000000000000000000000000000000: set this to true or false\n  \
          bar@git+https://github.com/org/bar.git#0000000000000000000000000000000000000000: set this to true or false\n";
-    let out = run_prune_allow_builds(Some(original), &["foo"]);
+    let out = run_prune_unused_permissions(Some(original), &["foo"]);
     assert_eq!(
         out.as_deref(),
         Some(

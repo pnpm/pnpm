@@ -1,6 +1,6 @@
 use super::{
+    super::super::adapter::Param,
     NetworkDialect,
-    Param,
 };
 use crate::{
     Dialect,

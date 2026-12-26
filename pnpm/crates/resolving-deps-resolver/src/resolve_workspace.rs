@@ -14,6 +14,7 @@
 
 pub use dependencies::{
     ResolvedWorkspaceDependencies,
+    WorkspaceDependenciesWithPeers,
     resolve_workspace_dependencies,
 };
 pub use options::{

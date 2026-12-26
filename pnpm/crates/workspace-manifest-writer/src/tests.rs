@@ -7,11 +7,11 @@ use std::{
     fs,
     path::PathBuf,
 };
+use tempfile::TempDir;
 
 use indexmap::IndexMap;
 use pnpm_catalogs_types::Catalogs;
 use pnpm_package_manifest::PackageManifest;
-use tempfile::TempDir;
 
 use crate::{
     CatalogReferenceSources,
@@ -258,14 +258,16 @@ fn run_update_field(
 /// pacquet writer produces for the same inputs.
 mod remove_unused_catalogs {
     use super::{
-        CatalogReferenceSources,
-        PackageManifest,
-        UpdateWorkspaceManifestOptions,
         catalogs,
         project,
         run_cleanup,
         run_with,
     };
+    use crate::{
+        CatalogReferenceSources,
+        UpdateWorkspaceManifestOptions,
+    };
+    use pnpm_package_manifest::PackageManifest;
 
     #[test]
     fn empties_the_default_catalog_when_nothing_references_it() {
@@ -650,11 +652,11 @@ mod remove_unused_catalogs {
     #[test]
     fn an_aliased_named_catalog_is_neither_written_nor_pruned() {
         let original = "catalogs:\n  first: &shared\n    unused: prune\n    entries:\n      abc: 0.1.2\n  second: *shared\n";
-        let dir = super::TempDir::new().expect("temp dir");
-        let path = dir.path().join(super::WORKSPACE_MANIFEST_FILENAME);
-        super::fs::write(&path, original).expect("seed manifest");
+        let dir = tempfile::TempDir::new().expect("temp dir");
+        let path = dir.path().join(crate::WORKSPACE_MANIFEST_FILENAME);
+        std::fs::write(&path, original).expect("seed manifest");
         let updated = catalogs(&[("second", &[("ghi", "1.0.0")])]);
-        let error = super::update_workspace_manifest(
+        let error = crate::update_workspace_manifest(
             dir.path(),
             &UpdateWorkspaceManifestOptions {
                 updated_catalogs: Some(&updated),
@@ -666,7 +668,7 @@ mod remove_unused_catalogs {
             error,
             crate::UpdateWorkspaceManifestError::UnsupportedInlineBlock { .. }
         ));
-        assert_eq!(super::fs::read_to_string(&path).expect("read manifest"), original);
+        assert_eq!(std::fs::read_to_string(&path).expect("read manifest"), original);
 
         let consumer = project(serde_json::json!({ "dependencies": { "abc": "catalog:first" } }));
         assert_eq!(run_cleanup(Some(original), None, &[&consumer]).as_deref(), Some(original));
@@ -916,11 +918,10 @@ mod remove_unused_catalogs {
 /// `minimumReleaseAgeExclude` are pruned against the versions the
 /// freshly resolved lockfile records.
 mod minimum_release_age_exclude_prune {
-    use crate::ResolvedPackageVersions;
-
-    use super::{
+    use super::run_with;
+    use crate::{
+        ResolvedPackageVersions,
         UpdateWorkspaceManifestOptions,
-        run_with,
     };
 
     fn resolved(entries: &[(&str, &[&str])]) -> ResolvedPackageVersions {
@@ -1099,11 +1100,10 @@ mod minimum_release_age_exclude_prune {
 /// The `trustPolicyExcludePrune` pass: entries of `trustPolicyExclude`
 /// are pruned against the versions the freshly resolved lockfile records.
 mod trust_policy_exclude_prune {
-    use crate::ResolvedPackageVersions;
-
-    use super::{
+    use super::run_with;
+    use crate::{
+        ResolvedPackageVersions,
         UpdateWorkspaceManifestOptions,
-        run_with,
     };
 
     fn resolved(entries: &[(&str, &[&str])]) -> ResolvedPackageVersions {
@@ -1314,7 +1314,7 @@ mod trust_policy_exclude_prune {
     }
 }
 
-fn run_prune_allow_builds(original: Option<&str>, resolved: &[&str]) -> Option<String> {
+fn run_prune_unused_permissions(original: Option<&str>, resolved: &[&str]) -> Option<String> {
     let dir = TempDir::new().expect("temp dir");
     let path = dir.path().join("pnpm-workspace.yaml");
     if let Some(text) = original {
@@ -1327,7 +1327,7 @@ fn run_prune_allow_builds(original: Option<&str>, resolved: &[&str]) -> Option<S
     crate::update_workspace_manifest(
         dir.path(),
         &crate::UpdateWorkspaceManifestOptions {
-            prune_allow_builds: true,
+            prune_unused_permissions: true,
             resolved_package_versions: Some(&resolved_map),
             ..Default::default()
         },

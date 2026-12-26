@@ -9,19 +9,16 @@ pub(super) use self::cleanup::{
 mod cleanup;
 use super::{
     CachedFile,
-    HashSet,
-    Path,
-    PathBuf,
-    Result,
-    SystemTime,
     stat_effective_time,
 };
+use crate::Result;
 use pnpm_fs::{
     ChildFileStat,
     OpenDir,
 };
 use pnpm_store_dir::STORE_VERSION;
 use std::{
+    collections::HashSet,
     ffi::{
         OsStr,
         OsString,
@@ -29,6 +26,10 @@ use std::{
     io::{
         self,
         ErrorKind,
+    },
+    path::{
+        Path,
+        PathBuf,
     },
     sync::Arc,
     vec::IntoIter,

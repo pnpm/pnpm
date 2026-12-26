@@ -1,14 +1,16 @@
 use super::{
-    Config,
-    PmOnFail,
-    SwitchSource,
-    TempDir,
+    super::SwitchSource,
     pin_roots,
     switch_target,
     write_dev_engine_manifest,
     write_lockfile,
     write_manifest,
 };
+use pnpm_config::{
+    Config,
+    PmOnFail,
+};
+use tempfile::TempDir;
 
 #[test]
 fn switch_target_uses_global_env_when_lockfile_is_disabled() {

@@ -1,24 +1,34 @@
 use super::{
-    Arc,
-    ChildrenOwnerEntry,
-    DirectDep,
+    super::lock_recoverable,
     FirstWalkMissing,
-    HashMap,
-    HashSet,
-    MissingNames,
-    MutexGuard,
     OwnerMissingRecord,
-    ResolvedTree,
     RunVersionsCache,
     WorkspaceTreeCtx,
-    collect_newly_visited,
-    fold_version,
-    fold_visited_versions,
-    lock_recoverable,
+    children_ownership::ChildrenOwnerEntry,
+    reachable_nodes::{
+        collect_newly_visited,
+        fold_version,
+        fold_visited_versions,
+        walk_reachable_children,
+        walk_reachable_nodes,
+    },
     take_locked,
     take_write_locked,
-    walk_reachable_children,
-    walk_reachable_nodes,
+};
+use crate::{
+    resolve_peers::MissingNames,
+    resolved_tree::{
+        DirectDep,
+        ResolvedTree,
+    },
+};
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::sync::{
+    Arc,
+    MutexGuard,
 };
 
 impl WorkspaceTreeCtx {
@@ -378,7 +388,7 @@ impl super::WorkspacePreferredVersions {
     }
 }
 
-fn owned_missing_names(names: &MissingNames<'_>) -> super::HashSet<String> {
+fn owned_missing_names(names: &MissingNames<'_>) -> rustc_hash::FxHashSet<String> {
     names
         .iter()
         .map(str::to_owned)

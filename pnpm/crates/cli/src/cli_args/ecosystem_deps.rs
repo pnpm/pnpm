@@ -93,7 +93,7 @@ struct EcosystemUpdateContext<'a, 'options> {
 }
 
 pub(crate) async fn run_ecosystem_updates_for_selection<Reporter: self::Reporter + 'static>(
-    state: &crate::State,
+    state: &crate::state::State,
     selection: Option<&crate::cli_args::pipelines::InstallFamilySelection>,
     standalone_dirs: &[PathBuf],
     options: EcosystemUpdateStepOptions<'_>,
@@ -110,7 +110,7 @@ pub(crate) async fn run_ecosystem_updates_for_selection<Reporter: self::Reporter
 }
 
 fn target_dirs_and_manifests<'a>(
-    state: &'a crate::State,
+    state: &'a crate::state::State,
     selection: Option<&'a crate::cli_args::pipelines::InstallFamilySelection>,
     standalone_dirs: &[PathBuf],
 ) -> (Vec<PathBuf>, Vec<&'a PackageManifest>) {
@@ -215,11 +215,8 @@ async fn update_ecosystem_targets<Reporter: self::Reporter + 'static>(
         lockfile_only: run.options.lockfile_only,
         frozen_lockfile: false,
     };
-    let toolchain_updated = if updates_rust_toolchain(run.options, run.parsed) {
-        update_rust_toolchains::<Reporter>(target_dirs, &install_context).await?
-    } else {
-        false
-    };
+    let toolchain_updated = updates_rust_toolchain(run.options, run.parsed)
+        && update_rust_toolchains::<Reporter>(target_dirs, &install_context).await?;
     let cargo_updated =
         update_cargo_projects::<Reporter>(target_dirs, install_context.clone(), &cargo_opts).await?;
     let py_updated =

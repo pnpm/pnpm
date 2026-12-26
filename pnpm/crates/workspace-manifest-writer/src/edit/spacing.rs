@@ -1,11 +1,10 @@
-use std::ops::Range;
-
-use super::{
+use super::scanning::{
     Line,
     lines,
     structural_indent,
     top_level_key_line,
 };
+use std::ops::Range;
 
 /// Start of the separator run of blank lines that ends at `line_start`: the
 /// blank run minus any line the block scalar open above it holds as content,

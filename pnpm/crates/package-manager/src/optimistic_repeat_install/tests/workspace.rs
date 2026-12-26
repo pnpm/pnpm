@@ -2,12 +2,10 @@
 use super::FOO_LOCKFILE;
 use super::{
     super::{
-        Decision,
-        OptimisticRepeatInstallCheck,
         check_optimistic_repeat_install,
+        deps_status::RunDepsStatus,
     },
     FOO_MANIFEST,
-    RunDepsStatus,
     assert_content_check_converges_after_collision,
     backdate_validated_files,
     check,
@@ -24,7 +22,11 @@ use super::{
     write_local_tarball_lockfile,
     write_state,
 };
-use crate::install_state::settings::current_settings;
+use crate::install_state::{
+    Decision,
+    OptimisticRepeatInstallCheck,
+    settings::current_settings,
+};
 use pnpm_config::Config;
 use pnpm_lockfile::{
     Lockfile,
@@ -477,6 +479,58 @@ fn a_moved_tree_with_unreachable_lockfile_snapshots_is_up_to_date() {
     let decision =
         content_check_decision(&dir, config, false, &[(dir.path().to_path_buf(), &manifest)]);
     assert_eq!(decision, Decision::UpToDate);
+}
+/// The run gate passes on the moved tree, and leaves the state where it was
+/// for the install that knows which projects it resolves. A filtered install
+/// under the installed routes resolves its projects again.
+#[cfg(unix)]
+#[test]
+fn a_moved_tree_with_installed_registry_routes_is_not_recorded() {
+    let (dir, config) = setup_content_check_project();
+    write_relocatable_layout(config);
+    install_foo_slot(config);
+    let elsewhere = record_projects_elsewhere(dir.path());
+    let mut state = load_workspace_state(dir.path()).unwrap().unwrap();
+    let mut routed = config.clone();
+    routed.registries_by_scope.insert("@example".into(), "https://registry.example/".into());
+    state.settings.installed_registry_routes =
+        Some(crate::install_state::settings::recorded_registry_routes(&routed));
+    update_workspace_state(dir.path(), &state).unwrap();
+    let manifest = PackageManifest::from_path(dir.path().join("package.json")).unwrap();
+
+    let status = workspace_deps_status(&dir, config, &[(dir.path().to_path_buf(), &manifest)]);
+
+    assert_eq!(status, RunDepsStatus::UpToDate);
+    let mut state = load_workspace_state(dir.path()).unwrap().unwrap();
+    assert!(state.projects.contains_key(&elsewhere));
+
+    state.settings.selected_registry_routes_resolved = true;
+    update_workspace_state(dir.path(), &state).unwrap();
+    let lockfile = Lockfile::load_wanted_from_dir(dir.path()).unwrap();
+    let projects = [(dir.path().to_path_buf(), &manifest)];
+    let decision = super::super::check_optimistic_repeat_install_in(
+        &OptimisticRepeatInstallCheck {
+            workspace_root: dir.path(),
+            config: routed.leak(),
+            project_manifests: crate::DeclaredManifests::new(&projects),
+            is_workspace_install: true,
+            lockfile: MaybeLazyLockfile::Loaded(lockfile.as_ref()),
+            catalogs: &std::collections::BTreeMap::default(),
+            layout: crate::RepeatInstallLayout {
+                node_linker: pnpm_config::NodeLinker::Isolated,
+                included: isolated_included(),
+                supported_architectures: None,
+            },
+            manifests: crate::RepeatInstallManifests::ON_DISK,
+        },
+        crate::install_state::Scope::Selected(&[dir.path()]),
+    );
+    assert_eq!(
+        decision,
+        Decision::Skipped {
+            reason: "the moved tree cannot prove which registry each project was resolved through",
+        },
+    );
 }
 #[cfg(unix)]
 fn write_relocatable_layout(config: &Config) {

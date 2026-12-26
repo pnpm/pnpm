@@ -1,11 +1,13 @@
 use super::{
-    FilterProjectsOptions,
     TestPkg,
-    WorkspaceFilter,
-    filter_projects,
     filter_projects_options,
     graph_project,
     project_dirs,
+};
+use crate::filter::{
+    FilterProjectsOptions,
+    WorkspaceFilter,
+    filter_projects,
 };
 use pnpm_catalogs_types::Catalogs;
 use pnpm_workspace_projects_graph::{

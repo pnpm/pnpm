@@ -2,14 +2,19 @@
 //! under [`assert_resolves_as_declared`](super::resolution::assert_resolves_as_declared).
 
 use super::{
-    HoistOpts,
-    HoisterTree,
-    Rc,
+    super::{
+        HoistOpts,
+        HoisterPeers,
+        HoisterTree,
+        RcByPtr,
+    },
     nm_hoist,
     tree_node,
     tree_root,
 };
+use indexmap::IndexSet;
 use std::{
+    cell::RefCell,
     collections::{
         BTreeMap,
         HashMap,
@@ -18,6 +23,7 @@ use std::{
         AssertUnwindSafe,
         catch_unwind,
     },
+    rc::Rc,
 };
 
 const NAMES: [&str; 6] = ["a", "b", "c", "d", "e", "f"];
@@ -168,13 +174,59 @@ fn importer(seed: u64) -> Rc<HoisterTree> {
     tree_root(root_deps)
 }
 
+/// `node` as `autoInstallPeers` makes it: its peers are regular
+/// dependencies.
+fn auto_install_peers(
+    node: &Rc<HoisterTree>,
+    converted: &mut HashMap<String, Rc<HoisterTree>>,
+) -> Rc<HoisterTree> {
+    if let Some(known) = converted.get(&node.reference) {
+        return Rc::clone(known);
+    }
+    let dependencies = node.dependencies
+        .borrow()
+        .iter()
+        .map(|dep| RcByPtr(auto_install_peers(&dep.0, converted)))
+        .collect();
+    let auto_installed = Rc::new(HoisterTree {
+        name: node.name.clone(),
+        ident_name: node.ident_name.clone(),
+        reference: node.reference.clone(),
+        peers: HoisterPeers { names: IndexSet::new(), auto_installed: node.peers.names.clone() },
+        identity: None,
+        dependency_kind: node.dependency_kind,
+        hoist_priority: node.hoist_priority,
+        dependencies: RefCell::new(dependencies),
+    });
+    converted.insert(node.reference.clone(), Rc::clone(&auto_installed));
+    auto_installed
+}
+
 #[test]
 fn generated_peer_graphs_resolve_as_declared() {
+    assert_generated_graphs_resolve(|seed| (importer(seed), HoistOpts::default()));
+}
+
+#[test]
+fn generated_graphs_with_auto_installed_peers_resolve_under_hoist_borders() {
+    assert_generated_graphs_resolve(|seed| {
+        let root = auto_install_peers(&importer(seed), &mut HashMap::new());
+        let borders = root.dependencies
+            .borrow()
+            .iter()
+            .map(|dep| dep.0.name.clone())
+            .collect();
+        let mut opts = HoistOpts::default();
+        opts.hoisting_limits.insert(".@".to_string(), borders);
+        (root, opts)
+    });
+}
+
+fn assert_generated_graphs_resolve(input: impl Fn(u64) -> (Rc<HoisterTree>, HoistOpts)) {
     let failures: Vec<(u64, String)> = (0..SEEDS)
         .filter_map(|seed| {
-            let root = importer(seed);
-            let error =
-                catch_unwind(AssertUnwindSafe(|| nm_hoist(&root, &HoistOpts::default()))).err()?;
+            let (root, opts) = input(seed);
+            let error = catch_unwind(AssertUnwindSafe(|| nm_hoist(&root, &opts))).err()?;
             let message = error
                 .downcast_ref::<String>()
                 .cloned()

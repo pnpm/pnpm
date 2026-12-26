@@ -1,8 +1,8 @@
-use super::{
+use crate::format::normalize;
+use std::path::{
     Component,
     Path,
     PathBuf,
-    normalize,
 };
 
 pub(super) fn normalized_prefix(cwd: &str, prefix: &str) -> String {

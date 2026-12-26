@@ -6,13 +6,13 @@ pub(super) use fetcher::{
 mod fetcher;
 
 use super::{
-    Index,
     host,
     host::{
         Interpreter,
         Wheel,
         WheelMetadata,
     },
+    settings::Index,
 };
 use futures_util::{
     StreamExt,

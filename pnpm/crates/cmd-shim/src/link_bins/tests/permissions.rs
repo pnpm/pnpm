@@ -1,4 +1,9 @@
-use super::{
+use super::super::{
+    LinkBinsOptions,
+    PackageBinSource,
+    link_bins_of_packages,
+};
+use crate::capabilities::{
     FsCreateDirAll,
     FsEnsureExecutableBits,
     FsReadHead,
@@ -7,13 +12,9 @@ use super::{
     FsWalkFiles,
     FsWrite,
     Host,
-    LinkBinsOptions,
-    PackageBinSource,
-    json,
-    link_bins_of_packages,
-    tempdir,
 };
 use pnpm_testing_utils::spawn::output_retrying_busy;
+use serde_json::json;
 use std::{
     fs,
     io,
@@ -28,6 +29,7 @@ use std::{
     process::Command,
     sync::Arc,
 };
+use tempfile::tempdir;
 
 /// Relinking a current shim another user owns must not chmod it: the kernel
 /// refuses that, even to the shim's current mode.

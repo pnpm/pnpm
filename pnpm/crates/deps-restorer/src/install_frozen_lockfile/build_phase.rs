@@ -1,30 +1,38 @@
 //! Running package build scripts once the tree is materialized.
 
-use super::{
+use crate::{
     BuildModules,
     BuildModulesError,
-    Config,
-    Diagnostic,
+    SkippedSnapshots,
+    symlink_direct_dependencies::importer_root_dir,
+};
+use derive_more::{
     Display,
     Error,
-    ExtendedPatchInfo,
-    HashMap,
-    IgnoredScriptsLog,
-    LinkBinsError,
+};
+use miette::Diagnostic;
+use pnpm_cmd_shim::LinkBinsError;
+use pnpm_config::Config;
+use pnpm_lockfile::{
     Lockfile,
-    LogEvent,
-    LogLevel,
     PackageKey,
     PackageMetadata,
-    PatchKeyConflictError,
-    Reporter,
-    ResolvePatchedDependenciesError,
-    SkippedSnapshots,
+    PlatformSelector,
     SnapshotEntry,
-    get_patch_info,
-    importer_root_dir,
 };
-use pnpm_lockfile::PlatformSelector;
+use pnpm_patching::{
+    ExtendedPatchInfo,
+    PatchKeyConflictError,
+    ResolvePatchedDependenciesError,
+    get_patch_info,
+};
+use pnpm_reporter::{
+    IgnoredScriptsLog,
+    LogEvent,
+    LogLevel,
+    Reporter,
+};
+use std::collections::HashMap;
 
 mod loaded;
 mod post_build_bins;
@@ -438,11 +446,11 @@ fn link_importer_top_level_bins(
 /// In hoisted mode, each importer snapshot already carries its retained groups.
 pub(super) fn importer_bin_groups<'a>(
     inputs: &'a BuildPhaseInputs<'a>,
-) -> &'a [super::DependencyGroup] {
-    const ALL_GROUPS: [super::DependencyGroup; 3] = [
-        super::DependencyGroup::Prod,
-        super::DependencyGroup::Dev,
-        super::DependencyGroup::Optional,
+) -> &'a [pnpm_package_manifest::DependencyGroup] {
+    const ALL_GROUPS: [pnpm_package_manifest::DependencyGroup; 3] = [
+        pnpm_package_manifest::DependencyGroup::Prod,
+        pnpm_package_manifest::DependencyGroup::Dev,
+        pnpm_package_manifest::DependencyGroup::Optional,
     ];
     if inputs.directories.is_hoisted { &ALL_GROUPS } else { inputs.graph.dependency_groups }
 }

@@ -14,8 +14,10 @@
 
 use super::{
     PARALLEL_ENTRY_THRESHOLD,
-    is_single_line_key,
-    is_single_line_map,
+    nesting::{
+        is_single_line_key,
+        is_single_line_map,
+    },
 };
 use rayon::prelude::*;
 use serde_json::{

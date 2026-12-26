@@ -255,6 +255,12 @@ fn importer_divergence(
     if diverged { ImporterDivergence::Absorbable } else { ImporterDivergence::Clean }
 }
 
+/// Whether the manifest's `declared` specifier asks for something other than
+/// the `recorded` one. `tool:` and `runtime:` spell the same request.
+fn specifier_changed(recorded: &str, declared: &str) -> bool {
+    recorded != declared && !pnpm_tool_protocol::tool_specifiers_equal(recorded, declared)
+}
+
 /// [`ImporterDivergence`] for one declared alias.
 enum AliasDivergence {
     Clean,
@@ -271,7 +277,7 @@ fn alias_divergence(
     let Some((recorded_in, dependency)) = importer_dependency(importer, alias) else {
         return AliasDivergence::Diverged;
     };
-    if dependency.specifier != specifier {
+    if specifier_changed(&dependency.specifier, specifier) {
         // The same conditions [`apply_importers_update`] holds a
         // changed specifier to before it consults the locked
         // versions; a specifier they reject (a `workspace:` range

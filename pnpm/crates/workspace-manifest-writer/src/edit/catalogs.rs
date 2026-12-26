@@ -6,19 +6,23 @@ use pnpm_catalogs_types::{
 
 use super::{
     BatchReplaceMode,
-    IndexMap,
-    Manifest,
     ManifestBatch,
     mapping::{
         Target,
         target_map,
         target_map_mut,
     },
-    mapping_keys,
     remove_mapping_entries,
+    scanning::mapping_keys,
+};
+use crate::{
+    model::{
+        CatalogEntries,
+        Manifest,
+    },
     render,
 };
-use crate::model::CatalogEntries;
+use indexmap::IndexMap;
 
 pub(crate) fn edit_catalog_option(
     manifest: &mut Manifest,

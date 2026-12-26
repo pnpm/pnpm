@@ -3,18 +3,18 @@
 //! of the settings only the patches decide what it builds.
 
 use super::{
-    super::{
-        Config,
-        Lockfile,
-    },
     FreshnessCheckError,
     FreshnessScope,
     LockfileFreshnessInputs,
 };
 use crate::RebuildOptions;
 use pnpm_catalogs_types::Catalogs;
+use pnpm_config::Config;
 use pnpm_config_parse_overrides::VersionOverride;
-use pnpm_lockfile::PnpmfileChecksumCheck;
+use pnpm_lockfile::{
+    Lockfile,
+    PnpmfileChecksumCheck,
+};
 
 impl LockfileFreshnessInputs<'_, '_> {
     /// Narrows the settings check to the lockfile's patches when `rebuild`

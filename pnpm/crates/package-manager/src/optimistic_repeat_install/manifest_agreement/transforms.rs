@@ -1,13 +1,11 @@
 //! The project manifest the content check compares with the lockfile.
 
-use super::{
-    ManifestStat,
-    OptimisticRepeatInstallCheck,
-    PackageManifest,
-    Path,
-};
+use super::ManifestStat;
+use crate::install_state::OptimisticRepeatInstallCheck;
+use pnpm_package_manifest::PackageManifest;
 use std::{
     borrow::Cow,
+    path::Path,
     sync::Arc,
 };
 

@@ -1,8 +1,10 @@
 use super::{
-    TestPkg,
+    super::{
+        TestPkg,
+        graph_project,
+    },
     commit_all,
     diff_selector,
-    graph_project,
     init_repo,
     selected,
 };

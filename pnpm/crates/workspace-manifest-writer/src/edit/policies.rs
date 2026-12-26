@@ -1,21 +1,27 @@
 use super::{
     Inline,
-    Manifest,
-    detect_sequence_indent,
-    flow,
     insert_top_level_block,
-    locate,
-    locate_mapping,
-    locate_sequence,
-    mapping_keys,
-    reconcile_sequence_items,
     remove_mapping_entries,
     remove_top_level_block,
-    render,
-    render_top_level_sequence,
     replace_top_level_block,
-    top_level_span,
-    upsert_sequence_entry,
+    scanning::{
+        locate,
+        locate_mapping,
+        locate_sequence,
+        mapping_keys,
+        top_level_span,
+    },
+    sequences::{
+        detect_sequence_indent,
+        reconcile_sequence_items,
+        render_top_level_sequence,
+        upsert_sequence_entry,
+    },
+};
+use crate::{
+    flow,
+    model::Manifest,
+    render,
 };
 
 /// Set `audit.ignore` to `ghsas` (the complete desired list) and drop the

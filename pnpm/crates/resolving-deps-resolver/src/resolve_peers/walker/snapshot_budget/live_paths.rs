@@ -1,10 +1,10 @@
-use super::{
-    Arc,
-    DepPath,
-    HashMap,
-    HashSet,
-    SubtreePaths,
+use super::SubtreePaths;
+use pnpm_deps_path::DepPath;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
 };
+use std::sync::Arc;
 
 #[derive(Debug)]
 struct LiveSubtree {

@@ -1,13 +1,19 @@
-use super::{
+use super::FinalPeerContext;
+use crate::{
+    node_id::NodeId,
+    resolve_peers::{
+        context::peer_id_pair,
+        walker::Walker,
+    },
+};
+use pnpm_deps_path::{
     DepPath,
-    FinalPeerContext,
-    HashMap,
-    HashSet,
-    NodeId,
     PeerId,
-    Walker,
     link_path_to_peer_version,
-    peer_id_pair,
+};
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
 };
 
 use pnpm_lockfile::RecordedPeerBindings;

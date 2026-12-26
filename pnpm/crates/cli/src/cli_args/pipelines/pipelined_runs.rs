@@ -14,18 +14,14 @@
 //! install waits for its dependencies before it starts.
 
 use super::{
-    Arc,
-    Config,
     DedicatedProjectRuns,
-    HashMap,
-    HashSet,
-    Path,
-    PathBuf,
-    State,
     dedicated_runs::record_dedicated_result,
     sequence_project_dependencies,
 };
-use crate::state::DedicatedCaches;
+use crate::state::{
+    DedicatedCaches,
+    State,
+};
 use futures_util::{
     FutureExt,
     future::BoxFuture,
@@ -34,10 +30,20 @@ use futures_util::{
         StreamExt,
     },
 };
+use pnpm_config::Config;
 use pnpm_package_manager::WorkspaceDependenciesInstalled;
 use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
     future::Future,
+    path::{
+        Path,
+        PathBuf,
+    },
     sync::{
+        Arc,
         Mutex,
         atomic::{
             AtomicBool,

@@ -246,8 +246,10 @@ fn selected_importer_modules_dirs(
     (!inputs.graph.trusted_importer_ids.is_empty()).then(|| {
         let mut dirs = HashSet::new();
         for importer_id in inputs.graph.trusted_importer_ids {
-            let project_dir =
-                super::importer_root_dir(inputs.directories.workspace_root, importer_id);
+            let project_dir = crate::symlink_direct_dependencies::importer_root_dir(
+                inputs.directories.workspace_root,
+                importer_id,
+            );
             dirs.insert(pnpm_fs::lexical_normalize(&modules_dirs.of(&project_dir)));
             // The link pass places a symlinked project's modules directory
             // under its `std::fs::canonicalize` path, so match that spelling.

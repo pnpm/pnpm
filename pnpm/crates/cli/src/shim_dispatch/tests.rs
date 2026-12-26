@@ -1,7 +1,7 @@
 #[cfg(unix)]
 use super::runtime_env::managed_runtime_bin;
 #[cfg(windows)]
-use super::validate_candidate;
+use super::settings::validate_candidate;
 use super::{
     Candidate,
     ShimLaunch,
@@ -15,13 +15,15 @@ use super::{
         read_shim_target_from_content,
         small_file_hash,
     },
-    is_automatic_runtime,
     local_bin_path,
     local_bin_unchanged,
     native_shim::install_native_shim_from,
     native_shim_target,
     runtime_env::hardened_install_config,
-    runtime_pin,
+    settings::{
+        is_automatic_runtime,
+        runtime_pin,
+    },
     trust::{
         append_trust_decision,
         read_trust_decision,

@@ -1,14 +1,18 @@
-use super::{
+use super::super::{
     Config,
     GetHomeDir,
     LinkProbe,
-    Path,
-    PathBuf,
-    StoreDir,
-    assert_eq,
-    fs,
-    tempdir,
 };
+use pnpm_store_dir::StoreDir;
+use pretty_assertions::assert_eq;
+use std::{
+    fs,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
+use tempfile::tempdir;
 
 /// A home store on another volume: only a directory named `mount` accepts
 /// a hard link from the project.

@@ -1,55 +1,51 @@
 pub(super) use candidates::current_versions_from_importer;
 
-use super::{
-    Arc,
-    CatalogAnchor,
-    CatalogResolutionResult,
-    CatalogWantedDependency,
-    Catalogs,
-    Config,
-    Cow,
-    DefaultResolver,
-    DependencyGroup,
-    HashMap,
-    LatestQuery,
-    Lockfile,
-    Matcher,
-    PackageManifest,
-    PickPolicy,
-    ResolveOptions,
-    ResolverWantedDependency,
-    ThrottledClient,
-    Version,
-    VersionsOverrider,
-    configured_catalogs,
-    create_configured_registry_resolver,
-    create_matcher,
-    github_actions,
-    parse_catalog_protocol as dereference_catalog_protocol,
-    parse_overrides_iter,
-    project_dir,
-    resolve_from_catalog,
-};
+use super::workspace::project_dir;
 use crate::cli_args::{
+    catalogs::configured_catalogs,
     ecosystem_deps::{
         EcosystemFilterKind,
         collect_ecosystem_outdated,
         ecosystem_project_name,
         patterns_for_ecosystem,
     },
-    engine_deps::{
-        DeclaredEngineDep,
-        declared_engine_deps,
-        min_version_of_spec,
-    },
+    engine_deps::declared_engine_deps,
 };
 use candidates::{
     collect_importer_candidates,
     importer_outdated,
 };
-use pnpm_config::TrustPolicy;
+use node_semver::Version;
+use pnpm_catalogs_types::Catalogs;
+use pnpm_config::{
+    Config,
+    TrustPolicy,
+};
+use pnpm_config_parse_overrides::parse_overrides_iter;
+use pnpm_github_actions as github_actions;
+use pnpm_lockfile::Lockfile;
+use pnpm_matcher::{
+    Matcher,
+    create_matcher,
+};
+use pnpm_network::ThrottledClient;
+use pnpm_package_manager::{
+    PickPolicy,
+    VersionsOverrider,
+    create_configured_registry_resolver,
+};
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
+use pnpm_resolving_default_resolver::DefaultResolver;
 use pnpm_resolving_npm_resolver::TrustEvidence;
-use std::collections::HashSet;
+use pnpm_resolving_resolver_base::ResolveOptions;
+use std::{
+    borrow::Cow,
+    collections::HashSet,
+    sync::Arc,
+};
 
 mod candidates;
 mod crate_requirement;
@@ -69,13 +65,11 @@ pub(crate) struct OutdatedRun {
     pub(super) catalogs: Catalogs,
 }
 
-/// The `trustPolicy` gate `pnpm update` resolves under, when `query`
-/// applies it.
-fn trust_gate(
+/// The `trustPolicy` gate `pnpm update` resolves under.
+pub(crate) fn trust_gate(
     config: &Config,
-    query: &OutdatedQuery<'_>,
 ) -> miette::Result<pnpm_resolving_resolver_base::ResolutionPolicyOptions> {
-    if !query.apply_trust_policy || config.trust_policy == TrustPolicy::Off {
+    if config.trust_policy == TrustPolicy::Off {
         return Ok(pnpm_resolving_resolver_base::ResolutionPolicyOptions::default());
     }
     Ok(pnpm_resolving_resolver_base::ResolutionPolicyOptions {
@@ -106,6 +100,11 @@ impl OutdatedRun {
         let resolver =
             create_configured_registry_resolver(config, Arc::clone(&http_client), &policy)
                 .map_err(miette::Report::new)?;
+        let trust_gate = if query.apply_trust_policy {
+            trust_gate(config)?
+        } else {
+            pnpm_resolving_resolver_base::ResolutionPolicyOptions::default()
+        };
         Ok(Self {
             config: Box::new(config.clone()),
             http_client,
@@ -121,7 +120,7 @@ impl OutdatedRun {
                 policy: pnpm_resolving_resolver_base::ResolutionPolicyOptions {
                     published_by: policy.published_by,
                     published_by_exclude: policy.published_by_exclude,
-                    ..trust_gate(config, query)?
+                    ..trust_gate
                 },
                 ..ResolveOptions::default()
             },
@@ -286,10 +285,7 @@ pub(crate) struct OutdatedMetadata {
     /// Deprecation reason of the `target` version, when the registry
     /// marked it deprecated.
     pub deprecated: Option<String>,
-    /// `homepage` of the package, shown in the `--long` details column
-    /// when the registry serves it.
-    pub homepage: Option<String>,
-    pub repository: Option<String>,
+    pub links: TargetLinks,
     /// Name of the workspace project this dependency was found in, shown
     /// in the interactive update list's `Workspace` column. `None` for a
     /// project without a `name`, and for entries that belong to no
@@ -304,6 +300,16 @@ pub(crate) struct OutdatedMetadata {
     /// The trust evidence of `current` and `target`, set only when the
     /// query asked for it with [`OutdatedQuery::apply_trust_policy`].
     pub trust: Option<TrustChange>,
+    /// When `target` was published, for registries that date their versions.
+    pub published_at: Option<jiff::Timestamp>,
+}
+
+/// Where the project of the `target` version lives, as its manifest says.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct TargetLinks {
+    /// Shown in the `--long` details column when the registry serves it.
+    pub homepage: Option<String>,
+    pub repository: Option<String>,
 }
 
 /// A dependency as a project's `package.json` declares it, after overrides.
@@ -337,12 +343,12 @@ impl From<github_actions::OutdatedGitHubAction> for OutdatedPackage {
             metadata: OutdatedMetadata {
                 update_prefix: "",
                 deprecated: None,
-                homepage: Some(action.homepage),
-                repository: None,
+                links: TargetLinks { homepage: Some(action.homepage), repository: None },
                 workspace: None,
                 display_versions: None,
                 declaration: None,
                 trust: None,
+                published_at: None,
             },
         }
     }

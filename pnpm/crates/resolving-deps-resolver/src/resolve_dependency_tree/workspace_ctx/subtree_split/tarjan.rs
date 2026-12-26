@@ -1,5 +1,4 @@
 use super::{
-    super::HashSet,
     alias_mask::AliasMask,
     split_cache::{
         NodeSplitDesc,
@@ -7,6 +6,7 @@ use super::{
     },
     subgraph::RawSubgraphNode,
 };
+use rustc_hash::FxHashSet as HashSet;
 
 struct SubgraphInputs<'graph> {
     nodes: &'graph [RawSubgraphNode],

@@ -58,6 +58,18 @@ fn process_ids(table: &Path) -> io::Result<Vec<u32>> {
     Ok(pids)
 }
 
+/// Whether the process `pid` is in the group led by `leader` and has not
+/// exited. A `table` that is not the one of pnpm's own pid namespace cannot
+/// show an exit, so the process counts as running while the kernel has it
+/// in the group.
+pub(super) fn is_running_in_group(table: &Path, pid: u32, leader: i32) -> bool {
+    if is_own_namespace(table) {
+        member_is_running(table, pid, leader).unwrap_or(false)
+    } else {
+        is_in_group(pid, leader)
+    }
+}
+
 /// Whether `table` is the process table of pnpm's own pid namespace, whose
 /// `self` is pnpm's id. An empty directory in place of `/proc` has no
 /// `self`, and the `/proc` of another namespace numbers the processes and

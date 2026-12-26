@@ -1,10 +1,10 @@
-use super::{
-    Path,
-    Regex,
-    RunError,
-    Value,
+use super::RunError;
+use regress::Regex;
+use serde_json::Value;
+use std::{
+    fmt::Write as _,
+    path::Path,
 };
-use std::fmt::Write as _;
 
 /// The `run` positional, resolved once into whichever of pnpm's two
 /// readings it is: a script name, or a `/regexp/` matching several.

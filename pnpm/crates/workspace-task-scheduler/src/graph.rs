@@ -1,16 +1,22 @@
 use super::{
-    HashMap,
-    HashSet,
-    LogEvent,
-    LogLevel,
-    Path,
-    PnpmLog,
-    Serialize,
     TaskCycle,
     TaskGraph,
     TaskKey,
     TaskNode,
     graph_sequencer,
+};
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
+    PnpmLog,
+};
+use serde::Serialize;
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    path::Path,
 };
 
 pub struct SequenceTasksOptions<'a> {

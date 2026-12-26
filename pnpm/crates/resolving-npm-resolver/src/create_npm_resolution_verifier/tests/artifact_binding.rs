@@ -1,29 +1,35 @@
 use super::{
-    Arc,
+    super::{
+        create_npm_resolution_verifier,
+        observed_dist_stats_sink,
+    },
     FAKE_INTEGRITY,
-    Integrity,
-    LockfileResolution,
-    PkgName,
-    PlatformAssetResolution,
     REVISION_ONE_DIGEST,
     REVISION_TWO_DIGEST,
     REVISION_ZERO_DIGEST,
-    RegistryResolution,
-    ResolutionVerification,
-    TarballResolution,
-    TarballRevision,
-    VariationsResolution,
-    assert_eq,
-    create_npm_resolution_verifier,
     ctx,
     default_opts,
     fake_integrity,
     now_at,
-    observed_dist_stats_sink,
     revision_integrity,
     tarball_resolution,
 };
-use pnpm_resolving_resolver_base::ResolutionVerifier;
+use pnpm_lockfile::{
+    LockfileResolution,
+    PkgName,
+    PlatformAssetResolution,
+    RegistryResolution,
+    TarballResolution,
+    TarballRevision,
+    VariationsResolution,
+};
+use pnpm_resolving_resolver_base::{
+    ResolutionVerification,
+    ResolutionVerifier,
+};
+use pretty_assertions::assert_eq;
+use ssri::Integrity;
+use std::sync::Arc;
 
 #[tokio::test]
 async fn verifies_tarball_url_when_no_policy_active() {

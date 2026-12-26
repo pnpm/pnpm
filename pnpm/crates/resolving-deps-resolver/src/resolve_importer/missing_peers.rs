@@ -1,14 +1,22 @@
-use super::{
-    BTreeMap,
-    BTreeSet,
-    HashMap,
-    HashSet,
-    MissingPeer,
-    MissingPeerInfo,
+use crate::{
+    dependencies_graph::MissingPeer,
+    peer_provider::{
+        MissingPeerInfo,
+        is_registry_peer_specifier,
+    },
 };
-use crate::peer_provider::is_registry_peer_specifier;
 use node_semver::Range;
-use std::borrow::Cow;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::{
+    borrow::Cow,
+    collections::{
+        BTreeMap,
+        BTreeSet,
+    },
+};
 
 /// Split the missing-peer report into the inputs the inner and outer
 /// loops consume.

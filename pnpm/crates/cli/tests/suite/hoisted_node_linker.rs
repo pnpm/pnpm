@@ -9,20 +9,14 @@ use crate::_utils;
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_fs::symlink_dir;
-use pnpm_modules_yaml::{
-    Host as ModulesHost,
-    read_modules_manifest,
-};
 use pnpm_testing_utils_registry::{
     bin::{
         AddMockedRegistry,
         CommandTempCwd,
     },
     fs::{
-        DirWitness,
         bump_mtime,
         is_symlink_or_junction,
-        symlink_file,
     },
 };
 use std::{
@@ -388,6 +382,46 @@ fn hoisting_limits_prevents_hoisting() {
         workspace.join("node_modules/send/node_modules/ms").exists(),
         "ms should stay nested under send",
     );
+
+    drop((root, mock_instance));
+}
+
+#[test]
+fn hoisting_limits_do_not_repeat_a_peer_the_project_provides() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+
+    let dependencies = serde_json::json!({ "@pnpm.e2e/has-y-peer": "1.0.0", "@pnpm/y": "1.0.0" });
+    write_manifest(&workspace, dependencies.clone());
+    write_workspace_yaml(
+        &workspace,
+        "nodeLinker: hoisted\nhoistingLimits: projects\npackages:\n  - example\n",
+    );
+    let example = workspace.join("example");
+    fs::create_dir_all(&example).expect("mkdir example");
+    write_manifest(&example, dependencies);
+
+    pacquet
+        .with_args(["install"])
+        .assert()
+        .success();
+
+    for project in [&workspace, &example] {
+        assert_eq!(read_pkg_version(project, "node_modules/@pnpm/y"), "1.0.0");
+        let host = project.join("node_modules/@pnpm.e2e/has-y-peer");
+        assert!(host.join("package.json").exists(), "{} is installed", host.display());
+        assert!(
+            !host.join("node_modules/@pnpm/y").exists(),
+            "{} has no copy of the peer next to it",
+            host.display(),
+        );
+    }
 
     drop((root, mock_instance));
 }

@@ -5,14 +5,14 @@
 //! bytes differs, by their [`DownloadLayout`].
 
 use super::{
-    Arc,
-    ArchiveStoreProjection,
-    Cursor,
+    super::{
+        ArchiveStoreProjection,
+        IgnoreEntryFilter,
+        TarLimits,
+        TarballError,
+        checked_now,
+    },
     ExtractedEntries,
-    IgnoreEntryFilter,
-    TarLimits,
-    TarballError,
-    checked_now,
     write_zip_entry_to_cas,
 };
 use pnpm_reporter::Reporter;
@@ -21,6 +21,10 @@ use pnpm_store_dir::{
     StoreDir,
     WriteCasFileFromReaderError,
     WrittenFile,
+};
+use std::{
+    io::Cursor,
+    sync::Arc,
 };
 
 /// The mode a single-file download is stored with.

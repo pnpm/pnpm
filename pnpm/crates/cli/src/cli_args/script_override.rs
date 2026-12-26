@@ -136,41 +136,74 @@ pub(crate) fn resolve(
     config: &Config,
     command_name: &str,
 ) -> miette::Result<Option<RunArgs>> {
+    let run_args = resolve_from_project(ctx, command_name)?;
+    if run_args.is_none() {
+        check_workspace_root_script(ctx, config, command_name)?;
+    }
+    Ok(run_args)
+}
+
+/// The first step of [`resolve`]: the script of the current project that
+/// replaces the built-in command. It reads only the project manifest, so
+/// a caller can run it before it loads `Config`. When it returns `None`,
+/// the caller finishes with [`check_workspace_root_script`].
+pub(crate) fn resolve_from_project(
+    ctx: &RunCtx<'_>,
+    command_name: &str,
+) -> miette::Result<Option<RunArgs>> {
     if ctx.typed_command.builtin_command_forced {
         return Ok(None);
     }
+    if !declares_script(safe_read_project_manifest_only(ctx.locations.dir)?.as_ref(), command_name)
+    {
+        return Ok(None);
+    }
+    ctx.builtin_replaced_by_script.store(true, Ordering::Relaxed);
+    Ok(Some(RunArgs {
+        script: RunArgs::script(command_name.to_owned(), ctx.typed_command.script_arguments()),
+        if_present: false,
+        sequential: false,
+        dry_run: false,
+        json: false,
+        workspace: RecursiveExecutionArgs {
+            resume_from: None,
+            report_summary: false,
+            no_bail: false,
+            sort: true,
+            reverse: false,
+            parallel: false,
+        },
+    }))
+}
+
+pub(crate) fn check_workspace_root_script(
+    ctx: &RunCtx<'_>,
+    config: &Config,
+    command_name: &str,
+) -> miette::Result<()> {
+    if ctx.typed_command.builtin_command_forced {
+        return Ok(());
+    }
+    exit_on_deferred_rejection(ctx);
     let dir = ctx.locations.dir;
-    if declares_script(safe_read_project_manifest_only(dir)?.as_ref(), command_name) {
-        ctx.builtin_replaced_by_script.store(true, Ordering::Relaxed);
-        return Ok(Some(RunArgs {
-            script: RunArgs::script(command_name.to_owned(), ctx.typed_command.script_arguments()),
-            if_present: false,
-            sequential: false,
-            dry_run: false,
-            json: false,
-            workspace: RecursiveExecutionArgs {
-                resume_from: None,
-                report_summary: false,
-                no_bail: false,
-                sort: true,
-                reverse: false,
-                parallel: false,
-            },
-        }));
-    }
-    if let Some(rejection) = &ctx.typed_command.rejection {
-        // A diagnostic that cannot be printed still ends the command with
-        // its code, as clap's own `exit` does.
-        let _ = rejection.print();
-        pnpm_executor::exit(rejection.exit_code());
-    }
     if let Some(workspace_dir) = config.workspace_dir.as_deref()
         && lexical_normalize(workspace_dir) != lexical_normalize(dir)
         && declares_script(safe_read_project_manifest_only(workspace_dir)?.as_ref(), command_name)
     {
         return Err(ScriptOverrideInWorkspaceRoot { command: command_name.to_string() }.into());
     }
-    Ok(None)
+    Ok(())
+}
+
+/// Exit with the error the built-in command deferred, once no project
+/// script took the command line. See [`TypedCommandLine::defer_rejection`].
+pub(crate) fn exit_on_deferred_rejection(ctx: &RunCtx<'_>) {
+    if let Some(rejection) = &ctx.typed_command.rejection {
+        // A diagnostic that cannot be printed still ends the command with
+        // its code, as clap's own `exit` does.
+        let _ = rejection.print();
+        pnpm_executor::exit(rejection.exit_code());
+    }
 }
 
 /// Whether `manifest` declares a `command_name` script with a body to run.

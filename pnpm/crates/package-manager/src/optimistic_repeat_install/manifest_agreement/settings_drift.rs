@@ -1,10 +1,10 @@
 //! Whether the lockfile's recorded settings still match the configuration.
 
-use super::{
+use crate::install_state::OptimisticRepeatInstallCheck;
+use pnpm_lockfile::{
     Lockfile,
-    OptimisticRepeatInstallCheck,
+    StalenessReason,
 };
-use pnpm_lockfile::StalenessReason;
 
 /// The lockfile's recorded settings must still match the configuration.
 pub(super) fn check_settings_match_lockfile(

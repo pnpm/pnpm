@@ -1,12 +1,13 @@
-use super::{
-    Map,
-    PkgError,
+use super::PkgError;
+use pnpm_config::property_path::{
     Segment,
-    Value,
     parse_property_path,
+    unsafe_key,
 };
-
-use pnpm_config::property_path::unsafe_key;
+use serde_json::{
+    Map,
+    Value,
+};
 
 pub(super) fn check_unsafe_key_in_path(key: &str) -> Result<(), PkgError> {
     let segments = parse_property_path(key).map_err(PkgError::InvalidPropertyPath)?;
@@ -233,5 +234,5 @@ fn remove_value(current: &mut Value, last: &Segment) -> miette::Result<bool> {
         }
     };
     let Some(obj) = current.as_object_mut() else { return Ok(false) };
-    Ok(obj.remove(&key).is_some())
+    Ok(obj.shift_remove(&key).is_some())
 }

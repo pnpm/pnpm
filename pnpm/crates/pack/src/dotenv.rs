@@ -3,13 +3,13 @@
 //! excludes them, so they leak local secrets on publish. Naming a file in
 //! `files` is how a package ships one on purpose.
 
-use super::{
-    PackError,
+use crate::PackError;
+use pnpm_text_sanitize::sanitize_inline;
+use serde_json::Value;
+use std::path::{
     Path,
     PathBuf,
-    Value,
 };
-use pnpm_text_sanitize::sanitize_inline;
 
 /// Dotenv files that document variables rather than hold their values.
 const DOTENV_TEMPLATES: &[&str] = &[".env.example", ".env.sample", ".env.template"];

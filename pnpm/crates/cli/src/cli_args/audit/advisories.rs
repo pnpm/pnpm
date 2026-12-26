@@ -5,25 +5,13 @@ use super::{
     AuditGraph,
     AuditReport,
     AuditVulnerabilityCounts,
-    BTreeMap,
-    Config,
-    ConfigAuditLevel,
     DepKind,
     Edge,
-    EnvLockfile,
     GraphImporter,
-    HashMap,
-    HashSet,
     Include,
     LockedPackageRegistry,
-    Lockfile,
-    PackageKey,
-    PeerEdgeOptions,
-    PeerSatisfactionEdges,
     PublishInfoLookup,
-    Range,
     RawBulkAdvisory,
-    State,
     bulk_response_to_audit_report,
     empty_packages,
     empty_snapshots,
@@ -34,11 +22,29 @@ use super::{
     lockfile_to_audit_request,
     normalize_ghsa_id,
     sanitize_response_body,
-    send_with_retry,
+};
+use crate::state::State;
+use node_semver::Range;
+use pnpm_config::{
+    AuditLevel as ConfigAuditLevel,
+    Config,
+};
+use pnpm_lockfile::{
+    EnvLockfile,
+    Lockfile,
+    PackageKey,
+    PeerEdgeOptions,
+    PeerSatisfactionEdges,
 };
 use pnpm_network::{
     normalize_registry_url,
     redact_url_credentials,
+    send_with_retry,
+};
+use std::collections::{
+    BTreeMap,
+    HashMap,
+    HashSet,
 };
 
 pub(super) async fn audit(

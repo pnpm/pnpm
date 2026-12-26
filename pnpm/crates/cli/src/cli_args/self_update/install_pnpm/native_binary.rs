@@ -1,18 +1,26 @@
 use super::{
+    installed_version,
+    package_dir,
+};
+use miette::{
     Context,
     IntoDiagnostic,
-    Path,
-    PathBuf,
-    Value,
+};
+use pnpm_cmd_shim::replace_executable;
+use pnpm_graph_hasher::{
     format_global_virtual_store_path,
-    fs,
     host_arch,
     host_libc,
     host_platform,
-    installed_version,
-    package_dir,
-    parse_manifest,
-    replace_executable,
+};
+use pnpm_package_manifest::parse_manifest;
+use serde_json::Value;
+use std::{
+    fs,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// Scope-local directory name of the `@pnpm/exe` platform package under

@@ -1,6 +1,8 @@
 use super::{
-    CreateVirtualStoreError,
-    CreateVirtualStoreOutput,
+    super::{
+        CreateVirtualStoreError,
+        CreateVirtualStoreOutput,
+    },
     retain_dependency_closure,
 };
 use pnpm_lockfile::{
@@ -54,7 +56,7 @@ fn package_paths(
         }
         return Some(paths);
     }
-    let files = packages.get(&super::cas_paths_key(key))?;
+    let files = packages.get(&super::super::cas_paths_key(key))?;
     let mut paths = HashMap::with_capacity(files.cas_paths.len());
     for (name, file) in files.cas_paths.iter() {
         paths.insert(name.clone(), file.path.clone());

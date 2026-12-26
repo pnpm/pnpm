@@ -7,12 +7,14 @@ use pnpm_tool_protocol::{
     strip_tool_protocol,
 };
 
-use super::{
-    Map,
-    PackageManifestError,
+use super::PackageManifestError;
+use node_semver::{
     Range,
-    Value,
     Version,
+};
+use serde_json::{
+    Map,
+    Value,
     json,
 };
 
@@ -378,7 +380,7 @@ fn remove_managed_runtime_entry(manifest: &mut Value, engines_field: &str, runti
         _ => false,
     };
     if remove_runtime {
-        engines.remove("runtime");
+        engines.shift_remove("runtime");
     }
 }
 

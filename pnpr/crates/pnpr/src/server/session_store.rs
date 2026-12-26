@@ -14,7 +14,6 @@
 
 use super::{
     AppState,
-    RegistryError,
     managed_state::read_with_deadline,
 };
 use jiff::Timestamp;
@@ -29,6 +28,7 @@ use pnpr_config::oidc::{
     OidcProvider,
     OidcTeamGrant,
 };
+use pnpr_error::RegistryError;
 use pnpr_storage::database::{
     SessionCaps,
     StoredBinding,

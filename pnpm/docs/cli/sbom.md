@@ -42,6 +42,16 @@ of workspace projects reached only through links belong to those projects' compo
 
 A component resolved from a [named registry](../registries.md#prefix) carries the purl `repository_url` qualifier (for example `pkg:npm/foo@1.0.0?repository_url=https%3A%2F%2Fnpm.work.example.com%2F`), so the same name and version served by two registries does not collapse onto one component. Credentials that a registry URL may embed (userinfo or a query string) are stripped from the qualifier, while the origin and path are kept, since two registries can differ only by path.
 
+A [tool](../tools.md) that does not come from npm has another purl:
+
+| Tool | purl |
+|---|---|
+| downloaded from the files of one GitHub release | `pkg:github/<owner>/<repository>@<tag>` |
+| built from a crate | `pkg:cargo/<name>@<version>` |
+| downloaded from elsewhere, such as Node.js | `pkg:generic/<name>@<version>` |
+
+If `pnpm-lock.yaml` records a download for each of several platforms, the SBOM lists them all. CycloneDX has a `distribution` external reference for each one, with the platforms in its `comment`. SPDX lists them in `sourceInfo`, and `downloadLocation` is `NOASSERTION`. Credentials, query strings, and fragments are stripped from the download URLs of tools.
+
 CycloneDX output marks components reachable only through `devDependencies` with `scope: "excluded"` and the `cdx:npm:package:development` property. Runtime components, including installed optional dependencies, use the default required scope.
 
 ## Options
@@ -67,9 +77,14 @@ The CycloneDX specification version to emit. Only valid with `--sbom-format cycl
 
 * Only valid with `--sbom-format cyclonedx`
 
-Attach the license texts found in each installed package and linked workspace project as CycloneDX license evidence on the dependency's component. The declared license stays unchanged. License files are matched by name (`LICENSE*`, `LICENCE*`, and `COPYING*`, case-insensitive). Source code and JSON files with such names are skipped.
+Attach the license texts found in each installed package and linked workspace project as CycloneDX license evidence on the dependency's component. The declared license stays unchanged. License files are matched by name (`LICENSE*`, `LICENCE*`, and `COPYING*`, case-insensitive) at the top level of the package directory. Every matching file is attached in full, except:
 
-A package without a license file produces no evidence, and neither does a run with `--lockfile-only`. Files over 1 MiB are skipped, and one SBOM includes at most 64 MiB of license texts.
+* files with a common source code or data extension, such as `.js` or `.json`
+* symlinks
+* blank files and files that are not UTF-8 text
+* files over 1 MiB
+
+A package without a license file produces no evidence, and neither does a run with `--lockfile-only`. One SBOM includes at most 64 MiB of license texts.
 
 ### --lockfile-only
 

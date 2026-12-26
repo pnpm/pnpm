@@ -7,7 +7,6 @@ use _utils::{
     importer_version,
     lockfile_package_keys,
     read_lockfile,
-    set_ignore_dependencies,
     set_minimum_release_age,
 };
 use assert_cmd::prelude::*;
@@ -1452,6 +1451,7 @@ mod workspace;
 mod selectors;
 
 mod latest_transitive;
+mod new_major_prerelease;
 
 mod overrides;
 

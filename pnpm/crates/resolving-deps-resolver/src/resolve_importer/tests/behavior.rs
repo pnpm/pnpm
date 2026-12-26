@@ -1,31 +1,31 @@
 use super::{
-    DepPath,
-    DependencyGroup,
-    HashMap,
-    Mutex,
-    ResolveResult,
+    super::missing_peers::merge_ranges,
     StubResolver,
-    assert_eq,
     default_opts,
     fake_manifest,
     fake_result,
-    merge_ranges,
-    resolve_importer,
 };
 use crate::{
+    DepPath,
     HoistPeersOptions,
     MissingPeerInfo,
     hoist_peers,
+    resolve_importer,
 };
+use pnpm_package_manifest::DependencyGroup;
 use pnpm_resolving_resolver_base::{
     PreferredVersions,
+    ResolveResult,
     VersionSelectorEntry,
     VersionSelectorType,
     VersionSelectorWithWeight,
 };
+use pretty_assertions::assert_eq;
+use rustc_hash::FxHashMap as HashMap;
 use std::{
     collections::BTreeMap,
     path::Path,
+    sync::Mutex,
 };
 
 #[test]

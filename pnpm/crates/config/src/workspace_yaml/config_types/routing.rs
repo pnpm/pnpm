@@ -1,12 +1,12 @@
-use super::{
-    HashSet,
-    OnceLock,
-};
 use crate::{
     MachineSettings,
     WorkspaceSettings,
     naming_cases::to_kebab_case,
     workspace_yaml::serialized_field_keys,
+};
+use std::{
+    collections::HashSet,
+    sync::OnceLock,
 };
 
 /// The npm auth settings recognized by [`is_ini_config_key`].

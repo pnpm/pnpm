@@ -1,16 +1,18 @@
-use super::{
-    CatalogMode,
-    Config,
-    EnvVar,
-    HoistingLimits,
-    LinkWorkspacePackages,
-    Path,
-    RegistryEntry,
-    StoreDir,
+use super::super::{
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
-    assert_eq,
+    registries::RegistryEntry,
 };
+use crate::{
+    CatalogMode,
+    Config,
+    HoistingLimits,
+    LinkWorkspacePackages,
+    api::EnvVar,
+};
+use pnpm_store_dir::StoreDir;
+use pretty_assertions::assert_eq;
+use std::path::Path;
 
 /// `scope` is a valid key in the global `config.yaml` (pnpm's
 /// `isConfigFileKey` accepts it), so it must survive the workspace-only
@@ -204,6 +206,28 @@ fn a_config_dependency_entry_lifts_the_catalog_options_the_environment_overrides
         value["catalog"],
         serde_json::json!({"entries": {"example": "1"}, "unused": "prune"}),
     );
+}
+
+#[test]
+fn a_config_dependency_package_entry_scopes_its_patch_policy_to_its_patches() {
+    let path = Path::new("/store/config-dep/pnpm-config.yaml");
+    let text = "patchedDependencies:\n  unused: ignore\n  rules:\n    a@1.0.0: a.patch\n    b@1.0.0: {path: b.patch, unused: error}\n";
+    let entry =
+        WorkspaceSettings::read_config_dependency_package_entry::<EnvWithWorkHost>(text, path)
+            .expect("read the entry");
+    let entry = serde_json::to_value(entry).expect("serialize the entry");
+    assert_eq!(
+        entry["patchedDependencies"],
+        serde_json::json!({
+            "a@1.0.0": {"path": "a.patch", "unused": "ignore"},
+            "b@1.0.0": {"path": "b.patch", "unused": "error"},
+        }),
+    );
+
+    let workspace = WorkspaceSettings::read_config_dependency_entry::<EnvWithWorkHost>(text, path)
+        .expect("read the entry");
+    let workspace = serde_json::to_value(workspace).expect("serialize the entry");
+    assert_eq!(workspace["patchedDependencies"]["unused"], "ignore");
 }
 
 #[test]
@@ -1188,7 +1212,10 @@ fn nested_package_maps_set_the_unused_policies() {
     ).unwrap();
     let mut config = Config::default();
     settings.apply_to(&mut config, Path::new("."));
-    assert!(!config.warn_unused_permissions);
+    assert_eq!(
+        config.unused_permissions_policy,
+        pnpm_workspace::map_settings::UnusedPermissionsPolicy::Ignore,
+    );
     assert!(config.warn_unused_overrides);
     assert!(!config.catalog_prune);
     assert!(config.allow_skills.contains_key("example"));
@@ -1270,7 +1297,10 @@ fn flat_permission_warning_option_is_unknown() {
     let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
     let mut config = Config::default();
     settings.apply_to(&mut config, Path::new("."));
-    assert!(config.warn_unused_permissions);
+    assert_eq!(
+        config.unused_permissions_policy,
+        pnpm_workspace::map_settings::UnusedPermissionsPolicy::Warn,
+    );
     assert!(!crate::known_settings::is_known_setting_key("warnUnusedPermissions"));
 }
 

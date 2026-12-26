@@ -1,7 +1,6 @@
 mod registry_metadata;
 
 use crate::{
-    State,
     cli_args::{
         deps_tree::render::{
             TreeNode,
@@ -15,6 +14,7 @@ use crate::{
         install::workspace_install_selection,
         pipelines::InstallFamilySelection,
     },
+    state::State,
 };
 use clap::Args;
 use derive_more::{

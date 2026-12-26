@@ -1,7 +1,5 @@
-use super::{
-    EnvVar,
-    detect_ci,
-};
+use super::detect_ci;
+use crate::api::EnvVar;
 use serde_json::Value;
 use std::{
     cell::RefCell,

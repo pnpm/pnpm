@@ -204,34 +204,16 @@ struct PeerReuseSettings {
 
 #[test]
 fn workspace_peer_reuse_settings_matrix() {
-    let bundle = crate::_utils::read_v11_bundle_path();
     let settings = [
         PeerReuseSettings { auto_install: false, from_root: false },
         PeerReuseSettings { auto_install: false, from_root: true },
         PeerReuseSettings { auto_install: true, from_root: false },
         PeerReuseSettings { auto_install: true, from_root: true },
     ];
-    for cli in std::iter::once(None).chain(bundle.as_deref().map(Some)) {
-        for row in settings {
-            for location in ["root", "sibling", "transitive"] {
-                check_peer_reuse(cli, row, location);
-            }
+    for row in settings {
+        for location in ["root", "sibling", "transitive"] {
+            check_peer_reuse(row, location);
         }
-    }
-}
-
-fn run_peer_fixture(
-    fixture: &crate::_utils::WorkspaceFixture,
-    bundle: Option<&std::ffi::OsStr>,
-    args: &[&str],
-) -> std::process::Output {
-    match bundle {
-        Some(bundle) => fixture.v11_command_at(
-            bundle,
-            &fixture.workspace,
-            std::iter::once(crate::_utils::V11_WITHOUT_PEER_DEDUPE).chain(args.iter().copied()),
-        ),
-        None => fixture.command_at(&fixture.workspace, args),
     }
 }
 
@@ -265,11 +247,7 @@ fn write_peer_provider(fixture: &crate::_utils::WorkspaceFixture, location: &str
     }
 }
 
-fn check_peer_reuse(
-    bundle: Option<&std::ffi::OsStr>,
-    settings: PeerReuseSettings,
-    provider_location: &str,
-) {
+fn check_peer_reuse(settings: PeerReuseSettings, provider_location: &str) {
     use crate::_utils::{
         ManifestDeps,
         WorkspaceFixture,
@@ -291,7 +269,7 @@ fn check_peer_reuse(
             ..ManifestDeps::default()
         },
     );
-    let run = |args: &[&str]| run_peer_fixture(&fixture, bundle, args);
+    let run = |args: &[&str]| fixture.command_at(&fixture.workspace, args);
     let output = run(&["install", "--lockfile-only"]);
     assert_success(&output);
     let lock_path = fixture.workspace.join("pnpm-lock.yaml");
@@ -310,7 +288,7 @@ fn check_peer_reuse(
     assert_eq!(
         version.contains("peer-c@1.0.0"),
         root_scope_provides,
-        "bundle={bundle:?}, auto={auto_install}, root={root_provider}, root scope={from_root}: {version}",
+        "auto={auto_install}, root={root_provider}, root scope={from_root}: {version}",
     );
     assert_eq!(version.contains("peer-a@"), required_resolved);
     let issues = ndjson_records(&output)
@@ -356,7 +334,7 @@ fn another_projects_optional_peer_stays_out() {
         },
     );
 
-    assert_success(&run_peer_fixture(&fixture, None, &["install", "--lockfile-only"]));
+    assert_success(&fixture.command_at(&fixture.workspace, ["install", "--lockfile-only"]));
 
     let lock = crate::_utils::read_lockfile(&fixture.workspace.join("pnpm-lock.yaml"));
     let version_in = |project: &str, group: &str| {

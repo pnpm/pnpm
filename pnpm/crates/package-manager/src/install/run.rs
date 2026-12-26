@@ -12,43 +12,19 @@ pub use validate_frozen::{
 pub(super) use verification::Verification;
 
 mod fast_path;
-use fast_path::{
-    RepeatInstallVerdict,
-    UpToDateCheck,
-    lock_store,
-    repeat_install_verdict,
-    report_already_up_to_date,
-};
+use fast_path::lock_store;
 
 mod dispatch;
-use dispatch::Dispatched;
 
 mod manifests;
-use manifests::{
-    HookedManifests,
-    manifest_freshness_inputs,
-    resolve_pnpmfile_hook,
-};
 
 mod wanted;
-use wanted::{
-    Lockfiles,
-    settle_wanted_lockfile,
-};
 
 mod lockfile_load;
-use lockfile_load::{
-    Loaded,
-    load_lockfiles,
-};
 
 mod importer_selection;
 mod workspace;
-use workspace::{
-    InstallScope,
-    InstallWorkspace,
-    workspace_projects,
-};
+use workspace::InstallWorkspace;
 
 mod auto_dedupe;
 mod custom_fetcher_reuse;
@@ -72,34 +48,35 @@ mod uninstall_hooks;
 mod up_to_date_scripts;
 mod validate_frozen;
 mod verification;
-use uninstall_hooks::run_pre_uninstall_hooks;
-
 use super::{
-    Arc,
-    DependencyGroup,
     Install,
     InstallError,
     InstallRunOptions,
-    Lockfile,
-    Path,
-    PathBuf,
-    Reporter,
-    UpdateSeedPolicy,
     configured_or_discovered_workspace_dir,
     lockfile_root_dir,
 };
-use pnpm_config::Config;
-
 use crate::{
     PolicyExcludes,
     PreferredVersionsOverride,
     ProjectMutation,
+    UpdateSeedPolicy,
     catalog_cleanup::{
         lockfile_catalogs,
         post_install_prune,
         write_workspace_catalogs,
         write_workspace_catalogs_selected,
     },
+};
+use pnpm_config::Config;
+use pnpm_lockfile::Lockfile;
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_reporter::Reporter;
+use std::{
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
 };
 
 impl<'a, DependencyGroupList> Install<'a, DependencyGroupList>
@@ -149,7 +126,7 @@ where
         pnpm_deps_restorer::SideEffectsCacheKey::check(self.context.config)
             .map_err(InstallError::SideEffectsCacheKey)?;
         let store_lock = lock_store(self.context.config)?;
-        let mut time_machine_exclusions = super::TimeMachineExclusions::empty();
+        let mut time_machine_exclusions = super::time_machine::TimeMachineExclusions::empty();
         // The branch lockfiles become disposable only once the merge has
         // been written for good. An install that neither reads nor saves a
         // lockfile never merged them, and one that only reports what it
@@ -190,7 +167,7 @@ where
         tool_resolver: Option<crate::SharedToolResolver>,
         branch_lockfiles_to_clean: Option<PathBuf>,
         prune_excludes: bool,
-        time_machine_exclusions: &mut super::TimeMachineExclusions,
+        time_machine_exclusions: &mut super::time_machine::TimeMachineExclusions,
     ) -> Result<(), InstallError> {
         let (config, manifest) = (self.context.config, self.context.manifest);
         let record_state = options.save.workspace_state
@@ -232,13 +209,13 @@ where
     }
 
     /// Whether this run owes the [`post_install_prune`] pass over the
-    /// `minimumReleaseAgeExclude` / `trustPolicyExclude` lists. `add`,
-    /// `update` and `remove` run it themselves once their manifest edits
-    /// are persisted; the whole-workspace commands (`install`, `dedupe`)
-    /// have only this run to do it. It reads the lockfile back from disk,
-    /// so the gates of the branch-lockfile cleanup apply: a run that
-    /// leaves the lockfile untouched or only reports gives it nothing new
-    /// to see.
+    /// `minimumReleaseAgeExclude` / `trustPolicyExclude` lists and the
+    /// permission entries. `add`, `update` and `remove` run it
+    /// themselves once their manifest edits are persisted; the
+    /// whole-workspace commands (`install`, `dedupe`) have only this run
+    /// to do it. It reads the lockfile back from disk, so the gates of
+    /// the branch-lockfile cleanup apply: a run that leaves the lockfile
+    /// untouched or only reports gives it nothing new to see.
     fn prunes_workspace_excludes(&self, options: &InstallRunOptions<'_, '_>) -> bool {
         self.lockfile_policy.excludes == PolicyExcludes::Persist
             && matches!(self.execution.mutation, ProjectMutation::InstallWorkspace)
@@ -246,7 +223,8 @@ where
             && options.save.writes_lockfile()
             && !self.execution.dry_run
             && (self.context.config.minimum_release_age_exclude_prune
-                || self.context.config.trust_policy_exclude_prune)
+                || self.context.config.trust_policy_exclude_prune
+                || self.context.config.prunes_unused_permissions())
     }
 
     /// Separate what every phase reads from what one of them consumes.
@@ -279,7 +257,7 @@ where
         self,
         options: InstallRunOptions<'a, '_>,
         tool_resolver: Option<crate::SharedToolResolver>,
-        time_machine_exclusions: &mut super::TimeMachineExclusions,
+        time_machine_exclusions: &mut super::time_machine::TimeMachineExclusions,
     ) -> Result<InstallRunOutcome, InstallError> {
         let (install, mut owned) = self.split();
         owned.tool_resolver = tool_resolver;
@@ -473,7 +451,7 @@ pub struct InstallExecution {
     pub skip_runtimes: bool,
     pub mutation: crate::ProjectMutation,
     pub installs_only: bool,
-    pub node_linker: super::NodeLinker,
+    pub node_linker: pnpm_config::NodeLinker,
     pub lockfile_only: bool,
     pub dry_run: bool,
 }
@@ -483,7 +461,7 @@ pub struct ResolutionInputs {
     pub update_seed_policy: UpdateSeedPolicy,
     pub local_filesystem_policy: pnpm_resolving_local_resolver::LocalFilesystemPolicy,
     pub preferred_versions_override: Option<PreferredVersionsOverride>,
-    pub auth_override: Option<Arc<super::AuthHeaders>>,
+    pub auth_override: Option<Arc<pnpm_network::AuthHeaders>>,
     pub observer: Option<Arc<dyn crate::ResolutionObserver>>,
     pub peer_issues_sink: Option<crate::PeerIssuesSink>,
     pub deps_requiring_build_sink: Option<crate::DepsRequiringBuildSink>,

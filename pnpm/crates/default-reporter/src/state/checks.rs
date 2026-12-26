@@ -20,23 +20,29 @@ pub(super) use scripts::{
 };
 
 use super::{
-    BTreeMap,
-    BTreeSet,
-    BlockPlacement,
-    BlockSlot,
+    Output,
+    ReporterState,
+    engine_ranges::merge_ranges,
+    frame::{
+        BlockPlacement,
+        BlockSlot,
+    },
+    update_check::is_strictly_newer,
+};
+use crate::MaxLogLevel;
+use pnpm_reporter::{
     DeprecationLog,
     InstallCheckLog,
     LifecycleMessage,
     LogEvent,
-    MaxLogLevel,
-    Output,
     PeerDependencyIssuesLog,
-    ReporterState,
     UnsupportedPackage,
-    Value,
     WantedPlatform,
-    engine_ranges::merge_ranges,
-    is_strictly_newer,
+};
+use serde_json::Value;
+use std::collections::{
+    BTreeMap,
+    BTreeSet,
 };
 
 mod scripts;

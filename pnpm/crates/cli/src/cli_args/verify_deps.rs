@@ -283,12 +283,14 @@ fn warn_if_still_outdated(
 fn acquire_install_lock(root: &Path) -> io::Result<(Option<DirLock>, bool)> {
     let root = pnpm_fs::realpath_missing(&pnpm_fs::lexical_normalize(root))?;
     let path = pnpm_fs::secure_user_lock_file_path(INSTALL_LOCK_NAMESPACE, &root, "lock")?;
+    // Not `acquire_user_lock`: a leftover directory means another process
+    // held the lock, which the flag has to report.
     if let Some(lock) =
         DirLock::acquire(path.clone(), Duration::ZERO, INSTALL_LOCK_ABANDONED_AFTER)?
     {
         return Ok((Some(lock), false));
     }
-    let lock = DirLock::acquire(path, INSTALL_LOCK_WAIT, INSTALL_LOCK_ABANDONED_AFTER)?;
+    let lock = DirLock::acquire_user_lock(path, INSTALL_LOCK_WAIT, INSTALL_LOCK_ABANDONED_AFTER)?;
     Ok((lock, true))
 }
 

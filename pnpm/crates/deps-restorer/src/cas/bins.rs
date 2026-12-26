@@ -1,8 +1,4 @@
-use super::{
-    LOADER_FILENAME,
-    StoreManifest,
-    write_file,
-};
+use super::write_file;
 use pnpm_cmd_shim::{
     FsWalkFiles,
     Host,
@@ -11,7 +7,9 @@ use pnpm_cmd_shim::{
     link_bins_of_packages,
     read_package_manifest,
 };
+use pnpm_config::CAS_LOADER_FILENAME as LOADER_FILENAME;
 use pnpm_package_manifest::PROJECT_MANIFEST_BASENAMES;
+use pnpm_store_dir::StoreLoaderManifest as StoreManifest;
 use sha2::{
     Digest,
     Sha256,
@@ -127,7 +125,7 @@ fn bin_source(
 }
 
 fn package_bins(
-    package: &super::StorePackage,
+    package: &pnpm_store_dir::StoreLoaderPackage,
     metadata: &serde_json::Value,
     root: &Path,
 ) -> Vec<pnpm_cmd_shim::Command> {
@@ -194,7 +192,7 @@ fn holds_manifest(dir: &Path) -> bool {
 /// `directory` locates a package the store holds no files for. It is called
 /// only for such a package, because probing for it reads the disk.
 fn read_manifest(
-    package: &super::StorePackage,
+    package: &pnpm_store_dir::StoreLoaderPackage,
     store: &Path,
     directory: impl FnOnce() -> PathBuf,
 ) -> io::Result<serde_json::Value> {

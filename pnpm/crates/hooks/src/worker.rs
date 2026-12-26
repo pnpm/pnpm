@@ -16,14 +16,12 @@
 //! - failure:  `{"id": N, "err": "message"}`
 
 use crate::{
-    FetcherCallback,
     FetcherCallbackSender,
     HookError,
     IgnoredHook,
     async_process::{
         Child,
         ChildStdin,
-        ChildStdout,
         Command,
     },
     process::Stdio,

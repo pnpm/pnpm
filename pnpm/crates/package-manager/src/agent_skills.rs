@@ -282,6 +282,9 @@ fn sync_with_other_links(
     input: &SyncAgentSkills<'_>,
     other_links: &BTreeSet<String>,
 ) -> Result<AgentSkillsState, AgentSkillsError> {
+    // Existing records may name a directory alias for the same link.
+    let linked: Vec<String> = installed::canonical_entries(input.target_root, input.linked);
+    let input = &SyncAgentSkills { linked: &linked, ..*input };
     if input.config.agent_skills_turned_off() {
         prune(input.target_root, input.linked, other_links)?;
         gitignore::GitignoreBlock::of(input.config)
@@ -293,7 +296,7 @@ fn sync_with_other_links(
     let dirs = if approved.is_empty() {
         Vec::new()
     } else {
-        targets::target_dirs(input.config, target_root, input.agent_dir)
+        targets::target_dirs(input.config, target_root, input.agent_dir, &approved)
             .map_err(|(path, source)| AgentSkillsError::Io { path, source })?
     };
     let entries = if dirs.is_empty() {
@@ -514,7 +517,8 @@ pub(super) fn recorded_path(root: &Path, path: &Path) -> Option<String> {
     {
         return None;
     }
-    Some(rel.to_string_lossy().replace('\\', "/"))
+    let path = rel.to_str()?;
+    Some(if cfg!(windows) { path.replace('\\', "/") } else { path.to_owned() })
 }
 
 #[cfg(test)]

@@ -3,26 +3,30 @@
 
 use super::{
     super::{
+        super::tar_registry::tgz_integrity_key,
+        cleanup_tmp_slots,
+    },
+    AttachmentKind,
+    PreparedAttachment,
+    PublishedTar,
+    TarDerivation,
+    TarballStorage,
+    WrittenAttachments,
+};
+use crate::server::staged_archives::claim_staged_archive;
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_storage::{
+    RecordReader,
+    Storage,
+    publish::{
+        PendingAttachment,
         stream_decode_verify_and_write,
-        tgz_integrity_key,
         verify_and_write,
         write_sigstore_bundle,
     },
-    AttachmentKind,
-    CanonicalPackageName,
-    PendingAttachment,
-    PreparedAttachment,
-    PublishedTar,
-    RegistryError,
-    Storage,
-    TarDerivation,
-    TarballStorage,
-    Value,
-    WrittenAttachments,
-    cleanup_tmp_slots,
 };
-use crate::server::staged_archives::claim_staged_archive;
-use pnpr_storage::RecordReader;
+use serde_json::Value;
 use std::sync::Arc;
 use tokio::sync::{
     OwnedSemaphorePermit,

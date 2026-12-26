@@ -1,24 +1,32 @@
 use super::{
-    HashMap,
     Inline,
-    Line,
-    Range,
-    VecDeque,
-    blank_run_start,
-    flow,
     insertion_offset,
-    is_sequence_item_line,
-    is_top_level_block_boundary,
-    is_top_level_key,
-    leading_comment_start,
-    lines,
-    locate,
-    locate_mapping,
-    locate_sequence,
-    render,
+    scanning::{
+        Line,
+        is_sequence_item_line,
+        is_top_level_block_boundary,
+        is_top_level_key,
+        leading_comment_start,
+        lines,
+        locate,
+        locate_mapping,
+        locate_sequence,
+        structural_indent,
+        top_level_key_line,
+    },
+    spacing::blank_run_start,
     splice,
-    structural_indent,
-    top_level_key_line,
+};
+use crate::{
+    flow,
+    render,
+};
+use std::{
+    collections::{
+        HashMap,
+        VecDeque,
+    },
+    ops::Range,
 };
 
 /// Line-level reconciliation of the block sequence `key` toward `items`,

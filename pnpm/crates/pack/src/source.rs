@@ -25,12 +25,12 @@ use super::{
     PackError,
     PackOptions,
     contents::executable_sources,
+    node_linker::prevent_bundled_dependencies_with_pnp,
     output::{
         normalize_tarball_name,
         strip_build_metadata,
     },
     package_file_sources,
-    prevent_bundled_dependencies_with_pnp,
 };
 
 /// The manifests a pack starts from: the project's, the publish directory's

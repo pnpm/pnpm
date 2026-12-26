@@ -1,12 +1,14 @@
 use super::{
-    EngineMode,
-    HashMap,
-    NodeApiProject,
-    TestRegistry,
+    super::{
+        EngineMode,
+        NodeApiProject,
+        run_install_inner,
+    },
     install_options,
     install_options_for,
-    run_install_inner,
 };
+use pnpm_testing_utils_registry::registry::TestRegistry;
+use std::collections::HashMap;
 
 /// The lockfile must record `overrides` in declaration order, the
 /// napi boundary carries them through an `IndexMap`, and a `HashMap`

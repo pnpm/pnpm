@@ -166,7 +166,7 @@ fn a_cached_build_is_placed_and_reported() {
             requires_build_by_snapshot: Some(&requires_build),
             importers: &importers,
             dependency_groups: None,
-            build_scope: None,
+            build_scope: crate::BuildScope::default(),
             variations_platform: None,
         },
         scripts: crate::BuildScriptOptions {
@@ -291,7 +291,7 @@ new file mode 100644
                 requires_build_by_snapshot: Some(&requires_build),
                 importers: &importers,
                 dependency_groups: None,
-                build_scope: None,
+                build_scope: crate::BuildScope::default(),
                 variations_platform: None,
             },
             scripts: crate::BuildScriptOptions {

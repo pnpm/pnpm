@@ -27,6 +27,7 @@ its reason.
 | the command succeeded or failed | keeps running | `single_command::*`, for `exec`, `run`, `dlx`, a lifecycle script, and on Windows `exec` with pnpm launched by Node |
 | the user pressed `Ctrl+C` | keeps running, unless the interrupt itself ended it, as it would without pnpm | `interrupt::ctrl_c_leaves_the_same_processes_running_as_without_pnpm` |
 | on Unix, a signal reached pnpm without a terminal, as a container runtime sends `SIGTERM` | pnpm relays it to the script's process group and waits until nothing in the group runs, under the rule in [Shutdown deadlines](#shutdown-deadlines). A third signal ends pnpm, which is difference 1 | `a_termination_without_a_terminal_reaches_the_script_behind_its_shell`, `a_termination_waits_for_a_long_shutdown_behind_the_shell`, `a_hangup_without_a_terminal_waits_for_a_long_shutdown_behind_the_shell`, and `a_third_termination_ends_the_wait_for_a_script_behind_its_shell` in [`suite/interrupt.rs`](../cli/tests/suite/interrupt.rs) |
+| on Unix, a signal reached pnpm alone at a terminal, as `kill` sends it | pnpm relays it to the script and to the processes a listing shows the running script started in pnpm's process group, down to and including a nested pnpm, and waits until none of them runs, under the same rule ([pnpm/pnpm#19198](https://github.com/pnpm/pnpm/issues/19198)). A third signal ends pnpm and leaves a script that ignored the first two running, because nothing watches a group pnpm shares. A `SIGINT` or `SIGHUP` that arrives while pnpm is the terminal's foreground job is taken for the terminal's own, which the next two rows cover | `a_termination_in_a_terminal_reaches_the_script_behind_its_shell` and `a_termination_in_a_terminal_reaches_the_script_of_a_nested_run_once` in [`suite/interrupt.rs`](../cli/tests/suite/interrupt.rs), and `only_an_interrupt_or_a_hangup_is_taken_for_the_terminals` in [`src/interrupt/tests.rs`](./src/interrupt/tests.rs) |
 | on Windows, a second `Ctrl+C` while the command ignores them | pnpm ends the command itself and then exits on its own, so what the command left running keeps running | `interrupt::repeated_ctrl_c_ends_a_command_that_ignores_it_but_not_its_leftovers` |
 | on Unix, a third `Ctrl+C` while the command ignores them | pnpm dies of the interrupt, which is difference 1 | `a_third_interrupt_ends_pnpm_even_when_the_script_ignores_them` in [`suite/interrupt.rs`](../cli/tests/suite/interrupt.rs) |
 | the terminal was closed | the operating system ends what is attached to the terminal; everything else keeps running | `interrupt::a_closing_terminal_leaves_the_same_processes_running_as_without_pnpm` |
@@ -62,7 +63,8 @@ server holding its port. How far it reaches depends on the platform:
   ([pnpm/pnpm#15555](https://github.com/pnpm/pnpm/issues/15555)). A script
   that shares the terminal's process group is not watched: a signal sent to
   that group, such as the one a closing terminal sends, reaches it directly,
-  and a signal sent to pnpm alone does not. A process that leaves its group,
+  and pnpm relays a signal it handles. A `SIGKILL` of pnpm alone leaves that
+  script running. A process that leaves its group,
   such as a daemon calling `setsid`, keeps running in either case. That pnpm's
   own exit is not taken for its death is pinned by
   `a_process_the_script_left_behind_survives_the_exit_of_pnpm` in
@@ -154,6 +156,8 @@ pnpm waits for them, and further `Ctrl+C` escalate as described in
   own processes itself.
 - [`process_tracker.rs`](./src/process_tracker.rs) implements the bail
   cancellation.
+- [`process_tracker/shared_group.rs`](./src/process_tracker/shared_group.rs)
+  relays a signal behind a script that shares pnpm's process group.
 
 ## Changing the contract
 

@@ -9,8 +9,6 @@ use pnpm_config::Config;
 use pnpm_network::{
     RetryOpts,
     ThrottledClient,
-    encode_uri_component,
-    redact_url_credentials,
     send_with_retry,
 };
 use registry::{

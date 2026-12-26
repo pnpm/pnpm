@@ -1,6 +1,8 @@
 use super::{
-    ContentCoding,
-    MAX_UNTRUSTED_PREALLOC_BYTES,
+    super::super::{
+        MAX_UNTRUSTED_PREALLOC_BYTES,
+        content_coding::ContentCoding,
+    },
     decode_buffered_body,
 };
 

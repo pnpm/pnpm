@@ -1,12 +1,4 @@
-use super::{
-    CommandExtra,
-    CommandTempCwd,
-    Duration,
-    Stdio,
-    assert_no_bail_lets_siblings_finish,
-    fs,
-    json,
-};
+use super::assert_no_bail_lets_siblings_finish;
 use crate::_utils::{
     exit_when_marked_script,
     hold_until_cancelled_script,
@@ -18,6 +10,14 @@ use crate::_utils::{
     read_pid,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use serde_json::json;
+use std::{
+    fs,
+    process::Stdio,
+    time::Duration,
+};
 
 /// Without `--if-present`, calling a script that does not exist fails
 /// with pnpm's `NO_SCRIPT` error.

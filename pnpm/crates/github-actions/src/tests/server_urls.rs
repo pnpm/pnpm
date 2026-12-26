@@ -1,9 +1,9 @@
 use super::{
+    super::find_outdated_with_runner,
     FakeGitRunner,
-    SilentReporter,
-    find_outdated_with_runner,
 };
 use crate::validate_server_url;
+use pnpm_reporter::SilentReporter;
 use std::fs;
 
 #[test]

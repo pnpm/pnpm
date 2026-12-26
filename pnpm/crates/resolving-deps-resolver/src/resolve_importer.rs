@@ -54,68 +54,36 @@ use hoist_state::{
 };
 use local_targets::build_workspace_root_deps;
 use locked_peers::LockedPeers;
-use missing_peers::partition_missing_peers;
 use options::HoistSettings;
 
 use crate::{
     DirectDep,
-    dependencies_graph::MissingPeer,
     parent_pkg_aliases::ParentPkgAliases,
-    peer_provider::{
-        DependencyOverrider,
-        HoistPeersOptions,
-        MissingPeerInfo,
-        WorkspaceRootDep,
-        get_hoistable_optional_peers_with_preferred_versions,
-        hoist_peers,
-    },
+    peer_provider::WorkspaceRootDep,
     resolve_dependency_tree::{
-        DependencySpec,
         TreeCtx,
         WorkspaceTreeCtx,
-        extend_tree_with_hoisted_peers,
         record_changed_direct_deps,
-        resolve_direct_dependency_detached,
         walk_direct_dependencies,
     },
     resolve_peers::{
-        CandidatePeer,
-        CandidatePeers,
-        HoistMissingScope,
         PeerDiscoveryResult,
         PeerHoistDiscovery,
         ResolvePeersOptions,
-        accepts_optional_peer_candidate,
-        apply_hoist_missing_scope,
-        index_missing_names,
         resolve_peers,
         resolved_name_and_version,
     },
-    resolved_tree::ResolvedTree,
-    unwrap_package_name::unwrap_package_name,
 };
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
-    safe_read_project_manifest_from_dir,
 };
-use pnpm_resolving_resolver_base::{
-    PreferredVersions,
-    Resolver,
-};
+use pnpm_resolving_resolver_base::Resolver;
 use rustc_hash::{
     FxHashMap as HashMap,
     FxHashSet as HashSet,
 };
-use std::{
-    collections::{
-        BTreeMap,
-        BTreeSet,
-    },
-    io,
-    path::Path,
-    sync::Arc,
-};
+use std::sync::Arc;
 
 /// Resolve an importer's full dependency graph with auto-install-peers
 /// hoisting. See the module-level doc for the algorithm.

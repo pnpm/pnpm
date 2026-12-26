@@ -1,18 +1,26 @@
 use super::{
-    AuthHeaders,
-    FULL_META_DIR,
-    FetchFullMetadataCachedOptions,
-    FetchMetadataError,
-    Matcher,
+    super::{
+        FetchFullMetadataCachedOptions,
+        fetch_full_metadata_cached,
+        fetch_full_metadata_projected,
+    },
     PACKAGE_BODY,
-    TempDir,
-    ThrottledClient,
-    fetch_full_metadata_cached,
-    fetch_full_metadata_projected,
-    load_meta,
     no_retry_opts,
     write_stale_mirror,
 };
+use crate::{
+    FetchMetadataError,
+    mirror::{
+        FULL_META_DIR,
+        load_meta,
+    },
+};
+use mockito::Matcher;
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use tempfile::TempDir;
 
 fn count_versions(meta: &pnpm_registry::Package) -> usize {
     meta.versions.iter_policy_fields().count()

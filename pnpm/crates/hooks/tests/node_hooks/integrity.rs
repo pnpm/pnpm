@@ -1,8 +1,8 @@
-use super::{
-    TempDir,
+use pnpm_hooks::{
+    PnpmfileHooks as _,
     finder,
 };
-use pnpm_hooks::PnpmfileHooks as _;
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn calculate_pnpmfile_checksum_hashes_normalized_contents_when_hooks_exported() {

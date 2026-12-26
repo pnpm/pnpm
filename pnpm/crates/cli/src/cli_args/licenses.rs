@@ -3,13 +3,7 @@ use super::stored_package::{
     StoredPackageReader,
 };
 use crate::cli_args::{
-    deps_tree::{
-        dep_types::{
-            DepType,
-            detect_dep_types,
-        },
-        pkg_info::is_unsafe_path_component,
-    },
+    deps_tree::pkg_info::is_unsafe_path_component,
     install::resolve_bool_override,
     sanitize::{
         sanitize,
@@ -18,9 +12,8 @@ use crate::cli_args::{
 };
 use clap::Args;
 use dependencies::{
-    collect_dependencies,
+    LicensesInclude,
     compare_package_names,
-    compare_versions,
     select_newer_version,
 };
 use derive_more::{
@@ -34,30 +27,14 @@ use owo_colors::{
     Stream,
 };
 use pnpm_config::Config;
-use pnpm_lockfile::{
-    Lockfile,
-    PackageKey,
-    PeerEdgeOptions,
-    PeerSatisfactionEdges,
-    ResolvedDependencyMap,
-};
-use pnpm_package_is_installable::{
-    InstallabilityOptions,
-    WantedPlatformRef,
-    platform_is_supported_with_inference,
-};
 use pnpm_package_manifest::{
     extract_license,
     safe_read_package_json_from_dir,
 };
-use pnpm_resolving_git_resolver::HostedGit;
 use serde::Serialize;
 use std::{
     cmp::Ordering,
-    collections::{
-        BTreeMap,
-        HashMap,
-    },
+    collections::BTreeMap,
 };
 use tabled::{
     builder::Builder,
@@ -121,20 +98,25 @@ pub struct LicensesDependencyOptions {
 use pnpm_modules_yaml::IncludedDependencies as Include;
 
 impl LicensesDependencyOptions {
-    fn include(&self, include_optional: bool) -> Include {
-        // Mirrored from pnpm `licenses` logic (and sbom.rs).
-        let mut dependencies = !self.dev;
-        let mut dev_dependencies = !self.prod;
-        let mut optional_dependencies =
-            resolve_bool_override(self.optional, self.no_optional, include_optional);
-
-        if self.optional {
-            dependencies = false;
-            dev_dependencies = false;
-            optional_dependencies = true;
+    fn include(&self, include_optional: bool) -> LicensesInclude {
+        let groups = if self.optional {
+            Include { dependencies: false, dev_dependencies: false, optional_dependencies: true }
+        } else {
+            Include {
+                dependencies: !self.dev,
+                dev_dependencies: !self.prod,
+                optional_dependencies: resolve_bool_override(
+                    false,
+                    self.no_optional,
+                    include_optional,
+                ),
+            }
+        };
+        LicensesInclude {
+            groups,
+            project_optional_dependencies: self.optional
+                || groups.includes_project_optional_dependencies(),
         }
-
-        Include { dependencies, dev_dependencies, optional_dependencies }
     }
 }
 

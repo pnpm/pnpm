@@ -1,7 +1,5 @@
-use super::{
-    LogLevel,
-    Serialize,
-};
+use super::LogLevel;
+use serde::Serialize;
 
 /// `pnpm:package-manifest` payload. The bunyan-envelope `level` is a
 /// fixed outer field; the rest is a presence-tagged union, pnpm

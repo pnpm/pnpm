@@ -295,7 +295,7 @@ fn vendor_from_offline(
         package_import_method: pnpm_config::PackageImportMethod::default(),
         logged_methods: &AtomicU8::new(0),
         offline,
-        created_slots: super::CreatedSlots::Ignore,
+        created_slots: super::super::CreatedSlots::Ignore,
     })
     .unwrap()
 }
@@ -482,8 +482,8 @@ fn a_crate_is_found_past_a_manifest_that_shares_its_name_and_reads_no_version() 
 #[test]
 fn a_file_whose_name_is_not_utf8_is_refused() {
     use super::{
-        CheckoutPackage,
         import_package,
+        manifest::CheckoutPackage,
     };
     use std::{
         collections::BTreeSet,
@@ -538,7 +538,7 @@ fn a_crate_the_checkout_does_not_hold_is_reported() {
         package_import_method: pnpm_config::PackageImportMethod::default(),
         logged_methods: &AtomicU8::new(0),
         offline: false,
-        created_slots: super::CreatedSlots::Ignore,
+        created_slots: super::super::CreatedSlots::Ignore,
     })
     .unwrap_err()
     .to_string();
@@ -569,7 +569,7 @@ fn an_offline_install_does_not_check_out_a_missing_package() {
         package_import_method: pnpm_config::PackageImportMethod::default(),
         logged_methods: &AtomicU8::new(0),
         offline: true,
-        created_slots: super::CreatedSlots::Ignore,
+        created_slots: super::super::CreatedSlots::Ignore,
     })
     .unwrap_err()
     .to_string();

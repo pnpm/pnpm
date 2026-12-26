@@ -11,6 +11,7 @@ use super::{
     NextSections,
     RestoreContext,
     RestoredSections,
+    importer::runtime_spelled,
     read,
 };
 use crate::{
@@ -212,14 +213,23 @@ fn same_as_written(original: &ProjectSnapshot, restored: Option<&ProjectSnapshot
     restored.is_some_and(|restored| as_written(original) == *restored)
 }
 
-/// `importer` as the file holds it: without `specifiers`, and with only the
-/// `injected` flags of its `dependenciesMeta`.
+/// `importer` as the file holds it: without `specifiers`, with only the
+/// `injected` flags of its `dependenciesMeta`, and with each specifier as
+/// [`runtime_spelled`] reads it.
 fn as_written(importer: &ProjectSnapshot) -> ProjectSnapshot {
-    ProjectSnapshot {
+    let mut written = ProjectSnapshot {
         specifiers: None,
         dependencies_meta: importer.recorded_dependencies_meta(importer.dependencies_meta.as_ref()),
         ..importer.clone()
-    }
+    };
+    [&mut written.dependencies, &mut written.dev_dependencies, &mut written.optional_dependencies]
+        .into_iter()
+        .flatten()
+        .flat_map(|dependencies| dependencies.values_mut())
+        .for_each(|dependency| {
+            dependency.specifier = runtime_spelled(std::mem::take(&mut dependency.specifier));
+        });
+    written
 }
 
 /// The names of the importer fields `restored` differs from `original`

@@ -7,11 +7,14 @@ pub(super) use kept_range::{
 mod kept_range;
 
 use super::{
-    CatalogCtx,
-    LatestResolverChain,
-    LatestRewriteCtx,
     UpdateError,
-    latest_specifier,
+    catalogs::CatalogCtx,
+    latest::{
+        LatestResolverChain,
+        LatestRewriteCtx,
+        latest_specifier,
+        tag_version,
+    },
     overrides::{
         override_governed,
         override_owned_latest_rewrite,
@@ -28,7 +31,6 @@ use super::{
         matcher_one,
         update_target_name,
     },
-    tag_version,
 };
 use crate::manifest_spec_bumps::split_registry_alias;
 #[cfg(feature = "runtime-provisioning")]
@@ -368,7 +370,7 @@ pub(super) async fn tag_rewrite(
     let (name, previous, tag) = declared;
     let rewritten = match get_version_selector_type(previous) {
         Some(VersionSelectorType::Version | VersionSelectorType::Range) => {
-            match tag_version(rewrite_ctx, latest_chain, name, tag).await? {
+            match tag_version(rewrite_ctx, latest_chain, name, previous, tag).await? {
                 Some(version) => {
                     crate::install_with_fresh_lockfile::prefer_requested_version(
                         preferred_versions_override,
@@ -384,7 +386,7 @@ pub(super) async fn tag_rewrite(
         // tag as written. Resolving it first reports a tag the registry
         // does not publish before the manifest takes it.
         Some(VersionSelectorType::Tag) => {
-            tag_version(rewrite_ctx, latest_chain, name, tag).await?;
+            tag_version(rewrite_ctx, latest_chain, name, previous, tag).await?;
             requested
         }
         None => None,

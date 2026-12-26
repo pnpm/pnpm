@@ -1,12 +1,14 @@
 use super::{
-    HashSet,
     copy_fixture,
     cyclonedx_component,
     dedicated_workspace_with_reachable_project,
-    fs,
     pacquet,
     run_sbom_json,
     split_root_names,
+};
+use std::{
+    collections::HashSet,
+    fs,
 };
 
 #[test]

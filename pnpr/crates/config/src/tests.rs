@@ -15,44 +15,24 @@ mod server_options;
 mod graph_document;
 
 use super::{
-    ArtifactQuota,
-    BackendConfig,
     Config,
-    ConfigSource,
-    DEFAULT_CONFIG_YAML,
     DEFAULT_REGISTRIES_YAML,
     FeatureOverrides,
-    HostedStoreConfig,
-    Interval,
-    LogFormat,
-    LogLevel,
     RegistryGraphDocument,
     RoutingConfig,
     RoutingOptions,
     S3Settings,
-    UpstreamAuthFile,
     UpstreamConfig,
-    UpstreamConfigFile,
-    config_file_in,
-    normalize_key_prefix,
-    parse_interval,
-    resolve_relative,
-    resolve_upstream_config,
     upstream::{
-        TokenEnv,
-        UpstreamAuthType,
+        UpstreamAuthFile,
+        UpstreamConfigFile,
+        resolve_upstream_config,
     },
 };
 use indexmap::IndexMap;
-use object_store::{
-    ClientConfigKey,
-    aws::AmazonS3ConfigKey,
-};
 use pnpm_env_replace::EnvVar;
-use pnpm_testing_utils::env_guard::EnvGuard;
 use pnpr_error::RegistryError;
 use pnpr_policy::Identity;
-use pnpr_registry::Ecosystem;
 use reqwest::header::AUTHORIZATION;
 use std::{
     net::{
@@ -64,7 +44,6 @@ use std::{
         Path,
         PathBuf,
     },
-    time::Duration,
 };
 
 /// Test [`EnvVar`] provider with a fixed set of variables, so

@@ -1,7 +1,7 @@
-use super::{
-    super::quoting::pwsh_escape_double_quoted,
+use super::super::{
     ScriptRuntime,
     generate_pwsh_shim,
+    quoting::pwsh_escape_double_quoted,
 };
 use command_extra::CommandExtra;
 use std::{

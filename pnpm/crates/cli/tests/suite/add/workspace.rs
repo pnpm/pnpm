@@ -1,16 +1,6 @@
 use super::{
-    Command,
-    CommandExtra,
-    CommandTempCwd,
-    DependencyGroup,
     HERMETIC_STORE_YAML,
-    Lockfile,
-    PackageManifest,
-    Pipe,
-    PkgName,
-    TempDir,
     add_in,
-    assert_eq,
     linking_settings,
     prod_spec,
     saved_spec,
@@ -22,6 +12,20 @@ use assert_cmd::{
     assert::OutputAssertExt,
     cargo::CommandCargoExt,
 };
+use command_extra::CommandExtra;
+use pipe_trait::Pipe;
+use pnpm_lockfile::{
+    Lockfile,
+    PkgName,
+};
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use pretty_assertions::assert_eq;
+use std::process::Command;
+use tempfile::TempDir;
 
 #[test]
 fn add_to_multi_pattern_workspace_root_requires_workspace_root_flag() {

@@ -8,7 +8,7 @@
 
 use super::{
     BuildGating,
-    GvsHasher,
+    graph_hash::GvsHasher,
 };
 use crate::{
     AllowBuildPolicy,

@@ -1,25 +1,5 @@
 use super::{
     CWD,
-    Colors,
-    DedupeCheckLog,
-    DependencyType,
-    ExecutionTimeLog,
-    GlobalLog,
-    HookLog,
-    LifecycleLog,
-    LifecycleMessage,
-    LifecycleStdio,
-    LogEvent,
-    LogLevel,
-    MaxLogLevel,
-    Output,
-    PnpmErrorLog,
-    PnpmLog,
-    ReporterOptions,
-    ReporterState,
-    Stage,
-    StatsLog,
-    StatsMessage,
     added_root_at,
     added_root_with_latest_at,
     deprecation,
@@ -39,6 +19,32 @@ use super::{
     summary,
     summary_at,
     update_check,
+};
+use pnpm_default_reporter::{
+    MaxLogLevel,
+    colors::Colors,
+    state::{
+        Output,
+        ReporterOptions,
+        ReporterState,
+    },
+};
+use pnpm_reporter::{
+    DedupeCheckLog,
+    DependencyType,
+    ExecutionTimeLog,
+    GlobalLog,
+    HookLog,
+    LifecycleLog,
+    LifecycleMessage,
+    LifecycleStdio,
+    LogEvent,
+    LogLevel,
+    PnpmErrorLog,
+    PnpmLog,
+    Stage,
+    StatsLog,
+    StatsMessage,
 };
 
 #[test]

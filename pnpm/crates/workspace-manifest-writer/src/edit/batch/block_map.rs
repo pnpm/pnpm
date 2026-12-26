@@ -1,8 +1,3 @@
-use std::{
-    collections::HashMap,
-    ops::Range,
-};
-
 use super::{
     flow_map::FlowMap,
     key_order::KeyOrderState,
@@ -13,20 +8,24 @@ use super::{
 };
 use crate::{
     edit::{
-        Line,
-        Mapping,
-        YAML_WHITESPACE,
-        comment_start,
         mapping::format_replaced_line,
         scanning::{
+            Line,
+            Mapping,
+            YAML_WHITESPACE,
             closes_on_line,
+            comment_start,
             inline_value_on_line,
+            strip_yaml_indent,
+            structural_colon_index,
+            structural_indent,
         },
-        strip_yaml_indent,
-        structural_colon_index,
-        structural_indent,
     },
     flow,
+};
+use std::{
+    collections::HashMap,
+    ops::Range,
 };
 
 #[derive(Clone, Copy)]

@@ -1,24 +1,32 @@
 use super::{
-    BASE64_URL_SAFE_NO_PAD,
+    Provider,
+    SessionBinding,
+    SessionUser,
+    rejected,
+};
+use base64::{
+    Engine as _,
+    engine::general_purpose::URL_SAFE_NO_PAD as BASE64_URL_SAFE_NO_PAD,
+};
+use jiff::Timestamp;
+use openidconnect::{
     ClientId,
-    CoreIdToken,
-    CoreIdTokenVerifier,
-    CoreJsonWebKeySet,
-    CoreJwsSigningAlgorithm,
     IssuerUrl,
     Nonce,
+    core::{
+        CoreIdToken,
+        CoreIdTokenVerifier,
+        CoreJsonWebKeySet,
+        CoreJwsSigningAlgorithm,
+    },
+};
+use pnpr_config::oidc::{
     OidcBinding,
     OidcProvider,
     OidcWorkload,
-    Provider,
-    Result,
-    SessionBinding,
-    SessionUser,
-    Value,
-    rejected,
 };
-use base64::Engine as _;
-use jiff::Timestamp;
+use pnpr_error::Result;
+use serde_json::Value;
 
 pub(super) fn verify_workload(
     config: &OidcProvider,

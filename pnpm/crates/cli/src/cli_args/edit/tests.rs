@@ -1,9 +1,9 @@
 use super::{
-    de_hardlink_dir,
     missing_from_lockfile,
     parse_package_path,
     verify_package_dir_holds,
 };
+use pnpm_fs::de_hardlink_dir;
 use std::fs;
 use tempfile::tempdir;
 

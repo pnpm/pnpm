@@ -30,6 +30,17 @@ pub enum ToolResolverError {
     )]
     NoMatureMatchingVersion { name: String, version: String, selector: String },
 
+    #[display(
+        "{name} {version} matches {selector} but has no publication time for minimumReleaseAge"
+    )]
+    #[diagnostic(
+        code(ERR_PNPM_MISSING_TIME),
+        help(
+            "Set minimumReleaseAgeIgnoreMissingTime to true to allow undated tool versions, or set minimumReleaseAge to 0."
+        )
+    )]
+    MissingReleaseTime { name: String, version: String, selector: String },
+
     #[display("{name} {version} has no download for required platform {target}")]
     #[diagnostic(code(ERR_PNPM_TOOL_REQUIRED_PLATFORM))]
     MissingRequiredTarget { name: String, version: String, target: String },

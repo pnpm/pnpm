@@ -6,11 +6,13 @@ use super::{
     HoistedDepGraphError,
     LockfileToDepGraphResult,
     LockfileToHoistedDepGraphOptions,
-    installability_skip,
-    lookup_package_metadata,
-    package_present_at,
-    path_relative_to_lockfile_dir,
-    resolution_changed_at,
+    presence::{
+        installability_skip,
+        lookup_package_metadata,
+        package_present_at,
+        path_relative_to_lockfile_dir,
+        resolution_changed_at,
+    },
 };
 use crate::safe_join_modules_dir::safe_join_modules_dir;
 use indexmap::IndexSet;

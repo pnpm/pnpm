@@ -1,11 +1,13 @@
 use super::{
-    ReporterOptions,
     ignored_scripts,
     render,
     state,
     state_with_options,
 };
-use pnpm_default_reporter::state::Output;
+use pnpm_default_reporter::state::{
+    Output,
+    ReporterOptions,
+};
 use pnpm_reporter::{
     ExecutionTimeLog,
     LogEvent,
@@ -206,7 +208,10 @@ fn execution_time() -> LogEvent {
     LogEvent::ExecutionTime(ExecutionTimeLog { level: LogLevel::Debug, started_at: 0, ended_at: 1 })
 }
 
-fn appended_output(reporter: &mut super::ReporterState, events: &[LogEvent]) -> String {
+fn appended_output(
+    reporter: &mut pnpm_default_reporter::state::ReporterState,
+    events: &[LogEvent],
+) -> String {
     events
         .iter()
         .filter_map(|event| match reporter.handle(event) {

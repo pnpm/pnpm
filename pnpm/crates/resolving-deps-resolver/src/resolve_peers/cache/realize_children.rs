@@ -1,23 +1,35 @@
 use super::{
-    Arc,
-    BTreeMap,
-    ChildEdge,
     DeferredChildContext,
     DeferredChildResolution,
-    DependenciesTreeNode,
     EdgeRealization,
-    HashSet,
     LazyProviders,
-    NodeId,
-    NodeOutput,
-    ParentRefs,
-    PeerWalkMode,
     PeersCacheItem,
-    SharedChain,
-    TreeChildren,
     UndoRealize,
-    Walker,
     should_retain_materialized_node,
+};
+use crate::{
+    node_id::NodeId,
+    resolve_peers::{
+        context::{
+            ParentRefs,
+            SharedChain,
+        },
+        walker::{
+            NodeOutput,
+            PeerWalkMode,
+            Walker,
+        },
+    },
+    resolved_tree::{
+        ChildEdge,
+        DependenciesTreeNode,
+        TreeChildren,
+    },
+};
+use rustc_hash::FxHashSet as HashSet;
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
 };
 
 impl Walker<'_> {
@@ -51,7 +63,9 @@ impl Walker<'_> {
         if self.traversal.snapshot_budget.poll_cancelled_amortized()
             || self.traversal.snapshot_budget.is_stopped()
         {
-            return self.peerless_output(super::DepPath::from(Arc::clone(&context.edge.pkg_id)));
+            return self.peerless_output(pnpm_deps_path::DepPath::from(Arc::clone(
+                &context.edge.pkg_id,
+            )));
         }
         match self.deferred_child_resolution(context.walk.parent_refs, &context.edge.pkg_id) {
             DeferredChildResolution::Pure(dep_path) => {
@@ -97,7 +111,7 @@ impl Walker<'_> {
         output
     }
 
-    fn discard_unretained_node(&mut self, node_id: &NodeId) {
+    pub(in super::super) fn discard_unretained_node(&mut self, node_id: &NodeId) {
         self.tree.dependencies_tree.remove(node_id);
         self.caches.parent_pkgs_of_node.remove(node_id);
         self.nodes.external_peers.remove(node_id);

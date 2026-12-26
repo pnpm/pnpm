@@ -291,8 +291,7 @@ impl ReuseSeedInputs<'_> {
     }
 }
 /// Pick the prior lockfile the resolver may reuse already-resolved
-/// subtrees from instead of re-resolving them against the registry (see
-/// `pnpm/plans/LOCKFILE_RESOLUTION_REUSE.md`).
+/// subtrees from instead of re-resolving them against the registry.
 ///
 /// A changed `catalogs` or `pnpm.overrides` block normally withholds the
 /// seed entirely. Two shapes are cheap enough to rewrite in place
@@ -316,12 +315,12 @@ pub(in super::super) async fn lockfile_reuse_seed(
 
     let lockfile =
         inputs.lockfile.wanted.filter(|lockfile| inputs.package_settings_match(lockfile))?;
-    let override_settings_match = super::super::overrides_match(
+    let override_settings_match = super::super::lockfile_build::overrides_match(
         lockfile.overrides.as_ref(),
         inputs.lockfile.resolved_overrides,
     );
 
-    let rewrite_manifest_hook = super::super::compose_manifest_hooks(
+    let rewrite_manifest_hook = super::super::lockfile_build::compose_manifest_hooks(
         inputs.hooks.manifest_hook.clone(),
         inputs.hooks.overrides_hook.clone(),
     );

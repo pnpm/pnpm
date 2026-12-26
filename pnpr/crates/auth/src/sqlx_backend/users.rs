@@ -1,21 +1,25 @@
 use super::{
-    AccountCredential,
-    AccountStatus,
+    super::{
+        AccountCredential,
+        AccountStatus,
+        DEFAULT_BCRYPT_COST,
+        PasswordChange,
+        UpsertOutcome,
+        UserCreation,
+        UserRemoval,
+        dummy_verify,
+        htpasswd::hash_bcrypt,
+        with_auth_timeout,
+    },
     AuthSqlBackend,
-    DEFAULT_BCRYPT_COST,
     InsertUser,
-    MaxUsers,
-    PasswordChange,
+    SqlAuth,
+};
+use crate::validation::validate_username;
+use pnpr_config::MaxUsers;
+use pnpr_error::{
     RegistryError,
     Result,
-    SqlAuth,
-    UpsertOutcome,
-    UserCreation,
-    UserRemoval,
-    dummy_verify,
-    hash_bcrypt,
-    validate_username,
-    with_auth_timeout,
 };
 use std::collections::HashMap;
 

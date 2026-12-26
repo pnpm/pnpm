@@ -1,26 +1,34 @@
 use super::{
-    super::output_globs::strip_cur_dir_prefixes,
-    FileIterator,
+    super::{
+        super::paths::{
+            check_ancestors,
+            check_input_directories,
+            validate_relative_path,
+        },
+        OutputGlobs,
+        TaskCache,
+        output_globs::strip_cur_dir_prefixes,
+    },
     HashedFile,
-    IntoDiagnostic,
-    OutputGlobs,
-    Path,
-    PathBuf,
-    Program,
-    TaskCache,
-    check_ancestors,
-    check_input_directories,
-    io,
     is_excluded_input,
     output_residue,
-    validate_relative_path,
 };
-use std::path::Component;
+use miette::IntoDiagnostic;
+use std::{
+    io,
+    path::{
+        Component,
+        Path,
+        PathBuf,
+    },
+};
 use wax::{
     Glob,
+    Program,
     walk::{
         Entry,
         EntryResidue,
+        FileIterator,
         GlobEntry,
         WalkError,
     },

@@ -166,7 +166,7 @@ fn insert_patch_rules(
 }
 
 fn is_unused_policy(value: &Value) -> bool {
-    matches!(value.as_str(), Some("error" | "warn" | "ignore"))
+    matches!(value.as_str(), Some("error" | "warn" | "ignore" | "prune"))
 }
 
 fn is_optional_unused_policy(value: &Value) -> bool {

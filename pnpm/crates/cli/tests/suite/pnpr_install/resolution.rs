@@ -1,15 +1,6 @@
 use super::{
-    AddMockedRegistry,
-    CONFLICTED_DEPENDENCY,
-    CommandExtra,
-    CommandTempCwd,
     IS_POSITIVE_PATCH,
-    Path,
-    assert_merged_conflicted_lockfile,
     configure_pnpr_auth,
-    fs,
-    get_all_files,
-    is_symlink_or_junction,
     pnpm_at,
     pnpr_done_frame,
     point_npmrc_registry_at,
@@ -17,9 +8,28 @@ use super::{
     start_pnpr,
     start_pnpr_for,
     workspace_importer_version,
+};
+use crate::_utils::{
+    CONFLICTED_DEPENDENCY,
+    assert_merged_conflicted_lockfile,
     write_conflicted_lockfile_fixture,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::{
+    bin::{
+        AddMockedRegistry,
+        CommandTempCwd,
+    },
+    fs::{
+        get_all_files,
+        is_symlink_or_junction,
+    },
+};
+use std::{
+    fs,
+    path::Path,
+};
 
 #[test]
 fn install_via_pnpr_links_node_modules() {

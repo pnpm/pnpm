@@ -18,9 +18,7 @@ use crate::{
     AuditLevel,
     CatalogMode,
     ColorMode,
-    HoistingLimits,
     InitType,
-    LinkWorkspacePackages,
     LogLevel,
     NodeLinkerSetting,
     NodePackageMapMode,
@@ -31,7 +29,6 @@ use crate::{
     ResolutionMode,
     RuntimeOnFail,
     SaveWorkspaceProtocol,
-    StoreIndexFormat,
     TrustPolicy,
     VerifyDepsBeforeRun,
     VirtualStoreType,
@@ -47,6 +44,7 @@ use parse::{
     parse_json_or_string,
     parse_tri_array,
 };
+use pnpm_store_dir::StoreIndexFormat;
 use std::collections::BTreeMap;
 use string_reader::{
     StringReader,

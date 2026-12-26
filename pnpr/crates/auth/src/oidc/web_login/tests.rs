@@ -1,5 +1,5 @@
 use super::{
-    OidcState,
+    super::OidcState,
     USER_CODE_ALPHABET,
     WEB_LOGIN_TTL,
     WebLoginPoll,

@@ -1,23 +1,24 @@
+use super::{
+    UpdateWorkspaceManifestError,
+    edit,
+    has_control_char,
+    model::Manifest,
+    read_manifest_at,
+    render,
+    routing::{
+        ManifestTarget,
+        read_owning_manifest,
+    },
+    unsupported_inline_key,
+    write_or_remove_manifest,
+    write_or_remove_manifest_with,
+};
 use pnpm_config::{
     AllowBuild,
     PackagePermissions,
     SkillsPermission,
 };
-
-use super::{
-    Manifest,
-    ManifestTarget,
-    Path,
-    UpdateWorkspaceManifestError,
-    edit,
-    has_control_char,
-    read_manifest_at,
-    read_owning_manifest,
-    render,
-    unsupported_inline_key,
-    write_or_remove_manifest,
-    write_or_remove_manifest_with,
-};
+use std::path::Path;
 
 /// The value of one `permissions` entry: the capability the decision is
 /// about is the variant, so no caller can pair a `skills` decision with a

@@ -55,6 +55,18 @@ impl SettingSlot {
     }
 }
 
+impl Include {
+    /// Whether this source may define `slot`.
+    pub(super) fn permits(&self, slot: &SettingSlot) -> bool {
+        match &self.delegation {
+            Delegation::Unrestricted => true,
+            Delegation::Listed(listed) => listed
+                .iter()
+                .any(|listed| listed.covers(slot)),
+        }
+    }
+}
+
 impl fmt::Display for SettingSlot {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

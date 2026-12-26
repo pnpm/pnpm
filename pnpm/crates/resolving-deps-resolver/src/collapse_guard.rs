@@ -1,14 +1,13 @@
 //! What stops a variant from collapsing into a larger one.
 
+use crate::{
+    dedupe_injected_deps::DirectByImporter,
+    dependencies_graph::DependenciesGraph,
+};
 use pnpm_deps_path::DepPath;
 use rustc_hash::{
     FxHashMap as HashMap,
     FxHashSet as HashSet,
-};
-
-use crate::{
-    dedupe_injected_deps::DirectByImporter,
-    dependencies_graph::DependenciesGraph,
 };
 
 /// `depPath → names` of the optional peers that variant leaves unbound

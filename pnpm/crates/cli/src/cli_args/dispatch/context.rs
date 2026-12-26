@@ -1,6 +1,8 @@
 use super::{
-    CliArgs,
-    Invocation,
+    super::{
+        cli_command::CliArgs,
+        pre_command::Invocation,
+    },
     configuration::{
         RunAnchors,
         RunSetup,
@@ -9,12 +11,12 @@ use super::{
     seed_config,
 };
 use crate::{
-    State,
     cli_args::{
         reporter::ReporterFlags,
         script_override::TypedCommandLine,
     },
     config_overrides::ConfigOverrides,
+    state::State,
 };
 use miette::Context;
 use pnpm_config::{
@@ -175,7 +177,7 @@ impl<'a> From<&'a crate::cli_args::cli_command::CliWorkspaceArgs> for WorkspaceI
 
 pub(super) fn take_preloaded_config(
     preloaded_config: &Mutex<Option<Result<Config, ConfigLoadFailure>>>,
-    target: &super::ConfigTarget<'_>,
+    target: &super::configuration::ConfigTarget<'_>,
     local_dir: &Path,
 ) -> Option<Result<Config, ConfigLoadFailure>> {
     (!target.is_global

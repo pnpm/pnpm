@@ -1,4 +1,4 @@
-use crate::SmartDefault;
+use smart_default::SmartDefault;
 
 /// Machine-local macOS Time Machine policy. Both directories remain eligible
 /// for backup unless the user opts out in the global pnpm configuration or

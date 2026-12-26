@@ -1,3 +1,7 @@
+use crate::{
+    LoadWorkspaceYamlError,
+    SettingsRead,
+};
 use std::{
     ffi::OsString,
     fmt::Write as _,
@@ -14,8 +18,6 @@ use std::{
 };
 
 use pnpm_store_dir::StoreDir;
-use pnpm_testing_utils::env_guard::EnvGuard;
-use pretty_assertions::assert_eq;
 use tempfile::tempdir;
 use tracing::Level;
 use tracing_subscriber::{
@@ -31,20 +33,6 @@ use super::{
     GetHomeDir,
     Host,
     LinkProbe,
-    LoadWorkspaceYamlError,
-    NodeLinker,
-    NodePackageMapMode,
-    NodePackageMapType,
-    PackageImportMethod,
-    TrustPolicy,
-};
-use crate::{
-    SettingsRead,
-    defaults::{
-        GLOBAL_LAYOUT_VERSION,
-        default_state_dir,
-        default_store_dir,
-    },
 };
 
 /// Capture all tracing WARN messages emitted during a closure, each followed

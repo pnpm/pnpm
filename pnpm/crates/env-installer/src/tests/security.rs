@@ -1,27 +1,33 @@
 use super::{
-    Arc,
-    BTreeMap,
-    ConfigDepError,
-    EnvLockfile,
-    PackageKey,
-    SilentReporter,
-    SnapshotDepRef,
-    TempDir,
     build_resolver,
     clean_spec,
     contains_entry_named,
     harness,
-    install_config_deps,
     options,
+};
+use crate::{
+    ConfigDepError,
+    install_config_deps,
     resolve_and_install_config_deps,
 };
-use pnpm_lockfile::LockfileResolution;
+use pnpm_lockfile::{
+    EnvLockfile,
+    LockfileResolution,
+    PackageKey,
+    SnapshotDepRef,
+};
+use pnpm_reporter::SilentReporter;
 use pnpm_resolving_resolver_base::{
     ResolutionVerification,
     ResolutionVerifier,
     VerifyCtx,
     VerifyFuture,
 };
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
+};
+use tempfile::TempDir;
 
 /// Rejects every entry, so a passing install proves the registry was not consulted.
 struct RejectingVerifier {

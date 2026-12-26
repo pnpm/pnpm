@@ -2,11 +2,6 @@ use super::{
     AppState,
     AuthedCaller,
     CanonicalPackageName,
-    Deserialize,
-    Ecosystem,
-    Path,
-    Response,
-    State,
     TargetRegistry,
     resolve_write_target,
 };
@@ -16,9 +11,18 @@ use crate::server::package_mutation::maintainers::{
 };
 use axum::{
     Json,
-    response::IntoResponse,
+    extract::{
+        Path,
+        State,
+    },
+    response::{
+        IntoResponse,
+        Response,
+    },
 };
 use pnpr_policy::Identity;
+use pnpr_registry::Ecosystem;
+use serde::Deserialize;
 
 #[derive(Deserialize)]
 pub(super) struct Owner {

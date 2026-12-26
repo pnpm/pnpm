@@ -4,14 +4,16 @@
 use super::{
     LOG_NAMESPACE,
     LogId,
-    Storage,
     StoredCheckpoint,
     checkpoint::{
         tree_head_of,
         verify_stored_checkpoint,
     },
 };
-use crate::DocumentWrite;
+use crate::{
+    DocumentWrite,
+    Storage,
+};
 use pnpm_transparency_log::NoteSigner;
 use pnpr_error::{
     RegistryError,

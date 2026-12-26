@@ -77,6 +77,7 @@ crates = [
   "pnpm-deps-path",
   "pnpm-exportable-manifest",
   "pnpm-fs-packlist",
+  "pnpm-hosted-git",
   "pnpm-local-spec",
   "pnpm-lockfile",
   "pnpm-modules-yaml",
@@ -235,6 +236,7 @@ crates = [
   "pnpm-config",
   "pnpm-config-dir",
   "pnpm-crypto-hash",
+  "pnpm-crypto-shasums-file",
   "pnpm-deps-path",
   "pnpm-diagnostics",
   "pnpm-env-replace",
@@ -242,6 +244,7 @@ crates = [
   "pnpm-ffi-mimalloc",
   "pnpm-ffi-process",
   "pnpm-fs",
+  "pnpm-github-releases",
   "pnpm-lockfile",
   "pnpm-lockfile-verification",
   "pnpm-network",
@@ -317,7 +320,7 @@ pnpm-auth-commands = 8
 pnpm-catalogs-config = 2
 pnpm-catalogs-protocol-parser = 1
 pnpm-catalogs-resolver = 3
-pnpm-cli = 89
+pnpm-cli = 92
 pnpm-cmd-shim = 4
 pnpm-crate-tool = 3
 pnpm-config = 20
@@ -326,7 +329,7 @@ pnpm-crate-layers = 1
 pnpm-crypto-shasums-file = 4
 pnpm-default-reporter = 7
 pnpm-deps-inspection = 11
-pnpm-deps-inspection-peers = 9
+pnpm-deps-inspection-peers = 10
 pnpm-deps-path = 3
 pnpm-deps-restorer = 40
 pnpm-detect-libc = 1
@@ -340,8 +343,9 @@ pnpm-engine-size-probe = 7
 pnpm-env-installer = 17
 pnpm-env-replace = 1
 pnpm-executor = 9
-pnpm-exportable-manifest = 6
+pnpm-exportable-manifest = 7
 pnpm-ffi-fs = 1
+pnpm-ffi-mimalloc = 1
 pnpm-ffi-webcontainer = 1
 pnpm-fs = 7
 pnpm-fs-packlist = 3
@@ -389,7 +393,7 @@ pnpm-release-record = 2
 pnpm-reporter = 1
 pnpm-resolving-default-resolver = 14
 pnpm-resolving-deps-resolver = 22
-pnpm-resolving-git-resolver = 10
+pnpm-resolving-git-resolver = 11
 pnpm-resolving-jsr-specifier-parser = 1
 pnpm-resolving-local-resolver = 7
 pnpm-resolving-npm-resolver = 17
@@ -409,14 +413,14 @@ pnpm-versioning = 5
 pnpm-wasm-host = 1
 pnpm-which = 1
 pnpm-workspace = 6
-pnpm-workspace-manifest-writer = 9
+pnpm-workspace-manifest-writer = 10
 pnpm-workspace-projects-filter = 7
 pnpm-workspace-projects-graph = 7
 pnpm-workspace-range-resolver = 1
 pnpm-workspace-spec = 1
 pnpm-workspace-state = 2
 pnpm-workspace-task-scheduler = 3
-pnpr = 43
+pnpr = 45
 pnpr-auth = 6
 pnpr-cargo = 2
 pnpr-config = 10
@@ -446,7 +450,7 @@ pnpm-auth-commands = 4
 pnpm-catalogs-config = 2
 pnpm-catalogs-resolver = 1
 pnpm-cmd-shim = 1
-pnpm-config = 8
+pnpm-config = 10
 pnpm-config-parse-overrides = 1
 pnpm-crypto-shasums-file = 2
 pnpm-default-reporter = 2
@@ -475,10 +479,10 @@ pnpm-lockfile-verification = 3
 pnpm-network = 1
 pnpm-network-web-auth = 2
 pnpm-network-web-auth-testing = 1
-pnpm-pack = 6
+pnpm-pack = 9
 pnpm-package-extensions = 1
 pnpm-package-is-installable = 1
-pnpm-package-manager = 31
+pnpm-package-manager = 32
 pnpm-package-manifest = 1
 pnpm-patching = 2
 pnpm-pnpr-client = 7
@@ -505,9 +509,10 @@ pnpm-workspace = 2
 pnpm-workspace-manifest-writer = 4
 pnpm-workspace-projects-filter = 2
 pnpm-workspace-projects-graph = 1
+pnpm-workspace-task-scheduler = 1
 pnpr = 1
 pnpr-auth = 2
-pnpr-config = 4
+pnpr-config = 5
 pnpr-fixtures = 3
 pnpr-libsql = 2
 pnpr-osv = 2

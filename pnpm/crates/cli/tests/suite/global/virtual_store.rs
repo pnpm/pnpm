@@ -2,17 +2,21 @@
 //! `<storeDir>/links` unless `virtualStoreType` says otherwise.
 
 use super::{
-    CommandExtra,
-    CommandTempCwd,
-    Path,
-    PathBuf,
     append_global_config,
-    fs,
     global_command,
     prepare_global_home,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
 use pnpm_store_dir::STORE_VERSION;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use std::{
+    fs,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 const PARENT: &str = "@pnpm.e2e/parent-of-pkg-with-1-dep";
 const PKG: &str = "@pnpm.e2e/pkg-with-1-dep";

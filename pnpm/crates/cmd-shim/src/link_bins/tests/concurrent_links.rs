@@ -1,15 +1,19 @@
-use super::{
-    super::executable::symlink_tolerating_concurrent_writers,
-    Path,
-    create_dir_all,
-    tempdir,
-    write_file,
-};
+use super::super::executable::symlink_tolerating_concurrent_writers;
 use std::{
+    fs::{
+        create_dir_all,
+        write as write_file,
+    },
     os::unix::fs::symlink,
-    path::PathBuf,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
-use tempfile::TempDir;
+use tempfile::{
+    TempDir,
+    tempdir,
+};
 
 fn create_concurrent_link_fixture() -> (TempDir, PathBuf, PathBuf) {
     let tmp = tempdir().unwrap();

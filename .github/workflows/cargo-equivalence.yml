@@ -91,7 +91,7 @@ jobs:
           unset XDG_DATA_HOME
           just install
 
-      - name: Compare pnpm-fs-packlist against npm-packlist, @pnpm/fs.packlist, and npm pack --dry-run --json
+      - name: Compare pnpm-fs-packlist against npm-packlist and npm pack --dry-run --json
         shell: bash
         run: |
           unset PNPM_HOME

@@ -1,4 +1,5 @@
-use super::{
+use super::write_file;
+use crate::{
     Config,
     EnvVar,
     EnvVarOs,
@@ -6,16 +7,19 @@ use super::{
     GetHomeDir,
     LinkProbe,
     LoadWorkspaceYamlError,
-    OsString,
-    Path,
-    PathBuf,
-    StoreDir,
-    assert_eq,
-    io,
-    tempdir,
-    write_file,
+    SettingsRead,
 };
-use crate::SettingsRead;
+use pnpm_store_dir::StoreDir;
+use pretty_assertions::assert_eq;
+use std::{
+    ffi::OsString,
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
+use tempfile::tempdir;
 
 fake_env!();
 

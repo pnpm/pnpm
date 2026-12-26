@@ -1,11 +1,5 @@
 use super::{
-    AuthHeaders,
-    Integrity,
-    SilentReporter,
-    StoreDir,
-    TarballError,
-    ThrottledClient,
-    assert_eq,
+    super::error::TarballError,
     checkable,
     fast_retry_opts,
     fetch_and_extract_with_retry,
@@ -15,6 +9,14 @@ use super::{
     tempdir_with_leaked_path,
 };
 use crate::ArchiveLimit;
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use pnpm_reporter::SilentReporter;
+use pnpm_store_dir::StoreDir;
+use pretty_assertions::assert_eq;
+use ssri::Integrity;
 use std::io::{
     Read,
     Write,

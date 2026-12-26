@@ -1,38 +1,53 @@
 use super::{
-    CliArgs,
-    CliCommand,
-    Config,
-    Context,
-    DefaultReporterSetup,
-    Host,
-    IntoDiagnostic,
-    Path,
-    PathBuf,
-    ReporterType,
-    SummaryScope,
-    configure_default_reporter,
-    configure_max_log_level,
-    default_pnpm_home_dir,
+    super::{
+        cli_command::{
+            CliArgs,
+            CliCommand,
+        },
+        config_warnings::warn_shared_workspace_lockfile_outside_workspace,
+        install::resolve_bool_override,
+        reporter::{
+            DefaultReporterSetup,
+            ReporterType,
+            configure_default_reporter,
+            configure_max_log_level,
+        },
+    },
     dependency_filters::{
         SelectorBase,
         filter_prod_project_parts,
         filter_project_parts,
     },
-    now_millis,
-    prepare_config,
+    routing::now_millis,
     seed_config,
-    warn_shared_workspace_lockfile_outside_workspace,
 };
 use crate::{
     cli_args::{
         dependency_selector::InvalidDependencySelector,
         reporter::CliReporter,
     },
+    config_deps::prepare_config,
     config_overrides::ConfigOverrides,
 };
-use pnpm_config::CommandTarget;
+use miette::{
+    Context,
+    IntoDiagnostic,
+};
+use pnpm_config::{
+    CommandTarget,
+    Config,
+    Host,
+    default_pnpm_home_dir,
+};
+use pnpm_default_reporter::SummaryScope;
 use pnpm_hooks::PnpmfileHooks;
-use std::sync::Arc;
+use std::{
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
 
 /// The directories a run is anchored at.
 pub(super) struct RunAnchors {
@@ -363,7 +378,7 @@ fn apply_workspace_execution_config(
     if execution.bail || execution.no_bail {
         cfg.cli_settings.insert("bail".to_string());
     }
-    cfg.bail = super::resolve_bool_override(execution.bail, execution.no_bail, cfg.bail);
+    cfg.bail = resolve_bool_override(execution.bail, execution.no_bail, cfg.bail);
 }
 
 fn apply_lifecycle_output_config(
@@ -396,12 +411,11 @@ fn apply_workspace_ordering_and_selection_config(
     if workspace.ordering.sort || workspace.ordering.no_sort {
         cfg.cli_settings.insert("sort".to_string());
     }
-    cfg.sort =
-        super::resolve_bool_override(workspace.ordering.sort, workspace.ordering.no_sort, cfg.sort);
+    cfg.sort = resolve_bool_override(workspace.ordering.sort, workspace.ordering.no_sort, cfg.sort);
     if workspace.ordering.reverse || workspace.ordering.no_reverse {
         cfg.cli_settings.insert("reverse".to_string());
     }
-    cfg.reverse = super::resolve_bool_override(
+    cfg.reverse = resolve_bool_override(
         workspace.ordering.reverse,
         workspace.ordering.no_reverse,
         cfg.reverse,
@@ -416,7 +430,7 @@ fn apply_selection_settings(
     if settings.include_workspace_root || settings.no_include_workspace_root {
         cfg.cli_settings.insert("includeWorkspaceRoot".to_string());
     }
-    cfg.include_workspace_root = super::resolve_bool_override(
+    cfg.include_workspace_root = resolve_bool_override(
         settings.include_workspace_root,
         settings.no_include_workspace_root,
         cfg.include_workspace_root,
@@ -424,7 +438,7 @@ fn apply_selection_settings(
     if settings.fail_if_no_match || settings.no_fail_if_no_match {
         cfg.cli_settings.insert("failIfNoMatch".to_string());
     }
-    cfg.fail_if_no_match = super::resolve_bool_override(
+    cfg.fail_if_no_match = resolve_bool_override(
         settings.fail_if_no_match,
         settings.no_fail_if_no_match,
         cfg.fail_if_no_match,

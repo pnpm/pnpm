@@ -4,11 +4,8 @@
 //! ecosystem's publish path sees it, so no ecosystem's format gains a field,
 //! and stored in the publish's own transaction.
 
-use super::{
-    RegistryError,
-    Value,
-};
 use crate::server::AppState;
+use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_registry::Ecosystem;
 use pnpr_storage::database::{
@@ -16,6 +13,7 @@ use pnpr_storage::database::{
     VersionNote,
     validate_note,
 };
+use serde_json::Value;
 
 const NOTES: &str = "notes";
 
@@ -75,7 +73,7 @@ fn entry_version(entry: &Value, ecosystem: Ecosystem) -> Option<(String, String)
             let version = pnpr_pypi::normalize_version(&text(entry.get("version"))?).ok()?;
             Some((text(entry.get("name"))?, version))
         }
-        Ecosystem::Oci => None,
+        Ecosystem::Oci | Ecosystem::Files => None,
     }
 }
 
@@ -95,7 +93,9 @@ pub(in super::super) async fn refuse_notes_of_published_python_versions(
         .filter(|note| note.ecosystem == Ecosystem::Pypi)
     {
         let name = CanonicalPackageName::parse(&note.name, Ecosystem::Pypi)?;
-        let Some(bytes) = storage.read_hosted_document(&name).await? else { continue };
+        let Some(bytes) = storage.read_hosted_document(&name).await? else {
+            continue;
+        };
         let project = pnpr_pypi::ProjectDocument::parse(&bytes)?;
         let published = project.files
             .iter()
@@ -131,7 +131,9 @@ async fn refuse_notes_of_published_maven_versions(
         .filter(|note| note.ecosystem == Ecosystem::Maven)
     {
         let name = CanonicalPackageName::parse(&note.name, Ecosystem::Maven)?;
-        let Some(bytes) = maven_storage.read_hosted_document(&name).await? else { continue };
+        let Some(bytes) = maven_storage.read_hosted_document(&name).await? else {
+            continue;
+        };
         let doc = pnpr_maven::MavenDocument::parse(&bytes)?;
         if doc.versions.contains_key(&note.version) {
             return Err(RegistryError::AdminConflict {

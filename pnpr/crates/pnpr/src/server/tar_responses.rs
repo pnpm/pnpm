@@ -25,14 +25,19 @@ pub(super) use decode::{
 
 use super::{
     AppState,
-    CanonicalPackageName,
-    HeaderMap,
-    Response,
-    TarCopy,
-    header,
-    open_variant,
+    tar_variants::{
+        TarCopy,
+        open_variant,
+    },
 };
-use axum::body::Body;
+use axum::{
+    body::Body,
+    http::{
+        HeaderMap,
+        header,
+    },
+    response::Response,
+};
 use decode::{
     DerivedFrom,
     gunzip_body,
@@ -43,13 +48,13 @@ use negotiation::{
     preferred_coding,
 };
 use pnpm_checkable_integrity::OwnedCheckableIntegrity;
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::{
     Storage,
     streaming,
 };
 use ssri::Integrity;
 use verify::{
-    CheckedReader,
     StaleTgz,
     verified_body,
 };
@@ -108,7 +113,7 @@ pub(super) async fn tar_response(
                 if let Some((file, len)) = open_variant(storage, name, key).await {
                     return encoded_response(tgz, streaming::stream_file(file), Some(len), "zstd");
                 }
-                copy = TarCopy::start(&state.inner.proxy.tar_variants, storage, name, key).await;
+                copy = TarCopy::start(&state.inner.proxy.tar.variants, storage, name, key).await;
             }
             decoded_response(state, tgz, source, copy)
         }
@@ -137,7 +142,7 @@ pub(super) fn stored_tar_response(
         TarCoding::Gzip | TarCoding::Identity => {
             let (mut parts, body) = stored.into_parts();
             describe_tar_headers(&mut parts.headers);
-            let decodes = std::sync::Arc::clone(&state.inner.proxy.tar_decodes);
+            let decodes = std::sync::Arc::clone(&state.inner.proxy.tar.decodes);
             Response::from_parts(parts, unzstd_body(body, decodes))
         }
     }
@@ -217,7 +222,7 @@ fn decoded_response(
         stale: source.stale(storage.clone()),
     };
     let runtime = tokio::runtime::Handle::current();
-    let decodes = std::sync::Arc::clone(&state.inner.proxy.tar_decodes);
+    let decodes = std::sync::Arc::clone(&state.inner.proxy.tar.decodes);
     let body = gunzip_body(body, derived, decodes, move |tar_integrity, inspection| {
         let (Some(key), Some(name)) = (tgz_integrity, name) else { return };
         runtime.spawn(async move {

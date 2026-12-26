@@ -35,13 +35,8 @@ use serde_json::Value;
 use std::{
     collections::{
         BTreeMap,
-        HashMap,
-        HashSet,
-        VecDeque,
         btree_map::Entry,
     },
-    ffi::OsStr,
-    fs,
     path::{
         Component,
         Path,
@@ -201,7 +196,7 @@ fn collect_own_files(
     options: PackageRules<'_>,
     extra_symlink_roots: &[PathBuf],
 ) -> Result<SelectedPackageFiles, PacklistError> {
-    let canonical_pkg_dir = fs::canonicalize(pkg_dir).ok();
+    let canonical_pkg_dir = std::fs::canonicalize(pkg_dir).ok();
     let roots = pnpm_fs::CanonicalTargetRoots {
         primary: canonical_pkg_dir.as_deref(),
         extra: extra_symlink_roots,

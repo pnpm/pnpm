@@ -2,10 +2,6 @@ pub use setting::deserialize_permissions;
 
 use super::{
     AllowBuild,
-    Config,
-    Deserialize,
-    HashMap,
-    IndexMap,
     NAMED_UNRECOGNIZED_SETTINGS,
     SkillsPermission,
     UnrecognizedSettings,
@@ -13,6 +9,10 @@ use super::{
     decided_allow_builds,
     overlay_some,
 };
+use crate::Config;
+use indexmap::IndexMap;
+use serde::Deserialize;
+use std::collections::HashMap;
 
 /// A capability a [`PackagePermissions`] entry decides.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -88,6 +88,18 @@ where
 }
 
 impl Config {
+    /// Whether the resolving commands prune the `permissions` and
+    /// `allowBuilds` entries the freshly written lockfile proves unused.
+    /// The `permissions.unused: prune` policy.
+    #[must_use]
+    pub fn prunes_unused_permissions(&self) -> bool {
+        match self.unused_permissions_policy {
+            pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune => true,
+            pnpm_workspace::map_settings::UnusedPermissionsPolicy::Warn
+            | pnpm_workspace::map_settings::UnusedPermissionsPolicy::Ignore => false,
+        }
+    }
+
     /// Turn agent skills off, for an install into a directory no project
     /// agent reads, such as a global package group, the dlx cache, or a
     /// deploy target.
@@ -144,29 +156,44 @@ impl WorkspaceSettings {
             })
     }
 
-    /// Drop a non-empty `skills.dirs` from a project's settings, keeping the
-    /// empty list that turns agent skills off. Which agents run is a fact
-    /// about the machine, so only the global `config.yaml`, the environment,
-    /// and the command line name the directories. Returns whether a list was
-    /// dropped.
-    pub(crate) fn drop_skills_dirs_list(&mut self) -> bool {
-        let Some(skills) = self.skills.as_mut() else { return false };
-        let has_list = skills.dirs
-            .as_ref()
-            .is_some_and(|dirs| !dirs.is_empty());
-        if has_list {
-            skills.dirs = None;
-            // An empty section left behind would still count as a setting
-            // the project made.
-            if *skills == SkillsSettings::default() {
-                self.skills = None;
-            }
-        }
-        has_list
-    }
-
     /// Apply `allowBuilds`, `permissions` and `skills` onto `config`.
     pub(super) fn apply_permissions(&mut self, config: &mut Config) {
+        self.warn_about_allow_builds();
+        if let Some(allow_builds) = self.allow_builds.take() {
+            config.allow_builds = decided_allow_builds(allow_builds);
+            // The layer's `allowBuilds` replaces the map wholesale, so a
+            // previous layer's `permissions` decisions go with it.
+            config.allow_builds_from_permissions = HashMap::new();
+        }
+        if let Some(setting) = self.permissions.take() {
+            // A layer with `permissions` and no `unused` resets the policy
+            // to `warn`, as the boolean form did.
+            config.unused_permissions_policy = setting
+                .section()
+                .and_then(|section| section.unused)
+                .unwrap_or_default();
+            let permissions = setting.into_rules();
+            let build_decisions = decided_permissions(&permissions, |entry| {
+                entry.build.as_ref().and_then(AllowBuild::decided)
+            });
+            config.allow_builds.extend(
+                build_decisions
+                    .iter()
+                    .map(|(pkg, allowed)| (pkg.clone(), *allowed)),
+            );
+            config.allow_builds_from_permissions.extend(build_decisions);
+            config.allow_skills =
+                decided_permissions(&permissions, |entry| entry.skills.clone());
+        }
+        if let Some(skills) = self.skills.take() {
+            overlay_some(&mut config.skills_dirs, skills.dirs);
+            overlay_some(&mut config.skills_gitignore, skills.gitignore);
+        }
+    }
+
+    /// Warn that `allowBuilds` is deprecated, and about the entries that
+    /// `permissions` overrides.
+    fn warn_about_allow_builds(&self) {
         if self.allow_builds
             .as_ref()
             .is_some_and(|entries| {
@@ -188,23 +215,6 @@ impl WorkspaceSettings {
                 target: "pnpm::config",
                 r#"These packages are listed in both "allowBuilds" and "permissions": {duplicated}. Their "allowBuilds" entries are ignored in favor of "permissions"."#,
             );
-        }
-        if let Some(allow_builds) = self.allow_builds.take() {
-            config.allow_builds = decided_allow_builds(allow_builds);
-        }
-        if let Some(setting) = self.permissions.take() {
-            config.warn_unused_permissions = setting.section().and_then(|section| section.unused)
-                != Some(pnpm_workspace::map_settings::WarningPolicy::Ignore);
-            let permissions = setting.into_rules();
-            config.allow_builds.extend(decided_permissions(&permissions, |entry| {
-                entry.build.as_ref().and_then(AllowBuild::decided)
-            }));
-            config.allow_skills =
-                decided_permissions(&permissions, |entry| entry.skills.clone());
-        }
-        if let Some(skills) = self.skills.take() {
-            overlay_some(&mut config.skills_dirs, skills.dirs);
-            overlay_some(&mut config.skills_gitignore, skills.gitignore);
         }
     }
 

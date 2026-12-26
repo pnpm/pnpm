@@ -1,21 +1,20 @@
 use super::{
     BuildPhaseInputs,
-    Config,
-    HashMap,
-    PackageKey,
-    SkippedSnapshots,
     auto_installed_peer_bin_locations,
     resolve_snapshot_patches,
     run_build_phase,
 };
 use crate::{
     AllowBuildPolicy,
+    SkippedSnapshots,
     VirtualStoreLayout,
 };
 use pnpm_cmd_shim::LinkBinsOptions;
+use pnpm_config::Config;
 use pnpm_lockfile::{
     GitResolution,
     LockfileResolution,
+    PackageKey,
     PackageMetadata,
     ProjectSnapshot,
     SnapshotEntry,
@@ -28,7 +27,10 @@ use pnpm_patching::{
 };
 use pnpm_reporter::SilentReporter;
 use pnpm_store_dir::StoreIndexWriter;
-use std::sync::atomic::AtomicU8;
+use std::{
+    collections::HashMap,
+    sync::atomic::AtomicU8,
+};
 use tempfile::tempdir;
 
 #[tokio::test]
@@ -88,7 +90,7 @@ async fn build_generated_peer_bin_is_considered_without_lockfile_has_bin() {
             importers: &HashMap::new(),
             dependency_groups: &[DependencyGroup::Prod],
             materialized_snapshots: &[],
-            build_scope: None,
+            build_scope: crate::BuildScope::default(),
         },
         policy: crate::BuildPhasePolicy {
             config,
@@ -165,7 +167,7 @@ async fn directory_peer_bin_is_considered_without_lockfile_has_bin() {
             importers: &HashMap::new(),
             dependency_groups: &[DependencyGroup::Prod],
             materialized_snapshots: &[],
-            build_scope: None,
+            build_scope: crate::BuildScope::default(),
         },
         policy: crate::BuildPhasePolicy {
             config,
@@ -279,7 +281,7 @@ async fn ignored_scripts_fast_path_defers_only_materialized_snapshots() {
             importers: &importers,
             dependency_groups: &dependency_groups,
             materialized_snapshots: &materialized_snapshots,
-            build_scope: None,
+            build_scope: crate::BuildScope::default(),
         },
         policy: crate::BuildPhasePolicy {
             config,

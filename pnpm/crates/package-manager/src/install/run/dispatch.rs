@@ -1,28 +1,21 @@
 use super::{
     super::{
-        ContextLog,
         FreshnessCheckError,
         FreshnessScope,
         InstallError,
         InstallRunOptions,
-        Lockfile,
-        LogEvent,
-        LogLevel,
-        PackageManifest,
-        PrepareModulesStateInputs,
-        PrepareRunMode,
-        PreparedModulesState,
-        Reporter,
-        Stage,
-        StageLog,
-        SummaryLog,
-        check_lockfile_freshness,
+        errors::map_frozen_lockfile_error,
         lockfile_freshness::{
             LockfileFreshnessInputs,
             check_importer_manifests_exist,
+            check_lockfile_freshness,
         },
-        map_frozen_lockfile_error,
         prepare_modules_state,
+        prepare_modules_state::{
+            PrepareModulesStateInputs,
+            PrepareRunMode,
+            PreparedModulesState,
+        },
         verify_lockfile_eagerly,
     },
     manifests::{
@@ -30,14 +23,25 @@ use super::{
         run_root_hooks,
     },
     reject_frozen_with_update_checksums,
-    run_pre_uninstall_hooks,
     settled::{
         Settled,
         SettledProjects,
     },
+    uninstall_hooks::run_pre_uninstall_hooks,
     up_to_date_scripts::finish_prepared,
 };
 use pnpm_config::Config;
+use pnpm_lockfile::Lockfile;
+use pnpm_package_manifest::PackageManifest;
+use pnpm_reporter::{
+    ContextLog,
+    LogEvent,
+    LogLevel,
+    Reporter,
+    Stage,
+    StageLog,
+    SummaryLog,
+};
 
 /// Which path the install takes, and the modules state it starts from.
 pub(super) struct Dispatched<'install> {
@@ -132,7 +136,7 @@ impl Decided {
 }
 pub(super) async fn finish_dispatched_lockfile<Reporter: self::Reporter + 'static>(
     settled: Settled<'_, '_>,
-    lockfile_verification_override: Option<super::super::LockfileVerificationOverride<'_>>,
+    lockfile_verification_override: Option<crate::LockfileVerificationOverride<'_>>,
 ) -> Result<(), InstallError> {
     let Settled {
         install,
@@ -169,7 +173,7 @@ pub(super) async fn finish_dispatched_lockfile<Reporter: self::Reporter + 'stati
 async fn verify_dispatched_lockfile<Reporter: self::Reporter + 'static>(
     settled: Settled<'_, '_>,
     lockfile: &Lockfile,
-    lockfile_verification_override: Option<super::super::LockfileVerificationOverride<'_>>,
+    lockfile_verification_override: Option<crate::LockfileVerificationOverride<'_>>,
 ) -> Result<(), InstallError> {
     if let Some(lockfile_verification_override) = lockfile_verification_override {
         return lockfile_verification_override.await.map_err(map_frozen_lockfile_error);
@@ -265,12 +269,8 @@ pub(super) fn announce_import<Reporter: self::Reporter>(
     //   `ignoreScripts`.
     // - A rebuild, which resolves and links nothing.
     // - An install that excludes `devDependencies`, such as `--prod`.
-    // - `ignore_manifest_check`, which covers `pacquet fetch` (pnpm's
-    //   `ignorePackageManifest`, installing from the lockfile alone)
-    //   and the TypeScript CLI delegating a frozen materialization,
-    //   which already ran the hook before handing the install over.
-    // - [`DEV_PREINSTALL_ALREADY_RAN_ENV`], the delegating CLI's
-    //   marker for the one path that carries no flag of its own.
+    // - `ignore_manifest_check`, which covers `pnpm fetch` (pnpm's
+    //   `ignorePackageManifest`, installing from the lockfile alone).
     let root_preinstall_ran = run_root_hooks::<Reporter>(&RootHooksScope {
         config: install.context.config,
         workspace_root: &workspace.dirs.workspace_root,

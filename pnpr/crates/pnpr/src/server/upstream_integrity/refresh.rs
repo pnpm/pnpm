@@ -1,9 +1,9 @@
 use super::{
-    AppState,
-    CanonicalPackageName,
-    RegistryError,
-    packument_tarball_filename,
+    super::AppState,
+    candidates::packument_tarball_filename,
 };
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -40,7 +40,8 @@ pub(in crate::server) async fn refresh_cached_packument(
     bytes: Vec<u8>,
     fetch_seq: u64,
 ) -> Result<RefreshOutcome, RegistryError> {
-    let _guard = super::lock_upstream_package(state, namespace, name).await;
+    let _guard =
+        super::super::upstream_packuments::lock_upstream_package(state, namespace, name).await;
     if let Some(outcome) = check_superseded_refresh(state, namespace, name, fetch_seq).await? {
         return Ok(outcome);
     }
@@ -119,7 +120,8 @@ fn reconcile(
     name: &CanonicalPackageName,
 ) -> Result<Reconciliation, RegistryError> {
     let mut current: Value = serde_json::from_slice(&bytes)?;
-    let needs_backfill = !super::missing_integrity_tarballs(&current, name, None).is_empty();
+    let needs_backfill =
+        !super::candidates::missing_integrity_tarballs(&current, name, None).is_empty();
     let Some(previous) = previous else {
         return Ok(Reconciliation {
             packument: RefreshedPackument { bytes, needs_backfill },
@@ -136,8 +138,8 @@ fn reconcile(
         });
     };
     let ReconciledVersions { removed, changed } = reconcile_versions(&previous, &mut current, name);
-    let needs_backfill =
-        needs_backfill && !super::missing_integrity_tarballs(&current, name, None).is_empty();
+    let needs_backfill = needs_backfill
+        && !super::candidates::missing_integrity_tarballs(&current, name, None).is_empty();
     let bytes = if changed { serde_json::to_vec(&current)? } else { bytes };
     Ok(Reconciliation {
         packument: RefreshedPackument { bytes, needs_backfill },

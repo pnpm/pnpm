@@ -5,17 +5,19 @@ pub use pnpm_network::DEFAULT_MAX_TARBALL_UNPACKED_SIZE;
 pub(crate) use pnpm_relative_path::archive_entry_segments;
 
 use super::{
+    super::{
+        IgnoreEntryFilter,
+        MAX_UNTRUSTED_PREALLOC_BYTES,
+        TarballError,
+    },
     ArchiveLinks,
-    IgnoreEntryFilter,
     LinkEntries,
-    MAX_UNTRUSTED_PREALLOC_BYTES,
-    Read,
-    TarballError,
 };
 use pnpm_relative_path::EntryPathRejection;
 use std::{
     cell::Cell,
     io,
+    io::Read,
 };
 
 /// Error attached to [`TarballError::ReadTarballEntries`] when a

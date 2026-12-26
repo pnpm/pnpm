@@ -31,10 +31,10 @@ const WORKSPACE_WIDE = [
  * Cargo attributes a file to the manifest above it, so these would otherwise
  * be attributed to no crate at all and report that nothing changed.
  */
-const ORACLE_CONSUMERS = ['pnpm-cli', 'pnpm-config', 'pnpm-fs-packlist']
+const ORACLE_CONSUMERS = ['pnpm-config', 'pnpm-fs-packlist']
 const EXTERNAL_TEST_INPUTS = [
-  { prefix: 'fixtures/gvs-link-hash-parity.json', packages: ['pnpm-deps-restorer'] },
-  { prefix: 'fixtures/pin-decision.json', packages: ['pnpm-cli', 'pnpm-config'] },
+  // pnpm-cli reads this fixture via include_str! across crate boundaries.
+  { prefix: 'pnpm/crates/config/fixtures/pin-decision.json', packages: ['pnpm-cli', 'pnpm-config'] },
   { prefix: 'pnpm/test-oracles/', packages: ORACLE_CONSUMERS },
   // The oracles' versions come from the catalog and are locked here.
   { prefix: '.config/pnpm/catalog.yaml', packages: ORACLE_CONSUMERS },
@@ -47,9 +47,11 @@ const EXTERNAL_TEST_INPUTS = [
 // either the crate's own tests alone or the whole end-to-end suite.
 const E2E_AREAS = {
   'pnpm-lockfile': ['add', 'ci_frozen_lockfile', 'current_lockfile', 'dedupe', 'import', 'install', 'lockfile_dir', 'lockfile_format_v13', 'lockfile_only', 'lockfile_resolution_settings', 'remove', 'update'],
-  'pnpm-config': ['config_dependencies', 'config_get_set', 'config_home', 'config_includes', 'env', 'env_file', 'package_configs'],
+  'pnpm-config': ['agent_skills', 'config_dependencies', 'config_get_set', 'config_home', 'config_includes', 'env', 'env_file', 'package_configs'],
   'pnpm-fs': ['cas_linker', 'clean', 'deploy', 'global_virtual_store', 'hoisted_node_linker', 'install', 'link'],
   'pnpm-cargo-resolver': ['cargo_git_install', 'cargo_install'],
+  'pnpm-git-fetcher': ['git_hosted_install'],
+  'pnpm-resolving-git-resolver': ['git_hosted_install'],
   'pnpm-package-manager': ['dlx', 'exec', 'install', 'run'],
   'pnpr-storage': ['add_jsr', 'audit', 'deprecate', 'dist_tag', 'pnpr_install', 'publish'],
 }

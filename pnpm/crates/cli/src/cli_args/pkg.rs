@@ -24,13 +24,12 @@ use pnpm_config::{
     Config,
     property_path,
     property_path::{
-        Segment,
         get_object_value_by_property_path,
         parse_property_path,
     },
 };
+use pnpm_exportable_manifest::normalize_repository;
 use pnpm_package_manifest::RawPackageManifest;
-use pnpm_resolving_git_resolver::HostedGit;
 use report_keys::{
     ReportIdentity,
     report_keys,
@@ -38,7 +37,6 @@ use report_keys::{
 use serde_json::{
     Map,
     Value,
-    json,
 };
 use std::path::Path;
 
@@ -373,25 +371,6 @@ fn fix_manifest(value: &mut Value) {
     normalize_repository(obj);
 }
 
-/// Rewrite `repository` the way the `fixRepositoryField` step of
-/// `npm pkg fix` does: a non-empty string becomes a `{ "type": "git", "url" }`
-/// object, and a `url` on a recognised git host becomes
-/// [`HostedGit::normalized_repository_url`].
-fn normalize_repository(obj: &mut Map<String, Value>) {
-    let Some(repository) = obj.get_mut("repository") else { return };
-    if let Value::String(url) = repository
-        && !url.is_empty()
-    {
-        *repository = json!({ "type": "git", "url": std::mem::take(url) });
-    }
-    let Some(Value::String(url)) = repository.get_mut("url") else { return };
-    if let Some(normalized) =
-        HostedGit::from_url(url).and_then(|hosted| hosted.normalized_repository_url())
-    {
-        *url = normalized;
-    }
-}
-
 /// Drop a manifest field whose value is not of a shape pnpm can read.
 fn remove_ill_typed_field(
     obj: &mut Map<String, Value>,
@@ -402,7 +381,7 @@ fn remove_ill_typed_field(
         .get(field)
         .is_some_and(|value| !well_typed(value))
     {
-        obj.remove(field);
+        obj.shift_remove(field);
     }
 }
 

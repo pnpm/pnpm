@@ -1,9 +1,14 @@
 use super::{
+    INSTALL_LOCK_NAMESPACE,
+    acquire_install_lock,
     filter_selector_args,
     install_config_args,
 };
 use pnpm_config::Config;
-use std::path::PathBuf;
+use std::{
+    fs,
+    path::PathBuf,
+};
 
 fn selectors(selectors: &[&str]) -> Vec<String> {
     selectors
@@ -91,7 +96,7 @@ fn install_config_args_resolves_relative_npmrc_auth_file_against_current_dir() {
 
 #[test]
 fn the_prompt_does_not_show_a_recorded_selection() {
-    let recorded = super::GateInstall {
+    let recorded = super::install_args::GateInstall {
         args: vec!["--no-optional".to_string(), "--filter=.>$(touch pwned)".to_string()],
         repeats_recorded_selection: true,
     };
@@ -99,9 +104,25 @@ fn the_prompt_does_not_show_a_recorded_selection() {
     assert!(!described.contains("pwned"), "{described}");
     assert!(described.contains("--no-optional"), "{described}");
 
-    let own = super::GateInstall {
+    let own = super::install_args::GateInstall {
         args: vec!["--filter=app...".to_string()],
         repeats_recorded_selection: false,
     };
     assert_eq!(own.describe(), r#""pnpm install --filter=app...""#);
+}
+
+/// The process that left the directory behind may have installed the
+/// dependencies since they were checked.
+#[test]
+fn an_install_lock_recovered_from_a_failed_release_counts_as_waited_for() {
+    let root = tempfile::tempdir().unwrap();
+    let resolved = pnpm_fs::realpath_missing(root.path()).unwrap();
+    let leftover =
+        pnpm_fs::secure_user_lock_file_path(INSTALL_LOCK_NAMESPACE, &resolved, "lock").unwrap();
+    fs::create_dir_all(&leftover).unwrap();
+
+    let (lock, waited) = acquire_install_lock(root.path()).unwrap();
+
+    assert!(lock.is_some());
+    assert!(waited);
 }

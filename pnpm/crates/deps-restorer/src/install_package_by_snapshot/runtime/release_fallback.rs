@@ -2,7 +2,7 @@
 //! is unavailable.
 
 use super::{
-    InstallPackageBySnapshotError,
+    super::InstallPackageBySnapshotError,
     archive_filter_for,
     fetch_binary_resolution_to_cas,
 };

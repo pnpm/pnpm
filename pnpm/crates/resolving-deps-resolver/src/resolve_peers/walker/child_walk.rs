@@ -1,27 +1,41 @@
 use super::{
-    Arc,
-    BTreeMap,
-    ChildEdge,
-    ChildOutputs,
-    ChildParentRefs,
-    DeferredChildContext,
-    DeferredChildren,
     DepPathRecording,
-    HashMap,
-    NodeId,
     NodeOutput,
     NodeWalkContext,
-    ParentRef,
-    ParentRefs,
     PeerWalkMode,
-    PeersCacheItem,
-    ResolvedPackage,
-    SharedChain,
     SubtreePaths,
-    TreeChildren,
-    WalkResult,
     Walker,
-    insert_parent_ref,
+    walk_context::{
+        ChildOutputs,
+        ChildParentRefs,
+        DeferredChildren,
+        WalkResult,
+    },
+};
+use crate::{
+    node_id::NodeId,
+    resolve_peers::{
+        cache::{
+            DeferredChildContext,
+            PeersCacheItem,
+        },
+        context::{
+            ParentRef,
+            ParentRefs,
+            SharedChain,
+            insert_parent_ref,
+        },
+    },
+    resolved_tree::{
+        ChildEdge,
+        ResolvedPackage,
+        TreeChildren,
+    },
+};
+use rustc_hash::FxHashMap as HashMap;
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
 };
 
 impl Walker<'_> {

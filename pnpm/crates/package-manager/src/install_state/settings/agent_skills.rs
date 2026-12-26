@@ -1,8 +1,6 @@
-use super::{
-    Config,
-    SettingsComparison,
-    WorkspaceStateSettings,
-};
+use super::SettingsComparison;
+use pnpm_config::Config;
+use pnpm_workspace_state::WorkspaceStateSettings;
 
 /// The agent skills settings, recorded only when set. pnpm v11 has no such
 /// settings.
@@ -27,8 +25,10 @@ pub(super) fn agent_skills_settings(config: &Config) -> WorkspaceStateSettings {
 impl SettingsComparison<'_> {
     pub(super) fn agent_skills_drift(&self) -> Option<&'static str> {
         let (recorded, live) = (self.recorded, self.live);
+        let allow_skills_drift =
+            recorded.allow_skills != live.allow_skills && !self.pruned_allow_skills_match();
         [
-            ("allowSkills", recorded.allow_skills != live.allow_skills),
+            ("allowSkills", allow_skills_drift),
             ("skills.dirs", recorded.skills_dirs != live.skills_dirs),
             ("skills.gitignore", recorded.skills_gitignore != live.skills_gitignore),
         ]

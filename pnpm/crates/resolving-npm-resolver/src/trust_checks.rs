@@ -29,6 +29,7 @@ use pnpm_version_policy::PackageVersionPolicy;
 
 use crate::pick_package::{
     SkippedTimeCheck,
+    UndatedSubject,
     warn_missing_time_once,
 };
 
@@ -108,19 +109,17 @@ pub struct TrustCheckOptions<'a> {
 
     /// The `minimumReleaseAgeIgnoreMissingTime` opt-in, which declares
     /// that the registry cannot date its releases. The downgrade check
-    /// orders history by publish date, so a packument with no `time`
-    /// map leaves it nothing to order and the check is skipped with a
-    /// warning rather than aborting the install.
+    /// orders history by publish date, so when the history does not date
+    /// the version under check the check is skipped with a warning rather
+    /// than aborting the install.
     ///
-    /// Scoped to the whole map being absent, which
-    /// [`Package::drop_incomplete_publish_times`] makes the only shape a
-    /// registry that dates some of its versions can reach here in. A
-    /// packument that dates every version it lists is instead saying it
-    /// does not have this one, so that shape keeps failing closed
-    /// however this flag is set.
-    ///
-    /// [`Package::drop_incomplete_publish_times`]: pnpm_registry::Package::drop_incomplete_publish_times
+    /// Scoped to a version the history lists. A history that does not list
+    /// the version under check does not have it, so that shape keeps failing
+    /// closed however this flag is set.
     pub ignore_missing_time_field: bool,
+
+    /// Where the warning about a skipped check goes. `None` drops it.
+    pub warn: Option<fn(&str)>,
 }
 
 /// The publish history [`fail_if_trust_downgraded`] reads: a packument,
@@ -178,8 +177,8 @@ pub fn fail_if_trust_downgraded(
         return Ok(());
     }
 
-    if !meta.has_publish_times() {
-        return missing_trust_time(meta, opts.ignore_missing_time_field);
+    if lists_undated(meta, version) {
+        return missing_trust_time(meta, version, opts);
     }
 
     let version_date = trust_version_date(meta, version)?;
@@ -202,23 +201,35 @@ pub fn fail_if_trust_downgraded(
         })?;
 
     let exclude_prerelease = !is_prerelease(version);
-    let Some(strongest_prior) =
-        detect_strongest_trust_evidence_before(meta, (version, version_date), exclude_prerelease)?
-    else {
-        return Ok(());
-    };
-
     let current_rank = current.map_or(0u8, trust_rank);
-    let prior_rank = trust_rank(strongest_prior);
-    if current_rank < prior_rank {
-        return Err(TrustViolation::TrustDowngrade {
-            name: meta.package_name().to_string(),
-            version: version.to_string(),
-            past_pretty: pretty_print_trust_evidence(Some(strongest_prior)),
-            current_pretty: pretty_print_trust_evidence(current),
-        });
+    let strongest_prior =
+        detect_strongest_trust_evidence_before(meta, (version, version_date), exclude_prerelease)?;
+    fail_if_weaker(meta, version.to_string(), current, strongest_prior)?;
+    if let Some(undated) =
+        undated_version_outranks(meta, (version, current_rank), exclude_prerelease)?
+    {
+        return missing_trust_time(meta, undated, opts);
     }
     Ok(())
+}
+
+/// Reject `current` evidence of `version` that ranks below `strongest_prior`.
+fn fail_if_weaker(
+    meta: &impl TrustHistory,
+    version: String,
+    current: Option<TrustEvidence>,
+    strongest_prior: Option<TrustEvidence>,
+) -> Result<(), TrustViolation> {
+    let Some(strongest_prior) = strongest_prior else { return Ok(()) };
+    if current.map_or(0, trust_rank) >= trust_rank(strongest_prior) {
+        return Ok(());
+    }
+    Err(TrustViolation::TrustDowngrade {
+        name: meta.package_name().to_string(),
+        version,
+        past_pretty: pretty_print_trust_evidence(Some(strongest_prior)),
+        current_pretty: pretty_print_trust_evidence(current),
+    })
 }
 
 fn minutes_since_publish(now: Timestamp, published: Timestamp) -> u64 {
@@ -285,15 +296,7 @@ fn detect_strongest_trust_evidence_before(
                 && published_before(meta, version, (current.as_ref(), before_date))
         });
     for version in earlier {
-        let Some(evidence) = meta
-            .prior_evidence(version)
-            .ok_or_else(|| TrustViolation::TrustCheckFailed {
-                reason: format!(
-                    "undecodable trust metadata for version {version} of {name} in metadata",
-                    name = meta.package_name(),
-                ),
-            })?
-        else {
+        let Some(evidence) = decodable_prior_evidence(meta, version)? else {
             continue;
         };
         // Keep the highest-ranked evidence seen so far. Don't short-
@@ -309,6 +312,53 @@ fn detect_strongest_trust_evidence_before(
         }
     }
     Ok(best)
+}
+
+/// A listed version the history does not date, or dates with a timestamp
+/// that does not parse, that carries stronger evidence than `current`. Without a date the history walk cannot tell
+/// whether it came first, so the downgrade decision falls to the
+/// missing-time policy.
+fn undated_version_outranks<'meta>(
+    meta: &'meta impl TrustHistory,
+    (current, current_rank): (&str, u8),
+    exclude_prerelease: bool,
+) -> Result<Option<&'meta str>, TrustViolation> {
+    let undated = meta
+        .versions()
+        .filter(|version| {
+            *version != current
+                && !(exclude_prerelease && is_prerelease(version))
+                && meta
+                    .published_at(version)
+                    .and_then(parse_packument_timestamp)
+                    .is_none()
+        });
+    // Every entry is decoded before an outranking one is reported, so an
+    // undecodable entry fails closed whatever order the versions come in.
+    let mut outranking = None;
+    for version in undated {
+        let rank = decodable_prior_evidence(meta, version)?.map_or(0, trust_rank);
+        if rank > current_rank && outranking.is_none() {
+            outranking = Some(version);
+        }
+    }
+    Ok(outranking)
+}
+
+/// The trust evidence of an earlier version. Fails closed when its trust
+/// metadata cannot be decoded: skipping it could hide the strongest
+/// evidence and let a downgrade pass undetected.
+fn decodable_prior_evidence(
+    meta: &impl TrustHistory,
+    version: &str,
+) -> Result<Option<TrustEvidence>, TrustViolation> {
+    meta.prior_evidence(version)
+        .ok_or_else(|| TrustViolation::TrustCheckFailed {
+            reason: format!(
+                "undecodable trust metadata for version {version} of {name} in metadata",
+                name = meta.package_name(),
+            ),
+        })
 }
 
 /// Whether `version` was published before `current`, published at
@@ -433,13 +483,26 @@ fn trust_version_date(
     Ok(version_date)
 }
 
+fn lists_undated(meta: &impl TrustHistory, version: &str) -> bool {
+    meta.published_at(version).is_none_or(str::is_empty) && meta.version_evidence(version).is_some()
+}
+
+/// Apply the missing-time policy to a check that `undated_version` leaves
+/// undecided.
 fn missing_trust_time(
     meta: &impl TrustHistory,
-    ignore_missing_time_field: bool,
+    undated_version: &str,
+    opts: &TrustCheckOptions<'_>,
 ) -> Result<(), TrustViolation> {
     let name = meta.package_name();
-    if ignore_missing_time_field {
-        warn_missing_time_once(name, SkippedTimeCheck::TrustPolicy);
+    if opts.ignore_missing_time_field {
+        if let Some(warn) = opts.warn {
+            let subject = UndatedSubject {
+                pkg_name: name,
+                version: meta.has_publish_times().then_some(undated_version),
+            };
+            warn_missing_time_once(subject, SkippedTimeCheck::TrustPolicy, warn);
+        }
         return Ok(());
     }
     Err(TrustViolation::TrustCheckFailed {

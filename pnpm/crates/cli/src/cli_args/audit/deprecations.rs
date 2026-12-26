@@ -3,11 +3,7 @@
 
 use super::{
     AuditGraph,
-    HashMap,
-    HashSet,
     Include,
-    PackageKey,
-    PackageMetadata,
     importers::load_audited_lockfiles,
     origins::{
         Audited,
@@ -19,12 +15,16 @@ use super::{
     walk_reachable,
 };
 use crate::{
-    State,
     cli_args::sanitize::sanitize_inline,
+    state::State,
 };
 use futures_util::{
     StreamExt,
     stream,
+};
+use pnpm_lockfile::{
+    PackageKey,
+    PackageMetadata,
 };
 use pnpm_package_manager::{
     PickPolicy,
@@ -39,6 +39,10 @@ use pnpm_resolving_resolver_base::{
 };
 use serde::Serialize;
 use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
     path::Path,
     sync::Arc,
 };
@@ -70,11 +74,11 @@ pub(super) struct DeprecatedPackage {
 
 /// A registry package version the lockfile records, with the specifier that
 /// resolves it on the registry it was installed from.
-struct InstalledPackage {
+pub(super) struct InstalledPackage {
     key: PackageKey,
-    name: String,
+    pub(super) name: String,
     version: String,
-    specifier: String,
+    pub(super) specifier: String,
 }
 
 /// The deprecated packages among the installed ones. `None` when the
@@ -174,7 +178,7 @@ fn collect_installed(
 
 /// The registry package `key` names, or `None` for a runtime, directory,
 /// tarball, or git package.
-fn installed_package(
+pub(super) fn installed_package(
     key: &PackageKey,
     packages: &HashMap<PackageKey, PackageMetadata>,
 ) -> Option<InstalledPackage> {

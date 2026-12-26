@@ -1,10 +1,10 @@
 use super::{
-    DependencyGroup,
-    EdgeOverride,
-    OverrideChoice,
-    PackageSelector,
     ResolvedOverride,
     VersionsOverrider,
+    choice::{
+        EdgeOverride,
+        OverrideChoice,
+    },
 };
 use node_semver::{
     Range,
@@ -17,8 +17,12 @@ use pnpm_catalogs_resolver::{
     resolve_from_catalog,
 };
 use pnpm_catalogs_types::Catalogs;
-use pnpm_config_parse_overrides::OverrideDependencyType;
+use pnpm_config_parse_overrides::{
+    OverrideDependencyType,
+    PackageSelector,
+};
 use pnpm_matcher::WildcardMatcher;
+use pnpm_package_manifest::DependencyGroup;
 use pnpm_resolving_npm_resolver::split_npm_alias;
 use pnpm_semver_include_prerelease::{
     ParsedSemverRange,

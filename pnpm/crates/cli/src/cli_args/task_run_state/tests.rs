@@ -355,6 +355,25 @@ fn finishing_an_older_invocation_preserves_the_newer_invocation_journal() {
     );
 }
 
+/// A clean can remove the directory after the latest-run pointer was read.
+#[test]
+fn a_state_directory_removed_while_resuming_counts_as_unavailable() {
+    let workspace = tempfile::tempdir().expect("create workspace");
+    let context = TaskRunStateContext::new(
+        "run",
+        &["build".to_string()],
+        &[],
+        &TaskGraph::default(),
+        workspace.path(),
+        |_, _| Vec::new(),
+    );
+
+    let Err(error) = context.newest_state("000000000001-1-0") else {
+        panic!("a missing state directory has no newest state");
+    };
+    assert!(error.is_unavailable());
+}
+
 #[cfg(unix)]
 #[test]
 fn a_finished_journal_is_not_resumable_when_cleanup_is_unavailable() {

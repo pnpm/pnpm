@@ -1,41 +1,13 @@
 use super::{
-    DepsRequiringBuildSink,
-    EngineMode,
     InstallOptions,
     NetworkConfigInput,
     NodeApiProject,
     PeerIssuesOptions,
-    ProxyConfigInput,
-    build_overlay,
-    is_lockfile_only,
-    peer_issues::peer_issues_install_options,
-    rebuild::rebuild_options,
-    reject_non_object_manifests,
-    reject_unsupported_install_options,
-    run_install_inner,
-    take_deps_requiring_build,
 };
-use crate::{
-    config::{
-        ConfigOverlay,
-        NoProxyOverlay,
-        resolve_config,
-    },
-    reporter_bridge::{
-        begin_stats,
-        take_stats,
-    },
-};
-use pnpm_network::NoProxySetting;
-use pnpm_store_dir::STORE_VERSION;
 use pnpm_testing_utils_registry::registry::TestRegistry;
 use std::{
-    collections::{
-        BTreeSet,
-        HashMap,
-    },
+    collections::HashMap,
     path::Path,
-    sync::Arc,
 };
 
 const WELL_FORMED_PATCH: &str = concat!(

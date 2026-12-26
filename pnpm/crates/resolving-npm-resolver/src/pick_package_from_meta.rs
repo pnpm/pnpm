@@ -38,6 +38,8 @@ pub(crate) use release_age::{
 pub use release_age::{
     DistTagCandidates,
     DistTagReach,
+    LatestFallback,
+    UndatedVersions,
     filter_pkg_metadata_by_publish_date,
     filter_pkg_metadata_versions,
 };
@@ -62,10 +64,7 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
-use node_semver::{
-    Range,
-    Version,
-};
+use node_semver::Version;
 use pipe_trait::Pipe;
 use pnpm_registry::{
     DerivedPackuments,
@@ -75,15 +74,10 @@ use pnpm_registry::{
     VersionIndex,
 };
 use pnpm_resolving_resolver_base::{
-    VersionSelectorEntry,
-    VersionSelectorType,
     VersionSelectors,
     parse_packument_timestamp,
 };
-use pnpm_version_policy::{
-    PackageVersionPolicy,
-    PolicyMatch,
-};
+use pnpm_version_policy::PackageVersionPolicy;
 
 /// Discriminator for [`RegistryPackageSpec::spec_type`]: the
 /// `tag` / `version` / `range` triple.
@@ -148,6 +142,11 @@ pub struct PickPackageFromMetaOptions<'a> {
     /// restricts it to a trusted-versions allowlist
     /// (`ExactVersions`).
     pub published_by_exclude: Option<&'a PackageVersionPolicy>,
+    /// What the `publishedBy` filter does with versions a partial `time`
+    /// map leaves undated.
+    pub undated_versions: UndatedVersions,
+    /// Where `latest` moves when the `publishedBy` filter hides its target.
+    pub latest_fallback: LatestFallback,
 }
 
 /// Error from [`pick_package_from_meta`] and friends. The codes are
@@ -219,7 +218,13 @@ where
     let view: PublishedByView;
     let meta_ref: &Package = match opts.published_by {
         Some(cutoff) => {
-            view = apply_published_by_policy(meta, cutoff, opts.published_by_exclude);
+            view = apply_published_by_policy(
+                meta,
+                cutoff,
+                opts.published_by_exclude,
+                opts.undated_versions,
+                opts.latest_fallback,
+            );
             mature_view(&view, meta, cutoff)?
         }
         None => meta,

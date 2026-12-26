@@ -1,22 +1,26 @@
 use super::{
-    ABBREVIATED_META_DIR,
+    super::create_npm_resolution_verifier,
     FAKE_INTEGRITY,
-    Package,
-    PkgName,
-    ResolutionVerification,
-    TempDir,
     abbreviated_packument_json,
-    assert_eq,
-    create_npm_resolution_verifier,
-    create_package_version_policy,
     ctx,
     default_opts,
     min_age_packument_json,
     now_at,
-    persist_meta_to_mirror,
     registry_resolution,
 };
-use pnpm_resolving_resolver_base::ResolutionVerifier;
+use crate::{
+    mirror::ABBREVIATED_META_DIR,
+    persist_meta_to_mirror,
+};
+use pnpm_lockfile::PkgName;
+use pnpm_registry::Package;
+use pnpm_resolving_resolver_base::{
+    ResolutionVerification,
+    ResolutionVerifier,
+};
+use pnpm_version_policy::create_package_version_policy;
+use pretty_assertions::assert_eq;
+use tempfile::TempDir;
 
 /// `minimum_release_age = 0` keeps the age check inactive. The bogus
 /// registry URL is a tripwire: a fetch would fail, so the `Ok` result

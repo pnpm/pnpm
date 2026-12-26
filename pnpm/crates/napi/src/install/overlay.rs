@@ -1,24 +1,36 @@
 use super::{
-    Arc,
-    BTreeSet,
-    ConfigOverlay,
-    HashMap,
     InstallOptions,
-    IpAddr,
     NetworkConfigInput,
-    NoProxyOverlay,
-    NoProxySetting,
     NodeApiProject,
     PackageExtensionInput,
-    PackageManifest,
-    PathBuf,
     ProxyConfigInput,
-    ProxyOverlay,
+};
+use crate::{
+    config::{
+        ConfigOverlay,
+        NoProxyOverlay,
+        ProxyOverlay,
+        TlsOverlay,
+    },
+    error::{
+        invalid_option_error,
+        to_napi_error,
+        unsupported_option_error,
+    },
+};
+use pnpm_network::{
+    NoProxySetting,
     ThrottledClient,
-    TlsOverlay,
-    invalid_option_error,
-    to_napi_error,
-    unsupported_option_error,
+};
+use pnpm_package_manifest::PackageManifest;
+use std::{
+    collections::{
+        BTreeSet,
+        HashMap,
+    },
+    net::IpAddr,
+    path::PathBuf,
+    sync::Arc,
 };
 
 /// The caller's projects replace the workspace walk, so the engine reads no

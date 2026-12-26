@@ -25,13 +25,8 @@ use derive_more::{
 use indexmap::IndexMap;
 use miette::Diagnostic;
 use pnpm_catalogs_config::get_catalogs_from_workspace_manifest;
-use pnpm_catalogs_protocol_parser::parse_catalog_protocol;
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config::Config;
-use pnpm_matcher::{
-    Matcher,
-    create_matcher,
-};
 use pnpm_package_manifest::{
     PackageManifest,
     PackageManifestError,
@@ -45,8 +40,6 @@ use pnpm_reporter::{
 use pnpm_versioning::{
     IntentBumpType,
     format_change_intent,
-    is_dir_ref,
-    normalize_project_dir,
     to_project_dir,
 };
 use pnpm_workspace::{
@@ -61,15 +54,9 @@ use std::{
         BTreeMap,
         BTreeSet,
         HashMap,
-        HashSet,
-    },
-    fs::{
-        self,
-        OpenOptions,
     },
     io::{
         self,
-        ErrorKind,
     },
     path::{
         Path,

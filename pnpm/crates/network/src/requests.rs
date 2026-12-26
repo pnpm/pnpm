@@ -1,19 +1,23 @@
 use super::{
     AuthHeaders,
-    ClientVariant,
-    Duration,
-    Instant,
-    MAX_REDIRECT_HOPS,
     RedirectGuard,
     RetryOpts,
     SecureAuthResponse,
     ThrottledClient,
     ThrottledClientGuard,
     UNPRIORITIZED,
-    is_redirect_status,
+    client_builder::{
+        ClientVariant,
+        is_redirect_status,
+    },
     is_url_secure_for_credentials,
     read_limited_body,
+    redirect_guard::MAX_REDIRECT_HOPS,
     retry,
+};
+use std::time::{
+    Duration,
+    Instant,
 };
 
 /// Transport settings for a registry GET whose headers are rebuilt on each hop.

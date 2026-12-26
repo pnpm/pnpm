@@ -1,7 +1,7 @@
 //! The store handles a fresh resolution opens, and the verification of the
 //! wanted lockfile's rows a run that fetches into the store starts with them.
 
-use super::{
+use super::super::{
     FreshInputs,
     OwnedInputs,
     resolver_setup,

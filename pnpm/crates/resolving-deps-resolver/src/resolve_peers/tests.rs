@@ -16,22 +16,16 @@ mod tarball_peers;
 mod snapshot_budget;
 
 use super::{
-    ImporterPeerInput,
     ResolvePeersOptions,
     ResolvePeersResult,
-    WorkspacePeerSettings,
-    context::peer_id_pair,
     resolve_peers,
-    resolve_peers_workspace,
     test_support::{
         add_lazy_direct_dep,
         child_edge,
-        linked_package,
         package,
         package_with_peer_dependencies,
         resolve_result,
         tree_node,
-        walker_for_tests,
     },
 };
 use crate::{
@@ -39,14 +33,9 @@ use crate::{
     resolved_tree::{
         DirectDep,
         ResolvedTree,
-        TreeChildren,
     },
 };
-use pnpm_deps_path::{
-    DepPath,
-    PeerId,
-};
-use pnpm_resolving_resolver_base::PkgResolutionId;
+use pnpm_deps_path::DepPath;
 use rustc_hash::{
     FxHashMap as HashMap,
     FxHashSet as HashSet,
@@ -186,19 +175,23 @@ fn assert_cyclic_alias_peer_graph_is_closed(result: &ResolvePeersResult) {
 /// preferences` suite: a second resolution pass receives the first
 /// pass's `paths_by_node_id` and re-pins compatible locked providers.
 mod locked_peer_provider_preferences {
-    use super::{
-        DepPath,
-        DirectDep,
-        NodeId,
+    use super::super::{
         ResolvePeersOptions,
-        ResolvedTree,
         resolve_peers,
     };
-    use crate::resolve_peers::test_support::{
-        package,
-        package_with_peer_dependencies,
-        tree_node,
+    use crate::{
+        node_id::NodeId,
+        resolve_peers::test_support::{
+            package,
+            package_with_peer_dependencies,
+            tree_node,
+        },
+        resolved_tree::{
+            DirectDep,
+            ResolvedTree,
+        },
     };
+    use pnpm_deps_path::DepPath;
     use rustc_hash::{
         FxHashMap as HashMap,
         FxHashSet as HashSet,

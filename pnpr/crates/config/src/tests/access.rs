@@ -1,12 +1,12 @@
 use super::{
-    Config,
-    Identity,
-    Path,
-    RegistryError,
+    super::Config,
     listen,
     load_with_graph,
     user,
 };
+use pnpr_error::RegistryError;
+use pnpr_policy::Identity;
+use std::path::Path;
 
 /// A hosted `namespace` becomes a storage path segment, so a traversal-y value,
 /// including a Windows drive-relative prefix, which `PathBuf::join` treats as
@@ -220,11 +220,13 @@ fn removed_managed_by_keys_are_unknown_fields() {
 
 #[test]
 fn access_tokens_follow_one_grammar() {
-    for token in ["$all", "$authenticated", "$anonymous", "$owners", "alice", "team:platform"] {
+    for token in ["$all", "$authenticated", "$owners", "alice", "team:platform"] {
         crate::validate_access_token(token).unwrap();
     }
     for (token, needle) in [
         ("$everyone", "unknown built-in access token"),
+        ("$anonymous", "unknown built-in access token"),
+        ("@anonymous", "unknown built-in access token"),
         ("all", r#"did you mean "$all""#),
         ("@authenticated", r#"did you mean "$authenticated""#),
         ("group:platform", r#"did you mean "team:platform""#),

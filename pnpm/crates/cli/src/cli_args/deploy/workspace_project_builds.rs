@@ -12,24 +12,30 @@
 //! deployed key or a key the source workspace gives it.
 
 use super::{
-    ConvertCtx,
-    HashMap,
-    IntoDiagnostic,
+    ProjectInfo,
+    lockfile::ConvertCtx,
+    path_compare::ProjectPathKey,
+    resolution::create_file_url_key,
+    target::relative_path,
+};
+use miette::IntoDiagnostic;
+use pnpm_fs::lexical_normalize;
+use pnpm_lockfile::{
     Lockfile,
     LockfileResolution,
     PackageKey,
     PackageMetadata,
-    Path,
-    PathBuf,
-    ProjectInfo,
-    ProjectPathKey,
-    create_file_url_key,
-    lexical_normalize,
-    relative_path,
 };
 use pnpm_package_manager::{
     AllowBuildPolicy,
     is_own_publish_dir,
+};
+use std::{
+    collections::HashMap,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// A workspace project a legacy deploy may inject.

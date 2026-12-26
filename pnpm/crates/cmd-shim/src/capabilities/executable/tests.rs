@@ -1,9 +1,9 @@
 use super::{
     FsSetPermissions,
-    Permissions,
     ensure_executable,
     ensure_executable_bits,
 };
+use pnpm_fs::CopyPermissions as Permissions;
 use std::{
     fs,
     io,

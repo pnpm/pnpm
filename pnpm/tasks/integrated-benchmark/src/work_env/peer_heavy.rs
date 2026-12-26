@@ -14,8 +14,10 @@ use super::{
     PEER_HEAVY_WIDTH,
     WorkEnv,
     fixtures::peer_heavy_package_name,
-    mint_pnpr_token,
-    serves_npm_under_base_path,
+    server_config::{
+        mint_pnpr_token,
+        serves_npm_under_base_path,
+    },
 };
 use crate::cli_args::BenchmarkScenario;
 use base64::{

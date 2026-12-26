@@ -1,44 +1,58 @@
 use super::{
-    Arc,
-    Catalogs,
+    super::{
+        DependencySpec,
+        ResolveDependencyTreeError,
+        catalogs::catalog_anchor,
+        lock_recoverable,
+        manifest::extract_children,
+        read_recoverable,
+        reuse::{
+            ReuseSource,
+            higher_direct_dep_version,
+            real_package_name_of,
+        },
+        tree_ctx::{
+            TreeCtx,
+            declaring_manifest_dir,
+        },
+        write_recoverable,
+    },
     ChildEdge,
-    Cow,
-    DependencySpec,
     FrontierNode,
-    HashSet,
     NodeSeed,
     ParentOrigin,
-    Path,
     PendingNode,
-    Pipe,
-    PkgNameVerPeer,
-    PreferredVersionsOverlay,
-    ResolveDependencyTreeError,
-    Resolver,
-    ReuseSource,
     SeededNode,
-    SnapshotEntry,
-    TreeCtx,
-    WantedDependency,
-    async_recursion,
-    catalog_anchor,
-    declaring_manifest_dir,
-    extract_children,
     finish_reused_seeds,
-    future,
-    higher_direct_dep_version,
-    keeps_locked_version,
     level_aliases,
     level_versions,
-    lock_recoverable,
-    prior_child_key,
-    read_recoverable,
-    real_package_name_of,
+    locked_versions::keeps_locked_version,
     resolve_node_seed,
     warm_children_resolutions,
-    write_recoverable,
 };
-use std::path::PathBuf;
+use crate::lockfile_reuse::prior_child_key;
+use async_recursion::async_recursion;
+use futures_util::future;
+use pipe_trait::Pipe;
+use pnpm_catalogs_types::Catalogs;
+use pnpm_lockfile::{
+    PkgNameVerPeer,
+    SnapshotEntry,
+};
+use pnpm_resolving_resolver_base::{
+    PreferredVersionsOverlay,
+    Resolver,
+    WantedDependency,
+};
+use rustc_hash::FxHashSet as HashSet;
+use std::{
+    borrow::Cow,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
 
 /// Seed every child edge of one occurrence (its manifest's
 /// dependencies less the names its own `peerDependencies` shadow, with
@@ -373,6 +387,7 @@ fn workspace_project_dirs(ctx: &TreeCtx) -> &HashSet<PathBuf> {
             .iter()
             .flat_map(|packages| packages.values())
             .flat_map(|versions| versions.values())
+            .flat_map(pnpm_resolving_resolver_base::WorkspacePackage::projects)
             .flat_map(|package| {
                 let linked = pnpm_resolving_npm_resolver::resolve_workspace_package_dir(
                     &package.root_dir,

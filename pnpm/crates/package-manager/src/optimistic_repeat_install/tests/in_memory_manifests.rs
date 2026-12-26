@@ -3,11 +3,11 @@
 //! an untouched one stands in for it.
 
 use super::{
-    super::Decision,
     FOO_MANIFEST,
     content_check_decision,
     setup_content_check_project,
 };
+use crate::install_state::Decision;
 use pnpm_package_manifest::PackageManifest;
 use std::fs;
 

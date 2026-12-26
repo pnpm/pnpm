@@ -25,7 +25,6 @@ use std::{
     collections::{
         BTreeMap,
         BTreeSet,
-        HashMap,
         hash_map::DefaultHasher,
     },
     fs,
@@ -55,15 +54,11 @@ use pnpm_config::{
     NodeLinker,
     PackageExtension,
     PackageImportMethod,
-    default_registry,
 };
 use pnpm_network::{
     AuthHeaders,
     NoProxySetting,
-    nerf_dart,
-    normalize_auth_key,
 };
-use pnpm_store_dir::StoreDir;
 
 /// Per-field override of the resolved `ProxyConfig`. `None` keeps the
 /// resolved value.

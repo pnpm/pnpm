@@ -33,7 +33,8 @@ const MANIFEST_PATH = resolve(WRAPPER_ROOT, 'package.json')
 const rootManifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf-8'))
 
 // One entry per prebuilt target. `packageTarget` must match the triple the
-// wrapper's `platformTriple()` computes at runtime.
+// wrapper's `platformTriples()` computes at runtime and be listed in its
+// `RELEASED_TRIPLES`.
 const TARGETS = [
   { platform: 'win32', arch: 'x64', codeTarget: 'win32-x64', packageTarget: 'win32-x64' },
   { platform: 'win32', arch: 'arm64', codeTarget: 'win32-arm64', packageTarget: 'win32-arm64' },

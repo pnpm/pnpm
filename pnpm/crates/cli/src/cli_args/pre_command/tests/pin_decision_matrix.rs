@@ -6,15 +6,17 @@ use crate::{
         },
         package_manager::PinRoots,
         pre_command::{
-            ConfigLoad,
             EntryPoint,
             Invocation,
             PinDecision,
             PreCommandPlan,
             SwitchProcessState,
             SwitchSource,
-            load_config::tests::with_test_global_config_dir,
-            load_pre_command_config,
+            load_config::{
+                ConfigLoad,
+                load_pre_command_config,
+                tests::with_test_global_config_dir,
+            },
             pre_command_plan_with_state,
         },
         self_update::project_pin::update_manifest_pin_and_decide,
@@ -88,8 +90,8 @@ enum ActualOutcome {
 #[test]
 fn pin_decision_matrix() {
     let fixture: Fixture =
-        serde_json::from_str(include_str!("../../../../../../../fixtures/pin-decision.json"))
-            .expect("parse shared pin-decision fixture");
+        serde_json::from_str(include_str!("../../../../../config/fixtures/pin-decision.json"))
+            .expect("parse pin-decision fixture");
     assert!(!fixture.cases.is_empty());
 
     for case in &fixture.cases {

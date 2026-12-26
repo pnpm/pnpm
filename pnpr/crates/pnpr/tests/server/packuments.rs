@@ -1,24 +1,32 @@
 use super::{
-    Body,
-    Duration,
-    GzDecoder,
-    Request,
-    ServiceExt,
-    StatusCode,
-    TempDir,
-    Value,
     body_bytes,
     body_json,
     config_for,
     enable_osv,
     foo_packument,
-    json,
     osv_database,
-    router,
     sha1_hex_of,
     sha512_integrity,
 };
-use std::io::Read;
+use axum::{
+    body::Body,
+    http::{
+        Request,
+        StatusCode,
+    },
+};
+use flate2::read::GzDecoder;
+use pnpr::router;
+use serde_json::{
+    Value,
+    json,
+};
+use std::{
+    io::Read,
+    time::Duration,
+};
+use tempfile::TempDir;
+use tower::ServiceExt;
 
 #[tokio::test]
 async fn packument_is_proxied_cached_and_rewritten() {

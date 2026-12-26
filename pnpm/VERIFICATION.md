@@ -14,7 +14,7 @@ just install-creusot
 export PATH="$HOME/.local/share/creusot/bin:$PATH"
 ```
 
-`just install-creusot` installs the [creusot-prebuilt](https://github.com/KSXGitHub/creusot-prebuilt) release that `pnpm/scripts/install-creusot.mjs` pins, the nightly it was built with, and the SMT solvers. The script refuses a download whose SHA-256 differs from its pin, and replaces rustup's directory for that nightly. Its header says how to move the pins and keep downloads.
+`just install-creusot` installs the [creusot-prebuilt](https://github.com/KSXGitHub/creusot-prebuilt) release that `pnpm/scripts/install-creusot.mjs` pins, and the nightly it was built with. The script refuses a download whose SHA-256 differs from its pin, and replaces rustup's directory for that nightly. It installs the SMT solvers with pnpm, at the versions [`.config/creusot-provers`](../.config/creusot-provers/package.json) pins. Its header says how to move the pins and keep downloads.
 
 Then, from the repository root:
 

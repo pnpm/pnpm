@@ -230,7 +230,7 @@ async fn pin_waits_are_bounded_and_skip_unusable_metadata() {
     let state = state(tmp.path(), &server.url());
     let mut config = state.routing().upstreams["mirror"].clone();
     config.requests.timeout = Duration::from_millis(20);
-    let upstream = super::Upstream::new("mirror".to_owned(), &config);
+    let upstream = pnpr_upstream::Upstream::new("mirror".to_owned(), &config);
     let name = CanonicalPackageName::parse("example", Ecosystem::Npm).unwrap();
     let filename = "example-1.0.0.tgz";
     let mut doc = json!({"versions":{"1.0.0":{"dist":{"tarball":format!("{}/example/-/{filename}", server.url())}}}});
@@ -258,7 +258,7 @@ async fn pin_waits_are_bounded_and_skip_unusable_metadata() {
         .await
         .unwrap();
     config.requests.timeout = Duration::from_secs(10);
-    let upstream = super::Upstream::new("mirror".to_owned(), &config);
+    let upstream = pnpr_upstream::Upstream::new("mirror".to_owned(), &config);
     tokio::time::timeout(
         Duration::from_secs(1),
         super::wait_for_pin(&state, "test", &upstream, &name, filename),
@@ -402,7 +402,7 @@ async fn a_full_queue_rejects_pin_waits_and_allows_a_later_retry() {
         super::MAX_OUTSTANDING_PACKUMENTS,
     );
     let err = super::wait_for_pin(&app, "test", upstream, &name, filename).await.unwrap_err();
-    assert!(matches!(err, super::super::RegistryError::TooManyRequests { .. }));
+    assert!(matches!(err, pnpr_error::RegistryError::TooManyRequests { .. }));
     drop(held);
     for name in packages {
         wait(&app, "test", &name).await;
@@ -625,7 +625,7 @@ async fn failed_purge_still_suppresses_older_fetch_and_cached_reads() {
         .create_async()
         .await;
     assert!(
-        crate::server::load_upstream_packument(
+        crate::server::upstream_packuments::load_upstream_packument(
             &state,
             "fail-ns",
             upstream,
@@ -645,7 +645,7 @@ async fn failed_purge_still_suppresses_older_fetch_and_cached_reads() {
         .create_async()
         .await;
     assert!(
-        crate::server::load_upstream_packument(
+        crate::server::upstream_packuments::load_upstream_packument(
             &state,
             "fail-ns",
             upstream,

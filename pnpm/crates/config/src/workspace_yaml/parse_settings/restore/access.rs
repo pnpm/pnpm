@@ -1,5 +1,5 @@
 use super::{
-    DocumentPlaceholders,
+    super::super::environment_values::DocumentPlaceholders,
     RestoringDeserializer,
     SeenKeys,
     visitor::RestoringVisitor,

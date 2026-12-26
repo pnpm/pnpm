@@ -45,23 +45,13 @@ mod attestations;
 
 mod time;
 
-use pnpm_lockfile::{
-    MAX_TARBALL_REVISION,
-    TarballRevision,
-    has_complete_sha512_digest,
-    is_revision_registry_tarball_url,
-    revision_registry_tarball_url,
-};
+use pnpm_lockfile::TarballRevision;
 use pnpm_network::{
     AddressGuard,
     GuardedDnsResolver,
-    HeadError,
     RedirectGuard,
     ThrottledClient,
-    ThrottledClientGuard,
     ThrottledResponse,
-    UNPRIORITIZED,
-    is_url_secure_for_credentials,
     native_dns_resolver,
     read_limited_body,
 };
@@ -86,8 +76,6 @@ use serde::{
     Deserialize,
     Serialize,
 };
-use serde_json::Value;
-use ssri::Integrity;
 use std::{
     fmt,
     sync::{
@@ -207,7 +195,7 @@ impl Upstream {
             http: UpstreamHttp::new(config),
             base: config.url.clone(),
             name,
-            caching: config.caching,
+            caching: config.caching.clone(),
             breaker: Arc::new(CircuitBreaker::new(
                 config.requests.max_fails,
                 config.requests.fail_timeout,
@@ -459,12 +447,14 @@ impl Upstream {
         accept: Option<&str>,
         limit: usize,
     ) -> Result<FetchOutcome<FetchedDocument>> {
-        let url = format!(
-            "{}/{}",
-            self.base.trim_end_matches('/'),
-            relative_path.trim_start_matches('/'),
-        );
+        let url = self.document_url(relative_path);
         self.fetch_artifact_document(&url, accept, limit).await
+    }
+
+    /// The absolute URL of `relative_path` under this upstream's base URL.
+    #[must_use]
+    pub fn document_url(&self, relative_path: &str) -> String {
+        format!("{}/{}", self.base.trim_end_matches('/'), relative_path.trim_start_matches('/'))
     }
 
     /// Fetch an optional npm version manifest. Some registries implement only packuments.

@@ -5,12 +5,17 @@
 //! and restored when the document is written.
 
 use indexmap::IndexMap;
+use overrides::{
+    OverrideValue,
+    split_overrides,
+};
 use pnpm_catalogs_types::DEFAULT_CATALOG_NAME;
 use pnpm_workspace::map_settings::{
     CatalogPolicy,
     DefaultCatalog,
     MapSetting,
     NamedCatalog,
+    PermissionRules,
     Rules,
 };
 use serde::Deserialize;
@@ -24,10 +29,19 @@ use std::collections::{
     HashSet,
 };
 
+mod overrides;
+
 /// The `catalog:` / `catalogs:` slice of a `pnpm-workspace.yaml`, decoded
 /// twice over the same source: once for the ordered top-level key list, once
 /// for the catalog values.
 #[derive(Default)]
+#[cfg_attr(
+    dylint_lib = "perfectionist",
+    expect(
+        perfectionist::too_many_struct_fields,
+        reason = "The fields mirror the pnpm-workspace.yaml blocks the writer edits."
+    )
+)]
 pub(crate) struct Manifest {
     /// `configDependencies:` clean-specifier entries. Object-form
     /// entries (the legacy `{ tarball?, integrity }` shape) are dropped
@@ -38,6 +52,9 @@ pub(crate) struct Manifest {
     /// of an already-present value (and kept in sync as entries are
     /// upserted during a single `pnpm approve-builds` write).
     pub(crate) allow_builds: Option<IndexMap<String, AllowBuildValue>>,
+    /// `permissions` package rules, the shorthand or the section's
+    /// `rules:` map. Consulted by the `permissions.unused: prune` pass.
+    pub(crate) permissions_rules: Option<IndexMap<String, pnpm_config::PackagePermissions>>,
     pub(crate) patched_dependencies: PatchedDependenciesState,
     /// `overrides:` clean string entries, keyed by package selector.
     /// Consulted to detect a no-op write of an already-present clean
@@ -233,7 +250,7 @@ struct CatalogData {
     #[serde(default, deserialize_with = "pnpm_workspace::map_settings::specifiers::catalog")]
     catalog: Option<DefaultCatalog<IndexMap<String, String>>>,
     #[serde(default, deserialize_with = "pnpm_config::deserialize_permissions")]
-    permissions: Option<Rules<IndexMap<String, pnpm_config::PackagePermissions>>>,
+    permissions: Option<PermissionRules<IndexMap<String, pnpm_config::PackagePermissions>>>,
     #[serde(default, rename = "globalPackagesConfig")]
     global_packages_config: Option<GlobalPackageSettings>,
     #[serde(default, deserialize_with = "pnpm_workspace::map_settings::specifiers::catalogs")]
@@ -248,7 +265,7 @@ struct CatalogData {
         deserialize_with = "pnpm_config::deserialize_patched_dependencies"
     )]
     patched_dependencies: Option<pnpm_config::PatchedDependenciesSetting>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "overrides::deserialize")]
     overrides: Option<Rules<IndexMap<String, OverrideValue>>>,
     #[serde(default, rename = "auditConfig")]
     audit_config: Option<AuditConfigData>,
@@ -263,7 +280,7 @@ struct CatalogData {
 #[derive(Deserialize)]
 struct GlobalPackageSettings {
     #[serde(default, deserialize_with = "pnpm_config::deserialize_permissions")]
-    permissions: Option<Rules<IndexMap<String, pnpm_config::PackagePermissions>>>,
+    permissions: Option<PermissionRules<IndexMap<String, pnpm_config::PackagePermissions>>>,
 }
 
 /// The `auditConfig` slice consulted for no-op detection.
@@ -302,17 +319,6 @@ enum ConfigDepValue {
     Other(serde::de::IgnoredAny),
 }
 
-/// An `overrides` value, tolerant of non-string forms (nested parent-scoped
-/// objects) so decoding a manifest that uses them doesn't fail. Only the
-/// string shape is retained; non-string keys are tracked separately so the
-/// writer refuses to clobber them.
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum OverrideValue {
-    String(String),
-    Other(serde::de::IgnoredAny),
-}
-
 impl Manifest {
     /// Parse `original` (the file's contents, or `None` when the file is
     /// absent). An empty or whitespace/comment-only document decodes to an
@@ -336,28 +342,34 @@ impl Manifest {
             .map_err(Box::new)?
             .unwrap_or_default();
         let sections = MapSections::from_data(&data);
-        let (overrides, non_scalar_overrides) =
-            split_overrides(data.overrides.map(Rules::into_rules));
-        let (patched_dependencies, non_scalar_patched_dependencies) =
-            split_patched_dependencies(data.patched_dependencies);
-        Ok(Manifest {
-            config_dependencies: data.config_dependencies.map(clean_config_dependencies),
-            allow_builds: data.allow_builds.map(clean_allow_builds),
-            patched_dependencies: PatchedDependenciesState {
-                scalars: patched_dependencies,
-                non_scalars: non_scalar_patched_dependencies,
-            },
-            overrides,
-            non_scalar_overrides,
-            document: ManifestDocument::from_source(text, sections, has_bom)?,
-            catalogs: CatalogEntries::from_data(data.catalog, data.catalogs),
-            exceptions: crate::model::SecurityExceptions {
-                legacy_audit_ghsas: data.audit_config.and_then(|config| config.ignore_ghsas),
-                audit: data.audit.and_then(|audit| audit.ignore),
-                release_age: data.minimum_release_age_exclude,
-                trust_policy: data.trust_policy_exclude,
-            },
-        })
+        let document = ManifestDocument::from_source(text, sections, has_bom)?;
+        Ok(into_manifest(data, document))
+    }
+}
+
+/// Assemble the [`Manifest`] the decoded document describes.
+fn into_manifest(data: CatalogData, document: ManifestDocument) -> Manifest {
+    let (overrides, non_scalar_overrides) = split_overrides(data.overrides.map(Rules::into_rules));
+    let (patched_dependencies, non_scalar_patched_dependencies) =
+        split_patched_dependencies(data.patched_dependencies);
+    Manifest {
+        config_dependencies: data.config_dependencies.map(clean_config_dependencies),
+        allow_builds: data.allow_builds.map(clean_allow_builds),
+        permissions_rules: data.permissions.map(PermissionRules::into_rules),
+        patched_dependencies: PatchedDependenciesState {
+            scalars: patched_dependencies,
+            non_scalars: non_scalar_patched_dependencies,
+        },
+        overrides,
+        non_scalar_overrides,
+        document,
+        catalogs: CatalogEntries::from_data(data.catalog, data.catalogs),
+        exceptions: crate::model::SecurityExceptions {
+            legacy_audit_ghsas: data.audit_config.and_then(|config| config.ignore_ghsas),
+            audit: data.audit.and_then(|audit| audit.ignore),
+            release_age: data.minimum_release_age_exclude,
+            trust_policy: data.trust_policy_exclude,
+        },
     }
 }
 
@@ -430,27 +442,6 @@ fn clean_allow_builds(
             AllowBuildValue::Other(_) => None,
         })
         .collect()
-}
-
-/// The clean string overrides, and the names of the ones written in a
-/// non-scalar form.
-fn split_overrides(
-    entries: Option<IndexMap<String, OverrideValue>>,
-) -> (Option<IndexMap<String, String>>, HashSet<String>) {
-    let mut non_scalar_overrides = HashSet::new();
-    let overrides = entries.map(|entries| {
-        entries
-            .into_iter()
-            .filter_map(|(name, value)| match value {
-                OverrideValue::String(specifier) => Some((name, specifier)),
-                OverrideValue::Other(_) => {
-                    non_scalar_overrides.insert(name);
-                    None
-                }
-            })
-            .collect()
-    });
-    (overrides, non_scalar_overrides)
 }
 
 impl ManifestDocument {

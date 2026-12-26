@@ -1,14 +1,14 @@
-use super::{
-    Ecosystem,
+use super::super::{
     LOG_NAMESPACE,
     LogId,
-    Storage,
 };
+use crate::Storage;
 use pnpm_transparency_log::NoteSigner;
 use pnpr_config::{
     DatabaseBackend,
     HostedStoreConfig,
 };
+use pnpr_package_name::Ecosystem;
 use tempfile::TempDir;
 
 const LOG_SIGNING_KEY: &str =

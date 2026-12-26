@@ -1,36 +1,50 @@
 use super::{
-    ChildSeedScope,
-    DependencySpec,
-    HashSet,
+    super::{
+        DependencySpec,
+        manifest::extract_children,
+        reuse::{
+            node_depends_on_changed_direct_dep,
+            reuses_node,
+        },
+        tree_ctx::{
+            TreeCtx,
+            declaring_manifest_dir,
+            opts_for_child_spec,
+            project_relative_cache_scope,
+        },
+        update_scope::is_update_target,
+        workspace_ctx::{
+            WantedKey,
+            children_warmup_claimed,
+            claim_children_warmup,
+        },
+    },
     NodeKind,
     NodeSeed,
-    ParentPkgAliases,
-    Pipe,
-    PkgNameVerPeer,
+    child_seeds::{
+        ChildSeedScope,
+        child_wanted,
+        landed_on_prior_entry,
+        resolves_children_through_catalogs,
+        walk_child_specs,
+    },
+    package_root_link::wanted_package_root_link,
+    workspace_resolution::resolve_wanted_cached,
+};
+use crate::{
+    parent_pkg_aliases::ParentPkgAliases,
+    peer_provider::peer_shadowed_dependencies,
+};
+use async_recursion::async_recursion;
+use futures_util::future;
+use pipe_trait::Pipe;
+use pnpm_lockfile::PkgNameVerPeer;
+use pnpm_resolving_resolver_base::{
     ResolveOptions,
     Resolver,
-    TreeCtx,
     WantedDependency,
-    WantedKey,
-    async_recursion,
-    child_wanted,
-    children_warmup_claimed,
-    claim_children_warmup,
-    declaring_manifest_dir,
-    extract_children,
-    future,
-    is_update_target,
-    landed_on_prior_entry,
-    node_depends_on_changed_direct_dep,
-    opts_for_child_spec,
-    peer_shadowed_dependencies,
-    project_relative_cache_scope,
-    resolve_wanted_cached,
-    resolves_children_through_catalogs,
-    reuses_node,
-    walk_child_specs,
-    wanted_package_root_link,
 };
+use rustc_hash::FxHashSet as HashSet;
 
 /// Speculatively warm a freshly-seeded node's whole subtree so its
 /// packuments download while the level barriers wait for their

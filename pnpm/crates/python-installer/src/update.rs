@@ -4,7 +4,6 @@ use super::{
     Discovery,
     InstallOptions,
     Prepared,
-    Reporter,
     manifest,
     outdated::{
         PythonDependencyGroup,
@@ -29,6 +28,7 @@ use pnpm_python_resolver::{
     LockIndex,
     Lockfile,
 };
+use pnpm_reporter::Reporter;
 use rewrite::{
     rewrite_pyproject,
     rewrite_pyproject_many,

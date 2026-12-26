@@ -1,16 +1,19 @@
 use super::{
-    Action,
-    Digest,
-    ErrorCode,
+    super::{
+        authentication::{
+            Action,
+            Ownership,
+            authorize_with_ownership,
+        },
+        package_reads::RegistrySource,
+    },
     HostedRepo,
-    ImageDocument,
-    Ownership,
-    RegistrySource,
     Request,
-    authorize_with_ownership,
     error,
-    no_content,
-    registry_error,
+    response::{
+        no_content,
+        registry_error,
+    },
 };
 use crate::archive_gc::liveness::referenced_document_blobs;
 use axum::{
@@ -18,6 +21,11 @@ use axum::{
     response::Response,
 };
 use pnpr_error::RegistryError;
+use pnpr_oci::{
+    Digest,
+    ErrorCode,
+    ImageDocument,
+};
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::{
     DOCUMENT_WRITE_RETRIES,

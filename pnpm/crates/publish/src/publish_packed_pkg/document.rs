@@ -1,10 +1,12 @@
 use super::{
-    Map,
-    NormalizedRegistryUrl,
     PublishPackedPkgError,
-    Value,
-    is_valid_old_npm_package_name,
     join_registry,
+};
+use crate::registry_config_keys::NormalizedRegistryUrl;
+use pnpm_package_name::is_valid_old_npm_package_name;
+use serde_json::{
+    Map,
+    Value,
 };
 
 /// The tarball digests written into the document's `dist`, already computed by

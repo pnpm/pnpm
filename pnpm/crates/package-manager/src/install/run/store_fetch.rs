@@ -2,11 +2,11 @@
 //! [`RunMode::fetches_into_store`].
 
 use super::{
-    InstallError,
-    InstallOwned,
+    super::InstallError,
     InstallView,
-    Lockfiles,
-    RunMode,
+    mode::RunMode,
+    owned::InstallOwned,
+    wanted::Lockfiles,
 };
 use crate::store_fetch::StoreFetchScope;
 use pnpm_lockfile::Lockfile;

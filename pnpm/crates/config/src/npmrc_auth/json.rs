@@ -1,23 +1,27 @@
 use super::{
-    BTreeSet,
-    Config,
-    DEFAULT_REGISTRY_SCOPE,
-    EnvVar,
-    IndexMap,
     NpmrcAuth,
-    env_replace_lossy,
-    is_package_scope,
-    nerf_dart,
-    split_creds_key,
+    credential_keys::{
+        is_package_scope,
+        split_creds_key,
+    },
 };
-use crate::config_env::{
-    EmptyEnvValue,
-    read_pnpm_config_env,
+use crate::{
+    Config,
+    api::EnvVar,
+    config_env::{
+        EmptyEnvValue,
+        read_pnpm_config_env,
+    },
 };
+use indexmap::IndexMap;
+use pnpm_env_replace::env_replace_lossy;
 use pnpm_network::{
+    DEFAULT_REGISTRY_SCOPE,
     canonicalize_npm_registry_url,
+    nerf_dart,
     normalize_registry_url,
 };
+use std::collections::BTreeSet;
 
 /// What the config files (the `.npmrc` files as much as the yamls)
 /// declared about the default registry, as opposed to what the cascade

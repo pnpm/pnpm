@@ -1,28 +1,22 @@
 pub(super) mod npm_errors;
 
 pub(super) use super::{
-    Action,
-    AppInner,
     AppState,
-    AuthedCaller,
-    CanonicalPackageName,
     MAX_LOGIN_BODY_BYTES,
     MAX_PUBLISH_BODY_BYTES,
     MAX_TEAM_BODY_BYTES,
-    RegistrySource,
     TargetRegistry,
-    authenticate,
-    authorize_package,
-    authorize_package_write,
+    authentication::{
+        Action,
+        AuthedCaller,
+        authenticate,
+        authorize_package,
+        authorize_package_write,
+    },
     batch,
-    caller_scoped,
     cargo,
-    check_publish_tombstone,
-    delete_package,
-    delete_tarball,
-    get_dist_tags,
-    get_org_teams,
-    get_team_members,
+    ecosystem::caller_scoped,
+    files,
     health::{
         serve_live,
         serve_ping,
@@ -32,23 +26,41 @@ pub(super) use super::{
     maven,
     not_found,
     oci,
-    pnpr_protocols_disabled,
+    organizations::{
+        get_org_teams,
+        get_team_members,
+        serve_org_packages,
+    },
+    package_mutation::{
+        delete_package,
+        delete_tarball,
+        get_dist_tags,
+        remove_dist_tag,
+        set_dist_tag,
+        update_packument,
+    },
+    package_reads::{
+        RegistrySource,
+        serve_packument,
+        serve_tarball,
+        serve_version_manifest,
+    },
+    package_search::serve_search,
+    pnpr_protocol::{
+        pnpr_protocols_disabled,
+        serve_pnpr_handshake,
+    },
     private_no_cache,
-    publish_package,
+    publishing::{
+        check_publish_tombstone,
+        publish_package,
+    },
     pypi,
-    remove_dist_tag,
     resolve_write_target,
     serve_metrics,
-    serve_org_packages,
-    serve_package_tarball,
-    serve_packument,
-    serve_pnpr_handshake,
-    serve_search,
-    serve_tarball,
-    serve_version_manifest,
-    set_dist_tag,
-    split_package_identifier,
     staged,
+    state::AppInner,
+    tar_registry::split_package_identifier,
     team_access::{
         grant_team_access,
         list_team_packages,
@@ -61,8 +73,9 @@ pub(super) use super::{
         destroy_team,
         remove_team_member,
     },
-    update_packument,
+    version_tarballs::serve_package_tarball,
 };
+pub(super) use pnpr_package_name::CanonicalPackageName;
 pub(crate) use request_timeout::RequestDeadline;
 
 mod account_handlers;
@@ -114,22 +127,11 @@ use std::sync::Arc;
 
 use axum::{
     Router,
-    extract::{
-        DefaultBodyLimit,
-        Path,
-        RawQuery,
-        State,
-    },
+    extract::DefaultBodyLimit,
     http::{
-        HeaderMap,
         HeaderValue,
         Method,
-        StatusCode,
         header,
-    },
-    response::{
-        IntoResponse,
-        Response,
     },
     routing::{
         any,
@@ -151,7 +153,6 @@ use pnpr_config::{
     RoutingConfig,
 };
 use pnpr_registry::Ecosystem;
-use serde::Deserialize;
 
 pub(super) fn router_with_auth_and_osv(
     config: Config,
@@ -375,6 +376,7 @@ fn registry_routes(router: Router<AppState>) -> Router<AppState> {
     router
         .nest(&Ecosystem::Npm.base_path(), account_routes().merge(npm))
         .merge(cargo::routes())
+        .merge(files::routes())
         .merge(maven::routes())
         .merge(pypi::routes())
         .merge(oci::routes())
@@ -406,7 +408,7 @@ fn npm_registry_routes() -> Router<AppState> {
         let path = |tail: &str| format!("{base}{tail}");
         let with_teams = team_routes(staged_routes(ping_route(router, base), base), base);
         let with_audit = super::security_audit::routes(with_teams, base)
-            .route(&path("/-/pnpr"), get(super::serve_npm_handshake))
+            .route(&path("/-/pnpr"), get(super::pnpr_protocol::serve_npm_handshake))
             .route(&path("/-/v1/search"), get(get_search))
             .route(&path("/-/npm/v1/keys"), get(super::attestations::get_keys))
             .route(&path("/-/log/{*resource}"), get(super::log_routes::get_log_resource))

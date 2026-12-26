@@ -1,14 +1,18 @@
 use super::{
     CWD,
-    LogEvent,
-    LogLevel,
-    MaxLogLevel,
-    ReporterOptions,
-    UnusedOverrideLog,
     render,
     resolution_done,
     state,
     state_with_options,
+};
+use pnpm_default_reporter::{
+    MaxLogLevel,
+    state::ReporterOptions,
+};
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
+    UnusedOverrideLog,
 };
 
 fn unused_override(selector: &str) -> LogEvent {

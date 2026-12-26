@@ -1,47 +1,61 @@
 mod persist_allowed_picks;
 
 use super::{
-    Catalogs,
-    Display,
-    Error,
-    InstallFamilySelection,
-    LocalLockfileInstall,
-    Lockfile,
-    MaybeLazyLockfile,
-    PnprBenchmarkRegistryOverride,
-    PnprClient,
-    PnprClientError,
     PnprLink,
-    PnprRequestInputs,
     PnprTarget,
-    Reporter,
-    ResolveProject,
-    ResolveProjectsOptions,
-    State,
-    TarballPrefetcher,
-    WantedLockfileSatisfactionCheck,
-    check_pnpr_applied_settings,
-    full_workspace_importer_ids,
-    install_from_local_lockfile,
-    link_pnpr_lockfile,
-    merge_and_save_pnpr_lockfile,
-    pnpr_catalogs,
     pnpr_local_specs::{
         PnprLocalDependencyUnsupported,
         check_pnpr_lockfile_specs_and_config,
         check_pnpr_project_specs_and_config,
     },
-    pnpr_lockfile_dir,
-    pnpr_request_inputs,
-    report_merged_lockfile_conflicts,
-    resolve_projects_for_pnpr,
-    resolve_projects_options,
-    selection_importer_ids,
-    verify_frozen_pnpr_preflight,
-    wanted_lockfile_satisfies_workspace,
+    pnpr_lockfile::{
+        LocalLockfileInstall,
+        full_workspace_importer_ids,
+        install_from_local_lockfile,
+        link_pnpr_lockfile,
+        merge_and_save_pnpr_lockfile,
+        pnpr_lockfile_dir,
+        selection_importer_ids,
+        verify_frozen_pnpr_preflight,
+    },
+    pnpr_request::{
+        PnprBenchmarkRegistryOverride,
+        PnprRequestInputs,
+        check_pnpr_applied_settings,
+        pnpr_catalogs,
+        pnpr_request_inputs,
+        resolve_projects_for_pnpr,
+        resolve_projects_options,
+    },
+};
+use crate::{
+    cli_args::pipelines::InstallFamilySelection,
+    state::State,
+};
+use derive_more::{
+    Display,
+    Error,
 };
 use miette::WrapErr;
 use persist_allowed_picks::persist_allowed_picks;
+use pnpm_catalogs_types::Catalogs;
+use pnpm_lockfile::{
+    Lockfile,
+    MaybeLazyLockfile,
+};
+use pnpm_package_manager::{
+    TarballPrefetcher,
+    WantedLockfileSatisfactionCheck,
+    report_merged_lockfile_conflicts,
+    wanted_lockfile_satisfies_workspace,
+};
+use pnpm_pnpr_client::{
+    PnprClient,
+    PnprClientError,
+    ResolveProject,
+    ResolveProjectsOptions,
+};
+use pnpm_reporter::Reporter;
 
 /// Resolve the active project or selected workspace projects through a
 /// `pnpr` server, then link them.

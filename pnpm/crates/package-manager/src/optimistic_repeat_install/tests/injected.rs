@@ -2,7 +2,6 @@
 //! consumer's `node_modules` through a `file:` snapshot.
 
 use super::{
-    super::Decision,
     backdate_validated_files,
     content_check_decision,
     isolated_included,
@@ -10,6 +9,7 @@ use super::{
     write_state,
     write_state_with_pnpmfiles,
 };
+use crate::install_state::Decision;
 use pnpm_config::Config;
 use pnpm_lockfile::Lockfile;
 use pnpm_package_manifest::PackageManifest;

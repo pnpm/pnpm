@@ -1,9 +1,5 @@
 use super::{
-    TempDir,
-    UpdateWorkspaceManifestOptions,
-    WORKSPACE_MANIFEST_FILENAME,
     catalogs,
-    fs,
     run,
     run_age_excludes,
     run_allow_builds,
@@ -12,8 +8,14 @@ use super::{
     run_patched_deps,
     run_remove_overrides,
     run_scaffold_allow_builds,
+};
+use crate::{
+    UpdateWorkspaceManifestOptions,
+    WORKSPACE_MANIFEST_FILENAME,
     update_workspace_manifest,
 };
+use std::fs;
+use tempfile::TempDir;
 
 #[test]
 fn catalog_entry_is_added_to_a_flow_mapping() {

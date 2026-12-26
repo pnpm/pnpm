@@ -1,13 +1,14 @@
 //! How the benchmark launches a revision's mocks and pnpr server.
-use command_extra::CommandExtra;
-
 use super::{
-    PnprServerPaths,
-    RevisionMockRegistry,
     registries_home::RegistriesHome,
-    server_config::pnpr_benchmark_public_url,
+    server_config::{
+        PnprServerPaths,
+        RevisionMockRegistry,
+        pnpr_benchmark_public_url,
+    },
 };
 use crate::latency_proxy::LatencyProxy;
+use command_extra::CommandExtra;
 use std::{
     fs::File,
     path::Path,

@@ -1,10 +1,10 @@
 use super::{
     LocalDepContext,
-    SpecDirs,
     children::catalog_child_is_fresh,
     dependency_manifests_by_dir,
     peers::check_recorded_peer_specs_match,
     project_manifests_by_dir,
+    spec::SpecDirs,
 };
 use crate::install::FreshnessCheckError;
 use pnpm_catalogs_resolver::CatalogResolutionError;
@@ -585,6 +585,7 @@ fn a_dependency_that_became_optional_is_outdated_on_a_frozen_install() {
 #[test]
 fn a_pinned_source_child_is_resolved_again_unless_frozen_on_the_same_source() {
     const COMMIT: &str = "97edff6f525f192a3f83cea1944765f769ae2678";
+    const SHA256_COMMIT: &str = "4158440b68fd5fbf48fb41c3f7b166c7fc09bf2cde032079d307855ca7be6987";
     let codeload = format!("https://codeload.github.com/kevva/is-positive/tar.gz/{COMMIT}");
     let cases = [
         (
@@ -628,6 +629,11 @@ fn a_pinned_source_child_is_resolved_again_unless_frozen_on_the_same_source() {
             format!("github:kevva/is-positive#{COMMIT}&path:/sub"),
             format!("github:kevva/is-positive#{COMMIT}&path:/other"),
             format!("{codeload}#path:/sub"),
+        ),
+        (
+            format!("github:kevva/is-positive#{SHA256_COMMIT}"),
+            format!("github:kevva/is-positive#{}", "1".repeat(64)),
+            format!("git+https://github.com/kevva/is-positive.git#{SHA256_COMMIT}"),
         ),
     ];
     for (locked_spec, other_spec, locked_ref) in cases {

@@ -1,35 +1,47 @@
 use super::{
     super::{
-        ApplyMaterializationInputs,
-        AtomicU8,
         InstallError,
-        MaterializationInputs,
-        PackageManifest,
-        PathBuf,
-        Reporter,
         StateInvalidation,
-        apply_materialization_result,
+        apply_materialization::{
+            ApplyMaterializationInputs,
+            apply_materialization_result,
+        },
         materialize,
+        materialize::MaterializationInputs,
     },
-    Dispatched,
     InstallRunOutcome,
-    InstallScope,
-    Loaded,
-    Lockfiles,
-    RepeatInstallVerdict,
     RunExecution,
     Verification,
     dispatch::{
+        Dispatched,
         announce_import,
         dispatch,
     },
-    load_lockfiles,
+    fast_path::{
+        RepeatInstallVerdict,
+        report_already_up_to_date,
+    },
+    lockfile_load::{
+        Loaded,
+        load_lockfiles,
+    },
     pre_resolution::apply_or_run_pre_resolution_hook,
-    report_already_up_to_date,
-    settle_wanted_lockfile,
     settled::Settled,
     time_machine_capture::capture_time_machine_exclusions,
-    workspace_projects,
+    wanted::{
+        Lockfiles,
+        settle_wanted_lockfile,
+    },
+    workspace::{
+        InstallScope,
+        workspace_projects,
+    },
+};
+use pnpm_package_manifest::PackageManifest;
+use pnpm_reporter::Reporter;
+use std::{
+    path::PathBuf,
+    sync::atomic::AtomicU8,
 };
 use tracing::Instrument as _;
 
@@ -65,7 +77,7 @@ impl<'a> RunExecution<'a> {
 
     pub(super) async fn run<Reporter: self::Reporter + 'static>(
         mut self,
-        time_machine_exclusions: &mut super::super::TimeMachineExclusions,
+        time_machine_exclusions: &mut super::super::time_machine::TimeMachineExclusions,
     ) -> Result<InstallRunOutcome, InstallError> {
         let mut scope = self.select_scope();
         capture_time_machine_exclusions(&self, &scope, time_machine_exclusions);

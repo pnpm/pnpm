@@ -1,8 +1,8 @@
 use super::{
-    LockMode,
     lock_file,
     try_lock_file,
 };
+use crate::LockMode;
 use std::fs::{
     File,
     TryLockError,

@@ -24,14 +24,11 @@ use crate::cli_args::{
         ExecutionStatus,
         Status,
         check_workspace_requirements,
-        count_failures,
         discover_workspace_projects,
-        filtered_projects_dependencies,
         find_resume_root,
         print_no_projects_matched,
         projects_to_verify,
         select_recursive_projects,
-        write_recursive_summary,
     },
     reporter::{
         ReporterType,
@@ -51,32 +48,23 @@ use derive_more::{
 use indexmap::IndexMap;
 use miette::Diagnostic;
 use pnpm_config::Config;
-use pnpm_executor::{
-    ProcessTracker,
-    ScriptOutput,
-};
+use pnpm_executor::ProcessTracker;
 use pnpm_reporter::LogEvent;
 use pnpm_workspace_task_scheduler::{
     ScheduleTasksOptions,
     SequenceTasksOptions,
-    TaskCompletion,
     TaskGraph,
     TaskKey,
     TaskNode,
     is_serial_task_graph,
     resume_task_graph_from,
-    reverse_task_graph,
     schedule_tasks,
     sequence_tasks,
 };
 use std::{
     collections::HashSet,
-    path::{
-        Path,
-        PathBuf,
-    },
+    path::Path,
     sync::Mutex,
-    time::Instant,
 };
 use tasks::{
     ExecTaskContext,

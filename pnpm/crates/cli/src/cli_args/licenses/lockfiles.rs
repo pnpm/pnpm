@@ -1,10 +1,12 @@
 use super::{
+    super::package_dirs::PackageDirs,
     BelongsTo,
-    Include,
-    PackageDirs,
-    collect_dependencies,
-    compare_package_names,
-    compare_versions,
+    dependencies::{
+        LicensesInclude,
+        collect_dependencies,
+        compare_package_names,
+        compare_versions,
+    },
 };
 use crate::cli_args::{
     listed_projects::listed_projects,
@@ -40,7 +42,7 @@ impl LicensedPackages {
         config: &Config,
         dir: &Path,
         recursive: bool,
-        include: Include,
+        include: LicensesInclude,
     ) -> miette::Result<Self> {
         let walk = LockfileWalk {
             config,
@@ -80,7 +82,7 @@ impl LicensedPackages {
 struct LockfileWalk<'a> {
     config: &'a Config,
     dir: &'a Path,
-    include: Include,
+    include: LicensesInclude,
     installability: InstallabilityOptions<'a>,
 }
 

@@ -1,16 +1,18 @@
 use super::{
-    CommandTempCwd,
-    Path,
     assert_failure,
     assert_success,
-    fs,
     stdout,
 };
 use assert_cmd::cargo::CommandCargoExt;
 use command_extra::CommandExtra;
-use std::process::{
-    Command,
-    Output,
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use std::{
+    fs,
+    path::Path,
+    process::{
+        Command,
+        Output,
+    },
 };
 
 const LEGACY_NODE: &str = "@pnpm.e2e/for-legacy-node";

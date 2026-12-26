@@ -6,9 +6,11 @@ use super::{
     PreservedModules,
     SymlinkTargets,
     existing_dirent_kind,
-    file_matches_store_entry,
     marker_present,
-    populate_dir,
+    placement::{
+        file_matches_store_entry,
+        populate_dir,
+    },
 };
 mod swap;
 use crate::import_into_fresh_target;

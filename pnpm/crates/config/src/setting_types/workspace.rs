@@ -1,6 +1,6 @@
 pub use pnpm_workspace::map_settings::CatalogMode;
 
-use super::{
+use serde::{
     Deserialize,
     Serialize,
 };

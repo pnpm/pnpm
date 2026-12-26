@@ -24,60 +24,30 @@ pub(crate) use render::{
 pub(crate) use workspace::standalone_project_outdated;
 
 use crate::{
-    State,
     cli_args::{
-        catalogs::configured_catalogs,
         ecosystem_deps::{
             declared_ecosystem_dep_names,
             requires_ecosystem_lockfile,
         },
         install::resolve_bool_override,
-        recursive::discover_workspace_projects,
         release_notes::UpgradeNotes,
-        sanitize::sanitize_inline,
     },
+    state::State,
 };
 use clap::{
     Args,
     ValueEnum,
 };
 use filters::OutdatedFilters;
-use miette::IntoDiagnostic;
-use node_semver::Version;
-use owo_colors::Stream;
-use pnpm_catalogs_protocol_parser::parse_catalog_protocol;
-use pnpm_catalogs_resolver::{
-    CatalogAnchor,
-    CatalogResolutionResult,
-    WantedDependency as CatalogWantedDependency,
-    resolve_from_catalog,
-};
-use pnpm_catalogs_types::Catalogs;
 use pnpm_config::Config;
-use pnpm_config_parse_overrides::parse_overrides_iter;
 use pnpm_github_actions as github_actions;
 use pnpm_lockfile::Lockfile;
-use pnpm_matcher::{
-    Matcher,
-    create_matcher,
-};
-use pnpm_network::ThrottledClient;
-use pnpm_package_manager::{
-    PickPolicy,
-    VersionsOverrider,
-    create_configured_registry_resolver,
-};
+use pnpm_matcher::Matcher;
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
 };
 use pnpm_reporter::Reporter;
-use pnpm_resolving_default_resolver::DefaultResolver;
-use pnpm_resolving_resolver_base::{
-    LatestQuery,
-    ResolveOptions,
-    WantedDependency as ResolverWantedDependency,
-};
 use render::{
     recursive_json_entries,
     render_json,
@@ -87,17 +57,10 @@ use render::{
     render_recursive_table,
     render_table,
     sort_outdated,
-    sort_workspace_outdated,
     workspace_rows,
     write_output,
 };
-use std::{
-    borrow::Cow,
-    collections::HashMap,
-    io::Write,
-    path::PathBuf,
-    sync::Arc,
-};
+use std::sync::Arc;
 use workspace::{
     OutdatedInWorkspace,
     loaded_lockfile,
@@ -294,7 +257,7 @@ impl OutdatedArgs {
         sort_outdated(outdated, self.output.sort_by);
         let packages: Vec<&OutdatedPackage> = outdated.iter().collect();
         let notes = self.release_notes(config, &packages).await?;
-        self.write_rendered(outdated, &notes);
+        self.write_rendered(outdated, &notes, config.resolved_reference_time());
 
         Ok(if outdated.is_empty() { OutdatedOutcome::UpToDate } else { OutdatedOutcome::Outdated })
     }
@@ -307,11 +270,16 @@ impl OutdatedArgs {
         crate::github_actions::selects_actions_only(&self.packages, package_patterns)
     }
 
-    fn write_rendered(&self, outdated: &[OutdatedPackage], notes: &[Option<UpgradeNotes>]) {
+    fn write_rendered(
+        &self,
+        outdated: &[OutdatedPackage],
+        notes: &[Option<UpgradeNotes>],
+        now: jiff::Timestamp,
+    ) {
         let format = self.resolve_format();
         let output = match format {
-            OutdatedFormat::Table => render_table(outdated, self.output.long),
-            OutdatedFormat::List => render_list(outdated, self.output.long),
+            OutdatedFormat::Table => render_table(outdated, self.output.long, now),
+            OutdatedFormat::List => render_list(outdated, self.output.long, now),
             OutdatedFormat::Json => render_json(outdated, self.output.long),
         };
         let packages: Vec<&OutdatedPackage> = outdated.iter().collect();
@@ -335,10 +303,11 @@ impl OutdatedArgs {
             )
         } else {
             let rows = workspace_rows(outdated);
+            let now = config.resolved_reference_time();
             let output = if format == OutdatedFormat::Table {
-                render_recursive_table(&rows, self.output.long)
+                render_recursive_table(&rows, self.output.long, now)
             } else {
-                render_recursive_list(&rows, self.output.long)
+                render_recursive_list(&rows, self.output.long, now)
             };
             (
                 output,

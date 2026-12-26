@@ -1,10 +1,6 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
     ManifestDeps,
     WorkspaceFixture,
-    fs,
     node_major,
     package_map_contents,
     pnpm_at,
@@ -17,6 +13,12 @@ use super::{
     write_workspace_yaml,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::fs;
 
 #[test]
 fn package_map_resolves_declared_hoisted_dependencies_at_runtime() {

@@ -5,6 +5,10 @@
 //! specifier. A dependency `dependenciesMeta` marks `injected`, `optional`,
 //! or `tool` adds `injected: true`, `optional: true`, or `tool: true`.
 //!
+//! A `runtime:` specifier is written as `tool:`, like the keys, and a `tool:`
+//! specifier reads as `runtime:`, the spelling pnpm gives a
+//! `devEngines.runtime` entry.
+//!
 //! The version follows from an exact version, from an `npm:` alias of an
 //! exact version, from a `link:` or `file:` path, from a `catalog:`
 //! specifier through the `catalogs` section, and from a `workspace:`
@@ -23,16 +27,22 @@ use crate::{
     ProjectSnapshot,
     ResolvedDependencyMap,
     ResolvedDependencySpec,
+    RuntimeSpelling,
     implied_version::{
         InjectedPaths,
         implied_version,
         link_path,
     },
 };
+use pnpm_tool_protocol::{
+    RUNTIME_PROTOCOL,
+    TOOL_PROTOCOL,
+};
 use serde::{
     Deserialize,
     Deserializer,
     Serialize,
+    Serializer,
     de::{
         self,
         MapAccess,
@@ -45,7 +55,7 @@ use std::collections::HashMap;
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum NextImporterDep {
-    Specifier(String),
+    Specifier(#[serde(serialize_with = "write_specifier")] String),
     Named(Box<NextNamedDep>),
     Resolved(Box<NextResolvedDep>),
 }
@@ -54,6 +64,7 @@ pub enum NextImporterDep {
 /// that name the snapshot, or marked `injected`, `optional`, or `tool`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NextNamedDep {
+    #[serde(serialize_with = "write_specifier")]
     pub specifier: String,
     #[serde(default, rename = "with", skip_serializing_if = "Option::is_none")]
     pub peers: Option<NamedBindings>,
@@ -63,6 +74,28 @@ pub struct NextNamedDep {
     pub optional: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tool: bool,
+}
+
+#[expect(clippy::ptr_arg, reason = "the signature serde's `serialize_with` calls")]
+fn write_specifier<Ser: Serializer>(
+    specifier: &String,
+    serializer: Ser,
+) -> Result<Ser::Ok, Ser::Error> {
+    match specifier.strip_prefix(RUNTIME_PROTOCOL) {
+        Some(selector) if RuntimeSpelling::current() == RuntimeSpelling::Tool => {
+            serializer.collect_str(&format_args!("{TOOL_PROTOCOL}{selector}"))
+        }
+        _ => serializer.serialize_str(specifier),
+    }
+}
+
+/// `specifier` with `tool:` spelled `runtime:`, so that it equals the version
+/// it implies whichever way the manifest spells it.
+pub(super) fn runtime_spelled(specifier: String) -> String {
+    match specifier.strip_prefix(TOOL_PROTOCOL) {
+        Some(selector) => format!("{RUNTIME_PROTOCOL}{selector}"),
+        None => specifier,
+    }
 }
 
 /// The map form of a dependency as read. `version` is absent when it
@@ -93,6 +126,7 @@ impl From<DepWire> for NextImporterDep {
             tool,
         } = wire;
         let flags = RecordedMetaFlags { injected, optional, tool };
+        let specifier = runtime_spelled(specifier);
         match (version, peers) {
             (Some(version), peers) => NextImporterDep::Resolved(Box::new(NextResolvedDep {
                 specifier,
@@ -128,14 +162,14 @@ impl<'de> Deserialize<'de> for NextImporterDep {
             }
 
             fn visit_str<Error: de::Error>(self, text: &str) -> Result<NextImporterDep, Error> {
-                Ok(NextImporterDep::Specifier(text.to_owned()))
+                Ok(NextImporterDep::Specifier(runtime_spelled(text.to_owned())))
             }
 
             fn visit_string<Error: de::Error>(
                 self,
                 text: String,
             ) -> Result<NextImporterDep, Error> {
-                Ok(NextImporterDep::Specifier(text))
+                Ok(NextImporterDep::Specifier(runtime_spelled(text)))
             }
 
             fn visit_map<Map: MapAccess<'de>>(
@@ -154,6 +188,7 @@ impl<'de> Deserialize<'de> for NextImporterDep {
 /// A dependency whose version is written out.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NextResolvedDep {
+    #[serde(serialize_with = "write_specifier")]
     pub specifier: String,
     pub version: ImporterDepVersion,
     /// The bindings that name the snapshot, where the project's scope does

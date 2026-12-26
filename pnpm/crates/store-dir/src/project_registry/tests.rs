@@ -1,10 +1,10 @@
 use super::{
-    create_short_hash,
     get_registered_projects,
     path_contains,
     register_project,
 };
 use crate::StoreDir;
+use pnpm_crypto_hash::create_short_hash;
 use std::{
     fs,
     path::{

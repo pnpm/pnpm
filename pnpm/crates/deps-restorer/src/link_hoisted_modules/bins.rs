@@ -1,5 +1,4 @@
 use super::{
-    DepHierarchy,
     HeldBackBinsDir,
     LinkHoistedModulesError,
     LinkHoistedModulesOpts,
@@ -8,6 +7,7 @@ use crate::{
     BinCandidates,
     BinTargets,
     BinsDirPass,
+    DepHierarchy,
 };
 use pnpm_cmd_shim::PackageBinSource;
 use std::{

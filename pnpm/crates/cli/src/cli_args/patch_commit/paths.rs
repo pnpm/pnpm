@@ -1,15 +1,19 @@
-use super::{
-    Component,
-    PatchCommitError,
-    Path,
-    PathBuf,
-    PkgFilesForDiff,
-    State,
-    create_short_hash,
-    fs,
-    io,
+use super::PatchCommitError;
+use crate::state::State;
+use pnpm_crypto_hash::create_short_hash;
+use pnpm_fs::{
     is_subdir,
     lexical_normalize,
+};
+use pnpm_package_manager::PkgFilesForDiff;
+use std::{
+    fs,
+    io,
+    path::{
+        Component,
+        Path,
+        PathBuf,
+    },
 };
 
 pub(super) struct PatchFileWriteContext {

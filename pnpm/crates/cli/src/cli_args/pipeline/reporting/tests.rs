@@ -1,8 +1,8 @@
 use super::{
-    Config,
     cache_environment,
     normalize_node_path,
 };
+use pnpm_config::Config;
 #[cfg(windows)]
 use std::path::Path;
 

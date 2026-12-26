@@ -1,11 +1,11 @@
 use super::{
-    ShimTarget,
     cmd_shim,
     pnpm_may_take_slot,
     pnpm_shim_engine,
     remove_pnpm_shims,
     serves_pnpm_shims,
 };
+use crate::shim_dispatch::ShimTarget;
 use pnpm_cmd_shim::{
     read_native_shim_target,
     write_native_shim_target,

@@ -11,10 +11,15 @@ use super::{
         config_blocks_fast_path,
         deps_status::RUN_IGNORED_SETTINGS,
     },
-    current_settings,
     isolated_included,
 };
-use crate::install_state::first_setting_drift;
+use crate::install_state::{
+    first_setting_drift,
+    settings::{
+        ComparedRegistryRoutes,
+        current_settings,
+    },
+};
 use indexmap::IndexMap;
 use pnpm_config::{
     Config,
@@ -84,6 +89,8 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("agent_skills_disabled", Through("the agent skill targets, compared after the fast path")),
     ("agent_skills_target_root", Through("where agent skill links are written, compared after the fast path")),
     ("allow_builds", Recorded { key: "allowBuilds", change: |config| { config.allow_builds.insert("foo".into(), true); } }),
+    ("allow_builds_from_permissions", NotAnInput(DERIVED)),
+    ("allow_builds_override", NotAnInput(DERIVED)),
     ("allow_skills", Recorded { key: "allowSkills", change: |config| { config.allow_skills.insert("foo".into(), pnpm_config::SkillsPermission::All(true)); } }),
     ("allow_unused_patches", NotAnInput("whether an unused patch fails the install")),
     ("allowed_deprecated_versions", NotAnInput(RESOLUTION_ONLY)),
@@ -327,6 +334,7 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("trust_policy_ignore_after", Recorded { key: "trustPolicyIgnoreAfter", change: |config| config.trust_policy_ignore_after = Some(1) }),
     ("unused_patch_policies", Unseen("a full install re-checks unused patches under the stricter policy, while the fast path does not record unused patch policies yet")),
     ("unused_patch_policy", Unseen("a full install re-checks unused patches under the stricter policy, while the fast path does not record unused patch policies yet")),
+    ("unused_permissions_policy", NotAnInput("warns about or prunes permission entries that match no dependency")),
     ("update_config", NotAnInput(OTHER_COMMAND)),
     ("update_notifier", NotAnInput(CLI_ONLY)),
     ("use_git_branch_lockfile", Through(LOCKFILE_LOCATION)),
@@ -338,7 +346,6 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("virtual_store_dir_max_length", Recorded { key: "virtualStoreDirMaxLength", change: |config| config.virtual_store_dir_max_length += 1 }),
     ("virtual_store_only", NotAnInput("only `pnpm fetch` sets it, which does not take the fast path")),
     ("warn_unused_overrides", NotAnInput(CLI_ONLY)),
-    ("warn_unused_permissions", NotAnInput(CLI_ONLY)),
     ("workspace_concurrency", NotAnInput(SCRIPTS)),
     ("workspace_dir", Through("the workspace root the checks run in")),
     ("workspace_includes", Through("the project list, compared by the project-structure check")),
@@ -413,12 +420,33 @@ const RUN_GATE_IGNORES: &[&str] = &[
     "dependencyFilters",
     "globalVirtualStoreDir",
     "registryPrefixes",
+    "registryRoutes",
     "runtime",
     "runtimeOnFail",
     "storeDir",
     "trustLockfile",
     "virtualStoreDirMaxLength",
 ];
+
+#[test]
+fn installed_registry_routes_stand_in_only_where_the_gate_compares_them() {
+    let base = Config::default();
+    let mut routed = base.clone();
+    routed.registries_by_scope.insert("@foo".into(), "https://example.test/".into());
+    let mut moved = base.clone();
+    moved.registries_by_scope.insert("@foo".into(), "https://moved.example.test/".into());
+    let mut state = recorded_state(&base);
+    state.settings.installed_registry_routes =
+        Some(crate::install_state::settings::recorded_registry_routes(&routed));
+    let drift = |config: &Config, registry_routes| {
+        first_setting_drift(&state, config, &|| None, repeat_layout(), &[], registry_routes)
+    };
+
+    assert_eq!(drift(&routed, ComparedRegistryRoutes::Installed), None);
+    assert_eq!(drift(&routed, ComparedRegistryRoutes::Resolved), Some("registryRoutes"));
+    assert_eq!(drift(&moved, ComparedRegistryRoutes::Installed), Some("registryRoutes"));
+    assert_eq!(run_gate_drift(&state, &moved), None);
+}
 
 #[test]
 fn every_blocking_field_blocks_the_fast_path() {
@@ -440,11 +468,25 @@ fn recorded_state(config: &Config) -> WorkspaceState {
 }
 
 fn install_gate_drift(state: &WorkspaceState, config: &Config) -> Option<&'static str> {
-    first_setting_drift(state, config, &|| None, repeat_layout(), &[])
+    first_setting_drift(
+        state,
+        config,
+        &|| None,
+        repeat_layout(),
+        &[],
+        ComparedRegistryRoutes::Resolved,
+    )
 }
 
 fn run_gate_drift(state: &WorkspaceState, config: &Config) -> Option<&'static str> {
-    first_setting_drift(state, config, &|| None, repeat_layout(), RUN_IGNORED_SETTINGS)
+    first_setting_drift(
+        state,
+        config,
+        &|| None,
+        repeat_layout(),
+        RUN_IGNORED_SETTINGS,
+        ComparedRegistryRoutes::Skipped,
+    )
 }
 
 fn repeat_layout() -> crate::RepeatInstallLayout<'static> {

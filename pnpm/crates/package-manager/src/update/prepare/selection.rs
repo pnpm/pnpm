@@ -1,8 +1,12 @@
 use super::{
     super::{
         UpdateOptions,
-        UpdateSeed,
-        catalogs::CatalogUpdates,
+        UpdateResources,
+        catalogs::{
+            CatalogUpdates,
+            merge_catalogs,
+        },
+        install::UpdateSeed,
         seed_policy::{
             importer_seed_policy,
             matching::selectors_match_ignored_direct,
@@ -12,9 +16,7 @@ use super::{
     },
     SelectedUpdatePreparation,
     UpdatePreparation,
-    UpdateResources,
     declared_direct,
-    merge_catalogs,
 };
 use pnpm_package_manifest::PackageManifest;
 

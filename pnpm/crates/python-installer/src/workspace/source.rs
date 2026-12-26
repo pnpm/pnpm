@@ -8,7 +8,6 @@ use super::{
         SourceDeclaration,
     },
     LocalProject,
-    parse_requirement,
 };
 use miette::{
     IntoDiagnostic,
@@ -20,6 +19,7 @@ use pep508_rs::{
     Requirement,
     VerbatimUrl,
 };
+use pnpm_python_resolver::parse_requirement;
 use std::path::{
     Path,
     PathBuf,

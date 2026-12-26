@@ -1,11 +1,13 @@
 use super::{
+    super::{
+        HookContext,
+        HookError,
+        PnpmfileHooks,
+        PreResolutionHookContext,
+        PreResolutionHookLogger,
+        ReadPackageResult,
+    },
     CombinedPnpmfileHooks,
-    HookContext,
-    HookError,
-    PnpmfileHooks,
-    PreResolutionHookContext,
-    PreResolutionHookLogger,
-    ReadPackageResult,
 };
 use async_trait::async_trait;
 use serde_json::{
@@ -95,10 +97,6 @@ impl PnpmfileHooks for SpyMemberHooks {
         _: PreResolutionHookLogger,
     ) -> Result<PreResolutionHookContext, HookError> {
         Ok(ctx)
-    }
-
-    async fn filter_log(&self, _: Value, _: HookContext) -> bool {
-        true
     }
 
     async fn has_after_all_resolved(&self) -> Result<bool, HookError> {

@@ -19,29 +19,38 @@ pub(crate) use write::{
 
 mod projects;
 
+mod pruned_permissions;
+
 mod write;
 
 use super::{
-    BTreeMap,
-    Catalogs,
-    Clock,
-    Config,
     InstallError,
-    NodeLinker,
-    PackageManifest,
-    Path,
-    PathBuf,
-    ProjectEntry,
-    WorkspaceState,
-    manifest_string_field,
+    modules_state::manifest_string_field,
 };
 use crate::{
     install_state::last_validated_timestamp,
     workspace_root::configured_or_discovered_workspace_dir,
 };
+use pnpm_config::{
+    Config,
+    NodeLinker,
+};
 use pnpm_deps_restorer::ImporterModulesDirs;
+use pnpm_modules_yaml::Clock;
+use pnpm_package_manifest::PackageManifest;
 use pnpm_reporter::Reporter;
-use pnpm_workspace_state::update_workspace_state_in_modules;
+use pnpm_workspace_state::{
+    ProjectEntry,
+    WorkspaceState,
+    update_workspace_state_in_modules,
+};
+use std::{
+    collections::BTreeMap,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// The installed tree whose policy a workspace-wide prune can establish.
 pub struct InstalledWorkspaceState {
@@ -66,6 +75,8 @@ impl InstalledWorkspaceState {
         let Some(digest) = pruned.lockfiles.get(&root) else { return };
         if pruned.edits.minimum_release_age.is_none()
             && pruned.edits.trust_policy.is_none()
+            && pruned.edits.allow_builds.is_none()
+            && pruned.edits.permissions.is_none()
         {
             return;
         }
@@ -120,6 +131,17 @@ fn record_pruned_exclusions(
             setting.clone_from(&change.after);
         }
     }
+    pruned_permissions::patch_allow_builds(
+        &mut state.settings.allow_builds,
+        pruned.allow_builds.as_ref(),
+        pruned.permissions.as_ref(),
+        config,
+    );
+    pruned_permissions::patch_allow_skills(
+        &mut state.settings.allow_skills,
+        pruned.permissions.as_ref(),
+        config,
+    );
 }
 
 /// Persist `.pnpm-workspace-state-v1.json`, warning instead of failing
@@ -267,6 +289,9 @@ pub(crate) fn lockfile_root_for(
 /// entries (`{ rootDir, manifest }`) consumed by the resolver.
 /// Projects whose manifest lacks a name are skipped. A missing or null
 /// version is indexed as `0.0.0`; malformed non-string versions are skipped.
+/// The first project with a given name and version holds the entry; later
+/// ones are listed in its
+/// [`duplicates`](pnpm_resolving_resolver_base::WorkspacePackage::duplicates).
 #[must_use]
 pub fn build_workspace_packages_map(
     projects: Option<&[pnpm_workspace::Project]>,
@@ -341,15 +366,23 @@ fn insert_workspace_package(
             version.to_string()
         }
     };
-    map.entry(name)
+    let package = pnpm_resolving_resolver_base::WorkspacePackage {
+        root_dir: root_dir.to_path_buf(),
+        manifest: dependency_manifest.value().clone(),
+        duplicates: Vec::new(),
+    };
+    match map
+        .entry(name)
         .or_default()
-        .insert(
-            version,
-            pnpm_resolving_resolver_base::WorkspacePackage {
-                root_dir: root_dir.to_path_buf(),
-                manifest: dependency_manifest.value().clone(),
-            },
-        );
+        .entry(version)
+    {
+        std::collections::btree_map::Entry::Vacant(entry) => {
+            entry.insert(package);
+        }
+        std::collections::btree_map::Entry::Occupied(mut entry) => {
+            entry.get_mut().duplicates.push(package);
+        }
+    }
 }
 
 /// Build the `projects` map for [`WorkspaceState`] from the

@@ -13,7 +13,7 @@ use pnpr_shared_artifacts::{
 
 use super::{
     AppState,
-    require_caller,
+    request_access::require_caller,
 };
 
 /// An authenticated caller, and what it may do with each declared

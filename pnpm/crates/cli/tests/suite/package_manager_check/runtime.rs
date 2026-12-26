@@ -1,9 +1,7 @@
 use command_extra::CommandExtra;
 
 use super::{
-    CommandTempCwd,
     EXEC_NODE_VERSION,
-    assert_contains,
     assert_failure,
     assert_success,
     output_text,
@@ -11,6 +9,10 @@ use super::{
     stderr,
     stdout,
     write_runtime,
+};
+use pnpm_testing_utils_registry::{
+    bin::CommandTempCwd,
+    diagnostics::assert_diagnostic_contains as assert_contains,
 };
 
 #[test]

@@ -8,7 +8,6 @@ use crate::_utils::{
     CHILD_DEADLINE,
     append_line_script,
     wait_for_child_with_deadline,
-    wait_for_marker_script,
     write_marker_script,
 };
 use assert_cmd::prelude::*;
@@ -34,7 +33,6 @@ use std::{
         Command,
         Stdio,
     },
-    time::Duration,
 };
 
 /// Write a `pnpm-workspace.yaml` listing `names` as packages, plus a
@@ -1019,6 +1017,42 @@ fn recursive_run_runs_pre_and_post_when_enabled() {
     assert!(pkg.join("pre.txt").exists(), "prebuild should have run");
     assert!(pkg.join("ran.txt").exists(), "build should have run");
     assert!(pkg.join("post.txt").exists(), "postbuild should have run");
+
+    drop(root);
+}
+
+#[test]
+fn recursive_run_skips_pre_and_post_with_ignore_scripts() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    write_workspace(
+        &workspace,
+        &[(
+            "project-1",
+            json!({
+                "name": "project-1",
+                "version": "1.0.0",
+                "scripts": {
+                    "prebuild": write_marker_script("pre.txt"),
+                    "build": write_marker_script("ran.txt"),
+                    "postbuild": write_marker_script("post.txt"),
+                },
+            }),
+        )],
+    );
+
+    pacquet
+        .with_env("PNPM_CONFIG_ENABLE_PRE_POST_SCRIPTS", "true")
+        .with_env("PNPM_CONFIG_IGNORE_SCRIPTS", "true")
+        .with_arg("-r")
+        .with_arg("run")
+        .with_arg("build")
+        .assert()
+        .success();
+
+    let pkg = workspace.join("project-1");
+    assert!(!pkg.join("pre.txt").exists(), "prebuild must not run");
+    assert!(pkg.join("ran.txt").exists(), "build should have run");
+    assert!(!pkg.join("post.txt").exists(), "postbuild must not run");
 
     drop(root);
 }

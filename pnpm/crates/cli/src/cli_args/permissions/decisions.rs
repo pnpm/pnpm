@@ -1,14 +1,14 @@
-use super::{
-    Capabilities,
-    IgnoredBuildsScan,
-    PermissionCapability,
-    disambiguated_labels,
+use super::Capabilities;
+use crate::cli_args::{
+    approve_builds::disambiguated_labels,
+    ignored_builds::IgnoredBuildsScan,
+    runtime_build_peers::add_node_peers_to_approved_builds,
 };
-use crate::cli_args::runtime_build_peers::add_node_peers_to_approved_builds;
 use indexmap::IndexSet;
 use miette::IntoDiagnostic;
 use pnpm_config::{
     Config,
+    PermissionCapability,
     SkillsPermission,
 };
 use pnpm_modules_yaml::{
@@ -207,13 +207,18 @@ fn is_decided(decisions: &Decisions, dep_path: &str, capability: PermissionCapab
     }
 }
 
-/// Drop the decided entries from `.modules.yaml`'s pending build scripts
-/// and agent skills.
+fn is_denied_build(decisions: &Decisions, dep_path: &str) -> bool {
+    matching_decisions(decisions, &allow_build_key_from_ignored_build(dep_path))
+        .any(|decided| decided.build.is_some_and(|build| !build))
+}
+
+/// Drop approved builds and decided skills from `.modules.yaml`.
 pub(super) fn clear_decided(scan: IgnoredBuildsScan, decisions: &Decisions) -> miette::Result<()> {
     let Some(mut modules) = scan.modules_manifest else { return Ok(()) };
     if let Some(ignored) = modules.ignored_builds.as_mut() {
         ignored.retain(|dep_path| {
             !is_decided(decisions, dep_path.as_str(), PermissionCapability::Build)
+                || is_denied_build(decisions, dep_path.as_str())
         });
     }
     if let Some(pending) = modules.pending_skills.as_mut() {

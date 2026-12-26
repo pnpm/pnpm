@@ -67,110 +67,43 @@ pub(crate) use version_ranges::{
     satisfies_safe,
 };
 
-#[cfg(target_family = "wasm")]
-use crate::dialoguer_wasm::MultiSelect;
 use crate::{
-    State,
-    cli_args::{
-        install::resolve_bool_override,
-        sanitize::sanitize_inline,
-    },
+    cli_args::install::resolve_bool_override,
+    state::State,
 };
 use advisories::{
     audit,
     correct_inferred_patched_versions,
     filter_ignored_advisories,
-    parse_audit_level,
     patch_fixes::{
         VerifiedLockfilePatches,
         filter_patched_advisories,
         verified_lockfile_patches,
     },
     remove_advisories_by_ghsa,
-    severity_name,
     severity_number,
 };
 use clap::{
     Args,
     ValueEnum,
 };
-use derive_more::{
-    Display,
-    Error,
-};
-#[cfg(not(target_family = "wasm"))]
-use dialoguer::MultiSelect;
 use importers::{
     load_audited_lockfiles,
     signature_packages,
 };
-use jiff::Timestamp;
 
-use miette::{
-    Diagnostic,
-    IntoDiagnostic,
-};
-use node_semver::{
-    Range,
-    Version,
-};
-use owo_colors::{
-    OwoColorize,
-    Stream,
-};
+use miette::IntoDiagnostic;
 
 use pnpm_config::{
     AuditLevel as ConfigAuditLevel,
     Config,
 };
-use pnpm_lockfile::{
-    EnvLockfile,
-    ImporterDepVersion,
-    Lockfile,
-    PackageKey,
-    PackageMetadata,
-    PeerEdgeGraph,
-    PeerEdgeOptions,
-    PeerSatisfactionEdges,
-    PkgName,
-    ResolvedDependencyMap,
-    SnapshotEntry,
-    SpecifierAndResolution,
-};
-use pnpm_network::{
-    encode_package_name,
-    send_with_retry,
-};
-use pnpm_package_manager::{
-    ResolutionObserver,
-    ResolvedPackageHint,
-    Update,
-};
-use pnpm_package_manifest::DependencyGroup;
-use pnpm_registry::RangeSpecStyle;
 use pnpm_reporter::Reporter;
-use pnpm_resolving_resolver_base::{
-    GuardExhaustionPolicy,
-    PackageVersionGuard,
-    PackageVersionGuardDecision,
-    PackageVersionGuardFuture,
-    parse_packument_timestamp,
-};
 
-use serde::{
-    Deserialize,
-    Serialize,
-};
 use std::{
-    collections::{
-        BTreeMap,
-        HashMap,
-        HashSet,
-    },
+    collections::HashMap,
     io::Write,
     path::Path,
-    rc::Rc,
-    sync::Arc,
 };
 
 mod fix;

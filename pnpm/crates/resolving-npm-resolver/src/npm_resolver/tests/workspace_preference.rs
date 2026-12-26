@@ -1,20 +1,24 @@
 use super::{
-    CurrentPkg,
-    LockfileResolution,
-    PkgResolutionId,
-    RegistryResolution,
-    ResolveOptions,
-    TrustPolicy,
-    UpdateBehavior,
-    WantedDependency,
-    assert_eq,
     build_resolver,
     build_workspace_packages,
     build_workspace_packages_at,
     single_version_body,
     workspace_resolve_options,
 };
-use pnpm_resolving_resolver_base::Resolver;
+use pnpm_lockfile::{
+    LockfileResolution,
+    RegistryResolution,
+};
+use pnpm_resolving_resolver_base::{
+    CurrentPkg,
+    PkgResolutionId,
+    ResolveOptions,
+    Resolver,
+    TrustPolicy,
+    UpdateBehavior,
+    WantedDependency,
+};
+use pretty_assertions::assert_eq;
 
 #[tokio::test]
 async fn workspace_version_without_workspace_packages_surfaces_error() {

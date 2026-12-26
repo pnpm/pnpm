@@ -1,21 +1,29 @@
 pub(super) use crate::cli_args::package_spec::resolve_local_param;
 
-use super::{
-    AddRequest,
-    Context,
-    GlobalError,
-    GlobalPackageInfo,
-    IntoDiagnostic,
-    Path,
-    PathBuf,
-    fs,
-    is_valid_old_npm_package_name,
-    parse_wanted_dependency,
-    rust_toolchain_request,
-    tool_install_selector,
+use super::GlobalError;
+use crate::{
+    cli_args::add::AddRequest,
+    engine_pm::selector::{
+        rust_toolchain_request,
+        tool_install_selector,
+    },
 };
+use miette::{
+    Context,
+    IntoDiagnostic,
+};
+use pnpm_global::GlobalPackageInfo;
 use pnpm_package_manifest::safe_read_project_manifest_from_dir;
+use pnpm_package_name::is_valid_old_npm_package_name;
+use pnpm_resolving_parse_wanted_dependency::parse_wanted_dependency;
 use pnpm_semver_include_prerelease::is_valid_semver_range;
+use std::{
+    fs,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// The packages one global install request asks for: the tokens a
 /// comma-separated request splits into, and whether they may name a tool

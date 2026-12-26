@@ -1,18 +1,20 @@
 use super::{
-    AsyncWriteExt,
     BlobWrite,
-    CanonicalPackageName,
     DocumentWrite,
-    HostedStoreConfig,
     Storage,
     atomic_write::create_tmp_file_with,
-    fs,
 };
 use crate::archives::testing::{
     served,
     store_file,
 };
+use pnpr_config::HostedStoreConfig;
+use pnpr_package_name::CanonicalPackageName;
 use tempfile::TempDir;
+use tokio::{
+    fs,
+    io::AsyncWriteExt,
+};
 
 fn storage_in(tmp: &TempDir) -> Storage {
     Storage::new(

@@ -1,10 +1,8 @@
 use super::{
     AllowBuild,
-    Config,
     MachineSettings,
     MacosBackupSettings,
     NodePackageMapSettings,
-    PackageConfigsSetting,
     PackagePermissions,
     PnpmfileSetting,
     SkillsSettings,
@@ -13,14 +11,16 @@ use super::{
     as_set,
     global_shims_setting,
     opt_path,
+    package_configs::PackageConfigsSetting,
     path,
     side_effects_cache_setting,
 };
+use crate::Config;
 use indexmap::IndexMap;
 use pnpm_workspace::map_settings::{
+    PermissionRules,
     RuleSettings,
-    Rules,
-    WarningPolicy,
+    UnusedPermissionsPolicy,
 };
 
 impl TrustedSettings {
@@ -281,20 +281,22 @@ impl WorkspaceSettings {
             })
             .collect();
         permissions.sort_unstable_keys();
-        let structured = !config.warn_unused_permissions
+        let warns = match config.unused_permissions_policy {
+            UnusedPermissionsPolicy::Warn => true,
+            UnusedPermissionsPolicy::Ignore | UnusedPermissionsPolicy::Prune => false,
+        };
+        let structured = !warns
             || config.explicit_settings
                 .get("permissions")
                 .and_then(|value| value.get("unused"))
                 .is_some_and(serde_json::Value::is_string);
         let permissions = if structured {
-            let unused = if config.warn_unused_permissions {
-                WarningPolicy::Warn
-            } else {
-                WarningPolicy::Ignore
-            };
-            Rules::Section(RuleSettings { rules: permissions, unused: Some(unused) })
+            PermissionRules::Section(RuleSettings {
+                rules: permissions,
+                unused: Some(config.unused_permissions_policy),
+            })
         } else {
-            Rules::Flat(permissions)
+            PermissionRules::Flat(permissions)
         };
         Self {
             permissions: Some(permissions),

@@ -1,9 +1,6 @@
 use super::{
     super::{
         Install,
-        PROJECT_LIFECYCLE_STAGES,
-        PROJECT_POST_UNINSTALL_STAGES,
-        PROJECT_PRE_UNINSTALL_STAGES,
         ProjectMutation,
         configured_or_discovered_workspace_dir,
         load_workspace_projects,
@@ -16,6 +13,11 @@ use super::{
 };
 use crate::PolicyExcludes;
 use pnpm_config::Config;
+use pnpm_executor::{
+    PROJECT_LIFECYCLE_STAGES,
+    PROJECT_POST_UNINSTALL_STAGES,
+    PROJECT_PRE_UNINSTALL_STAGES,
+};
 use pnpm_lockfile::{
     Lockfile,
     MaybeLazyLockfile,
@@ -513,7 +515,7 @@ fn filtered_modules_metadata_preserves_only_retained_unselected_entries() {
         ..Default::default()
     };
 
-    super::super::merge_filtered_modules_metadata(
+    super::super::modules_state::merge_filtered_modules_metadata(
         &mut next,
         &previous,
         &current,
@@ -571,7 +573,9 @@ fn filtered_modules_metadata_keeps_empty_optional_maps_omitted() {
     };
     let mut next = Modules::default();
 
-    super::super::merge_filtered_modules_metadata(&mut next, &previous, &current, &current);
+    super::super::modules_state::merge_filtered_modules_metadata(
+        &mut next, &previous, &current, &current,
+    );
 
     assert!(next.hoisted_locations.is_none());
     assert!(next.ignored_builds.is_none());

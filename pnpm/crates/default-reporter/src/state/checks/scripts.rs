@@ -3,14 +3,16 @@
 use super::{
     super::{
         Output,
-        SideEffectsCacheHitLog,
+        ReporterState,
     },
-    BTreeMap,
-    BTreeSet,
-    ReporterState,
     count_words,
     list_names,
     sanitize,
+};
+use pnpm_reporter::SideEffectsCacheHitLog;
+use std::collections::{
+    BTreeMap,
+    BTreeSet,
 };
 
 /// The lifecycle scripts a command summarizes, see

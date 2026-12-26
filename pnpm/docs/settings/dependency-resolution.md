@@ -502,6 +502,11 @@ For example, the following setting ensures that only packages released at least 
 minimumReleaseAge: 1440
 ```
 
+When the stable version tagged `latest` is too new, pnpm uses the newest stable version of the same major that is old enough. If that major has only prereleases that are old enough, the result depends on the project:
+
+* A project that uses a stable version of the package gets the newest stable version from an earlier major. If no stable version is old enough, it gets the newest of those prereleases.
+* A project that uses a prerelease of the package, or does not use the package yet, gets the newest of those prereleases.
+
 A registry declared [`serverType: pnpr`](../registries.md#servertype) supports a `minimumReleaseAge` of at most 43200 minutes (30 days).
 
 ### minimumReleaseAgeExclude
@@ -555,7 +560,7 @@ With [per-project lockfiles](../workspaces.md#sharedworkspacelockfile), a full w
 * Default: **true**
 * Type: **Boolean**
 
-When `true`, pnpm skips the [`minimumReleaseAge`](#minimumreleaseage) check for a package whose registry metadata does not include the `time` field (some private registries and mirrors omit it). Set to `false` to fail resolution in that case instead of installing the package. For Node.js runtimes, the setting applies to each release whose mirror entry omits its date. For a crate that pnpm builds, set to `false`, pnpm skips each release whose Cargo index entry has no `pubtime` and picks a lower version that is dated. A release that `minimumReleaseAgeExclude` lists is not skipped. If every dated release is too new, strict mode fails, and non-strict mode uses the lowest version among them with a warning. Resolution fails if no release is dated or excluded.
+When `true`, pnpm skips the [`minimumReleaseAge`](#minimumreleaseage) check, with a warning, for a package whose registry metadata does not include the `time` field. Some private registries and mirrors omit it. If the `time` field dates only some versions, pnpm still checks the dated versions and skips the check only when it picks an undated one. Set to `false` to fail resolution in these cases instead of installing the package. For Node.js runtimes, the setting applies to each release whose mirror entry omits its date. For a crate that pnpm builds, set to `false`, pnpm skips each release whose Cargo index entry has no `pubtime` and picks a lower version that is dated. A release that `minimumReleaseAgeExclude` lists is not skipped. If every dated release is too new, strict mode fails, and non-strict mode uses the lowest version among them with a warning. Resolution fails if no release is dated or excluded. For `aqua:` tools whose versions have no publication time (such as repositories listed from GitHub tags), set to `false`, pnpm skips undated versions and fails resolution with `ERR_PNPM_MISSING_TIME` when no dated release matches.
 
 ```yaml title="pnpm-workspace.yaml"
 minimumReleaseAgeIgnoreMissingTime: false

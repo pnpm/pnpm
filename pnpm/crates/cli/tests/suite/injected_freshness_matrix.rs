@@ -19,7 +19,6 @@ use crate::_utils::{
     assert_success,
     copy_sources,
     read_manifest,
-    read_v11_bundle_path,
     set_dependency,
     walk_files,
     write_manifest_value,
@@ -27,7 +26,6 @@ use crate::_utils::{
 
 use std::{
     collections::BTreeMap,
-    ffi::OsStr,
     fs,
     path::{
         Path,
@@ -35,11 +33,6 @@ use std::{
     },
 };
 
-use pnpm_lockfile::{
-    Lockfile,
-    LockfileFormat,
-    ResolutionSettings,
-};
 use serde_json::{
     Value,
     json,
@@ -286,44 +279,15 @@ impl Scenario {
     }
 
     /// The lockfiles a clean install without lockfiles writes.
-    fn resolved_from_scratch(
-        &mut self,
-        v11_bundle: Option<&OsStr>,
-        extra_args: &[&str],
-    ) -> BTreeMap<String, String> {
+    fn resolved_from_scratch(&mut self) -> BTreeMap<String, String> {
         let copy = self.clean_copy();
         for lockfile in Self::lockfiles(&copy).keys() {
             fs::remove_file(copy.join(lockfile)).expect("remove a lockfile");
         }
-        let mut args = vec!["install", "--no-frozen-lockfile"];
-        args.extend_from_slice(extra_args);
-        let output = if let Some(bundle) = v11_bundle {
-            self.fixture.v11_command_at(bundle, &copy, args)
-        } else {
-            self.fixture.command_at(&copy, args)
-        };
+        let output = self.fixture.command_at(&copy, ["install", "--no-frozen-lockfile"]);
         assert_success(&output);
         Self::lockfiles(&copy)
     }
-}
-
-fn normalize_lockfiles_for_v11(lockfiles: BTreeMap<String, String>) -> BTreeMap<String, Lockfile> {
-    lockfiles
-        .into_iter()
-        .map(|(path, text)| {
-            let mut lockfile = Lockfile::parse(&text, Path::new(&path))
-                .expect("parse lockfile")
-                .expect("non-empty lockfile");
-            lockfile.lockfile_version = LockfileFormat::V9.version();
-            if let Some(settings) = &mut lockfile.settings {
-                settings.resolution = ResolutionSettings::default();
-            }
-            for package in lockfile.packages.iter_mut().flat_map(|packages| packages.values_mut()) {
-                package.specifiers = None;
-            }
-            (path, lockfile)
-        })
-        .collect()
 }
 
 fn check(layout: Layout, edit: Edit, filter: &[&str]) {
@@ -365,7 +329,7 @@ fn check(layout: Layout, edit: Edit, filter: &[&str]) {
         let dedupe = scenario.fixture.command_at(scenario.workspace(), ["dedupe", "--check"]);
         assert_success(&dedupe);
     }
-    let mut expected = scenario.resolved_from_scratch(None, &[]);
+    let mut expected = scenario.resolved_from_scratch();
     let mut actual = after;
     if !filter.is_empty() {
         if layout.shared_lockfile {
@@ -378,22 +342,6 @@ fn check(layout: Layout, edit: Edit, filter: &[&str]) {
         actual, expected,
         "{layout:?}, {edit:?}, filter {filter:?}: the lockfiles differ from a resolution from scratch",
     );
-    // pnpm v11 rejects a local path in a catalog.
-    if filter.is_empty()
-        && !matches!(edit, Edit::CatalogFileChild)
-        && let Some(bundle) = read_v11_bundle_path()
-    {
-        let v11_expected =
-            normalize_lockfiles_for_v11(scenario.resolved_from_scratch(Some(&bundle), &[]));
-        let compat_actual = normalize_lockfiles_for_v11(scenario.resolved_from_scratch(
-            None,
-            &["--config.add-missing-peer-types=false"],
-        ));
-        assert_eq!(
-            compat_actual, v11_expected,
-            "{layout:?}, {edit:?}: the v13 lockfiles differ from a v11 resolution from scratch",
-        );
-    }
 }
 
 /// Asserts that `pnpm install --frozen-lockfile` from a clean tree passes

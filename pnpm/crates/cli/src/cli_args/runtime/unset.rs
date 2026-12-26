@@ -3,7 +3,6 @@ use super::{
     RuntimeUnsetRequest,
 };
 use crate::{
-    State,
     cli_args::{
         global::{
             GlobalError,
@@ -11,6 +10,7 @@ use crate::{
         },
         global_bin_lock::acquire_global_bin_lock,
     },
+    state::State,
 };
 use legacy_node::{
     remove_bin_links_to,

@@ -1,6 +1,9 @@
 #[cfg(unix)]
 use crate::_utils::write_executable;
-use crate::_utils::write_fake_bin;
+use crate::_utils::{
+    write_fake_bin,
+    write_marker_script,
+};
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::{
@@ -411,6 +414,36 @@ fn run_runs_pre_and_post_when_enabled() {
     assert!(pre.exists(), "prebuild should have run");
     assert!(main.exists(), "build should have run");
     assert!(post.exists(), "postbuild should have run");
+
+    drop(root);
+}
+
+#[test]
+fn run_skips_pre_and_post_with_ignore_scripts() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let manifest = json!({
+        "name": "test",
+        "version": "0.0.0",
+        "scripts": {
+            "prebuild": write_marker_script("pre.txt"),
+            "build": write_marker_script("main.txt"),
+            "postbuild": write_marker_script("post.txt"),
+        },
+    })
+    .to_string();
+    fs::write(workspace.join("package.json"), manifest).expect("write package.json");
+
+    pacquet
+        .with_env("PNPM_CONFIG_ENABLE_PRE_POST_SCRIPTS", "true")
+        .with_env("PNPM_CONFIG_IGNORE_SCRIPTS", "true")
+        .with_arg("run")
+        .with_arg("build")
+        .assert()
+        .success();
+
+    assert!(!workspace.join("pre.txt").exists(), "prebuild must not run");
+    assert!(workspace.join("main.txt").exists(), "build should have run");
+    assert!(!workspace.join("post.txt").exists(), "postbuild must not run");
 
     drop(root);
 }

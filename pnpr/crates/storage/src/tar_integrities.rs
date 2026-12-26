@@ -1,11 +1,13 @@
 use super::{
-    CanonicalPackageName,
     DocumentWrite,
-    RegistryError,
-    Result,
     Storage,
 };
 use pnpm_package_manifest::PackageBin;
+use pnpr_error::{
+    RegistryError,
+    Result,
+};
+use pnpr_package_name::CanonicalPackageName;
 use serde::{
     Deserialize,
     Serialize,

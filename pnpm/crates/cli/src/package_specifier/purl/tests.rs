@@ -1,7 +1,7 @@
 use super::{
+    super::Shown,
     Purl,
     PurlType,
-    Shown,
     strip_scheme,
 };
 use pretty_assertions::assert_eq;

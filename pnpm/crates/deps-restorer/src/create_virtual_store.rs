@@ -21,7 +21,6 @@ mod pipeline;
 
 mod warm;
 use warm::{
-    snapshot_needs_build_marker,
     warm_cas_paths_by_pkg_id,
     warm_shared_base_cas_paths,
 };
@@ -39,9 +38,7 @@ mod cache_keys;
 mod slot_replacements;
 use cache_keys::{
     derive_cache_keys,
-    integrity_equal,
     prefetch_keys,
-    snapshot_deps_equal,
 };
 use slot_replacements::SlotReplacements;
 

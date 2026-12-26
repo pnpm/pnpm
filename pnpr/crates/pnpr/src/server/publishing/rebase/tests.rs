@@ -106,7 +106,7 @@ fn a_publish_does_not_rebase_once_the_owners_changed() {
 #[test]
 fn a_client_revision_precondition_forbids_rebasing() {
     use super::{
-        StagedPublish,
+        super::StagedPublish,
         rebase_bases,
     };
     use crate::server::publishing::{
@@ -127,7 +127,7 @@ fn a_client_revision_precondition_forbids_rebasing() {
         },
         slots: Vec::new(),
         namespace: None,
-        publisher: crate::server::Identity::Anonymous,
+        publisher: pnpr_policy::Identity::Anonymous,
         verification: Verification::default(),
     }];
     assert!(rebase_bases(&mut staged).is_none());

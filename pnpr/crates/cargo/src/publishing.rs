@@ -1,19 +1,23 @@
 use super::{
-    BTreeMap,
     CrateNameError,
     DependencyKind,
-    Deserialize,
-    Display,
-    Error,
     IndexDependency,
     IndexEntry,
     MAX_CRATE_ARCHIVE_UNPACKED_BYTES,
-    Read,
-    Value,
     default_true,
     validate_crate_name,
 };
-use std::io;
+use derive_more::{
+    Display,
+    Error,
+};
+use serde::Deserialize;
+use serde_json::Value;
+use std::{
+    collections::BTreeMap,
+    io,
+    io::Read,
+};
 
 /// A `cargo publish` request body that could not be read.
 #[derive(Debug, Display, Error)]

@@ -35,31 +35,40 @@ use workspace_links::{
     prune_importer_hoisted_bins,
 };
 
-use super::{
-    AtomicU8,
-    BTreeMap,
-    BTreeSet,
-    Config,
-    DependencyGroup,
-    Diagnostic,
-    Display,
-    Error,
-    HashMap,
+use crate::{
     HoistedDepGraphError,
     LinkHoistedModulesError,
     LinkHoistedModulesOpts,
-    Lockfile,
-    LockfileToHoistedDepGraphOptions,
-    NodeLinker,
-    PackageKey,
-    Path,
-    PathBuf,
-    Reporter,
     SkippedSnapshots,
     SymlinkDirectDependenciesError,
     SymlinkPackageError,
-    create_matcher,
     lockfile_to_hoisted_dep_graph,
+};
+use derive_more::{
+    Display,
+    Error,
+};
+use miette::Diagnostic;
+use pnpm_config::{
+    Config,
+    NodeLinker,
+};
+use pnpm_lockfile::{
+    Lockfile,
+    PackageKey,
+};
+use pnpm_matcher::create_matcher;
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_reporter::Reporter;
+use std::{
+    collections::{
+        BTreeMap,
+        BTreeSet,
+        HashMap,
+        HashSet,
+    },
+    path::PathBuf,
+    sync::atomic::AtomicU8,
 };
 
 /// Internal handoff between the hoisted-linker walker/linker pass
@@ -87,6 +96,9 @@ pub struct HoistedLinkerOutput {
     /// `CreateVirtualStore`'s materialized list for the hoisted linker,
     /// whose snapshots all survive its skip filter.
     pub hoisted_build_snapshots: Option<Vec<PackageKey>>,
+    /// The directories of patched packages the linker left in place. `None`
+    /// for the isolated linker.
+    pub hoisted_kept_patched_dirs: Option<HashSet<std::path::PathBuf>>,
     /// See [`crate::link_hoisted_modules()`]'s return value.
     pub held_back_bins_dirs: Vec<crate::HeldBackBinsDir>,
     pub hoisted_bin_sources: crate::HoistedBinSources,
@@ -209,6 +221,7 @@ pub fn run_hoisted_linker<Reporter: self::Reporter>(
     build_snapshots.sort_by_cached_key(ToString::to_string);
     Ok(HoistedLinkerOutput {
         hoisted_pkg_roots_by_key: Some(pkg_roots),
+        hoisted_kept_patched_dirs: Some(kept_patched_dirs(&walked.graph)),
         hoisted_build_snapshots: Some(build_snapshots),
         hoisted_locations: walked.hoisted_locations,
         held_back_bins_dirs: bins.held_back_bins_dirs,
@@ -503,6 +516,15 @@ fn update_hoisted_package_map(
         crate::package_map::remove_package_map(&config.modules_dir);
     }
     Ok(())
+}
+
+fn kept_patched_dirs(graph: &crate::DependenciesGraph) -> HashSet<PathBuf> {
+    graph
+        .values()
+        .filter(|node| node.present)
+        .filter(|node| crate::dep_path_has_patch(node.package.dep_path.as_str()))
+        .map(|node| node.dir.clone())
+        .collect()
 }
 
 /// Map snapshot key → every recorded directory, in walker order. The

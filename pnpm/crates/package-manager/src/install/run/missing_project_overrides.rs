@@ -1,9 +1,7 @@
 use super::{
-    DependencyGroup,
-    InstallError,
-    InstallScope,
-    Lockfile,
+    super::InstallError,
     RunExecution,
+    workspace::InstallScope,
 };
 use crate::VersionsOverrider;
 use indexmap::IndexMap;
@@ -11,7 +9,11 @@ use pnpm_config_parse_overrides::{
     create_overrides_map_from_parsed,
     parse_overrides_iter,
 };
-use pnpm_lockfile::ProjectSnapshot;
+use pnpm_lockfile::{
+    Lockfile,
+    ProjectSnapshot,
+};
+use pnpm_package_manifest::DependencyGroup;
 
 impl RunExecution<'_> {
     pub(super) fn prepare_missing_importers(

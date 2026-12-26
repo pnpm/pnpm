@@ -1,36 +1,49 @@
 use super::{
+    BomRef,
     DepType,
-    HashMap,
-    HashSet,
-    ImporterComponents,
-    IncludeFilter,
-    InstallabilityOptions,
-    InstalledLayouts,
-    LicenseTextMode,
-    Lockfile,
-    ManifestReads,
-    PackageKey,
-    Path,
-    PeerSatisfactionEdges,
-    PkgName,
-    SanitizedRegistries,
     SbomComponentType,
     SbomResult,
-    SnapshotEntry,
-    State,
-    TransitiveEdges,
-    WalkContext,
-    WalkStores,
-    build_purl,
     confined_importer_dir,
+    installed_layouts::InstalledLayouts,
+    license_texts::LicenseTextMode,
+    manifest_reads::ManifestReads,
+    metadata::{
+        SanitizedRegistries,
+        build_purl,
+        extract_bugs_url,
+        extract_description,
+        extract_repository,
+    },
+    walk::{
+        ImporterComponents,
+        TransitiveEdges,
+        WalkContext,
+        WalkStores,
+        walk_importer_components,
+    },
+    workspace::required_sbom_lockfile,
+};
+use crate::state::State;
+use pnpm_lockfile::{
+    Lockfile,
+    PackageKey,
+    PeerSatisfactionEdges,
+    PkgName,
+    SnapshotEntry,
+};
+use pnpm_modules_yaml::IncludedDependencies as IncludeFilter;
+use pnpm_package_is_installable::InstallabilityOptions;
+use pnpm_package_manifest::{
     extract_author,
-    extract_bugs_url,
-    extract_description,
     extract_license,
-    extract_repository,
-    required_sbom_lockfile,
     safe_read_project_manifest_from_dir,
-    walk_importer_components,
+};
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    path::Path,
 };
 
 /// Every package's dependency type. A peer-satisfaction edge does not pass
@@ -80,7 +93,7 @@ fn importer_roots<'a>(
 
 /// The dependencies of `importer` that `include` keeps, in name order within each
 /// group. Production dependencies come first: when several dependencies share a
-/// purl, the first one walked describes the component.
+/// `bom_ref`, the first one walked describes the component.
 pub(super) fn sorted_importer_dependencies(
     include: IncludeFilter,
     importer: &pnpm_lockfile::ProjectSnapshot,
@@ -162,7 +175,7 @@ pub(super) fn collect_components(
             lockfile_dir: &lockfile_dir,
             include,
             exclude_peers,
-            root_purl: &root.purl,
+            root_ref: &root.bom_ref,
             ctx: &ctx,
         },
         &mut stores,
@@ -204,7 +217,7 @@ struct RootMetadata {
     author: Option<String>,
     repository: Option<String>,
     bugs_url: Option<String>,
-    purl: String,
+    bom_ref: BomRef,
 }
 
 impl RootMetadata {
@@ -228,7 +241,7 @@ impl RootMetadata {
         };
 
         RootMetadata {
-            purl: build_purl(&name, &version),
+            bom_ref: BomRef::from_purl(build_purl(&name, &version)),
             license: resolve(&["license", "licenses"], extract_license),
             description: resolve(&["description"], extract_description),
             author: resolve(&["author"], extract_author),

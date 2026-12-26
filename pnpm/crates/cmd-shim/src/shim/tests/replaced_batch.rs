@@ -1,8 +1,10 @@
 use super::{
-    CmdShimBatch,
-    ScriptRuntime,
+    super::{
+        CmdShimBatch,
+        ScriptRuntime,
+        generate_cmd_shim,
+    },
     cmd_encoding::cmd_in_own_console,
-    generate_cmd_shim,
 };
 use crate::shim::end_replaced_cmd_shim_batch;
 use command_extra::CommandExtra;

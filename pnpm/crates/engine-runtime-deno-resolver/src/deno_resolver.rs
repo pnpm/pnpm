@@ -33,6 +33,7 @@ use pnpm_tool_protocol::{
 };
 
 use crate::read_deno_assets::{
+    DENO_DOWNLOAD_URL,
     ReadDenoAssetsError,
     read_deno_assets,
 };
@@ -56,7 +57,7 @@ pub enum DenoResolverError {
 /// Deno runtime resolver entry point.
 ///
 /// Holds:
-/// * the throttled HTTP client used for the GitHub Releases / SHA256
+/// * the throttled HTTP client used for the checksum file
 ///   requests, and
 /// * the npm resolver instance the version-selection step delegates
 ///   to. An `Arc<dyn Resolver>` keeps the dependency loose so the
@@ -147,7 +148,8 @@ impl DenoResolver {
         &self,
         version: &str,
     ) -> Result<Vec<pnpm_lockfile::PlatformAssetResolution>, ResolveError> {
-        let variants = read_deno_assets(&self.http_client, version).await
+        let variants = read_deno_assets(&self.http_client, DENO_DOWNLOAD_URL, version)
+            .await
             .map_err(|err| Box::new(DenoResolverError::ReadAssets(err)) as ResolveError)?;
         Ok(self.platforms.retain(variants))
     }
@@ -236,6 +238,7 @@ impl DenoResolver {
                 "name": "deno",
                 "version": name_ver.suffix.to_string(),
             }))),
+            published_at: None,
         }))
     }
 }

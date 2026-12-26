@@ -1,15 +1,19 @@
-use super::super::{
+use super::super::InstallError;
+use crate::InstallWithFreshLockfileError;
+use pnpm_config::{
     Config,
-    HashSet,
-    IncludedDependencies,
-    InstallError,
-    InstallWithFreshLockfileError,
-    Lockfile,
     NodeLinker,
-    PackageManifest,
-    Path,
-    PathBuf,
-    Reporter,
+};
+use pnpm_lockfile::Lockfile;
+use pnpm_modules_yaml::IncludedDependencies;
+use pnpm_package_manifest::PackageManifest;
+use pnpm_reporter::Reporter;
+use std::{
+    collections::HashSet,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 pub(super) struct SelectMaterializedStateInputs<'a> {

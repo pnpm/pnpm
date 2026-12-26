@@ -1,27 +1,8 @@
-use super::{
-    GitFetcher,
-    GitManifestQuery,
-    exec_git_with,
-    is_safe_repo_arg,
-    is_valid_commit_hash,
-    prepare_git_cmd,
-    read_git_manifest,
-    remote::extract_host,
-    should_use_shallow,
-    ssh_repo_host,
-};
+use super::exec_git_with;
 use crate::{
-    error::{
-        GitFetcherError,
-        PreparePackageError,
-    },
+    error::GitFetcherError,
     prepare_package::AllowBuildRef,
 };
-use pnpm_reporter::SilentReporter;
-use pnpm_store_dir::StoreDir;
-#[cfg(unix)]
-use pnpm_testing_utils::env_guard::EnvGuard;
-use serde_json::Value;
 use std::{
     fs,
     path::{
@@ -29,7 +10,11 @@ use std::{
         PathBuf,
     },
 };
-use tempfile::tempdir;
+
+#[cfg(unix)]
+use super::GitFetcher;
+#[cfg(unix)]
+use pnpm_store_dir::StoreDir;
 
 /// Run `git` (resolved through `PATH`) with `args` and capture stdout,
 /// a convenience wrapper around [`exec_git_with`] for fixture setup that
@@ -78,11 +63,23 @@ fn allow_all_builds<'a>() -> AllowBuildRef<'a> {
 /// `repo` (with a `file://` URL prefix so `extract_host` sees it as
 /// non-shallow-eligible).
 fn make_bare_repo(tmp: &Path) -> (PathBuf, String) {
+    make_bare_repo_with_init_options(tmp, &[])
+}
+
+/// [`make_bare_repo`] in the SHA-256 object format, whose commit hashes
+/// are 64 hexadecimal characters.
+fn make_sha256_bare_repo(tmp: &Path) -> (PathBuf, String) {
+    make_bare_repo_with_init_options(tmp, &["--object-format=sha256"])
+}
+
+fn make_bare_repo_with_init_options(tmp: &Path, init_options: &[&str]) -> (PathBuf, String) {
     let work = tmp.join("work");
     let bare = tmp.join("repo.git");
     fs::create_dir_all(&work).unwrap();
 
-    exec_git(&["init", "-q", "-b", "main"], Some(&work)).unwrap();
+    let mut init = vec!["init", "-q", "-b", "main"];
+    init.extend_from_slice(init_options);
+    exec_git(&init, Some(&work)).unwrap();
     exec_git(&["config", "user.email", "test@example.invalid"], Some(&work)).unwrap();
     exec_git(&["config", "user.name", "Test"], Some(&work)).unwrap();
     fs::write(work.join("package.json"), r#"{"name":"pkg","version":"1.0.0","main":"index.js"}"#)
@@ -348,8 +345,6 @@ fn failing_fetcher<'a>(
 }
 
 mod behavior;
-
-mod integrity;
 
 mod authorization;
 

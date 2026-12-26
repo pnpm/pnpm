@@ -22,10 +22,7 @@ use pnpm_testing_utils_registry::{
         AddMockedRegistry,
         CommandTempCwd,
     },
-    fs::{
-        bump_mtime,
-        is_symlink_or_junction,
-    },
+    fs::is_symlink_or_junction,
 };
 use pretty_assertions::assert_eq;
 use std::{
@@ -467,6 +464,61 @@ fn workspace_caret_union_links_the_sibling() {
 
         drop((root, mock_instance));
     }
+}
+
+/// `workspace:*` cannot pick between two projects that share a name and a
+/// version, so the install fails and names both directories
+/// (pnpm/pnpm#19281).
+#[test]
+fn workspace_spec_matching_two_projects_with_the_same_name_and_version_fails() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } = three_project_workspace(
+        &serde_json::json!({ "name": "dup", "version": "1.0.0" }),
+        &serde_json::json!({ "name": "dup", "version": "1.0.0" }),
+        &serde_json::json!({
+            "name": "app",
+            "version": "1.0.0",
+            "dependencies": { "dup": "workspace:*" },
+        }),
+    );
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+
+    let output = pnpm_at(&workspace)
+        .with_arg("install")
+        .output()
+        .expect("run install");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "install picked one of the duplicates\nstderr:\n{stderr}");
+    for expected in ["ERR_PNPM_AMBIGUOUS_WORKSPACE_PACKAGE", "pkg-a", "pkg-b"] {
+        assert!(stderr.contains(expected), "stderr lacks {expected:?}\nstderr:\n{stderr}");
+    }
+    assert!(!workspace.join("pkg-c/node_modules/dup").exists(), "dup was linked");
+
+    drop((root, mock_instance));
+}
+
+#[test]
+fn unselected_projects_with_the_same_name_and_version_install() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } = three_project_workspace(
+        &serde_json::json!({ "name": "dup", "version": "1.0.0" }),
+        &serde_json::json!({ "name": "dup", "version": "1.0.0" }),
+        &serde_json::json!({
+            "name": "app",
+            "version": "1.0.0",
+            "dependencies": { "dup": "workspace:../pkg-b" },
+        }),
+    );
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+
+    pnpm_at(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    assert!(
+        is_symlink_or_junction(&workspace.join("pkg-c/node_modules/dup")).unwrap(),
+        "dup is not linked",
+    );
+
+    drop((root, mock_instance));
 }
 
 /// A workspace member that declares a `peerDependencies` entry gets

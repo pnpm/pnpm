@@ -61,7 +61,7 @@ fn discover_peers(
         PeerWalkMode::Discovery,
     );
     let root = RootWalk::of(&walker, parents_direct);
-    let result = walk_discovery_direct(&mut walker, walk_direct, &root);
+    let result = walk_discovery_direct(&mut walker, parents_direct, walk_direct, &root);
     (result, walker.into_discovery_state().0)
 }
 

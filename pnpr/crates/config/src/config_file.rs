@@ -1,27 +1,31 @@
 use super::{
     AccessSpec,
     ByteSize,
-    Deserialize,
-    Ecosystem,
-    GcFile,
-    IndexMap,
-    Interval,
     LogFormat,
     LogLevel,
     MetricsConfig,
-    OciFile,
-    PackageDocumentsFile,
-    PathBuf,
-    ReleaseRecordsFile,
     ScimConfig,
-    Serialize,
     TarballFormat,
     TrustedProxyHeader,
-    UpstreamAuthFile,
+    gc::GcFile,
     null_default::deserialize_null_default,
+    oci::OciFile,
     oidc,
+    package_documents::PackageDocumentsFile,
+    release_records::ReleaseRecordsFile,
     storage_config::StorageFile,
+    upstream::{
+        Interval,
+        UpstreamAuthFile,
+    },
 };
+use indexmap::IndexMap;
+use pnpr_registry::Ecosystem;
+use serde::{
+    Deserialize,
+    Serialize,
+};
+use std::path::PathBuf;
 
 /// Disk shape of the `routes:` block.
 #[derive(Debug, Deserialize)]
@@ -186,6 +190,20 @@ pub(super) struct UpstreamFile {
     /// `tgz`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) tarballs: Option<TarballFormat>,
+    /// See [`crate::FileChecksums::Manifest`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) checksums: Option<String>,
+    /// The API a `files` upstream's URL serves. See
+    /// [`crate::FileChecksums::GitHub`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) api: Option<FileApi>,
+}
+
+/// An API a `files` upstream can be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum FileApi {
+    GitHub,
 }
 
 /// Disk shape of a `router:` registry: an ordered list of concrete registry names.

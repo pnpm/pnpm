@@ -1,19 +1,17 @@
 use super::{
-    Arc,
-    CurrentPkg,
-    Path,
-    PreferredVersionsOverlay,
-    ResolveDependencyTreeError,
-    ResolveOptions,
-    Resolver,
-    SharedWorkspaceWantedKey,
-    TreeCtx,
-    WantedDependency,
-    WantedKey,
-    WorkspaceFinalWantedKey,
+    super::{
+        ResolveDependencyTreeError,
+        lock_recoverable,
+        reuse::locked_manifest_stands_in,
+        tree_ctx::TreeCtx,
+        workspace_ctx::{
+            SharedWorkspaceWantedKey,
+            WantedKey,
+            WorkspaceFinalWantedKey,
+        },
+    },
     cached_workspace_final,
     completed_resolved_wanted,
-    lock_recoverable,
     manifest_hooks::{
         apply_manifest_hooks,
         original_manifest_opts,
@@ -22,6 +20,18 @@ use super::{
     wanted_key_admission,
 };
 use crate::resolve_dependency_tree::override_reframe::attribute_to_override;
+use pnpm_lockfile::PkgNameVerPeer;
+use pnpm_resolving_resolver_base::{
+    CurrentPkg,
+    PreferredVersionsOverlay,
+    ResolveOptions,
+    Resolver,
+    WantedDependency,
+};
+use std::{
+    path::Path,
+    sync::Arc,
+};
 
 /// Convert a workspace directory resolution into the representation shared by
 /// every importer. A `link:` target is stored relative to the lockfile root;
@@ -184,7 +194,7 @@ where
         resolver,
         wanted,
         opts,
-        shared_workspace_key.as_ref(),
+        (shared_workspace_key.as_ref(), cache_key.fields().7.as_ref()),
         &mut canonical_workspace,
     )
     .await?;
@@ -216,7 +226,7 @@ pub(super) async fn resolve_or_reuse_workspace<Chain>(
     resolver: &Chain,
     wanted: &WantedDependency,
     opts: &ResolveOptions,
-    shared_workspace_key: Option<&SharedWorkspaceWantedKey>,
+    (shared_workspace_key, prior_key): (Option<&SharedWorkspaceWantedKey>, Option<&PkgNameVerPeer>),
     canonical_workspace: &mut Option<Arc<pnpm_resolving_resolver_base::ResolveResult>>,
 ) -> Result<pnpm_resolving_resolver_base::ResolveResult, ResolveDependencyTreeError>
 where
@@ -244,7 +254,11 @@ where
         ));
     }
     let opts = original_manifest_opts(ctx, opts).await?;
-    let result = run_resolver_chain(ctx, resolver, wanted, &opts).await?;
+    let mut outcome = run_resolver_chain(ctx, resolver, wanted, &opts).await;
+    if let Some(opts) = stand_in_opts(ctx, wanted, (&opts, prior_key), &outcome) {
+        outcome = run_resolver_chain(ctx, resolver, wanted, &opts).await;
+    }
+    let result = outcome?;
     if let Some(shared_workspace_key) = shared_workspace_key
         && let Some(canonical) = canonical_workspace_resolution(
             &result,
@@ -260,6 +274,29 @@ where
         ));
     }
     Ok(result)
+}
+
+/// The options to ask the resolver chain again with, when `outcome` found no
+/// offline metadata for the package locked at `prior_key` and
+/// [`fn@locked_manifest_stands_in`] holds.
+///
+/// The chain is asked again only once its own fallbacks have failed, so a
+/// workspace package that satisfies the edge still answers before the
+/// locked manifest does.
+fn stand_in_opts(
+    ctx: &TreeCtx,
+    wanted: &WantedDependency,
+    (opts, prior_key): (&ResolveOptions, Option<&PkgNameVerPeer>),
+    outcome: &Result<pnpm_resolving_resolver_base::ResolveResult, ResolveDependencyTreeError>,
+) -> Option<ResolveOptions> {
+    let lacks_offline_metadata =
+        outcome.as_ref().is_err_and(ResolveDependencyTreeError::lacks_offline_metadata);
+    if !lacks_offline_metadata || opts.requires_original_manifest {
+        return None;
+    }
+    let locked_manifest = opts.refresh.current_pkg.as_ref()?.manifest.as_ref()?;
+    locked_manifest_stands_in(ctx, wanted, prior_key?, locked_manifest)
+        .then(|| ResolveOptions { locked_manifest_stands_in: true, ..opts.clone() })
 }
 
 /// Resolve `wanted` through the resolver chain. A missing version is

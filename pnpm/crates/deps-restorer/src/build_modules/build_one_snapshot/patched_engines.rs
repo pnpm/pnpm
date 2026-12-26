@@ -2,13 +2,13 @@ use super::{
     super::BuildModulesError,
     BuildCandidate,
     BuildOneSnapshot,
-    PackageKey,
     linked_copies::{
         LinkTargets,
         unlink_children,
         unlink_project_links,
     },
 };
+use pnpm_lockfile::PackageKey;
 use pnpm_reporter::{
     LogEvent,
     LogLevel,

@@ -1,18 +1,17 @@
 use crate::_utils::{
     ManifestDeps,
     WorkspaceFixture,
-    read_v11_bundle_path,
     write_project_manifest,
 };
-use pnpm_lockfile::LockfileFormat;
+use pnpm_lockfile::{
+    Lockfile,
+    LockfileFormat,
+    SymlinkedLockfile,
+};
 use serde_json::Value;
 use std::{
     cell::RefCell,
-    collections::{
-        BTreeMap,
-        BTreeSet,
-    },
-    ffi::OsString,
+    collections::BTreeSet,
     fmt,
     fs,
     path::{
@@ -73,8 +72,6 @@ pub(super) struct Divergence {
     pub(super) issue: &'static str,
     pub(super) check: Check,
     pub(super) rows: fn(Row) -> bool,
-    /// The divergence reproduces only through pnpm v11.
-    pub(super) v11_only: bool,
     pub(super) paths: &'static [&'static str],
 }
 
@@ -91,7 +88,6 @@ pub(super) struct Row {
     pub(super) auto_install_peers: bool,
     pub(super) inject_workspace_packages: bool,
     pub(super) auto_dedupe: bool,
-    format: LockfileFormat,
     peers_suffix_max_length: Option<usize>,
 }
 
@@ -99,31 +95,31 @@ impl Row {
     /// Every combination of the settings. `injectWorkspacePackages` varies
     /// only for fixtures that depend on a workspace package.
     fn all(with_workspace_deps: bool) -> impl Iterator<Item = Self> {
-        (0..32u8)
+        (0..16u8)
             .map(|bits| Self {
                 auto_install_peers: bits & 1 != 0,
                 inject_workspace_packages: bits & 2 != 0,
                 auto_dedupe: bits & 4 != 0,
-                format: if bits & 8 != 0 { LockfileFormat::V13 } else { LockfileFormat::V9 },
-                peers_suffix_max_length: (bits & 16 != 0).then_some(1),
+                peers_suffix_max_length: (bits & 8 != 0).then_some(1),
             })
             .filter(move |row| with_workspace_deps || !row.inject_workspace_packages)
     }
 
     fn yaml(self) -> String {
-        let lockfile_section =
-            if self.format == LockfileFormat::V13 { "lockfile:\n  format: v13\n" } else { "" };
         let suffix = self.peers_suffix_max_length
             .map(|limit| format!("peersSuffixMaxLength: {limit}\n"))
             .unwrap_or_default();
         format!(
-            "{suffix}{lockfile_section}autoInstallPeers: {}\ninjectWorkspacePackages: {}\nautoDedupe: {}\n",
+            "{suffix}lockfile:\n  format: v13\nautoInstallPeers: {}\ninjectWorkspacePackages: {}\nautoDedupe: {}\n",
             self.auto_install_peers, self.inject_workspace_packages, self.auto_dedupe,
         )
     }
+}
 
-    fn settings_key(self) -> String {
-        format!(
+impl fmt::Display for Row {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
             "autoInstallPeers={} injectWorkspacePackages={} autoDedupe={} peersSuffixMaxLength={:?}",
             self.auto_install_peers,
             self.inject_workspace_packages,
@@ -133,38 +129,7 @@ impl Row {
     }
 }
 
-impl fmt::Display for Row {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "autoInstallPeers={} injectWorkspacePackages={} autoDedupe={} lockfile.format=v{} peersSuffixMaxLength={:?}",
-            self.auto_install_peers,
-            self.inject_workspace_packages,
-            self.auto_dedupe,
-            self.format.version().major,
-            self.peers_suffix_max_length,
-        )
-    }
-}
-
-/// The pnpm a [`Harness`] runs.
-enum Cli {
-    V12,
-    /// `node` running the pnpm v11 bundle at this path.
-    V11(OsString),
-}
-
-impl Cli {
-    fn runs(&self, row: Row) -> bool {
-        match row.format {
-            LockfileFormat::V9 => matches!(self, Self::V11(_)) && !row.auto_dedupe,
-            LockfileFormat::V13 => matches!(self, Self::V12),
-        }
-    }
-}
-
 pub(super) struct Harness {
-    cli: Cli,
     fixture: WorkspaceFixture,
     base_yaml: String,
     projects: Vec<Project>,
@@ -183,23 +148,9 @@ impl Harness {
         moves: Vec<Move>,
         divergences: Vec<Divergence>,
     ) {
-        let v12 = Self::new(Cli::V12, projects, moves, divergences);
-        let v12_fresh = v12.check_rows();
-        let v11_violations = if let Some(bundle) = read_v11_bundle_path() {
-            let v11 = Self::new(
-                Cli::V11(bundle),
-                v12.projects.clone(),
-                v12.moves.clone(),
-                v12.divergences.clone(),
-            );
-            let v11_fresh = v11.check_rows();
-            v12.check_v11_agreements_and_conversions(&v11, &v12_fresh, &v11_fresh);
-            v11.violations.into_inner()
-        } else {
-            Vec::new()
-        };
-        let mut violations = v12.violations.into_inner();
-        violations.extend(v11_violations);
+        let harness = Self::new(projects, moves, divergences);
+        harness.check_rows();
+        let violations = harness.violations.into_inner();
         assert!(
             violations.is_empty(),
             "{} violations:\n\n{}",
@@ -208,83 +159,29 @@ impl Harness {
         );
     }
 
-    fn check_v11_agreements_and_conversions(
-        &self,
-        v11: &Self,
-        v12_fresh: &BTreeMap<String, (Row, String)>,
-        v11_fresh: &BTreeMap<String, (Row, String)>,
-    ) {
-        for (key, (v11_row, v11_lockfile)) in v11_fresh {
-            let Some((v12_row, v12_lockfile)) = v12_fresh.get(key) else {
-                continue;
-            };
-            let v12_comparable = normalized_yaml_for_v11_comparison(v12_lockfile);
-            let v11_comparable = normalized_yaml_for_v11_comparison(v11_lockfile);
-            if v12_comparable != v11_comparable
-                && let differences = diff(&v12_comparable, &v11_comparable)
-                && !differences.is_empty()
-            {
-                v11.violation_at(
-                    &v11_row.to_string(),
-                    &format!(
-                        "a fresh v11 install differs from a fresh v12 install:\n{differences}",
-                    ),
-                    None,
-                );
-            }
-            self.check_conversion(*v12_row, v11_lockfile, v12_lockfile);
-        }
-    }
-
-    fn new(
-        cli: Cli,
-        projects: Vec<Project>,
-        moves: Vec<Move>,
-        divergences: Vec<Divergence>,
-    ) -> Self {
+    fn new(projects: Vec<Project>, moves: Vec<Move>, divergences: Vec<Divergence>) -> Self {
         let fixture = WorkspaceFixture::with_lockfile_verification();
         write_project_manifest(&fixture.workspace, "root", ManifestDeps::default());
-        let mut base_yaml = fs::read_to_string(fixture.workspace.join("pnpm-workspace.yaml"))
+        let base_yaml = fs::read_to_string(fixture.workspace.join("pnpm-workspace.yaml"))
             .expect("read pnpm-workspace.yaml");
-        if read_v11_bundle_path().is_some() {
-            base_yaml.push_str("addMissingPeerTypes: false\n");
-        }
-        // pnpm has no `dedupePeerDependents`.
-        if matches!(cli, Cli::V11(_)) {
-            base_yaml.push_str("dedupePeerDependents: false\n");
-        }
-        Self {
-            cli,
-            fixture,
-            base_yaml,
-            projects,
-            moves,
-            divergences,
-            violations: RefCell::default(),
-        }
+        Self { fixture, base_yaml, projects, moves, divergences, violations: RefCell::default() }
     }
 
-    /// Check every row the CLI runs, returning each row's fresh lockfile by
-    /// its format-independent settings key.
-    fn check_rows(&self) -> BTreeMap<String, (Row, String)> {
+    fn check_rows(&self) {
         let with_workspace_deps = self.projects
             .iter()
             .flat_map(|project| project.deps)
             .any(|(_, spec)| spec.starts_with("workspace:"));
-        let mut fresh = BTreeMap::new();
-        for row in Row::all(with_workspace_deps).filter(|row| self.cli.runs(*row)) {
-            if let Some(lockfile) = self.check_row(row) {
-                fresh.insert(row.settings_key(), (row, lockfile));
-            }
+        for row in Row::all(with_workspace_deps) {
+            self.check_row(row);
         }
-        fresh
     }
 
-    fn check_row(&self, row: Row) -> Option<String> {
+    fn check_row(&self, row: Row) {
         self.clean();
         self.configure(row);
         self.write_manifests(self.dep_count(), false);
-        let fresh = self.install(row, "a fresh install")?;
+        let Some(fresh) = self.install(row, "a fresh install") else { return };
         self.check_repeat(row, &fresh);
         self.check_run_gate(row);
         self.check_frozen(row, &fresh);
@@ -293,7 +190,7 @@ impl Harness {
         self.check_from_scratch(row, &fresh);
         self.check_incremental(row, &fresh);
         self.check_moves(row, &fresh);
-        Some(fresh)
+        self.check_conversion(row, &fresh);
     }
 
     fn configure(&self, row: Row) {
@@ -304,12 +201,15 @@ impl Harness {
         .expect("write pnpm-workspace.yaml");
     }
 
-    fn check_conversion(&self, row: Row, source: &str, fresh: &str) {
+    fn check_conversion(&self, row: Row, fresh: &str) {
         self.clean();
         self.write_manifests(self.dep_count(), false);
-        fs::write(self.workspace().join("pnpm-lock.yaml"), source)
-            .expect("restore fresh v9 lockfile");
-        self.configure(row);
+        let path = self.workspace().join("pnpm-lock.yaml");
+        Lockfile::parse(fresh, &path)
+            .expect("parse the fresh lockfile")
+            .expect("the fresh lockfile is not empty")
+            .save_to_path_as(LockfileFormat::V9, &path, SymlinkedLockfile::Refuse)
+            .expect("write the fresh lockfile in the v9 format");
         if let Some(converted) = self.install(row, "converting v9 to v13")
             && converted != fresh
         {
@@ -460,11 +360,8 @@ impl Harness {
         let changed = changed_entries(expected, actual);
         let known: Vec<&Divergence> = self.divergences
             .iter()
-            .filter(|divergence| {
-                divergence.check == check
-                    && (divergence.rows)(row)
-                    && (!divergence.v11_only || matches!(self.cli, Cli::V11(_)))
-            })
+            .filter(|divergence| divergence.check == check)
+            .filter(|divergence| (divergence.rows)(row))
             .collect();
         for divergence in &known {
             if !changed
@@ -571,10 +468,7 @@ impl Harness {
     }
 
     fn run(&self, cwd: &Path, args: &[&str]) -> Output {
-        let Cli::V11(bundle) = &self.cli else {
-            return self.fixture.command_at(cwd, args);
-        };
-        self.fixture.v11_command_at(bundle, cwd, args)
+        self.fixture.command_at(cwd, args)
     }
 
     /// `install` over whatever lockfile is there, returning the lockfile it
@@ -600,10 +494,9 @@ impl Harness {
                 last_lines(&String::from_utf8_lossy(&output.stderr)),
             )
         });
-        let cli = if matches!(self.cli, Cli::V11(_)) { "v11 " } else { "" };
         self.violations
             .borrow_mut()
-            .push(format!("[{cli}{row}] {what}{detail}"));
+            .push(format!("[{row}] {what}{detail}"));
     }
 }
 
@@ -661,15 +554,4 @@ fn collect_entries(value: &Value, path: &str, entries: &mut BTreeSet<String>) {
             entries.insert(format!("{path} = {value}"));
         }
     }
-}
-
-fn normalized_yaml_for_v11_comparison(lockfile: &str) -> String {
-    let mut parsed = pnpm_lockfile::Lockfile::parse(lockfile, Path::new("pnpm-lock.yaml"))
-        .expect("parse lockfile for v11 comparison")
-        .expect("non-empty lockfile for v11 comparison");
-    parsed.lockfile_version = LockfileFormat::V9.version();
-    if let Some(settings) = &mut parsed.settings {
-        settings.resolution = pnpm_lockfile::ResolutionSettings::default();
-    }
-    parsed.to_yaml_string().expect("serialize normalized lockfile")
 }

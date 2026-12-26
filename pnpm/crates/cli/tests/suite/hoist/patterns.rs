@@ -1,16 +1,20 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    fs,
     generate_lockfile,
     hoisted_dependencies,
-    is_symlink_or_junction,
     pnpm_in,
     write_manifest,
     write_workspace_yaml,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::{
+    bin::{
+        AddMockedRegistry,
+        CommandTempCwd,
+    },
+    fs::is_symlink_or_junction,
+};
+use std::fs;
 
 /// Default hoist patterns hoist every transitive into
 /// `<vs>/node_modules/`.

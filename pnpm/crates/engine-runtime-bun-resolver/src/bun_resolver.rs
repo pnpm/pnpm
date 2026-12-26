@@ -281,6 +281,7 @@ impl BunResolver {
                 "name": "bun",
                 "version": name_ver.suffix.to_string(),
             }))),
+            published_at: None,
         }))
     }
 }

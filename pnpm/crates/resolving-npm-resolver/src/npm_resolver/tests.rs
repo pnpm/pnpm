@@ -15,32 +15,17 @@ mod version_guards;
 mod workspace_preference;
 
 mod behavior;
+mod locked_pick;
 
 mod version_selection;
 
 use crate::{
-    errors::{
-        InvalidRevisionSpecifierError,
-        InvalidTarballIntegrityError,
-        MalformedRevisionHistoryError,
-        NoMatchingRevisionError,
-    },
-    npm_resolver::{
-        NpmResolver,
-        is_not_found_error,
-    },
+    npm_resolver::NpmResolver,
     pick_package::{
         InMemoryPackageMetaCache,
         shared_packument_fetch_locker,
         shared_picked_manifest_cache,
     },
-    resolve_from_workspace::ResolveFromWorkspaceError,
-    violation_codes::MINIMUM_RELEASE_AGE_VIOLATION_CODE,
-};
-use pnpm_lockfile::{
-    LockfileResolution,
-    RegistryResolution,
-    TarballRevision,
 };
 use pnpm_network::{
     AuthHeaders,
@@ -48,23 +33,15 @@ use pnpm_network::{
     ThrottledClient,
 };
 use pnpm_resolving_resolver_base::{
-    CurrentPkg,
     GuardExhaustionPolicy,
-    LatestQuery,
     PackageVersionGuard,
     PackageVersionGuardDecision,
     PackageVersionGuardFuture,
-    PkgResolutionId,
     ResolveOptions,
-    TrustPolicy,
-    UpdateBehavior,
-    WantedDependency,
     WorkspacePackage,
     WorkspacePackages,
     WorkspacePackagesByVersion,
 };
-use pnpm_version_policy::create_package_version_policy;
-use pretty_assertions::assert_eq;
 use serde_json::json;
 use std::{
     collections::{
@@ -378,6 +355,7 @@ fn build_workspace_packages(name: &str, versions: &[&str]) -> WorkspacePackages 
             WorkspacePackage {
                 root_dir: PathBuf::from(format!("/repo/packages/{name}")),
                 manifest: json!({ "name": name, "version": version }),
+                duplicates: Vec::new(),
             },
         );
     }
@@ -409,6 +387,7 @@ fn build_workspace_packages_at(name: &str, entries: &[(&str, &str)]) -> Workspac
             WorkspacePackage {
                 root_dir: PathBuf::from(*dir),
                 manifest: json!({ "name": name, "version": version }),
+                duplicates: Vec::new(),
             },
         );
     }

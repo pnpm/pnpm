@@ -1,13 +1,15 @@
-use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    fs,
-    pnpm_at,
-};
+use super::pnpm_at;
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
 use pnpm_lockfile::Lockfile;
-use std::path::Path;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::{
+    fs,
+    path::Path,
+};
 
 const DEP: &str = "@pnpm.e2e/circular-iterator";
 

@@ -2,23 +2,25 @@ use super::{
     ARTIFACT_OBJECT_PREFIX,
     ARTIFACT_QUOTA_OBJECT,
     ARTIFACT_USAGE_FILE,
-    Arc,
-    ArtifactQuota,
-    BoxStream,
-    ObjectMeta,
-    ObjectPath,
-    ObjectStore,
-    ObjectStoreExt,
-    PutMode,
-    PutOptions,
-    PutPayload,
     QuotaCoordination,
-    Result,
     SharedArtifactStore,
     is_access_denied,
     is_create_conflict,
     stored_object_too_large,
 };
+use futures_util::stream::BoxStream;
+use object_store::{
+    ObjectMeta,
+    ObjectStore,
+    ObjectStoreExt,
+    PutMode,
+    PutOptions,
+    PutPayload,
+    path::Path as ObjectPath,
+};
+use pnpr_config::ArtifactQuota;
+use pnpr_error::Result;
+use std::sync::Arc;
 
 impl SharedArtifactStore {
     pub(super) fn object_store(store: Arc<dyn ObjectStore>, prefix: &str) -> Self {

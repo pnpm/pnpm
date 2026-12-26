@@ -5,7 +5,6 @@ use super::{
     UpdateError,
     UpdateOptions,
     UpdateResources,
-    UpdateSeed,
     catalogs::{
         CatalogCtx,
         CatalogUpdates,
@@ -14,6 +13,7 @@ use super::{
         read_catalog_ctx_with_catalogs,
         reconcile_catalog_rewrites,
     },
+    install::UpdateSeed,
     latest::{
         LatestResolverChain,
         LatestRewriteCtx,
@@ -163,6 +163,7 @@ pub(super) async fn decide_update<Reporter: self::Reporter>(
             resolution_observer: owned.resolution_observer.as_ref(),
             range_spec_style: scope.range_spec_style(),
             lockfile_only: update.lockfile_only,
+            locked: scope.lockfile,
         },
         latest_chain,
         &mut catalog_ctx,

@@ -21,13 +21,6 @@ pub(crate) use presence::{
 };
 
 mod presence;
-use presence::{
-    installability_skip,
-    lookup_package_metadata,
-    package_present_at,
-    path_relative_to_lockfile_dir,
-    resolution_changed_at,
-};
 
 mod walk;
 use walk::{
@@ -104,8 +97,7 @@ pub struct DependenciesGraphNode {
     /// holds a `package.json` of the recorded version. The linker
     /// neither re-imports such a directory nor hands it to the build
     /// phase, as pnpm's walker does through `skipFetch` and
-    /// `isBuilt`. Always `false` on a `force` walk and for a patched
-    /// package, whose patch is applied on a fresh copy. Directory
+    /// `isBuilt`. Always `false` on a `force` walk. Directory
     /// (`file:`) dependencies are also `false` unless a selected
     /// rebuild leaves them out.
     pub present: bool,

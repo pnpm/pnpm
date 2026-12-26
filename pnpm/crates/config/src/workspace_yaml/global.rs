@@ -2,33 +2,41 @@
 
 use super::{
     DroppedKeys,
-    ErrorKind,
     GLOBAL_CONFIG_YAML_FILENAME,
-    GetHomeDir,
-    IgnoredAny,
-    IndexMap,
     LoadWorkspaceYamlError,
     MachineSettings,
-    Path,
-    SCHEMA_DIRECTIVE_KEY,
-    SystemEnv,
     TrustedSettings,
-    expand_home_prefix,
-    fs,
-    has_env_placeholder,
+    env::{
+        expand_home_prefix,
+        strip_home_prefix,
+    },
+    environment_values::has_env_placeholder,
     parse_settings,
     parse_settings_file,
     read_readable_settings,
-    redact_and_sanitize,
     select_settings,
-    strip_home_prefix,
 };
 use crate::{
     Config,
     SettingsRead,
+    api::GetHomeDir,
+    known_settings::SCHEMA_DIRECTIVE_KEY,
 };
-use pnpm_network::normalize_registry_url;
-use serde::de::DeserializeOwned;
+use indexmap::IndexMap;
+use pnpm_env_replace::SystemEnv;
+use pnpm_network::{
+    normalize_registry_url,
+    redact_and_sanitize,
+};
+use serde::de::{
+    DeserializeOwned,
+    IgnoredAny,
+};
+use std::{
+    fs,
+    io::ErrorKind,
+    path::Path,
+};
 
 impl TrustedSettings {
     /// Apply the default registry and the scope routes this file declares to

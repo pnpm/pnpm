@@ -1,30 +1,36 @@
 use super::{
-    DependencyGroup,
-    DirectoryResolution,
-    HashMap,
-    LockfileResolution,
+    super::{
+        WorkspaceImporter,
+        resolve_workspace,
+    },
     ManifestAvailability,
-    Mutex,
-    PkgResolutionId,
     RecordingResolver,
     WarmupProbeResolver,
-    WorkspaceImporter,
     announced_finalized_packages,
-    assert_eq,
     caret_entry,
     deps,
     fake_manifest,
     fake_result,
-    graph_versions_of,
     importer_opts,
     link_root_dep_peer_provider,
+    lockfile_fixtures::graph_versions_of,
     resolve_single_importer,
     resolve_with_transient_shared_walk,
-    resolve_workspace,
     table_entry,
     workspace_opts,
 };
-use std::collections::BTreeMap;
+use pnpm_lockfile::{
+    DirectoryResolution,
+    LockfileResolution,
+};
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_resolving_resolver_base::PkgResolutionId;
+use pretty_assertions::assert_eq;
+use rustc_hash::FxHashMap as HashMap;
+use std::{
+    collections::BTreeMap,
+    sync::Mutex,
+};
 
 #[tokio::test]
 async fn workspace_root_direct_deps_resolve_child_importer_peers() {

@@ -1,29 +1,35 @@
 use super::{
-    Config,
-    EnvVar,
-    EnvVarOs,
-    GetCurrentDir,
-    GetHomeDir,
+    super::{
+        Config,
+        EnvVar,
+        EnvVarOs,
+        GetCurrentDir,
+        GetHomeDir,
+        LinkProbe,
+        LoadWorkspaceYamlError,
+    },
     HostNoHome,
-    LinkProbe,
-    LoadWorkspaceYamlError,
-    OsString,
-    Path,
-    PathBuf,
     STORED_LOGIN,
-    SettingsRead,
-    assert_eq,
     capture_warnings,
-    fs,
-    io,
     load_with_auth_file,
     load_with_project_and_user,
-    tempdir,
     try_load_with_project_and_user,
     unscoped_auth_problems,
     write_file,
     write_registry_auth_file,
 };
+use crate::SettingsRead;
+use pretty_assertions::assert_eq;
+use std::{
+    ffi::OsString,
+    fs,
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
+use tempfile::tempdir;
 
 #[test]
 pub fn npmrc_auth_file_override_supplies_auth() {

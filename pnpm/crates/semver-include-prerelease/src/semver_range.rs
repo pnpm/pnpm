@@ -302,7 +302,7 @@ fn is_already_collapsed_whitespace(input: &str) -> bool {
         && !input.contains("  ")
 }
 
-fn is_semver_whitespace(ch: char) -> bool {
+pub(crate) fn is_semver_whitespace(ch: char) -> bool {
     matches!(
         ch,
         '\t' | '\n' | '\x0b' | '\x0c' | '\r' | ' ' | '\u{00a0}' | '\u{1680}' | '\u{2000}'

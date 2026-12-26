@@ -1,14 +1,20 @@
 use super::{
-    IntoDiagnostic,
     ManagedDirectory,
-    Path,
-    PathBuf,
-    Result,
     accept_existing_directory,
+};
+use miette::{
+    IntoDiagnostic,
+    Result,
+    WrapErr,
+};
+use std::{
     fs,
     io,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
-use miette::WrapErr;
 
 #[cfg(windows)]
 pub(in super::super) fn ensure_workspace_directory_windows(

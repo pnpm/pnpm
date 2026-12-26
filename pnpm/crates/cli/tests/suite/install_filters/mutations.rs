@@ -2,18 +2,15 @@ use super::{
     DEP,
     HELLO,
     HELLO_PARENT,
-    HashMap,
     ManifestDeps,
     NO_DEPS,
     PARENT,
     WorkspaceFixture,
-    assert_eq,
     assert_full_wanted,
     assert_root_and_selected_are_materialized,
     assert_stage_once,
     compatible_update_scenario,
     dependency_spec,
-    fs,
     has_link,
     has_snapshot,
     importer,
@@ -27,6 +24,11 @@ use super::{
     snapshot_entries,
     transitive_update_scenario,
     workspace_with_installable_root,
+};
+use pretty_assertions::assert_eq;
+use std::{
+    collections::HashMap,
+    fs,
 };
 
 #[test]

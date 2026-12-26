@@ -1,8 +1,10 @@
 use super::{
-    Path,
-    PathBuf,
     config_file::UiFile,
     resolve_relative,
+};
+use std::path::{
+    Path,
+    PathBuf,
 };
 
 /// The web UI pnpr serves at `/-/ui/`.

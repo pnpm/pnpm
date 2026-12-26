@@ -2,19 +2,14 @@ use crate::_utils::{
     ManifestDeps,
     WorkspaceFixture,
     assert_success,
-    read_v11_bundle_path,
 };
-use pnpm_lockfile::{
-    Lockfile,
-    LockfileResolution,
-};
+use pnpm_lockfile::Lockfile;
 use pnpm_testing_utils_registry::registry::TestRegistry;
 use serde_json::{
     Value,
     json,
 };
 use std::{
-    ffi::OsStr,
     fs,
     path::Path,
 };
@@ -479,14 +474,11 @@ fn check_optional_provider_removal(
 #[test]
 fn changing_a_consumer_keeps_optional_peer_pins_on_cycles() {
     for suffix_length in [20, 1000] {
-        check_provider_pin(None, "v13", suffix_length);
-        if let Some(bundle) = read_v11_bundle_path() {
-            check_provider_pin(Some(&bundle), "v9", suffix_length);
-        }
+        check_provider_pin("v13", suffix_length);
     }
 }
 
-fn check_provider_pin(bundle: Option<&OsStr>, format: &str, suffix_length: usize) {
+fn check_provider_pin(format: &str, suffix_length: usize) {
     let registry_dir = tempfile::tempdir().unwrap();
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = cycle_registry(registry_dir.path());
@@ -507,7 +499,7 @@ fn check_provider_pin(bundle: Option<&OsStr>, format: &str, suffix_length: usize
         "other",
         ManifestDeps { prod: &[("cycle-provider", "2.0.0")], ..Default::default() },
     );
-    let install = || install_lockfile(&fixture, bundle);
+    let install = || install_lockfile(&fixture);
     install();
     fixture.project(
         "a",
@@ -516,37 +508,18 @@ fn check_provider_pin(bundle: Option<&OsStr>, format: &str, suffix_length: usize
     );
     install();
     let changed = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-    assert_updated_consumer_provider(&changed, OptionalPeerSources::of(bundle));
+    assert_updated_consumer_provider(&changed);
     install();
     let reinstalled = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
     dbg!(&changed, &reinstalled);
-    assert_eq!(changed, reinstalled, "{bundle:?}, {format}, {suffix_length}");
+    assert_eq!(changed, reinstalled, "{format}, {suffix_length}");
 }
 
-/// Where the pnpm under test takes a missing optional peer from.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum OptionalPeerSources {
-    /// pnpm v11: any project in the workspace.
-    Workspace,
-    /// pnpm: the project's own dependencies.
-    OwnDependencies,
-}
-
-impl OptionalPeerSources {
-    fn of(bundle: Option<&OsStr>) -> Self {
-        match bundle {
-            Some(_) => OptionalPeerSources::Workspace,
-            None => OptionalPeerSources::OwnDependencies,
-        }
-    }
-}
-
-/// Only other projects install `cycle-provider`. pnpm v11 binds the optional
-/// peer to one of them, pnpm leaves it unbound.
-fn assert_updated_consumer_provider(lockfile: &Lockfile, sources: OptionalPeerSources) {
+/// Only other projects install `cycle-provider`, so the optional peer stays
+/// unbound.
+fn assert_updated_consumer_provider(lockfile: &Lockfile) {
     let consumer_name = "cycle-consumer".parse().unwrap();
     let bridge_name = "cycle-bridge".parse().unwrap();
-    let provider_name = "cycle-provider".parse().unwrap();
     let consumer = lockfile.importers["packages/a"].dependencies.as_ref().unwrap()[&consumer_name]
         .version
         .resolved_key(&consumer_name)
@@ -555,14 +528,7 @@ fn assert_updated_consumer_provider(lockfile: &Lockfile, sources: OptionalPeerSo
     let bridge = snapshots[&consumer].dependencies.as_ref().unwrap()[&bridge_name]
         .resolve(&bridge_name)
         .unwrap();
-    let optional = snapshots[&bridge].optional_dependencies.as_ref();
-    match sources {
-        OptionalPeerSources::OwnDependencies => assert!(optional.is_none(), "{bridge}"),
-        OptionalPeerSources::Workspace => {
-            let provider = optional.unwrap()[&provider_name].resolve(&provider_name).unwrap();
-            assert_eq!(provider.without_peer().to_string(), "cycle-provider@2.0.0");
-        }
-    }
+    assert!(snapshots[&bridge].optional_dependencies.is_none(), "{bridge}");
 }
 
 fn cycle_registry(root: &Path) -> TestRegistry {
@@ -606,32 +572,18 @@ pub(super) fn registry_from_manifests(
     TestRegistry::start_static_with_storage(&storage)
 }
 
-pub(super) fn append_v11_compat_workspace_yaml(fixture: &WorkspaceFixture, yaml: &str) {
-    let mut content = yaml.to_string();
-    if read_v11_bundle_path().is_some() {
-        content.push_str("addMissingPeerTypes: false\n");
-    }
-    fixture.append_workspace_yaml(&content);
-}
-
-pub(super) fn install_lockfile(fixture: &WorkspaceFixture, bundle: Option<&OsStr>) {
+pub(super) fn install_lockfile(fixture: &WorkspaceFixture) {
     let args = ["install", "--lockfile-only", "--no-prefer-frozen-lockfile"];
-    let output = match bundle {
-        Some(bundle) => fixture.v11_command_at(bundle, &fixture.workspace, args),
-        None => fixture.command_at(&fixture.workspace, args),
-    };
+    let output = fixture.command_at(&fixture.workspace, args);
     assert_success(&output);
 }
 
 #[test]
 fn changing_a_root_provider_keeps_nested_peer_edges() {
-    check_required_cycle(None, "v13");
-    if let Some(bundle) = read_v11_bundle_path() {
-        check_required_cycle(Some(&bundle), "v9");
-    }
+    check_required_cycle("v13");
 }
 
-fn check_required_cycle(bundle: Option<&OsStr>, format: &str) {
+fn check_required_cycle(format: &str) {
     let registry_dir = tempfile::tempdir().unwrap();
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = registry_from_manifests(
@@ -652,14 +604,14 @@ fn check_required_cycle(bundle: Option<&OsStr>, format: &str) {
     );
     let root_manifest = |version| json!({ "name": "root", "version": "1.0.0", "dependencies": { "cycle-source": version, "shared": "workspace:*" }, "dependenciesMeta": { "shared": { "injected": true } } });
     fs::write(fixture.workspace.join("package.json"), root_manifest("2.0.0").to_string()).unwrap();
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     fs::write(fixture.workspace.join("package.json"), root_manifest("1.0.0").to_string()).unwrap();
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let changed = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let reinstalled = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-    assert_eq!(nested_provider(&changed), "cycle-source@1.0.0", "{bundle:?}, {format}");
-    assert_eq!(nested_provider(&changed), nested_provider(&reinstalled), "{bundle:?}, {format}");
+    assert_eq!(nested_provider(&changed), "cycle-source@1.0.0", "{format}");
+    assert_eq!(nested_provider(&changed), nested_provider(&reinstalled), "{format}");
 }
 
 fn nested_provider(lockfile: &Lockfile) -> String {
@@ -679,13 +631,10 @@ fn nested_provider(lockfile: &Lockfile) -> String {
 
 #[test]
 fn removing_a_direct_provider_keeps_auto_installed_peers_stable() {
-    if let Some(bundle) = read_v11_bundle_path() {
-        check_removed_provider(Some(&bundle), "v9");
-    }
-    check_removed_provider(None, "v13");
+    check_removed_provider("v13");
 }
 
-fn check_removed_provider(bundle: Option<&OsStr>, format: &str) {
+fn check_removed_provider(format: &str) {
     let registry_dir = tempfile::tempdir().unwrap();
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = registry_from_manifests(
@@ -706,28 +655,25 @@ fn check_removed_provider(bundle: Option<&OsStr>, format: &str) {
             ..Default::default()
         },
     );
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     fixture.write_root_manifest(
         "root",
         ManifestDeps { prod: &[("retained-consumer", "2.0.0")], ..Default::default() },
     );
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let changed = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let reinstalled = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
     dbg!(&changed, &reinstalled);
-    assert_eq!(changed, reinstalled, "{bundle:?}, {format}");
+    assert_eq!(changed, reinstalled, "{format}");
 }
 
 #[test]
 fn removing_nested_optional_providers_keeps_peer_bindings_stable() {
-    if let Some(bundle) = read_v11_bundle_path() {
-        check_nested_removal(Some(&bundle), "v9");
-    }
-    check_nested_removal(None, "v13");
+    check_nested_removal("v13");
 }
 
-fn check_nested_removal(bundle: Option<&OsStr>, format: &str) {
+fn check_nested_removal(format: &str) {
     let registry_dir = tempfile::tempdir().unwrap();
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = registry_from_manifests(
@@ -772,24 +718,21 @@ fn check_nested_removal(bundle: Option<&OsStr>, format: &str) {
             manifest("app", dependencies.clone()).to_string(),
         )
         .unwrap();
-        install_lockfile(&fixture, bundle);
+        install_lockfile(&fixture);
         let changed = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-        install_lockfile(&fixture, bundle);
+        install_lockfile(&fixture);
         let reinstalled = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
         dbg!(&changed, &reinstalled);
-        assert_eq!(changed, reinstalled, "{bundle:?}, {format}, {dependencies}");
+        assert_eq!(changed, reinstalled, "{format}, {dependencies}");
     }
 }
 
 #[test]
 fn adding_a_provider_updates_optional_candidates_children() {
-    if let Some(bundle) = read_v11_bundle_path() {
-        check_added_provider(Some(&bundle), "v9");
-    }
-    check_added_provider(None, "v13");
+    check_added_provider("v13");
 }
 
-fn check_added_provider(bundle: Option<&OsStr>, format: &str) {
+fn check_added_provider(format: &str) {
     let registry_dir = tempfile::tempdir().unwrap();
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = registry_from_manifests(
@@ -812,7 +755,7 @@ fn check_added_provider(bundle: Option<&OsStr>, format: &str) {
         "app",
         ManifestDeps { prod: &[("added-provider", "^1.0.0")], ..Default::default() },
     );
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     fixture.project(
         "a",
         "app",
@@ -821,13 +764,13 @@ fn check_added_provider(bundle: Option<&OsStr>, format: &str) {
             ..Default::default()
         },
     );
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let first = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let repeated = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
     dbg!(&first, &repeated);
-    assert_eq!(first, repeated, "first change: {bundle:?}, {format}");
-    assert_optional_candidate_child(&first, OptionalPeerSources::of(bundle));
+    assert_eq!(first, repeated, "first change: {format}");
+    assert_optional_candidate_child(&first);
     fixture.write_root_manifest(
         "root",
         ManifestDeps {
@@ -835,51 +778,32 @@ fn check_added_provider(bundle: Option<&OsStr>, format: &str) {
             ..Default::default()
         },
     );
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let changed = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let reinstalled = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
     dbg!(&changed, &reinstalled);
-    assert_eq!(changed, reinstalled, "{bundle:?}, {format}");
+    assert_eq!(changed, reinstalled, "{format}");
 }
 
-/// Only `packages/a` installs `optional-candidate`. pnpm v11 binds the
-/// root's optional peer to it, pnpm leaves it unbound.
-fn assert_optional_candidate_child(lockfile: &Lockfile, sources: OptionalPeerSources) {
+/// Only `packages/a` installs `optional-candidate`, so the root's optional
+/// peer stays unbound.
+fn assert_optional_candidate_child(lockfile: &Lockfile) {
     let consumer_name = "optional-consumer".parse().unwrap();
-    let candidate_name = "optional-candidate".parse().unwrap();
-    let provider_name = "added-provider".parse().unwrap();
     let consumer = lockfile.importers["."].dependencies.as_ref().unwrap()[&consumer_name]
         .version
         .resolved_key(&consumer_name)
         .unwrap();
     let snapshots = lockfile.snapshots.as_ref().unwrap();
-    let optional = snapshots[&consumer].optional_dependencies.as_ref();
-    let candidate = match sources {
-        OptionalPeerSources::OwnDependencies => {
-            assert!(optional.is_none(), "{consumer}");
-            return;
-        }
-        OptionalPeerSources::Workspace => {
-            optional.unwrap()[&candidate_name].resolve(&candidate_name).unwrap()
-        }
-    };
-    assert_eq!(candidate.without_peer().to_string(), "optional-candidate@2.0.0");
-    let provider = snapshots[&candidate].dependencies.as_ref().unwrap()[&provider_name]
-        .resolve(&provider_name)
-        .unwrap();
-    assert_eq!(provider.without_peer().to_string(), "added-provider@2.0.0");
+    assert!(snapshots[&consumer].optional_dependencies.is_none(), "{consumer}");
 }
 
 #[test]
 fn optional_peer_dependency_cycle_is_stable_on_reinstall() {
-    if let Some(bundle) = read_v11_bundle_path() {
-        check_optional_dependency_cycle(Some(&bundle), "v9");
-    }
-    check_optional_dependency_cycle(None, "v13");
+    check_optional_dependency_cycle("v13");
 }
 
-fn check_optional_dependency_cycle(bundle: Option<&OsStr>, format: &str) {
+fn check_optional_dependency_cycle(format: &str) {
     let registry_dir = tempfile::tempdir().unwrap();
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = registry_from_manifests(
@@ -899,23 +823,20 @@ fn check_optional_dependency_cycle(bundle: Option<&OsStr>, format: &str) {
     );
     fixture.project("a", "app", ManifestDeps { prod: &[("p0", "^2.0.0")], ..Default::default() });
     fixture.project("b", "other", ManifestDeps { prod: &[("p3", "^1.0.0")], ..Default::default() });
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let fresh = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let repeated = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
     dbg!(&fresh, &repeated);
-    assert_eq!(fresh, repeated, "{bundle:?}, {format}");
+    assert_eq!(fresh, repeated, "{format}");
 }
 
 #[test]
 fn adding_a_provider_with_a_required_peer_cycle_is_stable() {
-    if let Some(bundle) = read_v11_bundle_path() {
-        check_required_peer_cycle(Some(&bundle), "v9");
-    }
-    check_required_peer_cycle(None, "v13");
+    check_required_peer_cycle("v13");
 }
 
-fn check_required_peer_cycle(bundle: Option<&OsStr>, format: &str) {
+fn check_required_peer_cycle(format: &str) {
     let registry_dir = tempfile::tempdir().unwrap();
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = registry_from_manifests(
@@ -939,29 +860,26 @@ fn check_required_peer_cycle(bundle: Option<&OsStr>, format: &str) {
             ManifestDeps { prod: &[("p0", "^1.0.0")], ..Default::default() },
         );
     }
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     fixture.project(
         "a",
         "app",
         ManifestDeps { prod: &[("p0", "^1.0.0"), ("p1", "^2.0.0")], ..Default::default() },
     );
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let changed = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let repeated = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
     dbg!(&changed, &repeated);
-    assert_eq!(changed, repeated, "{bundle:?}, {format}");
+    assert_eq!(changed, repeated, "{format}");
 }
 
 #[test]
 fn required_peer_fallback_cycle_is_stable_without_auto_install() {
-    if let Some(bundle) = read_v11_bundle_path() {
-        check_required_fallback_cycle(Some(&bundle), "v9");
-    }
-    check_required_fallback_cycle(None, "v13");
+    check_required_fallback_cycle("v13");
 }
 
-fn check_required_fallback_cycle(bundle: Option<&OsStr>, format: &str) {
+fn check_required_fallback_cycle(format: &str) {
     let registry_dir = tempfile::tempdir().unwrap();
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = registry_from_manifests(
@@ -981,23 +899,20 @@ fn check_required_fallback_cycle(bundle: Option<&OsStr>, format: &str) {
         "root",
         ManifestDeps { prod: &[("p0", "catalog:"), ("p4", "catalog:")], ..Default::default() },
     );
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let fresh = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let repeated = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
     dbg!(&fresh, &repeated);
-    assert_eq!(fresh, repeated, "{bundle:?}, {format}");
+    assert_eq!(fresh, repeated, "{format}");
 }
 
 #[test]
 fn adding_a_consumer_to_a_peer_cycle_preserves_required_pins() {
-    if let Some(bundle) = read_v11_bundle_path() {
-        check_required_peer_pins(Some(&bundle), "v9");
-    }
-    check_required_peer_pins(None, "v13");
+    check_required_peer_pins("v13");
 }
 
-fn check_required_peer_pins(bundle: Option<&OsStr>, format: &str) {
+fn check_required_peer_pins(format: &str) {
     let registry_dir = tempfile::tempdir().unwrap();
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = registry_from_manifests(
@@ -1011,7 +926,7 @@ fn check_required_peer_pins(bundle: Option<&OsStr>, format: &str) {
             json!({"name":"p4","version":"2.0.0","peerDependencies":{"p0":"*","p1":"^1.0.0"}}),
         ],
     );
-    fixture.append_workspace_yaml(&format!("autoInstallPeers: true\nresolvePeersFromWorkspaceRoot: false\ninjectWorkspacePackages: true\nlockfile:\n  format: {format}\ncatalog:\n  p2: ^1.0.0\n  p3: ^1.0.0\n  p4: ^2.0.0\n"));
+    fixture.append_workspace_yaml(&format!("autoInstallPeers: true\nautoDedupe: false\nresolvePeersFromWorkspaceRoot: false\ninjectWorkspacePackages: true\nlockfile:\n  format: {format}\ncatalog:\n  p2: ^1.0.0\n  p3: ^1.0.0\n  p4: ^2.0.0\n"));
     let shared = fixture.project("shared", "shared", ManifestDeps::default());
     fs::write(
         shared.join("package.json"),
@@ -1025,7 +940,7 @@ fn check_required_peer_pins(bundle: Option<&OsStr>, format: &str) {
             ..Default::default()
         },
     );
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     fixture.write_root_manifest(
         "root",
         ManifestDeps {
@@ -1033,7 +948,7 @@ fn check_required_peer_pins(bundle: Option<&OsStr>, format: &str) {
             ..Default::default()
         },
     );
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let changed = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
     let consumer_name = "p4".parse().unwrap();
     let consumer = changed.importers["."].dependencies.as_ref().unwrap()[&consumer_name]
@@ -1045,20 +960,18 @@ fn check_required_peer_pins(bundle: Option<&OsStr>, format: &str) {
         [&provider_name]
         .resolve(&provider_name)
         .unwrap();
-    assert_eq!(provider.without_peer().to_string(), "p0@1.0.0", "{bundle:?}, {format}");
+    assert_eq!(provider.without_peer().to_string(), "p0@1.0.0", "{format}");
 
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let repeated = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-    assert_eq!(changed, repeated, "{bundle:?}, {format}");
+    dbg!(&changed, &repeated);
+    assert_eq!(changed, repeated, "{format}");
 }
 
 #[test]
 fn specifier_changes_and_updates_release_required_peer_pins() {
     for change in [PeerPinChange::ConsumerSpecifier, PeerPinChange::NamedUpdate] {
-        if let Some(bundle) = read_v11_bundle_path() {
-            check_changed_consumer_pin(Some(&bundle), "v9", change);
-        }
-        check_changed_consumer_pin(None, "v13", change);
+        check_changed_consumer_pin("v13", change);
     }
 }
 
@@ -1068,7 +981,7 @@ enum PeerPinChange {
     NamedUpdate,
 }
 
-fn check_changed_consumer_pin(bundle: Option<&OsStr>, format: &str, change: PeerPinChange) {
+fn check_changed_consumer_pin(format: &str, change: PeerPinChange) {
     let registry_dir = tempfile::tempdir().unwrap();
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = registry_from_manifests(
@@ -1088,7 +1001,7 @@ fn check_changed_consumer_pin(bundle: Option<&OsStr>, format: &str, change: Peer
             ..Default::default()
         },
     );
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let initial = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
     let consumer_name = "consumer".parse().unwrap();
     assert_eq!(
@@ -1098,7 +1011,7 @@ fn check_changed_consumer_pin(bundle: Option<&OsStr>, format: &str, change: Peer
             .unwrap()
             .to_string(),
         "consumer@1.0.0(provider@1.0.0)",
-        "{bundle:?}, {format}",
+        "{format}",
     );
 
     fixture.write_root_manifest(
@@ -1117,13 +1030,10 @@ fn check_changed_consumer_pin(bundle: Option<&OsStr>, format: &str, change: Peer
     match change {
         PeerPinChange::NamedUpdate => {
             let args = ["update", "provider", "--depth", "100", "--lockfile-only"];
-            let output = match bundle {
-                Some(bundle) => fixture.v11_command_at(bundle, &fixture.workspace, args),
-                None => fixture.command_at(&fixture.workspace, args),
-            };
+            let output = fixture.command_at(&fixture.workspace, args);
             assert_success(&output);
         }
-        PeerPinChange::ConsumerSpecifier => install_lockfile(&fixture, bundle),
+        PeerPinChange::ConsumerSpecifier => install_lockfile(&fixture),
     }
     let changed = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
     let alias = "consumer".parse().unwrap();
@@ -1136,20 +1046,17 @@ fn check_changed_consumer_pin(bundle: Option<&OsStr>, format: &str, change: Peer
         [&provider_name]
         .resolve(&provider_name)
         .unwrap();
-    assert_eq!(provider.without_peer().to_string(), "provider@2.0.0", "{bundle:?}, {format}");
+    assert_eq!(provider.without_peer().to_string(), "provider@2.0.0", "{format}");
 }
 
 #[test]
 fn optional_provider_outside_a_same_named_cycle_survives_reinstall() {
     for suffix_length in [20, 1000] {
-        if let Some(bundle) = read_v11_bundle_path() {
-            check_same_named_cycle_provider(Some(&bundle), "v9", suffix_length);
-        }
-        check_same_named_cycle_provider(None, "v13", suffix_length);
+        check_same_named_cycle_provider("v13", suffix_length);
     }
 }
 
-fn check_same_named_cycle_provider(bundle: Option<&OsStr>, format: &str, suffix_length: usize) {
+fn check_same_named_cycle_provider(format: &str, suffix_length: usize) {
     let registry_dir = tempfile::tempdir().unwrap();
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = registry_from_manifests(
@@ -1204,7 +1111,7 @@ fn check_same_named_cycle_provider(bundle: Option<&OsStr>, format: &str, suffix_
         .to_string(),
     )
     .unwrap();
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let fresh = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
     let middle = "cycle-middle".parse().unwrap();
     let mut provider = fresh.importers["packages/shared"].dependencies.as_ref().unwrap()[&middle]
@@ -1225,27 +1132,22 @@ fn check_same_named_cycle_provider(bundle: Option<&OsStr>, format: &str, suffix_
         provider = edge.resolve(&alias).unwrap();
         source = Some(provider.without_peer().to_string());
     }
-    // Only other projects install `cycle-source`. pnpm v11 binds the
-    // optional peer to one of them, pnpm leaves it unbound.
-    let expected_source =
-        if bundle.is_some() { "cycle-source@2.0.0" } else { "cycle-bridge@1.0.0" };
-    assert_eq!(source.as_deref(), Some(expected_source), "{bundle:?}, {format}, {suffix_length}");
-    install_lockfile(&fixture, bundle);
+    // Only other projects install `cycle-source`, so the optional peer stays
+    // unbound.
+    assert_eq!(source.as_deref(), Some("cycle-bridge@1.0.0"), "{format}, {suffix_length}");
+    install_lockfile(&fixture);
     let reused = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-    assert_eq!(fresh, reused, "{bundle:?}, {format}, {suffix_length}");
+    assert_eq!(fresh, reused, "{format}, {suffix_length}");
 }
 
 #[test]
 fn reinstall_keeps_injected_peer_dependency_classification() {
     for suffix_length in [20, 1000] {
-        check_injected_children_owner(None, "v13", suffix_length);
-        if let Some(bundle) = read_v11_bundle_path() {
-            check_injected_children_owner(Some(&bundle), "v9", suffix_length);
-        }
+        check_injected_children_owner("v13", suffix_length);
     }
 }
 
-fn check_injected_children_owner(bundle: Option<&OsStr>, format: &str, suffix_length: usize) {
+fn check_injected_children_owner(format: &str, suffix_length: usize) {
     let registry_dir = tempfile::tempdir().unwrap();
     let manifests = [
         json!({ "name": "p1", "version": "1.0.0", "dependencies": { "p3": "^1.0.0" } }),
@@ -1278,40 +1180,10 @@ fn check_injected_children_owner(bundle: Option<&OsStr>, format: &str, suffix_le
     ] {
         fs::write(fixture.workspace.join(dir).join("package.json"), manifest.to_string()).unwrap();
     }
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let fresh = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let reused = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
     dbg!(&fresh, &reused);
-    assert_eq!(fresh, reused, "{bundle:?}, {format}, {suffix_length}");
-}
-
-pub(super) fn normalize_registry_origin(
-    mut lockfile: Lockfile,
-    fixture: &WorkspaceFixture,
-) -> Lockfile {
-    for package in lockfile.packages.iter_mut().flat_map(|packages| packages.values_mut()) {
-        if let LockfileResolution::Tarball(resolution) = &mut package.resolution {
-            resolution.tarball = resolution.tarball.replace(
-                fixture.registry.mock_instance.server_url(),
-                "https://registry.example.test/",
-            );
-        }
-    }
-    lockfile
-}
-
-/// Normalize format-specific header fields alongside registry origin so a
-/// pnpm v11 lockfile (`9.0`) and a v13 lockfile (`13.0`) compare on their
-/// resolved graph.
-pub(super) fn normalize_for_v11_comparison(
-    lockfile: Lockfile,
-    fixture: &WorkspaceFixture,
-) -> Lockfile {
-    let mut normalized = normalize_registry_origin(lockfile, fixture);
-    normalized.lockfile_version = pnpm_lockfile::LockfileFormat::V9.version();
-    if let Some(settings) = &mut normalized.settings {
-        settings.resolution = pnpm_lockfile::ResolutionSettings::default();
-    }
-    normalized
+    assert_eq!(fresh, reused, "{format}, {suffix_length}");
 }

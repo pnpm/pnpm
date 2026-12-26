@@ -17,6 +17,7 @@ shell-emulator = ["pnpm-git-fetcher/shell-emulator"]
 [dependencies]
 pnpm-git-fetcher = { workspace = true, default-features = false }
 pnpm-git-utils = { workspace = true }
+pnpm-hosted-git = { workspace = true }
 pnpm-lockfile = { workspace = true }
 pnpm-network = { workspace = true }
 pnpm-process = { path = "../process" }

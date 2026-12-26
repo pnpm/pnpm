@@ -1,19 +1,25 @@
 //! Peers of linked workspace packages that their ancestors provide.
 
-use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
-    Lockfile,
-    PkgName,
-    fs,
+use super::super::{
     pnpm_cmd,
     write_ambiguous_peer_workspace,
     write_peer_workspace,
     write_project,
 };
 use assert_cmd::assert::OutputAssertExt;
-use std::path::Path;
+use command_extra::CommandExtra;
+use pnpm_lockfile::{
+    Lockfile,
+    PkgName,
+};
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::{
+    fs,
+    path::Path,
+};
 
 /// `app` depends on the peer itself, so injecting `lib` would bind `app`'s
 /// version, whichever other versions the deployed graph holds.

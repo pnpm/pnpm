@@ -13,7 +13,6 @@ pub mod diagnostics;
 pub mod env_guard;
 pub mod fixtures;
 pub mod git_repo;
-pub mod known_failure;
 #[cfg(target_os = "linux")]
 pub mod open_counter;
 #[cfg(unix)]

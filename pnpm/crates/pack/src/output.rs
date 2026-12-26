@@ -1,17 +1,22 @@
 use super::{
+    FsCreateDirAll,
     PackError,
     PackFile,
     PackOutputOptions,
     PackResult,
     PackResultJson,
-    Path,
-    PathBuf,
-    Value,
     canonicalize_output_key,
+    manifest_entry::is_manifest_entry,
 };
+use icu_normalizer::DecomposingNormalizerBorrowed;
+use serde_json::Value;
 use std::{
     borrow::Cow,
     ffi::OsStr,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// Project a [`PackResult`] into its JSON shape.
@@ -215,6 +220,117 @@ pub(super) fn resolve_dest_dir_from_base(
     }
 }
 
+/// A pack output filename, matched the way case- and
+/// normalization-insensitive filesystems such as APFS look names up.
+pub(super) struct OutputName<'name> {
+    name: &'name OsStr,
+    folded: String,
+}
+
+impl<'name> OutputName<'name> {
+    pub(super) fn new(name: &'name OsStr) -> Self {
+        Self { name, folded: folded_output_name(name) }
+    }
+
+    pub(super) fn matches(&self, other: &OsStr) -> bool {
+        self.name == other
+            || self.name.eq_ignore_ascii_case(other)
+            || ((!self.name.as_encoded_bytes().is_ascii() || !other.as_encoded_bytes().is_ascii())
+                && self.folded == folded_output_name(other))
+    }
+}
+
+fn folded_output_name(name: &OsStr) -> String {
+    DecomposingNormalizerBorrowed::new_nfd()
+        .normalize(&lowercase_output_name(name))
+        .into_owned()
+}
+
+fn lowercase_output_name(name: &OsStr) -> String {
+    // Lowercase each character on its own, because `str::to_lowercase`
+    // turns a word-final `Σ` into `ς`, which case folding maps to `σ`.
+    name.to_string_lossy()
+        .chars()
+        .flat_map(char::to_lowercase)
+        .map(|character| if character == 'ς' { 'σ' } else { character })
+        .collect()
+}
+
+pub(super) fn output_could_be_packed(
+    files_map: &indexmap::IndexMap<String, PathBuf>,
+    dest_file: &Path,
+) -> bool {
+    let Some(dest_name) = dest_file.file_name() else {
+        return false;
+    };
+    let dest_name = OutputName::new(dest_name);
+    let dest_parent = dest_file.parent().map(realpath_missing);
+    files_map
+        .iter()
+        .any(|(name, path)| {
+            !is_manifest_entry(name)
+                && path
+                    .file_name()
+                    .is_some_and(|path_name| dest_name.matches(path_name))
+                && path.parent().map(realpath_missing) == dest_parent
+        })
+}
+
+/// The directory entries that are the existing output at `dest`: every name
+/// matching `dest` that is the same file, whichever of them the filesystem
+/// resolves `dest` to.
+pub(super) fn existing_output_entries(dest: &Path) -> Result<Vec<PathBuf>, PackError> {
+    let read_error = |path: &Path| {
+        let path = path.display().to_string();
+        move |source| PackError::ReadFile { path, source }
+    };
+    match std::fs::symlink_metadata(dest) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(read_error(dest)(error)),
+        Ok(_) => {}
+    }
+    let parent = dest
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let directory = std::fs::canonicalize(parent).map_err(read_error(parent))?;
+    let filename = dest.file_name().expect("pack output has a filename");
+    let output_name = OutputName::new(filename);
+    let mut alternates = Vec::new();
+    // Read the directory entry instead of canonicalizing `dest`, which
+    // follows a final symlink.
+    for entry in std::fs::read_dir(&directory).map_err(read_error(&directory))? {
+        let entry = entry.map_err(read_error(&directory))?;
+        let name = entry.file_name();
+        if output_name.matches(&name) {
+            alternates.push(entry.path());
+        }
+    }
+    output_aliases(alternates, dest)
+}
+
+/// Keep the alternate spellings that are the same file as `dest`. A
+/// filesystem that folds case but not normalization, or the reverse, keeps
+/// other matching names as distinct siblings, and every hard link to the
+/// output carries the previous archive.
+pub(super) fn output_aliases(
+    alternates: Vec<PathBuf>,
+    dest: &Path,
+) -> Result<Vec<PathBuf>, PackError> {
+    let mut aliases = Vec::new();
+    for alternate in alternates {
+        match pnpm_fs::is_same_entry(&alternate, dest) {
+            Ok(true) => aliases.push(alternate),
+            Ok(false) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(source) => {
+                return Err(PackError::ReadFile { path: alternate.display().to_string(), source });
+            }
+        }
+    }
+    Ok(aliases)
+}
+
 /// The reported tarball path: relative to the project root when the
 /// tarball landed there, otherwise the absolute destination path.
 pub(super) fn packed_tarball_path(
@@ -244,4 +360,9 @@ pub(super) fn strip_build_metadata(version: &str) -> &str {
 /// exist yet (used for the lifecycle `INIT_CWD`-adjacent modules dir).
 pub(super) fn realpath_missing(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+pub(super) fn create_dest_dir<Sys: FsCreateDirAll>(dest_dir: &Path) -> Result<(), PackError> {
+    Sys::create_dir_all(dest_dir)
+        .map_err(|source| PackError::CreateDir { path: dest_dir.display().to_string(), source })
 }

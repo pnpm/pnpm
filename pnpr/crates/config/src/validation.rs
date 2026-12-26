@@ -1,13 +1,15 @@
 use super::{
     Features,
-    Registry,
-    RegistryError,
     RoutingConfig,
-    namespace_collision_error,
-    registry_err,
-    validate_namespace,
-    validate_registry_key,
+    registry_graph::{
+        namespace_collision_error,
+        registry_err,
+        validate_namespace,
+        validate_registry_key,
+    },
 };
+use pnpr_error::RegistryError;
+use pnpr_registry::Registry;
 
 impl Features {
     /// At least one top-level surface must be served; a server with no

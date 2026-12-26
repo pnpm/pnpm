@@ -1,12 +1,14 @@
 use super::{
-    BTreeMap,
     CancellableProvider,
     InnerProvider,
-    PackageKey,
-    Ranges,
-    Version,
-    compatibility_line,
 };
+use crate::{
+    model::PackageKey,
+    registry::compatibility_line,
+};
+use pubgrub::Ranges;
+use semver::Version;
+use std::collections::BTreeMap;
 
 #[test]
 fn tries_each_preferred_version_when_earlier_line_is_out_of_range() {

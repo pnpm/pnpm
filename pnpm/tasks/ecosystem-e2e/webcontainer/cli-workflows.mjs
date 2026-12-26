@@ -179,13 +179,15 @@ export function inspectionWorkflowSteps (entry) {
 }
 
 export function cleanCapabilitySteps (entry) {
+  // `clean` keeps the recovery state of recursive runs on every platform.
+  const verifyRemoved = "const assert = require('node:assert/strict'); const fs = require('node:fs'); for (const directory of ['node_modules', 'packages/local/node_modules']) { const remaining = fs.existsSync(directory) ? fs.readdirSync(directory).filter(name => name !== '.pnpm-task-run-state-v1') : []; assert.deepEqual(remaining, [], directory + ' has leftover entries') } assert.equal(fs.existsSync('packages/local/package.json'), true, 'the linked workspace package was removed')"
   return [
     { name: 'clean workspace dependencies', command: 'node', args: [entry, 'clean'], env: { npm_config_manage_package_manager_versions: 'false' } },
-    { name: 'verify clean removed workspace packages', command: 'node', args: ['-e', "const fs = require('node:fs'); if (['node_modules/chalk', 'node_modules/@fixture', 'packages/local/node_modules/semver'].some(p => fs.lstatSync(p, { throwIfNoEntry: false }))) throw new Error('clean left installed dependencies')"] },
-    { name: 'restore workspace dependencies before purge probe', command: 'node', args: [entry, 'install', '--offline'], env: { npm_config_manage_package_manager_versions: 'false' } },
-    { name: 'verify purge probe starts with installed dependencies', command: 'node', args: ['-e', "if (!require('node:fs').existsSync('node_modules/chalk')) throw new Error('purge probe has no installed dependencies')"] },
-    { name: 'clean alias purge removes workspace dependencies', command: 'node', args: [entry, 'purge'], env: { npm_config_manage_package_manager_versions: 'false' } },
-    { name: 'verify purge removed workspace packages', command: 'node', args: ['-e', "const fs = require('node:fs'); if (['node_modules/chalk', 'node_modules/@fixture', 'packages/local/node_modules/semver'].some(p => fs.lstatSync(p, { throwIfNoEntry: false }))) throw new Error('purge left installed dependencies')"] },
+    { name: 'verify clean removed workspace dependencies', command: 'node', args: ['-e', verifyRemoved] },
+    { name: 'restore workspace dependencies before purge', command: 'node', args: [entry, 'install', '--offline'], env: { npm_config_manage_package_manager_versions: 'false' } },
+    { name: 'verify purge starts with installed dependencies', command: 'node', args: ['-e', "if (!require('node:fs').existsSync('node_modules/chalk')) throw new Error('the workspace has no installed dependencies')"] },
+    { name: 'clean workspace dependencies with the purge alias', command: 'node', args: [entry, 'purge'], env: { npm_config_manage_package_manager_versions: 'false' } },
+    { name: 'verify purge removed workspace dependencies', command: 'node', args: ['-e', verifyRemoved] },
   ]
 }
 

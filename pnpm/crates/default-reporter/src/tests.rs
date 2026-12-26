@@ -1,6 +1,20 @@
+use super::{
+    Sink,
+    progress,
+    set_progress,
+};
+use crate::{
+    colors::Colors,
+    state::{
+        Output,
+        ReporterOptions,
+        ReporterState,
+    },
+};
 use pnpm_reporter::{
     FetchingProgressLog,
     FetchingProgressMessage,
+    LogEvent,
     LogLevel,
     ProgressLog,
     ProgressMessage,
@@ -9,21 +23,6 @@ use pnpm_reporter::{
     StageLog,
     StatsLog,
     StatsMessage,
-};
-
-use super::{
-    LogEvent,
-    Output,
-    Sink,
-    progress,
-    set_progress,
-};
-use crate::{
-    colors::Colors,
-    state::{
-        ReporterOptions,
-        ReporterState,
-    },
 };
 
 fn append_only_state() -> ReporterState {

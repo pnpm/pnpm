@@ -1,10 +1,4 @@
 use super::{
-    Command,
-    CommandExtra,
-    CommandTempCwd,
-    Path,
-    assert_eq,
-    fs,
     git_commit_all,
     git_stdout,
     init_git,
@@ -15,7 +9,17 @@ use super::{
     write_manifest,
     write_two_package_workspace,
 };
-use pnpm_testing_utils_registry::command_env::CommandTestExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::{
+    bin::CommandTempCwd,
+    command_env::CommandTestExt,
+};
+use pretty_assertions::assert_eq;
+use std::{
+    fs,
+    path::Path,
+    process::Command,
+};
 
 #[track_caller]
 fn assert_unclean_working_tree(dir: &Path) {

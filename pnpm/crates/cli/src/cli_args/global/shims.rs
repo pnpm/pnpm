@@ -1,51 +1,67 @@
 use super::{
-    BTreeMap,
-    BTreeSet,
-    CmdShimHost,
-    Config,
-    Context,
     GlobalError,
-    GlobalPackageBinSnapshot,
-    GlobalShims,
-    HashMap,
-    HashSet,
-    IntoDiagnostic,
-    LinkBinsOptions,
-    PNPM_SHIM_NAMES,
-    PackageBinSource,
-    Path,
-    ShimTarget,
-    choose_bins,
-    get_installed_bin_names,
     install::group_install_state_dir,
-    install_native_shim,
-    is_native_executable,
-    link_bins_of_packages_with_excludes,
-    link_pnpm_shims,
-    migrate_legacy_shims,
-    read_installed_packages,
-    record_package_manager_shims,
-    remove_native_shim,
+    remove::GlobalPackageBinSnapshot,
     scan_global_packages,
-    virtual_shim_bins_to_restore,
-    virtual_shim_owner,
-    virtual_shim_restoration_owners,
 };
-use crate::shim_dispatch::{
-    discard_retired,
-    retire_executables,
-    serves_pnpm_shims,
+use crate::{
+    cli_args::shim::{
+        record_package_manager_shims,
+        virtual_shim_bins_to_restore,
+        virtual_shim_owner,
+        virtual_shim_restoration_owners,
+    },
+    shim_dispatch::{
+        PNPM_SHIM_NAMES,
+        ShimTarget,
+        discard_retired,
+        install_native_shim,
+        is_native_executable,
+        link_pnpm_shims,
+        migrate_legacy_shims,
+        remove_native_shim,
+        retire_executables,
+        serves_pnpm_shims,
+    },
+};
+use miette::{
+    Context,
+    IntoDiagnostic,
 };
 use pnpm_cmd_shim::{
     FsEnsureExecutableBits,
+    Host as CmdShimHost,
+    LinkBinsOptions,
+    PackageBinSource,
+    choose_bins,
     get_bins_from_package_manifest,
+    link_bins_of_packages_with_excludes,
+};
+use pnpm_config::{
+    Config,
+    GlobalShims,
 };
 use pnpm_deps_restorer::hoisted_node_paths;
+use pnpm_global::{
+    get_installed_bin_names,
+    read_installed_packages,
+};
 use pnpm_tool_protocol::{
     RegistryToolRequest,
     is_tool_specifier,
 };
-use std::path::PathBuf;
+use std::{
+    collections::{
+        BTreeMap,
+        BTreeSet,
+        HashMap,
+        HashSet,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// Link `pkgs`' bins into the global bin dir. The commands of an `aqua:` or
 /// `gh-release:` tool become executables. Bins of a package that

@@ -17,18 +17,11 @@ pub(crate) use tar_xz::xz_decoder;
 pub(crate) use tar_zst::read_tar_zst;
 
 use super::{
-    Arc,
     ArchiveStoreProjection,
-    Component,
-    Cursor,
-    HashMap,
     IgnoreEntryFilter,
-    NetworkError,
-    Read,
     STREAM_ENTRY_BUFFER_MAX,
     TarLimits,
     TarballError,
-    allocate_tarball_buffer,
     checked_now,
     post_download_semaphore,
 };
@@ -49,6 +42,15 @@ use pnpm_store_dir::{
     StoreDir,
     WriteCasFileFromReaderError,
     WrittenFile,
+};
+use std::{
+    collections::HashMap,
+    io::{
+        Cursor,
+        Read,
+    },
+    path::Component,
+    sync::Arc,
 };
 
 /// Walk a zip archive, writing each regular-file entry into the CAFS

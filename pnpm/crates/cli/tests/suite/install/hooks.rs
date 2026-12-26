@@ -1,16 +1,18 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
     READ_PACKAGE_PNPMFILE,
     append_workspace_setting,
-    fs,
     pnpm_in,
     read_package_hook_applied,
     remove_workspace_setting,
     write_read_package_pnpmfile,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::fs;
 
 /// pnpm 10 moved the install settings out of `package.json`'s `pnpm`
 /// field into `pnpm-workspace.yaml`, and warns about every migrated key

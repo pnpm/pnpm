@@ -1,15 +1,19 @@
-use super::{
-    Component,
-    PatchError,
-    PatchTarget,
-    Path,
-    PathBuf,
-    fs,
-    io,
+use super::PatchError;
+use indexmap::IndexMap;
+use pnpm_fs::{
     is_subdir,
     lexical_normalize,
 };
-use indexmap::IndexMap;
+use pnpm_package_manager::PatchTarget;
+use std::{
+    fs,
+    io,
+    path::{
+        Component,
+        Path,
+        PathBuf,
+    },
+};
 
 pub(super) fn resolve_path(dir: &Path, path: &Path) -> PathBuf {
     if path.is_absolute() { path.to_path_buf() } else { dir.join(path) }
@@ -185,11 +189,8 @@ pub(super) fn apply_existing_patch_file(
     let base_dir = config.workspace_dir
         .as_deref()
         .unwrap_or_else(|| config.modules_dir_anchor().unwrap_or_else(|| Path::new(".")));
-    let patch_file_path = checked_existing_patch_file_path(
-        base_dir,
-        config.patches_dir.as_deref().unwrap_or("patches"),
-        patch_file,
-    )?;
+    let patch_file_path =
+        checked_existing_patch_file_path(base_dir, config.patches_dir_or_default(), patch_file)?;
     if !patch_file_path.exists() {
         return Err(PatchError::PatchFileNotFound { patch_file_path });
     }

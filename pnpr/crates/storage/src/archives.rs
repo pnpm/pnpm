@@ -255,7 +255,7 @@ pub fn archive_temp_bases(
             .map(|(namespace, ecosystem)| {
                 let mut base = config.hosted_dir.clone();
                 base.extend(crate::layout::namespace_segments(namespace, *ecosystem));
-                base.push(crate::ARCHIVES_DIR);
+                base.push(crate::layout::ARCHIVES_DIR);
                 base.push("archive");
                 base
             })

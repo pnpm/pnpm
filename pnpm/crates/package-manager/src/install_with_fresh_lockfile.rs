@@ -1,5 +1,6 @@
 pub use errors::InstallWithFreshLockfileError;
 pub(crate) use lockfile_build::compute_package_extensions_checksum;
+pub use manifest_transforms::dependency_manifest_hooks;
 pub(crate) use manifest_transforms::resolver_manifest_hooks;
 pub(crate) use seed_policy::prefer_requested_version;
 pub use seed_policy::{
@@ -10,62 +11,22 @@ pub use seed_policy::{
 pub use tools::ToolError;
 
 mod persist;
-use persist::{
-    LockfileOnlyOptions,
-    finish_lockfile_only,
-    fix_lockfile_copy,
-    importers_consuming_linked_peers,
-    persist_fresh_lockfile,
-    verify_repair_if_filtered,
-};
 
 mod lockfile_build;
 
-use lockfile_build::{
-    build_lockfile_phase,
-    compose_manifest_hooks,
-    overrides_match,
-    parse_config_overrides,
-    resolved_overrides_map,
-};
-
 mod on_disk;
 use crate::install::state_options::ResolveOnly;
-use on_disk::{
-    OnDiskInputs,
-    OnDiskOutput,
-    finish_early_materialization,
-    run_on_disk_phases,
-};
 
 mod plan;
-use plan::{
-    FinalScope,
-    FreshPlan,
-    HostProbeInputs,
-    LockfileViews,
-    MaterializationScope,
-    PlanLockfiles,
-    PlanScope,
-    include_transitive_optional_dependencies,
-    is_partial_workspace_selection,
-    plan_fresh_materialization,
-};
 
 mod resolution;
 use resolution::{
     ManifestSlots,
-    Resolved,
     resolve_graph,
-    start_early_materialization,
 };
 
 mod setup;
-use setup::{
-    InstallShape,
-    ResolverSetup,
-    set_up_resolvers,
-};
+use setup::set_up_resolvers;
 
 mod materialization;
 mod override_warnings;

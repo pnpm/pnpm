@@ -11,25 +11,25 @@ use pnpm_creusot_models::jiff_model::timestamp_nanos;
 /// A greater `minimumReleaseAge` admits no version that a lesser one rejects.
 #[requires(lesser@ <= greater@)]
 #[ensures(result)]
-pub fn greater_age_cuts_off_no_later(now: Timestamp, lesser: u64, greater: u64) -> bool {
-    match (release_cutoff(now, lesser), release_cutoff(now, greater)) {
-        (Some(lesser_cutoff), Some(greater_cutoff)) => {
-            greater_cutoff.as_nanosecond() <= lesser_cutoff.as_nanosecond()
-        }
-        (Some(_), None) => true,
-        (None, greater_cutoff) => greater_cutoff.is_none(),
-    }
+pub fn greater_age_admits_no_more(
+    now: Timestamp,
+    lesser: u64,
+    greater: u64,
+    published_at: Timestamp,
+) -> bool {
+    !release_cutoff(now, greater).admits(published_at)
+        || release_cutoff(now, lesser).admits(published_at)
 }
 
 /// A version that a `minimumReleaseAge` admits stays admitted as time goes on.
 #[requires(timestamp_nanos(earlier) <= timestamp_nanos(later))]
 #[ensures(result)]
-pub fn later_now_cuts_off_no_earlier(earlier: Timestamp, later: Timestamp, minutes: u64) -> bool {
-    match (release_cutoff(earlier, minutes), release_cutoff(later, minutes)) {
-        (Some(earlier_cutoff), Some(later_cutoff)) => {
-            earlier_cutoff.as_nanosecond() <= later_cutoff.as_nanosecond()
-        }
-        (Some(_), None) => false,
-        (None, _) => true,
-    }
+pub fn later_now_admits_no_less(
+    earlier: Timestamp,
+    later: Timestamp,
+    minutes: u64,
+    published_at: Timestamp,
+) -> bool {
+    !release_cutoff(earlier, minutes).admits(published_at)
+        || release_cutoff(later, minutes).admits(published_at)
 }

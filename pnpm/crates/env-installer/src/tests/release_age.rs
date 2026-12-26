@@ -1,22 +1,28 @@
 use super::{
-    BTreeMap,
-    ConfigDepError,
-    ConfigDependency,
-    ConfigDepsInstallOptions,
-    EnvLockfile,
     Harness,
-    LockfileResolution,
-    PackageKey,
-    SilentReporter,
-    TempDir,
     build_resolver,
     clean_spec,
     harness,
     integrity_of,
     options,
+};
+use crate::{
+    ConfigDepError,
+    ConfigDepsInstallOptions,
     resolve_and_install_config_deps,
 };
-use std::path::Path;
+use pnpm_lockfile::{
+    EnvLockfile,
+    LockfileResolution,
+    PackageKey,
+};
+use pnpm_reporter::SilentReporter;
+use pnpm_workspace_state::ConfigDependency;
+use std::{
+    collections::BTreeMap,
+    path::Path,
+};
+use tempfile::TempDir;
 
 /// Every fixture version is published after this cutoff.
 fn options_with_release_age_cutoff<'a>(

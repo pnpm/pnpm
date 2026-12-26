@@ -15,15 +15,11 @@
 
 use pnpr_fixtures::MockConfigPresets;
 use std::{
-    collections::{
-        BTreeMap,
-        HashSet,
-    },
+    collections::BTreeMap,
     net::{
         Ipv4Addr,
         SocketAddr,
     },
-    sync::Arc,
     time::Duration,
 };
 
@@ -39,10 +35,8 @@ use p256::{
     pkcs8::EncodePublicKey as _,
 };
 use pnpm_pnpr_client::{
-    ArtifactBlobRequest,
     ArtifactBlobSource,
     ArtifactBlobUpload,
-    ArtifactCandidate,
     ArtifactFile,
     ArtifactManifest,
     ArtifactPayload,
@@ -52,18 +46,10 @@ use pnpm_pnpr_client::{
     CompatibilityConstraints,
     OwnerScope,
     PackageIdentity,
-    PnprClient,
-    PnprClientError,
     PublishArtifactRequest,
-    RegistryDeclaration,
-    ResolveArtifactsOptions,
     ResolveOptions,
-    ResolveProject,
-    ResolveProjectsOptions,
     SignedArtifactEnvelope,
-    VerifyLockfileOptions,
 };
-use pnpm_testing_utils_registry::registry::TestRegistry;
 use sha2::{
     Digest as _,
     Sha512,
@@ -75,7 +61,6 @@ use tokio::{
         AsyncWriteExt as _,
     },
     net::TcpListener,
-    sync::Barrier,
 };
 
 /// Start an in-process pnpr with the fast-path endpoints, allowlisting

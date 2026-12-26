@@ -13,8 +13,8 @@ use pnpm_package_manifest::{
 };
 
 use super::{
-    Manifest,
     edit::CatalogReferences,
+    model::Manifest,
 };
 
 /// What the `unused: prune` pass counts as a reference to a catalog entry.

@@ -12,12 +12,7 @@ use std::{
     },
 };
 
-use crate::retry::{
-    is_transient_file_lock_error,
-    remove_dir_all_with_retry,
-    rename_with_retry,
-    retry_transient_file_locks,
-};
+use crate::retry::retry_transient_file_locks;
 
 /// Create a symlink to a directory, matching the on-disk shape pnpm
 /// produces.

@@ -1,22 +1,30 @@
 use super::{
-    Arc,
-    AuthHeaders,
-    Duration,
-    EffectiveTrustRoots,
-    EnvGuard,
-    NetworkSettings,
-    PerRegistryTls,
-    ProxyConfig,
+    super::{
+        AuthHeaders,
+        NetworkSettings,
+        PerRegistryTls,
+        ProxyConfig,
+        ThrottledClient,
+        TlsConfig,
+        certificates::{
+            TrustRoots,
+            apply_tls,
+        },
+        nerf_dart,
+    },
     TEST_CA_PEM,
     TEST_CLIENT_PKCS1_CERT,
     TEST_CLIENT_PKCS1_KEY,
-    ThrottledClient,
-    TlsConfig,
-    TrustRoots,
-    Url,
-    apply_tls,
-    nerf_dart,
+};
+use crate::client_builder::{
+    EffectiveTrustRoots,
     select_trust_roots,
+};
+use pnpm_testing_utils::env_guard::EnvGuard;
+use reqwest::Url;
+use std::{
+    sync::Arc,
+    time::Duration,
 };
 
 /// End-to-end check that `for_installs` actually routes HTTP traffic
@@ -409,12 +417,12 @@ fn node_extra_ca_certs_is_loaded_and_failures_are_non_fatal() {
 
     // Empty value: nothing to add.
     env.set("NODE_EXTRA_CA_CERTS", "");
-    assert!(super::super::load_node_extra_ca_certs().is_empty());
+    assert!(super::super::certificates::load_node_extra_ca_certs().is_empty());
 
     // A valid PEM bundle parses into one trust root, and a client built
     // with it succeeds.
     env.set("NODE_EXTRA_CA_CERTS", fixture);
-    assert_eq!(super::super::load_node_extra_ca_certs().len(), 1);
+    assert_eq!(super::super::certificates::load_node_extra_ca_certs().len(), 1);
     build().expect("NODE_EXTRA_CA_CERTS pointing at a valid PEM builds");
 
     // A readable file that isn't valid PEM: ignored → empty.
@@ -422,12 +430,12 @@ fn node_extra_ca_certs_is_loaded_and_failures_are_non_fatal() {
         std::env::temp_dir().join(format!("pacquet-node-extra-ca-{}.pem", std::process::id()));
     std::fs::write(&bad, b"not a certificate").expect("write temp ca bundle");
     env.set("NODE_EXTRA_CA_CERTS", &bad);
-    assert!(super::super::load_node_extra_ca_certs().is_empty());
+    assert!(super::super::certificates::load_node_extra_ca_certs().is_empty());
     let _ = std::fs::remove_file(&bad);
 
     // A nonexistent file: unreadable, ignored → empty.
     env.set("NODE_EXTRA_CA_CERTS", "/pacquet/does-not-exist.pem");
-    assert!(super::super::load_node_extra_ca_certs().is_empty());
+    assert!(super::super::certificates::load_node_extra_ca_certs().is_empty());
     // `env` restores NODE_EXTRA_CA_CERTS on drop.
 }
 
@@ -571,7 +579,7 @@ fn a_blank_scoped_cert_shadows_the_top_level_identity() {
         ..TlsConfig::default()
     };
     let scoped = RegistryTls { cert: Some(String::new()), ..RegistryTls::default() };
-    assert_eq!(super::super::merge_tls(&top, &scoped).cert.as_deref(), Some(""));
+    assert_eq!(super::super::certificates::merge_tls(&top, &scoped).cert.as_deref(), Some(""));
 }
 
 /// The blocked-redirect error must name only the origin, never the path or

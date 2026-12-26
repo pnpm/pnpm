@@ -18,6 +18,7 @@ use pnpm_package_manifest::PackageManifest;
 use pnpm_registry::PackageVersion;
 use pnpm_resolving_npm_resolver::{
     FetchMetadataError,
+    LatestFallback,
     PickPackageError,
     calc_version_range,
     parse_bare_specifier,
@@ -295,6 +296,7 @@ async fn pick_types_metadata(
         &registry,
         &policy,
         preferred_versions.and_then(|preferred| preferred.get(&spec.name)),
+        LatestFallback::default(),
     );
     pick_package(&context, &spec, &options).await
         .map(|result| result.picked_package.map(|package| (package, registry)))

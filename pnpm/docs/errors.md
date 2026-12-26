@@ -7,6 +7,12 @@ An error pnpm raises carries a code that starts with `ERR_PNPM_`. The code is pr
 
 The codes are listed in alphabetical order. A code that is not listed here is explained by its own message.
 
+## ERR_PNPM_AMBIGUOUS_WORKSPACE_PACKAGE
+
+A dependency selects a workspace project by name and version, but more than one project in the workspace has that name and version. The message names the project, the dependency, and the directories of the matching projects.
+
+Give each of those projects a unique name or version, or reference the intended one by its directory, such as `workspace:../dir`.
+
 ## ERR_PNPM_BAD_RUNTIME_VERSION
 
 The root project declares a runtime in [`devEngines.runtime`](./package_json.md#devenginesruntime) or `engines.runtime` with `onFail` set to `error`, and the installed version of that runtime does not satisfy the declared range. The message names the wanted range and the current version.

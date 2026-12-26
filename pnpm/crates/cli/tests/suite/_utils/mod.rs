@@ -74,10 +74,6 @@ pub fn v11_in(bundle: &OsStr, workspace: &Path) -> Command {
     command.with_current_dir(workspace).without_ambient_pnpm_config()
 }
 
-/// pnpm has no `dedupePeerDependents`, so a test that compares pnpm v11's
-/// peer resolution with pnpm's turns it off in pnpm v11.
-pub const V11_WITHOUT_PEER_DEDUPE: &str = "--config.dedupe-peer-dependents=false";
-
 #[cfg(unix)]
 pub fn write_executable(path: &Path, body: &str) {
     use std::os::unix::fs::PermissionsExt;
@@ -443,21 +439,6 @@ impl WorkspaceFixture {
             .with_args(args)
             .output()
             .expect("run pacquet")
-    }
-
-    pub fn v11_command_at<Args, Arg>(&self, bundle: &OsStr, cwd: &Path, args: Args) -> Output
-    where
-        Args: IntoIterator<Item = Arg>,
-        Arg: AsRef<OsStr>,
-    {
-        v11_in(bundle, cwd)
-            .with_env("PNPM_CONFIG_REGISTRY", self.registry.mock_instance.url())
-            .with_env("XDG_CONFIG_HOME", self.workspace.with_file_name("xdg-config"))
-            .with_arg("--config.confirm-modules-purge=false")
-            .with_arg("--reporter=ndjson")
-            .with_args(args)
-            .output()
-            .expect("run the pnpm v11 bundle")
     }
 
     pub fn run<Args, Arg>(&self, args: Args) -> Vec<Value>

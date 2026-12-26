@@ -11,6 +11,7 @@ use pnpm_local_spec::{
     is_tarball_filename,
 };
 use pnpm_resolving_deps_resolver::locked_child_admits;
+use pnpm_resolving_git_resolver::is_full_commit_hash;
 use pnpm_resolving_local_resolver::{
     local_spec_path,
     recorded_local_path,
@@ -95,19 +96,15 @@ fn is_locked_to_other_source(spec: &str, lockfile_dep: &pnpm_lockfile::SnapshotD
         let locked_commit = locked_source
             .rsplit(['#', '/'])
             .map(|segment| segment.strip_suffix(".tar.gz").unwrap_or(segment))
-            .find(|segment| is_full_commit(segment))
+            .find(|segment| is_full_commit_hash(segment))
             .unwrap_or_default();
         return committish.is_some_and(|commit| {
-            is_full_commit(&commit)
+            is_full_commit_hash(&commit)
                 && (path.as_deref() != locked_path || !locked_commit.eq_ignore_ascii_case(&commit))
         });
     }
     pnpm_resolving_tarball_resolver::remote_tarball_id(spec)
         .is_some_and(|tarball_id| tarball_id.ok().as_deref() != Some(locked_id))
-}
-
-fn is_full_commit(committish: &str) -> bool {
-    committish.len() == 40 && committish.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 fn file_or_link_spec_satisfies(

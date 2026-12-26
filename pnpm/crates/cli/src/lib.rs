@@ -13,6 +13,7 @@ pub(crate) use pnpm_process as process;
 #[cfg(target_family = "wasm")]
 extern crate pnpm_http as reqwest;
 
+mod allocator;
 mod boolean_negations;
 mod boolean_values;
 mod cargo_deps;
@@ -81,7 +82,6 @@ use pnpm_diagnostics::{
     install_report_handler,
 };
 use pnpm_package_manager::configure_rayon_pool;
-use state::State;
 use std::{
     ffi::OsString,
     future::Future,
@@ -120,6 +120,7 @@ pub fn main() -> ExitCode {
     // Tracing reads `TRACE`/`TRACE_FORMAT`, which `--env-file` may define,
     // so it starts only after the load.
     enable_tracing_by_env();
+    allocator::trace_purge_delay();
     let result = run_on_big_stack(|| run_cli(&launch, argv));
     match result.and_then(|()| flush_stdout()) {
         Ok(()) => ExitCode::SUCCESS,
@@ -142,6 +143,7 @@ fn prepare_environment(
 ) -> miette::Result<()> {
     let single_threaded = pnpm_ffi_process::SingleThreaded::claim()
         .expect("the CLI claims the single-threaded witness once, at startup");
+    allocator::shorten_purge_delay();
     launch.mark_preparation(&single_threaded).into_diagnostic()?;
     if launch.is_shim() {
         return Ok(());

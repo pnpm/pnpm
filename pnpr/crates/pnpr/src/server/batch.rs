@@ -17,9 +17,10 @@
 
 use super::{
     AppState,
-    AuthedCaller,
-    Credential,
-    Identity,
+    authentication::{
+        AuthedCaller,
+        Credential,
+    },
     cargo::{
         CratePublication,
         authorize_crate_publish,
@@ -79,6 +80,7 @@ use base64::{
 use pnpr_cargo::PublishMetadata;
 use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
 use pnpr_pypi::Upload;
 use pnpr_registry::Ecosystem;
 use pnpr_storage::{
@@ -455,6 +457,7 @@ async fn validate_entry(
             parse_batch_maven_entry(state, identity, package).await.map(ValidatedEntry::Maven)
         }
         Ecosystem::Pypi => validate_pypi_entry(state, identity, package).await,
+        Ecosystem::Files => Err(upstream_only(ecosystem)),
         Ecosystem::Oci => {
             let entry: OciEntry =
                 serde_json::from_value(package).map_err(|err| malformed_body(&err))?;
@@ -553,4 +556,10 @@ async fn validate_pypi_entry(
     let target = authorize_upload(state, identity, None, &upload).await?;
     upload.content = Bytes::from(decode_base64(&entry.content, "content")?);
     Ok(ValidatedEntry::Pypi(verify_upload(target, upload).await?))
+}
+
+fn upstream_only(ecosystem: Ecosystem) -> RegistryError {
+    RegistryError::BadRequest {
+        reason: format!("the {ecosystem} ecosystem is upstream-only and accepts no publishes"),
+    }
 }

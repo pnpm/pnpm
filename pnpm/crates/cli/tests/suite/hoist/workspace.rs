@@ -1,17 +1,21 @@
 use super::{
-    AddMockedRegistry,
-    CommandExtra,
-    CommandTempCwd,
     ManifestDeps,
     WorkspaceFixture,
-    fs,
     generate_lockfile,
-    is_symlink_or_junction,
     pnpm_in,
     repin_snapshot_dependency,
     write_workspace_yaml,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::{
+    bin::{
+        AddMockedRegistry,
+        CommandTempCwd,
+    },
+    fs::is_symlink_or_junction,
+};
+use std::fs;
 
 /// A publicly hoisted *workspace* package's bin must land in
 /// `<root>/node_modules/.bin/`. Neither of the other two bin passes

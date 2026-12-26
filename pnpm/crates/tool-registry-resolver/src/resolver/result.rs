@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use pnpm_github_releases::Release;
 use pnpm_lockfile::{
     BinarySpec,
     LockfileResolution,
@@ -16,9 +17,18 @@ use pnpm_resolving_resolver_base::{
     WantedDependency,
     calc_version_range,
 };
-use pnpm_tool_protocol::ToolSource;
+use pnpm_tool_protocol::{
+    ToolSource,
+    is_two_part_tool_version,
+};
 
-use crate::spec::ToolSpec;
+use crate::{
+    select::{
+        comparison_version,
+        literal_version,
+    },
+    spec::ToolSpec,
+};
 
 /// What the lockfile's exotic-dependency rules know an `aqua:` tool by.
 pub const RESOLVED_VIA: &str = "github.com/aquaproj/aqua-registry";
@@ -38,7 +48,7 @@ impl Resolved<'_> {
         wanted_dependency: &WantedDependency,
         opts: &ResolveOptions,
         spec: &ToolSpec<'_>,
-        published_at: Option<String>,
+        release: Option<&Release>,
     ) -> ResolveResult {
         let name = package_name(spec, wanted_dependency);
         let version = self.version
@@ -63,12 +73,13 @@ impl Resolved<'_> {
                 opts,
                 spec,
                 version,
+                release,
             )),
             alias: wanted_dependency.alias.clone(),
             policy_violation: None,
             package: ResolvedPackageInfo {
                 manifest: Some(Arc::new(manifest)),
-                published_at,
+                published_at: release.and_then(|release| release.published_at.clone()),
                 ..Default::default()
             },
         }
@@ -80,20 +91,42 @@ fn normalized_bare_specifier(
     opts: &ResolveOptions,
     spec: &ToolSpec<'_>,
     version: &str,
+    release: Option<&Release>,
 ) -> String {
     if !(opts.specifier.calc_specifier && opts.refresh.update == UpdateBehavior::Latest) {
         return spec.with_selector(spec.selector);
     }
-    let selector = match version.parse::<node_semver::Version>() {
-        Ok(parsed) => calc_version_range(
-            &parsed,
-            wanted_dependency.prev_specifier.as_deref(),
-            None,
-            opts.specifier.range_spec_style.unwrap_or_default(),
-        ),
-        Err(_) => version.to_string(),
+    // A tool without a release list accepts only the literal selector.
+    if spec.selector == version || release.is_some_and(|release| release.tag == spec.selector) {
+        return spec.with_selector(spec.selector);
+    }
+    let Some(parsed) = comparison_version(version) else {
+        return spec.with_selector(release.map(|release| release.tag.as_str()).unwrap_or(version));
     };
+    if is_explicit_pin(spec.selector) {
+        return spec.with_selector(&format!("={version}"));
+    }
+    let selector = calc_version_range(
+        &parsed,
+        wanted_dependency.prev_specifier.as_deref(),
+        None,
+        opts.specifier.range_spec_style.unwrap_or_default(),
+    );
+    if is_two_part_tool_version(version)
+        && selector.strip_prefix('=').unwrap_or(&selector) == parsed.to_string()
+    {
+        // A bare two-part selector allows later patches.
+        return spec.with_selector(&format!("={version}"));
+    }
     spec.with_selector(&selector)
+}
+
+fn is_explicit_pin(selector: &str) -> bool {
+    let selector = selector.trim();
+    if selector.starts_with('=') {
+        return literal_version(selector).is_some();
+    }
+    selector.strip_prefix('v').is_some_and(is_two_part_tool_version)
 }
 
 /// The name a tool is locked and installed under. An `aqua:` tool's commands

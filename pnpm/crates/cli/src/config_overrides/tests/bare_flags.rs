@@ -1,15 +1,19 @@
 use super::{
+    super::ConfigOverrides,
+    argv,
+    config_with_cli_registries,
+};
+use pnpm_config::{
     Config,
-    ConfigOverrides,
-    OsString,
     PackageImportMethod,
-    Path,
     PmOnFail,
     RuntimeOnFail,
     TrustPolicy,
-    argv,
-    assert_eq,
-    config_with_cli_registries,
+};
+use pretty_assertions::assert_eq;
+use std::{
+    ffi::OsString,
+    path::Path,
 };
 
 #[test]
@@ -260,10 +264,10 @@ fn camel_case_dotted_settings_validate_values_like_kebab_case() {
 
     let mut config = Config::default();
     overrides.apply(&mut config, Path::new("/workspace"));
-    assert_eq!(config.trust_policy, super::super::TrustPolicy::NoDowngrade);
+    assert_eq!(config.trust_policy, pnpm_config::TrustPolicy::NoDowngrade);
     assert!(config.shamefully_hoist);
     assert_eq!(config.child_concurrency, 3);
-    assert_eq!(config.link_workspace_packages, super::super::LinkWorkspacePackages::Deep);
+    assert_eq!(config.link_workspace_packages, pnpm_config::LinkWorkspacePackages::Deep);
 }
 
 /// A setting is stripped from argv before clap runs, so one spelled like

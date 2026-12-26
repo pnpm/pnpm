@@ -44,50 +44,25 @@ pub(super) use registry::{
 };
 
 use super::{
-    access::AccessArgs,
     audit::{
         AuditArgs,
         AuditOutcome,
     },
-    bin::BinArgs,
-    bugs::BugsArgs,
-    cache::CacheCommand,
-    cat_file::CatFileArgs,
-    cat_index::CatIndexArgs,
     change::ChangeArgs,
-    clean::CleanArgs,
-    config::{
-        ConfigArgs,
-        ConfigGetAliasArgs,
-        ConfigSetAliasArgs,
-        ConfigSubcommand,
-    },
-    deprecate::DeprecateArgs,
     dispatch::{
         CommandFuture,
         RunCtx,
         apply_global_update_config,
         apply_update_config,
     },
-    dist_tag::DistTagArgs,
-    docs::DocsArgs,
-    doctor::{
-        DoctorArgs,
-        DoctorOutcome,
-    },
-    find_hash::FindHashArgs,
     fund::FundArgs,
-    ignored_builds::IgnoredBuildsArgs,
     lane::LaneArgs,
     licenses::LicensesArgs,
     list::ListArgs,
-    login::LoginArgs,
-    logout::LogoutArgs,
     outdated::{
         OutdatedArgs,
         OutdatedOutcome,
     },
-    owner::OwnerArgs,
     pack::{
         PackArgs,
         PackJsonReporter,
@@ -97,34 +72,13 @@ use super::{
         PeersArgs,
         PeersOutcome,
     },
-    ping::PingArgs,
-    prefix::PrefixArgs,
-    profile::ProfileArgs,
     publish::PublishArgs,
     recursive::selectors_narrow_the_run,
-    repo::RepoArgs,
     reporter::ReporterType,
-    root::RootArgs,
     sbom::SbomArgs,
-    search::SearchArgs,
-    self_update::SelfUpdateArgs,
-    setup::SetupArgs,
-    shim::ShimArgs,
     stage::StageArgs,
-    star::StarArgs,
-    stars::StarsArgs,
-    store::StoreCommand,
-    tasks::TasksArgs,
-    team::TeamArgs,
-    token::TokenArgs,
-    undeprecate::UndeprecateArgs,
-    unpublish::UnpublishArgs,
-    unstar::UnstarArgs,
     version::VersionArgs,
-    view::ViewArgs,
-    whoami::WhoamiArgs,
     why::WhyArgs,
-    with::WithArgs,
 };
 use crate::{
     cli_args::reporter::{
@@ -288,10 +242,10 @@ pub(super) fn peers<'a>(ctx: &RunCtx<'a>, args: PeersArgs) -> miette::Result<Com
     }))
 }
 
-/// Without `-r` or a workspace selector, `pnpm peers` run inside a subproject
-/// of a `sharedWorkspaceLockfile: false` workspace checks only that project's
+/// Without `-r` or a workspace selector, a check run inside a subproject of a
+/// `sharedWorkspaceLockfile: false` workspace covers only that project's
 /// dedicated lockfile.
-fn dedicated_subproject(
+pub(super) fn dedicated_subproject(
     config: &Config,
     dir: &std::path::Path,
     recursive_from_command_line: bool,

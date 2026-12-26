@@ -1,11 +1,13 @@
 use super::{
-    NetworkConfigInput,
-    STORE_VERSION,
-    build_overlay,
+    super::{
+        NetworkConfigInput,
+        overlay::build_overlay,
+    },
     install_options,
     network_config,
-    resolve_config,
 };
+use crate::config::resolve_config;
+use pnpm_store_dir::STORE_VERSION;
 
 #[test]
 fn top_level_fetch_warning_options_override_network_config() {
@@ -168,7 +170,7 @@ fn invalid_layout_and_network_values_are_rejected() {
     assert_invalid_option(&options, "networkConfig.localAddress");
 }
 
-fn assert_invalid_option(options: &super::InstallOptions, option: &str) {
+fn assert_invalid_option(options: &super::super::InstallOptions, option: &str) {
     let Err(error) = build_overlay(options, false) else {
         panic!("an invalid `{option}` must be rejected");
     };

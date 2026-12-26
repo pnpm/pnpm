@@ -16,43 +16,24 @@
 //! registry omits `/cargo`. Crate keys fold ASCII case and map `_` to `-`;
 //! archives and index entries keep the published name.
 
+pub(super) use login_challenge::challenge_on_401;
 pub(super) use publication::{
     CratePublication,
     authorize_crate_publish,
     verify_crate_archive,
 };
 
+mod login_challenge;
 mod owners;
 mod publication;
-use owners::{
-    delete_owners,
-    get_owners,
-    put_owners,
-};
-use publication::{
-    delete_yank,
-    put_publish,
-    put_unyank,
-};
-
 use super::{
-    Action,
     AppState,
-    AuthedCaller,
-    DiscoverySource,
-    Ownership,
-    RegistrySource,
-    SearchPage,
     TargetRegistry,
-    authorize_package,
-    authorize_with_ownership,
+    authentication::AuthedCaller,
     conditional_requests::is_not_modified,
-    discovery_sources,
     documents::{
         lookup_in_hosted_document,
         read_hosted_document,
-        stage_hosted_artifact,
-        store_hosted_artifact,
     },
     ecosystem::{
         UpstreamDocument,
@@ -69,25 +50,24 @@ use super::{
         sha256_integrity,
         upstream_for,
     },
-    hosted_search_names,
     json_response,
     not_found,
     package_owners::MAX_OWNER_BODY_BYTES,
-    private_no_cache,
-    publishing::{
-        PublishTarget,
-        StagedPublish,
-        resolve_publish_target_for,
+    package_reads::{
+        RegistrySource,
+        resolve_ecosystem_source,
     },
-    resolve_ecosystem_source,
-    resolve_write_target_for,
+    package_search::{
+        DiscoverySource,
+        SearchPage,
+        discovery_sources,
+        hosted_search_names,
+    },
+    private_no_cache,
 };
 use axum::{
     Router,
-    body::{
-        Body,
-        Bytes,
-    },
+    body::Body,
     extract::{
         DefaultBodyLimit,
         Path,
@@ -110,24 +90,23 @@ use axum::{
     },
 };
 use futures_util::StreamExt;
+use owners::{
+    delete_owners,
+    get_owners,
+    put_owners,
+};
 use pnpr_cargo::{
     CrateDocument,
     IndexConfig,
     IndexEntry,
-    PublishMetadata,
     SearchCrate,
     SearchMeta,
     SearchResponse,
-    bounded_description,
     crate_filename,
     download_url,
     errors_json,
-    ok_json,
     parse_index,
-    parse_publish_body,
-    publish_ok_json,
     sparse_index_path,
-    validate_crate_archive,
 };
 use pnpr_error::RegistryError;
 use pnpr_package_name::{
@@ -136,9 +115,10 @@ use pnpr_package_name::{
 };
 use pnpr_policy::Identity;
 use pnpr_registry::Ecosystem;
-use pnpr_storage::{
-    DOCUMENT_WRITE_RETRIES,
-    DocumentUpdate,
+use publication::{
+    delete_yank,
+    put_publish,
+    put_unyank,
 };
 use std::{
     collections::HashMap,

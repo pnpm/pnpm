@@ -51,18 +51,14 @@ use serde_json::{
 
 use super::{
     AppState,
-    CanonicalPackageName,
-    RegistryError,
-    RegistrySource,
-    Upstream,
     ecosystem::sha256_hex,
     osv_filtering::version_is_vulnerable,
-    upstream_cache_namespace,
-    upstream_packuments::{
-        load_upstream_packument,
-        lock_upstream_package,
-    },
+    package_reads::RegistrySource,
+    request_access::upstream_cache_namespace,
 };
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_upstream::Upstream;
 
 mod history;
 mod recording;

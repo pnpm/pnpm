@@ -1,4 +1,4 @@
-use super::resolve;
+use super::super::resolve;
 use pnpm_config::Config;
 use pnpm_lockfile::Lockfile;
 use pnpm_lockfile_preferred_versions::add_weight_to_version_selector;
@@ -123,25 +123,49 @@ fn prefer_candidate(preferred: &mut Arc<PreferredVersions>, name: &str, version:
     true
 }
 
+/// The preferred versions and reopened names that carry each round's
+/// duplicates into the next round.
+struct DedupeSeeds {
+    preferred: Arc<PreferredVersions>,
+    by_importer: BTreeMap<String, Arc<PreferredVersions>>,
+    targets: UpdateTargets,
+}
+
+impl DedupeSeeds {
+    fn prefer(&mut self, duplicates: &PreferredVersions) -> bool {
+        extend_preference_seeds(
+            duplicates,
+            &mut self.preferred,
+            &mut self.by_importer,
+            &mut self.targets,
+        )
+    }
+}
+
 impl<Reporter: pnpm_reporter::Reporter + 'static> super::ResolutionContext<'_, Reporter> {
     pub(super) async fn resolve_rounds(
         &self,
         importer_manifests: &BTreeMap<String, &pnpm_package_manifest::PackageManifest>,
         lockfile_reuse_seed: Option<Arc<Lockfile>>,
-        mut preferred_versions_seed: Arc<PreferredVersions>,
-        mut preferred_versions_seeds_by_importer: BTreeMap<String, Arc<PreferredVersions>>,
+        preferred_versions_seed: Arc<PreferredVersions>,
+        preferred_versions_seeds_by_importer: BTreeMap<String, Arc<PreferredVersions>>,
         stale_override_targets: UpdateTargets,
-    ) -> Result<ResolveWorkspaceResult, super::InstallWithFreshLockfileError> {
+    ) -> Result<ResolveWorkspaceResult, super::super::errors::InstallWithFreshLockfileError> {
         let shared_resolve_options = self.shared_options();
-        let mut dedupe = targets(
-            self.install.drivers.config,
-            self.wanted_lockfile(),
-            lockfile_reuse_seed.is_some(),
-        );
-        dedupe.merge(stale_override_targets);
+        let auto_dedupe = self.install.drivers.config.auto_dedupe;
+        let mut seeds = DedupeSeeds {
+            preferred: preferred_versions_seed,
+            by_importer: preferred_versions_seeds_by_importer,
+            targets: targets(
+                self.install.drivers.config,
+                self.wanted_lockfile(),
+                lockfile_reuse_seed.is_some(),
+            ),
+        };
+        seeds.targets.merge(stale_override_targets);
         let own_manifest_specifiers = self.own_manifest_specifiers(importer_manifests);
         loop {
-            let walk = self.workspace_walk(lockfile_reuse_seed.as_ref(), dedupe.clone());
+            let walk = self.workspace_walk(lockfile_reuse_seed.as_ref(), seeds.targets.clone());
             let result = resolve::run_dependency_pass::<Reporter>(resolve::ResolvePassInputs {
                 resolver: &*self.setup.chain.resolver,
                 importer_manifests,
@@ -149,36 +173,47 @@ impl<Reporter: pnpm_reporter::Reporter + 'static> super::ResolutionContext<'_, R
                 walk,
                 per_importer: self.importer_inputs(
                     &shared_resolve_options,
-                    &preferred_versions_seed,
-                    &preferred_versions_seeds_by_importer,
+                    &seeds.preferred,
+                    &seeds.by_importer,
                     own_manifest_specifiers.as_ref(),
                 ),
                 deprecation_log: self.deprecations.sink(),
             })
             .await?;
-            if !self.install.drivers.config.auto_dedupe
-                || !extend_preference_seeds(
-                    &result.duplicate_versions(),
-                    &mut preferred_versions_seed,
-                    &mut preferred_versions_seeds_by_importer,
-                    &mut dedupe,
-                )
+            if auto_dedupe && seeds.prefer(&result.duplicate_versions()) {
+                continue;
+            }
+            if let Some(resolved) =
+                self.settle_peers(result, auto_dedupe.then_some(&mut seeds)).await?
             {
-                return self.resolve_peers(result).await;
+                return Ok(resolved);
             }
         }
     }
 
-    /// Bracket the peer phase with stage events: it can run for seconds after
-    /// the last `resolved` progress event, with nothing else to report.
-    async fn resolve_peers(
+    /// Install missing peers, then resolve peer contexts. Returns `None` when
+    /// the dependencies of the installed peers add a duplicate to `seeds`,
+    /// which needs another round.
+    ///
+    /// Bracketed with stage events: it can run for seconds after the last
+    /// `resolved` progress event, with nothing else to report.
+    async fn settle_peers(
         &self,
         dependencies: ResolvedWorkspaceDependencies,
-    ) -> Result<ResolveWorkspaceResult, super::InstallWithFreshLockfileError> {
+        seeds: Option<&mut DedupeSeeds>,
+    ) -> Result<Option<ResolveWorkspaceResult>, super::super::errors::InstallWithFreshLockfileError>
+    {
         self.emit_stage(Stage::PeerResolutionStarted);
-        let result = dependencies.resolve_peers(&*self.setup.chain.resolver).await;
+        let resolved = dependencies
+            .install_missing_peers(&*self.setup.chain.resolver)
+            .await
+            .and_then(|with_peers| {
+                let rerun =
+                    seeds.is_some_and(|seeds| seeds.prefer(&with_peers.duplicate_versions()));
+                (!rerun).then(|| with_peers.resolve_peers()).transpose()
+            });
         self.emit_stage(Stage::PeerResolutionDone);
-        result.map_err(resolve::resolve_error)
+        resolved.map_err(resolve::resolve_error)
     }
 
     pub(super) fn emit_stage(&self, stage: Stage) {

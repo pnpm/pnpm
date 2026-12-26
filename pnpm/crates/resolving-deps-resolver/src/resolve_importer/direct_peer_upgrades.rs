@@ -1,19 +1,20 @@
 use super::{
-    DependencySpec,
-    DirectDep,
-    ParentPkgAliases,
     ResolveImporterError,
-    Resolver,
     SeededImporter,
     intersect_ranges,
-    resolve_direct_dependency_detached,
-    walk_direct_dependencies,
 };
 use crate::{
+    DirectDep,
     WorkspaceTreeCtx,
     lockfile_reuse::{
         importer_dep,
         snapshot_children,
+    },
+    parent_pkg_aliases::ParentPkgAliases,
+    resolve_dependency_tree::{
+        DependencySpec,
+        resolve_direct_dependency_detached,
+        walk_direct_dependencies,
     },
 };
 use node_semver::Version;
@@ -25,7 +26,10 @@ use pnpm_lockfile::{
     PkgNameVerPeer,
     ProjectSnapshot,
 };
-use pnpm_resolving_resolver_base::parse_strict_semver_range;
+use pnpm_resolving_resolver_base::{
+    Resolver,
+    parse_strict_semver_range,
+};
 use rustc_hash::FxHashSet as HashSet;
 use std::{
     collections::BTreeMap,

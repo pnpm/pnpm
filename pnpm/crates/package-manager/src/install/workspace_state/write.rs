@@ -2,17 +2,21 @@
 //! goes through.
 
 use super::{
-    Catalogs,
-    Config,
-    PackageManifest,
-    Path,
-    PathBuf,
-    WorkspaceState,
     build_workspace_state,
     recorded_auto_dedupe,
 };
+use pnpm_catalogs_types::Catalogs;
+use pnpm_config::Config;
 use pnpm_modules_yaml::Host;
-use pnpm_workspace_state::WorkspaceStateSettings;
+use pnpm_package_manifest::PackageManifest;
+use pnpm_workspace_state::{
+    WorkspaceState,
+    WorkspaceStateSettings,
+};
+use std::path::{
+    Path,
+    PathBuf,
+};
 
 /// Everything a workspace state write records besides what the run's
 /// configuration and manifests already say.

@@ -1,23 +1,29 @@
 use super::{
-    Cow,
-    EnvVar,
     NpmrcAuth,
     NpmrcRoutes,
-    Path,
-    apply_creds_field,
-    apply_tls_field,
-    env_replace_lossy,
-    expand_inline_pem,
-    is_auth_value_key,
-    parse_bool,
-    redact_npm_auth_key,
-    resolve_cafile,
-    split_ini_creds_key,
-    split_ssl_key,
+    credential_keys::{
+        is_auth_value_key,
+        split_ini_creds_key,
+    },
+    credentials::apply_creds_field,
+    tls::{
+        apply_tls_field,
+        expand_inline_pem,
+        parse_bool,
+        resolve_cafile,
+        split_ssl_key,
+    },
 };
+use crate::api::EnvVar;
+use pnpm_env_replace::env_replace_lossy;
 use pnpm_network::{
     canonicalize_npm_registry_url,
     normalize_registry_url,
+    redact_npm_auth_key,
+};
+use std::{
+    borrow::Cow,
+    path::Path,
 };
 
 #[derive(Clone, Copy)]

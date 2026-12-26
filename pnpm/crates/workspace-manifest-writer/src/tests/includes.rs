@@ -1,19 +1,19 @@
 //! Writes to a workspace whose `pnpm-workspace.yaml` includes other files.
 
-use super::{
-    TempDir,
-    UpdateWorkspaceManifestOptions,
-    catalogs,
-    fs,
-    update_workspace_manifest,
-};
+use super::catalogs;
 use crate::{
     UpdateWorkspaceManifestError,
+    UpdateWorkspaceManifestOptions,
     set_allow_builds,
     set_overrides,
+    update_workspace_manifest,
     update_workspace_setting,
 };
-use std::path::Path;
+use std::{
+    fs,
+    path::Path,
+};
+use tempfile::TempDir;
 
 const ROOT: &str = "configDependencies:\n  policy: 1.0.0\ninclude:\n  ./catalog.yaml: [catalog]\n  ./legacy.yaml: [catalogs.react18]\n  ./deploy.yaml: [nodeLinker]\n  ./security.yaml: '*'\n  policy: [minimumReleaseAge, minimumReleaseAgeExclude]\n";
 
@@ -217,6 +217,96 @@ fn a_patch_path_is_written_relative_to_the_file_owning_patched_dependencies() {
         read(dir.path(), "patches/patches.yaml"),
         "patchedDependencies:\n  foo@1.0.0: foo@1.0.0.patch\n",
     );
+}
+
+#[test]
+fn patches_are_removed_from_the_file_owning_patched_dependencies() {
+    let dir = TempDir::new().expect("temp dir");
+    let root = "include:\n  ./patches/patches.yaml: [patchedDependencies]\n";
+    fs::write(dir.path().join("pnpm-workspace.yaml"), root).expect("seed root");
+    fs::create_dir(dir.path().join("patches")).expect("create patches dir");
+    fs::write(
+        dir.path().join("patches/patches.yaml"),
+        concat!(
+            "patchedDependencies:\n",
+            "  unused: prune\n",
+            "  rules:\n",
+            "    # kept\n",
+            "    bar@2.0.0: bar@2.0.0.patch\n",
+            "    foo@1.0.0: .\\foo@1.0.0.patch\n",
+            "    qux@3.0.0:\n",
+            "      path: qux@3.0.0.patch\n",
+            "      fixes:\n",
+            "        - GHSA-xxxx-yyyy-zzzz\n",
+        ),
+    )
+    .expect("seed patches file");
+    let removed = ["foo@1.0.0".to_string(), "qux@3.0.0".to_string(), "absent@1.0.0".to_string()];
+
+    assert_eq!(
+        crate::removable_patched_dependencies(dir.path()).expect("removable"),
+        ["bar@2.0.0", "foo@1.0.0", "qux@3.0.0"]
+            .into_iter()
+            .map(|selector| {
+                (
+                    selector.to_string(),
+                    dir.path()
+                        .join(format!("patches/{selector}.patch")),
+                )
+            })
+            .collect::<indexmap::IndexMap<_, _>>(),
+    );
+    crate::remove_patched_dependencies(dir.path(), &removed).expect("remove");
+
+    assert_eq!(
+        read(dir.path(), "patches/patches.yaml"),
+        concat!(
+            "patchedDependencies:\n",
+            "  unused: prune\n",
+            "  rules:\n",
+            "    # kept\n",
+            "    bar@2.0.0: bar@2.0.0.patch\n",
+        ),
+    );
+    assert_eq!(read(dir.path(), "pnpm-workspace.yaml"), root);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_patch_path_in_an_included_file_beside_the_root_resolves_as_written() {
+    let dir = TempDir::new().expect("temp dir");
+    fs::write(
+        dir.path().join("pnpm-workspace.yaml"),
+        "include:\n  ./patches.yaml: [patchedDependencies]\n",
+    )
+    .expect("seed root");
+    fs::write(
+        dir.path().join("patches.yaml"),
+        "patchedDependencies:\n  foo@1.0.0: patches/a\\b.patch\n",
+    )
+    .expect("seed patches file");
+
+    assert_eq!(
+        crate::removable_patched_dependencies(dir.path()).expect("removable"),
+        indexmap::IndexMap::from([(
+            "foo@1.0.0".to_string(),
+            dir.path()
+                .join("patches")
+                .join(r"a\b.patch"),
+        )]),
+    );
+}
+
+#[test]
+fn patches_owned_by_a_config_dependency_are_not_removable() {
+    let dir = TempDir::new().expect("temp dir");
+    fs::write(
+        dir.path().join("pnpm-workspace.yaml"),
+        "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [patchedDependencies]\n",
+    )
+    .expect("seed root");
+
+    assert!(crate::removable_patched_dependencies(dir.path()).expect("removable").is_empty());
 }
 
 #[test]

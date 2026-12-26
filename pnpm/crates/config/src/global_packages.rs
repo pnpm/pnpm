@@ -10,9 +10,9 @@ use crate::{
     GetHomeDir,
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
+    auth_sources::note_declared_registries,
     collect_explicit_settings,
     default_pnpm_home_dir,
-    note_declared_registries,
 };
 use std::path::Path;
 

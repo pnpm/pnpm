@@ -1,7 +1,4 @@
 use super::{
-    DependencyType,
-    ReporterOptions,
-    Stage,
     added_root,
     added_root_at,
     package_manifest_initial_at,
@@ -13,6 +10,11 @@ use super::{
     state_with_options,
     state_without_summary_prefix_filter,
     summary,
+};
+use pnpm_default_reporter::state::ReporterOptions;
+use pnpm_reporter::{
+    DependencyType,
+    Stage,
 };
 
 #[test]

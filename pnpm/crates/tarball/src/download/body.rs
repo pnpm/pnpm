@@ -1,36 +1,52 @@
 use super::{
-    Arc,
-    BodyChunkSender,
-    Duration,
-    IgnoreEntryFilter,
-    Instant,
-    NetworkError,
-    Reporter,
-    STREAM_EXTRACT_COMPRESSED_THRESHOLD,
-    STREAM_EXTRACT_DURING_DOWNLOAD_THRESHOLD,
-    SemaphorePermit,
-    StoreDir,
-    Stream,
-    StreamExt,
-    TarballError,
-    ThrottledClient,
-    allocate_tarball_buffer,
-    body_chunk_channel,
-    fetch_error,
-    redact_url_for_display,
-    spawn_extraction,
+    super::{
+        IgnoreEntryFilter,
+        NetworkError,
+        STREAM_EXTRACT_COMPRESSED_THRESHOLD,
+        STREAM_EXTRACT_DURING_DOWNLOAD_THRESHOLD,
+        TarballError,
+        allocate_tarball_buffer,
+        body_chunk_channel,
+        extract::BodyChunkSender,
+        extraction_task::spawn_extraction,
+    },
+    fetch::fetch_error,
 };
 use crate::{
     TarLimits,
     archive_integrity::ArchiveVerification,
     content_coding::ContentCoding,
-    download::buffered::ExtractedFiles,
+    download::buffered::{
+        ArchiveBuffer,
+        ExtractedFiles,
+    },
     extract::{
         BodyChunkReceiver,
         ExtractedResource,
         StreamedResource,
         stream_extract_channel,
     },
+};
+use futures_util::{
+    Stream,
+    StreamExt,
+};
+use pnpm_network::{
+    ThrottledClient,
+    redact_url_for_display,
+};
+use pnpm_reporter::Reporter;
+use pnpm_store_dir::StoreDir;
+use std::{
+    sync::Arc,
+    time::{
+        Duration,
+        Instant,
+    },
+};
+use tokio::sync::{
+    Semaphore,
+    SemaphorePermit,
 };
 
 /// How a body extracted while it downloads is decoded, checked, and stored.
@@ -245,13 +261,34 @@ pub(crate) fn slow_download_warning(
     ))
 }
 
-/// The outcome of accumulating a response body in memory.
+// Leave room for several large downloads while the extractors catch up.
+// The network limit alone stops counting a buffer as soon as its download ends.
+pub(super) static BUFFER_BYTES: Semaphore =
+    Semaphore::const_new(4 * STREAM_EXTRACT_COMPRESSED_THRESHOLD);
+
+async fn reserve_buffer(budget: &Semaphore, size: usize) -> SemaphorePermit<'_> {
+    budget
+        .acquire_many(
+            u32::try_from(size).expect("buffer size is capped at the streaming threshold"),
+        )
+        .await
+        .expect("the buffer budget stays open")
+}
+
+fn finish_buffer(mut permit: SemaphorePermit<'static>, buf: Vec<u8>) -> Buffered {
+    let spare = permit.num_permits().saturating_sub(buf.capacity());
+    if spare > 0 {
+        drop(permit.split(spare));
+    }
+    Buffered::Complete(ArchiveBuffer::downloaded(buf, permit))
+}
+
 pub(super) enum Buffered {
     /// The whole body fits in memory.
-    Complete(Vec<u8>),
-    /// The body grew past the streaming threshold; the extractor takes the
-    /// rest of it, starting from these bytes.
-    Overflowed(Vec<u8>),
+    Complete(ArchiveBuffer),
+    /// The body reached the streaming threshold or exceeded its advertised
+    /// length. The extractor reads these chunks before the rest of the stream.
+    Overflowed(Vec<bytes::Bytes>),
 }
 
 pub(super) struct BufferBody<'a, 'progress, Body> {
@@ -263,6 +300,7 @@ pub(super) struct BufferBody<'a, 'progress, Body> {
 }
 
 pub(super) async fn buffer_body<Reporter, Body>(
+    budget: &'static Semaphore,
     inputs: BufferBody<'_, '_, Body>,
 ) -> Result<Buffered, TarballError>
 where
@@ -271,38 +309,39 @@ where
 {
     let BufferBody { stream, progress, .. } = inputs;
 
-    // Pre-size from the advertised length, but only as far as this
-    // path will ever fill: past the threshold below the body is
-    // handed to the streaming extractor, so reserving for a larger
-    // advertised size would be reserving for bytes that never land
-    // here, and would let a server's claim, rather than its body,
-    // decide the size of an allocation.
+    // The read timeout runs between chunks. Reserve enough to reach the
+    // streaming threshold before polling a body with no advertised length.
     let reserve =
         inputs.expected_size.map(|size| size.min(STREAM_EXTRACT_COMPRESSED_THRESHOLD as u64));
+    let size = usize::try_from(reserve.unwrap_or(STREAM_EXTRACT_COMPRESSED_THRESHOLD as u64))
+        .expect("capped buffer size");
+    let started = Instant::now();
+    let permit = reserve_buffer(budget, size).await;
+    // Time waiting for local capacity says nothing about the registry's speed.
+    progress.started_at += started.elapsed();
     let mut buf = allocate_tarball_buffer(reserve, inputs.package_url)?;
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|error| {
             inputs.http_client.downscale_on_timeout(inputs.package_url, &error);
             fetch_error(inputs.package_url, error)
         })?;
-        buf.extend_from_slice(&chunk);
         progress.on_chunk::<Reporter>(chunk.len());
-        // Nothing above bounds how much body a server may send: a
-        // chunked response advertises no length at all, and an
-        // advertised one is a claim like any other. Once the body
-        // has grown to the size at which it would be extracted as a
-        // stream anyway, stop accumulating it.
-        if buf.len() < STREAM_EXTRACT_COMPRESSED_THRESHOLD {
-            continue;
+        if chunk.len() > size - buf.len()
+            || buf.len() + chunk.len() >= STREAM_EXTRACT_COMPRESSED_THRESHOLD
+        {
+            buf.shrink_to_fit();
+            let prefix = ArchiveBuffer::downloaded(buf, permit);
+            return Ok(Buffered::Overflowed(vec![bytes::Bytes::from_owner(prefix), chunk]));
         }
-        // The buffer's capacity has doubled past what arrived; hand the
-        // extractor the bytes, not the headroom.
-        buf.shrink_to_fit();
-        return Ok(Buffered::Overflowed(buf));
+        // Vec doubles its capacity on growth, which can exceed the reservation.
+        if buf.len() + chunk.len() > buf.capacity() && buf.capacity() > size / 2 {
+            buf.reserve_exact(size - buf.len());
+        }
+        buf.extend_from_slice(&chunk);
     }
     progress.warn_if_slow(inputs.http_client, inputs.package_url);
     progress.finish::<Reporter>();
-    Ok(Buffered::Complete(buf))
+    Ok(finish_buffer(permit, buf))
 }
 
 /// Whether a body should be extracted while it downloads: its advertised
@@ -316,3 +355,6 @@ pub(super) fn streams_while_downloading(
         .or_else(|| unpacked_size.map(u64::try_from).and_then(Result::ok))
         .is_some_and(|size| size >= STREAM_EXTRACT_DURING_DOWNLOAD_THRESHOLD)
 }
+
+#[cfg(test)]
+mod tests;

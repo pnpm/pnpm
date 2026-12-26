@@ -1,14 +1,18 @@
 use super::{
-    HashSet,
     PackageMetaCache,
-    PackageVersionPolicy,
     PackumentFetchLocker,
-    Path,
-    Timestamp,
+};
+use jiff::Timestamp;
+use node_semver::Version;
+use pnpm_resolving_resolver_base::{
     TrustPolicy,
     VersionSelectors,
 };
-use node_semver::Version;
+use pnpm_version_policy::PackageVersionPolicy;
+use std::{
+    collections::HashSet,
+    path::Path,
+};
 
 /// Process-shared context every [`super::pick_package`] call reads from.
 /// One per install.
@@ -131,6 +135,8 @@ pub struct PackagePickPolicy<'a> {
     pub fallback_published_by: Option<Timestamp>,
     /// `minimumReleaseAgeExclude` policy. `None` skips exclusion.
     pub published_by_exclude: Option<&'a PackageVersionPolicy>,
+    /// Where `latest` moves when the cutoff hides its target.
+    pub latest_fallback: crate::LatestFallback,
     /// Trust-policy validation requires current registry metadata.
     pub trust_policy: Option<TrustPolicy>,
 }

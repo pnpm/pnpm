@@ -1,18 +1,24 @@
 use super::super::{
-    Host,
     InstallError,
+    modules_state::unapproved_recorded_ignored_builds,
+};
+use crate::{
+    OptimisticRepeatInstallCheck,
+    UpdateSeedPolicy,
+    install_state::{
+        Decision as OptimisticRepeatInstallDecision,
+        RepeatInstallCheck,
+    },
+};
+use pnpm_config::Config;
+use pnpm_modules_yaml::Host;
+use pnpm_reporter::{
     LogEvent,
     LogLevel,
-    OptimisticRepeatInstallCheck,
-    OptimisticRepeatInstallDecision,
     PnpmLog,
     Reporter,
     SummaryLog,
-    UpdateSeedPolicy,
-    unapproved_recorded_ignored_builds,
 };
-use crate::install_state::RepeatInstallCheck;
-use pnpm_config::Config;
 use pnpm_store_dir::StoreOperationLock;
 use std::path::Path;
 
@@ -36,6 +42,16 @@ pub(super) struct UpToDateCheck<'a> {
     /// not registered in the store.
     pub(super) resolve_only: bool,
     pub(super) disable_optimistic_repeat_install: bool,
+}
+impl UpToDateCheck<'_> {
+    /// Whether a `--frozen-lockfile` install has no lockfile to install from.
+    /// The repeat-install check would restore the file from the current
+    /// lockfile, and a frozen install must not write it.
+    fn frozen_lockfile_missing(&self) -> bool {
+        self.frozen_lockfile
+            && self.workspace.config.lockfile
+            && !self.workspace.lockfile.is_loaded_or_on_disk()
+    }
 }
 /// Whether nothing has changed since the previous successful install
 /// (settings, workspace structure, manifest mtimes), so the whole pipeline can
@@ -70,7 +86,7 @@ pub(super) fn repeat_install_verdict(
         && matches!(check.update_seed_policy, UpdateSeedPolicy::KeepAll)
         && !check.workspace.config.force
         && !check.disable_optimistic_repeat_install;
-    if !eligible {
+    if !eligible || check.frozen_lockfile_missing() {
         return Ok(RepeatInstallVerdict::Changed);
     }
     if let OptimisticRepeatInstallDecision::Skipped { reason } =
@@ -308,7 +324,7 @@ impl super::RunExecution<'_> {
     /// hooks count as a change the check cannot see.
     pub(super) async fn repeat_install_verdict(
         &mut self,
-        scope: &super::InstallScope<'_>,
+        scope: &super::workspace::InstallScope<'_>,
     ) -> Result<RepeatInstallVerdict, InstallError> {
         let embedder_hooks = self.owned.projects.pnpmfile_hook_override.clone();
         self.check_custom_fetcher_reuse().await?;

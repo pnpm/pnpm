@@ -5,9 +5,9 @@
 //! when this pnpm is to run the command itself.
 
 use super::{
-    ConfigOverrides,
     block_on_runtime,
     cli_args,
+    config_overrides::ConfigOverrides,
 };
 use std::ffi::OsString;
 

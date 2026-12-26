@@ -1,6 +1,9 @@
 //! The Cargo registry surface: sparse index, downloads, `cargo publish`,
 //! yank, and proxying an upstream sparse index and its downloads.
 
+#[path = "cargo_registry/auth_challenge.rs"]
+mod auth_challenge;
+
 #[path = "cargo_registry/caching.rs"]
 mod caching;
 
@@ -16,31 +19,22 @@ mod publishing;
 #[path = "cargo_registry/routing.rs"]
 mod routing;
 
-use crate::{
-    ecosystem as common,
-    multi_ecosystem,
-};
+use crate::ecosystem as common;
 
 use axum::{
     body::Body,
     http::{
         Request,
-        StatusCode,
         header,
     },
 };
 use common::{
     HostedSource,
-    body_bytes,
-    find_file,
     mixed_router_config,
-    sha256_hex,
 };
 use pnpr::{
-    AuthState,
     Config,
     Ecosystem,
-    router_with_auth,
 };
 use serde_json::{
     Value,
@@ -50,8 +44,6 @@ use std::{
     io::Write as _,
     path::PathBuf,
 };
-use tempfile::TempDir;
-use tower::ServiceExt;
 
 /// A hosted Cargo registry (`crates`, claiming `demo` and `inflector`) and
 /// a Cargo upstream (`cratesio`, everything else) at `upstream_url`, both in

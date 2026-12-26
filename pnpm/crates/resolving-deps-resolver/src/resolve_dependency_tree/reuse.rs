@@ -41,9 +41,6 @@ use async_recursion::async_recursion;
 use pnpm_lockfile::{
     PkgName,
     PkgNameVerPeer,
-    ProjectSnapshot,
-    ResolvedDependencyMap,
-    SnapshotDepRef,
     SnapshotEntry,
 };
 use pnpm_resolving_resolver_base::{
@@ -51,13 +48,9 @@ use pnpm_resolving_resolver_base::{
     WantedDependency,
     is_valid_semver_range,
 };
-use rustc_hash::{
-    FxHashMap as HashMap,
-    FxHashSet as HashSet,
-};
+use rustc_hash::FxHashSet as HashSet;
 use std::{
     borrow::Cow,
-    collections::BTreeMap,
     sync::Arc,
 };
 
@@ -68,23 +61,21 @@ use crate::{
         locked_catalog_key,
         locked_key_is_current,
         locked_peer_binding_key,
+        prior_child_key,
         reusable_importer_dep,
     },
-    node_id::NodeId,
     parent_pkg_aliases::ParentPkgAliases,
+    peer_provider::dependencies_named_as_peers,
     resolved_tree::{
-        AncestorPkgIds,
         DirectDep,
         PeerSet,
         ResolvedPackage,
         ResolvedPackageInput,
-        TreeChildren,
     },
     unwrap_package_name::unwrap_package_name,
 };
 
 use super::{
-    DependencySpec,
     ResolveDependencyTreeError,
     UpdateReuseScope,
     lock_recoverable,
@@ -98,28 +89,18 @@ use super::{
         NodeSeed,
         ParentOrigin,
         closes_cycle,
-        level_aliases,
         node_alias,
-        node_id_for,
-        resolve_node_seed,
-        walk_from_seeds,
     },
     workspace_ctx::{
-        ChildrenOwnerClaim,
-        ChildrenRecording,
-        DirectDepVersion,
-        DirectDepVersions,
         PackageRegistration,
-        RecordedChildrenContext,
         claim_children_owner,
         insert_tree_node,
         is_current_children_owner,
         make_non_owner_nodes_lazy,
-        record_children,
     },
 };
 
-/// How the current [`fn@resolve_node_seed`] call may reuse the prior
+/// How the current [`fn@resolve_node_seed`](fn@super::walk::resolve_node_seed) call may reuse the prior
 /// lockfile's resolution instead of re-resolving from the registry.
 ///
 /// Threaded down the recursion to drive the `resolvedDependencies` /
@@ -299,6 +280,103 @@ fn reusable_result<'key>(
         return None;
     }
     Some((key, synthesized_result(ctx, lockfile, key)?))
+}
+
+/// Whether `manifest`, which the prior lockfile records for `key`, may stand
+/// in for one the resolver cannot read.
+///
+/// - The lockfile has to describe the manifests this install resolves
+///   against. Without subtree reuse it is a source of version pins only.
+/// - `key` has to be the key the configuration writes for the edge now.
+/// - The children the snapshot pins have to stay as they are. Below a
+///   changed direct dependency or above a `pnpm update` target they are
+///   picked again from the ranges of the package's own manifest.
+/// - A dependency the manifest also names as a peer has to be one the walk
+///   drops in every scope. The snapshot does not tell a bound peer from a
+///   dependency of the package's own, so one the walk may keep is ambiguous.
+/// - [`hooks_keep_locked_children`] has to hold.
+pub(super) fn locked_manifest_stands_in(
+    ctx: &TreeCtx,
+    wanted: &WantedDependency,
+    key: &PkgNameVerPeer,
+    manifest: &Arc<serde_json::Value>,
+) -> bool {
+    let registries = &ctx.workspace.cache.registry_context;
+    let reuse = &ctx.workspace.reuse;
+    let Some(lockfile) = reuse.lockfile.as_deref().filter(|_| reuse.subtrees) else {
+        return false;
+    };
+    let Some(snapshot) = lockfile.snapshots
+        .as_ref()
+        .and_then(|snapshots| snapshots.get(key))
+    else {
+        return false;
+    };
+    let key_is_current = wanted.alias
+        .as_deref()
+        .map(str::parse::<PkgName>)
+        .and_then(Result::ok)
+        .zip(wanted.bare_specifier.as_deref())
+        .is_some_and(|(alias, specifier)| {
+            locked_key_is_current(&alias, key, specifier, registries)
+        });
+    let auto_install_peers = ctx.workspace.policy.auto_install_peers;
+    key_is_current
+        && registries.moved_registry(key).is_none()
+        && !node_depends_on_changed_direct_dep(ctx, Some(key))
+        && ctx
+            .target_distances()
+            .to_target(key)
+            .is_none()
+        && dependencies_named_as_peers(Some(manifest))
+            .all(|(_, is_optional_peer)| auto_install_peers && !is_optional_peer)
+        && hooks_keep_locked_children(ctx, (lockfile, snapshot), manifest)
+}
+
+/// Whether the hooks that rewrite manifests leave every child of the locked
+/// `manifest` in place and on the key `snapshot` pins, and its peers as the
+/// lockfile records them. They ran on the package's own manifest when the
+/// lockfile was written. On the locked one, an override can match a pinned
+/// version, or a range it produced, where it did not match the original.
+///
+/// A `readPackage` hook is not run. It needs the package's own manifest, so
+/// no resolver answers with the locked one when it is configured.
+fn hooks_keep_locked_children(
+    ctx: &TreeCtx,
+    (lockfile, snapshot): (&pnpm_lockfile::Lockfile, &SnapshotEntry),
+    manifest: &Arc<serde_json::Value>,
+) -> bool {
+    let hooks = &ctx.workspace.hooks.manifests;
+    let hooked = [&hooks.manifest_hook, &hooks.overrides_hook]
+        .into_iter()
+        .flatten()
+        .fold(Arc::clone(manifest), |manifest, hook| hook(manifest));
+    let registries = &ctx.workspace.cache.registry_context;
+    let stays_pinned = |(alias, specifier): (&String, &serde_json::Value)| {
+        specifier
+            .as_str()
+            .and_then(|specifier| {
+                prior_child_key(Some(lockfile), snapshot, alias, specifier, registries)
+            })
+            .is_some()
+    };
+    let listed: HashSet<&str> =
+        manifest_children(&hooked).map(|(alias, _)| alias.as_str()).collect();
+    let same = |field: &str| hooked.get(field) == manifest.get(field);
+    manifest_children(&hooked).all(stays_pinned)
+        && manifest_children(manifest).all(|(alias, _)| listed.contains(alias.as_str()))
+        && same("peerDependencies")
+        && same("peerDependenciesMeta")
+}
+
+/// The entries of `manifest`'s `dependencies` and `optionalDependencies`.
+fn manifest_children(
+    manifest: &serde_json::Value,
+) -> impl Iterator<Item = (&String, &serde_json::Value)> {
+    ["dependencies", "optionalDependencies"]
+        .into_iter()
+        .filter_map(|field| manifest.get(field)?.as_object())
+        .flatten()
 }
 
 /// Whether the wanted lockfile already holds a package entry that

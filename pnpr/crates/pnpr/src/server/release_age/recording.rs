@@ -11,14 +11,16 @@ use serde_json::Value;
 use crate::server::upstream_packuments::Currency;
 
 use super::{
-    AppState,
-    CanonicalPackageName,
+    super::{
+        AppState,
+        upstream_packuments::lock_upstream_package,
+    },
     DistTagHistory,
-    RegistryError,
     Sighting,
-    lock_upstream_package,
     upstream_policy,
 };
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
 
 /// Record, in the background, the dist-tags of a packument just fetched from
 /// `upstream` into the history cached in `namespace`. The fetch's waiters do

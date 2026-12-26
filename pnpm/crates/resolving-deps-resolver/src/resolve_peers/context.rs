@@ -19,40 +19,17 @@ use peer_specifier::version_gte;
 
 use crate::{
     node_id::NodeId,
-    resolve_peers::{
-        ResolvePeersOptions,
-        walker::Walker,
-    },
+    resolve_peers::walker::Walker,
     resolved_tree::{
         ResolvedPackage,
         TreeChildren,
-        pkg_name,
     },
-};
-use node_semver::{
-    Range,
-    Version,
-};
-use pnpm_deps_path::{
-    DepPath,
-    PeerId,
-    index_of_dep_path_suffix,
-};
-use pnpm_resolving_resolver_base::{
-    ResolveResult,
-    get_peer_version_range,
 };
 use rustc_hash::{
     FxHashMap as HashMap,
     FxHashSet as HashSet,
 };
-use std::{
-    path::{
-        Path,
-        PathBuf,
-    },
-    sync::Arc,
-};
+use std::sync::Arc;
 
 /// Per-name entry in the propagating [`ParentRefs`] map.
 #[derive(Debug, Clone, PartialEq, Eq)]

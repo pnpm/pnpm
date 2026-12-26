@@ -1,4 +1,3 @@
-use super::PACQUET_PNPM_SPEEDUP_MIN;
 use crate::cli_args::BenchmarkScenario;
 use serde::{
     Deserialize,
@@ -12,24 +11,6 @@ use std::{
     path::Path,
 };
 
-/// How much faster pacquet resolved the peer-heavy DAG than the TypeScript CLI,
-/// or the gate's failure message when that is under
-/// [`PACQUET_PNPM_SPEEDUP_MIN`].
-///
-/// Both sides are each target's fastest run: see [`benchmark_target_min`].
-pub(super) fn check_peer_heavy_speedup(diagnostics: &BenchmarkDiagnostics) -> Result<f64, String> {
-    let pacquet = benchmark_target_min(diagnostics, "pacquet@HEAD");
-    let pnpm = benchmark_target_min(diagnostics, "pnpm@HEAD");
-    let speedup = pnpm / pacquet;
-    if speedup < PACQUET_PNPM_SPEEDUP_MIN {
-        return Err(format!(
-            "pacquet@HEAD was only {speedup:.2}x faster than pnpm@HEAD on the peer-heavy DAG; \
-             required at least {PACQUET_PNPM_SPEEDUP_MIN:.2}x \
-             (pacquet {pacquet:.3}s, pnpm {pnpm:.3}s)",
-        ));
-    }
-    Ok(speedup)
-}
 /// The timings of one run of the harness, written to `BENCHMARK_REPORT.json`.
 ///
 /// The workflow and the comparison scripts read this file, so its shape
@@ -41,7 +22,7 @@ pub(super) struct BenchmarkReport {
 /// Times are in seconds.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct BenchmarkCommand {
-    /// The benchmarked target, such as `pacquet@HEAD`.
+    /// The benchmarked target, such as `pnpm@HEAD`.
     pub(super) command: String,
     #[serde(flatten)]
     pub(super) wall_clock: Statistics,
@@ -310,7 +291,9 @@ pub(super) fn collect_pnpr_direct_ratios(
         .iter()
         .filter_map(|(name, pnpr)| {
             let revision = name.strip_prefix("pnpr@")?;
-            let direct = commands_by_name.get(&format!("pacquet@{revision}"))?;
+            let direct = commands_by_name
+                .get(&format!("pnpm@{revision}"))
+                .or_else(|| commands_by_name.get(&format!("pacquet@{revision}")))?;
             Some(PnprDirectRatio {
                 revision: revision.to_string(),
                 pnpr_mean_seconds: pnpr.wall_clock.mean,
@@ -328,19 +311,6 @@ pub(super) fn non_trivial_cold_batch(cold: u64, total: u64) -> bool {
 pub(super) fn requires_fresh_pnpr_cold_batch_metrics(target_id: &str) -> bool {
     target_id == "pnpr@HEAD"
 }
-/// The fastest of a target's timed runs.
-///
-/// Contention on a shared runner only ever *adds* time, so the minimum is the
-/// sample least perturbed by a noisy neighbour and the most stable basis for a
-/// cross-engine comparison. This is the same statistic the workflow reports to
-/// Bencher, for the same reason.
-pub(super) fn benchmark_target_min(diagnostics: &BenchmarkDiagnostics, target_id: &str) -> f64 {
-    diagnostics.targets
-        .iter()
-        .find(|target| target.id == target_id)
-        .and_then(|target| target.hyperfine_min_seconds)
-        .unwrap_or_else(|| panic!("benchmark report has no min for required target {target_id}"))
-}
 pub(super) fn render_diagnostics_markdown(
     diagnostics: &BenchmarkDiagnostics,
     scenario: Option<BenchmarkScenario>,
@@ -350,7 +320,7 @@ pub(super) fn render_diagnostics_markdown(
         && contains_uninstrumented_pnpr_main(diagnostics)
     {
         out.push_str(
-            "> Note: `pnpr@main` in this no-lockfile cold-store report predates the benchmark tarball URL rewrite, so newly resolved tarballs can use raw loopback registry URLs. `pnpr@HEAD` rewrites those URLs to the client-facing registry and pays the configured registry latency/bandwidth. Treat `pnpr@HEAD / pacquet@HEAD` as the guarded comparison here, not `pnpr@HEAD` versus `pnpr@main`.\n\n",
+            "> Note: `pnpr@main` in this no-lockfile cold-store report predates the benchmark tarball URL rewrite, so newly resolved tarballs can use raw loopback registry URLs. `pnpr@HEAD` rewrites those URLs to the client-facing registry and pays the configured registry latency/bandwidth. Treat `pnpr@HEAD / pnpm@HEAD` as the guarded comparison here, not `pnpr@HEAD` versus `pnpr@main`.\n\n",
         );
     }
     out.push_str(
@@ -374,17 +344,41 @@ pub(super) fn render_diagnostics_markdown(
             format_ms(link_slots_mean(&target.phase_summary, "cold")),
         );
     }
-    if !diagnostics.pnpr_direct_ratios.is_empty() {
-        out.push_str("\n| Ratio | value |\n| --- | ---: |\n");
-        for ratio in &diagnostics.pnpr_direct_ratios {
-            let _ = writeln!(
-                out,
-                "| pnpr@{} / pacquet@{} | {:.3} |",
-                ratio.revision, ratio.revision, ratio.ratio,
-            );
-        }
-    }
+    render_pnpr_direct_ratios_markdown(&mut out, diagnostics);
     out
+}
+
+fn render_pnpr_direct_ratios_markdown(out: &mut String, diagnostics: &BenchmarkDiagnostics) {
+    if diagnostics.pnpr_direct_ratios.is_empty() {
+        return;
+    }
+    out.push_str("\n| Ratio | value |\n| --- | ---: |\n");
+    for ratio in &diagnostics.pnpr_direct_ratios {
+        let direct_prefix = direct_target_prefix(diagnostics, &ratio.revision);
+        let _ = writeln!(
+            out,
+            "| pnpr@{} / {direct_prefix}@{} | {:.3} |",
+            ratio.revision, ratio.revision, ratio.ratio,
+        );
+    }
+}
+
+fn direct_target_prefix(diagnostics: &BenchmarkDiagnostics, revision: &str) -> &'static str {
+    let pnpm_id = format!("pnpm@{revision}");
+    if diagnostics.targets
+        .iter()
+        .any(|target| target.id == pnpm_id)
+    {
+        return "pnpm";
+    }
+    let pacquet_id = format!("pacquet@{revision}");
+    if diagnostics.targets
+        .iter()
+        .any(|target| target.id == pacquet_id)
+    {
+        return "pacquet";
+    }
+    "pnpm"
 }
 pub(super) fn contains_uninstrumented_pnpr_main(diagnostics: &BenchmarkDiagnostics) -> bool {
     diagnostics.targets

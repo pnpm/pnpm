@@ -1,3 +1,18 @@
+use super::{
+    ConfigOverlay,
+    NoProxyOverlay,
+    ProxyOverlay,
+    TlsOverlay,
+    build_config,
+    cache_key,
+    config_cache,
+    intern_config,
+    overlay::{
+        overlay_default_registry,
+        pin_unkeyed_header,
+    },
+};
+use pnpm_network::NoProxySetting;
 use std::{
     collections::{
         BTreeMap,
@@ -9,21 +24,6 @@ use std::{
         Barrier,
     },
     thread,
-};
-
-use pnpm_network::NoProxySetting;
-
-use super::{
-    ConfigOverlay,
-    NoProxyOverlay,
-    ProxyOverlay,
-    TlsOverlay,
-    build_config,
-    cache_key,
-    config_cache,
-    intern_config,
-    overlay_default_registry,
-    pin_unkeyed_header,
 };
 
 #[test]

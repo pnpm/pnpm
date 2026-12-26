@@ -22,23 +22,8 @@ pub use cas_manifest::{
 };
 pub use download::*;
 pub use error::*;
-pub use extract::{
-    ArchiveLimit,
-    ArchiveLinks,
-    DEFAULT_MAX_TARBALL_UNPACKED_SIZE,
-    MAX_PUBLICATION_ARCHIVE_ENTRIES,
-    MAX_PUBLICATION_MANIFEST_BYTES,
-    MAX_PUBLICATION_PATH_BYTES,
-    PublicationArchive,
-    PublicationArchiveError,
-    TarInspection,
-    TarLimits,
-    inspect_tar,
-    read_buffered_tar_entry,
-    read_publication_archive,
-    tar_requires_build,
-};
 pub(crate) use extract::{
+    ArchiveFormat,
     PLACEHOLDER_PACKAGE_JSON,
     STREAM_ENTRY_BUFFER_MAX,
     STREAM_EXTRACT_COMPRESSED_THRESHOLD,
@@ -51,11 +36,31 @@ pub(crate) use extract::{
     checked_now,
     clean_archive_entry_path,
     decompress_gzip,
+    detect_archive_format,
     extract_archive_bytes,
     extract_resource_stream,
     is_eager_decode_limit_exceeded,
     oversized_manifest_error,
     tar_entry_payload,
+};
+pub use extract::{
+    ArchiveLimit,
+    ArchiveLinks,
+    DEFAULT_MAX_TARBALL_UNPACKED_SIZE,
+    GzipMembers,
+    MAX_PUBLICATION_ARCHIVE_ENTRIES,
+    MAX_PUBLICATION_MANIFEST_BYTES,
+    MAX_PUBLICATION_PATH_BYTES,
+    PublicationArchive,
+    PublicationArchiveError,
+    TarInspection,
+    TarLimits,
+    gzip_tar_reader,
+    inspect_tar,
+    read_buffered_tar_entry,
+    read_publication_archive,
+    read_publication_archive_then,
+    tar_requires_build,
 };
 pub use fetch_for_resolution::{
     FetchTarballForResolution,
@@ -103,29 +108,11 @@ mod prefetch;
 mod zip_archive;
 
 use std::{
-    borrow::Cow,
-    collections::{
-        BTreeMap,
-        HashMap,
-    },
-    io::{
-        self,
-        Cursor,
-        Read,
-    },
-    path::{
-        Component,
-        Path,
-        PathBuf,
-    },
+    collections::BTreeMap,
+    path::Path,
     sync::{
         Arc,
         LazyLock,
-    },
-    time::{
-        Duration,
-        Instant,
-        UNIX_EPOCH,
     },
 };
 
@@ -133,7 +120,6 @@ use dashmap::DashSet;
 use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_package_manifest::PackageBin;
 use pnpm_reporter::Reporter;
-use rayon::prelude::*;
 use ssri::Integrity;
 use tokio::sync::{
     RwLock,
@@ -169,9 +155,12 @@ pub const MAX_TARBALL_METADATA_BYTES: u64 = MAX_UNTRUSTED_PREALLOC_BYTES as u64;
 ///
 /// [#269]: https://github.com/pnpm/pacquet/pull/269
 fn post_download_semaphore() -> &'static Semaphore {
-    static SEM: LazyLock<Semaphore> =
-        LazyLock::new(|| Semaphore::new(num_cpus::get().saturating_mul(2).max(4)));
+    static SEM: LazyLock<Semaphore> = LazyLock::new(|| Semaphore::new(post_download_concurrency()));
     &SEM
+}
+
+fn post_download_concurrency() -> usize {
+    num_cpus::get().saturating_mul(2).max(4)
 }
 
 /// Admission cap for the extract-while-downloading path (see

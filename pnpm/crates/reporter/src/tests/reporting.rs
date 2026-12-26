@@ -1,4 +1,4 @@
-use super::{
+use crate::{
     Envelope,
     FetchingProgressLog,
     FetchingProgressMessage,
@@ -7,9 +7,7 @@ use super::{
     LifecycleStdio,
     LogEvent,
     LogLevel,
-    Mutex,
     PackageImportMethod,
-    Pipe,
     ProgressLog,
     ProgressMessage,
     Reporter,
@@ -17,9 +15,11 @@ use super::{
     Stage,
     StageLog,
     SummaryLog,
-    Value,
-    assert_eq,
 };
+use pipe_trait::Pipe;
+use pretty_assertions::assert_eq;
+use serde_json::Value;
+use std::sync::Mutex;
 
 /// Summary log serializes with the channel name flattened into the
 /// envelope alongside `prefix` and the [bunyan]-envelope `level`.

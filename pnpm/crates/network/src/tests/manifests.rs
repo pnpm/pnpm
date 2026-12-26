@@ -1,13 +1,15 @@
 use super::TEST_CA_PEM;
+
 #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
-use super::{
-    EnvGuard,
+use super::super::{
     NetworkSettings,
     PerRegistryTls,
     ProxyConfig,
     ThrottledClient,
     TlsConfig,
 };
+#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+use pnpm_testing_utils::env_guard::EnvGuard;
 
 // `SSL_CERT_FILE` alone switches `rustls-native-certs` to env-only
 // loading, so pointing it at an empty file is a portable stand-in for a
@@ -69,10 +71,7 @@ fn for_installs_falls_back_to_bundled_roots_without_a_system_trust_store() {
 #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
 #[test]
 fn node_extra_ca_certs_do_not_hide_an_empty_system_trust_store() {
-    use super::{
-        Arc,
-        NoProxyMatcher,
-    };
+    use super::super::proxy::NoProxyMatcher;
     use crate::{
         client_builder::{
             ClientBuildInputs,
@@ -81,6 +80,7 @@ fn node_extra_ca_certs_do_not_hide_an_empty_system_trust_store() {
         },
         native_dns_resolver,
     };
+    use std::sync::Arc;
 
     let env = EnvGuard::snapshot(["SSL_CERT_FILE", "SSL_CERT_DIR"]);
     let empty_bundle =
@@ -125,7 +125,7 @@ fn a_corrupt_block_does_not_discard_the_rest_of_a_ca_bundle() {
 fn platform_verifier_detects_unreachable_trustd_under_sandbox() {
     use command_extra::CommandExtra;
 
-    use super::{
+    use super::super::{
         NetworkSettings,
         PerRegistryTls,
         ProxyConfig,

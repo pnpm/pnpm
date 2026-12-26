@@ -1,14 +1,20 @@
 use super::{
     PACKAGE_BODY,
-    VersionSelectorEntry,
-    VersionSelectorType,
-    VersionSelectors,
     parse_cutoff,
     range_spec,
 };
-use crate::pick_package::version_pick::{
-    PickerOpts,
-    pick_matching_version_fast,
+use crate::{
+    pick_package::version_pick::{
+        MissingTimeHandling,
+        PickerOpts,
+        pick_matching_version_fast,
+    },
+    pick_package_from_meta::UndatedVersions,
+};
+use pnpm_resolving_resolver_base::{
+    VersionSelectorEntry,
+    VersionSelectorType,
+    VersionSelectors,
 };
 
 #[test]
@@ -34,13 +40,21 @@ fn fallback_preserves_the_first_pick_and_preferred_versions() {
     ] {
         let opts = PickerOpts {
             preferred_version_selectors: selectors,
-            published_by: Some(parse_cutoff(&format!("{cutoff}T00:00:00Z"))),
-            fallback_published_by: Some(parse_cutoff(&format!("{fallback}T00:00:00Z"))),
-            published_by_exclude: None,
+            policy: crate::PackagePickPolicy {
+                published_by: Some(parse_cutoff(&format!("{cutoff}T00:00:00Z"))),
+                fallback_published_by: Some(parse_cutoff(&format!("{fallback}T00:00:00Z"))),
+                published_by_exclude: None,
+                latest_fallback: crate::LatestFallback::NewestMajor,
+                trust_policy: None,
+            },
             pick_lowest_version: false,
             include_latest_tag: false,
             current_version: None,
-            ignore_missing_time_field: false,
+            missing_time: MissingTimeHandling {
+                ignore: false,
+                undated_versions: UndatedVersions::NeedFullMetadata,
+                warn: |_| {},
+            },
         };
         let picked = pick_matching_version_fast(&opts, &range_spec("acme", "^1.0.0"), &meta)
             .expect("pick succeeds")

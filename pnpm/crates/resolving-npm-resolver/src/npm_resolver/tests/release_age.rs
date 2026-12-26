@@ -1,13 +1,15 @@
 use super::{
-    MINIMUM_RELEASE_AGE_VIOLATION_CODE,
     PACKAGE_BODY,
-    ResolveOptions,
-    WantedDependency,
-    assert_eq,
     build_resolver,
-    create_package_version_policy,
 };
-use pnpm_resolving_resolver_base::Resolver;
+use crate::violation_codes::MINIMUM_RELEASE_AGE_VIOLATION_CODE;
+use pnpm_resolving_resolver_base::{
+    ResolveOptions,
+    Resolver,
+    WantedDependency,
+};
+use pnpm_version_policy::create_package_version_policy;
+use pretty_assertions::assert_eq;
 
 #[tokio::test]
 async fn surfaces_min_release_age_violation_inline() {

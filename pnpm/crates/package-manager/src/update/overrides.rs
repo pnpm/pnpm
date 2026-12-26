@@ -2,10 +2,12 @@
 mod tests;
 
 use super::{
-    LatestResolverChain,
-    LatestRewriteCtx,
     UpdateError,
-    latest_version_for_spec,
+    latest::{
+        LatestResolverChain,
+        LatestRewriteCtx,
+        latest_version_for_spec,
+    },
     rewrite::{
         KeptRangeVerdict,
         MatchedRewrite,

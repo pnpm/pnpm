@@ -63,7 +63,10 @@ use pnpm_resolving_npm_resolver::{
 use pnpm_resolving_resolver_base::Resolver;
 use pnpm_resolving_tarball_resolver::TarballResolver;
 #[cfg(feature = "runtime-provisioning")]
-use pnpm_tool_registry_resolver::ToolRegistryResolver;
+use pnpm_tool_registry_resolver::{
+    MissingReleaseTime,
+    ToolRegistryResolver,
+};
 use std::{
     collections::HashMap,
     sync::Arc,
@@ -160,7 +163,20 @@ fn push_runtime_resolvers(
     chain.push(Box::new(YarnResolver::new(Arc::clone(http_client), auth)));
     chain.push(Box::new(
         ToolRegistryResolver::new(Arc::clone(http_client), auth)
-            .with_release_tools(config.gh_release_tools.clone().unwrap_or_default()),
+            .with_github_mirror(
+                config
+                    .tool_mirror(Tool::GitHub)
+                    .map(|base| {
+                        pnpm_tool_registry_resolver::GithubMirror::new(
+                            base.to_owned(),
+                            (*config.auth_headers).clone(),
+                        )
+                    }),
+            )
+            .with_release_tools(config.gh_release_tools.clone().unwrap_or_default())
+            .with_missing_release_time(MissingReleaseTime::from_ignore_missing_time(
+                config.minimum_release_age_ignore_missing_time,
+            )),
     ));
 }
 

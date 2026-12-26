@@ -1,6 +1,6 @@
 use super::{
+    super::resolve,
     ResolutionContext,
-    resolve,
 };
 use crate::install_with_fresh_lockfile::resolution_inputs::OwnManifestSpecifiers;
 use pipe_trait::Pipe;

@@ -1,9 +1,10 @@
 use super::{
     checkout_existing_revision,
     exec_git_with,
-    is_valid_commit_hash,
+    object_format_option,
 };
 use crate::GitFetcherError;
+use pnpm_git_utils::is_full_commit_hash;
 use std::{
     fs,
     io,
@@ -31,13 +32,13 @@ pub fn checkout_cached_bundles(
     commit: &str,
     dest: &Path,
 ) -> Result<String, GitFetcherError> {
-    if !is_valid_commit_hash(commit) {
+    if !is_full_commit_hash(commit) {
         return Err(GitFetcherError::InvalidCommit {
             commit: commit.to_string(),
             repo: cache.display().to_string(),
         });
     }
-    restore_bundle(&cache.join("repository.bundle"), dest)?;
+    restore_bundle(&cache.join("repository.bundle"), commit, dest)?;
     let received = checkout_existing_revision(commit, dest)?;
     if received != commit {
         return Err(GitFetcherError::CheckoutMismatch { expected: commit.to_string(), received });
@@ -52,8 +53,8 @@ pub fn checkout_cached_bundles(
     Ok(received)
 }
 
-fn restore_bundle(bundle: &Path, dest: &Path) -> Result<(), GitFetcherError> {
-    initialize_repository(dest)?;
+fn restore_bundle(bundle: &Path, commit: &str, dest: &Path) -> Result<(), GitFetcherError> {
+    initialize_repository(commit, dest)?;
     git(&["bundle", "verify", &bundle.to_string_lossy()], dest)?;
     let refs = git(&["bundle", "unbundle", &bundle.to_string_lossy()], dest)?;
     for line in refs.lines() {
@@ -62,7 +63,7 @@ fn restore_bundle(bundle: &Path, dest: &Path) -> Result<(), GitFetcherError> {
         if !reference.starts_with("refs/heads/") && !reference.starts_with("refs/tags/") {
             continue;
         }
-        if !is_valid_commit_hash(hash) {
+        if !is_full_commit_hash(hash) {
             return Err(invalid("invalid bundle object hash"));
         }
         git(&["update-ref", "--no-deref", reference, hash], dest)?;
@@ -71,13 +72,14 @@ fn restore_bundle(bundle: &Path, dest: &Path) -> Result<(), GitFetcherError> {
     Ok(())
 }
 
-fn initialize_repository(dest: &Path) -> Result<(), GitFetcherError> {
+fn initialize_repository(commit: &str, dest: &Path) -> Result<(), GitFetcherError> {
     let empty = tempfile::tempdir().map_err(GitFetcherError::Io)?;
-    exec_git_with(
-        Path::new("git"),
-        &["init", "--template", &empty.path().to_string_lossy(), "--", &dest.to_string_lossy()],
-        None,
-    )?;
+    let template = empty.path().to_string_lossy();
+    let dest_arg = dest.to_string_lossy();
+    let mut init = vec!["init", "--template", &*template];
+    init.extend(object_format_option(commit));
+    init.extend(["--", &*dest_arg]);
+    exec_git_with(Path::new("git"), &init, None)?;
     let hooks = dest.join(".git/disabled-hooks");
     git(&["config", "core.hooksPath", &hooks.to_string_lossy()], dest)?;
     git(&["config", "core.fsmonitor", "false"], dest)?;
@@ -126,7 +128,7 @@ fn committed_submodule(checkout: &Path, entry: &str) -> Result<(PathBuf, String)
     }
     let commit = fields
         .next()
-        .filter(|commit| is_valid_commit_hash(commit))
+        .filter(|commit| is_full_commit_hash(commit))
         .ok_or_else(|| invalid("submodule has an invalid commit"))?;
     Ok((path, commit.to_string()))
 }

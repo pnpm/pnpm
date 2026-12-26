@@ -447,6 +447,20 @@ fn rejects_an_unused_patch_when_unused_patches_are_not_allowed() {
 }
 
 #[test]
+fn rejects_an_unused_patch_that_is_to_be_pruned() {
+    let dir = workspace(&["bar@2.0.0"]);
+    let config = Config {
+        unused_patch_policy: pnpm_patching::UnusedPatchPolicy::Prune,
+        ..config(dir.path(), &["bar@2.0.0"], true)
+    };
+
+    assert!(
+        try_fast_update_patched_dependencies(&lockfile(LOCKFILE), &config).is_none(),
+        "only a resolution prunes the patch",
+    );
+}
+
+#[test]
 fn recognizes_a_git_patch_while_absorbing_unrelated_settings_drift() {
     let dir = workspace(&["foo@1.0.0"]);
     let config = Config {

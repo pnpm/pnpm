@@ -1,0 +1,17 @@
+{
+  "name": "@pnpm-private/creusot-provers",
+  "private": true,
+  "devDependencies": {
+    "alt-ergo": "gh-release:OCamlPro/alt-ergo@2.6.4",
+    "cvc4": "gh-release:CVC4/CVC4-archived@1.8",
+    "cvc5": "gh-release:cvc5/cvc5@1.4.1",
+    "z3": "gh-release:Z3Prover/z3@5.3.2"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.31.0",
+      "onFail": "download"
+    }
+  }
+}

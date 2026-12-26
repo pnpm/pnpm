@@ -9,7 +9,6 @@ use super::{
 };
 use crate::{
     cli_args::global::{
-        CmdShimHost,
         GlobalError,
         remove::FsGlobalRemoval,
         shims::package_bin_providers,
@@ -23,7 +22,10 @@ use miette::{
     Context,
     IntoDiagnostic,
 };
-use pnpm_cmd_shim::PackageBinSource;
+use pnpm_cmd_shim::{
+    Host as CmdShimHost,
+    PackageBinSource,
+};
 use pnpm_global::{
     GlobalBinConflictError,
     bin_slot_exists,

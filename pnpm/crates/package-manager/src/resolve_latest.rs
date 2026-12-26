@@ -28,6 +28,7 @@ use pnpm_registry::{
 };
 use pnpm_resolving_npm_resolver::{
     InMemoryPackageMetaCache,
+    LatestFallback,
     PackumentFetchLocker,
     PickPackageError,
     PickPackageOptions,
@@ -148,6 +149,7 @@ impl<'a> LatestPicker<'a> {
                 published_by: self.policy.published_by,
                 fallback_published_by: None,
                 published_by_exclude: self.policy.published_by_exclude.as_ref(),
+                latest_fallback: LatestFallback::NewestMajor,
                 trust_policy: Some(self.config.trust_policy),
             },
             request: pnpm_resolving_npm_resolver::MetadataPickRequest {

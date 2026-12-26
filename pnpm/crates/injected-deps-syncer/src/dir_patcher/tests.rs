@@ -3,7 +3,6 @@
     reason = "test setup starts processes the executor does not run"
 )]
 use super::{
-    CopyFiles,
     DirPatcher,
     InodeMap,
     PublishSource,
@@ -14,6 +13,7 @@ use super::{
 };
 #[cfg(not(windows))]
 use command_extra::CommandExtra;
+use pnpm_directory_fetcher::CopyFiles;
 use pnpm_fs::LinkFailure;
 use pretty_assertions::assert_eq;
 #[cfg(unix)]
@@ -241,8 +241,8 @@ fn sync_with<Sys: pnpm_fs::FsHardLink>(
     target: &std::path::Path,
 ) -> Result<(), super::PatchError> {
     let patch = super::diff_dir(
-        &super::load_inode_map(target, CopyFiles::AllFiles).expect("target inode map"),
-        &super::load_inode_map(source, CopyFiles::AllFiles).expect("source inode map"),
+        &super::inode_map::load_inode_map(target, CopyFiles::AllFiles).expect("target inode map"),
+        &super::inode_map::load_inode_map(source, CopyFiles::AllFiles).expect("source inode map"),
     );
     super::apply_patch_with_link::<Sys>(&patch, source, target)
 }

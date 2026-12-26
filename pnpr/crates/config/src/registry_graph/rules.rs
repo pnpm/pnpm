@@ -1,8 +1,8 @@
-use super::super::{
-    PackagePattern,
+use pnpr_policy::{
     PackageRules,
+    RuleTable,
 };
-use pnpr_policy::RuleTable;
+use pnpr_registry::PackagePattern;
 
 /// The rules of a registry that claims `patterns`. No grant covers it until
 /// the server applies the stored ones.

@@ -3,14 +3,14 @@ use super::{
     FOO,
     PARENT,
     add_workspace_package,
-    assert_eq,
     dep_spec,
-    lockfile_package_keys,
     pacquet,
     setup_with_own_registry,
     write_manifest,
 };
+use crate::_utils::lockfile_package_keys;
 use assert_cmd::assert::OutputAssertExt;
+use pretty_assertions::assert_eq;
 use std::path::Path;
 
 #[test]

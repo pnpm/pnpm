@@ -1,11 +1,11 @@
 use super::{
-    Ipv4Addr,
-    PnprClient,
-    TcpListener,
     capture_one_request,
     deps,
     options,
 };
+use pnpm_pnpr_client::PnprClient;
+use std::net::Ipv4Addr;
+use tokio::net::TcpListener;
 
 /// The request must identify the caller to pnpr (`Authorization`) but
 /// must never carry the client's own upstream registry credentials in the

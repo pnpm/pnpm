@@ -6,15 +6,12 @@
 
 use super::{
     AppState,
-    AuthedCaller,
-    Identity,
-    RegistryError,
-    Response,
-    StatusCode,
+    authentication::AuthedCaller,
     grant_directory::{
         Grants,
         reload_written_grants,
         validate,
+        validate_subjects,
         written,
     },
     json_response,
@@ -24,8 +21,10 @@ use super::{
         if_match,
         versioned,
     },
-    request_access::require_access_admin,
-    require_caller,
+    request_access::{
+        require_access_admin,
+        require_caller,
+    },
     team_mutations::respond,
 };
 use crate::audit::Actor;
@@ -37,14 +36,22 @@ use axum::{
         Path,
         State,
     },
-    http::HeaderMap,
-    response::IntoResponse,
+    http::{
+        HeaderMap,
+        StatusCode,
+    },
+    response::{
+        IntoResponse,
+        Response,
+    },
     routing::get,
 };
 use indexmap::IndexMap;
+use pnpr_error::RegistryError;
 use pnpr_policy::{
     AccessToken,
     Action,
+    Identity,
 };
 use pnpr_storage::database::{
     GrantContent,
@@ -195,7 +202,9 @@ async fn put_grant(
 ) -> Response {
     let result = async {
         require_caller(&identity, "the grants")?;
-        let content = parse_json_body::<GrantBody>(&body)?.into_content(name.clone());
+        let body = parse_json_body::<GrantBody>(&body)?;
+        validate_subjects(body.subjects.keys())?;
+        let content = body.into_content(name.clone());
         let grants = current(&state).await?;
         let expected = expected_generation(&headers, &grants)?;
         let existing = grants.named(&name);

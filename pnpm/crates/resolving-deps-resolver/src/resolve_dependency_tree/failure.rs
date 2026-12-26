@@ -6,7 +6,10 @@ use miette::Diagnostic;
 use pnpm_catalogs_resolver::CatalogResolutionError;
 use pnpm_network::redact_and_sanitize;
 use pnpm_patching::PatchKeyConflictError;
-use pnpm_resolving_npm_resolver::PickPackageError;
+use pnpm_resolving_npm_resolver::{
+    PickPackageError,
+    ResolveFromWorkspaceError,
+};
 use pnpm_resolving_resolver_base::{
     GitResolveError,
     NoMatchingVersionError,
@@ -147,6 +150,13 @@ pub enum ResolveDependencyTreeError {
     /// [`PickPackageError`] itself carries.
     #[diagnostic(transparent)]
     Pick(#[error(source)] PickPackageError),
+
+    /// A `workspace:` spec, or a registry spec linked to a workspace
+    /// project, could not pick one project, raised with the code the
+    /// [`ResolveFromWorkspaceError`] carries. Boxed to stay under
+    /// `clippy::result_large_err`.
+    #[diagnostic(transparent)]
+    Workspace(#[error(source)] Box<ResolveFromWorkspaceError>),
 
     /// An optional dependency failed to resolve while the wanted
     /// lockfile still holds a package entry satisfying the wanted
@@ -313,6 +323,11 @@ pub enum ResolveDependencyTreeError {
 }
 
 impl ResolveDependencyTreeError {
+    /// Whether an offline resolve found no metadata to pick from.
+    pub(crate) fn lacks_offline_metadata(&self) -> bool {
+        matches!(self, Self::Pick(PickPackageError::NoOfflineMeta { .. }))
+    }
+
     /// Wrap a resolver-chain failure, keeping the pnpm error code of the ones
     /// that carry one. The chain hands back a type-erased
     /// [`ResolveError`], which drops the `miette::Diagnostic` facet, so the codes
@@ -338,6 +353,10 @@ impl ResolveDependencyTreeError {
         };
         let err = match err.downcast::<UnsupportedProtocolError>() {
             Ok(unsupported) => return Self::UnsupportedProtocol(*unsupported),
+            Err(err) => err,
+        };
+        let err = match err.downcast::<ResolveFromWorkspaceError>() {
+            Ok(workspace) => return Self::Workspace(workspace),
             Err(err) => err,
         };
         match err.downcast::<PickPackageError>() {

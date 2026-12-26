@@ -1,25 +1,29 @@
-use super::{
-    Package,
-    Range,
-    Version,
-    VersionSelectorEntry,
-    VersionSelectorType,
-    VersionSelectors,
-    semver_range::cached_range,
+use super::semver_range::{
+    cached_range,
     semver_satisfies_loose,
 };
 use derive_more::{
     Add,
     AddAssign,
 };
+use node_semver::{
+    Range,
+    Version,
+};
 use pipe_trait::Pipe;
 use pnpm_registry::{
+    Package,
     PackageVersions,
     Ranking,
     Row,
     VersionIndex,
 };
-use pnpm_resolving_resolver_base::RESOLVED_VERSION_SELECTOR_WEIGHT;
+use pnpm_resolving_resolver_base::{
+    RESOLVED_VERSION_SELECTOR_WEIGHT,
+    VersionSelectorEntry,
+    VersionSelectorType,
+    VersionSelectors,
+};
 use std::cmp::Ordering;
 
 /// An exact preferred version that satisfies the range but is absent from

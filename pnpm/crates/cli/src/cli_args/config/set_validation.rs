@@ -1,18 +1,18 @@
 //! Checks `pnpm config set` runs on a key and its value before writing them.
 
-use super::{
-    ConfigError,
-    YamlConfigTarget,
-    config_types,
-    naming_cases,
-    refused_keys,
-};
+use super::ConfigError;
 use derive_more::{
     Display,
     Error,
 };
 use miette::Diagnostic;
-use pnpm_config::is_writable_global_store_dir;
+use pnpm_config::{
+    YamlConfigTarget,
+    config_types,
+    is_writable_global_store_dir,
+    naming_cases,
+    refused_keys,
+};
 use serde_json::Value;
 
 /// Refuse to write a key whose value lasts one invocation. Every loader

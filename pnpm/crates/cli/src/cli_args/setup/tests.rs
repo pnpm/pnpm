@@ -7,19 +7,21 @@
 //! shell config, so it is exercised on a real host rather than here.
 
 use super::{
-    ConfigFileChangeType,
-    ConfigReport,
     LEGACY_HOME_DIR_SHIM_NAMES,
     ManualSetupShell,
-    PNPM_VERSION,
-    PathExtenderError,
-    PathExtenderReport,
+    path_extender::{
+        ConfigFileChangeType,
+        ConfigReport,
+        PathExtenderError,
+        PathExtenderReport,
+    },
     remove_legacy_homedir_shims,
     render_env_path_outcome,
     render_setup_output,
     render_unmodified_path_output,
     standalone_manifest,
 };
+use pnpm_config::PNPM_VERSION;
 use pretty_assertions::assert_eq;
 use std::path::{
     Path,

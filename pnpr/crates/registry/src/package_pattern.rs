@@ -1,9 +1,8 @@
 use super::{
-    CanonicalPackageName,
     Ecosystem,
     RegistryConfigError,
-    fmt,
 };
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_package_pattern::{
     Namespace,
     Scope,
@@ -11,6 +10,7 @@ use pnpr_package_pattern::{
     split_namespace,
     split_scoped_name,
 };
+use std::fmt;
 
 /// A package-name pattern: one member of a concrete registry's declared
 /// namespace.
@@ -61,7 +61,9 @@ impl PackagePattern {
             // it, so an exact name is the only claim below `**`. A scoped
             // shape here would be a claim no name of this ecosystem could
             // ever match.
-            Ecosystem::Cargo | Ecosystem::Pypi => Self::parse_exact(pattern, ecosystem),
+            Ecosystem::Cargo | Ecosystem::Pypi | Ecosystem::Files => {
+                Self::parse_exact(pattern, ecosystem)
+            }
         }
     }
 
@@ -228,7 +230,7 @@ pub(super) fn wildcard_shapes(ecosystem: Ecosystem) -> &'static str {
         Ecosystem::Npm => "`@scope/*` or `@*/*`",
         Ecosystem::Oci => "`<namespace>/*`",
         Ecosystem::Maven => "`<groupId>/*`",
-        Ecosystem::Cargo | Ecosystem::Pypi => "nothing narrower",
+        Ecosystem::Cargo | Ecosystem::Pypi | Ecosystem::Files => "nothing narrower",
     }
 }
 

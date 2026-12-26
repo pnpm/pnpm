@@ -6,7 +6,6 @@
 //! [`PrivateInstall`] of this process's own instead, and runs from there.
 
 use crate::{
-    State,
     cli_args::{
         add::add_package,
         reporter::{
@@ -15,6 +14,7 @@ use crate::{
         },
     },
     slot_lock,
+    state::State,
 };
 use miette::{
     Context,

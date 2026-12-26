@@ -1,14 +1,16 @@
 use super::{
-    HashMap,
-    HashSet,
-    SnapshotEntry,
-    assert_eq,
-    importer_locked_peer_versions,
+    super::locked_peers::test_utils::importer_locked_peer_versions,
     peer_context_lockfile,
     peer_declaring_metadata,
     plain_dependency,
     snapshot_with_dependencies,
     snapshot_with_dependency,
+};
+use pnpm_lockfile::SnapshotEntry;
+use pretty_assertions::assert_eq;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
 };
 
 #[test]

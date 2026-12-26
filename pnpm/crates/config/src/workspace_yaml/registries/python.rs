@@ -1,7 +1,5 @@
-use super::{
-    LoadWorkspaceYamlError,
-    redact_registry_url,
-};
+use super::super::LoadWorkspaceYamlError;
+use crate::workspace_yaml::credentials::redact_registry_url;
 use pnpm_package_name::canonicalize_python_name;
 
 /// One ecosystem index and the Python namespace it owns.

@@ -1,39 +1,51 @@
 use super::{
-    Config,
-    ExecutionStatus,
-    GraphPkg,
-    HashMap,
-    HashSet,
-    IndexMap,
-    IntoDiagnostic,
-    Mutex,
-    Path,
-    PathBuf,
+    super::recursive::{
+        ExecutionStatus,
+        Status,
+    },
     PipelineInvocation,
     PipelineOutcome,
     PipelineResults,
     PipelineRun,
-    ProjectGraph,
-    RunReport,
     SelectionMode,
-    Status,
-    TaskCache,
-    TaskCompletion,
-    TaskGraph,
-    TaskKey,
-    TaskNode,
-    Value,
     cache,
-    format_task,
-    is_output_cacheable,
-    render_task_graph_dry_run,
-    task_environment,
-    task_graph_to_json,
+    cache::TaskCache,
+    execution::{
+        is_output_cacheable,
+        task_environment,
+    },
+    report::RunReport,
 };
+use indexmap::IndexMap;
+use miette::IntoDiagnostic;
+use pnpm_config::Config;
+use pnpm_package_manager::GraphPkg;
 use pnpm_reporter::{
     LogEvent,
     LogLevel,
     PnpmLog,
+};
+use pnpm_workspace_projects_graph::ProjectGraph;
+use pnpm_workspace_task_scheduler::{
+    TaskCompletion,
+    TaskGraph,
+    TaskKey,
+    TaskNode,
+    format_task,
+    render_task_graph_dry_run,
+    task_graph_to_json,
+};
+use serde_json::Value;
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Mutex,
 };
 
 pub(super) struct StatusCounts {
@@ -216,7 +228,7 @@ fn compute_single_task_plan(
     dependency_keys.sort_unstable();
     let settings = ctx.config.tasks.get(&node.task_name);
     let manifest = ctx.graph[node.project.as_path()].package.project.manifest.value();
-    let script_bodies = task_script_bodies(node, manifest, ctx.config.enable_pre_post_scripts);
+    let script_bodies = task_script_bodies(node, manifest, ctx.config.runs_pre_post_scripts());
     let task_key = ctx.cache.compute_task_key(&cache::TaskKeyInputs {
         node,
         settings,

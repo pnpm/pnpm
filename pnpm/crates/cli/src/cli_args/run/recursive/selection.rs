@@ -1,43 +1,67 @@
 use super::{
-    BuildTaskGraphOptions,
+    super::{
+        RunArgs,
+        ScriptSelector,
+        listing::{
+            render_project_commands,
+            throw_or_filter_hidden_scripts,
+        },
+    },
+    RecursiveRunError,
+};
+use crate::cli_args::{
+    recursive::{
+        ExecutionStatus,
+        count_failures,
+        filtered_projects_dependencies,
+        find_resume_root,
+        write_recursive_summary,
+    },
+    task_run_state::{
+        TaskRunExecutionSettings,
+        TaskRunStateContext,
+        task_run_execution_settings,
+    },
+};
+use indexmap::IndexMap;
+use miette::IntoDiagnostic;
+use pnpm_config::{
     Config,
-    ExecutionStatus,
-    GraphPkg,
-    HashMap,
-    HashSet,
-    IndexMap,
-    IntoDiagnostic,
+    TaskSettings,
+};
+use pnpm_executor::ProcessTracker;
+use pnpm_package_manager::GraphPkg;
+use pnpm_reporter::{
     LogEvent,
     LogLevel,
-    Path,
-    PathBuf,
     PnpmLog,
-    ProcessTracker,
+};
+use pnpm_workspace_projects_graph::{
+    BaseProject,
     ProjectGraph,
-    RecursiveRunError,
-    RunArgs,
-    ScriptSelector,
+};
+use pnpm_workspace_task_scheduler::{
+    BuildTaskGraphOptions,
     TaskDeclaration,
     TaskGraph,
     TaskKey,
-    TaskRunExecutionSettings,
-    TaskRunStateContext,
-    TaskSettings,
     build_task_graph,
-    count_failures,
-    env,
-    filtered_projects_dependencies,
-    find_resume_root,
-    render_project_commands,
     render_task_graph_dry_run,
     resume_task_graph_from,
     reverse_task_graph,
     task_graph_to_json,
-    task_run_execution_settings,
-    throw_or_filter_hidden_scripts,
-    write_recursive_summary,
 };
-use pnpm_workspace_projects_graph::BaseProject;
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    env,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// Before anything is dispatched: when no selected project has the
 /// script, the run is a user error, and the tasks `dependsOn` pulled in
@@ -125,7 +149,7 @@ pub(super) fn run_state_settings(
         user_agent: &config.user_agent,
     });
     settings.extend([
-        format!("enable-pre-post-scripts={}", config.enable_pre_post_scripts),
+        format!("enable-pre-post-scripts={}", config.runs_pre_post_scripts()),
         format!("script-shell={}", config.script_shell.as_deref().unwrap_or_default()),
         format!("shell-emulator={}", config.shell_emulator),
         format!(
@@ -310,7 +334,12 @@ pub(in crate::cli_args) fn task_declaration(settings: &TaskSettings) -> TaskDecl
 /// one at a time, and the default follows the workspace concurrency
 /// setting.
 pub(super) fn run_concurrency(args: &RunArgs, config: &Config, task_count: usize) -> usize {
-    super::script_concurrency(config, task_count, args.workspace.parallel, args.sequential)
+    super::super::execution::script_concurrency(
+        config,
+        task_count,
+        args.workspace.parallel,
+        args.sequential,
+    )
 }
 
 /// What the run reports once every task has settled.

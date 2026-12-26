@@ -1,12 +1,12 @@
 use super::{
-    IndexMap,
-    LoadWorkspaceYamlError,
+    super::LoadWorkspaceYamlError,
     RegistryEntry,
 };
 use crate::workspace_yaml::{
     WORKSPACE_MANIFEST_FILENAME,
-    redact_registry_url,
+    credentials::redact_registry_url,
 };
+use indexmap::IndexMap;
 
 /// Fail with [`LoadWorkspaceYamlError::RegistryEnvNotExpanded`] on the first
 /// entry whose registry URL carries an unexpanded `${VAR}`.

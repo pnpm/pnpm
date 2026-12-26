@@ -1,19 +1,21 @@
 //! Locating and repairing the virtual-store slot a build runs in.
 
-use super::{
-    BuildModulesError,
-    HashMap,
+use super::BuildModulesError;
+use crate::{
     ImportIndexedDirOpts,
-    PackageKey,
-    Path,
-    PathBuf,
-    Reporter,
     import_indexed_dir,
 };
+use pnpm_lockfile::PackageKey;
+use pnpm_reporter::Reporter;
 use pnpm_store_dir::SideEffectsOverlay;
 use std::{
+    collections::HashMap,
     fs,
     io,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// Compute the package directory inside the virtual store for a snapshot key.
@@ -228,7 +230,7 @@ pub(crate) fn materialize_side_effects<Reporter: self::Reporter>(
 ) -> Result<(), BuildModulesError> {
     // Held only around this one replacement: the build phase runs
     // lifecycle scripts, which may start installs of their own.
-    let swap_lock = crate::ModulesSwapLock::new(directories.modules_dir.to_path_buf());
+    let swap_lock = crate::ModulesSwapLock::new::<Reporter>(directories.modules_dir.to_path_buf());
     import_indexed_dir::<Reporter>(
         directories.logged_methods,
         directories.import_method,

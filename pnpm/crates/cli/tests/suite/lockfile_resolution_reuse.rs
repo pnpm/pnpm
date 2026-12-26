@@ -2,10 +2,9 @@
 //! and transitive subtree for an unchanged dependency, instead of
 //! re-resolving it from the registry.
 //!
-//! See `pnpm/plans/LOCKFILE_RESOLUTION_REUSE.md`. pacquet avoids
-//! re-resolving an unchanged tree by reading the prior lockfile's
-//! recorded resolution + child refs, so a re-install with the registry
-//! gone still succeeds for the unchanged subtree.
+//! pacquet avoids re-resolving an unchanged tree by reading the prior
+//! lockfile's recorded resolution + child refs, so a re-install with
+//! the registry gone still succeeds for the unchanged subtree.
 
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;

@@ -2,10 +2,14 @@
 //! not a dependency edge: <https://github.com/pnpm/pnpm/issues/13605>.
 
 use super::{
-    Include,
+    super::{
+        paths::build_audit_path_index,
+        request::{
+            Include,
+            lockfile_to_audit_request,
+        },
+    },
     all_dependencies,
-    build_audit_path_index,
-    lockfile_to_audit_request,
     parse_lockfile,
     path_info,
     vulnerable_names,

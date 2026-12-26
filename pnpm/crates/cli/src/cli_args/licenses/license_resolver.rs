@@ -1,8 +1,9 @@
-use super::StoredPackage;
+use super::super::stored_package::StoredPackage;
 use crate::cli_args::license_file::{
     MAX_LICENSE_FILE_SIZE,
     open_no_follow_async,
 };
+use pnpm_package_manifest::person_name;
 use regex::Regex;
 use std::{
     collections::HashSet,
@@ -159,10 +160,7 @@ pub(super) fn extract_license_author(manifest: &serde_json::Value) -> Option<Str
             if author.is_empty() {
                 return Some(String::new());
             }
-            let name_end = author
-                .find(['(', '<'])
-                .unwrap_or(author.len());
-            let name = author[..name_end].trim();
+            let name = person_name(author);
             (!name.is_empty()).then(|| name.to_string())
         }
         serde_json::Value::Object(author) => author
@@ -193,7 +191,7 @@ pub(super) fn extract_license_homepage(manifest: &serde_json::Value) -> Option<S
         }
         _ => return None,
     };
-    super::HostedGit::package_docs_url(repository)
+    pnpm_resolving_git_resolver::HostedGit::package_docs_url(repository)
 }
 
 #[cfg(test)]

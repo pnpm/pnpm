@@ -1,54 +1,71 @@
-use super::{
-    super::{
-        dispatch_script,
-        script_override,
+use super::super::{
+    approve_builds::ApproveBuildsArgs,
+    dedupe::DedupeArgs,
+    deploy::DeployArgs,
+    dispatch::{
+        CommandFuture,
+        RunCtx,
+        apply_update_config,
     },
-    ApproveArgs,
-    ApproveBuildsArgs,
-    CapabilitySelection,
-    CommandFuture,
-    Context,
-    DedupeArgs,
-    DedupePipeline,
-    DeployArgs,
-    DeployPipeline,
-    FetchArgs,
-    ImportArgs,
-    InstallArgs,
-    InstallPipeline,
-    LinkArgs,
-    PermissionsArgs,
-    PermissionsCommand,
-    PruneArgs,
-    PrunePipeline,
-    RebuildArgs,
-    RunCtx,
-    RuntimeArgs,
-    UnlinkArgs,
-    apply_install_cli_config,
-    apply_update_config,
-    derive_config_root,
-    installed_project_config,
-    render_permissions,
-    resolve_bool_override,
-    warn_about_config_root,
+    dispatch_script,
+    fetch::FetchArgs,
+    import::ImportArgs,
+    install::{
+        InstallArgs,
+        resolve_bool_override,
+    },
+    link::LinkArgs,
+    permissions::{
+        ApproveArgs,
+        CapabilitySelection,
+        PermissionsArgs,
+        PermissionsCommand,
+        render_permissions,
+    },
+    pipelines::{
+        DedupePipeline,
+        DeployPipeline,
+        InstallPipeline,
+        PrunePipeline,
+        apply_install_cli_config,
+        derive_config_root,
+        installed_project_config,
+        keeps_project_lockfiles,
+        warn_about_config_root,
+    },
+    prune::PruneArgs,
+    rebuild::RebuildArgs,
+    runtime::RuntimeArgs,
+    script_override,
+    unlink::UnlinkArgs,
 };
 use crate::cli_args::{
-    permissions::ListArgs,
+    dispatch_query::dedicated_subproject,
+    listed_projects::listed_projects,
+    permissions::{
+        ListArgs,
+        check_pending_permissions,
+        check_projects_pending_permissions,
+    },
     reporter::CliReporter,
 };
+use miette::Context;
 
 pub(in super::super) fn deploy<'a>(
     ctx: &RunCtx<'a>,
     args: DeployArgs,
 ) -> miette::Result<CommandFuture<'a>> {
     let dir = ctx.locations.dir;
-    let cfg = (ctx.loaders.config)()?;
     // Ahead of the target validation, so a project with a `deploy` script
     // never has to name a target it does not deploy to.
-    if let Some(run_args) = script_override::resolve(ctx, cfg, "deploy")? {
+    if let Some(run_args) = script_override::resolve_from_project(ctx, "deploy")? {
         return dispatch_script::run(ctx, run_args);
     }
+    // Ahead of the config load, which probes the store location on disk.
+    script_override::exit_on_deferred_rejection(ctx);
+    args.reject_dry_run()?;
+    let cfg = (ctx.loaders.config)()?;
+    script_override::check_workspace_root_script(ctx, cfg, "deploy")?;
     apply_install_cli_config(cfg, &args.install_args);
     Ok(Box::pin(async move {
         let config_root = derive_config_root(&mut *cfg, dir)
@@ -243,10 +260,32 @@ pub(in super::super) fn permissions<'a>(
     match args.command {
         Some(PermissionsCommand::Approve(args)) => approve(ctx, args),
         Some(PermissionsCommand::List(args)) => Ok(list_permissions(ctx, args)),
+        Some(PermissionsCommand::Check) => Ok(check_permissions(ctx)),
         None => {
             Ok(list_permissions(ctx, ListArgs { capabilities: Vec::new(), statuses: Vec::new() }))
         }
     }
+}
+
+fn check_permissions<'a>(ctx: &RunCtx<'a>) -> CommandFuture<'a> {
+    let recursive = ctx.workspace.recursive;
+    let recursive_from_command_line = ctx.workspace.recursive_from_command_line;
+    let config = ctx.prepared_config();
+    let dir = ctx.locations.dir;
+    let manifest_path = ctx.locations.manifest_path;
+    let manifest_dir = manifest_path.parent().unwrap_or(dir);
+    Box::pin(async move {
+        let config = config.await?;
+        let Some(workspace_root) =
+            config.workspace_dir.as_deref().filter(|_| keeps_project_lockfiles(config))
+        else {
+            return check_pending_permissions(config, manifest_dir);
+        };
+        let recursive =
+            recursive && !dedicated_subproject(config, manifest_dir, recursive_from_command_line);
+        let projects = listed_projects(config, manifest_dir, recursive)?;
+        check_projects_pending_permissions(config, workspace_root, &projects)
+    })
 }
 
 fn list_permissions<'a>(ctx: &RunCtx<'a>, args: ListArgs) -> CommandFuture<'a> {

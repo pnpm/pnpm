@@ -1,16 +1,18 @@
 use super::{
+    super::LinkBinsOptions,
     DirectoryBinPlan,
-    HashSet,
-    LinkBinsOptions,
-    Path,
 };
 use crate::{
     Host,
     link_bins,
 };
 use std::{
+    collections::HashSet,
     fs,
-    path::PathBuf,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 mod counting;

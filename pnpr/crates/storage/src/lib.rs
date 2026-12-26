@@ -94,7 +94,6 @@ mod staged_records;
 mod staged_archives;
 
 mod atomic_write;
-use atomic_write::create_tmp_file;
 
 mod blob_write;
 
@@ -107,15 +106,8 @@ mod backend;
 mod s3;
 
 use crate::s3::S3Store;
-use async_trait::async_trait;
 use axum::body::Body;
-use futures_util::{
-    StreamExt,
-    stream::{
-        self,
-        BoxStream,
-    },
-};
+use futures_util::stream::BoxStream;
 use pnpr_config::{
     DatabaseBackend,
     HostedStoreConfig,
@@ -129,43 +121,18 @@ use pnpr_error::{
 };
 use pnpr_package_name::CanonicalPackageName;
 use std::{
-    io::{
-        ErrorKind,
-        SeekFrom,
-    },
     path::{
         Path,
         PathBuf,
     },
-    sync::{
-        Arc,
-        atomic::{
-            AtomicU64,
-            Ordering,
-        },
-    },
+    sync::Arc,
     time::{
         Duration,
         SystemTime,
     },
 };
-use tokio::{
-    fs,
-    io::{
-        AsyncReadExt,
-        AsyncSeekExt,
-        AsyncWriteExt,
-    },
-};
+use tokio::fs;
 
-use layout::{
-    ARCHIVES_DIR,
-    BLOBS_DIR,
-    DOCUMENT_FILE,
-    PACKAGES_DIR,
-    blob_segment,
-    package_segments,
-};
 pub const DOCUMENT_WRITE_RETRIES: usize = 8;
 const DOCUMENT_WRITE_CONFLICT_DELAY_MS: u64 = 5;
 const MAX_DOCUMENT_WRITE_CONFLICT_DELAY_MS: u64 = 250;

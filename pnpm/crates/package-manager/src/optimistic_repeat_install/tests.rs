@@ -33,15 +33,17 @@ mod validation;
 mod settings_classification;
 
 use super::{
-    Decision,
-    OptimisticRepeatInstallCheck,
     check_optimistic_repeat_install,
     deps_status::{
         RunDepsStatus,
         check_deps_status_before_run,
     },
 };
-use crate::install_state::settings::current_settings;
+use crate::install_state::{
+    Decision,
+    OptimisticRepeatInstallCheck,
+    settings::current_settings,
+};
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config::Config;
 use pnpm_lockfile::{
@@ -277,15 +279,15 @@ fn record_installed(
     let mut state = load_workspace_state(workspace_root)
         .expect("read workspace state")
         .expect("workspace state on disk");
-    super::validation::record_validation(
+    crate::install_state::validation::record_validation(
         &mut state,
-        &super::validation::RecordValidation {
+        &crate::install_state::validation::RecordValidation {
             workspace_root,
             config,
             project_manifests: crate::DeclaredManifests::new(project_manifests),
             workspace_projects: None,
             lockfile: None,
-            vouched: &super::validation::Vouched::All,
+            vouched: &crate::install_state::validation::Vouched::All,
         },
     );
     update_workspace_state(workspace_root, &state).expect("write workspace state");
@@ -310,15 +312,15 @@ fn record_validation_on_disk(workspace_root: &std::path::Path, state: &mut Works
         .iter()
         .map(|(dir, manifest)| (dir.clone(), manifest))
         .collect::<Vec<_>>();
-    super::validation::record_validation(
+    crate::install_state::validation::record_validation(
         state,
-        &super::validation::RecordValidation {
+        &crate::install_state::validation::RecordValidation {
             workspace_root,
             config: &config,
             project_manifests: crate::DeclaredManifests::new(&project_manifests),
             workspace_projects: None,
             lockfile: None,
-            vouched: &super::validation::Vouched::All,
+            vouched: &crate::install_state::validation::Vouched::All,
         },
     );
 }
@@ -455,7 +457,7 @@ fn record_test_workspace_state(
             kept_settings: None,
             side_effects_cache_key: None,
         },
-        vouched: &super::validation::Vouched::All,
+        vouched: &crate::install_state::validation::Vouched::All,
     });
     update_workspace_state(workspace_root, &state).expect("write workspace state");
     wait_for_the_next_filesystem_tick(workspace_root);
@@ -749,7 +751,7 @@ fn record_installed_from_an_earlier_lockfile(
         .expect("a recorded validation")
         .insert_project(
             pnpm_workspace::importer_id_from_root_dir(workspace_root, project_dir),
-            super::validation::manifest_digest(&manifest),
+            crate::install_state::validation::manifest_digest(&manifest),
             Some("an earlier lockfile"),
         );
     update_workspace_state(workspace_root, &state).expect("write the workspace state");

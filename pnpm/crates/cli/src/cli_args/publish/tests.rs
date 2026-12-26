@@ -2,6 +2,7 @@ use super::{
     PublishArgs,
     PublishFlags,
     configured_publish_branch,
+    packed::with_git_head,
     run_publish_scripts,
 };
 use crate::{
@@ -17,8 +18,14 @@ use pnpm_network::{
     AuthHeaders,
     ThrottledClient,
 };
-use pnpm_publish::PublishNetwork;
+use pnpm_publish::{
+    CommandOutput,
+    Host,
+    PublishNetwork,
+    RunCommand,
+};
 use pnpm_reporter::SilentReporter;
+use pnpm_testing_utils::git_repo::GitRepoFixture;
 use pretty_assertions::assert_eq;
 use serde_json::json;
 use std::ffi::OsString;
@@ -230,7 +237,7 @@ async fn pack_for_publish_writes_a_tarball_and_returns_the_manifest() {
             &Config::default(),
             dest.path(),
             &[],
-            super::PublishScope::Single { summary: None, bumped: None },
+            super::scope::PublishScope::Single { summary: None, bumped: None },
         )
         .await
         .expect("packing succeeds");
@@ -305,7 +312,7 @@ async fn publish_directory_errors_when_no_manifest_is_present() {
             &opts,
             &network,
             &[],
-            super::PublishScope::Single { summary: None, bumped: None },
+            super::scope::PublishScope::Single { summary: None, bumped: None },
         )
         .await
         .expect_err("an empty directory has no package.json")
@@ -334,4 +341,27 @@ async fn run_rejects_batch_without_recursive() {
             .as_deref(),
         Some("ERR_PNPM_BATCH_PUBLISH_REQUIRES_RECURSIVE"),
     );
+}
+
+#[test]
+fn with_git_head_sets_missing_or_empty_and_keeps_existing() {
+    struct NoGit;
+    impl RunCommand for NoGit {
+        fn run(_: &str, _: &[&str], _: Option<&std::path::Path>) -> std::io::Result<CommandOutput> {
+            unreachable!("existing gitHead should not spawn git")
+        }
+    }
+    let root = tempfile::tempdir().expect("temp dir");
+    let repo = GitRepoFixture::init(root.path(), "pkg");
+    repo.write_file("package.json", "{}");
+    let head = repo.commit("init");
+    let work_tree = root.path().join("pkg-src");
+    for input in [
+        json!({ "name": "pkg", "version": "1.0.0" }),
+        json!({ "name": "pkg", "version": "1.0.0", "gitHead": "" }),
+    ] {
+        assert_eq!(with_git_head::<Host>(input, &work_tree)["gitHead"], head);
+    }
+    let existing = json!({ "name": "pkg", "version": "1.0.0", "gitHead": "existing-sha" });
+    assert_eq!(with_git_head::<NoGit>(existing, &work_tree)["gitHead"], "existing-sha");
 }

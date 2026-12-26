@@ -11,14 +11,15 @@ use super::{
 };
 use crate::server::{
     AppState,
-    Identity,
-    PublishTarget,
     publications::{
         PublicationNoteLink,
         readable_publication_note,
     },
-    resolve_publish_target_for,
-    routes_to_upstream,
+    publishing::{
+        PublishTarget,
+        resolve_publish_target_for,
+        routes_to_upstream,
+    },
 };
 use axum::{
     Json,
@@ -28,6 +29,7 @@ use axum::{
     },
 };
 use pnpr_error::RegistryError;
+use pnpr_policy::Identity;
 use pnpr_registry::Ecosystem;
 use pnpr_storage::database::Note;
 use serde_json::{

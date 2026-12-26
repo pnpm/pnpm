@@ -54,6 +54,9 @@ pnpr -c ./pnpr.yaml add-user alice
 pnpr -c ./pnpr.yaml
 ```
 
+Nobody can read or publish the `local` packages until a
+[grant](#granting-access-to-a-hosted-registry) covers the registry.
+
 Relative paths in the config, such as `storage`, `cache`, `osv.path`, and
 `ui.dir`, resolve against the config file's directory. For the bundled config,
 they resolve against the working directory.
@@ -177,12 +180,13 @@ used as one. The `~` must arrive unencoded: `%7E` does not select the named
 registry.
 
 A registry also declares which package ecosystem it
-serves, through `ecosystem:` (`npm`, `cargo`, `maven`, `pypi`, or `oci`; npm by default).
+serves, through `ecosystem:` (`npm`, `cargo`, `maven`, `pypi`, `oci`, or `files`; npm by default).
 Each ecosystem is addressed through its own path prefix (`/npm/`, `/cargo/`,
-`/maven/`, `/pypi/`, or `/oci/`). Declare registries directly under `registries:` with
+`/maven/`, `/pypi/`, `/oci/`, or `/files/`). Declare registries directly under `registries:` with
 unique names. See
-[Ecosystem registries](ecosystems.md) and
-[Container images](container-images.md).
+[Ecosystem registries](ecosystems.md),
+[Container images](container-images.md), and
+[File mirrors](file-mirrors.md).
 
 ### The `packages` map
 
@@ -412,8 +416,7 @@ registries:
   local:
     type: hosted
     packages:
-      '@acme/*':
-        publish: $authenticated
+      '@acme/*': {}
   npmjs:
     type: upstream
     url: https://registry.npmjs.org/
@@ -523,12 +526,16 @@ Subjects:
 
 | Subject | Admits |
 | --- | --- |
-| `$all` | Anyone, authenticated or not. |
+| `$all` | Anyone, authenticated or not. Use it only for packages you intend to make public. |
 | `$authenticated` | Any logged-in user. |
-| `$anonymous` | Callers with no credentials. |
 | `$owners` | The package's owners and the [`auth.admins`](#auth). The first publish of a new name makes the publisher its owner. An npm package's owners are its maintainers. Valid for `publish`, `annotate` and `delete`. |
 | `team:<id>` | The members of the [team](#teams) with that ID. The team must exist. |
 | `<account-id>` | Exactly that account ID. A bare subject is an account ID. |
+
+An unknown `$` subject is refused. If a stored grant already has one, pnpr logs a
+warning that names the grant, and the subject gives nobody access. The other
+subjects of the grant still apply. To fix the grant, replace or remove the
+subject.
 
 How grants are evaluated:
 
@@ -548,21 +555,64 @@ How grants are evaluated:
 
 ### Default grants {#default-grants}
 
-Adding a registry creates a grant named after it, so it serves callers at
-once:
+A new hosted registry gets no grant. Nobody, including the
+[`auth.admins`](#auth), can read it or publish to it until a grant covers it.
+This holds for the `local` registry pnpr stores on first start, for an import,
+and for the [registry admin endpoints](endpoints.md#registry-admin-endpoints).
+A grant on `*` covers new registries too.
+
+Adding an upstream creates a grant named after it:
 
 | Registry | The grant gives |
 | --- | --- |
-| hosted | `$all`: `read`. `$owners`: `publish`, `annotate`. |
 | upstream with `public: true` | `$all`: `read`, `cache`. |
 | other upstream | `$authenticated`: `read`, `cache`. |
 
-The `local` registry pnpr stores on first start gives `read` to
-`$authenticated`, not `$all`. Nobody is given `delete` by default. Change a
-default grant like any other. Removing a registry takes it out of every grant
-and removes a grant left with no registry. Restoring an earlier revision
-creates no default grants, so a removed registry that a restore brings back
-serves nobody until a grant covers it.
+Change a default grant like any other. Removing a registry takes it out of
+every grant and removes a grant left with no registry. So does replacing an
+upstream or a router with a hosted registry of the same name. Restoring an
+earlier revision creates no default grants, so a removed registry that a
+restore brings back serves nobody until a grant covers it.
+
+### Granting access to a hosted registry {#granting-access-to-a-hosted-registry}
+
+Give a private registry's access to a [team](#teams) or to accounts:
+
+```yaml title="grants.yaml"
+grants:
+  local:
+    registries: [local]
+    subjects:
+      team:<team-id>: [read, publish, annotate]
+```
+
+An import replaces every stored grant. Add this one to the file
+[`pnpr grants export`](cli.md#grants) writes and import that file, or create it
+with the [grant endpoints](endpoints.md#grant-endpoints).
+
+`$authenticated` admits every account on the pnpr instance, whatever team it is
+in. Allowing self-registration or adding an identity provider adds accounts to
+it. Use it only for access that is meant for the whole instance.
+
+A `publish` grant to a team or an account covers every package the grant
+covers. To let callers publish new names but only change packages they own,
+give `publish` and `annotate` to `$owners`. `$owners` admits any signed-in
+account to the first publish of a name.
+
+### Auditing existing grants {#auditing-existing-grants}
+
+pnpr never changes a stored grant when it is upgraded, so a hosted registry
+created by a version that gave it default grants keeps them. List the grants
+with [`pnpr grants export`](cli.md#grants) and check each one that names a
+hosted registry or `*`:
+
+- `$all` with `read` makes the packages public.
+- `$authenticated` admits every account on the instance.
+- `$owners` with `publish` lets any signed-in account publish a new name.
+
+Replace the ones that are too wide with team or account grants, using the
+[grant endpoints](endpoints.md#grant-endpoints) or
+[`pnpr grants import`](cli.md#grants).
 
 ### Managing grants {#managing-grants}
 
@@ -622,7 +672,8 @@ On its first start against an empty database, pnpr stores a default set of
 registries:
 
 - `npmjs`, the public npm registry, which is also the `defaultRegistry`;
-- `local`, a hosted registry whose packages only signed-in users may read.
+- `local`, a hosted registry that serves nobody until a [grant](#default-grants)
+  covers it.
 
 pnpr stores the defaults once, as the first revision. When several replicas
 start at the same time, one of them stores the defaults and the others load
@@ -739,7 +790,8 @@ Each record read has a five-second deadline. The registries, the SCIM
 directory, and the browser sessions reload independently:
 
 - If the stored registries cannot be read or loaded, the replica keeps
-  serving the registries it loaded last. When it has not loaded them for
+  serving the registries it loaded last, and grants stored after a newer change to
+  the registries wait until it serves that change. When it has not loaded them for
   60 seconds, or has never loaded them, it answers requests with `503` and the
   error code `ERR_PNPR_REGISTRIES_UNAVAILABLE`, and
   [`/-/ready`](endpoints.md#always-available) fails. The health probes, the

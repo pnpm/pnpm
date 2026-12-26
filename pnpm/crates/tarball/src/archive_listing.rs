@@ -16,6 +16,7 @@ use crate::{
         TarBudget,
         clean_archive_entry_path,
         drain_after_archive,
+        gzip_tar_reader,
     },
     zip_archive::{
         read_tar_zst,
@@ -43,7 +44,7 @@ pub fn list_archive_files(
     url: &str,
 ) -> Result<Vec<ArchiveFile>, TarballError> {
     let entries = match archive {
-        BinaryArchive::Tarball => list_tar_files(flate2::read::GzDecoder::new(buffer))?,
+        BinaryArchive::Tarball => list_tar_files(gzip_tar_reader(buffer))?,
         // Read each compressed stream to its end, as extraction does, so that
         // a stream extraction rejects is not locked.
         BinaryArchive::TarXz => {

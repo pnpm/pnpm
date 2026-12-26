@@ -3,33 +3,39 @@
 //! workspace state, with the configuration anchored to it.
 
 use super::{
-    Catalogs,
-    Config,
     CoveredProjects,
     FastPathContext,
     FastPathProjects,
-    Path,
-    PathBuf,
     UpToDateFastPathCheck,
     UpToDateWorkspace,
-    WorkspaceState,
     check_fast_path_repeat_install,
-    configured_or_discovered_workspace_dir,
     fast_path_workspace_context,
     lazy_wanted_lockfile,
     load_fast_path_state,
     register_fast_path_workspace,
 };
-use crate::install_state::validation::{
-    dedicated_bin_projects,
-    manifest_stand_ins,
+use crate::{
+    install::configured_or_discovered_workspace_dir,
+    install_state::validation::{
+        dedicated_bin_projects,
+        manifest_stand_ins,
+    },
 };
+use pnpm_catalogs_types::Catalogs;
+use pnpm_config::Config;
 use pnpm_workspace::{
     Project,
     ProjectManifestPaths,
 };
+use pnpm_workspace_state::WorkspaceState;
 use rayon::prelude::*;
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// [`super::install_already_up_to_date_from_records`] for a workspace with
 /// `sharedWorkspaceLockfile: false`. Every project the workspace lists is

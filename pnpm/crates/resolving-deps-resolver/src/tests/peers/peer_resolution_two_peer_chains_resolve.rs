@@ -1,17 +1,25 @@
-use super::{
-    DepPath,
-    DependencyGroup,
-    HashMap,
-    Mutex,
-    ResolveDependencyTreeOptions,
-    ResolveOptions,
-    ResolvePeersOptions,
+use super::super::{
     StubResolver,
-    assert_eq,
     fake_manifest,
     fake_result,
-    resolve_dependency_tree,
-    resolve_peers,
+};
+use crate::{
+    resolve_dependency_tree::{
+        ResolveDependencyTreeOptions,
+        resolve_dependency_tree,
+    },
+    resolve_peers::{
+        ResolvePeersOptions,
+        resolve_peers,
+    },
+};
+use pnpm_deps_path::DepPath;
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_resolving_resolver_base::ResolveOptions;
+use pretty_assertions::assert_eq;
+use std::{
+    collections::HashMap,
+    sync::Mutex,
 };
 
 /// Two parallel peer chains in one importer; each peer resolves

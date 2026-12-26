@@ -2,39 +2,19 @@ use super::{
     BinaryArchive,
     BinaryResolution,
     BinarySpec,
-    ByteOrder,
-    DirectoryResolution,
-    GitResolution,
-    LockfileFormError,
     LockfileFormOptions,
     LockfileResolution,
     PlatformAssetResolution,
     PlatformAssetTarget,
     PlatformSelector,
-    RegistryOptions,
-    RegistryResolution,
     RegistryServerType,
-    TarballResolution,
-    TarballRevision,
-    TarballUrlOptions,
-    VariationsResolution,
-    is_git_hosted_tarball_url,
-    is_on_revision_tarball_route,
-    is_revision_registry_tarball_url,
-    npm_tarball_url,
-    platform_selection::libc_matches,
-    registry_server_type,
-    revision_registry_tarball_url,
-    select_platform_variant,
-    selector_cpu,
 };
 use crate::serialize_yaml;
 use pretty_assertions::assert_eq;
 use ssri::Integrity;
-use std::collections::BTreeMap;
-use text_block_macros::text_block;
 
 const GIT_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+const GIT_SHA256_COMMIT: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 /// No declared server type, the strict default every registry but
 /// registry.npmjs.org is read with.

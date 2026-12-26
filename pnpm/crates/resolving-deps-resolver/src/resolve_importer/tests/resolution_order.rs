@@ -1,15 +1,17 @@
 use super::{
-    DepPath,
-    DependencyGroup,
-    HashMap,
-    Mutex,
     StubResolver,
-    assert_eq,
     default_opts,
     fake_manifest,
     fake_result,
+};
+use crate::{
+    DepPath,
     resolve_importer,
 };
+use pnpm_package_manifest::DependencyGroup;
+use pretty_assertions::assert_eq;
+use rustc_hash::FxHashMap as HashMap;
+use std::sync::Mutex;
 
 #[tokio::test]
 async fn auto_install_dedupes_via_range_intersection_when_identical() {

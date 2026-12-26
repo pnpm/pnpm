@@ -1,12 +1,12 @@
 use super::{
-    Duration,
-    Identity,
-    cached_resolution,
+    super::cache::cached_resolution,
     lockfile,
     store_resolution,
 };
 use pnpr_auth::AuthState;
+use pnpr_policy::Identity;
 use pnpr_route::Footprint;
+use std::time::Duration;
 
 #[tokio::test]
 async fn a_resolution_cached_under_one_graph_is_not_served_under_the_next() {

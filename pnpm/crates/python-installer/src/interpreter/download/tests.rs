@@ -1,7 +1,6 @@
 use super::{
     Bounds,
     Releases,
-    ShasumsFileItem,
     Source,
     builds_in,
     exact_version,
@@ -9,12 +8,13 @@ use super::{
     releases::read_cached_release_tags,
     within,
 };
-use crate::interpreter::VersionRequest;
+use crate::interpreter::request::VersionRequest;
 use pnpm_config::{
     Config,
     Tool,
     ToolSettings,
 };
+use pnpm_crypto_shasums_file::ShasumsFileItem;
 use pnpm_network::ThrottledClient;
 
 /// A python-build-standalone `SHA256SUMS`, as the release writes it and

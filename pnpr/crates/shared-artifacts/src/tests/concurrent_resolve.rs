@@ -1,47 +1,61 @@
 use super::{
-    Arc,
-    ArtifactCandidate,
-    ArtifactPayload,
-    ArtifactSubject,
-    AtomicBool,
-    AtomicUsize,
-    BASE64,
-    CopyOptions,
-    Duration,
-    GetOptions,
-    GetResult,
-    HostedStoreConfig,
-    InMemory,
-    ListResult,
-    MultipartUpload,
-    ObjectMeta,
-    ObjectPath,
-    ObjectStore,
-    ObjectStoreExt,
-    Ordering,
-    OwnerScope,
-    PackageIdentity,
-    PutMultipartOptions,
-    PutOptions,
-    PutPayload,
-    PutResult,
-    RESOLVE_CONCURRENCY,
-    RegistryError,
-    RenameOptions,
-    ResolveArtifactsRequest,
-    SharedArtifactStore,
-    TempDir,
-    async_trait,
-    fmt,
+    super::{
+        SharedArtifactStore,
+        artifact_identity::is_variant_file,
+        resolve::RESOLVE_CONCURRENCY,
+    },
     for_platform,
-    is_variant_file,
     publication_request,
 };
-use base64::Engine as _;
+use async_trait::async_trait;
+use base64::{
+    Engine as _,
+    engine::general_purpose::STANDARD as BASE64,
+};
 use futures_util::{
     StreamExt as _,
     stream::BoxStream,
 };
+use object_store::{
+    CopyOptions,
+    GetOptions,
+    GetResult,
+    ListResult,
+    MultipartUpload,
+    ObjectMeta,
+    ObjectStore,
+    ObjectStoreExt,
+    PutMultipartOptions,
+    PutOptions,
+    PutPayload,
+    PutResult,
+    RenameOptions,
+    memory::InMemory,
+    path::Path as ObjectPath,
+};
+use pnpm_shared_artifact_protocol::{
+    ArtifactCandidate,
+    ArtifactPayload,
+    ArtifactSubject,
+    OwnerScope,
+    PackageIdentity,
+    ResolveArtifactsRequest,
+};
+use pnpr_config::HostedStoreConfig;
+use pnpr_error::RegistryError;
+use std::{
+    fmt,
+    sync::{
+        Arc,
+        atomic::{
+            AtomicBool,
+            AtomicUsize,
+            Ordering,
+        },
+    },
+    time::Duration,
+};
+use tempfile::TempDir;
 
 /// Delays every variant read and records how many overlapped. Each read
 /// waits less than the one started before it, so reads started later finish

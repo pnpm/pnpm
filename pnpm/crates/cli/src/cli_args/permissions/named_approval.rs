@@ -2,23 +2,23 @@ use super::{
     Approval,
     Capabilities,
     CapabilitySelection,
-    PermissionCapability,
     decisions::{
         Decisions,
         PermissionVerdict,
     },
-    partition_params,
-    prompt_for_choices,
     selection::ALL_CAPABILITIES,
 };
 use crate::{
     cli_args::approve_builds::{
         ApproveBuildsError,
         Partition,
+        partition_params,
+        prompt_for_choices,
     },
     confirm_prompt::PromptAvailability,
 };
 use indexmap::IndexSet;
+use pnpm_config::PermissionCapability;
 use pnpm_package_name::{
     git_repo_allow_build_key_from_dep_path,
     is_git_repo_dep_path,
@@ -33,24 +33,58 @@ use std::collections::{
     BTreeSet,
 };
 
-/// Decide the packages named in `params`. `pending` holds only the
-/// requests for the capabilities in `selection`.
+/// The requests a named run decides, by approval key.
+#[derive(Clone, Copy)]
+pub(super) struct NamedRequests<'a> {
+    /// The requests for the capabilities the run decides.
+    pub(super) pending: &'a BTreeMap<String, Capabilities>,
+    /// The requests an install recorded. A package that is only in `pending`
+    /// has a deferred build, which does not tell what else it requests.
+    pub(super) recorded: &'a BTreeMap<String, Capabilities>,
+}
+
+impl<'a> NamedRequests<'a> {
+    pub(super) fn all_recorded(pending: &'a BTreeMap<String, Capabilities>) -> Self {
+        Self { pending, recorded: pending }
+    }
+}
+
+/// [`NamedRequests`], also by the repository selectors of Git packages.
+struct RequestsBySelector {
+    pending: BTreeMap<String, Capabilities>,
+    recorded: BTreeMap<String, Capabilities>,
+}
+
+impl RequestsBySelector {
+    fn of(NamedRequests { pending, recorded }: NamedRequests<'_>) -> Self {
+        Self { pending: requests_by_selector(pending), recorded: requests_by_selector(recorded) }
+    }
+
+    /// What `pkg` requests, if an install recorded a request of it.
+    fn recorded(&self, pkg: &str) -> Option<&Capabilities> {
+        self.pending
+            .get(pkg)
+            .filter(|_| self.recorded.contains_key(pkg))
+    }
+}
+
+/// Decide the packages named in `params`.
 pub(super) fn named_approval<Reporter: self::Reporter>(
     params: &[String],
-    pending: &BTreeMap<String, Capabilities>,
+    named: NamedRequests<'_>,
     selection: &CapabilitySelection,
     prompt: PromptAvailability,
 ) -> miette::Result<Option<Approval>> {
-    let requests = requests_by_selector(pending);
-    let pending_names = requests
+    let requests = RequestsBySelector::of(named);
+    let pending_names = requests.pending
         .keys()
         .cloned()
         .collect::<Vec<_>>();
     let partition = partition_params(params, &pending_names);
     partition.reject_contradictions()?;
     if !partition.unknown.is_empty() {
-        require_exact_selectors(&partition, pending)?;
-        warn_not_pending::<Reporter>(&partition.unknown, pending);
+        require_exact_selectors(&partition, named.pending)?;
+        warn_not_pending::<Reporter>(&partition.unknown, named.pending);
     }
     let mut decisions = Decisions::new();
     for pkg in IndexSet::<_>::from_iter(partition.approved) {
@@ -64,7 +98,7 @@ pub(super) fn named_approval<Reporter: self::Reporter>(
         }
     }
     for pkg in partition.denied {
-        let denied = requests.get(&pkg).unwrap_or_else(|| selection.capabilities());
+        let denied = requests.recorded(&pkg).unwrap_or_else(|| selection.capabilities());
         let decided = PermissionVerdict::Deny.for_capabilities(denied);
         decisions.insert(pkg, decided);
     }
@@ -95,16 +129,21 @@ fn warn_not_pending<Reporter: self::Reporter>(
     }
 }
 
-/// What approving `pkg` grants: what it requests, else the capabilities the
-/// run named, else the user's choice. `None` when the prompt is cancelled.
+/// What approving `pkg` grants: what an install recorded for it, else the
+/// capabilities the run named, else its deferred build, else the user's
+/// choice. `None` when the prompt is cancelled.
 fn capabilities_to_grant(
     pkg: &str,
-    requests: &BTreeMap<String, Capabilities>,
+    requests: &RequestsBySelector,
     selection: &CapabilitySelection,
     prompt: PromptAvailability,
 ) -> miette::Result<Option<Capabilities>> {
-    if let Some(requested) = requests.get(pkg).or_else(|| selection.named()) {
-        return Ok(Some(requested.clone()));
+    let known = requests
+        .recorded(pkg)
+        .or_else(|| selection.named())
+        .or_else(|| requests.pending.get(pkg));
+    if let Some(capabilities) = known {
+        return Ok(Some(capabilities.clone()));
     }
     choose_capabilities(pkg, prompt)
 }

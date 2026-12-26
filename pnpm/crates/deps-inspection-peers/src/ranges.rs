@@ -6,12 +6,11 @@ use pnpm_intervals::{
     merge_overlapping_intervals,
     min_upper,
 };
+use pnpm_semver_include_prerelease::split_comparators;
 use pnpm_semver_increment::ParsedVersion;
 
-use super::{
-    Version,
-    fmt,
-};
+use node_semver::Version;
+use std::fmt;
 
 pub(super) type Interval = pnpm_intervals::Interval<Version>;
 
@@ -204,11 +203,18 @@ fn comparator_interval(
 }
 
 /// The comparator's operator and the version text after it. A version with
-/// no operator is npm's implicit `=`.
+/// no operator is npm's implicit `=`, the same as an explicit one.
 fn split_operator(comparator: &str) -> (&str, &str) {
-    for (prefix, operator) in
-        [(">=", "=>"), (">", ">"), ("<=", "<="), ("<", "<"), ("^", "^"), ("~", "~")]
-    {
+    for (prefix, operator) in [
+        (">=", "=>"),
+        (">", ">"),
+        ("<=", "<="),
+        ("<", "<"),
+        ("^", "^"),
+        ("~>", "~"),
+        ("~", "~"),
+        ("=", "="),
+    ] {
         if let Some(rest) = comparator.strip_prefix(prefix) {
             return (operator, rest);
         }
@@ -263,8 +269,8 @@ pub(super) fn parse_range_to_intervals(range: &str) -> Option<Vec<Interval>> {
 /// then drops.
 fn parse_comparator_set(part: &str) -> Option<Interval> {
     let mut interval = Interval { lower: Bound::Unbounded, upper: Bound::Unbounded };
-    for comparator in part.split_whitespace() {
-        let comparator_interval = parse_comparator(comparator)?;
+    for comparator in split_comparators(part) {
+        let comparator_interval = parse_comparator(&comparator)?;
         let lower = max_lower(&interval.lower, &comparator_interval.lower).clone();
         let upper = min_upper(&interval.upper, &comparator_interval.upper).clone();
         if !is_valid_interval(&lower, &upper) {

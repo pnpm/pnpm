@@ -13,18 +13,11 @@ use serde::{
     Serialize,
 };
 use std::{
-    collections::{
-        HashMap,
-        HashSet,
-    },
+    collections::HashMap,
     path::Path,
     sync::{
         Arc,
         Mutex,
-        atomic::{
-            AtomicBool,
-            Ordering,
-        },
     },
 };
 use url::Url;

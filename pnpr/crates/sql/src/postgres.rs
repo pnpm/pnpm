@@ -1,6 +1,4 @@
 use super::{
-    Arc,
-    Duration,
     Pools,
     Result,
     SqlBackendSettings,
@@ -11,6 +9,10 @@ use sqlx::{
     PgConnection,
     PgPool,
     postgres::PgPoolOptions,
+};
+use std::{
+    sync::Arc,
+    time::Duration,
 };
 
 /// Share a pool for these settings within the current runtime.

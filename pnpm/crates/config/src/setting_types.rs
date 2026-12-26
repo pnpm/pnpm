@@ -11,7 +11,7 @@ pub use pnpm_resolving_resolver_base::{
 };
 pub use pnpm_workspace_state::RuntimeOnFail;
 
-use super::{
+use serde::{
     Deserialize,
     Serialize,
 };

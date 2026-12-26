@@ -6,33 +6,17 @@
 //! until the slot is removed, so a concurrent import that publishes shared
 //! files after a walk cannot be left unmarked.
 
-use crate::VirtualStoreLayout;
+use crate::{
+    VirtualStoreLayout,
+    slot_marker::SlotMarker,
+};
 use pnpm_config::PackageImportMethod;
 use pnpm_lockfile::PackageKey;
-use std::{
-    fs,
-    io,
-    path::{
-        Path,
-        PathBuf,
-    },
-};
-
-const MARKER: &str = ".pnpm-shared-files";
+use std::io;
 
 /// Mark the slot of `key` before its files are imported, so an interrupted
-/// import leaves the slot marked.
-fn mark(layout: &VirtualStoreLayout, key: &PackageKey) -> io::Result<()> {
-    // The import rejects a slot outside the virtual store before writing.
-    if !layout.is_slot_contained(key) {
-        return Ok(());
-    }
-    let slot = layout.slot_dir(key);
-    fs::create_dir_all(&slot)?;
-    create_marker(&slot.join(MARKER))
-}
-
-/// [`mark`] the slot of `key` unless `method` always gives private files.
+/// import leaves the slot marked. A `method` that always gives private files
+/// needs no mark.
 pub(crate) fn mark_for_import(
     layout: &VirtualStoreLayout,
     key: &PackageKey,
@@ -42,40 +26,12 @@ pub(crate) fn mark_for_import(
         PackageImportMethod::Copy
         | PackageImportMethod::Clone
         | PackageImportMethod::CloneOrCopy => Ok(()),
-        PackageImportMethod::Auto | PackageImportMethod::Hardlink => mark(layout, key),
+        PackageImportMethod::Auto | PackageImportMethod::Hardlink => {
+            SlotMarker::SharedFiles.set(layout, key)
+        }
     }
 }
 
 pub(crate) fn is_marked(layout: &VirtualStoreLayout, key: &PackageKey) -> io::Result<bool> {
-    match fs::symlink_metadata(marker_path(layout, key)) {
-        Ok(_) => Ok(true),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error),
-    }
+    SlotMarker::SharedFiles.is_set(layout, key)
 }
-
-// An exclusive create neither follows nor truncates a link planted at the marker path.
-fn create_marker(marker: &Path) -> io::Result<()> {
-    match fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(marker)
-    {
-        Ok(_) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-            if fs::symlink_metadata(marker)?.is_file() {
-                Ok(())
-            } else {
-                Err(io::Error::new(io::ErrorKind::InvalidData, "expected a regular marker file"))
-            }
-        }
-        Err(error) => Err(error),
-    }
-}
-
-fn marker_path(layout: &VirtualStoreLayout, key: &PackageKey) -> PathBuf {
-    layout.slot_dir(key).join(MARKER)
-}
-
-#[cfg(test)]
-mod tests;

@@ -11,8 +11,8 @@
 
 use super::{
     archive_entry_segments,
-    check_trailer,
     clean_archive_entry_path,
+    limits::check_trailer,
 };
 use derive_more::{
     Display,
@@ -99,12 +99,23 @@ pub enum PublicationArchiveError {
 pub fn read_publication_archive(
     tar: impl Read,
 ) -> Result<PublicationArchive, PublicationArchiveError> {
-    read_publication_archive_within(tar, MAX_PUBLICATION_PATH_BYTES)
+    read_publication_archive_within(tar, MAX_PUBLICATION_PATH_BYTES, |_| {})
 }
 
-fn read_publication_archive_within(
-    tar: impl Read,
+/// [`read_publication_archive`], calling `end_entries` on `tar` after the
+/// last entry and before the data after the end-of-archive marker is
+/// checked.
+pub fn read_publication_archive_then<Tar: Read>(
+    tar: Tar,
+    end_entries: impl FnOnce(&mut Tar),
+) -> Result<PublicationArchive, PublicationArchiveError> {
+    read_publication_archive_within(tar, MAX_PUBLICATION_PATH_BYTES, end_entries)
+}
+
+fn read_publication_archive_within<Tar: Read>(
+    tar: Tar,
     path_bytes_limit: usize,
+    end_entries: impl FnOnce(&mut Tar),
 ) -> Result<PublicationArchive, PublicationArchiveError> {
     let mut archive = tar::Archive::new(tar);
     archive.set_max_metadata_size(Some(MAX_METADATA_BYTES));
@@ -118,7 +129,9 @@ fn read_publication_archive_within(
         scan.visit(&mut entry.map_err(|err| unreadable(&err))?)?;
     }
     // Older pnpm releases refuse data after the end-of-archive marker.
-    check_trailer(archive.into_inner())
+    let mut rest = archive.into_inner();
+    end_entries(&mut rest);
+    check_trailer(rest)
         .map_err(|err| err.to_string())
         .map_err(PublicationArchiveError::Unreadable)?;
     scan.finish()

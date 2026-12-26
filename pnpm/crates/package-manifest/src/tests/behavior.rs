@@ -1,27 +1,31 @@
-use super::{
+use super::super::{
     BINDING_GYP,
-    DependencyGroup,
     InitOptions,
-    NamedTempFile,
     PackageManifest,
-    Write,
-    assert_eq,
     files_build_triggers,
-    json,
     manifest_opts_out_of_gyp_build,
     manifest_requires_build,
     pkg_requires_build,
-    read_to_string,
-    tempdir,
 };
 use crate::{
     BuildTriggers,
+    DependencyGroup,
     requires_build_from_cas_paths,
 };
-use std::collections::HashMap;
+use pretty_assertions::assert_eq;
+use serde_json::json;
+use std::{
+    collections::HashMap,
+    fs::read_to_string,
+    io::Write,
+};
+use tempfile::{
+    NamedTempFile,
+    tempdir,
+};
 
 #[cfg(unix)]
-use super::{
+use super::super::{
     PackageManifestError,
     safe_read_package_json_from_dir,
 };
@@ -198,6 +202,61 @@ fn save_forgets_the_blank_line_of_a_removed_member() {
     assert_eq!(
         read_to_string(&path).unwrap(),
         "{\n  \"name\": \"foo\",\n  \"dependencies\": {\n    \"a\": \"1.0.0\",\n    \"b\": \"1.0.0\"\n  }\n}\n",
+    );
+}
+
+#[test]
+fn removing_several_dependencies_keeps_the_order_of_dependencies_meta() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("package.json");
+    std::fs::write(
+        &path,
+        r#"{"dependencies":{"a":"1.0.0","b":"1.0.0"},"dependenciesMeta":{"a":{},"e":{},"b":{},"d":{},"c":{}}}"#,
+    )
+    .unwrap();
+
+    let mut manifest = PackageManifest::from_path(path).unwrap();
+    manifest.remove_dependencies(&["a".to_string(), "b".to_string()], None);
+
+    assert_eq!(manifest.value()["dependencies"].to_string(), "{}");
+    assert_eq!(manifest.value()["dependenciesMeta"].to_string(), r#"{"e":{},"d":{},"c":{}}"#);
+}
+
+#[test]
+fn removing_the_last_dependency_keeps_the_order_of_the_other_fields() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("package.json");
+    std::fs::write(
+        &path,
+        r#"{"name":"foo","dependencies":{"a":"1.0.0"},"dependenciesMeta":{"a":{},"c":{},"b":{}},"license":"MIT","type":"module"}"#,
+    )
+    .unwrap();
+    let mut manifest = PackageManifest::from_path(path.clone()).unwrap();
+    manifest.remove_dependencies(&["a".to_string()], None);
+    manifest.save().unwrap();
+
+    assert_eq!(
+        read_to_string(&path).unwrap(),
+        r#"{"name":"foo","dependenciesMeta":{"c":{},"b":{}},"license":"MIT","type":"module"}"#,
+    );
+}
+
+#[test]
+fn removing_a_runtime_keeps_the_order_of_the_other_dev_engines() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("package.json");
+    std::fs::write(
+        &path,
+        r#"{"devEngines":{"runtime":{"name":"node","version":"22","onFail":"download"},"os":{"name":"linux"},"cpu":{"name":"x64"}}}"#,
+    )
+    .unwrap();
+    let mut manifest = PackageManifest::from_path(path.clone()).unwrap();
+    manifest.remove_dependencies(&["node".to_string()], Some(DependencyGroup::Dev));
+    manifest.save().unwrap();
+
+    assert_eq!(
+        read_to_string(&path).unwrap(),
+        r#"{"devEngines":{"os":{"name":"linux"},"cpu":{"name":"x64"}}}"#,
     );
 }
 

@@ -7,14 +7,10 @@ use loader::{
 
 mod ranges;
 mod records;
-use records::{
-    ingest_record_bytes,
-    normalized_name,
-};
+use records::normalized_name;
 mod severity;
 
 use std::{
-    borrow::Cow,
     collections::{
         HashMap,
         HashSet,

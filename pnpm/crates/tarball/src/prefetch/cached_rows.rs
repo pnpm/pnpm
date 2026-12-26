@@ -1,20 +1,26 @@
-use super::{
-    Arc,
+use super::super::{
     ArchiveStoreProjection,
+    PackageContentCheck,
+    TarballError,
+};
+use pnpm_checkable_integrity::CheckableIntegrity;
+use pnpm_package_manifest::PackageBin;
+use pnpm_reporter::{
     GlobalLog,
     LogEvent,
     LogLevel,
-    PackageContentCheck,
+};
+use pnpm_store_dir::{
     PackageFilesIndex,
     PkgContentMismatch,
     SharedReadonlyStoreIndex,
     SharedVerifiedFilesCache,
     StoreDir,
-    TarballError,
 };
-use pnpm_checkable_integrity::CheckableIntegrity;
-use pnpm_package_manifest::PackageBin;
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
+};
 
 /// Files reconstructed from a store-index row, plus the bundled
 /// manifest, build-trigger verdict, and precalculated bins the row or
@@ -70,7 +76,7 @@ enum CachedRow {
 /// rejects an identity mismatch, [`PackageContentCheck::Warn`] reports
 /// and uses the row, and [`PackageContentCheck::Skip`] omits this
 /// npm-specific check for a raw archive projection.
-pub(crate) async fn load_cached_cas_paths<Reporter: crate::Reporter>(
+pub(crate) async fn load_cached_cas_paths<Reporter: pnpm_reporter::Reporter>(
     index: Option<SharedReadonlyStoreIndex>,
     store_dir: &StoreDir,
     cache_key: String,
@@ -112,7 +118,7 @@ pub(crate) async fn load_cached_cas_paths<Reporter: crate::Reporter>(
     cached_row_paths::<Reporter>(row)
 }
 
-fn cached_row_paths<Reporter: crate::Reporter>(
+fn cached_row_paths<Reporter: pnpm_reporter::Reporter>(
     row: CachedRow,
 ) -> Result<Option<CachedCasPaths>, TarballError> {
     match row {
@@ -231,7 +237,7 @@ fn read_row(index: &SharedReadonlyStoreIndex, cache_key: &str) -> Option<Package
 /// and its files can be those of the layout the projection unpacks.
 /// This keeps offline upgrades working without letting two runtime manifests,
 /// or two layouts of one download, share the legacy row.
-pub(crate) async fn load_legacy_synthesized_cas_paths<Reporter: crate::Reporter>(
+pub(crate) async fn load_legacy_synthesized_cas_paths<Reporter: pnpm_reporter::Reporter>(
     index: Option<SharedReadonlyStoreIndex>,
     store_dir: &StoreDir,
     integrity: CheckableIntegrity<'_>,

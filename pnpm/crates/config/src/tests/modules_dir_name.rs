@@ -1,8 +1,8 @@
-use super::{
-    Config,
+use super::super::Config;
+use pretty_assertions::assert_eq;
+use std::path::{
     Path,
     PathBuf,
-    assert_eq,
 };
 
 fn workspace() -> PathBuf {

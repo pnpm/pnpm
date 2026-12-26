@@ -58,7 +58,7 @@ impl ReleaseDownloadFallback {
     /// not a release download this fallback covers.
     #[must_use]
     pub fn covers(&self, url: &str) -> Option<String> {
-        ReleaseFile::parse(&self.download_url, url).map(|file| file.name)
+        ReleaseDownload::parse(&self.download_url, url).map(|file| file.name)
     }
 
     /// The address the API redirects to for the release file `url`
@@ -69,7 +69,7 @@ impl ReleaseDownloadFallback {
         http_client: &ThrottledClient,
         url: &str,
     ) -> Result<Option<String>, GithubApiError> {
-        let Some(file) = ReleaseFile::parse(&self.download_url, url) else { return Ok(None) };
+        let Some(file) = ReleaseDownload::parse(&self.download_url, url) else { return Ok(None) };
         let api = &self.api;
         let release_url =
             format!("{}/repos/{}/releases/tags/{}", api.url, file.repository, file.tag_path());
@@ -146,17 +146,23 @@ const MAX_API_REDIRECTS: usize = 3;
 
 /// A release file, as its download address names it.
 #[derive(Debug, PartialEq, Eq)]
-struct ReleaseFile {
+pub struct ReleaseDownload {
     /// `<owner>/<repository>`.
-    repository: String,
-    tag: String,
-    name: String,
+    pub repository: String,
+    pub tag: String,
+    pub name: String,
 }
 
-impl ReleaseFile {
+impl ReleaseDownload {
     /// Read `<download_url>/<owner>/<repository>/releases/download/<tag>/<name>`.
     fn parse(download_url: &str, url: &str) -> Option<Self> {
-        let path = url.strip_prefix(download_url)?.strip_prefix('/')?;
+        Self::from_path(url.strip_prefix(download_url)?.strip_prefix('/')?)
+    }
+
+    /// Read `<owner>/<repository>/releases/download/<tag>/<name>`, a download
+    /// address relative to the host.
+    #[must_use]
+    pub fn from_path(path: &str) -> Option<Self> {
         if path.contains(['?', '#']) {
             return None;
         }
@@ -167,30 +173,29 @@ impl ReleaseFile {
             .decode_utf8()
             .ok()?
             .into_owned();
+        let file_name = percent_decode_str(file_name)
+            .decode_utf8()
+            .ok()?
+            .into_owned();
         if !is_account_or_repository_name(owner)
             || !is_account_or_repository_name(name)
             || tag
                 .split('/')
                 .any(|part| matches!(part, "" | "." | ".."))
-            || file_name.is_empty()
+            || matches!(file_name.as_str(), "" | "." | "..")
+            || file_name.contains(['/', '\\'])
         {
             return None;
         }
-        Some(Self {
-            repository: repository.to_string(),
-            tag,
-            name: percent_decode_str(file_name)
-                .decode_utf8()
-                .ok()?
-                .into_owned(),
-        })
+        Some(Self { repository: repository.to_string(), tag, name: file_name })
     }
 }
 
-impl ReleaseFile {
+impl ReleaseDownload {
     /// The tag as a URL path. A `/` of the tag stays a separator, which the
     /// API reads as part of the tag.
-    fn tag_path(&self) -> String {
+    #[must_use]
+    pub fn tag_path(&self) -> String {
         self.tag
             .split('/')
             .map(|part| utf8_percent_encode(part, ESCAPED_IN_PATH_PART).to_string())

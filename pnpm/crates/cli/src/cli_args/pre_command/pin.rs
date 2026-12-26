@@ -1,30 +1,38 @@
 use super::{
-    Config,
+    super::{
+        package_manager::{
+            PACKAGE_MANAGER_SWITCH_ENV_VARS,
+            PackageManagerToSync,
+            PinRoots,
+            WantedPackageManager,
+            should_persist_package_manager_lockfile,
+            version_satisfies,
+        },
+        sanitize::sanitize_inline,
+    },
     EntryPoint,
-    EnvLockfile,
     Invocation,
-    LogEvent,
-    PACKAGE_MANAGER_SWITCH_ENV_VARS,
-    PackageManager,
-    PackageManagerToSync,
-    PathBuf,
-    PinRoots,
-    PmOnFail,
     PreCommandError,
     SwitchProcessState,
     SwitchSource,
     SwitchTarget,
-    Value,
-    WantedPackageManager,
-    env_lockfile_sync_from_loaded,
     global_warn,
-    locked_package_manager_version,
-    locked_switch_source,
-    sanitize_inline,
-    should_persist_package_manager_lockfile,
-    switch_env_root,
-    version_satisfies,
+    lockfile::{
+        env_lockfile_sync_from_loaded,
+        locked_package_manager_version,
+        locked_switch_source,
+        switch_env_root,
+    },
 };
+use crate::engine_pm::channel::PackageManager;
+use pnpm_config::{
+    Config,
+    PmOnFail,
+};
+use pnpm_lockfile::EnvLockfile;
+use pnpm_reporter::LogEvent;
+use serde_json::Value;
+use std::path::PathBuf;
 
 /// What [`decide`] chooses for an invocation.
 #[derive(Debug)]

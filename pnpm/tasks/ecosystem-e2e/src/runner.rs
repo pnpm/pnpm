@@ -1,9 +1,6 @@
 #![allow(clippy::disallowed_methods, reason = "a development tool runs its own commands")]
 use crate::{
-    cli_args::{
-        Binary,
-        Layout,
-    },
+    cli_args::Layout,
     stacks::{
         PROJECT_DIR,
         Serve,
@@ -44,11 +41,10 @@ use std::{
     },
 };
 
-/// One grid cell: a stack installed by a binary under a layout.
+/// One grid cell: a stack installed under a layout.
 #[derive(Debug)]
 pub struct Cell<'stack> {
     pub stack: &'stack Stack,
-    pub binary: Binary,
     pub layout: Layout,
 }
 
@@ -63,7 +59,7 @@ pub struct Outcome {
 
 impl Cell<'_> {
     pub fn id(&self) -> String {
-        format!("{}--{}--{}", self.stack.name, self.binary.label(), self.layout.label())
+        format!("{}--{}", self.stack.name, self.layout.label())
     }
 }
 
@@ -111,7 +107,6 @@ pub fn run_cell(
     template_project: &Path,
     cells_root: &Path,
     pnpm: &str,
-    pacquet: &str,
     serve: bool,
 ) -> Outcome {
     let started = Instant::now();
@@ -130,9 +125,7 @@ pub fn run_cell(
         return failed;
     }
 
-    if let Some(failed) =
-        outcome("install", run_install(cell, &project_dir, &log_path, pnpm, pacquet))
-    {
+    if let Some(failed) = outcome("install", run_install(&project_dir, &log_path, pnpm)) {
         return failed;
     }
 
@@ -175,19 +168,8 @@ fn failed_outcome(
         })
 }
 
-fn run_install(
-    cell: &Cell,
-    project_dir: &Path,
-    log_path: &Path,
-    pnpm: &str,
-    pacquet: &str,
-) -> Result<(), String> {
-    let install_binary = match cell.binary {
-        Binary::Pnpm => pnpm,
-        Binary::Pacquet => pacquet,
-    };
-    let mut install =
-        sandboxed_command(install_binary).with_current_dir(project_dir).with_arg("install");
+fn run_install(project_dir: &Path, log_path: &Path, pnpm: &str) -> Result<(), String> {
+    let mut install = sandboxed_command(pnpm).with_current_dir(project_dir).with_arg("install");
     run("install", &mut install, log_path)
 }
 
@@ -205,10 +187,10 @@ fn prepare_cell(
     write_workspace_yaml(cell_dir, project_dir, cell.layout)
 }
 
-/// Pin the store and cache inside the cell so pnpm and pacquet never share a
+/// Pin the store and cache inside the cell so cells never share a
 /// store, and so every cell starts cold. `virtualStoreType` is
-/// written explicitly so the layout axis means the same thing for both
-/// binaries no matter what either one defaults it to.
+/// written explicitly so the layout axis means the same thing no matter
+/// what the binary defaults it to.
 ///
 /// `dangerouslyAllowAllBuilds` lets dependency build scripts run unattended
 /// (esbuild, etc.) so the build stage exercises a real, fully-built
@@ -231,7 +213,7 @@ fn write_workspace_yaml(cell_dir: &Path, project_dir: &Path, layout: Layout) -> 
 /// Run a `package.json` script with `node_modules/.bin` on `PATH`, without
 /// going through any package manager. The install is the thing under test;
 /// the build is just a layout-agnostic check that the produced
-/// `node_modules` is usable, so it must not let pnpm or pacquet re-install
+/// `node_modules` is usable, so it must not let pnpm re-install
 /// and mask the result.
 fn run_build_script(project_dir: &Path, script_name: &str, log_path: &Path) -> Result<(), String> {
     let manifest_path = project_dir.join("package.json");

@@ -3,21 +3,15 @@ pub use filters::ordered_filter_entries;
 use super::{
     AuditConfig,
     AuditLevel,
-    BTreeMap,
-    BTreeSet,
     CargoSettings,
     CatalogMode,
     ColorMode,
-    ConfigDependency,
     DependencyFilter,
     Ecosystem,
-    EnvVar,
     FilterSource,
     GlobalShims,
-    HashMap,
     HoistingLimits,
     Host,
-    IndexMap,
     InitType,
     LinkWorkspacePackages,
     LogLevel,
@@ -26,12 +20,9 @@ use super::{
     NodePackageMapType,
     PackageImportMethod,
     PackageManagerBootstrap,
-    PathBuf,
-    Pipe,
     PmOnFail,
     ProjectConfig,
     PythonSettings,
-    RegistryOptions,
     RemoteCacheSettings,
     RemoteSideEffectsCacheSettings,
     ReporterType,
@@ -39,47 +30,64 @@ use super::{
     RuntimeOnFail,
     SaveWorkspaceProtocol,
     SideEffectsCacheKeySettings,
-    SmartDefault,
-    StoreDir,
-    StoreIndexFormat,
-    SystemTime,
     Tool,
     ToolSettings,
     TrustPolicy,
     VerifyDepsBeforeRun,
     WorkspaceKeyIssues,
     default_cache_dir,
-    default_child_concurrency,
-    default_enable_global_virtual_store,
-    default_fetch_min_speed_ki_bps,
-    default_fetch_retries,
-    default_fetch_retry_factor,
-    default_fetch_retry_maxtimeout,
-    default_fetch_retry_mintimeout,
-    default_fetch_timeout,
-    default_fetch_warn_timeout_ms,
     default_git_shallow_hosts,
-    default_hoist_pattern,
-    default_install_state_dir,
-    default_max_tarball_unpacked_size,
-    default_modules_cache_max_age,
-    default_modules_dir,
     default_peers_suffix_max_length,
-    default_public_hoist_pattern,
     default_registry,
     default_state_dir,
-    default_store_dir,
-    default_tag_version_prefix,
-    default_user_agent,
     default_virtual_store_dir_max_length,
     default_workspace_concurrency,
     is_ci,
     npmrc_auth,
-    side_effects_cache_remote_env,
     source_date_epoch,
     workspace_yaml,
 };
-use crate::MacosBackupConfig;
+use crate::{
+    MacosBackupConfig,
+    defaults::{
+        default_child_concurrency,
+        default_enable_global_virtual_store,
+        default_fetch_min_speed_ki_bps,
+        default_fetch_retries,
+        default_fetch_retry_factor,
+        default_fetch_retry_maxtimeout,
+        default_fetch_retry_mintimeout,
+        default_fetch_timeout,
+        default_fetch_warn_timeout_ms,
+        default_hoist_pattern,
+        default_install_state_dir,
+        default_max_tarball_unpacked_size,
+        default_modules_cache_max_age,
+        default_modules_dir,
+        default_public_hoist_pattern,
+        default_store_dir,
+        default_tag_version_prefix,
+        default_user_agent,
+    },
+};
+use indexmap::IndexMap;
+use pipe_trait::Pipe;
+use pnpm_lockfile::RegistryOptions;
+use pnpm_store_dir::{
+    StoreDir,
+    StoreIndexFormat,
+};
+use pnpm_workspace_state::ConfigDependency;
+use smart_default::SmartDefault;
+use std::{
+    collections::{
+        BTreeMap,
+        BTreeSet,
+        HashMap,
+    },
+    path::PathBuf,
+    time::SystemTime,
+};
 
 /// The two hoist patterns as one value, for
 /// [`Config::hoist_patterns_before_virtual_store_only`].
@@ -911,9 +919,12 @@ pub struct Config {
     #[default = true]
     pub warn_unused_overrides: bool,
 
-    /// Warn about workspace permission selectors absent from a fully resolved graph.
-    #[default = true]
-    pub warn_unused_permissions: bool,
+    /// What pnpm does with `permissions` and `allowBuilds` entries that
+    /// match no dependency: warn about them, ignore them, or prune them
+    /// from `pnpm-workspace.yaml` once the freshly written lockfile
+    /// proves them unused. The `permissions.unused` policy; default
+    /// `warn`.
+    pub unused_permissions_policy: pnpm_workspace::map_settings::UnusedPermissionsPolicy,
 
     /// Package selectors declared in workspace-owned permission settings.
     pub workspace_permission_selectors: BTreeSet<String>,
@@ -1214,7 +1225,7 @@ pub struct Config {
     /// an error.
     pub allow_unused_patches: bool,
 
-    /// `patchedDependencies.unused` policy (`error`, `warn`, or `ignore`).
+    /// `patchedDependencies.unused` policy.
     /// Defaults to `Error` (or `Warn` when `allowUnusedPatches: true`).
     pub unused_patch_policy: pnpm_patching_config::UnusedPatchPolicy,
 
@@ -1243,6 +1254,21 @@ pub struct Config {
     /// Default empty.
     pub allow_builds: HashMap<String, bool>,
 
+    /// The `permissions.<pkg>.build` decisions of `permissions` in
+    /// `pnpm-workspace.yaml`, which the loader merges into
+    /// [`Self::allow_builds`] where they outrank the `allowBuilds` block.
+    /// Kept separately so an `allowBuilds` prune can preserve them in the
+    /// recorded workspace state: pruning the block's entry does not
+    /// remove the decision `permissions` keeps supplying.
+    pub allow_builds_from_permissions: HashMap<String, bool>,
+
+    /// Set when the environment (`PNPM_CONFIG_ALLOW_BUILDS`), the command
+    /// line, or a NAPI overlay supplied the whole [`Self::allow_builds`]
+    /// map, replacing the `pnpm-workspace.yaml` block. A prune of the
+    /// block then changes nothing the next command reads, so the recorded
+    /// workspace state stays untouched.
+    pub allow_builds_override: bool,
+
     /// The `skills` decisions of `permissions` in `pnpm-workspace.yaml`:
     /// package names (or `name@version`, or a pkgId) mapped to whether
     /// pnpm links the agent skills the package ships, or to the named
@@ -1251,8 +1277,7 @@ pub struct Config {
 
     /// `skills.dirs`: the agent skill directories, relative to the
     /// workspace root, that replace the detected ones. `Some(empty)` turns
-    /// agent skills off, and is the only value a project's
-    /// `pnpm-workspace.yaml` may set.
+    /// agent skills off.
     pub skills_dirs: Option<Vec<String>>,
 
     /// `skills.gitignore`. Read through
@@ -1349,7 +1374,8 @@ pub struct Config {
 
     /// `enablePrePostScripts` from `pnpm-workspace.yaml`. When `true`,
     /// `pnpm run <name>` also runs the `pre<name>` and `post<name>`
-    /// scripts if they exist. Defaults to `true`.
+    /// scripts if they exist. Read through
+    /// [`runs_pre_post_scripts`](Self::runs_pre_post_scripts). Defaults to `true`.
     #[default = true]
     pub enable_pre_post_scripts: bool,
 
@@ -1962,6 +1988,15 @@ impl Config {
     /// required package warns instead of failing the install.
     pub fn effective_engine_strict(&self) -> bool {
         self.engine_strict && !self.force
+    }
+
+    /// Whether `pnpm run <name>` also runs `pre<name>` and `post<name>`:
+    /// [`enable_pre_post_scripts`](Self::enable_pre_post_scripts) unless
+    /// [`ignore_scripts`](Self::ignore_scripts) is set. As in npm,
+    /// `ignoreScripts` still runs the named script but not its hooks.
+    #[must_use]
+    pub fn runs_pre_post_scripts(&self) -> bool {
+        self.enable_pre_post_scripts && !self.ignore_scripts
     }
 
     /// [`tag`](Self::tag), or `latest` when it is unset or empty.

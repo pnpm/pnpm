@@ -1,10 +1,12 @@
 use super::{
-    HashMap,
     InstallOptions,
     NodeApiProject,
+};
+use crate::error::{
     invalid_manifest_error,
     unsupported_option_error,
 };
+use std::collections::HashMap;
 
 /// Reject a project whose `manifest` is not a JSON object up front.
 /// `PackageManifest::from_value` coerces a non-object to `{}` as a last-resort

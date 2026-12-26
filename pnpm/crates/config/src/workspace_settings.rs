@@ -1,5 +1,4 @@
 use super::{
-    Arc,
     Config,
     EnvVar,
     EnvVarOs,
@@ -8,15 +7,20 @@ use super::{
     GetHomeDir,
     LinkProbe,
     LoadWorkspaceYamlError,
-    Path,
-    PathBuf,
     TrustedSettings,
     WorkspaceSettings,
+    auth_sources::note_declared_registries,
     collect_explicit_settings,
     collect_explicit_trusted_settings,
-    note_declared_registries,
     resolve_configured_state_dir,
     workspace_yaml::read_workspace_document,
+};
+use std::{
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
 };
 
 impl Config {
@@ -119,7 +123,6 @@ impl Config {
         let is_dlx = self.cli.command_target == crate::CommandTarget::Dlx;
         let (mut settings, release_mirror) =
             if is_dlx { settings.into_dlx_local_settings() } else { (settings, None) };
-        let dropped_skills_dirs = settings.drop_skills_dirs_list();
         // Noted rather than assigned, so a `virtualStoreType` /
         // `virtualStoreDir` set in the global `config.yaml` still counts as
         // "explicitly set" when the workspace yaml leaves it unset. Noted
@@ -130,10 +133,8 @@ impl Config {
             settings.clear_self_update_policy();
         }
         self.workspace_key_issues = settings.key_issues.clone();
-        if dropped_skills_dirs {
-            self.workspace_key_issues.refused.push("skills.dirs".to_string());
-        }
         self.workspace_includes = settings.includes.take().map(Arc::new);
+        self.resolve_workspace_skills(&mut settings);
         self.record_workspace_permission_selectors(&settings);
         note_declared_registries(declared_registries, &settings);
         collect_explicit_settings(&mut self.explicit_settings, &settings);
@@ -143,6 +144,20 @@ impl Config {
             self.node_download_mirrors.insert("release".to_string(), release_mirror);
         }
         Ok(())
+    }
+
+    fn resolve_workspace_skills(&self, settings: &mut WorkspaceSettings) {
+        if settings.skills.is_some() && self.is_owned_by_config_dependency("skills") {
+            settings.restrict_config_dependency_skills();
+        }
+        let Some(skills) = &mut settings.skills else { return };
+        skills.gitignore = skills.gitignore.or(self.skills_gitignore);
+        // A personal directory choice wins unless the project opts out.
+        if let Some(global_dirs) = &self.skills_dirs
+            && !skills.dirs.as_ref().is_some_and(Vec::is_empty)
+        {
+            skills.dirs = Some(global_dirs.clone());
+        }
     }
 
     fn record_workspace_permission_selectors(&mut self, settings: &WorkspaceSettings) {

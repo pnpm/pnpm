@@ -1,10 +1,7 @@
 use super::{
-    super::{
-        Decision,
-        manifest_agreement::{
-            LinkedPackagesContext,
-            linked_packages_are_up_to_date,
-        },
+    super::manifest_agreement::{
+        LinkedPackagesContext,
+        linked_packages_are_up_to_date,
     },
     backdate_validated_files,
     check,
@@ -13,7 +10,10 @@ use super::{
     setup_fresh_install_with_config,
     write_state,
 };
-use crate::install_state::settings::current_settings;
+use crate::install_state::{
+    Decision,
+    settings::current_settings,
+};
 use indexmap::IndexMap;
 use pnpm_config::Config;
 use pnpm_lockfile::Lockfile;

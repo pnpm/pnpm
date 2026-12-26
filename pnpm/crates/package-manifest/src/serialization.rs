@@ -1,17 +1,21 @@
 use super::{
-    BlankLines,
     DEFAULT_INDENT,
     InitOptions,
     PackageManifest,
     PackageManifestError,
-    Path,
-    PathBuf,
-    Serialize,
-    Value,
-    Write,
+    blank_lines::BlankLines,
     convert_engines_runtime_to_dependencies,
+};
+use serde::Serialize;
+use serde_json::Value;
+use std::{
     fs,
     io,
+    io::Write,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 #[derive(Clone)]
@@ -105,7 +109,7 @@ pub(super) fn normalize_dependency_fields(manifest: &mut Value, keep_empty: &[&s
             _ => continue,
         };
         if is_empty_object && !keep_empty.contains(&field) {
-            manifest.remove(field);
+            manifest.shift_remove(field);
         }
     }
 }

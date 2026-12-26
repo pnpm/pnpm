@@ -1,15 +1,19 @@
 use super::{
-    Config,
-    EnvVar,
-    GetCurrentDir,
-    GetHomeDir,
-    LinkProbe,
-    Path,
     WorkspaceSettings,
     explicit_or_default,
     explicit_pattern,
-    to_camel_case,
 };
+use crate::{
+    Config,
+    api::{
+        EnvVar,
+        GetCurrentDir,
+        GetHomeDir,
+        LinkProbe,
+    },
+    naming_cases::to_camel_case,
+};
+use std::path::Path;
 
 type Reset = fn(&mut Config, &Config);
 fn apply_named_reset(
@@ -276,7 +280,7 @@ impl WorkspaceSettings {
     ) -> bool {
         match key {
             "permissions" => {
-                config.warn_unused_permissions = defaults.warn_unused_permissions;
+                config.unused_permissions_policy = defaults.unused_permissions_policy;
                 config.allow_builds.clone_from(&defaults.allow_builds);
                 config.allow_skills.clone_from(&defaults.allow_skills);
             }

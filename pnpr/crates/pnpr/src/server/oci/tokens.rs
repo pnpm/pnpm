@@ -1,17 +1,21 @@
 use super::{
     Endpoint,
-    ErrorCode,
     Request,
     error,
-    json,
     parse_endpoint,
+    response::{
+        json,
+        registry_error,
+    },
+    upload_body::now_millis,
 };
 use crate::server::{
     AppState,
-    AuthedCaller,
-    Identity,
     TargetRegistry,
-    authentication::token_credentials,
+    authentication::{
+        AuthedCaller,
+        token_credentials,
+    },
     ecosystem::{
         addressed_registry,
         sha256_hex,
@@ -47,6 +51,8 @@ use p256::ecdsa::{
     },
 };
 use pnpr_error::RegistryError;
+use pnpr_oci::ErrorCode;
+use pnpr_policy::Identity;
 use pnpr_registry::Ecosystem;
 use serde::{
     Deserialize,
@@ -89,7 +95,7 @@ pub(in crate::server) fn decode(
     if !state.inner.config.http.oci.bearer_auth || token.len() > 16 * 1024 {
         return Err(invalid());
     }
-    verify_claims(&signing_key(state)?, token, super::now_millis() / 1000).map(Some)
+    verify_claims(&signing_key(state)?, token, now_millis() / 1000).map(Some)
 }
 
 fn verify_claims(key: &SigningKey, token: &str, now: u64) -> Result<Claims, RegistryError> {
@@ -176,7 +182,7 @@ pub(super) async fn issue(
 ) -> Response {
     match issue_token(&state, &identity, registry.as_deref(), &uri, &headers).await {
         Ok(response) => response,
-        Err(err) => super::registry_error(err),
+        Err(err) => registry_error(err),
     }
 }
 
@@ -215,7 +221,7 @@ async fn issue_token(
             .strip_suffix("/v2/token")
             .ok_or(RegistryError::NotFound)?,
     );
-    let claims = Claims { parent, audience, expires: super::now_millis() / 1000 + TTL, scopes };
+    let claims = Claims { parent, audience, expires: now_millis() / 1000 + TTL, scopes };
     let payload = serde_json::to_vec(&claims)?;
     let signature: Signature = signing_key(state)?.sign(&payload);
     let token = format!(

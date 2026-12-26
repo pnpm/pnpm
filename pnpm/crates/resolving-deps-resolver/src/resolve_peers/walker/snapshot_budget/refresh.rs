@@ -1,15 +1,21 @@
 use super::{
+    super::{
+        RootWalk,
+        Walker,
+    },
     CancelState,
-    DirectDep,
     DirectDepBudget,
-    HashMap,
-    HashSet,
-    NodeId,
-    PeerWalkAbort,
-    PendingBudgetDep,
-    RootWalk,
     ScopedDiscoveryPaths,
-    Walker,
+    evict::PendingBudgetDep,
+};
+use crate::{
+    PeerWalkAbort,
+    node_id::NodeId,
+    resolved_tree::DirectDep,
+};
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
 };
 use std::collections::VecDeque;
 

@@ -1,22 +1,21 @@
+use super::{
+    document_root_is_inline,
+    entry_scan::top_level_keys,
+    scanning::{
+        Line,
+        block_end,
+        child_indent,
+        inline_value_on_line,
+        lines,
+        mapping_at,
+        structural_indent,
+    },
+};
+use crate::flow;
 use std::{
     collections::HashMap,
     ops::Range,
 };
-
-use super::{
-    Line,
-    document_root_is_inline,
-    entry_scan::top_level_keys,
-    lines,
-    scanning::{
-        block_end,
-        child_indent,
-        inline_value_on_line,
-        mapping_at,
-    },
-    structural_indent,
-};
-use crate::flow;
 
 /// Cached container classification for a resolved YAML path.
 enum CachedContainer {

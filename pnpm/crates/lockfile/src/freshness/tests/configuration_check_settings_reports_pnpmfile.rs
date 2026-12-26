@@ -1,12 +1,14 @@
 use super::{
-    Catalogs,
-    Lockfile,
-    LockfileSettingsCheck,
-    assert_eq,
-    check_lockfile_settings,
+    super::{
+        LockfileSettingsCheck,
+        check_lockfile_settings,
+    },
     settings_check,
-    text_block,
 };
+use crate::Lockfile;
+use pnpm_catalogs_types::Catalogs;
+use pretty_assertions::assert_eq;
+use text_block_macros::text_block;
 
 /// pnpm compares `pnpmfileChecksum` after `settings.peersSuffixMaxLength`
 /// and before `settings.injectWorkspacePackages`, and only the first

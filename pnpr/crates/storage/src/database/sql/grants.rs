@@ -10,6 +10,7 @@ use super::{
     },
     batch::WriteTransaction,
     records::advance_record_generation,
+    registry_graph,
     to_generation,
     transactions::Freshness,
 };
@@ -50,6 +51,9 @@ pub struct StoredGrant {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredGrants {
     pub generation: u64,
+    /// The generation of the registry graph stored with them, which binds the
+    /// registry keys they name. `None` when no graph is stored.
+    pub graph_generation: Option<u64>,
     pub grants: Vec<StoredGrant>,
 }
 
@@ -78,7 +82,9 @@ impl Storage {
             if known == Some(generation) {
                 return Ok(None);
             }
-            read_grants(connection).map(|grants| Some(StoredGrants { generation, grants }))
+            let graph_generation = registry_graph::current_generation(connection)?;
+            let grants = read_grants(connection)?;
+            Ok(Some(StoredGrants { generation, graph_generation, grants }))
         })
         .await
     }
@@ -229,12 +235,10 @@ pub(super) fn grants_name_team(connection: &dyn Connection, id: &str) -> Result<
 fn is_public(subjects: &[(String, String)]) -> bool {
     subjects
         .iter()
-        .any(|(subject, action)| {
-            action == "read" && matches!(subject.as_str(), "$all" | "$anonymous")
-        })
+        .any(|(subject, action)| action == "read" && subject == "$all")
 }
 
-const PUBLIC_READ: &str = "action = 'read' AND subject IN ('$all', '$anonymous')";
+const PUBLIC_READ: &str = "action = 'read' AND subject = '$all'";
 
 /// Whether the grant `id` lets a caller read without signing in.
 fn gives_public_read(connection: &dyn Connection, id: &str) -> Result<bool> {

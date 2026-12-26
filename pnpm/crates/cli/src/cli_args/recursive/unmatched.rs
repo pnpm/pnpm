@@ -53,7 +53,7 @@ impl UnmatchedFilters {
 /// gave can earn one: `failIfNoMatch` is on by default, and an implicit
 /// narrowing, such as leaving out the workspace root, selecting nothing is
 /// not a typo to report.
-pub(super) fn unmatched_filters(
+pub(crate) fn unmatched_filters(
     selected_count: usize,
     all_count: usize,
     config: &Config,

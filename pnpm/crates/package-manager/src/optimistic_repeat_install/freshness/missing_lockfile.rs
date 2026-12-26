@@ -2,14 +2,16 @@
 //! [`MissingWantedLockfile`] policy.
 
 use super::{
-    CurrentLockfile,
+    super::current_lockfile::CurrentLockfile,
     GatePolicy,
     MissingWantedLockfile,
-    OptimisticRepeatInstallCheck,
     Stale,
     stand_in_writes,
 };
-use crate::optimistic_repeat_install::settle::regenerate_wanted_lockfile_if_missing;
+use crate::{
+    install_state::OptimisticRepeatInstallCheck,
+    optimistic_repeat_install::settle::regenerate_wanted_lockfile_if_missing,
+};
 
 /// Apply the gate's [`MissingWantedLockfile`] policy, returning whether it
 /// wrote the wanted lockfile.

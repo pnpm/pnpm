@@ -1,11 +1,13 @@
 use super::{
-    AddedRoot,
     DepKind,
-    HashMap,
     PackageDiff,
-    RemovedRoot,
-    Value,
 };
+use pnpm_reporter::{
+    AddedRoot,
+    RemovedRoot,
+};
+use serde_json::Value;
+use std::collections::HashMap;
 
 pub(super) fn diff_key(kind: DepKind) -> &'static str {
     match kind {

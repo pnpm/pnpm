@@ -1,11 +1,13 @@
-use super::{
-    Arc,
-    HashMap,
-    ParentRef,
-    ParentRefs,
-    PeersCacheItem,
-    Walker,
+use super::PeersCacheItem;
+use crate::resolve_peers::{
+    context::{
+        ParentRef,
+        ParentRefs,
+    },
+    walker::Walker,
 };
+use rustc_hash::FxHashMap as HashMap;
+use std::sync::Arc;
 
 impl Walker<'_> {
     /// The version of `parent` when it is restricted: a hoisted provider

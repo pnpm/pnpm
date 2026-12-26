@@ -1,22 +1,24 @@
 use super::{
     ByteSize,
     Config,
-    ConfigFile,
     HttpConfig,
-    Interval,
     MetricsConfig,
-    Path,
-    RegistryError,
-    SocketAddr,
     build_cors_config,
-    build_oci_config,
-    build_package_documents_config,
-    build_ui_config,
     cdn,
+    config_file::ConfigFile,
+    oci::build_oci_config,
+    package_documents::build_package_documents_config,
     parse_interval,
     parse_trusted_proxies,
+    upstream::Interval,
+    web_ui::build_ui_config,
 };
 use crate::byte_size::parse_positive_byte_size;
+use pnpr_error::RegistryError;
+use std::{
+    net::SocketAddr,
+    path::Path,
+};
 
 pub(super) fn build_http_config(
     file: &mut ConfigFile,

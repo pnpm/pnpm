@@ -21,7 +21,6 @@ use super::{
         admits_enabled_features,
         is_held_as_downgrade,
         is_held_by_patch,
-        select_cargo_deps_to_update,
         target_requirement,
     },
     cargo_workspace_scope::{
@@ -48,6 +47,7 @@ use crate::{
         query::{
             OutdatedDisplayVersions,
             OutdatedMetadata,
+            TargetLinks,
         },
     },
     ecosystem_install::InstallContext,
@@ -197,8 +197,7 @@ fn build_cargo_outdated_package(
         metadata: OutdatedMetadata {
             update_prefix: "crate:",
             deprecated: None,
-            repository: None,
-            homepage,
+            links: TargetLinks { homepage, repository: None },
             workspace: workspace_name.map(str::to_string),
             display_versions: Some(Box::new(OutdatedDisplayVersions {
                 current: current.to_string(),
@@ -207,6 +206,7 @@ fn build_cargo_outdated_package(
             })),
             declaration: None,
             trust: None,
+            published_at: None,
         },
     }
 }

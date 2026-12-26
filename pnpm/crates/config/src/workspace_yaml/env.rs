@@ -1,19 +1,23 @@
 use super::{
-    EnvVar,
-    GetHomeDir,
     LoadWorkspaceYamlError,
-    Path,
-    UnresolvedPlaceholders,
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
-    has_env_placeholder,
+    environment_values::{
+        UnresolvedPlaceholders,
+        has_env_placeholder,
+        substitute_json_string,
+        substitute_optional_inner_string,
+        substitute_optional_string,
+        substitute_registry_entries,
+    },
     join_fragment,
     registries,
-    substitute_json_string,
-    substitute_optional_inner_string,
-    substitute_optional_string,
-    substitute_registry_entries,
 };
+use crate::api::{
+    EnvVar,
+    GetHomeDir,
+};
+use std::path::Path;
 
 impl WorkspaceSettings {
     /// Expand `${VAR}` in trusted user-controlled settings, failing with

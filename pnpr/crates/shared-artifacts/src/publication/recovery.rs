@@ -1,24 +1,30 @@
-use super::{
-    ArtifactPayload,
+use super::super::{
     BACKFILLED_SCOPE,
-    BTreeSet,
-    CompatibilityScopes,
-    ObjectStoreExt,
     PreparedPublication,
-    RegistryError,
-    Result,
     ScopeMarker,
     SharedArtifactStore,
     UNIVERSAL_SCOPE,
-    blob_id,
+    artifact_identity::{
+        scope_marker_path,
+        scope_name,
+        scopes_prefix,
+    },
     check_stored_blob_size,
-    compatibility_scopes,
     protocol_error,
-    scope_marker_path,
-    scope_name,
-    scopes_prefix,
 };
 use futures_util::StreamExt as _;
+use object_store::ObjectStoreExt;
+use pnpm_shared_artifact_protocol::{
+    ArtifactPayload,
+    CompatibilityScopes,
+    blob_id,
+    compatibility_scopes,
+};
+use pnpr_error::{
+    RegistryError,
+    Result,
+};
+use std::collections::BTreeSet;
 
 impl SharedArtifactStore {
     /// Re-register before recovery to exclude reclamation, which may have

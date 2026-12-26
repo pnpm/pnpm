@@ -1,23 +1,29 @@
 use super::{
-    ABBREVIATED_META_DIR,
-    AuthHeaders,
-    EXISTING_VERSION_SELECTOR_WEIGHT,
-    InMemoryPackageMetaCache,
+    super::{
+        InMemoryPackageMetaCache,
+        PickPackageContext,
+        persist_meta_to_mirror,
+        pick_package,
+        shared_packument_fetch_locker,
+    },
     PACKAGE_BODY,
-    PickPackageContext,
+    default_opts,
+    range_spec,
+};
+use crate::mirror::ABBREVIATED_META_DIR;
+use pnpm_network::{
+    AuthHeaders,
     RetryOpts,
-    TempDir,
     ThrottledClient,
+};
+use pnpm_resolving_resolver_base::{
+    EXISTING_VERSION_SELECTOR_WEIGHT,
     VersionSelectorEntry,
     VersionSelectorType,
     VersionSelectorWithWeight,
     VersionSelectors,
-    default_opts,
-    persist_meta_to_mirror,
-    pick_package,
-    range_spec,
-    shared_packument_fetch_locker,
 };
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn normal_range_fetches_when_trust_policy_is_active() {

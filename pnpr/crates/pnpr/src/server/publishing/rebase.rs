@@ -10,11 +10,9 @@
 //! changed and applies it to the packument the store now holds, as if the two
 //! publishes had run one after the other.
 
-use super::{
-    RegistryError,
-    StagedPublish,
-};
+use super::StagedPublish;
 use crate::server::AppState;
+use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::database::{
     ArtifactMember,

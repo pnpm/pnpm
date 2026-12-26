@@ -1,8 +1,10 @@
 use super::{
-    ResolvePeersOptions,
-    WorkspacePeerSettings,
+    super::super::{
+        ResolvePeersOptions,
+        WorkspacePeerSettings,
+        test_support::resolve_with_cache_oracle,
+    },
     build_projects,
-    resolve_with_cache_oracle,
 };
 use rustc_hash::FxHashSet as HashSet;
 use std::{
@@ -68,7 +70,7 @@ fn context_fixture(
     optional: bool,
     default_dependency: bool,
     nested_provider: bool,
-) -> (super::ResolvedTree, Vec<super::ImporterPeerInput>) {
+) -> (crate::resolved_tree::ResolvedTree, Vec<super::super::super::ImporterPeerInput>) {
     let projects = project_dependencies(providers, nested_provider);
     let inner_peers = [("peer", "*", optional)];
     let default_child = [("peer", "peer@2.0.0")];

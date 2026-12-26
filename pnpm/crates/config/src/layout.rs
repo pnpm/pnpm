@@ -3,24 +3,30 @@ use super::{
     EnvVar,
     GetCurrentDir,
     GetHomeDir,
-    GitHost,
-    HashMap,
     HoistPatterns,
     LinkProbe,
-    Lockfile,
     NodeLinker,
-    Path,
-    StoreDir,
     StoreRelocation,
-    SymlinkedLockfile,
     TrustedSettings,
-    WantedLockfileSelection,
     collect_explicit_trusted_settings,
-    create_matcher,
-    default_store_dir,
+    store_path,
+};
+use crate::defaults::default_store_dir;
+use pnpm_git_utils::{
+    Host as GitHost,
     get_branches_containing_head,
     get_current_branch,
-    store_path,
+};
+use pnpm_lockfile::{
+    Lockfile,
+    SymlinkedLockfile,
+    WantedLockfileSelection,
+};
+use pnpm_matcher::create_matcher;
+use pnpm_store_dir::StoreDir;
+use std::{
+    collections::HashMap,
+    path::Path,
 };
 
 mod pin_lockfile;

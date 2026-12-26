@@ -1,22 +1,26 @@
 use super::{
-    Config,
     LockfileSetting,
-    Path,
     PnpmfileSetting,
-    ProxyKeys,
-    ProxyValue,
     SideEffectsCacheSetting,
-    StoreDir,
     UpdateConfig,
     WorkspaceSettings,
-    no_proxy_scalar,
+    environment_values::no_proxy_scalar,
     overlay,
     overlay_some,
     registries,
     resolve,
+};
+use crate::{
+    Config,
+    proxy_keys::{
+        ProxyKeys,
+        ProxyValue,
+    },
     resolve_child_concurrency,
 };
 use pnpm_network::normalize_registry_url;
+use pnpm_store_dir::StoreDir;
+use std::path::Path;
 
 impl WorkspaceSettings {
     /// Apply every set field onto `config`, leaving unset ones untouched.

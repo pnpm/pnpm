@@ -1,9 +1,9 @@
 use super::{
     AppState,
-    RegistryError,
     ecosystem::sha256_hex,
 };
 use pnpr_config::CloudflareCdnConfig;
+use pnpr_error::RegistryError;
 use pnpr_storage::{
     Storage,
     database::CdnInvalidation,

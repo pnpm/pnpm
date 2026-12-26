@@ -1,11 +1,11 @@
 use super::{
     OverlayPickResolver,
-    assert_eq,
     dependency_result,
     fake_result,
     resolve_settlement_tree,
     settlement_versions,
 };
+use pretty_assertions::assert_eq;
 
 #[tokio::test(start_paused = true)]
 async fn peer_shadowing_follows_the_occurrence_that_wins_the_level() {

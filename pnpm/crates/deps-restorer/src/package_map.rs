@@ -8,8 +8,6 @@ pub use node_options::{
 
 mod dependencies;
 use dependencies::{
-    LinkBase,
-    LinkReference,
     LinkTarget,
     PhysicalPackageIndex,
     add_importer_dependencies,
@@ -18,7 +16,6 @@ use dependencies::{
     add_physical_snapshot_dependencies,
     add_snapshot_dependencies,
     get_node_modules_path,
-    resolve_link_target,
 };
 
 mod hoisted;

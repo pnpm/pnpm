@@ -1,16 +1,18 @@
 use super::{
-    CommandTempCwd,
-    Value,
     add,
-    fs,
-    json,
     manifest,
     serve_package,
     setup,
 };
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use serde_json::{
+    Value,
+    json,
+};
 use std::{
+    fs,
     path::Path,
     process::Command,
 };

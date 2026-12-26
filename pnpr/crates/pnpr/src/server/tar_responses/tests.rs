@@ -1,9 +1,13 @@
 use super::{
-    HeaderMap,
-    TarCoding,
     decode::tar_integrity_within,
+    negotiation::{
+        TarCoding,
+        preferred_coding,
+    },
+};
+use axum::http::{
+    HeaderMap,
     header,
-    preferred_coding,
 };
 use std::io::Write;
 
@@ -63,16 +67,19 @@ async fn decode_and_derive(
         &pnpr_config::DatabaseBackend::Sqlite(storage_dir.path().join("metadata.sqlite")),
     )
     .unwrap();
-    let stale = super::StaleTgz {
+    let stale = super::verify::StaleTgz {
         storage,
         name: Some(
-            super::CanonicalPackageName::parse("left-pad", pnpr_package_name::Ecosystem::Npm)
-                .unwrap(),
+            pnpr_package_name::CanonicalPackageName::parse(
+                "left-pad",
+                pnpr_package_name::Ecosystem::Npm,
+            )
+            .unwrap(),
         ),
         cached: None,
         runtime: tokio::runtime::Handle::current(),
     };
-    let derived = super::DerivedFrom {
+    let derived = super::decode::DerivedFrom {
         check: expected
             .parse::<ssri::Integrity>()
             .ok()
@@ -83,10 +90,14 @@ async fn decode_and_derive(
         limit,
     };
     let decodes = std::sync::Arc::new(tokio::sync::Semaphore::new(1));
-    let body =
-        super::gunzip_body(axum::body::Body::from(tgz), derived, decodes, move |integrity, _| {
+    let body = super::decode::gunzip_body(
+        axum::body::Body::from(tgz),
+        derived,
+        decodes,
+        move |integrity, _| {
             let _ = sender.send(integrity);
-        });
+        },
+    );
     let tar = axum::body::to_bytes(body, usize::MAX).await.ok().map(|bytes| bytes.to_vec());
     (
         tar,
@@ -134,20 +145,20 @@ async fn decoded_tar_records_regular_file_statistics_and_forwards_decode_errors(
         &pnpr_config::DatabaseBackend::Sqlite(temp.path().join("metadata.sqlite")),
     )
     .unwrap();
-    let stale = super::StaleTgz {
+    let stale = super::verify::StaleTgz {
         storage: storage.clone(),
         name: None,
         cached: None,
         runtime: tokio::runtime::Handle::current(),
     };
-    let derived = super::DerivedFrom {
+    let derived = super::decode::DerivedFrom {
         check: None,
         hash: true,
         copy: None,
         stale,
         limit: super::tar_decode_limit(None),
     };
-    let body = super::gunzip_body(
+    let body = super::decode::gunzip_body(
         axum::body::Body::from(tgz.clone()),
         derived,
         std::sync::Arc::new(tokio::sync::Semaphore::new(1)),
@@ -168,20 +179,20 @@ async fn decoded_tar_records_regular_file_statistics_and_forwards_decode_errors(
     );
 
     let truncated_tgz = tgz[..tgz.len() / 2].to_vec();
-    let stale = super::StaleTgz {
+    let stale = super::verify::StaleTgz {
         storage,
         name: None,
         cached: None,
         runtime: tokio::runtime::Handle::current(),
     };
-    let derived = super::DerivedFrom {
+    let derived = super::decode::DerivedFrom {
         check: None,
         hash: true,
         copy: None,
         stale,
         limit: super::tar_decode_limit(None),
     };
-    let body = super::gunzip_body(
+    let body = super::decode::gunzip_body(
         axum::body::Body::from(truncated_tgz),
         derived,
         std::sync::Arc::new(tokio::sync::Semaphore::new(1)),
@@ -224,16 +235,19 @@ async fn a_tar_response_decodes_only_with_a_permit() {
         &pnpr_config::DatabaseBackend::Sqlite(storage_dir.path().join("metadata.sqlite")),
     )
     .unwrap();
-    let stale = super::StaleTgz {
+    let stale = super::verify::StaleTgz {
         storage,
         name: Some(
-            super::CanonicalPackageName::parse("left-pad", pnpr_package_name::Ecosystem::Npm)
-                .unwrap(),
+            pnpr_package_name::CanonicalPackageName::parse(
+                "left-pad",
+                pnpr_package_name::Ecosystem::Npm,
+            )
+            .unwrap(),
         ),
         cached: None,
         runtime: tokio::runtime::Handle::current(),
     };
-    let derived = super::DerivedFrom {
+    let derived = super::decode::DerivedFrom {
         check: None,
         hash: false,
         copy: None,
@@ -242,7 +256,7 @@ async fn a_tar_response_decodes_only_with_a_permit() {
     };
     let decodes = std::sync::Arc::new(tokio::sync::Semaphore::new(1));
     let held = std::sync::Arc::clone(&decodes).acquire_owned().await.unwrap();
-    let body = super::gunzip_body(axum::body::Body::from(tgz), derived, decodes, |_, _| {});
+    let body = super::decode::gunzip_body(axum::body::Body::from(tgz), derived, decodes, |_, _| {});
     let read = tokio::spawn(axum::body::to_bytes(body, usize::MAX));
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     assert!(!read.is_finished(), "no decode runs while every permit is taken");

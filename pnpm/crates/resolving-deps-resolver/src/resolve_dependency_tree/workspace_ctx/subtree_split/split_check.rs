@@ -1,12 +1,10 @@
 use super::{
     super::{
-        Arc,
+        super::{
+            lock_recoverable,
+            tree_ctx::TreeCtx,
+        },
         ChildrenOwner,
-        HashMap,
-        HashSet,
-        ParentPkgAliases,
-        TreeCtx,
-        lock_recoverable,
     },
     alias_mask::AliasMask,
     path_chain::{
@@ -26,7 +24,15 @@ use super::{
         load_subtree_eval_input,
     },
 };
-use std::cmp::Ordering;
+use crate::parent_pkg_aliases::ParentPkgAliases;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::{
+    cmp::Ordering,
+    sync::Arc,
+};
 
 /// Whether any descendant in `pkg_id`'s recorded subtree that this walk's
 /// `owner` would own (or tie for ownership of) has a peer-shadowed

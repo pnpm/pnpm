@@ -1,21 +1,26 @@
-use pnpm_checkable_integrity::CheckableIntegrity;
-use pnpm_lockfile::RegistryContext;
-use pnpm_resolving_resolver_base::is_valid_semver_range;
-
 use super::{
-    Arc,
-    CurrentPkg,
+    super::{
+        ResolveDependencyTreeError,
+        tree_ctx::TreeCtx,
+        update_scope::update_unpins_edge,
+    },
+    child_seeds::overlay_lookup_names,
+};
+use crate::resolved_tree::ResolvedPackage;
+use pnpm_checkable_integrity::CheckableIntegrity;
+use pnpm_lockfile::{
     LockfileResolution,
     PkgNameVerPeer,
-    PreferredVersionsOverlay,
-    ResolveDependencyTreeError,
-    ResolvedPackage,
+    RegistryContext,
     TarballRevision,
-    TreeCtx,
-    WantedDependency,
-    overlay_lookup_names,
-    update_unpins_edge,
 };
+use pnpm_resolving_resolver_base::{
+    CurrentPkg,
+    PreferredVersionsOverlay,
+    WantedDependency,
+    is_valid_semver_range,
+};
+use std::sync::Arc;
 
 /// The overlay's view for one edge, as it joins the resolve cache key: the
 /// same range can legitimately pick different versions under levels that
@@ -265,12 +270,12 @@ impl super::edge_resolution::ResolvedEdge {
         self.prior_key
             .as_ref()
             .filter(|key| {
-                !super::update_unpins_edge(
+                !super::super::update_scope::update_unpins_edge(
                     ctx.update_scope(),
                     wanted,
                     key.suffix.version_semver(),
                     edge.depth,
-                ) && super::landed_on_prior_entry(
+                ) && super::child_seeds::landed_on_prior_entry(
                     key,
                     &self.id,
                     &ctx.workspace.cache.registry_context,

@@ -1,58 +1,73 @@
+pub(crate) use versions::current_versions_from_importer;
+
 use super::{
-    CatalogAnchor,
-    CatalogResolutionResult,
-    CatalogWantedDependency,
-    Catalogs,
-    Cow,
     Declaration,
-    DeclaredEngineDep,
-    DependencyGroup,
-    HashMap,
     ImporterOutdated,
-    LatestQuery,
-    Lockfile,
     OutdatedMetadata,
     OutdatedPackage,
     OutdatedQuery,
     OutdatedRun,
-    PackageManifest,
-    ResolverWantedDependency,
+    TargetLinks,
     TargetVersion,
     TrustChange,
-    Version,
-    dereference_catalog_protocol,
+};
+use crate::cli_args::engine_deps::{
+    DeclaredEngineDep,
     min_version_of_spec,
+};
+use node_semver::Version;
+use pnpm_catalogs_protocol_parser::parse_catalog_protocol as dereference_catalog_protocol;
+use pnpm_catalogs_resolver::{
+    CatalogAnchor,
+    CatalogResolutionResult,
+    WantedDependency as CatalogWantedDependency,
     resolve_from_catalog,
 };
+use pnpm_catalogs_types::Catalogs;
 use pnpm_lockfile_preferred_versions::get_version_selector_type;
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
 use pnpm_resolving_npm_resolver::{
     TrustEvidence,
     get_manifest_trust_evidence,
 };
 use pnpm_resolving_resolver_base::{
+    LatestQuery,
     PreferredVersions,
     VersionSelectorEntry,
     VersionSelectorType,
     VersionSelectors,
+    WantedDependency as ResolverWantedDependency,
 };
-use pnpm_tool_protocol::CrateToolRequest;
+use pnpm_time::parse_packument_timestamp;
+use pnpm_tool_protocol::{
+    CrateToolRequest,
+    RegistryToolRequest,
+};
 use resolved_candidate::{
     ResolvedCandidate,
     resolve_checked_candidates,
 };
-use std::sync::Arc;
+use std::{
+    borrow::Cow,
+    collections::HashMap,
+    sync::Arc,
+};
+use versions::ComparableVersion;
 
 pub(super) struct OutdatedCandidate<'a> {
     pub(super) alias: &'a str,
     pub(super) group: DependencyGroup,
     pub(super) bare_specifier: &'a str,
-    pub(super) current: Version,
+    current: ComparableVersion,
     pub(super) is_engine: bool,
 }
 
 pub(super) fn collect_importer_candidates<'a>(
     manifest: &'a PackageManifest,
-    current_versions: &HashMap<String, Option<Version>>,
+    current_versions: &HashMap<String, Option<ComparableVersion>>,
     engine_deps: &'a [DeclaredEngineDep],
     query: &OutdatedQuery<'_>,
     catalogs: &Catalogs,
@@ -91,7 +106,7 @@ fn engine_outdated_candidate<'a>(
         alias: &dep.name,
         group: dep.group,
         bare_specifier: &dep.resolver_bare_specifier,
-        current: dep.current.clone()?,
+        current: dep.current.clone()?.into(),
         is_engine: true,
     })
 }
@@ -100,7 +115,7 @@ fn direct_outdated_candidate<'a>(
     alias: &'a str,
     group: DependencyGroup,
     bare_specifier: &'a str,
-    current_versions: &HashMap<String, Option<Version>>,
+    current_versions: &HashMap<String, Option<ComparableVersion>>,
     query: &OutdatedQuery<'_>,
     catalogs: &Catalogs,
 ) -> miette::Result<Option<OutdatedCandidate<'a>>> {
@@ -112,7 +127,7 @@ fn direct_outdated_candidate<'a>(
         // A resolution that names no registry version, such as a git or
         // `file:` one, has nothing to compare against.
         Some(None) if !pnpm_tool_protocol::is_tool_specifier(bare_specifier) => None,
-        _ => current_version_from_specifier(catalogs, alias, bare_specifier)?,
+        _ => current_version_from_specifier(catalogs, alias, bare_specifier)?.map(Into::into),
     };
     Ok(current.map(|current| OutdatedCandidate {
         alias,
@@ -146,33 +161,29 @@ async fn outdated_dependency(
     workspace: &str,
     resolved: ResolvedCandidate<'_>,
 ) -> miette::Result<Option<OutdatedPackage>> {
-    let ResolvedCandidate {
-        candidate,
-        bare_specifier,
-        package_name: resolved_package_name,
-    } = resolved;
     let latest = resolve_outdated_target(
         run,
         query,
-        &candidate,
-        bare_specifier.clone(),
-        &resolved_package_name,
+        &resolved.candidate,
+        resolved.bare_specifier.clone(),
+        &resolved.package_name,
     )
     .await?;
-    let Some(target_manifest) = latest.and_then(|latest| latest.latest_manifest) else {
-        return Ok(None);
-    };
-    let is_engine = candidate.is_engine;
-    let Some(mut package) =
-        outdated_target(query, workspace, candidate, &target_manifest, &resolved_package_name)
+    let Some((target_manifest, published_at)) =
+        latest.and_then(|latest| Some((latest.latest_manifest?, latest.published_at)))
     else {
         return Ok(None);
     };
+    let Some(mut package) = outdated_target(query, workspace, &resolved, &target_manifest) else {
+        return Ok(None);
+    };
+    package.metadata.published_at = published_at.as_deref().and_then(parse_packument_timestamp);
     // A Cargo index records no trust evidence, so asking it again finds none.
-    let has_trust_evidence = !is_engine && CrateToolRequest::parse(&bare_specifier).is_none();
+    let has_trust_evidence = !resolved.candidate.is_engine
+        && CrateToolRequest::parse(&resolved.bare_specifier).is_none();
     if query.apply_trust_policy && has_trust_evidence {
         package.metadata.trust = Some(TrustChange {
-            current: current_trust_evidence(run, &package, bare_specifier).await,
+            current: current_trust_evidence(run, &package, resolved.bare_specifier).await,
             target: get_manifest_trust_evidence(&target_manifest),
         });
     }
@@ -282,37 +293,6 @@ fn dereference_catalog<'a>(
     }
 }
 
-/// The version the importer records for each direct dependency in
-/// `include_direct`, or `None` when its resolution names no registry version.
-pub(crate) fn current_versions_from_importer(
-    lockfile: Option<&Lockfile>,
-    importer_id: &str,
-    include_direct: &[DependencyGroup],
-) -> HashMap<String, Option<Version>> {
-    let mut map = HashMap::new();
-    let Some(importer) = lockfile.and_then(|lockfile| lockfile.importers.get(importer_id)) else {
-        return map;
-    };
-    for (name, spec) in importer.dependencies_by_groups(include_direct.iter().copied()) {
-        map.insert(name.to_string(), registry_version(spec));
-    }
-    map
-}
-
-fn registry_version(spec: &pnpm_lockfile::ResolvedDependencySpec) -> Option<Version> {
-    let ver = spec.version.ver_peer()?;
-    // A registry tool's version part names the tool before its version.
-    if let Some((_, version)) = ver.registry_tool() {
-        return version.parse().ok();
-    }
-    if let Some(version) = ver.crate_version() {
-        return version.parse().ok();
-    }
-    ver.version_semver()
-        .or_else(|| ver.registry_qualified().map(|(_, version)| version))
-        .cloned()
-}
-
 async fn resolve_outdated_target(
     run: &OutdatedRun,
     query: &OutdatedQuery<'_>,
@@ -328,6 +308,8 @@ async fn resolve_outdated_target(
         TargetVersion::Latest => (bare_specifier, false),
         TargetVersion::WithinRange => (bare_specifier, true),
     };
+    let mut options = run.resolve_options.clone();
+    options.version.version_in_use = Some(candidate.current.version.clone());
     let result = run.resolver.resolve_latest(
         &LatestQuery {
             wanted_dependency: ResolverWantedDependency {
@@ -338,10 +320,10 @@ async fn resolve_outdated_target(
             },
             compatible,
             current_version: query.follow_prerelease_channels.then(|| {
-                candidate.current.clone()
+                candidate.current.version.clone()
             }),
         },
-        &run.resolve_options,
+        &options,
     )
     .await;
     match result {
@@ -397,50 +379,63 @@ fn target_moves(
 fn outdated_target(
     query: &OutdatedQuery<'_>,
     workspace: &str,
-    candidate: OutdatedCandidate<'_>,
+    resolved: &ResolvedCandidate<'_>,
     target_manifest: &pnpm_resolving_resolver_base::SharedDependencyManifest,
-    resolved_package_name: &str,
 ) -> Option<OutdatedPackage> {
-    let target = target_manifest
-        .get("version")
-        .and_then(serde_json::Value::as_str)
-        .map(str::parse::<Version>)
-        .and_then(Result::ok)?;
+    let candidate = &resolved.candidate;
+    let published = target_manifest.get("version")?.as_str()?;
+    let target = parse_target_version(&resolved.bare_specifier, published)?;
     let deprecated = target_manifest
         .get("deprecated")
         .and_then(serde_json::Value::as_str)
         .map(str::to_string);
-    if !(target_moves(query.target_version, &target, &candidate.current, candidate.bare_specifier)
-        || (query.include_deprecated && deprecated.is_some()))
+    if !(target_moves(
+        query.target_version,
+        &target.version,
+        &candidate.current.version,
+        candidate.bare_specifier,
+    ) || (query.include_deprecated && deprecated.is_some()))
     {
         return None;
     }
     let declaration = Declaration {
         specifier: candidate.bare_specifier.to_string(),
-        package_name: resolved_package_name.to_string(),
+        package_name: resolved.package_name.clone(),
     };
     Some(OutdatedPackage {
         alias: candidate.alias.to_string(),
-        package_name: target_package_name(&candidate, target_manifest, resolved_package_name),
+        package_name: target_package_name(candidate, target_manifest, &resolved.package_name),
         belongs_to: candidate.group,
-        wanted: candidate.current.clone(),
-        current: candidate.current,
-        target,
+        wanted: candidate.current.version.clone(),
+        current: candidate.current.version.clone(),
         github_action: false,
         metadata: OutdatedMetadata {
+            display_versions: candidate.current.display_versions(&target),
             deprecated,
             workspace: Some(workspace.to_string()),
             declaration: Some(declaration),
-            ..target_links(target_manifest)
+            links: target_links(target_manifest),
+            ..OutdatedMetadata::default()
         },
+        target: target.version,
     })
 }
 
-/// The `homepage` and `repository` of `target_manifest`.
+fn parse_target_version(bare_specifier: &str, published: &str) -> Option<ComparableVersion> {
+    if RegistryToolRequest::parse(bare_specifier).is_some() {
+        ComparableVersion::tool(published)
+    } else {
+        published
+            .parse::<Version>()
+            .ok()
+            .map(ComparableVersion::from)
+    }
+}
+
 fn target_links(
     target_manifest: &pnpm_resolving_resolver_base::SharedDependencyManifest,
-) -> OutdatedMetadata {
-    OutdatedMetadata {
+) -> TargetLinks {
+    TargetLinks {
         homepage: target_manifest
             .get("homepage")
             .and_then(serde_json::Value::as_str)
@@ -449,7 +444,6 @@ fn target_links(
             .get("repository")
             .and_then(repository_url)
             .map(str::to_string),
-        ..OutdatedMetadata::default()
     }
 }
 
@@ -475,3 +469,6 @@ fn target_package_name(
 }
 
 mod resolved_candidate;
+#[cfg(test)]
+mod tests;
+mod versions;

@@ -2,11 +2,13 @@ use super::{
     ImporterUpdateSeedPolicy,
     UpdateSeedPolicy,
     compute_package_extensions_checksum,
-    importers_consuming_linked_peers,
-    include_transitive_optional_dependencies,
     is_installed,
-    is_partial_workspace_selection,
     manifest_transforms::build_manifest_transforms,
+    persist::importers_consuming_linked_peers,
+    plan::{
+        include_transitive_optional_dependencies,
+        is_partial_workspace_selection,
+    },
 };
 use crate::install_with_fresh_lockfile::{
     persist::verify_merged_repair,

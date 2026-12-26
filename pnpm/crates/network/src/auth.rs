@@ -42,11 +42,7 @@ pub use url::{
 
 use crate::{
     AddressGuard,
-    token_helper::{
-        TokenHelperRunner,
-        execute_token_helper,
-        run_token_helper_command,
-    },
+    token_helper::TokenHelperRunner,
 };
 use std::{
     collections::{
@@ -698,7 +694,6 @@ mod tests;
 mod redaction;
 
 mod url;
-use url::ParsedUrl;
 
 mod lookup;
 mod transport;

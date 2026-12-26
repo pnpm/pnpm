@@ -96,6 +96,7 @@ pub use pnpm_resolving_resolver_base::{
     NeedsFullMetadataFor,
     NetworkPolicy,
 };
+pub use pnpm_time::ReleaseCutoff;
 pub use pnpm_version_policy as version_policy;
 pub use setting_types::{
     AuditConfig,
@@ -184,6 +185,7 @@ pub use workspace_yaml::{
     deserialize_permissions,
     is_patched_dependencies_section,
     is_writable_global_store_dir,
+    list_form_of_plain_value,
     package_configs::{
         self,
         PackageConfigsSetting,
@@ -222,74 +224,12 @@ mod store_path;
 mod windows_path_env;
 mod workspace_yaml;
 
-use crate::{
-    defaults::{
-        default_child_concurrency,
-        default_enable_global_virtual_store,
-        default_fetch_min_speed_ki_bps,
-        default_fetch_retries,
-        default_fetch_retry_factor,
-        default_fetch_retry_maxtimeout,
-        default_fetch_retry_mintimeout,
-        default_fetch_timeout,
-        default_fetch_warn_timeout_ms,
-        default_hoist_pattern,
-        default_install_state_dir,
-        default_max_tarball_unpacked_size,
-        default_modules_cache_max_age,
-        default_modules_dir,
-        default_public_hoist_pattern,
-        default_store_dir,
-        default_tag_version_prefix,
-        default_user_agent,
-    },
-    npmrc_auth::NpmrcAuth,
-};
-use indexmap::IndexMap;
-use pipe_trait::Pipe;
-use pnpm_git_utils::{
-    Host as GitHost,
-    get_branches_containing_head,
-    get_current_branch,
-};
-use pnpm_lockfile::{
-    Lockfile,
-    RegistryOptions,
-    SymlinkedLockfile,
-    WantedLockfileSelection,
-};
-use pnpm_matcher::create_matcher;
-use pnpm_patching_config::{
-    CalcPatchHashError,
-    PatchGroupRecord,
-    PatchInput,
-    ResolvePatchedDependenciesError,
-    create_hex_hash_from_file,
-    group_patched_dependencies,
-    resolve_and_group,
-};
-use pnpm_store_dir::{
-    StoreDir,
-    StoreIndexFormat,
-};
-use pnpm_workspace_state::ConfigDependency;
-use serde::{
-    Deserialize,
-    Serialize,
-};
+use crate::npmrc_auth::NpmrcAuth;
+use auth_sources::note_declared_registries;
 use smart_default::SmartDefault;
 use std::{
-    collections::{
-        BTreeMap,
-        BTreeSet,
-        HashMap,
-    },
-    path::{
-        Path,
-        PathBuf,
-    },
-    sync::Arc,
-    time::SystemTime,
+    collections::BTreeMap,
+    path::Path,
 };
 
 /// Which path-valued settings the user pinned somewhere in the cascade, as
@@ -546,11 +486,6 @@ mod auth_sources;
 mod deployed_manifests;
 mod macos_backup;
 mod settings;
-
-use auth_sources::{
-    AuthSources,
-    note_declared_registries,
-};
 
 #[cfg(not(target_family = "wasm"))]
 pub use home::home_dir;

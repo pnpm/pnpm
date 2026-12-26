@@ -2,9 +2,9 @@
 
 use super::{
     ImporterPeerInput,
-    Walker,
     context::importer_relative_link_dep_path,
     finalize::FinalDepPaths,
+    walker::Walker,
 };
 use crate::{
     collapse_guard::collect_unbound_optional_peers,

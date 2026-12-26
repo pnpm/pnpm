@@ -123,7 +123,11 @@ pub fn parse_blob_key(key: &str) -> Option<(BlobId, u64)> {
 fn algorithm_of(ecosystem: Ecosystem) -> Algorithm {
     match ecosystem {
         Ecosystem::Npm => Algorithm::Sha512,
-        Ecosystem::Cargo | Ecosystem::Pypi | Ecosystem::Oci | Ecosystem::Maven => Algorithm::Sha256,
+        Ecosystem::Cargo
+        | Ecosystem::Pypi
+        | Ecosystem::Oci
+        | Ecosystem::Maven
+        | Ecosystem::Files => Algorithm::Sha256,
     }
 }
 

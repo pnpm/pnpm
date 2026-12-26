@@ -233,9 +233,6 @@ async function handle(req) {
         noun: 'lockfile',
       });
       writeProtocol(response + '\n');
-    } else if (req.hook === 'filterLog') {
-      const res = (typeof fn === 'function') ? await fn(req.payload, context) : true;
-      send({ ok: res });
     } else {
       const res = (typeof fn === 'function') ? await fn(req.payload, context) : null;
       send({ ok: res === undefined ? null : res });

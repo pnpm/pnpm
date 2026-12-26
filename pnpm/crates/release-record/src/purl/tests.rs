@@ -33,6 +33,28 @@ fn builds_cargo_purls() {
 }
 
 #[test]
+fn builds_github_purls_with_a_lowercase_repository_and_an_encoded_tag() {
+    assert_eq!(
+        Purl::github("BurntSushi/ripgrep", "15.1.0").unwrap().as_str(),
+        "pkg:github/burntsushi/ripgrep@15.1.0",
+    );
+    assert_eq!(
+        Purl::github("acme/tools", "Widget/v1.0.0+build").unwrap().as_str(),
+        "pkg:github/acme/tools@Widget%2Fv1.0.0%2Bbuild",
+    );
+    assert_eq!(Purl::github("acme", "v1.0.0"), Err(PurlError::EmptyName));
+}
+
+#[test]
+fn builds_generic_purls() {
+    assert_eq!(Purl::generic("openssl", "3.0.0").unwrap().as_str(), "pkg:generic/openssl@3.0.0");
+    assert_eq!(
+        Purl::generic("acme/tools/widget", "1.0.0").unwrap().as_str(),
+        "pkg:generic/acme/tools/widget@1.0.0",
+    );
+}
+
+#[test]
 fn builds_pypi_purls_for_one_distribution_file() {
     assert_eq!(
         Purl::pypi_file("django", "1.11.1", "Django-1.11.1-py2.py3-none-any.whl").unwrap().as_str(),

@@ -249,7 +249,7 @@ new file mode 100644
             requires_build_by_snapshot: None,
             importers: &importers,
             dependency_groups: None,
-            build_scope: None,
+            build_scope: crate::BuildScope::default(),
             variations_platform: None,
         },
         scripts: crate::BuildScriptOptions {
@@ -389,7 +389,7 @@ new file mode 100644
             requires_build_by_snapshot: None,
             importers: &importers,
             dependency_groups: None,
-            build_scope: None,
+            build_scope: crate::BuildScope::default(),
             variations_platform: None,
         },
         scripts: crate::BuildScriptOptions {
@@ -498,7 +498,7 @@ async fn missing_patch_file_path_errors_with_diagnostic() {
             requires_build_by_snapshot: None,
             importers: &importers,
             dependency_groups: None,
-            build_scope: None,
+            build_scope: crate::BuildScope::default(),
             variations_platform: None,
         },
         scripts: crate::BuildScriptOptions {

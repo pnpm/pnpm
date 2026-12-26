@@ -843,6 +843,38 @@ fn outdated_long_shows_deprecation_and_homepage_details() {
     drop((root, anchor));
 }
 
+/// `--long` shows how long before `referenceTime` the latest version
+/// was published. The mocked registry publishes `bravo-dep@1.1.0` at
+/// 2022-05-01T20:17:46.770Z.
+#[test]
+fn outdated_long_shows_the_age_of_the_latest_version() {
+    let (root, workspace, anchor) = setup();
+
+    write_manifest(&workspace, &format!(r#"{{ "{BRAVO_DEP}": "1.0.0" }}"#));
+    pacquet(&workspace, ["install"]).assert().success();
+    append_workspace_yaml_key(&workspace, "referenceTime", "'2022-05-03T20:17:46.770Z'");
+
+    let output =
+        pacquet(&workspace, ["outdated", "--long"]).output().expect("run pacquet outdated");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    eprintln!("{stdout}");
+    assert!(stdout.contains("Age"), "--long should add the age column: {stdout}");
+    assert!(stdout.contains(" 2d "), "1.1.0 should be two days old: {stdout}");
+
+    let output = pacquet(&workspace, ["outdated", "--long", "--json"])
+        .output()
+        .expect("run pacquet outdated");
+    let report: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("outdated --json prints JSON");
+    assert_eq!(report[BRAVO_DEP]["latestManifest"]["publishedAt"], "2022-05-01T20:17:46.770Z");
+
+    let output = pacquet(&workspace, ["outdated"]).output().expect("run pacquet outdated");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(!stdout.contains("Age"), "the age column is --long only: {stdout}");
+
+    drop((root, anchor));
+}
+
 /// An npm-aliased dependency is reported under its real registry name,
 /// not the alias. Ports pnpm's "`outdated()` aliased dependency".
 #[test]

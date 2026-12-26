@@ -14,9 +14,9 @@ mod writes;
 
 use super::super::{
     AppState,
-    RegistryError,
     managed_state::read_with_deadline,
 };
+use pnpr_error::RegistryError;
 use pnpr_storage::database::ScimStatus;
 use serde_json::{
     Map,

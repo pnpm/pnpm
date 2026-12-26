@@ -1,5 +1,5 @@
 use super::{
-    InstallScope,
+    super::workspace::InstallScope,
     project_dirs_to_capture,
 };
 use pnpm_package_manifest::PackageManifest;

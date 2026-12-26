@@ -77,6 +77,25 @@ fn config_set_updates_the_first_workspace_setting_after_a_utf8_bom() {
 }
 
 #[test]
+fn config_set_can_choose_project_skill_directories_then_opt_out() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    for dirs in [r#"[".agents/skills"]"#, "[]"] {
+        pnpm_in(&workspace)
+            .with_args(["config", "set", "--location=project", "--json", "skills.dirs", dirs])
+            .assert()
+            .success();
+        let output = pnpm_in(&workspace)
+            .with_args(["config", "get", "skills.dirs", "--json"])
+            .assert()
+            .success();
+        let actual: serde_json::Value =
+            serde_json::from_slice(&output.get_output().stdout).expect("skill directories");
+        assert_eq!(actual.to_string(), dirs);
+    }
+    drop(root);
+}
+
+#[test]
 fn config_set_adds_a_nested_workspace_setting_after_a_utf8_bom() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let path = workspace.join("pnpm-workspace.yaml");
@@ -775,6 +794,110 @@ fn relative_global_store_dir_is_rejected() {
     let stderr = String::from_utf8_lossy(&load.stderr);
     assert!(!load.status.success(), "unexpected success: {stderr}");
     assert!(stderr.contains("ERR_PNPM_RELATIVE_STORE_DIR"), "stderr={stderr}");
+
+    drop(root);
+}
+
+fn assert_set_refuses_a_plain_value_for_a_list(command: &mut Command, key: &str, list: &str) {
+    let output = command.output().expect("run pnpm config set");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    eprintln!("stderr={stderr}");
+    assert!(!output.status.success(), "unexpected success: {stderr}");
+    assert!(stderr.contains("ERR_PNPM_CONFIG_SET_LIST_AS_PLAIN_VALUE"), "{key}");
+    assert!(stderr.contains(&format!("with --json, such as {list}")), "{key}");
+}
+
+#[test]
+fn global_set_refuses_a_plain_value_for_a_list_setting() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let config_home = root.path().join("xdg-config");
+    let config_file = config_home.join("pnpm").join("config.yaml");
+    let command = || pnpm_in(&workspace).with_env("XDG_CONFIG_HOME", &config_home);
+
+    command()
+        .with_args(["config", "set", "-g", "--json", "minimumReleaseAgeExclude", r#"["a","b"]"#])
+        .assert()
+        .success();
+    let before = fs::read_to_string(&config_file).expect("read global config");
+
+    for (key, value, list) in [
+        ("minimumReleaseAgeExclude", "is-odd", r#"["is-odd"]"#),
+        ("trustPolicyExclude", "webpack", r#"["webpack"]"#),
+        ("minimumReleaseAgeExclude", "false", r#"["false"]"#),
+    ] {
+        assert_set_refuses_a_plain_value_for_a_list(
+            &mut command().with_args(["config", "set", "-g", key, value]),
+            key,
+            list,
+        );
+    }
+    assert_eq!(fs::read_to_string(&config_file).expect("read global config"), before);
+    let output = command()
+        .with_args(["config", "get", "-g", "minimumReleaseAgeExclude"])
+        .output()
+        .expect("run pnpm config get");
+    let printed: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("config get prints JSON for a list");
+    dbg!(&printed);
+    assert_eq!(printed, serde_json::json!(["a", "b"]));
+
+    command()
+        .with_args(["config", "set", "-g", "childConcurrency", "4"])
+        .assert()
+        .success();
+    command()
+        .with_args(["config", "get", "-g", "childConcurrency"])
+        .assert()
+        .success()
+        .stdout("4\n");
+
+    drop(root);
+}
+
+#[test]
+fn project_set_refuses_a_plain_value_for_a_list_setting() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let manifest = workspace.join("pnpm-workspace.yaml");
+    fs::write(&manifest, "packages: []\n").expect("write pnpm-workspace.yaml");
+    let command = || pnpm_in(&workspace);
+
+    for (key, value, list) in [
+        ("minimumReleaseAgeExclude", "is-odd", r#"["is-odd"]"#),
+        ("trustPolicyExclude", "esbuild", r#"["esbuild"]"#),
+        ("publicHoistPattern", "*eslint*", r#"["*eslint*"]"#),
+        ("publicHoistPattern", "it's", r#"["it's"]"#),
+    ] {
+        assert_set_refuses_a_plain_value_for_a_list(
+            &mut command().with_args(["config", "set", "--location=project", key, value]),
+            key,
+            list,
+        );
+    }
+    assert_eq!(fs::read_to_string(&manifest).expect("read pnpm-workspace.yaml"), "packages: []\n");
+
+    command()
+        .with_args([
+            "config",
+            "set",
+            "--location=project",
+            "--json",
+            "trustPolicyExclude",
+            r#"["esbuild"]"#,
+        ])
+        .assert()
+        .success();
+    command()
+        .with_args(["config", "set", "--location=project", "nodeLinker", "hoisted"])
+        .assert()
+        .success();
+    command()
+        .with_args(["config", "get", "nodeLinker"])
+        .assert()
+        .success()
+        .stdout("hoisted\n");
+    let text = fs::read_to_string(&manifest).expect("read pnpm-workspace.yaml");
+    assert!(text.contains("trustPolicyExclude:\n  - esbuild\n"), "{text}");
+    assert!(text.contains("nodeLinker: hoisted\n"), "{text}");
 
     drop(root);
 }

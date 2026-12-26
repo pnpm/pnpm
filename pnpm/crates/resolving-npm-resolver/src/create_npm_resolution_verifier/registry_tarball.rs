@@ -1,4 +1,4 @@
-use super::{
+use pnpm_lockfile::{
     LockfileResolution,
     is_git_hosted_tarball_url,
 };

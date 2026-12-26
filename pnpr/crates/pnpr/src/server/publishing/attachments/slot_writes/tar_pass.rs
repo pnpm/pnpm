@@ -4,7 +4,7 @@
 
 use crate::server::{
     publishing::verification::read_archive,
-    tar_integrity_of_each_chunk,
+    tar_responses::tar_integrity_of_each_chunk,
     tar_variants::tar_encoder,
 };
 use pnpm_tarball::{

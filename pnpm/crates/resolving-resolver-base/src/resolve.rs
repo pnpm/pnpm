@@ -142,6 +142,18 @@ pub struct WantedDependency {
 pub struct WorkspacePackage {
     pub root_dir: PathBuf,
     pub manifest: DependencyManifest,
+    /// The other workspace projects with the same name and version, each
+    /// with no `duplicates` of its own. A spec that picks an entry with any
+    /// of them cannot tell the projects apart, so the pick fails.
+    pub duplicates: Vec<WorkspacePackage>,
+}
+
+impl WorkspacePackage {
+    /// This project followed by its [`duplicates`](Self::duplicates): every
+    /// workspace project with this name and version.
+    pub fn projects(&self) -> impl Iterator<Item = &Self> {
+        std::iter::once(self).chain(&self.duplicates)
+    }
 }
 
 /// Workspace packages indexed by version string.
@@ -247,6 +259,11 @@ pub struct ResolveOptions {
     pub locked_package_policy: LockedPackagePolicy,
     /// Manifest transforms need metadata before any prior transforms were applied.
     pub requires_original_manifest: bool,
+    /// The walk vouches for the [`CurrentPkg::manifest`] of
+    /// [`ResolutionRefreshOptions::current_pkg`]: the lockfile was resolved
+    /// under the settings that shape manifests now. A resolver that cannot
+    /// read the package's own manifest may answer with it.
+    pub locked_manifest_stands_in: bool,
     pub specifier: ResolverSpecifierOptions,
 }
 
@@ -297,6 +314,11 @@ pub struct VersionSelectionOptions {
     /// With [`UpdateBehavior::Latest`], an installed prerelease adds the
     /// dist-tag that follows its prerelease channel to the `latest` candidates.
     pub latest_current_version: Option<node_semver::Version>,
+    /// The version the project uses. A stable one keeps `latest` on stable
+    /// versions when `minimumReleaseAge` hides the version it names. `None`
+    /// leaves the resolver to judge by [`ResolutionRefreshOptions::current_pkg`]
+    /// and the declaration.
+    pub version_in_use: Option<node_semver::Version>,
 }
 
 /// When a resolution revalidates cached registry metadata against the
@@ -566,6 +588,9 @@ pub struct LatestQuery {
 #[derive(Debug, Default, Clone)]
 pub struct LatestInfo {
     pub latest_manifest: Option<SharedDependencyManifest>,
+    /// ISO-8601 publish timestamp of the latest version, when the registry
+    /// dates it.
+    pub published_at: Option<String>,
 }
 
 /// Error type the resolver seam uses. Boxed-trait-object today so each

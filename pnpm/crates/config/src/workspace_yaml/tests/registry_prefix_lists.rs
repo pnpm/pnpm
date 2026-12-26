@@ -1,13 +1,14 @@
 //! A registry's `prefix` written as a list, for a registry several
 //! bare-specifier prefixes address.
 
-use super::{
+use super::super::{
     LoadWorkspaceYamlError,
-    RegistryDeclaration,
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
-    fs,
+    registries::RegistryDeclaration,
 };
+use std::fs;
+
 use crate::{
     Ecosystem,
     registries,

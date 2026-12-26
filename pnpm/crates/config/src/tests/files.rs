@@ -1,10 +1,10 @@
 use super::{
-    Config,
+    super::Config,
     HostNoHome,
-    assert_eq,
-    fs,
-    tempdir,
 };
+use pretty_assertions::assert_eq;
+use std::fs;
+use tempfile::tempdir;
 
 #[test]
 pub fn gvs_default_is_on_and_paths_derive_cleanly() {

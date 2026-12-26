@@ -1,10 +1,12 @@
 use super::{
-    ColdCapture,
     CreateVirtualStoreError,
     cache_keys::dir_clone_cacheable,
+    cold::ColdCapture,
     removed_aliases_for,
-    snapshot_needs_build_marker,
-    warm::SlotBuilds,
+    warm::{
+        SlotBuilds,
+        snapshot_needs_build_marker,
+    },
 };
 use crate::InstallPackageBySnapshotError;
 use pnpm_lockfile::{
@@ -234,11 +236,21 @@ pub(super) fn link_slot_group<Reporter: self::Reporter>(
 }
 /// The slot's import source, with a denied build's files shared through the
 /// configured import method.
+///
+/// A local directory imported into its global virtual store slot shares its
+/// files as well, so the next install can tell an unchanged slot from its hard
+/// links and leave it in place. No build writes them: a build of such a slot
+/// runs on a staged copy
+/// ([`crate::VirtualStoreLayout::staging_package_dir`]).
 fn import_source(
     slot: &SlotLink<'_>,
     opts: &LinkSlotsParallel<'_>,
 ) -> Result<crate::SlotImportSource, CreateVirtualStoreError> {
     let mut source = slot.source;
+    if source.is_mutable && !source.awaits_build && opts.link.layout.enable_global_virtual_store() {
+        source.needs_build = false;
+        return Ok(source);
+    }
     if !source.needs_build
         || source.is_mutable
         || opts.link.layout.enable_global_virtual_store()

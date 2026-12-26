@@ -701,3 +701,76 @@ fn another_projects_range_steers_a_direct_dependency_only_when_deduping() {
     assert_eq!(importer_version(&lockfile, "peer", DEP), "100.0.0");
     drop((root, mock_instance));
 }
+
+/// `pkg-with-1-dep` reaches `DEP` only through `parent-of-pkg-with-1-dep`, an
+/// auto-installed peer of `peer-a`. `peer-c` stands in for the package whose
+/// bump requires a newer `DEP`.
+#[test]
+fn auto_dedupe_updates_the_dependencies_of_an_auto_installed_peer() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    write_settings(
+        &workspace,
+        format!(
+            "packages:\n  - peer-consumer\n  - bumper\nautoDedupe: true\npackageExtensions:\n  '@pnpm.e2e/peer-a':\n    peerDependencies:\n      '@pnpm.e2e/parent-of-pkg-with-1-dep': 1.0.0\n  '@pnpm.e2e/peer-c@1':\n    dependencies:\n      '{DEP}': 100.0.0\n  '@pnpm.e2e/peer-c@2':\n    dependencies:\n      '{DEP}': 100.1.0\n",
+        ),
+    )
+    .unwrap();
+    let write_manifest = |project: &str, dependencies: serde_json::Value| {
+        fs::create_dir_all(workspace.join(project)).unwrap();
+        fs::write(
+            workspace.join(project).join("package.json"),
+            serde_json::json!({"name": project, "dependencies": dependencies}).to_string(),
+        )
+        .unwrap();
+    };
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    write_manifest("peer-consumer", serde_json::json!({"@pnpm.e2e/peer-a": "1.0.0"}));
+    write_manifest("bumper", serde_json::json!({"@pnpm.e2e/peer-c": "1.0.1"}));
+    pnpm_at(&workspace)
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+    pin_transitive_dep_to_old_version(&lockfile_path);
+    write_manifest("bumper", serde_json::json!({"@pnpm.e2e/peer-c": "2.0.0"}));
+    pnpm_at(&workspace)
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+    let mut versions: Vec<String> = read_lockfile(&lockfile_path).packages
+        .unwrap()
+        .keys()
+        .filter(|key| key.name.to_string() == DEP)
+        .map(|key| key.suffix.to_string())
+        .collect();
+    versions.sort_unstable();
+    assert_eq!(versions, ["100.1.0"], "{}", fs::read_to_string(&lockfile_path).unwrap());
+    pnpm_at(&workspace)
+        .with_args(["dedupe", "--check"])
+        .assert()
+        .success();
+    drop((root, npmrc_info));
+}
+
+/// Lock the auto-installed peer's `DEP` at the version `peer-c@1` requires, as
+/// an install from before `100.1.0` was published would.
+fn pin_transitive_dep_to_old_version(lockfile_path: &Path) {
+    let mut lockfile = read_lockfile(lockfile_path);
+    let old: pnpm_lockfile::PackageKey = format!("{DEP}@100.0.0").parse().unwrap();
+    let new: pnpm_lockfile::PackageKey = format!("{DEP}@100.1.0").parse().unwrap();
+    lockfile.packages
+        .as_mut()
+        .unwrap()
+        .remove(&new);
+    let snapshots = lockfile.snapshots.as_mut().unwrap();
+    snapshots.remove(&new);
+    *snapshots
+        .get_mut(&"@pnpm.e2e/pkg-with-1-dep@100.1.0".parse().unwrap())
+        .unwrap()
+        .dependencies
+        .as_mut()
+        .unwrap()
+        .get_mut(&DEP.parse().unwrap())
+        .unwrap() = old.suffix.to_string().parse().unwrap();
+    lockfile.save_to_path(lockfile_path, pnpm_lockfile::SymlinkedLockfile::Refuse).unwrap();
+}

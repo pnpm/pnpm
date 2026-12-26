@@ -1,5 +1,5 @@
 use super::{
-    CrateRelease,
+    super::binary::CrateRelease,
     build_environment,
     build_key,
     checksum_integrity,

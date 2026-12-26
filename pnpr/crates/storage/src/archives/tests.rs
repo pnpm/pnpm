@@ -5,7 +5,6 @@ use super::testing::{
 };
 use crate::{
     BlobId,
-    HostedStoreConfig,
     Storage,
     database::{
         BlobRef,
@@ -13,6 +12,7 @@ use crate::{
     },
     layout::local_archive_path,
 };
+use pnpr_config::HostedStoreConfig;
 use pnpr_package_name::{
     CanonicalPackageName,
     Ecosystem,

@@ -50,13 +50,16 @@ jobs:
         install: false
 
     - name: Update dependencies, Node.js, pnpm, and GitHub Actions
-      uses: pnpm/update@02b7046c138bf620337ba4cb56f22787b6c37165 #v0.0.0  v0
+      uses: pnpm/update@5bd0720faaf9d3a74c4f8363b069a602a532ac4b # v0.1.1  v0
       with:
-        # .config/tools is a pnpm project of its own, with its own lockfile
-        # and pnpm pin, so the update of the root workspace does not reach it.
+        # Each directory after the root is a pnpm project of its own, with
+        # its own lockfile and pnpm pin, so the update of the root workspace
+        # does not reach it. .config/creusot-provers holds its solvers back
+        # and takes only the pnpm bump.
         directories: |
           .
           .config/tools
+          .config/creusot-provers
         update-deps: latest
         refresh-lockfile: true
         github-actions: true
@@ -77,7 +80,7 @@ jobs:
           - Updates all dependencies to their latest versions and refreshes the lockfile.
           - Does the same for the dev tools in `.config/tools`.
           - Bumps Node.js to the latest 26.x release, propagated into the CI, release, and benchmark workflows via the meta-updater.
-          - Bumps pnpm to the latest `next-12` release (`packageManager` and `devEngines.packageManager`), in the root and in `.config/tools`.
+          - Bumps pnpm to the latest `next-12` release (`packageManager` and `devEngines.packageManager`), in the root, in `.config/tools`, and in `.config/creusot-provers`.
           - Updates the GitHub Actions pinned in the workflow files.
 
           Created by the [pnpm/update](https://github.com/pnpm/update) action.

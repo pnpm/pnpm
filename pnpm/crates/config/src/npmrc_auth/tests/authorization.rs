@@ -1,20 +1,26 @@
 use super::{
-    BasicAuth,
-    Config,
-    DEFAULT_REGISTRY_SCOPE,
-    EnvVar,
-    LoadWorkspaceYamlError,
+    super::{
+        BasicAuth,
+        NpmrcAuth,
+        RegistryCreds,
+    },
     NoEnv,
-    NpmrcAuth,
-    Path,
-    RawCreds,
-    RegistryCreds,
     TEST_CA_PEM,
-    assert_eq,
-    base64_encode,
     default_auth_token,
     scoped_auth_token,
 };
+use crate::{
+    Config,
+    api::EnvVar,
+    npmrc_auth::credentials::RawCreds,
+    workspace_yaml::LoadWorkspaceYamlError,
+};
+use pnpm_network::{
+    DEFAULT_REGISTRY_SCOPE,
+    base64_encode,
+};
+use pretty_assertions::assert_eq;
+use std::path::Path;
 
 #[test]
 fn ignores_non_auth_keys() {

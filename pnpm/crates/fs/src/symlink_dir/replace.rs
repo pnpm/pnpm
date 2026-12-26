@@ -1,9 +1,8 @@
 use super::{
     ForceSymlinkOutcome,
-    Path,
     force_symlink_inner,
-    fs,
-    io,
+};
+use crate::retry::{
     is_transient_file_lock_error,
     remove_dir_all_with_retry,
     rename_with_retry,
@@ -13,7 +12,14 @@ use derive_more::{
     Display,
     Error,
 };
-use std::path::PathBuf;
+use std::{
+    fs,
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// The one-shot recoveries [`force_symlink_inner`] has already spent on a
 /// link. Each bounds a recursion that must not repeat a step which did not help

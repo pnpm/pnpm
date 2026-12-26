@@ -154,6 +154,7 @@ pub use resolve_workspace::{
     OptionalPlatformFilter,
     ResolveWorkspaceResult,
     ResolvedWorkspaceDependencies,
+    WorkspaceDependenciesWithPeers,
     WorkspaceImporter,
     WorkspaceLockfileReuse,
     WorkspacePeerResolutionOptions,

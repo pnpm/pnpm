@@ -1,8 +1,29 @@
-use std::{
-    collections::BTreeMap,
-    sync::Arc,
+use super::{
+    NPM_REGISTRY_RESOLVED_VIA,
+    NpmResolver,
+    PickedFromRegistry,
+    RegistryPick,
+    resolution_result::{
+        calculated_specifier,
+        trust_check_for_pick,
+    },
+    store_peek::fast_path_pick,
+    validate_revision_selector,
+    warn_once_on_trust_downgrade_fallback,
+    workspace_pick::{
+        wanted_spec,
+        workspace_packages_active,
+        workspace_shadow_pick,
+    },
 };
-
+use crate::{
+    MAX_PNPR_FORMAT_RELEASE_AGE_MINUTES,
+    PickPackageError,
+    TrustCheckOptions,
+    named_registry::pick_registry_for_package,
+    pick_package::PackageMetaCache,
+    pick_package_from_meta::RegistryPackageSpec,
+};
 use jiff::Timestamp;
 use pnpm_lockfile::{
     RegistryOptions,
@@ -18,28 +39,9 @@ use pnpm_resolving_resolver_base::{
     lag_minutes,
 };
 use pnpm_version_policy::PolicyMatch;
-
-use super::{
-    NPM_REGISTRY_RESOLVED_VIA,
-    NpmResolver,
-    PickedFromRegistry,
-    RegistryPick,
-    calculated_specifier,
-    fast_path_pick,
-    trust_check_for_pick,
-    validate_revision_selector,
-    wanted_spec,
-    warn_once_on_trust_downgrade_fallback,
-    workspace_packages_active,
-    workspace_shadow_pick,
-};
-use crate::{
-    MAX_PNPR_FORMAT_RELEASE_AGE_MINUTES,
-    PickPackageError,
-    TrustCheckOptions,
-    named_registry::pick_registry_for_package,
-    pick_package::PackageMetaCache,
-    pick_package_from_meta::RegistryPackageSpec,
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
 };
 
 /// The registry a dependency resolves against, and the prefix the lockfile
@@ -130,7 +132,11 @@ impl<Cache: PackageMetaCache + 'static> NpmResolver<Cache> {
         opts: &ResolveOptions,
         optional: bool,
     ) -> Result<RegistryPick, ResolveError> {
-        let trust_check = trust_check_for_pick(opts, self.cache_policy.ignore_missing_time_field);
+        let trust_check = trust_check_for_pick(
+            opts,
+            self.cache_policy.ignore_missing_time_field,
+            self.metadata.http_client.warning_handler(),
+        );
         let registry_options = &self.format.registry_options_by_url;
         let package = PnprPackage { registry, name: &spec.name };
         check_pnpr_trust_window(registry_options, package, trust_check.as_ref(), Timestamp::now())?;
@@ -164,7 +170,7 @@ impl<Cache: PackageMetaCache + 'static> NpmResolver<Cache> {
         workspace_packages_active: Option<&Arc<WorkspacePackages>>,
     ) -> Result<Option<ResolveResult>, ResolveError> {
         if let Some(result) =
-            workspace_shadow_pick(workspace_packages_active, spec, picked, wanted_dependency, opts)
+            workspace_shadow_pick(workspace_packages_active, spec, picked, wanted_dependency, opts)?
         {
             return Ok(Some(result));
         }

@@ -3,12 +3,14 @@ use super::{
     MissingPeerIssue,
     ParentPkg,
     PeerIssues,
-    intersect_multiple_ranges,
     linked::LinkRoots,
-    merge_missing_peers,
-    ranges::normalize_version_str,
+    missing_peers::merge_missing_peers,
+    ranges::{
+        intersect_multiple_ranges,
+        normalize_version_str,
+    },
     render::format_range,
-    satisfies,
+    snapshot::satisfies,
 };
 use std::collections::BTreeMap;
 
@@ -241,6 +243,46 @@ fn test_intersect_multiple_ranges_conflict() {
 fn test_intersect_multiple_ranges_exact() {
     let version_ranges = vec!["^16.0.0".to_string(), "16.1.0".to_string()];
     assert_eq!(intersect_multiple_ranges(&version_ranges).as_deref(), Some("16.1.0"));
+}
+
+#[test]
+fn intersect_reads_an_explicit_equals_as_an_exact_version() {
+    for exact in ["=1.2.3", "= 1.2.3"] {
+        let version_ranges = vec![exact.to_string(), "^1.0.0".to_string()];
+        assert_eq!(intersect_multiple_ranges(&version_ranges).as_deref(), Some("1.2.3"), "{exact}");
+    }
+}
+
+#[test]
+fn intersect_reads_an_operator_followed_by_whitespace_as_one_comparator() {
+    let version_ranges = vec![">= 1.2.3".to_string(), "< 2.0.0".to_string()];
+    assert_eq!(intersect_multiple_ranges(&version_ranges).as_deref(), Some(">=1.2.3 <2.0.0"));
+    for spaced in [">= 1.2.3 < 2.0.0", ">=\u{00a0}1.2.3 <\u{00a0}2.0.0"] {
+        let version_ranges = vec![spaced.to_string(), "^ 1.5.0".to_string()];
+        assert_eq!(
+            intersect_multiple_ranges(&version_ranges).as_deref(),
+            Some(">=1.5.0 <2.0.0"),
+            "{spaced:?}",
+        );
+    }
+}
+
+#[test]
+fn intersect_splits_comparators_on_npm_whitespace() {
+    let version_ranges = vec![">=1.0.0\u{feff}<2.0.0".to_string(), "^1.5.0".to_string()];
+    assert_eq!(intersect_multiple_ranges(&version_ranges).as_deref(), Some(">=1.5.0 <2.0.0"));
+}
+
+#[test]
+fn intersect_reads_tilde_greater_than_as_tilde() {
+    for tilde in ["~>1.2.3", "~> 1.2.3"] {
+        let version_ranges = vec![tilde.to_string(), "^1.0.0".to_string()];
+        assert_eq!(
+            intersect_multiple_ranges(&version_ranges).as_deref(),
+            Some(">=1.2.3 <1.3.0"),
+            "{tilde}",
+        );
+    }
 }
 
 /// Every range here is `>=1.0.0` in disguise. Without dropping the
@@ -534,8 +576,8 @@ fn linked_packages_share_targets_reached_through_a_symlinked_root() {
     std::os::unix::fs::symlink(&real_root, &linked_root).unwrap();
 
     let no_manifests = super::ProjectManifests::new();
-    let roots = super::LinkRoots::same(&linked_root);
-    let mut linked_packages = super::LinkedPackages::new(&roots, &no_manifests, None, None);
+    let roots = super::linked::LinkRoots::same(&linked_root);
+    let mut linked_packages = super::linked::LinkedPackages::new(&roots, &no_manifests, None, None);
     for importer in ["packages/app", "packages/web"] {
         assert!(
             linked_packages
@@ -562,8 +604,9 @@ fn linked_packages_resolve_targets_through_symlinks_like_the_filesystem() {
 
     for lockfile_dir in [linked_root, dunce::canonicalize(&real_root).unwrap()] {
         let no_manifests = super::ProjectManifests::new();
-        let roots = super::LinkRoots::same(&lockfile_dir);
-        let mut linked_packages = super::LinkedPackages::new(&roots, &no_manifests, None, None);
+        let roots = super::linked::LinkRoots::same(&lockfile_dir);
+        let mut linked_packages =
+            super::linked::LinkedPackages::new(&roots, &no_manifests, None, None);
         let mut importer_id = |importer: &str, link_target: &str| {
             linked_packages
                 .resolve(&lockfile_dir.join(importer), link_target)
@@ -599,7 +642,7 @@ fn snapshot_peer_versions_use_named_registry_semver() {
                 &dep_ref,
                 &"peer".parse().unwrap(),
                 &std::collections::HashMap::new(),
-                &super::LinkRoots::same(std::path::Path::new(".")),
+                &super::linked::LinkRoots::same(std::path::Path::new(".")),
             ),
             Some(expected.to_string()),
             "{reference}",

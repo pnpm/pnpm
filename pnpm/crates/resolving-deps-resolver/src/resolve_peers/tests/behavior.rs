@@ -1,23 +1,35 @@
 use super::{
-    Arc,
-    BTreeMap,
-    DepPath,
-    DirectDep,
-    HashMap,
-    HashSet,
-    NodeId,
+    super::{
+        ResolvePeersOptions,
+        resolve_peers,
+        test_support::{
+            package,
+            tree_node,
+            walker_for_tests,
+        },
+    },
     PeerCycleShape,
-    ResolvePeersOptions,
-    ResolvedTree,
-    TreeChildren,
     graph_node,
     order_test_shape,
-    package,
     peer_cycle_fixture,
     peer_cycle_graph_keys,
-    resolve_peers,
-    tree_node,
-    walker_for_tests,
+};
+use crate::{
+    node_id::NodeId,
+    resolved_tree::{
+        DirectDep,
+        ResolvedTree,
+        TreeChildren,
+    },
+};
+use pnpm_deps_path::DepPath;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
 };
 
 #[test]

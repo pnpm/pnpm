@@ -1,13 +1,13 @@
-use super::{
+use crate::{
     Envelope,
     LogEvent,
     LogLevel,
     PackageManifestLog,
     PackageManifestMessage,
-    Pipe,
-    Value,
-    assert_eq,
 };
+use pipe_trait::Pipe;
+use pretty_assertions::assert_eq;
+use serde_json::Value;
 
 /// `pnpm:package-manifest` is presence-tagged on `initial` /
 /// `updated`. The JS reporter checks `'initial' in log` to dispatch,

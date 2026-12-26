@@ -1,13 +1,13 @@
 use super::{
-    CommandExtra,
-    CommandTempCwd,
-    Lockfile,
-    append_workspace_yaml_key,
     deployed_package_version,
-    fs,
     pnpm_cmd,
 };
+use crate::_utils::append_workspace_yaml_key;
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_lockfile::Lockfile;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use std::fs;
 
 #[test]
 fn offline_deploy_reuses_source_lockfile_without_metadata() {
@@ -157,4 +157,66 @@ fn offline_legacy_deploy_reuses_optional_peer_bindings_of_workspace_projects() {
         .with_current_dir(workspace.join("out"))
         .with_args(["-p", "const lib = require.resolve('lib/package.json'); const host = require.resolve('@pnpm.e2e/optional-peer-c-host/package.json', { paths: [lib] }); require(require.resolve('@pnpm.e2e/peer-c/package.json', { paths: [host] })).version"])
         .assert().success().stdout("1.0.0\n");
+}
+
+/// An optional dependency this platform skips is never fetched into the
+/// store. One is skipped behind a regular dependency and declares a peer.
+/// The other is a direct dependency whose own dependency declares a peer.
+#[test]
+fn offline_deploy_keeps_locked_optional_dependencies_missing_from_the_store() {
+    let snapshots = |path: &str, workspace: &std::path::Path| {
+        crate::_utils::read_lockfile(&workspace.join(path)).snapshots
+            .expect("the lockfile has snapshots")
+    };
+    for mode in ["shared", "separate", "legacy"] {
+        let fixture = CommandTempCwd::init().add_mocked_registry();
+        let workspace = &fixture.workspace;
+        append_workspace_yaml_key(workspace, "packages", "\n  - .");
+        append_workspace_yaml_key(workspace, "sharedWorkspaceLockfile", mode != "separate");
+        append_workspace_yaml_key(workspace, "trustLockfile", true);
+        append_workspace_yaml_key(workspace, "ignoreScripts", true);
+        fs::write(
+            workspace.join("package.json"),
+            serde_json::to_vec(&serde_json::json!({
+                "name": "app",
+                "version": "1.0.0",
+                "dependencies": { "@pnpm.e2e/has-optional-dep-with-peer": "1.0.0" },
+                "optionalDependencies": {
+                    "@pnpm.e2e/not-compatible-with-any-os-and-has-dep-with-peer": "1.0.0",
+                },
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        pnpm_cmd(workspace)
+            .with_arg("install")
+            .assert()
+            .success();
+        let lockfile = fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).unwrap();
+        fs::remove_dir_all(&fixture.npmrc_info.cache_dir).unwrap();
+        let mut deploy = pnpm_cmd(workspace)
+            .with_args(["--filter=.", "deploy", "out", "--offline", "--frozen-lockfile"]);
+        if mode == "legacy" {
+            deploy = deploy.with_arg("--legacy");
+        }
+        deploy.assert().success();
+        assert_eq!(fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).unwrap(), lockfile);
+        assert_eq!(
+            snapshots("out/node_modules/.pnpm/lock.yaml", workspace),
+            snapshots(Lockfile::FILE_NAME, workspace),
+            "mode: {mode}",
+        );
+        let mut virtual_store = super::virtual_store_entries(&workspace.join("out"));
+        virtual_store.sort();
+        assert_eq!(
+            virtual_store,
+            [
+                "@pnpm.e2e+has-optional-dep-with-peer@1.0.0",
+                "@pnpm.e2e+peer-c@1.0.0",
+                "lock.yaml",
+                "node_modules",
+            ],
+            "mode: {mode}",
+        );
+    }
 }

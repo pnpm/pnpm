@@ -29,7 +29,7 @@ use crate::{
 };
 
 /// Shared by the renderers below; each ignores what does not apply
-/// to its format (`long` reads each root's `package.json`, which the
+/// to its format (`long` reads each root's manifest, which the
 /// parseable and JSON formats do not render).
 pub struct RenderDependentsOptions {
     /// Include the description, repository, homepage, and path of each

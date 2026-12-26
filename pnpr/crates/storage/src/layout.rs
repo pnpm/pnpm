@@ -149,7 +149,9 @@ pub fn local_archive_path(
 pub fn package_segments(ecosystem: Ecosystem, name: &str) -> Vec<String> {
     match ecosystem {
         Ecosystem::Npm => npm_package_segments(name),
-        Ecosystem::Cargo | Ecosystem::Pypi => vec![MARKER.to_string(), encode_segment(name)],
+        Ecosystem::Cargo | Ecosystem::Pypi | Ecosystem::Files => {
+            vec![MARKER.to_string(), encode_segment(name)]
+        }
         Ecosystem::Maven => slash_pair_segments(name),
         Ecosystem::Oci => oci_package_segments(name),
     }

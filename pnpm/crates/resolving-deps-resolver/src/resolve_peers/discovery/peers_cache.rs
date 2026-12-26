@@ -1,14 +1,20 @@
-use super::{
-    Arc,
-    HashMap,
-    HashSet,
-    NodeId,
-    PeersCacheItem,
+use crate::{
+    node_id::NodeId,
+    resolve_peers::{
+        cache::PeersCacheItem,
+        optional_peer_ranges::OptionalPeerRanges,
+    },
 };
-use crate::resolve_peers::optional_peer_ranges::OptionalPeerRanges;
-use std::collections::{
-    BTreeMap,
-    btree_map,
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::{
+    collections::{
+        BTreeMap,
+        btree_map,
+    },
+    sync::Arc,
 };
 
 #[derive(Debug, Default)]

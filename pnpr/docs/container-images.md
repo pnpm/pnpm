@@ -23,6 +23,9 @@ registries:
 defaultRegistry: images
 ```
 
+A [grant](configuration.md#granting-access-to-a-hosted-registry) must give the
+account `read` and `publish` on `images` before it can pull and push:
+
 ```sh
 printf '%s' "$PNPR_TOKEN" | docker login pnpr.example.com -u alice --password-stdin
 docker push pnpr.example.com/acme/app:1.0

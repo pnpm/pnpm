@@ -1,36 +1,48 @@
 use super::{
     Candidate,
-    Channel,
+    identity::local_bin_identity,
+    runtime_env::{
+        PACKAGE_MANAGER_ENVS_DIR_NAME,
+        trusted_runtime_config,
+    },
+};
+use crate::{
+    cli_args::package_manager::wanted_package_manager,
+    engine_pm::channel::{
+        Channel,
+        PackageManager,
+    },
+};
+use derive_more::Display;
+use node_semver::Range;
+use pnpm_config::{
     Config,
-    Display,
+    ConfigEnvVar,
+    EmptyEnvValue,
     GlobalShims,
     GlobalShimsSetting,
     Host,
     LoadWorkspaceYamlError,
-    PACKAGE_MANAGER_ENVS_DIR_NAME,
-    PackageManager,
-    Path,
-    PathBuf,
     ShimPolicy,
     TrustedSettings,
-    Value,
-    create_hex_hash,
-    create_hex_hash_bytes,
     default_config_dir,
     default_state_dir,
-    local_bin_identity,
-    parse_node_specifier,
-    resolve_configured_state_dir,
-    trusted_runtime_config,
-    wanted_package_manager,
-};
-use node_semver::Range;
-use pnpm_config::{
-    ConfigEnvVar,
-    EmptyEnvValue,
     read_pnpm_config_env,
+    resolve_configured_state_dir,
 };
-use std::collections::HashSet;
+use pnpm_crypto_hash::{
+    create_hex_hash,
+    create_hex_hash_bytes,
+};
+use pnpm_engine_runtime_node_resolver::parse_node_specifier;
+use serde_json::Value;
+use std::{
+    collections::HashSet,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// The `globalShims` setting at dispatch time, so config edits take
 /// effect immediately instead of waiting for the next global install to
@@ -188,7 +200,7 @@ pub(super) fn validate_candidate(
             manifest_hash,
         }),
         candidate @ Candidate::RustToolchain { .. } => {
-            (package == super::RUST_SHIM_PACKAGE).then_some(candidate)
+            (package == super::rust_toolchain::RUST_SHIM_PACKAGE).then_some(candidate)
         }
     }
 }

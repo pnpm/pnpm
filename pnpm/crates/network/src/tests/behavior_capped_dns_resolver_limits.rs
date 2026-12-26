@@ -1,33 +1,47 @@
 use super::{
-    Arc,
-    AtomicUsize,
-    CappedDnsResolver,
-    Duration,
-    ForInstallsError,
-    NetworkSettings,
-    NoProxyMatcher,
-    NoProxySetting,
-    NonZeroUsize,
-    Ordering,
-    PerRegistryTls,
-    ProxyConfig,
-    ProxyError,
+    super::{
+        ForInstallsError,
+        NetworkSettings,
+        NoProxySetting,
+        PerRegistryTls,
+        ProxyConfig,
+        ProxyError,
+        ThrottledClient,
+        TlsConfig,
+        client_builder::CappedDnsResolver,
+        proxy::{
+            NoProxyMatcher,
+            parse_proxy_url,
+        },
+    },
     RecordingResolver,
-    Semaphore,
     TEST_CA_PEM,
     TEST_CLIENT_PKCS1_CERT,
     TEST_CLIENT_PKCS1_KEY,
-    ThrottledClient,
-    TlsConfig,
-    Url,
     list,
-    parse_proxy_url,
-    strip_userinfo,
 };
-use reqwest::dns::Resolve as _;
-use tokio::io::{
-    AsyncReadExt as _,
-    AsyncWriteExt as _,
+use crate::proxy::strip_userinfo;
+use reqwest::{
+    Url,
+    dns::Resolve as _,
+};
+use std::{
+    num::NonZeroUsize,
+    sync::{
+        Arc,
+        atomic::{
+            AtomicUsize,
+            Ordering,
+        },
+    },
+    time::Duration,
+};
+use tokio::{
+    io::{
+        AsyncReadExt as _,
+        AsyncWriteExt as _,
+    },
+    sync::Semaphore,
 };
 
 #[tokio::test]
@@ -668,7 +682,7 @@ async fn invalid_registry_identity_only_fails_requests_for_its_route() {
         let acquisition = client.acquire_with_client(
             url,
             0,
-            crate::ClientVariant { forbid_redirects: true, decode_content },
+            crate::client_builder::ClientVariant { forbid_redirects: true, decode_content },
         );
         let result = tokio::time::timeout(std::time::Duration::from_secs(2), acquisition)
             .await

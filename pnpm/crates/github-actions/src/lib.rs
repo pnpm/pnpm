@@ -49,8 +49,6 @@ use std::{
         BTreeMap,
         BTreeSet,
         HashMap,
-        HashSet,
-        VecDeque,
     },
     ops::Range,
     path::{
@@ -58,15 +56,11 @@ use std::{
         PathBuf,
     },
 };
-use tokio::fs;
 use versions::{
     find_current,
-    parse_comment_version,
-    replaces_comment_version,
     repo_versions,
 };
 use workflow::discover;
-use yamlpath::QueryError;
 
 #[derive(Clone)]
 pub struct OutdatedGitHubAction {

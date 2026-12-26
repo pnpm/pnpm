@@ -8,8 +8,8 @@ use super::{
         PickedVersion,
         PreparedManifest,
     },
-    resolve_added_dependency,
-    workspace_projects_for_add,
+    specifier::resolve_added_dependency,
+    workspace_specifier::workspace_projects_for_add,
 };
 use crate::{
     CatalogDecision,

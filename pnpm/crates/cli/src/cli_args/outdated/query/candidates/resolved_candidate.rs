@@ -1,12 +1,14 @@
 use super::{
-    Catalogs,
+    super::{
+        OutdatedQuery,
+        TargetVersion,
+    },
     OutdatedCandidate,
-    OutdatedQuery,
-    PackageManifest,
-    TargetVersion,
     dereference_catalog,
-    get_version_selector_type,
 };
+use pnpm_catalogs_types::Catalogs;
+use pnpm_lockfile_preferred_versions::get_version_selector_type;
+use pnpm_package_manifest::PackageManifest;
 use pnpm_resolving_npm_resolver::parse_jsr_specifier_to_registry_package_spec;
 use pnpm_tool_protocol::CrateToolRequest;
 

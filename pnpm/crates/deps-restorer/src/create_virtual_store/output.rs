@@ -1,13 +1,13 @@
 use super::{
-    CasPathsByPkgId,
-    HashSet,
     PackageBins,
-    PackageKey,
     PackageManifests,
     RequiresBuildBySnapshot,
     SideEffectsBySnapshot,
     SideEffectsMapsBySnapshot,
 };
+use crate::CasPathsByPkgId;
+use pnpm_lockfile::PackageKey;
+use std::collections::HashSet;
 
 /// Output of [`super::CreateVirtualStore::run`]. Bundles the bin-link
 /// manifest cache, the per-snapshot side-effects-cache overlays the

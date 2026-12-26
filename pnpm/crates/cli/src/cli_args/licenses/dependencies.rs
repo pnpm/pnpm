@@ -1,35 +1,54 @@
 use super::{
     BelongsTo,
-    DepType,
-    HashMap,
-    Include,
-    InstallabilityOptions,
     LicenseInfo,
+};
+use crate::cli_args::deps_tree::dep_types::{
+    DepType,
+    detect_dep_types,
+};
+use pnpm_lockfile::{
     Lockfile,
-    Ordering,
     PackageKey,
     PeerEdgeOptions,
     PeerSatisfactionEdges,
     ResolvedDependencyMap,
+};
+use pnpm_modules_yaml::IncludedDependencies as Include;
+use pnpm_package_is_installable::{
+    InstallabilityOptions,
     WantedPlatformRef,
-    detect_dep_types,
     platform_is_supported_with_inference,
 };
+use std::{
+    cmp::Ordering,
+    collections::HashMap,
+};
+
+/// Dependency groups selected by `pnpm licenses` flags.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct LicensesInclude {
+    /// Groups the walk follows from every package it reaches.
+    pub(super) groups: Include,
+    /// Whether the project's own `optionalDependencies` are checked.
+    /// `--optional` checks them without `dependencies`.
+    pub(super) project_optional_dependencies: bool,
+}
 
 pub(super) fn collect_dependencies(
     lockfile: &Lockfile,
     importer_ids: impl IntoIterator<Item = impl AsRef<str>>,
-    include: Include,
+    include: LicensesInclude,
     installability: &InstallabilityOptions<'_>,
     peer_edge_options: PeerEdgeOptions,
 ) -> HashMap<PackageKey, BelongsTo> {
+    let groups = include.groups;
     let peer_edges = PeerSatisfactionEdges::of_lockfile(lockfile, peer_edge_options);
     let no_peer_edges = PeerSatisfactionEdges::default();
     let walk = ClosureWalk {
         lockfile,
-        include,
+        include: groups,
         installability,
-        skipped_peer_edges: if include.excludes_a_group() { &peer_edges } else { &no_peer_edges },
+        skipped_peer_edges: if groups.excludes_a_group() { &peer_edges } else { &no_peer_edges },
     };
     let mut belongs_to: HashMap<PackageKey, BelongsTo> = HashMap::new();
     let mut stack: Vec<(PackageKey, BelongsTo)> = Vec::new();
@@ -102,7 +121,7 @@ impl ClosureWalk<'_> {
 /// the command includes.
 fn queue_importer_deps(
     importer: &pnpm_lockfile::ProjectSnapshot,
-    include: Include,
+    include: LicensesInclude,
     stack: &mut Vec<(PackageKey, BelongsTo)>,
 ) {
     let mut queue_deps = |deps: Option<&ResolvedDependencyMap>, kind: BelongsTo| {
@@ -112,13 +131,13 @@ fn queue_importer_deps(
             }
         }
     };
-    if include.dependencies {
+    if include.groups.dependencies {
         queue_deps(importer.dependencies.as_ref(), BelongsTo::Prod);
     }
-    if include.dev_dependencies {
+    if include.groups.dev_dependencies {
         queue_deps(importer.dev_dependencies.as_ref(), BelongsTo::Dev);
     }
-    if include.optional_dependencies {
+    if include.project_optional_dependencies {
         queue_deps(importer.optional_dependencies.as_ref(), BelongsTo::Optional);
     }
 }

@@ -22,6 +22,7 @@ configured:
 | Maven | `/maven/` |
 | Python | `/pypi/` |
 | Container images | `/oci/` |
+| [File mirrors](file-mirrors.md) | `/files/` |
 
 `/<ecosystem>/~<name>/` addresses a named registry and `/<ecosystem>/` the
 ecosystem's default. Adding an ecosystem to a server therefore changes no URL
@@ -85,6 +86,9 @@ registries:
 defaultRegistry: main
 ```
 
+The hosted registries serve nobody until a
+[grant](configuration.md#granting-access-to-a-hosted-registry) covers them.
+
 For a `cargo` upstream, `url` is a sparse index root; for `pypi`, a Simple API
 root.
 
@@ -137,7 +141,9 @@ against the upstream index checksum.
 Use a pnpr token as the registry token. `cargo` sends it as a bare
 `Authorization` header, and pnpr accepts that alongside `Bearer`. A registry
 that is not anonymously readable advertises `auth-required`, so `cargo` sends
-the token on index and download requests too.
+the token on index and download requests too. A `401` from such a registry
+carries `WWW-Authenticate: Cargo login_url="<base>/me"`, so `cargo` prints where
+to log in.
 
 Crate names are compared case-insensitively, with `_` and `-` treated as
 equivalent. An exact `packages:` claim covers both spellings, including when
@@ -207,9 +213,9 @@ also work under a named registry's base URL. Deleted filenames cannot be uploade
 ## Package owners
 
 A hosted crate, Python project, or image repository records the accounts that
-own it, starting with the account that first publishes it. Under the default
-[`publish` rule](configuration.md#the-packages-map), only its owners and the
-`auth.admins` can publish to it.
+own it, starting with the account that first publishes it. When a
+[grant](configuration.md#grants) gives `publish` to `$owners` only, just its
+owners and the `auth.admins` can publish to it.
 
 Owners and `auth.admins` can add and remove owners when a grant gives them
 `annotate` on the package. Anyone who can read the

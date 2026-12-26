@@ -7,20 +7,26 @@
 use super::{
     FileDigest,
     FileDigests,
-    FileSignature,
-    Path,
-    PathBuf,
-    Validation,
 };
 use pnpm_lockfile::{
     Lockfile,
     LockfileResolution,
 };
-use pnpm_workspace_state::LocalDependencies;
-use std::collections::{
-    BTreeMap,
-    BTreeSet,
-    HashSet,
+use pnpm_workspace_state::{
+    FileSignature,
+    LocalDependencies,
+    Validation,
+};
+use std::{
+    collections::{
+        BTreeMap,
+        BTreeSet,
+        HashSet,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// Record the local dependencies of the lockfile at `lockfile_path`, and carry

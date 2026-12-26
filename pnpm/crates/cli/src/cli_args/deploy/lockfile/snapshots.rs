@@ -3,19 +3,25 @@ use super::{
     importer_package_dirs,
 };
 use crate::cli_args::deploy::{
-    HashMap,
-    LinkedWorkspaceProject,
+    SelectedProject,
+    peers::LinkedWorkspaceProject,
+    resolution::{
+        ResolveBases,
+        convert_snapshot,
+        create_file_url_key,
+        project_snapshot_to_snapshot_entry,
+    },
+};
+use pnpm_fs::lexical_normalize;
+use pnpm_lockfile::{
     Lockfile,
-    Path,
     PkgNameVerPeer,
     ProjectSnapshot,
-    ResolveBases,
-    SelectedProject,
     SnapshotEntry,
-    convert_snapshot,
-    create_file_url_key,
-    lexical_normalize,
-    project_snapshot_to_snapshot_entry,
+};
+use std::{
+    collections::HashMap,
+    path::Path,
 };
 
 pub(super) struct DeploySnapshots {
@@ -33,7 +39,7 @@ pub(super) fn convert_deploy_snapshots(
     let mut converted =
         DeploySnapshots { snapshots: HashMap::new(), linked_workspace_projects: HashMap::new() };
     for (key, snapshot) in lockfile.snapshots.iter().flatten() {
-        let output_key = super::convert_package_key(key, ctx)?;
+        let output_key = super::super::resolution::convert_package_key(key, ctx)?;
         converted.snapshots.insert(output_key, convert_snapshot(snapshot, ctx, lockfile_dir)?);
     }
     for (importer_path, project_snapshot) in &lockfile.importers {

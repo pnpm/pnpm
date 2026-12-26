@@ -1,15 +1,17 @@
 use super::{
     CWD,
+    flush_checks,
+    render,
+    state,
+};
+use pnpm_default_reporter::state::Output;
+use pnpm_reporter::{
     EngineVersions,
     InstallCheckLog,
     LogEvent,
     LogLevel,
-    Output,
     UnsupportedPackage,
     WantedPlatform,
-    flush_checks,
-    render,
-    state,
 };
 
 fn install_check(message: &str, unsupported: Option<UnsupportedPackage>) -> LogEvent {
@@ -233,8 +235,8 @@ fn footer_strips_control_characters() {
 
 #[test]
 fn unsupported_packages_are_hidden_below_warn_level() {
-    let mut reporter = super::state_with_options(super::ReporterOptions {
-        max_log_level: super::MaxLogLevel::Error,
+    let mut reporter = super::state_with_options(pnpm_default_reporter::state::ReporterOptions {
+        max_log_level: pnpm_default_reporter::MaxLogLevel::Error,
         ..Default::default()
     });
     render(&mut reporter, vec![unsupported_node("a@1.0.0", ">=99")]);
@@ -244,13 +246,14 @@ fn unsupported_packages_are_hidden_below_warn_level() {
 #[test]
 fn install_check_without_a_failed_check_warns_at_warn_level_but_not_error_level() {
     for (max_log_level, expected) in [
-        (super::MaxLogLevel::Warn, "[WARN] The nodeVersion setting is invalid"),
-        (super::MaxLogLevel::Error, ""),
+        (pnpm_default_reporter::MaxLogLevel::Warn, "[WARN] The nodeVersion setting is invalid"),
+        (pnpm_default_reporter::MaxLogLevel::Error, ""),
     ] {
-        let mut reporter = super::state_with_options(super::ReporterOptions {
-            max_log_level,
-            ..Default::default()
-        });
+        let mut reporter =
+            super::state_with_options(pnpm_default_reporter::state::ReporterOptions {
+                max_log_level,
+                ..Default::default()
+            });
         let frame =
             render(&mut reporter, vec![install_check("The nodeVersion setting is invalid", None)]);
         assert_eq!(frame, expected);
@@ -269,12 +272,12 @@ fn install_check_warning_strips_control_characters() {
 /// command to point at.
 #[test]
 fn footer_of_a_global_install_points_at_no_command() {
-    let mut reporter = super::state_with_options(super::ReporterOptions {
+    let mut reporter = super::state_with_options(pnpm_default_reporter::state::ReporterOptions {
         scope: pnpm_default_reporter::state::ScopeOptions {
             is_global: true,
-            ..super::ReporterOptions::default().scope
+            ..pnpm_default_reporter::state::ReporterOptions::default().scope
         },
-        ..super::ReporterOptions::default()
+        ..pnpm_default_reporter::state::ReporterOptions::default()
     });
     render(&mut reporter, vec![unsupported_platform("fsevents@2.3.3", darwin_only())]);
     let Output::Frame(frame) = flush_checks(&mut reporter) else {

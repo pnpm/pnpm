@@ -1,8 +1,10 @@
 use super::{
-    EngineMode,
+    super::{
+        EngineMode,
+        rebuild::rebuild_options,
+        run_install_inner,
+    },
     install_options_for,
-    rebuild_options,
-    run_install_inner,
 };
 use pnpm_modules_yaml::{
     Host,

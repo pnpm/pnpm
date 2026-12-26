@@ -1,6 +1,6 @@
 use super::{
+    super::_utils::pnpm_in,
     add_python_settings,
-    pnpm_in,
     project,
     python,
     serve,

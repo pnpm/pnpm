@@ -1,16 +1,14 @@
-use super::{
-    _utils::{
-        assert_shim_omits_path,
-        assert_success,
-        enable_gvs_in_workspace_yaml,
-        ndjson_records,
-        pnpm_in,
-    },
-    workspace_yaml::{
-        allow_builds,
-        append_workspace_yaml_key,
-        set_strict_dep_builds,
-    },
+use super::workspace_yaml::{
+    allow_builds,
+    append_workspace_yaml_key,
+    set_strict_dep_builds,
+};
+use crate::_utils::{
+    assert_shim_omits_path,
+    assert_success,
+    enable_gvs_in_workspace_yaml,
+    ndjson_records,
+    pnpm_in,
 };
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;

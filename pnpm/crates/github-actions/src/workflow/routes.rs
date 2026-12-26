@@ -1,16 +1,18 @@
-use super::{
-    HashSet,
-    QueryError,
-    Range,
-    graph::{
-        KeyKind,
-        MAX_MERGE_DEPTH,
-        NodeId,
-        YamlGraph,
-        YamlNode,
-    },
+use super::graph::{
+    KeyKind,
+    MAX_MERGE_DEPTH,
+    NodeId,
+    YamlGraph,
+    YamlNode,
 };
-use std::collections::HashMap;
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    ops::Range,
+};
+use yamlpath::QueryError;
 
 const MAX_MERGE_STEPS: usize = 4_096;
 

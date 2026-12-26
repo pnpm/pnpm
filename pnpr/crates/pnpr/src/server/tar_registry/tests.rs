@@ -1,10 +1,10 @@
 use super::{
-    BTreeMap,
-    DerivedTar,
     restore_tgz_integrities,
     tgz_integrity_key,
 };
+use pnpr_storage::DerivedTar;
 use serde_json::json;
+use std::collections::BTreeMap;
 
 const TAR_INTEGRITY: &str = "sha512-tar";
 

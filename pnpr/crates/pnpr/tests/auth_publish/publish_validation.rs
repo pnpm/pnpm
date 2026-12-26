@@ -1,25 +1,35 @@
 use super::{
-    BASE64,
-    Body,
-    Request,
-    ServiceExt,
-    StatusCode,
-    TempDir,
-    Value,
     add_user_and_get_token,
     body_bytes,
     body_json,
-    json,
+    put_json,
+    router,
+    static_config,
+};
+use crate::npm::{
     npm_tgz,
     npm_tgz_with,
     publish_doc,
-    put_json,
-    router,
     sha1_hex,
     sri_sha512,
-    static_config,
 };
-use base64::Engine;
+use axum::{
+    body::Body,
+    http::{
+        Request,
+        StatusCode,
+    },
+};
+use base64::{
+    Engine,
+    engine::general_purpose::STANDARD as BASE64,
+};
+use serde_json::{
+    Value,
+    json,
+};
+use tempfile::TempDir;
+use tower::ServiceExt;
 
 #[tokio::test]
 async fn publish_rejects_a_non_semver_version_key_before_storing_anything() {

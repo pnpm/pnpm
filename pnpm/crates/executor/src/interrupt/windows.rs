@@ -189,10 +189,8 @@ fn is_cmd(pid: u32) -> bool {
 /// Whether any process names `pid` as its parent, other than the console
 /// host Windows starts for a console process that has no console to share.
 ///
-/// A process left behind by an earlier holder of the pid reads as a child
-/// too, and so does everything when the process list cannot be read.
-/// Either only keeps pnpm waiting, and the next interrupt still ends the
-/// child.
+/// Everything reads as a child when the process list cannot be read. That
+/// only keeps pnpm waiting, and the next interrupt still ends the child.
 fn has_child_processes(pid: u32) -> bool {
     pnpm_ffi_process::has_children(pid, "conhost.exe").unwrap_or(true)
 }

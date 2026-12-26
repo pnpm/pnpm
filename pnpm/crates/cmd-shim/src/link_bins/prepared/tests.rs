@@ -1,8 +1,8 @@
 use super::{
-    Arc,
-    HashMap,
-    LinkBinsOptions,
-    PackageBinSource,
+    super::{
+        LinkBinsOptions,
+        PackageBinSource,
+    },
     PreparedPackageBins,
     link_bins_of_packages_precomputed,
 };
@@ -10,7 +10,11 @@ use crate::{
     Host,
     link_bins_of_packages,
 };
-use std::fs;
+use std::{
+    collections::HashMap,
+    fs,
+    sync::Arc,
+};
 
 #[test]
 fn cached_commands_match_normal_links_and_still_probe_and_repair_every_winner() {

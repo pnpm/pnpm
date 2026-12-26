@@ -1,15 +1,19 @@
 use super::{
-    DependencyGroup,
-    HashMap,
-    Mutex,
-    ResolveDependencyTreeOptions,
-    ResolveOptions,
-    ResolveResult,
     StubResolver,
-    assert_eq,
     fake_manifest,
+};
+use crate::resolve_dependency_tree::{
+    ResolveDependencyTreeOptions,
     resolve_dependency_tree,
 };
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_resolving_resolver_base::{
+    ResolveOptions,
+    ResolveResult,
+};
+use pretty_assertions::assert_eq;
+use rustc_hash::FxHashMap as HashMap;
+use std::sync::Mutex;
 
 /// Regression for [#11939](https://github.com/pnpm/pnpm/issues/11939):
 /// a workspace-link dependency whose linked package declares peer

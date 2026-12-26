@@ -18,25 +18,18 @@ pub(super) use walk_context::{
     index_peer_provider_children,
 };
 
+pub(super) use cut_targets::CycleTable;
+
 pub(crate) use missing_names::{
     MissingNames,
-    children_scc_ids,
     index_missing_names,
 };
 
 mod snapshot_budget;
 mod walk_context;
 use walk_context::{
-    ChildChains,
-    ChildOutputs,
-    ChildParentRefs,
     ChildrenWalk,
-    DeferredChildren,
-    NodeEntry,
-    NodePeers,
-    NodePeersContext,
     SettledPeers,
-    WalkResult,
 };
 
 mod missing_names;
@@ -49,62 +42,43 @@ mod peer_providers;
 mod canonical_cycles;
 mod child_walk;
 
+mod cut_target_walk;
+mod cut_targets;
+use cut_target_walk::CutTargetState;
+
 mod node_walk;
 
 use crate::{
     dependencies_graph::{
         DependenciesGraph,
-        MissingPeer,
-        ParentChain,
-        PeerDependencyIssue,
         PeerDependencyIssues,
     },
     node_id::NodeId,
     resolve_peers::{
         ResolvePeersOptions,
         ResolvePeersResult,
-        cache::{
-            CacheHitContext,
-            DeferredChildContext,
-            PeerProviderChildren,
-            PeersCacheItem,
-            UndoRealize,
-            merge_realize_undo,
-        },
         context::{
             ComparablePeerRange,
             CurrentProviderSource,
-            ParentPkgInfo,
-            ParentRef,
             ParentRefs,
             SharedChain,
             importer_relative_link_dep_path,
             insert_parent_ref,
-            link_node_id_as_dep_path,
-            peer_id_pair,
             remap_link_node_id,
         },
         discovery::PeerDiscoveryCaches,
         finalize::{
             NodeRecord,
             PendingPeerEdge,
-            WalkedNode,
         },
     },
     resolved_tree::{
-        ChildEdge,
         DirectDep,
-        PeerDep,
         ResolvedPackage,
         ResolvedTree,
-        TreeChildren,
     },
 };
-use pnpm_deps_path::{
-    DepPath,
-    PeerId,
-    link_path_to_peer_version,
-};
+use pnpm_deps_path::DepPath;
 use rustc_hash::{
     FxHashMap as HashMap,
     FxHashSet as HashSet,
@@ -189,12 +163,9 @@ pub(super) struct PeerWalkTraversal {
     /// Canonical back-edge targets realized but not yet walked; the
     /// walk drivers drain this after their direct-dep loops.
     pub(super) pending_canonical_nodes: Vec<NodeId>,
-    /// Set while [`Walker::drain_pending_canonical_nodes`] walks a shared
-    /// back-edge target at importer context: those walks must not emit
-    /// missing-peer issues; every real position reports its own state,
-    /// and an importer-context miss there would demand an auto-install
-    /// the positions do not need.
+    /// Set inside [`Walker::drain_pending_canonical_nodes`].
     in_canonical_drain: bool,
+    cut_targets: CutTargetState,
     pub(super) snapshot_budget: SnapshotBudget,
 }
 
@@ -284,6 +255,7 @@ impl<'tree> Walker<'tree> {
                 visited_in_tree: HashSet::default(),
                 pending_canonical_nodes: Vec::new(),
                 in_canonical_drain: false,
+                cut_targets: CutTargetState::default(),
                 snapshot_budget: SnapshotBudget::default(),
             },
             providers: PeerWalkProviders {
@@ -346,6 +318,7 @@ impl Walker<'_> {
     /// providers at root context, draining the canonical queue after
     /// each.
     fn walk_direct(&mut self, direct: &[DirectDep], root: &RootWalk) {
+        self.plan_cut_only_targets(direct);
         let (own_direct, provider_direct): (Vec<&DirectDep>, Vec<&DirectDep>) = direct
             .iter()
             .partition(|dep| {
@@ -369,6 +342,7 @@ impl Walker<'_> {
         self.drain_pending_canonical_nodes(&root.importer_parents, &root.parent_dep_paths);
         self.resolve_pruned_peer_providers(&provider_direct, &root.context());
         self.drain_pending_canonical_nodes(&root.importer_parents, &root.parent_dep_paths);
+        self.publish_cut_only_issues();
     }
 
     fn importer_direct_dep_paths(

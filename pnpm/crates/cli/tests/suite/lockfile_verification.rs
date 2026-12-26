@@ -170,6 +170,50 @@ fn non_strict_minimum_release_age_falls_back_when_no_mature_version_matches() {
     drop((root, mock_instance));
 }
 
+/// An age whose cutoff precedes the earliest timestamp rejects every
+/// version, as the 100-year age of
+/// [`install_fails_under_huge_minimum_release_age`] does, rather than turning
+/// the check off for the run.
+#[test]
+fn fresh_resolution_rejects_every_version_under_an_age_past_the_earliest_timestamp() {
+    for minutes in [60 * 24 * 365 * 13_000, u64::MAX] {
+        let CommandTempCwd {
+            pacquet,
+            root,
+            workspace,
+            npmrc_info,
+            ..
+        } = CommandTempCwd::init().add_mocked_registry();
+        let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+        let package_json = serde_json::json!({
+            "dependencies": {
+                "@pnpm.e2e/hello-world-js-bin": "1.0.0",
+            },
+        });
+        fs::write(workspace.join("package.json"), package_json.to_string())
+            .expect("write package.json");
+        set_minimum_release_age(&workspace, minutes);
+        append_workspace_yaml_key(&workspace, "minimumReleaseAgeStrict", true);
+
+        let output = pacquet
+            .with_args(["install", "--ignore-scripts"])
+            .output()
+            .expect("spawn pacquet install");
+
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success() && stderr.contains("ERR_PNPM_NO_MATURE_MATCHING_VERSION"),
+            "minimumReleaseAge: {minutes} must reject every version; stderr:\n{stderr}",
+        );
+        assert!(
+            !workspace.join("pnpm-lock.yaml").exists(),
+            "a rejected resolution writes no lockfile",
+        );
+
+        drop((root, mock_instance));
+    }
+}
+
 /// `trustLockfile: true` short-circuits the verification gate so a
 /// lockfile that would otherwise trip the policy
 /// (`minimumReleaseAge: 100 years` rejects every published version)

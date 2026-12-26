@@ -117,10 +117,6 @@ pub fn where_refused_key_belongs(camel_key: &str) -> String {
         return "Set macosBackup.excludeModulesDir or macosBackup.excludeStoreDir in the global config.yaml instead"
             .to_string();
     }
-    if camel_key == "skillsDirs" {
-        return "Set it in the global config.yaml instead. A project may set only an empty list, which turns agent skills off"
-            .to_string();
-    }
     if is_never_a_file_setting(&to_kebab_case(camel_key)) {
         let kebab_key = to_kebab_case(camel_key);
         let env_key = kebab_key.to_uppercase().replace('-', "_");

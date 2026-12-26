@@ -10,17 +10,17 @@ pub(super) use pnpr_route::split_package_identifier;
 
 use super::{
     AppState,
-    CanonicalPackageName,
-    RegistryError,
-    RegistrySource,
-    Value,
+    package_reads::RegistrySource,
 };
 use pnpm_package_manifest::{
     MAX_PRECALCULATED_BINS_BYTES,
     serialize_precalculated_bins,
 };
 use pnpr_config::RoutingConfig;
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::DerivedTar;
+use serde_json::Value;
 use ssri::{
     Algorithm,
     Integrity,
@@ -48,7 +48,7 @@ pub(super) struct DistView<'a> {
     /// Whether the addressed registry declares `tarballs: tar`.
     pub(super) tar_registry: bool,
     /// The upstream's `minimumReleaseAge`, which hides young versions.
-    pub(super) release_age: Option<&'a Arc<super::ReleaseAgeFilter>>,
+    pub(super) release_age: Option<&'a Arc<super::release_age::ReleaseAgeFilter>>,
 }
 
 /// The tar-integrity table of `name` when `source` can serve the package.

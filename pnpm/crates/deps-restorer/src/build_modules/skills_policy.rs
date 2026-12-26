@@ -1,23 +1,23 @@
 //! Deciding which agent skills a dependency may link.
 
-use super::{
-    HashMap,
+use super::allow_build_policy::{
+    git_repo_allow_build_key_from_dep_path,
+    is_dep_path_allow_build_key,
+    is_git_repo_allow_build_key,
+    normalize_build_dep_path,
+    parse_dep_path_name_version,
+    registry_version,
+};
+use crate::version_policy::{
     VersionPolicyError,
-    allow_build_policy::{
-        git_repo_allow_build_key_from_dep_path,
-        is_dep_path_allow_build_key,
-        is_git_repo_allow_build_key,
-        normalize_build_dep_path,
-        parse_dep_path_name_version,
-        registry_version,
-    },
     expand_package_version_spec,
-    get_pkg_id_with_patch_hash,
 };
 use pnpm_config::{
     SkillsPermission,
     version_policy::policy_version_key,
 };
+use pnpm_deps_path::get_pkg_id_with_patch_hash;
+use std::collections::HashMap;
 
 /// Whether `version` (the peer-free version half of a dep path) names a local
 /// directory (`link:` or non-tarball `file:`).

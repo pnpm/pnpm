@@ -1,15 +1,17 @@
 use super::{
-    BuildModulesError,
-    DirectoryBinPlan,
-    HashSet,
-    HoistedBinPlans,
-    PackageKey,
-    Path,
+    super::super::BuildModulesError,
     refresh_directory,
 };
-use std::sync::atomic::{
-    AtomicUsize,
-    Ordering,
+use crate::build_options::HoistedBinPlans;
+use pnpm_cmd_shim::DirectoryBinPlan;
+use pnpm_lockfile::PackageKey;
+use std::{
+    collections::HashSet,
+    path::Path,
+    sync::atomic::{
+        AtomicUsize,
+        Ordering,
+    },
 };
 
 #[test]

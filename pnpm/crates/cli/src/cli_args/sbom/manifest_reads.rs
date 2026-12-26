@@ -1,23 +1,31 @@
 use super::{
-    HashSet,
-    LicenseText,
-    LicenseTextMode,
-    Path,
-    PathBuf,
-    PkgNameVerPeer,
+    BomRef,
     SbomComponent,
-    VirtualStoreLayout,
+    license_texts::{
+        LicenseText,
+        LicenseTextMode,
+        read_license_texts,
+    },
+    metadata::{
+        extract_bugs_url,
+        extract_description,
+        extract_repository,
+    },
+};
+use pnpm_deps_restorer::VirtualStoreLayout;
+use pnpm_lockfile::PkgNameVerPeer;
+use pnpm_package_manifest::{
     extract_author,
-    extract_bugs_url,
-    extract_description,
     extract_homepage,
     extract_license,
-    extract_repository,
     safe_read_package_json_from_dir,
 };
-use crate::cli_args::license_file::{
-    MAX_LICENSE_FILE_SIZE,
-    read_license_file_bounded,
+use std::{
+    collections::HashSet,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 const MAX_TOTAL_LICENSE_TEXTS_BYTES: usize = 64 * 1024 * 1024;
@@ -30,8 +38,8 @@ const MAX_TOTAL_LICENSE_TEXTS_BYTES: usize = 64 * 1024 * 1024;
 /// installed.
 #[derive(Default)]
 pub(super) struct ManifestReads {
-    /// Purls whose component carries the metadata of a manifest.
-    described: HashSet<String>,
+    /// The `bom_ref` of each component that carries the metadata of a manifest.
+    described: HashSet<BomRef>,
     /// Package directories already tried, whether a manifest was found or not.
     read_dirs: HashSet<PathBuf>,
     /// `--gather-license-texts`: whether components also carry the license
@@ -53,10 +61,10 @@ impl ManifestReads {
         }
     }
 
-    /// Records that `purl`'s component already carries a manifest's
+    /// Records that the component `bom_ref` already carries a manifest's
     /// metadata, such as a linked workspace project's own.
-    pub(super) fn mark_described(&mut self, purl: String) {
-        self.described.insert(purl);
+    pub(super) fn mark_described(&mut self, bom_ref: BomRef) {
+        self.described.insert(bom_ref);
     }
 
     /// Reads license texts from `dir` when `--gather-license-texts` is
@@ -84,7 +92,7 @@ impl ManifestReads {
         let Some(layout) = layout else {
             return;
         };
-        if self.described.contains(&component.purl) {
+        if self.described.contains(&component.bom_ref) {
             return;
         }
         let requested_dir = layout
@@ -111,69 +119,8 @@ impl ManifestReads {
         component.repository = extract_repository(&manifest);
         component.bugs_url = extract_bugs_url(&manifest);
         component.license_texts = self.read_license_texts(&pkg_dir);
-        self.mark_described(component.purl.clone());
+        self.mark_described(component.bom_ref.clone());
     }
-}
-
-/// The license texts shipped in an installed package directory, ordered by
-/// file name. Best-effort: symlinks, non-regular files, oversized files, blank
-/// files, and files that are not UTF-8 are skipped.
-fn read_license_texts(pkg_dir: &Path, remaining_bytes: &mut usize) -> Vec<LicenseText> {
-    let Ok(entries) = std::fs::read_dir(pkg_dir) else {
-        return Vec::new();
-    };
-    let mut file_names: Vec<_> = entries
-        .flatten()
-        .filter(|entry| {
-            is_license_file_name(&entry.file_name())
-                && entry.file_type().is_ok_and(|kind| kind.is_file())
-        })
-        .map(|entry| entry.file_name())
-        .collect();
-    file_names.sort_unstable();
-    let mut texts = Vec::new();
-    for file_name in file_names {
-        if *remaining_bytes == 0 {
-            break;
-        }
-        let Some(name) = file_name.to_str() else {
-            continue;
-        };
-        let max_bytes = (*remaining_bytes).min(MAX_LICENSE_FILE_SIZE);
-        let Some(bytes) = read_license_file_bounded(&pkg_dir.join(&file_name), max_bytes) else {
-            continue;
-        };
-        let Ok(content) = String::from_utf8(bytes) else {
-            continue;
-        };
-        if content.trim().is_empty() {
-            continue;
-        }
-        *remaining_bytes = remaining_bytes.saturating_sub(content.len());
-        texts.push(LicenseText { name: name.to_owned(), content });
-    }
-    texts
-}
-
-/// Extensions of the code and data files a package may name after licenses,
-/// such as `license-checker.js` or `licenses.json`.
-const NON_LICENSE_EXTENSIONS: &[&str] = &[
-    "c", "cjs", "cpp", "cs", "cts", "go", "h", "java", "js", "json", "jsx", "map", "mjs", "mts",
-    "php", "ps1", "py", "rb", "rs", "sh", "ts", "tsx",
-];
-
-fn is_license_file_name(name: &std::ffi::OsStr) -> bool {
-    let Some(name) = name.to_str() else {
-        return false;
-    };
-    let lowercase = name.to_ascii_lowercase();
-    let has_license_prefix = ["license", "licence", "copying"]
-        .iter()
-        .any(|prefix| lowercase.starts_with(prefix));
-    let is_code_or_data = lowercase
-        .rsplit_once('.')
-        .is_some_and(|(_, extension)| NON_LICENSE_EXTENSIONS.contains(&extension));
-    has_license_prefix && !is_code_or_data
 }
 
 /// The resolved directory of `package_name` in the slot, or `None` when it is

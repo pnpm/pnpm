@@ -3,23 +3,29 @@
 use super::{
     super::{
         BuildModulesError,
-        LogEvent,
-        LogLevel,
-        PackageKey,
-        Path,
-        PathBuf,
         RebuildOptions,
-        Reporter,
-        RunPostinstallHooks,
-        SkippedOptionalDependencyLog,
-        SkippedOptionalPackage,
-        SkippedOptionalReason,
         bin_dirs_in_all_parent_dirs,
-        run_postinstall_hooks,
     },
     BuildOneSnapshot,
     dependency_bins,
     linked_copies,
+};
+use pnpm_executor::{
+    RunPostinstallHooks,
+    run_postinstall_hooks,
+};
+use pnpm_lockfile::PackageKey;
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
+    Reporter,
+    SkippedOptionalDependencyLog,
+    SkippedOptionalPackage,
+    SkippedOptionalReason,
+};
+use std::path::{
+    Path,
+    PathBuf,
 };
 
 /// The package whose lifecycle scripts a build runs.
@@ -128,6 +134,23 @@ fn prepare_build_files(
 pub(super) fn builds_in_project_slots(context: &BuildOneSnapshot<'_>) -> bool {
     context.directories.pkg_roots_by_key.is_none()
         && !context.directories.layout.enable_global_virtual_store()
+}
+
+/// Record that the project-local slot of `snapshot_key` holds its patch.
+pub(super) fn record_patched(
+    context: &BuildOneSnapshot<'_>,
+    snapshot_key: &PackageKey,
+) -> Result<(), BuildModulesError> {
+    if !builds_in_project_slots(context) {
+        return Ok(());
+    }
+    let layout = context.directories.layout;
+    crate::slot_marker::SlotMarker::Unpatched
+        .clear(layout, snapshot_key)
+        .map_err(|source| BuildModulesError::RecordPatched {
+            path: layout.slot_dir(snapshot_key),
+            source,
+        })
 }
 
 /// Mark a slot that a side-effects cache restore may fill with shared files.

@@ -500,9 +500,11 @@ fn a_held_runtime_lock_installs_the_runtime_privately() {
     let environment = managed_runtime_environment(&root);
     fs::remove_dir_all(&environment).unwrap();
     fs::remove_dir_all(root.path().join("store/v11/links")).unwrap();
-    // A lock directory with no liveness record is one an older pnpm
-    // holds, and counts as held until it ages out.
-    fs::create_dir_all(environment.with_extension("lock")).unwrap();
+    // A lock directory with an owner but no liveness record is one an older
+    // pnpm holds, and counts as held until it ages out.
+    let lock_dir = environment.with_extension("lock");
+    fs::create_dir_all(&lock_dir).unwrap();
+    fs::write(lock_dir.join("owner"), "held-by-test").unwrap();
 
     dispatch();
 

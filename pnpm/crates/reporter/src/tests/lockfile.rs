@@ -1,17 +1,17 @@
-use super::{
+use crate::{
     Envelope,
     LockfileVerificationLog,
     LockfileVerificationMessage,
     LogEvent,
     LogLevel,
-    Pipe,
     SkippedOptionalDependencyLog,
     SkippedOptionalPackage,
     SkippedOptionalParent,
     SkippedOptionalReason,
-    Value,
-    assert_eq,
 };
+use pipe_trait::Pipe;
+use pretty_assertions::assert_eq;
+use serde_json::Value;
 
 /// `resolution_failure` payload uses the second `package` variant:
 /// no `id`, optional `name` / `version`, and a `bareSpecifier`

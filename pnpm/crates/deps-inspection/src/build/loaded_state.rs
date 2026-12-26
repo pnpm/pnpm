@@ -1,19 +1,28 @@
-use super::{
-    BTreeMap,
-    Context,
-    HashMap,
-    HashSet,
-    Host,
-    IntoDiagnostic,
+use super::super::{
+    dep_types::detect_dep_types,
+    pkg_info::PkgInfoEnv,
+};
+use miette::Context;
+use pnpm_fs::lexical_normalize;
+use pnpm_lockfile::{
     Lockfile,
-    Modules,
-    Path,
-    PathBuf,
-    PkgInfoEnv,
     RegistryOptions,
-    detect_dep_types,
-    lexical_normalize,
+};
+use pnpm_modules_yaml::{
+    Host,
+    Modules,
     read_modules_manifest,
+};
+use std::{
+    collections::{
+        BTreeMap,
+        HashMap,
+        HashSet,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// The lockfiles and modules-manifest state one tree build runs
@@ -51,16 +60,13 @@ impl LoadedState {
             });
         let modules_dir = pnpm_fs::realpath_missing(&modules_dir_raw)
             .unwrap_or_else(|_| lexical_normalize(&modules_dir_raw));
-        let modules = read_modules_manifest::<Host>(&modules_dir)
-            .into_diagnostic()
-            .wrap_err("read the modules manifest")?;
+        let modules =
+            read_modules_manifest::<Host>(&modules_dir).wrap_err("read the modules manifest")?;
         let current_lockfile =
             Lockfile::load_current_from_install_state_dir(&modules_dir.join(".pnpm"))
-                .into_diagnostic()
                 .wrap_err("load the current lockfile")?;
-        let wanted_lockfile = Lockfile::load_wanted_from_dir(lockfile_dir)
-            .into_diagnostic()
-            .wrap_err("load the wanted lockfile")?;
+        let wanted_lockfile =
+            Lockfile::load_wanted_from_dir(lockfile_dir).wrap_err("load the wanted lockfile")?;
         Ok(LoadedState {
             modules_dir,
             relative_modules_dir,
