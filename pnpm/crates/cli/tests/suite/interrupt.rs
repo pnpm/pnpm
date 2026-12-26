@@ -940,7 +940,7 @@ fn a_recursive_script_failing_after_a_handled_interrupt_is_still_reported() {
         output.contains("ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL"),
         "a script that fails on its own is still a run failure\n{output}",
     );
-    assert_eq!(status.code(), Some(1), "the run failed\n{output}");
+    assert_eq!(status.code(), Some(3), "the script exited 3, so pnpm does too\n{output}");
 
     drop(root);
 }

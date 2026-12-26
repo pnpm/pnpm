@@ -474,6 +474,28 @@ fn recursive_run_bail_without_report_summary_writes_no_file() {
     drop(root);
 }
 
+/// The run ends with the exit code of the script that stopped it, as a
+/// single-project run does.
+#[test]
+fn recursive_run_bail_propagates_failing_script_exit_code() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let build = |name: &str, body: &str| json!({ "name": name, "version": "1.0.0", "scripts": { "build": body } });
+    write_workspace(
+        &workspace,
+        &[("project-1", build("project-1", "exit 5")), ("project-2", build("project-2", "exit 0"))],
+    );
+
+    let output = pacquet
+        .with_arg("-r")
+        .with_arg("run")
+        .with_arg("build")
+        .output()
+        .expect("spawn pacquet");
+    assert_eq!(output.status.code(), Some(5), "the script's exit code must propagate");
+
+    drop(root);
+}
+
 /// Recursion guard: when `npm_lifecycle_event` matches the requested
 /// script AND `PNPM_SCRIPT_SRC_DIR` matches a project root, that
 /// project is skipped so a script that itself invokes `pacquet -r run
