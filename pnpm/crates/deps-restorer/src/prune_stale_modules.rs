@@ -114,7 +114,9 @@ impl PruneStaleModules<'_> {
             current_lockfile: self.previous.lockfile,
             linked: self.linked,
             dedupe_direct_deps: self.config.dedupe_direct_deps,
-            reported: ReportedRemovals::DroppedOrUnlinked { previous: self.previous },
+            reported: ReportedRemovals::DroppedOrUnlinked {
+                previously_skipped: self.previous.skipped,
+            },
             slot_dirs: [self.config.virtual_store_dir(), &self.config.global_virtual_store_dir],
         }
         .unlink::<Reporter>()?;
@@ -162,10 +164,10 @@ pub(crate) struct StaleDirectDepLinks<'a> {
 /// Which removals [`StaleDirectDepLinks::unlink`] reports.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum ReportedRemovals<'a> {
-    /// Every dependency `previous` linked that this install does not, and
-    /// every link the pass removed. A link the root provides stays in the
+    /// Every dependency the previous install linked that this one does not,
+    /// and every link the pass removed. A link the root provides stays in the
     /// lockfile, so only its removal is a change to report.
-    DroppedOrUnlinked { previous: PreviousInstall<'a> },
+    DroppedOrUnlinked { previously_skipped: &'a SkippedSnapshots },
     /// The `link:` dependencies whose link the pass removed. The hoisted
     /// linker reports its other removals from
     /// [`crate::report_direct_dependency_changes`].
@@ -180,9 +182,9 @@ impl ReportedRemovals<'_> {
         unlinked: bool,
     ) -> bool {
         match self {
-            ReportedRemovals::DroppedOrUnlinked { previous } => {
+            ReportedRemovals::DroppedOrUnlinked { previously_skipped } => {
                 let key = version.resolved_key(alias);
-                let was_skipped = key.is_some_and(|key| previous.skipped.contains(&key));
+                let was_skipped = key.is_some_and(|key| previously_skipped.contains(&key));
                 unlinked || !(still_wanted || was_skipped)
             }
             ReportedRemovals::UnlinkedLinkDependencies => {
