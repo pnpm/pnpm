@@ -16,6 +16,7 @@ Based on `debian:stable-slim` with the pnpm standalone binary. Node.js is **not*
 | `<major>`             | Tracks the latest stable release within that major (e.g. `11`).         |
 | `latest`              | Highest stable pnpm version. Not updated for prereleases.               |
 | `<version>-alpine`, `<major>-alpine`, `alpine` | The same, based on Alpine Linux with the musl build of pnpm. |
+| `<version>-distroless`, `<major>-distroless`, `distroless` | The same, based on [distroless](https://github.com/GoogleContainerTools/distroless), without a shell or a system package manager. |
 
 ## Alpine variant
 
@@ -28,6 +29,12 @@ FROM node:24-alpine
 COPY --from=ghcr.io/pnpm/pnpm:12-alpine /opt/pnpm /opt/pnpm
 RUN for bin in pnpm pn pnpx pnx; do ln -s "/opt/pnpm/$bin" "/usr/local/bin/$bin"; done
 ```
+
+## Distroless variant
+
+The `-distroless` tags are the `pnpm-distroless` stage of `Dockerfile`, based on `gcr.io/distroless/cc`. They are published for pnpm 12 and later. See [the documentation](https://pnpm.io/docker#distroless-image) for usage and limitations.
+
+The stage copies `env` and libatomic from the Debian stage, so both base images have to be on the same Debian release.
 
 ## Supported platforms
 
@@ -84,7 +91,7 @@ docker buildx build \
 docker run --rm pnpm-test pnpm --version
 ```
 
-For the Alpine image, checksum `pnpm-linux-x64-musl.tar.gz` instead and pass `-f docker/Dockerfile.alpine`.
+For the Alpine image, checksum `pnpm-linux-x64-musl.tar.gz` instead and pass `-f docker/Dockerfile.alpine`. For the distroless image, pass `--target pnpm-distroless`.
 
 ## Release
 
