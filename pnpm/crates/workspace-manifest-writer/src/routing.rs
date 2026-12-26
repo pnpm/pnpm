@@ -152,11 +152,13 @@ impl WorkspaceManifests {
         merged: Option<&Manifest>,
     ) -> Result<ManifestTarget, UpdateWorkspaceManifestError> {
         let slot = SettingSlot::Setting("minimumReleaseAgeExclude".to_owned());
-        let unowned = self.includes
-            .as_ref()
-            .is_none_or(|includes| includes.owner(&slot) == SettingOwner::Unowned);
-        if unowned && merged.is_some_and(|manifest| manifest.exceptions.nested_age) {
-            return self.target_for_setting("agePolicy");
+        if let Some(includes) = &self.includes
+            && includes.owner(&slot) == SettingOwner::Unowned
+            && merged.is_some_and(|manifest| manifest.exceptions.nested_age)
+            && let SettingOwner::Include(IncludeSource::Local { path, .. }) =
+                includes.owner(&SettingSlot::Setting("agePolicy".to_owned()))
+        {
+            return Ok(included_target(path));
         }
         self.target_for(&slot)
     }

@@ -372,3 +372,23 @@ fn automatic_exclusions_respect_a_separate_reservation() {
     let error = update_workspace_manifest(dir.path(), &opts).unwrap_err();
     assert!(matches!(error, UpdateWorkspaceManifestError::OwnedByConfigDependency { .. }));
 }
+
+#[test]
+fn unowned_exclusions_stay_local_when_a_config_dependency_sets_the_minimum() {
+    let dir = TempDir::new().unwrap();
+    let root = "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [agePolicy]\n";
+    fs::write(dir.path().join("pnpm-workspace.yaml"), root).unwrap();
+    let package = dir.path().join("node_modules/.pnpm-config/policy");
+    fs::create_dir_all(&package).unwrap();
+    fs::write(package.join("package.json"), r#"{"pnpm":{"config":"config.yaml"}}"#).unwrap();
+    fs::write(package.join("config.yaml"), "agePolicy:\n  min: 7d\n").unwrap();
+    let opts = UpdateWorkspaceManifestOptions {
+        added_minimum_release_age_excludes: &["example@1.0.0".to_string()],
+        ..Default::default()
+    };
+    update_workspace_manifest(dir.path(), &opts).unwrap();
+    let updated = read(dir.path(), "pnpm-workspace.yaml");
+    assert!(updated.contains("minimumReleaseAgeExclude:"), "{updated}");
+    assert!(updated.contains("example@1.0.0"), "{updated}");
+    assert_eq!(read(&package, "config.yaml"), "agePolicy:\n  min: 7d\n");
+}

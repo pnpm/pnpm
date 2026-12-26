@@ -166,13 +166,22 @@ pub(super) fn defined_slots(key: &str, value: &Value) -> Vec<SettingSlot> {
 }
 
 fn add_age_policy_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
-    let failure = value.get("onFail");
+    if value.is_null() {
+        return;
+    }
+    let defined = |map: &Value, key: &str| {
+        map.get(key)
+            .is_some_and(|field| !field.is_null())
+    };
+    let failure = value
+        .get("onFail")
+        .filter(|action| !action.is_null());
     let sets_action =
-        |key: &str| failure.is_some_and(|action| !action.is_mapping() || action.get(key).is_some());
+        |key: &str| failure.is_some_and(|action| !action.is_mapping() || defined(action, key));
     for (defined, alias) in [
-        (!value.is_mapping() || value.get("min").is_some(), "minimumReleaseAge"),
-        (value.get("exclude").is_some(), "minimumReleaseAgeExclude"),
-        (value.get("unused").is_some(), "minimumReleaseAgeExcludePrune"),
+        (!value.is_mapping() || defined(value, "min"), "minimumReleaseAge"),
+        (defined(value, "exclude"), "minimumReleaseAgeExclude"),
+        (defined(value, "unused"), "minimumReleaseAgeExcludePrune"),
         (sets_action("noMatureVersion"), "minimumReleaseAgeStrict"),
         (sets_action("missingTime"), "minimumReleaseAgeIgnoreMissingTime"),
     ] {

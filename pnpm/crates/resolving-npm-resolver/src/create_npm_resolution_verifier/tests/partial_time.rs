@@ -195,5 +195,8 @@ async fn registry_can_require_timestamps_when_the_global_policy_warns() {
         Some(pnpm_lockfile::AgePolicyAction::Error),
     )
     .await;
-    assert!(matches!(result, ResolutionVerification::Err { .. }));
+    let ResolutionVerification::Err { reason, .. } = result else {
+        panic!("expected Err, got {result:?}");
+    };
+    assert!(reason.contains("missing publish time"), "{reason}");
 }

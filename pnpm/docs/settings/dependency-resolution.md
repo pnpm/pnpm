@@ -506,7 +506,7 @@ agePolicy:
 
 Each option takes precedence over its corresponding `minimumReleaseAge` setting in the same file. If you use included files, keep both spellings of a setting in the same file.
 
-Keep the flat settings until every contributor and CI job uses a pnpm version that supports `agePolicy`. Older versions can ignore the group, including exclusions pnpm adds to it. Before downgrading, move the policy and its current exclusions back to the flat settings.
+Keep the flat settings until every contributor and CI job uses a pnpm version that supports `agePolicy`. Older versions can ignore the group, including exclusions pnpm adds to it. Before downgrading, move the policy and its current exclusions back to the flat settings. Replace `agePolicy` in any `include` lists with the corresponding flat setting names.
 
 ### minimumReleaseAge
 

@@ -1273,3 +1273,25 @@ fn grouped_age_settings_cannot_override_another_owner() {
         assert!(matches!(error, IncludeError::DuplicateSetting { .. }), "{error:?}");
     }
 }
+
+#[test]
+fn null_age_policy_fields_leave_flat_settings_to_their_owner() {
+    for policy in [
+        "null",
+        "{min: null, exclude: null, unused: null, onFail: null}",
+        "{onFail: {noMatureVersion: null, missingTime: null}}",
+    ] {
+        let dir = workspace(&[
+            (
+                "pnpm-workspace.yaml",
+                concat!(
+                    "include:\n  ./policy.yaml: '*'\nminimumReleaseAge: 1440\n",
+                    "minimumReleaseAgeExclude: []\nminimumReleaseAgeExcludePrune: true\n",
+                    "minimumReleaseAgeStrict: true\nminimumReleaseAgeIgnoreMissingTime: false\n",
+                ),
+            ),
+            ("policy.yaml", &format!("agePolicy: {policy}\n")),
+        ]);
+        load(dir.path()).unwrap();
+    }
+}

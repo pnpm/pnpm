@@ -155,6 +155,8 @@ registries:
 
 With `warn`, pnpm warns and skips the age check for undated versions. With `error`, pnpm requires a publication time. Both settings still enforce the minimum age for dated versions.
 
+If you use pnpr, upgrade it to a version that supports `missingTime` before setting this option. Older clients and servers can reject the registry configuration. Before downgrading, remove the registry overrides and choose one [global setting](./settings/dependency-resolution.md#minimumreleaseageignoremissingtime) for all registries. Older versions cannot enforce different rules per registry.
+
 ### supportsTimeField
 
 Whether this registry's abbreviated metadata carries the `time` field. `registry.npmjs.org`'s does not, which is why the default is `false` and why time-based resolution features such as [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage) fall back to the far larger full metadata documents. A registry that does carry it (Verdaccio v5.15.1+ and several proxies) is worth declaring:

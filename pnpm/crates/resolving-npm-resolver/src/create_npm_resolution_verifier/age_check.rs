@@ -34,15 +34,20 @@ impl NpmResolutionVerifier {
         name: &PkgName,
         version: &str,
     ) -> Option<ResolutionVerification> {
-        if pnpm_resolving_resolver_base::allow_missing_release_time(
+        // The preceding lookup has already populated the cache.
+        let full = match self.fetch_full_meta_time(registry, name).await {
+            Ok(full) => full,
+            Err(message) => return Some(ResolutionVerification::FetchFailed { message }),
+        };
+        let reason = if !full.undated_versions.contains(version) {
+            "version not present in registry manifest"
+        } else if !pnpm_resolving_resolver_base::allow_missing_release_time(
             self.routing.registry_options_by_url.as_ref(),
             registry,
             self.metadata.ignore_missing_time_field,
-        )
-            // Already awaited by the lookup above, so this is a cache hit.
-            && let Ok(full) = self.fetch_full_meta_time(registry, name).await
-            && full.undated_versions.contains(version)
-        {
+        ) {
+            "missing publish time"
+        } else {
             let pkg_name = name.to_string();
             let subject = UndatedSubject {
                 pkg_name: &pkg_name,
@@ -54,10 +59,10 @@ impl NpmResolutionVerifier {
                 self.metadata.http_client.warning_handler(),
             );
             return None;
-        }
+        };
         Some(ResolutionVerification::Err {
             code: MINIMUM_RELEASE_AGE_VIOLATION_CODE,
-            reason: uncheckable("minimumReleaseAge", "version not present in registry manifest"),
+            reason: uncheckable("minimumReleaseAge", reason),
         })
     }
 
