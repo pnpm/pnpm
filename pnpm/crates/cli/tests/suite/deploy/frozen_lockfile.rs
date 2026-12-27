@@ -121,10 +121,14 @@ fn lockfile_contents(workspace: &Path) -> Vec<Option<String>> {
         .to_vec()
 }
 
-fn write_divergent_lockfiles(workspace: &Path) {
+fn write_app_and_child(workspace: &Path) {
     fs::write(workspace.join("pnpm-workspace.yaml"), "packages: ['packages/*']\n").unwrap();
     write_project(workspace, "app", &serde_json::json!({"name": "app", "version": "1.0.0"}));
     write_project(workspace, "child", &serde_json::json!({"name": "child", "version": "2.0.0"}));
+}
+
+fn write_divergent_lockfiles(workspace: &Path) {
+    write_app_and_child(workspace);
     install(workspace);
 
     fs::create_dir(workspace.join(".git")).unwrap();
@@ -197,9 +201,7 @@ fn invalid_branch_lockfile_leaves_a_forced_deploy_target_intact() {
 }
 
 fn write_pre_resolution_workspace(workspace: &Path) {
-    fs::write(workspace.join("pnpm-workspace.yaml"), "packages: ['packages/*']\n").unwrap();
-    write_project(workspace, "app", &serde_json::json!({"name": "app", "version": "1.0.0"}));
-    write_project(workspace, "child", &serde_json::json!({"name": "child", "version": "2.0.0"}));
+    write_app_and_child(workspace);
     fs::write(
         workspace.join(".pnpmfile.mjs"),
         r"export const hooks = {
@@ -274,9 +276,7 @@ fn shared_deploy_reconciles_merged_branch_dependencies_with_the_manifest() {
 fn merged_deploy_keeps_dependencies_added_by_read_package() {
     let fixture = CommandTempCwd::init();
     let workspace = &fixture.workspace;
-    fs::write(workspace.join("pnpm-workspace.yaml"), "packages: ['packages/*']\n").unwrap();
-    write_project(workspace, "app", &serde_json::json!({"name": "app", "version": "1.0.0"}));
-    write_project(workspace, "child", &serde_json::json!({"name": "child", "version": "2.0.0"}));
+    write_app_and_child(workspace);
     write_app_hook(workspace, "pkg.dependencies = { child: 'workspace:*', ...pkg.dependencies }");
     install(workspace);
     let base = workspace.join("pnpm-lock.yaml");

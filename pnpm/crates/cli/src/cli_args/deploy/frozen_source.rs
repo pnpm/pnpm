@@ -2,6 +2,8 @@ use super::{
     DeployArgs,
     SelectedProject,
     deployed_importers::DeployedImporters,
+    lockfile::deploy_importer,
+    path_compare::has_path_prefix,
     warn,
 };
 use crate::{
@@ -47,7 +49,7 @@ impl DeployArgs {
         deploy_dir: &Path,
         hooks: Option<&Arc<dyn pnpm_hooks::PnpmfileHooks>>,
     ) -> miette::Result<Option<Arc<Lockfile>>> {
-        let validated = if self.requires_current_lockfile(config) {
+        let mut lockfile = if self.requires_current_lockfile(config) {
             Box::pin(self.check_source_lockfile_is_current::<Reporter>(config, selected, dir))
                 .await?
         } else {
@@ -63,28 +65,57 @@ impl DeployArgs {
             );
             return Ok(None);
         }
-        match self.load_deploy_lockfile::<Reporter>(
-            workspace_dir,
+        let lockfile_dir = config.lockfile_dir_for(workspace_dir);
+        if !has_path_prefix(workspace_dir, lockfile_dir) {
+            let warning = format!(
+                "The lockfile at {} does not contain the workspace, so its importer paths cannot be deployed. Falling back to installing without it.",
+                lockfile_dir.display(),
+            );
+            warn::<Reporter>(deploy_dir, warning);
+            return Ok(None);
+        }
+        if lockfile.is_none() {
+            lockfile =
+                self.load_deploy_lockfile::<Reporter>(config, selected, lockfile_dir, hooks).await?;
+        }
+        let Some(lockfile) = lockfile else {
+            warn::<Reporter>(
+                deploy_dir,
+                "Shared lockfile not found. Falling back to installing without a lockfile.",
+            );
+            return Ok(None);
+        };
+        let project_id = importer_id_from_root_dir(lockfile_dir, &selected.project.root_dir);
+        deploy_importer(&lockfile, &project_id)?;
+        Ok(Some(lockfile))
+    }
+
+    async fn load_deploy_lockfile<Reporter: pnpm_reporter::Reporter>(
+        &self,
+        config: &Config,
+        selected: &SelectedProject,
+        lockfile_dir: &Path,
+        hooks: Option<&Arc<dyn pnpm_hooks::PnpmfileHooks>>,
+    ) -> miette::Result<Option<Arc<Lockfile>>> {
+        let loaded =
+            Lockfile::load_wanted_detailed(lockfile_dir, &config.wanted_lockfile_selection())
+                .map_err(miette::Report::new)
+                .wrap_err("read shared lockfile")?;
+        let (Some(lockfile), Some(importers)) = (&loaded.lockfile, loaded.pre_merge_importers)
+        else {
+            return Ok(loaded.lockfile);
+        };
+        let projects = self.merge_manifests(config, selected, lockfile_dir, lockfile);
+        let pruned = pnpm_package_manager::reconcile_deploy_lockfile::<Reporter>(
             config,
-            selected,
-            validated,
+            lockfile_dir,
+            lockfile,
+            &importers,
+            &projects,
             hooks,
         )
-        .await?
-        {
-            Ok(lockfile) => {
-                let project_id = importer_id_from_root_dir(
-                    config.lockfile_dir_for(workspace_dir),
-                    &selected.project.root_dir,
-                );
-                super::lockfile::deploy_importer(&lockfile, &project_id)?;
-                Ok(Some(lockfile))
-            }
-            Err(warning) => {
-                warn::<Reporter>(deploy_dir, warning);
-                Ok(None)
-            }
-        }
+        .await?;
+        Ok(pruned.map(Arc::new).or(loaded.lockfile))
     }
 
     /// Fail unless a frozen install accepts the source lockfile for every
@@ -167,7 +198,7 @@ impl DeployArgs {
             .collect()
     }
 
-    pub(super) fn merge_manifests<'a>(
+    fn merge_manifests<'a>(
         &self,
         config: &Config,
         selected: &'a SelectedProject,
