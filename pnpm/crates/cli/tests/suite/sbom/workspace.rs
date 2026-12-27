@@ -792,6 +792,53 @@ snapshots:
 }
 
 #[test]
+fn sbom_dev_scope_does_not_depend_on_the_included_groups() {
+    let tmp = copy_fixture("workspace-sbom-populated");
+    fs::write(tmp.path().join("app-a/package.json"), r#"{"peerDependencies":{"host":"1.0.0"}}"#)
+        .unwrap();
+    fs::write(
+        tmp.path().join("pnpm-lock.yaml"),
+        r"lockfileVersion: '9.0'
+importers:
+  .: {}
+  app-a:
+    dependencies:
+      plugin: {specifier: 1.0.0, version: 1.0.0(host@1.0.0)}
+    devDependencies:
+      host: {specifier: 1.0.0, version: 1.0.0}
+      tool: {specifier: 1.0.0, version: 1.0.0}
+packages:
+  host@1.0.0:
+    resolution: {integrity: sha512-AAAA}
+  plugin@1.0.0:
+    resolution: {integrity: sha512-AAAA}
+    peerDependencies: {host: '*'}
+    peerDependenciesMeta: {host: {optional: true}}
+  shared@1.0.0:
+    resolution: {integrity: sha512-AAAA}
+  tool@1.0.0:
+    resolution: {integrity: sha512-AAAA}
+snapshots:
+  host@1.0.0: {}
+  plugin@1.0.0(host@1.0.0):
+    dependencies: {shared: 1.0.0}
+    optionalDependencies: {host: 1.0.0}
+  shared@1.0.0: {}
+  tool@1.0.0:
+    dependencies: {shared: 1.0.0}
+",
+    )
+    .unwrap();
+    for flags in [&[][..], &["--dev"], &["--exclude-peers"]] {
+        let args = [&["--filter", "./app-a"], flags].concat();
+        let bom = run_sbom_json(tmp.path(), "cyclonedx", &args);
+        assert_dev_component(&bom, "host");
+        assert_dev_component(&bom, "tool");
+        assert!(cyclonedx_component(&bom, "shared").get("scope").is_none(), "{flags:?}: {bom}");
+    }
+}
+
+#[test]
 fn sbom_workspace_link_dep_has_metadata() {
     let tmp = copy_fixture("workspace-sbom-populated");
     let parsed = run_sbom_json(tmp.path(), "cyclonedx", &[]);

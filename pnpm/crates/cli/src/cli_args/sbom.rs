@@ -45,7 +45,6 @@ use std::{
     },
 };
 use tools::PlatformDownload;
-use walk::TransitiveEdges;
 use workspace::{
     merged_dedicated_lockfile_state,
     select_importer_ids,
@@ -174,13 +173,10 @@ impl BomRef {
     }
 }
 
-/// A peer-satisfaction edge carries no dependency type. Real paths take
-/// precedence, with production winning over development.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DepType {
-    PeerOnly,
     DevOnly,
-    Production,
+    ProdOnly,
 }
 
 #[cfg_attr(
@@ -270,22 +266,26 @@ impl SbomArgs {
             None => self.shared_layout(&state, lockfile)?,
         };
 
-        let edges = TransitiveEdges {
-            include: self.include_filter(state.config.optional),
-            peers: lockfile
-                .map(|lockfile| {
-                    PeerSatisfactionEdges::of_lockfile(lockfile, state.config.peer_edge_options())
-                })
-                .unwrap_or_default(),
-        };
+        let peer_edges = lockfile
+            .map(|lockfile| {
+                PeerSatisfactionEdges::of_lockfile(lockfile, state.config.peer_edge_options())
+            })
+            .unwrap_or_default();
         if self.splits_output(&importer_ids) {
-            return self.write_split_sboms(&state, &edges, &authors, &importer_ids, &installed);
+            return self.write_split_sboms(
+                &state,
+                &peer_edges,
+                &authors,
+                &importer_ids,
+                &installed,
+            );
         }
         let project = match importer_ids.as_slice() {
             [id] if selectors_narrow_the_run(state.config) => Some(id.as_str()),
             _ => None,
         };
-        let result = collect_components(&self, &state, &edges, &importer_ids, project, &installed)?;
+        let result =
+            collect_components(&self, &state, &peer_edges, &importer_ids, project, &installed)?;
         self.write_single_sbom(&result, &self.serialize(&result, &authors, false))
     }
 
@@ -424,7 +424,7 @@ impl SbomArgs {
     fn write_split_sboms(
         &self,
         state: &State,
-        edges: &TransitiveEdges,
+        peer_edges: &PeerSatisfactionEdges,
         authors: &[String],
         importer_ids: &[String],
         installed: &InstalledLayouts,
@@ -446,7 +446,7 @@ impl SbomArgs {
             let result = collect_components(
                 self,
                 state,
-                edges,
+                peer_edges,
                 std::slice::from_ref(importer_id),
                 Some(importer_id),
                 installed,
@@ -533,6 +533,8 @@ mod walk;
 mod installed_layouts;
 
 mod manifest_reads;
+
+mod runtime_reach;
 
 mod license;
 

@@ -1,6 +1,5 @@
 use super::{
     BomRef,
-    DepType,
     SbomArgs,
     SbomComponentType,
     SbomResult,
@@ -14,6 +13,7 @@ use super::{
         extract_description,
         extract_repository,
     },
+    runtime_reach::RuntimeReach,
     walk::{
         ImporterComponents,
         TransitiveEdges,
@@ -26,6 +26,7 @@ use super::{
 use crate::state::State;
 use pnpm_lockfile::{
     Lockfile,
+    PeerSatisfactionEdges,
     PkgName,
 };
 use pnpm_modules_yaml::IncludedDependencies as IncludeFilter;
@@ -43,54 +44,60 @@ use std::path::Path;
 pub(super) fn sorted_importer_dependencies(
     include: IncludeFilter,
     importer: &pnpm_lockfile::ProjectSnapshot,
-) -> Vec<(&PkgName, &pnpm_lockfile::ResolvedDependencySpec, DepType)> {
-    let groups = [
-        (include.dependencies, &importer.dependencies, DepType::Production),
-        (include.dev_dependencies, &importer.dev_dependencies, DepType::DevOnly),
-        (
-            include.includes_project_optional_dependencies(),
-            &importer.optional_dependencies,
-            DepType::Production,
-        ),
+) -> Vec<(&PkgName, &pnpm_lockfile::ResolvedDependencySpec)> {
+    let dep_maps = [
+        include.dependencies.then_some(importer.dependencies.as_ref()).flatten(),
+        include.dev_dependencies.then_some(importer.dev_dependencies.as_ref()).flatten(),
+        include
+            .includes_project_optional_dependencies()
+            .then_some(importer.optional_dependencies.as_ref())
+            .flatten(),
     ];
-    let mut dependencies = Vec::new();
-    for (enabled, group, dep_type) in groups {
-        if !enabled {
-            continue;
-        }
-        let start = dependencies.len();
-        dependencies.extend(
-            group
-                .iter()
-                .flatten()
-                .map(|(name, spec)| (name, spec, dep_type)),
-        );
-        dependencies[start..].sort_by_cached_key(|(name, _, _)| name.to_string());
-    }
-    dependencies
+    dep_maps
+        .into_iter()
+        .flatten()
+        .flat_map(|dep_map| {
+            let mut dependencies: Vec<_> = dep_map.iter().collect();
+            dependencies.sort_by_cached_key(|(name, _)| name.to_string());
+            dependencies
+        })
+        .collect()
 }
 
 pub(super) fn collect_components(
     args: &SbomArgs,
     state: &State,
-    edges: &TransitiveEdges,
+    peer_edges: &PeerSatisfactionEdges,
     importer_ids: &[String],
     project: Option<&str>,
     installed: &InstalledLayouts,
 ) -> miette::Result<SbomResult> {
     let lockfile = required_sbom_lockfile(state)?;
+    let include = args.include_filter(state.config.optional);
 
     let lockfile_dir = state.lockfile_dir();
     let (manifest, root_manifest) = read_sbom_manifests(state, lockfile_dir, project)?;
     let root = RootMetadata::from_manifests(&manifest, root_manifest.as_ref());
-    let ctx = component_walk_context(state, lockfile, installed, edges);
+    let runtime = RuntimeReach::of_importers(
+        lockfile,
+        importer_ids.to_vec(),
+        TransitiveEdges::classifying(include, peer_edges),
+    );
+    let ctx = component_walk_context(
+        state,
+        lockfile,
+        &runtime,
+        installed,
+        TransitiveEdges::walking(include, peer_edges),
+    );
 
     let mut stores = WalkStores {
-        // Pop in lockfile order so the first install supplies the metadata.
+        // The walk pops from the end, and the first importer to reach a
+        // package installed in several projects decides its metadata.
         queue: importer_ids
             .iter()
             .rev()
-            .map(|id| (id.clone(), DepType::Production))
+            .cloned()
             .collect(),
         manifests: ManifestReads::new(args.license_text_mode()),
         ..Default::default()
@@ -99,6 +106,7 @@ pub(super) fn collect_components(
         &ImporterComponents {
             lockfile,
             lockfile_dir,
+            include,
             exclude_peers: args.dependencies.exclude_peers,
             root_ref: &root.bom_ref,
             ctx: &ctx,
@@ -112,12 +120,14 @@ pub(super) fn collect_components(
 fn component_walk_context<'a>(
     state: &'a State,
     lockfile: &'a Lockfile,
+    runtime: &'a RuntimeReach,
     installed: &'a InstalledLayouts,
-    transitive: &'a TransitiveEdges,
+    transitive: TransitiveEdges<'a>,
 ) -> WalkContext<'a> {
     WalkContext {
         snapshots: lockfile.snapshots.as_ref(),
         packages: lockfile.packages.as_ref(),
+        runtime,
         registries: SanitizedRegistries::new(state.config.registry_context()),
         installed,
         transitive,

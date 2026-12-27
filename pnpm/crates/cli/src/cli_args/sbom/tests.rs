@@ -803,24 +803,24 @@ snapshots:
     )
     .unwrap();
     let config = pnpm_config::Config::default();
+    let runtime = super::runtime_reach::RuntimeReach::default();
     let ctx = WalkContext {
         snapshots: lockfile.snapshots.as_ref(),
         packages: None,
+        runtime: &runtime,
         registries: SanitizedRegistries::new(config.registry_context()),
         installed: &super::installed_layouts::InstalledLayouts::LockfileOnly,
-        transitive: &TransitiveEdges {
-            include: pnpm_modules_yaml::IncludedDependencies {
-                dependencies: true,
-                dev_dependencies: true,
-                optional_dependencies: true,
-            },
-            peers: pnpm_lockfile::PeerSatisfactionEdges::default(),
-        },
+        transitive: TransitiveEdges { include_optional: true, skipped_peer_edges: None },
         installability: InstallabilityOptions::default(),
     };
     let inputs = ImporterComponents {
         lockfile: &lockfile,
         lockfile_dir: dir.path(),
+        include: pnpm_modules_yaml::IncludedDependencies {
+            dependencies: true,
+            dev_dependencies: true,
+            optional_dependencies: true,
+        },
         exclude_peers: false,
         root_ref: &super::BomRef::from_purl("pkg:npm/root@1.0.0".to_string()),
         ctx: &ctx,
@@ -833,7 +833,7 @@ snapshots:
         let mut stores = WalkStores {
             queue: queue
                 .into_iter()
-                .map(|id| (id.to_owned(), super::DepType::Production))
+                .map(str::to_owned)
                 .collect(),
             ..Default::default()
         };

@@ -17,9 +17,12 @@ use super::{
         extract_bugs_url,
         extract_repository,
         integrity_string,
-        normalize_link_path,
         peer_names_from_manifest,
         platform_incompatible_optional,
+    },
+    runtime_reach::{
+        RuntimeReach,
+        linked_importer_id,
     },
     tools::{
         platform_downloads,
@@ -48,55 +51,64 @@ use std::{
         BTreeMap,
         HashMap,
         HashSet,
-        hash_map::Entry,
     },
-    hash::Hash,
     path::Path,
+    sync::OnceLock,
 };
 
 pub(super) struct WalkContext<'a> {
     pub(super) snapshots: Option<&'a HashMap<PackageKey, SnapshotEntry>>,
     pub(super) packages: Option<&'a HashMap<PackageKey, PackageMetadata>>,
+    pub(super) runtime: &'a RuntimeReach,
     pub(super) registries: SanitizedRegistries,
     pub(super) installed: &'a InstalledLayouts,
-    pub(super) transitive: &'a TransitiveEdges,
+    pub(super) transitive: TransitiveEdges<'a>,
     pub(super) installability: InstallabilityOptions<'a>,
 }
 
 /// The snapshot entries a walk follows past the importers' direct
 /// dependencies.
-pub(super) struct TransitiveEdges {
-    pub(super) include: IncludeFilter,
-    pub(super) peers: PeerSatisfactionEdges,
+#[derive(Clone, Copy)]
+pub(super) struct TransitiveEdges<'a> {
+    pub(super) include_optional: bool,
+    /// The peer-satisfaction edges to leave out, when the walk excludes a
+    /// dependency group.
+    pub(super) skipped_peer_edges: Option<&'a PeerSatisfactionEdges>,
 }
 
-impl TransitiveEdges {
-    fn push_children(
-        &self,
-        queue: &mut Vec<(PackageKey, DepType, BomRef)>,
-        key: &PackageKey,
-        snapshot: &SnapshotEntry,
-        dep_type: DepType,
-        parent_ref: &BomRef,
-    ) {
-        let optional =
-            snapshot.optional_dependencies.as_ref().filter(|_| self.include.optional_dependencies);
-        let start = queue.len();
-        for (alias, dep_ref) in snapshot.dependencies
-            .iter()
-            .chain(optional)
-            .flatten()
-        {
-            let peer = self.peers.contains(key, alias);
-            if peer && self.include.excludes_a_group() {
-                continue;
-            }
-            if let Some(child) = dep_ref.resolve(alias) {
-                let child_type = if peer { DepType::PeerOnly } else { dep_type };
-                queue.push((child, child_type, parent_ref.clone()));
-            }
+impl<'a> TransitiveEdges<'a> {
+    /// The edges that classify a package's dependency type, which never
+    /// include a peer-satisfaction edge.
+    pub(super) fn classifying(
+        include: IncludeFilter,
+        peer_edges: &'a PeerSatisfactionEdges,
+    ) -> Self {
+        TransitiveEdges {
+            include_optional: include.optional_dependencies,
+            skipped_peer_edges: Some(peer_edges),
         }
-        queue[start..].sort_by_cached_key(|(child, _, _)| child.to_string());
+    }
+
+    /// The edges the component walk follows, which include the
+    /// peer-satisfaction edges when `include` has every group.
+    pub(super) fn walking(include: IncludeFilter, peer_edges: &'a PeerSatisfactionEdges) -> Self {
+        TransitiveEdges {
+            include_optional: include.optional_dependencies,
+            skipped_peer_edges: include.excludes_a_group().then_some(peer_edges),
+        }
+    }
+
+    /// The snapshots `snapshot`, stored under `key`, leads to.
+    pub(super) fn children(
+        self,
+        key: &'a PkgNameVerPeer,
+        snapshot: &'a SnapshotEntry,
+    ) -> impl Iterator<Item = PkgNameVerPeer> + 'a {
+        static FOLLOW_EVERY_EDGE: OnceLock<PeerSatisfactionEdges> = OnceLock::new();
+        self.skipped_peer_edges
+            .unwrap_or_else(|| FOLLOW_EVERY_EDGE.get_or_init(PeerSatisfactionEdges::default))
+            .followed_entries(key, snapshot, self.include_optional)
+            .filter_map(|(alias, dep_ref)| dep_ref.resolve(alias))
     }
 }
 
@@ -108,20 +120,34 @@ pub(super) struct WalkStores {
     pub(super) components_map: BTreeMap<BomRef, SbomComponent>,
     pub(super) relationships: Vec<SbomRelationship>,
     /// Keyed by install as well, see [`Install::id`].
-    pub(super) visited: HashMap<(PackageKey, usize), DepType>,
+    pub(super) visited: HashSet<(PackageKey, usize)>,
     pub(super) parent_ref_by_importer: HashMap<String, BomRef>,
-    pub(super) queue: Vec<(String, DepType)>,
-    pub(super) visited_importers: HashMap<String, DepType>,
+    pub(super) queue: Vec<String>,
+    pub(super) visited_importers: HashSet<String>,
     pub(super) manifests: ManifestReads,
 }
 
-impl WalkStores {
+/// What the importer walk accumulates.
+struct ImporterWalk<'a> {
+    components_map: &'a mut BTreeMap<BomRef, SbomComponent>,
+    relationships: &'a mut Vec<SbomRelationship>,
+    visited: &'a mut HashSet<(PackageKey, usize)>,
+    /// The parent reference for each importer: the root for selected importers,
+    /// its workspace component for importers reached only through links.
+    parent_ref_by_importer: &'a mut HashMap<String, BomRef>,
+    queue: &'a mut Vec<String>,
+    manifests: &'a mut ManifestReads,
+}
+
+impl ImporterWalk<'_> {
     /// Adds a linked workspace project's component, described by the
     /// project's own manifest. A sibling already recorded keeps its
     /// component, which becomes production when reached as production.
     fn record_workspace_component(&mut self, component: SbomComponent) {
         if let Some(existing) = self.components_map.get_mut(&component.bom_ref) {
-            existing.dep_type = existing.dep_type.max(component.dep_type);
+            if component.dep_type == DepType::ProdOnly && existing.dep_type == DepType::DevOnly {
+                existing.dep_type = DepType::ProdOnly;
+            }
             return;
         }
         self.manifests.mark_described(component.bom_ref.clone());
@@ -133,6 +159,7 @@ impl WalkStores {
 pub(super) struct ImporterComponents<'a> {
     pub(super) lockfile: &'a pnpm_lockfile::Lockfile,
     pub(super) lockfile_dir: &'a Path,
+    pub(super) include: IncludeFilter,
     pub(super) exclude_peers: bool,
     pub(super) root_ref: &'a BomRef,
     pub(super) ctx: &'a WalkContext<'a>,
@@ -142,8 +169,7 @@ fn collect_importer_components(
     inputs: &ImporterComponents<'_>,
     importer_id: &str,
     importer: &pnpm_lockfile::ProjectSnapshot,
-    parent_type: DepType,
-    walk: &mut WalkStores,
+    walk: &mut ImporterWalk<'_>,
 ) -> miette::Result<()> {
     let parent_ref = walk.parent_ref_by_importer
         .get(importer_id)
@@ -152,28 +178,18 @@ fn collect_importer_components(
 
     let importer_peer_names = importer_peer_names(inputs, importer_id)?;
 
-    for (name, spec, group) in sorted_importer_dependencies(inputs.ctx.transitive.include, importer)
-    {
+    for (name, spec) in sorted_importer_dependencies(inputs.include, importer) {
         if importer_peer_names.contains(&name.to_string()) {
             continue;
         }
-        let dep_type = parent_type.min(group);
-        let linked = collect_linked_workspace_component(
-            inputs,
-            importer_id,
-            name,
-            spec,
-            &parent_ref,
-            dep_type,
-            walk,
-        )?;
+        let linked =
+            collect_linked_workspace_component(inputs, importer_id, name, spec, &parent_ref, walk)?;
         if linked {
             continue;
         }
         if let Some(snapshot_key) = spec.version.resolved_key(name) {
             walk_snapshot(
-                snapshot_key,
-                dep_type,
+                &snapshot_key,
                 parent_ref.clone(),
                 inputs.ctx,
                 inputs.ctx.installed.for_importer(importer_id),
@@ -210,18 +226,11 @@ fn collect_linked_workspace_component(
     name: &PkgName,
     spec: &pnpm_lockfile::ResolvedDependencySpec,
     parent_ref: &BomRef,
-    dep_type: DepType,
-    walk: &mut WalkStores,
+    walk: &mut ImporterWalk<'_>,
 ) -> miette::Result<bool> {
-    let Some(link_target) = spec.version.as_link_target() else {
+    let Some(target_id) = linked_importer_id(inputs.lockfile, importer_id, spec) else {
         return Ok(false);
     };
-    let Some(target_id) = normalize_link_path(importer_id, link_target) else {
-        return Ok(false);
-    };
-    if !inputs.lockfile.importers.contains_key(target_id.as_str()) {
-        return Ok(false);
-    }
     let Some(ws_dir) = confined_importer_dir(inputs.lockfile_dir, &target_id) else {
         return Ok(false);
     };
@@ -238,7 +247,8 @@ fn collect_linked_workspace_component(
         .and_then(|value| value.as_str())
         .unwrap_or("0.0.0")
         .to_string();
-    let mut component = workspace_component(&ws_manifest, ws_name, ws_version, dep_type);
+    let dev_only = !inputs.ctx.runtime.linked_importers.contains(&target_id);
+    let mut component = workspace_component(&ws_manifest, ws_name, ws_version, dev_only);
     let ws_ref = component.bom_ref.clone();
     walk.relationships.push(SbomRelationship { from: parent_ref.clone(), to: ws_ref.clone() });
     if inputs.ctx.installed.reads_installed_packages() && !walk.components_map.contains_key(&ws_ref)
@@ -247,7 +257,7 @@ fn collect_linked_workspace_component(
     }
     walk.record_workspace_component(component);
     walk.parent_ref_by_importer.entry(target_id.clone()).or_insert(ws_ref);
-    walk.queue.push((target_id, dep_type));
+    walk.queue.push(target_id);
     Ok(true)
 }
 
@@ -256,7 +266,7 @@ fn workspace_component(
     ws_manifest: &serde_json::Value,
     name: String,
     version: String,
-    dep_type: DepType,
+    dev_only: bool,
 ) -> SbomComponent {
     let purl = build_purl(&name, &version);
     SbomComponent {
@@ -264,7 +274,7 @@ fn workspace_component(
         purl,
         name,
         version,
-        dep_type,
+        dep_type: if dev_only { DepType::DevOnly } else { DepType::ProdOnly },
         integrity: None,
         tarball_url: None,
         platform_downloads: Vec::new(),
@@ -282,52 +292,46 @@ fn workspace_component(
 }
 
 fn walk_snapshot(
-    initial_key: PkgNameVerPeer,
-    initial_type: DepType,
+    initial_key: &PkgNameVerPeer,
     initial_parent_ref: BomRef,
     ctx: &WalkContext<'_>,
     install: Option<Install<'_>>,
-    walk: &mut WalkStores,
+    walk: &mut ImporterWalk<'_>,
 ) -> miette::Result<()> {
     let install_id = install.map(|install| install.id).unwrap_or_default();
-    let mut queue = vec![(initial_key, initial_type, initial_parent_ref)];
+    let layout = install.map(|install| install.layout);
+    let mut queue: Vec<(PkgNameVerPeer, BomRef)> = vec![(initial_key.clone(), initial_parent_ref)];
 
-    while let Some((key, dep_type, parent_ref)) = queue.pop() {
+    while let Some((key, parent_ref)) = queue.pop() {
         let pkg_meta = ctx.packages.and_then(|pkgs| pkgs.get(&key.without_peer()));
         if skipped_optional_package(&key, pkg_meta, ctx) {
             continue;
         }
-        let locked = snapshot_component(&key, pkg_meta, ctx, dep_type)?;
-        let component = walk.components_map.entry(locked.bom_ref.clone()).or_insert(locked);
-        walk.relationships.push(SbomRelationship {
-            from: parent_ref,
-            to: component.bom_ref.clone(),
-        });
-        walk.manifests.describe(component, &key, install.map(|install| install.layout));
-        component.dep_type = component.dep_type.max(dep_type);
-        if !should_walk(&mut walk.visited, (key.clone(), install_id), dep_type) {
+        let locked = snapshot_component(&key, pkg_meta, ctx)?;
+        let bom_ref = locked.bom_ref.clone();
+        walk.relationships.push(SbomRelationship { from: parent_ref, to: bom_ref.clone() });
+        let first_visit = walk.visited.insert((key.clone(), install_id));
+        let component = walk.components_map.entry(bom_ref.clone()).or_insert(locked);
+        walk.manifests.describe(component, &key, layout);
+        if !first_visit {
             continue;
         }
-        if let Some(snapshot) = ctx.snapshots.and_then(|snapshots| snapshots.get(&key)) {
-            ctx.transitive.push_children(&mut queue, &key, snapshot, dep_type, &component.bom_ref);
-        }
+        mark_production_variant(component, &key, ctx);
+        enqueue_snapshot_children(&mut queue, &key, &bom_ref, ctx);
     }
     Ok(())
 }
 
-/// A stronger path must reach the descendants even when the component
-/// was already collected through a peer or development dependency.
-fn should_walk<Key: Eq + Hash>(
-    visited: &mut HashMap<Key, DepType>,
-    key: Key,
-    dep_type: DepType,
-) -> bool {
-    match visited.entry(key) {
-        Entry::Occupied(entry) if *entry.get() >= dep_type => false,
-        entry => {
-            entry.insert_entry(dep_type);
-            true
-        }
+/// Peer variants of one package share a `bom_ref` and so one component. Whichever
+/// variant the walk reaches first, one reachable as production makes the
+/// component production.
+fn mark_production_variant(
+    component: &mut SbomComponent,
+    key: &PkgNameVerPeer,
+    ctx: &WalkContext<'_>,
+) {
+    if ctx.runtime.packages.contains(key) {
+        component.dep_type = DepType::ProdOnly;
     }
 }
 
@@ -336,6 +340,24 @@ fn snapshot_version(key: &PkgNameVerPeer, pkg_meta: Option<&PackageMetadata>) ->
         .and_then(|meta| meta.version.clone())
         .or_else(|| key.suffix.registry_version().map(ToString::to_string))
         .unwrap_or_else(|| key.suffix.version().to_string())
+}
+
+fn enqueue_snapshot_children(
+    queue: &mut Vec<(PkgNameVerPeer, BomRef)>,
+    key: &PkgNameVerPeer,
+    parent_ref: &BomRef,
+    ctx: &WalkContext<'_>,
+) {
+    let Some(snapshot) = ctx.snapshots.and_then(|snapshots| snapshots.get(key)) else {
+        return;
+    };
+    let mut children: Vec<_> = ctx.transitive.children(key, snapshot).collect();
+    children.sort_by_cached_key(ToString::to_string);
+    queue.extend(
+        children
+            .into_iter()
+            .map(|child| (child, parent_ref.clone())),
+    );
 }
 
 /// Whether the package is an optional dependency this host cannot
@@ -363,7 +385,6 @@ fn snapshot_component(
     key: &PkgNameVerPeer,
     pkg_meta: Option<&PackageMetadata>,
     ctx: &WalkContext<'_>,
-    dep_type: DepType,
 ) -> miette::Result<SbomComponent> {
     let name = key.name.to_string();
     let version = snapshot_version(key, pkg_meta);
@@ -389,7 +410,11 @@ fn snapshot_component(
         }),
         name,
         version,
-        dep_type,
+        dep_type: if ctx.runtime.packages.contains(key) {
+            DepType::ProdOnly
+        } else {
+            DepType::DevOnly
+        },
         license: None,
         license_texts: Vec::new(),
         description: None,
@@ -404,17 +429,25 @@ pub(super) fn walk_importer_components(
     inputs: &ImporterComponents<'_>,
     stores: &mut WalkStores,
 ) -> miette::Result<()> {
-    for (importer_id, _) in &stores.queue {
+    for importer_id in &stores.queue {
         stores.parent_ref_by_importer.insert(importer_id.clone(), inputs.root_ref.clone());
     }
-    while let Some((importer_id, dep_type)) = stores.queue.pop() {
-        if !should_walk(&mut stores.visited_importers, importer_id.clone(), dep_type) {
+    let mut walk = ImporterWalk {
+        components_map: &mut stores.components_map,
+        relationships: &mut stores.relationships,
+        visited: &mut stores.visited,
+        parent_ref_by_importer: &mut stores.parent_ref_by_importer,
+        queue: &mut stores.queue,
+        manifests: &mut stores.manifests,
+    };
+    while let Some(importer_id) = walk.queue.pop() {
+        if !stores.visited_importers.insert(importer_id.clone()) {
             continue;
         }
         let Some(importer) = inputs.lockfile.importers.get(importer_id.as_str()) else {
             continue;
         };
-        collect_importer_components(inputs, &importer_id, importer, dep_type, stores)?;
+        collect_importer_components(inputs, &importer_id, importer, &mut walk)?;
     }
     Ok(())
 }
