@@ -8,6 +8,7 @@ use super::{
     split_root_names,
 };
 use assert_cmd::prelude::*;
+use serde_json::json;
 use std::{
     collections::HashSet,
     fs,
@@ -863,6 +864,106 @@ fn sbom_workspace_spdx_link_deps() {
             .any(|pkg| pkg["name"] == "shared-lib"),
         "shared-lib should be in SPDX packages",
     );
+}
+
+fn linked_workspace(projects: &[(&str, Option<&str>)]) -> tempfile::TempDir {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(tmp.path().join("pnpm-workspace.yaml"), "packages: ['p/*']").unwrap();
+    for &(name, dependency) in projects {
+        let dir =
+            if name == "root" { tmp.path().to_path_buf() } else { tmp.path().join("p").join(name) };
+        fs::create_dir_all(&dir).unwrap();
+        let mut manifest = json!({"name": name, "version": "1.0.0"});
+        if let Some(dependency) = dependency {
+            manifest["dependencies"] = json!({dependency: "workspace:*"});
+        }
+        fs::write(dir.join("package.json"), manifest.to_string()).unwrap();
+    }
+    let output =
+        pacquet(tmp.path(), ["install", "--offline", "--ignore-scripts"]).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    tmp
+}
+
+#[test]
+fn sbom_follows_links_to_the_unselected_workspace_root() {
+    let tmp = linked_workspace(&[
+        ("first", Some("root")),
+        ("second", Some("root")),
+        ("root", Some("leaf")),
+        ("leaf", None),
+    ]);
+    let cdx = run_sbom_json(tmp.path(), "cyclonedx", &["--filter", "first", "--filter", "second"]);
+    let components = cdx["components"].as_array().unwrap();
+    assert_eq!(components.len(), 1);
+    assert_eq!(components[0]["name"], "leaf");
+}
+
+#[test]
+fn sbom_workspace_cycle_links_back_to_the_filtered_root() {
+    let tmp = linked_workspace(&[("first", Some("second")), ("second", Some("first"))]);
+    let filter = ["--filter", "first"];
+    let spdx = run_sbom_json(tmp.path(), "spdx", &filter);
+    let packages = spdx["packages"].as_array().unwrap();
+    assert_eq!(packages.len(), 2);
+    assert_eq!(packages[0]["name"], "first");
+    assert_eq!(packages[1]["name"], "second");
+    let first = &packages[0]["SPDXID"];
+    let second = &packages[1]["SPDXID"];
+    assert_eq!(
+        spdx["relationships"],
+        json!([
+            {"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES", "relatedSpdxElement": first},
+            {"spdxElementId": first, "relationshipType": "DEPENDS_ON", "relatedSpdxElement": second},
+            {"spdxElementId": second, "relationshipType": "DEPENDS_ON", "relatedSpdxElement": first},
+        ]),
+    );
+
+    let cdx = run_sbom_json(tmp.path(), "cyclonedx", &filter);
+    let first = "pkg:npm/first@1.0.0";
+    let second = "pkg:npm/second@1.0.0";
+    assert_eq!(cdx["metadata"]["component"]["bom-ref"], first);
+    let components = cdx["components"].as_array().unwrap();
+    assert_eq!(components.len(), 1);
+    assert_eq!(components[0]["bom-ref"], second);
+    assert_eq!(
+        cdx["dependencies"],
+        json!([{"ref": first, "dependsOn": [second]}, {"ref": second, "dependsOn": [first]}]),
+    );
+}
+
+#[test]
+fn split_sbom_uses_each_project_as_the_root_of_a_workspace_cycle() {
+    let tmp = linked_workspace(&[
+        ("first", Some("second")),
+        ("second", Some("third")),
+        ("third", Some("first")),
+    ]);
+    let output =
+        pacquet(tmp.path(), ["sbom", "--sbom-format", "cyclonedx", "--lockfile-only", "--split"])
+            .output()
+            .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let names = ["first", "second", "third"];
+    assert_eq!(stdout.lines().count(), names.len());
+    for (line, root) in stdout.lines().zip(names) {
+        let bom: serde_json::Value = serde_json::from_str(line).unwrap();
+        assert_eq!(bom["metadata"]["component"]["name"], root);
+        let components: Vec<_> = bom["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|component| component["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            components,
+            names
+                .into_iter()
+                .filter(|&name| name != root)
+                .collect::<Vec<_>>(),
+        );
+    }
 }
 
 #[test]
