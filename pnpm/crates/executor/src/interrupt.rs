@@ -560,7 +560,10 @@ pub fn exit_like(exit: ScriptExit) -> ! {
         crate::before_exit();
         pnpm_fs::die_from_signal(signal);
     }
-    crate::exit(exit.code().unwrap_or(1));
+    let code = exit.code().unwrap_or(1);
+    // The OS keeps only the low eight bits, so 256 would read as success.
+    let truncates_to_success = code != 0 && code & 0xff == 0;
+    crate::exit(if truncates_to_success { 1 } else { code });
 }
 
 /// End pnpm the way `exit` ended. Windows has no signals, so that is the
