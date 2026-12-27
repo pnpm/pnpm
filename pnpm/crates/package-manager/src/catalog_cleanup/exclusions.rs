@@ -6,7 +6,6 @@ use super::{
     project_lockfile_versions,
     record_config_dependency_versions,
     record_lockfile_packages,
-    workspace_package_name,
 };
 use pnpm_config::Config;
 use pnpm_reporter::{
@@ -49,15 +48,19 @@ pub(super) fn check_after_install<Sink: Reporter>(
 pub(super) fn prune_unresolved_entries<Sink: Reporter>(
     config: &Config,
     workspace_dir: &Path,
-    resolved: &ResolvedPackageVersions,
+    mut resolved: ResolvedPackageVersions,
+    workspace_package_names: &[String],
 ) -> Result<PrunedExclusions, WriteWorkspaceCatalogsError> {
     if let Some(excludes) = config.trust_exclusions_to_check_for_warnings()
-        && let Some(message) = unused_trust_warning(excludes, resolved)
+        && let Some(message) = unused_trust_warning(excludes, &resolved)
     {
         emit_global_warning::<Sink>(&message);
     }
     if !prunes_workspace_entries(config) {
         return Ok(PrunedExclusions::default());
+    }
+    for name in workspace_package_names {
+        resolved.entry(name.clone()).or_default();
     }
     update_workspace_manifest_with_pruned_exclusions(
         workspace_dir,
@@ -65,7 +68,7 @@ pub(super) fn prune_unresolved_entries<Sink: Reporter>(
             prune_minimum_release_age_excludes: config.minimum_release_age_exclude_prune,
             prune_trust_policy_excludes: config.prunes_unused_trust_exclusions(),
             prune_unused_permissions: config.prunes_unused_permissions(),
-            resolved_package_versions: Some(resolved),
+            resolved_package_versions: Some(&resolved),
             ..Default::default()
         },
     )
@@ -83,13 +86,7 @@ pub(crate) fn dedicated_trust_warning(
     let excludes = config.trust_exclusions_to_check_for_warnings()?;
     let dirs = project_lockfile_dirs(workspace_dir, projects);
     match project_lockfile_versions(config, workspace_dir, dirs, None) {
-        Ok(Some(mut resolved)) => {
-            for name in projects.iter().filter_map(workspace_package_name) {
-                resolved.entry(name).or_default();
-            }
-            unused_trust_warning(excludes, &resolved)
-        }
-        Ok(None) => None,
+        Ok(resolved) => unused_trust_warning(excludes, &resolved?),
         Err(error) => Some(check_unavailable(&error)),
     }
 }

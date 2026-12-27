@@ -2038,30 +2038,32 @@ fn grouped_trust_policy_keeps_empty_list_over_flat_exclusions() {
 #[test]
 fn warm_install_warns_when_only_unused_trust_policy_changes() {
     for shared in [true, false] {
-        let (_root, workspace, _anchor) = setup();
-        write_manifest(&workspace, "{}");
-        let member = workspace.join("packages/member");
-        fs::create_dir_all(&member).unwrap();
-        fs::write(
-            member.join("package.json"),
-            serde_json::json!({
-                "name": "member",
-                "dependencies": { FOO: "1.0.0" },
-            })
-            .to_string(),
-        )
-        .unwrap();
-        append_workspace_yaml(
-            &workspace,
-            &format!(
-                "packages: ['packages/*']\nsharedWorkspaceLockfile: {shared}\ntrustPolicy: {{exclude: ['{FOO}', obsolete], unused: ignore}}\n",
-            ),
-        );
-        run_ok(&workspace, &["install"]);
-        let path = workspace.join("pnpm-workspace.yaml");
-        let policy =
-            read(&workspace, "pnpm-workspace.yaml").replace("unused: ignore", "unused: warn");
-        fs::write(&path, &policy).unwrap();
+        check_unused_trust_warning(shared, "ignore");
+        check_unused_trust_warning(shared, "warn");
+    }
+}
+
+fn check_unused_trust_warning(shared: bool, initial: &str) {
+    let (_root, workspace, _anchor) = setup();
+    write_manifest(&workspace, "{}");
+    let member = workspace.join("packages/member");
+    fs::create_dir_all(&member).unwrap();
+    fs::write(
+        member.join("package.json"),
+        serde_json::json!({
+            "name": "member",
+            "dependencies": { FOO: "1.0.0" },
+        })
+        .to_string(),
+    )
+    .unwrap();
+    append_workspace_yaml(
+        &workspace,
+        &format!(
+            "packages: ['packages/*']\nsharedWorkspaceLockfile: {shared}\npermissions: {{unused: prune, rules: {{}}}}\nallowBuilds: {{member: true}}\ntrustPolicy: {{exclude: ['{FOO}', member, obsolete], unused: {initial}}}\n",
+        ),
+    );
+    let install = || {
         let output = pacquet(&workspace, ["install", "--reporter=ndjson"])
             .with_env("TRACE", "pnpm::install=debug")
             .output()
@@ -2072,13 +2074,18 @@ fn warm_install_warns_when_only_unused_trust_policy_changes() {
             String::from_utf8_lossy(&output.stderr),
         );
         assert!(output.status.success(), "{logs}");
-        assert!(logs.contains("Already up to date"), "{logs}");
-        assert!(logs.contains("repeat-install fast path taken"), "{logs}");
-        assert_eq!(
-            logs.matches("trustPolicy exclusions are unused: obsolete").count(),
-            1,
-            "{logs}",
-        );
-        assert_eq!(fs::read_to_string(path).unwrap(), policy);
-    }
+        logs
+    };
+    let warning = "trustPolicy exclusions are unused: member, obsolete";
+    let logs = install();
+    assert_eq!(logs.matches(warning).count(), usize::from(initial == "warn"), "{logs}");
+    let path = workspace.join("pnpm-workspace.yaml");
+    let policy = read(&workspace, "pnpm-workspace.yaml").replace("unused: ignore", "unused: warn");
+    assert!(policy.contains("member: true"), "{policy}");
+    fs::write(&path, &policy).unwrap();
+    let logs = install();
+    assert!(logs.contains("Already up to date"), "{logs}");
+    assert!(logs.contains("repeat-install fast path taken"), "{logs}");
+    assert_eq!(logs.matches(warning).count(), 1, "{logs}");
+    assert_eq!(fs::read_to_string(path).unwrap(), policy);
 }

@@ -654,8 +654,9 @@ Before downgrading, convert the settings and their [include lists](../config-inc
 
 * Replace the mapping with the scalar mode, such as `trustPolicy: no-downgrade` or `trustPolicy: off`. If the mapping inherits the mode, omit the scalar to keep inheriting it.
 * Move the exclusions to `trustPolicyExclude` and the time window to `trustPolicyIgnoreAfter` in minutes.
-* Set `trustPolicyExcludePrune: true` for `unused: prune` or `false` for `unused: ignore`. Older versions have no equivalent for `warn`.
+* Set `trustPolicyExcludePrune: true` for `unused: prune`. For `unused: ignore` or `unused: warn`, set `trustPolicyExcludePrune: false`, replacing any previous `true` value. Older versions can keep the list unchanged but cannot warn about unused entries.
 * If an included file uses a list of delegated settings, add each flat key it defines to that list. For example, use `[trustPolicy, trustPolicyExclude]` for a file that sets the mode and exclusions. Keep each key in a single file.
+* Before installing, run `pnpm config get trustPolicyExcludePrune` with the older version to verify the effective setting.
 
 [`trustLockfile`](#trustlockfile) controls whether pnpm rechecks packages in an existing lockfile. It also affects checks outside the trust policy.
 

@@ -347,15 +347,16 @@ fn prune_from_project_lockfiles<'a, Sink: Reporter>(
 ) -> Result<PrunedInstallExclusions, WriteWorkspaceCatalogsError> {
     let mut pruned = PrunedInstallExclusions::default();
     let digests = PrunedInstallExclusions::enabled(config).then_some(&mut pruned.lockfiles);
-    let Some(mut resolved) =
-        project_lockfile_versions(config, workspace_dir, project_dirs, digests)?
+    let Some(resolved) = project_lockfile_versions(config, workspace_dir, project_dirs, digests)?
     else {
         return Ok(PrunedInstallExclusions::default());
     };
-    for name in workspace_package_names {
-        resolved.entry(name.clone()).or_default();
-    }
-    pruned.edits = exclusions::prune_unresolved_entries::<Sink>(config, workspace_dir, &resolved)?;
+    pruned.edits = exclusions::prune_unresolved_entries::<Sink>(
+        config,
+        workspace_dir,
+        resolved,
+        workspace_package_names,
+    )?;
     Ok(pruned)
 }
 
