@@ -130,6 +130,15 @@ describe('readProjectPin', () => {
     assert.equal(pinOf(path.join(dir, 'packages', 'excluded'))?.spec, '12.1.0')
   })
 
+  test('matches no project with a workspace pattern that is only a slash', () => {
+    const dir = project({
+      'pnpm-workspace.yaml': 'packages:\n  - /\n',
+      'package.json': manifest({ packageManager: 'pnpm@11.20.0' }),
+      'packages/member/package.json': manifest({ packageManager: 'pnpm@12.1.0' }),
+    })
+    assert.equal(pinOf(path.join(dir, 'packages', 'member'))?.spec, '12.1.0')
+  })
+
   test('reads the lockfile of the workspace root even when the workspace shares none', () => {
     const dir = project({
       'pnpm-workspace.yaml': 'packages:\n  - packages/*\nsharedWorkspaceLockfile: false\n',
