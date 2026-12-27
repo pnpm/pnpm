@@ -497,7 +497,7 @@ fn recursive_run_bail_propagates_failing_script_exit_code() {
 }
 
 /// The built-in shell reports 256 for `exit -256`, which a Unix exit status
-/// truncates to 0.
+/// truncates to 0. Windows keeps all 32 bits.
 #[test]
 fn recursive_run_bail_fails_when_the_exit_code_would_truncate_to_zero() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
@@ -511,7 +511,8 @@ fn recursive_run_bail_fails_when_the_exit_code_would_truncate_to_zero() {
         .expect("spawn pacquet");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL"), "stderr: {stderr}");
-    assert_eq!(output.status.code(), Some(1), "an exit code of 256 must become 1");
+    let expected = if cfg!(windows) { 256 } else { 1 };
+    assert_eq!(output.status.code(), Some(expected), "a failed run must not exit with code 0");
 
     drop(root);
 }
