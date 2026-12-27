@@ -777,3 +777,57 @@ async fn binds_the_providers_of_each_project_that_are_peers_of_each_other() {
         );
     }
 }
+
+#[tokio::test]
+async fn binds_the_provider_of_each_project_above_another_occurrence_of_its_peer() {
+    let mut inner = inner_with_any_react_peer();
+    inner["peerDependencies"] = serde_json::json!({ "plugin": "*", "renderer": "*" });
+    let mut table = cycle_table(&serde_json::json!({ "inner": "^1.0.0" }), inner);
+    let package = |name: &str, extra: (&str, serde_json::Value)| {
+        caret_entry(name, serde_json::json!({ "name": name, "version": "1.0.0", extra.0: extra.1 }))
+    };
+    let other_renderer = serde_json::json!({ "name": "renderer", "version": "2.0.0" });
+    table.extend([
+        renderer_with_react_peer(),
+        (
+            ("renderer".to_string(), "^2.0.0".to_string()),
+            fake_result("renderer", "2.0.0", None, other_renderer),
+        ),
+        package("plugin", ("peerDependencies", serde_json::json!({ "renderer": "*" }))),
+        package(
+            "tool",
+            (
+                "dependencies",
+                serde_json::json!({ "outer": "^1.0.0", "renderer": "^1.0.0", "react": "17.0.2" }),
+            ),
+        ),
+        package(
+            "toolbox",
+            ("dependencies", serde_json::json!({ "tool": "^1.0.0", "renderer": "^2.0.0" })),
+        ),
+    ]);
+    let project = |react: &str| {
+        serde_json::json!({
+            "toolbox": "^1.0.0",
+            "plugin": "^1.0.0",
+            "renderer": "^1.0.0",
+            "react": react,
+        })
+    };
+    let result = resolve(
+        table,
+        &[("a", project("17.0.2")), ("b", project("18.0.0"))],
+        AutoInstallPeers::Off,
+    )
+    .await;
+    for importer in ["a", "b"] {
+        let direct = &result.peers.direct_dependencies_by_importer[importer];
+        let tool = &result.peers.graph[&direct["toolbox"]].edges.children["tool"];
+        let outer = &result.peers.graph[tool].edges.children["outer"];
+        let inner = &result.peers.graph[outer].edges.children["inner"];
+        assert_eq!(
+            result.peers.graph[inner].edges.children["plugin"], direct["plugin"],
+            "importer {importer}",
+        );
+    }
+}

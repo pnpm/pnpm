@@ -306,7 +306,8 @@ impl Walker<'_> {
     }
 
     /// The varying peers of the `pending` providers, and of their providers.
-    /// Each comes with the packages it sees.
+    /// Each comes with the packages it sees, which differ between occurrences
+    /// of one package.
     fn nested_providers(
         &self,
         mut pending: VecDeque<(Arc<str>, &HashMap<String, ParentPkgInfo>)>,
@@ -315,7 +316,7 @@ impl Walker<'_> {
         let mut visited = HashSet::default();
         let mut nested = Vec::new();
         while let Some((pkg_id, siblings)) = pending.pop_front() {
-            if !visited.insert(Arc::clone(&pkg_id)) {
+            if !visited.insert((Arc::clone(&pkg_id), std::ptr::from_ref(siblings))) {
                 continue;
             }
             for name in varying.peers_of_provider(&pkg_id) {
