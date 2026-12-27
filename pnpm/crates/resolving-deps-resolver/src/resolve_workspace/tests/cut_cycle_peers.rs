@@ -721,3 +721,59 @@ async fn reports_a_bad_peer_version_next_to_an_alias_of_the_peer() {
         assert_eq!(issues["a"].bad["react"][0].found_version, "17.0.2");
     }
 }
+
+#[tokio::test]
+async fn binds_the_providers_of_each_project_that_are_peers_of_each_other() {
+    let package = |name: &str, dependencies: serde_json::Value, peers: serde_json::Value| {
+        caret_entry(
+            name,
+            serde_json::json!({
+                "name": name,
+                "version": "1.0.0",
+                "dependencies": dependencies,
+                "peerDependencies": peers,
+            }),
+        )
+    };
+    let none = || serde_json::json!({});
+    let mut table = cycle_table(&none(), inner_with_any_react_peer());
+    table.extend([
+        package("alpha", none(), serde_json::json!({ "beta": "*", "react": "*" })),
+        package("beta", none(), serde_json::json!({ "alpha": "*" })),
+        package("outer-1", serde_json::json!({ "inner-1": "^1.0.0" }), none()),
+        package(
+            "inner-1",
+            serde_json::json!({ "outer-1": "^1.0.0" }),
+            serde_json::json!({ "alpha": "*" }),
+        ),
+        package("outer-2", serde_json::json!({ "inner-2": "^1.0.0" }), none()),
+        package(
+            "inner-2",
+            serde_json::json!({ "outer-2": "^1.0.0" }),
+            serde_json::json!({ "beta": "*" }),
+        ),
+    ]);
+    let project = |react: &str| {
+        serde_json::json!({
+            "alpha": "^1.0.0",
+            "beta": "^1.0.0",
+            "outer-1": "^1.0.0",
+            "outer-2": "^1.0.0",
+            "react": react,
+        })
+    };
+    let result = resolve(
+        table,
+        &[("a", project("17.0.2")), ("b", project("18.0.0"))],
+        AutoInstallPeers::Off,
+    )
+    .await;
+    for importer in ["a", "b"] {
+        let direct = &result.peers.direct_dependencies_by_importer[importer];
+        let inner = &result.peers.graph[&direct["outer-2"]].edges.children["inner-2"];
+        assert_eq!(
+            result.peers.graph[inner].edges.children["beta"], direct["beta"],
+            "importer {importer}",
+        );
+    }
+}

@@ -41,6 +41,7 @@ use varying_peers::VaryingPeers;
 mod package_graph;
 mod peer_arrivals;
 mod project_providers;
+mod provider_peers;
 mod varying_peers;
 
 /// The providers one occurrence of a cut target was resolved with. Empty when

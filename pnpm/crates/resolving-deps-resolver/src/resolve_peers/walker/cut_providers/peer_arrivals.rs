@@ -29,6 +29,14 @@ impl Arrival {
         if *self == Arrival::Unreached { other } else { self }
     }
 
+    /// The provider, when there is exactly one.
+    pub(super) fn provider(&self) -> Option<&Provider> {
+        match self {
+            Arrival::One(provider) => provider.as_ref(),
+            Arrival::Unreached | Arrival::Many => None,
+        }
+    }
+
     /// Whether `self` changed.
     pub(super) fn join(&mut self, other: &Arrival) -> bool {
         let joined = match (&*self, other) {

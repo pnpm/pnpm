@@ -6,6 +6,7 @@
 
 use super::{
     ImporterProviders,
+    Provider,
     package_graph::PackageGraph,
     peer_arrivals::{
         Arrival,
@@ -111,7 +112,7 @@ pub(super) struct PeerFlow<'a> {
     pub(super) declaring: BTreeMap<&'a str, Vec<&'a Arc<str>>>,
     pub(super) demanding_by_peer_name: HashMap<String, Rc<HashSet<&'a Arc<str>>>>,
     pub(super) arrivals_by_peer_name: HashMap<String, Rc<PeerArrivals<'a>>>,
-    varying_by_provider: HashMap<Arc<str>, Vec<String>>,
+    pub(super) varying_by_provider: HashMap<Arc<str>, Vec<String>>,
 }
 
 impl<'a> PeerFlow<'a> {
@@ -145,7 +146,7 @@ impl<'a> PeerFlow<'a> {
         }
     }
 
-    fn declared_peer_names(&self) -> Vec<String> {
+    pub(super) fn declared_peer_names(&self) -> Vec<String> {
         self.declaring
             .keys()
             .map(ToString::to_string)
@@ -167,30 +168,11 @@ impl<'a> PeerFlow<'a> {
     /// Whether `arrival` is more than one provider, or a provider whose own
     /// peers vary.
     fn varies(&mut self, arrival: &Arrival) -> bool {
-        match arrival {
-            Arrival::Many => true,
-            Arrival::One(Some(provider)) => provider
-                .pkg_id()
-                .is_some_and(|pkg_id| self.has_varying_peers(pkg_id)),
-            Arrival::One(None) | Arrival::Unreached => false,
-        }
-    }
-
-    /// Whether the peers of a provider vary. Providers that are peers of each
-    /// other end the search at the one it started from.
-    fn has_varying_peers(&mut self, pkg_id: &Arc<str>) -> bool {
-        if let Some(names) = self.varying_by_provider.get(pkg_id) {
-            return !names.is_empty();
-        }
-        self.varying_by_provider.insert(Arc::clone(pkg_id), Vec::new());
-        let mut names = self.declared_peer_names();
-        names.retain(|name| {
-            let arrival = self.arrivals(name).at(pkg_id);
-            self.varies(&arrival)
-        });
-        let has_varying_peers = !names.is_empty();
-        self.varying_by_provider.insert(Arc::clone(pkg_id), names);
-        has_varying_peers
+        *arrival == Arrival::Many
+            || arrival
+                .provider()
+                .and_then(Provider::pkg_id)
+                .is_some_and(|pkg_id| self.has_varying_peers(pkg_id))
     }
 
     /// The varying peers of every package that provides one of `names`, or a
