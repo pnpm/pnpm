@@ -25,10 +25,7 @@ use super::{
 };
 use crate::state::State;
 use node_semver::Range;
-use pnpm_config::{
-    AuditLevel as ConfigAuditLevel,
-    Config,
-};
+use pnpm_config::Config;
 use pnpm_lockfile::{
     EnvLockfile,
     Lockfile,
@@ -315,35 +312,4 @@ pub(super) fn remove_advisories_by_ghsa(
         false
     });
     ignored
-}
-
-pub(super) fn parse_audit_level(value: &str) -> Option<ConfigAuditLevel> {
-    match value {
-        "info" => Some(ConfigAuditLevel::Info),
-        "low" => Some(ConfigAuditLevel::Low),
-        "moderate" => Some(ConfigAuditLevel::Moderate),
-        "high" => Some(ConfigAuditLevel::High),
-        "critical" => Some(ConfigAuditLevel::Critical),
-        _ => None,
-    }
-}
-
-pub(super) fn severity_number(level: ConfigAuditLevel) -> u8 {
-    match level {
-        ConfigAuditLevel::Info => 0,
-        ConfigAuditLevel::Low => 1,
-        ConfigAuditLevel::Moderate => 2,
-        ConfigAuditLevel::High => 3,
-        ConfigAuditLevel::Critical => 4,
-    }
-}
-
-pub(super) fn severity_name(level: ConfigAuditLevel) -> &'static str {
-    match level {
-        ConfigAuditLevel::Info => "info",
-        ConfigAuditLevel::Low => "low",
-        ConfigAuditLevel::Moderate => "moderate",
-        ConfigAuditLevel::High => "high",
-        ConfigAuditLevel::Critical => "critical",
-    }
 }

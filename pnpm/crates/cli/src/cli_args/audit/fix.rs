@@ -23,7 +23,6 @@ use super::{
     AuditReport,
     FixContext,
     ReleaseAgeExclusions,
-    advisories::severity_number,
     normalize_ghsa_id,
     satisfies_including_prerelease,
 };
@@ -75,7 +74,7 @@ pub(crate) fn filter_advisories_for_fix(
         .collect::<HashSet<_>>();
     report.advisories
         .iter()
-        .filter(|(_, advisory)| severity_number(advisory.severity) >= severity_number(audit_level))
+        .filter(|(_, advisory)| advisory.severity.reaches(audit_level))
         .filter(|(_, advisory)| {
             let ghsa = normalize_ghsa_id(&advisory.github_advisory_id);
             ghsa.is_empty() || !ignore_set.contains(&ghsa)

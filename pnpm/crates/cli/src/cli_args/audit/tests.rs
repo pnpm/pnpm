@@ -1,9 +1,11 @@
 use super::{
+    AdvisorySeverity,
     advisories::filter_ignored_advisories,
     fix::{
         PackumentPublishInfo,
         PublishInfoLookup,
         VulnerabilityGuard,
+        filter_advisories_for_fix,
         overrides::create_overrides,
     },
     paths::{
@@ -428,7 +430,62 @@ snapshots:
         bulk_response_to_audit_report(bulk, &audit_request, &lockfile, None, all_dependencies());
 
     assert_eq!(report.metadata.vulnerabilities.info, 1);
-    assert_eq!(report.advisories["100"].severity, ConfigAuditLevel::Info);
+    assert_eq!(report.advisories["100"].severity, AdvisorySeverity::Info);
+}
+
+#[test]
+fn bulk_response_to_audit_report_keeps_advisories_without_a_known_severity() {
+    let lockfile = parse_lockfile(
+        "
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      foo:
+        specifier: '1.0.0'
+        version: '1.0.0'
+
+snapshots:
+
+  foo@1.0.0: {}
+",
+    );
+    let audit_request = lockfile_to_audit_request(&lockfile, None, all_dependencies());
+    let bulk = serde_json::from_value(serde_json::json!({
+        "foo": [
+            { "id": 1, "vulnerable_versions": "*" },
+            { "id": 2, "vulnerable_versions": "*", "severity": null },
+            { "id": 3, "vulnerable_versions": "*", "severity": "severe" },
+            { "id": 4, "vulnerable_versions": "*", "severity": "HIGH" },
+            { "id": 5, "vulnerable_versions": ">1.0.0", "severity": "severe" },
+        ],
+    }))
+    .unwrap();
+
+    let report =
+        bulk_response_to_audit_report(bulk, &audit_request, &lockfile, None, all_dependencies());
+
+    let severities = report.advisories
+        .iter()
+        .map(|(id, advisory)| (id.as_str(), advisory.severity))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        severities,
+        [
+            ("1", AdvisorySeverity::Unknown),
+            ("2", AdvisorySeverity::Unknown),
+            ("3", AdvisorySeverity::Unknown),
+            ("4", AdvisorySeverity::High),
+        ],
+    );
+    assert_eq!(report.metadata.vulnerabilities.unknown, 3);
+    assert_eq!(report.metadata.vulnerabilities.high, 1);
+    assert_eq!(
+        filter_advisories_for_fix(&report, ConfigAuditLevel::Critical, &Config::default()).len(),
+        3,
+    );
 }
 
 #[test]
@@ -493,6 +550,7 @@ fn render_json_filters_by_audit_level_after_ignores() {
                 moderate: 0,
                 high: 1,
                 critical: 0,
+                unknown: 0,
             },
             dependencies: 2,
             dev_dependencies: 0,
@@ -538,6 +596,7 @@ fn filter_ignored_advisories_does_not_match_blank_ghsa_ids() {
                 moderate: 0,
                 high: 2,
                 critical: 0,
+                unknown: 0,
             },
             dependencies: 2,
             dev_dependencies: 0,
@@ -661,6 +720,7 @@ fn text_report_separates_advisory_table_from_summary() {
                 moderate: 0,
                 high: 1,
                 critical: 0,
+                unknown: 0,
             },
             dependencies: 1,
             dev_dependencies: 0,
@@ -690,6 +750,7 @@ fn text_report_summary_omits_advisories_fully_suppressed_by_ignore_ghsas() {
                 moderate: 0,
                 high: 1,
                 critical: 0,
+                unknown: 0,
             },
             dependencies: 1,
             dev_dependencies: 0,
@@ -697,7 +758,7 @@ fn text_report_summary_omits_advisories_fully_suppressed_by_ignore_ghsas() {
             total_dependencies: 1,
         },
     };
-    let ignored = AuditVulnerabilityCounts { info: 0, low: 0, moderate: 0, high: 1, critical: 0 };
+    let ignored = AuditVulnerabilityCounts { high: 1, ..Default::default() };
 
     let output = render_text_report(
         &report,
@@ -727,6 +788,7 @@ fn text_report_summary_counts_advisories_rather_than_registry_metadata() {
                 moderate: 0,
                 high: 2,
                 critical: 0,
+                unknown: 0,
             },
             dependencies: 2,
             dev_dependencies: 0,
@@ -734,7 +796,7 @@ fn text_report_summary_counts_advisories_rather_than_registry_metadata() {
             total_dependencies: 2,
         },
     };
-    let ignored = AuditVulnerabilityCounts { info: 0, low: 0, moderate: 0, high: 1, critical: 0 };
+    let ignored = AuditVulnerabilityCounts { high: 1, ..Default::default() };
 
     let output = render_text_report(
         &report,
@@ -765,6 +827,7 @@ fn text_report_summary_excludes_ignored_advisories_from_severity_counts() {
                 moderate: 1,
                 high: 2,
                 critical: 0,
+                unknown: 0,
             },
             dependencies: 3,
             dev_dependencies: 0,
@@ -772,7 +835,7 @@ fn text_report_summary_excludes_ignored_advisories_from_severity_counts() {
             total_dependencies: 3,
         },
     };
-    let ignored = AuditVulnerabilityCounts { info: 0, low: 0, moderate: 1, high: 1, critical: 0 };
+    let ignored = AuditVulnerabilityCounts { moderate: 1, high: 1, ..Default::default() };
 
     let output = render_text_report(
         &report,
@@ -817,6 +880,7 @@ fn text_report_shows_none_when_patched_version_was_unpublished() {
                 moderate: 0,
                 high: 1,
                 critical: 0,
+                unknown: 0,
             },
             dependencies: 1,
             dev_dependencies: 0,
@@ -856,6 +920,7 @@ fn text_report_shows_unknown_when_patched_version_cannot_be_inferred() {
                 moderate: 0,
                 high: 1,
                 critical: 0,
+                unknown: 0,
             },
             dependencies: 1,
             dev_dependencies: 0,
@@ -926,6 +991,7 @@ fn filter_patched_advisories_scopes_suppression_to_patched_versions() {
                 moderate: 0,
                 high: 1,
                 critical: 1,
+                unknown: 0,
             },
             dependencies: 3,
             dev_dependencies: 0,
@@ -1339,7 +1405,7 @@ fn advisory(id: u64, title: &str, severity: ConfigAuditLevel, ghsa: &str) -> Aud
         vulnerable_versions: "<2.0.0".to_string(),
         patched_versions: Some(">=2.0.0".to_string()),
         patched_versions_unpublished: None,
-        severity,
+        severity: severity.into(),
         cwe: String::new(),
         cvss: None,
         github_advisory_id: normalize_ghsa_id(ghsa),

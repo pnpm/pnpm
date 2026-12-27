@@ -58,6 +58,7 @@ pub(crate) use request::{
     root_included,
     walk_reachable,
 };
+pub(crate) use severity::AdvisorySeverity;
 pub(crate) use version_ranges::{
     infer_patched_versions,
     is_range_subset,
@@ -81,7 +82,6 @@ use advisories::{
         verified_lockfile_patches,
     },
     remove_advisories_by_ghsa,
-    severity_number,
 };
 use clap::{
     Args,
@@ -112,6 +112,7 @@ mod paths;
 mod render;
 mod report;
 mod request;
+mod severity;
 mod version_ranges;
 
 mod deprecations;
@@ -510,7 +511,7 @@ impl AuditArgs {
 fn audit_outcome(report: &AuditReport, audit_level: ConfigAuditLevel) -> AuditOutcome {
     if report.advisories
         .values()
-        .any(|advisory| severity_number(advisory.severity) >= severity_number(audit_level))
+        .any(|advisory| advisory.severity.reaches(audit_level))
     {
         AuditOutcome::Vulnerable
     } else {

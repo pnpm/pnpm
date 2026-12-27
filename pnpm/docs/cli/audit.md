@@ -75,6 +75,8 @@ The command exits with code `1` if any installed package is incompatible. `--pro
 
 Only print advisories with severity greater than or equal to `<severity>`. Advisories below this level also do not fail the command.
 
+An advisory whose severity is missing or not one of these values is reported with the severity `unknown`. It is printed and fails the command at every audit level.
+
 This can also be set via [`audit.level`](#auditlevel) in `pnpm-workspace.yaml`.
 
 ### --fix

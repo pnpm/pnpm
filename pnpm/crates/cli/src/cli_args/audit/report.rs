@@ -1,11 +1,11 @@
 //! The registry audit response, and the report shape derived from it.
 
 use super::{
+    AdvisorySeverity,
     AuditIndexRequest,
     AuditPathIndex,
     Include,
     PathInfo,
-    advisories::parse_audit_level,
     build_audit_path_index,
     infer_patched_versions,
     lockfile_to_audit_request,
@@ -16,7 +16,6 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
-use pnpm_config::AuditLevel as ConfigAuditLevel;
 use pnpm_lockfile::{
     EnvLockfile,
     Lockfile,
@@ -138,30 +137,33 @@ pub(crate) struct AuditVulnerabilityCounts {
     pub(crate) moderate: usize,
     pub(crate) high: usize,
     pub(crate) critical: usize,
+    pub(crate) unknown: usize,
 }
 
 impl AuditVulnerabilityCounts {
-    pub(crate) fn increment(&mut self, severity: ConfigAuditLevel) {
+    pub(crate) fn increment(&mut self, severity: AdvisorySeverity) {
         match severity {
-            ConfigAuditLevel::Info => self.info += 1,
-            ConfigAuditLevel::Low => self.low += 1,
-            ConfigAuditLevel::Moderate => self.moderate += 1,
-            ConfigAuditLevel::High => self.high += 1,
-            ConfigAuditLevel::Critical => self.critical += 1,
+            AdvisorySeverity::Info => self.info += 1,
+            AdvisorySeverity::Low => self.low += 1,
+            AdvisorySeverity::Moderate => self.moderate += 1,
+            AdvisorySeverity::High => self.high += 1,
+            AdvisorySeverity::Critical => self.critical += 1,
+            AdvisorySeverity::Unknown => self.unknown += 1,
         }
     }
 
     pub(crate) fn total(&self) -> usize {
-        self.info + self.low + self.moderate + self.high + self.critical
+        self.info + self.low + self.moderate + self.high + self.critical + self.unknown
     }
 
-    pub(crate) fn entries(&self) -> [(ConfigAuditLevel, usize); 5] {
+    pub(crate) fn entries(&self) -> [(AdvisorySeverity, usize); 6] {
         [
-            (ConfigAuditLevel::Info, self.info),
-            (ConfigAuditLevel::Low, self.low),
-            (ConfigAuditLevel::Moderate, self.moderate),
-            (ConfigAuditLevel::High, self.high),
-            (ConfigAuditLevel::Critical, self.critical),
+            (AdvisorySeverity::Info, self.info),
+            (AdvisorySeverity::Low, self.low),
+            (AdvisorySeverity::Moderate, self.moderate),
+            (AdvisorySeverity::High, self.high),
+            (AdvisorySeverity::Critical, self.critical),
+            (AdvisorySeverity::Unknown, self.unknown),
         ]
     }
 }
@@ -186,7 +188,7 @@ pub(crate) struct AuditAdvisory {
     /// from "no fix could be inferred" in the report.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) patched_versions_unpublished: Option<bool>,
-    pub(crate) severity: ConfigAuditLevel,
+    pub(crate) severity: AdvisorySeverity,
     pub(crate) cwe: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) cvss: Option<AuditCvss>,
@@ -294,9 +296,7 @@ pub(crate) fn bulk_response_to_audit_report(
             let Some(id) = raw.id.as_ref().and_then(AdvisoryId::from_raw) else {
                 continue;
             };
-            let Some(severity) = raw.severity.as_deref().and_then(parse_audit_level) else {
-                continue;
-            };
+            let severity = AdvisorySeverity::from_raw(raw.severity.as_deref());
             let findings = build_findings(&raw.vulnerable_versions, by_version);
             if findings.is_empty() {
                 continue;
@@ -357,7 +357,7 @@ pub(crate) fn normalize_advisory(
     raw: RawBulkAdvisory,
     id: AdvisoryId,
     module_name: String,
-    severity: ConfigAuditLevel,
+    severity: AdvisorySeverity,
     findings: Vec<AuditFinding>,
 ) -> AuditAdvisory {
     let url = raw.url.unwrap_or_default();
