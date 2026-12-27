@@ -447,6 +447,35 @@ pub(crate) fn enable_osv(config: &mut Config, path: &Path) {
     config.osv.path = Some(path.to_path_buf());
 }
 
+/// Serve `GET <path>` from a chunked response held open until `release` fires,
+/// so a test can prove the caller answered before the upstream responded.
+async fn blocking_packument_mock(
+    upstream: &mut mockito::ServerGuard,
+    path: &str,
+    body: Vec<u8>,
+) -> (tokio::sync::mpsc::UnboundedReceiver<()>, std::sync::mpsc::Sender<()>, mockito::Mock) {
+    let (started, started_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (release, ready) = std::sync::mpsc::channel();
+    let ready = std::sync::Mutex::new(ready);
+    let mock = upstream
+        .mock("GET", path)
+        .with_status(200)
+        .with_header("content-type", "application/json")
+        .with_chunked_body(move |writer| {
+            started.send(()).unwrap();
+            ready
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(10))
+                .unwrap();
+            writer.write_all(&body)
+        })
+        .expect(1)
+        .create_async()
+        .await;
+    (started_rx, release, mock)
+}
+
 async fn mock_packument_for_tarball(
     upstream: &mut mockito::ServerGuard,
     package: &str,

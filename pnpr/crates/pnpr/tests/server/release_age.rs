@@ -1,4 +1,5 @@
 use super::{
+    blocking_packument_mock,
     body_bytes,
     body_json,
     config_for,
@@ -343,4 +344,71 @@ async fn upstream_attestations_are_screened_like_the_version() {
 
     mature.assert_async().await;
     young.assert_async().await;
+}
+
+/// Serving an expired packument's tarball stale does not bypass
+/// `minimumReleaseAge`: the publish time comes from the cached document, and
+/// the refresh happens in the background.
+#[tokio::test]
+async fn stale_tarball_revalidation_preserves_release_age_screening() {
+    let mut upstream = mockito::Server::new_async().await;
+    let doc = packument(&upstream.url()).to_string();
+    let metadata = upstream
+        .mock("GET", "/foo")
+        .with_header("content-type", "application/json")
+        .with_body(&doc)
+        .expect(1)
+        .create_async()
+        .await;
+    let mature = upstream
+        .mock("GET", "/foo/-/foo-1.0.0.tgz")
+        .with_body("foo 1.0.0")
+        .expect(1)
+        .create_async()
+        .await;
+    let young = upstream
+        .mock("GET", "/foo/-/foo-1.1.0.tgz")
+        .expect(0)
+        .create_async()
+        .await;
+    let tmp = TempDir::new().unwrap();
+    let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
+    config.features.resolver.enabled = false;
+    let policy =
+        pnpr_config::ReleaseAgePolicy::new("npmjs", Duration::from_hours(72), Vec::new()).unwrap();
+    config.routing.upstreams.get_mut("npmjs").unwrap().release_age = Some(Arc::new(policy));
+    let warm = router(config.clone());
+    let warm_response = get(&warm, "/npm/foo/-/foo-1.0.0.tgz").await;
+    assert_eq!(warm_response.status(), StatusCode::OK);
+    assert_eq!(body_bytes(warm_response.into_body()).await, b"foo 1.0.0");
+    assert_eq!(get(&warm, "/npm/foo/-/foo-1.1.0.tgz").await.status(), StatusCode::FORBIDDEN);
+    metadata.assert_async().await;
+    mature.assert_async().await;
+    young.assert_async().await;
+    metadata.remove_async().await;
+    mature.remove_async().await;
+
+    let (mut started, release, revalidated) =
+        blocking_packument_mock(&mut upstream, "/foo", doc.into_bytes()).await;
+    let no_archive = upstream
+        .mock("GET", "/foo/-/foo-1.0.0.tgz")
+        .expect(0)
+        .create_async()
+        .await;
+    config.routing.upstreams.get_mut("npmjs").unwrap().caching.packument_ttl = Some(Duration::ZERO);
+    let app = router(config);
+
+    let response =
+        tokio::time::timeout(Duration::from_secs(5), get(&app, "/npm/foo/-/foo-1.0.0.tgz"))
+            .await
+            .expect("the mature cached tarball arrives while metadata is blocked");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(body_bytes(response.into_body()).await, b"foo 1.0.0");
+    tokio::time::timeout(Duration::from_secs(10), started.recv()).await
+        .expect("background metadata revalidation starts")
+        .unwrap();
+    release.send(()).unwrap();
+    revalidated.assert_async().await;
+    assert_eq!(get(&app, "/npm/foo/-/foo-1.1.0.tgz").await.status(), StatusCode::FORBIDDEN);
+    no_archive.assert_async().await;
 }
