@@ -422,7 +422,7 @@ where
             return Err(VersionPolicyError::NegatedVersionRule { pattern: pattern.to_string() });
         }
     }
-    Ok(PackageVersionPolicy { rules: compile_rules(rules, &negated) })
+    Ok(PackageVersionPolicy { rules: compile_rules(rules, negated) })
 }
 
 fn is_negated_crate_rule(rule: &str) -> bool {

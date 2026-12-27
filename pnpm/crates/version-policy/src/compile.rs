@@ -23,26 +23,33 @@ impl ParsedRule<'_> {
 /// names except their own.
 pub(crate) fn compile_rules(
     rules: Vec<ParsedRule<'_>>,
-    negated: &[String],
+    negated: Vec<String>,
 ) -> Vec<VersionPolicyRule> {
-    let selects_names = rules.iter().any(ParsedRule::selects_names);
-    let mut compiled: Vec<VersionPolicyRule> = rules
-        .into_iter()
-        .map(|rule| compile_rule(rule, negated))
-        .collect();
-    if !negated.is_empty() && !selects_names {
+    let only_negated_names = !negated.is_empty() && !rules.iter().any(ParsedRule::selects_names);
+    let (every_version, versioned): (Vec<_>, Vec<_>) =
+        rules.into_iter().partition(|rule| rule.exact_versions.is_empty());
+    let mut names: Vec<String> = Vec::new();
+    // A `crate:` rule left here would keep the `!` rules from matching all
+    // other names. They match the crate too.
+    if !only_negated_names {
+        names.extend(every_version.iter().map(|rule| rule.package_name.to_string()));
+    }
+    names.extend(negated);
+
+    let mut compiled = Vec::with_capacity(versioned.len() + 1);
+    if !names.is_empty() {
         compiled.push(VersionPolicyRule {
-            name_matcher: create_matcher(negated),
+            name_matcher: create_matcher(&names),
             exact_versions: Vec::new(),
         });
     }
+    compiled.extend(
+        versioned
+            .into_iter()
+            .map(|rule| VersionPolicyRule {
+                name_matcher: create_matcher(&[rule.package_name.to_string()]),
+                exact_versions: rule.exact_versions,
+            }),
+    );
     compiled
-}
-
-fn compile_rule(rule: ParsedRule<'_>, negated: &[String]) -> VersionPolicyRule {
-    let mut names = vec![rule.package_name.to_string()];
-    if rule.exact_versions.is_empty() {
-        names.extend_from_slice(negated);
-    }
-    VersionPolicyRule { name_matcher: create_matcher(&names), exact_versions: rule.exact_versions }
 }
