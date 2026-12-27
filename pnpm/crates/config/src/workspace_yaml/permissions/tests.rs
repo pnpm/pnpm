@@ -225,3 +225,26 @@ fn parses_boolean_word_keys_in_permissions_rules_and_flat() {
         assert_eq!(flat_permissions.rules()[word].build, Some(AllowBuild::Decided(false)));
     }
 }
+
+#[test]
+fn deny_capabilities_persists_across_layers_and_turns_off_features() {
+    let mut config = applied("denyCapabilities:\n  - skills\n");
+    assert!(config.agent_skills_turned_off());
+    assert!(!config.builds_denied());
+
+    parse("denyCapabilities: []\n").apply_to(&mut config, Path::new("/workspace"));
+    assert!(config.agent_skills_turned_off());
+
+    parse("denyCapabilities:\n  - build\n").apply_to(&mut config, Path::new("/workspace"));
+    assert!(config.agent_skills_turned_off());
+    assert!(config.builds_denied());
+
+    assert!(crate::WorkspaceSettings::reset_setting_to_default::<crate::Host>(
+        &mut config,
+        &crate::Config::default(),
+        "denyCapabilities",
+        Path::new("/workspace"),
+    ));
+    assert!(config.agent_skills_turned_off());
+    assert!(config.builds_denied());
+}

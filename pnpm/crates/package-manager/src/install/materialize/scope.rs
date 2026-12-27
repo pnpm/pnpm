@@ -44,7 +44,7 @@ pub(super) fn present_builds_since(
     // the state it records leaves the change to the next one.
     if modules.prior_changes.side_effects_cache_key_changed && !config.ignore_scripts {
         pnpm_deps_restorer::PresentBuilds::Replaced
-    } else if allow_builds_moved {
+    } else if allow_builds_moved || modules.prior_changes.build_denial_changed {
         pnpm_deps_restorer::PresentBuilds::Rebuilt
     } else {
         pnpm_deps_restorer::PresentBuilds::Kept

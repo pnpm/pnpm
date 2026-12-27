@@ -278,6 +278,18 @@ fn sorted_dep_paths(sources: Vec<SkillSource>) -> Vec<String> {
 }
 
 /// Reconcile one group while protecting links still used by other groups.
+pub(crate) fn prune_disabled_skills(
+    config: &Config,
+    target_root: &Path,
+    linked: &[String],
+    other_links: &BTreeSet<String>,
+) -> Result<AgentSkillsState, AgentSkillsError> {
+    let linked: Vec<String> = installed::canonical_entries(target_root, linked);
+    prune(target_root, &linked, other_links)?;
+    gitignore::GitignoreBlock::of(config).sync(target_root, &linked, other_links)?;
+    Ok(AgentSkillsState::default())
+}
+
 fn sync_with_other_links(
     input: &SyncAgentSkills<'_>,
     other_links: &BTreeSet<String>,
@@ -286,10 +298,7 @@ fn sync_with_other_links(
     let linked: Vec<String> = installed::canonical_entries(input.target_root, input.linked);
     let input = &SyncAgentSkills { linked: &linked, ..*input };
     if input.config.agent_skills_turned_off() {
-        prune(input.target_root, input.linked, other_links)?;
-        gitignore::GitignoreBlock::of(input.config)
-            .sync(input.target_root, input.linked, other_links)?;
-        return Ok(AgentSkillsState::default());
+        return prune_disabled_skills(input.config, input.target_root, &linked, other_links);
     }
     let (pending_sources, approved) = decide_approvals(input)?;
     let target_root = input.target_root;

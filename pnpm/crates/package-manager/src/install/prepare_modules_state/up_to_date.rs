@@ -204,6 +204,10 @@ fn build_state_unchanged(
         // hashes its slots on the set, so a flipped decision leaves the
         // tree in a slot this install would no longer produce.
         && !recorded_allow_builds_differ(modules, config)
+        && crate::install_state::recorded_deny_capabilities_match(
+            context.recorded.state,
+            config,
+        )
         // The linked builds were made for the target the recorded
         // `sideEffectsCache.key` names.
         && crate::install_state::recorded_side_effects_cache_key_matches(

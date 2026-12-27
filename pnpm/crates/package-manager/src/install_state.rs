@@ -26,6 +26,8 @@ pub(crate) use settings::{
     current_settings_with_catalogs,
     first_setting_drift,
     partly_applied_side_effects_cache_key,
+    recorded_build_denial_matches,
+    recorded_deny_capabilities_match,
     recorded_extend_node_path_matches,
     recorded_registry_routes_after_install,
     recorded_side_effects_cache_key_matches,

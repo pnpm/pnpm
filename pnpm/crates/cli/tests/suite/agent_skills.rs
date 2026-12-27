@@ -844,3 +844,16 @@ fn repository_approval_links_a_pending_git_skill_across_updates() {
         fs::read_to_string(workspace.join(".agents/skills/sample-guide/SKILL.md")).unwrap();
     assert!(linked.lines().eq(updated.lines()));
 }
+
+#[test]
+fn global_deny_capabilities_skills_prevents_offering_or_linking() {
+    let (_temp, workspace) =
+        project(PACKAGE, "permissions:\n  '@pnpm.e2e/with-agent-skills':\n    skills: true\n");
+    pnpm_with_global_config(&workspace, "denyCapabilities:\n  - skills\n")
+        .with_arg("install")
+        .assert()
+        .success();
+
+    assert!(pending_skills(&workspace).is_none());
+    assert!(!workspace.join(".claude/skills/guide").exists());
+}

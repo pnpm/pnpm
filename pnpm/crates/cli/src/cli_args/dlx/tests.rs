@@ -1319,7 +1319,13 @@ fn create_cache_key_changes_with_ignore_scripts() {
     let registries = regs("https://registry.npmjs.org/");
     let default_key = create_cache_key(&CacheKeyInputs::new(&pkgs, &registries));
     let ignored_policy_key = create_cache_key(&CacheKeyInputs {
-        policy: CachePolicyInputs { ignore_scripts: true, ..CachePolicyInputs::default() },
+        policy: CachePolicyInputs {
+            scripts: super::cache::key::ScriptExecutionPolicy {
+                ignore_scripts: true,
+                ..Default::default()
+            },
+            ..CachePolicyInputs::default()
+        },
         ..CacheKeyInputs::new(&pkgs, &registries)
     });
     assert_ne!(ignored_policy_key, default_key, "ignoreScripts=true must not share the built key");

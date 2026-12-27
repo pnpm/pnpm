@@ -424,6 +424,7 @@ impl ApproveArgs {
                 recorded: &recorded_requests(&pending.scan),
             },
             &self.selection(),
+            &config.deny_capabilities,
             PromptAvailability::detect(config.ci),
         )
     }
@@ -451,7 +452,13 @@ impl ApproveArgs {
     ) -> miette::Result<Option<Approval>> {
         if !self.packages.is_empty() {
             let requests = NamedRequests::all_recorded(pending);
-            return named_approval::<Reporter>(&self.packages, requests, &self.selection(), prompt);
+            return named_approval::<Reporter>(
+                &self.packages,
+                requests,
+                &self.selection(),
+                &config.deny_capabilities,
+                prompt,
+            );
         }
         if self.all {
             return Ok(Some(Approval {

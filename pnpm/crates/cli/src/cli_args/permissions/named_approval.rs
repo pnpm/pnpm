@@ -73,6 +73,7 @@ pub(super) fn named_approval<Reporter: self::Reporter>(
     params: &[String],
     named: NamedRequests<'_>,
     selection: &CapabilitySelection,
+    denied_capabilities: &BTreeSet<PermissionCapability>,
     prompt: PromptAvailability,
 ) -> miette::Result<Option<Approval>> {
     let requests = RequestsBySelector::of(named);
@@ -88,7 +89,9 @@ pub(super) fn named_approval<Reporter: self::Reporter>(
     }
     let mut decisions = Decisions::new();
     for pkg in IndexSet::<_>::from_iter(partition.approved) {
-        let Some(selected) = capabilities_to_grant(&pkg, &requests, selection, prompt)? else {
+        let Some(selected) =
+            capabilities_to_grant(&pkg, &requests, selection, denied_capabilities, prompt)?
+        else {
             return Ok(None);
         };
         if selected.is_empty() {
@@ -136,6 +139,7 @@ fn capabilities_to_grant(
     pkg: &str,
     requests: &RequestsBySelector,
     selection: &CapabilitySelection,
+    denied_capabilities: &BTreeSet<PermissionCapability>,
     prompt: PromptAvailability,
 ) -> miette::Result<Option<Capabilities>> {
     let known = requests
@@ -143,15 +147,28 @@ fn capabilities_to_grant(
         .or_else(|| selection.named())
         .or_else(|| requests.pending.get(pkg));
     if let Some(capabilities) = known {
-        return Ok(Some(capabilities.clone()));
+        let allowed = capabilities
+            .iter()
+            .copied()
+            .filter(|capability| !denied_capabilities.contains(capability))
+            .collect();
+        return Ok(Some(allowed));
     }
-    choose_capabilities(pkg, prompt)
+    choose_capabilities(pkg, denied_capabilities, prompt)
 }
 
 fn choose_capabilities(
     pkg: &str,
+    denied_capabilities: &BTreeSet<PermissionCapability>,
     prompt: PromptAvailability,
 ) -> miette::Result<Option<Capabilities>> {
+    let available: Vec<PermissionCapability> = ALL_CAPABILITIES
+        .into_iter()
+        .filter(|capability| !denied_capabilities.contains(capability))
+        .collect();
+    if available.is_empty() {
+        return Ok(Some(Capabilities::new()));
+    }
     if !prompt.is_available() {
         return Err(miette::miette!(
             code = "ERR_PNPM_APPROVE_NON_INTERACTIVE",
@@ -159,17 +176,20 @@ fn choose_capabilities(
             "Choosing permissions for {pkg} before it requests any requires an interactive terminal"
         ));
     }
-    let choices = ALL_CAPABILITIES.map(|capability| {
-        let label = match capability {
-            PermissionCapability::Build => "Run build scripts",
-            PermissionCapability::Skills => "Provide agent skills",
-        };
-        (capability.as_str().to_owned(), label.to_owned())
-    });
+    let choices: Vec<(String, String)> = available
+        .iter()
+        .map(|capability| {
+            let label = match capability {
+                PermissionCapability::Build => "Run build scripts",
+                PermissionCapability::Skills => "Provide agent skills",
+            };
+            (capability.as_str().to_owned(), label.to_owned())
+        })
+        .collect();
     let message = format!("Which permissions do you want to grant {pkg} in advance?");
     Ok(prompt_for_choices(&message, &choices)?
         .map(|selected| {
-            ALL_CAPABILITIES
+            available
                 .into_iter()
                 .filter(|capability| {
                     selected

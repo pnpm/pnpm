@@ -7,6 +7,7 @@ use super::{
     PackageExtension,
     PackagePermissions,
     PeerDependencyRules,
+    PermissionCapability,
     PnpmfileSetting,
     PythonSettings,
     ReleaseToolEntry,
@@ -420,6 +421,9 @@ pub struct WorkspaceSettings {
 
     /// `skills` from `pnpm-workspace.yaml`. See [`SkillsSettings`].
     pub skills: Option<SkillsSettings>,
+
+    /// Capabilities denied globally across workspaces.
+    pub deny_capabilities: Option<BTreeSet<PermissionCapability>>,
 
     /// The workspace-structural keys of `pnpm-workspace.yaml`, carried so
     /// `pnpm config get` / `pnpm config list` can show them. Installs read

@@ -400,6 +400,9 @@ impl Config {
         // `PNPM_CONFIG_REGISTRY` comes from the environment, not the
         // repository, so it overrides the bootstrap default registry too.
         let env_registry_override = env_settings.settings.registry.clone();
+        if let Some(denied) = &mut env_settings.settings.deny_capabilities {
+            denied.extend(self.deny_capabilities.iter().copied());
+        }
         collect_explicit_trusted_settings(&mut self.explicit_settings, &env_settings);
         let configured_state_dir = env_settings.machine.state_dir.take();
         let bootstrap = &mut self.package_manager_bootstrap;
@@ -445,6 +448,9 @@ impl Config {
         note_declared_registries(declared_registries, &settings.settings);
         self.boot_overrides.overlay(&settings.settings);
         let allow_builds_override = settings.settings.allow_builds.is_some();
+        if let Some(denied) = &mut settings.settings.deny_capabilities {
+            denied.extend(self.deny_capabilities.iter().copied());
+        }
         collect_explicit_trusted_settings(&mut self.explicit_settings, &settings);
         if let Some(configured_state_dir) = settings.machine.state_dir.take() {
             self.state_dir = resolve_configured_state_dir(default_state_dir, &configured_state_dir);

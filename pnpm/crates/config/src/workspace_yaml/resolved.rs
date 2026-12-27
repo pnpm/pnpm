@@ -305,6 +305,9 @@ impl WorkspaceSettings {
                 dirs: config.skills_dirs.clone(),
                 gitignore: config.skills_gitignore,
             }),
+            deny_capabilities: (!config.deny_capabilities.is_empty()).then(|| {
+                config.deny_capabilities.clone()
+            }),
             ..self
         }
     }

@@ -1,3 +1,4 @@
+pub use pnpm_workspace_state::PermissionCapability;
 pub use setting::deserialize_permissions;
 
 use super::{
@@ -13,24 +14,6 @@ use crate::Config;
 use indexmap::IndexMap;
 use serde::Deserialize;
 use std::collections::HashMap;
-
-/// A capability a [`PackagePermissions`] entry decides.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum PermissionCapability {
-    Build,
-    Skills,
-}
-
-impl PermissionCapability {
-    /// The key that names the capability in `pnpm-workspace.yaml`.
-    #[must_use]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            PermissionCapability::Build => "build",
-            PermissionCapability::Skills => "skills",
-        }
-    }
-}
 
 /// A package's entry in `permissions`: what the package may do, keyed by
 /// capability. `false` records a denial, so the package is not offered for
@@ -109,10 +92,20 @@ impl Config {
     }
 
     /// Whether pnpm neither offers nor links agent skills: the command
-    /// turned them off, or `skills.dirs` is empty.
+    /// turned them off, `skills.dirs` is empty, or `denyCapabilities`
+    /// denies `skills`.
     #[must_use]
     pub fn agent_skills_turned_off(&self) -> bool {
-        self.agent_skills_disabled || self.skills_dirs.as_ref().is_some_and(Vec::is_empty)
+        self.agent_skills_disabled
+            || self.skills_dirs.as_ref().is_some_and(Vec::is_empty)
+            || self.deny_capabilities.contains(&PermissionCapability::Skills)
+    }
+
+    /// Whether dependency build scripts are globally denied by
+    /// `denyCapabilities`.
+    #[must_use]
+    pub fn builds_denied(&self) -> bool {
+        self.deny_capabilities.contains(&PermissionCapability::Build)
     }
 
     /// Whether pnpm lists its skill links in the `.gitignore` of each agent
@@ -195,6 +188,9 @@ impl WorkspaceSettings {
         if let Some(skills) = self.skills.take() {
             overlay_some(&mut config.skills_dirs, skills.dirs);
             overlay_some(&mut config.skills_gitignore, skills.gitignore);
+        }
+        if let Some(denied) = self.deny_capabilities.take() {
+            config.deny_capabilities.extend(denied);
         }
     }
 

@@ -578,6 +578,20 @@ Added in: v12.31.0
 With [per-project lockfiles](../workspaces.md#sharedworkspacelockfile), a full workspace install checks every project's lockfile before pruning. A filtered install skips cleanup in that layout. Comments on the entries that are kept survive the rewrite.
 
 
+### denyCapabilities
+
+* Type: **String[]**
+* Default: `[]`
+
+Capabilities to deny globally across workspaces. Accepted values are `build` and `skills`.
+
+```yaml title="config.yaml"
+denyCapabilities:
+  - skills
+```
+
+When `skills` is listed, pnpm does not link agent skills, stops offering them for approval, and removes any previously linked skills. When `build` is listed, pnpm does not run dependency lifecycle scripts and stops offering them for approval, overriding workspace [`allowBuilds`](#allowbuilds), [`permissions`](#permissions), and [`dangerouslyAllowAllBuilds`](#dangerouslyallowallbuilds).
+
 ### skills.dirs
 
 Added in: v12.11.0

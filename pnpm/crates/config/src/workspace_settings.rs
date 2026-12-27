@@ -139,6 +139,9 @@ impl Config {
         self.workspace_key_issues = settings.key_issues.clone();
         self.workspace_includes = settings.includes.take().map(Arc::new);
         self.resolve_workspace_skills(&mut settings);
+        if let Some(denied) = &mut settings.deny_capabilities {
+            denied.extend(self.deny_capabilities.iter().copied());
+        }
         self.record_workspace_permission_selectors(&settings);
         note_declared_registries(declared_registries, &settings);
         collect_explicit_settings(&mut self.explicit_settings, &settings);

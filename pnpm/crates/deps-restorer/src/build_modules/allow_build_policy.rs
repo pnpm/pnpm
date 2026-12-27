@@ -41,12 +41,36 @@ use std::collections::{
 
 /// Build policy derived from `allowBuilds` and
 /// `dangerouslyAllowAllBuilds` in `pnpm-workspace.yaml`.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct AllowBuildPolicy {
+    rules: BuildPolicyRules,
+    side_effects_cache_exclude: Option<PackageVersionPolicy>,
+}
+
+impl Default for AllowBuildPolicy {
+    fn default() -> Self {
+        Self {
+            rules: BuildPolicyRules::Rules(Box::new(BuildPolicyRuleSet {
+                allowed: BuildRules::default(),
+                disallowed: BuildRules::default(),
+                dangerously_allow_all: false,
+            })),
+            side_effects_cache_exclude: None,
+        }
+    }
+}
+
+#[derive(Debug)]
+enum BuildPolicyRules {
+    DenyAll,
+    Rules(Box<BuildPolicyRuleSet>),
+}
+
+#[derive(Debug)]
+struct BuildPolicyRuleSet {
     allowed: BuildRules,
     disallowed: BuildRules,
     dangerously_allow_all: bool,
-    side_effects_cache_exclude: Option<PackageVersionPolicy>,
 }
 
 /// The `allowBuilds` keys of one decision, sorted by their shape.
@@ -91,15 +115,22 @@ impl AllowBuildPolicy {
     /// constructor (no IO) so the policy logic is tested
     /// directly with in-memory inputs.
     #[must_use]
+    pub fn deny_all() -> Self {
+        Self { rules: BuildPolicyRules::DenyAll, side_effects_cache_exclude: None }
+    }
+
+    #[must_use]
     pub fn new(
         expanded_allowed: HashSet<String>,
         expanded_disallowed: HashSet<String>,
         dangerously_allow_all: bool,
     ) -> Self {
         Self {
-            allowed: BuildRules { names: expanded_allowed, ..BuildRules::default() },
-            disallowed: BuildRules { names: expanded_disallowed, ..BuildRules::default() },
-            dangerously_allow_all,
+            rules: BuildPolicyRules::Rules(Box::new(BuildPolicyRuleSet {
+                allowed: BuildRules { names: expanded_allowed, ..BuildRules::default() },
+                disallowed: BuildRules { names: expanded_disallowed, ..BuildRules::default() },
+                dangerously_allow_all,
+            })),
             side_effects_cache_exclude: None,
         }
     }
@@ -110,10 +141,14 @@ impl AllowBuildPolicy {
     /// from `pnpm-workspace.yaml`. pnpm v11 stopped reading these
     /// from `package.json#pnpm`; see pnpm/pacquet#397 item 5.
     pub fn from_config(config: &Config) -> Result<Self, VersionPolicyError> {
-        Self::from_approvals(&config.allow_builds, config.dangerously_allow_all_builds)?
-            .with_side_effects_cache_exclude(
-                config.side_effects_cache_exclude.as_deref().unwrap_or_default(),
-            )
+        let policy = if config.builds_denied() {
+            Self::deny_all()
+        } else {
+            Self::from_approvals(&config.allow_builds, config.dangerously_allow_all_builds)?
+        };
+        policy.with_side_effects_cache_exclude(
+            config.side_effects_cache_exclude.as_deref().unwrap_or_default(),
+        )
     }
 
     /// Build the policy from a map of `allowBuilds`-shaped keys to
@@ -131,9 +166,11 @@ impl AllowBuildPolicy {
             keys.add(spec)?;
         }
         Ok(Self {
-            allowed: allowed.into_rules()?,
-            disallowed: disallowed.into_rules()?,
-            dangerously_allow_all,
+            rules: BuildPolicyRules::Rules(Box::new(BuildPolicyRuleSet {
+                allowed: allowed.into_rules()?,
+                disallowed: disallowed.into_rules()?,
+                dangerously_allow_all,
+            })),
             side_effects_cache_exclude: None,
         })
     }
@@ -178,7 +215,15 @@ impl AllowBuildPolicy {
     /// build except the denied ones.
     #[must_use]
     pub fn check(&self, dep_path: &str) -> Option<bool> {
-        if self.dangerously_allow_all && self.disallowed.is_empty() {
+        let BuildPolicyRules::Rules(rules) = &self.rules else {
+            return Some(false);
+        };
+        let BuildPolicyRuleSet {
+            allowed,
+            disallowed,
+            dangerously_allow_all,
+        } = rules.as_ref();
+        if *dangerously_allow_all && disallowed.is_empty() {
             return Some(true);
         }
         let normalized_dep_path = normalize_build_dep_path(dep_path);
@@ -191,16 +236,16 @@ impl AllowBuildPolicy {
         // registry or of a crate tool. Approvals stay exact, see below.
         let denied_version = registry_version(&version).or(crate_version).unwrap_or(&version);
         let name_at_version = format!("{name}@{}", policy_version_key(denied_version));
-        if self.disallowed.names_artifact(&normalized_dep_path, git_repo_key, crate_name)
-            || self.disallowed.names.contains(&name)
-            || self.disallowed.names.contains(&name_at_version)
+        if disallowed.names_artifact(&normalized_dep_path, git_repo_key, crate_name)
+            || disallowed.names.contains(&name)
+            || disallowed.names.contains(&name_at_version)
         {
             return Some(false);
         }
-        if self.dangerously_allow_all {
+        if *dangerously_allow_all {
             return Some(true);
         }
-        if self.allowed.names_artifact(&normalized_dep_path, git_repo_key, crate_name) {
+        if allowed.names_artifact(&normalized_dep_path, git_repo_key, crate_name) {
             return Some(true);
         }
         // Package-name rules require a trusted package identity. A
@@ -214,7 +259,7 @@ impl AllowBuildPolicy {
         if node_semver::Version::parse(&version).is_err() {
             return None;
         }
-        if self.allowed.names.contains(&name) || self.allowed.names.contains(&name_at_version) {
+        if allowed.names.contains(&name) || allowed.names.contains(&name_at_version) {
             return Some(true);
         }
 

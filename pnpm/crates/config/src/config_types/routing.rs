@@ -13,6 +13,7 @@ pub(super) const PNPM_CONFIG_FILE_KEYS: &[&str] = &[
     "cache-dir",
     "child-concurrency",
     "dangerously-allow-all-builds",
+    "deny-capabilities",
     "enable-modules-dir",
     "enable-global-virtual-store",
     "exclude-links-from-lockfile",

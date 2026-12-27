@@ -456,6 +456,7 @@ fn record_test_workspace_state(
             selected_registry_routes_resolved: false,
             kept_settings: None,
             side_effects_cache_key: None,
+            deferred_build_denial: false,
         },
         vouched: &crate::install_state::validation::Vouched::All,
     });

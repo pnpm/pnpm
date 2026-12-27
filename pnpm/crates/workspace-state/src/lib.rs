@@ -24,7 +24,10 @@ use serde::{
     Serialize,
 };
 use std::{
-    collections::BTreeMap,
+    collections::{
+        BTreeMap,
+        BTreeSet,
+    },
     fs,
     io::{
         self,
@@ -246,6 +249,27 @@ pub struct FileSignature {
 /// stays compatible only while pnpm's resolved value for it is also
 /// `undefined`. Match what the install actually used, if pacquet's
 /// resolved value differs from pnpm's, pnpm correctly reinstalls.
+/// A capability a package permission entry decides.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum PermissionCapability {
+    Build,
+    Skills,
+}
+
+impl PermissionCapability {
+    /// The key that names the capability in `pnpm-workspace.yaml`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Build => "build",
+            Self::Skills => "skills",
+        }
+    }
+}
+
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(
@@ -274,6 +298,8 @@ pub struct WorkspaceStateSettings {
     /// to run them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dangerously_allow_all_builds: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deny_capabilities: Option<BTreeSet<PermissionCapability>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dedupe_direct_deps: Option<bool>,
     /// The default registry, as `normalized_registry_key` spells it, recorded

@@ -244,6 +244,12 @@ impl GlobalScan {
             return pending_permissions(config);
         }
         let mut pending = pending_permissions(config)?;
+        if config.agent_skills_turned_off() {
+            // Skills are denied: prune their links even when no lockfile
+            // exists, so the cleared state is persisted to .modules.yaml.
+            reconcile_global_skills(config, global_pkg_dir, install_dir)?;
+            pending = pending_permissions(config)?;
+        }
         if self.skills && has_recorded_pending_skills(config, &pending)? {
             reconcile_global_skills(config, global_pkg_dir, install_dir)?;
             pending = pending_permissions(config)?;
@@ -350,6 +356,7 @@ impl ApproveArgs {
                 &self.packages,
                 NamedRequests::all_recorded(pending),
                 &self.selection(),
+                &config.deny_capabilities,
                 PromptAvailability::detect(config.ci),
             );
         }

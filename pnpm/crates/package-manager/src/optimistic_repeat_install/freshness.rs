@@ -545,6 +545,7 @@ fn refreshed_state(
                 &state.settings,
             ),
             side_effects_cache_key: None,
+            deferred_build_denial: false,
         },
         vouched: &Vouched::Projects { dirs: vouched, previous: Some(state) },
     }))

@@ -1,6 +1,10 @@
 //! Comparing the settings a previous install recorded against the current ones.
 
-pub(crate) use install_policy::recorded_extend_node_path_matches;
+pub(crate) use install_policy::{
+    recorded_build_denial_matches,
+    recorded_deny_capabilities_match,
+    recorded_extend_node_path_matches,
+};
 pub(crate) use recorded_values::{
     catalogs_to_json,
     empty_json_object,

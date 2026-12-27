@@ -249,6 +249,9 @@ impl RecordedWorkspace<'_> {
             moved: self.moved,
             side_effects_cache_key_changed:
                 !crate::install_state::recorded_side_effects_cache_key_matches(self.state, config),
+            build_denial_changed: !crate::install_state::recorded_build_denial_matches(
+                self.state, config,
+            ),
         }
     }
 }
@@ -261,6 +264,10 @@ pub(crate) struct PriorTreeChanges {
     pub(crate) moved: bool,
     /// The linked builds were made under another `sideEffectsCache.key`.
     pub(crate) side_effects_cache_key_changed: bool,
+    /// The recorded `build` capability denial differs from the live one:
+    /// `denyCapabilities` gained or lost `build` without a rebuild, so prior
+    /// builds stay deferred until a full install reconciles them.
+    pub(crate) build_denial_changed: bool,
 }
 
 /// Why a run materializes no `node_modules`.

@@ -45,6 +45,10 @@ pub(crate) struct StateProjects<'a> {
 
 /// The settings a write takes from what earlier runs established rather than
 /// from this run.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts carried from a previous install run"
+)]
 pub(crate) struct CarriedSettings<'a> {
     /// Effective `trustLockfile` of the run (`config.trust_lockfile` plus any
     /// CLI `--trust-lockfile` / `--no-trust-lockfile` override).
@@ -65,6 +69,8 @@ pub(crate) struct CarriedSettings<'a> {
     pub(crate) kept_settings: Option<&'a WorkspaceStateSettings>,
     /// See [`crate::install_state::partly_applied_side_effects_cache_key`].
     pub(crate) side_effects_cache_key: Option<WorkspaceStateSettings>,
+    /// Preserves a prior `build` denial when `--ignore-scripts` skips running builds.
+    pub(crate) deferred_build_denial: bool,
 }
 
 impl CarriedSettings<'_> {
@@ -90,6 +96,7 @@ impl CarriedSettings<'_> {
                 == crate::install_state::ResolvedImporters::Selected,
             kept_settings: None,
             side_effects_cache_key: None,
+            deferred_build_denial: false,
         }
     }
 }
@@ -121,6 +128,12 @@ impl CarriedSettings<'_> {
                     previous.map(|state| &state.settings),
                     !config.ignore_scripts,
                 );
+        }
+        if (filtered || config.ignore_scripts)
+            && !config.builds_denied()
+            && !crate::install_state::recorded_build_denial_matches(previous, config)
+        {
+            self.deferred_build_denial = true;
         }
         self
     }
@@ -171,6 +184,11 @@ impl StateWrite<'_> {
             settings.selected_registry_routes_resolved = carried.selected_registry_routes_resolved;
             settings.installed_registry_routes = settings.registry_routes.take();
             settings.registry_routes.clone_from(&carried.registry_routes);
+        }
+        if carried.deferred_build_denial {
+            settings.deny_capabilities
+                .get_or_insert_with(std::collections::BTreeSet::new)
+                .insert(pnpm_config::PermissionCapability::Build);
         }
         if let Some(kept) = carried.kept_settings {
             carry_run_ignored_settings(&mut settings, kept);

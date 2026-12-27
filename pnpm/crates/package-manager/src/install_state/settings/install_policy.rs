@@ -20,6 +20,28 @@ pub(crate) fn recorded_extend_node_path_matches(
     recorded.and_then(|state| state.settings.extend_node_path).unwrap_or(true) == live
 }
 
+/// Whether the `denyCapabilities` the last install recorded matches `live`.
+pub(crate) fn recorded_deny_capabilities_match(
+    recorded: Option<&WorkspaceState>,
+    live: &Config,
+) -> bool {
+    let recorded = recorded.and_then(|state| state.settings.deny_capabilities.as_ref());
+    recorded
+        .map(|denied| denied == &live.deny_capabilities)
+        .unwrap_or_else(|| live.deny_capabilities.is_empty())
+}
+
+/// Whether the recorded `build` capability denial matches `live`.
+pub(crate) fn recorded_build_denial_matches(
+    recorded: Option<&WorkspaceState>,
+    live: &Config,
+) -> bool {
+    let recorded_denied = recorded
+        .and_then(|state| state.settings.deny_capabilities.as_ref())
+        .is_some_and(|denied| denied.contains(&pnpm_config::PermissionCapability::Build));
+    recorded_denied == live.builds_denied()
+}
+
 /// The settings that decide which builds, runtimes, bin shims, and lockfile
 /// verification an install runs. An unrecorded value reads as the default.
 /// `dangerouslyAllowAllBuilds` is always recorded, as pnpm v11 records it.
@@ -29,6 +51,9 @@ pub(super) fn install_policy_settings(
 ) -> WorkspaceStateSettings {
     WorkspaceStateSettings {
         dangerously_allow_all_builds: Some(config.dangerously_allow_all_builds),
+        deny_capabilities: (!config.deny_capabilities.is_empty()).then(|| {
+            config.deny_capabilities.clone()
+        }),
         extend_node_path: (!config.extend_node_path).then_some(false),
         node_download_mirrors: recorded_node_download_mirrors(config),
         runtime: config.skip_runtimes.then_some(false),
@@ -80,6 +105,7 @@ impl SettingsComparison<'_> {
                 "dangerouslyAllowAllBuilds",
                 differs(recorded.dangerously_allow_all_builds, live.dangerously_allow_all_builds),
             ),
+            ("denyCapabilities", recorded.deny_capabilities != live.deny_capabilities),
             (
                 "extendNodePath",
                 recorded.extend_node_path.unwrap_or(true)

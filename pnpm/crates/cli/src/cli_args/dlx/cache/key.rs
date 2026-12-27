@@ -52,9 +52,17 @@ pub(in crate::cli_args::dlx) struct CachePolicyInputs<'a> {
     pub trust_policy: Option<TrustPolicyInput<'a>>,
     pub trust_lockfile: bool,
     pub block_exotic_subdeps: bool,
-    pub ignore_scripts: bool,
+    pub scripts: ScriptExecutionPolicy,
     /// `referenceTime`, when an age or trust window counts back from it.
     pub reference_time: Option<Timestamp>,
+}
+
+/// Script-execution gates that constrain what the cached `dlx` install
+/// may run.
+#[derive(Default, Clone, Copy)]
+pub(in crate::cli_args::dlx) struct ScriptExecutionPolicy {
+    pub deny_build: bool,
+    pub ignore_scripts: bool,
 }
 
 impl Default for CachePolicyInputs<'_> {
@@ -66,7 +74,7 @@ impl Default for CachePolicyInputs<'_> {
             trust_policy: None,
             trust_lockfile: false,
             block_exotic_subdeps: true,
-            ignore_scripts: false,
+            scripts: ScriptExecutionPolicy::default(),
             reference_time: None,
         }
     }
@@ -106,7 +114,10 @@ impl<'a> CachePolicyInputs<'a> {
             trust_policy,
             trust_lockfile: config.trust_lockfile,
             block_exotic_subdeps: config.block_exotic_subdeps,
-            ignore_scripts: config.ignore_scripts,
+            scripts: ScriptExecutionPolicy {
+                deny_build: config.builds_denied(),
+                ignore_scripts: config.ignore_scripts,
+            },
             reference_time: config.reference_time.filter(|_| config.reference_time_applies()),
         }
     }
@@ -243,7 +254,10 @@ fn policy_key_inputs(policy: &CachePolicyInputs<'_>) -> Vec<Value> {
     if !policy.block_exotic_subdeps {
         items.push(json!({ "blockExoticSubdeps": false }));
     }
-    if policy.ignore_scripts {
+    if policy.scripts.deny_build {
+        items.push(json!({ "denyBuild": true }));
+    }
+    if policy.scripts.ignore_scripts {
         items.push(json!({ "ignoreScripts": true }));
     }
     if let Some(now) = policy.reference_time {

@@ -81,7 +81,7 @@ pub fn resync_global_agent_skills(
     install_dir: &Path,
     other_links: &BTreeSet<String>,
 ) -> Result<(), ResyncAgentSkillsError> {
-    resync_agent_skills(config, install_dir, None, |input, _| {
+    resync_agent_skills(config, install_dir, None, other_links, |input, _| {
         sync_alongside_other_links(input, other_links)
     })
     .map(drop)
@@ -114,30 +114,76 @@ pub(crate) fn resync_agent_skills_dep_paths_at(
     workspace_root: &Path,
     current_lockfile: Option<&Lockfile>,
 ) -> Result<Vec<String>, ResyncAgentSkillsError> {
-    resync_agent_skills(config, workspace_root, current_lockfile, sync_recording_pending)
+    let no_other_links = BTreeSet::new();
+    resync_agent_skills(
+        config,
+        workspace_root,
+        current_lockfile,
+        &no_other_links,
+        sync_recording_pending,
+    )
+}
+
+/// When no lockfile exists and agent skills are turned off, prunes disabled
+/// skill links and returns an empty pending state.
+fn prune_disabled_skills_state(
+    config: &Config,
+    workspace_root: &Path,
+    other_links: &BTreeSet<String>,
+    modules: &Modules,
+) -> Result<AgentSkillsState, ResyncAgentSkillsError> {
+    let target_root = config.agent_skills_target_root.as_deref().unwrap_or(workspace_root);
+    let canonical_other = if config.agent_skills_target_root.is_none() {
+        other_links.clone()
+    } else {
+        canonical_entries(target_root, other_links)
+    };
+    super::prune_disabled_skills(
+        config,
+        target_root,
+        modules.linked_skills.as_deref().unwrap_or_default(),
+        &canonical_other,
+    )
+    .map_err(ResyncAgentSkillsError::Sync)
 }
 
 fn resync_agent_skills(
     config: &Config,
     workspace_root: &Path,
     current_lockfile: Option<&Lockfile>,
+    other_links: &BTreeSet<String>,
     sync: impl FnOnce(&SyncAgentSkills<'_>, &Modules) -> Result<AgentSkillsState, AgentSkillsError>,
 ) -> Result<Vec<String>, ResyncAgentSkillsError> {
-    let Some(mut modules) = pnpm_modules_yaml::read_modules_manifest::<Host>(&config.modules_dir)
+    let Some(modules) = pnpm_modules_yaml::read_modules_manifest::<Host>(&config.modules_dir)
         .map_err(ResyncAgentSkillsError::ReadModules)?
     else {
         return Ok(Vec::new());
     };
-    let loaded;
-    let lockfile = if let Some(lockfile) = current_lockfile {
-        lockfile
-    } else {
-        loaded = Lockfile::load_current_from_install_state_dir(&config.install_state_dir)
-            .map_err(ResyncAgentSkillsError::LoadLockfile)?;
-        let Some(lockfile) = loaded.as_ref() else { return Ok(Vec::new()) };
-        lockfile
+
+    let Some(lockfile) = current_lockfile else {
+        let state = sync_installed_skills(config, workspace_root, lockfile, &modules, sync)?;
+        return record_agent_skills_state(config, state, modules);
+    };
+
+    let loaded = Lockfile::load_current_from_install_state_dir(&config.install_state_dir)
+        .map_err(ResyncAgentSkillsError::LoadLockfile)?;
+    let Some(lockfile) = loaded.as_ref() else {
+        if config.agent_skills_turned_off() {
+            let state = prune_disabled_skills_state(config, workspace_root, other_links, &modules)?;
+            return record_agent_skills_state(config, state, modules);
+        }
+        return Ok(Vec::new());
     };
     let state = sync_installed_skills(config, workspace_root, lockfile, &modules, sync)?;
+    record_agent_skills_state(config, state, modules)
+}
+
+/// Records the synced skill state and persists the modules manifest when it changed.
+fn record_agent_skills_state(
+    config: &Config,
+    state: AgentSkillsState,
+    mut modules: Modules,
+) -> Result<Vec<String>, ResyncAgentSkillsError> {
     let pending_dep_paths = state.pending.clone();
     if state.update_modules(&mut modules) {
         pnpm_modules_yaml::write_modules_manifest::<Host>(&config.modules_dir, modules)

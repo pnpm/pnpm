@@ -1313,6 +1313,10 @@ pub struct Config {
     /// skills it links when the entry is a list.
     pub allow_skills: HashMap<String, workspace_yaml::SkillsPermission>,
 
+    /// Capabilities denied globally across workspaces, overriding workspace
+    /// approvals and `dangerouslyAllowAllBuilds`.
+    pub deny_capabilities: BTreeSet<workspace_yaml::PermissionCapability>,
+
     /// `skills.dirs`: the agent skill directories, relative to the
     /// workspace root, that replace the detected ones. `Some(empty)` turns
     /// agent skills off.

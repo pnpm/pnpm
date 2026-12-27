@@ -259,8 +259,9 @@ impl WorkspaceSettings {
             "storeDir" => config.reset_store_dir_to_default::<Sys>(base_dir),
             "lockfileDir" => reset_lockfile_dir(config, base_dir),
             "modulesDir" | "virtualStoreDir" => reanchor_lockfile_paths(config, base_dir),
-            // Derived from the virtual store directory once that is settled.
-            "globalVirtualStoreDir" => {}
+            // `globalVirtualStoreDir` is derived from the virtual store directory once settled;
+            // `denyCapabilities` accumulates across layers so a hook returning `null` cannot clear earlier ones.
+            "globalVirtualStoreDir" | "denyCapabilities" => {}
             "packageLock" => {
                 config.package_lock = defaults.package_lock;
                 derive_lockfile(config);

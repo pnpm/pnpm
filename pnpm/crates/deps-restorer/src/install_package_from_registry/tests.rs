@@ -241,6 +241,7 @@ fn create_config(
         allow_builds_from_permissions: Default::default(),
         allow_builds_override: false,
         allow_skills: Default::default(),
+        deny_capabilities: Default::default(),
         skills_dirs: Default::default(),
         skills_gitignore: Default::default(),
         agent_skills_disabled: false,

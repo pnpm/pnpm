@@ -138,3 +138,18 @@ fn a_crate_rule_names_a_crate_alone() {
         "the rule is printed without its control characters: {error}",
     );
 }
+
+#[test]
+fn deny_capabilities_build_overrides_approvals_and_dangerously_allow_all() {
+    let mut config = pnpm_config::Config {
+        allow_builds: [("allowed-pkg".to_string(), true)].into(),
+        dangerously_allow_all_builds: true,
+        ..pnpm_config::Config::default()
+    };
+    config.deny_capabilities.insert(pnpm_config::PermissionCapability::Build);
+
+    let policy = super::AllowBuildPolicy::from_config(&config).expect("valid policy");
+    assert_eq!(policy.check("allowed-pkg@1.0.0"), Some(false));
+    assert_eq!(policy.check("other-pkg@1.0.0"), Some(false));
+    assert_eq!(policy.check("crate:fake-tool@1.0.0"), Some(false));
+}

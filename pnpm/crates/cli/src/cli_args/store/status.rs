@@ -187,7 +187,7 @@ fn installed_layout(
         .pipe(usize::try_from)
         .unwrap_or(usize::MAX);
     let layout = if config.enable_global_virtual_store {
-        let policy = installed_build_policy(config, modules_manifest)?;
+        let policy = installed_build_policy(config, modules_manifest, lockfile_dir)?;
         virtual_store_layout_for_lockfile(config, lockfile, Some(&policy), Some(lockfile_dir))
     } else {
         VirtualStoreLayout::legacy(virtual_store_dir, max_length)
@@ -200,7 +200,16 @@ fn installed_layout(
 fn installed_build_policy(
     config: &Config,
     modules_manifest: Option<&Modules>,
+    _lockfile_dir: &Path,
 ) -> miette::Result<AllowBuildPolicy> {
+    let builds_denied = config.builds_denied();
+    if builds_denied {
+        return AllowBuildPolicy::deny_all()
+            .with_side_effects_cache_exclude(
+                config.side_effects_cache_exclude.as_deref().unwrap_or_default(),
+            )
+            .into_diagnostic();
+    }
     let Some(manifest) = modules_manifest else {
         return AllowBuildPolicy::from_config(config).into_diagnostic();
     };
