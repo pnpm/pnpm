@@ -11,6 +11,7 @@
 
 pub(crate) use exclusions::{
     checks_workspace_entries,
+    dedicated_trust_warning,
     repeat_install_trust_warning,
 };
 
@@ -313,25 +314,29 @@ pub fn prune_against_project_lockfiles<Sink: Reporter>(
             .iter()
             .filter_map(workspace_package_name)
             .collect();
-        let mut project_dirs: Vec<PathBuf> = projects
-            .into_iter()
-            .map(|project| project.root_dir)
-            .collect();
-        let normalized_root = pnpm_fs::lexical_normalize(workspace_dir);
-        if pnpm_package_manifest::project_manifest_path(workspace_dir).is_file()
-            && !project_dirs
-                .iter()
-                .any(|dir| pnpm_fs::lexical_normalize(dir) == normalized_root)
-        {
-            project_dirs.push(workspace_dir.to_path_buf());
-        }
         prune_from_project_lockfiles::<Sink>(
             config,
             workspace_dir,
-            project_dirs.iter().map(PathBuf::as_path),
+            project_lockfile_dirs(workspace_dir, &projects),
             &package_names,
         )
     })
+}
+
+fn project_lockfile_dirs<'a>(workspace_dir: &'a Path, projects: &'a [Project]) -> Vec<&'a Path> {
+    let mut dirs: Vec<_> = projects
+        .iter()
+        .map(|project| project.root_dir.as_path())
+        .collect();
+    let normalized_root = pnpm_fs::lexical_normalize(workspace_dir);
+    if pnpm_package_manifest::project_manifest_path(workspace_dir).is_file()
+        && !dirs
+            .iter()
+            .any(|dir| pnpm_fs::lexical_normalize(dir) == normalized_root)
+    {
+        dirs.push(workspace_dir);
+    }
+    dirs
 }
 
 fn prune_from_project_lockfiles<'a, Sink: Reporter>(
@@ -340,12 +345,27 @@ fn prune_from_project_lockfiles<'a, Sink: Reporter>(
     project_dirs: impl IntoIterator<Item = &'a Path>,
     workspace_package_names: &[String],
 ) -> Result<PrunedInstallExclusions, WriteWorkspaceCatalogsError> {
-    let mut resolved = ResolvedPackageVersions::new();
+    let mut pruned = PrunedInstallExclusions::default();
+    let digests = PrunedInstallExclusions::enabled(config).then_some(&mut pruned.lockfiles);
+    let Some(mut resolved) =
+        project_lockfile_versions(config, workspace_dir, project_dirs, digests)?
+    else {
+        return Ok(PrunedInstallExclusions::default());
+    };
     for name in workspace_package_names {
         resolved.entry(name.clone()).or_default();
     }
-    let mut pruned = PrunedInstallExclusions::default();
-    let record_digests = PrunedInstallExclusions::enabled(config);
+    pruned.edits = exclusions::prune_unresolved_entries::<Sink>(config, workspace_dir, &resolved)?;
+    Ok(pruned)
+}
+
+fn project_lockfile_versions<'a>(
+    config: &Config,
+    workspace_dir: &Path,
+    project_dirs: impl IntoIterator<Item = &'a Path>,
+    mut digests: Option<&mut std::collections::BTreeMap<PathBuf, String>>,
+) -> Result<Option<ResolvedPackageVersions>, WriteWorkspaceCatalogsError> {
+    let mut resolved = ResolvedPackageVersions::new();
     for project_dir in project_dirs {
         let root = config.lockfile_dir_for(project_dir);
         // The lockfile the install wrote: the branch lockfile when one is
@@ -355,16 +375,16 @@ fn prune_from_project_lockfiles<'a, Sink: Reporter>(
         let Some((lockfile, digest)) =
             installed.map_err(WriteWorkspaceCatalogsError::LoadLockfile)?
         else {
-            return Ok(PrunedInstallExclusions::default());
+            return Ok(None);
         };
-        if record_digests {
-            pruned.lockfiles.insert(root.to_owned(), digest);
+        if let Some(digests) = &mut digests {
+            digests.insert(root.to_owned(), digest);
         }
         record_lockfile_packages(config, root, &lockfile, &mut resolved)
             .map_err(WriteWorkspaceCatalogsError::ReadLinkedManifest)?;
     }
-    pruned.edits = exclusions::prune_unresolved_entries::<Sink>(config, workspace_dir, resolved)?;
-    Ok(pruned)
+    record_config_dependency_versions(config, workspace_dir, &mut resolved)?;
+    Ok(Some(resolved))
 }
 
 fn record_config_dependency_versions(
