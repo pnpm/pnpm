@@ -385,7 +385,7 @@ fn unsupported_edit_target(
             return Some(key);
         }
     }
-    version_policies::unsupported_policy_prune(manifest, opts)
+    version_policies::unsupported_age_prune(manifest, opts)
 }
 
 fn add_updated_catalogs(

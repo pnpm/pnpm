@@ -398,29 +398,19 @@ pub fn remove_overrides(
     write_or_remove_manifest(&target, manifest)
 }
 
-pub(super) fn unsupported_policy_prune(
+pub(super) fn unsupported_age_prune(
     manifest: &Manifest,
     opts: &super::UpdateWorkspaceManifestOptions<'_>,
 ) -> Option<String> {
+    if !opts.prune_minimum_release_age_excludes {
+        return None;
+    }
     let resolved = opts.resolved_package_versions?;
-    let exceptions = &manifest.exceptions;
-    let check = |current: &[String], key: String, nested: bool| {
-        let pruned =
-            pnpm_config::version_policy::drop_unresolved_package_version_specs(current, resolved);
-        // A flat list can be removed as a whole without rewriting any of its items.
-        (pruned != current && (nested || !pruned.is_empty())).then_some(key)
-    };
-    if opts.prune_minimum_release_age_excludes
-        && let Some(current) = exceptions.release_age.as_deref()
-        && let Some(key) = unsupported_age_key(manifest)
-        && let Some(key) = check(current, key, exceptions.nested_age)
-    {
-        return Some(key);
-    }
-    if opts.prune_trust_policy_excludes && !exceptions.nested_trust {
-        let current = exceptions.trust_policy.as_deref()?;
-        let key = unsupported_inline_key(manifest.document.text(), &[&["trustPolicyExclude"]])?;
-        return check(current, key, exceptions.nested_trust);
-    }
-    None
+    let current = manifest.exceptions.release_age.as_deref()?;
+    let key = unsupported_age_key(manifest)?;
+    let pruned =
+        pnpm_config::version_policy::drop_unresolved_package_version_specs(current, resolved);
+    // A flat list can be removed as a whole without rewriting any of its items.
+    let remove_block = pruned.is_empty() && !manifest.exceptions.nested_age;
+    (pruned != current && !remove_block).then_some(key)
 }

@@ -1,3 +1,5 @@
+mod flow_exclusions;
+
 use super::{
     Inline,
     insert_top_level_block,
@@ -286,31 +288,32 @@ pub(crate) fn prune_minimum_release_age_excludes(
     prune_exclude_list(manifest, MINIMUM_RELEASE_AGE_EXCLUDE, resolved)
 }
 
-/// The `trustPolicyExcludePrune` pass over `trustPolicyExclude:`. Returns
-/// whether anything changed.
+/// Prune the effective trust policy exclusions in their original location.
 pub(crate) fn prune_trust_policy_excludes(
     manifest: &mut Manifest,
     resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
 ) -> Result<Option<crate::PrunedList>, Box<yamlpatch::Error>> {
-    if !manifest.exceptions.nested_trust || manifest.exceptions.trust_policy.is_none() {
+    let Some(before) = manifest.exceptions.trust_policy.as_deref() else {
+        return Ok(None);
+    };
+    let paths: &[&[&str]] = if manifest.exceptions.nested_trust {
+        &[&["trustPolicy"], &["trustPolicy", "exclude"]]
+    } else {
+        &[&["trustPolicyExclude"]]
+    };
+    if crate::unsupported_inline_key(manifest.document.text(), paths).is_none() {
         return Ok(prune_exclude_list(manifest, TRUST_POLICY_EXCLUDE, resolved));
     }
-    let text = manifest.document.text();
-    let paths: &[&[&str]] = &[&["trustPolicy"], &["trustPolicy", "exclude"]];
-    if crate::unsupported_inline_key(text, paths).is_none() {
-        return Ok(prune_exclude_list(manifest, TRUST_POLICY_EXCLUDE, resolved));
-    }
-    // The line editor cannot splice a flow collection across multiple lines.
-    let before = manifest.exceptions.trust_policy.as_deref().unwrap_or_default();
     let after =
         pnpm_config::version_policy::drop_unresolved_package_version_specs(before, resolved);
     if before == after {
         return Ok(None);
     }
-    let original = pnpm_yaml_document_sync::parse(text)?;
-    let mut updated = original.clone();
-    updated["trustPolicy"]["exclude"] = serde_json::json!(after);
-    manifest.document.set_text(pnpm_yaml_document_sync::sync_parsed(text, &original, &updated)?);
+    if after.is_empty() && !manifest.exceptions.nested_trust {
+        return Ok(prune_exclude_list(manifest, TRUST_POLICY_EXCLUDE, resolved));
+    }
+    let edited = flow_exclusions::prune(manifest, before, &after, resolved)?;
+    manifest.document.set_text(edited);
     let before = manifest.exceptions.trust_policy.replace(after.clone()).unwrap_or_default();
     Ok(Some(crate::PrunedList { before, after: Some(after) }))
 }

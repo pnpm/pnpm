@@ -345,14 +345,39 @@ fn repeated_approval_cannot_hide_a_failed_partial_prune_of_a_flat_list() {
 }
 
 #[test]
-fn partially_pruning_an_unsupported_flat_trust_list_preserves_the_file() {
+fn partially_pruning_a_multiline_flat_trust_list_keeps_the_mapping() {
+    for entries in ["keep,\n  gone", "gone # unused\n  , keep # needed"] {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+        let source = format!("trustPolicy: {{unused: prune}}\ntrustPolicyExclude: [{entries}\n]\n");
+        fs::write(&path, source).unwrap();
+        let mut resolved = crate::ResolvedPackageVersions::default();
+        resolved.insert("keep".to_string(), ["1.0.0".to_string()].into());
+        update_workspace_manifest(
+            dir.path(),
+            &UpdateWorkspaceManifestOptions {
+                resolved_package_versions: Some(&resolved),
+                prune_trust_policy_excludes: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let updated = fs::read_to_string(path).unwrap();
+        let parsed = pnpm_yaml_document_sync::parse(&updated).unwrap();
+        assert_eq!(parsed["trustPolicyExclude"], serde_json::json!(["keep"]));
+        assert_eq!(parsed["trustPolicy"]["unused"], "prune");
+    }
+}
+
+#[test]
+fn prune_trust_policy_preserves_comments_on_surviving_flow_items() {
     let dir = TempDir::new().unwrap();
     let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
-    let source = "trustPolicy: {unused: prune}\ntrustPolicyExclude: [keep,\n  gone]\n";
+    let source = "trustPolicy:\n  unused: prune\n  exclude: [\n    gone, # remove\n    'keep*', # future versions\n    'pkg@1.0.0 || 2.0.0', # needed\n    obsolete # drop\n  ]\n";
     fs::write(&path, source).unwrap();
     let mut resolved = crate::ResolvedPackageVersions::default();
-    resolved.insert("keep".to_string(), ["1.0.0".to_string()].into());
-    let error = update_workspace_manifest(
+    resolved.insert("pkg".to_owned(), ["1.0.0".to_owned()].into());
+    update_workspace_manifest(
         dir.path(),
         &UpdateWorkspaceManifestOptions {
             resolved_package_versions: Some(&resolved),
@@ -360,7 +385,9 @@ fn partially_pruning_an_unsupported_flat_trust_list_preserves_the_file() {
             ..Default::default()
         },
     )
-    .unwrap_err();
-    assert!(matches!(error, crate::UpdateWorkspaceManifestError::UnsupportedInlineBlock { .. }));
-    assert_eq!(fs::read_to_string(path).unwrap(), source);
+    .unwrap();
+    assert_eq!(
+        fs::read_to_string(path).unwrap(),
+        "trustPolicy:\n  unused: prune\n  exclude: [\n    'keep*', # future versions\n    \"pkg@1.0.0\", # needed\n  ]\n",
+    );
 }
