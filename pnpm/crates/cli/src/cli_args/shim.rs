@@ -1,5 +1,4 @@
-//! `pnpm shim add|rm|ls`: context-aware shims for packages that are
-//! not installed globally.
+//! `pnpm shim`: manage context-aware global shims.
 //!
 //! A shim pnpm links for a globally installed package defers to the
 //! project's own copy when there is one. These shims have no global
@@ -33,6 +32,7 @@ use crate::{
         migrate_legacy_shims,
         native_shim_target,
         native_shims,
+        refresh_native_shims,
         remove_native_shim,
         rust_toolchain::{
             RUST_SHIM_BINS,
@@ -101,14 +101,14 @@ pub enum ShimError {
     #[display("Please specify the subcommand")]
     #[diagnostic(
         code(ERR_PNPM_SHIM_NO_SUBCOMMAND),
-        help("Usage: pnpm shim add|rm|ls [package...]")
+        help("Usage: pnpm shim add|rm|ls [package...]\n       pnpm shim refresh")
     )]
     NoSubcommand,
 
     #[display("Unknown subcommand: {subcommand}")]
     #[diagnostic(
         code(ERR_PNPM_SHIM_UNKNOWN_SUBCOMMAND),
-        help("Usage: pnpm shim add|rm|ls [package...]")
+        help("Usage: pnpm shim add|rm|ls [package...]\n       pnpm shim refresh")
     )]
     UnknownSubcommand {
         #[error(not(source))]
@@ -118,6 +118,10 @@ pub enum ShimError {
     #[display("Please specify at least one package")]
     #[diagnostic(code(ERR_PNPM_SHIM_NO_PACKAGE))]
     NoPackage,
+
+    #[display("pnpm shim refresh does not accept package arguments")]
+    #[diagnostic(code(ERR_PNPM_SHIM_REFRESH_WITH_PACKAGES), help("Usage: pnpm shim refresh"))]
+    RefreshWithPackages,
 
     #[display("Unable to find the global bin directory")]
     #[diagnostic(
@@ -163,7 +167,7 @@ pub enum ShimError {
 
 #[derive(Debug, Args)]
 pub struct ShimArgs {
-    /// The subcommand (`add`, `rm`, `ls`) and the packages it applies to.
+    /// The subcommand (`add`, `rm`, `ls`, `refresh`) and the packages it applies to.
     pub params: Vec<String>,
 }
 
@@ -183,6 +187,7 @@ impl ShimArgs {
             "add" => add_shims(config, &bin_dir, packages).await,
             "rm" | "remove" | "uninstall" => remove(config, &bin_dir, packages),
             "ls" | "list" => Ok(list(config, &bin_dir)),
+            "refresh" => refresh(&bin_dir, packages),
             other => Err(ShimError::UnknownSubcommand { subcommand: other.to_string() }.into()),
         }
     }
@@ -343,6 +348,20 @@ fn list(config: &Config, bin_dir: &Path) -> String {
         writeln!(report, "{package} ({}): {}", policy.as_str(), bins.join(", ")).unwrap();
     }
     report
+}
+
+fn refresh(bin_dir: &Path, packages: &[String]) -> miette::Result<String> {
+    if !packages.is_empty() {
+        return Err(ShimError::RefreshWithPackages.into());
+    }
+    let executable = pnpm_executor::current_executable()
+        .into_diagnostic()
+        .wrap_err("locate the pnpm executable")?;
+    let _global_bin_lock = acquire_global_bin_lock(bin_dir)?;
+    refresh_native_shims(&executable, bin_dir)
+        .into_diagnostic()
+        .wrap_err_with(|| format!("refresh the global shims in {}", bin_dir.display()))?;
+    Ok("Refreshed the global shims\n".to_string())
 }
 
 /// The bins a shim for `package` should carry.

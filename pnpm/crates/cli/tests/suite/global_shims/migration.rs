@@ -1,13 +1,17 @@
-use super::AUTO_TRUST_ENV;
 #[cfg(windows)]
 use super::windows_shim_command;
+use super::{
+    AUTO_TRUST_ENV,
+    pnpm_command,
+    stdout_of,
+};
 #[cfg(unix)]
 use super::{
     install_legacy_shim,
-    pnpm_command,
+    install_shim,
+    isolated_in,
     prepare_local_and_global,
     shim_command,
-    stdout_of,
     write_script,
 };
 #[cfg(unix)]
@@ -290,4 +294,128 @@ fn removing_a_shim_migrates_the_legacy_shim_first() {
     assert!(stdout_of(&removed).contains("Removed yarn"));
     assert!(!legacy.exists());
     assert!(!global_bin.join(".pnpm-shim-v1-yarn-target").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn shim_refresh_replaces_an_old_dispatcher_without_changing_targets_or_policy() {
+    let root = tempfile::tempdir().unwrap();
+    let global_bin = root.path().join("pnpm-home/bin");
+    let old_engine = root.path().join("Cellar/pnpm/old/bin/pnpm");
+    write_script(&old_engine, "old-dispatcher");
+    let target = root.path().join("target");
+    write_script(&target, "global-target");
+    let shim = install_shim(&global_bin, "node", target.as_os_str().as_encoded_bytes());
+    let virtual_shim = install_shim(&global_bin, "yarn", b"pkg:yarn");
+    for path in [&shim, &virtual_shim] {
+        fs::remove_file(path).unwrap();
+        fs::hard_link(&old_engine, path).unwrap();
+    }
+    let legacy = install_legacy_shim(&global_bin, "legacy", target.to_str().unwrap());
+    fs::remove_file(&old_engine).unwrap();
+    let before = Command::new(&shim).output().unwrap();
+    assert_eq!(stdout_of(&before).trim(), "old-dispatcher");
+    let unrelated = global_bin.join("unrelated");
+    write_script(&unrelated, "unrelated");
+    let config_dir = root.path().join("config/pnpm");
+    fs::create_dir_all(&config_dir).unwrap();
+    let policy = "globalShims: false\n";
+    fs::write(config_dir.join("config.yaml"), policy).unwrap();
+
+    let refreshed = pnpm_command(&root, root.path())
+        .with_args(["shim", "refresh"])
+        .output()
+        .unwrap();
+    stdout_of(&refreshed);
+
+    assert_eq!(
+        fs::read(global_bin.join(".pnpm-shim-v1-node-target")).unwrap(),
+        target.as_os_str().as_encoded_bytes(),
+    );
+    assert_eq!(fs::read(global_bin.join(".pnpm-shim-v1-yarn-target")).unwrap(), b"pkg:yarn");
+    assert_eq!(fs::read_to_string(config_dir.join("config.yaml")).unwrap(), policy);
+    assert_eq!(
+        fs::metadata(&virtual_shim).unwrap().len(),
+        fs::metadata(assert_cmd::cargo::cargo_bin("pnpm")).unwrap().len(),
+    );
+    let launched = isolated_in(Command::new(&shim), &root, root.path()).output().unwrap();
+    assert_eq!(stdout_of(&launched).trim(), "global-target");
+    let migrated = isolated_in(Command::new(legacy), &root, root.path()).output().unwrap();
+    assert_eq!(stdout_of(&migrated).trim(), "global-target");
+    assert!(!global_bin.join(".pnpm-shim-v1").exists());
+    assert_eq!(stdout_of(&Command::new(unrelated).output().unwrap()).trim(), "unrelated");
+}
+
+#[test]
+fn shim_refresh_keeps_legacy_shims_when_the_sidecar_cannot_be_written() {
+    let root = tempfile::tempdir().unwrap();
+    let bin_dir = root.path().join("pnpm-home/bin");
+    fs::create_dir_all(&bin_dir).unwrap();
+    let legacy_shims = [
+        ("tool", "#!/bin/sh\n# pnpm-shim-style=context-aware\n# cmd-shim-target=target\n"),
+        ("tool.cmd", "@ECHO legacy\r\n"),
+        ("tool.ps1", "Write-Output legacy\n"),
+    ];
+    for (name, contents) in legacy_shims {
+        fs::write(bin_dir.join(name), contents).unwrap();
+    }
+    fs::create_dir(bin_dir.join(".pnpm-shim-v1-tool-target")).unwrap();
+
+    let refused = pnpm_command(&root, root.path())
+        .with_args(["shim", "refresh"])
+        .output()
+        .unwrap();
+
+    assert!(!refused.status.success());
+    for (name, contents) in legacy_shims {
+        assert_eq!(fs::read_to_string(bin_dir.join(name)).unwrap(), contents);
+    }
+}
+
+#[test]
+fn shim_refresh_without_existing_shims_does_not_add_any() {
+    let root = tempfile::tempdir().unwrap();
+    let refreshed = pnpm_command(&root, root.path())
+        .with_args(["shim", "refresh"])
+        .output()
+        .unwrap();
+    stdout_of(&refreshed);
+    let bin_dir = root.path().join("pnpm-home/bin");
+    if bin_dir.exists() {
+        assert_eq!(fs::read_dir(bin_dir).unwrap().count(), 0);
+    }
+}
+
+#[test]
+fn shim_refresh_does_not_publish_a_sidecar_without_an_executable() {
+    let root = tempfile::tempdir().unwrap();
+    let bin_dir = root.path().join("pnpm-home/bin");
+    fs::create_dir_all(&bin_dir).unwrap();
+    fs::write(bin_dir.join(".pnpm-shim-v1-orphan-target"), b"pkg:orphan").unwrap();
+
+    let refreshed = pnpm_command(&root, root.path())
+        .with_args(["shim", "refresh"])
+        .output()
+        .unwrap();
+    stdout_of(&refreshed);
+
+    assert!(
+        !bin_dir
+            .join(format!("orphan{}", std::env::consts::EXE_SUFFIX))
+            .exists(),
+    );
+    assert!(bin_dir.join(".pnpm-shim-v1-orphan-target").exists());
+}
+
+#[test]
+fn shim_refresh_rejects_package_arguments() {
+    let root = tempfile::tempdir().unwrap();
+    let refused = pnpm_command(&root, root.path())
+        .with_args(["shim", "refresh", "yarn"])
+        .output()
+        .unwrap();
+    assert!(!refused.status.success());
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("ERR_PNPM_SHIM_REFRESH_WITH_PACKAGES"),
+    );
 }

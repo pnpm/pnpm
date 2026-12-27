@@ -75,6 +75,14 @@ pub(crate) fn has_record(bins_dir: &Path, name: &str) -> bool {
         .any(|record| bins_dir.join(record).exists())
 }
 
+/// Whether `name` in `bins_dir` is a direct Windows executable link
+/// (recorded with `.pnpm-exe-link-v1-`), rather than a pnpm-backed shim.
+pub fn is_direct_windows_executable_link(bins_dir: &Path, name: &str) -> std::io::Result<bool> {
+    bins_dir
+        .join(format!("{LINK_RECORD_PREFIX}{name}"))
+        .try_exists()
+}
+
 /// Bring the `.exe` of every bin in `linked` up to date: one for each
 /// target that is an executable, none for any other.
 pub(super) fn sync_native_executables(

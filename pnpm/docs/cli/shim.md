@@ -57,6 +57,30 @@ Lists every shim in the global bin directory with the policy governing it:
 yarn (auto): yarn, yarnpkg
 ```
 
+### refresh
+
+```sh
+pnpm shim refresh
+```
+
+Replaces every existing project-aware global shim with the pnpm executable
+running this command. Targets and [`globalShims`](../settings/other.md#globalshims)
+settings stay unchanged. Legacy shims are migrated, and unrelated commands in
+the global bin directory are left alone.
+
+A recorded shim keeps its command name until it is removed. If another
+installer has replaced the executable but left the shim recorded,
+`pnpm shim refresh` republishes the shim. Remove a shim created by
+`pnpm shim add` with `pnpm shim rm <pkg>`. For a globally installed package,
+use `pnpm remove -g <pkg>` before reusing its name.
+
+Run this after upgrading pnpm through Homebrew or another external installer.
+Existing shims can otherwise keep running the older pnpm even after its
+installation directory is removed. `pnpm self-update` refreshes the shims
+automatically, but is unavailable for Homebrew installations.
+
+The command takes no package arguments and adds no shims if none exist.
+
 ## How a version is chosen
 
 A shim resolves the project you are standing in, walking up from the current working directory:
@@ -85,7 +109,7 @@ executable on every platform: the shims `pnpm shim add` creates, and the `node`,
 The practical difference is that a shell no longer sits between you and the
 command, so environment variables whose names are not valid shell identifiers
 survive the hop. Shims written by an earlier pnpm 12 are replaced on the next
-global install or `pnpm self-update`.
+global install, `pnpm self-update`, or [`pnpm shim refresh`](#refresh).
 
 ## Related
 
