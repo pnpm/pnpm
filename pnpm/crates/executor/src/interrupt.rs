@@ -562,7 +562,7 @@ pub fn exit_like(exit: ScriptExit) -> ! {
     }
     let code = exit.code().unwrap_or(1);
     // The OS keeps only the low eight bits, so 256 would read as success.
-    let truncates_to_success = code != 0 && code & 0xff == 0;
+    let truncates_to_success = code != 0 && code % 256 == 0;
     crate::exit(if truncates_to_success { 1 } else { code });
 }
 
