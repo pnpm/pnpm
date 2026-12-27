@@ -70,6 +70,13 @@ pub(super) async fn package_manager_env_lock<Reporter: self::Reporter>(
         .wrap_err("wait for the package-manager environment lock")
 }
 
+/// [`package_manager_env_lock`] without a wait: `None` when another process
+/// holds the lock.
+pub(super) fn try_package_manager_env_lock(config: &Config, env_root: &Path) -> Option<DirLock> {
+    let path = package_manager_env_lock_path(config, env_root);
+    DirLock::acquire(path, Duration::ZERO, ABANDONED_AFTER).ok().flatten()
+}
+
 /// Every `env_root` whose env lockfile resolves to the same file shares the
 /// lock: a project's lockfile may be a symbolic link that is written through.
 pub(super) fn package_manager_env_lock_path(config: &Config, env_root: &Path) -> PathBuf {

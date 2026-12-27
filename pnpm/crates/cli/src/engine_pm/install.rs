@@ -179,12 +179,8 @@ pub(crate) async fn install_engine_to_store<Reporter: self::Reporter + 'static>(
         )
         .await?
     };
-    let engine =
-        Box::pin(install_engine_from_env_with_config::<Reporter>(config, pm, &env, version)).await;
-    if engine.is_err() && *env_record == EngineEnvRoot::Global {
-        forget_global_record(env_root);
-    }
-    engine
+    let global_record = (*env_record == EngineEnvRoot::Global).then_some(env_root.as_path());
+    install_engine_from_env_with_config::<Reporter>(config, pm, &env, version, global_record).await
 }
 
 pub(crate) async fn install_engine_from_env<Reporter: self::Reporter + 'static>(
@@ -194,7 +190,7 @@ pub(crate) async fn install_engine_from_env<Reporter: self::Reporter + 'static>(
     version: &str,
 ) -> miette::Result<InstalledEngine> {
     let config = package_manager_engine_config(config)?.leak();
-    install_engine_from_env_with_config::<Reporter>(config, pm, env, version).await
+    install_engine_from_env_with_config::<Reporter>(config, pm, env, version, None).await
 }
 
 /// The packages that make up `pm` at `version`. Errors for an engine that
@@ -208,11 +204,14 @@ fn registry_engine_packages(pm: PackageManager, version: &str) -> miette::Result
         })
 }
 
+/// `global_record` is the directory `env` was read from when that is the
+/// global record of `version`, which a failed install invalidates.
 async fn install_engine_from_env_with_config<Reporter: self::Reporter + 'static>(
     config: &'static Config,
     pm: PackageManager,
     env: &EnvLockfile,
     version: &str,
+    global_record: Option<&Path>,
 ) -> miette::Result<InstalledEngine> {
     let package = registry_engine_packages(pm, version)?;
     if let Some(engine) = installed_engine(config, env, package, version)? {
@@ -221,7 +220,13 @@ async fn install_engine_from_env_with_config<Reporter: self::Reporter + 'static>
     let _store_lock = config.store_dir
         .lock_for_use(warn_unfiltered)
         .wrap_err("lock the package-manager engine store")?;
-    let engine = install_missing_engine::<Reporter>(config, pm, env, version, package).await?;
+    let engine = install_missing_engine::<Reporter>(config, pm, env, version, package)
+        .await
+        .inspect_err(|_| {
+            if let Some(env_root) = global_record {
+                forget_global_record(config, env_root, env);
+            }
+        })?;
     hold_engine(config, engine)
 }
 

@@ -1,6 +1,9 @@
 //! Where the env lockfile that records an engine lives.
 
-use super::package_manager_home;
+use super::{
+    locks::try_package_manager_env_lock,
+    package_manager_home,
+};
 use crate::engine_pm::{
     channel::PackageManager,
     error::EngineError,
@@ -11,7 +14,10 @@ use miette::{
 };
 use node_semver::Version;
 use pnpm_config::Config;
-use pnpm_lockfile::Lockfile;
+use pnpm_lockfile::{
+    EnvLockfile,
+    Lockfile,
+};
 use std::{
     fs,
     path::{
@@ -53,7 +59,15 @@ pub(super) fn global_engine_env_root(
 /// Remove the record of an engine that could not be installed from it, so
 /// that the next run resolves the engine again. No other version replaces the
 /// record, so one that a registry served wrong would otherwise fail every run.
-/// Best-effort: the caller reports why the install failed.
-pub(super) fn forget_global_record(env_root: &Path) {
-    let _ = fs::remove_file(env_root.join(Lockfile::FILE_NAME));
+///
+/// The record stays when it is no longer `failed`, or when another process is
+/// writing it. Best-effort: the caller reports why the install failed.
+pub(super) fn forget_global_record(config: &Config, env_root: &Path, failed: &EnvLockfile) {
+    let Some(_lock) = try_package_manager_env_lock(config, env_root) else { return };
+    if matches!(EnvLockfile::read(env_root), Ok(Some(current)) if current == *failed) {
+        let _ = fs::remove_file(env_root.join(Lockfile::FILE_NAME));
+    }
 }
+
+#[cfg(test)]
+mod tests;
