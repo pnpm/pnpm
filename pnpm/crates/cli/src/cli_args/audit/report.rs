@@ -137,7 +137,17 @@ pub(crate) struct AuditVulnerabilityCounts {
     pub(crate) moderate: usize,
     pub(crate) high: usize,
     pub(crate) critical: usize,
+    /// Absent when zero, so the counts keep the npm audit shape.
+    #[serde(skip_serializing_if = "is_zero")]
     pub(crate) unknown: usize,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if is called as f(&field)"
+)]
+fn is_zero(count: &usize) -> bool {
+    *count == 0
 }
 
 impl AuditVulnerabilityCounts {

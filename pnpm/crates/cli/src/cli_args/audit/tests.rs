@@ -575,8 +575,10 @@ fn render_json_filters_by_audit_level_after_ignores() {
             .len(),
         0,
     );
-    assert_eq!(value["metadata"]["vulnerabilities"]["low"], 1);
-    assert_eq!(value["metadata"]["vulnerabilities"]["high"], 1);
+    assert_eq!(
+        value["metadata"]["vulnerabilities"],
+        serde_json::json!({ "info": 0, "low": 1, "moderate": 0, "high": 1, "critical": 0 }),
+    );
 }
 
 #[test]
