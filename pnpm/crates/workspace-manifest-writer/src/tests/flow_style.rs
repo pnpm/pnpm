@@ -373,7 +373,7 @@ fn partially_pruning_a_multiline_flat_trust_list_keeps_the_mapping() {
 fn prune_trust_policy_preserves_comments_on_surviving_flow_items() {
     let dir = TempDir::new().unwrap();
     let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
-    let source = "trustPolicy:\n  unused: prune\n  exclude: [\n    gone, # remove\n    'keep*', # future versions\n    'pkg@1.0.0 || 2.0.0', # needed\n    obsolete # drop\n  ]\n";
+    let source = "trustPolicy:\n  unused: prune\n  exclude: [\n    # obsolete exception\n    gone # remove\n    # keep this one\n    , 'keep*', # future versions\n    'pkg@1.0.0 || 2.0.0', # needed\n    # remove this comment too\n    outdated, 'other*', # same line\n    obsolete # drop\n  ]\n";
     fs::write(&path, source).unwrap();
     let mut resolved = crate::ResolvedPackageVersions::default();
     resolved.insert("pkg".to_owned(), ["1.0.0".to_owned()].into());
@@ -388,6 +388,44 @@ fn prune_trust_policy_preserves_comments_on_surviving_flow_items() {
     .unwrap();
     assert_eq!(
         fs::read_to_string(path).unwrap(),
-        "trustPolicy:\n  unused: prune\n  exclude: [\n    'keep*', # future versions\n    \"pkg@1.0.0\", # needed\n  ]\n",
+        "trustPolicy:\n  unused: prune\n  exclude: [\n    # keep this one\n    'keep*', # future versions\n    \"pkg@1.0.0\", # needed\n    'other*', # same line\n  ]\n",
     );
+}
+
+#[test]
+fn prune_trust_policy_detaches_shared_flow_exclusions() {
+    let exclusions =
+        "&exceptions [\n    gone, # unused by trust policy\n    'keep*', # retained\n  ]";
+    for source in [
+        format!(
+            "trustPolicyExclude: {exclusions}\ntrustPolicy:\n  unused: prune\n  exclude: *exceptions\n",
+        ),
+        format!(
+            "agePolicy:\n  exclude: {exclusions}\ntrustPolicy:\n  unused: prune\n  exclude: *exceptions\n",
+        ),
+        format!(
+            "trustPolicy:\n  unused: prune\n  exclude: {exclusions}\nagePolicy:\n  exclude: *exceptions\n",
+        ),
+    ] {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+        fs::write(&path, source).unwrap();
+        update_workspace_manifest(
+            dir.path(),
+            &UpdateWorkspaceManifestOptions {
+                resolved_package_versions: Some(&crate::ResolvedPackageVersions::default()),
+                prune_trust_policy_excludes: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let updated = fs::read_to_string(path).unwrap();
+        assert!(updated.contains("'keep*', # retained"), "{updated}");
+        let parsed = pnpm_yaml_document_sync::parse(&updated).unwrap();
+        assert_eq!(parsed["trustPolicy"]["exclude"], serde_json::json!(["keep*"]));
+        let shared = parsed
+            .get("trustPolicyExclude")
+            .unwrap_or_else(|| &parsed["agePolicy"]["exclude"]);
+        assert_eq!(shared, &serde_json::json!(["gone", "keep*"]));
+    }
 }

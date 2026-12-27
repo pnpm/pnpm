@@ -1,4 +1,11 @@
-use super::super::batch::apply_splices;
+use super::super::{
+    batch::apply_splices,
+    scanning::{
+        Line,
+        leading_comment_start,
+        lines,
+    },
+};
 use crate::model::Manifest;
 use pnpm_config::version_policy::{
     ResolvedPackageVersions,
@@ -30,27 +37,19 @@ pub(super) fn prune(
         .pointer_mut(pointer)
         .ok_or_else(|| Error::InvalidOperation(format!("Missing exclusion list at {pointer}")))?;
     *list = serde_json::json!(after);
-    if text.contains('#')
-        && let Some(edited) = prune_commented_list(text, &route, before, resolved)?
-    {
-        if pnpm_yaml_document_sync::parse(&edited)? != target {
-            return Err(Box::new(Error::InvalidOperation(
-                "The edit changed another trustPolicy setting".to_owned(),
-            )));
-        }
-        return Ok(edited);
-    }
-    pnpm_yaml_document_sync::sync_parsed(text, &original, &target)
+    pnpm_yaml_document_sync::sync_parsed_with(text, &original, &target, |document| {
+        prune_commented_list(document, &route, before, resolved)
+    })
 }
 
 /// Positional replacement would move a survivor onto a removed item's comment.
 fn prune_commented_list(
-    text: &str,
+    document: &Document,
     route: &Route<'_>,
     before: &[String],
     resolved: &ResolvedPackageVersions,
 ) -> Result<Option<String>, Box<Error>> {
-    let document = Document::new(text).map_err(Error::from)?;
+    let text = document.source();
     let Some(list) = document.query_exact(route).map_err(Error::from)? else {
         return Ok(None);
     };
@@ -58,13 +57,15 @@ fn prune_commented_list(
         return Ok(None);
     }
     let (mut cursor, limit) = list.location.byte_span;
+    let all = lines(text);
     let mut edits = Vec::new();
     for (index, entry) in before.iter().enumerate() {
         let retained = drop_unresolved_spec(entry, resolved);
         if retained.as_ref() == Some(entry) {
             continue;
         }
-        let Some((range, replacement)) = item_edit(&document, &route.with_key(index), retained)?
+        let Some((range, replacement)) =
+            item_edit(document, &all, &route.with_key(index), retained)?
         else {
             return Ok(None);
         };
@@ -80,6 +81,7 @@ fn prune_commented_list(
 
 fn item_edit(
     document: &Document,
+    all: &[Line],
     route: &Route<'_>,
     retained: Option<String>,
 ) -> Result<Option<(Range<usize>, String)>, Box<Error>> {
@@ -89,40 +91,47 @@ fn item_edit(
     let (start, end) = item.location.byte_span;
     Ok(Some(match retained {
         Some(value) => (start..end, serde_json::Value::String(value).to_string()),
-        None => (deletion_span(document.source(), start..end), String::new()),
+        None => deletion_edit(document.source(), all, &item.location),
     }))
 }
 
-fn deletion_span(text: &str, item: Range<usize>) -> Range<usize> {
-    let line_start = text[..item.start]
-        .rfind('\n')
-        .map_or(0, |index| index + 1);
-    let tail = text[item.end..].trim_start_matches([' ', '\t']);
+fn deletion_edit(
+    text: &str,
+    all: &[Line],
+    location: &yamlpath::Location,
+) -> (Range<usize>, String) {
+    let (start, end) = location.byte_span;
+    let ((row, _), (last, _)) = location.point_span;
+    let prefix = &text[all[row].start..start];
+    let last = &all[last];
+    let tail = text[end..last.content_end].trim_start_matches([' ', '\t']);
     let after_comma = tail.strip_prefix(',');
-    let remainder = after_comma.unwrap_or(tail);
-    let end = text.len() - remainder.len();
-    let line_end = remainder
-        .find('\n')
-        .map(|index| end + index + 1)
-        .unwrap_or(text.len());
-    let suffix = text[end..line_end].trim_start();
-    if !suffix.is_empty() && !suffix.starts_with('#') {
-        return item.start..end;
+    let suffix = after_comma.unwrap_or(tail);
+    let (from, to, indent) = if prefix.trim().is_empty() {
+        (all[leading_comment_start(text, all, 0, row, |_| true)].start, last.end, prefix)
+    } else {
+        (start, last.content_end, "")
+    };
+    if !suffix.trim().is_empty() && !suffix.trim_start().starts_with('#') {
+        return (from..skip_spaces(text, last.content_end - suffix.len()), indent.to_owned());
     }
     if after_comma.is_none()
-        && let Some(comma) = leading_comma(&text[line_end..])
+        && let Some(comma) = leading_comma(text, last.end)
     {
-        return item.start..line_end + comma + 1;
+        return (from..skip_spaces(text, comma + 1), text[to..comma].to_owned());
     }
-    if text[line_start..item.start].trim().is_empty() {
-        return line_start..line_end;
-    }
-    let comment = text[end..line_end].trim_end_matches(['\r', '\n']);
-    item.start..end + comment.len()
+    (from..to, String::new())
 }
 
-fn leading_comma(text: &str) -> Option<usize> {
-    let mut tail = text.trim_start();
+fn skip_spaces(text: &str, from: usize) -> usize {
+    text.len()
+        - text[from..]
+            .trim_start_matches([' ', '\t'])
+            .len()
+}
+
+fn leading_comma(text: &str, from: usize) -> Option<usize> {
+    let mut tail = text[from..].trim_start();
     while tail.starts_with('#') {
         tail = tail.split_once('\n')?.1.trim_start();
     }
