@@ -358,6 +358,38 @@ fn prune_keeps_slots_linked_from_a_virtual_store_outside_the_project() {
     assert_prune_keeps_slots_linked_from_local_slots("virtual-store");
 }
 
+/// A cleaner that deletes files and empty directories leaves the links
+/// between local slots, now dangling.
+#[test]
+fn prune_follows_a_dependency_cycle_between_local_slots_without_their_packages() {
+    let store = tempdir().unwrap();
+    let store_dir = StoreDir::new(store.path().to_path_buf());
+    let links = store_dir.links();
+    let node = make_slot(&links, "@", "node", "22.0.0", "nodeh01");
+    let unused = make_slot(&links, "@", "bun", "1.0.0", "bunh01");
+
+    let project = tempdir().unwrap();
+    let modules = project.path().join("node_modules");
+    let foo = modules.join(".pnpm/foo@1.0.0/node_modules");
+    let bar = modules.join(".pnpm/@scope+bar@1.0.0/node_modules");
+    fs::create_dir_all(foo.join("foo")).unwrap();
+    fs::create_dir_all(foo.join("@scope")).unwrap();
+    fs::create_dir_all(bar.join("@scope/bar")).unwrap();
+    symlink_dir(&foo.join("foo"), &modules.join("foo")).unwrap();
+    symlink_dir(&bar.join("@scope/bar"), &foo.join("@scope/bar")).unwrap();
+    symlink_dir(&foo.join("foo"), &bar.join("foo")).unwrap();
+    symlink_dir(&node.join("node_modules/node"), &bar.join("node")).unwrap();
+    fs::remove_dir(foo.join("foo")).unwrap();
+    fs::remove_dir_all(bar.join("@scope")).unwrap();
+    register_project(&store_dir, project.path()).expect("register");
+
+    store_dir
+        .prune(&store_dir.root().join("cache"), &[])
+        .expect("prune");
+    assert!(node.exists(), "a runtime a damaged local slot links survives");
+    assert!(!unused.exists(), "an unlinked slot is pruned");
+}
+
 #[test]
 fn nonexistent_loader_roots_cannot_escape_links_through_parent_components() {
     let temporary = tempdir().unwrap();

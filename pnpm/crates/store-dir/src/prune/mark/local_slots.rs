@@ -65,6 +65,12 @@ pub(super) fn follow<Sys: FsReadLink>(
 ) -> Result<(), PruneError> {
     let mut followed = HashSet::new();
     while let Some(modules) = marks.local_slots.as_mut().and_then(Vec::pop) {
+        if followed.contains(&modules) {
+            continue;
+        }
+        // The target of a dangling link is not canonical, so a dependency
+        // cycle would spell the same directory differently on every lap.
+        let modules = dunce::canonicalize(&modules).unwrap_or(modules);
         if !followed.insert(modules.clone()) {
             continue;
         }
