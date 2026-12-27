@@ -222,7 +222,6 @@ struct ProjectExecution {
     has_command: usize,
     cancelled: bool,
     recursion_guarded: bool,
-    /// How the first script that failed exited.
     first_failure: Option<ScriptExit>,
     /// How the first script the user's interrupt ended exited.
     interrupted: Option<ScriptExit>,

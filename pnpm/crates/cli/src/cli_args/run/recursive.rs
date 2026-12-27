@@ -276,10 +276,8 @@ struct PreparedRun {
     task_run_state: crate::cli_args::task_run_state::TaskRunState,
 }
 
-/// The first project a run failed in.
 struct FirstFailure {
     prefix: String,
-    /// How the project's first failed script exited.
     exit: ScriptExit,
 }
 
