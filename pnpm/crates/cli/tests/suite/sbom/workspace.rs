@@ -739,10 +739,16 @@ importers:
   app-a:
     devDependencies:
       shared: {specifier: 1.0.0, version: 1.0.0}
+      shared-lib: {specifier: 'workspace:*', version: 'link:../shared-lib'}
   app-b:
     dependencies:
       shared: {specifier: 1.0.0, version: 1.0.0}
+      shared-lib: {specifier: 'workspace:*', version: 'link:../shared-lib'}
+  shared-lib:
+    dependencies:
+      leaf: {specifier: 1.0.0, version: 1.0.0}
 snapshots:
+  leaf@1.0.0: {}
   shared@1.0.0:
     dependencies:
       trans: 1.0.0
@@ -752,13 +758,16 @@ snapshots:
     .unwrap();
     let filtered = run_sbom_json(tmp.path(), "cyclonedx", &["--filter", "app-a"]);
     let prod = run_sbom_json(tmp.path(), "cyclonedx", &["--prod", "--filter", "app-a"]);
-    assert!(
-        prod["components"]
-            .as_array()
-            .unwrap()
-            .is_empty(),
-    );
-    let merged = run_sbom_json(tmp.path(), "cyclonedx", &[]);
+    assert_eq!(prod["components"], serde_json::json!([]), "{prod}");
+    let merged =
+        run_sbom_json(tmp.path(), "cyclonedx", &["--filter", "app-a", "--filter", "app-b"]);
+    let linked = merged["dependencies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|dep| dep["ref"] == "pkg:npm/shared-lib@0.1.0")
+        .unwrap_or_else(|| panic!("missing shared-lib dependencies in {merged}"));
+    assert_eq!(linked["dependsOn"], serde_json::json!(["pkg:npm/leaf@1.0.0"]), "{merged}");
     let split =
         pacquet(tmp.path(), ["sbom", "--sbom-format", "cyclonedx", "--lockfile-only", "--split"])
             .assert()
@@ -773,11 +782,11 @@ snapshots:
             .find(|bom| bom["metadata"]["component"]["name"] == name)
             .unwrap()
     };
-    for name in ["shared", "trans"] {
+    for name in ["shared", "trans", "shared-lib", "leaf"] {
         assert_dev_component(&filtered, name);
         assert_dev_component(report("app-a"), name);
         for bom in [report("app-b"), &merged] {
-            assert!(cyclonedx_component(bom, name).get("scope").is_none());
+            assert!(cyclonedx_component(bom, name).get("scope").is_none(), "{name} in {bom}");
         }
     }
 }
