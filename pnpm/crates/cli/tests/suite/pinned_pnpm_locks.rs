@@ -25,6 +25,7 @@ use std::{
     process::{
         Child,
         Command,
+        ExitStatus,
         Stdio,
     },
     sync::mpsc,
@@ -105,6 +106,36 @@ fn a_pin_whose_install_waits_for_a_prune_says_so() {
     pnpm.assert_prints_the_pinned_version();
 }
 
+#[test]
+fn a_global_record_that_cannot_be_installed_is_looked_up_again() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    write_pin(&workspace);
+    let pnpm = || PinnedPnpm::spawn(root.path(), &workspace, mock_instance.url());
+    pnpm().assert_prints_the_pinned_version();
+    let record = env_root(root.path()).join("pnpm-lock.yaml");
+    let recorded = fs::read_to_string(&record).expect("read the record");
+    let wrong = recorded
+        .lines()
+        .map(|line| match line.split_once("sha512-") {
+            Some((before, _)) => format!("{before}sha512-{}==}}\n", "A".repeat(86)),
+            None => format!("{line}\n"),
+        })
+        .collect::<String>();
+    assert_ne!(wrong, recorded);
+    fs::write(&record, wrong).expect("record the wrong integrity");
+    fs::remove_dir_all(root.path().join("pnpm-home/package-manager-store"))
+        .expect("remove the installed pnpm");
+
+    // `pnpm --version` prints its own version when the pin cannot be used.
+    let (_, version) = pnpm().wait();
+    assert_ne!(version.trim_end(), PINNED);
+    pnpm().assert_prints_the_pinned_version();
+
+    assert_eq!(fs::read_to_string(&record).expect("read the new record"), recorded);
+}
+
 fn write_pin(workspace: &Path) {
     let manifest = serde_json::json!({ "packageManager": format!("pnpm@{PINNED}") });
     fs::write(workspace.join("package.json"), manifest.to_string()).expect("write package.json");
@@ -115,8 +146,9 @@ fn env_root(root: &Path) -> PathBuf {
 }
 
 fn hold_record_lock(root: &Path) -> DirLock {
-    let env_root = pnpm_fs::realpath_missing(&env_root(root)).expect("resolve the env root");
-    let id = pnpm_crypto_hash::create_short_hash(&env_root.to_string_lossy());
+    let record = pnpm_fs::realpath_missing(&env_root(root).join("pnpm-lock.yaml"))
+        .expect("resolve the record");
+    let id = pnpm_crypto_hash::create_short_hash(&record.to_string_lossy());
     let path = root
         .join("pnpm-home/package-manager-store/v11/tmp/engine-locks")
         .join(format!("package-manager-env-{id}.lock"));
@@ -157,6 +189,10 @@ struct PinnedPnpm {
 impl PinnedPnpm {
     fn spawn(root: &Path, workspace: &Path, registry: &str) -> Self {
         fs::create_dir_all(runtime_dir(root)).expect("create the runtime directory");
+        // pnpm ignores one that the group can write to, as some umasks allow.
+        #[cfg(unix)]
+        fs::set_permissions(runtime_dir(root), std::os::unix::fs::PermissionsExt::from_mode(0o700))
+            .expect("restrict the runtime directory");
         let mut child = Command::cargo_bin("pnpm")
             .expect("find the pnpm binary")
             .with_current_dir(workspace)
@@ -195,7 +231,13 @@ impl PinnedPnpm {
         }
     }
 
-    fn assert_prints_the_pinned_version(mut self) {
+    fn assert_prints_the_pinned_version(self) {
+        let (status, stdout) = self.wait();
+        assert!(status.success(), "{status}");
+        assert_eq!(stdout.trim_end(), PINNED);
+    }
+
+    fn wait(mut self) -> (ExitStatus, String) {
         let status = loop {
             if let Some(status) = self.child.try_wait().expect("poll pnpm --version") {
                 break status;
@@ -209,8 +251,7 @@ impl PinnedPnpm {
             .expect("stdout is piped")
             .read_to_string(&mut stdout)
             .expect("read stdout");
-        assert!(status.success(), "{status}");
-        assert_eq!(stdout.trim_end(), PINNED);
+        (status, stdout)
     }
 }
 

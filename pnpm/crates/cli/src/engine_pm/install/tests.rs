@@ -147,6 +147,26 @@ fn each_version_of_a_package_manager_has_its_own_global_record() {
     assert!(env_root(PackageManager::Pnpm, "../9.3.0").is_err());
 }
 
+#[cfg(unix)]
+#[test]
+fn projects_whose_lockfiles_link_to_one_file_share_the_lock() {
+    let root = tempfile::TempDir::new().expect("tmp dir");
+    let config =
+        Config { store_dir: StoreDir::new(root.path().join("store")), ..Config::default() };
+    let [target, linked, other] = ["target", "linked", "other"].map(|name| root.path().join(name));
+    for dir in [&target, &linked, &other] {
+        fs::create_dir(dir).expect("create a project");
+    }
+    fs::write(target.join("pnpm-lock.yaml"), "").expect("write the lockfile");
+    std::os::unix::fs::symlink(target.join("pnpm-lock.yaml"), linked.join("pnpm-lock.yaml"))
+        .expect("link the lockfile");
+    let lock_path =
+        |env_root: &Path| super::locks::package_manager_env_lock_path(&config, env_root);
+
+    assert_eq!(lock_path(&linked), lock_path(&target));
+    assert_ne!(lock_path(&other), lock_path(&target));
+}
+
 #[test]
 fn package_manager_engine_config_uses_global_store() {
     let root = tempfile::TempDir::new().expect("tmp dir");

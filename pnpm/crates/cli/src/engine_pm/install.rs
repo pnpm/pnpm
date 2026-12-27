@@ -129,21 +129,21 @@ impl InstalledEngine {
 /// records `spec`. The global one belongs to a single version, so it records
 /// that instead. `force_resync` and `frozen_lockfile` are the
 /// [`resolve_package_manager_integrities`] flags of the same name; only a
-/// caller whose `env_root` is the project itself passes the latter, since
+/// caller whose `env_record` is the project itself passes the latter, since
 /// a global env lockfile is not what `--frozen-lockfile` freezes.
 ///
 /// [`resolve_package_manager_integrities`]: pnpm_env_installer::resolve_package_manager_integrities
 pub(crate) async fn install_engine_to_store<Reporter: self::Reporter + 'static>(
     config: &'static Config,
     pm: PackageManager,
-    env_root: &EngineEnvRoot,
+    env_record: &EngineEnvRoot,
     spec: &str,
     version: &str,
     frozen_lockfile: bool,
     force_resync: bool,
 ) -> miette::Result<InstalledEngine> {
     let packages = registry_engine_packages(pm, version)?;
-    let (env_root, spec) = match env_root {
+    let (env_root, spec) = match env_record {
         EngineEnvRoot::Global => (&global_engine_env_root(config, pm, version)?, version),
         EngineEnvRoot::Project(env_root) => (env_root, spec),
     };
@@ -179,7 +179,12 @@ pub(crate) async fn install_engine_to_store<Reporter: self::Reporter + 'static>(
         )
         .await?
     };
-    install_engine_from_env_with_config::<Reporter>(config, pm, &env, version).await
+    let engine =
+        Box::pin(install_engine_from_env_with_config::<Reporter>(config, pm, &env, version)).await;
+    if engine.is_err() && *env_record == EngineEnvRoot::Global {
+        forget_global_record(env_root);
+    }
+    engine
 }
 
 pub(crate) async fn install_engine_from_env<Reporter: self::Reporter + 'static>(
@@ -580,7 +585,10 @@ mod env_lockfile;
 mod linked_bins;
 
 mod locks;
-use env_lockfile::global_engine_env_root;
+use env_lockfile::{
+    forget_global_record,
+    global_engine_env_root,
+};
 use linked_bins::{
     linked_engine_bins,
     populated_engine_slot,

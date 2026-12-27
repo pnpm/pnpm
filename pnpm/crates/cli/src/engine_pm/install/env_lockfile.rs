@@ -11,7 +11,14 @@ use miette::{
 };
 use node_semver::Version;
 use pnpm_config::Config;
-use std::path::PathBuf;
+use pnpm_lockfile::Lockfile;
+use std::{
+    fs,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// Where an engine's env lockfile lives, the file that pins the bytes of
 /// every package the engine is installed from.
@@ -41,4 +48,12 @@ pub(super) fn global_engine_env_root(
         .join("package-manager-envs")
         .join(pm.name())
         .join(version.to_string()))
+}
+
+/// Remove the record of an engine that could not be installed from it, so
+/// that the next run resolves the engine again. No other version replaces the
+/// record, so one that a registry served wrong would otherwise fail every run.
+/// Best-effort: the caller reports why the install failed.
+pub(super) fn forget_global_record(env_root: &Path) {
+    let _ = fs::remove_file(env_root.join(Lockfile::FILE_NAME));
 }

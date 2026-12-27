@@ -12,6 +12,7 @@ use miette::{
 use pnpm_config::Config;
 use pnpm_crypto_hash::create_short_hash;
 use pnpm_fs::DirLock;
+use pnpm_lockfile::Lockfile;
 use pnpm_reporter::{
     LogEvent,
     LogLevel,
@@ -69,9 +70,10 @@ pub(super) async fn package_manager_env_lock<Reporter: self::Reporter>(
         .wrap_err("wait for the package-manager environment lock")
 }
 
-/// Every alias of one `env_root` shares the lock.
-fn package_manager_env_lock_path(config: &Config, env_root: &Path) -> PathBuf {
-    let normalized = pnpm_fs::lexical_normalize(env_root);
+/// Every `env_root` whose env lockfile resolves to the same file shares the
+/// lock: a project's lockfile may be a symbolic link that is written through.
+pub(super) fn package_manager_env_lock_path(config: &Config, env_root: &Path) -> PathBuf {
+    let normalized = pnpm_fs::lexical_normalize(&env_root.join(Lockfile::FILE_NAME));
     let resolved = pnpm_fs::realpath_missing(&normalized).unwrap_or(normalized);
     let id = create_short_hash(&resolved.to_string_lossy());
     config.store_dir
