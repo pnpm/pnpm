@@ -4,9 +4,12 @@ use super::{
     locks::try_package_manager_env_lock,
     package_manager_home,
 };
-use crate::engine_pm::{
-    channel::PackageManager,
-    error::EngineError,
+use crate::{
+    cli_args::self_update::SelfUpdateError,
+    engine_pm::{
+        channel::PackageManager,
+        error::EngineError,
+    },
 };
 use miette::{
     Context,
@@ -56,9 +59,20 @@ pub(super) fn global_engine_env_root(
         .join(version.to_string()))
 }
 
-/// Remove the record of an engine that could not be installed from it, so
-/// that the next run resolves the engine again. No other version replaces the
-/// record, so one that a registry served wrong would otherwise fail every run.
+/// Whether an install failed because the signatures show that the record pins
+/// something other than the published engine. Any other failure keeps the
+/// record: it pins the bytes of the engine, and to resolve them again without
+/// a reason would accept whatever a registry serves by then.
+pub(super) fn disproves_record(error: &miette::Report) -> bool {
+    matches!(
+        error.downcast_ref::<SelfUpdateError>(),
+        Some(SelfUpdateError::EngineIdentityMismatch { .. }),
+    )
+}
+
+/// Remove the record that an install disproved, so that the next run resolves
+/// the engine again. No other version replaces the record, so it would
+/// otherwise fail every run.
 ///
 /// The record stays when it is no longer `failed`, or when another process is
 /// writing it. Best-effort: the caller reports why the install failed.

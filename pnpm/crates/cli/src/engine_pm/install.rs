@@ -205,7 +205,7 @@ fn registry_engine_packages(pm: PackageManager, version: &str) -> miette::Result
 }
 
 /// `global_record` is the directory `env` was read from when that is the
-/// global record of `version`, which a failed install invalidates.
+/// global record of `version`, which an install that disproves it removes.
 async fn install_engine_from_env_with_config<Reporter: self::Reporter + 'static>(
     config: &'static Config,
     pm: PackageManager,
@@ -222,8 +222,10 @@ async fn install_engine_from_env_with_config<Reporter: self::Reporter + 'static>
         .wrap_err("lock the package-manager engine store")?;
     let engine = install_missing_engine::<Reporter>(config, pm, env, version, package)
         .await
-        .inspect_err(|_| {
-            if let Some(env_root) = global_record {
+        .inspect_err(|error| {
+            if let Some(env_root) = global_record
+                && disproves_record(error)
+            {
                 forget_global_record(config, env_root, env);
             }
         })?;
@@ -591,6 +593,7 @@ mod linked_bins;
 
 mod locks;
 use env_lockfile::{
+    disproves_record,
     forget_global_record,
     global_engine_env_root,
 };

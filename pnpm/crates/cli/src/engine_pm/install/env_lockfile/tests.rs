@@ -1,7 +1,10 @@
 use super::{
     super::locks::try_package_manager_env_lock,
+    disproves_record,
     forget_global_record,
 };
+use crate::cli_args::self_update::SelfUpdateError;
+use miette::Context;
 use pnpm_config::Config;
 use pnpm_lockfile::EnvLockfile;
 use pnpm_store_dir::StoreDir;
@@ -18,6 +21,21 @@ fn record(env_root: &Path, integrity_char: char) -> EnvLockfile {
     );
     fs::write(env_root.join("pnpm-lock.yaml"), env_document).expect("write the record");
     EnvLockfile::read(env_root).expect("read the record").expect("the record exists")
+}
+
+#[test]
+fn only_an_identity_mismatch_disproves_a_record() {
+    let wrapped = |error: SelfUpdateError| {
+        Err::<(), _>(miette::Report::new(error)).wrap_err("verify the identity").unwrap_err()
+    };
+    let message = || "message".to_string();
+
+    let mismatch = wrapped(SelfUpdateError::EngineIdentityMismatch { message: message() });
+    let unverifiable = wrapped(SelfUpdateError::EngineIdentityUnverifiable { message: message() });
+
+    assert!(disproves_record(&mismatch));
+    assert!(!disproves_record(&unverifiable), "an unreachable registry proves nothing");
+    assert!(!disproves_record(&miette::miette!("the download failed")));
 }
 
 #[test]

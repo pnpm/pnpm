@@ -107,7 +107,7 @@ fn a_pin_whose_install_waits_for_a_prune_says_so() {
 }
 
 #[test]
-fn a_global_record_that_cannot_be_installed_is_looked_up_again() {
+fn a_global_record_that_the_signatures_disprove_is_looked_up_again() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
