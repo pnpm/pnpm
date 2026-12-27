@@ -59,6 +59,10 @@ pub use link_failure::{
     LinkFallbackPolicy,
 };
 pub use lock_mode::LockMode;
+pub use lock_wait::{
+    announce_lock_wait,
+    lock_file_announcing_wait,
+};
 pub use mapped_drive_path::canonicalize_preserving_mapped_drive;
 pub use open_dir::{
     ChildFileStat,
@@ -161,6 +165,7 @@ mod is_subdir;
 mod lexical_normalize;
 mod link_failure;
 mod lock_mode;
+mod lock_wait;
 mod mapped_drive_path;
 mod open_dir;
 mod pending_temp;

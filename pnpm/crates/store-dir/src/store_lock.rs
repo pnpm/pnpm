@@ -48,32 +48,62 @@ pub struct StoreOperationLock {
 impl StoreDir {
     /// Keep the store stable while an install, fetch, or engine setup may
     /// create or consume files in it. Multiple consumers may run together.
-    pub fn lock_for_use(&self) -> Result<StoreOperationLock, StoreLockError> {
-        lock_files(self, LockMode::Shared)
+    /// `warn` receives a message when a prune keeps the caller waiting.
+    pub fn lock_for_use(&self, warn: fn(&str)) -> Result<StoreOperationLock, StoreLockError> {
+        lock_files(&operation_lock_paths(self)?, LockMode::Shared, || warn(WAITING_FOR_PRUNE))
     }
 
     /// Keep an immutable store stable without creating a lock file inside it.
-    pub fn lock_for_frozen_use(&self) -> Result<StoreOperationLock, StoreLockError> {
-        lock_files(self, LockMode::Shared)
+    /// `warn` is that of [`Self::lock_for_use`].
+    pub fn lock_for_frozen_use(
+        &self,
+        warn: fn(&str),
+    ) -> Result<StoreOperationLock, StoreLockError> {
+        self.lock_for_use(warn)
+    }
+
+    /// Keep the slots of this store in place while one is looked up and
+    /// marked with [`crate::use_slot`]. Unlike [`Self::lock_for_use`], it does
+    /// not wait for the prune of another store. It gives up the protection
+    /// against a path alias that changes its target meanwhile, so a caller
+    /// that creates files in the store takes [`Self::lock_for_use`], after
+    /// it drops this lock.
+    pub fn lock_for_slot_lookup(
+        &self,
+        warn: fn(&str),
+    ) -> Result<StoreOperationLock, StoreLockError> {
+        lock_files(&[operation_lock_path(self)?], LockMode::Shared, || warn(WAITING_FOR_PRUNE))
     }
 
     /// Keep consumers out of the store while destructive maintenance runs.
     pub fn lock_for_prune(&self) -> Result<StoreOperationLock, StoreLockError> {
-        lock_files(self, LockMode::Exclusive)
+        lock_files(&operation_lock_paths(self)?, LockMode::Exclusive, || {})
     }
 }
 
-fn lock_files(store_dir: &StoreDir, mode: LockMode) -> Result<StoreOperationLock, StoreLockError> {
+const WAITING_FOR_PRUNE: &str =
+    r#"Waiting for "pnpm store prune" to finish in another pnpm process"#;
+
+/// The locks of `store_dir`, in the order every process takes them.
+fn operation_lock_paths(store_dir: &StoreDir) -> Result<[PathBuf; 2], StoreLockError> {
     // The shared global barrier keeps path aliases safe even if a symlink or
     // junction changes target after its per-store identity is resolved.
     // Consumers of every store still overlap; only destructive maintenance
     // takes this barrier exclusively.
-    let paths = [global_operation_lock_path()?, operation_lock_path(store_dir)?];
+    Ok([global_operation_lock_path()?, operation_lock_path(store_dir)?])
+}
+
+fn lock_files(
+    paths: &[PathBuf],
+    mode: LockMode,
+    on_wait: impl Fn(),
+) -> Result<StoreOperationLock, StoreLockError> {
     let mut files = Vec::with_capacity(paths.len());
     for path in paths {
-        let file = pnpm_fs::open_secure_lock_file(&path)
+        let file = pnpm_fs::open_secure_lock_file(path)
             .map_err(|error| StoreLockError::Open { path: path.clone(), error })?;
-        pnpm_fs::lock_file(&file, mode).map_err(|error| StoreLockError::Acquire { path, error })?;
+        pnpm_fs::lock_file_announcing_wait(&file, mode, &on_wait)
+            .map_err(|error| StoreLockError::Acquire { path: path.clone(), error })?;
         files.push(file);
     }
     Ok(StoreOperationLock { _files: files })

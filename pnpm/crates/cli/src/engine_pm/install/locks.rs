@@ -1,12 +1,16 @@
 //! The host-wide locks an engine install takes: one around the
-//! package-manager environment, and one around each engine's slot.
+//! env lockfile an engine is recorded in, and one around each engine's slot.
 
-use crate::slot_lock;
+use crate::{
+    cli_args::pre_command::warn_unfiltered,
+    slot_lock,
+};
 use miette::{
     Context,
     IntoDiagnostic,
 };
 use pnpm_config::Config;
+use pnpm_crypto_hash::create_short_hash;
 use pnpm_fs::DirLock;
 use pnpm_reporter::{
     LogEvent,
@@ -15,7 +19,10 @@ use pnpm_reporter::{
     Reporter,
 };
 use std::{
-    path::Path,
+    path::{
+        Path,
+        PathBuf,
+    },
     time::Duration,
 };
 
@@ -49,40 +56,61 @@ pub(super) fn engine_install_lock<Reporter: self::Reporter>(
     }
 }
 
+/// Take the host-wide lock guarding the env lockfile in `env_root`. `None`
+/// when it cannot be taken: the caller then writes the file unserialized.
 pub(super) async fn package_manager_env_lock<Reporter: self::Reporter>(
     config: &Config,
+    env_root: &Path,
 ) -> miette::Result<Option<DirLock>> {
-    let path = config.store_dir.tmp().join("engine-locks/package-manager-env.lock");
-    tokio::task::spawn_blocking(move || {
-        acquire_install_lock::<Reporter>(&path, "the package-manager environment")
-    })
-    .await
-    .into_diagnostic()
-    .wrap_err("wait for the package-manager environment lock")
+    let path = package_manager_env_lock_path(config, env_root);
+    tokio::task::spawn_blocking(move || acquire_env_lock::<Reporter>(&path))
+        .await
+        .into_diagnostic()
+        .wrap_err("wait for the package-manager environment lock")
 }
 
-fn acquire_install_lock<Reporter: self::Reporter>(path: &Path, subject: &str) -> Option<DirLock> {
-    /// Long enough for a cold install of the engine over a slow link,
-    /// short enough that a wedged host isn't hung on indefinitely.
-    const WAIT: Duration = Duration::from_mins(5);
-    /// Comfortably above `WAIT`, so a process still legitimately
-    /// installing never has its lock stolen by one that gave up waiting.
-    const ABANDONED_AFTER: Duration = Duration::from_mins(30);
+/// Every alias of one `env_root` shares the lock.
+fn package_manager_env_lock_path(config: &Config, env_root: &Path) -> PathBuf {
+    let normalized = pnpm_fs::lexical_normalize(env_root);
+    let resolved = pnpm_fs::realpath_missing(&normalized).unwrap_or(normalized);
+    let id = create_short_hash(&resolved.to_string_lossy());
+    config.store_dir
+        .tmp()
+        .join("engine-locks")
+        .join(format!("package-manager-env-{id}.lock"))
+}
 
-    let error = match DirLock::acquire(path.to_path_buf(), WAIT, ABANDONED_AFTER) {
-        Ok(lock) => return lock,
-        Err(error) => error,
+/// Long enough to resolve the engine over a slow link, short enough that a
+/// wedged host isn't hung on indefinitely.
+const WAIT: Duration = Duration::from_mins(5);
+
+/// Comfortably above [`WAIT`], so a process still legitimately resolving
+/// never has its lock stolen by one that gave up waiting.
+const ABANDONED_AFTER: Duration = Duration::from_mins(30);
+
+fn acquire_env_lock<Reporter: self::Reporter>(path: &Path) -> Option<DirLock> {
+    let warn_about_wait = || {
+        warn_unfiltered("Waiting for another pnpm process to look up the package manager version");
     };
-    // Through the reporter rather than `tracing`, which is only wired to
-    // a subscriber when `TRACE` is set and would drop this on every
-    // ordinary run.
-    Reporter::emit(&LogEvent::Pnpm(PnpmLog {
-        level: LogLevel::Warn,
-        message: format!(
-            "Could not lock {subject} at {}: {error}. Installing without it, which is unsafe if another pnpm is installing concurrently.",
-            path.display(),
+    let acquired = pnpm_fs::announce_lock_wait(WAIT, warn_about_wait, |wait| {
+        DirLock::acquire(path.to_path_buf(), wait, ABANDONED_AFTER)
+    });
+    match acquired {
+        Ok(Some(lock)) => return Some(lock),
+        Ok(None) => warn_unfiltered(
+            "Timed out waiting for another pnpm process to look up the package manager version. Continuing without waiting.",
         ),
-        prefix: String::new(),
-    }));
+        // Through the reporter rather than `tracing`, which is only wired to
+        // a subscriber when `TRACE` is set and would drop this on every
+        // ordinary run.
+        Err(error) => Reporter::emit(&LogEvent::Pnpm(PnpmLog {
+            level: LogLevel::Warn,
+            message: format!(
+                "Could not lock the package-manager environment at {}: {error}. Installing without it, which is unsafe if another pnpm is installing concurrently.",
+                path.display(),
+            ),
+            prefix: String::new(),
+        })),
+    }
     None
 }

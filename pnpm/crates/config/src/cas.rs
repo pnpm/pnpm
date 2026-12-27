@@ -17,14 +17,16 @@ use std::{
 
 impl Config {
     /// Keep the store stable while this operation uses it, with the
-    /// `frozenStore` lock when the store is frozen.
+    /// `frozenStore` lock when the store is frozen. `warn` receives a message
+    /// when a prune keeps the operation waiting.
     pub fn lock_store_for_use(
         &self,
+        warn: fn(&str),
     ) -> Result<pnpm_store_dir::StoreOperationLock, pnpm_store_dir::StoreLockError> {
         if self.frozen_store {
-            self.store_dir.lock_for_frozen_use()
+            self.store_dir.lock_for_frozen_use(warn)
         } else {
-            self.store_dir.lock_for_use()
+            self.store_dir.lock_for_use(warn)
         }
     }
 

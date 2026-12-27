@@ -37,7 +37,10 @@ use std::{
         BTreeMap,
         HashMap,
     },
-    path::PathBuf,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 const PACKAGE_MANAGER_DEPS_WITH_EXE: [&str; 2] = ["pnpm", "@pnpm/exe"];
@@ -255,6 +258,26 @@ pub fn is_package_manager_resolved(
         pnpm_version,
         pnpm_engine_packages(pnpm_version),
     )
+}
+
+/// The env lockfile at `root_dir`, when it already records
+/// `package_manager_deps` at `version` under `wanted_specifier`, so that
+/// [`resolve_package_manager_integrities`] would return it unchanged.
+pub fn read_resolved_package_manager(
+    root_dir: &Path,
+    package_manager_deps: &[&str],
+    wanted_specifier: &str,
+    version: &str,
+) -> Result<Option<EnvLockfile>, ConfigDepError> {
+    let env_lockfile = EnvLockfile::read(root_dir).map_err(ConfigDepError::ReadLockfile)?;
+    Ok(env_lockfile.filter(|env_lockfile| {
+        is_package_manager_resolved_with_deps(
+            env_lockfile,
+            wanted_specifier,
+            version,
+            package_manager_deps,
+        )
+    }))
 }
 
 /// Whether the env lockfile already pins `pnpm_version` under

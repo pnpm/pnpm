@@ -4,6 +4,7 @@
 )]
 use super::{
     compute_engine_slot,
+    env_lockfile::global_engine_env_root,
     install_then_link,
     link_engine_bins,
     linked_bins,
@@ -18,7 +19,10 @@ use crate::{
         },
         self_update::install_pnpm::package_dir,
     },
-    engine_pm::channel::EnginePackages,
+    engine_pm::channel::{
+        EnginePackages,
+        PackageManager,
+    },
 };
 use indexmap::IndexMap;
 use pnpm_config::{
@@ -126,6 +130,21 @@ fn cache_hit_relinks_legacy_wrapper_native_binary() {
     assert!(wrapper_bin.exists(), "expected native wrapper at {}", wrapper_bin.display());
     let pnpm_bin = bin_dir.join("pnpm");
     assert!(pnpm_bin.exists(), "expected pnpm bin at {}", pnpm_bin.display());
+}
+
+#[test]
+fn each_version_of_a_package_manager_has_its_own_global_record() {
+    let config = Config {
+        global_pkg_dir: Some(Path::new("pnpm-home/global/v11").to_path_buf()),
+        ..Config::default()
+    };
+    let env_root = |pm, version| global_engine_env_root(&config, pm, version);
+    let envs = Path::new("pnpm-home/package-manager-envs");
+
+    assert_eq!(env_root(PackageManager::Pnpm, "9.3.0").unwrap(), envs.join("pnpm/9.3.0"));
+    assert_eq!(env_root(PackageManager::Pnpm, "10.0.0").unwrap(), envs.join("pnpm/10.0.0"));
+    assert_eq!(env_root(PackageManager::Npm, "10.0.0").unwrap(), envs.join("npm/10.0.0"));
+    assert!(env_root(PackageManager::Pnpm, "../9.3.0").is_err());
 }
 
 #[test]

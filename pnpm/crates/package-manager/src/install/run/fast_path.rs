@@ -23,11 +23,14 @@ use pnpm_store_dir::StoreOperationLock;
 use std::path::Path;
 
 /// Take the store lock the install holds for its whole run, inside a
-/// `pnpm::install` span of its own: a lock another process holds is a
-/// wait nothing else reports.
-pub(super) fn lock_store(config: &Config) -> Result<StoreOperationLock, InstallError> {
+/// `pnpm::install` span of its own that shows how long the wait took.
+pub(super) fn lock_store<Reporter: self::Reporter>(
+    config: &Config,
+) -> Result<StoreOperationLock, InstallError> {
     let _span = tracing::debug_span!(target: "pnpm::install", "lock_store").entered();
-    config.lock_store_for_use().map_err(InstallError::StoreLock)
+    config
+        .lock_store_for_use(pnpm_reporter::emit_global_warning::<Reporter>)
+        .map_err(InstallError::StoreLock)
 }
 
 /// Everything the optimistic repeat-install short-circuit consults.

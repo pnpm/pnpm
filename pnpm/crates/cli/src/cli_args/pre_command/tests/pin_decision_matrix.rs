@@ -23,6 +23,7 @@ use crate::{
         verify_deps::install_config_args,
     },
     config_overrides::ConfigOverrides,
+    engine_pm::install::EngineEnvRoot,
 };
 use pnpm_config::{
     Config,
@@ -536,7 +537,7 @@ fn cli_config_reaches_every_child() {
         let SwitchSource::Resolve { env_root, .. } = &switch_plan.target.source else {
             panic!("expected resolve target");
         };
-        assert_eq!(env_root, &root.join("shared-lf"));
+        assert_eq!(*env_root, EngineEnvRoot::Project(root.join("shared-lf")));
 
         // 2. Record config (when pin matches running version)
         fs::write(

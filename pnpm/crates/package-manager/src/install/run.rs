@@ -125,7 +125,7 @@ where
     ) -> Result<(), InstallError> {
         pnpm_deps_restorer::SideEffectsCacheKey::check(self.context.config)
             .map_err(InstallError::SideEffectsCacheKey)?;
-        let store_lock = lock_store(self.context.config)?;
+        let store_lock = lock_store::<Reporter>(self.context.config)?;
         let mut time_machine_exclusions = super::time_machine::TimeMachineExclusions::empty();
         // The branch lockfiles become disposable only once the merge has
         // been written for good. An install that neither reads nor saves a

@@ -143,6 +143,11 @@ do not count as uses. Neither do runs started by pnpm versions older than
 v12.30.0, so the first prune after an upgrade can remove a version that only
 an older pnpm ran.
 
+Installs wait until a running `pnpm store prune` finishes. Since v12.32.0, pnpm
+prints a warning when that takes longer than a few seconds, and a project that
+pins an installed pnpm version starts it without waiting for the prune of the
+project store.
+
 `pnpm install` registers the project in the `projects` directory of the store, `"$(pnpm store path)/projects"`, with or without the global virtual store. Each entry is a symlink to the project directory, so `ls -l "$(pnpm store path)/projects"` lists the projects that use a store.
 
 Without the global virtual store, an install with `--frozen-store` or `enableModulesDir: false` does not write the registry. Neither do `--lockfile-only` and `--dry-run` installs.

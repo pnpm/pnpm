@@ -36,6 +36,7 @@ pub use resolve_optional_subdeps::resolve_optional_subdeps;
 pub use resolve_package_manager_integrities::{
     is_package_manager_resolved,
     pnpm_engine_packages,
+    read_resolved_package_manager,
     resolve_package_manager_integrities,
     running_version_unpublished,
 };

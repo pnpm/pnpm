@@ -14,6 +14,7 @@ use super::{
     SwitchProcessState,
     SwitchSource,
 };
+use crate::engine_pm::install::EngineEnvRoot;
 use miette::Context;
 use pnpm_config::{
     Config,
@@ -109,7 +110,7 @@ pub(super) fn locked_switch_source(
         return SwitchSource::LockedEnv { env, version };
     }
     SwitchSource::Resolve {
-        env_root: roots.env.clone(),
+        env_root: EngineEnvRoot::Project(roots.env.clone()),
         frozen_lockfile,
         force_resync: true,
         locked_version: Some(version),
@@ -303,16 +304,14 @@ pub(super) fn switch_env_root(
     roots: &PinRoots,
     frozen_lockfile: bool,
     persist_lockfile: bool,
-) -> miette::Result<(PathBuf, bool)> {
-    let (env_root, frozen_lockfile) = if persist_lockfile {
-        (roots.env.clone(), frozen_lockfile)
-    } else {
-        let global_pkg_dir = config.global_pkg_dir.clone().ok_or_else(|| {
-            miette::miette!(
-                r#"Unable to find the global packages directory. Run "pnpm setup" to create it automatically, or set the global-bin-dir setting, or the PNPM_HOME env variable."#,
-            )
-        })?;
-        (global_pkg_dir, false)
-    };
-    Ok((env_root, frozen_lockfile))
+) -> miette::Result<(EngineEnvRoot, bool)> {
+    if persist_lockfile {
+        return Ok((EngineEnvRoot::Project(roots.env.clone()), frozen_lockfile));
+    }
+    if config.global_pkg_dir.is_none() {
+        return Err(miette::miette!(
+            r#"Unable to find the global packages directory. Run "pnpm setup" to create it automatically, or set the global-bin-dir setting, or the PNPM_HOME env variable."#,
+        ));
+    }
+    Ok((EngineEnvRoot::Global, false))
 }
