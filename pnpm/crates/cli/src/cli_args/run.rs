@@ -7,6 +7,7 @@ pub(super) use execution::{
 };
 pub(crate) use injected_sync::project_modules_dirs;
 pub(super) use listing::ScriptSelector;
+pub(crate) use recursive::failed_script_exit;
 pub(super) use recursive::task_declaration;
 
 use super::{
