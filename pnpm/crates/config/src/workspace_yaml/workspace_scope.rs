@@ -70,6 +70,7 @@ define_workspace_only_groups! {
         ignore_workspace_root_check,
         pending,
         recursive_install,
+        recursive_update,
         reverse,
         skip_manifest_obfuscation,
         sort,

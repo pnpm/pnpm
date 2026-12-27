@@ -118,6 +118,7 @@ const PNPM_TYPES: &[(&str, bool)] = &[
     ("publish-branch", false),
     ("publish-wait-timeout", true),
     ("recursive-install", false),
+    ("recursive-update", false),
     ("block-exotic-subdeps", false),
     ("warn-unused-overrides", false),
     ("reporter", false),

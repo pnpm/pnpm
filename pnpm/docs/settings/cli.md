@@ -63,6 +63,28 @@ subdirectory packages.
 Else, `pnpm install` will exclusively build the package in the current
 directory.
 
+### recursiveUpdate
+
+* Default: **false**
+* Type: **Boolean**
+
+If this is enabled, an unfiltered `pnpm update` runs recursively across every
+workspace project, like `pnpm update -r`. It only takes effect inside a real
+workspace (`pnpm-workspace.yaml` present); outside a workspace it has no
+effect. An explicit `--recursive` / `--no-recursive` flag overrides the
+setting.
+
+Can be set via CLI flag, environment variable, or `pnpm-workspace.yaml`:
+
+```sh
+pnpm update --recursive-update
+PNPM_CONFIG_RECURSIVE_UPDATE=true pnpm update
+```
+
+```yaml title="pnpm-workspace.yaml"
+recursiveUpdate: true
+```
+
 ### engineStrict
 
 * Default: **false**

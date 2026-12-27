@@ -83,6 +83,7 @@ fn create_config(
         package_lock: true,
         pending: false,
         recursive_install: true,
+        recursive_update: false,
         reverse: false,
         stream: false,
         aggregate_output: false,

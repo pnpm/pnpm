@@ -20,6 +20,7 @@ pub(crate) use maintenance::{
 pub(crate) use mutation::{
     AddPipeline,
     DeployPipeline,
+    RecursionState,
     UpdatePipeline,
 };
 pub(crate) use remove::RemovePipeline;

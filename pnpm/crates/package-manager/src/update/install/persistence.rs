@@ -232,14 +232,74 @@ pub(in super::super) fn apply_bumped_manifest_specs<Reporter: self::Reporter>(
     }
     true
 }
+
+/// Write back the manifests the install settled on, rolling back every
+/// earlier save if a later one fails. The shared plan saves selected
+/// manifests one at a time; without this rollback, a failed sibling save
+/// leaves an earlier manifest already rewritten on disk, so a retry reads
+/// the new state and a changeset-captured diff no longer matches.
 pub(in super::super) fn persist_selected_manifests<Reporter: self::Reporter>(
     projects: &mut [pnpm_workspace::Project],
     selected_indices: &[usize],
 ) -> Result<(), UpdateError> {
-    for &index in selected_indices {
-        persist_manifest::<Reporter>(&mut projects[index].manifest)?;
+    let originals: Vec<Vec<u8>> = selected_indices
+        .iter()
+        .map(|&index| {
+            let path = projects[index].manifest.path().to_path_buf();
+            std::fs::read(&path)
+                .map_err(|source| {
+                    UpdateError::SaveManifest(pnpm_package_manifest::PackageManifestError::Read {
+                        path,
+                        source,
+                    })
+                })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut written: Vec<(usize, usize, serde_json::Value)> = Vec::new();
+    for (i, &index) in selected_indices.iter().enumerate() {
+        match projects[index].manifest.save_if_changed().map_err(UpdateError::SaveManifest) {
+            Ok(Some(updated)) => written.push((i, index, updated)),
+            Ok(None) => {}
+            Err(save_error) => {
+                let rollback_errors = rollback_saved_manifests(projects, &originals, &written);
+                return Err(match (save_error, rollback_errors.is_empty()) {
+                    (UpdateError::SaveManifest(inner), false) => {
+                        UpdateError::SaveManifestWithRollbackErrors {
+                            save_error: inner,
+                            rollback_failures: rollback_errors.join("; "),
+                        }
+                    }
+                    (other, _) => other,
+                });
+            }
+        }
+    }
+    for (_, index, updated) in written {
+        let prefix = package_manifest_prefix(&projects[index].manifest);
+        Reporter::emit(&LogEvent::PackageManifest(PackageManifestLog {
+            level: LogLevel::Debug,
+            message: PackageManifestMessage::Updated { prefix, updated },
+        }));
     }
     Ok(())
+}
+
+/// Restore every manifest that was actually written, so a failed save
+/// leaves the on-disk state and `PackageManifest` baseline as they were.
+fn rollback_saved_manifests(
+    projects: &mut [pnpm_workspace::Project],
+    originals: &[Vec<u8>],
+    written: &[(usize, usize, serde_json::Value)],
+) -> Vec<String> {
+    let mut errors = Vec::new();
+    for &(orig_idx, proj_idx, _) in written {
+        let manifest = &mut projects[proj_idx].manifest;
+        let path = manifest.path().to_path_buf();
+        if let Err(error) = manifest.restore_saved_bytes(&originals[orig_idx]) {
+            errors.push(format!("{}: {error}", path.display()));
+        }
+    }
+    errors
 }
 pub(in super::super) fn persist_manifest<Reporter: self::Reporter>(
     manifest: &mut PackageManifest,

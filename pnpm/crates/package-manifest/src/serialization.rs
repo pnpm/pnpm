@@ -271,6 +271,12 @@ impl PackageManifest {
     /// `write-file-atomic` guarantee. New Unix files respect the process umask;
     /// existing files keep their permissions.
     pub(super) fn write_atomic(path: &Path, contents: &str) -> io::Result<()> {
+        Self::write_atomic_bytes(path, contents.as_bytes())
+    }
+
+    /// Write `contents` to `path` atomically, preserving existing file
+    /// permissions where supported.
+    pub fn write_atomic_bytes(path: &Path, contents: &[u8]) -> io::Result<()> {
         let dir = path
             .parent()
             .filter(|parent| !parent.as_os_str().is_empty())
@@ -293,7 +299,7 @@ impl PackageManifest {
         };
         #[cfg(not(any(unix, target_os = "wasi")))]
         let mut tmp = pnpm_fs::umask_named_tempfile_in(dir)?;
-        tmp.write_all(contents.as_bytes())?;
+        tmp.write_all(contents)?;
         if let Some(permissions) = permissions {
             permissions.apply_to_file(tmp.as_file())?;
         }

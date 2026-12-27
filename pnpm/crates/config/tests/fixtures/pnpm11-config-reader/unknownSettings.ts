@@ -172,6 +172,7 @@ const SETTINGS_OF_OTHER_PNPM_VERSIONS: Record<string, string> = {
   projectScopedOptionalPeers: 'pnpm v12',
   publishWaitTimeout: 'pnpm v12',
   python: 'pnpm v12',
+  recursiveUpdate: 'pnpm v12',
   remoteCache: 'pnpm v12',
   saveTypes: 'pnpm v12',
   skills: 'pnpm v12',

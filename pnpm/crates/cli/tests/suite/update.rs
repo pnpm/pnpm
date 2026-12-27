@@ -1787,3 +1787,64 @@ fn recursive_update_bumps_selected_cargo_dependency_across_workspace_members() {
     let cargo_b = fs::read_to_string(crate_b.join("Cargo.toml")).unwrap();
     assert!(cargo_b.contains(r#"bar = "^1.0.0""#), "{cargo_b}");
 }
+
+#[test]
+fn recursive_update_saves_every_selected_manifest() {
+    let (root, workspace, anchor) = setup_with_own_registry();
+    anchor.set_dist_tag(DEP, "100.0.0", "latest");
+    anchor.set_dist_tag(DEP, "100.1.0", "latest");
+
+    write_manifest(&workspace, &format!(r#"{{ "{DEP}": "100.0.0" }}"#));
+    add_workspace_package(&workspace, "project-1", "1.0.0");
+    add_workspace_package(&workspace, "project-2", "1.0.0");
+    fs::write(
+        workspace.join("project-1/package.json"),
+        r#"{"name":"project-1","version":"1.0.0","dependencies":{"@pnpm.e2e/dep-of-pkg-with-1-dep":"100.0.0"}}"#,
+    )
+    .expect("write project-1 package.json");
+    fs::write(
+        workspace.join("project-2/package.json"),
+        r#"{"name":"project-2","version":"1.0.0","dependencies":{"@pnpm.e2e/dep-of-pkg-with-1-dep":"100.0.0"}}"#,
+    )
+    .expect("write project-2 package.json");
+
+    let yaml_path = workspace.join("pnpm-workspace.yaml");
+    let mut yaml = fs::read_to_string(&yaml_path).expect("read pnpm-workspace.yaml");
+    if !yaml.ends_with('\n') {
+        yaml.push('\n');
+    }
+    yaml.push_str("recursiveUpdate: true\n");
+    fs::write(&yaml_path, yaml).expect("write pnpm-workspace.yaml");
+
+    pacquet(&workspace, ["install"]).assert().success();
+
+    pacquet(&workspace, ["update", "--lockfile-only", &format!("{DEP}@100.1.0")])
+        .assert()
+        .success();
+
+    assert_eq!(
+        dep_spec(&workspace, DEP).as_deref(),
+        Some("100.1.0"),
+        "root manifest should be updated",
+    );
+    assert_eq!(
+        dep_spec_in(&workspace.join("project-1"), DEP).as_deref(),
+        Some("100.1.0"),
+        "project-1 manifest should be updated",
+    );
+    assert_eq!(
+        dep_spec_in(&workspace.join("project-2"), DEP).as_deref(),
+        Some("100.1.0"),
+        "project-2 manifest should be updated",
+    );
+
+    drop((root, anchor));
+}
+
+fn dep_spec_in(dir: &Path, name: &str) -> Option<String> {
+    let manifest = PackageManifest::from_path(dir.join("package.json")).unwrap();
+    manifest
+        .dependencies([DependencyGroup::Prod])
+        .find(|(key, _)| *key == name)
+        .map(|(_, spec)| spec.to_string())
+}

@@ -240,6 +240,15 @@ pub enum UpdateError {
     #[display("Failed to save the manifest file: {_0}")]
     SaveManifest(#[error(source)] PackageManifestError),
 
+    #[display(
+        "Failed to save the manifest file: {save_error}; rollback also failed for {rollback_failures}"
+    )]
+    SaveManifestWithRollbackErrors {
+        #[error(source)]
+        save_error: PackageManifestError,
+        rollback_failures: String,
+    },
+
     #[diagnostic(transparent)]
     Install(#[error(source)] InstallError),
 }

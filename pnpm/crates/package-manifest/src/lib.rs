@@ -163,6 +163,11 @@ pub enum BundleDependencies {
     List(Vec<String>),
 }
 
+enum SaveOutcome<'a> {
+    Written(&'a Value),
+    Unchanged(&'a Value),
+}
+
 /// Indentation for manifests with no source file to detect it from
 /// (freshly scaffolded or in-memory).
 const DEFAULT_INDENT: &str = "  ";
@@ -280,21 +285,21 @@ impl PackageManifest {
     }
 
     /// Persist the manifest in its on-disk shape (`devEngines` folded back,
-    /// dependency fields normalized) and return a reference to that shape.
+    /// dependency fields normalized) and report whether the file changed.
     ///
     /// Preserves JSON indentation, final-newline state, and blank lines
     /// between object members, JSON5 comments,
     /// or YAML comments and existing key order. A save that changes nothing leaves the file
     /// and its modification time untouched.
-    fn save_internal(&mut self) -> Result<&Value, PackageManifestError> {
+    fn save_internal(&mut self) -> Result<SaveOutcome<'_>, PackageManifestError> {
         let value = self.written_value()?;
         if self.on_disk.as_ref() == Some(&value) {
-            return Ok(self.on_disk.as_ref().unwrap());
+            return Ok(SaveOutcome::Unchanged(self.on_disk.as_ref().unwrap()));
         }
         self.formatting.write(&self.path, &value)?;
         self.empty_dependency_fields = empty_dependency_fields(&value);
         self.on_disk = Some(value);
-        Ok(self.on_disk.as_ref().unwrap())
+        Ok(SaveOutcome::Written(self.on_disk.as_ref().unwrap()))
     }
 
     /// Persist the manifest in its on-disk shape (`devEngines` folded back,
@@ -305,7 +310,28 @@ impl PackageManifest {
     /// or YAML comments and existing key order. A save that changes nothing leaves the file
     /// and its modification time untouched.
     pub fn save_and_get_written_value(&mut self) -> Result<Value, PackageManifestError> {
-        self.save_internal().cloned()
+        match self.save_internal()? {
+            SaveOutcome::Written(value) | SaveOutcome::Unchanged(value) => Ok(value.clone()),
+        }
+    }
+
+    /// Persist the manifest only if its on-disk shape changed, returning
+    /// `Some(written)` when the file was written and `None` on a no-op.
+    pub fn save_if_changed(&mut self) -> Result<Option<Value>, PackageManifestError> {
+        match self.save_internal()? {
+            SaveOutcome::Written(value) => Ok(Some(value.clone())),
+            SaveOutcome::Unchanged(_) => Ok(None),
+        }
+    }
+
+    /// Restore `bytes` atomically onto disk and resynchronize the cached
+    /// `on_disk` baseline with the restored file.
+    pub fn restore_saved_bytes(&mut self, bytes: &[u8]) -> Result<(), PackageManifestError> {
+        Self::write_atomic_bytes(&self.path, bytes)?;
+        let restored = Self::from_path(self.path.clone())?;
+        self.empty_dependency_fields = restored.empty_dependency_fields;
+        self.on_disk = restored.on_disk;
+        Ok(())
     }
 
     pub fn save(&mut self) -> Result<(), PackageManifestError> {
