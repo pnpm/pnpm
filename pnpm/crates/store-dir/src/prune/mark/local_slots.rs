@@ -65,15 +65,7 @@ pub(super) fn follow<Sys: FsReadLink>(
 ) -> Result<(), PruneError> {
     let mut followed = HashSet::new();
     while let Some(modules) = marks.local_slots.as_mut().and_then(Vec::pop) {
-        if followed.contains(&modules) {
-            continue;
-        }
-        // The target of a dangling link is not canonical, so a dependency
-        // cycle would spell the same directory differently on every lap.
-        let modules = dunce::canonicalize(&modules).unwrap_or(modules);
-        if !followed.insert(modules.clone()) {
-            continue;
-        }
+        let Some(modules) = first_visit(modules, &mut followed) else { continue };
         for link in dependency_entries(&modules)? {
             let Some(target) = link_target::<Sys>(&link)? else { continue };
             if let Some(slot_modules) = marks.reach(&target, canonical_links) {
@@ -82,6 +74,17 @@ pub(super) fn follow<Sys: FsReadLink>(
         }
     }
     Ok(())
+}
+
+/// The real path of `modules`, or `None` when `followed` already has it.
+fn first_visit(modules: PathBuf, followed: &mut HashSet<PathBuf>) -> Option<PathBuf> {
+    if followed.contains(&modules) {
+        return None;
+    }
+    // The target of a dangling link is not canonical, so a dependency cycle
+    // would spell the same directory differently on every lap.
+    let modules = dunce::canonicalize(&modules).unwrap_or(modules);
+    followed.insert(modules.clone()).then_some(modules)
 }
 
 /// The dependency entries of a slot's `node_modules`, the ones under a
