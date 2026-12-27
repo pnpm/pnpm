@@ -24,10 +24,17 @@ pub(super) struct CutTargetIssues {
 }
 
 impl CutTargetIssues {
-    /// The issues as an importer sees them that reaches the target below
-    /// `ancestors`.
-    fn below(&self, ancestors: &SharedChain<Arc<str>>) -> PeerDependencyIssues {
-        let mut issues = self.issues.clone();
+    /// The issues of the included peers, as an importer sees them that reaches
+    /// the target below `ancestors`.
+    fn below(
+        &self,
+        ancestors: &SharedChain<Arc<str>>,
+        is_included: impl Fn(&str) -> bool,
+    ) -> PeerDependencyIssues {
+        let mut issues = PeerDependencyIssues {
+            missing: included_issues(&self.issues.missing, &is_included),
+            bad: included_issues(&self.issues.bad, &is_included),
+        };
         let missing = issues.missing
             .values_mut()
             .flatten()
@@ -104,7 +111,7 @@ impl Walker<'_> {
         let mut found = PeerDependencyIssues::default();
         for (providers, node_id) in self.backedge_nodes_of(target) {
             let Some(issues) = state.issues.get(node_id) else { continue };
-            let is_shared = |peer_name: &String| {
+            let is_shared = |peer_name: &str| {
                 state.placed.contains(node_id)
                     || providers.by_peer_name
                         .get(peer_name)
@@ -112,23 +119,30 @@ impl Walker<'_> {
                             provider.as_ref() == state.providers.provider_at(target, peer_name)
                         })
             };
-            let PeerDependencyIssues { missing, bad } = issues.below(&chain);
-            extend_issues(&mut found.missing, missing, is_shared);
-            extend_issues(&mut found.bad, bad, is_shared);
+            let PeerDependencyIssues { missing, bad } = issues.below(&chain, is_shared);
+            extend_issues(&mut found.missing, missing);
+            extend_issues(&mut found.bad, bad);
         }
         found
     }
 }
 
+fn included_issues<Issue: Clone>(
+    issues_by_peer: &HashMap<String, Vec<Issue>>,
+    is_included: impl Fn(&str) -> bool,
+) -> HashMap<String, Vec<Issue>> {
+    issues_by_peer
+        .iter()
+        .filter(|(peer_name, _)| is_included(peer_name))
+        .map(|(peer_name, issues)| (peer_name.clone(), issues.clone()))
+        .collect()
+}
+
 fn extend_issues<Issue: PartialEq>(
     issues_by_peer: &mut HashMap<String, Vec<Issue>>,
     found: HashMap<String, Vec<Issue>>,
-    is_included: impl Fn(&String) -> bool,
 ) {
     for (peer_name, found) in found {
-        if !is_included(&peer_name) {
-            continue;
-        }
         let issues = issues_by_peer.entry(peer_name).or_default();
         for issue in found {
             if !issues.contains(&issue) {

@@ -77,7 +77,14 @@ impl Walker<'_> {
             PeerWalkMode::Final => {}
         }
         let edges = self.cut_edges(&entry.pkg.id);
-        if edges.is_empty() {
+        if !edges
+            .iter()
+            .any(|edge| self.needs_cut_position(&edge.pkg_id))
+        {
+            for edge in edges {
+                let target = self.cut_target_node(&edge.pkg_id, entry, child_walk);
+                cut_children.nodes.insert(edge.alias, target);
+            }
             return cut_children;
         }
         let position = self.cut_position(node_id, entry, child_walk);
@@ -90,6 +97,14 @@ impl Walker<'_> {
             cut_children.nodes.insert(edge.alias, target);
         }
         cut_children
+    }
+
+    /// Whether the context around a cut edge to `pkg_id` matters. The other
+    /// targets are resolved at importer level and have no varying peers.
+    fn needs_cut_position(&self, pkg_id: &Arc<str>) -> bool {
+        let cut_targets = &self.traversal.cut_targets;
+        cut_targets.unplaced.contains(pkg_id)
+            || cut_targets.providers.varying.is_placed_at_edge(pkg_id)
     }
 
     /// The occurrence of `pkg_id` behind a cut edge of the package of `entry`.
