@@ -73,7 +73,7 @@ with every process they started.
 `--no-bail` is accepted only by `run`, `exec`, `test`, `start`, `stop`, `rebuild`, `install-test`, and the `pnpm <script>` shorthand. Other commands reject it.
 
 With `--no-bail`, tasks that depend on a failed task are skipped and independent tasks keep running.
-If any task fails, the command exits with a non-zero code. Without `--no-bail`, `pnpm run` exits with the exit code of the script that failed first.
+If any task fails, the command exits with a non-zero code. When `bail` is on, `pnpm run` exits with the exit code of the script that failed first.
 See [`--no-bail`](../workspace-task-orchestration.md#--no-bail).
 
 Example (run tests in every package, continue if tests fail in one of them):
