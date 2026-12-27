@@ -1,5 +1,6 @@
 use super::{
     BomRef,
+    RootImporterId,
     SbomArgs,
     SbomComponentType,
     SbomResult,
@@ -76,7 +77,7 @@ pub(super) fn collect_components(
     let include = args.include_filter(state.config.optional);
 
     let lockfile_dir = state.lockfile_dir();
-    let root_id = project.unwrap_or(".");
+    let root_id = RootImporterId(project.unwrap_or("."));
     let (manifest, root_manifest) = read_sbom_manifests(state, lockfile_dir, root_id)?;
     let root = RootMetadata::from_manifests(&manifest, root_manifest.as_ref());
     let runtime = RuntimeReach::of_importers(
@@ -218,7 +219,7 @@ fn resolve_root_field(
 fn read_sbom_manifests(
     state: &State,
     lockfile_dir: &Path,
-    root_id: &str,
+    RootImporterId(root_id): RootImporterId<'_>,
 ) -> miette::Result<(serde_json::Value, Option<serde_json::Value>)> {
     let fallback = |importer_id: &str| {
         if state.active_importer_id() == importer_id && state.manifest.path().exists() {

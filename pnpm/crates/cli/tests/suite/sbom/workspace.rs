@@ -904,6 +904,7 @@ fn sbom_workspace_cycle_links_back_to_the_filtered_root() {
     let tmp = linked_workspace(&[("first", Some("second")), ("second", Some("first"))]);
     let filter = ["--filter", "first"];
     let spdx = run_sbom_json(tmp.path(), "spdx", &filter);
+    dbg!(&spdx);
     let packages = spdx["packages"].as_array().unwrap();
     assert_eq!(packages.len(), 2);
     assert_eq!(packages[0]["name"], "first");
@@ -920,6 +921,7 @@ fn sbom_workspace_cycle_links_back_to_the_filtered_root() {
     );
 
     let cdx = run_sbom_json(tmp.path(), "cyclonedx", &filter);
+    dbg!(&cdx);
     let first = "pkg:npm/first@1.0.0";
     let second = "pkg:npm/second@1.0.0";
     assert_eq!(cdx["metadata"]["component"]["bom-ref"], first);
@@ -949,6 +951,7 @@ fn split_sbom_uses_each_project_as_the_root_of_a_workspace_cycle() {
     assert_eq!(stdout.lines().count(), names.len());
     for (line, root) in stdout.lines().zip(names) {
         let bom: serde_json::Value = serde_json::from_str(line).unwrap();
+        dbg!(&bom);
         assert_eq!(bom["metadata"]["component"]["name"], root);
         let components: Vec<_> = bom["components"]
             .as_array()

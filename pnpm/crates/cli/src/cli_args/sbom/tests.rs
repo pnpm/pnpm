@@ -822,7 +822,7 @@ snapshots:
             optional_dependencies: true,
         },
         exclude_peers: false,
-        root_id: ".",
+        root_id: super::RootImporterId("."),
         root_ref: &super::BomRef::from_purl("pkg:npm/root@1.0.0".to_string()),
         ctx: &ctx,
     };

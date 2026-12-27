@@ -1,6 +1,7 @@
 use super::{
     BomRef,
     DepType,
+    RootImporterId,
     SbomComponent,
     SbomRelationship,
     collection::sorted_importer_dependencies,
@@ -161,7 +162,7 @@ pub(super) struct ImporterComponents<'a> {
     pub(super) lockfile_dir: &'a Path,
     pub(super) include: IncludeFilter,
     pub(super) exclude_peers: bool,
-    pub(super) root_id: &'a str,
+    pub(super) root_id: RootImporterId<'a>,
     pub(super) root_ref: &'a BomRef,
     pub(super) ctx: &'a WalkContext<'a>,
 }
@@ -232,7 +233,7 @@ fn collect_linked_workspace_component(
     let Some(target_id) = linked_importer_id(inputs.lockfile, importer_id, spec) else {
         return Ok(false);
     };
-    if target_id == inputs.root_id {
+    if RootImporterId(&target_id) == inputs.root_id {
         walk.relationships.push(SbomRelationship {
             from: parent_ref.clone(),
             to: inputs.root_ref.clone(),
