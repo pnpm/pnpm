@@ -386,6 +386,7 @@ fn prune_follows_a_dependency_cycle_between_local_slots_without_their_packages()
     store_dir
         .prune(&store_dir.root().join("cache"), &[])
         .expect("prune");
+    log_entries(&links.join("@"));
     assert!(node.exists(), "a runtime a damaged local slot links survives");
     assert!(!unused.exists(), "an unlinked slot is pruned");
 }
