@@ -160,10 +160,10 @@ fn resync_agent_skills(
         return Ok(Vec::new());
     };
 
-    let Some(lockfile) = current_lockfile else {
+    if let Some(lockfile) = current_lockfile {
         let state = sync_installed_skills(config, workspace_root, lockfile, &modules, sync)?;
         return record_agent_skills_state(config, state, modules);
-    };
+    }
 
     let loaded = Lockfile::load_current_from_install_state_dir(&config.install_state_dir)
         .map_err(ResyncAgentSkillsError::LoadLockfile)?;
