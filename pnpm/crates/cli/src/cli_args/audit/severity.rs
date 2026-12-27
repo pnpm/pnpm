@@ -3,8 +3,8 @@
 use pnpm_config::AuditLevel as ConfigAuditLevel;
 use serde::Serialize;
 
-/// Ordered from least to most severe. `Unknown` ranks last so that no audit
-/// level hides an advisory whose severity could not be read.
+/// Ordered from least to most severe. [`AdvisorySeverity::Unknown`] ranks last
+/// so that no audit level hides an advisory whose severity could not be read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum AdvisorySeverity {

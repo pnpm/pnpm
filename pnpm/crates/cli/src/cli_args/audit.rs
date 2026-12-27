@@ -58,7 +58,6 @@ pub(crate) use request::{
     root_included,
     walk_reachable,
 };
-pub(crate) use severity::AdvisorySeverity;
 pub(crate) use version_ranges::{
     infer_patched_versions,
     is_range_subset,

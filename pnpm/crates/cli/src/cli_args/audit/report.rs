@@ -1,7 +1,6 @@
 //! The registry audit response, and the report shape derived from it.
 
 use super::{
-    AdvisorySeverity,
     AuditIndexRequest,
     AuditPathIndex,
     Include,
@@ -10,6 +9,7 @@ use super::{
     infer_patched_versions,
     lockfile_to_audit_request,
     satisfies_safe,
+    severity::AdvisorySeverity,
 };
 use derive_more::{
     Display,

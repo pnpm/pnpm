@@ -1,5 +1,4 @@
 use super::{
-    AdvisorySeverity,
     advisories::filter_ignored_advisories,
     fix::{
         PackumentPublishInfo,
@@ -33,6 +32,7 @@ use super::{
         Include,
         lockfile_to_audit_request,
     },
+    severity::AdvisorySeverity,
     version_ranges::{
         infer_patched_versions,
         satisfies_safe,

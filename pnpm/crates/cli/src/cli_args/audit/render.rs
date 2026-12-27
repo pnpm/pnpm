@@ -1,11 +1,11 @@
 //! Human- and machine-readable renderings of an audit report.
 
 use super::{
-    AdvisorySeverity,
     AuditAdvisory,
     AuditReport,
     AuditVulnerabilityCounts,
     MAX_PATHS_COUNT,
+    severity::AdvisorySeverity,
 };
 use miette::IntoDiagnostic;
 use owo_colors::{
