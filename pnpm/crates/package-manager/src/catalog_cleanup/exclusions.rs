@@ -1,13 +1,14 @@
 use super::{
     WriteWorkspaceCatalogsError,
+    derive_workspace_dir,
     record_config_dependency_versions,
+    record_lockfile_packages,
 };
 use pnpm_config::Config;
 use pnpm_reporter::{
     Reporter,
     emit_global_warning,
 };
-use pnpm_workspace::map_settings::UnusedEntryPolicy;
 use pnpm_workspace_manifest_writer::{
     PrunedExclusions,
     ResolvedPackageVersions,
@@ -22,9 +23,7 @@ pub(super) fn prune_unresolved_entries<Sink: Reporter>(
     mut resolved: ResolvedPackageVersions,
 ) -> Result<PrunedExclusions, WriteWorkspaceCatalogsError> {
     record_config_dependency_versions(config, workspace_dir, &mut resolved)?;
-    if config.unused_trust_policy_exclusions == UnusedEntryPolicy::Warn
-        && let Some(excludes) = &config.trust_policy_exclude
-    {
+    if let Some(excludes) = config.trust_exclusions_to_check_for_warnings() {
         warn_unused_trust_exclusions::<Sink>(excludes, &resolved);
     }
     update_workspace_manifest_with_pruned_exclusions(
@@ -38,6 +37,25 @@ pub(super) fn prune_unresolved_entries<Sink: Reporter>(
         },
     )
     .map_err(WriteWorkspaceCatalogsError::Write)
+}
+
+pub(crate) fn warn_on_repeat_install<Sink: Reporter>(
+    config: &Config,
+    manifest: &pnpm_package_manifest::PackageManifest,
+    wanted: pnpm_lockfile::MaybeLazyLockfile<'_>,
+) -> Result<(), WriteWorkspaceCatalogsError> {
+    if config.shares_one_lockfile()
+        && let Some(excludes) = config.trust_exclusions_to_check_for_warnings()
+        && let Some(lockfile) = wanted.get().map_err(WriteWorkspaceCatalogsError::LoadLockfile)?
+    {
+        let dir = derive_workspace_dir(config, manifest)?;
+        let mut resolved = ResolvedPackageVersions::new();
+        record_lockfile_packages(config, config.lockfile_dir_for(&dir), lockfile, &mut resolved)
+            .map_err(WriteWorkspaceCatalogsError::ReadLinkedManifest)?;
+        record_config_dependency_versions(config, &dir, &mut resolved)?;
+        warn_unused_trust_exclusions::<Sink>(excludes, &resolved);
+    }
+    Ok(())
 }
 
 fn warn_unused_trust_exclusions<Sink: Reporter>(

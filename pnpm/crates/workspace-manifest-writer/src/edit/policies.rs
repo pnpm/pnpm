@@ -291,8 +291,28 @@ pub(crate) fn prune_minimum_release_age_excludes(
 pub(crate) fn prune_trust_policy_excludes(
     manifest: &mut Manifest,
     resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
-) -> Option<crate::PrunedList> {
-    prune_exclude_list(manifest, TRUST_POLICY_EXCLUDE, resolved)
+) -> Result<Option<crate::PrunedList>, Box<yamlpatch::Error>> {
+    if !manifest.exceptions.nested_trust || manifest.exceptions.trust_policy.is_none() {
+        return Ok(prune_exclude_list(manifest, TRUST_POLICY_EXCLUDE, resolved));
+    }
+    let text = manifest.document.text();
+    let paths: &[&[&str]] = &[&["trustPolicy"], &["trustPolicy", "exclude"]];
+    if crate::unsupported_inline_key(text, paths).is_none() {
+        return Ok(prune_exclude_list(manifest, TRUST_POLICY_EXCLUDE, resolved));
+    }
+    // The line editor cannot splice a flow collection across multiple lines.
+    let before = manifest.exceptions.trust_policy.as_deref().unwrap_or_default();
+    let after =
+        pnpm_config::version_policy::drop_unresolved_package_version_specs(before, resolved);
+    if before == after {
+        return Ok(None);
+    }
+    let original = pnpm_yaml_document_sync::parse(text)?;
+    let mut updated = original.clone();
+    updated["trustPolicy"]["exclude"] = serde_json::json!(after);
+    manifest.document.set_text(pnpm_yaml_document_sync::sync_parsed(text, &original, &updated)?);
+    let before = manifest.exceptions.trust_policy.replace(after.clone()).unwrap_or_default();
+    Ok(Some(crate::PrunedList { before, after: Some(after) }))
 }
 
 /// Prune `list`'s entries against the versions the freshly resolved lockfile

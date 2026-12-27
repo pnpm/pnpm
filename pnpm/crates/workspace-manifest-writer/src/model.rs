@@ -308,24 +308,24 @@ impl Manifest {
     }
 }
 
-fn policy_exclusions(
-    policy: Option<PolicyData>,
-    flat: Option<Vec<String>>,
-) -> (bool, Option<Vec<String>>) {
+struct PolicyExclusions {
+    nested: bool,
+    entries: Option<Vec<String>>,
+}
+
+fn policy_exclusions(policy: Option<PolicyData>, flat: Option<Vec<String>>) -> PolicyExclusions {
     match policy {
         Some(PolicyData::Section { exclude }) if exclude.is_some() || flat.is_none() => {
-            (true, exclude)
+            PolicyExclusions { nested: true, entries: exclude }
         }
-        _ => (false, flat),
+        _ => PolicyExclusions { nested: false, entries: flat },
     }
 }
 
 /// Assemble the [`Manifest`] the decoded document describes.
 fn into_manifest(data: CatalogData, document: ManifestDocument) -> Manifest {
-    let (nested_age, release_age) =
-        policy_exclusions(data.age_policy, data.minimum_release_age_exclude);
-    let (nested_trust, trust_policy) =
-        policy_exclusions(data.trust_policy, data.trust_policy_exclude);
+    let age = policy_exclusions(data.age_policy, data.minimum_release_age_exclude);
+    let trust = policy_exclusions(data.trust_policy, data.trust_policy_exclude);
     let (overrides, non_scalar_overrides) = split_overrides(data.overrides.map(Rules::into_rules));
     let (patched_dependencies, non_scalar_patched_dependencies) =
         split_patched_dependencies(data.patched_dependencies);
@@ -347,10 +347,10 @@ fn into_manifest(data: CatalogData, document: ManifestDocument) -> Manifest {
         exceptions: crate::model::SecurityExceptions {
             legacy_audit_ghsas: data.audit_config.and_then(|config| config.ignore_ghsas),
             audit: data.audit.and_then(|audit| audit.ignore),
-            nested_age,
-            release_age,
-            nested_trust,
-            trust_policy,
+            nested_age: age.nested,
+            release_age: age.entries,
+            nested_trust: trust.nested,
+            trust_policy: trust.entries,
         },
     }
 }

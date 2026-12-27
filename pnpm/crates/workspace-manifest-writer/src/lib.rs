@@ -140,6 +140,10 @@ pub enum UpdateWorkspaceManifestError {
     #[diagnostic(code(ERR_PNPM_WORKSPACE_MANIFEST_WRITER_UNSUPPORTED_INLINE_BLOCK))]
     UnsupportedInlineBlock { path: std::path::PathBuf, key: String },
 
+    #[display("The setting {key} has no effect in {path:?}. Edit {nested} instead.")]
+    #[diagnostic(code(ERR_PNPM_SHADOWED_SETTING))]
+    ShadowedSetting { path: std::path::PathBuf, key: String, nested: String },
+
     #[display(
         "Cannot write {value:?} to {path:?}: it contains a control character that would corrupt the YAML."
     )]
@@ -333,7 +337,8 @@ fn edit_manifest_file(
         changed |= edit::remove_unused_catalogs(&mut manifest, &references);
     }
     if let Some(resolved) = opts.resolved_package_versions {
-        changed |= prune_version_policies(&mut manifest, opts, resolved, pruned);
+        changed |= prune_version_policies(&mut manifest, opts, resolved, pruned)
+            .map_err(|source| UpdateWorkspaceManifestError::Edit { path: path.clone(), source })?;
     }
     if !opts.added_minimum_release_age_excludes.is_empty() {
         pruned.added_to_age_policy = manifest.exceptions.nested_age;
@@ -408,7 +413,7 @@ fn prune_version_policies(
     opts: &UpdateWorkspaceManifestOptions<'_>,
     resolved: &ResolvedPackageVersions,
     pruned: &mut PrunedExclusions,
-) -> bool {
+) -> Result<bool, Box<yamlpatch::Error>> {
     let mut changed = false;
     if opts.prune_minimum_release_age_excludes
         && let Some(change) = edit::prune_minimum_release_age_excludes(manifest, resolved)
@@ -417,7 +422,7 @@ fn prune_version_policies(
         changed = true;
     }
     if opts.prune_trust_policy_excludes
-        && let Some(change) = edit::prune_trust_policy_excludes(manifest, resolved)
+        && let Some(change) = edit::prune_trust_policy_excludes(manifest, resolved)?
     {
         pruned.trust_policy = Some(change);
         changed = true;
@@ -425,7 +430,7 @@ fn prune_version_policies(
     if opts.prune_unused_permissions {
         changed |= prune_unused_permissions(manifest, resolved, pruned);
     }
-    changed
+    Ok(changed)
 }
 
 /// The `permissions.unused: prune` pass over both permission blocks.

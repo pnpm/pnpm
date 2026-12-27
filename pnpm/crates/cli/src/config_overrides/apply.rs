@@ -110,7 +110,6 @@ fn home_relative_store_dir(store_dir: &Path) -> Option<&Path> {
 
 impl ConfigOverrides {
     fn record_cli_settings(&self, config: &mut Config) {
-        let grouped_trust = self.unported.contains_key("trust-policy");
         config.cli_settings.extend(
             self.settings
                 .iter()
@@ -121,7 +120,7 @@ impl ConfigOverrides {
                         pnpm_config::naming_cases::to_camel_case(key)
                     }
                 })
-                .filter(|key| !grouped_trust || key != "trustPolicy"),
+                .filter(|key| key != "trustPolicy"),
         );
     }
 
@@ -216,12 +215,6 @@ impl ConfigOverrides {
             optimistic_repeat_install => "optimisticRepeatInstall",
             trust_lockfile => "trustLockfile",
         );
-        record_enum_overrides!(self, config, trust_policy => "trustPolicy");
-        record_list_overrides!(self, config, trust_policy_exclude => "trustPolicyExclude");
-        if let Some(value) = self.trust_policy_ignore_after {
-            config.trust_policy_ignore_after = Some(value);
-            config.explicit_settings.insert("trustPolicyIgnoreAfter".to_string(), value.into());
-        }
     }
 
     fn apply_install_policy_overrides(&self, config: &mut Config) {

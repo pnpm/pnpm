@@ -81,7 +81,7 @@ impl SettingsComparison<'_> {
                 } else {
                     prune_project_version_specs(recorded, live.unwrap_or_default(), versions)
                 };
-                (!pruned.is_empty()).then_some(pruned.as_slice()) == live
+                pruned.as_slice() == live.unwrap_or_default()
             })
     }
     pub(super) fn minimum_release_age_drift(&self) -> Option<&'static str> {

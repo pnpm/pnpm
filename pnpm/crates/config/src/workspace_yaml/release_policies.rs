@@ -192,14 +192,7 @@ impl WorkspaceSettings {
     /// Expand the hook's policy before protecting individual command-line settings.
     pub fn expand_release_policy_delta(delta: &mut serde_json::Value) -> serde_json::Result<()> {
         let Some(map) = delta.as_object_mut() else { return Ok(()) };
-        if map.get("trustPolicy").is_some_and(serde_json::Value::is_object)
-            && let Some(value) = map.remove("trustPolicy")
-        {
-            let mut settings =
-                Self { trust_policy: Some(serde_json::from_value(value)?), ..Self::default() };
-            settings.flatten_trust_policy();
-            crate::insert_set_fields(map, &settings);
-        }
+        Self::expand_trust_policy_delta(map)?;
         let Some(value) = map.remove("agePolicy") else { return Ok(()) };
         if value.is_null() {
             for key in [
@@ -215,6 +208,30 @@ impl WorkspaceSettings {
             let mut settings =
                 Self { age_policy: Some(serde_json::from_value(value)?), ..Self::default() };
             settings.flatten_age_policy();
+            crate::insert_set_fields(map, &settings);
+        }
+        Ok(())
+    }
+
+    fn expand_trust_policy_delta(
+        map: &mut serde_json::Map<String, serde_json::Value>,
+    ) -> serde_json::Result<()> {
+        if map.get("trustPolicy").is_some_and(serde_json::Value::is_object)
+            && let Some(value) = map.remove("trustPolicy")
+        {
+            for (field, alias) in [
+                ("mode", "trustPolicy"),
+                ("ignoreAfter", "trustPolicyIgnoreAfter"),
+                ("exclude", "trustPolicyExclude"),
+                ("unused", "trustPolicyExcludePrune"),
+            ] {
+                if value.get(field).is_some_and(serde_json::Value::is_null) {
+                    map.insert(alias.to_owned(), serde_json::Value::Null);
+                }
+            }
+            let mut settings =
+                Self { trust_policy: Some(serde_json::from_value(value)?), ..Self::default() };
+            settings.flatten_trust_policy();
             crate::insert_set_fields(map, &settings);
         }
         Ok(())
@@ -265,6 +282,16 @@ impl WorkspaceSettings {
 }
 
 impl crate::Config {
+    #[must_use]
+    pub fn trust_exclusions_to_check_for_warnings(&self) -> Option<&[String]> {
+        self.trust_policy_exclude
+            .as_deref()
+            .filter(|entries| {
+                self.unused_trust_policy_exclusions == UnusedEntryPolicy::Warn
+                    && !entries.is_empty()
+            })
+    }
+
     #[must_use]
     pub fn prunes_unused_trust_exclusions(&self) -> bool {
         self.unused_trust_policy_exclusions == UnusedEntryPolicy::Prune

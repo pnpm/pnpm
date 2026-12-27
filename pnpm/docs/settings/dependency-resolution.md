@@ -644,11 +644,11 @@ trustPolicy:
 ```
 
 * `mode` accepts `no-downgrade` or `off`. Omitting it keeps the inherited mode, which defaults to `off`.
-* [`ignoreAfter`](#trustpolicyignoreafter) skips the check for older releases. Use whole minutes or a whole number followed by `m`, `h`, `d`, or `w` for minutes, hours, days, or weeks. Omit the window to check releases of any age.
+* [`ignoreAfter`](#trustpolicyignoreafter) skips the check for older releases. Use whole minutes or a whole number followed by `m`, `h`, `d`, or `w` for minutes, hours, days, or weeks. Omitting the window keeps the inherited cutoff. If no source sets a cutoff, pnpm checks releases of any age.
 * [`exclude`](#trustpolicyexclude) lists exempt packages or versions.
 * [`unused`](#trustpolicyunused) controls how pnpm handles unused exclusions.
 
-Each field takes precedence over its corresponding flat setting in the same file. The flat settings `trustPolicyIgnoreAfter`, `trustPolicyExclude`, and `trustPolicyExcludePrune` are deprecated. Keep using them with the scalar mode until every contributor and CI job supports the mapping. Before downgrading, move the current exclusions back to `trustPolicyExclude` and convert the time window to minutes.
+Each field takes precedence over its corresponding flat setting in the same file. The flat settings `trustPolicyIgnoreAfter`, `trustPolicyExclude`, and `trustPolicyExcludePrune` are deprecated. Keep using them with the scalar mode until every contributor and CI job supports the mapping. Before downgrading, replace the mapping with the scalar mode, such as `trustPolicy: no-downgrade` or `trustPolicy: off`. Move the exclusions to `trustPolicyExclude` and the time window to `trustPolicyIgnoreAfter` in minutes. Set `trustPolicyExcludePrune: true` for `unused: prune`. Older versions have no equivalent for `warn`.
 
 [`trustLockfile`](#trustlockfile) controls whether pnpm rechecks packages in an existing lockfile. It also affects checks outside the trust policy.
 
@@ -658,11 +658,13 @@ The check also covers the pnpm version a project pins in `packageManager` or `de
 
 #### trustPolicy.unused
 
-Set this option in `pnpm-workspace.yaml`. When pnpm writes the lockfile, it can check which exclusions still match resolved packages and versions.
+Set this option in `pnpm-workspace.yaml`. pnpm checks which exclusions still match packages and versions in the lockfile.
 
 * `ignore` (default) keeps the list unchanged.
-* `warn` reports exclusions with unused packages or versions and keeps the list unchanged.
+* `warn` reports exclusions with unused packages or versions and keeps the list unchanged. This check also runs when the installation is already up to date.
 * `prune` removes unused entries as described under [`trustPolicyExcludePrune`](#trustpolicyexcludeprune).
+
+An `updateConfig` hook receives `trustPolicyExcludePrune: false` for both `warn` and `ignore`. To turn warnings off, return `trustPolicy: {unused: "ignore"}` from the hook. Returning a field with a `null` value resets it to its default. Omitted fields keep their values.
 
 ### trustPolicyExclude
 

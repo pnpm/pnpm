@@ -886,3 +886,18 @@ fn trust_policy_hook_delta_expands_before_command_line_filtering() {
         }),
     );
 }
+
+#[test]
+fn trust_policy_hook_resets_only_explicit_nulls() {
+    let mut delta = serde_json::json!({
+        "trustPolicy": { "mode": null, "ignoreAfter": null, "unused": null },
+        "trustPolicyIgnoreAfter": 60
+    });
+    WorkspaceSettings::expand_release_policy_delta(&mut delta).unwrap();
+    assert_eq!(
+        delta,
+        serde_json::json!({
+            "trustPolicy": null, "trustPolicyIgnoreAfter": null, "trustPolicyExcludePrune": null
+        }),
+    );
+}

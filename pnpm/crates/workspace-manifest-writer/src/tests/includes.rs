@@ -410,7 +410,7 @@ fn prunes_grouped_trust_policy_in_the_owning_file() {
     let dir = TempDir::new().unwrap();
     let root = "include:\n  ./security.yaml: [trustPolicy]\n";
     fs::write(dir.path().join("pnpm-workspace.yaml"), root).unwrap();
-    let policy = "trustPolicy:\n  mode: no-downgrade\n  exclude:\n    - gone\n    - 'keep*' # future versions\n  unused: prune\n";
+    let policy = "trustPolicy:\n  mode: no-downgrade\n  exclude:\n    - gone\n    - >-\n      *\n    - 'keep*' # future versions\n  unused: prune\n";
     fs::write(dir.path().join("security.yaml"), policy).unwrap();
     update_workspace_manifest(
         dir.path(),

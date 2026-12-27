@@ -2026,10 +2026,35 @@ fn grouped_trust_policy_keeps_empty_list_over_flat_exclusions() {
     write_manifest(&workspace, "{}");
     append_workspace_yaml(
         &workspace,
-        "trustPolicy: {mode: off, unused: prune, exclude: [gone]}\ntrustPolicyExclude: [legacy]\n",
+        "trustPolicy: {mode: off, unused: prune, exclude: [gone]}\ntrustPolicyExclude: [legacy]\nverifyDepsBeforeRun: error\n",
     );
     run_ok(&workspace, &["install"]);
     let text = read(&workspace, "pnpm-workspace.yaml");
     assert!(text.contains("trustPolicy: {mode: off, unused: prune, exclude: []}"), "{text}");
     assert!(text.contains("trustPolicyExclude: [legacy]"), "{text}");
+    run_ok(&workspace, &["exec", "node", "--version"]);
+}
+
+#[test]
+fn warm_install_warns_when_only_unused_trust_policy_changes() {
+    let (_root, workspace, _anchor) = setup();
+    write_manifest(&workspace, &format!(r#"{{ "{FOO}": "1.0.0" }}"#));
+    append_workspace_yaml(
+        &workspace,
+        &format!("trustPolicy: {{exclude: ['{FOO}', obsolete], unused: ignore}}\n"),
+    );
+    run_ok(&workspace, &["install"]);
+    let path = workspace.join("pnpm-workspace.yaml");
+    let policy = read(&workspace, "pnpm-workspace.yaml").replace("unused: ignore", "unused: warn");
+    fs::write(&path, &policy).unwrap();
+    let output = pacquet(&workspace, ["install", "--reporter=ndjson"]).output().unwrap();
+    let logs = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(output.status.success(), "{logs}");
+    assert!(logs.contains("Already up to date"), "{logs}");
+    assert!(logs.contains("trustPolicy exclusions are unused: obsolete"), "{logs}");
+    assert_eq!(fs::read_to_string(path).unwrap(), policy);
 }

@@ -34,10 +34,7 @@ use std::{
 /// list already holds keeps its lines verbatim (comments included) a value
 /// new to the list is rendered as a fresh line, and lines no entry claims are
 /// dropped, where a whole-block re-render would drop every comment in the
-/// block. `None` when the block is not a plain block sequence matching
-/// `current` (no items on disk, inline or multi-line flow style, an item
-/// count the decoded list disagrees with, or an entry whose value runs past
-/// its own line), leaving the caller to fall back to the re-render.
+/// block. Returns `None` when the item spans do not match the decoded sequence.
 pub(super) fn reconcile_sequence_items(
     text: &str,
     key: &str,
@@ -68,9 +65,7 @@ struct ItemLayout {
     newline: &'static str,
 }
 
-/// The [`ItemLayout`] of the top-level block sequence `key`. `None` unless
-/// the block holds one `- item` line per entry of `current`, each carrying
-/// its whole value.
+/// Each span must contain one complete item, including any continuation lines.
 fn item_layout(text: &str, key: &str, current: &[String]) -> Option<ItemLayout> {
     let all = lines(text);
     let key_idx = top_level_key_line(text, &all, key)?;
@@ -85,6 +80,15 @@ fn item_layout(text: &str, key: &str, current: &[String]) -> Option<ItemLayout> 
             .unwrap_or(text.len()),
     );
     let spans = item_spans(text, &all, &item_idxs, block_items_end);
+    for ((&idx, &(_, end)), entry) in item_idxs
+        .iter()
+        .zip(&spans)
+        .zip(current)
+    {
+        if !holds_whole_value(&text[all[idx].start..end], entry) {
+            return None;
+        }
+    }
     Some(ItemLayout {
         spans,
         indent,
@@ -126,9 +130,7 @@ fn newline_of(block: &str) -> &'static str {
 }
 
 /// The indentation of `body`'s block-sequence item lines and their indices,
-/// paired one to one with `current`. `None` unless every entry of `current`
-/// is one whole `- item` line, since anything else breaks the pairing or
-/// leaves part of a value where the span logic would read comments.
+/// paired one to one with `current`.
 fn item_lines(
     text: &str,
     all: &[Line],
@@ -147,11 +149,7 @@ fn item_lines(
     if item_idxs.is_empty() || item_idxs.len() != current.len() {
         return None;
     }
-    item_idxs
-        .iter()
-        .zip(current)
-        .all(|(&idx, entry)| holds_whole_value(all[idx].content(text), entry))
-        .then_some((indent, item_idxs))
+    Some((indent, item_idxs))
 }
 
 /// The item lines of `layout` rebuilt as `items`: an entry whose value
@@ -186,15 +184,14 @@ fn rebuild_items(text: &str, layout: &ItemLayout, current: &[String], items: &[S
     body
 }
 
-/// Whether the sequence-item line `content` carries the whole of `entry`.
+/// Whether the sequence-item span `content` carries the whole of `entry`.
 ///
 /// A value that runs past its item line (a block scalar's body, a quoted
 /// scalar broken across lines) can hold blank and `#`-leading lines, which
 /// the span logic would take for the comments of the entry below and drop
 /// with it, silently rewriting this entry's value. A `trustPolicyExclude`
 /// entry truncated that way can widen into the bare `*` that excludes every
-/// package. Parsing the line on its own settles it: a value the line does not
-/// finish parses to something else, or not at all.
+/// package. Parse the proposed span on its own before reusing it.
 fn holds_whole_value(content: &str, entry: &str) -> bool {
     let Some(value) = content.trim_start().strip_prefix('-') else {
         return false;

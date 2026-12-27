@@ -417,13 +417,10 @@ pub(super) fn unsupported_policy_prune(
     {
         return Some(key);
     }
-    if opts.prune_trust_policy_excludes && exceptions.nested_trust {
+    if opts.prune_trust_policy_excludes && !exceptions.nested_trust {
         let current = exceptions.trust_policy.as_deref()?;
-        let key = unsupported_inline_key(
-            manifest.document.text(),
-            &[&["trustPolicy"], &["trustPolicy", "exclude"]],
-        )?;
-        return check(current, key, true);
+        let key = unsupported_inline_key(manifest.document.text(), &[&["trustPolicyExclude"]])?;
+        return check(current, key, exceptions.nested_trust);
     }
     None
 }

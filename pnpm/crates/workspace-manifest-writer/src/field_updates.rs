@@ -93,6 +93,9 @@ fn update_target_field(
 ) -> Result<(), UpdateWorkspaceManifestError> {
     let path = target.path.as_path();
     let original = read_if_present(path)?;
+    if let Some(text) = &original {
+        check_trust_setting(path, text, key)?;
+    }
     let edit = edit_manifest_field(original.as_deref(), key, value)
         .map_err(|error| map_edit_field_error(path, error))?;
 
@@ -113,6 +116,29 @@ fn update_target_field(
     };
 
     write_target_text(path, !value.is_null(), &text, privacy)
+}
+
+fn check_trust_setting(
+    path: &Path,
+    text: &str,
+    key: &str,
+) -> Result<(), UpdateWorkspaceManifestError> {
+    let field = match key {
+        "trustPolicyExclude" => "exclude",
+        "trustPolicyExcludePrune" => "unused",
+        "trustPolicyIgnoreAfter" => "ignoreAfter",
+        _ => return Ok(()),
+    };
+    let document = pnpm_yaml_document_sync::parse(text)
+        .map_err(|source| UpdateWorkspaceManifestError::Edit { path: path.to_owned(), source })?;
+    if !document["trustPolicy"][field].is_null() {
+        return Err(UpdateWorkspaceManifestError::ShadowedSetting {
+            path: path.to_owned(),
+            key: key.to_owned(),
+            nested: format!("trustPolicy.{field}"),
+        });
+    }
+    Ok(())
 }
 
 fn map_edit_field_error(

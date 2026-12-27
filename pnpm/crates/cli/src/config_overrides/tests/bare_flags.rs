@@ -78,8 +78,11 @@ fn extract_accepts_the_install_settings_as_bare_flags() {
     ]));
     assert_eq!(remaining, argv(["pacquet", "install"]));
 
-    let mut config = Config::default();
-    overrides.apply(&mut config, Path::new("/workspace"));
+    let root = tempfile::tempdir().unwrap();
+    let mut config = Config { cli: overrides.cli_layer(None), ..Config::default() }
+        .current::<crate::no_env_host::NoEnv>(root.path())
+        .unwrap();
+    overrides.apply(&mut config, root.path());
     assert_eq!(config.package_import_method, PackageImportMethod::Hardlink);
     assert_eq!(config.child_concurrency, 3);
     assert!(config.strict_peer_dependencies);
@@ -286,8 +289,11 @@ fn camel_case_dotted_settings_validate_values_like_kebab_case() {
     ]));
     assert_eq!(remaining, argv(["pacquet", "install"]));
 
-    let mut config = Config::default();
-    overrides.apply(&mut config, Path::new("/workspace"));
+    let root = tempfile::tempdir().unwrap();
+    let mut config = Config { cli: overrides.cli_layer(None), ..Config::default() }
+        .current::<crate::no_env_host::NoEnv>(root.path())
+        .unwrap();
+    overrides.apply(&mut config, root.path());
     assert_eq!(config.trust_policy, pnpm_config::TrustPolicy::NoDowngrade);
     assert!(config.shamefully_hoist);
     assert_eq!(config.child_concurrency, 3);

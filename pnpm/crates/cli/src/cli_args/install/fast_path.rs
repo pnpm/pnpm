@@ -273,6 +273,10 @@ impl InstallArgs {
             ),
             (self.effective_frozen_lockfile(config), "the lockfile is frozen"),
             (self.lockfile.only, "--lockfile-only"),
+            (
+                config.lockfile && config.trust_exclusions_to_check_for_warnings().is_some(),
+                "checking unused trustPolicy exclusions requires the lockfile",
+            ),
             (self.lockfile.fix, "--fix-lockfile"),
             (self.materialization.force, "--force"),
             (

@@ -9,6 +9,8 @@
 //! before the install so the resolver reads the new entries back), so
 //! they cannot ride along.
 
+pub(crate) use exclusions::warn_on_repeat_install;
+
 use derive_more::{
     Display,
     Error,
