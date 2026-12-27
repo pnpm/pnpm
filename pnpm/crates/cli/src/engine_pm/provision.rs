@@ -11,7 +11,7 @@ use crate::{
         },
         error::EngineError,
         install::{
-            engine_env_root,
+            EngineEnvRoot,
             install_engine_to_store,
         },
         resolve::resolve_release,
@@ -148,11 +148,10 @@ async fn provision_from_registry<Reporter: self::Reporter + 'static>(
 ) -> miette::Result<ProvisionedEngine> {
     let name = pm.name();
     let resolved = resolve_release(config, pm, package, version_spec).await?;
-    let env_root = engine_env_root(config, pm)?;
     let engine = Box::pin(install_engine_to_store::<Reporter>(
         config,
         pm,
-        &env_root,
+        &EngineEnvRoot::Global,
         version_spec,
         &resolved.version,
         // A foreign package manager's closure is recorded in a global env

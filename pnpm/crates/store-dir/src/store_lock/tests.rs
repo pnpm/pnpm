@@ -19,6 +19,8 @@ fn open_lock_file(store: &StoreDir) -> File {
     pnpm_fs::open_secure_lock_file(&path).unwrap()
 }
 
+fn ignore_warning(_: &str) {}
+
 fn assert_global_prune_barrier_is_blocked() {
     let file = pnpm_fs::open_secure_lock_file(&global_operation_lock_path().unwrap()).unwrap();
     assert!(matches!(
@@ -31,7 +33,7 @@ fn assert_global_prune_barrier_is_blocked() {
 fn prune_waits_for_store_consumers() {
     let root = tempdir().unwrap();
     let store = temp_store(&root);
-    let consumer = store.lock_for_use().unwrap();
+    let consumer = store.lock_for_use(ignore_warning).unwrap();
 
     assert_global_prune_barrier_is_blocked();
 
@@ -43,8 +45,8 @@ fn prune_waits_for_store_consumers() {
 fn store_consumers_may_overlap() {
     let root = tempdir().unwrap();
     let store = temp_store(&root);
-    let first = store.lock_for_use().unwrap();
-    let second = store.lock_for_use().unwrap();
+    let first = store.lock_for_use(ignore_warning).unwrap();
+    let second = store.lock_for_use(ignore_warning).unwrap();
     drop((first, second));
 }
 
@@ -52,12 +54,31 @@ fn store_consumers_may_overlap() {
 fn prune_waits_for_frozen_store_consumers() {
     let root = tempdir().unwrap();
     let store = temp_store(&root);
-    let consumer = store.lock_for_frozen_use().unwrap();
+    let consumer = store.lock_for_frozen_use(ignore_warning).unwrap();
 
     assert_global_prune_barrier_is_blocked();
 
     drop(consumer);
     pnpm_fs::try_lock_file(&open_lock_file(&store), LockMode::Exclusive).unwrap();
+}
+
+#[test]
+fn a_slot_lookup_blocks_only_the_prune_of_its_own_store() {
+    let root = tempdir().unwrap();
+    let store = temp_store(&root);
+    let other_store = StoreDir::new(root.path().join("other-store/v11"));
+    let lookup = store.lock_for_slot_lookup(ignore_warning).unwrap();
+
+    assert!(matches!(
+        pnpm_fs::try_lock_file(&open_lock_file(&store), LockMode::Exclusive),
+        Err(TryLockError::WouldBlock)
+    ));
+    pnpm_fs::try_lock_file(&open_lock_file(&other_store), LockMode::Exclusive).unwrap();
+    drop(lookup);
+
+    let other_prune = open_lock_file(&other_store);
+    pnpm_fs::try_lock_file(&other_prune, LockMode::Exclusive).unwrap();
+    drop(store.lock_for_slot_lookup(ignore_warning).unwrap());
 }
 
 #[test]
@@ -97,7 +118,7 @@ fn prune_stays_blocked_when_a_store_symlink_changes_target() {
     std::os::unix::fs::symlink(&first, &alias).unwrap();
     let aliased_store = StoreDir::new(&alias);
     let first_lock_path = operation_lock_path(&aliased_store).unwrap();
-    let consumer = aliased_store.lock_for_use().unwrap();
+    let consumer = aliased_store.lock_for_use(ignore_warning).unwrap();
 
     std::fs::remove_file(&alias).unwrap();
     std::os::unix::fs::symlink(&second, &alias).unwrap();
@@ -113,7 +134,7 @@ fn differently_cased_missing_store_paths_cannot_bypass_the_prune_barrier() {
     let root = tempdir().unwrap();
     let lower = StoreDir::new(root.path().join("missing-store"));
     let upper = StoreDir::new(root.path().join("MISSING-STORE"));
-    let consumer = lower.lock_for_use().unwrap();
+    let consumer = lower.lock_for_use(ignore_warning).unwrap();
 
     assert_ne!(operation_lock_path(&lower).unwrap(), operation_lock_path(&upper).unwrap());
     assert_global_prune_barrier_is_blocked();

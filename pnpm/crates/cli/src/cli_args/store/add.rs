@@ -150,8 +150,9 @@ pub(super) async fn run<Reporter: self::Reporter>(
         level: LogLevel::Debug,
         message: "Waiting for the store add operation lock".to_string(),
     }));
-    let _store_lock =
-        config.store_dir.lock_for_use().wrap_err("lock the store while adding packages")?;
+    let _store_lock = config.store_dir
+        .lock_for_use(pnpm_reporter::emit_global_warning::<Reporter>)
+        .wrap_err("lock the store while adding packages")?;
     Reporter::emit(&LogEvent::Global(GlobalLog {
         level: LogLevel::Debug,
         message: "Acquired the store add operation lock".to_string(),
