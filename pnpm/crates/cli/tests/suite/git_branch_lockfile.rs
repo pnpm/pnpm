@@ -96,6 +96,10 @@ fn store_status_checks_packages_only_in_the_current_branch_lockfile() {
     let stderr = String::from_utf8_lossy(&modified.get_output().stderr);
     assert!(stderr.contains("ERR_PNPM_MODIFIED_DEPENDENCY"), "{stderr}");
     assert!(stderr.contains("is-odd@3.0.1"), "{stderr}");
+
+    set_branch(&workspace, "main");
+    append_workspace_yaml_key(&workspace, "mergeGitBranchLockfilesBranchPattern", "[main]");
+    status().success();
 }
 
 /// A branch installs for the first time against whatever the shared
