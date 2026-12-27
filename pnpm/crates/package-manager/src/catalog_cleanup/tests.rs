@@ -656,22 +656,14 @@ fn unavailable_trust_policy_warnings_do_not_fail_an_install_or_guess_unused_entr
 
     config.trust_policy_exclude = Some(vec!["plugin".to_string()]);
     post_install_prune::<RecordingReporter>(&config, Some(dir), &manifest).unwrap();
-    super::warn_on_repeat_install::<RecordingReporter>(
+    let warning = super::exclusions::repeat_install_trust_warning(
         &config,
         &manifest,
         pnpm_lockfile::MaybeLazyLockfile::Loaded(Some(&wanted)),
     );
-    let messages = MESSAGES.lock().unwrap();
-    assert_eq!(messages.len(), 2, "{messages:?}");
-    assert!(
-        messages
-            .iter()
-            .all(|message| message.starts_with(
-                "Could not check for unused trustPolicy exclusions"
-            )),
-        "{messages:?}",
-    );
-    drop(messages);
+    let warning = warning.expect("warn about the unavailable check on a repeat install");
+    assert!(warning.starts_with("Could not check for unused trustPolicy exclusions"), "{warning}");
+    assert_eq!(*MESSAGES.lock().unwrap(), [warning]);
 
     config.unused_trust_policy_exclusions = UnusedEntryPolicy::Prune;
     assert!(matches!(

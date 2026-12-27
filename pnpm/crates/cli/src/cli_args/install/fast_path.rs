@@ -86,6 +86,12 @@ fn report_up_to_date_install(
         message: "Already up to date".to_string(),
         prefix: prefix.clone(),
     }));
+    if let Some(message) = &up_to_date.trust_policy_warning {
+        emit(&pnpm_reporter::LogEvent::Global(pnpm_reporter::GlobalLog {
+            level: pnpm_reporter::LogLevel::Warn,
+            message: message.clone(),
+        }));
+    }
     emit(&pnpm_reporter::LogEvent::Summary(pnpm_reporter::SummaryLog {
         level: pnpm_reporter::LogLevel::Debug,
         prefix,
@@ -273,10 +279,6 @@ impl InstallArgs {
             ),
             (self.effective_frozen_lockfile(config), "the lockfile is frozen"),
             (self.lockfile.only, "--lockfile-only"),
-            (
-                config.lockfile && config.trust_exclusions_to_check_for_warnings().is_some(),
-                "checking unused trustPolicy exclusions requires the lockfile",
-            ),
             (self.lockfile.fix, "--fix-lockfile"),
             (self.materialization.force, "--force"),
             (

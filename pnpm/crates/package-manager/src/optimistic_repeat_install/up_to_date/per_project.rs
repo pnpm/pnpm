@@ -80,7 +80,7 @@ pub fn install_already_up_to_date_per_project(
         manifests,
         check.config.runtime_on_fail.map(pnpm_config::RuntimeOnFail::as_str),
     )
-    .into_workspace(workspace_root.clone()))
+    .into_workspace(workspace_root.clone(), None))
 }
 
 fn check_and_register_projects(

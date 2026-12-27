@@ -64,7 +64,7 @@ use crate::{
         checks_workspace_entries,
         lockfile_catalogs,
         post_install_prune,
-        warn_on_repeat_install,
+        repeat_install_trust_warning,
         write_workspace_catalogs,
         write_workspace_catalogs_selected,
     },
@@ -188,7 +188,9 @@ where
             return Ok(());
         }
         let InstallRunOutcome::LockfileSettled { workspace_manifest_dir } = outcome else {
-            warn_on_repeat_install::<Reporter>(config, manifest, wanted);
+            if let Some(message) = repeat_install_trust_warning(config, manifest, wanted) {
+                pnpm_reporter::emit_global_warning::<Reporter>(&message);
+            }
             return Ok(());
         };
         let installed = record_state

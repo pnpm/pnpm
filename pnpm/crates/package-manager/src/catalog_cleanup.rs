@@ -11,7 +11,7 @@
 
 pub(crate) use exclusions::{
     checks_workspace_entries,
-    warn_on_repeat_install,
+    repeat_install_trust_warning,
 };
 
 use derive_more::{

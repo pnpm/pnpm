@@ -38,7 +38,7 @@ pub(super) fn check_after_install<Sink: Reporter>(
     if config.trust_exclusions_to_check_for_warnings().is_some()
         && let Err(error) = check()
     {
-        warn_check_unavailable::<Sink>(&error);
+        emit_global_warning::<Sink>(&check_unavailable(&error));
     }
     Ok(PrunedInstallExclusions::default())
 }
@@ -49,8 +49,10 @@ pub(super) fn prune_unresolved_entries<Sink: Reporter>(
     mut resolved: ResolvedPackageVersions,
 ) -> Result<PrunedExclusions, WriteWorkspaceCatalogsError> {
     record_config_dependency_versions(config, workspace_dir, &mut resolved)?;
-    if let Some(excludes) = config.trust_exclusions_to_check_for_warnings() {
-        warn_unused_trust_exclusions::<Sink>(excludes, &resolved);
+    if let Some(excludes) = config.trust_exclusions_to_check_for_warnings()
+        && let Some(message) = unused_trust_warning(excludes, &resolved)
+    {
+        emit_global_warning::<Sink>(&message);
     }
     if !prunes_workspace_entries(config) {
         return Ok(PrunedExclusions::default());
@@ -68,19 +70,18 @@ pub(super) fn prune_unresolved_entries<Sink: Reporter>(
     .map_err(WriteWorkspaceCatalogsError::Write)
 }
 
-pub(crate) fn warn_on_repeat_install<Sink: Reporter>(
+pub(crate) fn repeat_install_trust_warning(
     config: &Config,
     manifest: &pnpm_package_manifest::PackageManifest,
     wanted: pnpm_lockfile::MaybeLazyLockfile<'_>,
-) {
-    if config.shares_one_lockfile()
-        && let Some(excludes) = config.trust_exclusions_to_check_for_warnings()
-    {
-        match repeat_install_versions(config, manifest, wanted) {
-            Ok(Some(resolved)) => warn_unused_trust_exclusions::<Sink>(excludes, &resolved),
-            Ok(None) => {}
-            Err(error) => warn_check_unavailable::<Sink>(&error),
-        }
+) -> Option<String> {
+    if !config.lockfile || !config.shares_one_lockfile() {
+        return None;
+    }
+    let excludes = config.trust_exclusions_to_check_for_warnings()?;
+    match repeat_install_versions(config, manifest, wanted) {
+        Ok(resolved) => unused_trust_warning(excludes, &resolved?),
+        Err(error) => Some(check_unavailable(&error)),
     }
 }
 
@@ -100,25 +101,23 @@ fn repeat_install_versions(
     Ok(Some(resolved))
 }
 
-fn warn_check_unavailable<Sink: Reporter>(error: &WriteWorkspaceCatalogsError) {
-    emit_global_warning::<Sink>(&format!(
+fn check_unavailable(error: &WriteWorkspaceCatalogsError) -> String {
+    format!(
         "Could not check for unused trustPolicy exclusions. {}",
         pnpm_network::redact_and_sanitize(&error.to_string()),
-    ));
+    )
 }
 
-fn warn_unused_trust_exclusions<Sink: Reporter>(
-    excludes: &[String],
-    resolved: &ResolvedPackageVersions,
-) {
+fn unused_trust_warning(excludes: &[String], resolved: &ResolvedPackageVersions) -> Option<String> {
     let unused: Vec<_> =
         pnpm_config::version_policy::unused_package_version_specs(excludes, resolved)
             .map(pnpm_network::redact_and_sanitize)
             .collect();
-    if !unused.is_empty() {
-        emit_global_warning::<Sink>(&format!(
-            "Some or all versions in these trustPolicy exclusions are unused: {}",
-            unused.join(", "),
-        ));
+    if unused.is_empty() {
+        return None;
     }
+    Some(format!(
+        "Some or all versions in these trustPolicy exclusions are unused: {}",
+        unused.join(", "),
+    ))
 }

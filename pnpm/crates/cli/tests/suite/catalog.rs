@@ -2047,7 +2047,10 @@ fn warm_install_warns_when_only_unused_trust_policy_changes() {
     let path = workspace.join("pnpm-workspace.yaml");
     let policy = read(&workspace, "pnpm-workspace.yaml").replace("unused: ignore", "unused: warn");
     fs::write(&path, &policy).unwrap();
-    let output = pacquet(&workspace, ["install", "--reporter=ndjson"]).output().unwrap();
+    let output = pacquet(&workspace, ["install", "--reporter=ndjson"])
+        .with_env("TRACE", "pnpm::install=debug")
+        .output()
+        .unwrap();
     let logs = format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
@@ -2055,6 +2058,7 @@ fn warm_install_warns_when_only_unused_trust_policy_changes() {
     );
     assert!(output.status.success(), "{logs}");
     assert!(logs.contains("Already up to date"), "{logs}");
-    assert!(logs.contains("trustPolicy exclusions are unused: obsolete"), "{logs}");
+    assert!(logs.contains("repeat-install fast path taken"), "{logs}");
+    assert_eq!(logs.matches("trustPolicy exclusions are unused: obsolete").count(), 1, "{logs}");
     assert_eq!(fs::read_to_string(path).unwrap(), policy);
 }

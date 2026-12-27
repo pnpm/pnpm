@@ -81,6 +81,8 @@ pub struct UpToDateWorkspace {
     /// `pnpm-workspace.yaml`. Feeds the `pnpm:scope` report, which the
     /// full install path derives from the same walk.
     pub project_count: Option<usize>,
+    /// Emitted only after the CLI accepts the up-to-date verdict.
+    pub trust_policy_warning: Option<String>,
     /// What each covered project requires of the host, per
     /// [`pnpm_deps_restorer::project_host_requirements`], by project
     /// directory. A project that requires nothing is left out.
@@ -111,10 +113,15 @@ impl CoveredProjects {
         CoveredProjects { count, host_requirements }
     }
 
-    fn into_workspace(self, root: PathBuf) -> UpToDateWorkspace {
+    fn into_workspace(
+        self,
+        root: PathBuf,
+        trust_policy_warning: Option<String>,
+    ) -> UpToDateWorkspace {
         UpToDateWorkspace {
             root,
             project_count: self.count,
+            trust_policy_warning,
             host_requirements: self.host_requirements,
         }
     }
@@ -210,7 +217,14 @@ fn already_up_to_date(
         },
     };
     register_fast_path_workspace(check.config, &lockfile_root)?;
-    Ok(covered.into_workspace(state_root.to_path_buf()))
+    Ok(covered.into_workspace(
+        state_root.to_path_buf(),
+        crate::catalog_cleanup::repeat_install_trust_warning(
+            check.config,
+            check.manifest,
+            MaybeLazyLockfile::Lazy(&lockfile),
+        ),
+    ))
 }
 
 fn load_fast_path_state(
