@@ -911,3 +911,65 @@ fn global_auth_inferred_route_warns_until_declared_in_registries() {
 
     drop(root);
 }
+
+#[test]
+fn trust_policy_fields_round_trip_without_losing_the_scalar_mode() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let path = workspace.join("pnpm-workspace.yaml");
+    fs::write(&path, "trustPolicy: no-downgrade\n").unwrap();
+    for (field, value, expected) in
+        [("trustPolicy.ignoreAfter", "2h", "120\n"), ("trustPolicy.unused", "warn", "warn\n")]
+    {
+        pnpm_in(&workspace)
+            .with_args(["config", "set", "--location=project", field, value])
+            .assert()
+            .success();
+        pnpm_in(&workspace)
+            .with_args(["config", "get", field])
+            .assert()
+            .success()
+            .stdout(expected);
+    }
+    pnpm_in(&workspace)
+        .with_args(["config", "get", "trustPolicy.mode"])
+        .assert()
+        .success()
+        .stdout("no-downgrade\n");
+    pnpm_in(&workspace)
+        .with_args(["config", "get", "trustPolicyExcludePrune"])
+        .assert()
+        .success()
+        .stdout("false\n");
+    let before = fs::read_to_string(&path).unwrap();
+    pnpm_in(&workspace)
+        .with_args(["config", "set", "--location=project", "trustPolicy.ignoreAfter", "2y"])
+        .assert()
+        .failure();
+    assert_eq!(fs::read_to_string(&path).unwrap(), before);
+    drop(root);
+}
+
+#[test]
+fn trust_policy_cli_mapping_overrides_the_workspace() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "trustPolicy: no-downgrade\ntrustPolicyIgnoreAfter: 30\n",
+    )
+    .unwrap();
+    pnpm_in(&workspace)
+        .with_args([
+            r#"--config.trustPolicy={"ignoreAfter":"12h"}"#,
+            "config",
+            "get",
+            "trustPolicy.ignoreAfter",
+        ])
+        .assert()
+        .success()
+        .stdout("720\n");
+    pnpm_in(&workspace)
+        .with_args([r#"--config.trustPolicy={"mode":"typo"}"#, "install"])
+        .assert()
+        .failure();
+    drop(root);
+}

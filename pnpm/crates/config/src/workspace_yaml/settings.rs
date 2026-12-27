@@ -39,7 +39,6 @@ use crate::{
     ResolutionMode,
     RuntimeOnFail,
     SaveWorkspaceProtocol,
-    TrustPolicy,
     VerifyDepsBeforeRun,
     VirtualStoreType,
     api::EnvVar,
@@ -631,7 +630,7 @@ pub struct WorkspaceSettings {
     /// [`Config::dlx_cache_max_age`](crate::settings::Config::dlx_cache_max_age).
     pub dlx_cache_max_age: Option<u64>,
 
-    pub age_policy: Option<super::age_policy::AgePolicy>,
+    pub age_policy: Option<super::release_policies::AgePolicy>,
 
     /// `minimumReleaseAge` in minutes.
     /// see [`Config::minimum_release_age`](crate::settings::Config::minimum_release_age).
@@ -661,8 +660,8 @@ pub struct WorkspaceSettings {
     /// [`Config::trust_lockfile`]: crate::Config::trust_lockfile
     pub trust_lockfile: Option<bool>,
 
-    /// `trustPolicy` from `pnpm-workspace.yaml`. See [`TrustPolicy`].
-    pub trust_policy: Option<TrustPolicy>,
+    /// `trustPolicy` from `pnpm-workspace.yaml`. See [`crate::TrustPolicy`].
+    pub trust_policy: Option<super::release_policies::TrustPolicySetting>,
 
     /// `initPackageManager` from `pnpm-workspace.yaml` /
     /// `~/.config/pnpm/config.yaml`. See
@@ -740,8 +739,8 @@ pub struct WorkspaceSettings {
     pub trust_policy_exclude: Option<Vec<String>>,
 
     /// `trustPolicyExcludePrune` from `pnpm-workspace.yaml`.
-    /// See [`Config::trust_policy_exclude_prune`](crate::settings::Config::trust_policy_exclude_prune).
-    pub trust_policy_exclude_prune: Option<bool>,
+    /// See [`Config::unused_trust_policy_exclusions`](crate::settings::Config::unused_trust_policy_exclusions).
+    pub trust_policy_exclude_prune: Option<super::release_policies::TrustCleanup>,
 
     /// `trustPolicyIgnoreAfter` from `pnpm-workspace.yaml`. Minutes.
     pub trust_policy_ignore_after: Option<u64>,
@@ -905,7 +904,7 @@ impl WorkspaceSettings {
         path: &Path,
     ) -> Result<Self, LoadWorkspaceYamlError> {
         let mut settings = parse_settings_file::<Sys, Self>(text, path)?;
-        settings.flatten_age_policy();
+        settings.flatten_release_policies();
         settings.validate_all_sections()?;
         settings.validate_reference_time()?;
         settings.reject_repo_controlled_trust_material(path)?;

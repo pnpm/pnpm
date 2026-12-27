@@ -441,6 +441,17 @@ impl Config {
             return;
         }
         let mut settings = TrustedSettings::from_string_values(&self.cli.setting_values);
+        // A partial trustPolicy mapping only protects its own fields from updateConfig.
+        for (key, present) in [
+            ("trustPolicy", settings.settings.trust_policy.is_some()),
+            ("trustPolicyExclude", settings.settings.trust_policy_exclude.is_some()),
+            ("trustPolicyIgnoreAfter", settings.settings.trust_policy_ignore_after.is_some()),
+            ("trustPolicyExcludePrune", settings.settings.trust_policy_exclude_prune.is_some()),
+        ] {
+            if present {
+                self.cli_settings.insert(key.to_owned());
+            }
+        }
         explicit.note(&settings.settings);
         note_declared_registries(declared_registries, &settings.settings);
         self.boot_overrides.overlay(&settings.settings);

@@ -123,7 +123,7 @@ impl SettingsComparison<'_> {
         let excludes_changed = !self.excludes_match(
             recorded.trust_policy_exclude.as_deref(),
             live.trust_policy_exclude.as_deref(),
-            self.config.trust_policy_exclude_prune,
+            self.config.prunes_unused_trust_exclusions(),
         );
         return_drift_if!(self, "trustPolicyExclude", excludes_changed);
         return_drift_if!(

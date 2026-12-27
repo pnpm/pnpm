@@ -267,27 +267,33 @@ fn a_field_holding_a_line_separator_stays_editable() {
 }
 
 #[test]
-fn multiline_age_policy_is_refused_only_when_an_exclusion_needs_pruning() {
-    let dir = TempDir::new().unwrap();
-    let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
-    let source = "agePolicy: {min: 7d,\n  exclude: [example], unused: prune}\n";
-    fs::write(&path, source).unwrap();
-    let mut resolved = crate::ResolvedPackageVersions::default();
-    let prune = |versions: &crate::ResolvedPackageVersions| {
-        update_workspace_manifest(
-            dir.path(),
-            &UpdateWorkspaceManifestOptions {
-                resolved_package_versions: Some(versions),
-                prune_minimum_release_age_excludes: true,
-                ..Default::default()
-            },
-        )
-    };
-    let error = prune(&resolved).unwrap_err();
-    assert!(matches!(error, crate::UpdateWorkspaceManifestError::UnsupportedInlineBlock { .. }));
-    resolved.insert("example".to_string(), ["1.0.0".to_string()].into());
-    prune(&resolved).unwrap();
-    assert_eq!(fs::read_to_string(path).unwrap(), source);
+fn multiline_policy_is_refused_only_when_an_exclusion_needs_pruning() {
+    for policy in ["agePolicy: {min: 7d,", "trustPolicy: {mode: no-downgrade,"] {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+        let source = format!("{policy}\n  exclude: [example], unused: prune}}\n");
+        fs::write(&path, &source).unwrap();
+        let mut resolved = crate::ResolvedPackageVersions::default();
+        let prune = |versions: &crate::ResolvedPackageVersions| {
+            update_workspace_manifest(
+                dir.path(),
+                &UpdateWorkspaceManifestOptions {
+                    resolved_package_versions: Some(versions),
+                    prune_minimum_release_age_excludes: true,
+                    prune_trust_policy_excludes: true,
+                    ..Default::default()
+                },
+            )
+        };
+        let error = prune(&resolved).unwrap_err();
+        assert!(matches!(
+            error,
+            crate::UpdateWorkspaceManifestError::UnsupportedInlineBlock { .. }
+        ));
+        resolved.insert("example".to_string(), ["1.0.0".to_string()].into());
+        prune(&resolved).unwrap();
+        assert_eq!(fs::read_to_string(path).unwrap(), source);
+    }
 }
 
 #[test]

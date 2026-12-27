@@ -165,7 +165,12 @@ fn minimum_release_age_exclude_in_workspace_yaml_admits_a_config_dependency() {
     assert_eq!(settings.minimum_release_age_exclude, None);
     assert_eq!(settings.trust_policy_exclude, None);
     assert_eq!(settings.minimum_release_age_exclude_prune, Some(true));
-    assert_eq!(settings.trust_policy_exclude_prune, Some(true));
+    assert_eq!(
+        settings.trust_policy_exclude_prune.map(
+            pnpm_workspace::map_settings::UnusedEntryPolicy::from
+        ),
+        Some(pnpm_workspace::map_settings::UnusedEntryPolicy::Prune),
+    );
 
     drop((root, mock_instance));
 }

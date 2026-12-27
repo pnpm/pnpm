@@ -207,6 +207,12 @@ fn set_field(
     value: Value,
 ) -> miette::Result<bool> {
     let (field, parents) = fields.split_last().expect("the caller checked for a field");
+    if key == "trustPolicy"
+        && !value.is_null()
+        && let Some(mode @ Value::String(_)) = document.get_mut(key)
+    {
+        *mode = serde_json::json!({ "mode": mode });
+    }
     let mut parent = document;
     for name in std::iter::once(key).chain(parents.iter().copied()) {
         if value.is_null() && !parent.get(name).is_some_and(Value::is_object) {

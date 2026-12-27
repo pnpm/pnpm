@@ -105,7 +105,7 @@ pub(in super::super) fn settle_selected_update<Reporter: self::Reporter>(
     }
     set_moved_overrides(update, site, &prepared.updated_overrides)?;
     if update.version.save {
-        post_install_prune(update.config, Some(workspace_dir), manifest)
+        post_install_prune::<Reporter>(update.config, Some(workspace_dir), manifest)
             .map_err(UpdateError::WriteWorkspaceManifest)?;
     }
     Ok(())
@@ -167,7 +167,7 @@ pub(in super::super) fn settle_update_manifest<Reporter: self::Reporter>(
             manifest,
         )
         .map_err(UpdateError::WriteWorkspaceManifest)?;
-        post_install_prune(config, settle.workspace_dir_for_catalogs, manifest)
+        post_install_prune::<Reporter>(config, settle.workspace_dir_for_catalogs, manifest)
             .map_err(UpdateError::WriteWorkspaceManifest)?;
     }
     Ok(())

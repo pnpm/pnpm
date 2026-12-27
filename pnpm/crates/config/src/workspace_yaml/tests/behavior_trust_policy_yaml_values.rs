@@ -38,11 +38,11 @@ use std::{
 fn trust_policy_yaml_values_round_trip() {
     let yaml = "trustPolicy: off\n";
     let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
-    assert_eq!(settings.trust_policy, Some(TrustPolicy::Off));
+    assert_eq!(settings.trust_policy_mode(), Some(TrustPolicy::Off));
 
     let yaml = "trustPolicy: no-downgrade\n";
     let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
-    assert_eq!(settings.trust_policy, Some(TrustPolicy::NoDowngrade));
+    assert_eq!(settings.trust_policy_mode(), Some(TrustPolicy::NoDowngrade));
 
     let yaml = "";
     let settings: WorkspaceSettings =
@@ -806,4 +806,83 @@ fn required_publish_times_only_request_full_metadata_where_needed() {
         assert_eq!(needs_full(url, checked), full, "{url}");
         assert!(!needs_full(url, excluded));
     }
+}
+
+#[test]
+fn grouped_trust_policy_overrides_only_the_supplied_fields() {
+    let settings: WorkspaceSettings = serde_saphyr::from_str(
+        "trustPolicy: {mode: no-downgrade, ignoreAfter: 30d, exclude: [keep], unused: ignore}\ntrustPolicyIgnoreAfter: 60\ntrustPolicyExclude: [old]\ntrustPolicyExcludePrune: true\n",
+    ).unwrap();
+    let mut config = Config::default();
+    settings.apply_to(&mut config, Path::new("."));
+    assert_eq!(config.trust_policy, TrustPolicy::NoDowngrade);
+    assert_eq!(config.trust_policy_ignore_after, Some(43200));
+    assert_eq!(config.trust_policy_exclude, Some(vec!["keep".to_owned()]));
+    assert!(!config.prunes_unused_trust_exclusions());
+    let partial: WorkspaceSettings =
+        serde_saphyr::from_str("trustPolicy: {unused: prune}\ntrustPolicyExclude: [flat]\n")
+            .unwrap();
+    partial.apply_to(&mut config, Path::new("."));
+    assert_eq!(config.trust_policy, TrustPolicy::NoDowngrade);
+    assert_eq!(config.trust_policy_ignore_after, Some(43200));
+    assert_eq!(config.trust_policy_exclude, Some(vec!["flat".to_owned()]));
+    assert!(config.prunes_unused_trust_exclusions());
+    assert!(!config.trust_lockfile);
+}
+
+#[test]
+fn trust_policy_durations_and_validation() {
+    for (duration, minutes) in [("0", 0), ("90", 90), ("30m", 30), ("2h", 120), ("1w", 10080)] {
+        let settings: WorkspaceSettings =
+            serde_saphyr::from_str(&format!("trustPolicy: {{ignoreAfter: {duration}}}")).unwrap();
+        let mut config = Config::default();
+        settings.apply_to(&mut config, Path::new("."));
+        assert_eq!(config.trust_policy_ignore_after, Some(minutes));
+        assert_eq!(config.trust_policy, TrustPolicy::Off);
+    }
+    for value in [
+        "{unexpected: true}",
+        "{mode: warn}",
+        "{unused: error}",
+        "{ignoreAfter: -1}",
+        "{ignoreAfter: 1.5d}",
+        "{ignoreAfter: 18446744073709551615w}",
+        "{exclude: pkg}",
+    ] {
+        assert!(
+            serde_saphyr::from_str::<WorkspaceSettings>(&format!("trustPolicy: {value}")).is_err(),
+            "{value}",
+        );
+    }
+}
+
+#[test]
+fn global_trust_policy_cannot_prune_a_workspace() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("config.yaml"),
+        "trustPolicy: {mode: no-downgrade, unused: prune, ignoreAfter: 1h}\n",
+    )
+    .unwrap();
+    let settings = TrustedSettings::load_global(dir.path()).unwrap().unwrap();
+    let mut config = Config::default();
+    settings.apply_to(&mut config, dir.path());
+    assert_eq!(config.trust_policy, TrustPolicy::NoDowngrade);
+    assert_eq!(config.trust_policy_ignore_after, Some(60));
+    assert!(!config.prunes_unused_trust_exclusions());
+}
+
+#[test]
+fn trust_policy_hook_delta_expands_before_command_line_filtering() {
+    let mut delta = serde_json::json!({
+        "trustPolicy": {"mode": "off", "exclude": ["example"], "ignoreAfter": "1h", "unused": "prune"},
+        "trustPolicyExclude": ["flat"]
+    });
+    WorkspaceSettings::expand_release_policy_delta(&mut delta).unwrap();
+    assert_eq!(
+        delta,
+        serde_json::json!({
+            "trustPolicy": "off", "trustPolicyExclude": ["example"], "trustPolicyIgnoreAfter": 60, "trustPolicyExcludePrune": true
+        }),
+    );
 }

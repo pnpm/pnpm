@@ -144,7 +144,7 @@ impl Remove<'_> {
         )
         .map_err(RemoveError::WriteWorkspaceManifest)?;
 
-        post_install_prune(remove.config, None, manifest)
+        post_install_prune::<Reporter>(remove.config, None, manifest)
             .map_err(RemoveError::WriteWorkspaceManifest)?;
 
         finish_ignored_builds(ignored_builds)
@@ -373,7 +373,7 @@ fn finalize_selected_remove<Reporter: self::Reporter>(
         projects,
     )
     .map_err(RemoveError::WriteWorkspaceManifest)?;
-    post_install_prune(config, Some(workspace_root), manifest)
+    post_install_prune::<Reporter>(config, Some(workspace_root), manifest)
         .map_err(RemoveError::WriteWorkspaceManifest)?;
     Ok(())
 }

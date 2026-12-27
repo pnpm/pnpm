@@ -1983,3 +1983,53 @@ fn catalog_snapshot_version_outside_its_range_is_not_reused() {
     assert_eq!(catalog_snapshot(&workspace, FOO), ("^1.0.0".to_string(), locked));
     drop((root, anchor));
 }
+
+#[test]
+fn grouped_trust_policy_warns_without_pruning() {
+    let (_root, workspace, _anchor) = setup();
+    fs::write(
+        workspace.join(".pnpmfile.cjs"),
+        r#"exports.hooks = {
+            updateConfig(config) {
+                if (config.trustPolicyExcludePrune !== false) throw new Error("expected pruning to be disabled")
+                return config
+            }
+        }"#,
+    ).unwrap();
+    write_manifest(&workspace, &format!(r#"{{ "{FOO}": "1.0.0" }}"#));
+    append_workspace_yaml(
+        &workspace,
+        &format!(
+            "trustPolicy:\n  exclude: ['{FOO}@1.0.0', obsolete, 'future-*']\n  unused: warn\ntrustPolicyExcludePrune: true\n",
+        ),
+    );
+    let before = read(&workspace, "pnpm-workspace.yaml");
+    let output = pacquet(&workspace, ["install", "--reporter=ndjson"]).output().unwrap();
+    let logs = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(output.status.success(), "{logs}");
+    let warning = logs
+        .lines()
+        .find(|line| line.contains("trustPolicy exclusions are unused"))
+        .unwrap_or_else(|| panic!("{logs}"));
+    assert!(warning.contains("obsolete"), "{warning}");
+    assert!(!warning.contains("future-") && !warning.contains(FOO), "{warning}");
+    assert_eq!(read(&workspace, "pnpm-workspace.yaml"), before);
+}
+
+#[test]
+fn grouped_trust_policy_keeps_empty_list_over_flat_exclusions() {
+    let (_root, workspace, _anchor) = setup();
+    write_manifest(&workspace, "{}");
+    append_workspace_yaml(
+        &workspace,
+        "trustPolicy: {mode: off, unused: prune, exclude: [gone]}\ntrustPolicyExclude: [legacy]\n",
+    );
+    run_ok(&workspace, &["install"]);
+    let text = read(&workspace, "pnpm-workspace.yaml");
+    assert!(text.contains("trustPolicy: {mode: off, unused: prune, exclude: []}"), "{text}");
+    assert!(text.contains("trustPolicyExclude: [legacy]"), "{text}");
+}

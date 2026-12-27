@@ -630,11 +630,39 @@ When resolving through a pnpr server, strict mode fails the request if no mature
 ### trustPolicy
 
 * Default: **off**
-* Type: **no-downgrade** | **off**
+* Type: **no-downgrade** | **off** | **Object**
+
+Use `trustPolicy: no-downgrade` to check how packages were published. To set exceptions, use a mapping in `pnpm-workspace.yaml`.
+
+```yaml
+trustPolicy:
+  mode: no-downgrade
+  ignoreAfter: 30d
+  exclude:
+    - example-tool@1.2.3
+  unused: prune
+```
+
+* `mode` accepts `no-downgrade` or `off`. Omitting it keeps the inherited mode, which defaults to `off`.
+* [`ignoreAfter`](#trustpolicyignoreafter) skips the check for older releases. Use whole minutes or a whole number followed by `m`, `h`, `d`, or `w` for minutes, hours, days, or weeks. Omit the window to check releases of any age.
+* [`exclude`](#trustpolicyexclude) lists exempt packages or versions.
+* [`unused`](#trustpolicyunused) controls how pnpm handles unused exclusions.
+
+Each field takes precedence over its corresponding flat setting in the same file. The flat settings `trustPolicyIgnoreAfter`, `trustPolicyExclude`, and `trustPolicyExcludePrune` are deprecated. Keep using them with the scalar mode until every contributor and CI job supports the mapping. Before downgrading, move the current exclusions back to `trustPolicyExclude` and convert the time window to minutes.
+
+[`trustLockfile`](#trustlockfile) controls whether pnpm rechecks packages in an existing lockfile. It also affects checks outside the trust policy.
 
 When set to `no-downgrade`, pnpm will fail if a package's trust level has decreased compared to previous releases. For example, if a package was previously published by a trusted publisher but now only has provenance or no trust evidence, installation will fail. This helps prevent installing potentially compromised versions. Trust checks are based solely on publish date, not semver. A package cannot be installed if any earlier-published version had stronger trust evidence. Prerelease versions are ignored when evaluating trust evidence for a non-prerelease install, so a trusted prerelease cannot block a stable release that lacks trust evidence.
 
 The check also covers the pnpm version a project pins in `packageManager` or `devEngines.packageManager`. pnpm fails before it switches to that version or records it in the lockfile.
+
+#### trustPolicy.unused
+
+Set this option in `pnpm-workspace.yaml`. When pnpm writes the lockfile, it can check which exclusions still match resolved packages and versions.
+
+* `ignore` (default) keeps the list unchanged.
+* `warn` reports exclusions with unused packages or versions and keeps the list unchanged.
+* `prune` removes unused entries as described under [`trustPolicyExcludePrune`](#trustpolicyexcludeprune).
 
 ### trustPolicyExclude
 

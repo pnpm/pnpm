@@ -199,8 +199,9 @@ where
                     )
                 })
                 .flatten();
-            let pruned = post_install_prune(config, Some(&workspace_manifest_dir), manifest)
-                .map_err(InstallError::WriteWorkspaceManifest)?;
+            let pruned =
+                post_install_prune::<Reporter>(config, Some(&workspace_manifest_dir), manifest)
+                    .map_err(InstallError::WriteWorkspaceManifest)?;
             if let Some(installed) = installed {
                 installed.record_pruned_exclusions::<Reporter>(config, &pruned);
             }
@@ -223,7 +224,8 @@ where
             && options.save.writes_lockfile()
             && !self.execution.dry_run
             && (self.context.config.minimum_release_age_exclude_prune
-                || self.context.config.trust_policy_exclude_prune
+                || self.context.config.unused_trust_policy_exclusions
+                    != pnpm_workspace::map_settings::UnusedEntryPolicy::Ignore
                 || self.context.config.prunes_unused_permissions())
     }
 

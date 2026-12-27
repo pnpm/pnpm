@@ -55,6 +55,8 @@ A path is relative to the include path as written in `pnpm-workspace.yaml`, even
 
 A source is delegated either a list of settings or `'*'`.
 
+Delegating [`trustPolicy`](./settings/dependency-resolution.md#trustpolicy) lets the source set the mode and any field in the mapping. Each field it defines also owns the corresponding flat setting. For example, if the source sets `trustPolicy.exclude`, another file cannot set `trustPolicyExclude`.
+
 A list can delegate the unused-entry policy separately from the package map. For example, `[catalog, catalog.unused]` lets a file define default catalog entries and choose whether pnpm prunes unused entries across catalogs. A file delegated only the catalog or override policy uses the deprecated `catalogPrune` or `warnUnusedOverrides`, because the nested form also defines the package map. Delegating `overrides` or `permissions` to a file also lets it set the `unused` policy nested in it, because that policy judges only the file's own rules. A config dependency needs `overrides.unused` or `permissions.unused` listed. The deprecated `warnUnusedOverrides` still needs its own delegation. Use `catalog.mode` and `catalog.defaultSaveTarget` to delegate `catalogMode` and `saveCatalogName`. The nested form also declares the package map, even when that map is empty. The corresponding policy selectors for rules are `permissions.unused`, `overrides.unused`, and `patchedDependencies.unused`.
 
 A list both permits and reserves its settings. The file may define only the listed settings, and no other source may define them, even when the file omits them:
@@ -136,7 +138,7 @@ include:
   '@acme/pnpm-policy': [minimumReleaseAge, trustPolicy]
 ```
 
-`bootConfig` accepts `minimumReleaseAge`, `minimumReleaseAgeExclude`, `minimumReleaseAgeStrict`, `minimumReleaseAgeIgnoreMissingTime`, `trustPolicy`, `trustPolicyExclude`, and `trustPolicyIgnoreAfter`. For each setting it leaves unset or sets to `null`, the boot phase uses the regular value of that setting. For a setting a config dependency owns, that is the value from the global `config.yaml`, the environment, or the built-in default.
+Inside `bootConfig`, use the scalar form of `trustPolicy` and the flat settings for exceptions. `bootConfig` accepts `minimumReleaseAge`, `minimumReleaseAgeExclude`, `minimumReleaseAgeStrict`, `minimumReleaseAgeIgnoreMissingTime`, `trustPolicy`, `trustPolicyExclude`, and `trustPolicyIgnoreAfter`. For each setting it leaves unset or sets to `null`, the boot phase uses the regular value of that setting. For a setting a config dependency owns, that is the value from the global `config.yaml`, the environment, or the built-in default.
 
 ## Protecting the configuration
 

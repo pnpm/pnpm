@@ -151,6 +151,11 @@ impl ConfigOverrides {
             }
             "trust-policy" => {
                 self.trust_policy = parse_enum(value.to_owned());
+                if self.trust_policy.is_none() {
+                    // The config layer expands the mapping before applying boot overrides.
+                    return false;
+                }
+                self.unported.remove(key);
             }
             "trust-policy-exclude" => {
                 self.trust_policy_exclude.get_or_insert_default().push(value.to_string());

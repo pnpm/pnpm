@@ -110,6 +110,7 @@ fn home_relative_store_dir(store_dir: &Path) -> Option<&Path> {
 
 impl ConfigOverrides {
     fn record_cli_settings(&self, config: &mut Config) {
+        let grouped_trust = self.unported.contains_key("trust-policy");
         config.cli_settings.extend(
             self.settings
                 .iter()
@@ -119,7 +120,8 @@ impl ConfigOverrides {
                     } else {
                         pnpm_config::naming_cases::to_camel_case(key)
                     }
-                }),
+                })
+                .filter(|key| !grouped_trust || key != "trustPolicy"),
         );
     }
 

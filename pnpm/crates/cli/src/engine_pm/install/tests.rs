@@ -222,7 +222,7 @@ fn package_manager_engine_config_builds_from_scratch_without_project_install_set
         minimum_release_age_exclude: Some(vec!["pnpm@9.3.0".to_string()]),
         minimum_release_age_exclude_prune: true,
         trust_policy: TrustPolicy::NoDowngrade,
-        trust_policy_exclude_prune: true,
+        unused_trust_policy_exclusions: pnpm_workspace::map_settings::UnusedEntryPolicy::Prune,
         node_version: Some("18.0.0".to_string()),
         supported_architectures: Some(SupportedArchitectures::Axes(ArchitectureAxes {
             os: Some(vec!["this-os-does-not-exist".to_string()]),
@@ -307,7 +307,7 @@ fn package_manager_engine_config_builds_from_scratch_without_project_install_set
     assert_eq!(engine_config.global_pnpmfile, None);
     assert!(engine_config.ignore_pnpmfile);
     assert!(!engine_config.minimum_release_age_exclude_prune);
-    assert!(!engine_config.trust_policy_exclude_prune);
+    assert!(!engine_config.prunes_unused_trust_exclusions());
     assert!(!engine_config.force);
     assert!(!engine_config.force_ignores_platform);
     assert_eq!(engine_config.virtual_store_dir_max_length, defaults.virtual_store_dir_max_length);

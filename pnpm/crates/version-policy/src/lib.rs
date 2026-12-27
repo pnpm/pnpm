@@ -241,6 +241,17 @@ pub fn prune_project_version_specs(
     drop_unresolved_package_version_specs(recorded, &possible)
 }
 
+/// Selectors that pruning would drop or narrow.
+pub fn unused_package_version_specs<'a>(
+    specs: &'a [String],
+    resolved: &'a ResolvedPackageVersions,
+) -> impl Iterator<Item = &'a str> {
+    specs
+        .iter()
+        .map(String::as_str)
+        .filter(|spec| drop_unresolved_spec(spec, resolved).as_deref() != Some(*spec))
+}
+
 fn drop_unresolved_spec(spec: &str, resolved: &ResolvedPackageVersions) -> Option<String> {
     let Ok(parsed) = parse_version_policy_rule(spec, VersionedNames::LiteralOrScopedPattern) else {
         return Some(spec.to_string());
