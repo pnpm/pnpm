@@ -496,6 +496,26 @@ fn recursive_run_bail_propagates_failing_script_exit_code() {
     drop(root);
 }
 
+/// The built-in shell reports 256 for `exit -256`, which a Unix exit status
+/// truncates to 0.
+#[test]
+fn recursive_run_bail_fails_when_the_exit_code_would_truncate_to_zero() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let manifest =
+        json!({ "name": "project-1", "version": "1.0.0", "scripts": { "build": "exit -256" } });
+    write_workspace(&workspace, &[("project-1", manifest)]);
+
+    let output = pacquet
+        .with_args(["--config.shell-emulator=true", "-r", "run", "build"])
+        .output()
+        .expect("spawn pacquet");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL"), "stderr: {stderr}");
+    assert!(!output.status.success(), "a failed run must not exit with code 0");
+
+    drop(root);
+}
+
 /// Recursion guard: when `npm_lifecycle_event` matches the requested
 /// script AND `PNPM_SCRIPT_SRC_DIR` matches a project root, that
 /// project is skipped so a script that itself invokes `pacquet -r run
