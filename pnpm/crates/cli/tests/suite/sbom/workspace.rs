@@ -1,4 +1,5 @@
 use super::{
+    assert_dev_component,
     copy_fixture,
     cyclonedx_component,
     dedicated_workspace_with_reachable_project,
@@ -6,6 +7,7 @@ use super::{
     run_sbom_json,
     split_root_names,
 };
+use assert_cmd::prelude::*;
 use std::{
     collections::HashSet,
     fs,
@@ -724,6 +726,60 @@ fn sbom_workspace_filter_selects_importer() {
         .collect();
     assert!(names.contains(&"is-positive"), "app-a dep should be included");
     assert!(!names.contains(&"is-negative"), "app-b dep should be excluded by filter");
+}
+
+#[test]
+fn sbom_dev_scope_follows_the_projects_in_each_report() {
+    let tmp = copy_fixture("workspace-sbom-populated");
+    fs::write(
+        tmp.path().join("pnpm-lock.yaml"),
+        r"lockfileVersion: '9.0'
+importers:
+  .: {}
+  app-a:
+    devDependencies:
+      shared: {specifier: 1.0.0, version: 1.0.0}
+  app-b:
+    dependencies:
+      shared: {specifier: 1.0.0, version: 1.0.0}
+snapshots:
+  shared@1.0.0:
+    dependencies:
+      trans: 1.0.0
+  trans@1.0.0: {}
+",
+    )
+    .unwrap();
+    let filtered = run_sbom_json(tmp.path(), "cyclonedx", &["--filter", "app-a"]);
+    let prod = run_sbom_json(tmp.path(), "cyclonedx", &["--prod", "--filter", "app-a"]);
+    assert!(
+        prod["components"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+    );
+    let merged = run_sbom_json(tmp.path(), "cyclonedx", &[]);
+    let split =
+        pacquet(tmp.path(), ["sbom", "--sbom-format", "cyclonedx", "--lockfile-only", "--split"])
+            .assert()
+            .success();
+    let reports: Vec<_> = serde_json::Deserializer::from_slice(&split.get_output().stdout)
+        .into_iter::<serde_json::Value>()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let report = |name: &str| {
+        reports
+            .iter()
+            .find(|bom| bom["metadata"]["component"]["name"] == name)
+            .unwrap()
+    };
+    for name in ["shared", "trans"] {
+        assert_dev_component(&filtered, name);
+        assert_dev_component(report("app-a"), name);
+        for bom in [report("app-b"), &merged] {
+            assert!(cyclonedx_component(bom, name).get("scope").is_none());
+        }
+    }
 }
 
 #[test]

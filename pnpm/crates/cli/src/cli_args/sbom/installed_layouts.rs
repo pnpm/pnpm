@@ -23,8 +23,8 @@ pub(super) struct DedicatedLayouts {
 /// The install holding one importer's packages.
 #[derive(Clone, Copy)]
 pub(super) struct Install<'a> {
-    /// Tells the installs of one report apart. The walk visits a package once
-    /// per install, since each may hold copies the others lack.
+    /// Tells the installs of one report apart. Each install may hold
+    /// package copies the others lack.
     pub(super) id: usize,
     pub(super) layout: &'a VirtualStoreLayout,
 }

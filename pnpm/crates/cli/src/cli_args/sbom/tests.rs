@@ -776,7 +776,6 @@ fn workspace_relationships_do_not_depend_on_importer_order() {
         WalkStores,
         walk_importer_components,
     };
-    use std::collections::HashMap;
 
     let dir = tempfile::tempdir().unwrap();
     for name in ["app", "shared"] {
@@ -804,24 +803,24 @@ snapshots:
     )
     .unwrap();
     let config = pnpm_config::Config::default();
-    let dep_types = HashMap::new();
     let ctx = WalkContext {
         snapshots: lockfile.snapshots.as_ref(),
         packages: None,
-        dep_types: &dep_types,
         registries: SanitizedRegistries::new(config.registry_context()),
         installed: &super::installed_layouts::InstalledLayouts::LockfileOnly,
-        transitive: TransitiveEdges { include_optional: true, skipped_peer_edges: None },
+        transitive: &TransitiveEdges {
+            include: pnpm_modules_yaml::IncludedDependencies {
+                dependencies: true,
+                dev_dependencies: true,
+                optional_dependencies: true,
+            },
+            peers: pnpm_lockfile::PeerSatisfactionEdges::default(),
+        },
         installability: InstallabilityOptions::default(),
     };
     let inputs = ImporterComponents {
         lockfile: &lockfile,
         lockfile_dir: dir.path(),
-        include: pnpm_modules_yaml::IncludedDependencies {
-            dependencies: true,
-            dev_dependencies: true,
-            optional_dependencies: true,
-        },
         exclude_peers: false,
         root_ref: &super::BomRef::from_purl("pkg:npm/root@1.0.0".to_string()),
         ctx: &ctx,
@@ -834,7 +833,7 @@ snapshots:
         let mut stores = WalkStores {
             queue: queue
                 .into_iter()
-                .map(str::to_owned)
+                .map(|id| (id.to_owned(), super::DepType::Production))
                 .collect(),
             ..Default::default()
         };

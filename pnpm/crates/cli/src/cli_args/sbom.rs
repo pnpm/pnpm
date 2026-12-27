@@ -29,6 +29,7 @@ use metadata::{
 use miette::WrapErr;
 use pnpm_lockfile::{
     Lockfile,
+    PeerSatisfactionEdges,
     PkgNameVerPeer,
 };
 use pnpm_package_manager::{
@@ -44,6 +45,7 @@ use std::{
     },
 };
 use tools::PlatformDownload;
+use walk::TransitiveEdges;
 use workspace::{
     merged_dedicated_lockfile_state,
     select_importer_ids,
@@ -172,10 +174,13 @@ impl BomRef {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A peer-satisfaction edge carries no dependency type. Real paths take
+/// precedence, with production winning over development.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum DepType {
+    PeerOnly,
     DevOnly,
-    ProdOnly,
+    Production,
 }
 
 #[cfg_attr(
@@ -252,12 +257,10 @@ impl SbomArgs {
         self.check_spec_version()?;
         self.check_gather_license_texts()?;
 
-        let include = self.include_filter(state.config.optional);
         let authors = self.author_list();
 
         let lockfile = state.lockfile.get().wrap_err("load the lockfile")?;
         let all_importer_ids = sorted_importer_ids(lockfile);
-        let all_count = all_importer_ids.len();
         let Some(importer_ids) = select_importer_ids(&state, all_importer_ids, lockfile.is_some())?
         else {
             return Ok(());
@@ -267,25 +270,22 @@ impl SbomArgs {
             None => self.shared_layout(&state, lockfile)?,
         };
 
+        let edges = TransitiveEdges {
+            include: self.include_filter(state.config.optional),
+            peers: lockfile
+                .map(|lockfile| {
+                    PeerSatisfactionEdges::of_lockfile(lockfile, state.config.peer_edge_options())
+                })
+                .unwrap_or_default(),
+        };
         if self.splits_output(&importer_ids) {
-            return self.write_split_sboms(&state, include, &authors, &importer_ids, &installed);
+            return self.write_split_sboms(&state, &edges, &authors, &importer_ids, &installed);
         }
-        let filter_ids: Option<Vec<&str>> =
-            (selectors_narrow_the_run(state.config) || importer_ids.len() < all_count).then(|| {
-                importer_ids
-                    .iter()
-                    .map(String::as_str)
-                    .collect()
-            });
-        let result = collect_components(
-            &state,
-            include,
-            self.document.sbom_type,
-            self.dependencies.exclude_peers,
-            filter_ids.as_deref(),
-            &installed,
-            self.license_text_mode(),
-        )?;
+        let project = match importer_ids.as_slice() {
+            [id] if selectors_narrow_the_run(state.config) => Some(id.as_str()),
+            _ => None,
+        };
+        let result = collect_components(&self, &state, &edges, &importer_ids, project, &installed)?;
         self.write_single_sbom(&result, &self.serialize(&result, &authors, false))
     }
 
@@ -424,7 +424,7 @@ impl SbomArgs {
     fn write_split_sboms(
         &self,
         state: &State,
-        include: IncludeFilter,
+        edges: &TransitiveEdges,
         authors: &[String],
         importer_ids: &[String],
         installed: &InstalledLayouts,
@@ -443,15 +443,13 @@ impl SbomArgs {
         let mut files: Vec<String> = Vec::new();
         let mut written_paths: HashSet<String> = HashSet::new();
         for importer_id in importer_ids {
-            let filter = [importer_id.as_str()];
             let result = collect_components(
+                self,
                 state,
-                include,
-                self.document.sbom_type,
-                self.dependencies.exclude_peers,
-                Some(&filter),
+                edges,
+                std::slice::from_ref(importer_id),
+                Some(importer_id),
                 installed,
-                self.license_text_mode(),
             )?;
             // A project with no manifest of its own describes nothing.
             if result.root_name == "unknown" {
