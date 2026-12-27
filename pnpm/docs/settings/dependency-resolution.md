@@ -562,7 +562,7 @@ minimumReleaseAgeExclude:
 - '@myorg/*'
 ```
 
-An entry that starts with `!`, such as `!@myorg/risky`, takes a package back out of the names and patterns in the list. It cannot have versions and does not affect entries that do. Use it only next to a name or pattern: without one, the list exempts every package except the negated ones.
+An entry that starts with `!`, such as `!@myorg/risky`, takes a package back out of the names and patterns in the list. It cannot have versions and does not affect entries that do. Use it only next to a package name or pattern without versions. If the list has none, it exempts every package except the negated ones.
 
 You may also exempt specific versions (or a list of specific versions using a disjunction with `||`). A versioned entry can use `*` or `?` after a literal scope, such as `@myorg/tool-*@1.2.3`. This exempts matching packages at that version, including packages added later. Exact versions ignore SemVer build metadata. For example, an exception for `1.0.0-rc.1+build.7` matches `1.0.0-rc.1`.
 
