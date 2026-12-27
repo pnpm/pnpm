@@ -61,6 +61,7 @@ use crate::{
     ProjectMutation,
     UpdateSeedPolicy,
     catalog_cleanup::{
+        checks_workspace_entries,
         lockfile_catalogs,
         post_install_prune,
         warn_on_repeat_install,
@@ -187,8 +188,8 @@ where
             return Ok(());
         }
         let InstallRunOutcome::LockfileSettled { workspace_manifest_dir } = outcome else {
-            return warn_on_repeat_install::<Reporter>(config, manifest, wanted)
-                .map_err(InstallError::WriteWorkspaceManifest);
+            warn_on_repeat_install::<Reporter>(config, manifest, wanted);
+            return Ok(());
         };
         let installed = record_state
             .then(|| {
@@ -233,10 +234,7 @@ where
             && self.context.config.lockfile
             && options.save.writes_lockfile()
             && !self.execution.dry_run
-            && (self.context.config.minimum_release_age_exclude_prune
-                || self.context.config.unused_trust_policy_exclusions
-                    != pnpm_workspace::map_settings::UnusedEntryPolicy::Ignore
-                || self.context.config.prunes_unused_permissions())
+            && checks_workspace_entries(self.context.config)
     }
 
     /// Separate what every phase reads from what one of them consumes.

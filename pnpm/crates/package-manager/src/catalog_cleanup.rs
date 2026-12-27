@@ -9,7 +9,10 @@
 //! before the install so the resolver reads the new entries back), so
 //! they cannot ride along.
 
-pub(crate) use exclusions::warn_on_repeat_install;
+pub(crate) use exclusions::{
+    checks_workspace_entries,
+    warn_on_repeat_install,
+};
 
 use derive_more::{
     Display,
@@ -39,7 +42,6 @@ use pnpm_workspace::{
     Project,
     ReadWorkspaceManifestError,
     find_workspace_projects,
-    map_settings::UnusedEntryPolicy,
     read_workspace_manifest,
     workspace_package_patterns,
 };
@@ -242,17 +244,19 @@ pub(crate) fn post_install_prune<Sink: Reporter>(
     if !config.lockfile || !config.shares_one_lockfile() {
         return Ok(PrunedInstallExclusions::default());
     }
-    let workspace_dir = match workspace_dir {
-        Some(dir) => dir.to_path_buf(),
-        None => derive_workspace_dir(config, current_manifest)?,
-    };
-    let package_names = permission_kept_project_names(config, &workspace_dir)?;
-    prune_from_project_lockfiles::<Sink>(
-        config,
-        &workspace_dir,
-        [workspace_dir.as_path()],
-        &package_names,
-    )
+    exclusions::check_after_install::<Sink>(config, || {
+        let workspace_dir = match workspace_dir {
+            Some(dir) => dir.to_path_buf(),
+            None => derive_workspace_dir(config, current_manifest)?,
+        };
+        let package_names = permission_kept_project_names(config, &workspace_dir)?;
+        prune_from_project_lockfiles::<Sink>(
+            config,
+            &workspace_dir,
+            [workspace_dir.as_path()],
+            &package_names,
+        )
+    })
 }
 
 /// The workspace project names whose permission entries a
@@ -300,32 +304,34 @@ pub fn prune_against_project_lockfiles<Sink: Reporter>(
     if !config.lockfile || config.shares_one_lockfile() {
         return Ok(PrunedInstallExclusions::default());
     }
-    let projects = load_cleanup_projects(workspace_dir, config.managed_directories())?;
-    if projects.is_empty() {
-        return Ok(PrunedInstallExclusions::default());
-    }
-    let package_names: Vec<String> = projects
-        .iter()
-        .filter_map(workspace_package_name)
-        .collect();
-    let mut project_dirs: Vec<PathBuf> = projects
-        .into_iter()
-        .map(|project| project.root_dir)
-        .collect();
-    let normalized_root = pnpm_fs::lexical_normalize(workspace_dir);
-    if pnpm_package_manifest::project_manifest_path(workspace_dir).is_file()
-        && !project_dirs
+    exclusions::check_after_install::<Sink>(config, || {
+        let projects = load_cleanup_projects(workspace_dir, config.managed_directories())?;
+        if projects.is_empty() {
+            return Ok(PrunedInstallExclusions::default());
+        }
+        let package_names: Vec<String> = projects
             .iter()
-            .any(|dir| pnpm_fs::lexical_normalize(dir) == normalized_root)
-    {
-        project_dirs.push(workspace_dir.to_path_buf());
-    }
-    prune_from_project_lockfiles::<Sink>(
-        config,
-        workspace_dir,
-        project_dirs.iter().map(PathBuf::as_path),
-        &package_names,
-    )
+            .filter_map(workspace_package_name)
+            .collect();
+        let mut project_dirs: Vec<PathBuf> = projects
+            .into_iter()
+            .map(|project| project.root_dir)
+            .collect();
+        let normalized_root = pnpm_fs::lexical_normalize(workspace_dir);
+        if pnpm_package_manifest::project_manifest_path(workspace_dir).is_file()
+            && !project_dirs
+                .iter()
+                .any(|dir| pnpm_fs::lexical_normalize(dir) == normalized_root)
+        {
+            project_dirs.push(workspace_dir.to_path_buf());
+        }
+        prune_from_project_lockfiles::<Sink>(
+            config,
+            workspace_dir,
+            project_dirs.iter().map(PathBuf::as_path),
+            &package_names,
+        )
+    })
 }
 
 fn prune_from_project_lockfiles<'a, Sink: Reporter>(
@@ -366,9 +372,7 @@ fn record_config_dependency_versions(
     workspace_dir: &Path,
     resolved: &mut ResolvedPackageVersions,
 ) -> Result<(), WriteWorkspaceCatalogsError> {
-    if (config.minimum_release_age_exclude_prune
-        || config.unused_trust_policy_exclusions != UnusedEntryPolicy::Ignore
-        || config.prunes_unused_permissions())
+    if checks_workspace_entries(config)
         && let Some(mut env) = EnvLockfile::read(config.root_project_manifest_dir(workspace_dir))
             .map_err(WriteWorkspaceCatalogsError::LoadLockfile)?
     {

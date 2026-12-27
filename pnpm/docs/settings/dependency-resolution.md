@@ -661,7 +661,7 @@ The check also covers the pnpm version a project pins in `packageManager` or `de
 Set this option in `pnpm-workspace.yaml`. pnpm checks which exclusions still match packages and versions in the lockfile.
 
 * `ignore` (default) keeps the list unchanged.
-* `warn` reports exclusions with unused packages or versions and keeps the list unchanged. With a shared lockfile, pnpm also checks for unused exclusions when the installation is already up to date.
+* `warn` reports exclusions with unused packages or versions and keeps the list unchanged. With a shared lockfile, pnpm also checks for unused exclusions when the installation is already up to date. If pnpm cannot read the data needed only for this check, it warns and continues.
 * `prune` removes unused entries as described under [`trustPolicyExcludePrune`](#trustpolicyexcludeprune).
 
 An `updateConfig` hook receives `trustPolicyExcludePrune: false` for both `warn` and `ignore`. To turn warnings off, return `trustPolicy: {unused: "ignore"}` from the hook. Returning a field with a `null` value resets it to its default. Omitted fields keep their values.

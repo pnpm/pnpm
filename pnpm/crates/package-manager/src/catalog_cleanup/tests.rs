@@ -615,3 +615,67 @@ fn drift_evidence_keeps_the_workspace_projects_the_prune_keeps() {
 
     assert!(versions.contains_key("unlinked"), "{versions:?}");
 }
+
+#[test]
+fn unavailable_trust_policy_warnings_do_not_fail_an_install_or_guess_unused_entries() {
+    use pnpm_reporter::{
+        LogEvent,
+        Reporter,
+    };
+    use pnpm_workspace::map_settings::UnusedEntryPolicy;
+    use std::sync::Mutex;
+
+    static MESSAGES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    struct RecordingReporter;
+    impl Reporter for RecordingReporter {
+        fn emit(event: &LogEvent) {
+            if let LogEvent::Global(log) = event {
+                MESSAGES
+                    .lock()
+                    .unwrap()
+                    .push(log.message.clone());
+            }
+        }
+    }
+
+    let tmp = tempdir().unwrap();
+    let dir = tmp.path();
+    let path = dir.join("pnpm-lock.yaml");
+    let main = "lockfileVersion: '9.0'\nsnapshots:\n  foo@1.0.0: {}\n";
+    std::fs::write(&path, format!("---\ninvalid: [\n---\n{main}")).unwrap();
+    let wanted = Lockfile::parse(main, &path).unwrap().unwrap();
+    let manifest = PackageManifest::from_value(
+        dir.join("package.json"),
+        serde_json::json!({ "name": "project" }),
+    );
+    let mut config = Config::new();
+    config.unused_trust_policy_exclusions = UnusedEntryPolicy::Warn;
+    config.trust_policy_exclude = Some(Vec::new());
+    post_install_prune::<RecordingReporter>(&config, Some(dir), &manifest).unwrap();
+    assert!(MESSAGES.lock().unwrap().is_empty());
+
+    config.trust_policy_exclude = Some(vec!["plugin".to_string()]);
+    post_install_prune::<RecordingReporter>(&config, Some(dir), &manifest).unwrap();
+    super::warn_on_repeat_install::<RecordingReporter>(
+        &config,
+        &manifest,
+        pnpm_lockfile::MaybeLazyLockfile::Loaded(Some(&wanted)),
+    );
+    let messages = MESSAGES.lock().unwrap();
+    assert_eq!(messages.len(), 2, "{messages:?}");
+    assert!(
+        messages
+            .iter()
+            .all(|message| message.starts_with(
+                "Could not check for unused trustPolicy exclusions"
+            )),
+        "{messages:?}",
+    );
+    drop(messages);
+
+    config.unused_trust_policy_exclusions = UnusedEntryPolicy::Prune;
+    assert!(matches!(
+        post_install_prune::<RecordingReporter>(&config, Some(dir), &manifest),
+        Err(WriteWorkspaceCatalogsError::LoadLockfile(_)),
+    ));
+}
