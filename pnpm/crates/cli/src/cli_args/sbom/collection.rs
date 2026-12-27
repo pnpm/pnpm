@@ -80,8 +80,8 @@ pub(super) fn collect_components(
 ) -> miette::Result<SbomResult> {
     let lockfile = required_sbom_lockfile(state)?;
 
-    let lockfile_dir = state.lockfile_dir().to_path_buf();
-    let (manifest, root_manifest) = read_sbom_manifests(state, &lockfile_dir, project)?;
+    let lockfile_dir = state.lockfile_dir();
+    let (manifest, root_manifest) = read_sbom_manifests(state, lockfile_dir, project)?;
     let root = RootMetadata::from_manifests(&manifest, root_manifest.as_ref());
     let ctx = component_walk_context(state, lockfile, installed, edges);
 
@@ -98,7 +98,7 @@ pub(super) fn collect_components(
     walk_importer_components(
         &ImporterComponents {
             lockfile,
-            lockfile_dir: &lockfile_dir,
+            lockfile_dir,
             exclude_peers: args.dependencies.exclude_peers,
             root_ref: &root.bom_ref,
             ctx: &ctx,

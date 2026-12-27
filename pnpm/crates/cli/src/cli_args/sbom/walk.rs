@@ -71,15 +71,17 @@ pub(super) struct TransitiveEdges {
 }
 
 impl TransitiveEdges {
-    fn children(
+    fn push_children(
         &self,
+        queue: &mut Vec<(PackageKey, DepType, BomRef)>,
         key: &PackageKey,
         snapshot: &SnapshotEntry,
         dep_type: DepType,
-    ) -> Vec<(PackageKey, DepType)> {
+        parent_ref: &BomRef,
+    ) {
         let optional =
             snapshot.optional_dependencies.as_ref().filter(|_| self.include.optional_dependencies);
-        let mut children = Vec::new();
+        let start = queue.len();
         for (alias, dep_ref) in snapshot.dependencies
             .iter()
             .chain(optional)
@@ -90,11 +92,11 @@ impl TransitiveEdges {
                 continue;
             }
             if let Some(child) = dep_ref.resolve(alias) {
-                children.push((child, if peer { DepType::PeerOnly } else { dep_type }));
+                let child_type = if peer { DepType::PeerOnly } else { dep_type };
+                queue.push((child, child_type, parent_ref.clone()));
             }
         }
-        children.sort_by_cached_key(|(child, _)| child.to_string());
-        children
+        queue[start..].sort_by_cached_key(|(child, _, _)| child.to_string());
     }
 }
 
@@ -296,32 +298,21 @@ fn walk_snapshot(
             continue;
         }
         let locked = snapshot_component(&key, pkg_meta, ctx, dep_type)?;
-        let bom_ref = locked.bom_ref.clone();
-        walk.relationships.push(SbomRelationship { from: parent_ref, to: bom_ref.clone() });
-        let component = walk.components_map.entry(bom_ref.clone()).or_insert(locked);
+        let component = walk.components_map.entry(locked.bom_ref.clone()).or_insert(locked);
+        walk.relationships.push(SbomRelationship {
+            from: parent_ref,
+            to: component.bom_ref.clone(),
+        });
         walk.manifests.describe(component, &key, install.map(|install| install.layout));
         component.dep_type = component.dep_type.max(dep_type);
         if !should_walk(&mut walk.visited, (key.clone(), install_id), dep_type) {
             continue;
         }
-        enqueue_snapshot_children(&mut queue, &key, dep_type, &bom_ref, ctx);
+        if let Some(snapshot) = ctx.snapshots.and_then(|snapshots| snapshots.get(&key)) {
+            ctx.transitive.push_children(&mut queue, &key, snapshot, dep_type, &component.bom_ref);
+        }
     }
     Ok(())
-}
-
-fn enqueue_snapshot_children(
-    queue: &mut Vec<(PackageKey, DepType, BomRef)>,
-    key: &PackageKey,
-    dep_type: DepType,
-    parent_ref: &BomRef,
-    ctx: &WalkContext<'_>,
-) {
-    let Some(snapshot) = ctx.snapshots.and_then(|snapshots| snapshots.get(key)) else {
-        return;
-    };
-    for (child, child_type) in ctx.transitive.children(key, snapshot, dep_type) {
-        queue.push((child, child_type, parent_ref.clone()));
-    }
 }
 
 /// A stronger path must reach the descendants even when the component
