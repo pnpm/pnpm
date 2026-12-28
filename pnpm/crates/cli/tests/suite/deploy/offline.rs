@@ -261,3 +261,58 @@ fn offline_deploy_keeps_locked_optional_dependencies_missing_from_the_store() {
 fn snapshots_of(lockfile: &str) -> &str {
     lockfile.split_once("\nsnapshots:\n").expect("the lockfile has snapshots").1
 }
+
+/// Each target is a different relative path away from the library, and the
+/// source lockfile records the library relative to the source project.
+#[test]
+fn offline_deploy_reuses_locked_dependencies_of_a_local_package_from_any_target() {
+    for (protocol, range, locked) in
+        [("workspace:", "100.0.0", "100.0.0"), ("file:", "^100.0.0", "100.1.0")]
+    {
+        let fixture = CommandTempCwd::init().add_mocked_registry();
+        let root = &fixture.workspace;
+        let app = &root.join("project/app");
+        let lib = root.join("project/lib");
+        fs::create_dir_all(app).unwrap();
+        fs::create_dir_all(&lib).unwrap();
+        for name in [".npmrc", "pnpm-workspace.yaml"] {
+            let config = fs::read_to_string(root.join(name)).unwrap();
+            fs::write(app.join(name), config.replace("../pacquet-", "../../../pacquet-")).unwrap();
+            fs::remove_file(root.join(name)).unwrap();
+        }
+        append_workspace_yaml_key(app, "packages", "\n  - .");
+        append_workspace_yaml_key(app, "sharedWorkspaceLockfile", false);
+        append_workspace_yaml_key(app, "injectWorkspacePackages", true);
+        append_workspace_yaml_key(app, "trustLockfile", true);
+        let manifests = [
+            (app, "app", serde_json::json!({ "lib": format!("{protocol}../lib") })),
+            (&lib, "lib", serde_json::json!({ "@pnpm.e2e/foo": range })),
+        ];
+        for (dir, name, dependencies) in manifests {
+            fs::write(
+                dir.join("package.json"),
+                serde_json::json!({
+                    "name": name, "version": "1.0.0", "dependencies": dependencies,
+                })
+                .to_string(),
+            )
+            .unwrap();
+        }
+        pnpm_cmd(app)
+            .with_arg("install")
+            .assert()
+            .success();
+        fs::remove_dir_all(&fixture.npmrc_info.cache_dir).unwrap();
+        for target in ["out", "../out", "../../out"] {
+            eprintln!("protocol: {protocol}, target: {target}");
+            pnpm_cmd(app)
+                .with_args(["--filter=.", "deploy", target, "--offline", "--frozen-lockfile"])
+                .assert()
+                .success();
+            std::process::Command::new("node")
+                .with_current_dir(app.join(target))
+                .with_args(["-p", "require(require.resolve('@pnpm.e2e/foo/package.json', { paths: [require.resolve('lib/package.json')] })).version"])
+                .assert().success().stdout(format!("{locked}\n"));
+        }
+    }
+}

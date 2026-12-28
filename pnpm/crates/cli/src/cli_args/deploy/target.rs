@@ -25,6 +25,7 @@ use pnpm_lockfile::Lockfile;
 use pnpm_package_manager::{
     ImportIndexedDirOpts,
     apply_deploy_manifest_hook,
+    copied_link_specifier,
     import_indexed_dir,
 };
 use pnpm_package_manifest::PackageManifest;
@@ -344,6 +345,14 @@ fn rebase_local_specifiers(manifest: &mut Value, project_dir: &Path, deploy_dir:
             }
         }
     }
+}
+
+/// The specifier [`apply_deploy_hook`] leaves in the deployed manifest for a
+/// dependency that the manifest in `project_dir` declares by `specifier`.
+pub(super) fn deployed_specifier(specifier: &str, project_dir: &Path, deploy_dir: &Path) -> String {
+    let rebased = rebase_local_specifier(specifier, project_dir, deploy_dir)
+        .unwrap_or_else(|| specifier.to_string());
+    copied_link_specifier(&rebased).unwrap_or(rebased)
 }
 
 fn rebase_local_specifier(
