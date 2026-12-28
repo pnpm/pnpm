@@ -1325,8 +1325,14 @@ fn locked_peer_binding(lockfile: &Lockfile, importer_id: &str, range: &str) -> O
     let registries = pnpm_lockfile::RegistryContext::default();
     let linked_importers = super::LinkedImporters::of(lockfile, &workspace_dir());
     let reached = super::importer_closure(lockfile, &linked_importers, importer_id.to_owned());
-    super::locked_peer_binding_key(lockfile, &reached, ("peer", range), &registries)
-        .map(|key| key.to_string())
+    super::locked_peer_binding_key(
+        lockfile,
+        &reached,
+        ("peer", range),
+        &registries,
+        &pnpm_lockfile::PeerProviderCache::default(),
+    )
+    .map(|key| key.to_string())
 }
 
 const BOTH_HOSTS_IN_APP: &str = "  app:\n    dependencies:\n\

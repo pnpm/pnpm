@@ -7,6 +7,7 @@ pub(crate) use target_distance::TargetDistances;
 mod target_distance;
 
 use pnpm_lockfile::{
+    PeerProviderCache,
     PkgNameVerPeer,
     SnapshotEntry,
 };
@@ -105,6 +106,8 @@ pub(crate) struct LockfileReuseCache {
     /// `(importer_id, alias, bare_specifier)`, asked again on every hoist
     /// round.
     pub(crate) peer_binding_keys: Mutex<HashMap<(String, String, String), Option<PkgNameVerPeer>>>,
+    /// Providers depend on the prior snapshot, independently of importer and requested alias.
+    pub(crate) peer_providers: PeerProviderCache,
     /// [`crate::lockfile_reuse::importer_closure`] per importer, shared by
     /// every peer that importer hoists.
     pub(crate) importer_closures: Mutex<HashMap<String, Arc<HashSet<PkgNameVerPeer>>>>,

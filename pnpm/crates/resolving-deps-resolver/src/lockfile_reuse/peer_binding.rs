@@ -5,6 +5,7 @@ use pnpm_fs::lexical_normalize;
 use pnpm_lockfile::{
     Lockfile,
     LockfileEntries,
+    PeerProviderCache,
     PkgName,
     PkgNameVerPeer,
     RegistryContext,
@@ -34,6 +35,7 @@ pub(crate) fn locked_peer_binding_key(
     reached: &HashSet<PkgNameVerPeer>,
     (alias, bare_specifier): (&str, &str),
     registries: &RegistryContext,
+    providers: &PeerProviderCache,
 ) -> Option<PkgNameVerPeer> {
     let name: PkgName = alias.parse().ok()?;
     let snapshots = lockfile.snapshots.as_ref()?;
@@ -45,7 +47,10 @@ pub(crate) fn locked_peer_binding_key(
         else {
             continue;
         };
-        if !entries.own_peer_bindings(key).binds(&name) {
+        if !entries
+            .own_peer_bindings(key)
+            .binds_with_cache(&name, Some(providers))
+        {
             continue;
         }
         bound = match bound {

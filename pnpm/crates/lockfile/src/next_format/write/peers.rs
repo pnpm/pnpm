@@ -12,6 +12,7 @@ use crate::{
     LockfileEntries,
     PackageKey,
     PackageMetadata,
+    PeerProviderCache,
     PkgName,
     PkgNameVerPeer,
     PkgVerPeer,
@@ -248,6 +249,12 @@ impl OwnPeerBindings<'_> {
     /// the providers of a hashed suffix cannot be recovered.
     #[must_use]
     pub fn binds(&self, alias: &PkgName) -> bool {
+        self.binds_with_cache(alias, None)
+    }
+
+    /// Like [`Self::binds`], reusing this snapshot's providers across projects in one lockfile.
+    #[must_use]
+    pub fn binds_with_cache(&self, alias: &PkgName, cache: Option<&PeerProviderCache>) -> bool {
         let Some(entry) = self.entries.snapshots.and_then(|snapshots| snapshots.get(self.key))
         else {
             return false;
@@ -261,8 +268,11 @@ impl OwnPeerBindings<'_> {
         if !declared {
             return false;
         }
-        let providers =
-            self.providers.get_or_init(|| BoundProviders::of_snapshot(self.entries, self.key));
+        let shared = cache.map(|cache| cache.for_snapshot(self.key));
+        let providers = shared
+            .as_deref()
+            .unwrap_or(&self.providers)
+            .get_or_init(|| BoundProviders::of_snapshot(self.entries, self.key));
         !providers.is_hashed() && binds_reference(Some(providers), alias, reference)
     }
 }

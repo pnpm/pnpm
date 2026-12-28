@@ -3,7 +3,11 @@ use std::{
         HashMap,
         HashSet,
     },
-    sync::Arc,
+    sync::{
+        Arc,
+        Mutex,
+        OnceLock,
+    },
 };
 
 use crate::{
@@ -75,6 +79,22 @@ impl RecordedPeerBindings {
 /// their own peers (`dedupePeers`). Unrecovered hashes name no providers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BoundProviders(Option<HashMap<PkgNameVerPeer, HashSet<PkgNameVerPeer>>>);
+
+/// Provider recovery shared by lookups against one immutable lockfile.
+#[derive(Default)]
+pub struct PeerProviderCache {
+    cells: Mutex<HashMap<PkgNameVerPeer, Arc<OnceLock<BoundProviders>>>>,
+}
+
+impl PeerProviderCache {
+    pub(crate) fn for_snapshot(&self, key: &PkgNameVerPeer) -> Arc<OnceLock<BoundProviders>> {
+        let mut cells = self.cells.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(cell) = cells.get(key) {
+            return Arc::clone(cell);
+        }
+        Arc::clone(cells.entry(key.clone()).or_default())
+    }
+}
 
 impl BoundProviders {
     /// The providers `key`'s peer suffix names. Empty when `key` has no
