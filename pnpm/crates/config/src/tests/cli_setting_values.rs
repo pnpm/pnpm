@@ -218,7 +218,7 @@ fn cli_exclude_prune_settings_override_the_workspace_yaml() {
     .expect("loads");
 
     assert!(config.minimum_release_age_exclude_prune);
-    assert!(config.trust_policy_exclude_prune);
+    assert!(config.prunes_unused_trust_exclusions());
 }
 
 #[test]
@@ -230,4 +230,22 @@ fn a_dotted_skills_dirs_cli_setting_names_the_skill_directories() {
         .expect("loads");
 
     assert_eq!(config.skills_dirs, Some(vec![".agents/skills".to_string()]));
+}
+
+#[test]
+fn grouped_trust_policy_cli_overrides_reach_the_boot_phase() {
+    let workspace = tempdir().unwrap();
+    fs::write(workspace.path().join("pnpm-workspace.yaml"), "trustPolicy: {mode: no-downgrade, exclude: [keep]}\nbootConfig: {trustPolicyIgnoreAfter: 90}\n").unwrap();
+    let config =
+        config_with_cli_settings(&[("trustPolicy", r#"{"ignoreAfter":"2h","unused":"warn"}"#)])
+            .current::<HostNoHome>(workspace.path())
+            .unwrap();
+    assert_eq!(config.trust_policy, crate::TrustPolicy::NoDowngrade);
+    assert_eq!(config.trust_policy_exclude, Some(vec!["keep".to_owned()]));
+    assert_eq!(config.trust_policy_ignore_after, Some(120));
+    assert_eq!(config.for_boot().trust_policy_ignore_after, Some(120));
+    assert_eq!(
+        config.unused_trust_policy_exclusions,
+        pnpm_workspace::map_settings::UnusedEntryPolicy::Warn,
+    );
 }

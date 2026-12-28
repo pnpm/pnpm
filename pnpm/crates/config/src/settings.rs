@@ -1863,13 +1863,9 @@ pub struct Config {
     /// [`trust_policy`]: Self::trust_policy
     pub trust_policy_exclude: Option<Vec<String>>,
 
-    /// When `true`, the resolving commands (`install`, `dedupe`, `add`,
-    /// `remove`, `update`) prune [`Self::trust_policy_exclude`] entries
-    /// in `pnpm-workspace.yaml` whose versions the freshly resolved
-    /// lockfile no longer records, once the install has written that
-    /// lockfile. The `trustPolicyExcludePrune` setting; default
-    /// `false`, matching pnpm.
-    pub trust_policy_exclude_prune: bool,
+    /// How to handle unused `trustPolicy.exclude` entries.
+    #[default(_code = "pnpm_workspace::map_settings::UnusedEntryPolicy::Ignore")]
+    pub unused_trust_policy_exclusions: pnpm_workspace::map_settings::UnusedEntryPolicy,
 
     /// Cutoff in minutes after which the trust check skips a
     /// version that's old enough, once a package has been published

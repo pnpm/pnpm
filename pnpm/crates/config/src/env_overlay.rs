@@ -24,12 +24,10 @@ use crate::{
     NodePackageMapMode,
     NodePackageMapType,
     PackageImportMethod,
-    PmOnFail,
     ReporterType,
     ResolutionMode,
     RuntimeOnFail,
     SaveWorkspaceProtocol,
-    TrustPolicy,
     VerifyDepsBeforeRun,
     VirtualStoreType,
     WorkspaceSettings,
@@ -214,6 +212,7 @@ impl WorkspaceSettings {
         settings.read_init_env(reader);
         settings.read_verification_env(reader);
         settings.read_save_env(reader);
+        settings.flatten_release_policies();
 
         settings
     }
@@ -422,34 +421,6 @@ impl WorkspaceSettings {
         json_field!(settings, reader, gh_release_tools, "GH_RELEASE_TOOLS");
     }
 
-    fn read_trust_env(&mut self, reader: &StringReader<'_>) {
-        let settings = self;
-        string_field!(settings, reader, cache_dir, "CACHE_DIR");
-        json_field!(settings, reader, dlx_cache_max_age, "DLX_CACHE_MAX_AGE");
-        json_field!(settings, reader, minimum_release_age, "MINIMUM_RELEASE_AGE");
-        json_field!(settings, reader, minimum_release_age_exclude, "MINIMUM_RELEASE_AGE_EXCLUDE");
-        json_field!(
-            settings,
-            reader,
-            minimum_release_age_exclude_prune,
-            "MINIMUM_RELEASE_AGE_EXCLUDE_PRUNE"
-        );
-        json_field!(
-            settings,
-            reader,
-            minimum_release_age_ignore_missing_time,
-            "MINIMUM_RELEASE_AGE_IGNORE_MISSING_TIME"
-        );
-        json_field!(settings, reader, minimum_release_age_strict, "MINIMUM_RELEASE_AGE_STRICT");
-        settings.age_policy =
-            reader.value("AGE_POLICY").and_then(|value| parse_json_or_string(&value));
-        settings.flatten_age_policy();
-        string_field!(settings, reader, reference_time, "REFERENCE_TIME");
-        json_field!(settings, reader, trust_lockfile, "TRUST_LOCKFILE");
-        enum_field!(settings, reader, trust_policy, "TRUST_POLICY", TrustPolicy);
-        enum_field!(settings, reader, pm_on_fail, "PM_ON_FAIL", PmOnFail);
-    }
-
     fn read_init_env(&mut self, reader: &StringReader<'_>) {
         let settings = self;
         json_field!(settings, reader, init_package_manager, "INIT_PACKAGE_MANAGER");
@@ -482,9 +453,6 @@ impl WorkspaceSettings {
         let settings = self;
         enum_field!(settings, reader, audit_level, "AUDIT_LEVEL", AuditLevel);
         json_field!(settings, reader, audit_config, "AUDIT_CONFIG");
-        json_field!(settings, reader, trust_policy_exclude, "TRUST_POLICY_EXCLUDE");
-        json_field!(settings, reader, trust_policy_exclude_prune, "TRUST_POLICY_EXCLUDE_PRUNE");
-        json_field!(settings, reader, trust_policy_ignore_after, "TRUST_POLICY_IGNORE_AFTER");
         enum_field!(settings, reader, resolution_mode, "RESOLUTION_MODE", ResolutionMode);
         enum_field!(settings, reader, catalog_mode, "CATALOG_MODE", CatalogMode);
         string_field!(settings, reader, save_catalog_name, "SAVE_CATALOG_NAME");

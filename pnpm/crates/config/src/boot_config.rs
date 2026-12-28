@@ -61,7 +61,7 @@ impl BootConfig {
             &mut self.minimum_release_age_ignore_missing_time,
             settings.minimum_release_age_ignore_missing_time,
         );
-        overlay(&mut self.trust_policy, settings.trust_policy);
+        overlay(&mut self.trust_policy, settings.trust_policy_mode());
         overlay(&mut self.trust_policy_exclude, settings.trust_policy_exclude.clone());
         overlay(&mut self.trust_policy_ignore_after, settings.trust_policy_ignore_after);
     }

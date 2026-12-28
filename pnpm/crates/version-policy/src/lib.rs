@@ -202,8 +202,8 @@ pub type ResolvedPackageVersions =
 /// records. Entry order is preserved.
 ///
 /// - `name@v1 || v2` keeps the resolved versions only; a narrowed entry
-///   is rewritten canonically (semver-sorted, ` || `-joined) via
-///   [`merge_package_version_specs`], an emptied one is dropped.
+///   is rewritten in semver order with ` || ` between versions.
+///   An emptied entry is dropped.
 /// - A bare `name` (no version part, no `*`) is dropped when the
 ///   lockfile no longer resolves the package at all.
 /// - Name patterns and specs that fail parsing are kept
@@ -241,7 +241,20 @@ pub fn prune_project_version_specs(
     drop_unresolved_package_version_specs(recorded, &possible)
 }
 
-fn drop_unresolved_spec(spec: &str, resolved: &ResolvedPackageVersions) -> Option<String> {
+/// Selectors that pruning would drop or narrow.
+pub fn unused_package_version_specs<'a>(
+    specs: &'a [String],
+    resolved: &'a ResolvedPackageVersions,
+) -> impl Iterator<Item = &'a str> {
+    specs
+        .iter()
+        .map(String::as_str)
+        .filter(|spec| drop_unresolved_spec(spec, resolved).as_deref() != Some(*spec))
+}
+
+/// The selector after removing versions missing from the lockfile, or `None` if none remain.
+#[must_use]
+pub fn drop_unresolved_spec(spec: &str, resolved: &ResolvedPackageVersions) -> Option<String> {
     let Ok(parsed) = parse_version_policy_rule(spec, VersionedNames::LiteralOrScopedPattern) else {
         return Some(spec.to_string());
     };
@@ -252,31 +265,25 @@ fn drop_unresolved_spec(spec: &str, resolved: &ResolvedPackageVersions) -> Optio
     if parsed.exact_versions.is_empty() {
         return Some(spec.to_string());
     }
-    let kept: Vec<&str> = parsed.exact_versions
-        .iter()
-        .map(String::as_str)
-        .filter(|version| {
-            if resolved_versions.contains(*version) {
-                return true;
-            }
-            let prefix = format!("{version}+");
-            resolved_versions
-                .range(prefix.clone()..)
-                .take_while(|resolved| resolved.starts_with(&prefix))
-                .any(|resolved| policy_version_key(resolved) == *version)
-        })
-        .collect();
+    let mut kept = parsed.exact_versions;
+    let original_len = kept.len();
+    kept.retain(|version| {
+        if resolved_versions.contains(version) {
+            return true;
+        }
+        let prefix = format!("{version}+");
+        resolved_versions
+            .range(prefix.clone()..)
+            .take_while(|resolved| resolved.starts_with(&prefix))
+            .any(|resolved| policy_version_key(resolved) == version)
+    });
     if kept.is_empty() {
         return None;
     }
-    if kept.len() == parsed.exact_versions.len() {
+    if kept.len() == original_len {
         return Some(spec.to_string());
     }
-    let narrowed = format!("{}@{}", parsed.package_name, kept.join(" || "));
-    merge_package_version_specs([&narrowed])
-        .expect("the kept versions already parsed as exact semver")
-        .into_iter()
-        .next()
+    Some(render_merged_spec(parsed.package_name.to_string(), Some(kept)))
 }
 
 /// Decision a [`PackageVersionPolicy`] reaches for a given package name.

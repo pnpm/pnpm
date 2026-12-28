@@ -169,6 +169,7 @@ pub use workspace_yaml::{
     TaskSettings,
     Tool,
     ToolSettings,
+    TrustSettings,
     TrustedSettings,
     UnrecognizedSettings,
     UpdateConfig,
@@ -339,6 +340,11 @@ fn collect_explicit_settings(
 ) {
     insert_set_fields(target, settings);
     settings.mirror_map_policies(target);
+    if let Some(cleanup) = settings.trust_policy_exclude_prune {
+        use pnpm_workspace::map_settings::UnusedEntryPolicy;
+        let prune = UnusedEntryPolicy::from(cleanup) == UnusedEntryPolicy::Prune;
+        target.insert("trustPolicyExcludePrune".to_string(), serde_json::Value::Bool(prune));
+    }
     let virtual_store_type = settings.virtual_store_type.or_else(|| {
         settings.enable_global_virtual_store.map(VirtualStoreType::from_enable_global)
     });

@@ -522,12 +522,14 @@ fn a_pruned_allow_builds_entry_is_not_a_drift() {
             &recorded,
             config,
             &|| {
-                Some(
+                Some(crate::catalog_cleanup::PruneVersions::new(
+                    config,
                     resolved_names
                         .iter()
                         .map(|name| (name.to_string(), std::collections::BTreeSet::new()))
                         .collect(),
-                )
+                    &[],
+                ))
             },
             crate::RepeatInstallLayout {
                 node_linker: pnpm_config::NodeLinker::Isolated,
@@ -579,12 +581,14 @@ fn a_pruned_allow_skills_entry_is_not_a_drift() {
             &recorded,
             config,
             &|| {
-                Some(
+                Some(crate::catalog_cleanup::PruneVersions::new(
+                    config,
                     resolved_names
                         .iter()
                         .map(|name| (name.to_string(), std::collections::BTreeSet::new()))
                         .collect(),
-                )
+                    &[],
+                ))
             },
             crate::RepeatInstallLayout {
                 node_linker: pnpm_config::NodeLinker::Isolated,

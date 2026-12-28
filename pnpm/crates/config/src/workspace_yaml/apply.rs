@@ -68,7 +68,7 @@ impl WorkspaceSettings {
             )*};
         }
 
-        self.flatten_age_policy();
+        self.flatten_release_policies();
         self.flatten_package_maps();
         identically_named_settings!(apply);
         self.apply_lockfile(config);
@@ -430,7 +430,7 @@ impl WorkspaceSettings {
             }
         }
         overlay(&mut config.trust_lockfile, self.trust_lockfile.take());
-        overlay(&mut config.trust_policy, self.trust_policy.take());
+        overlay(&mut config.trust_policy, self.trust_policy_mode());
         overlay_some(&mut config.pm_on_fail, self.pm_on_fail.take());
         overlay_some(&mut config.audit_level, self.audit_level.take());
         overlay(&mut config.audit_config, self.audit_config.take());
@@ -438,7 +438,10 @@ impl WorkspaceSettings {
         self.apply_audit_section(config, audit_level_in_yaml, audit_config_in_yaml);
         overlay(&mut config.versioning, self.versioning.take());
         overlay_some(&mut config.trust_policy_exclude, self.trust_policy_exclude.take());
-        overlay(&mut config.trust_policy_exclude_prune, self.trust_policy_exclude_prune.take());
+        overlay(
+            &mut config.unused_trust_policy_exclusions,
+            self.trust_policy_exclude_prune.map(Into::into),
+        );
         overlay_some(&mut config.trust_policy_ignore_after, self.trust_policy_ignore_after.take());
     }
 

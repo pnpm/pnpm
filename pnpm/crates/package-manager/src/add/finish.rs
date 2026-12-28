@@ -30,7 +30,7 @@ pub(super) fn finish_single_add<Reporter: self::Reporter>(
         Err(err) => return Err(AddError::Install(err)),
     };
     persist_manifest::<Reporter>(manifest)?;
-    post_install_prune(add.config, Some(workspace_dir), manifest)
+    post_install_prune::<Reporter>(add.config, Some(workspace_dir), manifest)
         .map_err(AddError::WriteWorkspaceManifest)?;
     if let Some(err) = ignored_builds {
         return Err(AddError::Install(err));
@@ -55,7 +55,7 @@ pub(super) fn finish_selected_add<Reporter: self::Reporter>(
     };
     persist_selected_manifests::<Reporter>(projects, indices)?;
 
-    post_install_prune(add.config, Some(workspace_dir), manifest)
+    post_install_prune::<Reporter>(add.config, Some(workspace_dir), manifest)
         .map_err(AddError::WriteWorkspaceManifest)?;
     if let Some(err) = ignored_builds {
         return Err(AddError::Install(err));

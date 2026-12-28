@@ -223,7 +223,7 @@ impl WorkspaceSettings {
             overrides, package_extensions, gh_release_tools, package_configs, minimum_release_age_exclude,
             minimum_release_age_ignore_missing_time, minimum_release_age_strict,
             reference_time,
-            trust_lockfile, trust_policy, trust_policy_exclude, trust_policy_exclude_prune,
+            trust_lockfile, trust_policy, trust_policy_exclude,
             trust_policy_ignore_after, init_author_name, init_author_email, init_author_url,
             init_license, init_version, pm_on_fail, versioning, save_catalog_name, tag,
             save_prefix, tag_version_prefix, pipeline_base, child_concurrency, workspace_concurrency, catalogs,
@@ -255,6 +255,9 @@ impl WorkspaceSettings {
     {
         match key {
             "agePolicy" => reset_age_policy(config, defaults),
+            "trustPolicyExcludePrune" => {
+                config.unused_trust_policy_exclusions = defaults.unused_trust_policy_exclusions;
+            }
             "macosBackup" => config.macos_backup.clone_from(&defaults.macos_backup),
             "storeDir" => config.reset_store_dir_to_default::<Sys>(base_dir),
             "lockfileDir" => reset_lockfile_dir(config, base_dir),

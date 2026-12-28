@@ -337,7 +337,7 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("trust_lockfile", Recorded { key: "trustLockfile", change: |config| config.trust_lockfile = !config.trust_lockfile }),
     ("trust_policy", Recorded { key: "trustPolicy", change: |config| { config.explicit_settings.insert("trustPolicy".into(), "off".into()); config.trust_policy = TrustPolicy::Off; } }),
     ("trust_policy_exclude", Recorded { key: "trustPolicyExclude", change: |config| config.trust_policy_exclude = Some(vec!["foo".into()]) }),
-    ("trust_policy_exclude_prune", NotAnInput("prunes exclude entries from the workspace manifest")),
+    ("unused_trust_policy_exclusions", NotAnInput("prunes exclude entries from the workspace manifest")),
     ("trust_policy_ignore_after", Recorded { key: "trustPolicyIgnoreAfter", change: |config| config.trust_policy_ignore_after = Some(1) }),
     ("unsafe_perm", NotAnInput(SCRIPTS)),
     ("unused_patch_policies", Unseen("a full install re-checks unused patches under the stricter policy, while the fast path does not record unused patch policies yet")),

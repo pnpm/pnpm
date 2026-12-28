@@ -911,3 +911,127 @@ fn global_auth_inferred_route_warns_until_declared_in_registries() {
 
     drop(root);
 }
+
+#[test]
+fn trust_policy_fields_round_trip_without_losing_the_scalar_mode() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let path = workspace.join("pnpm-workspace.yaml");
+    fs::write(&path, "trustPolicy: no-downgrade\n").unwrap();
+    for (field, value, expected) in
+        [("trustPolicy.ignoreAfter", "2h", "120\n"), ("trustPolicy.unused", "warn", "warn\n")]
+    {
+        pnpm_in(&workspace)
+            .with_args(["config", "set", "--location=project", field, value])
+            .assert()
+            .success();
+        pnpm_in(&workspace)
+            .with_args(["config", "get", field])
+            .assert()
+            .success()
+            .stdout(expected);
+    }
+    pnpm_in(&workspace)
+        .with_args(["config", "get", "trustPolicy.mode"])
+        .assert()
+        .success()
+        .stdout("no-downgrade\n");
+    pnpm_in(&workspace)
+        .with_args(["config", "get", "trustPolicyExcludePrune"])
+        .assert()
+        .success()
+        .stdout("false\n");
+    let before = fs::read_to_string(&path).unwrap();
+    pnpm_in(&workspace)
+        .with_args(["config", "set", "--location=project", "trustPolicy.ignoreAfter", "2y"])
+        .assert()
+        .failure();
+    assert_eq!(fs::read_to_string(&path).unwrap(), before);
+    drop(root);
+}
+
+#[test]
+fn trust_policy_cli_mapping_overrides_the_workspace() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "trustPolicy: no-downgrade\ntrustPolicyIgnoreAfter: 30\n",
+    )
+    .unwrap();
+    pnpm_in(&workspace)
+        .with_args([
+            r#"--config.trustPolicy={"ignoreAfter":"12h"}"#,
+            "config",
+            "get",
+            "trustPolicy.ignoreAfter",
+        ])
+        .assert()
+        .success()
+        .stdout("720\n");
+    pnpm_in(&workspace)
+        .with_args([r#"--config.trustPolicy={"mode":"typo"}"#, "install"])
+        .assert()
+        .failure();
+    drop(root);
+}
+
+#[test]
+fn trust_policy_mapping_wins_over_flat_cli_flags_in_either_order() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let policy = r#"--config.trustPolicy={"ignoreAfter":"1d","exclude":["grouped"]}"#;
+    let minutes = "--config.trustPolicyIgnoreAfter=30";
+    let flat = "--trust-policy-exclude=flat";
+    for flags in [[policy, minutes, flat], [flat, minutes, policy]] {
+        for (field, expected) in
+            [("trustPolicy.ignoreAfter", "1440\n"), ("trustPolicy.exclude[0]", "grouped\n")]
+        {
+            pnpm_in(&workspace)
+                .with_args(flags)
+                .with_args(["config", "get", field])
+                .assert()
+                .success()
+                .stdout(expected);
+        }
+    }
+    drop(root);
+}
+
+#[test]
+fn included_trust_policy_accepts_unquoted_off() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    fs::write(workspace.join("pnpm-workspace.yaml"), "include: {./policy.yaml: [trustPolicy]}\n")
+        .unwrap();
+    fs::write(workspace.join("policy.yaml"), "trustPolicy: {mode: off}\n").unwrap();
+    pnpm_in(&workspace)
+        .with_args(["config", "get", "trustPolicy.mode"])
+        .assert()
+        .success()
+        .stdout("off\n");
+    drop(root);
+}
+
+#[test]
+fn editing_a_shadowed_trust_setting_reports_the_effective_field() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let path = workspace.join("pnpm-workspace.yaml");
+    let policy = "trustPolicy: {exclude: [example]}\n";
+    fs::write(&path, policy).unwrap();
+    for command in [
+        vec!["delete", "trustPolicyExclude"],
+        vec!["set", "--json", "trustPolicyExclude", r#"["other"]"#],
+    ] {
+        let output = pnpm_in(&workspace)
+            .with_args(["config", "--location=project"])
+            .with_args(command)
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        let message = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
+        assert!(message.contains("trustPolicy.exclude"), "{message}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), policy);
+    }
+    drop(root);
+}

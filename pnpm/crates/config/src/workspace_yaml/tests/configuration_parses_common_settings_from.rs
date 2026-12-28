@@ -600,7 +600,7 @@ trustPolicyIgnoreAfter: 525600
     assert_eq!(settings.minimum_release_age_ignore_missing_time, Some(true));
     assert_eq!(settings.minimum_release_age_strict, Some(true));
     assert_eq!(settings.trust_lockfile, Some(true));
-    assert_eq!(settings.trust_policy, Some(TrustPolicy::NoDowngrade));
+    assert_eq!(settings.trust_policy_mode(), Some(TrustPolicy::NoDowngrade));
     assert_eq!(settings.trust_policy_exclude.as_deref(), Some(&["@scope/legacy".to_string()][..]));
     assert_eq!(settings.trust_policy_ignore_after, Some(525_600));
 

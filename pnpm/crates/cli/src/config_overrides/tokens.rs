@@ -216,7 +216,7 @@ pub(super) const BARE_SETTING_FLAGS: [(&str, SettingArity); 51] = [
     ("strict-peer-dependencies", SettingArity::Boolean),
     ("strict-ssl", SettingArity::Boolean),
     ("trust-lockfile", SettingArity::Boolean),
-    ("trust-policy", SettingArity::Parsed(is_enum::<TrustPolicy>)),
+    ("trust-policy", SettingArity::Parsed(is_trust_policy)),
     ("trust-policy-exclude", SettingArity::Text),
     ("trust-policy-ignore-after", SettingArity::Parsed(is_u64)),
     ("unsafe-perm", SettingArity::Boolean),
@@ -242,6 +242,12 @@ fn is_u64(value: &str) -> bool {
 )]
 fn is_enum<Value: serde::de::DeserializeOwned>(value: &str) -> bool {
     parse_enum::<Value>(value.to_owned()).is_some()
+}
+
+fn is_trust_policy(value: &str) -> bool {
+    is_enum::<TrustPolicy>(value)
+        || (value.trim_start().starts_with('{')
+            && serde_json::from_str::<pnpm_config::TrustSettings>(value).is_ok())
 }
 
 fn is_node_linker(value: &str) -> bool {

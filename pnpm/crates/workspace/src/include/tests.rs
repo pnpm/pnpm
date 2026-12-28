@@ -1295,3 +1295,38 @@ fn null_age_policy_fields_leave_flat_settings_to_their_owner() {
         load(dir.path()).unwrap();
     }
 }
+
+#[test]
+fn grouped_trust_policy_cannot_override_another_owner() {
+    for (key, value) in [
+        ("trustPolicyExclude", "{exclude: [gone]}"),
+        ("trustPolicyIgnoreAfter", "{ignoreAfter: 1d}"),
+        ("trustPolicyExcludePrune", "{unused: prune}"),
+    ] {
+        let dir = workspace(&[
+            (
+                "pnpm-workspace.yaml",
+                &format!("include:\n  ./policy.yaml: [trustPolicy]\n{key}: true\n"),
+            ),
+            ("policy.yaml", &format!("trustPolicy: {value}\n")),
+        ]);
+        assert!(matches!(load(dir.path()).unwrap_err(), IncludeError::DuplicateSetting { .. }));
+    }
+}
+
+#[test]
+fn a_config_dependency_delegated_trust_policy_owns_the_fields_it_sets() {
+    let dir = policy_workspace(
+        r#"{"name":"@acme/policy","pnpm":{"config":"./config.yaml"}}"#,
+        &[(
+            "config.yaml",
+            "trustPolicy: {mode: no-downgrade, exclude: [example], ignoreAfter: 2w, unused: warn}\n",
+        )],
+    );
+    let document = load(dir.path()).unwrap();
+    for key in
+        ["trustPolicy", "trustPolicyExclude", "trustPolicyIgnoreAfter", "trustPolicyExcludePrune"]
+    {
+        assert_eq!(local_owner(&document, &setting(key)).as_deref(), Some("@acme/policy"));
+    }
+}

@@ -91,7 +91,7 @@ impl Include {
         let SettingSlot::Setting(name) = slot else {
             return false;
         };
-        if key == "agePolicy" {
+        if matches!(key, "agePolicy" | "trustPolicy") {
             return true;
         }
         name.strip_suffix(".unused") == Some(key)
@@ -157,10 +157,23 @@ pub(super) fn defined_slots(key: &str, value: &Value) -> Vec<SettingSlot> {
         },
         _ => vec![SettingSlot::Setting(canonical_setting_name(key).to_string())],
     };
-    if key == "agePolicy" {
-        add_age_policy_slots(&mut slots, value);
-    } else {
-        add_option_slots(&mut slots, key, value);
+    match key {
+        "agePolicy" => add_age_policy_slots(&mut slots, value),
+        "trustPolicy" => {
+            for (field, alias) in [
+                ("exclude", "trustPolicyExclude"),
+                ("unused", "trustPolicyExcludePrune"),
+                ("ignoreAfter", "trustPolicyIgnoreAfter"),
+            ] {
+                if value
+                    .get(field)
+                    .is_some_and(|field| !field.is_null())
+                {
+                    slots.push(SettingSlot::Setting(alias.to_owned()));
+                }
+            }
+        }
+        _ => add_option_slots(&mut slots, key, value),
     }
     slots
 }

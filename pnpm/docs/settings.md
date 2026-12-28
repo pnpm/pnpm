@@ -168,6 +168,7 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
 * [referenceTime](./settings/dependency-resolution.md#referencetime)
 * [minimumReleaseAgeStrict](./settings/dependency-resolution.md#minimumreleaseagestrict)
 * [trustPolicy](./settings/dependency-resolution.md#trustpolicy)
+  * [trustPolicy.unused](./settings/dependency-resolution.md#trustpolicyunused)
 * [trustPolicyExclude](./settings/dependency-resolution.md#trustpolicyexclude)
 * [trustPolicyIgnoreAfter](./settings/dependency-resolution.md#trustpolicyignoreafter)
 * [trustPolicyExcludePrune](./settings/dependency-resolution.md#trustpolicyexcludeprune)

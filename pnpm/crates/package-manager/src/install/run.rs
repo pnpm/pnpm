@@ -61,8 +61,10 @@ use crate::{
     ProjectMutation,
     UpdateSeedPolicy,
     catalog_cleanup::{
+        checks_workspace_entries,
         lockfile_catalogs,
         post_install_prune,
+        repeat_install_trust_warning,
         write_workspace_catalogs,
         write_workspace_catalogs_selected,
     },
@@ -170,14 +172,8 @@ where
         time_machine_exclusions: &mut super::time_machine::TimeMachineExclusions,
     ) -> Result<(), InstallError> {
         let (config, manifest) = (self.context.config, self.context.manifest);
-        let record_state = options.save.workspace_state
-            && config.shares_one_lockfile()
-            && crate::PrunedInstallExclusions::enabled(config)
-            && !mode::effective_lockfile_only(
-                config,
-                self.execution.lockfile_only,
-                options.rebuild.as_ref(),
-            );
+        let wanted = self.context.lockfile;
+        let record_state = self.records_pruned_exclusions(&options);
         let outcome = Box::pin(self.run_inner_impl::<Reporter>(
             options,
             tool_resolver,
@@ -188,24 +184,42 @@ where
             Lockfile::clean_git_branch_lockfiles(&lockfile_dir)
                 .map_err(InstallError::CleanGitBranchLockfiles)?;
         }
-        if prune_excludes
-            && let InstallRunOutcome::LockfileSettled { workspace_manifest_dir } = outcome
-        {
-            let installed = record_state
-                .then(|| {
-                    super::InstalledWorkspaceState::from_project(
-                        config.lockfile_dir_for(&workspace_manifest_dir),
-                        config,
-                    )
-                })
-                .flatten();
-            let pruned = post_install_prune(config, Some(&workspace_manifest_dir), manifest)
-                .map_err(InstallError::WriteWorkspaceManifest)?;
-            if let Some(installed) = installed {
-                installed.record_pruned_exclusions::<Reporter>(config, &pruned);
+        if !prune_excludes {
+            return Ok(());
+        }
+        let InstallRunOutcome::LockfileSettled { workspace_manifest_dir } = outcome else {
+            if let Some(message) = repeat_install_trust_warning(config, manifest, wanted) {
+                pnpm_reporter::emit_global_warning::<Reporter>(&message);
             }
+            return Ok(());
+        };
+        let installed = record_state
+            .then(|| {
+                super::InstalledWorkspaceState::from_project(
+                    config.lockfile_dir_for(&workspace_manifest_dir),
+                    config,
+                )
+            })
+            .flatten();
+        let pruned =
+            post_install_prune::<Reporter>(config, Some(&workspace_manifest_dir), manifest)
+                .map_err(InstallError::WriteWorkspaceManifest)?;
+        if let Some(installed) = installed {
+            installed.record_pruned_exclusions::<Reporter>(config, &pruned);
         }
         Ok(())
+    }
+
+    fn records_pruned_exclusions(&self, options: &InstallRunOptions<'_, '_>) -> bool {
+        let config = self.context.config;
+        options.save.workspace_state
+            && config.shares_one_lockfile()
+            && crate::PrunedInstallExclusions::enabled(config)
+            && !mode::effective_lockfile_only(
+                config,
+                self.execution.lockfile_only,
+                options.rebuild.as_ref(),
+            )
     }
 
     /// Whether this run owes the [`post_install_prune`] pass over the
@@ -222,9 +236,7 @@ where
             && self.context.config.lockfile
             && options.save.writes_lockfile()
             && !self.execution.dry_run
-            && (self.context.config.minimum_release_age_exclude_prune
-                || self.context.config.trust_policy_exclude_prune
-                || self.context.config.prunes_unused_permissions())
+            && checks_workspace_entries(self.context.config)
     }
 
     /// Separate what every phase reads from what one of them consumes.

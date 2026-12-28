@@ -281,6 +281,20 @@ fn auth_value(config: &Config, key: &str) -> Value {
 /// config record. An empty path returns the whole record.
 fn lookup_by_property_path(config: &Config, property_path: &str) -> Result<Value, ConfigError> {
     let segments = parse_config_property_path(property_path)?;
+    if let [Segment::Key(root), fields @ ..] = &segments[..]
+        && root == "trustPolicy"
+        && !fields.is_empty()
+    {
+        let policy = serde_json::json!({
+            "mode": config.trust_policy,
+            "ignoreAfter": config.trust_policy_ignore_after,
+            "exclude": config.trust_policy_exclude,
+            "unused": config.unused_trust_policy_exclusions,
+        });
+        return Ok(property_path::get_object_value_by_property_path(&policy, fields)
+            .cloned()
+            .unwrap_or(Value::Null));
+    }
     let record = Value::Object(config_to_record(config));
     if segments.is_empty() {
         return Ok(record);
