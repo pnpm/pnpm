@@ -282,6 +282,24 @@ fn remove_path_if_exists(path: &Path) -> miette::Result<()> {
     }
 }
 
+fn remove_copied_manifest(path: &Path) -> miette::Result<()> {
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => {
+            return Err(error)
+                .into_diagnostic()
+                .wrap_err_with(|| format!("read deploy path {}", path.display()));
+        }
+    };
+    // A packlist can explicitly include a real directory with an alternate
+    // manifest's name. Only remove a file or a link, never a directory tree.
+    if metadata.is_dir() && !is_unsafe_deploy_link(&metadata) {
+        return Ok(());
+    }
+    remove_path_if_exists(path)
+}
+
 fn is_unsafe_deploy_link(metadata: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
@@ -432,7 +450,7 @@ pub(super) fn write_deploy_files(
     }
     for basename in PROJECT_MANIFEST_BASENAMES {
         if *basename != "package.json" {
-            remove_path_if_exists(&deploy_dir.join(basename))?;
+            remove_copied_manifest(&deploy_dir.join(basename))?;
         }
     }
     write_atomic(&deploy_dir.join("package.json"), manifest.as_bytes())

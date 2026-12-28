@@ -1281,6 +1281,34 @@ fn deploy_removes_copied_yaml_and_json5_manifests() {
     drop(root);
 }
 
+#[test]
+fn deploy_keeps_an_explicitly_included_directory_with_an_alternate_manifest_name() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    fs::write(workspace.join("pnpm-workspace.yaml"), "packages:\n  - packages/*\n").unwrap();
+    let app = workspace.join("packages/app");
+    fs::create_dir_all(app.join("package.json5")).unwrap();
+    fs::write(
+        app.join("package.json"),
+        r#"{"name":"app","version":"1.0.0","files":["package.json5"]}"#,
+    )
+    .unwrap();
+    fs::write(app.join("package.json5/keep.txt"), "keep\n").unwrap();
+
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+    pnpm_cmd(&workspace)
+        .with_args(["--filter", "app", "deploy", "deployed"])
+        .assert()
+        .success();
+
+    let deployed = workspace.join("deployed");
+    assert_eq!(fs::read_to_string(deployed.join("package.json5/keep.txt")).unwrap(), "keep\n",);
+    assert!(deployed.join("package.json").exists());
+    drop(root);
+}
+
 mod legacy;
 
 mod legacy_lockfile_verification;
