@@ -35,7 +35,7 @@ pub(crate) fn sync(source: &str, original: &Value, target: &Value) -> Option<Str
     let mut editor = Editor { style: Style::detect(&root), bare_names: Vec::new() };
     editor.sync_node(root.value()?, original, target);
     // The CST prints a name's raw text as stored, so a bare identifier can
-    // stand in the string literal it wrote. Decoding such a name panics, so
+    // stand in the string literal it wrote. Such a name no longer decodes, so
     // this runs only once no lookup by name is left.
     for name in editor.bare_names {
         if let Ok(key) = name.decoded_value() {
