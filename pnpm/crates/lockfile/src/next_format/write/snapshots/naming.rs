@@ -17,11 +17,66 @@ use crate::{
     SnapshotDepRef,
 };
 use std::collections::{
+    BTreeMap,
     HashMap,
     HashSet,
 };
 
+const MAX_NESTED_REFERENCES: usize = 32;
+
 impl Snapshots<'_> {
+    /// Start with unique versions. Prove one more level at a time so a
+    /// shared provider can identify its parents without expanding every path.
+    pub(super) fn select_distinguishing_peers(&mut self) {
+        let mut pending: Vec<_> = self.varying
+            .iter()
+            .enumerate()
+            .filter(|(_, group)| !group.distinguished && !group.unique_providers.is_empty())
+            .map(|(index, _)| index)
+            .collect();
+        for _ in 1..MAX_NESTED_REFERENCES {
+            let choices: Vec<_> = pending
+                .iter()
+                .filter_map(|&index| self.distinguishing_provider(index))
+                .collect();
+            if choices.is_empty() {
+                break;
+            }
+            // Apply a complete round together so package order cannot decide a tie.
+            for (index, name) in choices {
+                let group = &mut self.varying[index];
+                group.names.retain(|peer| *peer == name);
+                group.distinguished = true;
+            }
+            pending.retain(|&index| !self.varying[index].distinguished);
+        }
+    }
+
+    fn distinguishing_provider(&self, index: usize) -> Option<(usize, PkgName)> {
+        let snapshots = &self.by_package[index].1;
+        self.varying[index].unique_providers
+            .iter()
+            .find(|name| {
+                snapshots
+                    .iter()
+                    .all(|entry| self.named_by_provider(entry, name))
+            })
+            .map(|name| (index, name.clone()))
+    }
+
+    fn named_by_provider(&self, snapshot: &Snapshot<'_>, name: &PkgName) -> bool {
+        let Some((_, reference)) = snapshot
+            .bindings()
+            .find(|(peer, _)| *peer == name)
+        else {
+            return false;
+        };
+        let Some(target) = reference.resolve(name) else { return false };
+        let Some(&(package, _)) = self.index.get(&target) else { return false };
+        self.varying[package].distinguished
+            && self.binding_needs_nested(snapshot.key, name, reference)
+    }
+
     pub(super) fn naming_bindings_in(
         &self,
         target: &PackageKey,
@@ -86,19 +141,74 @@ pub(super) fn varying_bindings(snapshots: &[Snapshot<'_>]) -> BindingVariation {
         }
     }
     let mut variation = BindingVariation::default();
-    for (name, (bound, count)) in values {
-        if bound.len() > 1 || count < snapshots.len() {
-            variation.names.insert(name.clone());
-        }
-        variation.nested.extend(ambiguous_versions(bound).map(|version| (name.clone(), version)));
+    let plain = values
+        .into_iter()
+        .filter_map(|(name, (bound, count))| {
+            variation.record_peer(name, bound, count, snapshots.len())
+        })
+        .collect();
+    variation.distinguished = versions_distinguish(snapshots, &plain);
+    if variation.distinguished && !variation.nested.is_empty() {
+        variation.names = plain;
     }
+    variation.unique_providers.sort_unstable_by(|left, right| {
+        left.as_parts().cmp(&right.as_parts())
+    });
     variation
+}
+
+fn versions_distinguish(snapshots: &[Snapshot<'_>], names: &HashSet<PkgName>) -> bool {
+    if names.is_empty() {
+        return false;
+    }
+    let mut seen = HashSet::new();
+    snapshots
+        .iter()
+        .all(|snapshot| {
+            let versions: BTreeMap<_, _> = snapshot
+                .bindings()
+                .filter(|(name, _)| names.contains(*name))
+                .map(|(name, reference)| (name.as_parts(), without_groups(reference)))
+                .collect();
+            versions.len() == names.len() && seen.insert(versions)
+        })
 }
 
 #[derive(Default)]
 pub(super) struct BindingVariation {
     pub(super) names: HashSet<PkgName>,
     nested: HashSet<(PkgName, SnapshotDepRef)>,
+    distinguished: bool,
+    unique_providers: Vec<PkgName>,
+}
+
+impl BindingVariation {
+    /// Record the variants and return the peer if its plain version can
+    /// identify its provider in every snapshot.
+    fn record_peer(
+        &mut self,
+        name: &PkgName,
+        bound: HashSet<SnapshotDepRef>,
+        count: usize,
+        total: usize,
+    ) -> Option<PkgName> {
+        let distinct = bound.len();
+        if distinct == 1 && count >= total {
+            return None;
+        }
+        self.names.insert(name.clone());
+        let mut ambiguous = ambiguous_versions(bound).peekable();
+        if count == total {
+            if ambiguous.peek().is_none() {
+                return Some(name.clone());
+            }
+            if distinct == count {
+                self.unique_providers.push(name.clone());
+            }
+        }
+        self.nested.extend(ambiguous.map(|version| (name.clone(), version)));
+        None
+    }
 }
 
 pub(super) struct NamingBudget {
@@ -115,9 +225,9 @@ impl Default for NamingBudget {
 impl NamingBudget {
     fn enter(&mut self, target: &PackageKey) -> Result<(), NextFormatError> {
         // Each level adds a reference and a `with` map; leave room for the document's containers.
-        if self.visiting.len() >= 32 {
+        if self.visiting.len() >= MAX_NESTED_REFERENCES {
             return Err(NextFormatError::NotRepresentable {
-                detail: "peer bindings exceed 32 nested references".to_string(),
+                detail: format!("peer bindings exceed {MAX_NESTED_REFERENCES} nested references"),
             });
         }
         self.visiting.insert(target.clone());
