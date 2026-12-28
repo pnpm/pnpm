@@ -21,6 +21,9 @@ With [`enableGlobalVirtualStore`](../settings/node-modules.md#enableglobalvirtua
 enabled, pnpm checks the packages recorded by the last install if that record is
 available.
 
+If pnpm finds no lockfile for the project, it checks nothing and returns exit
+code 0.
+
 Returns exit code 0 if the content of the package is the same as it was at the
 time of unpacking. Otherwise it fails with `ERR_PNPM_MODIFIED_DEPENDENCY` and
 lists the modified packages.
