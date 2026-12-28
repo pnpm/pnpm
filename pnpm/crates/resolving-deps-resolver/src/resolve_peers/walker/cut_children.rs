@@ -62,12 +62,11 @@ impl Walker<'_> {
             .collect()
     }
 
-    /// Find or queue the occurrence every cut edge of `node_id` leads to in
-    /// the context the node gives its children. Discovery has no use for the
-    /// edges themselves, see [`Self::discover_cut_only_targets`].
+    /// Find or queue the occurrence every cut edge of a node leads to in
+    /// `child_walk`, the context the node gives its children. Discovery has no
+    /// use for the edges themselves, see [`Self::discover_cut_only_targets`].
     pub(super) fn place_cut_children(
         &mut self,
-        node_id: &NodeId,
         entry: &NodeEntry,
         child_walk: &NodeWalkContext<'_>,
     ) -> CutChildren {
@@ -87,7 +86,7 @@ impl Walker<'_> {
             }
             return cut_children;
         }
-        let position = self.cut_position(node_id, entry, child_walk);
+        let position = self.cut_position(entry, child_walk);
         let mut own_refs = self.peer_provider_parent_refs(&entry.provider_children);
         own_refs.extend(self.cut_provider_refs(entry, child_walk));
         for edge in edges {

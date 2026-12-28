@@ -43,7 +43,10 @@ use rustc_hash::{
 };
 use std::{
     cell::RefCell,
-    collections::BTreeMap,
+    collections::{
+        BTreeMap,
+        BTreeSet,
+    },
     sync::Arc,
 };
 
@@ -202,12 +205,16 @@ impl ViewGeneration {
 #[derive(Debug, Default)]
 pub(super) struct PeerProviderIndex {
     pub(super) children_by_pkg_id: HashMap<Arc<str>, PeerProviderChildren>,
+    /// See [`Walker::peers_of_subtree`]. A subtree can grow between two
+    /// walkers, so each one starts without the sets of the previous one.
+    pub(super) peers_of_subtree: RefCell<HashMap<Arc<str>, Arc<BTreeSet<String>>>>,
     peer_names: HashSet<String>,
 }
 
 impl PeerProviderIndex {
     /// Bring the index up to `tree` and its peer names.
     pub(super) fn refresh(&mut self, tree: &ResolvedTree) {
+        self.peers_of_subtree.get_mut().clear();
         if self.peer_names != tree.all_peer_dep_names {
             self.children_by_pkg_id.clear();
             self.peer_names.clone_from(&tree.all_peer_dep_names);

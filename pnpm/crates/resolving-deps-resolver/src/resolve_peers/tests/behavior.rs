@@ -33,7 +33,7 @@ use std::{
 };
 
 #[test]
-fn same_package_child_does_not_shadow_inherited_parent_and_bubbles_by_name() {
+fn same_package_child_shadows_inherited_parent_whose_peer_differs() {
     let x1 = NodeId::leaf("x@1.0.0");
     let x2 = NodeId::leaf("x@2.0.0");
     let p_root = NodeId::next();
@@ -77,13 +77,13 @@ fn same_package_child_does_not_shadow_inherited_parent_and_bubbles_by_name() {
 
     assert_eq!(result.direct_dependencies_by_alias.get("mid"), Some(&DepPath::from("mid@1.0.0")));
     assert!(
-        result.graph.contains_key(&DepPath::from("plugin@1.0.0(p@1.0.0(x@1.0.0))")),
-        "plugin should resolve p from the inherited root context: {:#?}",
+        result.graph.contains_key(&DepPath::from("plugin@1.0.0(p@1.0.0(x@2.0.0))")),
+        "plugin should resolve p from mid: {:#?}",
         result.graph.keys().collect::<Vec<_>>(),
     );
     assert!(
-        !result.graph.contains_key(&DepPath::from("plugin@1.0.0(p@1.0.0(x@2.0.0))")),
-        "same-package child p must not shadow inherited p: {:#?}",
+        !result.graph.contains_key(&DepPath::from("plugin@1.0.0(p@1.0.0(x@1.0.0))")),
+        "plugin must not get a p that uses the x of the root: {:#?}",
         result.graph.keys().collect::<Vec<_>>(),
     );
 }

@@ -1361,10 +1361,10 @@ async fn a_cached_binding_to_a_declared_provider_does_not_bind_an_optional_peer_
 }
 
 /// `b` peer-depends on `a`, and `d` deep under `b` peer-depends on `b`. `x`
-/// brings in `a@2.0.0`, whose own `b` the importer's hoisted `b` stands in
-/// for, so `d` keeps a single variant.
+/// brings in `a@2.0.0`, whose own `b` takes that `a`, so the importer's hoisted
+/// `b` does not stand in for it.
 #[tokio::test]
-async fn a_hoisted_peer_provider_keeps_standing_in_for_an_equal_ancestor_provider() {
+async fn a_hoisted_peer_provider_does_not_stand_in_for_one_whose_peer_differs() {
     let mut table = HashMap::default();
     let manifests = [
         serde_json::json!({ "name": "a", "version": "1.0.0", "dependencies": { "b": "1.0.0" } }),
@@ -1409,5 +1409,5 @@ async fn a_hoisted_peer_provider_keeps_standing_in_for_an_equal_ancestor_provide
         .filter(|dep_path| dep_path.starts_with("d@"))
         .collect();
     d_variants.sort();
-    assert_eq!(d_variants, ["d@1.0.0(b@1.0.0(a@1.0.0))"]);
+    assert_eq!(d_variants, ["d@1.0.0(b@1.0.0(a@1.0.0))", "d@1.0.0(b@1.0.0(a@2.0.0))"]);
 }

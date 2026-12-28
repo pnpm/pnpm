@@ -52,6 +52,7 @@ mod cut_children;
 mod cut_providers;
 
 mod node_walk;
+mod own_providers;
 
 use crate::{
     dependencies_graph::{

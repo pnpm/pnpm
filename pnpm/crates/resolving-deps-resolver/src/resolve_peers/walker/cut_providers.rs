@@ -16,6 +16,7 @@ use crate::{
         ParentPkgInfo,
         ParentRef,
         ParentRefs,
+        SharedChain,
         version_gte,
     },
     resolved_tree::{
@@ -89,6 +90,9 @@ impl Provider {
         Some(Provider { id, is_restricted: false })
     }
 }
+
+/// The packages a provider sees for the peers of the workspace.
+type SeenPackages = HashMap<String, ParentPkgInfo>;
 
 /// The providers an importer seeds the walk of its dependencies with.
 #[derive(Debug, Default)]
@@ -271,11 +275,11 @@ impl Walker<'_> {
 
     /// The providers `target` sees behind a cut edge of the package of
     /// `entry`, whose children are walked in `child_walk`.
-    pub(super) fn cut_providers(
-        &self,
+    pub(super) fn cut_providers<'a>(
+        &'a self,
         target: &str,
         entry: &NodeEntry,
-        child_walk: &NodeWalkContext<'_>,
+        child_walk: &NodeWalkContext<'a>,
     ) -> CutProviders {
         let varying = &self.traversal.cut_targets.providers.varying;
         let Some(peers) = varying.peers_of_target(target) else { return CutProviders::default() };
@@ -298,7 +302,7 @@ impl Walker<'_> {
             if let (Some(pkg_id), Some(siblings)) =
                 (provider.as_ref().and_then(Provider::pkg_id), siblings)
             {
-                pending.push_back((Arc::clone(pkg_id), &**siblings));
+                pending.push_back((SharedChain::default().pushed(Arc::clone(pkg_id)), &**siblings));
             }
             by_peer_name.insert(name.clone(), provider);
         }
@@ -308,25 +312,39 @@ impl Walker<'_> {
     /// The varying peers of the `pending` providers, and of their providers.
     /// Each comes with the packages it sees, which differ between occurrences
     /// of one package.
-    fn nested_providers(
-        &self,
-        mut pending: VecDeque<(Arc<str>, &HashMap<String, ParentPkgInfo>)>,
+    ///
+    /// A chain of providers ends at a package it already contains. Providers
+    /// that are peers of each other could otherwise nest one level deeper on
+    /// every pass around a cycle, and no two passes would see the same ones.
+    fn nested_providers<'a>(
+        &'a self,
+        mut pending: VecDeque<(SharedChain<Arc<str>>, &'a SeenPackages)>,
     ) -> Vec<(String, Option<Provider>)> {
         let varying = &self.traversal.cut_targets.providers.varying;
         let mut visited = HashSet::default();
         let mut nested = Vec::new();
-        while let Some((pkg_id, siblings)) = pending.pop_front() {
-            if !visited.insert((Arc::clone(&pkg_id), std::ptr::from_ref(siblings))) {
+        while let Some((chain, siblings)) = pending.pop_front() {
+            let Some(pkg_id) = chain.iter().next() else { continue };
+            if !visited.insert((Arc::clone(pkg_id), std::ptr::from_ref(siblings))) {
                 continue;
             }
-            for name in varying.peers_of_provider(&pkg_id) {
-                let provider = siblings.get(name).and_then(Provider::of_parent);
-                if let Some(pkg_id) = provider.as_ref().and_then(Provider::pkg_id) {
-                    pending.push_back((Arc::clone(pkg_id), siblings));
+            for name in varying.peers_of_provider(pkg_id) {
+                let parent = siblings.get(name);
+                let provider = parent.and_then(Provider::of_parent);
+                if let Some(pkg_id) = provider.as_ref().and_then(Provider::pkg_id)
+                    && !chain.contains_str(pkg_id)
+                {
+                    let siblings = self.packages_seen_by(parent).unwrap_or(siblings);
+                    pending.push_back((chain.pushed(Arc::clone(pkg_id)), siblings));
                 }
                 nested.push((name.clone(), provider));
             }
         }
         nested
+    }
+
+    fn packages_seen_by(&self, provider: Option<&ParentPkgInfo>) -> Option<&SeenPackages> {
+        let node_id = provider?.node_id.as_ref()?;
+        self.caches.parent_pkgs_of_node.get(node_id).map(|seen| &**seen)
     }
 }
