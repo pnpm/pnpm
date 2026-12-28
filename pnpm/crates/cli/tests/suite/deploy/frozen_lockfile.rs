@@ -275,15 +275,16 @@ fn write_workspace_locked_before_pre_resolution(
     append_workspace_yaml_key(workspace, "globalPnpmfile", "./hook.mjs");
 }
 
+/// The checksum of no local pnpmfile, as a global one is not hashed.
+const RECORD_PNPMFILE_CHECKSUM: &str =
+    "wantedLockfile.pnpmfileChecksum ??= 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='";
+
 #[test]
 fn frozen_deploy_checks_the_settings_pre_resolution_leaves_in_the_lockfile() {
-    // The checksum of no local pnpmfile, as a global one is not hashed.
-    let statement =
-        "wantedLockfile.pnpmfileChecksum ??= 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='";
     for mode in DEPLOY_MODES {
         let fixture = CommandTempCwd::init().add_mocked_registry();
         let workspace = &fixture.workspace;
-        write_workspace_locked_before_pre_resolution(workspace, mode, statement);
+        write_workspace_locked_before_pre_resolution(workspace, mode, RECORD_PNPMFILE_CHECKSUM);
         let locked = lockfile_contents(workspace);
 
         let output = deploy_app(workspace, mode, &["--frozen-lockfile", "out"]);
@@ -300,14 +301,14 @@ fn frozen_deploy_checks_the_settings_pre_resolution_leaves_in_the_lockfile() {
 #[test]
 fn frozen_deploy_rejects_settings_drift_pre_resolution_does_not_repair() {
     for mode in DEPLOY_MODES {
-        let fixture = CommandTempCwd::init().add_mocked_registry();
-        let workspace = &fixture.workspace;
-        write_workspace_locked_before_pre_resolution(workspace, mode, "");
-
-        for args in [
-            &["--frozen-lockfile", "out"][..],
-            &["--frozen-lockfile", "--ignore-manifest-check", "out"],
+        // `--ignore-manifest-check` skips the hook that would repair the drift.
+        for (statement, args) in [
+            ("", &["--frozen-lockfile", "out"][..]),
+            (RECORD_PNPMFILE_CHECKSUM, &["--frozen-lockfile", "--ignore-manifest-check", "out"]),
         ] {
+            let fixture = CommandTempCwd::init().add_mocked_registry();
+            let workspace = &fixture.workspace;
+            write_workspace_locked_before_pre_resolution(workspace, mode, statement);
             let output = deploy_app(workspace, mode, args);
             assert_rejected(
                 &output,
