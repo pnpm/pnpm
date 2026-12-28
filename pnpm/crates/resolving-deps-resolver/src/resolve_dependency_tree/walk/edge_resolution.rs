@@ -4,7 +4,6 @@ use super::{
         lock_recoverable,
         manifest::{
             build_pkg_id_with_patch_hash,
-            is_exotic_resolved_via,
             report_created_package,
         },
         reuse::{
@@ -40,7 +39,10 @@ use super::{
         pin_patched_revision,
     },
     node_alias,
-    non_local_subdeps::reject_non_local_filesystem_subdep,
+    non_local_subdeps::{
+        reject_exotic_subdep,
+        reject_non_local_filesystem_subdep,
+    },
     package_root_link::package_root_link_result,
     parent_ids_contain_sequence,
     workspace_resolution::resolve_wanted_cached,
@@ -157,7 +159,9 @@ where
         return Ok(NodeSeed::Done(None));
     }
 
-    seed_pending(ctx, &wanted, result, &edge, ResolvedEdge { id, prior_key, current_is_optional })
+    let resolved =
+        ResolvedEdge { id, prior_key, children_key: current_pkg_key, current_is_optional };
+    seed_pending(ctx, &wanted, result, &edge, resolved)
 }
 
 /// Memoise the per-wanted resolve. The first caller for a given
@@ -377,7 +381,10 @@ fn recheck_against_minimum_release_age(
 /// What a freshly resolved edge settled before its node seeds.
 pub(super) struct ResolvedEdge {
     pub(super) id: String,
+    /// The entry whose locked peer context the node keeps.
     pub(super) prior_key: Option<PkgNameVerPeer>,
+    /// The entry whose snapshot pins the node's children.
+    pub(super) children_key: Option<PkgNameVerPeer>,
     pub(super) current_is_optional: bool,
 }
 
@@ -426,7 +433,10 @@ pub(super) fn seed_pending(
         resolves_children_through_catalogs: identity.resolves_children_through_catalogs,
         peer_shadowed,
         claim: None,
-        lockfile: super::PendingNodeLockfile { prior_key: resolved.prior_key, locked_resolution },
+        lockfile: super::PendingNodeLockfile {
+            prior_key: resolved.children_key,
+            locked_resolution,
+        },
         identity: super::PendingNodeIdentity { id, alias, node_id: identity.node_id },
         ancestry,
     })))
@@ -555,29 +565,6 @@ pub(super) fn record_workspace_manifest_identity(
         return;
     };
     ctx.workspace.versions.record_workspace_manifest_identity(id.to_owned(), name, version);
-}
-
-pub(super) fn reject_exotic_subdep(
-    ctx: &TreeCtx,
-    wanted: &WantedDependency,
-    result: &pnpm_resolving_resolver_base::ResolveResult,
-    depth: i32,
-    parent_is_workspace: bool,
-) -> Result<(), ResolveDependencyTreeError> {
-    if !ctx.options.base.policy.block_exotic_subdeps
-        || depth == 0
-        || parent_is_workspace
-        || !is_exotic_resolved_via(&result.resolved_via)
-    {
-        return Ok(());
-    }
-    Err(ResolveDependencyTreeError::ExoticSubdep {
-        specifier: wanted.alias
-            .clone()
-            .or_else(|| wanted.bare_specifier.clone())
-            .unwrap_or_default(),
-        resolved_via: result.resolved_via.clone(),
-    })
 }
 
 impl ChildEdge<'_> {

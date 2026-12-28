@@ -128,6 +128,47 @@ fn offline_deploy_reuses_locked_optional_peer_bindings() {
 }
 
 #[test]
+fn offline_deploy_reuses_locked_dependencies_of_auto_installed_peers() {
+    for mode in ["shared", "separate", "legacy"] {
+        let fixture = CommandTempCwd::init().add_mocked_registry();
+        let workspace = &fixture.workspace;
+        append_workspace_yaml_key(workspace, "packages", "\n  - .");
+        append_workspace_yaml_key(workspace, "sharedWorkspaceLockfile", mode != "separate");
+        append_workspace_yaml_key(workspace, "autoInstallPeers", true);
+        append_workspace_yaml_key(workspace, "trustLockfile", true);
+        append_workspace_yaml_key(workspace, "ignoreScripts", true);
+        fs::write(
+            workspace.join("package.json"),
+            serde_json::to_vec(&serde_json::json!({
+                "name": "app",
+                "version": "1.0.0",
+                "devDependencies": { "@pnpm.e2e/has-pkg-with-1-dep-peer": "1.0.0" },
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        pnpm_cmd(workspace)
+            .with_arg("install")
+            .assert()
+            .success();
+        let lockfile = fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).unwrap();
+        fs::remove_dir_all(&fixture.npmrc_info.cache_dir).unwrap();
+        let mut deploy = pnpm_cmd(workspace)
+            .with_args(["--filter=.", "deploy", "out", "--offline", "--frozen-lockfile"]);
+        if mode == "legacy" {
+            deploy = deploy.with_arg("--legacy");
+        }
+        deploy.assert().success();
+        let source = fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).unwrap();
+        let deployed =
+            fs::read_to_string(workspace.join("out/node_modules/.pnpm/lock.yaml")).unwrap();
+        eprintln!("MODE: {mode}\nBEFORE:\n{lockfile}\nAFTER:\n{source}\nDEPLOYED:\n{deployed}\n");
+        assert_eq!(source, lockfile);
+        assert_eq!(snapshots_of(&deployed), snapshots_of(&lockfile), "mode: {mode}");
+    }
+}
+
+#[test]
 fn offline_legacy_deploy_reuses_optional_peer_bindings_of_workspace_projects() {
     let fixture = CommandTempCwd::init().add_mocked_registry();
     let workspace = &fixture.workspace;
@@ -164,13 +205,6 @@ fn offline_legacy_deploy_reuses_optional_peer_bindings_of_workspace_projects() {
 /// The other is a direct dependency whose own dependency declares a peer.
 #[test]
 fn offline_deploy_keeps_locked_optional_dependencies_missing_from_the_store() {
-    let snapshots = |lockfile: &str| {
-        lockfile
-            .split_once("\nsnapshots:\n")
-            .expect("the lockfile has snapshots")
-            .1
-            .to_owned()
-    };
     for mode in ["shared", "separate", "legacy"] {
         let fixture = CommandTempCwd::init().add_mocked_registry();
         let workspace = &fixture.workspace;
@@ -203,10 +237,12 @@ fn offline_deploy_keeps_locked_optional_dependencies_missing_from_the_store() {
             deploy = deploy.with_arg("--legacy");
         }
         deploy.assert().success();
-        assert_eq!(fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).unwrap(), lockfile);
+        let source = fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).unwrap();
         let deployed =
             fs::read_to_string(workspace.join("out/node_modules/.pnpm/lock.yaml")).unwrap();
-        assert_eq!(snapshots(&deployed), snapshots(&lockfile), "mode: {mode}");
+        eprintln!("MODE: {mode}\nBEFORE:\n{lockfile}\nAFTER:\n{source}\nDEPLOYED:\n{deployed}\n");
+        assert_eq!(source, lockfile);
+        assert_eq!(snapshots_of(&deployed), snapshots_of(&lockfile), "mode: {mode}");
         let mut virtual_store = super::virtual_store_entries(&workspace.join("out"));
         virtual_store.sort();
         assert_eq!(
@@ -220,4 +256,8 @@ fn offline_deploy_keeps_locked_optional_dependencies_missing_from_the_store() {
             "mode: {mode}",
         );
     }
+}
+
+fn snapshots_of(lockfile: &str) -> &str {
+    lockfile.split_once("\nsnapshots:\n").expect("the lockfile has snapshots").1
 }
