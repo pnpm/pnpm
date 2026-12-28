@@ -60,6 +60,9 @@ pub(in super::super) struct MissingPeerInfo {
     /// Preserves the source of relative ranges through subtree cache reuse.
     pub(in super::super) declaring_pkg_id: Arc<str>,
     pub(in super::super) optional: bool,
+    /// Declared only behind an edge the walk cuts. The walk of the edge's
+    /// target reports it.
+    pub(in super::super) is_behind_cut_edge: bool,
 }
 
 /// Persistent summary of missing peers in a subtree. Child summaries
@@ -136,8 +139,10 @@ pub(super) fn merge_missing_peer_info(
         target.insert(name.to_string(), incoming.clone());
         return;
     };
+    let is_behind_cut_edge = existing.is_behind_cut_edge && incoming.is_behind_cut_edge;
+    existing.is_behind_cut_edge = is_behind_cut_edge;
     if existing.optional && !incoming.optional {
-        *existing = incoming.clone();
+        *existing = MissingPeerInfo { is_behind_cut_edge, ..incoming.clone() };
         return;
     }
     if !existing.optional && incoming.optional {
@@ -263,6 +268,7 @@ pub(super) struct NodeEntry {
 }
 
 /// The ancestor chains the node's children walk under.
+#[derive(Clone)]
 pub(super) struct ChildChains {
     pub(super) names: SharedChain<Arc<str>>,
     pub(super) node_ids: SharedChain<NodeId>,
@@ -289,6 +295,8 @@ impl ChildChains {
 pub(super) struct ChildrenWalk {
     pub(super) outputs: ChildOutputs,
     pub(super) children_map: Arc<BTreeMap<String, NodeId>>,
+    /// The targets of the node's cut edges.
+    pub(super) cut_children: BTreeMap<String, NodeId>,
     pub(super) discovery_children: Option<Arc<Vec<ChildEdge>>>,
     pub(super) realize_undo: Option<UndoRealize>,
     pub(super) chains: ChildChains,
@@ -381,4 +389,21 @@ pub(super) struct NodePeersContext<'a> {
     /// built on, so folding into it costs no extra map.
     pub(super) external_from_children: HashMap<String, NodeId>,
     pub(super) missing_from_children: &'a HashMap<String, MissingPeerInfo>,
+}
+
+pub(super) fn build_subtree_missing_summary(
+    pkg_id: &str,
+    missing_peers: &HashMap<String, MissingPeerInfo>,
+    missing_summaries: &mut Vec<Arc<MissingSummary>>,
+) -> Option<Arc<MissingSummary>> {
+    let own_missing = (!missing_peers.is_empty()).then(|| {
+        (pkg_id.to_string(), missing_peers.keys().cloned().collect())
+    });
+    match (own_missing, missing_summaries.len()) {
+        (None, 0) => None,
+        (None, 1) => missing_summaries.pop(),
+        (own, _) => {
+            Some(Arc::new(MissingSummary { own, children: std::mem::take(missing_summaries) }))
+        }
+    }
 }

@@ -12,11 +12,11 @@ pub(super) use peer_specifier::{
     peer_id_pair,
     peer_segment_names,
     remap_link_node_id,
+    version_gte,
 };
 pub(crate) use pnpm_lockfile::split_peer_suffix_segments;
 
 mod peer_specifier;
-use peer_specifier::version_gte;
 
 use crate::{
     node_id::NodeId,

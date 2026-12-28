@@ -19,6 +19,7 @@ use crate::{
             SharedChain,
         },
         walker::{
+            CutProviders,
             CycleTable,
             MissingSummary,
             NodeOutput,
@@ -217,19 +218,19 @@ impl PeerProviderIndex {
 
 /// The persistent state of the canonical cycle gate
 /// ([`Walker::cuts_cycle_edge`]): the SCC table the gate reads and the
-/// shared record-only occurrence per canonical back-edge target.
+/// record-only occurrences per canonical back-edge target.
 #[derive(Debug, Default)]
 pub(super) struct CanonicalCycleGate {
     /// The children-graph SCC ids [`Walker::cuts_cycle_edge`] reads, a
     /// function of the view's [`ResolvedTree::children_by_id`]; see
     /// [`Self::table`].
     sccs: RefCell<Option<SccTable>>,
-    /// The shared record-only occurrence per canonical back-edge
-    /// target; persisted so later rounds reuse instead of re-creating
-    /// (and re-walking) them. Entries are validated against the current
-    /// tree on lookup, so a walker over a different tree view recreates
-    /// what its tree lacks.
-    pub(super) backedge_nodes: HashMap<Arc<str>, NodeId>,
+    /// The record-only occurrences per canonical back-edge target, one
+    /// for each set of providers its cut edges see; persisted so later
+    /// rounds reuse instead of re-creating (and re-walking) them. Entries
+    /// are validated against the current tree on lookup, so a walker over
+    /// a different tree view recreates what its tree lacks.
+    pub(super) backedge_nodes: HashMap<Arc<str>, Vec<(CutProviders, NodeId)>>,
 }
 
 /// The SCC table of one view generation.

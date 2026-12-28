@@ -16,6 +16,7 @@ use super::super::{
 };
 use crate::{
     PeerDependentsDedupe,
+    PeerResolutionScope,
     node_id::NodeId,
     resolved_tree::ResolvedTree,
 };
@@ -376,4 +377,59 @@ fn peerless_version_of_cycle_member_keeps_its_external_context() {
             result.direct_dependencies_by_importer[importer]["source"],
         );
     }
+}
+
+#[test]
+fn reports_a_bad_locked_peer_below_a_cut_edge() {
+    let (mut tree, importers) = build_projects(
+        &[
+            &[("peer", "peer@2.0.0"), ("retainer", "retainer@1.0.0"), ("tool", "tool@1.0.0")],
+            &[("peer", "peer@3.0.0"), ("tool", "tool@1.0.0")],
+        ],
+        &[
+            ("peer@3.0.0", &[], &[]),
+            ("retainer", &[], &[("peer", "peer@1.0.0")]),
+            ("tool", &[("peer", "*", false)], &[("outer", "outer@1.0.0")]),
+            ("outer", &[], &[("inner", "inner@1.0.0")]),
+            ("inner", &[("peer", "^3.0.0", false)], &[("outer", "outer@1.0.0")]),
+        ],
+    );
+    let [peer, retainer, tool] =
+        [0, 1, 2].map(|index| importers[0].direct[index].node_id.clone());
+    let locked_peer = NodeId::leaf("peer@1.0.0");
+    tree.dependencies_tree.extend([
+        (locked_peer.clone(), tree_node("peer@1.0.0", BTreeMap::new(), 1)),
+        (
+            retainer,
+            tree_node("retainer@1.0.0", BTreeMap::from([("peer".into(), locked_peer.clone())]), 0),
+        ),
+    ]);
+    for (node_id, locked_path) in [(&peer, "peer@2.0.0"), (&locked_peer, "peer@1.0.0")] {
+        let node = tree.dependencies_tree.get_mut(node_id).unwrap();
+        node.locked_mut().previous_dep_path = Some(locked_path.into());
+    }
+    tree.dependencies_tree
+        .get_mut(&tool)
+        .unwrap()
+        .locked_mut()
+        .locked_peer_context = Some(BTreeMap::from([("peer".into(), "peer@1.0.0".into())]));
+    let mut resolve = |scope| {
+        resolve_with_cache_oracle(
+            &mut tree,
+            &importers,
+            std::path::Path::new("/repo"),
+            WorkspacePeerSettings::default(),
+            ResolvePeersOptions { scope, ..Default::default() },
+        )
+    };
+    let initial =
+        resolve(PeerResolutionScope { collect_paths_by_node_id: true, ..Default::default() });
+    let result = resolve(PeerResolutionScope {
+        resolved_peer_provider_paths: Some(initial.paths_by_node_id),
+        ..Default::default()
+    });
+
+    let issues = &result.peer_dependency_issues_by_importer;
+    assert_eq!(issues["0"].bad["peer"][0].found_version, "1.0.0");
+    assert!(!issues.contains_key("1"), "{issues:#?}");
 }

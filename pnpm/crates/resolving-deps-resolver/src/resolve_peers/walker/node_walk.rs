@@ -1,5 +1,4 @@
 use super::{
-    MissingSummary,
     NodeOutput,
     NodeWalkContext,
     PeerWalkMode,
@@ -15,6 +14,7 @@ use super::{
         NodeEntry,
         NodePeersContext,
         SettledPeers,
+        build_subtree_missing_summary,
     },
 };
 use crate::{
@@ -192,14 +192,22 @@ impl Walker<'_> {
             pkg_ids: chain_with_pkg_id(walk.parent_pkg_ids, &entry.pkg.id),
         };
         let child_walk = chains.context(child_parent_refs, parent_dep_paths);
-        self.queue_cut_only_children(node_id, entry, &children_map, &child_walk);
-        let outputs = self.resolve_children_of(
+        let cut_children = self.place_cut_children(node_id, entry, &child_walk);
+        let mut outputs = self.resolve_children_of(
             entry,
             discovery_children.as_ref(),
             &children_map,
             &child_walk,
         );
-        ChildrenWalk { outputs, children_map, discovery_children, realize_undo, chains }
+        let cut_children = cut_children.add_peers_to(&mut outputs);
+        ChildrenWalk {
+            outputs,
+            children_map,
+            cut_children,
+            discovery_children,
+            realize_undo,
+            chains,
+        }
     }
 
     pub(super) fn resolve_children_of(
@@ -306,6 +314,7 @@ impl Walker<'_> {
                 pkg: &entry.pkg,
                 dep_path: &settled.dep_path,
                 children: &walked.children_map,
+                cut_children: &walked.cut_children,
                 child_dep_paths: std::mem::take(&mut walked.outputs.dep_paths),
                 ancestry: crate::resolve_peers::finalize::WalkedNodeAncestry {
                     parent_node_ids: walk.parent_node_ids,
@@ -475,22 +484,5 @@ impl Walker<'_> {
             );
         }
         parent_dep_paths
-    }
-}
-
-fn build_subtree_missing_summary(
-    pkg_id: &str,
-    missing_peers: &HashMap<String, super::walk_context::MissingPeerInfo>,
-    missing_summaries: &mut Vec<Arc<MissingSummary>>,
-) -> Option<Arc<MissingSummary>> {
-    let own_missing = (!missing_peers.is_empty()).then(|| {
-        (pkg_id.to_string(), missing_peers.keys().cloned().collect())
-    });
-    match (own_missing, missing_summaries.len()) {
-        (None, 0) => None,
-        (None, 1) => missing_summaries.pop(),
-        (own, _) => {
-            Some(Arc::new(MissingSummary { own, children: std::mem::take(missing_summaries) }))
-        }
     }
 }
