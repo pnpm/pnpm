@@ -88,6 +88,18 @@ fn created_powershell_profile_reports_the_dot_source_hint() {
 }
 
 #[test]
+fn created_nushell_env_file_reports_a_quoted_source_hint() {
+    let config_file = ConfigReport {
+        path: PathBuf::from("/Users/me/Library/Application Support/nushell/env.nu"),
+        change_type: ConfigFileChangeType::Created,
+    };
+    assert_eq!(
+        config_file.reload_command(),
+        r#"source "/Users/me/Library/Application Support/nushell/env.nu""#,
+    );
+}
+
+#[test]
 fn windows_report_omits_the_source_hint() {
     let report = PathExtenderReport {
         config_file: None,

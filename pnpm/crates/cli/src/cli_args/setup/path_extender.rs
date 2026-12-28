@@ -21,9 +21,12 @@ use derive_more::{
 };
 use miette::Diagnostic;
 use pnpm_cmd_shim::pwsh_quote;
-use std::path::{
-    Path,
-    PathBuf,
+use std::{
+    ffi::OsStr,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// Where the new directory is inserted into `PATH` (defaulting to `start`).
@@ -57,13 +60,12 @@ pub(super) struct ConfigReport {
 impl ConfigReport {
     /// The command that loads the config file into the running shell.
     pub fn reload_command(&self) -> String {
-        if self.path
-            .extension()
-            .is_some_and(|extension| extension == "ps1")
-        {
-            return format!(". {}", pwsh_quote(&self.path.to_string_lossy()));
+        let path = self.path.to_string_lossy();
+        match self.path.extension().and_then(OsStr::to_str) {
+            Some("ps1") => format!(". {}", pwsh_quote(&path)),
+            Some("nu") => format!("source {}", posix::nu_quote(&path)),
+            _ => format!("source {path}"),
         }
-        format!("source {}", self.path.display())
     }
 }
 
