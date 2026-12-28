@@ -189,15 +189,58 @@ fn peers_from_above_leave_out_the_ones_provided_on_the_way() {
     };
     let walker = walker_for_tests(&mut tree);
     let peers_of = |pkg_id: &str| {
-        walker
+        let mut names: Vec<_> = walker
             .peers_from_above(&Arc::from(pkg_id))
             .iter()
             .cloned()
-            .collect::<Vec<_>>()
+            .collect();
+        names.sort_unstable();
+        names
     };
 
     assert_eq!(peers_of("provider@1.0.0"), ["core", "router"]);
     assert_eq!(peers_of("helper@1.0.0"), ["core", "theme"]);
     assert_eq!(peers_of("left@1.0.0"), ["router"]);
     assert_eq!(peers_of("right@1.0.0"), ["router"]);
+}
+
+/// Every package of the chain depends on both of its neighbors, so a peer of
+/// one end passes through all of them to reach the other.
+#[test]
+fn peers_from_above_pass_through_a_long_cycle() {
+    use crate::{
+        ResolvedTree,
+        resolve_peers::test_support::{
+            child_edge,
+            package,
+            walker_for_tests,
+        },
+    };
+
+    const LENGTH: usize = 300;
+    let id = |index: usize| format!("n{index}@1.0.0");
+    let mut tree = ResolvedTree::default();
+    for index in 0..LENGTH {
+        let peer = format!("peer{index}");
+        let package = package(&format!("n{index}"), "1.0.0", &[(&peer, "*")], false);
+        let neighbors = [index.checked_sub(1), Some(index + 1).filter(|next| *next < LENGTH)];
+        let edges = neighbors
+            .into_iter()
+            .flatten()
+            .map(|neighbor| child_edge(&format!("n{neighbor}"), &id(neighbor)))
+            .collect();
+        tree.children_by_id.insert(Arc::clone(&package.id), Arc::new(edges));
+        tree.packages.insert(Arc::clone(&package.id), package);
+        tree.all_peer_dep_names.insert(peer);
+    }
+    let walker = walker_for_tests(&mut tree);
+
+    for index in [0, LENGTH / 2, LENGTH - 1] {
+        assert_eq!(
+            walker
+                .peers_from_above(&Arc::from(id(index)))
+                .len(),
+            LENGTH,
+        );
+    }
 }
