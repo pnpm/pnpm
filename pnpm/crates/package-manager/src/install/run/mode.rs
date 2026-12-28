@@ -167,9 +167,9 @@ fn reject_conflicting_store_config(config: &Config) -> Result<(), InstallError> 
     Ok(())
 }
 
-/// Restores the workspace manifest files a catalog prune rewrote when the
-/// install that pruned them does not finish.
-pub(super) struct WorkspaceManifestRollbackGuard {
+/// Restores uncommitted catalog edits on drop unless another writer has
+/// since changed the file.
+pub(crate) struct WorkspaceManifestRollbackGuard {
     files: Vec<FileRollback>,
     committed: bool,
 }
@@ -187,7 +187,7 @@ impl WorkspaceManifestRollbackGuard {
     /// has run. A symlinked include is recorded by its target, which is the
     /// file the prune writes. An include index that does not load names only the root
     /// manifest, and the prune reports it.
-    pub(super) fn snapshot(workspace_dir: &std::path::Path) -> Vec<(PathBuf, Option<String>)> {
+    pub(crate) fn snapshot(workspace_dir: &std::path::Path) -> Vec<(PathBuf, Option<String>)> {
         let root = workspace_dir.join(pnpm_workspace::WORKSPACE_MANIFEST_FILENAME);
         let included = pnpm_workspace::read_workspace_manifest_document(workspace_dir)
             .ok()
@@ -210,7 +210,7 @@ impl WorkspaceManifestRollbackGuard {
     }
 
     /// A guard over the files of `snapshot` the prune changed, if any.
-    pub(super) fn new(snapshot: Vec<(PathBuf, Option<String>)>) -> Option<Self> {
+    pub(crate) fn new(snapshot: Vec<(PathBuf, Option<String>)>) -> Option<Self> {
         let files: Vec<FileRollback> = snapshot
             .into_iter()
             .filter_map(|(path, original)| FileRollback::new(path, original?))
@@ -218,7 +218,7 @@ impl WorkspaceManifestRollbackGuard {
         (!files.is_empty()).then_some(Self { files, committed: false })
     }
 
-    pub(super) fn commit(mut self) {
+    pub(crate) fn commit(mut self) {
         self.committed = true;
     }
 }

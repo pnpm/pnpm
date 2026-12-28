@@ -102,7 +102,7 @@ pub(super) async fn add_tool(
     let (install, tool_resolver) = add_install(add, owned, manifest, seed);
     let install_result =
         install.run_with_tool_resolver::<SilentReporter>(tool_resolver).await.map(|()| None);
-    finish_single_add::<SilentReporter>(add, manifest, &workspace_dir, install_result)
+    finish_single_add::<SilentReporter>(add, manifest, &workspace_dir, install_result, None)
 }
 
 /// The file name of the download `lockfile` records for the tool `alias`.

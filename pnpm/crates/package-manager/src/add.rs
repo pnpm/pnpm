@@ -292,7 +292,7 @@ where
     pub async fn run<Reporter: self::Reporter + 'static>(self) -> Result<(), AddError> {
         let (add, owned, manifest) = self.split();
         begin::<Reporter>(add, &owned);
-        let preparation = prepare_single_add::<Reporter>(add, &owned, manifest).await?;
+        let (preparation, guard) = prepare_single_add::<Reporter>(add, &owned, manifest).await?;
         let (seed, workspace_dir) = single_add_seed(add, &owned, manifest, preparation);
         let (install, tool_resolver) = add_install(add, owned, manifest, seed);
         let install_result = install
@@ -300,7 +300,7 @@ where
             .await
             .pipe(defer_ignored_builds);
 
-        finish_single_add::<Reporter>(add, manifest, &workspace_dir, install_result)
+        finish_single_add::<Reporter>(add, manifest, &workspace_dir, install_result, guard)
     }
 
     pub async fn run_selected<Reporter: self::Reporter + 'static>(
@@ -317,7 +317,7 @@ where
         if selected_indices.is_empty() {
             return Ok(());
         }
-        let prepared =
+        let (prepared, guard) =
             prepare_selected_add::<Reporter>(selected.projects, &selected_indices, add, &owned)
                 .await?;
         let (seed, workspace_dir) = selected_add_seed(
@@ -342,6 +342,7 @@ where
             &selected_indices,
             &workspace_dir,
             install_result,
+            guard,
         )
     }
 }

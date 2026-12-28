@@ -1,12 +1,13 @@
 //! Shared workspace-manifest persistence for installs and the
 //! manifest-mutating commands (`add`, `update`, `remove`): merge freshly
 //! resolved catalog entries and, under `catalog.unused: prune`, drop the
-//! entries no workspace project references anymore. An add prunes only
-//! after it has saved the project manifests.
+//! entries no workspace project references anymore. One write covers both.
 //!
-//! The `minimumReleaseAgeExcludePrune`, `trustPolicyExcludePrune`, and
-//! `permissions.unused: prune` passes need the lockfile the install just
-//! wrote, so they run in a separate post-install write.
+//! A second, post-install write runs the `minimumReleaseAgeExcludePrune`,
+//! `trustPolicyExcludePrune`, and `permissions.unused: prune` passes: they
+//! need the lockfile the install just wrote (the catalog write happens
+//! before the install so the resolver reads the new entries back), so
+//! they cannot ride along.
 
 pub(crate) use exclusions::{
     PruneVersions,

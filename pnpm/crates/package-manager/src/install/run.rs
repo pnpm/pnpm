@@ -4,6 +4,7 @@ pub(crate) use fast_path::{
 };
 pub(crate) use manifests::hook_one_manifest;
 pub use missing_project_overrides::MissingProjectOverrides;
+pub(crate) use mode::WorkspaceManifestRollbackGuard;
 pub(crate) use validate_frozen::PreparedFrozenRun;
 pub use validate_frozen::{
     FrozenVirtualStoreClean,
@@ -34,10 +35,7 @@ mod materialization_inputs;
 mod missing_project_overrides;
 mod mode;
 mod store_fetch;
-use mode::{
-    RunMode,
-    WorkspaceManifestRollbackGuard,
-};
+use mode::RunMode;
 mod frozen_local_tarballs;
 mod owned;
 use owned::InstallOwned;

@@ -533,7 +533,7 @@ fn first_add_keeps_an_explicit_named_catalog_reference() {
         add_in(&app, "bar@catalog:custom");
 
         assert_eq!(saved_spec(&app, "bar").as_deref(), Some("catalog:custom"));
-        assert_eq!(std::fs::read(&yaml).unwrap(), before);
+        assert_workspace_yaml_unchanged(&yaml, &before);
         drop(root);
     }
 }
@@ -547,19 +547,30 @@ fn a_failed_catalog_switch_keeps_the_entry_used_by_the_saved_manifest() {
     let (root, app) =
         workspace_with_lib(&settings, &[("bar", "1.0.0")], "packages/app/package.json");
     add_in(&app, "bar@catalog:custom");
-    let yaml = app.join("../../pnpm-workspace.yaml");
+    let workspace = app.join("../..");
+    let yaml = workspace.join("pnpm-workspace.yaml");
     let before = std::fs::read(&yaml).unwrap();
 
-    Command::cargo_bin("pnpm")
-        .expect("find the pnpm binary")
-        .with_current_dir(&app)
-        .with_args(["add", "bar@catalog:missing", "--offline", "--lockfile-only"])
-        .assert()
-        .failure();
-
-    assert_eq!(saved_spec(&app, "bar").as_deref(), Some("catalog:custom"));
-    assert_eq!(std::fs::read(&yaml).unwrap(), before);
+    for (dir, flags) in [(&app, &[][..]), (&workspace, &["--filter", "./packages/app"][..])] {
+        let output = Command::cargo_bin("pnpm")
+            .expect("find the pnpm binary")
+            .with_current_dir(dir)
+            .with_args(flags)
+            .with_args(["add", "bar@catalog:missing", "--offline", "--lockfile-only"])
+            .assert()
+            .failure();
+        let stderr = String::from_utf8_lossy(&output.get_output().stderr);
+        assert!(stderr.contains("ERR_PNPM_CATALOG_ENTRY_NOT_FOUND_FOR_SPEC"), "{stderr}");
+        assert_eq!(saved_spec(&app, "bar").as_deref(), Some("catalog:custom"));
+        assert_workspace_yaml_unchanged(&yaml, &before);
+    }
     drop(root);
+}
+
+fn assert_workspace_yaml_unchanged(path: &std::path::Path, before: &[u8]) {
+    let after = std::fs::read(path).unwrap();
+    dbg!(before, &after);
+    assert_eq!(after.as_slice(), before);
 }
 
 #[test]
