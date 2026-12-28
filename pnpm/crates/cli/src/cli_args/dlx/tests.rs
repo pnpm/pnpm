@@ -38,8 +38,13 @@ use indexmap::IndexMap;
 use pnpm_config::{
     Config,
     PackageExtension,
+    TrustPolicy,
 };
 use pnpm_fs::force_symlink_dir;
+use pnpm_lockfile::{
+    AgePolicyAction,
+    RegistryOptions,
+};
 use pnpm_package_is_installable::{
     ArchitectureAxes,
     SupportedArchitectures,
@@ -647,6 +652,42 @@ fn create_cache_key_changes_with_reference_time() {
         key_for(&unaged),
         key_for(&unused_pin),
         "a pin no age or trust window counts back from must leave the key unchanged",
+    );
+}
+
+#[test]
+fn create_cache_key_changes_with_a_registry_missing_time() {
+    let pkgs = ["cowsay".to_string()];
+    let registries = regs("https://registry.npmjs.org/");
+    let key_for = |config: &Config, missing_time| {
+        let config = Config {
+            registry_options_by_url: BTreeMap::from([(
+                "https://registry.npmjs.org/".to_string(),
+                RegistryOptions { missing_time, ..RegistryOptions::default() },
+            )]),
+            ..config.clone()
+        };
+        create_cache_key(&CacheKeyInputs {
+            policy: CachePolicyInputs::from_config(&config),
+            ..CacheKeyInputs::new(&pkgs, &registries)
+        })
+    };
+    let unchecked = Config { minimum_release_age: None, ..Config::default() };
+    let aged = Config { minimum_release_age: Some(1440), ..Config::default() };
+    let trusted = Config { trust_policy: TrustPolicy::NoDowngrade, ..unchecked.clone() };
+
+    for config in [&aged, &trusted] {
+        let warn = key_for(config, Some(AgePolicyAction::Warn));
+        let error = key_for(config, Some(AgePolicyAction::Error));
+        let unset = key_for(config, None);
+        assert_ne!(warn, error);
+        assert_ne!(unset, warn);
+        assert_ne!(unset, error);
+    }
+    assert_eq!(
+        key_for(&unchecked, None),
+        key_for(&unchecked, Some(AgePolicyAction::Error)),
+        "a missingTime no policy reads must leave the key unchanged",
     );
 }
 

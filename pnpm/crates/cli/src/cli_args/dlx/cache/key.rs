@@ -8,6 +8,10 @@ use pnpm_config::{
     TrustPolicy,
 };
 use pnpm_crypto_hash::create_short_hash;
+use pnpm_lockfile::{
+    AgePolicyAction,
+    RegistryOptions,
+};
 use pnpm_package_is_installable::SupportedArchitectures;
 use pnpm_tool_protocol::{
     RegistryToolRequest,
@@ -50,6 +54,9 @@ pub(in crate::cli_args::dlx) struct CachePolicyInputs<'a> {
     pub package_extensions: Option<&'a IndexMap<String, PackageExtension>>,
     pub minimum_release_age: Option<MinimumReleaseAgeInput<'a>>,
     pub trust_policy: Option<TrustPolicyInput<'a>>,
+    /// The declared registries, when an age or trust policy reads their
+    /// `missingTime`.
+    pub registry_options: Option<&'a BTreeMap<String, RegistryOptions>>,
     pub trust_lockfile: bool,
     pub block_exotic_subdeps: bool,
     pub ignore_scripts: bool,
@@ -64,6 +71,7 @@ impl Default for CachePolicyInputs<'_> {
             package_extensions: None,
             minimum_release_age: None,
             trust_policy: None,
+            registry_options: None,
             trust_lockfile: false,
             block_exotic_subdeps: true,
             ignore_scripts: false,
@@ -99,11 +107,13 @@ impl<'a> CachePolicyInputs<'a> {
                 ignore_after: config.trust_policy_ignore_after,
             }),
         };
+        let reads_publish_times = minimum_release_age.is_some() || trust_policy.is_some();
         Self {
             overrides,
             package_extensions,
             minimum_release_age,
             trust_policy,
+            registry_options: reads_publish_times.then_some(&config.registry_options_by_url),
             trust_lockfile: config.trust_lockfile,
             block_exotic_subdeps: config.block_exotic_subdeps,
             ignore_scripts: config.ignore_scripts,
@@ -237,6 +247,10 @@ fn policy_key_inputs(policy: &CachePolicyInputs<'_>) -> Vec<Value> {
     if let Some(trust) = &policy.trust_policy {
         items.push(trust_policy_json(trust));
     }
+    let missing_time = registry_missing_time(policy);
+    if !missing_time.is_empty() {
+        items.push(json!({ "registryMissingTime": missing_time }));
+    }
     if policy.trust_lockfile {
         items.push(json!({ "trustLockfile": true }));
     }
@@ -250,6 +264,14 @@ fn policy_key_inputs(policy: &CachePolicyInputs<'_>) -> Vec<Value> {
         items.push(json!({ "referenceTime": now.to_string() }));
     }
     items
+}
+
+fn registry_missing_time<'a>(policy: &CachePolicyInputs<'a>) -> BTreeMap<&'a str, AgePolicyAction> {
+    policy.registry_options
+        .into_iter()
+        .flatten()
+        .filter_map(|(url, options)| Some((url.as_str(), options.missing_time?)))
+        .collect()
 }
 
 fn minimum_release_age_json(release_age: &MinimumReleaseAgeInput<'_>) -> Value {
