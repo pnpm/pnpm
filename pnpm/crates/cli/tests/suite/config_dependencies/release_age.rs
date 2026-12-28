@@ -163,7 +163,7 @@ fn minimum_release_age_exclude_in_workspace_yaml_admits_a_config_dependency() {
     let settings: pnpm_config::WorkspaceSettings =
         serde_saphyr::from_str(&yaml).expect("parse settings");
     assert_eq!(settings.minimum_release_age_exclude, None);
-    assert_eq!(settings.trust_policy_exclude, None);
+    assert_eq!(settings.trust_policy_exclude, Some(vec![]));
     assert_eq!(settings.minimum_release_age_exclude_prune, Some(true));
     assert_eq!(
         settings.trust_policy_exclude_prune.map(

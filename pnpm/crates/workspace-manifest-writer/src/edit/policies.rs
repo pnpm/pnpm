@@ -301,16 +301,18 @@ pub(crate) fn prune_trust_policy_excludes(
     } else {
         &[&["trustPolicyExclude"]]
     };
-    if crate::unsupported_inline_key(manifest.document.text(), paths).is_none() {
-        return Ok(prune_exclude_list(manifest, TRUST_POLICY_EXCLUDE, resolved));
-    }
     let after =
         pnpm_config::version_policy::drop_unresolved_package_version_specs(before, resolved);
     if before == after {
         return Ok(None);
     }
-    if after.is_empty() && !manifest.exceptions.nested_trust {
-        return Ok(prune_exclude_list(manifest, TRUST_POLICY_EXCLUDE, resolved));
+    // Keep an explicit empty list so inherited exclusions stay inactive.
+    if (!after.is_empty() || manifest.exceptions.nested_trust)
+        && crate::unsupported_inline_key(manifest.document.text(), paths).is_none()
+    {
+        let before = before.to_vec();
+        return Ok(set_exclude_list(manifest, TRUST_POLICY_EXCLUDE, &after)
+            .then_some(crate::PrunedList { before, after: Some(after) }));
     }
     let edited = flow_exclusions::prune(manifest, before, &after, resolved)?;
     manifest.document.set_text(edited);

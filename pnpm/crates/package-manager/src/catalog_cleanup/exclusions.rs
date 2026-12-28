@@ -8,6 +8,7 @@ use super::{
     record_lockfile_packages,
 };
 use pnpm_config::Config;
+use pnpm_package_manifest::DependencyGroup;
 use pnpm_reporter::{
     Reporter,
     emit_global_warning,
@@ -51,6 +52,42 @@ impl PruneVersions {
     pub(crate) fn trust(&self) -> &ResolvedPackageVersions {
         self.trust.as_ref().unwrap_or(&self.including_workspace)
     }
+}
+
+/// Linked packages have no snapshot. Permissions can refer to their alias or manifest name.
+pub(super) fn record_linked_names(
+    config: &Config,
+    lockfile_dir: &Path,
+    lockfile: &pnpm_lockfile::Lockfile,
+    names: &mut Vec<String>,
+) -> Result<(), WriteWorkspaceCatalogsError> {
+    if !config.prunes_unused_permissions() {
+        return Ok(());
+    }
+    for (importer_id, importer) in &lockfile.importers {
+        let linked = importer.dependencies_by_groups([
+            DependencyGroup::Prod,
+            DependencyGroup::Dev,
+            DependencyGroup::Optional,
+        ]);
+        for (alias, spec) in linked {
+            let Some(target) = spec.version.as_link_target() else { continue };
+            names.push(alias.to_string());
+            let target_dir = lockfile_dir.join(importer_id).join(target);
+            let name = pnpm_package_manifest::safe_read_project_manifest_from_dir(&target_dir)
+                .map_err(WriteWorkspaceCatalogsError::ReadLinkedManifest)?
+                .and_then(|manifest| {
+                    manifest
+                        .get("name")?
+                        .as_str()
+                        .map(ToString::to_string)
+                });
+            if let Some(name) = name {
+                names.push(name);
+            }
+        }
+    }
+    Ok(())
 }
 
 fn prunes_workspace_entries(config: &Config) -> bool {
@@ -121,7 +158,7 @@ pub(crate) fn dedicated_trust_warning(
     }
     let excludes = config.trust_exclusions_to_check_for_warnings()?;
     let dirs = project_lockfile_dirs(workspace_dir, projects);
-    match project_lockfile_versions(config, workspace_dir, dirs, None) {
+    match project_lockfile_versions(config, workspace_dir, dirs, |_, _, _| Ok(())) {
         Ok(resolved) => unused_trust_warning(excludes, &resolved?),
         Err(error) => Some(check_unavailable(&error)),
     }
@@ -152,8 +189,7 @@ fn repeat_install_versions(
     };
     let dir = derive_workspace_dir(config, manifest)?;
     let mut resolved = ResolvedPackageVersions::new();
-    record_lockfile_packages(config, config.lockfile_dir_for(&dir), lockfile, &mut resolved)
-        .map_err(WriteWorkspaceCatalogsError::ReadLinkedManifest)?;
+    record_lockfile_packages(lockfile, &mut resolved);
     record_config_dependency_versions(config, &dir, &mut resolved)?;
     Ok(Some(resolved))
 }

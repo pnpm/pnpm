@@ -1246,10 +1246,16 @@ fn verify_deps_after_pruning_the_last_exclusion_in_an_empty_project() {
     write_manifest(&workspace, "{}");
     append_workspace_yaml(
         &workspace,
-        "trustPolicyExcludePrune: true\ntrustPolicyExclude: [obsolete]\nverifyDepsBeforeRun: error\n",
+        "include: {./policy.yaml: [trustPolicy]}\ntrustPolicyExclude: [obsolete]\nverifyDepsBeforeRun: error\n",
     );
+    fs::write(workspace.join("policy.yaml"), "trustPolicy: {unused: prune}\n").unwrap();
+    let config = workspace.join(".config");
+    fs::create_dir_all(&config).unwrap();
+    fs::write(config.join("config.yaml"), "trustPolicyExclude: [inherited]\n").unwrap();
     run_ok(&workspace, &["install"]);
-    assert!(!read(&workspace, "pnpm-workspace.yaml").contains("obsolete"));
+    let output = pacquet(&workspace, ["config", "get", "trustPolicyExclude"]).output().unwrap();
+    assert!(output.status.success());
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "[]");
     run_ok(&workspace, &["exec", "node", "--version"]);
 }
 
@@ -2045,7 +2051,7 @@ fn warm_install_warns_when_only_unused_trust_policy_changes() {
 
 fn check_unused_trust_warning(shared: bool, initial: &str) {
     let (_root, workspace, _anchor) = setup();
-    write_manifest(&workspace, "{}");
+    write_manifest(&workspace, r#"{"alias":"link:packages/member"}"#);
     let member = workspace.join("packages/member");
     fs::create_dir_all(&member).unwrap();
     fs::write(
@@ -2060,7 +2066,7 @@ fn check_unused_trust_warning(shared: bool, initial: &str) {
     append_workspace_yaml(
         &workspace,
         &format!(
-            "packages: ['packages/*']\nsharedWorkspaceLockfile: {shared}\npermissions: {{unused: prune, rules: {{}}}}\nallowBuilds: {{member: true}}\ntrustPolicy: {{exclude: ['{FOO}', member, obsolete], unused: {initial}}}\n",
+            "packages: ['packages/*']\nsharedWorkspaceLockfile: {shared}\npermissions: {{unused: prune, rules: {{}}}}\nallowBuilds: {{member: true}}\ntrustPolicy: {{exclude: ['{FOO}', member, alias, obsolete], unused: {initial}}}\n",
         ),
     );
     let install = || {
@@ -2076,7 +2082,7 @@ fn check_unused_trust_warning(shared: bool, initial: &str) {
         assert!(output.status.success(), "{logs}");
         logs
     };
-    let warning = "trustPolicy exclusions are unused: member, obsolete";
+    let warning = "trustPolicy exclusions are unused: member, alias, obsolete";
     let logs = install();
     assert_eq!(logs.matches(warning).count(), usize::from(initial == "warn"), "{logs}");
     let path = workspace.join("pnpm-workspace.yaml");
@@ -2091,23 +2097,25 @@ fn check_unused_trust_warning(shared: bool, initial: &str) {
 }
 
 #[test]
-fn trust_policy_pruning_does_not_count_an_unlinked_workspace_member() {
+fn trust_policy_pruning_ignores_workspace_members_and_link_aliases() {
     for shared in [true, false] {
-        let (_root, workspace, _anchor) = setup();
-        write_manifest(&workspace, "{}");
-        let member = workspace.join("packages/member");
-        fs::create_dir_all(&member).unwrap();
-        fs::write(member.join("package.json"), r#"{"name":"member"}"#).unwrap();
-        append_workspace_yaml(
-            &workspace,
-            &format!(
-                "packages: ['packages/*']\nsharedWorkspaceLockfile: {shared}\npermissions: {{unused: prune, rules: {{}}}}\nallowBuilds: {{member: true}}\ntrustPolicy: {{exclude: [member], unused: prune}}\nverifyDepsBeforeRun: error\n",
-            ),
-        );
-        run_ok(&workspace, &["install"]);
-        let text = read(&workspace, "pnpm-workspace.yaml");
-        assert!(text.contains("exclude: []"), "{text}");
-        assert!(text.contains("member: true"), "{text}");
-        run_ok(&workspace, &["exec", "node", "--version"]);
+        for dependencies in ["{}", r#"{"alias":"link:packages/member"}"#] {
+            let (_root, workspace, _anchor) = setup();
+            write_manifest(&workspace, dependencies);
+            let member = workspace.join("packages/member");
+            fs::create_dir_all(&member).unwrap();
+            fs::write(member.join("package.json"), r#"{"name":"member"}"#).unwrap();
+            append_workspace_yaml(
+                &workspace,
+                &format!(
+                    "packages: ['packages/*']\nsharedWorkspaceLockfile: {shared}\npermissions: {{unused: prune, rules: {{}}}}\nallowBuilds: {{member: true}}\ntrustPolicy: {{exclude: [member, alias], unused: prune}}\nverifyDepsBeforeRun: error\n",
+                ),
+            );
+            run_ok(&workspace, &["install"]);
+            let text = read(&workspace, "pnpm-workspace.yaml");
+            assert!(text.contains("exclude: []"), "{text}");
+            assert!(text.contains("member: true"), "{text}");
+            run_ok(&workspace, &["exec", "node", "--version"]);
+        }
     }
 }

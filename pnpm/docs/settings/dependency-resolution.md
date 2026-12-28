@@ -670,7 +670,7 @@ Set this option in `pnpm-workspace.yaml`. pnpm checks which exclusions still mat
 
 * `ignore` (default) keeps the list unchanged.
 * `warn` reports exclusions with unused packages or versions and keeps the list unchanged. pnpm also checks up-to-date workspaces. With a lockfile per project, pnpm checks the combined packages after a full workspace install. If pnpm cannot read the data needed only for this check, it warns and continues.
-* `prune` removes unused entries as described under [`trustPolicyExcludePrune`](#trustpolicyexcludeprune).
+* `prune` removes unused entries as described under [`trustPolicyExcludePrune`](#trustpolicyexcludeprune). If you change only `unused` and the workspace is up to date, pruning can wait until the next full install.
 
 An `updateConfig` hook receives `trustPolicyExcludePrune: false` for both `warn` and `ignore`. To turn warnings off, return `trustPolicy: {unused: "ignore"}` from the hook. Returning a field with a `null` value resets it to its default. Omitted fields keep their values.
 
@@ -706,6 +706,8 @@ Added in: v12.4.0
 * Type: **Boolean**
 
 When set to `true`, `pnpm install`, `pnpm add`, `pnpm update`, `pnpm remove`, and `pnpm dedupe` prune the entries of [`trustPolicyExclude`](#trustpolicyexclude) in `pnpm-workspace.yaml` that the freshly written lockfile no longer resolves: a version that is gone is dropped (an entry is removed once none of its versions remain), and an entry for a package that is no longer in the lockfile is removed too. Pruning keeps name patterns that contain `*` or `?` and negated patterns that start with `!`. Pruning also checks resolved configuration dependencies and their transitive dependencies.
+
+When pruning removes the last exclusion, pnpm keeps an empty list in the workspace file. This keeps inherited exclusions inactive.
 
 With [per-project lockfiles](../workspaces.md#sharedworkspacelockfile), a full workspace install checks every project's lockfile before pruning. A filtered install skips cleanup in that layout. Comments on the entries that are kept survive the rewrite.
 

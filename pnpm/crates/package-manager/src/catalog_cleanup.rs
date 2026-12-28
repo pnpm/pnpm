@@ -32,7 +32,6 @@ use pnpm_lockfile::{
     retain_config_dependencies,
 };
 use pnpm_package_manifest::{
-    DependencyGroup,
     PackageManifest,
     PackageManifestError,
 };
@@ -256,7 +255,7 @@ pub(crate) fn post_install_prune<Sink: Reporter>(
             config,
             &workspace_dir,
             [workspace_dir.as_path()],
-            &package_names,
+            package_names,
         )
     })
 }
@@ -319,7 +318,7 @@ pub fn prune_against_project_lockfiles<Sink: Reporter>(
             config,
             workspace_dir,
             project_lockfile_dirs(workspace_dir, &projects),
-            &package_names,
+            package_names,
         )
     })
 }
@@ -344,20 +343,26 @@ fn prune_from_project_lockfiles<'a, Sink: Reporter>(
     config: &Config,
     workspace_dir: &Path,
     project_dirs: impl IntoIterator<Item = &'a Path>,
-    workspace_package_names: &[String],
+    mut names: Vec<String>,
 ) -> Result<PrunedInstallExclusions, WriteWorkspaceCatalogsError> {
     let mut pruned = PrunedInstallExclusions::default();
-    let digests = PrunedInstallExclusions::enabled(config).then_some(&mut pruned.lockfiles);
-    let Some(resolved) = project_lockfile_versions(config, workspace_dir, project_dirs, digests)?
+    let track_digests = PrunedInstallExclusions::enabled(config);
+    let Some(resolved) = project_lockfile_versions(
+        config,
+        workspace_dir,
+        project_dirs,
+        |root, lockfile, digest| {
+            if track_digests {
+                pruned.lockfiles.insert(root.to_owned(), digest);
+            }
+            exclusions::record_linked_names(config, root, lockfile, &mut names)
+        },
+    )?
     else {
         return Ok(PrunedInstallExclusions::default());
     };
-    pruned.edits = exclusions::prune_unresolved_entries::<Sink>(
-        config,
-        workspace_dir,
-        resolved,
-        workspace_package_names,
-    )?;
+    pruned.edits =
+        exclusions::prune_unresolved_entries::<Sink>(config, workspace_dir, resolved, &names)?;
     Ok(pruned)
 }
 
@@ -365,7 +370,7 @@ fn project_lockfile_versions<'a>(
     config: &Config,
     workspace_dir: &Path,
     project_dirs: impl IntoIterator<Item = &'a Path>,
-    mut digests: Option<&mut std::collections::BTreeMap<PathBuf, String>>,
+    mut on_lockfile: impl FnMut(&Path, &Lockfile, String) -> Result<(), WriteWorkspaceCatalogsError>,
 ) -> Result<Option<ResolvedPackageVersions>, WriteWorkspaceCatalogsError> {
     let mut resolved = ResolvedPackageVersions::new();
     for project_dir in project_dirs {
@@ -379,11 +384,8 @@ fn project_lockfile_versions<'a>(
         else {
             return Ok(None);
         };
-        if let Some(digests) = &mut digests {
-            digests.insert(root.to_owned(), digest);
-        }
-        record_lockfile_packages(config, root, &lockfile, &mut resolved)
-            .map_err(WriteWorkspaceCatalogsError::ReadLinkedManifest)?;
+        on_lockfile(root, &lockfile, digest)?;
+        record_lockfile_packages(&lockfile, &mut resolved);
     }
     record_config_dependency_versions(config, workspace_dir, &mut resolved)?;
     Ok(Some(resolved))
@@ -427,53 +429,19 @@ pub(crate) fn installed_prune_versions(
     if !covers_projects(&installed) {
         return None;
     }
-    let names = permission_kept_project_names(config, workspace).ok()?;
+    let mut names = permission_kept_project_names(config, workspace).ok()?;
     let mut versions = ResolvedPackageVersions::new();
     record_config_dependency_versions(config, workspace, &mut versions).ok()?;
-    record_lockfile_packages(config, lockfile_root, &installed, &mut versions).ok()?;
+    record_lockfile_packages(&installed, &mut versions);
+    exclusions::record_linked_names(config, lockfile_root, &installed, &mut names).ok()?;
     Some(PruneVersions::new(config, versions, &names))
 }
 
-/// Records the packages the lockfile in `lockfile_dir` resolves. Under
-/// `permissions.unused: prune` this includes the packages its importers
-/// link (`link:` versions), which have no snapshot yet stay installed: by
-/// alias, and by the name the linked directory's manifest declares.
-fn record_lockfile_packages(
-    config: &Config,
-    lockfile_dir: &Path,
-    lockfile: &Lockfile,
-    resolved: &mut ResolvedPackageVersions,
-) -> Result<(), PackageManifestError> {
+fn record_lockfile_packages(lockfile: &Lockfile, resolved: &mut ResolvedPackageVersions) {
     record_resolved_package_versions(
         lockfile.snapshots.iter().flat_map(|snapshots| snapshots.keys()),
         resolved,
     );
-    if !config.prunes_unused_permissions() {
-        return Ok(());
-    }
-    for (importer_id, importer) in &lockfile.importers {
-        let linked = importer.dependencies_by_groups([
-            DependencyGroup::Prod,
-            DependencyGroup::Dev,
-            DependencyGroup::Optional,
-        ]);
-        for (alias, spec) in linked {
-            let Some(target) = spec.version.as_link_target() else { continue };
-            resolved.entry(alias.to_string()).or_default();
-            let target_dir = lockfile_dir.join(importer_id).join(target);
-            let name = pnpm_package_manifest::safe_read_project_manifest_from_dir(&target_dir)?
-                .and_then(|manifest| {
-                    manifest
-                        .get("name")?
-                        .as_str()
-                        .map(ToString::to_string)
-                });
-            if let Some(name) = name {
-                resolved.entry(name).or_default();
-            }
-        }
-    }
-    Ok(())
 }
 
 /// Adds each snapshot key to `resolved` with its resolved version.

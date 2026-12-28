@@ -1078,7 +1078,7 @@ mod trust_policy_exclude_prune {
     fn drops_a_versioned_entry_whose_version_is_no_longer_resolved() {
         let original = "packages:\n  - '*'\ntrustPolicyExclude:\n  - foo@1.0.0\n";
         let out = run_trust_cleanup(Some(original), Some(&resolved(&[("foo", &["2.0.0"])])));
-        assert_eq!(out.as_deref(), Some("packages:\n  - '*'\n"));
+        assert_eq!(out.as_deref(), Some("packages:\n  - '*'\ntrustPolicyExclude:\n  []\n"));
     }
 
     #[test]
@@ -1129,10 +1129,10 @@ mod trust_policy_exclude_prune {
     }
 
     #[test]
-    fn removes_the_file_when_the_emptied_block_was_the_only_key() {
+    fn keeps_an_empty_list_to_override_inherited_exclusions() {
         let original = "trustPolicyExclude:\n  - foo@1.0.0\n";
         let out = run_trust_cleanup(Some(original), Some(&resolved(&[])));
-        assert_eq!(out, None, "an emptied manifest file must be deleted");
+        assert_eq!(out.as_deref(), Some("trustPolicyExclude:\n  []\n"));
     }
 
     #[test]
@@ -1164,7 +1164,10 @@ mod trust_policy_exclude_prune {
                 ..Default::default()
             },
         );
-        assert_eq!(out.as_deref(), Some("minimumReleaseAgeExclude:\n  - foo@1.0.0\n"));
+        assert_eq!(
+            out.as_deref(),
+            Some("minimumReleaseAgeExclude:\n  - foo@1.0.0\ntrustPolicyExclude:\n  []\n"),
+        );
     }
 
     /// An empty list has nothing to prune; removing the block would diverge
