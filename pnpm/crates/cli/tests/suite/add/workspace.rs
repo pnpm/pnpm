@@ -11,6 +11,7 @@ use super::{
 use crate::_utils::{
     ManifestDeps,
     WorkspaceFixture,
+    pnpm_in,
     set_dependency,
 };
 use assert_cmd::{
@@ -549,6 +550,26 @@ fn add_keeps_the_requested_catalog_when_no_existing_entry_applies() {
         assert_workspace_yaml_unchanged(&yaml, &before);
         drop(root);
     }
+}
+
+#[test]
+fn strict_add_rejects_a_reference_that_conflicts_with_the_save_catalog() {
+    let settings = format!(
+        "{}catalogMode: strict\ncatalogs:\n  custom:\n    bar: 1.0.0\n  tools:\n    bar: 2.0.0\n",
+        linking_settings(None),
+    );
+    let (_root, app) =
+        workspace_with_lib(&settings, &[("bar", "1.0.0")], "packages/app/package.json");
+    let output = pnpm_in(&app)
+        .with_args(["add", "bar@catalog:custom", "--save-catalog-name=tools", "--lockfile-only"])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && stderr.contains("ERR_PNPM_CATALOG_VERSION_MISMATCH"),
+        "{stderr}",
+    );
+    assert_eq!(saved_spec(&app, "bar"), None);
 }
 
 #[test]

@@ -141,8 +141,8 @@ pub(crate) fn decide_catalog_outcome(
     }
 
     let requested = parse_catalog_protocol(dep.bare_specifier);
-    let catalog_name = per_dep_catalog_name(dep.prev_specifier, requested.or(save_catalog_name));
-    // An old catalog can constrain a re-add only if it still lists this package.
+    let catalog_name = per_dep_catalog_name(dep.prev_specifier, save_catalog_name);
+    // Only an existing entry can constrain a reference to another catalog.
     if requested.is_some_and(|name| {
         name == catalog_name
             || catalogs
