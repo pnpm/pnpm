@@ -324,15 +324,23 @@ fn may_repeat_a_local_path(references: &HashSet<SnapshotDepRef>) -> bool {
         })
 }
 
+/// The path a version names, lowercased because deploy compares paths
+/// without case on Windows.
 fn local_path(reference: &SnapshotDepRef) -> Option<PathBuf> {
-    let version = match reference {
-        SnapshotDepRef::Plain(version) => version.version(),
-        SnapshotDepRef::Alias(key) => key.suffix.version(),
+    let path = match reference {
+        SnapshotDepRef::Plain(version) => file_path(version.version())?,
+        SnapshotDepRef::Alias(key) => file_path(key.suffix.version())?,
         SnapshotDepRef::Link(_) if reference.package_root_link_target().is_some() => return None,
-        SnapshotDepRef::Link(path) => return Some(lexical_normalize(Path::new(path))),
+        SnapshotDepRef::Link(path) => path,
     };
-    let VersionPart::File(path) = version else { return None };
-    Some(lexical_normalize(Path::new(path)))
+    Some(lexical_normalize(Path::new(&path.to_lowercase())))
+}
+
+fn file_path(version: &VersionPart) -> Option<&str> {
+    match version {
+        VersionPart::File(path) => Some(path),
+        _ => None,
+    }
 }
 
 fn ambiguous_versions(references: HashSet<SnapshotDepRef>) -> impl Iterator<Item = SnapshotDepRef> {

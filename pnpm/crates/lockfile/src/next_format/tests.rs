@@ -1236,6 +1236,67 @@ fn shared_provider_layers(adapters: &[&str]) -> Lockfile {
     lockfile
 }
 
+/// Deploy compares paths without case on Windows, and a lockfile is shared
+/// between platforms.
+#[test]
+fn local_providers_that_differ_in_case_do_not_name_a_snapshot_alone() {
+    let mut lockfile = peer_variant_chain(0);
+    let metadata = lockfile.packages
+        .as_ref()
+        .unwrap()
+        .values()
+        .next()
+        .unwrap()
+        .clone();
+    let mut insert = |key: &str, peers: &[(&str, &str)]| {
+        let key: crate::PackageKey = key.parse().unwrap();
+        lockfile.packages
+            .as_mut()
+            .unwrap()
+            .insert(key.without_peer(), metadata.clone());
+        let dependencies = peers
+            .iter()
+            .map(|(name, version)| (name.parse().unwrap(), version.parse().unwrap()))
+            .collect();
+        lockfile.snapshots
+            .as_mut()
+            .unwrap()
+            .insert(
+                key,
+                crate::SnapshotEntry {
+                    dependencies: (!peers.is_empty()).then_some(dependencies),
+                    ..Default::default()
+                },
+            );
+    };
+    for (major, lib) in [("1", "file:packages/Lib"), ("2", "file:packages/lib")] {
+        let leaf = format!("{major}.0.0");
+        let adapter = format!("1.0.0(leaf@{leaf})");
+        let consumer = format!("1.0.0(adapter@{adapter})(lib@{lib})");
+        insert(&format!("lib@{lib}"), &[]);
+        insert(&format!("adapter@{adapter}"), &[("leaf", &leaf)]);
+        insert(&format!("consumer@{consumer}"), &[("adapter", &adapter), ("lib", lib)]);
+        insert(&format!("host@{major}.0.0"), &[("consumer", &consumer)]);
+    }
+    let sections = as_next(lockfile).to_next_sections().unwrap();
+    let snapshots = sections.snapshots.unwrap();
+    // The reference that scope already resolves is written without names.
+    let named: Vec<_> = ["1", "2"]
+        .iter()
+        .filter_map(|major| {
+            let host = &snapshots[&format!("host@{major}.0.0").parse().unwrap()][0];
+            host.dependencies.as_ref().unwrap()[&"consumer".parse().unwrap()].peers()
+        })
+        .collect();
+    dbg!(&named);
+    assert!(!named.is_empty());
+    assert!(
+        named
+            .iter()
+            .all(|peers| peers.contains_key("adapter")),
+    );
+}
+
 #[test]
 fn round_trip_guard_rejects_changed_transitive_peer_names() {
     let lockfile = parse(OPTIONAL_PEER_LOCKFILE);
