@@ -597,38 +597,45 @@ fn strict_add_rejects_a_reference_that_conflicts_with_the_save_catalog() {
 fn an_invalid_catalog_reference_fails_before_other_catalog_edits() {
     const FOO: &str = "@pnpm.e2e/foo";
     const PEER: &str = "@pnpm.e2e/peer-a";
-    let fixture = WorkspaceFixture::new();
-    fixture.write_root_manifest("root", ManifestDeps::default());
-    fixture.append_workspace_yaml(&format!(
-        "catalogMode: prefer\ncatalogPrune: true\ncatalog:\n  '{FOO}': ^1.0.0\ncatalogs:\n  custom:\n    '{PEER}': 1.0.0\n",
-    ));
-    let app = fixture.project(
-        "app",
-        "app",
-        ManifestDeps { prod: &[(FOO, "catalog:"), (PEER, "catalog:custom")], ..Default::default() },
-    );
-    fixture.run(["install", "--lockfile-only"]);
-    let yaml = fixture.workspace.join("pnpm-workspace.yaml");
-    let before = std::fs::read(&yaml).unwrap();
+    let unmatched_override = format!("overrides:\n  '{PEER}@^1': 1.0.0\n");
+    for overrides in ["", unmatched_override.as_str()] {
+        let fixture = WorkspaceFixture::new();
+        fixture.write_root_manifest("root", ManifestDeps::default());
+        fixture.append_workspace_yaml(&format!(
+            "{overrides}catalogMode: prefer\ncatalogPrune: true\ncatalog:\n  '{FOO}': ^1.0.0\ncatalogs:\n  custom:\n    '{PEER}': 1.0.0\n",
+        ));
+        let app = fixture.project(
+            "app",
+            "app",
+            ManifestDeps {
+                prod: &[(FOO, "catalog:"), (PEER, "catalog:custom")],
+                ..Default::default()
+            },
+        );
+        fixture.run(["install", "--lockfile-only"]);
+        let yaml = fixture.workspace.join("pnpm-workspace.yaml");
+        let before = std::fs::read(&yaml).unwrap();
 
-    let output = fixture.command_at(
-        &app,
-        [
-            "add",
-            &format!("{FOO}@1.1.0"),
-            &format!("{PEER}@catalog:missing"),
-            "--save-exact",
-            "--lockfile-only",
-        ],
-    );
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        !output.status.success() && stderr.contains("ERR_PNPM_CATALOG_ENTRY_NOT_FOUND_FOR_SPEC"),
-        "{stderr}",
-    );
-    assert_eq!(saved_spec(&app, PEER).as_deref(), Some("catalog:custom"));
-    assert_workspace_yaml_unchanged(&yaml, &before);
-    fixture.run(["install", "--frozen-lockfile", "--lockfile-only"]);
+        let output = fixture.command_at(
+            &app,
+            [
+                "add",
+                &format!("{FOO}@1.1.0"),
+                &format!("{PEER}@catalog:missing"),
+                "--save-exact",
+                "--lockfile-only",
+            ],
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success()
+                && stderr.contains("ERR_PNPM_CATALOG_ENTRY_NOT_FOUND_FOR_SPEC"),
+            "{stderr}",
+        );
+        assert_eq!(saved_spec(&app, PEER).as_deref(), Some("catalog:custom"));
+        assert_workspace_yaml_unchanged(&yaml, &before);
+        fixture.run(["install", "--frozen-lockfile", "--lockfile-only"]);
+    }
 }
 
 #[test]

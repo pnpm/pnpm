@@ -83,7 +83,7 @@ pub(super) fn add_range_fallback(
     if let Some(specifier) = workspace_range_fallback(package_name, inputs) {
         return Ok(Some(specifier));
     }
-    override_specifier(package_name, manifest, inputs)
+    override_specifier((package_name, "*"), manifest, inputs)
 }
 
 /// The range every workspace project that declares `package_name` agrees
@@ -99,9 +99,10 @@ pub(super) fn workspace_range_fallback(
         })
 }
 
-/// The specifier the overrides rewrite an unconstrained `package_name` to.
+/// The specifier the overrides rewrite `declared` to, when `package_name`
+/// declares it.
 pub(super) fn override_specifier(
-    package_name: &str,
+    (package_name, declared): (&str, &str),
     manifest: &PackageManifest,
     inputs: &AddResolveInputs<'_, '_>,
 ) -> Result<Option<String>, AddError> {
@@ -126,13 +127,13 @@ pub(super) fn override_specifier(
         inputs.add.config.root_project_manifest_dir(&lockfile_root),
     )
     .with_catalogs(inputs.catalogs);
-    Ok(overridden_specifier(package_name, project_dir, &overrider, inputs, manifest))
+    Ok(overridden_specifier((package_name, declared), project_dir, &overrider, inputs, manifest))
 }
 
-/// The specifier `overrider` rewrites an unconstrained `package_name` to,
+/// The specifier `overrider` rewrites `declared` to for `package_name`,
 /// with relative paths re-based onto `project_dir`.
 fn overridden_specifier(
-    package_name: &str,
+    (package_name, declared): (&str, &str),
     project_dir: &Path,
     overrider: &crate::overrides::VersionsOverrider,
     inputs: &AddResolveInputs<'_, '_>,
@@ -144,15 +145,14 @@ fn overridden_specifier(
         .copied()
         .unwrap_or(DependencyGroup::Prod);
     let group_name: &str = group.into();
-    const DECLARED: &str = "*";
     let mut candidate = manifest.value().clone();
-    candidate[group_name][package_name] = Value::String(DECLARED.to_string());
+    candidate[group_name][package_name] = Value::String(declared.to_string());
     overrider.apply_to_value(&mut candidate, Some(project_dir));
     candidate
         .get(group_name)
         .and_then(|dependencies| dependencies.get(package_name))
         .and_then(Value::as_str)
-        .filter(|specifier| *specifier != DECLARED)
+        .filter(|specifier| *specifier != declared)
         .map(ToString::to_string)
 }
 

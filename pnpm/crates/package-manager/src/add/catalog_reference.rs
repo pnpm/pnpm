@@ -79,7 +79,8 @@ fn validate_catalog_reference(
         return Ok(());
     };
     // An override replaces the reference before install resolves it.
-    if override_specifier(alias, manifest, inputs)?.is_some() { Ok(()) } else { Err(error) }
+    let declared = (alias.as_str(), dependency.manifest_specifier.as_str());
+    if override_specifier(declared, manifest, inputs)?.is_some() { Ok(()) } else { Err(error) }
 }
 
 fn check_catalog_entry(
