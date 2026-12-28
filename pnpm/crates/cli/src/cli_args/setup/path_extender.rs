@@ -64,7 +64,7 @@ impl ConfigReport {
         match self.path.extension().and_then(OsStr::to_str) {
             Some("ps1") => format!(". {}", pwsh_quote(&path)),
             Some("nu") => format!("source {}", posix::nu_quote(&path)),
-            Some("fish") => format!("source {}", posix::fish_quote(&path)),
+            Some("fish") => format!("source {}", posix::fish::fish_quote(&path)),
             _ => format!("source {path}"),
         }
     }
