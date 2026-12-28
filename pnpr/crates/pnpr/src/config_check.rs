@@ -25,10 +25,12 @@ pub struct RegistrySummary {
 }
 
 #[derive(Debug, Default, Clone, Copy)]
+#[expect(clippy::struct_excessive_bools, reason = "one on switch per server surface")]
 pub struct SurfaceSummary {
     pub registry: bool,
     pub resolver: bool,
     pub artifacts: bool,
+    pub pipeline: bool,
 }
 
 #[derive(Debug)]
@@ -206,6 +208,7 @@ fn build_report(config: &Config, source_description: String) -> ConfigCheckRepor
             registry: config.features.registry.enabled,
             resolver: config.features.resolver.enabled,
             artifacts: config.features.artifacts.enabled,
+            pipeline: config.features.pipeline.enabled,
         },
     }
 }
@@ -256,8 +259,11 @@ pub fn format_report(report: &ConfigCheckReport) -> String {
     let _ = writeln!(out, "  Auth: {}", report.auth_summary);
     let _ = writeln!(
         out,
-        "  Surfaces: registry={}, resolver={}, artifacts={}",
-        report.surfaces.registry, report.surfaces.resolver, report.surfaces.artifacts,
+        "  Surfaces: registry={}, resolver={}, artifacts={}, pipeline={}",
+        report.surfaces.registry,
+        report.surfaces.resolver,
+        report.surfaces.artifacts,
+        report.surfaces.pipeline,
     );
     out
 }

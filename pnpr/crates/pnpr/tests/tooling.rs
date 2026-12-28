@@ -119,6 +119,51 @@ async fn test_config_check_success() {
     let report = check_config(None).expect("bundled config check should succeed");
     let formatted = format_report(&report);
     assert!(formatted.contains("Configuration check: OK"));
+    assert!(formatted.contains(", pipeline=false\n"));
+}
+
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test setup starts processes the executor does not run"
+)]
+fn test_config_check_pipeline() {
+    let dir = TempDir::new().unwrap();
+    std::fs::write(dir.path().join("pnpr.yaml"), "storage: ./data\npipeline:\n  enabled: true\n")
+        .unwrap();
+    let pipeline_only =
+        ["--disable-registry=true", "--disable-resolver=true", "--disable-artifacts=true"];
+    let run = |args: &[&str], disable_pipeline: &str| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_pnpr"))
+            .current_dir(dir.path())
+            .args(["-c", "pnpr.yaml"])
+            .args(args)
+            .args(["config", "check"])
+            .env("PNPR_DISABLE_PIPELINE", disable_pipeline)
+            .output()
+            .unwrap()
+    };
+
+    let enabled = run(&pipeline_only, "false");
+    assert!(enabled.status.success(), "{enabled:?}");
+    assert!(
+        String::from_utf8_lossy(&enabled.stdout)
+            .contains("Surfaces: registry=false, resolver=false, artifacts=false, pipeline=true\n")
+    );
+
+    for disabled in [run(&["--disable-pipeline=true"], "false"), run(&[], "true")] {
+        assert!(disabled.status.success(), "{disabled:?}");
+        assert!(
+            String::from_utf8_lossy(&disabled.stdout)
+                .contains(
+                    "Surfaces: registry=true, resolver=true, artifacts=false, pipeline=false\n"
+                )
+        );
+    }
+
+    let nothing = run(&[pipeline_only.as_slice(), &["--disable-pipeline=true"]].concat(), "false");
+    assert_eq!(nothing.status.code(), Some(1), "{nothing:?}");
+    assert!(String::from_utf8_lossy(&nothing.stderr).contains("nothing to serve"));
 }
 
 #[tokio::test]
