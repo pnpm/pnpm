@@ -322,6 +322,8 @@ impl PeerHoistDiscovery {
             walker.evict_stale_scope_budget(parents_direct, walk_direct, &root.importer_parents);
         let result = walk_discovery_direct(&mut walker, parents_direct, walk_direct, &root);
         walker.refresh_unwalked_scope_budget(evicted, &root);
+        // Records a cancellation that a search inside the walk stopped for.
+        let _ = walker.traversal.snapshot_budget.poll_cancelled();
         self.external_peers = std::mem::take(&mut walker.nodes.external_peers);
         (self.caches, self.snapshot_budget) = walker.into_discovery_state();
         result

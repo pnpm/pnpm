@@ -466,6 +466,62 @@ fn discovery_and_workspace_peer_walks_honor_cancellation() {
     );
 }
 
+/// `tool` and the project both provide `plugin`, so the round searches for the
+/// peers of `plugin`. The search polls once in many steps, and `plugin` has
+/// enough peers for that.
+#[test]
+fn discovery_reports_a_cancellation_at_every_poll_of_a_round() {
+    let peer_names: Vec<_> = (0..600)
+        .map(|index| format!("peer{index}"))
+        .collect();
+    let peers: Vec<_> = peer_names
+        .iter()
+        .map(|name| (name.as_str(), "*"))
+        .collect();
+    for cancelled_poll in 0.. {
+        let polls = Arc::new(AtomicUsize::new(0));
+        let probe_polls = Arc::clone(&polls);
+        let cancel = ResolutionCancel::new(Arc::new(move || {
+            probe_polls.fetch_add(1, Ordering::Relaxed) == cancelled_poll
+        }));
+        let mut engine = PeerHoistDiscovery::with_limits(None, cancel);
+        let view = &mut engine.tree;
+        view.all_peer_dep_names = peer_names.iter().cloned().collect();
+        view.all_peer_dep_names.insert("plugin".to_string());
+        for (name, peers) in [("lib", &[("plugin", "*")][..]), ("plugin", &peers), ("tool", &[])] {
+            view.packages.insert(
+                format!("{name}@1.0.0").into(),
+                package(name, "1.0.0", peers, false),
+            );
+        }
+        view.children_by_id.insert(
+            "tool@1.0.0".into(),
+            Arc::new(vec![child_edge("lib", "lib@1.0.0"), child_edge("plugin", "plugin@1.0.0")]),
+        );
+        let mut direct = Vec::new();
+        for (alias, id) in [("plugin", "plugin@1.0.0"), ("tool", "tool@1.0.0")] {
+            add_lazy_direct_dep(&mut view.dependencies_tree, &mut direct, alias, id);
+        }
+
+        engine.discover(
+            &WorkspaceTreeCtx::default(),
+            &direct,
+            &direct,
+            ResolvePeersOptions::default(),
+        );
+
+        if polls.load(Ordering::Relaxed) <= cancelled_poll {
+            assert!(cancelled_poll > 0);
+            return;
+        }
+        assert_eq!(
+            engine.snapshot_budget.abort,
+            Some(PeerWalkAbort::Cancelled),
+            "poll {cancelled_poll}",
+        );
+    }
+}
+
 #[test]
 fn workspace_peer_walk_stops_while_planning_the_providers_of_a_cycle() {
     let mut tree = PeerHoistDiscovery::with_max_snapshots(None).tree;
