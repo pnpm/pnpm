@@ -57,6 +57,13 @@ fn every_flag_is_bound_to_the_env_var_named_after_it() {
 }
 
 #[test]
+fn disable_registry_help() {
+    let help = Args::command().render_long_help().to_string();
+    assert!(help.contains("enabled by default"));
+    assert!(!help.contains("registries:"));
+}
+
+#[test]
 fn disable_artifacts_sets_the_config_override() {
     let _env = scrubbed_env();
     let args = Args::try_parse_from(["pnpr", "--disable-artifacts"]).unwrap();

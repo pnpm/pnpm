@@ -96,9 +96,7 @@ pub struct OsvArgs {
 #[expect(clippy::struct_excessive_bools, reason = "flags mirror pnpr's `--disable-*` CLI options")]
 pub struct FeatureArgs {
     /// Disable the npm-registry surface (packument/tarball reads, publish,
-    /// unpublish, dist-tag, search) on this tier. Without the flag the
-    /// surface is served whenever the loaded config declares at least one
-    /// registry under `registries:`.
+    /// unpublish, dist-tag, search) on this tier. The surface is enabled by default.
     #[arg(long, env = "PNPR_DISABLE_REGISTRY", num_args = 0..=1, default_missing_value = "true", value_parser = BoolishValueParser::new())]
     pub disable_registry: bool,
 
