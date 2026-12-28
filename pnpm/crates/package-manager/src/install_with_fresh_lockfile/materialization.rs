@@ -198,14 +198,9 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
             self.shape.verify_filtered_repair,
         )
         .await?;
-        crate::security_scanner::scan::<Reporter>(
-            self.resolved.hooks.after_all_resolved_hook.as_deref(),
-            &built_lockfile,
-            self.install.drivers.config,
-            self.install.execution.can_prompt && !self.install.execution.dry_run,
-        )
-        .await
-        .map_err(InstallWithFreshLockfileError::SecurityScanner)?;
+        if self.resources.lockfile.check_sink.is_none() {
+            self.scan_packages(&built_lockfile).await?;
+        }
         let Some(policy) = allow_build_policy else {
             // Nothing to link: a rejected graph fails before it is saved.
             if let Some(failure) = self.strict_peer_failure(&built_lockfile).await {
@@ -214,6 +209,20 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
             return self.finish_lockfile_only(built_lockfile).await;
         };
         self.materialize(built_lockfile, policy).await
+    }
+
+    async fn scan_packages(
+        &self,
+        lockfile: &Lockfile,
+    ) -> Result<(), InstallWithFreshLockfileError> {
+        crate::security_scanner::scan::<Reporter>(
+            self.resolved.hooks.after_all_resolved_hook.as_deref(),
+            lockfile,
+            self.install.drivers.config,
+            self.install.execution.can_prompt && !self.install.execution.dry_run,
+        )
+        .await
+        .map_err(InstallWithFreshLockfileError::SecurityScanner)
     }
 
     async fn finish_lockfile_only(

@@ -79,6 +79,8 @@ It rejects `--dry-run` with `ERR_PNPM_DEPLOY_DRY_RUN`, because a deploy cannot r
 Allow deployment to a non-empty target directory. Without this flag, pnpm fails
 with `ERR_PNPM_DEPLOY_DIR_NOT_EMPTY` if the target directory is not empty.
 
+pnpm prepares the target before installing dependencies. If you need to keep the previous deployment when installation fails, for example when a [security scanner](../pnpmfile.md#scanner) blocks a package, deploy to a new directory first.
+
 ### --frozen-lockfile
 
 Fail the deployment if the workspace lockfile is not in sync with the `package.json` of the deployed project, or of a workspace project deployed with it. The failure is `ERR_PNPM_OUTDATED_LOCKFILE`, or `ERR_PNPM_NO_LOCKFILE` when the lockfile is missing and a project it would cover has dependencies. Nothing is written to the target directory.

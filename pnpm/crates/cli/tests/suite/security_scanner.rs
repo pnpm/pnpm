@@ -148,3 +148,19 @@ export const scanner = { version: '1', scan() {
     assert_eq!(fs::read_to_string(workspace.join("calls")).unwrap(), "x");
     assert!(!marker.exists());
 }
+
+#[test]
+fn dedupe_check_compares_lockfiles_without_scanning() {
+    let fixture = CommandTempCwd::init().add_mocked_registry();
+    let workspace = &fixture.workspace;
+    project(workspace);
+    pnpm_in(workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    pnpm_in(workspace)
+        .with_args(["dedupe", "--check"])
+        .with_env("TEST_LEVEL", "fatal")
+        .assert()
+        .success();
+}
