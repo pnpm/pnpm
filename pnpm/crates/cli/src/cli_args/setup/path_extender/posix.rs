@@ -18,6 +18,7 @@ use pnpm_text_section::{
     wrap_section,
 };
 use std::{
+    ffi::OsString,
     fs,
     path::{
         Path,
@@ -55,7 +56,8 @@ pub(in crate::cli_args::setup) fn render_shell_settings(
     }
 }
 
-/// A shell-specific version variable wins, then the basename of `$SHELL`.
+/// A shell-specific version variable or a fish that started this process wins,
+/// then the basename of `$SHELL`.
 pub(in crate::cli_args::setup) fn detect_current_shell() -> Option<String> {
     if std::env::var_os("ZSH_VERSION").is_some() {
         return Some("zsh".to_string());
@@ -63,7 +65,8 @@ pub(in crate::cli_args::setup) fn detect_current_shell() -> Option<String> {
     if std::env::var_os("BASH_VERSION").is_some() {
         return Some("bash".to_string());
     }
-    if std::env::var_os("FISH_VERSION").is_some() {
+    // Ahead of `NU_VERSION`, which a fish started from Nushell inherits.
+    if std::env::var_os("FISH_VERSION").is_some() || is_launched_from_fish() {
         return Some("fish".to_string());
     }
     if std::env::var_os("NU_VERSION").is_some() {
@@ -76,6 +79,16 @@ pub(in crate::cli_args::setup) fn detect_current_shell() -> Option<String> {
         .map(std::borrow::Cow::into_owned)
 }
 
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
+fn is_launched_from_fish() -> bool {
+    launching_shell::is_fish_or_launched_from_it(std::os::unix::process::parent_id())
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos")))]
+fn is_launched_from_fish() -> bool {
+    false
+}
+
 fn update_shell(
     current_shell: Option<&str>,
     pnpm_home_dir: &Path,
@@ -85,7 +98,11 @@ fn update_shell(
         Some(shell @ ("bash" | "zsh" | "ksh" | "dash" | "sh")) => {
             setup_shell(shell, pnpm_home_dir, opts)
         }
-        Some("fish") => setup_fish_shell(pnpm_home_dir, opts),
+        Some("fish") => {
+            let config_home =
+                xdg_config_home(std::env::var_os("XDG_CONFIG_HOME"), pnpm_config::home_dir())?;
+            setup_fish_shell(config_home.join("fish/config.fish"), pnpm_home_dir, opts)
+        }
         Some("nu") => {
             let env_file = nu_env_file_path(
                 std::env::consts::OS,
@@ -219,11 +236,23 @@ fn get_config_file_path(shell: &str) -> Result<PathBuf, PathExtenderError> {
     }
 }
 
+/// The directory fish and pwsh look for their own config directory in:
+/// `$XDG_CONFIG_HOME`, or `~/.config` when that is unset or empty.
+fn xdg_config_home(
+    xdg_config_home: Option<OsString>,
+    home_dir: Option<PathBuf>,
+) -> Result<PathBuf, PathExtenderError> {
+    match xdg_config_home.filter(|dir| !dir.is_empty()) {
+        Some(dir) => Ok(PathBuf::from(dir)),
+        None => Ok(home_dir.ok_or(PathExtenderError::NoHomeDir)?.join(".config")),
+    }
+}
+
 fn setup_fish_shell(
+    config_file: PathBuf,
     dir: &Path,
     opts: &AddDirToEnvPathOpts,
 ) -> Result<PathExtenderReport, PathExtenderError> {
-    let config_file = home_dir()?.join(".config/fish/config.fish");
     let dir = dir.to_string_lossy();
     let new_settings = render_fish_settings(&dir, opts);
     let content = wrap_section(opts.config_section_name, &new_settings);
@@ -497,6 +526,8 @@ fn zdotdir_or_home() -> Result<PathBuf, PathExtenderError> {
     }
 }
 
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
+mod launching_shell;
 mod pwsh;
 
 #[cfg(test)]
