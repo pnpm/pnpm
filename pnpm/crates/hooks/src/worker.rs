@@ -293,6 +293,17 @@ impl NodeWorker {
         self.capability_query("hasPreResolution").await
     }
 
+    pub async fn has_scanner(&self) -> Result<bool, HookError> {
+        self.capability_query("hasScanner").await
+    }
+
+    pub async fn scan_packages(&self, packages: &Value) -> Result<Vec<crate::Advisory>, HookError> {
+        let body = serde_json::json!({ "target": "scanner", "payload": packages });
+        let result = self.request("scanner.scan", body, Arc::new(|_| {})).await?;
+        serde_json::from_value(result)
+            .map_err(|error| self.exec_err(format!("Invalid scanner advisories: {error}")))
+    }
+
     async fn capability_query(&self, query: &'static str) -> Result<bool, HookError> {
         self.request(query, serde_json::json!({ "query": query }), Arc::new(|_| {}))
             .await

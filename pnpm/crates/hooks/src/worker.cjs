@@ -70,6 +70,20 @@ async function handle(req) {
       send({ ok: req.names.filter((name) => typeof hooks[name] === 'function') });
       return;
     }
+    if (req.query === 'hasScanner') {
+      send({ ok: mod != null && Object.hasOwn(mod, 'scanner') });
+      return;
+    }
+    if (req.target === 'scanner') {
+      const scanner = mod.scanner;
+      if (scanner?.version !== '1' || typeof scanner.scan !== 'function') {
+        throw new TypeError('Expected scanner.version "1" and a scanner.scan function');
+      }
+      const advisories = await scanner.scan({ packages: req.payload });
+      if (!Array.isArray(advisories)) throw new TypeError('Expected scanner.scan to return an array');
+      send({ ok: advisories });
+      return;
+    }
     if (req.query === 'hasReadPackage') {
       send({ ok: mod != null && mod.hooks != null && typeof mod.hooks.readPackage === 'function' });
       return;

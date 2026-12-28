@@ -391,7 +391,9 @@ pub(super) async fn prepare_resolution<'a, Reporter: self::Reporter + 'static>(
 ) -> Result<ResolutionPrep<Reporter>, InstallWithFreshLockfileError> {
     let config = install.drivers.config;
     let lockfile_dir = install.projects.lockfile_dir;
-    let early_materializer = start_early_materialization::<Reporter>(install, owned, setup);
+    let early_materializer = (!has_scanner(setup).await?)
+        .then(|| start_early_materialization::<Reporter>(install, owned, setup))
+        .flatten();
     let trust = TrustGate::of(config)?;
     let transforms = manifests.transform(
         config,
@@ -478,4 +480,9 @@ pub(super) fn resolver_update_behavior(
         return pnpm_resolving_resolver_base::UpdateBehavior::Patches;
     }
     pnpm_resolving_resolver_base::UpdateBehavior::Off
+}
+
+async fn has_scanner(setup: &ResolverSetup) -> Result<bool, InstallWithFreshLockfileError> {
+    let Some(hook) = &setup.chain.pnpmfile_hook else { return Ok(false) };
+    hook.has_scanner().await.map_err(InstallWithFreshLockfileError::PnpmfileHook)
 }

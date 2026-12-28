@@ -150,6 +150,7 @@ mod resolution_policy;
 mod resolve_latest;
 mod runtime_on_fail;
 mod runtime_specifier;
+mod security_scanner;
 mod store_fetch;
 mod store_verification;
 mod tarball_prefetch;

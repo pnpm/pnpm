@@ -181,6 +181,9 @@ async fn resolution_hook(hook: &dyn PnpmfileHooks) -> miette::Result<Option<&'st
     if hook.has_after_all_resolved().await.map_err(hook_error)? {
         return Ok(Some(r#""afterAllResolved" hook"#));
     }
+    if hook.has_scanner().await.map_err(hook_error)? {
+        return Ok(Some("scanner"));
+    }
     if hook.has_pre_resolution().await.map_err(hook_error)? {
         return Ok(Some(r#""preResolution" hook"#));
     }

@@ -121,6 +121,13 @@ pub(crate) async fn handle_minimum_release_age_violations<ReporterImpl: Reporter
     .await
 }
 
+pub(crate) async fn confirm_install<ReporterImpl: Reporter>(
+    message: &str,
+) -> dialoguer::Result<bool> {
+    let _guard = PromptGuard::<ReporterImpl>::new();
+    DialoguerPrompt.confirm(message).await
+}
+
 trait ApprovalPrompt {
     async fn confirm(&mut self, message: &str) -> dialoguer::Result<bool>;
 }

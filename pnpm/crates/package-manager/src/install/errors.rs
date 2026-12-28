@@ -48,6 +48,9 @@ pub(super) fn map_fresh_lockfile_error(error: InstallWithFreshLockfileError) -> 
 /// Error type of [`Install`](crate::Install).
 #[derive(Debug, Display, Error, Diagnostic)]
 pub enum InstallError {
+    #[diagnostic(code(ERR_PNPM_SECURITY_SCANNER))]
+    SecurityScanner(#[error(not(source))] String),
+
     #[diagnostic(transparent)]
     RegisterProject(#[error(source)] pnpm_store_dir::RegisterProjectError),
 
