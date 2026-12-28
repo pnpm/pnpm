@@ -496,6 +496,29 @@ fn recursive_run_bail_propagates_failing_script_exit_code() {
     drop(root);
 }
 
+/// A script killed by a signal ends the run with that signal, so the shell
+/// reports 137 for `SIGKILL`.
+#[cfg(unix)]
+#[test]
+fn recursive_run_bail_ends_with_the_signal_that_killed_the_script() {
+    use std::os::unix::process::ExitStatusExt;
+
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let manifest =
+        json!({ "name": "project-1", "version": "1.0.0", "scripts": { "build": "kill -9 $$" } });
+    write_workspace(&workspace, &[("project-1", manifest)]);
+
+    let output = pacquet
+        .with_args(["-r", "run", "build"])
+        .output()
+        .expect("spawn pacquet");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL"), "stderr: {stderr}");
+    assert_eq!(output.status.signal(), Some(9), "pnpm must end with the script's signal");
+
+    drop(root);
+}
+
 /// The built-in shell reports 256 for `exit -256`, which a Unix exit status
 /// truncates to 0. Windows keeps all 32 bits.
 #[test]
