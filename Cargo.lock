@@ -7120,6 +7120,7 @@ dependencies = [
  "pretty_assertions",
  "rayon",
  "reqwest",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.10.9",

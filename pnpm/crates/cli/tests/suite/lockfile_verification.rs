@@ -686,3 +686,83 @@ fn changing_default_or_scoped_registry_invalidates_lockfile_verified_cache() {
 
     drop((root, mock_instance));
 }
+
+#[test]
+fn frozen_install_reuses_release_age_for_unchanged_pins() {
+    assert_release_age_reuse(&[]);
+}
+
+#[test]
+fn filtered_frozen_install_reuses_release_age_for_unchanged_pins() {
+    assert_release_age_reuse(&["--filter", "."]);
+}
+
+fn assert_release_age_reuse(filters: &[&str]) {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    let mut registry = mockito::Server::new();
+    let mut metadata = Vec::new();
+    let mut integrities = Vec::new();
+    for name in ["stable", "left", "right"] {
+        let manifest = serde_json::json!({"name": name, "version": "1.0.0"}).to_string();
+        let tarball = gzipped_tarball(&[("package/package.json", &manifest)]);
+        let integrity = ssri::Integrity::from(&tarball).to_string();
+        metadata.push(
+            registry
+                .mock("GET", format!("/{name}").as_str())
+                .with_header("content-type", "application/json")
+                .with_body(acme_packument(
+                    &registry.url(),
+                    name,
+                    &integrity,
+                    "2020-01-01T00:00:00Z",
+                ))
+                .expect(1)
+                .create(),
+        );
+        let _tarball = registry
+            .mock("GET", format!("/{name}/-/{name}-1.0.0.tgz").as_str())
+            .with_body(tarball)
+            .create();
+        integrities.push(integrity);
+    }
+    set_minimum_release_age(&workspace, 4320);
+    let registry_arg = format!("--registry={}/", registry.url());
+    for (name, integrity) in ["left", "right"]
+        .into_iter()
+        .zip(&integrities[1..])
+    {
+        let manifest = serde_json::json!({"dependencies": {"stable": "1.0.0", (name): "1.0.0"}});
+        fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
+        let lockfile = format!(
+            "lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      stable: {{specifier: 1.0.0, version: 1.0.0}}
+      {name}: {{specifier: 1.0.0, version: 1.0.0}}
+packages:
+  stable@1.0.0:
+    resolution: {{integrity: {stable}}}
+  {name}@1.0.0:
+    resolution: {{integrity: {integrity}}}
+snapshots:
+  stable@1.0.0: {{}}
+  {name}@1.0.0: {{}}
+",
+            stable = integrities[0],
+        );
+        fs::write(workspace.join("pnpm-lock.yaml"), lockfile).unwrap();
+        let output = pnpm_in(&workspace)
+            .with_args(filters)
+            .with_args(["install", "--frozen-lockfile", &registry_arg])
+            .output()
+            .unwrap();
+        assert_success(&output);
+    }
+    for request in metadata {
+        request.assert();
+    }
+    drop((root, mock_instance));
+}

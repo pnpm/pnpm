@@ -138,6 +138,11 @@ pub trait ResolutionVerifier: Send + Sync {
         ctx: VerifyCtx<'a>,
     ) -> VerifyFuture<'a>;
 
+    /// Persist evidence only after verification and all planned fetches
+    /// succeeded. A package-level date relies on the canonical download
+    /// to establish that the pinned version exists.
+    fn record_verified_fetches(&self) {}
+
     /// Snapshot of the policy fields this verifier enforces. Merged
     /// with every other active verifier's `policy` into the cache
     /// record. A field shared across verifiers (same key) should

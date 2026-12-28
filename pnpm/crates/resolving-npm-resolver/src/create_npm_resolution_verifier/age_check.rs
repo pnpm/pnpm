@@ -16,9 +16,13 @@ use crate::{
     violation_codes::MINIMUM_RELEASE_AGE_VIOLATION_CODE,
 };
 use jiff::Timestamp;
-use pnpm_lockfile::PkgName;
+use pnpm_lockfile::{
+    LockfileResolution,
+    PkgName,
+};
 use pnpm_resolving_resolver_base::{
     ResolutionVerification,
+    VerifyCtx,
     parse_packument_timestamp,
 };
 use std::sync::Arc;
@@ -62,7 +66,7 @@ impl NpmResolutionVerifier {
         })
     }
 
-    fn allows_missing_time(&self, registry: &str) -> bool {
+    pub(super) fn allows_missing_time(&self, registry: &str) -> bool {
         pnpm_resolving_resolver_base::allow_missing_release_time(
             self.routing.registry_options_by_url.as_ref(),
             registry,
@@ -73,27 +77,21 @@ impl NpmResolutionVerifier {
     pub(super) async fn run_age_check(
         &self,
         registry: &str,
-        name: &PkgName,
-        version: &str,
-        registry_name: Option<&str>,
+        ctx: VerifyCtx<'_>,
+        resolution: &LockfileResolution,
     ) -> Option<ResolutionVerification> {
+        let key = self.age_cache_key(registry, ctx, resolution);
+        if key.is_some_and(|key| self.release_age.cache.covers(key)) {
+            return None;
+        }
+        let VerifyCtx { name, version, .. } = ctx;
         let cutoff = self.release_age.cutoff.expect("cutoff is Some when age check is active");
-        // Cheapest layer: for an entry whose canonical tarball this
-        // install fetches (existence fail-closed by the fetch itself),
-        // a package-level `Last-Modified` older than the cutoff bounds
-        // every version's publish time, no metadata body needed. The
-        // evidence cell is consulted before the probe so installs that
-        // never fill it (no materialization, or a resolver alongside)
-        // send no extra request.
-        let planned_key =
-            (name.to_string(), version.to_string(), registry_name.map(str::to_string));
-        if self.artifacts.canonical_fetches
-            .as_ref()
-            .and_then(|cell| cell.get())
-            .is_some_and(|planned| planned.contains(&planned_key))
-            && self.allows_missing_time(registry)
-            && self.head_modified_is_before(registry, name, cutoff).await
+        if let Some(bound) = self.planned_fetch_age_bound(registry, ctx).await
+            && bound <= cutoff
         {
+            if let Some(key) = key {
+                self.release_age.cache.record(key, bound);
+            }
             return None;
         }
         let published = match self.fetch_published_at(registry, name, version).await {
@@ -106,7 +104,16 @@ impl NpmResolutionVerifier {
         let Some(published) = published else {
             return self.missing_publish_time_verdict(registry, name, version).await;
         };
-        let Some(parsed) = parse_packument_timestamp(&published) else {
+        self.check_publish_time(&published, cutoff, key)
+    }
+
+    fn check_publish_time(
+        &self,
+        published: &str,
+        cutoff: Timestamp,
+        key: Option<super::age_cache::AgeKey<'_>>,
+    ) -> Option<ResolutionVerification> {
+        let Some(parsed) = parse_packument_timestamp(published) else {
             return Some(ResolutionVerification::Err {
                 code: MINIMUM_RELEASE_AGE_VIOLATION_CODE,
                 reason: "publish timestamp is not a valid date".to_string(),
@@ -123,30 +130,29 @@ impl NpmResolutionVerifier {
                 ),
             });
         }
+        if let Some(key) = key {
+            self.release_age.cache.record(key, parsed);
+        }
         None
     }
 
-    /// Whether the package-level `Last-Modified` a packument `HEAD`
-    /// reports is older than `cutoff` by more than the header's own
-    /// one-second resolution. HTTP dates carry whole seconds, and a
-    /// registry that truncates a fractional `time.modified` understates
-    /// it by up to 999ms, the guard band keeps the comparison an upper
-    /// bound regardless of how the server rounds. `false` when the
-    /// probe fails, the header is missing or unparsable, or the
-    /// registry is unreachable, the caller falls through to the
-    /// metadata-backed layers, so the probe can only ever *save* a
-    /// body, never widen what passes. Trust-wise the header is the same
-    /// statement as the packument body's `time.modified`, served by the
-    /// same registry. One probe per `(registry, name)`, queued in the
-    /// background network class.
-    pub(super) async fn head_modified_is_before(
+    /// The canonical download establishes version existence. The registry's
+    /// package-level Last-Modified bounds the publish time to within one
+    /// second because HTTP dates truncate fractional seconds.
+    async fn planned_fetch_age_bound(
         &self,
         registry: &str,
-        name: &PkgName,
-        cutoff: Timestamp,
-    ) -> bool {
-        if self.metadata.offline {
-            return false;
+        ctx: VerifyCtx<'_>,
+    ) -> Option<Timestamp> {
+        let planned = self.artifacts.canonical_fetches.as_ref()?.get()?;
+        let name = ctx.name;
+        let planned_key =
+            (name.to_string(), ctx.version.to_string(), ctx.registry_name.map(str::to_string));
+        if !planned.contains(&planned_key)
+            || !self.allows_missing_time(registry)
+            || self.metadata.offline
+        {
+            return None;
         }
         let key = package_key(registry, &name.to_string());
         let cell = {
@@ -169,7 +175,6 @@ impl NpmResolutionVerifier {
                     .checked_add(jiff::SignedDuration::from_secs(1))
                     .ok()
             })
-            .is_some_and(|upper_bound| upper_bound <= cutoff)
     }
 
     async fn fetch_head_modified(&self, registry: &str, name: &PkgName) -> Option<String> {
@@ -314,6 +319,7 @@ impl super::ReleaseAgeCheck {
         let cutoff = super::policy_snapshot::minimum_release_age_cutoff(&opts, Some(checked_at));
         let sorted_excludes = super::policy_snapshot::sorted_unique(opts.exclude_patterns);
         Self {
+            cache: super::age_cache::AgeCache::default(),
             minimum_minutes: opts.minimum_minutes,
             checked_at,
             cutoff,
