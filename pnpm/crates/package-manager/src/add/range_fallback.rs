@@ -100,7 +100,7 @@ pub(super) fn workspace_range_fallback(
 }
 
 /// The specifier the overrides rewrite an unconstrained `package_name` to.
-fn override_specifier(
+pub(super) fn override_specifier(
     package_name: &str,
     manifest: &PackageManifest,
     inputs: &AddResolveInputs<'_, '_>,

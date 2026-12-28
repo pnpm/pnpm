@@ -28,13 +28,6 @@ use crate::{
         runtime_save_specifier,
     },
 };
-use pnpm_catalogs_protocol_parser::parse_catalog_protocol;
-use pnpm_catalogs_resolver::{
-    CatalogAnchor,
-    CatalogResolutionResult,
-    WantedDependency,
-    resolve_from_catalog,
-};
 use pnpm_catalogs_types::Catalogs;
 use pnpm_package_manifest::{
     DependencyGroup,
@@ -286,40 +279,6 @@ pub(super) async fn bare_save_specifier(
     }
     registry_save_specifier(package_name, explicit_spec, prev_specifier, manifest, inputs).await
 }
-
-pub(super) fn validate_catalog_reference(
-    dependency: &ResolvedAddedDependency,
-    manifest: &PackageManifest,
-    inputs: &AddResolveInputs<'_, '_>,
-    updates_catalogs: bool,
-) -> Result<(), AddError> {
-    let Some(requested) = parse_catalog_protocol(&dependency.manifest_specifier) else {
-        return Ok(());
-    };
-    let alias = &dependency.package_name;
-    let previous = declared_specifier(manifest, alias);
-    let previous = previous.as_deref().and_then(parse_catalog_protocol);
-    let target = inputs.owned.save_catalog_name
-        .as_deref()
-        .filter(|name| previous.is_none() && name.trim() != requested);
-    let prunes_previous =
-        inputs.add.config.catalog_prune && previous.is_some_and(|name| name != requested);
-    // Without a catalog change, install can apply overrides before resolving the reference.
-    if !updates_catalogs && !prunes_previous && target.is_none() {
-        return Ok(());
-    }
-    for name in std::iter::once(requested).chain(target) {
-        let dep =
-            WantedDependency { alias: alias.clone(), bare_specifier: format!("catalog:{name}") };
-        if let CatalogResolutionResult::Misconfiguration(invalid) =
-            resolve_from_catalog(inputs.catalogs, &dep, CatalogAnchor::AsWritten)
-        {
-            return Err(AddError::CatalogReference(invalid.error));
-        }
-    }
-    Ok(())
-}
-
 /// [`bare_save_specifier`] for a plain registry selector.
 async fn registry_save_specifier(
     package_name: &str,

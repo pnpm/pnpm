@@ -313,14 +313,12 @@ pub(super) async fn prepare_manifest<Reporter: self::Reporter>(
     let types_dependencies =
         resolve_types_dependencies::<Reporter>(manifest, inputs, &resolved_dependencies).await?;
 
-    let updates_catalogs = resolved_dependencies
-        .iter()
-        .chain(&types_dependencies)
-        .any(|dep| !dep.updated_catalogs.is_empty());
-    // Entries created by this add are not in the workspace catalogs yet.
-    for dep in resolved_dependencies.iter().filter(|dep| dep.updated_catalogs.is_empty()) {
-        super::specifier::validate_catalog_reference(dep, manifest, inputs, updates_catalogs)?;
-    }
+    super::catalog_reference::validate_catalog_references(
+        &resolved_dependencies,
+        &types_dependencies,
+        manifest,
+        inputs,
+    )?;
 
     emit_initial_package_manifest::<Reporter>(manifest);
 

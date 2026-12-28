@@ -40,6 +40,7 @@ use manifest::{
 
 mod source;
 
+mod catalog_reference;
 mod crate_tool;
 mod tool;
 

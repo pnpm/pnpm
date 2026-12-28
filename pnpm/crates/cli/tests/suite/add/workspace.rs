@@ -631,6 +631,36 @@ fn an_invalid_catalog_reference_fails_before_other_catalog_edits() {
     fixture.run(["install", "--frozen-lockfile", "--lockfile-only"]);
 }
 
+#[test]
+fn a_catalog_reference_can_accompany_another_catalog_edit() {
+    const FOO: &str = "@pnpm.e2e/foo";
+    const PEER: &str = "@pnpm.e2e/peer-a";
+    let overrides = format!("overrides:\n  '{PEER}': 1.0.0\n");
+    for (settings, referenced) in [("", FOO), (overrides.as_str(), PEER)] {
+        let fixture = WorkspaceFixture::new();
+        fixture.write_root_manifest("root", ManifestDeps::default());
+        fixture.append_workspace_yaml(&format!("catalogMode: strict\n{settings}"));
+        let app = fixture.project("app", "app", ManifestDeps::default());
+
+        let output = fixture.command_at(
+            &app,
+            [
+                "add",
+                &format!("{FOO}@1.1.0"),
+                &format!("{referenced}@catalog:"),
+                "--save-exact",
+                "--lockfile-only",
+            ],
+        );
+
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{stderr}");
+        assert_eq!(saved_spec(&app, FOO).as_deref(), Some("catalog:"));
+        assert_eq!(saved_spec(&app, referenced).as_deref(), Some("catalog:"));
+        fixture.run(["install", "--frozen-lockfile", "--lockfile-only"]);
+    }
+}
+
 fn assert_workspace_yaml_unchanged(path: &std::path::Path, before: &[u8]) {
     let after = std::fs::read(path).unwrap();
     dbg!(before, &after);
