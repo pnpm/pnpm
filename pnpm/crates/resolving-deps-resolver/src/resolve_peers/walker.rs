@@ -5,6 +5,7 @@
 
 pub(crate) use walk_context::MissingSummary;
 
+pub(super) use peers_from_above::PeerNames;
 pub(super) use snapshot_budget::{
     SnapshotBudget,
     SubtreePaths,
@@ -53,6 +54,7 @@ mod cut_providers;
 
 mod node_walk;
 mod own_providers;
+mod peers_from_above;
 
 use crate::{
     dependencies_graph::{

@@ -142,3 +142,62 @@ fn discovery_reuses_nested_providers_with_retained_bindings() {
     )]);
     assert!(walker.find_hit(&refs, "consumer@1.0.0").is_some());
 }
+
+/// `provider` brings the `theme` that `helper` takes. `left` and `right` depend
+/// on each other, and only the walk around that cycle finds the peer of `right`
+/// for `left`.
+#[test]
+fn peers_from_above_leave_out_the_ones_provided_on_the_way() {
+    use crate::{
+        ResolvedTree,
+        resolve_peers::test_support::{
+            child_edge,
+            package,
+            walker_for_tests,
+        },
+    };
+    use rustc_hash::FxHashMap as HashMap;
+
+    let edges = |names: &[&str]| {
+        let edges = names
+            .iter()
+            .map(|name| child_edge(name, &format!("{name}@1.0.0")))
+            .collect();
+        Arc::new(edges)
+    };
+    let mut tree = ResolvedTree {
+        packages: [
+            package("provider", "1.0.0", &[], false),
+            package("helper", "1.0.0", &[("theme", "*"), ("core", "*")], false),
+            package("theme", "1.0.0", &[], true),
+            package("left", "1.0.0", &[], false),
+            package("right", "1.0.0", &[("router", "*")], false),
+        ]
+        .into_iter()
+        .map(|package| (Arc::clone(&package.id), package))
+        .collect(),
+        children_by_id: HashMap::from_iter([
+            (Arc::from("provider@1.0.0"), edges(&["helper", "theme", "left"])),
+            (Arc::from("left@1.0.0"), edges(&["right"])),
+            (Arc::from("right@1.0.0"), edges(&["left"])),
+        ]),
+        all_peer_dep_names: ["core", "router", "theme"]
+            .map(String::from)
+            .into_iter()
+            .collect(),
+        ..ResolvedTree::default()
+    };
+    let walker = walker_for_tests(&mut tree);
+    let peers_of = |pkg_id: &str| {
+        walker
+            .peers_from_above(&Arc::from(pkg_id))
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(peers_of("provider@1.0.0"), ["core", "router"]);
+    assert_eq!(peers_of("helper@1.0.0"), ["core", "theme"]);
+    assert_eq!(peers_of("left@1.0.0"), ["router"]);
+    assert_eq!(peers_of("right@1.0.0"), ["router"]);
+}

@@ -10,11 +10,7 @@ use crate::{
         ParentRefs,
     },
 };
-use rustc_hash::FxHashSet as HashSet;
-use std::{
-    collections::BTreeSet,
-    sync::Arc,
-};
+use std::sync::Arc;
 
 impl Walker<'_> {
     /// Overlay a node's own providers onto the inherited parent context.
@@ -85,7 +81,7 @@ impl Walker<'_> {
             return false;
         };
         let Some(own_pkg_id) = self.pkg_id_of(own_node_id) else { return false };
-        self.peers_of_subtree(own_pkg_id)
+        self.peers_from_above(own_pkg_id)
             .iter()
             .any(|name| match (refs.get(name), inherited_context.get(name)) {
                 (Some(current), Some(inherited)) => !self.is_same_provider(current, inherited),
@@ -105,39 +101,12 @@ impl Walker<'_> {
             .as_ref()
             .and_then(|node_id| self.pkg_id_of(node_id))
             .is_some_and(|current_pkg_id| {
-                current_pkg_id == pkg_id && self.peers_of_subtree(pkg_id).is_empty()
+                current_pkg_id == pkg_id && self.peers_from_above(pkg_id).is_empty()
             })
     }
 
     fn pkg_id_of(&self, node_id: &NodeId) -> Option<&Arc<str>> {
         self.tree.dependencies_tree.get(node_id).map(|node| &node.resolved_package_id)
-    }
-
-    /// The peers declared by a package and by the packages below it. The ones
-    /// a package below resolves inside the subtree are included too.
-    fn peers_of_subtree(&self, pkg_id: &Arc<str>) -> Arc<BTreeSet<String>> {
-        if let Some(names) = self.caches.peer_providers.peers_of_subtree.borrow().get(pkg_id) {
-            return Arc::clone(names);
-        }
-        let mut names = BTreeSet::new();
-        let mut visited = HashSet::default();
-        let mut pending = vec![pkg_id];
-        while let Some(pkg_id) = pending.pop() {
-            if !visited.insert(pkg_id) {
-                continue;
-            }
-            if let Some(pkg) = self.tree.packages.get(pkg_id) {
-                names.extend(pkg.peer_set.taken().keys().cloned());
-            }
-            if let Some(edges) = self.tree.children_by_id.get(pkg_id) {
-                pending.extend(edges.iter().map(|edge| &edge.pkg_id));
-            }
-        }
-        let names = Arc::new(names);
-        self.caches.peer_providers.peers_of_subtree
-            .borrow_mut()
-            .insert(Arc::clone(pkg_id), Arc::clone(&names));
-        names
     }
 }
 
