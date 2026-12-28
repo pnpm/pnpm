@@ -37,9 +37,13 @@ fn full_and_filtered_installs_agree_on_reachable_peer_snapshots() {
                     .into_iter()
                     .chain(["--filter", host]),
             );
-            assert_eq!(fixture.wanted(), full);
+            let filtered = fixture.wanted();
+            dbg!(&filtered, &full);
+            assert_eq!(filtered, full);
             fixture.run(install);
-            assert_eq!(fixture.wanted(), full);
+            let restored = fixture.wanted();
+            dbg!(&restored, &full);
+            assert_eq!(restored, full);
         }
     }
 }
