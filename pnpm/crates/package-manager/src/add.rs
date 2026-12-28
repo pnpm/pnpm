@@ -40,6 +40,7 @@ use manifest::{
 
 mod source;
 
+mod catalog_reference;
 mod crate_tool;
 mod tool;
 
@@ -118,6 +119,9 @@ pub enum AddError {
     /// `pnpm-workspace.yaml`'s catalog sections are misconfigured.
     #[diagnostic(transparent)]
     InvalidCatalogsConfiguration(#[error(source)] InvalidCatalogsConfigurationError),
+
+    #[diagnostic(transparent)]
+    CatalogReference(#[error(source)] pnpm_catalogs_resolver::CatalogResolutionError),
 
     /// `catalogMode: strict` and the added version disagreed with the
     /// catalog entry for that package.

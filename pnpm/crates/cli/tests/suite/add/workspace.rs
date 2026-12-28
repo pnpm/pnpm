@@ -8,6 +8,12 @@ use super::{
     write_json,
     write_workspace_with_local_fixtures,
 };
+use crate::_utils::{
+    ManifestDeps,
+    WorkspaceFixture,
+    pnpm_in,
+    set_dependency,
+};
 use assert_cmd::{
     assert::OutputAssertExt,
     cargo::CommandCargoExt,
@@ -512,6 +518,281 @@ fn a_bare_workspace_add_uses_the_local_package_and_saved_protocol_setting() {
         assert_eq!(saved_spec(&app_dir, LIB).as_deref(), Some(expected));
         drop(root);
     }
+}
+
+#[test]
+fn add_keeps_the_requested_catalog_when_no_existing_entry_applies() {
+    let named = "catalogs:\n  custom:\n    bar: 1.0.0\n";
+    let default = "catalog:\n  bar: 1.0.0\n";
+    let other_entry = format!("catalog:\n  foo: 2.0.0\n{named}");
+    let recursive = format!("catalog:\n  bar: catalog:gone\n{named}");
+    let other_target = format!("saveCatalogName: tools\n{named}");
+    let overridden = "overrides:\n  bar: 1.0.0\n";
+    let with_pruning = format!("catalogPrune: true\n{overridden}");
+    let same_target = format!("saveCatalogName: custom\n{overridden}");
+    for (mode, catalogs, requested, previous) in [
+        ("prefer", named, "catalog:custom", None),
+        ("strict", named, "catalog:custom", None),
+        ("manual", named, "catalog:custom", Some("catalog:gone")),
+        ("manual", overridden, "catalog:missing", None),
+        ("manual", with_pruning.as_str(), "catalog:missing", None),
+        ("prefer", overridden, "catalog:", None),
+        ("strict", overridden, "catalog:", None),
+        ("strict", same_target.as_str(), "catalog:custom", None),
+        ("prefer", named, "catalog:custom", Some("catalog:gone")),
+        ("strict", named, "catalog:custom", Some("catalog:gone")),
+        ("strict", other_entry.as_str(), "catalog:custom", Some("catalog:")),
+        ("prefer", recursive.as_str(), "catalog:custom", None),
+        ("prefer", other_target.as_str(), "catalog:custom", Some("catalog:custom")),
+        ("strict", named, "catalog: custom", None),
+        ("strict", default, "catalog:default", None),
+    ] {
+        let settings = format!("{}catalogMode: {mode}\n{catalogs}", linking_settings(None));
+        let (root, app) =
+            workspace_with_lib(&settings, &[("bar", "1.0.0")], "packages/app/package.json");
+        if let Some(spec) = previous {
+            set_dependency(&app, "dependencies", "bar", spec);
+        }
+        let yaml = app.join("../../pnpm-workspace.yaml");
+        let before = std::fs::read(&yaml).unwrap();
+
+        add_in(&app, &format!("bar@{requested}"));
+
+        assert_eq!(saved_spec(&app, "bar").as_deref(), Some(requested));
+        assert_workspace_yaml_unchanged(&yaml, &before);
+        drop(root);
+    }
+}
+
+#[test]
+fn strict_add_rejects_a_reference_that_conflicts_with_the_save_catalog() {
+    let settings = format!(
+        "{}catalogMode: strict\ncatalogs:\n  custom:\n    bar: 1.0.0\n  tools:\n    bar: 2.0.0\n",
+        linking_settings(None),
+    );
+    let (_root, app) =
+        workspace_with_lib(&settings, &[("bar", "1.0.0")], "packages/app/package.json");
+    for (target, error) in [
+        ("tools", "ERR_PNPM_CATALOG_VERSION_MISMATCH"),
+        (" tools ", "ERR_PNPM_CATALOG_VERSION_MISMATCH"),
+        ("missing", "ERR_PNPM_CATALOG_ENTRY_NOT_FOUND_FOR_SPEC"),
+    ] {
+        let output = pnpm_in(&app)
+            .with_args([
+                "add",
+                "bar@catalog:custom",
+                "--save-catalog-name",
+                target,
+                "--lockfile-only",
+            ])
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success() && stderr.contains(error), "{stderr}");
+        assert_eq!(saved_spec(&app, "bar"), None);
+    }
+}
+
+#[test]
+fn an_invalid_catalog_reference_fails_before_other_catalog_edits() {
+    const FOO: &str = "@pnpm.e2e/foo";
+    const PEER: &str = "@pnpm.e2e/peer-a";
+    let unmatched_override = format!("overrides:\n  '{PEER}@^1': 1.0.0\n");
+    for overrides in ["", unmatched_override.as_str()] {
+        let fixture = WorkspaceFixture::new();
+        fixture.write_root_manifest("root", ManifestDeps::default());
+        fixture.append_workspace_yaml(&format!(
+            "{overrides}catalogMode: prefer\ncatalogPrune: true\ncatalog:\n  '{FOO}': ^1.0.0\ncatalogs:\n  custom:\n    '{PEER}': 1.0.0\n",
+        ));
+        let app = fixture.project(
+            "app",
+            "app",
+            ManifestDeps {
+                prod: &[(FOO, "catalog:"), (PEER, "catalog:custom")],
+                ..Default::default()
+            },
+        );
+        fixture.run(["install", "--lockfile-only"]);
+        let yaml = fixture.workspace.join("pnpm-workspace.yaml");
+        let before = std::fs::read(&yaml).unwrap();
+
+        let output = fixture.command_at(
+            &app,
+            [
+                "add",
+                &format!("{FOO}@1.1.0"),
+                &format!("{PEER}@catalog:missing"),
+                "--save-exact",
+                "--lockfile-only",
+            ],
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success()
+                && stderr.contains("ERR_PNPM_CATALOG_ENTRY_NOT_FOUND_FOR_SPEC"),
+            "{stderr}",
+        );
+        assert_eq!(saved_spec(&app, PEER).as_deref(), Some("catalog:custom"));
+        assert_workspace_yaml_unchanged(&yaml, &before);
+        fixture.run(["install", "--frozen-lockfile", "--lockfile-only"]);
+    }
+}
+
+#[test]
+fn a_catalog_reference_can_accompany_another_catalog_edit() {
+    const FOO: &str = "@pnpm.e2e/foo";
+    const PEER: &str = "@pnpm.e2e/peer-a";
+    let replaced = format!("overrides:\n  '{PEER}': 1.0.0\n");
+    let removed = format!("overrides:\n  '{PEER}': '-'\n");
+    let optional_only = format!("overrides:\n  '{PEER}:optional': 1.0.0\n");
+    let from_new_entry = format!("overrides:\n  '{FOO}': 'catalog:'\n  '{PEER}': 1.0.0\n");
+    let ignored = format!("ignoredOptionalDependencies:\n  - '{PEER}'\n");
+    for (settings, referenced, save_flag) in [
+        ("", FOO, "--save-prod"),
+        (replaced.as_str(), PEER, "--save-prod"),
+        (removed.as_str(), PEER, "--save-prod"),
+        (optional_only.as_str(), PEER, "--save-optional"),
+        (ignored.as_str(), PEER, "--save-optional"),
+        (from_new_entry.as_str(), PEER, "--save-prod"),
+    ] {
+        eprintln!("CASE: {settings}{referenced} {save_flag}");
+        let fixture = WorkspaceFixture::new();
+        fixture.write_root_manifest("root", ManifestDeps::default());
+        fixture.append_workspace_yaml(&format!("catalogMode: strict\n{settings}"));
+        let app = fixture.project("app", "app", ManifestDeps::default());
+
+        let output = fixture.command_at(
+            &app,
+            [
+                "add",
+                &format!("{FOO}@1.1.0"),
+                &format!("{referenced}@catalog:"),
+                "--save-exact",
+                "--lockfile-only",
+                save_flag,
+            ],
+        );
+
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{stderr}");
+        let manifest = std::fs::read_to_string(app.join("package.json")).unwrap();
+        eprintln!("MANIFEST:\n{manifest}\n");
+        for name in [FOO, referenced] {
+            assert!(manifest.contains(&format!(r#""{name}": "catalog:""#)));
+        }
+        fixture.run(["install", "--frozen-lockfile", "--lockfile-only"]);
+    }
+}
+
+#[test]
+fn a_catalog_reference_can_shadow_a_stale_peer_reference() {
+    const FOO: &str = "@pnpm.e2e/foo";
+    const PEER: &str = "@pnpm.e2e/peer-a";
+    let fixture = WorkspaceFixture::new();
+    fixture.write_root_manifest("root", ManifestDeps::default());
+    fixture.append_workspace_yaml(&format!(
+        "catalogMode: strict\ncatalogs:\n  custom:\n    '{PEER}': 1.0.0\n",
+    ));
+    let app = fixture.project(
+        "app",
+        "app",
+        ManifestDeps {
+            dev: &[(PEER, "catalog:custom")],
+            peer: &[(PEER, "catalog:missing")],
+            ..Default::default()
+        },
+    );
+
+    let output = fixture.command_at(
+        &app,
+        [
+            "add",
+            &format!("{FOO}@1.1.0"),
+            &format!("{PEER}@catalog:custom"),
+            "--save-exact",
+            "--lockfile-only",
+        ],
+    );
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    assert_eq!(saved_spec(&app, FOO).as_deref(), Some("catalog:"));
+    let manifest = std::fs::read_to_string(app.join("package.json")).unwrap();
+    eprintln!("MANIFEST:\n{manifest}\n");
+    assert!(manifest.contains(&format!(r#""{PEER}": "catalog:custom""#)));
+}
+
+#[test]
+fn an_ignored_optional_reference_does_not_hide_a_missing_peer_entry() {
+    const FOO: &str = "@pnpm.e2e/foo";
+    const PEER: &str = "@pnpm.e2e/peer-a";
+    let fixture = WorkspaceFixture::new();
+    fixture.write_root_manifest("root", ManifestDeps::default());
+    fixture.append_workspace_yaml(&format!(
+        "catalogMode: strict\nignoredOptionalDependencies:\n  - '{PEER}'\ncatalogs:\n  custom:\n    '{PEER}': 1.0.0\n",
+    ));
+    let app = fixture.project(
+        "app",
+        "app",
+        ManifestDeps {
+            optional: &[(PEER, "catalog:custom")],
+            peer: &[(PEER, "catalog:missing")],
+            ..Default::default()
+        },
+    );
+    let yaml = fixture.workspace.join("pnpm-workspace.yaml");
+    let before = std::fs::read(&yaml).unwrap();
+
+    let output = fixture.command_at(
+        &app,
+        ["add", &format!("{FOO}@1.1.0"), &format!("{PEER}@catalog:custom"), "--lockfile-only"],
+    );
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && stderr.contains("ERR_PNPM_CATALOG_ENTRY_NOT_FOUND_FOR_SPEC"),
+        "{stderr}",
+    );
+    assert_workspace_yaml_unchanged(&yaml, &before);
+}
+
+#[test]
+fn a_catalog_reference_can_use_an_entry_added_for_a_later_project() {
+    const FOO: &str = "@pnpm.e2e/foo";
+    let fixture = WorkspaceFixture::new();
+    fixture.write_root_manifest("root", ManifestDeps::default());
+    fixture.append_workspace_yaml(&format!(
+        "catalogMode: prefer\ncatalogs:\n  custom:\n    '{FOO}': ^1.0.0\n",
+    ));
+    let first = fixture.project(
+        "a",
+        "a",
+        ManifestDeps { prod: &[(FOO, "catalog:custom")], ..Default::default() },
+    );
+    let second = fixture.project("b", "b", ManifestDeps::default());
+
+    fixture.run([
+        "--filter",
+        "a",
+        "--filter",
+        "b",
+        "add",
+        &format!("{FOO}@1.1.0"),
+        &format!("{FOO}@catalog:"),
+        "--save-exact",
+        "--lockfile-only",
+    ]);
+
+    for project in [&first, &second] {
+        assert_eq!(saved_spec(project, FOO).as_deref(), Some("catalog:"));
+    }
+    fixture.run(["install", "--frozen-lockfile", "--lockfile-only"]);
+}
+
+fn assert_workspace_yaml_unchanged(path: &std::path::Path, before: &[u8]) {
+    let after = std::fs::read(path).unwrap();
+    dbg!(before, &after);
+    assert_eq!(after.as_slice(), before);
 }
 
 #[test]
