@@ -21,9 +21,15 @@ Aliases: `ls`
 
 List licenses for project dependencies.
 
-The command requires a `pnpm-lock.yaml` file. A workspace project not yet
-recorded in the lockfile has no licenses to list. When no licenses match, text
-output says `No licenses in packages found` and `--json` outputs `{}`.
+The command requires a lockfile and selects it the same way as `pnpm install`.
+With [`gitBranchLockfile`](../settings/store.md#gitbranchlockfile) enabled, it
+prefers the current branch's lockfile over `pnpm-lock.yaml`. When
+[branch lockfile merging](../settings/store.md#mergegitbranchlockfilesbranchpattern)
+is active, the report includes dependencies from the merged lockfiles.
+
+A workspace project not yet recorded in the lockfile has no licenses to list.
+When no licenses match, text output says `No licenses in packages found` and
+`--json` outputs `{}`.
 
 For downloaded Node.js, Deno, and Bun runtimes, the command reports the runtime project's declared MIT license. Bundled third-party components may have their own licenses. If a frozen store contains an older runtime manifest without a license, reinstall the runtime with store writes enabled to update it.
 

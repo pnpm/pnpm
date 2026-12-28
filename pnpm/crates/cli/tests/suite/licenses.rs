@@ -356,6 +356,13 @@ fn licenses_reads_global_store_metadata_with_a_manifest_selected_runtime() {
     drop((root, mock_instance));
 }
 
+fn use_branch_lockfile(workspace: &Path, lockfile_dir: &Path) {
+    pnpm_testing_utils_registry::git_repo::init_isolated_repo(workspace);
+    _utils::append_workspace_yaml_key(workspace, "gitBranchLockfile", true);
+    fs::rename(lockfile_dir.join("pnpm-lock.yaml"), lockfile_dir.join("pnpm-lock.main.yaml"))
+        .expect("move lockfile to the current branch");
+}
+
 #[test]
 fn licenses_lists_only_the_project_in_the_current_directory() {
     let workspace = tempfile::tempdir().expect("create workspace");
@@ -415,6 +422,14 @@ snapshots:
         listed_names(&project_dir, &["--recursive", "licenses", "list", "--json"]),
         ["alpha", "zeta"],
     );
+
+    use_branch_lockfile(workspace.path(), workspace.path());
+    fs::write(
+        workspace.path().join("pnpm-lock.yaml"),
+        "lockfileVersion: '9.0'\nimporters:\n  .: {}\n",
+    )
+    .expect("write stale lockfile");
+    assert_eq!(listed_names(&project_dir, &["licenses", "list", "--json"]), ["zeta"]);
 }
 
 #[test]
@@ -778,13 +793,14 @@ snapshots:
         listed("bar", &["licenses", "list", "--json"]),
         [("zeta".to_string(), installed_at("bar", "zeta"))],
     );
-    assert_eq!(
-        listed(".", &["--recursive", "licenses", "list", "--json"]),
-        [
-            ("alpha".to_string(), installed_at("foo", "alpha")),
-            ("zeta".to_string(), installed_at("bar", "zeta")),
-        ],
-    );
+    let recursive = || listed(".", &["--recursive", "licenses", "list", "--json"]);
+    let expected = [
+        ("alpha".to_string(), installed_at("foo", "alpha")),
+        ("zeta".to_string(), installed_at("bar", "zeta")),
+    ];
+    assert_eq!(recursive(), expected);
+    use_branch_lockfile(workspace.path(), &workspace.path().join("bar"));
+    assert_eq!(recursive(), expected);
 }
 
 #[test]
