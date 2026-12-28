@@ -433,7 +433,9 @@ fn global_shims_check_names_the_shims_a_repair_would_change() {
         native_shim_executable_path(&bin_dir, name)
     };
     install(&pnpm, "current");
-    fs::write(install(&old_pnpm, "copy"), "new").unwrap();
+    let copy = install(&old_pnpm, "copy");
+    fs::remove_file(&copy).unwrap();
+    fs::write(&copy, "new").unwrap();
     install(&old_pnpm, "outdated");
     fs::remove_file(install(&pnpm, "missing")).unwrap();
     fs::write(
