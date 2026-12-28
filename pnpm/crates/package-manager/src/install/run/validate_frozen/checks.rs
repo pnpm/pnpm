@@ -147,6 +147,21 @@ impl RunExecution<'_> {
         lockfile: &Lockfile,
         purpose: FrozenValidationPurpose<'_>,
     ) -> Result<(), InstallError> {
+        let checked = self.check_raw_settings_drift(lockfile).await;
+        if checked.is_err()
+            && matches!(purpose, FrozenValidationPurpose::Deploy(_))
+            && runs_pre_resolution_hook(
+                self.install,
+                self.owned.projects.pnpmfile_hook_override.as_deref(),
+            )
+            .await?
+        {
+            return Ok(());
+        }
+        checked
+    }
+
+    async fn check_raw_settings_drift(&mut self, lockfile: &Lockfile) -> Result<(), InstallError> {
         let pnpmfile_hook = resolve_pnpmfile_hook(
             self.install.context.config,
             &self.workspace.dirs.workspace_root,
@@ -165,7 +180,7 @@ impl RunExecution<'_> {
         self.owned.projects.pnpmfile_hook_override = pnpmfile_hook;
         let parsed_overrides =
             parse_config_overrides(self.install.context.config, &self.workspace.catalogs)?;
-        let drift = check_lockfile_settings_drift(
+        check_lockfile_settings_drift(
             lockfile,
             self.install.context.config,
             &self.workspace.catalogs,
@@ -178,18 +193,8 @@ impl RunExecution<'_> {
                     PnpmfileChecksumCheck::Current(pre_hook_checksum.as_deref())
                 },
             },
-        );
-        if drift.is_err()
-            && matches!(purpose, FrozenValidationPurpose::Deploy(_))
-            && runs_pre_resolution_hook(
-                self.install,
-                self.owned.projects.pnpmfile_hook_override.as_deref(),
-            )
-            .await?
-        {
-            return Ok(());
-        }
-        Ok(drift?)
+        )?;
+        Ok(())
     }
 }
 
