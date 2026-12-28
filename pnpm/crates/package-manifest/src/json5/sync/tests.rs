@@ -110,7 +110,7 @@ fn replaces_a_value_of_another_type_in_the_file_style() {
     });
     assert_eq!(
         edited,
-        "{\n  flag: 'yes',\n  count: 2,\n  empty: ['new'],\n  name: 5,\n  list: {\n    'new-key': 'v'\n  },\n  nested: false,\n  gone: null,\n}",
+        "{\n  flag: 'yes',\n  count: 2,\n  empty: ['new'],\n  name: 5,\n  list: {\n    'new-key': 'v',\n  },\n  nested: false,\n  gone: null,\n}",
     );
 }
 
@@ -134,8 +134,17 @@ fn edits_the_last_of_duplicate_keys_as_the_reader_does() {
 }
 
 #[test]
+fn edits_in_place_when_a_bare_key_starts_with_a_keyword() {
+    let edited = edit("{ null_value: 1, /* note */ true_count: 2 }", |value| {
+        value["null_value"] = json!(3);
+    });
+    assert_eq!(edited, "{ null_value: 3, /* note */ true_count: 2 }");
+}
+
+#[test]
 fn returns_none_for_json5_the_cst_cannot_parse() {
-    let source = "{null_value: 1}";
+    let source = r"{\u0061b: 1}";
     let original = parse(source).unwrap();
-    assert_eq!(sync(source, &original, &json!({"null_value": 2})), None);
+    assert_eq!(original, json!({"ab": 1}));
+    assert_eq!(sync(source, &original, &json!({"ab": 2})), None);
 }
