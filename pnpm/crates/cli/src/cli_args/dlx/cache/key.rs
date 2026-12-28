@@ -54,14 +54,10 @@ pub(in crate::cli_args::dlx) struct CachePolicyInputs<'a> {
     pub package_extensions: Option<&'a IndexMap<String, PackageExtension>>,
     pub minimum_release_age: Option<MinimumReleaseAgeInput<'a>>,
     pub trust_policy: Option<TrustPolicyInput<'a>>,
-    /// The declared registries, when an age or trust policy reads their
-    /// `missingTime`.
-    pub registry_options: Option<&'a BTreeMap<String, RegistryOptions>>,
     pub trust_lockfile: bool,
     pub block_exotic_subdeps: bool,
     pub ignore_scripts: bool,
-    /// `referenceTime`, when an age or trust window counts back from it.
-    pub reference_time: Option<Timestamp>,
+    pub publish_times: PublishTimeInputs<'a>,
 }
 
 impl Default for CachePolicyInputs<'_> {
@@ -71,11 +67,10 @@ impl Default for CachePolicyInputs<'_> {
             package_extensions: None,
             minimum_release_age: None,
             trust_policy: None,
-            registry_options: None,
             trust_lockfile: false,
             block_exotic_subdeps: true,
             ignore_scripts: false,
-            reference_time: None,
+            publish_times: PublishTimeInputs::default(),
         }
     }
 }
@@ -113,11 +108,13 @@ impl<'a> CachePolicyInputs<'a> {
             package_extensions,
             minimum_release_age,
             trust_policy,
-            registry_options: reads_publish_times.then_some(&config.registry_options_by_url),
             trust_lockfile: config.trust_lockfile,
             block_exotic_subdeps: config.block_exotic_subdeps,
             ignore_scripts: config.ignore_scripts,
-            reference_time: config.reference_time.filter(|_| config.reference_time_applies()),
+            publish_times: PublishTimeInputs {
+                reference_time: config.reference_time.filter(|_| config.reference_time_applies()),
+                registry_options: reads_publish_times.then_some(&config.registry_options_by_url),
+            },
         }
     }
 }
@@ -136,6 +133,16 @@ pub(in crate::cli_args::dlx) struct MinimumReleaseAgeInput<'a> {
 pub(in crate::cli_args::dlx) struct TrustPolicyInput<'a> {
     pub exclude: &'a [String],
     pub ignore_after: Option<u64>,
+}
+
+/// Settings that decide how the age and trust policies read publish times.
+#[derive(Default, Clone, Copy)]
+pub(in crate::cli_args::dlx) struct PublishTimeInputs<'a> {
+    /// `referenceTime`, when an age or trust window counts back from it.
+    pub reference_time: Option<Timestamp>,
+    /// The declared registries, when an age or trust policy reads their
+    /// `missingTime`.
+    pub registry_options: Option<&'a BTreeMap<String, RegistryOptions>>,
 }
 
 /// Build the `dlx` cache key from the sorted package specs, sorted
@@ -247,10 +254,6 @@ fn policy_key_inputs(policy: &CachePolicyInputs<'_>) -> Vec<Value> {
     if let Some(trust) = &policy.trust_policy {
         items.push(trust_policy_json(trust));
     }
-    let missing_time = registry_missing_time(policy);
-    if !missing_time.is_empty() {
-        items.push(json!({ "registryMissingTime": missing_time }));
-    }
     if policy.trust_lockfile {
         items.push(json!({ "trustLockfile": true }));
     }
@@ -260,18 +263,25 @@ fn policy_key_inputs(policy: &CachePolicyInputs<'_>) -> Vec<Value> {
     if policy.ignore_scripts {
         items.push(json!({ "ignoreScripts": true }));
     }
-    if let Some(now) = policy.reference_time {
-        items.push(json!({ "referenceTime": now.to_string() }));
-    }
+    items.extend(publish_time_key_inputs(&policy.publish_times));
     items
 }
 
-fn registry_missing_time<'a>(policy: &CachePolicyInputs<'a>) -> BTreeMap<&'a str, AgePolicyAction> {
-    policy.registry_options
+fn publish_time_key_inputs(publish_times: &PublishTimeInputs<'_>) -> Vec<Value> {
+    let mut items = Vec::new();
+    if let Some(now) = publish_times.reference_time {
+        items.push(json!({ "referenceTime": now.to_string() }));
+    }
+    let missing_time: BTreeMap<&str, AgePolicyAction> = publish_times
+        .registry_options
         .into_iter()
         .flatten()
         .filter_map(|(url, options)| Some((url.as_str(), options.missing_time?)))
-        .collect()
+        .collect();
+    if !missing_time.is_empty() {
+        items.push(json!({ "registryMissingTime": missing_time }));
+    }
+    items
 }
 
 fn minimum_release_age_json(release_age: &MinimumReleaseAgeInput<'_>) -> Value {
