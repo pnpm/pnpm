@@ -282,19 +282,9 @@ fn remove_path_if_exists(path: &Path) -> miette::Result<()> {
     }
 }
 
+/// Keeps a directory, or a link to one: the project deployed it as content.
 fn remove_copied_manifest(path: &Path) -> miette::Result<()> {
-    let metadata = match fs::symlink_metadata(path) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => {
-            return Err(error)
-                .into_diagnostic()
-                .wrap_err_with(|| format!("read deploy path {}", path.display()));
-        }
-    };
-    // A packlist can explicitly include a real directory with an alternate
-    // manifest's name. Only remove a file or a link, never a directory tree.
-    if metadata.is_dir() && !is_unsafe_deploy_link(&metadata) {
+    if path.is_dir() {
         return Ok(());
     }
     remove_path_if_exists(path)

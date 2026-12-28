@@ -1310,6 +1310,36 @@ fn deploy_keeps_an_explicitly_included_directory_with_an_alternate_manifest_name
     drop(root);
 }
 
+#[cfg(unix)]
+#[test]
+fn deploy_keeps_a_directory_symlink_with_an_alternate_manifest_name() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "packages:\n  - packages/*\ndeployAllFiles: true\n",
+    )
+    .unwrap();
+    let app = workspace.join("packages/app");
+    fs::create_dir_all(app.join("content")).unwrap();
+    fs::write(app.join("package.json"), r#"{"name":"app","version":"1.0.0"}"#).unwrap();
+    fs::write(app.join("content/keep.txt"), "keep\n").unwrap();
+    std::os::unix::fs::symlink("content", app.join("package.yaml")).unwrap();
+
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+    pnpm_cmd(&workspace)
+        .with_args(["--filter", "app", "deploy", "deployed"])
+        .assert()
+        .success();
+
+    let link = workspace.join("deployed/package.yaml");
+    assert_eq!(fs::read_link(&link).unwrap(), Path::new("content"));
+    assert_eq!(fs::read_to_string(link.join("keep.txt")).unwrap(), "keep\n");
+    drop(root);
+}
+
 mod legacy;
 
 mod legacy_lockfile_verification;

@@ -240,6 +240,15 @@ fn assert_first_project_wins(projects: &[Project; 2]) {
     assert_eq!(project.name.as_deref(), Some("first"), "the first discovered project wins");
 }
 
+fn minimal_deploy_files() -> DeployFiles {
+    DeployFiles {
+        manifest: json!({ "name": "app" }),
+        lockfile: serde_saphyr::from_str("lockfileVersion: '9.0'\n").expect("parse lockfile"),
+        workspace_manifest: None,
+        workspace_config: DeployWorkspaceSettings::from_config(&Config::default()),
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn write_deploy_files_replaces_lockfile_symlink() {
@@ -251,16 +260,7 @@ fn write_deploy_files_replaces_lockfile_symlink() {
     let lockfile_path = deploy_dir.join(Lockfile::FILE_NAME);
     symlink(&outside, &lockfile_path).expect("seed lockfile symlink");
 
-    let lockfile: Lockfile =
-        serde_saphyr::from_str("lockfileVersion: '9.0'\n").expect("parse lockfile");
-    let deploy_files = DeployFiles {
-        manifest: json!({ "name": "app" }),
-        lockfile,
-        workspace_manifest: None,
-        workspace_config: DeployWorkspaceSettings::from_config(&Config::default()),
-    };
-
-    write_deploy_files(&deploy_dir, &deploy_files).expect("write deploy files");
+    write_deploy_files(&deploy_dir, &minimal_deploy_files()).expect("write deploy files");
 
     assert_eq!(
         std::fs::read_to_string(&outside).expect("read outside target"),
@@ -283,15 +283,7 @@ fn write_deploy_files_removes_copied_alternate_manifests() {
         std::fs::write(deploy_dir.join(basename), "stale\n").expect("write alternate manifest");
     }
 
-    let lockfile: Lockfile =
-        serde_saphyr::from_str("lockfileVersion: '9.0'\n").expect("parse lockfile");
-    let deploy_files = DeployFiles {
-        manifest: json!({ "name": "app" }),
-        lockfile,
-        workspace_manifest: None,
-        workspace_config: DeployWorkspaceSettings::from_config(&Config::default()),
-    };
-    write_deploy_files(&deploy_dir, &deploy_files).expect("write deploy files");
+    write_deploy_files(&deploy_dir, &minimal_deploy_files()).expect("write deploy files");
 
     assert_eq!(
         std::fs::read_to_string(deploy_dir.join("package.json")).expect("read deployed manifest"),
@@ -310,15 +302,7 @@ fn write_deploy_files_keeps_a_directory_named_like_an_alternate_manifest() {
     std::fs::create_dir_all(&included).expect("create included directory");
     std::fs::write(included.join("keep.txt"), "keep\n").expect("write included file");
 
-    let lockfile: Lockfile =
-        serde_saphyr::from_str("lockfileVersion: '9.0'\n").expect("parse lockfile");
-    let deploy_files = DeployFiles {
-        manifest: json!({ "name": "app" }),
-        lockfile,
-        workspace_manifest: None,
-        workspace_config: DeployWorkspaceSettings::from_config(&Config::default()),
-    };
-    write_deploy_files(&deploy_dir, &deploy_files).expect("write deploy files");
+    write_deploy_files(&deploy_dir, &minimal_deploy_files()).expect("write deploy files");
 
     assert_eq!(
         std::fs::read_to_string(included.join("keep.txt")).expect("read included file"),
@@ -333,32 +317,15 @@ fn write_deploy_files_unlinks_an_alternate_manifest_symlink_without_following_it
     let tmp = tempfile::tempdir().expect("tempdir");
     let deploy_dir = tmp.path().join("deploy");
     std::fs::create_dir(&deploy_dir).expect("create deploy dir");
-    let outside = tmp.path().join("outside");
-    std::fs::create_dir(&outside).expect("create outside dir");
-    std::fs::write(outside.join("keep.txt"), "keep\n").expect("write outside file");
-    symlink(&outside, deploy_dir.join("package.json5")).expect("seed alternate manifest symlink");
+    let outside = tmp.path().join("outside.json5");
+    std::fs::write(&outside, "keep\n").expect("write outside file");
+    let link = deploy_dir.join("package.json5");
+    symlink(&outside, &link).expect("seed alternate manifest symlink");
 
-    let lockfile: Lockfile =
-        serde_saphyr::from_str("lockfileVersion: '9.0'\n").expect("parse lockfile");
-    let deploy_files = DeployFiles {
-        manifest: json!({ "name": "app" }),
-        lockfile,
-        workspace_manifest: None,
-        workspace_config: DeployWorkspaceSettings::from_config(&Config::default()),
-    };
-    write_deploy_files(&deploy_dir, &deploy_files).expect("write deploy files");
+    write_deploy_files(&deploy_dir, &minimal_deploy_files()).expect("write deploy files");
 
-    assert!(
-        deploy_dir
-            .join("package.json5")
-            .symlink_metadata()
-            .is_err(),
-        "alternate manifest symlink should be removed",
-    );
-    assert_eq!(
-        std::fs::read_to_string(outside.join("keep.txt")).expect("read outside file"),
-        "keep\n",
-    );
+    assert!(link.symlink_metadata().is_err(), "alternate manifest symlink should be removed");
+    assert_eq!(std::fs::read_to_string(&outside).expect("read outside file"), "keep\n");
 }
 
 #[test]
