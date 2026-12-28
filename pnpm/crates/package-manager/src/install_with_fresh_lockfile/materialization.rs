@@ -202,7 +202,7 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
             self.resolved.hooks.after_all_resolved_hook.as_deref(),
             &built_lockfile,
             self.install.drivers.config,
-            self.install.execution.can_prompt,
+            self.install.execution.can_prompt && !self.install.execution.dry_run,
         )
         .await
         .map_err(InstallWithFreshLockfileError::SecurityScanner)?;

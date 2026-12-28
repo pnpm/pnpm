@@ -90,9 +90,15 @@ fn scanner_packages(lockfile: &Lockfile, config: &Config) -> Result<Value, Strin
             .map(|(_, version)| version.to_string())
             .unwrap_or_else(|| key.suffix.to_string());
         let tarball = match &metadata.resolution {
-            resolution @ (LockfileResolution::Registry(_) | LockfileResolution::Tarball(_)) => {
+            LockfileResolution::Tarball(source) => source.tarball.as_str().into(),
+            resolution @ LockfileResolution::Registry(_) => {
                 pnpm_deps_restorer::tarball_url_and_integrity(resolution, key, config)
-                    .map_err(|error| format!("Cannot scan {key}: {error}"))?
+                    .map_err(|error| {
+                        pnpm_network::redact_and_sanitize(&format!(
+                            "Cannot scan {}: {error}",
+                            key.name,
+                        ))
+                    })?
                     .0
             }
             _ => "".into(),

@@ -304,3 +304,34 @@ async fn call_read_package_concurrently(worker: &Arc<NodeWorker>, count: usize) 
     }
     peak
 }
+
+#[tokio::test]
+async fn named_scanner_preserves_default_hooks_and_has_time_for_network_requests() {
+    let tmp = TempDir::new().unwrap();
+    let file = tmp.path().join(".pnpmfile.mjs");
+    std::fs::write(
+        &file,
+        r"
+export default { hooks: { readPackage(pkg) { return pkg } } }
+export const scanner = {
+  version: '1',
+  async scan() {
+    await new Promise(resolve => setTimeout(resolve, 100))
+    return []
+  }
+}
+",
+    )
+    .unwrap();
+    let worker = NodeWorker::spawn_with_request_timeout(&file, Duration::from_millis(10))
+        .await
+        .unwrap();
+    let advisories = worker
+        .scan_packages(&serde_json::json!([]))
+        .await
+        .unwrap();
+    assert!(advisories.is_empty());
+    let worker = NodeWorker::spawn(&file).await.unwrap();
+    assert!(worker.has_read_package().await.unwrap());
+    assert!(worker.has_scanner().await.unwrap());
+}

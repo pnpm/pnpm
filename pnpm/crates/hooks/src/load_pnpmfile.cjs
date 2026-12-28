@@ -1,10 +1,13 @@
 const { pathToFileURL } = require('node:url');
 
 function normalizeEsmModule(loaded) {
-  const hasNamedExport = ['hooks', 'finders', 'resolvers', 'fetchers', 'scanner']
+  const hasNamedExport = ['hooks', 'finders', 'resolvers', 'fetchers']
     .some((name) => Object.prototype.hasOwnProperty.call(loaded, name));
   if (hasNamedExport || !Object.prototype.hasOwnProperty.call(loaded, 'default')) {
     return loaded;
+  }
+  if (Object.hasOwn(loaded, 'scanner')) {
+    return Object.create(Object(loaded.default), { scanner: { value: loaded.scanner } });
   }
   return loaded.default;
 }
