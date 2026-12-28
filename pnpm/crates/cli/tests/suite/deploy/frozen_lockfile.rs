@@ -254,6 +254,71 @@ fn frozen_deploy_checks_importers_added_by_pre_resolution() {
     assert_outdated_lockfile(&output, &workspace.join("out"), "child added by preResolution");
 }
 
+/// A lockfile written before the workspace had a pnpmfile, then a pnpmfile
+/// whose `preResolution` hook runs `statement` on the wanted lockfile.
+fn write_workspace_locked_before_pre_resolution(
+    workspace: &Path,
+    mode: DeployMode,
+    statement: &str,
+) {
+    write_locked_workspace(workspace, mode);
+    fs::write(
+        workspace.join("hook.mjs"),
+        format!(
+            "export const hooks = {{
+  preResolution ({{ wantedLockfile }}) {{ {statement} }}
+}}
+",
+        ),
+    )
+    .unwrap();
+    append_workspace_yaml_key(workspace, "globalPnpmfile", "./hook.mjs");
+}
+
+#[test]
+fn frozen_deploy_checks_the_settings_pre_resolution_leaves_in_the_lockfile() {
+    // The checksum of no local pnpmfile, as a global one is not hashed.
+    let statement =
+        "wantedLockfile.pnpmfileChecksum ??= 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='";
+    for mode in DEPLOY_MODES {
+        let fixture = CommandTempCwd::init().add_mocked_registry();
+        let workspace = &fixture.workspace;
+        write_workspace_locked_before_pre_resolution(workspace, mode, statement);
+        let locked = lockfile_contents(workspace);
+
+        let output = deploy_app(workspace, mode, &["--frozen-lockfile", "out"]);
+        assert_success(&output);
+        assert_eq!(
+            deployed_package_version(&workspace.join("out"), "@pnpm.e2e/foo"),
+            "100.0.0",
+            "{mode:?}",
+        );
+        assert_eq!(lockfile_contents(workspace), locked, "{mode:?}");
+    }
+}
+
+#[test]
+fn frozen_deploy_rejects_settings_drift_pre_resolution_does_not_repair() {
+    for mode in DEPLOY_MODES {
+        let fixture = CommandTempCwd::init().add_mocked_registry();
+        let workspace = &fixture.workspace;
+        write_workspace_locked_before_pre_resolution(workspace, mode, "");
+
+        for args in [
+            &["--frozen-lockfile", "out"][..],
+            &["--frozen-lockfile", "--ignore-manifest-check", "out"],
+        ] {
+            let output = deploy_app(workspace, mode, args);
+            assert_rejected(
+                &output,
+                "ERR_PNPM_LOCKFILE_CONFIG_MISMATCH",
+                &workspace.join("out"),
+                &format!("{mode:?} {args:?}"),
+            );
+        }
+    }
+}
+
 #[test]
 fn shared_deploy_reconciles_merged_branch_dependencies_with_the_manifest() {
     let fixture = CommandTempCwd::init();

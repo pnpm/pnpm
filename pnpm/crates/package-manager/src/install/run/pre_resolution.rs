@@ -70,12 +70,24 @@ pub(super) async fn run_pre_resolution_hook_and_enrich<Reporter: self::Reporter>
     Ok(hooked_current)
 }
 
+/// Whether this install runs a `preResolution` hook.
+///
+/// It does not under `ignore_manifest_check`, for the reason
+/// `pnpm:devPreinstall` does not run: a delegating CLI already ran it.
+pub(super) async fn runs_pre_resolution_hook(
+    install: InstallView<'_>,
+    hook: Option<&dyn pnpm_hooks::PnpmfileHooks>,
+) -> Result<bool, InstallError> {
+    let Some(hook) = hook else { return Ok(false) };
+    if install.lockfile_policy.ignore_manifest_check {
+        return Ok(false);
+    }
+    hook.has_pre_resolution().await.map_err(InstallError::PreResolutionHook)
+}
+
 /// Run the `preResolution` hook on the settled lockfiles, before the install
 /// decides whether the wanted lockfile is up to date. The install continues
 /// from whatever the hook changed in either lockfile.
-///
-/// Skipped under `ignore_manifest_check`, for the reason
-/// `pnpm:devPreinstall` is: a delegating CLI already ran it.
 pub(super) async fn run_pre_resolution_hook<Reporter: self::Reporter>(
     install: InstallView<'_>,
     workspace: &InstallWorkspace<'_>,
@@ -83,9 +95,7 @@ pub(super) async fn run_pre_resolution_hook<Reporter: self::Reporter>(
     wanted: &mut WantedLockfile<'_>,
 ) -> Result<Option<Lockfile>, InstallError> {
     let Some(hook) = loaded.pnpmfile_hook.clone() else { return Ok(None) };
-    if install.lockfile_policy.ignore_manifest_check
-        || !hook.has_pre_resolution().await.map_err(InstallError::PreResolutionHook)?
-    {
+    if !runs_pre_resolution_hook(install, Some(hook.as_ref())).await? {
         return Ok(None);
     }
     let config = install.context.config;
