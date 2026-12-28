@@ -1304,7 +1304,8 @@ fn deploy_keeps_an_explicitly_included_directory_with_an_alternate_manifest_name
         .success();
 
     let deployed = workspace.join("deployed");
-    assert_eq!(fs::read_to_string(deployed.join("package.json5/keep.txt")).unwrap(), "keep\n",);
+    let included = fs::read_to_string(deployed.join("package.json5/keep.txt")).unwrap();
+    assert_eq!(included, "keep\n");
     assert!(deployed.join("package.json").exists());
     drop(root);
 }
