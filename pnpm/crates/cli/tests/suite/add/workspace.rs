@@ -717,6 +717,43 @@ fn a_catalog_reference_can_shadow_a_stale_peer_reference() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{stderr}");
     assert_eq!(saved_spec(&app, FOO).as_deref(), Some("catalog:"));
+    let manifest = std::fs::read_to_string(app.join("package.json")).unwrap();
+    eprintln!("MANIFEST:\n{manifest}\n");
+    assert!(manifest.contains(&format!(r#""{PEER}": "catalog:custom""#)));
+}
+
+#[test]
+fn an_ignored_optional_reference_does_not_hide_a_missing_peer_entry() {
+    const FOO: &str = "@pnpm.e2e/foo";
+    const PEER: &str = "@pnpm.e2e/peer-a";
+    let fixture = WorkspaceFixture::new();
+    fixture.write_root_manifest("root", ManifestDeps::default());
+    fixture.append_workspace_yaml(&format!(
+        "catalogMode: strict\nignoredOptionalDependencies:\n  - '{PEER}'\ncatalogs:\n  custom:\n    '{PEER}': 1.0.0\n",
+    ));
+    let app = fixture.project(
+        "app",
+        "app",
+        ManifestDeps {
+            optional: &[(PEER, "catalog:custom")],
+            peer: &[(PEER, "catalog:missing")],
+            ..Default::default()
+        },
+    );
+    let yaml = fixture.workspace.join("pnpm-workspace.yaml");
+    let before = std::fs::read(&yaml).unwrap();
+
+    let output = fixture.command_at(
+        &app,
+        ["add", &format!("{FOO}@1.1.0"), &format!("{PEER}@catalog:custom"), "--lockfile-only"],
+    );
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && stderr.contains("ERR_PNPM_CATALOG_ENTRY_NOT_FOUND_FOR_SPEC"),
+        "{stderr}",
+    );
+    assert_workspace_yaml_unchanged(&yaml, &before);
 }
 
 #[test]

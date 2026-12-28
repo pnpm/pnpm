@@ -83,7 +83,7 @@ pub(super) fn validate_catalog_references(
         .filter(|reference| plan.has_edits || reference.prunes_previous)
         .map(|reference| reference.alias.as_str())
         .collect();
-    if check_declared_references(manifest, &aliases, plan.catalogs).is_ok() {
+    if aliases.is_empty() {
         return Ok(());
     }
     let project_dir = manifest
@@ -97,18 +97,10 @@ pub(super) fn validate_catalog_references(
             .map_err(Box::new)
             .map_err(InstallError::WithFreshLockfile)
             .map_err(AddError::Install)?;
-    check_declared_references(&effective, &aliases, plan.catalogs)
-}
-
-fn check_declared_references(
-    manifest: &PackageManifest,
-    aliases: &[&str],
-    catalogs: &Catalogs,
-) -> Result<(), AddError> {
     for alias in aliases {
-        if let Some(bare_specifier) = declared_specifier(manifest, alias) {
-            let wanted = WantedDependency { alias: (*alias).to_string(), bare_specifier };
-            check_catalog_entry(&wanted, catalogs)?;
+        if let Some(bare_specifier) = declared_specifier(&effective, alias) {
+            let wanted = WantedDependency { alias: alias.to_string(), bare_specifier };
+            check_catalog_entry(&wanted, plan.catalogs)?;
         }
     }
     Ok(())

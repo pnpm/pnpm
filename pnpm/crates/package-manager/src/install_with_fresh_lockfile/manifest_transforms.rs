@@ -112,8 +112,16 @@ pub(crate) fn effective_importer_manifest(
     manifest: &PackageManifest,
 ) -> Result<PackageManifest, InstallWithFreshLockfileError> {
     let importers = BTreeMap::from([(String::new(), manifest)]);
-    let transforms =
-        build_manifest_transforms(config, catalogs, lockfile_dir, &importers, false, None)?;
+    let deploy_manifest_hook = false;
+    let overrides_root_dir = None;
+    let transforms = build_manifest_transforms(
+        config,
+        catalogs,
+        lockfile_dir,
+        &importers,
+        deploy_manifest_hook,
+        overrides_root_dir,
+    )?;
     Ok(transforms.effective_importer_manifests
         .into_values()
         .next()
