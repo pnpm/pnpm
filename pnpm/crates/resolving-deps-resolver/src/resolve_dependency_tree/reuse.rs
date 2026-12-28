@@ -202,6 +202,7 @@ impl ReuseSource {
             &reached,
             (&request.1, &request.2),
             &ctx.workspace.cache.registry_context,
+            &ctx.workspace.cache.lockfile_reuse.peer_providers,
         );
         lock_recoverable(cache).insert(request, key.clone());
         key
