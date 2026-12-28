@@ -561,6 +561,7 @@ fn assert_deploy_keeps_peer_contexts(workspace_dir: &Path, injected_path: &str) 
         let root_dir = workspace_dir.join("packages").join(project);
         let manifest = json!({ "name": project, "dependencies": { "consumer": "1.0.0" } });
         let selected = SelectedProject {
+            other_merge_projects: Vec::new(),
             project: Project {
                 manifest: PackageManifest::from_value(root_dir.join("package.json"), manifest),
                 root_dir,
