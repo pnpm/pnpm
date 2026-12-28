@@ -13,9 +13,59 @@ use super::{
     reports_up_to_date,
     set_dependency,
     set_version,
+    snapshot_entries,
+    write_project_manifest,
 };
 use pretty_assertions::assert_eq;
 use std::fs;
+
+#[test]
+fn full_and_filtered_installs_agree_when_a_plugin_shares_a_peer_snapshot() {
+    let fixture = WorkspaceFixture::new();
+    fixture.append_workspace_yaml("dedupePeers: true\noverrides:\n  runtime: file:./runtime\n");
+    fixture.write_root_manifest("root", ManifestDeps::default());
+    for (name, peer) in [("plugin", "runtime"), ("runtime", "compiler")] {
+        write_project_manifest(
+            &fixture.workspace.join(name),
+            name,
+            ManifestDeps { peer: &[(peer, "*")], ..Default::default() },
+        );
+    }
+    for (host, major) in [("host-a", 5), ("host-b", 6)] {
+        let compiler = format!("compiler-{major}");
+        let dir = fixture.workspace.join(&compiler);
+        write_project_manifest(&dir, "compiler", ManifestDeps::default());
+        set_version(&dir, &format!("{major}.0.0"));
+        let project = fixture.project(
+            host,
+            host,
+            ManifestDeps {
+                prod: &[
+                    ("plugin", "file:../../plugin"),
+                    ("compiler", &format!("file:../../{compiler}")),
+                ],
+                ..Default::default()
+            },
+        );
+        if host == "host-a" {
+            set_dependency(&project, "dependencies", "runtime", "file:../../runtime");
+        }
+    }
+
+    let install = ["install", "--offline", "--lockfile-only", "--no-prefer-frozen-lockfile"];
+    fixture.run(install);
+    let full = fixture.wanted();
+    assert_eq!(snapshot_entries(&full, "compiler").len(), 2);
+    assert_eq!(snapshot_entries(&full, "runtime").len(), 1);
+    fixture.run(
+        install
+            .into_iter()
+            .chain(["--filter", "host-a"]),
+    );
+    assert_eq!(fixture.wanted(), full);
+    fixture.run(install);
+    assert_eq!(fixture.wanted(), full);
+}
 
 #[test]
 fn full_recursive_install_keeps_the_unfiltered_up_to_date_path() {
