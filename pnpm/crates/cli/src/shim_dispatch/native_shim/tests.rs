@@ -45,73 +45,54 @@ fn failed_shim_removal_is_reported_when_target_restore_fails() {
     assert!(error.to_string().contains("could not remove the previous shim executable"));
 }
 
-#[cfg(windows)]
 #[test]
-fn refresh_leaves_recorded_direct_bin_executables_unchanged() {
-    use pnpm_cmd_shim::write_native_shim_target;
-
+fn refresh_leaves_direct_bin_executables_unchanged() {
     let root = tempfile::tempdir().unwrap();
-    let source = root.path().join("pnpm.exe");
+    let source = root.path().join("pnpm");
     fs::write(&source, "new pnpm executable").unwrap();
     let bin_dir = root.path().join("bin");
     fs::create_dir(&bin_dir).unwrap();
     let executable = native_shim_executable_path(&bin_dir, "tool");
     fs::write(&executable, "direct package executable").unwrap();
     fs::write(bin_dir.join(".pnpm-exe-link-v1-tool"), "").unwrap();
-    write_native_shim_target(
-        &bin_dir,
-        "tool",
-        &ShimTarget::Executable(root.path().join("package/tool.exe")),
-    )
-    .unwrap();
 
     refresh_native_shims(&source, &bin_dir).unwrap();
 
     assert_eq!(fs::read(executable).unwrap(), b"direct package executable");
 }
 
-#[cfg(windows)]
 #[test]
-fn refresh_updates_pnpm_backed_executable_with_launcher_siblings() {
-    use pnpm_cmd_shim::write_native_shim_target;
-
+fn refresh_updates_a_shim_installed_over_a_direct_bin_executable() {
     let root = tempfile::tempdir().unwrap();
-    let source = root.path().join("pnpm.exe");
+    let old_source = root.path().join("old-pnpm");
+    fs::write(&old_source, "old pnpm executable").unwrap();
+    let source = root.path().join("pnpm");
     fs::write(&source, "new pnpm executable").unwrap();
     let bin_dir = root.path().join("bin");
     fs::create_dir(&bin_dir).unwrap();
     let executable = native_shim_executable_path(&bin_dir, "tool");
-    fs::write(&executable, "old pnpm executable").unwrap();
-    fs::write(bin_dir.join("tool.cmd"), "command shim").unwrap();
-    write_native_shim_target(
-        &bin_dir,
-        "tool",
-        &ShimTarget::Executable(root.path().join("package/tool.exe")),
-    )
-    .unwrap();
+    fs::write(&executable, "direct package executable").unwrap();
+    fs::write(bin_dir.join(".pnpm-exe-link-v1-tool"), "").unwrap();
+    let target = ShimTarget::Installed(root.path().join("package/tool.js"));
+    install_native_shim_from(&old_source, &bin_dir, "tool", &target).unwrap();
 
     refresh_native_shims(&source, &bin_dir).unwrap();
 
     assert_eq!(fs::read(executable).unwrap(), b"new pnpm executable");
 }
 
-#[cfg(windows)]
+#[cfg(unix)]
 #[test]
-fn refresh_updates_a_shim_installed_over_a_direct_bin_executable() {
+fn refresh_replaces_a_shim_that_is_a_dangling_symlink() {
     let root = tempfile::tempdir().unwrap();
-    let old_source = root.path().join("old-pnpm.exe");
-    fs::write(&old_source, "old pnpm executable").unwrap();
-    let source = root.path().join("pnpm.exe");
+    let source = root.path().join("pnpm");
     fs::write(&source, "new pnpm executable").unwrap();
     let bin_dir = root.path().join("bin");
-    fs::create_dir(&bin_dir).unwrap();
-    let executable = native_shim_executable_path(&bin_dir, "tool");
-    fs::write(&executable, "direct package executable").unwrap();
-    let link_record = bin_dir.join(".pnpm-exe-link-v1-tool");
-    fs::write(&link_record, "").unwrap();
     let target = ShimTarget::Installed(root.path().join("package/tool.js"));
-    install_native_shim_from(&old_source, &bin_dir, "tool", &target).unwrap();
-    assert!(!link_record.exists());
+    install_native_shim_from(&source, &bin_dir, "tool", &target).unwrap();
+    let executable = native_shim_executable_path(&bin_dir, "tool");
+    fs::remove_file(&executable).unwrap();
+    std::os::unix::fs::symlink("../Cellar/pnpm/old/bin/pnpm", &executable).unwrap();
 
     refresh_native_shims(&source, &bin_dir).unwrap();
 

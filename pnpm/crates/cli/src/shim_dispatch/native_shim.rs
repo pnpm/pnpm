@@ -93,7 +93,6 @@ pub(crate) fn install_native_shim_from(
     // is published, with the extensionless launcher last so its markers keep
     // the shim discoverable for a retry if an earlier removal fails.
     if cfg!(windows) {
-        pnpm_cmd_shim::remove_direct_windows_executable_record(bin_dir, name)?;
         for flavor in [".cmd", ".ps1", ""] {
             remove_if_exists(&bin_dir.join(format!("{name}{flavor}")))?;
         }
@@ -143,15 +142,13 @@ pub(crate) fn native_shim_paths(bin_dir: &Path, name: &str) -> [PathBuf; 2] {
 pub(crate) fn refresh_native_shims(source: &Path, bin_dir: &Path) -> io::Result<()> {
     migrate_legacy_shims_from(source, bin_dir)?;
     for name in native_shims(bin_dir)? {
-        if !native_shim_is_installed(bin_dir, &name) {
-            continue;
-        }
-        // The Windows linker creates a `.pnpm-exe-link-v1-` record for
-        // direct `.exe` bins; pnpm-backed shims have no such record.
-        if cfg!(windows) && pnpm_cmd_shim::is_direct_windows_executable_link(bin_dir, &name)? {
-            continue;
-        }
         let executable = executable_path(bin_dir, &name);
+        // A dangling symlink is a shim to repair, so the link is not followed.
+        match fs::symlink_metadata(&executable) {
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        }
         publish_executable(source, &executable)
             .map_err(|error| {
                 io::Error::new(error.kind(), format!("replace {}: {error}", executable.display()))
