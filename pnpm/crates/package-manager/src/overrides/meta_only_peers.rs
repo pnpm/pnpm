@@ -26,7 +26,10 @@ impl VersionsOverrider {
                     name,
                     "*",
                 )?;
-                let optional = meta.get("optional").and_then(Value::as_bool) == Some(true);
+                let optional = meta
+                    .get("optional")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
                 (optional || rule.inner.new_bare_specifier == "-").then_some(name.as_str())
             })
     }
