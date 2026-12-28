@@ -525,13 +525,18 @@ fn add_keeps_the_requested_catalog_when_no_existing_entry_applies() {
     let named = "catalogs:\n  custom:\n    bar: 1.0.0\n";
     let default = "catalog:\n  bar: 1.0.0\n";
     let other_entry = format!("catalog:\n  foo: 2.0.0\n{named}");
+    let recursive = format!("catalog:\n  bar: catalog:gone\n{named}");
+    let other_target = format!("saveCatalogName: tools\n{named}");
     for (mode, catalogs, requested, previous) in [
         ("prefer", named, "catalog:custom", None),
         ("strict", named, "catalog:custom", None),
         ("manual", named, "catalog:custom", Some("catalog:gone")),
+        ("manual", "overrides:\n  bar: 1.0.0\n", "catalog:missing", None),
         ("prefer", named, "catalog:custom", Some("catalog:gone")),
         ("strict", named, "catalog:custom", Some("catalog:gone")),
         ("strict", other_entry.as_str(), "catalog:custom", Some("catalog:")),
+        ("prefer", recursive.as_str(), "catalog:custom", None),
+        ("prefer", other_target.as_str(), "catalog:custom", Some("catalog:custom")),
         ("strict", named, "catalog: custom", None),
         ("strict", default, "catalog:default", None),
     ] {
@@ -560,16 +565,25 @@ fn strict_add_rejects_a_reference_that_conflicts_with_the_save_catalog() {
     );
     let (_root, app) =
         workspace_with_lib(&settings, &[("bar", "1.0.0")], "packages/app/package.json");
-    let output = pnpm_in(&app)
-        .with_args(["add", "bar@catalog:custom", "--save-catalog-name=tools", "--lockfile-only"])
-        .output()
-        .unwrap();
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        !output.status.success() && stderr.contains("ERR_PNPM_CATALOG_VERSION_MISMATCH"),
-        "{stderr}",
-    );
-    assert_eq!(saved_spec(&app, "bar"), None);
+    for (target, error) in [
+        ("tools", "ERR_PNPM_CATALOG_VERSION_MISMATCH"),
+        (" tools ", "ERR_PNPM_CATALOG_VERSION_MISMATCH"),
+        ("missing", "ERR_PNPM_CATALOG_ENTRY_NOT_FOUND_FOR_SPEC"),
+    ] {
+        let output = pnpm_in(&app)
+            .with_args([
+                "add",
+                "bar@catalog:custom",
+                "--save-catalog-name",
+                target,
+                "--lockfile-only",
+            ])
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success() && stderr.contains(error), "{stderr}");
+        assert_eq!(saved_spec(&app, "bar"), None);
+    }
 }
 
 #[test]

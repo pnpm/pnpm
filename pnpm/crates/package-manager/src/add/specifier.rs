@@ -28,6 +28,13 @@ use crate::{
         runtime_save_specifier,
     },
 };
+use pnpm_catalogs_protocol_parser::parse_catalog_protocol;
+use pnpm_catalogs_resolver::{
+    CatalogAnchor,
+    CatalogResolutionResult,
+    WantedDependency,
+    resolve_from_catalog,
+};
 use pnpm_catalogs_types::Catalogs;
 use pnpm_package_manifest::{
     DependencyGroup,
@@ -279,6 +286,38 @@ pub(super) async fn bare_save_specifier(
     }
     registry_save_specifier(package_name, explicit_spec, prev_specifier, manifest, inputs).await
 }
+
+fn validate_catalogs_for_add(
+    alias: &str,
+    specifier: &str,
+    previous: Option<&str>,
+    inputs: &AddResolveInputs<'_, '_>,
+) -> Result<(), AddError> {
+    let Some(requested) = parse_catalog_protocol(specifier) else { return Ok(()) };
+    let config = inputs.add.config;
+    let save_target = inputs.owned.save_catalog_name.as_deref();
+    // Without a catalog write, install can apply overrides before resolving the reference.
+    if config.catalog_mode == pnpm_config::CatalogMode::Manual
+        && save_target.is_none()
+        && !config.catalog_prune
+    {
+        return Ok(());
+    }
+    let target = save_target.filter(|_| previous.and_then(parse_catalog_protocol).is_none());
+    for name in std::iter::once(requested).chain(target) {
+        let dep = WantedDependency {
+            alias: alias.to_string(),
+            bare_specifier: format!("catalog:{name}"),
+        };
+        if let CatalogResolutionResult::Misconfiguration(invalid) =
+            resolve_from_catalog(inputs.catalogs, &dep, CatalogAnchor::AsWritten)
+        {
+            return Err(AddError::CatalogReference(invalid.error));
+        }
+    }
+    Ok(())
+}
+
 /// [`bare_save_specifier`] for a plain registry selector.
 async fn registry_save_specifier(
     package_name: &str,
@@ -289,6 +328,7 @@ async fn registry_save_specifier(
 ) -> Result<SaveSpecifier, AddError> {
     match (explicit_spec, prev_specifier) {
         (Some(spec), prev) => {
+            validate_catalogs_for_add(package_name, spec, prev, inputs)?;
             if let Some(specifier) = path_save_specifier(package_name, spec, manifest) {
                 return Ok(specifier.into());
             }

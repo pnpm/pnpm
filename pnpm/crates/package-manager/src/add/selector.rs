@@ -10,12 +10,6 @@ use super::{
         split_name_spec,
     },
 };
-use pnpm_catalogs_resolver::{
-    CatalogAnchor,
-    CatalogResolutionResult,
-    WantedDependency,
-    resolve_from_catalog,
-};
 use pnpm_package_manifest::PackageManifest;
 use pnpm_reporter::LogEvent;
 use pnpm_tool_protocol::{
@@ -53,16 +47,6 @@ impl AddSelector {
             }
             _ => None,
         };
-        // Validate explicit references before any project can write or prune catalog entries.
-        if let (Some(alias), Some(bare_specifier)) = (parsed.alias, parsed.bare_specifier)
-            && let CatalogResolutionResult::Misconfiguration(invalid) = resolve_from_catalog(
-                inputs.catalogs,
-                &WantedDependency { alias, bare_specifier },
-                CatalogAnchor::AsWritten,
-            )
-        {
-            return Err(AddError::CatalogReference(invalid.error));
-        }
         Ok(Self { protocol, aliasless })
     }
 
