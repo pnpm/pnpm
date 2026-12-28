@@ -165,6 +165,7 @@ fn setup_fish_shell_creates_the_config_file_and_then_skips_it() {
         (config_file.clone(), ConfigFileChangeType::Created),
     );
     let written = fs::read_to_string(&config_file).expect("read config.fish");
+    eprintln!("written:\n{written}");
     assert_eq!(written, format!("{}\n", wrap_section("pnpm", &render_fish_settings(HOME, &opts))));
 
     let report = setup_fish_shell(config_file, Path::new(HOME), &opts).expect("setup fish again");
