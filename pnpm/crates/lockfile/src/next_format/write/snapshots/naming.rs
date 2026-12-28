@@ -25,8 +25,8 @@ use std::collections::{
 const MAX_NESTED_REFERENCES: usize = 32;
 
 impl Snapshots<'_> {
-    /// Start with unique versions. Prove one more level at a time so a
-    /// shared provider can identify its parents without expanding every path.
+    /// Shorten peer references only when the retained bindings still
+    /// distinguish every snapshot of the package.
     pub(super) fn select_distinguishing_peers(&mut self) {
         let mut pending: Vec<_> = self.varying
             .iter()
