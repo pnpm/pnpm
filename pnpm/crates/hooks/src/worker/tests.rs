@@ -401,7 +401,7 @@ export const scanner = { version: '1', scan: async () => [] }
 }
 
 #[tokio::test]
-async fn async_pnpmfile_with_only_an_interop_export_exposes_its_policy() {
+async fn async_interop_export_exposes_scanner_without_activating_legacy_hooks() {
     let tmp = TempDir::new().unwrap();
     let file = tmp.path().join(".pnpmfile.mjs");
     std::fs::write(
@@ -417,6 +417,6 @@ export { policy as 'module.exports' }
     )
     .unwrap();
     let worker = NodeWorker::spawn(&file).await.unwrap();
-    assert!(worker.has_read_package().await.unwrap());
+    assert!(!worker.has_read_package().await.unwrap());
     assert!(worker.has_scanner().await.unwrap());
 }

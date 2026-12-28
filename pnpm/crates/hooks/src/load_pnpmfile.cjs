@@ -3,11 +3,7 @@ const { pathToFileURL } = require('node:url');
 function normalizeEsmModule(loaded) {
   const hasNamedExport = ['hooks', 'finders', 'resolvers', 'fetchers']
     .some((name) => Object.hasOwn(loaded, name));
-  let mod = loaded;
-  if (!hasNamedExport) {
-    if (Object.hasOwn(loaded, 'default')) mod = loaded.default;
-    else if (Object.hasOwn(loaded, 'module.exports')) mod = loaded['module.exports'];
-  }
+  const mod = hasNamedExport || !Object.hasOwn(loaded, 'default') ? loaded : loaded.default;
   return { mod, scannerSource: scannerExport(loaded, mod) };
 }
 
