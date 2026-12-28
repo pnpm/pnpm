@@ -83,6 +83,12 @@ pub fn is_direct_windows_executable_link(bins_dir: &Path, name: &str) -> std::io
         .try_exists()
 }
 
+/// Remove the record that the `.exe` of the bin `name` is a link of its
+/// target, for a caller that published pnpm in its place.
+pub fn remove_direct_windows_executable_record(bins_dir: &Path, name: &str) -> std::io::Result<()> {
+    remove_if_exists(&bins_dir.join(format!("{LINK_RECORD_PREFIX}{name}")))
+}
+
 /// Bring the `.exe` of every bin in `linked` up to date: one for each
 /// target that is an executable, none for any other.
 pub(super) fn sync_native_executables(

@@ -72,7 +72,9 @@ A recorded shim keeps its command name until it is removed. If another
 installer has replaced the executable but left the shim recorded,
 `pnpm shim refresh` republishes the shim. Remove a shim created by
 `pnpm shim add` with `pnpm shim rm <pkg>`. For a globally installed package,
-use `pnpm remove -g <pkg>` before reusing its name.
+use `pnpm remove -g <pkg>` before reusing its name. If the package also has a
+shim created by `pnpm shim add`, removing the package restores that shim, so
+remove the shim as well.
 
 Run this after upgrading pnpm through Homebrew or another external installer.
 Existing shims can otherwise keep running the older pnpm even after its

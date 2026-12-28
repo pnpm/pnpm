@@ -3,7 +3,10 @@ pub use discovery::{
     read_package,
     read_package_manifest,
 };
-pub use native_executable::is_direct_windows_executable_link;
+pub use native_executable::{
+    is_direct_windows_executable_link,
+    remove_direct_windows_executable_record,
+};
 pub use options::{
     CustomModulesDir,
     LinkBinsOptions,

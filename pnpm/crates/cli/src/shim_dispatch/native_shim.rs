@@ -93,6 +93,7 @@ pub(crate) fn install_native_shim_from(
     // is published, with the extensionless launcher last so its markers keep
     // the shim discoverable for a retry if an earlier removal fails.
     if cfg!(windows) {
+        pnpm_cmd_shim::remove_direct_windows_executable_record(bin_dir, name)?;
         for flavor in [".cmd", ".ps1", ""] {
             remove_if_exists(&bin_dir.join(format!("{name}{flavor}")))?;
         }
@@ -150,7 +151,11 @@ pub(crate) fn refresh_native_shims(source: &Path, bin_dir: &Path) -> io::Result<
         if cfg!(windows) && pnpm_cmd_shim::is_direct_windows_executable_link(bin_dir, &name)? {
             continue;
         }
-        publish_executable(source, &executable_path(bin_dir, &name))?;
+        let executable = executable_path(bin_dir, &name);
+        publish_executable(source, &executable)
+            .map_err(|error| {
+                io::Error::new(error.kind(), format!("replace {}: {error}", executable.display()))
+            })?;
     }
     Ok(())
 }
