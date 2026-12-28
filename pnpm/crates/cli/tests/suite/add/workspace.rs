@@ -527,11 +527,18 @@ fn add_keeps_the_requested_catalog_when_no_existing_entry_applies() {
     let other_entry = format!("catalog:\n  foo: 2.0.0\n{named}");
     let recursive = format!("catalog:\n  bar: catalog:gone\n{named}");
     let other_target = format!("saveCatalogName: tools\n{named}");
+    let overridden = "overrides:\n  bar: 1.0.0\n";
+    let with_pruning = format!("catalogPrune: true\n{overridden}");
+    let same_target = format!("saveCatalogName: custom\n{overridden}");
     for (mode, catalogs, requested, previous) in [
         ("prefer", named, "catalog:custom", None),
         ("strict", named, "catalog:custom", None),
         ("manual", named, "catalog:custom", Some("catalog:gone")),
-        ("manual", "overrides:\n  bar: 1.0.0\n", "catalog:missing", None),
+        ("manual", overridden, "catalog:missing", None),
+        ("manual", with_pruning.as_str(), "catalog:missing", None),
+        ("prefer", overridden, "catalog:", None),
+        ("strict", overridden, "catalog:", None),
+        ("strict", same_target.as_str(), "catalog:custom", None),
         ("prefer", named, "catalog:custom", Some("catalog:gone")),
         ("strict", named, "catalog:custom", Some("catalog:gone")),
         ("strict", other_entry.as_str(), "catalog:custom", Some("catalog:")),

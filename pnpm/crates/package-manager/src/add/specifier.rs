@@ -287,28 +287,30 @@ pub(super) async fn bare_save_specifier(
     registry_save_specifier(package_name, explicit_spec, prev_specifier, manifest, inputs).await
 }
 
-fn validate_catalogs_for_add(
-    alias: &str,
-    specifier: &str,
-    previous: Option<&str>,
+pub(super) fn validate_catalog_reference(
+    dependency: &ResolvedAddedDependency,
+    manifest: &PackageManifest,
     inputs: &AddResolveInputs<'_, '_>,
+    updates_catalogs: bool,
 ) -> Result<(), AddError> {
-    let Some(requested) = parse_catalog_protocol(specifier) else { return Ok(()) };
-    let config = inputs.add.config;
-    let save_target = inputs.owned.save_catalog_name.as_deref();
-    // Without a catalog write, install can apply overrides before resolving the reference.
-    if config.catalog_mode == pnpm_config::CatalogMode::Manual
-        && save_target.is_none()
-        && !config.catalog_prune
-    {
+    let Some(requested) = parse_catalog_protocol(&dependency.manifest_specifier) else {
+        return Ok(());
+    };
+    let alias = &dependency.package_name;
+    let previous = declared_specifier(manifest, alias);
+    let previous = previous.as_deref().and_then(parse_catalog_protocol);
+    let target = inputs.owned.save_catalog_name
+        .as_deref()
+        .filter(|name| previous.is_none() && name.trim() != requested);
+    let prunes_previous =
+        inputs.add.config.catalog_prune && previous.is_some_and(|name| name != requested);
+    // Without a catalog change, install can apply overrides before resolving the reference.
+    if !updates_catalogs && !prunes_previous && target.is_none() {
         return Ok(());
     }
-    let target = save_target.filter(|_| previous.and_then(parse_catalog_protocol).is_none());
     for name in std::iter::once(requested).chain(target) {
-        let dep = WantedDependency {
-            alias: alias.to_string(),
-            bare_specifier: format!("catalog:{name}"),
-        };
+        let dep =
+            WantedDependency { alias: alias.clone(), bare_specifier: format!("catalog:{name}") };
         if let CatalogResolutionResult::Misconfiguration(invalid) =
             resolve_from_catalog(inputs.catalogs, &dep, CatalogAnchor::AsWritten)
         {
@@ -328,7 +330,6 @@ async fn registry_save_specifier(
 ) -> Result<SaveSpecifier, AddError> {
     match (explicit_spec, prev_specifier) {
         (Some(spec), prev) => {
-            validate_catalogs_for_add(package_name, spec, prev, inputs)?;
             if let Some(specifier) = path_save_specifier(package_name, spec, manifest) {
                 return Ok(specifier.into());
             }
