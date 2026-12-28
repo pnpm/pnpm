@@ -142,11 +142,22 @@ pub enum RecursiveRunError {
     RecursiveRunFirstFail {
         #[error(not(source))]
         prefix: String,
+        /// How the project's failed script exited, which is how pnpm ends.
+        exit: ScriptExit,
     },
 
     #[display("You must specify the script you want to run")]
     #[diagnostic(code(ERR_PNPM_SCRIPT_NAME_IS_REQUIRED))]
     ScriptNameRequired,
+}
+
+/// How the script that stopped a recursive run exited. `None` when `error`
+/// is any other failure.
+pub(crate) fn failed_script_exit(error: &miette::Report) -> Option<ScriptExit> {
+    match error.downcast_ref() {
+        Some(RecursiveRunError::RecursiveRunFirstFail { exit, .. }) => Some(*exit),
+        _ => None,
+    }
 }
 
 pub enum RecursiveRunOutcome {
@@ -265,12 +276,17 @@ struct PreparedRun {
     task_run_state: crate::cli_args::task_run_state::TaskRunState,
 }
 
+struct FirstFailure {
+    prefix: String,
+    exit: ScriptExit,
+}
+
 /// What the scheduled tasks left behind.
 struct RunResults {
     statuses: IndexMap<String, ExecutionStatus>,
     ran_a_command: bool,
-    /// The first failed project's prefix, when `--bail` stopped the run.
-    first_failure: Option<String>,
+    /// The first failed project, when `--bail` stopped the run.
+    first_failure: Option<FirstFailure>,
     /// How the first script the user's interrupt ended exited.
     interrupted: Option<ScriptExit>,
 }

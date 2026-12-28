@@ -5,6 +5,7 @@ use super::{
         execution::script_concurrency,
         run_stages,
     },
+    FirstFailure,
     RecursiveRun,
     RunResults,
     script_budget::{
@@ -54,7 +55,7 @@ use std::{
 pub(super) struct RunSlots {
     pub(super) result: Mutex<IndexMap<String, ExecutionStatus>>,
     pub(super) has_command: AtomicUsize,
-    pub(super) first_failure: Mutex<Option<String>>,
+    pub(super) first_failure: Mutex<Option<FirstFailure>>,
     pub(super) interrupted: Mutex<Option<ScriptExit>>,
     pub(super) abort: Mutex<Option<miette::Report>>,
 }
@@ -145,7 +146,7 @@ impl TaskRunner<'_, '_, '_> {
 pub(super) struct RunOutcome<'a> {
     pub(super) result: &'a Mutex<IndexMap<String, ExecutionStatus>>,
     pub(super) has_command: &'a AtomicUsize,
-    pub(super) first_failure: &'a Mutex<Option<String>>,
+    pub(super) first_failure: &'a Mutex<Option<FirstFailure>>,
     pub(super) interrupted: &'a Mutex<Option<ScriptExit>>,
     pub(super) abort: &'a Mutex<Option<miette::Report>>,
     pub(super) process_tracker: Option<&'a ProcessTracker>,
@@ -167,7 +168,7 @@ impl RunOutcome<'_> {
         if node.requested {
             self.has_command.fetch_add(execution.has_command, Ordering::Relaxed);
         }
-        let failed = execution.status.status == Status::Failure;
+        let first_failure = execution.first_failure;
         let cancelled = execution.cancelled;
         let recursion_guarded = execution.recursion_guarded;
         if let Some(exit) = execution.interrupted {
@@ -180,12 +181,14 @@ impl RunOutcome<'_> {
         if cancelled {
             return TaskCompletion::Cancelled;
         }
-        if failed {
-            let mut first_failure =
-                self.first_failure.lock().expect("first-failure slot lock is not poisoned");
-            if first_failure.is_none() {
-                *first_failure = Some(node.project.to_string_lossy().into_owned());
-            }
+        if let Some(exit) = first_failure {
+            self.first_failure
+                .lock()
+                .expect("first-failure slot lock is not poisoned")
+                .get_or_insert_with(|| FirstFailure {
+                    prefix: node.project.to_string_lossy().into_owned(),
+                    exit,
+                });
             return TaskCompletion::Failed;
         }
         // A task the recursion guard skipped never ran, so it is not one
@@ -219,6 +222,7 @@ struct ProjectExecution {
     has_command: usize,
     cancelled: bool,
     recursion_guarded: bool,
+    first_failure: Option<ScriptExit>,
     /// How the first script the user's interrupt ended exited.
     interrupted: Option<ScriptExit>,
 }
@@ -316,6 +320,7 @@ impl ScriptRunState {
                 has_command: 0,
                 cancelled: false,
                 recursion_guarded: false,
+                first_failure: None,
                 interrupted: None,
             },
             failed: false,
@@ -403,6 +408,7 @@ fn apply_script_result(
         return false;
     }
     state.failed = true;
+    state.execution.first_failure.get_or_insert(status);
     record_script_failure(&mut state.execution.status, ctx.dir, status, duration);
     true
 }
