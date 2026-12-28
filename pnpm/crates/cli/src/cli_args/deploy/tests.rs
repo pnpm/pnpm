@@ -508,12 +508,18 @@ fn deploy_workspace_settings_preserves_v13_lockfile_format_and_tarball_url() {
 /// reference, so `lib` cannot tell the two `consumer` snapshots apart.
 #[test]
 fn deploy_keeps_the_peer_context_when_a_linked_and_an_injected_provider_merge() {
-    for injected_path in ["packages/lib", "./packages/lib"] {
-        assert_deploy_keeps_peer_contexts(injected_path);
+    let tmp = tempfile::tempdir().unwrap();
+    let absolute_path = tmp.path().join("packages/lib");
+    let absolute_path = absolute_path
+        .to_str()
+        .unwrap()
+        .replace('\\', "/");
+    for injected_path in ["packages/lib", "./packages/lib", &absolute_path] {
+        assert_deploy_keeps_peer_contexts(tmp.path(), injected_path);
     }
 }
 
-fn assert_deploy_keeps_peer_contexts(injected_path: &str) {
+fn assert_deploy_keeps_peer_contexts(workspace_dir: &Path, injected_path: &str) {
     let lib = format!("file:{injected_path}");
     let registry = |peers: serde_json::Value| json!({ "resolution": { "integrity": "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==" }, "peerDependencies": peers });
     let importer = |consumer: &str| json!({ "dependencies": { "consumer": { "specifier": "1.0.0", "version": consumer } } });
@@ -549,12 +555,8 @@ fn assert_deploy_keeps_peer_contexts(injected_path: &str) {
     }))
     .unwrap();
 
-    let tmp = tempfile::tempdir().unwrap();
     for (project, base) in [("linked", "base@1.0.0"), ("injected", "base@2.0.0")] {
-        let root_dir = tmp
-            .path()
-            .join("packages")
-            .join(project);
+        let root_dir = workspace_dir.join("packages").join(project);
         let manifest = json!({ "name": project, "dependencies": { "consumer": "1.0.0" } });
         let selected = SelectedProject {
             project: Project {
@@ -569,8 +571,8 @@ fn assert_deploy_keeps_peer_contexts(injected_path: &str) {
             &lockfile,
             &selected,
             &format!("packages/{project}"),
-            tmp.path(),
-            &tmp.path().join("out"),
+            workspace_dir,
+            &workspace_dir.join("out"),
             &Config::default(),
             &[DependencyGroup::Prod, DependencyGroup::Dev, DependencyGroup::Optional],
         )

@@ -215,7 +215,7 @@ impl BindingVariation {
             return None;
         }
         self.names.insert(name.clone());
-        let survives_deploy = !repeats_a_local_path(&bound);
+        let survives_deploy = !may_repeat_a_local_path(&bound);
         let mut ambiguous = ambiguous_versions(bound).peekable();
         if count == total && survives_deploy {
             if ambiguous.peek().is_none() {
@@ -295,18 +295,31 @@ pub(super) fn binding_components<'a>(
     .collect()
 }
 
-/// Whether two of the versions name one local path, as `link:` and `file:`
-/// do for a provider that is both linked and injected. Deploy rewrites such
-/// versions to one reference before it reads the names back, so they must
-/// not be what tells two snapshots apart.
-fn repeats_a_local_path(references: &HashSet<SnapshotDepRef>) -> bool {
-    let mut versions = HashMap::new();
-    references
+/// Whether two of the versions can name one local path, as `link:` and
+/// `file:` do for a provider that is both linked and injected. Deploy
+/// rewrites such versions to one reference before it reads the names back,
+/// so they must not be what tells two snapshots apart.
+///
+/// The lockfile's directory is unknown here, so a relative path is taken to
+/// name the same directory as any absolute one.
+fn may_repeat_a_local_path(references: &HashSet<SnapshotDepRef>) -> bool {
+    let locals: Vec<_> = references
         .iter()
         .filter_map(|reference| Some((local_path(reference)?, without_groups(reference))))
+        .collect();
+    let rooted = locals
+        .iter()
+        .filter(|(path, _)| path.has_root())
+        .count();
+    if rooted != 0 && rooted != locals.len() {
+        return true;
+    }
+    let mut versions = HashMap::new();
+    locals
+        .iter()
         .any(|(path, version)| {
             versions
-                .insert(path, version.clone())
+                .insert(path, version)
                 .is_some_and(|other| other != version)
         })
 }
