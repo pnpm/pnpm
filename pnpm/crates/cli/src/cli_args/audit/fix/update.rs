@@ -5,10 +5,6 @@ use super::{
     super::{
         AuditAdvisory,
         AuditError,
-        advisories::{
-            severity_name,
-            severity_number,
-        },
         blue,
         color_severity,
         green,
@@ -312,11 +308,7 @@ pub(crate) fn format_fix_with_update_output(
     let by_id = |id: &AdvisoryId| advisories.get(&id.to_string());
     let sort_by_severity = |ids: &[AdvisoryId]| -> Vec<AdvisoryId> {
         let mut ids = ids.to_vec();
-        ids.sort_by_key(|id| {
-            std::cmp::Reverse(
-                by_id(id).map_or(-1, |advisory| i32::from(severity_number(advisory.severity))),
-            )
-        });
+        ids.sort_by_key(|id| std::cmp::Reverse(by_id(id).map(|advisory| advisory.severity)));
         ids
     };
     let fixed = sort_by_severity(fixed);
@@ -357,10 +349,10 @@ pub(crate) fn format_fix_with_update_output(
 /// severity's own color.
 fn summarize_advisory(advisory: &AuditAdvisory, is_fixed: bool) -> String {
     let (severity, title) = if is_fixed {
-        (green(severity_name(advisory.severity)), green(&advisory.title))
+        (green(advisory.severity.name()), green(&advisory.title))
     } else {
         (
-            color_severity(advisory.severity, severity_name(advisory.severity)),
+            color_severity(advisory.severity, advisory.severity.name()),
             color_severity(advisory.severity, &advisory.title),
         )
     };
@@ -393,7 +385,7 @@ pub(crate) fn advisory_choices(
         .values()
         .filter(|advisory| advisory.patched_versions.is_some())
         .collect();
-    fixable.sort_by_key(|advisory| std::cmp::Reverse(severity_number(advisory.severity)));
+    fixable.sort_by_key(|advisory| std::cmp::Reverse(advisory.severity));
 
     let mut keys: Vec<String> = Vec::new();
     let mut labels: Vec<String> = Vec::new();
@@ -409,7 +401,7 @@ pub(crate) fn advisory_choices(
             .unwrap_or_default();
         labels.push(format!(
             "[{}] {} {} ❯ {} {}",
-            severity_name(advisory.severity),
+            advisory.severity.name(),
             advisory.module_name,
             advisory.vulnerable_versions,
             patched,
