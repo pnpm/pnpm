@@ -146,7 +146,15 @@ fn test_config_check_pipeline() {
             .with_args(["-c", "pnpr.yaml"])
             .with_args(args)
             .with_args(["config", "check"])
-            .without_env("PNPR_DISABLE_PIPELINE")
+            .without_envs(
+                std::env::vars_os()
+                    .map(|(name, _)| name)
+                    .filter(|name| {
+                        name.to_string_lossy()
+                            .to_ascii_uppercase()
+                            .starts_with("PNPR_")
+                    }),
+            )
             .output()
             .unwrap();
         assert!(output.status.success(), "{output:?}");
