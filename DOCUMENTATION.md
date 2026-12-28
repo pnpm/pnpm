@@ -1,9 +1,10 @@
 # Website documentation
 
 `pnpm/docs/` and `pnpr/docs/` are the sources for the pnpm and registry
-documentation published on [pnpm.io](https://pnpm.io). Change documentation in
-the same pull request as the behavior it describes. The website, blog, v10 and
-archived documentation, translations, and deployment remain in
+documentation published on [pnpm.io](https://pnpm.io). See
+[when to update these pages](./AGENTS.md#website-documentation).
+
+The website, blog, v10 and archived documentation, translations, and deployment remain in
 [pnpm/pnpm.io](https://github.com/pnpm/pnpm.io).
 
 ## Editing
