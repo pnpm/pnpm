@@ -37,8 +37,8 @@ fn fake_fish(dir: &Path) -> PathBuf {
 fn detects_fish_from(program: &Path, script: &str) -> bool {
     let mut child = Command::new(program)
         .with_args(["-c", script, "shell", REPORT_PID])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
+        .with_stdin(Stdio::piped())
+        .with_stdout(Stdio::piped())
         .spawn()
         .expect("spawn the shell");
     let mut pid = String::new();
