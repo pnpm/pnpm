@@ -8,6 +8,7 @@ use crate::{
         post_install_prune,
         write_workspace_catalogs,
         write_workspace_catalogs_selected,
+        written_lockfile_catalogs,
     },
     package_manifest_prefix,
 };
@@ -35,8 +36,16 @@ pub(super) fn finish_single_add<Reporter: self::Reporter>(
         Err(err) => return Err(AddError::Install(err)),
     };
     persist_manifest::<Reporter>(manifest)?;
-    write_workspace_catalogs(add.config, Some(workspace_dir), &Catalogs::new(), None, manifest)
+    let kept_catalogs = written_lockfile_catalogs(add.config, add.lockfile.path)
         .map_err(AddError::WriteWorkspaceManifest)?;
+    write_workspace_catalogs(
+        add.config,
+        Some(workspace_dir),
+        &Catalogs::new(),
+        kept_catalogs.as_ref(),
+        manifest,
+    )
+    .map_err(AddError::WriteWorkspaceManifest)?;
     post_install_prune::<Reporter>(add.config, Some(workspace_dir), manifest)
         .map_err(AddError::WriteWorkspaceManifest)?;
     if let Some(err) = ignored_builds {
@@ -61,8 +70,16 @@ pub(super) fn finish_selected_add<Reporter: self::Reporter>(
         Err(err) => return Err(AddError::Install(err)),
     };
     persist_selected_manifests::<Reporter>(projects, indices)?;
-    write_workspace_catalogs_selected(add.config, workspace_dir, &Catalogs::new(), None, projects)
+    let kept_catalogs = written_lockfile_catalogs(add.config, add.lockfile.path)
         .map_err(AddError::WriteWorkspaceManifest)?;
+    write_workspace_catalogs_selected(
+        add.config,
+        workspace_dir,
+        &Catalogs::new(),
+        kept_catalogs.as_ref(),
+        projects,
+    )
+    .map_err(AddError::WriteWorkspaceManifest)?;
     post_install_prune::<Reporter>(add.config, Some(workspace_dir), manifest)
         .map_err(AddError::WriteWorkspaceManifest)?;
     if let Some(err) = ignored_builds {

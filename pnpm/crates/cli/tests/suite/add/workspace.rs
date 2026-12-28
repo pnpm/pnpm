@@ -8,6 +8,10 @@ use super::{
     write_json,
     write_workspace_with_local_fixtures,
 };
+use crate::_utils::{
+    ManifestDeps,
+    WorkspaceFixture,
+};
 use assert_cmd::{
     assert::OutputAssertExt,
     cargo::CommandCargoExt,
@@ -556,6 +560,34 @@ fn a_failed_catalog_switch_keeps_the_entry_used_by_the_saved_manifest() {
     assert_eq!(saved_spec(&app, "bar").as_deref(), Some("catalog:custom"));
     assert_eq!(std::fs::read(&yaml).unwrap(), before);
     drop(root);
+}
+
+#[test]
+fn switching_from_a_catalog_to_a_direct_range_keeps_frozen_installs_working() {
+    const PACKAGE: &str = "@pnpm.e2e/peer-a";
+    const RANGE: &str = "~1.0.1";
+    for filtered in [false, true] {
+        let fixture = WorkspaceFixture::new();
+        fixture.write_root_manifest("root", ManifestDeps::default());
+        fixture.append_workspace_yaml(&format!(
+            "catalogMode: prefer\ncatalogPrune: true\ncatalog:\n  '{PACKAGE}': ^1.0.0\n",
+        ));
+        let app = fixture.project(
+            "app",
+            "app",
+            ManifestDeps { prod: &[(PACKAGE, "catalog:")], ..Default::default() },
+        );
+        fixture.run(["install", "--lockfile-only"]);
+
+        let selector = format!("{PACKAGE}@{RANGE}");
+        if filtered {
+            fixture.run(["--filter", "app", "add", &selector, "--lockfile-only"]);
+        } else {
+            fixture.run_at(&app, ["add", &selector, "--lockfile-only"]);
+        }
+        assert_eq!(saved_spec(&app, PACKAGE).as_deref(), Some(RANGE));
+        fixture.run(["install", "--frozen-lockfile", "--lockfile-only"]);
+    }
 }
 
 #[test]
