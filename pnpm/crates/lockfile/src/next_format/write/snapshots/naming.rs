@@ -71,6 +71,10 @@ impl Snapshots<'_> {
         else {
             return false;
         };
+        let (source, _) = self.index[snapshot.key];
+        if !self.varying[source].is_ambiguous(name, reference) {
+            return true;
+        }
         let Some(target) = reference.resolve(name) else { return false };
         let Some(&(package, _)) = self.index.get(&target) else { return false };
         self.varying[package].distinguished
@@ -125,7 +129,7 @@ impl Snapshots<'_> {
             return false;
         }
         let (package, _) = self.index[source];
-        self.varying[package].nested.contains(&(name.clone(), without_groups(reference)))
+        self.varying[package].is_ambiguous(name, reference)
     }
 }
 
@@ -183,6 +187,12 @@ pub(super) struct BindingVariation {
 }
 
 impl BindingVariation {
+    /// Whether several variants bind `name` to the version of `reference`
+    /// but to different snapshots of it.
+    fn is_ambiguous(&self, name: &PkgName, reference: &SnapshotDepRef) -> bool {
+        self.nested.contains(&(name.clone(), without_groups(reference)))
+    }
+
     /// Record the variants and return the peer if its plain version can
     /// identify its provider in every snapshot.
     fn record_peer(
