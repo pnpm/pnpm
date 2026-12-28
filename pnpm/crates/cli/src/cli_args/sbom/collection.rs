@@ -1,5 +1,6 @@
 use super::{
     BomRef,
+    RootImporterId,
     SbomArgs,
     SbomComponentType,
     SbomResult,
@@ -76,7 +77,8 @@ pub(super) fn collect_components(
     let include = args.include_filter(state.config.optional);
 
     let lockfile_dir = state.lockfile_dir();
-    let (manifest, root_manifest) = read_sbom_manifests(state, lockfile_dir, project)?;
+    let root_id = RootImporterId(project.unwrap_or("."));
+    let (manifest, root_manifest) = read_sbom_manifests(state, lockfile_dir, root_id)?;
     let root = RootMetadata::from_manifests(&manifest, root_manifest.as_ref());
     let runtime = RuntimeReach::of_importers(
         lockfile,
@@ -108,6 +110,7 @@ pub(super) fn collect_components(
             lockfile_dir,
             include,
             exclude_peers: args.dependencies.exclude_peers,
+            root_id,
             root_ref: &root.bom_ref,
             ctx: &ctx,
         },
@@ -216,7 +219,7 @@ fn resolve_root_field(
 fn read_sbom_manifests(
     state: &State,
     lockfile_dir: &Path,
-    project: Option<&str>,
+    RootImporterId(root_id): RootImporterId<'_>,
 ) -> miette::Result<(serde_json::Value, Option<serde_json::Value>)> {
     let fallback = |importer_id: &str| {
         if state.active_importer_id() == importer_id && state.manifest.path().exists() {
@@ -228,16 +231,15 @@ fn read_sbom_manifests(
     let root_manifest =
         safe_read_project_manifest_from_dir(lockfile_dir)?.unwrap_or_else(|| fallback("."));
 
-    let single_id = match project {
-        Some(single_id) if single_id != "." => single_id,
-        _ => return Ok((root_manifest, None)),
-    };
+    if root_id == "." {
+        return Ok((root_manifest, None));
+    }
 
-    let project_manifest = match confined_importer_dir(lockfile_dir, single_id) {
+    let project_manifest = match confined_importer_dir(lockfile_dir, root_id) {
         Some(dir) => {
-            safe_read_project_manifest_from_dir(&dir)?.unwrap_or_else(|| fallback(single_id))
+            safe_read_project_manifest_from_dir(&dir)?.unwrap_or_else(|| fallback(root_id))
         }
-        None => fallback(single_id),
+        None => fallback(root_id),
     };
 
     Ok((project_manifest, Some(root_manifest)))

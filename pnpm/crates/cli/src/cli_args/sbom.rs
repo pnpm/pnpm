@@ -153,6 +153,10 @@ impl SbomArgs {
     }
 }
 
+/// The lockfile importer the report's root component describes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct RootImporterId<'a>(&'a str);
+
 /// Identifies a component within the document: its purl for a project or an npm
 /// package. A tool has its lockfile key, since several tools can come from one
 /// GitHub release and so share a purl.

@@ -1,6 +1,7 @@
 use super::{
     BomRef,
     DepType,
+    RootImporterId,
     SbomComponent,
     SbomRelationship,
     collection::sorted_importer_dependencies,
@@ -161,6 +162,7 @@ pub(super) struct ImporterComponents<'a> {
     pub(super) lockfile_dir: &'a Path,
     pub(super) include: IncludeFilter,
     pub(super) exclude_peers: bool,
+    pub(super) root_id: RootImporterId<'a>,
     pub(super) root_ref: &'a BomRef,
     pub(super) ctx: &'a WalkContext<'a>,
 }
@@ -231,24 +233,25 @@ fn collect_linked_workspace_component(
     let Some(target_id) = linked_importer_id(inputs.lockfile, importer_id, spec) else {
         return Ok(false);
     };
+    if RootImporterId(&target_id) == inputs.root_id {
+        // A selected project's dependencies already belong to the root.
+        if parent_ref != inputs.root_ref {
+            walk.relationships.push(SbomRelationship {
+                from: parent_ref.clone(),
+                to: inputs.root_ref.clone(),
+            });
+        }
+        walk.queue.push(target_id);
+        return Ok(true);
+    }
     let Some(ws_dir) = confined_importer_dir(inputs.lockfile_dir, &target_id) else {
         return Ok(false);
     };
     let Some(ws_manifest) = safe_read_project_manifest_from_dir(&ws_dir)? else {
         return Ok(false);
     };
-    let ws_name = ws_manifest
-        .get("name")
-        .and_then(|value| value.as_str())
-        .map(ToString::to_string)
-        .unwrap_or_else(|| name.to_string());
-    let ws_version = ws_manifest
-        .get("version")
-        .and_then(|value| value.as_str())
-        .unwrap_or("0.0.0")
-        .to_string();
     let dev_only = !inputs.ctx.runtime.linked_importers.contains(&target_id);
-    let mut component = workspace_component(&ws_manifest, ws_name, ws_version, dev_only);
+    let mut component = workspace_component(&ws_manifest, name, dev_only);
     let ws_ref = component.bom_ref.clone();
     walk.relationships.push(SbomRelationship { from: parent_ref.clone(), to: ws_ref.clone() });
     if inputs.ctx.installed.reads_installed_packages() && !walk.components_map.contains_key(&ws_ref)
@@ -264,10 +267,19 @@ fn collect_linked_workspace_component(
 /// The SBOM component describing a linked workspace project.
 fn workspace_component(
     ws_manifest: &serde_json::Value,
-    name: String,
-    version: String,
+    alias: &PkgName,
     dev_only: bool,
 ) -> SbomComponent {
+    let name = ws_manifest
+        .get("name")
+        .and_then(|value| value.as_str())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| alias.to_string());
+    let version = ws_manifest
+        .get("version")
+        .and_then(|value| value.as_str())
+        .unwrap_or("0.0.0")
+        .to_string();
     let purl = build_purl(&name, &version);
     SbomComponent {
         bom_ref: BomRef::from_purl(purl.clone()),
