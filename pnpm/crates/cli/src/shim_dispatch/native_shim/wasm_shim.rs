@@ -35,11 +35,12 @@ pub(super) fn publish(_source: &Path, executable: &Path) -> io::Result<()> {
     pnpm_cmd_shim::replace_script(current_launcher_script()?.as_bytes(), executable)
 }
 
-/// Whether `executable` is the launcher [`publish`] would write.
+/// Whether `executable` is the launcher [`publish`] would write, and can run.
 #[cfg(target_os = "wasi")]
 pub(super) fn is_published_from(_source: &Path, executable: &Path) -> io::Result<bool> {
     match std::fs::read(executable) {
-        Ok(published) => Ok(published == current_launcher_script()?.as_bytes()),
+        Ok(published) => Ok(published == current_launcher_script()?.as_bytes()
+            && pnpm_fs::executable_access(executable).is_ok()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error),
     }

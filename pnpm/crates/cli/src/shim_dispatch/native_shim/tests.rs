@@ -144,3 +144,26 @@ fn a_failed_refresh_names_the_shim() {
             .contains(&executable.display().to_string()),
     );
 }
+
+#[test]
+fn a_failed_legacy_shim_migration_names_the_shim() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("pnpm");
+    fs::write(&source, "pnpm executable").unwrap();
+    let bin_dir = root.path().join("bin");
+    fs::create_dir_all(bin_dir.join(".pnpm-shim-v1-tool-target")).unwrap();
+    fs::write(
+        bin_dir.join("tool"),
+        "#!/bin/sh\n# pnpm-shim-style=context-aware\n# cmd-shim-target=pkg:tool\n",
+    )
+    .unwrap();
+
+    let error = refresh_native_shims(&source, &bin_dir).unwrap_err();
+
+    let executable = native_shim_executable_path(&bin_dir, "tool");
+    assert!(
+        error
+            .to_string()
+            .contains(&executable.display().to_string()),
+    );
+}

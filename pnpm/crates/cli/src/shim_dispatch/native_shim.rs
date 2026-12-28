@@ -149,11 +149,13 @@ pub(crate) fn refresh_native_shims(source: &Path, bin_dir: &Path) -> io::Result<
     for name in native_shims(bin_dir)? {
         let executable = executable_path(bin_dir, &name);
         publish_executable(source, &executable)
-            .map_err(|error| {
-                io::Error::new(error.kind(), format!("replace {}: {error}", executable.display()))
-            })?;
+            .map_err(|error| failed_replacement(&executable, &error))?;
     }
     Ok(())
+}
+
+fn failed_replacement(executable: &Path, error: &io::Error) -> io::Error {
+    io::Error::new(error.kind(), format!("replace {}: {error}", executable.display()))
 }
 
 /// The shims in `bin_dir` that [`refresh_native_shims`] would change, in name
@@ -179,8 +181,8 @@ fn is_published_from(source: &Path, executable: &Path) -> io::Result<bool> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
         Err(error) => return Err(error),
     };
-    if same_file::is_same_file(source, executable)? {
-        return Ok(true);
+    if !published.is_file() {
+        return Ok(false);
     }
     #[cfg(unix)]
     {
@@ -189,7 +191,10 @@ fn is_published_from(source: &Path, executable: &Path) -> io::Result<bool> {
             return Ok(false);
         }
     }
-    if !published.is_file() || published.len() != fs::metadata(source)?.len() {
+    if same_file::is_same_file(source, executable)? {
+        return Ok(true);
+    }
+    if published.len() != fs::metadata(source)?.len() {
         return Ok(false);
     }
     Ok(fs::read(source)? == fs::read(executable)?)
@@ -203,7 +208,8 @@ pub(crate) fn migrate_legacy_shims(bin_dir: &Path) -> io::Result<()> {
 /// `.pnpm-shim-v1` executable the legacy shims dispatch through.
 pub(crate) fn migrate_legacy_shims_from(source: &Path, bin_dir: &Path) -> io::Result<()> {
     for (name, target) in legacy_shims(bin_dir)? {
-        install_native_shim_from(source, bin_dir, &name, &target)?;
+        install_native_shim_from(source, bin_dir, &name, &target)
+            .map_err(|error| failed_replacement(&executable_path(bin_dir, &name), &error))?;
     }
     let dispatcher =
         bin_dir.join(format!("{LEGACY_DISPATCHER_NAME}{}", std::env::consts::EXE_SUFFIX));
