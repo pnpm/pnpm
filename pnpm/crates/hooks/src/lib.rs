@@ -119,10 +119,15 @@ pub enum AdvisoryLevel {
     Warn,
 }
 
+/// Scanner-supplied identifier, which can also be a package URL.
+#[derive(Debug, Display, serde::Deserialize)]
+#[serde(transparent)]
+pub struct AdvisoryPackage(String);
+
 #[derive(Debug, serde::Deserialize)]
 pub struct Advisory {
     pub level: AdvisoryLevel,
-    pub package: String,
+    pub package: AdvisoryPackage,
     pub description: Option<String>,
     pub url: Option<String>,
 }

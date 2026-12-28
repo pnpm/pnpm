@@ -236,7 +236,7 @@ where
                 prepared.pnpmfile_hook.as_deref(),
                 lockfile,
                 config,
-                false,
+                super::mode::prompts_are_answerable(),
             )
             .await
             .map_err(InstallError::SecurityScanner)?;

@@ -122,7 +122,7 @@ fn fetches_into_store(lockfile_only: bool, execution: InstallExecution) -> bool 
 }
 
 /// A prompt only reaches a person on an interactive terminal outside CI.
-fn prompts_are_answerable() -> bool {
+pub(super) fn prompts_are_answerable() -> bool {
     !pnpm_config::is_ci() && std::io::stdin().is_terminal()
 }
 
