@@ -18,7 +18,6 @@ use pnpm_text_section::{
     wrap_section,
 };
 use std::{
-    ffi::OsString,
     fs,
     path::{
         Path,
@@ -90,7 +89,7 @@ fn update_shell(
         Some("nu") => {
             let env_file = nu_env_file_path(
                 std::env::consts::OS,
-                std::env::var_os("XDG_CONFIG_HOME"),
+                std::env::var("XDG_CONFIG_HOME").ok(),
                 pnpm_config::home_dir(),
             )?;
             setup_nu_shell(env_file, pnpm_home_dir, opts)
@@ -309,7 +308,7 @@ fn create_fish_path_value(position: AddingPosition, entry: &str) -> String {
 /// string. Nushell ignores an `XDG_CONFIG_HOME` that is not an absolute path.
 fn nu_env_file_path(
     os: &str,
-    xdg_config_home: Option<OsString>,
+    xdg_config_home: Option<String>,
     home_dir: Option<PathBuf>,
 ) -> Result<PathBuf, PathExtenderError> {
     let xdg_config_home = xdg_config_home.map(PathBuf::from).filter(|dir| dir.is_absolute());
@@ -322,7 +321,6 @@ fn nu_env_file_path(
     Ok(config_home.join("nushell/env.nu"))
 }
 
-/// Write the block to `config_file`, the path [`nu_env_file_path`] resolves.
 fn setup_nu_shell(
     config_file: PathBuf,
     dir: &Path,

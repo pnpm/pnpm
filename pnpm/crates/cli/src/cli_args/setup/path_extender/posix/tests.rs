@@ -245,7 +245,13 @@ fn nu_env_file_is_under_an_absolute_xdg_config_home() {
     for os in ["macos", "linux"] {
         let env_file = nu_env_file_path(
             os,
-            Some(xdg_config_home.path().into()),
+            Some(
+                xdg_config_home
+                    .path()
+                    .to_str()
+                    .expect("UTF-8 temp dir")
+                    .to_string(),
+            ),
             Some(PathBuf::from("/home/user")),
         );
         assert_eq!(env_file.unwrap(), xdg_config_home.path().join("nushell/env.nu"));
@@ -272,6 +278,7 @@ fn nu_env_file_is_under_the_platform_config_dir_without_a_usable_xdg_config_home
 #[test]
 fn nu_env_file_needs_a_home_dir_without_xdg_config_home() {
     let err = nu_env_file_path("macos", None, None).expect_err("no home dir to put env.nu under");
+    dbg!(&err);
     assert!(matches!(err, PathExtenderError::NoHomeDir));
 }
 
@@ -292,6 +299,7 @@ fn setup_nu_shell_creates_the_env_file_and_then_skips_it() {
         (env_file.clone(), ConfigFileChangeType::Created),
     );
     let written = fs::read_to_string(&env_file).expect("read env.nu");
+    eprintln!("written:\n{written}");
     assert_eq!(written, format!("{}\n", wrap_section("pnpm", &render_nu_settings(HOME, &opts))));
 
     let report = setup_nu_shell(env_file, Path::new(HOME), &opts).expect("setup nu again");
