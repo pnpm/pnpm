@@ -37,9 +37,11 @@ use serde_json::json;
 use super::{
     ProjectInfo,
     SelectedProject,
+    cannot_deploy_error,
     index_projects,
     lockfile::{
         ConvertCtx,
+        DeployFiles,
         create_deploy_files,
     },
     path_compare::ProjectPathKey,
@@ -48,13 +50,11 @@ use super::{
         convert_package_metadata,
         create_file_url_key,
     },
-    target::apply_deploy_hook,
+    target::{
+        apply_deploy_hook,
+        write_deploy_files,
+    },
     workspace_manifest::DeployWorkspaceSettings,
-};
-#[cfg(unix)]
-use super::{
-    lockfile::DeployFiles,
-    target::write_deploy_files,
 };
 #[cfg(windows)]
 use super::{
@@ -272,6 +272,56 @@ fn write_deploy_files_replaces_lockfile_symlink() {
         std::fs::read_to_string(&lockfile_path).expect("read deployed lockfile"),
         "lockfileVersion: '9.0'\n",
     );
+}
+
+#[test]
+fn write_deploy_files_removes_copied_alternate_manifests() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let deploy_dir = tmp.path().join("deploy");
+    std::fs::create_dir(&deploy_dir).expect("create deploy dir");
+    for basename in ["package.yaml", "package.json5"] {
+        std::fs::write(deploy_dir.join(basename), "stale\n").expect("write alternate manifest");
+    }
+
+    let lockfile: Lockfile =
+        serde_saphyr::from_str("lockfileVersion: '9.0'\n").expect("parse lockfile");
+    let deploy_files = DeployFiles {
+        manifest: json!({ "name": "app" }),
+        lockfile,
+        workspace_manifest: None,
+        workspace_config: DeployWorkspaceSettings::from_config(&Config::default()),
+    };
+    write_deploy_files(&deploy_dir, &deploy_files).expect("write deploy files");
+
+    assert_eq!(
+        std::fs::read_to_string(deploy_dir.join("package.json")).expect("read deployed manifest"),
+        "{\n  \"name\": \"app\"\n}\n",
+    );
+    for basename in ["package.yaml", "package.json5"] {
+        assert!(!deploy_dir.join(basename).exists(), "{basename} should be removed");
+    }
+}
+
+#[test]
+fn cannot_deploy_error_checks_alternate_manifests_for_deploy_script() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    for (basename, body) in [
+        ("package.yaml", "scripts:\n  deploy: echo hi\n"),
+        ("package.json5", "{scripts: {deploy: 'echo hi'}}"),
+    ] {
+        let dir = tmp.path().join(basename);
+        std::fs::create_dir(&dir).expect("create project dir");
+        std::fs::write(dir.join(basename), body).expect("write manifest");
+        let report = cannot_deploy_error(&dir);
+        assert_eq!(
+            report
+                .help()
+                .map(|help| help.to_string())
+                .as_deref(),
+            Some(r#"Maybe you wanted to invoke "pnpm run deploy""#),
+            "missing deploy script hint for {basename}",
+        );
+    }
 }
 
 #[cfg(windows)]

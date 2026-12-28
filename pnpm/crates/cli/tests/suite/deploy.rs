@@ -1246,6 +1246,41 @@ fn deploy_does_not_run_prepare_scripts() {
     drop((root, mock_instance));
 }
 
+#[test]
+fn deploy_removes_copied_yaml_and_json5_manifests() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    fs::write(workspace.join("pnpm-workspace.yaml"), "packages:\n  - packages/*\n").unwrap();
+    for (dirname, basename, body) in [
+        ("yaml", "package.yaml", "name: app-yaml\nversion: 1.0.0\n"),
+        ("json5", "package.json5", "{name: 'app-json5', version: '1.0.0'}"),
+    ] {
+        let project = workspace.join("packages").join(dirname);
+        fs::create_dir_all(&project).unwrap();
+        fs::write(project.join(basename), body).unwrap();
+    }
+
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+    for (dirname, basename, name) in
+        [("yaml", "package.yaml", "app-yaml"), ("json5", "package.json5", "app-json5")]
+    {
+        let deploy_dir = workspace.join(format!("deploy-{dirname}"));
+        pnpm_cmd(&workspace)
+            .with_args(["--filter", name, "deploy", deploy_dir.to_str().unwrap()])
+            .assert()
+            .success();
+        let manifest: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(deploy_dir.join("package.json")).unwrap())
+                .unwrap();
+        assert_eq!(manifest["name"], name);
+        assert!(!deploy_dir.join(basename).exists(), "{basename} should not remain after deploy");
+    }
+
+    drop(root);
+}
+
 mod legacy;
 
 mod legacy_lockfile_verification;

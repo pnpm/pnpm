@@ -27,7 +27,10 @@ use pnpm_package_manager::{
     apply_deploy_manifest_hook,
     import_indexed_dir,
 };
-use pnpm_package_manifest::PackageManifest;
+use pnpm_package_manifest::{
+    PROJECT_MANIFEST_BASENAMES,
+    PackageManifest,
+};
 use pnpm_reporter::Reporter;
 use pnpm_workspace::WORKSPACE_MANIFEST_FILENAME;
 use serde_json::Value;
@@ -426,6 +429,11 @@ pub(super) fn write_deploy_files(
         write_atomic(&deploy_dir.join(WORKSPACE_MANIFEST_FILENAME), workspace_manifest.as_bytes())
             .into_diagnostic()
             .wrap_err("write deployed workspace manifest")?;
+    }
+    for basename in PROJECT_MANIFEST_BASENAMES {
+        if *basename != "package.json" {
+            remove_path_if_exists(&deploy_dir.join(basename))?;
+        }
     }
     write_atomic(&deploy_dir.join("package.json"), manifest.as_bytes())
         .into_diagnostic()
