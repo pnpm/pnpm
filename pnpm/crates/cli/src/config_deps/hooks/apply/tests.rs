@@ -117,3 +117,12 @@ fn clearing_init_preserves_flat_values_set_by_the_same_hook() {
     assert_eq!(config.init_license, None);
     assert_eq!(config.init_version.as_deref(), Some("3.0.0"));
 }
+
+#[test]
+fn an_invalid_fetch_duration_names_fetch_in_the_error() {
+    let mut config = Config::default();
+    let hook = json!({"fetch": {"timeout": "soon"}});
+    let error = super::apply_hook_delta(&mut config, &json!({}), &hook, std::path::Path::new("."))
+        .unwrap_err();
+    assert!(format!("{error}").contains("fetch"), "{error}");
+}
