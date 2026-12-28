@@ -20,9 +20,33 @@ use pretty_assertions::assert_eq;
 use std::fs;
 
 #[test]
-fn full_and_filtered_installs_agree_when_a_plugin_shares_a_peer_snapshot() {
+fn full_and_filtered_installs_agree_on_reachable_peer_snapshots() {
+    for (dedupe_peers, runtimes) in [(true, 1), (false, 2)] {
+        let fixture = plugin_with_two_hosts();
+        if dedupe_peers {
+            fixture.append_workspace_yaml("dedupePeers: true\n");
+        }
+        let install = ["install", "--offline", "--lockfile-only", "--no-prefer-frozen-lockfile"];
+        fixture.run(install);
+        let full = fixture.wanted();
+        assert_eq!(snapshot_entries(&full, "compiler").len(), 2);
+        assert_eq!(snapshot_entries(&full, "runtime").len(), runtimes);
+        for host in ["host-a", "host-b"] {
+            fixture.run(
+                install
+                    .into_iter()
+                    .chain(["--filter", host]),
+            );
+            assert_eq!(fixture.wanted(), full);
+            fixture.run(install);
+            assert_eq!(fixture.wanted(), full);
+        }
+    }
+}
+
+fn plugin_with_two_hosts() -> WorkspaceFixture {
     let fixture = WorkspaceFixture::new();
-    fixture.append_workspace_yaml("dedupePeers: true\noverrides:\n  runtime: file:./runtime\n");
+    fixture.append_workspace_yaml("overrides:\n  runtime: file:./runtime\n");
     fixture.write_root_manifest("root", ManifestDeps::default());
     for (name, peer) in [("plugin", "runtime"), ("runtime", "compiler")] {
         write_project_manifest(
@@ -52,19 +76,7 @@ fn full_and_filtered_installs_agree_when_a_plugin_shares_a_peer_snapshot() {
         }
     }
 
-    let install = ["install", "--offline", "--lockfile-only", "--no-prefer-frozen-lockfile"];
-    fixture.run(install);
-    let full = fixture.wanted();
-    assert_eq!(snapshot_entries(&full, "compiler").len(), 2);
-    assert_eq!(snapshot_entries(&full, "runtime").len(), 1);
-    fixture.run(
-        install
-            .into_iter()
-            .chain(["--filter", "host-a"]),
-    );
-    assert_eq!(fixture.wanted(), full);
-    fixture.run(install);
-    assert_eq!(fixture.wanted(), full);
+    fixture
 }
 
 #[test]
