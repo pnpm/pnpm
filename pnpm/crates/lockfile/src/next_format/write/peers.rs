@@ -249,30 +249,34 @@ impl OwnPeerBindings<'_> {
     /// the providers of a hashed suffix cannot be recovered.
     #[must_use]
     pub fn binds(&self, alias: &PkgName) -> bool {
-        self.binds_with_cache(alias, None)
+        self.declared_peer(alias)
+            .is_some_and(|reference| self.binds_in(&self.providers, alias, reference))
     }
 
-    /// Like [`Self::binds`], reusing this snapshot's providers across projects in one lockfile.
+    /// [`Self::binds`] with the providers shared through `cache`, which must
+    /// only serve lookups against this lockfile.
     #[must_use]
-    pub fn binds_with_cache(&self, alias: &PkgName, cache: Option<&PeerProviderCache>) -> bool {
-        let Some(entry) = self.entries.snapshots.and_then(|snapshots| snapshots.get(self.key))
-        else {
-            return false;
-        };
-        let Some((_, reference)) = children(entry).find(|(child, _)| *child == alias) else {
-            return false;
-        };
-        let declared = self.entries.packages
-            .and_then(|packages| packages.get(&self.key.without_peer()))
-            .is_some_and(|metadata| declares_peer(metadata, &alias.to_string()));
-        if !declared {
-            return false;
-        }
-        let shared = cache.map(|cache| cache.for_snapshot(self.key));
-        let providers = shared
-            .as_deref()
-            .unwrap_or(&self.providers)
-            .get_or_init(|| BoundProviders::of_snapshot(self.entries, self.key));
+    pub fn binds_with_cache(&self, alias: &PkgName, cache: &PeerProviderCache) -> bool {
+        self.declared_peer(alias)
+            .is_some_and(|reference| self.binds_in(&cache.for_snapshot(self.key), alias, reference))
+    }
+
+    /// The reference of child `alias` when the package declares it as a peer.
+    fn declared_peer(&self, alias: &PkgName) -> Option<&SnapshotDepRef> {
+        let entry = self.entries.snapshots?.get(self.key)?;
+        let (_, reference) = children(entry).find(|(child, _)| *child == alias)?;
+        let metadata = self.entries.packages?.get(&self.key.without_peer())?;
+        declares_peer(metadata, &alias.to_string()).then_some(reference)
+    }
+
+    fn binds_in(
+        &self,
+        providers: &OnceLock<BoundProviders>,
+        alias: &PkgName,
+        reference: &SnapshotDepRef,
+    ) -> bool {
+        let providers =
+            providers.get_or_init(|| BoundProviders::of_snapshot(self.entries, self.key));
         !providers.is_hashed() && binds_reference(Some(providers), alias, reference)
     }
 }

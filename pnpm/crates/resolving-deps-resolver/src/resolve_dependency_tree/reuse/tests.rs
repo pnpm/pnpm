@@ -619,3 +619,104 @@ snapshots:
         assert!(!stands_in("child", reuse()));
     }
 }
+
+mod hoisted_peer_providers {
+    use super::super::{
+        super::{
+            tree_ctx::TreeCtx,
+            workspace_ctx::WorkspaceTreeCtx,
+        },
+        ReuseSource,
+    };
+    use crate::WorkspaceLockfileReuse;
+    use pnpm_lockfile::{
+        Lockfile,
+        LockfileEntries,
+        PeerBindings,
+        PkgNameVerPeer,
+    };
+    use pnpm_resolving_resolver_base::{
+        ResolveOptions,
+        WantedDependency,
+    };
+    use std::{
+        path::Path,
+        sync::Arc,
+    };
+
+    fn plugin_key() -> PkgNameVerPeer {
+        let suffix = PeerBindings::Explicit(vec!["peer@1.0.0".to_string()])
+            .to_suffix(1)
+            .expect("hash the suffix");
+        format!("plugin@1.0.0{suffix}").parse().expect("parse the key")
+    }
+
+    /// A lockfile whose plugin snapshot, always keyed by the hash of
+    /// `peer@1.0.0`, records `peer` at `version`.
+    fn lockfile(version: &str) -> Lockfile {
+        let key = plugin_key();
+        let reference = key.suffix.to_string();
+        let content = format!(
+            "\
+lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      plugin:
+        specifier: 1.0.0
+        version: {reference}
+packages:
+  plugin@1.0.0:
+    resolution: {{integrity: sha512-plugin}}
+    peerDependencies:
+      peer: '*'
+  peer@{version}:
+    resolution: {{integrity: sha512-peer}}
+snapshots:
+  {key}:
+    dependencies:
+      peer: {version}
+  peer@{version}: {{}}
+",
+        );
+        Lockfile::parse(&content, Path::new("pnpm-lock.yaml"))
+            .expect("parse the lockfile")
+            .expect("the lockfile has content")
+    }
+
+    fn hoisted_peer_key(workspace: WorkspaceTreeCtx) -> Option<String> {
+        let ctx = TreeCtx::with_workspace(Arc::new(workspace), ResolveOptions::default());
+        let wanted = WantedDependency {
+            alias: Some("peer".to_string()),
+            bare_specifier: Some("*".to_string()),
+            ..WantedDependency::default()
+        };
+        ReuseSource::HoistedPeer.current_pkg_key(&ctx, &wanted, None).map(|key| key.to_string())
+    }
+
+    fn workspace() -> WorkspaceTreeCtx {
+        WorkspaceTreeCtx::default()
+            .with_lockfile_reuse(WorkspaceLockfileReuse {
+                lockfile: Some(Arc::new(lockfile("1.0.0"))),
+                ..Default::default()
+            })
+    }
+
+    /// The hash of the seeding lockfile cannot be recovered, so a lookup that
+    /// repeats the recovery finds the peer and one that reuses it does not.
+    #[test]
+    fn lookups_reuse_the_providers_the_workspace_recovered() {
+        assert_eq!(hoisted_peer_key(workspace()).as_deref(), Some("peer@1.0.0"));
+
+        let seeded = workspace();
+        let unrecoverable = lockfile("2.0.0");
+        let bound = LockfileEntries::from(&unrecoverable)
+            .own_peer_bindings(&plugin_key())
+            .binds_with_cache(
+                &"peer".parse().expect("parse the name"),
+                &seeded.cache.lockfile_reuse.peer_providers,
+            );
+        assert!(!bound);
+        assert_eq!(hoisted_peer_key(seeded), None);
+    }
+}

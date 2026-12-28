@@ -80,7 +80,8 @@ impl RecordedPeerBindings {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BoundProviders(Option<HashMap<PkgNameVerPeer, HashSet<PkgNameVerPeer>>>);
 
-/// Provider recovery shared by lookups against one immutable lockfile.
+/// The [`BoundProviders`] of each snapshot of one lockfile, recovered once per
+/// snapshot key.
 #[derive(Default)]
 pub struct PeerProviderCache {
     cells: Mutex<HashMap<PkgNameVerPeer, Arc<OnceLock<BoundProviders>>>>,

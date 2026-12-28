@@ -47,10 +47,7 @@ pub(crate) fn locked_peer_binding_key(
         else {
             continue;
         };
-        if !entries
-            .own_peer_bindings(key)
-            .binds_with_cache(&name, Some(providers))
-        {
+        if !entries.own_peer_bindings(key).binds_with_cache(&name, providers) {
             continue;
         }
         bound = match bound {
