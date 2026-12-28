@@ -554,3 +554,16 @@ fn pruning_drops_unused_names_while_another_name_or_pattern_stays() {
         assert_eq!(pruned, [kept, "!risky"]);
     }
 }
+
+#[test]
+fn unused_specs_leave_out_the_last_name_beside_a_negated_entry() {
+    let unused = |specs: &[&str]| -> Vec<String> {
+        let specs: Vec<String> = specs
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        crate::unused_package_version_specs(&specs, &[].into()).map(ToString::to_string).collect()
+    };
+    assert_eq!(unused(&["foo", "bar@1.0.0", "!risky"]), ["bar@1.0.0"]);
+    assert_eq!(unused(&["foo", "keep-*", "!risky"]), ["foo"]);
+}
