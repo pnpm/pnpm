@@ -873,6 +873,66 @@ fn global_trust_policy_cannot_prune_a_workspace() {
 }
 
 #[test]
+fn init_hook_delta_expands_before_command_line_filtering() {
+    let mut delta = serde_json::json!({
+        "init": {
+            "type": "commonjs",
+            "packageManager": false,
+            "version": "2.0.0",
+            "license": "MIT",
+            "author": {"name": "pnpm", "email": "dev@pnpm.com", "url": "https://pnpm.io"}
+        },
+        "initLicense": "ISC"
+    });
+    WorkspaceSettings::expand_release_policy_delta(&mut delta).unwrap();
+    assert_eq!(
+        delta,
+        serde_json::json!({
+            "initType": "commonjs",
+            "initPackageManager": false,
+            "initVersion": "2.0.0",
+            "initLicense": "MIT",
+            "initAuthorName": "pnpm",
+            "initAuthorEmail": "dev@pnpm.com",
+            "initAuthorUrl": "https://pnpm.io"
+        }),
+    );
+}
+
+#[test]
+fn init_hook_resets_nested_nulls_only() {
+    let mut delta = serde_json::json!({
+        "init": {"license": null, "author": {"name": null, "email": "dev@pnpm.com"}},
+        "initLicense": "ISC"
+    });
+    WorkspaceSettings::expand_release_policy_delta(&mut delta).unwrap();
+    assert_eq!(
+        delta,
+        serde_json::json!({
+            "initLicense": null,
+            "initAuthorName": null,
+            "initAuthorEmail": "dev@pnpm.com"
+        }),
+    );
+}
+
+#[test]
+fn init_hook_whole_section_null_preserves_flat_key_from_same_hook() {
+    let mut delta = serde_json::json!({"init": null, "initLicense": "ISC"});
+    WorkspaceSettings::expand_release_policy_delta(&mut delta).unwrap();
+    let expected = serde_json::json!({
+        "initType": null,
+        "initPackageManager": null,
+        "initVersion": null,
+        "initLicense": "ISC",
+        "initAuthorName": null,
+        "initAuthorEmail": null,
+        "initAuthorUrl": null
+    });
+    assert_eq!(delta, expected);
+}
+
+#[test]
 fn trust_policy_hook_delta_expands_before_command_line_filtering() {
     let mut delta = serde_json::json!({
         "trustPolicy": {"mode": "off", "exclude": ["example"], "ignoreAfter": "1h", "unused": "prune"},

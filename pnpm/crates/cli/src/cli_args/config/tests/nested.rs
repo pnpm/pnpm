@@ -232,6 +232,31 @@ fn dotted_set_updates_the_file_that_owns_the_catalog() {
 }
 
 #[test]
+fn dotted_set_edits_and_validates_init_fields() {
+    let tmp = TempDir::new().unwrap();
+    let config = config_with_dir(tmp.path());
+    let project = flags(false, Some(ConfigLocation::Project), false);
+    config_set(&config, tmp.path(), project, "init.type".into(), "commonjs".into()).unwrap();
+    config_set(
+        &config,
+        tmp.path(),
+        flags(false, Some(ConfigLocation::Project), true),
+        "init.packageManager".into(),
+        "false".into(),
+    )
+    .unwrap();
+    config_set(&config, tmp.path(), project, "init.author.name".into(), "pnpm".into()).unwrap();
+    let path = tmp.path().join("pnpm-workspace.yaml");
+    assert_eq!(
+        read_yaml(&path).unwrap(),
+        json!({"init":{"type":"commonjs","packageManager":false,"author":{"name":"pnpm"}}}),
+    );
+    let before = std::fs::read_to_string(&path).unwrap();
+    assert!(config_set(&config, tmp.path(), project, "init.type".into(), "bogus".into()).is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+}
+
+#[test]
 fn dotted_set_refuses_to_turn_a_scalar_setting_into_a_mapping() {
     let tmp = TempDir::new().unwrap();
     let config = config_with_dir(tmp.path());

@@ -663,6 +663,10 @@ pub struct WorkspaceSettings {
     /// `trustPolicy` from `pnpm-workspace.yaml`. See [`crate::TrustPolicy`].
     pub trust_policy: Option<super::release_policies::TrustPolicySetting>,
 
+    /// `init` from `pnpm-workspace.yaml` /
+    /// `~/.config/pnpm/config.yaml`.
+    pub init: Option<super::release_policies::InitSettings>,
+
     /// `initPackageManager` from `pnpm-workspace.yaml` /
     /// `~/.config/pnpm/config.yaml`. See
     /// [`Config::init_package_manager`].

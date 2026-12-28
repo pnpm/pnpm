@@ -58,7 +58,7 @@ pub fn validate_structured_setting(
             parse_workspace_yaml_setting(camel_key, value, target).map(|_| ())
         }
         "concurrencyGroups" => validate_concurrency_groups(value, target),
-        "agePolicy" | "trustPolicy" | "editor" => {
+        "agePolicy" | "trustPolicy" | "init" | "editor" => {
             parse_workspace_yaml_setting(camel_key, value, target).map(|_| ())
         }
         "globalPackagesConfig" => validate_global_packages(value),

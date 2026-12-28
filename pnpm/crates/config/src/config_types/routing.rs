@@ -95,6 +95,7 @@ pub(super) const STRUCTURED_CONFIG_FILE_KEYS: &[&str] = &[
     "age-policy",
     "concurrency-groups",
     "global-packages-config",
+    "init",
     "macos-backup",
     "named-registries",
     "node-download-mirrors",
