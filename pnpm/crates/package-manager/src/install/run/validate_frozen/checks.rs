@@ -13,9 +13,11 @@ use super::{
         },
         frozen_local_tarballs::local_tarballs_keep_frozen_path,
         manifests::resolve_pnpmfile_hook,
+        pre_resolution::runs_pre_resolution_hook,
         settled::Settled,
         workspace::InstallScope,
     },
+    FrozenValidationPurpose,
     SilentReporter,
 };
 use pnpm_lockfile::{
@@ -34,11 +36,13 @@ use std::{
 
 impl RunExecution<'_> {
     /// Reject missing, structurally invalid, or settings-drifted lockfiles
-    /// before spawning `.pnpmfile.cjs` hooks.
+    /// before spawning `.pnpmfile.cjs` hooks. A deploy leaves the settings to
+    /// [`verify_settled_frozen_path`] when `preResolution` may still change them.
     pub(super) async fn validate_raw_wanted_before_hooks(
         &mut self,
         scope: &InstallScope<'_>,
         lockfile: Option<&Lockfile>,
+        purpose: FrozenValidationPurpose<'_>,
     ) -> Result<(), InstallError> {
         let Some(lockfile) = lockfile else {
             if scope.project_manifests
@@ -50,7 +54,7 @@ impl RunExecution<'_> {
             return Ok(());
         };
         let (base_policy, has_pnpmfile_hook) = self.build_pre_hook_local_policy(scope);
-        self.verify_pre_hook_and_drift(lockfile, base_policy, has_pnpmfile_hook).await
+        self.verify_pre_hook_and_drift(lockfile, (base_policy, has_pnpmfile_hook), purpose).await
     }
 
     fn build_pre_hook_local_policy(
@@ -98,8 +102,8 @@ impl RunExecution<'_> {
     async fn verify_pre_hook_and_drift(
         &mut self,
         lockfile: &Lockfile,
-        base_policy: pnpm_lockfile_verification::LocalResolutionPolicy,
-        has_pnpmfile_hook: bool,
+        (base_policy, has_pnpmfile_hook): (pnpm_lockfile_verification::LocalResolutionPolicy, bool),
+        purpose: FrozenValidationPurpose<'_>,
     ) -> Result<(), InstallError> {
         let cache_dir = Some(self.install.context.config.cache_dir.as_path());
         match verify_lockfile_offline_and_policies(
@@ -110,11 +114,11 @@ impl RunExecution<'_> {
         )
         .await
         {
-            Ok(()) => self.check_pre_hook_settings_drift(lockfile).await,
+            Ok(()) => self.check_pre_hook_settings_drift(lockfile, purpose).await,
             Err(InstallError::LockfileVerification(
                 pnpm_lockfile_verification::VerifyError::LocalSubdepNotAllowed { .. },
             )) if has_pnpmfile_hook || base_policy.has_child_ranged_edges() => {
-                self.check_pre_hook_settings_drift(lockfile).await?;
+                self.check_pre_hook_settings_drift(lockfile, purpose).await?;
                 let enriched = pnpm_deps_restorer::enrich_local_policy_for_install(
                     base_policy,
                     lockfile,
@@ -141,7 +145,23 @@ impl RunExecution<'_> {
     async fn check_pre_hook_settings_drift(
         &mut self,
         lockfile: &Lockfile,
+        purpose: FrozenValidationPurpose<'_>,
     ) -> Result<(), InstallError> {
+        let checked = self.check_raw_settings_drift(lockfile).await;
+        if checked.is_err()
+            && matches!(purpose, FrozenValidationPurpose::Deploy(_))
+            && runs_pre_resolution_hook(
+                self.install,
+                self.owned.projects.pnpmfile_hook_override.as_deref(),
+            )
+            .await?
+        {
+            return Ok(());
+        }
+        checked
+    }
+
+    async fn check_raw_settings_drift(&mut self, lockfile: &Lockfile) -> Result<(), InstallError> {
         let pnpmfile_hook = resolve_pnpmfile_hook(
             self.install.context.config,
             &self.workspace.dirs.workspace_root,

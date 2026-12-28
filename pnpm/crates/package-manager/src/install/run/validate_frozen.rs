@@ -122,6 +122,28 @@ impl pnpm_reporter::Reporter for SilentReporter {
 
 pub(super) type DeployDirs<'a> = &'a (dyn Fn(&Lockfile) -> HashSet<PathBuf> + Sync);
 
+/// The command a frozen lockfile is validated for.
+#[derive(Clone, Copy)]
+pub(super) enum FrozenValidationPurpose<'a> {
+    Ci(FrozenVirtualStoreClean),
+    /// A deploy accepts whatever a frozen install does, so the settings its
+    /// source lockfile is held to are the ones `preResolution` leaves in it.
+    Deploy(Option<DeployDirs<'a>>),
+}
+
+impl<'a> FrozenValidationPurpose<'a> {
+    fn reads_current_lockfile(self) -> bool {
+        matches!(self, Self::Ci(FrozenVirtualStoreClean::PreservesVirtualStore))
+    }
+
+    fn deploy_dirs(self) -> Option<DeployDirs<'a>> {
+        match self {
+            Self::Ci(_) => None,
+            Self::Deploy(dirs) => dirs,
+        }
+    }
+}
+
 struct HookOnlyReporter<Inner>(PhantomData<Inner>);
 
 impl<Inner: pnpm_reporter::Reporter> pnpm_reporter::Reporter for HookOnlyReporter<Inner> {
@@ -150,8 +172,7 @@ where
     ) -> Result<Option<Arc<Lockfile>>, InstallError> {
         self.prepare_frozen_inner::<SilentReporter, Reporter>(
             selection,
-            FrozenVirtualStoreClean::RemovesVirtualStore,
-            deploy_dirs,
+            FrozenValidationPurpose::Deploy(deploy_dirs),
         )
         .await
         .map(|prepared| {
@@ -199,7 +220,11 @@ where
         selection: Option<WorkspaceInstallSelection<'_>>,
         virtual_store_clean: FrozenVirtualStoreClean,
     ) -> Result<PreparedFrozenInstall, InstallError> {
-        self.prepare_frozen_inner::<Reporter, Reporter>(selection, virtual_store_clean, None).await
+        self.prepare_frozen_inner::<Reporter, Reporter>(
+            selection,
+            FrozenValidationPurpose::Ci(virtual_store_clean),
+        )
+        .await
     }
 
     async fn prepare_frozen_inner<
@@ -208,8 +233,7 @@ where
     >(
         mut self,
         selection: Option<WorkspaceInstallSelection<'_>>,
-        virtual_store_clean: FrozenVirtualStoreClean,
-        deploy_dirs: Option<DeployDirs<'_>>,
+        purpose: FrozenValidationPurpose<'_>,
     ) -> Result<PreparedFrozenInstall, InstallError> {
         self.lockfile_policy.frozen = true;
         self.execution.dry_run = false;
@@ -233,7 +257,7 @@ where
                 options,
                 loaded_workspace_projects: loaded_workspace_projects.as_deref(),
             }
-            .prepare_frozen::<ManifestReporter, Reporter>(virtual_store_clean, deploy_dirs),
+            .prepare_frozen::<ManifestReporter, Reporter>(purpose),
         )
         .await
     }
@@ -332,12 +356,11 @@ impl<'a> RunExecution<'a> {
         Reporter: pnpm_reporter::Reporter + 'static,
     >(
         mut self,
-        virtual_store_clean: FrozenVirtualStoreClean,
-        deploy_dirs: Option<DeployDirs<'_>>,
+        purpose: FrozenValidationPurpose<'_>,
     ) -> Result<PreparedFrozenInstall, InstallError> {
         let scope = self.select_scope();
         let mut loaded =
-            self.load_for_frozen_validation::<ManifestReporter>(&scope, virtual_store_clean).await?;
+            self.load_for_frozen_validation::<ManifestReporter>(&scope, purpose).await?;
         let verified_wanted = loaded.wanted.shared
             .as_ref()
             .map(Arc::clone)
@@ -355,7 +378,7 @@ impl<'a> RunExecution<'a> {
                 &scope,
                 &mut loaded,
                 &project_manifests,
-                deploy_dirs,
+                purpose.deploy_dirs(),
             )
             .await?
         };
@@ -373,25 +396,22 @@ impl<'a> RunExecution<'a> {
     async fn load_for_frozen_validation<Reporter: pnpm_reporter::Reporter + 'static>(
         &mut self,
         scope: &InstallScope<'_>,
-        virtual_store_clean: FrozenVirtualStoreClean,
+        purpose: FrozenValidationPurpose<'_>,
     ) -> Result<Loaded<'a>, InstallError> {
         reject_frozen_with_update_checksums(
             self.install.lockfile_policy.update_checksums,
             self.install.lockfile_policy.frozen,
         )?;
         self.validate_preflight_only()?;
-        let current_task = match virtual_store_clean {
-            FrozenVirtualStoreClean::PreservesVirtualStore => {
-                Some(spawn_current_lockfile_load(self.install.context.config))
-            }
-            FrozenVirtualStoreClean::RemovesVirtualStore => None,
-        };
+        let current_task = purpose
+            .reads_current_lockfile()
+            .then(|| spawn_current_lockfile_load(self.install.context.config));
         let wanted = load_wanted_lockfile::<SilentReporter>(
             self.install.context.lockfile,
             self.install.lockfile_policy.frozen,
             (&self.workspace.dirs.workspace_root, &self.workspace.prefix),
         )?;
-        self.validate_raw_wanted_before_hooks(scope, wanted.lockfile).await?;
+        self.validate_raw_wanted_before_hooks(scope, wanted.lockfile, purpose).await?;
         let (pnpmfile_hook, manifests) = load_hooked_manifests::<HookOnlyReporter<Reporter>>(
             self.install,
             &mut self.owned,
