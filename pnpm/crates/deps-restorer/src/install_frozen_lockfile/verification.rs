@@ -56,6 +56,7 @@ pub(super) async fn fetch_verified<Reporter: self::Reporter>(
     create_virtual_store: CreateVirtualStore<'_>,
     verification: ConcurrentVerification<'_>,
 ) -> Result<CreateVirtualStoreOutput, InstallFrozenLockfileError> {
+    let verifiers = verification.verifiers;
     let mut verdict = None;
     let check: ConcurrentCheck<'_> = Box::pin(async {
         let outcome = verification.run::<Reporter>().await;
@@ -65,7 +66,13 @@ pub(super) async fn fetch_verified<Reporter: self::Reporter>(
     });
     let output = create_virtual_store.run_with_check::<Reporter>(Some(check)).await;
     verdict.expect("the fetch drives its concurrent check to its verdict")?;
-    output.map_err(InstallFrozenLockfileError::CreateVirtualStore)
+    let output = output.map_err(InstallFrozenLockfileError::CreateVirtualStore)?;
+    if output.fetch_failed.is_empty() {
+        for verifier in verifiers {
+            verifier.record_verified_fetches();
+        }
+    }
+    Ok(output)
 }
 /// Load custom fetchers from the install's pnpmfiles, if any.
 /// Returns `Ok(None)` when no pnpmfile exists or it exports no

@@ -38,6 +38,7 @@ mod registry_artifact;
 
 mod metadata_fetch;
 
+mod age_cache;
 mod age_check;
 
 mod artifact_binding;
@@ -276,6 +277,7 @@ pub struct NpmResolutionVerifier {
 }
 
 struct ReleaseAgeCheck {
+    cache: age_cache::AgeCache,
     minimum_minutes: Option<u64>,
     /// The time the cutoff counts back from, captured once at construction.
     checked_at: Timestamp,
@@ -372,6 +374,10 @@ impl ResolutionVerifier for NpmResolutionVerifier {
         ctx: VerifyCtx<'a>,
     ) -> VerifyFuture<'a> {
         Box::pin(self.verify_impl(resolution, ctx))
+    }
+
+    fn record_verified_fetches(&self) {
+        self.release_age.cache.flush();
     }
 
     fn policy(&self) -> &serde_json::Map<String, JsonValue> {
@@ -505,7 +511,7 @@ impl NpmResolutionVerifier {
             return violation;
         }
 
-        self.run_policy_checks(&registry, &ctx, age_applies, trust_applies).await
+        self.run_policy_checks(&registry, &ctx, resolution, age_applies, trust_applies).await
     }
 
     fn pick_entry_registry(
@@ -561,12 +567,11 @@ impl NpmResolutionVerifier {
         &self,
         registry: &str,
         ctx: &VerifyCtx<'_>,
+        resolution: &LockfileResolution,
         age_applies: bool,
         trust_applies: bool,
     ) -> ResolutionVerification {
-        if age_applies
-            && let Some(violation) =
-                self.run_age_check(registry, ctx.name, ctx.version, ctx.registry_name).await
+        if age_applies && let Some(violation) = self.run_age_check(registry, *ctx, resolution).await
         {
             return violation;
         }
