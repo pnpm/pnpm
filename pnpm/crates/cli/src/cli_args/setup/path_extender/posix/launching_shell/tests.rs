@@ -6,6 +6,7 @@
 //! as far as the process table tells.
 
 use super::is_fish_or_launched_from_it;
+use command_extra::CommandExtra;
 use std::{
     io::{
         BufRead,
@@ -35,7 +36,7 @@ fn fake_fish(dir: &Path) -> PathBuf {
 /// [`REPORT_PID`], and checks the process tree from that process up.
 fn detects_fish_from(program: &Path, script: &str) -> bool {
     let mut child = Command::new(program)
-        .args(["-c", script, "shell", REPORT_PID])
+        .with_args(["-c", script, "shell", REPORT_PID])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -75,7 +76,7 @@ fn another_shell_started_from_fish_is_not_fish() {
 #[test]
 fn an_exited_process_is_not_fish() {
     let mut child = Command::new("/bin/sh")
-        .args(["-c", ":"])
+        .with_args(["-c", ":"])
         .spawn()
         .expect("spawn sh");
     child.wait().expect("wait for sh");
