@@ -490,6 +490,46 @@ fn convergence_override_rewrites_peer_dependencies_it_satisfies() {
 }
 
 #[test]
+fn convergence_override_governs_an_implicit_optional_peer() {
+    for (version, expected_peers) in
+        [("4.0.6", json!({ "foo": "4.0.6" })), ("4.0.6-rc.1", Value::Null)]
+    {
+        let overrides = parsed(&[("foo@", version)]);
+        let overrider = VersionsOverrider::new(&overrides, Path::new("/workspace"));
+        let metadata = json!({
+            "foo": { "optional": true },
+            "other": { "optional": true },
+        });
+        let manifest = std::sync::Arc::new(json!({ "peerDependenciesMeta": metadata }));
+        let updated = overrider.apply_to_arc(manifest, None);
+
+        dbg!(&updated);
+        assert_eq!(updated["peerDependencies"], expected_peers);
+        assert_eq!(updated["peerDependenciesMeta"], metadata);
+        let expected_ranges = std::collections::HashMap::from([(
+            "foo".to_string(),
+            std::collections::HashSet::from(["*".to_string()]),
+        )]);
+        assert_eq!(overrider.converge_declared_ranges(), expected_ranges);
+    }
+}
+
+#[test]
+fn version_overrides_ignore_peer_metadata_that_declares_no_optional_peer() {
+    for selector in ["foo", "foo@"] {
+        let overrides = parsed(&[(selector, "4.0.6")]);
+        let overrider = VersionsOverrider::new(&overrides, Path::new("/workspace"));
+        let original = std::sync::Arc::new(json!({
+            "peerDependenciesMeta": { "foo": { "optional": false } },
+        }));
+        let updated = overrider.apply_to_arc(std::sync::Arc::clone(&original), None);
+
+        assert!(std::sync::Arc::ptr_eq(&original, &updated));
+        assert!(overrider.converge_declared_ranges().is_empty());
+    }
+}
+
+#[test]
 fn explicit_overrides_win_over_a_convergence_override() {
     let overrides = parsed(&[("foo@^4.0.0", "4.0.9"), ("foo@", "4.0.6")]);
     let overrider = VersionsOverrider::new(&overrides, Path::new("/workspace"));

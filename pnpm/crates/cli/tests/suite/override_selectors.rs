@@ -24,6 +24,9 @@ use std::{
     path::Path,
 };
 
+const PARENT: &str = "@pnpm.e2e/abc-optional-peers-meta-only";
+const PEER: &str = "@pnpm.e2e/peer-c";
+
 fn extend_workspace_yaml(workspace: &Path, block: &str) {
     let path = workspace.join("pnpm-workspace.yaml");
     let mut yaml = fs::read_to_string(&path).unwrap_or_default();
@@ -36,8 +39,15 @@ fn extend_workspace_yaml(workspace: &Path, block: &str) {
 
 #[test]
 fn an_override_of_a_metadata_only_peer_is_independent_of_store_contents() {
-    const PARENT: &str = "@pnpm.e2e/abc-optional-peers-meta-only";
-    const PEER: &str = "@pnpm.e2e/peer-c";
+    assert_meta_only_peer_override_ignores_store(&format!("{PARENT}@1>{PEER}"));
+}
+
+#[test]
+fn a_convergence_override_of_a_metadata_only_peer_is_independent_of_store_contents() {
+    assert_meta_only_peer_override_ignores_store(&format!("{PEER}@"));
+}
+
+fn assert_meta_only_peer_override_ignores_store(selector: &str) {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     write_manifest_value(
@@ -52,7 +62,7 @@ fn an_override_of_a_metadata_only_peer_is_independent_of_store_contents() {
     );
     extend_workspace_yaml(
         &workspace,
-        &format!("minimumReleaseAge: 0\noverrides:\n  '{PARENT}@1>{PEER}': 2.0.0\n"),
+        &format!("minimumReleaseAge: 0\noverrides:\n  '{selector}': 2.0.0\n"),
     );
     pnpm_in(&workspace)
         .with_args(["install", "--lockfile-only"])
