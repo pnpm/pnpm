@@ -289,7 +289,7 @@ fn setup_nu_shell_creates_the_env_file_and_then_skips_it() {
     let config = report.config_file.expect("a config file is reported");
     assert_eq!(
         (config.path, config.change_type),
-        (env_file.clone(), ConfigFileChangeType::Created)
+        (env_file.clone(), ConfigFileChangeType::Created),
     );
     let written = fs::read_to_string(&env_file).expect("read env.nu");
     assert_eq!(written, format!("{}\n", wrap_section("pnpm", &render_nu_settings(HOME, &opts))));
