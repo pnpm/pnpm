@@ -12,6 +12,7 @@ use super::{
         check_filesystem_capabilities_in_workspaces,
         probe_link_capabilities,
     },
+    global_shims::compare_global_shims,
     install_probe::last_message,
     probe_path::{
         ProbeDir,
@@ -19,6 +20,14 @@ use super::{
     },
     render_report,
     status_mark,
+};
+use crate::shim_dispatch::{
+    native_shim::install_native_shim_from,
+    refresh_native_shims,
+};
+use pnpm_cmd_shim::{
+    ShimTarget,
+    native_shim_executable_path,
 };
 use pnpm_config::{
     Config,
@@ -409,4 +418,50 @@ fn last_message_joins_a_wrapped_error_cause() {
 fn check_versions_reports_the_released_pnpm_version() {
     let detail = check_versions().detail.expect("versions detail");
     assert!(detail.starts_with(&format!("pnpm {PNPM_VERSION}")), "{detail}");
+}
+
+#[test]
+fn global_shims_check_names_the_shims_a_repair_would_change() {
+    let root = tempfile::tempdir().unwrap();
+    let bin_dir = root.path().join("bin");
+    let [old_pnpm, pnpm] = ["old-pnpm", "new-pnpm"].map(|name| root.path().join(name));
+    fs::write(&old_pnpm, "old").unwrap();
+    fs::write(&pnpm, "new").unwrap();
+    let install = |source: &Path, name: &str| {
+        let target = ShimTarget::Virtual(name.to_owned());
+        install_native_shim_from(source, &bin_dir, name, &target).unwrap();
+        native_shim_executable_path(&bin_dir, name)
+    };
+    install(&pnpm, "current");
+    fs::write(install(&old_pnpm, "copy"), "new").unwrap();
+    install(&old_pnpm, "outdated");
+    fs::remove_file(install(&pnpm, "missing")).unwrap();
+    fs::write(
+        bin_dir.join("legacy"),
+        "#!/bin/sh\n# pnpm-shim-style=context-aware\n# cmd-shim-target=pkg:legacy\n",
+    )
+    .unwrap();
+
+    let before = compare_global_shims(&pnpm, &bin_dir).unwrap();
+    assert_eq!(before.status, CheckStatus::Warn);
+    assert_eq!(
+        before.detail.as_deref(),
+        Some("missing or running another pnpm: legacy, missing, outdated"),
+    );
+
+    refresh_native_shims(&pnpm, &bin_dir).unwrap();
+
+    let after = compare_global_shims(&pnpm, &bin_dir).unwrap();
+    assert_eq!(after.status, CheckStatus::Pass);
+    assert_eq!(after.detail.as_deref(), Some("copy, current, legacy, missing, outdated"));
+}
+
+#[test]
+fn global_shims_check_passes_without_a_bin_directory() {
+    let root = tempfile::tempdir().unwrap();
+
+    let result = compare_global_shims(&root.path().join("pnpm"), &root.path().join("bin")).unwrap();
+
+    assert_eq!(result.status, CheckStatus::Pass);
+    assert_eq!(result.detail.as_deref(), Some("none"));
 }

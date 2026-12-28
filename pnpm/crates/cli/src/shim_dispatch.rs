@@ -34,6 +34,7 @@ pub(crate) use native_shim::{
     native_shim_paths,
     native_shim_target,
     native_shims,
+    outdated_shims,
     refresh_native_shims,
     remove_native_shim,
 };

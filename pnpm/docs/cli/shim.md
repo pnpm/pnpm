@@ -57,20 +57,23 @@ Lists every shim in the global bin directory with the policy governing it:
 yarn (auto): yarn, yarnpkg
 ```
 
-### refresh
+### repair
+
+Added in: v12.32.0
 
 ```sh
-pnpm shim refresh
+pnpm shim repair
 ```
 
 Replaces every existing project-aware global shim with the pnpm executable
 running this command. Targets and [`globalShims`](../settings/other.md#globalshims)
 settings stay unchanged. Legacy shims are migrated, and unrelated commands in
-the global bin directory are left alone.
+the global bin directory are left alone. A recorded shim whose executable is
+missing is restored.
 
 A recorded shim keeps its command name until it is removed. If another
 installer has replaced the executable but left the shim recorded,
-`pnpm shim refresh` republishes the shim. Remove a shim created by
+`pnpm shim repair` republishes the shim. Remove a shim created by
 `pnpm shim add` with `pnpm shim rm <pkg>`. For a globally installed package,
 use `pnpm remove -g <pkg>` before reusing its name. If the package also has a
 shim created by `pnpm shim add`, removing the package restores that shim, so
@@ -78,7 +81,8 @@ remove the shim as well.
 
 Run this after upgrading pnpm through Homebrew or another external installer.
 Existing shims can otherwise keep running the older pnpm even after its
-installation directory is removed. `pnpm self-update` refreshes the shims
+installation directory is removed. [`pnpm doctor`](./doctor.md#global-shims)
+lists the shims that need a repair. `pnpm self-update` refreshes the shims
 automatically, but is unavailable for Homebrew installations.
 
 The command takes no package arguments and adds no shims if none exist.
@@ -111,7 +115,7 @@ executable on every platform: the shims `pnpm shim add` creates, and the `node`,
 The practical difference is that a shell no longer sits between you and the
 command, so environment variables whose names are not valid shell identifiers
 survive the hop. Shims written by an earlier pnpm 12 are replaced on the next
-global install, `pnpm self-update`, or [`pnpm shim refresh`](#refresh).
+global install, `pnpm self-update`, or [`pnpm shim repair`](#repair).
 
 ## Related
 

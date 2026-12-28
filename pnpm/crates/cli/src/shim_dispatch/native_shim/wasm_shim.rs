@@ -32,11 +32,25 @@ fn launcher_script(node: &str, runtime: &str, artifact: &str) -> io::Result<Stri
 
 #[cfg(target_os = "wasi")]
 pub(super) fn publish(_source: &Path, executable: &Path) -> io::Result<()> {
+    pnpm_cmd_shim::replace_script(current_launcher_script()?.as_bytes(), executable)
+}
+
+/// Whether `executable` is the launcher [`publish`] would write.
+#[cfg(target_os = "wasi")]
+pub(super) fn is_published_from(_source: &Path, executable: &Path) -> io::Result<bool> {
+    match std::fs::read(executable) {
+        Ok(published) => Ok(published == current_launcher_script()?.as_bytes()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+#[cfg(target_os = "wasi")]
+fn current_launcher_script() -> io::Result<String> {
     let node = std::env::var("PNPM_WASM_NODE").map_err(io::Error::other)?;
     let runtime = std::env::var("PNPM_WASM_RUNTIME").map_err(io::Error::other)?;
     let artifact = std::env::var("PNPM_WASM_ARTIFACT").map_err(io::Error::other)?;
-    let script = launcher_script(&node, &runtime, &artifact)?;
-    pnpm_cmd_shim::replace_script(script.as_bytes(), executable)
+    launcher_script(&node, &runtime, &artifact)
 }
 
 #[cfg(test)]
