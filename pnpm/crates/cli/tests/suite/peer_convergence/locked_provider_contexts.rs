@@ -47,12 +47,19 @@ fn hashed_auto_installed_peers_stay_bound_to_each_host_on_reinstall() {
         );
     }
     install(&fixture, &["install", "--lockfile-only"]);
+    let path = fixture.workspace.join(Lockfile::FILE_NAME);
+    let initial_bytes = fs::read(&path).unwrap();
     let original = fixture.wanted();
     assert_eq!(snapshot_entries(&original, "plugin").len(), 2);
     assert_eq!(snapshot_entries(&original, "adapter").len(), 2);
 
     install(&fixture, &["install", "--offline", "--lockfile-only", "--no-prefer-frozen-lockfile"]);
-    assert_eq!(fixture.wanted(), original);
+    let actual = fixture.wanted();
+    dbg!(&actual, &original);
+    assert_eq!(actual, original);
+    let updated_bytes = fs::read(path).unwrap();
+    dbg!(&updated_bytes, &initial_bytes);
+    assert_eq!(updated_bytes, initial_bytes);
 }
 
 #[test]
