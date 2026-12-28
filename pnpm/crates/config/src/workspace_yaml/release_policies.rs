@@ -307,7 +307,9 @@ impl WorkspaceSettings {
             ("warnTimeout", "fetchWarnTimeoutMs"),
             ("minSpeed", "fetchMinSpeedKiBps"),
         ] {
-            if object.is_some_and(|value| value.get(field).is_some_and(serde_json::Value::is_null))
+            if object
+                .map(|value| value.get(field))
+                .is_some_and(|field_value| field_value.is_some_and(serde_json::Value::is_null))
             {
                 map.insert(alias.to_owned(), serde_json::Value::Null);
             }

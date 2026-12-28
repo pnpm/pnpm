@@ -91,7 +91,7 @@ impl Include {
         let SettingSlot::Setting(name) = slot else {
             return false;
         };
-        if matches!(key, "agePolicy" | "trustPolicy" | "init") {
+        if matches!(key, "agePolicy" | "trustPolicy" | "init" | "fetch") {
             return true;
         }
         name.strip_suffix(".unused") == Some(key)
@@ -169,6 +169,7 @@ pub(super) fn defined_slots(key: &str, value: &Value) -> Vec<SettingSlot> {
                 ("ignoreAfter", "trustPolicyIgnoreAfter"),
             ],
         ),
+        "fetch" => add_fetch_slots(&mut slots, value),
         _ => add_option_slots(&mut slots, key, value),
     }
     slots
@@ -194,6 +195,28 @@ fn add_init_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
             author,
             &[("name", "initAuthorName"), ("email", "initAuthorEmail"), ("url", "initAuthorUrl")],
         );
+    }
+}
+
+fn add_fetch_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
+    if value.is_null() {
+        return;
+    }
+    for (field, alias) in [
+        ("retries", "fetchRetries"),
+        ("retryFactor", "fetchRetryFactor"),
+        ("retryMinTimeout", "fetchRetryMintimeout"),
+        ("retryMaxTimeout", "fetchRetryMaxtimeout"),
+        ("timeout", "fetchTimeout"),
+        ("warnTimeout", "fetchWarnTimeoutMs"),
+        ("minSpeed", "fetchMinSpeedKiBps"),
+    ] {
+        if value
+            .get(field)
+            .is_some_and(|field| !field.is_null())
+        {
+            slots.push(SettingSlot::Setting(alias.to_owned()));
+        }
     }
 }
 
