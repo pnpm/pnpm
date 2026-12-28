@@ -21,6 +21,7 @@ use super::{
     add_dir_to_posix_env_path,
     find_section,
     fish_quote,
+    nu_env_file_path,
     pwsh::{
         profile_path,
         render_pwsh_settings,
@@ -32,6 +33,7 @@ use super::{
     render_posix_section,
     render_posix_settings,
     replace_section,
+    setup_nu_shell,
     sh_quote,
     update_shell_config,
     v11_quote,
@@ -234,6 +236,76 @@ fn nu_settings_appending_to_the_end_of_path() {
     assert_eq!(
         settings,
         r#"$env.PATH = ($env.PATH | split row (char esep) | append "/home/user/.pnpm" )"#,
+    );
+}
+
+#[test]
+fn nu_env_file_is_under_an_absolute_xdg_config_home() {
+    let xdg_config_home = tempfile::tempdir().expect("create temp dir");
+    for os in ["macos", "linux"] {
+        let env_file = nu_env_file_path(
+            os,
+            Some(
+                xdg_config_home
+                    .path()
+                    .to_str()
+                    .expect("UTF-8 temp dir")
+                    .to_string(),
+            ),
+            Some(PathBuf::from("/home/user")),
+        );
+        assert_eq!(env_file.unwrap(), xdg_config_home.path().join("nushell/env.nu"));
+    }
+}
+
+#[test]
+fn nu_env_file_is_under_the_platform_config_dir_without_a_usable_xdg_config_home() {
+    for xdg_config_home in [None, Some(""), Some("relative/config")] {
+        for (os, expected) in [
+            ("macos", "/home/user/Library/Application Support/nushell/env.nu"),
+            ("linux", "/home/user/.config/nushell/env.nu"),
+        ] {
+            let env_file = nu_env_file_path(
+                os,
+                xdg_config_home.map(Into::into),
+                Some(PathBuf::from("/home/user")),
+            );
+            assert_eq!(env_file.unwrap(), Path::new(expected));
+        }
+    }
+}
+
+#[test]
+fn nu_env_file_needs_a_home_dir_without_xdg_config_home() {
+    let err = nu_env_file_path("macos", None, None).expect_err("no home dir to put env.nu under");
+    dbg!(&err);
+    assert!(matches!(err, PathExtenderError::NoHomeDir));
+}
+
+#[test]
+fn setup_nu_shell_creates_the_env_file_and_then_skips_it() {
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let env_file = dir
+        .path()
+        .join("Application Support")
+        .join("nushell")
+        .join("env.nu");
+    let opts = opts(false);
+
+    let report = setup_nu_shell(env_file.clone(), Path::new(HOME), &opts).expect("setup nu");
+    let config = report.config_file.expect("a config file is reported");
+    assert_eq!(
+        (config.path, config.change_type),
+        (env_file.clone(), ConfigFileChangeType::Created),
+    );
+    let written = fs::read_to_string(&env_file).expect("read env.nu");
+    eprintln!("written:\n{written}");
+    assert_eq!(written, format!("{}\n", wrap_section("pnpm", &render_nu_settings(HOME, &opts))));
+
+    let report = setup_nu_shell(env_file, Path::new(HOME), &opts).expect("setup nu again");
+    assert_eq!(
+        report.config_file.map(|config| config.change_type),
+        Some(ConfigFileChangeType::Skipped),
     );
 }
 

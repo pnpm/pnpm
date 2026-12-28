@@ -86,7 +86,14 @@ fn update_shell(
             setup_shell(shell, pnpm_home_dir, opts)
         }
         Some("fish") => setup_fish_shell(pnpm_home_dir, opts),
-        Some("nu") => setup_nu_shell(pnpm_home_dir, opts),
+        Some("nu") => {
+            let env_file = nu_env_file_path(
+                std::env::consts::OS,
+                std::env::var("XDG_CONFIG_HOME").ok(),
+                pnpm_config::home_dir(),
+            )?;
+            setup_nu_shell(env_file, pnpm_home_dir, opts)
+        }
         Some("pwsh") => {
             let profile =
                 pwsh::profile_path(std::env::var_os("XDG_CONFIG_HOME"), pnpm_config::home_dir())?;
@@ -297,11 +304,28 @@ fn create_fish_path_value(position: AddingPosition, entry: &str) -> String {
     }
 }
 
+/// The `env.nu` Nushell loads by default on `os`, a [`std::env::consts::OS`]
+/// string. Nushell ignores an `XDG_CONFIG_HOME` that is not an absolute path.
+fn nu_env_file_path(
+    os: &str,
+    xdg_config_home: Option<String>,
+    home_dir: Option<PathBuf>,
+) -> Result<PathBuf, PathExtenderError> {
+    let xdg_config_home = xdg_config_home.map(PathBuf::from).filter(|dir| dir.is_absolute());
+    let config_home = match xdg_config_home {
+        Some(dir) => dir,
+        None => home_dir
+            .ok_or(PathExtenderError::NoHomeDir)?
+            .join(if os == "macos" { "Library/Application Support" } else { ".config" }),
+    };
+    Ok(config_home.join("nushell/env.nu"))
+}
+
 fn setup_nu_shell(
+    config_file: PathBuf,
     dir: &Path,
     opts: &AddDirToEnvPathOpts,
 ) -> Result<PathExtenderReport, PathExtenderError> {
-    let config_file = home_dir()?.join(".config/nushell/env.nu");
     let new_settings = render_nu_settings(&dir.to_string_lossy(), opts);
     let content = wrap_section(opts.config_section_name, &new_settings);
     let (change_type, old_settings) = update_shell_config(&config_file, &content, &[], opts)?;
@@ -344,7 +368,7 @@ fn render_nu_settings(dir: &str, opts: &AddDirToEnvPathOpts) -> String {
 /// not perform command substitution or variable interpolation inside a plain
 /// double-quoted string (only `$"..."` interpolates), so the result is a
 /// literal with no expansion.
-fn nu_quote(value: &str) -> String {
+pub(super) fn nu_quote(value: &str) -> String {
     format!(r#""{}""#, value.replace('\\', r"\\").replace('"', r#"\""#))
 }
 

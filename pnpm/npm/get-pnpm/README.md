@@ -46,9 +46,9 @@ and the command that removes it.
   `%LOCALAPPDATA%\pnpm` on Windows.
 - **Your shell configuration** — on Linux and macOS, `pnpm setup` adds a block like
   this to the rc file of your shell (`~/.bashrc`, `~/.zshrc`,
-  `~/.config/fish/config.fish`, `~/.config/nushell/env.nu`, or
-  `~/.config/powershell/profile.ps1`), and says which file
-  it changed:
+  `~/.config/fish/config.fish`, `~/.config/nushell/env.nu` on Linux or
+  `~/Library/Application Support/nushell/env.nu` on macOS, or
+  `~/.config/powershell/profile.ps1`), and says which file it changed:
 
   ```sh
   # pnpm
