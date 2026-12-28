@@ -159,9 +159,11 @@ fn offline_deploy_reuses_locked_dependencies_of_auto_installed_peers() {
             deploy = deploy.with_arg("--legacy");
         }
         deploy.assert().success();
-        assert_eq!(fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).unwrap(), lockfile);
+        let source = fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).unwrap();
         let deployed =
             fs::read_to_string(workspace.join("out/node_modules/.pnpm/lock.yaml")).unwrap();
+        eprintln!("MODE: {mode}\nBEFORE:\n{lockfile}\nAFTER:\n{source}\nDEPLOYED:\n{deployed}\n");
+        assert_eq!(source, lockfile);
         assert_eq!(snapshots_of(&deployed), snapshots_of(&lockfile), "mode: {mode}");
     }
 }
@@ -235,9 +237,11 @@ fn offline_deploy_keeps_locked_optional_dependencies_missing_from_the_store() {
             deploy = deploy.with_arg("--legacy");
         }
         deploy.assert().success();
-        assert_eq!(fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).unwrap(), lockfile);
+        let source = fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).unwrap();
         let deployed =
             fs::read_to_string(workspace.join("out/node_modules/.pnpm/lock.yaml")).unwrap();
+        eprintln!("MODE: {mode}\nBEFORE:\n{lockfile}\nAFTER:\n{source}\nDEPLOYED:\n{deployed}\n");
+        assert_eq!(source, lockfile);
         assert_eq!(snapshots_of(&deployed), snapshots_of(&lockfile), "mode: {mode}");
         let mut virtual_store = super::virtual_store_entries(&workspace.join("out"));
         virtual_store.sort();
