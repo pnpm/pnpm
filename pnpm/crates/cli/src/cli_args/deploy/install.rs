@@ -26,6 +26,7 @@ use pnpm_lockfile::{
     Lockfile,
     WantedLockfileSelection,
 };
+use pnpm_package_manager::DeployPreResolution;
 use pnpm_reporter::Reporter;
 use pnpm_resolving_resolver_base::PreferredVersions;
 use std::{
@@ -221,9 +222,7 @@ impl DeployArgs {
         let pnpmfile_hook = source_hooks.map(|hooks| deploy_pnpmfile_hooks(hooks, legacy));
         let mut state = State::init(deploy_dir.join("package.json"), config, frozen_lockfile)
             .wrap_err("initialize the deploy install state")?;
-        if legacy {
-            state.lockfile = deployed_lockfile(&state, deploy_dir, frozen_lockfile);
-        }
+        state.lockfile = deployed_lockfile(&state, deploy_dir, frozen_lockfile);
         let preferred_versions = self.apply_legacy_source::<ReporterT>(
             &mut state,
             legacy_source,
@@ -303,7 +302,14 @@ impl DeployArgs {
         if legacy {
             install.run_legacy_deploy::<ReporterT>(source_root, extra_workspace_dirs).await
         } else {
-            install.run_shared_deploy::<ReporterT>(extra_workspace_dirs).await
+            let source_check_ran_hook = self.requires_current_lockfile(state.config)
+                && !self.install_args.lockfile.ignore_manifest_check;
+            let pre_resolution = if source_check_ran_hook {
+                DeployPreResolution::AlreadyApplied
+            } else {
+                DeployPreResolution::Run
+            };
+            install.run_shared_deploy::<ReporterT>(extra_workspace_dirs, pre_resolution).await
         }
         .wrap_err("installing deployed dependencies")
     }

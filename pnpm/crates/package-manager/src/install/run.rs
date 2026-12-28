@@ -3,9 +3,11 @@ pub(crate) use fast_path::{
     register_workspace_in_store,
 };
 pub(crate) use manifests::hook_one_manifest;
+pub use manifests::reconcile_deploy_lockfile;
 pub use missing_project_overrides::MissingProjectOverrides;
 pub(crate) use validate_frozen::PreparedFrozenRun;
 pub use validate_frozen::{
+    DeployPreResolution,
     FrozenVirtualStoreClean,
     PreparedFrozenInstall,
 };

@@ -20,13 +20,13 @@ use legacy_source::LegacyDeploySource;
 use lockfile::{
     DeployFiles,
     create_deploy_files,
-    load_deploy_lockfile,
 };
 use miette::Diagnostic;
 use path_compare::ProjectPathKey;
 use pnpm_config::Config;
 use pnpm_directory_fetcher::CopyFiles;
 use pnpm_fs::lexical_normalize;
+use pnpm_lockfile::Lockfile;
 use pnpm_package_manager::manifest_has_bin;
 use pnpm_package_manifest::PackageManifest;
 use pnpm_reporter::{
@@ -127,7 +127,7 @@ enum DeployError {
     )]
     DryRunNotSupported,
 
-    #[display("The selected project is missing from pnpm-lock.yaml: {project_id}")]
+    #[display("The selected project is missing from the source lockfile: {project_id}")]
     #[diagnostic(code(ERR_PNPM_CANNOT_DEPLOY))]
     MissingImporter { project_id: String },
 }
@@ -147,6 +147,9 @@ struct ProjectInfo {
 
 struct SelectedProject {
     project: Project,
+    /// The workspace projects besides `project`, kept only when
+    /// `mergeGitBranchLockfiles` is on.
+    other_merge_projects: Vec<Project>,
     projects_by_path: HashMap<ProjectPathKey, ProjectInfo>,
     /// Every named workspace project, in discovery order.
     workspace_projects: Vec<NamedProjectRoot>,
@@ -215,19 +218,25 @@ impl DeployArgs {
         // do so without having emptied the target first.
         let source_hooks = source_pnpmfile_hooks(config, &selected.project.root_dir)?;
 
-        let force_legacy = self.legacy || config.force_legacy_deploy;
         let deploy_dir = resolve_target_dir(dir, &self.target_dirs[0]);
-        if self.requires_current_lockfile(config) {
-            Box::pin(self.check_source_lockfile_is_current(config, &selected, dir)).await?;
-        }
+        let shared = Box::pin(self.shared_source_lockfile::<ReporterT>(
+            config,
+            workspace_dir,
+            &selected,
+            dir,
+            &deploy_dir,
+            source_hooks.as_ref(),
+        ))
+        .await?;
         self.prepare_target::<ReporterT>(config, workspace_dir, &selected, &deploy_dir, dir)?;
 
-        if config.shares_one_lockfile() && !force_legacy {
+        if let Some(lockfile) = shared {
             match Box::pin(self.deploy_from_shared_lockfile::<ReporterT>(
                 config,
                 workspace_dir,
                 &selected,
                 &deploy_dir,
+                lockfile,
                 source_hooks.as_ref().map(Arc::clone),
             ))
             .await?
@@ -235,11 +244,6 @@ impl DeployArgs {
                 SharedDeployOutcome::Deployed => return Ok(()),
                 SharedDeployOutcome::Fallback(warning) => warn::<ReporterT>(&deploy_dir, warning),
             }
-        } else if config.shares_one_lockfile() && force_legacy {
-            warn::<ReporterT>(
-                &deploy_dir,
-                "Shared workspace lockfile detected but configuration forces legacy deploy implementation.",
-            );
         }
 
         self.run_legacy_deploy::<ReporterT>(config, &selected, &deploy_dir, source_hooks).await
@@ -310,14 +314,21 @@ impl DeployArgs {
         workspace_dir: &Path,
         selected: &SelectedProject,
         deploy_dir: &Path,
+        lockfile: Arc<Lockfile>,
         source_hooks: Option<Arc<dyn pnpm_hooks::PnpmfileHooks>>,
     ) -> miette::Result<SharedDeployOutcome> {
         let deploy_dir = &real_deploy_dir(deploy_dir)?;
-        let deploy_files =
-            match self.prepare_shared_deploy(config, workspace_dir, selected, deploy_dir)? {
-                Ok(files) => files,
-                Err(warning) => return Ok(SharedDeployOutcome::Fallback(warning)),
-            };
+        let lockfile_dir = config.lockfile_dir_for(workspace_dir);
+        let deploy_files = match self.prepare_shared_deploy(
+            config,
+            lockfile_dir,
+            selected,
+            deploy_dir,
+            &lockfile,
+        )? {
+            Ok(files) => files,
+            Err(warning) => return Ok(SharedDeployOutcome::Fallback(warning)),
+        };
         write_deploy_files(deploy_dir, &deploy_files)?;
         // Boxed for the same large-future reason as the legacy path above.
         Box::pin(self.run_install_in_deploy_dir::<ReporterT>(
@@ -333,28 +344,21 @@ impl DeployArgs {
         .await?;
         Ok(SharedDeployOutcome::Deployed)
     }
+
     fn prepare_shared_deploy(
         &self,
         config: &Config,
-        workspace_dir: &Path,
+        lockfile_dir: &Path,
         selected: &SelectedProject,
         deploy_dir: &Path,
+        lockfile: &Lockfile,
     ) -> miette::Result<Result<DeployFiles, String>> {
-        // The shared lockfile, and the importer ids naming the projects in
-        // it, belong to the lockfile dir, which `lockfileDir` can move
-        // away from the workspace this deploy selected its project from.
-        let lockfile_dir = config.lockfile_dir_for(workspace_dir);
-        let lockfile = match load_deploy_lockfile(workspace_dir, lockfile_dir)? {
-            Ok(lockfile) => lockfile,
-            Err(warning) => return Ok(Err(warning)),
-        };
-
         let project_id = importer_id_from_root_dir(lockfile_dir, &selected.project.root_dir);
         let dependency_groups = self.install_args.dependency_options
             .dependency_groups(config.optional)
             .collect::<Vec<_>>();
         if DeployedImporters::walk(
-            &lockfile,
+            lockfile,
             selected,
             lockfile_dir,
             &project_id,
@@ -367,7 +371,7 @@ impl DeployArgs {
             ));
         }
         let deploy_files = create_deploy_files(
-            &lockfile,
+            lockfile,
             selected,
             &project_id,
             lockfile_dir,
@@ -402,7 +406,7 @@ fn select_project(
     workspace_dir: &Path,
     dir: &Path,
 ) -> miette::Result<SelectedProject> {
-    let (projects, _patterns) = discover_workspace_projects(workspace_dir, config)?;
+    let (mut projects, _patterns) = discover_workspace_projects(workspace_dir, config)?;
     let projects_by_path = index_projects(&projects);
     let workspace_projects = projects
         .iter()
@@ -430,11 +434,14 @@ fn select_project(
             (Some(_), Some(_)) => return Err(DeployError::CannotDeployMany.into()),
         }
     };
-    let project = projects
-        .into_iter()
-        .find(|project| lexical_normalize(&project.root_dir) == selected_root)
+    let index = projects
+        .iter()
+        .position(|project| lexical_normalize(&project.root_dir) == selected_root)
         .ok_or(DeployError::NothingToDeploy)?;
-    Ok(SelectedProject { project, projects_by_path, workspace_projects })
+    let project = projects.swap_remove(index);
+    let other_merge_projects =
+        if config.merge_git_branch_lockfiles { projects } else { Vec::new() };
+    Ok(SelectedProject { project, other_merge_projects, projects_by_path, workspace_projects })
 }
 
 /// Index the workspace projects by [`ProjectPathKey`]. When two roots compare

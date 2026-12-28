@@ -50,6 +50,7 @@ use pnpm_package_manifest::{
 };
 use pnpm_reporter::LogEvent;
 use std::{
+    collections::HashSet,
     marker::PhantomData,
     path::PathBuf,
     sync::Arc,
@@ -71,6 +72,7 @@ pub struct PreparedFrozenInstall {
     manifests: HookedManifests,
     pre_resolution: PreparedPreResolution,
     verified_wanted: Option<Arc<Lockfile>>,
+    reconciled: Option<Arc<Lockfile>>,
     had_conflicts: bool,
     verified_policy: Option<serde_json::Map<String, serde_json::Value>>,
 }
@@ -78,6 +80,7 @@ pub struct PreparedFrozenInstall {
 struct VerifiedSettledFrozen {
     pre_resolution: PreparedPreResolution,
     verified_policy: Option<serde_json::Map<String, serde_json::Value>>,
+    reconciled: Option<Arc<Lockfile>>,
 }
 
 pub(crate) struct PreparedFrozenRun {
@@ -85,6 +88,27 @@ pub(crate) struct PreparedFrozenRun {
     pub(crate) pre_resolution: Option<PreparedPreResolution>,
 }
 
+/// Whether the install of a shared deploy runs the `preResolution` hook.
+#[derive(Clone, Copy)]
+pub enum DeployPreResolution {
+    Run,
+    /// The hook already ran on the lockfile the deploy was generated from.
+    AlreadyApplied,
+}
+
+impl DeployPreResolution {
+    pub(crate) fn prepared_run(self) -> Option<PreparedFrozenRun> {
+        match self {
+            Self::Run => None,
+            Self::AlreadyApplied => Some(PreparedFrozenRun {
+                manifests: None,
+                pre_resolution: Some(PreparedPreResolution::default()),
+            }),
+        }
+    }
+}
+
+#[derive(Default)]
 pub(crate) struct PreparedPreResolution {
     pub(crate) hooked_wanted: Option<Lockfile>,
     pub(crate) hooked_current: Option<Lockfile>,
@@ -95,6 +119,8 @@ struct SilentReporter;
 impl pnpm_reporter::Reporter for SilentReporter {
     fn emit(_: &LogEvent) {}
 }
+
+pub(super) type DeployDirs<'a> = &'a (dyn Fn(&Lockfile) -> HashSet<PathBuf> + Sync);
 
 struct HookOnlyReporter<Inner>(PhantomData<Inner>);
 
@@ -110,16 +136,30 @@ impl<'a, DependencyGroupList> Install<'a, DependencyGroupList>
 where
     DependencyGroupList: IntoIterator<Item = DependencyGroup>,
 {
-    pub(crate) async fn validate_frozen_silent(
+    /// Validate that the wanted lockfile exists, matches every project's
+    /// manifest and settings, and passes local tarball and resolution-policy
+    /// checks without writing or removing anything on disk. Returns the
+    /// lockfile that passed. `Reporter` receives only `pnpm:hook` events.
+    ///
+    /// `deploy_dirs` picks the projects to check from a lockfile that the
+    /// `preResolution` hook changed. Without it, `selection` stands.
+    pub async fn validate_frozen<Reporter: pnpm_reporter::Reporter + 'static>(
         self,
         selection: Option<WorkspaceInstallSelection<'_>>,
-    ) -> Result<(), InstallError> {
-        self.prepare_frozen::<SilentReporter>(
+        deploy_dirs: Option<DeployDirs<'_>>,
+    ) -> Result<Option<Arc<Lockfile>>, InstallError> {
+        self.prepare_frozen_inner::<SilentReporter, Reporter>(
             selection,
             FrozenVirtualStoreClean::RemovesVirtualStore,
+            deploy_dirs,
         )
         .await
-        .map(|_| ())
+        .map(|prepared| {
+            prepared.pre_resolution.hooked_wanted
+                .map(Arc::new)
+                .or(prepared.reconciled)
+                .or(prepared.verified_wanted)
+        })
     }
 
     /// Validate non-frozen preflight invariants (mode compatibility, workspace
@@ -155,9 +195,21 @@ where
     /// Validate every frozen-lockfile precondition before `pnpm ci` cleans
     /// `node_modules` and return [`PreparedFrozenInstall`] for reuse.
     pub async fn prepare_frozen<Reporter: pnpm_reporter::Reporter + 'static>(
+        self,
+        selection: Option<WorkspaceInstallSelection<'_>>,
+        virtual_store_clean: FrozenVirtualStoreClean,
+    ) -> Result<PreparedFrozenInstall, InstallError> {
+        self.prepare_frozen_inner::<Reporter, Reporter>(selection, virtual_store_clean, None).await
+    }
+
+    async fn prepare_frozen_inner<
+        ManifestReporter: pnpm_reporter::Reporter + 'static,
+        Reporter: pnpm_reporter::Reporter + 'static,
+    >(
         mut self,
         selection: Option<WorkspaceInstallSelection<'_>>,
         virtual_store_clean: FrozenVirtualStoreClean,
+        deploy_dirs: Option<DeployDirs<'_>>,
     ) -> Result<PreparedFrozenInstall, InstallError> {
         self.lockfile_policy.frozen = true;
         self.execution.dry_run = false;
@@ -181,7 +233,7 @@ where
                 options,
                 loaded_workspace_projects: loaded_workspace_projects.as_deref(),
             }
-            .prepare_frozen::<Reporter>(virtual_store_clean),
+            .prepare_frozen::<ManifestReporter, Reporter>(virtual_store_clean, deploy_dirs),
         )
         .await
     }
@@ -275,29 +327,44 @@ impl<'a> RunExecution<'a> {
         self.validate_project_manifests(&scope.project_manifests)
     }
 
-    async fn prepare_frozen<Reporter: pnpm_reporter::Reporter + 'static>(
+    async fn prepare_frozen<
+        ManifestReporter: pnpm_reporter::Reporter + 'static,
+        Reporter: pnpm_reporter::Reporter + 'static,
+    >(
         mut self,
         virtual_store_clean: FrozenVirtualStoreClean,
+        deploy_dirs: Option<DeployDirs<'_>>,
     ) -> Result<PreparedFrozenInstall, InstallError> {
         let scope = self.select_scope();
         let mut loaded =
-            self.load_for_frozen_validation::<Reporter>(&scope, virtual_store_clean).await?;
+            self.load_for_frozen_validation::<ManifestReporter>(&scope, virtual_store_clean).await?;
         let verified_wanted = loaded.wanted.shared
             .as_ref()
             .map(Arc::clone)
             .or_else(|| loaded.wanted.lockfile.cloned().map(Arc::new));
         let had_conflicts = loaded.wanted.had_conflicts;
         let manifests = std::mem::take(&mut loaded.manifests);
-        let VerifiedSettledFrozen { pre_resolution, verified_policy } = {
+        let VerifiedSettledFrozen {
+            pre_resolution,
+            verified_policy,
+            reconciled,
+        } = {
             let project_manifests = manifests.view(&scope.project_manifests);
             self.validate_project_manifests(&project_manifests)?;
-            self.verify_settled_frozen::<Reporter>(&scope, &mut loaded, &project_manifests).await?
+            self.verify_settled_frozen::<Reporter>(
+                &scope,
+                &mut loaded,
+                &project_manifests,
+                deploy_dirs,
+            )
+            .await?
         };
         Ok(PreparedFrozenInstall {
             pnpmfile_hook: loaded.pnpmfile_hook,
             manifests,
             pre_resolution,
             verified_wanted,
+            reconciled,
             had_conflicts,
             verified_policy,
         })
@@ -347,6 +414,7 @@ impl<'a> RunExecution<'a> {
         scope: &InstallScope<'_>,
         loaded: &mut Loaded<'_>,
         project_manifests: &[(PathBuf, &PackageManifest)],
+        deploy_dirs: Option<DeployDirs<'_>>,
     ) -> Result<VerifiedSettledFrozen, InstallError> {
         let mut lockfiles = settle_wanted_lockfile::<SilentReporter>(
             self.install,
@@ -367,25 +435,34 @@ impl<'a> RunExecution<'a> {
             &mut verification,
         )
         .await?;
+        lockfiles.refresh_deploy_scope(
+            deploy_dirs,
+            &self.workspace.dirs.workspace_root,
+            project_manifests,
+        );
         verification.sync_derived_lockfile_path(&lockfiles.wanted, loaded);
-        let lockfile_verified = {
-            let settled = Settled::new(
-                (self.install, &self.owned, &self.mode, &self.workspace),
-                (loaded, &lockfiles, &verification),
-                (scope, project_manifests),
-            );
-            verify_settled_frozen_path(settled, self.direct_dependency_filter()).await?
-        };
-        let verified_policy =
-            (!self.install.lockfile_policy.trust && lockfile_verified).then(|| {
-                pnpm_lockfile_verification::snapshot_verification_policy(
-                    &verification.resolution_verifiers,
-                    &verification.exotic_subdeps,
-                )
-            });
+        let settled = Settled::new(
+            (self.install, &self.owned, &self.mode, &self.workspace),
+            (loaded, &lockfiles, &verification),
+            (scope, project_manifests),
+        );
+        let lockfile_verified =
+            verify_settled_frozen_path(settled, self.direct_dependency_filter()).await?;
+        let checked_policy = !self.install.lockfile_policy.trust && lockfile_verified;
+        let verified_policy = checked_policy.then(|| verification.policy_snapshot());
         let pre_resolution =
             PreparedPreResolution { hooked_wanted: lockfiles.wanted.take_hooked(), hooked_current };
-        Ok(VerifiedSettledFrozen { pre_resolution, verified_policy })
+        let reconciled = lockfiles.wanted.into_reconciled().map(Arc::new);
+        Ok(VerifiedSettledFrozen { pre_resolution, verified_policy, reconciled })
+    }
+}
+
+impl Verification {
+    fn policy_snapshot(&self) -> serde_json::Map<String, serde_json::Value> {
+        pnpm_lockfile_verification::snapshot_verification_policy(
+            &self.resolution_verifiers,
+            &self.exotic_subdeps,
+        )
     }
 }
 

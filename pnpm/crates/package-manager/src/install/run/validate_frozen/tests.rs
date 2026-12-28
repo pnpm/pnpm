@@ -25,6 +25,7 @@ fn make_prepared(
         manifests: HookedManifests::default(),
         pre_resolution: PreparedPreResolution { hooked_wanted: None, hooked_current: None },
         verified_wanted,
+        reconciled: None,
         had_conflicts,
         verified_policy: Some(serde_json::Map::new()),
     }
