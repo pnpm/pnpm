@@ -328,12 +328,14 @@ pub(super) fn build_lockfile(
         })?;
     let mut built = splice.apply(freshly_resolved)?;
     bumps.apply(&mut built, importer_manifests);
-    prune_uninstalled_explicit_peers(
-        &mut built,
-        importer_manifests,
-        selected_importer_ids,
-        prune_explicit_peers,
-    );
+    if prune_explicit_peers {
+        prune_uninstalled_explicit_peers(&mut built, importer_manifests, selected_importer_ids);
+    }
+    // A shared peer snapshot can leave a provider unreachable. Filtered installs
+    // already take the closure when they merge the other importers.
+    if prune_explicit_peers || (config.dedupe_peers && selected_importer_ids.is_none()) {
+        crate::fast_update_lockfile::prune_unreachable_packages(&mut built);
+    }
     crate::lockfile_patched_deps::filter_unused_config_dep_patches(config, &mut built);
     Ok(built)
 }
@@ -341,15 +343,10 @@ fn prune_uninstalled_explicit_peers(
     lockfile: &mut Lockfile,
     importer_manifests: &BTreeMap<String, &PackageManifest>,
     selected_importer_ids: Option<&std::collections::HashSet<String>>,
-    enabled: bool,
 ) {
-    if !enabled {
-        return;
-    }
     // Explicitly selected peers must reach resolution so update can settle
     // their manifest ranges. With automatic installation disabled they do not
-    // belong in the saved importer, so remove the temporary direct entries and
-    // any package snapshots that only those entries reached.
+    // belong in the saved importer.
     for (importer_id, manifest) in importer_manifests {
         if selected_importer_ids.is_some_and(|ids| !ids.contains(importer_id)) {
             continue;
@@ -358,7 +355,6 @@ fn prune_uninstalled_explicit_peers(
             pnpm_lockfile::prune_undeclared_importer_deps(importer, None, manifest, false);
         }
     }
-    crate::fast_update_lockfile::prune_unreachable_packages(lockfile);
 }
 impl<'a> FreshLockfileInputs<'a> {
     fn importer_entries(&self) -> BTreeMap<String, ImporterLockfileInput<'a>> {
