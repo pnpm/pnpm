@@ -16,18 +16,6 @@ fn a_character_outside_the_basic_multilingual_plane_becomes_two_exclamation_mark
 }
 
 #[test]
-fn the_branch_file_matcher_requires_literal_dots_and_a_branch_segment() {
-    for name in ["pnpm-lock.main.yaml", "pnpm-lock.feature.x.yaml"] {
-        assert!(Lockfile::is_git_branch_file_name(name), "{name} is a branch lockfile");
-    }
-    for name in
-        ["pnpm-lock.yaml", "pnpm-lock..yaml", "pnpm-lock-main-yaml", "my-pnpm-lock.main.yaml"]
-    {
-        assert!(!Lockfile::is_git_branch_file_name(name), "{name} is not a branch lockfile");
-    }
-}
-
-#[test]
 fn scanning_lists_only_the_branch_lockfiles_and_cleaning_removes_exactly_those() {
     let dir = TempDir::new().unwrap();
     for name in [

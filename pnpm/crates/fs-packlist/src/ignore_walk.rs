@@ -381,6 +381,7 @@ fn collect_entries(
 fn is_pruned(name: &str, depth: usize) -> bool {
     (depth == 0
         && (crate::is_lockfile_staging_file(name)
+            || pnpm_fs::is_git_branch_lockfile_name(name)
             || matches!(
                 name,
                 "node_modules" | "package-lock.json" | "yarn.lock" | "pnpm-lock.yaml" | "bun.lockb",

@@ -351,13 +351,17 @@ fn unc_roots_follow_minimatch_platform_semantics() {
 }
 
 #[test]
-fn lockfile_staging_entries_are_pruned_before_visiting_even_with_a_files_allowlist() {
+fn root_lockfiles_and_staging_entries_are_always_pruned() {
     let root = tempfile::tempdir().unwrap();
     for name in [
         "index.js",
         ".pnpm-lock.yaml.123.0.tmp",
         ".pnpm-lock.yaml.123.5f0e2c1a-7a3b-4c8d-9e0f-1a2b3c4d5e6f.tmp",
         ".pnpm-lock.yaml.backup",
+        "pnpm-lock.yaml",
+        "pnpm-lock.feature!work.yaml",
+        "pnpm-lock..yaml",
+        "pnpm-lock.feature.txt",
     ] {
         std::fs::write(root.path().join(name), "contents").unwrap();
     }
@@ -366,13 +370,20 @@ fn lockfile_staging_entries_are_pruned_before_visiting_even_with_a_files_allowli
     std::fs::write(temporary.join("nested.js"), "contents").unwrap();
     std::fs::create_dir(root.path().join("nested")).unwrap();
     std::fs::write(root.path().join("nested/.pnpm-lock.yaml.123.0.tmp"), "contents").unwrap();
-    for manifest in [serde_json::json!({}), serde_json::json!({"files": ["*"]})] {
-        let selected = crate::packlist(root.path(), &manifest).unwrap();
-        assert_eq!(
-            selected,
-            vec![".pnpm-lock.yaml.backup", "index.js", "nested/.pnpm-lock.yaml.123.0.tmp"],
-        );
-    }
+    std::fs::write(root.path().join("nested/pnpm-lock.feature!work.yaml"), "contents").unwrap();
+    let expected = [
+        ".pnpm-lock.yaml.backup",
+        "index.js",
+        "nested/.pnpm-lock.yaml.123.0.tmp",
+        "nested/pnpm-lock.feature!work.yaml",
+        "pnpm-lock..yaml",
+        "pnpm-lock.feature.txt",
+    ];
+    let check = |manifest| assert_eq!(crate::packlist(root.path(), &manifest).unwrap(), expected);
+    check(serde_json::json!({}));
+    check(serde_json::json!({"files": ["*"]}));
+    std::fs::write(root.path().join(".npmignore"), "!pnpm-lock*.yaml").unwrap();
+    check(serde_json::json!({}));
 }
 
 #[cfg_attr(

@@ -35,7 +35,8 @@ These ranges also work in `.npmignore` and `.gitignore`.
 
 Without `files`, pnpm reads `.npmignore`, falling back to `.gitignore`.
 Negated ignore patterns can re-include default exclusions such as `*.orig` and
-`npm-debug.log`. Root lockfiles and `.npmrc` stay excluded.
+`npm-debug.log`. Root lockfiles, including `pnpm-lock.<branch>.yaml`, and `.npmrc`
+stay excluded.
 
 If the output tarball already exists, `pnpm pack` excludes it from the new archive.
 Other tarballs follow the usual file selection rules.
