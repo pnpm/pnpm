@@ -7,6 +7,7 @@ use super::{
 };
 use crate::_utils::{
     append_workspace_yaml_key,
+    assert_failure,
     assert_success,
     importer_has_group_dependency,
     importer_specifier,
@@ -152,7 +153,8 @@ fn shared_deploy_uses_the_branch_lockfile_with_or_without_a_shared_base() {
             deploy_app(workspace, DeployMode::Shared, &["--prod", "--offline", flag, target]);
         assert_success(&output);
         for stream in [&output.stdout, &output.stderr] {
-            assert!(!String::from_utf8_lossy(stream).contains("Shared lockfile not found"));
+            let stream = String::from_utf8_lossy(stream);
+            assert!(!stream.contains("Shared lockfile not found"), "{stream}");
         }
         let deployed = workspace.join(target);
         let lockfile = read_lockfile(&deployed.join("pnpm-lock.yaml"));
@@ -190,8 +192,9 @@ fn invalid_branch_lockfile_leaves_a_forced_deploy_target_intact() {
     let assert_preserved = |error: &str| {
         let output =
             deploy_app(workspace, DeployMode::Shared, &["--force", "--no-frozen-lockfile", "out"]);
-        assert!(!output.status.success());
-        assert!(String::from_utf8_lossy(&output.stderr).contains(error));
+        assert_failure(&output);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains(error), "{stderr}");
         assert_eq!(fs::read_to_string(&marker).unwrap(), "keep");
         assert!(!target.join("package.json").exists());
     };

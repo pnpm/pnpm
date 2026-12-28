@@ -51,6 +51,7 @@ pub(crate) use modules_state::{
     tree_may_move,
 };
 pub use run::{
+    DeployPreResolution,
     FrozenVirtualStoreClean,
     InstallExecution,
     InstallLockfilePolicy,

@@ -88,9 +88,23 @@ pub(crate) struct PreparedFrozenRun {
     pub(crate) pre_resolution: Option<PreparedPreResolution>,
 }
 
-impl PreparedFrozenRun {
-    pub(crate) fn after_pre_resolution() -> Self {
-        Self { manifests: None, pre_resolution: Some(PreparedPreResolution::default()) }
+/// Whether the install of a shared deploy runs the `preResolution` hook.
+#[derive(Clone, Copy)]
+pub enum DeployPreResolution {
+    Run,
+    /// The hook already ran on the lockfile the deploy was generated from.
+    AlreadyApplied,
+}
+
+impl DeployPreResolution {
+    pub(crate) fn prepared_run(self) -> Option<PreparedFrozenRun> {
+        match self {
+            Self::Run => None,
+            Self::AlreadyApplied => Some(PreparedFrozenRun {
+                manifests: None,
+                pre_resolution: Some(PreparedPreResolution::default()),
+            }),
+        }
     }
 }
 

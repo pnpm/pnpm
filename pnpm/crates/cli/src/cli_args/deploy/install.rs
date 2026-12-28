@@ -26,6 +26,7 @@ use pnpm_lockfile::{
     Lockfile,
     WantedLockfileSelection,
 };
+use pnpm_package_manager::DeployPreResolution;
 use pnpm_reporter::Reporter;
 use pnpm_resolving_resolver_base::PreferredVersions;
 use std::{
@@ -301,10 +302,14 @@ impl DeployArgs {
         if legacy {
             install.run_legacy_deploy::<ReporterT>(source_root, extra_workspace_dirs).await
         } else {
-            let pre_resolution_applied = self.requires_current_lockfile(state.config)
+            let source_check_ran_hook = self.requires_current_lockfile(state.config)
                 && !self.install_args.lockfile.ignore_manifest_check;
-            install.run_shared_deploy::<ReporterT>(extra_workspace_dirs, pre_resolution_applied)
-                .await
+            let pre_resolution = if source_check_ran_hook {
+                DeployPreResolution::AlreadyApplied
+            } else {
+                DeployPreResolution::Run
+            };
+            install.run_shared_deploy::<ReporterT>(extra_workspace_dirs, pre_resolution).await
         }
         .wrap_err("installing deployed dependencies")
     }
