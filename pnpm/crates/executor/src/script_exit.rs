@@ -14,6 +14,15 @@ pub enum ScriptExit {
     Emulated(i32),
 }
 
+/// The order that decides which of several failed scripts pnpm ends like:
+/// the highest code a shell would report, and on a tie the script a signal
+/// killed, so the choice does not depend on which one finished first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ScriptExitRank {
+    reported_code: u32,
+    is_killed_by_signal: bool,
+}
+
 impl ScriptExit {
     #[must_use]
     pub fn success(self) -> bool {
@@ -53,14 +62,12 @@ impl ScriptExit {
         code
     }
 
-    /// The order that decides which of several failed scripts pnpm ends
-    /// like: the highest code a shell would report, and on a tie the script
-    /// a signal killed, so the choice does not depend on which one finished
-    /// first.
     #[must_use]
-    pub fn rank(self) -> impl Ord + std::fmt::Debug {
-        let killed_by_signal = self.code().is_none();
-        (self.reported_code(), killed_by_signal)
+    pub fn rank(self) -> ScriptExitRank {
+        ScriptExitRank {
+            reported_code: self.reported_code(),
+            is_killed_by_signal: self.code().is_none(),
+        }
     }
 
     /// The name of the signal that killed the child, such as `SIGKILL`.
