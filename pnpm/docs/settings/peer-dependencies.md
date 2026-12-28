@@ -13,6 +13,8 @@ When `true`, any missing non-optional peer dependencies are automatically instal
 
 The version picked is the highest one satisfying the peer range. Since an automatically installed peer is not a dependency the project declares, [`resolutionMode`](./other.md#resolutionmode) treats it as a subdependency rather than a direct one, so `lowest-direct` does not lower it.
 
+In a workspace, pnpm keeps the locked version of an auto-installed peer when you edit unrelated dependencies in another project. If another project adds or changes a dependency on that peer, pnpm may pick a new version within the peer range.
+
 #### Optional peer dependencies
 
 pnpm installs a missing optional peer dependency only if a version of it that satisfies the optional peer range is already installed. In that case, pnpm resolves the optional peer to that version.
