@@ -159,3 +159,85 @@ fn check_cyclic_provider(format: &str) {
     dbg!(&changed, &reused);
     assert_eq!(changed, reused, "{format}");
 }
+
+// <https://github.com/pnpm/pnpm/issues/19382>
+#[test]
+fn unrelated_edits_keep_an_auto_installed_optional_peer_locked() {
+    for format in ["v9", "v13"] {
+        check_optional_peer_pin(format);
+    }
+}
+
+fn check_optional_peer_pin(format: &str) {
+    let registry_dir = tempfile::tempdir().unwrap();
+    let mut fixture = WorkspaceFixture::new();
+    fixture.registry.mock_instance = registry_from_manifests(
+        registry_dir.path(),
+        [
+            json!({"name": "provider", "version": "1.0.0"}),
+            json!({"name": "provider", "version": "1.1.0"}),
+            json!({"name": "provider", "version": "1.2.0"}),
+            json!({"name": "unrelated", "version": "1.0.0"}),
+        ],
+    );
+    fixture.append_workspace_yaml(&format!(
+        "catalog:\n  provider: 1.0.0\nlockfile:\n  format: {format}\n",
+    ));
+    fixture.project(
+        "exact",
+        "exact",
+        ManifestDeps {
+            prod: &[("provider", "catalog:"), ("unrelated", "1.0.0")],
+            ..Default::default()
+        },
+    );
+    let ranged = |version: &str| {
+        fixture.project(
+            "ranged",
+            "ranged",
+            ManifestDeps { prod: &[("provider", version)], ..Default::default() },
+        );
+    };
+    ranged("1.1.0");
+    fixture.write_root_manifest("root", ManifestDeps::default());
+    install_lockfile(&fixture);
+    ranged("^1.1.0");
+    let lib = fixture.project("lib", "lib", ManifestDeps::default());
+    fs::write(
+        lib.join("package.json"),
+        json!({
+            "name": "lib", "version": "1.0.0",
+            "peerDependencies": { "provider": "^1.0.0" },
+            "peerDependenciesMeta": { "provider": { "optional": true } },
+        })
+        .to_string(),
+    )
+    .unwrap();
+    install_lockfile(&fixture);
+    let wanted = || Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
+    let initial = wanted();
+    let provider = "provider".parse().unwrap();
+    let locked = &initial.importers["packages/lib"].dependencies.as_ref().unwrap()[&provider];
+    assert_eq!(locked.version.to_string(), "1.1.0", "{format}");
+    fixture.write_root_manifest(
+        "root",
+        ManifestDeps { dev: &[("unrelated", "1.0.0")], ..Default::default() },
+    );
+    install_lockfile(&fixture);
+    let mut changed = wanted();
+    let added = changed.importers
+        .get_mut(".")
+        .unwrap()
+        .dev_dependencies
+        .take()
+        .unwrap();
+    assert_eq!(added.len(), 1);
+    assert_eq!(added[&"unrelated".parse().unwrap()].version.to_string(), "1.0.0");
+    dbg!(&initial, &changed);
+    assert_eq!(changed, initial, "{format}");
+    fixture.write_root_manifest("root", ManifestDeps::default());
+    install_lockfile(&fixture);
+    let restored = wanted();
+    dbg!(&restored);
+    assert_eq!(restored, initial, "{format}");
+}

@@ -51,6 +51,7 @@ const E2E_AREAS = {
   'pnpm-fs': ['cas_linker', 'clean', 'deploy', 'global_virtual_store', 'hoisted_node_linker', 'install', 'link'],
   'pnpm-cargo-resolver': ['cargo_git_install', 'cargo_install'],
   'pnpm-git-fetcher': ['git_hosted_install'],
+  'pnpm-resolving-deps-resolver': ['peer_convergence', 'workspace_peer_pins'],
   'pnpm-resolving-git-resolver': ['git_hosted_install'],
   'pnpm-package-manager': ['dlx', 'exec', 'install', 'run'],
   'pnpr-storage': ['add_jsr', 'audit', 'deprecate', 'dist_tag', 'pnpr_install', 'publish'],
