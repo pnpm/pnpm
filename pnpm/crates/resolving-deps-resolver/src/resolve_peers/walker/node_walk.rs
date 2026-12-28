@@ -192,7 +192,7 @@ impl Walker<'_> {
             pkg_ids: chain_with_pkg_id(walk.parent_pkg_ids, &entry.pkg.id),
         };
         let child_walk = chains.context(child_parent_refs, parent_dep_paths);
-        let cut_children = self.place_cut_children(node_id, entry, &child_walk);
+        let cut_children = self.place_cut_children(entry, &child_walk);
         let mut outputs = self.resolve_children_of(
             entry,
             discovery_children.as_ref(),

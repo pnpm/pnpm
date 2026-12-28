@@ -23,6 +23,7 @@ use crate::{
             CycleTable,
             MissingSummary,
             NodeOutput,
+            PeerNames,
             PeerWalkMode,
             RootWalk,
             SnapshotBudget,
@@ -202,12 +203,16 @@ impl ViewGeneration {
 #[derive(Debug, Default)]
 pub(super) struct PeerProviderIndex {
     pub(super) children_by_pkg_id: HashMap<Arc<str>, PeerProviderChildren>,
+    /// See [`Walker::peers_from_above`]. A subtree can grow between two
+    /// walkers, so each one starts without the names of the previous one.
+    pub(super) peers_from_above: RefCell<HashMap<Arc<str>, PeerNames>>,
     peer_names: HashSet<String>,
 }
 
 impl PeerProviderIndex {
     /// Bring the index up to `tree` and its peer names.
     pub(super) fn refresh(&mut self, tree: &ResolvedTree) {
+        self.peers_from_above.get_mut().clear();
         if self.peer_names != tree.all_peer_dep_names {
             self.children_by_pkg_id.clear();
             self.peer_names.clone_from(&tree.all_peer_dep_names);
@@ -317,6 +322,8 @@ impl PeerHoistDiscovery {
             walker.evict_stale_scope_budget(parents_direct, walk_direct, &root.importer_parents);
         let result = walk_discovery_direct(&mut walker, parents_direct, walk_direct, &root);
         walker.refresh_unwalked_scope_budget(evicted, &root);
+        // Records a cancellation that a search inside the walk stopped for.
+        let _ = walker.traversal.snapshot_budget.poll_cancelled();
         self.external_peers = std::mem::take(&mut walker.nodes.external_peers);
         (self.caches, self.snapshot_budget) = walker.into_discovery_state();
         result

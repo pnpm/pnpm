@@ -136,7 +136,6 @@ impl Walker<'_> {
     /// edges leaves out.
     pub(super) fn cut_position(
         &mut self,
-        node_id: &NodeId,
         entry: &NodeEntry,
         child_walk: &NodeWalkContext<'_>,
     ) -> CutPosition {
@@ -144,7 +143,7 @@ impl Walker<'_> {
         let own = self.cut_provider_refs(entry, child_walk);
         if !own.is_empty() {
             let refs = Arc::make_mut(&mut position.parent_refs);
-            self.apply_own_parent_refs(refs, &own, node_id);
+            self.apply_own_parent_refs(refs, &own);
             position.parent_dep_paths = self.record_child_parent_context(
                 &position.parent_refs,
                 &own,
@@ -240,9 +239,8 @@ impl Walker<'_> {
         let mut cut_position = None;
         for edge in edges {
             if Self::cuts_cycle_edge(&scc_ids, pkg_id, &edge.pkg_id) {
-                let position = cut_position.get_or_insert_with(|| {
-                    self.cut_position(node_id, &entry, &child_walk)
-                });
+                let position =
+                    cut_position.get_or_insert_with(|| self.cut_position(&entry, &child_walk));
                 self.walk_cut_route_edge(edge, &entry, &position.context(), route_walk);
             } else {
                 self.walk_cut_route_edge(edge, &entry, &child_walk, route_walk);

@@ -29,6 +29,7 @@ use std::{
     sync::{
         Arc,
         atomic::{
+            AtomicBool,
             AtomicU8,
             Ordering,
         },
@@ -90,11 +91,14 @@ impl ScopedDiscoveryPaths {
 pub(in super::super) struct CancelState {
     probe: ResolutionCancel,
     poll_tick: AtomicU8,
+    /// Set for good by the first poll that finds the resolution cancelled, so
+    /// that a search which stops early cannot go unnoticed.
+    was_cancelled: AtomicBool,
 }
 
 impl CancelState {
     pub(in super::super) fn new(probe: ResolutionCancel) -> Self {
-        Self { probe, poll_tick: AtomicU8::new(0) }
+        Self { probe, ..Self::default() }
     }
 
     pub(in super::super) fn set_probe(&mut self, probe: ResolutionCancel) {
@@ -102,7 +106,10 @@ impl CancelState {
     }
 
     pub(in super::super) fn poll_probe(&self) -> bool {
-        self.probe.is_cancelled()
+        if self.probe.is_cancelled() {
+            self.was_cancelled.store(true, Ordering::Relaxed);
+        }
+        self.was_cancelled.load(Ordering::Relaxed)
     }
 
     pub(in super::super) fn poll_probe_amortized(&self) -> bool {
@@ -110,7 +117,7 @@ impl CancelState {
             return false;
         }
         let tick = self.poll_tick.fetch_add(1, Ordering::Relaxed);
-        (tick & CANCEL_POLL_MASK) == 0 && self.probe.is_cancelled()
+        (tick & CANCEL_POLL_MASK) == 0 && self.poll_probe()
     }
 }
 

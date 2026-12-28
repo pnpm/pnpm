@@ -20,7 +20,6 @@ use crate::{
             PeersCacheItem,
         },
         context::{
-            ParentRef,
             ParentRefs,
             SharedChain,
             insert_parent_ref,
@@ -256,7 +255,7 @@ impl Walker<'_> {
         if !new_parent_refs.is_empty() {
             refs_changed = true;
             let refs = Arc::make_mut(&mut child_parent_refs);
-            self.apply_own_parent_refs(refs, &new_parent_refs, node_id);
+            self.apply_own_parent_refs(refs, &new_parent_refs);
         }
 
         let locked_pins =
@@ -294,44 +293,5 @@ impl Walker<'_> {
             );
         }
         new_parent_refs
-    }
-
-    /// Overlay this node's own providers onto the inherited parent context.
-    /// A name the inherited context already binds is only shadowed when the
-    /// two providers disagree. When they agree, the inherited provider is
-    /// kept, and it is no longer only a hoisted provider.
-    pub(super) fn apply_own_parent_refs(
-        &self,
-        refs: &mut ParentRefs,
-        new_parent_refs: &ParentRefs,
-        node_id: &NodeId,
-    ) {
-        // Built only when a name collision actually consults it, the
-        // common no-collision node never pays for the extra map clone.
-        let mut refs_with_new: Option<ParentRefs> = None;
-        for (name, new_parent_ref) in new_parent_refs.clone() {
-            if let Some(existing) = refs.get(&name) {
-                let with_new = refs_with_new.get_or_insert_with(|| {
-                    let mut with_new = refs.clone();
-                    with_new.extend(new_parent_refs.clone());
-                    with_new
-                });
-                if !self.parent_refs_match(existing, &new_parent_ref)
-                    || self.inherited_parent_pkg_breaks_peer_diamond(
-                        with_new,
-                        existing,
-                        &new_parent_ref,
-                        node_id,
-                    )
-                {
-                    refs.insert(name, new_parent_ref);
-                } else if existing.hoisted_provider {
-                    let provider = ParentRef { hoisted_provider: false, ..existing.clone() };
-                    refs.insert(name, provider);
-                }
-            } else {
-                refs.insert(name, new_parent_ref);
-            }
-        }
     }
 }
