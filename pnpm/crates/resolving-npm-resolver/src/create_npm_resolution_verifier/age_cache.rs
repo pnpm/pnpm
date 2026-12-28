@@ -111,8 +111,12 @@ impl AgeCache {
 
 impl Batch {
     fn open(cache_dir: &Path) -> Option<Self> {
+        std::fs::create_dir_all(cache_dir.join(CACHE_FILE).parent()?).ok()?;
+        // SQLite rejects symlinks in any path component on Unix. Resolve the
+        // configured root (including /var on macOS), keeping its children protected.
+        #[cfg(unix)]
+        let cache_dir = std::fs::canonicalize(cache_dir).ok()?;
         let path = cache_dir.join(CACHE_FILE);
-        std::fs::create_dir_all(path.parent()?).ok()?;
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
             | OpenFlags::SQLITE_OPEN_CREATE
             | OpenFlags::SQLITE_OPEN_NOFOLLOW;

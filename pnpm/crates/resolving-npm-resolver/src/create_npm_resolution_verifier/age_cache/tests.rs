@@ -43,3 +43,24 @@ fn a_busy_writer_does_not_prevent_verification() {
     database.execute_batch("ROLLBACK").unwrap();
     assert!(!cache.covers(key));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_cache_root_works_without_following_a_database_symlink() {
+    let dir = TempDir::new().unwrap();
+    let alias = dir.path().join("alias");
+    std::os::unix::fs::symlink(dir.path(), &alias).unwrap();
+    let cache = AgeCache::default();
+    let key = AgeKey { path: &alias, digest: [0; 32], cutoff: Timestamp::now() };
+    assert!(!cache.covers(key));
+    cache.record(key, Timestamp::UNIX_EPOCH);
+    cache.flush();
+    assert!(cache.covers(key));
+    cache.flush();
+
+    let database = dir.path().join(CACHE_FILE);
+    let target = dir.path().join("other.db");
+    std::fs::rename(&database, &target).unwrap();
+    std::os::unix::fs::symlink(target, database).unwrap();
+    assert!(!cache.covers(key));
+}
