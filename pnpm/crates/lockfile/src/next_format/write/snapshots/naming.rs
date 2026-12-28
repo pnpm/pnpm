@@ -15,6 +15,7 @@ use crate::{
     PackageKey,
     PkgName,
     SnapshotDepRef,
+    VersionPart,
 };
 use std::collections::{
     BTreeMap,
@@ -207,8 +208,9 @@ impl BindingVariation {
             return None;
         }
         self.names.insert(name.clone());
+        let survives_deploy = !links_and_injects_a_directory(&bound);
         let mut ambiguous = ambiguous_versions(bound).peekable();
-        if count == total {
+        if count == total && survives_deploy {
             if ambiguous.peek().is_none() {
                 return Some(name.clone());
             }
@@ -284,6 +286,23 @@ pub(super) fn binding_components<'a>(
     .into_iter()
     .map(|(index, component)| (snapshots[index].key, component))
     .collect()
+}
+
+/// Whether a directory is bound both as `link:` and as `file:`. Deploy
+/// rewrites the two to one reference before it reads the names back, so they
+/// must not be what tells two snapshots apart.
+fn links_and_injects_a_directory(references: &HashSet<SnapshotDepRef>) -> bool {
+    references
+        .iter()
+        .filter_map(|reference| match reference {
+            SnapshotDepRef::Plain(version) => Some(version.version()),
+            SnapshotDepRef::Alias(key) => Some(key.suffix.version()),
+            SnapshotDepRef::Link(_) => None,
+        })
+        .any(|version| {
+            matches!(version, VersionPart::File(path)
+                if references.contains(&SnapshotDepRef::Link(path.clone())))
+        })
 }
 
 fn ambiguous_versions(references: HashSet<SnapshotDepRef>) -> impl Iterator<Item = SnapshotDepRef> {

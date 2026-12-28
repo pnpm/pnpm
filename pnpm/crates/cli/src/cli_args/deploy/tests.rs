@@ -503,3 +503,77 @@ fn deploy_workspace_settings_preserves_v13_lockfile_format_and_tarball_url() {
     settings.apply_to_lockfile(&mut deploy_lockfile);
     assert_eq!(deploy_lockfile.lockfile_version, LockfileFormat::V13.version());
 }
+
+/// Deploying turns `link:packages/lib` and `file:packages/lib` into the same
+/// reference, so `lib` cannot tell the two `consumer` snapshots apart.
+#[test]
+fn deploy_keeps_the_peer_context_when_a_linked_and_an_injected_provider_merge() {
+    let registry = |peers: serde_json::Value| json!({ "resolution": { "integrity": "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==" }, "peerDependencies": peers });
+    let importer = |consumer: &str| json!({ "dependencies": { "consumer": { "specifier": "1.0.0", "version": consumer } } });
+    let linked = "1.0.0(adapter@1.0.0(base@1.0.0))(lib@packages+lib)";
+    let injected = "1.0.0(adapter@1.0.0(base@2.0.0))(lib@file:packages/lib)";
+    let lockfile: Lockfile = serde_json::from_value(json!({
+        "lockfileVersion": "13.0",
+        "importers": {
+            "packages/linked": importer(linked),
+            "packages/injected": importer(injected),
+            "packages/lib": {},
+        },
+        "packages": {
+            "adapter@1.0.0": registry(json!({ "base": "*" })),
+            "base@1.0.0": registry(json!({})),
+            "base@2.0.0": registry(json!({})),
+            "consumer@1.0.0": registry(json!({ "adapter": "*", "lib": "*" })),
+            "lib@file:packages/lib": { "resolution": { "type": "directory", "directory": "packages/lib" } },
+        },
+        "snapshots": {
+            "adapter@1.0.0(base@1.0.0)": { "dependencies": { "base": "1.0.0" } },
+            "adapter@1.0.0(base@2.0.0)": { "dependencies": { "base": "2.0.0" } },
+            "base@1.0.0": {},
+            "base@2.0.0": {},
+            (format!("consumer@{linked}")): { "dependencies": {
+                "adapter": "1.0.0(base@1.0.0)", "lib": "link:packages/lib",
+            } },
+            (format!("consumer@{injected}")): { "dependencies": {
+                "adapter": "1.0.0(base@2.0.0)", "lib": "file:packages/lib",
+            } },
+            "lib@file:packages/lib": {},
+        },
+    }))
+    .unwrap();
+
+    let tmp = tempfile::tempdir().unwrap();
+    for (project, base) in [("linked", "base@1.0.0"), ("injected", "base@2.0.0")] {
+        let root_dir = tmp
+            .path()
+            .join("packages")
+            .join(project);
+        let manifest = json!({ "name": project, "dependencies": { "consumer": "1.0.0" } });
+        let selected = SelectedProject {
+            project: Project {
+                manifest: PackageManifest::from_value(root_dir.join("package.json"), manifest),
+                root_dir,
+                dependency_manifest: None,
+            },
+            projects_by_path: HashMap::new(),
+            workspace_projects: Vec::new(),
+        };
+        let deployed = create_deploy_files(
+            &lockfile,
+            &selected,
+            &format!("packages/{project}"),
+            tmp.path(),
+            &tmp.path().join("out"),
+            &Config::default(),
+            &[DependencyGroup::Prod, DependencyGroup::Dev, DependencyGroup::Optional],
+        )
+        .unwrap();
+        let bases: Vec<_> = deployed.lockfile.snapshots
+            .unwrap()
+            .into_keys()
+            .map(|key| key.to_string())
+            .filter(|key| key.starts_with("base@"))
+            .collect();
+        assert_eq!(bases, [base], "{project}");
+    }
+}
