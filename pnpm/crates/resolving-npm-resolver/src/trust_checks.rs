@@ -107,11 +107,11 @@ pub struct TrustCheckOptions<'a> {
     /// `Timestamp::now`; tests pin it for determinism.
     pub now: Option<Timestamp>,
 
-    /// The `minimumReleaseAgeIgnoreMissingTime` opt-in, which declares
-    /// that the registry cannot date its releases. The downgrade check
-    /// orders history by publish date, so when the history does not date
-    /// the version under check the check is skipped with a warning rather
-    /// than aborting the install.
+    /// The `minimumReleaseAgeIgnoreMissingTime` opt-in, or the registry's own
+    /// `missingTime`, which declares that the registry cannot date its
+    /// releases. The downgrade check orders history by publish date, so when
+    /// the history does not date the version under check the check is skipped
+    /// with a warning rather than aborting the install.
     ///
     /// Scoped to a version the history lists. A history that does not list
     /// the version under check does not have it, so that shape keeps failing

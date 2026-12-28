@@ -3,6 +3,10 @@ use super::{
     build_resolver,
     trust_downgrade_body_without_time,
 };
+use pnpm_lockfile::{
+    AgePolicyAction,
+    RegistryOptions,
+};
 use pnpm_resolving_resolver_base::{
     ResolveOptions,
     Resolver,
@@ -10,6 +14,10 @@ use pnpm_resolving_resolver_base::{
     WantedDependency,
 };
 use pretty_assertions::assert_eq;
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
+};
 
 async fn resolve_under_no_downgrade(
     body: &str,
@@ -157,6 +165,53 @@ async fn trust_check_skipped_at_resolve_time_when_missing_time_is_ignored() {
             .to_string(),
         "1.1.0",
     );
+}
+
+#[tokio::test]
+async fn trust_check_follows_the_registry_missing_time_at_resolve_time() {
+    let mut server = mockito::Server::new_async().await;
+    let _mock = server
+        .mock("GET", "/acme")
+        .with_status(200)
+        .with_body(trust_downgrade_body_without_time())
+        .create_async()
+        .await;
+    let registry = format!("{}/", server.url());
+    let opts = ResolveOptions {
+        policy: pnpm_resolving_resolver_base::ResolutionPolicyOptions {
+            trust_policy: Some(TrustPolicy::NoDowngrade),
+            ..Default::default()
+        },
+        ..ResolveOptions::default()
+    };
+    let wanted = WantedDependency {
+        alias: Some("acme".to_string()),
+        bare_specifier: Some("^1.0.0".to_string()),
+        ..WantedDependency::default()
+    };
+
+    for (action, ignored_by_default) in
+        [(AgePolicyAction::Warn, false), (AgePolicyAction::Error, true)]
+    {
+        let (mut resolver, _tempdir) = build_resolver(&registry);
+        resolver.cache_policy.ignore_missing_time_field = ignored_by_default;
+        resolver.format.registry_options_by_url = Arc::new(BTreeMap::from([(
+            registry.clone(),
+            RegistryOptions { missing_time: Some(action), ..RegistryOptions::default() },
+        )]));
+
+        let result = resolver.resolve(&wanted, &opts).await;
+        match action {
+            AgePolicyAction::Warn => {
+                let picked = result.expect("missingTime: warn");
+                assert!(picked.is_some());
+            }
+            AgePolicyAction::Error => {
+                let err = result.expect_err("missingTime: error");
+                assert!(err.to_string().contains(r#"missing the "time" field"#), "got {err}");
+            }
+        }
+    }
 }
 
 #[tokio::test]

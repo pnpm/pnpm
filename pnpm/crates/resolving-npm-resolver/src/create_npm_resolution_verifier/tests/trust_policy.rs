@@ -1,4 +1,7 @@
-use std::time::Duration;
+use std::{
+    collections::BTreeMap,
+    time::Duration,
+};
 
 use super::{
     super::create_npm_resolution_verifier,
@@ -10,7 +13,11 @@ use super::{
     time_free_trust_packument,
     trust_downgrade_packument,
 };
-use pnpm_lockfile::PkgName;
+use pnpm_lockfile::{
+    AgePolicyAction,
+    PkgName,
+    RegistryOptions,
+};
 use pnpm_network::RetryOpts;
 use pnpm_resolving_resolver_base::{
     ResolutionVerification,
@@ -138,6 +145,44 @@ async fn trust_time_free_packument_passes_when_ignored() {
     )
     .await;
     assert_eq!(result, ResolutionVerification::Ok);
+}
+
+#[tokio::test]
+async fn trust_check_follows_the_registry_missing_time() {
+    let mut server = mockito::Server::new_async().await;
+    let registry = format!("{}/", server.url());
+    let _full_mock = server
+        .mock("GET", "/acme")
+        .with_status(200)
+        .with_body(time_free_trust_packument("acme").to_string())
+        .create_async()
+        .await;
+
+    for (action, ignored_by_default) in
+        [(AgePolicyAction::Warn, false), (AgePolicyAction::Error, true)]
+    {
+        let mut opts = default_opts(&registry);
+        opts.trust.policy = Some(TrustPolicy::NoDowngrade);
+        opts.metadata.ignore_missing_time_field = ignored_by_default;
+        opts.registry_options_by_url = Some(BTreeMap::from([(
+            registry.clone(),
+            RegistryOptions { missing_time: Some(action), ..RegistryOptions::default() },
+        )]));
+        let result = create_npm_resolution_verifier(opts)
+            .verify(
+                &registry_resolution(),
+                ctx(&"acme".parse::<PkgName>().expect("parse"), "1.1.0"),
+            )
+            .await;
+        match action {
+            AgePolicyAction::Warn => assert_eq!(result, ResolutionVerification::Ok),
+            AgePolicyAction::Error => assert!(
+                matches!(&result, ResolutionVerification::Err { code: "TRUST_DOWNGRADE", reason }
+                    if reason.contains(r#"missing the "time" field"#)),
+                "got {result:?}",
+            ),
+        }
+    }
 }
 
 #[tokio::test]

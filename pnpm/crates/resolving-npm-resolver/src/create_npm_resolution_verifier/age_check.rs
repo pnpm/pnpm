@@ -62,7 +62,7 @@ impl NpmResolutionVerifier {
         })
     }
 
-    fn allows_missing_time(&self, registry: &str) -> bool {
+    pub(super) fn allows_missing_time(&self, registry: &str) -> bool {
         pnpm_resolving_resolver_base::allow_missing_release_time(
             self.routing.registry_options_by_url.as_ref(),
             registry,

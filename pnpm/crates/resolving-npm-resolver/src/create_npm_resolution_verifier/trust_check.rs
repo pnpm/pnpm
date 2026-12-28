@@ -73,7 +73,7 @@ impl NpmResolutionVerifier {
             trust_policy_exclude: self.trust.exclude.as_ref(),
             trust_policy_ignore_after_minutes: self.trust.ignore_after,
             now: self.now,
-            ignore_missing_time_field: self.metadata.ignore_missing_time_field,
+            ignore_missing_time_field: self.allows_missing_time(registry),
             warn: Some(self.metadata.http_client.warning_handler()),
         };
         match fail_if_trust_downgraded(meta.as_ref(), version, &trust_opts) {
