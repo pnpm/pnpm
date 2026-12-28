@@ -319,7 +319,7 @@ fn create_fish_condition(position: AddingPosition, guard: PathGuard, entry: &str
 /// Wrap `value` in fish single quotes, escaping `\` and `'` (the only two
 /// characters fish recognizes inside single quotes), so fish treats it as a
 /// literal with no expansion.
-fn fish_quote(value: &str) -> String {
+pub(super) fn fish_quote(value: &str) -> String {
     format!("'{}'", value.replace('\\', r"\\").replace('\'', r"\'"))
 }
 
