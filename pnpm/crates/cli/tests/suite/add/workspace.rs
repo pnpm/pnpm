@@ -11,6 +11,7 @@ use super::{
 use crate::_utils::{
     ManifestDeps,
     WorkspaceFixture,
+    set_dependency,
 };
 use assert_cmd::{
     assert::OutputAssertExt,
@@ -519,20 +520,30 @@ fn a_bare_workspace_add_uses_the_local_package_and_saved_protocol_setting() {
 }
 
 #[test]
-fn first_add_keeps_an_explicit_named_catalog_reference() {
-    for mode in ["prefer", "strict"] {
-        let settings = format!(
-            "{}catalogMode: {mode}\ncatalogs:\n  custom:\n    bar: 1.0.0\n",
-            linking_settings(None),
-        );
+fn add_keeps_the_requested_catalog_when_no_existing_entry_applies() {
+    let named = "catalogs:\n  custom:\n    bar: 1.0.0\n";
+    let default = "catalog:\n  bar: 1.0.0\n";
+    for (mode, catalogs, requested, previous) in [
+        ("prefer", named, "catalog:custom", None),
+        ("strict", named, "catalog:custom", None),
+        ("manual", named, "catalog:custom", Some("catalog:gone")),
+        ("prefer", named, "catalog:custom", Some("catalog:gone")),
+        ("strict", named, "catalog:custom", Some("catalog:gone")),
+        ("strict", named, "catalog: custom", None),
+        ("strict", default, "catalog:default", None),
+    ] {
+        let settings = format!("{}catalogMode: {mode}\n{catalogs}", linking_settings(None));
         let (root, app) =
             workspace_with_lib(&settings, &[("bar", "1.0.0")], "packages/app/package.json");
+        if let Some(spec) = previous {
+            set_dependency(&app, "dependencies", "bar", spec);
+        }
         let yaml = app.join("../../pnpm-workspace.yaml");
         let before = std::fs::read(&yaml).unwrap();
 
-        add_in(&app, "bar@catalog:custom");
+        add_in(&app, &format!("bar@{requested}"));
 
-        assert_eq!(saved_spec(&app, "bar").as_deref(), Some("catalog:custom"));
+        assert_eq!(saved_spec(&app, "bar").as_deref(), Some(requested));
         assert_workspace_yaml_unchanged(&yaml, &before);
         drop(root);
     }

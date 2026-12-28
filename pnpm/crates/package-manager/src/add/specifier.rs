@@ -28,7 +28,6 @@ use crate::{
         runtime_save_specifier,
     },
 };
-use pnpm_catalogs_protocol_parser::parse_catalog_protocol;
 use pnpm_catalogs_types::Catalogs;
 use pnpm_package_manifest::{
     DependencyGroup,
@@ -162,8 +161,7 @@ fn resolve_catalog_and_warnings(
         picked.and_then(|_| super::registry::requested_dist_tag(package_selector));
     let outcome = decide_catalog_outcome(
         inputs.add.config.catalog_mode,
-        parse_catalog_protocol(&bare_specifier)
-            .or(inputs.owned.save_catalog_name.as_deref()),
+        inputs.owned.save_catalog_name.as_deref(),
         inputs.catalogs,
         &CatalogModeDep {
             alias: package_name,
