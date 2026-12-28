@@ -162,9 +162,9 @@ pub(super) fn record_auto_dedupe_baseline(
         baseline.record(lockfile);
     }
 }
-/// A selected (`--filter`) frozen install verifies the whole lockfile up
-/// front, so nothing is left for the concurrent gate to carry; an unselected
-/// one hands its override straight through.
+/// A filtered install verifies the whole lockfile up front. Pass the
+/// completed verdict to the fetch phase so it can commit the verifiers'
+/// evidence after a successful fetch without running them twice.
 pub(super) async fn settle_frozen_verification<'install, Reporter: self::Reporter>(
     requested_importer_ids: Option<&HashSet<String>>,
     verification_override: Option<crate::LockfileVerificationOverride<'install>>,
@@ -185,7 +185,7 @@ pub(super) async fn settle_frozen_verification<'install, Reporter: self::Reporte
                 .await?;
         }
     }
-    Ok(None)
+    Ok(Some(Box::pin(std::future::ready(Ok(())))))
 }
 /// The importers whose own project manifests the frozen install anchors on.
 pub(super) fn frozen_project_anchor_ids(

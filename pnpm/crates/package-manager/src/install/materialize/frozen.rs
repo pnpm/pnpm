@@ -46,9 +46,7 @@ impl<'a> MaterializationInputs<'a, '_> {
             source: self.lockfiles.verification.cache_source(),
             current: self.lockfiles.current,
             current_entries: LockfileEntries::of_previous_install(self.lockfiles.current),
-            resolution_verifiers: self.workspace.importers.requested_ids
-                .map(|_| &[][..])
-                .unwrap_or(self.lockfiles.verification.resolution_verifiers.as_slice()),
+            resolution_verifiers: &self.lockfiles.verification.resolution_verifiers,
             policies: pnpm_deps_restorer::FrozenVerificationPolicies {
                 exotic_subdeps: &self.lockfiles.verification.exotic_subdeps,
                 local_policy: Some(&self.lockfiles.verification.local_policy),

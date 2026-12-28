@@ -689,6 +689,15 @@ fn changing_default_or_scoped_registry_invalidates_lockfile_verified_cache() {
 
 #[test]
 fn frozen_install_reuses_release_age_for_unchanged_pins() {
+    assert_release_age_reuse(&[]);
+}
+
+#[test]
+fn filtered_frozen_install_reuses_release_age_for_unchanged_pins() {
+    assert_release_age_reuse(&["--filter", "."]);
+}
+
+fn assert_release_age_reuse(filters: &[&str]) {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
@@ -746,6 +755,7 @@ snapshots:
         );
         fs::write(workspace.join("pnpm-lock.yaml"), lockfile).unwrap();
         let output = pnpm_in(&workspace)
+            .with_args(filters)
             .with_args(["install", "--frozen-lockfile", &registry_arg])
             .output()
             .unwrap();
