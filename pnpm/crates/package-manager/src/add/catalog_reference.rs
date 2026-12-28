@@ -1,10 +1,13 @@
 use super::{
     AddError,
-    range_fallback::versions_overrider,
     specifier::{
         ResolvedAddedDependency,
         declared_specifier,
     },
+};
+use crate::{
+    InstallError,
+    install_with_fresh_lockfile::effective_importer_manifest,
 };
 use pnpm_catalogs_protocol_parser::parse_catalog_protocol;
 use pnpm_catalogs_resolver::{
@@ -15,19 +18,15 @@ use pnpm_catalogs_resolver::{
 };
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config::Config;
-use pnpm_package_manifest::{
-    DependencyGroup,
-    PackageManifest,
-};
-use serde_json::Value;
+use pnpm_package_manifest::PackageManifest;
 
 /// A dependency requested through a `catalog:` reference whose entry the add
 /// does not write itself.
 pub(super) struct CatalogReference {
     alias: String,
-    /// The save catalog, when it differs from the referenced one and no
-    /// previous reference takes precedence over it.
-    other_save_catalog: Option<String>,
+    /// The entry in the save catalog, when that catalog differs from the
+    /// referenced one and no previous reference takes precedence over it.
+    other_save_catalog: Option<WantedDependency>,
     prunes_previous: bool,
 }
 
@@ -49,7 +48,10 @@ impl CatalogReference {
             alias: dependency.package_name.clone(),
             other_save_catalog: save_catalog_name
                 .filter(|name| previous.is_none() && name.trim() != requested)
-                .map(ToString::to_string),
+                .map(|name| WantedDependency {
+                    alias: dependency.package_name.clone(),
+                    bare_specifier: format!("catalog:{name}"),
+                }),
             prunes_previous: config.catalog_prune && previous.is_some_and(|name| name != requested),
         })
     }
@@ -71,12 +73,8 @@ pub(super) fn validate_catalog_references(
     plan: CatalogPlan<'_>,
 ) -> Result<(), AddError> {
     for reference in references {
-        if let Some(name) = &reference.other_save_catalog {
-            let wanted = WantedDependency {
-                alias: reference.alias.clone(),
-                bare_specifier: format!("catalog:{name}"),
-            };
-            check_catalog_entry(&wanted, plan.catalogs)?;
+        if let Some(wanted) = &reference.other_save_catalog {
+            check_catalog_entry(wanted, plan.catalogs)?;
         }
     }
     // Without a catalog change, a `readPackage` hook can still replace the reference.
@@ -85,41 +83,32 @@ pub(super) fn validate_catalog_references(
         .filter(|reference| plan.has_edits || reference.prunes_previous)
         .map(|reference| reference.alias.as_str())
         .collect();
-    let Err(error) = check_declared_references(manifest.value(), &aliases, plan.catalogs) else {
+    if check_declared_references(manifest, &aliases, plan.catalogs).is_ok() {
         return Ok(());
-    };
+    }
     let project_dir = manifest
         .path()
         .parent()
         .expect("manifest path always has a parent dir");
-    let Some(overrider) = versions_overrider(plan.config, plan.catalogs, project_dir)? else {
-        return Err(error);
-    };
-    let mut overridden = manifest.value().clone();
-    overrider.apply_to_value(&mut overridden, Some(project_dir));
-    check_declared_references(&overridden, &aliases, plan.catalogs)
+    let lockfile_dir = crate::install::lockfile_root_dir(plan.config, project_dir)
+        .map_err(AddError::FindWorkspaceDir)?;
+    let effective =
+        effective_importer_manifest(plan.config, plan.catalogs, &lockfile_dir, manifest)
+            .map_err(Box::new)
+            .map_err(InstallError::WithFreshLockfile)
+            .map_err(AddError::Install)?;
+    check_declared_references(&effective, &aliases, plan.catalogs)
 }
 
 fn check_declared_references(
-    manifest: &Value,
+    manifest: &PackageManifest,
     aliases: &[&str],
     catalogs: &Catalogs,
 ) -> Result<(), AddError> {
-    for group in [
-        DependencyGroup::Optional,
-        DependencyGroup::Prod,
-        DependencyGroup::Dev,
-        DependencyGroup::Peer,
-    ] {
-        let Some(dependencies) = manifest.get::<&str>(group.into()) else { continue };
-        for alias in aliases {
-            if let Some(specifier) = dependencies.get(alias).and_then(Value::as_str) {
-                let wanted = WantedDependency {
-                    alias: (*alias).to_string(),
-                    bare_specifier: specifier.to_string(),
-                };
-                check_catalog_entry(&wanted, catalogs)?;
-            }
+    for alias in aliases {
+        if let Some(bare_specifier) = declared_specifier(manifest, alias) {
+            let wanted = WantedDependency { alias: (*alias).to_string(), bare_specifier };
+            check_catalog_entry(&wanted, catalogs)?;
         }
     }
     Ok(())

@@ -646,11 +646,13 @@ fn a_catalog_reference_can_accompany_another_catalog_edit() {
     let removed = format!("overrides:\n  '{PEER}': '-'\n");
     let optional_only = format!("overrides:\n  '{PEER}:optional': 1.0.0\n");
     let from_new_entry = format!("overrides:\n  '{FOO}': 'catalog:'\n  '{PEER}': 1.0.0\n");
+    let ignored = format!("ignoredOptionalDependencies:\n  - '{PEER}'\n");
     for (settings, referenced, save_flag) in [
         ("", FOO, "--save-prod"),
         (replaced.as_str(), PEER, "--save-prod"),
         (removed.as_str(), PEER, "--save-prod"),
         (optional_only.as_str(), PEER, "--save-optional"),
+        (ignored.as_str(), PEER, "--save-optional"),
         (from_new_entry.as_str(), PEER, "--save-prod"),
     ] {
         eprintln!("CASE: {settings}{referenced} {save_flag}");
@@ -680,6 +682,41 @@ fn a_catalog_reference_can_accompany_another_catalog_edit() {
         }
         fixture.run(["install", "--frozen-lockfile", "--lockfile-only"]);
     }
+}
+
+#[test]
+fn a_catalog_reference_can_shadow_a_stale_peer_reference() {
+    const FOO: &str = "@pnpm.e2e/foo";
+    const PEER: &str = "@pnpm.e2e/peer-a";
+    let fixture = WorkspaceFixture::new();
+    fixture.write_root_manifest("root", ManifestDeps::default());
+    fixture.append_workspace_yaml(&format!(
+        "catalogMode: strict\ncatalogs:\n  custom:\n    '{PEER}': 1.0.0\n",
+    ));
+    let app = fixture.project(
+        "app",
+        "app",
+        ManifestDeps {
+            dev: &[(PEER, "catalog:custom")],
+            peer: &[(PEER, "catalog:missing")],
+            ..Default::default()
+        },
+    );
+
+    let output = fixture.command_at(
+        &app,
+        [
+            "add",
+            &format!("{FOO}@1.1.0"),
+            &format!("{PEER}@catalog:custom"),
+            "--save-exact",
+            "--lockfile-only",
+        ],
+    );
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    assert_eq!(saved_spec(&app, FOO).as_deref(), Some("catalog:"));
 }
 
 #[test]
