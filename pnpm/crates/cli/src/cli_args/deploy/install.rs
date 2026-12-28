@@ -26,7 +26,10 @@ use pnpm_lockfile::{
     Lockfile,
     WantedLockfileSelection,
 };
-use pnpm_package_manager::DeployPreResolution;
+use pnpm_package_manager::{
+    DeployPreResolution,
+    copied_link_specifier,
+};
 use pnpm_reporter::Reporter;
 use pnpm_resolving_resolver_base::PreferredVersions;
 use std::{
@@ -125,8 +128,8 @@ pub(super) fn configured_virtual_store_dir(config: &Config) -> Option<&str> {
 fn copy_link_overrides(config: &mut Config) {
     let Some(overrides) = &mut config.overrides else { return };
     for spec in overrides.values_mut() {
-        if let Some(directory) = spec.strip_prefix("link:") {
-            *spec = format!("file:{directory}");
+        if let Some(copied) = copied_link_specifier(spec) {
+            *spec = copied;
         }
     }
 }
