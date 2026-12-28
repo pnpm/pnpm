@@ -17,10 +17,17 @@ use crate::{
     SnapshotDepRef,
     VersionPart,
 };
-use std::collections::{
-    BTreeMap,
-    HashMap,
-    HashSet,
+use pnpm_fs::lexical_normalize;
+use std::{
+    collections::{
+        BTreeMap,
+        HashMap,
+        HashSet,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 const MAX_NESTED_REFERENCES: usize = 32;
@@ -208,7 +215,7 @@ impl BindingVariation {
             return None;
         }
         self.names.insert(name.clone());
-        let survives_deploy = !links_and_injects_a_directory(&bound);
+        let survives_deploy = !repeats_a_local_path(&bound);
         let mut ambiguous = ambiguous_versions(bound).peekable();
         if count == total && survives_deploy {
             if ambiguous.peek().is_none() {
@@ -288,21 +295,31 @@ pub(super) fn binding_components<'a>(
     .collect()
 }
 
-/// Whether a directory is bound both as `link:` and as `file:`. Deploy
-/// rewrites the two to one reference before it reads the names back, so they
-/// must not be what tells two snapshots apart.
-fn links_and_injects_a_directory(references: &HashSet<SnapshotDepRef>) -> bool {
+/// Whether two of the versions name one local path, as `link:` and `file:`
+/// do for a provider that is both linked and injected. Deploy rewrites such
+/// versions to one reference before it reads the names back, so they must
+/// not be what tells two snapshots apart.
+fn repeats_a_local_path(references: &HashSet<SnapshotDepRef>) -> bool {
+    let mut versions = HashMap::new();
     references
         .iter()
-        .filter_map(|reference| match reference {
-            SnapshotDepRef::Plain(version) => Some(version.version()),
-            SnapshotDepRef::Alias(key) => Some(key.suffix.version()),
-            SnapshotDepRef::Link(_) => None,
+        .filter_map(|reference| Some((local_path(reference)?, without_groups(reference))))
+        .any(|(path, version)| {
+            versions
+                .insert(path, version.clone())
+                .is_some_and(|other| other != version)
         })
-        .any(|version| {
-            matches!(version, VersionPart::File(path)
-                if references.contains(&SnapshotDepRef::Link(path.clone())))
-        })
+}
+
+fn local_path(reference: &SnapshotDepRef) -> Option<PathBuf> {
+    let version = match reference {
+        SnapshotDepRef::Plain(version) => version.version(),
+        SnapshotDepRef::Alias(key) => key.suffix.version(),
+        SnapshotDepRef::Link(_) if reference.package_root_link_target().is_some() => return None,
+        SnapshotDepRef::Link(path) => return Some(lexical_normalize(Path::new(path))),
+    };
+    let VersionPart::File(path) = version else { return None };
+    Some(lexical_normalize(Path::new(path)))
 }
 
 fn ambiguous_versions(references: HashSet<SnapshotDepRef>) -> impl Iterator<Item = SnapshotDepRef> {

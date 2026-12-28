@@ -508,10 +508,17 @@ fn deploy_workspace_settings_preserves_v13_lockfile_format_and_tarball_url() {
 /// reference, so `lib` cannot tell the two `consumer` snapshots apart.
 #[test]
 fn deploy_keeps_the_peer_context_when_a_linked_and_an_injected_provider_merge() {
+    for injected_path in ["packages/lib", "./packages/lib"] {
+        assert_deploy_keeps_peer_contexts(injected_path);
+    }
+}
+
+fn assert_deploy_keeps_peer_contexts(injected_path: &str) {
+    let lib = format!("file:{injected_path}");
     let registry = |peers: serde_json::Value| json!({ "resolution": { "integrity": "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==" }, "peerDependencies": peers });
     let importer = |consumer: &str| json!({ "dependencies": { "consumer": { "specifier": "1.0.0", "version": consumer } } });
     let linked = "1.0.0(adapter@1.0.0(base@1.0.0))(lib@packages+lib)";
-    let injected = "1.0.0(adapter@1.0.0(base@2.0.0))(lib@file:packages/lib)";
+    let injected = &format!("1.0.0(adapter@1.0.0(base@2.0.0))(lib@{lib})");
     let lockfile: Lockfile = serde_json::from_value(json!({
         "lockfileVersion": "13.0",
         "importers": {
@@ -524,7 +531,7 @@ fn deploy_keeps_the_peer_context_when_a_linked_and_an_injected_provider_merge() 
             "base@1.0.0": registry(json!({})),
             "base@2.0.0": registry(json!({})),
             "consumer@1.0.0": registry(json!({ "adapter": "*", "lib": "*" })),
-            "lib@file:packages/lib": { "resolution": { "type": "directory", "directory": "packages/lib" } },
+            (format!("lib@{lib}")): { "resolution": { "type": "directory", "directory": injected_path } },
         },
         "snapshots": {
             "adapter@1.0.0(base@1.0.0)": { "dependencies": { "base": "1.0.0" } },
@@ -535,9 +542,9 @@ fn deploy_keeps_the_peer_context_when_a_linked_and_an_injected_provider_merge() 
                 "adapter": "1.0.0(base@1.0.0)", "lib": "link:packages/lib",
             } },
             (format!("consumer@{injected}")): { "dependencies": {
-                "adapter": "1.0.0(base@2.0.0)", "lib": "file:packages/lib",
+                "adapter": "1.0.0(base@2.0.0)", "lib": lib,
             } },
-            "lib@file:packages/lib": {},
+            (format!("lib@{lib}")): {},
         },
     }))
     .unwrap();
@@ -574,6 +581,6 @@ fn deploy_keeps_the_peer_context_when_a_linked_and_an_injected_provider_merge() 
             .map(|key| key.to_string())
             .filter(|key| key.starts_with("base@"))
             .collect();
-        assert_eq!(bases, [base], "{project}");
+        assert_eq!(bases, [base], "{project} with {lib}");
     }
 }
