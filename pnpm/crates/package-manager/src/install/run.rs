@@ -365,7 +365,11 @@ impl InstallView<'_> {
         else {
             return Ok(None);
         };
-        let snapshot = WorkspaceManifestRollbackGuard::snapshot(&workspace_dir);
+        let snapshot = WorkspaceManifestRollbackGuard::snapshot(
+            &workspace_dir,
+            &pnpm_catalogs_types::Catalogs::new(),
+        )
+        .map_err(InstallError::WriteWorkspaceManifest)?;
         let selected_projects = workspace_projects_override.or_else(|| {
             options.selection.as_ref().map(|s| s.all_projects)
         });

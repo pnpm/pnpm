@@ -265,6 +265,43 @@ pub(crate) fn read_owning_manifest(
     Ok((target, manifest))
 }
 
+/// The workspace files as they would be after merging `entries` without
+/// pruning. A rollback to these contents keeps entries other projects
+/// may already reference. No files are written.
+pub fn catalog_prune_snapshot(
+    dir: &Path,
+    entries: &Catalogs,
+) -> Result<Vec<(PathBuf, String)>, UpdateWorkspaceManifestError> {
+    let manifests = WorkspaceManifests::read(dir)?;
+    let catalogs = route_catalogs(&manifests, Some(entries))?;
+    let mut files = Vec::new();
+    for target in manifests.targets() {
+        let opts = UpdateWorkspaceManifestOptions {
+            updated_catalogs: catalogs.get(&target.path),
+            ..Default::default()
+        };
+        let contents = if opts.updated_catalogs.is_some()
+            && let Some(manifest) =
+                edit_manifest_file(&target, &opts, None, &mut crate::PrunedExclusions::default())?
+        {
+            Some(
+                manifest.document
+                    .into_text()
+                    .map_err(|source| UpdateWorkspaceManifestError::Edit {
+                        path: target.path.clone(),
+                        source,
+                    })?,
+            )
+        } else {
+            read_if_present(&target.path)?
+        };
+        if let Some(contents) = contents {
+            files.push((target.path, contents));
+        }
+    }
+    Ok(files)
+}
+
 /// [`crate::update_workspace_manifest`] for settings spread over several
 /// files: each catalog entry and exclude goes to the file that owns it, and
 /// the cleanup passes run in every file, which holds only what it owns.

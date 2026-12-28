@@ -55,17 +55,13 @@ pub(super) async fn prepare_selected_add<Reporter: self::Reporter>(
     owned: &AddOwned,
 ) -> Result<(SelectedAddPreparation, Option<WorkspaceManifestRollbackGuard>), AddError> {
     let prepared = prepare_selected_manifests::<Reporter>(projects, indices, add, owned).await?;
-    let snapshot = add.config.catalog_prune.then(|| {
-        WorkspaceManifestRollbackGuard::snapshot(&prepared.workspace_dir)
-    });
-    write_workspace_catalogs_selected(
-        add.config,
-        &prepared.workspace_dir,
-        &prepared.updated_catalogs,
-        None,
-        projects,
-    )
-    .map_err(AddError::WriteWorkspaceManifest)?;
+    let dir = &prepared.workspace_dir;
+    let snapshot = add.config.catalog_prune
+        .then(|| WorkspaceManifestRollbackGuard::snapshot(dir, &prepared.updated_catalogs))
+        .transpose()
+        .map_err(AddError::WriteWorkspaceManifest)?;
+    write_workspace_catalogs_selected(add.config, dir, &prepared.updated_catalogs, None, projects)
+        .map_err(AddError::WriteWorkspaceManifest)?;
     Ok((prepared, snapshot.and_then(WorkspaceManifestRollbackGuard::new)))
 }
 
@@ -206,15 +202,13 @@ impl SingleAddPreparation {
         manifest: &PackageManifest,
     ) -> Result<Option<WorkspaceManifestRollbackGuard>, AddError> {
         let dir = &self.catalog_ctx.workspace_dir;
-        let snapshot = config.catalog_prune.then(|| WorkspaceManifestRollbackGuard::snapshot(dir));
-        write_workspace_catalogs(
-            config,
-            Some(dir),
-            &self.prepared.updated_catalogs,
-            None,
-            manifest,
-        )
-        .map_err(AddError::WriteWorkspaceManifest)?;
+        let entries = &self.prepared.updated_catalogs;
+        let snapshot = config.catalog_prune
+            .then(|| WorkspaceManifestRollbackGuard::snapshot(dir, entries))
+            .transpose()
+            .map_err(AddError::WriteWorkspaceManifest)?;
+        write_workspace_catalogs(config, Some(dir), entries, None, manifest)
+            .map_err(AddError::WriteWorkspaceManifest)?;
         Ok(snapshot.and_then(WorkspaceManifestRollbackGuard::new))
     }
 }

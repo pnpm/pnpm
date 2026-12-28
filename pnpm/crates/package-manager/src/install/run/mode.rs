@@ -167,7 +167,7 @@ fn reject_conflicting_store_config(config: &Config) -> Result<(), InstallError> 
     Ok(())
 }
 
-/// Restores uncommitted catalog edits on drop unless another writer has
+/// Restores pruned catalog entries on drop unless another writer has
 /// since changed the file.
 pub(crate) struct WorkspaceManifestRollbackGuard {
     files: Vec<FileRollback>,
@@ -182,38 +182,20 @@ struct FileRollback {
 }
 
 impl WorkspaceManifestRollbackGuard {
-    /// The current content of the workspace manifest of `workspace_dir` and
-    /// the local files it includes, to pass to [`Self::new`] once the prune
-    /// has run. A symlinked include is recorded by its target, which is the
-    /// file the prune writes. An include index that does not load names only the root
-    /// manifest, and the prune reports it.
-    pub(crate) fn snapshot(workspace_dir: &std::path::Path) -> Vec<(PathBuf, Option<String>)> {
-        let root = workspace_dir.join(pnpm_workspace::WORKSPACE_MANIFEST_FILENAME);
-        let included = pnpm_workspace::read_workspace_manifest_document(workspace_dir)
-            .ok()
-            .flatten()
-            .and_then(|document| document.includes)
-            .map(|includes| {
-                includes
-                    .local_paths()
-                    .map(|path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()))
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        std::iter::once(root)
-            .chain(included)
-            .map(|path| {
-                let content = std::fs::read_to_string(&path).ok();
-                (path, content)
-            })
-            .collect()
+    /// The contents to restore if pruning needs to be undone.
+    pub(crate) fn snapshot(
+        dir: &std::path::Path,
+        entries: &pnpm_catalogs_types::Catalogs,
+    ) -> Result<Vec<(PathBuf, String)>, crate::catalog_cleanup::WriteWorkspaceCatalogsError> {
+        pnpm_workspace_manifest_writer::catalog_prune_snapshot(dir, entries)
+            .map_err(crate::catalog_cleanup::WriteWorkspaceCatalogsError::Write)
     }
 
     /// A guard over the files of `snapshot` the prune changed, if any.
-    pub(crate) fn new(snapshot: Vec<(PathBuf, Option<String>)>) -> Option<Self> {
+    pub(crate) fn new(snapshot: Vec<(PathBuf, String)>) -> Option<Self> {
         let files: Vec<FileRollback> = snapshot
             .into_iter()
-            .filter_map(|(path, original)| FileRollback::new(path, original?))
+            .filter_map(|(path, original)| FileRollback::new(path, original))
             .collect();
         (!files.is_empty()).then_some(Self { files, committed: false })
     }

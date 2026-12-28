@@ -38,7 +38,9 @@ fn rollback_restores_a_symlinked_include_through_the_link() {
     std::fs::write(&shared, "allowBuilds:\n  esbuild: true\n").expect("write include");
     std::os::unix::fs::symlink(&shared, &link).expect("symlink include");
 
-    let snapshot = WorkspaceManifestRollbackGuard::snapshot(dir.path());
+    let snapshot =
+        WorkspaceManifestRollbackGuard::snapshot(dir.path(), &pnpm_catalogs_types::Catalogs::new())
+            .expect("snapshot workspace files");
     std::fs::write(&shared, "").expect("prune include");
     drop(WorkspaceManifestRollbackGuard::new(snapshot).expect("pruned file"));
 

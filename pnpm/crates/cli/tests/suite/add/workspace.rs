@@ -573,6 +573,33 @@ fn assert_workspace_yaml_unchanged(path: &std::path::Path, before: &[u8]) {
     assert_eq!(after.as_slice(), before);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_later_save_failure_keeps_selected_manifests_consistent_with_the_catalog() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let fixture = WorkspaceFixture::new();
+    fixture.write_root_manifest("root", ManifestDeps::default());
+    fixture.append_workspace_yaml(
+        "catalogMode: prefer\ncatalogPrune: true\ncatalog:\n  unused: 1.0.0\n",
+    );
+    let first = fixture.project("a", "a", ManifestDeps::default());
+    let second = fixture.project("b", "b", ManifestDeps::default());
+    let original = std::fs::metadata(&second).unwrap().permissions();
+    std::fs::set_permissions(&second, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let output = fixture.command_at(
+        &fixture.workspace,
+        ["--filter", "a", "--filter", "b", "add", "@pnpm.e2e/peer-a@1.0.0", "--lockfile-only"],
+    );
+    std::fs::set_permissions(&second, original).unwrap();
+
+    dbg!(&output);
+    assert!(!output.status.success());
+    assert_eq!(saved_spec(&first, "@pnpm.e2e/peer-a").as_deref(), Some("catalog:"));
+    assert_eq!(saved_spec(&second, "@pnpm.e2e/peer-a"), None);
+    fixture.run(["install", "--lockfile-only", "--no-frozen-lockfile"]);
+}
+
 #[test]
 fn switching_from_a_catalog_to_a_direct_range_keeps_frozen_installs_working() {
     const PACKAGE: &str = "@pnpm.e2e/peer-a";
