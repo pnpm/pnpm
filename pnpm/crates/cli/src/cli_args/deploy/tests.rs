@@ -295,19 +295,21 @@ fn write_deploy_files_removes_copied_alternate_manifests() {
 }
 
 #[test]
-fn write_deploy_files_keeps_a_directory_named_like_an_alternate_manifest() {
+fn write_deploy_files_keeps_directories_and_links_named_like_alternate_manifests() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let deploy_dir = tmp.path().join("deploy");
     let included = deploy_dir.join("package.yaml");
     std::fs::create_dir_all(&included).expect("create included directory");
     std::fs::write(included.join("keep.txt"), "keep\n").expect("write included file");
+    let link = deploy_dir.join("package.json5");
+    pnpm_fs::symlink_dir(&included, &link).expect("link to included directory");
 
     write_deploy_files(&deploy_dir, &minimal_deploy_files()).expect("write deploy files");
 
-    assert_eq!(
-        std::fs::read_to_string(included.join("keep.txt")).expect("read included file"),
-        "keep\n",
-    );
+    for dir in [&included, &link] {
+        let content = std::fs::read_to_string(dir.join("keep.txt")).expect("read included file");
+        assert_eq!(content, "keep\n", "{} should be kept", dir.display());
+    }
     assert!(deploy_dir.join("package.json").exists(), "deployed manifest should be written");
 }
 
