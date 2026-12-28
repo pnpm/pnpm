@@ -5075,6 +5075,7 @@ dependencies = [
  "spdx",
  "ssri",
  "strum",
+ "sysinfo",
  "tabled",
  "tar",
  "tempfile",

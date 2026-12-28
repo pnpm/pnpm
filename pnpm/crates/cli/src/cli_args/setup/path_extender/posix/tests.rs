@@ -20,15 +20,18 @@ use super::{
     PathGuard,
     add_dir_to_posix_env_path,
     find_section,
-    fish_quote,
+    fish::{
+        fish_quote,
+        render_fish_section,
+        render_fish_settings,
+        setup_fish_shell,
+    },
     nu_env_file_path,
     pwsh::{
         profile_path,
         render_pwsh_settings,
         setup_pwsh_shell,
     },
-    render_fish_section,
-    render_fish_settings,
     render_nu_settings,
     render_posix_section,
     render_posix_settings,
@@ -37,6 +40,7 @@ use super::{
     sh_quote,
     update_shell_config,
     v11_quote,
+    xdg_config_home,
 };
 use pnpm_text_section::wrap_section;
 use pretty_assertions::assert_eq;
@@ -128,6 +132,46 @@ fn fish_settings_with_proxy_var_sub_dir() {
 if test "$PATH[1]" != "$PNPM_HOME/bin"
   set -gx PATH "$PNPM_HOME/bin" $PATH
 end"#,
+    );
+}
+
+#[test]
+fn xdg_config_home_wins_over_dot_config() {
+    let config_home = xdg_config_home(Some("/xdg".into()), Some(PathBuf::from("/home/user")));
+    assert_eq!(config_home.unwrap(), Path::new("/xdg"));
+}
+
+#[test]
+fn xdg_config_home_defaults_to_dot_config_when_unset_or_empty() {
+    for unusable in [None, Some("".into())] {
+        let config_home = xdg_config_home(unusable, Some(PathBuf::from("/home/user")));
+        assert_eq!(config_home.unwrap(), Path::new("/home/user/.config"));
+    }
+}
+
+#[test]
+fn setup_fish_shell_creates_the_config_file_and_then_skips_it() {
+    let dir = tempfile::tempdir().expect("create temp dir");
+    let config_file = dir
+        .path()
+        .join("fish")
+        .join("config.fish");
+    let opts = opts(false);
+
+    let report = setup_fish_shell(config_file.clone(), Path::new(HOME), &opts).expect("setup fish");
+    let config = report.config_file.expect("a config file is reported");
+    assert_eq!(
+        (config.path, config.change_type),
+        (config_file.clone(), ConfigFileChangeType::Created),
+    );
+    let written = fs::read_to_string(&config_file).expect("read config.fish");
+    eprintln!("written:\n{written}");
+    assert_eq!(written, format!("{}\n", wrap_section("pnpm", &render_fish_settings(HOME, &opts))));
+
+    let report = setup_fish_shell(config_file, Path::new(HOME), &opts).expect("setup fish again");
+    assert_eq!(
+        report.config_file.map(|config| config.change_type),
+        Some(ConfigFileChangeType::Skipped),
     );
 }
 
