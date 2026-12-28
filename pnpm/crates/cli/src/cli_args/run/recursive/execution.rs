@@ -186,7 +186,7 @@ impl RunOutcome<'_> {
                 .take()
                 .into_iter()
                 .chain([failed])
-                .max_by_key(|task| task.exit.reported_code());
+                .max_by_key(|task| task.exit.rank());
             return TaskCompletion::Failed;
         }
         // A task the recursion guard skipped never ran, so it is not one
@@ -410,7 +410,7 @@ fn apply_script_result(
     state.execution.failure = state.execution.failure
         .into_iter()
         .chain([status])
-        .max_by_key(|exit| exit.reported_code());
+        .max_by_key(|exit| exit.rank());
     record_script_failure(&mut state.execution.status, ctx.dir, status, duration);
     true
 }

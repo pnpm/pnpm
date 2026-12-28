@@ -36,7 +36,7 @@ impl ScriptExit {
     /// The code a shell reports once pnpm ends like this script did. A
     /// child killed by a signal counts as 128 plus the signal number.
     #[must_use]
-    pub fn reported_code(self) -> u32 {
+    pub(crate) fn reported_code(self) -> u32 {
         #[cfg(any(unix, target_family = "wasm"))]
         if let Self::Process(status) = self {
             #[cfg(unix)]
@@ -51,6 +51,16 @@ impl ScriptExit {
             return (code & 0xff).max(1);
         }
         code
+    }
+
+    /// The order that decides which of several failed scripts pnpm ends
+    /// like: the highest code a shell would report, and on a tie the script
+    /// a signal killed, so the choice does not depend on which one finished
+    /// first.
+    #[must_use]
+    pub fn rank(self) -> impl Ord + std::fmt::Debug {
+        let killed_by_signal = self.code().is_none();
+        (self.reported_code(), killed_by_signal)
     }
 
     /// The name of the signal that killed the child, such as `SIGKILL`.

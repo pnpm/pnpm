@@ -49,3 +49,17 @@ fn reported_code_is_what_a_unix_shell_sees() {
     let killed = ScriptExit::Process(ExitStatus::from_raw(libc::SIGKILL));
     assert_eq!(killed.reported_code(), 137);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_signal_ranks_above_an_exit_with_the_same_reported_code() {
+    use std::{
+        os::unix::process::ExitStatusExt,
+        process::ExitStatus,
+    };
+
+    let killed = ScriptExit::Process(ExitStatus::from_raw(libc::SIGKILL));
+    let exited = ScriptExit::Process(ExitStatus::from_raw(137 << 8));
+    assert!(killed.rank() > exited.rank());
+    assert!(killed.rank() < ScriptExit::Emulated(200).rank());
+}

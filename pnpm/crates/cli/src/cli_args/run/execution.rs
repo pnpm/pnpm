@@ -309,7 +309,7 @@ impl ScriptOutcome<'_> {
         let Some(exit) = failures
             .iter()
             .map(|(_, exit)| *exit)
-            .max_by_key(|exit| exit.reported_code())
+            .max_by_key(|exit| exit.rank())
         else {
             return Ok(());
         };

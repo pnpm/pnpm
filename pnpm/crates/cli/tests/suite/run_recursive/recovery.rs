@@ -543,8 +543,6 @@ fn recursive_run_no_bail_exits_with_the_highest_code_of_the_failed_scripts() {
     drop(root);
 }
 
-/// A script killed by a signal counts as 128 plus the signal number, so it
-/// outranks an ordinary exit code.
 #[cfg(unix)]
 #[test]
 fn recursive_run_no_bail_ends_with_the_signal_that_killed_a_script() {
