@@ -64,7 +64,7 @@ Checks that the directory pnpm links global executables into is on `PATH` and wr
 
 Added in: v12.32.0
 
-Lists the [project-aware global shims](./shim.md). Warns about shims that are missing or run a pnpm other than the one running the check, which happens after an upgrade through Homebrew or another external installer. The fix is to run [`pnpm shim repair`](./shim.md#repair).
+Lists the [project-aware global shims](./shim.md). Warns about shims that are missing, are not executable, or run a pnpm other than the one running the check. The last happens after an upgrade through Homebrew or another external installer. The fix is to run [`pnpm shim repair`](./shim.md#repair).
 
 ### Cache directory
 

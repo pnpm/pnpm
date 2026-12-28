@@ -171,7 +171,7 @@ pub(crate) fn outdated_shims(source: &Path, bin_dir: &Path) -> io::Result<Vec<St
     Ok(outdated)
 }
 
-/// Whether `executable` is a link or a copy of `source`.
+/// Whether `executable` is a link or an executable copy of `source`.
 #[cfg(not(target_os = "wasi"))]
 fn is_published_from(source: &Path, executable: &Path) -> io::Result<bool> {
     let published = match fs::metadata(executable) {
@@ -181,6 +181,13 @@ fn is_published_from(source: &Path, executable: &Path) -> io::Result<bool> {
     };
     if same_file::is_same_file(source, executable)? {
         return Ok(true);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        if published.permissions().mode() & 0o111 == 0 {
+            return Ok(false);
+        }
     }
     if !published.is_file() || published.len() != fs::metadata(source)?.len() {
         return Ok(false);

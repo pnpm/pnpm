@@ -424,18 +424,18 @@ fn check_versions_reports_the_released_pnpm_version() {
 fn global_shims_check_names_the_shims_a_repair_would_change() {
     let root = tempfile::tempdir().unwrap();
     let bin_dir = root.path().join("bin");
-    let [old_pnpm, pnpm] = ["old-pnpm", "new-pnpm"].map(|name| root.path().join(name));
+    let [old_pnpm, pnpm, pnpm_copy] =
+        ["old-pnpm", "new-pnpm", "new-pnpm-copy"].map(|name| root.path().join(name));
     fs::write(&old_pnpm, "old").unwrap();
     fs::write(&pnpm, "new").unwrap();
+    fs::write(&pnpm_copy, "new").unwrap();
     let install = |source: &Path, name: &str| {
         let target = ShimTarget::Virtual(name.to_owned());
         install_native_shim_from(source, &bin_dir, name, &target).unwrap();
         native_shim_executable_path(&bin_dir, name)
     };
     install(&pnpm, "current");
-    let copy = install(&old_pnpm, "copy");
-    fs::remove_file(&copy).unwrap();
-    fs::write(&copy, "new").unwrap();
+    install(&pnpm_copy, "copy");
     install(&old_pnpm, "outdated");
     fs::remove_file(install(&pnpm, "missing")).unwrap();
     fs::write(
@@ -448,7 +448,7 @@ fn global_shims_check_names_the_shims_a_repair_would_change() {
     assert_eq!(before.status, CheckStatus::Warn);
     assert_eq!(
         before.detail.as_deref(),
-        Some("missing or running another pnpm: legacy, missing, outdated"),
+        Some("missing, broken, or running another pnpm: legacy, missing, outdated"),
     );
 
     refresh_native_shims(&pnpm, &bin_dir).unwrap();
@@ -466,4 +466,27 @@ fn global_shims_check_passes_without_a_bin_directory() {
 
     assert_eq!(result.status, CheckStatus::Pass);
     assert_eq!(result.detail.as_deref(), Some("none"));
+}
+
+#[cfg(unix)]
+#[test]
+fn global_shims_check_names_a_shim_that_is_not_executable() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let root = tempfile::tempdir().unwrap();
+    let bin_dir = root.path().join("bin");
+    let pnpm = root.path().join("pnpm");
+    fs::write(&pnpm, "pnpm").unwrap();
+    let target = ShimTarget::Virtual("yarn".to_owned());
+    install_native_shim_from(&pnpm, &bin_dir, "yarn", &target).unwrap();
+    let shim = native_shim_executable_path(&bin_dir, "yarn");
+    fs::set_permissions(&shim, fs::Permissions::from_mode(0o644)).unwrap();
+
+    let before = compare_global_shims(&pnpm, &bin_dir).unwrap();
+    assert_eq!(before.status, CheckStatus::Warn);
+    assert_eq!(before.detail.as_deref(), Some("missing, broken, or running another pnpm: yarn"));
+
+    refresh_native_shims(&pnpm, &bin_dir).unwrap();
+
+    assert_eq!(compare_global_shims(&pnpm, &bin_dir).unwrap().status, CheckStatus::Pass);
 }

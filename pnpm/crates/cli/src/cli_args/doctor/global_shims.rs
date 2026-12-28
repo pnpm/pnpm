@@ -32,7 +32,7 @@ pub(super) fn compare_global_shims(executable: &Path, bin_dir: &Path) -> io::Res
     if !outdated.is_empty() {
         return Ok(CheckResult::warn(
             TITLE.to_owned(),
-            format!("missing or running another pnpm: {}", outdated.join(", ")),
+            format!("missing, broken, or running another pnpm: {}", outdated.join(", ")),
             r#"Run "pnpm shim repair" to make them run this pnpm."#,
         ));
     }
