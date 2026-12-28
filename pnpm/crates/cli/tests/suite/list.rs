@@ -616,6 +616,20 @@ fn listing_packages_with_lockfile_only_in_json_format() {
     assert_eq!(parsed.len(), 1);
     assert_eq!(parsed[0]["name"], "project");
     assert_eq!(parsed[0]["dependencies"][PKG]["version"], "100.0.0");
+
+    assert_eq!(parsed[0].get("unsavedDependencies"), None);
+
+    let extra = workspace.join("node_modules/extra");
+    fs::create_dir_all(&extra).unwrap();
+    fs::write(
+        extra.join("package.json"),
+        json!({ "name": "extra", "version": "1.0.0" }).to_string(),
+    )
+    .unwrap();
+
+    let with_extra = run_ok(&workspace, &["list", "--json", "--lockfile-only"]);
+    eprintln!("{with_extra}");
+    assert_eq!(with_extra, output);
 }
 
 #[test]
