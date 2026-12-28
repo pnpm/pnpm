@@ -843,8 +843,7 @@ mod minimum_release_age_exclude_prune {
         run_with(
             original,
             &UpdateWorkspaceManifestOptions {
-                prune_minimum_release_age_excludes: true,
-                resolved_package_versions: resolved,
+                prune_minimum_release_age_excludes: resolved,
                 ..Default::default()
             },
         )
@@ -1069,8 +1068,7 @@ mod trust_policy_exclude_prune {
         run_with(
             original,
             &UpdateWorkspaceManifestOptions {
-                prune_trust_policy_excludes: true,
-                resolved_package_versions: resolved,
+                prune_trust_policy_excludes: resolved,
                 ..Default::default()
             },
         )
@@ -1158,9 +1156,11 @@ mod trust_policy_exclude_prune {
         let out = run_with(
             Some(original),
             &UpdateWorkspaceManifestOptions {
-                prune_minimum_release_age_excludes: true,
-                prune_trust_policy_excludes: true,
-                resolved_package_versions: Some(&resolved(&[("foo", &["1.0.0"])])),
+                prune_minimum_release_age_excludes: Some(&resolved(&[
+                    ("foo", &["1.0.0"]),
+                    ("bar", &["1.0.0"]),
+                ])),
+                prune_trust_policy_excludes: Some(&resolved(&[])),
                 ..Default::default()
             },
         );
@@ -1268,8 +1268,7 @@ fn run_prune_unused_permissions(original: Option<&str>, resolved: &[&str]) -> Op
     crate::update_workspace_manifest(
         dir.path(),
         &crate::UpdateWorkspaceManifestOptions {
-            prune_unused_permissions: true,
-            resolved_package_versions: Some(&resolved_map),
+            prune_unused_permissions: Some(&resolved_map),
             ..Default::default()
         },
     )

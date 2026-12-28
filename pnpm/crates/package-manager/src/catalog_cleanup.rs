@@ -10,6 +10,7 @@
 //! they cannot ride along.
 
 pub(crate) use exclusions::{
+    PruneVersions,
     checks_workspace_entries,
     dedicated_trust_warning,
     repeat_install_trust_warning,
@@ -415,7 +416,7 @@ pub(crate) fn installed_prune_versions(
     lockfile_root: &Path,
     digest: &str,
     covers_projects: impl FnOnce(&Lockfile) -> bool,
-) -> Option<ResolvedPackageVersions> {
+) -> Option<PruneVersions> {
     let workspace = config.workspace_dir.as_deref().unwrap_or(lockfile_root);
     let path = lockfile_root.join(config.wanted_lockfile_name());
     let content = std::fs::read_to_string(&path).ok()?;
@@ -426,14 +427,11 @@ pub(crate) fn installed_prune_versions(
     if !covers_projects(&installed) {
         return None;
     }
-    let mut versions: ResolvedPackageVersions = permission_kept_project_names(config, workspace)
-        .ok()?
-        .into_iter()
-        .map(|name| (name, std::collections::BTreeSet::new()))
-        .collect();
+    let names = permission_kept_project_names(config, workspace).ok()?;
+    let mut versions = ResolvedPackageVersions::new();
     record_config_dependency_versions(config, workspace, &mut versions).ok()?;
     record_lockfile_packages(config, lockfile_root, &installed, &mut versions).ok()?;
-    Some(versions)
+    Some(PruneVersions::new(config, versions, &names))
 }
 
 /// Records the packages the lockfile in `lockfile_dir` resolves. Under

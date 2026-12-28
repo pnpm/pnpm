@@ -45,11 +45,11 @@ use install_policy::install_policy_settings;
 use recorded_values::map_trust_policy;
 use side_effects_cache_key::side_effects_cache_key_settings;
 
+use crate::catalog_cleanup::PruneVersions;
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config::{
     Config,
     NodeLinker,
-    version_policy::ResolvedPackageVersions,
 };
 use pnpm_modules_yaml::IncludedDependencies;
 use pnpm_package_is_installable::SupportedArchitectures;
@@ -122,7 +122,7 @@ pub(crate) fn recorded_supported_architectures_match(
 pub(crate) fn first_setting_drift(
     state: &WorkspaceState,
     config: &Config,
-    load_prune_versions: &dyn Fn() -> Option<ResolvedPackageVersions>,
+    load_prune_versions: &dyn Fn() -> Option<PruneVersions>,
     layout: crate::RepeatInstallLayout<'_>,
     ignored_workspace_state_settings: &[&str],
     registry_routes: ComparedRegistryRoutes,
@@ -160,8 +160,7 @@ struct SettingsComparison<'a> {
     ignored: &'a [&'a str],
     registry_routes: ComparedRegistryRoutes,
     config: &'a Config,
-    prune_versions:
-        LazyCell<Option<ResolvedPackageVersions>, &'a dyn Fn() -> Option<ResolvedPackageVersions>>,
+    prune_versions: LazyCell<Option<PruneVersions>, &'a dyn Fn() -> Option<PruneVersions>>,
 }
 
 impl SettingsComparison<'_> {

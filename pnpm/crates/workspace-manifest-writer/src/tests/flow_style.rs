@@ -277,8 +277,7 @@ fn multiline_age_policy_is_refused_only_when_an_exclusion_needs_pruning() {
         update_workspace_manifest(
             dir.path(),
             &UpdateWorkspaceManifestOptions {
-                resolved_package_versions: Some(versions),
-                prune_minimum_release_age_excludes: true,
+                prune_minimum_release_age_excludes: Some(versions),
                 ..Default::default()
             },
         )
@@ -299,8 +298,7 @@ fn prune_trust_policy_in_a_multiline_flow_mapping() {
     update_workspace_manifest(
         dir.path(),
         &UpdateWorkspaceManifestOptions {
-            resolved_package_versions: Some(&crate::ResolvedPackageVersions::default()),
-            prune_trust_policy_excludes: true,
+            prune_trust_policy_excludes: Some(&crate::ResolvedPackageVersions::default()),
             ..Default::default()
         },
     )
@@ -335,8 +333,7 @@ fn repeated_approval_cannot_hide_a_failed_partial_prune_of_a_flat_list() {
     resolved.insert("example".to_string(), ["1.0.0".to_string()].into());
     let opts = UpdateWorkspaceManifestOptions {
         added_minimum_release_age_excludes: &["example@1.0.0".to_string()],
-        resolved_package_versions: Some(&resolved),
-        prune_minimum_release_age_excludes: true,
+        prune_minimum_release_age_excludes: Some(&resolved),
         ..Default::default()
     };
     let error = update_workspace_manifest(dir.path(), &opts).unwrap_err();
@@ -356,8 +353,7 @@ fn partially_pruning_a_multiline_flat_trust_list_keeps_the_mapping() {
         update_workspace_manifest(
             dir.path(),
             &UpdateWorkspaceManifestOptions {
-                resolved_package_versions: Some(&resolved),
-                prune_trust_policy_excludes: true,
+                prune_trust_policy_excludes: Some(&resolved),
                 ..Default::default()
             },
         )
@@ -380,8 +376,7 @@ fn prune_trust_policy_preserves_comments_on_surviving_flow_items() {
     update_workspace_manifest(
         dir.path(),
         &UpdateWorkspaceManifestOptions {
-            resolved_package_versions: Some(&resolved),
-            prune_trust_policy_excludes: true,
+            prune_trust_policy_excludes: Some(&resolved),
             ..Default::default()
         },
     )
@@ -413,8 +408,7 @@ fn prune_trust_policy_detaches_shared_flow_exclusions() {
         update_workspace_manifest(
             dir.path(),
             &UpdateWorkspaceManifestOptions {
-                resolved_package_versions: Some(&crate::ResolvedPackageVersions::default()),
-                prune_trust_policy_excludes: true,
+                prune_trust_policy_excludes: Some(&crate::ResolvedPackageVersions::default()),
                 ..Default::default()
             },
         )

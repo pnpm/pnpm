@@ -605,6 +605,7 @@ fn drift_evidence_keeps_the_workspace_projects_the_prune_keeps() {
     config.unused_permissions_policy = pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune;
     config.workspace_dir = Some(workspace_dir.to_path_buf());
 
+    config.unused_trust_policy_exclusions = pnpm_workspace::map_settings::UnusedEntryPolicy::Prune;
     let versions = installed_prune_versions(
         &config,
         workspace_dir,
@@ -613,7 +614,8 @@ fn drift_evidence_keeps_the_workspace_projects_the_prune_keeps() {
     )
     .expect("the installed lockfile is readable");
 
-    assert!(versions.contains_key("unlinked"), "{versions:?}");
+    assert!(versions.including_workspace.contains_key("unlinked"), "{versions:?}");
+    assert!(!versions.trust().contains_key("unlinked"), "{versions:?}");
 }
 
 #[test]

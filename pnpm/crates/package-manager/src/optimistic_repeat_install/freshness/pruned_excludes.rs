@@ -9,7 +9,7 @@ pub(super) fn installed_versions(
     check: &OptimisticRepeatInstallCheck<'_>,
     state: &WorkspaceState,
     scope: Scope<'_>,
-) -> Option<pnpm_config::version_policy::ResolvedPackageVersions> {
+) -> Option<crate::catalog_cleanup::PruneVersions> {
     let validation = state.validation.as_ref()?;
     let digest = validation.lockfile.as_deref()?;
     crate::catalog_cleanup::installed_prune_versions(

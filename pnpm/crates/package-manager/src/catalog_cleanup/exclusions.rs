@@ -20,6 +20,39 @@ use pnpm_workspace_manifest_writer::{
 };
 use std::path::Path;
 
+#[derive(Debug)]
+pub(crate) struct PruneVersions {
+    pub(crate) including_workspace: ResolvedPackageVersions,
+    trust: Option<ResolvedPackageVersions>,
+}
+
+impl PruneVersions {
+    pub(crate) fn new(
+        config: &Config,
+        mut resolved: ResolvedPackageVersions,
+        workspace_names: &[String],
+    ) -> Self {
+        let keep_workspace =
+            config.minimum_release_age_exclude_prune || config.prunes_unused_permissions();
+        let separate_trust = keep_workspace
+            && config.prunes_unused_trust_exclusions()
+            && workspace_names
+                .iter()
+                .any(|name| !resolved.contains_key(name));
+        let trust = separate_trust.then(|| resolved.clone());
+        if keep_workspace {
+            for name in workspace_names {
+                resolved.entry(name.clone()).or_default();
+            }
+        }
+        Self { including_workspace: resolved, trust }
+    }
+
+    pub(crate) fn trust(&self) -> &ResolvedPackageVersions {
+        self.trust.as_ref().unwrap_or(&self.including_workspace)
+    }
+}
+
 fn prunes_workspace_entries(config: &Config) -> bool {
     config.minimum_release_age_exclude_prune
         || config.prunes_unused_trust_exclusions()
@@ -48,7 +81,7 @@ pub(super) fn check_after_install<Sink: Reporter>(
 pub(super) fn prune_unresolved_entries<Sink: Reporter>(
     config: &Config,
     workspace_dir: &Path,
-    mut resolved: ResolvedPackageVersions,
+    resolved: ResolvedPackageVersions,
     workspace_package_names: &[String],
 ) -> Result<PrunedExclusions, WriteWorkspaceCatalogsError> {
     if let Some(excludes) = config.trust_exclusions_to_check_for_warnings()
@@ -59,16 +92,19 @@ pub(super) fn prune_unresolved_entries<Sink: Reporter>(
     if !prunes_workspace_entries(config) {
         return Ok(PrunedExclusions::default());
     }
-    for name in workspace_package_names {
-        resolved.entry(name.clone()).or_default();
-    }
+    let versions = PruneVersions::new(config, resolved, workspace_package_names);
     update_workspace_manifest_with_pruned_exclusions(
         workspace_dir,
         &UpdateWorkspaceManifestOptions {
-            prune_minimum_release_age_excludes: config.minimum_release_age_exclude_prune,
-            prune_trust_policy_excludes: config.prunes_unused_trust_exclusions(),
-            prune_unused_permissions: config.prunes_unused_permissions(),
-            resolved_package_versions: Some(&resolved),
+            prune_minimum_release_age_excludes: config
+                .minimum_release_age_exclude_prune
+                .then_some(&versions.including_workspace),
+            prune_trust_policy_excludes: config
+                .prunes_unused_trust_exclusions()
+                .then_some(versions.trust()),
+            prune_unused_permissions: config
+                .prunes_unused_permissions()
+                .then_some(&versions.including_workspace),
             ..Default::default()
         },
     )

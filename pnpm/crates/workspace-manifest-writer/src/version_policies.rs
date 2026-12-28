@@ -402,10 +402,7 @@ pub(super) fn unsupported_age_prune(
     manifest: &Manifest,
     opts: &super::UpdateWorkspaceManifestOptions<'_>,
 ) -> Option<String> {
-    if !opts.prune_minimum_release_age_excludes {
-        return None;
-    }
-    let resolved = opts.resolved_package_versions?;
+    let resolved = opts.prune_minimum_release_age_excludes?;
     let current = manifest.exceptions.release_age.as_deref()?;
     let key = unsupported_age_key(manifest)?;
     let pruned =

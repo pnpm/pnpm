@@ -197,10 +197,6 @@ fn unsupported_inline_key(text: &str, paths: &[&[&str]]) -> Option<String> {
 
 /// Inputs of [`update_workspace_manifest`].
 #[derive(Default, Clone, Copy)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent prune switches of a manifest update"
-)]
 pub struct UpdateWorkspaceManifestOptions<'a> {
     /// Catalog entries to merge into the `catalog:` / `catalogs:` blocks.
     pub updated_catalogs: Option<&'a Catalogs>,
@@ -208,18 +204,15 @@ pub struct UpdateWorkspaceManifestOptions<'a> {
     /// entries nothing in [`Self::catalog_references`] references.
     pub catalog_prune: bool,
     pub catalog_references: CatalogReferenceSources<'a>,
-    /// Package name → the versions the freshly resolved lockfile
-    /// records. Present only when the lockfile covers every project the
-    /// exclude lists govern; `None` disables the passes below that consult
-    /// it, mirroring the [`CatalogReferenceSources::all_projects`] guard of
-    /// `catalog.unused: prune`.
-    pub resolved_package_versions: Option<&'a ResolvedPackageVersions>,
-    pub prune_minimum_release_age_excludes: bool,
-    pub prune_trust_policy_excludes: bool,
+    /// Supply each prune pass with the versions covering all its projects.
+    /// Omit a pass when its lockfiles are incomplete.
+    pub prune_minimum_release_age_excludes: Option<&'a ResolvedPackageVersions>,
+    /// Resolved packages before adding workspace names retained for other policies.
+    pub prune_trust_policy_excludes: Option<&'a ResolvedPackageVersions>,
     /// The `permissions.unused: prune` pass: drop the `permissions` and
     /// `allowBuilds` entries whose package the lockfile no longer
     /// records, decided entries and undecided placeholders alike.
-    pub prune_unused_permissions: bool,
+    pub prune_unused_permissions: Option<&'a ResolvedPackageVersions>,
     /// Entries to merge into the project-local `minimumReleaseAgeExclude`
     /// list after its cleanup pass.
     pub added_minimum_release_age_excludes: &'a [String],
@@ -336,10 +329,8 @@ fn edit_manifest_file(
         let references = opts.catalog_references.collect(merged.unwrap_or(&manifest));
         changed |= edit::remove_unused_catalogs(&mut manifest, &references);
     }
-    if let Some(resolved) = opts.resolved_package_versions {
-        changed |= prune_version_policies(&mut manifest, opts, resolved, pruned)
-            .map_err(|source| UpdateWorkspaceManifestError::Edit { path: path.clone(), source })?;
-    }
+    changed |= prune_version_policies(&mut manifest, opts, pruned)
+        .map_err(|source| UpdateWorkspaceManifestError::Edit { path: path.clone(), source })?;
     if !opts.added_minimum_release_age_excludes.is_empty() {
         pruned.added_to_age_policy = manifest.exceptions.nested_age;
         changed |= add_minimum_release_age_excludes(&mut manifest, opts, path)?;
@@ -411,23 +402,22 @@ fn add_updated_catalogs(
 fn prune_version_policies(
     manifest: &mut Manifest,
     opts: &UpdateWorkspaceManifestOptions<'_>,
-    resolved: &ResolvedPackageVersions,
     pruned: &mut PrunedExclusions,
 ) -> Result<bool, Box<yamlpatch::Error>> {
     let mut changed = false;
-    if opts.prune_minimum_release_age_excludes
+    if let Some(resolved) = opts.prune_minimum_release_age_excludes
         && let Some(change) = edit::prune_minimum_release_age_excludes(manifest, resolved)
     {
         pruned.minimum_release_age = Some(change);
         changed = true;
     }
-    if opts.prune_trust_policy_excludes
+    if let Some(resolved) = opts.prune_trust_policy_excludes
         && let Some(change) = edit::prune_trust_policy_excludes(manifest, resolved)?
     {
         pruned.trust_policy = Some(change);
         changed = true;
     }
-    if opts.prune_unused_permissions {
+    if let Some(resolved) = opts.prune_unused_permissions {
         changed |= prune_unused_permissions(manifest, resolved, pruned);
     }
     Ok(changed)

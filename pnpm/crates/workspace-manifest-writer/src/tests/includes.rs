@@ -415,8 +415,7 @@ fn prunes_grouped_trust_policy_in_the_owning_file() {
     update_workspace_manifest(
         dir.path(),
         &UpdateWorkspaceManifestOptions {
-            prune_trust_policy_excludes: true,
-            resolved_package_versions: Some(&crate::ResolvedPackageVersions::new()),
+            prune_trust_policy_excludes: Some(&crate::ResolvedPackageVersions::new()),
             ..Default::default()
         },
     )

@@ -2089,3 +2089,25 @@ fn check_unused_trust_warning(shared: bool, initial: &str) {
     assert_eq!(logs.matches(warning).count(), 1, "{logs}");
     assert_eq!(fs::read_to_string(path).unwrap(), policy);
 }
+
+#[test]
+fn trust_policy_pruning_does_not_count_an_unlinked_workspace_member() {
+    for shared in [true, false] {
+        let (_root, workspace, _anchor) = setup();
+        write_manifest(&workspace, "{}");
+        let member = workspace.join("packages/member");
+        fs::create_dir_all(&member).unwrap();
+        fs::write(member.join("package.json"), r#"{"name":"member"}"#).unwrap();
+        append_workspace_yaml(
+            &workspace,
+            &format!(
+                "packages: ['packages/*']\nsharedWorkspaceLockfile: {shared}\npermissions: {{unused: prune, rules: {{}}}}\nallowBuilds: {{member: true}}\ntrustPolicy: {{exclude: [member], unused: prune}}\nverifyDepsBeforeRun: error\n",
+            ),
+        );
+        run_ok(&workspace, &["install"]);
+        let text = read(&workspace, "pnpm-workspace.yaml");
+        assert!(text.contains("exclude: []"), "{text}");
+        assert!(text.contains("member: true"), "{text}");
+        run_ok(&workspace, &["exec", "node", "--version"]);
+    }
+}
