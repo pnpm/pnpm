@@ -7,6 +7,7 @@ use pnpm_fs::lexical_normalize;
 use pnpm_lockfile::{
     Lockfile,
     RegistryOptions,
+    WantedLockfileSelection,
 };
 use pnpm_modules_yaml::{
     Host,
@@ -44,6 +45,20 @@ impl LoadedState {
         modules_dir_opt: Option<&Path>,
         check_wanted_lockfile_only: bool,
     ) -> miette::Result<LoadedState> {
+        Self::load_with_selection(
+            lockfile_dir,
+            modules_dir_opt,
+            check_wanted_lockfile_only,
+            &WantedLockfileSelection::default(),
+        )
+    }
+
+    pub fn load_with_selection(
+        lockfile_dir: &Path,
+        modules_dir_opt: Option<&Path>,
+        check_wanted_lockfile_only: bool,
+        selection: &WantedLockfileSelection,
+    ) -> miette::Result<LoadedState> {
         let modules_dir_raw = match modules_dir_opt {
             Some(dir) if dir.is_absolute() => dir.to_path_buf(),
             Some(dir) => lockfile_dir.join(dir),
@@ -65,8 +80,12 @@ impl LoadedState {
         let current_lockfile =
             Lockfile::load_current_from_install_state_dir(&modules_dir.join(".pnpm"))
                 .wrap_err("load the current lockfile")?;
-        let wanted_lockfile =
-            Lockfile::load_wanted_from_dir(lockfile_dir).wrap_err("load the wanted lockfile")?;
+        let wanted_lockfile = if !check_wanted_lockfile_only && current_lockfile.is_some() {
+            Lockfile::load_wanted_from_dir(lockfile_dir)
+        } else {
+            Lockfile::load_wanted(lockfile_dir, selection)
+        }
+        .wrap_err("load the wanted lockfile")?;
         Ok(LoadedState {
             modules_dir,
             relative_modules_dir,

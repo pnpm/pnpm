@@ -253,10 +253,11 @@ impl ListArgs {
     ) -> miette::Result<Vec<DependencyNode>> {
         let manifest = crate::cli_args::deps_tree::build::read_project_manifest(project_dir);
         let config = &dedicated_project_config(config, project_dir, manifest.name.as_deref());
-        let state = LoadedState::load(
+        let state = LoadedState::load_with_selection(
             project_dir,
             Some(config.modules_dir.as_path()),
             self.graph.lockfile_only,
+            &config.wanted_lockfile_selection(),
         )?;
         let Some(env) = state.env_for_config(project_dir, config) else {
             return Ok(Vec::new());
