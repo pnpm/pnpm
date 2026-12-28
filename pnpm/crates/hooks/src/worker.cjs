@@ -1,6 +1,7 @@
 const readline = require('node:readline');
 const { isBoxedPrimitive } = require('node:util').types;
 let mod = null;
+let scannerSource = null;
 let loadErr = null;
 let nextCallbackId = 0;
 const pendingCallbacks = new Map();
@@ -33,7 +34,7 @@ class BadReadPackageResultError extends HookReturnError {
 }
 async function ensureLoaded() {
   if (mod !== null || loadErr !== null) return;
-  try { mod = await loadPnpmfile(pnpmfilePath); } catch (err) { loadErr = err && err.stack ? err.stack : String(err); }
+  try { ({ mod, scannerSource } = await loadPnpmfile(pnpmfilePath)); } catch (err) { loadErr = err && err.stack ? err.stack : String(err); }
 }
 const rl = readline.createInterface({ input: process.stdin });
 rl.on('line', (line) => {
@@ -71,11 +72,11 @@ async function handle(req) {
       return;
     }
     if (req.query === 'hasScanner') {
-      send({ ok: mod != null && Object.hasOwn(mod, 'scanner') });
+      send({ ok: scannerSource != null && Object.hasOwn(scannerSource, 'scanner') });
       return;
     }
     if (req.target === 'scanner') {
-      const scanner = mod.scanner;
+      const scanner = scannerSource.scanner;
       if (scanner?.version !== '1' || typeof scanner.scan !== 'function') {
         throw new TypeError('Expected scanner.version "1" and a scanner.scan function');
       }

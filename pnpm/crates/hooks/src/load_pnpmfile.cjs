@@ -1,30 +1,27 @@
 const { pathToFileURL } = require('node:url');
 
 function normalizeEsmModule(loaded) {
+  if (Object.hasOwn(loaded, 'module.exports')) return loaded['module.exports'];
   const hasNamedExport = ['hooks', 'finders', 'resolvers', 'fetchers']
-    .some((name) => Object.prototype.hasOwnProperty.call(loaded, name));
-  if (hasNamedExport || !Object.prototype.hasOwnProperty.call(loaded, 'default')) {
-    return loaded;
-  }
-  if (Object.hasOwn(loaded, 'scanner')) {
-    return Object.create(Object(loaded.default), { scanner: { value: loaded.scanner } });
-  }
-  return loaded.default;
+    .some((name) => Object.hasOwn(loaded, name));
+  return hasNamedExport || !Object.hasOwn(loaded, 'default') ? loaded : loaded.default;
 }
 
 async function loadPnpmfile(pnpmfilePath) {
-  // `require` preserves the complete CommonJS `module.exports`. Newer Node.js
-  // versions can return an ESM namespace here; older versions and async ESM
-  // fall back to `import()`. Both ESM paths use the same normalization.
-  try {
-    const loaded = require(pnpmfilePath);
-    return Object.prototype.toString.call(loaded) === '[object Module]'
-      ? normalizeEsmModule(loaded)
-      : loaded;
-  } catch (error) {
-    if (error?.code !== 'ERR_REQUIRE_ESM' && error?.code !== 'ERR_REQUIRE_ASYNC_MODULE') {
-      throw error;
-    }
+  if (!pnpmfilePath.endsWith('.mjs') && !pnpmfilePath.endsWith('.js')) {
+    const mod = require(pnpmfilePath);
+    return { mod, scannerSource: mod };
   }
-  return normalizeEsmModule(await import(pathToFileURL(pnpmfilePath).href));
+  // require(esm) can hide the named scanner behind a 'module.exports' export.
+  // Keep the original hook receiver even when the scanner lives on the namespace.
+  const namespace = await import(pathToFileURL(pnpmfilePath).href);
+  // The CommonJS namespace synthesizes named exports from static analysis.
+  // Read the actual export object, including properties added at runtime.
+  const cached = require.cache[require.resolve(pnpmfilePath)];
+  if (cached && cached.exports === namespace.default) {
+    return { mod: cached.exports, scannerSource: cached.exports };
+  }
+  const mod = normalizeEsmModule(namespace);
+  const scannerSource = Object.hasOwn(namespace, 'scanner') ? namespace : mod;
+  return { mod, scannerSource };
 }

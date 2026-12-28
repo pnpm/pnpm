@@ -312,7 +312,8 @@ async fn named_scanner_preserves_default_hooks_and_has_time_for_network_requests
     std::fs::write(
         &file,
         r"
-export default { hooks: { readPackage(pkg) { return pkg } } }
+const policy = { get hooks() { return this === policy ? { readPackage(pkg) { return pkg } } : undefined } }
+export default policy
 export const scanner = {
   version: '1',
   async scan() {
@@ -334,4 +335,29 @@ export const scanner = {
     let worker = NodeWorker::spawn(&file).await.unwrap();
     assert!(worker.has_read_package().await.unwrap());
     assert!(worker.has_scanner().await.unwrap());
+}
+
+#[tokio::test]
+async fn named_scanner_survives_module_exports_interop() {
+    let tmp = TempDir::new().unwrap();
+    let file = tmp.path().join(".pnpmfile.mjs");
+    std::fs::write(
+        &file,
+        r"
+const policy = { hooks: { readPackage(pkg) { return pkg } } }
+export { policy as 'module.exports' }
+export const scanner = { version: '1', scan: async () => [] }
+",
+    )
+    .unwrap();
+    let worker = NodeWorker::spawn(&file).await.unwrap();
+    assert!(worker.has_read_package().await.unwrap());
+    assert!(worker.has_scanner().await.unwrap());
+    assert!(
+        worker
+            .scan_packages(&serde_json::json!([]))
+            .await
+            .unwrap()
+            .is_empty(),
+    );
 }
