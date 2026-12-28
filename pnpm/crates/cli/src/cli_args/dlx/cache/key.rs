@@ -100,6 +100,7 @@ impl<'a> CachePolicyInputs<'a> {
                     .as_deref()
                     .unwrap_or(&[]),
                 ignore_after: config.trust_policy_ignore_after,
+                ignore_missing_time: config.minimum_release_age_ignore_missing_time,
             }),
         };
         let reads_publish_times = minimum_release_age.is_some() || trust_policy.is_some();
@@ -133,6 +134,7 @@ pub(in crate::cli_args::dlx) struct MinimumReleaseAgeInput<'a> {
 pub(in crate::cli_args::dlx) struct TrustPolicyInput<'a> {
     pub exclude: &'a [String],
     pub ignore_after: Option<u64>,
+    pub ignore_missing_time: bool,
 }
 
 /// Settings that decide how the age and trust policies read publish times.
@@ -298,6 +300,7 @@ fn minimum_release_age_json(release_age: &MinimumReleaseAgeInput<'_>) -> Value {
 fn trust_policy_json(trust: &TrustPolicyInput<'_>) -> Value {
     let mut entry = serde_json::Map::new();
     entry.insert("policy".to_string(), json!("no-downgrade"));
+    entry.insert("ignoreMissingTime".to_string(), json!(trust.ignore_missing_time));
     if !trust.exclude.is_empty() {
         entry.insert("exclude".to_string(), json!(sorted_once(trust.exclude)));
     }

@@ -605,11 +605,19 @@ fn create_cache_key_changes_with_release_age_and_trust_policies() {
     assert_eq!(age_excluded_first, age_excluded_reversed);
 
     let trust = key_for(CachePolicyInputs {
-        trust_policy: Some(TrustPolicyInput { exclude: &[], ignore_after: None }),
+        trust_policy: Some(TrustPolicyInput {
+            exclude: &[],
+            ignore_after: None,
+            ignore_missing_time: false,
+        }),
         ..CachePolicyInputs::default()
     });
     let trust_ignore_after = key_for(CachePolicyInputs {
-        trust_policy: Some(TrustPolicyInput { exclude: &[], ignore_after: Some(60) }),
+        trust_policy: Some(TrustPolicyInput {
+            exclude: &[],
+            ignore_after: Some(60),
+            ignore_missing_time: false,
+        }),
         ..CachePolicyInputs::default()
     });
     let trust_lockfile =
@@ -653,6 +661,25 @@ fn create_cache_key_changes_with_reference_time() {
         key_for(&unused_pin),
         "a pin no age or trust window counts back from must leave the key unchanged",
     );
+}
+
+#[test]
+fn create_cache_key_changes_with_the_global_missing_time_under_a_trust_policy() {
+    let pkgs = ["cowsay".to_string()];
+    let registries = regs("https://registry.npmjs.org/");
+    let key_for = |ignore_missing_time| {
+        let config = Config {
+            minimum_release_age: None,
+            minimum_release_age_ignore_missing_time: ignore_missing_time,
+            trust_policy: TrustPolicy::NoDowngrade,
+            ..Config::default()
+        };
+        create_cache_key(&CacheKeyInputs {
+            policy: CachePolicyInputs::from_config(&config),
+            ..CacheKeyInputs::new(&pkgs, &registries)
+        })
+    };
+    assert_ne!(key_for(true), key_for(false));
 }
 
 #[test]
