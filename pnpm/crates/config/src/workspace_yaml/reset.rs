@@ -59,6 +59,16 @@ fn reset_init(config: &mut Config, defaults: &Config) {
     config.init_version.clone_from(&defaults.init_version);
 }
 
+fn reset_fetch(config: &mut Config, defaults: &Config) {
+    config.fetch_retries = defaults.fetch_retries;
+    config.fetch_retry_factor = defaults.fetch_retry_factor;
+    config.fetch_retry_mintimeout = defaults.fetch_retry_mintimeout;
+    config.fetch_retry_maxtimeout = defaults.fetch_retry_maxtimeout;
+    config.fetch_timeout = defaults.fetch_timeout;
+    config.fetch_warn_timeout_ms = defaults.fetch_warn_timeout_ms;
+    config.fetch_min_speed_ki_bps = defaults.fetch_min_speed_ki_bps;
+}
+
 fn reset_age_policy(config: &mut Config, defaults: &Config) {
     config.minimum_release_age = defaults.minimum_release_age;
     config.minimum_release_age_strict = defaults.minimum_release_age_strict;
@@ -274,7 +284,8 @@ impl WorkspaceSettings {
             "lockfileDir" => reset_lockfile_dir(config, base_dir),
             "modulesDir" | "virtualStoreDir" => reanchor_lockfile_paths(config, base_dir),
             // Derived from the virtual store directory once that is settled.
-            "fetch" | "globalVirtualStoreDir" => {}
+            "fetch" => reset_fetch(config, defaults),
+            "globalVirtualStoreDir" => {}
             "packageLock" => {
                 config.package_lock = defaults.package_lock;
                 derive_lockfile(config);

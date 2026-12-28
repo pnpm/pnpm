@@ -194,6 +194,9 @@ impl WorkspaceSettings {
     /// that pnpm reads from `pnpm-workspace.yaml`, the environment, or the
     /// command line, never from the global `config.yaml`.
     pub fn clear_workspace_only_fields(&mut self) {
+        // `fetch` is workspace-only: flatten it only after dropping the
+        // section, so its values cannot leak into the global flat fields.
+        self.fetch = None;
         self.flatten_grouped_settings();
         // Only the layout half of a registry declaration is workspace-only: it
         // decides which tarball URLs are omitted from the lockfile, so a

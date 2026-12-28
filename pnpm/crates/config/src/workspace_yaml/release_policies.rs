@@ -230,7 +230,7 @@ impl TryFrom<FetchDurationInput> for FetchDuration {
 
 /// The `fetch` section: retries, back-off, timeouts and minimum speed, in
 /// one place. Nested fields win over their flat `fetchRetries` / ...
-/// counterparts after `flatten_fetch` runs.
+/// counterparts.
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FetchSettings {
@@ -255,23 +255,66 @@ impl WorkspaceSettings {
     pub fn expand_release_policy_delta(delta: &mut serde_json::Value) -> serde_json::Result<()> {
         let Some(map) = delta.as_object_mut() else { return Ok(()) };
         Self::expand_trust_policy_delta(map)?;
-        let Some(value) = map.remove("agePolicy") else { return Ok(()) };
-        if value.is_null() {
-            for key in [
-                "minimumReleaseAge",
-                "minimumReleaseAgeStrict",
-                "minimumReleaseAgeIgnoreMissingTime",
-                "minimumReleaseAgeExclude",
-                "minimumReleaseAgeExcludePrune",
-            ] {
-                map.entry(key).or_insert(serde_json::Value::Null);
+        if let Some(value) = map.remove("agePolicy") {
+            if value.is_null() {
+                for key in [
+                    "minimumReleaseAge",
+                    "minimumReleaseAgeStrict",
+                    "minimumReleaseAgeIgnoreMissingTime",
+                    "minimumReleaseAgeExclude",
+                    "minimumReleaseAgeExcludePrune",
+                ] {
+                    map.entry(key).or_insert(serde_json::Value::Null);
+                }
+            } else {
+                let mut settings =
+                    Self { age_policy: Some(serde_json::from_value(value)?), ..Self::default() };
+                settings.flatten_age_policy();
+                crate::insert_set_fields(map, &settings);
             }
-        } else {
-            let mut settings =
-                Self { age_policy: Some(serde_json::from_value(value)?), ..Self::default() };
-            settings.flatten_age_policy();
-            crate::insert_set_fields(map, &settings);
         }
+        Self::expand_fetch_policy_delta(map)?;
+        Ok(())
+    }
+
+    fn expand_fetch_policy_delta(
+        map: &mut serde_json::Map<String, serde_json::Value>,
+    ) -> serde_json::Result<()> {
+        let Some(value) = map.remove("fetch") else { return Ok(()) };
+        let flat_keys = [
+            "fetchRetries",
+            "fetchRetryFactor",
+            "fetchRetryMintimeout",
+            "fetchRetryMaxtimeout",
+            "fetchTimeout",
+            "fetchWarnTimeoutMs",
+            "fetchMinSpeedKiBps",
+        ];
+        if value.is_null() {
+            for key in flat_keys {
+                map.insert(key.to_owned(), serde_json::Value::Null);
+            }
+            return Ok(());
+        }
+        // Propagate explicit nulls for sub-fields, as the trust policy does.
+        let object = value.as_object();
+        for (field, alias) in [
+            ("retries", "fetchRetries"),
+            ("retryFactor", "fetchRetryFactor"),
+            ("retryMinTimeout", "fetchRetryMintimeout"),
+            ("retryMaxTimeout", "fetchRetryMaxtimeout"),
+            ("timeout", "fetchTimeout"),
+            ("warnTimeout", "fetchWarnTimeoutMs"),
+            ("minSpeed", "fetchMinSpeedKiBps"),
+        ] {
+            if object.is_some_and(|value| value.get(field).is_some_and(serde_json::Value::is_null))
+            {
+                map.insert(alias.to_owned(), serde_json::Value::Null);
+            }
+        }
+        let mut settings = Self { fetch: Some(serde_json::from_value(value)?), ..Self::default() };
+        settings.flatten_fetch();
+        crate::insert_set_fields(map, &settings);
         Ok(())
     }
 
