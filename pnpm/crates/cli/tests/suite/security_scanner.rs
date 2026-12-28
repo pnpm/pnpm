@@ -109,3 +109,42 @@ fn broken_scanners_fail_closed() {
         assert_blocked(workspace, &["install"], "fatal", reason);
     }
 }
+
+#[test]
+fn ci_scans_once_before_removing_the_existing_tree() {
+    let fixture = CommandTempCwd::init().add_mocked_registry();
+    let workspace = &fixture.workspace;
+    project(workspace);
+    pnpm_in(workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    let marker = workspace.join("node_modules/keep");
+    fs::write(&marker, "keep").unwrap();
+    let output = pnpm_in(workspace)
+        .with_arg("ci")
+        .with_env("TEST_LEVEL", "fatal")
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("blocked by policy"), "{output:?}");
+    assert!(marker.exists());
+
+    fs::write(
+        workspace.join("scanner.mjs"),
+        r"
+import { appendFileSync } from 'node:fs'
+export const scanner = { version: '1', scan() {
+  appendFileSync(new URL('./calls', import.meta.url), 'x')
+  return []
+} }
+",
+    )
+    .unwrap();
+    pnpm_in(workspace)
+        .with_arg("ci")
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(workspace.join("calls")).unwrap(), "x");
+    assert!(!marker.exists());
+}

@@ -84,6 +84,7 @@ struct VerifiedSettledFrozen {
 }
 
 pub(crate) struct PreparedFrozenRun {
+    pub(crate) scanned: bool,
     pub(crate) manifests: Option<HookedManifests>,
     pub(crate) pre_resolution: Option<PreparedPreResolution>,
 }
@@ -101,6 +102,7 @@ impl DeployPreResolution {
         match self {
             Self::Run => None,
             Self::AlreadyApplied => Some(PreparedFrozenRun {
+                scanned: false,
                 manifests: None,
                 pre_resolution: Some(PreparedPreResolution::default()),
             }),
@@ -220,11 +222,26 @@ where
         selection: Option<WorkspaceInstallSelection<'_>>,
         virtual_store_clean: FrozenVirtualStoreClean,
     ) -> Result<PreparedFrozenInstall, InstallError> {
-        self.prepare_frozen_inner::<Reporter, Reporter>(
+        let config = self.context.config;
+        let prepared = self.prepare_frozen_inner::<Reporter, Reporter>(
             selection,
             FrozenValidationPurpose::Ci(virtual_store_clean),
-        )
-        .await
+        ).await?;
+        if let Some(lockfile) = prepared.pre_resolution.hooked_wanted
+            .as_ref()
+            .or(prepared.reconciled.as_deref())
+            .or(prepared.verified_wanted.as_deref())
+        {
+            crate::security_scanner::scan::<Reporter>(
+                prepared.pnpmfile_hook.as_deref(),
+                lockfile,
+                config,
+                false,
+            )
+            .await
+            .map_err(InstallError::SecurityScanner)?;
+        }
+        Ok(prepared)
     }
 
     async fn prepare_frozen_inner<
@@ -290,6 +307,7 @@ where
             return InstallRunOptions { selection, ..Default::default() };
         };
         let same_lockfile = matches_verified_lockfile(self.context.lockfile, &prepared);
+        let scanned = same_lockfile && prepared.pnpmfile_hook.is_some();
         if let Some(hook) = prepared.pnpmfile_hook {
             self.projects.pnpmfile_hook_override = Some(hook);
         }
@@ -306,6 +324,7 @@ where
             },
             manifests: InstallManifestOptions {
                 prepared_frozen: Some(PreparedFrozenRun {
+                    scanned,
                     manifests: Some(prepared.manifests),
                     pre_resolution: same_lockfile.then_some(prepared.pre_resolution),
                 }),

@@ -1,27 +1,33 @@
 const { pathToFileURL } = require('node:url');
 
 function normalizeEsmModule(loaded) {
-  if (Object.hasOwn(loaded, 'module.exports')) return loaded['module.exports'];
   const hasNamedExport = ['hooks', 'finders', 'resolvers', 'fetchers']
     .some((name) => Object.hasOwn(loaded, name));
-  return hasNamedExport || !Object.hasOwn(loaded, 'default') ? loaded : loaded.default;
+  const mod = hasNamedExport || !Object.hasOwn(loaded, 'default') ? loaded : loaded.default;
+  return { mod, scannerSource: Object.hasOwn(loaded, 'scanner') ? loaded : mod };
 }
 
 async function loadPnpmfile(pnpmfilePath) {
-  if (!pnpmfilePath.endsWith('.mjs') && !pnpmfilePath.endsWith('.js')) {
-    const mod = require(pnpmfilePath);
-    return { mod, scannerSource: mod };
+  const file = require.resolve(pnpmfilePath);
+  let loaded;
+  try {
+    loaded = require(file);
+  } catch (error) {
+    if (error?.code !== 'ERR_REQUIRE_ESM' && error?.code !== 'ERR_REQUIRE_ASYNC_MODULE') {
+      throw error;
+    }
+    return normalizeEsmModule(await import(pathToFileURL(file).href));
   }
-  // require(esm) can hide the named scanner behind a 'module.exports' export.
-  // Keep the original hook receiver even when the scanner lives on the namespace.
-  const namespace = await import(pathToFileURL(pnpmfilePath).href);
-  // The CommonJS namespace synthesizes named exports from static analysis.
-  // Read the actual export object, including properties added at runtime.
-  const cached = require.cache[require.resolve(pnpmfilePath)];
-  if (cached && cached.exports === namespace.default) {
-    return { mod: cached.exports, scannerSource: cached.exports };
+  if (Object.prototype.toString.call(loaded) === '[object Module]') {
+    return normalizeEsmModule(loaded);
   }
-  const mod = normalizeEsmModule(namespace);
-  const scannerSource = Object.hasOwn(namespace, 'scanner') ? namespace : mod;
-  return { mod, scannerSource };
+  // Synchronous ESM can expose a separate 'module.exports' object to require.
+  // Keep that receiver for existing hooks and check the namespace for a scanner.
+  if (file.endsWith('.mjs') || file.endsWith('.js') || file.endsWith('.mts') || file.endsWith('.ts')) {
+    const namespace = await import(pathToFileURL(file).href);
+    if (Object.hasOwn(namespace, 'module.exports') && Object.hasOwn(namespace, 'scanner')) {
+      return { mod: loaded, scannerSource: namespace };
+    }
+  }
+  return { mod: loaded, scannerSource: loaded };
 }

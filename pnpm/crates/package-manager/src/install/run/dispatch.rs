@@ -100,7 +100,9 @@ pub(super) async fn dispatch<'install, Reporter: self::Reporter + 'static>(
         .await?;
     super::auto_dedupe::suggest_recording_auto_dedupe::<Reporter>(settled, take_frozen_path);
 
-    if take_frozen_path {
+    if take_frozen_path
+        && !options.manifests.prepared_frozen.as_ref().is_some_and(|run| run.scanned)
+    {
         scan_frozen_packages::<Reporter>(settled).await?;
     }
 

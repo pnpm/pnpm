@@ -361,3 +361,37 @@ export const scanner = { version: '1', scan: async () => [] }
             .is_empty(),
     );
 }
+
+#[tokio::test]
+async fn extensionless_pnpmfile_resolves_default_esm_scanner_and_hooks() {
+    let tmp = TempDir::new().unwrap();
+    std::fs::write(tmp.path().join("package.json"), r#"{"type":"module"}"#).unwrap();
+    std::fs::write(tmp.path().join("hook.cjs"), "").unwrap();
+    std::fs::write(
+        tmp.path().join("hook.js"),
+        "export default { hooks: { readPackage(pkg) { return pkg } }, scanner: { version: '1', scan: () => [] } }",
+    ).unwrap();
+    let worker = NodeWorker::spawn(&tmp.path().join("hook")).await.unwrap();
+    assert!(worker.has_read_package().await.unwrap());
+    assert!(worker.has_scanner().await.unwrap());
+}
+
+#[tokio::test]
+async fn async_pnpmfile_keeps_named_hooks_with_an_interop_export() {
+    let tmp = TempDir::new().unwrap();
+    let file = tmp.path().join(".pnpmfile.mjs");
+    std::fs::write(
+        &file,
+        r"
+await Promise.resolve()
+const interop = {}
+export { interop as 'module.exports' }
+export const hooks = { readPackage(pkg) { return pkg } }
+export const scanner = { version: '1', scan: async () => [] }
+",
+    )
+    .unwrap();
+    let worker = NodeWorker::spawn(&file).await.unwrap();
+    assert!(worker.has_read_package().await.unwrap());
+    assert!(worker.has_scanner().await.unwrap());
+}
