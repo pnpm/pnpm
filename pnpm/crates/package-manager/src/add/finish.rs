@@ -4,9 +4,14 @@ use super::{
 };
 use crate::{
     InstallError,
-    catalog_cleanup::post_install_prune,
+    catalog_cleanup::{
+        post_install_prune,
+        write_workspace_catalogs,
+        write_workspace_catalogs_selected,
+    },
     package_manifest_prefix,
 };
+use pnpm_catalogs_types::Catalogs;
 use pnpm_package_manifest::PackageManifest;
 use pnpm_reporter::{
     LogEvent,
@@ -30,6 +35,8 @@ pub(super) fn finish_single_add<Reporter: self::Reporter>(
         Err(err) => return Err(AddError::Install(err)),
     };
     persist_manifest::<Reporter>(manifest)?;
+    write_workspace_catalogs(add.config, Some(workspace_dir), &Catalogs::new(), None, manifest)
+        .map_err(AddError::WriteWorkspaceManifest)?;
     post_install_prune::<Reporter>(add.config, Some(workspace_dir), manifest)
         .map_err(AddError::WriteWorkspaceManifest)?;
     if let Some(err) = ignored_builds {
@@ -54,7 +61,8 @@ pub(super) fn finish_selected_add<Reporter: self::Reporter>(
         Err(err) => return Err(AddError::Install(err)),
     };
     persist_selected_manifests::<Reporter>(projects, indices)?;
-
+    write_workspace_catalogs_selected(add.config, workspace_dir, &Catalogs::new(), None, projects)
+        .map_err(AddError::WriteWorkspaceManifest)?;
     post_install_prune::<Reporter>(add.config, Some(workspace_dir), manifest)
         .map_err(AddError::WriteWorkspaceManifest)?;
     if let Some(err) = ignored_builds {

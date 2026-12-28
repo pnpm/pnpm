@@ -15,10 +15,7 @@ use crate::{
     CatalogDecision,
     DIRECT_GROUPS,
     DiscoveredWorkspace,
-    catalog_cleanup::{
-        write_workspace_catalogs,
-        write_workspace_catalogs_selected,
-    },
+    catalog_cleanup::WriteWorkspaceCatalogsError,
     emit_initial_package_manifest,
 };
 use futures_util::{
@@ -38,12 +35,19 @@ use pnpm_package_manifest::{
 };
 use pnpm_reporter::Reporter;
 use pnpm_resolving_resolver_base::PreferredVersions;
+use pnpm_workspace_manifest_writer::{
+    UpdateWorkspaceManifestOptions,
+    update_workspace_manifest,
+};
 use std::{
     collections::{
         BTreeSet,
         HashSet,
     },
-    path::PathBuf,
+    path::{
+        Path,
+        PathBuf,
+    },
     sync::Arc,
 };
 
@@ -54,16 +58,24 @@ pub(super) async fn prepare_selected_add<Reporter: self::Reporter>(
     owned: &AddOwned,
 ) -> Result<SelectedAddPreparation, AddError> {
     let prepared = prepare_selected_manifests::<Reporter>(projects, indices, add, owned).await?;
-    write_workspace_catalogs_selected(
-        add.config,
-        &prepared.workspace_dir,
-        &prepared.updated_catalogs,
-        None,
-        projects,
-    )
-    .map_err(AddError::WriteWorkspaceManifest)?;
+    write_added_catalog_entries(&prepared.workspace_dir, &prepared.updated_catalogs)?;
     Ok(prepared)
 }
+
+// Resolution needs new entries immediately. Pruning must wait until the
+// project manifests on disk no longer refer to the old entries.
+fn write_added_catalog_entries(workspace_dir: &Path, updated: &Catalogs) -> Result<(), AddError> {
+    if updated.is_empty() {
+        return Ok(());
+    }
+    update_workspace_manifest(
+        workspace_dir,
+        &UpdateWorkspaceManifestOptions { updated_catalogs: Some(updated), ..Default::default() },
+    )
+    .map_err(WriteWorkspaceCatalogsError::Write)
+    .map_err(AddError::WriteWorkspaceManifest)
+}
+
 pub(super) async fn prepare_single_add<Reporter: self::Reporter>(
     add: AddOptions<'_>,
     owned: &AddOwned,
@@ -91,18 +103,7 @@ pub(super) async fn prepare_single_add<Reporter: self::Reporter>(
         owned.dependency_groups.as_deref(),
     )
     .await?;
-    // Write the new catalog entry to `pnpm-workspace.yaml` before the
-    // install so the resolver reads it back and the lockfile's
-    // `catalogs:` snapshot records the resolved version. The same
-    // write runs the `catalog.unused: prune` pass when configured.
-    write_workspace_catalogs(
-        add.config,
-        Some(&catalog_ctx.workspace_dir),
-        &prepared.updated_catalogs,
-        None,
-        manifest,
-    )
-    .map_err(AddError::WriteWorkspaceManifest)?;
+    write_added_catalog_entries(&catalog_ctx.workspace_dir, &prepared.updated_catalogs)?;
     if let Some(projects) = &mut workspace_projects {
         crate::install::replace_project_manifest(projects, manifest);
     }
