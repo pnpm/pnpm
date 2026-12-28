@@ -1,7 +1,8 @@
 //! Reject host-filesystem and path-based `workspace:` dependencies declared by
 //! non-local packages while preserving workspace hooks, `packageExtensions`,
 //! `overrides`, `linkWorkspacePackages: deep`, and package-internal
-//! `link:<root>/...` links.
+//! `link:<root>/...` links. Also reject the subdependencies that
+//! `blockExoticSubdeps` covers.
 
 pub(crate) use peers_and_overrides::{
     HoistedPeerReachability,
@@ -13,6 +14,7 @@ use super::{
     super::{
         ResolveDependencyTreeError,
         lock_recoverable,
+        manifest::is_exotic_resolved_via,
         tree_ctx::TreeCtx,
     },
     ChildEdge,
@@ -137,6 +139,31 @@ pub(super) fn reject_non_local_filesystem_subdep(
         return Ok(());
     }
     Err(local_subdep_error(parent_id, alias, specifier))
+}
+
+/// Reject a subdependency from an exotic source, such as git or a tarball URL,
+/// under `blockExoticSubdeps`. A workspace package may declare one.
+pub(super) fn reject_exotic_subdep(
+    ctx: &TreeCtx,
+    wanted: &WantedDependency,
+    result: &ResolveResult,
+    depth: i32,
+    parent_is_workspace: bool,
+) -> Result<(), ResolveDependencyTreeError> {
+    if !ctx.options.base.policy.block_exotic_subdeps
+        || depth == 0
+        || parent_is_workspace
+        || !is_exotic_resolved_via(&result.resolved_via)
+    {
+        return Ok(());
+    }
+    Err(ResolveDependencyTreeError::ExoticSubdep {
+        specifier: wanted.alias
+            .clone()
+            .or_else(|| wanted.bare_specifier.clone())
+            .unwrap_or_default(),
+        resolved_via: result.resolved_via.clone(),
+    })
 }
 
 fn reject_retained_local_specs(
