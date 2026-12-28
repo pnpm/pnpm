@@ -552,12 +552,11 @@ fn remove_duplicate_regular_dependencies(value: &mut Value, removed_optionals: &
 }
 
 fn insert_peer_dependency(value: &mut Value, name: String, spec: String) {
-    if value.get("peerDependencies").is_none() {
-        value["peerDependencies"] = Value::Object(serde_json::Map::new());
+    let peers = &mut value["peerDependencies"];
+    if !peers.is_object() {
+        *peers = Value::Object(serde_json::Map::new());
     }
-    if let Some(peers) = value.get_mut("peerDependencies").and_then(Value::as_object_mut) {
-        peers.insert(name, Value::String(spec));
-    }
+    peers[name] = Value::String(spec);
 }
 
 fn remove_peer_dependency(value: &mut Value, name: &str) {

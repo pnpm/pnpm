@@ -377,18 +377,25 @@ fn dash_override_deletes_optional_peer_metadata() {
 fn a_version_override_supplies_a_range_for_an_implicit_optional_peer() {
     let overrides = parsed(&[("parent@1>debug", "4.4.3")]);
     let overrider = VersionsOverrider::new(&overrides, Path::new("/workspace"));
-    let original = std::sync::Arc::new(json!({
-        "name": "parent",
-        "version": "1.0.0",
-        "peerDependenciesMeta": {
-            "debug": { "optional": true },
-            "other": { "optional": true },
-        },
-    }));
-    let updated = overrider.apply_to_arc(std::sync::Arc::clone(&original), None);
+    let metadata = json!({
+        "debug": { "optional": true },
+        "other": { "optional": true },
+    });
+    for peers in [None, Some(Value::Null), Some(json!([]))] {
+        let mut manifest = json!({
+            "name": "parent",
+            "version": "1.0.0",
+            "peerDependenciesMeta": metadata,
+        });
+        if let Some(peers) = peers {
+            manifest["peerDependencies"] = peers;
+        }
+        let updated = overrider.apply_to_arc(std::sync::Arc::new(manifest), None);
 
-    assert_eq!(updated["peerDependencies"], json!({ "debug": "4.4.3" }));
-    assert_eq!(updated["peerDependenciesMeta"], original["peerDependenciesMeta"]);
+        dbg!(&updated);
+        assert_eq!(updated["peerDependencies"], json!({ "debug": "4.4.3" }));
+        assert_eq!(updated["peerDependenciesMeta"], metadata);
+    }
 }
 
 #[test]
