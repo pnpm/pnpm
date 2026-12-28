@@ -135,6 +135,9 @@ pub enum RecursiveRunError {
     RecursiveFail {
         #[error(not(source))]
         count: usize,
+        /// The exit of the failed script with the highest exit code, which
+        /// is how pnpm ends.
+        exit: ScriptExit,
     },
 
     #[display("\"pnpm recursive run\" failed in {prefix}")]
@@ -149,15 +152,6 @@ pub enum RecursiveRunError {
     #[display("You must specify the script you want to run")]
     #[diagnostic(code(ERR_PNPM_SCRIPT_NAME_IS_REQUIRED))]
     ScriptNameRequired,
-}
-
-/// How the script that stopped a recursive run exited. `None` when `error`
-/// is any other failure.
-pub(crate) fn failed_script_exit(error: &miette::Report) -> Option<ScriptExit> {
-    match error.downcast_ref() {
-        Some(RecursiveRunError::RecursiveRunFirstFail { exit, .. }) => Some(*exit),
-        _ => None,
-    }
 }
 
 pub enum RecursiveRunOutcome {
@@ -276,7 +270,7 @@ struct PreparedRun {
     task_run_state: crate::cli_args::task_run_state::TaskRunState,
 }
 
-struct FirstFailure {
+struct FailedTask {
     prefix: String,
     exit: ScriptExit,
 }
@@ -285,8 +279,9 @@ struct FirstFailure {
 struct RunResults {
     statuses: IndexMap<String, ExecutionStatus>,
     ran_a_command: bool,
-    /// The first failed project, when `--bail` stopped the run.
-    first_failure: Option<FirstFailure>,
+    /// The failed task with the highest exit code. With `--bail` it is the
+    /// only one: the run cancels the tasks still running beside it.
+    failure: Option<FailedTask>,
     /// How the first script the user's interrupt ended exited.
     interrupted: Option<ScriptExit>,
 }
@@ -330,7 +325,7 @@ impl RecursiveRun<'_, '_> {
                 task_run_state: &prepared.task_run_state,
             },
             &results.statuses,
-            results.first_failure,
+            results.failure,
         )?;
         Ok(RecursiveRunOutcome::Done)
     }
@@ -490,7 +485,7 @@ impl RecursiveRun<'_, '_> {
             outcome: RunOutcome {
                 result: &slots.result,
                 has_command: &slots.has_command,
-                first_failure: &slots.first_failure,
+                failure: &slots.failure,
                 interrupted: &slots.interrupted,
                 abort: &slots.abort,
                 process_tracker: process_tracker.as_ref(),
@@ -514,7 +509,7 @@ impl RecursiveRun<'_, '_> {
                 on_task_skipped: &on_task_skipped,
             },
         );
-        slots.into_results(bail)
+        slots.into_results()
     }
 }
 

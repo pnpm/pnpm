@@ -61,7 +61,10 @@ pub use run_script::{
     ScriptOutput,
     run_script,
 };
-pub use script_exit::ScriptExit;
+pub use script_exit::{
+    ScriptExit,
+    ScriptExitRank,
+};
 pub use script_options::{
     ScriptEnvironment,
     ScriptExecutionOptions,

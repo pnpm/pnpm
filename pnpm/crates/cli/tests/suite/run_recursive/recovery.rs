@@ -519,6 +519,54 @@ fn recursive_run_bail_ends_with_the_signal_that_killed_the_script() {
     drop(root);
 }
 
+#[test]
+fn recursive_run_no_bail_exits_with_the_highest_code_of_the_failed_scripts() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let build = |name: &str, body: &str| json!({ "name": name, "version": "1.0.0", "scripts": { "build": body } });
+    write_workspace(
+        &workspace,
+        &[
+            ("project-1", build("project-1", "exit 3")),
+            ("project-2", build("project-2", "exit 5")),
+            ("project-3", build("project-3", "exit 4")),
+        ],
+    );
+
+    let output = pacquet
+        .with_args(["--no-bail", "--workspace-concurrency=1", "-r", "run", "build"])
+        .output()
+        .expect("spawn pacquet");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("failed in 3 packages"), "stderr: {stderr}");
+    assert_eq!(output.status.code(), Some(5), "the highest exit code must win");
+
+    drop(root);
+}
+
+#[cfg(unix)]
+#[test]
+fn recursive_run_no_bail_ends_with_the_signal_that_killed_a_script() {
+    use std::os::unix::process::ExitStatusExt;
+
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let build = |name: &str, body: &str| json!({ "name": name, "version": "1.0.0", "scripts": { "build": body } });
+    write_workspace(
+        &workspace,
+        &[
+            ("project-1", build("project-1", "kill -9 $$")),
+            ("project-2", build("project-2", "exit 5")),
+        ],
+    );
+
+    let output = pacquet
+        .with_args(["--no-bail", "-r", "run", "build"])
+        .output()
+        .expect("spawn pacquet");
+    assert_eq!(output.status.signal(), Some(9), "output: {output:?}");
+
+    drop(root);
+}
+
 /// The built-in shell reports 256 for `exit -256`, which a Unix exit status
 /// truncates to 0. Windows keeps all 32 bits.
 #[test]
