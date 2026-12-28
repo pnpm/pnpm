@@ -140,23 +140,22 @@ pub(crate) fn decide_catalog_outcome(
         return Ok(CatalogDecisionOutcome { decision: CatalogDecision::KeepDirect, warning: None });
     }
 
-    let catalog_name = per_dep_catalog_name(dep.prev_specifier, save_catalog_name);
-    let catalog_specifier = if catalog_name == DEFAULT_CATALOG_NAME {
-        "catalog:".to_string()
-    } else {
-        format!("catalog:{catalog_name}")
-    };
-
-    if dep.bare_specifier == catalog_specifier {
+    if parse_catalog_protocol(dep.bare_specifier).is_some() {
         return Ok(CatalogDecisionOutcome {
             decision: CatalogDecision::Catalog {
-                manifest_specifier: catalog_specifier,
+                manifest_specifier: dep.bare_specifier.to_string(),
                 updated_entry: None,
             },
             warning: None,
         });
     }
 
+    let catalog_name = per_dep_catalog_name(dep.prev_specifier, save_catalog_name);
+    let catalog_specifier = if catalog_name == DEFAULT_CATALOG_NAME {
+        "catalog:".to_string()
+    } else {
+        format!("catalog:{catalog_name}")
+    };
     decide_catalog_entry(catalog_mode, catalogs, dep, prefix, catalog_name, catalog_specifier)
 }
 

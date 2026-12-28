@@ -515,6 +515,26 @@ fn a_bare_workspace_add_uses_the_local_package_and_saved_protocol_setting() {
 }
 
 #[test]
+fn first_add_keeps_an_explicit_named_catalog_reference() {
+    for mode in ["prefer", "strict"] {
+        let settings = format!(
+            "{}catalogMode: {mode}\ncatalogs:\n  custom:\n    bar: 1.0.0\n",
+            linking_settings(None),
+        );
+        let (root, app) =
+            workspace_with_lib(&settings, &[("bar", "1.0.0")], "packages/app/package.json");
+        let yaml = app.join("../../pnpm-workspace.yaml");
+        let before = std::fs::read(&yaml).unwrap();
+
+        add_in(&app, "bar@catalog:custom");
+
+        assert_eq!(saved_spec(&app, "bar").as_deref(), Some("catalog:custom"));
+        assert_eq!(std::fs::read(&yaml).unwrap(), before);
+        drop(root);
+    }
+}
+
+#[test]
 fn a_workspace_add_at_a_dist_tag_keeps_the_local_package_over_a_matching_catalog_entry() {
     const LIB: &str = "@pnpm.e2e/ws-tagged";
     let settings =
