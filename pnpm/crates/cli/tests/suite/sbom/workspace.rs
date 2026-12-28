@@ -1,4 +1,5 @@
 use super::{
+    assert_dev_component,
     copy_fixture,
     cyclonedx_component,
     dedicated_workspace_with_reachable_project,
@@ -6,6 +7,7 @@ use super::{
     run_sbom_json,
     split_root_names,
 };
+use assert_cmd::prelude::*;
 use std::{
     collections::HashSet,
     fs,
@@ -724,6 +726,116 @@ fn sbom_workspace_filter_selects_importer() {
         .collect();
     assert!(names.contains(&"is-positive"), "app-a dep should be included");
     assert!(!names.contains(&"is-negative"), "app-b dep should be excluded by filter");
+}
+
+#[test]
+fn sbom_dev_scope_follows_the_projects_in_each_report() {
+    let tmp = copy_fixture("workspace-sbom-populated");
+    fs::write(
+        tmp.path().join("pnpm-lock.yaml"),
+        r"lockfileVersion: '9.0'
+importers:
+  .: {}
+  app-a:
+    devDependencies:
+      shared: {specifier: 1.0.0, version: 1.0.0}
+      shared-lib: {specifier: 'workspace:*', version: 'link:../shared-lib'}
+  app-b:
+    dependencies:
+      shared: {specifier: 1.0.0, version: 1.0.0}
+      shared-lib: {specifier: 'workspace:*', version: 'link:../shared-lib'}
+  shared-lib:
+    dependencies:
+      leaf: {specifier: 1.0.0, version: 1.0.0}
+snapshots:
+  leaf@1.0.0: {}
+  shared@1.0.0:
+    dependencies:
+      trans: 1.0.0
+  trans@1.0.0: {}
+",
+    )
+    .unwrap();
+    let filtered = run_sbom_json(tmp.path(), "cyclonedx", &["--filter", "app-a"]);
+    let prod = run_sbom_json(tmp.path(), "cyclonedx", &["--prod", "--filter", "app-a"]);
+    assert_eq!(prod["components"], serde_json::json!([]), "{prod}");
+    let merged =
+        run_sbom_json(tmp.path(), "cyclonedx", &["--filter", "app-a", "--filter", "app-b"]);
+    let linked = merged["dependencies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|dep| dep["ref"] == "pkg:npm/shared-lib@0.1.0")
+        .unwrap_or_else(|| panic!("missing shared-lib dependencies in {merged}"));
+    assert_eq!(linked["dependsOn"], serde_json::json!(["pkg:npm/leaf@1.0.0"]), "{merged}");
+    let split =
+        pacquet(tmp.path(), ["sbom", "--sbom-format", "cyclonedx", "--lockfile-only", "--split"])
+            .assert()
+            .success();
+    let reports: Vec<_> = serde_json::Deserializer::from_slice(&split.get_output().stdout)
+        .into_iter::<serde_json::Value>()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let report = |name: &str| {
+        reports
+            .iter()
+            .find(|bom| bom["metadata"]["component"]["name"] == name)
+            .unwrap()
+    };
+    for name in ["shared", "trans", "shared-lib", "leaf"] {
+        assert_dev_component(&filtered, name);
+        assert_dev_component(report("app-a"), name);
+        for bom in [report("app-b"), &merged] {
+            assert!(cyclonedx_component(bom, name).get("scope").is_none(), "{name} in {bom}");
+        }
+    }
+}
+
+#[test]
+fn sbom_dev_scope_does_not_depend_on_the_included_groups() {
+    let tmp = copy_fixture("workspace-sbom-populated");
+    fs::write(tmp.path().join("app-a/package.json"), r#"{"peerDependencies":{"host":"1.0.0"}}"#)
+        .unwrap();
+    fs::write(
+        tmp.path().join("pnpm-lock.yaml"),
+        r"lockfileVersion: '9.0'
+importers:
+  .: {}
+  app-a:
+    dependencies:
+      plugin: {specifier: 1.0.0, version: 1.0.0(host@1.0.0)}
+    devDependencies:
+      host: {specifier: 1.0.0, version: 1.0.0}
+      tool: {specifier: 1.0.0, version: 1.0.0}
+packages:
+  host@1.0.0:
+    resolution: {integrity: sha512-AAAA}
+  plugin@1.0.0:
+    resolution: {integrity: sha512-AAAA}
+    peerDependencies: {host: '*'}
+    peerDependenciesMeta: {host: {optional: true}}
+  shared@1.0.0:
+    resolution: {integrity: sha512-AAAA}
+  tool@1.0.0:
+    resolution: {integrity: sha512-AAAA}
+snapshots:
+  host@1.0.0: {}
+  plugin@1.0.0(host@1.0.0):
+    dependencies: {shared: 1.0.0}
+    optionalDependencies: {host: 1.0.0}
+  shared@1.0.0: {}
+  tool@1.0.0:
+    dependencies: {shared: 1.0.0}
+",
+    )
+    .unwrap();
+    for flags in [&[][..], &["--dev"], &["--exclude-peers"]] {
+        let args = [&["--filter", "./app-a"], flags].concat();
+        let bom = run_sbom_json(tmp.path(), "cyclonedx", &args);
+        assert_dev_component(&bom, "host");
+        assert_dev_component(&bom, "tool");
+        assert!(cyclonedx_component(&bom, "shared").get("scope").is_none(), "{flags:?}: {bom}");
+    }
 }
 
 #[test]

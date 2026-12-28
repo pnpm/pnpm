@@ -165,18 +165,18 @@ fn sbom_dev_only_scope_excluded() {
     let tmp = copy_fixture("with-dev-dependency");
     let parsed = run_sbom_json(tmp.path(), "cyclonedx", &[]);
 
-    let components = parsed["components"].as_array().expect("components array");
-    let typescript = components
-        .iter()
-        .find(|comp| comp["name"] == "typescript")
-        .expect("find typescript");
-    assert_eq!(typescript["scope"], "excluded");
+    assert_dev_component(&parsed, "typescript");
+}
 
-    let props = typescript["properties"].as_array().expect("properties");
+fn assert_dev_component(bom: &serde_json::Value, name: &str) {
+    let component = cyclonedx_component(bom, name);
+    assert_eq!(component["scope"], "excluded", "{component}");
+    let props = component["properties"].as_array().expect("properties");
     assert!(
         props
             .iter()
             .any(|prop| prop["name"] == "cdx:npm:package:development" && prop["value"] == "true"),
+        "{component}",
     );
 }
 

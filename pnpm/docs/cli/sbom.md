@@ -52,7 +52,7 @@ A [tool](../tools.md) that does not come from npm has another purl:
 
 If `pnpm-lock.yaml` records a download for each of several platforms, the SBOM lists them all. CycloneDX has a `distribution` external reference for each one, with the platforms in its `comment`. SPDX lists them in `sourceInfo`, and `downloadLocation` is `NOASSERTION`. Credentials, query strings, and fragments are stripped from the download URLs of tools.
 
-CycloneDX output marks components reachable only through `devDependencies` with `scope: "excluded"` and the `cdx:npm:package:development` property. Runtime components, including installed optional dependencies, use the default required scope.
+Each CycloneDX report starts from its selected projects. It marks components reachable only through `devDependencies` with `scope: "excluded"` and the `cdx:npm:package:development` property. Runtime components, including installed optional dependencies, use the default required scope.
 
 ## Options
 
