@@ -181,6 +181,68 @@ impl From<TrustCleanup> for UnusedEntryPolicy {
     }
 }
 
+/// A fetch timeout or retry delay: a whole number of milliseconds, or a
+/// duration string such as `10s`, `1min`, `500ms` or `1h`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "FetchDurationInput")]
+pub struct FetchDuration(u64);
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum FetchDurationInput {
+    Millis(u64),
+    Duration(String),
+}
+
+impl TryFrom<FetchDurationInput> for FetchDuration {
+    type Error = &'static str;
+
+    fn try_from(input: FetchDurationInput) -> Result<Self, Self::Error> {
+        match input {
+            FetchDurationInput::Millis(ms) => Ok(Self(ms)),
+            FetchDurationInput::Duration(duration) => {
+                const INVALID: &str = "expected a number of milliseconds or a duration such as 10s, 1min, 500ms or 1h";
+                let digit_end = duration
+                    .bytes()
+                    .position(|byte| !byte.is_ascii_digit())
+                    .unwrap_or(duration.len());
+                let (amount_str, unit) = duration.split_at(digit_end);
+                if amount_str.is_empty() || unit.is_empty() {
+                    return Err(INVALID);
+                }
+                let amount = amount_str.parse::<u64>().map_err(|_| INVALID)?;
+                let factor = match unit {
+                    "ms" => 1,
+                    "s" => 1_000,
+                    "m" | "min" => 60_000,
+                    "h" => 3_600_000,
+                    "d" => 86_400_000,
+                    _ => return Err(INVALID),
+                };
+                amount
+                    .checked_mul(factor)
+                    .map(Self)
+                    .ok_or("duration exceeds the maximum number of milliseconds")
+            }
+        }
+    }
+}
+
+/// The `fetch` section: retries, back-off, timeouts and minimum speed, in
+/// one place. Nested fields win over their flat `fetchRetries` / ...
+/// counterparts after `flatten_fetch` runs.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FetchSettings {
+    pub retries: Option<u32>,
+    pub retry_factor: Option<u32>,
+    pub retry_min_timeout: Option<FetchDuration>,
+    pub retry_max_timeout: Option<FetchDuration>,
+    pub timeout: Option<FetchDuration>,
+    pub warn_timeout: Option<FetchDuration>,
+    pub min_speed: Option<u64>,
+}
+
 impl WorkspaceSettings {
     pub(crate) fn trust_policy_mode(&self) -> Option<TrustPolicy> {
         match self.trust_policy.as_ref()? {
@@ -253,6 +315,27 @@ impl WorkspaceSettings {
     pub(crate) fn flatten_release_policies(&mut self) {
         self.flatten_trust_policy();
         self.flatten_age_policy();
+        self.flatten_fetch();
+    }
+
+    fn flatten_fetch(&mut self) {
+        let Some(section) = self.fetch.take() else { return };
+        overlay_some(&mut self.fetch_retries, section.retries);
+        overlay_some(&mut self.fetch_retry_factor, section.retry_factor);
+        overlay_some(
+            &mut self.fetch_retry_mintimeout,
+            section.retry_min_timeout.map(|duration| duration.0),
+        );
+        overlay_some(
+            &mut self.fetch_retry_maxtimeout,
+            section.retry_max_timeout.map(|duration| duration.0),
+        );
+        overlay_some(&mut self.fetch_timeout, section.timeout.map(|duration| duration.0));
+        overlay_some(
+            &mut self.fetch_warn_timeout_ms,
+            section.warn_timeout.map(|duration| duration.0),
+        );
+        overlay_some(&mut self.fetch_min_speed_ki_bps, section.min_speed);
     }
 
     fn flatten_age_policy(&mut self) {

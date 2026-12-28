@@ -284,6 +284,59 @@ userAgent: my-agent/2.0
 }
 
 #[test]
+fn parses_fetch_section_from_yaml_and_applies() {
+    let yaml = r"
+fetch:
+  retries: 7
+  retryFactor: 4
+  retryMinTimeout: 500ms
+  retryMaxTimeout: 2min
+  timeout: 10s
+  warnTimeout: 1min
+  minSpeed: 100
+";
+    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
+    let section = settings.fetch.as_ref().expect("fetch section");
+    assert_eq!(section.retries, Some(7));
+    assert_eq!(section.retry_factor, Some(4));
+    assert_eq!(section.min_speed, Some(100));
+
+    let mut config = Config::new();
+    settings.apply_to(&mut config, Path::new("/irrelevant"));
+    assert_eq!(config.fetch_retries, 7);
+    assert_eq!(config.fetch_retry_factor, 4);
+    assert_eq!(config.fetch_retry_mintimeout, 500);
+    assert_eq!(config.fetch_retry_maxtimeout, 120_000);
+    assert_eq!(config.fetch_timeout, 10_000);
+    assert_eq!(config.fetch_warn_timeout_ms, 60_000);
+    assert_eq!(config.fetch_min_speed_ki_bps, 100);
+}
+
+#[test]
+fn fetch_nested_field_wins_over_flat_counterpart() {
+    let yaml = r"
+fetch:
+  timeout: 30s
+fetchTimeout: 60000
+";
+    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
+    assert_eq!(settings.fetch_timeout, Some(60_000));
+
+    let mut config = Config::new();
+    settings.apply_to(&mut config, Path::new("/irrelevant"));
+    assert_eq!(config.fetch_timeout, 30_000);
+}
+
+#[test]
+fn fetch_section_rejects_invalid_duration() {
+    let yaml = r"
+fetch:
+  timeout: not-a-duration
+";
+    assert!(serde_saphyr::from_str::<WorkspaceSettings>(yaml).is_err());
+}
+
+#[test]
 fn parses_max_tarball_unpacked_size() {
     let mut config = Config::new();
     assert_eq!(config.max_tarball_unpacked_size, pnpm_network::DEFAULT_MAX_TARBALL_UNPACKED_SIZE);

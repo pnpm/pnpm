@@ -23,6 +23,7 @@ use super::{
     parse_settings_file,
     read_workspace_document,
     registries::RegistryEntry,
+    release_policies::FetchSettings,
 };
 use crate::{
     AuditConfig,
@@ -326,6 +327,8 @@ pub struct WorkspaceSettings {
     pub side_effects_cache: Option<SideEffectsCacheSetting>,
     /// The boolean spelling of `sideEffectsCache: { read: true, write: false }`.
     pub side_effects_cache_readonly: Option<bool>,
+    /// `fetch` retries, back-off, timeouts and minimum speed.
+    pub fetch: Option<FetchSettings>,
     pub fetch_retries: Option<u32>,
     pub fetch_retry_factor: Option<u32>,
     pub fetch_retry_mintimeout: Option<u64>,

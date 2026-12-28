@@ -22,6 +22,7 @@ const TYPED_WORKSPACE_MANIFEST_KEYS = [
   'configDependencies',
   'enableGlobalVirtualStore',
   'externalDependencies',
+  'fetch',
   'httpProxy',
   'httpsProxy',
   'ignoredOptionalDependencies',

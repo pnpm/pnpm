@@ -83,6 +83,7 @@ define_workspace_only_groups! {
         virtual_store_only,
         peers_suffix_max_length,
         lockfile,
+        fetch,
         lockfile_dir,
         frozen_lockfile,
         deploy_all_files,

@@ -253,6 +253,7 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
 * [maxsockets](./settings/network.md#maxsockets)
 * [strictSsl](./settings/network.md#strictssl)
 * [userAgent](./settings/network.md#useragent)
+* [fetch](./settings/network.md#fetch)
 
 ### Request settings
 

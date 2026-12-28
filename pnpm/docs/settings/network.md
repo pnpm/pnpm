@@ -176,3 +176,25 @@ Added in: v12.15.0
 The most bytes the files of one package may unpack to. A package whose files total more fails to install. A package from a [tar registry](../registries.md#tar-registries) is also held to its `dist.unpackedSize`.
 
 pnpm checks this as it decodes a tarball, before it can verify the tarball's hash, so a hostile registry cannot make it write more than this much.
+
+## fetch
+
+* Type: **Section**
+
+Groups the fetch retries, back-off, timeouts and minimum speed in one place. Nested fields take precedence over their flat counterparts, such as `fetchRetries` and `fetchTimeout`, when both are set in the same file.
+
+| Nested field | Flat spelling | Default |
+| --- | --- | --- |
+| `retries` | `fetchRetries` | **2** |
+| `retryFactor` | `fetchRetryFactor` | **10** |
+| `retryMinTimeout` | `fetchRetryMintimeout` | **10000 (10 seconds)** |
+| `retryMaxTimeout` | `fetchRetryMaxtimeout` | **60000 (1 minute)** |
+| `timeout` | `fetchTimeout` | **60000 (1 minute)** |
+| `warnTimeout` | `fetchWarnTimeoutMs` | **10000 ms (10 seconds)** |
+| `minSpeed` | `fetchMinSpeedKiBps` | **50 KiB/s** |
+
+Timeouts and retry delays accept either a whole number of milliseconds or a
+duration string such as `10s`, `1min`, `500ms` or `1h`.
+
+The flat spellings keep working and are documented individually above; only the
+nested `fetch` section is new.

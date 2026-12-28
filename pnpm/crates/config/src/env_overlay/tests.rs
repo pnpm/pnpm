@@ -596,6 +596,7 @@ const SETTINGS_NOT_READ_FROM_ENV: &[&str] = &[
     "catalogs",
     "cleanupUnusedCatalogs",
     "configDependencies",
+    "fetch",
     "ignoredBuiltDependencies",
     "init",
     "namedRegistries",
