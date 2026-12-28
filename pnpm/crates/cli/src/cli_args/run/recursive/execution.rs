@@ -5,7 +5,7 @@ use super::{
         execution::script_concurrency,
         run_stages,
     },
-    FirstFailure,
+    FailedTask,
     RecursiveRun,
     RunResults,
     script_budget::{
@@ -55,7 +55,7 @@ use std::{
 pub(super) struct RunSlots {
     pub(super) result: Mutex<IndexMap<String, ExecutionStatus>>,
     pub(super) has_command: AtomicUsize,
-    pub(super) first_failure: Mutex<Option<FirstFailure>>,
+    pub(super) failure: Mutex<Option<FailedTask>>,
     pub(super) interrupted: Mutex<Option<ScriptExit>>,
     pub(super) abort: Mutex<Option<miette::Report>>,
 }
@@ -70,7 +70,7 @@ impl RunSlots {
                     .collect(),
             ),
             has_command: AtomicUsize::new(0),
-            first_failure: Mutex::new(None),
+            failure: Mutex::new(None),
             interrupted: Mutex::new(None),
             abort: Mutex::new(None),
         }
@@ -82,16 +82,14 @@ impl RunSlots {
             .status = Status::Skipped;
     }
 
-    pub(super) fn into_results(self, bail: bool) -> miette::Result<RunResults> {
+    pub(super) fn into_results(self) -> miette::Result<RunResults> {
         if let Some(error) = self.abort.into_inner().expect("abort slot lock is not poisoned") {
             return Err(error);
         }
-        let first_failure =
-            self.first_failure.into_inner().expect("first-failure lock is not poisoned");
         Ok(RunResults {
             statuses: self.result.into_inner().expect("summary lock is not poisoned"),
             ran_a_command: self.has_command.load(Ordering::Relaxed) > 0,
-            first_failure: bail.then_some(first_failure).flatten(),
+            failure: self.failure.into_inner().expect("failure slot lock is not poisoned"),
             interrupted: self.interrupted
                 .into_inner()
                 .expect("interrupted slot lock is not poisoned"),
@@ -146,7 +144,7 @@ impl TaskRunner<'_, '_, '_> {
 pub(super) struct RunOutcome<'a> {
     pub(super) result: &'a Mutex<IndexMap<String, ExecutionStatus>>,
     pub(super) has_command: &'a AtomicUsize,
-    pub(super) first_failure: &'a Mutex<Option<FirstFailure>>,
+    pub(super) failure: &'a Mutex<Option<FailedTask>>,
     pub(super) interrupted: &'a Mutex<Option<ScriptExit>>,
     pub(super) abort: &'a Mutex<Option<miette::Report>>,
     pub(super) process_tracker: Option<&'a ProcessTracker>,
@@ -168,7 +166,7 @@ impl RunOutcome<'_> {
         if node.requested {
             self.has_command.fetch_add(execution.has_command, Ordering::Relaxed);
         }
-        let first_failure = execution.first_failure;
+        let failure = execution.failure;
         let cancelled = execution.cancelled;
         let recursion_guarded = execution.recursion_guarded;
         if let Some(exit) = execution.interrupted {
@@ -181,14 +179,14 @@ impl RunOutcome<'_> {
         if cancelled {
             return TaskCompletion::Cancelled;
         }
-        if let Some(exit) = first_failure {
-            self.first_failure
-                .lock()
-                .expect("first-failure slot lock is not poisoned")
-                .get_or_insert_with(|| FirstFailure {
-                    prefix: node.project.to_string_lossy().into_owned(),
-                    exit,
-                });
+        if let Some(exit) = failure {
+            let failed = FailedTask { prefix: node.project.to_string_lossy().into_owned(), exit };
+            let mut slot = self.failure.lock().expect("failure slot lock is not poisoned");
+            *slot = slot
+                .take()
+                .into_iter()
+                .chain([failed])
+                .max_by_key(|task| task.exit.reported_code());
             return TaskCompletion::Failed;
         }
         // A task the recursion guard skipped never ran, so it is not one
@@ -222,7 +220,8 @@ struct ProjectExecution {
     has_command: usize,
     cancelled: bool,
     recursion_guarded: bool,
-    first_failure: Option<ScriptExit>,
+    /// The exit of the failed script with the highest exit code.
+    failure: Option<ScriptExit>,
     /// How the first script the user's interrupt ended exited.
     interrupted: Option<ScriptExit>,
 }
@@ -320,7 +319,7 @@ impl ScriptRunState {
                 has_command: 0,
                 cancelled: false,
                 recursion_guarded: false,
-                first_failure: None,
+                failure: None,
                 interrupted: None,
             },
             failed: false,
@@ -408,7 +407,10 @@ fn apply_script_result(
         return false;
     }
     state.failed = true;
-    state.execution.first_failure.get_or_insert(status);
+    state.execution.failure = state.execution.failure
+        .into_iter()
+        .chain([status])
+        .max_by_key(|exit| exit.reported_code());
     record_script_failure(&mut state.execution.status, ctx.dir, status, duration);
     true
 }

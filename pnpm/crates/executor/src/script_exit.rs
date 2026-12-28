@@ -33,6 +33,26 @@ impl ScriptExit {
         }
     }
 
+    /// The code a shell reports once pnpm ends like this script did. A
+    /// child killed by a signal counts as 128 plus the signal number.
+    #[must_use]
+    pub fn reported_code(self) -> u32 {
+        #[cfg(any(unix, target_family = "wasm"))]
+        if let Self::Process(status) = self {
+            #[cfg(unix)]
+            use std::os::unix::process::ExitStatusExt;
+            if let Some(signal) = status.signal() {
+                return 128 + signal.unsigned_abs();
+            }
+        }
+        let code = self.code().unwrap_or(1).cast_unsigned();
+        if cfg!(unix) && code != 0 {
+            // The OS keeps only the low eight bits, so 256 would read as success.
+            return (code & 0xff).max(1);
+        }
+        code
+    }
+
     /// The name of the signal that killed the child, such as `SIGKILL`.
     /// `None` for a script that exited with a code, and for a signal
     /// without a POSIX name.

@@ -7,7 +7,6 @@ pub(super) use execution::{
 };
 pub(crate) use injected_sync::project_modules_dirs;
 pub(super) use listing::ScriptSelector;
-pub(crate) use recursive::failed_script_exit;
 pub(super) use recursive::task_declaration;
 
 use super::{
@@ -44,6 +43,7 @@ use miette::Diagnostic;
 use pnpm_config::Config;
 use pnpm_executor::{
     ProcessTracker,
+    ScriptExit,
     ScriptOutput,
 };
 use pnpm_package_manifest::PackageManifest;
@@ -51,7 +51,10 @@ use pnpm_workspace::{
     ReadProjectManifestOnlyError,
     read_project_manifest_only,
 };
-use recursive::RecursiveRunOutcome;
+use recursive::{
+    RecursiveRunError,
+    RecursiveRunOutcome,
+};
 use std::{
     env,
     path::{
@@ -138,7 +141,14 @@ pub enum RunError {
 
     #[display("Some scripts failed: {failed} of {total}")]
     #[diagnostic(code(ERR_PNPM_RUN_FAILED), help("{hint}"))]
-    SomeScriptsFailed { failed: usize, total: usize, hint: String },
+    SomeScriptsFailed {
+        failed: usize,
+        total: usize,
+        hint: String,
+        /// The exit of the failed script with the highest exit code, which
+        /// is how pnpm ends.
+        exit: ScriptExit,
+    },
 
     #[display("The --dry-run option is only supported with recursive runs")]
     #[diagnostic(
@@ -148,6 +158,19 @@ pub enum RunError {
         )
     )]
     DryRunNotRecursive,
+}
+
+/// How pnpm ends for an `error` that reports failed scripts. `None` for any
+/// other failure.
+pub(crate) fn failed_script_exit(error: &miette::Report) -> Option<ScriptExit> {
+    if let Some(RunError::SomeScriptsFailed { exit, .. }) = error.downcast_ref() {
+        return Some(*exit);
+    }
+    match error.downcast_ref()? {
+        RecursiveRunError::RecursiveFail { exit, .. }
+        | RecursiveRunError::RecursiveRunFirstFail { exit, .. } => Some(*exit),
+        _ => None,
+    }
 }
 
 impl RunError {

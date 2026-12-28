@@ -285,7 +285,7 @@ fn no_bail_reports_failures_in_selection_order() {
         .args(["--workspace-concurrency=2", "--no-bail", "run", "/^check:/"])
         .timeout(Duration::from_mins(1))
         .assert()
-        .code(1)
+        .code(4)
         .get_output()
         .clone();
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -297,9 +297,8 @@ fn no_bail_reports_failures_in_selection_order() {
     drop(root);
 }
 
-/// As in pnpm 11, `--no-bail` also wraps a single selected script's
-/// failure in `ERR_PNPM_RUN_FAILED` with exit code 1 rather than exiting
-/// with the script's own status.
+/// `--no-bail` also wraps a single selected script's failure in
+/// `ERR_PNPM_RUN_FAILED`, and pnpm exits with that script's code.
 #[test]
 fn no_bail_reports_a_single_failed_script() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
@@ -318,7 +317,7 @@ fn no_bail_reports_a_single_failed_script() {
         .args(["--no-bail", "run", "check"])
         .timeout(Duration::from_mins(1))
         .assert()
-        .code(1)
+        .code(3)
         .get_output()
         .clone();
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -328,6 +327,29 @@ fn no_bail_reports_a_single_failed_script() {
             && stderr.contains("check: exit"),
         "got: {stderr}",
     );
+
+    drop(root);
+}
+
+#[test]
+fn no_bail_exits_with_the_highest_code_of_the_failed_scripts() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    fs::write(
+        workspace.join("package.json"),
+        json!({
+            "name": "test",
+            "version": "0.0.0",
+            "scripts": { "check:a": "exit 3", "check:b": "exit 5", "check:c": "exit 4" },
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+
+    assert_cmd::Command::from_std(pacquet)
+        .args(["--no-bail", "run", "/^check:/"])
+        .timeout(Duration::from_mins(1))
+        .assert()
+        .code(5);
 
     drop(root);
 }
