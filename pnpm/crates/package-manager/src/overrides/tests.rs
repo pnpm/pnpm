@@ -374,6 +374,24 @@ fn dash_override_deletes_optional_peer_metadata() {
 }
 
 #[test]
+fn a_version_override_supplies_a_range_for_an_implicit_optional_peer() {
+    let overrides = parsed(&[("parent@1>debug", "4.4.3")]);
+    let overrider = VersionsOverrider::new(&overrides, Path::new("/workspace"));
+    let original = std::sync::Arc::new(json!({
+        "name": "parent",
+        "version": "1.0.0",
+        "peerDependenciesMeta": {
+            "debug": { "optional": true },
+            "other": { "optional": true },
+        },
+    }));
+    let updated = overrider.apply_to_arc(std::sync::Arc::clone(&original), None);
+
+    assert_eq!(updated["peerDependencies"], json!({ "debug": "4.4.3" }));
+    assert_eq!(updated["peerDependenciesMeta"], original["peerDependenciesMeta"]);
+}
+
+#[test]
 fn dash_override_deletes_an_optional_peer_declared_only_in_metadata() {
     for selector in ["unwanted-peer", "my-app>unwanted-peer"] {
         let overrides = parsed(&[(selector, "-")]);

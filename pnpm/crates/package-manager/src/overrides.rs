@@ -254,7 +254,6 @@ impl VersionsOverrider {
             self.override_group(manifest, walk, &applicable_parent_scoped, manifest_dir);
         }
         self.override_peer_group(manifest, &applicable_parent_scoped, manifest_dir);
-        self.remove_meta_only_peers(manifest, &applicable_parent_scoped);
     }
 
     /// Apply overrides to the shared manifest value of a dependency the
@@ -289,7 +288,10 @@ impl VersionsOverrider {
         .iter()
         .copied()
         .any(|group| self.group_has_override(value, group, &applicable_parent_scoped))
-            || self.has_meta_only_peer_removal(value, &applicable_parent_scoped)
+            || self
+                .overridden_meta_only_peers(value, &applicable_parent_scoped)
+                .next()
+                .is_some()
     }
 
     fn group_has_override(
@@ -393,7 +395,7 @@ impl VersionsOverrider {
         applicable_parent_scoped: &[&ResolvedOverride],
         manifest_dir: Option<&Path>,
     ) {
-        let entries: Vec<(String, String)> = value
+        let mut entries: Vec<(String, String)> = value
             .get("peerDependencies")
             .and_then(Value::as_object)
             .map(|map| {
@@ -406,6 +408,10 @@ impl VersionsOverrider {
             })
             .unwrap_or_default();
 
+        entries.extend(
+            self.overridden_meta_only_peers(value, applicable_parent_scoped)
+                .map(|name| (name.to_string(), "*".to_string())),
+        );
         for (name, spec) in entries {
             self.override_peer_entry(value, applicable_parent_scoped, manifest_dir, name, &spec);
         }
@@ -545,9 +551,10 @@ fn remove_duplicate_regular_dependencies(value: &mut Value, removed_optionals: &
     }
 }
 
-/// Rewrite a peer's range, as long as the manifest still declares a
-/// `peerDependencies` object.
 fn insert_peer_dependency(value: &mut Value, name: String, spec: String) {
+    if value.get("peerDependencies").is_none() {
+        value["peerDependencies"] = Value::Object(serde_json::Map::new());
+    }
     if let Some(peers) = value.get_mut("peerDependencies").and_then(Value::as_object_mut) {
         peers.insert(name, Value::String(spec));
     }
