@@ -5,7 +5,6 @@ use super::{
 use crate::{
     InstallError,
     catalog_cleanup::post_install_prune,
-    install::WorkspaceManifestRollbackGuard,
     package_manifest_prefix,
 };
 use pnpm_package_manifest::PackageManifest;
@@ -22,7 +21,6 @@ pub(super) fn finish_single_add<Reporter: self::Reporter>(
     manifest: &mut PackageManifest,
     workspace_dir: &std::path::Path,
     install_result: Result<Option<InstallError>, InstallError>,
-    guard: Option<WorkspaceManifestRollbackGuard>,
 ) -> Result<(), AddError> {
     let ignored_builds = match install_result {
         Ok(ignored_builds) => ignored_builds,
@@ -32,9 +30,6 @@ pub(super) fn finish_single_add<Reporter: self::Reporter>(
         Err(err) => return Err(AddError::Install(err)),
     };
     persist_manifest::<Reporter>(manifest)?;
-    if let Some(guard) = guard {
-        guard.commit();
-    }
     post_install_prune::<Reporter>(add.config, Some(workspace_dir), manifest)
         .map_err(AddError::WriteWorkspaceManifest)?;
     if let Some(err) = ignored_builds {
@@ -50,7 +45,6 @@ pub(super) fn finish_selected_add<Reporter: self::Reporter>(
     indices: &[usize],
     workspace_dir: &std::path::Path,
     install_result: Result<Option<InstallError>, InstallError>,
-    guard: Option<WorkspaceManifestRollbackGuard>,
 ) -> Result<(), AddError> {
     let ignored_builds = match install_result {
         Ok(ignored_builds) => ignored_builds,
@@ -60,9 +54,6 @@ pub(super) fn finish_selected_add<Reporter: self::Reporter>(
         Err(err) => return Err(AddError::Install(err)),
     };
     persist_selected_manifests::<Reporter>(projects, indices)?;
-    if let Some(guard) = guard {
-        guard.commit();
-    }
 
     post_install_prune::<Reporter>(add.config, Some(workspace_dir), manifest)
         .map_err(AddError::WriteWorkspaceManifest)?;

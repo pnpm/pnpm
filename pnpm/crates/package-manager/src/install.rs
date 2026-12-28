@@ -60,7 +60,6 @@ pub use run::{
 };
 pub(crate) use run::{
     PreparedFrozenRun,
-    WorkspaceManifestRollbackGuard,
     check_strict_dep_builds_for_fast_path,
     hook_one_manifest,
     register_workspace_in_store,

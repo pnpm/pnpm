@@ -539,93 +539,47 @@ fn first_add_keeps_an_explicit_named_catalog_reference() {
 }
 
 #[test]
-fn a_failed_catalog_switch_keeps_the_entry_used_by_the_saved_manifest() {
-    let settings = format!(
-        "{}catalogMode: strict\ncatalogPrune: true\ncatalogs:\n  custom:\n    bar: 1.0.0\n",
-        linking_settings(None),
+fn an_invalid_catalog_reference_fails_before_other_catalog_edits() {
+    const FOO: &str = "@pnpm.e2e/foo";
+    const PEER: &str = "@pnpm.e2e/peer-a";
+    let fixture = WorkspaceFixture::new();
+    fixture.write_root_manifest("root", ManifestDeps::default());
+    fixture.append_workspace_yaml(&format!(
+        "catalogMode: prefer\ncatalogPrune: true\ncatalog:\n  '{FOO}': ^1.0.0\ncatalogs:\n  custom:\n    '{PEER}': 1.0.0\n",
+    ));
+    let app = fixture.project(
+        "app",
+        "app",
+        ManifestDeps { prod: &[(FOO, "catalog:"), (PEER, "catalog:custom")], ..Default::default() },
     );
-    let (root, app) =
-        workspace_with_lib(&settings, &[("bar", "1.0.0")], "packages/app/package.json");
-    add_in(&app, "bar@catalog:custom");
-    let workspace = app.join("../..");
-    let yaml = workspace.join("pnpm-workspace.yaml");
+    fixture.run(["install", "--lockfile-only"]);
+    let yaml = fixture.workspace.join("pnpm-workspace.yaml");
     let before = std::fs::read(&yaml).unwrap();
 
-    for (dir, flags) in [(&app, &[][..]), (&workspace, &["--filter", "./packages/app"][..])] {
-        let output = Command::cargo_bin("pnpm")
-            .expect("find the pnpm binary")
-            .with_current_dir(dir)
-            .with_args(flags)
-            .with_args(["add", "bar@catalog:missing", "--offline", "--lockfile-only"])
-            .assert()
-            .failure();
-        let stderr = String::from_utf8_lossy(&output.get_output().stderr);
-        assert!(stderr.contains("ERR_PNPM_CATALOG_ENTRY_NOT_FOUND_FOR_SPEC"), "{stderr}");
-        assert_eq!(saved_spec(&app, "bar").as_deref(), Some("catalog:custom"));
-        assert_workspace_yaml_unchanged(&yaml, &before);
-    }
-    drop(root);
+    let output = fixture.command_at(
+        &app,
+        [
+            "add",
+            &format!("{FOO}@1.1.0"),
+            &format!("{PEER}@catalog:missing"),
+            "--save-exact",
+            "--lockfile-only",
+        ],
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && stderr.contains("ERR_PNPM_CATALOG_ENTRY_NOT_FOUND_FOR_SPEC"),
+        "{stderr}",
+    );
+    assert_eq!(saved_spec(&app, PEER).as_deref(), Some("catalog:custom"));
+    assert_workspace_yaml_unchanged(&yaml, &before);
+    fixture.run(["install", "--frozen-lockfile", "--lockfile-only"]);
 }
 
 fn assert_workspace_yaml_unchanged(path: &std::path::Path, before: &[u8]) {
     let after = std::fs::read(path).unwrap();
     dbg!(before, &after);
     assert_eq!(after.as_slice(), before);
-}
-
-#[cfg(unix)]
-#[test]
-fn a_later_save_failure_keeps_selected_manifests_consistent_with_the_catalog() {
-    use std::os::unix::fs::PermissionsExt as _;
-
-    let fixture = WorkspaceFixture::new();
-    fixture.write_root_manifest("root", ManifestDeps::default());
-    fixture.append_workspace_yaml(
-        "catalogMode: prefer\ncatalogPrune: true\ncatalog:\n  unused: 1.0.0\n",
-    );
-    let first = fixture.project("a", "a", ManifestDeps::default());
-    let second = fixture.project("b", "b", ManifestDeps::default());
-    let original = std::fs::metadata(&second).unwrap().permissions();
-    std::fs::set_permissions(&second, std::fs::Permissions::from_mode(0o555)).unwrap();
-    let output = fixture.command_at(
-        &fixture.workspace,
-        ["--filter", "a", "--filter", "b", "add", "@pnpm.e2e/peer-a@1.0.0", "--lockfile-only"],
-    );
-    std::fs::set_permissions(&second, original).unwrap();
-
-    dbg!(&output);
-    assert!(!output.status.success());
-    assert_eq!(saved_spec(&first, "@pnpm.e2e/peer-a").as_deref(), Some("catalog:"));
-    assert_eq!(saved_spec(&second, "@pnpm.e2e/peer-a"), None);
-    fixture.run(["install", "--lockfile-only", "--no-frozen-lockfile"]);
-}
-
-#[test]
-fn switching_from_a_catalog_to_a_direct_range_keeps_frozen_installs_working() {
-    const PACKAGE: &str = "@pnpm.e2e/peer-a";
-    const RANGE: &str = "~1.0.1";
-    for filtered in [false, true] {
-        let fixture = WorkspaceFixture::new();
-        fixture.write_root_manifest("root", ManifestDeps::default());
-        fixture.append_workspace_yaml(&format!(
-            "catalogMode: prefer\ncatalogPrune: true\ncatalog:\n  '{PACKAGE}': ^1.0.0\n",
-        ));
-        let app = fixture.project(
-            "app",
-            "app",
-            ManifestDeps { prod: &[(PACKAGE, "catalog:")], ..Default::default() },
-        );
-        fixture.run(["install", "--lockfile-only"]);
-
-        let selector = format!("{PACKAGE}@{RANGE}");
-        if filtered {
-            fixture.run(["--filter", "app", "add", &selector, "--lockfile-only"]);
-        } else {
-            fixture.run_at(&app, ["add", &selector, "--lockfile-only"]);
-        }
-        assert_eq!(saved_spec(&app, PACKAGE).as_deref(), Some(RANGE));
-        fixture.run(["install", "--frozen-lockfile", "--lockfile-only"]);
-    }
 }
 
 #[test]

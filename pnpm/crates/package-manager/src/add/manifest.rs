@@ -20,7 +20,6 @@ use crate::{
         write_workspace_catalogs_selected,
     },
     emit_initial_package_manifest,
-    install::WorkspaceManifestRollbackGuard,
 };
 use futures_util::{
     StreamExt,
@@ -53,23 +52,23 @@ pub(super) async fn prepare_selected_add<Reporter: self::Reporter>(
     indices: &[usize],
     add: AddOptions<'_>,
     owned: &AddOwned,
-) -> Result<(SelectedAddPreparation, Option<WorkspaceManifestRollbackGuard>), AddError> {
+) -> Result<SelectedAddPreparation, AddError> {
     let prepared = prepare_selected_manifests::<Reporter>(projects, indices, add, owned).await?;
-    let dir = &prepared.workspace_dir;
-    let snapshot = add.config.catalog_prune
-        .then(|| WorkspaceManifestRollbackGuard::snapshot(dir, &prepared.updated_catalogs))
-        .transpose()
-        .map_err(AddError::WriteWorkspaceManifest)?;
-    write_workspace_catalogs_selected(add.config, dir, &prepared.updated_catalogs, None, projects)
-        .map_err(AddError::WriteWorkspaceManifest)?;
-    Ok((prepared, snapshot.and_then(WorkspaceManifestRollbackGuard::new)))
+    write_workspace_catalogs_selected(
+        add.config,
+        &prepared.workspace_dir,
+        &prepared.updated_catalogs,
+        None,
+        projects,
+    )
+    .map_err(AddError::WriteWorkspaceManifest)?;
+    Ok(prepared)
 }
-
 pub(super) async fn prepare_single_add<Reporter: self::Reporter>(
     add: AddOptions<'_>,
     owned: &AddOwned,
     manifest: &mut PackageManifest,
-) -> Result<(SingleAddPreparation, Option<WorkspaceManifestRollbackGuard>), AddError> {
+) -> Result<SingleAddPreparation, AddError> {
     let resolution = AddResolution::new(add.config);
     let catalog_ctx = read_catalog_ctx(manifest, add.config)?;
     let mut workspace_projects =
@@ -92,18 +91,28 @@ pub(super) async fn prepare_single_add<Reporter: self::Reporter>(
         owned.dependency_groups.as_deref(),
     )
     .await?;
+    // Write the new catalog entry to `pnpm-workspace.yaml` before the
+    // install so the resolver reads it back and the lockfile's
+    // `catalogs:` snapshot records the resolved version. The same
+    // write runs the `catalog.unused: prune` pass when configured.
+    write_workspace_catalogs(
+        add.config,
+        Some(&catalog_ctx.workspace_dir),
+        &prepared.updated_catalogs,
+        None,
+        manifest,
+    )
+    .map_err(AddError::WriteWorkspaceManifest)?;
     if let Some(projects) = &mut workspace_projects {
         crate::install::replace_project_manifest(projects, manifest);
     }
     let workspace = workspace_projects.map(DiscoveredWorkspace::new);
-    let preparation = SingleAddPreparation {
+    Ok(SingleAddPreparation {
         catalog_ctx,
         prepared,
         workspace,
         tool_resolver: resolution.into_tool_resolver(),
-    };
-    let guard = preparation.write_catalogs(add.config, manifest)?;
-    Ok((preparation, guard))
+    })
 }
 /// The workspace projects, walked only when resolving the selectors reads them.
 fn walk_workspace_for_add(
@@ -194,25 +203,6 @@ pub(super) struct SingleAddPreparation {
     pub(super) workspace: Option<DiscoveredWorkspace>,
     pub(super) tool_resolver: Option<crate::SharedToolResolver>,
 }
-
-impl SingleAddPreparation {
-    fn write_catalogs(
-        &self,
-        config: &Config,
-        manifest: &PackageManifest,
-    ) -> Result<Option<WorkspaceManifestRollbackGuard>, AddError> {
-        let dir = &self.catalog_ctx.workspace_dir;
-        let entries = &self.prepared.updated_catalogs;
-        let snapshot = config.catalog_prune
-            .then(|| WorkspaceManifestRollbackGuard::snapshot(dir, entries))
-            .transpose()
-            .map_err(AddError::WriteWorkspaceManifest)?;
-        write_workspace_catalogs(config, Some(dir), entries, None, manifest)
-            .map_err(AddError::WriteWorkspaceManifest)?;
-        Ok(snapshot.and_then(WorkspaceManifestRollbackGuard::new))
-    }
-}
-
 pub(super) struct AddCatalogCtx {
     pub(super) catalogs: Catalogs,
     pub(super) workspace_dir: PathBuf,

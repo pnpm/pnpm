@@ -4,7 +4,6 @@ pub(crate) use fast_path::{
 };
 pub(crate) use manifests::hook_one_manifest;
 pub use missing_project_overrides::MissingProjectOverrides;
-pub(crate) use mode::WorkspaceManifestRollbackGuard;
 pub(crate) use validate_frozen::PreparedFrozenRun;
 pub use validate_frozen::{
     FrozenVirtualStoreClean,
@@ -35,7 +34,10 @@ mod materialization_inputs;
 mod missing_project_overrides;
 mod mode;
 mod store_fetch;
-use mode::RunMode;
+use mode::{
+    RunMode,
+    WorkspaceManifestRollbackGuard,
+};
 mod frozen_local_tarballs;
 mod owned;
 use owned::InstallOwned;
@@ -365,11 +367,7 @@ impl InstallView<'_> {
         else {
             return Ok(None);
         };
-        let snapshot = WorkspaceManifestRollbackGuard::snapshot(
-            &workspace_dir,
-            &pnpm_catalogs_types::Catalogs::new(),
-        )
-        .map_err(InstallError::WriteWorkspaceManifest)?;
+        let snapshot = WorkspaceManifestRollbackGuard::snapshot(&workspace_dir);
         let selected_projects = workspace_projects_override.or_else(|| {
             options.selection.as_ref().map(|s| s.all_projects)
         });

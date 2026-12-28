@@ -4,7 +4,6 @@ use super::catalogs;
 use crate::{
     UpdateWorkspaceManifestError,
     UpdateWorkspaceManifestOptions,
-    catalog_prune_snapshot,
     set_allow_builds,
     set_overrides,
     update_workspace_manifest,
@@ -56,29 +55,6 @@ fn catalog_entries_go_to_the_file_owning_each_catalog() {
         read(dir.path(), "pnpm-workspace.yaml"),
         format!("catalogs:\n  tools:\n    tsx: ^4.0.0\n{ROOT}"),
     );
-}
-
-#[test]
-fn a_catalog_snapshot_keeps_additions_without_writing_the_includes() {
-    let dir = workspace();
-    let updated =
-        catalogs(&[("default", &[("react-dom", "^19.0.0")]), ("react18", &[("react", "^18.3.1")])]);
-    let snapshot = catalog_prune_snapshot(dir.path(), &updated).unwrap();
-    dbg!(&snapshot);
-    assert_eq!(read(dir.path(), "catalog.yaml"), "catalog:\n  react: ^19.0.0\n");
-    assert_eq!(read(dir.path(), "legacy.yaml"), "");
-
-    let opts =
-        UpdateWorkspaceManifestOptions { updated_catalogs: Some(&updated), ..Default::default() };
-    update_workspace_manifest(dir.path(), &opts).unwrap();
-    for name in ["catalog.yaml", "legacy.yaml"] {
-        let path = fs::canonicalize(dir.path().join(name)).unwrap();
-        let (_, text) = snapshot
-            .iter()
-            .find(|(file, _)| file == &path)
-            .expect("included catalog");
-        assert_eq!(text, &read(dir.path(), name));
-    }
 }
 
 #[test]
