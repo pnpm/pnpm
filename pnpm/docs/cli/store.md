@@ -13,8 +13,9 @@ Checks the packages listed in the current project's lockfile for modifications
 in the project or global virtual store. With
 [`gitBranchLockfile`](../settings/store.md#gitbranchlockfile) enabled, pnpm
 uses the current branch's lockfile and falls back to `pnpm-lock.yaml` if the
-branch has no lockfile. On branches configured to merge lockfiles, pnpm
-checks `pnpm-lock.yaml` without merging pending changes.
+branch has no lockfile. On branches configured to
+[merge lockfiles](../settings/store.md#mergegitbranchlockfilesbranchpattern),
+pnpm checks only `pnpm-lock.yaml`.
 
 Returns exit code 0 if the content of the package is the same as it was at the
 time of unpacking. Otherwise it fails with `ERR_PNPM_MODIFIED_DEPENDENCY` and
