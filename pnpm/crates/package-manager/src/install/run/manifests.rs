@@ -19,7 +19,10 @@ use pnpm_lockfile::{
     ProjectSnapshot,
 };
 use pnpm_package_manifest::PackageManifest;
-use pnpm_reporter::Reporter;
+use pnpm_reporter::{
+    Reporter,
+    SilentReporter,
+};
 use std::{
     collections::{
         HashMap,
@@ -88,7 +91,12 @@ impl HookedManifests {
         }
     }
 }
-pub async fn reconcile_deploy_lockfile<Reporter: self::Reporter>(
+
+/// Take the dependencies that only a branch merge added, and `projects` do
+/// not declare, out of a deploy's source lockfile. `None` when there are none.
+///
+/// Silent, because the deploy's install reports the `readPackage` hook's logs.
+pub async fn reconcile_deploy_lockfile(
     config: &Config,
     lockfile_dir: &Path,
     lockfile: &Lockfile,
@@ -96,9 +104,14 @@ pub async fn reconcile_deploy_lockfile<Reporter: self::Reporter>(
     projects: &[(PathBuf, &PackageManifest)],
     hooks: Option<&Arc<dyn pnpm_hooks::PnpmfileHooks>>,
 ) -> Result<Option<Lockfile>, InstallError> {
-    let manifests =
-        HookedManifests::hook::<Reporter>(config, lockfile_dir, projects, hooks, &HashSet::new())
-            .await?;
+    let manifests = HookedManifests::hook::<SilentReporter>(
+        config,
+        lockfile_dir,
+        projects,
+        hooks,
+        &HashSet::new(),
+    )
+    .await?;
     let inputs = manifest_freshness_inputs(lockfile_dir, &manifests.view(projects), None);
     Ok(crate::prune_merged_branch_lockfile::prune_merged_branch_lockfile(
         lockfile,

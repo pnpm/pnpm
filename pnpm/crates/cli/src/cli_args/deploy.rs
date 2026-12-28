@@ -147,6 +147,8 @@ struct ProjectInfo {
 
 struct SelectedProject {
     project: Project,
+    /// The workspace projects besides `project`, kept only when
+    /// `mergeGitBranchLockfiles` is on.
     other_merge_projects: Vec<Project>,
     projects_by_path: HashMap<ProjectPathKey, ProjectInfo>,
     /// Every named workspace project, in discovery order.

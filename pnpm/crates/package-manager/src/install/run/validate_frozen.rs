@@ -122,6 +122,13 @@ impl<'a, DependencyGroupList> Install<'a, DependencyGroupList>
 where
     DependencyGroupList: IntoIterator<Item = DependencyGroup>,
 {
+    /// Validate that the wanted lockfile exists, matches every project's
+    /// manifest and settings, and passes local tarball and resolution-policy
+    /// checks without writing or removing anything on disk. Returns the
+    /// lockfile that passed. `Reporter` receives only `pnpm:hook` events.
+    ///
+    /// `deploy_dirs` picks the projects to check from a lockfile that the
+    /// `preResolution` hook changed. Without it, `selection` stands.
     pub async fn validate_frozen<Reporter: pnpm_reporter::Reporter + 'static>(
         self,
         selection: Option<WorkspaceInstallSelection<'_>>,

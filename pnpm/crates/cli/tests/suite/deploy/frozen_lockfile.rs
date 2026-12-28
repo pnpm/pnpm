@@ -277,7 +277,10 @@ fn merged_deploy_keeps_dependencies_added_by_read_package() {
     let fixture = CommandTempCwd::init();
     let workspace = &fixture.workspace;
     write_app_and_child(workspace);
-    write_app_hook(workspace, "pkg.dependencies = { child: 'workspace:*', ...pkg.dependencies }");
+    write_app_hook(
+        workspace,
+        "pkg.dependencies = { child: 'workspace:*', ...pkg.dependencies }; ctx.log('added child')",
+    );
     install(workspace);
     let base = workspace.join("pnpm-lock.yaml");
     fs::copy(&base, workspace.join("pnpm-lock.feature.yaml")).unwrap();
@@ -286,8 +289,19 @@ fn merged_deploy_keeps_dependencies_added_by_read_package() {
     lockfile.save_to_path(&base, pnpm_lockfile::SymlinkedLockfile::Refuse).unwrap();
     append_workspace_yaml_key(workspace, "mergeGitBranchLockfiles", true);
     for (flag, target) in [("--frozen-lockfile", "frozen"), ("--no-frozen-lockfile", "unfrozen")] {
-        assert_success(&deploy_app(workspace, DeployMode::Shared, &[flag, target]));
+        let output =
+            deploy_app(workspace, DeployMode::Shared, &["--reporter=ndjson", flag, target]);
+        assert_success(&output);
         assert_eq!(deployed_package_version(&workspace.join(target), "child"), "2.0.0");
+        let logs = ndjson_records(&output);
+        assert_eq!(
+            logs.iter()
+                .filter(|event| event["name"] == "pnpm:hook")
+                .filter(|event| event["message"] == "added child")
+                .count(),
+            1,
+            "{flag}: {logs:?}",
+        );
     }
 }
 
@@ -558,8 +572,8 @@ fn write_app_hook(workspace: &Path, statement: &str) {
         workspace.join(".pnpmfile.mjs"),
         format!(
             "export const hooks = {{
-  readPackage (pkg) {{
-    if (pkg.name === 'app') {statement}
+  readPackage (pkg, ctx) {{
+    if (pkg.name === 'app') {{ {statement} }}
     return pkg
   }},
 }}

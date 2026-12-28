@@ -75,8 +75,7 @@ impl DeployArgs {
             return Ok(None);
         }
         if lockfile.is_none() {
-            lockfile =
-                self.load_deploy_lockfile::<Reporter>(config, selected, lockfile_dir, hooks).await?;
+            lockfile = self.load_deploy_lockfile(config, selected, lockfile_dir, hooks).await?;
         }
         let Some(lockfile) = lockfile else {
             warn::<Reporter>(
@@ -90,7 +89,7 @@ impl DeployArgs {
         Ok(Some(lockfile))
     }
 
-    async fn load_deploy_lockfile<Reporter: pnpm_reporter::Reporter>(
+    async fn load_deploy_lockfile(
         &self,
         config: &Config,
         selected: &SelectedProject,
@@ -106,7 +105,7 @@ impl DeployArgs {
             return Ok(loaded.lockfile);
         };
         let projects = self.merge_manifests(config, selected, lockfile_dir, lockfile);
-        let pruned = pnpm_package_manager::reconcile_deploy_lockfile::<Reporter>(
+        let pruned = pnpm_package_manager::reconcile_deploy_lockfile(
             config,
             lockfile_dir,
             lockfile,
