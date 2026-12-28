@@ -10,6 +10,7 @@ use super::{
     specifier::listing_catalog_name,
 };
 use pnpm_catalogs_types::Catalogs;
+use pnpm_config::Config;
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
@@ -83,7 +84,7 @@ pub(super) fn add_range_fallback(
     if let Some(specifier) = workspace_range_fallback(package_name, inputs) {
         return Ok(Some(specifier));
     }
-    override_specifier((package_name, "*"), manifest, inputs)
+    override_specifier(package_name, manifest, inputs)
 }
 
 /// The range every workspace project that declares `package_name` agrees
@@ -99,41 +100,53 @@ pub(super) fn workspace_range_fallback(
         })
 }
 
-/// The specifier the overrides rewrite `declared` to, when `package_name`
-/// declares it.
-pub(super) fn override_specifier(
-    (package_name, declared): (&str, &str),
+/// The specifier the overrides rewrite an unconstrained `package_name` to.
+fn override_specifier(
+    package_name: &str,
     manifest: &PackageManifest,
     inputs: &AddResolveInputs<'_, '_>,
 ) -> Result<Option<String>, AddError> {
-    let Some(overrides) = inputs.add.config.overrides
+    let project_dir = manifest
+        .path()
+        .parent()
+        .expect("manifest path always has a parent dir");
+    let overrider = versions_overrider(inputs.add.config, inputs.catalogs, project_dir)?;
+    Ok(overrider.and_then(|overrider| {
+        overridden_specifier(package_name, project_dir, &overrider, inputs, manifest)
+    }))
+}
+
+/// The configured overrides with their `catalog:` values read from `catalogs`.
+/// `None` when no override is configured.
+pub(super) fn versions_overrider(
+    config: &Config,
+    catalogs: &Catalogs,
+    project_dir: &Path,
+) -> Result<Option<crate::overrides::VersionsOverrider>, AddError> {
+    let Some(overrides) = config.overrides
         .as_ref()
         .filter(|map| !map.is_empty())
     else {
         return Ok(None);
     };
-    let parsed =
-        pnpm_config_parse_overrides::parse_overrides_iter(overrides.iter(), inputs.catalogs)
-            .map_err(crate::InstallError::InvalidOverrides)
-            .map_err(AddError::Install)?;
-    let project_dir = manifest
-        .path()
-        .parent()
-        .expect("manifest path always has a parent dir");
-    let lockfile_root = crate::install::lockfile_root_dir(inputs.add.config, project_dir)
-        .map_err(AddError::FindWorkspaceDir)?;
-    let overrider = crate::overrides::VersionsOverrider::new(
-        &parsed,
-        inputs.add.config.root_project_manifest_dir(&lockfile_root),
-    )
-    .with_catalogs(inputs.catalogs);
-    Ok(overridden_specifier((package_name, declared), project_dir, &overrider, inputs, manifest))
+    let parsed = pnpm_config_parse_overrides::parse_overrides_iter(overrides.iter(), catalogs)
+        .map_err(crate::InstallError::InvalidOverrides)
+        .map_err(AddError::Install)?;
+    let lockfile_root =
+        crate::install::lockfile_root_dir(config, project_dir).map_err(AddError::FindWorkspaceDir)?;
+    Ok(Some(
+        crate::overrides::VersionsOverrider::new(
+            &parsed,
+            config.root_project_manifest_dir(&lockfile_root),
+        )
+        .with_catalogs(catalogs),
+    ))
 }
 
-/// The specifier `overrider` rewrites `declared` to for `package_name`,
+/// The specifier `overrider` rewrites an unconstrained `package_name` to,
 /// with relative paths re-based onto `project_dir`.
 fn overridden_specifier(
-    (package_name, declared): (&str, &str),
+    package_name: &str,
     project_dir: &Path,
     overrider: &crate::overrides::VersionsOverrider,
     inputs: &AddResolveInputs<'_, '_>,
@@ -145,14 +158,15 @@ fn overridden_specifier(
         .copied()
         .unwrap_or(DependencyGroup::Prod);
     let group_name: &str = group.into();
+    const DECLARED: &str = "*";
     let mut candidate = manifest.value().clone();
-    candidate[group_name][package_name] = Value::String(declared.to_string());
+    candidate[group_name][package_name] = Value::String(DECLARED.to_string());
     overrider.apply_to_value(&mut candidate, Some(project_dir));
     candidate
         .get(group_name)
         .and_then(|dependencies| dependencies.get(package_name))
         .and_then(Value::as_str)
-        .filter(|specifier| *specifier != declared)
+        .filter(|specifier| *specifier != DECLARED)
         .map(ToString::to_string)
 }
 

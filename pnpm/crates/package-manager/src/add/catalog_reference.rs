@@ -1,8 +1,6 @@
 use super::{
     AddError,
-    AddResolveInputs,
-    manifest::merge_catalogs,
-    range_fallback::override_specifier,
+    range_fallback::versions_overrider,
     specifier::{
         ResolvedAddedDependency,
         declared_specifier,
@@ -16,80 +14,119 @@ use pnpm_catalogs_resolver::{
     resolve_from_catalog,
 };
 use pnpm_catalogs_types::Catalogs;
-use pnpm_package_manifest::PackageManifest;
-use std::borrow::Cow;
+use pnpm_config::Config;
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
+use serde_json::Value;
 
-/// Reject a `catalog:` reference that would not resolve once the catalog edits
-/// of this add are written, so a failed add leaves the workspace unchanged.
-pub(super) fn validate_catalog_references(
-    dependencies: &[ResolvedAddedDependency],
-    types_dependencies: &[ResolvedAddedDependency],
-    manifest: &PackageManifest,
-    inputs: &AddResolveInputs<'_, '_>,
-) -> Result<(), AddError> {
-    let mut planned_catalogs = Cow::Borrowed(inputs.catalogs);
-    for dependency in dependencies
-        .iter()
-        .chain(types_dependencies)
-        .filter(|dependency| !dependency.updated_catalogs.is_empty())
-    {
-        merge_catalogs(planned_catalogs.to_mut(), &dependency.updated_catalogs);
+/// A dependency requested through a `catalog:` reference whose entry the add
+/// does not write itself.
+pub(super) struct CatalogReference {
+    alias: String,
+    /// The save catalog, when it differs from the referenced one and no
+    /// previous reference takes precedence over it.
+    other_save_catalog: Option<String>,
+    prunes_previous: bool,
+}
+
+impl CatalogReference {
+    /// `manifest` is the project manifest before the add changes it.
+    pub(super) fn new(
+        dependency: &ResolvedAddedDependency,
+        manifest: &PackageManifest,
+        save_catalog_name: Option<&str>,
+        config: &Config,
+    ) -> Option<Self> {
+        if !dependency.updated_catalogs.is_empty() {
+            return None;
+        }
+        let requested = parse_catalog_protocol(&dependency.manifest_specifier)?;
+        let previous = declared_specifier(manifest, &dependency.package_name);
+        let previous = previous.as_deref().and_then(parse_catalog_protocol);
+        Some(Self {
+            alias: dependency.package_name.clone(),
+            other_save_catalog: save_catalog_name
+                .filter(|name| previous.is_none() && name.trim() != requested)
+                .map(ToString::to_string),
+            prunes_previous: config.catalog_prune && previous.is_some_and(|name| name != requested),
+        })
     }
-    let updates_catalogs = matches!(planned_catalogs, Cow::Owned(_));
-    for dependency in
-        dependencies.iter().filter(|dependency| dependency.updated_catalogs.is_empty())
-    {
-        validate_catalog_reference(
-            dependency,
-            manifest,
-            inputs,
-            &planned_catalogs,
-            updates_catalogs,
-        )?;
+}
+
+/// The workspace catalogs once the edits of the whole add are written.
+#[derive(Clone, Copy)]
+pub(super) struct CatalogPlan<'a> {
+    pub(super) config: &'a Config,
+    pub(super) catalogs: &'a Catalogs,
+    pub(super) has_edits: bool,
+}
+
+/// Reject `references` that install could not resolve from the updated
+/// `manifest`, so a failed add leaves the workspace catalogs unchanged.
+pub(super) fn validate_catalog_references(
+    manifest: &PackageManifest,
+    references: &[CatalogReference],
+    plan: CatalogPlan<'_>,
+) -> Result<(), AddError> {
+    for reference in references {
+        if let Some(name) = &reference.other_save_catalog {
+            let wanted = WantedDependency {
+                alias: reference.alias.clone(),
+                bare_specifier: format!("catalog:{name}"),
+            };
+            check_catalog_entry(&wanted, plan.catalogs)?;
+        }
+    }
+    // Without a catalog change, a `readPackage` hook can still replace the reference.
+    let aliases: Vec<&str> = references
+        .iter()
+        .filter(|reference| plan.has_edits || reference.prunes_previous)
+        .map(|reference| reference.alias.as_str())
+        .collect();
+    let Err(error) = check_declared_references(manifest.value(), &aliases, plan.catalogs) else {
+        return Ok(());
+    };
+    let project_dir = manifest
+        .path()
+        .parent()
+        .expect("manifest path always has a parent dir");
+    let Some(overrider) = versions_overrider(plan.config, plan.catalogs, project_dir)? else {
+        return Err(error);
+    };
+    let mut overridden = manifest.value().clone();
+    overrider.apply_to_value(&mut overridden, Some(project_dir));
+    check_declared_references(&overridden, &aliases, plan.catalogs)
+}
+
+fn check_declared_references(
+    manifest: &Value,
+    aliases: &[&str],
+    catalogs: &Catalogs,
+) -> Result<(), AddError> {
+    for group in [
+        DependencyGroup::Optional,
+        DependencyGroup::Prod,
+        DependencyGroup::Dev,
+        DependencyGroup::Peer,
+    ] {
+        let Some(dependencies) = manifest.get::<&str>(group.into()) else { continue };
+        for alias in aliases {
+            if let Some(specifier) = dependencies.get(alias).and_then(Value::as_str) {
+                let wanted = WantedDependency {
+                    alias: (*alias).to_string(),
+                    bare_specifier: specifier.to_string(),
+                };
+                check_catalog_entry(&wanted, catalogs)?;
+            }
+        }
     }
     Ok(())
 }
 
-fn validate_catalog_reference(
-    dependency: &ResolvedAddedDependency,
-    manifest: &PackageManifest,
-    inputs: &AddResolveInputs<'_, '_>,
-    planned_catalogs: &Catalogs,
-    updates_catalogs: bool,
-) -> Result<(), AddError> {
-    let Some(requested) = parse_catalog_protocol(&dependency.manifest_specifier) else {
-        return Ok(());
-    };
-    let alias = &dependency.package_name;
-    let previous = declared_specifier(manifest, alias);
-    let previous = previous.as_deref().and_then(parse_catalog_protocol);
-    if let Some(target) = inputs.owned.save_catalog_name
-        .as_deref()
-        .filter(|name| previous.is_none() && name.trim() != requested)
-    {
-        check_catalog_entry(alias.clone(), target, planned_catalogs)?;
-    }
-    let prunes_previous =
-        inputs.add.config.catalog_prune && previous.is_some_and(|name| name != requested);
-    // Without a catalog change, a `readPackage` hook can still replace the reference.
-    if !updates_catalogs && !prunes_previous {
-        return Ok(());
-    }
-    let Err(error) = check_catalog_entry(alias.clone(), requested, planned_catalogs) else {
-        return Ok(());
-    };
-    // An override replaces the reference before install resolves it.
-    let declared = (alias.as_str(), dependency.manifest_specifier.as_str());
-    if override_specifier(declared, manifest, inputs)?.is_some() { Ok(()) } else { Err(error) }
-}
-
-fn check_catalog_entry(
-    alias: String,
-    catalog_name: &str,
-    catalogs: &Catalogs,
-) -> Result<(), AddError> {
-    let wanted = WantedDependency { alias, bare_specifier: format!("catalog:{catalog_name}") };
-    match resolve_from_catalog(catalogs, &wanted, CatalogAnchor::AsWritten) {
+fn check_catalog_entry(wanted: &WantedDependency, catalogs: &Catalogs) -> Result<(), AddError> {
+    match resolve_from_catalog(catalogs, wanted, CatalogAnchor::AsWritten) {
         CatalogResolutionResult::Misconfiguration(invalid) => {
             Err(AddError::CatalogReference(invalid.error))
         }

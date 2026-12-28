@@ -80,7 +80,7 @@ pub(super) fn selected_add_seed(
     owned: &AddOwned,
     manifest: &PackageManifest,
     selected: (&[pnpm_workspace::Project], &[usize]),
-    preparation: super::manifest::SelectedAddPreparation,
+    preparation: super::prepared_manifest::SelectedAddPreparation,
 ) -> (AddSeed, std::path::PathBuf) {
     let (projects, selected_indices) = selected;
     let manifest_dir = manifest
@@ -94,7 +94,7 @@ pub(super) fn selected_add_seed(
             importer_root,
             &preparation.requested_aliases,
         ),
-        catalogs_override: preparation.catalogs_override,
+        catalogs_override: preparation.catalogs_override(),
         tool_resolver: preparation.tool_resolver,
         ..Default::default()
     };

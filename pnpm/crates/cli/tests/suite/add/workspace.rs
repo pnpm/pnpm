@@ -642,8 +642,18 @@ fn an_invalid_catalog_reference_fails_before_other_catalog_edits() {
 fn a_catalog_reference_can_accompany_another_catalog_edit() {
     const FOO: &str = "@pnpm.e2e/foo";
     const PEER: &str = "@pnpm.e2e/peer-a";
-    let overrides = format!("overrides:\n  '{PEER}': 1.0.0\n");
-    for (settings, referenced) in [("", FOO), (overrides.as_str(), PEER)] {
+    let replaced = format!("overrides:\n  '{PEER}': 1.0.0\n");
+    let removed = format!("overrides:\n  '{PEER}': '-'\n");
+    let optional_only = format!("overrides:\n  '{PEER}:optional': 1.0.0\n");
+    let from_new_entry = format!("overrides:\n  '{FOO}': 'catalog:'\n  '{PEER}': 1.0.0\n");
+    for (settings, referenced, save_flag) in [
+        ("", FOO, "--save-prod"),
+        (replaced.as_str(), PEER, "--save-prod"),
+        (removed.as_str(), PEER, "--save-prod"),
+        (optional_only.as_str(), PEER, "--save-optional"),
+        (from_new_entry.as_str(), PEER, "--save-prod"),
+    ] {
+        eprintln!("CASE: {settings}{referenced} {save_flag}");
         let fixture = WorkspaceFixture::new();
         fixture.write_root_manifest("root", ManifestDeps::default());
         fixture.append_workspace_yaml(&format!("catalogMode: strict\n{settings}"));
@@ -657,15 +667,52 @@ fn a_catalog_reference_can_accompany_another_catalog_edit() {
                 &format!("{referenced}@catalog:"),
                 "--save-exact",
                 "--lockfile-only",
+                save_flag,
             ],
         );
 
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(output.status.success(), "{stderr}");
-        assert_eq!(saved_spec(&app, FOO).as_deref(), Some("catalog:"));
-        assert_eq!(saved_spec(&app, referenced).as_deref(), Some("catalog:"));
+        let manifest = std::fs::read_to_string(app.join("package.json")).unwrap();
+        eprintln!("MANIFEST:\n{manifest}\n");
+        for name in [FOO, referenced] {
+            assert!(manifest.contains(&format!(r#""{name}": "catalog:""#)));
+        }
         fixture.run(["install", "--frozen-lockfile", "--lockfile-only"]);
     }
+}
+
+#[test]
+fn a_catalog_reference_can_use_an_entry_added_for_a_later_project() {
+    const FOO: &str = "@pnpm.e2e/foo";
+    let fixture = WorkspaceFixture::new();
+    fixture.write_root_manifest("root", ManifestDeps::default());
+    fixture.append_workspace_yaml(&format!(
+        "catalogMode: prefer\ncatalogs:\n  custom:\n    '{FOO}': ^1.0.0\n",
+    ));
+    let first = fixture.project(
+        "a",
+        "a",
+        ManifestDeps { prod: &[(FOO, "catalog:custom")], ..Default::default() },
+    );
+    let second = fixture.project("b", "b", ManifestDeps::default());
+
+    fixture.run([
+        "--filter",
+        "a",
+        "--filter",
+        "b",
+        "add",
+        &format!("{FOO}@1.1.0"),
+        &format!("{FOO}@catalog:"),
+        "--save-exact",
+        "--lockfile-only",
+    ]);
+
+    for project in [&first, &second] {
+        assert_eq!(saved_spec(project, FOO).as_deref(), Some("catalog:"));
+    }
+    fixture.run(["install", "--frozen-lockfile", "--lockfile-only"]);
 }
 
 fn assert_workspace_yaml_unchanged(path: &std::path::Path, before: &[u8]) {
