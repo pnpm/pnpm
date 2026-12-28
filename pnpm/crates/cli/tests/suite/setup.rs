@@ -51,6 +51,7 @@ fn assert_nushell_block_written(root: &Path, env_file: &Path, stdout: &str) {
 }
 
 #[test]
+#[cfg_attr(not(unix), ignore = "setup edits the registry on Windows")]
 fn setup_writes_the_nushell_block_under_xdg_config_home() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let xdg_config_home = root.path().join("xdg-config");
@@ -62,6 +63,7 @@ fn setup_writes_the_nushell_block_under_xdg_config_home() {
 }
 
 #[test]
+#[cfg_attr(not(unix), ignore = "setup edits the registry on Windows")]
 fn setup_writes_the_nushell_block_under_the_platform_config_dir() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let config_dir =

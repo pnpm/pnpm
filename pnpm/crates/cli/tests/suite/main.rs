@@ -222,7 +222,6 @@ mod search;
 mod self_update;
 mod set_script;
 mod setting_flags;
-#[cfg(unix)]
 mod setup;
 mod side_effects_cache;
 mod side_effects_cache_exclude;
