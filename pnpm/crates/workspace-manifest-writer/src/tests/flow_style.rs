@@ -388,6 +388,26 @@ fn prune_trust_policy_preserves_comments_on_surviving_flow_items() {
 }
 
 #[test]
+fn prune_trust_policy_keeps_the_last_name_beside_a_negated_flow_item() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+    let source = "trustPolicy:\n  unused: prune\n  exclude: [\n    unused, # keep\n    gone@1.0.0, # remove\n    '!risky', # keep too\n  ]\n";
+    fs::write(&path, source).unwrap();
+    update_workspace_manifest(
+        dir.path(),
+        &UpdateWorkspaceManifestOptions {
+            prune_trust_policy_excludes: Some(&crate::ResolvedPackageVersions::default()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read_to_string(path).unwrap(),
+        "trustPolicy:\n  unused: prune\n  exclude: [\n    unused, # keep\n    '!risky', # keep too\n  ]\n",
+    );
+}
+
+#[test]
 fn prune_trust_policy_detaches_shared_flow_exclusions() {
     let exclusions =
         "&exceptions [\n    gone, # unused by trust policy\n    'keep*', # retained\n  ]";

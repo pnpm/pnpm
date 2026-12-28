@@ -184,3 +184,29 @@ async fn skips_actions_whose_release_dates_cannot_be_read() {
 
     assert!(outdated.is_empty());
 }
+
+#[tokio::test]
+async fn negated_action_in_a_subdirectory_keeps_the_release_age_check() {
+    for negated in ["!actions/checkout", "!actions/checkout/sub"] {
+        let root = tempfile::tempdir().expect("temp directory");
+        let workflow = workflow(root.path());
+        let text = fs::read_to_string(&workflow).expect("workflow");
+        fs::write(&workflow, text.replace("actions/checkout@", "actions/checkout/sub@"))
+            .expect("workflow");
+        let policy = policy(&["actions/*", negated]);
+        let dates = FakeTagDates::new();
+
+        let outdated = find_outdated_with_runner::<SilentReporter, _>(
+            root.path(),
+            false,
+            None,
+            "https://github.com",
+            &FakeGitRunner,
+            Some(ReleaseAgeCheck { policy: &policy, dates: &dates }),
+        )
+        .await
+        .expect("outdated");
+
+        assert_eq!(outdated[0].latest, Version::parse("4.2.0").unwrap(), "{negated}");
+    }
+}
