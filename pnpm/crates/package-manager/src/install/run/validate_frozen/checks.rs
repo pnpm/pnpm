@@ -18,6 +18,7 @@ use super::{
         workspace::InstallScope,
     },
     FrozenValidationPurpose,
+    PreparedFrozenInstall,
     SilentReporter,
 };
 use pnpm_lockfile::{
@@ -254,4 +255,35 @@ async fn verify_lockfile_offline_and_policies(
     )
     .await
     .map_err(InstallError::LockfileVerification)
+}
+
+impl PreparedFrozenInstall {
+    pub(super) fn matches_scanned_registries(&self, config: &pnpm_config::Config) -> bool {
+        self.scanned_registries
+            .as_deref()
+            .is_some_and(|registries| *registries == config.registry_context())
+    }
+
+    pub(super) async fn scan_before_clean<Reporter: pnpm_reporter::Reporter>(
+        &mut self,
+        config: &pnpm_config::Config,
+    ) -> Result<(), InstallError> {
+        if self.pnpmfile_hook.is_some()
+            && let Some(lockfile) = self.pre_resolution.hooked_wanted
+                .as_ref()
+                .or(self.reconciled.as_deref())
+                .or(self.verified_wanted.as_deref())
+        {
+            crate::security_scanner::scan::<Reporter>(
+                self.pnpmfile_hook.as_deref(),
+                lockfile,
+                config,
+                super::super::mode::prompts_are_answerable(),
+            )
+            .await
+            .map_err(InstallError::SecurityScanner)?;
+            self.scanned_registries = Some(Box::new(config.registry_context()));
+        }
+        Ok(())
+    }
 }

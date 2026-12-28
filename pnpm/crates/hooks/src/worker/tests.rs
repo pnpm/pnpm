@@ -384,15 +384,19 @@ async fn async_pnpmfile_keeps_named_hooks_with_an_interop_export() {
         &file,
         r"
 await Promise.resolve()
-const interop = {}
+const interop = { hooks: { readPackage() { throw new Error('unexpected interop hook') } } }
 export { interop as 'module.exports' }
-export const hooks = { readPackage(pkg) { return pkg } }
+export const hooks = { readPackage(pkg) { return { ...pkg, name: 'named' } } }
 export const scanner = { version: '1', scan: async () => [] }
 ",
     )
     .unwrap();
     let worker = NodeWorker::spawn(&file).await.unwrap();
-    assert!(worker.has_read_package().await.unwrap());
+    let result = worker
+        .call("readPackage", serde_json::json!({}), Arc::new(|_| {}))
+        .await
+        .unwrap();
+    assert_eq!(result["name"], "named");
     assert!(worker.has_scanner().await.unwrap());
 }
 

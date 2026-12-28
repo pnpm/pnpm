@@ -68,6 +68,7 @@ pub enum FrozenVirtualStoreClean {
 /// by [`Install::prepare_frozen`], consumed by [`Install::run_prepared`] or
 /// [`Install::run_selected_prepared`].
 pub struct PreparedFrozenInstall {
+    scanned_registries: Option<Box<pnpm_lockfile::RegistryContext>>,
     pnpmfile_hook: Option<Arc<dyn pnpm_hooks::PnpmfileHooks>>,
     manifests: HookedManifests,
     pre_resolution: PreparedPreResolution,
@@ -223,24 +224,12 @@ where
         virtual_store_clean: FrozenVirtualStoreClean,
     ) -> Result<PreparedFrozenInstall, InstallError> {
         let config = self.context.config;
-        let prepared = self.prepare_frozen_inner::<Reporter, Reporter>(
+        let mut prepared = self.prepare_frozen_inner::<Reporter, Reporter>(
             selection,
             FrozenValidationPurpose::Ci(virtual_store_clean),
-        ).await?;
-        if let Some(lockfile) = prepared.pre_resolution.hooked_wanted
-            .as_ref()
-            .or(prepared.reconciled.as_deref())
-            .or(prepared.verified_wanted.as_deref())
-        {
-            crate::security_scanner::scan::<Reporter>(
-                prepared.pnpmfile_hook.as_deref(),
-                lockfile,
-                config,
-                super::mode::prompts_are_answerable(),
-            )
-            .await
-            .map_err(InstallError::SecurityScanner)?;
-        }
+        )
+        .await?;
+        prepared.scan_before_clean::<Reporter>(config).await?;
         Ok(prepared)
     }
 
@@ -307,7 +296,7 @@ where
             return InstallRunOptions { selection, ..Default::default() };
         };
         let same_lockfile = matches_verified_lockfile(self.context.lockfile, &prepared);
-        let scanned = same_lockfile && prepared.pnpmfile_hook.is_some();
+        let scanned = same_lockfile && prepared.matches_scanned_registries(self.context.config);
         if let Some(hook) = prepared.pnpmfile_hook {
             self.projects.pnpmfile_hook_override = Some(hook);
         }
@@ -402,6 +391,7 @@ impl<'a> RunExecution<'a> {
             .await?
         };
         Ok(PreparedFrozenInstall {
+            scanned_registries: None,
             pnpmfile_hook: loaded.pnpmfile_hook,
             manifests,
             pre_resolution,
