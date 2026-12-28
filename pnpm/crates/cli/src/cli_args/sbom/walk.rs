@@ -234,10 +234,13 @@ fn collect_linked_workspace_component(
         return Ok(false);
     };
     if RootImporterId(&target_id) == inputs.root_id {
-        walk.relationships.push(SbomRelationship {
-            from: parent_ref.clone(),
-            to: inputs.root_ref.clone(),
-        });
+        // A selected project's dependencies already belong to the root.
+        if parent_ref != inputs.root_ref {
+            walk.relationships.push(SbomRelationship {
+                from: parent_ref.clone(),
+                to: inputs.root_ref.clone(),
+            });
+        }
         walk.queue.push(target_id);
         return Ok(true);
     }

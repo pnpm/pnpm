@@ -894,9 +894,16 @@ fn sbom_follows_links_to_the_unselected_workspace_root() {
         ("leaf", None),
     ]);
     let cdx = run_sbom_json(tmp.path(), "cyclonedx", &["--filter", "first", "--filter", "second"]);
+    dbg!(&cdx);
     let components = cdx["components"].as_array().unwrap();
     assert_eq!(components.len(), 1);
     assert_eq!(components[0]["name"], "leaf");
+    let root = "pkg:npm/root@1.0.0";
+    let leaf = "pkg:npm/leaf@1.0.0";
+    assert_eq!(
+        cdx["dependencies"],
+        json!([{"ref": leaf, "dependsOn": []}, {"ref": root, "dependsOn": [leaf]}]),
+    );
 }
 
 #[test]

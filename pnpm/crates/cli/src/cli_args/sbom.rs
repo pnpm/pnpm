@@ -153,6 +153,7 @@ impl SbomArgs {
     }
 }
 
+/// The lockfile importer the report's root component describes.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct RootImporterId<'a>(&'a str);
 
