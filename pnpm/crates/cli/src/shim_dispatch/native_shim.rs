@@ -85,7 +85,9 @@ pub(crate) fn install_native_shim_from(
         // its recorded target comes back: a surviving shim paired with the
         // new target would dispatch to a target the caller never installed.
         let restored = restore_native_shim_target(&target_file, previous_target.as_deref());
-        return Err(failed_native_shim_publish(error, restored, &executable));
+        // Without a previous target, whatever holds the slot is not a shim.
+        let previous_shim = previous_target.is_some().then_some(executable.as_path());
+        return Err(failed_native_shim_publish(error, restored, previous_shim));
     }
     // A legacy shim, or a direct shim being turned context-aware, may hold
     // the slot in the text flavors. On Unix the executable replaces the
@@ -384,29 +386,26 @@ fn restore_native_shim_target(target_file: &Path, previous: Option<&[u8]>) -> io
     }
 }
 
+/// The error of a failed publication. When the target could not be restored
+/// either, `previous_shim` is removed so that it cannot run the new target.
 fn failed_native_shim_publish(
     publish_error: io::Error,
     restore_result: io::Result<()>,
-    executable: &Path,
+    previous_shim: Option<&Path>,
 ) -> io::Error {
-    let kind = publish_error.kind();
-    match restore_result {
-        Ok(()) => publish_error,
-        Err(restore_error) => match remove_if_exists(executable) {
-            Ok(()) => io::Error::new(
-                kind,
-                format!(
-                    "{publish_error}; could not restore the previous shim target: {restore_error}; removed the previous shim executable",
-                ),
-            ),
-            Err(remove_error) => io::Error::new(
-                kind,
-                format!(
-                    "{publish_error}; could not restore the previous shim target: {restore_error}; could not remove the previous shim executable: {remove_error}",
-                ),
-            ),
-        },
-    }
+    let Err(restore_error) = restore_result else {
+        return publish_error;
+    };
+    let rollback = match previous_shim.map(remove_if_exists) {
+        None => format!("could not remove the new shim target: {restore_error}"),
+        Some(Ok(())) => format!(
+            "could not restore the previous shim target: {restore_error}; removed the previous shim executable",
+        ),
+        Some(Err(remove_error)) => format!(
+            "could not restore the previous shim target: {restore_error}; could not remove the previous shim executable: {remove_error}",
+        ),
+    };
+    io::Error::new(publish_error.kind(), format!("{publish_error}; {rollback}"))
 }
 
 #[cfg(windows)]

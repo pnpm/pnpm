@@ -21,7 +21,7 @@ fn failed_target_restore_removes_the_previous_shim_executable() {
     let error = failed_native_shim_publish(
         io::Error::other("publishing the new shim failed"),
         Err(io::Error::other("restoring the previous target failed")),
-        &executable,
+        Some(&executable),
     );
 
     assert!(!executable.exists());
@@ -38,11 +38,38 @@ fn failed_shim_removal_is_reported_when_target_restore_fails() {
     let error = failed_native_shim_publish(
         io::Error::other("publishing the new shim failed"),
         Err(io::Error::other("restoring the previous target failed")),
-        &executable,
+        Some(&executable),
     );
 
     assert!(executable.is_dir());
     assert!(error.to_string().contains("could not remove the previous shim executable"));
+}
+
+#[test]
+fn failed_target_removal_is_reported_when_there_was_no_previous_shim() {
+    let error = failed_native_shim_publish(
+        io::Error::other("publishing the new shim failed"),
+        Err(io::Error::other("removing the new target failed")),
+        None,
+    );
+
+    assert!(error.to_string().contains("publishing the new shim failed"));
+    assert!(error.to_string().contains("could not remove the new shim target"));
+}
+
+#[test]
+fn a_failed_install_keeps_an_executable_that_was_not_a_shim() {
+    let root = tempfile::tempdir().unwrap();
+    let bin_dir = root.path().join("bin");
+    fs::create_dir(&bin_dir).unwrap();
+    let executable = native_shim_executable_path(&bin_dir, "tool");
+    fs::write(&executable, "direct package executable").unwrap();
+    let target = ShimTarget::Installed(root.path().join("package/tool.js"));
+
+    install_native_shim_from(&root.path().join("missing-pnpm"), &bin_dir, "tool", &target)
+        .unwrap_err();
+
+    assert_eq!(fs::read(executable).unwrap(), b"direct package executable");
 }
 
 #[test]
