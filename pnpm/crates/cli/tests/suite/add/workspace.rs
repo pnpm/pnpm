@@ -523,12 +523,14 @@ fn a_bare_workspace_add_uses_the_local_package_and_saved_protocol_setting() {
 fn add_keeps_the_requested_catalog_when_no_existing_entry_applies() {
     let named = "catalogs:\n  custom:\n    bar: 1.0.0\n";
     let default = "catalog:\n  bar: 1.0.0\n";
+    let other_entry = format!("catalog:\n  foo: 2.0.0\n{named}");
     for (mode, catalogs, requested, previous) in [
         ("prefer", named, "catalog:custom", None),
         ("strict", named, "catalog:custom", None),
         ("manual", named, "catalog:custom", Some("catalog:gone")),
         ("prefer", named, "catalog:custom", Some("catalog:gone")),
         ("strict", named, "catalog:custom", Some("catalog:gone")),
+        ("strict", other_entry.as_str(), "catalog:custom", Some("catalog:")),
         ("strict", named, "catalog: custom", None),
         ("strict", default, "catalog:default", None),
     ] {
