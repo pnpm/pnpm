@@ -7,11 +7,15 @@ use serde_json::json;
 use tempfile::tempdir;
 
 use super::{
+    EnvAssignment,
     MAX_PRECALCULATED_BINS,
     PackageBin,
+    ScriptRuntime,
     normalize_package_relative_path,
+    parse_shebang,
     parse_shebang_from_bytes,
     resolve_package_bins,
+    resolve_package_bins_from_cas_paths,
     serialize_precalculated_bins,
     verify_package_bins,
 };
@@ -121,6 +125,106 @@ fn shebang_env_split_string_option_accepts_attached_interpreter() {
         parse_shebang_from_bytes(b"#!/usr/bin/env -Snode\n").expect("shebang should parse");
     assert_eq!(runtime.prog.as_deref(), Some("node"));
     assert_eq!(runtime.args, "");
+}
+
+fn runtime(env: &[(&str, &str)], prog: &str, args: &str) -> ScriptRuntime {
+    ScriptRuntime {
+        env: env
+            .iter()
+            .map(|(name, value)| EnvAssignment {
+                name: (*name).to_string(),
+                value: (*value).to_string(),
+            })
+            .collect(),
+        prog: Some(prog.to_string()),
+        args: args.to_string(),
+    }
+}
+
+#[test]
+fn shebang_env_assignments_precede_the_interpreter() {
+    for (shebang, expected) in [
+        (
+            "#!/usr/bin/env -S A=1  B_2=--x=y:*,@z/?w=(1)&[2]{3}%~; C= node  --flag D=4",
+            runtime(
+                &[("A", "1"), ("B_2", "--x=y:*,@z/?w=(1)&[2]{3}%~;"), ("C", "")],
+                "node",
+                "  --flag D=4",
+            ),
+        ),
+        ("#!/usr/bin/env -SA=1 node", runtime(&[("A", "1")], "node", "")),
+        ("#!/usr/bin/env\tA=1\tnode", runtime(&[("A", "1")], "node", "")),
+    ] {
+        let parsed = parse_shebang(shebang).expect("shebang should parse");
+        assert_eq!(parsed, expected, "{shebang}");
+        assert!(parsed.is_shell_safe(), "{shebang}");
+    }
+}
+
+#[test]
+fn shebang_words_with_an_equals_sign_are_not_always_assignments() {
+    for (shebang, expected) in [
+        ("#!/bin/sh A=1 B=2", runtime(&[], "/bin/sh", " A=1 B=2")),
+        ("#!A=1 node", runtime(&[], "A=1", " node")),
+        ("#!/usr/bin/env -S --unset=A node", runtime(&[], "--unset=A", " node")),
+        ("#!/usr/bin/env -S =1 node", runtime(&[], "=1", " node")),
+        ("#!/usr/bin/env -S A=1 B='2 3' node", runtime(&[("A", "1")], "B='2", " 3' node")),
+        ("#!/usr/bin/env -S A=$HOME node", runtime(&[], "A=$HOME", " node")),
+    ] {
+        assert_eq!(parse_shebang(shebang), Some(expected), "{shebang}");
+    }
+}
+
+#[test]
+fn shebang_that_only_assigns_variables_names_no_runtime() {
+    assert_eq!(parse_shebang("#!/usr/bin/env -S A=1"), None);
+    assert_eq!(parse_shebang("#!/usr/bin/env -S A=1 "), None);
+}
+
+#[test]
+fn env_assignments_a_shim_does_not_quote_are_not_shell_safe() {
+    for (name, value) in [
+        ("", "1"),
+        ("1A", "1"),
+        ("A-B", "1"),
+        ("A;B", "1"),
+        ("A", "'1'"),
+        ("A", "$B"),
+        ("A", "`b`"),
+        ("A", "!B!"),
+        ("A", "^"),
+        ("A", "#"),
+        ("A", "\u{e9}"),
+        ("A", "1\n2"),
+    ] {
+        assert!(
+            !runtime(&[("SAFE", "1"), (name, value)], "node", "").is_shell_safe(),
+            "{name}={value}"
+        );
+    }
+}
+
+/// The serialized form has no field for the variables, so linking has to read
+/// the shebang from disk.
+#[test]
+fn a_shebang_that_sets_variables_has_no_precalculated_bins() {
+    let shebang = b"#!/usr/bin/env -S A=1 node\n";
+    let manifest = json!({ "name": "tool", "bin": { "plain": "plain.js", "tool": "cli.js" } });
+
+    let archive_files = BTreeMap::from([
+        ("cli.js".to_string(), parse_shebang_from_bytes(shebang)),
+        ("plain.js".to_string(), None),
+    ]);
+    assert_eq!(resolve_package_bins(&manifest, &archive_files), None);
+
+    let dir = tempdir().expect("tempdir");
+    let files = HashMap::from([
+        ("cli.js".to_string(), dir.path().join("cli.js")),
+        ("plain.js".to_string(), dir.path().join("plain.js")),
+    ]);
+    std::fs::write(&files["cli.js"], shebang).expect("write cli");
+    std::fs::write(&files["plain.js"], "").expect("write plain");
+    assert_eq!(resolve_package_bins_from_cas_paths(&manifest, &files), None);
 }
 
 #[test]

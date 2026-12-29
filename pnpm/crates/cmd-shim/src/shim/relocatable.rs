@@ -106,9 +106,9 @@ fn sh_node_path_entry(
 }
 
 /// Whether `shim_content`, a shim in `shim_dir`, names its target and every
-/// `NODE_PATH` entry relative to itself, each resolving inside `root`. A shim
-/// without a target marker, or with a `NODE_PATH` export it cannot read,
-/// fails.
+/// `NODE_PATH` entry of the linker relative to itself, each resolving inside
+/// `root`. A shim without a target marker, or with a `NODE_PATH` export it
+/// cannot read, fails.
 #[must_use]
 pub(crate) fn is_relocatable_shim(shim_content: &str, shim_dir: &Path, root: &Path) -> bool {
     let (Ok(root), Ok(shim_dir)) = (realpath_missing(root), realpath_missing(shim_dir)) else {
@@ -145,6 +145,9 @@ pub(crate) fn is_relocatable_shim(shim_content: &str, shim_dir: &Path, root: &Pa
         && markers.all(resolves_in_root)
         && shim_content
             .lines()
+            // The `NODE_PATH` of the shebang, which the linker's indented block
+            // follows, names the same directories wherever the shim is.
+            .filter(|line| !line.starts_with("export NODE_PATH='"))
             .map(str::trim_start)
             .filter_map(|trim_start| trim_start.strip_prefix("export NODE_PATH="))
             .all(entries_resolve_in_root)

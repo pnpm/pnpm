@@ -12,7 +12,7 @@ use std::{
 use tempfile::tempdir;
 
 fn node_runtime() -> ScriptRuntime {
-    ScriptRuntime { prog: Some("node".into()), args: String::new() }
+    ScriptRuntime { env: Vec::new(), prog: Some("node".into()), args: String::new() }
 }
 
 #[test]

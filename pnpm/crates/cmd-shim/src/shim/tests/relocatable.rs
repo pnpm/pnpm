@@ -13,7 +13,7 @@ use command_extra::CommandExtra;
 #[test]
 fn generate_sh_shim_keeps_paths_outside_the_root_absolute() {
     let root = Path::new("/p");
-    let runtime = ScriptRuntime { prog: Some("node".into()), args: String::new() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: Some("node".into()), args: String::new() };
     let target = Path::new("/p/node_modules/tool/cli.js");
     let global_shim = Path::new("/g/bin/tool");
     let node_path = ["/p/node_modules/.pnpm/node_modules".to_string()];
@@ -206,7 +206,7 @@ fn in_root_shim_is_written_relative_to_itself_and_only_such_a_shim_is_relocatabl
 #[cfg(not(windows))]
 #[test]
 fn adjacent_literal_node_path_entries_share_one_quoted_word() {
-    let runtime = ScriptRuntime { prog: Some("node".into()), args: String::new() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: Some("node".into()), args: String::new() };
     let node_path = [
         "/store/links/node_modules".to_string(),
         "/p/node_modules/.pnpm/node_modules".to_string(),

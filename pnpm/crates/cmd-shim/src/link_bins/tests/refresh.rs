@@ -90,8 +90,11 @@ fn relink_replaces_a_shim_that_embeds_a_rejected_shebang() {
         let bins = modules.join(".bin");
         create_dir_all(&bins).unwrap();
         let shim = bins.join("tool");
-        let rejected =
-            ScriptRuntime { prog: Some("node".to_string()), args: " $(touch pwned)".to_string() };
+        let rejected = ScriptRuntime {
+            env: Vec::new(),
+            prog: Some("node".to_string()),
+            args: " $(touch pwned)".to_string(),
+        };
         let outdated = generate_sh_shim(&target, &shim, Some(&rejected), &[], None);
         write_file(&shim, &outdated).unwrap();
 

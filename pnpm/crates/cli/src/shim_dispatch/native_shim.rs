@@ -1,7 +1,7 @@
 //! The context-aware global shims. Each is a native shim, whose files the
 //! `native_shim` module of `pnpm-cmd-shim` describes. The shim executable is
 //! a hard link or copy of the executable that wrote it, and its target
-//! inherits the caller's environment untouched.
+//! inherits the caller's environment, with the variables its shebang sets.
 //!
 //! A legacy shim is a shell script carrying the marker line
 //! `# pnpm-shim-style=context-aware` and a `# cmd-shim-target=` trailer,

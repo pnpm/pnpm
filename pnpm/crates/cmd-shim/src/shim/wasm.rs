@@ -2,6 +2,7 @@ use super::{
     ScriptRuntime,
     relative_target,
     relocatable::is_within_root,
+    shebang_env::runtime_env,
 };
 use serde_json::json;
 use std::path::Path;
@@ -18,16 +19,30 @@ pub fn generate_wasm_shim(
     let paths = launcher_node_paths(node_path, directory, root);
     let arguments = shell_words::split(runtime.map_or("", |runtime| runtime.args.as_str()))
         .map_err(|error| error.to_string());
-    let config = json!({
+    let mut config = json!({
         "target": target_relative,
         "program": runtime.and_then(|runtime| runtime.prog.as_deref()),
         "arguments": arguments,
         "nodePath": paths,
     });
+    let env = runtime_env(runtime)
+        .iter()
+        .map(|assignment| {
+            json!([assignment.name, assignment.value, assignment.extends_callers_value()])
+        })
+        .collect::<Vec<_>>();
+    let set_env = if env.is_empty() {
+        ""
+    } else {
+        config["env"] = env.into();
+        SET_ENV
+    };
     let permission_helper = include_str!("../../../../wasm/host/executable-mode.mjs")
         .strip_prefix("export ")
         .expect("the standalone executable permission helper exports one function");
-    let launcher = include_str!("wasm_shim.js").replace("PNPM_SHIM_CONFIG", &config.to_string());
+    let launcher = include_str!("wasm_shim.js")
+        .replace("  // PNPM_SHIM_SET_ENV\n", set_env)
+        .replace("PNPM_SHIM_CONFIG", &config.to_string());
     let body = format!("{permission_helper}\n{launcher}");
     let marker = if target_relative.contains(['\n', '\r']) || target_relative.contains("*/") {
         String::new()
@@ -36,6 +51,11 @@ pub fn generate_wasm_shim(
     };
     format!("#!/usr/bin/env node\n{body}// pnpm-wasm-shim={config}\n{marker}")
 }
+
+/// The launcher statement that sets the shebang's variables. Only a launcher
+/// that has some carries it, so every other one keeps its bytes and no install
+/// rewrites it.
+const SET_ENV: &str = "  for (const [name, value, extendsCallers] of config.env) {\n    process.env[name] = extendsCallers && process.env[name] ? `${process.env[name]} ${value}` : value\n  }\n";
 
 fn launcher_node_paths(entries: &[String], directory: &Path, root: Option<&Path>) -> Vec<String> {
     entries

@@ -56,7 +56,7 @@ fn cmd_shim_runs_unicode_target_and_preserves_codepage_and_exit_status() {
     )
     .unwrap();
     let shim = root.path().join("shim.cmd");
-    let runtime = ScriptRuntime { prog: Some("node".into()), args: String::new() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: Some("node".into()), args: String::new() };
     fs::write(&shim, generate_cmd_shim(&target, &shim, Some(&runtime), &[], CmdShimBatch::Kept))
         .unwrap();
 
@@ -188,7 +188,8 @@ fn batchless_cmd_shim_runs_unicode_target_and_preserves_codepage_and_exit_status
     )
     .unwrap();
     let shim = root.path().join("shim.cmd");
-    let runtime = ScriptRuntime { prog: None, args: format!(r#" "{}""#, script.display()) };
+    let runtime =
+        ScriptRuntime { env: Vec::new(), prog: None, args: format!(r#" "{}""#, script.display()) };
     let body =
         generate_cmd_shim(&target, &shim, Some(&runtime), &[], CmdShimBatch::EndedBeforeTarget);
     eprintln!("shim:\n{body}");
@@ -265,7 +266,7 @@ fn cmd_shim_resolves_a_module_through_a_unicode_node_path() {
     fs::write(&target, "process.stdout.write(require('工具模块'))\n").unwrap();
 
     let shim = root.path().join("shim.cmd");
-    let runtime = ScriptRuntime { prog: Some("node".into()), args: String::new() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: Some("node".into()), args: String::new() };
     let node_path_entry = String::from(node_modules.to_string_lossy());
     let node_path = [node_path_entry];
     fs::write(

@@ -4,6 +4,11 @@ use super::{
     normalize_node_path_env_var,
     pwsh_quote,
     quoting::pwsh_escape_double_quoted,
+    shebang_env::{
+        runtime_env,
+        write_pwsh_env_end,
+        write_pwsh_env_start,
+    },
     shim_relative_target,
 };
 use std::path::Path;
@@ -34,10 +39,12 @@ pub(crate) fn generate_pwsh_shim_for_target(
     use std::fmt::Write;
     let node_path_header = pwsh_node_path_header(node_path);
     let restore_node_path = node_path_header.is_some().then_some("$env:NODE_PATH=$env_node_path");
-    let mut pwsh = node_path_header.unwrap_or_else(|| String::from(PWSH_SHIM_HEADER));
+    let mut pwsh = String::from(PWSH_SHIM_BASEDIR);
+    write_pwsh_env_start(&mut pwsh, runtime_env(runtime));
+    pwsh.push_str(node_path_header.as_deref().unwrap_or(PWSH_SHIM_HEADER));
 
     match runtime {
-        Some(ScriptRuntime { prog: Some(prog), args }) => {
+        Some(ScriptRuntime { prog: Some(prog), args, .. }) => {
             let prog = pwsh_escape_double_quoted(prog);
             let long_prog = format!(r#""$basedir/{prog}$exe""#);
             let prog_quoted = format!(r#""{prog}$exe""#);
@@ -67,6 +74,7 @@ pub(crate) fn generate_pwsh_shim_for_target(
             write_pwsh_exit(&mut pwsh, restore_node_path, "$LASTEXITCODE");
         }
     }
+    write_pwsh_env_end(&mut pwsh, runtime_env(runtime), restore_node_path);
 
     with_utf8_bom(pwsh, cfg!(windows))
 }
@@ -106,7 +114,7 @@ fn quoted_pwsh_target(target: &Path) -> String {
     }
 }
 
-/// The shim header that also exports `NODE_PATH`, when there is one to
+/// [`PWSH_SHIM_HEADER`] that also exports `NODE_PATH`, when there is one to
 /// export.
 fn pwsh_node_path_header(node_path: &[String]) -> Option<String> {
     let NodePathEnvVar {
@@ -117,15 +125,18 @@ fn pwsh_node_path_header(node_path: &[String]) -> Option<String> {
         let win32_node_path = pwsh_escape_double_quoted(&win32_node_path);
         let posix_node_path = pwsh_escape_double_quoted(&posix_node_path);
         format!(
-            "#!/usr/bin/env pwsh\n$basedir=Split-Path $MyInvocation.MyCommand.Definition -Parent\n\n$exe=\"\"\n$pathsep=\":\"\n$env_node_path=$env:NODE_PATH\n$new_node_path=\"{win32_node_path}\"\nif ($PSVersionTable.PSVersion -lt \"6.0\" -or $IsWindows) {{\n  # Fix case when both the Windows and Linux builds of Node\n  # are installed in the same directory\n  $exe=\".exe\"\n  $pathsep=\";\"\n}} else {{\n  $new_node_path=\"{posix_node_path}\"\n}}\nif ([string]::IsNullOrEmpty($env_node_path)) {{\n  $env:NODE_PATH=$new_node_path\n}} else {{\n  $env:NODE_PATH=\"$new_node_path$pathsep$env_node_path\"\n}}",
+            "\n$exe=\"\"\n$pathsep=\":\"\n$env_node_path=$env:NODE_PATH\n$new_node_path=\"{win32_node_path}\"\nif ($PSVersionTable.PSVersion -lt \"6.0\" -or $IsWindows) {{\n  # Fix case when both the Windows and Linux builds of Node\n  # are installed in the same directory\n  $exe=\".exe\"\n  $pathsep=\";\"\n}} else {{\n  $new_node_path=\"{posix_node_path}\"\n}}\nif ([string]::IsNullOrEmpty($env_node_path)) {{\n  $env:NODE_PATH=$new_node_path\n}} else {{\n  $env:NODE_PATH=\"$new_node_path$pathsep$env_node_path\"\n}}",
         )
     })
 }
 
-/// `.ps1` template prelude. Sets up `$basedir` and `$exe`.
-const PWSH_SHIM_HEADER: &str = r#"#!/usr/bin/env pwsh
+/// The first lines of a `.ps1` shim.
+const PWSH_SHIM_BASEDIR: &str = r"#!/usr/bin/env pwsh
 $basedir=Split-Path $MyInvocation.MyCommand.Definition -Parent
+";
 
+/// Sets up `$exe`.
+const PWSH_SHIM_HEADER: &str = r#"
 $exe=""
 if ($PSVersionTable.PSVersion -lt "6.0" -or $IsWindows) {
   # Fix case when both the Windows and Linux builds of Node

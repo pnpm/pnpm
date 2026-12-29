@@ -1349,3 +1349,5 @@ fn a_shim_without_a_project_target_reports_it() {
 
 mod migration;
 mod runtime_diagnostics;
+#[cfg(unix)]
+mod shebang_env;
