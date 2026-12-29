@@ -219,12 +219,21 @@ fn insert_init_nulls(
     ] {
         insert_null_alias(map, fields, field, alias);
     }
-    if let Some(author) = value.get("author").and_then(serde_json::Value::as_object) {
-        for (field, alias) in
-            [("name", "initAuthorName"), ("email", "initAuthorEmail"), ("url", "initAuthorUrl")]
-        {
-            insert_null_alias(map, Some(author), field, alias);
+    match value.get("author") {
+        Some(author) if author.is_null() => {
+            for alias in ["initAuthorName", "initAuthorEmail", "initAuthorUrl"] {
+                map.insert(alias.to_owned(), serde_json::Value::Null);
+            }
         }
+        Some(author) => {
+            let author = author.as_object();
+            for (field, alias) in
+                [("name", "initAuthorName"), ("email", "initAuthorEmail"), ("url", "initAuthorUrl")]
+            {
+                insert_null_alias(map, author, field, alias);
+            }
+        }
+        None => {}
     }
 }
 

@@ -90,6 +90,21 @@ fn grouped_init_hook_respects_individual_cli_options() {
 }
 
 #[test]
+fn clearing_init_author_resets_all_author_settings() {
+    let mut config = Config {
+        init_author_name: Some("pnpm".to_owned()),
+        init_author_email: Some("dev@pnpm.com".to_owned()),
+        init_author_url: Some("https://pnpm.io".to_owned()),
+        ..Config::default()
+    };
+    let hook = json!({"init":{"author":null}});
+    super::apply_hook_delta(&mut config, &json!({}), &hook, std::path::Path::new(".")).unwrap();
+    assert_eq!(config.init_author_name, None);
+    assert_eq!(config.init_author_email, None);
+    assert_eq!(config.init_author_url, None);
+}
+
+#[test]
 fn clearing_init_preserves_flat_values_set_by_the_same_hook() {
     let mut config = Config {
         init_license: Some("MIT".to_owned()),
