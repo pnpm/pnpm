@@ -692,6 +692,65 @@ async fn warm_up_skips_the_children_the_walk_reuses_from_the_lockfile() {
     assert_eq!(graph_versions_of(&result, "leaf"), ["1.0.0"]);
 }
 
+/// `pnpm update --depth 1` reaches the edge below `top` and not the one below
+/// `mid`. An `npm:` edge is not pinned, so both ask for the same specifier, and
+/// the warm-up resolves the deeper one first.
+#[tokio::test]
+async fn an_edge_warmed_below_the_update_depth_does_not_hold_back_an_updated_one() {
+    let aliased = ("dep".to_string(), "npm:real@^1.0.0".to_string());
+    let mut resolver = WarmupProbeResolver::new(HashMap::from_iter([
+        caret_entry("top", deps(&[("dep", "npm:real@^1.0.0")])),
+        caret_entry("deep", deps(&[("mid", "^1.0.0")])),
+        caret_entry("mid", deps(&[("dep", "npm:real@^1.0.0")])),
+        (
+            ("mid".to_string(), "1.0.0".to_string()),
+            fake_result("mid", "1.0.0", None, deps(&[("dep", "npm:real@^1.0.0")])),
+        ),
+        (aliased.clone(), fake_result("real", "1.0.0", None, serde_json::json!({}))),
+    ]));
+    resolver.repicked.insert(aliased, fake_result("real", "1.1.0", None, serde_json::json!({})));
+    resolver.gate = Some(("top".to_string(), "dep".to_string()));
+    let mut lockfile = reuse_graph_lockfile(
+        ".",
+        &[("top", "^1.0.0", "1.0.0"), ("deep", "^1.0.0", "1.0.0")],
+        &[
+            ("top@1.0.0", &[("dep", "1.0.0")]),
+            ("deep@1.0.0", &[("mid", "1.0.0")]),
+            ("mid@1.0.0", &[("dep", "1.0.0")]),
+            ("real@1.0.0", &[]),
+        ],
+        &[],
+    );
+    let real_key: pnpm_lockfile::PkgNameVerPeer = "real@1.0.0".parse().expect("key");
+    let snapshots = lockfile.snapshots.as_mut().expect("snapshots");
+    // Without its snapshot, `real` cannot be reused and is resolved again.
+    snapshots.remove(&real_key);
+    for snapshot in snapshots.values_mut() {
+        for (alias, reference) in snapshot.dependencies.iter_mut().flatten() {
+            if alias.to_string() == "dep" {
+                *reference = pnpm_lockfile::SnapshotDepRef::Alias(real_key.clone());
+            }
+        }
+    }
+    let mut opts = workspace_opts(false, false);
+    opts.reuse.lockfile = Some(Arc::new(lockfile));
+    opts.reuse.scope = crate::UpdateReuseScope::None;
+    opts.reuse.depth = crate::UpdateDepth::new(1);
+    opts.registry_context.registries =
+        [("default".to_string(), "https://registry.example/".to_string())].into();
+
+    let result = resolve_single_importer(
+        &resolver,
+        serde_json::json!({ "top": "^1.0.0", "deep": "^1.0.0" }),
+        opts,
+        None,
+    )
+    .await
+    .expect("resolve");
+
+    assert_eq!(graph_versions_of(&result, "real"), ["1.0.0", "1.1.0"]);
+}
+
 /// Whether a child is reused is decided per importer. An importer with
 /// no update skips a reusable child of a package it warms; a second
 /// importer updating that child cannot reuse it, so when it reaches the

@@ -787,6 +787,9 @@ fn table_entry(name: &str, manifest: serde_json::Value) -> ((String, String), Re
 /// barrier lifts.
 struct WarmupProbeResolver {
     table: HashMap<(String, String), ResolveResult>,
+    /// Answers for the edges that may leave their locked version; an edge
+    /// without one is answered from `table`.
+    repicked: HashMap<(String, String), ResolveResult>,
     /// `(alias, range, project dir)` of every call, in order.
     calls: Mutex<Vec<(String, String, std::path::PathBuf)>>,
     /// `(held, release)`: resolving `held` completes only once `release`
@@ -799,6 +802,7 @@ impl WarmupProbeResolver {
     fn new(table: HashMap<(String, String), ResolveResult>) -> Self {
         WarmupProbeResolver {
             table,
+            repicked: HashMap::default(),
             calls: Mutex::new(Vec::new()),
             gate: None,
             released: std::sync::atomic::AtomicBool::new(false),
@@ -838,8 +842,11 @@ impl Resolver for WarmupProbeResolver {
             .lock()
             .unwrap()
             .push((alias.clone(), range.clone(), opts.project.project_dir.clone()));
-        let result = self.table
-            .get(&(alias.clone(), range))
+        let key = (alias.clone(), range);
+        let result = self.repicked
+            .get(&key)
+            .filter(|_| opts.refresh.repick_current_version)
+            .or_else(|| self.table.get(&key))
             .cloned();
         let (held, release) = self.gate
             .as_ref()

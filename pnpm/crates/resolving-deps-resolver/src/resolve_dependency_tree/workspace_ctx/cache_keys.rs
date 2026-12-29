@@ -68,7 +68,8 @@ use std::{
 /// and record whether this wanted dependency is an explicit update target.
 /// Ordinary keep-all importers use no importer scope and retain the existing
 /// cross-importer cache sharing. The final field separates edges that prefer
-/// their current version from edges that use workspace-wide selectors.
+/// their current version from edges that use workspace-wide selectors, and
+/// edges an update may move from edges below its `--depth`.
 ///
 /// [`Resolver::resolve`]: pnpm_resolving_resolver_base::Resolver::resolve
 /// [`WantedDependency`]: pnpm_resolving_resolver_base::WantedDependency
@@ -86,7 +87,7 @@ pub(in super::super) type WantedKeyFields = (
     Vec<(String, Vec<(String, u32)>)>,
     Option<String>,
     bool,
-    bool,
+    (bool, bool),
 );
 
 /// A [`WantedKeyFields`] tuple with its hashes fixed at construction

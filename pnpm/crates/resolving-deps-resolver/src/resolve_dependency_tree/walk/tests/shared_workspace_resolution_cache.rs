@@ -47,7 +47,7 @@ fn key(wanted: &WantedDependency, project_dir: &str) -> WantedKey {
         Vec::new(),
         None,
         false,
-        false,
+        (false, false),
     ))
 }
 
@@ -229,14 +229,18 @@ fn current_version_preference_separates_both_cache_keys() {
     let options = opts("/repo/packages/a");
     let ctx = TreeCtx::new(options.clone());
     let unpinned = key(&wanted, "/repo/packages/a");
-    let mut fields = unpinned.fields().clone();
-    fields.11 = true;
-    let pinned = WantedKey::new(fields);
-    assert_ne!(unpinned, pinned);
-    assert_ne!(
-        super::super::workspace_resolution::shared_workspace_key(
-            &ctx, &unpinned, &wanted, &options
-        ),
-        super::super::workspace_resolution::shared_workspace_key(&ctx, &pinned, &wanted, &options),
-    );
+    for preference in [(true, false), (false, true)] {
+        let mut fields = unpinned.fields().clone();
+        fields.11 = preference;
+        let other = WantedKey::new(fields);
+        assert_ne!(unpinned, other);
+        assert_ne!(
+            super::super::workspace_resolution::shared_workspace_key(
+                &ctx, &unpinned, &wanted, &options
+            ),
+            super::super::workspace_resolution::shared_workspace_key(
+                &ctx, &other, &wanted, &options
+            ),
+        );
+    }
 }
