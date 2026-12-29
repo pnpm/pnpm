@@ -25,9 +25,10 @@ pub(crate) fn installed_link_target(
     is_in_slot_dirs(&target, slot_dirs).then_some(target)
 }
 
-/// Whether `path` is in one of `slot_dirs`, as written or, when a link such
-/// as macOS's `/var` stands between them, after resolving the slot directory
-/// and the directory that holds `path`. The latter can be gone.
+/// Whether `path` is in one of `slot_dirs`, as written or once both are
+/// resolved. They can spell one directory differently, through macOS's `/var`
+/// link or a Windows short name. The slot itself can be gone, so `path`
+/// resolves by its nearest directory that exists.
 fn is_in_slot_dirs(path: &Path, slot_dirs: &[&Path]) -> bool {
     if slot_dirs
         .iter()
@@ -35,18 +36,19 @@ fn is_in_slot_dirs(path: &Path, slot_dirs: &[&Path]) -> bool {
     {
         return true;
     }
-    let parent = path
-        .parent()
-        .map(dunce::canonicalize)
-        .and_then(Result::ok);
+    let Some(existing) = path
+        .ancestors()
+        .skip(1)
+        .find_map(|dir| dunce::canonicalize(dir).ok())
+    else {
+        return false;
+    };
     slot_dirs
         .iter()
         .map(dunce::canonicalize)
         .filter_map(Result::ok)
-        .any(|dir| {
-            path.starts_with(&dir)
-                || parent
-                    .as_ref()
-                    .is_some_and(|parent| parent.starts_with(&dir))
-        })
+        .any(|dir| existing.starts_with(dir))
 }
+
+#[cfg(test)]
+mod tests;
