@@ -63,6 +63,7 @@ use crate::{
 use async_recursion::async_recursion;
 use pnpm_lockfile::PkgNameVerPeer;
 use pnpm_resolving_resolver_base::{
+    PreferredVersionsOverlay,
     ResolveOptions,
     Resolver,
     UpdateBehavior,
@@ -235,10 +236,11 @@ where
     if let Some(result) = package_root_link_result(wanted) {
         return Ok(Some(Arc::new(result)));
     }
-    let base = edge_opts(ctx, wanted, edge, prior_key);
+    let base = edge_opts(ctx, wanted, edge.depth, prior_key);
     let fallback_dir = (edge.depth > 0).then_some(ctx.importer.lockfile_dir.as_path());
     let opts = opts_for_child_spec(&base, wanted, edge.parent_dir, fallback_dir);
-    let cache_key = edge_cache_key(ctx, wanted, &opts, edge, prior_key);
+    let cache_key =
+        edge_cache_key(ctx, wanted, &opts, (edge.depth, edge.pick_overlay.as_ref()), prior_key);
     match resolve_wanted_cached(ctx, resolver, wanted, &opts, edge.pick_overlay.as_ref(), cache_key)
         .await
     {
@@ -268,10 +270,10 @@ where
 pub(super) fn edge_opts<'c>(
     ctx: &'c TreeCtx,
     wanted: &mut WantedDependency,
-    edge: &ChildEdge<'_>,
+    depth: i32,
     prior_key: Option<&PkgNameVerPeer>,
 ) -> Cow<'c, ResolveOptions> {
-    let opts = ctx.opts_for_depth(edge.depth);
+    let opts = ctx.opts_for_depth(depth);
     let current_pkg = prior_key.and_then(|key| {
         let lockfile = ctx.workspace.reuse.lockfile.as_ref()?;
         current_pkg_from_lockfile(lockfile, key, &ctx.workspace.cache.registry_context)
@@ -287,10 +289,10 @@ pub(super) fn edge_opts<'c>(
     match current_pkg {
         Some(current_pkg) => {
             let keeps_locked = keeps_locked_runtime(ctx, &current_pkg)
-                || prior_key.is_some_and(|key| keeps_locked_version(ctx, wanted, key, edge.depth));
+                || prior_key.is_some_and(|key| keeps_locked_version(ctx, wanted, key, depth));
             Cow::Owned(ResolveOptions {
                 refresh: pnpm_resolving_resolver_base::ResolutionRefreshOptions {
-                    prefer_current_version: edge.depth == 0 && keeps_locked,
+                    prefer_current_version: depth == 0 && keeps_locked,
                     repick_current_version: !keeps_locked,
                     current_pkg: Some(current_pkg),
                     ..opts.refresh.clone()
@@ -320,19 +322,17 @@ pub(super) fn edge_cache_key(
     ctx: &TreeCtx,
     wanted: &WantedDependency,
     opts: &ResolveOptions,
-    edge: &ChildEdge<'_>,
+    (depth, pick_overlay): (i32, Option<&Arc<PreferredVersionsOverlay>>),
     prior_key: Option<&PkgNameVerPeer>,
 ) -> WantedKey {
     let project_scope = project_relative_cache_scope(wanted, opts);
-    let overlay_versions = edge.pick_overlay
-        .as_ref()
-        .map(|overlay| overlay_version_view(overlay, wanted))
-        .unwrap_or_default();
+    let overlay_versions =
+        pick_overlay.map(|overlay| overlay_version_view(overlay, wanted)).unwrap_or_default();
     let update_target = is_update_target(
         ctx.update_scope(),
         wanted,
         prior_key.and_then(|key| key.suffix.version_semver()),
-        edge.depth,
+        depth,
     );
     WantedKey::new((
         wanted.alias.clone(),

@@ -647,8 +647,7 @@ async fn warm_up_skips_the_children_the_walk_reuses_from_the_lockfile() {
             ("reused".to_string(), "^2.0.0".to_string()),
             fake_result("reused", "2.0.0", None, serde_json::json!({})),
         ),
-        caret_entry("fresh", deps(&[("leaf", "^1.0.0")])),
-        // The walk pins the edge it cannot reuse to its locked version.
+        // An edge the lockfile cannot reproduce is pinned to its locked version.
         (
             ("fresh".to_string(), "1.0.0".to_string()),
             fake_result("fresh", "1.0.0", None, deps(&[("leaf", "^1.0.0")])),
@@ -686,8 +685,8 @@ async fn warm_up_skips_the_children_the_walk_reuses_from_the_lockfile() {
         0,
         "the child the walk reuses is neither warmed nor resolved",
     );
-    assert_eq!(resolver.calls_for("fresh", "^1.0.0"), 1, "the sibling is warmed as declared");
-    assert_eq!(resolver.calls_for("fresh", "1.0.0"), 1, "and resolved by the walk at its pin");
+    assert_eq!(resolver.calls_for("fresh", "^1.0.0"), 0, "the sibling keeps its locked version");
+    assert_eq!(resolver.calls_for("fresh", "1.0.0"), 1, "the walk takes the warmed resolution");
     assert_eq!(resolver.calls_for("leaf", "^1.0.0"), 1, "the warm-up reaches below `fresh`");
     assert_eq!(graph_versions_of(&result, "reused"), ["2.0.0"]);
     assert_eq!(graph_versions_of(&result, "leaf"), ["1.0.0"]);
@@ -746,8 +745,8 @@ async fn warm_up_leaves_a_package_with_a_skipped_child_to_the_next_importer() {
 
     assert_eq!(
         resolver.callers_of("c", "^1.0.0"),
-        vec![std::path::PathBuf::from("/repo/b"); 2],
-        "importer b warms `c`, which the root importer skipped, then its walk resolves it",
+        [std::path::PathBuf::from("/repo/b")],
+        "importer b warms `c`, which the root importer skipped, and its walk takes that result",
     );
 }
 
@@ -803,15 +802,16 @@ async fn warm_up_of_a_cycle_with_reused_children_terminates() {
         .await
         .expect("the warm-up does not go round the cycle forever");
 
-    // `(^1.0.0 calls, 1.0.0 calls)`: the ranges come from manifests, the
-    // exact versions from the lockfile the walk follows. Each cycle member
-    // is warmed once (`a` from the root, `b` from `a`) and resolved by the
-    // walk; the side children are never asked for.
+    // `(^1.0.0 calls, 1.0.0 calls)`: the root asks for `a` by its range, and
+    // every edge below it keeps its locked version. The walk takes what the
+    // warm-up resolved, except for `a` and `fresh` below `b`, where it prefers
+    // the versions the outer levels resolved. The side children are never
+    // asked for.
     let calls =
         |alias: &str| (resolver.calls_for(alias, "^1.0.0"), resolver.calls_for(alias, "1.0.0"));
     assert_eq!(
         [calls("a"), calls("b"), calls("side-a"), calls("side-b"), calls("fresh")],
-        [(2, 1), (1, 1), (0, 0), (0, 0), (1, 2)],
+        [(1, 2), (0, 1), (0, 0), (0, 0), (0, 2)],
     );
 }
 
