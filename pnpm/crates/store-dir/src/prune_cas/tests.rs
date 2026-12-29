@@ -101,7 +101,7 @@ fn counts_and_unindexes_the_files_of_every_shard() {
         .map(|shard| format!("{shard:02x}{}", "a".repeat(126)))
         .collect();
     StoreIndex::apply_format(store.root(), StoreIndexFormat::Sqlite).unwrap();
-    let mut index = StoreIndex::open_in(&store).unwrap();
+    let index = StoreIndex::open_in(&store).unwrap();
     for digest in &digests {
         let file = store.file_path_by_hex_str(digest, "");
         fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -120,7 +120,7 @@ fn counts_and_unindexes_the_files_of_every_shard() {
             .unwrap()
             .keys()
             .unwrap(),
-        [""; 0]
+        [""; 0],
     );
 }
 
