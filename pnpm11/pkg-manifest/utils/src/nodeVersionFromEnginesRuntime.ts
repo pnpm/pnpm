@@ -28,7 +28,8 @@ export function getNodeVersionFromEnginesRuntime (
  * group. A non-downloaded runtime range is considered last, as in configuration
  * resolution. An enabled direct Node.js runtime dependency replaces its
  * group's engines runtime declaration, so a range yields no version until the
- * lockfile resolves it.
+ * lockfile resolves it; the search stops there so a later group cannot take
+ * precedence.
  */
 export function getIncludedNodeVersionFromEnginesRuntime (
   manifest: ProjectManifest,
@@ -36,26 +37,17 @@ export function getIncludedNodeVersionFromEnginesRuntime (
   dependencyGroups: readonly ('dependencies' | 'devDependencies')[]
 ): string | undefined {
   for (const dependencyGroup of dependencyGroups) {
-    const version = getGroupDownloadedNodeVersion(manifest, onFailOverride, dependencyGroup)
-    if (version != null) return version
+    const exactVersion = getExactNodeVersionFromRuntimeDependency(manifest, onFailOverride, dependencyGroup)
+    if (exactVersion != null) return exactVersion
+    if (hasEnabledDirectNodeRuntimeDependency(manifest, onFailOverride, dependencyGroup)) return undefined
+    const downloadedVersion = getDownloadedNodeVersionFromEnginesField(manifest, onFailOverride, dependencyGroup)
+    if (downloadedVersion != null) return downloadedVersion
   }
   for (const dependencyGroup of dependencyGroups) {
-    if (hasEnabledDirectNodeRuntimeDependency(manifest, onFailOverride, dependencyGroup)) continue
     const version = getNodeVersionFromEnginesRuntime(manifest, dependencyGroup, onFailOverride)
     if (version != null) return version
   }
   return undefined
-}
-
-function getGroupDownloadedNodeVersion (
-  manifest: ProjectManifest,
-  onFailOverride: RuntimeOnFail | undefined,
-  dependencyGroup: 'dependencies' | 'devDependencies'
-): string | undefined {
-  const exactVersion = getExactNodeVersionFromRuntimeDependency(manifest, onFailOverride, dependencyGroup)
-  if (exactVersion != null) return exactVersion
-  if (hasEnabledDirectNodeRuntimeDependency(manifest, onFailOverride, dependencyGroup)) return undefined
-  return getDownloadedNodeVersionFromEnginesField(manifest, onFailOverride, dependencyGroup)
 }
 
 /**

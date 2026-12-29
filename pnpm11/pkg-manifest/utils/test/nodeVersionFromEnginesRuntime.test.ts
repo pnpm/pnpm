@@ -82,6 +82,15 @@ test('getIncludedNodeVersionFromEnginesRuntime() checks each dependency group be
   expect(getIncludedNodeVersionFromEnginesRuntime(manifest, undefined, ['dependencies', 'devDependencies'])).toBe('24.1.0')
 })
 
+test('getIncludedNodeVersionFromEnginesRuntime() stops at a direct runtime range before a later group', () => {
+  const manifest: ProjectManifest = {
+    dependencies: { node: 'runtime:^24.1.0' },
+    engines: { runtime: { name: 'node', version: '24.1.0', onFail: 'download' } },
+    devDependencies: { node: 'tool:22.0.0' },
+  }
+  expect(getIncludedNodeVersionFromEnginesRuntime(manifest, undefined, ['dependencies', 'devDependencies'])).toBeUndefined()
+})
+
 test('getDownloadedNodeVersionFromEnginesRuntime() defers runtime aliases to resolution', () => {
   for (const version of ['latest', 'lts', 'rc/22']) {
     expect(getDownloadedNodeVersionFromEnginesRuntime({
