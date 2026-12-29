@@ -18,7 +18,10 @@ use axum::{
 use pnpr::router;
 use std::{
     path::Path,
-    time::Duration,
+    time::{
+        Duration,
+        SystemTime,
+    },
 };
 use tempfile::TempDir;
 use tower::ServiceExt;
@@ -26,7 +29,7 @@ use tower::ServiceExt;
 fn config(upstream: &str, storage: &Path) -> pnpr_config::Config {
     let mut config = tar_registry_config(upstream, storage);
     let npm = config.routing.upstreams.get_mut("npmjs").unwrap();
-    npm.caching.immutable_tarballs = true;
+    npm.caching.tarball_trust = pnpr_config::TarballTrust::After(Duration::ZERO);
     npm.caching.packument_ttl = Some(Duration::ZERO);
     config
 }
@@ -122,7 +125,7 @@ async fn an_archive_miss_rechecks_expired_metadata() {
 }
 
 #[tokio::test]
-async fn a_cached_version_manifest_also_answers_immutable_downloads() {
+async fn a_cached_version_manifest_also_answers_trusted_downloads() {
     let mut upstream = mockito::Server::new_async().await;
     let bytes = b"archive";
     let doc: serde_json::Value =
@@ -154,4 +157,116 @@ async fn a_cached_version_manifest_also_answers_immutable_downloads() {
     manifest.assert_async().await;
     archive.assert_async().await;
     metadata.assert_async().await;
+}
+
+const ROUTES: [&str; 2] = ["/npm/~npmjs/foo/-/foo-1.0.0.tgz", "/npm/~npmjs/foo@1.0.0"];
+
+fn hours_ago(hours: u64) -> SystemTime {
+    SystemTime::now() - Duration::from_hours(hours)
+}
+
+/// `foo@1.0.0` with its tarball and metadata cached, and removed from the
+/// upstream since.
+struct Removed {
+    upstream: mockito::ServerGuard,
+    refresh: mockito::Mock,
+    config: pnpr_config::Config,
+    storage: TempDir,
+}
+
+impl Removed {
+    async fn published(published: SystemTime) -> Self {
+        let mut upstream = mockito::Server::new_async().await;
+        let mut doc: serde_json::Value =
+            serde_json::from_str(&packument(&upstream.url(), "foo-1.0.0.tgz", b"archive")).unwrap();
+        let published = jiff::Timestamp::try_from(published).unwrap();
+        doc["time"] = serde_json::json!({ "1.0.0": published.to_string() });
+        let metadata = upstream
+            .mock("GET", "/foo")
+            .with_body(doc.to_string())
+            .create_async()
+            .await;
+        let archive = upstream
+            .mock("GET", "/foo/-/foo-1.0.0.tgz")
+            .with_body(b"archive")
+            .create_async()
+            .await;
+        let storage = TempDir::new().unwrap();
+        let mut config = config(&upstream.url(), storage.path());
+        config.routing.upstreams.get_mut("npmjs").unwrap().caching.tarball_trust =
+            pnpr_config::TarballTrust::default();
+        let warm = get(&router(config.clone()), ROUTES[0]).await;
+        assert_eq!(body_bytes(warm.into_body()).await, b"archive");
+        metadata.remove_async().await;
+        archive.remove_async().await;
+        let refresh = upstream
+            .mock("GET", "/foo")
+            .with_status(404)
+            .expect(0)
+            .create_async()
+            .await;
+        Self { upstream, refresh, config, storage }
+    }
+
+    fn cached_document(&self) -> std::path::PathBuf {
+        public_cache_blob(self.storage.path(), "foo", "foo-1.0.0.tgz")
+            .ancestors()
+            .map(|dir| dir.join("document.json"))
+            .find(|path| path.is_file())
+            .expect("the packument is cached")
+    }
+
+    async fn is_refreshed_by(self, route: &str) -> bool {
+        let response = get(&router(self.config), route).await;
+        let refreshed = !self.refresh.matched_async().await;
+        let expected = if refreshed { StatusCode::NOT_FOUND } else { StatusCode::OK };
+        assert_eq!(response.status(), expected, "{route}");
+        drop(self.upstream);
+        refreshed
+    }
+}
+
+#[tokio::test]
+async fn by_default_a_version_listed_a_day_after_publishing_is_served_without_a_refresh() {
+    for route in ROUTES {
+        assert!(!Removed::published(hours_ago(25)).await.is_refreshed_by(route).await);
+        assert!(Removed::published(hours_ago(23)).await.is_refreshed_by(route).await);
+    }
+}
+
+#[tokio::test]
+async fn a_version_that_only_aged_since_the_fetch_is_refreshed() {
+    for route in ROUTES {
+        let removed = Removed::published(hours_ago(48)).await;
+        std::fs::File::options()
+            .write(true)
+            .open(removed.cached_document())
+            .unwrap()
+            .set_modified(hours_ago(47))
+            .unwrap();
+        assert!(removed.is_refreshed_by(route).await);
+    }
+}
+
+#[tokio::test]
+async fn a_local_rewrite_does_not_settle_a_version() {
+    for route in ROUTES {
+        let removed = Removed::published(hours_ago(48)).await;
+        std::fs::write(
+            removed.cached_document().with_file_name("fetched-at.json"),
+            serde_json::to_vec(&hours_ago(47)).unwrap(),
+        )
+        .unwrap();
+        assert!(removed.is_refreshed_by(route).await);
+    }
+}
+
+#[tokio::test]
+async fn an_untrusted_upstream_is_always_refreshed() {
+    for route in ROUTES {
+        let mut removed = Removed::published(hours_ago(48)).await;
+        let npm = removed.config.routing.upstreams.get_mut("npmjs").unwrap();
+        npm.caching.tarball_trust = pnpr_config::TarballTrust::Never;
+        assert!(removed.is_refreshed_by(route).await);
+    }
 }

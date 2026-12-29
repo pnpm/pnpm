@@ -10,7 +10,7 @@
 //! A hosted tar registry stores no `.tgz`: its stored tar is served instead.
 
 pub(super) use cache::VersionTgzCache;
-pub(super) use immutable::ImmutablePackage;
+pub(super) use settled::SettledPackage;
 
 use super::{
     AppState,
@@ -72,7 +72,7 @@ use std::time::Duration;
 
 mod cache;
 mod dist;
-mod immutable;
+mod settled;
 
 /// `GET {base}/<name>@<version>`: the version's tarball, as the published
 /// `.tgz` on a `.tgz` registry, as its tar on a tar registry, and as a
@@ -153,7 +153,7 @@ impl VersionRequest<'_> {
         {
             return self.serve_stored_tar(headers, hosted, &name).await;
         }
-        if let Some(response) = self.serve_immutable(headers, &source, &name, format).await {
+        if let Some(response) = self.serve_settled(headers, &source, &name, format).await {
             return response;
         }
         let canonical = match format {
@@ -166,7 +166,7 @@ impl VersionRequest<'_> {
         self.serve_from_dist(headers, name, &source, format).await
     }
 
-    async fn serve_immutable(
+    async fn serve_settled(
         &self,
         headers: &HeaderMap,
         source: &RegistrySource,
@@ -174,8 +174,8 @@ impl VersionRequest<'_> {
         format: ResponseFormat,
     ) -> Option<Response> {
         let RegistrySource::Upstream(upstream) = source else { return None };
-        let cache = ImmutablePackage::for_upstream(self.state, upstream, name)?;
-        match self.immutable_response(&cache, source, headers, format).await {
+        let cache = SettledPackage::for_upstream(self.state, upstream, name)?;
+        match self.settled_response(&cache, source, headers, format).await {
             Ok(response) => response,
             Err(err) => Some(err.into_response()),
         }

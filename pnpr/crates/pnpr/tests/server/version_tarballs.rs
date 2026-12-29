@@ -34,8 +34,8 @@ use tokio::io::{
 };
 use tower::ServiceExt;
 
-#[path = "version_tarballs/immutable.rs"]
-mod immutable;
+#[path = "version_tarballs/settled.rs"]
+mod settled;
 
 async fn get(app: &axum::Router, uri: &str) -> axum::response::Response {
     app.clone()

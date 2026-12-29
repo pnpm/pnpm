@@ -28,6 +28,7 @@ use pnpr::{
     router,
     router_with_auth,
 };
+use pnpr_config::TarballTrust;
 use serde_json::{
     Value,
     json,
@@ -672,8 +673,8 @@ async fn osv_refuses_vulnerable_cached_tarball_under_noncanonical_name() {
     let mut config = config_for(&upstream.url(), cache_dir);
     config.features.resolver.enabled = false;
     enable_osv(&mut config, osv.path());
-    for immutable in [false, true] {
-        config.routing.upstreams.get_mut("npmjs").unwrap().caching.immutable_tarballs = immutable;
+    for trust in [TarballTrust::Never, TarballTrust::After(Duration::ZERO)] {
+        config.routing.upstreams.get_mut("npmjs").unwrap().caching.tarball_trust = trust;
         let response = router(config.clone())
             .oneshot(
                 Request::get("/npm/foo/-/foo-0.0.1.tgz")

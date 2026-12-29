@@ -25,7 +25,7 @@ use tower::ServiceExt;
 
 fn config(dir: &std::path::Path, upstream: &str) -> pnpr_config::Config {
     let path = dir.join("pnpr.yaml");
-    std::fs::write(&path, format!("storage: ./store\nroutes:\n  allowedPrivateNetworks: [127.0.0.0/8]\nregistries:\n  mirror:\n    type: upstream\n    url: {upstream}\n    public: true\n    packumentTtl: 0s\n    immutableTarballs: true\ndefaultRegistry: mirror\n")).unwrap();
+    std::fs::write(&path, format!("storage: ./store\nroutes:\n  allowedPrivateNetworks: [127.0.0.0/8]\nregistries:\n  mirror:\n    type: upstream\n    url: {upstream}\n    public: true\n    packumentTtl: 0s\n    trustTarballsAfter: 0s\ndefaultRegistry: mirror\n")).unwrap();
     pnpr_fixtures::load_seeded_config(
         &path,
         "127.0.0.1:0".parse().unwrap(),
@@ -161,7 +161,7 @@ async fn a_rewrite_that_keeps_the_stamp_still_changes_the_snapshot() {
     let (state, _) = state_and_router(warmed.config.clone(), AuthState::in_memory(), None).unwrap();
     let namespace = upstream_cache_namespace(&state, "mirror");
     let name = CanonicalPackageName::parse("foo", Ecosystem::Npm).unwrap();
-    let package = super::ImmutablePackage::for_upstream(&state, "mirror", &name).unwrap();
+    let package = super::SettledPackage::for_upstream(&state, "mirror", &name).unwrap();
     let dists = &state.inner.proxy.dists.tarball_dists;
 
     let finished = package.snapshot().await.unwrap();

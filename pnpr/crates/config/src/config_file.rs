@@ -159,8 +159,9 @@ pub(super) struct UpstreamFile {
     pub(super) fail_timeout: Option<Interval>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) cache: Option<bool>,
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub(super) immutable_tarballs: bool,
+    /// An age such as `24h`, or `never`. See [`crate::TarballTrust`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) trust_tarballs_after: Option<Interval>,
     /// Opt an upstream into browser-facing search and organization discovery.
     #[serde(default, skip_serializing_if = "is_false")]
     pub(super) search: bool,

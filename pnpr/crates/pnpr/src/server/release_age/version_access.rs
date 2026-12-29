@@ -4,7 +4,10 @@
 use std::sync::Arc;
 
 use jiff::Timestamp;
-use pnpr_config::ReleaseAgePolicy;
+use pnpr_config::{
+    ReleaseAgePolicy,
+    TarballTrust,
+};
 use pnpr_osv::OsvIndex;
 use serde_json::value::RawValue;
 
@@ -58,7 +61,7 @@ pub(in crate::server) fn ensure_release_age_allowed(
 /// What a dist read knows about its version's publish time.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(in crate::server) enum PublishTime {
-    /// The read did not look, because no `minimumReleaseAge` applied then.
+    /// The read did not look, because [`reads_publish_time`] was false then.
     #[default]
     Unread,
     /// The version's publish time, `None` when the packument has no valid
@@ -66,14 +69,27 @@ pub(in crate::server) enum PublishTime {
     Read(Option<Timestamp>),
 }
 
-/// Whether serving some version of `name` from `upstream` may depend on its
-/// publish time: the upstream has a `minimumReleaseAge` that does not exempt
-/// the whole package.
-pub(in crate::server) fn may_hold_back(
+/// Whether a dist of `name` read from `upstream` records its version's
+/// publish time: the upstream trusts cached tarballs by age, or has a
+/// `minimumReleaseAge` that does not exempt the whole package.
+pub(in crate::server) fn reads_publish_time(
     state: &AppState,
     (upstream, name): (&str, &CanonicalPackageName),
 ) -> bool {
-    upstream_policy(state, upstream).is_some_and(|policy| !policy.exempts_package(name.as_str()))
+    trusts_tarballs_by_age(state, upstream)
+        || upstream_policy(state, upstream)
+            .is_some_and(|policy| !policy.exempts_package(name.as_str()))
+}
+
+fn trusts_tarballs_by_age(state: &AppState, upstream: &str) -> bool {
+    state
+        .routing()
+        .upstreams
+        .get(upstream)
+        .filter(|config| config.caching.tarballs)
+        .is_some_and(
+            |config| matches!(config.caching.tarball_trust, TarballTrust::After(age) if !age.is_zero()),
+        )
 }
 
 /// Whether serving `version` of `name` from `upstream` depends on its publish

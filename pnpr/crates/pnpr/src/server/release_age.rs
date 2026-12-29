@@ -20,8 +20,8 @@ pub(super) use version_access::{
     PublishTime,
     ensure_packument_version_allowed,
     ensure_upstream_version_allowed,
-    may_hold_back,
     needs_publish_time,
+    reads_publish_time,
     time_entry,
 };
 

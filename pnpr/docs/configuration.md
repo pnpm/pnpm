@@ -272,10 +272,10 @@ registries:
 | `search` | Opts this upstream into browser-facing search and organization discovery. Defaults to `false`. See [Browsing and discovery](discovery.md). |
 | `minimumReleaseAge` | Hides npm versions published more recently than this interval, such as `3d` or `12h`. A unit is required. `0s` turns it off. See [Minimum release age](#minimum-release-age). |
 | `minimumReleaseAgeExclude` | Packages, or exact versions of them, that `minimumReleaseAge` does not hold back. Uses the syntax of pnpm's [`minimumReleaseAgeExclude`](https://pnpm.io/settings/dependency-resolution#minimumreleaseageexclude). |
-| `immutableTarballs` | Serve cached npm tarballs using local package metadata regardless of its age. Defaults to `false`. See [Immutable tarballs](#immutable-tarballs). |
+| `trustTarballsAfter` | How long an npm version has to stay published before its cached tarball is served without rechecking the upstream, such as `24h`. A unit is required. `never` always rechecks. Defaults to `24h`. See [Trusted tarballs](#trusted-tarballs). |
 | `cache` | Whether tarballs fetched from this registry are cached locally. Defaults to `true`; `false` streams verified tarballs through a temporary file. With caching on, pnpr computes missing SHA-512 `dist.integrity` values in the background for up to 64 versions per fetched packument. It reuses cached tarballs and retains matching integrities across refreshes. Initial metadata responses may omit these integrities until the work completes. Downloads that need a computed integrity wait for scheduled backfill, up to the upstream `timeout`. Failed pins are retried on the next metadata refresh. Backfill work waits for capacity and retries when metadata changes during a download. At most 256 package jobs can be queued or active. When that limit is reached, metadata still responds, but downloads that need a computed integrity return HTTP 429 until capacity is available. Computing integrities does not extend metadata freshness. |
 
-By default, tarball requests refresh stale package metadata before serving cached bytes.
+Unless [`trustTarballsAfter`](#trusted-tarballs) allows otherwise, tarball requests refresh stale package metadata before serving cached bytes.
 A refresh deletes cached tarballs for versions the upstream removed.
 
 Timeouts while reading a response body do not count toward `maxFails`.
@@ -917,11 +917,34 @@ pnpr returns the upstream error and the next request can retry immediately.
 A package metadata request with `Cache-Control: no-cache` revalidates even a
 fresh packument. Fetching from the upstream requires the `cache` grant.
 
-### Immutable tarballs
+### Trusted tarballs
 
-Set `immutableTarballs: true` on an npm upstream in `registries.yaml` to serve cached tarballs without contacting the upstream when `packumentTtl` expires. This covers tarball filename URLs and `name@version` downloads. zstd responses are served from `name@version` URLs only.
+When `packumentTtl` expires, pnpr refreshes a package's metadata before it serves a cached tarball. It skips the refresh for versions that the upstream still listed 24 hours after they were published. Newer versions are always rechecked, because a malicious version is most likely to be removed soon after it is published.
 
-The setting has no effect with `cache: false`. pnpr needs both the cached archive and local metadata identifying its version and integrity. A cache miss follows the usual lookup. Package metadata requests still use `packumentTtl`. An unpublished version can remain downloadable until a metadata refresh discovers its removal or the archive is evicted.
+Set `trustTarballsAfter` on an npm upstream in `registries.yaml` to change the period. The default is `24h`.
+
+```yaml title="registries.yaml"
+registries:
+  npmjs:
+    type: upstream
+    url: https://registry.npmjs.org/
+    public: true
+    trustTarballsAfter: 72h
+```
+
+| Value | Behavior |
+| --- | --- |
+| An age, such as `72h` | Recheck a version until metadata fetched at least this long after its publish time still lists it. |
+| `0s` | Never recheck a version whose tarball and metadata are cached. |
+| `never` | Always recheck when `packumentTtl` expires. |
+
+The setting covers tarball filename URLs and `name@version` downloads. These cases still follow `packumentTtl`:
+
+- package metadata requests
+- tarballs that are not cached, and every tarball with `cache: false`
+- versions without a publish time in the package's `time` field, unless the age is `0s`
+
+A trusted version stays downloadable after the upstream unpublishes it or starts refusing pnpr's credential. A removal takes effect once a metadata request discovers it or the archive is evicted.
 
 ## `maxTarballSize`
 

@@ -452,7 +452,7 @@ async fn version_downloads_refresh_metadata_before_serving_cached_bytes() {
 
 #[tokio::test]
 async fn cold_downloads_wait_for_missing_integrity() {
-    for (route, integrity, immutable) in [
+    for (route, integrity, trusted) in [
         ("/npm/foo/-/foo-1.0.0.tgz", None, false),
         ("/npm/foo@1.0.0", None, false),
         ("/npm/foo@1.0.0", None, true),
@@ -500,9 +500,12 @@ async fn cold_downloads_wait_for_missing_integrity() {
             .await;
         let tmp = TempDir::new().unwrap();
         let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
-        config.routing.upstreams.get_mut("npmjs").unwrap().caching.immutable_tarballs = immutable;
+        if trusted {
+            config.routing.upstreams.get_mut("npmjs").unwrap().caching.tarball_trust =
+                pnpr_config::TarballTrust::After(Duration::ZERO);
+        }
         let app = router(config);
-        if immutable {
+        if trusted {
             let response = app
                 .clone()
                 .oneshot(

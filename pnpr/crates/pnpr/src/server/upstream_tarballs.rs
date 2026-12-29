@@ -27,7 +27,7 @@ use super::{
     },
     release_age::{
         ensure_upstream_version_allowed,
-        may_hold_back,
+        reads_publish_time,
     },
     request_access::{
         authorized_upstream,
@@ -94,7 +94,7 @@ pub(super) async fn serve_tarball_via_upstream(
         return err.into_response();
     }
     if let Some(cache) =
-        super::version_tarballs::ImmutablePackage::for_upstream(state, upstream, &name)
+        super::version_tarballs::SettledPackage::for_upstream(state, upstream, &name)
     {
         match cache.by_filename(&client, &filename, parsed_version.as_deref()).await {
             Ok(Some(response)) => return response,
@@ -283,7 +283,7 @@ async fn read_tarball_dist(
 }
 
 /// The dist `filename` binds to in `packument`, with the version's publish
-/// time when `upstream` has a `minimumReleaseAge`.
+/// time when [`reads_publish_time`].
 async fn parse_tarball_dist(
     state: &AppState,
     packument: Vec<u8>,
@@ -292,7 +292,7 @@ async fn parse_tarball_dist(
 ) -> Result<Option<TarballDist>, RegistryError> {
     let name = name.clone();
     let filename = filename.to_string();
-    let bind = if may_hold_back(state, (upstream.name(), &name)) {
+    let bind = if reads_publish_time(state, (upstream.name(), &name)) {
         expected_timed_tarball_dist
     } else {
         expected_tarball_dist
