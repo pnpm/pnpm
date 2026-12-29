@@ -102,6 +102,36 @@ fn store_status_checks_packages_only_in_the_current_branch_lockfile() {
     status().success();
 }
 
+#[test]
+fn why_reads_the_current_branch_lockfile_when_nothing_is_installed() {
+    let CommandTempCwd {
+        pacquet,
+        workspace,
+        root: _root,
+        npmrc_info: _registry,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    set_branch(&workspace, "feature/work");
+    write_dependencies(&workspace, &serde_json::json!({}));
+    pacquet
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+    append_workspace_yaml_key(&workspace, "gitBranchLockfile", true);
+    pnpm_in(&workspace)
+        .with_args(["add", "--lockfile-only", "is-odd@3.0.1"])
+        .assert()
+        .success();
+    assert!(!workspace.join("node_modules").exists());
+
+    let why = pnpm_in(&workspace)
+        .with_args(["why", "is-number"])
+        .assert()
+        .success();
+    let stdout = String::from_utf8_lossy(&why.get_output().stdout);
+    assert!(stdout.contains("is-odd@3.0.1"), "{stdout}");
+}
+
 /// A branch installs for the first time against whatever the shared
 /// lockfile already resolved, rather than from nothing.
 #[test]

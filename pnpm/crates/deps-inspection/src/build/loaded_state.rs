@@ -53,6 +53,11 @@ impl LoadedState {
         )
     }
 
+    /// [`Self::load`] reading the wanted lockfile that `selection` names.
+    ///
+    /// `selection` applies only when the tree is built from the wanted
+    /// lockfile, so a broken branch lockfile does not fail the inspection of
+    /// an installed graph.
     pub fn load_with_selection(
         lockfile_dir: &Path,
         modules_dir_opt: Option<&Path>,
