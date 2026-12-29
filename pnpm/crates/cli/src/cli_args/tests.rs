@@ -14,7 +14,6 @@ use super::{
     package_manager::{
         package_manager_to_sync_for_version,
         parse_package_manager,
-        read_manifest_json,
     },
     parse_depth_limit,
     remove::RemoveArgs,
@@ -33,6 +32,7 @@ use pnpm_config::{
     PmOnFail,
 };
 use pnpm_default_reporter::SummaryScope;
+use pnpm_package_manifest::safe_read_package_json_from_dir;
 use std::path::Path;
 use tempfile::TempDir;
 
@@ -339,7 +339,8 @@ fn package_manager_to_sync_preserves_dev_engine_specifier() {
     )
     .expect("write manifest");
 
-    let manifest = read_manifest_json(&manifest_path).expect("read manifest").expect("manifest");
+    let manifest =
+        safe_read_package_json_from_dir(root.path()).expect("read manifest").expect("manifest");
     let package_manager = package_manager_to_sync(&manifest).expect("sync package manager");
 
     assert_eq!(package_manager.specifier, ">=0.0.0");
@@ -359,7 +360,8 @@ fn package_manager_to_sync_records_the_running_version_for_a_satisfied_range_pin
     )
     .expect("write manifest");
 
-    let manifest = read_manifest_json(&manifest_path).expect("read manifest").expect("manifest");
+    let manifest =
+        safe_read_package_json_from_dir(root.path()).expect("read manifest").expect("manifest");
     let package_manager = package_manager_to_sync(&manifest).expect("sync package manager");
 
     assert_eq!(package_manager.specifier, range);
@@ -376,7 +378,8 @@ fn package_manager_to_sync_records_nothing_for_a_pin_nothing_satisfies() {
     )
     .expect("write manifest");
 
-    let manifest = read_manifest_json(&manifest_path).expect("read manifest").expect("manifest");
+    let manifest =
+        safe_read_package_json_from_dir(root.path()).expect("read manifest").expect("manifest");
     assert_eq!(package_manager_to_sync(&manifest), None);
 }
 

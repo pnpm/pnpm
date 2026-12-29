@@ -1,7 +1,4 @@
-use super::super::{
-    install::InstallArgs,
-    package_manager::read_manifest_json,
-};
+use super::super::install::InstallArgs;
 use crate::cli_args::{
     config_warnings::{
         warn_unapplied_package_configs,
@@ -23,6 +20,7 @@ use pnpm_config::{
     Config,
     Host,
 };
+use pnpm_package_manifest::safe_read_package_json_from_dir;
 use std::path::{
     Path,
     PathBuf,
@@ -63,8 +61,8 @@ fn read_config_root_manifest(
     dir_ref: &Path,
 ) -> miette::Result<(PathBuf, Option<serde_json::Value>)> {
     let config_root = cfg.root_project_manifest_dir(dir_ref).to_path_buf();
-    let root_manifest = read_manifest_json(&config_root.join("package.json"))
-        .wrap_err("read package manager policy")?;
+    let root_manifest =
+        safe_read_package_json_from_dir(&config_root).wrap_err("read package manager policy")?;
     Ok((config_root, root_manifest))
 }
 
