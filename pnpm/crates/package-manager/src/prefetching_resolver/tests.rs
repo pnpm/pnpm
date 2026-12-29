@@ -9,8 +9,10 @@ use pnpm_lockfile::{
 use pnpm_network::ThrottledClient;
 use pnpm_reporter::SilentReporter;
 use pnpm_resolving_default_resolver::DefaultResolver;
+use pnpm_resolving_npm_resolver::MINIMUM_RELEASE_AGE_VIOLATION_CODE;
 use pnpm_resolving_resolver_base::{
     LatestQuery,
+    ResolutionPolicyViolation,
     ResolveFuture,
     ResolveLatestFuture,
     ResolveOptions,
@@ -187,7 +189,15 @@ fn resolver_with_mem_cache(
     inner: Box<dyn Resolver>,
     prefetch_downloads: bool,
 ) -> (PrefetchingResolver<SilentReporter>, Arc<MemCache>) {
-    let mut config = Config::new();
+    resolver_with_config(dir, inner, prefetch_downloads, Config::new())
+}
+
+fn resolver_with_config(
+    dir: &Path,
+    inner: Box<dyn Resolver>,
+    prefetch_downloads: bool,
+    mut config: Config,
+) -> (PrefetchingResolver<SilentReporter>, Arc<MemCache>) {
     config.store_dir = dir.join("store").into();
     config.cache_dir = dir.join("cache");
     // A test that drives the fetch to a failure should report it, not
@@ -516,6 +526,41 @@ async fn claims_the_background_download_with_prefetching_on() {
         )),
         "the download must be claimed",
     );
+}
+
+async fn claims_the_download_of_an_immature_pick(strict: bool) -> bool {
+    let dir = tempdir().unwrap();
+    let mut result = integrity_pinned_result("https://registry.example/pinned-1.0.0.tgz");
+    result.policy_violation = Some(ResolutionPolicyViolation {
+        name: "pinned".parse().expect("parse package name"),
+        version: "1.0.0".to_string(),
+        resolution: result.resolution.clone(),
+        code: MINIMUM_RELEASE_AGE_VIOLATION_CODE,
+        reason: "is too new".to_string(),
+    });
+    let mut config = Config::new();
+    config.minimum_release_age_strict = Some(strict);
+    let (resolver, _) =
+        resolver_with_config(dir.path(), Box::new(FixedResolver { result }), true, config);
+
+    resolver
+        .resolve(&WantedDependency::default(), &ResolveOptions::default())
+        .await
+        .expect("resolve succeeds")
+        .expect("resolver returns a result");
+
+    !resolver.spawned_downloads.is_empty()
+}
+
+/// <https://github.com/pnpm/pnpm/issues/19448>
+#[tokio::test]
+async fn skips_the_background_download_of_a_pick_the_strict_policy_may_refuse() {
+    assert!(!claims_the_download_of_an_immature_pick(true).await);
+}
+
+#[tokio::test]
+async fn claims_the_background_download_of_an_immature_pick_the_loose_policy_accepts() {
+    assert!(claims_the_download_of_an_immature_pick(false).await);
 }
 
 fn tarball_with_a_dependency(name: &str) -> Vec<u8> {
