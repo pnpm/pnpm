@@ -24,11 +24,19 @@ pub(super) fn names_interpreter(runtime: &ScriptRuntime) -> bool {
         .is_none_or(|prog| prog.starts_with('/') || !prog.starts_with('-') && !prog.contains('='))
 }
 
+/// Variables a shebang cannot set on Windows. A `PATH` written for POSIX names
+/// no directory there, and it or a `PATHEXT` would hide the interpreter. A
+/// variable named `ERRORLEVEL` hides the exit code that a `.cmd` shim returns.
+const WINDOWS_UNSETTABLE_VARIABLES: [&str; 3] = ["ERRORLEVEL", "PATH", "PATHEXT"];
+
 /// `runtime` with the variables that a Windows host, where the case of a name
-/// does not matter, can take from a shebang. A `PATH` written for POSIX names no
-/// directory there, and would hide the interpreter.
+/// does not matter, can take from a shebang.
 pub(super) fn for_windows_host(mut runtime: ScriptRuntime) -> ScriptRuntime {
-    runtime.env.retain(|assignment| !assignment.name.eq_ignore_ascii_case("PATH"));
+    runtime.env.retain(|assignment| {
+        !WINDOWS_UNSETTABLE_VARIABLES
+            .iter()
+            .any(|name| assignment.name.eq_ignore_ascii_case(name))
+    });
     for EnvAssignment { name, .. } in &mut runtime.env {
         if name.eq_ignore_ascii_case("NODE_OPTIONS") {
             name.make_ascii_uppercase();
@@ -39,7 +47,7 @@ pub(super) fn for_windows_host(mut runtime: ScriptRuntime) -> ScriptRuntime {
 
 /// Variables a shebang cannot set through the sh shim, which exports the
 /// shebang's variables before it picks the program to run.
-const SH_UNEXPORTABLE_VARIABLES: [&str; 20] = [
+const SH_UNEXPORTABLE_VARIABLES: [&str; 31] = [
     // The shim reads or assigns these after that point.
     "basedir",
     "basedir_abs",
@@ -61,6 +69,18 @@ const SH_UNEXPORTABLE_VARIABLES: [&str; 20] = [
     "PPID",
     "SHELLOPTS",
     "UID",
+    // bash gives these a value of its own, whatever a script assigns.
+    "BASHPID",
+    "BASH_COMMAND",
+    "DIRSTACK",
+    "EPOCHREALTIME",
+    "EPOCHSECONDS",
+    "HISTCMD",
+    "LINENO",
+    "RANDOM",
+    "SHLVL",
+    "SRANDOM",
+    "_",
     // dash ends the script when the value is not a number.
     "OPTIND",
 ];

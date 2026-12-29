@@ -59,11 +59,11 @@ fn global_fallback_extends_the_callers_node_options() {
     let root = tempfile::tempdir().unwrap();
     let command = global_script_command(
         &root,
-        "#!/usr/bin/env -S NODE_OPTIONS=--no-warnings node",
+        "#!/usr/bin/env -S NODE_OPTIONS=--no-warnings NODE_OPTIONS=--trace-exit node",
         "console.log(process.env.NODE_OPTIONS)",
     );
     assert_prints(
         command.with_env("NODE_OPTIONS", "--no-deprecation"),
-        "--no-deprecation --no-warnings",
+        "--no-deprecation --no-warnings --trace-exit",
     );
 }

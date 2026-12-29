@@ -41,7 +41,8 @@ fn an_assignment_no_shim_can_embed_falls_back_to_the_extension() {
     let tmp = tempdir().unwrap();
     let script = tmp.path().join("script.js");
     let quoted_or_unsafe = ["A='1'", r"A=1\_2", "A=${HOME}", "A=1`id`", "A=1!B!", "A-B=1"];
-    let unexportable = ["exe=1", "new_node_path=1", "UID=1", "GROUPS=1", "OPTIND=a"];
+    let unexportable =
+        ["exe=1", "new_node_path=1", "UID=1", "GROUPS=1", "RANDOM=1", "LINENO=1", "OPTIND=a"];
     for assignment in quoted_or_unsafe.into_iter().chain(unexportable) {
         let shebang = format!("#!/usr/bin/env -S SAFE=1 {assignment} node --flag");
         fs::write(&script, format!("{shebang}\nbody\n")).unwrap();
@@ -92,10 +93,17 @@ fn a_shebang_longer_than_the_bytes_read_falls_back_to_the_extension() {
     assert_eq!(args_of(&shebang(515)), "");
 }
 
-/// A `PATH` written for POSIX would hide the interpreter on Windows.
+/// `PATH` and `PATHEXT` would hide the interpreter on Windows, and `ERRORLEVEL`
+/// the exit code of the target.
 #[test]
-fn a_windows_host_ignores_the_path_a_shebang_sets() {
-    let runtime = node_with_env(&[("FIRST", "1"), ("PATH", "/usr/bin"), ("Path", "/bin")]);
+fn a_windows_host_ignores_the_variables_a_cmd_shim_depends_on() {
+    let runtime = node_with_env(&[
+        ("FIRST", "1"),
+        ("PATH", "/usr/bin"),
+        ("Path", "/bin"),
+        ("PATHEXT", ".sh"),
+        ("ErrorLevel", "0"),
+    ]);
     assert_eq!(for_windows_host(runtime), node_with_env(&[("FIRST", "1")]));
 }
 
@@ -130,6 +138,7 @@ fn sh_shim_extends_the_node_path_of_the_shebang() {
 
 /// The `NODE_PATH` of a shebang names the same directories wherever the shim is.
 #[test]
+#[cfg_attr(not(unix), ignore = "relocatable shims are only written on Unix")]
 fn the_node_path_of_the_shebang_does_not_tie_a_shim_to_its_place() {
     let tmp = tempdir().unwrap();
     let root = tmp.path();

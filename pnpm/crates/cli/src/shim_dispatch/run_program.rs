@@ -20,6 +20,7 @@ use pnpm_cmd_shim::{
 };
 use pnpm_store_dir::PrivateInstall;
 use std::{
+    collections::BTreeMap,
     ffi::{
         OsStr,
         OsString,
@@ -115,22 +116,21 @@ fn interpreter_path(bin_dir: &Path, prog: &str) -> PathBuf {
 }
 
 fn shebang_variables(assignments: &[EnvAssignment]) -> Vec<(&str, OsString)> {
-    assignments
-        .iter()
-        .map(|assignment| {
-            let name = assignment.name.as_str();
-            let mut value = OsString::new();
-            if assignment.extends_callers_value()
-                && let Some(callers) = std::env::var_os(name)
-                && !callers.is_empty()
-            {
-                value.push(callers);
-                value.push(" ");
-            }
-            value.push(&assignment.value);
-            (name, value)
-        })
-        .collect()
+    let mut variables = BTreeMap::new();
+    for assignment in assignments {
+        let name = assignment.name.as_str();
+        let mut value = OsString::new();
+        if assignment.extends_callers_value()
+            && let Some(current) = variables.remove(name).or_else(|| std::env::var_os(name))
+            && !current.is_empty()
+        {
+            value.push(current);
+            value.push(" ");
+        }
+        value.push(&assignment.value);
+        variables.insert(name, value);
+    }
+    variables.into_iter().collect()
 }
 
 /// The interpreter arguments a shebang carries, split the way the shell
