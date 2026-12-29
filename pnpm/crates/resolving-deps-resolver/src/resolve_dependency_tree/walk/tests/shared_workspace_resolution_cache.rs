@@ -23,7 +23,10 @@ use super::super::workspace_resolution::{
 };
 use crate::resolve_dependency_tree::{
     TreeCtx,
-    workspace_ctx::WantedKey,
+    workspace_ctx::{
+        CurrentVersionUse,
+        WantedKey,
+    },
 };
 
 fn wanted(specifier: &str) -> WantedDependency {
@@ -47,7 +50,7 @@ fn key(wanted: &WantedDependency, project_dir: &str) -> WantedKey {
         Vec::new(),
         None,
         false,
-        (false, false),
+        CurrentVersionUse::Select,
     ))
 }
 
@@ -229,9 +232,9 @@ fn current_version_preference_separates_both_cache_keys() {
     let options = opts("/repo/packages/a");
     let ctx = TreeCtx::new(options.clone());
     let unpinned = key(&wanted, "/repo/packages/a");
-    for preference in [(true, false), (false, true)] {
+    for current_version in [CurrentVersionUse::Prefer, CurrentVersionUse::Repick] {
         let mut fields = unpinned.fields().clone();
-        fields.11 = preference;
+        fields.11 = current_version;
         let other = WantedKey::new(fields);
         assert_ne!(unpinned, other);
         assert_ne!(

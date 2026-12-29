@@ -346,7 +346,7 @@ pub(super) fn edge_cache_key(
         overlay_versions,
         ctx.update_cache_scope(),
         update_target,
-        (opts.refresh.prefer_current_version, opts.refresh.repick_current_version),
+        (&opts.refresh).into(),
     ))
 }
 

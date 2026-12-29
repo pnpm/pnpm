@@ -2,6 +2,7 @@ use jiff::Timestamp;
 use pnpm_lockfile::PkgNameVerPeer;
 use pnpm_resolving_resolver_base::{
     PkgResolutionId,
+    ResolutionRefreshOptions,
     ResolveOptions,
     WorkspacePackages,
 };
@@ -67,9 +68,8 @@ use std::{
 /// The update fields isolate importers with active update policies
 /// and record whether this wanted dependency is an explicit update target.
 /// Ordinary keep-all importers use no importer scope and retain the existing
-/// cross-importer cache sharing. The final field separates edges that prefer
-/// their current version from edges that use workspace-wide selectors, and
-/// edges an update may move from edges below its `--depth`.
+/// cross-importer cache sharing. The final field separates the edges by how
+/// they treat their current version; see [`CurrentVersionUse`].
 ///
 /// [`Resolver::resolve`]: pnpm_resolving_resolver_base::Resolver::resolve
 /// [`WantedDependency`]: pnpm_resolving_resolver_base::WantedDependency
@@ -87,8 +87,32 @@ pub(in super::super) type WantedKeyFields = (
     Vec<(String, Vec<(String, u32)>)>,
     Option<String>,
     bool,
-    (bool, bool),
+    CurrentVersionUse,
 );
+
+/// What an edge does with the version the lockfile records for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(in super::super) enum CurrentVersionUse {
+    /// Picked through the workspace-wide selectors.
+    Select,
+    /// Preferred over the workspace-wide selectors.
+    Prefer,
+    /// Picked again. An update reaches some occurrences of a dependency and
+    /// not the ones below its `--depth`, which must not share an answer.
+    Repick,
+}
+
+impl From<&ResolutionRefreshOptions> for CurrentVersionUse {
+    fn from(refresh: &ResolutionRefreshOptions) -> Self {
+        if refresh.repick_current_version {
+            Self::Repick
+        } else if refresh.prefer_current_version {
+            Self::Prefer
+        } else {
+            Self::Select
+        }
+    }
+}
 
 /// A [`WantedKeyFields`] tuple with its hashes fixed at construction
 /// (the full one, and a consumer-scope-less one for

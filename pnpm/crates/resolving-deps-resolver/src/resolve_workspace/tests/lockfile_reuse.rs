@@ -748,7 +748,12 @@ async fn an_edge_warmed_below_the_update_depth_does_not_hold_back_an_updated_one
     .await
     .expect("resolve");
 
-    assert_eq!(graph_versions_of(&result, "real"), ["1.0.0", "1.1.0"]);
+    let dep_of = |parent: &str| {
+        let parent = crate::DepPath::from(parent.to_string());
+        result.peers.graph[&parent].edges.children["dep"].to_string()
+    };
+    assert_eq!(dep_of("top@1.0.0"), "real@1.1.0", "the update reaches depth 1");
+    assert_eq!(dep_of("mid@1.0.0"), "real@1.0.0", "and leaves depth 2 locked");
 }
 
 /// Whether a child is reused is decided per importer. An importer with
