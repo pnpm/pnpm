@@ -533,6 +533,43 @@ async fn prompt_input_error_releases_the_reporter() {
 }
 
 #[tokio::test]
+async fn workspace_dir_receives_excludes_when_lockfile_dir_differs() {
+    let workspace_dir = tempdir().expect("workspace temp dir");
+    let workspace_path = workspace_dir.path().join("pnpm-workspace.yaml");
+    fs::write(&workspace_path, "packages:\n  - packages/*\n").expect("write workspace manifest");
+
+    let lockfile_dir = tempdir().expect("lockfile temp dir");
+
+    let mut config = Config::new();
+    config.minimum_release_age = Some(60);
+    config.workspace_dir = Some(workspace_dir.path().to_path_buf());
+    let mut prompt = FakePrompt::default();
+
+    handle_minimum_release_age_violations_with::<SilentReporter, _>(
+        &config,
+        lockfile_dir.path(),
+        &[violation("foo", "1.0.0", "MINIMUM_RELEASE_AGE_VIOLATION")],
+        true,
+        PolicyExcludes::Persist,
+        &mut prompt,
+    )
+    .await
+    .expect("loose mode proceeds");
+
+    assert!(
+        !lockfile_dir
+            .path()
+            .join("pnpm-workspace.yaml")
+            .exists(),
+        "should not create a member manifest in the lockfile directory",
+    );
+    let workspace_manifest =
+        fs::read_to_string(&workspace_path).expect("read updated workspace manifest");
+    assert!(workspace_manifest.contains("minimumReleaseAgeExclude:"));
+    assert!(workspace_manifest.contains("foo@1.0.0"));
+}
+
+#[tokio::test]
 async fn target_workspace_dir_receives_excludes_when_configured() {
     let target_dir = tempdir().expect("target temp dir");
     let target_path = target_dir.path().join("pnpm-workspace.yaml");

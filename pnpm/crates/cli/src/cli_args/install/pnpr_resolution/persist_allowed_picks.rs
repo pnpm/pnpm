@@ -11,7 +11,10 @@ pub(super) fn persist_allowed_picks<ReporterImpl: Reporter>(
     if !link.save_workspace_manifest || allowed_picks.is_empty() {
         return Ok(());
     }
-    let workspace_dir = state.config.target_workspace_dir.as_deref().unwrap_or(lockfile_dir);
+    let workspace_dir = state.config.target_workspace_dir
+        .as_deref()
+        .or(state.config.workspace_dir.as_deref())
+        .unwrap_or(lockfile_dir);
     persist_loose_release_age_picks::<ReporterImpl>(workspace_dir, allowed_picks)
         .map_err(miette::Report::new)
 }

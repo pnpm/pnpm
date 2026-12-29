@@ -163,7 +163,7 @@ where
     ReporterImpl: Reporter,
     Prompt: ApprovalPrompt,
 {
-    let workspace_dir = config.target_workspace_dir.as_deref().unwrap_or(workspace_dir);
+    let workspace_dir = excludes_workspace_dir(config, workspace_dir);
     let strict = config.resolved_minimum_release_age_strict();
     if !strict && policy_excludes != PolicyExcludes::Persist {
         return Ok(());
@@ -208,6 +208,13 @@ where
         &immature,
         ExcludeReportMode::ApprovedAtPrompt,
     )
+}
+
+fn excludes_workspace_dir<'a>(config: &'a Config, fallback: &'a Path) -> &'a Path {
+    config.target_workspace_dir
+        .as_deref()
+        .or(config.workspace_dir.as_deref())
+        .unwrap_or(fallback)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
