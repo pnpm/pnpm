@@ -115,6 +115,32 @@ fn architecture_flags_accumulate_and_default_empty() {
 }
 
 #[test]
+fn shell_mode_requires_package() {
+    let error = DlxArgsWrapper::try_parse_from(["dlx", "-c", "echo hi"])
+        .err()
+        .expect("shell mode without --package must be rejected");
+    assert_eq!(error.kind(), clap::error::ErrorKind::MissingRequiredArgument);
+}
+
+#[test]
+fn shell_mode_with_package_accepts_the_script() {
+    let parsed = DlxArgsWrapper::try_parse_from([
+        "dlx",
+        "--package",
+        "cowsay",
+        "--package",
+        "lolcatjs",
+        "-c",
+        "echo hi | cowsay",
+    ])
+    .expect("parse shell mode with explicit packages");
+
+    assert!(parsed.dlx.shell_mode);
+    assert_eq!(parsed.dlx.package, ["cowsay", "lolcatjs"]);
+    assert_eq!(parsed.dlx.command, ["echo hi | cowsay"], "the positional stays the shell script");
+}
+
+#[test]
 fn flags_after_the_command_belong_to_the_command() {
     let parsed = DlxArgsWrapper::try_parse_from(["dlx", "node", "-e", "1", "--version"])
         .expect("parse dlx args");

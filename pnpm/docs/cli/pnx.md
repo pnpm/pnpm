@@ -142,11 +142,13 @@ Without an interactive terminal, unapproved build scripts remain skipped. Use `-
 
 Runs the command inside of a shell. Uses `/bin/sh` on UNIX and `cmd.exe` on Windows.
 
-Example:
+The command is run as a shell script, so `--package` is required to name the package to install:
 
 ```sh
 pnx --package cowsay --package lolcatjs -c 'echo "hi pnpm" | cowsay | lolcatjs'
 ```
+
+To run a shell command without installing a package, use `pnpm exec --shell-mode`.
 
 ### --minimum-release-age &lt;minutes\>, --minimum-release-age-exclude &lt;package-spec\>
 
