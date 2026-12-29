@@ -15,10 +15,9 @@
 //!    that isn't in the reachable set. Empty `<version>/` and `<name>/`
 //!    parents are removed in a second pass.
 //!
-//! Pacquet doesn't yet have rayon plumbing in the store-dir crate, so
-//! the walk runs sequentially. Prune is a one-shot CLI command (not
-//! on the hot install path); parallelism can be added later if
-//! profiling shows it's worth the complexity.
+//! The walk runs sequentially. Prune is a one-shot CLI command (not on the
+//! hot install path); parallelism can be added later if profiling shows
+//! it's worth the complexity.
 
 pub use used_slots::{
     SlotInUse,

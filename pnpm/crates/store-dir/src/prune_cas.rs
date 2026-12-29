@@ -16,6 +16,7 @@ use pnpm_fs::{
     FileMode,
     file_mode::is_executable,
 };
+use rayon::prelude::*;
 use std::{
     collections::HashSet,
     ffi::OsStr,
@@ -97,18 +98,18 @@ pub(crate) fn remove_unlinked_files(
     store_dir: &StoreDir,
     referenced: &HashSet<PathBuf>,
 ) -> Result<PruneCasStats, PruneCasError> {
-    let mut stats = PruneCasStats::default();
-    let mut removed_files = RemovedFiles::default();
-    for shard in read_entries(store_dir.files_dir())? {
-        if !shard
-            .file_type()
-            .map_err(|error| PruneCasError::ReadDir { path: shard.path(), error })?
-            .is_dir()
-        {
-            continue;
-        }
-        prune_shard(&shard.path(), &shard.file_name(), &mut removed_files, &mut stats, referenced)?;
-    }
+    let shards = read_entries(store_dir.files_dir())?;
+    let (removed_files, mut stats) = in_prune_pool(|| {
+        shards
+            .par_iter()
+            .map(|shard| prune_shard(shard, referenced))
+            .try_reduce(Default::default, |(mut files, mut stats), (shard_files, shard_stats)| {
+                files.merge(shard_files);
+                stats.files += shard_stats.files;
+                stats.bytes += shard_stats.bytes;
+                Ok((files, stats))
+            })
+    })?;
 
     prune_index(store_dir, &removed_files, &mut stats)?;
     Ok(stats)
@@ -173,13 +174,20 @@ fn remove_broken_side_effects(
 }
 
 fn prune_shard(
-    shard_dir: &Path,
-    shard_name: &OsStr,
-    removed_files: &mut RemovedFiles,
-    stats: &mut PruneCasStats,
+    shard: &fs::DirEntry,
     referenced: &HashSet<PathBuf>,
-) -> Result<(), PruneCasError> {
-    for entry in read_entries(shard_dir)? {
+) -> Result<(RemovedFiles, PruneCasStats), PruneCasError> {
+    let mut removed_files = RemovedFiles::default();
+    let mut stats = PruneCasStats::default();
+    let shard_dir = shard.path();
+    if !shard
+        .file_type()
+        .map_err(|error| PruneCasError::ReadDir { path: shard_dir.clone(), error })?
+        .is_dir()
+    {
+        return Ok((removed_files, stats));
+    }
+    for entry in read_entries(&shard_dir)? {
         let path = entry.path();
         if referenced.contains(&path) {
             continue;
@@ -187,9 +195,22 @@ fn prune_shard(
         let Some(bytes) = remove_unlinked_file(&path)? else { continue };
         stats.files += 1;
         stats.bytes += bytes;
-        removed_files.insert(shard_name, &entry.file_name());
+        removed_files.insert(&shard.file_name(), &entry.file_name());
     }
-    Ok(())
+    Ok((removed_files, stats))
+}
+
+/// How many shards are pruned at once.
+///
+/// Removing 41k files on a 10-core Mac took 2.1 s on 1 thread, 1.3 s on 4
+/// and 1.4 s on 8, and in a Linux container 0.45 s, 0.12 s and 0.15 s.
+const PRUNE_THREADS: usize = 4;
+
+fn in_prune_pool<Output: Send>(prune: impl FnOnce() -> Output + Send) -> Output {
+    match rayon::ThreadPoolBuilder::new().num_threads(PRUNE_THREADS).build() {
+        Ok(pool) => pool.install(prune),
+        Err(_) => prune(),
+    }
 }
 
 /// The digests of the removed files, by whether the file was the
@@ -208,6 +229,11 @@ impl RemovedFiles {
             Some(rest) => self.executable.insert(format!("{shard}{rest}")),
             None => self.regular.insert(format!("{shard}{file}")),
         };
+    }
+
+    fn merge(&mut self, other: Self) {
+        self.regular.extend(other.regular);
+        self.executable.extend(other.executable);
     }
 
     fn contains(&self, file: &CafsFileInfo) -> bool {
