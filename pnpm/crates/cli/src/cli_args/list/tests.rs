@@ -352,7 +352,9 @@ fn render_parseable_search_shared_dep_across_packages_is_not_duplicated() {
 
     // Visit the shared project before its dependents, as a topological sort does.
     projects.rotate_right(1);
-    assert_eq!(render_parseable(&projects, &parseable_opts(false)), output);
+    let reordered = render_parseable(&projects, &parseable_opts(false));
+    eprintln!("reordered output:\n{reordered}");
+    assert_eq!(reordered, output);
 }
 
 #[test]
