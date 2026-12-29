@@ -427,6 +427,12 @@ fn get_bin_name(cached_dir: &Path) -> Result<String, DlxError> {
             {
                 return Ok(bin.name.clone());
             }
+            if bins
+                .iter()
+                .all(|bin| bin.path == bins[0].path)
+            {
+                return Ok(bins[0].name.clone());
+            }
             let names = bins
                 .iter()
                 .map(|bin| bin.name.as_str())
