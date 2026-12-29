@@ -54,6 +54,45 @@ fn install_merges_git_conflicts_and_keeps_the_locked_version() {
     drop((root, mock_instance));
 }
 
+/// A frozen install merges the conflict in memory and leaves the file alone.
+/// The next install still has to write the merge, whether the frozen one
+/// linked the tree or found it up to date.
+#[test]
+fn install_merges_git_conflicts_a_frozen_install_left() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    let conflicted = write_conflicted_lockfile_fixture(&workspace);
+
+    for frozen_installs in 1..=2 {
+        eprintln!("frozen installs: {frozen_installs}");
+        fs::write(workspace.join("pnpm-lock.yaml"), &conflicted).expect("restore the conflict");
+        for _ in 0..frozen_installs {
+            new_pacquet_command(&workspace)
+                .with_args(["install", "--frozen-lockfile"])
+                .assert()
+                .success();
+        }
+        assert_eq!(
+            fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile"),
+            conflicted,
+            "a frozen install must not write the lockfile",
+        );
+
+        let output = new_pacquet_command(&workspace)
+            .with_arg("install")
+            .assert()
+            .success();
+
+        assert_merged_conflicted_lockfile(
+            &workspace,
+            &String::from_utf8_lossy(&output.get_output().stdout),
+        );
+    }
+
+    drop((root, mock_instance));
+}
+
 #[test]
 fn fix_lockfile_merges_git_conflicts() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =

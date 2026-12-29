@@ -197,8 +197,14 @@ fn check_static_freshness(
     if state.filtered_install && state.validation.is_none() && matches!(scope, Scope::Workspace) {
         return Err(Stale::UnrecordedFilteredState);
     }
+    let validated_at = match policy.gate {
+        // A frozen install validates a conflicted lockfile without writing the
+        // merge, so its timestamp does not prove the markers are gone.
+        Gate::Install => i64::MIN,
+        Gate::Run => state.last_validated_timestamp,
+    };
     if let Some((lockfile_path, failure)) =
-        first_lockfile_requiring_conflict_safe_install(check, state.last_validated_timestamp)
+        first_lockfile_requiring_conflict_safe_install(check, validated_at)
     {
         return Err(Stale::LockfileConflict { lockfile_path, failure });
     }
