@@ -8,6 +8,7 @@
 //! moving its dist-tags, so what gates a release is what ships to users.
 
 mod filesystem;
+mod global_shims;
 mod install_method;
 mod install_probe;
 mod probe_path;
@@ -19,6 +20,7 @@ use crate::{
 };
 use clap::Args;
 use filesystem::check_filesystem_capabilities;
+use global_shims::check_global_shims;
 use install_method::check_install_method;
 use pnpm_config::{
     Config,
@@ -152,6 +154,7 @@ impl DoctorArgs {
         checks.push(scripts::check_node_on_path(std::env::var_os("PATH").as_deref()));
         checks.push(scripts::check_script_shell(config, project_dir));
         checks.push(check_global_bin_dir(config));
+        checks.push(check_global_shims(config.global_bin.as_deref()));
         checks.push(check_writable_dir("Cache directory", &config.cache_dir));
         checks.push(check_writable_dir("Store directory", config.store_dir.root()));
         let fs_started = Instant::now();
