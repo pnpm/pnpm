@@ -391,6 +391,44 @@ fn minimum_release_age_exclude_preserves_document_end_marker() {
 }
 
 #[test]
+fn concurrent_updates_keep_every_added_exclusion() {
+    use std::sync::Barrier;
+
+    let dir = TempDir::new().expect("temp dir");
+    let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+    fs::write(&path, "packages:\n  - 'packages/*'\n").expect("seed manifest");
+
+    const WRITERS: usize = 8;
+    let barrier = Barrier::new(WRITERS);
+    std::thread::scope(|scope| {
+        for member in 0..WRITERS {
+            let dir = dir.path();
+            let barrier = &barrier;
+            scope.spawn(move || {
+                let added = [format!("member{member}@1.0.0")];
+                barrier.wait();
+                crate::update_workspace_manifest(
+                    dir,
+                    &UpdateWorkspaceManifestOptions {
+                        added_minimum_release_age_excludes: &added,
+                        ..Default::default()
+                    },
+                )
+                .expect("update succeeds");
+            });
+        }
+    });
+
+    let manifest = fs::read_to_string(&path).expect("read workspace manifest");
+    for member in 0..WRITERS {
+        assert!(
+            manifest.contains(&format!("member{member}@1.0.0")),
+            "missing member{member}@1.0.0 in:\n{manifest}",
+        );
+    }
+}
+
+#[test]
 fn set_overrides_refuses_to_clobber_a_non_scalar_value() {
     let dir = TempDir::new().expect("temp dir");
     let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);

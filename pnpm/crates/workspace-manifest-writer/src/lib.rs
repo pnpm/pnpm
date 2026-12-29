@@ -128,6 +128,14 @@ pub enum UpdateWorkspaceManifestError {
         source: io::Error,
     },
 
+    #[display("Failed to lock {path:?}: {source}")]
+    #[diagnostic(code(ERR_PNPM_WORKSPACE_MANIFEST_WRITER_LOCK))]
+    Lock {
+        path: std::path::PathBuf,
+        #[error(source)]
+        source: io::Error,
+    },
+
     #[display(
         "Cannot write the override for {key:?} in {path:?}: it already has a non-string value (a parent-scoped object). Resolve it manually."
     )]
@@ -291,6 +299,7 @@ pub fn update_workspace_manifest_with_pruned_exclusions(
     dir: &Path,
     opts: &UpdateWorkspaceManifestOptions<'_>,
 ) -> Result<PrunedExclusions, UpdateWorkspaceManifestError> {
+    let _lock = lock_workspace_manifest(dir)?;
     let manifests = WorkspaceManifests::read(dir)?;
     let mut pruned = PrunedExclusions::default();
     if manifests.has_includes() {
@@ -302,6 +311,33 @@ pub fn update_workspace_manifest_with_pruned_exclusions(
         }
     }
     Ok(pruned)
+}
+
+/// Take the exclusive lock for the workspace manifest of `dir` until the
+/// returned handle drops. The lock is keyed by the root manifest path, so
+/// concurrent updates of one workspace take turns and the read-modify-write
+/// does not lose an entry another writer added.
+fn lock_workspace_manifest(dir: &Path) -> Result<std::fs::File, UpdateWorkspaceManifestError> {
+    let manifest_path = dir.join(WORKSPACE_MANIFEST_FILENAME);
+    let resolved = pnpm_fs::realpath_missing(&pnpm_fs::lexical_normalize(&manifest_path))
+        .map_err(|source| UpdateWorkspaceManifestError::Lock {
+            path: manifest_path.clone(),
+            source,
+        })?;
+    let lock_path =
+        pnpm_fs::secure_user_lock_file_path("pnpm-workspace-manifests", &resolved, "lock")
+            .map_err(|source| UpdateWorkspaceManifestError::Lock {
+                path: manifest_path.clone(),
+                source,
+            })?;
+    let lock = pnpm_fs::open_secure_lock_file(&lock_path)
+        .map_err(|source| UpdateWorkspaceManifestError::Lock {
+            path: manifest_path.clone(),
+            source,
+        })?;
+    pnpm_fs::lock_file(&lock, pnpm_fs::LockMode::Exclusive)
+        .map_err(|source| UpdateWorkspaceManifestError::Lock { path: manifest_path, source })?;
+    Ok(lock)
 }
 
 /// The edits of [`update_workspace_manifest`] applied to one file, or `None`
