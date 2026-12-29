@@ -16,9 +16,33 @@ interface DeclaredNodeRuntime {
  */
 export function getNodeVersionFromEnginesRuntime (
   manifest: ProjectManifest,
-  dependencyGroup?: 'dependencies' | 'devDependencies'
+  dependencyGroup?: 'dependencies' | 'devDependencies',
+  onFailOverride?: RuntimeOnFail
 ): string | undefined {
-  return findDeclaredNodeRuntime(manifest, undefined, dependencyGroup)?.version
+  return findDeclaredNodeRuntime(manifest, onFailOverride, dependencyGroup)?.version
+}
+
+/**
+ * The Node.js version for the included dependency groups, checking each group's
+ * exact runtime dependency and downloaded runtime before moving to the next
+ * group. A non-downloaded runtime range is considered last, as in configuration
+ * resolution.
+ */
+export function getIncludedNodeVersionFromEnginesRuntime (
+  manifest: ProjectManifest,
+  onFailOverride: RuntimeOnFail | undefined,
+  dependencyGroups: readonly ('dependencies' | 'devDependencies')[]
+): string | undefined {
+  for (const dependencyGroup of dependencyGroups) {
+    const version = getExactNodeVersionFromRuntimeDependency(manifest, onFailOverride, dependencyGroup) ??
+      getDownloadedNodeVersionFromEnginesField(manifest, onFailOverride, dependencyGroup)
+    if (version != null) return version
+  }
+  for (const dependencyGroup of dependencyGroups) {
+    const version = getNodeVersionFromEnginesRuntime(manifest, dependencyGroup, onFailOverride)
+    if (version != null) return version
+  }
+  return undefined
 }
 
 /**
@@ -45,6 +69,27 @@ export function getDownloadedNodeVersionFromEnginesField (
   dependencyGroup?: 'dependencies' | 'devDependencies'
 ): string | undefined {
   return findDownloadedNodeRuntimeFromEngines(manifest, onFailOverride, dependencyGroup)?.version
+}
+
+/**
+ * The exact Node.js version of a direct `runtime:` or `tool:` dependency in an
+ * included dependency group. A range is omitted because its locked or resolved
+ * version may be higher than its lower bound.
+ */
+export function getExactNodeVersionFromRuntimeDependency (
+  manifest: ProjectManifest,
+  onFailOverride?: RuntimeOnFail,
+  dependencyGroup?: 'dependencies' | 'devDependencies'
+): string | undefined {
+  const dependencyFields = runtimeDependencyFields(dependencyGroup)
+  for (const dependencyField of dependencyFields) {
+    const specifier = manifest[dependencyField]?.node
+    if (typeof specifier !== 'string') continue
+    if (isRuntimeDependencyDisabledByOverride(manifest, dependencyField, specifier, onFailOverride)) continue
+    const version = exactRuntimeVersion(specifier)
+    if (version != null) return version
+  }
+  return undefined
 }
 
 export function getDownloadedNodeRuntimeSpecifierFromEnginesRuntime (
@@ -74,11 +119,7 @@ function findDownloadedNodeRuntimeFromDependencies (
   onFailOverride?: RuntimeOnFail,
   dependencyGroup?: 'dependencies' | 'devDependencies'
 ): DownloadedNodeRuntime | undefined {
-  const dependencyFields = dependencyGroup === 'dependencies'
-    ? ['dependencies'] as const
-    : dependencyGroup === 'devDependencies'
-      ? ['devDependencies'] as const
-      : ['dependencies', 'devDependencies'] as const
+  const dependencyFields = runtimeDependencyFields(dependencyGroup)
   for (const dependencyField of dependencyFields) {
     const specifier = manifest[dependencyField]?.node
     if (typeof specifier !== 'string') continue
@@ -96,9 +137,11 @@ function isRuntimeDependencyDisabledByOverride (
   onFailOverride: RuntimeOnFail | undefined
 ): boolean {
   if (onFailOverride == null || onFailOverride === 'download') return false
+  if (!specifier.startsWith('runtime:')) return false
   const enginesField = dependencyField === 'dependencies' ? 'engines' : 'devEngines'
-  const runtime = declaredNodeRuntime(manifest[enginesField]?.runtime, undefined)
-  return specifier === `runtime:${runtime?.specifier}`
+  const enginesRuntime = manifest[enginesField]?.runtime
+  const runtimes = Array.isArray(enginesRuntime) ? enginesRuntime : enginesRuntime == null ? [] : [enginesRuntime]
+  return runtimes.some(runtime => runtime?.name === 'node')
 }
 
 function findDownloadedNodeRuntimeFromEngines (
@@ -120,12 +163,30 @@ function findDownloadedNodeRuntimeFromEngines (
   return undefined
 }
 
-function downloadedRuntimeVersion (specifier: string): string | undefined {
-  const version = specifier.startsWith('runtime:')
+function runtimeDependencyFields (dependencyGroup?: 'dependencies' | 'devDependencies'): readonly ('dependencies' | 'devDependencies')[] {
+  return dependencyGroup === 'dependencies'
+    ? ['dependencies'] as const
+    : dependencyGroup === 'devDependencies'
+      ? ['devDependencies'] as const
+      : ['dependencies', 'devDependencies'] as const
+}
+
+function runtimeSpecifierVersion (specifier: string): string | undefined {
+  return specifier.startsWith('runtime:')
     ? specifier.slice('runtime:'.length)
     : specifier.startsWith('tool:')
       ? specifier.slice('tool:'.length)
       : undefined
+}
+
+function exactRuntimeVersion (specifier: string): string | undefined {
+  const version = runtimeSpecifierVersion(specifier)
+  if (version == null) return undefined
+  return semver.valid(version) ?? undefined
+}
+
+function downloadedRuntimeVersion (specifier: string): string | undefined {
+  const version = runtimeSpecifierVersion(specifier)
   if (version == null || semver.validRange(version) == null) return undefined
   return semver.minVersion(version)?.version
 }

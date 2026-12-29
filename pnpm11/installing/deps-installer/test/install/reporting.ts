@@ -33,6 +33,7 @@ test('reports warning when installing deprecated packages', async () => {
   expect(reporter).not.toHaveBeenCalledWith(expect.objectContaining({
     level: 'debug',
     name: 'pnpm:deprecation',
+    pkgId: 'express@4.16.3',
   }))
 })
 
