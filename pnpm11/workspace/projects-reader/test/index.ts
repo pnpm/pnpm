@@ -270,7 +270,7 @@ test('findWorkspaceProjects() honors runtimeOnFail when using the root declared 
   }))
   fs.writeFileSync(path.join(projectDir, 'package.json'), JSON.stringify({
     name: 'app',
-    engines: { node: '>=24.0.0' },
+    engines: { node: '>=24.0.0 <25' },
   }))
 
   await expect(findWorkspaceProjects(workspaceDir, {
