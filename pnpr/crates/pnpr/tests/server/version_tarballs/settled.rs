@@ -216,7 +216,7 @@ impl Removed {
             .expect("the packument is cached")
     }
 
-    async fn is_refreshed_by(self, route: &str) -> bool {
+    async fn refreshes_metadata(self, route: &str) -> bool {
         let response = get(&router(self.config), route).await;
         let refreshed = !self.refresh.matched_async().await;
         let expected = if refreshed { StatusCode::NOT_FOUND } else { StatusCode::OK };
@@ -229,8 +229,8 @@ impl Removed {
 #[tokio::test]
 async fn by_default_a_version_listed_a_day_after_publishing_is_served_without_a_refresh() {
     for route in ROUTES {
-        assert!(!Removed::published(hours_ago(25)).await.is_refreshed_by(route).await);
-        assert!(Removed::published(hours_ago(23)).await.is_refreshed_by(route).await);
+        assert!(!Removed::published(hours_ago(25)).await.refreshes_metadata(route).await);
+        assert!(Removed::published(hours_ago(23)).await.refreshes_metadata(route).await);
     }
 }
 
@@ -244,7 +244,7 @@ async fn a_version_that_only_aged_since_the_fetch_is_refreshed() {
             .unwrap()
             .set_modified(hours_ago(47))
             .unwrap();
-        assert!(removed.is_refreshed_by(route).await);
+        assert!(removed.refreshes_metadata(route).await);
     }
 }
 
@@ -257,7 +257,7 @@ async fn a_local_rewrite_does_not_settle_a_version() {
             serde_json::to_vec(&hours_ago(47)).unwrap(),
         )
         .unwrap();
-        assert!(removed.is_refreshed_by(route).await);
+        assert!(removed.refreshes_metadata(route).await);
     }
 }
 
@@ -267,6 +267,6 @@ async fn an_untrusted_upstream_is_always_refreshed() {
         let mut removed = Removed::published(hours_ago(48)).await;
         let npm = removed.config.routing.upstreams.get_mut("npmjs").unwrap();
         npm.caching.tarball_trust = pnpr_config::TarballTrust::Never;
-        assert!(removed.is_refreshed_by(route).await);
+        assert!(removed.refreshes_metadata(route).await);
     }
 }
