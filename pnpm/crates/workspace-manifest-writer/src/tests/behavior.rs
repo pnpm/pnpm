@@ -429,6 +429,27 @@ fn concurrent_updates_keep_every_added_exclusion() {
 }
 
 #[test]
+fn relative_workspace_dir_without_manifest_is_locked_and_written() {
+    let dir = TempDir::new().expect("temp dir");
+    let manifest_path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+    let previous = std::env::current_dir().expect("current dir");
+    std::env::set_current_dir(dir.path()).expect("enter temp dir");
+    let added = ["member@1.0.0".to_string()];
+    let update = crate::update_workspace_manifest(
+        std::path::Path::new("."),
+        &UpdateWorkspaceManifestOptions {
+            added_minimum_release_age_excludes: &added,
+            ..Default::default()
+        },
+    );
+    std::env::set_current_dir(&previous).expect("restore current dir");
+    update.expect("update succeeds");
+
+    let manifest = fs::read_to_string(&manifest_path).expect("read workspace manifest");
+    assert!(manifest.contains("member@1.0.0"), "{manifest}");
+}
+
+#[test]
 fn set_overrides_refuses_to_clobber_a_non_scalar_value() {
     let dir = TempDir::new().expect("temp dir");
     let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);

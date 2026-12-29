@@ -319,7 +319,7 @@ pub fn update_workspace_manifest_with_pruned_exclusions(
 /// does not lose an entry another writer added.
 fn lock_workspace_manifest(dir: &Path) -> Result<std::fs::File, UpdateWorkspaceManifestError> {
     let manifest_path = dir.join(WORKSPACE_MANIFEST_FILENAME);
-    let resolved = pnpm_fs::realpath_missing(&pnpm_fs::lexical_normalize(&manifest_path))
+    let resolved = pnpm_fs::resolve_path_with_symlinks(&manifest_path)
         .map_err(|source| UpdateWorkspaceManifestError::Lock {
             path: manifest_path.clone(),
             source,
