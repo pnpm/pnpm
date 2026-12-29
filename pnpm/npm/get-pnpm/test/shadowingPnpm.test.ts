@@ -119,6 +119,48 @@ describe('findShadowingPnpm', () => {
     )
   })
 
+  test('only PowerShell finds a pnpm.ps1 ahead of the installed pnpm when PATHEXT omits .PS1', () => {
+    const root = tempRoot()
+    const home = path.join(root, 'home')
+    const bin = path.join(home, 'bin')
+    const other = path.join(root, 'other')
+    const executable = writeExecutable(other, 'pnpm.PS1')
+    writeExecutable(bin, 'pnpm.cmd')
+
+    assert.deepEqual(findShadowingPnpm(home, {
+      pathEnv: `${other};${bin}`,
+      platform: 'win32',
+      pathExt: '.EXE;.CMD',
+    }), [{
+      executable,
+      origin: 'unknown',
+      binOnPath: true,
+      shell: 'PowerShell',
+    }])
+  })
+
+  test('PowerShell prefers pnpm.ps1 to pnpm.cmd in the same directory regardless of PATHEXT order', () => {
+    const other = tempRoot()
+    const commandPromptShim = writeExecutable(other, 'pnpm.cmd')
+    const powerShellShim = writeExecutable(other, 'pnpm.ps1')
+
+    assert.deepEqual(findShadowingPnpm(tempRoot(), {
+      pathEnv: other,
+      platform: 'win32',
+      pathExt: '.CMD;.PS1',
+    }), [{
+      executable: commandPromptShim,
+      origin: 'unknown',
+      binOnPath: false,
+      shell: 'Command Prompt',
+    }, {
+      executable: powerShellShim,
+      origin: 'unknown',
+      binOnPath: false,
+      shell: 'PowerShell',
+    }])
+  })
+
   test('reports a Command Prompt warning for a shim in a quoted Windows PATH directory', () => {
     const root = tempRoot()
     const home = path.join(root, 'pnpm home')

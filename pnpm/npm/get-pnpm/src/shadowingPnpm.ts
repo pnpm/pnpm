@@ -79,12 +79,23 @@ export function findShadowingPnpm (
 ): ShadowingPnpm[] {
   if (opts.pathEnv == null) return []
   const platform = opts.platform ?? process.platform
-  const directories = opts.pathEnv.split(platform === 'win32' ? ';' : ':')
-  const shadowing = findShadowingExecutable(lookUpAll(directories, platform, opts.pathExt), pnpmHome)
-  if (platform !== 'win32' || !opts.pathEnv.includes('"')) return shadowing == null ? [] : [shadowing]
+  if (platform !== 'win32') {
+    const shadowing = findShadowingExecutable(lookUpAll(opts.pathEnv.split(':'), platform, ['pnpm']), pnpmHome)
+    return shadowing == null ? [] : [shadowing]
+  }
 
-  const commandPrompt = findShadowingExecutable(lookUpAll(splitCommandPromptPath(opts.pathEnv), platform, opts.pathExt), pnpmHome)
-  return mergeWindowsShadowingResults(commandPrompt, shadowing)
+  const pathExt = opts.pathExt ?? process.env.PATHEXT ?? '.EXE;.CMD;.BAT;.COM'
+  const names = pathExt.split(';').filter(Boolean).map((ext) => `pnpm${ext}`)
+  // PowerShell tries .ps1 before PATHEXT in each directory, even when PATHEXT omits it.
+  const powerShellNames = ['pnpm.ps1', ...names.filter((name) => name.toLowerCase() !== 'pnpm.ps1')]
+  const candidates = lookUpAll(opts.pathEnv.split(';'), platform, powerShellNames)
+  const powerShell = findShadowingExecutable(candidates, pnpmHome)
+  if (!opts.pathEnv.includes('"') && !candidates.some((file) => path.extname(file).toLowerCase() === '.ps1')) {
+    return powerShell == null ? [] : [powerShell]
+  }
+
+  const commandPrompt = findShadowingExecutable(lookUpAll(splitCommandPromptPath(opts.pathEnv), platform, names), pnpmHome)
+  return mergeWindowsShadowingResults(commandPrompt, powerShell)
 }
 
 function mergeWindowsShadowingResults (
@@ -144,10 +155,7 @@ export function detectInstallOrigin (executable: string): InstallOrigin {
 }
 
 /** Every `pnpm` in `directories`, in lookup order, the way the shell would find them. */
-function lookUpAll (directories: string[], platform: NodeJS.Platform, pathExt: string | undefined): string[] {
-  const names = platform === 'win32'
-    ? (pathExt ?? process.env.PATHEXT ?? '.EXE;.CMD;.BAT;.COM').split(';').filter(Boolean).map((ext) => `pnpm${ext}`)
-    : ['pnpm']
+function lookUpAll (directories: string[], platform: NodeJS.Platform, names: string[]): string[] {
   return directories.flatMap((dir) => {
     const base = dir === '' ? '.' : dir
     const spellings = platform === 'win32' ? spellingsOnDisk(base) : undefined
