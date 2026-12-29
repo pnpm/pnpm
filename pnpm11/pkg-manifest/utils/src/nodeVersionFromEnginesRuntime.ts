@@ -26,7 +26,9 @@ export function getNodeVersionFromEnginesRuntime (
  * The Node.js version for the included dependency groups, checking each group's
  * exact runtime dependency and downloaded runtime before moving to the next
  * group. A non-downloaded runtime range is considered last, as in configuration
- * resolution.
+ * resolution. An enabled direct Node.js runtime dependency replaces its
+ * group's engines runtime declaration, so a range yields no version until the
+ * lockfile resolves it.
  */
 export function getIncludedNodeVersionFromEnginesRuntime (
   manifest: ProjectManifest,
@@ -34,15 +36,26 @@ export function getIncludedNodeVersionFromEnginesRuntime (
   dependencyGroups: readonly ('dependencies' | 'devDependencies')[]
 ): string | undefined {
   for (const dependencyGroup of dependencyGroups) {
-    const version = getExactNodeVersionFromRuntimeDependency(manifest, onFailOverride, dependencyGroup) ??
-      getDownloadedNodeVersionFromEnginesField(manifest, onFailOverride, dependencyGroup)
+    const version = getGroupDownloadedNodeVersion(manifest, onFailOverride, dependencyGroup)
     if (version != null) return version
   }
   for (const dependencyGroup of dependencyGroups) {
+    if (hasEnabledDirectNodeRuntimeDependency(manifest, onFailOverride, dependencyGroup)) continue
     const version = getNodeVersionFromEnginesRuntime(manifest, dependencyGroup, onFailOverride)
     if (version != null) return version
   }
   return undefined
+}
+
+function getGroupDownloadedNodeVersion (
+  manifest: ProjectManifest,
+  onFailOverride: RuntimeOnFail | undefined,
+  dependencyGroup: 'dependencies' | 'devDependencies'
+): string | undefined {
+  const exactVersion = getExactNodeVersionFromRuntimeDependency(manifest, onFailOverride, dependencyGroup)
+  if (exactVersion != null) return exactVersion
+  if (hasEnabledDirectNodeRuntimeDependency(manifest, onFailOverride, dependencyGroup)) return undefined
+  return getDownloadedNodeVersionFromEnginesField(manifest, onFailOverride, dependencyGroup)
 }
 
 /**
@@ -161,6 +174,37 @@ function findDownloadedNodeRuntimeFromEngines (
     }
   }
   return undefined
+}
+
+function hasEnabledDirectNodeRuntimeDependency (
+  manifest: ProjectManifest,
+  onFailOverride: RuntimeOnFail | undefined,
+  dependencyGroup?: 'dependencies' | 'devDependencies'
+): boolean {
+  for (const dependencyField of runtimeDependencyFields(dependencyGroup)) {
+    const specifier = manifest[dependencyField]?.node
+    if (typeof specifier !== 'string') continue
+    if (runtimeSpecifierVersion(specifier) == null) continue
+    if (isRuntimeDependencyDisabledByOverride(manifest, dependencyField, specifier, onFailOverride)) continue
+    if (matchesEnginesRuntimeDeclaration(manifest, dependencyField, specifier)) continue
+    return true
+  }
+  return false
+}
+
+/**
+ * Manifest readers add the engines runtime declaration as a direct runtime
+ * dependency when the project declares none. Such a dependency does not
+ * override its own declaration.
+ */
+function matchesEnginesRuntimeDeclaration (
+  manifest: ProjectManifest,
+  dependencyField: 'dependencies' | 'devDependencies',
+  specifier: string
+): boolean {
+  const enginesField = dependencyField === 'dependencies' ? 'engines' : 'devEngines'
+  const declared = declaredNodeRuntime(manifest[enginesField]?.runtime, undefined)
+  return declared != null && specifier === `runtime:${declared.specifier}`
 }
 
 function runtimeDependencyFields (dependencyGroup?: 'dependencies' | 'devDependencies'): readonly ('dependencies' | 'devDependencies')[] {
