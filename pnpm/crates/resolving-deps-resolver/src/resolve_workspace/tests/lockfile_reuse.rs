@@ -725,13 +725,13 @@ async fn an_edge_warmed_below_the_update_depth_does_not_hold_back_an_updated_one
     let snapshots = lockfile.snapshots.as_mut().expect("snapshots");
     // Without its snapshot, `real` cannot be reused and is resolved again.
     snapshots.remove(&real_key);
-    for snapshot in snapshots.values_mut() {
-        for (alias, reference) in snapshot.dependencies.iter_mut().flatten() {
-            if alias.to_string() == "dep" {
-                *reference = pnpm_lockfile::SnapshotDepRef::Alias(real_key.clone());
-            }
-        }
-    }
+    let dep = pnpm_lockfile::PkgName::parse("dep").expect("alias");
+    snapshots
+        .values_mut()
+        .filter_map(|snapshot| snapshot.dependencies.as_mut()?.get_mut(&dep))
+        .for_each(|reference| {
+            *reference = pnpm_lockfile::SnapshotDepRef::Alias(real_key.clone());
+        });
     let mut opts = workspace_opts(false, false);
     opts.reuse.lockfile = Some(Arc::new(lockfile));
     opts.reuse.scope = crate::UpdateReuseScope::None;
