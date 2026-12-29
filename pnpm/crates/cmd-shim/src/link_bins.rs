@@ -3,6 +3,7 @@ pub use discovery::{
     read_package,
     read_package_manifest,
 };
+pub use native_executable::native_executable_paths;
 pub use options::{
     CustomModulesDir,
     LinkBinsOptions,

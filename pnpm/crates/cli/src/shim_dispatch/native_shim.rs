@@ -136,11 +136,6 @@ pub(crate) fn native_shims(bin_dir: &Path) -> io::Result<Vec<String>> {
     Ok(names)
 }
 
-/// The files a shim `name` occupies: its executable and its sidecar.
-pub(crate) fn native_shim_paths(bin_dir: &Path, name: &str) -> [PathBuf; 2] {
-    [executable_path(bin_dir, name), target_file_path(bin_dir, name)]
-}
-
 /// Republish every shim in `bin_dir` from `source`, migrating legacy
 /// shims first. A recorded shim whose executable is missing is restored; a
 /// bin dir without shims stays without them.

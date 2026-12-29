@@ -7,7 +7,10 @@ use miette::{
     Context,
     IntoDiagnostic,
 };
-use pnpm_cmd_shim::remove_bin;
+use pnpm_cmd_shim::{
+    native_executable_paths,
+    remove_bin,
+};
 use pnpm_fs::{
     read_symlink_dir,
     remove_symlink_dir,
@@ -226,14 +229,14 @@ pub(super) fn backup_bin_slots(
 }
 
 /// Every file a bin slot can occupy: the shell flavors cmd-shim writes and
-/// the native shim's executable and sidecar.
+/// the native executable with what records it.
 fn bin_slot_paths(global_bin_dir: &Path, name: &str) -> Vec<PathBuf> {
     let extensions: &[&str] = if cfg!(windows) { &["", ".cmd", ".ps1"] } else { &[""] };
     let mut paths: Vec<PathBuf> = extensions
         .iter()
         .map(|extension| global_bin_dir.join(format!("{name}{extension}")))
         .collect();
-    paths.extend(crate::shim_dispatch::native_shim_paths(global_bin_dir, name));
+    paths.extend(native_executable_paths(global_bin_dir, name));
     paths.dedup();
     paths
 }
