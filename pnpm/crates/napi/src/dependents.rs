@@ -60,6 +60,7 @@ use pnpm_deps_inspection::{
 use pnpm_lockfile::{
     Lockfile,
     PeerEdgeOptions,
+    WantedLockfileSelection,
 };
 use pnpm_matcher::create_matcher;
 use pnpm_modules_yaml::{
@@ -263,9 +264,14 @@ fn deserialize_nodes(
 
 fn build_trees(options: &DependentsOptions) -> napi::Result<Vec<DependentsTree>> {
     let lockfile_dir = PathBuf::from(&options.dir);
-    let loaded =
-        LoadedState::load(&lockfile_dir, options.modules_dir.as_deref().map(Path::new), false)
-            .map_err(|report| report_to_napi_error(&report))?;
+    let loaded = LoadedState::load(
+        &lockfile_dir,
+        options.modules_dir.as_deref().map(Path::new),
+        false,
+        // `DependentsOptions` carries no branch lockfile settings.
+        &WantedLockfileSelection::default(),
+    )
+    .map_err(|report| report_to_napi_error(&report))?;
     let registries = registry_routes(options);
 
     // No lockfile: nothing is installed, so nothing depends on anything.

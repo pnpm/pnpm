@@ -220,7 +220,7 @@ impl ListArgs {
         params: &[String],
         lockfile_dir: &Path,
     ) -> miette::Result<Vec<ProjectHierarchy>> {
-        let state = LoadedState::load_with_selection(
+        let state = LoadedState::load(
             lockfile_dir,
             Some(config.modules_dir.as_path()),
             self.graph.lockfile_only,

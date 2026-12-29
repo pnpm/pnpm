@@ -213,7 +213,7 @@ impl WhyArgs {
         project_dirs: &[PathBuf],
         finders: &[FinderHandle],
     ) -> miette::Result<Option<Vec<DependentsTree>>> {
-        let loaded = LoadedState::load_with_selection(
+        let loaded = LoadedState::load(
             lockfile_dir,
             Some(config.modules_dir.as_path()),
             false,

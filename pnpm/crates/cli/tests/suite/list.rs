@@ -657,15 +657,18 @@ fn listing_packages_with_branch_lockfile_only_in_json_format() {
 
     assert_list();
     let branch_contents = fs::read(&branch_lockfile).unwrap();
-    fs::write(&branch_lockfile, "lockfileVersion: [\n").unwrap();
+    let malformed = "lockfileVersion: [\n";
+    fs::write(&branch_lockfile, malformed).unwrap();
+    for args in [&["list", "--json"][..], &["list", "--lockfile-only", "--json"]] {
+        let broken =
+            pnpm_in(&workspace, args).output().expect("run list with a broken branch lockfile");
+        assert!(!broken.status.success(), "{args:?}: {broken:?}");
+    }
+    fs::write(&branch_lockfile, branch_contents).unwrap();
+    fs::write(&shared_lockfile, malformed).unwrap();
     let installed = run_ok(&workspace, &["list", "--json"]);
     let parsed: Vec<Value> = serde_json::from_str(&installed).expect("parse list JSON");
     assert_eq!(parsed[0]["dependencies"]["demo-library"]["version"], "1.0.0", "{installed}");
-    let broken = pnpm_in(&workspace, ["list", "--lockfile-only", "--json"])
-        .output()
-        .expect("run lockfile-only list with broken branch lockfile");
-    assert!(!broken.status.success(), "{broken:?}");
-    fs::write(&branch_lockfile, branch_contents).unwrap();
     fs::remove_file(&shared_lockfile).unwrap();
     assert_list();
     run_ok(&workspace, &["clean"]);
