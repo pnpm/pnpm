@@ -18,6 +18,7 @@ use super::{
         },
         update_scope::is_update_target,
         workspace_ctx::{
+            CurrentVersionUse,
             PackageRegistration,
             WantedKey,
             register_shadowable_dep_names,
@@ -346,7 +347,7 @@ pub(super) fn edge_cache_key(
         overlay_versions,
         ctx.update_cache_scope(),
         update_target,
-        (&opts.refresh).into(),
+        CurrentVersionUse::from(&opts.refresh),
     ))
 }
 

@@ -25,9 +25,8 @@ pub(super) use subtree_split::{
     recorded_prior_key,
 };
 
-#[cfg(test)]
-pub(super) use cache_keys::CurrentVersionUse;
 pub(super) use cache_keys::{
+    CurrentVersionUse,
     PathKey,
     SharedWorkspaceWantedKey,
     WantedKey,
