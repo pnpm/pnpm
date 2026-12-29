@@ -126,6 +126,7 @@ pub use phase_options::{
     BuildPhaseDirectories,
     BuildPhaseGraph,
     BuildPhasePolicy,
+    ExtraneousEntries,
     HoistedLinkGraph,
     HoistedProjects,
     LinkLockfiles,

@@ -7,6 +7,7 @@ use super::{
     hoist_links::PlannedHoist,
 };
 use crate::{
+    ExtraneousEntries,
     SkippedSnapshots,
     prune_extraneous_deps::PruneLayout,
 };
@@ -62,11 +63,12 @@ pub(super) fn prune_extraneous_entries<Reporter: self::Reporter>(
     inputs: &LinkPhaseInputs<'_>,
     hoist: &PlannedHoist,
 ) -> Result<(), LinkPhaseError> {
-    if inputs.prior.prune.direct_dependencies {
+    if inputs.prior.prune.extraneous != ExtraneousEntries::Keep {
         crate::prune_extraneous_deps::PruneExtraneousDirectDeps {
             config: inputs.ctx.config,
             workspace_root: inputs.ctx.workspace_root,
             wanted_lockfile: inputs.graph.lockfile,
+            extraneous: inputs.prior.prune.extraneous,
             layout: if inputs.ctx.is_hoisted() {
                 PruneLayout::Hoisted { prior: inputs.prior.hoisted_dependencies }
             } else {

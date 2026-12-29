@@ -1,4 +1,7 @@
-use crate::_utils::pnpm_in;
+use crate::_utils::{
+    append_workspace_yaml_key,
+    pnpm_in,
+};
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_lockfile::{
@@ -1658,4 +1661,45 @@ fn after_all_resolved_returning_undefined_reports_bad_after_all_resolved_return(
     assert!(stderr.contains("The afterAllResolved hook returned undefined"), "STDERR:\n{stderr}");
 
     drop((root, mock_instance));
+}
+
+/// The hook runs before linking under both linkers, so a rejected lockfile
+/// changes nothing in the project.
+#[test]
+fn a_failing_after_all_resolved_hook_leaves_node_modules_alone() {
+    for linker in ["isolated", "hoisted"] {
+        let CommandTempCwd { root, workspace, npmrc_info, .. } =
+            CommandTempCwd::init().add_mocked_registry();
+        let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+        append_workspace_yaml_key(&workspace, "nodeLinker", linker);
+        fs::write(workspace.join("package.json"), r#"{"dependencies":{"is-negative":"1.0.0"}}"#)
+            .expect("write package.json");
+        fs::write(
+            workspace.join(".pnpmfile.cjs"),
+            "module.exports = { hooks: { afterAllResolved (lockfile) {
+              if (lockfile.packages['is-positive@1.0.0']) throw new Error('not allowed');
+              return lockfile;
+            } } };\n",
+        )
+        .expect("write pnpmfile");
+        pnpm_in(&workspace)
+            .with_arg("install")
+            .assert()
+            .success();
+
+        let output = pnpm_in(&workspace)
+            .with_args(["add", "is-positive@1.0.0"])
+            .output()
+            .expect("run add");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        eprintln!("nodeLinker: {linker}\nSTDERR:\n{stderr}");
+        assert!(!output.status.success());
+        assert!(stderr.contains("ERR_PNPM_PNPMFILE_FAIL"));
+
+        let modules = workspace.join("node_modules");
+        assert!(fs::symlink_metadata(modules.join("is-positive")).is_err());
+        assert!(modules.join("is-negative/package.json").is_file());
+
+        drop((root, mock_instance));
+    }
 }

@@ -46,6 +46,14 @@ pub(crate) struct ApplyPriorState {
     pub(crate) prune_direct_dependencies: bool,
 }
 
+impl ApplyPriorState {
+    /// Whether the tree may differ from what its records say: it moved, or a
+    /// later install stopped before it recorded the workspace state again.
+    pub(crate) fn tree_is_unproven(&self) -> bool {
+        self.tree_moved || (self.layout.is_some() && self.workspace_state.is_none())
+    }
+}
+
 pub(crate) struct ApplyProjectSelection<'a> {
     pub(crate) importers: SelectedImporters<'a>,
     pub(crate) workspace_packages: Option<Arc<pnpm_resolving_resolver_base::WorkspacePackages>>,

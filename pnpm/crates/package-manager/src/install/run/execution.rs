@@ -307,7 +307,7 @@ impl<'a> RunExecution<'a> {
             ),
             modules: dispatched.materialization_modules(
                 (self.mode.included, self.options.rebuild.as_ref()),
-                self.prune_tree_options(scope),
+                self.prune_tree_options(scope, dispatched.modules.workspace_state.as_deref()),
                 logged_methods,
             ),
             execution: self.mode.materialization_execution(

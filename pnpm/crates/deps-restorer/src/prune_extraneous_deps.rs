@@ -1,15 +1,20 @@
 //! Remove extraneous entries (symlinks, directories, or files) from each
-//! selected importer's `node_modules` directory during `pnpm prune`.
+//! selected importer's `node_modules` directory, as
+//! [`crate::ExtraneousEntries`] selects them.
 
 use crate::{
+    ExtraneousEntries,
     hoist::HoistedDependencies,
     prune_direct_deps::{
         PruneDirectDepsError,
+        UnlinkedDependency,
         is_real_dir,
+        remove_direct_dep_link,
         remove_extraneous_direct_dep,
     },
     prune_stale_modules::{
         direct_deps_of,
+        installed_link_target,
         remove_emptied_scope_dir,
     },
     symlink_direct_dependencies::{
@@ -63,6 +68,7 @@ pub(crate) struct PruneExtraneousDirectDeps<'a> {
     pub config: &'a Config,
     pub workspace_root: &'a Path,
     pub wanted_lockfile: &'a Lockfile,
+    pub extraneous: ExtraneousEntries,
     pub layout: PruneLayout<'a>,
     pub manifests: &'a [(PathBuf, &'a PackageManifest)],
     pub included_groups: &'a [DependencyGroup],
@@ -130,13 +136,63 @@ impl<'a> PruneExtraneousDirectDeps<'a> {
             dedupe_against_root,
             manifests_by_dir,
         );
-        remove_unwanted_entries::<Reporter>(
-            &modules_dir,
-            &importer_dir,
-            pkg_names,
-            &wanted,
-            &self.layout,
-        )
+        pkg_names.retain(|name| {
+            !wanted.contains(name) && pnpm_package_name::is_valid_dependency_alias(name)
+        });
+        self.remove_entries::<Reporter>(&modules_dir, &importer_dir, pkg_names)
+    }
+
+    fn remove_entries<Reporter: self::Reporter>(
+        &self,
+        modules_dir: &Path,
+        importer_dir: &Path,
+        pkg_names: Vec<String>,
+    ) -> Result<(), PruneDirectDepsError> {
+        let prefix = importer_dir.display().to_string();
+        for pkg_name in pkg_names {
+            let Some(UnlinkedDependency { version }) = self.remove_entry(modules_dir, &pkg_name)?
+            else {
+                continue;
+            };
+            remove_emptied_scope_dir(modules_dir, &pkg_name);
+            Reporter::emit(&LogEvent::Root(RootLog {
+                level: LogLevel::Debug,
+                message: RootMessage::Removed {
+                    prefix: prefix.clone(),
+                    removed: RemovedRoot {
+                        name: pkg_name,
+                        version,
+                        dependency_type: None,
+                        registry_package: None,
+                    },
+                },
+            }));
+        }
+        Ok(())
+    }
+
+    fn remove_entry(
+        &self,
+        modules_dir: &Path,
+        pkg_name: &str,
+    ) -> Result<Option<UnlinkedDependency>, PruneDirectDepsError> {
+        match (self.extraneous, &self.layout) {
+            (ExtraneousEntries::Keep, _) => Ok(None),
+            (ExtraneousEntries::RemoveInstalled, _) => {
+                let slot_dirs =
+                    [self.config.virtual_store_dir(), &self.config.global_virtual_store_dir];
+                if installed_link_target(modules_dir, pkg_name, &slot_dirs).is_none() {
+                    return Ok(None);
+                }
+                remove_direct_dep_link(modules_dir, pkg_name)
+            }
+            (ExtraneousEntries::RemoveAll, PruneLayout::Hoisted { .. }) => {
+                remove_direct_dep_link(modules_dir, pkg_name)
+            }
+            (ExtraneousEntries::RemoveAll, PruneLayout::VirtualStore { .. }) => {
+                remove_extraneous_direct_dep(modules_dir, pkg_name)
+            }
+        }
     }
 
     fn modules_dir_to_prune(
@@ -260,44 +316,4 @@ impl<'a> PruneExtraneousDirectDeps<'a> {
                 .collect(),
         )
     }
-}
-
-fn remove_unwanted_entries<Reporter: self::Reporter>(
-    modules_dir: &Path,
-    importer_dir: &Path,
-    pkg_names: Vec<String>,
-    wanted: &HashSet<String>,
-    layout: &PruneLayout<'_>,
-) -> Result<(), PruneDirectDepsError> {
-    let prefix = importer_dir.display().to_string();
-    for pkg_name in pkg_names {
-        if wanted.contains(&pkg_name) || !pnpm_package_name::is_valid_dependency_alias(&pkg_name) {
-            continue;
-        }
-        let removed = match layout {
-            PruneLayout::Hoisted { .. } => {
-                crate::prune_direct_deps::remove_direct_dep_link(modules_dir, &pkg_name)?
-                    .map(|link| link.version)
-            }
-            PruneLayout::VirtualStore { .. } => {
-                remove_extraneous_direct_dep(modules_dir, &pkg_name)?.map(|link| link.version)
-            }
-        };
-        if let Some(version) = removed {
-            remove_emptied_scope_dir(modules_dir, &pkg_name);
-            Reporter::emit(&LogEvent::Root(RootLog {
-                level: LogLevel::Debug,
-                message: RootMessage::Removed {
-                    prefix: prefix.clone(),
-                    removed: RemovedRoot {
-                        name: pkg_name,
-                        version,
-                        dependency_type: None,
-                        registry_package: None,
-                    },
-                },
-            }));
-        }
-    }
-    Ok(())
 }
