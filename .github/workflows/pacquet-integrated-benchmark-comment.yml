@@ -162,7 +162,7 @@ jobs:
 
       - name: Install Bencher CLI
         if: hashFiles('benchmark-artifact/bencher-results.json') != ''
-        uses: bencherdev/bencher@29bf46f2b1786d92f560a12efd297b091798fae5 # v0.6.23
+        uses: bencherdev/bencher@b3564a105cc070289444e43ff89d9f2350bdcfa8 # v0.6.24
 
       - name: Upload PR results to Bencher
         # workflow_run runs in the base-repo privilege context, so

@@ -176,7 +176,7 @@ pnpr-upstream = { path = "pnpr/crates/upstream" }
 pnpr-fixtures = { path = "pnpr/crates/pnpr-fixtures" }
 
 # Dependencies
-openidconnect = { version = "4.1.0", default-features = false }
+openidconnect = { version = "4.1.1", default-features = false }
 async-recursion = { version = "1.2.0" }
 async-trait = { version = "0.1.95" }
 axum = { version = "0.8.9", default-features = false, features = [
