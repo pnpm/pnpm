@@ -60,7 +60,7 @@ init:
 
 Each field takes precedence over its corresponding flat setting in the same file. The flat `initPackageManager`, `initType`, `initVersion`, `initLicense`, `initAuthorName`, `initAuthorEmail`, and `initAuthorUrl` settings keep working, including through `PNPM_CONFIG_*` environment variables and the `--init-type` and `--init-package-manager` flags.
 
-Keep the flat settings until every contributor and CI job uses a pnpm version that supports `init`. Older versions ignore the section. In included files, flatten the `init` values into flat settings and remove their `init` sections before replacing `init` in any `include` lists with the corresponding flat setting names. Add each flat key an included file defines to its list.
+Use only the flat settings until the project's pinned pnpm version and every contributor and CI version support `init`. A pnpm version without support for `init` can reject the workspace file. In included files, flatten the `init` values into flat settings and remove their `init` sections before replacing `init` in any `include` lists with the corresponding flat setting names. Add each flat key an included file defines to its list.
 
 ### initPackageManager
 
