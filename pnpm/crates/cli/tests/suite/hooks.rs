@@ -1674,8 +1674,12 @@ fn a_failing_after_all_resolved_hook_leaves_node_modules_alone() {
             .expect("write package.json");
         fs::write(
             workspace.join(".pnpmfile.cjs"),
-            "module.exports = { hooks: { afterAllResolved (lockfile) {
-              if (lockfile.packages['is-positive@1.0.0']) throw new Error('not allowed');
+            // The wait gives the packages fetched during resolution time to land.
+            "module.exports = { hooks: { async afterAllResolved (lockfile) {
+              if (lockfile.packages['is-positive@1.0.0']) {
+                await new Promise(resolve => setTimeout(resolve, 500));
+                throw new Error('not allowed');
+              }
               return lockfile;
             } } };\n",
         )
