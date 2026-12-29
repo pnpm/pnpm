@@ -171,6 +171,7 @@ mod prune_extraneous_deps;
 mod remote_cache_options;
 mod shared_side_effects;
 mod shared_slot_files;
+mod slot_links;
 mod slot_marker;
 
 /// The file older pnpm versions put in a global virtual store package

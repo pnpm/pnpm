@@ -14,9 +14,9 @@ use crate::{
     },
     prune_stale_modules::{
         direct_deps_of,
-        installed_link_target,
         remove_emptied_scope_dir,
     },
+    slot_links::installed_link_target,
     symlink_direct_dependencies::{
         importer_root_dir,
         validate_importer_id,
