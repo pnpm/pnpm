@@ -20,6 +20,8 @@ use serde::{
 use pnpr_error::RegistryError;
 use pnpr_policy::PackageRules;
 
+use super::tarball_trust::resolve_tarball_trust;
+
 /// Runtime upstream declaration: the upstream `url`, the request headers
 /// pnpr attaches to every fetch it makes to that upstream, and the
 /// verdaccio per-upstream tuning knobs (`packument_ttl`, `timeout`, `max_fails`,
@@ -64,8 +66,7 @@ pub struct UpstreamCaching {
     /// mirror (verdaccio's `cache`). `false` streams them through
     /// uncached. Defaults to `true`.
     pub tarballs: bool,
-    /// Serve cached npm tarballs regardless of the age of their package metadata.
-    pub immutable_tarballs: bool,
+    pub tarball_trust: super::TarballTrust,
     /// Where a `files` upstream's checksums come from. A file with a checksum
     /// is verified and cached as an artifact. `None` serves every file as a
     /// size-limited document.
@@ -123,7 +124,7 @@ impl UpstreamConfig {
             caching: UpstreamCaching {
                 packument_ttl: None,
                 tarballs: true,
-                immutable_tarballs: false,
+                tarball_trust: super::TarballTrust::default(),
                 checksums: None,
             },
             requests: UpstreamRequestPolicy {
@@ -212,7 +213,7 @@ pub(super) struct UpstreamConfigFile {
     pub(super) max_fails: Option<u32>,
     pub(super) fail_timeout: Option<Interval>,
     pub(super) cache: Option<bool>,
-    pub(super) immutable_tarballs: bool,
+    pub(super) trust_tarballs_after: Option<Interval>,
     pub(super) search: bool,
     /// See [`UpstreamConfig::public`].
     pub(super) public: bool,
@@ -358,7 +359,7 @@ pub(super) fn resolve_upstream_config<Sys: EnvVar>(
         caching: UpstreamCaching {
             packument_ttl,
             tarballs: file.cache.unwrap_or(true),
-            immutable_tarballs: file.immutable_tarballs,
+            tarball_trust: resolve_tarball_trust(name, file.trust_tarballs_after.as_ref())?,
             checksums: None,
         },
         requests: UpstreamRequestPolicy {
@@ -377,9 +378,18 @@ pub(super) fn resolve_upstream_config<Sys: EnvVar>(
     })
 }
 
-/// The `minimumReleaseAge` policy an upstream declares. The age needs a unit:
-/// pnpm reads a bare number as minutes and every other pnpr interval as
-/// seconds, so a bare number is refused rather than read either way.
+/// An age counted from a version's publish time. It needs a unit: pnpm reads
+/// a bare number as minutes and every other pnpr interval as seconds, so a
+/// bare number is refused rather than read either way.
+pub(super) fn parse_age(raw: &str) -> Option<Duration> {
+    raw.trim()
+        .parse::<f64>()
+        .is_err()
+        .then(|| parse_interval(raw))
+        .flatten()
+}
+
+/// The `minimumReleaseAge` policy an upstream declares.
 fn resolve_release_age(
     name: &str,
     file: &UpstreamConfigFile,
@@ -394,12 +404,7 @@ fn resolve_release_age(
             ),
         });
     };
-    let minimum_age = raw
-        .trim()
-        .parse::<f64>()
-        .is_err()
-        .then(|| parse_interval(raw))
-        .flatten()
+    let minimum_age = parse_age(raw)
         .ok_or_else(|| RegistryError::InvalidConfig {
             reason: format!(
                 r#"upstream {name:?} has an invalid minimumReleaseAge {raw:?}; give it a unit, such as "3d" or "12h""#,

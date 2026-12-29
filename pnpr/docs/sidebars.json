@@ -10,7 +10,7 @@
       "items": [
         "configuration",
         { "type": "link", "label": "Discover the assigned port", "href": "/pnpr/configuration#discover-the-assigned-port" },
-        { "type": "link", "label": "Immutable tarballs", "href": "/pnpr/configuration#immutable-tarballs" },
+        { "type": "link", "label": "Trusted tarballs", "href": "/pnpr/configuration#trusted-tarballs" },
         "storage",
         "backup-and-restore",
         "tls-and-reverse-proxy",

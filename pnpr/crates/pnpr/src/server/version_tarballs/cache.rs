@@ -37,8 +37,8 @@ pub(super) struct VersionTgz {
     pub(super) integrity_key: Option<String>,
     pub(super) manifest_generation: Option<u64>,
     pub(super) packument_generation: Option<u64>,
-    /// The version's `time` entry, read from the packument only for an
-    /// upstream with a `minimumReleaseAge`.
+    /// The version's `time` entry, read from the packument only when
+    /// [`reads_publish_time`](super::super::release_age::reads_publish_time).
     pub(super) published: PublishTime,
 }
 

@@ -80,6 +80,7 @@ pub use storage_config::{
     default_database_path,
     default_osv_path,
 };
+pub use tarball_trust::TarballTrust;
 pub use trusted_proxy_header::TrustedProxyHeader;
 pub use upstream::{
     FileChecksums,
@@ -146,6 +147,7 @@ mod scim;
 mod secret;
 mod secrets;
 mod storage_config;
+mod tarball_trust;
 mod trusted_proxy_header;
 
 mod upstream;

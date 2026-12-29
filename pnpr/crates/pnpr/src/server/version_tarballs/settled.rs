@@ -32,8 +32,8 @@ use crate::server::{
     },
     release_age::{
         ensure_upstream_version_allowed,
-        may_hold_back,
         needs_publish_time,
+        reads_publish_time,
     },
     request_access::upstream_cache_namespace,
     upstream_packuments::{
@@ -52,6 +52,8 @@ use axum::{
     http::HeaderMap,
     response::Response,
 };
+use jiff::Timestamp;
+use pnpr_config::TarballTrust;
 use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::DocumentStamp;
@@ -65,7 +67,7 @@ use std::{
 #[cfg(test)]
 mod tests;
 
-pub(super) struct ImmutableHit {
+pub(super) struct SettledHit {
     tgz: Arc<VersionTgz>,
     blob: CachedTgz,
     integrity: Integrity,
@@ -84,14 +86,18 @@ struct VersionBinding {
     parsed_under: Option<DocumentStamp>,
 }
 
-pub(in crate::server) struct ImmutablePackage<'a> {
+/// A package whose settled versions are served from the cache whatever the age
+/// of its metadata. A version is settled once the upstream still listed it
+/// `trust_age` after it was published. See [`TarballTrust`].
+pub(in crate::server) struct SettledPackage<'a> {
     state: &'a AppState,
     name: &'a CanonicalPackageName,
     upstream: &'a str,
     namespace: String,
+    trust_age: Duration,
 }
 
-impl<'a> ImmutablePackage<'a> {
+impl<'a> SettledPackage<'a> {
     pub(in crate::server) fn for_upstream(
         state: &'a AppState,
         upstream: &'a str,
@@ -99,11 +105,13 @@ impl<'a> ImmutablePackage<'a> {
     ) -> Option<Self> {
         let routing = state.routing();
         let config = routing.upstreams.get(upstream)?;
-        (config.caching.tarballs && config.caching.immutable_tarballs).then(|| Self {
+        let TarballTrust::After(trust_age) = config.caching.tarball_trust else { return None };
+        config.caching.tarballs.then(|| Self {
             state,
             name,
             upstream,
             namespace: upstream_cache_namespace(state, upstream),
+            trust_age,
         })
     }
 
@@ -174,6 +182,9 @@ impl<'a> ImmutablePackage<'a> {
         let Some(dist) = self.filename_binding(filename, stamp, snapshot.epoch).await? else {
             return Ok(None);
         };
+        if !self.is_settled(&dist.published, Some(stamp)).await? {
+            return Ok(None);
+        }
         // A refresh evicts blobs under the same lock.
         let _lock = lock_upstream_package(self.state, &self.namespace, self.name).await;
         if !self.is_unchanged(&snapshot).await? {
@@ -184,9 +195,42 @@ impl<'a> ImmutablePackage<'a> {
         Ok(response.map(|response| (response, dist)))
     }
 
+    /// Whether the packument with `stamp` was fetched at least the trust age
+    /// after `published`. The age now is no evidence: the version may have
+    /// been removed since the fetch.
+    async fn is_settled(
+        &self,
+        published: &PublishTime,
+        stamp: Option<DocumentStamp>,
+    ) -> Result<bool, RegistryError> {
+        if self.trust_age.is_zero() {
+            return Ok(true);
+        }
+        let (PublishTime::Read(Some(published)), Some(stamp)) = (published, stamp) else {
+            return Ok(false);
+        };
+        let fetched = self.state.inner.storage.upstream_document_fetched_at(
+            &self.namespace,
+            self.name,
+            stamp,
+        )
+        .await?;
+        Ok(published
+            .checked_add(self.trust_age)
+            .ok()
+            .zip(Timestamp::try_from(fetched).ok())
+            .is_some_and(|(settles, fetched)| settles <= fetched))
+    }
+
+    /// Whether a binding with `published` answers for `version`, or has to be
+    /// read again with its publish time.
     fn has_publish_time(&self, version: &str, published: &PublishTime) -> bool {
-        matches!(published, PublishTime::Read(Some(_)))
-            || !needs_publish_time(self.state, (self.upstream, self.name), version)
+        let bound = (self.upstream, self.name);
+        match published {
+            PublishTime::Read(Some(_)) => true,
+            PublishTime::Read(None) => !needs_publish_time(self.state, bound, version),
+            PublishTime::Unread => !reads_publish_time(self.state, bound),
+        }
     }
 
     async fn filename_binding(
@@ -201,7 +245,7 @@ impl<'a> ImmutablePackage<'a> {
         {
             return Ok(Some(dist));
         }
-        let bind = if may_hold_back(self.state, (self.upstream, self.name)) {
+        let bind = if reads_publish_time(self.state, (self.upstream, self.name)) {
             expected_timed_tarball_dist
         } else {
             expected_tarball_dist
@@ -217,7 +261,7 @@ impl<'a> ImmutablePackage<'a> {
     pub(super) async fn by_version(
         &self,
         version: &str,
-    ) -> Result<Option<ImmutableHit>, RegistryError> {
+    ) -> Result<Option<SettledHit>, RegistryError> {
         let state = self.state;
         let snapshot = self.snapshot().await?;
         let Some(VersionBinding { tgz, parsed_under }) =
@@ -227,6 +271,10 @@ impl<'a> ImmutablePackage<'a> {
         };
         let (filename, _) = tarball_cache_name(self.name, &tgz.filename)?;
         let integrity = declared_tarball_integrity(&tgz.dist, self.name, &filename, version)?;
+        let settled = self.is_settled(&tgz.published, snapshot.stamp).await?;
+        if !settled && parsed_under.is_none() {
+            return Ok(None);
+        }
         // A refresh evicts blobs under the same lock.
         let _lock = lock_upstream_package(state, &self.namespace, self.name).await;
         let generation = upstream_package_generation(state, &self.namespace, self.name);
@@ -234,25 +282,32 @@ impl<'a> ImmutablePackage<'a> {
             return Ok(None);
         }
         if let Some(stamp) = parsed_under {
-            state.inner.proxy.dists.version_tgzs.put(
-                self.namespace.clone(),
-                self.name,
-                version.to_owned(),
-                DistOrigin::Packument(stamp),
-                Arc::clone(&tgz),
-            );
+            self.cache_version_binding(version.to_owned(), stamp, &tgz);
+        }
+        if !settled {
+            return Ok(None);
         }
         let response = if tgz.manifest_generation.is_some() {
             verified_cached_tarball(state, &self.namespace, self.name, &filename, &integrity).await?
         } else {
             cached_upstream_tarball(state, &self.namespace, self.name, &filename).await
         };
-        Ok(response.map(|response| ImmutableHit {
+        Ok(response.map(|response| SettledHit {
             tgz,
             blob: CachedTgz { namespace: self.namespace.clone(), filename },
             integrity,
             response,
         }))
+    }
+
+    fn cache_version_binding(&self, version: String, stamp: DocumentStamp, tgz: &Arc<VersionTgz>) {
+        self.state.inner.proxy.dists.version_tgzs.put(
+            self.namespace.clone(),
+            self.name,
+            version,
+            DistOrigin::Packument(stamp),
+            Arc::clone(tgz),
+        );
     }
 
     async fn version_binding(
@@ -271,7 +326,7 @@ impl<'a> ImmutablePackage<'a> {
             return Ok(found.tgz.integrity_key.is_some().then_some(found));
         }
         let Some(stamp) = stamp else { return Ok(None) };
-        let bind = if needs_publish_time(self.state, (self.upstream, self.name), version) {
+        let bind = if reads_publish_time(self.state, (self.upstream, self.name)) {
             timed_version_tgz
         } else {
             version_tgz
@@ -306,16 +361,16 @@ impl<'a> ImmutablePackage<'a> {
 }
 
 impl VersionRequest<'_> {
-    pub(super) async fn immutable_response(
+    pub(super) async fn settled_response(
         &self,
-        cache: &ImmutablePackage<'_>,
+        cache: &SettledPackage<'_>,
         source: &RegistrySource,
         headers: &HeaderMap,
         format: ResponseFormat,
     ) -> Result<Option<Response>, RegistryError> {
         authorize(self.state, self.identity, source, cache.name.as_str(), Action::Read)?;
         let upstream = authorized_upstream(self.state, self.identity, cache.upstream)?;
-        let Some(ImmutableHit { tgz, blob, integrity, response }) =
+        let Some(SettledHit { tgz, blob, integrity, response }) =
             cache.by_version(self.version).await?
         else {
             return Ok(None);

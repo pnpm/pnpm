@@ -1,6 +1,7 @@
 use super::{
     super::{
         FeatureOverrides,
+        TarballTrust,
         UpstreamConfig,
         upstream::{
             Interval,
@@ -20,7 +21,10 @@ use indexmap::IndexMap;
 use pnpr_error::RegistryError;
 use pnpr_registry::Ecosystem;
 use reqwest::header::AUTHORIZATION;
-use std::path::Path;
+use std::{
+    path::Path,
+    time::Duration,
+};
 
 #[test]
 fn upstream_bearer_token_becomes_bearer_authorization() {
@@ -528,4 +532,46 @@ registries:
             None => assert!(result.is_err()),
         }
     }
+}
+
+fn npm_upstream_with(settings: &str) -> Result<crate::UpstreamConfig, RegistryError> {
+    let yaml = format!(
+        "registries:\n  mirror:\n    type: upstream\n    url: https://registry.example/\n{settings}",
+    );
+    let config = load_with_graph(&yaml, Path::new("/x"), listen(), None)?;
+    Ok(config.routing.upstreams["mirror"].clone())
+}
+
+#[test]
+fn trust_tarballs_after_defaults_to_a_day() {
+    for access in ["    public: true\n", ""] {
+        let upstream = npm_upstream_with(access).unwrap();
+        assert_eq!(upstream.caching.tarball_trust, TarballTrust::After(Duration::from_hours(24)));
+    }
+}
+
+#[test]
+fn trust_tarballs_after_takes_an_age_or_never() {
+    for (value, expected) in [
+        ("72h", TarballTrust::After(Duration::from_hours(72))),
+        ("0s", TarballTrust::After(Duration::ZERO)),
+        ("never", TarballTrust::Never),
+    ] {
+        let settings = format!("    public: true\n    trustTarballsAfter: {value}\n");
+        assert_eq!(
+            npm_upstream_with(&settings).unwrap().caching.tarball_trust,
+            expected,
+            "{value}",
+        );
+    }
+}
+
+#[test]
+fn trust_tarballs_after_rejects_a_bare_number_and_other_ecosystems() {
+    let err = npm_upstream_with("    public: true\n    trustTarballsAfter: 24\n").unwrap_err();
+    assert!(err.to_string().contains("an age with a unit"), "{err}");
+    let err =
+        npm_upstream_with("    public: true\n    ecosystem: cargo\n    trustTarballsAfter: 24h\n")
+            .unwrap_err();
+    assert!(err.to_string().contains("only npm registries"), "{err}");
 }

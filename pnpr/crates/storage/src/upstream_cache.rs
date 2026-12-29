@@ -54,16 +54,26 @@ impl Storage {
         let Some(stamp) = self.upstream_document_stamp(namespace, name).await? else {
             return Ok(None);
         };
-        let store = self.cached.namespaced(namespace);
-        let fetched: SystemTime =
-            match fs::read(store.package_dir(name).join(FETCH_TIME_FILE)).await {
-                Ok(bytes) => serde_json::from_slice(&bytes)?,
-                Err(err) if err.kind() == ErrorKind::NotFound => stamp.modified,
-                Err(err) => return Err(err.into()),
-            };
+        let fetched = self.upstream_document_fetched_at(namespace, name, stamp).await?;
         Ok((SystemTime::now().duration_since(fetched).unwrap_or(Duration::ZERO) <= ttl).then_some(
             stamp,
         ))
+    }
+
+    /// When the document with `stamp` was fetched from the upstream. A local
+    /// rewrite changes the stamp but not this time.
+    pub async fn upstream_document_fetched_at(
+        &self,
+        namespace: &str,
+        name: &CanonicalPackageName,
+        stamp: DocumentStamp,
+    ) -> Result<SystemTime> {
+        let store = self.cached.namespaced(namespace);
+        match fs::read(store.package_dir(name).join(FETCH_TIME_FILE)).await {
+            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+            Err(err) if err.kind() == ErrorKind::NotFound => Ok(stamp.modified),
+            Err(err) => Err(err.into()),
+        }
     }
 
     pub async fn upstream_document_stamp(
