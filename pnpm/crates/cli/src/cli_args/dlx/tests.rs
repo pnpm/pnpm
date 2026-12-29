@@ -1242,6 +1242,45 @@ fn get_bin_name_errors_when_no_dependency() {
 }
 
 #[test]
+fn get_bin_name_picks_the_first_declared_of_aliased_bins() {
+    let dir = cached_dir_with(
+        "@scope/cli",
+        serde_json::json!({
+            "name": "@scope/cli",
+            "version": "1.0.0",
+            "bin": { "tool": "./bin/tool.js", "legacy-tool": "bin/tool.js" },
+        }),
+    );
+    assert_eq!(get_bin_name(dir.path()).expect("bin name"), "tool");
+}
+
+#[test]
+fn get_bin_name_prefers_the_scopeless_match_among_aliased_bins() {
+    let dir = cached_dir_with(
+        "@scope/tool",
+        serde_json::json!({
+            "name": "@scope/tool",
+            "version": "1.0.0",
+            "bin": { "other": "tool.js", "tool": "tool.js" },
+        }),
+    );
+    assert_eq!(get_bin_name(dir.path()).expect("bin name"), "tool");
+}
+
+#[test]
+fn get_bin_name_errors_when_only_some_bins_are_aliases() {
+    let dir = cached_dir_with(
+        "multi",
+        serde_json::json!({
+            "name": "multi",
+            "version": "1.0.0",
+            "bin": { "one": "one.js", "uno": "one.js", "two": "two.js" },
+        }),
+    );
+    assert!(matches!(get_bin_name(dir.path()), Err(DlxError::MultipleBins { .. })));
+}
+
+#[test]
 fn get_bin_name_errors_on_ambiguous_bins() {
     let dir = cached_dir_with(
         "multi",
