@@ -16,7 +16,10 @@ use crate::{
         direct_deps_of,
         remove_emptied_scope_dir,
     },
-    slot_links::installed_link_target,
+    slot_links::{
+        installed_link_target,
+        slot_dirs,
+    },
     symlink_direct_dependencies::{
         importer_root_dir,
         validate_importer_id,
@@ -179,9 +182,7 @@ impl<'a> PruneExtraneousDirectDeps<'a> {
         match (self.extraneous, &self.layout) {
             (ExtraneousEntries::Keep, _) => Ok(None),
             (ExtraneousEntries::RemoveInstalled, _) => {
-                let slot_dirs =
-                    [self.config.virtual_store_dir(), &self.config.global_virtual_store_dir];
-                if installed_link_target(modules_dir, pkg_name, &slot_dirs).is_none() {
+                if installed_link_target(modules_dir, pkg_name, &slot_dirs(self.config)).is_none() {
                     return Ok(None);
                 }
                 remove_direct_dep_link(modules_dir, pkg_name)

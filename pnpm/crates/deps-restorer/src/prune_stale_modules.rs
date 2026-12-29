@@ -21,7 +21,10 @@ use crate::{
         is_real_dir,
         remove_direct_dep_link,
     },
-    slot_links::installed_link_target,
+    slot_links::{
+        installed_link_target,
+        slot_dirs,
+    },
     symlink_direct_dependencies::{
         importer_root_dir,
         link_target_dir,
@@ -116,7 +119,7 @@ impl PruneStaleModules<'_> {
             linked: self.linked,
             dedupe_direct_deps: self.config.dedupe_direct_deps,
             reported: ReportedRemovals::DroppedOrUnlinked { skipped: self.previous.skipped },
-            slot_dirs: [self.config.virtual_store_dir(), &self.config.global_virtual_store_dir],
+            slot_dirs: slot_dirs(self.config),
         }
         .unlink::<Reporter>()?;
 

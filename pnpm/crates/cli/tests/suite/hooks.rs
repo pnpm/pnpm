@@ -1663,8 +1663,6 @@ fn after_all_resolved_returning_undefined_reports_bad_after_all_resolved_return(
     drop((root, mock_instance));
 }
 
-/// The hook runs before linking under both linkers, so a rejected lockfile
-/// changes nothing in the project.
 #[test]
 fn a_failing_after_all_resolved_hook_leaves_node_modules_alone() {
     for linker in ["isolated", "hoisted"] {
@@ -1698,6 +1696,7 @@ fn a_failing_after_all_resolved_hook_leaves_node_modules_alone() {
 
         let modules = workspace.join("node_modules");
         assert!(fs::symlink_metadata(modules.join("is-positive")).is_err());
+        assert!(!modules.join(".pnpm/is-positive@1.0.0").exists());
         assert!(modules.join("is-negative/package.json").is_file());
 
         drop((root, mock_instance));

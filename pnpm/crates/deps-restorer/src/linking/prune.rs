@@ -63,26 +63,27 @@ pub(super) fn prune_extraneous_entries<Reporter: self::Reporter>(
     inputs: &LinkPhaseInputs<'_>,
     hoist: &PlannedHoist,
 ) -> Result<(), LinkPhaseError> {
-    if inputs.prior.prune.extraneous != ExtraneousEntries::Keep {
-        crate::prune_extraneous_deps::PruneExtraneousDirectDeps {
-            config: inputs.ctx.config,
-            workspace_root: inputs.ctx.workspace_root,
-            wanted_lockfile: inputs.graph.lockfile,
-            extraneous: inputs.prior.prune.extraneous,
-            layout: if inputs.ctx.is_hoisted() {
-                PruneLayout::Hoisted { prior: inputs.prior.hoisted_dependencies }
-            } else {
-                PruneLayout::VirtualStore {
-                    hoisted: hoist.plan.as_ref().map(|plan| &plan.result.hoisted_dependencies),
-                    public_targets: hoist.public_targets.as_ref(),
-                }
-            },
-            manifests: inputs.projects.manifests,
-            included_groups: inputs.projects.dependency_groups,
-            selected_importer_ids: inputs.prior.prune.importer_ids,
-        }
-        .run::<Reporter>()
-        .map_err(LinkPhaseError::PruneStaleModules)?;
+    match inputs.prior.prune.extraneous {
+        ExtraneousEntries::Keep => return Ok(()),
+        ExtraneousEntries::RemoveInstalled | ExtraneousEntries::RemoveAll => {}
     }
-    Ok(())
+    crate::prune_extraneous_deps::PruneExtraneousDirectDeps {
+        config: inputs.ctx.config,
+        workspace_root: inputs.ctx.workspace_root,
+        wanted_lockfile: inputs.graph.lockfile,
+        extraneous: inputs.prior.prune.extraneous,
+        layout: if inputs.ctx.is_hoisted() {
+            PruneLayout::Hoisted { prior: inputs.prior.hoisted_dependencies }
+        } else {
+            PruneLayout::VirtualStore {
+                hoisted: hoist.plan.as_ref().map(|plan| &plan.result.hoisted_dependencies),
+                public_targets: hoist.public_targets.as_ref(),
+            }
+        },
+        manifests: inputs.projects.manifests,
+        included_groups: inputs.projects.dependency_groups,
+        selected_importer_ids: inputs.prior.prune.importer_ids,
+    }
+    .run::<Reporter>()
+    .map_err(LinkPhaseError::PruneStaleModules)
 }

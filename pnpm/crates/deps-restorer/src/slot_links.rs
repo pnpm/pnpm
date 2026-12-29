@@ -1,10 +1,17 @@
 //! Tells the links an install made into a virtual store from the other
 //! entries of a modules directory.
 
+use pnpm_config::Config;
 use std::path::{
     Path,
     PathBuf,
 };
+
+/// The directories an install can have placed slots in, whether or not the
+/// global virtual store was on at the time.
+pub(crate) fn slot_dirs(config: &Config) -> [&Path; 2] {
+    [&config.install_state_dir, &config.global_virtual_store_dir]
+}
 
 /// Where the link at `link_name` points, when that is inside one of
 /// `slot_dirs`, so an install made it. The link's own target: a slot's

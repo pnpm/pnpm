@@ -698,15 +698,29 @@ fn a_broken_current_lockfile_is_ignored_with_a_warning() {
 }
 
 /// The install that ran before the interrupted one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 enum PriorInstall {
     None,
     Finished,
 }
 
-/// A project with `dependencies`, installed as `prior` says, then an install that a failing
-/// dependency build stopped after it linked `is-positive`. `package.json` is
-/// back to `dependencies` afterwards.
+impl PriorInstall {
+    fn run(self, workspace: &Path) {
+        match self {
+            PriorInstall::None => {}
+            PriorInstall::Finished => {
+                rerun(workspace)
+                    .with_arg("install")
+                    .assert()
+                    .success();
+            }
+        }
+    }
+}
+
+/// A project with `dependencies`, installed as `prior` says, then an install
+/// that a failing dependency build stopped after it linked `is-positive`.
+/// `package.json` is back to `dependencies` afterwards.
 fn project_after_an_interrupted_install(
     dependencies: &serde_json::Value,
     prior: PriorInstall,
@@ -724,12 +738,7 @@ fn project_after_an_interrupted_install(
             .expect("write package.json");
     };
     write_dependencies(dependencies);
-    if prior == PriorInstall::Finished {
-        rerun(&workspace)
-            .with_arg("install")
-            .assert()
-            .success();
-    }
+    prior.run(&workspace);
     let mut interrupted = dependencies.clone();
     interrupted["is-positive"] = "1.0.0".into();
     interrupted["@pnpm.e2e/failing-postinstall"] = "1.0.0".into();
@@ -792,6 +801,22 @@ fn an_install_after_an_interrupted_first_one_leaves_no_dangling_links() {
     drop((root, npmrc_info));
 }
 
+#[test]
+fn an_interrupted_install_is_cleaned_up_after_switching_to_a_global_virtual_store() {
+    let (root, workspace, npmrc_info) =
+        project_after_an_interrupted_install(&serde_json::json!({}), PriorInstall::None);
+    enable_gvs_in_workspace_yaml(&workspace, "");
+
+    rerun(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+
+    assert!(!is_link(&workspace, "is-positive"));
+
+    drop((root, npmrc_info));
+}
+
 /// The filtered install must not vouch for the project it left alone.
 #[test]
 fn an_interrupted_install_is_cleaned_up_after_a_filtered_one() {
@@ -826,12 +851,7 @@ fn clean_up_an_interrupted_install_after_a_filtered_one(
     };
     write_project("app", serde_json::json!({ "is-negative": "1.0.0" }));
     write_project("other", serde_json::json!({ "is-negative": "1.0.0" }));
-    if prior == PriorInstall::Finished {
-        rerun(&workspace)
-            .with_arg("install")
-            .assert()
-            .success();
-    }
+    prior.run(&workspace);
     write_project(
         "app",
         serde_json::json!({

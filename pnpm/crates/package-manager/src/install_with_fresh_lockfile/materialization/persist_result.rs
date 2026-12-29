@@ -2,7 +2,10 @@ use super::{
     super::{
         InstallWithFreshLockfileResult,
         errors::InstallWithFreshLockfileError,
-        on_disk::OnDiskOutput,
+        on_disk::{
+            OnDiskOutput,
+            finish_early_materialization,
+        },
         persist::{
             HookedLockfile,
             after_all_resolved,
@@ -60,6 +63,20 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
         )
         .await
         .map(Some)
+    }
+
+    /// Removes the slots populated for a lockfile the hook rejected, except
+    /// those the installed tree uses. Without a current lockfile nothing says
+    /// which those are, so all of them stay.
+    pub(super) async fn discard_early_materialization(&self) {
+        let Some(current) = self.install.prior.lockfile else { return };
+        finish_early_materialization(
+            self.resolved.early_materializer.as_deref(),
+            current.snapshots.as_ref(),
+            &crate::SkippedSnapshots::new(),
+            self.install.drivers.logged_methods,
+        )
+        .await;
     }
 
     pub(super) async fn persist_result(
