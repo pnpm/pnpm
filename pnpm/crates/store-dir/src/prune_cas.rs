@@ -201,9 +201,8 @@ fn prune_shard(
 }
 
 /// How many shards are pruned at once.
-///
-/// Removing 41k files on a 10-core Mac took 2.1 s on 1 thread, 1.3 s on 4
-/// and 1.4 s on 8, and in a Linux container 0.45 s, 0.12 s and 0.15 s.
+// Removing 41k files on a 10-core Mac took 2.1 s on 1 thread, 1.3 s on 4
+// and 1.4 s on 8, and in a Linux container 0.45 s, 0.12 s and 0.15 s.
 const PRUNE_THREADS: usize = 4;
 
 fn in_prune_pool<Output: Send>(prune: impl FnOnce() -> Output + Send) -> Output {
