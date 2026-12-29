@@ -58,8 +58,17 @@ fn every_flag_is_bound_to_the_env_var_named_after_it() {
 
 #[test]
 fn disable_registry_help() {
-    let help = Args::command().render_long_help().to_string();
-    assert!(help.contains("enabled by default"));
+    let command = Args::command();
+    let registry = command
+        .get_arguments()
+        .find(|arg| arg.get_long() == Some("disable-registry"))
+        .unwrap();
+    let help = registry
+        .get_long_help()
+        .or_else(|| registry.get_help())
+        .unwrap()
+        .to_string();
+    assert!(help.contains("The surface is enabled by default"));
     assert!(!help.contains("registries:"));
 }
 
