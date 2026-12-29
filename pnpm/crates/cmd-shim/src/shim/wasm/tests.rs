@@ -76,7 +76,7 @@ fn javascript_launcher_sets_the_variables_of_the_shebang() {
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "a=b,/linker:/shebang,--no-deprecation --no-warnings\n"
+        "a=b,/linker:/shebang,--no-deprecation --no-warnings\n",
     );
 }
 

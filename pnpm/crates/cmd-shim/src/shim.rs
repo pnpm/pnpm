@@ -67,7 +67,8 @@ pub fn search_shim_script_runtime<Sys: FsReadHead>(
     path: &Path,
 ) -> io::Result<Option<ScriptRuntime>> {
     let runtime_from_shebang = read_shebang::<Sys>(path)?
-        .filter(|runtime| runtime.is_shell_safe() && is_env_sh_exportable(&runtime.env));
+        .filter(ScriptRuntime::is_shell_safe)
+        .filter(|runtime| is_env_sh_exportable(&runtime.env));
     Ok(infer_script_runtime_from_shebang(path, runtime_from_shebang))
 }
 

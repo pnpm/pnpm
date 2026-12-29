@@ -528,7 +528,7 @@ fn search_shim_script_runtime_ignores_a_shebang_with_shell_syntax() {
         let rt = search_shim_script_runtime::<Host>(&js).unwrap().expect("extension fallback");
         assert_eq!(
             rt,
-            ScriptRuntime { env: Vec::new(), prog: Some("node".to_string()), args: String::new() }
+            ScriptRuntime { env: Vec::new(), prog: Some("node".to_string()), args: String::new() },
         );
 
         let bare = tmp.path().join("script");

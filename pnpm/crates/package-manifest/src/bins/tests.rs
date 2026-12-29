@@ -194,12 +194,12 @@ fn env_assignments_a_shim_does_not_quote_are_not_shell_safe() {
         ("A", "!B!"),
         ("A", "^"),
         ("A", "#"),
-        ("A", "\u{e9}"),
+        ("A", "é"),
         ("A", "1\n2"),
     ] {
         assert!(
             !runtime(&[("SAFE", "1"), (name, value)], "node", "").is_shell_safe(),
-            "{name}={value}"
+            "{name}={value}",
         );
     }
 }

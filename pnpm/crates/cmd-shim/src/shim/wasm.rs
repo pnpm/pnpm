@@ -4,7 +4,10 @@ use super::{
     relocatable::is_within_root,
     shebang_env::runtime_env,
 };
-use serde_json::json;
+use serde_json::{
+    Value,
+    json,
+};
 use std::path::Path;
 
 pub fn generate_wasm_shim(
@@ -17,26 +20,8 @@ pub fn generate_wasm_shim(
     let directory = shim.parent().unwrap_or_else(|| Path::new(""));
     let target_relative = relative_target(target, shim);
     let paths = launcher_node_paths(node_path, directory, root);
-    let arguments = shell_words::split(runtime.map_or("", |runtime| runtime.args.as_str()))
-        .map_err(|error| error.to_string());
-    let mut config = json!({
-        "target": target_relative,
-        "program": runtime.and_then(|runtime| runtime.prog.as_deref()),
-        "arguments": arguments,
-        "nodePath": paths,
-    });
-    let env = runtime_env(runtime)
-        .iter()
-        .map(|assignment| {
-            json!([assignment.name, assignment.value, assignment.extends_callers_value()])
-        })
-        .collect::<Vec<_>>();
-    let set_env = if env.is_empty() {
-        ""
-    } else {
-        config["env"] = env.into();
-        SET_ENV
-    };
+    let config = launcher_config(&target_relative, runtime, &paths);
+    let set_env = if config.get("env").is_some() { SET_ENV } else { "" };
     let permission_helper = include_str!("../../../../wasm/host/executable-mode.mjs")
         .strip_prefix("export ")
         .expect("the standalone executable permission helper exports one function");
@@ -50,6 +35,27 @@ pub fn generate_wasm_shim(
         format!("/*\n# cmd-shim-target={target_relative}\n*/\n")
     };
     format!("#!/usr/bin/env node\n{body}// pnpm-wasm-shim={config}\n{marker}")
+}
+
+fn launcher_config(target: &str, runtime: Option<&ScriptRuntime>, node_path: &[String]) -> Value {
+    let arguments = shell_words::split(runtime.map_or("", |runtime| runtime.args.as_str()))
+        .map_err(|error| error.to_string());
+    let mut config = json!({
+        "target": target,
+        "program": runtime.and_then(|runtime| runtime.prog.as_deref()),
+        "arguments": arguments,
+        "nodePath": node_path,
+    });
+    let env = runtime_env(runtime);
+    if !env.is_empty() {
+        config["env"] = env
+            .iter()
+            .map(|assignment| {
+                json!([assignment.name, assignment.value, assignment.extends_callers_value()])
+            })
+            .collect();
+    }
+    config
 }
 
 /// The launcher statement that sets the shebang's variables. Only a launcher

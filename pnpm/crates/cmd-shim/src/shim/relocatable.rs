@@ -143,14 +143,18 @@ pub(crate) fn is_relocatable_shim(shim_content: &str, shim_dir: &Path, root: &Pa
     let mut markers = shim_target_markers(shim_content).peekable();
     markers.peek().is_some()
         && markers.all(resolves_in_root)
-        && shim_content
-            .lines()
-            // The `NODE_PATH` of the shebang, which the linker's indented block
-            // follows, names the same directories wherever the shim is.
-            .filter(|line| !line.starts_with("export NODE_PATH='"))
-            .map(str::trim_start)
-            .filter_map(|trim_start| trim_start.strip_prefix("export NODE_PATH="))
-            .all(entries_resolve_in_root)
+        && linker_node_path_exports(shim_content).all(entries_resolve_in_root)
+}
+
+/// The values the linker's `NODE_PATH` block exports. The `NODE_PATH` of the
+/// shebang, which that indented block follows, is left out: it names the same
+/// directories wherever the shim is.
+fn linker_node_path_exports(shim_content: &str) -> impl Iterator<Item = &str> {
+    shim_content
+        .lines()
+        .filter(|line| !line.starts_with("export NODE_PATH='"))
+        .map(str::trim_start)
+        .filter_map(|line| line.strip_prefix("export NODE_PATH="))
 }
 
 fn unquote_sh_single_quoted(text: &str) -> Option<String> {
