@@ -39,7 +39,8 @@ fn is_in_slot_dirs(path: &Path, slot_dirs: &[&Path]) -> bool {
     let Some(existing) = path
         .ancestors()
         .skip(1)
-        .find_map(|dir| dunce::canonicalize(dir).ok())
+        .map(dunce::canonicalize)
+        .find_map(Result::ok)
     else {
         return false;
     };
