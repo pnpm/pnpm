@@ -14,7 +14,7 @@ pub(crate) fn slot_dirs(config: &Config) -> [&Path; 2] {
 }
 
 /// Where the link at `link_name` points, when that is inside one of
-/// `slot_dirs`, so an install made it. The link's own target: a slot's
+/// [`slot_dirs`], so an install made it. The link's own target: a slot's
 /// package directory can itself link elsewhere, such as into a clone cache.
 pub(crate) fn installed_link_target(
     modules_dir: &Path,
@@ -32,7 +32,7 @@ pub(crate) fn installed_link_target(
     is_in_slot_dirs(&target, slot_dirs).then_some(target)
 }
 
-/// Whether `path` is in one of `slot_dirs`, as written or once both are
+/// Whether `path` is in one of [`slot_dirs`], as written or once both are
 /// resolved. They can spell one directory differently, through macOS's `/var`
 /// link or a Windows short name. The slot itself can be gone, so `path`
 /// resolves by its nearest directory that exists.
