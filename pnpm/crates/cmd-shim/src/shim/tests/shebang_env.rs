@@ -11,7 +11,7 @@ use super::super::{
     relocatable::is_relocatable_shim,
     search_script_runtime,
     search_shim_script_runtime,
-    shebang_env::for_host,
+    shebang_env::for_windows_host,
 };
 use crate::capabilities::Host;
 use command_extra::CommandExtra;
@@ -95,9 +95,14 @@ fn a_shebang_longer_than_the_bytes_read_falls_back_to_the_extension() {
 /// A `PATH` written for POSIX would hide the interpreter on Windows.
 #[test]
 fn a_windows_host_ignores_the_path_a_shebang_sets() {
-    let runtime = || node_with_env(&[("FIRST", "1"), ("PATH", "/usr/bin"), ("Path", "/bin")]);
-    assert_eq!(for_host(runtime(), true), node_with_env(&[("FIRST", "1")]));
-    assert_eq!(for_host(runtime(), false), runtime());
+    let runtime = node_with_env(&[("FIRST", "1"), ("PATH", "/usr/bin"), ("Path", "/bin")]);
+    assert_eq!(for_windows_host(runtime), node_with_env(&[("FIRST", "1")]));
+}
+
+#[test]
+fn a_windows_host_extends_node_options_in_any_case() {
+    let runtime = for_windows_host(node_with_env(&[("node_options", "--no-warnings")]));
+    assert!(runtime.env[0].extends_callers_value(), "{runtime:?}");
 }
 
 /// The shim's own `node_modules` directories stay in front of a `NODE_PATH`

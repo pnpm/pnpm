@@ -11,7 +11,6 @@ use super::{
 };
 use std::fmt::Write as _;
 
-/// The variables a shim sets before it runs the target.
 pub(super) fn runtime_env(runtime: Option<&ScriptRuntime>) -> &[EnvAssignment] {
     runtime.map(|runtime| runtime.env.as_slice()).unwrap_or_default()
 }
@@ -25,12 +24,15 @@ pub(super) fn names_interpreter(runtime: &ScriptRuntime) -> bool {
         .is_none_or(|prog| prog.starts_with('/') || !prog.starts_with('-') && !prog.contains('='))
 }
 
-/// `runtime` without the variables a shebang cannot set on this host. A `PATH`
-/// written for POSIX names no directory of a Windows host, where it would hide
-/// the interpreter.
-pub(super) fn for_host(mut runtime: ScriptRuntime, windows_host: bool) -> ScriptRuntime {
-    if windows_host {
-        runtime.env.retain(|assignment| !assignment.name.eq_ignore_ascii_case("PATH"));
+/// `runtime` with the variables that a Windows host, where the case of a name
+/// does not matter, can take from a shebang. A `PATH` written for POSIX names no
+/// directory there, and would hide the interpreter.
+pub(super) fn for_windows_host(mut runtime: ScriptRuntime) -> ScriptRuntime {
+    runtime.env.retain(|assignment| !assignment.name.eq_ignore_ascii_case("PATH"));
+    for EnvAssignment { name, .. } in &mut runtime.env {
+        if name.eq_ignore_ascii_case("NODE_OPTIONS") {
+            name.make_ascii_uppercase();
+        }
     }
     runtime
 }

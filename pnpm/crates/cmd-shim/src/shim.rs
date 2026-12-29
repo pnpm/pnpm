@@ -33,7 +33,7 @@ mod wasm;
 use crate::capabilities::FsReadHead;
 use pnpm_package_manifest::infer_script_runtime_from_shebang;
 use shebang_env::{
-    for_host,
+    for_windows_host,
     is_env_sh_exportable,
     names_interpreter,
     runtime_env,
@@ -85,7 +85,7 @@ fn read_shebang<Sys: FsReadHead>(path: &Path) -> io::Result<Option<ScriptRuntime
         return Ok(None);
     }
     let runtime = parse_shebang_from_bytes(head).filter(names_interpreter);
-    Ok(runtime.map(|runtime| for_host(runtime, cfg!(windows))))
+    Ok(if cfg!(windows) { runtime.map(for_windows_host) } else { runtime })
 }
 
 /// Read up to `buf.len()` bytes from `path` into `buf`, looping over
