@@ -69,7 +69,8 @@ pub struct DlxArgs {
     pub version: Option<bool>,
 
     /// The package to install before running the command. May be
-    /// repeated. When omitted, the command name is the package.
+    /// repeated. When omitted, the command name is the package. Required
+    /// with `--shell-mode`, where the command is a shell script.
     #[clap(long = "package")]
     pub package: Vec<String>,
 
