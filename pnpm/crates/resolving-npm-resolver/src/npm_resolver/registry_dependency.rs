@@ -36,6 +36,7 @@ use pnpm_resolving_resolver_base::{
     ResolveResult,
     WantedDependency,
     WorkspacePackages,
+    allow_missing_release_time,
     lag_minutes,
 };
 use pnpm_version_policy::PolicyMatch;
@@ -132,12 +133,16 @@ impl<Cache: PackageMetaCache + 'static> NpmResolver<Cache> {
         opts: &ResolveOptions,
         optional: bool,
     ) -> Result<RegistryPick, ResolveError> {
+        let registry_options = &self.format.registry_options_by_url;
         let trust_check = trust_check_for_pick(
             opts,
-            self.cache_policy.ignore_missing_time_field,
+            allow_missing_release_time(
+                Some(registry_options),
+                registry,
+                self.cache_policy.ignore_missing_time_field,
+            ),
             self.metadata.http_client.warning_handler(),
         );
-        let registry_options = &self.format.registry_options_by_url;
         let package = PnprPackage { registry, name: &spec.name };
         check_pnpr_trust_window(registry_options, package, trust_check.as_ref(), Timestamp::now())?;
         self.pick_from_registry(registry, spec, opts, optional, trust_check).await
