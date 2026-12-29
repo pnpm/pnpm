@@ -424,6 +424,18 @@ impl ProjectMutation {
         )
     }
 
+    /// Whether the command may edit its project's manifest before the install
+    /// runs.
+    #[must_use]
+    pub(crate) fn may_edit_manifest(self) -> bool {
+        matches!(
+            self,
+            ProjectMutation::InstallSelected
+                | ProjectMutation::InstallSome
+                | ProjectMutation::UninstallSome,
+        )
+    }
+
     /// Whether the run may absorb its manifest drift by rewriting the
     /// loaded lockfile instead of resolving. `pnpm remove` qualifies
     /// because its only drift is the importer edges it deleted, and

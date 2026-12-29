@@ -7,6 +7,7 @@ use super::{
             InstallError,
             InstallRunOptions,
             load_workspace_projects,
+            replace_project_manifest,
         },
         InstallView,
         owned::InstallOwned,
@@ -59,7 +60,12 @@ impl LoadedWorkspace {
                 config,
             )
             .map_err(InstallError::FindWorkspaceProjects)?
-            .map(std::sync::Arc::from),
+            .map(|mut projects| {
+                if may_hold_unwritten_manifest_edits(install, options) {
+                    replace_project_manifest(&mut projects, install.context.manifest);
+                }
+                std::sync::Arc::from(projects)
+            }),
         };
         let locked_registry_routes =
             locked_registry_routes(install.context.config, &dirs.workspace_root);
@@ -74,6 +80,18 @@ impl LoadedWorkspace {
     ) -> Option<std::sync::Arc<pnpm_resolving_resolver_base::WorkspacePackages>> {
         self.discovered.as_ref()?.packages_of(projects)
     }
+}
+/// Whether the command may have edited its project's manifest in memory. It
+/// writes the manifest only after the install, so the walk read the one from
+/// before the edit.
+/// A `--no-save` manifest does not count: `readPackage` already rewrote it, and
+/// the resolver runs that hook on an injected copy of the project.
+fn may_hold_unwritten_manifest_edits(
+    install: InstallView<'_>,
+    options: &InstallRunOptions<'_, '_>,
+) -> bool {
+    install.execution.mutation.may_edit_manifest()
+        && options.manifests.specifier_manifests.is_none()
 }
 /// See [`LoadedWorkspace::locked_registry_routes`].
 fn locked_registry_routes(
