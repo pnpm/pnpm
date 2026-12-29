@@ -254,7 +254,7 @@ catalog:
   strip-bom: ^5.0.0
   strip-comments-strings: 1.2.0
   symlink-dir: ^10.0.3
-  tar: ^8.0.2
+  tar: ^8.2.3
   tar-stream: ^3.2.2
   # tempy >=3.1.0 uses temp-dir 3.x which has an async fs.realpath() in its
   # module init. When esbuild bundles this into its __esm lazy-init pattern,
