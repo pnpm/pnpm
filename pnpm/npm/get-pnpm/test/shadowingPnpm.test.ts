@@ -139,7 +139,7 @@ describe('findShadowingPnpm', () => {
     }])
   })
 
-  test('PowerShell prefers pnpm.ps1 to pnpm.cmd in the same directory regardless of PATHEXT order', () => {
+  test('PowerShell prefers pnpm.ps1 to pnpm.cmd when .CMD precedes .PS1 in PATHEXT', () => {
     const other = tempRoot()
     const commandPromptShim = writeExecutable(other, 'pnpm.cmd')
     const powerShellShim = writeExecutable(other, 'pnpm.ps1')
