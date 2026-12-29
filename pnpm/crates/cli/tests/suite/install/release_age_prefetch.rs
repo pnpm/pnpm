@@ -1,10 +1,10 @@
 //! What an install downloads for a version that `minimumReleaseAge` refuses.
 
-use super::{
+use crate::_utils::{
     append_workspace_yaml_key,
+    index_file_contents,
     set_minimum_release_age,
 };
-use crate::_utils::index_file_contents;
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::{
     bin::CommandTempCwd,

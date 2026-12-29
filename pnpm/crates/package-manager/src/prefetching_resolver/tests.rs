@@ -528,9 +528,7 @@ async fn claims_the_background_download_with_prefetching_on() {
     );
 }
 
-async fn claims_the_download_of_an_immature_pick(strict: bool) -> bool {
-    let dir = tempdir().unwrap();
-    let mut result = integrity_pinned_result("https://registry.example/pinned-1.0.0.tgz");
+fn immature(mut result: ResolveResult) -> ResolveResult {
     result.policy_violation = Some(ResolutionPolicyViolation {
         name: "pinned".parse().expect("parse package name"),
         version: "1.0.0".to_string(),
@@ -538,6 +536,12 @@ async fn claims_the_download_of_an_immature_pick(strict: bool) -> bool {
         code: MINIMUM_RELEASE_AGE_VIOLATION_CODE,
         reason: "is too new".to_string(),
     });
+    result
+}
+
+async fn claims_the_download_of_an_immature_pick(strict: bool) -> bool {
+    let dir = tempdir().unwrap();
+    let result = immature(integrity_pinned_result("https://registry.example/pinned-1.0.0.tgz"));
     let mut config = Config::new();
     config.minimum_release_age_strict = Some(strict);
     let (resolver, _) =
@@ -561,6 +565,40 @@ async fn skips_the_background_download_of_a_pick_the_strict_policy_may_refuse() 
 #[tokio::test]
 async fn claims_the_background_download_of_an_immature_pick_the_loose_policy_accepts() {
     assert!(claims_the_download_of_an_immature_pick(false).await);
+}
+
+#[tokio::test]
+async fn a_tracked_run_holds_the_download_of_a_pick_the_strict_policy_may_refuse() {
+    let dir = tempdir().unwrap();
+    let mut server = mockito::Server::new_async().await;
+    let tarball = minimal_tarball("pinned", "1.0.0");
+    let mut result = immature(integrity_pinned_result(&format!("{}/pinned.tgz", server.url())));
+    if let LockfileResolution::Tarball(resolution) = &mut result.resolution {
+        resolution.integrity = Some(ssri::Integrity::from(&tarball));
+    }
+    let get_mock = server
+        .mock("GET", "/pinned.tgz")
+        .with_body(tarball)
+        .expect(1)
+        .create_async()
+        .await;
+    let mut config = Config::new();
+    config.minimum_release_age_strict = Some(true);
+    let (mut resolver, mem_cache) =
+        resolver_with_config(dir.path(), Box::new(FixedResolver { result }), true, config);
+    let downloads = Arc::new(crate::PrefetchDownloads::default());
+    resolver.tracked = Some(Arc::clone(&downloads));
+
+    resolver
+        .resolve(&WantedDependency::default(), &ResolveOptions::default())
+        .await
+        .expect("resolve succeeds")
+        .expect("resolver returns a result");
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert!(mem_cache.is_empty(), "the download must not start before the run waits for it");
+
+    assert!(downloads.wait().await.is_empty(), "the held download succeeds");
+    get_mock.assert_async().await;
 }
 
 fn tarball_with_a_dependency(name: &str) -> Vec<u8> {
