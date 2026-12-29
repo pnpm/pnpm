@@ -264,14 +264,7 @@ fn deserialize_nodes(
 
 fn build_trees(options: &DependentsOptions) -> napi::Result<Vec<DependentsTree>> {
     let lockfile_dir = PathBuf::from(&options.dir);
-    let loaded = LoadedState::load(
-        &lockfile_dir,
-        options.modules_dir.as_deref().map(Path::new),
-        false,
-        // `DependentsOptions` carries no branch lockfile settings.
-        &WantedLockfileSelection::default(),
-    )
-    .map_err(|report| report_to_napi_error(&report))?;
+    let loaded = load_state(options, &lockfile_dir)?;
     let registries = registry_routes(options);
 
     // No lockfile: nothing is installed, so nothing depends on anything.
@@ -309,6 +302,17 @@ fn build_trees(options: &DependentsOptions) -> napi::Result<Vec<DependentsTree>>
         manifest_fields: options.manifest_fields.as_deref().unwrap_or_default(),
         dependency_specifiers: dependency_specifiers(options),
     }))
+}
+
+fn load_state(options: &DependentsOptions, lockfile_dir: &Path) -> napi::Result<LoadedState> {
+    LoadedState::load(
+        lockfile_dir,
+        options.modules_dir.as_deref().map(Path::new),
+        false,
+        // `DependentsOptions` carries no branch lockfile settings.
+        &WantedLockfileSelection::default(),
+    )
+    .map_err(|report| report_to_napi_error(&report))
 }
 
 fn dependency_specifiers(options: &DependentsOptions) -> DependencySpecifiers {
