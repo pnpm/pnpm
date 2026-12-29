@@ -95,29 +95,23 @@ pub(super) struct PersistedLockfile {
 }
 /// Save `pnpm-lock.yaml` after the build phase succeeds, so a partial install
 /// can't leave a lockfile pointing at slots that never landed on disk.
-pub(super) async fn persist_fresh_lockfile(
+/// `hooked` is `None` when the install saves no lockfile.
+pub(super) fn persist_fresh_lockfile(
     built_lockfile: Lockfile,
+    hooked: Option<&HookedLockfile>,
     config: &Config,
     lockfile_dir: &Path,
-    save_lockfile: bool,
-    after_all_resolved: (
-        Option<&Arc<dyn pnpm_hooks::PnpmfileHooks>>,
-        Option<pnpm_hooks::HookLogFn>,
-    ),
 ) -> Result<PersistedLockfile, InstallWithFreshLockfileError> {
-    if !config.lockfile || !save_lockfile {
+    let Some(hooked) = hooked else {
         // Nothing was persisted to the wanted lockfile on disk, so there is no
         // `pnpm-lock.yaml` whose verification a later install could key off.
         return Ok(PersistedLockfile {
             lockfile: Some(built_lockfile),
             saved_lockfile: crate::SavedLockfileRecord::Unrecordable,
         });
-    }
-    let (hook, log) = after_all_resolved;
+    };
     let target = lockfile_dir.join(config.wanted_lockfile_name());
-    let saved_lockfile =
-        save_wanted_lockfile(&built_lockfile, &target, config.symlinked_lockfile(), hook, log)
-            .await?;
+    let saved_lockfile = hooked.save(&built_lockfile, &target, config.symlinked_lockfile())?;
     Ok(PersistedLockfile { lockfile: Some(built_lockfile), saved_lockfile })
 }
 /// Importers whose linked workspace dependency declares
@@ -340,15 +334,7 @@ pub(super) async fn save_wanted_lockfile(
     hook: Option<&Arc<dyn pnpm_hooks::PnpmfileHooks>>,
     log: Option<pnpm_hooks::HookLogFn>,
 ) -> Result<crate::SavedLockfileRecord, InstallWithFreshLockfileError> {
-    match after_all_resolved(built_lockfile, hook, log).await? {
-        HookedLockfile::Unchanged(lockfile) => lockfile
-            .save_to_path_with_metadata(target, symlinked)
-            .map(|metadata| crate::SavedLockfileRecord::of_saved_file(target, metadata)),
-        HookedLockfile::Replaced(value) => pnpm_lockfile::render_hook_lockfile(&value)
-            .and_then(|text| pnpm_lockfile::save_text_to_path(text, target, symlinked))
-            .map(|()| crate::SavedLockfileRecord::Unrecordable),
-    }
-    .map_err(InstallWithFreshLockfileError::SaveWantedLockfile)
+    after_all_resolved(built_lockfile, hook, log).await?.save(built_lockfile, target, symlinked)
 }
 
 /// Hand the sink the text [`save_wanted_lockfile`] would have written.
@@ -359,40 +345,61 @@ async fn capture_wanted_lockfile(
     sink: &crate::LockfileCheckSink,
 ) -> Result<(), InstallWithFreshLockfileError> {
     let text = after_all_resolved(built_lockfile, hook, log).await?
-        .render_for_path(target)
+        .render_for_path(built_lockfile, target)
         .map_err(InstallWithFreshLockfileError::SaveWantedLockfile)?;
     *sink.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(text);
     Ok(())
 }
 
 /// The wanted lockfile once the pnpmfile's `afterAllResolved` hook has seen it.
-enum HookedLockfile<'a> {
+pub(super) enum HookedLockfile {
     /// The pnpmfile has no `afterAllResolved` hook, so the typed lockfile
     /// stands as built.
-    Unchanged(&'a Lockfile),
+    Unchanged,
     Replaced(serde_json::Value),
 }
 
-impl HookedLockfile<'_> {
+impl HookedLockfile {
+    fn save(
+        &self,
+        built_lockfile: &Lockfile,
+        target: &Path,
+        symlinked: SymlinkedLockfile<'_>,
+    ) -> Result<crate::SavedLockfileRecord, InstallWithFreshLockfileError> {
+        match self {
+            Self::Unchanged => built_lockfile
+                .save_to_path_with_metadata(target, symlinked)
+                .map(|metadata| crate::SavedLockfileRecord::of_saved_file(target, metadata)),
+            Self::Replaced(value) => pnpm_lockfile::render_hook_lockfile(value)
+                .and_then(|text| pnpm_lockfile::save_text_to_path(text, target, symlinked))
+                .map(|()| crate::SavedLockfileRecord::Unrecordable),
+        }
+        .map_err(InstallWithFreshLockfileError::SaveWantedLockfile)
+    }
+
     /// The text [`save_wanted_lockfile`] would write: the lockfile in the
     /// format its version names, through the same writer.
-    fn render_for_path(&self, target: &Path) -> Result<String, pnpm_lockfile::SaveLockfileError> {
+    fn render_for_path(
+        &self,
+        built_lockfile: &Lockfile,
+        target: &Path,
+    ) -> Result<String, pnpm_lockfile::SaveLockfileError> {
         let text = match self {
-            Self::Unchanged(lockfile) => lockfile.to_yaml_string()?,
+            Self::Unchanged => built_lockfile.to_yaml_string()?,
             Self::Replaced(value) => pnpm_lockfile::render_hook_lockfile(value)?,
         };
         pnpm_lockfile::render_text_for_path(text, target)
     }
 }
 
-async fn after_all_resolved<'a>(
-    built_lockfile: &'a Lockfile,
+pub(super) async fn after_all_resolved(
+    built_lockfile: &Lockfile,
     hook: Option<&Arc<dyn pnpm_hooks::PnpmfileHooks>>,
     log: Option<pnpm_hooks::HookLogFn>,
-) -> Result<HookedLockfile<'a>, InstallWithFreshLockfileError> {
-    let Some(hook) = hook else { return Ok(HookedLockfile::Unchanged(built_lockfile)) };
+) -> Result<HookedLockfile, InstallWithFreshLockfileError> {
+    let Some(hook) = hook else { return Ok(HookedLockfile::Unchanged) };
     if !hook.has_after_all_resolved().await.map_err(map_after_all_resolved_error)? {
-        return Ok(HookedLockfile::Unchanged(built_lockfile));
+        return Ok(HookedLockfile::Unchanged);
     }
 
     let value = serde_json::to_value(built_lockfile)
@@ -404,11 +411,7 @@ async fn after_all_resolved<'a>(
     let result = hook.after_all_resolved(value, ctx).await.map_err(map_after_all_resolved_error)?;
 
     // `Null` means the pnpmfile has no `afterAllResolved` hook.
-    Ok(if result.is_null() {
-        HookedLockfile::Unchanged(built_lockfile)
-    } else {
-        HookedLockfile::Replaced(result)
-    })
+    Ok(if result.is_null() { HookedLockfile::Unchanged } else { HookedLockfile::Replaced(result) })
 }
 
 fn map_after_all_resolved_error(err: pnpm_hooks::HookError) -> InstallWithFreshLockfileError {

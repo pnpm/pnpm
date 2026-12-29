@@ -245,6 +245,13 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
         built_lockfile: Lockfile,
         allow_build_policy: AllowBuildPolicy,
     ) -> Result<InstallWithFreshLockfileResult, InstallWithFreshLockfileError> {
+        let hooked = match self.hooked_lockfile(&built_lockfile).await {
+            Ok(hooked) => hooked,
+            Err(error) => {
+                self.discard_early_materialization().await;
+                return Err(error);
+            }
+        };
         let known = ResolvedPackageFacts::collect(&self.resolved.graph);
         let initial =
             MaterializationScope::initial(self.install, self.shape.is_hoisted, &built_lockfile);
@@ -276,7 +283,7 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
         let on_disk =
             self.run_on_disk(&built_lockfile, &scope, &mut plan, &allow_build_policy, &known)
                 .await?;
-        self.persist_result(built_lockfile, on_disk).await
+        self.persist_result(built_lockfile, hooked, on_disk).await
     }
 
     async fn run_on_disk(

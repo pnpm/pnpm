@@ -177,7 +177,7 @@ async fn save_wanted_lockfile_skips_after_all_resolved_for_read_package_only_pnp
 
     let hooked =
         after_all_resolved(&lockfile, Some(&hook), None).await.expect("check after_all_resolved");
-    assert!(matches!(hooked, HookedLockfile::Unchanged(_)));
+    assert!(matches!(hooked, HookedLockfile::Unchanged));
 
     let record =
         save_wanted_lockfile(&lockfile, &target, SymlinkedLockfile::Refuse, Some(&hook), None)

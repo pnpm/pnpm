@@ -21,6 +21,10 @@ use crate::{
         is_real_dir,
         remove_direct_dep_link,
     },
+    slot_links::{
+        installed_link_target,
+        slot_dirs,
+    },
     symlink_direct_dependencies::{
         importer_root_dir,
         link_target_dir,
@@ -115,7 +119,7 @@ impl PruneStaleModules<'_> {
             linked: self.linked,
             dedupe_direct_deps: self.config.dedupe_direct_deps,
             reported: ReportedRemovals::DroppedOrUnlinked { skipped: self.previous.skipped },
-            slot_dirs: [self.config.virtual_store_dir(), &self.config.global_virtual_store_dir],
+            slot_dirs: slot_dirs(self.config),
         }
         .unlink::<Reporter>()?;
 
@@ -451,49 +455,14 @@ fn remove_link_at_tool_alias(
         return Ok(());
     }
     let Some(key) = spec.version.resolved_key(alias) else { return Ok(()) };
-    let Ok(link) = crate::safe_join_modules_dir(modules_dir, &alias_name) else { return Ok(()) };
     let slot_package = Path::new("node_modules").join(key.name.to_string());
-    // The link's own target: a slot's package directory can itself link
-    // elsewhere, such as into a clone cache.
-    let installed = pnpm_fs::read_symlink_dir(&link)
-        .is_ok_and(|target| {
-            let target = pnpm_fs::lexical_normalize(
-                &link
-                    .parent()
-                    .unwrap_or(modules_dir)
-                    .join(target),
-            );
-            target.ends_with(&slot_package) && is_in_slot_dirs(&target, slot_dirs)
-        });
+    let installed = installed_link_target(modules_dir, &alias_name, slot_dirs)
+        .is_some_and(|target| target.ends_with(&slot_package));
     if installed {
         remove_direct_dep_link(modules_dir, &alias_name)?;
         remove_emptied_scope_dir(modules_dir, &alias_name);
     }
     Ok(())
-}
-
-/// Whether `path` is in one of `slot_dirs`, as written or, when a link such
-/// as macOS's `/var` stands between them, after resolving the directory
-/// that holds `path`.
-fn is_in_slot_dirs(path: &Path, slot_dirs: &[&Path]) -> bool {
-    if slot_dirs
-        .iter()
-        .any(|dir| path.starts_with(pnpm_fs::lexical_normalize(dir)))
-    {
-        return true;
-    }
-    let Some(parent) = path
-        .parent()
-        .map(dunce::canonicalize)
-        .and_then(Result::ok)
-    else {
-        return false;
-    };
-    slot_dirs
-        .iter()
-        .map(dunce::canonicalize)
-        .filter_map(Result::ok)
-        .any(|dir| parent.starts_with(dir))
 }
 
 fn is_still_wanted(
