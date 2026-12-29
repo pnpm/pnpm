@@ -28,7 +28,10 @@ use crate::{
     },
 };
 use miette::IntoDiagnostic;
-use pnpm_cmd_shim::Host;
+use pnpm_cmd_shim::{
+    Host,
+    native_executable_paths,
+};
 use pnpm_fs::{
     read_symlink_dir,
     remove_symlink_dir,
@@ -99,6 +102,28 @@ fn failed_batch_bin_replacement_restores_earlier_slots() {
     assert_eq!(slot_state(&fixture.global_bin_dir.join("first")), first);
     assert_eq!(slot_state(&fixture.global_bin_dir.join("second")), second);
     assert!(backup_dirs(&fixture.global_bin_dir).is_empty());
+}
+
+#[test]
+fn failed_bin_replacement_restores_a_native_executable_and_its_records() {
+    let fixture = ActivationFixture::new(&["tool"]);
+    let paths = native_executable_paths(&fixture.global_bin_dir, "tool");
+    for path in &paths {
+        fs::write(path, "old").expect("seed the native executable files");
+    }
+    let bin_names = HashSet::from(["tool".to_string()]);
+
+    replace_global_bin_slots::<Host>(&fixture.global_bin_dir, &bin_names, || {
+        for path in &paths {
+            fs::remove_file(path).into_diagnostic()?;
+        }
+        Err(miette::miette!("injected replacement failure"))
+    })
+    .expect_err("the injected replacement must fail");
+
+    for path in &paths {
+        assert_eq!(fs::read(path).expect("read the restored file"), b"old", "{}", path.display());
+    }
 }
 
 #[test]

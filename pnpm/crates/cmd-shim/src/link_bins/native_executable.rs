@@ -42,6 +42,7 @@ use crate::{
     bin_resolver::Command,
     capabilities::DirCreation,
     hard_link_executable,
+    native_shim_executable_path,
     native_shim_name,
     native_shim_target_file_name,
     write_native_shim_target,
@@ -60,6 +61,14 @@ const LINK_RECORD_PREFIX: &str = ".pnpm-exe-link-v1-";
 /// target of a native shim, and the record of a link of the target.
 pub(crate) fn record_file_names(name: &str) -> [String; 2] {
     [native_shim_target_file_name(name), format!("{LINK_RECORD_PREFIX}{name}")]
+}
+
+/// Every file the native executable of the bin `name` can occupy in
+/// `bins_dir`: the executable and what records it.
+#[must_use]
+pub fn native_executable_paths(bins_dir: &Path, name: &str) -> [PathBuf; 3] {
+    let [target_file, link_record] = record_file_names(name).map(|record| bins_dir.join(record));
+    [native_shim_executable_path(bins_dir, name), target_file, link_record]
 }
 
 /// The bin whose `.exe` the file named `file_name` records, `None` for any
