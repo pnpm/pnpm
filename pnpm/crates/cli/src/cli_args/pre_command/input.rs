@@ -159,7 +159,12 @@ struct InvocationScan {
 impl InvocationScan {
     fn scan(argv: &[OsString], entry_point: EntryPoint) -> Self {
         let cli = grammar();
-        let mut options = ArgTable::for_subcommand(cli, bootstrap_argv::BootstrapArgv::command());
+        let mut options = if entry_point == EntryPoint::UnknownFlag {
+            // A pinned pnpm may accept command options before the command.
+            ArgTable::from_subcommands(std::iter::once(cli).chain(cli.get_subcommands()))
+        } else {
+            ArgTable::for_subcommand(cli, bootstrap_argv::BootstrapArgv::command())
+        };
         let mut scan = Self::default();
         let mut index = 1;
         while index < argv.len() {

@@ -5,6 +5,11 @@ use super::{
         parse_enum,
     },
 };
+use crate::parse_boundary::{
+    global_arity,
+    option_width,
+    passthrough_from,
+};
 use pnpm_config::{
     LinkWorkspacePackages,
     NodeLinkerSetting,
@@ -14,12 +19,22 @@ use pnpm_config::{
     SaveWorkspaceProtocol,
     TrustPolicy,
 };
+use std::ffi::{
+    OsStr,
+    OsString,
+};
 
 macro_rules! setting_flags {
-    ($($(#[$attr:meta])* $field:ident: $ty:ident $(<$inner:ident>)? => $name:literal),* $(,)?) => {
+    (
+        enums { $($option:ident: $choice:ident => $key:literal),* $(,)? }
+        $($(#[$attr:meta])* $field:ident: $ty:ident $(<$inner:ident>)? => $name:literal),* $(,)?) => {
         #[derive(Debug, Default, clap::Args)]
         #[group(skip)]
         pub(crate) struct SettingFlags {
+            $(
+                #[arg(long = $key, global = true, hide = true, value_parser = parse_choice::<$choice>)]
+                pub(crate) $option: Option<$choice>,
+            )*
             $(
                 #[arg(long = $name, global = true, hide = true)]
                 $(#[$attr])*
@@ -27,8 +42,23 @@ macro_rules! setting_flags {
             )*
         }
 
+        fn setting_name(token: &OsStr) -> Option<&str> {
+            let long = token.to_str()?.strip_prefix("--")?;
+            let name = long.split_once('=').map_or(long, |(name, _)| name);
+            matches!(name, $($name)|*).then(|| name.strip_prefix("no-").unwrap_or(name))
+        }
+
         impl SettingFlags {
             pub(crate) fn record(&self, overrides: &mut ConfigOverrides) {
+                $(
+                    if let Some(value) = self.$option {
+                        overrides.$option = Some(value);
+                        let serde_json::Value::String(text) = super::setting_value(value) else {
+                            unreachable!("enum settings serialize as strings");
+                        };
+                        overrides.record_token($key, text);
+                    }
+                )*
                 $(self.$field.record($name, overrides);)*
             }
         }
@@ -68,6 +98,11 @@ impl SettingValue for Vec<String> {
 }
 
 setting_flags! {
+    enums {
+        package_import_method: PackageImportMethod => "package-import-method",
+        pm_on_fail: PmOnFail => "pm-on-fail",
+        runtime_on_fail: RuntimeOnFail => "runtime-on-fail",
+    }
     cache_dir: Option<String> => "cache-dir",
     #[arg(allow_negative_numbers = true)]
     child_concurrency: Option<i32> => "child-concurrency",
@@ -105,15 +140,9 @@ setting_flags! {
     #[arg(overrides_with = "no_offline")]
     offline: bool => "offline",
     optimistic_repeat_install: bool => "optimistic-repeat-install",
-    #[arg(value_parser = |value: &str| validate("package-import-method", value))]
-    package_import_method: Option<String> => "package-import-method",
-    #[arg(value_parser = |value: &str| validate("pm-on-fail", value))]
-    pm_on_fail: Option<String> => "pm-on-fail",
     #[arg(overrides_with = "no_prefer_offline")]
     prefer_offline: bool => "prefer-offline",
     public_hoist_pattern: Vec<String> => "public-hoist-pattern",
-    #[arg(value_parser = |value: &str| validate("runtime-on-fail", value))]
-    runtime_on_fail: Option<String> => "runtime-on-fail",
     #[arg(num_args = 0..=1, require_equals = true, default_missing_value = "true")]
     #[arg(value_parser = |value: &str| validate("shamefully-hoist", value))]
     #[arg(overrides_with = "no_shamefully_hoist")]
@@ -138,6 +167,13 @@ setting_flags! {
     no_virtual_store_only: bool => "no-virtual-store-only",
     #[arg(overrides_with = "no_virtual_store_only")]
     virtual_store_only: bool => "virtual-store-only",
+}
+
+fn parse_choice<Value: serde::de::DeserializeOwned>(value: &str) -> Result<Value, String> {
+    serde::Deserialize::deserialize(
+        serde::de::value::StrDeserializer::<serde::de::value::Error>::new(value),
+    )
+    .map_err(|error| error.to_string())
 }
 
 fn validate(key: &str, value: &str) -> Result<String, String> {
@@ -180,4 +216,40 @@ pub(super) fn valid_value(name: &str, value: &str) -> bool {
         | "shamefully-hoist" => parse_bool(value).is_some(),
         _ => true,
     }
+}
+
+// clap propagates only one command level's matches for a global argument.
+// Parse repeated settings at one level so lists append and opposing flags
+// override in argv order. Leave the original argv intact for dispatch.
+pub(crate) fn grouped_settings(argv: &[OsString]) -> Option<Vec<&OsString>> {
+    let mut candidates = argv.iter().filter_map(|arg| setting_name(arg));
+    candidates.next()?;
+    candidates.next()?;
+    let limit = passthrough_from(argv).unwrap_or(argv.len());
+    let mut seen = std::collections::HashSet::new();
+    let mut repeated = std::collections::HashSet::new();
+    for name in argv[1..limit].iter().filter_map(|arg| setting_name(arg)) {
+        if !seen.insert(name) {
+            repeated.insert(name);
+        }
+    }
+    if repeated.is_empty() {
+        return None;
+    }
+    let mut settings = vec![argv.first()?];
+    let mut rest = Vec::new();
+    let mut index = 1;
+    while index < limit {
+        if setting_name(&argv[index]).is_some_and(|name| repeated.contains(name)) {
+            let width = option_width(argv[index].to_str()?, global_arity())?;
+            settings.extend(argv.get(index..index + width)?);
+            index += width;
+        } else {
+            rest.push(&argv[index]);
+            index += 1;
+        }
+    }
+    settings.extend(rest);
+    settings.extend(&argv[limit..]);
+    Some(settings)
 }

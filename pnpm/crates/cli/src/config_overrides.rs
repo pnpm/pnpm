@@ -2,7 +2,10 @@ pub(crate) use apply::{
     apply_state_dir_override,
     apply_store_dir_override,
 };
-pub(crate) use flags::SettingFlags;
+pub(crate) use flags::{
+    SettingFlags,
+    grouped_settings,
+};
 pub(crate) use global_conflicts::GlobalConflict;
 pub(crate) use tokens::parse_bool;
 
@@ -208,11 +211,22 @@ impl ConfigOverrides {
         Self::try_extract(argv).expect("valid dotted settings")
     }
 
+    #[cfg(test)]
     pub(crate) fn try_extract<Argv>(argv: Argv) -> Result<(Self, Vec<OsString>), clap::Error>
     where
         Argv: IntoIterator<Item = OsString>,
     {
-        let argv = argv.into_iter().collect::<Vec<_>>();
+        let (overrides, remaining, error) = Self::extract_for_dispatch(argv.into_iter().collect());
+        match error {
+            Some(error) => Err(error),
+            None => Ok((overrides, remaining)),
+        }
+    }
+
+    pub(crate) fn extract_for_dispatch(
+        argv: Vec<OsString>,
+    ) -> (Self, Vec<OsString>, Option<clap::Error>) {
+        let mut rejection = None;
         let passthrough_from = crate::parse_boundary::passthrough_from(&argv);
         let mut overrides = Self::default();
         let mut remaining = Vec::new();
@@ -225,16 +239,23 @@ impl ConfigOverrides {
                 remaining.push(arg);
                 continue;
             };
-            if let Some(flag) = overrides.apply_dotted_setting(setting)? {
-                remaining.push(flag);
+            match overrides.apply_dotted_setting(setting) {
+                Ok(Some(flag)) => remaining.push(flag),
+                Ok(None) => {}
+                Err(error) => {
+                    rejection.get_or_insert(error);
+                }
             }
         }
-        Ok((overrides, remaining))
+        (overrides, remaining, rejection)
     }
 
     fn apply_dotted_setting(&mut self, setting: &str) -> Result<Option<OsString>, clap::Error> {
         use clap::error::ErrorKind;
-        use pnpm_network::redact_and_sanitize;
+        use pnpm_network::{
+            redact_and_sanitize,
+            redact_npm_auth_key,
+        };
 
         let Some((key, value)) = setting
             .split_once('=')
@@ -255,12 +276,16 @@ impl ConfigOverrides {
         {
             return Err(clap::Error::raw(
                 ErrorKind::InvalidValue,
-                format!("Invalid value for --config.{}\n", redact_and_sanitize(key)),
+                format!(
+                    "Invalid value for --config.{}\n",
+                    redact_and_sanitize(&redact_npm_auth_key(key)),
+                ),
             ));
         }
         if !self.set(key, &name, value) {
-            let setting =
-                pnpm_config::known_settings::annotate_unknown_setting(&redact_and_sanitize(key));
+            let setting = pnpm_config::known_settings::annotate_unknown_setting(
+                &redact_and_sanitize(&redact_npm_auth_key(key)),
+            );
             return Err(clap::Error::raw(
                 ErrorKind::UnknownArgument,
                 format!("Unknown setting: {setting}\n"),
@@ -286,15 +311,19 @@ impl ConfigOverrides {
         };
         if let Some(scope) = scoped_registry_key(key) {
             self.registries.insert(scope.to_owned(), normalize_registry_url(value).into_owned());
-        } else if !claimed && !pnpm_config::is_auth_value_key(key) {
-            if !is_setting_key(key) {
+        } else if !claimed && !pnpm_config::is_cli_auth_or_tls_key(key) {
+            if !is_setting_key(name) {
                 return false;
             }
             self.unported.insert(name.to_owned(), value.to_owned());
         }
-        self.settings.insert(key.to_owned());
-        self.npmrc_tokens.push((key.to_owned(), value.to_owned()));
+        self.record_token(key, value.to_owned());
         true
+    }
+
+    fn record_token(&mut self, key: &str, value: String) {
+        self.settings.insert(key.to_owned());
+        self.npmrc_tokens.push((key.to_owned(), value));
     }
 }
 
@@ -302,13 +331,13 @@ fn is_setting_key(key: &str) -> bool {
     // The workspace schema lists only top-level keys. The CLI overlay also reads these fields.
     matches!(
         key,
-        "skills.dirs"
-            | "skills.gitignore"
-            | "nodePackageMap.type"
-            | "nodePackageMap.mode"
-            | "macosBackup.excludeModulesDir"
-            | "macosBackup.excludeStoreDir"
-            | "audit.level",
+        "skills-dirs"
+            | "skills-gitignore"
+            | "node-package-map-type"
+            | "node-package-map-mode"
+            | "macos-backup-exclude-modules-dir"
+            | "macos-backup-exclude-store-dir"
+            | "audit-level",
     ) || pnpm_config::known_settings::is_known_setting_key(key)
 }
 

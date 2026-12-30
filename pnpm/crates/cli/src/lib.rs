@@ -228,18 +228,20 @@ fn run_cli(launch: &shim_dispatch::ShimLaunch, argv: Vec<OsString>) -> miette::R
         // The shim dispatcher propagates the dispatched command's exit status.
         pnpm_executor::exit(exit_code);
     }
-    let child_argv: Vec<_> = env_file::strip_flags(&argv)
-        .into_iter()
-        .skip(1)
-        .collect();
+    let child_argv = env_file::strip_flags(&argv);
+    let child_argv = &child_argv[1..];
     let (argv, builtin_command_forced) = pm_prefix::strip_prefix(argv);
     let argv = with_current::rewrite(argv)?;
-    let (mut config_overrides, argv) =
-        ConfigOverrides::try_extract(argv).unwrap_or_else(|error| error.exit());
+    let (mut config_overrides, argv, rejection) = ConfigOverrides::extract_for_dispatch(argv);
+    if let Some(error) = rejection {
+        let (_, argv) = prepare_cli_argv(argv);
+        pinned_dispatch::hand_unparsed_to_pinned_pnpm(&argv, child_argv, &mut config_overrides)?;
+        error.exit();
+    }
     let mut typed_command = TypedCommandLine::new(argv.clone(), builtin_command_forced);
     pnpm_default_reporter::set_package_version(pnpm_config::PNPM_VERSION);
     let Some((mut args, argv)) =
-        parse_or_answer(argv, &child_argv, &mut config_overrides, &mut typed_command)?
+        parse_or_answer(argv, child_argv, &mut config_overrides, &mut typed_command)?
     else {
         return Ok(());
     };
@@ -251,7 +253,7 @@ fn run_cli(launch: &shim_dispatch::ShimLaunch, argv: Vec<OsString>) -> miette::R
     pinned_dispatch::hand_over_to_pinned_pnpm(
         &invocation,
         &config_overrides,
-        &child_argv,
+        child_argv,
         &mut preloaded_config,
     )?;
     if args.run_completion_if_requested()? {
@@ -286,7 +288,12 @@ fn parse_or_answer(
         | clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => err.exit(),
         kind => match parse_for_script(typed_command, err) {
             Ok(parsed) => Ok(Some(parsed)),
-            Err(err) if kind == clap::error::ErrorKind::UnknownArgument => {
+            Err(err)
+                if matches!(
+                    kind,
+                    clap::error::ErrorKind::UnknownArgument | clap::error::ErrorKind::TooManyValues,
+                ) =>
+            {
                 pinned_dispatch::hand_unparsed_to_pinned_pnpm(&argv, child_argv, config_overrides)?;
                 err.exit()
             }
@@ -323,10 +330,13 @@ fn parse_for_script(
 /// Parse argv, recording whether `--dir` or `-r` came from the command line
 /// and the relative order of `--filter` and `--filter-prod` flags.
 pub(crate) fn parse_cli_args(
-    command: clap::Command,
+    mut command: clap::Command,
     argv: &[OsString],
 ) -> Result<CliArgs, clap::Error> {
-    let matches = command.try_get_matches_from(argv)?;
+    let mut matches = command.try_get_matches_from_mut(argv)?;
+    if let Some(grouped) = config_overrides::grouped_settings(argv) {
+        matches = command.try_get_matches_from(grouped)?;
+    }
     let dir_from_command_line =
         matches.value_source("dir") == Some(clap::parser::ValueSource::CommandLine);
     let recursive_from_command_line =

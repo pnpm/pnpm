@@ -34,6 +34,10 @@ pnpm --dir app add -D example
 pnpm add -D example --dir app
 ```
 
+With `run`, `exec`, `dlx`, and `create`, put pnpm options before the script,
+executable, or package name. For example, `pnpm run build --dir app` passes
+`--dir app` to the build script. Use `pnpm --dir app run build` to run it in `app`.
+
 For a setting without a flag, use `--config.<key>=<value>`. For example,
 `pnpm install --config.fetch-retries=3` sets the retry count for one install.
 pnpm rejects unknown settings. You can use either `fetchRetries` or `fetch-retries`.

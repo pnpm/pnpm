@@ -62,10 +62,35 @@ fn dotted_exclude_prune_settings_reach_setting_values() {
 fn nested_overrides_require_a_known_field() {
     let (overrides, _) =
         ConfigOverrides::extract(argv(["pnpm", "install", "--config.skills.gitignore=false"]));
+    let (flat, _) =
+        ConfigOverrides::extract(argv(["pnpm", "install", "--config.skills-gitignore=false"]));
     let settings = overrides.cli_layer(None).setting_values;
+    assert_eq!(flat.cli_layer(None).setting_values, settings);
     assert_eq!(settings.get("skills-gitignore").map(String::as_str), Some("false"));
     assert!(
         ConfigOverrides::try_extract(argv(["pnpm", "install", "--config.skills.typo=false",]))
             .is_err(),
     );
+}
+
+#[test]
+fn settings_on_both_sides_of_the_command_keep_their_order() {
+    for (first, last, expected) in [
+        ("--no-ignore-scripts", "--ignore-scripts", true),
+        ("--ignore-scripts", "--no-ignore-scripts", false),
+    ] {
+        let overrides =
+            super::parsed_overrides(argv(["pnpm", first, "dlx", last, "example", first]));
+        assert_eq!(overrides.ignore_scripts, Some(expected));
+    }
+    let overrides = super::parsed_overrides(argv([
+        "pnpm",
+        "--hoist-pattern=one",
+        "config",
+        "get",
+        "hoist-pattern",
+        "--hoist-pattern",
+        "two",
+    ]));
+    assert_eq!(overrides.hoist_pattern.unwrap(), ["one", "two"]);
 }

@@ -227,3 +227,16 @@ fn unknown_option_before_a_value_reports_install_usage() {
         assert!(error.contains("Usage: pnpm install"), "{error}");
     }
 }
+
+#[test]
+fn a_separate_setting_value_does_not_become_a_package() {
+    for (flag, value) in [
+        ("--ignore-scripts", "false"),
+        ("--strict-peer-dependencies", "true"),
+        ("--link-workspace-packages", "deep"),
+    ] {
+        let args = rewritten(&["pnpm", "install", flag, value]);
+        assert_eq!(args[1], "install");
+        assert!(CliArgs::command().try_get_matches_from(args).is_err());
+    }
+}

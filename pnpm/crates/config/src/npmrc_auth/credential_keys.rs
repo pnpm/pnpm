@@ -96,7 +96,14 @@ const INI_CREDS_SUFFIXES: &[&str] =
     &["_authToken", "_auth", "_password", "username", "tokenHelper"];
 
 #[must_use]
-pub fn is_auth_value_key(key: &str) -> bool {
+pub fn is_cli_auth_or_tls_key(key: &str) -> bool {
+    if let Some((uri, _, _)) = split_ssl_key(key) {
+        return uri.starts_with("//") && uri.len() > 2;
+    }
+    is_auth_value_key(key)
+}
+
+pub(super) fn is_auth_value_key(key: &str) -> bool {
     matches!(
         key,
         "_authToken"

@@ -637,6 +637,7 @@ fn assert_config_has_cli_layers(config: &Config, root: &Path, label: &str) {
         Some(&json!(false)),
         "{label}: strictSsl in explicit_settings",
     );
+    assert_eq!(config.fetch_retries, 3, "{label}: fetch_retries");
     assert!(
         config.cli.npmrc_tokens.contains(&("fetch-retries".to_string(), "3".to_string())),
         "{label}: fetch-retries in cli.npmrc_tokens",

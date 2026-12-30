@@ -229,9 +229,12 @@ fn unknown_option_goes_to_the_pinned_pnpm() {
         .expect("write package.json");
 
     for args in [
-        ["install", "--only-the-pinned-pnpm-knows"],
-        ["i", "--only-the-pinned-pnpm-knows"],
-        ["--only-the-pinned-pnpm-knows", "install"],
+        &["install", "--only-the-pinned-pnpm-knows"][..],
+        &["i", "--only-the-pinned-pnpm-knows"],
+        &["--only-the-pinned-pnpm-knows", "install"],
+        &["install", "--config.recursive-install=false", "--only-the-pinned-pnpm-knows"],
+        &["--save-prefix", "~", "add", "example", "--only-the-pinned-pnpm-knows"],
+        &["install", "--frozen-lockfile=false", "--only-the-pinned-pnpm-knows"],
     ] {
         let output = test_command(pnpm_in(&workspace), root.path())
             .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())

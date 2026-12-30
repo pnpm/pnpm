@@ -25,11 +25,15 @@ pnpm 13 reads the same `pnpm-lock.yaml`, `pnpm-workspace.yaml`, and store as pnp
 
 Move command-specific options after the command. For example, change
 `pnpm --prod deploy out` to `pnpm deploy --prod out` and `pnpm -D add example`
-to `pnpm add -D example`. Global options such as `--filter` still work on either side.
+to `pnpm add -D example`. Global options such as `--filter` still work on either side
+of the command. Put them [before the script or executable name](./pnpm-cli.md#where-to-put-options).
 
 - For settings without a flag, use `--config.<key>=<value>`. For example, replace
   `--local-address=127.0.0.1` with `--config.local-address=127.0.0.1`.
   Check the spelling of each key. pnpm now rejects unknown settings.
+- Pass setting values with `=`. For example, change `--ignore-scripts false` to
+  `--config.ignore-scripts=false` and `--link-workspace-packages deep` to
+  `--link-workspace-packages=deep`.
 - Use only documented negative flags. For example, replace `--provenance=false`
   with `--no-provenance`. On `install` and `add`, `--prod=false` and `--dev=false` still work.
 - Use `pnpm help` to list all commands. Remove `--all` and `-a` from help calls.

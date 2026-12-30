@@ -64,9 +64,29 @@ pub(crate) fn has_package(
         if matches!(option.owner, OptionOwner::Unknown) {
             return false;
         }
+        if option.width == 1 && separate_setting_value(token, argv.get(index + 1)) {
+            return false;
+        }
         index += option.width;
     }
     false
+}
+
+fn separate_setting_value(token: &OsStr, next: Option<&OsString>) -> bool {
+    let Some(flag) = token
+        .to_str()
+        .and_then(|token| token.strip_prefix("--"))
+    else {
+        return false;
+    };
+    if flag.contains('=') {
+        return false;
+    }
+    next.is_some_and(|value| {
+        value == "true"
+            || value == "false"
+            || (value == "deep" && flag == "link-workspace-packages")
+    })
 }
 
 /// How much argv one option token covers, and whether it belongs to the

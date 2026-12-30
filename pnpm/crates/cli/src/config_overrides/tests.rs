@@ -199,8 +199,26 @@ fn scoped_registry_override_wins_over_existing_config() {
 }
 
 #[test]
+fn inline_registry_ca_reaches_the_tls_layer() {
+    let (overrides, _) = ConfigOverrides::extract(argv([
+        "pnpm",
+        "install",
+        "--config.//registry.example/:ca=example-ca",
+    ]));
+    assert_eq!(
+        overrides.cli_layer(None).npmrc_tokens,
+        vec![("//registry.example/:ca".to_owned(), "example-ca".to_owned())],
+    );
+}
+
+#[test]
 fn unknown_and_malformed_settings_are_rejected_without_printing_values() {
-    for flag in ["--config.unknown-key=secret", "--config.registry", "--config.=secret"] {
+    for flag in [
+        "--config.unknown-key=secret",
+        "--config.//demo:secret@registry.example/:typo=value",
+        "--config.registry",
+        "--config.=secret",
+    ] {
         let error = ConfigOverrides::try_extract(argv(["pnpm", "clean", flag])).unwrap_err();
         assert!(!error.to_string().contains("secret"));
     }
