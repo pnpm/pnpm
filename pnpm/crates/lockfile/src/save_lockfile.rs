@@ -442,8 +442,7 @@ impl Lockfile {
             // pnpm reads this file on every install, so it stays
             // peer-suffixed, which needs no conversion. See
             // `Shape::Suffixed`.
-            let content =
-                serialize_yaml::to_string(self).map_err(SaveLockfileError::SerializeYaml)?;
+            let content = serde_json::to_string(self).map_err(SaveLockfileError::SerializeYaml)?;
             write_atomic(&target, content.as_bytes(), Durability::Cached).map(drop)
         }
     }

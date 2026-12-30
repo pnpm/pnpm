@@ -120,7 +120,7 @@ impl WorkspacePackageSource<'_> {
 pub(super) struct MaterializationModules<'a> {
     pub(super) included: IncludedDependencies,
     pub(super) rebuild: Option<&'a RebuildOptions>,
-    pub(super) modules_manifest: Option<&'a pnpm_modules_yaml::ModulesLayout>,
+    pub(super) modules_manifest: Option<&'a pnpm_modules_yaml::Modules>,
     pub(super) prior_hoisted_dependencies: Option<&'a HoistedDependencies>,
     pub(super) prior_hoisted_locations: Option<&'a pnpm_deps_restorer::HoistedLocations>,
     pub(super) prune: pnpm_deps_restorer::PruneTreeOptions<'a>,

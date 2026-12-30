@@ -256,7 +256,7 @@ fn write_state_with_pnpmfiles(
     pnpmfiles: Vec<String>,
 ) {
     let mut state = WorkspaceState {
-        last_validated_timestamp: timestamp,
+        last_validated_timestamp: timestamp * 1_000_000,
         projects,
         pnpmfiles,
         filtered_install: false,
@@ -343,7 +343,7 @@ fn validate_existing_files(workspace_root: &std::path::Path) {
     let mut state = load_workspace_state(workspace_root)
         .expect("read workspace state")
         .expect("workspace state on disk");
-    state.last_validated_timestamp = timestamp;
+    state.last_validated_timestamp = timestamp * 1_000_000;
     record_validation_on_disk(workspace_root, &mut state);
     update_workspace_state(workspace_root, &state).expect("refresh workspace state");
 }
@@ -447,7 +447,7 @@ fn record_test_workspace_state(
             workspace_projects: None,
             lockfile: None,
         },
-        filesystem_now_ms: Some(backdate_validated_files(workspace_root)),
+        filesystem_now_ns: Some(backdate_validated_files(workspace_root) * 1_000_000),
         carried: crate::install::CarriedSettings {
             trust_lockfile: config.trust_lockfile,
             established_auto_dedupe: config.auto_dedupe.then_some(true),
@@ -649,6 +649,7 @@ fn recorded_timestamp(workspace_root: &std::path::Path) -> i64 {
         .expect("read the workspace state")
         .expect("a workspace state to have been written")
         .last_validated_timestamp
+        / 1_000_000
 }
 
 fn assert_content_check_converges_after_collision(subsec_nanos: u32) {

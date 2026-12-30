@@ -100,7 +100,7 @@ fn run_gate_state_refresh_on_ci_keeps_pending_auto_dedupe_baseline() {
     let mut state = load_workspace_state(dir.path()).unwrap().unwrap();
     state.settings.auto_dedupe = None;
     let lockfile_path = dir.path().join(Lockfile::FILE_NAME);
-    set_mtime_ms(&lockfile_path, state.last_validated_timestamp);
+    set_mtime_ms(&lockfile_path, state.last_validated_timestamp / 1_000_000);
     update_workspace_state(dir.path(), &state).unwrap();
 
     let manifest = PackageManifest::from_path(dir.path().join("package.json")).unwrap();

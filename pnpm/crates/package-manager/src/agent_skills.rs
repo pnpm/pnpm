@@ -35,7 +35,7 @@ pub(crate) fn agent_skill_targets_changed(config: &Config, workspace_root: &Path
         return false;
     }
     let Ok(Some(modules)) =
-        pnpm_modules_yaml::read_modules_layout::<pnpm_modules_yaml::Host>(&config.modules_dir)
+        pnpm_modules_yaml::read_modules_manifest::<pnpm_modules_yaml::Host>(&config.modules_dir)
     else {
         return false;
     };

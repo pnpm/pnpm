@@ -9,7 +9,7 @@ use super::{
     WorkspaceStateSettings,
     get_file_path,
     load_workspace_state,
-    now_millis,
+    nanos_since_epoch,
     update_workspace_state,
 };
 use indexmap::IndexMap;
@@ -18,9 +18,9 @@ use std::collections::BTreeMap;
 use tempfile::tempdir;
 
 #[test]
-fn file_path_matches_upstream() {
+fn file_path_is_versioned() {
     let dir = std::path::Path::new("/tmp/example");
-    assert_eq!(get_file_path(dir), dir.join("node_modules").join(".pnpm-workspace-state-v1.json"));
+    assert_eq!(get_file_path(dir), dir.join("node_modules").join(".pnpm-workspace-state-v2.json"));
 }
 
 #[test]
@@ -42,7 +42,7 @@ fn write_and_load_round_trip() {
     patched.insert("some-pkg".to_string(), "patches/some-pkg.patch".to_string());
 
     let state = WorkspaceState {
-        last_validated_timestamp: now_millis(),
+        last_validated_timestamp: nanos_since_epoch(std::time::SystemTime::now()),
         projects,
         pnpmfiles: vec![],
         filtered_install: false,
@@ -69,7 +69,7 @@ fn write_and_load_round_trip() {
     assert!(path.is_file(), "state file should exist at {path:?}");
 
     let on_disk = std::fs::read_to_string(&path).expect("read state");
-    assert!(on_disk.ends_with('\n'), "upstream appends a trailing newline");
+    assert_eq!(on_disk, serde_json::to_string(&state).unwrap());
 
     let loaded = load_workspace_state(workspace_dir).expect("load state").expect("file present");
     assert_eq!(loaded, state);
@@ -100,37 +100,13 @@ fn omits_settings_that_are_none() {
     assert!(!serialized.contains("configDependencies"), "got: {serialized}");
 }
 
-/// `packageExtensions` round-trips through `WorkspaceStateSettings`
-/// as a JSON object preserving the wire shape (`<selector>:
-/// { dependencies: { … } }`). The drift gate in
-/// `first_setting_drift` in `pnpm-package-manager` reads this field, so
-/// the on-disk shape has to stay stable for the gate to be byte-
-/// comparable with pnpm's writer.
 #[test]
-fn package_extensions_round_trip() {
-    let extensions = serde_json::json!({
-        "bar": { "dependencies": { "baz": "2.0.0" } },
-    });
-    let state = WorkspaceState {
-        last_validated_timestamp: 0,
-        projects: BTreeMap::new(),
-        pnpmfiles: vec![],
-        filtered_install: false,
-        config_dependencies: None,
-        validation: None,
-        settings: WorkspaceStateSettings {
-            package_extensions: Some(extensions.clone()),
-            ..Default::default()
-        },
-    };
-
-    let tmp = tempdir().expect("create temp dir");
-    update_workspace_state(tmp.path(), &state).expect("write state");
-    let loaded = load_workspace_state(tmp.path()).expect("load state").expect("file present");
-    assert_eq!(loaded.settings.package_extensions.as_ref(), Some(&extensions));
-
-    let on_disk = std::fs::read_to_string(get_file_path(tmp.path())).expect("read state");
-    assert!(on_disk.contains(r#""packageExtensions""#), "got: {on_disk}");
+fn older_state_is_a_cache_miss() {
+    let dir = tempfile::tempdir().unwrap();
+    let modules = dir.path().join("node_modules");
+    std::fs::create_dir(&modules).unwrap();
+    std::fs::write(modules.join(".pnpm-workspace-state-v1.json"), "invalid").unwrap();
+    assert_eq!(load_workspace_state(dir.path()).unwrap(), None);
 }
 
 #[test]
@@ -146,7 +122,7 @@ fn node_linker_serializes_lowercase() {
 /// pnpm v11 records `runtimeOnFail` under this key with these values, and
 /// each CLI compares the state the other one wrote.
 #[test]
-fn runtime_on_fail_round_trips_in_the_v11_wire_format() {
+fn runtime_on_fail_round_trips() {
     for (variant, wire) in [
         (RuntimeOnFail::Download, "download"),
         (RuntimeOnFail::Error, "error"),

@@ -34,7 +34,6 @@ use crate::install_state::{
     settings::current_settings,
     timestamps::{
         FileMtime,
-        lockfile_modified_since,
         modified_at_or_after,
     },
 };
@@ -1014,36 +1013,12 @@ fn install_and_run_refuse_missing_branch_lockfile_even_when_current_lockfile_exi
         RunDepsStatus::UpToDate,
     );
 }
-/// On a sub-second filesystem the lockfile freshness check uses
-/// whole-millisecond precision so the unchanged lockfile is never flagged
-/// against its own millisecond-truncated baseline (which the nanosecond
-/// manifest comparison would), while an external edit a millisecond later
-/// is still caught. On a whole-second-mtime filesystem the whole second is
-/// possibly-after, so a same-second external edit falls through to the
-/// content check.
 #[test]
-fn lockfile_check_does_not_self_flag_its_own_baseline() {
-    let ms = 1_700_000_000_000_i64;
-    let subsecond_ns = ms * 1_000_000 + 500_000; // .5 ms into its millisecond
-    let fine = FileMtime { ms, ns: subsecond_ns, whole_second: false };
-
-    // A manifest with this mtime would (correctly) be flagged via
-    // nanoseconds against a baseline equal to its own truncated ms:
-    assert!(modified_at_or_after(fine, ms));
-    // The lockfile must NOT self-flag against that same baseline:
-    assert!(!lockfile_modified_since(fine, ms));
-    // An external edit a whole millisecond later is still caught:
-    assert!(lockfile_modified_since(
-        FileMtime { ms: ms + 1, ns: subsecond_ns, whole_second: false },
-        ms
-    ));
-
-    // Whole-second (coarse) filesystem: the whole second is possibly-after
-    // its own baseline, so a same-second external edit is not missed.
-    let coarse = FileMtime { ms, ns: ms * 1_000_000, whole_second: true };
-    assert!(lockfile_modified_since(coarse, ms));
-    // A whole second entirely before the baseline is not flagged.
-    assert!(!lockfile_modified_since(coarse, ms + 1_000));
+fn lockfile_check_detects_an_edit_one_nanosecond_after_validation() {
+    let ns = 1_700_000_000_000_500_000;
+    let fine = FileMtime { ns, whole_second: false };
+    assert!(!modified_at_or_after(fine, ns));
+    assert!(modified_at_or_after(fine, ns - 1));
 }
 /// The mtime the install's own lockfile write lands on in the tests
 /// below. Deliberately not a whole second: a whole-second lockfile mtime
@@ -1072,7 +1047,7 @@ fn setup_edit_during_install() -> (tempfile::TempDir, &'static Config, PackageMa
     set_mtime_ms(&dir.path().join("package.json"), COMMITTING_LOCKFILE_MS + 250);
 
     let mut state = load_workspace_state(dir.path()).unwrap().unwrap();
-    state.last_validated_timestamp = COMMITTING_LOCKFILE_MS + 500;
+    state.last_validated_timestamp = (COMMITTING_LOCKFILE_MS + 500) * 1_000_000;
     update_workspace_state(dir.path(), &state).unwrap();
 
     (dir, config, manifest)
@@ -1170,7 +1145,7 @@ fn keeps_the_fast_path_for_a_manifest_older_than_the_lockfile() {
     );
 
     let mut state = load_workspace_state(dir.path()).unwrap().unwrap();
-    state.last_validated_timestamp = COMMITTING_LOCKFILE_MS + 500;
+    state.last_validated_timestamp = (COMMITTING_LOCKFILE_MS + 500) * 1_000_000;
     update_workspace_state(dir.path(), &state).unwrap();
 
     let decision = check(

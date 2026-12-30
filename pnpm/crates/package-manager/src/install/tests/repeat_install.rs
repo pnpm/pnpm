@@ -155,9 +155,10 @@ async fn optimistic_repeat_install_skips_entire_pipeline_when_state_is_fresh() {
             workspace_projects: None,
             lockfile: None,
         },
-        filesystem_now_ms: Some(pnpm_testing_utils_registry::fs::backdate_existing_files(
-            &dirs.project_root,
-        )),
+        filesystem_now_ns: Some(
+            pnpm_testing_utils_registry::fs::backdate_existing_files(&dirs.project_root)
+                * 1_000_000,
+        ),
         carried: crate::install::CarriedSettings {
             trust_lockfile: config.trust_lockfile,
             established_auto_dedupe: config.auto_dedupe.then_some(true),
@@ -309,7 +310,7 @@ fn sync_fast_path_matches_optimistic_short_circuit() {
             workspace_projects: None,
             lockfile: None,
         },
-        filesystem_now_ms: Some(last_validated_timestamp),
+        filesystem_now_ns: Some(last_validated_timestamp * 1_000_000),
         carried: crate::install::CarriedSettings {
             trust_lockfile: config.trust_lockfile,
             established_auto_dedupe: config.auto_dedupe.then_some(true),
@@ -447,9 +448,10 @@ async fn partial_install_disables_optimistic_short_circuit() {
             workspace_projects: None,
             lockfile: None,
         },
-        filesystem_now_ms: Some(pnpm_testing_utils_registry::fs::backdate_existing_files(
-            &dirs.project_root,
-        )),
+        filesystem_now_ns: Some(
+            pnpm_testing_utils_registry::fs::backdate_existing_files(&dirs.project_root)
+                * 1_000_000,
+        ),
         carried: crate::install::CarriedSettings {
             trust_lockfile: config.trust_lockfile,
             established_auto_dedupe: config.auto_dedupe.then_some(true),

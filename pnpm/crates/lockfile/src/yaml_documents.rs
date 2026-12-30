@@ -264,6 +264,7 @@ fn env_only_document(rest: &str) -> Option<&str> {
         .or_else(|| rest.strip_suffix('\n'))
         .unwrap_or(rest);
     (document.contains(ROOT_IMPORTER_CONFIG_DEPENDENCIES)
+        || document.contains("\n    \".\": {\n      \"configDependencies\":")
         || document.contains(ROOT_IMPORTER_CONFIG_DEPENDENCIES_JSON))
     .then_some(document)
 }

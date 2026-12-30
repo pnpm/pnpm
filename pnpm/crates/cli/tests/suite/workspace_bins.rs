@@ -220,7 +220,7 @@ fn filtered_installs_keep_unselected_workspace_bins_stale() {
             .with_args(["install", "--frozen-lockfile", "--offline", "--ignore-scripts"])
             .assert()
             .success();
-        let state_path = root.join("node_modules/.pnpm-workspace-state-v1.json");
+        let state_path = root.join("node_modules/.pnpm-workspace-state-v2.json");
         let mut state: Value = serde_json::from_slice(&fs::read(&state_path).unwrap()).unwrap();
         state["validation"]
             .as_object_mut()

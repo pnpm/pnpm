@@ -112,9 +112,9 @@ pub(super) fn to_text(
         lockfile_version: version,
         settings: env.settings.clone(),
         importers: BTreeMap::from([(EnvLockfile::ROOT_IMPORTER_KEY.to_string(), importer)]),
-        packages: (!packages.is_empty()).then_some(packages),
+        packages: None,
     };
-    serialize_yaml::to_next_format_string(&document).map_err(SaveLockfileError::SerializeYaml)
+    crate::yaml_emit::write_next(&document, &packages).map_err(SaveLockfileError::SerializeYaml)
 }
 
 /// The env document `text` as the env lockfile it describes.

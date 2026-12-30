@@ -1,18 +1,3 @@
-//! Keys whose collection value renders on one line in both formats.
-
-/// Which syntax [`super::to_string`] renders a lockfile in.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Format {
-    /// Today's YAML block style.
-    Block,
-    /// The next format's tab-indented JSON flow style.
-    Flow,
-}
-
-/// Keys whose collection value always renders on a single line (flow style).
-/// Mirrors the fork's [`SINGLE_LINE_KEYS`][fork-single-line-keys].
-///
-/// [fork-single-line-keys]: https://cdn.jsdelivr.net/npm/@zkochan/js-yaml@0.0.11/lib/dumper.js
 const SINGLE_LINE_KEYS: [&str; 4] = ["cpu", "engines", "os", "libc"];
 
 pub(super) fn is_single_line_key(key: &str) -> bool {

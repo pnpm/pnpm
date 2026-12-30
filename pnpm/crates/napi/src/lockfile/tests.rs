@@ -211,6 +211,7 @@ async fn the_current_lockfile_keeps_its_shape_whatever_version_it_records() {
     .await
     .expect("write the current lockfile");
     let written = std::fs::read_to_string(state_dir.join("lock.yaml")).expect("read it back");
-    assert!(written.starts_with("lockfileVersion: '13.0'\n"), "{written}");
-    assert!(written.contains("\nsnapshots:\n\n  is-number@6.0.0: {}\n"), "{written}");
+    let document: serde_json::Value = serde_json::from_str(&written).expect("current JSON");
+    assert_eq!(document["lockfileVersion"], json!("13.0"));
+    assert_eq!(document["snapshots"]["is-number@6.0.0"], json!({}));
 }

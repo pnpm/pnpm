@@ -72,6 +72,7 @@ impl<'de> Deserialize<'de> for PeerEntry {
 /// A snapshot's binding as written, borrowing the binding.
 #[derive(Serialize)]
 pub(in crate::next_format) struct BindingOut<'a> {
+    #[serde(serialize_with = "super::super::reference::write_version")]
     version: &'a SnapshotDepRef,
     #[serde(rename = "with", skip_serializing_if = "Option::is_none")]
     peers: Option<&'a NamedBindings>,
@@ -89,6 +90,7 @@ pub struct PeerDetails {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub specifier: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "super::super::reference::write_optional_version")]
     pub version: Option<SnapshotDepRef>,
     #[serde(default, rename = "with", skip_serializing_if = "Option::is_none")]
     pub peers: Option<NamedBindings>,

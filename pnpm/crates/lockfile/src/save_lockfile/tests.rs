@@ -74,31 +74,31 @@ fn round_trip_parse_save_parse_preserves_lockfile() {
 
     let saved_bytes = std::fs::read_to_string(&path).expect("read saved lockfile");
 
-    // Long single-line scalars (notably `integrity: sha512-...`) must stay plain;
-    // pnpm-lock.yaml never uses folded block scalars (`>-`) for them. Guard the
-    // formatting invariant that `serialize_yaml` exists to enforce.
-    assert!(
-        !saved_bytes.contains(">-"),
-        "saved lockfile must not contain folded block scalars (`>-`):\n{saved_bytes}",
-    );
-    assert!(
-        saved_bytes.contains("integrity: sha512-"),
-        "saved lockfile must keep `integrity: sha512-` as a plain scalar:\n{saved_bytes}",
-    );
-
-    let reparsed: Lockfile = serde_saphyr::from_str(&saved_bytes).expect("reparse lockfile");
+    let reparsed: Lockfile = serde_json::from_str(&saved_bytes).expect("reparse lockfile");
 
     assert_eq!(original, reparsed);
 }
 
-/// Byte-for-byte parity: parsing a pnpm-authored v9 lockfile and saving it
-/// reproduces the exact bytes pnpm wrote. [`LOCKFILE_YAML`] is laid out the way
-/// pnpm's `js-yaml` dumper writes it (blank lines between top-level and
-/// section entries, single-quoted ambiguous scalars, single-line
-/// `resolution` / `engines`, and priority-then-lexical key ordering) so an
-/// exact match proves pacquet's writer matches pnpm's formatting.
+fn assert_saved_document(saved: &str, fixture: &str) {
+    let written: serde_json::Value = serde_json::from_str(saved).unwrap();
+    let expected: serde_json::Value = serde_saphyr::from_str(fixture).unwrap();
+    assert_eq!(written, expected);
+    assert_eq!(
+        written
+            .as_object()
+            .unwrap()
+            .keys()
+            .collect::<Vec<_>>(),
+        expected
+            .as_object()
+            .unwrap()
+            .keys()
+            .collect::<Vec<_>>(),
+    );
+}
+
 #[test]
-fn save_reproduces_pnpm_authored_bytes() {
+fn save_preserves_legacy_document_and_key_order() {
     let original: Lockfile = serde_saphyr::from_str(LOCKFILE_YAML).expect("parse fixture lockfile");
 
     let tmp = tempdir().expect("create tempdir");
@@ -106,8 +106,7 @@ fn save_reproduces_pnpm_authored_bytes() {
     original.save_to_path(&path, SymlinkedLockfile::Refuse).expect("save lockfile");
 
     let saved_bytes = std::fs::read_to_string(&path).expect("read saved lockfile");
-    // `text_block!` omits the trailing newline; the writer appends one.
-    assert_eq!(saved_bytes, format!("{LOCKFILE_YAML}\n"));
+    assert_saved_document(&saved_bytes, &format!("{LOCKFILE_YAML}\n"));
 }
 
 #[cfg(unix)]
@@ -164,7 +163,7 @@ fn time_survives_a_save_round_trip() {
     lockfile.save_to_path(&path, SymlinkedLockfile::Refuse).expect("save lockfile");
 
     let saved_bytes = std::fs::read_to_string(&path).expect("read saved lockfile");
-    assert_eq!(saved_bytes, format!("{LOCKFILE_YAML}\n{DIRECT_TIME}\n"));
+    assert_saved_document(&saved_bytes, &format!("{LOCKFILE_YAML}\n{DIRECT_TIME}\n"));
 }
 
 #[test]
@@ -187,7 +186,7 @@ fn time_is_pruned_to_the_importers_direct_dependencies() {
     lockfile.save_to_path(&path, SymlinkedLockfile::Refuse).expect("save lockfile");
 
     let saved_bytes = std::fs::read_to_string(&path).expect("read saved lockfile");
-    assert_eq!(saved_bytes, format!("{LOCKFILE_YAML}\n{DIRECT_TIME}\n"));
+    assert_saved_document(&saved_bytes, &format!("{LOCKFILE_YAML}\n{DIRECT_TIME}\n"));
 }
 
 /// The `time:` section of [`LOCKFILE_YAML`] once pruned: one entry per
@@ -256,7 +255,7 @@ fn workspace_lockfile_with_link_dep_round_trips() {
     original.save_to_path(&path, SymlinkedLockfile::Refuse).expect("save lockfile");
     let saved = std::fs::read_to_string(&path).expect("read saved");
     assert!(
-        saved.contains("version: link:../shared"),
+        saved.contains(r#""version": "link:../shared""#),
         "expected `link:` to survive serialization:\n{saved}",
     );
     let reparsed: Lockfile = serde_saphyr::from_str(&saved).expect("reparse");
@@ -299,7 +298,7 @@ fn patched_dependencies_block_round_trips_and_renders_in_order() {
     let path = tmp.path().join("pnpm-lock.yaml");
     original.save_to_path(&path, SymlinkedLockfile::Refuse).expect("save lockfile");
     let saved = std::fs::read_to_string(&path).expect("read saved lockfile");
-    assert_eq!(saved, format!("{PATCHED_YAML}\n"));
+    assert_saved_document(&saved, &format!("{PATCHED_YAML}\n"));
 }
 
 #[test]
@@ -383,7 +382,7 @@ fn peers_suffix_max_length_serialized_when_set() {
     let saved = std::fs::read_to_string(&path).expect("read saved lockfile");
 
     assert!(
-        saved.contains("peersSuffixMaxLength: 10"),
+        saved.contains(r#""peersSuffixMaxLength": 10"#),
         "non-default peersSuffixMaxLength must be serialized:\n{saved}",
     );
 
@@ -952,75 +951,11 @@ fn foreign_top_level_keys_survive_a_round_trip() {
     );
 
     let saved = lockfile.to_yaml_string().expect("serialize lockfile");
-    assert!(saved.contains("bit:"), "saved: {saved}");
+    assert!(saved.contains(r#""bit":"#), "saved: {saved}");
     assert!(saved.contains("esbuild@0.25.0"), "saved: {saved}");
-    let importers_at = saved.find("importers:").expect("importers survive the round trip");
-    let foreign_at = saved.find("bit:").expect("the foreign block survives the round trip");
+    let importers_at = saved.find(r#""importers":"#).expect("importers survive the round trip");
+    let foreign_at = saved.find(r#""bit":"#).expect("the foreign block survives the round trip");
     assert!(importers_at < foreign_at, "the foreign block belongs after pnpm's own keys:\n{saved}");
-}
-
-/// The parallel map lowering `serialize_yaml::to_string` uses for
-/// workspace-scale maps must render byte-identically to the plain
-/// serial lowering (which still runs when no stash is active, as in
-/// the direct `serde_json::to_value` below).
-#[test]
-fn parallel_map_lowering_matches_serial_lowering() {
-    use std::fmt::Write as _;
-    let mut yaml = String::from("lockfileVersion: '9.0'\nimporters:\n");
-    for index in 0..200 {
-        writeln!(
-            yaml,
-            "  packages/pkg-{index:03}:\n    dependencies:\n      '@scope/dep-{index:03}':\n        specifier: workspace:*\n        version: link:../dep-{index:03}",
-        )
-        .expect("write to a string");
-    }
-    yaml.push_str("snapshots:\n");
-    for index in 0..200 {
-        writeln!(yaml, "  'pkg-{index:03}@1.0.{index}': {{}}").expect("write to a string");
-    }
-    yaml.push_str("packages:\n");
-    for index in 0..200 {
-        writeln!(
-            yaml,
-            "  'pkg-{index:03}@1.0.{index}':\n    resolution: {{integrity: sha512-{index:A>88}}}",
-        )
-        .expect("write to a string");
-    }
-    // A marker-shaped decoy planted as ordinary lockfile data: it must
-    // come out exactly as it went in, and be the only marker-prefixed
-    // string in the output.
-    let decoy = "\u{f8ff}pacquet-lowered-map:12345:0";
-    writeln!(
-        yaml,
-        "  'decoy@1.0.0':\n    resolution: {{integrity: sha512-{:A>88}}}\n    version: '{decoy}'",
-        0,
-    )
-    .expect("write to a string");
-    let lockfile = Lockfile::parse(&yaml, Path::new("pnpm-lock.yaml"))
-        .expect("parse the synthetic lockfile")
-        .expect("non-empty lockfile");
-
-    let lowered_before =
-        crate::serialize_yaml::PARALLEL_LOWERINGS.load(std::sync::atomic::Ordering::Relaxed);
-    let via_to_string = lockfile.to_yaml_string().expect("serialize via to_string");
-    let lowered =
-        crate::serialize_yaml::PARALLEL_LOWERINGS.load(std::sync::atomic::Ordering::Relaxed)
-            - lowered_before;
-    let mut plain = serde_json::to_value(&lockfile).expect("serialize serially");
-    crate::prune_time(&mut plain);
-    let via_serial = crate::yaml_emit::to_string(plain);
-
-    assert_eq!(via_to_string, via_serial);
-    assert!(
-        lowered >= 3,
-        "importers, packages, and snapshots must all take the parallel lowering, got {lowered}",
-    );
-    assert_eq!(
-        via_to_string.matches('\u{f8ff}').count(),
-        via_to_string.matches(decoy).count(),
-        "every marker-prefixed character must belong to a planted decoy",
-    );
-    assert!(via_to_string.contains(decoy), "marker-shaped data must round-trip untouched");
 }
 
 /// A lockfile an `afterAllResolved` hook returns is a document in today's
@@ -1041,6 +976,6 @@ fn a_hook_lockfile_is_written_in_the_format_its_version_names() {
     let mut today = document;
     today["lockfileVersion"] = serde_json::json!("9.0");
     let yaml = crate::render_hook_lockfile(&today).expect("render today's format");
-    assert!(yaml.starts_with("lockfileVersion: '9.0'\n"), "{yaml}");
-    assert!(yaml.contains("\nsnapshots:\n"), "{yaml}");
+    assert!(yaml.contains(r#""lockfileVersion": "9.0""#), "{yaml}");
+    assert!(yaml.contains(r#""snapshots":"#), "{yaml}");
 }

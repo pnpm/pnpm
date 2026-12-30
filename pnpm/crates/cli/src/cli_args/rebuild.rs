@@ -16,7 +16,6 @@ use pnpm_config::Config;
 use pnpm_lockfile::PackageKey;
 use pnpm_modules_yaml::{
     Host,
-    read_modules_layout,
     read_modules_manifest,
 };
 use pnpm_package_manager::{
@@ -296,7 +295,8 @@ pub(crate) async fn run_rebuild<Reporter: self::Reporter + 'static>(
 fn rebuild_dependency_groups(config: &Config) -> miette::Result<Vec<DependencyGroup>> {
     const ALL: [DependencyGroup; 3] =
         [DependencyGroup::Prod, DependencyGroup::Dev, DependencyGroup::Optional];
-    let Some(modules) = read_modules_layout::<Host>(&config.modules_dir).into_diagnostic()? else {
+    let Some(modules) = read_modules_manifest::<Host>(&config.modules_dir).into_diagnostic()?
+    else {
         return Ok(ALL.to_vec());
     };
     let included = modules.included;

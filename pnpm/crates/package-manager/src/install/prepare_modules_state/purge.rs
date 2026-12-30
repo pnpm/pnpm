@@ -30,7 +30,7 @@ pub(super) fn is_safe_modules_purge_target(modules_dir: &Path, workspace_root: &
 pub(super) struct InconsistentModulesDir<'a> {
     pub(super) config: &'a Config,
     pub(super) workspace_root: &'a Path,
-    pub(super) modules_manifest: Option<&'a pnpm_modules_yaml::ModulesLayout>,
+    pub(super) modules_manifest: Option<&'a pnpm_modules_yaml::Modules>,
     pub(super) node_linker: NodeLinker,
     pub(super) installs_only: bool,
     pub(super) filtered_install: bool,
@@ -111,7 +111,7 @@ pub(super) fn purge_target(config: &Config, workspace_root: &Path) -> (bool, Opt
 pub(super) fn purge_modules_dir_entries(
     target: &Path,
     config: &Config,
-    modules_manifest: Option<&pnpm_modules_yaml::ModulesLayout>,
+    modules_manifest: Option<&pnpm_modules_yaml::Modules>,
 ) -> Result<(), InstallError> {
     let read_error = |error| InstallError::ReadModulesDir { path: target.to_path_buf(), error };
     let entries = match std::fs::read_dir(target) {
@@ -133,7 +133,7 @@ pub(super) fn purge_modules_dir_entries(
 pub(super) fn purge_modules_entry(
     entry: &std::fs::DirEntry,
     config: &Config,
-    modules_manifest: Option<&pnpm_modules_yaml::ModulesLayout>,
+    modules_manifest: Option<&pnpm_modules_yaml::Modules>,
 ) -> Result<(), InstallError> {
     let file_name = entry.file_name();
     let file_name_str = file_name.to_string_lossy();
@@ -153,10 +153,11 @@ pub(super) fn purge_modules_entry(
 pub(super) fn is_pnpm_owned_entry(
     file_name: &str,
     config: &Config,
-    modules_manifest: Option<&pnpm_modules_yaml::ModulesLayout>,
+    modules_manifest: Option<&pnpm_modules_yaml::Modules>,
 ) -> bool {
     file_name == ".bin"
         || file_name == ".modules.yaml"
+        || file_name == ".pnpm-workspace-state-v1.json"
         || config.install_state_dir
             .file_name()
             .is_some_and(|name| name == file_name)
@@ -167,7 +168,7 @@ pub(super) fn is_pnpm_owned_entry(
 /// The `node_modules`-relative name the recorded virtual store occupies, when
 /// it is inside the modules directory at all.
 pub(super) fn recorded_virtual_store_name(
-    manifest: &pnpm_modules_yaml::ModulesLayout,
+    manifest: &pnpm_modules_yaml::Modules,
     config: &Config,
 ) -> Option<std::ffi::OsString> {
     let mut recorded = PathBuf::from(&manifest.virtual_store_dir);
@@ -184,7 +185,7 @@ pub(super) struct ExcludedGroupPrune<'a> {
     pub(crate) eligibility: crate::install::state_options::PruneEligibility,
     pub(crate) tree: crate::install::state_options::ModulesTreeContext<'a>,
     pub(super) invalidation: StateInvalidation<'a>,
-    pub(super) modules_manifest: Option<&'a pnpm_modules_yaml::ModulesLayout>,
+    pub(super) modules_manifest: Option<&'a pnpm_modules_yaml::Modules>,
     pub(super) current_lockfile: Option<&'a Lockfile>,
     pub(super) requested_importer_ids: Option<&'a HashSet<String>>,
     pub(super) manifest_links: ManifestLinkProjects<'a>,
@@ -243,7 +244,7 @@ pub(super) fn prune_excluded_direct_deps(
 
 fn previously_included(
     context: &ExcludedGroupPrune<'_>,
-    modules: &pnpm_modules_yaml::ModulesLayout,
+    modules: &pnpm_modules_yaml::Modules,
 ) -> IncludedDependencies {
     if context.eligibility.filtered_install {
         IncludedDependencies {

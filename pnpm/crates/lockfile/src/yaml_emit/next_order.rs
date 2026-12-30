@@ -47,7 +47,7 @@ fn is_next_format(root: &Map<String, Value>) -> bool {
             .is_some_and(|version| version.starts_with(&format!("{}.", crate::NEXT_LOCKFILE_MAJOR)))
 }
 
-fn sort_next_package(entry: Value) -> Value {
+pub(super) fn sort_next_package(entry: Value) -> Value {
     let Value::Object(map) = entry else { return entry };
     let sorted = sort_by_priority(map, &NEXT_PACKAGE_KEYS, false)
         .into_iter()

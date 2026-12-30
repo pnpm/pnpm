@@ -69,8 +69,10 @@ fn installs_configurational_dependencies() {
 
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
     assert!(lockfile.starts_with("---\n"), "env document must lead pnpm-lock.yaml");
-    assert!(lockfile.contains("configDependencies:"));
-    assert!(lockfile.contains("@pnpm.e2e/foo"));
+    let env = EnvLockfile::read(&workspace).unwrap().unwrap();
+    assert!(env.importers[EnvLockfile::ROOT_IMPORTER_KEY].config_dependencies.contains_key(
+        "@pnpm.e2e/foo"
+    ));
 
     drop((root, mock_instance));
 }
@@ -534,12 +536,13 @@ fn add_config_keeps_an_integrity_pin() {
         .with_args(["add", "--config", "@pnpm.e2e/foo@100.0.0"])
         .assert()
         .success();
-    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-    let integrity = lockfile
-        .lines()
-        .map(str::trim)
-        .find_map(|trimmed| trimmed.strip_prefix("resolution: {integrity: "))
-        .and_then(|rest| rest.split([',', '}']).next())
+    let lockfile = EnvLockfile::read(&workspace).unwrap().unwrap();
+    let integrity = lockfile.packages
+        .values()
+        .next()
+        .unwrap()
+        .resolution
+        .integrity()
         .expect("the lockfile records an integrity");
     fs::remove_file(workspace.join("pnpm-lock.yaml")).expect("remove lockfile");
     let yaml_path = workspace.join("pnpm-workspace.yaml");
@@ -660,13 +663,22 @@ fn add_config_dependency_declared_as(workspace: &Path, selector: &str, specifier
         .with_args(["add", "--config", selector])
         .assert()
         .success();
-    let (name, version) = selector.rsplit_once('@').expect("selector names a version");
+    let (name, _) = selector.rsplit_once('@').expect("selector names a version");
     set_config_dependencies(workspace, &format!("'{name}': '{specifier}'"));
-    let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let lockfile = fs::read_to_string(&lockfile_path).expect("read lockfile");
-    let declared =
-        lockfile.replace(&format!("specifier: {version}"), &format!("specifier: '{specifier}'"));
-    fs::write(&lockfile_path, declared).expect("write lockfile");
+    let mut env = EnvLockfile::read(workspace).unwrap().unwrap();
+    env.importers
+        .get_mut(EnvLockfile::ROOT_IMPORTER_KEY)
+        .unwrap()
+        .config_dependencies
+        .get_mut(name)
+        .unwrap()
+        .specifier = specifier.to_string();
+    env.write(
+        workspace,
+        pnpm_lockfile::SymlinkedLockfile::Refuse,
+        pnpm_lockfile::EnvDocumentFormat::V9,
+    )
+    .unwrap();
 }
 
 fn assert_config_dependency(workspace: &Path, name: &str, specifier: &str, version: &str) {
@@ -770,7 +782,7 @@ fn update_config_observes_but_cannot_replace_the_cli_store_dir() {
         .expect("read store observed by updateConfig");
     assert_eq!(observed, "cli-store");
 
-    let modules = pnpm_modules_yaml::read_modules_layout::<pnpm_modules_yaml::Host>(
+    let modules = pnpm_modules_yaml::read_modules_manifest::<pnpm_modules_yaml::Host>(
         &workspace.join("node_modules"),
     )
     .expect("read .modules.yaml")

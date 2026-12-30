@@ -25,14 +25,14 @@ fn now() -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000)
 }
 
-fn at(seconds_ago: u64) -> String {
-    httpdate::fmt_http_date(now() - Duration::from_secs(seconds_ago))
+fn at(seconds_ago: u64) -> u64 {
+    crate::prune_virtual_store::epoch_seconds(now() - Duration::from_secs(seconds_ago))
 }
 
 #[test]
 fn global_virtual_store_never_prunes() {
     assert!(!should_prune_virtual_store(true, None, SEVEN_DAYS_MINUTES, now()));
-    assert!(!should_prune_virtual_store(true, Some(&at(0)), SEVEN_DAYS_MINUTES, now()));
+    assert!(!should_prune_virtual_store(true, Some(at(0)), SEVEN_DAYS_MINUTES, now()));
 }
 
 #[test]
@@ -40,40 +40,27 @@ fn missing_modules_file_prunes() {
     assert!(should_prune_virtual_store(false, None, SEVEN_DAYS_MINUTES, now()));
 }
 
-/// Defensive contract only: the real caller never passes `Some("")`
-/// because `read_modules_manifest` defaults an empty on-disk `prunedAt`
-/// to "now". An empty timestamp is treated as falsy (prune).
-#[test]
-fn empty_pruned_at_prunes() {
-    assert!(should_prune_virtual_store(false, Some(""), SEVEN_DAYS_MINUTES, now()));
-}
-
 #[test]
 fn zero_max_age_always_prunes() {
-    assert!(should_prune_virtual_store(false, Some(&at(60)), 0, now()));
+    assert!(should_prune_virtual_store(false, Some(at(60)), 0, now()));
 }
 
 #[test]
 fn fresh_cache_is_kept() {
     let one_minute_ago = at(60);
-    assert!(!should_prune_virtual_store(false, Some(&one_minute_ago), SEVEN_DAYS_MINUTES, now()));
+    assert!(!should_prune_virtual_store(false, Some(one_minute_ago), SEVEN_DAYS_MINUTES, now()));
 }
 
 #[test]
 fn expired_cache_prunes() {
     let eight_days_ago = at(8 * 24 * 60 * 60);
-    assert!(should_prune_virtual_store(false, Some(&eight_days_ago), SEVEN_DAYS_MINUTES, now()));
-}
-
-#[test]
-fn unparsable_pruned_at_is_kept() {
-    assert!(!should_prune_virtual_store(false, Some("not a date"), SEVEN_DAYS_MINUTES, now()));
+    assert!(should_prune_virtual_store(false, Some(eight_days_ago), SEVEN_DAYS_MINUTES, now()));
 }
 
 #[test]
 fn future_pruned_at_is_kept() {
-    let future = httpdate::fmt_http_date(now() + Duration::from_hours(1));
-    assert!(!should_prune_virtual_store(false, Some(&future), SEVEN_DAYS_MINUTES, now()));
+    let future = crate::prune_virtual_store::epoch_seconds(now() + Duration::from_hours(1));
+    assert!(!should_prune_virtual_store(false, Some(future), SEVEN_DAYS_MINUTES, now()));
 }
 
 #[test]

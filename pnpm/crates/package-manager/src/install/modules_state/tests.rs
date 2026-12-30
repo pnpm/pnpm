@@ -16,7 +16,6 @@ use pnpm_modules_yaml::{
     Host,
     IncludedDependencies,
     Modules,
-    ModulesLayout,
     write_modules_manifest,
 };
 use std::{
@@ -66,13 +65,13 @@ fn tree_intact_with_config(
     lockfile: &Lockfile,
     config: &Config,
 ) -> bool {
-    let modules = ModulesLayout {
+    let modules = Modules {
         included: IncludedDependencies {
             dependencies: true,
             dev_dependencies: false,
             optional_dependencies: false,
         },
-        ..ModulesLayout::default()
+        ..Modules::default()
     };
     frozen_tree_intact(lockfile, &modules, config, root, node_linker, None)
 }
@@ -206,14 +205,14 @@ fn skipped_hoisted_packages_do_not_require_placements() {
     let dir = tempdir().unwrap();
     let mut config = Config::new();
     config.modules_dir = dir.path().join("node_modules");
-    let modules = ModulesLayout {
+    let modules = Modules {
         included: IncludedDependencies {
             dependencies: true,
             dev_dependencies: false,
             optional_dependencies: false,
         },
         skipped: vec!["foo@1.0.0".to_string()],
-        ..ModulesLayout::default()
+        ..Modules::default()
     };
     assert!(frozen_tree_intact(
         &shared_workspace_lockfile(),

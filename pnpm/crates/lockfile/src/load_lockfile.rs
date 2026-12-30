@@ -317,13 +317,15 @@ impl Lockfile {
         }
         let parsed = if shape == Shape::OfVersion && declares_next_format(&main) {
             parse_next(&main, file_path)
+        } else if shape == Shape::Suffixed && is_json_document(&main) {
+            serde_json::from_str::<Self>(&main)
+                .map_err(|source| LoadLockfileError::ParseYaml {
+                    path: file_path.to_path_buf(),
+                    reason: source.to_string(),
+                })
         } else {
-            let options = yaml_parse_options(main.len());
-            match crate::parallel_parse::parse_sections_in_parallel(&main, yaml_parse_options) {
-                Some(lockfile) => Ok(lockfile),
-                None => serde_saphyr::from_str_with_options::<Self>(&main, options),
-            }
-            .map_err(|source| LoadLockfileError::parse_yaml(file_path.to_path_buf(), &source))
+            serde_saphyr::from_str_with_options::<Self>(&main, yaml_parse_options(main.len()))
+                .map_err(|source| LoadLockfileError::parse_yaml(file_path.to_path_buf(), &source))
         };
         parsed.map(|mut lockfile| {
             lockfile.reconstruct_missing_directory_resolutions();
@@ -583,11 +585,8 @@ fn parse_next(main: &str, file_path: &Path) -> Result<Lockfile, LoadLockfileErro
         })
     } else {
         let options = yaml_parse_options(main.len());
-        match crate::parallel_parse::parse_sections_in_parallel(main, yaml_parse_options) {
-            Some(next) => Ok(next),
-            None => serde_saphyr::from_str_with_options::<NextLockfile>(main, options),
-        }
-        .map_err(|source| LoadLockfileError::parse_yaml(file_path.to_path_buf(), &source))
+        serde_saphyr::from_str_with_options::<NextLockfile>(main, options)
+            .map_err(|source| LoadLockfileError::parse_yaml(file_path.to_path_buf(), &source))
     };
     next.and_then(|next| {
         Lockfile::from_next(next)

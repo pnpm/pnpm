@@ -401,10 +401,9 @@ impl Lockfile {
         let implied =
             Implied { catalogs: self.catalogs.as_ref(), injected: &injected, linked: &linked };
         let importers = collapse_importers(&importers, implied, &linked);
-        crate::serialize_yaml::to_next_format_string(&document::NextDocument::new(
-            self, &importers, &packages,
-        ))
-        .map_err(crate::SaveLockfileError::SerializeYaml)
+        let header = document::NextDocument::new(self, &importers);
+        crate::yaml_emit::write_next(&header, &packages)
+            .map_err(crate::SaveLockfileError::SerializeYaml)
     }
 }
 
@@ -424,6 +423,29 @@ fn collapse_importers(
             (id.clone(), collapsed)
         })
         .collect()
+}
+
+pub(crate) fn next_reference(
+    value: &impl std::fmt::Display,
+    version: &crate::PkgVerPeer,
+) -> String {
+    let text = value.to_string();
+    if version.prefix() == crate::Prefix::Runtime {
+        text.replacen(pnpm_tool_protocol::RUNTIME_PROTOCOL, pnpm_tool_protocol::TOOL_PROTOCOL, 1)
+    } else {
+        text
+    }
+}
+
+fn write_reference<Ser: serde::Serializer>(
+    value: &impl std::fmt::Display,
+    version: Option<&crate::PkgVerPeer>,
+    serializer: Ser,
+) -> Result<Ser::Ok, Ser::Error> {
+    match version {
+        Some(version) => serializer.serialize_str(&next_reference(value, version)),
+        None => serializer.collect_str(value),
+    }
 }
 
 #[cfg(test)]

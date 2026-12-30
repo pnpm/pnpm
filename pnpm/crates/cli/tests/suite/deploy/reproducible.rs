@@ -43,15 +43,15 @@ fn deploy_records_source_date_epoch_in_bookkeeping_files() {
         let modules_dir = deploy_dir.join("node_modules");
         (
             fs::read_to_string(modules_dir.join(".modules.yaml")).unwrap(),
-            fs::read_to_string(modules_dir.join(".pnpm-workspace-state-v1.json")).unwrap(),
+            fs::read_to_string(modules_dir.join(".pnpm-workspace-state-v2.json")).unwrap(),
         )
     };
     let (modules_yaml, workspace_state) = deploy();
     fs::remove_dir_all(&deploy_dir).unwrap();
 
-    assert!(modules_yaml.contains("Tue, 14 Nov 2023 22:13:20 GMT"), "{modules_yaml}");
+    assert!(modules_yaml.contains(r#""prunedAtSeconds": 1700000000"#), "{modules_yaml}");
     assert!(
-        workspace_state.contains(r#""lastValidatedTimestamp": 1700000000000"#),
+        workspace_state.contains(r#""lastValidatedTimestamp":1700000000000000000"#),
         "{workspace_state}",
     );
     assert_eq!(deploy(), (modules_yaml, workspace_state));

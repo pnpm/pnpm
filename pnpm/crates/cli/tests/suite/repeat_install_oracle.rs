@@ -271,7 +271,7 @@ impl Scenario {
     fn strip_validation(&self) {
         for state_path in walk_files(self.workspace())
             .into_iter()
-            .filter(|path| path.ends_with("node_modules/.pnpm-workspace-state-v1.json"))
+            .filter(|path| path.ends_with("node_modules/.pnpm-workspace-state-v2.json"))
         {
             let mut state: Value =
                 serde_json::from_str(&fs::read_to_string(&state_path).expect("read the state"))
@@ -376,7 +376,7 @@ impl Scenario {
         candidates
             .into_iter()
             .find_map(|state_dir| {
-                fs::read_to_string(state_dir.join("node_modules/.pnpm-workspace-state-v1.json"))
+                fs::read_to_string(state_dir.join("node_modules/.pnpm-workspace-state-v2.json"))
                     .ok()
                     .and_then(|text| serde_json::from_str::<Value>(&text).ok())
             })
@@ -1538,7 +1538,7 @@ fn verify_deps_install_forwards_lockfile_dir_and_converges() {
     assert!(
         lockfile_dir
             .join("node_modules")
-            .join(".pnpm-workspace-state-v1.json")
+            .join(".pnpm-workspace-state-v2.json")
             .is_file(),
         "spawned install must write workspace state under --lockfile-dir",
     );

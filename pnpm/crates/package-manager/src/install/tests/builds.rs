@@ -130,7 +130,7 @@ fn build_modules_manifest_serializes_skipped_set() {
         &skipped,
         &[],
         Vec::new(),
-        "Thu, 01 Jan 1970 00:00:00 GMT".to_string(),
+        0,
     );
 
     // Compare as sets, `build_modules_manifest` does not sort.
@@ -171,7 +171,7 @@ fn build_modules_manifest_skipped_is_empty_on_empty_set() {
         &SkippedSnapshots::new(),
         &[],
         Vec::new(),
-        "Thu, 01 Jan 1970 00:00:00 GMT".to_string(),
+        0,
     );
     assert!(manifest.skipped.is_empty());
     // Empty `hoisted_locations` is dropped to `None` so an
@@ -291,7 +291,7 @@ async fn fresh_install_uses_final_peer_suffix_for_transitive_pending_peer() {
 /// rather than short-circuiting to success and hiding it.
 #[test]
 fn unapproved_recorded_ignored_builds_surfaces_invalid_allow_builds() {
-    let modules = pnpm_modules_yaml::ModulesLayout {
+    let modules = pnpm_modules_yaml::Modules {
         ignored_builds: Some([pnpm_modules_yaml::DepPath::from("pkg@1.0.0".to_string())].into()),
         ..Default::default()
     };

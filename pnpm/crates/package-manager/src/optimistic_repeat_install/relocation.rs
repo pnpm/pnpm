@@ -182,7 +182,7 @@ fn validated_moved_lockfile<'a>(
     });
     let config = placed_config.as_ref().unwrap_or(check.config);
     let node_linker = check.layout.node_linker;
-    let modules = pnpm_modules_yaml::read_modules_layout::<Host>(&config.modules_dir)
+    let modules = pnpm_modules_yaml::read_modules_manifest::<Host>(&config.modules_dir)
         .ok()
         .flatten()
         .filter(|modules| {

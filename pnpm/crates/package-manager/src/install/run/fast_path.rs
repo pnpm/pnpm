@@ -157,7 +157,7 @@ pub(crate) fn check_strict_dep_builds_for_fast_path(config: &Config) -> Result<b
     if !config.strict_dep_builds && !runs_withheld_builds {
         return Ok(true);
     }
-    match pnpm_modules_yaml::read_modules_layout::<Host>(&config.modules_dir) {
+    match pnpm_modules_yaml::read_modules_manifest::<Host>(&config.modules_dir) {
         Ok(Some(modules)) if runs_withheld_builds && !modules.pending_builds.is_empty() => {
             Ok(false)
         }

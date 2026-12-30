@@ -519,7 +519,7 @@ fn config_with_modules(dir: &TempDir, ignored_builds: &[&str], pending_skills: &
     let modules_dir = dir.path().join("node_modules");
     fs::create_dir_all(&modules_dir).unwrap();
     let manifest = serde_json::json!({
-        "layoutVersion": 5,
+        "layoutVersion": 6,
         "packageManager": "pacquet@test",
         "storeDir": "/store",
         "virtualStoreDir": ".pnpm",

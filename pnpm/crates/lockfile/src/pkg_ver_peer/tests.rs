@@ -119,10 +119,7 @@ fn deserialize_serialize() {
             input,
             |input| serde_saphyr::from_str(input).unwrap(),
             |ver_peer| {
-                crate::serialize_yaml::to_string(&ver_peer)
-                    .unwrap()
-                    .trim()
-                    .to_string()
+                serde_json::from_str(&crate::serialize_yaml::to_string(&ver_peer).unwrap()).unwrap()
             },
         );
     };

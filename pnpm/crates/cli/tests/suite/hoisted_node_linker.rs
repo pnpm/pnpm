@@ -78,22 +78,16 @@ fn fs_remove_dir_all(path: &Path) {
 fn retouch_recorded_integrity(workspace: &Path, dep_path: &str) {
     let path = workspace.join("node_modules/.pnpm/lock.yaml");
     let recorded = fs::read_to_string(&path).expect("read the current lockfile");
-    let key = format!("\n  {dep_path}:\n");
-    let key_at = recorded
-        .find(&key)
-        .unwrap_or_else(|| panic!("{dep_path} is in the current lockfile:\n{recorded}"));
-    const MARKER: &str = "integrity: sha512-";
-    let value_at = key_at
-        + recorded[key_at..]
-            .find(MARKER)
-            .unwrap_or_else(|| {
-                panic!("{dep_path} records an integrity in the current lockfile:\n{recorded}")
-            })
-        + MARKER.len();
-    let mut retouched = recorded.clone();
-    let replacement = if &recorded[value_at..=value_at] == "A" { "B" } else { "A" };
-    retouched.replace_range(value_at..=value_at, replacement);
-    fs::write(&path, retouched).expect("write the current lockfile");
+    let mut lockfile: serde_json::Value = serde_json::from_str(&recorded).unwrap();
+    let integrity = &mut lockfile["packages"][dep_path]["resolution"]["integrity"];
+    let hash = integrity
+        .as_str()
+        .unwrap()
+        .strip_prefix("sha512-")
+        .unwrap();
+    let replacement = if hash.starts_with('A') { "B" } else { "A" };
+    *integrity = serde_json::json!(format!("sha512-{replacement}{}", &hash[1..]));
+    fs::write(&path, lockfile.to_string()).expect("write the current lockfile");
 }
 
 /// Read the `version` field of the `package.json` at
@@ -789,7 +783,7 @@ fn a_nested_copy_is_removed_once_its_version_wins_the_root_slot() {
         .expect("plant a stale link");
     // The repeat-install short-circuit would report the unchanged
     // workspace up to date without ever reaching the linker.
-    fs::remove_file(fixture.workspace.join("node_modules/.pnpm-workspace-state-v1.json"))
+    fs::remove_file(fixture.workspace.join("node_modules/.pnpm-workspace-state-v2.json"))
         .expect("remove the workspace state");
     fixture.run(["install"]);
 

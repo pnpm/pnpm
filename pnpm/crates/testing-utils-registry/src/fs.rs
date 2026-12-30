@@ -172,8 +172,7 @@ impl DirWitness {
 /// whole second.
 pub const MTIME_STEP_MS: i64 = 1_000;
 
-/// Milliseconds since the Unix epoch of `path`'s mtime, matching how the
-/// workspace state records `lastValidatedTimestamp`.
+/// Milliseconds since the Unix epoch of `path`'s mtime.
 #[must_use]
 pub fn mtime_ms(path: &Path) -> i64 {
     let modified = path
@@ -217,10 +216,10 @@ pub fn set_mtime(path: &Path, modified: SystemTime) {
 }
 
 /// Rewrite the mtime of every regular file under `root` to a point in the
-/// past, and return the `lastValidatedTimestamp` that matches it.
+/// past, and return the matching validation time in milliseconds.
 ///
 /// The returned value is only meaningful for a tree this call just
-/// backdated. Record it as the workspace state's timestamp and the backdated
+/// backdated. Record it in nanoseconds as the workspace state's timestamp and the backdated
 /// files read as validated, while anything written afterwards reads as
 /// modified, with no sleeping in between.
 ///
@@ -281,4 +280,5 @@ fn recorded_validation_timestamp(path: &Path) -> i64 {
         .find_map(|load_workspace_state| load_workspace_state.expect("read the workspace state"))
         .unwrap_or_else(|| panic!("no workspace state above {path:?} to bump the mtime past"))
         .last_validated_timestamp
+        / 1_000_000
 }

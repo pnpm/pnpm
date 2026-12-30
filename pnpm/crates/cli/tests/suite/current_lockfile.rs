@@ -256,7 +256,7 @@ fn a_deleted_wanted_lockfile_is_regenerated_from_the_current_one() {
     // The harness writes a `pnpm-workspace.yaml` for storeDir/cacheDir, so
     // without this the freshness fast path treats the run as a workspace
     // install and never reaches the synthesis branch.
-    fs::remove_file(workspace.join("node_modules/.pnpm-workspace-state-v1.json"))
+    fs::remove_file(workspace.join("node_modules/.pnpm-workspace-state-v2.json"))
         .expect("remove the workspace state file");
 
     rerun(&workspace)

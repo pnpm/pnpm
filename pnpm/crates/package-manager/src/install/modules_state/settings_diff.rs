@@ -20,7 +20,7 @@ use std::path::Path;
 /// could delete links that a mutation or a filtered install does not
 /// recreate, or files pnpm does not own.
 pub(in super::super) fn refuse_drifted_modules_dir(
-    modules: Option<&pnpm_modules_yaml::ModulesLayout>,
+    modules: Option<&pnpm_modules_yaml::Modules>,
     config: &Config,
     node_linker: NodeLinker,
 ) -> Result<(), InstallError> {
@@ -45,7 +45,7 @@ pub(in super::super) fn refuse_drifted_modules_dir(
 /// recreated. Check order matches upstream `validateModules`, then its
 /// `checkCompatibility`.
 fn check_modules_settings_diff(
-    modules: &pnpm_modules_yaml::ModulesLayout,
+    modules: &pnpm_modules_yaml::Modules,
     config: &Config,
     node_linker: NodeLinker,
 ) -> Result<(), InstallError> {
@@ -63,7 +63,7 @@ fn check_modules_settings_diff(
 }
 
 fn check_hoist_patterns_diff(
-    modules: &pnpm_modules_yaml::ModulesLayout,
+    modules: &pnpm_modules_yaml::Modules,
     config: &Config,
 ) -> Result<(), InstallError> {
     if normalized_pattern(modules.public_hoist_pattern.as_deref())
@@ -82,7 +82,7 @@ fn check_hoist_patterns_diff(
 /// Upstream `checkCompatibility`: the layout version, the store, and the
 /// virtual store the modules directory was linked with.
 fn check_compatibility(
-    modules: &pnpm_modules_yaml::ModulesLayout,
+    modules: &pnpm_modules_yaml::Modules,
     config: &Config,
 ) -> Result<(), InstallError> {
     let modules_dir = config.modules_dir.display().to_string();

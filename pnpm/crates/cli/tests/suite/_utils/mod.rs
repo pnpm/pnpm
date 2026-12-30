@@ -486,7 +486,7 @@ impl WorkspaceFixture {
 
     #[must_use]
     pub fn state(&self) -> WorkspaceState {
-        let path = self.workspace.join("node_modules/.pnpm-workspace-state-v1.json");
+        let path = self.workspace.join("node_modules/.pnpm-workspace-state-v2.json");
         serde_json::from_str(&fs::read_to_string(path).expect("read workspace state"))
             .expect("parse workspace state")
     }
@@ -1179,7 +1179,7 @@ fn read_normalized_modules_manifest(modules_dir: &Path) -> Modules {
     let mut manifest = read_modules_manifest::<ModulesHost>(modules_dir)
         .expect("read .modules.yaml")
         .expect(".modules.yaml exists");
-    manifest.pruned_at.clear();
+    manifest.pruned_at = 0;
     manifest.package_manager.clear();
     manifest.store_dir.clear();
     manifest.virtual_store_dir = pathdiff::diff_paths(&manifest.virtual_store_dir, modules_dir)

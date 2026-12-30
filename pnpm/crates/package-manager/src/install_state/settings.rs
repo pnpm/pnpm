@@ -37,7 +37,6 @@ use agent_skills::agent_skills_settings;
 use equivalence::{
     allow_builds_match,
     enable_global_virtual_store_match,
-    package_extensions_match,
     patched_dependencies_match,
     reference_time_moved_back,
 };
@@ -90,35 +89,8 @@ pub(crate) fn recorded_supported_architectures_match(
             .as_ref()
 }
 
-/// Compare today's settings against what the previous install
-/// recorded.
-///
-/// Only the fields pacquet populates via [`current_settings`]
-/// participate in the comparison; the rest are listed at the end of
-/// this function with the reason each is safe to skip.
-///
-/// pnpm iterates the full `WORKSPACE_STATE_SETTING_KEYS` list, reading a
-/// key absent from the recorded state as `undefined`. So the reverse
-/// scenario (pacquet wrote the state, pnpm reads it next) stays on the
-/// fast path only for keys whose pnpm-resolved value is also
-/// `undefined`. Every key pnpm resolves to a concrete default
-/// (`excludeLinksFromLockfile` (`false`), `minimumReleaseAge` (`1440`),
-/// `minimumReleaseAgeIgnoreMissingTime` (`true`)) must therefore be
-/// written by [`current_settings`] and compared here, or pnpm would
-/// report drift and re-run a (no-op) install on every command after a
-/// pacquet install. `enableGlobalVirtualStore` is `undefined` by
-/// default (concrete only under `--global`/CI), so pacquet's omit-when-
-/// off encoding already matches. The `allowBuilds` coercion treats an
-/// absent value as an empty map on the read side, matching pnpm's
-/// tolerance of an absent `allowBuilds` key in the recorded state on
-/// the write side.
-/// The camelCase name (pnpm's workspace-state setting key) of the first
-/// recorded setting that differs from today's config, or `None` when
-/// they all match. `ignored_workspace_state_settings` lets callers skip
-/// keys such as `dev` / `optional` / `production`: `pnpm run` / `pnpm
-/// exec` always execute with the default dependency groups, so those
-/// never match the state written by a `--prod` / `--no-optional`
-/// install (pnpm's `ignoredWorkspaceStateSettings`).
+/// The first setting that differs from the last install. Commands such as
+/// `pnpm run` ignore dependency groups because they can run after a production-only install.
 pub(crate) fn first_setting_drift(
     state: &WorkspaceState,
     config: &Config,
@@ -300,17 +272,7 @@ impl SettingsComparison<'_> {
                 || recorded.node_linker_excluded != live.node_linker_excluded
         );
         return_drift_if!(self, "optional", recorded.optional != live.optional);
-        return_drift_if!(self, "overrides", recorded.overrides != live.overrides);
-        let package_extensions_drift = !package_extensions_match(
-            recorded.package_extensions.as_ref(),
-            live.package_extensions.as_ref(),
-        );
-        return_drift_if!(self, "packageExtensions", package_extensions_drift);
-        return_drift_if!(
-            self,
-            "ghReleaseTools",
-            recorded.gh_release_tools != live.gh_release_tools,
-        );
+        return_drift_if!(self, "settingsDigest", recorded.settings_digest != live.settings_digest,);
         None
     }
     fn workspace_policy_drift(&self) -> Option<&'static str> {
@@ -349,11 +311,16 @@ impl SettingsComparison<'_> {
     }
 }
 
-fn recorded_package_extensions(config: &Config) -> Option<serde_json::Value> {
-    config.package_extensions
+fn settings_digest(config: &Config) -> Option<String> {
+    let extensions = config.package_extensions
         .as_ref()
-        .map(serde_json::to_value)
-        .and_then(Result::ok)
+        .filter(|entries| !entries.is_empty());
+    let tools = release_tool_hashes(config);
+    if config.overrides.is_none() && extensions.is_none() && tools.is_none() {
+        return None;
+    }
+    let inputs = serde_json::json!([config.overrides, extensions, tools]);
+    Some(super::validation::value_digest(&inputs))
 }
 
 /// Build the [`WorkspaceStateSettings`] that today's install would
@@ -375,13 +342,9 @@ pub(crate) fn current_settings(
         dedupe_peers: Some(false),
         auto_dedupe: config.auto_dedupe.then_some(true),
         dev: Some(included.dev_dependencies),
-        // Mirror pnpm's writer, which omits the key for its `undefined`
-        // default and records a concrete value only when forced. pacquet
-        // has no `--global` flow, so the only "on" value it ever writes
-        // is `true`; an off store maps back to the omitted `None`.
         enable_global_virtual_store: config.enable_global_virtual_store.then_some(true),
         exclude_links_from_lockfile: Some(config.exclude_links_from_lockfile),
-        gh_release_tools: release_tool_hashes(config),
+        settings_digest: settings_digest(config),
         hoist_pattern: config.hoist_pattern.clone(),
         hoist_workspace_packages: Some(config.hoist_workspace_packages),
         ignored_optional_dependencies: None,
@@ -395,8 +358,6 @@ pub(crate) fn current_settings(
             config.node_linker_excluded.clone()
         }),
         optional: Some(included.optional_dependencies),
-        overrides: recorded_overrides(config),
-        package_extensions: recorded_package_extensions(config),
         patched_dependencies: config.patched_dependencies.clone(),
         peers_suffix_max_length: Some(
             u32::try_from(config.peers_suffix_max_length).unwrap_or(u32::MAX),
@@ -504,16 +465,6 @@ pub(crate) fn catalogs_cache_matches(
     let recorded = recorded.cloned().map_or_else(empty_json_object, filter_null_object_values);
     let current = filter_null_object_values(catalogs_to_json(current));
     recorded == current
-}
-
-fn recorded_overrides(config: &Config) -> Option<std::collections::BTreeMap<String, String>> {
-    config.overrides
-        .as_ref()
-        .map(|map| {
-            map.iter()
-                .map(|(key, value)| (key.clone(), value.clone()))
-                .collect()
-        })
 }
 
 #[cfg(test)]

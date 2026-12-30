@@ -261,7 +261,8 @@ fn transplanted_node_modules_is_not_up_to_date() {
     let validated = load_workspace_state(&checkout)
         .expect("read the transplanted state")
         .expect("a transplanted state")
-        .last_validated_timestamp;
+        .last_validated_timestamp
+        / 1_000_000;
     for file in ["package.json", "pnpm-lock.yaml"] {
         set_mtime_ms(&checkout.join(file), validated - 2 * MTIME_STEP_MS);
     }

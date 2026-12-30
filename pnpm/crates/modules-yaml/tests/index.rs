@@ -11,7 +11,6 @@ use pnpm_modules_yaml::{
     Host,
     LayoutVersion,
     Modules,
-    read_modules_layout,
     read_modules_manifest,
     write_modules_manifest,
 };
@@ -41,15 +40,14 @@ fn write_modules_manifest_and_read_modules_manifest() {
             "optionalDependencies": true,
         },
         "ignoredBuilds": [],
-        "layoutVersion": 5,
+        "layoutVersion": 6,
         "packageManager": "pnpm@2",
         "pendingBuilds": [],
         "publicHoistPattern": [],
-        "prunedAt": "Thu, 01 Jan 1970 00:00:00 GMT",
+        "prunedAtSeconds": 0,
         "registries": {
             "default": "https://registry.npmjs.org/",
         },
-        "shamefullyHoist": false,
         "skipped": [],
         "storeDir": "/.pnpm-store",
         "virtualStoreDir": modules_dir.join(".pnpm"),
@@ -76,64 +74,6 @@ fn write_modules_manifest_and_read_modules_manifest() {
 }
 
 #[test]
-fn read_legacy_shamefully_hoist_true_manifest() {
-    let manifest = env!("CARGO_MANIFEST_DIR")
-        .pipe(Path::new)
-        .join("tests/fixtures/old-shamefully-hoist")
-        .pipe_as_ref(read_modules_manifest::<Host>)
-        .expect("read manifest")
-        .expect("modules manifest exists");
-
-    assert_eq!(manifest.public_hoist_pattern.as_deref(), Some(&["*".to_string()][..]));
-    assert_eq!(
-        manifest.hoisted_dependencies,
-        IndexMap::from([
-            (
-                "/accepts/1.3.7".to_string(),
-                IndexMap::from([("accepts".to_string(), HoistKind::Public)]),
-            ),
-            (
-                "/array-flatten/1.1.1".to_string(),
-                IndexMap::from([("array-flatten".to_string(), HoistKind::Public)]),
-            ),
-            (
-                "/body-parser/1.19.0".to_string(),
-                IndexMap::from([("body-parser".to_string(), HoistKind::Public)]),
-            ),
-        ]),
-    );
-}
-
-#[test]
-fn read_legacy_shamefully_hoist_false_manifest() {
-    let manifest = env!("CARGO_MANIFEST_DIR")
-        .pipe(Path::new)
-        .join("tests/fixtures/old-no-shamefully-hoist")
-        .pipe_as_ref(read_modules_manifest::<Host>)
-        .expect("read manifest")
-        .expect("modules manifest exists");
-
-    assert_eq!(manifest.public_hoist_pattern.as_deref(), Some(&[][..]));
-    assert_eq!(
-        manifest.hoisted_dependencies,
-        IndexMap::from([
-            (
-                "/accepts/1.3.7".to_string(),
-                IndexMap::from([("accepts".to_string(), HoistKind::Private)]),
-            ),
-            (
-                "/array-flatten/1.1.1".to_string(),
-                IndexMap::from([("array-flatten".to_string(), HoistKind::Private)]),
-            ),
-            (
-                "/body-parser/1.19.0".to_string(),
-                IndexMap::from([("body-parser".to_string(), HoistKind::Private)]),
-            ),
-        ]),
-    );
-}
-
-#[test]
 fn write_modules_manifest_creates_node_modules_directory() {
     let temp_dir = tempfile::tempdir().expect("create temporary directory");
     let modules_dir = temp_dir.path().join("node_modules");
@@ -145,15 +85,14 @@ fn write_modules_manifest_creates_node_modules_directory() {
             "optionalDependencies": true,
         },
         "ignoredBuilds": [],
-        "layoutVersion": 5,
+        "layoutVersion": 6,
         "packageManager": "pnpm@2",
         "pendingBuilds": [],
         "publicHoistPattern": [],
-        "prunedAt": "Thu, 01 Jan 1970 00:00:00 GMT",
+        "prunedAtSeconds": 0,
         "registries": {
             "default": "https://registry.npmjs.org/",
         },
-        "shamefullyHoist": false,
         "skipped": [],
         "storeDir": "/.pnpm-store",
         "virtualStoreDir": modules_dir.join(".pnpm"),
@@ -232,8 +171,6 @@ fn write_and_read_manifest_with_long_dependency_path() {
         .expect("read manifest")
         .expect("manifest exists");
     assert_eq!(actual.hoisted_dependencies, manifest.hoisted_dependencies);
-
-    read_modules_layout::<Host>(modules_dir).expect("read layout").expect("layout exists");
 }
 
 #[test]
@@ -259,39 +196,13 @@ fn duplicate_json_keys_resolve_to_the_last_value() {
 }
 
 #[test]
-fn yaml_fallback_keeps_depth_budget() {
-    let temp_dir = tempfile::tempdir().expect("create temporary directory");
-    let modules_dir = temp_dir.path();
-    let nested_value = format!("{}null{}", "[".repeat(65), "]".repeat(65));
-    let content = format!("extra: {nested_value}\n");
-    fs::write(modules_dir.join(".modules.yaml"), content).expect("write manifest");
-
-    for result in [
-        read_modules_manifest::<Host>(modules_dir).map(drop),
-        read_modules_layout::<Host>(modules_dir).map(drop),
-    ] {
-        let error = result.expect_err("excessive depth must be rejected");
-        assert!(
-            error
-                .to_string()
-                .to_lowercase()
-                .contains("depth"),
-            "{error}",
-        );
-    }
-}
-
-/// A `layoutVersion` naming a layout this build does not emit reads as
-/// `None` through both readers, the install rebuilds `node_modules`
-/// rather than failing on a manifest it could otherwise read. `5.0` is
-/// the same number as `5` in JSON, so it is the same version here.
-#[test]
 fn incompatible_layout_versions_read_as_no_layout_version() {
     let temp_dir = tempfile::tempdir().expect("create temporary directory");
     let modules_dir = temp_dir.path();
     for (recorded, expected) in [
-        (json!(5), Some(LayoutVersion)),
-        (json!(5.0), Some(LayoutVersion)),
+        (json!(6), Some(LayoutVersion)),
+        (json!(5), None),
+        (json!(6.0), None),
         (json!(4), None),
         (json!(-1), None),
         (json!(5.5), None),
@@ -307,18 +218,15 @@ fn incompatible_layout_versions_read_as_no_layout_version() {
             .expect("read manifest")
             .expect("manifest exists");
         assert_eq!(manifest.layout_version, expected);
-        let layout =
-            read_modules_layout::<Host>(modules_dir).expect("read layout").expect("layout exists");
-        assert_eq!(layout.layout_version, expected);
     }
 }
 
 #[test]
-fn read_empty_modules_manifest_returns_none() {
+fn empty_manifest_requires_rebuild() {
     let modules_yaml = env!("CARGO_MANIFEST_DIR")
         .pipe(Path::new)
         .join("tests/fixtures/empty-modules-yaml")
         .pipe_as_ref(read_modules_manifest::<Host>)
-        .expect("read manifest");
-    assert_eq!(modules_yaml, None);
+        .unwrap_err();
+    assert!(matches!(modules_yaml, pnpm_modules_yaml::ReadModulesError::Recreate { .. }));
 }

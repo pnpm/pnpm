@@ -56,7 +56,7 @@ pub(super) fn present_builds_since(
 /// what it put on disk, so this is what separates the two for the previous
 /// install the way [`pnpm_deps_restorer::SkippedSnapshots`] does for this one.
 pub(super) fn previously_skipped(
-    modules_manifest: Option<&pnpm_modules_yaml::ModulesLayout>,
+    modules_manifest: Option<&pnpm_modules_yaml::Modules>,
 ) -> pnpm_deps_restorer::SkippedSnapshots {
     modules_manifest.map_or_else(pnpm_deps_restorer::SkippedSnapshots::default, |modules| {
         pnpm_deps_restorer::SkippedSnapshots::from_strings(&modules.skipped)
@@ -66,7 +66,7 @@ pub(super) fn previously_skipped(
 /// as not built, its `ignoredBuilds` and `pendingBuilds`. Empty on a first
 /// install.
 pub(super) fn prior_unbuilt_builds(
-    modules_manifest: Option<&pnpm_modules_yaml::ModulesLayout>,
+    modules_manifest: Option<&pnpm_modules_yaml::Modules>,
 ) -> pnpm_deps_restorer::UnbuiltBuilds {
     let mut unbuilt = pnpm_deps_restorer::UnbuiltBuilds::new();
     if let Some(modules) = modules_manifest {

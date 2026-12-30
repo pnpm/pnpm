@@ -86,7 +86,7 @@ fn serialize_git_resolution_drops_the_integrity() {
     let received = render_resolution(&resolution);
     eprintln!("RECEIVED:\n{received}");
     let expected = "resolution: {commit: e63c09e460269b0c535e4c34debf69bb91d57b22, repo: https://github.com/ksxnodemodules/ts-pipe-compose.git, type: git}";
-    assert_eq!(received, expected);
+    assert_eq!(received, super::expected_resolution(expected));
 }
 
 #[test]

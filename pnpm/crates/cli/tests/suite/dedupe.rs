@@ -682,10 +682,10 @@ fn dedupe_check_rejects_a_malformed_modules_manifest() {
     assert!(!output.status.success(), "dedupe check must reject malformed .modules.yaml");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("Failed to parse")
+        stderr.contains("Cannot read")
             && stderr.contains("node_modules")
             && stderr.contains(".modules.yaml")
-            && stderr.contains("<input>:1:6"),
+            && stderr.contains("Recreate"),
         "dedupe check must report the malformed modules manifest:\n{stderr}",
     );
 
@@ -1392,7 +1392,7 @@ fn dedupe_check_detects_config_dependency_changes_when_root_is_unselected() {
         .strip_prefix("---\n")
         .and_then(|content| content.split_once("\n---\n"))
         .expect("the root lockfile starts with an env document");
-    assert!(env_document.contains("'@pnpm.e2e/foo'"), "env document:\n{env_document}");
+    assert!(env_document.contains("@pnpm.e2e/foo"), "env document:\n{env_document}");
     assert_eq!(wanted_lockfile.as_bytes(), snapshots[0]);
     for (path, snapshot) in lockfiles.iter().zip(snapshots).skip(1) {
         assert_eq!(fs::read(path).unwrap(), snapshot);

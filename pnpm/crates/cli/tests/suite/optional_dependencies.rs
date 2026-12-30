@@ -30,7 +30,7 @@ fn read_wanted_lockfile(workspace: &Path) -> Lockfile {
 }
 
 fn read_skipped(workspace: &Path) -> Vec<String> {
-    pnpm_modules_yaml::read_modules_layout::<pnpm_modules_yaml::Host>(&workspace.join(
+    pnpm_modules_yaml::read_modules_manifest::<pnpm_modules_yaml::Host>(&workspace.join(
         "node_modules",
     ))
     .expect("read .modules.yaml")

@@ -576,7 +576,7 @@ fn an_install_removes_the_alias_link_of_a_tool() {
     pnpm_fs::symlink_dir(&slot, &project.modules().join(TOOL)).unwrap();
     fs::remove_dir_all(project.modules().join(".pnpm-tools")).unwrap();
     // The workspace state an earlier pnpm wrote does not vouch for the tree.
-    fs::remove_file(project.modules().join(".pnpm-workspace-state-v1.json")).unwrap();
+    fs::remove_file(project.modules().join(".pnpm-workspace-state-v2.json")).unwrap();
 
     project.pnpm(&["install"]);
 
@@ -597,7 +597,7 @@ fn dedupe_direct_deps_keeps_a_tool_the_root_lists_as_a_dependency() {
     project.pnpm(&["install"]);
     let tool = app.join("node_modules/.pnpm-tools").join(TOOL);
     assert!(has_entry(&tool));
-    fs::remove_file(project.modules().join(".pnpm-workspace-state-v1.json")).unwrap();
+    fs::remove_file(project.modules().join(".pnpm-workspace-state-v2.json")).unwrap();
 
     let output = project.pnpm(&["install", "--reporter=ndjson"]);
 
@@ -618,7 +618,7 @@ fn an_install_keeps_a_link_of_the_user_at_the_alias_of_a_tool() {
         fs::create_dir_all(project.modules().join("@pnpm.e2e")).unwrap();
         pnpm_fs::symlink_dir(&own, &project.modules().join(TOOL)).unwrap();
         fs::remove_dir_all(project.modules().join(".pnpm-tools")).unwrap();
-        fs::remove_file(project.modules().join(".pnpm-workspace-state-v1.json")).unwrap();
+        fs::remove_file(project.modules().join(".pnpm-workspace-state-v2.json")).unwrap();
 
         project.pnpm(&["install"]);
 

@@ -337,7 +337,7 @@ where
     /// `workspace:` dependencies still resolve to their projects.
     ///
     /// The source workspace also still owns `pnpm-lock.yaml` and
-    /// `node_modules/.pnpm-workspace-state-v1.json`, and this install
+    /// `node_modules/.pnpm-workspace-state-v2.json`, and this install
     /// describes the deployed project rather than the workspace, so
     /// nothing is written to either (pnpm's `saveLockfile: false`).
     pub async fn run_legacy_deploy<Reporter: self::Reporter + 'static>(

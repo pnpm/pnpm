@@ -27,9 +27,6 @@ pub trait FsWrite {
 }
 
 /// Capability trait: read the current wall-clock time as a [`SystemTime`].
-///
-/// Decoupled from [`SystemTime::now`] so tests can fake the clock and
-/// assert deterministic `prunedAt` values.
 pub trait Clock {
     fn now() -> SystemTime;
 }

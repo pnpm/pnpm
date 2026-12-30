@@ -314,7 +314,7 @@ fn strict_peer_dependencies_saves_no_lockfile_for_a_rejected_graph() {
             "`pnpm {args:?}` must leave the lockfile as it was",
         );
         assert!(
-            !workspace.join("node_modules/.pnpm-workspace-state-v1.json").exists(),
+            !workspace.join("node_modules/.pnpm-workspace-state-v2.json").exists(),
             "`pnpm {args:?}` must drop the workspace state",
         );
     }
@@ -612,7 +612,7 @@ fn strict_peer_dependencies_drops_the_workspace_state_when_a_script_fails() {
         .output()
         .expect("run pnpm install");
     assert!(output.status.success(), "a satisfied install must succeed: {output:?}");
-    let state_path = workspace.join("node_modules/.pnpm-workspace-state-v1.json");
+    let state_path = workspace.join("node_modules/.pnpm-workspace-state-v2.json");
     assert!(state_path.exists(), "the satisfied install records the workspace state");
 
     write_manifest("2.0.0", serde_json::json!({ "postinstall": "exit 1" }));
@@ -726,7 +726,7 @@ fn strict_peer_dependencies_keeps_the_rejection_through_a_filtered_install() {
     let output = install(&["install", "--filter", "other"]);
     assert!(output.status.success(), "the filtered install must succeed: {output:?}");
     assert!(
-        !workspace.join("node_modules/.pnpm-workspace-state-v1.json").exists(),
+        !workspace.join("node_modules/.pnpm-workspace-state-v2.json").exists(),
         "the filtered install must not vouch for the rejected tree",
     );
     let output = install(&["install"]);

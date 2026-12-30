@@ -255,7 +255,7 @@ fn a_removed_workspace_link_is_relinked() {
 /// Strip the manifest records from the workspace state, as an older pnpm
 /// would have written it.
 fn remove_manifest_records(workspace: &Path) {
-    let state_path = workspace.join("node_modules/.pnpm-workspace-state-v1.json");
+    let state_path = workspace.join("node_modules/.pnpm-workspace-state-v2.json");
     let mut state: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(&state_path).expect("read the state"))
             .expect("parse the state");
@@ -268,7 +268,7 @@ fn remove_manifest_records(workspace: &Path) {
 }
 
 fn state_text(workspace: &Path) -> String {
-    fs::read_to_string(workspace.join("node_modules/.pnpm-workspace-state-v1.json"))
+    fs::read_to_string(workspace.join("node_modules/.pnpm-workspace-state-v2.json"))
         .expect("read the state")
 }
 

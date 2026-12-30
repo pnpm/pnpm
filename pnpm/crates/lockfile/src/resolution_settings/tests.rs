@@ -48,7 +48,16 @@ importers:
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("pnpm-lock.yaml");
     lockfile.save_to_path(&path, SymlinkedLockfile::Refuse).unwrap();
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), yaml);
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let expected: Value = serde_saphyr::from_str(yaml).unwrap();
+    assert_eq!(saved, expected);
+    assert!(
+        saved["settings"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .is_sorted(),
+    );
 }
 
 fn recorded() -> ResolutionSettings {

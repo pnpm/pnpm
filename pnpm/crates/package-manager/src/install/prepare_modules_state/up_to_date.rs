@@ -15,7 +15,7 @@ use super::super::{
     verify_lockfile_eagerly,
 };
 use crate::install_state::{
-    filesystem_now_ms_in_modules,
+    filesystem_now_ns_in_modules,
     materialized_shape_matches,
     validation::{
         project_bins_digest,
@@ -61,14 +61,14 @@ pub(super) struct FrozenTreeUpToDate<'a> {
     pub(crate) repeat: crate::install::state_options::RepeatInstallPolicy<'a>,
     pub(super) lockfile: Option<&'a Lockfile>,
     pub(super) current_lockfile: Option<&'a Lockfile>,
-    pub(super) modules_manifest: Option<&'a pnpm_modules_yaml::ModulesLayout>,
+    pub(super) modules_manifest: Option<&'a pnpm_modules_yaml::Modules>,
     pub(crate) recorded: crate::install::state_options::RecordedWorkspace<'a>,
 }
 /// The lockfile and modules manifest of a tree nothing has to be done to, or
 /// `None` when the install has to materialize.
 pub(super) fn frozen_tree_up_to_date<'a>(
     context: &FrozenTreeUpToDate<'a>,
-) -> Option<(&'a Lockfile, &'a pnpm_modules_yaml::ModulesLayout)> {
+) -> Option<(&'a Lockfile, &'a pnpm_modules_yaml::Modules)> {
     let config = context.tree.config;
     // `--force` reinstalls everything, so an up-to-date tree must not
     // short-circuit the materialization.
@@ -148,7 +148,7 @@ fn workspace_layout_unchanged(context: &FrozenTreeUpToDate<'_>) -> bool {
 fn tree_contents_intact(
     context: &FrozenTreeUpToDate<'_>,
     current: &Lockfile,
-    modules: &pnpm_modules_yaml::ModulesLayout,
+    modules: &pnpm_modules_yaml::Modules,
 ) -> bool {
     let config = context.tree.config;
     let skipped = crate::SkippedSnapshots::from_strings(&modules.skipped);
@@ -194,7 +194,7 @@ fn bins_resolve_where_the_tree_is(context: &FrozenTreeUpToDate<'_>, current: &Lo
 /// records on its own.
 fn build_state_unchanged(
     context: &FrozenTreeUpToDate<'_>,
-    modules: &pnpm_modules_yaml::ModulesLayout,
+    modules: &pnpm_modules_yaml::Modules,
 ) -> bool {
     let config = context.tree.config;
     !has_newly_allowed_ignored_builds(modules, config)
@@ -219,7 +219,7 @@ fn build_state_unchanged(
 }
 pub(super) fn modules_cache_prune_due(
     config: &Config,
-    modules_manifest: Option<&pnpm_modules_yaml::ModulesLayout>,
+    modules_manifest: Option<&pnpm_modules_yaml::Modules>,
 ) -> bool {
     let now = SystemTime::now();
     let effective_now = config.source_date_epoch.map_or(now, |epoch| epoch.min(now));
@@ -229,7 +229,7 @@ pub(super) fn modules_cache_prune_due(
                 config.virtual_store_dir(),
                 &config.global_virtual_store_dir,
             ),
-            Some(modules.pruned_at.as_str()),
+            Some(modules.pruned_at),
             config.modules_cache_max_age,
             effective_now,
         )
@@ -243,7 +243,7 @@ pub(super) struct UpToDateInstall<'a, 'install> {
         crate::install::state_options::LockfileVerificationInputs<'a, 'install>,
     pub(crate) write: crate::install::state_options::LockfileWritePolicy,
     pub(super) wanted_lockfile: &'a Lockfile,
-    pub(super) modules: &'a pnpm_modules_yaml::ModulesLayout,
+    pub(super) modules: &'a pnpm_modules_yaml::Modules,
     pub(super) supported_architectures:
         Option<&'a pnpm_package_is_installable::SupportedArchitectures>,
     pub(super) carried_state: CarriedWorkspaceState,
@@ -332,7 +332,7 @@ pub(super) fn refresh_up_to_date_workspace<Reporter: self::Reporter>(
             workspace_projects: context.projects.workspace_projects,
             lockfile: Some(context.wanted_lockfile),
         },
-        filesystem_now_ms: filesystem_now_ms_in_modules(
+        filesystem_now_ns: filesystem_now_ns_in_modules(
             &context.tree.config.workspace_state_modules_dir(context.tree.workspace_root),
         ),
         carried: crate::install::CarriedSettings::after_install(

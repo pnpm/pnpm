@@ -771,7 +771,7 @@ fn json_document_with_todays_version_is_todays_format() {
     assert!(!lockfile.is_next_format());
     assert_eq!(lockfile.snapshots.as_ref().map(std::collections::HashMap::len), Some(1));
     let yaml = lockfile.to_yaml_string().expect("render today's format");
-    assert!(yaml.starts_with("lockfileVersion: '9.0'\n"), "{yaml}");
+    assert!(yaml.contains(r#""lockfileVersion": "9.0""#), "{yaml}");
 }
 
 /// A catalog specifier of `npm:` alone, or one whose target starts with a
@@ -845,8 +845,9 @@ fn current_lockfile_stays_suffixed_under_the_next_version() {
     lockfile.save_current_to_install_state_dir(dir.path()).expect("save the current lockfile");
     let text = std::fs::read_to_string(dir.path().join(Lockfile::CURRENT_FILE_NAME))
         .expect("read the current lockfile");
-    assert!(text.starts_with("lockfileVersion: '13.0'"), "{text}");
-    assert!(text.contains("  fs-impl@4.8.4(buffer-impl@3.7.1):"), "{text}");
+    let current: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(current["lockfileVersion"], "13.0");
+    assert!(current["snapshots"]["fs-impl@4.8.4(buffer-impl@3.7.1)"].is_object(), "{text}");
     let read = Lockfile::load_current_from_install_state_dir(dir.path())
         .expect("load the current lockfile")
         .expect("the current lockfile has content");
@@ -2132,7 +2133,7 @@ fn next_format_writes_tool_keys_and_reads_both_spellings() {
     };
     assert_eq!(parse(&tool_spelling(RUNTIME_LOCKFILE)), lockfile);
     let v9_text = lockfile.to_yaml_string().expect("render the v9 format");
-    assert_eq!(v9_text.matches("node@runtime:22.0.0:").count(), 2, "{v9_text}");
+    assert_eq!(v9_text.matches(r#""node@runtime:22.0.0""#).count(), 2, "{v9_text}");
     assert!(!v9_text.contains("tool:"), "{v9_text}");
 
     let (next_text, _) = written_and_read(&lockfile);

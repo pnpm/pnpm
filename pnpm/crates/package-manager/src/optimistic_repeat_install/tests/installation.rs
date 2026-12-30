@@ -348,7 +348,7 @@ fn returns_skipped_when_config_disabled() {
     );
     assert!(matches!(decision, Decision::Skipped { reason } if reason.contains("disabled")));
 }
-/// No `.pnpm-workspace-state-v1.json` on disk → cannot prove
+/// No `.pnpm-workspace-state-v2.json` on disk → cannot prove
 /// freshness.
 #[test]
 fn returns_skipped_when_no_state_file() {
@@ -1011,23 +1011,23 @@ fn modified_at_or_after_compares_at_nanosecond_precision() {
     let ns = ms * 1_000_000; // the same instant, in ns
 
     // Whole-second (coarse filesystem) mtime: the whole second is possibly-after.
-    let coarse = FileMtime { ms, ns, whole_second: true };
-    assert!(modified_at_or_after(coarse, ms));
-    assert!(modified_at_or_after(coarse, ms + 999));
+    let coarse = FileMtime { ns, whole_second: true };
+    assert!(modified_at_or_after(coarse, ns));
+    assert!(modified_at_or_after(coarse, ns + 999_000_000));
     // The reference is in a later second: the whole second is before it.
-    assert!(!modified_at_or_after(coarse, ms + 1_000));
+    assert!(!modified_at_or_after(coarse, ns + 1_000_000_000));
 
     // Sub-second mtime exactly on the millisecond boundary: equal is not after.
-    let on_boundary = FileMtime { ms, ns, whole_second: false };
-    assert!(!modified_at_or_after(on_boundary, ms));
-    assert!(!modified_at_or_after(on_boundary, ms + 1));
-    assert!(modified_at_or_after(on_boundary, ms - 1));
+    let on_boundary = FileMtime { ns, whole_second: false };
+    assert!(!modified_at_or_after(on_boundary, ns));
+    assert!(!modified_at_or_after(on_boundary, ns + 1));
+    assert!(modified_at_or_after(on_boundary, ns - 1));
 
     // Same millisecond as the reference, half a millisecond later: the
     // millisecond values tie, but the nanosecond mtime does not, so the
     // edit is still seen (the same-millisecond flake this guards against).
-    let later_in_same_ms = FileMtime { ms, ns: ns + 500_000, whole_second: false };
-    assert!(modified_at_or_after(later_in_same_ms, ms));
+    let later_in_same_ms = FileMtime { ns: ns + 500_000, whole_second: false };
+    assert!(modified_at_or_after(later_in_same_ms, ns));
 }
 /// The reproduction command spells the dependency-group flags the way
 /// the CLI accepts them

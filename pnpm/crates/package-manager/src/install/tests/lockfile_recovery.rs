@@ -224,7 +224,7 @@ fn sync_fast_path_reads_the_workspace_root_wanted_lockfile_from_a_member() {
     workspace_state::update_workspace_state(
         &workspace_root,
         &pnpm_workspace_state::WorkspaceState {
-            last_validated_timestamp: validated_at,
+            last_validated_timestamp: validated_at * 1_000_000,
             projects,
             pnpmfiles: Vec::new(),
             filtered_install: false,
@@ -374,7 +374,7 @@ pub(super) async fn optimistic_repeat_install_does_not_short_circuit_when_lockfi
         &pnpm_workspace_state::WorkspaceState {
             last_validated_timestamp: pnpm_testing_utils_registry::fs::backdate_existing_files(
                 &dirs.project_root,
-            ),
+            ) * 1_000_000,
             projects,
             pnpmfiles: Vec::new(),
             filtered_install: false,

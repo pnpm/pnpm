@@ -1694,7 +1694,7 @@ fn filtered_install_that_prunes_direct_dependencies_does_not_vouch_for_the_works
 
     let read_state = || -> serde_json::Value {
         serde_json::from_str(
-            &fs::read_to_string(workspace.join("node_modules/.pnpm-workspace-state-v1.json"))
+            &fs::read_to_string(workspace.join("node_modules/.pnpm-workspace-state-v2.json"))
                 .expect("read workspace state"),
         )
         .expect("parse workspace state")

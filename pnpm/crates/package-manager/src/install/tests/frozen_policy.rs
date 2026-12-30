@@ -130,7 +130,7 @@ async fn frozen_lockfile_disables_optimistic_short_circuit() {
         &pnpm_workspace_state::WorkspaceState {
             last_validated_timestamp: pnpm_testing_utils_registry::fs::backdate_existing_files(
                 &dirs.project_root,
-            ),
+            ) * 1_000_000,
             projects,
             pnpmfiles: Vec::new(),
             filtered_install: false,

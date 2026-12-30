@@ -53,7 +53,7 @@ pub(crate) struct InstallSaveOptions {
     /// owns that lockfile, so the run must leave it untouched.
     pub(crate) lockfile: bool,
     /// Whether the run may record itself in
-    /// `node_modules/.pnpm-workspace-state-v1.json`. `false` for an install
+    /// `node_modules/.pnpm-workspace-state-v2.json`. `false` for an install
     /// whose importers are not the workspace's projects, so that state
     /// keeps describing the workspace's last install.
     pub(crate) workspace_state: bool,
@@ -62,7 +62,7 @@ pub(crate) struct InstallSaveOptions {
     /// either. Only `pnpm dedupe --check` sets it.
     pub(crate) lockfile_check: Option<LockfileCheckSink>,
     /// Overrides `lockfile_policy.trust` when recording `trustLockfile` in
-    /// `.pnpm-workspace-state-v1.json`, for `pnpr` link passes that skip local
+    /// `.pnpm-workspace-state-v2.json`, for `pnpr` link passes that skip local
     /// verification after verifying against `pnpr` under the user's policy.
     pub(crate) recorded_trust_lockfile: Option<bool>,
 }

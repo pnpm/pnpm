@@ -25,6 +25,7 @@ use pnpm_fs::{
     resolve_path_with_symlinks,
     to_native_separators,
 };
+use pnpm_workspace_state::WORKSPACE_STATE_FILENAME;
 use serde_json::Value;
 use std::{
     borrow::Cow,
@@ -40,15 +41,14 @@ use std::{
 /// alongside the regular package directories. Any other dotfile (e.g.
 /// `.cache`) is left in place.
 pub(super) const PNPM_HIDDEN_ENTRIES: &[&str] =
-    &[".bin", ".modules.yaml", ".pnpm", ".pnpm-workspace-state-v1.json"];
+    &[".bin", ".modules.yaml", ".pnpm", WORKSPACE_STATE_FILENAME];
 
 /// Hidden entries removed from the shared workspace `node_modules` when a
 /// narrowed clean targets the root importer: `.pnpm` and `.modules.yaml` back
 /// unselected workspace members and stay in place, while
-/// `.pnpm-workspace-state-v1.json` is removed so subsequent installs do not
+/// `.pnpm-workspace-state-v2.json` is removed so subsequent installs do not
 /// short-circuit over the cleaned project.
-pub(super) const PNPM_NARROWED_SHARED_HIDDEN_ENTRIES: &[&str] =
-    &[".bin", ".pnpm-workspace-state-v1.json"];
+pub(super) const PNPM_NARROWED_SHARED_HIDDEN_ENTRIES: &[&str] = &[".bin", WORKSPACE_STATE_FILENAME];
 
 pub(super) struct CleanRun<'a> {
     pub(super) config: &'a Config,
@@ -278,7 +278,7 @@ pub(super) fn invalidate_workspace_state(
     shared_modules: &Path,
 ) -> miette::Result<()> {
     let Some(state_path) =
-        resolve_inside(real_root_dir, &shared_modules.join(".pnpm-workspace-state-v1.json"))
+        resolve_inside(real_root_dir, &shared_modules.join(WORKSPACE_STATE_FILENAME))
     else {
         return Ok(());
     };

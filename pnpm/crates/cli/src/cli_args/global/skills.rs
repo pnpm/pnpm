@@ -5,7 +5,6 @@ use miette::{
 };
 use pnpm_modules_yaml::{
     Host,
-    read_modules_layout,
     read_modules_manifest,
     write_modules_manifest,
 };
@@ -75,7 +74,7 @@ impl RemovedSkillLinks {
 }
 
 fn recorded_links(install_dir: &Path) -> miette::Result<Vec<String>> {
-    read_modules_layout::<Host>(&install_dir.join("node_modules"))
+    read_modules_manifest::<Host>(&install_dir.join("node_modules"))
         .into_diagnostic()
         .wrap_err_with(|| format!("read skill links for {}", install_dir.display()))
         .map(|modules| modules.and_then(|modules| modules.linked_skills))

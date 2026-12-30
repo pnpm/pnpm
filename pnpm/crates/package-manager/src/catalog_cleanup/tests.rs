@@ -708,6 +708,7 @@ async fn unavailable_trust_policy_warnings_do_not_fail_an_install_or_guess_unuse
         serde_json::json!({ "name": "project" }),
     );
     let mut config = Config::new();
+    config.workspace_dir = Some(dir.to_path_buf());
     config.unused_trust_policy_exclusions = UnusedEntryPolicy::Warn;
     config.trust_policy_exclude = Some(Vec::new());
     post_install_prune::<RecordingReporter>(&config, Some(dir), &manifest, MatureExclusions::Prune)

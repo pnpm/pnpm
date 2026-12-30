@@ -143,7 +143,7 @@ fn frozen_install_does_not_record_a_dedupe_baseline_and_repeat_install_skips_aft
 /// absent, what the next command's settings comparison reads as "no dedupe
 /// baseline has been established".
 fn recorded_auto_dedupe(workspace: &Path) -> Option<bool> {
-    let path = workspace.join("node_modules/.pnpm-workspace-state-v1.json");
+    let path = workspace.join("node_modules/.pnpm-workspace-state-v2.json");
     let state: pnpm_workspace_state::WorkspaceState =
         serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
     state.settings.auto_dedupe

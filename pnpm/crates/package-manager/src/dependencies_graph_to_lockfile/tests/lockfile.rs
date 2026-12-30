@@ -152,7 +152,10 @@ fn generated_lockfile_preserves_libc_manifest_shape() {
         },
     );
     eprintln!("GENERATED LOCKFILE:\n{yaml}\n");
-    assert_eq!(yaml, expected);
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&yaml).unwrap(),
+        serde_saphyr::from_str::<serde_json::Value>(&expected).unwrap(),
+    );
 }
 #[test]
 fn dedupe_peers_round_trips_through_lockfile_settings() {

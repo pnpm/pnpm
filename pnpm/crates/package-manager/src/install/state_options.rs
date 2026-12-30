@@ -35,8 +35,7 @@ pub(crate) struct CompletionMode {
 
 pub(crate) struct ApplyPriorState {
     pub(crate) lockfile: Option<Lockfile>,
-    pub(crate) layout: Option<pnpm_modules_yaml::ModulesLayout>,
-    pub(crate) metadata: Option<Modules>,
+    pub(crate) layout: Option<Modules>,
     pub(crate) is_inconsistent: bool,
     /// See [`RecordedWorkspace::moved`].
     pub(crate) tree_moved: bool,
@@ -115,8 +114,7 @@ pub(crate) struct ModulesTreeContext<'a> {
 
 #[derive(Clone, Copy)]
 pub(crate) struct PriorModulesState<'a> {
-    pub(crate) layout: Option<&'a pnpm_modules_yaml::ModulesLayout>,
-    pub(crate) metadata: Option<&'a Modules>,
+    pub(crate) layout: Option<&'a Modules>,
     pub(crate) is_inconsistent: bool,
     pub(crate) filtered_install: bool,
 }

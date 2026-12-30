@@ -226,7 +226,7 @@ fn update_dependency_groups(
     update: &UpdateOptions<'_>,
     owned: &UpdateResources,
 ) -> Vec<DependencyGroup> {
-    let prior_included = pnpm_modules_yaml::read_modules_layout::<pnpm_modules_yaml::Host>(
+    let prior_included = pnpm_modules_yaml::read_modules_manifest::<pnpm_modules_yaml::Host>(
         &update.config.modules_dir,
     )
     .ok()

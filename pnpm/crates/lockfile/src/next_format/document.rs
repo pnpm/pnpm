@@ -3,14 +3,12 @@
 
 use super::{
     NextImporter,
-    NextPackageOut,
     settings::NextSettingsOut,
 };
 use crate::{
     Lockfile,
     LockfileExtra,
     LockfileVersion,
-    PackageKey,
 };
 use serde::{
     Serialize,
@@ -35,8 +33,6 @@ pub(super) struct NextDocument<'a> {
         serialize_with = "sorted_map"
     )]
     importers: &'a HashMap<String, NextImporter>,
-    #[serde(skip_serializing_if = "HashMap::is_empty", serialize_with = "sorted_map")]
-    packages: &'a HashMap<PackageKey, NextPackageOut<'a>>,
     #[serde(skip_serializing_if = "is_none")]
     time: &'a Option<BTreeMap<String, String>>,
     #[serde(flatten, skip_serializing_if = "LockfileExtra::is_empty")]
@@ -47,13 +43,11 @@ impl<'a> NextDocument<'a> {
     pub(super) fn new(
         lockfile: &'a Lockfile,
         importers: &'a HashMap<String, NextImporter>,
-        packages: &'a HashMap<PackageKey, NextPackageOut<'a>>,
     ) -> Self {
         NextDocument {
             lockfile_version: &lockfile.lockfile_version,
             settings: NextSettingsOut::of(lockfile),
             importers,
-            packages,
             time: &lockfile.time,
             extra: &lockfile.extra,
         }

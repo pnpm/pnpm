@@ -42,7 +42,7 @@ use crate::install_state::{
     OptimisticRepeatInstallCheck,
     Scope,
     catalogs_cache_matches,
-    filesystem_now_ms_in_modules,
+    filesystem_now_ns_in_modules,
     first_setting_drift,
     validation::{
         FileDigest,
@@ -411,7 +411,7 @@ fn settle_moved_tree(
 }
 
 pub(super) fn validation_now(check: &OptimisticRepeatInstallCheck<'_>) -> Option<i64> {
-    filesystem_now_ms_in_modules(&check.config.workspace_state_modules_dir(check.workspace_root))
+    filesystem_now_ns_in_modules(&check.config.workspace_state_modules_dir(check.workspace_root))
 }
 
 /// Whether the configured patch files still hash to what the lockfile
@@ -535,7 +535,7 @@ fn refreshed_state(
             workspace_projects: check.manifests.workspace_projects,
             lockfile: None,
         },
-        filesystem_now_ms: filesystem_now,
+        filesystem_now_ns: filesystem_now,
         carried: crate::install::CarriedSettings {
             trust_lockfile: check.config.trust_lockfile,
             established_auto_dedupe: state.settings.auto_dedupe,

@@ -46,7 +46,7 @@ use std::{
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum NextPackageDep {
-    Text(SnapshotDepRef),
+    Text(#[serde(serialize_with = "super::super::reference::write_version")] SnapshotDepRef),
     Map(Box<NextPackageDepMap>),
 }
 
@@ -56,6 +56,7 @@ pub struct NextPackageDepMap {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub specifier: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "super::super::reference::write_optional_version")]
     pub version: Option<SnapshotDepRef>,
     #[serde(default, rename = "with", skip_serializing_if = "Option::is_none")]
     pub peers: Option<NamedBindings>,

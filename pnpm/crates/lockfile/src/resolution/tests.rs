@@ -26,24 +26,15 @@ fn integrity(integrity_str: &str) -> Integrity {
     integrity_str.parse().expect("parse integrity string")
 }
 
-/// Render a resolution exactly as it appears under a `packages:` entry, then
-/// dedent the `resolution:` block. Exercises the real write path: the deep key
-/// sort and the single-line-vs-block decision both depend on the `resolution`
-/// key and its enclosing `packages` context, so a bare top-level serialization
-/// would not reflect what pnpm writes.
-fn render_resolution(resolution: &LockfileResolution) -> String {
-    let document = serde_json::json!({
-        "packages": {
-            "p@1.0.0": { "resolution": serde_json::to_value(resolution).unwrap() },
-        },
-    });
-    serialize_yaml::to_string(&document)
-        .unwrap()
-        .lines()
-        .skip_while(|line| !line.trim_start().starts_with("resolution:"))
-        .map(|line| line.strip_prefix("    ").unwrap_or(line))
-        .collect::<Vec<_>>()
-        .join("\n")
+fn expected_resolution(fixture: &str) -> serde_json::Value {
+    serde_saphyr::from_str(fixture).unwrap()
+}
+
+fn render_resolution(resolution: &LockfileResolution) -> serde_json::Value {
+    let document = serde_json::json!({"packages": {"p@1.0.0": {"resolution": resolution}}});
+    let rendered = serialize_yaml::to_string(&document).unwrap();
+    let mut written: serde_json::Value = serde_json::from_str(&rendered).unwrap();
+    written["packages"]["p@1.0.0"].take()
 }
 
 // `select_platform_variant` / `libc_matches`. Slice B
