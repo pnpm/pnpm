@@ -3,6 +3,7 @@ use super::{
         WritePrivacy,
         write_target_text,
     },
+    manifest_lock::lock_workspace_manifest,
     read_if_present,
     routing::{
         ManifestTarget,
@@ -83,6 +84,8 @@ pub fn update_nested_setting(
     fields: &[&str],
     input: SettingInput,
 ) -> miette::Result<()> {
+    let _lock =
+        (scope == YamlConfigTarget::Project).then(|| lock_workspace_manifest(dir)).transpose()?;
     let (target, includes) = setting_target(dir, scope, key, fields)?;
     let text = read_if_present(&target.path)?.unwrap_or_default();
     let original = pnpm_yaml_document_sync::parse(&text)

@@ -68,6 +68,7 @@ use pnpm_catalogs_types::Catalogs;
 
 mod edit;
 mod flow;
+mod manifest_lock;
 mod model;
 mod nested_setting;
 mod render;
@@ -75,6 +76,7 @@ mod render;
 #[cfg(test)]
 mod tests;
 
+use manifest_lock::lock_workspace_manifest;
 use model::Manifest;
 use routing::{
     ManifestTarget,
@@ -311,33 +313,6 @@ pub fn update_workspace_manifest_with_pruned_exclusions(
         }
     }
     Ok(pruned)
-}
-
-/// Take the exclusive lock for the workspace manifest of `dir` until the
-/// returned handle drops. The lock is keyed by the root manifest path, so
-/// concurrent updates of one workspace take turns and the read-modify-write
-/// does not lose an entry another writer added.
-fn lock_workspace_manifest(dir: &Path) -> Result<std::fs::File, UpdateWorkspaceManifestError> {
-    let manifest_path = dir.join(WORKSPACE_MANIFEST_FILENAME);
-    let resolved = pnpm_fs::resolve_path_with_symlinks(&manifest_path)
-        .map_err(|source| UpdateWorkspaceManifestError::Lock {
-            path: manifest_path.clone(),
-            source,
-        })?;
-    let lock_path =
-        pnpm_fs::secure_user_lock_file_path("pnpm-workspace-manifests", &resolved, "lock")
-            .map_err(|source| UpdateWorkspaceManifestError::Lock {
-                path: manifest_path.clone(),
-                source,
-            })?;
-    let lock = pnpm_fs::open_secure_lock_file(&lock_path)
-        .map_err(|source| UpdateWorkspaceManifestError::Lock {
-            path: manifest_path.clone(),
-            source,
-        })?;
-    pnpm_fs::lock_file(&lock, pnpm_fs::LockMode::Exclusive)
-        .map_err(|source| UpdateWorkspaceManifestError::Lock { path: manifest_path, source })?;
-    Ok(lock)
 }
 
 /// The edits of [`update_workspace_manifest`] applied to one file, or `None`

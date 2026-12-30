@@ -105,14 +105,14 @@ impl PolicyExcludes {
 
 pub(crate) async fn handle_minimum_release_age_violations<ReporterImpl: Reporter>(
     config: &Config,
-    workspace_dir: &Path,
+    lockfile_dir: &Path,
     violations: &[ResolutionPolicyViolation],
     can_prompt: bool,
     policy_excludes: PolicyExcludes,
 ) -> Result<(), MinimumReleaseAgeError> {
     handle_minimum_release_age_violations_with::<ReporterImpl, _>(
         config,
-        workspace_dir,
+        lockfile_dir,
         violations,
         can_prompt,
         policy_excludes,
@@ -153,7 +153,7 @@ impl ApprovalPrompt for DialoguerPrompt {
 
 async fn handle_minimum_release_age_violations_with<ReporterImpl, Prompt>(
     config: &Config,
-    workspace_dir: &Path,
+    lockfile_dir: &Path,
     violations: &[ResolutionPolicyViolation],
     can_prompt: bool,
     policy_excludes: PolicyExcludes,
@@ -163,7 +163,7 @@ where
     ReporterImpl: Reporter,
     Prompt: ApprovalPrompt,
 {
-    let workspace_dir = excludes_workspace_dir(config, workspace_dir);
+    let workspace_dir = config.release_age_excludes_dir(lockfile_dir);
     let strict = config.resolved_minimum_release_age_strict();
     if !strict && policy_excludes != PolicyExcludes::Persist {
         return Ok(());
@@ -208,13 +208,6 @@ where
         &immature,
         ExcludeReportMode::ApprovedAtPrompt,
     )
-}
-
-fn excludes_workspace_dir<'a>(config: &'a Config, fallback: &'a Path) -> &'a Path {
-    config.target_workspace_dir
-        .as_deref()
-        .or(config.workspace_dir.as_deref())
-        .unwrap_or(fallback)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

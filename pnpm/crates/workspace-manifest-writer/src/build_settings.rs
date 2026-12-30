@@ -2,6 +2,7 @@ use super::{
     UpdateWorkspaceManifestError,
     edit,
     has_control_char,
+    manifest_lock::lock_workspace_manifest,
     model::Manifest,
     read_manifest_at,
     render,
@@ -283,6 +284,7 @@ fn update_allow_builds<'a, Entries>(
 where
     Entries: IntoIterator<Item = (&'a str, bool)>,
 {
+    let _lock = lock_workspace_manifest(dir)?;
     let (target, mut manifest) = read_owning_manifest(dir, "allowBuilds")?;
     let path = target.path.clone();
 
@@ -358,6 +360,7 @@ pub fn set_permissions<'a, Entries>(
 where
     Entries: IntoIterator<Item = (&'a str, PermissionValue)>,
 {
+    let _lock = lock_workspace_manifest(dir)?;
     let (target, mut manifest) = read_owning_manifest(dir, "allowBuilds")?;
     let path = target.path.clone();
     let entries: Vec<(&str, PermissionValue)> = entries.into_iter().collect();
@@ -481,6 +484,7 @@ pub fn scaffold_allow_builds<'a, Names>(
 where
     Names: IntoIterator<Item = &'a str>,
 {
+    let _lock = lock_workspace_manifest(dir)?;
     let (target, mut manifest) = read_owning_manifest(dir, "allowBuilds")?;
     let path = target.path.clone();
 

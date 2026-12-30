@@ -1111,6 +1111,7 @@ mod lockfile;
 
 mod configuration;
 
+mod release_age_excludes;
 mod release_age_prefetch;
 mod time_based_release_age;
 
