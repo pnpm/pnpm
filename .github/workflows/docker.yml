@@ -106,6 +106,9 @@ jobs:
             printf '%s\n' "$assets" | grep -qxF "pnpm-linux-${name}-musl.tar.gz" || alpine=false
           done
           echo "alpine=${alpine}" >> "$GITHUB_OUTPUT"
+          distroless=false
+          if [ "${VERSION%%.*}" -ge 12 ]; then distroless=true; fi
+          echo "distroless=${distroless}" >> "$GITHUB_OUTPUT"
           if [ "$alpine" = true ]; then
             for pair in amd64:x64 arm64:arm64; do
               key="${pair%:*}"
@@ -158,6 +161,22 @@ jobs:
           provenance: mode=max
           sbom: true
 
+      - name: Build and push distroless
+        if: steps.checksums.outputs.distroless == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ./docker
+          target: pnpm-distroless
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.IMAGE }}:${{ steps.meta.outputs.version }}-distroless
+          build-args: |
+            PNPM_VERSION=${{ steps.meta.outputs.version }}
+            PNPM_SHA256_AMD64=${{ steps.checksums.outputs.sha_amd64 }}
+            PNPM_SHA256_ARM64=${{ steps.checksums.outputs.sha_arm64 }}
+          provenance: mode=max
+          sbom: true
+
       # Runs after the builds so that every release published in the same
       # burst is listed by the time this run decides which tags it may move.
       - name: Move mutable tags
@@ -165,12 +184,16 @@ jobs:
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           ALPINE: ${{ steps.checksums.outputs.alpine }}
+          DISTROLESS: ${{ steps.checksums.outputs.distroless }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           releases="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
                         --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name')"
-          moves="$(.github/scripts/docker-image-tags.sh "$IMAGE" "$VERSION" "$ALPINE" <<< "$releases")"
+          variants=()
+          if [ "$ALPINE" = true ]; then variants+=(alpine); fi
+          if [ "$DISTROLESS" = true ]; then variants+=(distroless); fi
+          moves="$(.github/scripts/docker-image-tags.sh "$IMAGE" "$VERSION" "${variants[@]}" <<< "$releases")"
           while read -r target source; do
             [ -n "$target" ] || continue
             docker buildx imagetools create --tag "$target" "$source"
