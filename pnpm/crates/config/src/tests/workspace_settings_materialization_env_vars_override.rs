@@ -395,6 +395,24 @@ pub fn init_settings_come_from_workspace_yaml() {
 }
 
 #[test]
+pub fn init_section_from_workspace_yaml_is_overridden_by_env_and_flat_keys() {
+    fake_env!(load_with_fake_env);
+    let tmp = tempdir().unwrap();
+    fs::write(
+        tmp.path().join("pnpm-workspace.yaml"),
+        "init:\n  version: 2.0.0\n  license: MIT\n  author:\n    name: yaml\ninitLicense: ISC\n",
+    )
+    .expect("write to pnpm-workspace.yaml");
+
+    set_fake_env(&[("PNPM_CONFIG_INIT_VERSION", "3.0.0")]);
+    let config = load_with_fake_env(tmp.path());
+
+    assert_eq!(config.init_version.as_deref(), Some("3.0.0"));
+    assert_eq!(config.init_license.as_deref(), Some("MIT"));
+    assert_eq!(config.init_author_name.as_deref(), Some("yaml"));
+}
+
+#[test]
 pub fn node_version_from_pnpm_config_env_overrides_workspace_yaml() {
     fake_env!(load_with_fake_env);
     let tmp = tempdir().unwrap();

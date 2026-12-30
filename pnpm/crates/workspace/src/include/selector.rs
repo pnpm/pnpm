@@ -91,7 +91,7 @@ impl Include {
         let SettingSlot::Setting(name) = slot else {
             return false;
         };
-        if matches!(key, "agePolicy" | "trustPolicy") {
+        if matches!(key, "agePolicy" | "trustPolicy" | "init") {
             return true;
         }
         name.strip_suffix(".unused") == Some(key)
@@ -159,23 +159,53 @@ pub(super) fn defined_slots(key: &str, value: &Value) -> Vec<SettingSlot> {
     };
     match key {
         "agePolicy" => add_age_policy_slots(&mut slots, value),
-        "trustPolicy" => {
-            for (field, alias) in [
+        "init" => add_init_slots(&mut slots, value),
+        "trustPolicy" => add_defined_aliases(
+            &mut slots,
+            value,
+            &[
                 ("exclude", "trustPolicyExclude"),
                 ("unused", "trustPolicyExcludePrune"),
                 ("ignoreAfter", "trustPolicyIgnoreAfter"),
-            ] {
-                if value
-                    .get(field)
-                    .is_some_and(|field| !field.is_null())
-                {
-                    slots.push(SettingSlot::Setting(alias.to_owned()));
-                }
-            }
-        }
+            ],
+        ),
         _ => add_option_slots(&mut slots, key, value),
     }
     slots
+}
+
+fn add_init_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
+    if !value.is_mapping() {
+        return;
+    }
+    add_defined_aliases(
+        slots,
+        value,
+        &[
+            ("type", "initType"),
+            ("packageManager", "initPackageManager"),
+            ("version", "initVersion"),
+            ("license", "initLicense"),
+        ],
+    );
+    if let Some(author) = value.get("author").filter(|author| author.is_mapping()) {
+        add_defined_aliases(
+            slots,
+            author,
+            &[("name", "initAuthorName"), ("email", "initAuthorEmail"), ("url", "initAuthorUrl")],
+        );
+    }
+}
+
+fn add_defined_aliases(slots: &mut Vec<SettingSlot>, value: &Value, aliases: &[(&str, &str)]) {
+    for &(field, alias) in aliases {
+        if value
+            .get(field)
+            .is_some_and(|field| !field.is_null())
+        {
+            slots.push(SettingSlot::Setting(alias.to_owned()));
+        }
+    }
 }
 
 fn add_age_policy_slots(slots: &mut Vec<SettingSlot>, value: &Value) {

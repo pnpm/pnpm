@@ -68,7 +68,7 @@ impl WorkspaceSettings {
             )*};
         }
 
-        self.flatten_release_policies();
+        self.flatten_grouped_settings();
         self.flatten_package_maps();
         identically_named_settings!(apply);
         self.apply_lockfile(config);

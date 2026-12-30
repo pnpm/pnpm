@@ -49,6 +49,16 @@ fn reset_node_package_map(config: &mut Config, defaults: &Config, key: &str) -> 
     true
 }
 
+fn reset_init(config: &mut Config, defaults: &Config) {
+    config.init_package_manager = defaults.init_package_manager;
+    config.init_type = defaults.init_type;
+    config.init_author_name.clone_from(&defaults.init_author_name);
+    config.init_author_email.clone_from(&defaults.init_author_email);
+    config.init_author_url.clone_from(&defaults.init_author_url);
+    config.init_license.clone_from(&defaults.init_license);
+    config.init_version.clone_from(&defaults.init_version);
+}
+
 fn reset_age_policy(config: &mut Config, defaults: &Config) {
     config.minimum_release_age = defaults.minimum_release_age;
     config.minimum_release_age_strict = defaults.minimum_release_age_strict;
@@ -255,6 +265,7 @@ impl WorkspaceSettings {
     {
         match key {
             "agePolicy" => reset_age_policy(config, defaults),
+            "init" => reset_init(config, defaults),
             "trustPolicyExcludePrune" => {
                 config.unused_trust_policy_exclusions = defaults.unused_trust_policy_exclusions;
             }

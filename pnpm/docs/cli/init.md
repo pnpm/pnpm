@@ -40,6 +40,28 @@ Inside a workspace subpackage this flag has no effect. The pin is only added to 
 
 These settings fill in fields of the scaffolded `package.json`. They may be set in `pnpm-workspace.yaml`, in the [global configuration file](./config.md), or through the environment as `PNPM_CONFIG_INIT_VERSION` and friends.
 
+### init
+
+* Type: **Object**
+
+Groups the values `pnpm init` writes into the new `package.json`.
+
+```yaml title="pnpm-workspace.yaml"
+init:
+  type: module
+  packageManager: true
+  version: 2.0.0
+  license: MIT
+  author:
+    name: Zoltan Kochan
+    email: z@kochan.io
+    url: https://kochan.io
+```
+
+Each field takes precedence over its corresponding flat setting below in the same file. The flat settings, their environment variables, and the command-line flags keep working. If you use included files, keep both spellings of a setting in the same file.
+
+Keep the flat settings and leave out `init` until every contributor and CI job uses a pnpm version that supports it. Older versions can reject a workspace file that contains `init`. Before downgrading, move the values back to the flat settings and replace `init` in any `include` lists with the corresponding flat setting names.
+
 ### initPackageManager
 
 * Default: **true**

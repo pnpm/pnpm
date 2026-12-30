@@ -1,5 +1,8 @@
 use super::filter_hook_delta;
-use pnpm_config::Config;
+use pnpm_config::{
+    Config,
+    InitType,
+};
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
@@ -67,4 +70,50 @@ fn clearing_the_group_preserves_flat_values_set_by_the_same_hook() {
     super::apply_hook_delta(&mut config, &input, &hook, std::path::Path::new(".")).unwrap();
     assert_eq!(config.minimum_release_age, Some(120));
     assert_eq!(config.minimum_release_age_strict, Some(false));
+}
+
+#[test]
+fn grouped_init_hook_respects_individual_cli_options() {
+    let mut config = Config {
+        init_type: InitType::Module,
+        init_license: None,
+        init_author_name: None,
+        cli_settings: ["initType", "initLicense", "initAuthorName"].map(str::to_owned).into(),
+        ..Config::default()
+    };
+    let hook = json!({"init":{"type":"commonjs","license":"MIT","author":{"name":"pnpm","email":"dev@pnpm.com"}}});
+    super::apply_hook_delta(&mut config, &json!({}), &hook, std::path::Path::new(".")).unwrap();
+    assert_eq!(config.init_type, InitType::Module);
+    assert_eq!(config.init_license, None);
+    assert_eq!(config.init_author_name, None);
+    assert_eq!(config.init_author_email.as_deref(), Some("dev@pnpm.com"));
+}
+
+#[test]
+fn clearing_init_author_resets_all_author_settings() {
+    let mut config = Config {
+        init_author_name: Some("pnpm".to_owned()),
+        init_author_email: Some("dev@pnpm.com".to_owned()),
+        init_author_url: Some("https://pnpm.io".to_owned()),
+        ..Config::default()
+    };
+    let hook = json!({"init":{"author":null}});
+    super::apply_hook_delta(&mut config, &json!({}), &hook, std::path::Path::new(".")).unwrap();
+    assert_eq!(config.init_author_name, None);
+    assert_eq!(config.init_author_email, None);
+    assert_eq!(config.init_author_url, None);
+}
+
+#[test]
+fn clearing_init_preserves_flat_values_set_by_the_same_hook() {
+    let mut config = Config {
+        init_license: Some("MIT".to_owned()),
+        init_version: Some("2.0.0".to_owned()),
+        ..Config::default()
+    };
+    let input = json!({"init":{"license":"MIT","version":"2.0.0"}});
+    let hook = json!({"init":null,"initVersion":"3.0.0"});
+    super::apply_hook_delta(&mut config, &input, &hook, std::path::Path::new(".")).unwrap();
+    assert_eq!(config.init_license, None);
+    assert_eq!(config.init_version.as_deref(), Some("3.0.0"));
 }

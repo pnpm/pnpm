@@ -9,6 +9,7 @@ thread_local! {
 const UNREPORTED_SETTINGS: &[&str] = &[
     // Shapes only a file has; the resolved form reports elsewhere.
     "agePolicy",
+    "init",
     "registries",
     "namedRegistries",
     "catalog",
@@ -40,6 +41,8 @@ mod behavior_trust_policy_yaml_values;
 mod runtime;
 
 mod files;
+
+mod init_section;
 
 mod workspace_settings;
 
