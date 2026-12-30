@@ -270,6 +270,40 @@ test.each([
   expect(project.readLockfile()).toStrictEqual(lockfile)
 })
 
+test.each([true, false])('builds and hoists a deep dependency when its virtual store directory changes (frozenLockfile=%s)', async (frozenLockfile) => {
+  prepareEmpty()
+  fs.mkdirSync('child+pkg')
+  fs.writeFileSync('child+pkg/package.json', JSON.stringify({
+    name: 'child',
+    version: '1.0.0',
+    scripts: { install: 'node -e "fs.writeFileSync(\'built.txt\', \'\')"' },
+  }))
+  const manifest = { dependencies: { '@pnpm.e2e/pkg-with-1-dep': '100.0.0' } }
+  const opts = testDefaults({
+    fastUnpack: false,
+    hoistPattern: '*',
+    packageExtensions: { '@pnpm.e2e/dep-of-pkg-with-1-dep': { dependencies: { child: 'file:child+pkg' } } },
+    modulesCacheMaxAge: 0,
+  })
+  await install(manifest, opts)
+
+  // Simulate an existing install with the child's old directory and link.
+  const hoistedLink = path.resolve('node_modules/.pnpm/node_modules/child')
+  const target = fs.realpathSync(hoistedLink)
+  expect(fs.existsSync(path.join(target, 'built.txt'))).toBe(true)
+  const dir = path.dirname(path.dirname(target))
+  const oldDir = dir.replace(/_[0-9a-f]{32}$/, '')
+  expect(oldDir).not.toBe(dir)
+  fs.renameSync(dir, oldDir)
+  const parentLink = path.join(path.dirname(fs.realpathSync('node_modules/.pnpm/node_modules/@pnpm.e2e/dep-of-pkg-with-1-dep')), '../child')
+  await Promise.all([hoistedLink, parentLink].map(async (link) => symlinkDir(path.join(oldDir, 'node_modules/child'), link)))
+
+  await install(manifest, { ...opts, frozenLockfile, preferFrozenLockfile: false })
+  expect(fs.realpathSync(hoistedLink)).toBe(target)
+  expect(fs.realpathSync(parentLink)).toBe(target)
+  expect(fs.existsSync(path.join(target, 'built.txt'))).toBe(true)
+})
+
 test('update tarball local package when its integrity changes', async () => {
   const project = prepareEmpty()
 

@@ -4,6 +4,7 @@ import os from 'os'
 import path from 'path'
 import { lockfileToDepGraph, type LockfileToDepGraphOptions } from '@pnpm/deps.graph-builder'
 import { depPathToFilename } from '@pnpm/dependency-path'
+import { type DepPath } from '@pnpm/types'
 import { type LockfileObject } from '@pnpm/lockfile.fs'
 
 // A crafted lockfile whose `packages` depPath *key* carries a path-traversal
@@ -117,4 +118,16 @@ test('lockfileToDepGraph rejects a global-virtual-store slot whose version escap
   await expect(
     lockfileToDepGraph(lockfile, null, opts)
   ).rejects.toThrow(expect.objectContaining({ code: 'ERR_PNPM_INVALID_DEPENDENCY_NAME' }))
+})
+
+test('a skipped optional file dependency does not fall back to the local directory', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'graph-builder-'))
+  const opts = graphOpts(dir)
+  const lockfile = craftedLockfile('parent')
+  const parent = Object.values(lockfile.packages!)[0]
+  parent.optionalDependencies = { parent: 'file:../optional' }
+  opts.skipped.add('parent@file:../optional' as DepPath)
+  fs.mkdirSync(path.join(opts.virtualStoreDir, 'parent@1.0.0/node_modules/parent'), { recursive: true })
+  const { graph } = await lockfileToDepGraph(lockfile, lockfile, opts)
+  expect(Object.values(graph)[0].children).toEqual({})
 })

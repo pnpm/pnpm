@@ -215,7 +215,9 @@ export function hasDependencyWithRenamedDir (dependencies: Record<string, string
 function hasAmbiguousEscape (depPath: string, filename: string): boolean {
   if (!depPath.includes(':')) return false
   const withoutSuffix = removeSuffix(depPath)
-  const hasSuffix = withoutSuffix.length < depPath.length
+  const suffix = depPath.slice(withoutSuffix.length)
+  // A peer can itself be a URL, Git, or file dependency.
+  if (suffix.includes(':')) return true
   const pkgId = withoutSuffix.replace(/^\//, '')
   const isFileDepPath = pkgId.startsWith('file:')
   const versionSeparator = pkgId.indexOf('@', 1)
@@ -226,7 +228,7 @@ function hasAmbiguousEscape (depPath: string, filename: string): boolean {
   const location = version.slice(schemeEnd + 1)
   // Reserve the suffix for generated names. A literal path can have the same shape.
   if (/_[0-9a-f]{32}$/.test(filename)) return true
-  if (hasSuffix && !version.startsWith('file:')) return true
+  if (suffix && !version.startsWith('file:')) return true
   return /[+\\:*?"<>|#()]/.test(location)
 }
 

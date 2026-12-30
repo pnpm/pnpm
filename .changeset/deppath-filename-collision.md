@@ -1,6 +1,6 @@
 ---
 "@pnpm/core": patch
-"@pnpm/dependency-path": patch
+"@pnpm/dependency-path": minor
 "@pnpm/deps.graph-builder": patch
 "@pnpm/headless": patch
 "pnpm": patch

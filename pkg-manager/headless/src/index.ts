@@ -345,7 +345,8 @@ export async function headlessInstall (opts: HeadlessOptions): Promise<Installat
     supportedArchitectures: opts.supportedArchitectures,
     includeUnchangedDeps: (!equals(opts.currentHoistPattern, opts.hoistPattern ?? undefined)) ||
       (!equals(opts.currentPublicHoistPattern, opts.publicHoistPattern ?? undefined)) ||
-      lockfileRemovesPackages(currentLockfile, wantedLockfile),
+      lockfileRemovesPackages(currentLockfile, wantedLockfile) ||
+      (!opts.enableGlobalVirtualStore && hasTransitiveDepWithRenamedDir(filteredLockfile)),
   } as LockfileToDepGraphOptions
   const {
     directDependenciesByImporterId,
@@ -875,6 +876,15 @@ function lockfileRemovesPackages (currentLockfile: LockfileObject | null, wanted
   const wantedPackages = wantedLockfile.packages
   if (wantedPackages == null) return Object.keys(currentLockfile.packages).length > 0
   return Object.keys(currentLockfile.packages).some((depPath) => wantedPackages[depPath as DepPath] == null)
+}
+
+// An unchanged package may still link to the old directory of such a dependency.
+// Relinking needs the full graph: builds and hoisting only reach packages
+// through dependents that are in the graph.
+function hasTransitiveDepWithRenamedDir (lockfile: LockfileObject): boolean {
+  return Object.values(lockfile.packages ?? {}).some(({ dependencies, optionalDependencies }) =>
+    dp.hasDependencyWithRenamedDir(dependencies) || dp.hasDependencyWithRenamedDir(optionalDependencies)
+  )
 }
 
 async function linkAllPkgs (

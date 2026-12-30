@@ -189,3 +189,8 @@ test('getPkgIdWithPatchHash', () => {
 test('removeSuffix', () => {
   expect(removeSuffix('foo@1.0.0(patch_hash=0000)(@types/babel__core@7.1.14)')).toBe('foo@1.0.0')
 })
+test.each(['https://example.com/', 'file:'])('distinguishes escaped %s paths in peer suffixes', (scheme) => {
+  const first = `foo@1.0.0(peer@${scheme}a+b)`
+  const second = `foo@1.0.0(peer@${scheme}a/b)`
+  expect(depPathToFilename(first, 120)).not.toBe(depPathToFilename(second, 120))
+})
