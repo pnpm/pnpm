@@ -14,6 +14,12 @@ pnpm pkg fix
 
 Nested fields are addressed with dot-separated paths (e.g. `scripts.test`, `repository.url`).
 
+Put a key that contains a dot or a space in quotes and brackets:
+
+```sh
+pnpm pkg get "dependencies['lodash.merge']"
+```
+
 ## Commands
 
 ### get
