@@ -18,7 +18,7 @@ use crate::{
 };
 
 use cache::{
-    read_json,
+    read_manifest,
     resolve_catalog_specs,
 };
 use clap::Args;
@@ -407,7 +407,7 @@ fn get_bin_name(cached_dir: &Path) -> Result<String, DlxError> {
         &cached_dir.join("node_modules"),
         &pkg_name,
     );
-    let manifest = read_json(&pkg_dir.join("package.json"))?;
+    let manifest = read_manifest(&pnpm_package_manifest::project_manifest_path(&pkg_dir))?;
     let bins = get_bins_from_package_manifest::<CmdShimHost>(&manifest, &pkg_dir);
 
     match bins.as_slice() {
@@ -444,7 +444,7 @@ fn get_bin_name(cached_dir: &Path) -> Result<String, DlxError> {
 /// The first key of the installed manifest's `dependencies`, or of its
 /// `devDependencies` for a registry tool, which is only ever recorded there.
 fn get_pkg_name(cached_dir: &Path) -> Result<String, DlxError> {
-    let mut manifest = read_json(&cached_dir.join("package.json"))?;
+    let mut manifest = read_manifest(&cached_dir.join("package.json"))?;
     // The manifest writer records a `runtime:` dependency (e.g.
     // `pnpm dlx node@runtime:26.4.0`) as `engines.runtime` on disk;
     // reify it back into the dependency map (the same conversion the

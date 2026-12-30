@@ -21,7 +21,12 @@ use std::{
 };
 
 /// Read an installed manifest only from a real package directory and regular file.
-pub(crate) fn installed_package_manifest(modules: &Path, dir: &Path) -> Option<serde_json::Value> {
+/// The first of `basenames` that exists is the manifest.
+pub(crate) fn installed_package_manifest(
+    modules: &Path,
+    dir: &Path,
+    basenames: &[&str],
+) -> Option<serde_json::Value> {
     let parent = dir.parent()?;
     if parent != modules && !fs::symlink_metadata(parent).is_ok_and(|entry| entry.is_dir()) {
         return None;
@@ -29,11 +34,19 @@ pub(crate) fn installed_package_manifest(modules: &Path, dir: &Path) -> Option<s
     if !fs::symlink_metadata(dir).is_ok_and(|entry| entry.is_dir()) {
         return None;
     }
-    let manifest_path = dir.join("package.json");
-    if !fs::symlink_metadata(&manifest_path).is_ok_and(|entry| entry.is_file()) {
+    let (path, metadata) = basenames
+        .iter()
+        .map(|basename| dir.join(basename))
+        .find_map(|path| {
+            fs::symlink_metadata(&path)
+                .ok()
+                .map(|metadata| (path, metadata))
+        })?;
+    if !metadata.is_file() {
         return None;
     }
-    serde_json::from_slice(&fs::read(manifest_path).ok()?).ok()
+    let contents = fs::read_to_string(&path).ok()?;
+    pnpm_package_manifest::parse_project_manifest(&path, &contents).ok()
 }
 pub(crate) fn needs_approved_git_prepare(
     key: &PackageKey,
@@ -51,13 +64,18 @@ pub(crate) fn needs_approved_git_prepare(
             Ok(true),
         )
 }
+/// Whether `dir` holds the resolved package. Only `package.json` counts: an
+/// alternate manifest alone may be an import interrupted before the
+/// `package.json` it places last.
 pub(super) fn package_present_at(
     modules: &Path,
     dir: &Path,
     resolved: &super::walk::ResolvedReference<'_>,
     rebuild: Option<super::HoistedRebuild<'_>>,
 ) -> bool {
-    let Some(manifest) = installed_package_manifest(modules, dir) else { return false };
+    let Some(manifest) = installed_package_manifest(modules, dir, &["package.json"]) else {
+        return false;
+    };
     let expected_version = resolved.metadata.version
         .clone()
         .or_else(|| {
@@ -200,3 +218,6 @@ pub(super) fn path_relative_to_lockfile_dir(dir: &Path, lockfile_dir: &Path) -> 
         .map(|replace| replace.replace('\\', "/"))
         .unwrap_or_else(|_| dir.to_string_lossy().replace('\\', "/"))
 }
+
+#[cfg(test)]
+mod tests;

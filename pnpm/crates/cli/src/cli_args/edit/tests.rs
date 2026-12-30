@@ -200,6 +200,19 @@ fn package_dir_must_hold_the_selected_package() {
 }
 
 #[test]
+fn package_dir_must_hold_the_selected_package_in_any_manifest_format() {
+    for basename in ["package.json5", "package.yaml"] {
+        let dir = tempdir().unwrap();
+        fs::write(dir.path().join(basename), r#"{"name":"child","version":"1.0.0"}"#).unwrap();
+        let holds = |key: &str| verify_package_dir_holds(dir.path(), &key.parse().unwrap()).is_ok();
+        assert!(holds("child@1.0.0"), "{basename}");
+        assert!(holds("child@1.0.0(peer@2.0.0)"), "{basename}");
+        assert!(!holds("child@2.0.0"), "{basename}");
+        assert!(!holds("other@1.0.0"), "{basename}");
+    }
+}
+
+#[test]
 fn a_package_missing_from_the_lockfile_is_named_in_the_hint() {
     let report = missing_from_lockfile("left-pad");
     assert_eq!(report.to_string(), "Package 'left-pad' is missing from the installed lockfile");

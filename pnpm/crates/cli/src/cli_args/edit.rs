@@ -17,7 +17,6 @@ use pnpm_lockfile::{
 use pnpm_reporter::Reporter;
 use std::{
     env,
-    fs,
     path::{
         Path,
         PathBuf,
@@ -178,9 +177,9 @@ fn rebuildable_package_key(
 /// files the editor changes are the ones the rebuild selects. Only a registry
 /// version is compared, other resolutions carry no comparable version.
 fn verify_package_dir_holds(dir: &Path, key: &PackageKey) -> miette::Result<()> {
-    let manifest: serde_json::Value = fs::read(dir.join("package.json"))
+    let manifest = pnpm_package_manifest::safe_read_project_manifest_from_dir(dir)
         .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .flatten()
         .unwrap_or_default();
     let field = |name: &str| manifest.get(name).and_then(serde_json::Value::as_str);
     let name_matches = field("name") == Some(key.name.to_string().as_str());

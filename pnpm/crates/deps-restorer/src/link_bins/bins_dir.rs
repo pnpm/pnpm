@@ -40,7 +40,7 @@ use std::{
 /// The packages whose bins a pass links into `<modules_dir>/.bin`, in the form
 /// the linker knows them.
 ///
-/// A package without a `package.json` contributes nothing. Every other read or
+/// A package without a manifest contributes nothing. Every other read or
 /// parse error fails the pass.
 #[derive(Clone, Copy)]
 pub enum BinCandidates<'a> {

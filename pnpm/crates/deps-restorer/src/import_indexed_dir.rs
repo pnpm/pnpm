@@ -265,10 +265,11 @@ fn import_indexed_dir_once<Reporter: self::Reporter>(
         )
         .inspect(|()| unquarantine()),
         // Short-circuit only when the completion marker is present
-        // (pnpm's `pkgExistsAtTargetDir`, which checks `package.json`),
-        // not on mere directory existence. A marker-less directory is a
-        // partial import; repair it by re-running the non-destructive
-        // `populate_dir`. Ported from pnpm/pnpm#12204 (cbfeeef328).
+        // (pnpm's `pkgExistsAtTargetDir`, which probes the package
+        // manifest), not on mere directory existence. A marker-less
+        // directory is a partial import; repair it by re-running the
+        // non-destructive `populate_dir`. Ported from pnpm/pnpm#12204
+        // (cbfeeef328).
         //
         // Whose partial import it is decides how much the repair may
         // assume: a private target holds this install's own interrupted

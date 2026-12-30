@@ -667,3 +667,24 @@ fn assert_deploy_keeps_peer_contexts(workspace_dir: &Path, injected_path: &str) 
         assert_eq!(bases, [base], "{project} with {lib}");
     }
 }
+
+#[test]
+fn cannot_deploy_error_recognizes_a_deploy_script_in_any_manifest_format() {
+    for basename in ["package.json5", "package.yaml"] {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join(basename),
+            r#"{"name":"app","scripts":{"deploy":"echo deploy"}}"#,
+        )
+        .unwrap();
+        let report = super::cannot_deploy_error(dir.path());
+        assert_eq!(
+            report
+                .help()
+                .map(|help| help.to_string())
+                .as_deref(),
+            Some(r#"Maybe you wanted to invoke "pnpm run deploy""#),
+            "{basename}",
+        );
+    }
+}

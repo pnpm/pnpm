@@ -9,6 +9,7 @@ use super::{
     exact::all_imported_entries_match_exactly,
     file_fits_at,
     marker_file,
+    marker_present,
     populate_dir,
     symlinks::{
         SymlinkRoots,
@@ -231,7 +232,30 @@ fn the_cargo_checksum_manifest_is_the_marker_of_a_vendored_crate() {
         Some(".cargo-checksum.json"),
     );
     assert_eq!(marker_file(&cas_paths(&["index.js", "package.json"])), Some("package.json"));
+    assert_eq!(marker_file(&cas_paths(&["index.js", "package.json5"])), Some("package.json5"));
+    assert_eq!(marker_file(&cas_paths(&["index.js", "package.yaml"])), Some("package.yaml"));
+    assert_eq!(
+        marker_file(&cas_paths(&["package.yaml", "package.json5"])),
+        Some("package.json5"),
+        "the manifest precedence order picks package.json5 over package.yaml",
+    );
     assert_eq!(marker_file(&cas_paths(&[".appveyor.yml", "Cargo.toml"])), Some(".appveyor.yml"));
+}
+
+#[test]
+fn a_shared_slot_with_only_the_alternate_manifest_is_not_a_finished_import() {
+    let cas_paths: pnpm_fs::CasPaths = ["package.json", "package.yaml", "dist/main.js"]
+        .into_iter()
+        .map(|entry| (entry.to_string(), PathBuf::from("store").join(entry).into()))
+        .collect();
+    let dir = tempdir().unwrap();
+    fs::write(dir.path().join("package.yaml"), "{}").unwrap();
+    assert!(
+        !marker_present(dir.path(), &cas_paths),
+        "an interrupted shared import places the alternate manifest but not the marker",
+    );
+    fs::write(dir.path().join("package.json"), "{}").unwrap();
+    assert!(marker_present(dir.path(), &cas_paths));
 }
 
 #[test]

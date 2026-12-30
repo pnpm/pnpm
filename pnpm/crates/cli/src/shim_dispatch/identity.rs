@@ -6,6 +6,10 @@ use pnpm_crypto_hash::{
     create_hex_hash_bytes,
     create_hex_hash_from_file,
 };
+use pnpm_package_manifest::{
+    PROJECT_MANIFEST_BASENAMES,
+    parse_project_manifest,
+};
 use serde_json::Value;
 use std::path::{
     Path,
@@ -31,18 +35,35 @@ pub(super) struct LocalBinIdentity {
 pub(super) fn provider_of_target(target: &Path) -> Option<Provider> {
     let target = dunce::canonicalize(target).ok()?;
     let package_dir = package_dir_of_target(&target)?;
-    let manifest = std::fs::read(package_dir.join("package.json")).ok()?;
-    let parsed: Value = serde_json::from_slice(&manifest).ok()?;
-    let name = parsed
+    let (manifest, manifest_hash) = read_hashed_manifest(&package_dir)?;
+    let name = manifest
         .get("name")
         .and_then(Value::as_str)?
         .to_string();
-    Some(Provider { name, package_dir, manifest_hash: create_hex_hash_bytes(&manifest) })
+    Some(Provider { name, package_dir, manifest_hash })
+}
+
+/// The manifest in `dir` with the hash of its contents. Both come from one
+/// read, so an approval bound to the hash covers the values it was given for.
+pub(super) fn read_hashed_manifest(dir: &Path) -> Option<(Value, String)> {
+    let (path, contents) = PROJECT_MANIFEST_BASENAMES
+        .iter()
+        .map(|basename| dir.join(basename))
+        .find_map(|path| match std::fs::read_to_string(&path) {
+            Err(error) if pnpm_fs::is_not_found(&error) => None,
+            read => Some((path, read)),
+        })?;
+    let contents = contents.ok()?;
+    let manifest = parse_project_manifest(&path, &contents).ok()?;
+    Some((manifest, create_hex_hash_bytes(contents.as_bytes())))
 }
 
 pub(super) fn package_dir_of_target(target: &Path) -> Option<PathBuf> {
     for dir in target.parent()?.ancestors() {
-        if dir.join("package.json").is_file() {
+        if PROJECT_MANIFEST_BASENAMES
+            .iter()
+            .any(|basename| dir.join(basename).is_file())
+        {
             return Some(dir.to_path_buf());
         }
     }

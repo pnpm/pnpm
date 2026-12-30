@@ -27,7 +27,10 @@ use pnpm_config::{
 };
 use pnpm_crypto_hash::create_hex_hash;
 use pnpm_fs::DirLock;
-use pnpm_package_manifest::DependencyGroup;
+use pnpm_package_manifest::{
+    DependencyGroup,
+    safe_read_project_manifest_from_dir,
+};
 use pnpm_registry::RangeSpecStyle;
 use pnpm_store_dir::PrivateInstall;
 use serde_json::Value;
@@ -244,8 +247,7 @@ pub(super) fn managed_runtime_bin(
     if !package_dir.starts_with(&trusted_root) {
         return None;
     }
-    let manifest: Value =
-        serde_json::from_slice(&fs::read(package_dir.join("package.json")).ok()?).ok()?;
+    let manifest = safe_read_project_manifest_from_dir(&package_dir).ok()??;
     if manifest.get("name").and_then(Value::as_str) != Some(name) {
         return None;
     }
