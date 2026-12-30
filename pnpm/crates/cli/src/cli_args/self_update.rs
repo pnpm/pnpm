@@ -158,7 +158,7 @@ pub struct SelfUpdateArgs {
     pub version: Option<String>,
 }
 
-/// Act on a policy violation the resolver attached to self-update's pick.
+/// Returns whether the user approved this release at the prompt.
 ///
 /// A `minimumReleaseAge` cutoff exists so a freshly published pnpm cannot
 /// reach the machine before anyone has had a chance to notice it is
@@ -177,17 +177,17 @@ pub struct SelfUpdateArgs {
 ///
 /// [`WorkspaceSettings::clear_self_update_policy`]: pnpm_config::WorkspaceSettings::clear_self_update_policy
 fn enforce_resolution_policy(
-    config: &'static Config,
+    config: &Config,
     version: &str,
     violation: &EnginePolicyViolation,
-) -> miette::Result<&'static Config> {
+) -> miette::Result<bool> {
     if violation.code != MINIMUM_RELEASE_AGE_VIOLATION_CODE {
         return Err(SelfUpdateError::ReleasePolicyViolation { version: version.to_string() }.into());
     }
     if config.resolved_minimum_release_age().is_none()
         || !config.resolved_minimum_release_age_strict()
     {
-        return Ok(config);
+        return Ok(false);
     }
     if pnpm_config::is_ci() || !std::io::stdin().is_terminal() {
         return Err(SelfUpdateError::NoMatureMatchingVersion {
@@ -199,17 +199,14 @@ fn enforce_resolution_policy(
     let prompt = format!("pnpm@{version} {reason}.\nUpdate anyway?", reason = violation.reason);
     // An interrupted prompt (Esc / Ctrl-C) counts as a refusal.
     match crate::confirm_prompt::confirm_with_default(&prompt, false) {
-        Ok(true) => Ok(config_with_approved_pnpm(config, version)),
+        Ok(true) => Ok(true),
         Ok(false) | Err(_) => Err(SelfUpdateError::MinimumReleaseAgeDenied.into()),
     }
 }
 
-fn config_with_approved_pnpm(config: &Config, version: &str) -> &'static Config {
-    let mut approved = config.clone();
-    approved.minimum_release_age_exclude
-        .get_or_insert_default()
-        .push(format!("pnpm@{version}"));
-    approved.leak()
+struct UpdateTarget {
+    version: String,
+    age_approved: bool,
 }
 
 impl SelfUpdateArgs {
@@ -249,14 +246,13 @@ async fn handler<Reporter: self::Reporter + 'static>(
 
     let (pin, external_manager) = ProjectPin::read(config, dir, external_manager)?;
 
-    let (target_version, install_config) =
-        Box::pin(resolve_target_version(config, bare_specifier)).await?;
+    let target = Box::pin(resolve_target_version(config, bare_specifier)).await?;
 
-    if let Some(hint) = pin.crossed_major_hint(&target_version) {
+    if let Some(hint) = pin.crossed_major_hint(&target.version) {
         warn::<Reporter>(prefix.clone(), hint.to_owned());
     }
 
-    if let Some(refusal) = Box::pin(pin.refusal(config, &target_version, is_implicit_latest)).await?
+    if let Some(refusal) = Box::pin(pin.refusal(config, &target.version, is_implicit_latest)).await?
     {
         return Ok(Some(refusal));
     }
@@ -268,8 +264,8 @@ async fn handler<Reporter: self::Reporter + 'static>(
         Some(manager) => Some(manager.global_switch_skipped_message()),
         None => {
             Box::pin(decline_or_switch_global::<Reporter>(
-                install_config,
-                &target_version,
+                config,
+                &target,
                 &prefix,
                 bare_specifier,
                 is_implicit_latest,
@@ -278,7 +274,7 @@ async fn handler<Reporter: self::Reporter + 'static>(
         }
     };
 
-    let project_pin_message = Box::pin(pin.update(config, &target_version)).await?;
+    let project_pin_message = Box::pin(pin.update(config, &target.version)).await?;
     Ok(join_messages(project_pin_message, global_message))
 }
 
@@ -290,18 +286,18 @@ async fn handler<Reporter: self::Reporter + 'static>(
 async fn resolve_target_version(
     config: &'static Config,
     bare_specifier: &str,
-) -> miette::Result<(String, &'static Config)> {
+) -> miette::Result<UpdateTarget> {
     let resolved = Box::pin(config_deps::resolve_engine_version(config, "pnpm", bare_specifier))
         .await?
         .ok_or_else(|| SelfUpdateError::CannotResolvePnpm {
             specifier: bare_specifier.to_string(),
         })?;
     install_pnpm::assert_release_is_installable(&resolved.version)?;
-    let install_config = match resolved.policy_violation {
+    let age_approved = match resolved.policy_violation {
         Some(violation) => enforce_resolution_policy(config, &resolved.version, &violation)?,
-        None => config,
+        None => false,
     };
-    Ok((resolved.version, install_config))
+    Ok(UpdateTarget { version: resolved.version, age_approved })
 }
 
 fn join_messages(first: Option<String>, second: Option<String>) -> Option<String> {
@@ -315,9 +311,10 @@ fn join_messages(first: Option<String>, second: Option<String>) -> Option<String
 /// its identity before anything is installed.
 async fn verify_target_engine<Reporter: self::Reporter + 'static>(
     config: &'static Config,
-    target_version: &str,
+    target: &UpdateTarget,
     prefix: &str,
-) -> miette::Result<()> {
+) -> miette::Result<Option<Box<Config>>> {
+    let target_version = &target.version;
     let env_root = config.global_pkg_dir.clone().ok_or(SelfUpdateError::NoGlobalDir)?;
     // Resolve integrities into the env lockfile so the engine identity can
     // be verified before install.
@@ -353,7 +350,10 @@ async fn verify_target_engine<Reporter: self::Reporter + 'static>(
     {
         warn::<Reporter>(prefix.to_owned(), warning);
     }
-    Ok(())
+    if target.age_approved {
+        return Ok(Some(engine.config_for_approved_release(&env, config)?));
+    }
+    Ok(None)
 }
 
 /// The message explaining why the global install is left alone, when this
@@ -361,23 +361,21 @@ async fn verify_target_engine<Reporter: self::Reporter + 'static>(
 /// target engine.
 async fn decline_or_switch_global<Reporter: self::Reporter + 'static>(
     config: &'static Config,
-    target_version: &str,
+    target: &UpdateTarget,
     prefix: &str,
     bare_specifier: &str,
     is_implicit_latest: bool,
 ) -> miette::Result<Option<String>> {
     match Box::pin(global_switch_declined(
         config,
-        target_version,
+        &target.version,
         bare_specifier,
         is_implicit_latest,
     ))
     .await?
     {
         Some(declined) => Ok(Some(declined)),
-        None => {
-            switch_global_pnpm::<Reporter>(config, target_version, prefix, bare_specifier).await
-        }
+        None => switch_global_pnpm::<Reporter>(config, target, prefix, bare_specifier).await,
     }
 }
 
@@ -448,19 +446,20 @@ fn warn<Reporter: self::Reporter>(prefix: String, message: String) {
 
 async fn switch_global_pnpm<Reporter: self::Reporter + 'static>(
     config: &'static Config,
-    target_version: &str,
+    target: &UpdateTarget,
     prefix: &str,
     bare_specifier: &str,
 ) -> miette::Result<Option<String>> {
+    let target_version = &target.version;
     info::<Reporter>(
         prefix.to_owned(),
         format!("Switching pnpm from v{PNPM_VERSION} to v{target_version}..."),
     );
 
-    verify_target_engine::<Reporter>(config, target_version, prefix).await?;
+    let approved = verify_target_engine::<Reporter>(config, target, prefix).await?;
 
     let result = Box::pin(install_pnpm::install_pnpm::<Reporter>(
-        config,
+        approved.as_deref().unwrap_or(config),
         target_version,
         config.supported_architectures.clone(),
     ))

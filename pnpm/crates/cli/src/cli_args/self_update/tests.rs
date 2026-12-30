@@ -1,5 +1,4 @@
 use super::{
-    config_with_approved_pnpm,
     externally_managed::homebrew_formula,
     global_bin::{
         link_into_global_bin,
@@ -859,29 +858,6 @@ async fn registry_with_fresh_latest(mature: &str, fresh: &str) -> mockito::Serve
         .create_async()
         .await;
     server
-}
-
-#[tokio::test]
-async fn self_update_approval_covers_only_the_selected_pnpm_release_for_this_install() {
-    let server = registry_with_fresh_latest("900.0.0", "900.1.0").await;
-    let root = tempfile::tempdir().expect("tempdir");
-    let mut config = Config {
-        cache_dir: root.path().join("cache"),
-        minimum_release_age_exclude: Some(vec!["other".to_string()]),
-        ..Config::default()
-    };
-    config.package_manager_bootstrap.registry = format!("{}/", server.url());
-    let approved = config_with_approved_pnpm(&config, "900.1.0");
-    let install = install_pnpm::build_engine_base_config(approved, config.store_dir.clone());
-    for (settings, blocked) in [(&config, true), (&install, false)] {
-        let resolved = crate::config_deps::resolve_engine_version(settings, "pnpm", "900.1.0")
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(resolved.policy_violation.is_some(), blocked);
-    }
-    assert!(install.resolved_minimum_release_age_strict());
-    assert_eq!(install.minimum_release_age_exclude.unwrap(), ["other", "pnpm@900.1.0"]);
 }
 
 /// Run an implicit `self-update` in a project pinned to `pin`, under a

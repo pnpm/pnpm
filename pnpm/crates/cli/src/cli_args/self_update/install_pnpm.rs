@@ -84,7 +84,7 @@ pub(super) struct InstallPnpmResult {
 /// present (in which case nothing is downloaded and the caller just
 /// relinks it).
 pub(super) async fn install_pnpm<Reporter: self::Reporter + 'static>(
-    base_config: &'static Config,
+    base_config: &Config,
     version: &str,
     supported_architectures: Option<SupportedArchitectures>,
 ) -> miette::Result<InstallPnpmResult> {
@@ -423,7 +423,7 @@ fn version_gte(version: &node_semver::Version, minimum: (u64, u64, u64)) -> bool
 /// binary is linked manually by the caller via
 /// [`link_exe_platform_binary`].
 pub(crate) async fn run_install<Reporter: self::Reporter + 'static>(
-    base_config: &'static Config,
+    base_config: &Config,
     install_dir: &Path,
     package_name: &str,
     version: &str,
