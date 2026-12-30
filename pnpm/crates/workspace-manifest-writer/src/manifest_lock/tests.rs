@@ -8,9 +8,16 @@ use crate::{
     update_workspace_setting,
 };
 use std::{
-    fs,
+    fs::{
+        self,
+        File,
+    },
     path::Path,
-    sync::Barrier,
+    sync::{
+        Barrier,
+        mpsc,
+    },
+    time::Duration,
 };
 use tempfile::TempDir;
 
@@ -35,6 +42,24 @@ fn add_age_exclude(dir: &Path, exclude: String) {
         },
     )
     .expect("add a release age exclusion");
+}
+
+/// Check that a writer of `dir` gets the lock only once `held` is released.
+fn assert_waits_for(held: File, dir: &Path) {
+    let (sender, receiver) = mpsc::channel();
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            let _lock = lock_workspace_manifest(dir).expect("lock the manifest again");
+            sender
+                .send(())
+                .expect("report the lock");
+        });
+        receiver
+            .recv_timeout(Duration::from_millis(200))
+            .expect_err("the second writer waits for the first");
+        drop(held);
+        receiver.recv().expect("the second writer gets the lock");
+    });
 }
 
 #[test]
@@ -88,20 +113,7 @@ fn replacing_a_symlinked_manifest_keeps_the_lock() {
     fs::remove_file(&manifest_path).expect("remove the link");
     fs::write(&manifest_path, "packages: []\n").expect("write a regular manifest");
 
-    let (sender, receiver) = std::sync::mpsc::channel();
-    std::thread::scope(|scope| {
-        scope.spawn(|| {
-            let _lock = lock_workspace_manifest(dir.path()).expect("lock the replaced manifest");
-            sender
-                .send(())
-                .expect("report the lock");
-        });
-        receiver
-            .recv_timeout(std::time::Duration::from_millis(200))
-            .expect_err("the second writer waits for the first");
-        drop(held);
-        receiver.recv().expect("the second writer gets the lock");
-    });
+    assert_waits_for(held, dir.path());
 }
 
 #[test]
@@ -119,4 +131,19 @@ fn a_relative_dir_without_a_manifest_is_written() {
     let manifest = fs::read_to_string(dir.path().join(WORKSPACE_MANIFEST_FILENAME))
         .expect("read workspace manifest");
     assert!(manifest.contains("member@1.0.0"), "{manifest}");
+}
+
+#[test]
+fn a_relative_and_an_absolute_dir_share_the_lock() {
+    let dir = tempfile::tempdir_in(".").expect("temp dir in the working directory");
+    let relative = Path::new(".")
+        .join(
+            dir.path()
+                .file_name()
+                .expect("temp dir name"),
+        );
+    let absolute = fs::canonicalize(dir.path()).expect("resolve the temp dir");
+
+    let held = lock_workspace_manifest(&absolute).expect("lock the absolute dir");
+    assert_waits_for(held, &relative);
 }

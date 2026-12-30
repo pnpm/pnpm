@@ -1,7 +1,7 @@
 //! Which `pnpm-workspace.yaml` an install writes the
 //! `minimumReleaseAgeExclude` entries it approves to.
 
-use super::{
+use crate::_utils::{
     append_workspace_yaml_key,
     set_minimum_release_age,
 };
