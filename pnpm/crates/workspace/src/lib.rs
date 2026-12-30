@@ -19,6 +19,7 @@ pub use api::{
 pub use importer_id::importer_id_from_root_dir;
 pub use include::{
     Delegation,
+    FETCH_FIELD_ALIASES,
     INCLUDE_KEY,
     Include,
     IncludeError,

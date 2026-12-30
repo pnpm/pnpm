@@ -1352,6 +1352,50 @@ fn a_delegated_init_section_owns_the_fields_it_sets() {
 }
 
 #[test]
+fn grouped_fetch_settings_cannot_override_another_owner() {
+    for (key, value) in [
+        ("fetchRetries", "{retries: 2}"),
+        ("fetchRetries", "{retries: {max: 2}}"),
+        ("fetchRetryFactor", "{retries: {factor: 2}}"),
+        ("fetchRetryMintimeout", "{retries: {minDelay: 1s}}"),
+        ("fetchRetryMaxtimeout", "{retries: {maxDelay: 1s}}"),
+        ("fetchTimeout", "{timeout: 1s}"),
+        ("fetchWarnTimeoutMs", "{warn: {slowRequest: 1s}}"),
+        ("fetchMinSpeedKiBps", "{warn: {slowDownload: 2}}"),
+    ] {
+        let dir = workspace(&[
+            ("pnpm-workspace.yaml", &format!("include:\n  ./network.yaml: [fetch]\n{key}: 1\n")),
+            ("network.yaml", &format!("fetch: {value}\n")),
+        ]);
+        let error = load(dir.path()).unwrap_err();
+        assert!(matches!(error, IncludeError::DuplicateSetting { .. }), "{key}: {error:?}");
+    }
+}
+
+#[test]
+fn unset_fetch_fields_leave_flat_settings_to_their_owner() {
+    for value in [
+        "null",
+        "{retries: null, timeout: null, warn: null}",
+        "{retries: {max: null, factor: null, minDelay: null, maxDelay: null}}",
+        "{warn: {slowRequest: null, slowDownload: null}}",
+    ] {
+        let dir = workspace(&[
+            (
+                "pnpm-workspace.yaml",
+                concat!(
+                    "include:\n  ./network.yaml: [fetch]\nfetchRetries: 1\n",
+                    "fetchRetryFactor: 1\nfetchRetryMintimeout: 1\nfetchRetryMaxtimeout: 1\n",
+                    "fetchTimeout: 1\nfetchWarnTimeoutMs: 1\nfetchMinSpeedKiBps: 1\n",
+                ),
+            ),
+            ("network.yaml", &format!("fetch: {value}\n")),
+        ]);
+        load(dir.path()).unwrap();
+    }
+}
+
+#[test]
 fn grouped_trust_policy_cannot_override_another_owner() {
     for (key, value) in [
         ("trustPolicyExclude", "{exclude: [gone]}"),

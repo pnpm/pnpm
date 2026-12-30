@@ -260,6 +260,7 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
 
 * [gitShallowHosts](./settings/network.md#gitshallowhosts)
 * [networkConcurrency](./settings/network.md#networkconcurrency)
+* [fetch](./settings/network.md#fetch)
 * [fetchRetries](./settings/network.md#fetchretries)
 * [fetchRetryFactor](./settings/network.md#fetchretryfactor)
 * [fetchRetryMintimeout](./settings/network.md#fetchretrymintimeout)

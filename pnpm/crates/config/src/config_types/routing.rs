@@ -94,6 +94,7 @@ pub(super) const PNPM_CONFIG_FILE_KEYS: &[&str] = &[
 pub(super) const STRUCTURED_CONFIG_FILE_KEYS: &[&str] = &[
     "age-policy",
     "concurrency-groups",
+    "fetch",
     "global-packages-config",
     "init",
     "macos-backup",

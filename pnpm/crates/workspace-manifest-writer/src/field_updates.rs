@@ -16,6 +16,8 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
+use pnpm_config::naming_cases::to_kebab_case;
+use pnpm_workspace::FETCH_FIELD_ALIASES;
 use std::{
     fs,
     path::Path,
@@ -59,13 +61,11 @@ pub fn update_workspace_setting(
     value: &serde_json::Value,
 ) -> Result<(), UpdateWorkspaceManifestError> {
     let _lock = lock_workspace_manifest(dir)?;
-    let target = WorkspaceManifests::read(dir)?.target_for_setting(key)?;
-    update_target_field(
-        &target,
-        key,
-        &target.setting_from(dir, key, value),
-        WritePrivacy::InheritOrUmask,
-    )
+    let manifests = WorkspaceManifests::read(dir)?;
+    let target = manifests.target_for_setting(key)?;
+    let value = target.setting_from(dir, key, value);
+    manifests.check_setting_write(&target, key, &value)?;
+    update_target_field(&target, key, &value, WritePrivacy::InheritOrUmask)
 }
 
 /// Whether a config dependency of `dir`'s workspace owns the setting `key`,
@@ -96,7 +96,7 @@ fn update_target_field(
     let path = target.path.as_path();
     let original = read_if_present(path)?;
     if let Some(text) = &original {
-        check_trust_setting(path, text, key)?;
+        reject_shadowed_setting(path, text, key, value)?;
     }
     let edit = edit_manifest_field(original.as_deref(), key, value)
         .map_err(|error| map_edit_field_error(path, error))?;
@@ -120,27 +120,55 @@ fn update_target_field(
     write_target_text(path, !value.is_null(), &text, privacy)
 }
 
-fn check_trust_setting(
+fn reject_shadowed_setting(
     path: &Path,
     text: &str,
     key: &str,
+    new_value: &serde_json::Value,
 ) -> Result<(), UpdateWorkspaceManifestError> {
-    let field = match key {
-        "trustPolicyExclude" => "exclude",
-        "trustPolicyExcludePrune" => "unused",
-        "trustPolicyIgnoreAfter" => "ignoreAfter",
-        _ => return Ok(()),
-    };
+    let Some((section, path_in_section)) = grouped_field(key) else { return Ok(()) };
     let document = pnpm_yaml_document_sync::parse(text)
         .map_err(|source| UpdateWorkspaceManifestError::Edit { path: path.to_owned(), source })?;
-    if !document["trustPolicy"][field].is_null() {
-        return Err(UpdateWorkspaceManifestError::ShadowedSetting {
-            path: path.to_owned(),
-            key: key.to_owned(),
-            nested: format!("trustPolicy.{field}"),
-        });
+    // A delete also clears the kebab-case spelling, in a later update.
+    let has_flat_setting = document.get(key).is_some()
+        || document
+            .get(to_kebab_case(key))
+            .is_some();
+    if new_value.is_null() && has_flat_setting {
+        return Ok(());
     }
-    Ok(())
+    let mut value = &document[section];
+    let mut nested = section.to_owned();
+    for field in path_in_section {
+        // A scalar `fetch.retries` holds `max`.
+        if *field == "max" && value.is_number() {
+            break;
+        }
+        value = &value[*field];
+        nested = format!("{nested}.{field}");
+    }
+    if value.is_null() {
+        return Ok(());
+    }
+    Err(UpdateWorkspaceManifestError::ShadowedSetting {
+        path: path.to_owned(),
+        key: key.to_owned(),
+        nested,
+    })
+}
+
+/// The section, and the path in it, that take precedence over the flat
+/// setting `key`.
+fn grouped_field(key: &str) -> Option<(&'static str, &'static [&'static str])> {
+    match key {
+        "trustPolicyExclude" => Some(("trustPolicy", &["exclude"])),
+        "trustPolicyExcludePrune" => Some(("trustPolicy", &["unused"])),
+        "trustPolicyIgnoreAfter" => Some(("trustPolicy", &["ignoreAfter"])),
+        _ => FETCH_FIELD_ALIASES
+            .iter()
+            .find(|(_, alias)| *alias == key)
+            .map(|(path, _)| ("fetch", *path)),
+    }
 }
 
 fn map_edit_field_error(

@@ -1035,3 +1035,173 @@ fn editing_a_shadowed_trust_setting_reports_the_effective_field() {
     }
     drop(root);
 }
+
+#[test]
+fn global_fetch_field_applies_and_guards_its_flat_setting() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let config_home = root.path().join("xdg-config");
+    let config_path = config_home.join("pnpm/config.yaml");
+    let command = || pnpm_in(&workspace).with_env("XDG_CONFIG_HOME", &config_home);
+    command()
+        .with_args(["config", "set", "-g", "fetch.timeout", "10s"])
+        .assert()
+        .success();
+    let output = command()
+        .with_args(["config", "get", "fetchTimeout"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "10000\n");
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("ignored"), "{output:?}");
+
+    let before = fs::read_to_string(&config_path).unwrap();
+    for (key, value, reported) in
+        [("fetchTimeout", "5000", "fetch.timeout"), ("fetch.timeout", "soon", "fetch")]
+    {
+        let refused = command()
+            .with_args(["config", "set", "-g", key, value])
+            .output()
+            .unwrap();
+        assert!(!refused.status.success(), "{key}");
+        let message = format!(
+            "{}{}",
+            String::from_utf8_lossy(&refused.stdout),
+            String::from_utf8_lossy(&refused.stderr),
+        );
+        assert!(message.contains(reported), "{message}");
+        assert_eq!(fs::read_to_string(&config_path).unwrap(), before);
+    }
+    drop(root);
+}
+
+#[test]
+fn setting_a_fetch_retries_field_keeps_the_scalar_max() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let path = workspace.join("pnpm-workspace.yaml");
+    fs::write(&path, "fetch:\n  retries: 7\n").unwrap();
+    let refused = pnpm_in(&workspace)
+        .with_args(["config", "set", "--location=project", "fetchRetries", "3"])
+        .output()
+        .unwrap();
+    assert!(!refused.status.success(), "{refused:?}");
+    assert_eq!(fs::read_to_string(&path).unwrap(), "fetch:\n  retries: 7\n");
+    pnpm_in(&workspace)
+        .with_args(["config", "set", "--location=project", "fetch.retries.minDelay", "2s"])
+        .assert()
+        .success();
+    for (key, expected) in [("fetchRetries", "7\n"), ("fetchRetryMintimeout", "2000\n")] {
+        pnpm_in(&workspace)
+            .with_args(["config", "get", key])
+            .assert()
+            .success()
+            .stdout(expected);
+    }
+    drop(root);
+}
+
+#[test]
+fn setting_fetch_slow_download_accepts_a_number_or_a_unit() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    for (speed, expected) in [("100", "100\n"), ("1MiB/s", "1024\n")] {
+        pnpm_in(&workspace)
+            .with_args(["config", "set", "--location=project", "fetch.warn.slowDownload", speed])
+            .assert()
+            .success();
+        pnpm_in(&workspace)
+            .with_args(["config", "get", "fetchMinSpeedKiBps"])
+            .assert()
+            .success()
+            .stdout(expected);
+    }
+    drop(root);
+}
+
+#[test]
+fn setting_a_whole_section_respects_settings_owned_by_another_file() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let included = workspace.join("network.yaml");
+    let original = "fetch:\n  retries: 3\n";
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "include:\n  ./network.yaml: [fetch]\nfetchTimeout: 1000\n",
+    )
+    .unwrap();
+    fs::write(&included, original).unwrap();
+    let set_fetch = |section: &str| {
+        pnpm_in(&workspace)
+            .with_args(["config", "set", "--location=project", "--json", "fetch", section])
+            .output()
+            .unwrap()
+    };
+    let refused = set_fetch(r#"{"timeout":"10s"}"#);
+    assert!(!refused.status.success(), "{refused:?}");
+    assert_eq!(fs::read_to_string(&included).unwrap(), original);
+    let accepted = set_fetch(r#"{"retries":5}"#);
+    assert!(accepted.status.success(), "{accepted:?}");
+    pnpm_in(&workspace)
+        .with_args(["config", "get", "fetchRetries"])
+        .assert()
+        .success()
+        .stdout("5\n");
+    drop(root);
+}
+
+#[test]
+fn deleting_an_overridden_flat_setting_keeps_the_section() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let path = workspace.join("pnpm-workspace.yaml");
+    for (key, flat, section) in [
+        ("fetchTimeout", "fetchTimeout: 5000\n", "fetch:\n  timeout: 10s\n"),
+        ("fetchTimeout", "fetch-timeout: 5000\n", "fetch:\n  timeout: 10s\n"),
+        ("fetch-timeout", "fetch-timeout: 5000\n", "fetch:\n  timeout: 10s\n"),
+        ("fetch-timeout", "fetchTimeout: 1\nfetch-timeout: 5000\n", "fetch:\n  timeout: 10s\n"),
+        (
+            "trustPolicyIgnoreAfter",
+            "trustPolicyIgnoreAfter: 60\n",
+            "trustPolicy:\n  ignoreAfter: 1d\n",
+        ),
+    ] {
+        fs::write(&path, format!("{flat}{section}")).unwrap();
+        let delete = || {
+            pnpm_in(&workspace)
+                .with_args(["config", "delete", "--location=project", key])
+                .output()
+                .unwrap()
+        };
+        let deleted = delete();
+        assert!(deleted.status.success(), "{deleted:?}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), section);
+        let refused = delete();
+        assert!(!refused.status.success(), "{refused:?}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), section);
+    }
+    drop(root);
+}
+
+#[test]
+fn deleting_fetch_retries_max_handles_both_spellings() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let path = workspace.join("pnpm-workspace.yaml");
+    let delete = |field: &str| {
+        pnpm_in(&workspace)
+            .with_args(["config", "delete", "--location=project", field])
+            .assert()
+            .success();
+    };
+    for retries in ["7", "{max: 7}"] {
+        let original = format!("fetch: {{retries: {retries}, timeout: 5000}}\n");
+        fs::write(&path, &original).unwrap();
+        delete("fetch.retries.factor");
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+        delete("fetch.retries.max");
+        let text = fs::read_to_string(&path).unwrap();
+        let saved: serde_json::Value = serde_saphyr::from_str(&text).unwrap();
+        assert_eq!(saved, serde_json::json!({"fetch": {"retries": {}, "timeout": 5000}}), "{text}");
+        pnpm_in(&workspace)
+            .with_args(["config", "get", "fetchTimeout"])
+            .assert()
+            .success()
+            .stdout("5000\n");
+    }
+    drop(root);
+}

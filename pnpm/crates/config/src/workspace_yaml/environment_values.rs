@@ -1,6 +1,7 @@
 use super::{
     LoadWorkspaceYamlError,
     registries::RegistryEntry,
+    release_policies::FetchSpeed,
 };
 use crate::api::EnvVar;
 use indexmap::IndexMap;
@@ -59,8 +60,8 @@ pub(super) struct DocumentPlaceholders {
 /// `None` when `text` contains none.
 ///
 /// Only a placeholder that resolves without missing variables to a bare token
-/// (`[A-Za-z0-9_.-]+`) outside YAML anchor/alias/tag tokens (`&`, `*`, `!`) and
-/// incomplete `\x`/`\u`/`\U` hex escapes receives `resolved: Some(...)`. Every
+/// (`[A-Za-z0-9_.-]+`) or a speed such as `1MiB/s`, outside YAML
+/// anchor/alias/tag tokens (`&`, `*`, `!`) and incomplete `\x`/`\u`/`\U` hex escapes receives `resolved: Some(...)`. Every
 /// placeholder also receives a style-probing `sentinel` whose prefix cannot
 /// appear in `text` (even after YAML double-quoted unescaping) or in any
 /// resolved value, so YAML syntax indicators inside `${...}` (such as `{`, `}`,
@@ -155,7 +156,8 @@ fn has_incomplete_hex_escape_before(prefix: &str) -> bool {
 
 fn resolve_bare_token<Sys: EnvVar>(placeholder: &str) -> Option<String> {
     let (expanded, unresolved) = env_replace_lossy::<Sys>(placeholder);
-    (unresolved.is_empty() && is_bare_token(&expanded)).then_some(expanded)
+    let is_safe = is_bare_token(&expanded) || FetchSpeed::parse(&expanded).is_ok();
+    (unresolved.is_empty() && is_safe).then_some(expanded)
 }
 
 impl DocumentPlaceholders {

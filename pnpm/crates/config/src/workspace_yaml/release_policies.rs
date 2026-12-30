@@ -1,12 +1,16 @@
 use super::{
+    init_section::insert_section_nulls,
     overlay_some,
     settings::WorkspaceSettings,
 };
 use crate::TrustPolicy;
 use pnpm_lockfile::AgePolicyAction;
-use pnpm_workspace::map_settings::{
-    CatalogCleanup,
-    UnusedEntryPolicy,
+use pnpm_workspace::{
+    FETCH_FIELD_ALIASES,
+    map_settings::{
+        CatalogCleanup,
+        UnusedEntryPolicy,
+    },
 };
 use serde::{
     Deserialize,
@@ -181,6 +185,135 @@ impl From<TrustCleanup> for UnusedEntryPolicy {
     }
 }
 
+/// A fetch timeout or retry delay: a whole number of milliseconds, or a
+/// duration string such as `10s`, `1min`, `500ms` or `1h`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "FetchDurationInput")]
+pub struct FetchDuration(u64);
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum FetchDurationInput {
+    Millis(u64),
+    Duration(String),
+}
+
+impl TryFrom<FetchDurationInput> for FetchDuration {
+    type Error = &'static str;
+
+    fn try_from(input: FetchDurationInput) -> Result<Self, Self::Error> {
+        match input {
+            FetchDurationInput::Millis(ms) => Ok(Self(ms)),
+            FetchDurationInput::Duration(duration) => {
+                const INVALID: &str = "expected a number of milliseconds or a duration such as 10s, 1min, 500ms or 1h";
+                let (amount, unit) = split_amount(&duration).ok_or(INVALID)?;
+                let factor = match unit {
+                    "ms" => 1,
+                    "s" => 1_000,
+                    "m" | "min" => 60_000,
+                    "h" => 3_600_000,
+                    "d" => 86_400_000,
+                    _ => return Err(INVALID),
+                };
+                amount
+                    .checked_mul(factor)
+                    .map(Self)
+                    .ok_or("duration exceeds the maximum number of milliseconds")
+            }
+        }
+    }
+}
+
+/// A download speed: a whole number of KiB/s, or a string such as `50KiB/s` or
+/// `1MiB/s`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "FetchSpeedInput")]
+pub struct FetchSpeed(u64);
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum FetchSpeedInput {
+    KibPerSecond(u64),
+    Speed(String),
+}
+
+impl TryFrom<FetchSpeedInput> for FetchSpeed {
+    type Error = &'static str;
+
+    fn try_from(input: FetchSpeedInput) -> Result<Self, Self::Error> {
+        match input {
+            FetchSpeedInput::KibPerSecond(speed) => Ok(Self(speed)),
+            FetchSpeedInput::Speed(speed) => Self::parse(&speed),
+        }
+    }
+}
+
+impl FetchSpeed {
+    pub(super) fn parse(speed: &str) -> Result<Self, &'static str> {
+        const INVALID: &str = "expected a number of KiB/s or a speed such as 50KiB/s or 1MiB/s";
+        let (amount, unit) = split_amount(speed).ok_or(INVALID)?;
+        let factor = match unit {
+            "KiB/s" => 1,
+            "MiB/s" => 1024,
+            _ => return Err(INVALID),
+        };
+        amount
+            .checked_mul(factor)
+            .map(Self)
+            .ok_or("speed exceeds the maximum number of KiB/s")
+    }
+}
+
+/// Split `10s` into `10` and `s`.
+fn split_amount(text: &str) -> Option<(u64, &str)> {
+    let unit_start = text.find(|character: char| !character.is_ascii_digit())?;
+    let (amount, unit) = text.split_at(unit_start);
+    Some((amount.parse().ok()?, unit))
+}
+
+/// The `fetch` section. Each field wins over its flat counterpart in
+/// [`FETCH_FIELD_ALIASES`].
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FetchSettings {
+    pub retries: Option<FetchRetries>,
+    pub timeout: Option<FetchDuration>,
+    pub warn: Option<FetchWarnSettings>,
+}
+
+/// The thresholds that make a slow request print a warning.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FetchWarnSettings {
+    pub slow_request: Option<FetchDuration>,
+    pub slow_download: Option<FetchSpeed>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum FetchRetries {
+    Max(u32),
+    Section(FetchRetriesSettings),
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FetchRetriesSettings {
+    pub max: Option<u32>,
+    pub factor: Option<u32>,
+    pub min_delay: Option<FetchDuration>,
+    pub max_delay: Option<FetchDuration>,
+}
+
+impl From<FetchRetries> for FetchRetriesSettings {
+    fn from(retries: FetchRetries) -> Self {
+        match retries {
+            FetchRetries::Max(max) => Self { max: Some(max), ..Self::default() },
+            FetchRetries::Section(section) => section,
+        }
+    }
+}
+
 impl WorkspaceSettings {
     pub(crate) fn trust_policy_mode(&self) -> Option<TrustPolicy> {
         match self.trust_policy.as_ref()? {
@@ -193,23 +326,36 @@ impl WorkspaceSettings {
     pub fn expand_release_policy_delta(delta: &mut serde_json::Value) -> serde_json::Result<()> {
         let Some(map) = delta.as_object_mut() else { return Ok(()) };
         Self::expand_trust_policy_delta(map)?;
-        let Some(value) = map.remove("agePolicy") else { return Ok(()) };
-        if value.is_null() {
-            for key in [
-                "minimumReleaseAge",
-                "minimumReleaseAgeStrict",
-                "minimumReleaseAgeIgnoreMissingTime",
-                "minimumReleaseAgeExclude",
-                "minimumReleaseAgeExcludePrune",
-            ] {
-                map.entry(key).or_insert(serde_json::Value::Null);
+        if let Some(value) = map.remove("agePolicy") {
+            if value.is_null() {
+                for key in [
+                    "minimumReleaseAge",
+                    "minimumReleaseAgeStrict",
+                    "minimumReleaseAgeIgnoreMissingTime",
+                    "minimumReleaseAgeExclude",
+                    "minimumReleaseAgeExcludePrune",
+                ] {
+                    map.entry(key).or_insert(serde_json::Value::Null);
+                }
+            } else {
+                let mut settings =
+                    Self { age_policy: Some(serde_json::from_value(value)?), ..Self::default() };
+                settings.flatten_age_policy();
+                crate::insert_set_fields(map, &settings);
             }
-        } else {
-            let mut settings =
-                Self { age_policy: Some(serde_json::from_value(value)?), ..Self::default() };
-            settings.flatten_age_policy();
-            crate::insert_set_fields(map, &settings);
         }
+        Self::expand_fetch_policy_delta(map)?;
+        Ok(())
+    }
+
+    fn expand_fetch_policy_delta(
+        map: &mut serde_json::Map<String, serde_json::Value>,
+    ) -> serde_json::Result<()> {
+        let Some(value) = map.remove("fetch") else { return Ok(()) };
+        insert_section_nulls(map, &value, &FETCH_FIELD_ALIASES);
+        let mut settings = Self { fetch: serde_json::from_value(value)?, ..Self::default() };
+        settings.flatten_fetch();
+        crate::insert_set_fields(map, &settings);
         Ok(())
     }
 
@@ -253,6 +399,26 @@ impl WorkspaceSettings {
     pub(crate) fn flatten_release_policies(&mut self) {
         self.flatten_trust_policy();
         self.flatten_age_policy();
+        self.flatten_fetch();
+    }
+
+    fn flatten_fetch(&mut self) {
+        let Some(section) = self.fetch.take() else { return };
+        let retries = section.retries.map(FetchRetriesSettings::from).unwrap_or_default();
+        overlay_some(&mut self.fetch_retries, retries.max);
+        overlay_some(&mut self.fetch_retry_factor, retries.factor);
+        overlay_some(
+            &mut self.fetch_retry_mintimeout,
+            retries.min_delay.map(|duration| duration.0),
+        );
+        overlay_some(
+            &mut self.fetch_retry_maxtimeout,
+            retries.max_delay.map(|duration| duration.0),
+        );
+        let warn = section.warn.unwrap_or_default();
+        overlay_some(&mut self.fetch_timeout, section.timeout.map(|duration| duration.0));
+        overlay_some(&mut self.fetch_warn_timeout_ms, warn.slow_request.map(|duration| duration.0));
+        overlay_some(&mut self.fetch_min_speed_ki_bps, warn.slow_download.map(|speed| speed.0));
     }
 
     fn flatten_age_policy(&mut self) {

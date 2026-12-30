@@ -161,6 +161,7 @@ const SETTINGS_OF_OTHER_PNPM_VERSIONS: Record<string, string> = {
   cargo: 'pnpm v12',
   concurrencyGroups: 'pnpm v12',
   editor: 'pnpm v12',
+  fetch: 'pnpm v12',
   ghReleaseTools: 'pnpm v12',
   globalPackagesConfig: 'pnpm v12',
   globalShims: 'pnpm v12',

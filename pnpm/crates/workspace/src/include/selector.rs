@@ -91,7 +91,7 @@ impl Include {
         let SettingSlot::Setting(name) = slot else {
             return false;
         };
-        if matches!(key, "agePolicy" | "trustPolicy" | "init") {
+        if matches!(key, "agePolicy" | "trustPolicy" | "init" | "fetch") {
             return true;
         }
         name.strip_suffix(".unused") == Some(key)
@@ -169,6 +169,7 @@ pub(super) fn defined_slots(key: &str, value: &Value) -> Vec<SettingSlot> {
                 ("ignoreAfter", "trustPolicyIgnoreAfter"),
             ],
         ),
+        "fetch" => add_fetch_slots(&mut slots, value),
         _ => add_option_slots(&mut slots, key, value),
     }
     slots
@@ -195,6 +196,37 @@ fn add_init_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
             &[("name", "initAuthorName"), ("email", "initAuthorEmail"), ("url", "initAuthorUrl")],
         );
     }
+}
+
+/// The path of each field in the `fetch` section, with the flat setting it
+/// groups. A scalar `retries` stands for `retries.max`.
+pub const FETCH_FIELD_ALIASES: [(&[&str], &str); 7] = [
+    (&["retries", "max"], "fetchRetries"),
+    (&["retries", "factor"], "fetchRetryFactor"),
+    (&["retries", "minDelay"], "fetchRetryMintimeout"),
+    (&["retries", "maxDelay"], "fetchRetryMaxtimeout"),
+    (&["timeout"], "fetchTimeout"),
+    (&["warn", "slowRequest"], "fetchWarnTimeoutMs"),
+    (&["warn", "slowDownload"], "fetchMinSpeedKiBps"),
+];
+
+fn add_fetch_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
+    for (path, alias) in FETCH_FIELD_ALIASES {
+        if defines_fetch_field(value, path) {
+            slots.push(SettingSlot::Setting(alias.to_owned()));
+        }
+    }
+}
+
+fn defines_fetch_field(section: &Value, path: &[&str]) -> bool {
+    let mut value = section;
+    for field in path {
+        match value.get(field) {
+            Some(nested) => value = nested,
+            None => return *field == "max" && !value.is_mapping() && !value.is_null(),
+        }
+    }
+    !value.is_null()
 }
 
 fn add_defined_aliases(slots: &mut Vec<SettingSlot>, value: &Value, aliases: &[(&str, &str)]) {

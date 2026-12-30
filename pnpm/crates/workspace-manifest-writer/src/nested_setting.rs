@@ -216,6 +216,13 @@ fn set_field(
     {
         *mode = serde_json::json!({ "mode": mode });
     }
+    if key == "fetch"
+        && let ["retries", retry_field] = fields
+        && (!value.is_null() || *retry_field == "max")
+        && let Some(max @ Value::Number(_)) = document.pointer_mut("/fetch/retries")
+    {
+        *max = serde_json::json!({ "max": max });
+    }
     let mut parent = document;
     for name in std::iter::once(key).chain(parents.iter().copied()) {
         if value.is_null() && !parent.get(name).is_some_and(Value::is_object) {
