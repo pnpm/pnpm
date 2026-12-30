@@ -808,6 +808,41 @@ mod changed_packages {
     }
 
     #[test]
+    fn named_diff_filters_match_source_and_test_only_changes_together() {
+        let workspace = TempDir::new().expect("create tempdir");
+        let root = workspace.path();
+        init_repo(root);
+        let app = root.join("app");
+        let lib = root.join("lib");
+        touch(&app.join("source.js"));
+        touch(&lib.join("test.js"));
+        commit_all(root);
+
+        let graph: ProjectGraph<TestPkg> =
+            [node_at(&app, "@one/pkg", &[&lib]), node_at(&lib, "@two/pkg", &[])]
+                .into_iter()
+                .collect();
+        let opts = FilterWorkspaceProjectsOptions {
+            workspace_dir: root.to_path_buf(),
+            test_pattern: vec!["*/test.js".to_string()],
+            ..Default::default()
+        };
+        let select = |pattern: &str| {
+            let mut selector = diff_selector("HEAD~1");
+            selector.name_pattern = Some(pattern.to_string());
+            selector.traversal.include_dependents = true;
+            filter_workspace_projects(&graph, &[selector], &opts).expect("filter changed projects")
+        };
+        assert_eq!(select("@one/*").selected_projects, [app]);
+        let tests = select("@two/pkg");
+        assert_eq!(tests.selected_projects, [lib]);
+        assert!(tests.unmatched_filters.is_empty());
+        let ambiguous = select("pkg");
+        assert!(ambiguous.selected_projects.is_empty());
+        assert_eq!(ambiguous.unmatched_filters, ["pkg"]);
+    }
+
+    #[test]
     fn select_changed_packages_when_file_moved_between_packages() {
         let workspace = TempDir::new().expect("create tempdir");
         let workspace_dir = workspace.path();
