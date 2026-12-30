@@ -25,7 +25,14 @@ pnpm 13 reads the same `pnpm-lock.yaml`, `pnpm-workspace.yaml`, and store as pnp
 
 pnpm still retries a failed fetch twice by default. The waits now vary from 500 to 1000 ms and from 2 to 4 seconds. A registry can request a longer wait with `Retry-After` on HTTP 429 or 503, up to [`fetchRetryMaxtimeout`](./settings/network.md#fetchretrymaxtimeout).
 
-If your registry needs longer to recover, set [`fetchRetryMintimeout`](./settings/network.md#fetchretrymintimeout) to `10000` and [`fetchRetryFactor`](./settings/network.md#fetchretryfactor) to `10` in `pnpm-workspace.yaml` to restore the previous base delays. pnpm also adds a random delay when you set these values.
+If your registry needs longer to recover, restore the previous base delays in `pnpm-workspace.yaml`. pnpm still adds a random delay.
+
+| Flat setting | [Grouped setting](./settings/network.md#fetch) | Previous value |
+| --- | --- | --- |
+| `fetchRetryMintimeout` | `fetch.retries.minDelay` | `10000` |
+| `fetchRetryFactor` | `fetch.retries.factor` | `10` |
+
+If you already use a grouped setting, update it there. It takes precedence over the flat setting in the same file.
 
 ### `_auth` tokens no longer route packages
 
