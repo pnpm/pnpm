@@ -179,7 +179,7 @@ fn rebuildable_package_key(
 /// version is compared, other resolutions carry no comparable version.
 fn verify_package_dir_holds(dir: &Path, key: &PackageKey) -> miette::Result<()> {
     let manifest = read_project_manifest_only(dir).ok();
-    let manifest_value = manifest.as_ref().map(|manifest| manifest.value());
+    let manifest_value = manifest.as_ref().map(pnpm_package_manifest::PackageManifest::value);
     let field = |name: &str| {
         manifest_value
             .and_then(|manifest| manifest.get(name))

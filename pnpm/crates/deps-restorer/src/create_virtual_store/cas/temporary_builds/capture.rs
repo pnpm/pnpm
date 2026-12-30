@@ -111,8 +111,8 @@ fn update_prefetch(
 /// The built package's manifest, or an empty object when it ships none.
 ///
 /// A missing manifest is not an error: the build may produce a package
-/// without one. Every other failure — unreadable file, a manifest path
-/// that is a directory, a parse error — is propagated, so `apply` never
+/// without one. Every other failure (an unreadable file, a manifest path
+/// that is a directory, a parse error) is propagated, so `apply` never
 /// stores an empty manifest in place of a real one whose read failed.
 fn read_manifest(directory: &std::path::Path) -> std::io::Result<serde_json::Value> {
     let manifest_path = pnpm_package_manifest::project_manifest_path(directory);
