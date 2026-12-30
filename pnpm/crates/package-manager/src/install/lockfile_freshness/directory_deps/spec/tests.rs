@@ -1,5 +1,8 @@
 use super::{
-    super::ProjectManifestsByDir,
+    super::{
+        ProjectManifestsByDir,
+        outside_publishers::OutsidePublishers,
+    },
     SpecDirs,
 };
 use std::path::{
@@ -685,20 +688,21 @@ fn a_missing_outside_publish_directory_is_trusted_inside_the_workspace_only() {
             workspace_projects: None,
         };
         let dirs = SpecDirs {
-            outside_publishers: &super::super::OutsidePublishers::index(&sources, &workspace_root),
+            outside_publishers: &OutsidePublishers::index(&sources, &workspace_root),
             ..dirs(&workspace_root, &workspace_root)
         };
-        assert_eq!(
-            super::importer_range_link_satisfies(
-                &dirs,
-                &workspace_root,
-                "pkg",
-                "^1.2.3",
-                "output/missing",
-            ),
-            trusted,
-            "links outside: {links_outside}",
-        );
+        for spec in ["^1.2.3", "workspace:^1.2.3"] {
+            let satisfies = if spec.starts_with("workspace:") {
+                super::importer_link_satisfies
+            } else {
+                super::importer_range_link_satisfies
+            };
+            assert_eq!(
+                satisfies(&dirs, &workspace_root, "pkg", spec, "output/missing"),
+                trusted,
+                "{spec} links outside: {links_outside}",
+            );
+        }
     }
 }
 
