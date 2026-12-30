@@ -194,6 +194,10 @@ snapshots:
 	"projects": {
 		".": {
 			"devDependencies": {
+				"cargo-auditable": {
+					"specifier": "gh-release:rust-secure-code/cargo-auditable@0.7.8",
+					"optional": true,
+				},
 				"cargo-deny": {
 					"specifier": "aqua:EmbarkStudios/cargo-deny@0.22.3",
 					"optional": true,
@@ -242,6 +246,10 @@ snapshots:
 					"specifier": "aqua:casey/just@1.60.0",
 					"optional": true,
 				},
+				"rust-audit-info": {
+					"specifier": "crate:rust-audit-info@0.5.4",
+					"version": "crate:0.5.4",
+				},
 				"sccache": {
 					"specifier": "aqua:mozilla/sccache@0.23.0",
 					"optional": true,
@@ -267,6 +275,128 @@ snapshots:
 	},
 
 	"packages": {
+		"cargo-auditable@gh-release:rust-secure-code/cargo-auditable@0.7.8": {
+			"resolution": {
+				"type": "variations",
+				"variants": [
+					{
+						"integrity": "sha256-beAAX8DUFFUdpF1nm8olhWXVIf+O5RydoQzu1rlXoDM=",
+						"resolution": {
+							"archive": "tar.xz",
+							"bin": {
+								"cargo-auditable": "cargo-auditable",
+							},
+							"type": "binary",
+							"url": "https://github.com/rust-secure-code/cargo-auditable/releases/download/v0.7.8/cargo-auditable-x86_64-unknown-linux-musl.tar.xz",
+						},
+						"targets": [
+							{
+								"cpu": "x64",
+								"os": "linux",
+							},
+							{
+								"cpu": "x64",
+								"libc": "musl",
+								"os": "linux",
+							},
+						],
+					},
+					{
+						"integrity": "sha256-OoTpJC8TCeUZ5+65QeCMeFfKYs5mORPCIqc0gRIEYaU=",
+						"resolution": {
+							"archive": "tar.xz",
+							"bin": {
+								"cargo-auditable": "cargo-auditable",
+							},
+							"type": "binary",
+							"url": "https://github.com/rust-secure-code/cargo-auditable/releases/download/v0.7.8/cargo-auditable-aarch64-unknown-linux-musl.tar.xz",
+						},
+						"targets": [
+							{
+								"cpu": "arm64",
+								"os": "linux",
+							},
+							{
+								"cpu": "arm64",
+								"libc": "musl",
+								"os": "linux",
+							},
+						],
+					},
+					{
+						"integrity": "sha256-UdP/bRlkODR8fnSggpDPURPqx4gUYYOoCiSRjynPxGg=",
+						"resolution": {
+							"archive": "tar.xz",
+							"bin": {
+								"cargo-auditable": "cargo-auditable",
+							},
+							"type": "binary",
+							"url": "https://github.com/rust-secure-code/cargo-auditable/releases/download/v0.7.8/cargo-auditable-x86_64-apple-darwin.tar.xz",
+						},
+						"targets": [
+							{
+								"cpu": "x64",
+								"os": "darwin",
+							},
+						],
+					},
+					{
+						"integrity": "sha256-G76+Mx5uP5fp2/35OUsmBMcluAqvpmxcmRuJR4+S88c=",
+						"resolution": {
+							"archive": "tar.xz",
+							"bin": {
+								"cargo-auditable": "cargo-auditable",
+							},
+							"type": "binary",
+							"url": "https://github.com/rust-secure-code/cargo-auditable/releases/download/v0.7.8/cargo-auditable-aarch64-apple-darwin.tar.xz",
+						},
+						"targets": [
+							{
+								"cpu": "arm64",
+								"os": "darwin",
+							},
+						],
+					},
+					{
+						"integrity": "sha256-xsEEoPnZyoTZB+/4lKB6yNIQcv0wskO5iYSVSNpGkE8=",
+						"resolution": {
+							"archive": "zip",
+							"bin": {
+								"cargo-auditable": "cargo-auditable.exe",
+							},
+							"type": "binary",
+							"url": "https://github.com/rust-secure-code/cargo-auditable/releases/download/v0.7.8/cargo-auditable-x86_64-pc-windows-msvc.zip",
+						},
+						"targets": [
+							{
+								"cpu": "x64",
+								"os": "win32",
+							},
+						],
+					},
+					{
+						"integrity": "sha256-rVVjE2QqE+T4g7hvE3KZhz8wT70Lz+JdruOGDCWzGT0=",
+						"resolution": {
+							"archive": "zip",
+							"bin": {
+								"cargo-auditable": "cargo-auditable.exe",
+							},
+							"type": "binary",
+							"url": "https://github.com/rust-secure-code/cargo-auditable/releases/download/v0.7.8/cargo-auditable-aarch64-pc-windows-msvc.zip",
+						},
+						"targets": [
+							{
+								"cpu": "arm64",
+								"os": "win32",
+							},
+						],
+					},
+				],
+			},
+			"version": "0.7.8",
+			"hasBin": true,
+		},
+
 		"cargo-deny@aqua:EmbarkStudios/cargo-deny@0.22.3": {
 			"resolution": {
 				"type": "variations",
@@ -1219,6 +1349,11 @@ snapshots:
 				],
 			},
 			"version": "1.60.0",
+			"hasBin": true,
+		},
+
+		"rust-audit-info@crate:0.5.4": {
+			"integrity": "sha256-RpGhqYsx3Fx7VaKWhijHntA1sfrWs7OEnYciROBLz4M=",
 			"hasBin": true,
 		},
 

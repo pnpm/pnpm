@@ -417,14 +417,13 @@ jobs:
         with:
           container-build: 'true'
 
-      - name: Install cross
-        # cross-build.sh builds Apple targets with cargo.
-        if: runner.os != 'macOS'
+      - name: Install CLI build tools
+        if: matrix.vm != 'netbsd'
         uses: $/.github/actions/dev-tools
         with:
-          tools: cross
+          tools: ${{ runner.os == 'Linux' && 'cross cargo-auditable' || 'cargo-auditable' }}
 
-      - name: Build with cross
+      - name: Build the CLI with embedded dependency metadata
         if: matrix.vm != 'netbsd'
         # windows-msvc links VCRUNTIME140.dll dynamically by default, and a
         # clean Windows install does not ship it, so pnpm.exe would exit
@@ -447,7 +446,7 @@ jobs:
             target_var=$(tr 'a-z-' 'A-Z_' <<< "$TARGET")
             export "CARGO_TARGET_${target_var}_RUSTFLAGS=-C force-unwind-tables=no"
           fi
-          .github/scripts/cross-build.sh --locked -p pnpm-cli --bin pnpm --release --target="$TARGET"
+          .github/scripts/cross-build.sh --auditable --locked -p pnpm-cli --bin pnpm --release --target="$TARGET"
 
       - name: Start the NetBSD VM
         if: matrix.vm == 'netbsd'
@@ -708,22 +707,31 @@ jobs:
           pattern: binaries-rust-*
           merge-multiple: true
 
-      - name: Extract archives
+      - name: Extract archives and verify the embedded CLI dependency inventory
         # Every archive holds a binary named `pnpm` / `pnpm.exe` at its root
         # (see the Archive Binary steps), so extracting them all into the same
         # directory would clobber one target with another. Extract each into a
         # scratch dir and move the binary out under its target-qualified name,
         # which is what generate-packages.mjs reads.
+        shell: bash
         run: |
+          pnpm --dir .config/tools install --frozen-lockfile --filter '.>rust-audit-info'
+          check_inventory() {
+            echo "Checking $1"
+            .config/tools/node_modules/.bin/rust-audit-info "$1" |
+              jq -e 'any(.packages[]; .root and .name == "pnpm-cli" and (.dependencies | length > 0))'
+          }
           for archive in pnpm-*.zip; do
             rm -rf extract && mkdir extract
             unzip -q "$archive" -d extract
             mv extract/pnpm.exe "${archive%.zip}.exe"
+            check_inventory "${archive%.zip}.exe"
           done
           for archive in pnpm-*.tar.gz; do
             rm -rf extract && mkdir extract
             tar -xzf "$archive" -C extract
             mv extract/pnpm "${archive%.tar.gz}"
+            check_inventory "${archive%.tar.gz}"
           done
 
       - name: Reject a dynamic VC runtime in Windows binaries
