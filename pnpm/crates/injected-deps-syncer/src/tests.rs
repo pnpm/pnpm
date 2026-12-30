@@ -6,6 +6,7 @@ use crate::{
     SyncInjectedDeps,
     injected_edit_sources,
     injected_source_dirs,
+    publish_to_targets,
     sync_injected_deps,
     sync_injected_deps_of_modules_dir,
     watch_injected_edits,
@@ -22,6 +23,7 @@ use std::{
     time::{
         Duration,
         Instant,
+        SystemTime,
     },
 };
 use tempfile::TempDir;
@@ -419,4 +421,362 @@ fn a_saved_manifest_replaces_only_the_copies_that_held_its_old_text() {
     assert_eq!(text("same"), "new");
     assert_eq!(text("patched"), "patched");
     assert!(!workspace.join("copies/missing").exists());
+}
+
+fn sync_opts<'a>(
+    workspace: &'a Path,
+    workspace_modules_dir: &'a Path,
+    manifest: &'a serde_json::Value,
+) -> SyncInjectedDeps<'a> {
+    SyncInjectedDeps {
+        pkg_name: Some("project-1"),
+        pkg_root_dir: Path::new("project-1"),
+        workspace_dir: Some(workspace),
+        workspace_modules_dir,
+        files: CopyFiles::PackageFiles,
+        manifest_before_scripts: Some(manifest),
+        project_modules_dirs: &[],
+        bin_links: BinLinkSettings {
+            modules_dir_name: OsStr::new("node_modules"),
+            link_options: LinkBinsOptions::default(),
+            projects: FindWorkspaceProjectsOpts::default(),
+        },
+    }
+}
+
+fn write_packlist_source(workspace: &Path) -> serde_json::Value {
+    let manifest = serde_json::json!({
+        "name": "project-1",
+        "version": "1.0.0",
+        "files": ["distribution"],
+    });
+    write_file(&workspace.join("project-1/package.json"), &manifest.to_string());
+    write_file(&workspace.join("project-1/src/index.js"), "source");
+    write_file(&workspace.join("project-1/distribution/index.js"), "built");
+    manifest
+}
+
+fn symlink_dir(source: &Path, target: &Path) {
+    fs::create_dir_all(target.parent().expect("symlink target has a parent"))
+        .expect("create the symlink parent");
+    pnpm_fs::symlink_dir(source, target).expect("symlink the recorded copy to the source");
+}
+
+#[test]
+fn sync_leaves_the_source_alone_when_the_recorded_copy_is_a_workspace_symlink() {
+    let dir = TempDir::new().expect("temp dir");
+    let workspace = dir.path();
+    let manifest = write_packlist_source(workspace);
+    let target = workspace.join("project-2/node_modules/project-1");
+    symlink_dir(&workspace.join("project-1"), &target);
+    write_file(
+        &workspace.join("node_modules/.modules.yaml"),
+        &serde_json::json!({
+            "virtualStoreDir": "node_modules/.pnpm",
+            "injectedDeps": {
+                "project-1": ["project-2/node_modules/project-1"],
+            },
+        })
+        .to_string(),
+    );
+
+    let modules_dir = workspace.join("node_modules");
+    sync_injected_deps(&sync_opts(workspace, &modules_dir, &manifest))
+        .expect("sync should skip the source symlink");
+
+    assert_eq!(
+        fs::read_to_string(workspace.join("project-1/src/index.js")).expect("read the source file"),
+        "source",
+        "the source file that `files` leaves out must stay in the workspace package",
+    );
+    assert!(
+        pnpm_fs::is_symlink_or_junction(&target).expect("stat the recorded path"),
+        "the recorded path stays a workspace symlink",
+    );
+}
+
+#[test]
+fn sync_of_modules_dir_leaves_the_source_alone_when_the_recorded_copy_is_a_workspace_symlink() {
+    let dir = TempDir::new().expect("temp dir");
+    let workspace = dir.path();
+    write_packlist_source(workspace);
+    let project_2 = workspace.join("project-2");
+    let target = project_2.join("node_modules/project-1");
+    symlink_dir(&workspace.join("project-1"), &target);
+    write_file(
+        &project_2.join("node_modules/.modules.yaml"),
+        &serde_json::json!({
+            "virtualStoreDir": "node_modules/.pnpm",
+            "injectedDeps": {
+                "../project-1": ["node_modules/project-1"],
+            },
+        })
+        .to_string(),
+    );
+
+    let source_dirs: HashSet<_> = [pnpm_fs::lexical_normalize(&workspace.join("project-1"))].into();
+    sync_injected_deps_of_modules_dir(
+        &project_2,
+        &project_2.join("node_modules"),
+        &source_dirs,
+        CopyFiles::PackageFiles,
+    )
+    .expect("dedicated-lockfile sync should skip the source symlink");
+
+    assert_eq!(
+        fs::read_to_string(workspace.join("project-1/src/index.js")).expect("read the source file"),
+        "source",
+    );
+}
+
+#[test]
+fn sync_still_refreshes_a_real_copy_when_another_recorded_path_is_a_source_symlink() {
+    let dir = TempDir::new().expect("temp dir");
+    let workspace = dir.path();
+    let manifest = write_packlist_source(workspace);
+    let symlink_target = workspace.join("project-2/node_modules/project-1");
+    symlink_dir(&workspace.join("project-1"), &symlink_target);
+    let real_copy = workspace.join("project-3/node_modules/project-1");
+    write_file(&real_copy.join("package.json"), &manifest.to_string());
+    write_file(&real_copy.join("distribution/index.js"), "stale");
+    write_file(
+        &workspace.join("node_modules/.modules.yaml"),
+        &serde_json::json!({
+            "virtualStoreDir": "node_modules/.pnpm",
+            "injectedDeps": {
+                "project-1": [
+                    "project-2/node_modules/project-1",
+                    "project-3/node_modules/project-1",
+                ],
+            },
+        })
+        .to_string(),
+    );
+
+    let modules_dir = workspace.join("node_modules");
+    sync_injected_deps(&sync_opts(workspace, &modules_dir, &manifest))
+        .expect("sync should refresh the real copy");
+
+    assert_eq!(
+        fs::read_to_string(workspace.join("project-1/src/index.js")).expect("read the source file"),
+        "source",
+    );
+    assert_eq!(
+        fs::read_to_string(real_copy.join("distribution/index.js")).expect("read the real copy"),
+        "built",
+        "the real injected copy still receives the source package files",
+    );
+}
+
+#[test]
+fn sync_refreshes_a_real_copy_that_lives_inside_its_source() {
+    let dir = TempDir::new().expect("temp dir");
+    let workspace = dir.path();
+    let manifest = write_packlist_source(workspace);
+    let nested_copy = workspace.join("project-1/example/node_modules/project-1");
+    write_file(&nested_copy.join("package.json"), &manifest.to_string());
+    write_file(&nested_copy.join("distribution/index.js"), "stale");
+    write_file(
+        &workspace.join("node_modules/.modules.yaml"),
+        &serde_json::json!({
+            "virtualStoreDir": "node_modules/.pnpm",
+            "injectedDeps": {
+                "project-1": ["project-1/example/node_modules/project-1"],
+            },
+        })
+        .to_string(),
+    );
+
+    let modules_dir = workspace.join("node_modules");
+    sync_injected_deps(&sync_opts(workspace, &modules_dir, &manifest))
+        .expect("sync should refresh the nested copy");
+
+    assert_eq!(
+        fs::read_to_string(nested_copy.join("distribution/index.js"))
+            .expect("read the nested copy"),
+        "built",
+        "a real injected copy under the source package still receives the package files",
+    );
+    assert_eq!(
+        fs::read_to_string(workspace.join("project-1/src/index.js")).expect("read the source file"),
+        "source",
+    );
+}
+
+#[test]
+fn a_poll_leaves_the_source_alone_when_a_link_replaced_the_copy() {
+    let dir = TempDir::new().expect("temp dir");
+    let workspace = dir.path();
+    let manifest = write_packlist_source(workspace);
+    let target = workspace.join("project-2/node_modules/project-1");
+    write_file(&target.join("package.json"), &manifest.to_string());
+    write_file(
+        &workspace.join("node_modules/.modules.yaml"),
+        &serde_json::json!({
+            "virtualStoreDir": "node_modules/.pnpm",
+            "injectedDeps": { "project-1": ["project-2/node_modules/project-1"] },
+        })
+        .to_string(),
+    );
+    let modules_dir = workspace.join("node_modules");
+    let sources = injected_edit_sources(&sync_opts(workspace, &modules_dir, &manifest));
+    let [source] = sources.as_slice() else { panic!("project-1 is the only source") };
+
+    publish_to_targets(source, SystemTime::UNIX_EPOCH);
+    assert!(target.join("distribution/index.js").exists(), "a poll publishes into the copy");
+
+    fs::remove_dir_all(&target).expect("remove the copy");
+    symlink_dir(&workspace.join("project-1"), &target);
+    publish_to_targets(source, SystemTime::UNIX_EPOCH);
+
+    assert_eq!(
+        fs::read_to_string(workspace.join("project-1/src/index.js")).expect("read the source file"),
+        "source",
+    );
+}
+
+#[test]
+fn sync_relinks_consumer_bins_when_every_recorded_copy_is_a_source_symlink() {
+    let dir = TempDir::new().expect("temp dir");
+    let workspace = dir.path();
+    write_file(
+        &workspace.join("package.json"),
+        &serde_json::json!({ "name": "ws-root", "version": "0.0.0", "private": true }).to_string(),
+    );
+    write_file(&workspace.join("pnpm-workspace.yaml"), "packages:\n  - 'project-*'\n");
+    let manifest_before = serde_json::json!({
+        "name": "project-1",
+        "version": "1.0.0",
+    });
+    let manifest_after = serde_json::json!({
+        "name": "project-1",
+        "version": "1.0.0",
+        "bin": { "current": "bin/current" },
+    });
+    write_file(&workspace.join("project-1/package.json"), &manifest_after.to_string());
+    write_file(&workspace.join("project-1/bin/current"), "#!/usr/bin/env node\n");
+    write_file(
+        &workspace.join("project-2/package.json"),
+        &serde_json::json!({
+            "name": "project-2",
+            "version": "1.0.0",
+            "dependencies": { "project-1": "workspace:*" },
+        })
+        .to_string(),
+    );
+    let target = workspace.join("project-2/node_modules/project-1");
+    symlink_dir(&workspace.join("project-1"), &target);
+    write_file(
+        &workspace.join("node_modules/.modules.yaml"),
+        &serde_json::json!({
+            "virtualStoreDir": "node_modules/.pnpm",
+            "injectedDeps": {
+                "project-1": ["project-2/node_modules/project-1"],
+            },
+        })
+        .to_string(),
+    );
+
+    let modules_dir = workspace.join("node_modules");
+    sync_injected_deps(&SyncInjectedDeps {
+        manifest_before_scripts: Some(&manifest_before),
+        ..sync_opts(workspace, &modules_dir, &manifest_before)
+    })
+    .expect("sync should relink consumer bins");
+
+    assert!(
+        workspace.join("project-2/node_modules/.bin/current").exists(),
+        "the consumer still receives a shim for a bin the script added",
+    );
+}
+
+#[test]
+fn sync_leaves_a_directory_outside_the_source_alone_when_the_recorded_copy_links_to_it() {
+    let dir = TempDir::new().expect("temp dir");
+    let workspace = dir.path();
+    let manifest = write_packlist_source(workspace);
+    let other_checkout = workspace.join("other-checkout");
+    write_file(&other_checkout.join("src/index.js"), "other");
+    symlink_dir(&other_checkout, &workspace.join("project-2/node_modules/project-1"));
+    write_file(
+        &workspace.join("node_modules/.modules.yaml"),
+        &serde_json::json!({
+            "virtualStoreDir": "node_modules/.pnpm",
+            "injectedDeps": { "project-1": ["project-2/node_modules/project-1"] },
+        })
+        .to_string(),
+    );
+
+    let modules_dir = workspace.join("node_modules");
+    sync_injected_deps(&sync_opts(workspace, &modules_dir, &manifest))
+        .expect("sync should skip the symlink");
+
+    assert_eq!(
+        fs::read_to_string(other_checkout.join("src/index.js")).expect("read the linked file"),
+        "other",
+    );
+    assert!(!other_checkout.join("distribution").exists());
+}
+
+#[test]
+fn a_saved_manifest_is_not_replaced_through_a_symlink_to_its_project() {
+    let dir = TempDir::new().expect("temp dir");
+    let workspace = dir.path();
+    let manifest = workspace.join("lib/package.json");
+    write_file(&manifest, "old");
+    symlink_dir(&workspace.join("lib"), &workspace.join("app/node_modules/lib"));
+    write_file(
+        &workspace.join("node_modules/.modules.yaml"),
+        &serde_json::json!({
+            "virtualStoreDir": "node_modules/.pnpm",
+            "injectedDeps": { "lib": ["app/node_modules/lib"] },
+        })
+        .to_string(),
+    );
+
+    let manifests = InjectedManifests::before_save(
+        workspace,
+        &workspace.join("node_modules"),
+        [manifest.as_path()],
+    )
+    .expect("read the manifests");
+    write_file(&manifest, "new");
+    let hardlink = workspace.join("hardlink.json");
+    fs::hard_link(&manifest, &hardlink).expect("hardlink the manifest");
+    manifests.refresh().expect("refresh the copies");
+
+    write_file(&manifest, "newer");
+    assert_eq!(
+        fs::read_to_string(&hardlink).expect("read the hardlink"),
+        "newer",
+        "the refresh keeps the project's manifest the same file",
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn sync_fails_when_a_recorded_path_cannot_be_checked_for_a_link() {
+    let dir = TempDir::new().expect("temp dir");
+    let workspace = dir.path();
+    let manifest = write_packlist_source(workspace);
+    let modules_dir = workspace.join("node_modules");
+    write_file(
+        &modules_dir.join(".modules.yaml"),
+        &serde_json::json!({
+            "virtualStoreDir": "node_modules/.pnpm",
+            "injectedDeps": { "project-1": ["loop/project-1"] },
+        })
+        .to_string(),
+    );
+    std::os::unix::fs::symlink("loop", workspace.join("loop")).expect("link loop to itself");
+
+    let error = sync_injected_deps(&sync_opts(workspace, &modules_dir, &manifest))
+        .expect_err("the check of the recorded path fails");
+
+    eprintln!("{error}");
+    assert!(matches!(
+        error,
+        crate::SyncInjectedDepsError::Patch(crate::PatchError::Stat { path, .. })
+            if path == workspace.join("loop/project-1")
+    ));
 }

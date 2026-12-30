@@ -11,9 +11,12 @@ use crate::_utils::{
 };
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
-use pnpm_testing_utils_registry::bin::{
-    AddMockedRegistry,
-    CommandTempCwd,
+use pnpm_testing_utils_registry::{
+    bin::{
+        AddMockedRegistry,
+        CommandTempCwd,
+    },
+    fs::is_symlink_or_junction,
 };
 use std::{
     fs,
@@ -552,6 +555,126 @@ fn a_listed_script_syncs_the_copies_of_a_package_that_publishes_from_a_directory
         .assert()
         .success();
     assert_eq!(fs::read_to_string(copy.join("index.js")).expect("read the copy"), "v2");
+
+    drop((root, mock_instance));
+}
+
+/// `project-2` depends on `project-1` directly and through the injected
+/// `vendor-tool`. The hoisted linker records a copy of `project-1` in
+/// `project-2/node_modules`, and the direct dependency then puts a symlink to
+/// the source there.
+fn write_workspace_with_a_symlink_at_a_recorded_copy(workspace: &Path) {
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "packages:\n  - 'project-*'\nnodeLinker: hoisted\nhoistingLimits: workspaces\ninjectWorkspacePackages: true\nsyncInjectedDepsAfterScripts:\n  - build\n",
+    )
+    .expect("write pnpm-workspace.yaml");
+    let manifests = [
+        (".", serde_json::json!({ "name": "ws-root", "version": "0.0.0", "private": true })),
+        (
+            "project-1",
+            serde_json::json!({
+                "name": "project-1",
+                "version": "1.0.0",
+                "files": ["distribution"],
+                "scripts": { "build": "node build.cjs" },
+            }),
+        ),
+        (
+            "project-2",
+            serde_json::json!({
+                "name": "project-2",
+                "version": "1.0.0",
+                "dependencies": {
+                    "project-1": "workspace:1.0.0",
+                    "vendor-tool": "file:../vendor-tool",
+                },
+            }),
+        ),
+        (
+            "vendor-tool",
+            serde_json::json!({
+                "name": "vendor-tool",
+                "version": "1.0.0",
+                "dependencies": { "project-1": "workspace:*" },
+            }),
+        ),
+    ];
+    for (dir, manifest) in manifests {
+        fs::create_dir_all(workspace.join(dir)).expect("create the package directory");
+        fs::write(workspace.join(dir).join("package.json"), manifest.to_string())
+            .expect("write package.json");
+    }
+    fs::create_dir_all(workspace.join("project-1/src")).expect("mkdir project-1/src");
+    fs::write(workspace.join("project-1/src/index.js"), "source").expect("write project-1 source");
+    fs::write(
+        workspace.join("project-1/build.cjs"),
+        "require('fs').mkdirSync(__dirname + '/distribution', { recursive: true })\nrequire('fs').writeFileSync(__dirname + '/distribution/generated.js', 'generated')\n",
+    )
+    .expect("write project-1 build script");
+}
+
+fn assert_project_1_is_built_and_intact(workspace: &Path) {
+    let project = workspace.join("project-1");
+    assert!(project.join("distribution/generated.js").exists(), "the script ran");
+    assert!(project.join("src/index.js").exists(), "the source file must stay");
+    assert!(project.join("build.cjs").exists(), "the build script must stay");
+}
+
+#[test]
+fn a_listed_script_does_not_rewrite_the_source_through_a_recorded_symlink() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    write_workspace_with_a_symlink_at_a_recorded_copy(&workspace);
+
+    pnpm_in(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+
+    let recorded = "project-2/node_modules/project-1";
+    assert!(
+        is_symlink_or_junction(&workspace.join(recorded)).expect("stat the direct dependency"),
+        "the direct dependency is a symlink to the source",
+    );
+    let modules = pnpm_modules_yaml::read_modules_manifest::<pnpm_modules_yaml::Host>(
+        &workspace.join("node_modules"),
+    )
+    .expect("read .modules.yaml")
+    .expect(".modules.yaml must exist after an install");
+    assert_eq!(
+        modules.injected_deps.expect("the install records injected copies")["project-1"],
+        [recorded],
+    );
+
+    pnpm_in(&workspace.join("project-1"))
+        .with_args(["run", "build"])
+        .assert()
+        .success();
+    assert_project_1_is_built_and_intact(&workspace);
+
+    drop((root, mock_instance));
+}
+
+/// The install syncs after the projects' own lifecycle scripts, whichever
+/// scripts `syncInjectedDepsAfterScripts` lists.
+#[test]
+fn an_install_does_not_rewrite_the_source_through_a_recorded_symlink() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    write_workspace_with_a_symlink_at_a_recorded_copy(&workspace);
+    let manifest_path = workspace.join("project-1/package.json");
+    let manifest = fs::read_to_string(&manifest_path).expect("read project-1 package.json");
+    fs::write(&manifest_path, manifest.replace(r#""build":"#, r#""prepare":"#))
+        .expect("rename the script to prepare");
+
+    pnpm_in(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    assert_project_1_is_built_and_intact(&workspace);
 
     drop((root, mock_instance));
 }

@@ -4,10 +4,14 @@
 use crate::{
     PatchError,
     SyncInjectedDepsError,
-    injection_records::injected_dep_key,
+    injection_records::{
+        injected_copy_dirs,
+        injected_dep_key,
+    },
     read_workspace_modules,
 };
 use std::{
+    ffi::OsStr,
     fs,
     io,
     path::{
@@ -19,7 +23,8 @@ use std::{
 /// Project manifests as they are before a save, with the copies that hold the
 /// same text.
 ///
-/// A copy with another text, such as a patched one, is not listed.
+/// A copy with another text, such as a patched one, is not listed. Neither is
+/// a recorded path that is a link.
 #[derive(Debug, Default)]
 pub struct InjectedManifests(Vec<InjectedManifest>);
 
@@ -53,13 +58,7 @@ impl InjectedManifests {
                 continue;
             };
             let Some(text) = read_if_exists(path)? else { continue };
-            let mut copies = Vec::new();
-            for copy_dir in copy_dirs {
-                let copy = lockfile_dir.join(copy_dir).join(file_name);
-                if read_if_exists(&copy)?.as_ref() == Some(&text) {
-                    copies.push(copy);
-                }
-            }
+            let copies = copies_holding(&text, file_name, lockfile_dir, copy_dirs)?;
             manifests.push(InjectedManifest { path: path.to_path_buf(), text, copies });
         }
         Ok(Self(manifests))
@@ -86,6 +85,24 @@ impl InjectedManifests {
         }
         Ok(())
     }
+}
+
+/// The files named `file_name` in the injected copies at `copy_dirs` that hold
+/// `text`.
+fn copies_holding(
+    text: &[u8],
+    file_name: &OsStr,
+    lockfile_dir: &Path,
+    copy_dirs: &[String],
+) -> Result<Vec<PathBuf>, SyncInjectedDepsError> {
+    let mut copies = Vec::new();
+    for copy_dir in injected_copy_dirs(lockfile_dir, copy_dirs)? {
+        let copy = copy_dir.join(file_name);
+        if read_if_exists(&copy)?.as_deref() == Some(text) {
+            copies.push(copy);
+        }
+    }
+    Ok(copies)
 }
 
 fn read_if_exists(path: &Path) -> Result<Option<Vec<u8>>, SyncInjectedDepsError> {
