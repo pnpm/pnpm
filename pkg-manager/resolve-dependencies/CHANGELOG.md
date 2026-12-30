@@ -17,7 +17,6 @@
   - @pnpm/lockfile.utils@1004.0.7
   - @pnpm/calc-dep-state@1003.0.8
   - @pnpm/lockfile.preferred-versions@1000.0.36
-  - @pnpm/symlink-dependency@1000.0.20
 
 ## 1008.8.6
 

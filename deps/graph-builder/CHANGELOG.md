@@ -13,7 +13,6 @@
   - @pnpm/patching.config@1001.0.21
   - @pnpm/lockfile.utils@1004.0.7
   - @pnpm/calc-dep-state@1003.0.8
-  - @pnpm/symlink-dependency@1000.0.20
 
 ## 1002.3.19
 

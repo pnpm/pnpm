@@ -10,7 +10,6 @@
   - @pnpm/dependency-path@1001.2.0
   - @pnpm/lockfile.utils@1004.0.7
   - @pnpm/get-context@1001.2.14
-  - @pnpm/crypto.hash@1000.2.2
 
 ## 1001.2.29
 

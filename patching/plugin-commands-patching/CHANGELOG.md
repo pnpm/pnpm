@@ -15,8 +15,6 @@
   - @pnpm/store-connection-manager@1002.3.28
   - @pnpm/read-project-manifest@1001.2.8
   - @pnpm/config.config-writer@1000.1.6
-  - @pnpm/crypto.hash@1000.2.2
-  - @pnpm/patching.apply-patch@1000.0.9
 
 ## 1000.3.57
 

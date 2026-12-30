@@ -36,8 +36,6 @@
   - @pnpm/lockfile.preferred-versions@1000.0.36
   - @pnpm/read-project-manifest@1001.2.8
   - @pnpm/worker@1000.6.13
-  - @pnpm/crypto.hash@1000.2.2
-  - @pnpm/symlink-dependency@1000.0.20
 
 ## 1016.4.9
 

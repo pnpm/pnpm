@@ -4,8 +4,8 @@
 
 ### Patch Changes
 
-- Updated the embedded Node.js release keys to the current canonical `nodejs/release-keys` list.
-  - @pnpm/crypto.hash@1000.2.2
+- pnpm now accepts signatures from the [Node.js release key revoked in December 2026](https://github.com/nodejs/release-keys/pull/60) only for known checksum files from before the revocation. Earlier releases such as Node.js 22.22.0 still install.
+- pnpm can now verify Node.js releases signed with the new key that Node.js added in December 2026.
 
 ## 1001.0.7
 

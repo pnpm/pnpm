@@ -7,7 +7,6 @@
 - Updated dependencies [76ad9e4]
   - @pnpm/config@1004.11.9
   - @pnpm/cli-utils@1001.3.20
-  - @pnpm/workspace.manifest-writer@1001.3.3
 
 ## 1000.3.31
 

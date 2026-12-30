@@ -13,8 +13,6 @@
   - @pnpm/calc-dep-state@1003.0.8
   - @pnpm/lifecycle@1001.0.40
   - @pnpm/worker@1000.6.13
-  - @pnpm/fs.hard-link-dir@1000.0.6
-  - @pnpm/patching.apply-patch@1000.0.9
 
 ## 1007.0.20
 

@@ -7,8 +7,6 @@
 - Updated dependencies [9c949f2]
   - @pnpm/store.cafs@1000.1.8
   - @pnpm/create-cafs-store@1000.0.37
-  - @pnpm/fs.hard-link-dir@1000.0.6
-  - @pnpm/symlink-dependency@1000.0.20
 
 ## 1000.6.12
 

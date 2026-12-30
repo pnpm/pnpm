@@ -26,7 +26,6 @@
   - @pnpm/workspace.find-packages@1000.0.75
   - @pnpm/config.config-writer@1000.1.6
   - @pnpm/filter-workspace-packages@1000.1.16
-  - @pnpm/workspace.manifest-writer@1001.3.3
 
 ## 1004.10.9
 

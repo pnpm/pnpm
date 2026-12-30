@@ -6,7 +6,6 @@
 
 - Updated dependencies [9c949f2]
   - @pnpm/store.cafs@1000.1.8
-  - @pnpm/fs.indexed-pkg-importer@1000.1.28
 
 ## 1000.0.36
 

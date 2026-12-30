@@ -6,7 +6,6 @@
 
 - Updated dependencies [0388517]
   - @pnpm/lockfile.verification@1001.2.30
-  - @pnpm/crypto.hash@1000.2.2
 
 ## 1001.1.5
 

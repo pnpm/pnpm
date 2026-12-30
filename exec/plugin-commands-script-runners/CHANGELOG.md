@@ -16,7 +16,6 @@
   - @pnpm/workspace.injected-deps-syncer@1000.0.49
   - @pnpm/read-project-manifest@1001.2.8
   - @pnpm/client@1001.1.33
-  - @pnpm/crypto.hash@1000.2.2
 
 ## 1001.2.22
 

@@ -26,7 +26,6 @@
   - @pnpm/hoist@1002.0.19
   - @pnpm/read-project-manifest@1001.2.8
   - @pnpm/worker@1000.6.13
-  - @pnpm/symlink-dependency@1000.0.20
 
 ## 1010.1.20
 

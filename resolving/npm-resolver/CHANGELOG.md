@@ -8,7 +8,6 @@
 - Updated dependencies [0388517]
   - @pnpm/registry.pkg-metadata-filter@1000.1.8
   - @pnpm/resolve-workspace-range@1000.1.1
-  - @pnpm/crypto.hash@1000.2.2
 
 ## 1005.2.6
 

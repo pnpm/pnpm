@@ -13,7 +13,6 @@
   - @pnpm/plugin-commands-installation@1004.10.10
   - @pnpm/cli-utils@1001.3.20
   - @pnpm/directory-fetcher@1000.1.27
-  - @pnpm/fs.indexed-pkg-importer@1000.1.28
 
 ## 1002.0.50
 

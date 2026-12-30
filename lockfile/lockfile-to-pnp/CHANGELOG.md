@@ -9,7 +9,6 @@
   - @pnpm/dependency-path@1001.2.0
   - @pnpm/lockfile.fs@1001.1.37
   - @pnpm/lockfile.utils@1004.0.7
-  - @pnpm/symlink-dependency@1000.0.20
 
 ## 1001.0.39
 
