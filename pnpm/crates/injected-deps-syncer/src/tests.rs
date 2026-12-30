@@ -454,17 +454,15 @@ fn write_packlist_source(workspace: &Path) -> serde_json::Value {
     manifest
 }
 
-#[cfg(unix)]
 fn symlink_dir(source: &Path, target: &Path) {
     fs::create_dir_all(target.parent().expect("symlink target has a parent"))
         .expect("create the symlink parent");
-    std::os::unix::fs::symlink(source, target).expect("symlink the recorded copy to the source");
+    pnpm_fs::symlink_dir(source, target).expect("symlink the recorded copy to the source");
 }
 
 /// `dedupeInjectedDeps` can turn a recorded injected copy into a
 /// workspace symlink. A packlist sync of that path must not rewrite
 /// the source package.
-#[cfg(unix)]
 #[test]
 fn sync_leaves_the_source_alone_when_the_recorded_copy_is_a_workspace_symlink() {
     let dir = TempDir::new().expect("temp dir");
@@ -492,11 +490,13 @@ fn sync_leaves_the_source_alone_when_the_recorded_copy_is_a_workspace_symlink() 
         "source",
         "the source file that `files` leaves out must stay in the workspace package",
     );
-    assert!(target.is_symlink(), "the recorded path stays a workspace symlink");
+    assert!(
+        pnpm_fs::is_symlink_or_junction(&target).expect("stat the recorded path"),
+        "the recorded path stays a workspace symlink",
+    );
 }
 
 /// The same leftover record is visible to the dedicated-lockfile sync.
-#[cfg(unix)]
 #[test]
 fn sync_of_modules_dir_leaves_the_source_alone_when_the_recorded_copy_is_a_workspace_symlink() {
     let dir = TempDir::new().expect("temp dir");
@@ -532,7 +532,6 @@ fn sync_of_modules_dir_leaves_the_source_alone_when_the_recorded_copy_is_a_works
 }
 
 /// A leftover source symlink must not stop the sync of a real copy.
-#[cfg(unix)]
 #[test]
 fn sync_still_refreshes_a_real_copy_when_another_recorded_path_is_a_source_symlink() {
     let dir = TempDir::new().expect("temp dir");
@@ -574,7 +573,6 @@ fn sync_still_refreshes_a_real_copy_when_another_recorded_path_is_a_source_symli
 
 /// The edit watcher publishes into recorded copies while a listed
 /// script runs. A source symlink must not receive that publish.
-#[cfg(unix)]
 #[test]
 fn watch_leaves_the_source_alone_when_the_recorded_copy_is_a_workspace_symlink() {
     let dir = TempDir::new().expect("temp dir");
