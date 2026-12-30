@@ -119,6 +119,82 @@ describe('findShadowingPnpm', () => {
     )
   })
 
+  test('only PowerShell finds a pnpm.ps1 ahead of the installed pnpm when PATHEXT omits .PS1', () => {
+    const root = tempRoot()
+    const home = path.join(root, 'home')
+    const bin = path.join(home, 'bin')
+    const other = path.join(root, 'other')
+    const executable = writeExecutable(other, 'pnpm.PS1')
+    writeExecutable(bin, 'pnpm.cmd')
+
+    assert.deepEqual(findShadowingPnpm(home, {
+      pathEnv: `${other};${bin}`,
+      platform: 'win32',
+      pathExt: '.EXE;.CMD',
+    }), [{
+      executable,
+      origin: 'unknown',
+      binOnPath: true,
+      shell: 'PowerShell',
+    }])
+  })
+
+  test('PowerShell prefers pnpm.ps1 to pnpm.cmd when .CMD precedes .PS1 in PATHEXT', () => {
+    const other = tempRoot()
+    const commandPromptShim = writeExecutable(other, 'pnpm.cmd', '@corepack pnpm %*\r\n')
+    const powerShellShim = writeExecutable(other, 'pnpm.ps1')
+
+    assert.deepEqual(findShadowingPnpm(tempRoot(), {
+      pathEnv: other,
+      platform: 'win32',
+      pathExt: '.CMD;.PS1',
+    }), [{
+      executable: commandPromptShim,
+      origin: 'corepack',
+      binOnPath: false,
+      shell: 'Command Prompt',
+    }, {
+      executable: powerShellShim,
+      origin: 'unknown',
+      binOnPath: false,
+      shell: 'PowerShell',
+    }])
+  })
+
+  test('reports the shims that npm writes for both shells once', () => {
+    const npmDir = tempRoot()
+    const executable = writeExecutable(npmDir, 'pnpm.cmd', '"%dp0%\\node_modules\\pnpm\\bin\\pnpm.mjs" %*\r\n')
+    writeExecutable(npmDir, 'pnpm.ps1', '& "$basedir/node_modules/pnpm/bin/pnpm.mjs" $args\n')
+
+    assert.deepEqual(findShadowingPnpm(tempRoot(), {
+      pathEnv: npmDir,
+      platform: 'win32',
+      pathExt: '.EXE;.CMD',
+    }), [{
+      executable,
+      origin: 'npm',
+      binOnPath: false,
+    }])
+  })
+
+  test('names both PATH entries when each shell finds the same directory through its own', () => {
+    const root = tempRoot()
+    const npmDir = path.join(root, 'npm')
+    const alias = path.join(root, 'alias')
+    writeExecutable(npmDir, 'pnpm.cmd')
+    writeExecutable(npmDir, 'pnpm.ps1')
+    fs.symlinkSync(npmDir, alias, 'junction')
+
+    assert.deepEqual(findShadowingPnpm(tempRoot(), {
+      pathEnv: `"${npmDir}";${alias}`,
+      platform: 'win32',
+      pathExt: '.CMD',
+    }).map(({ executable, shell }) => ({ executable, shell })), [
+      { executable: path.join(npmDir, 'pnpm.cmd'), shell: 'Command Prompt' },
+      { executable: path.join(alias, 'pnpm.ps1'), shell: 'PowerShell' },
+    ])
+  })
+
   test('reports a Command Prompt warning for a shim in a quoted Windows PATH directory', () => {
     const root = tempRoot()
     const home = path.join(root, 'pnpm home')
