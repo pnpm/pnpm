@@ -18,23 +18,31 @@ use std::{
 };
 
 #[test]
-fn filter_log_is_ignored_with_a_warning() {
+fn install_rejects_filter_log_and_names_each_pnpmfile() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     fs::write(workspace.join("package.json"), "{}").expect("write package.json");
-    fs::write(
-        workspace.join(".pnpmfile.cjs"),
-        "module.exports = { hooks: { filterLog: () => false } }",
-    )
-    .expect("write filterLog hook");
-    fs::write(workspace.join("pnpm-lock.yaml"), "not: [valid").expect("write broken lockfile");
+    fs::write(workspace.join("pnpm-workspace.yaml"), "pnpmfile: [first.cjs, second.cjs]")
+        .expect("write pnpm-workspace.yaml");
+    for file in ["first.cjs", "second.cjs"] {
+        fs::write(workspace.join(file), "module.exports = { hooks: { filterLog: () => false } }")
+            .expect("write filterLog hook");
+    }
 
     let output = pnpm_in(&workspace)
         .with_arg("install")
         .assert()
+        .failure();
+    let stderr = String::from_utf8_lossy(&output.get_output().stderr);
+    assert!(stderr.contains("ERR_PNPM_FILTER_LOG_REMOVED"), "STDERR:\n{stderr}");
+    assert!(stderr.contains("first.cjs"), "STDERR:\n{stderr}");
+    assert!(stderr.contains("second.cjs"), "STDERR:\n{stderr}");
+    assert!(stderr.contains("filterLog"), "STDERR:\n{stderr}");
+    assert!(!workspace.join("pnpm-lock.yaml").exists());
+
+    pnpm_in(&workspace)
+        .with_args(["install", "--ignore-pnpmfile"])
+        .assert()
         .success();
-    let stdout = String::from_utf8_lossy(&output.get_output().stdout);
-    assert!(stdout.contains("filterLog hook is deprecated"), "STDOUT:\n{stdout}");
-    assert!(stdout.contains("Ignoring broken lockfile"), "STDOUT:\n{stdout}");
 
     drop(root);
 }

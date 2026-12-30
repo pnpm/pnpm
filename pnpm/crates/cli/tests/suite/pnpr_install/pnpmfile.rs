@@ -114,7 +114,7 @@ fn frozen_lockfile_only_install_via_pnpr_rejects_a_changed_pnpmfile() {
         .expect("write package.json");
     crate::_utils::append_workspace_yaml_key(&workspace, "sharedWorkspaceLockfile", "false");
     let pnpmfile = workspace.join(".pnpmfile.cjs");
-    fs::write(&pnpmfile, "module.exports = { hooks: { filterLog: () => true } }")
+    fs::write(&pnpmfile, "module.exports = { hooks: { readPackage: pkg => pkg } }")
         .expect("write pnpmfile");
     let (pnpr_url, token) = start_pnpr(mock_instance.url());
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
@@ -125,7 +125,7 @@ fn frozen_lockfile_only_install_via_pnpr_rejects_a_changed_pnpmfile() {
         .success();
     let recorded = read_workspace_lockfile(&workspace).pnpmfile_checksum;
     assert!(recorded.is_some(), "the lockfile records no pnpmfileChecksum");
-    fs::write(&pnpmfile, "module.exports = { hooks: { filterLog: () => true } } // changed")
+    fs::write(&pnpmfile, "module.exports = { hooks: { readPackage: pkg => pkg } } // changed")
         .expect("change pnpmfile");
 
     let output = pnpm_at(&workspace)

@@ -169,7 +169,7 @@ pub async fn run_update_config_hooks<Reporter: self::Reporter>(
     Ok(hooks)
 }
 
-/// Whether a hook run reports the hooks a pnpmfile defines but pnpm ignores.
+/// Whether to warn about ignored hooks. Removed hooks always fail.
 /// A repeated run skips them, so each warning appears once per command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum IgnoredHookWarnings {
@@ -197,9 +197,7 @@ async fn execute_update_config_hooks<Reporter: self::Reporter>(
         ignored_hooks.push((pnpmfile.as_path(), hook.ignored_hooks().await));
     }
     patch_fix_tracker.apply_cleared(&mut current);
-    if warnings == IgnoredHookWarnings::Emit {
-        warn_ignored_hooks::<Reporter>(&ignored_hooks, &prefix);
-    }
+    report_ignored_hooks::<Reporter>(&ignored_hooks, &prefix, warnings)?;
     Ok(current)
 }
 
@@ -327,10 +325,11 @@ fn warn_legacy_registries_for_config<Reporter: self::Reporter>(
     warn_legacy_registries::<Reporter>(input, current, &final_routes);
 }
 
-fn warn_ignored_hooks<Reporter: self::Reporter>(
+fn report_ignored_hooks<Reporter: self::Reporter>(
     defined_by_pnpmfile: &[(&Path, Vec<IgnoredHook>)],
     prefix: &str,
-) {
+    warnings: IgnoredHookWarnings,
+) -> Result<()> {
     for hook in IgnoredHook::ALL {
         let pnpmfiles: Vec<String> = defined_by_pnpmfile
             .iter()
@@ -340,24 +339,23 @@ fn warn_ignored_hooks<Reporter: self::Reporter>(
         if pnpmfiles.is_empty() {
             continue;
         }
-        Reporter::emit(&LogEvent::Pnpm(PnpmLog {
-            level: LogLevel::Warn,
-            message: ignored_hook_warning(hook, &pnpmfiles.join(", ")),
-            prefix: prefix.to_string(),
-        }));
+        let pnpmfiles = pnpmfiles.join(", ");
+        let message = match hook {
+            IgnoredHook::FilterLog => {
+                return Err(miette::miette!(
+                    code = "ERR_PNPM_FILTER_LOG_REMOVED",
+                    "Remove the filterLog hook from {pnpmfiles}. Use the loglevel setting to control how much pnpm reports.",
+                ));
+            }
+            IgnoredHook::ImportPackage if warnings == IgnoredHookWarnings::Skip => continue,
+            IgnoredHook::ImportPackage => format!(
+                "The pnpmfile importPackage hook (defined in {pnpmfiles}) is ignored. Use the packageImportMethod setting to choose how packages are written to node_modules.",
+            ),
+        };
+        let warning = PnpmLog { level: LogLevel::Warn, message, prefix: prefix.to_string() };
+        Reporter::emit(&LogEvent::Pnpm(warning));
     }
-}
-
-fn ignored_hook_warning(hook: IgnoredHook, pnpmfiles: &str) -> String {
-    match hook {
-        IgnoredHook::FilterLog => {
-            "The pnpmfile filterLog hook is deprecated and is not supported by pnpm. Remove it from the pnpmfile."
-                .to_string()
-        }
-        IgnoredHook::ImportPackage => format!(
-            "The pnpmfile importPackage hook (defined in {pnpmfiles}) is ignored. Use the packageImportMethod setting to choose how packages are written to node_modules.",
-        ),
-    }
+    Ok(())
 }
 
 /// The directory relative hook-output paths resolve against: the workspace
