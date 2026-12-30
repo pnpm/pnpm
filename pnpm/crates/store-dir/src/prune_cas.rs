@@ -16,6 +16,7 @@ use pnpm_fs::{
     FileMode,
     file_mode::is_executable,
 };
+use rayon::prelude::*;
 use std::{
     collections::HashSet,
     ffi::OsStr,
@@ -97,21 +98,26 @@ pub(crate) fn remove_unlinked_files(
     store_dir: &StoreDir,
     referenced: &HashSet<PathBuf>,
 ) -> Result<PruneCasStats, PruneCasError> {
-    let mut stats = PruneCasStats::default();
     let mut removed_files = RemovedFiles::default();
-    for shard in read_entries(store_dir.files_dir())? {
-        if !shard
-            .file_type()
-            .map_err(|error| PruneCasError::ReadDir { path: shard.path(), error })?
-            .is_dir()
-        {
-            continue;
-        }
-        prune_shard(&shard.path(), &shard.file_name(), &mut removed_files, &mut stats, referenced)?;
+    let mut stats = PruneCasStats::default();
+    let mut shard_error = None;
+    for shard in prune_shards(&read_entries(store_dir.files_dir())?, referenced) {
+        removed_files.merge(shard.removed_files);
+        stats.files += shard.stats.files;
+        stats.bytes += shard.stats.bytes;
+        shard_error = shard_error.or_else(|| shard.result.err());
     }
 
-    prune_index(store_dir, &removed_files, &mut stats)?;
-    Ok(stats)
+    // A later prune cannot tell which rows lost these files, so the index is
+    // updated even when a shard failed.
+    let index_result = prune_index(store_dir, &removed_files, &mut stats);
+    if let Some(error) = shard_error {
+        if let Err(index_error) = index_result {
+            tracing::debug!(target: "pnpm::store", ?index_error, "failed to update the index after a failed prune");
+        }
+        return Err(error);
+    }
+    index_result.map(|()| stats)
 }
 
 fn prune_index(
@@ -172,14 +178,59 @@ fn remove_broken_side_effects(
     removed_any
 }
 
+/// How many shards are pruned at once.
+// Removing 41k files on a 10-core Mac took 2.1 s on 1 thread, 1.3 s on 4
+// and 1.4 s on 8, and in a Linux container 0.45 s, 0.12 s and 0.15 s.
+const PRUNE_THREADS: usize = 4;
+
+/// Prune every shard, on this thread alone when no pool can be started.
+fn prune_shards(shards: &[fs::DirEntry], referenced: &HashSet<PathBuf>) -> Vec<PrunedShard> {
+    let prune = |shard| PrunedShard::prune(shard, referenced);
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(PRUNE_THREADS)
+        .thread_name(|index| format!("pnpm-prune-{index}"))
+        .build();
+    match pool {
+        Ok(pool) => pool.install(|| shards.par_iter().map(prune).collect()),
+        Err(error) => {
+            tracing::debug!(target: "pnpm::store", ?error, "pruning the store on one thread");
+            shards.iter().map(prune).collect()
+        }
+    }
+}
+
+/// What was removed from a shard, including before `result` failed.
+struct PrunedShard {
+    removed_files: RemovedFiles,
+    stats: PruneCasStats,
+    result: Result<(), PruneCasError>,
+}
+
+impl PrunedShard {
+    fn prune(shard: &fs::DirEntry, referenced: &HashSet<PathBuf>) -> Self {
+        let mut removed_files = RemovedFiles::default();
+        let mut stats = PruneCasStats::default();
+        let result = prune_shard(shard, &mut removed_files, &mut stats, referenced);
+        Self { removed_files, stats, result }
+    }
+}
+
 fn prune_shard(
-    shard_dir: &Path,
-    shard_name: &OsStr,
+    shard: &fs::DirEntry,
     removed_files: &mut RemovedFiles,
     stats: &mut PruneCasStats,
     referenced: &HashSet<PathBuf>,
 ) -> Result<(), PruneCasError> {
-    for entry in read_entries(shard_dir)? {
+    let shard_dir = shard.path();
+    if !shard
+        .file_type()
+        .map_err(|error| PruneCasError::ReadDir { path: shard_dir.clone(), error })?
+        .is_dir()
+    {
+        return Ok(());
+    }
+    let shard_name = shard.file_name();
+    for entry in read_entries(&shard_dir)? {
         let path = entry.path();
         if referenced.contains(&path) {
             continue;
@@ -187,7 +238,7 @@ fn prune_shard(
         let Some(bytes) = remove_unlinked_file(&path)? else { continue };
         stats.files += 1;
         stats.bytes += bytes;
-        removed_files.insert(shard_name, &entry.file_name());
+        removed_files.insert(&shard_name, &entry.file_name());
     }
     Ok(())
 }
@@ -208,6 +259,11 @@ impl RemovedFiles {
             Some(rest) => self.executable.insert(format!("{shard}{rest}")),
             None => self.regular.insert(format!("{shard}{file}")),
         };
+    }
+
+    fn merge(&mut self, other: Self) {
+        self.regular.extend(other.regular);
+        self.executable.extend(other.executable);
     }
 
     fn contains(&self, file: &CafsFileInfo) -> bool {
