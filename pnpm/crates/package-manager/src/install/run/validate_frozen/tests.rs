@@ -18,6 +18,7 @@ use tempfile::tempdir;
 
 fn make_prepared(verified_wanted: Option<Arc<Lockfile>>) -> PreparedFrozenInstall {
     PreparedFrozenInstall {
+        scanned_registries: None,
         pnpmfile_hook: None,
         manifests: HookedManifests::default(),
         pre_resolution: PreparedPreResolution { hooked_wanted: None, hooked_current: None },
@@ -133,4 +134,15 @@ fn take_valid_override_rejects_weaker_prepared_policy() {
             .is_some(),
         "prepared verification under identical policy and scope must be reused",
     );
+}
+
+#[test]
+fn registry_changes_invalidate_the_prepared_scan() {
+    let mut prepared = make_prepared(None, false);
+    let mut config = pnpm_config::Config::default();
+    assert!(!prepared.matches_scanned_registries(&config));
+    prepared.scanned_registries = Some(Box::new(config.registry_context()));
+    assert!(prepared.matches_scanned_registries(&config));
+    config.registry = "https://mirror.example.org/".to_string();
+    assert!(!prepared.matches_scanned_registries(&config));
 }

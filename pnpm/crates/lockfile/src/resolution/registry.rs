@@ -150,7 +150,7 @@ fn effective_server_type(opts: TarballUrlOptions<'_>) -> Option<RegistryServerTy
 /// new per-registry setting reaches every consumer by being added here.
 ///
 /// The counterpart of the TypeScript CLI's [`RegistryContext`].
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct RegistryContext {
     pub registries: HashMap<String, String>,
     /// Every prefix a `<prefix>:` specifier or a registry-qualified key may

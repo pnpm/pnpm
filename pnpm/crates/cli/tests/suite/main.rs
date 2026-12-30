@@ -219,6 +219,7 @@ mod sbom;
 mod scope_report;
 mod script_override;
 mod search;
+mod security_scanner;
 mod self_update;
 mod set_script;
 mod setting_flags;

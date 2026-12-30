@@ -112,6 +112,26 @@ pub enum HookError {
     },
 }
 
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AdvisoryLevel {
+    Fatal,
+    Warn,
+}
+
+/// Scanner-supplied identifier, which can also be a package URL.
+#[derive(Debug, Display, serde::Deserialize, derive_more::From)]
+#[serde(transparent)]
+pub struct AdvisoryPackage(String);
+
+#[derive(Debug, serde::Deserialize)]
+pub struct Advisory {
+    pub level: AdvisoryLevel,
+    pub package: AdvisoryPackage,
+    pub description: Option<String>,
+    pub url: Option<String>,
+}
+
 /// Callback invoked for each `context.log(...)` a pnpmfile hook emits, with
 /// the path of the pnpmfile that emitted it.
 pub type HookLogFn = Arc<dyn Fn(&std::path::Path, String) + Send + Sync>;
@@ -249,6 +269,14 @@ pub trait PnpmfileHooks: Send + Sync {
     /// Whether this pnpmfile exports a callable `afterAllResolved` hook.
     async fn has_after_all_resolved(&self) -> Result<bool, HookError> {
         Ok(false)
+    }
+
+    async fn has_scanner(&self) -> Result<bool, HookError> {
+        Ok(false)
+    }
+
+    async fn scan_packages(&self, _packages: &Value) -> Result<Vec<crate::Advisory>, HookError> {
+        Ok(Vec::new())
     }
 
     /// Whether this pnpmfile exports a callable `preResolution` hook.
@@ -532,6 +560,14 @@ impl PnpmfileHooks for ChecksumFreeHooks {
 
     async fn has_after_all_resolved(&self) -> Result<bool, HookError> {
         self.0.has_after_all_resolved().await
+    }
+
+    async fn has_scanner(&self) -> Result<bool, HookError> {
+        self.0.has_scanner().await
+    }
+
+    async fn scan_packages(&self, packages: &Value) -> Result<Vec<crate::Advisory>, HookError> {
+        self.0.scan_packages(packages).await
     }
 
     async fn has_pre_resolution(&self) -> Result<bool, HookError> {

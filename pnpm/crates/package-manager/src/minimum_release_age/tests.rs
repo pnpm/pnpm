@@ -22,6 +22,7 @@ use super::{
     ApprovalPrompt,
     MinimumReleaseAgeError,
     PolicyExcludes,
+    PromptGuard,
     handle_minimum_release_age_violations_with,
 };
 
@@ -47,7 +48,11 @@ struct FakePrompt {
 }
 
 impl ApprovalPrompt for FakePrompt {
-    async fn confirm(&mut self, message: &str) -> dialoguer::Result<bool> {
+    async fn confirm(
+        &mut self,
+        message: &str,
+        _guard: PromptGuard<impl Reporter>,
+    ) -> dialoguer::Result<bool> {
         self.messages.push(message.to_string());
         Ok(self.answer)
     }
@@ -56,7 +61,11 @@ impl ApprovalPrompt for FakePrompt {
 struct FailingPrompt;
 
 impl ApprovalPrompt for FailingPrompt {
-    async fn confirm(&mut self, _message: &str) -> dialoguer::Result<bool> {
+    async fn confirm(
+        &mut self,
+        _message: &str,
+        _guard: PromptGuard<impl Reporter>,
+    ) -> dialoguer::Result<bool> {
         Err(std::io::Error::other("prompt input failed").into())
     }
 }
@@ -602,4 +611,18 @@ async fn target_workspace_dir_receives_excludes_when_configured() {
     let target_manifest = fs::read_to_string(&target_path).expect("read updated target manifest");
     assert!(target_manifest.contains("minimumReleaseAgeExclude:"));
     assert!(target_manifest.contains("foo@1.0.0"));
+}
+
+#[tokio::test]
+async fn concurrent_install_prompts_wait_for_the_previous_answer() {
+    recording_reporter!(reset_events, prompt_actions);
+    reset_events();
+    let first = PromptGuard::<SilentReporter>::acquire().await;
+    let waiting = PromptGuard::<RecordingReporter>::acquire();
+    let mut second = std::pin::pin!(waiting);
+    assert!(futures_util::poll!(&mut second).is_pending());
+    assert!(prompt_actions().is_empty());
+    drop(first);
+    drop(second.await);
+    assert_eq!(prompt_actions(), [PromptAction::Start, PromptAction::End]);
 }

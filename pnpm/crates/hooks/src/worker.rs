@@ -55,11 +55,8 @@ use tokio::{
 
 const HOOK_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Floor for a `fetch` that was handed native tarball callbacks. Such a
-/// call is not waiting on the pnpmfile's own code; it is waiting on the
-/// downloads and extractions the installer runs on its behalf, which a
-/// hook-sized budget would abort mid-archive.
-const CALLBACK_FETCH_TIMEOUT: Duration = Duration::from_mins(5);
+/// Native fetch callbacks and whole-graph scans may wait on many network requests.
+const NETWORK_HOOK_TIMEOUT: Duration = Duration::from_mins(5);
 
 /// How many requests may be in flight to one worker at a time.
 ///
@@ -293,6 +290,17 @@ impl NodeWorker {
         self.capability_query("hasPreResolution").await
     }
 
+    pub async fn has_scanner(&self) -> Result<bool, HookError> {
+        self.capability_query("hasScanner").await
+    }
+
+    pub async fn scan_packages(&self, packages: &Value) -> Result<Vec<crate::Advisory>, HookError> {
+        let body = serde_json::json!({ "target": "scanner", "payload": packages });
+        let result = self.request("scanner.scan", body, Arc::new(|_| {})).await?;
+        serde_json::from_value(result)
+            .map_err(|error| self.exec_err(format!("Invalid scanner advisories: {error}")))
+    }
+
     async fn capability_query(&self, query: &'static str) -> Result<bool, HookError> {
         self.request(query, serde_json::json!({ "query": query }), Arc::new(|_| {}))
             .await
@@ -416,7 +424,7 @@ impl NodeWorker {
 
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (done, rx) = oneshot::channel();
-        let callback_timeout = label == "fetch" && callbacks.is_some();
+        let network_hook = label == "scanner.scan" || (label == "fetch" && callbacks.is_some());
         // pnpm puts no time limit on `preResolution`, which may fetch or
         // rewrite whole lockfiles.
         let untimed = label == "preResolution";
@@ -443,8 +451,8 @@ impl NodeWorker {
 
         let request_timeout = if untimed {
             Duration::MAX
-        } else if callback_timeout {
-            self.request_timeout.max(CALLBACK_FETCH_TIMEOUT)
+        } else if network_hook {
+            self.request_timeout.max(NETWORK_HOOK_TIMEOUT)
         } else {
             self.request_timeout
         };

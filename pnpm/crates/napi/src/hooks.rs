@@ -370,6 +370,17 @@ impl PnpmfileHooks for ChecksummedHooks {
         self.hooks.has_after_all_resolved().await
     }
 
+    async fn has_scanner(&self) -> Result<bool, HookError> {
+        self.hooks.has_scanner().await
+    }
+
+    async fn scan_packages(
+        &self,
+        packages: &Value,
+    ) -> Result<Vec<pnpm_hooks::Advisory>, HookError> {
+        self.hooks.scan_packages(packages).await
+    }
+
     async fn has_pre_resolution(&self) -> Result<bool, HookError> {
         self.hooks.has_pre_resolution().await
     }

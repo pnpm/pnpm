@@ -304,6 +304,25 @@ impl PnpmfileHooks for CombinedPnpmfileHooks {
         Ok(false)
     }
 
+    async fn has_scanner(&self) -> Result<bool, HookError> {
+        for hook in &self.hooks {
+            if hook.has_scanner().await? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    async fn scan_packages(&self, packages: &Value) -> Result<Vec<crate::Advisory>, HookError> {
+        let mut advisories = Vec::new();
+        for hook in &self.hooks {
+            if hook.has_scanner().await? {
+                advisories.extend(hook.scan_packages(packages).await?);
+            }
+        }
+        Ok(advisories)
+    }
+
     async fn has_pre_resolution(&self) -> Result<bool, HookError> {
         for hook in &self.hooks {
             if hook.has_pre_resolution().await? {

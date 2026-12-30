@@ -121,16 +121,32 @@ pub(crate) async fn handle_minimum_release_age_violations<ReporterImpl: Reporter
     .await
 }
 
+pub(crate) async fn confirm_install<ReporterImpl: Reporter>(
+    message: &str,
+) -> dialoguer::Result<bool> {
+    DialoguerPrompt.confirm(message, PromptGuard::<ReporterImpl>::acquire().await).await
+}
+
 trait ApprovalPrompt {
-    async fn confirm(&mut self, message: &str) -> dialoguer::Result<bool>;
+    async fn confirm(
+        &mut self,
+        message: &str,
+        guard: PromptGuard<impl Reporter>,
+    ) -> dialoguer::Result<bool>;
 }
 
 struct DialoguerPrompt;
 
 impl ApprovalPrompt for DialoguerPrompt {
-    async fn confirm(&mut self, message: &str) -> dialoguer::Result<bool> {
+    async fn confirm(
+        &mut self,
+        message: &str,
+        guard: PromptGuard<impl Reporter>,
+    ) -> dialoguer::Result<bool> {
         let message = message.to_owned();
         tokio::task::spawn_blocking(move || {
+            // The blocking read can outlive a cancelled workspace task.
+            let _guard = guard;
             let (list, question) =
                 message.rsplit_once('\n').expect("approval question follows the version list");
             // Dialoguer only clears the last line when it renders the answer.
@@ -192,10 +208,10 @@ where
     }
 
     let message = format_prompt(&immature);
-    let confirmed = {
-        let _guard = PromptGuard::<ReporterImpl>::new();
-        prompt.confirm(&message).await.map_err(MinimumReleaseAgeError::Prompt)?
-    };
+    let confirmed = prompt
+        .confirm(&message, PromptGuard::<ReporterImpl>::acquire().await)
+        .await
+        .map_err(MinimumReleaseAgeError::Prompt)?;
     if !confirmed {
         return Err(MinimumReleaseAgeError::Denied);
     }
@@ -327,15 +343,20 @@ fn format_prompt(violations: &[&ResolutionPolicyViolation]) -> String {
     )
 }
 
-struct PromptGuard<ReporterImpl: Reporter>(PhantomData<ReporterImpl>);
+struct PromptGuard<ReporterImpl: Reporter> {
+    _terminal: tokio::sync::MutexGuard<'static, ()>,
+    _reporter: PhantomData<ReporterImpl>,
+}
 
 impl<ReporterImpl: Reporter> PromptGuard<ReporterImpl> {
-    fn new() -> Self {
+    async fn acquire() -> Self {
+        static TERMINAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        let terminal = TERMINAL.lock().await;
         ReporterImpl::emit(&LogEvent::Prompt(PromptLog {
             level: LogLevel::Debug,
             action: PromptAction::Start,
         }));
-        Self(PhantomData)
+        Self { _terminal: terminal, _reporter: PhantomData }
     }
 }
 

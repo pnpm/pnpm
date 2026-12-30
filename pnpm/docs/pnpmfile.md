@@ -27,7 +27,42 @@ monorepo.
 | `hooks.beforePacking(pkg, dir, context): pkg`         | Called before creating a tarball during pack/publish       | Allows you to customize the published `package.json` |
 | `resolvers`                                           | Called during package resolution.                          | Allows you to register custom package resolvers.  |
 | `fetchers`                                            | Called during package fetching.                            | Allows you to register custom package fetchers.   |
+| [`scanner`](#scanner) | Called before linking dependencies. | Checks packages and can block installation. |
 | `finders`                                             | Called by `pnpm list` and `pnpm why` with `--find-by`.     | Allows you to register custom package filters.    |
+
+### Scan dependencies before linking {#scanner}
+
+To block known malicious package releases before pnpm links them, export a `scanner` from `.pnpmfile.mjs`. This experimental feature accepts the [Bun Security Scanner API](https://bun.com/docs/pm/security-scanner-api) version 1. pnpm runs the scanner in Node.js. Scanners that import `bun` or use the `Bun` global need a Node.js-compatible build or a plugin that runs the scanner with [a provisioned Bun runtime](cli/pnx.md#running-a-package-manager-or-a-runtime).
+
+For example, to use a scanner published as an npm package, install it as a [config dependency](config-dependencies.md) with `pnpm add --config example-scanner`. Re-export it from the package's entry file:
+
+```js title=".pnpmfile.mjs"
+export { scanner } from './node_modules/.pnpm-config/example-scanner/index.mjs'
+```
+
+You can also define a scanner directly:
+
+```js title=".pnpmfile.mjs"
+export const scanner = {
+  version: '1',
+  async scan({ packages }) {
+    return packages
+      .filter(pkg => pkg.name === 'example-lib' && pkg.version === '1.2.3')
+      .map(pkg => ({
+        level: 'fatal',
+        package: pkg.name,
+        description: 'This version is blocked by project policy.',
+        url: null,
+      }))
+  },
+}
+```
+
+pnpm checks the resolved lockfile before linking dependencies, including during frozen installs. An up-to-date install that skips dependency processing can skip the scan. The scanner sees the lockfile's package entries, including transitive dependencies. Each entry has a `name`, `version`, `requestedRange`, and `tarball`. For registry packages, `version` is the exact version. For Git and tarball dependencies, it identifies the resolved source. pnpm uses a direct dependency's declared range when available and falls back to the resolved version for transitive packages. It removes URL credentials and query parameters.
+
+A `fatal` advisory, a scanner error, or an invalid result stops installation. If the scanner returns only `warn` advisories, pnpm asks whether to continue. In CI, during a dry run, or without an interactive terminal, warnings stop installation.
+
+Only use scanners you trust. Like other pnpmfile code, they can access your environment and send package details to external services. Config dependencies install before the scanner runs. The `ignorePnpmfile` setting disables the scanner along with other pnpmfile code.
 
 ### `hooks.readPackage(pkg, context): pkg | Promise<pkg>`
 

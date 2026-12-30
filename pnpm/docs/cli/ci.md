@@ -16,3 +16,5 @@ pnpm ci
 ## Options
 
 `pnpm ci` accepts the options of [`pnpm install`](./install.md), such as `--prod`, `--offline`, and `--filter`.
+
+With a [security scanner](../pnpmfile.md#scanner), a frozen install checks the lockfile before removing `node_modules`. With `--fix-lockfile`, pnpm removes `node_modules` before resolving and scanning the repaired dependencies. If the scanner blocks the repair, the previous installation is gone.
