@@ -316,18 +316,6 @@ fn current_entry_unchanged(
             })
 }
 
-/// Whether the slot proves it holds a finished import.
-///
-/// Only `package.json` proves it: the importer places the completion
-/// marker last, and that marker is `package.json` for every package that
-/// ships one. This probe runs before the link phase and has no file map,
-/// so an alternate manifest alone is not proof; a package that ships only
-/// one is reported as "not proven" and the import phase decides, checking
-/// the real marker and repairing the slot when the import did not finish.
-fn slot_manifest_present(dir: &std::path::Path) -> Result<bool, CreateVirtualStoreError> {
-    probe_slot_entry(&dir.join("package.json"), EntryKind::File)
-}
-
 /// Whether the slot on disk holds a finished import of the snapshot,
 /// child links included.
 ///
@@ -368,9 +356,11 @@ fn slot_contents_complete<Reporter: self::Reporter>(
     // directory may be an import another install is still filling or
     // died halfway through (see `import_into_shared_dir`). Without a
     // record vouching for the slot, require the importer's own
-    // completion invariant: pnpm's `pkgExistsAtTargetDir` probes the
-    // package manifest, which the import places last.
-    if !record_vouches_for_slot && !slot_manifest_present(&dir)? {
+    // completion invariant, pnpm's `pkgExistsAtTargetDir` probes
+    // `package.json`, which the import places last. A rare package whose
+    // file map lacks `package.json` merely re-materializes, and the
+    // import then short-circuits on its actual marker.
+    if !record_vouches_for_slot && !probe_slot_entry(&dir.join("package.json"), EntryKind::File)? {
         return Ok(false);
     }
     if !optional_children_match(

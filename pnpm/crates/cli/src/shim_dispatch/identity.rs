@@ -6,7 +6,10 @@ use pnpm_crypto_hash::{
     create_hex_hash_bytes,
     create_hex_hash_from_file,
 };
-use pnpm_workspace::read_project_manifest_only;
+use pnpm_package_manifest::{
+    parse_project_manifest,
+    project_manifest_path,
+};
 use serde_json::Value;
 use std::path::{
     Path,
@@ -32,19 +35,26 @@ pub(super) struct LocalBinIdentity {
 pub(super) fn provider_of_target(target: &Path) -> Option<Provider> {
     let target = dunce::canonicalize(target).ok()?;
     let package_dir = package_dir_of_target(&target)?;
-    let manifest = read_project_manifest_only(&package_dir).ok()?;
-    let manifest_hash = create_hex_hash_bytes(&std::fs::read(manifest.path()).ok()?);
+    let (manifest, manifest_hash) = read_hashed_manifest(&package_dir)?;
     let name = manifest
-        .value()
         .get("name")
         .and_then(Value::as_str)?
         .to_string();
     Some(Provider { name, package_dir, manifest_hash })
 }
 
+/// The manifest in `dir` with the hash of its contents. Both come from one
+/// read, so an approval bound to the hash covers the values it was given for.
+pub(super) fn read_hashed_manifest(dir: &Path) -> Option<(Value, String)> {
+    let path = project_manifest_path(dir);
+    let contents = std::fs::read_to_string(&path).ok()?;
+    let manifest = parse_project_manifest(&path, &contents).ok()?;
+    Some((manifest, create_hex_hash_bytes(contents.as_bytes())))
+}
+
 pub(super) fn package_dir_of_target(target: &Path) -> Option<PathBuf> {
     for dir in target.parent()?.ancestors() {
-        if pnpm_package_manifest::project_manifest_path(dir).is_file() {
+        if project_manifest_path(dir).is_file() {
             return Some(dir.to_path_buf());
         }
     }

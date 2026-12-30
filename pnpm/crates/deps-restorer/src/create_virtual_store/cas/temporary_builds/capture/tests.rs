@@ -30,3 +30,14 @@ fn a_manifest_that_is_not_a_file_is_an_error() {
         "a directory at the manifest path must not read as an empty manifest",
     );
 }
+
+#[test]
+fn the_manifest_is_captured_as_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = serde_json::json!({
+        "name": "tool",
+        "engines": { "runtime": { "name": "node", "version": "24.6.0", "onFail": "download" } },
+    });
+    fs::write(dir.path().join("package.json"), manifest.to_string()).unwrap();
+    assert_eq!(read_manifest(dir.path()).unwrap(), manifest);
+}

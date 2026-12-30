@@ -1,6 +1,6 @@
 //! Building a package into its global virtual store slot.
 //!
-//! A slot's package directory is final once its manifest exists:
+//! A slot's package directory is final once its completion marker exists:
 //! its files never change afterwards, so installs share slots without
 //! locks. The link phase imports a package that this install builds into
 //! a staging directory beside the slot's package directory
@@ -343,11 +343,11 @@ struct PlacedPackage {
 }
 
 impl PlacedPackage {
-    /// Whether the slot holds the package. Its manifest is written
-    /// last by an import and is part of a renamed build, so its presence
-    /// means the directory is final.
+    /// Whether the slot holds the package. Its completion marker is
+    /// written last by an import and is part of a renamed build, so its
+    /// presence means the directory is final.
     fn is_placed(&self) -> Result<bool, BuildModulesError> {
-        crate::build_modules::slots::package_is_placed(&self.target)
+        crate::build_modules::slots::staged_package_is_placed(&self.staging, &self.target)
             .map_err(|source| BuildModulesError::PlaceBuiltPackage {
                 path: self.target.clone(),
                 source,
@@ -373,7 +373,8 @@ impl PlacedPackage {
 
     /// Import a cached build into the slot, as the link phase imports any
     /// package. A cached build that restores symlinks is staged and
-    /// renamed instead, so its manifest never appears before them.
+    /// renamed instead, so its completion marker never appears
+    /// before them.
     fn place_cached<Reporter: self::Reporter>(
         &self,
         context: &BuildOneSnapshot<'_>,
@@ -396,8 +397,8 @@ impl PlacedPackage {
         self.place_staged(WhenPlaced::Keep)
     }
 
-    /// Rename the staged package into the slot. A directory without a
-    /// manifest is an import that did not finish, and the staged
+    /// Rename the staged package into the slot. A directory without
+    /// the completion marker is an import that did not finish, and the staged
     /// package takes its place.
     fn place_staged(&self, when_placed: WhenPlaced) -> Result<(), BuildModulesError> {
         const ATTEMPTS: usize = 3;
@@ -472,3 +473,6 @@ impl PlacedPackage {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

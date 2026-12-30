@@ -27,10 +27,12 @@ use pnpm_config::{
 };
 use pnpm_crypto_hash::create_hex_hash;
 use pnpm_fs::DirLock;
-use pnpm_package_manifest::DependencyGroup;
+use pnpm_package_manifest::{
+    DependencyGroup,
+    safe_read_project_manifest_from_dir,
+};
 use pnpm_registry::RangeSpecStyle;
 use pnpm_store_dir::PrivateInstall;
-use pnpm_workspace::read_project_manifest_only;
 use serde_json::Value;
 use std::{
     fs,
@@ -245,12 +247,11 @@ pub(super) fn managed_runtime_bin(
     if !package_dir.starts_with(&trusted_root) {
         return None;
     }
-    let manifest = read_project_manifest_only(&package_dir).ok()?;
-    let manifest_value = manifest.value();
-    if manifest_value.get("name").and_then(Value::as_str) != Some(name) {
+    let manifest = safe_read_project_manifest_from_dir(&package_dir).ok()??;
+    if manifest.get("name").and_then(Value::as_str) != Some(name) {
         return None;
     }
-    let bin_path = match manifest_value.get("bin")? {
+    let bin_path = match manifest.get("bin")? {
         Value::String(path) => path.as_str(),
         Value::Object(bins) => bins.get(name)?.as_str()?,
         _ => return None,

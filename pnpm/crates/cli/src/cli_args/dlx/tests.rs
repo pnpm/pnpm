@@ -1299,6 +1299,14 @@ fn get_bin_name_keeps_the_dlx_read_manifest_diagnostic() {
 }
 
 #[test]
+fn get_bin_name_names_the_alternate_manifest_it_cannot_parse() {
+    let dir = cached_dir_with_manifest("cli", "package.yaml", serde_json::json!([]));
+    let error = get_bin_name(dir.path()).expect_err("a manifest must be an object");
+    let DlxError::ReadManifest { path, .. } = error else { panic!("{error:?}") };
+    assert!(path.ends_with("package.yaml"), "{path}");
+}
+
+#[test]
 fn get_bin_name_errors_when_no_dependency() {
     let dir = tempdir().expect("temp dir");
     fs::write(dir.path().join("package.json"), serde_json::json!({}).to_string())

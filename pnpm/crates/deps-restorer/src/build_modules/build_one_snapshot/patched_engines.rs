@@ -94,19 +94,18 @@ pub(super) fn enforce_patched_engines(
     if !context.scripts.patched_engines.engine_strict || candidate.patch.is_none() {
         return Ok(None);
     }
-    let manifest = read_package_json(pkg_dir)
+    let manifest = read_manifest(pkg_dir)
         .map_err(|()| BuildModulesError::PatchedManifestUnreadable {
             dep_path: snapshot_key.to_string(),
         })?;
     check_patched_manifest(context, snapshot_key, candidate, &manifest, optional)
 }
 
-fn read_package_json(pkg_dir: &std::path::Path) -> Result<serde_json::Value, ()> {
-    pnpm_package_manifest::PackageManifest::from_path(pnpm_package_manifest::project_manifest_path(
-        pkg_dir,
-    ))
-    .map(|manifest| manifest.value().clone())
-    .map_err(|_| ())
+fn read_manifest(pkg_dir: &std::path::Path) -> Result<serde_json::Value, ()> {
+    pnpm_package_manifest::safe_read_project_manifest_from_dir(pkg_dir)
+        .ok()
+        .flatten()
+        .ok_or(())
 }
 
 fn check_patched_manifest(

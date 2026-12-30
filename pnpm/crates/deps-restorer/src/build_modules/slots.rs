@@ -351,15 +351,22 @@ pub fn parse_name_version_from_key(key: &str) -> (String, String) {
 
 /// Whether a virtual store slot holds its package.
 ///
-/// Only `package.json` proves it. The importer places the completion marker
-/// last, and that marker is `package.json` for every package that ships
-/// one. A package that ships only an alternate manifest never produces it,
-/// so it is not assumed placed: the importer checks the slot against the
-/// package's real file map before reusing or repairing it. Guessing from an
-/// alternate manifest would let a package that ships both formats pass on
-/// the alternate alone after an interrupted import.
+/// Only `package.json` proves it: a package that ships it alongside an
+/// alternate manifest may have been interrupted before `package.json`, the
+/// completion marker, was placed. A package that ships only an alternate
+/// manifest is therefore reported as not placed. A caller that has the
+/// package staged uses [`staged_package_is_placed`], which knows the marker.
 pub(crate) fn package_is_placed(package_dir: &Path) -> io::Result<bool> {
     package_dir.join("package.json").try_exists()
+}
+
+/// Whether `package_dir` holds the package that is complete in `staged`.
+/// The staged copy tells which manifest is the completion marker. Without a
+/// staged copy this is [`package_is_placed`].
+pub(crate) fn staged_package_is_placed(staged: &Path, package_dir: &Path) -> io::Result<bool> {
+    let manifest = pnpm_package_manifest::project_manifest_path(staged);
+    let marker = manifest.file_name().expect("a manifest path has a basename");
+    package_dir.join(marker).try_exists()
 }
 
 #[cfg(test)]

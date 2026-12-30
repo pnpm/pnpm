@@ -30,12 +30,10 @@ pub(crate) fn installed_package_manifest(modules: &Path, dir: &Path) -> Option<s
         return None;
     }
     let manifest_path = pnpm_package_manifest::project_manifest_path(dir);
-    if !fs::symlink_metadata(&manifest_path).is_ok_and(|entry| entry.is_file()) {
+    if !fs::symlink_metadata(manifest_path).is_ok_and(|entry| entry.is_file()) {
         return None;
     }
-    pnpm_package_manifest::PackageManifest::from_path(manifest_path)
-        .ok()
-        .map(|manifest| manifest.value().clone())
+    pnpm_package_manifest::safe_read_project_manifest_from_dir(dir).ok()?
 }
 pub(crate) fn needs_approved_git_prepare(
     key: &PackageKey,

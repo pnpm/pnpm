@@ -1,6 +1,9 @@
 use super::{
     Candidate,
-    identity::local_bin_identity,
+    identity::{
+        local_bin_identity,
+        read_hashed_manifest,
+    },
     runtime_env::{
         PACKAGE_MANAGER_ENVS_DIR_NAME,
         trusted_runtime_config,
@@ -38,7 +41,6 @@ use pnpm_crypto_hash::{
     create_hex_hash_bytes,
 };
 use pnpm_engine_runtime_node_resolver::parse_node_specifier;
-use pnpm_workspace::read_project_manifest_only;
 use serde_json::Value;
 use std::{
     collections::HashSet,
@@ -218,7 +220,7 @@ pub(super) fn validate_candidate(
     }
 }
 
-/// The version a project's `package.json` pins for the package manager
+/// The version a project's manifest pins for the package manager
 /// `pm`, with the manifest's hash so an approval is bound to the file it
 /// was given for. A pin naming a different package manager is not this
 /// shim's business, and a pin without a version cannot be provisioned.
@@ -226,9 +228,8 @@ pub(super) fn manifest_package_manager_pin(
     dir: &Path,
     pm: PackageManager,
 ) -> Option<(String, String)> {
-    let manifest = read_project_manifest_only(dir).ok()?;
-    let manifest_hash = create_hex_hash_bytes(&std::fs::read(manifest.path()).ok()?);
-    let wanted = wanted_package_manager(manifest.value())?;
+    let (manifest, manifest_hash) = read_hashed_manifest(dir)?;
+    let wanted = wanted_package_manager(&manifest)?;
     (wanted.name == pm.name()).then_some(())?;
     Some((wanted.version?, manifest_hash))
 }
@@ -275,15 +276,14 @@ pub(super) fn runtime_pin(dir: &Path, name: &str) -> Option<(String, String)> {
         .or_else(|| version_file_runtime_pin(dir, name, ".nvmrc"))
 }
 
-/// The runtime pin in `package.json`, with `devEngines.runtime` before
+/// The runtime pin in the project manifest, with `devEngines.runtime` before
 /// `engines.runtime`, the same precedence as the pre-command runtime
 /// check. The pin counts whatever its `onFail` policy says: the dispatcher
 /// only chooses which version to run, it does not modify the project.
 fn manifest_runtime_pin(dir: &Path, name: &str) -> Option<(String, String)> {
-    let manifest = read_project_manifest_only(dir).ok()?;
-    let manifest_hash = create_hex_hash_bytes(&std::fs::read(manifest.path()).ok()?);
+    let (manifest, manifest_hash) = read_hashed_manifest(dir)?;
     for engines_field in ["devEngines", "engines"] {
-        for entry in runtime_entries(manifest.value(), engines_field) {
+        for entry in runtime_entries(&manifest, engines_field) {
             if let Some(version) = runtime_entry_version(entry, name) {
                 return Some((version, manifest_hash));
             }
