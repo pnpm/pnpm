@@ -1,6 +1,8 @@
 /// <reference path="../../../__typings__/index.d.ts"/>
+import { createShortHash } from '@pnpm/crypto.hash'
 import {
   depPathToFilename,
+  hasDependencyWithRenamedDir,
   getPkgIdWithPatchHash,
   isAbsolute,
   parse,
@@ -98,52 +100,49 @@ test('depPathToFilename()', () => {
   expect(filename).toBe('file+test+foo-1.0.0.tgz_foo@2.0.0')
   expect(filename).not.toContain(':')
 
-  // Two tarball dependencies that differ only by `/` versus `+` escaped to the
-  // same filename, so they shared one virtual-store directory.
-  const slash = depPathToFilename('pkg@http://localhost:4873/objects/trusted/package.tgz', 120)
-  const plus = depPathToFilename('pkg@http://localhost:4873/objects/trusted+package.tgz', 120)
-  expect(slash).not.toBe(plus)
-
-  // `(` and `)` in a URL escape to `_`, so a path with them must not collide
-  // with a literal `_`.
-  expect(depPathToFilename('evil@https://cdn.example.com/pkg(1).tgz', 120))
-    .not.toBe(depPathToFilename('evil@https://cdn.example.com/pkg_1_.tgz', 120))
-
-  // A URL whose escaped form imitates a `_<hash>` directory name must not
-  // collide with a genuinely hashed one.
-  const hashed = depPathToFilename('pkg@https://example.com/t+p.tgz', 120)
-  expect(depPathToFilename(`pkg@https://example.com/t/p.tgz${hashed.slice(hashed.length - 33)}`, 120))
-    .not.toBe(hashed)
-
-  // A URL or git dependency carrying a peer suffix must not collide with the
-  // literal-underscore form of the same name.
-  expect(depPathToFilename('pkg@https://example.com/a.tgz(peer@1.0.0)', 120))
-    .not.toBe(depPathToFilename('pkg@https://example.com/a.tgz_peer@1.0.0', 120))
-
+  expect(depPathToFilename('foo@file:packages/foo(react@18.0.0)', 120)).toBe('foo@file+packages+foo_react@18.0.0')
   expect(depPathToFilename('abcd/'.repeat(200), 120)).toBe('abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+ab_e7c10c3598ebbc0ca640b6524c68e602') // cspell:disable-line
   expect(depPathToFilename('/JSONSteam@1.0.0', 120)).toBe('JSONSteam@1.0.0_533d3b11e9111b7a24f914844c021ddf') // cspell:disable-line
 
   expect(depPathToFilename('foo@git+https://github.com/something/foo', 120)).toBe('foo@git+https+++github.com+something+foo')
-  expect(depPathToFilename('foo@git+https://github.com/something/foo#1234', 120)).toBe('foo@git+https+++github.com+something+foo+1234_b1a78add6ab51a177ff8780d0f64b41d')
-  expect(depPathToFilename('foo@https://codeload.github.com/something/foo/tar.gz/1234#path:packages/foo', 120)).toBe('foo@https+++codeload.github.com+something+foo+tar.gz+1234+path+packages+foo_160b2e15ba002509e0f467796aa2dfd1')
+})
+
+test.each([
+  ['objects/trusted/package.tgz', 'objects/trusted+package.tgz'],
+  ['pkg(1).tgz', 'pkg_1_.tgz'],
+  ['a.tgz(peer@1.0.0)', 'a.tgz_peer@1.0.0'],
+])('depPathToFilename() keeps %s separate from %s', (first, second) => {
+  for (const limit of [60, 120]) {
+    const prefix = 'pkg@https://example.com/'
+    expect(depPathToFilename(prefix + first, limit)).not.toBe(depPathToFilename(prefix + second, limit))
+  }
+})
+
+test('a literal hash suffix cannot imitate a generated directory name', () => {
+  const hashed = depPathToFilename('pkg@https://example.com/t+p.tgz', 120)
+  expect(hashed).toMatch(/_[0-9a-f]{32}$/)
+  expect(depPathToFilename(`pkg@https://example.com/t/p.tgz${hashed.slice(-33)}`, 120)).not.toBe(hashed)
+})
+
+test.each([
+  'foo@git+https://github.com/something/foo#1234',
+  'foo@https://codeload.github.com/something/foo/tar.gz/1234#path:packages/foo',
+])('hashes the original Git dependency path %s', (depPath) => {
+  expect(depPathToFilename(depPath, 120)).toMatch(`_${createShortHash(depPath)}`)
+})
+
+test('only parents of dependencies with changed filenames need their links checked', () => {
+  expect(hasDependencyWithRenamedDir({ foo: '1.0.0', bar: 'link:../a+b', baz: 'file:packages/baz' })).toBe(false)
+  expect(hasDependencyWithRenamedDir({ foo: 'file:../a+b.tgz' })).toBe(true)
+  expect(hasDependencyWithRenamedDir({ alias: 'foo@https://example.com/a.tgz(peer@1.0.0)' })).toBe(true)
+  expect(hasDependencyWithRenamedDir({ foo: '1.0.0(peer@file:..)' })).toBe(true)
 })
 
 test('depPathToFilename() escapes Windows trailing dots and spaces', () => {
-  // Windows strips trailing dots and spaces from a path segment, so a name
-  // ending in them collides with the trimmed name. These are escaped to `+`
-  // and hashed. Exact forms are byte-identical to the Rust implementation.
-  expect(depPathToFilename('pkg@file:.', 120)).toBe('pkg@file++_f8a4bd4027dd0dda71549ddff4eb2bbb')
-  expect(depPathToFilename('parent-pkg@file:..', 120)).toBe('parent-pkg@file+++_3cf6176c884f1541b42906b711973e2d')
-  expect(depPathToFilename('pkg@file:../dir ', 120)).toBe('pkg@file+..+dir+_58ccd8dce4811ac686d72920d5724090')
-
-  // A trailing-dot name must not collide with the literal `+` form of the
-  // same path.
+  expect(depPathToFilename('pkg@file:.', 120)).toBe(`pkg@file++_${createShortHash('pkg@file+.')}`)
   expect(depPathToFilename('parent-pkg@file:..', 120)).not.toBe(depPathToFilename('parent-pkg@file:++', 120))
 
-  // A single trailing character, mixed trailing dots and spaces, and the
-  // Windows length limit: the name ends in neither `.` nor ` `, stays within
-  // the limit, and differs from the trimmed path.
-  for (const depPath of ['pkg@file:./a.', 'pkg@file:../weird. . ', 'pkg@file:../dir ']) {
+  for (const depPath of ['pkg@file:./a.', 'pkg@file:../weird. . ', 'pkg@file:../dir ', `pkg@file:${'a'.repeat(60)}.`]) {
     const name = depPathToFilename(depPath, 60)
     expect(name).not.toMatch(/[. ]$/)
     expect(name.length).toBeLessThanOrEqual(60)

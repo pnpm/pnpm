@@ -245,7 +245,8 @@ async function buildGraphFromPackages (
         depIntegrityIsUnchanged &&
         isEmpty(currentPackages[depPath].optionalDependencies ?? {}) &&
         isEmpty(pkgSnapshot.optionalDependencies ?? {}) &&
-        !opts.includeUnchangedDeps
+        !opts.includeUnchangedDeps &&
+        (opts.enableGlobalVirtualStore === true || !dp.hasDependencyWithRenamedDir(pkgSnapshot.dependencies))
       ) {
         dirExists = await pathExists(dir)
         if (dirExists) return

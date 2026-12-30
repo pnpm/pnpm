@@ -6,6 +6,7 @@ import {
   stageLogger,
   statsLogger,
 } from '@pnpm/core-loggers'
+import { hasDependencyWithRenamedDir } from '@pnpm/dependency-path'
 import {
   filterLockfileByImporters,
 } from '@pnpm/lockfile.filtering'
@@ -375,7 +376,8 @@ async function linkNewPackages (
       if (currentLockfile.packages[depPath] &&
         (!equals(currentLockfile.packages[depPath].dependencies, wantedLockfile.packages[depPath].dependencies) ||
         !isEmpty(currentLockfile.packages[depPath].optionalDependencies ?? {}) ||
-        !isEmpty(wantedLockfile.packages[depPath].optionalDependencies ?? {}))
+        !isEmpty(wantedLockfile.packages[depPath].optionalDependencies ?? {}) ||
+        (!opts.enableGlobalVirtualStore && hasDependencyWithRenamedDir(wantedLockfile.packages[depPath].dependencies)))
       ) {
         // TODO: come up with a test that triggers the usecase of depGraph[depPath] undefined
         // see related issue: https://github.com/pnpm/pnpm/issues/870

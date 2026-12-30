@@ -222,6 +222,40 @@ test('tarball local package from project directory', async () => {
   })
 })
 
+test.each([
+  { frozenLockfile: true, prune: true },
+  { frozenLockfile: false, prune: true },
+  { frozenLockfile: true, prune: false },
+  { frozenLockfile: false, prune: false },
+])('relinks an unchanged parent when a virtual store directory changes (frozenLockfile=$frozenLockfile, prune=$prune)', async ({ frozenLockfile, prune }) => {
+  const project = prepareEmpty()
+  f.copy('tar-pkg-with-dep-1/tar-pkg-with-dep-1.0.0.tgz', path.resolve('parent.tgz'))
+  f.copy('tar-pkg-1.0.0.tgz', path.resolve('child+pkg.tgz'))
+  const manifest = { dependencies: { 'tar-pkg-with-dep': 'file:parent.tgz' } }
+  const opts = testDefaults({
+    overrides: { 'is-positive': 'file:child+pkg.tgz' },
+    modulesCacheMaxAge: prune ? 0 : 60,
+  })
+  await install(manifest, opts)
+  const lockfile = project.readLockfile()
+
+  // Simulate an existing install with the child's old directory and link.
+  const parentModules = path.dirname(fs.realpathSync('node_modules/tar-pkg-with-dep'))
+  const link = path.join(parentModules, 'is-positive')
+  const target = fs.realpathSync(link)
+  const dir = path.dirname(path.dirname(target))
+  const oldDir = dir.replace(/_[0-9a-f]{32}$/, '')
+  expect(oldDir).not.toBe(dir)
+  fs.renameSync(dir, oldDir)
+  await symlinkDir(path.join(oldDir, 'node_modules/tar-pkg'), link)
+  expect(fs.realpathSync(link)).not.toBe(target)
+
+  await install(manifest, { ...opts, frozenLockfile, preferFrozenLockfile: false })
+  expect(fs.existsSync(oldDir)).toBe(!prune)
+  expect(fs.realpathSync(link)).toBe(target)
+  expect(project.readLockfile()).toStrictEqual(lockfile)
+})
+
 test('update tarball local package when its integrity changes', async () => {
   const project = prepareEmpty()
 

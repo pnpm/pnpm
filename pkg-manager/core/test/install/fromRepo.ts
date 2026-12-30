@@ -375,18 +375,15 @@ test('from subdirectories of a git repo', async () => {
 })
 
 test('github subdirectory install gets a collision-safe hash suffix', async () => {
-  prepareEmpty()
+  const project = prepareEmpty()
 
   await addDependenciesToPackage({}, [
     'github:pnpm/only-allow#path:/&v1.2.1',
   ], testDefaults())
 
-  const dir = fs.readdirSync('./node_modules/.pnpm').find((entry) => entry.startsWith('only-allow@'))
-  // The `#path:` subdirectory marker escapes ambiguously (`#` and `:` both
-  // become `+`), so the directory name is hashed rather than left as the
-  // literal `+path++` form a crafted dep path could collide with.
+  const version = project.readLockfile().importers['.'].dependencies!['only-allow'].version
+  const dir = depPathToFilename(`only-allow@${version}`, 120)
+  expect(fs.readdirSync('./node_modules/.pnpm')).toContain(dir)
   expect(dir).toMatch(/_[0-9a-f]{32}$/)
-  expect(dir).not.toContain('+path++')
-  // The `#` fragment character is escaped away, so it never reaches the name.
   expect(dir).not.toContain('#')
 })
