@@ -1116,7 +1116,8 @@ fn deleting_the_fetch_retry_count_handles_both_spellings() {
         assert_eq!(fs::read_to_string(&path).unwrap(), original);
         delete("fetch.retry.count");
         let text = fs::read_to_string(&path).unwrap();
-        assert!(!text.contains('7'), "{text}");
+        let saved: serde_json::Value = serde_saphyr::from_str(&text).unwrap();
+        assert_eq!(saved, serde_json::json!({"fetch": {"retry": {}, "timeout": 5000}}), "{text}");
         pnpm_in(&workspace)
             .with_args(["config", "get", "fetchTimeout"])
             .assert()
