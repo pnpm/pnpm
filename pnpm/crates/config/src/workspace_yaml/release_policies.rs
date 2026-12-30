@@ -241,12 +241,17 @@ impl TryFrom<FetchSpeedInput> for FetchSpeed {
     type Error = &'static str;
 
     fn try_from(input: FetchSpeedInput) -> Result<Self, Self::Error> {
+        match input {
+            FetchSpeedInput::KibPerSecond(speed) => Ok(Self(speed)),
+            FetchSpeedInput::Speed(speed) => Self::parse(&speed),
+        }
+    }
+}
+
+impl FetchSpeed {
+    pub(super) fn parse(speed: &str) -> Result<Self, &'static str> {
         const INVALID: &str = "expected a number of KiB/s or a speed such as 50KiB/s or 1MiB/s";
-        let speed = match input {
-            FetchSpeedInput::KibPerSecond(speed) => return Ok(Self(speed)),
-            FetchSpeedInput::Speed(speed) => speed,
-        };
-        let (amount, unit) = split_amount(&speed).ok_or(INVALID)?;
+        let (amount, unit) = split_amount(speed).ok_or(INVALID)?;
         let factor = match unit {
             "KiB/s" => 1,
             "MiB/s" => 1024,
