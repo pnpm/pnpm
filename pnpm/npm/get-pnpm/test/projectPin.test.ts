@@ -130,6 +130,18 @@ describe('readProjectPin', () => {
     assert.equal(pinOf(path.join(dir, 'packages', 'excluded'))?.spec, '12.1.0')
   })
 
+  test('ignores case in workspace patterns only on Windows', () => {
+    const dir = project({
+      'pnpm-workspace.yaml': 'packages:\n  - PACKAGES/*\n  - tools/*\n  - "!tools/EXCLUDED"\n',
+      'package.json': manifest({ packageManager: 'pnpm@11.20.0' }),
+      'packages/member/package.json': manifest({ packageManager: 'pnpm@12.1.0' }),
+      'tools/excluded/package.json': manifest({ packageManager: 'pnpm@12.1.0' }),
+    })
+    const windows = process.platform === 'win32'
+    assert.equal(pinOf(path.join(dir, 'packages', 'member'))?.spec, windows ? '11.20.0' : '12.1.0')
+    assert.equal(pinOf(path.join(dir, 'tools', 'excluded'))?.spec, windows ? '12.1.0' : '11.20.0')
+  })
+
   test('matches no project with a workspace pattern that is only a slash', () => {
     const dir = project({
       'pnpm-workspace.yaml': 'packages:\n  - /\n',

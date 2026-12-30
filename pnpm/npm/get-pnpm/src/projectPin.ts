@@ -96,7 +96,10 @@ function isWorkspaceProject (workspaceDir: string, workspace: Record<string, unk
   const patterns = Array.isArray(workspace.packages) ? workspace.packages.filter((pattern) => typeof pattern === 'string') : []
   const matches = (pattern: string, options?: picomatch.PicomatchOptions): boolean => {
     const normalized = path.posix.normalize(pattern).replace(/\/$/, '')
-    return normalized !== '' && picomatch.isMatch(relative, normalized, options)
+    return normalized !== '' && picomatch.isMatch(relative, normalized, {
+      ...options,
+      nocase: process.platform === 'win32',
+    })
   }
   const excludes = patterns.filter((pattern) => pattern.startsWith('!')).map((pattern) => pattern.slice(1))
   return !excludes.some((pattern) => matches(pattern, { dot: true })) && patterns.filter((pattern) => !pattern.startsWith('!')).some((pattern) => matches(pattern))
