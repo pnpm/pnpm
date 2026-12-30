@@ -1,26 +1,28 @@
+import fs from 'fs'
 import util from 'util'
 import { envReplace } from '@pnpm/config.env-replace'
-import { readIniFileSync } from 'read-ini-file'
 
 const AUTH_VALUE_KEYS = ['_authToken', '_auth', '_password', 'username', 'tokenHelper', 'cert', 'key'] as const
 const AUTH_VALUE_KEY_SUFFIXES = AUTH_VALUE_KEYS.map(key => `:${key}`)
 
-/**
- * Removes from `source` (a parsed npm-conf source layer) every setting whose
- * raw form in the `.npmrc` file at `filePath` uses a `${...}` placeholder in
- * a request destination (registry/proxy URLs, URL-scoped keys) or in a
- * registry credential value. Repository-controlled `.npmrc` files must not
- * be able to expand environment variables into the URLs pnpm sends requests
- * to or into the credentials attached to them.
- */
+interface NpmConfig {
+  sources: Record<string, { path?: string, data?: Record<string, unknown> } | undefined>
+  parse: (contents: string, filePath: string, type: 'ini') => Record<string, unknown>
+}
+
+/** Repository settings must not expand environment variables into request destinations or credentials. */
 export function dropUntrustedEnvExpansions (
-  source: Record<string, unknown>,
-  filePath: string,
+  npmConfig: NpmConfig,
+  name: 'project' | 'workspace',
   warnings: string[]
 ): void {
+  const entry = npmConfig.sources[name]
+  if (entry?.path == null || entry.data == null) return
+  const { path: filePath, data: source } = entry
   let raw: Record<string, unknown>
   try {
-    raw = readIniFileSync(filePath) as Record<string, unknown>
+    // BOM handling and section syntax must match the parser that populated this source.
+    raw = npmConfig.parse(fs.readFileSync(filePath, 'utf8'), filePath, 'ini')
   } catch (err: unknown) {
     if (util.types.isNativeError(err) && 'code' in err && (err.code === 'ENOENT' || err.code === 'EISDIR')) {
       return
@@ -47,16 +49,16 @@ export function dropUntrustedEnvExpansions (
         continue
       }
     }
-    if (typeof rawValue === 'string' && hasEnvPlaceholder(rawValue)) {
-      if (isRequestDestinationValueKey(expandedKey)) {
-        deleteOwnSetting(source, expandedKey)
-        warnIgnoredRequestDestinationEnv(filePath, expandedKey, warnings)
-        continue
-      }
-      if (isAuthValueKey(expandedKey)) {
-        deleteOwnSetting(source, expandedKey)
-        warnIgnoredAuthValueEnv(filePath, expandedKey, warnings)
-      }
+    if (typeof rawValue !== 'string' || !Object.hasOwn(source, expandedKey)) continue
+    const isDestination = isRequestDestinationValueKey(expandedKey)
+    if (!isDestination && !isAuthValueKey(expandedKey)) continue
+    if (!expandsEnvVar(rawValue, source[expandedKey])) continue
+
+    delete source[expandedKey]
+    if (isDestination) {
+      warnIgnoredRequestDestinationEnv(filePath, expandedKey, warnings)
+    } else {
+      warnIgnoredAuthValueEnv(filePath, expandedKey, warnings)
     }
   }
 }
@@ -86,6 +88,22 @@ function isAuthValueKey (key: string): boolean {
 
 export function hasEnvPlaceholder (value: string): boolean {
   return /\$\{[^}]+\}/.test(value)
+}
+
+const EMPTY_ENV: NodeJS.ProcessEnv = Object.create(null)
+
+/** Compare npm-conf's result with the same value expanded without access to the environment. */
+function expandsEnvVar (rawValue: string, loadedValue: unknown): boolean {
+  if (typeof loadedValue !== 'string') return false
+  const trimmed = rawValue.trim()
+  // npm-conf decodes double-quoted strings once more after INI parsing.
+  const decoded = /^".*"$/.test(trimmed) ? JSON.parse(trimmed) as string : trimmed
+  try {
+    return loadedValue !== envReplace(decoded, EMPTY_ENV)
+  } catch {
+    // A placeholder without a fallback cannot resolve in an empty environment.
+    return true
+  }
 }
 
 const DOCS_URL = 'https://pnpm.io/npmrc'
