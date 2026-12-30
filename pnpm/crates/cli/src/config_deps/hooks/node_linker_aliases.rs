@@ -80,6 +80,7 @@ fn options_set(linker: &Value) -> Vec<&'static str> {
         Some(Value::Object(hoist)) => options.extend(
             HOIST_LISTS
                 .into_iter()
+                .chain(["workspacePackages"])
                 .filter(|list| hoist.get(*list).is_some_and(is_set)),
         ),
         _ => {}
@@ -99,6 +100,7 @@ fn flat_aliases(option: &str) -> &'static [&'static str] {
     match option {
         "private" => &["hoist", "hoistPattern"],
         "public" => &["publicHoistPattern", "shamefullyHoist"],
+        "workspacePackages" => &["hoistWorkspacePackages"],
         "hoistingLimits" => &["hoistingLimits"],
         _ => &[],
     }

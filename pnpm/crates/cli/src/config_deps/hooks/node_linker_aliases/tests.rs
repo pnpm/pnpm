@@ -61,6 +61,46 @@ fn a_cli_linker_object_protects_the_flat_aliases_it_sets() {
 }
 
 #[test]
+fn cli_workspace_hoisting_protects_both_alias_spellings() {
+    let mut config =
+        Config { cli_settings: ["hoistWorkspacePackages".to_string()].into(), ..Config::default() };
+    let mut changes = delta(json!({
+        "nodeLinker": {"type": "isolated", "hoist": {"workspacePackages": true, "private": ["hook"]}},
+    }));
+    drop_cli_linker_aliases(&config, &mut changes);
+    assert_eq!(
+        Value::Object(changes),
+        json!({"nodeLinker": {"type": "isolated", "hoist": {"private": ["hook"]}}}),
+    );
+
+    config.cli_settings = ["nodeLinker".to_string()].into();
+    config.explicit_settings.insert(
+        "nodeLinker".to_string(),
+        json!({"type": "isolated", "hoist": {"workspacePackages": false}}),
+    );
+    let mut changes = delta(json!({"hoistWorkspacePackages": true, "hoistPattern": ["hook"]}));
+    drop_cli_linker_aliases(&config, &mut changes);
+    assert_eq!(Value::Object(changes), json!({"hoistPattern": ["hook"]}));
+}
+
+#[test]
+fn boolean_and_null_cli_hoisting_leave_workspace_hoisting_to_the_hook() {
+    for hoist in [json!(false), json!(true), json!({"workspacePackages": null})] {
+        let config = Config {
+            cli_settings: ["nodeLinker".to_string()].into(),
+            explicit_settings: Map::from_iter([(
+                "nodeLinker".to_string(),
+                json!({"type": "isolated", "hoist": hoist}),
+            )]),
+            ..Config::default()
+        };
+        let mut changes = delta(json!({"hoistWorkspacePackages": false}));
+        drop_cli_linker_aliases(&config, &mut changes);
+        assert_eq!(Value::Object(changes), json!({"hoistWorkspacePackages": false}));
+    }
+}
+
+#[test]
 fn linker_options_win_over_a_flat_alias_the_same_hook_nulled() {
     let mut config = Config { hoist_pattern: Some(vec!["*".to_string()]), ..Config::default() };
     reapply_linker_options(
