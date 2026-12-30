@@ -121,7 +121,7 @@ overrides:
   cross-spawn@<7.1.2: '>=7.1.2'
   debug@<3.1.0: '>=3.1.0'
   diff@<8.0.3: '^8.0.3'
-  eslint-plugin-import-x>minimatch: '^11.0.10'
+  eslint-plugin-import-x>minimatch: '^11.0.25'
   express@<4.22.1: ^4.22.1
   follow-redirects@<=1.15.5: '>=1.15.6'
   glob-parent@<5.1.2: '>=5.1.2'
@@ -140,8 +140,8 @@ overrides:
   lodash@>=4.0.0 <=4.17.23: '>=4.18.0'
   minimatch@>=7.0.0 <7.4.7: '^7.4.7'
   minimatch@>=9.0.0 <10.0.0: '^10.2.4'
-  minimatch@>=10.0.0 <11.0.0: '^11.0.10'
-  minimatch@>=11.0.6 <=11.0.9: '^11.0.10'
+  minimatch@>=10.0.0 <11.0.0: '^11.0.25'
+  minimatch@>=11.0.0 <11.0.25: '^11.0.25'
   # CVE-2026-84947: no undici 6 release has the fix. node-gyp 12 only uses
   # undici's EnvHttpProxyAgent, which undici 7 keeps. undici 7 needs a global
   # File, which .config/pnpm/patches/node-gyp@12.3.0.patch adds on Node.js 18.
@@ -161,7 +161,7 @@ overrides:
   # GHSA-w7jw-789q-3m8p / CVE-2026-9277: 1.8.4 patches critical shell-quote vulnerabilities in <=1.8.3.
   shell-quote: 1.8.4
   socks@2: 'catalog:'
-  tar@<8.0.2: '8.0.2'
+  tar@<8.2.2: '8.2.3'
   tmp@<=0.2.3: '>=0.2.4'
   tough-cookie@<4.1.3: '>=4.1.3'
   validator@<13.15.22: '>=13.15.22'

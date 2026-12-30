@@ -1,5 +1,5 @@
 import { expect, test } from '@jest/globals'
-import { getDownloadedNodeVersionFromEnginesRuntime, getNodeVersionFromEnginesRuntime } from '@pnpm/pkg-manifest.utils'
+import { getDownloadedNodeVersionFromEnginesRuntime, getExactNodeVersionFromRuntimeDependency, getIncludedNodeVersionFromEnginesRuntime, getNodeVersionFromEnginesRuntime } from '@pnpm/pkg-manifest.utils'
 import type { ProjectManifest } from '@pnpm/types'
 
 test('getNodeVersionFromEnginesRuntime() keeps the lower bound of a range pnpm downloads', () => {
@@ -52,14 +52,34 @@ test('getDownloadedNodeVersionFromEnginesRuntime() ignores a reified runtime dep
   }, 'ignore', 'dependencies')).toBeUndefined()
 })
 
-test('getDownloadedNodeVersionFromEnginesRuntime() keeps a different direct runtime dependency when runtimeOnFail disables the engine runtime', () => {
+test('getDownloadedNodeVersionFromEnginesRuntime() ignores a direct runtime dependency when runtimeOnFail disables the engine runtime', () => {
   expect(getDownloadedNodeVersionFromEnginesRuntime({
     engines: {
       node: '>=22',
       runtime: { name: 'node', version: '^99.0.0', onFail: 'download' },
     },
     dependencies: { node: 'runtime:^22.0.0' },
+  }, 'ignore', 'dependencies')).toBeUndefined()
+})
+
+test('getDownloadedNodeVersionFromEnginesRuntime() keeps a direct runtime dependency without an engines runtime entry', () => {
+  expect(getDownloadedNodeVersionFromEnginesRuntime({
+    dependencies: { node: 'runtime:^22.0.0' },
   }, 'ignore', 'dependencies')).toBe('22.0.0')
+})
+
+test('getNodeVersionFromEnginesRuntime() leaves a runtime disabled by runtimeOnFail unset', () => {
+  expect(getNodeVersionFromEnginesRuntime({
+    engines: { runtime: { name: 'node', version: '^99.0.0', onFail: 'download' } },
+  }, 'dependencies', 'ignore')).toBeUndefined()
+})
+
+test('getIncludedNodeVersionFromEnginesRuntime() checks each dependency group before the next', () => {
+  const manifest: ProjectManifest = {
+    engines: { runtime: { name: 'node', version: '^24.1.0', onFail: 'download' } },
+    devDependencies: { node: 'tool:22.0.0' },
+  }
+  expect(getIncludedNodeVersionFromEnginesRuntime(manifest, undefined, ['dependencies', 'devDependencies'])).toBe('24.1.0')
 })
 
 test('getDownloadedNodeVersionFromEnginesRuntime() defers runtime aliases to resolution', () => {
@@ -94,6 +114,18 @@ test('getDownloadedNodeVersionFromEnginesRuntime() skips a runtime that is not d
     engines: { runtime: { name: 'node', version: '24.0.0', onFail: 'error' } },
     devEngines: { runtime: { name: 'node', version: '22.0.0', onFail: 'download' } },
   })).toBe('22.0.0')
+})
+
+test('getExactNodeVersionFromRuntimeDependency() returns an exact runtime or tool version and skips a range', () => {
+  expect(getExactNodeVersionFromRuntimeDependency({
+    dependencies: { node: 'runtime:24.1.0' },
+  })).toBe('24.1.0')
+  expect(getExactNodeVersionFromRuntimeDependency({
+    devDependencies: { node: 'tool:22.20.0' },
+  }, undefined, 'devDependencies')).toBe('22.20.0')
+  expect(getExactNodeVersionFromRuntimeDependency({
+    dependencies: { node: 'runtime:^24.0.0' },
+  })).toBeUndefined()
 })
 
 test('getDownloadedNodeVersionFromEnginesRuntime() skips null runtime entries', () => {

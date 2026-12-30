@@ -385,7 +385,7 @@ async function waitForReplacement (runner: number, killed: number, timeout: numb
 
 /** The pids of the running watchdogs `parent` started. */
 function listWatchdogs (parent: number): number[] {
-  const { stdout } = spawnSync('ps', ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'args='], { encoding: 'utf8' })
+  const { stdout } = spawnSync('ps', ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'args='], { encoding: 'utf8', maxBuffer: Infinity })
   return stdout.split('\n')
     .map((line) => line.trim().split(/\s+/))
     .filter(([, ppid, ...command]) => Number(ppid) === parent && command.join(' ').includes("trap '' INT TERM HUP"))

@@ -5,7 +5,7 @@ import { isError } from '@pnpm/error'
 import { readWantedLockfile } from '@pnpm/lockfile.fs'
 import { findLockedNodeRuntime, getLockfileImporterId } from '@pnpm/lockfile.utils'
 import { logger } from '@pnpm/logger'
-import { getDownloadedNodeRuntimeSpecifierFromEnginesRuntime, getDownloadedNodeVersionFromEnginesRuntime } from '@pnpm/pkg-manifest.utils'
+import { getDownloadedNodeRuntimeSpecifierFromEnginesRuntime, getDownloadedNodeVersionFromEnginesRuntime, getIncludedNodeVersionFromEnginesRuntime } from '@pnpm/pkg-manifest.utils'
 import { lexCompare } from '@pnpm/text.ordinal-comparator'
 import type { Project, ProjectManifest, SupportedArchitectures } from '@pnpm/types'
 import { convertPathToPattern } from 'tinyglobby'
@@ -57,10 +57,11 @@ export async function findWorkspaceProjects (
 ): Promise<Project[]> {
   const projects = await findWorkspaceProjectsNoCheck(workspaceRoot, opts)
   const lockedNodeVersions = await readLockedNodeVersions({ workspaceRoot, projects, opts })
+  const rootDeclaredNodeVersion = getRootDeclaredNodeVersion({ workspaceRoot, projects, opts })
   for (const project of projects) {
     packageIsInstallable(project.rootDir, project.manifest, {
       ...opts,
-      nodeVersion: getProjectNodeVersion({ workspaceRoot, projectRoot: project.rootDir, manifest: project.manifest, opts, lockedNodeVersions }),
+      nodeVersion: getProjectNodeVersion({ workspaceRoot, projectRoot: project.rootDir, manifest: project.manifest, opts, lockedNodeVersions, rootDeclaredNodeVersion }),
       supportedArchitectures: opts?.supportedArchitectures ?? {
         os: ['current'],
         cpu: ['current'],
@@ -81,10 +82,11 @@ export function findWorkspaceProjectsSync (
   opts?: FindWorkspaceProjectsOpts
 ): Project[] {
   const projects = findWorkspaceProjectsNoCheckSync(workspaceRoot, opts)
+  const rootDeclaredNodeVersion = getRootDeclaredNodeVersion({ workspaceRoot, projects, opts })
   for (const project of projects) {
     packageIsInstallable(project.rootDir, project.manifest, {
       ...opts,
-      nodeVersion: getProjectNodeVersion({ workspaceRoot, projectRoot: project.rootDir, manifest: project.manifest, opts }),
+      nodeVersion: getProjectNodeVersion({ workspaceRoot, projectRoot: project.rootDir, manifest: project.manifest, opts, rootDeclaredNodeVersion }),
       supportedArchitectures: opts?.supportedArchitectures ?? {
         os: ['current'],
         cpu: ['current'],
@@ -105,15 +107,36 @@ function getProjectNodeVersion (options: {
   manifest: ProjectManifest
   opts?: FindWorkspaceProjectsOpts
   lockedNodeVersions?: Record<string, string>
+  rootDeclaredNodeVersion?: string
 }): string | undefined {
-  const { workspaceRoot, projectRoot, manifest, opts, lockedNodeVersions } = options
+  const { workspaceRoot, projectRoot, manifest, opts, lockedNodeVersions, rootDeclaredNodeVersion } = options
   if (opts?.skipRuntimes) {
     return opts.nodeVersionFromEnginesRuntime ? undefined : opts.nodeVersion
   }
   if (opts?.nodeVersion != null && !opts.nodeVersionFromEnginesRuntime) return opts.nodeVersion
   const dependencyGroup = getRuntimeDependencyGroup(opts)
   const declaredNodeVersion = getDownloadedNodeVersionFromEnginesRuntime(manifest, opts?.runtimeOnFail, dependencyGroup)
-  return lockedNodeVersions?.[projectRoot] ?? declaredNodeVersion ?? lockedNodeVersions?.[workspaceRoot] ?? opts?.nodeVersion
+  return lockedNodeVersions?.[projectRoot] ??
+    declaredNodeVersion ??
+    lockedNodeVersions?.[workspaceRoot] ??
+    rootDeclaredNodeVersion ??
+    opts?.nodeVersion
+}
+
+function getRootDeclaredNodeVersion (options: {
+  workspaceRoot: string
+  projects: Project[]
+  opts?: FindWorkspaceProjectsOpts
+}): string | undefined {
+  const { workspaceRoot, projects, opts } = options
+  if (opts?.skipRuntimes) return undefined
+  const rootManifest = projects.find(({ rootDir }) => rootDir === workspaceRoot)?.manifest
+  if (rootManifest == null) return undefined
+  const dependencyGroup = getRuntimeDependencyGroup(opts)
+  const dependencyGroups = dependencyGroup == null
+    ? ['dependencies', 'devDependencies'] as const
+    : [dependencyGroup] as const
+  return getIncludedNodeVersionFromEnginesRuntime(rootManifest, opts?.runtimeOnFail, dependencyGroups)
 }
 
 async function readLockedNodeVersions (options: {

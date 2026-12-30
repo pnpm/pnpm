@@ -229,7 +229,7 @@ test('nodeVersion prefers a downloaded runtime over an exact runtime pin of an e
   expect(config.nodeVersion).toBe('24.0.0')
 })
 
-test('nodeVersion ignores a runtime dependency without an engines runtime field', async () => {
+test('nodeVersion ignores a runtime dependency range without an engines runtime field', async () => {
   prepare({
     dependencies: { node: 'runtime:^24.0.0' },
   })
@@ -243,6 +243,22 @@ test('nodeVersion ignores a runtime dependency without an engines runtime field'
   })
 
   expect(config.nodeVersion).toBeUndefined()
+})
+
+test('nodeVersion is read from an exact runtime dependency', async () => {
+  prepare({
+    dependencies: { node: 'runtime:24.1.0' },
+  })
+
+  const { config } = await getConfig({
+    cliOptions: {},
+    packageManager: {
+      name: 'pnpm',
+      version: '1.0.0',
+    },
+  })
+
+  expect(config.nodeVersion).toBe('24.1.0')
 })
 
 test('nodeVersion from config takes priority over devEngines.runtime', async () => {

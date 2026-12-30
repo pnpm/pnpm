@@ -238,6 +238,71 @@ test('findWorkspaceProjects() reads project lockfiles when the workspace lockfil
   })).resolves.toHaveLength(2)
 })
 
+test('findWorkspaceProjects() checks each root dependency group before the next', async () => {
+  const workspaceDir = temporaryDirectory()
+  const projectDir = path.join(workspaceDir, 'packages/app')
+  fs.mkdirSync(projectDir, { recursive: true })
+  fs.writeFileSync(path.join(workspaceDir, 'package.json'), JSON.stringify({
+    name: 'root',
+    engines: { runtime: { name: 'node', version: '^24.1.0', onFail: 'download' } },
+    devDependencies: { node: 'tool:22.0.0' },
+  }))
+  fs.writeFileSync(path.join(projectDir, 'package.json'), JSON.stringify({
+    name: 'app',
+    engines: { node: '>=24.1.0' },
+  }))
+
+  await expect(findWorkspaceProjects(workspaceDir, {
+    patterns: ['packages/*'],
+    engineStrict: true,
+    nodeVersion: '22.0.0',
+    nodeVersionFromEnginesRuntime: true,
+  })).resolves.toHaveLength(2)
+})
+
+test('findWorkspaceProjects() honors runtimeOnFail when using the root declared runtime', async () => {
+  const workspaceDir = temporaryDirectory()
+  const projectDir = path.join(workspaceDir, 'packages/app')
+  fs.mkdirSync(projectDir, { recursive: true })
+  fs.writeFileSync(path.join(workspaceDir, 'package.json'), JSON.stringify({
+    name: 'root',
+    engines: { runtime: { name: 'node', version: '^99.0.0', onFail: 'download' } },
+  }))
+  fs.writeFileSync(path.join(projectDir, 'package.json'), JSON.stringify({
+    name: 'app',
+    engines: { node: '>=24.0.0 <25' },
+  }))
+
+  await expect(findWorkspaceProjects(workspaceDir, {
+    patterns: ['packages/*'],
+    engineStrict: true,
+    nodeVersion: '24.0.0',
+    nodeVersionFromEnginesRuntime: true,
+    runtimeOnFail: 'ignore',
+  })).resolves.toHaveLength(2)
+})
+
+test('findWorkspaceProjects() uses the root runtime dependency for projects without a runtime', async () => {
+  const workspaceDir = temporaryDirectory()
+  const projectDir = path.join(workspaceDir, 'packages/app')
+  fs.mkdirSync(projectDir, { recursive: true })
+  fs.writeFileSync(path.join(workspaceDir, 'package.json'), JSON.stringify({
+    name: 'root',
+    dependencies: { node: 'runtime:24.1.0' },
+  }))
+  fs.writeFileSync(path.join(projectDir, 'package.json'), JSON.stringify({
+    name: 'app',
+    engines: { node: '>=24.1.0' },
+  }))
+
+  await expect(findWorkspaceProjects(workspaceDir, {
+    patterns: ['packages/*'],
+    engineStrict: true,
+    nodeVersion: '22.0.0',
+    nodeVersionFromEnginesRuntime: true,
+  })).resolves.toHaveLength(2)
+})
+
 test('findWorkspaceProjects() checks engines against a directly declared runtime dependency', async () => {
   const workspaceDir = temporaryDirectory()
   const projectDir = path.join(workspaceDir, 'packages/app')
