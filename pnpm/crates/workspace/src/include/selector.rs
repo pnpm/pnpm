@@ -206,8 +206,8 @@ pub const FETCH_FIELD_ALIASES: [(&[&str], &str); 7] = [
     (&["retries", "minDelay"], "fetchRetryMintimeout"),
     (&["retries", "maxDelay"], "fetchRetryMaxtimeout"),
     (&["timeout"], "fetchTimeout"),
-    (&["warnTimeout"], "fetchWarnTimeoutMs"),
-    (&["minSpeed"], "fetchMinSpeedKiBps"),
+    (&["warn", "timeout"], "fetchWarnTimeoutMs"),
+    (&["warn", "minSpeed"], "fetchMinSpeedKiBps"),
 ];
 
 fn add_fetch_slots(slots: &mut Vec<SettingSlot>, value: &Value) {

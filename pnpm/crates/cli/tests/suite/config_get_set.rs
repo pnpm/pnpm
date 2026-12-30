@@ -1100,6 +1100,53 @@ fn setting_a_fetch_retries_field_keeps_the_scalar_max() {
 }
 
 #[test]
+fn setting_fetch_warn_min_speed_accepts_a_number_or_a_unit() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    for (speed, expected) in [("100", "100\n"), ("1MiB/s", "1024\n")] {
+        pnpm_in(&workspace)
+            .with_args(["config", "set", "--location=project", "fetch.warn.minSpeed", speed])
+            .assert()
+            .success();
+        pnpm_in(&workspace)
+            .with_args(["config", "get", "fetchMinSpeedKiBps"])
+            .assert()
+            .success()
+            .stdout(expected);
+    }
+    drop(root);
+}
+
+#[test]
+fn setting_a_whole_section_respects_settings_owned_by_another_file() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let included = workspace.join("network.yaml");
+    let original = "fetch:\n  retries: 3\n";
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "include:\n  ./network.yaml: [fetch]\nfetchTimeout: 1000\n",
+    )
+    .unwrap();
+    fs::write(&included, original).unwrap();
+    let set_fetch = |section: &str| {
+        pnpm_in(&workspace)
+            .with_args(["config", "set", "--location=project", "--json", "fetch", section])
+            .output()
+            .unwrap()
+    };
+    let refused = set_fetch(r#"{"timeout":"10s"}"#);
+    assert!(!refused.status.success(), "{refused:?}");
+    assert_eq!(fs::read_to_string(&included).unwrap(), original);
+    let accepted = set_fetch(r#"{"retries":5}"#);
+    assert!(accepted.status.success(), "{accepted:?}");
+    pnpm_in(&workspace)
+        .with_args(["config", "get", "fetchRetries"])
+        .assert()
+        .success()
+        .stdout("5\n");
+    drop(root);
+}
+
+#[test]
 fn deleting_fetch_retries_max_handles_both_spellings() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let path = workspace.join("pnpm-workspace.yaml");

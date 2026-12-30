@@ -293,8 +293,9 @@ fetch:
     minDelay: 500ms
     maxDelay: 2min
   timeout: 10s
-  warnTimeout: 1min
-  minSpeed: 100
+  warn:
+    timeout: 1min
+    minSpeed: 100
 ";
     let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
     let mut config = Config::new();
@@ -364,7 +365,18 @@ fn fetch_durations_accept_milliseconds_and_units() {
 }
 
 #[test]
-fn fetch_section_rejects_invalid_durations_and_unknown_keys() {
+fn fetch_min_speed_accepts_kib_per_second_and_units() {
+    for (speed, expected) in [("0", 0), ("50", 50), ("100KiB/s", 100), ("2MiB/s", 2_048)] {
+        let settings: WorkspaceSettings =
+            serde_saphyr::from_str(&format!("fetch: {{warn: {{minSpeed: {speed}}}}}")).unwrap();
+        let mut config = Config::new();
+        settings.apply_to(&mut config, Path::new("/irrelevant"));
+        assert_eq!(config.fetch_min_speed_ki_bps, expected, "{speed}");
+    }
+}
+
+#[test]
+fn fetch_section_rejects_invalid_values_and_unknown_keys() {
     for value in [
         "10s",
         "{timeout: soon}",
@@ -378,6 +390,17 @@ fn fetch_section_rejects_invalid_durations_and_unknown_keys() {
         "{retries: {count: 3}}",
         "{retry: 3}",
         "{fetchTimeout: 10s}",
+        "{minSpeed: 50}",
+        "{warnTimeout: 10s}",
+        "{warn: 10s}",
+        "{warn: {minSpeed: 50KB/s}}",
+        "{warn: {minSpeed: 50KiB}}",
+        "{warn: {minSpeed: 50 KiB/s}}",
+        "{warn: {minSpeed: 1.5MiB/s}}",
+        "{warn: {minSpeed: MiB/s}}",
+        "{warn: {minSpeed: '50'}}",
+        "{warn: {minSpeed: -1}}",
+        "{warn: {minSpeed: 18446744073709551615MiB/s}}",
     ] {
         assert!(
             serde_saphyr::from_str::<WorkspaceSettings>(&format!("fetch: {value}")).is_err(),

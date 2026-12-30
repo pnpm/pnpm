@@ -128,7 +128,9 @@ fetch:
     max: 3
     maxDelay: 2min
   timeout: 2min
-  warnTimeout: 30s
+  warn:
+    timeout: 30s
+    minSpeed: 100KiB/s
 ```
 
 To set only the number of retries, use `retries: 3`.
@@ -140,10 +142,12 @@ To set only the number of retries, use `retries: 3`.
 | `retries.minDelay` | [`fetchRetryMintimeout`](#fetchretrymintimeout) |
 | `retries.maxDelay` | [`fetchRetryMaxtimeout`](#fetchretrymaxtimeout) |
 | `timeout` | [`fetchTimeout`](#fetchtimeout) |
-| `warnTimeout` | [`fetchWarnTimeoutMs`](#fetchwarntimeoutms) |
-| `minSpeed` | [`fetchMinSpeedKiBps`](#fetchminspeedkibps) |
+| `warn.timeout` | [`fetchWarnTimeoutMs`](#fetchwarntimeoutms) |
+| `warn.minSpeed` | [`fetchMinSpeedKiBps`](#fetchminspeedkibps) |
 
 The timeout and delay fields accept a whole number of milliseconds, or a whole number followed by `ms`, `s`, `m`, `min`, `h`, or `d`.
+
+`warn.minSpeed` accepts a whole number of KiB/s, or a whole number followed by `KiB/s` or `MiB/s`.
 
 pnpm does not read `fetch` from environment variables. Use the variable of the flat setting, such as `PNPM_CONFIG_FETCH_TIMEOUT`.
 

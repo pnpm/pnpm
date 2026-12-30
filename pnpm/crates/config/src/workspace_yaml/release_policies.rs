@@ -206,15 +206,7 @@ impl TryFrom<FetchDurationInput> for FetchDuration {
             FetchDurationInput::Millis(ms) => Ok(Self(ms)),
             FetchDurationInput::Duration(duration) => {
                 const INVALID: &str = "expected a number of milliseconds or a duration such as 10s, 1min, 500ms or 1h";
-                let digit_end = duration
-                    .bytes()
-                    .position(|byte| !byte.is_ascii_digit())
-                    .unwrap_or(duration.len());
-                let (amount_str, unit) = duration.split_at(digit_end);
-                if amount_str.is_empty() || unit.is_empty() {
-                    return Err(INVALID);
-                }
-                let amount = amount_str.parse::<u64>().map_err(|_| INVALID)?;
+                let (amount, unit) = split_amount(&duration).ok_or(INVALID)?;
                 let factor = match unit {
                     "ms" => 1,
                     "s" => 1_000,
@@ -232,6 +224,48 @@ impl TryFrom<FetchDurationInput> for FetchDuration {
     }
 }
 
+/// A download speed: a whole number of KiB/s, or a string such as `50KiB/s` or
+/// `1MiB/s`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "FetchSpeedInput")]
+pub struct FetchSpeed(u64);
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum FetchSpeedInput {
+    KibPerSecond(u64),
+    Speed(String),
+}
+
+impl TryFrom<FetchSpeedInput> for FetchSpeed {
+    type Error = &'static str;
+
+    fn try_from(input: FetchSpeedInput) -> Result<Self, Self::Error> {
+        const INVALID: &str = "expected a number of KiB/s or a speed such as 50KiB/s or 1MiB/s";
+        let speed = match input {
+            FetchSpeedInput::KibPerSecond(speed) => return Ok(Self(speed)),
+            FetchSpeedInput::Speed(speed) => speed,
+        };
+        let (amount, unit) = split_amount(&speed).ok_or(INVALID)?;
+        let factor = match unit {
+            "KiB/s" => 1,
+            "MiB/s" => 1024,
+            _ => return Err(INVALID),
+        };
+        amount
+            .checked_mul(factor)
+            .map(Self)
+            .ok_or("speed exceeds the maximum number of KiB/s")
+    }
+}
+
+/// Split `10s` into `10` and `s`.
+fn split_amount(text: &str) -> Option<(u64, &str)> {
+    let unit_start = text.find(|character: char| !character.is_ascii_digit())?;
+    let (amount, unit) = text.split_at(unit_start);
+    Some((amount.parse().ok()?, unit))
+}
+
 /// The `fetch` section. Each field wins over its flat counterpart in
 /// [`FETCH_FIELD_ALIASES`].
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
@@ -239,8 +273,15 @@ impl TryFrom<FetchDurationInput> for FetchDuration {
 pub struct FetchSettings {
     pub retries: Option<FetchRetries>,
     pub timeout: Option<FetchDuration>,
-    pub warn_timeout: Option<FetchDuration>,
-    pub min_speed: Option<u64>,
+    pub warn: Option<FetchWarnSettings>,
+}
+
+/// The thresholds that make a slow request print a warning.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FetchWarnSettings {
+    pub timeout: Option<FetchDuration>,
+    pub min_speed: Option<FetchSpeed>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -369,12 +410,10 @@ impl WorkspaceSettings {
             &mut self.fetch_retry_maxtimeout,
             retries.max_delay.map(|duration| duration.0),
         );
+        let warn = section.warn.unwrap_or_default();
         overlay_some(&mut self.fetch_timeout, section.timeout.map(|duration| duration.0));
-        overlay_some(
-            &mut self.fetch_warn_timeout_ms,
-            section.warn_timeout.map(|duration| duration.0),
-        );
-        overlay_some(&mut self.fetch_min_speed_ki_bps, section.min_speed);
+        overlay_some(&mut self.fetch_warn_timeout_ms, warn.timeout.map(|duration| duration.0));
+        overlay_some(&mut self.fetch_min_speed_ki_bps, warn.min_speed.map(|speed| speed.0));
     }
 
     fn flatten_age_policy(&mut self) {
