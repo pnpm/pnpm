@@ -443,6 +443,7 @@ fn only_a_finished_package_with_plain_files_keeps_its_placed_slot() {
     let snapshot = SnapshotEntry::default();
     let cas_paths = pnpm_fs::CasPaths::new();
     let placed = crate::PlacedSlots::from([(key.clone(), crate::SlotChildren::new())]);
+    let none_placed = crate::PlacedSlots::new();
     let plain = crate::SlotImportSource {
         is_mutable: false,
         source_exists: true,
@@ -458,14 +459,14 @@ fn only_a_finished_package_with_plain_files_keeps_its_placed_slot() {
 
     assert!(is_kept(plain, Some(&placed)));
     assert!(!is_kept(plain, None));
-    assert!(!is_kept(plain, Some(&crate::PlacedSlots::new())));
-    for source in [
-        crate::SlotImportSource { force: true, ..plain },
-        crate::SlotImportSource { is_mutable: true, ..plain },
-        crate::SlotImportSource { needs_build: true, ..plain },
-        crate::SlotImportSource { awaits_build: true, ..plain },
+    assert!(!is_kept(plain, Some(&none_placed)));
+    for (reason, source) in [
+        ("forced", crate::SlotImportSource { force: true, ..plain }),
+        ("mutable", crate::SlotImportSource { is_mutable: true, ..plain }),
+        ("needs a build", crate::SlotImportSource { needs_build: true, ..plain }),
+        ("awaits its build", crate::SlotImportSource { awaits_build: true, ..plain }),
     ] {
-        assert!(!is_kept(source, Some(&placed)), "{source:?}");
+        assert!(!is_kept(source, Some(&placed)), "{reason}");
     }
 }
 
