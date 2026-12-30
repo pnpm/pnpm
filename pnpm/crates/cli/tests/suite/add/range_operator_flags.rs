@@ -47,6 +47,8 @@ fn a_range_operator_flag_replaces_the_declared_operator() {
         ("^100.0.0", DEP, "--save-prefix==", "=100.1.0"),
         ("^100.0.0", DEP, "--tilde", "~100.1.0"),
         ("100.0.0", DEP, "--save-prefix=^", "^100.0.0"),
+        ("100.0.x", DEP, "--save-exact", "100.0.0"),
+        (&format!("npm:{DEP}@^100.0.0"), DEP, "--save-exact", &format!("npm:{DEP}@100.1.0")),
         ("npm:^100.0.0", DEP, "--save-exact", "npm:100.1.0"),
         (">=100.0.0 <101.0.0", DEP, "--save-exact", "100.1.0"),
         ("^100.0.0", &format!("{DEP}@latest"), "--save-exact", "101.0.0"),
@@ -64,7 +66,32 @@ fn a_range_operator_flag_replaces_the_declared_operator() {
             .with_args(["install", "--frozen-lockfile", "--lockfile-only"])
             .assert()
             .success();
-        drop((root, anchor)); // cleanup
+        drop((root, anchor));
+    }
+}
+
+/// Published only at `1.0.0-beta.0`.
+#[test]
+fn a_requested_operator_applies_to_a_prerelease() {
+    const BETA: &str = "@pnpm.e2e/beta-version";
+    for selector in [BETA, &format!("{BETA}@latest")] {
+        for (declared, flag, saved) in [
+            ("^1.0.0-beta.0", "--tilde", "~1.0.0-beta.0"),
+            ("1.0.0-beta.0", "--save-prefix=^", "^1.0.0-beta.0"),
+            ("^1.0.0-beta.0", "--save-prefix=^", "^1.0.0-beta.0"),
+            ("^1.0.0-beta.0", "--save-exact", "1.0.0-beta.0"),
+        ] {
+            eprintln!("CASE: {declared} add {selector} {flag}");
+            let (root, workspace, anchor) = project_declaring(BETA, declared);
+
+            pnpm_in(&workspace)
+                .with_args(["add", selector, flag, "--lockfile-only"])
+                .assert()
+                .success();
+
+            assert_eq!(prod_spec(&workspace, BETA), saved);
+            drop((root, anchor));
+        }
     }
 }
 
@@ -90,7 +117,7 @@ fn a_declared_range_stays_as_written_when_no_other_operator_is_requested() {
             .success();
 
         assert_eq!(prod_spec(&workspace, DEP), declared);
-        drop((root, anchor)); // cleanup
+        drop((root, anchor));
     }
 }
 
@@ -107,7 +134,7 @@ fn the_save_exact_setting_keeps_the_declared_range() {
         .success();
 
     assert_eq!(prod_spec(&workspace, DEP), "^100.0.0");
-    drop((root, anchor)); // cleanup
+    drop((root, anchor));
 }
 
 #[test]
@@ -126,7 +153,7 @@ fn save_exact_pins_the_locked_version() {
 
     assert_eq!(prod_spec(&workspace, DEP), "100.0.0");
     assert_eq!(locked_version(&workspace, DEP), "100.0.0");
-    drop((root, anchor)); // cleanup
+    drop((root, anchor));
 }
 
 /// The lockfile answers for the specifier it was written for, not for one the
@@ -150,7 +177,7 @@ fn save_exact_resolves_a_range_the_lockfile_does_not_hold() {
 
     assert_eq!(prod_spec(&workspace, DEP), "101.0.0");
     assert_eq!(locked_version(&workspace, DEP), "101.0.0");
-    drop((root, anchor)); // cleanup
+    drop((root, anchor));
 }
 
 #[test]
@@ -166,7 +193,7 @@ fn save_exact_pins_the_target_of_a_declared_npm_alias() {
             .success();
 
         assert_eq!(prod_spec(&workspace, "my-alias"), format!("npm:{DEP}@100.1.0"));
-        drop((root, anchor)); // cleanup
+        drop((root, anchor));
     }
 }
 
@@ -207,16 +234,24 @@ fn save_exact_outranks_the_range_another_project_declares() {
 }
 
 #[test]
-fn save_exact_replaces_the_operator_of_a_linked_workspace_package() {
-    for (protocol, declared, saved) in [
-        ("true", "workspace:^1.0.0", "workspace:1.2.0"),
-        ("false", "^1.0.0", "1.2.0"),
-        ("rolling", "workspace:~", "workspace:~"),
+fn a_range_operator_flag_applies_to_a_linked_workspace_package() {
+    for (protocol, version, declared, flag, saved) in [
+        ("true", "1.2.0", "workspace:^1.0.0", "--save-exact", "workspace:1.2.0"),
+        ("false", "1.2.0", "^1.0.0", "--save-exact", "1.2.0"),
+        ("rolling", "1.2.0", "workspace:~", "--save-exact", "workspace:~"),
+        (
+            "true",
+            "1.2.0-beta.1",
+            "workspace:^1.2.0-beta.1",
+            "--save-prefix=^",
+            "workspace:^1.2.0-beta.1",
+        ),
+        ("true", "1.2.0-beta.1", "workspace:^1.2.0-beta.1", "--tilde", "workspace:~1.2.0-beta.1"),
     ] {
-        eprintln!("CASE: saveWorkspaceProtocol: {protocol}, {declared}");
+        eprintln!("CASE: saveWorkspaceProtocol: {protocol}, {declared} {flag}");
         let (root, app) = workspace_with_lib(
             &linking_settings(Some(protocol)),
-            &[("ws-lib", "1.2.0")],
+            &[("ws-lib", version)],
             "packages/app/package.json",
         );
         write_json(
@@ -225,11 +260,11 @@ fn save_exact_replaces_the_operator_of_a_linked_workspace_package() {
         );
 
         pnpm_in(&app)
-            .with_args(["add", "ws-lib", "--save-exact", "--lockfile-only"])
+            .with_args(["add", "ws-lib", flag, "--lockfile-only"])
             .assert()
             .success();
 
         assert_eq!(saved_spec(&app, "ws-lib").as_deref(), Some(saved));
-        drop(root); // cleanup
+        drop(root);
     }
 }

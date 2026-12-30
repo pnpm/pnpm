@@ -137,7 +137,7 @@ pub(super) async fn resolve_explicit_registry_spec(
         &picked.version,
         package_name,
         &registry,
-        add.range_spec_style.outranking_specifier(previous.specifier),
+        add.range_spec_style.operator_source(previous.specifier).as_deref(),
         spec,
         add.range_spec_style.style(),
     );

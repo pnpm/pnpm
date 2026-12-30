@@ -348,11 +348,11 @@ pub(super) async fn resolve_fallback_range(
             Some(pnpm_registry::RangeSpecStyle::Patch | pnpm_registry::RangeSpecStyle::Exact) => {
                 None
             }
-            _ => inputs.add.range_spec_style.outranking_specifier(Some(range)),
+            _ => inputs.add.range_spec_style.operator_source(Some(range)),
         };
         resolved.specifier = pnpm_resolving_npm_resolver::calc_version_range(
             &version,
-            previous_specifier,
+            previous_specifier.as_deref(),
             None,
             inputs.add.range_spec_style.style(),
         );

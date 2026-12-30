@@ -19,7 +19,7 @@ use super::{
     Add,
     AddOptions,
     AddOwned,
-    SaveRangeStyle,
+    range_style::SaveRangeStyle,
 };
 use crate::ResolvedPackages;
 use pnpm_config::Config;

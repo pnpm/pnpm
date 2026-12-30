@@ -129,7 +129,8 @@ pnpm's default semver range operator.
 
 If the dependency is already in `package.json`, `pnpm add -E <pkg>` pins it to
 the version in the lockfile. `--save-prefix` and `--tilde` replace the range
-operator of an existing dependency in the same way.
+operator of an existing dependency in the same way. A `catalog:` reference stays
+as it is, and so does a `workspace:` specifier without a version.
 
 ### --save-build
 

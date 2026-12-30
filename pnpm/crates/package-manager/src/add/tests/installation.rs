@@ -2,7 +2,7 @@ use super::{
     super::{
         Add,
         AddError,
-        SaveRangeStyle,
+        range_style::SaveRangeStyle,
     },
     add_jsr_selector,
     add_npm_selector,

@@ -6,13 +6,13 @@ use crate::{
     add::{
         AddResolution,
         AddResolveInputs,
-        SaveRangeStyle,
         finish::finish_single_add,
         install::{
             add_install,
             single_add_seed,
         },
         manifest::SingleAddPreparation,
+        range_style::SaveRangeStyle,
     },
 };
 use pnpm_config::Config;

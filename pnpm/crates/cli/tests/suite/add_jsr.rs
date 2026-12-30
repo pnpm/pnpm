@@ -126,6 +126,7 @@ fn add_resolves_a_versionless_jsr_selector_to_the_configured_tag() {
 fn save_exact_replaces_the_operator_of_a_declared_jsr_specifier() {
     for (alias, declared, saved) in [
         ("@pnpm-e2e/bar", "jsr:^1.0.0", "jsr:1.1.0"),
+        ("@pnpm-e2e/bar", "jsr:", "jsr:2.0.0"),
         ("my-bar", "jsr:@pnpm-e2e/bar@^1.0.0", "jsr:@pnpm-e2e/bar@1.1.0"),
         ("my-bar", "jsr:@pnpm-e2e/bar", "jsr:@pnpm-e2e/bar@2.0.0"),
     ] {
@@ -143,6 +144,6 @@ fn save_exact_replaces_the_operator_of_a_declared_jsr_specifier() {
             .success();
 
         assert_eq!(dependency_spec(&workspace, "dependencies", alias).as_deref(), Some(saved));
-        drop((root, anchor)); // cleanup
+        drop((root, anchor));
     }
 }

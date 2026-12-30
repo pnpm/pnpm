@@ -6,9 +6,9 @@ use super::{
 };
 use crate::{
     add::{
-        SaveRangeStyle,
         finish::persist_selected_manifests,
         manifest::prepare_selected_manifests,
+        range_style::SaveRangeStyle,
         workspace_specifier::workspace_save_specifier,
     },
     selected_project_indices,

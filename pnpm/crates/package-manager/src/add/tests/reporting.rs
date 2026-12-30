@@ -2,7 +2,7 @@ use super::{
     super::{
         Add,
         AddError,
-        SaveRangeStyle,
+        range_style::SaveRangeStyle,
     },
     package_body,
     scoped_package_body,
