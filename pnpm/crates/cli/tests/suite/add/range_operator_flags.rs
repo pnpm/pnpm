@@ -48,6 +48,8 @@ fn a_range_operator_flag_replaces_the_declared_operator() {
         ("^100.0.0", DEP, "--tilde", "~100.1.0"),
         ("100.0.0", DEP, "--save-prefix=^", "^100.0.0"),
         ("100.0.x", DEP, "--save-exact", "100.0.0"),
+        ("100.x", DEP, "--tilde", "~100.1.0"),
+        ("100", DEP, "--save-prefix=^", "^100.1.0"),
         (&format!("npm:{DEP}@^100.0.0"), DEP, "--save-exact", &format!("npm:{DEP}@100.1.0")),
         ("npm:^100.0.0", DEP, "--save-exact", "npm:100.1.0"),
         (">=100.0.0 <101.0.0", DEP, "--save-exact", "100.1.0"),

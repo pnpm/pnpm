@@ -112,15 +112,19 @@ impl<'a> DeclaredRange<'a> {
     }
 
     /// Whether the range is already written with the operator of `style`. A
-    /// wildcard such as `1.2.x` has none, but names no exact version either.
+    /// partial version such as `1.x` allows what an operator does, but is
+    /// written with none and names no exact version.
     fn is_written_with(&self, style: RangeSpecStyle) -> bool {
         infer_range_spec_style(self.range) == Some(style)
-            && (style.granularity() != RangeSpecGranularity::Patch
-                || self.range
-                    .trim_start_matches('=')
-                    .trim()
-                    .parse::<Version>()
-                    .is_ok())
+            && self.range
+                .strip_prefix(style.range_prefix())
+                .is_some_and(|version| {
+                    style.granularity() != RangeSpecGranularity::Patch
+                        || version
+                            .trim()
+                            .parse::<Version>()
+                            .is_ok()
+                })
     }
 }
 
