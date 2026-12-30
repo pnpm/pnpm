@@ -209,8 +209,7 @@ Tolerance defeats the purpose of testing: if the environment really
 doesn't have the required tools, that's the *environment's* fault and it
 needs to be fixed.
 
-This applies in particular to `git`, `node`, and `npm`. The test suite requires
-these tools even when the CLI builds without them.
+The test suite requires `git`, `node`, and `npm`.
 
 The only marginally acceptable exception is platform-locked tools — APIs
 or binaries that exist on one OS but not another. Even then, prefer

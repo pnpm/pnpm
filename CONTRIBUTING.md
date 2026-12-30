@@ -24,8 +24,6 @@
 
 The repository holds the Rust pnpm CLI (`pacquet`), the Rust `pnpr` registry server, and a few TypeScript and JavaScript packages and scripts, such as the `get-pnpm` installer.
 
-If you only need the pnpm binary, follow [Building from source](./pnpm/docs/installation.md#building-from-source). The steps below set up the development environment.
-
 ### pnpm and Node.js tooling
 
 1. Install pnpm using one of the [official installation methods](https://pnpm.io/installation). **Do not use Corepack.** The scripts in this repository invoke pnpm through the `pn` and `pnx` aliases, which the official installation methods create. Corepack only provides the `pnpm` and `pnpx` commands, so with a Corepack-managed pnpm the scripts fail with errors like `pn: Permission denied` ([pnpm/pnpm#12448](https://github.com/pnpm/pnpm/issues/12448)).
@@ -51,9 +49,9 @@ Most contributions need a working Rust toolchain and the Rust developer tools. T
 
    pnpm builds `cargo-fixit` from source, so it needs a complete OpenSSL development installation — headers and libraries — which its `openssl-sys` dependency looks for at build time. Without one, `just init` fails while installing `cargo-fixit`, before it reaches the rustfmt step, with `failed to run custom build command for openssl-sys`. Install it first: `sudo dnf install openssl-devel` on Fedora, `sudo apt install libssl-dev pkg-config` on Debian and Ubuntu. If OpenSSL is installed somewhere `openssl-sys` does not look — under a Homebrew prefix, for instance — point it at that existing installation with `OPENSSL_DIR`, for example `export OPENSSL_DIR=$(brew --prefix openssl@3)`. `OPENSSL_DIR` only locates an installation; it is not a substitute for one.
 
-In a fresh checkout, Cargo fetches dependencies directly. Running `pnpm install` at the repository root installs the Rust and JavaScript dependencies together. It writes the Cargo source replacements to `.pnpm/crates/config.toml`, which [`.cargo/config.toml`](./.cargo/config.toml) includes when present.
+Run `pnpm install` at the repository root after cloning and whenever `Cargo.lock` changes, including during `git bisect`. This installs the Rust and JavaScript dependencies together. Use `pnpm add` to add crates.
 
-Once you use `pnpm install`, rerun it whenever `Cargo.lock` changes, including during `git bisect`. Otherwise Cargo can fail with `failed to load source for dependency`. Add crates with `pnpm add` because `cargo add` only sees the installed crates.
+pnpm writes the Cargo source replacements to `.pnpm/crates/config.toml`, which [`.cargo/config.toml`](./.cargo/config.toml) includes. Cargo then resolves dependencies from the installed crates. Run `cargo metadata --locked --offline` to verify that all dependencies resolve locally. If Cargo reports `failed to load source for dependency`, rerun `pnpm install`.
 
 Make sure `~/.cargo/bin` is on your `PATH`, ahead of any system-wide Rust in `/usr/bin`. `rustup`'s installer adds this entry through `~/.cargo/env`; ensure your shell sources it. This matters for the git hooks. The `pnpm install` step above points git at the hooks in `.config/githooks/`. The `pre-commit` hook formats the Rust files being committed, as described under [Rust formatting](#rust-formatting), and the `pre-push` hook runs the Rust checks in `pnpm/scripts/pre-push-rust.sh` (format, doc, dylint, typos) alongside the TypeScript checks. That script locates `cargo`, `rustup`, `taplo`, `typos`, and `cargo-dylint` through `PATH`, and it **skips** a check when the tool is not found rather than failing. A push that appears to pass locally with the tools off `PATH` has silently skipped those checks, so the problems surface only in CI. The exception is `cargo-dylint`: with `cargo` on `PATH` and `cargo-dylint` missing, the push fails.
 
