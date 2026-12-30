@@ -11,8 +11,6 @@ use std::{
     process::Command,
 };
 
-/// Serves `4.0.1` from a trusted publisher and a later `4.0.3`, the `latest`
-/// one, with no trust evidence.
 fn serve_downgraded_package(server: &mut mockito::Server, name: &str) -> mockito::Mock {
     let manifest = |version: &str| {
         let tarball = pnpm_testing_utils_registry::fixtures::minimal_tarball(name, version);
