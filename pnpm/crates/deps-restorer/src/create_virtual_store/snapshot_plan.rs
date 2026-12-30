@@ -316,20 +316,14 @@ fn current_entry_unchanged(
             })
 }
 
-/// Whether the slot's package directory carries the importer's completion
-/// marker.
+/// Whether the slot proves it holds a finished import.
 ///
-/// Only `package.json` proves a finished import here. The importer places
-/// the marker last, but which file the marker is depends on the package's
-/// own file map: `package.json` when it ships one, otherwise the first
-/// alternate manifest. This probe runs before the link phase and has no
-/// file map, so accepting any manifest would let a package that ships both
-/// `package.json` and an alternate manifest pass on the alternate alone
-/// after an interrupted import, and every later install would reuse the
-/// torn slot. Without `package.json` the probe reports "not proven" and
-/// the link phase decides: `import_into_shared_dir` checks the real marker
-/// through `all_files_match`, leaves a finished alternate-format slot in
-/// place, and repairs one that was interrupted.
+/// Only `package.json` proves it: the importer places the completion
+/// marker last, and that marker is `package.json` for every package that
+/// ships one. This probe runs before the link phase and has no file map,
+/// so an alternate manifest alone is not proof; a package that ships only
+/// one is reported as "not proven" and the import phase decides, checking
+/// the real marker and repairing the slot when the import did not finish.
 fn slot_manifest_present(dir: &std::path::Path) -> Result<bool, CreateVirtualStoreError> {
     probe_slot_entry(&dir.join("package.json"), EntryKind::File)
 }
