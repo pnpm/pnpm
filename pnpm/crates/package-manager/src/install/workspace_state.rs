@@ -46,6 +46,7 @@ use pnpm_deps_restorer::ImporterModulesDirs;
 use pnpm_modules_yaml::Clock;
 use pnpm_package_manifest::PackageManifest;
 use pnpm_reporter::Reporter;
+use pnpm_workspace_manifest_writer::PrunedList;
 use pnpm_workspace_state::{
     ProjectEntry,
     WorkspaceState,
@@ -118,8 +119,9 @@ impl InstalledWorkspaceState {
         if state == published {
             if lockfile_covers_state(&state, digest) {
                 record_pruned_exclusions(&mut state, config, &pruned.edits);
+            } else {
+                record_mature_versions(&mut state, config, pruned);
             }
-            record_mature_versions(&mut state, config, pruned);
             if state.settings != published.settings {
                 update_workspace_state_or_warn::<Reporter>(&root, &state, config);
             }
@@ -141,8 +143,7 @@ fn lockfile_covers_state(state: &WorkspaceState, digest: &str) -> bool {
 
 /// Drop the versions that no longer need an entry from the recorded list. That
 /// holds for any lockfile. The dependency check accounts for the versions
-/// pruned because the lockfile no longer records them. Removing the last entry
-/// brings back the list of the global config.
+/// pruned because the lockfile no longer records them.
 fn record_mature_versions(
     state: &mut WorkspaceState,
     config: &Config,
@@ -159,13 +160,19 @@ fn record_mature_versions(
     let after = change.after.as_deref().unwrap_or_default();
     let remaining = drop_package_version_specs(&change.before, &pruned.mature, after);
     *recorded = if remaining.is_empty() {
-        change.after
-            .as_ref()
-            .or(config.boot_inherited.minimum_release_age_exclude.as_ref())
-            .cloned()
+        effective_list(change, config.boot_inherited.minimum_release_age_exclude.as_ref())
     } else {
         Some(remaining)
     };
+}
+
+/// The list in effect after `change`. Removing the last workspace entry brings
+/// back the list of the global config.
+fn effective_list(change: &PrunedList, inherited: Option<&Vec<String>>) -> Option<Vec<String>> {
+    change.after
+        .as_ref()
+        .or(inherited)
+        .cloned()
 }
 
 fn record_pruned_exclusions(
@@ -189,10 +196,9 @@ fn record_pruned_exclusions(
     ] {
         if let Some(change) = change
             && overridden.is_none()
-            && (change.after.is_some() || inherited.is_none())
             && setting.as_ref() == Some(&change.before)
         {
-            setting.clone_from(&change.after);
+            *setting = effective_list(change, inherited.as_ref());
         }
     }
     pruned_permissions::patch_allow_builds(

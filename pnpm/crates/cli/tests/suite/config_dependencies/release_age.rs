@@ -256,7 +256,11 @@ fn pruning_the_last_exclusion_brings_back_the_global_list() {
             .expect("write the global config");
             let yaml_path = project.workspace.join("pnpm-workspace.yaml");
             let yaml = fs::read_to_string(&yaml_path).expect("read workspace settings");
-            fs::write(&yaml_path, yaml.replace(" || 1.1.0", "")).expect("narrow the exclusions");
+            // Without a pnpmfile, 1.1.0 stays to be pruned because nothing resolves it.
+            if !pnpmfile.is_empty() {
+                fs::write(&yaml_path, yaml.replace(" || 1.1.0", ""))
+                    .expect("narrow the exclusions");
+            }
             fs::write(
                 project.workspace.join("package.json"),
                 r#"{"dependencies": {"old": "npm:@pnpm.e2e/bravo-dep@1.0.1"}}"#,
