@@ -546,14 +546,14 @@ fn recursive_parseable_search_prints_a_matching_project_in_either_order() {
 
     for order in [&[][..], &["--reverse"]] {
         let args = [&["-r", "list", "lib", "--parseable"], order].concat();
-        assert_eq!(run_ok(&workspace, &args), format!("{app}\n{lib}\n"), "{args:?}");
+        let output = run_ok(&workspace, &args);
+        eprintln!("{args:?} output:\n{output}");
+        assert_eq!(output, format!("{app}\n{lib}\n"));
 
         let args = [&args[..], &["--long"]].concat();
-        assert_eq!(
-            run_ok(&workspace, &args),
-            format!("{app}:app@1.0.0\n{lib}:lib@link:../lib\n"),
-            "{args:?}",
-        );
+        let output = run_ok(&workspace, &args);
+        eprintln!("{args:?} output:\n{output}");
+        assert_eq!(output, format!("{app}:app@1.0.0\n{lib}:lib@link:../lib\n"));
     }
 }
 
