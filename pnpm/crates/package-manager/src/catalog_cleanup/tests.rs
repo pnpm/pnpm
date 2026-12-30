@@ -1,8 +1,8 @@
 use super::{
-    MatureExclusions,
     WriteWorkspaceCatalogsError,
     installed_prune_versions,
     lockfile_versions::record_resolved_package_versions,
+    mature_exclusions::MatureExclusions,
     post_install_prune,
     prune_against_project_lockfiles,
 };

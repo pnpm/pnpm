@@ -234,9 +234,13 @@ fn pruning_old_enough_versions_keeps_a_project_with_a_pnpmfile_up_to_date() {
 
 #[test]
 fn commands_that_change_dependencies_prune_the_old_enough_versions() {
-    for command in
-        [&["add", "@pnpm.e2e/bravo-dep@1.1.0"][..], &["remove", "unused"], &["update"], &["dedupe"]]
-    {
+    for command in [
+        &["add", "@pnpm.e2e/bravo-dep@1.1.0"][..],
+        &["remove", "unused"],
+        &["update"],
+        &["dedupe"],
+        &["add", "--lockfile-only", "@pnpm.e2e/bravo-dep@1.1.0"],
+    ] {
         ProjectWithExcludedVersions::new(&[]).assert_prunes(command);
     }
 }

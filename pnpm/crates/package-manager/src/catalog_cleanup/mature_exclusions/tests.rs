@@ -1,7 +1,5 @@
-use crate::catalog_cleanup::{
-    MatureExclusions,
-    post_install_prune,
-};
+use super::MatureExclusions;
+use crate::catalog_cleanup::post_install_prune;
 use pnpm_config::Config;
 use pnpm_package_manifest::PackageManifest;
 use pnpm_reporter::{

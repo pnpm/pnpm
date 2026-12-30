@@ -69,7 +69,10 @@ pub(crate) async fn prune_and_record_exclusions<Reporter: self::Reporter>(
     manifest: &PackageManifest,
     mature: MatureExclusions,
 ) -> Result<(), WriteWorkspaceCatalogsError> {
-    let installed = if PrunedInstallExclusions::enabled(config) && config.shares_one_lockfile() {
+    let installed = if config.lockfile
+        && config.shares_one_lockfile()
+        && PrunedInstallExclusions::enabled(config)
+    {
         let workspace_dir = match workspace_dir {
             Some(dir) => dir.to_path_buf(),
             None => derive_workspace_dir(config, manifest)?,
