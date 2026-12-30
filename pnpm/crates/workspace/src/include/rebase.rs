@@ -60,20 +60,26 @@ pub fn rebase_setting(name: &str, value: &mut Value, from_dir: &Path, to_dir: &P
         "catalog" => each_package_entry(value, "entries", &specifier),
         "overrides" => each_package_entry(value, "rules", &override_specifier),
         "catalogs" => each_value(value, &|catalog| each_value(catalog, &specifier)),
-        "virtualStore" => {
-            if let Value::Mapping(map) = value {
-                for (field, entry) in map.iter_mut() {
-                    if matches!(field.as_str(), Some("dir" | "globalDir"))
-                        && let Some(rebased) =
-                            entry.as_str().and_then(|p| rebase_path(p, from_dir, to_dir))
-                    {
-                        *entry = Value::String(rebased);
-                    }
-                }
-            }
-        }
+        "virtualStore" => rebase_virtual_store(value, from_dir, to_dir),
         name if PATH_SETTINGS.contains(&name) => rewrite(value, &path),
         _ => {}
+    }
+}
+
+fn rebase_virtual_store(value: &mut Value, from_dir: &Path, to_dir: &Path) {
+    let Value::Mapping(map) = value else {
+        return;
+    };
+    for (field, entry) in map.iter_mut() {
+        if !matches!(field.as_str(), Some("dir" | "globalDir")) {
+            continue;
+        }
+        let Some(path) = entry.as_str() else {
+            continue;
+        };
+        if let Some(rebased) = rebase_path(path, from_dir, to_dir) {
+            *entry = Value::String(rebased);
+        }
     }
 }
 
