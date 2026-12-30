@@ -334,7 +334,7 @@ fn test_set_rejects_unquoted_key_with_space() {
         result
             .unwrap_err()
             .to_string()
-            .contains("Unexpected identifier prod")
+            .contains("Unexpected identifier prod"),
     );
     assert_eq!(value, json!({ "scripts": { "build prod": "old" } }));
 
