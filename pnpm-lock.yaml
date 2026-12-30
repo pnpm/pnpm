@@ -7,153 +7,172 @@ importers:
     configDependencies: {}
     packageManagerDependencies:
       pnpm:
-        specifier: 12.7.0
-        version: 12.7.0
+        specifier: 12.31.0
+        version: 12.31.0
 
 packages:
 
-  '@pnpm/exe.android-arm64@12.7.0':
-    resolution: {integrity: sha512-gJTCsUbazAEbIMF9l2t+z3YWHCI0AiThtBsxU6FrxXK0tZsBRZZWpleLs0uY8Dy6V0RcPEusn3UyuAyFn3dkeA==}
+  '@pnpm/exe.android-arm64@12.31.0':
+    resolution: {integrity: sha512-myc3sYU2sGtWKwjdAGNvrC0WnKivnc7DQATat9uV09EhvHV42u5hzbD6E261g51cTYsLBLlWPi0c6Tk9iRmjfw==}
     cpu: [arm64]
     os: [android]
 
-  '@pnpm/exe.android-x64@12.7.0':
-    resolution: {integrity: sha512-7187pEwqAwbrmXesKiCXfmQUARVacBooJDTWqL+9olZh7sZwnECq5pB/KzuYZbnmdHZUkBWRyvChzKojmtSE7Q==}
+  '@pnpm/exe.android-x64@12.31.0':
+    resolution: {integrity: sha512-wa9e51sHh04Ug2HlLRJLVIPHeVoq0NyLQuti7/9PZGTrVlxZSfMh/z1+x1QXUWuxV44bgPnyvmYL3PL7T+QYpw==}
     cpu: [x64]
     os: [android]
 
-  '@pnpm/exe.darwin-arm64@12.7.0':
-    resolution: {integrity: sha512-ppzJ2ln60/Oq0BJpy5bHqwZb0q1Trg/+xb7myxjaIgZfaybwnH3OuFX5w8PPQdRrjYwljgygYLC/7LMtZc/iuQ==}
+  '@pnpm/exe.darwin-arm64@12.31.0':
+    resolution: {integrity: sha512-3lh5EZ3/x7mqcmhMcPeQNesUEP7cshw/xi2hiC7Agsv0MtFXaDuEYXSBafADmVjh04zKNQSbDoM3sLvnujHSiw==}
     cpu: [arm64]
     os: [darwin]
 
-  '@pnpm/exe.darwin-x64@12.7.0':
-    resolution: {integrity: sha512-+qxS/A5O4rFD7T+qqWnWjESbKVAzKsh9LubDHt9xZ34AbwVk3ZFcAW/7vX5R1jqq+uGgziMPtcVJKc5CICVHCQ==}
+  '@pnpm/exe.darwin-x64@12.31.0':
+    resolution: {integrity: sha512-n42JtIdYRR2a+hjSscRH18q0igZPhr5mX8DOyRpRBX48pRwgRftlarqQwZZQ4etadE17+NHJX3rlS77940fWCQ==}
     cpu: [x64]
     os: [darwin]
 
-  '@pnpm/exe.freebsd-x64@12.7.0':
-    resolution: {integrity: sha512-uv0x93hoecec7IlT/FCwQe2siStGspG7G3EZQtIHH2n3ClDzbsQcEiW1QbMoAyZoLVrR7Pm9ovTndUCRcZ5y1g==}
+  '@pnpm/exe.freebsd-x64@12.31.0':
+    resolution: {integrity: sha512-7j5KJQBz5rlB4lmHP4IKdd598kUDSzyETEW7pUHMcqHTO5Ofwt461b4S8D0H4p2BNqL9k8PyYGJffl7elb+hZQ==}
     cpu: [x64]
     os: [freebsd]
 
-  '@pnpm/exe.linux-arm64-musl@12.7.0':
-    resolution: {integrity: sha512-XZlRiVL/l8mOhPyaocElpaHq6rKHDvkP/oyo1hHgUePX+XzBtQ0KLEgkBLZbk1/f5yGWimQTPmBNvzaYzQLdOg==}
+  '@pnpm/exe.linux-arm64-musl@12.31.0':
+    resolution: {integrity: sha512-LNjpKM5x3Nu2LqIHfn1QBD6CssAPcpUeOlnwPW8+hTEl9SXm+X0GIm749YiI4e8ZEKCvUgnkJCtNjA3CRCMAlg==}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  '@pnpm/exe.linux-arm64@12.7.0':
-    resolution: {integrity: sha512-vwPQU+Bt3qXMhzjcmMa25W3yP8OyF9yFxHoojr10QJm9lRUmz/SwtM2oHbHKZKkyid/ngmMARXsChFyuRQig5w==}
+  '@pnpm/exe.linux-arm64@12.31.0':
+    resolution: {integrity: sha512-zsHXvsTqMDcydOY6DGD4JeNqWJD74IGPk+UodofXCAqBQza1BKnatmJJgoryqP6Mspnc4+cIdGXSlykB4mwbHg==}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.linux-ppc64@12.7.0':
-    resolution: {integrity: sha512-qzE3TEXYLw0gR2ytclbsGeQ7cA981GeTHMAn86cw9+Jn8nQNa8LZ5ZzCxKRXtGvkEN/FDc0oyGdtILT4JHSStg==}
+  '@pnpm/exe.linux-loong64@12.31.0':
+    resolution: {integrity: sha512-3t6Kf8E0i2BGAfuZrlDhW+ss66MhtCMvS0wN8F50FD/Mj6v/TjoVVnC0NW2XOYvjDDPIGnAcE18nYeHQQqo80w==}
+    cpu: [loong64]
+    os: [linux]
+    libc: [glibc]
+
+  '@pnpm/exe.linux-ppc64@12.31.0':
+    resolution: {integrity: sha512-vThFJ1mSUaT0XpBKDk4/TPLU2pKI0KBH1psQx755ulvv5kQKBrzHbibSEV9+2FBIsAse/ZUELb5/Hf7sfvdNLQ==}
     cpu: [ppc64]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.linux-riscv64@12.7.0':
-    resolution: {integrity: sha512-bTw09mf/v+AuftWePL7pO3WZR0p52A9flr8zpGlcvxKUAKRTE2BDOVeZsWk/8f01ZaO2/0ECtEds6CKfec591w==}
+  '@pnpm/exe.linux-riscv64@12.31.0':
+    resolution: {integrity: sha512-hbwxUdpoAvwvS4hGAXgKeaTZobHvE5UpuaMkuEN58x7hwAN/WgG0vm5kATtvfm0YCP+0lS0xn0u9QHrsyCFYzQ==}
     cpu: [riscv64]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.linux-s390x@12.7.0':
-    resolution: {integrity: sha512-frVk6Ilh2sKVs+CINnJCp3+kiGRi/cE3DARmFftljlrGX09livS4UU37uc7EsAxI4Kbt0WZjeTVT2q6XbVJCrA==}
+  '@pnpm/exe.linux-s390x@12.31.0':
+    resolution: {integrity: sha512-El49fqB5a4pHQXIf4eX+OzWb7+3ehVbiWBAkLp2eZVr3NDPbacR+2L8sC01nk+iljtypSTzOQcIxapMZuzV2Aw==}
     cpu: [s390x]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.linux-x64-musl@12.7.0':
-    resolution: {integrity: sha512-AhoNY7xkhUb0GLqjrtxmxKZsoNM1Jea/VH/ypxt9nyBA5gXJGXo6uM+2Pode3vrWf1rSiVGicokkyEZLkDKf+A==}
+  '@pnpm/exe.linux-x64-musl@12.31.0':
+    resolution: {integrity: sha512-50WiKd0HLE2qx21OzK+l1WBGOxJJlyE7d/Cg++UH6WLxIxptK7RNbHbF7pgz0qXtOtZP5pUKLf/W1CpK3iRlMg==}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  '@pnpm/exe.linux-x64@12.7.0':
-    resolution: {integrity: sha512-gGW7NJFmr33IJ6KZu+1w90KBtFxMVf/+AUG8aKJpy4v6dRnUd5v84PcH2ejUuxp/fm3zM0IY6h9LwcYPu9dxdg==}
+  '@pnpm/exe.linux-x64@12.31.0':
+    resolution: {integrity: sha512-FbXjzFxWxRxmNgeD6M6/YIHQuA+z3/hyvlPqCvrfe8aN0vekv+QUp7FrutIwqd2iqhOSuZWQHCTulRdCV/Qz6g==}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.win32-arm64@12.7.0':
-    resolution: {integrity: sha512-cI+aZwzOCQc7hQwCA1BydiM3FpxVHdfdMzI3jOG7MQ0d8NHvk5MrdKTTKiKJH2L5VdwWoWHFXbnvhCEyN/fVsg==}
+  '@pnpm/exe.netbsd-x64@12.31.0':
+    resolution: {integrity: sha512-9ZUyCb9MhLbHXiug3cxupBccda4n8OBFzOEfEe50tC2DUmS6lrfpeznHsi0k5DrNMpW9zuQs46/dGoRnUdl1oQ==}
+    cpu: [x64]
+    os: [netbsd]
+
+  '@pnpm/exe.win32-arm64@12.31.0':
+    resolution: {integrity: sha512-wb17+z33doGg4urel6mlxqF+DeA7nuD05fgtRrXt+zDZeXDkyReEh5t16S4SiKt9bPcixhRO2CcxXkSlvpSkHA==}
     cpu: [arm64]
     os: [win32]
 
-  '@pnpm/exe.win32-x64@12.7.0':
-    resolution: {integrity: sha512-+eZ6gFsDbdyuw7GO7amdRh+GpjrQOIe9qjjOmeznWeEsfEeD8GNSrRXtbWe/zpPcxheexAnO7UCeavkhHLVFWg==}
+  '@pnpm/exe.win32-x64@12.31.0':
+    resolution: {integrity: sha512-Nhj88NukbtfxL4tkH7S050ALVyNWASRIUnWaWccd4QRcDEansWbirYajrm/FeZt+VLz4gmi9lUGNi78wl0vT6Q==}
     cpu: [x64]
     os: [win32]
 
-  pnpm@12.7.0:
-    resolution: {integrity: sha512-nFZHfjYAaNbp3KapLvtORrPcWlL86/PYTXi5c2wN7ViaVhYhpS9oIZp6OfrMY83AecMibvnJ1fArefdOaagHtg==}
-    engines: {node: '>=18.*'}
+  pnpm@12.31.0:
+    resolution: {integrity: sha512-kM3+6MZe+YIIFSUmk7DKFNFrsVKD+1cp2Cs33DPEb2mg3CU5wMyop/c3paHiCjUdYwYRzggJUE+CTap+NvS50A==}
+    engines: {node: '>=18'}
     hasBin: true
 
 snapshots:
 
-  '@pnpm/exe.android-arm64@12.7.0':
+  '@pnpm/exe.android-arm64@12.31.0':
     optional: true
 
-  '@pnpm/exe.android-x64@12.7.0':
+  '@pnpm/exe.android-x64@12.31.0':
     optional: true
 
-  '@pnpm/exe.darwin-arm64@12.7.0':
+  '@pnpm/exe.darwin-arm64@12.31.0':
     optional: true
 
-  '@pnpm/exe.darwin-x64@12.7.0':
+  '@pnpm/exe.darwin-x64@12.31.0':
     optional: true
 
-  '@pnpm/exe.freebsd-x64@12.7.0':
+  '@pnpm/exe.freebsd-x64@12.31.0':
     optional: true
 
-  '@pnpm/exe.linux-arm64-musl@12.7.0':
+  '@pnpm/exe.linux-arm64-musl@12.31.0':
     optional: true
 
-  '@pnpm/exe.linux-arm64@12.7.0':
+  '@pnpm/exe.linux-arm64@12.31.0':
     optional: true
 
-  '@pnpm/exe.linux-ppc64@12.7.0':
+  '@pnpm/exe.linux-loong64@12.31.0':
     optional: true
 
-  '@pnpm/exe.linux-riscv64@12.7.0':
+  '@pnpm/exe.linux-ppc64@12.31.0':
     optional: true
 
-  '@pnpm/exe.linux-s390x@12.7.0':
+  '@pnpm/exe.linux-riscv64@12.31.0':
     optional: true
 
-  '@pnpm/exe.linux-x64-musl@12.7.0':
+  '@pnpm/exe.linux-s390x@12.31.0':
     optional: true
 
-  '@pnpm/exe.linux-x64@12.7.0':
+  '@pnpm/exe.linux-x64-musl@12.31.0':
     optional: true
 
-  '@pnpm/exe.win32-arm64@12.7.0':
+  '@pnpm/exe.linux-x64@12.31.0':
     optional: true
 
-  '@pnpm/exe.win32-x64@12.7.0':
+  '@pnpm/exe.netbsd-x64@12.31.0':
     optional: true
 
-  pnpm@12.7.0:
+  '@pnpm/exe.win32-arm64@12.31.0':
+    optional: true
+
+  '@pnpm/exe.win32-x64@12.31.0':
+    optional: true
+
+  pnpm@12.31.0:
     optionalDependencies:
-      '@pnpm/exe.android-arm64': 12.7.0
-      '@pnpm/exe.android-x64': 12.7.0
-      '@pnpm/exe.darwin-arm64': 12.7.0
-      '@pnpm/exe.darwin-x64': 12.7.0
-      '@pnpm/exe.freebsd-x64': 12.7.0
-      '@pnpm/exe.linux-arm64': 12.7.0
-      '@pnpm/exe.linux-arm64-musl': 12.7.0
-      '@pnpm/exe.linux-ppc64': 12.7.0
-      '@pnpm/exe.linux-riscv64': 12.7.0
-      '@pnpm/exe.linux-s390x': 12.7.0
-      '@pnpm/exe.linux-x64': 12.7.0
-      '@pnpm/exe.linux-x64-musl': 12.7.0
-      '@pnpm/exe.win32-arm64': 12.7.0
-      '@pnpm/exe.win32-x64': 12.7.0
+      '@pnpm/exe.android-arm64': 12.31.0
+      '@pnpm/exe.android-x64': 12.31.0
+      '@pnpm/exe.darwin-arm64': 12.31.0
+      '@pnpm/exe.darwin-x64': 12.31.0
+      '@pnpm/exe.freebsd-x64': 12.31.0
+      '@pnpm/exe.linux-arm64': 12.31.0
+      '@pnpm/exe.linux-arm64-musl': 12.31.0
+      '@pnpm/exe.linux-loong64': 12.31.0
+      '@pnpm/exe.linux-ppc64': 12.31.0
+      '@pnpm/exe.linux-riscv64': 12.31.0
+      '@pnpm/exe.linux-s390x': 12.31.0
+      '@pnpm/exe.linux-x64': 12.31.0
+      '@pnpm/exe.linux-x64-musl': 12.31.0
+      '@pnpm/exe.netbsd-x64': 12.31.0
+      '@pnpm/exe.win32-arm64': 12.31.0
+      '@pnpm/exe.win32-x64': 12.31.0
 
 ---
 lockfileVersion: '9.0'
@@ -626,9 +645,6 @@ catalogs:
     jest-diff:
       specifier: ^29.7.0
       version: 29.7.0
-    js-yaml:
-      specifier: ^4.3.2
-      version: 4.3.2
     json5:
       specifier: ^2.2.3
       version: 2.2.3
@@ -816,8 +832,8 @@ catalogs:
       specifier: ^1.6.4
       version: 1.6.4
     semver:
-      specifier: ^7.7.4
-      version: 7.7.4
+      specifier: ^7.8.6
+      version: 7.8.6
     semver-range-intersect:
       specifier: ^0.3.1
       version: 0.3.1
@@ -864,8 +880,8 @@ catalogs:
       specifier: ^6.0.5
       version: 6.0.5
     tar:
-      specifier: ^8.0.5
-      version: 8.0.5
+      specifier: ^8.2.3
+      version: 8.2.3
     tar-stream:
       specifier: ^2.2.0
       version: 2.2.0
@@ -958,6 +974,7 @@ overrides:
   cookie@<0.7.0: '>=0.7.0'
   cross-spawn@<7.1.2: ^7.1.2
   debug@<3.1.0: '>=3.1.0'
+  es-toolkit@>=1.26.0 <1.53.1: ^1.53.1
   express@<4.22.1: ^4.22.1
   fast-uri@>=3.0.0 <3.1.6: ^3.1.6
   follow-redirects@<1.16.2: ^1.16.2
@@ -980,6 +997,7 @@ overrides:
   lodash@>=4.0.0 <=4.17.23: '>=4.18.0'
   minimatch@<3.1.4: ^3.1.4
   minimatch@>=9.0.0 <9.0.7: ^9.0.7
+  minimatch@>=11.0.0 <11.0.25: ^11.0.25
   nopt@5: npm:@pnpm/nopt@^0.2.1
   on-headers@<1.1.0: '>=1.1.0'
   path-to-regexp@<0.1.12: ^0.1.12
@@ -988,13 +1006,13 @@ overrides:
   proxy-addr@>=1.1.0 <2.0.8: ^2.0.8
   qs@<6.16.1: ^6.16.1
   request: npm:postman-request@2.88.1-postman.40
-  semver@<7.5.2: ^7.7.4
+  semver@<7.8.6: ^7.8.6
   send@<0.19.0: ^0.19.0
   serve-static@<1.16.0: ^1.16.0
   shell-quote@<1.11.0: '>=1.11.0'
   shell-quote: 1.11.0
   socks@2: ^2.8.1
-  tar@<8.0.5: ^8.0.5
+  tar@<8.2.3: ^8.2.3
   tmp@<0.2.7: '>=0.2.7'
   tough-cookie@<4.1.3: '>=4.1.3'
   validator@<13.15.22: '>=13.15.22'
@@ -1706,7 +1724,7 @@ importers:
         version: 7.8.2
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
       stacktracey:
         specifier: 'catalog:'
         version: 2.2.0
@@ -1996,7 +2014,7 @@ importers:
         version: 2.1.0
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
       validate-npm-package-name:
         specifier: 'catalog:'
         version: 5.0.0
@@ -2083,7 +2101,7 @@ importers:
         version: 8.1.1
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
     devDependencies:
       '@jest/globals':
         specifier: 'catalog:'
@@ -2204,7 +2222,7 @@ importers:
         version: link:../../packages/types
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
     devDependencies:
       '@pnpm/config.version-policy':
         specifier: workspace:*
@@ -2534,7 +2552,7 @@ importers:
         version: link:../../packages/types
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
       version-selector-type:
         specifier: 'catalog:'
         version: 3.0.0
@@ -2611,7 +2629,7 @@ importers:
         version: 1.0.3
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
       symlink-dir:
         specifier: 'catalog:'
         version: 6.0.5
@@ -3007,7 +3025,7 @@ importers:
         version: 3.0.1
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
     devDependencies:
       '@pnpm/assert-project':
         specifier: workspace:*
@@ -3775,7 +3793,7 @@ importers:
         version: '@pnpm/ramda@0.28.1'
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
     devDependencies:
       '@pnpm/hooks.read-package-hook':
         specifier: workspace:*
@@ -3971,7 +3989,7 @@ importers:
         specifier: 'catalog:'
         version: 1.0.0
       js-yaml:
-        specifier: 'catalog:'
+        specifier: ^4.3.2
         version: 4.3.2
       normalize-path:
         specifier: 'catalog:'
@@ -3981,7 +3999,7 @@ importers:
         version: '@pnpm/ramda@0.28.1'
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
       strip-bom:
         specifier: 'catalog:'
         version: 4.0.0
@@ -4079,7 +4097,7 @@ importers:
         version: '@pnpm/ramda@0.28.1'
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
     devDependencies:
       '@pnpm/lockfile.merger':
         specifier: workspace:*
@@ -4344,7 +4362,7 @@ importers:
         version: '@pnpm/ramda@0.28.1'
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
       version-selector-type:
         specifier: 'catalog:'
         version: 3.0.0
@@ -4589,7 +4607,7 @@ importers:
         version: link:../types
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
     devDependencies:
       '@pnpm/dependency-path':
         specifier: workspace:*
@@ -4873,7 +4891,7 @@ importers:
         version: link:../types
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
     devDependencies:
       '@pnpm/patching.config':
         specifier: workspace:*
@@ -4976,7 +4994,7 @@ importers:
         version: 0.1.4
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
       terminal-link:
         specifier: 'catalog:'
         version: 2.1.1
@@ -5272,7 +5290,7 @@ importers:
         version: 3.0.1
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
     devDependencies:
       '@jest/globals':
         specifier: 'catalog:'
@@ -5718,7 +5736,7 @@ importers:
         version: '@pnpm/ramda@0.28.1'
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
       symlink-dir:
         specifier: 'catalog:'
         version: 6.0.5
@@ -5917,7 +5935,7 @@ importers:
         version: '@pnpm/ramda@0.28.1'
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
       ssri:
         specifier: 'catalog:'
         version: 10.0.5
@@ -6447,7 +6465,7 @@ importers:
         version: 1.0.1
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
       semver-range-intersect:
         specifier: 'catalog:'
         version: 0.3.1
@@ -6545,7 +6563,7 @@ importers:
         version: link:../../packages/types
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
     devDependencies:
       '@pnpm/logger':
         specifier: workspace:*
@@ -6952,7 +6970,7 @@ importers:
         version: 1.0.3
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
       split-cmd:
         specifier: 'catalog:'
         version: 1.1.0
@@ -7078,7 +7096,7 @@ importers:
         version: link:../types
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
     devDependencies:
       '@pnpm/logger':
         specifier: workspace:*
@@ -7349,7 +7367,7 @@ importers:
         version: 6.2.0
       tar:
         specifier: 'catalog:'
-        version: 8.0.5
+        version: 8.2.3
       write-yaml-file:
         specifier: 'catalog:'
         version: 5.0.0
@@ -7394,7 +7412,7 @@ importers:
         version: link:../../worker
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
     devDependencies:
       '@pnpm/resolving.bun-resolver':
         specifier: workspace:*
@@ -7486,7 +7504,7 @@ importers:
         version: link:../../worker
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
     devDependencies:
       '@pnpm/resolving.deno-resolver':
         specifier: workspace:*
@@ -7514,7 +7532,7 @@ importers:
         version: '@pnpm/hosted-git-info@1.0.0'
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
     devDependencies:
       '@pnpm/git-resolver':
         specifier: workspace:*
@@ -7655,7 +7673,7 @@ importers:
         version: 6.0.6
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
       semver-utils:
         specifier: 'catalog:'
         version: 1.1.4
@@ -7778,7 +7796,7 @@ importers:
         version: 2.0.0
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
     devDependencies:
       '@pnpm/constants':
         specifier: workspace:*
@@ -7848,7 +7866,7 @@ importers:
         version: '@pnpm/ramda@0.28.1'
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
     devDependencies:
       '@jest/globals':
         specifier: 'catalog:'
@@ -7973,7 +7991,7 @@ importers:
         version: '@pnpm/ramda@0.28.1'
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
     devDependencies:
       '@pnpm/logger':
         specifier: workspace:*
@@ -8037,7 +8055,7 @@ importers:
         version: 1.0.3
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
     devDependencies:
       '@pnpm/plugin-commands-installation':
         specifier: workspace:*
@@ -8220,7 +8238,7 @@ importers:
     dependencies:
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
     devDependencies:
       '@pnpm/semver.peer-range':
         specifier: workspace:*
@@ -8932,7 +8950,7 @@ importers:
         version: 1.0.3
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
       symlink-dir:
         specifier: 'catalog:'
         version: 6.0.5
@@ -9290,7 +9308,7 @@ importers:
     dependencies:
       semver:
         specifier: 'catalog:'
-        version: 7.7.4
+        version: 7.8.6
     devDependencies:
       '@pnpm/resolve-workspace-range':
         specifier: workspace:*
@@ -10355,8 +10373,8 @@ packages:
     resolution: {integrity: sha512-O8jcjabXaleOG9DQ0+ARXWZBTfnP4WNAqzuiJK7ll44AmxGKv/J2M4TPjxjY3znBCfvBXFzucm1twdyFybFqEA==}
     engines: {node: '>=12'}
 
-  '@isaacs/nonrecursive-glob-match@1.1.0':
-    resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
+  '@isaacs/nonrecursive-glob-match@1.1.14':
+    resolution: {integrity: sha512-eqjzNmPw1AyLqUOgS+CPLPCYk05vmZ1yXZeUg+Mv0Fg2YTCtPWVT87/Mf9Ybmhdvp4MSpUQofsme45w6pj+p9Q==}
 
   '@istanbuljs/load-nyc-config@1.1.0':
     resolution: {integrity: sha512-VjeHSlIzpv/NyD3N0YuHfXOPDIixcA1q2ZV98wsMqcYlPmv2n3Yb2lYP9XMElnaFVXg5A7YLTeLu6V84uQDjmQ==}
@@ -11996,8 +12014,8 @@ packages:
   brace-expansion@2.1.7:
     resolution: {integrity: sha512-uZbew1NqdmPDTMJ8ah1y+b+9QEJrfkXFk3RcTQw3X0jW/xRUvFKsg1CfQdSYGdTbXZWExtU3J3ccxtnfw1Fi0g==}
 
-  brace-expansion@5.0.12:
-    resolution: {integrity: sha512-YovQ3rzhaLMIrDjNDMkNS01tea93qhEhG5xy8f6+R0l+dw3Ki+5sCoIoI942iuLZTHWogWktgwVDhU09iNEimQ==}
+  brace-expansion@5.1.6:
+    resolution: {integrity: sha512-5lEFQ+l0ycwynRkc7f9Cny32Pe2tmBvE2G7qtlXR+bFo270j9N0v5pUDuJQDzbzFPwVjEEijs70FMeAnv4bsSw==}
     engines: {node: 20 || >=22}
 
   braces@3.0.3:
@@ -12781,8 +12799,8 @@ packages:
     resolution: {integrity: sha512-w+5mJ3GuFL+NjVtJlvydShqE1eN3h3PbI7/5LAsYJP/2qtuMXjfL2LpHSRqo4b4eSF5K/DH1JXKUAHSB2UW50g==}
     engines: {node: '>= 0.4'}
 
-  es-toolkit@1.46.1:
-    resolution: {integrity: sha512-5eNtXOs3tbfxXOj04tjjseeWkRWaoCjdEI+96DgwzZoe6c9juL49pXlzAFTI72aWC9Y8p7168g6XIKjh7k6pyQ==}
+  es-toolkit@1.54.0:
+    resolution: {integrity: sha512-FJGi3boRWj37yPXkjLxSJnz0NZoDrBZbmWFz1EBu4bi57oeiOubUrucPwm4TEF4z5G4RIfD28utqMrXa/evTNQ==}
 
   esbuild@0.25.12:
     resolution: {integrity: sha512-bbPBYYrtZbkt6Os6FiTLCTFxvq4tt3JKall1vRwshA3fdVztsLAatFaZobhkBC8/BrPetoa0oksYoKXoG4ryJg==}
@@ -14499,8 +14517,8 @@ packages:
     resolution: {integrity: sha512-I9jwMn07Sy/IwOj3zVkVik2JTvgpaykDZEigL6Rx6N9LbMywwUSMtxET+7lVoDLLd3O3IXwJwvuuns8UB/HeAg==}
     engines: {node: '>=4'}
 
-  minimatch@11.0.10:
-    resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
+  minimatch@11.0.30:
+    resolution: {integrity: sha512-7jF/p7FDA/FuNluiP75H1ZBHTpJLQNAVOv4GLorK2Dua+jONERuMawbEJ3Za5UHmK4RxIe4Nth/44zpMQDD+uw==}
     engines: {node: 20 || >=22}
 
   minimatch@3.1.5:
@@ -15666,13 +15684,8 @@ packages:
   semver-utils@1.1.4:
     resolution: {integrity: sha512-EjnoLE5OGmDAVV/8YDoN5KiajNadjzIp9BAHOhYeQHt7j0UWxjmgsx4YD48wp4Ue1Qogq38F1GNUJNqF1kKKxA==}
 
-  semver@7.5.4:
-    resolution: {integrity: sha512-1bCSESV6Pv+i21Hvpxp3Dx+pSD8lIPt8uVjRrxAUt/nbswYc+tK6Y2btiULjd4+fnq15PX+nqQDC7Oft7WkwcA==}
-    engines: {node: '>=10'}
-    hasBin: true
-
-  semver@7.7.4:
-    resolution: {integrity: sha512-vFKC2IEtQnVhpT78h1Yp8wzwrf8CM+MzKMHGJZfBtzhZNycRFnXsHk6E5TxIkkMsgNS7mdX3AGB7x2QM2di4lA==}
+  semver@7.8.6:
+    resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
     engines: {node: '>=10'}
     hasBin: true
 
@@ -16057,8 +16070,8 @@ packages:
   tar-stream@3.2.2:
     resolution: {integrity: sha512-+8NeqHRjQWH9nYlwo2gamAMImZCVzI4UoEgDpWorBt9OEfppiZn+uSkskzQKPWIZyji/C8fpWO7u69G0DX0tbg==}
 
-  tar@8.0.5:
-    resolution: {integrity: sha512-iYroSHv/iVs5Bfy7uXCZVTye64oecqEETP3jvxksDcJlf8E3hreHYyhT+Qu7b+JgniditLaQbk4ZujNAnPEX9w==}
+  tar@8.2.3:
+    resolution: {integrity: sha512-we+Kl9CewW7UKfWyucbG0RaTM19pAroyV7nb1+/nW39rv04rj3Re08IAdsSACxGDbQLWbwTDuToWT0nWVJHBeQ==}
     engines: {node: '>=22'}
 
   teex@1.0.1:
@@ -16744,7 +16757,7 @@ snapshots:
       debug: 4.4.3(supports-color@8.1.1)
       gensync: 1.0.0-beta.2
       json5: 2.2.3
-      semver: 7.7.4
+      semver: 7.8.6
     transitivePeerDependencies:
       - supports-color
 
@@ -16774,7 +16787,7 @@ snapshots:
       '@babel/helper-validator-option': 7.29.7
       browserslist: 4.29.1
       lru-cache: 5.1.1
-      semver: 7.7.4
+      semver: 7.8.6
 
   '@babel/helper-create-class-features-plugin@7.29.3(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1)':
     dependencies:
@@ -16785,7 +16798,7 @@ snapshots:
       '@babel/helper-replace-supers': 7.28.6(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1)
       '@babel/helper-skip-transparent-expression-wrappers': 7.27.1(supports-color@8.1.1)
       '@babel/traverse': 7.29.0(supports-color@8.1.1)
-      semver: 7.7.4
+      semver: 7.8.6
     transitivePeerDependencies:
       - supports-color
 
@@ -17062,7 +17075,7 @@ snapshots:
       outdent: 0.5.0
       prettier: 2.8.8
       resolve-from: 5.0.0
-      semver: 7.7.4
+      semver: 7.8.6
 
   '@changesets/assemble-release-plan@6.0.10':
     dependencies:
@@ -17071,7 +17084,7 @@ snapshots:
       '@changesets/should-skip-package': 0.1.2
       '@changesets/types': 6.1.0
       '@manypkg/get-packages': 1.1.3
-      semver: 7.7.4
+      semver: 7.8.6
 
   '@changesets/changelog-git@0.2.1':
     dependencies:
@@ -17102,7 +17115,7 @@ snapshots:
       package-manager-detector: 0.2.11
       picocolors: 1.1.1
       resolve-from: 5.0.0
-      semver: 7.7.4
+      semver: 7.8.6
       spawndamnit: 3.0.1
       term-size: 2.2.1
     transitivePeerDependencies:
@@ -17128,7 +17141,7 @@ snapshots:
       '@changesets/types': 6.1.0
       '@manypkg/get-packages': 1.1.3
       picocolors: 1.1.1
-      semver: 7.7.4
+      semver: 7.8.6
 
   '@changesets/get-release-plan@4.0.16':
     dependencies:
@@ -17235,7 +17248,7 @@ snapshots:
   '@commitlint/is-ignored@17.8.1':
     dependencies:
       '@commitlint/types': 17.8.1
-      semver: 7.5.4
+      semver: 7.8.6
 
   '@commitlint/lint@17.8.1':
     dependencies:
@@ -17767,7 +17780,7 @@ snapshots:
       wrap-ansi: 8.1.0
       wrap-ansi-cjs: wrap-ansi@7.0.0
 
-  '@isaacs/nonrecursive-glob-match@1.1.0': {}
+  '@isaacs/nonrecursive-glob-match@1.1.14': {}
 
   '@istanbuljs/load-nyc-config@1.1.0':
     dependencies:
@@ -18008,7 +18021,7 @@ snapshots:
 
   '@npmcli/fs@4.0.0':
     dependencies:
-      semver: 7.7.4
+      semver: 7.8.6
 
   '@openpgp/web-stream-tools@0.3.1(@types/node@18.19.130)(typescript@5.5.4)':
     optionalDependencies:
@@ -18296,7 +18309,7 @@ snapshots:
       pretty-ms: 7.0.1
       ramda: '@pnpm/ramda@0.28.1'
       rxjs: 7.8.2
-      semver: 7.7.4
+      semver: 7.8.6
       stacktracey: 2.2.0
       string-length: 4.0.2
 
@@ -18342,7 +18355,7 @@ snapshots:
     dependencies:
       '@pnpm/crypto.hash': 1000.2.2
       '@pnpm/types': 1001.3.0
-      semver: 7.7.4
+      semver: 7.8.6
 
   '@pnpm/directory-fetcher@1000.1.24(@pnpm/logger@1001.0.1)':
     dependencies:
@@ -18529,7 +18542,7 @@ snapshots:
       '@pnpm/resolver-base': 1005.4.1
       graceful-git: 4.0.0
       hosted-git-info: '@pnpm/hosted-git-info@1.0.0'
-      semver: 7.7.4
+      semver: 7.8.6
     transitivePeerDependencies:
       - '@pnpm/logger'
       - domexception
@@ -18589,7 +18602,7 @@ snapshots:
       is-windows: 1.0.2
       normalize-path: 3.0.0
       ramda: '@pnpm/ramda@0.28.1'
-      semver: 7.7.4
+      semver: 7.8.6
       symlink-dir: 6.0.5
 
   '@pnpm/local-resolver@1002.1.13(@pnpm/logger@1001.0.1)':
@@ -18624,7 +18637,7 @@ snapshots:
       '@pnpm/logger': 1001.0.1
       '@pnpm/semver.peer-range': 1000.0.0
       '@pnpm/types': 1001.3.0
-      semver: 7.7.4
+      semver: 7.8.6
 
   '@pnpm/matcher@1000.1.0':
     dependencies:
@@ -18730,7 +18743,7 @@ snapshots:
       '@pnpm/fetching-types': 1000.2.1
       '@pnpm/resolver-base': 1005.4.1
       '@pnpm/types': 1001.3.0
-      semver: 7.7.4
+      semver: 7.8.6
       version-selector-type: 3.0.0
     transitivePeerDependencies:
       - '@pnpm/logger'
@@ -18771,7 +18784,7 @@ snapshots:
   '@pnpm/npm-package-arg@2.0.0':
     dependencies:
       hosted-git-info: 4.1.0
-      semver: 7.7.4
+      semver: 7.8.6
       validate-npm-package-name: 4.0.0
 
   '@pnpm/npm-resolver@1005.2.3(@pnpm/logger@1001.0.1)':
@@ -18802,7 +18815,7 @@ snapshots:
       path-temp: 2.1.1
       ramda: '@pnpm/ramda@0.28.1'
       rename-overwrite: 6.0.6
-      semver: 7.7.4
+      semver: 7.8.6
       semver-utils: 1.1.4
       ssri: 10.0.5
       version-selector-type: 3.0.0
@@ -18846,7 +18859,7 @@ snapshots:
       detect-libc: 2.1.2
       execa: safe-execa@0.1.2
       mem: 8.1.1
-      semver: 7.7.4
+      semver: 7.8.6
 
   '@pnpm/package-requester@1011.2.4(@pnpm/logger@1001.0.1)(@pnpm/worker@1000.6.11(@pnpm/logger@1001.0.1)(@types/node@18.19.130))':
     dependencies:
@@ -18870,7 +18883,7 @@ snapshots:
       p-queue: 6.6.2
       promise-share: 1.0.0
       ramda: '@pnpm/ramda@0.28.1'
-      semver: 7.7.4
+      semver: 7.8.6
       ssri: 10.0.5
 
   '@pnpm/package-requester@1011.2.4(@pnpm/logger@1001.0.1)(@pnpm/worker@1000.6.7(@pnpm/logger@1001.0.1)(@types/node@18.19.130))':
@@ -18895,7 +18908,7 @@ snapshots:
       p-queue: 6.6.2
       promise-share: 1.0.0
       ramda: '@pnpm/ramda@0.28.1'
-      semver: 7.7.4
+      semver: 7.8.6
       ssri: 10.0.5
 
   '@pnpm/package-store@1007.1.6(@pnpm/logger@1001.0.1)(@pnpm/worker@1000.6.11(@pnpm/logger@1001.0.1)(@types/node@18.19.130))':
@@ -18954,7 +18967,7 @@ snapshots:
       minimist: 1.2.8
       open: 7.4.2
       rimraf: 2.7.1
-      semver: 7.7.4
+      semver: 7.8.6
       slash: 2.0.0
       tmp: 0.2.7
       yaml: 2.8.4
@@ -19040,7 +19053,7 @@ snapshots:
     dependencies:
       '@pnpm/logger': 1001.0.1
       '@pnpm/registry.types': 1000.1.4
-      semver: 7.7.4
+      semver: 7.8.6
 
   '@pnpm/registry.types@1000.1.4':
     dependencies:
@@ -19056,7 +19069,7 @@ snapshots:
 
   '@pnpm/resolve-workspace-range@1000.1.0':
     dependencies:
-      semver: 7.7.4
+      semver: 7.8.6
 
   '@pnpm/resolver-base@1005.4.1':
     dependencies:
@@ -19080,7 +19093,7 @@ snapshots:
       '@pnpm/types': 1001.3.0
       '@pnpm/util.lex-comparator': 3.0.2
       '@pnpm/worker': 1000.6.11(@pnpm/logger@1001.0.1)(@types/node@18.19.130)
-      semver: 7.7.4
+      semver: 7.8.6
     transitivePeerDependencies:
       - '@pnpm/logger'
       - domexception
@@ -19101,7 +19114,7 @@ snapshots:
       '@pnpm/types': 1001.3.0
       '@pnpm/util.lex-comparator': 3.0.2
       '@pnpm/worker': 1000.6.7(@pnpm/logger@1001.0.1)(@types/node@18.19.130)
-      semver: 7.7.4
+      semver: 7.8.6
     transitivePeerDependencies:
       - '@pnpm/logger'
       - domexception
@@ -19122,7 +19135,7 @@ snapshots:
       '@pnpm/types': 1001.3.0
       '@pnpm/util.lex-comparator': 3.0.2
       '@pnpm/worker': 1000.6.11(@pnpm/logger@1001.0.1)(@types/node@18.19.130)
-      semver: 7.7.4
+      semver: 7.8.6
     transitivePeerDependencies:
       - '@pnpm/logger'
       - domexception
@@ -19143,7 +19156,7 @@ snapshots:
       '@pnpm/types': 1001.3.0
       '@pnpm/util.lex-comparator': 3.0.2
       '@pnpm/worker': 1000.6.7(@pnpm/logger@1001.0.1)(@types/node@18.19.130)
-      semver: 7.7.4
+      semver: 7.8.6
     transitivePeerDependencies:
       - '@pnpm/logger'
       - domexception
@@ -19160,7 +19173,7 @@ snapshots:
 
   '@pnpm/semver.peer-range@1000.0.0':
     dependencies:
-      semver: 7.7.4
+      semver: 7.8.6
 
   '@pnpm/server@1001.0.20(@pnpm/logger@1001.0.1)(supports-color@8.1.1)':
     dependencies:
@@ -19778,7 +19791,7 @@ snapshots:
       graphemer: 1.4.0
       ignore: 5.3.2
       natural-compare: 1.4.0
-      semver: 7.7.4
+      semver: 7.8.6
       ts-api-utils: 1.4.3(typescript@5.5.4)
     optionalDependencies:
       typescript: 5.5.4
@@ -19825,7 +19838,7 @@ snapshots:
       globby: 11.1.0
       is-glob: 4.0.3
       minimatch: 9.0.9(patch_hash=46df7ee7880029e2837ec6838a3215ea13a2b177f3f0b709fdb74a843a6317eb)
-      semver: 7.7.4
+      semver: 7.8.6
       ts-api-utils: 1.4.3(typescript@5.5.4)
     optionalDependencies:
       typescript: 5.5.4
@@ -19841,7 +19854,7 @@ snapshots:
       '@typescript-eslint/types': 6.18.1
       '@typescript-eslint/typescript-estree': 6.18.1(supports-color@8.1.1)(typescript@5.5.4)
       eslint: 8.57.1(supports-color@8.1.1)
-      semver: 7.7.4
+      semver: 7.8.6
     transitivePeerDependencies:
       - supports-color
       - typescript
@@ -19877,7 +19890,7 @@ snapshots:
       http-errors: 1.8.1
       http-status-codes: 2.2.0
       process-warning: 1.0.0
-      semver: 7.7.4
+      semver: 7.8.6
 
   '@verdaccio/file-locking@10.3.0':
     dependencies:
@@ -19924,13 +19937,13 @@ snapshots:
       '@verdaccio/core': 6.0.0-6-next.55
       lodash: 4.18.1
       minimatch: 3.1.5
-      semver: 7.7.4
+      semver: 7.8.6
 
   '@yao-pkg/pkg-fetch@3.6.6(patch_hash=025ec1562c6585dba7980321a4e728b53184db903ee08dad1010a55e3397f298)':
     dependencies:
       picocolors: 1.1.1
       progress: 2.0.3
-      semver: 7.7.4
+      semver: 7.8.6
       tar-fs: 3.1.3
       undici: 7.30.1
       yargs: 16.2.0
@@ -19957,7 +19970,7 @@ snapshots:
       resolve: 1.22.12
       resolve.exports: 2.0.3
       stream-meter: 1.0.4
-      tar: 8.0.5
+      tar: 8.2.3
       tinyglobby: 0.2.16
       unzipper: 0.12.5
     transitivePeerDependencies:
@@ -19987,9 +20000,9 @@ snapshots:
       lodash: 4.18.1
       micromatch: 4.0.8
       p-limit: 2.3.0
-      semver: 7.7.4
+      semver: 7.8.6
       strip-ansi: 6.0.1
-      tar: 8.0.5
+      tar: 8.2.3
       tinylogic: 2.0.0
       treeify: 1.1.0
       tslib: 2.8.1
@@ -20013,15 +20026,15 @@ snapshots:
       cross-spawn: 7.1.2
       diff: 5.2.2
       dotenv: 16.6.1
-      es-toolkit: 1.46.1
+      es-toolkit: 1.54.0
       fast-glob: 3.3.3
       got: 11.8.6
       hpagent: 1.2.0
       micromatch: 4.0.8
       p-limit: 2.3.0
-      semver: 7.7.4
+      semver: 7.8.6
       strip-ansi: 6.0.1
-      tar: 8.0.5
+      tar: 8.2.3
       tinylogic: 2.0.0
       treeify: 1.1.0
       tslib: 2.8.1
@@ -20212,7 +20225,7 @@ snapshots:
       request: postman-request@2.88.1-postman.40
       retry: 0.13.1
       safe-buffer: 5.2.1
-      semver: 7.7.4
+      semver: 7.8.6
       slide: 1.1.6
       ssri: 8.0.1
     optionalDependencies:
@@ -20546,7 +20559,7 @@ snapshots:
     dependencies:
       balanced-match: 1.0.2
 
-  brace-expansion@5.0.12:
+  brace-expansion@5.1.6:
     dependencies:
       balanced-match: 4.0.4
 
@@ -20593,7 +20606,7 @@ snapshots:
 
   builtins@5.1.0:
     dependencies:
-      semver: 7.7.4
+      semver: 7.8.6
 
   bytes@3.1.2: {}
 
@@ -20624,7 +20637,7 @@ snapshots:
       minipass-pipeline: 1.2.4
       p-map: 7.0.4
       ssri: 12.0.0
-      tar: 8.0.5
+      tar: 8.2.3
       unique-filename: 4.0.0
 
   cacheable-lookup@5.0.4: {}
@@ -21066,7 +21079,7 @@ snapshots:
       fast-json-stable-stringify: 2.1.0
       file-entry-cache: 9.1.0
       get-stdin: 9.0.0
-      semver: 7.7.4
+      semver: 7.8.6
       tinyglobby: 0.2.16
 
   currently-unhandled@0.4.1:
@@ -21408,7 +21421,7 @@ snapshots:
       is-date-object: 1.1.0
       is-symbol: 1.1.1
 
-  es-toolkit@1.46.1: {}
+  es-toolkit@1.54.0: {}
 
   esbuild@0.25.12:
     optionalDependencies:
@@ -21481,7 +21494,7 @@ snapshots:
   eslint-compat-utils@0.5.1(eslint@8.57.1(supports-color@8.1.1)):
     dependencies:
       eslint: 8.57.1(supports-color@8.1.1)
-      semver: 7.7.4
+      semver: 7.8.6
 
   eslint-config-standard-with-typescript@39.1.1(@typescript-eslint/eslint-plugin@6.18.1(@typescript-eslint/parser@6.18.1(eslint@8.57.1(supports-color@8.1.1))(supports-color@8.1.1)(typescript@5.5.4))(eslint@8.57.1(supports-color@8.1.1))(supports-color@8.1.1)(typescript@5.5.4))(eslint-plugin-import@2.32.0(@typescript-eslint/parser@6.18.1(eslint@8.57.1(supports-color@8.1.1))(supports-color@8.1.1)(typescript@5.5.4))(eslint@8.57.1(supports-color@8.1.1))(supports-color@8.1.1))(eslint-plugin-n@16.6.2(eslint@8.57.1(supports-color@8.1.1)))(eslint-plugin-promise@6.6.0(eslint@8.57.1(supports-color@8.1.1)))(eslint@8.57.1(supports-color@8.1.1))(supports-color@8.1.1)(typescript@5.5.4):
     dependencies:
@@ -21553,7 +21566,7 @@ snapshots:
       object.fromentries: 2.0.8
       object.groupby: 1.0.3
       object.values: 1.2.1
-      semver: 7.7.4
+      semver: 7.8.6
       string.prototype.trimend: 1.0.9
       tsconfig-paths: 3.15.0
     optionalDependencies:
@@ -21576,7 +21589,7 @@ snapshots:
       is-core-module: 2.16.1
       minimatch: 3.1.5
       resolve: 1.22.12
-      semver: 7.7.4
+      semver: 7.8.6
 
   eslint-plugin-node@11.1.0(eslint@8.57.1(supports-color@8.1.1)):
     dependencies:
@@ -21586,7 +21599,7 @@ snapshots:
       ignore: 5.3.2
       minimatch: 3.1.5
       resolve: 1.22.12
-      semver: 7.7.4
+      semver: 7.8.6
 
   eslint-plugin-promise@6.6.0(eslint@8.57.1(supports-color@8.1.1)):
     dependencies:
@@ -22160,7 +22173,7 @@ snapshots:
 
   glob@14.0.7:
     dependencies:
-      minimatch: 11.0.10
+      minimatch: 11.0.30
       minipass: 7.1.3
       path-scurry: 3.0.3
 
@@ -22734,7 +22747,7 @@ snapshots:
       '@babel/parser': 7.29.7(@babel/types@7.29.0)
       '@istanbuljs/schema': 0.1.6
       istanbul-lib-coverage: 3.2.2
-      semver: 7.7.4
+      semver: 7.8.6
     transitivePeerDependencies:
       - '@babel/types'
       - supports-color
@@ -22745,7 +22758,7 @@ snapshots:
       '@babel/parser': 7.29.3(@babel/types@7.29.0)
       '@istanbuljs/schema': 0.1.6
       istanbul-lib-coverage: 3.2.2
-      semver: 7.7.4
+      semver: 7.8.6
     transitivePeerDependencies:
       - '@babel/types'
       - supports-color
@@ -23038,7 +23051,7 @@ snapshots:
       jest-util: 29.7.0
       natural-compare: 1.4.0
       pretty-format: 29.7.0
-      semver: 7.7.4
+      semver: 7.8.6
     transitivePeerDependencies:
       - supports-color
 
@@ -23141,7 +23154,7 @@ snapshots:
       jws: 3.2.3
       lodash: 4.18.1
       ms: 2.1.3
-      semver: 7.7.4
+      semver: 7.8.6
 
   jsprim@2.0.2:
     dependencies:
@@ -23325,15 +23338,15 @@ snapshots:
   make-dir@2.1.0:
     dependencies:
       pify: 4.0.1
-      semver: 7.7.4
+      semver: 7.8.6
 
   make-dir@3.1.0:
     dependencies:
-      semver: 7.7.4
+      semver: 7.8.6
 
   make-dir@4.0.0:
     dependencies:
-      semver: 7.7.4
+      semver: 7.8.6
 
   make-empty-dir@3.0.2:
     dependencies:
@@ -23494,10 +23507,10 @@ snapshots:
 
   min-indent@1.0.1: {}
 
-  minimatch@11.0.10:
+  minimatch@11.0.30:
     dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.1.0
-      brace-expansion: 5.0.12
+      '@isaacs/nonrecursive-glob-match': 1.1.14
+      brace-expansion: 5.1.6
 
   minimatch@3.1.5:
     dependencies:
@@ -23638,14 +23651,14 @@ snapshots:
 
   node-abi@3.90.0:
     dependencies:
-      semver: 7.7.4
+      semver: 7.8.6
 
   node-exports-info@1.6.0:
     dependencies:
       array.prototype.flatmap: 1.3.3
       es-errors: 1.3.0
       object.entries: 1.1.9
-      semver: 7.7.4
+      semver: 7.8.6
 
   node-fetch@2.6.8(encoding@0.1.13):
     dependencies:
@@ -23664,8 +23677,8 @@ snapshots:
       make-fetch-happen: 14.0.3(supports-color@8.1.1)
       nopt: 8.1.0
       proc-log: 5.0.0
-      semver: 7.7.4
-      tar: 8.0.5
+      semver: 7.8.6
+      tar: 8.2.3
       tinyglobby: 0.2.16
       which: 5.0.0
     transitivePeerDependencies:
@@ -23691,27 +23704,27 @@ snapshots:
     dependencies:
       hosted-git-info: 2.8.9
       resolve: 1.22.12
-      semver: 7.7.4
+      semver: 7.8.6
       validate-npm-package-license: 3.0.4
 
   normalize-package-data@3.0.3:
     dependencies:
       hosted-git-info: 4.1.0
       is-core-module: 2.16.1
-      semver: 7.7.4
+      semver: 7.8.6
       validate-npm-package-license: 3.0.4
 
   normalize-package-data@4.0.1:
     dependencies:
       hosted-git-info: 5.2.1
       is-core-module: 2.16.1
-      semver: 7.7.4
+      semver: 7.8.6
       validate-npm-package-license: 3.0.4
 
   normalize-package-data@7.0.1(patch_hash=af60eac3676a4332c8fa7d590432a962fe77991523e608340cd80eb2a8a035db):
     dependencies:
       hosted-git-info: 8.1.0
-      semver: 7.7.4
+      semver: 7.8.6
       validate-npm-package-license: 3.0.4
 
   normalize-path@2.1.1:
@@ -23739,7 +23752,7 @@ snapshots:
   npm-package-arg@8.1.5:
     dependencies:
       hosted-git-info: 4.1.0
-      semver: 7.7.4
+      semver: 7.8.6
       validate-npm-package-name: 3.0.0
 
   npm-packlist@5.1.3:
@@ -23967,7 +23980,7 @@ snapshots:
 
   parse-npm-tarball-url@4.0.0:
     dependencies:
-      semver: 7.7.4
+      semver: 7.8.6
 
   parseurl@1.3.3: {}
 
@@ -24565,15 +24578,11 @@ snapshots:
   semver-range-intersect@0.3.1:
     dependencies:
       '@types/semver': 6.2.7
-      semver: 7.7.4
+      semver: 7.8.6
 
   semver-utils@1.1.4: {}
 
-  semver@7.5.4:
-    dependencies:
-      lru-cache: 6.0.0
-
-  semver@7.7.4: {}
+  semver@7.8.6: {}
 
   send@0.19.2(supports-color@8.1.1):
     dependencies:
@@ -25068,7 +25077,7 @@ snapshots:
       - bare-buffer
       - react-native-b4a
 
-  tar@8.0.5: {}
+  tar@8.2.3: {}
 
   teex@1.0.1:
     dependencies:
@@ -25196,7 +25205,7 @@ snapshots:
       json5: 2.2.3
       lodash.memoize: 4.1.2
       make-error: 1.3.6
-      semver: 7.7.4
+      semver: 7.8.6
       typescript: 5.5.4
       yargs-parser: 21.1.1
     optionalDependencies:
@@ -25533,7 +25542,7 @@ snapshots:
       prettier-bytes: 1.0.4
       pretty-ms: 7.0.1
       request: postman-request@2.88.1-postman.40
-      semver: 7.7.4
+      semver: 7.8.6
       validator: 13.15.35
       verdaccio-audit: 10.2.4(encoding@0.1.13)(supports-color@8.1.1)
       verdaccio-htpasswd: 10.5.2
@@ -25550,7 +25559,7 @@ snapshots:
 
   version-selector-type@3.0.0:
     dependencies:
-      semver: 7.7.4
+      semver: 7.8.6
 
   vfile-message@2.0.4:
     dependencies:
