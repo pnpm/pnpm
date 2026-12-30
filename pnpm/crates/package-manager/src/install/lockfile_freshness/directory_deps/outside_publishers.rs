@@ -87,12 +87,11 @@ impl<'a> OutsidePublishers<'a> {
         dir: &Path,
         recorded: &str,
     ) -> Option<&OutsidePublisher<'a>> {
+        let target = self.0.get(dir)?;
         if pnpm_fs::lexical_normalize(Path::new(recorded)) == Path::new(recorded) {
             return None;
         }
-        self.0
-            .get(dir)?
-            .publishers
+        target.publishers
             .iter()
             .filter(|publisher| publisher.recorded == recorded)
             .min_by_key(|publisher| publisher.project_dir.components().count())
@@ -134,7 +133,8 @@ fn outside_publish_dir(
 
 /// Whether a workspace project called `name` that a link to `target_dir` can
 /// stand for satisfies `satisfies`. `None` when no project called `name`
-/// publishes there from outside, so the directory alone decides.
+/// publishes there from outside, so the directory alone decides. An untrusted
+/// project satisfies nothing, but it is still known to publish there.
 pub(super) fn publisher_satisfies(
     dirs: &SpecDirs<'_>,
     target_dir: &Path,
@@ -155,10 +155,11 @@ pub(super) fn publisher_satisfies(
                 .and_then(Value::as_str)
                 == Some(name)
         })
-        .filter(|publisher| is_trusted(dirs, publisher, &normalized))
         .peekable();
     named.peek()?;
-    if named.any(|publisher| satisfies(publisher.manifest.value())) {
+    if named.any(|publisher| {
+        satisfies(publisher.manifest.value()) && is_trusted(dirs, publisher, &normalized)
+    }) {
         return Some(true);
     }
     let other_project = if target.holds_project {
