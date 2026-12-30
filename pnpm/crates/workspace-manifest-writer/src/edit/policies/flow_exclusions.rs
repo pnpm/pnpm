@@ -11,6 +11,7 @@ use pnpm_config::version_policy::{
     ResolvedPackageVersions,
     prune_package_version_specs,
 };
+use pnpm_yaml_document_sync::NodeTags;
 use std::ops::Range;
 use yamlpatch::Error;
 use yamlpath::{
@@ -42,6 +43,11 @@ pub(super) fn prune(
     })
 }
 
+struct Layout {
+    lines: Vec<Line>,
+    tags: NodeTags,
+}
+
 /// Positional replacement would move a survivor onto a removed item's comment.
 fn prune_commented_list(
     document: &Document,
@@ -57,7 +63,7 @@ fn prune_commented_list(
         return Ok(None);
     }
     let (mut cursor, limit) = list.location.byte_span;
-    let all = lines(text);
+    let layout = Layout { lines: lines(text), tags: NodeTags::new(text) };
     let mut edits = Vec::new();
     let pruned = prune_package_version_specs(before, resolved);
     for (index, (entry, retained)) in before.iter().zip(pruned).enumerate() {
@@ -65,7 +71,7 @@ fn prune_commented_list(
             continue;
         }
         let Some((range, replacement)) =
-            item_edit(document, &all, &route.with_key(index), retained)?
+            item_edit(document, &layout, &route.with_key(index), retained)?
         else {
             return Ok(None);
         };
@@ -81,36 +87,39 @@ fn prune_commented_list(
 
 fn item_edit(
     document: &Document,
-    all: &[Line],
+    layout: &Layout,
     route: &Route<'_>,
     retained: Option<String>,
 ) -> Result<Option<(Range<usize>, String)>, Box<Error>> {
     let Some(item) = document.query_exact(route).map_err(Error::from)? else {
         return Ok(None);
     };
-    let (start, end) = item.location.byte_span;
+    let (content_start, end) = item.location.byte_span;
+    let range = layout.tags.node_start(content_start)..end;
     Ok(Some(match retained {
-        Some(value) => (start..end, serde_json::Value::String(value).to_string()),
-        None => deletion_edit(document.source(), all, &item.location),
+        Some(value) => (range, serde_json::Value::String(value).to_string()),
+        None => {
+            deletion_edit(document.source(), &layout.lines, range, item.location.point_span.1.0)
+        }
     }))
 }
 
 fn deletion_edit(
     text: &str,
     all: &[Line],
-    location: &yamlpath::Location,
+    item: Range<usize>,
+    last_row: usize,
 ) -> (Range<usize>, String) {
-    let (start, end) = location.byte_span;
-    let ((row, _), (last, _)) = location.point_span;
-    let prefix = &text[all[row].start..start];
-    let last = &all[last];
-    let tail = text[end..last.content_end].trim_start_matches([' ', '\t']);
+    let row = all.partition_point(|line| line.start <= item.start) - 1;
+    let prefix = &text[all[row].start..item.start];
+    let last = &all[last_row];
+    let tail = text[item.end..last.content_end].trim_start_matches([' ', '\t']);
     let after_comma = tail.strip_prefix(',');
     let suffix = after_comma.unwrap_or(tail);
     let (from, to, indent) = if prefix.trim().is_empty() {
         (all[leading_comment_start(text, all, 0, row, |_| true)].start, last.end, prefix)
     } else {
-        (start, last.content_end, "")
+        (item.start, last.content_end, "")
     };
     if !suffix.trim().is_empty() && !suffix.trim_start().starts_with('#') {
         return (from..skip_spaces(text, last.content_end - suffix.len()), indent.to_owned());

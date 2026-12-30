@@ -253,7 +253,7 @@ owo-colors = { version = "4.4.2", features = ["supports-colors"] }
 reflink-copy = { version = "0.1.35" }
 junction = { version = "2.1.0" }
 libc = { version = "0.2.192" }
-reqwest = { version = "0.13.5", default-features = false, features = [
+reqwest = { version = "0.13.6", default-features = false, features = [
   "gzip",
   "json",
   "rustls",
@@ -332,8 +332,8 @@ windows-sys = { version = "0.101.0", features = [
   "Win32_System_Threading",
 ] }
 yaml_serde = { version = "0.10.7" }
-yamlpatch = { version = "1.33.1" }
-yamlpath = { version = "1.33.1" }
+yamlpatch = { version = "1.34.0" }
+yamlpath = { version = "1.34.0" }
 wax = { version = "0.7.0" }
 which = { version = "8.0.7" }
 zeroize = { version = "1.9.2" }

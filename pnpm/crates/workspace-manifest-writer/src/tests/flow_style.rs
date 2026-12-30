@@ -388,6 +388,30 @@ fn prune_trust_policy_preserves_comments_on_surviving_flow_items() {
 }
 
 #[test]
+fn prune_trust_policy_removes_the_tags_of_edited_flow_items() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+    let source = "trustPolicy:\n  unused: prune\n  exclude: [\n    !!str gone, # remove\n    !!str 'pkg@1.0.0 || 2.0.0', # needed\n    !!str 'keep*', # future versions\n  ]\n";
+    fs::write(&path, source).unwrap();
+    let mut resolved = crate::ResolvedPackageVersions::default();
+    resolved.insert("pkg".to_owned(), ["1.0.0".to_owned()].into());
+    update_workspace_manifest(
+        dir.path(),
+        &UpdateWorkspaceManifestOptions {
+            prune_trust_policy_excludes: Some(&resolved),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let updated = fs::read_to_string(path).unwrap();
+    eprintln!("UPDATED:\n{updated}\n");
+    assert_eq!(
+        updated,
+        "trustPolicy:\n  unused: prune\n  exclude: [\n    \"pkg@1.0.0\", # needed\n    !!str 'keep*', # future versions\n  ]\n",
+    );
+}
+
+#[test]
 fn prune_trust_policy_keeps_the_last_name_beside_a_negated_flow_item() {
     let dir = TempDir::new().unwrap();
     let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);

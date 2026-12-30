@@ -32,3 +32,16 @@ fn fallback_batch_preserves_multiline_chomping_and_leading_indentation() {
     assert_eq!(parsed["catalog"]["indented"], indented_val);
     assert_eq!(parsed["catalog"]["a: b"], colon_val);
 }
+
+#[test]
+fn fallback_batch_replaces_a_tag_that_contains_a_colon() {
+    let original = "catalog:\n  react: !<tag:yaml.org,2002:str> 1.0\n  vue: !!str 2.0\n";
+    let fallbacks = vec![
+        (vec!["catalog".into()], "react".into(), "^19.0.0".into()),
+        (vec!["catalog".into()], "vue".into(), "^3.0.0".into()),
+    ];
+
+    let out = replace_values_batch(original, &fallbacks).expect("batch fallback");
+    eprintln!("tagged fallback:\n{out}");
+    assert_eq!(out, "catalog:\n  react: ^19.0.0\n  vue: ^3.0.0\n");
+}
