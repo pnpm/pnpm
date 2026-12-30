@@ -114,6 +114,11 @@ pub struct RegistryPackageSpec {
 }
 
 impl RegistryPackageSpec {
+    pub(crate) fn is_excluded_pin(&self, exclusions: Option<&PackageVersionPolicy>) -> bool {
+        self.spec_type == RegistryPackageSpecType::Version
+            && exclusions.is_some_and(|policy| policy.matches_version(&self.name, &self.fetch_spec))
+    }
+
     /// The `latest` dist-tag spec for `name`.
     pub fn latest_tag(name: impl Into<String>) -> Self {
         Self {
@@ -217,6 +222,7 @@ where
     // otherwise borrow the input through.
     let view: PublishedByView;
     let meta_ref: &Package = match opts.published_by {
+        Some(_) if spec.is_excluded_pin(opts.published_by_exclude) => meta,
         Some(cutoff) => {
             view = apply_published_by_policy(
                 meta,
@@ -225,7 +231,7 @@ where
                 opts.undated_versions,
                 opts.latest_fallback,
             );
-            mature_view(&view, meta, cutoff)?
+            mature_view(&view, meta, cutoff, opts.undated_versions)?
         }
         None => meta,
     };
@@ -314,13 +320,14 @@ fn mature_view<'a>(
     view: &'a PublishedByView,
     meta: &'a Package,
     cutoff: jiff::Timestamp,
+    undated: UndatedVersions,
 ) -> Result<&'a Package, PickPackageFromMetaError> {
     if !view.needs_full_metadata {
         return Ok(view.filtered.as_deref().unwrap_or(meta));
     }
     let modified_date = meta.modified.as_deref().and_then(parse_packument_timestamp);
     match modified_date {
-        Some(date) if date <= cutoff => Ok(meta),
+        Some(date) if undated != UndatedVersions::RequireVersionTime && date <= cutoff => Ok(meta),
         _ => Err(PickPackageFromMetaError::MissingTime { pkg_name: meta.name.clone() }),
     }
 }

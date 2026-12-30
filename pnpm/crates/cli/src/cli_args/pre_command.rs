@@ -41,6 +41,8 @@ use super::{
     reporter::{
         ReporterType,
         reporter_emit,
+        select_reporter,
+        selected_reporter,
     },
     sanitize::sanitize_inline,
     self_update::install_pnpm::assert_release_is_installable,
@@ -50,7 +52,10 @@ use crate::{
     config_overrides::ConfigOverrides,
     engine_pm::{
         channel::PackageManager,
-        install::install_engine_from_env,
+        install::{
+            EngineEnvRoot,
+            install_engine_from_env,
+        },
     },
 };
 use derive_more::{
@@ -84,6 +89,7 @@ use pnpm_config::{
     PNPM_VERSION,
 };
 use pnpm_default_reporter::MaxLogLevel;
+use pnpm_env_installer::RecordedEntries;
 use pnpm_lockfile::EnvLockfile;
 use pnpm_network::redact_and_sanitize;
 use pnpm_reporter::{
@@ -221,6 +227,7 @@ fn execute_pin_decision(
         PinDecision::Switch(target) => {
             let mut config =
                 load_pre_command_config(invocation, config_overrides, dir, ConfigLoad::SWITCH)?;
+            select_reporter(invocation.reporter.configure_with(&config));
             if !invocation.global {
                 config.target_workspace_dir =
                     Some(config.workspace_dir.clone().unwrap_or_else(|| dir.to_path_buf()));
@@ -342,6 +349,13 @@ fn pre_command_emit(reporter: ReporterType) -> fn(&LogEvent) {
         ReporterType::Default | ReporterType::AppendOnly => emit_warning_on_stderr,
         ReporterType::Ndjson | ReporterType::Silent => reporter_emit(reporter),
     }
+}
+
+/// Warn on stderr through the selected reporter, even while an
+/// [`EventFilter`](super::reporter::EventFilter) hides the events of the
+/// work that raises the warning.
+pub(crate) fn warn_unfiltered(message: &str) {
+    global_warn(pre_command_emit(selected_reporter()), message);
 }
 
 /// The default reporter's rendering of a [`global_warn`] event, on stderr.
@@ -477,9 +491,9 @@ pub(crate) enum SwitchSource {
         version: String,
     },
     Resolve {
-        env_root: PathBuf,
+        env_root: EngineEnvRoot,
         frozen_lockfile: bool,
-        force_resync: bool,
+        recorded_entries: RecordedEntries,
         locked_version: Option<String>,
     },
 }

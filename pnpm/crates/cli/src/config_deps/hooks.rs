@@ -410,6 +410,10 @@ fn seed_hook_input(
         return Ok(());
     };
     object.insert("catalogs".to_string(), catalogs);
+    object.insert(
+        "trustPolicyExcludePrune".to_string(),
+        Value::Bool(config.prunes_unused_trust_exclusions()),
+    );
     // PnpmBuild's `updateConfig` appends its bin dir to `extraBinPaths`
     // and sets `npm_config_nodedir` in `extraEnv`, so both have to arrive
     // carrying what pnpm already resolved.

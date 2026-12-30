@@ -48,6 +48,7 @@ pub use internal_symlink::{
     selected_paths_and_ancestors,
     symlink_file_or_copy,
 };
+pub use is_git_branch_lockfile_name::is_git_branch_lockfile_name;
 pub use is_hardlinked::is_hardlinked;
 pub use is_not_found::is_not_found;
 pub use is_same_entry::is_same_entry;
@@ -62,6 +63,10 @@ pub use link_failure::{
     LinkFallbackPolicy,
 };
 pub use lock_mode::LockMode;
+pub use lock_wait::{
+    announce_lock_wait,
+    lock_file_announcing_wait,
+};
 pub use mapped_drive_path::canonicalize_preserving_mapped_drive;
 pub use open_dir::{
     ChildFileStat,
@@ -157,6 +162,7 @@ mod exchange_dirents;
 #[cfg(not(target_os = "wasi"))]
 mod file_lock;
 mod internal_symlink;
+mod is_git_branch_lockfile_name;
 mod is_hardlinked;
 mod is_not_found;
 mod is_same_entry;
@@ -164,6 +170,7 @@ mod is_subdir;
 mod lexical_normalize;
 mod link_failure;
 mod lock_mode;
+mod lock_wait;
 mod mapped_drive_path;
 mod open_dir;
 mod pending_temp;

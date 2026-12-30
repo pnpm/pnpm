@@ -2,6 +2,7 @@ allowBuilds:
   crate:cargo-dylint: true
   crate:cargo-fixit: true
   crate:dylint-link: true
+  crate:rust-audit-info: true
 
 lockfile:
   format: v13

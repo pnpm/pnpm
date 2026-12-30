@@ -26,9 +26,13 @@ use pnpm_lockfile::Lockfile;
 use pnpm_package_manager::{
     ImportIndexedDirOpts,
     apply_deploy_manifest_hook,
+    copied_link_specifier,
     import_indexed_dir,
 };
-use pnpm_package_manifest::PackageManifest;
+use pnpm_package_manifest::{
+    PROJECT_MANIFEST_BASENAMES,
+    PackageManifest,
+};
 use pnpm_reporter::Reporter;
 use pnpm_workspace::WORKSPACE_MANIFEST_FILENAME;
 use serde_json::Value;
@@ -48,12 +52,11 @@ use std::os::windows::fs::MetadataExt;
 #[cfg(windows)]
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
 
-pub(super) fn resolve_target_dir(dir: &Path, target: &Path) -> PathBuf {
-    if target.is_absolute() {
-        lexical_normalize(target)
-    } else {
-        lexical_normalize(&dir.join(target))
-    }
+pub(super) fn resolve_target_dir(dir: &Path, targets: &[PathBuf]) -> miette::Result<PathBuf> {
+    let [target] = targets else {
+        return Err(DeployError::InvalidDeployTarget.into());
+    };
+    Ok(lexical_normalize(&dir.join(target)))
 }
 
 /// The prepared deploy directory, as the deploy files diff their paths from
@@ -280,6 +283,14 @@ fn remove_path_if_exists(path: &Path) -> miette::Result<()> {
     }
 }
 
+/// Keeps a directory, or a link to one: the project deployed it as content.
+fn remove_copied_manifest(path: &Path) -> miette::Result<()> {
+    if path.is_dir() {
+        return Ok(());
+    }
+    remove_path_if_exists(path)
+}
+
 fn is_unsafe_deploy_link(metadata: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
@@ -372,6 +383,14 @@ fn rebase_local_specifiers(manifest: &mut Value, project_dir: &Path, deploy_dir:
     }
 }
 
+/// The specifier [`apply_deploy_hook`] leaves in the deployed manifest for a
+/// dependency that the manifest in `project_dir` declares by `specifier`.
+pub(super) fn deployed_specifier(specifier: &str, project_dir: &Path, deploy_dir: &Path) -> String {
+    let rebased = rebase_local_specifier(specifier, project_dir, deploy_dir)
+        .unwrap_or_else(|| specifier.to_string());
+    copied_link_specifier(&rebased).unwrap_or(rebased)
+}
+
 fn rebase_local_specifier(
     specifier: &str,
     project_dir: &Path,
@@ -452,6 +471,11 @@ pub(super) fn write_deploy_files(
         write_atomic(&deploy_dir.join(WORKSPACE_MANIFEST_FILENAME), workspace_manifest.as_bytes())
             .into_diagnostic()
             .wrap_err("write deployed workspace manifest")?;
+    }
+    for basename in PROJECT_MANIFEST_BASENAMES {
+        if *basename != "package.json" {
+            remove_copied_manifest(&deploy_dir.join(basename))?;
+        }
     }
     write_atomic(&deploy_dir.join("package.json"), manifest.as_bytes())
         .into_diagnostic()

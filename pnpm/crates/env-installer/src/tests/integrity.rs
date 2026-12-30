@@ -7,6 +7,7 @@ use super::{
 };
 use crate::{
     ConfigDepError,
+    RecordedEntries,
     pnpm_engine_packages,
     resolve_and_install_config_deps,
     resolve_package_manager_integrities,
@@ -52,7 +53,7 @@ async fn records_integrity_only_resolutions_for_non_derivable_tarball_urls() {
         "11.0.0",
         &resolver,
         &options(&harness, root.path(), false),
-        false,
+        RecordedEntries::Reuse,
     )
     .await
     .unwrap();

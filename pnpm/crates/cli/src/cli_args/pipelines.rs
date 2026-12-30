@@ -241,10 +241,6 @@ fn dedicated_project_name(config: &Config, project_dir: &Path) -> Option<String>
     pnpm_workspace::read_project_name(project_dir)
 }
 
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "the install switches shared by the dedicated project runs"
-)]
 struct DedicatedProjectRuns<'a> {
     config: &'a Config,
     projects: DedicatedProjects,
@@ -254,7 +250,7 @@ struct DedicatedProjectRuns<'a> {
     /// exclude-list prune each project's install skipped runs once all of
     /// them succeeded and they cover the workspace. See
     /// [`prune_after_dedicated_installs`].
-    prune_excludes: bool,
+    prune_excludes: Option<pnpm_package_manager::MatureExclusions>,
     /// Whether the command installs the projects' dependencies, so that
     /// their injected copies are synced once all of them ran. See
     /// [`sync_dedicated_injected_deps`].
@@ -274,13 +270,15 @@ struct DedicatedProjectRuns<'a> {
 /// so it runs once here, after a run that installed every project. A
 /// filtered run skips it: an unselected project's lockfile may lag behind
 /// its manifest.
-fn prune_after_dedicated_installs(
+async fn prune_after_dedicated_installs<Rep: Reporter>(
     config: &Config,
+    mature: pnpm_package_manager::MatureExclusions,
 ) -> miette::Result<pnpm_package_manager::PrunedInstallExclusions> {
     let Some(workspace_dir) = config.workspace_dir.as_deref() else {
         return Ok(pnpm_package_manager::PrunedInstallExclusions::default());
     };
-    pnpm_package_manager::prune_against_project_lockfiles(config, workspace_dir)
+    pnpm_package_manager::prune_against_project_lockfiles::<Rep>(config, workspace_dir, mature)
+        .await
         .wrap_err("prune the workspace manifest")
 }
 

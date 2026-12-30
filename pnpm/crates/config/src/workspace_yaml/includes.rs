@@ -161,6 +161,7 @@ impl WorkspaceSettings {
     }
 
     fn finish_config_dependency_entry(&mut self) {
+        self.flatten_grouped_settings();
         self.lift_catalog_options();
         self.restrict_config_dependency_skills();
     }

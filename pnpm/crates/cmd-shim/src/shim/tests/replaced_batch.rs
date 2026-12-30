@@ -80,7 +80,7 @@ fn a_shim_that_ends_its_batch_is_replaced_as_is() {
 /// layout over it would be laid out again by the next link.
 #[test]
 fn a_shim_that_keeps_its_batch_is_not_laid_out() {
-    let runtime = ScriptRuntime { prog: Some("node".into()), args: String::new() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: Some("node".into()), args: String::new() };
     let shim = generate_cmd_shim(
         Path::new("/home/global/v11/def/node_modules/pnpm/bin/pnpm.cjs"),
         Path::new("/home/bin/pnpm.cmd"),

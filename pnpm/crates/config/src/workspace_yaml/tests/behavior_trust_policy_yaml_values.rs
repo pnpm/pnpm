@@ -37,11 +37,11 @@ use std::{
 fn trust_policy_yaml_values_round_trip() {
     let yaml = "trustPolicy: off\n";
     let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
-    assert_eq!(settings.trust_policy, Some(TrustPolicy::Off));
+    assert_eq!(settings.trust_policy_mode(), Some(TrustPolicy::Off));
 
     let yaml = "trustPolicy: no-downgrade\n";
     let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
-    assert_eq!(settings.trust_policy, Some(TrustPolicy::NoDowngrade));
+    assert_eq!(settings.trust_policy_mode(), Some(TrustPolicy::NoDowngrade));
 
     let yaml = "";
     let settings: WorkspaceSettings =
@@ -313,7 +313,7 @@ fn rebuilds_the_declarations_from_the_lookups() {
         "https://npm.corp.example/".to_owned(),
         RegistryOptions {
             server_type: Some(RegistryServerType::Artifactory),
-            supports_time_field: None,
+            ..Default::default()
         },
     )]);
 
@@ -324,7 +324,6 @@ fn rebuilds_the_declarations_from_the_lookups() {
             scopes: Some(vec!["@acme".to_owned(), "@acme-internal".to_owned()]),
             prefixes: vec!["work".to_owned()],
             server_type: Some(RegistryServerType::Artifactory),
-            supports_time_field: None,
             ..RegistryDeclaration::default()
         }),
     );
@@ -485,12 +484,12 @@ registries:
     assert!(config.requires_full_metadata_for_registry("https://registry.npmjs.org/"));
 
     let policy_fn = config.requires_full_metadata_for_registry_fn();
-    assert!(!policy_fn("https://pnpr.example.com/", false));
-    assert!(!policy_fn("https://pnpr.example.com", false));
-    assert!(!policy_fn("https://pnpr.example.com/", true));
-    assert!(!policy_fn("https://pnpr.example.com", true));
-    assert!(policy_fn("https://registry.npmjs.org/", false));
-    assert!(policy_fn("https://registry.npmjs.org/", true));
+    for optional in [false, true] {
+        let requirements = crate::MetadataRequirements { optional, check_age: true };
+        assert!(!policy_fn("https://pnpr.example.com/", requirements));
+        assert!(!policy_fn("https://pnpr.example.com", requirements));
+        assert!(policy_fn("https://registry.npmjs.org/", requirements));
+    }
 }
 
 /// Nothing is filtered when no registry can need full metadata.
@@ -740,4 +739,172 @@ fn from_resolved_round_trips_through_apply_to() {
     assert_eq!(applied.save_exact, original.save_exact);
     assert_eq!(applied.fetch_retries, original.fetch_retries);
     assert_eq!(applied.user_agent, original.user_agent);
+}
+
+#[test]
+fn required_publish_times_only_request_full_metadata_where_needed() {
+    let settings: WorkspaceSettings = serde_saphyr::from_str(
+        "agePolicy: {min: 1d, onFail: error}\nregistries:\n  https://dated.example/: {supportsTimeField: true}\n  https://mirror.example/: {missingTime: warn}\n",
+    ).unwrap();
+    let mut config = Config::new();
+    settings.apply_to(&mut config, Path::new("/irrelevant"));
+    let needs_full = config.requires_full_metadata_for_registry_fn();
+    for (url, full) in [
+        ("https://dated.example/", false),
+        ("https://mirror.example/", false),
+        ("https://registry.npmjs.org/", true),
+    ] {
+        assert_eq!(config.requires_full_metadata_for_registry(url), full, "{url}");
+        let checked = crate::MetadataRequirements { optional: false, check_age: true };
+        let excluded = crate::MetadataRequirements { check_age: false, ..checked };
+        assert_eq!(needs_full(url, checked), full, "{url}");
+        assert!(!needs_full(url, excluded));
+    }
+}
+
+#[test]
+fn grouped_trust_policy_overrides_only_the_supplied_fields() {
+    let settings: WorkspaceSettings = serde_saphyr::from_str(
+        "trustPolicy: {mode: no-downgrade, ignoreAfter: 30d, exclude: [keep], unused: ignore}\ntrustPolicyIgnoreAfter: 60\ntrustPolicyExclude: [old]\ntrustPolicyExcludePrune: true\n",
+    ).unwrap();
+    let mut config = Config::default();
+    settings.apply_to(&mut config, Path::new("."));
+    assert_eq!(config.trust_policy, TrustPolicy::NoDowngrade);
+    assert_eq!(config.trust_policy_ignore_after, Some(43200));
+    assert_eq!(config.trust_policy_exclude, Some(vec!["keep".to_owned()]));
+    assert!(!config.prunes_unused_trust_exclusions());
+    let partial: WorkspaceSettings =
+        serde_saphyr::from_str("trustPolicy: {unused: prune}\ntrustPolicyExclude: [flat]\n")
+            .unwrap();
+    partial.apply_to(&mut config, Path::new("."));
+    assert_eq!(config.trust_policy, TrustPolicy::NoDowngrade);
+    assert_eq!(config.trust_policy_ignore_after, Some(43200));
+    assert_eq!(config.trust_policy_exclude, Some(vec!["flat".to_owned()]));
+    assert!(config.prunes_unused_trust_exclusions());
+    assert!(!config.trust_lockfile);
+}
+
+#[test]
+fn trust_policy_durations_and_validation() {
+    for (duration, minutes) in [("0", 0), ("90", 90), ("30m", 30), ("2h", 120), ("1w", 10080)] {
+        let settings: WorkspaceSettings =
+            serde_saphyr::from_str(&format!("trustPolicy: {{ignoreAfter: {duration}}}")).unwrap();
+        let mut config = Config::default();
+        settings.apply_to(&mut config, Path::new("."));
+        assert_eq!(config.trust_policy_ignore_after, Some(minutes));
+        assert_eq!(config.trust_policy, TrustPolicy::Off);
+    }
+    for value in [
+        "{unexpected: true}",
+        "{mode: warn}",
+        "{unused: error}",
+        "{ignoreAfter: -1}",
+        "{ignoreAfter: 1.5d}",
+        "{ignoreAfter: 18446744073709551615w}",
+        "{exclude: pkg}",
+    ] {
+        assert!(
+            serde_saphyr::from_str::<WorkspaceSettings>(&format!("trustPolicy: {value}")).is_err(),
+            "{value}",
+        );
+    }
+}
+
+#[test]
+fn global_trust_policy_cannot_prune_a_workspace() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("config.yaml"),
+        "trustPolicy: {mode: no-downgrade, unused: prune, ignoreAfter: 1h}\n",
+    )
+    .unwrap();
+    let settings = TrustedSettings::load_global(dir.path()).unwrap().unwrap();
+    let mut config = Config::default();
+    settings.apply_to(&mut config, dir.path());
+    assert_eq!(config.trust_policy, TrustPolicy::NoDowngrade);
+    assert_eq!(config.trust_policy_ignore_after, Some(60));
+    assert!(!config.prunes_unused_trust_exclusions());
+}
+
+#[test]
+fn trust_policy_hook_delta_expands_before_command_line_filtering() {
+    let mut delta = serde_json::json!({
+        "trustPolicy": {"mode": "off", "exclude": ["example"], "ignoreAfter": "1h", "unused": "prune"},
+        "trustPolicyExclude": ["flat"]
+    });
+    WorkspaceSettings::expand_release_policy_delta(&mut delta).unwrap();
+    assert_eq!(
+        delta,
+        serde_json::json!({
+            "trustPolicy": "off", "trustPolicyExclude": ["example"], "trustPolicyIgnoreAfter": 60, "trustPolicyExcludePrune": true
+        }),
+    );
+}
+
+#[test]
+fn trust_policy_hook_resets_only_explicit_nulls() {
+    let mut delta = serde_json::json!({
+        "trustPolicy": { "mode": null, "ignoreAfter": null, "unused": null },
+        "trustPolicyIgnoreAfter": 60
+    });
+    WorkspaceSettings::expand_release_policy_delta(&mut delta).unwrap();
+    assert_eq!(
+        delta,
+        serde_json::json!({
+            "trustPolicy": null, "trustPolicyIgnoreAfter": null, "trustPolicyExcludePrune": null
+        }),
+    );
+}
+
+#[test]
+fn fetch_hook_delta_expands_before_command_line_filtering() {
+    let mut delta = serde_json::json!({
+        "fetch": {"retries": 5, "timeout": "10s"},
+        "fetchTimeout": 5000
+    });
+    WorkspaceSettings::expand_release_policy_delta(&mut delta).unwrap();
+    assert_eq!(delta, serde_json::json!({"fetchRetries": 5, "fetchTimeout": 10000}));
+}
+
+#[test]
+fn fetch_hook_resets_nested_nulls_only() {
+    let mut delta = serde_json::json!({
+        "fetch": {"timeout": null, "retries": {"max": 3, "factor": null}},
+        "fetchTimeout": 5000
+    });
+    WorkspaceSettings::expand_release_policy_delta(&mut delta).unwrap();
+    assert_eq!(
+        delta,
+        serde_json::json!({"fetchTimeout": null, "fetchRetries": 3, "fetchRetryFactor": null}),
+    );
+}
+
+#[test]
+fn fetch_hook_null_retries_resets_every_retry_setting() {
+    let mut delta = serde_json::json!({"fetch": {"retries": null, "timeout": "10s"}});
+    WorkspaceSettings::expand_release_policy_delta(&mut delta).unwrap();
+    let expected = serde_json::json!({
+        "fetchRetries": null,
+        "fetchRetryFactor": null,
+        "fetchRetryMintimeout": null,
+        "fetchRetryMaxtimeout": null,
+        "fetchTimeout": 10000
+    });
+    assert_eq!(delta, expected);
+}
+
+#[test]
+fn fetch_hook_null_section_keeps_flat_values_from_the_same_hook() {
+    let mut delta = serde_json::json!({"fetch": null, "fetchTimeout": 5000});
+    WorkspaceSettings::expand_release_policy_delta(&mut delta).unwrap();
+    let expected = serde_json::json!({
+        "fetchRetries": null,
+        "fetchRetryFactor": null,
+        "fetchRetryMintimeout": null,
+        "fetchRetryMaxtimeout": null,
+        "fetchTimeout": 5000,
+        "fetchWarnTimeoutMs": null,
+        "fetchMinSpeedKiBps": null
+    });
+    assert_eq!(delta, expected);
 }

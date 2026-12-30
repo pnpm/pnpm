@@ -474,6 +474,120 @@ fn recursive_run_bail_without_report_summary_writes_no_file() {
     drop(root);
 }
 
+/// The run ends with the exit code of the script that stopped it, as a
+/// single-project run does.
+#[test]
+fn recursive_run_bail_propagates_failing_script_exit_code() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let build = |name: &str, body: &str| json!({ "name": name, "version": "1.0.0", "scripts": { "build": body } });
+    write_workspace(
+        &workspace,
+        &[("project-1", build("project-1", "exit 5")), ("project-2", build("project-2", "exit 0"))],
+    );
+
+    let output = pacquet
+        .with_arg("-r")
+        .with_arg("run")
+        .with_arg("build")
+        .output()
+        .expect("spawn pacquet");
+    assert_eq!(output.status.code(), Some(5), "the script's exit code must propagate");
+
+    drop(root);
+}
+
+/// A script killed by a signal ends the run with that signal, so the shell
+/// reports 137 for `SIGKILL`.
+#[cfg(unix)]
+#[test]
+fn recursive_run_bail_ends_with_the_signal_that_killed_the_script() {
+    use std::os::unix::process::ExitStatusExt;
+
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let manifest =
+        json!({ "name": "project-1", "version": "1.0.0", "scripts": { "build": "kill -9 $$" } });
+    write_workspace(&workspace, &[("project-1", manifest)]);
+
+    let output = pacquet
+        .with_args(["-r", "run", "build"])
+        .output()
+        .expect("spawn pacquet");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL"), "stderr: {stderr}");
+    assert_eq!(output.status.signal(), Some(9), "pnpm must end with the script's signal");
+
+    drop(root);
+}
+
+#[test]
+fn recursive_run_no_bail_exits_with_the_highest_code_of_the_failed_scripts() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let build = |name: &str, body: &str| json!({ "name": name, "version": "1.0.0", "scripts": { "build": body } });
+    write_workspace(
+        &workspace,
+        &[
+            ("project-1", build("project-1", "exit 3")),
+            ("project-2", build("project-2", "exit 5")),
+            ("project-3", build("project-3", "exit 4")),
+        ],
+    );
+
+    let output = pacquet
+        .with_args(["--no-bail", "--workspace-concurrency=1", "-r", "run", "build"])
+        .output()
+        .expect("spawn pacquet");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("failed in 3 packages"), "stderr: {stderr}");
+    assert_eq!(output.status.code(), Some(5), "the highest exit code must win");
+
+    drop(root);
+}
+
+#[cfg(unix)]
+#[test]
+fn recursive_run_no_bail_ends_with_the_signal_that_killed_a_script() {
+    use std::os::unix::process::ExitStatusExt;
+
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let build = |name: &str, body: &str| json!({ "name": name, "version": "1.0.0", "scripts": { "build": body } });
+    write_workspace(
+        &workspace,
+        &[
+            ("project-1", build("project-1", "kill -9 $$")),
+            ("project-2", build("project-2", "exit 5")),
+        ],
+    );
+
+    let output = pacquet
+        .with_args(["--no-bail", "-r", "run", "build"])
+        .output()
+        .expect("spawn pacquet");
+    assert_eq!(output.status.signal(), Some(9), "output: {output:?}");
+
+    drop(root);
+}
+
+/// The built-in shell reports 256 for `exit -256`, which a Unix exit status
+/// truncates to 0. Windows keeps all 32 bits.
+#[test]
+fn recursive_run_bail_fails_when_the_exit_code_would_truncate_to_zero() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let manifest =
+        json!({ "name": "project-1", "version": "1.0.0", "scripts": { "build": "exit -256" } });
+    write_workspace(&workspace, &[("project-1", manifest)]);
+
+    let output = pacquet
+        .with_args(["--config.shell-emulator=true", "-r", "run", "build"])
+        .output()
+        .expect("spawn pacquet");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL"), "stderr: {stderr}");
+    let expected = if cfg!(windows) { 256 } else { 1 };
+    assert_eq!(output.status.code(), Some(expected), "a failed run must not exit with code 0");
+
+    drop(root);
+}
+
 /// Recursion guard: when `npm_lifecycle_event` matches the requested
 /// script AND `PNPM_SCRIPT_SRC_DIR` matches a project root, that
 /// project is skipped so a script that itself invokes `pacquet -r run

@@ -36,6 +36,7 @@ use crate::{
         },
     },
     config_overrides::ConfigOverrides,
+    engine_pm::install::EngineEnvRoot,
 };
 use pnpm_config::{
     Config,
@@ -686,7 +687,7 @@ fn pre_command_plan_still_switches_when_lockfile_is_disabled() {
     let SwitchSource::Resolve { env_root, .. } = &plan.target.source else {
         panic!("expected a resolve target, got {:?}", plan.target.source);
     };
-    assert_ne!(env_root.as_path(), root.path());
+    assert_eq!(*env_root, EngineEnvRoot::Global);
 }
 
 /// A setting this pnpm cannot read may be one the pinned pnpm reads, so it

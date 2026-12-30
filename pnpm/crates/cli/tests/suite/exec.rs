@@ -1,3 +1,4 @@
+use crate::_utils::pnpm_in;
 #[cfg(unix)]
 use crate::_utils::write_executable;
 use assert_cmd::prelude::*;
@@ -187,6 +188,62 @@ fn exec_does_not_resolve_node_from_project_bin() {
     drop(root);
 }
 
+/// `Command` refuses to start a batch file whose path contains `%` or `^`,
+/// and every bin in `node_modules/.bin` is one on Windows.
+#[cfg_attr(not(windows), ignore = "bins are batch files only on Windows")]
+#[test]
+fn exec_runs_a_bin_in_a_directory_with_cmd_metacharacters() {
+    let args = [
+        "",
+        "a b",
+        r#"say "hi""#,
+        "%PATH%",
+        "%OS:a=b%",
+        "%OS:~0,1%",
+        "!OS!",
+        "^",
+        "a & b",
+        r"C:\Program Files\",
+        "--x=1",
+    ];
+    for name in ["100% done", "%OS%", "a^b", "a^b & (c) 5%", "5%,a=b"] {
+        let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+        let project = workspace.join(name);
+        let tool = project.join("tool");
+        fs::create_dir_all(&tool).expect("create the project");
+        fs::write(project.join("package.json"), r#"{"dependencies":{"print-args":"link:./tool"}}"#)
+            .expect("write manifest");
+        fs::write(
+            tool.join("package.json"),
+            r#"{"name":"print-args","version":"1.0.0","bin":"cli.js"}"#,
+        )
+        .expect("write the tool's manifest");
+        fs::write(
+            tool.join("cli.js"),
+            "#!/usr/bin/env node\nconsole.log(JSON.stringify(process.argv.slice(2)))\nprocess.exitCode = 3\n",
+        )
+        .expect("write the tool's bin");
+        pnpm_in(&project)
+            .with_arg("install")
+            .assert()
+            .success();
+
+        for command in ["print-args", "./node_modules/.bin/print-args"] {
+            let output = pnpm_in(&project)
+                .with_args(["exec", command])
+                .with_args(args)
+                .output()
+                .expect("spawn pacquet exec");
+            assert_eq!(output.status.code(), Some(3), "{command} in {name:?}: {output:?}");
+            let received: Vec<String> =
+                serde_json::from_slice(&output.stdout).expect("parse the printed arguments");
+            assert_eq!(received, args, "{command} in {name:?}");
+        }
+
+        drop(root);
+    }
+}
+
 /// `pnpm exec <command>` resolves the command against the project's
 /// `node_modules/.bin` directory and runs it by prepending
 /// `./node_modules/.bin` to PATH before spawning.
@@ -208,6 +265,43 @@ fn exec_runs_binary_from_node_modules_bin() {
         .assert()
         .success();
     assert!(marker_path.exists(), "the binary in node_modules/.bin should have run");
+
+    drop(root);
+}
+
+/// The kernel hands a bin that starts with `env -S KEY=value node` to `env`,
+/// which sets the variable. Running it as a command of the project sets it too.
+#[test]
+fn exec_sets_the_variables_a_bin_shebang_assigns() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let package = workspace.join("fixture");
+    fs::create_dir(&package).expect("create the package");
+    fs::write(
+        package.join("package.json"),
+        r#"{ "name": "env-cli", "version": "1.0.0", "bin": { "show-env": "bin.js" } }"#,
+    )
+    .expect("write the package manifest");
+    fs::write(
+        package.join("bin.js"),
+        "#!/usr/bin/env -S SHIM_ENV=1 node\nconsole.log(process.env.SHIM_ENV)\n",
+    )
+    .expect("write the bin");
+    fs::write(
+        workspace.join("package.json"),
+        r#"{ "name": "project", "private": true, "dependencies": { "env-cli": "file:./fixture" } }"#,
+    )
+    .expect("write the project manifest");
+    pacquet
+        .with_args(["install", "--offline"])
+        .assert()
+        .success();
+
+    pnpm_in(&workspace)
+        .with_args(["exec", "show-env"])
+        .without_env("SHIM_ENV")
+        .assert()
+        .success()
+        .stdout("1\n");
 
     drop(root);
 }

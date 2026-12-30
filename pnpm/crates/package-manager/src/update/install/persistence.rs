@@ -11,12 +11,17 @@ use super::super::{
 use crate::{
     AppliedSpecBumps,
     InstallError,
+    MatureExclusions,
     catalog_cleanup::{
-        post_install_prune,
         write_workspace_catalogs,
         write_workspace_catalogs_selected,
     },
     emit_initial_package_manifest,
+    injected_manifests::{
+        injected_manifests_before_save,
+        refresh_injected_manifests,
+    },
+    install::prune_and_record_exclusions,
     manifest_spec_bumps::ManifestSpecBumps,
     package_manifest_prefix,
 };
@@ -44,7 +49,7 @@ fn settled_bumps(bumps: Option<ManifestSpecBumps>, mut planned: Catalogs) -> App
     applied
 }
 
-pub(in super::super) fn finish_single_update<Reporter: self::Reporter>(
+pub(in super::super) async fn finish_single_update<Reporter: self::Reporter>(
     update: UpdateOptions<'_>,
     site: &UpdateSite,
     manifest: &mut PackageManifest,
@@ -54,6 +59,9 @@ pub(in super::super) fn finish_single_update<Reporter: self::Reporter>(
     ignored_builds: Option<InstallError>,
 ) -> Result<(), UpdateError> {
     let applied = settled_bumps(bumps, prepared.catalogs.updated_catalogs);
+    let injected_manifests =
+        injected_manifests_before_save(update.config, update.lockfile_only, [&*manifest])
+            .map_err(UpdateError::Install)?;
     settle_update_manifest::<Reporter>(
         manifest,
         update.config,
@@ -66,7 +74,9 @@ pub(in super::super) fn finish_single_update<Reporter: self::Reporter>(
                 .workspace_dir_for_catalogs
                 .as_deref(),
         },
-    )?;
+    )
+    .await?;
+    refresh_injected_manifests(&injected_manifests).map_err(UpdateError::Install)?;
     set_moved_overrides(update, site, &prepared.updated_overrides)?;
 
     if let Some(ignored_builds) = ignored_builds {
@@ -76,7 +86,7 @@ pub(in super::super) fn finish_single_update<Reporter: self::Reporter>(
 }
 /// Write back the manifests the update rewrote and the catalogs the install
 /// settled on, then prune the workspace manifest.
-pub(in super::super) fn settle_selected_update<Reporter: self::Reporter>(
+pub(in super::super) async fn settle_selected_update<Reporter: self::Reporter>(
     update: UpdateOptions<'_>,
     site: &UpdateSite,
     projects: &mut [pnpm_workspace::Project],
@@ -91,7 +101,14 @@ pub(in super::super) fn settle_selected_update<Reporter: self::Reporter>(
         &applied,
         prepared.persist_indices,
     );
+    let saved = persist_indices
+        .iter()
+        .map(|&index| &projects[index].manifest);
+    let injected_manifests =
+        injected_manifests_before_save(update.config, update.lockfile_only, saved)
+            .map_err(UpdateError::Install)?;
     persist_selected_manifests::<Reporter>(projects, &persist_indices)?;
+    refresh_injected_manifests(&injected_manifests).map_err(UpdateError::Install)?;
     let workspace_dir = site.catalogs_dir(prepared.catalogs.workspace_dir_for_catalogs.as_deref());
     if update.version.save {
         write_workspace_catalogs_selected(
@@ -105,8 +122,14 @@ pub(in super::super) fn settle_selected_update<Reporter: self::Reporter>(
     }
     set_moved_overrides(update, site, &prepared.updated_overrides)?;
     if update.version.save {
-        post_install_prune(update.config, Some(workspace_dir), manifest)
-            .map_err(UpdateError::WriteWorkspaceManifest)?;
+        prune_and_record_exclusions::<Reporter>(
+            update.config,
+            Some(workspace_dir),
+            manifest,
+            MatureExclusions::Prune,
+        )
+        .await
+        .map_err(UpdateError::WriteWorkspaceManifest)?;
     }
     Ok(())
 }
@@ -141,7 +164,7 @@ pub(in super::super) struct SettleUpdate<'a> {
 }
 /// Write back what the install settled on: the bumped manifest ranges, the
 /// catalogs the bumps moved, and the workspace-manifest prune.
-pub(in super::super) fn settle_update_manifest<Reporter: self::Reporter>(
+pub(in super::super) async fn settle_update_manifest<Reporter: self::Reporter>(
     manifest: &mut PackageManifest,
     config: &Config,
     settle: SettleUpdate<'_>,
@@ -167,8 +190,14 @@ pub(in super::super) fn settle_update_manifest<Reporter: self::Reporter>(
             manifest,
         )
         .map_err(UpdateError::WriteWorkspaceManifest)?;
-        post_install_prune(config, settle.workspace_dir_for_catalogs, manifest)
-            .map_err(UpdateError::WriteWorkspaceManifest)?;
+        prune_and_record_exclusions::<Reporter>(
+            config,
+            settle.workspace_dir_for_catalogs,
+            manifest,
+            MatureExclusions::Prune,
+        )
+        .await
+        .map_err(UpdateError::WriteWorkspaceManifest)?;
     }
     Ok(())
 }

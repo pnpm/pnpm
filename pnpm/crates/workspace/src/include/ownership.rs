@@ -65,7 +65,7 @@ impl WorkspaceIncludes {
     ) -> Result<(), IncludeError> {
         let claimant = Claimant::for_path(&self.includes, path)?;
         for slot in defined_slots(key, value) {
-            check_permitted(claimant, &slot, &self.includes)?;
+            check_permitted(claimant, key, &slot, &self.includes)?;
             self.ownership.check_slot(claimant, &slot, &self.includes)?;
         }
         Ok(())
@@ -110,7 +110,7 @@ impl Ownership {
                 continue;
             };
             for slot in defined_slots(key, value) {
-                check_permitted(claimant, &slot, includes)?;
+                check_permitted(claimant, key, &slot, includes)?;
                 if !is_shareable_with_package(&slot) {
                     self.define_slot(claimant, slot, includes)?;
                 }
@@ -211,7 +211,7 @@ impl Ownership {
                 continue;
             }
             for slot in defined_slots(key, value) {
-                check_permitted(claimant, &slot, includes)?;
+                check_permitted(claimant, key, &slot, includes)?;
                 self.define_slot(claimant, slot, includes)?;
             }
         }
@@ -275,6 +275,7 @@ impl Ownership {
 /// An included source may define only the slots it is permitted.
 fn check_permitted(
     claimant: Claimant,
+    key: &str,
     slot: &SettingSlot,
     includes: &[Include],
 ) -> Result<(), IncludeError> {
@@ -282,7 +283,7 @@ fn check_permitted(
         return Ok(());
     };
     let include = &includes[position];
-    if include.permits(slot) {
+    if include.permits(key, slot) {
         return Ok(());
     }
     Err(IncludeError::SettingNotDelegated {

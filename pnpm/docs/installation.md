@@ -23,7 +23,7 @@ pnpm 12 ships a prebuilt binary for each of these targets:
 | NetBSD | x64 |
 | Android | arm64, x64 |
 
-FreeBSD, ppc64le, s390x, RISC-V, and Android were added in v12.4.0. The NetBSD binary is built and tested on NetBSD 10. On a target with no binary, install the JavaScript [pnpm 11](https://www.npmjs.com/package/pnpm/v/11) instead.
+FreeBSD, ppc64le, s390x, RISC-V, and Android were added in v12.4.0. The NetBSD binary is built and tested on NetBSD 10. If your target has no prebuilt binary, try [building from source](#building-from-source) or install [pnpm 11](https://www.npmjs.com/package/pnpm/v/11).
 
 For StackBlitz WebContainers, see the experimental [WebAssembly distribution](./webcontainers.md).
 
@@ -138,6 +138,31 @@ npm install -g pnpm@latest
 Do you wanna use pnpm on CI servers? See: [Continuous Integration](./continuous-integration.md).
 
 :::
+
+## Building from source
+
+You can build pnpm 12.16.0 and later without installing pnpm, npm, or Node.js.
+
+Install [rustup](https://rustup.rs/) and your platform's C and C++ build tools. Download and unpack the source code from the [pnpm releases page](https://github.com/pnpm/pnpm/releases). Run these commands from the root of the source tree.
+
+```sh
+cargo build --release --locked -p pnpm-cli --bin pnpm
+./target/release/pnpm with current --version
+```
+
+The first command uses the Rust toolchain in `rust-toolchain.toml` and the dependencies pinned in `Cargo.lock`. The second prints the version you built. [`with current`](./cli/with.md) prevents pnpm from switching to the version pinned in `package.json`.
+
+Copy `target/release/pnpm` (`target/release/pnpm.exe` on Windows) to a directory on your `PATH`.
+
+## Inspecting the CLI's dependencies
+
+To inspect the Rust dependencies of an official native pnpm executable without running it, extract it from the [release archive](https://github.com/pnpm/pnpm/releases). Run [`rust-audit-info`](https://crates.io/crates/rust-audit-info) on the extracted file.
+
+```sh
+rust-audit-info ./pnpm
+```
+
+On Windows, use `pnpm.exe`. The JSON lists packages and versions for the target platform. It includes build dependencies and can include optional dependencies whose code is absent from the executable. Older releases may have no embedded list.
 
 ## Compatibility
 

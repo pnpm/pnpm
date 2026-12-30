@@ -62,6 +62,10 @@ impl CycleTable {
             .collect();
         CycleTable { scc_ids: Arc::new(scc_ids), cut_search: Arc::new(cut_search) }
     }
+
+    pub(super) fn has_peer_cycles(&self) -> bool {
+        !self.cut_search.partial_entries.is_empty()
+    }
 }
 
 impl CutTargetSearch {

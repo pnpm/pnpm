@@ -121,7 +121,9 @@ impl StoreDir {
         if !is_single_normal_component(label) {
             return Err(PrivateInstallError::InvalidLabel { label: label.to_string() });
         }
-        let _store_lock = self.lock_for_use().map_err(PrivateInstallError::StoreLock)?;
+        let _store_lock = self
+            .lock_for_use(|message| pnpm_diagnostics::eprintln!("{message}"))
+            .map_err(PrivateInstallError::StoreLock)?;
         let parent = self.private_installs_dir();
         let dir = parent.join(crate::unique_dir_name(label));
         // Exclusive creation: a directory that already exists belongs to

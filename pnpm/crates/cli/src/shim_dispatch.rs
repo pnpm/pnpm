@@ -31,9 +31,9 @@ pub(crate) use native_shim::{
     is_legacy_context_aware_shim,
     migrate_legacy_shims,
     native_shim_is_installed,
-    native_shim_paths,
     native_shim_target,
     native_shims,
+    outdated_shims,
     refresh_native_shims,
     remove_native_shim,
 };

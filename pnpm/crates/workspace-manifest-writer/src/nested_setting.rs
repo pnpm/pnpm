@@ -3,6 +3,7 @@ use super::{
         WritePrivacy,
         write_target_text,
     },
+    manifest_lock::lock_workspace_manifest,
     read_if_present,
     routing::{
         ManifestTarget,
@@ -83,6 +84,8 @@ pub fn update_nested_setting(
     fields: &[&str],
     input: SettingInput,
 ) -> miette::Result<()> {
+    let _lock =
+        (scope == YamlConfigTarget::Project).then(|| lock_workspace_manifest(dir)).transpose()?;
     let (target, includes) = setting_target(dir, scope, key, fields)?;
     let text = read_if_present(&target.path)?.unwrap_or_default();
     let original = pnpm_yaml_document_sync::parse(&text)
@@ -207,6 +210,19 @@ fn set_field(
     value: Value,
 ) -> miette::Result<bool> {
     let (field, parents) = fields.split_last().expect("the caller checked for a field");
+    if key == "trustPolicy"
+        && !value.is_null()
+        && let Some(mode @ Value::String(_)) = document.get_mut(key)
+    {
+        *mode = serde_json::json!({ "mode": mode });
+    }
+    if key == "fetch"
+        && let ["retries", retry_field] = fields
+        && (!value.is_null() || *retry_field == "max")
+        && let Some(max @ Value::Number(_)) = document.pointer_mut("/fetch/retries")
+    {
+        *max = serde_json::json!({ "max": max });
+    }
     let mut parent = document;
     for name in std::iter::once(key).chain(parents.iter().copied()) {
         if value.is_null() && !parent.get(name).is_some_and(Value::is_object) {

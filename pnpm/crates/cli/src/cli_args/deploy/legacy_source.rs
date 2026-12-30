@@ -14,6 +14,7 @@ use super::{
         create_file_url_key,
         project_snapshot_to_snapshot_entry,
     },
+    target::deployed_specifier,
     warn,
 };
 use crate::state::State;
@@ -198,8 +199,10 @@ impl LegacyDeploySource {
         let mut importers = HashMap::new();
         for (id, snapshot) in &self.lockfile.importers {
             let root = lexical_normalize(&source_dir.join(id));
-            let snapshot = rebase_importer(snapshot, &ctx, &root, self.lockfile.packages.as_ref())?;
+            let mut snapshot =
+                rebase_importer(snapshot, &ctx, &root, self.lockfile.packages.as_ref())?;
             let id = if same_path(&root, &selected.project.root_dir) {
+                rebase_specifiers(&mut snapshot, &selected.project.root_dir, deploy_dir);
                 Lockfile::ROOT_IMPORTER_KEY.to_string()
             } else {
                 importer_id_from_root_dir(deploy_dir, &root)
@@ -314,6 +317,26 @@ fn rebase_importer(
         }
     }
     Ok(snapshot)
+}
+
+/// Record the specifiers of the deployed manifest. The resolver keeps a
+/// locked local dependency only while its specifier is unchanged.
+fn rebase_specifiers(
+    snapshot: &mut pnpm_lockfile::ProjectSnapshot,
+    project_dir: &Path,
+    deploy_dir: &Path,
+) {
+    for spec in [
+        &mut snapshot.dependencies,
+        &mut snapshot.dev_dependencies,
+        &mut snapshot.optional_dependencies,
+    ]
+    .into_iter()
+    .flatten()
+    .flat_map(HashMap::values_mut)
+    {
+        spec.specifier = deployed_specifier(&spec.specifier, project_dir, deploy_dir);
+    }
 }
 
 fn relative_file_key(

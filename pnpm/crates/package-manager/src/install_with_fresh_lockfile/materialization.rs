@@ -198,6 +198,9 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
             self.shape.verify_filtered_repair,
         )
         .await?;
+        if self.resources.lockfile.check_sink.is_none() {
+            self.scan_packages(&built_lockfile).await?;
+        }
         let Some(policy) = allow_build_policy else {
             // Nothing to link: a rejected graph fails before it is saved.
             if let Some(failure) = self.strict_peer_failure(&built_lockfile).await {
@@ -206,6 +209,20 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
             return self.finish_lockfile_only(built_lockfile).await;
         };
         self.materialize(built_lockfile, policy).await
+    }
+
+    async fn scan_packages(
+        &self,
+        lockfile: &Lockfile,
+    ) -> Result<(), InstallWithFreshLockfileError> {
+        crate::security_scanner::scan::<Reporter>(
+            self.resolved.hooks.after_all_resolved_hook.as_deref(),
+            lockfile,
+            self.install.drivers.config,
+            self.install.execution.can_prompt && !self.install.execution.dry_run,
+        )
+        .await
+        .map_err(InstallWithFreshLockfileError::SecurityScanner)
     }
 
     async fn finish_lockfile_only(
@@ -245,6 +262,13 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
         built_lockfile: Lockfile,
         allow_build_policy: AllowBuildPolicy,
     ) -> Result<InstallWithFreshLockfileResult, InstallWithFreshLockfileError> {
+        let hooked = match self.hooked_lockfile(&built_lockfile).await {
+            Ok(hooked) => hooked,
+            Err(error) => {
+                self.discard_early_materialization().await;
+                return Err(error);
+            }
+        };
         let known = ResolvedPackageFacts::collect(&self.resolved.graph);
         let initial =
             MaterializationScope::initial(self.install, self.shape.is_hoisted, &built_lockfile);
@@ -276,7 +300,7 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
         let on_disk =
             self.run_on_disk(&built_lockfile, &scope, &mut plan, &allow_build_policy, &known)
                 .await?;
-        self.persist_result(built_lockfile, on_disk).await
+        self.persist_result(built_lockfile, hooked, on_disk).await
     }
 
     async fn run_on_disk(

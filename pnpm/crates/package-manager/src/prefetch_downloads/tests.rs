@@ -1,5 +1,12 @@
 use super::PrefetchDownloads;
 use pnpm_tarball::TarballError;
+use std::sync::{
+    Arc,
+    atomic::{
+        AtomicBool,
+        Ordering,
+    },
+};
 
 #[tokio::test]
 async fn wait_reports_the_failed_downloads_by_url() {
@@ -17,6 +24,25 @@ async fn wait_reports_the_failed_downloads_by_url() {
     assert_eq!(failed.len(), 1);
     assert_eq!(failed[0].0, "https://registry.test/failed.tgz");
     assert!(downloads.wait().await.is_empty(), "a second wait has nothing left");
+}
+
+#[tokio::test]
+async fn a_held_download_starts_only_when_the_run_waits() {
+    let downloads = PrefetchDownloads::default();
+    let started = Arc::new(AtomicBool::new(false));
+    let start = Arc::clone(&started);
+    downloads.hold("https://registry.test/held.tgz".to_string(), async move {
+        start.store(true, Ordering::Release);
+        Err(TarballError::SiblingFetchFailed { cause: "the download failed".into() })
+    });
+
+    tokio::task::yield_now().await;
+    assert!(!started.load(Ordering::Acquire));
+
+    let failed = downloads.wait().await;
+    assert!(started.load(Ordering::Acquire));
+    assert_eq!(failed.len(), 1);
+    assert_eq!(failed[0].0, "https://registry.test/held.tgz");
 }
 
 #[tokio::test]

@@ -367,3 +367,82 @@ fn a_build_decision_in_a_file_restricted_to_allow_builds_survives_a_reload() {
     let merged: yaml_serde::Value = yaml_serde::from_str(&merged).expect("parse merged settings");
     assert_eq!(merged["permissions"]["esbuild"]["build"], yaml_serde::Value::Bool(true));
 }
+
+#[test]
+fn age_exclusions_go_to_the_file_owning_the_group() {
+    let dir = TempDir::new().unwrap();
+    let root = "include:\n  ./security.yaml: [agePolicy]\n";
+    fs::write(dir.path().join("pnpm-workspace.yaml"), root).unwrap();
+    fs::write(dir.path().join("security.yaml"), "agePolicy:\n  min: 7d\n").unwrap();
+    let opts = UpdateWorkspaceManifestOptions {
+        added_minimum_release_age_excludes: &["example@1.0.0".to_string()],
+        ..Default::default()
+    };
+    update_workspace_manifest(dir.path(), &opts).unwrap();
+    let security = read(dir.path(), "security.yaml");
+    assert!(security.contains("  exclude:\n    - example@1.0.0"), "{security}");
+    assert_eq!(read(dir.path(), "pnpm-workspace.yaml"), root);
+}
+
+#[test]
+fn automatic_exclusions_respect_a_separate_reservation() {
+    let dir = workspace();
+    fs::write(dir.path().join("security.yaml"), "agePolicy:\n  onFail: warn\n").unwrap();
+    let opts = UpdateWorkspaceManifestOptions {
+        added_minimum_release_age_excludes: &["example@1.0.0".to_string()],
+        ..Default::default()
+    };
+    let error = update_workspace_manifest(dir.path(), &opts).unwrap_err();
+    assert!(matches!(error, UpdateWorkspaceManifestError::OwnedByConfigDependency { .. }));
+}
+
+#[test]
+fn unowned_exclusions_stay_local_when_a_config_dependency_sets_the_minimum() {
+    let dir = TempDir::new().unwrap();
+    let root = "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [agePolicy]\n";
+    fs::write(dir.path().join("pnpm-workspace.yaml"), root).unwrap();
+    let package = dir.path().join("node_modules/.pnpm-config/policy");
+    fs::create_dir_all(&package).unwrap();
+    fs::write(package.join("package.json"), r#"{"pnpm":{"config":"config.yaml"}}"#).unwrap();
+    fs::write(package.join("config.yaml"), "agePolicy:\n  min: 7d\n").unwrap();
+    let opts = UpdateWorkspaceManifestOptions {
+        added_minimum_release_age_excludes: &["example@1.0.0".to_string()],
+        ..Default::default()
+    };
+    update_workspace_manifest(dir.path(), &opts).unwrap();
+    let updated = read(dir.path(), "pnpm-workspace.yaml");
+    assert!(updated.contains("minimumReleaseAgeExclude:"), "{updated}");
+    assert!(updated.contains("example@1.0.0"), "{updated}");
+    assert_eq!(read(&package, "config.yaml"), "agePolicy:\n  min: 7d\n");
+}
+
+#[test]
+fn replacing_age_exclusions_uses_the_delegated_group() {
+    let dir = TempDir::new().unwrap();
+    let root = "include:\n  ./security.yaml: [agePolicy]\n";
+    fs::write(dir.path().join("pnpm-workspace.yaml"), root).unwrap();
+    fs::write(dir.path().join("security.yaml"), "agePolicy:\n  min: 7d\n").unwrap();
+    crate::set_minimum_release_age_excludes(dir.path(), &["example@1.0.0".to_string()]).unwrap();
+    let security = read(dir.path(), "security.yaml");
+    assert!(security.contains("  exclude:\n    - example@1.0.0"), "{security}");
+    assert_eq!(read(dir.path(), "pnpm-workspace.yaml"), root);
+}
+
+#[test]
+fn prunes_grouped_trust_policy_in_the_owning_file() {
+    let dir = TempDir::new().unwrap();
+    let root = "include:\n  ./security.yaml: [trustPolicy]\n";
+    fs::write(dir.path().join("pnpm-workspace.yaml"), root).unwrap();
+    let policy = "trustPolicy:\n  mode: no-downgrade\n  exclude:\n    - gone\n    - >-\n      *\n    - 'keep*' # future versions\n  unused: prune\n";
+    fs::write(dir.path().join("security.yaml"), policy).unwrap();
+    update_workspace_manifest(
+        dir.path(),
+        &UpdateWorkspaceManifestOptions {
+            prune_trust_policy_excludes: Some(&crate::ResolvedPackageVersions::new()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(read(dir.path(), "pnpm-workspace.yaml"), root);
+    assert_eq!(read(dir.path(), "security.yaml"), policy.replace("    - gone\n", ""));
+}

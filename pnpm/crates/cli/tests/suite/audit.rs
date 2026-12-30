@@ -526,6 +526,37 @@ fn audit_level_info_includes_info_advisories() {
 }
 
 #[test]
+fn audit_fails_on_an_unknown_severity_at_any_audit_level() {
+    let CommandTempCwd { workspace, root: _root, .. } = CommandTempCwd::init();
+    let mut registry = mockito::Server::new();
+    let mock = audit_mock(
+        &mut registry,
+        &advisory_response("vulnerable", 502, "severe", "*", "odd severity", "GHSA-xxxx-yyyy-zzzz"),
+    )
+    .expect(2)
+    .create();
+    write_audit_workspace(&workspace, &registry.url(), "");
+
+    let text = pnpm_cmd(&workspace, ["audit", "--audit-level", "critical"])
+        .output()
+        .expect("run pacquet audit");
+    let json = pnpm_cmd(&workspace, ["audit", "--audit-level", "critical", "--json"])
+        .output()
+        .expect("run pacquet audit --json");
+
+    assert_eq!(text.status.code(), Some(1));
+    let text = stdout(&text);
+    eprintln!("{text}");
+    assert!(text.contains("odd severity"));
+    assert!(text.contains("Severity: 1 unknown"));
+    assert_eq!(json.status.code(), Some(1));
+    let report: serde_json::Value = serde_json::from_str(&stdout(&json)).expect("parse report");
+    assert_eq!(report["advisories"]["502"]["severity"], "unknown");
+    assert_eq!(report["metadata"]["vulnerabilities"]["unknown"], 1);
+    mock.assert();
+}
+
+#[test]
 fn audit_reports_the_lowest_non_deprecated_published_patch() {
     let CommandTempCwd { pacquet, workspace, root: _root, .. } = CommandTempCwd::init();
     let mut registry = mockito::Server::new();

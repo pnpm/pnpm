@@ -8,6 +8,7 @@ use crate::{
     add::{
         finish::persist_selected_manifests,
         manifest::prepare_selected_manifests,
+        range_style::SaveRangeStyle,
         workspace_specifier::workspace_save_specifier,
     },
     selected_project_indices,
@@ -45,7 +46,7 @@ fn explicit_npm_specifier_is_not_rewritten_as_a_workspace_dependency() {
             Some("npm:foo@^1.0.0"),
             None,
             &config,
-            RangeSpecStyle::Major,
+            SaveRangeStyle::Default(RangeSpecStyle::Major),
             None,
         ),
         None,
@@ -70,7 +71,7 @@ fn workspace_save_specifier_without_protocol(version: &str) -> Option<String> {
         None,
         None,
         &config,
-        RangeSpecStyle::Major,
+        SaveRangeStyle::Default(RangeSpecStyle::Major),
         Some(&workspace_packages),
     )
 }

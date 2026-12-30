@@ -4,6 +4,7 @@
 )]
 use super::{
     compute_engine_slot,
+    env_lockfile::global_engine_env_root,
     install_then_link,
     link_engine_bins,
     linked_bins,
@@ -18,7 +19,10 @@ use crate::{
         },
         self_update::install_pnpm::package_dir,
     },
-    engine_pm::channel::EnginePackages,
+    engine_pm::channel::{
+        EnginePackages,
+        PackageManager,
+    },
 };
 use indexmap::IndexMap;
 use pnpm_config::{
@@ -129,6 +133,41 @@ fn cache_hit_relinks_legacy_wrapper_native_binary() {
 }
 
 #[test]
+fn each_version_of_a_package_manager_has_its_own_global_record() {
+    let config = Config {
+        global_pkg_dir: Some(Path::new("pnpm-home/global/v11").to_path_buf()),
+        ..Config::default()
+    };
+    let env_root = |pm, version| global_engine_env_root(&config, pm, version);
+    let envs = Path::new("pnpm-home/package-manager-envs");
+
+    assert_eq!(env_root(PackageManager::Pnpm, "9.3.0").unwrap(), envs.join("pnpm/9.3.0"));
+    assert_eq!(env_root(PackageManager::Pnpm, "10.0.0").unwrap(), envs.join("pnpm/10.0.0"));
+    assert_eq!(env_root(PackageManager::Npm, "10.0.0").unwrap(), envs.join("npm/10.0.0"));
+    assert!(env_root(PackageManager::Pnpm, "../9.3.0").is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn projects_whose_lockfiles_link_to_one_file_share_the_lock() {
+    let root = tempfile::TempDir::new().expect("tmp dir");
+    let config =
+        Config { store_dir: StoreDir::new(root.path().join("store")), ..Config::default() };
+    let [target, linked, other] = ["target", "linked", "other"].map(|name| root.path().join(name));
+    for dir in [&target, &linked, &other] {
+        fs::create_dir(dir).expect("create a project");
+    }
+    fs::write(target.join("pnpm-lock.yaml"), "").expect("write the lockfile");
+    std::os::unix::fs::symlink(target.join("pnpm-lock.yaml"), linked.join("pnpm-lock.yaml"))
+        .expect("link the lockfile");
+    let lock_path =
+        |env_root: &Path| super::locks::package_manager_env_lock_path(&config, env_root);
+
+    assert_eq!(lock_path(&linked), lock_path(&target));
+    assert_ne!(lock_path(&other), lock_path(&target));
+}
+
+#[test]
 fn package_manager_engine_config_uses_global_store() {
     let root = tempfile::TempDir::new().expect("tmp dir");
     let project_store_root = root.path().join("repo-controlled-store");
@@ -183,7 +222,7 @@ fn package_manager_engine_config_builds_from_scratch_without_project_install_set
         minimum_release_age_exclude: Some(vec!["pnpm@9.3.0".to_string()]),
         minimum_release_age_exclude_prune: true,
         trust_policy: TrustPolicy::NoDowngrade,
-        trust_policy_exclude_prune: true,
+        unused_trust_policy_exclusions: pnpm_workspace::map_settings::UnusedEntryPolicy::Prune,
         node_version: Some("18.0.0".to_string()),
         supported_architectures: Some(SupportedArchitectures::Axes(ArchitectureAxes {
             os: Some(vec!["this-os-does-not-exist".to_string()]),
@@ -266,7 +305,7 @@ fn package_manager_engine_config_builds_from_scratch_without_project_install_set
     assert_eq!(engine_config.global_pnpmfile, None);
     assert!(engine_config.ignore_pnpmfile);
     assert!(!engine_config.minimum_release_age_exclude_prune);
-    assert!(!engine_config.trust_policy_exclude_prune);
+    assert!(!engine_config.prunes_unused_trust_exclusions());
     assert!(!engine_config.force);
     assert!(!engine_config.force_ignores_platform);
     assert_eq!(engine_config.virtual_store_dir_max_length, defaults.virtual_store_dir_max_length);

@@ -29,8 +29,9 @@ second time. It reads `devEngines.packageManager`, or else `packageManager`, fro
 the project's manifest (the workspace root's, for a workspace project) the way
 pnpm reads it to switch versions. A range resolves to the version `pnpm-lock.yaml`
 records while that is still in range, so the pnpm installed is the one the project
-then runs, with no second download. Outside a project, or in one that pins no
-pnpm, it installs `latest`.
+then runs, with no second download. If the workspace sets `lockfile: false`, the
+lockfile is not read. Outside a project, or in one that pins no pnpm, it installs
+`latest`.
 
 Then open a new terminal, or source the file the installer names in its output.
 
@@ -46,9 +47,9 @@ and the command that removes it.
   `%LOCALAPPDATA%\pnpm` on Windows.
 - **Your shell configuration** — on Linux and macOS, `pnpm setup` adds a block like
   this to the rc file of your shell (`~/.bashrc`, `~/.zshrc`,
-  `~/.config/fish/config.fish`, `~/.config/nushell/env.nu`, or
-  `~/.config/powershell/profile.ps1`), and says which file
-  it changed:
+  `~/.config/fish/config.fish`, `~/.config/nushell/env.nu` on Linux or
+  `~/Library/Application Support/nushell/env.nu` on macOS, or
+  `~/.config/powershell/profile.ps1`), and says which file it changed:
 
   ```sh
   # pnpm

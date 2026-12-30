@@ -3,9 +3,10 @@ use super::{
     AddOptions,
     AddResolveInputs,
     registry::{
-        add_pick_policy,
-        explicit_registry_pick_options,
+        AddPick,
+        add_trust_gate,
         package_registry,
+        pick_add_version,
     },
     specifier::{
         SaveOrigin,
@@ -13,7 +14,6 @@ use super::{
         declared_specifier,
     },
 };
-use crate::resolution_policy::pick_package_context;
 use pnpm_package_manifest::PackageManifest;
 use pnpm_registry::PackageVersion;
 use pnpm_resolving_npm_resolver::{
@@ -23,8 +23,8 @@ use pnpm_resolving_npm_resolver::{
     calc_version_range,
     parse_bare_specifier,
     pick_matching_local_version_or_null,
-    pick_package,
 };
+use pnpm_resolving_resolver_base::PreferredVersions;
 use std::{
     path::Path,
     sync::Arc,
@@ -159,19 +159,13 @@ async fn pick_runtime_for_types(
     inputs: &AddResolveInputs<'_, '_>,
 ) -> Result<Option<(Arc<PackageVersion>, String)>, AddError> {
     let preferred_versions = inputs.preferred_versions(manifest);
-    let picked = match pick_types_metadata(
-        package_name,
-        specifier,
-        inputs,
-        Some(preferred_versions),
-    )
-    .await
-    {
-        Ok(Some(picked)) => picked,
-        Ok(None) => return Ok(None),
-        Err(AddError::ResolveSpec(_)) if workspace.target.is_some() => return Ok(None),
-        Err(error) => return Err(error),
-    };
+    let picked =
+        match pick_types_metadata(package_name, specifier, inputs, preferred_versions).await {
+            Ok(Some(picked)) => picked,
+            Ok(None) => return Ok(None),
+            Err(AddError::ResolveSpec(_)) if workspace.target.is_some() => return Ok(None),
+            Err(error) => return Err(error),
+        };
     if local_shadows_picked(&picked.0, workspace, inputs) {
         return Ok(None);
     }
@@ -217,16 +211,22 @@ async fn resolve_companion_selector(
         .get(catalog_name)
         .and_then(|entries| entries.get(types_alias));
     let specifier = catalog_entry.map_or("latest", String::as_str);
-    let types_package = match pick_types_metadata(types_name, specifier, inputs, None).await {
-        Ok(package) => package.filter(|(package, _registry)| package.deprecated.is_none()),
-        Err(AddError::ResolveSpec(error)) if is_not_found(&error) => return Ok(None),
-        Err(error) => return Err(error),
-    };
+    let types_package =
+        match pick_types_metadata(types_name, specifier, inputs, &PreferredVersions::default())
+            .await
+        {
+            Ok(package) => {
+                package.filter(|(package, _registry)| package.deprecated.is_none())
+            }
+            Err(AddError::ResolveSpec(error)) if is_not_found(&error) => return Ok(None),
+            Err(error) => return Err(error),
+        };
     Ok(types_package.map(|(package, _registry)| {
         if catalog_entry.is_some() {
             return types_alias.to_string();
         }
-        let range = calc_version_range(&package.version, None, None, inputs.add.range_spec_style);
+        let range =
+            calc_version_range(&package.version, None, None, inputs.add.range_spec_style.style());
         if types_alias == types_name {
             format!("{types_alias}@{range}")
         } else {
@@ -273,7 +273,7 @@ async fn pick_types_metadata(
     name: &str,
     specifier: &str,
     inputs: &AddResolveInputs<'_, '_>,
-    preferred_versions: Option<&pnpm_resolving_resolver_base::PreferredVersions>,
+    preferred_versions: &PreferredVersions,
 ) -> Result<Option<(Arc<PackageVersion>, String)>, AddError> {
     let registry = package_registry(inputs.add.config, name);
     let Some(spec) = parse_bare_specifier(specifier, Some(name), "latest", &registry)
@@ -282,26 +282,18 @@ async fn pick_types_metadata(
         return Ok(None);
     };
     let registry = package_registry(inputs.add.config, &spec.name);
-    let policy = add_pick_policy(inputs, &spec.name)?;
-    let context = pick_package_context(
-        inputs.add.http_client,
-        inputs.add.config,
-        &policy,
-        &inputs.resolution.meta_cache,
-        &inputs.resolution.fetch_locker,
-        inputs.resolution.store_view(inputs.add.config),
-    );
-    let options = explicit_registry_pick_options(
-        inputs.add.config,
-        &registry,
-        &policy,
-        preferred_versions.and_then(|preferred| preferred.get(&spec.name)),
-        LatestFallback::default(),
-    );
-    pick_package(&context, &spec, &options).await
-        .map(|result| result.picked_package.map(|package| (package, registry)))
-        .map_err(Box::new)
-        .map_err(AddError::ResolveSpec)
+    let picked = pick_add_version(
+        AddPick {
+            registry: &registry,
+            spec: &spec,
+            preferred_version_selectors: preferred_versions.get(&spec.name),
+            latest_fallback: LatestFallback::default(),
+            trust_gate: &add_trust_gate(inputs)?,
+        },
+        inputs,
+    )
+    .await?;
+    Ok(picked.map(|package| (package, registry)))
 }
 
 fn types_package_name(name: &str) -> String {

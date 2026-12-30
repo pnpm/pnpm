@@ -21,6 +21,10 @@ use crate::{
         is_real_dir,
         remove_direct_dep_link,
     },
+    slot_links::{
+        installed_link_target,
+        slot_dirs,
+    },
     symlink_direct_dependencies::{
         importer_root_dir,
         link_target_dir,
@@ -68,9 +72,7 @@ pub struct PruneStaleModules<'a> {
     /// The lockfile about to be materialized (already narrowed to the
     /// selected importers on a filtered install).
     pub wanted_lockfile: &'a Lockfile,
-    /// What the previous install materialized
-    /// (`<install_state_dir>/lock.yaml`).
-    pub current_lockfile: &'a Lockfile,
+    pub previous: PreviousInstall<'a>,
     /// `hoistedDependencies` from the previous `.modules.yaml`; the
     /// only record of where hoist links were written, so orphan hoist
     /// cleanup is skipped without it.
@@ -84,6 +86,17 @@ pub struct PruneStaleModules<'a> {
     /// covers the selected importers, so a global snapshot diff would
     /// misread every unselected importer's packages as orphans.
     pub prune_orphans: bool,
+}
+
+/// What the previous install resolved, and what of it that install left
+/// out of `node_modules`.
+#[derive(Debug, Clone, Copy)]
+pub struct PreviousInstall<'a> {
+    /// `<install_state_dir>/lock.yaml`.
+    pub lockfile: &'a Lockfile,
+    /// The snapshots of [`Self::lockfile`] it skipped, an unsupported
+    /// optional dependency among them. Losing one removes nothing.
+    pub skipped: &'a SkippedSnapshots,
 }
 
 /// Every group an importer snapshot records; the current lockfile was
@@ -102,11 +115,11 @@ impl PruneStaleModules<'_> {
             workspace_root: self.workspace_root,
             modules_dirs: crate::ImporterModulesDirs::from_config(self.config, self.workspace_root),
             wanted_lockfile: self.wanted_lockfile,
-            current_lockfile: self.current_lockfile,
+            current_lockfile: self.previous.lockfile,
             linked: self.linked,
             dedupe_direct_deps: self.config.dedupe_direct_deps,
-            reported: ReportedRemovals::DroppedOrUnlinked,
-            slot_dirs: [self.config.virtual_store_dir(), &self.config.global_virtual_store_dir],
+            reported: ReportedRemovals::DroppedOrUnlinked { skipped: self.previous.skipped },
+            slot_dirs: slot_dirs(self.config),
         }
         .unlink::<Reporter>()?;
 
@@ -129,7 +142,7 @@ impl PruneStaleModules<'_> {
             self.prior_hoisted_dependencies.into_iter().flatten(),
             self.wanted_hoisted_dependencies,
         )?;
-        Ok(orphan_package_count(self.wanted_lockfile, self.current_lockfile))
+        Ok(orphan_package_count(self.wanted_lockfile, self.previous))
     }
 }
 
@@ -144,29 +157,39 @@ pub(crate) struct StaleDirectDepLinks<'a> {
     pub current_lockfile: &'a Lockfile,
     pub linked: LinkedDirectDeps<'a>,
     pub dedupe_direct_deps: bool,
-    pub reported: ReportedRemovals,
+    pub reported: ReportedRemovals<'a>,
     /// The virtual stores an install places slots in, so a link into one is
     /// a link an install made.
     pub slot_dirs: [&'a Path; 2],
 }
 
 /// Which removals [`StaleDirectDepLinks::unlink`] reports.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ReportedRemovals {
-    /// Every dependency the wanted lockfile no longer records, and every
-    /// link the pass removed. A link the root provides stays in the
-    /// lockfile, so only its removal is a change to report.
-    DroppedOrUnlinked,
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum ReportedRemovals<'a> {
+    /// Every dependency the previous install linked that this one does not,
+    /// and every link the pass removed. `skipped` is what the previous install
+    /// left out. A link the root provides stays in the lockfile, so only its
+    /// removal is a change to report.
+    DroppedOrUnlinked { skipped: &'a SkippedSnapshots },
     /// The `link:` dependencies whose link the pass removed. The hoisted
     /// linker reports its other removals from
     /// [`crate::report_direct_dependency_changes`].
     UnlinkedLinkDependencies,
 }
 
-impl ReportedRemovals {
-    fn includes(self, version: &ImporterDepVersion, still_wanted: bool, unlinked: bool) -> bool {
+impl ReportedRemovals<'_> {
+    fn includes(
+        self,
+        (alias, version): (&PkgName, &ImporterDepVersion),
+        still_wanted: bool,
+        unlinked: bool,
+    ) -> bool {
         match self {
-            ReportedRemovals::DroppedOrUnlinked => unlinked || !still_wanted,
+            ReportedRemovals::DroppedOrUnlinked { skipped } => {
+                let key = version.resolved_key(alias);
+                let was_skipped = key.is_some_and(|key| skipped.contains(&key));
+                unlinked || !(still_wanted || was_skipped)
+            }
             ReportedRemovals::UnlinkedLinkDependencies => {
                 unlinked && matches!(version, ImporterDepVersion::Link(_))
             }
@@ -379,7 +402,7 @@ fn unlink_stale_direct_deps<Reporter: self::Reporter>(
     current_snapshot: &ProjectSnapshot,
     wanted_specs: &[LinkedDep<'_>],
     dedupe_against_root: Option<&RootDeps<'_>>,
-    reported: ReportedRemovals,
+    reported: ReportedRemovals<'_>,
     slot_dirs: &[&Path],
 ) -> Result<(), PruneDirectDepsError> {
     for (alias, current_spec, group) in direct_deps_of(current_snapshot, &RECORDED_GROUPS) {
@@ -394,7 +417,7 @@ fn unlink_stale_direct_deps<Reporter: self::Reporter>(
         }
         let unlinked = remove_direct_dep_link(modules_dir, &link_name)?;
         remove_emptied_scope_dir(modules_dir, &link_name);
-        if !reported.includes(&current_spec.version, still_wanted, unlinked.is_some()) {
+        if !reported.includes((alias, &current_spec.version), still_wanted, unlinked.is_some()) {
             continue;
         }
         Reporter::emit(&LogEvent::Root(RootLog {
@@ -432,49 +455,14 @@ fn remove_link_at_tool_alias(
         return Ok(());
     }
     let Some(key) = spec.version.resolved_key(alias) else { return Ok(()) };
-    let Ok(link) = crate::safe_join_modules_dir(modules_dir, &alias_name) else { return Ok(()) };
     let slot_package = Path::new("node_modules").join(key.name.to_string());
-    // The link's own target: a slot's package directory can itself link
-    // elsewhere, such as into a clone cache.
-    let installed = pnpm_fs::read_symlink_dir(&link)
-        .is_ok_and(|target| {
-            let target = pnpm_fs::lexical_normalize(
-                &link
-                    .parent()
-                    .unwrap_or(modules_dir)
-                    .join(target),
-            );
-            target.ends_with(&slot_package) && is_in_slot_dirs(&target, slot_dirs)
-        });
+    let installed = installed_link_target(modules_dir, &alias_name, slot_dirs)
+        .is_some_and(|target| target.ends_with(&slot_package));
     if installed {
         remove_direct_dep_link(modules_dir, &alias_name)?;
         remove_emptied_scope_dir(modules_dir, &alias_name);
     }
     Ok(())
-}
-
-/// Whether `path` is in one of `slot_dirs`, as written or, when a link such
-/// as macOS's `/var` stands between them, after resolving the directory
-/// that holds `path`.
-fn is_in_slot_dirs(path: &Path, slot_dirs: &[&Path]) -> bool {
-    if slot_dirs
-        .iter()
-        .any(|dir| path.starts_with(pnpm_fs::lexical_normalize(dir)))
-    {
-        return true;
-    }
-    let Some(parent) = path
-        .parent()
-        .map(dunce::canonicalize)
-        .and_then(Result::ok)
-    else {
-        return false;
-    };
-    slot_dirs
-        .iter()
-        .map(dunce::canonicalize)
-        .filter_map(Result::ok)
-        .any(|dir| parent.starts_with(dir))
 }
 
 fn is_still_wanted(
@@ -492,13 +480,14 @@ fn is_still_wanted(
         })
 }
 
-fn orphan_package_count(wanted_lockfile: &Lockfile, current_lockfile: &Lockfile) -> u64 {
+fn orphan_package_count(wanted_lockfile: &Lockfile, previous: PreviousInstall<'_>) -> u64 {
     let empty = HashMap::new();
-    let current_snapshots = current_lockfile.snapshots.as_ref().unwrap_or(&empty);
+    let current_snapshots = previous.lockfile.snapshots.as_ref().unwrap_or(&empty);
     let wanted_snapshots = wanted_lockfile.snapshots.as_ref().unwrap_or(&empty);
     current_snapshots
         .keys()
         .filter(|key| !wanted_snapshots.contains_key(*key))
+        .filter(|key| !previous.skipped.contains(key))
         .map(|key| (&key.name, key.suffix.version()))
         .collect::<HashSet<_>>()
         .len() as u64

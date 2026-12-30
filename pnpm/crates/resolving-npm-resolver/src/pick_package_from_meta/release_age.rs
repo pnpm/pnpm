@@ -62,9 +62,10 @@ pub(crate) fn apply_published_by_policy(
     if matches!(exclude_result, PolicyMatch::AnyVersion) {
         return PublishedByView { filtered: None, needs_full_metadata: false };
     }
-    if meta.time.is_none()
-        || (undated == UndatedVersions::NeedFullMetadata && !meta.dates_every_version())
-    {
+    if meta.time.is_none() && undated == UndatedVersions::Admit {
+        return PublishedByView { filtered: None, needs_full_metadata: false };
+    }
+    if meta.time.is_none() || (undated != UndatedVersions::Admit && !meta.dates_every_version()) {
         return PublishedByView { filtered: None, needs_full_metadata: true };
     }
     let trusted = match &exclude_result {
@@ -84,6 +85,8 @@ pub enum UndatedVersions {
     /// Report the packument as needing full metadata, which may date them.
     #[default]
     NeedFullMetadata,
+    /// Only a per-version time can establish maturity.
+    RequireVersionTime,
     /// Keep them, leaving the missing-time decision to the caller.
     Admit,
 }

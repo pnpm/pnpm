@@ -45,20 +45,20 @@ fn render_parseable_for_project(
     project: &ProjectHierarchy,
     opts: &RenderParseableOptions,
 ) -> String {
-    let root_already_seen = dep_paths.contains(&project.path);
-    dep_paths.insert(project.path.clone());
     let all_deps: Vec<&DependencyNode> = project.hierarchy.optional_dependencies
         .iter()
         .chain(&project.hierarchy.dependencies)
         .chain(&project.hierarchy.dev_dependencies)
         .chain(&project.hierarchy.unsaved_dependencies)
         .collect();
+    if !opts.always_print_root_package && all_deps.is_empty() {
+        return String::new();
+    }
+
+    let root_already_seen = !dep_paths.insert(project.path.clone());
     let mut flattened = flatten(dep_paths, &all_deps);
     flattened.sort_by(|a, b| a.package.name.cmp(&b.package.name));
     if root_already_seen && flattened.is_empty() {
-        return String::new();
-    }
-    if !opts.always_print_root_package && flattened.is_empty() && all_deps.is_empty() {
         return String::new();
     }
 

@@ -142,3 +142,105 @@ fn discovery_reuses_nested_providers_with_retained_bindings() {
     )]);
     assert!(walker.find_hit(&refs, "consumer@1.0.0").is_some());
 }
+
+/// `provider` brings the `theme` that `helper` takes. `left` and `right` depend
+/// on each other, and only the walk around that cycle finds the peer of `right`
+/// for `left`.
+#[test]
+fn peers_from_above_leave_out_the_ones_provided_on_the_way() {
+    use crate::{
+        ResolvedTree,
+        resolve_peers::test_support::{
+            child_edge,
+            package,
+            walker_for_tests,
+        },
+    };
+    use rustc_hash::FxHashMap as HashMap;
+
+    let edges = |names: &[&str]| {
+        let edges = names
+            .iter()
+            .map(|name| child_edge(name, &format!("{name}@1.0.0")))
+            .collect();
+        Arc::new(edges)
+    };
+    let mut tree = ResolvedTree {
+        packages: [
+            package("provider", "1.0.0", &[], false),
+            package("helper", "1.0.0", &[("theme", "*"), ("core", "*")], false),
+            package("theme", "1.0.0", &[], true),
+            package("left", "1.0.0", &[], false),
+            package("right", "1.0.0", &[("router", "*")], false),
+        ]
+        .into_iter()
+        .map(|package| (Arc::clone(&package.id), package))
+        .collect(),
+        children_by_id: HashMap::from_iter([
+            (Arc::from("provider@1.0.0"), edges(&["helper", "theme", "left"])),
+            (Arc::from("left@1.0.0"), edges(&["right"])),
+            (Arc::from("right@1.0.0"), edges(&["left"])),
+        ]),
+        all_peer_dep_names: ["core", "router", "theme"]
+            .map(String::from)
+            .into_iter()
+            .collect(),
+        ..ResolvedTree::default()
+    };
+    let walker = walker_for_tests(&mut tree);
+    let peers_of = |pkg_id: &str| {
+        let mut names: Vec<_> = walker
+            .peers_from_above(&Arc::from(pkg_id))
+            .iter()
+            .cloned()
+            .collect();
+        names.sort_unstable();
+        names
+    };
+
+    assert_eq!(peers_of("provider@1.0.0"), ["core", "router"]);
+    assert_eq!(peers_of("helper@1.0.0"), ["core", "theme"]);
+    assert_eq!(peers_of("left@1.0.0"), ["router"]);
+    assert_eq!(peers_of("right@1.0.0"), ["router"]);
+}
+
+/// Every package of the chain depends on both of its neighbors, so a peer of
+/// one end passes through all of them to reach the other.
+#[test]
+fn peers_from_above_pass_through_a_long_cycle() {
+    use crate::{
+        ResolvedTree,
+        resolve_peers::test_support::{
+            child_edge,
+            package,
+            walker_for_tests,
+        },
+    };
+
+    const LENGTH: usize = 300;
+    let id = |index: usize| format!("n{index}@1.0.0");
+    let mut tree = ResolvedTree::default();
+    for index in 0..LENGTH {
+        let peer = format!("peer{index}");
+        let package = package(&format!("n{index}"), "1.0.0", &[(&peer, "*")], false);
+        let neighbors = [index.checked_sub(1), Some(index + 1).filter(|next| *next < LENGTH)];
+        let edges = neighbors
+            .into_iter()
+            .flatten()
+            .map(|neighbor| child_edge(&format!("n{neighbor}"), &id(neighbor)))
+            .collect();
+        tree.children_by_id.insert(Arc::clone(&package.id), Arc::new(edges));
+        tree.packages.insert(Arc::clone(&package.id), package);
+        tree.all_peer_dep_names.insert(peer);
+    }
+    let walker = walker_for_tests(&mut tree);
+
+    for index in [0, LENGTH / 2, LENGTH - 1] {
+        assert_eq!(
+            walker
+                .peers_from_above(&Arc::from(id(index)))
+                .len(),
+            LENGTH,
+        );
+    }
+}

@@ -776,7 +776,6 @@ fn workspace_relationships_do_not_depend_on_importer_order() {
         WalkStores,
         walk_importer_components,
     };
-    use std::collections::HashMap;
 
     let dir = tempfile::tempdir().unwrap();
     for name in ["app", "shared"] {
@@ -804,11 +803,11 @@ snapshots:
     )
     .unwrap();
     let config = pnpm_config::Config::default();
-    let dep_types = HashMap::new();
+    let runtime = super::runtime_reach::RuntimeReach::default();
     let ctx = WalkContext {
         snapshots: lockfile.snapshots.as_ref(),
         packages: None,
-        dep_types: &dep_types,
+        runtime: &runtime,
         registries: SanitizedRegistries::new(config.registry_context()),
         installed: &super::installed_layouts::InstalledLayouts::LockfileOnly,
         transitive: TransitiveEdges { include_optional: true, skipped_peer_edges: None },
@@ -823,6 +822,7 @@ snapshots:
             optional_dependencies: true,
         },
         exclude_peers: false,
+        root_id: super::RootImporterId("."),
         root_ref: &super::BomRef::from_purl("pkg:npm/root@1.0.0".to_string()),
         ctx: &ctx,
     };

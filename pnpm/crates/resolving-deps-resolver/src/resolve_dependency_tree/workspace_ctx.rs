@@ -26,6 +26,7 @@ pub(super) use subtree_split::{
 };
 
 pub(super) use cache_keys::{
+    CurrentVersionUse,
     PathKey,
     SharedWorkspaceWantedKey,
     WantedKey,

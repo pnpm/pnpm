@@ -388,12 +388,10 @@ fn build_hosted_browse_url(
         .unwrap_or(path)
         .trim_end_matches('/');
     let path_no_git = path_clean.trim_end_matches(".git");
-    let parts: Vec<&str> = path_no_git.split('/').collect();
-    if parts.len() < 2 {
-        return None;
-    }
-
-    let browse_path = format!("{base_url}/{}", parts[..2].join("/"));
+    let (owner, rest) = path_no_git.split_once('/')?;
+    // GitLab projects can be nested under multiple subgroups.
+    let project = if base_url == "https://gitlab.com" { rest } else { rest.split('/').next()? };
+    let browse_path = format!("{base_url}/{owner}/{project}");
     let fragment = try_extract_fragment(path);
     Some(browse_url(browse_path, directory, fragment.as_deref(), default_branch))
 }

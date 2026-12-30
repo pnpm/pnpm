@@ -56,14 +56,18 @@ impl SettingSlot {
 }
 
 impl Include {
-    /// Whether this source may define `slot`.
-    pub(super) fn permits(&self, slot: &SettingSlot) -> bool {
-        match &self.delegation {
-            Delegation::Unrestricted => true,
-            Delegation::Listed(listed) => listed
-                .iter()
-                .any(|listed| listed.covers(slot)),
-        }
+    /// Delegating a section also delegates the flat settings its fields define.
+    pub(super) fn permits(&self, key: &str, slot: &SettingSlot) -> bool {
+        let Delegation::Listed(listed) = &self.delegation else {
+            return true;
+        };
+        listed
+            .iter()
+            .any(|listed| listed.covers(slot))
+            || matches!(key, "agePolicy" | "trustPolicy" | "init" | "fetch")
+                && listed
+                    .iter()
+                    .any(|listed| matches!(listed, SettingSlot::Setting(name) if name == key))
     }
 }
 
@@ -115,8 +119,113 @@ pub(super) fn defined_slots(key: &str, value: &Value) -> Vec<SettingSlot> {
         },
         _ => vec![SettingSlot::Setting(canonical_setting_name(key).to_string())],
     };
-    add_option_slots(&mut slots, key, value);
+    match key {
+        "agePolicy" => add_age_policy_slots(&mut slots, value),
+        "init" => add_init_slots(&mut slots, value),
+        "trustPolicy" => add_defined_aliases(
+            &mut slots,
+            value,
+            &[
+                ("exclude", "trustPolicyExclude"),
+                ("unused", "trustPolicyExcludePrune"),
+                ("ignoreAfter", "trustPolicyIgnoreAfter"),
+            ],
+        ),
+        "fetch" => add_fetch_slots(&mut slots, value),
+        _ => add_option_slots(&mut slots, key, value),
+    }
     slots
+}
+
+fn add_init_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
+    if !value.is_mapping() {
+        return;
+    }
+    add_defined_aliases(
+        slots,
+        value,
+        &[
+            ("type", "initType"),
+            ("packageManager", "initPackageManager"),
+            ("version", "initVersion"),
+            ("license", "initLicense"),
+        ],
+    );
+    if let Some(author) = value.get("author").filter(|author| author.is_mapping()) {
+        add_defined_aliases(
+            slots,
+            author,
+            &[("name", "initAuthorName"), ("email", "initAuthorEmail"), ("url", "initAuthorUrl")],
+        );
+    }
+}
+
+/// The path of each field in the `fetch` section, with the flat setting it
+/// groups. A scalar `retries` stands for `retries.max`.
+pub const FETCH_FIELD_ALIASES: [(&[&str], &str); 7] = [
+    (&["retries", "max"], "fetchRetries"),
+    (&["retries", "factor"], "fetchRetryFactor"),
+    (&["retries", "minDelay"], "fetchRetryMintimeout"),
+    (&["retries", "maxDelay"], "fetchRetryMaxtimeout"),
+    (&["timeout"], "fetchTimeout"),
+    (&["warn", "slowRequest"], "fetchWarnTimeoutMs"),
+    (&["warn", "slowDownload"], "fetchMinSpeedKiBps"),
+];
+
+fn add_fetch_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
+    for (path, alias) in FETCH_FIELD_ALIASES {
+        if defines_fetch_field(value, path) {
+            slots.push(SettingSlot::Setting(alias.to_owned()));
+        }
+    }
+}
+
+fn defines_fetch_field(section: &Value, path: &[&str]) -> bool {
+    let mut value = section;
+    for field in path {
+        match value.get(field) {
+            Some(nested) => value = nested,
+            None => return *field == "max" && !value.is_mapping() && !value.is_null(),
+        }
+    }
+    !value.is_null()
+}
+
+fn add_defined_aliases(slots: &mut Vec<SettingSlot>, value: &Value, aliases: &[(&str, &str)]) {
+    for &(field, alias) in aliases {
+        if value
+            .get(field)
+            .is_some_and(|field| !field.is_null())
+        {
+            slots.push(SettingSlot::Setting(alias.to_owned()));
+        }
+    }
+}
+
+fn add_age_policy_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
+    if value.is_null() {
+        return;
+    }
+    let defined = |map: &Value, key: &str| {
+        map.get(key)
+            .is_some_and(|field| !field.is_null())
+    };
+    let failure = value
+        .get("onFail")
+        .filter(|action| !action.is_null());
+    let sets_action =
+        |key: &str| failure.is_some_and(|action| !action.is_mapping() || defined(action, key));
+    for (defined, alias) in [
+        (!value.is_mapping() || defined(value, "min"), "minimumReleaseAge"),
+        (defined(value, "exclude"), "minimumReleaseAgeExclude"),
+        (defined(value, "unused"), "minimumReleaseAgeExcludePrune"),
+        (sets_action("noMatureVersion"), "minimumReleaseAgeStrict"),
+        (sets_action("missingTime"), "minimumReleaseAgeIgnoreMissingTime"),
+    ] {
+        if defined {
+            slots.push(SettingSlot::Setting(alias.to_owned()));
+        }
+    }
 }
 
 /// The catalog options that apply to every catalog, each its own slot. A

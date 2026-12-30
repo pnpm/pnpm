@@ -203,7 +203,7 @@ async fn an_upstream_without_minimum_release_age_serves_every_version() {
 }
 
 #[tokio::test]
-async fn immutable_tarballs_enforce_release_age_from_expired_cached_metadata() {
+async fn trusted_tarballs_enforce_release_age_from_expired_cached_metadata() {
     let mut upstream = mockito::Server::new_async().await;
     let metadata = upstream
         .mock("GET", "/foo")
@@ -231,7 +231,7 @@ async fn immutable_tarballs_enforce_release_age_from_expired_cached_metadata() {
         assert_eq!(body_bytes(response.into_body()).await, body.as_bytes());
     }
     let npm = config.routing.upstreams.get_mut("npmjs").unwrap();
-    npm.caching.immutable_tarballs = true;
+    npm.caching.tarball_trust = pnpr_config::TarballTrust::After(Duration::ZERO);
     npm.caching.packument_ttl = Some(Duration::ZERO);
     let policy =
         pnpr_config::ReleaseAgePolicy::new("npmjs", Duration::from_hours(72), Vec::new()).unwrap();
@@ -249,7 +249,7 @@ async fn immutable_tarballs_enforce_release_age_from_expired_cached_metadata() {
 }
 
 #[tokio::test]
-async fn immutable_tarballs_refresh_metadata_without_a_publish_time() {
+async fn trusted_tarballs_refresh_metadata_without_a_publish_time() {
     let mut upstream = mockito::Server::new_async().await;
     let mut untimed = packument(&upstream.url());
     untimed["time"]
@@ -282,7 +282,7 @@ async fn immutable_tarballs_refresh_metadata_without_a_publish_time() {
         .create_async()
         .await;
     let npm = config.routing.upstreams.get_mut("npmjs").unwrap();
-    npm.caching.immutable_tarballs = true;
+    npm.caching.tarball_trust = pnpr_config::TarballTrust::After(Duration::ZERO);
     npm.caching.packument_ttl = Some(Duration::ZERO);
     let policy =
         pnpr_config::ReleaseAgePolicy::new("npmjs", Duration::from_hours(72), Vec::new()).unwrap();

@@ -8,6 +8,7 @@ use crate::{
     RebuildOptions,
     ResolvedPackages,
     install::{
+        DeployPreResolution,
         Install,
         InstallError,
         InstallManifestOptions,
@@ -91,16 +92,6 @@ where
     /// Execute the subroutine.
     pub async fn run<Reporter: self::Reporter + 'static>(self) -> Result<(), InstallError> {
         Box::pin(self.run_inner::<Reporter>(InstallRunOptions::default())).await
-    }
-
-    /// Validate that the wanted lockfile exists, matches every project's
-    /// manifest and settings, and passes local tarball and resolution-policy
-    /// checks without writing or removing anything on disk.
-    pub async fn validate_frozen(
-        self,
-        selection: Option<WorkspaceInstallSelection<'_>>,
-    ) -> Result<(), InstallError> {
-        Box::pin(self.validate_frozen_silent(selection)).await
     }
 
     /// Execute `pnpm prune`, enabling extraneous direct-dependency
@@ -327,8 +318,13 @@ where
     pub async fn run_shared_deploy<Reporter: self::Reporter + 'static>(
         self,
         extra_workspace_dirs: Vec<String>,
+        pre_resolution: DeployPreResolution,
     ) -> Result<(), InstallError> {
         Box::pin(self.run_inner::<Reporter>(InstallRunOptions {
+            manifests: InstallManifestOptions {
+                prepared_frozen: pre_resolution.prepared_run(),
+                ..Default::default()
+            },
             verification: InstallVerificationOptions { extra_workspace_dirs, ..Default::default() },
             ..Default::default()
         }))

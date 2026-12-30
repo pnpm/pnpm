@@ -23,11 +23,13 @@ pub use dir_patcher::{
     extend_files_map,
     publish_edits,
 };
+pub use injected_manifests::InjectedManifests;
 pub use injection_records::ProjectModulesDir;
 pub use pnpm_directory_fetcher::CopyFiles;
 
 mod bin_links;
 mod dir_patcher;
+mod injected_manifests;
 mod injection_records;
 
 #[cfg(test)]
@@ -45,7 +47,9 @@ use derive_more::{
 use injection_records::{
     InjectionRecord,
     copies_of_source,
+    injected_copy_dirs,
     injection_records,
+    is_injected_copy,
 };
 use miette::Diagnostic;
 use pnpm_cmd_shim::LinkBinsError;
@@ -91,6 +95,14 @@ pub enum SyncInjectedDepsError {
         dir: PathBuf,
         #[error(source)]
         error: PackageManifestError,
+    },
+
+    #[display("Failed to read {path:?}: {error}")]
+    #[diagnostic(code(ERR_PNPM_INJECTED_DEPS_SYNC_READ_MANIFEST))]
+    ReadManifestFile {
+        path: PathBuf,
+        #[error(source)]
+        error: std::io::Error,
     },
 
     #[display("Failed to enumerate the workspace projects: {error}")]
@@ -211,9 +223,15 @@ fn sync_injected_deps_from_source(
     source_dir: &Path,
     records: &[InjectionRecord],
 ) -> Result<(), SyncInjectedDepsError> {
-    let copies = copies_of_source(opts, records, source_dir);
-    if copies.is_empty() || source_not_yet_built(source_dir)? {
+    let recorded = copies_of_source(opts, records, source_dir);
+    if recorded.is_empty() || source_not_yet_built(source_dir)? {
         return Ok(());
+    }
+    let mut copies = Vec::new();
+    for copy in recorded {
+        if is_injected_copy(&copy.dir).map_err(SyncInjectedDepsError::Patch)? {
+            copies.push(copy);
+        }
     }
     let copy_dirs: Vec<PathBuf> = copies
         .iter()
@@ -266,10 +284,7 @@ pub fn sync_injected_deps_of_modules_dir(
         if source_not_yet_built(&source_dir)? {
             continue;
         }
-        let resolved_targets: Vec<PathBuf> = target_dirs
-            .iter()
-            .map(|target_dir| lockfile_dir.join(target_dir))
-            .collect();
+        let resolved_targets = injected_copy_dirs(lockfile_dir, target_dirs)?;
         patch_targets(&source_dir, &resolved_targets, files)?;
     }
     Ok(())
@@ -416,7 +431,16 @@ fn publish_to_targets(
         }
     };
     for target in targets {
-        if let Err(error) = dir_patcher::publish_edits(&source_files, target, edited_since) {
+        // An install can replace a copy with a link while the script runs.
+        let published = is_injected_copy(target)
+            .and_then(|is_copy| {
+                if is_copy {
+                    dir_patcher::publish_edits(&source_files, target, edited_since)
+                } else {
+                    Ok(())
+                }
+            });
+        if let Err(error) = published {
             tracing::debug!(
                 target: "pnpm::sync_injected_deps",
                 source = ?source,
@@ -484,6 +508,9 @@ fn patch_targets(
     resolved_targets: &[PathBuf],
     files: CopyFiles,
 ) -> Result<(), SyncInjectedDepsError> {
+    if resolved_targets.is_empty() {
+        return Ok(());
+    }
     for patcher in DirPatcher::from_multiple_targets(pkg_root_dir, resolved_targets, files)
         .map_err(SyncInjectedDepsError::Patch)?
     {

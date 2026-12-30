@@ -156,7 +156,7 @@ without breaking the execution chain.
 
 ### --no-bail
 
-Continue running the remaining matched scripts even if one of them fails. The command still exits with a non-zero exit code if any script failed.
+Continue running the remaining matched scripts even if one of them fails. If any script failed, the command exits with the highest exit code of the scripts that failed.
 
 ### --parallel
 

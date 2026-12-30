@@ -89,6 +89,7 @@ pub use npm_resolver::{
     detect_min_release_age_violation,
     dist_integrity,
     normalize_tarball_url,
+    pick_trusted_package,
 };
 pub use parse_bare_specifier::{
     JsrRegistryPackageSpec,
@@ -154,6 +155,7 @@ pub use resolve_from_workspace::{
     ResolveFromWorkspaceError,
     ResolveFromWorkspaceOptions,
     pick_matching_local_version_or_null,
+    recorded_workspace_package_dir,
     resolve_workspace_package_dir,
     try_resolve_from_workspace,
 };

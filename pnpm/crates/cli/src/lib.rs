@@ -126,6 +126,9 @@ pub fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             report_fatal_error(&error);
+            if let Some(exit) = cli_args::run::failed_script_exit(&error) {
+                pnpm_executor::exit_like(exit);
+            }
             ExitCode::FAILURE
         }
     }

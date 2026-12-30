@@ -18,6 +18,10 @@ use super::{
         shim_target_markers,
     },
     sh_single_quote,
+    shebang_env::{
+        runtime_env,
+        write_sh_env,
+    },
 };
 use std::{
     fmt::Write as _,
@@ -55,6 +59,7 @@ pub fn generate_sh_shim(
         sh.push_str(BASEDIR_ABS_PRELUDE);
     }
     sh.push_str(SH_SHIM_PLATFORM);
+    write_sh_env(&mut sh, runtime_env(runtime));
     #[cfg(windows)]
     write_windows_host_sh_node_path(&mut sh, node_path);
     #[cfg(not(windows))]
@@ -66,7 +71,7 @@ pub fn generate_sh_shim(
     let quoted = QuotedTarget::new(&sh_target, absolute, physical_basedir);
 
     match runtime {
-        Some(ScriptRuntime { prog: Some(prog), args }) => {
+        Some(ScriptRuntime { prog: Some(prog), args, .. }) => {
             write_sh_runtime_exec(&mut sh, prog, args, &quoted);
         }
         // The trailing `exit $?` is unreachable after the `exec`, kept for

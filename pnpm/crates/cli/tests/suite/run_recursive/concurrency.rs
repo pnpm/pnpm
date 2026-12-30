@@ -219,7 +219,7 @@ fn no_bail_runs_every_regexp_script_of_the_same_package() {
         .args(["--no-bail", "--workspace-concurrency=2", "-r", "run", "/^check:/"])
         .timeout(Duration::from_mins(1))
         .assert()
-        .failure()
+        .code(3)
         .get_output()
         .clone();
 

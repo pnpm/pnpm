@@ -10,7 +10,19 @@ Managing the package store.
 ### status
 
 Checks the packages listed in the current project's lockfile for modifications
-in the project or global virtual store.
+in the project or global virtual store. With
+[`gitBranchLockfile`](../settings/store.md#gitbranchlockfile) enabled, pnpm
+uses the current branch's lockfile and falls back to `pnpm-lock.yaml` if the
+branch has no lockfile. On branches configured to
+[merge lockfiles](../settings/store.md#mergegitbranchlockfilesbranchpattern),
+pnpm uses `pnpm-lock.yaml` and ignores the lockfiles of other branches.
+
+When [`virtualStoreType`](../settings/node-modules.md#virtualstoretype) is
+`global`, pnpm checks the packages recorded by the last install if that record
+is available.
+
+If pnpm finds no lockfile for the project, it checks nothing and returns exit
+code 0.
 
 Returns exit code 0 if the content of the package is the same as it was at the
 time of unpacking. Otherwise it fails with `ERR_PNPM_MODIFIED_DEPENDENCY` and
@@ -142,6 +154,11 @@ downloaded again the next time a project uses it. Runs with `frozenStore`
 do not count as uses. Neither do runs started by pnpm versions older than
 v12.30.0, so the first prune after an upgrade can remove a version that only
 an older pnpm ran.
+
+Installs wait until a running `pnpm store prune` finishes. Since v12.32.0, pnpm
+prints a warning when that takes longer than a few seconds, and a project that
+pins an installed pnpm version starts it without waiting for the prune of the
+project store.
 
 `pnpm install` registers the project in the `projects` directory of the store, `"$(pnpm store path)/projects"`, with or without the global virtual store. Each entry is a symlink to the project directory, so `ls -l "$(pnpm store path)/projects"` lists the projects that use a store.
 

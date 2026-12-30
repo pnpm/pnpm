@@ -21,9 +21,7 @@ Another way to reduce the risk of installing compromised packages is to delay up
 
 To further protect your supply chain, pnpm also supports a [trustPolicy] setting. When set to `no-downgrade`, this setting will prevent installation of a package if its trust level has decreased compared to previous releases (for example, if it was previously published by a trusted publisher but now only has provenance or no trust evidence). This helps you avoid installing potentially compromised or less trustworthy versions.
 
-If you need to allow specific packages or versions to bypass the trust policy check, you can use the [trustPolicyExclude] setting. This is useful for known packages that may not meet the trust requirements but are still safe to use.
-
-Additionally, the [trustPolicyIgnoreAfter] setting allows you to ignore trust checks for packages published more than a specified time ago. This is helpful for older versions of packages that lack a process for publishing with signatures or provenance.
+Use the [`trustPolicy` mapping][trustPolicy] to exempt specific packages or versions with `exclude`. If older releases lack publishing evidence, `ignoreAfter` limits the check to recent releases.
 
 ## Use a lockfile
 
@@ -43,12 +41,10 @@ If you install from more than one registry, declare a [prefix] for each registry
 [it might get compromised]: https://socket.dev/blog/nx-packages-compromised
 [minimumReleaseAge]: settings/dependency-resolution.md#minimumreleaseage
 [trustPolicy]: settings/dependency-resolution.md#trustpolicy
-[trustPolicyExclude]: settings/dependency-resolution.md#trustpolicyexclude
 [permissions]: settings/build.md#permissions
 [allowBuilds]: settings/build.md#allowbuilds
 [blockExoticSubdeps]: settings/dependency-resolution.md#blockexoticsubdeps
 [strictDepBuilds]: settings/build.md#strictdepbuilds
-[trustPolicyIgnoreAfter]: settings/dependency-resolution.md#trustpolicyignoreafter
 [prefix]: registries.md#prefix
 [registries]: settings/dependency-resolution.md#registries
 [Named registries in the lockfile]: settings/dependency-resolution.md#named-registries-in-the-lockfile

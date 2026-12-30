@@ -60,7 +60,7 @@ fn breaking_upstream(url: String, max_fails: u32) -> Upstream {
             caching: pnpr_config::UpstreamCaching {
                 packument_ttl: None,
                 tarballs: true,
-                immutable_tarballs: false,
+                tarball_trust: pnpr_config::TarballTrust::default(),
                 checksums: None,
             },
             requests: pnpr_config::UpstreamRequestPolicy {

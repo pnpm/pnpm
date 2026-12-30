@@ -408,6 +408,168 @@ fn update_latest_no_save_catalog_bumps_lockfile_only() {
     drop((root, anchor));
 }
 
+/// Pin `alias` through the default catalog, widen the entry to `widened`, and
+/// run a recursive `update --no-save <alias>@<requested>`. Returns the
+/// command's stdout and the lockfile it wrote.
+fn no_save_catalog_update(
+    workspace: &Path,
+    alias: &str,
+    (pinned, widened): (&str, &str),
+    requested: &str,
+) -> (String, pnpm_lockfile::Lockfile) {
+    set_named_catalog(workspace, "default", &[(alias, pinned)]);
+    write_manifest(workspace, &format!(r#"{{ "{alias}": "catalog:" }}"#));
+    pacquet(workspace, ["install", "--lockfile-only"]).assert().success();
+    let yaml = read_workspace_yaml(workspace);
+    let widened_yaml = yaml.replace(&format!("{pinned:?}"), &format!("{widened:?}"));
+    assert_ne!(widened_yaml, yaml, "the catalog entry must be widened");
+    fs::write(workspace.join("pnpm-workspace.yaml"), &widened_yaml)
+        .expect("widen the catalog entry");
+
+    let output = pacquet(
+        workspace,
+        ["update", "--no-save", "--recursive", "--lockfile-only", &format!("{alias}@{requested}")],
+    )
+    .output()
+    .expect("run update --no-save");
+    assert!(output.status.success(), "update --no-save failed: {output:?}");
+
+    assert_eq!(dep_spec(workspace, alias).as_deref(), Some("catalog:"));
+    assert_eq!(read_workspace_yaml(workspace), widened_yaml);
+    pacquet(workspace, ["install", "--frozen-lockfile", "--lockfile-only"]).assert().success();
+    let lockfile = read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    (String::from_utf8_lossy(&output.stdout).into_owned(), lockfile)
+}
+
+/// Regression test for <https://github.com/pnpm/pnpm/issues/19489>.
+#[test]
+fn update_no_save_locks_a_version_the_catalog_range_admits() {
+    let (root, workspace, anchor) = setup();
+
+    let (stdout, lockfile) =
+        no_save_catalog_update(&workspace, DEP, ("100.0.0", ">=100.0.0"), "100.1.0");
+
+    assert!(!stdout.contains("Ignoring"), "the request was honored: {stdout}");
+    assert!(!stdout.contains("Skipping"), "the request was honored: {stdout}");
+    let entry = &lockfile.catalogs.as_ref().unwrap()["default"][DEP];
+    assert_eq!(entry.version, "100.1.0");
+    assert_eq!(entry.specifier, ">=100.0.0");
+
+    drop((root, anchor));
+}
+
+#[test]
+fn update_no_save_locks_a_version_an_aliased_catalog_range_admits() {
+    let (root, workspace, anchor) = setup();
+
+    let (stdout, lockfile) = no_save_catalog_update(
+        &workspace,
+        "dep-alias",
+        (&format!("npm:{DEP}@100.0.0"), &format!("npm:{DEP}@>=100.0.0")),
+        "100.1.0",
+    );
+
+    assert!(!stdout.contains("Ignoring"), "the request was honored: {stdout}");
+    assert_eq!(importer_version(&lockfile, ".", "dep-alias"), format!("{DEP}@100.1.0"));
+
+    drop((root, anchor));
+}
+
+/// Where a dependency's range is written.
+#[derive(Debug, Clone, Copy)]
+enum DeclaredIn {
+    Catalog,
+    Manifest,
+}
+
+/// The range is unchanged, so nothing but the request can release the locked
+/// version, which is on another major version line.
+#[test]
+fn update_no_save_moves_a_locked_version_across_majors_within_the_kept_range() {
+    for (alias, range, declared_in) in [
+        (DEP, ">=100.0.0".to_string(), DeclaredIn::Catalog),
+        ("dep-alias", format!("npm:{DEP}@>=100.0.0"), DeclaredIn::Catalog),
+        (DEP, ">=100.0.0".to_string(), DeclaredIn::Manifest),
+        (DEP, "npm:>=100.0.0".to_string(), DeclaredIn::Manifest),
+        ("dep-alias", format!("npm:{DEP}@>=100.0.0"), DeclaredIn::Manifest),
+    ] {
+        let (root, workspace, anchor) = setup();
+        let pinned = range.replace(">=", "");
+        let declare = |specifier: &str| {
+            let declaration = match declared_in {
+                DeclaredIn::Catalog => {
+                    set_named_catalog(&workspace, "default", &[(alias, specifier)]);
+                    "catalog:"
+                }
+                DeclaredIn::Manifest => specifier,
+            };
+            write_manifest(&workspace, &format!(r#"{{ "{alias}": "{declaration}" }}"#));
+        };
+        let yaml = read_workspace_yaml(&workspace);
+        declare(&pinned);
+        pacquet(&workspace, ["install", "--lockfile-only"]).assert().success();
+        fs::write(workspace.join("pnpm-workspace.yaml"), &yaml).expect("reset the catalog");
+        declare(&range);
+        pacquet(&workspace, ["install", "--lockfile-only"]).assert().success();
+        let lockfile_path = workspace.join("pnpm-lock.yaml");
+        let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+        assert!(lockfile.contains(&format!("{DEP}@100.0.0")), "{lockfile}");
+
+        let request = format!("{alias}@101.0.0");
+        pacquet(&workspace, ["update", "--no-save", "--lockfile-only", &request])
+            .assert()
+            .success();
+
+        let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+        assert!(
+            lockfile.contains(&format!("{DEP}@101.0.0")),
+            "{alias} {range} {declared_in:?}: {lockfile}",
+        );
+        assert!(!lockfile.contains(&format!("{DEP}@100.0.0")), "{lockfile}");
+
+        drop((root, anchor));
+    }
+}
+
+#[test]
+fn update_no_save_skips_a_version_outside_the_catalog_range() {
+    let (root, workspace, anchor) = setup();
+
+    let (stdout, lockfile) =
+        no_save_catalog_update(&workspace, DEP, ("100.0.0", "^100.0.0"), "101.0.0");
+
+    assert!(
+        stdout.contains(&format!(r#"Skipping "{DEP}@101.0.0": it doesn't satisfy "^100.0.0""#)),
+        "the skipped dependency must be reported to the user: {stdout}",
+    );
+    assert_eq!(importer_version(&lockfile, ".", DEP), "100.0.0");
+
+    drop((root, anchor));
+}
+
+#[test]
+fn update_no_save_locks_a_version_an_aliased_range_admits() {
+    let (root, workspace, anchor) = setup();
+    write_manifest(&workspace, &format!(r#"{{ "dep-alias": "npm:{DEP}@100.0.0" }}"#));
+    pacquet(&workspace, ["install", "--lockfile-only"]).assert().success();
+    write_manifest(&workspace, &format!(r#"{{ "dep-alias": "npm:{DEP}@>=100.0.0" }}"#));
+
+    let output =
+        pacquet(&workspace, ["update", "--no-save", "--lockfile-only", "dep-alias@100.1.0"])
+            .output()
+            .expect("run update --no-save");
+    assert!(output.status.success(), "update --no-save failed: {output:?}");
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(!stdout.contains("Ignoring"), "the request was honored: {stdout}");
+    let lockfile =
+        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
+    assert!(lockfile.contains(&format!("{DEP}@100.1.0")), "{lockfile}");
+    pacquet(&workspace, ["install", "--frozen-lockfile", "--lockfile-only"]).assert().success();
+
+    drop((root, anchor));
+}
+
 /// The alias name does not exist in the mock registry.
 #[test]
 fn update_latest_catalog_npm_alias_resolves_aliased_package() {

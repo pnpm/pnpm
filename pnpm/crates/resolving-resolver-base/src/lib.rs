@@ -77,9 +77,12 @@ pub use registries::{
     BUILTIN_REGISTRIES_BY_PREFIX,
     DEFAULT_JSR_REGISTRY,
     Ecosystem,
+    MetadataRequirements,
     NeedsFullMetadataFn,
     NeedsFullMetadataFor,
     RegistryDeclaration,
+    RegistryPublicationTime,
+    allow_missing_release_time,
 };
 pub use release_tool::{
     ReleaseToolArchitecture,

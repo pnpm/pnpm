@@ -1,3 +1,5 @@
+mod flow_exclusions;
+
 use super::{
     Inline,
     insert_top_level_block,
@@ -20,7 +22,10 @@ use super::{
 };
 use crate::{
     flow,
-    model::Manifest,
+    model::{
+        Manifest,
+        SecurityExceptions,
+    },
     render,
 };
 
@@ -99,9 +104,6 @@ fn write_audit_ignore(manifest: &mut Manifest, ghsas: &[String]) {
 /// `block` are never touched. A missing block or key is a no-op.
 fn remove_block_list_key(manifest: &mut Manifest, block: &str, key: &str) {
     let text = manifest.document.text();
-    if locate(text, &[block]).is_none() {
-        return;
-    }
     let keys = mapping_keys(text, &[block]);
     if !keys.iter().any(|k| k == key) {
         return;
@@ -116,57 +118,56 @@ fn remove_block_list_key(manifest: &mut Manifest, block: &str, key: &str) {
     }
 }
 
-/// A top-level exclude list of package/version specs.
+/// An exclusion list and the setting that owns it.
 #[derive(Clone, Copy)]
 struct ExcludeList {
     /// The `pnpm-workspace.yaml` key holding the list.
     key: &'static str,
-    /// The decoded copy [`Manifest`] keeps, read for no-op detection and
-    /// kept in step with every text edit.
-    decoded: fn(&mut Manifest) -> &mut Option<Vec<String>>,
+    section: fn(&SecurityExceptions) -> Option<&'static str>,
+    decoded: fn(&mut SecurityExceptions) -> &mut Option<Vec<String>>,
 }
 
 const MINIMUM_RELEASE_AGE_EXCLUDE: ExcludeList = ExcludeList {
     key: "minimumReleaseAgeExclude",
-    decoded: |manifest| &mut manifest.exceptions.release_age,
+    section: |exceptions| exceptions.nested_age.then_some("agePolicy"),
+    decoded: |exceptions| &mut exceptions.release_age,
 };
 
 const TRUST_POLICY_EXCLUDE: ExcludeList = ExcludeList {
     key: "trustPolicyExclude",
-    decoded: |manifest| &mut manifest.exceptions.trust_policy,
+    section: |exceptions| exceptions.nested_trust.then_some("trustPolicy"),
+    decoded: |exceptions| &mut exceptions.trust_policy,
 };
 
-/// Set the top-level `minimumReleaseAgeExclude:` block to `items` (the
-/// complete desired list), creating or replacing it, and removing it when
-/// `items` is empty. The caller is responsible for merging with the existing
-/// entries (via `pnpm_config::version_policy::merge_package_version_specs`)
-/// before calling. Returns whether anything changed.
+/// Replace the full release age exclusion list. The caller merges existing entries.
 pub(crate) fn set_minimum_release_age_excludes(manifest: &mut Manifest, items: &[String]) -> bool {
     set_exclude_list(manifest, MINIMUM_RELEASE_AGE_EXCLUDE, items)
 }
 
-/// Set `list`'s top-level block to `items` (the complete desired list),
-/// creating or replacing it, and removing it when `items` is empty. A
-/// block-style list whose entries are already on disk is reconciled entry by
-/// entry, an entry whose value survives keeps its lines, comments included,
-/// and only the changed entries are re-rendered. Returns whether anything
-/// changed.
+/// Reconcile a list in place to keep the comments on surviving entries.
 fn set_exclude_list(manifest: &mut Manifest, list: ExcludeList, items: &[String]) -> bool {
-    let ExcludeList { key: block, decoded } = list;
+    if let Some(section) = (list.section)(&manifest.exceptions) {
+        let entries = (list.decoded)(&mut manifest.exceptions);
+        let text = manifest.document.text();
+        let Some(updated) =
+            set_nested_excludes(text, section, entries.as_deref().unwrap_or_default(), items)
+        else {
+            return false;
+        };
+        manifest.document.set_text(updated);
+        *entries = Some(items.to_vec());
+        return true;
+    }
+    let ExcludeList { key: block, decoded, .. } = list;
 
     if items.is_empty() {
         return remove_exclude_list(manifest, list);
     }
 
-    if decoded(manifest).as_deref().unwrap_or_default() == items {
+    let current = decoded(&mut manifest.exceptions).as_deref().unwrap_or_default();
+    if current == items {
         return false;
     }
-    // `text` borrows the manifest for the rest of the write, so the
-    // reconciliation reads the current entries from a copy.
-    let current: Vec<String> = decoded(manifest)
-        .as_deref()
-        .unwrap_or_default()
-        .to_vec();
 
     let text = manifest.document.text();
     match locate_sequence(text, &[block]) {
@@ -176,25 +177,60 @@ fn set_exclude_list(manifest: &mut Manifest, list: ExcludeList, items: &[String]
                 .map(|item| render::render_value(item))
                 .collect();
             manifest.document.set_text(flow::set_items(text.to_owned(), &collection, &rendered));
-            *decoded(manifest) = Some(items.to_vec());
-            return true;
         }
         // Rendering the whole block afresh would drop the comments an
         // inline value this writer cannot edit may hold, so leave it be;
         // the public writer refuses such a manifest outright.
         Inline::Unsupported => return false,
-        Inline::Block => {}
+        Inline::Block => {
+            if let Some(new_text) = reconcile_sequence_items(text, block, current, items) {
+                manifest.document.set_text(new_text);
+            } else {
+                replace_exclude_sequence(manifest, block, items);
+            }
+        }
     }
-
-    if let Some(new_text) = reconcile_sequence_items(text, block, &current, items) {
-        manifest.document.set_text(new_text);
-        *decoded(manifest) = Some(items.to_vec());
-        return true;
-    }
-
-    replace_exclude_sequence(manifest, block, items);
-    *decoded(manifest) = Some(items.to_vec());
+    *decoded(&mut manifest.exceptions) = Some(items.to_vec());
     true
+}
+
+fn set_nested_excludes(
+    text: &str,
+    section: &str,
+    current: &[String],
+    items: &[String],
+) -> Option<String> {
+    if current == items
+        || matches!(locate_mapping(text, &[section]), Inline::Unsupported)
+        || matches!(locate_sequence(text, &[section, "exclude"]), Inline::Unsupported)
+    {
+        return None;
+    }
+    // An empty list keeps legacy exclusions in other workspace files inactive.
+    let updated = if items.is_empty() {
+        upsert_sequence_entry(text, section, "exclude", items)
+    } else {
+        reconcile_nested_excludes(text, section, current, items)
+            .unwrap_or_else(|| upsert_sequence_entry(text, section, "exclude", items))
+    };
+    Some(updated)
+}
+
+fn reconcile_nested_excludes(
+    text: &str,
+    section: &str,
+    current: &[String],
+    items: &[String],
+) -> Option<String> {
+    let mapping = locate(text, &[section])?;
+    let entry = mapping.entries
+        .iter()
+        .find(|entry| entry.key == "exclude")?;
+    let range = entry.line_start + mapping.entry_indent..entry.block_end;
+    let updated = reconcile_sequence_items(&text[range.clone()], "exclude", current, items)?;
+    let mut result = text.to_owned();
+    result.replace_range(range, &updated);
+    Some(result)
 }
 
 fn replace_exclude_sequence(manifest: &mut Manifest, block: &str, items: &[String]) {
@@ -215,7 +251,7 @@ fn replace_exclude_sequence(manifest: &mut Manifest, block: &str, items: &[Strin
 }
 
 fn remove_exclude_list(manifest: &mut Manifest, list: ExcludeList) -> bool {
-    let ExcludeList { key: block, decoded } = list;
+    let ExcludeList { key: block, decoded, .. } = list;
     let has_block = manifest.document.keys
         .iter()
         .any(|key| key == block);
@@ -223,7 +259,7 @@ fn remove_exclude_list(manifest: &mut Manifest, list: ExcludeList) -> bool {
         return false;
     }
     manifest.document.set_text(remove_top_level_block(manifest.document.text(), block));
-    *decoded(manifest) = None;
+    *decoded(&mut manifest.exceptions) = None;
     manifest.document.keys.retain(|key| key != block);
     true
 }
@@ -237,13 +273,36 @@ pub(crate) fn prune_minimum_release_age_excludes(
     prune_exclude_list(manifest, MINIMUM_RELEASE_AGE_EXCLUDE, resolved)
 }
 
-/// The `trustPolicyExcludePrune` pass over `trustPolicyExclude:`. Returns
-/// whether anything changed.
+/// Prune the effective trust policy exclusions in their original location.
 pub(crate) fn prune_trust_policy_excludes(
     manifest: &mut Manifest,
     resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
-) -> Option<crate::PrunedList> {
-    prune_exclude_list(manifest, TRUST_POLICY_EXCLUDE, resolved)
+) -> Result<Option<crate::PrunedList>, Box<yamlpatch::Error>> {
+    let Some(before) = manifest.exceptions.trust_policy.as_deref() else {
+        return Ok(None);
+    };
+    let paths: &[&[&str]] = if manifest.exceptions.nested_trust {
+        &[&["trustPolicy"], &["trustPolicy", "exclude"]]
+    } else {
+        &[&["trustPolicyExclude"]]
+    };
+    let after =
+        pnpm_config::version_policy::drop_unresolved_package_version_specs(before, resolved);
+    if before == after {
+        return Ok(None);
+    }
+    // Keep an explicit empty list so inherited exclusions stay inactive.
+    if (!after.is_empty() || manifest.exceptions.nested_trust)
+        && crate::unsupported_inline_key(manifest.document.text(), paths).is_none()
+    {
+        let before = before.to_vec();
+        return Ok(set_exclude_list(manifest, TRUST_POLICY_EXCLUDE, &after)
+            .then_some(crate::PrunedList { before, after: Some(after) }));
+    }
+    let edited = flow_exclusions::prune(manifest, before, &after, resolved)?;
+    manifest.document.set_text(edited);
+    let before = manifest.exceptions.trust_policy.replace(after.clone()).unwrap_or_default();
+    Ok(Some(crate::PrunedList { before, after: Some(after) }))
 }
 
 /// Prune `list`'s entries against the versions the freshly resolved lockfile
@@ -259,7 +318,7 @@ fn prune_exclude_list(
     list: ExcludeList,
     resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
 ) -> Option<crate::PrunedList> {
-    let current = (list.decoded)(manifest).as_deref().unwrap_or_default();
+    let current = (list.decoded)(&mut manifest.exceptions).as_deref().unwrap_or_default();
     if current.is_empty() {
         return None;
     }
@@ -269,8 +328,9 @@ fn prune_exclude_list(
         return None;
     }
     let before = current.to_vec();
+    let retain_list = !pruned.is_empty() || (list.section)(&manifest.exceptions).is_some();
     set_exclude_list(manifest, list, &pruned)
-        .then(|| crate::PrunedList { before, after: (!pruned.is_empty()).then_some(pruned) })
+        .then(|| crate::PrunedList { before, after: retain_list.then_some(pruned) })
 }
 
 /// Render a brand-new `audit:` block holding `ignore`. GHSA IDs are

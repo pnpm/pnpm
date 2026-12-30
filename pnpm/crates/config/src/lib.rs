@@ -92,6 +92,7 @@ pub use pnpm_patching_config::UnusedPatchPolicy;
 pub use pnpm_resolving_resolver_base::{
     BUILTIN_REGISTRIES_BY_PREFIX,
     DEFAULT_JSR_REGISTRY,
+    MetadataRequirements,
     NeedsFullMetadataFn,
     NeedsFullMetadataFor,
     NetworkPolicy,
@@ -170,6 +171,7 @@ pub use workspace_yaml::{
     TaskSettings,
     Tool,
     ToolSettings,
+    TrustSettings,
     TrustedSettings,
     UnrecognizedSettings,
     UpdateConfig,
@@ -351,6 +353,11 @@ fn collect_explicit_settings(
 ) {
     insert_set_fields(target, settings);
     settings.mirror_catalog_options(target);
+    if let Some(cleanup) = settings.trust_policy_exclude_prune {
+        use pnpm_workspace::map_settings::UnusedEntryPolicy;
+        let prune = UnusedEntryPolicy::from(cleanup) == UnusedEntryPolicy::Prune;
+        target.insert("trustPolicyExcludePrune".to_string(), serde_json::Value::Bool(prune));
+    }
     if let Some(node_linker) = &settings.node_linker {
         node_linker.mirror_flat_aliases(target);
     }

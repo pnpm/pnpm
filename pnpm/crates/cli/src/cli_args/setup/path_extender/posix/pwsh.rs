@@ -65,9 +65,5 @@ pub(super) fn profile_path(
     xdg_config_home: Option<OsString>,
     home_dir: Option<PathBuf>,
 ) -> Result<PathBuf, PathExtenderError> {
-    let config_home = match xdg_config_home.filter(|dir| !dir.is_empty()) {
-        Some(dir) => PathBuf::from(dir),
-        None => home_dir.ok_or(PathExtenderError::NoHomeDir)?.join(".config"),
-    };
-    Ok(config_home.join("powershell/profile.ps1"))
+    Ok(super::xdg_config_home(xdg_config_home, home_dir)?.join("powershell/profile.ps1"))
 }

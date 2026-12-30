@@ -2,6 +2,7 @@ mod version_selection;
 
 mod trust_policy;
 
+mod age_cache;
 mod release_age;
 
 mod metadata_cache;

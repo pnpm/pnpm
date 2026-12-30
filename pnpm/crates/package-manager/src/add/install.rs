@@ -80,7 +80,7 @@ pub(super) fn selected_add_seed(
     owned: &AddOwned,
     manifest: &PackageManifest,
     selected: (&[pnpm_workspace::Project], &[usize]),
-    preparation: super::manifest::SelectedAddPreparation,
+    preparation: super::prepared_manifest::SelectedAddPreparation,
 ) -> (AddSeed, std::path::PathBuf) {
     let (projects, selected_indices) = selected;
     let manifest_dir = manifest
@@ -94,7 +94,7 @@ pub(super) fn selected_add_seed(
             importer_root,
             &preparation.requested_aliases,
         ),
-        catalogs_override: preparation.catalogs_override,
+        catalogs_override: preparation.catalogs_override(),
         tool_resolver: preparation.tool_resolver,
         ..Default::default()
     };
@@ -257,6 +257,18 @@ impl<'l> LockedVersions<'l> {
             return None;
         }
         version.registry_version()
+    }
+
+    /// [`Self::version_in_use`], when the importer locks it for `specifier`.
+    pub(super) fn version_locked_for(
+        &self,
+        alias: &PkgName,
+        name: &PkgName,
+        specifier: &str,
+    ) -> Option<&'l Version> {
+        self.direct(alias)
+            .filter(|(_, locked_specifier)| *locked_specifier == specifier)
+            .and_then(|_| self.version_in_use(alias, name))
     }
 
     /// Whether `version` is the one version of `name` the lockfile holds, which

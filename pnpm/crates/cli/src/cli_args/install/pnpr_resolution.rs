@@ -337,8 +337,9 @@ fn map_pnpr_client_error(err: PnprClientError) -> miette::Report {
 /// lockfile, so the exchange-free paths pay no deep copy. The
 /// server-exchange paths clone at the point a request body needs one.
 ///
-/// A broken lockfile is a hard error only for a frozen install; any
-/// other install reports it and resolves from scratch.
+/// A broken or conflicted lockfile is a hard error only for a frozen
+/// install; any other install reports it, and resolves a broken one from
+/// scratch.
 fn load_previous_wanted<'a, Reporter: self::Reporter + 'static>(
     state: &'a State,
     link: &PnprLink<'_>,
@@ -357,6 +358,12 @@ fn load_previous_wanted<'a, Reporter: self::Reporter + 'static>(
         Ok(lockfile) => {
             let merged_conflict_files =
                 lockfile_source.merged_conflict_files().map_err(miette::Report::new)?;
+            if link.lockfile.frozen && merged_conflict_files > 0 {
+                return Err(pnpm_package_manager::InstallError::LockfileMergeConflict {
+                    lockfile_dir: lockfile_dir.to_path_buf(),
+                }
+                .into());
+            }
             report_merged_lockfile_conflicts::<Reporter>(
                 merged_conflict_files,
                 &lockfile_dir.to_string_lossy(),

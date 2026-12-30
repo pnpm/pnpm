@@ -42,6 +42,7 @@ use pnpm_global::{
 };
 use pnpm_lockfile::Lockfile;
 use pnpm_package_is_installable::SupportedArchitectures;
+use pnpm_package_manager::SaveRangeStyle;
 use pnpm_package_manifest::DependencyGroup;
 use pnpm_registry::RangeSpecStyle;
 use pnpm_reporter::Reporter;
@@ -325,7 +326,7 @@ pub(super) async fn run_group_install<Reporter: self::Reporter + 'static>(
     add_packages::<Reporter, _>(
         state,
         &selectors,
-        install.range_spec_style,
+        SaveRangeStyle::Default(install.range_spec_style),
         None,
         install.lockfile_only,
         config.supported_architectures.clone(),

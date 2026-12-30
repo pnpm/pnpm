@@ -38,8 +38,13 @@ use indexmap::IndexMap;
 use pnpm_config::{
     Config,
     PackageExtension,
+    TrustPolicy,
 };
 use pnpm_fs::force_symlink_dir;
+use pnpm_lockfile::{
+    AgePolicyAction,
+    RegistryOptions,
+};
 use pnpm_package_is_installable::{
     ArchitectureAxes,
     SupportedArchitectures,
@@ -626,11 +631,19 @@ fn create_cache_key_changes_with_release_age_and_trust_policies() {
     assert_eq!(age_excluded_first, age_excluded_reversed);
 
     let trust = key_for(CachePolicyInputs {
-        trust_policy: Some(TrustPolicyInput { exclude: &[], ignore_after: None }),
+        trust_policy: Some(TrustPolicyInput {
+            exclude: &[],
+            ignore_after: None,
+            ignore_missing_time: false,
+        }),
         ..CachePolicyInputs::default()
     });
     let trust_ignore_after = key_for(CachePolicyInputs {
-        trust_policy: Some(TrustPolicyInput { exclude: &[], ignore_after: Some(60) }),
+        trust_policy: Some(TrustPolicyInput {
+            exclude: &[],
+            ignore_after: Some(60),
+            ignore_missing_time: false,
+        }),
         ..CachePolicyInputs::default()
     });
     let trust_lockfile =
@@ -673,6 +686,61 @@ fn create_cache_key_changes_with_reference_time() {
         key_for(&unaged),
         key_for(&unused_pin),
         "a pin no age or trust window counts back from must leave the key unchanged",
+    );
+}
+
+#[test]
+fn create_cache_key_changes_with_the_global_missing_time_under_a_trust_policy() {
+    let pkgs = ["cowsay".to_string()];
+    let registries = regs("https://registry.npmjs.org/");
+    let key_for = |ignore_missing_time| {
+        let config = Config {
+            minimum_release_age: None,
+            minimum_release_age_ignore_missing_time: ignore_missing_time,
+            trust_policy: TrustPolicy::NoDowngrade,
+            ..Config::default()
+        };
+        create_cache_key(&CacheKeyInputs {
+            policy: CachePolicyInputs::from_config(&config),
+            ..CacheKeyInputs::new(&pkgs, &registries)
+        })
+    };
+    assert_ne!(key_for(true), key_for(false));
+}
+
+#[test]
+fn create_cache_key_changes_with_a_registry_missing_time() {
+    let pkgs = ["cowsay".to_string()];
+    let registries = regs("https://registry.npmjs.org/");
+    let key_for = |config: &Config, missing_time| {
+        let config = Config {
+            registry_options_by_url: BTreeMap::from([(
+                "https://registry.npmjs.org/".to_string(),
+                RegistryOptions { missing_time, ..RegistryOptions::default() },
+            )]),
+            ..config.clone()
+        };
+        create_cache_key(&CacheKeyInputs {
+            policy: CachePolicyInputs::from_config(&config),
+            ..CacheKeyInputs::new(&pkgs, &registries)
+        })
+    };
+    let unchecked = Config { minimum_release_age: None, ..Config::default() };
+    let aged = Config { minimum_release_age: Some(1440), ..Config::default() };
+    let trusted = Config { trust_policy: TrustPolicy::NoDowngrade, ..unchecked.clone() };
+
+    for config in [&aged, &trusted] {
+        let warn = key_for(config, Some(AgePolicyAction::Warn));
+        let error = key_for(config, Some(AgePolicyAction::Error));
+        let unset = key_for(config, None);
+        assert_ne!(warn, error);
+        assert_ne!(unset, warn);
+        assert_ne!(unset, error);
+    }
+    assert_eq!(
+        key_for(&unchecked, None),
+        key_for(&unchecked, Some(AgePolicyAction::Error)),
+        "a missingTime no policy reads must leave the key unchanged",
     );
 }
 
@@ -1156,6 +1224,36 @@ fn cached_dir_with(dep: &str, manifest: serde_json::Value) -> tempfile::TempDir 
     dir
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "test helper called from multiple sites with owned literals; by-value keeps the call sites clean"
+)]
+fn write_pkg_manifest(
+    dir: &std::path::Path,
+    name: &str,
+    basename: &str,
+    manifest: serde_json::Value,
+) {
+    let pkg_dir = dir.join("node_modules").join(name);
+    fs::create_dir_all(&pkg_dir).expect("create pkg dir");
+    fs::write(pkg_dir.join(basename), manifest.to_string()).expect("write pkg manifest");
+}
+
+fn cached_dir_with_manifest(
+    dep: &str,
+    basename: &str,
+    manifest: serde_json::Value,
+) -> tempfile::TempDir {
+    let dir = tempdir().expect("temp dir");
+    fs::write(
+        dir.path().join("package.json"),
+        serde_json::json!({ "dependencies": { dep: "1.0.0" } }).to_string(),
+    )
+    .expect("write root manifest");
+    write_pkg_manifest(dir.path(), dep, basename, manifest);
+    dir
+}
+
 #[test]
 fn get_bin_name_returns_single_bin() {
     let dir = cached_dir_with(
@@ -1192,11 +1290,93 @@ fn get_bin_name_uses_installed_manifest_name_not_alias() {
 }
 
 #[test]
+fn get_bin_name_reads_alternate_manifest_formats() {
+    for basename in ["package.json5", "package.yaml"] {
+        let dir = cached_dir_with_manifest(
+            "@scope/cli",
+            basename,
+            serde_json::json!({
+                "name": "@scope/cli",
+                "version": "1.0.0",
+                "bin": { "tool": "bin/tool.js" },
+            }),
+        );
+        assert_eq!(get_bin_name(dir.path()).expect("bin name"), "tool", "{basename}");
+    }
+}
+
+#[test]
+fn get_bin_name_keeps_the_dlx_read_manifest_diagnostic() {
+    let dir = tempdir().expect("temp dir");
+    fs::write(
+        dir.path().join("package.json"),
+        serde_json::json!({ "dependencies": { "@scope/cli": "1.0.0" } }).to_string(),
+    )
+    .expect("write root manifest");
+
+    let error = get_bin_name(dir.path()).expect_err("a missing installed manifest must fail");
+    assert!(matches!(error, DlxError::ReadManifest { .. }), "{error:?}");
+    let code = miette::Diagnostic::code(&error).map(|code| code.to_string());
+    assert_eq!(
+        code.as_deref(),
+        Some("ERR_PNPM_CLI_DLX_READ_MANIFEST"),
+        "the dlx diagnostic code is part of the public error contract",
+    );
+}
+
+#[test]
+fn get_bin_name_names_the_alternate_manifest_it_cannot_parse() {
+    let dir = cached_dir_with_manifest("cli", "package.yaml", serde_json::json!([]));
+    let error = get_bin_name(dir.path()).expect_err("a manifest must be an object");
+    let DlxError::ReadManifest { path, .. } = error else { panic!("{error:?}") };
+    assert!(path.ends_with("package.yaml"), "{path}");
+}
+
+#[test]
 fn get_bin_name_errors_when_no_dependency() {
     let dir = tempdir().expect("temp dir");
     fs::write(dir.path().join("package.json"), serde_json::json!({}).to_string())
         .expect("write manifest");
     assert!(matches!(get_bin_name(dir.path()), Err(DlxError::NoDep)));
+}
+
+#[test]
+fn get_bin_name_picks_the_first_declared_of_aliased_bins() {
+    let dir = cached_dir_with(
+        "@scope/cli",
+        serde_json::json!({
+            "name": "@scope/cli",
+            "version": "1.0.0",
+            "bin": { "tool": "./bin/tool.js", "legacy-tool": "bin/tool.js" },
+        }),
+    );
+    assert_eq!(get_bin_name(dir.path()).expect("bin name"), "tool");
+}
+
+#[test]
+fn get_bin_name_prefers_the_scopeless_match_among_aliased_bins() {
+    let dir = cached_dir_with(
+        "@scope/tool",
+        serde_json::json!({
+            "name": "@scope/tool",
+            "version": "1.0.0",
+            "bin": { "other": "tool.js", "tool": "tool.js" },
+        }),
+    );
+    assert_eq!(get_bin_name(dir.path()).expect("bin name"), "tool");
+}
+
+#[test]
+fn get_bin_name_errors_when_only_some_bins_are_aliases() {
+    let dir = cached_dir_with(
+        "multi",
+        serde_json::json!({
+            "name": "multi",
+            "version": "1.0.0",
+            "bin": { "one": "one.js", "uno": "one.js", "two": "two.js" },
+        }),
+    );
+    assert!(matches!(get_bin_name(dir.path()), Err(DlxError::MultipleBins { .. })));
 }
 
 #[test]

@@ -125,10 +125,7 @@ impl ManifestTransforms {
             lockfile_dir: check.workspace_root,
             manifests: &importers,
             workspace_packages,
-            dependency_manifests: crate::install::DependencyManifestSources {
-                declared: check.project_manifests.as_slice(),
-                injected: check.manifests.dependency_manifests,
-            },
+            dependency_manifests: dependency_manifest_sources(check),
             config: check.config,
             catalogs: check.catalogs,
             pnpmfile_hook: self.hook.as_ref(),
@@ -202,5 +199,24 @@ fn read_package_hook(
             crate::load_install_pnpmfiles(check.config, check.workspace_root)
                 .map_err(|_| "a pnpmfile cannot be loaded")
         }
+    }
+}
+
+pub(super) fn outside_publishers<'a>(
+    check: &'a OptimisticRepeatInstallCheck<'a>,
+) -> crate::install::OutsidePublishers<'a> {
+    crate::install::OutsidePublishers::index(
+        &dependency_manifest_sources(check),
+        check.workspace_root,
+    )
+}
+
+fn dependency_manifest_sources<'a>(
+    check: &'a OptimisticRepeatInstallCheck<'a>,
+) -> crate::install::DependencyManifestSources<'a, 'a> {
+    crate::install::DependencyManifestSources {
+        declared: check.project_manifests.as_slice(),
+        injected: check.manifests.dependency_manifests,
+        workspace_projects: check.manifests.workspace_projects,
     }
 }

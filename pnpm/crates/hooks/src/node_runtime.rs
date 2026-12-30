@@ -19,13 +19,19 @@ use tokio::sync::OnceCell;
 pub struct NodeJsHooks {
     pub file: PathBuf,
     worker: OnceCell<Result<Arc<NodeWorker>, HookError>>,
+    has_scanner: OnceCell<Result<bool, HookError>>,
     has_after_all_resolved: OnceCell<Result<bool, HookError>>,
 }
 
 impl NodeJsHooks {
     #[must_use]
     pub fn new(file: PathBuf) -> Self {
-        NodeJsHooks { file, worker: OnceCell::new(), has_after_all_resolved: OnceCell::new() }
+        NodeJsHooks {
+            file,
+            has_scanner: OnceCell::new(),
+            worker: OnceCell::new(),
+            has_after_all_resolved: OnceCell::new(),
+        }
     }
 
     /// The worker process, spawned on first use and reused thereafter. A spawn
@@ -129,6 +135,17 @@ impl crate::PnpmfileHooks for NodeJsHooks {
             .get_or_init(|| async { self.worker().await?.has_after_all_resolved().await })
             .await
             .clone()
+    }
+
+    async fn has_scanner(&self) -> Result<bool, HookError> {
+        self.has_scanner
+            .get_or_init(|| async { self.worker().await?.has_scanner().await })
+            .await
+            .clone()
+    }
+
+    async fn scan_packages(&self, packages: &Value) -> Result<Vec<crate::Advisory>, HookError> {
+        self.worker().await?.scan_packages(packages).await
     }
 
     async fn has_pre_resolution(&self) -> Result<bool, HookError> {

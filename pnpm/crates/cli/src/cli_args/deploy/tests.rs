@@ -37,9 +37,11 @@ use serde_json::json;
 use super::{
     ProjectInfo,
     SelectedProject,
+    cannot_deploy_error,
     index_projects,
     lockfile::{
         ConvertCtx,
+        DeployFiles,
         create_deploy_files,
     },
     path_compare::ProjectPathKey,
@@ -48,13 +50,11 @@ use super::{
         convert_package_metadata,
         create_file_url_key,
     },
-    target::apply_deploy_hook,
+    target::{
+        apply_deploy_hook,
+        write_deploy_files,
+    },
     workspace_manifest::DeployWorkspaceSettings,
-};
-#[cfg(unix)]
-use super::{
-    lockfile::DeployFiles,
-    target::write_deploy_files,
 };
 #[cfg(windows)]
 use super::{
@@ -240,6 +240,15 @@ fn assert_first_project_wins(projects: &[Project; 2]) {
     assert_eq!(project.name.as_deref(), Some("first"), "the first discovered project wins");
 }
 
+fn minimal_deploy_files() -> DeployFiles {
+    DeployFiles {
+        manifest: json!({ "name": "app" }),
+        lockfile: serde_saphyr::from_str("lockfileVersion: '9.0'\n").expect("parse lockfile"),
+        workspace_manifest: None,
+        workspace_config: DeployWorkspaceSettings::from_config(&Config::default()),
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn write_deploy_files_replaces_lockfile_symlink() {
@@ -251,16 +260,7 @@ fn write_deploy_files_replaces_lockfile_symlink() {
     let lockfile_path = deploy_dir.join(Lockfile::FILE_NAME);
     symlink(&outside, &lockfile_path).expect("seed lockfile symlink");
 
-    let lockfile: Lockfile =
-        serde_saphyr::from_str("lockfileVersion: '9.0'\n").expect("parse lockfile");
-    let deploy_files = DeployFiles {
-        manifest: json!({ "name": "app" }),
-        lockfile,
-        workspace_manifest: None,
-        workspace_config: DeployWorkspaceSettings::from_config(&Config::default()),
-    };
-
-    write_deploy_files(&deploy_dir, &deploy_files).expect("write deploy files");
+    write_deploy_files(&deploy_dir, &minimal_deploy_files()).expect("write deploy files");
 
     assert_eq!(
         std::fs::read_to_string(&outside).expect("read outside target"),
@@ -272,6 +272,84 @@ fn write_deploy_files_replaces_lockfile_symlink() {
         std::fs::read_to_string(&lockfile_path).expect("read deployed lockfile"),
         "lockfileVersion: '9.0'\n",
     );
+}
+
+#[test]
+fn write_deploy_files_removes_copied_alternate_manifests() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let deploy_dir = tmp.path().join("deploy");
+    std::fs::create_dir(&deploy_dir).expect("create deploy dir");
+    for basename in ["package.yaml", "package.json5"] {
+        std::fs::write(deploy_dir.join(basename), "stale\n").expect("write alternate manifest");
+    }
+
+    write_deploy_files(&deploy_dir, &minimal_deploy_files()).expect("write deploy files");
+
+    assert_eq!(
+        std::fs::read_to_string(deploy_dir.join("package.json")).expect("read deployed manifest"),
+        "{\n  \"name\": \"app\"\n}\n",
+    );
+    for basename in ["package.yaml", "package.json5"] {
+        assert!(!deploy_dir.join(basename).exists(), "{basename} should be removed");
+    }
+}
+
+#[test]
+fn write_deploy_files_keeps_directories_and_links_named_like_alternate_manifests() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let deploy_dir = tmp.path().join("deploy");
+    let included = deploy_dir.join("package.yaml");
+    std::fs::create_dir_all(&included).expect("create included directory");
+    std::fs::write(included.join("keep.txt"), "keep\n").expect("write included file");
+    let link = deploy_dir.join("package.json5");
+    pnpm_fs::symlink_dir(&included, &link).expect("link to included directory");
+
+    write_deploy_files(&deploy_dir, &minimal_deploy_files()).expect("write deploy files");
+
+    for dir in [&included, &link] {
+        let content = std::fs::read_to_string(dir.join("keep.txt")).expect("read included file");
+        assert_eq!(content, "keep\n", "{} should be kept", dir.display());
+    }
+    assert!(deploy_dir.join("package.json").exists(), "deployed manifest should be written");
+}
+
+#[cfg(unix)]
+#[test]
+fn write_deploy_files_unlinks_an_alternate_manifest_symlink_without_following_it() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let deploy_dir = tmp.path().join("deploy");
+    std::fs::create_dir(&deploy_dir).expect("create deploy dir");
+    let outside = tmp.path().join("outside.json5");
+    std::fs::write(&outside, "keep\n").expect("write outside file");
+    let link = deploy_dir.join("package.json5");
+    symlink(&outside, &link).expect("seed alternate manifest symlink");
+
+    write_deploy_files(&deploy_dir, &minimal_deploy_files()).expect("write deploy files");
+
+    assert!(link.symlink_metadata().is_err(), "alternate manifest symlink should be removed");
+    assert_eq!(std::fs::read_to_string(&outside).expect("read outside file"), "keep\n");
+}
+
+#[test]
+fn cannot_deploy_error_checks_alternate_manifests_for_deploy_script() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    for (basename, body) in [
+        ("package.yaml", "scripts:\n  deploy: echo hi\n"),
+        ("package.json5", "{scripts: {deploy: 'echo hi'}}"),
+    ] {
+        let dir = tmp.path().join(basename);
+        std::fs::create_dir(&dir).expect("create project dir");
+        std::fs::write(dir.join(basename), body).expect("write manifest");
+        let report = cannot_deploy_error(&dir);
+        assert_eq!(
+            report
+                .help()
+                .map(|help| help.to_string())
+                .as_deref(),
+            Some(r#"Maybe you wanted to invoke "pnpm run deploy""#),
+            "missing deploy script hint for {basename}",
+        );
+    }
 }
 
 #[cfg(windows)]
@@ -333,6 +411,7 @@ fn deploy_normalizes_registry_specifiers_and_preserves_snapshot_references() {
         }))
         .unwrap();
         let selected = SelectedProject {
+            other_merge_projects: Vec::new(),
             project: Project {
                 root_dir: tmp.path().to_path_buf(),
                 manifest: PackageManifest::from_value(
@@ -430,6 +509,7 @@ fn deploy_preserves_metadata_only_peers_in_an_excluded_group() {
     }))
     .unwrap();
     let selected = SelectedProject {
+        other_merge_projects: Vec::new(),
         project: Project {
             root_dir: tmp.path().to_path_buf(),
             manifest: PackageManifest::from_value(
@@ -519,4 +599,110 @@ fn deploy_workspace_settings_preserves_tarball_url_and_integrity_target() {
         serde_saphyr::from_str("lockfileVersion: '9.0'\n").expect("parse lockfile");
     settings.apply_to_lockfile(&mut deploy_lockfile);
     assert_eq!(deploy_lockfile.lockfile_version, LockfileFormat::V13.version());
+}
+
+/// Deploying turns `link:packages/lib` and `file:packages/lib` into the same
+/// reference, so `lib` cannot tell the two `consumer` snapshots apart.
+#[test]
+fn deploy_keeps_the_peer_context_when_a_linked_and_an_injected_provider_merge() {
+    let tmp = tempfile::tempdir().unwrap();
+    let absolute_path = tmp.path().join("packages/lib");
+    let absolute_path = absolute_path
+        .to_str()
+        .unwrap()
+        .replace('\\', "/");
+    for injected_path in ["packages/lib", "./packages/lib", &absolute_path] {
+        assert_deploy_keeps_peer_contexts(tmp.path(), injected_path);
+    }
+}
+
+fn assert_deploy_keeps_peer_contexts(workspace_dir: &Path, injected_path: &str) {
+    let lib = format!("file:{injected_path}");
+    let registry = |peers: serde_json::Value| json!({ "resolution": { "integrity": "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==" }, "peerDependencies": peers });
+    let importer = |consumer: &str| json!({ "dependencies": { "consumer": { "specifier": "1.0.0", "version": consumer } } });
+    let linked = "1.0.0(adapter@1.0.0(base@1.0.0))(lib@packages+lib)";
+    let injected = &format!("1.0.0(adapter@1.0.0(base@2.0.0))(lib@{lib})");
+    let lockfile: Lockfile = serde_json::from_value(json!({
+        "lockfileVersion": "13.0",
+        "importers": {
+            "packages/linked": importer(linked),
+            "packages/injected": importer(injected),
+            "packages/lib": {},
+        },
+        "packages": {
+            "adapter@1.0.0": registry(json!({ "base": "*" })),
+            "base@1.0.0": registry(json!({})),
+            "base@2.0.0": registry(json!({})),
+            "consumer@1.0.0": registry(json!({ "adapter": "*", "lib": "*" })),
+            (format!("lib@{lib}")): { "resolution": { "type": "directory", "directory": injected_path } },
+        },
+        "snapshots": {
+            "adapter@1.0.0(base@1.0.0)": { "dependencies": { "base": "1.0.0" } },
+            "adapter@1.0.0(base@2.0.0)": { "dependencies": { "base": "2.0.0" } },
+            "base@1.0.0": {},
+            "base@2.0.0": {},
+            (format!("consumer@{linked}")): { "dependencies": {
+                "adapter": "1.0.0(base@1.0.0)", "lib": "link:packages/lib",
+            } },
+            (format!("consumer@{injected}")): { "dependencies": {
+                "adapter": "1.0.0(base@2.0.0)", "lib": lib,
+            } },
+            (format!("lib@{lib}")): {},
+        },
+    }))
+    .unwrap();
+
+    for (project, base) in [("linked", "base@1.0.0"), ("injected", "base@2.0.0")] {
+        let root_dir = workspace_dir.join("packages").join(project);
+        let manifest = json!({ "name": project, "dependencies": { "consumer": "1.0.0" } });
+        let selected = SelectedProject {
+            other_merge_projects: Vec::new(),
+            project: Project {
+                manifest: PackageManifest::from_value(root_dir.join("package.json"), manifest),
+                root_dir,
+                dependency_manifest: None,
+            },
+            projects_by_path: HashMap::new(),
+            workspace_projects: Vec::new(),
+            workspace_packages: HashMap::new(),
+        };
+        let deployed = create_deploy_files(
+            &lockfile,
+            &selected,
+            &format!("packages/{project}"),
+            workspace_dir,
+            &workspace_dir.join("out"),
+            &Config::default(),
+            &[DependencyGroup::Prod, DependencyGroup::Dev, DependencyGroup::Optional],
+        )
+        .unwrap();
+        let bases: Vec<_> = deployed.lockfile.snapshots
+            .unwrap()
+            .into_keys()
+            .map(|key| key.to_string())
+            .filter(|key| key.starts_with("base@"))
+            .collect();
+        assert_eq!(bases, [base], "{project} with {lib}");
+    }
+}
+
+#[test]
+fn cannot_deploy_error_recognizes_a_deploy_script_in_any_manifest_format() {
+    for basename in ["package.json5", "package.yaml"] {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join(basename),
+            r#"{"name":"app","scripts":{"deploy":"echo deploy"}}"#,
+        )
+        .unwrap();
+        let report = super::cannot_deploy_error(dir.path());
+        assert_eq!(
+            report
+                .help()
+                .map(|help| help.to_string())
+                .as_deref(),
+            Some(r#"Maybe you wanted to invoke "pnpm run deploy""#),
+            "{basename}",
+        );
+    }
 }

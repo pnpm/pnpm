@@ -29,6 +29,8 @@ fn read_and_override_manifest(
     }
     let injected = InjectedDirectory {
         dir: dep.dir,
+        recorded: dep.rel_path,
+        outside_publishers: dep.dirs.outside_publishers,
         workspace_root: dep.dirs.workspace_root,
         manifests_by_dir: check.workspace.manifests_by_dir,
     };

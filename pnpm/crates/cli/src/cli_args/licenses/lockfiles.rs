@@ -93,8 +93,13 @@ impl LockfileWalk<'_> {
         &self,
         licensed: &LicensedLockfile,
     ) -> miette::Result<(PackageDirs, Vec<LicensedDependency>)> {
+        let (layout_config, manifest_dir) = match &licensed.project_config {
+            Some(project_config) => (project_config, licensed.lockfile_dir.as_path()),
+            None => (self.config, self.dir),
+        };
+        let selection = layout_config.wanted_lockfile_selection();
         let Some(lockfile) =
-            Lockfile::load_wanted_from_dir(&licensed.lockfile_dir).into_diagnostic()?
+            Lockfile::load_wanted(&licensed.lockfile_dir, &selection).into_diagnostic()?
         else {
             let lockfile_dir = licensed.lockfile_dir.display();
             return Err(miette::miette!(
@@ -102,10 +107,6 @@ impl LockfileWalk<'_> {
                 r#"No pnpm-lock.yaml found in "{}": Cannot check a project without a lockfile"#,
                 lockfile_dir,
             ));
-        };
-        let (layout_config, manifest_dir) = match &licensed.project_config {
-            Some(project_config) => (project_config, licensed.lockfile_dir.as_path()),
-            None => (self.config, self.dir),
         };
         let layout = lockfile_layout(layout_config, &licensed.lockfile_dir, &lockfile)?;
         let package_dirs =

@@ -42,19 +42,6 @@ impl Lockfile {
         format!("pnpm-lock.{stringified}.yaml")
     }
 
-    /// Whether `file_name` names a branch lockfile.
-    ///
-    /// Both dots are literal and the branch segment is non-empty, which
-    /// keeps `pnpm-lock.yaml` itself (and unrelated files) out of the
-    /// scan that feeds merging and [`Self::clean_git_branch_lockfiles`].
-    #[must_use]
-    pub fn is_git_branch_file_name(file_name: &str) -> bool {
-        file_name
-            .strip_prefix("pnpm-lock.")
-            .and_then(|rest| rest.strip_suffix(".yaml"))
-            .is_some_and(|branch| !branch.is_empty())
-    }
-
     /// Every branch lockfile in `lockfile_dir`, as full paths.
     ///
     /// A missing directory yields no paths rather than an error: the
@@ -71,7 +58,7 @@ impl Lockfile {
             if entry
                 .file_name()
                 .to_str()
-                .is_some_and(Lockfile::is_git_branch_file_name)
+                .is_some_and(pnpm_fs::is_git_branch_lockfile_name)
             {
                 paths.push(entry.path());
             }

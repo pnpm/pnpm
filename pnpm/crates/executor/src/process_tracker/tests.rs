@@ -687,7 +687,8 @@ fn a_handler_that_runs_before_the_join_relays_what_the_child_missed() {
 /// that land together, and the relay sends them back to back. The `TERM`
 /// recorder is started before the leader ignores `TERM`, and a background
 /// job ignores `INT`, which it never needs to trap. Recording rather than
-/// exiting gives a later signal something to arrive at.
+/// exiting gives a later signal something to arrive at. The `INT` recorder
+/// holds as [`trap_interrupt_and_hold`] does.
 fn record_signals(received: &Path, ready: &Path) -> Command {
     let mut command = Command::new("sh");
     command
@@ -695,7 +696,7 @@ fn record_signals(received: &Path, ready: &Path) -> Command {
         .arg(concat!(
             r#"sh -c "trap 'echo TERM >> \"\$RECEIVED\"' TERM; : > \"\$TERM_READY\"; while :; do sleep 0.05; done" & "#,
             r#"trap 'echo INT >> "$RECEIVED"' INT; trap '' TERM; "#,
-            r#": > "$INT_READY"; while :; do sleep 0.05; done"#,
+            r#": > "$INT_READY"; while :; do sleep 0.05 & wait $!; done"#,
         ))
         .env("RECEIVED", received)
         .env("INT_READY", ready.with_extension("int"))
@@ -709,12 +710,15 @@ fn record_signals(received: &Path, ready: &Path) -> Command {
 ///
 /// It leads a process group of its own, which is the child a terminal's
 /// signals never reach and the child a parallel run spawns.
+///
+/// It holds in `wait`, because bash 3.2, the `sh` of macOS, can drop a
+/// `SIGINT` that arrives as a foreground command exits.
 fn trap_interrupt_and_hold(trapped: &Path) -> Command {
     let mut command = Command::new("sh");
     command
         .arg("-c")
         .arg(format!(
-            "trap 'exit 42' INT; : > '{trapped}.tmp'; mv '{trapped}.tmp' '{trapped}'; while :; do sleep 0.05; done",
+            "trap 'exit 42' INT; : > '{trapped}.tmp'; mv '{trapped}.tmp' '{trapped}'; while :; do sleep 0.05 & wait $!; done",
             trapped = trapped.display(),
         ))
         .process_group(0);

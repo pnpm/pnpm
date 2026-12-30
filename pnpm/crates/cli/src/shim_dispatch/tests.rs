@@ -227,6 +227,49 @@ fn runtime_pin_prefers_the_manifest_over_version_files() {
 }
 
 #[test]
+fn runtime_pin_reads_alternate_manifest_formats() {
+    for basename in ["package.json5", "package.yaml"] {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(
+            root.path().join(basename),
+            serde_json::json!({
+                "devEngines": { "runtime": { "name": "node", "version": "22.0.0" } },
+            })
+            .to_string(),
+        )
+        .unwrap();
+        assert_eq!(
+            runtime_pin(root.path(), "node").map(|pin| pin.0).as_deref(),
+            Some("22.0.0"),
+            "{basename}",
+        );
+    }
+}
+
+#[test]
+fn package_manager_pin_reads_alternate_manifest_formats() {
+    for basename in ["package.json5", "package.yaml"] {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(
+            root.path().join(basename),
+            serde_json::json!({ "packageManager": "pnpm@10.0.0" }).to_string(),
+        )
+        .unwrap();
+        let (version, hash) = super::settings::manifest_package_manager_pin(
+            root.path(),
+            crate::engine_pm::channel::PackageManager::Pnpm,
+        )
+        .unwrap();
+        assert_eq!(version, "10.0.0", "{basename}");
+        assert_eq!(
+            hash,
+            pnpm_crypto_hash::create_hex_hash_bytes(&fs::read(root.path().join(basename)).unwrap()),
+            "{basename}",
+        );
+    }
+}
+
+#[test]
 fn nvmrc_aliases_are_runtime_selectors() {
     let root = tempfile::tempdir().unwrap();
     for (nvm_version, runtime_selector) in [
@@ -403,6 +446,33 @@ fn managed_runtime_must_resolve_inside_the_global_store() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn managed_runtime_reads_alternate_manifest_formats() {
+    for basename in ["package.json5", "package.yaml"] {
+        let root = tempfile::tempdir().unwrap();
+        let store = root.path().join("store/links");
+        let package = store.join("node/22/slot/node_modules/node");
+        let environment_modules = root.path().join("state/environment/node_modules");
+        fs::create_dir_all(package.join("bin")).unwrap();
+        fs::create_dir_all(&environment_modules).unwrap();
+        fs::write(package.join(basename), r#"{"name":"node","bin":{"node":"bin/node"}}"#).unwrap();
+        fs::write(package.join("bin/node"), "runtime").unwrap();
+        std::os::unix::fs::symlink(&package, environment_modules.join("node")).unwrap();
+        assert_eq!(
+            managed_runtime_bin(
+                root.path()
+                    .join("state/environment")
+                    .as_path(),
+                "node",
+                &store
+            ),
+            Some(fs::canonicalize(package.join("bin/node")).unwrap()),
+            "{basename}",
+        );
+    }
+}
+
 /// [`super::runtime_env::managed_runtime_bin`] only accepts a runtime that resolves into the
 /// global virtual store, which the hoisted linker never writes to.
 #[test]
@@ -526,6 +596,20 @@ fn package_root_is_the_nearest_manifest_ancestor() {
     assert_eq!(package_dir_of_target(&nested_target), Some(package));
     assert_eq!(package_dir_of_target(&root.path().join("cli.js")), Some(root.path().to_path_buf()));
     assert_eq!(package_dir_of_target(Path::new(std::path::MAIN_SEPARATOR_STR)), None);
+}
+
+#[test]
+fn package_root_is_the_nearest_manifest_ancestor_in_any_format() {
+    for basename in ["package.json5", "package.yaml"] {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("package.json"), r#"{"name":"workspace"}"#).unwrap();
+        let package = root.path().join("workspace-package");
+        let nested_target = package.join("dist/bin/cli.js");
+        fs::create_dir_all(nested_target.parent().unwrap()).unwrap();
+        fs::write(package.join(basename), r#"{"name":"tool"}"#).unwrap();
+        fs::write(&nested_target, "").unwrap();
+        assert_eq!(package_dir_of_target(&nested_target), Some(package), "{basename}");
+    }
 }
 
 #[cfg(windows)]
@@ -775,6 +859,24 @@ fn provider_identity_supports_workspace_packages() {
 }
 
 #[test]
+fn provider_identity_reads_alternate_manifest_formats() {
+    for basename in ["package.json5", "package.yaml"] {
+        let root = tempfile::tempdir().unwrap();
+        let package = root.path().join("tool");
+        fs::create_dir_all(&package).unwrap();
+        fs::write(package.join(basename), r#"{"name":"tool","version":"1.0.0"}"#).unwrap();
+        fs::write(package.join("cli.js"), "").unwrap();
+        let provider = provider_of_target(&package.join("cli.js")).unwrap();
+        assert_eq!(provider.name, "tool", "{basename}");
+        assert_eq!(
+            provider.manifest_hash,
+            pnpm_crypto_hash::create_hex_hash_bytes(&fs::read(package.join(basename)).unwrap()),
+            "{basename}",
+        );
+    }
+}
+
+#[test]
 fn runtime_promptless_policy_matrix() {
     use super::runtime_runs_promptless;
     // Auto defers to artifact authentication: stable release yes, rc no.
@@ -834,4 +936,36 @@ fn a_rustup_target_keeps_a_path_that_is_not_text() {
     install_native_shim_from(&source, &bin_dir, "tool", &target).unwrap();
 
     assert_eq!(native_shim_target(&bin_dir, "tool").unwrap(), Some(target));
+}
+
+#[test]
+fn a_failed_publication_restores_the_previous_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("pnpm");
+    fs::write(&source, "dispatcher").unwrap();
+    let bin_dir = dir.path().join("bin");
+    let previous = ShimTarget::Executable(dir.path().join("global/previous/bin/tool"));
+    let replacement = ShimTarget::Executable(dir.path().join("global/replacement/bin/tool"));
+    install_native_shim_from(&source, &bin_dir, "tool", &previous).unwrap();
+
+    let missing_source = dir.path().join("missing-pnpm");
+    assert!(install_native_shim_from(&missing_source, &bin_dir, "tool", &replacement).is_err());
+
+    assert_eq!(native_shim_target(&bin_dir, "tool").unwrap(), Some(previous));
+    let executable = pnpm_cmd_shim::native_shim_executable_path(&bin_dir, "tool");
+    assert_eq!(fs::read(executable).unwrap(), b"dispatcher");
+}
+
+#[test]
+fn a_failed_publication_removes_the_new_target_when_there_was_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin_dir = dir.path().join("bin");
+    let target = ShimTarget::Executable(dir.path().join("global/bin/tool"));
+    let missing_source = dir.path().join("missing-pnpm");
+
+    assert!(install_native_shim_from(&missing_source, &bin_dir, "tool", &target).is_err());
+
+    assert_eq!(native_shim_target(&bin_dir, "tool").unwrap(), None);
+    let target_file = pnpm_cmd_shim::native_shim_target_path(&bin_dir, "tool");
+    assert!(!target_file.exists());
 }

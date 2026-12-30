@@ -1,11 +1,11 @@
 use super::{
     BomRef,
-    DepType,
+    RootImporterId,
+    SbomArgs,
     SbomComponentType,
     SbomResult,
     confined_importer_dir,
     installed_layouts::InstalledLayouts,
-    license_texts::LicenseTextMode,
     manifest_reads::ManifestReads,
     metadata::{
         SanitizedRegistries,
@@ -14,6 +14,7 @@ use super::{
         extract_description,
         extract_repository,
     },
+    runtime_reach::RuntimeReach,
     walk::{
         ImporterComponents,
         TransitiveEdges,
@@ -26,10 +27,8 @@ use super::{
 use crate::state::State;
 use pnpm_lockfile::{
     Lockfile,
-    PackageKey,
     PeerSatisfactionEdges,
     PkgName,
-    SnapshotEntry,
 };
 use pnpm_modules_yaml::IncludedDependencies as IncludeFilter;
 use pnpm_package_is_installable::InstallabilityOptions;
@@ -38,58 +37,7 @@ use pnpm_package_manifest::{
     extract_license,
     safe_read_project_manifest_from_dir,
 };
-use std::{
-    collections::{
-        HashMap,
-        HashSet,
-    },
-    path::Path,
-};
-
-/// Every package's dependency type. A peer-satisfaction edge does not pass
-/// the dependent's type on, whatever groups the run includes.
-fn detect_dep_types(
-    lockfile: &pnpm_lockfile::Lockfile,
-    transitive: TransitiveEdges<'_>,
-) -> HashMap<PackageKey, DepType> {
-    let snapshots = lockfile.snapshots.as_ref();
-    let mut dep_types: HashMap<PackageKey, DepType> = HashMap::new();
-
-    let dev_keys =
-        importer_roots(lockfile, |importer| std::slice::from_ref(&importer.dev_dependencies));
-    let prod_keys =
-        importer_roots(lockfile, |importer| std::slice::from_ref(&importer.dependencies));
-    let optional_keys =
-        importer_roots(lockfile, |importer| std::slice::from_ref(&importer.optional_dependencies));
-    let prod_keys = [prod_keys, optional_keys].concat();
-
-    for key in reachable_keys(snapshots, dev_keys, transitive) {
-        dep_types.insert(key, DepType::DevOnly);
-    }
-    // A package the dev walk reached and the prod walk reaches too is
-    // production, not dev-only.
-    for key in reachable_keys(snapshots, prod_keys, transitive) {
-        dep_types.insert(key, DepType::ProdOnly);
-    }
-    dep_types
-}
-
-/// The snapshot keys every importer's chosen dependency maps resolve to.
-fn importer_roots<'a>(
-    lockfile: &'a pnpm_lockfile::Lockfile,
-    maps: impl Fn(
-        &'a pnpm_lockfile::ProjectSnapshot,
-    ) -> &'a [Option<pnpm_lockfile::ResolvedDependencyMap>],
-) -> Vec<PackageKey> {
-    lockfile.importers
-        .values()
-        .map(maps)
-        .map(|maps| maps.iter())
-        .flat_map(std::iter::Iterator::flatten)
-        .flatten()
-        .filter_map(|(name, spec)| spec.version.resolved_key(name))
-        .collect()
-}
+use std::path::Path;
 
 /// The dependencies of `importer` that `include` keeps, in name order within each
 /// group. Production dependencies come first: when several dependencies share a
@@ -117,84 +65,72 @@ pub(super) fn sorted_importer_dependencies(
         .collect()
 }
 
-/// Every package `initial_keys` reach, each listed once.
-fn reachable_keys(
-    snapshots: Option<&HashMap<PackageKey, SnapshotEntry>>,
-    initial_keys: Vec<PackageKey>,
-    transitive: TransitiveEdges<'_>,
-) -> Vec<PackageKey> {
-    let mut walked: HashSet<PackageKey> = HashSet::new();
-    let mut reached = Vec::new();
-    let mut queue = initial_keys;
-
-    while let Some(key) = queue.pop() {
-        if !walked.insert(key.clone()) {
-            continue;
-        }
-        if let Some(snapshot) = snapshots.and_then(|snapshots| snapshots.get(&key)) {
-            queue.extend(transitive.children(&key, snapshot));
-        }
-        reached.push(key);
-    }
-    reached
-}
-
 pub(super) fn collect_components(
+    args: &SbomArgs,
     state: &State,
-    include: IncludeFilter,
-    sbom_type: SbomComponentType,
-    exclude_peers: bool,
-    filter_importer_ids: Option<&[&str]>,
+    peer_edges: &PeerSatisfactionEdges,
+    importer_ids: &[String],
+    project: Option<&str>,
     installed: &InstalledLayouts,
-    license_texts: LicenseTextMode,
 ) -> miette::Result<SbomResult> {
     let lockfile = required_sbom_lockfile(state)?;
+    let include = args.include_filter(state.config.optional);
 
-    let lockfile_dir = state.lockfile_dir().to_path_buf();
-    let (manifest, root_manifest) = read_sbom_manifests(state, &lockfile_dir, filter_importer_ids)?;
+    let lockfile_dir = state.lockfile_dir();
+    let root_id = RootImporterId(project.unwrap_or("."));
+    let (manifest, root_manifest) = read_sbom_manifests(state, lockfile_dir, root_id)?;
     let root = RootMetadata::from_manifests(&manifest, root_manifest.as_ref());
-    let peer_edges = PeerSatisfactionEdges::of_lockfile(lockfile, state.config.peer_edge_options());
-    let dep_types = detect_dep_types(lockfile, TransitiveEdges::classifying(include, &peer_edges));
-
+    let runtime = RuntimeReach::of_importers(
+        lockfile,
+        importer_ids.to_vec(),
+        TransitiveEdges::classifying(include, peer_edges),
+    );
     let ctx = component_walk_context(
         state,
         lockfile,
-        &dep_types,
+        &runtime,
         installed,
-        TransitiveEdges::walking(include, &peer_edges),
+        TransitiveEdges::walking(include, peer_edges),
     );
 
     let mut stores = WalkStores {
-        queue: initial_importer_ids(lockfile, filter_importer_ids),
-        manifests: ManifestReads::new(license_texts),
+        // The walk pops from the end, and the first importer to reach a
+        // package installed in several projects decides its metadata.
+        queue: importer_ids
+            .iter()
+            .rev()
+            .cloned()
+            .collect(),
+        manifests: ManifestReads::new(args.license_text_mode()),
         ..Default::default()
     };
     walk_importer_components(
         &ImporterComponents {
             lockfile,
-            lockfile_dir: &lockfile_dir,
+            lockfile_dir,
             include,
-            exclude_peers,
+            exclude_peers: args.dependencies.exclude_peers,
+            root_id,
             root_ref: &root.bom_ref,
             ctx: &ctx,
         },
         &mut stores,
     )?;
 
-    Ok(assemble_sbom_result(root, sbom_type, stores))
+    Ok(assemble_sbom_result(root, args.document.sbom_type, stores))
 }
 
 fn component_walk_context<'a>(
     state: &'a State,
-    lockfile: &'a pnpm_lockfile::Lockfile,
-    dep_types: &'a HashMap<pnpm_lockfile::PackageKey, DepType>,
+    lockfile: &'a Lockfile,
+    runtime: &'a RuntimeReach,
     installed: &'a InstalledLayouts,
     transitive: TransitiveEdges<'a>,
 ) -> WalkContext<'a> {
     WalkContext {
         snapshots: lockfile.snapshots.as_ref(),
         packages: lockfile.packages.as_ref(),
-        dep_types,
+        runtime,
         registries: SanitizedRegistries::new(state.config.registry_context()),
         installed,
         transitive,
@@ -271,19 +207,6 @@ fn resolve_root_field(
     if declared { extract(manifest) } else { root_manifest.and_then(extract) }
 }
 
-/// The importers the walk starts from, in reverse order: the walk pops
-/// them from the end, and the first importer to reach a package installed in
-/// several projects decides its metadata.
-fn initial_importer_ids(lockfile: &Lockfile, filter_importer_ids: Option<&[&str]>) -> Vec<String> {
-    let mut importer_ids: Vec<String> = lockfile.importers
-        .keys()
-        .filter(|id| filter_importer_ids.is_none_or(|ids| ids.contains(&id.as_str())))
-        .cloned()
-        .collect();
-    importer_ids.sort_unstable_by(|left, right| right.cmp(left));
-    importer_ids
-}
-
 /// The manifest the SBOM's root component describes, and the workspace root
 /// manifest it inherits absent fields from. Only a `--filter` that narrows the
 /// run to one importer below the lockfile directory has the second: otherwise
@@ -296,7 +219,7 @@ fn initial_importer_ids(lockfile: &Lockfile, filter_importer_ids: Option<&[&str]
 fn read_sbom_manifests(
     state: &State,
     lockfile_dir: &Path,
-    filter_importer_ids: Option<&[&str]>,
+    RootImporterId(root_id): RootImporterId<'_>,
 ) -> miette::Result<(serde_json::Value, Option<serde_json::Value>)> {
     let fallback = |importer_id: &str| {
         if state.active_importer_id() == importer_id && state.manifest.path().exists() {
@@ -308,16 +231,15 @@ fn read_sbom_manifests(
     let root_manifest =
         safe_read_project_manifest_from_dir(lockfile_dir)?.unwrap_or_else(|| fallback("."));
 
-    let single_id = match filter_importer_ids {
-        Some(&[single_id]) if single_id != "." => single_id,
-        _ => return Ok((root_manifest, None)),
-    };
+    if root_id == "." {
+        return Ok((root_manifest, None));
+    }
 
-    let project_manifest = match confined_importer_dir(lockfile_dir, single_id) {
+    let project_manifest = match confined_importer_dir(lockfile_dir, root_id) {
         Some(dir) => {
-            safe_read_project_manifest_from_dir(&dir)?.unwrap_or_else(|| fallback(single_id))
+            safe_read_project_manifest_from_dir(&dir)?.unwrap_or_else(|| fallback(root_id))
         }
-        None => fallback(single_id),
+        None => fallback(root_id),
     };
 
     Ok((project_manifest, Some(root_manifest)))

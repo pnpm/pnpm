@@ -22,6 +22,7 @@ use crate::{
     render,
 };
 use indexmap::IndexMap;
+use pnpm_yaml_document_sync::NodeTags;
 use std::ops::Range;
 use yamlpatch::{
     Op,
@@ -204,6 +205,7 @@ pub(super) fn replace_values_batch(
     }
     let document =
         Document::new(text.to_string()).map_err(yamlpatch::Error::from).map_err(Box::new)?;
+    let tags = NodeTags::new(text);
     let mut splices = Vec::with_capacity(latest.len());
     for (idx, (path, key, specifier)) in fallbacks.iter().enumerate() {
         if latest.get(&(path.as_slice(), key.as_str())) != Some(&idx) {
@@ -216,10 +218,7 @@ pub(super) fn replace_values_batch(
             .map(std::convert::Into::into)
             .map(Component::Key)
             .collect();
-        let route = Route::from(components);
-        let feature = yamlpatch::route_to_feature_pretty(&route, &document).map_err(Box::new)?;
-        let exact = yamlpatch::route_to_feature_exact(&route, &document).map_err(Box::new)?;
-        splices.push(fallback_splice(&document, &feature, exact.as_ref(), specifier));
+        splices.push(fallback_splice(&document, &tags, &Route::from(components), specifier)?);
     }
     let mut out = apply_splices(text, splices);
     if !out.ends_with('\n') {
@@ -231,34 +230,37 @@ pub(super) fn replace_values_batch(
 
 fn fallback_splice(
     document: &Document,
-    feature: &yamlpath::Feature,
-    exact: Option<&yamlpath::Feature>,
+    tags: &NodeTags,
+    route: &Route<'_>,
     specifier: &str,
-) -> (Range<usize>, String) {
-    let with_ws = document.extract_with_leading_whitespace(feature);
-    let ws_start = feature.location.byte_span.0 - (with_ws.len() - document.extract(feature).len());
-    let Some(colon_pos) = find_key_value_colon(with_ws, ws_start, feature, exact) else {
-        return (
+) -> Result<(Range<usize>, String), Box<yamlpatch::Error>> {
+    let feature = yamlpatch::route_to_feature_pretty(route, document).map_err(Box::new)?;
+    let value_start = yamlpatch::route_to_feature_exact(route, document)
+        .map_err(Box::new)?
+        .map(|value| tags.node_start(value.location.byte_span.0));
+    let with_ws = document.extract_with_leading_whitespace(&feature);
+    let ws_start =
+        feature.location.byte_span.0 - (with_ws.len() - document.extract(&feature).len());
+    let Some(colon_pos) = find_key_value_colon(with_ws, ws_start, &feature, value_start) else {
+        return Ok((
             feature.location.byte_span.0..feature.location.byte_span.1,
             render::render_value(specifier),
-        );
+        ));
     };
     let span = ws_start..feature.location.byte_span.1;
-    let key_indent = yamlpatch::extract_leading_whitespace(document, feature);
-    (span, format_rendered_block_or_scalar(&with_ws[..=colon_pos], key_indent, specifier))
+    let key_indent = yamlpatch::extract_leading_whitespace(document, &feature);
+    Ok((span, format_rendered_block_or_scalar(&with_ws[..=colon_pos], key_indent, specifier)))
 }
 
 fn find_key_value_colon(
     with_ws: &str,
     ws_start: usize,
     feature: &yamlpath::Feature,
-    exact: Option<&yamlpath::Feature>,
+    value_start: Option<usize>,
 ) -> Option<usize> {
-    match exact {
-        Some(val_feature)
-            if val_feature.location.byte_span.0 > feature.location.byte_span.0 =>
-        {
-            let prefix_end = (val_feature.location.byte_span.0 - ws_start).min(with_ws.len());
+    match value_start {
+        Some(value_start) if value_start > feature.location.byte_span.0 => {
+            let prefix_end = (value_start - ws_start).min(with_ws.len());
             with_ws[..prefix_end].rfind(':')
         }
         Some(_) => None,

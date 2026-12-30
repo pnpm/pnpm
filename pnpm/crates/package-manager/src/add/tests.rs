@@ -19,6 +19,7 @@ use super::{
     Add,
     AddOptions,
     AddOwned,
+    range_style::SaveRangeStyle,
 };
 use crate::ResolvedPackages;
 use pnpm_config::Config;
@@ -52,7 +53,7 @@ fn test_add<'a>(
             config,
             lockfile: crate::CommandLockfile::loaded(None, None),
             package_names,
-            range_spec_style: RangeSpecStyle::Major,
+            range_spec_style: SaveRangeStyle::Default(RangeSpecStyle::Major),
             lockfile_only: false,
             save_types: Some(false),
         },
@@ -171,7 +172,7 @@ async fn add_npm_selector_in_workspace(
             config,
             lockfile: crate::CommandLockfile::loaded(None, None),
             package_names: &package_names,
-            range_spec_style: RangeSpecStyle::Major,
+            range_spec_style: SaveRangeStyle::Default(RangeSpecStyle::Major),
             lockfile_only: true,
             save_types: Some(false),
         },
@@ -254,7 +255,7 @@ async fn add_jsr_selector(selector: &str) -> Option<String> {
             config,
             lockfile: crate::CommandLockfile::loaded(None, None),
             package_names: &package_names,
-            range_spec_style: RangeSpecStyle::Major,
+            range_spec_style: SaveRangeStyle::Default(RangeSpecStyle::Major),
             lockfile_only: true,
             save_types: Some(false),
         },

@@ -1,6 +1,6 @@
 //! Building a package into its global virtual store slot.
 //!
-//! A slot's package directory is final once its `package.json` exists:
+//! A slot's package directory is final once its completion marker exists:
 //! its files never change afterwards, so installs share slots without
 //! locks. The link phase imports a package that this install builds into
 //! a staging directory beside the slot's package directory
@@ -62,12 +62,10 @@ pub(super) fn build<Reporter: self::Reporter>(
     cache_key: Option<&str>,
 ) -> Result<(), BuildModulesError> {
     let layout = context.directories.layout;
-    let slot = PlacedPackage {
-        target: crate::build_modules::slots::virtual_store_dir_for_key(layout, snapshot_key),
-        staging: layout.staging_package_dir(snapshot_key),
-        placed: false,
-    };
-    let slot = PlacedPackage { placed: slot.is_placed()?, ..slot };
+    let slot = PlacedPackage::probe(
+        crate::build_modules::slots::virtual_store_dir_for_key(layout, snapshot_key),
+        layout.staging_package_dir(snapshot_key),
+    )?;
     let overlay = side_effects::cached_overlay(context, snapshot_key, candidate, cache_key);
     // `overlay` is set for a rebuild only when it skips cached builds, and
     // the placed slot already holds that build.
@@ -135,7 +133,9 @@ fn settle_built(
         }
         return Ok(());
     };
-    slot.place_staged(if slot.placed { WhenPlaced::Replace } else { WhenPlaced::Keep })?;
+    let when_placed =
+        if rebuilds_placed(context, candidate) { slot.when_rebuilt() } else { WhenPlaced::Keep };
+    slot.place_staged(when_placed)?;
     // Only once the package is placed, so a cache row always names a placed
     // package, and no install imports it into a slot a build still places.
     side_effects::upload_side_effects_cache(
@@ -291,20 +291,51 @@ impl StagedFrom {
 struct PlacedPackage {
     target: PathBuf,
     staging: PathBuf,
-    /// Whether `target` held the package when the build began.
+    /// The manifest the pristine package ships, which its import places
+    /// last. Taken before the build, whose scripts may add or rename one.
+    marker: PathBuf,
+    /// Whether `target` held the package when the build began. Only
+    /// `package.json` proves it: a slot that holds just an alternate
+    /// manifest may be an interrupted import of a build that adds one.
     placed: bool,
+    /// Whether `target` held `marker` when the build began.
+    held_marker: bool,
 }
 
 impl PlacedPackage {
+    fn probe(target: PathBuf, staging: PathBuf) -> Result<Self, BuildModulesError> {
+        let marker = manifest_name(&staging);
+        let slot = Self { target, staging, marker, placed: false, held_marker: false };
+        Ok(Self { placed: slot.is_placed()?, held_marker: slot.holds_marker()?, ..slot })
+    }
+
     /// Whether the slot holds the package. Its `package.json` is written
     /// last by an import and is part of a renamed build, so its presence
     /// means the directory is final.
     fn is_placed(&self) -> Result<bool, BuildModulesError> {
-        crate::build_modules::slots::package_is_placed(&self.target)
-            .map_err(|source| BuildModulesError::PlaceBuiltPackage {
-                path: self.target.clone(),
-                source,
-            })
+        self.inspect(crate::build_modules::slots::package_is_placed(&self.target))
+    }
+
+    fn holds_marker(&self) -> Result<bool, BuildModulesError> {
+        self.inspect(self.target.join(&self.marker).try_exists())
+    }
+
+    /// Whether another install placed what this one has staged. An
+    /// alternate manifest proves it when the build kept it as the manifest,
+    /// because every import of the package then places it last.
+    fn holds_staged(&self) -> Result<bool, BuildModulesError> {
+        Ok(self.is_placed()? || manifest_name(&self.staging) == self.marker && self.holds_marker()?)
+    }
+
+    fn inspect(&self, result: io::Result<bool>) -> Result<bool, BuildModulesError> {
+        result.map_err(|source| BuildModulesError::PlaceBuiltPackage {
+            path: self.target.clone(),
+            source,
+        })
+    }
+
+    fn when_rebuilt(&self) -> WhenPlaced {
+        if self.placed || self.held_marker { WhenPlaced::Replace } else { WhenPlaced::Keep }
     }
 
     /// Stage a package for the build. A placed package that the link phase
@@ -326,7 +357,8 @@ impl PlacedPackage {
 
     /// Import a cached build into the slot, as the link phase imports any
     /// package. A cached build that restores symlinks is staged and
-    /// renamed instead, so its `package.json` never appears before them.
+    /// renamed instead, so its completion marker never appears
+    /// before them.
     fn place_cached<Reporter: self::Reporter>(
         &self,
         context: &BuildOneSnapshot<'_>,
@@ -349,8 +381,8 @@ impl PlacedPackage {
         self.place_staged(WhenPlaced::Keep)
     }
 
-    /// Rename the staged package into the slot. A directory without a
-    /// `package.json` is an import that did not finish, and the staged
+    /// Rename the staged package into the slot. A directory without
+    /// the completion marker is an import that did not finish, and the staged
     /// package takes its place.
     fn place_staged(&self, when_placed: WhenPlaced) -> Result<(), BuildModulesError> {
         const ATTEMPTS: usize = 3;
@@ -359,7 +391,7 @@ impl PlacedPackage {
                 Ok(()) => return Ok(()),
                 Err(error) => error,
             };
-            if when_placed.keeps_placed() && self.is_placed()? {
+            if when_placed.keeps_placed() && self.holds_staged()? {
                 self.discard_staging();
                 return Ok(());
             }
@@ -425,3 +457,14 @@ impl PlacedPackage {
         }
     }
 }
+
+/// The basename of the manifest in `dir`, `package.json` when it has none.
+fn manifest_name(dir: &Path) -> PathBuf {
+    pnpm_package_manifest::project_manifest_path(dir)
+        .file_name()
+        .expect("a manifest path has a basename")
+        .into()
+}
+
+#[cfg(test)]
+mod tests;

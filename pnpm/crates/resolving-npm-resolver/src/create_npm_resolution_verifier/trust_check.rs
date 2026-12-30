@@ -1,6 +1,7 @@
 use super::{
     NpmResolutionVerifier,
     format_trust_violation,
+    policy_snapshot::NEGATED_EXCLUDES_KEY,
 };
 use crate::{
     TrustCheckOptions,
@@ -27,6 +28,7 @@ impl NpmResolutionVerifier {
             "integrityRequired",
             "variationResolutionsVerified",
             "partialPublishTimes",
+            "versionTimeRequiredWhenStrict",
         ]
         .into_iter()
         .all(|flag| {
@@ -35,13 +37,21 @@ impl NpmResolutionVerifier {
                 .and_then(JsonValue::as_bool)
                 .unwrap_or(false)
         });
-        if !recorded_every_unconditional_rule {
+        if !recorded_every_unconditional_rule || !self.past_check_read_negation(cached_policy) {
             return false;
         }
 
         ["namedRegistriesRouting", "registriesRouting", "registryOptions"]
             .into_iter()
             .all(|key| cached_policy.get(key) == self.policy_snapshot.get(key))
+    }
+
+    fn past_check_read_negation(&self, cached_policy: &serde_json::Map<String, JsonValue>) -> bool {
+        cached_policy.contains_key(NEGATED_EXCLUDES_KEY)
+            || !self.release_age.sorted_excludes
+                .iter()
+                .chain(&self.trust.sorted_excludes)
+                .any(|exclude| exclude.starts_with('!'))
     }
 
     /// Run the resolver-time `failIfTrustDowngraded` check against the
@@ -63,7 +73,7 @@ impl NpmResolutionVerifier {
             trust_policy_exclude: self.trust.exclude.as_ref(),
             trust_policy_ignore_after_minutes: self.trust.ignore_after,
             now: self.now,
-            ignore_missing_time_field: self.metadata.ignore_missing_time_field,
+            ignore_missing_time_field: self.allows_missing_time(registry),
             warn: Some(self.metadata.http_client.warning_handler()),
         };
         match fail_if_trust_downgraded(meta.as_ref(), version, &trust_opts) {

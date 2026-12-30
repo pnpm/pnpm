@@ -12,11 +12,9 @@ use pnpr_error::RegistryError;
 use pnpr_registry::Registry;
 
 impl Features {
-    /// At least one top-level surface must be served; a server with no
-    /// registry surface (no registries declared, or `--disable-registry`) and
-    /// the resolver disabled would answer only `/-/ping` and the account
-    /// endpoints. Checked at config load and again in the serve/router
-    /// entry points for programmatically built configs.
+    /// At least one top-level surface must be served. Checked at config
+    /// load and again in the serve/router entry points for programmatically
+    /// built configs.
     pub fn ensure_a_feature_is_enabled(&self) -> Result<(), RegistryError> {
         if self.registry.enabled
             || self.resolver.enabled
@@ -26,9 +24,8 @@ impl Features {
             Ok(())
         } else {
             Err(RegistryError::InvalidConfig {
-                reason: "nothing to serve: the npm-registry surface is off (no `registries:` \
-                         declared, or `--disable-registry`), the resolver is disabled, and \
-                         artifacts and the pipeline surface are disabled"
+                reason: "nothing to serve: the npm-registry, resolver, artifacts, and pipeline \
+                         surfaces are all disabled"
                     .to_string(),
             })
         }

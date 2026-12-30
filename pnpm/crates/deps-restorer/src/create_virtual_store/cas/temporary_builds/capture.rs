@@ -6,7 +6,6 @@ use super::super::super::{
 use pnpm_lockfile::PackageKey;
 use std::{
     collections::HashSet,
-    fs,
     sync::Arc,
 };
 
@@ -27,7 +26,7 @@ pub(super) fn apply(
         }
         let manifest = read_manifest(&directory)
             .map_err(|source| CreateVirtualStoreError::LoadedBuildIo {
-                path: directory.join("package.json"),
+                path: pnpm_package_manifest::project_manifest_path(&directory),
                 source,
             })?;
         fetched.package_manifests.insert(key.clone(), Arc::new(manifest));
@@ -105,12 +104,12 @@ fn update_prefetch(
     };
 }
 
+/// The built package's manifest, or an empty object when it ships none.
 fn read_manifest(directory: &std::path::Path) -> std::io::Result<serde_json::Value> {
-    match fs::read(directory.join("package.json")) {
-        Ok(bytes) => {
-            pnpm_package_manifest::parse_manifest_bytes(&bytes).map_err(std::io::Error::other)
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(serde_json::json!({})),
-        Err(error) => Err(error),
-    }
+    pnpm_package_manifest::safe_read_project_manifest_from_dir(directory)
+        .map(|manifest| manifest.unwrap_or_else(|| serde_json::json!({})))
+        .map_err(std::io::Error::other)
 }
+
+#[cfg(test)]
+mod tests;

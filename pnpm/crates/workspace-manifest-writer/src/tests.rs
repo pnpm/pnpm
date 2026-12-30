@@ -946,11 +946,54 @@ mod minimum_release_age_exclude_prune {
         run_with(
             original,
             &UpdateWorkspaceManifestOptions {
-                prune_minimum_release_age_excludes: true,
-                resolved_package_versions: resolved,
+                prune_minimum_release_age_excludes: resolved,
                 ..Default::default()
             },
         )
+    }
+
+    #[test]
+    fn grouped_age_exclusions_preserve_comments_and_siblings() {
+        let original =
+            "agePolicy:\n  min: 7d\n  exclude:\n    - gone\n    - kept # reason\n  unused: prune\n";
+        let out = run_age_cleanup(Some(original), Some(&resolved(&[("kept", &["1.0.0"])])));
+        assert_eq!(out.unwrap(), original.replace("    - gone\n", ""));
+    }
+
+    #[test]
+    fn grouped_age_exclusions_allow_indentless_sequences() {
+        let original =
+            "agePolicy:\n  min: 7d\n  exclude:\n  - gone\n  - kept # reason\n  unused: prune\n";
+        let out = run_age_cleanup(Some(original), Some(&resolved(&[("kept", &["1.0.0"])])));
+        assert_eq!(out.unwrap(), original.replace("  - gone\n", ""));
+    }
+
+    #[test]
+    fn pruning_last_grouped_exclusion_does_not_restore_shadowed_entries() {
+        let original =
+            "minimumReleaseAgeExclude: [old]\nagePolicy:\n  min: 7d\n  exclude: [gone]\n";
+        let out = run_age_cleanup(Some(original), Some(&resolved(&[])));
+        assert_eq!(out.unwrap(), original.replace("[gone]", "[]"));
+    }
+
+    #[test]
+    fn pruning_an_inline_group_leaves_the_minimum() {
+        let original = "agePolicy: {min: 7d, exclude: [gone]}\n";
+        let out = run_age_cleanup(Some(original), Some(&resolved(&[])));
+        assert_eq!(out.unwrap(), original.replace("[gone]", "[]"));
+    }
+
+    #[test]
+    fn additions_use_the_grouped_age_policy() {
+        let out = run_with(
+            Some("agePolicy:\n  min: 7d\n"),
+            &UpdateWorkspaceManifestOptions {
+                added_minimum_release_age_excludes: &["example@1.0.0".to_owned()],
+                ..Default::default()
+            },
+        );
+        let text = out.unwrap();
+        assert!(text.contains("  exclude:\n    - example@1.0.0"), "{text}");
     }
 
     #[test]
@@ -1128,8 +1171,7 @@ mod trust_policy_exclude_prune {
         run_with(
             original,
             &UpdateWorkspaceManifestOptions {
-                prune_trust_policy_excludes: true,
-                resolved_package_versions: resolved,
+                prune_trust_policy_excludes: resolved,
                 ..Default::default()
             },
         )
@@ -1139,7 +1181,7 @@ mod trust_policy_exclude_prune {
     fn drops_a_versioned_entry_whose_version_is_no_longer_resolved() {
         let original = "packages:\n  - '*'\ntrustPolicyExclude:\n  - foo@1.0.0\n";
         let out = run_trust_cleanup(Some(original), Some(&resolved(&[("foo", &["2.0.0"])])));
-        assert_eq!(out.as_deref(), Some("packages:\n  - '*'\n"));
+        assert_eq!(out.as_deref(), Some("packages:\n  - '*'\ntrustPolicyExclude:\n  []\n"));
     }
 
     #[test]
@@ -1190,10 +1232,10 @@ mod trust_policy_exclude_prune {
     }
 
     #[test]
-    fn removes_the_file_when_the_emptied_block_was_the_only_key() {
+    fn keeps_an_empty_list_to_override_inherited_exclusions() {
         let original = "trustPolicyExclude:\n  - foo@1.0.0\n";
         let out = run_trust_cleanup(Some(original), Some(&resolved(&[])));
-        assert_eq!(out, None, "an emptied manifest file must be deleted");
+        assert_eq!(out.as_deref(), Some("trustPolicyExclude:\n  []\n"));
     }
 
     #[test]
@@ -1217,13 +1259,32 @@ mod trust_policy_exclude_prune {
         let out = run_with(
             Some(original),
             &UpdateWorkspaceManifestOptions {
-                prune_minimum_release_age_excludes: true,
-                prune_trust_policy_excludes: true,
-                resolved_package_versions: Some(&resolved(&[("foo", &["1.0.0"])])),
+                prune_minimum_release_age_excludes: Some(&resolved(&[
+                    ("foo", &["1.0.0"]),
+                    ("bar", &["1.0.0"]),
+                ])),
+                prune_trust_policy_excludes: Some(&resolved(&[])),
                 ..Default::default()
             },
         );
-        assert_eq!(out.as_deref(), Some("minimumReleaseAgeExclude:\n  - foo@1.0.0\n"));
+        assert_eq!(
+            out.as_deref(),
+            Some("minimumReleaseAgeExclude:\n  - foo@1.0.0\ntrustPolicyExclude:\n  []\n"),
+        );
+    }
+
+    #[test]
+    fn keeps_bare_names_beside_a_negated_entry_in_both_exclude_lists() {
+        let original = "minimumReleaseAgeExclude:\n  - unused\n  - '!risky'\ntrustPolicyExclude:\n  - unused\n  - '!risky'\n";
+        let out = run_with(
+            Some(original),
+            &UpdateWorkspaceManifestOptions {
+                prune_minimum_release_age_excludes: Some(&resolved(&[])),
+                prune_trust_policy_excludes: Some(&resolved(&[])),
+                ..Default::default()
+            },
+        );
+        assert_eq!(out.as_deref(), Some(original));
     }
 
     /// An empty list has nothing to prune; removing the block would diverge
@@ -1327,8 +1388,7 @@ fn run_prune_unused_permissions(original: Option<&str>, resolved: &[&str]) -> Op
     crate::update_workspace_manifest(
         dir.path(),
         &crate::UpdateWorkspaceManifestOptions {
-            prune_unused_permissions: true,
-            resolved_package_versions: Some(&resolved_map),
+            prune_unused_permissions: Some(&resolved_map),
             ..Default::default()
         },
     )

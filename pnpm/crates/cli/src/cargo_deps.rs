@@ -205,7 +205,9 @@ pub(crate) async fn prepare<Reporter: self::Reporter + 'static>(
     } = context;
     let checkout = checkout.as_deref();
     let store_lock = Arc::new(
-        config.lock_store_for_use().wrap_err("lock the store while installing Cargo workspaces")?,
+        config
+            .lock_store_for_use(pnpm_reporter::emit_global_warning::<Reporter>)
+            .wrap_err("lock the store while installing Cargo workspaces")?,
     );
     let mut prepared = stream::iter(roots)
         .map(|root| {

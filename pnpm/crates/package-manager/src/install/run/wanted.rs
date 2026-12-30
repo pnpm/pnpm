@@ -85,6 +85,10 @@ impl WantedLockfile<'_> {
         self.hooked.take()
     }
 
+    pub(super) fn into_reconciled(self) -> Option<Lockfile> {
+        self.fast_updated.or(self.merged_branch).or(self.synthesized)
+    }
+
     pub(super) fn matches_single_on_disk_file(&self, loaded: &Loaded<'_>) -> bool {
         self.loaded.is_some()
             && self.synthesized.is_none()
@@ -102,6 +106,22 @@ pub(super) struct Lockfiles<'a> {
     pub(super) manifest_freshness_inputs: Vec<(String, &'a PackageManifest)>,
 }
 impl<'a> Lockfiles<'a> {
+    pub(super) fn refresh_deploy_scope(
+        &mut self,
+        deploy_dirs: Option<super::validate_frozen::DeployDirs<'_>>,
+        workspace_root: &Path,
+        projects: &[(PathBuf, &'a PackageManifest)],
+    ) {
+        if let (Some(dirs), Some(hooked)) = (deploy_dirs, &self.wanted.hooked) {
+            self.manifest_freshness_inputs =
+                crate::install::workspace_state::selected_manifest_freshness_inputs(
+                    workspace_root,
+                    projects,
+                    &dirs(hooked),
+                );
+        }
+    }
+
     fn new(
         loaded: Option<&'a Lockfile>,
         workspace_root: &Path,
@@ -180,6 +200,7 @@ pub(super) fn freshness_inputs<'r>(
         dependency_manifests: DependencyManifestSources {
             declared: scope.declared_manifests().as_slice(),
             injected: scope.dependency_manifests.as_ref(),
+            workspace_projects: scope.workspace_projects.as_deref(),
         },
         config: install.context.config,
         catalogs: &workspace.catalogs,

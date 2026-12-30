@@ -2,6 +2,7 @@
 //! against an unchanged registry, sharing one metadata cache. The cases and
 //! their metadata request logs are shared with pnpm v11, see the table's
 //! `description`.
+use crate::_utils::pnpm_in;
 use command_extra::CommandExtra;
 
 use assert_cmd::prelude::*;
@@ -110,6 +111,44 @@ fn frozen_install_metadata_requests(
     requests.sort();
     drop(root);
     requests
+}
+
+/// The metadata cache is empty after a frozen install on a fresh checkout,
+/// while the store holds every locked package. `trustLockfile` lets the store
+/// answer for them without proof of their release age.
+#[test]
+fn add_requests_no_metadata_of_locked_packages_the_store_holds() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_recording_mocked_registry();
+    let AddMockedRegistry { mock_instance, cache_dir, .. } = npmrc_info;
+    // Its child `abc` declares peers, so the subtree is walked again.
+    let manifest = serde_json::json!({
+        "dependencies": { "@pnpm.e2e/abc-parent-with-ab": "1.0.0" }
+    });
+    fs::write(workspace.join("package.json"), manifest.to_string()).expect("write package.json");
+    pnpm_in(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    drop(mock_instance.take_requests());
+    fs::remove_dir_all(cache_dir.join("v12/metadata")).expect("clear registry metadata cache");
+
+    pnpm_in(&workspace)
+        .with_args(["--config.trust-lockfile=true", "add", "@pnpm.e2e/foo@100.0.0"])
+        .assert()
+        .success();
+
+    let mut requested: Vec<String> = mock_instance
+        .take_requests()
+        .into_iter()
+        .map(registry_relative)
+        .filter(|request| !is_tarball(request))
+        .map(|request| request.path)
+        .collect();
+    requested.sort();
+    requested.dedup();
+    assert_eq!(requested, ["/@pnpm.e2e%2Ffoo"]);
+    drop(root);
 }
 
 type InstallLogs = Vec<Vec<String>>;

@@ -50,6 +50,65 @@ fn dotted_set_edits_only_the_named_global_field() {
 }
 
 #[test]
+fn dotted_set_accepts_an_unquoted_scoped_package() {
+    let tmp = TempDir::new().unwrap();
+    let config = config_with_dir(&tmp.path().join("global-config"));
+    config_set(
+        &config,
+        tmp.path(),
+        flags(false, Some(ConfigLocation::Project), false),
+        "overrides.@example/foo".into(),
+        "^1.0.0".into(),
+    )
+    .unwrap();
+    assert_eq!(
+        read_yaml(&tmp.path().join("pnpm-workspace.yaml")).unwrap(),
+        json!({"overrides":{"@example/foo":"^1.0.0"}}),
+    );
+}
+
+#[test]
+fn set_rejects_an_unquoted_key_with_a_space() {
+    let tmp = TempDir::new().unwrap();
+    let config = config_with_dir(&tmp.path().join("global-config"));
+    let error = config_set(
+        &config,
+        tmp.path(),
+        flags(false, Some(ConfigLocation::Project), false),
+        "store dir".into(),
+        "x".into(),
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("Unexpected identifier dir"), "{error}");
+    assert!(
+        !tmp.path()
+            .join("pnpm-workspace.yaml")
+            .exists(),
+    );
+}
+
+#[test]
+fn package_name_punctuation_in_a_setting_name_does_not_reach_another_setting() {
+    let tmp = TempDir::new().unwrap();
+    let config = config_with_dir(tmp.path());
+    let path = tmp.path().join("config.yaml");
+    let original = "storeDir: /store\nglobalPackagesConfig:\n  trustPolicy: no-downgrade\n";
+    std::fs::write(&path, original).unwrap();
+    for key in ["store:dir", "store/dir", "store@dir", "global:packages:config.trustPolicy"] {
+        config_set(&config, tmp.path(), flags(true, None, false), key.into(), "x".into())
+            .expect_err(key);
+        config_delete(
+            &config,
+            tmp.path(),
+            ConfigFlags { global: true, ..ConfigFlags::default() },
+            key.into(),
+        )
+        .expect_err(key);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), original, "{key}");
+    }
+}
+
+#[test]
 fn dotted_delete_removes_only_the_named_global_field() {
     let tmp = TempDir::new().unwrap();
     let config = config_with_dir(tmp.path());
@@ -229,6 +288,31 @@ fn dotted_set_updates_the_file_that_owns_the_catalog() {
         read_yaml(&include).unwrap(),
         json!({"catalogs":{"tools":{"example":"link:../local","existing":"2"}}}),
     );
+}
+
+#[test]
+fn dotted_set_edits_and_validates_init_fields() {
+    let tmp = TempDir::new().unwrap();
+    let config = config_with_dir(tmp.path());
+    let project = flags(false, Some(ConfigLocation::Project), false);
+    config_set(&config, tmp.path(), project, "init.type".into(), "commonjs".into()).unwrap();
+    config_set(
+        &config,
+        tmp.path(),
+        flags(false, Some(ConfigLocation::Project), true),
+        "init.packageManager".into(),
+        "false".into(),
+    )
+    .unwrap();
+    config_set(&config, tmp.path(), project, "init.author.name".into(), "pnpm".into()).unwrap();
+    let path = tmp.path().join("pnpm-workspace.yaml");
+    assert_eq!(
+        read_yaml(&path).unwrap(),
+        json!({"init":{"type":"commonjs","packageManager":false,"author":{"name":"pnpm"}}}),
+    );
+    let before = std::fs::read_to_string(&path).unwrap();
+    assert!(config_set(&config, tmp.path(), project, "init.type".into(), "bogus".into()).is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
 }
 
 #[test]

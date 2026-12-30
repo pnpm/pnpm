@@ -29,6 +29,7 @@ use miette::Context;
 use pnpm_config::Config;
 use pnpm_package_manager::{
     Add,
+    SaveRangeStyle,
     build_workspace_packages_map,
 };
 use pnpm_package_manifest::DependencyGroup;
@@ -90,7 +91,7 @@ where
     Box::pin(add_packages::<Reporter, _>(
         state,
         &package_names,
-        range_spec_style,
+        SaveRangeStyle::Default(range_spec_style),
         None,
         false,
         supported_architectures,
@@ -180,7 +181,7 @@ impl RecordedPins {
 pub(crate) async fn add_packages<Reporter, DependencyGroupList>(
     mut state: State,
     package_names: &[String],
-    range_spec_style: RangeSpecStyle,
+    range_spec_style: SaveRangeStyle,
     save_catalog_name: Option<String>,
     lockfile_only: bool,
     supported_architectures: Option<pnpm_package_is_installable::SupportedArchitectures>,
@@ -286,7 +287,7 @@ impl AddArgs {
         // into `.pnpm-config`, then record the saved specifiers in
         // `pnpm-workspace.yaml`.
         if let Some(added) = config_dependencies {
-            let range_spec_style = self.range_spec_style(state.config);
+            let range_spec_style = self.range_spec_style(state.config).style();
             return add_workspace_config_dependencies::<Reporter>(&state, &added, range_spec_style)
                 .await;
         }
@@ -441,7 +442,7 @@ impl AddArgs {
         workspace_link_root(self.target.workspace, None)?;
         let supported_architectures =
             self.supported_architectures.apply_to(config.supported_architectures.clone());
-        let range_spec_style = self.range_spec_style(config);
+        let range_spec_style = self.range_spec_style(config).style();
         Box::pin(crate::cli_args::global::handle_global_add::<Reporter>(
             config,
             &self.package_names,

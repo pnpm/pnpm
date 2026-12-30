@@ -54,7 +54,7 @@ pub(super) fn lock_config_dependency_store<Reporter: self::Reporter>(
         message: "Waiting for the configuration dependency store operation lock".to_string(),
     }));
     let store_lock = config
-        .lock_store_for_use()
+        .lock_store_for_use(pnpm_reporter::emit_global_warning::<Reporter>)
         .wrap_err("lock the store while installing configuration dependencies")?;
     Reporter::emit(&LogEvent::Global(GlobalLog {
         level: LogLevel::Debug,

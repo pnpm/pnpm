@@ -1063,6 +1063,8 @@ mod cargo;
 
 mod purl;
 
+mod range_operator_flags;
+
 mod version_specifiers;
 
 mod workspace;

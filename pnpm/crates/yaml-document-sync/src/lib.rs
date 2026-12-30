@@ -1,11 +1,13 @@
 //! Update YAML values while retaining the presentation of unchanged entries.
 
+pub use node_tags::NodeTags;
 pub use scalar_aliases::ScalarAliases;
 pub use yamlpatch::Error;
 
 mod collection_aliases;
 mod decode;
 mod edits;
+mod node_tags;
 mod patch;
 mod scalar_aliases;
 mod source_keys;
@@ -35,15 +37,26 @@ pub fn parse(text: &str) -> Result<Value, Box<Error>> {
 pub fn sync(text: &str, value: &Value) -> Result<String, Box<Error>> {
     let (has_bom, document) = strip_bom(text);
     let original = parse(document)?;
-    let synced = sync_document(document, &original, value)?;
+    let synced = sync_document(document, &original, value, |_| Ok(None))?;
     Ok(restore_bom(has_bom, synced))
 }
 
 /// Synchronize a YAML document with `value`, reusing `original` already
 /// decoded from `text` via [`parse`] (ignoring any leading byte order mark).
 pub fn sync_parsed(text: &str, original: &Value, value: &Value) -> Result<String, Box<Error>> {
+    sync_parsed_with(text, original, value, |_| Ok(None))
+}
+
+/// Like [`sync_parsed`], with a custom edit after detaching shared aliases.
+/// Return `None` to use the standard edit. Both paths verify the final document.
+pub fn sync_parsed_with(
+    text: &str,
+    original: &Value,
+    value: &Value,
+    edit: impl FnOnce(&Document) -> Result<Option<String>, Box<Error>>,
+) -> Result<String, Box<Error>> {
     let (has_bom, document) = strip_bom(text);
-    let synced = sync_document(document, original, value)?;
+    let synced = sync_document(document, original, value, edit)?;
     Ok(restore_bom(has_bom, synced))
 }
 
@@ -62,22 +75,28 @@ fn restore_bom(has_bom: bool, mut synced: String) -> String {
     synced
 }
 
-fn sync_document(text: &str, original: &Value, value: &Value) -> Result<String, Box<Error>> {
+fn sync_document(
+    text: &str,
+    original: &Value,
+    value: &Value,
+    edit: impl FnOnce(&Document) -> Result<Option<String>, Box<Error>>,
+) -> Result<String, Box<Error>> {
     if original == value {
         return Ok(text.to_string());
     }
     let (expanded, aliases) = ScalarAliases::expand_changed(text, original, value)?;
     let insertion = if original.is_null() { empty_document_insertion(&expanded) } else { None };
     let (edited, scoped) = if let Some(offset) = insertion {
-        let (before, after) = expanded.split_at(offset);
-        let separator = if before.is_empty() || before.ends_with('\n') { "" } else { "\n" };
-        (format!("{before}{separator}{}{after}", serialize(value)?), None)
+        (insert_into_empty_document(&expanded, offset, value)?, None)
     } else {
         #[cfg(test)]
         counters::inc_document_new();
         let mut document = Document::new(expanded).map_err(Error::from)?;
         collection_aliases::detach_changed(&mut document, original, value)?;
-        let (edited, scoped) = patch::sync(document, original, value)?;
+        let (edited, scoped) = match edit(&document)? {
+            Some(edited) => (edited, None),
+            None => patch::sync(document, original, value)?,
+        };
         let restored = aliases.restore(&edited)?;
         (restored, scoped)
     };
@@ -164,6 +183,16 @@ fn boundary_preserved(
     } else {
         matches!(edited_text.as_bytes()[edited_end], b'\n' | b'\r')
     }
+}
+
+fn insert_into_empty_document(
+    text: &str,
+    offset: usize,
+    value: &Value,
+) -> Result<String, Box<Error>> {
+    let (before, after) = text.split_at(offset);
+    let separator = if before.is_empty() || before.ends_with('\n') { "" } else { "\n" };
+    Ok(format!("{before}{separator}{}{after}", serialize(value)?))
 }
 
 fn empty_document_insertion(text: &str) -> Option<usize> {

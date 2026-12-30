@@ -28,6 +28,11 @@ fn parses_dotted_and_bracketed_forms() {
         vec![Segment::Key("foo".into()), Segment::Key("bar".into())],
     );
     assert_eq!(keys("foo[123]"), vec![Segment::Key("foo".into()), Segment::Index(123.0)]);
+    assert_eq!(
+        keys("foo[0]bar"),
+        vec![Segment::Key("foo".into()), Segment::Index(0.0), Segment::Key("bar".into())],
+    );
+    assert_eq!(keys(" foo . bar "), vec![Segment::Key("foo".into()), Segment::Key("bar".into())]);
     assert!(keys("").is_empty());
 }
 
@@ -40,6 +45,30 @@ fn parses_scoped_package_keys() {
             Segment::Key("@babel/parser".into()),
             Segment::Key("peerDependencies".into()),
         ],
+    );
+    assert_eq!(
+        keys("dependencies.@babel/core"),
+        vec![Segment::Key("dependencies".into()), Segment::Key("@babel/core".into())],
+    );
+    assert_eq!(
+        keys("dependenciesMeta.@babel/core.injected"),
+        vec![
+            Segment::Key("dependenciesMeta".into()),
+            Segment::Key("@babel/core".into()),
+            Segment::Key("injected".into()),
+        ],
+    );
+    assert_eq!(
+        keys("overrides.@babel/core@7"),
+        vec![Segment::Key("overrides".into()), Segment::Key("@babel/core@7".into())],
+    );
+}
+
+#[test]
+fn parses_keys_with_colons() {
+    assert_eq!(
+        keys("scripts.build:prod"),
+        vec![Segment::Key("scripts".into()), Segment::Key("build:prod".into())],
     );
 }
 
@@ -75,6 +104,10 @@ fn parse_errors() {
     assert_eq!(
         parse_property_path("dependencies.-foo"),
         Err(ParsePropertyPathError::UnexpectedToken { token: "-".into() }),
+    );
+    assert_eq!(
+        parse_property_path("scripts.build prod"),
+        Err(ParsePropertyPathError::UnexpectedIdentifier { token: "prod".into() }),
     );
 }
 

@@ -5,10 +5,25 @@ use super::{
         pruned_allow_skills_match,
     },
 };
+use crate::catalog_cleanup::PruneVersions;
 use pnpm_config::version_policy::{
+    ResolvedPackageVersions,
     drop_unresolved_package_version_specs,
     prune_project_version_specs,
 };
+
+pub(super) fn registry_time_settings(
+    config: &pnpm_config::Config,
+) -> Option<std::collections::BTreeMap<String, bool>> {
+    let settings = config.registry_options_by_url
+        .iter()
+        .filter_map(|(url, options)| {
+            let action = options.missing_time?;
+            Some((url.clone(), action == pnpm_lockfile::AgePolicyAction::Warn))
+        })
+        .collect::<std::collections::BTreeMap<_, _>>();
+    (!settings.is_empty() || !config.minimum_release_age_ignore_missing_time).then_some(settings)
+}
 
 impl SettingsComparison<'_> {
     /// Whether the recorded `allowBuilds` differ from the live ones only
@@ -24,7 +39,7 @@ impl SettingsComparison<'_> {
                 pruned_allow_builds_match(
                     self.recorded.allow_builds.as_ref(),
                     self.live.allow_builds.as_ref(),
-                    versions,
+                    &versions.including_workspace,
                 )
             })
     }
@@ -42,7 +57,7 @@ impl SettingsComparison<'_> {
                 pruned_allow_skills_match(
                     self.recorded.allow_skills.as_ref(),
                     self.live.allow_skills.as_ref(),
-                    versions,
+                    &versions.including_workspace,
                 )
             })
     }
@@ -52,6 +67,7 @@ impl SettingsComparison<'_> {
         recorded: Option<&[String]>,
         live: Option<&[String]>,
         prune: bool,
+        select: fn(&PruneVersions) -> &ResolvedPackageVersions,
     ) -> bool {
         if recorded == live {
             return true;
@@ -63,12 +79,13 @@ impl SettingsComparison<'_> {
         self.prune_versions
             .as_ref()
             .is_some_and(|versions| {
+                let versions = select(versions);
                 let pruned = if self.config.shares_one_lockfile() {
                     drop_unresolved_package_version_specs(recorded, versions)
                 } else {
                     prune_project_version_specs(recorded, live.unwrap_or_default(), versions)
                 };
-                (!pruned.is_empty()).then_some(pruned.as_slice()) == live
+                pruned.as_slice() == live.unwrap_or_default()
             })
     }
     pub(super) fn minimum_release_age_drift(&self) -> Option<&'static str> {
@@ -83,6 +100,7 @@ impl SettingsComparison<'_> {
             recorded.minimum_release_age_exclude.as_deref(),
             live.minimum_release_age_exclude.as_deref(),
             self.config.minimum_release_age_exclude_prune,
+            |versions| &versions.including_workspace,
         );
         return_drift_if!(self, "minimumReleaseAgeExclude", excludes_changed);
         return_drift_if!(
@@ -90,6 +108,11 @@ impl SettingsComparison<'_> {
             "minimumReleaseAgeIgnoreMissingTime",
             recorded.minimum_release_age_ignore_missing_time
                 != live.minimum_release_age_ignore_missing_time,
+        );
+        return_drift_if!(
+            self,
+            "registryIgnoreMissingTime",
+            recorded.registry_ignore_missing_time != live.registry_ignore_missing_time
         );
         return_drift_if!(
             self,
@@ -105,7 +128,8 @@ impl SettingsComparison<'_> {
         let excludes_changed = !self.excludes_match(
             recorded.trust_policy_exclude.as_deref(),
             live.trust_policy_exclude.as_deref(),
-            self.config.trust_policy_exclude_prune,
+            self.config.prunes_unused_trust_exclusions(),
+            PruneVersions::trust,
         );
         return_drift_if!(self, "trustPolicyExclude", excludes_changed);
         return_drift_if!(

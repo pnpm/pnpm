@@ -21,6 +21,7 @@ use super::{
     parse_settings_file,
     read_workspace_document,
     registries::RegistryEntry,
+    release_policies::FetchSettings,
 };
 use crate::{
     CatalogMode,
@@ -35,7 +36,6 @@ use crate::{
     ResolutionMode,
     RuntimeOnFail,
     SaveWorkspaceProtocol,
-    TrustPolicy,
     VerifyDepsBeforeRun,
     VirtualStoreType,
     api::EnvVar,
@@ -301,6 +301,7 @@ pub struct WorkspaceSettings {
     /// `sideEffectsCache`: whether a build is restored, whether one is saved,
     /// and where from. A bare boolean sets reading and writing together.
     pub side_effects_cache: Option<SideEffectsCacheSetting>,
+    pub fetch: Option<FetchSettings>,
     pub fetch_retries: Option<u32>,
     pub fetch_retry_factor: Option<u32>,
     pub fetch_retry_mintimeout: Option<u64>,
@@ -590,7 +591,9 @@ pub struct WorkspaceSettings {
     /// [`Config::dlx_cache_max_age`](crate::settings::Config::dlx_cache_max_age).
     pub dlx_cache_max_age: Option<u64>,
 
-    /// `minimumReleaseAge` from `pnpm-workspace.yaml`. Milliseconds;
+    pub age_policy: Option<super::release_policies::AgePolicy>,
+
+    /// `minimumReleaseAge` in minutes.
     /// see [`Config::minimum_release_age`](crate::settings::Config::minimum_release_age).
     pub minimum_release_age: Option<u64>,
 
@@ -618,8 +621,11 @@ pub struct WorkspaceSettings {
     /// [`Config::trust_lockfile`]: crate::Config::trust_lockfile
     pub trust_lockfile: Option<bool>,
 
-    /// `trustPolicy` from `pnpm-workspace.yaml`. See [`TrustPolicy`].
-    pub trust_policy: Option<TrustPolicy>,
+    /// `trustPolicy` from `pnpm-workspace.yaml`. See [`crate::TrustPolicy`].
+    pub trust_policy: Option<super::release_policies::TrustPolicySetting>,
+
+    /// `init` from `pnpm-workspace.yaml` / `~/.config/pnpm/config.yaml`.
+    pub init: Option<super::init_section::InitSettings>,
 
     /// `initPackageManager` from `pnpm-workspace.yaml` /
     /// `~/.config/pnpm/config.yaml`. See
@@ -683,8 +689,8 @@ pub struct WorkspaceSettings {
     pub trust_policy_exclude: Option<Vec<String>>,
 
     /// `trustPolicyExcludePrune` from `pnpm-workspace.yaml`.
-    /// See [`Config::trust_policy_exclude_prune`](crate::settings::Config::trust_policy_exclude_prune).
-    pub trust_policy_exclude_prune: Option<bool>,
+    /// See [`Config::unused_trust_policy_exclusions`](crate::settings::Config::unused_trust_policy_exclusions).
+    pub trust_policy_exclude_prune: Option<super::release_policies::TrustCleanup>,
 
     /// `trustPolicyIgnoreAfter` from `pnpm-workspace.yaml`. Minutes.
     pub trust_policy_ignore_after: Option<u64>,
@@ -828,7 +834,8 @@ impl WorkspaceSettings {
         text: &str,
         path: &Path,
     ) -> Result<Self, LoadWorkspaceYamlError> {
-        let settings = parse_settings_file::<Sys, Self>(text, path)?;
+        let mut settings = parse_settings_file::<Sys, Self>(text, path)?;
+        settings.flatten_grouped_settings();
         settings.validate_all_sections()?;
         settings.validate_reference_time()?;
         settings.reject_repo_controlled_trust_material(path)?;

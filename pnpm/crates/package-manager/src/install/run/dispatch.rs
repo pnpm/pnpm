@@ -100,6 +100,12 @@ pub(super) async fn dispatch<'install, Reporter: self::Reporter + 'static>(
         .await?;
     super::auto_dedupe::suggest_recording_auto_dedupe::<Reporter>(settled, take_frozen_path);
 
+    if take_frozen_path
+        && !options.manifests.prepared_frozen.as_ref().is_some_and(|run| run.scanned)
+    {
+        scan_frozen_packages::<Reporter>(settled).await?;
+    }
+
     if take_frozen_path && mode.lockfile_only {
         finish_dispatched_lockfile::<Reporter>(
             settled,
@@ -516,4 +522,18 @@ impl<'r> Settled<'r, '_> {
             &lockfiles.manifest_freshness_inputs,
         )
     }
+}
+
+async fn scan_frozen_packages<ReporterImpl: Reporter>(
+    settled: Settled<'_, '_>,
+) -> Result<(), InstallError> {
+    let Some(lockfile) = settled.lockfiles.wanted.get() else { return Ok(()) };
+    crate::security_scanner::scan::<ReporterImpl>(
+        settled.loaded.pnpmfile_hook.as_deref(),
+        lockfile,
+        settled.install.context.config,
+        settled.mode.can_prompt,
+    )
+    .await
+    .map_err(InstallError::SecurityScanner)
 }

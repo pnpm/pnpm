@@ -97,6 +97,17 @@ impl Config {
             .unwrap_or_else(|| self.default_lockfile_dir_for(project_dir))
     }
 
+    /// The directory whose workspace manifest receives the
+    /// `minimumReleaseAgeExclude` entries an install approves. `lockfile_dir`
+    /// is used when the install has no workspace.
+    #[must_use]
+    pub fn release_age_excludes_dir<'a>(&'a self, lockfile_dir: &'a Path) -> &'a Path {
+        self.target_workspace_dir
+            .as_deref()
+            .or(self.workspace_dir.as_deref())
+            .unwrap_or(lockfile_dir)
+    }
+
     /// Whether one `pnpm-lock.yaml` covers every project the command
     /// touches. The `sharedWorkspaceLockfile` setting, which an explicit
     /// [`lockfile_dir`] overrides: pinning the lockfile to one directory

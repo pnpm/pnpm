@@ -26,6 +26,8 @@ mod workspace_settings;
 
 mod security;
 
+mod shebang_env;
+
 #[cfg(unix)]
 mod concurrent_links;
 

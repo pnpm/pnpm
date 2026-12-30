@@ -304,3 +304,119 @@ async fn call_read_package_concurrently(worker: &Arc<NodeWorker>, count: usize) 
     }
     peak
 }
+
+#[tokio::test]
+async fn named_scanner_preserves_default_hooks_and_has_time_for_network_requests() {
+    let tmp = TempDir::new().unwrap();
+    let file = tmp.path().join(".pnpmfile.mjs");
+    std::fs::write(
+        &file,
+        r"
+const policy = { get hooks() { return this === policy ? { readPackage(pkg) { return pkg } } : undefined } }
+export default policy
+export const scanner = {
+  version: '1',
+  async scan() {
+    await new Promise(resolve => setTimeout(resolve, 100))
+    return []
+  }
+}
+",
+    )
+    .unwrap();
+    let worker = NodeWorker::spawn_with_request_timeout(&file, Duration::from_millis(10))
+        .await
+        .unwrap();
+    let advisories = worker
+        .scan_packages(&serde_json::json!([]))
+        .await
+        .unwrap();
+    assert!(advisories.is_empty());
+    let worker = NodeWorker::spawn(&file).await.unwrap();
+    assert!(worker.has_read_package().await.unwrap());
+    assert!(worker.has_scanner().await.unwrap());
+}
+
+#[tokio::test]
+async fn named_scanner_survives_module_exports_interop() {
+    let tmp = TempDir::new().unwrap();
+    let file = tmp.path().join(".pnpmfile.mjs");
+    std::fs::write(
+        &file,
+        r"
+const policy = { hooks: { readPackage(pkg) { return pkg } } }
+export { policy as 'module.exports' }
+export const scanner = { version: '1', scan: async () => [] }
+",
+    )
+    .unwrap();
+    let worker = NodeWorker::spawn(&file).await.unwrap();
+    assert!(worker.has_read_package().await.unwrap());
+    assert!(worker.has_scanner().await.unwrap());
+    assert!(
+        worker
+            .scan_packages(&serde_json::json!([]))
+            .await
+            .unwrap()
+            .is_empty(),
+    );
+}
+
+#[tokio::test]
+async fn extensionless_pnpmfile_resolves_default_esm_scanner_and_hooks() {
+    let tmp = TempDir::new().unwrap();
+    std::fs::write(tmp.path().join("package.json"), r#"{"type":"module"}"#).unwrap();
+    std::fs::write(tmp.path().join("hook.cjs"), "").unwrap();
+    std::fs::write(
+        tmp.path().join("hook.js"),
+        "export default { hooks: { readPackage(pkg) { return pkg } }, scanner: { version: '1', scan: () => [] } }",
+    ).unwrap();
+    let worker = NodeWorker::spawn(&tmp.path().join("hook")).await.unwrap();
+    assert!(worker.has_read_package().await.unwrap());
+    assert!(worker.has_scanner().await.unwrap());
+}
+
+#[tokio::test]
+async fn async_pnpmfile_keeps_named_hooks_with_an_interop_export() {
+    let tmp = TempDir::new().unwrap();
+    let file = tmp.path().join(".pnpmfile.mjs");
+    std::fs::write(
+        &file,
+        r"
+await Promise.resolve()
+const interop = { hooks: { readPackage() { throw new Error('unexpected interop hook') } } }
+export { interop as 'module.exports' }
+export const hooks = { readPackage(pkg) { return { ...pkg, name: 'named' } } }
+export const scanner = { version: '1', scan: async () => [] }
+",
+    )
+    .unwrap();
+    let worker = NodeWorker::spawn(&file).await.unwrap();
+    let result = worker
+        .call("readPackage", serde_json::json!({}), Arc::new(|_| {}))
+        .await
+        .unwrap();
+    assert_eq!(result["name"], "named");
+    assert!(worker.has_scanner().await.unwrap());
+}
+
+#[tokio::test]
+async fn async_interop_export_exposes_scanner_without_activating_legacy_hooks() {
+    let tmp = TempDir::new().unwrap();
+    let file = tmp.path().join(".pnpmfile.mjs");
+    std::fs::write(
+        &file,
+        r"
+await Promise.resolve()
+const policy = {
+  hooks: { readPackage(pkg) { return pkg } },
+  scanner: { version: '1', scan: async () => [] },
+}
+export { policy as 'module.exports' }
+",
+    )
+    .unwrap();
+    let worker = NodeWorker::spawn(&file).await.unwrap();
+    assert!(!worker.has_read_package().await.unwrap());
+    assert!(worker.has_scanner().await.unwrap());
+}

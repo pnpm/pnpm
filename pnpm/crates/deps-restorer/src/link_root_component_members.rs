@@ -276,7 +276,7 @@ fn declared_siblings<'a>(
 /// carries none. A manifest that exists but cannot be parsed is a hard
 /// error.
 fn host_manifest(host: &Member) -> Result<Option<PackageManifest>, LinkRootComponentMembersError> {
-    let manifest_path = host.package_dir.join("package.json");
+    let manifest_path = pnpm_package_manifest::project_manifest_path(&host.package_dir);
     match PackageManifest::from_path(manifest_path.clone()) {
         Ok(manifest) => Ok(Some(manifest)),
         Err(PackageManifestError::NoImporterManifestFound(_)) => Ok(None),

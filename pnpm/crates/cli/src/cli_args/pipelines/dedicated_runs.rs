@@ -34,6 +34,7 @@ use pnpm_injected_deps_syncer::injected_source_dirs;
 use pnpm_network::ThrottledClient;
 use pnpm_package_manager::{
     InstallError,
+    MatureExclusions,
     WorkspaceDependenciesInstalled,
 };
 use pnpm_reporter::Reporter;
@@ -66,8 +67,7 @@ impl DedicatedProjectRuns<'_> {
         RunFuture: Future<Output = miette::Result<()>> + Send + 'static,
     {
         let caches = DedicatedCaches {
-            installed_states: (self.prunes_workspace()
-                && self.sync_injected_deps
+            installed_states: (self.workspace_prune().is_some()
                 && pnpm_package_manager::PrunedInstallExclusions::enabled(self.config))
             .then(Default::default),
             ..Default::default()
@@ -96,8 +96,8 @@ impl DedicatedProjectRuns<'_> {
         Ok(())
     }
 
-    const fn prunes_workspace(&self) -> bool {
-        self.prune_excludes && self.projects.covers_workspace
+    fn workspace_prune(&self) -> Option<MatureExclusions> {
+        self.prune_excludes.filter(|_| self.projects.covers_workspace)
     }
 
     async fn run_and_prune<Rep, Runner, RunFuture>(
@@ -115,9 +115,9 @@ impl DedicatedProjectRuns<'_> {
         } else {
             self.run_projects(caches, run).await?;
         }
-        if !self.prunes_workspace() {
+        let Some(mature) = self.workspace_prune() else {
             return Ok(pnpm_package_manager::PrunedInstallExclusions::default());
-        }
+        };
         let project_dirs = self.projects.dependencies
             .keys()
             .cloned()
@@ -127,7 +127,7 @@ impl DedicatedProjectRuns<'_> {
             &project_dirs,
         )
         .map_err(miette::Report::new)?;
-        prune_after_dedicated_installs(self.config)
+        prune_after_dedicated_installs::<Rep>(self.config, mature).await
     }
 
     async fn run_projects<Runner, RunFuture>(
@@ -283,7 +283,9 @@ pub(super) async fn run_dedicated_projects<Reporter: self::Reporter + 'static>(
         projects,
         require_lockfile,
         http_client: Some(http_client),
-        prune_excludes: !args.materialization.dry_run,
+        prune_excludes: (!args.materialization.dry_run).then_some(MatureExclusions::for_install(
+            args.may_run_frozen(cfg),
+        )),
         sync_injected_deps: !(args.lockfile.only || args.materialization.dry_run),
         pipelined: true,
     }

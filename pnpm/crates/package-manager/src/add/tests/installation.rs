@@ -2,6 +2,7 @@ use super::{
     super::{
         Add,
         AddError,
+        range_style::SaveRangeStyle,
     },
     add_jsr_selector,
     add_npm_selector,
@@ -231,7 +232,7 @@ async fn add_reuses_shared_packument_state_for_every_selector_path() {
             config,
             lockfile: crate::CommandLockfile::loaded(None, None),
             package_names: &package_names,
-            range_spec_style: RangeSpecStyle::Patch,
+            range_spec_style: SaveRangeStyle::Default(RangeSpecStyle::Patch),
             lockfile_only: true,
             save_types: Some(false),
         },
@@ -320,7 +321,7 @@ async fn add_does_not_wait_for_a_slower_later_resolution_after_an_error() {
                 config,
                 lockfile: crate::CommandLockfile::loaded(None, None),
                 package_names: &package_names,
-                range_spec_style: RangeSpecStyle::Patch,
+                range_spec_style: SaveRangeStyle::Default(RangeSpecStyle::Patch),
                 lockfile_only: true,
                 save_types: Some(false),
             },
@@ -416,7 +417,7 @@ async fn add_runtime_request_reports_unavailable_when_runtime_provisioning_is_di
             config,
             lockfile: crate::CommandLockfile::loaded(None, None),
             package_names: &package_names,
-            range_spec_style: RangeSpecStyle::Major,
+            range_spec_style: SaveRangeStyle::Default(RangeSpecStyle::Major),
             lockfile_only: true,
             save_types: Some(false),
         },
@@ -528,7 +529,7 @@ async fn add_aqua_tool_reuses_resolver_and_download_across_add_and_install() {
         config,
         lockfile: crate::CommandLockfile::loaded(None, None),
         package_names: &package_names,
-        range_spec_style: RangeSpecStyle::Major,
+        range_spec_style: SaveRangeStyle::Default(RangeSpecStyle::Major),
         lockfile_only: false,
         save_types: Some(false),
     };
@@ -585,6 +586,7 @@ async fn add_aqua_tool_reuses_resolver_and_download_across_add_and_install() {
     let install_result =
         install.run_with_tool_resolver::<SilentReporter>(tool_resolver).await.map(|()| None);
     finish_single_add::<SilentReporter>(add, &mut manifest, &workspace_dir, install_result)
+        .await
         .unwrap();
 
     reg_mock.assert_async().await;

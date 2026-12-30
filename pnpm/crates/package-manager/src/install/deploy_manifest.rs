@@ -40,15 +40,20 @@ fn copy_deploy_linked_dependencies(manifest: &mut serde_json::Value) {
             continue;
         };
         for specifier in dependencies.values_mut() {
-            let Some(directory) = specifier
-                .as_str()
-                .and_then(|value| value.strip_prefix("link:"))
-            else {
-                continue;
-            };
-            *specifier = serde_json::Value::String(format!("file:{directory}"));
+            if let Some(copied) = specifier.as_str().and_then(copied_link_specifier) {
+                *specifier = serde_json::Value::String(copied);
+            }
         }
     }
+}
+
+/// The `file:` specifier a legacy deploy installs a `link:` dependency by, so
+/// the deploy holds a copy of the directory.
+#[must_use]
+pub fn copied_link_specifier(specifier: &str) -> Option<String> {
+    specifier
+        .strip_prefix("link:")
+        .map(|directory| format!("file:{directory}"))
 }
 
 pub(super) fn inject_deploy_dependencies_meta(

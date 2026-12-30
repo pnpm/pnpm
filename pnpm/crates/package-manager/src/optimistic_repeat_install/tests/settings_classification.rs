@@ -272,7 +272,7 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("registries_by_scope", Recorded { key: "registryRoutes", change: |config| { config.registries_by_scope.insert("@foo".into(), "https://example.test/".into()); } }),
     ("registry", NotAnInput("switching the default registry is a switch between mirrors of one registry")),
     ("registry_creds_by_uri", NotAnInput(AUTH)),
-    ("registry_options_by_url", NotAnInput(NETWORK)),
+    ("registry_options_by_url", Recorded { key: "registryIgnoreMissingTime", change: |config| { config.registry_options_by_url.entry("https://example.test/".into()).or_default().missing_time = Some(pnpm_lockfile::AgePolicyAction::Error); } }),
     ("remote_cache", NotAnInput(STORE_INTERNALS)),
     ("remote_side_effects_cache", NotAnInput(STORE_INTERNALS)),
     ("reporter", NotAnInput(CLI_ONLY)),
@@ -330,7 +330,7 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("trust_lockfile", Recorded { key: "trustLockfile", change: |config| config.trust_lockfile = !config.trust_lockfile }),
     ("trust_policy", Recorded { key: "trustPolicy", change: |config| { config.explicit_settings.insert("trustPolicy".into(), "off".into()); config.trust_policy = TrustPolicy::Off; } }),
     ("trust_policy_exclude", Recorded { key: "trustPolicyExclude", change: |config| config.trust_policy_exclude = Some(vec!["foo".into()]) }),
-    ("trust_policy_exclude_prune", NotAnInput("prunes exclude entries from the workspace manifest")),
+    ("unused_trust_policy_exclusions", NotAnInput("prunes exclude entries from the workspace manifest")),
     ("trust_policy_ignore_after", Recorded { key: "trustPolicyIgnoreAfter", change: |config| config.trust_policy_ignore_after = Some(1) }),
     ("unused_patch_policies", Unseen("a full install re-checks unused patches under the stricter policy, while the fast path does not record unused patch policies yet")),
     ("unused_patch_policy", Unseen("a full install re-checks unused patches under the stricter policy, while the fast path does not record unused patch policies yet")),
@@ -505,4 +505,13 @@ fn a_recorded_ignored_optional_list_drifts() {
     assert_eq!(install_gate_drift(&state, &config), Some("ignoredOptionalDependencies"));
     state.settings.ignored_optional_dependencies = Some(Vec::new());
     assert_eq!(install_gate_drift(&state, &config), None);
+}
+
+#[test]
+fn requiring_publish_times_invalidates_an_older_install_without_a_timestamp_check() {
+    let config = Config { minimum_release_age_ignore_missing_time: false, ..Config::default() };
+    let mut state = recorded_state(&config);
+    assert_eq!(install_gate_drift(&state, &config), None);
+    state.settings.registry_ignore_missing_time = None;
+    assert_eq!(install_gate_drift(&state, &config), Some("registryIgnoreMissingTime"));
 }

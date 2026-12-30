@@ -182,8 +182,12 @@ fn nothing_to_serve_is_a_config_error() {
         FeatureOverrides { disable_registry: true, ..FeatureOverrides::default() },
     )
     .expect_err("a server with no surface enabled must error");
-    assert!(matches!(err, RegistryError::InvalidConfig { .. }));
-    assert!(err.to_string().contains("nothing to serve"), "unexpected error: {err}");
+    let RegistryError::InvalidConfig { reason } = err else { panic!("{err:?}") };
+    assert_eq!(
+        reason,
+        "nothing to serve: the npm-registry, resolver, artifacts, and pipeline \
+         surfaces are all disabled",
+    );
 }
 
 #[test]

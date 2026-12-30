@@ -1,4 +1,3 @@
-use miette::IntoDiagnostic;
 use pnpm_config::{
     Config,
     PNPM_VERSION,
@@ -12,17 +11,13 @@ use pnpm_package_manifest::{
         split_spec,
         version_without_build,
     },
-    parse_manifest,
+    safe_read_package_json_from_dir,
 };
 use pnpm_semver_include_prerelease::IncludePrereleaseRange;
 use serde_json::Value;
-use std::{
-    fs,
-    io::ErrorKind,
-    path::{
-        Path,
-        PathBuf,
-    },
+use std::path::{
+    Path,
+    PathBuf,
 };
 
 pub(crate) const PACKAGE_MANAGER_SWITCH_ENV_VARS: [&str; 4] = [
@@ -118,16 +113,7 @@ pub(crate) fn package_manager_to_sync_for_version(
 /// `None`: a warning has nothing to say about one, and the install path
 /// reports it with far more context.
 pub(crate) fn read_root_manifest_json(root_dir: &Path) -> Option<Value> {
-    read_manifest_json(&root_dir.join("package.json")).ok().flatten()
-}
-
-pub(crate) fn read_manifest_json(path: &Path) -> miette::Result<Option<Value>> {
-    let content = match fs::read_to_string(path) {
-        Ok(content) => content,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error).into_diagnostic(),
-    };
-    parse_manifest(&content).into_diagnostic().map(Some)
+    safe_read_package_json_from_dir(root_dir).ok().flatten()
 }
 
 /// The root project's manifest, whichever supported basename it uses, as a

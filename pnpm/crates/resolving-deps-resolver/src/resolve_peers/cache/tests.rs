@@ -223,6 +223,7 @@ fn cache_item_of_consumer(
     let missing = HashMap::from_iter([(
         plugin.clone(),
         MissingPeerInfo {
+            is_behind_cut_edge: false,
             range: "^2.0.0".to_string(),
             declaring_pkg_id: "strict@1.0.0".into(),
             optional: true,

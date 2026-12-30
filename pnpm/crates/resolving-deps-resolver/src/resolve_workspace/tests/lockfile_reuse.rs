@@ -647,8 +647,7 @@ async fn warm_up_skips_the_children_the_walk_reuses_from_the_lockfile() {
             ("reused".to_string(), "^2.0.0".to_string()),
             fake_result("reused", "2.0.0", None, serde_json::json!({})),
         ),
-        caret_entry("fresh", deps(&[("leaf", "^1.0.0")])),
-        // The walk pins the edge it cannot reuse to its locked version.
+        // An edge the lockfile cannot reproduce is pinned to its locked version.
         (
             ("fresh".to_string(), "1.0.0".to_string()),
             fake_result("fresh", "1.0.0", None, deps(&[("leaf", "^1.0.0")])),
@@ -686,11 +685,75 @@ async fn warm_up_skips_the_children_the_walk_reuses_from_the_lockfile() {
         0,
         "the child the walk reuses is neither warmed nor resolved",
     );
-    assert_eq!(resolver.calls_for("fresh", "^1.0.0"), 1, "the sibling is warmed as declared");
-    assert_eq!(resolver.calls_for("fresh", "1.0.0"), 1, "and resolved by the walk at its pin");
+    assert_eq!(resolver.calls_for("fresh", "^1.0.0"), 0, "the sibling keeps its locked version");
+    assert_eq!(resolver.calls_for("fresh", "1.0.0"), 1, "the walk takes the warmed resolution");
     assert_eq!(resolver.calls_for("leaf", "^1.0.0"), 1, "the warm-up reaches below `fresh`");
     assert_eq!(graph_versions_of(&result, "reused"), ["2.0.0"]);
     assert_eq!(graph_versions_of(&result, "leaf"), ["1.0.0"]);
+}
+
+/// `pnpm update --depth 1` reaches the edge below `top` and not the one below
+/// `mid`. An `npm:` edge is not pinned, so both ask for the same specifier, and
+/// the warm-up resolves the deeper one first.
+#[tokio::test]
+async fn an_edge_warmed_below_the_update_depth_does_not_hold_back_an_updated_one() {
+    let aliased = ("dep".to_string(), "npm:real@^1.0.0".to_string());
+    let mut resolver = WarmupProbeResolver::new(HashMap::from_iter([
+        caret_entry("top", deps(&[("dep", "npm:real@^1.0.0")])),
+        caret_entry("deep", deps(&[("mid", "^1.0.0")])),
+        caret_entry("mid", deps(&[("dep", "npm:real@^1.0.0")])),
+        (
+            ("mid".to_string(), "1.0.0".to_string()),
+            fake_result("mid", "1.0.0", None, deps(&[("dep", "npm:real@^1.0.0")])),
+        ),
+        (aliased.clone(), fake_result("real", "1.0.0", None, serde_json::json!({}))),
+    ]));
+    resolver.repicked.insert(aliased, fake_result("real", "1.1.0", None, serde_json::json!({})));
+    resolver.gate = Some(("top".to_string(), "dep".to_string()));
+    let mut lockfile = reuse_graph_lockfile(
+        ".",
+        &[("top", "^1.0.0", "1.0.0"), ("deep", "^1.0.0", "1.0.0")],
+        &[
+            ("top@1.0.0", &[("dep", "1.0.0")]),
+            ("deep@1.0.0", &[("mid", "1.0.0")]),
+            ("mid@1.0.0", &[("dep", "1.0.0")]),
+            ("real@1.0.0", &[]),
+        ],
+        &[],
+    );
+    let real_key: pnpm_lockfile::PkgNameVerPeer = "real@1.0.0".parse().expect("key");
+    let snapshots = lockfile.snapshots.as_mut().expect("snapshots");
+    // Without its snapshot, `real` cannot be reused and is resolved again.
+    snapshots.remove(&real_key);
+    let dep = pnpm_lockfile::PkgName::parse("dep").expect("alias");
+    snapshots
+        .values_mut()
+        .filter_map(|snapshot| snapshot.dependencies.as_mut()?.get_mut(&dep))
+        .for_each(|reference| {
+            *reference = pnpm_lockfile::SnapshotDepRef::Alias(real_key.clone());
+        });
+    let mut opts = workspace_opts(false, false);
+    opts.reuse.lockfile = Some(Arc::new(lockfile));
+    opts.reuse.scope = crate::UpdateReuseScope::None;
+    opts.reuse.depth = crate::UpdateDepth::new(1);
+    opts.registry_context.registries =
+        [("default".to_string(), "https://registry.example/".to_string())].into();
+
+    let result = resolve_single_importer(
+        &resolver,
+        serde_json::json!({ "top": "^1.0.0", "deep": "^1.0.0" }),
+        opts,
+        None,
+    )
+    .await
+    .expect("resolve");
+
+    let dep_of = |parent: &str| {
+        let parent = crate::DepPath::from(parent.to_string());
+        result.peers.graph[&parent].edges.children["dep"].to_string()
+    };
+    assert_eq!(dep_of("top@1.0.0"), "real@1.1.0", "the update reaches depth 1");
+    assert_eq!(dep_of("mid@1.0.0"), "real@1.0.0", "and leaves depth 2 locked");
 }
 
 /// Whether a child is reused is decided per importer. An importer with
@@ -746,8 +809,8 @@ async fn warm_up_leaves_a_package_with_a_skipped_child_to_the_next_importer() {
 
     assert_eq!(
         resolver.callers_of("c", "^1.0.0"),
-        vec![std::path::PathBuf::from("/repo/b"); 2],
-        "importer b warms `c`, which the root importer skipped, then its walk resolves it",
+        [std::path::PathBuf::from("/repo/b")],
+        "importer b warms `c`, which the root importer skipped, and its walk takes that result",
     );
 }
 
@@ -803,15 +866,16 @@ async fn warm_up_of_a_cycle_with_reused_children_terminates() {
         .await
         .expect("the warm-up does not go round the cycle forever");
 
-    // `(^1.0.0 calls, 1.0.0 calls)`: the ranges come from manifests, the
-    // exact versions from the lockfile the walk follows. Each cycle member
-    // is warmed once (`a` from the root, `b` from `a`) and resolved by the
-    // walk; the side children are never asked for.
+    // `(^1.0.0 calls, 1.0.0 calls)`: the root asks for `a` by its range, and
+    // every edge below it keeps its locked version. The walk takes what the
+    // warm-up resolved, except for `a` and `fresh` below `b`, where it prefers
+    // the versions the outer levels resolved. The side children are never
+    // asked for.
     let calls =
         |alias: &str| (resolver.calls_for(alias, "^1.0.0"), resolver.calls_for(alias, "1.0.0"));
     assert_eq!(
         [calls("a"), calls("b"), calls("side-a"), calls("side-b"), calls("fresh")],
-        [(2, 1), (1, 1), (0, 0), (0, 0), (1, 2)],
+        [(1, 2), (0, 1), (0, 0), (0, 0), (0, 2)],
     );
 }
 

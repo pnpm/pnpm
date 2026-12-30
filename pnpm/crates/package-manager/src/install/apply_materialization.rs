@@ -359,9 +359,9 @@ fn finish_apply<Reporter: self::Reporter>(
     let peer_issues = std::mem::take(&mut inputs.materialized.peer_issues);
     if !holds_rejected_tree
         && inputs.completion.save_workspace_state
-        // Refreshing the root here would hide stale bins in unselected
-        // projects from the next install.
-        && !(inputs.prior.tree_moved && inputs.projects.filtered_install)
+        // Refreshing the root here would hide stale bins and leftover links in
+        // unselected projects from the next install.
+        && !(inputs.projects.filtered_install && inputs.prior.tree_is_unproven())
     {
         write_applied_workspace_state::<Reporter>(&inputs, materialized_dirs);
     }

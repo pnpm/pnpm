@@ -4,6 +4,7 @@ use super::{
         index_projects,
         lockfile::ConvertCtx,
         resolution::create_file_url_key,
+        target::apply_deploy_hook,
     },
     LegacyDeploySource,
     relative_file_key,
@@ -59,6 +60,7 @@ fn select_first(projects: Vec<Project>) -> SelectedProject {
         .expect("first project");
     SelectedProject {
         project,
+        other_merge_projects: Vec::new(),
         projects_by_path,
         workspace_projects: Vec::new(),
         workspace_packages: std::collections::HashMap::new(),
@@ -220,4 +222,59 @@ fn rebase_ignores_publish_directory_absent_from_project_manifest_and_keeps_decla
             .any(|key| key == "built-lib@file:../packages/built-lib/dist"),
         "manifest-declared publishDirectory must be kept: {keys:?}",
     );
+}
+
+#[test]
+fn rebase_records_the_specifiers_of_the_deployed_manifest() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let app_dir = tmp.path().join("project/app");
+    let deploy_dir = tmp.path().join("out");
+    let dependencies = json!({
+        "by-workspace": "workspace:../lib",
+        "by-file": "file:../lib",
+        "by-link": "link:../lib",
+        "copied": "file:./vendor",
+        "by-range": "workspace:*",
+        "registry": "^1.0.0",
+    });
+    fs::create_dir_all(&app_dir).expect("create app_dir");
+    fs::create_dir_all(deploy_dir.join("vendor")).expect("create the copied directory");
+    let manifest = json!({ "name": "app", "dependencies": dependencies });
+    fs::write(deploy_dir.join("package.json"), manifest.to_string()).expect("write manifest");
+
+    let locked = dependencies
+        .as_object()
+        .expect("dependencies")
+        .iter()
+        .map(|(name, specifier)| {
+            (name.clone(), json!({ "specifier": specifier, "version": "1.0.0" }))
+        })
+        .collect::<serde_json::Map<_, _>>();
+    let lockfile: Lockfile = serde_json::from_value(json!({
+        "lockfileVersion": "9.0",
+        "importers": { ".": { "dependencies": locked } },
+    }))
+    .expect("parse lockfile");
+    let mut source = LegacyDeploySource {
+        lockfile,
+        source_lockfile: None,
+        path: None,
+        source_lockfile_dir: app_dir.clone(),
+    };
+
+    let selected = select_first(vec![project(app_dir.clone(), manifest)]);
+    source.rebase(&selected, &deploy_dir, &app_dir).expect("rebase");
+    apply_deploy_hook(&deploy_dir, &app_dir).expect("apply the deploy hook");
+
+    let recorded = source.lockfile.importers["."].dependencies
+        .as_ref()
+        .expect("app dependencies")
+        .iter()
+        .map(|(name, spec)| (name.to_string(), json!(spec.specifier)))
+        .collect::<serde_json::Map<_, _>>();
+    let deployed =
+        PackageManifest::from_path(deploy_dir.join("package.json")).expect("read manifest");
+    assert_eq!(serde_json::Value::Object(recorded.clone()), deployed.value()["dependencies"]);
+    assert_eq!(recorded["by-workspace"], "workspace:../project/lib");
+    assert_eq!(recorded["by-link"], "file:../project/lib");
 }

@@ -63,6 +63,7 @@ use pnpm_reporter::Reporter;
 use pnpm_resolving_deps_resolver::{
     UpdateDepth,
     UpdateTargets,
+    real_package_name_of,
 };
 use pnpm_resolving_resolver_base::{
     PreferredVersions,
@@ -112,7 +113,7 @@ impl LockedImporter<'_> {
         let key = alias.parse::<PkgName>().ok()?;
         let lockfile = self.document?;
         let locked = lockfile.importers.get(self.id)?.direct_dependency(&key)?;
-        let (name, range) = PackageManifest::resolve_registry_dependency(alias, specifier);
+        let (_, range) = PackageManifest::resolve_registry_dependency(alias, specifier);
         let same_package = if range.contains(':') {
             // Another protocol, such as `jsr:`, names its package its own way.
             recorded_specifier(lockfile, alias, &locked.specifier) == Some(specifier)
@@ -121,7 +122,8 @@ impl LockedImporter<'_> {
                 .as_alias()
                 .map(|target| &target.name)
                 .unwrap_or(&key);
-            *locked_name == name.parse::<PkgName>().ok()?
+            *locked_name
+                == real_package_name_of(Some(alias), Some(specifier))?.parse::<PkgName>().ok()?
         };
         same_package
             .then(|| locked.version.registry_version().cloned())

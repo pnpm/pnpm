@@ -39,7 +39,7 @@ use pnpm_graph_hasher::{
 };
 use pnpm_package_manifest::{
     DependencyGroup,
-    parse_manifest,
+    parse_project_manifest,
 };
 use pnpm_registry::RangeSpecStyle;
 use pnpm_reporter::Reporter;
@@ -318,13 +318,13 @@ fn to_base36(mut n: u128) -> String {
     String::from_utf8(buf).expect("base36 digits are ASCII")
 }
 
-pub(super) fn read_json(path: &Path) -> Result<Value, DlxError> {
+pub(super) fn read_manifest(path: &Path) -> Result<Value, DlxError> {
     let text = fs::read_to_string(path)
         .map_err(|source| DlxError::ReadManifest { path: path.display().to_string(), source })?;
-    parse_manifest(&text)
+    parse_project_manifest(path, &text)
         .map_err(|error| DlxError::ReadManifest {
             path: path.display().to_string(),
-            source: error.into(),
+            source: std::io::Error::other(error),
         })
 }
 

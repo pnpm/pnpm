@@ -286,16 +286,7 @@ pub(super) fn resolve_upstream_registry<Sys: EnvVar>(
     file: UpstreamFile,
 ) -> Result<UpstreamConfig, RegistryError> {
     validate_upstream_access(name, &file)?;
-    if file.ecosystem.unwrap_or_default() != Ecosystem::Npm
-        && (file.minimum_release_age.is_some()
-            || !file.minimum_release_age_exclude.is_empty())
-    {
-        return Err(RegistryError::InvalidConfig {
-            reason: format!(
-                "upstream registry {name:?} declares minimumReleaseAge, which only npm registries support",
-            ),
-        });
-    }
+    validate_npm_only_settings(name, &file)?;
     let checksums = upstream_checksums(name, &file)?;
     let upstream_config_file = UpstreamConfigFile {
         url: file.url,
@@ -307,7 +298,7 @@ pub(super) fn resolve_upstream_registry<Sys: EnvVar>(
         max_fails: file.max_fails,
         fail_timeout: file.fail_timeout,
         cache: file.cache,
-        immutable_tarballs: file.immutable_tarballs,
+        trust_tarballs_after: file.trust_tarballs_after,
         search: file.search,
         public: file.public,
         minimum_release_age: file.minimum_release_age,
@@ -316,6 +307,26 @@ pub(super) fn resolve_upstream_registry<Sys: EnvVar>(
     let mut resolved = resolve_upstream_config::<Sys>(name, upstream_config_file)?;
     resolved.caching.checksums = checksums;
     Ok(resolved)
+}
+
+fn validate_npm_only_settings(name: &str, file: &UpstreamFile) -> Result<(), RegistryError> {
+    if file.ecosystem.unwrap_or_default() == Ecosystem::Npm {
+        return Ok(());
+    }
+    let setting = if file.minimum_release_age.is_some()
+        || !file.minimum_release_age_exclude.is_empty()
+    {
+        "minimumReleaseAge"
+    } else if file.trust_tarballs_after.is_some() {
+        "trustTarballsAfter"
+    } else {
+        return Ok(());
+    };
+    Err(RegistryError::InvalidConfig {
+        reason: format!(
+            "upstream registry {name:?} declares {setting}, which only npm registries support",
+        ),
+    })
 }
 
 /// The checksum source of a `files` upstream: a `checksums` manifest name or

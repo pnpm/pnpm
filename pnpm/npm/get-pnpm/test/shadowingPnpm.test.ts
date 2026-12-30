@@ -119,6 +119,82 @@ describe('findShadowingPnpm', () => {
     )
   })
 
+  test('only PowerShell finds a pnpm.ps1 ahead of the installed pnpm when PATHEXT omits .PS1', () => {
+    const root = tempRoot()
+    const home = path.join(root, 'home')
+    const bin = path.join(home, 'bin')
+    const other = path.join(root, 'other')
+    const executable = writeExecutable(other, 'pnpm.PS1')
+    writeExecutable(bin, 'pnpm.cmd')
+
+    assert.deepEqual(findShadowingPnpm(home, {
+      pathEnv: `${other};${bin}`,
+      platform: 'win32',
+      pathExt: '.EXE;.CMD',
+    }), [{
+      executable,
+      origin: 'unknown',
+      binOnPath: true,
+      shell: 'PowerShell',
+    }])
+  })
+
+  test('PowerShell prefers pnpm.ps1 to pnpm.cmd when .CMD precedes .PS1 in PATHEXT', () => {
+    const other = tempRoot()
+    const commandPromptShim = writeExecutable(other, 'pnpm.cmd', '@corepack pnpm %*\r\n')
+    const powerShellShim = writeExecutable(other, 'pnpm.ps1')
+
+    assert.deepEqual(findShadowingPnpm(tempRoot(), {
+      pathEnv: other,
+      platform: 'win32',
+      pathExt: '.CMD;.PS1',
+    }), [{
+      executable: commandPromptShim,
+      origin: 'corepack',
+      binOnPath: false,
+      shell: 'Command Prompt',
+    }, {
+      executable: powerShellShim,
+      origin: 'unknown',
+      binOnPath: false,
+      shell: 'PowerShell',
+    }])
+  })
+
+  test('reports the shims that npm writes for both shells once', () => {
+    const npmDir = tempRoot()
+    const executable = writeExecutable(npmDir, 'pnpm.cmd', '"%dp0%\\node_modules\\pnpm\\bin\\pnpm.mjs" %*\r\n')
+    writeExecutable(npmDir, 'pnpm.ps1', '& "$basedir/node_modules/pnpm/bin/pnpm.mjs" $args\n')
+
+    assert.deepEqual(findShadowingPnpm(tempRoot(), {
+      pathEnv: npmDir,
+      platform: 'win32',
+      pathExt: '.EXE;.CMD',
+    }), [{
+      executable,
+      origin: 'npm',
+      binOnPath: false,
+    }])
+  })
+
+  test('names both PATH entries when each shell finds the same directory through its own', () => {
+    const root = tempRoot()
+    const npmDir = path.join(root, 'npm')
+    const alias = path.join(root, 'alias')
+    writeExecutable(npmDir, 'pnpm.cmd')
+    writeExecutable(npmDir, 'pnpm.ps1')
+    fs.symlinkSync(npmDir, alias, 'junction')
+
+    assert.deepEqual(findShadowingPnpm(tempRoot(), {
+      pathEnv: `"${npmDir}";${alias}`,
+      platform: 'win32',
+      pathExt: '.CMD',
+    }).map(({ executable, shell }) => ({ executable, shell })), [
+      { executable: path.join(npmDir, 'pnpm.cmd'), shell: 'Command Prompt' },
+      { executable: path.join(alias, 'pnpm.ps1'), shell: 'PowerShell' },
+    ])
+  })
+
   test('reports a Command Prompt warning for a shim in a quoted Windows PATH directory', () => {
     const root = tempRoot()
     const home = path.join(root, 'pnpm home')
@@ -257,12 +333,42 @@ describe('detectInstallOrigin', () => {
 })
 
 describe('pnpmHomeDir', () => {
+  test('recognizes its own Windows executable when PNPM_HOME references another variable', () => {
+    const root = tempRoot()
+    const bin = path.join(root, 'pnpm', 'bin')
+    writeExecutable(bin, 'pnpm.exe')
+    const home = pnpmHomeDir({
+      PNPM_HOME: path.join('%base%', 'pnpm'),
+      BASE: '%USERPROFILE%',
+      USERPROFILE: root,
+      XDG_DATA_HOME: '%UNSET%',
+    }, 'win32', '12.8.0')
+
+    assert.deepEqual(findShadowingPnpm(home, { pathEnv: bin, platform: 'win32', pathExt: '.EXE' }), [])
+    assert.equal(home, path.join(root, 'pnpm'))
+  })
+
+  test('expands Windows data directories only when needed and leaves Unix paths literal', () => {
+    const env = { PNPM_HOME: '%EMPTY%', EMPTY: '', XDG_DATA_HOME: '%DATA%', DATA: 'D:\\Data', LOCALAPPDATA: '%UNSET%' }
+    assert.equal(pnpmHomeDir(env, 'win32', '12.31.0'), path.join(env.DATA, 'pnpm'))
+    assert.equal(pnpmHomeDir({ LOCALAPPDATA: '%DATA%', DATA: env.DATA }, 'win32', '11.28.1'), path.join(env.DATA, 'pnpm'))
+    assert.equal(pnpmHomeDir(env, 'linux', '12.31.0'), '%EMPTY%')
+  })
+
+  test('keeps literal paths with older versions of pnpm setup on Windows', () => {
+    for (const version of ['10.34.6', '11.28.0', '12.7.0']) {
+      const env = { PNPM_HOME: '%DATA%\\pnpm', DATA: 'D:\\Data' }
+      assert.equal(pnpmHomeDir(env, 'win32', version), env.PNPM_HOME)
+      assert.equal(pnpmHomeDir({ PNPM_HOME: '%MISSING%' }, 'win32', version), '%MISSING%')
+    }
+  })
+
   test('takes PNPM_HOME first, then XDG_DATA_HOME, then the platform default', () => {
-    assert.equal(pnpmHomeDir({ PNPM_HOME: '/opt/pnpm', XDG_DATA_HOME: '/data' }, 'linux'), '/opt/pnpm')
-    assert.equal(pnpmHomeDir({ XDG_DATA_HOME: '/data' }, 'darwin'), path.join('/data', 'pnpm'))
-    assert.equal(pnpmHomeDir({}, 'darwin'), path.join(os.homedir(), 'Library', 'pnpm'))
-    assert.equal(pnpmHomeDir({}, 'linux'), path.join(os.homedir(), '.local', 'share', 'pnpm'))
-    assert.equal(pnpmHomeDir({ LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local' }, 'win32'), path.join('C:\\Users\\me\\AppData\\Local', 'pnpm'))
+    assert.equal(pnpmHomeDir({ PNPM_HOME: '/opt/pnpm', XDG_DATA_HOME: '/data' }, 'linux', '12.31.0'), '/opt/pnpm')
+    assert.equal(pnpmHomeDir({ XDG_DATA_HOME: '/data' }, 'darwin', '12.31.0'), path.join('/data', 'pnpm'))
+    assert.equal(pnpmHomeDir({}, 'darwin', '12.31.0'), path.join(os.homedir(), 'Library', 'pnpm'))
+    assert.equal(pnpmHomeDir({}, 'linux', '12.31.0'), path.join(os.homedir(), '.local', 'share', 'pnpm'))
+    assert.equal(pnpmHomeDir({ LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local' }, 'win32', '12.31.0'), path.join('C:\\Users\\me\\AppData\\Local', 'pnpm'))
   })
 })
 

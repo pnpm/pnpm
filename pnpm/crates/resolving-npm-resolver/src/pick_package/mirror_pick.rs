@@ -386,10 +386,14 @@ impl PickState<'_> {
             *mirror_probe = MirrorProbe::Unprobed;
             meta = self.mirror_meta(disk_meta, mirror_probe).await;
         }
-        let Some(meta) = meta else {
-            return Err(self.no_offline_meta_error(ctx, spec, opts).await);
+        let primary = match meta {
+            Some(meta) => self.offline_pick(ctx, spec, opts, meta).await.map(Some),
+            None => Ok(None),
         };
-        self.offline_pick(ctx, spec, opts, meta).await
+        match self.with_offline_age_fallback(ctx, spec, opts, primary).await? {
+            Some(result) => Ok(result),
+            None => Err(self.no_offline_meta_error(ctx, spec, opts).await),
+        }
     }
 
     async fn no_offline_meta_error(
@@ -414,7 +418,7 @@ impl PickState<'_> {
     }
 
     /// The offline disk read with its store-aware adjustment.
-    async fn offline_pick<Cache: PackageMetaCache>(
+    pub(super) async fn offline_pick<Cache: PackageMetaCache>(
         &self,
         ctx: &PickPackageContext<'_, Cache>,
         spec: &RegistryPackageSpec,
@@ -442,10 +446,10 @@ impl PickState<'_> {
                 hint: None,
             });
         }
-        // `maybe_upgrade_abbreviated_meta_for_release_age` short-circuits
-        // when offline, so a later cache hit returns this same meta
-        // without any network access.
-        self.promote_unverified(ctx, opts, &unfiltered_meta);
+        // A failed disk retry must not evict versions available only in memory.
+        if picked.is_some() {
+            self.promote_unverified(ctx, opts, &unfiltered_meta);
+        }
         Ok(PickPackageResult { meta, picked_package: picked })
     }
 }

@@ -9,6 +9,7 @@ use super::{
     exact::all_imported_entries_match_exactly,
     file_fits_at,
     marker_file,
+    marker_present,
     populate_dir,
     symlinks::{
         SymlinkRoots,
@@ -213,6 +214,36 @@ fn a_directory_has_one_writer_at_a_time() {
     assert!(target.join("package.json").is_file());
 }
 
+/// Where the file system ignores case both names are one file, and the
+/// package's manifest is the exact one.
+#[test]
+fn the_marker_wins_over_an_entry_that_differs_only_in_case() {
+    let root = tempfile::tempdir().unwrap();
+    let mut cas_paths = pnpm_fs::CasPaths::new();
+    for (index, (name, contents)) in
+        [("Package.json", "impostor"), ("package.json", "manifest")].into_iter().enumerate()
+    {
+        let store_path = root
+            .path()
+            .join(format!("store-{index}"));
+        fs::write(&store_path, contents).unwrap();
+        cas_paths.insert(name.to_string(), store_path.into());
+    }
+    let target = root.path().join("pkg");
+
+    populate_dir::<SilentReporter>(
+        &AtomicU8::new(0),
+        PackageImportMethod::Hardlink,
+        &target,
+        &cas_paths,
+        Placement::Fresh,
+        None,
+    )
+    .unwrap();
+
+    assert_eq!(fs::read_to_string(target.join("package.json")).unwrap(), "manifest");
+}
+
 #[test]
 fn the_cargo_checksum_manifest_is_the_marker_of_a_vendored_crate() {
     let cas_paths = |entries: &[&str]| -> pnpm_fs::CasPaths {
@@ -231,7 +262,30 @@ fn the_cargo_checksum_manifest_is_the_marker_of_a_vendored_crate() {
         Some(".cargo-checksum.json"),
     );
     assert_eq!(marker_file(&cas_paths(&["index.js", "package.json"])), Some("package.json"));
+    assert_eq!(marker_file(&cas_paths(&["index.js", "package.json5"])), Some("package.json5"));
+    assert_eq!(marker_file(&cas_paths(&["index.js", "package.yaml"])), Some("package.yaml"));
+    assert_eq!(
+        marker_file(&cas_paths(&["package.yaml", "package.json5"])),
+        Some("package.json5"),
+        "the manifest precedence order picks package.json5 over package.yaml",
+    );
     assert_eq!(marker_file(&cas_paths(&[".appveyor.yml", "Cargo.toml"])), Some(".appveyor.yml"));
+}
+
+#[test]
+fn a_shared_slot_with_only_the_alternate_manifest_is_not_a_finished_import() {
+    let cas_paths: pnpm_fs::CasPaths = ["package.json", "package.yaml", "dist/main.js"]
+        .into_iter()
+        .map(|entry| (entry.to_string(), PathBuf::from("store").join(entry).into()))
+        .collect();
+    let dir = tempdir().unwrap();
+    fs::write(dir.path().join("package.yaml"), "{}").unwrap();
+    assert!(
+        !marker_present(dir.path(), &cas_paths),
+        "an interrupted shared import places the alternate manifest but not the marker",
+    );
+    fs::write(dir.path().join("package.json"), "{}").unwrap();
+    assert!(marker_present(dir.path(), &cas_paths));
 }
 
 #[test]

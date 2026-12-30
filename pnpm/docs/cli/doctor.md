@@ -17,6 +17,7 @@ Each check reports how to fix what it finds, and the command exits with a non-ze
 ✓ Node.js on PATH: /Users/example/.local/share/fnm/node-versions/v22.20.0/installation/bin/node
 ✓ Script shell: scripts run in /bin/sh (/bin/bash), package executables in /bin/sh (/bin/bash)
 ✓ Global bin directory: /Users/example/Library/pnpm/bin
+✓ Global shims: node, yarn, yarnpkg
 ✓ Cache directory: /Users/example/Library/Caches/pnpm
 ✓ Store directory: /Users/example/Library/pnpm/store/v11
 ✓ Filesystem: available: reflink, hardlink, symlink
@@ -58,6 +59,12 @@ Fails when the shell that runs scripts is not found.
 ### Global bin directory
 
 Checks that the directory pnpm links global executables into is on `PATH` and writable. If it is missing from `PATH`, the fix is to run [`pnpm setup`](./setup.md).
+
+### Global shims
+
+Added in: v12.32.0
+
+Lists the [project-aware global shims](./shim.md). Warns about shims that are missing, are not executable, or run a pnpm other than the one running the check. The last happens after an upgrade through Homebrew or another external installer. The fix is to run [`pnpm shim repair`](./shim.md#repair).
 
 ### Cache directory
 

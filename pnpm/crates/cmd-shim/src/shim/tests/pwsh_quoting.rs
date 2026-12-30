@@ -20,7 +20,8 @@ fn pwsh_escape_double_quoted_escapes_expansion_and_quotes() {
 
 #[test]
 fn pwsh_shim_escapes_relative_target_prog_and_node_path() {
-    let runtime = ScriptRuntime { prog: Some("bin$x/node".into()), args: String::new() };
+    let runtime =
+        ScriptRuntime { env: Vec::new(), prog: Some("bin$x/node".into()), args: String::new() };
     let body = generate_pwsh_shim(
         Path::new(r#"/proj/pkg/bin/cli$tool`a".js"#),
         Path::new("/proj/.bin/cli.ps1"),
@@ -48,7 +49,7 @@ fn pwsh_shim_runs_target_with_expansion_characters_under_windows_powershell() {
         .join("node_modules")
         .to_string_lossy()
         .into_owned();
-    let runtime = ScriptRuntime { prog: Some("node".into()), args: String::new() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: Some("node".into()), args: String::new() };
     let shim = root.path().join("shim.ps1");
     fs::write(
         &shim,

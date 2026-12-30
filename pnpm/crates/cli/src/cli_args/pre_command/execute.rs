@@ -18,6 +18,7 @@ use crate::{
     engine_pm::{
         channel::PackageManager,
         install::{
+            EngineEnvRoot,
             InstalledEngine,
             install_engine_from_env,
             install_engine_to_store,
@@ -34,10 +35,8 @@ use pnpm_config::{
     Config,
     PNPM_VERSION,
 };
-use std::{
-    ffi::OsString,
-    path::Path,
-};
+use pnpm_env_installer::RecordedEntries;
+use std::ffi::OsString;
 
 /// Carry out what the pre-command checks planned. A switch hands this
 /// process over to the pinned pnpm and does not return. Otherwise returns the
@@ -90,7 +89,7 @@ async fn sync_env_lockfile(sync: EnvLockfileSync) -> miette::Result<Config> {
         &package_manager.specifier,
         &version,
         frozen_lockfile,
-        false,
+        RecordedEntries::Reuse,
     )
     .await?;
     Ok(config)
@@ -165,7 +164,7 @@ async fn install_switch_target(
         SwitchSource::Resolve {
             env_root,
             frozen_lockfile,
-            force_resync,
+            recorded_entries,
             locked_version,
         } => {
             install_resolved_switch_target(
@@ -173,7 +172,7 @@ async fn install_switch_target(
                 spec,
                 &env_root,
                 frozen_lockfile,
-                force_resync,
+                recorded_entries,
                 locked_version,
             )
             .await
@@ -187,13 +186,20 @@ async fn install_switch_target(
 /// the repair waits for a run that may write.
 async fn repair_recorded_entries(
     config: &'static Config,
-    env_root: &Path,
+    env_root: &EngineEnvRoot,
     spec: &str,
     version: &str,
     frozen_lockfile: bool,
-    force_resync: bool,
+    recorded_entries: RecordedEntries,
 ) -> miette::Result<()> {
-    if !force_resync || frozen_lockfile {
+    let EngineEnvRoot::Project(env_root) = env_root else {
+        return Ok(());
+    };
+    match recorded_entries {
+        RecordedEntries::Reuse => return Ok(()),
+        RecordedEntries::Resync => {}
+    }
+    if frozen_lockfile {
         return Ok(());
     }
     config_deps::record_running_package_manager_pin(
@@ -202,7 +208,7 @@ async fn repair_recorded_entries(
         spec,
         version,
         frozen_lockfile,
-        true,
+        RecordedEntries::Resync,
     )
     .await?;
     Ok(())
@@ -211,9 +217,9 @@ async fn repair_recorded_entries(
 async fn install_resolved_switch_target(
     config: &'static Config,
     spec: &str,
-    env_root: &Path,
+    env_root: &EngineEnvRoot,
     frozen_lockfile: bool,
-    force_resync: bool,
+    recorded_entries: RecordedEntries,
     locked_version: Option<String>,
 ) -> miette::Result<Option<(String, InstalledEngine)>> {
     let version = match locked_version.filter(|_| frozen_lockfile) {
@@ -225,8 +231,15 @@ async fn install_resolved_switch_target(
         }
     };
     if version == PNPM_VERSION {
-        repair_recorded_entries(config, env_root, spec, &version, frozen_lockfile, force_resync)
-            .await?;
+        repair_recorded_entries(
+            config,
+            env_root,
+            spec,
+            &version,
+            frozen_lockfile,
+            recorded_entries,
+        )
+        .await?;
         return Ok(None);
     }
     assert_release_is_installable(&version)?;
@@ -238,7 +251,7 @@ async fn install_resolved_switch_target(
         spec,
         &version,
         frozen_lockfile,
-        force_resync,
+        recorded_entries,
     ))
     .await?;
     Ok(Some((version, engine)))

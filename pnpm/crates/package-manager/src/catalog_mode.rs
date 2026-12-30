@@ -146,36 +146,37 @@ pub(crate) fn decide_catalog_outcome(
     } else {
         format!("catalog:{catalog_name}")
     };
-
-    if dep.bare_specifier == catalog_specifier {
+    let wanted =
+        WantedDependency { alias: dep.alias.to_string(), bare_specifier: catalog_specifier };
+    // Only a usable entry in another catalog can constrain an explicit reference.
+    let target = resolve_from_catalog(catalogs, &wanted, CatalogAnchor::AsWritten);
+    if let Some(requested) = parse_catalog_protocol(dep.bare_specifier) {
+        if let CatalogResolutionResult::Found(found) = target
+            && found.resolution.catalog_name != requested
+        {
+            return catalog_mismatch(catalog_mode, dep, prefix, &found.resolution.specifier);
+        }
         return Ok(CatalogDecisionOutcome {
             decision: CatalogDecision::Catalog {
-                manifest_specifier: catalog_specifier,
+                manifest_specifier: dep.bare_specifier.to_string(),
                 updated_entry: None,
             },
             warning: None,
         });
     }
 
-    decide_catalog_entry(catalog_mode, catalogs, dep, prefix, catalog_name, catalog_specifier)
+    decide_catalog_entry(catalog_mode, target, dep, prefix, catalog_name, wanted.bare_specifier)
 }
 
 fn decide_catalog_entry(
     catalog_mode: CatalogMode,
-    catalogs: &Catalogs,
+    target: CatalogResolutionResult,
     dep: &CatalogModeDep<'_>,
     prefix: &str,
     catalog_name: &str,
     catalog_specifier: String,
 ) -> Result<CatalogDecisionOutcome, CatalogVersionMismatchError> {
-    let wanted = WantedDependency {
-        alias: dep.alias.to_string(),
-        bare_specifier: catalog_specifier.clone(),
-    };
-    // The entry is compared against the specifier `pnpm add` was given
-    // and repeated back in a mismatch error, never installed from, so it
-    // reads best exactly as `pnpm-workspace.yaml` writes it.
-    let entry = match resolve_from_catalog(catalogs, &wanted, CatalogAnchor::AsWritten) {
+    let entry = match target {
         CatalogResolutionResult::Found(found) => found.resolution.specifier,
         _ => {
             return Ok(CatalogDecisionOutcome {

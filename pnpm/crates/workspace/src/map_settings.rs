@@ -2,6 +2,8 @@
 
 pub mod specifiers;
 
+pub use UnusedEntryPolicy as UnusedPermissionsPolicy;
+
 use serde::{
     Deserialize,
     Serialize,
@@ -41,12 +43,10 @@ pub enum CatalogCleanup {
     Prune,
 }
 
-/// How pnpm treats `permissions` entries that match no dependency:
-/// warn about them, ignore them, or prune them from the manifest once
-/// the freshly written lockfile proves them unused.
+/// How to handle entries the lockfile proves unused.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum UnusedPermissionsPolicy {
+pub enum UnusedEntryPolicy {
     Ignore,
     Prune,
     #[default]

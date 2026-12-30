@@ -201,13 +201,33 @@ impl super::RunExecution<'_> {
             || self.install.context.config.prune_direct_dependencies
     }
 
-    pub(super) const fn prune_tree_options<'r>(
+    /// The workspace state is missing after an install that stopped before it
+    /// recorded the tree, and marked filtered while a project is unproven.
+    /// Either way `node_modules` can hold links that no record lists.
+    fn extraneous_entries(
+        &self,
+        workspace_state: Option<&pnpm_workspace_state::WorkspaceState>,
+    ) -> pnpm_deps_restorer::ExtraneousEntries {
+        let unrecorded_links = workspace_state.is_none_or(|state| state.filtered_install);
+        if self.prune_direct_dependencies() {
+            pnpm_deps_restorer::ExtraneousEntries::RemoveAll
+        } else if self.options.rebuild.is_none()
+            && (unrecorded_links || self.install.context.config.force)
+        {
+            pnpm_deps_restorer::ExtraneousEntries::RemoveInstalled
+        } else {
+            pnpm_deps_restorer::ExtraneousEntries::Keep
+        }
+    }
+
+    pub(super) fn prune_tree_options<'r>(
         &self,
         scope: &'r InstallScope<'_>,
+        workspace_state: Option<&pnpm_workspace_state::WorkspaceState>,
     ) -> pnpm_deps_restorer::PruneTreeOptions<'r> {
         pnpm_deps_restorer::PruneTreeOptions {
             orphans: !scope.importers.filtered_install,
-            direct_dependencies: self.prune_direct_dependencies(),
+            extraneous: self.extraneous_entries(workspace_state),
             importer_ids: scope.importers.requested_importer_ids.as_ref(),
         }
     }

@@ -5,6 +5,7 @@
 
 pub(crate) use walk_context::MissingSummary;
 
+pub(super) use peers_from_above::PeerNames;
 pub(super) use snapshot_budget::{
     SnapshotBudget,
     SubtreePaths,
@@ -18,6 +19,7 @@ pub(super) use walk_context::{
     index_peer_provider_children,
 };
 
+pub(super) use cut_providers::CutProviders;
 pub(super) use cut_targets::CycleTable;
 
 pub(crate) use missing_names::{
@@ -42,11 +44,17 @@ mod peer_providers;
 mod canonical_cycles;
 mod child_walk;
 
+mod cut_target_issues;
 mod cut_target_walk;
 mod cut_targets;
 use cut_target_walk::CutTargetState;
 
+mod cut_children;
+mod cut_providers;
+
 mod node_walk;
+mod own_providers;
+mod peers_from_above;
 
 use crate::{
     dependencies_graph::{

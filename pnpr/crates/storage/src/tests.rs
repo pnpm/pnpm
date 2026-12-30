@@ -686,13 +686,15 @@ async fn local_upstream_metadata_updates_preserve_fetch_age() {
                 .unwrap()
                 .is_none(),
         );
-        assert_ne!(
-            storage
-                .upstream_document_stamp("mirror", &name)
-                .await
-                .unwrap()
-                .unwrap(),
-            original,
+        let rewritten = storage
+            .upstream_document_stamp("mirror", &name)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_ne!(rewritten, original);
+        assert_eq!(
+            storage.upstream_document_fetched_at("mirror", &name, rewritten).await.unwrap(),
+            fetched,
         );
         assert_eq!(
             storage

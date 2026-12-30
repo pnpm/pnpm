@@ -79,14 +79,8 @@ pub(super) async fn run_prepared_selected_update<Reporter: self::Reporter + 'sta
     )
     .await?;
 
-    settle_selected_update::<Reporter>(
-        update,
-        &site,
-        selected.projects,
-        manifest,
-        prepared,
-        bumps,
-    )?;
+    settle_selected_update::<Reporter>(update, &site, selected.projects, manifest, prepared, bumps)
+        .await?;
     if let Some(ignored_builds) = ignored_builds {
         return Err(UpdateError::Install(ignored_builds));
     }
@@ -133,6 +127,7 @@ pub(super) async fn run_prepared_update<Reporter: self::Reporter + 'static>(
         bumps,
         ignored_builds,
     )
+    .await
 }
 
 /// What `--no-save` hands the install: the manifest paths the read-package

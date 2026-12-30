@@ -55,6 +55,8 @@ A path is relative to the include path as written in `pnpm-workspace.yaml`, even
 
 A source is delegated either a list of settings or `'*'`.
 
+Delegating [`trustPolicy`](./settings/dependency-resolution.md#trustpolicy) lets the source set the mode and any field in the mapping. Each field it defines also owns the corresponding flat setting. For example, if the source sets `trustPolicy.exclude`, another file cannot set `trustPolicyExclude`. If the source sets `trustPolicy.unused: prune`, pnpm removes unused exclusions from the local file that defines them, even when that file uses the flat setting.
+
 A catalog, `overrides`, `permissions`, and `patchedDependencies` each hold their `unused` policy, so delegating one also delegates its policy. Use `catalog.mode` and `catalog.defaultSaveTarget` to delegate `catalogMode` and `saveCatalogName`, which apply to every catalog. The nested `catalog` form also declares the default catalog, even when `entries` is empty.
 
 A list both permits and reserves its settings. The file may define only the listed settings, and no other source may define them, even when the file omits them:
@@ -136,7 +138,7 @@ include:
   '@acme/pnpm-policy': [minimumReleaseAge, trustPolicy]
 ```
 
-`bootConfig` accepts `minimumReleaseAge`, `minimumReleaseAgeExclude`, `minimumReleaseAgeStrict`, `minimumReleaseAgeIgnoreMissingTime`, `trustPolicy`, `trustPolicyExclude`, and `trustPolicyIgnoreAfter`. For each setting it leaves unset or sets to `null`, the boot phase uses the regular value of that setting. For a setting a config dependency owns, that is the value from the global `config.yaml`, the environment, or the built-in default.
+Inside `bootConfig`, use the scalar form of `trustPolicy` and the flat settings for exceptions. `bootConfig` accepts `minimumReleaseAge`, `minimumReleaseAgeExclude`, `minimumReleaseAgeStrict`, `minimumReleaseAgeIgnoreMissingTime`, `trustPolicy`, `trustPolicyExclude`, and `trustPolicyIgnoreAfter`. For each setting it leaves unset or sets to `null`, the boot phase uses the regular value of that setting. For a setting a config dependency owns, that is the value from the global `config.yaml`, the environment, or the built-in default.
 
 ## Protecting the configuration
 

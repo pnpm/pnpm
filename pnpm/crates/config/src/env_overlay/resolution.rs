@@ -10,10 +10,49 @@ use super::{
 use crate::{
     HoistingLimits,
     LinkWorkspacePackages,
+    PmOnFail,
+    TrustPolicy,
+    TrustSettings,
     WorkspaceSettings,
 };
 
 impl WorkspaceSettings {
+    pub(super) fn read_trust_env(&mut self, reader: &StringReader<'_>) {
+        let settings = self;
+        string_field!(settings, reader, cache_dir, "CACHE_DIR");
+        json_field!(settings, reader, dlx_cache_max_age, "DLX_CACHE_MAX_AGE");
+        json_field!(settings, reader, minimum_release_age, "MINIMUM_RELEASE_AGE");
+        json_field!(settings, reader, minimum_release_age_exclude, "MINIMUM_RELEASE_AGE_EXCLUDE");
+        json_field!(
+            settings,
+            reader,
+            minimum_release_age_exclude_prune,
+            "MINIMUM_RELEASE_AGE_EXCLUDE_PRUNE"
+        );
+        json_field!(
+            settings,
+            reader,
+            minimum_release_age_ignore_missing_time,
+            "MINIMUM_RELEASE_AGE_IGNORE_MISSING_TIME"
+        );
+        json_field!(settings, reader, minimum_release_age_strict, "MINIMUM_RELEASE_AGE_STRICT");
+        settings.age_policy =
+            reader.value("AGE_POLICY").and_then(|value| parse_json_or_string(&value));
+        string_field!(settings, reader, reference_time, "REFERENCE_TIME");
+        json_field!(settings, reader, trust_lockfile, "TRUST_LOCKFILE");
+        json_field!(settings, reader, trust_policy_exclude, "TRUST_POLICY_EXCLUDE");
+        json_field!(settings, reader, trust_policy_exclude_prune, "TRUST_POLICY_EXCLUDE_PRUNE");
+        json_field!(settings, reader, trust_policy_ignore_after, "TRUST_POLICY_IGNORE_AFTER");
+        settings.trust_policy = reader
+            .value("TRUST_POLICY")
+            .and_then(|value| {
+                parse_json_or_string::<TrustPolicy>(&value)
+                    .map(Into::into)
+                    .or_else(|| parse_json::<TrustSettings>(&value).map(Into::into))
+            });
+        enum_field!(settings, reader, pm_on_fail, "PM_ON_FAIL", PmOnFail);
+    }
+
     pub(super) fn read_peer_env(&mut self, reader: &StringReader<'_>) {
         let settings = self;
         json_field!(settings, reader, auto_install_peers, "AUTO_INSTALL_PEERS");

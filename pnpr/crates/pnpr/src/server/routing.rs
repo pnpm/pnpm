@@ -384,8 +384,7 @@ fn registry_routes(router: Router<AppState>) -> Router<AppState> {
 
 /// The npm-registry surface: every packument/tarball read, publish,
 /// unpublish, dist-tag, and search. Mounted only when the registry feature is
-/// on (registries declared and not `--disable-registry`), so resolver- and
-/// artifacts-only tiers expose no registry surface at all.
+/// on, so resolver- and artifacts-only tiers expose no registry surface at all.
 ///
 /// Every route is registered twice: bare, addressing the default target
 /// through the path-less base, and under `/~<name>/`, addressing one named

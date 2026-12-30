@@ -910,8 +910,7 @@ fn script_shortcuts_forward_every_argument_to_the_script() {
 
 /// `--no-bail` on a non-recursive `/pattern/` run lets every matched
 /// script finish, even after a sibling exits non-zero, and then reports
-/// the failures together as `ERR_PNPM_RUN_FAILED` with exit code 1. This
-/// is the counterpart of
+/// the failures together as `ERR_PNPM_RUN_FAILED`. This is the counterpart of
 /// [`regexp_selected_scripts_cancel_siblings_after_failure`] and matches
 /// pnpm 11 ([pnpm/pnpm#14718](https://github.com/pnpm/pnpm/issues/14718)).
 /// The failing script is declared first so a sequential run has to keep
@@ -936,7 +935,7 @@ fn assert_no_bail_lets_siblings_finish(workspace_concurrency: &str) {
         .args([workspace_concurrency, "--no-bail", "run", "/^check:/"])
         .timeout(Duration::from_mins(1))
         .assert()
-        .code(1)
+        .code(3)
         .get_output()
         .clone();
     assert!(

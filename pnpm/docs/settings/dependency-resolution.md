@@ -483,6 +483,32 @@ pnpm v11 behaved as if this setting were `true`. To install optional
 dependencies for other platforms on purpose, prefer
 [`supportedArchitectures`](#supportedarchitectures).
 
+### agePolicy
+
+Use `agePolicy: 7d` to wait a week before installing a new release. To set exceptions or change how pnpm handles missing publication times, use a mapping.
+
+```yaml
+agePolicy:
+  min: 7d
+  onFail:
+    noMatureVersion: error
+    missingTime: warn
+  exclude:
+    - example-package
+  unused: prune
+```
+
+* `min` accepts whole minutes or a whole number followed by `m`, `h`, `d`, or `w` for minutes, hours, days, or weeks. Set it to `0` to disable the check.
+* `onFail: error` enforces both checks. `onFail: warn` allows both exceptions. To control them separately, set either or both fields under `onFail`.
+  * [`noMatureVersion`](#minimumreleaseagestrict) applies when no version in the requested range is old enough. With `error`, an interactive install asks you to approve the younger release. If you decline or pnpm cannot prompt, resolution fails. With `warn`, pnpm can install a younger release without asking. The default is `error` when you set a minimum and `warn` otherwise.
+  * [`missingTime`](#minimumreleaseageignoremissingtime) defaults to `warn`. pnpm warns and skips the age check for an undated release. Set it to `error` to require a publication time. You can [override this for one npm registry](../registries.md#missingtime).
+* [`exclude`](#minimumreleaseageexclude) lists exempt packages or versions.
+* [`unused`](#minimumreleaseageexcludeprune) accepts `ignore` (the default) or `prune` to remove unused exclusions from the workspace file.
+
+Each option takes precedence over its corresponding `minimumReleaseAge` setting in the same file. If you use included files, keep both spellings of a setting in the same file.
+
+Keep the flat settings until every contributor and CI job uses a pnpm version that supports `agePolicy`. Older versions can ignore the group, including exclusions pnpm adds to it. Before downgrading, move the policy and its current exclusions back to the flat settings. Replace `agePolicy` in any `include` lists with the corresponding flat setting names.
+
 ### minimumReleaseAge
 
 * Default: **1440**
@@ -537,6 +563,8 @@ minimumReleaseAgeExclude:
 - '@myorg/*'
 ```
 
+An entry that starts with `!`, such as `!@myorg/risky`, takes a package back out of the names and patterns in the list. It cannot have versions and does not affect entries that do. Use it only next to a package name or pattern without versions. If the list has none, it exempts every package except the negated ones.
+
 You may also exempt specific versions (or a list of specific versions using a disjunction with `||`). A versioned entry can use `*` or `?` after a literal scope, such as `@myorg/tool-*@1.2.3`. This exempts matching packages at that version, including packages added later. Exact versions ignore SemVer build metadata. For example, an exception for `1.0.0-rc.1+build.7` matches `1.0.0-rc.1`.
 
 ```yaml title="pnpm-workspace.yaml"
@@ -551,7 +579,11 @@ minimumReleaseAgeExclude:
 * Default: **false**
 * Type: **Boolean**
 
-When set to `true`, `pnpm install`, `pnpm add`, `pnpm update`, `pnpm remove`, and `pnpm dedupe` prune the entries of [`minimumReleaseAgeExclude`](#minimumreleaseageexclude) in `pnpm-workspace.yaml` that the freshly written lockfile no longer resolves: a version that is gone is dropped (an entry is removed once none of its versions remain), and an entry for a package that is no longer in the lockfile is removed too. Pruning keeps name patterns that contain `*` or `?` and negated patterns that start with `!`. Pruning also checks resolved configuration dependencies and their transitive dependencies.
+When set to `true`, `pnpm install`, `pnpm add`, `pnpm update`, `pnpm remove`, and `pnpm dedupe` prune the entries of [`minimumReleaseAgeExclude`](#minimumreleaseageexclude) in `pnpm-workspace.yaml` that the freshly written lockfile no longer resolves: a version that is gone is dropped (an entry is removed once none of its versions remain), and an entry for a package that is no longer in the lockfile is removed too. Pruning keeps name patterns that contain `*` or `?` and negated patterns that start with `!`. If a list with a negated pattern would lose its last name or pattern, the names without versions stay too. Pruning also checks resolved configuration dependencies and their transitive dependencies.
+
+Pruning also removes an exact version once it is older than [`minimumReleaseAge`](#minimumreleaseage), because it no longer needs an exception. pnpm keeps a version if it cannot determine the publication time. If you later raise `minimumReleaseAge`, you may need to add a removed version again. An install that is already up to date does not check for entries to prune.
+
+An install with a frozen lockfile, which is the default in CI, does not remove versions because of their age. To do that in a scheduled CI job, run `pnpm install --no-frozen-lockfile`.
 
 With [per-project lockfiles](../workspaces.md#sharedworkspacelockfile), a full workspace install checks every project's lockfile before pruning. A filtered install skips cleanup in that layout. Comments on the entries that are kept survive the rewrite.
 
@@ -605,18 +637,56 @@ When resolving through a pnpr server, strict mode fails the request if no mature
 ### trustPolicy
 
 * Default: **off**
-* Type: **no-downgrade** | **off**
+* Type: **no-downgrade** | **off** | **Object**
 
-When set to `no-downgrade`, pnpm will fail if a package's trust level has decreased compared to previous releases. For example, if a package was previously published by a trusted publisher but now only has provenance or no trust evidence, installation will fail. This helps prevent installing potentially compromised versions. Trust checks are based solely on publish date, not semver. A package cannot be installed if any earlier-published version had stronger trust evidence. Prerelease versions are ignored when evaluating trust evidence for a non-prerelease install, so a trusted prerelease cannot block a stable release that lacks trust evidence.
+Use `trustPolicy: no-downgrade` to check how packages were published. To set exceptions, use a mapping in `pnpm-workspace.yaml`.
+
+```yaml
+trustPolicy:
+  mode: no-downgrade
+  ignoreAfter: 30d
+  exclude:
+    - example-tool@1.2.3
+  unused: prune
+```
+
+* `mode` accepts `no-downgrade` or `off`. Omitting it keeps the inherited mode, which defaults to `off`.
+* [`ignoreAfter`](#trustpolicyignoreafter) skips the check for older releases. Use whole minutes or a whole number followed by `m`, `h`, `d`, or `w` for minutes, hours, days, or weeks. Omitting the window keeps the inherited cutoff. If no source sets a cutoff, pnpm checks releases of any age.
+* [`exclude`](#trustpolicyexclude) lists exempt packages or versions.
+* [`unused`](#trustpolicyunused) controls how pnpm handles unused exclusions.
+
+Each field takes precedence over its corresponding flat setting in the same file. The flat settings `trustPolicyIgnoreAfter`, `trustPolicyExclude`, and `trustPolicyExcludePrune` are deprecated. Keep using them with the scalar mode until every contributor and CI job supports the mapping.
+
+Before downgrading, convert the settings and their [include lists](../config-includes.md#delegation-and-ownership) together.
+
+* Replace the mapping with the scalar mode, such as `trustPolicy: no-downgrade` or `trustPolicy: off`. If the mapping inherits the mode, omit the scalar to keep inheriting it.
+* Move the exclusions to `trustPolicyExclude` and the time window to `trustPolicyIgnoreAfter` in minutes.
+* Set `trustPolicyExcludePrune: true` for `unused: prune`. For `unused: ignore` or `unused: warn`, set `trustPolicyExcludePrune: false`, replacing any previous `true` value. Older versions can keep the list unchanged but cannot warn about unused entries.
+* If an included file uses a list of delegated settings, add each flat key it defines to that list. For example, use `[trustPolicy, trustPolicyExclude]` for a file that sets the mode and exclusions. Keep each key in a single file.
+* Before installing, run `pnpm config get trustPolicyExcludePrune` with the older version to verify the effective setting.
+
+[`trustLockfile`](#trustlockfile) controls whether pnpm rechecks packages in an existing lockfile. It also affects checks outside the trust policy.
+
+When set to `no-downgrade`, pnpm does not install a version whose trust level has decreased compared to previous releases. For example, a package was previously published by a trusted publisher but a newer version only has provenance or no trust evidence. For a range or a dist-tag, pnpm picks the next matching version that passes the check. If no matching version passes, or you request an exact version that does not, installation fails. This helps prevent installing potentially compromised versions. Trust checks are based solely on publish date, not semver. A package cannot be installed if any earlier-published version had stronger trust evidence. Prerelease versions are ignored when evaluating trust evidence for a non-prerelease install, so a trusted prerelease cannot block a stable release that lacks trust evidence.
 
 The check also covers the pnpm version a project pins in `packageManager` or `devEngines.packageManager`. pnpm fails before it switches to that version or records it in the lockfile.
+
+#### trustPolicy.unused
+
+Set this option in `pnpm-workspace.yaml`. pnpm checks which exclusions still match packages and versions in the lockfile.
+
+* `ignore` (default) keeps the list unchanged.
+* `warn` reports exclusions with unused packages or versions and keeps the list unchanged. pnpm also checks up-to-date workspaces. With a lockfile per project, pnpm checks the combined packages after a full workspace install. If pnpm cannot read the data needed only for this check, it warns and continues.
+* `prune` removes unused entries as described under [`trustPolicyExcludePrune`](#trustpolicyexcludeprune). If you change only `unused` and the workspace is up to date, pruning can wait until the next full install.
+
+An `updateConfig` hook receives `trustPolicyExcludePrune: false` for both `warn` and `ignore`. To turn warnings off, return `trustPolicy: {unused: "ignore"}` from the hook. Returning a field with a `null` value resets it to its default. Omitted fields keep their values.
 
 ### trustPolicyExclude
 
 * Default: **[]**
 * Type: **string[]**
 
-A list of package selectors that should be excluded from the trust policy check. This allows you to install specific packages or versions even if they don't satisfy the `trustPolicy` requirement. Versioned name patterns follow the same rules as [minimumReleaseAgeExclude](#minimumreleaseageexclude). Exact versions ignore SemVer build metadata.
+A list of package selectors that should be excluded from the trust policy check. This allows you to install specific packages or versions even if they don't satisfy the `trustPolicy` requirement. Versioned name patterns and entries that start with `!` follow the same rules as [minimumReleaseAgeExclude](#minimumreleaseageexclude). Exact versions ignore SemVer build metadata.
 
 For example:
 
@@ -642,7 +712,9 @@ Added in: v12.4.0
 * Default: **false**
 * Type: **Boolean**
 
-When set to `true`, `pnpm install`, `pnpm add`, `pnpm update`, `pnpm remove`, and `pnpm dedupe` prune the entries of [`trustPolicyExclude`](#trustpolicyexclude) in `pnpm-workspace.yaml` that the freshly written lockfile no longer resolves: a version that is gone is dropped (an entry is removed once none of its versions remain), and an entry for a package that is no longer in the lockfile is removed too. Pruning keeps name patterns that contain `*` or `?` and negated patterns that start with `!`. Pruning also checks resolved configuration dependencies and their transitive dependencies.
+When set to `true`, `pnpm install`, `pnpm add`, `pnpm update`, `pnpm remove`, and `pnpm dedupe` prune the entries of [`trustPolicyExclude`](#trustpolicyexclude) in `pnpm-workspace.yaml` that the freshly written lockfile no longer resolves: a version that is gone is dropped (an entry is removed once none of its versions remain), and an entry for a package that is no longer in the lockfile is removed too. Pruning keeps name patterns that contain `*` or `?` and negated patterns that start with `!`. If a list with a negated pattern would lose its last name or pattern, the names without versions stay too. Pruning also checks resolved configuration dependencies and their transitive dependencies.
+
+When pruning removes the last exclusion, pnpm keeps an empty list in the workspace file. This keeps inherited exclusions inactive.
 
 With [per-project lockfiles](../workspaces.md#sharedworkspacelockfile), a full workspace install checks every project's lockfile before pruning. A filtered install skips cleanup in that layout. Comments on the entries that are kept survive the rewrite.
 

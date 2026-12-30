@@ -211,9 +211,9 @@ pub(super) struct PendingNode {
 }
 
 pub(super) struct PendingNodeLockfile {
-    /// The edge's recorded snapshot key in the prior lockfile, if
-    /// any, threads each child's prior ref through the walk phase
-    /// via `ReuseSource::Transitive`.
+    /// The prior lockfile's snapshot key for this node, if any, see
+    /// [`ReuseSource::current_pkg_key`]. It threads each child's prior
+    /// ref through the walk phase via `ReuseSource::Transitive`.
     pub(super) prior_key: Option<PkgNameVerPeer>,
     locked_resolution: Option<Box<crate::resolved_tree::LockedResolution>>,
 }

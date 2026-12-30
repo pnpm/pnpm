@@ -363,17 +363,15 @@ fn cmd_shim<Sys: FsReadToString>(
 /// [`is_shim_pointing_at`] reads. When a `NODE_PATH` block is expected the
 /// marker alone cannot prove the shim carries the right (or any) block, so
 /// byte equality is required. Relocatable shims also require equality so their
-/// physical directory anchor is upgraded. The marker-only branch rejects a
-/// stale `NODE_PATH` block when none is expected. The probe looks for the
-/// exact export the block opens with, so a target path that merely mentions
-/// `NODE_PATH` cannot force a rewrite.
+/// physical directory anchor is upgraded.
 ///
 /// The marker says nothing about the header, so the marker-only branch also
 /// requires [`is_sh_shim_hardened`]. A shim an older version wrote still points
 /// at the right target, and without that check an upgrade would leave a stale
 /// header in place. [`is_sh_shim_basedir_anchor_current`] does the same for
-/// the physical directory anchor, [`is_sh_shim_exec_current`] for the runtime,
-/// and [`is_sh_shim_msys_cmd_switch_doubled`] for the `cmd` switch.
+/// the physical directory anchor, [`is_sh_shim_exec_current`] for the runtime
+/// and for a `NODE_PATH` block that is no longer expected, and
+/// [`is_sh_shim_msys_cmd_switch_doubled`] for the `cmd` switch.
 fn existing_shim_is_current(existing: Option<&str>, sh_body: &str, spec: &ShimSpec<'_>) -> bool {
     let Some(existing) = existing else {
         return false;
@@ -390,7 +388,6 @@ fn existing_shim_is_current(existing: Option<&str>, sh_body: &str, spec: &ShimSp
         && is_sh_shim_basedir_anchor_current(existing, sh_body)
         && is_sh_shim_exec_current(existing, sh_body)
         && !is_sh_shim_msys_cmd_switch_doubled(existing)
-        && !existing.contains("export NODE_PATH=")
 }
 
 /// Whether every Windows sibling that should be present is present and

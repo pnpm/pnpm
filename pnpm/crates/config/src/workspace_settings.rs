@@ -12,6 +12,7 @@ use super::{
     auth_sources::note_declared_registries,
     collect_explicit_settings,
     collect_explicit_trusted_settings,
+    loading::WorkspaceReleasePolicy,
     resolve_configured_state_dir,
     workspace_yaml::read_workspace_document,
 };
@@ -31,7 +32,7 @@ impl Config {
         workspace_yaml: Option<(PathBuf, Option<WorkspaceSettings>)>,
         explicit: &mut ExplicitPaths,
         declared_registries: &mut crate::npmrc_auth::DeclaredRegistries,
-        for_self_update: bool,
+        release_policy: WorkspaceReleasePolicy,
     ) -> Result<(), LoadWorkspaceYamlError>
     where
         Sys: EnvVar + EnvVarOs + GetCurrentDir + GetHomeDir + LinkProbe,
@@ -95,7 +96,7 @@ impl Config {
                     &base_dir,
                     explicit,
                     declared_registries,
-                    for_self_update,
+                    release_policy,
                 )?;
             }
         }
@@ -110,7 +111,7 @@ impl Config {
         base_dir: &Path,
         explicit: &mut ExplicitPaths,
         declared_registries: &mut crate::npmrc_auth::DeclaredRegistries,
-        for_self_update: bool,
+        release_policy: WorkspaceReleasePolicy,
     ) -> Result<(), LoadWorkspaceYamlError>
     where
         Sys: EnvVar + EnvVarOs + GetCurrentDir + GetHomeDir + LinkProbe,
@@ -129,8 +130,9 @@ impl Config {
         // after substitution, which may leave a setting out.
         explicit.note(&settings);
         self.npmrc_warnings.extend(ignored_settings);
-        if for_self_update {
-            settings.clear_self_update_policy();
+        match release_policy {
+            WorkspaceReleasePolicy::Apply => {}
+            WorkspaceReleasePolicy::Ignore => settings.clear_self_update_policy(),
         }
         self.workspace_key_issues = settings.key_issues.clone();
         self.workspace_includes = settings.includes.take().map(Arc::new);

@@ -145,7 +145,6 @@ struct PrefetchRunPolicy {
     resolve_platform: Option<pnpm_resolving_deps_resolver::OptionalPlatformFilter>,
     downloads: bool,
     custom_session: Option<Arc<CustomFetcherSession>>,
-    tracked: Option<Arc<crate::PrefetchDownloads>>,
     ignore_scripts: bool,
 }
 
@@ -184,6 +183,10 @@ pub struct PrefetchingResolver<Reporter: self::Reporter> {
     tar_integrity_cache: DashMap<String, Arc<OnceCell<ssri::Integrity>>>,
     /// Shared with every prefetch task the resolver spawns.
     ctx: Arc<OwnedFetchCtx>,
+    /// See [`PrefetchPolicy::tracked`]. Kept out of `ctx`, which every held
+    /// download owns: the cycle would leak the downloads of a refused run,
+    /// and the store index writer they keep open.
+    tracked: Option<Arc<crate::PrefetchDownloads>>,
     _phantom: PhantomData<fn() -> Reporter>,
 }
 
@@ -221,6 +224,7 @@ impl<Reporter: self::Reporter + 'static> PrefetchingResolver<Reporter> {
             tarball_metadata_cache: DashMap::new(),
             tar_integrity_cache: DashMap::new(),
             ctx: Arc::new(ctx),
+            tracked: prefetch_ctx.policy.tracked.cloned(),
             _phantom: PhantomData,
         }
     }
@@ -301,19 +305,24 @@ impl<Reporter: self::Reporter + 'static> PrefetchingResolver<Reporter> {
             };
             fetched.map(|_| ())
         };
-        self.spawn_download(tracked_url, download);
+        self.start_download(result, tracked_url, download);
     }
 
     /// A speculative prefetch drops the task's result: the `MemCache` slot
     /// carries the outcome to the install pass that looks the archive up
     /// later. A run that fetches into the store has no such pass and keeps
-    /// the task to wait for it.
-    fn spawn_download(
+    /// the task to wait for it, or the unstarted download while the
+    /// resolution policies may still refuse the version.
+    fn start_download(
         &self,
+        result: &ResolveResult,
         package_url: String,
         download: impl Future<Output = crate::DownloadOutcome> + Send + 'static,
     ) {
-        match &self.ctx.policy.tracked {
+        match &self.tracked {
+            Some(tracked) if self.awaits_policy_verdict(result) => {
+                tracked.hold(package_url, download);
+            }
             Some(tracked) => tracked.track(package_url, tokio::spawn(download)),
             None => {
                 tokio::spawn(download);
@@ -359,11 +368,21 @@ impl<Reporter: self::Reporter + 'static> PrefetchingResolver<Reporter> {
         if !is_remote_tarball(&result.resolution) {
             return false;
         }
-        self.ctx.policy.resolve_platform
-            .as_ref()
-            .is_some_and(|accepts| !accepts(result))
+        (self.awaits_policy_verdict(result) && self.tracked.is_none())
+            || self.ctx.policy.resolve_platform
+                .as_ref()
+                .is_some_and(|accepts| !accepts(result))
             || (wanted_dependency.optional.unwrap_or(false)
                 && !self.ctx.platform.accepts(result, wanted_dependency.alias.as_deref()))
+    }
+
+    /// Whether [`crate::minimum_release_age`] may still refuse this pick once
+    /// the tree walk ends. Its archive is not downloaded before that: the
+    /// install pass fetches it, or [`crate::PrefetchDownloads::hold`] keeps
+    /// the download for a run without that pass. A run that is not strict
+    /// refuses none, so its picks need not wait.
+    fn awaits_policy_verdict(&self, result: &ResolveResult) -> bool {
+        result.policy_violation.is_some() && self.ctx.config.resolved_minimum_release_age_strict()
     }
 }
 
@@ -445,7 +464,7 @@ fn owned_fetch_context(prefetch_ctx: &PrefetchContext<'_>) -> OwnedFetchCtx {
             crate::PrefetchPolicy {
                 downloads: prefetch_downloads,
                 custom_session: custom_fetcher_session,
-                tracked,
+                tracked: _,
             },
     } = prefetch_ctx;
     OwnedFetchCtx {
@@ -465,7 +484,6 @@ fn owned_fetch_context(prefetch_ctx: &PrefetchContext<'_>) -> OwnedFetchCtx {
             resolve_platform: optional_platform_filter(config),
             downloads: *prefetch_downloads,
             custom_session: custom_fetcher_session.cloned(),
-            tracked: tracked.cloned(),
             ignore_scripts: config.ignore_scripts,
         },
     }

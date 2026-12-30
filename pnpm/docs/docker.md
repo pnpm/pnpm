@@ -28,8 +28,37 @@ An official pnpm base image is published to GitHub Container Registry as [`ghcr.
 | `<major>`             | Tracks the latest stable release within that major (e.g. `12`).         |
 | `latest`              | Highest stable pnpm version. Not updated for prereleases.               |
 | `<version>-alpine`, `<major>-alpine`, `alpine` | The same, based on Alpine Linux. |
+| `<version>-distroless`, `<major>-distroless`, `distroless` | The same, based on [distroless](https://github.com/GoogleContainerTools/distroless), without a shell or a system package manager. |
 
 Supported platforms: `linux/amd64`, `linux/arm64`.
+
+### Distroless image
+
+The `-distroless` tags contain pnpm and the libraries that pnpm and Node.js need, with no shell or system package manager. Fewer packages in the image means fewer security updates and vulnerability reports to handle. They are published for pnpm 12 and later.
+
+Without a shell, `RUN` and `CMD` need the exec form:
+
+```dockerfile title="Dockerfile"
+FROM ghcr.io/pnpm/pnpm:12-distroless
+USER nonroot
+RUN ["pnpm", "runtime", "set", "node", "24", "-g"]
+COPY --chown=nonroot package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN ["pnpm", "install", "--frozen-lockfile"]
+COPY --chown=nonroot . .
+CMD ["pnpm", "start"]
+```
+
+The image runs as root by default. The `nonroot` user can write to `/app` and `/pnpm`.
+
+The image sets [`shellEmulator`](./settings/other.md#shellemulator) and [`preferSymlinkedExecutables`](./settings/other.md#prefersymlinkedexecutables) to `true` through environment variables, which override the values in `pnpm-workspace.yaml`. Scripts run in pnpm's built-in shell, and `node_modules/.bin` contains symlinks.
+
+The following do not work in this image. Use the Debian or Alpine image for them:
+
+- Packages that start a shell themselves, such as `concurrently`, and executables that are shell scripts.
+- Commands installed with `pnpm add -g`, except Node.js. Add the package to the project or run it with [`pnx`](./cli/pnx.md).
+- Compiling native dependencies with `node-gyp`. Packages that ship prebuilt binaries work.
+
+If you install dependencies in the Debian image and copy `node_modules` into this one, set `ENV PNPM_CONFIG_PREFER_SYMLINKED_EXECUTABLES=true` in the stage that installs them. Otherwise the commands in `node_modules/.bin` are shell scripts and do not start.
 
 ### Adding pnpm to your own image
 

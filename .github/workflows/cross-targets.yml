@@ -3,8 +3,7 @@ name: Cross-target check
 # The release cross-builds targets that no other workflow compiles, and only a
 # release tag runs that job. This type-checks the CLI and the NAPI addon for
 # those targets after each merge, so a platform-specific compile error shows up
-# on main before a release is tagged. It runs `cross check`, not `cross build`:
-# a type or `cfg` mistake needs no codegen or linking to surface.
+# on main before a release is tagged.
 #
 # Rust CI builds linux-x64, win32-x64 and darwin-arm64 natively, and
 # netbsd-vm.yml builds netbsd-x64.
@@ -15,6 +14,7 @@ on:
     paths:
       - .github/actions/install-crates/**
       - .github/actions/dev-tools/**
+      - .github/scripts/cross-build.sh
       - .github/workflows/cross-targets.yml
       - .config/tools/**
       - Cargo.lock
@@ -29,6 +29,7 @@ on:
     paths:
       - .github/actions/install-crates/**
       - .github/actions/dev-tools/**
+      - .github/scripts/cross-build.sh
       - .github/workflows/cross-targets.yml
       - .config/tools/**
       - Cross.toml
@@ -77,12 +78,24 @@ jobs:
         with:
           container-build: 'true'
 
-      - name: Install cross
+      - name: Install cross-build tools
         uses: $/.github/actions/dev-tools
         with:
-          tools: cross
+          tools: ${{ github.event_name == 'push' && 'cross' || 'cross cargo-auditable rust-audit-info' }}
 
       - name: Check with cross
         env:
           TARGET: ${{ matrix.target }}
         run: cross check --locked -p pnpm-cli -p pnpm-napi --target="$TARGET"
+
+      - name: Check that the linker preserves the dependency inventory
+        if: github.event_name != 'push'
+        env:
+          TARGET: ${{ matrix.target }}
+        # Exercise the release wrapper on a small binary with dev dependencies.
+        run: |
+          .github/scripts/cross-build.sh --auditable --locked -p pnpm-unsafe-audit --release --target="$TARGET"
+          rust-audit-info "target/$TARGET/release/pnpm-unsafe-audit" |
+            jq -e 'any(.packages[]; .root and .name == "pnpm-unsafe-audit") and
+                   any(.packages[]; .name == "toml") and
+                   all(.packages[]; .name != "text-block-macros")'

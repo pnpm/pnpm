@@ -75,10 +75,23 @@ pub struct LinkPackageData<'a> {
     pub latest_versions: Option<&'a crate::LatestVersions>,
 }
 
+/// What an install does with an entry of an importer's `node_modules` that
+/// the wanted lockfile does not record.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum ExtraneousEntries {
+    /// Removes only what the previous install recorded.
+    #[default]
+    Keep,
+    /// Also removes links into a virtual store, which only an install makes.
+    /// An entry of the user's own stays.
+    RemoveInstalled,
+    RemoveAll,
+}
+
 #[derive(Debug, Default, Clone, Copy)]
 pub struct PruneTreeOptions<'a> {
     pub orphans: bool,
-    pub direct_dependencies: bool,
+    pub extraneous: ExtraneousEntries,
     pub importer_ids: Option<&'a std::collections::HashSet<String>>,
 }
 

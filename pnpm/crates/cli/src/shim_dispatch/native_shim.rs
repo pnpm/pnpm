@@ -1,7 +1,7 @@
 //! The context-aware global shims. Each is a native shim, whose files the
 //! `native_shim` module of `pnpm-cmd-shim` describes. The shim executable is
 //! a hard link or copy of the executable that wrote it, and its target
-//! inherits the caller's environment untouched.
+//! inherits the caller's environment, with the variables its shebang sets.
 //!
 //! A legacy shim is a shell script carrying the marker line
 //! `# pnpm-shim-style=context-aware` and a `# cmd-shim-target=` trailer,
@@ -24,12 +24,13 @@ use miette::{
     Context as _,
     IntoDiagnostic as _,
 };
+#[cfg(not(target_os = "wasi"))]
+use pnpm_cmd_shim::replace_executable as publish_executable;
 use pnpm_cmd_shim::{
     is_safe_bin_name,
     native_shim_executable_path as executable_path,
     native_shim_name,
     native_shim_target_path as target_file_path,
-    replace_executable,
     write_native_shim_target,
 };
 use std::{
@@ -44,6 +45,11 @@ use std::{
         Path,
         PathBuf,
     },
+};
+#[cfg(target_os = "wasi")]
+use wasm_shim::{
+    is_published_from,
+    publish as publish_executable,
 };
 
 const LEGACY_DISPATCHER_NAME: &str = ".pnpm-shim-v1";
@@ -69,28 +75,34 @@ pub(crate) fn install_native_shim_from(
     target: &ShimTarget,
 ) -> io::Result<()> {
     fs::create_dir_all(bin_dir)?;
+    let target_file = target_file_path(bin_dir, name);
+    let executable = executable_path(bin_dir, name);
+    let previous_target = match fs::read(&target_file) {
+        Ok(bytes) => Some(bytes),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    write_native_shim_target(bin_dir, name, target)?;
+    if let Err(error) = publish_executable(source, &executable) {
+        // The slot still holds the executable that was published before, so
+        // its recorded target comes back: a surviving shim paired with the
+        // new target would dispatch to a target the caller never installed.
+        let restored = restore_native_shim_target(&target_file, previous_target.as_deref());
+        // Without a previous target, whatever holds the slot is not a shim.
+        let previous_shim = previous_target.is_some().then_some(executable.as_path());
+        return Err(failed_native_shim_publish(error, restored, previous_shim));
+    }
     // A legacy shim, or a direct shim being turned context-aware, may hold
     // the slot in the text flavors. On Unix the executable replaces the
-    // single flavor in place.
+    // single flavor in place. Remove the text flavors after the native shim
+    // is published, with the extensionless launcher last so its markers keep
+    // the shim discoverable for a retry if an earlier removal fails.
     if cfg!(windows) {
-        for flavor in ["", ".cmd", ".ps1"] {
+        for flavor in [".cmd", ".ps1", ""] {
             remove_if_exists(&bin_dir.join(format!("{name}{flavor}")))?;
         }
     }
-    let target_file = target_file_path(bin_dir, name);
-    let executable = executable_path(bin_dir, name);
-    write_native_shim_target(bin_dir, name, target)?;
-    #[cfg(not(target_os = "wasi"))]
-    let published = replace_executable(source, &executable);
-    #[cfg(target_os = "wasi")]
-    let published = wasm_shim::publish(source, &executable);
-    published.inspect_err(|_| {
-        // A sidecar without an executable would list as a shim; a sidecar
-        // beside an older executable is a live shim with its new target.
-        if !executable.exists() {
-            let _ = fs::remove_file(&target_file);
-        }
-    })
+    Ok(())
 }
 
 /// Remove the shim `name` and its sidecar. A missing shim is not an error.
@@ -124,20 +136,63 @@ pub(crate) fn native_shims(bin_dir: &Path) -> io::Result<Vec<String>> {
     Ok(names)
 }
 
-/// The files a shim `name` occupies: its executable and its sidecar.
-pub(crate) fn native_shim_paths(bin_dir: &Path, name: &str) -> [PathBuf; 2] {
-    [executable_path(bin_dir, name), target_file_path(bin_dir, name)]
-}
-
 /// Republish every shim in `bin_dir` from `source`, migrating legacy
-/// shims first. Self-update uses this so the shims carry the newly
-/// installed engine; a bin dir without shims stays without them.
+/// shims first. A recorded shim whose executable is missing is restored; a
+/// bin dir without shims stays without them.
 pub(crate) fn refresh_native_shims(source: &Path, bin_dir: &Path) -> io::Result<()> {
     migrate_legacy_shims_from(source, bin_dir)?;
     for name in native_shims(bin_dir)? {
-        replace_executable(source, &executable_path(bin_dir, &name))?;
+        let executable = executable_path(bin_dir, &name);
+        publish_executable(source, &executable)
+            .map_err(|error| failed_replacement(&executable, &error))?;
     }
     Ok(())
+}
+
+fn failed_replacement(executable: &Path, error: &io::Error) -> io::Error {
+    io::Error::new(error.kind(), format!("replace {}: {error}", executable.display()))
+}
+
+/// The shims in `bin_dir` that [`refresh_native_shims`] would change, in name
+/// order: those whose executable is not `source`, and legacy shims.
+pub(crate) fn outdated_shims(source: &Path, bin_dir: &Path) -> io::Result<Vec<String>> {
+    let mut outdated = Vec::new();
+    for name in native_shims(bin_dir)? {
+        if !is_published_from(source, &executable_path(bin_dir, &name))? {
+            outdated.push(name);
+        }
+    }
+    outdated.extend(legacy_shims(bin_dir)?.into_iter().map(|(name, _)| name));
+    outdated.sort();
+    outdated.dedup();
+    Ok(outdated)
+}
+
+/// Whether `executable` is a link or an executable copy of `source`.
+#[cfg(not(target_os = "wasi"))]
+fn is_published_from(source: &Path, executable: &Path) -> io::Result<bool> {
+    let published = match fs::metadata(executable) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    if !published.is_file() {
+        return Ok(false);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        if published.permissions().mode() & 0o111 == 0 {
+            return Ok(false);
+        }
+    }
+    if same_file::is_same_file(source, executable)? {
+        return Ok(true);
+    }
+    if published.len() != fs::metadata(source)?.len() {
+        return Ok(false);
+    }
+    Ok(fs::read(source)? == fs::read(executable)?)
 }
 
 pub(crate) fn migrate_legacy_shims(bin_dir: &Path) -> io::Result<()> {
@@ -147,22 +202,9 @@ pub(crate) fn migrate_legacy_shims(bin_dir: &Path) -> io::Result<()> {
 /// Turn every legacy shim into a native shim, then drop the
 /// `.pnpm-shim-v1` executable the legacy shims dispatch through.
 pub(crate) fn migrate_legacy_shims_from(source: &Path, bin_dir: &Path) -> io::Result<()> {
-    let entries = match fs::read_dir(bin_dir) {
-        Ok(entries) => entries.collect::<io::Result<Vec<_>>>()?,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error),
-    };
-    for entry in entries {
-        let file_name = entry.file_name();
-        let Some(name) = file_name.to_str().filter(|name| is_safe_bin_name(name)) else {
-            continue;
-        };
-        // Migrating one shim removes its Windows siblings, which the
-        // listing may still name.
-        let Some(target) = legacy_shim_target(&entry.path())? else {
-            continue;
-        };
-        install_native_shim_from(source, bin_dir, name, &target)?;
+    for (name, target) in legacy_shims(bin_dir)? {
+        install_native_shim_from(source, bin_dir, &name, &target)
+            .map_err(|error| failed_replacement(&executable_path(bin_dir, &name), &error))?;
     }
     let dispatcher =
         bin_dir.join(format!("{LEGACY_DISPATCHER_NAME}{}", std::env::consts::EXE_SUFFIX));
@@ -171,6 +213,27 @@ pub(crate) fn migrate_legacy_shims_from(source: &Path, bin_dir: &Path) -> io::Re
     // the next migration pass removes it.
     let _ = fs::remove_file(dispatcher);
     Ok(())
+}
+
+/// Every legacy shim in `bin_dir`, with its target.
+fn legacy_shims(bin_dir: &Path) -> io::Result<Vec<(String, ShimTarget)>> {
+    let entries = match fs::read_dir(bin_dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
+    let mut shims = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        let file_name = entry.file_name();
+        let Some(name) = file_name.to_str().filter(|name| is_safe_bin_name(name)) else {
+            continue;
+        };
+        if let Some(target) = legacy_shim_target(&entry.path())? {
+            shims.push((name.to_string(), target));
+        }
+    }
+    Ok(shims)
 }
 
 pub(crate) fn is_legacy_context_aware_shim(path: &Path) -> bool {
@@ -360,6 +423,35 @@ fn remove_if_exists(path: &Path) -> io::Result<()> {
     }
 }
 
+fn restore_native_shim_target(target_file: &Path, previous: Option<&[u8]>) -> io::Result<()> {
+    match previous {
+        Some(bytes) => pnpm_fs::write_atomic(target_file, bytes),
+        None => remove_if_exists(target_file),
+    }
+}
+
+/// The error of a failed publication. When the target could not be restored
+/// either, `previous_shim` is removed so that it cannot run the new target.
+fn failed_native_shim_publish(
+    publish_error: io::Error,
+    restore_result: io::Result<()>,
+    previous_shim: Option<&Path>,
+) -> io::Error {
+    let Err(restore_error) = restore_result else {
+        return publish_error;
+    };
+    let rollback = match previous_shim.map(remove_if_exists) {
+        None => format!("could not remove the new shim target: {restore_error}"),
+        Some(Ok(())) => format!(
+            "could not restore the previous shim target: {restore_error}; removed the previous shim executable",
+        ),
+        Some(Err(remove_error)) => format!(
+            "could not restore the previous shim target: {restore_error}; could not remove the previous shim executable: {remove_error}",
+        ),
+    };
+    io::Error::new(publish_error.kind(), format!("{publish_error}; {rollback}"))
+}
+
 #[cfg(windows)]
 fn shim_name(file_name: &OsStr) -> Option<String> {
     let file_name = file_name.to_str()?;
@@ -372,5 +464,8 @@ fn shim_name(file_name: &OsStr) -> Option<String> {
     Some(file_name.to_str()?.to_string())
 }
 
-#[cfg(target_os = "wasi")]
+#[cfg(any(target_os = "wasi", test))]
 mod wasm_shim;
+
+#[cfg(test)]
+mod tests;

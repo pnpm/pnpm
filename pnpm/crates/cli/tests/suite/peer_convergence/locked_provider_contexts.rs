@@ -3,6 +3,7 @@ use crate::_utils::{
     ManifestDeps,
     WorkspaceFixture,
     assert_success,
+    snapshot_entries,
 };
 use pnpm_lockfile::Lockfile;
 use serde_json::json;
@@ -12,6 +13,51 @@ use std::fs;
 enum ConsumerLayout {
     Nested,
     Direct,
+}
+
+#[test]
+fn hashed_auto_installed_peers_stay_bound_to_each_host_on_reinstall() {
+    let registry_dir = tempfile::tempdir().unwrap();
+    let mut fixture = WorkspaceFixture::new();
+    fixture.registry.mock_instance = registry_from_manifests(
+        registry_dir.path(),
+        [
+            json!({"name": "runtime", "version": "1.0.0"}),
+            json!({"name": "runtime", "version": "2.0.0"}),
+            json!({"name": "helper", "version": "1.0.0"}),
+            json!({"name": "adapter", "version": "1.0.0", "peerDependencies": {"runtime": "*"}}),
+            json!({
+                "name": "plugin",
+                "version": "1.0.0",
+                "peerDependencies": {"adapter": "1.0.0", "helper": "1.0.0", "runtime": "*"},
+            }),
+        ],
+    );
+    fixture.append_workspace_yaml("autoInstallPeers: true\npeersSuffixMaxLength: 1\n");
+    for (host, runtime) in [("first", "1.0.0"), ("second", "2.0.0"), ("third", "1.0.0")] {
+        fixture.project(
+            host,
+            host,
+            ManifestDeps {
+                prod: &[("plugin", "1.0.0"), ("runtime", runtime)],
+                ..Default::default()
+            },
+        );
+    }
+    install(&fixture, &["install", "--lockfile-only"]);
+    let path = fixture.workspace.join(Lockfile::FILE_NAME);
+    let initial_bytes = fs::read(&path).unwrap();
+    let original = fixture.wanted();
+    assert_eq!(snapshot_entries(&original, "plugin").len(), 2);
+    assert_eq!(snapshot_entries(&original, "adapter").len(), 2);
+
+    install(&fixture, &["install", "--offline", "--lockfile-only", "--no-prefer-frozen-lockfile"]);
+    let actual = fixture.wanted();
+    dbg!(&actual, &original);
+    assert_eq!(actual, original);
+    let updated_bytes = fs::read(path).unwrap();
+    dbg!(&updated_bytes, &initial_bytes);
+    assert_eq!(updated_bytes, initial_bytes);
 }
 
 #[test]

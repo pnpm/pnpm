@@ -80,6 +80,7 @@ pub use storage_config::{
     default_database_path,
     default_osv_path,
 };
+pub use tarball_trust::TarballTrust;
 pub use trusted_proxy_header::TrustedProxyHeader;
 pub use upstream::{
     FileChecksums,
@@ -146,6 +147,7 @@ mod scim;
 mod secret;
 mod secrets;
 mod storage_config;
+mod tarball_trust;
 mod trusted_proxy_header;
 
 mod upstream;
@@ -441,12 +443,10 @@ pub struct PublicRoute {
 }
 
 /// State of the npm-registry surface. There is no YAML toggle for it:
-/// the surface is served iff at least one registry is declared under
-/// `registries:` (no registries ⇒ nothing to serve), minus the per-tier
-/// `--disable-registry` CLI override. A dedicated type (rather than a
-/// bare `bool` on [`Config`]) so finer-grained registry sub-features
-/// (e.g. disabling `publish` for a read-only mirror) can be added here
-/// without changing the config shape.
+/// only the per-tier `--disable-registry` CLI override turns it off.
+/// A dedicated type (rather than a bare `bool` on [`Config`]) so
+/// finer-grained registry sub-features (e.g. disabling `publish` for a
+/// read-only mirror) can be added here without changing the config shape.
 #[derive(Debug, Clone)]
 pub struct RegistryFeature {
     /// Master switch for the whole npm-registry surface. When `false`,

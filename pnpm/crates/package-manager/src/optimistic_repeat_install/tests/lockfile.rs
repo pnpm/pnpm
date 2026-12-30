@@ -18,6 +18,7 @@ use super::{
     date_lockfile_after,
     isolated_included,
     lockfile_mtime_after,
+    record_test_workspace_state,
     recorded_timestamp,
     setup_content_check_project,
     setup_fresh_install,
@@ -49,6 +50,7 @@ use pnpm_testing_utils_registry::fs::{
     set_mtime_ms,
 };
 use pnpm_workspace_state::{
+    LocalDependencies,
     ProjectEntry,
     load_workspace_state,
     update_workspace_state,
@@ -289,6 +291,53 @@ fn returns_skipped_when_project_lockfile_has_merge_conflict_markers() {
 
     assert!(matches!(decision, Decision::Skipped { reason } if reason.contains("conflict")));
 }
+/// An older pnpm's frozen install recorded a conflicted lockfile as validated.
+#[test]
+fn returns_skipped_when_the_validated_lockfile_has_merge_conflict_markers() {
+    let decision = decision_on_validated_conflict_markers(|_| {});
+    assert!(
+        matches!(decision, Decision::Skipped { reason } if reason.contains("conflict")),
+        "{decision:?}",
+    );
+}
+/// No install writes the merge while the lockfile is disabled, so markers an
+/// install has already validated must not keep the fast path off.
+#[test]
+fn validated_conflict_markers_keep_the_fast_path_when_the_lockfile_is_disabled() {
+    assert_eq!(
+        decision_on_validated_conflict_markers(|config| config.lockfile = false),
+        Decision::UpToDate,
+    );
+}
+fn decision_on_validated_conflict_markers(configure: impl FnOnce(&mut Config)) -> Decision {
+    let (dir, config, manifest) = setup_fresh_install_with_config(
+        pnpm_config::NodeLinker::Isolated,
+        "root",
+        "1.0.0",
+        "",
+        configure,
+    );
+    fs::write(
+        dir.path().join(Lockfile::FILE_NAME),
+        "<<<<<<< ours\nlockfileVersion: '9.0'\n=======\nlockfileVersion: '9.0'\n>>>>>>> theirs\n",
+    )
+    .expect("write conflicted lockfile");
+    let project_manifests = [(dir.path().to_path_buf(), &manifest)];
+    record_test_workspace_state(
+        dir.path(),
+        config,
+        pnpm_config::NodeLinker::Isolated,
+        &project_manifests,
+    );
+    // An install records these from the merge it holds in memory.
+    let mut state = load_workspace_state(dir.path()).expect("load workspace state").unwrap();
+    let validation = state.validation.as_mut().expect("recorded validation");
+    let digest = validation.lockfile.clone().expect("recorded lockfile digest");
+    validation.local_dependencies.insert(digest, LocalDependencies::default());
+    update_workspace_state(dir.path(), &state).expect("write workspace state");
+
+    check(dir.path(), config, pnpm_config::NodeLinker::Isolated, &project_manifests)
+}
 #[test]
 fn returns_skipped_when_lockfile_is_not_a_regular_file() {
     let (dir, config, manifest) =
@@ -357,6 +406,28 @@ fn scans_a_large_changed_lockfile_to_the_end() {
 
     assert_eq!(decision, Decision::UpToDate);
 }
+const EMPTY_LOCKFILE_WITH_SETTINGS: &str = "lockfileVersion: '9.0'\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .: {}\n";
+
+#[test]
+fn marker_bytes_inside_a_line_are_no_merge_conflict() {
+    let (dir, config, manifest) =
+        setup_fresh_install(pnpm_config::NodeLinker::Isolated, "root", "1.0.0", "");
+    let content = format!("# <<<<<<< HEAD\n{EMPTY_LOCKFILE_WITH_SETTINGS}");
+    fs::write(dir.path().join(Lockfile::FILE_NAME), content).expect("write lockfile");
+    let lockfile = Lockfile::load_wanted_from_dir(dir.path())
+        .expect("parse the lockfile")
+        .expect("lockfile on disk");
+
+    let decision = check_with_lockfile(
+        dir.path(),
+        config,
+        pnpm_config::NodeLinker::Isolated,
+        &[(dir.path().to_path_buf(), &manifest)],
+        &lockfile,
+    );
+
+    assert_eq!(decision, Decision::UpToDate);
+}
 #[test]
 fn finds_a_conflict_marker_deep_in_a_large_changed_lockfile() {
     let (dir, config, manifest) =
@@ -405,9 +476,7 @@ fn a_lockfile_edit_that_restores_its_size_and_mtime_is_detected() {
 fn large_lockfile(tail: Option<&str>) -> String {
     const COMMENT_LINE: &str =
         "# padding padding padding padding padding padding padding padding\n";
-    let mut lockfile = String::from(
-        "lockfileVersion: '9.0'\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .: {}\n",
-    );
+    let mut lockfile = String::from(EMPTY_LOCKFILE_WITH_SETTINGS);
     let target = 17 * 1024 * 1024;
     lockfile.reserve(target + COMMENT_LINE.len());
     while lockfile.len() < target {

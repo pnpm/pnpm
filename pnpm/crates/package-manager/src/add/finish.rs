@@ -4,7 +4,12 @@ use super::{
 };
 use crate::{
     InstallError,
-    catalog_cleanup::post_install_prune,
+    MatureExclusions,
+    injected_manifests::{
+        injected_manifests_before_save,
+        refresh_injected_manifests,
+    },
+    install::prune_and_record_exclusions,
     package_manifest_prefix,
 };
 use pnpm_package_manifest::PackageManifest;
@@ -16,7 +21,7 @@ use pnpm_reporter::{
     Reporter,
 };
 
-pub(super) fn finish_single_add<Reporter: self::Reporter>(
+pub(super) async fn finish_single_add<Reporter: self::Reporter>(
     add: AddOptions<'_>,
     manifest: &mut PackageManifest,
     workspace_dir: &std::path::Path,
@@ -29,16 +34,26 @@ pub(super) fn finish_single_add<Reporter: self::Reporter>(
         }
         Err(err) => return Err(AddError::Install(err)),
     };
+    let injected_manifests =
+        injected_manifests_before_save(add.config, add.lockfile_only, [&*manifest])
+            .map_err(AddError::Install)?;
     persist_manifest::<Reporter>(manifest)?;
-    post_install_prune(add.config, Some(workspace_dir), manifest)
-        .map_err(AddError::WriteWorkspaceManifest)?;
+    refresh_injected_manifests(&injected_manifests).map_err(AddError::Install)?;
+    prune_and_record_exclusions::<Reporter>(
+        add.config,
+        Some(workspace_dir),
+        manifest,
+        MatureExclusions::Prune,
+    )
+    .await
+    .map_err(AddError::WriteWorkspaceManifest)?;
     if let Some(err) = ignored_builds {
         return Err(AddError::Install(err));
     }
     Ok(())
 }
 
-pub(super) fn finish_selected_add<Reporter: self::Reporter>(
+pub(super) async fn finish_selected_add<Reporter: self::Reporter>(
     add: AddOptions<'_>,
     manifest: &PackageManifest,
     projects: &mut [pnpm_workspace::Project],
@@ -53,10 +68,22 @@ pub(super) fn finish_selected_add<Reporter: self::Reporter>(
         }
         Err(err) => return Err(AddError::Install(err)),
     };
+    let saved = indices
+        .iter()
+        .map(|&index| &projects[index].manifest);
+    let injected_manifests = injected_manifests_before_save(add.config, add.lockfile_only, saved)
+        .map_err(AddError::Install)?;
     persist_selected_manifests::<Reporter>(projects, indices)?;
+    refresh_injected_manifests(&injected_manifests).map_err(AddError::Install)?;
 
-    post_install_prune(add.config, Some(workspace_dir), manifest)
-        .map_err(AddError::WriteWorkspaceManifest)?;
+    prune_and_record_exclusions::<Reporter>(
+        add.config,
+        Some(workspace_dir),
+        manifest,
+        MatureExclusions::Prune,
+    )
+    .await
+    .map_err(AddError::WriteWorkspaceManifest)?;
     if let Some(err) = ignored_builds {
         return Err(AddError::Install(err));
     }

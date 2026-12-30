@@ -1,10 +1,10 @@
-//! Parser for the property-path mini-language used by `pnpm config get`.
+//! Parser for the property-path mini-language of `pnpm config` and `pnpm pkg`.
 //!
 //! Parses paths for config and package manifest commands and resolves values by path.
 //!
 //! Grammar:
 //! `foo.bar.baz`, `.foo.bar`, `foo.bar["baz"]`, `foo['bar'].baz`,
-//! `["foo"].bar`, `foo[123]`.
+//! `["foo"].bar`, `foo[123]`, `foo.@scope/bar`, `foo.bar:baz`.
 
 use derive_more::{
     Display,
@@ -127,15 +127,14 @@ fn parse_exact(source: &str) -> Option<(Token, &str)> {
 fn parse_identifier(source: &str) -> Option<(Token, &str)> {
     let mut chars = source.char_indices();
     let (_, first) = chars.next()?;
-    if !(first.is_ascii_alphabetic() || first == '_') {
+    if !(first.is_ascii_alphabetic() || matches!(first, '_' | '@')) {
         return None;
     }
     let mut end = first.len_utf8();
     for (i, c) in chars {
-        // Mirrors the TypeScript tokenizer's `[\w-]`. Hyphens are in because
-        // package names are full of them and `npm pkg` reads
-        // `dependencies.foo-bar`.
-        if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+        // The punctuation of package names (`@scope/foo-bar`) and script names
+        // (`build:prod`), which `npm pkg` reads without brackets.
+        if c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '@' | '/' | ':') {
             end = i + c.len_utf8();
         } else {
             break;
@@ -231,7 +230,9 @@ pub fn parse_property_path(property_path: &str) -> Result<Vec<Segment>, ParsePro
     let mut stack: Option<Stack> = None;
     let mut segments = Vec::new();
 
-    for token in tokenize(property_path)? {
+    let tokens = tokenize(property_path)?;
+    reject_unquoted_key_with_space(&tokens)?;
+    for token in tokens {
         stack = shift(token, stack, &mut segments)?;
     }
 
@@ -239,6 +240,15 @@ pub fn parse_property_path(property_path: &str) -> Result<Vec<Segment>, ParsePro
         return Err(ParsePropertyPathError::UnexpectedEndOfInput);
     }
     Ok(segments)
+}
+
+fn reject_unquoted_key_with_space(tokens: &[Token]) -> Result<(), ParsePropertyPathError> {
+    for window in tokens.windows(3) {
+        if let [Token::Identifier(_), Token::Whitespace, Token::Identifier(token)] = window {
+            return Err(ParsePropertyPathError::UnexpectedIdentifier { token: token.clone() });
+        }
+    }
+    Ok(())
 }
 
 /// Shift one token onto the parser stack, reducing a completed segment onto

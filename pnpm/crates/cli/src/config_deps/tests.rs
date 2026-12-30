@@ -1662,3 +1662,31 @@ async fn global_update_config_hook_ignores_malformed_ancestor_workspace_manifest
 
     assert_eq!(config.extra_env.get("GLOBAL_HOOK_APPLIED").map(String::as_str), Some("1"));
 }
+
+#[tokio::test]
+async fn trust_policy_cli_mapping_protects_only_the_fields_it_sets() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("pnpm-workspace.yaml"), "trustPolicy: off\n").unwrap();
+    fs::write(
+        root.path().join(".pnpmfile.cjs"),
+        r#"exports.hooks = {
+            updateConfig(config) {
+                config.trustPolicy = { mode: "no-downgrade", ignoreAfter: "7d" }
+                return config
+            }
+        }"#,
+    )
+    .unwrap();
+    let (overrides, _) = crate::config_overrides::ConfigOverrides::extract([
+        "pnpm".into(),
+        r#"--config.trustPolicy={"ignoreAfter":"1d"}"#.into(),
+        "install".into(),
+    ]);
+    let mut config = Config { cli: overrides.cli_layer(None), ..Config::default() }
+        .current::<NoEnv>(root.path())
+        .unwrap();
+    overrides.apply(&mut config, root.path());
+    run_update_config_hooks::<SilentReporter>(&mut config, root.path()).await.unwrap();
+    assert_eq!(config.trust_policy, TrustPolicy::NoDowngrade);
+    assert_eq!(config.trust_policy_ignore_after, Some(1440));
+}

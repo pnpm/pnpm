@@ -360,6 +360,8 @@ mod entry_scan;
 
 mod inline_check;
 
+mod inline_value;
+
 mod mapping;
 use mapping::{
     replace_value_at,

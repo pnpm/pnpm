@@ -94,6 +94,80 @@ fn removes_unlinked_cas_files_and_their_files_index_rows() {
 }
 
 #[test]
+fn counts_and_unindexes_the_files_of_every_shard() {
+    let root = tempfile::tempdir().unwrap();
+    let store = StoreDir::new(root.path().join("store"));
+    let digests: Vec<_> = (0..16)
+        .map(|shard| format!("{shard:02x}{}", "a".repeat(126)))
+        .collect();
+    StoreIndex::apply_format(store.root(), StoreIndexFormat::Sqlite).unwrap();
+    let index = StoreIndex::open_in(&store).unwrap();
+    for digest in &digests {
+        let file = store.file_path_by_hex_str(digest, "");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, "{}").unwrap();
+        index
+            .set(digest, &package_index(digest))
+            .unwrap();
+    }
+    drop(index);
+
+    let stats = prune_cas(&store).unwrap();
+
+    assert_eq!((stats.files, stats.bytes, stats.packages), (16, 32, 16));
+    assert_eq!(
+        StoreIndex::open_in(&store)
+            .unwrap()
+            .keys()
+            .unwrap(),
+        [""; 0],
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn unindexes_the_removed_files_when_a_shard_fails() {
+    let root = tempfile::tempdir().unwrap();
+    let store = StoreDir::new(root.path().join("store"));
+    let digests: Vec<_> = (0..16)
+        .map(|shard| format!("{shard:02x}{}", "a".repeat(126)))
+        .collect();
+    let index = StoreIndex::open_in(&store).unwrap();
+    for digest in &digests {
+        let file = store.file_path_by_hex_str(digest, "");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, "{}").unwrap();
+        index
+            .set(digest, &package_index(digest))
+            .unwrap();
+    }
+    drop(index);
+    let looping = store.file_path_by_hex_str(&format!("07{}", "b".repeat(126)), "");
+    std::os::unix::fs::symlink(&looping, &looping).unwrap();
+
+    let error = prune_cas(&store).unwrap_err();
+
+    assert!(matches!(error, PruneCasError::InspectFile { path, .. } if path == looping));
+    let is_stored = |digest: &String| store.file_path_by_hex_str(digest, "").exists();
+    let (failed_shard, other_shards): (Vec<_>, Vec<_>) = digests
+        .iter()
+        .partition(|digest| digest.starts_with("07"));
+    assert!(!other_shards.into_iter().any(is_stored));
+    let expected_keys: Vec<_> = failed_shard
+        .into_iter()
+        .filter(|digest| is_stored(digest))
+        .cloned()
+        .collect();
+    assert_eq!(
+        StoreIndex::open_in(&store)
+            .unwrap()
+            .keys()
+            .unwrap(),
+        expected_keys,
+    );
+}
+
+#[test]
 fn keeps_the_private_installs_a_process_still_holds() {
     let root = tempfile::tempdir().unwrap();
     let store = StoreDir::new(root.path().join("store"));

@@ -79,11 +79,15 @@ It rejects `--dry-run` with `ERR_PNPM_DEPLOY_DRY_RUN`, because a deploy cannot r
 Allow deployment to a non-empty target directory. Without this flag, pnpm fails
 with `ERR_PNPM_DEPLOY_DIR_NOT_EMPTY` if the target directory is not empty.
 
+pnpm prepares the target before installing dependencies. If you need to keep the previous deployment when installation fails, for example when a [security scanner](../pnpmfile.md#scanner) blocks a package, deploy to a new directory first.
+
 ### --frozen-lockfile
 
 Fail the deployment if the workspace lockfile is not in sync with the `package.json` of the deployed project, or of a workspace project deployed with it. The failure is `ERR_PNPM_OUTDATED_LOCKFILE`, or `ERR_PNPM_NO_LOCKFILE` when the lockfile is missing and a project it would cover has dependencies. Nothing is written to the target directory.
 
 The check is the one [`pnpm install --frozen-lockfile`](./install.md#--frozen-lockfile) runs for the same projects, so [`--ignore-manifest-check`](./install.md#--ignore-manifest-check) skips the comparison with `package.json`. With [`sharedWorkspaceLockfile`](../workspaces.md#sharedworkspacelockfile) set to `false`, pnpm checks only the lockfile of the deployed project.
+
+When creating a dedicated deployment lockfile from a shared lockfile, pnpm runs [`preResolution`](../pnpmfile.md#hookspreresolutionoptions-promisevoid) on the source lockfile during the frozen check. It validates the workspace dependencies the hook adds and does not run the hook again on the generated lockfile.
 
 The [`frozenLockfile`](../settings/store.md#frozenlockfile) setting turns the check on too, and `--no-frozen-lockfile` turns it off. Unlike `pnpm install`, `pnpm deploy` does not turn it on by default in CI.
 
@@ -112,7 +116,7 @@ Packages in `devDependencies` won't be installed.
 
 Force legacy deploy implementation.
 
-By default, `pnpm deploy` will try creating a dedicated lockfile from a shared lockfile for deployment. The `--legacy` flag disables this behavior.
+By default, `pnpm deploy` will try creating a dedicated lockfile from a shared lockfile for deployment. With [`gitBranchLockfile`](../settings/store.md#gitbranchlockfile) enabled, it selects the source lockfile the same way as `pnpm install`. The `--legacy` flag disables dedicated lockfile creation.
 
 Legacy deploy checks patch usage only for package names in the deployed dependency graph. An unmatched patch for a deployed package still triggers an unused-patch diagnostic.
 

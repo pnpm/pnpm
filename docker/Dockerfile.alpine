@@ -11,8 +11,8 @@ ARG TARGETARCH
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME/bin:$PATH
 
-# The musl Node.js builds that `pnpm runtime` installs link against libstdc++ and libgcc.
-RUN apk add --no-cache ca-certificates curl libgcc libstdc++
+# The musl Node.js builds that `pnpm runtime` installs can link against libatomic, libgcc, and libstdc++.
+RUN apk add --no-cache ca-certificates curl libatomic libgcc libstdc++
 
 RUN --mount=type=bind,source=install-pnpm.sh,target=/tmp/install-pnpm.sh \
     PNPM_ASSET_SUFFIX=-musl sh /tmp/install-pnpm.sh

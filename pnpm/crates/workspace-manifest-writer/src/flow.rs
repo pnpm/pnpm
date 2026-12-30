@@ -15,7 +15,10 @@
 //! rebuilding onto one line would drop, so [`parse`] rejects it and the
 //! caller refuses the write rather than silently discarding them.
 
-use std::ops::Range;
+use std::{
+    borrow::Cow,
+    ops::Range,
+};
 
 /// Which brackets a flow collection uses.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -125,6 +128,7 @@ pub(crate) fn parse(text: &str, open: usize) -> Option<Collection> {
 /// would choose, and return the document with the rebuilt collection
 /// spliced in. `value_text` is already-rendered YAML.
 pub(crate) fn upsert(text: &str, collection: &Collection, key: &str, value_text: &str) -> String {
+    let value_text = in_flow(value_text);
     let mut entries: Vec<String> = collection.entries
         .iter()
         .map(|entry| text[entry.span.clone()].to_string())
@@ -139,7 +143,7 @@ pub(crate) fn upsert(text: &str, collection: &Collection, key: &str, value_text:
             .iter()
             .position(|ordered| ordered == key)
             .expect("key is in the order");
-        entries.insert(position, format!("{}: {value_text}", crate::render::render_value(key)));
+        entries.insert(position, format!("{}: {value_text}", render_key(key)));
     }
     splice(text.to_owned(), collection, &entries)
 }
@@ -162,13 +166,37 @@ pub(crate) fn remove_keys(text: &str, collection: &Collection, keys: &[String]) 
 /// Replace a flow sequence's items wholesale and return the document with
 /// the rebuilt collection spliced in. `items` are already-rendered YAML.
 pub(crate) fn set_items(text: String, collection: &Collection, items: &[String]) -> String {
-    splice(text, collection, items)
+    splice(text, collection, &items_in_flow(items))
 }
 
 /// Render `items` as a flow sequence, for writing one as another
 /// collection's entry value.
 pub(crate) fn render_sequence(items: &[String]) -> String {
-    render(Kind::Sequence, items)
+    render(Kind::Sequence, &items_in_flow(items))
+}
+
+/// Render `key` as a key of a flow mapping.
+pub(crate) fn render_key(key: &str) -> String {
+    in_flow(&crate::render::render_value(key)).into_owned()
+}
+
+/// `rendered` as it has to be written inside a flow collection, where a comma
+/// or a bracket ends a plain scalar. `rendered` is already-rendered YAML.
+pub(crate) fn in_flow(rendered: &str) -> Cow<'_, str> {
+    let is_plain = !rendered.starts_with(['\'', '"', '{', '[', '&', '*', '!']);
+    if is_plain && rendered.contains([',', '{', '}', '[', ']']) {
+        Cow::Owned(format!("'{}'", rendered.replace('\'', "''")))
+    } else {
+        Cow::Borrowed(rendered)
+    }
+}
+
+fn items_in_flow(items: &[String]) -> Vec<String> {
+    items
+        .iter()
+        .map(|item| in_flow(item))
+        .map(Cow::into_owned)
+        .collect()
 }
 
 /// Render `entries` between the brackets `kind` uses.

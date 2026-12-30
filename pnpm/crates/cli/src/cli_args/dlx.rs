@@ -18,7 +18,7 @@ use crate::{
 };
 
 use cache::{
-    read_json,
+    read_manifest,
     resolve_catalog_specs,
 };
 use clap::Args;
@@ -382,9 +382,7 @@ fn run_bin(
                 .map_err(|_| DlxError::CommandNotFound { command: name.to_string() })?,
             DlxProgram::Provisioned { executable, .. } => executable.to_path_buf(),
         };
-        let mut cmd = Command::new(executable);
-        cmd.args(args);
-        cmd
+        pnpm_executor::program_command(&executable, args)
     };
 
     cmd.current_dir(spawn.cwd);
@@ -411,7 +409,7 @@ fn get_bin_name(cached_dir: &Path) -> Result<String, DlxError> {
         &cached_dir.join("node_modules"),
         &pkg_name,
     );
-    let manifest = read_json(&pkg_dir.join("package.json"))?;
+    let manifest = read_manifest(&pnpm_package_manifest::project_manifest_path(&pkg_dir))?;
     let bins = get_bins_from_package_manifest::<CmdShimHost>(&manifest, &pkg_dir);
 
     match bins.as_slice() {
@@ -429,6 +427,12 @@ fn get_bin_name(cached_dir: &Path) -> Result<String, DlxError> {
             {
                 return Ok(bin.name.clone());
             }
+            if bins
+                .iter()
+                .all(|bin| bin.path == bins[0].path)
+            {
+                return Ok(bins[0].name.clone());
+            }
             let names = bins
                 .iter()
                 .map(|bin| bin.name.as_str())
@@ -442,7 +446,7 @@ fn get_bin_name(cached_dir: &Path) -> Result<String, DlxError> {
 /// The first key of the installed manifest's `dependencies`, or of its
 /// `devDependencies` for a registry tool, which is only ever recorded there.
 fn get_pkg_name(cached_dir: &Path) -> Result<String, DlxError> {
-    let mut manifest = read_json(&cached_dir.join("package.json"))?;
+    let mut manifest = read_manifest(&cached_dir.join("package.json"))?;
     // The manifest writer records a `runtime:` dependency (e.g.
     // `pnpm dlx node@runtime:26.4.0`) as `engines.runtime` on disk;
     // reify it back into the dependency map (the same conversion the

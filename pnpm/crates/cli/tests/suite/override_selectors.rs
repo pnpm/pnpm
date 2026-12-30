@@ -4,6 +4,7 @@
 use crate::_utils::{
     pnpm_in,
     read_lockfile,
+    write_manifest_value,
 };
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
@@ -26,6 +27,9 @@ use std::{
     path::Path,
 };
 
+const PARENT: &str = "@pnpm.e2e/abc-optional-peers-meta-only";
+const PEER: &str = "@pnpm.e2e/peer-c";
+
 fn extend_workspace_yaml(workspace: &Path, block: &str) {
     let path = workspace.join("pnpm-workspace.yaml");
     let mut yaml = fs::read_to_string(&path).unwrap_or_default();
@@ -34,6 +38,75 @@ fn extend_workspace_yaml(workspace: &Path, block: &str) {
     }
     yaml.push_str(block);
     fs::write(&path, yaml).expect("update pnpm-workspace.yaml");
+}
+
+#[test]
+fn an_override_of_a_metadata_only_peer_is_independent_of_store_contents() {
+    assert_meta_only_peer_override_ignores_store(&format!("{PARENT}@1>{PEER}"));
+}
+
+#[test]
+fn a_convergence_override_of_a_metadata_only_peer_is_independent_of_store_contents() {
+    assert_meta_only_peer_override_ignores_store(&format!("{PEER}@"));
+}
+
+fn assert_meta_only_peer_override_ignores_store(selector: &str) {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    write_manifest_value(
+        &workspace,
+        &serde_json::json!({
+            "dependencies": {
+                PARENT: "1.0.0",
+                "@pnpm.e2e/peer-a": "1.0.0",
+                PEER: "1.0.0",
+            },
+        }),
+    );
+    extend_workspace_yaml(
+        &workspace,
+        &format!("minimumReleaseAge: 0\noverrides:\n  '{selector}': 2.0.0\n"),
+    );
+    pnpm_in(&workspace)
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+    pnpm_in(&workspace)
+        .with_args(["store", "add", &format!("{PARENT}@1.0.0"), "--store-dir", ".warm"])
+        .assert()
+        .success();
+
+    let path = workspace.join(Lockfile::FILE_NAME);
+    let seed = fs::read(&path).unwrap();
+    for store in [".cold", ".warm"] {
+        let flags = [
+            "install",
+            "--offline",
+            "--lockfile-only",
+            "--no-prefer-frozen-lockfile",
+            "--store-dir",
+            store,
+        ];
+        fs::write(&path, &seed).unwrap();
+        let output = pnpm_in(&workspace)
+            .with_args(flags)
+            .with_arg("--strict-peer-dependencies")
+            .assert()
+            .failure();
+        let stderr = String::from_utf8_lossy(&output.get_output().stderr);
+        assert!(stderr.contains("ERR_PNPM_PEER_DEP_ISSUES") && stderr.contains(PEER), "{stderr}");
+
+        pnpm_in(&workspace)
+            .with_args(flags)
+            .assert()
+            .success();
+        let locked = read_lockfile(&path);
+        let key: PackageKey = format!("{PARENT}@1.0.0").parse().unwrap();
+        let package = &locked.packages.as_ref().unwrap()[&key];
+        assert_eq!(package.peer_dependencies.as_ref().unwrap()[PEER], "2.0.0");
+        assert!(package.peer_dependencies_meta.as_ref().unwrap()[PEER].optional);
+    }
+    drop((root, npmrc_info));
 }
 
 #[test]

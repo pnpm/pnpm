@@ -19,9 +19,6 @@ use std::{
 /// the waiter to the tolerant swap, which accepts or replaces an
 /// equivalent concurrent import on its own.
 const WAIT: Duration = Duration::from_mins(10);
-/// How much of [`WAIT`] passes before the install says what it is
-/// waiting for. Most linking phases end sooner.
-const QUIET_WAIT: Duration = Duration::from_secs(5);
 /// Past how long an install's linking phase can legitimately take, so a
 /// holder that cannot prove it is alive never has its lock stolen
 /// mid-install.
@@ -97,8 +94,8 @@ impl ModulesSwapLock {
     }
 }
 
-/// Take the lock for `modules_dir`, waiting up to `wait` and warning once
-/// [`QUIET_WAIT`] of it has passed.
+/// Take the lock for `modules_dir`, waiting up to `wait` and warning about
+/// a wait or a timeout.
 fn acquire(modules_dir: &Path, warn: fn(&str), wait: Duration) -> Option<pnpm_fs::DirLock> {
     match wait_for_lock(modules_dir, warn, wait) {
         Ok(Some(lock)) => Some(lock),
@@ -127,17 +124,15 @@ fn wait_for_lock(
     wait: Duration,
 ) -> io::Result<Option<pnpm_fs::DirLock>> {
     let lock_path = lock_path(modules_dir)?;
-    let quiet_wait = QUIET_WAIT.min(wait);
-    if let Some(lock) =
-        pnpm_fs::DirLock::acquire_user_lock(lock_path.clone(), quiet_wait, ABANDONED_AFTER)?
-    {
-        return Ok(Some(lock));
-    }
-    warn(&format!(
-        "Waiting for another pnpm process to finish replacing packages in {}",
-        displayed(modules_dir),
-    ));
-    pnpm_fs::DirLock::acquire_user_lock(lock_path, wait.saturating_sub(quiet_wait), ABANDONED_AFTER)
+    let warn_about_wait = || {
+        warn(&format!(
+            "Waiting for another pnpm process to finish replacing packages in {}",
+            displayed(modules_dir),
+        ));
+    };
+    pnpm_fs::announce_lock_wait(wait, warn_about_wait, |wait| {
+        pnpm_fs::DirLock::acquire_user_lock(lock_path.clone(), wait, ABANDONED_AFTER)
+    })
 }
 
 /// `modules_dir` as a warning shows it. A project chooses the path, so it

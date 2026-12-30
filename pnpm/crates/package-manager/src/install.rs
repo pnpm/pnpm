@@ -3,8 +3,11 @@ pub(crate) mod state_options;
 pub(crate) mod tests;
 
 pub(crate) use crate::workspace_root::configured_or_discovered_workspace_dir;
-pub use deploy_manifest::apply_deploy_manifest_hook;
 pub(crate) use deploy_manifest::apply_deploy_manifest_hook_to_arc;
+pub use deploy_manifest::{
+    apply_deploy_manifest_hook,
+    copied_link_specifier,
+};
 pub use errors::{
     InstallError,
     defer_ignored_builds,
@@ -24,6 +27,7 @@ pub(crate) use lockfile_freshness::{
     ImporterSatisfactionCheck,
     LockfileFreshnessInputs,
     OptionalDependencyExclusions,
+    OutsidePublishers,
     ProjectManifestsByDir,
     RecordedPeerChildren,
     WorkspaceProjects,
@@ -50,12 +54,14 @@ pub(crate) use modules_state::{
     tree_may_move,
 };
 pub use run::{
+    DeployPreResolution,
     FrozenVirtualStoreClean,
     InstallExecution,
     InstallLockfilePolicy,
     MissingProjectOverrides,
     PreparedFrozenInstall,
     ResolutionInputs,
+    reconcile_deploy_lockfile,
 };
 pub(crate) use run::{
     PreparedFrozenRun,
@@ -72,6 +78,7 @@ pub(crate) use workspace_state::{
     forget_installed_state,
     lockfile_root_dir,
     lockfile_root_for,
+    prune_and_record_exclusions,
     recorded_workspace_state,
     registry_keys_current,
     replace_project_manifest,
@@ -415,6 +422,18 @@ impl ProjectMutation {
             ProjectMutation::InstallWorkspace
                 | ProjectMutation::InstallSelected
                 | ProjectMutation::Deploy,
+        )
+    }
+
+    /// Whether the command may edit its project's manifest before the install
+    /// runs.
+    #[must_use]
+    pub(crate) fn may_edit_manifest(self) -> bool {
+        matches!(
+            self,
+            ProjectMutation::InstallSelected
+                | ProjectMutation::InstallSome
+                | ProjectMutation::UninstallSome,
         )
     }
 

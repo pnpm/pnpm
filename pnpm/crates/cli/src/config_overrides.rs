@@ -20,7 +20,6 @@ use pnpm_config::{
     PmOnFail,
     RuntimeOnFail,
     SaveWorkspaceProtocol,
-    TrustPolicy,
     VerifyDepsBeforeRun,
     naming_cases::to_kebab_case,
 };
@@ -129,7 +128,6 @@ pub struct ConfigOverrides {
     shared_workspace_lockfile: Option<bool>,
     strict_peer_dependencies: Option<bool>,
     trust_lockfile: Option<bool>,
-    trust_policy: Option<TrustPolicy>,
     trust_policy_exclude: Option<Vec<String>>,
     trust_policy_ignore_after: Option<u64>,
     verify_deps_before_run: Option<VerifyDepsBeforeRun>,
@@ -213,6 +211,15 @@ impl ConfigOverrides {
         // Linker selection must reach directory derivation before command overrides run.
         if let Some(linker) = &self.node_linker {
             setting_values.insert("node-linker".to_string(), setting_value(linker).to_string());
+        }
+        if let Some(exclude) = &self.trust_policy_exclude {
+            setting_values.insert(
+                "trust-policy-exclude".to_owned(),
+                setting_value(exclude).to_string(),
+            );
+        }
+        if let Some(minutes) = self.trust_policy_ignore_after {
+            setting_values.insert("trust-policy-ignore-after".to_owned(), minutes.to_string());
         }
         CliLayer {
             npmrc_tokens: self.npmrc_tokens.clone(),

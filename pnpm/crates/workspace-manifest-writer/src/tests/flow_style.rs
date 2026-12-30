@@ -1,10 +1,14 @@
 use super::{
     catalogs,
+    overrides,
+    project,
     run,
     run_age_excludes,
     run_allow_builds,
+    run_cleanup,
     run_config_dep,
     run_ignore_ghsas,
+    run_overrides,
     run_patched_deps,
     run_remove_overrides,
     run_scaffold_allow_builds,
@@ -157,6 +161,132 @@ fn ignore_ghsas_are_added_to_a_flow_audit_block() {
     assert_eq!(out.as_deref(), Some("audit: { ignore: [ GHSA-aaaa-bbbb-cccc ] }\n"));
 }
 
+/// `pnpm config delete` leaves an emptied mapping as `{}` below its key.
+#[test]
+fn catalog_entries_are_written_to_a_flow_mapping_below_its_key() {
+    for (original, expected) in [
+        ("catalog:\n  {}\n", "catalog:\n  { foo: ^1.0.0 }\n"),
+        (
+            "catalog:\n  { bar: ^2.0.0 } # pins\n",
+            "catalog:\n  { bar: ^2.0.0, foo: ^1.0.0 } # pins\n",
+        ),
+        ("catalog:\n  { foo: ^0.1.0 }\n", "catalog:\n  { foo: ^1.0.0 }\n"),
+        (
+            "catalog: # shared\n\n  # none yet\n  {}\npackages: []\n",
+            "catalog: # shared\n\n  # none yet\n  { foo: ^1.0.0 }\npackages: []\n",
+        ),
+        ("catalog:\r\n  {}\r\n", "catalog:\r\n  { foo: ^1.0.0 }\r\n"),
+    ] {
+        let out = run(Some(original), &catalogs(&[("default", &[("foo", "^1.0.0")])]));
+        assert_eq!(out.as_deref(), Some(expected), "original: {original:?}");
+    }
+}
+
+#[test]
+fn named_catalog_entries_are_written_to_a_flow_mapping_below_its_key() {
+    for (original, expected) in [
+        ("catalogs:\n  {}\n", "catalogs:\n  { tools: { foo: ^1.0.0 } }\n"),
+        ("catalogs:\n  tools:\n    {}\n", "catalogs:\n  tools:\n    { foo: ^1.0.0 }\n"),
+    ] {
+        let out = run(Some(original), &catalogs(&[("tools", &[("foo", "^1.0.0")])]));
+        assert_eq!(out.as_deref(), Some(expected), "original: {original:?}");
+    }
+}
+
+#[test]
+fn every_mapping_setting_is_written_to_a_flow_mapping_below_its_key() {
+    let permissions = run_allow_builds(Some("permissions:\n  {}\n"), &[("foo", true)]);
+    assert_eq!(permissions.as_deref(), Some("permissions:\n  { foo: { build: true } }\n"));
+
+    let overridden = run_overrides(Some("overrides:\n  {}\n"), &overrides(&[("foo", "1.0.0")]));
+    assert_eq!(overridden.as_deref(), Some("overrides:\n  { foo: 1.0.0 }\n"));
+
+    let config_deps = run_config_dep(Some("configDependencies:\n  {}\n"), "foo", "1.0.0");
+    assert_eq!(config_deps, "configDependencies:\n  { foo: 1.0.0 }\n");
+
+    let patched =
+        run_patched_deps(Some("patchedDependencies:\n  {}\n"), &[("foo", "patches/foo.patch")]);
+    assert_eq!(patched, "patchedDependencies:\n  { foo: patches/foo.patch }\n");
+
+    let ignored = run_ignore_ghsas(Some("audit:\n  {}\n"), &["GHSA-aaaa-bbbb-cccc"]);
+    assert_eq!(ignored.as_deref(), Some("audit:\n  { ignore: [ GHSA-aaaa-bbbb-cccc ] }\n"));
+}
+
+#[test]
+fn an_override_is_removed_from_a_flow_mapping_below_its_key() {
+    let out = run_remove_overrides(Some("overrides:\n  { foo: 1.0.0, bar: 2.0.0 }\n"), &["foo"]);
+    assert_eq!(out.as_deref(), Some("overrides:\n  { bar: 2.0.0 }\n"));
+}
+
+#[test]
+fn an_aliased_list_in_a_flow_mapping_below_its_key_is_kept() {
+    for list in ["&ids [ GHSA-aaaa-bbbb-cccc ]", "!!seq &ids [ GHSA-aaaa-bbbb-cccc ]"] {
+        let original = format!(
+            "patchedDependencies:\n  {{ a: {{ path: a.patch, fixes: {list} }}, b: b.patch }}\naudit: {{ ignore: *ids }}\n",
+        );
+        let out = run_patched_deps(Some(&original), &[("b", "b.patch")]);
+        assert_eq!(out, original);
+    }
+}
+
+#[test]
+fn an_aliased_mapping_in_a_flow_mapping_below_its_key_is_kept() {
+    let original = "catalogs:\n  { old: &pins { foo: 1.0.0 }, tools: *pins }\n";
+    let consumer = project(serde_json::json!({ "dependencies": { "foo": "catalog:tools" } }));
+    let out = run_cleanup(Some(original), None, &[&consumer]);
+    assert_eq!(out.as_deref(), Some(original));
+}
+
+/// The flow reader takes the text between two apostrophes for a quoted scalar.
+#[test]
+fn a_flow_mapping_below_its_key_that_would_be_misread_is_kept() {
+    let original = "overrides:\n  { a: link:../a's, b: 1.0.0, c: link:../c's }\n";
+    let out = run_remove_overrides(Some(original), &["a"]);
+    assert_eq!(out.as_deref(), Some(original));
+}
+
+#[test]
+fn a_flow_mapping_below_its_key_with_misread_scalar_boundaries_is_kept() {
+    let original =
+        "overrides:\n  { a: link:../a's, b: 'link:../b, b: fake, c: fake', c: link:../c's }\n";
+    let out = run_remove_overrides(Some(original), &["c"]);
+    assert_eq!(out.as_deref(), Some(original));
+}
+
+#[test]
+fn removing_an_anchored_scalar_from_a_flow_mapping_below_its_key_moves_the_anchor() {
+    let original = "overrides:\n  { a: &version 1.0.0, b: 2.0.0 }\npeerVersion: *version\n";
+    let out = run_remove_overrides(Some(original), &["a"]);
+    assert_eq!(out.as_deref(), Some("overrides:\n  { b: 2.0.0 }\npeerVersion: &version 1.0.0\n"));
+}
+
+#[test]
+fn text_that_would_split_a_flow_collection_is_quoted() {
+    const URL: &str = "https://example.test/foo,bar.tgz";
+
+    for original in ["catalog: {}\n", "catalog:\n  {}\n"] {
+        let out = run(Some(original), &catalogs(&[("default", &[("foo", URL)])]));
+        let expected = original.replace("{}", &format!("{{ foo: '{URL}' }}"));
+        assert_eq!(out.as_deref(), Some(expected.as_str()), "original: {original:?}");
+    }
+
+    let named = run(Some("catalogs: {}\n"), &catalogs(&[("a]b", &[("foo", URL)])]));
+    assert_eq!(named, Some(format!("catalogs: {{ 'a]b': {{ foo: '{URL}' }} }}\n")));
+
+    let overridden =
+        run_overrides(Some("overrides: {}\n"), &overrides(&[("a,b", "link:../it's{c}")]));
+    assert_eq!(overridden.as_deref(), Some("overrides: { 'a,b': 'link:../it''s{c}' }\n"));
+
+    let patched =
+        run_patched_deps(Some("patchedDependencies: {}\n"), &[("foo", "patches/a,b.patch")]);
+    assert_eq!(patched, "patchedDependencies: { foo: 'patches/a,b.patch' }\n");
+
+    for original in ["audit: {}\n", "audit: { ignore: [] }\n"] {
+        let ignored = run_ignore_ghsas(Some(original), &["a,b"]);
+        assert_eq!(ignored.as_deref(), Some("audit: { ignore: [ 'a,b' ] }\n"));
+    }
+}
+
 #[test]
 fn a_multiline_flow_mapping_is_refused_rather_than_flattened() {
     let dir = TempDir::new().expect("temp dir");
@@ -277,4 +407,206 @@ fn a_field_holding_a_line_separator_stays_editable() {
         serde_json::json!({ "baz": "2.0.0", "foo": "link:../foo\u{2028}bar" }),
         "manifest:\n{text}",
     );
+}
+
+#[test]
+fn multiline_age_policy_is_refused_only_when_an_exclusion_needs_pruning() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+    let source = "agePolicy: {min: 7d,\n  exclude: [example], unused: prune}\n";
+    fs::write(&path, source).unwrap();
+    let mut resolved = crate::ResolvedPackageVersions::default();
+    let prune = |versions: &crate::ResolvedPackageVersions| {
+        update_workspace_manifest(
+            dir.path(),
+            &UpdateWorkspaceManifestOptions {
+                prune_minimum_release_age_excludes: Some(versions),
+                ..Default::default()
+            },
+        )
+    };
+    let error = prune(&resolved).unwrap_err();
+    assert!(matches!(error, crate::UpdateWorkspaceManifestError::UnsupportedInlineBlock { .. }));
+    resolved.insert("example".to_string(), ["1.0.0".to_string()].into());
+    prune(&resolved).unwrap();
+    assert_eq!(fs::read_to_string(path).unwrap(), source);
+}
+
+#[test]
+fn prune_trust_policy_in_a_multiline_flow_mapping() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+    let source = "trustPolicy: {mode: no-downgrade,\n  exclude: [example], unused: prune}\n";
+    fs::write(&path, source).unwrap();
+    update_workspace_manifest(
+        dir.path(),
+        &UpdateWorkspaceManifestOptions {
+            prune_trust_policy_excludes: Some(&crate::ResolvedPackageVersions::default()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(fs::read_to_string(path).unwrap(), source.replace("[example]", "[]"));
+}
+
+#[test]
+fn multiline_age_policy_allows_repeated_approvals_but_refuses_replacements() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+    let source = "agePolicy: {min: 7d,\n  exclude: [example@1.0.0]}\n";
+    fs::write(&path, source).unwrap();
+    let opts = UpdateWorkspaceManifestOptions {
+        added_minimum_release_age_excludes: &["example@1.0.0".to_string()],
+        ..Default::default()
+    };
+    update_workspace_manifest(dir.path(), &opts).unwrap();
+    let error =
+        crate::set_minimum_release_age_excludes(dir.path(), &["other".to_string()]).unwrap_err();
+    assert!(matches!(error, crate::UpdateWorkspaceManifestError::UnsupportedInlineBlock { .. }));
+    assert_eq!(fs::read_to_string(path).unwrap(), source);
+}
+
+#[test]
+fn repeated_approval_cannot_hide_a_failed_partial_prune_of_a_flat_list() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+    let source = "minimumReleaseAgeExclude: [\n  example@1.0.0,\n  stale@1.0.0,\n]\n";
+    fs::write(&path, source).unwrap();
+    let mut resolved = crate::ResolvedPackageVersions::default();
+    resolved.insert("example".to_string(), ["1.0.0".to_string()].into());
+    let opts = UpdateWorkspaceManifestOptions {
+        added_minimum_release_age_excludes: &["example@1.0.0".to_string()],
+        prune_minimum_release_age_excludes: Some(&resolved),
+        ..Default::default()
+    };
+    let error = update_workspace_manifest(dir.path(), &opts).unwrap_err();
+    assert!(matches!(error, crate::UpdateWorkspaceManifestError::UnsupportedInlineBlock { .. }));
+    assert_eq!(fs::read_to_string(path).unwrap(), source);
+}
+
+#[test]
+fn partially_pruning_a_multiline_flat_trust_list_keeps_the_mapping() {
+    for entries in ["keep,\n  gone", "gone # unused\n  , keep # needed"] {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+        let source = format!("trustPolicy: {{unused: prune}}\ntrustPolicyExclude: [{entries}\n]\n");
+        fs::write(&path, source).unwrap();
+        let mut resolved = crate::ResolvedPackageVersions::default();
+        resolved.insert("keep".to_string(), ["1.0.0".to_string()].into());
+        update_workspace_manifest(
+            dir.path(),
+            &UpdateWorkspaceManifestOptions {
+                prune_trust_policy_excludes: Some(&resolved),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let updated = fs::read_to_string(path).unwrap();
+        let parsed = pnpm_yaml_document_sync::parse(&updated).unwrap();
+        assert_eq!(parsed["trustPolicyExclude"], serde_json::json!(["keep"]));
+        assert_eq!(parsed["trustPolicy"]["unused"], "prune");
+    }
+}
+
+#[test]
+fn prune_trust_policy_preserves_comments_on_surviving_flow_items() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+    let source = "trustPolicy:\n  unused: prune\n  exclude: [\n    # obsolete exception\n    gone # remove\n    # keep this one\n    , 'keep*', # future versions\n    'pkg@1.0.0 || 2.0.0', # needed\n    # remove this comment too\n    outdated, 'other*', # same line\n    obsolete # drop\n  ]\n";
+    fs::write(&path, source).unwrap();
+    let mut resolved = crate::ResolvedPackageVersions::default();
+    resolved.insert("pkg".to_owned(), ["1.0.0".to_owned()].into());
+    update_workspace_manifest(
+        dir.path(),
+        &UpdateWorkspaceManifestOptions {
+            prune_trust_policy_excludes: Some(&resolved),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read_to_string(path).unwrap(),
+        "trustPolicy:\n  unused: prune\n  exclude: [\n    # keep this one\n    'keep*', # future versions\n    \"pkg@1.0.0\", # needed\n    'other*', # same line\n  ]\n",
+    );
+}
+
+#[test]
+fn prune_trust_policy_removes_the_tags_of_edited_flow_items() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+    let source = "trustPolicy:\n  unused: prune\n  exclude: [\n    !!str gone, # remove\n    !!str 'pkg@1.0.0 || 2.0.0', # needed\n    !!str 'keep*', # future versions\n  ]\n";
+    fs::write(&path, source).unwrap();
+    let mut resolved = crate::ResolvedPackageVersions::default();
+    resolved.insert("pkg".to_owned(), ["1.0.0".to_owned()].into());
+    update_workspace_manifest(
+        dir.path(),
+        &UpdateWorkspaceManifestOptions {
+            prune_trust_policy_excludes: Some(&resolved),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let updated = fs::read_to_string(path).unwrap();
+    eprintln!("UPDATED:\n{updated}\n");
+    assert_eq!(
+        updated,
+        "trustPolicy:\n  unused: prune\n  exclude: [\n    \"pkg@1.0.0\", # needed\n    !!str 'keep*', # future versions\n  ]\n",
+    );
+}
+
+#[test]
+fn prune_trust_policy_keeps_the_last_name_beside_a_negated_flow_item() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+    let source = "trustPolicy:\n  unused: prune\n  exclude: [\n    unused, # keep\n    gone@1.0.0, # remove\n    '!risky', # keep too\n  ]\n";
+    fs::write(&path, source).unwrap();
+    update_workspace_manifest(
+        dir.path(),
+        &UpdateWorkspaceManifestOptions {
+            prune_trust_policy_excludes: Some(&crate::ResolvedPackageVersions::default()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read_to_string(path).unwrap(),
+        "trustPolicy:\n  unused: prune\n  exclude: [\n    unused, # keep\n    '!risky', # keep too\n  ]\n",
+    );
+}
+
+#[test]
+fn prune_trust_policy_detaches_shared_flow_exclusions() {
+    let exclusions =
+        "&exceptions [\n    gone, # unused by trust policy\n    'keep*', # retained\n  ]";
+    for source in [
+        format!(
+            "trustPolicyExclude: {exclusions}\ntrustPolicy:\n  unused: prune\n  exclude: *exceptions\n",
+        ),
+        format!(
+            "agePolicy:\n  exclude: {exclusions}\ntrustPolicy:\n  unused: prune\n  exclude: *exceptions\n",
+        ),
+        format!(
+            "trustPolicy:\n  unused: prune\n  exclude: {exclusions}\nagePolicy:\n  exclude: *exceptions\n",
+        ),
+    ] {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+        fs::write(&path, source).unwrap();
+        update_workspace_manifest(
+            dir.path(),
+            &UpdateWorkspaceManifestOptions {
+                prune_trust_policy_excludes: Some(&crate::ResolvedPackageVersions::default()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let updated = fs::read_to_string(path).unwrap();
+        assert!(updated.contains("'keep*', # retained"), "{updated}");
+        let parsed = pnpm_yaml_document_sync::parse(&updated).unwrap();
+        assert_eq!(parsed["trustPolicy"]["exclude"], serde_json::json!(["keep*"]));
+        let shared = parsed
+            .get("trustPolicyExclude")
+            .unwrap_or_else(|| &parsed["agePolicy"]["exclude"]);
+        assert_eq!(shared, &serde_json::json!(["gone", "keep*"]));
+    }
 }

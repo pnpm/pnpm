@@ -17,6 +17,7 @@ use self::{
 };
 use super::{
     entry_scan::top_level_keys,
+    inline_value::inline_value_at,
     insert_top_level_block,
     mapping::replace_values_batch,
     scanning::{
@@ -24,7 +25,6 @@ use super::{
         TopLevelSpan,
         block_end,
         child_indent,
-        inline_value_on_line,
         lines,
         mapping_at,
         top_level_span_at,
@@ -368,7 +368,7 @@ fn open_top<'state>(
 }
 
 fn open_top_action(text: &str, all: &[Line], key_idx: usize) -> Option<TopBlockAction> {
-    if let Some(offset) = inline_value_on_line(text, all[key_idx].start) {
+    if let Some(offset) = inline_value_at(text, all[key_idx].start) {
         let collection = flow::parse(text, offset).filter(|col| col.kind() == flow::Kind::Mapping)?;
         return Some(TopBlockAction::Flow(FlowMap::from_collection(text, &collection)));
     }

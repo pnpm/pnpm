@@ -31,8 +31,14 @@ crate that needs the result.
 ## Website documentation
 
 User documentation lives in `pnpm/docs/` for pnpm and `pnpr/docs/` for the
-registry. Update the affected product's docs and sidebar in the same PR as a
-behavior change.
+registry. Update it in the same PR when users need new guidance or the change
+makes existing advice inaccurate. Update the sidebar only when navigation changes.
+
+Write for the task the reader wants to complete. Use plain language and include
+an edge case only if it affects a decision or helps diagnose a problem. Keep
+detailed behavior specifications in tests. A bug fix that restores expected
+behavior usually needs no website edit.
+
 See [DOCUMENTATION.md](./DOCUMENTATION.md) for local previews and release publishing.
 The blog and website application remain in pnpm/pnpm.io.
 

@@ -408,12 +408,11 @@ async fn drain_until_deadline(
     }
 }
 
-/// Log which surfaces are mounted at startup. A misconfiguration, a
-/// `registries:` block that didn't parse the way the operator meant, or a
-/// typo'd `resolver:` block name, which the intentionally
-/// verdaccio-lenient config parser silently ignores and so leaves the
-/// surface at its default-enabled state, is then immediately visible to
-/// the operator rather than only discoverable by probing.
+/// Log which surfaces are mounted at startup. A misconfiguration, such as a
+/// typo'd `resolver:` block name, which the intentionally verdaccio-lenient
+/// config parser silently ignores and so leaves the surface at its
+/// default-enabled state, is then immediately visible to the operator rather
+/// than only discoverable by probing.
 fn log_enabled_surfaces(config: &Config) {
     tracing::info!(
         registry = config.features.registry.enabled,

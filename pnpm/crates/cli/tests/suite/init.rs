@@ -373,6 +373,40 @@ fn the_author_license_and_version_settings_replace_the_scaffold_placeholders() {
     drop((root, npmrc_info));
 }
 
+#[test]
+fn the_init_section_replaces_the_scaffold_placeholders() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = pinning_fixture(LATEST_PNPM);
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "init: {type: commonjs, packageManager: false, version: 2.0.0, license: MIT, \
+         author: {name: pnpm, email: dev@example.com}}\n",
+    )
+    .expect("write to pnpm-workspace.yaml");
+    pacquet
+        .with_args(["init", "--init-type", "module"])
+        .assert()
+        .success();
+
+    let manifest: serde_json::Value = fs::read_to_string(workspace.join("package.json"))
+        .expect("read from package.json")
+        .pipe_deref(serde_json::from_str)
+        .expect("parse package.json");
+    assert_eq!(manifest["type"], json!("module"));
+    assert_eq!(manifest["version"], json!("2.0.0"));
+    assert_eq!(manifest["license"], json!("MIT"));
+    assert_eq!(manifest["author"], json!("pnpm <dev@example.com>"));
+    assert_eq!(manifest.get("packageManager"), None);
+    assert_eq!(manifest.get("devEngines"), None);
+
+    drop((root, npmrc_info));
+}
+
 /// Nothing set leaves the scaffold's own placeholders in place, including
 /// the empty `author` field npm's scaffold carries.
 #[test]

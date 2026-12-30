@@ -7,6 +7,7 @@ use super::{
             throw_or_filter_hidden_scripts,
         },
     },
+    FailedTask,
     RecursiveRunError,
 };
 use crate::cli_args::{
@@ -355,7 +356,7 @@ pub(super) struct RunReporting<'a> {
 pub(super) fn report_run_outcome(
     reporting: &RunReporting<'_>,
     result: &IndexMap<String, ExecutionStatus>,
-    bail_prefix: Option<String>,
+    failure: Option<FailedTask>,
 ) -> miette::Result<()> {
     let RunReporting {
         args,
@@ -364,11 +365,13 @@ pub(super) fn report_run_outcome(
         task_run_state,
         ..
     } = *reporting;
-    if let Some(prefix) = bail_prefix {
+    if !args.workspace.no_bail
+        && let Some(FailedTask { prefix, exit }) = failure
+    {
         if args.workspace.report_summary {
             write_recursive_summary(workspace_root, result)?;
         }
-        return Err(RecursiveRunError::RecursiveRunFirstFail { prefix }.into());
+        return Err(RecursiveRunError::RecursiveRunFirstFail { prefix, exit }.into());
     }
 
     // `test` is exempt because `pnpm test` falls back to a default and
@@ -391,8 +394,8 @@ pub(super) fn report_run_outcome(
     if args.workspace.report_summary {
         write_recursive_summary(workspace_root, result)?;
     }
-    if failures > 0 {
-        return Err(RecursiveRunError::RecursiveFail { count: failures }.into());
+    if let Some(FailedTask { exit, .. }) = failure {
+        return Err(RecursiveRunError::RecursiveFail { count: failures, exit }.into());
     }
     task_run_state.finish()
 }

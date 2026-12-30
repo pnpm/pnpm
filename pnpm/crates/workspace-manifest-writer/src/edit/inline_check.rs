@@ -1,11 +1,11 @@
 use super::{
     document_root_is_inline,
     entry_scan::top_level_keys,
+    inline_value::inline_value_at,
     scanning::{
         Line,
         block_end,
         child_indent,
-        inline_value_on_line,
         lines,
         mapping_at,
         structural_indent,
@@ -74,7 +74,7 @@ fn is_unsupported<'path>(
 }
 
 fn is_line_inline_unsupported(text: &str, line_start: usize) -> bool {
-    inline_value_on_line(text, line_start).is_some_and(|offset| flow::parse(text, offset).is_none())
+    inline_value_at(text, line_start).is_some_and(|offset| flow::parse(text, offset).is_none())
 }
 
 fn resolve_parent<'path>(index: &mut InlineCheckIndex<'_, 'path>, path: &'path [&'path str]) {
@@ -97,7 +97,7 @@ fn resolve_top_level(index: &InlineCheckIndex<'_, '_>, key: &str) -> CachedConta
     let Some(&key_idx) = index.top_keys.get(key) else {
         return CachedContainer::Missing;
     };
-    if let Some(offset) = inline_value_on_line(index.text, index.all[key_idx].start) {
+    if let Some(offset) = inline_value_at(index.text, index.all[key_idx].start) {
         return classify_flow_mapping(index.text, offset);
     }
     let end_idx = block_end(index.text, &index.all, key_idx, index.all.len(), 0);
@@ -120,7 +120,7 @@ fn resolve_nested(
             let Some(&(line_start, ref body_range)) = entries.get(key) else {
                 return CachedContainer::Missing;
             };
-            if let Some(offset) = inline_value_on_line(index.text, line_start) {
+            if let Some(offset) = inline_value_at(index.text, line_start) {
                 return classify_flow_mapping(index.text, offset);
             }
             let key_idx = body_range.start - 1;

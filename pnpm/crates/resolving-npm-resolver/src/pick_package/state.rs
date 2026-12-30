@@ -56,6 +56,7 @@ pub(super) struct PickState<'a> {
 }
 
 /// Which caches may answer a pick.
+#[derive(Clone, Copy)]
 pub(super) struct CacheUse {
     /// `updateChecksums` must reach the conditional registry request, so it
     /// can't be served from the in-memory cache, which may hold a
@@ -95,7 +96,7 @@ impl<'a> PickState<'a> {
         let (scope, cache_key) = Self::route_scope_and_key(ctx, spec, opts);
 
         let (full_metadata, use_filtered_full_metadata, base_meta_dir) =
-            Self::metadata_shape(ctx, opts);
+            Self::metadata_shape(ctx, spec, opts);
 
         // A `Private` route relocates the mirror under its descriptor
         // namespace so it can never be read by a caller who doesn't reproduce
@@ -112,11 +113,7 @@ impl<'a> PickState<'a> {
                 pick_lowest_version: opts.pick_lowest_version,
                 include_latest_tag: opts.include_latest_tag,
                 current_version: opts.current_version,
-                missing_time: MissingTimeHandling {
-                    ignore: ctx.cache_policy.ignore_missing_time_field,
-                    undated_versions: UndatedVersions::NeedFullMetadata,
-                    warn: ctx.metadata.http.http_client.warning_handler(),
-                },
+                missing_time: MissingTimeHandling::new(ctx, opts.registry),
             },
             cache_key,
             scope,
@@ -143,7 +140,7 @@ impl<'a> PickState<'a> {
     ) -> (MetadataCacheScope, String) {
         let url = to_registry_url(opts.registry, &spec.name);
         let scope = ctx.metadata.http.auth_headers.metadata_scope(&url, Some(&spec.name));
-        let (full_metadata, use_filtered_full_metadata, _) = Self::metadata_shape(ctx, opts);
+        let (full_metadata, use_filtered_full_metadata, _) = Self::metadata_shape(ctx, spec, opts);
         let cache_key = metadata_cache_key(
             &scope,
             opts.registry,
@@ -162,20 +159,80 @@ impl<'a> PickState<'a> {
     /// while the others do not.
     fn metadata_shape<Cache: PackageMetaCache>(
         ctx: &PickPackageContext<'_, Cache>,
+        spec: &RegistryPackageSpec,
         opts: &PickPackageOptions<'_>,
     ) -> (bool, bool, &'static str) {
         let full_metadata = ctx.needs_full_metadata_for
-            .map(|needs_full_metadata| needs_full_metadata(opts.registry, opts.request.optional))
+            .map(|needs_full_metadata| {
+                needs_full_metadata(
+                    opts.registry,
+                    pnpm_resolving_resolver_base::MetadataRequirements {
+                        optional: opts.request.optional,
+                        check_age: opts.checks_release_age(spec),
+                    },
+                )
+            })
             .unwrap_or(opts.request.optional || ctx.full_metadata);
+        Self::mirror_shape(ctx, opts.registry, full_metadata)
+    }
+
+    fn mirror_shape(
+        ctx: &PickPackageContext<'_, impl PackageMetaCache>,
+        registry: &str,
+        full_metadata: bool,
+    ) -> (bool, bool, &'static str) {
         let use_filtered_full_metadata = full_metadata && ctx.filter_metadata;
         let base_meta_dir = if full_metadata {
             if use_filtered_full_metadata { FULL_FILTERED_META_DIR } else { FULL_META_DIR }
-        } else if super::serves_pnpr_format(ctx, opts.registry) {
+        } else if super::serves_pnpr_format(ctx, registry) {
             PNPR_META_DIR
         } else {
             ABBREVIATED_META_DIR
         };
         (full_metadata, use_filtered_full_metadata, base_meta_dir)
+    }
+
+    /// An approval or a stricter timestamp policy can change the mirror
+    /// that an offline pick would have populated on the previous install.
+    pub(super) fn alternate_age_mirror(
+        &self,
+        ctx: &PickPackageContext<'_, impl PackageMetaCache>,
+        spec: &RegistryPackageSpec,
+        opts: &PickPackageOptions<'_>,
+    ) -> Option<Self> {
+        opts.policy.published_by?;
+        let needs_full = ctx.needs_full_metadata_for?;
+        let requirements = pnpm_resolving_resolver_base::MetadataRequirements {
+            optional: opts.request.optional,
+            check_age: !opts.checks_release_age(spec),
+        };
+        let full_metadata = needs_full(opts.registry, requirements);
+        if full_metadata == self.full_metadata {
+            return None;
+        }
+        let (_, use_filtered_full_metadata, base_meta_dir) =
+            Self::mirror_shape(ctx, opts.registry, full_metadata);
+        let dir = scoped_meta_dir(&self.scope, base_meta_dir);
+        let pkg_mirror = ctx.metadata.cache_dir.and_then(|root| {
+            get_pkg_mirror_path(root, &dir, opts.registry, &spec.name).ok()
+        });
+        let cache_key = metadata_cache_key(
+            &self.scope,
+            opts.registry,
+            &spec.name,
+            full_metadata,
+            use_filtered_full_metadata,
+        );
+        Some(Self {
+            picker_opts: self.picker_opts,
+            scope: self.scope.clone(),
+            full_metadata,
+            use_filtered_full_metadata,
+            pkg_mirror,
+            base_meta_dir,
+            cache_key,
+            cache_use: self.cache_use,
+        })
     }
 
     pub(super) async fn cached_pick<Cache: PackageMetaCache>(
@@ -191,7 +248,12 @@ impl<'a> PickState<'a> {
         let Some(cached) = ctx.metadata.meta_cache.get(&self.cache_key) else {
             return Ok(None);
         };
-        handle_cache_hit(ctx, self, spec, opts, cached, mirror_probe).await
+        let result = handle_cache_hit(ctx, self, spec, opts, cached, mirror_probe).await;
+        if !ctx.cache_policy.network.forbids_registry() || matches!(result, Ok(None)) {
+            return result;
+        }
+        let result = self.retry_offline_disk(ctx, spec, opts, result, mirror_probe).await;
+        self.with_offline_age_fallback(ctx, spec, opts, result).await
     }
 
     /// Run the release-age upgrade check over a packument, persisting and
@@ -249,3 +311,18 @@ fn mirror_is_older_than(path: Option<&std::path::Path>, max_age: jiff::SignedDur
 
 #[cfg(test)]
 mod tests;
+
+impl MissingTimeHandling {
+    fn new<Cache: PackageMetaCache>(ctx: &PickPackageContext<'_, Cache>, registry: &str) -> Self {
+        let ignore = ctx.allows_missing_time(registry);
+        Self {
+            ignore,
+            undated_versions: if ignore {
+                UndatedVersions::NeedFullMetadata
+            } else {
+                UndatedVersions::RequireVersionTime
+            },
+            warn: ctx.metadata.http.http_client.warning_handler(),
+        }
+    }
+}

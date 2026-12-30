@@ -57,6 +57,22 @@ fn every_flag_is_bound_to_the_env_var_named_after_it() {
 }
 
 #[test]
+fn disable_registry_help() {
+    let command = Args::command();
+    let registry = command
+        .get_arguments()
+        .find(|arg| arg.get_long() == Some("disable-registry"))
+        .unwrap();
+    let help = registry
+        .get_long_help()
+        .or_else(|| registry.get_help())
+        .unwrap()
+        .to_string();
+    assert!(help.contains("The surface is enabled by default"));
+    assert!(!help.contains("registries:"));
+}
+
+#[test]
 fn disable_artifacts_sets_the_config_override() {
     let _env = scrubbed_env();
     let args = Args::try_parse_from(["pnpr", "--disable-artifacts"]).unwrap();

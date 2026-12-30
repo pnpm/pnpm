@@ -537,6 +537,63 @@ fn recursive_list_renders_workspace_projects_in_one_pass() {
     );
 }
 
+#[test]
+fn recursive_parseable_lists_a_shared_path_once_with_separate_lockfiles() {
+    let CommandTempCwd { root: _root, workspace, .. } = CommandTempCwd::init();
+    let app = |name: &str| json!({ "name": name, "dependencies": { "lib": "workspace:*" } });
+    write_workspace(
+        &workspace,
+        &[
+            ("app-a", app("app-a")),
+            ("app-b", app("app-b")),
+            ("lib", json!({ "name": "lib", "version": "1.0.0" })),
+        ],
+    );
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "packages:\n  - packages/*\nsharedWorkspaceLockfile: false\n",
+    )
+    .expect("write dedicated-lockfile workspace settings");
+    run_ok(&workspace, &["install", "--lockfile-only"]);
+
+    let output = run_ok(&workspace, &["-r", "--filter", "app-*", "list", "lib", "--parseable"]);
+    let first = canonical(&workspace.join("packages/app-a"));
+    let second = canonical(&workspace.join("packages/app-b"));
+    let lib = canonical(&workspace.join("packages/lib"));
+    eprintln!("{output}");
+    assert_eq!(output, format!("{first}\n{lib}\n{second}\n"));
+}
+
+#[test]
+fn recursive_parseable_search_prints_a_matching_project_in_either_order() {
+    let CommandTempCwd { root: _root, workspace, .. } = CommandTempCwd::init();
+    write_workspace(
+        &workspace,
+        &[
+            (
+                "app",
+                json!({ "name": "app", "version": "1.0.0", "dependencies": { "lib": "workspace:*" } }),
+            ),
+            ("lib", json!({ "name": "lib", "version": "1.0.0" })),
+        ],
+    );
+    run_ok(&workspace, &["install", "--lockfile-only"]);
+    let app = canonical(&workspace.join("packages/app"));
+    let lib = canonical(&workspace.join("packages/lib"));
+
+    for order in [&[][..], &["--reverse"]] {
+        let args = [&["-r", "list", "lib", "--parseable"], order].concat();
+        let output = run_ok(&workspace, &args);
+        eprintln!("{args:?} output:\n{output}");
+        assert_eq!(output, format!("{app}\n{lib}\n"));
+
+        let args = [&args[..], &["--long"]].concat();
+        let output = run_ok(&workspace, &args);
+        eprintln!("{args:?} output:\n{output}");
+        assert_eq!(output, format!("{app}:app@1.0.0\n{lib}:lib@link:../lib\n"));
+    }
+}
+
 /// Regression test for pnpm/pnpm#9672.
 #[test]
 fn ls_filter_not_exist_json_prints_an_empty_array() {
@@ -754,7 +811,11 @@ fn list_only_projects_matches_each_alias_of_a_project_with_a_dedicated_lockfile(
 /// and `--only-projects` lists it at its own directory.
 #[test]
 fn list_only_projects_follows_a_project_linked_through_its_publish_directory() {
-    for extra_settings in ["", "sharedWorkspaceLockfile: false\n"] {
+    for extra_settings in [
+        "",
+        "sharedWorkspaceLockfile: false\n",
+        "sharedWorkspaceLockfile: false\ngitBranchLockfile: true\n",
+    ] {
         let (_root, workspace, _registry) = setup_registry();
         fs::write(
             workspace.join("package.json"),
@@ -788,12 +849,14 @@ fn list_only_projects_follows_a_project_linked_through_its_publish_directory() {
             fs::create_dir_all(&dir).expect("create package dir");
             fs::write(dir.join("package.json"), manifest.to_string()).expect("write package.json");
         }
+        pnpm_testing_utils_registry::git_repo::init_isolated_repo(&workspace);
         run_ok(&workspace, &["install"]);
 
-        let output = run_ok(
-            &workspace,
-            &["--filter", ".", "list", "--depth", "Infinity", "--only-projects"],
-        );
+        let mut args = vec!["--filter", ".", "list", "--depth", "Infinity", "--only-projects"];
+        if extra_settings.contains("gitBranchLockfile") {
+            args.push("--lockfile-only");
+        }
+        let output = run_ok(&workspace, &args);
         let dir = canonical(&workspace);
         assert_eq!(
             output,
@@ -811,10 +874,8 @@ fn list_only_projects_follows_a_project_linked_through_its_publish_directory() {
             "with {extra_settings:?}",
         );
 
-        let output = run_ok(
-            &workspace,
-            &["--filter", ".", "list", "--depth", "Infinity", "--only-projects", "--parseable"],
-        );
+        args.push("--parseable");
+        let output = run_ok(&workspace, &args);
         let paths: Vec<_> = output
             .lines()
             .map(Path::new)

@@ -119,6 +119,38 @@ describe('readProjectPin', () => {
     })
   })
 
+  test('normalizes workspace patterns before deciding which project pins pnpm', () => {
+    const dir = project({
+      'pnpm-workspace.yaml': 'packages:\n  - packages/./*\n  - "!packages/missing/..//excluded/"\n',
+      'package.json': manifest({ packageManager: 'pnpm@11.20.0' }),
+      'packages/member/package.json': manifest({ packageManager: 'pnpm@12.1.0' }),
+      'packages/excluded/package.json': manifest({ packageManager: 'pnpm@12.1.0' }),
+    })
+    assert.equal(pinOf(path.join(dir, 'packages', 'member'))?.spec, '11.20.0')
+    assert.equal(pinOf(path.join(dir, 'packages', 'excluded'))?.spec, '12.1.0')
+  })
+
+  test('ignores case in workspace patterns only on Windows', () => {
+    const dir = project({
+      'pnpm-workspace.yaml': 'packages:\n  - PACKAGES/*\n  - tools/*\n  - "!tools/EXCLUDED"\n',
+      'package.json': manifest({ packageManager: 'pnpm@11.20.0' }),
+      'packages/member/package.json': manifest({ packageManager: 'pnpm@12.1.0' }),
+      'tools/excluded/package.json': manifest({ packageManager: 'pnpm@12.1.0' }),
+    })
+    const windows = process.platform === 'win32'
+    assert.equal(pinOf(path.join(dir, 'packages', 'member'))?.spec, windows ? '11.20.0' : '12.1.0')
+    assert.equal(pinOf(path.join(dir, 'tools', 'excluded'))?.spec, windows ? '12.1.0' : '11.20.0')
+  })
+
+  test('matches no project with a workspace pattern that is only a slash', () => {
+    const dir = project({
+      'pnpm-workspace.yaml': 'packages:\n  - /\n',
+      'package.json': manifest({ packageManager: 'pnpm@11.20.0' }),
+      'packages/member/package.json': manifest({ packageManager: 'pnpm@12.1.0' }),
+    })
+    assert.equal(pinOf(path.join(dir, 'packages', 'member'))?.spec, '12.1.0')
+  })
+
   test('reads the lockfile of the workspace root even when the workspace shares none', () => {
     const dir = project({
       'pnpm-workspace.yaml': 'packages:\n  - packages/*\nsharedWorkspaceLockfile: false\n',
@@ -129,6 +161,35 @@ describe('readProjectPin', () => {
     })
 
     assert.equal(pinOf(path.join(dir, 'packages', 'member'))?.lockedVersion, '12.3.0')
+  })
+
+  test('keeps the manifest range when the workspace disables an existing lockfile', () => {
+    const dir = project({
+      'pnpm-workspace.yaml': 'lockfile: false\n',
+      'package.json': manifest({ devEngines: { packageManager: { name: 'pnpm', version: '^12.1.0', onFail: 'download' } } }),
+      'pnpm-lock.yaml': lockfile('12.3.0'),
+    })
+
+    assert.deepEqual(pinOf(dir), {
+      spec: '^12.1.0',
+      field: 'devEngines.packageManager',
+      manifestPath: path.join(dir, 'package.json'),
+    })
+  })
+
+  test('skips the disabled lockfile in lockfileDir only for workspace projects', () => {
+    const range = manifest({ devEngines: { packageManager: { name: 'pnpm', version: '^12.1.0' } } })
+    const dir = project({
+      'pnpm-workspace.yaml': 'packages:\n  - packages/*\nlockfile: false\nlockfileDir: ./lock\n',
+      'package.json': range,
+      'lock/pnpm-lock.yaml': '---\nimporters: [\n',
+      'packages/member/package.json': manifest({}),
+      'other/package.json': range,
+      'other/pnpm-lock.yaml': lockfile('12.3.0'),
+    })
+
+    assert.equal(pinOf(path.join(dir, 'other'))?.lockedVersion, '12.3.0')
+    assert.equal(pinOf(path.join(dir, 'packages', 'member'))?.manifestPath, path.join(dir, 'package.json'))
   })
 
   test('reads the lockfile in lockfileDir, but not a lockfileDir set through include', () => {
@@ -340,6 +401,17 @@ describe('readProjectPin', () => {
 
   test('reads no pin where there is no manifest at all', () => {
     assert.equal(pinOf(project({ 'src/.keep': '' })), undefined)
+  })
+
+  test('stops at a checkout root with different casing on Windows', { skip: process.platform !== 'win32' }, () => {
+    const dir = project({
+      'pnpm-workspace.yaml': 'packages: [checkout]',
+      'package.json': manifest({ packageManager: 'pnpm@11.20.0' }),
+      'checkout/package.json': manifest({ packageManager: 'pnpm@12.1.0' }),
+    })
+
+    const start = path.join(dir, 'checkout', 'src')
+    assert.equal(readProjectPin(start, { root: path.join(dir, 'CHECKOUT') })?.spec, '12.1.0')
   })
 
   test('does not look above the root it is given', () => {

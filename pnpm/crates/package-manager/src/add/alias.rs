@@ -2,6 +2,7 @@ use super::{
     AddError,
     AddResolveInputs,
     range_fallback::workspace_range_fallback,
+    range_style::redeclared_specifier,
     registry::{
         PreviousDeclaration,
         project_latest_fallback,
@@ -37,7 +38,8 @@ pub(super) async fn npm_alias_save_specifier(
     if target_specifier.is_none()
         && let Some(previous_specifier) = previous_specifier.as_deref()
     {
-        return Ok(format!("npm:{name}@{previous_specifier}").into());
+        let declared = format!("npm:{name}@{previous_specifier}");
+        return redeclared_specifier(alias, &declared, manifest, inputs).await;
     }
     // Overrides match an alias by its manifest key, not by its target, so
     // only the workspace range applies here.

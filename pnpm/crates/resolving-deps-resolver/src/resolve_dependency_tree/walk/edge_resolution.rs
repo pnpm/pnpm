@@ -4,7 +4,6 @@ use super::{
         lock_recoverable,
         manifest::{
             build_pkg_id_with_patch_hash,
-            is_exotic_resolved_via,
             report_created_package,
         },
         reuse::{
@@ -19,6 +18,7 @@ use super::{
         },
         update_scope::is_update_target,
         workspace_ctx::{
+            CurrentVersionUse,
             PackageRegistration,
             WantedKey,
             register_shadowable_dep_names,
@@ -40,7 +40,10 @@ use super::{
         pin_patched_revision,
     },
     node_alias,
-    non_local_subdeps::reject_non_local_filesystem_subdep,
+    non_local_subdeps::{
+        reject_exotic_subdep,
+        reject_non_local_filesystem_subdep,
+    },
     package_root_link::package_root_link_result,
     parent_ids_contain_sequence,
     workspace_resolution::resolve_wanted_cached,
@@ -61,6 +64,7 @@ use crate::{
 use async_recursion::async_recursion;
 use pnpm_lockfile::PkgNameVerPeer;
 use pnpm_resolving_resolver_base::{
+    PreferredVersionsOverlay,
     ResolveOptions,
     Resolver,
     UpdateBehavior,
@@ -157,7 +161,9 @@ where
         return Ok(NodeSeed::Done(None));
     }
 
-    seed_pending(ctx, &wanted, result, &edge, ResolvedEdge { id, prior_key, current_is_optional })
+    let resolved =
+        ResolvedEdge { id, prior_key, children_key: current_pkg_key, current_is_optional };
+    seed_pending(ctx, &wanted, result, &edge, resolved)
 }
 
 /// Memoise the per-wanted resolve. The first caller for a given
@@ -231,10 +237,11 @@ where
     if let Some(result) = package_root_link_result(wanted) {
         return Ok(Some(Arc::new(result)));
     }
-    let base = edge_opts(ctx, wanted, edge, prior_key);
+    let base = edge_opts(ctx, wanted, edge.depth, prior_key);
     let fallback_dir = (edge.depth > 0).then_some(ctx.importer.lockfile_dir.as_path());
     let opts = opts_for_child_spec(&base, wanted, edge.parent_dir, fallback_dir);
-    let cache_key = edge_cache_key(ctx, wanted, &opts, edge, prior_key);
+    let cache_key =
+        edge_cache_key(ctx, wanted, &opts, (edge.depth, edge.pick_overlay.as_ref()), prior_key);
     match resolve_wanted_cached(ctx, resolver, wanted, &opts, edge.pick_overlay.as_ref(), cache_key)
         .await
     {
@@ -264,10 +271,10 @@ where
 pub(super) fn edge_opts<'c>(
     ctx: &'c TreeCtx,
     wanted: &mut WantedDependency,
-    edge: &ChildEdge<'_>,
+    depth: i32,
     prior_key: Option<&PkgNameVerPeer>,
 ) -> Cow<'c, ResolveOptions> {
-    let opts = ctx.opts_for_depth(edge.depth);
+    let opts = ctx.opts_for_depth(depth);
     let current_pkg = prior_key.and_then(|key| {
         let lockfile = ctx.workspace.reuse.lockfile.as_ref()?;
         current_pkg_from_lockfile(lockfile, key, &ctx.workspace.cache.registry_context)
@@ -283,10 +290,10 @@ pub(super) fn edge_opts<'c>(
     match current_pkg {
         Some(current_pkg) => {
             let keeps_locked = keeps_locked_runtime(ctx, &current_pkg)
-                || prior_key.is_some_and(|key| keeps_locked_version(ctx, wanted, key, edge.depth));
+                || prior_key.is_some_and(|key| keeps_locked_version(ctx, wanted, key, depth));
             Cow::Owned(ResolveOptions {
                 refresh: pnpm_resolving_resolver_base::ResolutionRefreshOptions {
-                    prefer_current_version: edge.depth == 0 && keeps_locked,
+                    prefer_current_version: depth == 0 && keeps_locked,
                     repick_current_version: !keeps_locked,
                     current_pkg: Some(current_pkg),
                     ..opts.refresh.clone()
@@ -316,19 +323,17 @@ pub(super) fn edge_cache_key(
     ctx: &TreeCtx,
     wanted: &WantedDependency,
     opts: &ResolveOptions,
-    edge: &ChildEdge<'_>,
+    (depth, pick_overlay): (i32, Option<&Arc<PreferredVersionsOverlay>>),
     prior_key: Option<&PkgNameVerPeer>,
 ) -> WantedKey {
     let project_scope = project_relative_cache_scope(wanted, opts);
-    let overlay_versions = edge.pick_overlay
-        .as_ref()
-        .map(|overlay| overlay_version_view(overlay, wanted))
-        .unwrap_or_default();
+    let overlay_versions =
+        pick_overlay.map(|overlay| overlay_version_view(overlay, wanted)).unwrap_or_default();
     let update_target = is_update_target(
         ctx.update_scope(),
         wanted,
         prior_key.and_then(|key| key.suffix.version_semver()),
-        edge.depth,
+        depth,
     );
     WantedKey::new((
         wanted.alias.clone(),
@@ -342,7 +347,7 @@ pub(super) fn edge_cache_key(
         overlay_versions,
         ctx.update_cache_scope(),
         update_target,
-        opts.refresh.prefer_current_version,
+        CurrentVersionUse::from(&opts.refresh),
     ))
 }
 
@@ -377,7 +382,10 @@ fn recheck_against_minimum_release_age(
 /// What a freshly resolved edge settled before its node seeds.
 pub(super) struct ResolvedEdge {
     pub(super) id: String,
+    /// The entry whose locked peer context the node keeps.
     pub(super) prior_key: Option<PkgNameVerPeer>,
+    /// The entry whose snapshot pins the node's children.
+    pub(super) children_key: Option<PkgNameVerPeer>,
     pub(super) current_is_optional: bool,
 }
 
@@ -426,7 +434,10 @@ pub(super) fn seed_pending(
         resolves_children_through_catalogs: identity.resolves_children_through_catalogs,
         peer_shadowed,
         claim: None,
-        lockfile: super::PendingNodeLockfile { prior_key: resolved.prior_key, locked_resolution },
+        lockfile: super::PendingNodeLockfile {
+            prior_key: resolved.children_key,
+            locked_resolution,
+        },
         identity: super::PendingNodeIdentity { id, alias, node_id: identity.node_id },
         ancestry,
     })))
@@ -555,29 +566,6 @@ pub(super) fn record_workspace_manifest_identity(
         return;
     };
     ctx.workspace.versions.record_workspace_manifest_identity(id.to_owned(), name, version);
-}
-
-pub(super) fn reject_exotic_subdep(
-    ctx: &TreeCtx,
-    wanted: &WantedDependency,
-    result: &pnpm_resolving_resolver_base::ResolveResult,
-    depth: i32,
-    parent_is_workspace: bool,
-) -> Result<(), ResolveDependencyTreeError> {
-    if !ctx.options.base.policy.block_exotic_subdeps
-        || depth == 0
-        || parent_is_workspace
-        || !is_exotic_resolved_via(&result.resolved_via)
-    {
-        return Ok(());
-    }
-    Err(ResolveDependencyTreeError::ExoticSubdep {
-        specifier: wanted.alias
-            .clone()
-            .or_else(|| wanted.bare_specifier.clone())
-            .unwrap_or_default(),
-        resolved_via: result.resolved_via.clone(),
-    })
 }
 
 impl ChildEdge<'_> {

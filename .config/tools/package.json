@@ -2,6 +2,7 @@
   "name": "@pnpm-private/dev-tools",
   "private": true,
   "devDependencies": {
+    "cargo-auditable": "gh-release:rust-secure-code/cargo-auditable@0.7.8",
     "cargo-deny": "aqua:EmbarkStudios/cargo-deny@0.22.3",
     "cargo-dylint": "crate:cargo-dylint@6.7.0",
     "cargo-fixit": "crate:cargo-fixit@0.1.17",
@@ -14,13 +15,17 @@
     "dylint-link": "crate:dylint-link@6.7.0",
     "hyperfine": "aqua:sharkdp/hyperfine@2.0.0",
     "just": "aqua:casey/just@1.60.0",
+    "rust-audit-info": "crate:rust-audit-info@0.5.4",
     "sccache": "aqua:mozilla/sccache@0.23.0",
     "taplo": "gh-release:tamasfe/taplo@0.10.0",
     "typos": "aqua:crate-ci/typos@1.53.0",
-    "vale": "aqua:vale-cli/vale@3.33.1",
+    "vale": "aqua:vale-cli/vale@3.33.2",
     "wasm-pack": "gh-release:wasm-bindgen/wasm-pack@0.15.2"
   },
   "dependenciesMeta": {
+    "cargo-auditable": {
+      "optional": true
+    },
     "cargo-deny": {
       "optional": true
     },

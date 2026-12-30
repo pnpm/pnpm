@@ -257,6 +257,7 @@ impl ListArgs {
             project_dir,
             Some(config.modules_dir.as_path()),
             self.graph.lockfile_only,
+            &config.wanted_lockfile_selection(),
         )?;
         let Some(env) = state.env_for_config(project_dir, config) else {
             return Ok(Vec::new());

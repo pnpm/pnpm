@@ -25,7 +25,9 @@ fn only_cmd_parses_extra_arguments() {
     assert!(!parsed_by_cmd(true, false));
 }
 
-const ARGS_THAT_CMD_INTERPRETS: [&str; 8] = [
+const ARGS_THAT_CMD_INTERPRETS: [&str; 10] = [
+    "%OS:a=b%",
+    "%OS:~0,1%",
     r"C:\Program Files\tool\",
     "%PATH%",
     "a b",

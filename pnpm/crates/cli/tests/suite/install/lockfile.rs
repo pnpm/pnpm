@@ -55,6 +55,52 @@ fn install_merges_git_conflicts_and_keeps_the_locked_version() {
 }
 
 #[test]
+fn frozen_installs_refuse_git_conflicts() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    let conflicted = write_conflicted_lockfile_fixture(&workspace);
+    let marker = workspace.join("node_modules/keep-marker.txt");
+    fs::create_dir_all(workspace.join("node_modules")).expect("create node_modules");
+    fs::write(&marker, "keep").expect("write marker");
+
+    for (args, ci) in [
+        (&["install", "--frozen-lockfile"][..], "false"),
+        (&["install"][..], "true"),
+        (&["ci"][..], "false"),
+    ] {
+        eprintln!("args: {args:?}, CI: {ci}");
+        let output = new_pacquet_command(&workspace)
+            .with_env("PNPM_CONFIG_CI", ci)
+            .with_args(args)
+            .assert()
+            .failure();
+        let stderr = String::from_utf8_lossy(&output.get_output().stderr);
+        eprintln!("STDERR:\n{stderr}");
+        assert!(stderr.contains("ERR_PNPM_LOCKFILE_MERGE_CONFLICT"));
+        assert!(stderr.contains("--no-frozen-lockfile"));
+        assert_eq!(
+            fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile"),
+            conflicted,
+        );
+        assert!(marker.exists(), "node_modules must be left alone");
+        assert!(!workspace.join("node_modules/.pnpm").exists(), "nothing may be installed");
+    }
+
+    let output = new_pacquet_command(&workspace)
+        .with_env("PNPM_CONFIG_CI", "true")
+        .with_args(["install", "--no-frozen-lockfile"])
+        .assert()
+        .success();
+    assert_merged_conflicted_lockfile(
+        &workspace,
+        &String::from_utf8_lossy(&output.get_output().stdout),
+    );
+
+    drop((root, mock_instance));
+}
+
+#[test]
 fn fix_lockfile_merges_git_conflicts() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();

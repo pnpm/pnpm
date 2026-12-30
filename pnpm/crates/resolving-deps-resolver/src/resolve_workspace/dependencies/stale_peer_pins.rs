@@ -3,9 +3,11 @@ use super::super::{
     options::WorkspaceImporter,
 };
 use crate::{
+    lockfile_reuse::importer_dep,
     resolve_dependency_tree::{
         DependencySpec,
         WorkspaceTreeCtx,
+        direct_dep_specifier_unchanged,
         importer_direct_wanted_specs,
     },
     resolve_importer::ResolveImporterOptions,
@@ -66,14 +68,10 @@ pub(super) fn release_stale_peer_pins(
         .set_stale_peer_pins(stale_aliases);
 }
 
-/// Per importer and by alias, the locked versions of the auto-installed
-/// peers (peer dependencies it does not also declare as a dependency)
-/// that a workspace project's specifier for that package rejects,
-/// although the specifier overlaps the peer range. Such a peer has to be
-/// re-resolved, or it stays on its first resolution while the projects
-/// that provide it move on (pnpm/pnpm#11800, pnpm/pnpm#17058).
-/// A current range pin stays valid unless an overlapping exact specifier
-/// names another version.
+/// A new or updated workspace provider can invalidate an auto-installed
+/// peer pin when its specifier overlaps the peer range but rejects the pin.
+/// Unchanged providers can coexist at different versions without forcing
+/// the peer to resolve again.
 fn find_stale_peer_pins(
     importers: &[&WorkspaceImporter<'_>],
     direct_specs: &DirectSpecs,
@@ -94,9 +92,9 @@ fn find_stale_peer_pins(
 /// `catalog:` specifiers replaced by the catalog entry.
 #[derive(Default)]
 struct DirectSpecs {
-    /// The distinct ranges.
-    ranges: HashMap<String, HashSet<Range>>,
-    /// The exact versions among them.
+    /// New or changed specifiers in the declaring project.
+    changed_ranges: HashMap<String, HashSet<Range>>,
+    /// All exact versions, including unchanged ones, for lockfile weighting.
     versions: HashMap<String, HashSet<String>>,
     range_pins: HashMap<String, HashSet<String>>,
 }
@@ -123,11 +121,9 @@ fn collect_direct_specs(
             continue;
         };
         for spec in wanted {
-            let pinned = peer_aliases
-                .contains(spec.alias.as_str())
-                .then(|| locked_importer_version(lockfile, &importer.id, &spec.alias))
-                .flatten();
-            direct_specs.record(spec, pinned);
+            if peer_aliases.contains(spec.alias.as_str()) {
+                direct_specs.record(spec, lockfile, &importer.id);
+            }
         }
     }
     direct_specs
@@ -151,28 +147,28 @@ impl DirectSpecs {
             .any(|version| version != *pinned && peer_range.satisfies(&version))
     }
 
-    fn record(&mut self, spec: DependencySpec, pinned: Option<Version>) {
+    fn record(&mut self, spec: DependencySpec, lockfile: &Lockfile, importer_id: &str) {
         let Some(range) = parse_strict_semver_range(&spec.bare_specifier) else { return };
-        match exact_version(&spec.bare_specifier) {
-            Ok(version) => {
-                self.versions
-                    .entry(spec.alias.clone())
-                    .or_default()
-                    .insert(version.to_string());
-            }
-            Err(_) => {
-                if let Some(pinned) = pinned.filter(|version| range.satisfies(version)) {
-                    self.range_pins
-                        .entry(spec.alias.clone())
-                        .or_default()
-                        .insert(pinned.to_string());
-                }
-            }
+        if let Ok(version) = exact_version(&spec.bare_specifier) {
+            self.versions
+                .entry(spec.alias.clone())
+                .or_default()
+                .insert(version.to_string());
+        } else if let Some(version) = locked_importer_version(lockfile, importer_id, &spec.alias)
+            && range.satisfies(&version)
+        {
+            self.range_pins
+                .entry(spec.alias.clone())
+                .or_default()
+                .insert(version.to_string());
         }
-        self.ranges
-            .entry(spec.alias)
-            .or_default()
-            .insert(range);
+        let prior = lockfile.importers.get(importer_id);
+        if !direct_dep_specifier_unchanged(lockfile, prior, &spec.alias, &spec.bare_specifier) {
+            self.changed_ranges
+                .entry(spec.alias)
+                .or_default()
+                .insert(range);
+        }
     }
 }
 
@@ -199,7 +195,7 @@ fn importer_stale_peer_pins(
 ) -> HashMap<String, Version> {
     auto_installed_peers(importer.manifest)
         .filter_map(|(alias, peer_spec)| {
-            let ranges = direct_specs.ranges.get(alias)?;
+            let ranges = direct_specs.changed_ranges.get(alias)?;
             let peer_range = parse_strict_semver_range(peer_spec)?;
             let mut overlapping = ranges
                 .iter()
@@ -230,10 +226,7 @@ fn auto_installed_peers(manifest: &PackageManifest) -> impl Iterator<Item = (&st
 fn locked_importer_version(lockfile: &Lockfile, importer_id: &str, alias: &str) -> Option<Version> {
     let name = alias.parse::<PkgName>().ok()?;
     let importer = lockfile.importers.get(importer_id)?;
-    [&importer.dependencies, &importer.optional_dependencies, &importer.dev_dependencies]
-        .into_iter()
-        .find_map(|deps| deps.as_ref()?.get(&name))?
-        .version
+    importer_dep(importer, &name)?.version
         .ver_peer()?
         .registry_version()
         .cloned()

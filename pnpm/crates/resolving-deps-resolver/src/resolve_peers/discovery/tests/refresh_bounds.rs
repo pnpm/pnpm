@@ -466,6 +466,118 @@ fn discovery_and_workspace_peer_walks_honor_cancellation() {
     );
 }
 
+/// `tool` and the project both provide `plugin`, so the round searches for the
+/// peers of `plugin`. The search polls once in many steps, and `plugin` has
+/// enough peers for that.
+#[test]
+fn discovery_reports_a_cancellation_at_every_poll_of_a_round() {
+    let peer_names: Vec<_> = (0..600)
+        .map(|index| format!("peer{index}"))
+        .collect();
+    let peers: Vec<_> = peer_names
+        .iter()
+        .map(|name| (name.as_str(), "*"))
+        .collect();
+    for cancelled_poll in 0.. {
+        let polls = Arc::new(AtomicUsize::new(0));
+        let probe_polls = Arc::clone(&polls);
+        let cancel = ResolutionCancel::new(Arc::new(move || {
+            probe_polls.fetch_add(1, Ordering::Relaxed) == cancelled_poll
+        }));
+        let mut engine = PeerHoistDiscovery::with_limits(None, cancel);
+        let view = &mut engine.tree;
+        view.all_peer_dep_names = peer_names.iter().cloned().collect();
+        view.all_peer_dep_names.insert("plugin".to_string());
+        for (name, peers) in [("lib", &[("plugin", "*")][..]), ("plugin", &peers), ("tool", &[])] {
+            view.packages.insert(
+                format!("{name}@1.0.0").into(),
+                package(name, "1.0.0", peers, false),
+            );
+        }
+        view.children_by_id.insert(
+            "tool@1.0.0".into(),
+            Arc::new(vec![child_edge("lib", "lib@1.0.0"), child_edge("plugin", "plugin@1.0.0")]),
+        );
+        let mut direct = Vec::new();
+        for (alias, id) in [("plugin", "plugin@1.0.0"), ("tool", "tool@1.0.0")] {
+            add_lazy_direct_dep(&mut view.dependencies_tree, &mut direct, alias, id);
+        }
+
+        engine.discover(
+            &WorkspaceTreeCtx::default(),
+            &direct,
+            &direct,
+            ResolvePeersOptions::default(),
+        );
+
+        if polls.load(Ordering::Relaxed) <= cancelled_poll {
+            assert!(cancelled_poll > 0);
+            return;
+        }
+        assert_eq!(
+            engine.snapshot_budget.abort,
+            Some(PeerWalkAbort::Cancelled),
+            "poll {cancelled_poll}",
+        );
+    }
+}
+
+#[test]
+fn workspace_peer_walk_stops_while_planning_the_providers_of_a_cycle() {
+    let mut tree = PeerHoistDiscovery::with_max_snapshots(None).tree;
+    tree.all_peer_dep_names.insert("react".to_string());
+    for version in ["17.0.0", "18.0.0"] {
+        let id = format!("react@{version}");
+        tree.packages.insert(id.into(), package("react", version, &[], true));
+    }
+    tree.packages.insert("outer@1.0.0".into(), package("outer", "1.0.0", &[], false));
+    tree.packages.insert("inner@1.0.0".into(), package("inner", "1.0.0", &[("react", "*")], false));
+    tree.children_by_id.insert(
+        "outer@1.0.0".into(),
+        Arc::new(vec![child_edge("inner", "inner@1.0.0")]),
+    );
+    tree.children_by_id.insert(
+        "inner@1.0.0".into(),
+        Arc::new(vec![child_edge("outer", "outer@1.0.0")]),
+    );
+    let importers = [("a", "react@17.0.0"), ("b", "react@18.0.0")].map(|(id, react)| {
+        let mut direct = Vec::new();
+        add_lazy_direct_dep(&mut tree.dependencies_tree, &mut direct, "outer", "outer@1.0.0");
+        add_lazy_direct_dep(&mut tree.dependencies_tree, &mut direct, "react", react);
+        ImporterPeerInput {
+            declared_direct_dependencies: HashSet::default(),
+            explicitly_requested_direct_dependencies: HashSet::default(),
+            id: id.to_string(),
+            direct,
+            root_dir: Path::new("/workspace").join(id),
+            modules_dir: None,
+            rejected_optional_peers: HashSet::default(),
+            hoisted_peer_provider_node_ids: HashSet::default(),
+        }
+    });
+    let unwalked = tree.dependencies_tree.len();
+    // Two polls gather the providers of the projects, three are in the plan,
+    // and three come before the walk of `a` expands `outer`.
+    for cancelled_poll in 0..8 {
+        let mut tree = tree.clone();
+        let polls = AtomicUsize::new(0);
+        let result = resolve_peers_workspace(
+            &mut tree,
+            &importers,
+            Path::new("/workspace"),
+            WorkspacePeerSettings {
+                cancel: ResolutionCancel::new(Arc::new(move || {
+                    polls.fetch_add(1, Ordering::Relaxed) == cancelled_poll
+                })),
+                ..WorkspacePeerSettings::default()
+            },
+            ResolvePeersOptions::default(),
+        );
+        assert_eq!(result.abort, Some(PeerWalkAbort::Cancelled), "poll {cancelled_poll}");
+        assert_eq!(tree.dependencies_tree.len(), unwalked, "poll {cancelled_poll}");
+    }
+}
+
 #[test]
 fn discovery_preserves_cyclic_peer_sccs_across_incremental_rounds_and_multiple_importers() {
     let workspace = WorkspaceTreeCtx::default();

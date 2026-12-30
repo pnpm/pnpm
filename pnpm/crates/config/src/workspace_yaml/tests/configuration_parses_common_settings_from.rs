@@ -271,6 +271,134 @@ userAgent: my-agent/2.0
 }
 
 #[test]
+fn parses_fetch_section_from_yaml_and_applies() {
+    let yaml = r"
+fetch:
+  retries:
+    max: 7
+    factor: 4
+    minDelay: 500ms
+    maxDelay: 2min
+  timeout: 10s
+  warn:
+    slowRequest: 1min
+    slowDownload: 100
+";
+    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
+    let mut config = Config::new();
+    settings.apply_to(&mut config, Path::new("/irrelevant"));
+    assert_eq!(config.fetch_retries, 7);
+    assert_eq!(config.fetch_retry_factor, 4);
+    assert_eq!(config.fetch_retry_mintimeout, 500);
+    assert_eq!(config.fetch_retry_maxtimeout, 120_000);
+    assert_eq!(config.fetch_timeout, 10_000);
+    assert_eq!(config.fetch_warn_timeout_ms, 60_000);
+    assert_eq!(config.fetch_min_speed_ki_bps, 100);
+}
+
+#[test]
+fn fetch_nested_field_wins_over_flat_counterpart() {
+    let yaml = r"
+fetch:
+  timeout: 30s
+fetchTimeout: 60000
+";
+    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
+    assert_eq!(settings.fetch_timeout, Some(60_000));
+
+    let mut config = Config::new();
+    settings.apply_to(&mut config, Path::new("/irrelevant"));
+    assert_eq!(config.fetch_timeout, 30_000);
+}
+
+#[test]
+fn scalar_fetch_retries_sets_only_the_max() {
+    let settings: WorkspaceSettings =
+        serde_saphyr::from_str("fetch: {retries: 3}\nfetchRetries: 5\nfetchRetryFactor: 4\n")
+            .unwrap();
+    let mut config = Config::new();
+    settings.apply_to(&mut config, Path::new("/irrelevant"));
+    assert_eq!(config.fetch_retries, 3);
+    assert_eq!(config.fetch_retry_factor, 4);
+}
+
+#[test]
+fn fetch_section_applies_from_the_global_config() {
+    let mut settings: WorkspaceSettings =
+        serde_saphyr::from_str("fetch: {timeout: 30s}\nfetchRetries: 4\n").unwrap();
+    settings.clear_workspace_only_fields();
+    assert_eq!(settings.fetch_timeout, Some(30_000));
+    assert_eq!(settings.fetch_retries, Some(4));
+}
+
+#[test]
+fn fetch_durations_accept_milliseconds_and_units() {
+    for (duration, expected) in [
+        ("0", 0),
+        ("1500", 1_500),
+        ("500ms", 500),
+        ("10s", 10_000),
+        ("2m", 120_000),
+        ("2min", 120_000),
+        ("1h", 3_600_000),
+        ("1d", 86_400_000),
+    ] {
+        let settings: WorkspaceSettings =
+            serde_saphyr::from_str(&format!("fetch: {{timeout: {duration}}}")).unwrap();
+        let mut config = Config::new();
+        settings.apply_to(&mut config, Path::new("/irrelevant"));
+        assert_eq!(config.fetch_timeout, expected, "{duration}");
+    }
+}
+
+#[test]
+fn fetch_slow_download_accepts_kib_per_second_and_units() {
+    for (speed, expected) in [("0", 0), ("50", 50), ("100KiB/s", 100), ("2MiB/s", 2_048)] {
+        let settings: WorkspaceSettings =
+            serde_saphyr::from_str(&format!("fetch: {{warn: {{slowDownload: {speed}}}}}")).unwrap();
+        let mut config = Config::new();
+        settings.apply_to(&mut config, Path::new("/irrelevant"));
+        assert_eq!(config.fetch_min_speed_ki_bps, expected, "{speed}");
+    }
+}
+
+#[test]
+fn fetch_section_rejects_invalid_values_and_unknown_keys() {
+    for value in [
+        "10s",
+        "{timeout: soon}",
+        "{timeout: -1}",
+        "{timeout: 1.5s}",
+        "{timeout: 10 s}",
+        "{timeout: 2w}",
+        "{timeout: 18446744073709551615s}",
+        "{retries: 10s}",
+        "{retries: {max: 10s}}",
+        "{retries: {count: 3}}",
+        "{retry: 3}",
+        "{fetchTimeout: 10s}",
+        "{minSpeed: 50}",
+        "{warnTimeout: 10s}",
+        "{warn: 10s}",
+        "{warn: {timeout: 10s}}",
+        "{warn: {slowRequest: 50KiB/s}}",
+        "{warn: {slowDownload: 50KB/s}}",
+        "{warn: {slowDownload: 50KiB}}",
+        "{warn: {slowDownload: 50 KiB/s}}",
+        "{warn: {slowDownload: 1.5MiB/s}}",
+        "{warn: {slowDownload: MiB/s}}",
+        "{warn: {slowDownload: '50'}}",
+        "{warn: {slowDownload: -1}}",
+        "{warn: {slowDownload: 18446744073709551615MiB/s}}",
+    ] {
+        assert!(
+            serde_saphyr::from_str::<WorkspaceSettings>(&format!("fetch: {value}")).is_err(),
+            "{value}",
+        );
+    }
+}
+
+#[test]
 fn parses_max_tarball_unpacked_size() {
     let mut config = Config::new();
     assert_eq!(config.max_tarball_unpacked_size, pnpm_network::DEFAULT_MAX_TARBALL_UNPACKED_SIZE);
@@ -587,7 +715,7 @@ trustPolicyIgnoreAfter: 525600
     assert_eq!(settings.minimum_release_age_ignore_missing_time, Some(true));
     assert_eq!(settings.minimum_release_age_strict, Some(true));
     assert_eq!(settings.trust_lockfile, Some(true));
-    assert_eq!(settings.trust_policy, Some(TrustPolicy::NoDowngrade));
+    assert_eq!(settings.trust_policy_mode(), Some(TrustPolicy::NoDowngrade));
     assert_eq!(settings.trust_policy_exclude.as_deref(), Some(&["@scope/legacy".to_string()][..]));
     assert_eq!(settings.trust_policy_ignore_after, Some(525_600));
 

@@ -300,6 +300,7 @@ impl<'a> Snapshots<'a> {
         let components = binding_components(&by_package);
         let mut snapshots =
             Snapshots { by_package, index, varying, named: HashMap::new(), components };
+        snapshots.select_distinguishing_peers();
         for key in snapshots.index.keys().copied() {
             let named = snapshots.naming_bindings_in(key, &mut NamingBudget::default())?;
             snapshots.named.insert(key, named);

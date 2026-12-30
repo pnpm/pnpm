@@ -52,13 +52,17 @@ pub use process_tracker::{
     SpawnedChild,
     spawn_child,
 };
+pub use program_command::program_command;
 pub use run_script::{
     RunScript,
     RunScriptError,
     ScriptOutput,
     run_script,
 };
-pub use script_exit::ScriptExit;
+pub use script_exit::{
+    ScriptExit,
+    ScriptExitRank,
+};
 pub use script_options::{
     ScriptEnvironment,
     ScriptExecutionOptions,
@@ -85,6 +89,7 @@ mod make_env;
 mod node_gyp_shim;
 mod pnpm_executable;
 mod process_tracker;
+mod program_command;
 mod run_script;
 mod script_args;
 mod script_exit;

@@ -395,6 +395,24 @@ pub fn init_settings_come_from_workspace_yaml() {
 }
 
 #[test]
+pub fn init_section_from_workspace_yaml_is_overridden_by_env_and_flat_keys() {
+    fake_env!(load_with_fake_env);
+    let tmp = tempdir().unwrap();
+    fs::write(
+        tmp.path().join("pnpm-workspace.yaml"),
+        "init:\n  version: 2.0.0\n  license: MIT\n  author:\n    name: yaml\ninitLicense: ISC\n",
+    )
+    .expect("write to pnpm-workspace.yaml");
+
+    set_fake_env(&[("PNPM_CONFIG_INIT_VERSION", "3.0.0")]);
+    let config = load_with_fake_env(tmp.path());
+
+    assert_eq!(config.init_version.as_deref(), Some("3.0.0"));
+    assert_eq!(config.init_license.as_deref(), Some("MIT"));
+    assert_eq!(config.init_author_name.as_deref(), Some("yaml"));
+}
+
+#[test]
 pub fn node_version_from_pnpm_config_env_overrides_workspace_yaml() {
     fake_env!(load_with_fake_env);
     let tmp = tempdir().unwrap();
@@ -463,11 +481,11 @@ pub fn permissions_unused_prune_from_workspace_yaml() {
 pub fn trust_policy_exclude_prune_from_workspace_yaml() {
     let tmp = tempdir().unwrap();
     let config = Config::new().current::<HostNoHome>(tmp.path()).expect("loads");
-    assert!(!config.trust_policy_exclude_prune);
+    assert!(!config.prunes_unused_trust_exclusions());
     fs::write(tmp.path().join("pnpm-workspace.yaml"), "trustPolicyExcludePrune: true\n")
         .expect("write to pnpm-workspace.yaml");
     let config = Config::new().current::<HostNoHome>(tmp.path()).expect("yaml is valid");
-    assert!(config.trust_policy_exclude_prune);
+    assert!(config.prunes_unused_trust_exclusions());
 }
 
 #[test]
@@ -729,5 +747,77 @@ pub fn exclude_prune_settings_from_pnpm_config_env() {
     let config = load_with_fake_env(tmp.path());
 
     assert!(config.minimum_release_age_exclude_prune);
-    assert!(config.trust_policy_exclude_prune);
+    assert!(config.prunes_unused_trust_exclusions());
+}
+
+#[test]
+fn age_policy_failure_actions_are_independent() {
+    let tmp = tempdir().unwrap();
+    for (yaml, strict, allow_undated) in [
+        ("agePolicy: 7d", true, true),
+        ("agePolicy: {exclude: [example]}", false, true),
+        ("agePolicy: {min: 7d, onFail: warn}", false, true),
+        ("agePolicy: {onFail: error}", true, false),
+        ("agePolicy: {onFail: {noMatureVersion: error, missingTime: warn}}", true, true),
+        ("agePolicy: {onFail: {noMatureVersion: warn, missingTime: error}}", false, false),
+        ("agePolicy: {min: 7d, onFail: {missingTime: error}}", true, false),
+        (
+            "minimumReleaseAgeIgnoreMissingTime: false\nagePolicy: {onFail: {noMatureVersion: warn}}",
+            false,
+            false,
+        ),
+    ] {
+        fs::write(tmp.path().join("pnpm-workspace.yaml"), yaml).unwrap();
+        let config = Config::new().current::<HostNoHome>(tmp.path()).unwrap();
+        assert_eq!(config.resolved_minimum_release_age_strict(), strict, "{yaml}");
+        assert_eq!(config.minimum_release_age_ignore_missing_time, allow_undated, "{yaml}");
+    }
+}
+
+#[test]
+fn self_update_ignores_workspace_registry_time_policy_in_both_directions() {
+    let tmp = tempdir().unwrap();
+    let registry = "https://mirror.example.org/";
+    for (action, allow) in [("warn", false), ("error", true)] {
+        fs::write(
+            tmp.path().join("pnpm-workspace.yaml"),
+            format!(
+                "registries:\n  {registry}: {{missingTime: {action}, supportsTimeField: true}}\n",
+            ),
+        )
+        .unwrap();
+        let config = Config::new().current_for_self_update::<HostNoHome>(tmp.path()).unwrap();
+        assert!(config.registry_supports_time_field(registry));
+        assert_eq!(
+            pnpm_resolving_resolver_base::allow_missing_release_time(
+                Some(&config.registry_options_by_url),
+                registry,
+                allow,
+            ),
+            allow,
+        );
+    }
+}
+
+#[test]
+fn grouped_trust_policy_from_env_merges_with_the_workspace_per_field() {
+    fake_env!(load_with_fake_env);
+    let tmp = tempdir().unwrap();
+    fs::write(
+        tmp.path().join("pnpm-workspace.yaml"),
+        "trustPolicy: {mode: no-downgrade, ignoreAfter: 1d, exclude: [keep]}\n",
+    )
+    .unwrap();
+    set_fake_env(&[
+        ("PNPM_CONFIG_TRUST_POLICY", r#"{"ignoreAfter":"2h","unused":"warn"}"#),
+        ("PNPM_CONFIG_TRUST_POLICY_IGNORE_AFTER", "30"),
+    ]);
+    let config = load_with_fake_env(tmp.path());
+    assert_eq!(config.trust_policy, TrustPolicy::NoDowngrade);
+    assert_eq!(config.trust_policy_exclude, Some(vec!["keep".to_owned()]));
+    assert_eq!(config.trust_policy_ignore_after, Some(120));
+    assert_eq!(
+        config.unused_trust_policy_exclusions,
+        pnpm_workspace::map_settings::UnusedEntryPolicy::Warn,
+    );
 }

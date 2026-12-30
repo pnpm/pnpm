@@ -35,8 +35,9 @@ const MANIFEST_NAMES = ['package.json', 'package.json5', 'package.yaml']
  *   pnpm reads only as an exact version.
  * - A range pin comes with the version the lockfile already settled on, which
  *   is the one pnpm switches to while it stays in range. For the workspace,
- *   that lockfile is in `lockfileDir`, or else the root. Any other project
- *   reads its own. A pin taken from the other manifest has none.
+ *   `lockfile: false` skips the lockfile. Otherwise it is in `lockfileDir`
+ *   or the workspace root. Any other project reads its own. A pin taken
+ *   from the other manifest has none.
  *
  * `opts.root` stops the search for both at that directory, such as the root
  * of a checkout, which keeps a workspace that happens to sit above it out.
@@ -69,7 +70,10 @@ function pinSources (workspaceDir: string | undefined, projectDir: string | unde
   const workspace = readWorkspaceManifest(workspaceDir)
   if (projectDir == null || isWorkspaceProject(workspaceDir, workspace, projectDir)) {
     const lockfileDir = typeof workspace.lockfileDir === 'string' ? path.resolve(workspaceDir, workspace.lockfileDir) : workspaceDir
-    return { primary: { manifestDir: workspaceDir, lockfileDir }, fallbackManifestDir: projectDir }
+    return {
+      primary: { manifestDir: workspaceDir, lockfileDir: workspace.lockfile === false ? undefined : lockfileDir },
+      fallbackManifestDir: projectDir,
+    }
   }
   return { primary: { manifestDir: projectDir, lockfileDir: projectDir }, fallbackManifestDir: workspaceDir }
 }
@@ -94,7 +98,13 @@ function isWorkspaceProject (workspaceDir: string, workspace: Record<string, unk
   if (relative === '') return true
   if (relative.startsWith('../') || relative.split('/').some((part) => part === 'node_modules' || part === 'bower_components')) return false
   const patterns = Array.isArray(workspace.packages) ? workspace.packages.filter((pattern) => typeof pattern === 'string') : []
-  const matches = (pattern: string, options?: picomatch.PicomatchOptions): boolean => picomatch.isMatch(relative, pattern.replace(/^\.\//, '').replace(/\/$/, ''), options)
+  const matches = (pattern: string, options?: picomatch.PicomatchOptions): boolean => {
+    const normalized = path.posix.normalize(pattern).replace(/\/$/, '')
+    return normalized !== '' && picomatch.isMatch(relative, normalized, {
+      ...options,
+      nocase: process.platform === 'win32',
+    })
+  }
   const excludes = patterns.filter((pattern) => pattern.startsWith('!')).map((pattern) => pattern.slice(1))
   return !excludes.some((pattern) => matches(pattern, { dot: true })) && patterns.filter((pattern) => !pattern.startsWith('!')).some((pattern) => matches(pattern))
 }
@@ -217,7 +227,7 @@ function valueAt (value: unknown, keys: string[]): unknown {
 export function findUp (start: string, root: string | undefined, matches: (dir: string) => boolean): string | undefined {
   for (let dir = start; ; dir = path.dirname(dir)) {
     if (matches(dir)) return dir
-    if (dir === root || path.dirname(dir) === dir) return undefined
+    if ((root != null && path.relative(root, dir) === '') || path.dirname(dir) === dir) return undefined
   }
 }
 

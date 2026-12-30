@@ -5,18 +5,25 @@
 //! the download tasks themselves, waits for them, and hears their failures.
 
 use pnpm_tarball::TarballError;
-use std::sync::{
-    Mutex,
-    PoisonError,
+use std::{
+    future::Future,
+    pin::Pin,
+    sync::{
+        Mutex,
+        PoisonError,
+    },
 };
 use tokio::task::JoinHandle;
 
 /// The result of one tracked download.
 pub type DownloadOutcome = Result<(), TarballError>;
 
+type HeldDownload = Pin<Box<dyn Future<Output = DownloadOutcome> + Send>>;
+
 #[derive(Default)]
 pub struct PrefetchDownloads {
     handles: Mutex<Vec<(String, JoinHandle<DownloadOutcome>)>>,
+    held: Mutex<Vec<(String, HeldDownload)>>,
 }
 
 impl PrefetchDownloads {
@@ -28,12 +35,35 @@ impl PrefetchDownloads {
             .push((package_url, handle));
     }
 
-    /// Wait for every download kept so far; the failures, by tarball URL.
+    /// Keep a download of a version the resolution policies may still refuse,
+    /// under its tarball URL. [`Self::wait`] starts it. A run the policies
+    /// fail never waits, so it never makes the request.
+    pub fn hold(
+        &self,
+        package_url: String,
+        download: impl Future<Output = DownloadOutcome> + Send + 'static,
+    ) {
+        self.held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((package_url, Box::pin(download)));
+    }
+
+    fn start_held(&self) {
+        let held = std::mem::take(&mut *self.held.lock().unwrap_or_else(PoisonError::into_inner));
+        for (package_url, download) in held {
+            self.track(package_url, tokio::spawn(download));
+        }
+    }
+
+    /// Start the held downloads and wait for every download kept so far; the
+    /// failures, by tarball URL. Call it once the resolution policies passed.
     ///
     /// # Panics
     ///
     /// Panics if a download task panicked.
     pub async fn wait(&self) -> Vec<(String, TarballError)> {
+        self.start_held();
         let mut failed = Vec::new();
         loop {
             let batch =

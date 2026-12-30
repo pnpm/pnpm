@@ -6,6 +6,7 @@
   const directory = path.dirname(fs.realpathSync(process.argv[1]))
   const target = path.resolve(directory, config.target)
   if (config.arguments.Err) throw new Error(config.arguments.Err)
+  // PNPM_SHIM_SET_ENV
   const nodePath = config.nodePath.map(entry => path.resolve(directory, entry))
   if (nodePath.length) process.env.NODE_PATH = [...nodePath, process.env.NODE_PATH].filter(Boolean).join(':')
   let program = config.program

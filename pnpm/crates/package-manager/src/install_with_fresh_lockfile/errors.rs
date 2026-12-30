@@ -20,6 +20,9 @@ use pnpm_resolving_npm_resolver::MergeNamedRegistriesError;
 /// Error type of [`InstallWithFreshLockfile`](crate::InstallWithFreshLockfile).
 #[derive(Debug, Display, Error, Diagnostic)]
 pub enum InstallWithFreshLockfileError {
+    #[diagnostic(code(ERR_PNPM_SECURITY_SCANNER))]
+    SecurityScanner(#[error(not(source))] String),
+
     /// A path named by the `pnpmfile` setting is not on disk. pnpm reports the
     /// same code and message from `requireHooks`.
     #[diagnostic(code(ERR_PNPM_PNPMFILE_NOT_FOUND))]

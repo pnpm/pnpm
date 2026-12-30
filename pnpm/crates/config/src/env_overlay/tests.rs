@@ -590,6 +590,8 @@ const SETTINGS_NOT_READ_FROM_ENV: &[&str] = &[
     "catalog",
     "catalogs",
     "configDependencies",
+    "fetch",
+    "init",
     "packageConfigs",
     "packages",
     "permissions",

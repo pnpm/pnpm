@@ -553,10 +553,10 @@ fn a_global_command_warns_under_a_satisfied_pin() {
     );
 }
 
-/// A pin the lockfile does not record keeps its resolution in the global
+/// A pin the lockfile does not record keeps its resolution beside the global
 /// packages directory, so the machine's `globalDir` is read to decide.
 #[test]
-fn a_pin_the_lockfile_does_not_record_is_kept_in_the_machines_global_dir() {
+fn a_pin_the_lockfile_does_not_record_is_kept_beside_the_machines_global_dir() {
     let CommandTempCwd {
         pacquet,
         root,
@@ -569,7 +569,8 @@ fn a_pin_the_lockfile_does_not_record_is_kept_in_the_machines_global_dir() {
         .expect("write package.json");
     let global_config = root.path().join("xdg-config/pnpm");
     fs::create_dir_all(&global_config).expect("create the global config dir");
-    let global_dir = root.path().join("machine-global");
+    let machine_home = root.path().join("machine-home");
+    let global_dir = machine_home.join("global");
     fs::write(
         global_config.join("config.yaml"),
         format!("globalDir: {}\n", serde_json::to_string(&global_dir).expect("quote the path")),
@@ -581,8 +582,8 @@ fn a_pin_the_lockfile_does_not_record_is_kept_in_the_machines_global_dir() {
 
     assert_success(&output);
     assert_eq!(stdout(&output), "9.3.0\n");
-    let lockfile = global_dir.join("v11/pnpm-lock.yaml");
-    assert!(lockfile.is_file(), "the resolution is not under globalDir: {}", lockfile.display());
+    let lockfile = machine_home.join("package-manager-envs/pnpm/9.3.0/pnpm-lock.yaml");
+    assert!(lockfile.is_file(), "the resolution is not beside globalDir: {}", lockfile.display());
 
     drop((root, mock_instance));
 }

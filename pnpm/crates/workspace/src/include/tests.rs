@@ -1192,3 +1192,178 @@ fn package_patch_merge_handles_null_unused_null_root_and_rules_map_edge_cases() 
         Some("node_modules/.pnpm-config/policy/inside.patch"),
     );
 }
+
+#[test]
+fn grouped_age_settings_cannot_override_another_owner() {
+    for (key, value) in [
+        ("minimumReleaseAge", "1d"),
+        ("minimumReleaseAge", "{min: 0}"),
+        ("minimumReleaseAgeExclude", "{exclude: [gone]}"),
+        ("minimumReleaseAgeExcludePrune", "{unused: prune}"),
+        ("minimumReleaseAgeStrict", "{onFail: warn}"),
+        ("minimumReleaseAgeIgnoreMissingTime", "{onFail: {missingTime: warn}}"),
+    ] {
+        let dir = workspace(&[
+            ("pnpm-workspace.yaml", &format!("include:\n  ./policy.yaml: '*'\n{key}: true\n")),
+            ("policy.yaml", &format!("agePolicy: {value}\n")),
+        ]);
+        let error = load(dir.path()).unwrap_err();
+        assert!(matches!(error, IncludeError::DuplicateSetting { .. }), "{error:?}");
+    }
+}
+
+#[test]
+fn null_age_policy_fields_leave_flat_settings_to_their_owner() {
+    for policy in [
+        "null",
+        "{min: null, exclude: null, unused: null, onFail: null}",
+        "{onFail: {noMatureVersion: null, missingTime: null}}",
+    ] {
+        let dir = workspace(&[
+            (
+                "pnpm-workspace.yaml",
+                concat!(
+                    "include:\n  ./policy.yaml: '*'\nminimumReleaseAge: 1440\n",
+                    "minimumReleaseAgeExclude: []\nminimumReleaseAgeExcludePrune: true\n",
+                    "minimumReleaseAgeStrict: true\nminimumReleaseAgeIgnoreMissingTime: false\n",
+                ),
+            ),
+            ("policy.yaml", &format!("agePolicy: {policy}\n")),
+        ]);
+        load(dir.path()).unwrap();
+    }
+}
+
+#[test]
+fn grouped_init_settings_cannot_override_another_owner() {
+    for (key, value) in [
+        ("initType", "{type: commonjs}"),
+        ("initPackageManager", "{packageManager: false}"),
+        ("initVersion", "{version: 2.0.0}"),
+        ("initLicense", "{license: MIT}"),
+        ("initAuthorName", "{author: {name: pnpm}}"),
+        ("initAuthorEmail", "{author: {email: dev@pnpm.com}}"),
+        ("initAuthorUrl", "{author: {url: https://pnpm.io}}"),
+    ] {
+        let dir = workspace(&[
+            ("pnpm-workspace.yaml", &format!("include:\n  ./policy.yaml: '*'\n{key}: true\n")),
+            ("policy.yaml", &format!("init: {value}\n")),
+        ]);
+        let error = load(dir.path()).unwrap_err();
+        assert!(matches!(error, IncludeError::DuplicateSetting { .. }), "{error:?}");
+    }
+}
+
+#[test]
+fn null_init_fields_leave_flat_settings_to_their_owner() {
+    for policy in [
+        "null",
+        "{type: null, packageManager: null, version: null, license: null, author: null}",
+        "{author: {name: null, email: null, url: null}}",
+    ] {
+        let dir = workspace(&[
+            (
+                "pnpm-workspace.yaml",
+                concat!(
+                    "include:\n  ./policy.yaml: '*'\ninitType: module\n",
+                    "initPackageManager: true\ninitVersion: 1.0.0\ninitLicense: ISC\n",
+                    "initAuthorName: flat\ninitAuthorEmail: flat@example.com\n",
+                    "initAuthorUrl: https://example.com\n",
+                ),
+            ),
+            ("policy.yaml", &format!("init: {policy}\n")),
+        ]);
+        load(dir.path()).unwrap();
+    }
+}
+
+#[test]
+fn a_delegated_init_section_owns_the_fields_it_sets() {
+    let dir = workspace(&[
+        ("pnpm-workspace.yaml", "include:\n  ./policy.yaml: [init]\n"),
+        ("policy.yaml", "init: {type: commonjs, author: {name: pnpm, email: dev@pnpm.com}}\n"),
+    ]);
+    let document = load(dir.path()).unwrap();
+    for key in ["init", "initType", "initAuthorName", "initAuthorEmail"] {
+        assert_eq!(local_owner(&document, &setting(key)).as_deref(), Some("./policy.yaml"));
+    }
+}
+
+#[test]
+fn grouped_fetch_settings_cannot_override_another_owner() {
+    for (key, value) in [
+        ("fetchRetries", "{retries: 2}"),
+        ("fetchRetries", "{retries: {max: 2}}"),
+        ("fetchRetryFactor", "{retries: {factor: 2}}"),
+        ("fetchRetryMintimeout", "{retries: {minDelay: 1s}}"),
+        ("fetchRetryMaxtimeout", "{retries: {maxDelay: 1s}}"),
+        ("fetchTimeout", "{timeout: 1s}"),
+        ("fetchWarnTimeoutMs", "{warn: {slowRequest: 1s}}"),
+        ("fetchMinSpeedKiBps", "{warn: {slowDownload: 2}}"),
+    ] {
+        let dir = workspace(&[
+            ("pnpm-workspace.yaml", &format!("include:\n  ./network.yaml: [fetch]\n{key}: 1\n")),
+            ("network.yaml", &format!("fetch: {value}\n")),
+        ]);
+        let error = load(dir.path()).unwrap_err();
+        assert!(matches!(error, IncludeError::DuplicateSetting { .. }), "{key}: {error:?}");
+    }
+}
+
+#[test]
+fn unset_fetch_fields_leave_flat_settings_to_their_owner() {
+    for value in [
+        "null",
+        "{retries: null, timeout: null, warn: null}",
+        "{retries: {max: null, factor: null, minDelay: null, maxDelay: null}}",
+        "{warn: {slowRequest: null, slowDownload: null}}",
+    ] {
+        let dir = workspace(&[
+            (
+                "pnpm-workspace.yaml",
+                concat!(
+                    "include:\n  ./network.yaml: [fetch]\nfetchRetries: 1\n",
+                    "fetchRetryFactor: 1\nfetchRetryMintimeout: 1\nfetchRetryMaxtimeout: 1\n",
+                    "fetchTimeout: 1\nfetchWarnTimeoutMs: 1\nfetchMinSpeedKiBps: 1\n",
+                ),
+            ),
+            ("network.yaml", &format!("fetch: {value}\n")),
+        ]);
+        load(dir.path()).unwrap();
+    }
+}
+
+#[test]
+fn grouped_trust_policy_cannot_override_another_owner() {
+    for (key, value) in [
+        ("trustPolicyExclude", "{exclude: [gone]}"),
+        ("trustPolicyIgnoreAfter", "{ignoreAfter: 1d}"),
+        ("trustPolicyExcludePrune", "{unused: prune}"),
+    ] {
+        let dir = workspace(&[
+            (
+                "pnpm-workspace.yaml",
+                &format!("include:\n  ./policy.yaml: [trustPolicy]\n{key}: true\n"),
+            ),
+            ("policy.yaml", &format!("trustPolicy: {value}\n")),
+        ]);
+        assert!(matches!(load(dir.path()).unwrap_err(), IncludeError::DuplicateSetting { .. }));
+    }
+}
+
+#[test]
+fn a_config_dependency_delegated_trust_policy_owns_the_fields_it_sets() {
+    let dir = policy_workspace(
+        r#"{"name":"@acme/policy","pnpm":{"config":"./config.yaml"}}"#,
+        &[(
+            "config.yaml",
+            "trustPolicy: {mode: no-downgrade, exclude: [example], ignoreAfter: 2w, unused: warn}\n",
+        )],
+    );
+    let document = load(dir.path()).unwrap();
+    for key in
+        ["trustPolicy", "trustPolicyExclude", "trustPolicyIgnoreAfter", "trustPolicyExcludePrune"]
+    {
+        assert_eq!(local_owner(&document, &setting(key)).as_deref(), Some("@acme/policy"));
+    }
+}

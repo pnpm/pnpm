@@ -369,8 +369,9 @@ async fn unpack_sources<Reporter: self::Reporter + 'static>(
         .init()
         .into_diagnostic()
         .wrap_err_with(|| format!("initialize cargo package store at {}", store_dir.display()))?;
-    let _store_lock =
-        config.lock_store_for_use().wrap_err("lock the store while unpacking a crate")?;
+    let _store_lock = config
+        .lock_store_for_use(pnpm_reporter::emit_global_warning::<Reporter>)
+        .wrap_err("lock the store while unpacking a crate")?;
     let crate_name = &release.name;
     let slots = download_crates::<Reporter>(DownloadOptions {
         config,

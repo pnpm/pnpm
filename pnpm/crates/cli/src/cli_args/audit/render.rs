@@ -5,10 +5,7 @@ use super::{
     AuditReport,
     AuditVulnerabilityCounts,
     MAX_PATHS_COUNT,
-    advisories::{
-        severity_name,
-        severity_number,
-    },
+    severity::AdvisorySeverity,
 };
 use miette::IntoDiagnostic;
 use owo_colors::{
@@ -23,7 +20,7 @@ pub(crate) fn render_json_report(
 ) -> miette::Result<String> {
     let advisories = report.advisories
         .iter()
-        .filter(|(_, advisory)| severity_number(advisory.severity) >= severity_number(audit_level))
+        .filter(|(_, advisory)| advisory.severity.reaches(audit_level))
         .map(|(id, advisory)| (id.clone(), advisory.clone()))
         .collect();
     serde_json::to_string_pretty(&AuditReport { advisories, metadata: report.metadata.clone() })
@@ -38,11 +35,9 @@ pub(crate) fn render_text_report(
 ) -> String {
     let mut advisories = report.advisories
         .values()
-        .filter(|advisory| severity_number(advisory.severity) >= severity_number(audit_level))
+        .filter(|advisory| advisory.severity.reaches(audit_level))
         .collect::<Vec<_>>();
-    advisories.sort_by(|left, right| {
-        severity_number(right.severity).cmp(&severity_number(left.severity))
-    });
+    advisories.sort_by_key(|advisory| std::cmp::Reverse(advisory.severity));
     let mut output = String::new();
     for advisory in advisories {
         output.push_str(&render_advisory(advisory));
@@ -65,7 +60,7 @@ pub(crate) fn render_advisory(advisory: &AuditAdvisory) -> String {
 
     let mut builder = Builder::default();
     builder.push_record(vec![
-        color_severity(advisory.severity, severity_name(advisory.severity)),
+        color_severity(advisory.severity, advisory.severity.name()),
         bold(&advisory.title),
     ]);
     builder.push_record(vec!["Package".to_string(), advisory.module_name.clone()]);
@@ -122,11 +117,11 @@ pub(crate) fn report_summary(
     )
 }
 
-fn list_severity_counts(severities: &[(ConfigAuditLevel, usize)]) -> String {
+fn list_severity_counts(severities: &[(AdvisorySeverity, usize)]) -> String {
     severities
         .iter()
         .filter(|(_, count)| *count > 0)
-        .map(|(level, count)| color_severity(*level, &format!("{count} {}", severity_name(*level))))
+        .map(|(severity, count)| color_severity(*severity, &format!("{count} {}", severity.name())))
         .collect::<Vec<_>>()
         .join(" | ")
 }
@@ -139,18 +134,18 @@ pub(crate) fn red(text: &str) -> String {
     text.if_supports_color(Stream::Stdout, |t| t.red()).to_string()
 }
 
-pub(crate) fn color_severity(level: ConfigAuditLevel, text: &str) -> String {
-    match level {
-        ConfigAuditLevel::Info => {
+pub(crate) fn color_severity(severity: AdvisorySeverity, text: &str) -> String {
+    match severity {
+        AdvisorySeverity::Info => {
             text.if_supports_color(Stream::Stdout, |t| t.dimmed()).to_string()
         }
-        ConfigAuditLevel::Low => text.if_supports_color(Stream::Stdout, |t| t.bold()).to_string(),
-        ConfigAuditLevel::Moderate => {
+        AdvisorySeverity::Low => text.if_supports_color(Stream::Stdout, |t| t.bold()).to_string(),
+        AdvisorySeverity::Moderate => {
             let style = owo_colors::Style::new().yellow().bold();
             text.if_supports_color(Stream::Stdout, |t| t.style(style))
                 .to_string()
         }
-        ConfigAuditLevel::High | ConfigAuditLevel::Critical => {
+        AdvisorySeverity::High | AdvisorySeverity::Critical | AdvisorySeverity::Unknown => {
             let style = owo_colors::Style::new().red().bold();
             text.if_supports_color(Stream::Stdout, |t| t.style(style))
                 .to_string()

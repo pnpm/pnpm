@@ -131,4 +131,6 @@ Because the cut no longer depends on the path the installation takes, the lockfi
 
 Packages inside a peer cycle keep separate instances when their peer providers differ, including when the providers share a package name.
 
+Projects of a workspace share the occurrence a cut edge is resolved against as long as it sees the same peer providers from each of them. When it does not, the target is resolved where the cut edge is, so every project gets instances of the packages in the cycle that match its own versions. The keys of the packages with the cut edges then list the peers that differ.
+
 Existing lockfiles keep working: [`--frozen-lockfile`](./cli/install.md#--frozen-lockfile) installs consume them unchanged, and installs that skip resolution leave them untouched. The first install that re-resolves (after a dependency change, for instance) re-keys the peer variants of cyclic packages once, which shows up as a one-time lockfile diff.

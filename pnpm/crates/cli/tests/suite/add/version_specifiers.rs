@@ -527,7 +527,7 @@ fn add_without_a_version_resolves_the_tag_from_the_environment() {
     drop((root, npmrc_info)); // cleanup
 }
 
-fn locked_version(workspace: &std::path::Path, name: &str) -> String {
+pub(super) fn locked_version(workspace: &std::path::Path, name: &str) -> String {
     let lockfile = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
     crate::_utils::importer_version(&lockfile, ".", name)
 }

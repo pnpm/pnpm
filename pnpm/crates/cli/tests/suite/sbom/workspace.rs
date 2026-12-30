@@ -1,4 +1,5 @@
 use super::{
+    assert_dev_component,
     copy_fixture,
     cyclonedx_component,
     dedicated_workspace_with_reachable_project,
@@ -6,6 +7,8 @@ use super::{
     run_sbom_json,
     split_root_names,
 };
+use assert_cmd::prelude::*;
+use serde_json::json;
 use std::{
     collections::HashSet,
     fs,
@@ -727,6 +730,116 @@ fn sbom_workspace_filter_selects_importer() {
 }
 
 #[test]
+fn sbom_dev_scope_follows_the_projects_in_each_report() {
+    let tmp = copy_fixture("workspace-sbom-populated");
+    fs::write(
+        tmp.path().join("pnpm-lock.yaml"),
+        r"lockfileVersion: '9.0'
+importers:
+  .: {}
+  app-a:
+    devDependencies:
+      shared: {specifier: 1.0.0, version: 1.0.0}
+      shared-lib: {specifier: 'workspace:*', version: 'link:../shared-lib'}
+  app-b:
+    dependencies:
+      shared: {specifier: 1.0.0, version: 1.0.0}
+      shared-lib: {specifier: 'workspace:*', version: 'link:../shared-lib'}
+  shared-lib:
+    dependencies:
+      leaf: {specifier: 1.0.0, version: 1.0.0}
+snapshots:
+  leaf@1.0.0: {}
+  shared@1.0.0:
+    dependencies:
+      trans: 1.0.0
+  trans@1.0.0: {}
+",
+    )
+    .unwrap();
+    let filtered = run_sbom_json(tmp.path(), "cyclonedx", &["--filter", "app-a"]);
+    let prod = run_sbom_json(tmp.path(), "cyclonedx", &["--prod", "--filter", "app-a"]);
+    assert_eq!(prod["components"], serde_json::json!([]), "{prod}");
+    let merged =
+        run_sbom_json(tmp.path(), "cyclonedx", &["--filter", "app-a", "--filter", "app-b"]);
+    let linked = merged["dependencies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|dep| dep["ref"] == "pkg:npm/shared-lib@0.1.0")
+        .unwrap_or_else(|| panic!("missing shared-lib dependencies in {merged}"));
+    assert_eq!(linked["dependsOn"], serde_json::json!(["pkg:npm/leaf@1.0.0"]), "{merged}");
+    let split =
+        pacquet(tmp.path(), ["sbom", "--sbom-format", "cyclonedx", "--lockfile-only", "--split"])
+            .assert()
+            .success();
+    let reports: Vec<_> = serde_json::Deserializer::from_slice(&split.get_output().stdout)
+        .into_iter::<serde_json::Value>()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let report = |name: &str| {
+        reports
+            .iter()
+            .find(|bom| bom["metadata"]["component"]["name"] == name)
+            .unwrap()
+    };
+    for name in ["shared", "trans", "shared-lib", "leaf"] {
+        assert_dev_component(&filtered, name);
+        assert_dev_component(report("app-a"), name);
+        for bom in [report("app-b"), &merged] {
+            assert!(cyclonedx_component(bom, name).get("scope").is_none(), "{name} in {bom}");
+        }
+    }
+}
+
+#[test]
+fn sbom_dev_scope_does_not_depend_on_the_included_groups() {
+    let tmp = copy_fixture("workspace-sbom-populated");
+    fs::write(tmp.path().join("app-a/package.json"), r#"{"peerDependencies":{"host":"1.0.0"}}"#)
+        .unwrap();
+    fs::write(
+        tmp.path().join("pnpm-lock.yaml"),
+        r"lockfileVersion: '9.0'
+importers:
+  .: {}
+  app-a:
+    dependencies:
+      plugin: {specifier: 1.0.0, version: 1.0.0(host@1.0.0)}
+    devDependencies:
+      host: {specifier: 1.0.0, version: 1.0.0}
+      tool: {specifier: 1.0.0, version: 1.0.0}
+packages:
+  host@1.0.0:
+    resolution: {integrity: sha512-AAAA}
+  plugin@1.0.0:
+    resolution: {integrity: sha512-AAAA}
+    peerDependencies: {host: '*'}
+    peerDependenciesMeta: {host: {optional: true}}
+  shared@1.0.0:
+    resolution: {integrity: sha512-AAAA}
+  tool@1.0.0:
+    resolution: {integrity: sha512-AAAA}
+snapshots:
+  host@1.0.0: {}
+  plugin@1.0.0(host@1.0.0):
+    dependencies: {shared: 1.0.0}
+    optionalDependencies: {host: 1.0.0}
+  shared@1.0.0: {}
+  tool@1.0.0:
+    dependencies: {shared: 1.0.0}
+",
+    )
+    .unwrap();
+    for flags in [&[][..], &["--dev"], &["--exclude-peers"]] {
+        let args = [&["--filter", "./app-a"], flags].concat();
+        let bom = run_sbom_json(tmp.path(), "cyclonedx", &args);
+        assert_dev_component(&bom, "host");
+        assert_dev_component(&bom, "tool");
+        assert!(cyclonedx_component(&bom, "shared").get("scope").is_none(), "{flags:?}: {bom}");
+    }
+}
+
+#[test]
 fn sbom_workspace_link_dep_has_metadata() {
     let tmp = copy_fixture("workspace-sbom-populated");
     let parsed = run_sbom_json(tmp.path(), "cyclonedx", &[]);
@@ -751,6 +864,116 @@ fn sbom_workspace_spdx_link_deps() {
             .any(|pkg| pkg["name"] == "shared-lib"),
         "shared-lib should be in SPDX packages",
     );
+}
+
+fn linked_workspace(projects: &[(&str, Option<&str>)]) -> tempfile::TempDir {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(tmp.path().join("pnpm-workspace.yaml"), "packages: ['p/*']").unwrap();
+    for &(name, dependency) in projects {
+        let dir =
+            if name == "root" { tmp.path().to_path_buf() } else { tmp.path().join("p").join(name) };
+        fs::create_dir_all(&dir).unwrap();
+        let mut manifest = json!({"name": name, "version": "1.0.0"});
+        if let Some(dependency) = dependency {
+            manifest["dependencies"] = json!({dependency: "workspace:*"});
+        }
+        fs::write(dir.join("package.json"), manifest.to_string()).unwrap();
+    }
+    let output =
+        pacquet(tmp.path(), ["install", "--offline", "--ignore-scripts"]).output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    tmp
+}
+
+#[test]
+fn sbom_follows_links_to_the_unselected_workspace_root() {
+    let tmp = linked_workspace(&[
+        ("first", Some("root")),
+        ("second", Some("root")),
+        ("root", Some("leaf")),
+        ("leaf", None),
+    ]);
+    let cdx = run_sbom_json(tmp.path(), "cyclonedx", &["--filter", "first", "--filter", "second"]);
+    dbg!(&cdx);
+    let components = cdx["components"].as_array().unwrap();
+    assert_eq!(components.len(), 1);
+    assert_eq!(components[0]["name"], "leaf");
+    let root = "pkg:npm/root@1.0.0";
+    let leaf = "pkg:npm/leaf@1.0.0";
+    assert_eq!(
+        cdx["dependencies"],
+        json!([{"ref": leaf, "dependsOn": []}, {"ref": root, "dependsOn": [leaf]}]),
+    );
+}
+
+#[test]
+fn sbom_workspace_cycle_links_back_to_the_filtered_root() {
+    let tmp = linked_workspace(&[("first", Some("second")), ("second", Some("first"))]);
+    let filter = ["--filter", "first"];
+    let spdx = run_sbom_json(tmp.path(), "spdx", &filter);
+    dbg!(&spdx);
+    let packages = spdx["packages"].as_array().unwrap();
+    assert_eq!(packages.len(), 2);
+    assert_eq!(packages[0]["name"], "first");
+    assert_eq!(packages[1]["name"], "second");
+    let first = &packages[0]["SPDXID"];
+    let second = &packages[1]["SPDXID"];
+    assert_eq!(
+        spdx["relationships"],
+        json!([
+            {"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES", "relatedSpdxElement": first},
+            {"spdxElementId": first, "relationshipType": "DEPENDS_ON", "relatedSpdxElement": second},
+            {"spdxElementId": second, "relationshipType": "DEPENDS_ON", "relatedSpdxElement": first},
+        ]),
+    );
+
+    let cdx = run_sbom_json(tmp.path(), "cyclonedx", &filter);
+    dbg!(&cdx);
+    let first = "pkg:npm/first@1.0.0";
+    let second = "pkg:npm/second@1.0.0";
+    assert_eq!(cdx["metadata"]["component"]["bom-ref"], first);
+    let components = cdx["components"].as_array().unwrap();
+    assert_eq!(components.len(), 1);
+    assert_eq!(components[0]["bom-ref"], second);
+    assert_eq!(
+        cdx["dependencies"],
+        json!([{"ref": first, "dependsOn": [second]}, {"ref": second, "dependsOn": [first]}]),
+    );
+}
+
+#[test]
+fn split_sbom_uses_each_project_as_the_root_of_a_workspace_cycle() {
+    let tmp = linked_workspace(&[
+        ("first", Some("second")),
+        ("second", Some("third")),
+        ("third", Some("first")),
+    ]);
+    let output =
+        pacquet(tmp.path(), ["sbom", "--sbom-format", "cyclonedx", "--lockfile-only", "--split"])
+            .output()
+            .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let names = ["first", "second", "third"];
+    assert_eq!(stdout.lines().count(), names.len());
+    for (line, root) in stdout.lines().zip(names) {
+        let bom: serde_json::Value = serde_json::from_str(line).unwrap();
+        dbg!(&bom);
+        assert_eq!(bom["metadata"]["component"]["name"], root);
+        let components: Vec<_> = bom["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|component| component["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            components,
+            names
+                .into_iter()
+                .filter(|&name| name != root)
+                .collect::<Vec<_>>(),
+        );
+    }
 }
 
 #[test]

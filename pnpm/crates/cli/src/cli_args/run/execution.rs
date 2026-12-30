@@ -306,9 +306,13 @@ impl ScriptOutcome<'_> {
             }
             return Ok(());
         }
-        if failures.is_empty() {
+        let Some(exit) = failures
+            .iter()
+            .map(|(_, exit)| *exit)
+            .max_by_key(|exit| exit.rank())
+        else {
             return Ok(());
-        }
+        };
         failures.sort_by_key(|(name, _)| {
             self.scripts
                 .iter()
@@ -322,6 +326,7 @@ impl ScriptOutcome<'_> {
             failed: failures.len(),
             total: self.scripts.len(),
             hint: hint.join("\n"),
+            exit,
         }
         .into())
     }

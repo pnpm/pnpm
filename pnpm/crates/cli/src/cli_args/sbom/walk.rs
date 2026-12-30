@@ -1,6 +1,7 @@
 use super::{
     BomRef,
     DepType,
+    RootImporterId,
     SbomComponent,
     SbomRelationship,
     collection::sorted_importer_dependencies,
@@ -17,9 +18,12 @@ use super::{
         extract_bugs_url,
         extract_repository,
         integrity_string,
-        normalize_link_path,
         peer_names_from_manifest,
         platform_incompatible_optional,
+    },
+    runtime_reach::{
+        RuntimeReach,
+        linked_importer_id,
     },
     tools::{
         platform_downloads,
@@ -56,7 +60,7 @@ use std::{
 pub(super) struct WalkContext<'a> {
     pub(super) snapshots: Option<&'a HashMap<PackageKey, SnapshotEntry>>,
     pub(super) packages: Option<&'a HashMap<PackageKey, PackageMetadata>>,
-    pub(super) dep_types: &'a HashMap<PackageKey, DepType>,
+    pub(super) runtime: &'a RuntimeReach,
     pub(super) registries: SanitizedRegistries,
     pub(super) installed: &'a InstalledLayouts,
     pub(super) transitive: TransitiveEdges<'a>,
@@ -158,6 +162,7 @@ pub(super) struct ImporterComponents<'a> {
     pub(super) lockfile_dir: &'a Path,
     pub(super) include: IncludeFilter,
     pub(super) exclude_peers: bool,
+    pub(super) root_id: RootImporterId<'a>,
     pub(super) root_ref: &'a BomRef,
     pub(super) ctx: &'a WalkContext<'a>,
 }
@@ -174,23 +179,13 @@ fn collect_importer_components(
         .unwrap_or_else(|| inputs.root_ref.clone());
 
     let importer_peer_names = importer_peer_names(inputs, importer_id)?;
-    let (dev_dep_names, prod_dep_names) = importer_dependency_names(importer);
 
     for (name, spec) in sorted_importer_dependencies(inputs.include, importer) {
         if importer_peer_names.contains(&name.to_string()) {
             continue;
         }
-        let dev_only = dev_dep_names.contains(&name.to_string())
-            && !prod_dep_names.contains(&name.to_string());
-        let linked = collect_linked_workspace_component(
-            inputs,
-            importer_id,
-            name,
-            spec,
-            &parent_ref,
-            dev_only,
-            walk,
-        )?;
+        let linked =
+            collect_linked_workspace_component(inputs, importer_id, name, spec, &parent_ref, walk)?;
         if linked {
             continue;
         }
@@ -233,17 +228,21 @@ fn collect_linked_workspace_component(
     name: &PkgName,
     spec: &pnpm_lockfile::ResolvedDependencySpec,
     parent_ref: &BomRef,
-    dev_only: bool,
     walk: &mut ImporterWalk<'_>,
 ) -> miette::Result<bool> {
-    let Some(link_target) = spec.version.as_link_target() else {
+    let Some(target_id) = linked_importer_id(inputs.lockfile, importer_id, spec) else {
         return Ok(false);
     };
-    let Some(target_id) = normalize_link_path(importer_id, link_target) else {
-        return Ok(false);
-    };
-    if !inputs.lockfile.importers.contains_key(target_id.as_str()) {
-        return Ok(false);
+    if RootImporterId(&target_id) == inputs.root_id {
+        // A selected project's dependencies already belong to the root.
+        if parent_ref != inputs.root_ref {
+            walk.relationships.push(SbomRelationship {
+                from: parent_ref.clone(),
+                to: inputs.root_ref.clone(),
+            });
+        }
+        walk.queue.push(target_id);
+        return Ok(true);
     }
     let Some(ws_dir) = confined_importer_dir(inputs.lockfile_dir, &target_id) else {
         return Ok(false);
@@ -251,17 +250,8 @@ fn collect_linked_workspace_component(
     let Some(ws_manifest) = safe_read_project_manifest_from_dir(&ws_dir)? else {
         return Ok(false);
     };
-    let ws_name = ws_manifest
-        .get("name")
-        .and_then(|value| value.as_str())
-        .map(ToString::to_string)
-        .unwrap_or_else(|| name.to_string());
-    let ws_version = ws_manifest
-        .get("version")
-        .and_then(|value| value.as_str())
-        .unwrap_or("0.0.0")
-        .to_string();
-    let mut component = workspace_component(&ws_manifest, ws_name, ws_version, dev_only);
+    let dev_only = !inputs.ctx.runtime.linked_importers.contains(&target_id);
+    let mut component = workspace_component(&ws_manifest, name, dev_only);
     let ws_ref = component.bom_ref.clone();
     walk.relationships.push(SbomRelationship { from: parent_ref.clone(), to: ws_ref.clone() });
     if inputs.ctx.installed.reads_installed_packages() && !walk.components_map.contains_key(&ws_ref)
@@ -277,10 +267,19 @@ fn collect_linked_workspace_component(
 /// The SBOM component describing a linked workspace project.
 fn workspace_component(
     ws_manifest: &serde_json::Value,
-    name: String,
-    version: String,
+    alias: &PkgName,
     dev_only: bool,
 ) -> SbomComponent {
+    let name = ws_manifest
+        .get("name")
+        .and_then(|value| value.as_str())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| alias.to_string());
+    let version = ws_manifest
+        .get("version")
+        .and_then(|value| value.as_str())
+        .unwrap_or("0.0.0")
+        .to_string();
     let purl = build_purl(&name, &version);
     SbomComponent {
         bom_ref: BomRef::from_purl(purl.clone()),
@@ -343,7 +342,7 @@ fn mark_production_variant(
     key: &PkgNameVerPeer,
     ctx: &WalkContext<'_>,
 ) {
-    if ctx.dep_types.get(key) != Some(&DepType::DevOnly) {
+    if ctx.runtime.packages.contains(key) {
         component.dep_type = DepType::ProdOnly;
     }
 }
@@ -423,10 +422,11 @@ fn snapshot_component(
         }),
         name,
         version,
-        dep_type: ctx.dep_types
-            .get(key)
-            .copied()
-            .unwrap_or(DepType::ProdOnly),
+        dep_type: if ctx.runtime.packages.contains(key) {
+            DepType::ProdOnly
+        } else {
+            DepType::DevOnly
+        },
         license: None,
         license_texts: Vec::new(),
         description: None,
@@ -462,25 +462,4 @@ pub(super) fn walk_importer_components(
         collect_importer_components(inputs, &importer_id, importer, &mut walk)?;
     }
     Ok(())
-}
-
-fn importer_dependency_names(
-    importer: &pnpm_lockfile::ProjectSnapshot,
-) -> (HashSet<String>, HashSet<String>) {
-    let dev_dep_names: HashSet<String> = importer.dev_dependencies
-        .as_ref()
-        .map(|deps| {
-            deps.keys()
-                .map(ToString::to_string)
-                .collect()
-        })
-        .unwrap_or_default();
-    let prod_dep_names: HashSet<String> = importer.dependencies
-        .iter()
-        .chain(importer.optional_dependencies.iter())
-        .flat_map(|deps| deps.keys())
-        .map(ToString::to_string)
-        .collect();
-
-    (dev_dep_names, prod_dep_names)
 }

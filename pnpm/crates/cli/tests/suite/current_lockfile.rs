@@ -695,3 +695,218 @@ fn a_broken_current_lockfile_is_ignored_with_a_warning() {
 
     drop((root, mock_instance));
 }
+
+/// The install that ran before the interrupted one.
+#[derive(Debug, Clone, Copy)]
+enum PriorInstall {
+    None,
+    Finished,
+}
+
+impl PriorInstall {
+    fn run(self, workspace: &Path) {
+        match self {
+            PriorInstall::None => {}
+            PriorInstall::Finished => {
+                rerun(workspace)
+                    .with_arg("install")
+                    .assert()
+                    .success();
+            }
+        }
+    }
+}
+
+/// A project with `dependencies`, installed as `prior` says, then an install
+/// that a failing dependency build stopped after it linked `is-positive`.
+/// `package.json` is back to `dependencies` afterwards.
+fn project_after_an_interrupted_install(
+    dependencies: &serde_json::Value,
+    prior: PriorInstall,
+) -> (tempfile::TempDir, std::path::PathBuf, AddMockedRegistry) {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    append_workspace_yaml_key(
+        &workspace,
+        "allowBuilds",
+        serde_json::json!({ "@pnpm.e2e/failing-postinstall": true }),
+    );
+    let write_dependencies = |dependencies: &serde_json::Value| {
+        let manifest = serde_json::json!({ "dependencies": dependencies });
+        fs::write(workspace.join("package.json"), manifest.to_string())
+            .expect("write package.json");
+    };
+    write_dependencies(dependencies);
+    prior.run(&workspace);
+    let mut interrupted = dependencies.clone();
+    interrupted["is-positive"] = "1.0.0".into();
+    interrupted["@pnpm.e2e/failing-postinstall"] = "1.0.0".into();
+    write_dependencies(&interrupted);
+    rerun(&workspace)
+        .with_arg("install")
+        .assert()
+        .failure();
+    assert!(is_link(&workspace, "is-positive"), "the interrupted install must link is-positive");
+    write_dependencies(dependencies);
+    (root, workspace, npmrc_info)
+}
+
+/// Whether `node_modules/<name>` is a link, dangling or not.
+fn is_link(workspace: &Path, name: &str) -> bool {
+    pnpm_fs::read_symlink_dir(&workspace.join("node_modules").join(name)).is_ok()
+}
+
+fn link_users_own_package(workspace: &Path) {
+    let target = workspace.join("users-own");
+    fs::create_dir_all(&target).expect("create the user's package");
+    pnpm_fs::symlink_dir(&target, &workspace.join("node_modules/users-own"))
+        .expect("link the user's package");
+}
+
+#[test]
+fn an_install_after_an_interrupted_one_removes_what_it_added() {
+    let (root, workspace, npmrc_info) = project_after_an_interrupted_install(
+        &serde_json::json!({ "is-negative": "1.0.0" }),
+        PriorInstall::Finished,
+    );
+    link_users_own_package(&workspace);
+
+    rerun(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+
+    assert!(!is_link(&workspace, "is-positive"));
+    assert!(!is_link(&workspace, "@pnpm.e2e/failing-postinstall"));
+    assert!(is_link(&workspace, "is-negative"));
+    assert!(is_link(&workspace, "users-own"), "pnpm must keep a link it did not make");
+
+    drop((root, npmrc_info));
+}
+
+#[test]
+fn an_install_after_an_interrupted_first_one_leaves_no_dangling_links() {
+    let (root, workspace, npmrc_info) =
+        project_after_an_interrupted_install(&serde_json::json!({}), PriorInstall::None);
+
+    rerun(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+
+    assert!(!is_link(&workspace, "is-positive"));
+    assert!(!is_link(&workspace, "@pnpm.e2e/failing-postinstall"));
+
+    drop((root, npmrc_info));
+}
+
+#[test]
+fn an_interrupted_install_is_cleaned_up_after_switching_to_a_global_virtual_store() {
+    let (root, workspace, npmrc_info) =
+        project_after_an_interrupted_install(&serde_json::json!({}), PriorInstall::None);
+    enable_gvs_in_workspace_yaml(&workspace, "");
+
+    rerun(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+
+    assert!(!is_link(&workspace, "is-positive"));
+
+    drop((root, npmrc_info));
+}
+
+/// The filtered install must not vouch for the project it left alone.
+#[test]
+fn an_interrupted_install_is_cleaned_up_after_a_filtered_one() {
+    for global_virtual_store in [false, true] {
+        for prior in [PriorInstall::None, PriorInstall::Finished] {
+            clean_up_an_interrupted_install_after_a_filtered_one(global_virtual_store, prior);
+        }
+    }
+}
+
+fn clean_up_an_interrupted_install_after_a_filtered_one(
+    global_virtual_store: bool,
+    prior: PriorInstall,
+) {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    if global_virtual_store {
+        enable_gvs_in_workspace_yaml(&workspace, "");
+    }
+    append_workspace_yaml_key(&workspace, "packages", r#"["app", "other"]"#);
+    append_workspace_yaml_key(
+        &workspace,
+        "allowBuilds",
+        serde_json::json!({ "@pnpm.e2e/failing-postinstall": true }),
+    );
+    fs::write(workspace.join("package.json"), "{}").expect("write the root package.json");
+    let write_project = |name: &str, dependencies: serde_json::Value| {
+        let dir = workspace.join(name);
+        fs::create_dir_all(&dir).expect("create the project");
+        let manifest = serde_json::json!({ "name": name, "dependencies": dependencies });
+        fs::write(dir.join("package.json"), manifest.to_string()).expect("write package.json");
+    };
+    write_project("app", serde_json::json!({ "is-negative": "1.0.0" }));
+    write_project("other", serde_json::json!({ "is-negative": "1.0.0" }));
+    prior.run(&workspace);
+    write_project(
+        "app",
+        serde_json::json!({
+            "is-negative": "1.0.0",
+            "is-positive": "1.0.0",
+            "@pnpm.e2e/failing-postinstall": "1.0.0",
+        }),
+    );
+    rerun(&workspace)
+        .with_arg("install")
+        .assert()
+        .failure();
+    let app = workspace.join("app");
+    assert!(is_link(&app, "is-positive"), "the interrupted install must link is-positive");
+    write_project("app", serde_json::json!({ "is-negative": "1.0.0" }));
+
+    rerun(&workspace)
+        .with_args(["--filter", "other", "install"])
+        .assert()
+        .success();
+    rerun(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+
+    dbg!(global_virtual_store, prior);
+    assert!(!is_link(&app, "is-positive"));
+    assert!(is_link(&app, "is-negative"));
+
+    drop((root, npmrc_info));
+}
+
+#[test]
+fn a_forced_install_removes_links_into_the_virtual_store_that_the_lockfile_lacks() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    fs::write(workspace.join("package.json"), r#"{"dependencies":{"is-negative":"1.0.0"}}"#)
+        .expect("write package.json");
+    rerun(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    let slot_package =
+        workspace.join("node_modules/.pnpm/is-negative@1.0.0/node_modules/is-negative");
+    pnpm_fs::symlink_dir(&slot_package, &workspace.join("node_modules/leftover"))
+        .expect("link the leftover");
+    link_users_own_package(&workspace);
+
+    rerun(&workspace)
+        .with_args(["install", "--force"])
+        .assert()
+        .success();
+
+    assert!(!is_link(&workspace, "leftover"));
+    assert!(is_link(&workspace, "is-negative"));
+    assert!(is_link(&workspace, "users-own"), "pnpm must keep a link it did not make");
+
+    drop((root, npmrc_info));
+}

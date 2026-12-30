@@ -1176,6 +1176,128 @@ fn overly_deep_peer_references_return_a_format_error() {
 }
 
 #[test]
+fn shared_provider_with_unique_and_repeated_versions_round_trips() {
+    written_and_read(&shared_provider_layers(&[
+        "1.0.0(base@1.0.0)",
+        "1.0.0(base@2.0.0)",
+        "2.0.0(base@1.0.0)",
+    ]));
+}
+
+/// Layers that each have `adapter` and all earlier layers as peers, once per
+/// `adapter` variant. Expanding every path doubles the size at every layer.
+fn shared_provider_layers(adapters: &[&str]) -> Lockfile {
+    let mut lockfile = peer_variant_chain(0);
+    lockfile.settings.get_or_insert_default().peers_suffix_max_length = Some(1 << 20);
+    let packages = lockfile.packages.as_mut().unwrap();
+    let snapshots = lockfile.snapshots.as_mut().unwrap();
+    let metadata = packages
+        .values()
+        .next()
+        .unwrap()
+        .clone();
+    packages.clear();
+    snapshots.clear();
+    let mut insert = |key: &crate::PackageKey, peers: &[crate::PackageKey]| {
+        packages.insert(key.without_peer(), metadata.clone());
+        let dependencies = peers
+            .iter()
+            .map(|peer| (peer.name.clone(), crate::SnapshotDepRef::Plain(peer.suffix.clone())))
+            .collect();
+        snapshots.insert(
+            key.clone(),
+            crate::SnapshotEntry {
+                dependencies: (!peers.is_empty()).then_some(dependencies),
+                ..Default::default()
+            },
+        );
+    };
+    for adapter in adapters {
+        let (_, base) = adapter.split_once('(').unwrap();
+        let base = base
+            .trim_end_matches(')')
+            .parse()
+            .unwrap();
+        insert(&base, &[]);
+        let adapter = format!("adapter@{adapter}").parse().unwrap();
+        insert(&adapter, &[base]);
+        let mut peers = vec![adapter];
+        for level in 10..23 {
+            let groups: Vec<_> = peers
+                .iter()
+                .map(ToString::to_string)
+                .collect();
+            let groups = groups.join(")(");
+            let layer = format!("layer-{level}@1.0.0({groups})").parse().unwrap();
+            insert(&layer, &peers);
+            peers.push(layer);
+        }
+    }
+    lockfile
+}
+
+/// Deploy compares paths without case on Windows, and a lockfile is shared
+/// between platforms.
+#[test]
+fn local_providers_that_differ_in_case_do_not_name_a_snapshot_alone() {
+    let mut lockfile = peer_variant_chain(0);
+    let metadata = lockfile.packages
+        .as_ref()
+        .unwrap()
+        .values()
+        .next()
+        .unwrap()
+        .clone();
+    let mut insert = |key: &str, peers: &[(&str, &str)]| {
+        let key: crate::PackageKey = key.parse().unwrap();
+        lockfile.packages
+            .as_mut()
+            .unwrap()
+            .insert(key.without_peer(), metadata.clone());
+        let dependencies = peers
+            .iter()
+            .map(|(name, version)| (name.parse().unwrap(), version.parse().unwrap()))
+            .collect();
+        lockfile.snapshots
+            .as_mut()
+            .unwrap()
+            .insert(
+                key,
+                crate::SnapshotEntry {
+                    dependencies: (!peers.is_empty()).then_some(dependencies),
+                    ..Default::default()
+                },
+            );
+    };
+    for (major, lib) in [("1", "file:packages/Lib"), ("2", "file:packages/lib")] {
+        let leaf = format!("{major}.0.0");
+        let adapter = format!("1.0.0(leaf@{leaf})");
+        let consumer = format!("1.0.0(adapter@{adapter})(lib@{lib})");
+        insert(&format!("lib@{lib}"), &[]);
+        insert(&format!("adapter@{adapter}"), &[("leaf", &leaf)]);
+        insert(&format!("consumer@{consumer}"), &[("adapter", &adapter), ("lib", lib)]);
+        insert(&format!("host@{major}.0.0"), &[("consumer", &consumer)]);
+    }
+    let sections = as_next(lockfile).to_next_sections().unwrap();
+    let snapshots = sections.snapshots.unwrap();
+    // The reference that scope already resolves is written without names.
+    let named: Vec<_> = ["1", "2"]
+        .iter()
+        .filter_map(|major| {
+            let host = &snapshots[&format!("host@{major}.0.0").parse().unwrap()][0];
+            host.dependencies.as_ref().unwrap()[&"consumer".parse().unwrap()].peers()
+        })
+        .collect();
+    dbg!(&named);
+    assert!(!named.is_empty());
+    assert!(
+        named
+            .iter()
+            .all(|peers| peers.contains_key("adapter")),
+    );
+}
+
+#[test]
 fn round_trip_guard_rejects_changed_transitive_peer_names() {
     let lockfile = parse(OPTIONAL_PEER_LOCKFILE);
     let mut restored = super::RestoredSections {

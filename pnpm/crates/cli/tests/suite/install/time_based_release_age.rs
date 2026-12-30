@@ -6,6 +6,7 @@ use super::{
     bravo_mature_bravo_dep_1_1_0_immature_minimum_release_age,
     set_minimum_release_age,
 };
+use crate::_utils::index_file_contents;
 use assert_cmd::assert::OutputAssertExt;
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::{
@@ -57,6 +58,34 @@ fn strict_install_accepts_a_subdep_newer_than_only_the_time_based_cutoff() {
     let bravo_dep = workspace.join("node_modules/.pnpm/@pnpm.e2e+bravo-dep@1.1.0");
     eprintln!("bravo_dep: {}", bravo_dep.display());
     assert!(bravo_dep.exists());
+
+    drop((root, npmrc_info));
+}
+
+#[test]
+fn strict_store_only_install_fetches_a_subdep_newer_than_only_the_time_based_cutoff() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = time_based_install_with_newer_subdep(1, true);
+    append_workspace_yaml_key(&workspace, "enableModulesDir", false);
+
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+
+    let index = index_file_contents(&npmrc_info.store_dir);
+    let stored: Vec<&String> = index.keys().collect();
+    dbg!(&stored);
+    assert!(
+        stored
+            .iter()
+            .any(|key| key.ends_with("@pnpm.e2e/bravo-dep@1.1.0")),
+    );
 
     drop((root, npmrc_info));
 }
@@ -187,4 +216,51 @@ fn time_based_fallback_selects_a_mature_version_before_an_immature_maintenance_r
     parent_mock.assert();
     child_mock.assert();
     drop(root);
+}
+
+#[test]
+fn grouped_age_policy_enforces_the_minimum_over_flat_settings() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = time_based_install_with_newer_subdep(0, false);
+    append_workspace_yaml_key(&workspace, "agePolicy", "{min: 5200w, onFail: error}");
+
+    let output = pacquet
+        .with_arg("install")
+        .output()
+        .expect("run pnpm install");
+    assert!(!output.status.success());
+    assert_diagnostic_contains(
+        &String::from_utf8_lossy(&output.stderr),
+        "ERR_PNPM_NO_MATURE_MATCHING_VERSION",
+    );
+    drop((root, npmrc_info));
+}
+
+#[test]
+fn grouped_age_policy_warns_and_records_the_younger_release() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = time_based_install_with_newer_subdep(0, true);
+    append_workspace_yaml_key(&workspace, "agePolicy", "\n  min: 5200w\n  onFail: warn");
+    let output = pacquet
+        .with_args(["install", "--reporter=append-only"])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{stderr} {stdout}");
+    assert!(format!("{stdout}{stderr}").contains("agePolicy.exclude"), "{stderr} {stdout}");
+    let yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).unwrap();
+    assert!(yaml.contains("  exclude:"), "{yaml}");
+    assert!(!yaml.contains("minimumReleaseAgeExclude"), "{yaml}");
+    drop((root, npmrc_info));
 }

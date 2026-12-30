@@ -2,8 +2,15 @@ use super::{
     super::{
         InstallWithFreshLockfileResult,
         errors::InstallWithFreshLockfileError,
-        on_disk::OnDiskOutput,
-        persist::persist_fresh_lockfile,
+        on_disk::{
+            OnDiskOutput,
+            finish_early_materialization,
+        },
+        persist::{
+            HookedLockfile,
+            after_all_resolved,
+            persist_fresh_lockfile,
+        },
     },
     FreshMaterialization,
 };
@@ -39,24 +46,53 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
         Some(error)
     }
 
+    /// Runs `afterAllResolved` on the lockfile the install is going to save.
+    /// Called before anything is linked, so a hook that rejects the lockfile
+    /// leaves `node_modules` alone. `None` when the install saves no lockfile.
+    pub(super) async fn hooked_lockfile(
+        &self,
+        built_lockfile: &Lockfile,
+    ) -> Result<Option<HookedLockfile>, InstallWithFreshLockfileError> {
+        if !self.install.drivers.config.lockfile || !self.install.execution.save_lockfile {
+            return Ok(None);
+        }
+        after_all_resolved(
+            built_lockfile,
+            self.resolved.hooks.after_all_resolved_hook.as_ref(),
+            self.resolved.hooks.after_all_resolved_log.clone(),
+        )
+        .await
+        .map(Some)
+    }
+
+    /// Removes the slots populated for a lockfile the hook rejected, except
+    /// those the installed tree uses. Without a current lockfile nothing says
+    /// which those are, so all of them stay.
+    pub(super) async fn discard_early_materialization(&self) {
+        let Some(current) = self.install.prior.lockfile else { return };
+        finish_early_materialization(
+            self.resolved.early_materializer.as_deref(),
+            current.snapshots.as_ref(),
+            &crate::SkippedSnapshots::new(),
+            self.install.drivers.logged_methods,
+        )
+        .await;
+    }
+
     pub(super) async fn persist_result(
         mut self,
         built_lockfile: Lockfile,
+        hooked: Option<HookedLockfile>,
         on_disk: OnDiskOutput,
     ) -> Result<InstallWithFreshLockfileResult, InstallWithFreshLockfileError> {
         let strict_failure = self.reject_linked_tree(&built_lockfile).await;
         let save_lockfile = self.install.execution.save_lockfile && strict_failure.is_none();
         let persisted = persist_fresh_lockfile(
             built_lockfile,
+            hooked.as_ref().filter(|_| save_lockfile),
             self.install.drivers.config,
             self.install.projects.lockfile_dir,
-            save_lockfile,
-            (
-                self.resolved.hooks.after_all_resolved_hook.as_ref(),
-                self.resolved.hooks.after_all_resolved_log.clone(),
-            ),
-        )
-        .await?;
+        )?;
         if save_lockfile
             && !self.install.execution.dry_run
             && let Some(prune) = self.resolved.patches.prune.take()

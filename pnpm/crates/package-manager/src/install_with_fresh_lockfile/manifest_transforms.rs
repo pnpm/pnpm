@@ -97,6 +97,31 @@ pub(super) fn build_manifest_transforms(
     })
 }
 
+/// `manifest` as a fresh resolution in `lockfile_dir` reads it, before any
+/// pnpmfile hook.
+pub(crate) fn effective_importer_manifest(
+    config: &Config,
+    catalogs: &Catalogs,
+    lockfile_dir: &Path,
+    manifest: &PackageManifest,
+) -> Result<PackageManifest, InstallWithFreshLockfileError> {
+    let importers = BTreeMap::from([(String::new(), manifest)]);
+    let deploy_manifest_hook = false;
+    let overrides_root_dir = None;
+    let transforms = build_manifest_transforms(
+        config,
+        catalogs,
+        lockfile_dir,
+        &importers,
+        deploy_manifest_hook,
+        overrides_root_dir,
+    )?;
+    Ok(transforms.effective_importer_manifests
+        .into_values()
+        .next()
+        .unwrap_or_else(|| manifest.clone()))
+}
+
 /// The manifests a `--no-save` run writes the lockfile's importer specifiers
 /// from, rewritten through `pnpm.overrides` the way the resolve's own
 /// manifests are. The frozen-lockfile gate applies the same overrides to

@@ -680,34 +680,7 @@ fn changing_default_or_scoped_registry_invalidates_lockfile_verified_cache() {
     )
     .expect("write package.json");
     set_minimum_release_age(&workspace, 1440);
-    let lockfile = serde_json::json!({
-        "lockfileVersion": "13.0",
-        "settings": {
-            "addMissingPeerTypes": true,
-            "autoDedupe": true,
-            "autoInstallPeers": true,
-            "dedupeInjectedDeps": true,
-            "excludeLinksFromLockfile": false,
-            "linkWorkspacePackages": false
-        },
-        "projects": {
-            ".": {
-                "dependencies": {
-                    "@corp/acme": {
-                        "specifier": "1.0.0",
-                        "version": "1.0.0"
-                    }
-                }
-            }
-        },
-        "packages": {
-            "@corp/acme@1.0.0": {
-                "resolution": { "integrity": integrity }
-            }
-        }
-    })
-    .to_string();
-    fs::write(workspace.join("pnpm-lock.yaml"), lockfile).expect("write lockfile");
+    write_verified_lockfile(&workspace, &[("@corp/acme", &integrity)]);
 
     let reg_a_arg = format!("--registry={}/", registry_a.url());
     let first = pnpm_in(&workspace)
@@ -751,4 +724,93 @@ fn changing_default_or_scoped_registry_invalidates_lockfile_verified_cache() {
     meta_b.assert();
 
     drop((root, mock_instance));
+}
+
+#[test]
+fn frozen_install_reuses_release_age_for_unchanged_pins() {
+    assert_release_age_reuse(&[]);
+}
+
+#[test]
+fn filtered_frozen_install_reuses_release_age_for_unchanged_pins() {
+    assert_release_age_reuse(&["--filter", "."]);
+}
+
+fn assert_release_age_reuse(filters: &[&str]) {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    let mut registry = mockito::Server::new();
+    let mut metadata = Vec::new();
+    let mut integrities = Vec::new();
+    for name in ["stable", "left", "right"] {
+        let manifest = serde_json::json!({"name": name, "version": "1.0.0"}).to_string();
+        let tarball = gzipped_tarball(&[("package/package.json", &manifest)]);
+        let integrity = ssri::Integrity::from(&tarball).to_string();
+        metadata.push(
+            registry
+                .mock("GET", format!("/{name}").as_str())
+                .with_header("content-type", "application/json")
+                .with_body(acme_packument(
+                    &registry.url(),
+                    name,
+                    &integrity,
+                    "2020-01-01T00:00:00Z",
+                ))
+                .expect(1)
+                .create(),
+        );
+        let _tarball = registry
+            .mock("GET", format!("/{name}/-/{name}-1.0.0.tgz").as_str())
+            .with_body(tarball)
+            .create();
+        integrities.push(integrity);
+    }
+    set_minimum_release_age(&workspace, 4320);
+    let registry_arg = format!("--registry={}/", registry.url());
+    for (name, integrity) in ["left", "right"]
+        .into_iter()
+        .zip(&integrities[1..])
+    {
+        let manifest = serde_json::json!({"dependencies": {"stable": "1.0.0", (name): "1.0.0"}});
+        fs::write(workspace.join("package.json"), manifest.to_string()).unwrap();
+        write_verified_lockfile(&workspace, &[("stable", &integrities[0]), (name, integrity)]);
+        let output = pnpm_in(&workspace)
+            // The evidence cache is off when the user has registry credentials.
+            .with_env("XDG_CONFIG_HOME", root.path().join("xdg-config"))
+            .with_args(filters)
+            .with_args(["install", "--frozen-lockfile", &registry_arg])
+            .output()
+            .unwrap();
+        assert_success(&output);
+    }
+    for request in metadata {
+        request.assert();
+    }
+    drop((root, mock_instance));
+}
+
+fn write_verified_lockfile(workspace: &Path, pins: &[(&str, &str)]) {
+    let mut dependencies = serde_json::json!({});
+    let mut packages = serde_json::json!({});
+    for &(name, integrity) in pins {
+        dependencies[name] = serde_json::json!({ "specifier": "1.0.0", "version": "1.0.0" });
+        packages[format!("{name}@1.0.0")] = serde_json::json!({
+            "resolution": { "integrity": integrity }
+        });
+    }
+    let lockfile = serde_json::json!({
+        "lockfileVersion": "13.0",
+        "settings": {
+            "addMissingPeerTypes": true,
+            "autoDedupe": true,
+            "autoInstallPeers": true,
+            "dedupeInjectedDeps": true,
+            "excludeLinksFromLockfile": false,
+            "linkWorkspacePackages": false
+        },
+        "projects": { ".": { "dependencies": dependencies } },
+        "packages": packages
+    });
+    fs::write(workspace.join("pnpm-lock.yaml"), lockfile.to_string()).expect("write lockfile");
 }

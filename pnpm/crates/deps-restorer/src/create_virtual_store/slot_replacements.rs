@@ -34,8 +34,11 @@ impl SlotReplacements {
     ) -> bool {
         let modules = layout.slot_dir(key).join("node_modules");
         let dir = modules.join(key.name.to_string());
-        let Some(manifest) = crate::hoisted_dep_graph::installed_package_manifest(&modules, &dir)
-        else {
+        let Some(manifest) = crate::hoisted_dep_graph::installed_package_manifest(
+            &modules,
+            &dir,
+            pnpm_package_manifest::PROJECT_MANIFEST_BASENAMES,
+        ) else {
             return false;
         };
         if !crate::hoisted_dep_graph::needs_approved_git_prepare(key, policy, &manifest, &dir) {

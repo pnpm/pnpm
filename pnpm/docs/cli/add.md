@@ -127,6 +127,15 @@ Install the specified packages as `optionalDependencies`.
 Saved dependencies will be configured with an exact version rather than using
 pnpm's default semver range operator.
 
+If the dependency is already in `package.json`, `pnpm add -E <pkg>` pins it to
+the version in the lockfile. If the lockfile has no version for the declared
+range, pnpm resolves the range first. `--save-prefix` and `--tilde` replace the
+range operator of an existing dependency in the same way.
+
+A `catalog:` reference stays as it is. With the default
+[`saveWorkspaceProtocol`](../workspaces.md#saveworkspaceprotocol) setting, so
+does a `workspace:` specifier.
+
 ### --save-build
 
 Install `crate:` packages as Cargo build dependencies.

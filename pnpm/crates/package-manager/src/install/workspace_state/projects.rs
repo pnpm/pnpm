@@ -100,12 +100,17 @@ pub(crate) fn replace_project_manifest(
         .path()
         .parent()
         .expect("manifest path always has a parent dir");
-    let matcher = ProjectDirMatcher::new(project_dir);
-    if let Some(project) = projects
-        .iter_mut()
-        .find(|project| matcher.matches(&project.root_dir))
-    {
-        project.manifest = manifest.clone();
+    let index = projects
+        .iter()
+        .position(|project| project.root_dir == project_dir)
+        .or_else(|| {
+            let matcher = ProjectDirMatcher::new(project_dir);
+            projects
+                .iter()
+                .position(|project| matcher.matches(&project.root_dir))
+        });
+    if let Some(index) = index {
+        projects[index].manifest = manifest.clone();
     }
 }
 /// Matches workspace project roots against one fixed directory.

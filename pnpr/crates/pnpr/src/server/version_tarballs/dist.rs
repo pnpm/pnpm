@@ -23,7 +23,10 @@ use super::{
 };
 use crate::server::{
     authentication::authorize,
-    release_age::needs_publish_time,
+    release_age::{
+        needs_publish_time,
+        reads_publish_time,
+    },
     upstream_packuments::{
         read_source_packument,
         recover_stale_upstream_packument,
@@ -181,9 +184,7 @@ impl VersionRequest<'_> {
             (None, None) => None,
         };
         let read = match source {
-            RegistrySource::Upstream(id)
-                if needs_publish_time(self.state, (id, name), self.version) =>
-            {
+            RegistrySource::Upstream(id) if reads_publish_time(self.state, (id, name)) => {
                 timed_version_tgz
             }
             RegistrySource::Upstream(_)

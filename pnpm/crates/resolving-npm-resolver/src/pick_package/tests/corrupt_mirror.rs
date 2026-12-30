@@ -94,6 +94,20 @@ async fn offline_over_a_damaged_mirror_fragment_errors() {
         .await
         .expect_err("offline + damaged mirror = error");
     assert!(matches!(err, PickPackageError::NoOfflineMeta { .. }), "got {err:?}");
+    persist_meta_to_mirror(cache_dir.path(), crate::mirror::FULL_META_DIR, &registry, &preloaded)
+        .unwrap();
+    let ctx = PickPackageContext {
+        needs_full_metadata_for: Some(&|_, requirements| requirements.check_age),
+        ..ctx
+    };
+    let mut opts = default_opts(&registry);
+    let pin = pnpm_version_policy::create_package_version_policy(["acme@1.1.0"]).unwrap();
+    opts.policy.published_by_exclude = Some(&pin);
+    opts.policy.published_by = Some(super::parse_cutoff("2025-01-01T00:00:00Z"));
+    let recovered = pick_package(&ctx, &super::version_spec("acme", "1.1.0"), &opts)
+        .await
+        .unwrap();
+    assert_eq!(recovered.picked_package.unwrap().version.to_string(), "1.1.0");
     mock.assert_async().await;
 }
 

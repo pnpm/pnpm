@@ -36,6 +36,7 @@ impl EnvVar for Env {
             "PNPM_TEST_HOST" => Some("internal.example.com".to_owned()),
             "PNPM_TEST_REGISTRY" => Some("https://registry.example.com/".to_owned()),
             "PNPM_TEST_TOKEN" => Some("s3cr3t".to_owned()),
+            "PNPM_TEST_SPEED" => Some("2MiB/s".to_owned()),
             "PNPM_TEST_PORT" => Some("8080".to_owned()),
             "PNPM_TEST_HEX" => Some("1secret".to_owned()),
             _ => None,
@@ -82,6 +83,24 @@ fn a_placeholder_sets_a_numeric_setting() {
             .unwrap();
 
     assert_eq!(settings.network_concurrency, Some(4));
+}
+
+#[test]
+fn a_placeholder_sets_a_download_speed() {
+    for yaml in [
+        "fetch:\n  warn:\n    slowDownload: ${PNPM_TEST_SPEED}\n",
+        "fetch:\n  warn:\n    slowDownload: ${PNPM_TEST_UNSET:-2MiB/s}\n",
+        "fetch: {warn: {slowDownload: '${PNPM_TEST_UNSET:-2MiB/s}'}}\n",
+    ] {
+        let settings = parse_settings::<Env, WorkspaceSettings>(yaml).unwrap();
+        let mut config = Config::new();
+        settings.apply_to(&mut config, Path::new("/irrelevant"));
+        assert_eq!(config.fetch_min_speed_ki_bps, 2_048, "{yaml}");
+    }
+    parse_settings::<Env, WorkspaceSettings>(
+        "fetch: {warn: {slowDownload: '${PNPM_TEST_REGISTRY}'}}\n",
+    )
+    .unwrap_err();
 }
 
 #[test]

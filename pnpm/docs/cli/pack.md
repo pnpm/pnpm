@@ -35,7 +35,8 @@ These ranges also work in `.npmignore` and `.gitignore`.
 
 Without `files`, pnpm reads `.npmignore`, falling back to `.gitignore`.
 Negated ignore patterns can re-include default exclusions such as `*.orig` and
-`npm-debug.log`. Root lockfiles and `.npmrc` stay excluded.
+`npm-debug.log`. Root lockfiles, including `pnpm-lock.<branch>.yaml`, and `.npmrc`
+stay excluded.
 
 pnpm fails with `ERR_PNPM_PACK_UNLISTED_DOTENV` when the tarball would include
 a `.env` or `.env.<name>` file, at any depth, that no `files` entry lists by

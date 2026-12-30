@@ -573,20 +573,14 @@ pub fn exit_like(exit: ScriptExit) -> ! {
         crate::before_exit();
         pnpm_fs::die_from_signal(signal);
     }
-    crate::exit(exit.code().unwrap_or(1));
+    crate::exit(exit.reported_code().cast_signed());
 }
 
 /// End pnpm the way `exit` ended. Windows has no signals, so that is the
 /// script's exit code.
 #[cfg(not(unix))]
 pub fn exit_like(exit: ScriptExit) -> ! {
-    #[cfg(target_family = "wasm")]
-    if let ScriptExit::Process(status) = exit
-        && let Some(signal) = status.signal()
-    {
-        crate::exit(128 + signal);
-    }
-    crate::exit(exit.code().unwrap_or(1));
+    crate::exit(exit.reported_code().cast_signed());
 }
 
 /// The interrupts pnpm handles, which are also the ones

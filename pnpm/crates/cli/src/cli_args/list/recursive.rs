@@ -2,7 +2,6 @@ use super::{
     ListArgs,
     RecursionLimit,
     ReportAs,
-    render,
 };
 use crate::cli_args::recursive::{
     AutoExcludeRoot,
@@ -41,8 +40,8 @@ impl ListArgs {
             .await;
         }
 
-        if self.report_as() == ReportAs::Json {
-            return self.render_recursive_json(config, &selection, &project_dirs).await;
+        if self.report_as() != ReportAs::Tree {
+            return self.render_recursive_structured(config, &selection, &project_dirs).await;
         }
 
         // Per-project lockfiles: each project renders independently
@@ -79,9 +78,9 @@ impl ListArgs {
                 && self.find_by.is_empty())
     }
 
-    /// Every selected project's hierarchy in one JSON array. Joining the
-    /// arrays the projects render on their own would not parse.
-    async fn render_recursive_json(
+    /// Render the projects together so JSON has one array and parseable
+    /// output lists each dependency path only once.
+    async fn render_recursive_structured(
         &self,
         config: &Config,
         selection: &RecursiveSelection<'_>,
@@ -102,7 +101,7 @@ impl ListArgs {
                 .await?,
             );
         }
-        Ok(render::render_json(&projects, self.output.long))
+        Ok(self.render_project_hierarchies(&projects, self.always_print_selected_projects()))
     }
 }
 

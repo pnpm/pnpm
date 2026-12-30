@@ -143,32 +143,38 @@ fn entries_by_target_dir<'a>(
     cas_paths: &'a pnpm_fs::CasPaths,
     marker: Option<&str>,
 ) -> Vec<Vec<(&'a str, &'a StoreFile)>> {
-    let mut groups: HashMap<Option<&Path>, Vec<(&str, &StoreFile)>> = HashMap::new();
+    let mut groups: HashMap<&str, Vec<(&str, &StoreFile)>> = HashMap::new();
     for (cleaned_entry, store_path) in cas_paths {
         if Some(cleaned_entry.as_str()) == marker {
             continue;
         }
         groups
-            .entry(Path::new(cleaned_entry).parent())
+            .entry(parent_dir(cleaned_entry))
             .or_default()
             .push((cleaned_entry, store_path));
     }
     groups.into_values().collect()
 }
+
+/// The directory of `entry`, a `/`-separated path in a package. Empty for a
+/// file at the package root.
+fn parent_dir(entry: &str) -> &str {
+    entry
+        .rsplit_once('/')
+        .map(|(parent, _)| parent)
+        .unwrap_or_default()
+}
+
 pub(super) fn create_indexed_dirs(
     dir_path: &Path,
     cas_paths: &pnpm_fs::CasPaths,
     placement: Placement,
 ) -> Result<(), ImportIndexedDirError> {
-    let mut rel_dirs: HashSet<&str> = HashSet::new();
-    for entry in cas_paths.keys() {
-        if let Some(parent) = Path::new(entry).parent()
-            && let Some(rel) = parent.to_str()
-            && !rel.is_empty()
-        {
-            rel_dirs.insert(rel);
-        }
-    }
+    let rel_dirs: HashSet<&str> = cas_paths
+        .keys()
+        .map(|entry| parent_dir(entry))
+        .filter(|parent| !parent.is_empty())
+        .collect();
 
     // The package root itself: pnpm's `importIndexedDir` mkdirs
     // `newDir` before calling `tryImportIndexedDir`, so do that here
@@ -231,8 +237,9 @@ fn place_entry<Reporter: self::Reporter>(
     }
 }
 
-/// The completion marker is always placed atomically, in either
-/// placement, so no reader observes it half-written. A repair adds the
+/// The completion marker is always placed atomically, in either placement, so
+/// no reader observes it half-written, and it replaces an entry whose name
+/// differs only in case where the file system ignores case. A repair adds the
 /// clearing pass, since the marker path may hold a directory in a tree
 /// damaged badly enough to need one.
 fn place_marker<Reporter: self::Reporter>(
@@ -366,16 +373,15 @@ pub(super) fn clear_dirent_blocking_dir<Sys: FsRemoveNonDirDirent>(
 /// The completion-marker filename, mirroring pnpm's `pickFileFromFilesMap`:
 /// Cargo's checksum manifest ([`crate::CARGO_CHECKSUM_FILE`]) for a
 /// vendored crate, which the Cargo installer probes and which a crate may
-/// ship next to a `package.json` of its own; else `package.json`; else a
-/// fallback file for old store entries indexed before the synthetic
-/// manifest. pnpm picks the first inserted key; `cas_paths` is unordered,
-/// so we pick the lexicographically smallest non-build-marker entry
-/// instead, deterministic, which is all the gate and the write need.
-/// `None` only when no package file is present.
+/// ship next to a manifest of its own; else one of the project dispatching
+/// manifests in precedence order; else a fallback file for old store
+/// entries indexed before the synthetic manifest. pnpm picks the first
+/// inserted key; `cas_paths` is unordered, so we pick the lexicographically
+/// smallest non-build-marker entry instead, deterministic, which is all the
+/// gate and the write need. `None` only when no package file is present.
 pub(super) fn marker_file(cas_paths: &pnpm_fs::CasPaths) -> Option<&str> {
-    const PACKAGE_JSON: &str = "package.json";
-    if let Some(marker) = [crate::CARGO_CHECKSUM_FILE, PACKAGE_JSON]
-        .into_iter()
+    if let Some(marker) = std::iter::once(crate::CARGO_CHECKSUM_FILE)
+        .chain(pnpm_package_manifest::PROJECT_MANIFEST_BASENAMES.iter().copied())
         .find(|marker| cas_paths.contains_key(*marker))
     {
         return Some(marker);

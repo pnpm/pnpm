@@ -80,6 +80,7 @@ pub(crate) fn link_pnpm_shims<'name>(
 fn cmd_shim(bin_dir: &Path, name: &str, engine: &Path) -> (PathBuf, String) {
     let path = bin_dir.join(format!("{name}.cmd"));
     let dlx = ScriptRuntime {
+        env: Vec::new(),
         prog: None,
         args: if pnpm_executor::is_pnpx_alias(name) { "dlx".to_string() } else { String::new() },
     };

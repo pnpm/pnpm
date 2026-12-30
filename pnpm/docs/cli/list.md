@@ -32,7 +32,7 @@ dependents first. Combine `--no-sort` with `--reverse` to list projects in rever
 
 Log output in JSON format. The `unsavedDependencies` field lists packages
 present in the project's own modules directory that its lockfile entry does
-not record.
+not record. [`--lockfile-only`](#--lockfile-only) omits this field.
 
 ### --long
 
@@ -41,6 +41,9 @@ Show extended information. `pnpm ll` and `pnpm la` are shorthands for `pnpm list
 ### --lockfile-only
 
 Read package information from the lockfile instead of checking the actual `node_modules` directory. This is useful for quickly inspecting what would be installed without requiring a full installation.
+
+With [`gitBranchLockfile`](../settings/store.md#gitbranchlockfile) enabled, pnpm
+selects the lockfile the same way as `pnpm install`.
 
 With `--find-by`, finder callbacks can read manifests from the configured store
 even when `node_modules` is absent. Run `pnpm fetch` first if the packages have

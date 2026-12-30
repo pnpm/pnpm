@@ -124,9 +124,9 @@ pub(super) enum ReuseSource {
     Transitive { key: Option<PkgNameVerPeer> },
     /// A peer hoisted to the importer. It has no prior key, so it never
     /// inherits a removed direct dependency's resolution or the peers its
-    /// locked snapshot bound. The resolver receives the snapshot the prior
-    /// lockfile's dependents bind it to as `currentPkg`, see
-    /// [`Self::current_pkg_key`].
+    /// locked snapshot bound. The snapshot the prior lockfile's dependents
+    /// bind it to is the resolver's `currentPkg` and pins the peer's own
+    /// dependencies, see [`Self::current_pkg_key`].
     HoistedPeer,
     /// Reuse disabled for this node (no prior lockfile).
     Off,
@@ -177,7 +177,8 @@ impl ReuseSource {
         }
     }
 
-    /// The prior lockfile entry the resolver receives as `currentPkg`:
+    /// The prior lockfile entry the resolver receives as `currentPkg`,
+    /// which also pins the children of a node that lands on it:
     /// [`Self::prior_key`], or for a hoisted peer the key
     /// [`locked_peer_binding_key`] reads.
     pub(super) fn current_pkg_key(
@@ -202,6 +203,7 @@ impl ReuseSource {
             &reached,
             (&request.1, &request.2),
             &ctx.workspace.cache.registry_context,
+            &ctx.workspace.cache.lockfile_reuse.peer_providers,
         );
         lock_recoverable(cache).insert(request, key.clone());
         key

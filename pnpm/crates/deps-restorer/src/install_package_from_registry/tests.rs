@@ -297,7 +297,7 @@ fn create_config(
         audit: Default::default(),
         audit_ignore_prune: None,
         trust_policy_exclude: None,
-        trust_policy_exclude_prune: false,
+        unused_trust_policy_exclusions: pnpm_workspace::map_settings::UnusedEntryPolicy::Ignore,
         trust_policy_ignore_after: None,
         resolution_mode: Default::default(),
         catalog_mode: Default::default(),

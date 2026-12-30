@@ -5,11 +5,7 @@ use super::{
     DeployError,
     ProjectInfo,
     SelectedProject,
-    path_compare::{
-        ProjectPathKey,
-        is_ancestor_path,
-        same_path,
-    },
+    path_compare::ProjectPathKey,
     peers::{
         bind_singleton_peers,
         deploy_peer_edges,
@@ -30,7 +26,6 @@ use super::{
     },
 };
 use crate::state::State;
-use miette::Context;
 use pnpm_config::Config;
 use pnpm_exportable_manifest::override_publish_config;
 use pnpm_fs::lexical_normalize;
@@ -91,6 +86,15 @@ pub(super) enum ReferenceLocation {
     Deploy,
 }
 
+pub(super) fn deploy_importer<'a>(
+    lockfile: &'a Lockfile,
+    project_id: &str,
+) -> Result<&'a ProjectSnapshot, DeployError> {
+    lockfile.importers
+        .get(project_id)
+        .ok_or_else(|| DeployError::MissingImporter { project_id: project_id.to_string() })
+}
+
 pub(super) fn create_deploy_files(
     lockfile: &Lockfile,
     selected: &SelectedProject,
@@ -109,9 +113,7 @@ pub(super) fn create_deploy_files(
         references: ReferenceLocation::Workspace,
     };
     let lockfile = &*relocate::prepare_source_lockfile(lockfile, &mut ctx)?;
-    let input_snapshot = lockfile.importers
-        .get(project_id)
-        .ok_or_else(|| DeployError::MissingImporter { project_id: project_id.to_string() })?;
+    let input_snapshot = deploy_importer(lockfile, project_id)?;
     let (declared_dependencies, peer_only_dependencies) =
         dependency_name_sets(&selected.project.manifest);
     let target_snapshot = deploy_snapshot(&DeployedDependencies {
@@ -384,29 +386,6 @@ fn set_manifest_dependencies(
     if let Some(object) = manifest.as_object_mut() {
         object.insert(field.to_string(), Value::Object(deps));
     }
-}
-
-/// Importer paths must remain inside the shared lockfile directory.
-pub(super) fn load_deploy_lockfile(
-    workspace_dir: &Path,
-    lockfile_dir: &Path,
-) -> miette::Result<Result<Lockfile, String>> {
-    if !same_path(workspace_dir, lockfile_dir) && !is_ancestor_path(lockfile_dir, workspace_dir) {
-        return Ok(Err(format!(
-            "The lockfile at {} does not contain the workspace, so its importer paths cannot be deployed. Falling back to installing without it.",
-            lockfile_dir.display(),
-        )));
-    }
-    let Some(lockfile) = Lockfile::load_wanted_from_dir(lockfile_dir)
-        .map_err(miette::Report::new)
-        .wrap_err("read shared lockfile")?
-    else {
-        return Ok(Err(
-            "Shared lockfile not found. Falling back to installing without a lockfile.".to_string(),
-        ));
-    };
-
-    Ok(Ok(lockfile))
 }
 
 fn deploy_manifest(

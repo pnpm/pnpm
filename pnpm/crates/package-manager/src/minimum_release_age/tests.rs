@@ -22,6 +22,7 @@ use super::{
     ApprovalPrompt,
     MinimumReleaseAgeError,
     PolicyExcludes,
+    PromptGuard,
     handle_minimum_release_age_violations_with,
 };
 
@@ -47,7 +48,11 @@ struct FakePrompt {
 }
 
 impl ApprovalPrompt for FakePrompt {
-    async fn confirm(&mut self, message: &str) -> dialoguer::Result<bool> {
+    async fn confirm(
+        &mut self,
+        message: &str,
+        _guard: PromptGuard<impl Reporter>,
+    ) -> dialoguer::Result<bool> {
         self.messages.push(message.to_string());
         Ok(self.answer)
     }
@@ -56,7 +61,11 @@ impl ApprovalPrompt for FakePrompt {
 struct FailingPrompt;
 
 impl ApprovalPrompt for FailingPrompt {
-    async fn confirm(&mut self, _message: &str) -> dialoguer::Result<bool> {
+    async fn confirm(
+        &mut self,
+        _message: &str,
+        _guard: PromptGuard<impl Reporter>,
+    ) -> dialoguer::Result<bool> {
         Err(std::io::Error::other("prompt input failed").into())
     }
 }
@@ -152,10 +161,10 @@ async fn strict_no_save_is_rejected_only_once_a_pick_is_immature() {
     .await
     .expect_err("an immature pick cannot be approved without saving");
 
-    assert!(matches!(error, MinimumReleaseAgeError::StrictRequiresSave));
+    assert!(matches!(error, MinimumReleaseAgeError::StrictRequiresSave { .. }));
     assert_eq!(
         error.to_string(),
-        "minimumReleaseAgeStrict cannot be combined with --no-save: approval would require writing to minimumReleaseAgeExclude in pnpm-workspace.yaml, which --no-save prevents.",
+        "minimumReleaseAgeStrict cannot be combined with --no-save: approval would require writing to minimumReleaseAgeExclude in pnpm-workspace.yaml, which --no-save prevents.\n1 version does not meet the minimumReleaseAge constraint:\n  foo@1.0.0 foo@1.0.0 is too new",
     );
     assert!(prompt.messages.is_empty());
 }
@@ -533,6 +542,43 @@ async fn prompt_input_error_releases_the_reporter() {
 }
 
 #[tokio::test]
+async fn workspace_dir_receives_excludes_when_lockfile_dir_differs() {
+    let workspace_dir = tempdir().expect("workspace temp dir");
+    let workspace_path = workspace_dir.path().join("pnpm-workspace.yaml");
+    fs::write(&workspace_path, "packages:\n  - packages/*\n").expect("write workspace manifest");
+
+    let lockfile_dir = tempdir().expect("lockfile temp dir");
+
+    let mut config = Config::new();
+    config.minimum_release_age = Some(60);
+    config.workspace_dir = Some(workspace_dir.path().to_path_buf());
+    let mut prompt = FakePrompt::default();
+
+    handle_minimum_release_age_violations_with::<SilentReporter, _>(
+        &config,
+        lockfile_dir.path(),
+        &[violation("foo", "1.0.0", "MINIMUM_RELEASE_AGE_VIOLATION")],
+        true,
+        PolicyExcludes::Persist,
+        &mut prompt,
+    )
+    .await
+    .expect("loose mode proceeds");
+
+    assert!(
+        !lockfile_dir
+            .path()
+            .join("pnpm-workspace.yaml")
+            .exists(),
+        "should not create a member manifest in the lockfile directory",
+    );
+    let workspace_manifest =
+        fs::read_to_string(&workspace_path).expect("read updated workspace manifest");
+    assert!(workspace_manifest.contains("minimumReleaseAgeExclude:"));
+    assert!(workspace_manifest.contains("foo@1.0.0"));
+}
+
+#[tokio::test]
 async fn target_workspace_dir_receives_excludes_when_configured() {
     let target_dir = tempdir().expect("target temp dir");
     let target_path = target_dir.path().join("pnpm-workspace.yaml");
@@ -565,4 +611,18 @@ async fn target_workspace_dir_receives_excludes_when_configured() {
     let target_manifest = fs::read_to_string(&target_path).expect("read updated target manifest");
     assert!(target_manifest.contains("minimumReleaseAgeExclude:"));
     assert!(target_manifest.contains("foo@1.0.0"));
+}
+
+#[tokio::test]
+async fn concurrent_install_prompts_wait_for_the_previous_answer() {
+    recording_reporter!(reset_events, prompt_actions);
+    reset_events();
+    let first = PromptGuard::<SilentReporter>::acquire().await;
+    let waiting = PromptGuard::<RecordingReporter>::acquire();
+    let mut second = std::pin::pin!(waiting);
+    assert!(futures_util::poll!(&mut second).is_pending());
+    assert!(prompt_actions().is_empty());
+    drop(first);
+    drop(second.await);
+    assert_eq!(prompt_actions(), [PromptAction::Start, PromptAction::End]);
 }

@@ -5,6 +5,8 @@
 //! shell is rendered, and a `# <section>` ... `# <section> end` block is
 //! created in / appended to / replaced in the rc file.
 
+pub(super) mod fish;
+
 use super::{
     AddDirToEnvPathOpts,
     AddingPosition,
@@ -18,6 +20,7 @@ use pnpm_text_section::{
     wrap_section,
 };
 use std::{
+    ffi::OsString,
     fs,
     path::{
         Path,
@@ -48,14 +51,15 @@ pub(in crate::cli_args::setup) fn render_shell_settings(
     let dir = dir.to_string_lossy();
     match shell {
         "bash" | "zsh" | "ksh" | "dash" | "sh" => Some(render_posix_settings(&dir, opts)),
-        "fish" => Some(render_fish_settings(&dir, opts)),
+        "fish" => Some(fish::render_fish_settings(&dir, opts)),
         "nu" => Some(render_nu_settings(&dir, opts)),
         "pwsh" => Some(pwsh::render_pwsh_settings(&dir, opts)),
         _ => None,
     }
 }
 
-/// A shell-specific version variable wins, then the basename of `$SHELL`.
+/// A shell-specific version variable or a fish that started this process wins,
+/// then the basename of `$SHELL`.
 pub(in crate::cli_args::setup) fn detect_current_shell() -> Option<String> {
     if std::env::var_os("ZSH_VERSION").is_some() {
         return Some("zsh".to_string());
@@ -63,7 +67,8 @@ pub(in crate::cli_args::setup) fn detect_current_shell() -> Option<String> {
     if std::env::var_os("BASH_VERSION").is_some() {
         return Some("bash".to_string());
     }
-    if std::env::var_os("FISH_VERSION").is_some() {
+    // Ahead of `NU_VERSION`, which a fish started from Nushell inherits.
+    if std::env::var_os("FISH_VERSION").is_some() || is_launched_from_fish() {
         return Some("fish".to_string());
     }
     if std::env::var_os("NU_VERSION").is_some() {
@@ -76,6 +81,16 @@ pub(in crate::cli_args::setup) fn detect_current_shell() -> Option<String> {
         .map(std::borrow::Cow::into_owned)
 }
 
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
+fn is_launched_from_fish() -> bool {
+    launching_shell::is_fish_or_launched_from_it(std::os::unix::process::parent_id())
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos")))]
+fn is_launched_from_fish() -> bool {
+    false
+}
+
 fn update_shell(
     current_shell: Option<&str>,
     pnpm_home_dir: &Path,
@@ -85,8 +100,19 @@ fn update_shell(
         Some(shell @ ("bash" | "zsh" | "ksh" | "dash" | "sh")) => {
             setup_shell(shell, pnpm_home_dir, opts)
         }
-        Some("fish") => setup_fish_shell(pnpm_home_dir, opts),
-        Some("nu") => setup_nu_shell(pnpm_home_dir, opts),
+        Some("fish") => {
+            let config_home =
+                xdg_config_home(std::env::var_os("XDG_CONFIG_HOME"), pnpm_config::home_dir())?;
+            fish::setup_fish_shell(config_home.join("fish/config.fish"), pnpm_home_dir, opts)
+        }
+        Some("nu") => {
+            let env_file = nu_env_file_path(
+                std::env::consts::OS,
+                std::env::var("XDG_CONFIG_HOME").ok(),
+                pnpm_config::home_dir(),
+            )?;
+            setup_nu_shell(env_file, pnpm_home_dir, opts)
+        }
         Some("pwsh") => {
             let profile =
                 pwsh::profile_path(std::env::var_os("XDG_CONFIG_HOME"), pnpm_config::home_dir())?;
@@ -212,96 +238,40 @@ fn get_config_file_path(shell: &str) -> Result<PathBuf, PathExtenderError> {
     }
 }
 
-fn setup_fish_shell(
-    dir: &Path,
-    opts: &AddDirToEnvPathOpts,
-) -> Result<PathExtenderReport, PathExtenderError> {
-    let config_file = home_dir()?.join(".config/fish/config.fish");
-    let dir = dir.to_string_lossy();
-    let new_settings = render_fish_settings(&dir, opts);
-    let content = wrap_section(opts.config_section_name, &new_settings);
-    let outdated = [fish_quote, v11_quote].map(|quote_value| {
-        let settings = render_fish_section(&dir, opts, PathGuard::Anywhere, quote_value);
-        wrap_section(opts.config_section_name, &settings)
-    });
-    let (change_type, old_settings) = update_shell_config(&config_file, &content, &outdated, opts)?;
-    Ok(PathExtenderReport {
-        config_file: Some(ConfigReport { path: config_file, change_type }),
-        old_settings,
-        new_settings,
-    })
-}
-
-fn render_fish_settings(dir: &str, opts: &AddDirToEnvPathOpts) -> String {
-    render_fish_section(dir, opts, PathGuard::Positioned, fish_quote)
-}
-
-/// `quote_value` quotes the proxy variable's value.
-fn render_fish_section(
-    dir: &str,
-    opts: &AddDirToEnvPathOpts,
-    guard: PathGuard,
-    quote_value: fn(&str) -> String,
-) -> String {
-    if let Some(proxy) = opts.proxy_var_name {
-        let path_ref = match opts.proxy_var_sub_dir {
-            Some(sub_dir) => format!("${proxy}/{sub_dir}"),
-            None => format!("${proxy}"),
-        };
-        let quoted_ref = format!(r#""{path_ref}""#);
-        // The `Anywhere` block left a bare `$PROXY` unquoted.
-        let entry = match (guard, opts.proxy_var_sub_dir) {
-            (PathGuard::Anywhere, None) => &path_ref,
-            _ => &quoted_ref,
-        };
-        let condition = create_fish_condition(opts.position, guard, entry);
-        format!(
-            "set -gx {proxy} {value}\nif {condition}\n  set -gx PATH {path_value}\nend",
-            value = quote_value(dir),
-            path_value = create_fish_path_value(opts.position, &quoted_ref),
-        )
-    } else {
-        let quoted = fish_quote(dir);
-        format!(
-            "if {condition}\n  set -gx PATH {path_value}\nend",
-            condition = create_fish_condition(opts.position, guard, &quoted),
-            path_value = create_fish_path_value(opts.position, &quoted),
-        )
+/// The directory fish and pwsh look for their own config directory in:
+/// `$XDG_CONFIG_HOME`, or `~/.config` when that is unset or empty.
+fn xdg_config_home(
+    xdg_config_home: Option<OsString>,
+    home_dir: Option<PathBuf>,
+) -> Result<PathBuf, PathExtenderError> {
+    match xdg_config_home.filter(|dir| !dir.is_empty()) {
+        Some(dir) => Ok(PathBuf::from(dir)),
+        None => Ok(home_dir.ok_or(PathExtenderError::NoHomeDir)?.join(".config")),
     }
 }
 
-/// The fish condition that holds when `entry` (a quoted directory) still
-/// needs adding.
-fn create_fish_condition(position: AddingPosition, guard: PathGuard, entry: &str) -> String {
-    match (guard, position) {
-        (PathGuard::Positioned, AddingPosition::Start) => format!(r#"test "$PATH[1]" != {entry}"#),
-        (PathGuard::Positioned, AddingPosition::End) => format!(r#"test "$PATH[-1]" != {entry}"#),
-        (PathGuard::Anywhere, _) => format!("not string match -q -- {entry} $PATH"),
-    }
-}
-
-/// Wrap `value` in fish single quotes, escaping `\` and `'` (the only two
-/// characters fish recognizes inside single quotes), so fish treats it as a
-/// literal with no expansion.
-fn fish_quote(value: &str) -> String {
-    format!("'{}'", value.replace('\\', r"\\").replace('\'', r"\'"))
-}
-
-/// Build the fish `PATH` list value from a pre-quoted `entry` (a
-/// double-quoted variable reference for the proxy case, or a single-quoted
-/// literal directory for the no-proxy case).
-fn create_fish_path_value(position: AddingPosition, entry: &str) -> String {
-    match position {
-        AddingPosition::Start => format!("{entry} $PATH"),
-        AddingPosition::End => format!("$PATH {entry}"),
-    }
+/// The `env.nu` Nushell loads by default on `os`, a [`std::env::consts::OS`]
+/// string. Nushell ignores an `XDG_CONFIG_HOME` that is not an absolute path.
+fn nu_env_file_path(
+    os: &str,
+    xdg_config_home: Option<String>,
+    home_dir: Option<PathBuf>,
+) -> Result<PathBuf, PathExtenderError> {
+    let xdg_config_home = xdg_config_home.map(PathBuf::from).filter(|dir| dir.is_absolute());
+    let config_home = match xdg_config_home {
+        Some(dir) => dir,
+        None => home_dir
+            .ok_or(PathExtenderError::NoHomeDir)?
+            .join(if os == "macos" { "Library/Application Support" } else { ".config" }),
+    };
+    Ok(config_home.join("nushell/env.nu"))
 }
 
 fn setup_nu_shell(
+    config_file: PathBuf,
     dir: &Path,
     opts: &AddDirToEnvPathOpts,
 ) -> Result<PathExtenderReport, PathExtenderError> {
-    let config_file = home_dir()?.join(".config/nushell/env.nu");
     let new_settings = render_nu_settings(&dir.to_string_lossy(), opts);
     let content = wrap_section(opts.config_section_name, &new_settings);
     let (change_type, old_settings) = update_shell_config(&config_file, &content, &[], opts)?;
@@ -344,7 +314,7 @@ fn render_nu_settings(dir: &str, opts: &AddDirToEnvPathOpts) -> String {
 /// not perform command substitution or variable interpolation inside a plain
 /// double-quoted string (only `$"..."` interpolates), so the result is a
 /// literal with no expansion.
-fn nu_quote(value: &str) -> String {
+pub(super) fn nu_quote(value: &str) -> String {
     format!(r#""{}""#, value.replace('\\', r"\\").replace('"', r#"\""#))
 }
 
@@ -473,6 +443,8 @@ fn zdotdir_or_home() -> Result<PathBuf, PathExtenderError> {
     }
 }
 
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
+mod launching_shell;
 mod pwsh;
 
 #[cfg(test)]

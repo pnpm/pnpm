@@ -16,8 +16,11 @@
 //! process holds that lock, the engine is installed into a
 //! [`PrivateInstall`] of this process's own instead, and runs from there.
 
+pub(crate) use env_lockfile::EngineEnvRoot;
+
 use crate::{
     cli_args::{
+        pre_command::warn_unfiltered,
         reporter::SkippedDownloads,
         self_update::{
             install_pnpm::{
@@ -56,6 +59,10 @@ use pnpm_cmd_shim::{
 };
 use pnpm_config::Config;
 use pnpm_deps_restorer::materialization_plan::probe_engine_name;
+use pnpm_env_installer::{
+    RecordedEntries,
+    read_resolved_package_manager,
+};
 use pnpm_lockfile::{
     EnvLockfile,
     PackageKey,
@@ -120,36 +127,51 @@ impl InstalledEngine {
 /// Install the `pm` engine for `version` into the global virtual store, or
 /// privately when its slot is held, and return where its bins are linked.
 ///
-/// `env_root` is where the engine's env lockfile (its resolved package
-/// closure) is written, under the pnpm home directory. `spec` is the
-/// user's bare specifier (a version, range, or dist-tag) and `version` the
-/// exact version it resolved to. `force_resync` and `frozen_lockfile` are
-/// the [`resolve_package_manager_integrities`] flags of the same name; only
-/// a caller whose `env_root` is the project itself passes the latter, since
-/// a global env lockfile is not what `--frozen-lockfile` freezes.
+/// `spec` is the user's bare specifier (a version, range, or dist-tag) and
+/// `version` the exact version it resolved to. A project's env lockfile
+/// records `spec`. The global one belongs to a single version, so it records
+/// that instead. `recorded_entries` and `frozen_lockfile` are the
+/// [`resolve_package_manager_integrities`] arguments of the same name; only
+/// a caller whose `env_record` is the project itself passes the latter,
+/// since a global env lockfile is not what `--frozen-lockfile` freezes.
 ///
 /// [`resolve_package_manager_integrities`]: pnpm_env_installer::resolve_package_manager_integrities
 pub(crate) async fn install_engine_to_store<Reporter: self::Reporter + 'static>(
     config: &'static Config,
     pm: PackageManager,
-    env_root: &Path,
+    env_record: &EngineEnvRoot,
     spec: &str,
     version: &str,
     frozen_lockfile: bool,
-    force_resync: bool,
+    recorded_entries: RecordedEntries,
 ) -> miette::Result<InstalledEngine> {
     let packages = registry_engine_packages(pm, version)?;
+    let (env_root, spec) = match env_record {
+        EngineEnvRoot::Global => (&global_engine_env_root(config, pm, version)?, version),
+        EngineEnvRoot::Project(env_root) => (env_root, spec),
+    };
     let config = package_manager_engine_config(config)?.leak();
-    fs::create_dir_all(env_root)
-        .into_diagnostic()
-        .wrap_err_with(|| {
-            format!("create the package-manager env directory at {}", env_root.display())
-        })?;
-    let env = {
-        let _lock = package_manager_env_lock::<Reporter>(config).await?;
-        // Resolve the package-manager closure into the env lockfile (a no-op
-        // when this spec+version is already recorded there and a resync is
-        // not forced).
+    // Before the lock, so a recorded engine waits for no other process. The
+    // file is replaced atomically.
+    let recorded = match recorded_entries {
+        RecordedEntries::Reuse => {
+            read_resolved_package_manager(env_root, packages.pinned, spec, version)
+                .map_err(miette::Report::new)
+                .wrap_err("read the recorded package manager dependencies")?
+        }
+        RecordedEntries::Resync => None,
+    };
+    let env = if let Some(env) = recorded {
+        env
+    } else {
+        fs::create_dir_all(env_root)
+            .into_diagnostic()
+            .wrap_err_with(|| {
+                format!("create the package-manager env directory at {}", env_root.display())
+            })?;
+        let _lock = package_manager_env_lock::<Reporter>(config, env_root).await?;
+        // Reads the env lockfile again: the wait may have been for a process
+        // that recorded this very version.
         config_deps::sync_engine_dependencies(
             config,
             env_root,
@@ -157,11 +179,12 @@ pub(crate) async fn install_engine_to_store<Reporter: self::Reporter + 'static>(
             spec,
             version,
             frozen_lockfile,
-            force_resync,
+            recorded_entries,
         )
         .await?
     };
-    install_engine_from_env_with_config::<Reporter>(config, pm, &env, version).await
+    let global_record = (*env_record == EngineEnvRoot::Global).then_some(env_root.as_path());
+    install_engine_from_env_with_config::<Reporter>(config, pm, &env, version, global_record).await
 }
 
 pub(crate) async fn install_engine_from_env<Reporter: self::Reporter + 'static>(
@@ -171,7 +194,7 @@ pub(crate) async fn install_engine_from_env<Reporter: self::Reporter + 'static>(
     version: &str,
 ) -> miette::Result<InstalledEngine> {
     let config = package_manager_engine_config(config)?.leak();
-    install_engine_from_env_with_config::<Reporter>(config, pm, env, version).await
+    install_engine_from_env_with_config::<Reporter>(config, pm, env, version, None).await
 }
 
 /// The packages that make up `pm` at `version`. Errors for an engine that
@@ -185,22 +208,58 @@ fn registry_engine_packages(pm: PackageManager, version: &str) -> miette::Result
         })
 }
 
+/// `global_record` is the directory `env` was read from when that is the
+/// global record of `version`, which an install that disproves it removes.
 async fn install_engine_from_env_with_config<Reporter: self::Reporter + 'static>(
     config: &'static Config,
     pm: PackageManager,
     env: &EnvLockfile,
     version: &str,
+    global_record: Option<&Path>,
 ) -> miette::Result<InstalledEngine> {
     let package = registry_engine_packages(pm, version)?;
-    let _store_lock =
-        config.store_dir.lock_for_use().wrap_err("lock the package-manager engine store")?;
-    let engine = find_or_install_engine::<Reporter>(config, pm, env, version, package).await?;
+    if let Some(engine) = installed_engine(config, env, package, version)? {
+        return Ok(engine);
+    }
+    let _store_lock = config.store_dir
+        .lock_for_use(warn_unfiltered)
+        .wrap_err("lock the package-manager engine store")?;
+    let engine = install_missing_engine::<Reporter>(config, pm, env, version, package)
+        .await
+        .inspect_err(|error| {
+            if let Some(env_root) = global_record
+                && disproves_record(error)
+            {
+                forget_global_record(config, env_root, env);
+            }
+        })?;
+    hold_engine(config, engine)
+}
+
+/// The engine, when it is already in its slot with its bins linked. It needs
+/// neither the signature check nor the install, so it does not wait for the
+/// prune of another store.
+fn installed_engine(
+    config: &Config,
+    env: &EnvLockfile,
+    package: EnginePackages,
+    version: &str,
+) -> miette::Result<Option<InstalledEngine>> {
+    let _store_lock = config.store_dir
+        .lock_for_slot_lookup(warn_unfiltered)
+        .wrap_err("lock the package-manager engine store")?;
+    linked_engine_bins(config, env, package, version)
+        .map(|engine| hold_engine(config, engine))
+        .transpose()
+}
+
+/// Hold the slot that `engine` runs from. The caller holds a store lock, so
+/// a prune cannot remove the slot between finding it and holding it.
+fn hold_engine(config: &Config, engine: InstalledEngine) -> miette::Result<InstalledEngine> {
     // A frozen store records no use, as it does for `crate:` tool builds.
     if engine.private_install.is_some() || config.frozen_store {
         return Ok(engine);
     }
-    // Under the store lock, so a prune cannot remove the slot between
-    // finding it and holding it.
     let slot_in_use = engine.bin_dir
         .parent()
         .map(hold_engine_slot)
@@ -228,19 +287,13 @@ fn hold_engine_slot(slot: &Path) -> miette::Result<Option<SlotInUse>> {
     }
 }
 
-async fn find_or_install_engine<Reporter: self::Reporter + 'static>(
+async fn install_missing_engine<Reporter: self::Reporter + 'static>(
     config: &'static Config,
     pm: PackageManager,
     env: &EnvLockfile,
     version: &str,
     package: EnginePackages,
 ) -> miette::Result<InstalledEngine> {
-    // An engine already in its slot, with its bins linked, skips both the
-    // signature check and the install.
-    if let Some(engine) = linked_engine_bins(config, env, package, version) {
-        return Ok(engine);
-    }
-
     // A task runner that pins `packageManager` spawns many `pnpm run`
     // children at once, all of which reach this point together on a cold
     // cache; without the lock, one clears the slot out from under another
@@ -394,20 +447,6 @@ fn package_manager_engine_store_root(global_pkg_dir: &Path) -> PathBuf {
     package_manager_home(global_pkg_dir).join("package-manager-store")
 }
 
-/// Where an engine's env lockfile lives, the file that pins the bytes of
-/// every package the engine is installed from.
-///
-/// pnpm's own stays in the global packages directory, where earlier
-/// releases already wrote it. The other package managers get a directory
-/// each, so resolving one never rewrites another's pins.
-pub(crate) fn engine_env_root(config: &Config, pm: PackageManager) -> miette::Result<PathBuf> {
-    let global_pkg_dir = config.global_pkg_dir.as_ref().ok_or(EngineError::NoGlobalDir)?;
-    if pm == PackageManager::Pnpm {
-        return Ok(global_pkg_dir.clone());
-    }
-    Ok(package_manager_home(global_pkg_dir).join("package-manager-envs").join(pm.name()))
-}
-
 /// The pnpm home directory, derived from the versioned global packages
 /// directory (`<home>/global/<version>`) it contains.
 fn package_manager_home(global_pkg_dir: &Path) -> &Path {
@@ -552,9 +591,16 @@ fn remove_dir_if_not_symlink(path: &Path) -> std::io::Result<()> {
     }
 }
 
+mod env_lockfile;
+
 mod linked_bins;
 
 mod locks;
+use env_lockfile::{
+    disproves_record,
+    forget_global_record,
+    global_engine_env_root,
+};
 use linked_bins::{
     linked_engine_bins,
     populated_engine_slot,

@@ -10,10 +10,18 @@ use crate::{
     state::State,
 };
 use miette::Context;
+use pnpm_lockfile::Lockfile;
 use pnpm_package_manager::{
     FrozenVirtualStoreClean,
     PreparedFrozenInstall,
 };
+use std::{
+    collections::HashSet,
+    path::PathBuf,
+    sync::Arc,
+};
+
+type DeployDirs<'a> = &'a (dyn Fn(&Lockfile) -> HashSet<PathBuf> + Sync);
 
 impl InstallArgs {
     /// Fail unless a frozen install of `selection` accepts the lockfile as it
@@ -21,18 +29,25 @@ impl InstallArgs {
     ///
     /// Supply-chain policies are not applied: the caller installs from the
     /// lockfile afterwards, and that install applies them.
-    pub(crate) async fn check_frozen_lockfile_is_current(
+    pub(crate) async fn check_frozen_lockfile_is_current<
+        Reporter: pnpm_reporter::Reporter + 'static,
+    >(
         &self,
         state: &State,
         selection: Option<&InstallFamilySelection>,
-    ) -> miette::Result<()> {
+        deploy_dirs: Option<DeployDirs<'_>>,
+    ) -> miette::Result<Option<Arc<Lockfile>>> {
         let lockfile_path = state.lockfile_path();
         let mut link = self.resolve_link_options(state.config, &lockfile_path, true);
         link.lockfile.trust = true;
-        self.build_local_install(state, link)
-            .validate_frozen(selection.map(workspace_install_selection))
-            .await
-            .wrap_err("validating frozen lockfile")
+        let install = self.build_local_install(state, link);
+        let selection = selection.map(workspace_install_selection);
+        if deploy_dirs.is_some() {
+            install.validate_frozen::<Reporter>(selection, deploy_dirs).await
+        } else {
+            install.validate_frozen::<pnpm_reporter::SilentReporter>(selection, None).await
+        }
+        .wrap_err("validating frozen lockfile")
     }
 
     /// Validate pre-clean invariants and prepare frozen-lockfile hook/verification

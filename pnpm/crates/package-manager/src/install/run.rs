@@ -3,9 +3,11 @@ pub(crate) use fast_path::{
     register_workspace_in_store,
 };
 pub(crate) use manifests::hook_one_manifest;
+pub use manifests::reconcile_deploy_lockfile;
 pub use missing_project_overrides::MissingProjectOverrides;
 pub(crate) use validate_frozen::PreparedFrozenRun;
 pub use validate_frozen::{
+    DeployPreResolution,
     FrozenVirtualStoreClean,
     PreparedFrozenInstall,
 };
@@ -54,15 +56,18 @@ use super::{
     InstallRunOptions,
     configured_or_discovered_workspace_dir,
     lockfile_root_dir,
+    prune_and_record_exclusions,
 };
 use crate::{
+    MatureExclusions,
     PolicyExcludes,
     PreferredVersionsOverride,
     ProjectMutation,
     UpdateSeedPolicy,
     catalog_cleanup::{
+        checks_workspace_entries,
         lockfile_catalogs,
-        post_install_prune,
+        repeat_install_trust_warning,
         write_workspace_catalogs,
         write_workspace_catalogs_selected,
     },
@@ -125,7 +130,7 @@ where
     ) -> Result<(), InstallError> {
         pnpm_deps_restorer::SideEffectsCacheKey::check(self.context.config)
             .map_err(InstallError::SideEffectsCacheKey)?;
-        let store_lock = lock_store(self.context.config)?;
+        let store_lock = lock_store::<Reporter>(self.context.config)?;
         let mut time_machine_exclusions = super::time_machine::TimeMachineExclusions::empty();
         // The branch lockfiles become disposable only once the merge has
         // been written for good. An install that neither reads nor saves a
@@ -170,14 +175,8 @@ where
         time_machine_exclusions: &mut super::time_machine::TimeMachineExclusions,
     ) -> Result<(), InstallError> {
         let (config, manifest) = (self.context.config, self.context.manifest);
-        let record_state = options.save.workspace_state
-            && config.shares_one_lockfile()
-            && crate::PrunedInstallExclusions::enabled(config)
-            && !mode::effective_lockfile_only(
-                config,
-                self.execution.lockfile_only,
-                options.rebuild.as_ref(),
-            );
+        let wanted = self.context.lockfile;
+        let mature = MatureExclusions::for_install(self.lockfile_policy.frozen);
         let outcome = Box::pin(self.run_inner_impl::<Reporter>(
             options,
             tool_resolver,
@@ -188,27 +187,26 @@ where
             Lockfile::clean_git_branch_lockfiles(&lockfile_dir)
                 .map_err(InstallError::CleanGitBranchLockfiles)?;
         }
-        if prune_excludes
-            && let InstallRunOutcome::LockfileSettled { workspace_manifest_dir } = outcome
-        {
-            let installed = record_state
-                .then(|| {
-                    super::InstalledWorkspaceState::from_project(
-                        config.lockfile_dir_for(&workspace_manifest_dir),
-                        config,
-                    )
-                })
-                .flatten();
-            let pruned = post_install_prune(config, Some(&workspace_manifest_dir), manifest)
-                .map_err(InstallError::WriteWorkspaceManifest)?;
-            if let Some(installed) = installed {
-                installed.record_pruned_exclusions::<Reporter>(config, &pruned);
-            }
+        if !prune_excludes {
+            return Ok(());
         }
-        Ok(())
+        let InstallRunOutcome::LockfileSettled { workspace_manifest_dir } = outcome else {
+            if let Some(message) = repeat_install_trust_warning(config, manifest, wanted) {
+                pnpm_reporter::emit_global_warning::<Reporter>(&message);
+            }
+            return Ok(());
+        };
+        prune_and_record_exclusions::<Reporter>(
+            config,
+            Some(&workspace_manifest_dir),
+            manifest,
+            mature,
+        )
+        .await
+        .map_err(InstallError::WriteWorkspaceManifest)
     }
 
-    /// Whether this run owes the [`post_install_prune`] pass over the
+    /// Whether this run owes the [`prune_and_record_exclusions`] pass over the
     /// `minimumReleaseAgeExclude` / `trustPolicyExclude` lists and the
     /// permission entries. `add`, `update` and `remove` run it
     /// themselves once their manifest edits are persisted; the
@@ -222,9 +220,7 @@ where
             && self.context.config.lockfile
             && options.save.writes_lockfile()
             && !self.execution.dry_run
-            && (self.context.config.minimum_release_age_exclude_prune
-                || self.context.config.trust_policy_exclude_prune
-                || self.context.config.prunes_unused_permissions())
+            && checks_workspace_entries(self.context.config)
     }
 
     /// Separate what every phase reads from what one of them consumes.

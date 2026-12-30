@@ -36,7 +36,7 @@ pub(super) async fn resolve_added_tool(
             &version,
             None,
             requested,
-            inputs.add.range_spec_style,
+            inputs.add.range_spec_style.style(),
         ),
         // A tag that is not a version is selected by name.
         Err(_) => version,

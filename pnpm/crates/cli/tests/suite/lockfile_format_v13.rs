@@ -23,6 +23,8 @@ use std::{
     process::Command,
 };
 
+mod peer_expansion;
+
 #[test]
 fn install_writes_the_v13_lockfile_and_a_frozen_install_reads_it() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init().add_mocked_registry();

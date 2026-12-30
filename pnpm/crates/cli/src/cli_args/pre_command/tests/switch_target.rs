@@ -6,10 +6,12 @@ use super::{
     write_lockfile,
     write_manifest,
 };
+use crate::engine_pm::install::EngineEnvRoot;
 use pnpm_config::{
     Config,
     PmOnFail,
 };
+use pnpm_env_installer::RecordedEntries;
 use tempfile::TempDir;
 
 #[test]
@@ -22,11 +24,7 @@ fn switch_target_uses_global_env_when_lockfile_is_disabled() {
     write_dev_engine_manifest(root.path(), "99.0.0");
 
     let target = switch_target(
-        &Config {
-            lockfile: false,
-            global_pkg_dir: Some(global_pkg_dir.clone()),
-            ..Config::default()
-        },
+        &Config { lockfile: false, global_pkg_dir: Some(global_pkg_dir), ..Config::default() },
         &pin_roots(root.path()),
         false,
     )
@@ -36,13 +34,13 @@ fn switch_target_uses_global_env_when_lockfile_is_disabled() {
     let SwitchSource::Resolve {
         env_root,
         frozen_lockfile: false,
-        force_resync: false,
+        recorded_entries: RecordedEntries::Reuse,
         locked_version: None,
     } = target.source
     else {
         panic!("expected resolve target into the global env, got {:?}", target.source);
     };
-    assert_eq!(env_root, global_pkg_dir);
+    assert_eq!(env_root, EngineEnvRoot::Global);
 }
 
 #[test]
@@ -142,13 +140,13 @@ fn switch_target_discards_package_manager_lockfile_resolution_with_non_integrity
     let SwitchSource::Resolve {
         env_root,
         frozen_lockfile: false,
-        force_resync: true,
+        recorded_entries: RecordedEntries::Resync,
         locked_version,
     } = target.source
     else {
         panic!("expected a forced re-resolve, got {:?}", target.source);
     };
-    assert_eq!(env_root, root.path());
+    assert_eq!(env_root, EngineEnvRoot::Project(root.path().to_path_buf()));
     assert_eq!(locked_version.as_deref(), Some("9.3.0"));
 }
 
@@ -165,13 +163,13 @@ fn switch_target_discards_package_manager_lockfile_dependency_with_non_registry_
     let SwitchSource::Resolve {
         env_root,
         frozen_lockfile: false,
-        force_resync: true,
+        recorded_entries: RecordedEntries::Resync,
         locked_version,
     } = target.source
     else {
         panic!("expected a forced re-resolve, got {:?}", target.source);
     };
-    assert_eq!(env_root, root.path());
+    assert_eq!(env_root, EngineEnvRoot::Project(root.path().to_path_buf()));
     assert_eq!(locked_version.as_deref(), Some("9.3.0"));
 }
 
@@ -189,13 +187,13 @@ fn switch_target_reresolves_when_locked_version_no_longer_satisfies_range() {
     let SwitchSource::Resolve {
         env_root,
         frozen_lockfile: false,
-        force_resync: false,
+        recorded_entries: RecordedEntries::Reuse,
         locked_version: None,
     } = target.source
     else {
         panic!("expected resolve target");
     };
-    assert_eq!(env_root, root.path());
+    assert_eq!(env_root, EngineEnvRoot::Project(root.path().to_path_buf()));
 }
 
 #[test]
@@ -208,7 +206,7 @@ fn switch_target_uses_global_env_for_legacy_package_manager_field() {
     write_manifest(root.path(), r#"{"packageManager":"pnpm@9.3.0"}"#);
 
     let target = switch_target(
-        &Config { global_pkg_dir: Some(global_pkg_dir.clone()), ..Config::default() },
+        &Config { global_pkg_dir: Some(global_pkg_dir), ..Config::default() },
         &pin_roots(root.path()),
         false,
     )
@@ -218,14 +216,14 @@ fn switch_target_uses_global_env_for_legacy_package_manager_field() {
     let SwitchSource::Resolve {
         env_root,
         frozen_lockfile: false,
-        force_resync: false,
+        recorded_entries: RecordedEntries::Reuse,
         locked_version: None,
     } = target.source
     else {
         panic!("expected resolve target");
     };
     assert_eq!(target.spec, "9.3.0");
-    assert_eq!(env_root, global_pkg_dir);
+    assert_eq!(env_root, EngineEnvRoot::Global);
 }
 
 #[test]
@@ -264,13 +262,13 @@ fn switch_target_refuses_to_record_a_persisting_pin_under_frozen_lockfile() {
     let SwitchSource::Resolve {
         env_root,
         frozen_lockfile: true,
-        force_resync: false,
+        recorded_entries: RecordedEntries::Reuse,
         locked_version: None,
     } = target.source
     else {
         panic!("expected a frozen resolve target, got {:?}", target.source);
     };
-    assert_eq!(env_root, root.path());
+    assert_eq!(env_root, EngineEnvRoot::Project(root.path().to_path_buf()));
 }
 
 #[test]
@@ -283,7 +281,7 @@ fn switch_target_leaves_the_global_env_writable_under_frozen_lockfile() {
     write_manifest(root.path(), r#"{"packageManager":"pnpm@9.3.0"}"#);
 
     let target = switch_target(
-        &Config { global_pkg_dir: Some(global_pkg_dir.clone()), ..Config::default() },
+        &Config { global_pkg_dir: Some(global_pkg_dir), ..Config::default() },
         &pin_roots(root.path()),
         true,
     )
@@ -293,13 +291,13 @@ fn switch_target_leaves_the_global_env_writable_under_frozen_lockfile() {
     let SwitchSource::Resolve {
         env_root,
         frozen_lockfile: false,
-        force_resync: false,
+        recorded_entries: RecordedEntries::Reuse,
         locked_version: None,
     } = target.source
     else {
         panic!("expected an unfrozen resolve target, got {:?}", target.source);
     };
-    assert_eq!(env_root, global_pkg_dir);
+    assert_eq!(env_root, EngineEnvRoot::Global);
 }
 
 #[test]
