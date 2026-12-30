@@ -1,7 +1,10 @@
 use crate::process::Command;
 #[cfg(windows)]
 use crate::{
-    script_args::quote_for_cmd,
+    script_args::{
+        ArgQuoting,
+        build_command,
+    },
     shell::{
         is_windows_batch_file,
         select_shell,
@@ -31,12 +34,9 @@ fn escaped_batch_command(program: &Path, args: &[String]) -> Option<Command> {
     if !is_windows_batch_file(program) || !path.contains(['%', '^']) {
         return None;
     }
-    let shell = select_shell(None, true).ok()?;
-    let mut line = quote_for_cmd(path, false);
-    for arg in args {
-        line.push(' ');
-        line.push_str(&quote_for_cmd(arg, true));
-    }
+    let shell = select_shell(None, cfg!(windows)).ok()?;
+    let path = ArgQuoting::Cmd { double_escape: false }.quote(path);
+    let line = build_command(&path, args, ArgQuoting::Cmd { double_escape: true });
     let mut command = Command::new(shell.program);
     command.args(shell.args);
     // `/s` strips this outer pair of quotes and keeps the rest of the line.

@@ -24,6 +24,13 @@ impl ArgQuoting {
     pub(crate) fn cmd(script: &str, search_path: &OsStr, cwd: &Path) -> Self {
         ArgQuoting::Cmd { double_escape: ends_with_batch_file(script, search_path, cwd) }
     }
+
+    pub(crate) fn quote(self, arg: &str) -> String {
+        match self {
+            ArgQuoting::Posix => posix_quote(arg),
+            ArgQuoting::Cmd { double_escape } => quote_for_cmd(arg, double_escape),
+        }
+    }
 }
 
 /// Append `args` to `script` so that the script's command receives each of
@@ -34,10 +41,7 @@ pub(crate) fn build_command(script: &str, args: &[String], quoting: ArgQuoting) 
     }
     let quoted = args
         .iter()
-        .map(|arg| match quoting {
-            ArgQuoting::Posix => posix_quote(arg),
-            ArgQuoting::Cmd { double_escape } => quote_for_cmd(arg, double_escape),
-        })
+        .map(|arg| quoting.quote(arg))
         .collect::<Vec<_>>()
         .join(" ");
     format!("{script} {quoted}")
