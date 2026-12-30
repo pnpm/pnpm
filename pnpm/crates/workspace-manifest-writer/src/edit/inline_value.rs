@@ -44,8 +44,20 @@ fn splits_like_yaml(text: &str, start: usize, value: &Value) -> bool {
     };
     collection.value_starts().count() == entries.len()
         && collection
-            .value_starts()
-            .all(|(key, value_start)| {
-                entries.get(key).is_some_and(|value| splits_like_yaml(text, value_start, value))
+            .mapping_raw_entries(text)
+            .all(|(key, _, _, span)| {
+                entries
+                    .get(key)
+                    .is_some_and(|value| {
+                        decodes_to(&text[span.clone()], value)
+                            && splits_like_yaml(text, span.start, value)
+                    })
             })
+}
+
+/// Whether `value_text` is on its own the whole of a flow entry's `value`. An
+/// alias is not, because its anchor is elsewhere.
+fn decodes_to(value_text: &str, value: &Value) -> bool {
+    serde_saphyr::from_str::<[Value; 1]>(&format!("[{value_text}]"))
+        .is_ok_and(|[decoded]| decoded == *value)
 }

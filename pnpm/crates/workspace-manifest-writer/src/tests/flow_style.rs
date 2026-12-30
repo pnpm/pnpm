@@ -233,6 +233,21 @@ fn a_flow_mapping_below_its_key_that_would_be_misread_is_kept() {
 }
 
 #[test]
+fn a_flow_mapping_below_its_key_with_misread_scalar_boundaries_is_kept() {
+    let original =
+        "overrides:\n  { a: link:../a's, b: 'link:../b, b: fake, c: fake', c: link:../c's }\n";
+    let out = run_remove_overrides(Some(original), &["c"]);
+    assert_eq!(out.as_deref(), Some(original));
+}
+
+#[test]
+fn removing_an_anchored_scalar_from_a_flow_mapping_below_its_key_moves_the_anchor() {
+    let original = "overrides:\n  { a: &version 1.0.0, b: 2.0.0 }\npeerVersion: *version\n";
+    let out = run_remove_overrides(Some(original), &["a"]);
+    assert_eq!(out.as_deref(), Some("overrides:\n  { b: 2.0.0 }\npeerVersion: &version 1.0.0\n"));
+}
+
+#[test]
 fn a_multiline_flow_mapping_is_refused_rather_than_flattened() {
     let dir = TempDir::new().expect("temp dir");
     let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
