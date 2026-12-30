@@ -384,6 +384,24 @@ pub fn resolve_workspace_package_dir(root_dir: &Path, manifest: &DependencyManif
     }
 }
 
+/// The project directory and the publish directory that `recorded`, the
+/// directory of an injected workspace project, is made of. The resolver
+/// records [`resolve_workspace_package_dir`] with its `..` segments, so
+/// `packages/a/../b` is project `packages/a`, which publishes from `../b`.
+/// `None` for a directory that no `..` leaves a project through.
+#[must_use]
+pub fn split_outside_publish_directory(recorded: &str) -> Option<(&str, &str)> {
+    recorded
+        .match_indices("/..")
+        .find(|(index, separator)| {
+            let rest = &recorded[index + separator.len()..];
+            let project_name = recorded[..*index].rsplit('/').next();
+            (rest.is_empty() || rest.starts_with('/'))
+                && !matches!(project_name, None | Some("" | "." | ".."))
+        })
+        .map(|(index, _)| (&recorded[..index], &recorded[index + 1..]))
+}
+
 fn forward_slashes(input: String) -> String {
     if input.contains('\\') { input.replace('\\', "/") } else { input }
 }

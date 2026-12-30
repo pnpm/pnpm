@@ -10,6 +10,7 @@ use pnpm_lockfile::{
     Lockfile,
     LockfileResolution,
     PackageMetadata,
+    ProjectSnapshot,
 };
 use pnpm_package_manifest::DependencyGroup;
 use std::{
@@ -33,14 +34,36 @@ pub(super) fn apply_injected_copy_bumps(
     let bumps_by_dir = bumps_by_copied_dir(lockfile, manifests, declarations);
     for metadata in lockfile.packages.iter_mut().flat_map(HashMap::values_mut) {
         let LockfileResolution::Directory(directory) = &metadata.resolution else { continue };
-        let bumps = bumps_by_dir.get(&directory.source_dir(Path::new("")));
-        for bump in bumps.into_iter().flatten() {
+        let bumps = match outside_publisher(&lockfile.importers, &directory.directory) {
+            Some(importer_id) => recorded_bumps(manifests, declarations, importer_id),
+            None => bumps_by_dir
+                .get(&directory.source_dir(Path::new("")))
+                .cloned()
+                .unwrap_or_default(),
+        };
+        for bump in bumps {
             move_recorded_range(metadata, bump);
         }
     }
 }
 
-/// The bumps a copy records, by the directory it is made from, relative to the
+/// The importer whose directory `recorded` leaves to reach the directory the
+/// importer publishes from. It describes the copy, as the frozen install
+/// check reads it.
+fn outside_publisher<'a>(
+    importers: &'a HashMap<String, ProjectSnapshot>,
+    recorded: &str,
+) -> Option<&'a str> {
+    let (project, publish_dir) =
+        pnpm_resolving_npm_resolver::split_outside_publish_directory(recorded)?;
+    let (importer_id, importer) = importers.get_key_value(project)?;
+    let same_dir = |dir: &str| pnpm_fs::lexical_normalize(&Path::new(project).join(dir));
+    (same_dir(importer.linked_publish_directory()?) == same_dir(publish_dir)).then_some(
+        &**importer_id,
+    )
+}
+
+/// The bumps other copies record, by the directory it is made from, relative to the
 /// lockfile. They come from the project whose manifest describes the directory:
 /// the nearest one above it that publishes from it, else the one in it. See
 /// [`pnpm_resolving_local_resolver::local_directory_manifest`].

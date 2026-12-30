@@ -591,14 +591,15 @@ packages:
 
 /// Two projects claim the directory `lib/dist`: `lib`, which publishes from it,
 /// and the project in it. `lib` describes its copies. `sibling` publishes from
-/// `lib` without being above it, so `lib` describes its own copies as well.
+/// `lib` without being above it, and describes only the copies recorded by a
+/// path through it.
 #[test]
 fn a_copy_follows_the_project_that_describes_its_directory() {
     let importer = "dependencies: {foo: {specifier: ^1.0.0, version: 1.2.0}}";
     let old = [Some("^1.0.0"), None, None];
     let new = [Some("^1.2.0"), None, None];
-    for (updated, lib_copy, dist_copy) in
-        [("lib", new, new), ("lib/dist", old, old), ("sibling", old, old)]
+    for (updated, lib_copy, dist_copy, sibling_copy) in
+        [("lib", new, new, old), ("lib/dist", old, old, old), ("sibling", old, old, new)]
     {
         let mut lockfile = lockfile(&format!(
             r"
@@ -614,6 +615,9 @@ packages:
   lib@file:lib/dist:
     resolution: {{directory: lib/dist, type: directory}}
     specifiers: {{dependencies: {{foo: ^1.0.0}}}}
+  sibling@file:sibling/../lib:
+    resolution: {{directory: sibling/../lib, type: directory}}
+    specifiers: {{dependencies: {{foo: ^1.0.0}}}}
 ",
         ));
         let mut bumps = bumps(&[("foo", DependencyGroup::Prod, "^1.0.0")]);
@@ -623,5 +627,7 @@ packages:
 
         assert_eq!(ranges_of_copy(&lockfile, "lib@file:lib"), lib_copy, "{updated}");
         assert_eq!(ranges_of_copy(&lockfile, "lib@file:lib/dist"), dist_copy, "{updated}");
+        let sibling = ranges_of_copy(&lockfile, "sibling@file:sibling/../lib");
+        assert_eq!(sibling, sibling_copy, "{updated}");
     }
 }

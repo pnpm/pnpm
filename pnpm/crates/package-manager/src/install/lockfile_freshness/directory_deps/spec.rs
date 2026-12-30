@@ -1,6 +1,7 @@
 use super::{
     ProjectManifestsByDir,
     injected_manifest::{
+        named_publisher_manifest,
         publishing_project_manifest,
         target_manifest,
         workspace_path_matches_target,
@@ -368,9 +369,14 @@ fn target_dir_satisfies(
     expected_name: &str,
     range: &str,
 ) -> bool {
-    let Some(pkg_json) = target_manifest(dirs, target_dir) else {
-        return false;
+    let satisfies = |manifest: std::borrow::Cow<'_, serde_json::Value>| {
+        manifest_satisfies(&manifest, expected_name, range)
     };
+    target_manifest(dirs, target_dir).is_some_and(satisfies)
+        || named_publisher_manifest(dirs, target_dir, expected_name).is_some_and(satisfies)
+}
+
+fn manifest_satisfies(pkg_json: &serde_json::Value, expected_name: &str, range: &str) -> bool {
     if pkg_json.get("name").and_then(serde_json::Value::as_str) != Some(expected_name) {
         return false;
     }

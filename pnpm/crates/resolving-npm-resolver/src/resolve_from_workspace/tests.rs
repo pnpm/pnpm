@@ -21,6 +21,7 @@ use super::{
     ResolveFromWorkspaceError,
     ResolveFromWorkspaceOptions,
     SavedSpecifierOptions,
+    split_outside_publish_directory,
     try_resolve_from_workspace,
 };
 
@@ -447,4 +448,20 @@ fn workspace_pick_shared_by_two_projects_is_ambiguous() {
         .expect("foo@1.0.0 has one project")
         .expect("some");
     assert_eq!(result.id.as_str(), "link:../foo");
+}
+
+#[test]
+fn a_recorded_directory_splits_where_it_leaves_the_project() {
+    for (recorded, expected) in [
+        ("packages/a/../b", Some(("packages/a", "../b"))),
+        ("packages/a/../../dist/a", Some(("packages/a", "../../dist/a"))),
+        ("../a/../b", Some(("../a", "../b"))),
+        ("packages/a/..", Some(("packages/a", ".."))),
+        ("packages/a/dist", None),
+        ("packages/..a/b", None),
+        ("../../b", None),
+        ("", None),
+    ] {
+        assert_eq!(split_outside_publish_directory(recorded), expected, "{recorded}");
+    }
 }

@@ -63,18 +63,28 @@ pub(crate) fn dependency_manifests_by_dir(
 /// from.
 pub(in crate::install::lockfile_freshness) struct InjectedDirectory<'a> {
     pub(in crate::install::lockfile_freshness) dir: &'a Path,
+    /// `dir` as the lockfile records it, relative to `lockfile_dir`.
+    pub(in crate::install::lockfile_freshness) recorded: &'a str,
+    pub(in crate::install::lockfile_freshness) lockfile_dir: &'a Path,
     /// Bounds the publishing project that describes `dir`, as it bounds the
     /// resolver's search.
     pub(in crate::install::lockfile_freshness) workspace_root: &'a Path,
     pub(in crate::install::lockfile_freshness) manifests_by_dir: &'a ProjectManifestsByDir<'a>,
 }
 
-/// The manifest [`local_directory_manifest`] describes the dependency with,
-/// before any hook, else the directory's name. `None` when a manifest fails
+/// The manifest of the project that `recorded` names as publishing from a
+/// directory outside itself, else the one [`local_directory_manifest`]
+/// describes the dependency with, before any hook, else the directory's name. `None` when a manifest fails
 /// to read, or when nothing describes the directory and it does not exist.
 pub(in crate::install::lockfile_freshness) fn unhooked_manifest(
     injected: &InjectedDirectory<'_>,
 ) -> Option<PackageManifest> {
+    if let Some(manifest) = outside_publisher_manifest(injected) {
+        return Some(PackageManifest::from_value(
+            injected.dir.join("package.json"),
+            manifest.into_owned(),
+        ));
+    }
     let directory = LocalDirectory {
         dir: injected.dir,
         usage: LocalDirectoryUse::Copied,
@@ -90,6 +100,64 @@ pub(in crate::install::lockfile_freshness) fn unhooked_manifest(
         None => return None,
     };
     Some(PackageManifest::from_value(injected.dir.join("package.json"), manifest))
+}
+
+/// The manifest of the project whose directory `recorded` leaves to reach the
+/// directory the project publishes from. [`local_directory_manifest`] looks
+/// for a publishing project only above the directory.
+fn outside_publisher_manifest<'a>(
+    injected: &InjectedDirectory<'a>,
+) -> Option<Cow<'a, serde_json::Value>> {
+    let (project, _) =
+        pnpm_resolving_npm_resolver::split_outside_publish_directory(injected.recorded)?;
+    let project_dir = pnpm_fs::lexical_normalize(&injected.lockfile_dir.join(project));
+    if !pnpm_fs::is_subdir(injected.workspace_root, &project_dir) {
+        return None;
+    }
+    let manifest = match injected.manifests_by_dir.get(&project_dir) {
+        Some(manifest) => Cow::Borrowed(manifest.value()),
+        None => Cow::Owned(
+            pnpm_package_manifest::safe_read_project_manifest_from_dir(&project_dir).ok()??,
+        ),
+    };
+    links_publish_directory(&project_dir, &manifest, injected.dir).then_some(manifest)
+}
+
+/// Whether other projects get `normalized_target` in place of the project at
+/// `project_dir`.
+fn links_publish_directory(
+    project_dir: &Path,
+    manifest: &serde_json::Value,
+    normalized_target: &Path,
+) -> bool {
+    pnpm_package_manifest::linked_publish_directory(manifest).is_some()
+        && pnpm_package_manifest::publishes_from_directory(project_dir, manifest, normalized_target)
+}
+
+/// The manifest of the loaded project called `name` that publishes from
+/// `target_dir`, wherever in the workspace the project is.
+pub(super) fn named_publisher_manifest<'a>(
+    dirs: &super::spec::SpecDirs<'a>,
+    target_dir: &Path,
+    name: &str,
+) -> Option<Cow<'a, serde_json::Value>> {
+    let normalized = pnpm_fs::lexical_normalize(target_dir);
+    if !pnpm_fs::is_subdir(dirs.workspace_root, &normalized) {
+        return None;
+    }
+    let target_exists = std::fs::symlink_metadata(&normalized).is_ok();
+    dirs.manifests_by_dir
+        .iter()
+        .filter(|(_, manifest)| {
+            manifest
+                .value()
+                .get("name")
+                .and_then(serde_json::Value::as_str)
+                == Some(name)
+        })
+        .filter(|(dir, manifest)| links_publish_directory(dir, manifest.value(), &normalized))
+        .filter(|(dir, _)| !target_exists || existing_target_stays_inside(dirs, dir, &normalized))
+        .find_map(|(dir, _)| project_or_disk_manifest(dirs, dir))
 }
 
 pub(super) fn workspace_path_matches_target(

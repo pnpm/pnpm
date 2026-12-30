@@ -65,6 +65,8 @@ impl DirectoryWalk<'_, '_> {
         };
         let injected = InjectedDirectory {
             dir: &dir,
+            recorded: directory,
+            lockfile_dir: self.inputs.lockfile_dir,
             workspace_root: self.inputs.config.workspace_dir
                 .as_deref()
                 .unwrap_or(self.inputs.lockfile_dir),

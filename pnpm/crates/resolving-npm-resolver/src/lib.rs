@@ -154,6 +154,7 @@ pub use resolve_from_workspace::{
     ResolveFromWorkspaceOptions,
     pick_matching_local_version_or_null,
     resolve_workspace_package_dir,
+    split_outside_publish_directory,
     try_resolve_from_workspace,
 };
 pub use trust_checks::{

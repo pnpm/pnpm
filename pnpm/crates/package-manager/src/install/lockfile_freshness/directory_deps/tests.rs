@@ -711,6 +711,8 @@ fn only_a_directory_without_a_manifest_is_described_by_its_name() {
     let describe = || {
         super::unhooked_manifest(&super::InjectedDirectory {
             dir: &dir,
+            recorded: "pkg",
+            lockfile_dir: tmp.path(),
             workspace_root: tmp.path(),
             manifests_by_dir: &manifests_by_dir,
         })
@@ -758,6 +760,8 @@ fn a_publish_directory_is_described_by_its_project_however_it_was_declared() {
     let describe = |dir: &Path| {
         super::unhooked_manifest(&super::InjectedDirectory {
             dir,
+            recorded: dir.to_str().expect("a UTF-8 path"),
+            lockfile_dir: &workspace_root,
             workspace_root: &workspace_root,
             manifests_by_dir: &manifests_by_dir,
         })
@@ -886,6 +890,8 @@ async fn directory_manifest_reader_agrees_across_callers() {
         .expect("a directory resolution carries its manifest");
         let checked = super::unhooked_manifest(&super::InjectedDirectory {
             dir,
+            recorded: dir.to_str().expect("a UTF-8 path"),
+            lockfile_dir: &workspace_root,
             workspace_root: &workspace_root,
             manifests_by_dir: &manifests_by_dir,
         })

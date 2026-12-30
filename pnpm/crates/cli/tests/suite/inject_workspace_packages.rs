@@ -12,6 +12,7 @@
 mod catalogs;
 mod edited_manifest;
 mod hardlink_refresh;
+mod outside_publish_directory;
 mod relative_peers;
 
 use assert_cmd::prelude::*;
