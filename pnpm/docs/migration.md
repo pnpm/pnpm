@@ -174,7 +174,9 @@ By default, pnpm links dependencies from the [global virtual store](./global-vir
 
 | pnpm 12 | pnpm 13 |
 | --- | --- |
-| `pnx -c cowsay hi` | `pnx --package cowsay -c 'cowsay hi'` |
+| `pnx -c cowsay hi` | `pnx --package cowsay -c cowsay hi` |
+
+With `--package`, a runtime name installs the npm package that shares its name. Spell the release with the [`runtime:` protocol](./cli/runtime.md) instead: `pnx --package node@runtime:22 -c node --version`.
 
 `pnpm create --shell-mode` still takes the starter kit name as its first argument.
 
