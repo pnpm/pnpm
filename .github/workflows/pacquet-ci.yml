@@ -82,6 +82,7 @@ jobs:
               - '!pnpr/crates/*/*.md'
               - '!pnpr/docker/*.md'
               - '!pnpr/client/*.md'
+              - '!vendor/*/*.md'
               - 'pnpm/**'
               - 'pnpr/**'
               - 'vendor/**'
