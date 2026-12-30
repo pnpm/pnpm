@@ -138,7 +138,7 @@ fn higher_priority_flat_workspace_hoisting_overrides_the_nested_setting() {
 
 #[test]
 fn unsetting_the_linker_restores_workspace_hoisting_unless_a_flat_alias_overrides_it() {
-    for flat_override in [None, Some(true)] {
+    for flat_override in [None, Some(true), Some(false)] {
         let defaults = Config::default();
         let mut config = Config::default();
         record_and_apply(
@@ -147,6 +147,7 @@ fn unsetting_the_linker_restores_workspace_hoisting_unless_a_flat_alias_override
         );
         if let Some(value) = flat_override {
             record_and_apply(&mut config, &json!({"hoistWorkspacePackages": value}));
+            config.cli_settings.insert("hoistWorkspacePackages".to_string());
         }
         config.forget_node_linker_aliases();
         config.explicit_settings.remove("nodeLinker");

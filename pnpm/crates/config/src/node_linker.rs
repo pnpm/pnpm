@@ -185,15 +185,16 @@ impl NodeLinkerSetting {
 
 impl Config {
     /// Drop the flat settings that mirror the recorded `nodeLinker` object
-    /// before that object is unset. A flat setting a source set to a
-    /// different value stays.
+    /// before that object is unset. CLI-owned settings and flat settings
+    /// with a different value stay.
     pub fn forget_node_linker_aliases(&mut self) {
         let Some(linker) = self.explicit_settings.get("nodeLinker").cloned() else { return };
         let Ok(linker) = serde_json::from_value::<NodeLinkerSetting>(linker) else { return };
         let mut mirrored = serde_json::Map::new();
         linker.mirror_flat_aliases(&mut mirrored);
         for (key, value) in mirrored {
-            if self.explicit_settings.get(&key) == Some(&value) {
+            if !self.cli_settings.contains(&key) && self.explicit_settings.get(&key) == Some(&value)
+            {
                 self.explicit_settings.remove(&key);
             }
         }
