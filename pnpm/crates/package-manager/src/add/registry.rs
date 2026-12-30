@@ -96,6 +96,12 @@ impl<'a> RegistryRequest<'a> {
     ) -> Result<Self, AddError> {
         Ok(Self { package_name, spec, trust_gate: add_trust_gate(inputs)? })
     }
+
+    /// A request for the npm name of a JSR package. The install resolves a
+    /// `jsr:` specifier without a trust check.
+    pub(super) fn jsr(package_name: &'a str, spec: &'a str) -> Self {
+        Self { package_name, spec, trust_gate: TrustGate::default() }
+    }
 }
 /// Resolve an explicit `add <name>@<spec>` registry specifier to the
 /// manifest range pnpm would record: the spec resolved to a concrete

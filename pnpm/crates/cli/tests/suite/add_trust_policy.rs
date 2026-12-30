@@ -186,3 +186,23 @@ fn jsr_selectors_are_not_checked() {
     assert_eq!(manifest(&workspace)["dependencies"]["@scope/example"], "jsr:^4.0.3");
     drop(root);
 }
+
+#[test]
+fn pins_a_declared_range_to_the_version_the_install_would_resolve() {
+    for (name, served, declared, saved) in [
+        ("example", "example", "^4.0.0", "4.0.1"),
+        ("@scope/example", "@jsr/scope__example", "jsr:^4.0.0", "jsr:4.0.3"),
+    ] {
+        let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+        let mut server = mockito::Server::new();
+        let _package = serve_downgraded_package(&mut server, served);
+        setup(&workspace, &server.url(), "");
+        let declaring = json!({ "dependencies": { name: declared } });
+        fs::write(workspace.join("package.json"), declaring.to_string()).unwrap();
+
+        add(&workspace, &[name, "--save-exact"]).assert().success();
+
+        assert_eq!(manifest(&workspace)["dependencies"][name], saved, "{declared}");
+        drop(root);
+    }
+}
