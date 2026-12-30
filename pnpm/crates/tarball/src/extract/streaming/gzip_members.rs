@@ -15,7 +15,10 @@ use super::{
 };
 use crate::{
     BodyHasher,
-    archive_integrity::TarHash,
+    archive_integrity::{
+        TarHash,
+        TarHashing,
+    },
 };
 use pnpm_store_dir::StoreDir;
 use ssri::Integrity;
@@ -172,17 +175,17 @@ fn finish_tar(
 }
 
 /// The streaming gzip extractor, also hashing the tar the archive
-/// decodes to when `learn_tar` holds.
+/// decodes to when `tar_hashing` asks for it.
 pub(crate) fn stream_extract_gzipped_tarball_with_tar(
     gz_data: &[u8],
     limits: TarLimits,
     store_dir: &StoreDir,
     ignore_file_pattern: Option<&IgnoreEntryFilter>,
-    learn_tar: bool,
+    tar_hashing: TarHashing,
 ) -> Result<crate::extract::ArchiveExtraction, TarballError> {
     let (extracted, tar) = extract_first_member(
         gz_data,
-        learn_tar.then(|| BodyHasher::new(None)),
+        (tar_hashing == TarHashing::Compute).then(|| BodyHasher::new(None)),
         limits,
         store_dir,
         ignore_file_pattern,

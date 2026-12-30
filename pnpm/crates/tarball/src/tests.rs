@@ -6,7 +6,10 @@ use super::{
     RetryOpts,
     SharedReportedProgressKeys,
     TarLimits,
-    archive_integrity::ArchiveVerification,
+    archive_integrity::{
+        ArchiveVerification,
+        TarHashing,
+    },
     download::fetch_and_extract_archive_with_retry,
     error::TarballError,
     extract::{
@@ -548,7 +551,7 @@ fn extract_gzipped_tarball(
         limits,
         store_dir,
         ignore_file_pattern,
-        true,
+        TarHashing::Compute,
     )
     .map(|(files, index, _, _)| (files, index))
 }
@@ -560,6 +563,12 @@ fn stream_extract_gzipped_tarball(
     store_dir: &pnpm_store_dir::StoreDir,
     ignore_file_pattern: Option<&crate::IgnoreEntryFilter>,
 ) -> Result<(pnpm_fs::CasPaths, pnpm_store_dir::PackageFilesIndex), TarballError> {
-    stream_extract_gzipped_tarball_with_tar(gz_data, limits, store_dir, ignore_file_pattern, true)
-        .map(|(files, index, _, _)| (files, index))
+    stream_extract_gzipped_tarball_with_tar(
+        gz_data,
+        limits,
+        store_dir,
+        ignore_file_pattern,
+        TarHashing::Compute,
+    )
+    .map(|(files, index, _, _)| (files, index))
 }

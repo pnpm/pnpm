@@ -10,7 +10,10 @@ use super::{
     stream_extract_gzipped_tarball_with_tar,
     write_pending_tar,
 };
-use crate::archive_integrity::TarHash;
+use crate::archive_integrity::{
+    TarHash,
+    TarHashing,
+};
 use pnpm_package_manifest::PackageBin;
 use pnpm_store_dir::{
     PackageFilesIndex,
@@ -192,14 +195,14 @@ pub(crate) const STREAM_EXTRACT_DURING_DOWNLOAD_THRESHOLD: u64 = 4 * 1024 * 1024
 /// with the same results in bounded memory.
 ///
 /// The outcome of hashing the tar the archive decodes to comes with the
-/// files when `learn_tar` holds.
+/// files when `tar_hashing` asks for it.
 pub(crate) fn extract_gzipped_tarball_with_tar(
     gz_data: &[u8],
     unpacked_size: Option<usize>,
     limits: TarLimits,
     store_dir: &StoreDir,
     ignore_file_pattern: Option<&IgnoreEntryFilter>,
-    learn_tar: bool,
+    tar_hashing: TarHashing,
 ) -> Result<ArchiveExtraction, TarballError> {
     // Route on the larger of the two claims about the unpacked size.
     // Neither is trustworthy, and taking the larger is the conservative
@@ -212,7 +215,7 @@ pub(crate) fn extract_gzipped_tarball_with_tar(
             limits,
             store_dir,
             ignore_file_pattern,
-            learn_tar,
+            tar_hashing,
         )
     };
     if should_stream_extract(gz_data.len(), unpacked_size) {
@@ -237,13 +240,11 @@ pub(crate) fn extract_gzipped_tarball_with_tar(
         Ok(pending) if pending.end == TarEnd::Marker => pending,
         _ => return extract_as_stream(),
     };
-    let ((files, index, bins), tar) = write_pending_tar(store_dir, pending, || {
-        if learn_tar {
-            TarHash::Computed(eager_tar_integrity(gz_data, &tar_data))
-        } else {
-            TarHash::Skipped
-        }
-    })?;
+    let ((files, index, bins), tar) =
+        write_pending_tar(store_dir, pending, || match tar_hashing {
+            TarHashing::Compute => TarHash::Computed(eager_tar_integrity(gz_data, &tar_data)),
+            TarHashing::Skip => TarHash::Skipped,
+        })?;
     Ok((files, index, bins, tar))
 }
 

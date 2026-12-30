@@ -46,8 +46,16 @@ impl From<IntegrityTarget> for IntegrityKind {
 pub(crate) struct ArchiveVerification {
     pub(crate) expected: Option<OwnedCheckableIntegrity>,
     pub(crate) kind: IntegrityKind,
-    /// Whether the tar of a `.tgz` pinned by its resource is hashed too.
-    pub(crate) learn_tar: bool,
+    pub(crate) tar_hashing: TarHashing,
+}
+
+/// Whether an extraction hashes the tar a `.tgz` decodes to. A pin that may
+/// name the tar needs [`Self::Compute`].
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TarHashing {
+    #[default]
+    Compute,
+    Skip,
 }
 
 /// What an extraction learned about the tar its resource holds.
@@ -71,7 +79,11 @@ impl ArchiveVerification {
             }
             (kind, _) => kind,
         };
-        Self { expected: expected.map(CheckableIntegrity::into_owned), kind, learn_tar: true }
+        Self {
+            expected: expected.map(CheckableIntegrity::into_owned),
+            kind,
+            tar_hashing: TarHashing::Compute,
+        }
     }
 
     /// Leave the tar of a `.tgz` unhashed when the pin names the resource.
@@ -79,8 +91,10 @@ impl ArchiveVerification {
     /// lockfile that pins tars reads it.
     #[must_use]
     pub(crate) fn skipping_unpinned_tar(self) -> Self {
-        let learn_tar = self.expected.is_none() || self.kind != IntegrityKind::Resource;
-        Self { learn_tar, ..self }
+        if self.expected.is_none() || self.kind != IntegrityKind::Resource {
+            return self;
+        }
+        Self { tar_hashing: TarHashing::Skip, ..self }
     }
 
     /// Whether a `.tgz` has to be decoded in full, every gzip member, which

@@ -202,7 +202,7 @@ impl BufferedExtraction {
             self.limits,
             &self.store_dir,
             self.ignore_file_pattern.as_deref(),
-            self.verification.learn_tar,
+            self.verification.tar_hashing,
         )?;
         let tar = match tar {
             TarHash::Computed(Err(TarballError::IncompleteTar { reason, .. })) => {

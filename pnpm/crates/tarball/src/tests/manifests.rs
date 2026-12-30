@@ -1107,7 +1107,7 @@ fn tar_requires_build_matches_tarball_extractor_rules() {
         crate::TarLimits::default(),
         store_path,
         None,
-        true,
+        crate::archive_integrity::TarHashing::Compute,
     )
     .expect("streaming extraction with bins");
     assert_eq!(eager_bins, Some(expected_bins.clone()));

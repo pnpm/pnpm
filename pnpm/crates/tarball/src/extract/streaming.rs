@@ -30,6 +30,7 @@ use crate::{
         ArchiveHashers,
         ArchiveVerification,
         TarHash,
+        TarHashing,
     },
     content_coding::ContentCoding,
 };
@@ -177,8 +178,8 @@ impl ExtractedResource {
 /// it as a `.tgz` when it opens with the gzip magic and as a tar otherwise.
 ///
 /// The hash covers the whole resource, so what is left after the archive
-/// ends is read too, up to the non-payload limit. A `.tgz` is hashed a second
-/// time as the tar it decodes to, every gzip member of it.
+/// ends is read too, up to the non-payload limit. The tar a `.tgz` decodes to
+/// is hashed as [`ArchiveVerification::tar_hashing`] asks.
 pub(crate) fn extract_resource_stream(
     mut reader: impl Read,
     resource: &StreamedResource<'_>,
@@ -205,7 +206,7 @@ pub(crate) fn extract_resource_stream(
 
 impl StreamedResource<'_> {
     /// Extract `body`, a tar when `tar_hasher` is `None` and a `.tgz`
-    /// otherwise, and hash the tar a `.tgz` decodes to.
+    /// otherwise.
     fn extract(&self, body: impl Read, tar_hasher: Option<BodyHasher>) -> (Extraction, TarHash) {
         let Some(tar_hasher) = tar_hasher else {
             let extracted = extract_tarball_entries_streaming(
@@ -219,7 +220,7 @@ impl StreamedResource<'_> {
         if self.verification.kind == IntegrityKind::Resource {
             return extract_first_member(
                 body,
-                self.verification.learn_tar.then_some(tar_hasher),
+                (self.verification.tar_hashing == TarHashing::Compute).then_some(tar_hasher),
                 self.limits,
                 self.store_dir,
                 self.ignore_file_pattern,

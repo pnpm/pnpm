@@ -70,7 +70,10 @@ use super::{
     IgnoreEntryFilter,
     MAX_UNTRUSTED_PREALLOC_BYTES,
     TarballError,
-    archive_integrity::TarHash,
+    archive_integrity::{
+        TarHash,
+        TarHashing,
+    },
     cas_write_pool,
 };
 use pnpm_package_manifest::{
@@ -131,14 +134,14 @@ pub(crate) fn allocate_tarball_buffer(
 /// Extract a fully buffered archive, a `.tgz` or a plain tar, into the CAFS.
 /// A body that opens with the gzip magic is a `.tgz`; any other body is a tar.
 ///
-/// The tar a `.tgz` decodes to is hashed when `learn_tar` holds.
+/// The tar a `.tgz` decodes to is hashed as `tar_hashing` asks.
 pub(crate) fn extract_archive_bytes(
     resource: &[u8],
     unpacked_size: Option<usize>,
     limits: TarLimits,
     store_dir: &StoreDir,
     ignore_file_pattern: Option<&IgnoreEntryFilter>,
-    learn_tar: bool,
+    tar_hashing: TarHashing,
 ) -> Result<ArchiveExtraction, TarballError> {
     if detect_archive_format(resource)? == ArchiveFormat::Gzip {
         return extract_gzipped_tarball_with_tar(
@@ -147,7 +150,7 @@ pub(crate) fn extract_archive_bytes(
             limits,
             store_dir,
             ignore_file_pattern,
-            learn_tar,
+            tar_hashing,
         );
     }
     let (files, index, bins) = extract_tarball_entries_with_bins(
