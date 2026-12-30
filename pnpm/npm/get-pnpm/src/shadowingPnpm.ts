@@ -113,7 +113,7 @@ function mergeWindowsShadowingResults (
 function haveSameFix (left: ShadowingPnpm, right: ShadowingPnpm): boolean {
   return left.origin === right.origin &&
     left.binOnPath === right.binOnPath &&
-    sameDir(path.dirname(left.executable), path.dirname(right.executable))
+    path.dirname(left.executable) === path.dirname(right.executable)
 }
 
 function findShadowingExecutable ([executable, ...others]: string[], pnpmHome: string): ShadowingPnpm | undefined {

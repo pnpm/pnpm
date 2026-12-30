@@ -177,6 +177,24 @@ describe('findShadowingPnpm', () => {
     }])
   })
 
+  test('names both PATH entries when each shell finds the same directory through its own', () => {
+    const root = tempRoot()
+    const npmDir = path.join(root, 'npm')
+    const alias = path.join(root, 'alias')
+    writeExecutable(npmDir, 'pnpm.cmd')
+    writeExecutable(npmDir, 'pnpm.ps1')
+    fs.symlinkSync(npmDir, alias, 'junction')
+
+    assert.deepEqual(findShadowingPnpm(tempRoot(), {
+      pathEnv: `"${npmDir}";${alias}`,
+      platform: 'win32',
+      pathExt: '.CMD',
+    }).map(({ executable, shell }) => ({ executable, shell })), [
+      { executable: path.join(npmDir, 'pnpm.cmd'), shell: 'Command Prompt' },
+      { executable: path.join(alias, 'pnpm.ps1'), shell: 'PowerShell' },
+    ])
+  })
+
   test('reports a Command Prompt warning for a shim in a quoted Windows PATH directory', () => {
     const root = tempRoot()
     const home = path.join(root, 'pnpm home')
