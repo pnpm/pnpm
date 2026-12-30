@@ -1,5 +1,6 @@
 use super::{
     Error,
+    NodeTags,
     edits,
     source_keys::SourceKeys,
 };
@@ -159,9 +160,10 @@ fn apply_changes(document: &mut Document, changes: Changes<'_>) -> Result<String
         return edits::apply_text(document.source(), pending);
     }
     edits::apply(document, pending)?;
+    let tags = NodeTags::new(document.source());
     let mut pending = Vec::new();
     for (route, target) in changes.replacements {
-        edits::replace(document, &mut pending, &route, target)?;
+        edits::replace(document, &tags, &mut pending, &route, target)?;
     }
     edits::apply_text(document.source(), pending)
 }

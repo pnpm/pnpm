@@ -1,11 +1,13 @@
 //! Update YAML values while retaining the presentation of unchanged entries.
 
+pub use node_tags::NodeTags;
 pub use scalar_aliases::ScalarAliases;
 pub use yamlpatch::Error;
 
 mod collection_aliases;
 mod decode;
 mod edits;
+mod node_tags;
 mod patch;
 mod scalar_aliases;
 mod source_keys;

@@ -464,6 +464,28 @@ fn rejects_edits_that_do_not_round_trip_to_target() {
 }
 
 #[test]
+fn replacing_a_tagged_value_replaces_its_tag() {
+    for (source, expected) in [
+        ("count: !!str 42 # keep\nother: 1\n", "count: 7 # keep\nother: 1\n"),
+        ("count: !<tag:yaml.org,2002:str> 42\n", "count: 7\n"),
+        ("count: !!str |\n  text\nother: 1\n", "count: 7\nother: 1\n"),
+        ("count: !!str | # header\n  text\nother: 1\n", "count: 7\nother: 1\n"),
+        ("count: !!map # note\n  a: 1\nother: 1\n", "count: 7\nother: 1\n"),
+        ("count: !!map &unused { a: 1 }\n", "count: 7\n"),
+        ("count: !!str\n", "count: 7\n"),
+        ("count: !!map { a: 1 }\n", "count: 7\n"),
+        ("count: !!map\n  !!str a: 1\nother: 1\n", "count: 7\nother: 1\n"),
+        ("count: !!seq\n- 1\nother: 1\n", "count: 7\nother: 1\n"),
+        ("empty: !!str\ncount: 42\n", "empty: !!str\ncount: 7\n"),
+    ] {
+        let mut target = parse(source).unwrap();
+        target["count"] = json!(7);
+        let output = sync(source, &target).unwrap_or_else(|error| panic!("{source:?}: {error}"));
+        assert_eq!(output, expected, "{source:?}");
+    }
+}
+
+#[test]
 fn scoped_verification_falls_back_when_boundary_is_not_clean() {
     // Trailing inline comment after a flow value sits outside `pair_end`,
     // forcing fallback to full verification while still succeeding.

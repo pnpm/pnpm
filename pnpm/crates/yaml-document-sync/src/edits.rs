@@ -1,5 +1,6 @@
 use super::{
     Error,
+    NodeTags,
     inline,
     serialize,
 };
@@ -57,6 +58,7 @@ pub(super) fn apply_text(source: &str, mut edits: Vec<Edit>) -> Result<String, B
 
 pub(super) fn replace(
     document: &Document,
+    tags: &NodeTags,
     edits: &mut Vec<Edit>,
     route: &Route<'_>,
     value: &Value,
@@ -64,10 +66,12 @@ pub(super) fn replace(
     let mut rendered = inline(value)?;
     let feature = document.query_exact(route).map_err(Error::from)?;
     if let Some(feature) = feature {
-        let (start, end) = feature.location.byte_span;
+        let (content_start, end) = feature.location.byte_span;
+        let start = tags.node_start(content_start);
         // A block sequence can align with its key, but its inline replacement cannot.
         let (line, column) = feature.location.point_span.0;
-        if let Some(context) = &feature.context
+        if start == content_start
+            && let Some(context) = &feature.context
             && context.point_span.0.0 < line
             && context.point_span.0.1 == column
         {
