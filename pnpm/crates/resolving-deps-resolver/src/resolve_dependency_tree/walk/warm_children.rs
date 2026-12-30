@@ -10,11 +10,8 @@ use super::{
             TreeCtx,
             declaring_manifest_dir,
             opts_for_child_spec,
-            project_relative_cache_scope,
         },
-        update_scope::is_update_target,
         workspace_ctx::{
-            WantedKey,
             children_warmup_claimed,
             claim_children_warmup,
         },
@@ -28,6 +25,11 @@ use super::{
         resolves_children_through_catalogs,
         walk_child_specs,
     },
+    edge_resolution::{
+        edge_cache_key,
+        edge_opts,
+    },
+    locked_versions::pin_locked_version,
     package_root_link::wanted_package_root_link,
     workspace_resolution::resolve_wanted_cached,
 };
@@ -40,11 +42,11 @@ use futures_util::future;
 use pipe_trait::Pipe;
 use pnpm_lockfile::PkgNameVerPeer;
 use pnpm_resolving_resolver_base::{
-    ResolveOptions,
     Resolver,
     WantedDependency,
 };
 use rustc_hash::FxHashSet as HashSet;
+use std::path::Path;
 
 /// Speculatively warm a freshly-seeded node's whole subtree so its
 /// packuments download while the level barriers wait for their
@@ -165,7 +167,6 @@ pub(super) async fn warm_result_children<Chain>(
     if !claim_children_warmup(ctx, claim_id) {
         return;
     }
-    let opts = ctx.opts_for_depth(depth + 1);
     let declaring_dir = declaring_manifest_dir(&ctx.importer.lockfile_dir, parent.result);
     warmed
         .into_iter()
@@ -173,14 +174,7 @@ pub(super) async fn warm_result_children<Chain>(
         // `package_root_link_result`.
         .filter(|(wanted, _)| wanted_package_root_link(wanted).is_none())
         .map(|(wanted, prior)| {
-            let mut wanted = wanted;
-            let opts = opts_for_child_spec(
-                opts,
-                &mut wanted,
-                declaring_dir.as_deref(),
-                Some(&ctx.importer.lockfile_dir),
-            );
-            async move { warm_child(ctx, resolver, wanted, opts.as_ref(), depth, prior).await }
+            warm_child(ctx, resolver, wanted, declaring_dir.as_deref(), depth + 1, prior)
         })
         .pipe(future::join_all)
         .await;
@@ -230,37 +224,29 @@ pub(super) fn warm_child_specs(
 }
 
 /// Warm one child edge through the same per-wanted dedup cache, under the
-/// empty-overlay-view key: when the real pick's view is empty too (the
-/// overwhelmingly common case) it reuses this entry outright; otherwise it
+/// key the walk uses while its overlay view is empty (the overwhelmingly
+/// common case): the real pick then reuses this entry outright; otherwise it
 /// misses into its own bucket and re-picks from the warm metadata caches.
+///
+/// The edge carries its lockfile entry, as in the walk. Without it a kept
+/// version would download metadata the walk never reads, since the walk takes
+/// the manifest from the store.
 pub(super) async fn warm_child<Chain>(
     ctx: &TreeCtx,
     resolver: &Chain,
-    wanted: WantedDependency,
-    opts: &ResolveOptions,
-    parent_depth: i32,
+    mut wanted: WantedDependency,
+    declaring_dir: Option<&Path>,
+    depth: i32,
     prior: Option<PkgNameVerPeer>,
 ) where
     Chain: Resolver + ?Sized,
 {
-    let project_scope = project_relative_cache_scope(&wanted, opts);
-    let cache_key = WantedKey::new((
-        wanted.alias.clone(),
-        wanted.bare_specifier.clone(),
-        wanted.optional,
-        wanted.injected,
-        opts.version.pick_lowest_version,
-        (opts.policy.published_by, opts.policy.fallback_published_by),
-        project_scope,
-        // No prior-lockfile key: a warm entry must only be
-        // reused by edges that carry no currentPkg either.
-        None,
-        Vec::new(),
-        ctx.update_cache_scope(),
-        is_update_target(ctx.update_scope(), &wanted, None, parent_depth + 1),
-        opts.refresh.prefer_current_version,
-    ));
-    let Ok(child) = resolve_wanted_cached(ctx, resolver, &wanted, opts, None, cache_key).await
+    pin_locked_version(ctx, &mut wanted, prior.as_ref(), depth);
+    let base = edge_opts(ctx, &mut wanted, depth, prior.as_ref());
+    let opts =
+        opts_for_child_spec(&base, &mut wanted, declaring_dir, Some(&ctx.importer.lockfile_dir));
+    let cache_key = edge_cache_key(ctx, &wanted, &opts, (depth, None), prior.as_ref());
+    let Ok(child) = resolve_wanted_cached(ctx, resolver, &wanted, &opts, None, cache_key).await
     else {
         return;
     };
@@ -279,7 +265,7 @@ pub(super) async fn warm_child<Chain>(
     let landed_prior = prior
         .as_ref()
         .filter(|key| landed_on_prior_entry(key, child_id, &ctx.workspace.cache.registry_context));
-    warm_grandchildren(ctx, resolver, &child, landed_prior, parent_depth + 1).await;
+    warm_grandchildren(ctx, resolver, &child, landed_prior, depth).await;
 }
 
 /// Warm the children of a warmed `child`, whose own children the walk
