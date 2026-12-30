@@ -56,8 +56,10 @@ use super::{
     InstallRunOptions,
     configured_or_discovered_workspace_dir,
     lockfile_root_dir,
+    prune_and_record_exclusions,
 };
 use crate::{
+    MatureExclusions,
     PolicyExcludes,
     PreferredVersionsOverride,
     ProjectMutation,
@@ -65,7 +67,6 @@ use crate::{
     catalog_cleanup::{
         checks_workspace_entries,
         lockfile_catalogs,
-        post_install_prune,
         repeat_install_trust_warning,
         write_workspace_catalogs,
         write_workspace_catalogs_selected,
@@ -175,7 +176,7 @@ where
     ) -> Result<(), InstallError> {
         let (config, manifest) = (self.context.config, self.context.manifest);
         let wanted = self.context.lockfile;
-        let record_state = self.records_pruned_exclusions(&options);
+        let mature = MatureExclusions::for_install(self.lockfile_policy.frozen);
         let outcome = Box::pin(self.run_inner_impl::<Reporter>(
             options,
             tool_resolver,
@@ -195,36 +196,17 @@ where
             }
             return Ok(());
         };
-        let installed = record_state
-            .then(|| {
-                super::InstalledWorkspaceState::from_project(
-                    config.lockfile_dir_for(&workspace_manifest_dir),
-                    config,
-                )
-            })
-            .flatten();
-        let pruned =
-            post_install_prune::<Reporter>(config, Some(&workspace_manifest_dir), manifest)
-                .map_err(InstallError::WriteWorkspaceManifest)?;
-        if let Some(installed) = installed {
-            installed.record_pruned_exclusions::<Reporter>(config, &pruned);
-        }
-        Ok(())
+        prune_and_record_exclusions::<Reporter>(
+            config,
+            Some(&workspace_manifest_dir),
+            manifest,
+            mature,
+        )
+        .await
+        .map_err(InstallError::WriteWorkspaceManifest)
     }
 
-    fn records_pruned_exclusions(&self, options: &InstallRunOptions<'_, '_>) -> bool {
-        let config = self.context.config;
-        options.save.workspace_state
-            && config.shares_one_lockfile()
-            && crate::PrunedInstallExclusions::enabled(config)
-            && !mode::effective_lockfile_only(
-                config,
-                self.execution.lockfile_only,
-                options.rebuild.as_ref(),
-            )
-    }
-
-    /// Whether this run owes the [`post_install_prune`] pass over the
+    /// Whether this run owes the [`prune_and_record_exclusions`] pass over the
     /// `minimumReleaseAgeExclude` / `trustPolicyExclude` lists and the
     /// permission entries. `add`, `update` and `remove` run it
     /// themselves once their manifest edits are persisted; the

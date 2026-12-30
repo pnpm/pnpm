@@ -22,6 +22,7 @@ pub use agent_skills::{
 pub use build_resolution_verifiers::*;
 pub use build_snapshot::*;
 pub use catalog_cleanup::{
+    MatureExclusions,
     PrunedInstallExclusions,
     WriteWorkspaceCatalogsError,
     prune_against_project_lockfiles,
@@ -40,6 +41,7 @@ pub(crate) use hoisted_selection::{
     selected_materialization_ids,
 };
 pub use install::*;
+pub use install_http_client::install_http_client;
 pub use install_state::*;
 pub use install_with_fresh_lockfile::*;
 pub use link_manifest_link_deps::*;
@@ -127,6 +129,7 @@ mod hoisted_selection;
 mod injected_manifests;
 mod install;
 mod install_entry;
+mod install_http_client;
 mod install_state;
 mod install_with_fresh_lockfile;
 mod link_manifest_link_deps;

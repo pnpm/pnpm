@@ -28,17 +28,26 @@ use super::{
     modules_state::manifest_string_field,
 };
 use crate::{
+    MatureExclusions,
+    PrunedInstallExclusions,
+    WriteWorkspaceCatalogsError,
+    catalog_cleanup::{
+        derive_workspace_dir,
+        post_install_prune,
+    },
     install_state::last_validated_timestamp,
     workspace_root::configured_or_discovered_workspace_dir,
 };
 use pnpm_config::{
     Config,
     NodeLinker,
+    version_policy::drop_package_version_specs,
 };
 use pnpm_deps_restorer::ImporterModulesDirs;
 use pnpm_modules_yaml::Clock;
 use pnpm_package_manifest::PackageManifest;
 use pnpm_reporter::Reporter;
+use pnpm_workspace_manifest_writer::PrunedList;
 use pnpm_workspace_state::{
     ProjectEntry,
     WorkspaceState,
@@ -51,6 +60,33 @@ use std::{
         PathBuf,
     },
 };
+
+/// Run [`post_install_prune`] and apply its edits to the recorded install
+/// state, so the next dependency check does not take them for a settings change.
+pub(crate) async fn prune_and_record_exclusions<Reporter: self::Reporter>(
+    config: &Config,
+    workspace_dir: Option<&Path>,
+    manifest: &PackageManifest,
+    mature: MatureExclusions,
+) -> Result<(), WriteWorkspaceCatalogsError> {
+    let installed = if config.lockfile
+        && config.shares_one_lockfile()
+        && PrunedInstallExclusions::enabled(config)
+    {
+        let workspace_dir = match workspace_dir {
+            Some(dir) => dir.to_path_buf(),
+            None => derive_workspace_dir(config, manifest)?,
+        };
+        InstalledWorkspaceState::from_project(config.lockfile_dir_for(&workspace_dir), config)
+    } else {
+        None
+    };
+    let pruned = post_install_prune::<Reporter>(config, workspace_dir, manifest, mature).await?;
+    if let Some(installed) = installed {
+        installed.record_pruned_exclusions::<Reporter>(config, &pruned);
+    }
+    Ok(())
+}
 
 /// The installed tree whose policy a workspace-wide prune can establish.
 pub struct InstalledWorkspaceState {
@@ -69,7 +105,7 @@ impl InstalledWorkspaceState {
     pub fn record_pruned_exclusions<Reporter: self::Reporter>(
         self,
         config: &Config,
-        pruned: &crate::PrunedInstallExclusions,
+        pruned: &PrunedInstallExclusions,
     ) {
         let Self { root, mut state } = self;
         let Some(digest) = pruned.lockfiles.get(&root) else { return };
@@ -86,7 +122,11 @@ impl InstalledWorkspaceState {
             return;
         };
         if state == published {
-            record_pruned_exclusions(&mut state, config, digest, &pruned.edits);
+            if lockfile_covers_state(&state, digest) {
+                record_pruned_exclusions(&mut state, config, &pruned.edits);
+            } else {
+                record_mature_versions(&mut state, config, pruned);
+            }
             if state.settings != published.settings {
                 update_workspace_state_or_warn::<Reporter>(&root, &state, config);
             }
@@ -96,19 +136,55 @@ impl InstalledWorkspaceState {
 
 /// A workspace-wide policy edit covers every recorded project only when their
 /// validation records all refer to the lockfile used to prune it.
-fn record_pruned_exclusions(
+fn lockfile_covers_state(state: &WorkspaceState, digest: &str) -> bool {
+    state.pnpmfiles.is_empty()
+        && state.validation
+            .as_ref()
+            .is_some_and(|validation| {
+                validation.lockfile.as_deref() == Some(digest)
+                    && validation.lockfiles.is_empty()
+            })
+}
+
+/// Drop the versions that no longer need an entry from the recorded list. That
+/// holds for any lockfile. The dependency check accounts for the versions
+/// pruned because the lockfile no longer records them.
+fn record_mature_versions(
     state: &mut WorkspaceState,
     config: &Config,
-    digest: &str,
-    pruned: &pnpm_workspace_manifest_writer::PrunedExclusions,
+    pruned: &PrunedInstallExclusions,
 ) {
-    let Some(validation) = &state.validation else { return };
-    if validation.lockfile.as_deref() != Some(digest)
-        || !validation.lockfiles.is_empty()
-        || !state.pnpmfiles.is_empty()
+    let Some(change) = &pruned.edits.minimum_release_age else { return };
+    let recorded = &mut state.settings.minimum_release_age_exclude;
+    if pruned.mature.is_empty()
+        || config.boot_overrides.minimum_release_age_exclude.is_some()
+        || recorded.as_ref() != Some(&change.before)
     {
         return;
     }
+    let after = change.after.as_deref().unwrap_or_default();
+    let remaining = drop_package_version_specs(&change.before, &pruned.mature, after);
+    *recorded = if remaining.is_empty() {
+        effective_list(change, config.boot_inherited.minimum_release_age_exclude.as_ref())
+    } else {
+        Some(remaining)
+    };
+}
+
+/// The list in effect after `change`. Removing the last workspace entry brings
+/// back the list of the global config.
+fn effective_list(change: &PrunedList, inherited: Option<&Vec<String>>) -> Option<Vec<String>> {
+    change.after
+        .as_ref()
+        .or(inherited)
+        .cloned()
+}
+
+fn record_pruned_exclusions(
+    state: &mut WorkspaceState,
+    config: &Config,
+    pruned: &pnpm_workspace_manifest_writer::PrunedExclusions,
+) {
     for (setting, change, overridden, inherited) in [
         (
             &mut state.settings.minimum_release_age_exclude,
@@ -125,10 +201,9 @@ fn record_pruned_exclusions(
     ] {
         if let Some(change) = change
             && overridden.is_none()
-            && (change.after.is_some() || inherited.is_none())
             && setting.as_ref() == Some(&change.before)
         {
-            setting.clone_from(&change.after);
+            *setting = effective_list(change, inherited.as_ref());
         }
     }
     pruned_permissions::patch_allow_builds(

@@ -311,7 +311,7 @@ where
             .await
             .pipe(defer_ignored_builds);
 
-        finish_single_add::<Reporter>(add, manifest, &workspace_dir, install_result)
+        finish_single_add::<Reporter>(add, manifest, &workspace_dir, install_result).await
     }
 
     pub async fn run_selected<Reporter: self::Reporter + 'static>(
@@ -354,6 +354,7 @@ where
             &workspace_dir,
             install_result,
         )
+        .await
     }
 }
 

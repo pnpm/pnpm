@@ -1088,7 +1088,7 @@ fn prunes_the_minimum_release_age_excludes() {
     append_workspace_yaml(
         &workspace,
         &format!(
-            "minimumReleaseAgeExcludePrune: true\n\
+            "minimumReleaseAge: 0\nminimumReleaseAgeExcludePrune: true\n\
              minimumReleaseAgeExclude:\n  \
              - '{FOO}@1.0.0 || 2.0.0'\n  \
              - '@pnpm.e2e/bar@100.0.0'\n  \
@@ -1205,7 +1205,7 @@ fn verify_deps_after_pruning_excludes() {
         append_workspace_yaml(
             &workspace,
             &format!(
-                "minimumReleaseAgeExcludePrune: true\ntrustPolicyExcludePrune: true\nverifyDepsBeforeRun: error\n\
+                "minimumReleaseAge: 0\nminimumReleaseAgeExcludePrune: true\ntrustPolicyExcludePrune: true\nverifyDepsBeforeRun: error\n\
                 minimumReleaseAgeExclude: ['{FOO}@1.0.0 || 2.0.0', obsolete@1.0.0]\ntrustPolicyExclude: [obsolete@1.0.0]\n",
             ),
         );
@@ -1235,7 +1235,7 @@ fn verify_selected_project_after_filtered_install_prunes_excludes() {
     append_workspace_yaml(
         &workspace,
         &format!(
-            "packages: ['packages/*']\nverifyDepsBeforeRun: error\nminimumReleaseAgeExcludePrune: true\nminimumReleaseAgeExclude: ['{FOO}@1.0.0']\n",
+            "packages: ['packages/*']\nverifyDepsBeforeRun: error\nminimumReleaseAge: 0\nminimumReleaseAgeExcludePrune: true\nminimumReleaseAgeExclude: ['{FOO}@1.0.0']\n",
         ),
     );
     run_ok(&workspace, &["install"]);
@@ -1308,7 +1308,7 @@ fn lock_foo_with_stale_excludes(workspace: &Path) {
     append_workspace_yaml(
         workspace,
         &format!(
-            "minimumReleaseAgeExcludePrune: true\n\
+            "minimumReleaseAge: 0\nminimumReleaseAgeExcludePrune: true\n\
              minimumReleaseAgeExclude:\n  \
              - '{FOO}@1.0.0 || 2.0.0'\n  \
              - '@pnpm.e2e/bar@100.0.0'\n",
@@ -1523,7 +1523,7 @@ fn per_project_lockfile_workspace_with_stale_exclude(workspace: &Path) {
         &format!(
             "packages:\n  - 'packages/*'\n\
              sharedWorkspaceLockfile: false\n\
-             minimumReleaseAgeExcludePrune: true\n\
+             minimumReleaseAge: 0\nminimumReleaseAgeExcludePrune: true\n\
              minimumReleaseAgeExclude:\n  \
              - '{FOO}@1.0.0'\n  \
              - '@pnpm.e2e/bar@100.0.0'\n  \
@@ -1618,7 +1618,7 @@ fn install_prunes_minimum_release_age_excludes_with_zero_indentation() {
     append_workspace_yaml(
         &workspace,
         &format!(
-            "minimumReleaseAgeExcludePrune: true\n\
+            "minimumReleaseAge: 0\nminimumReleaseAgeExcludePrune: true\n\
              minimumReleaseAgeExclude:\n\
              - '{FOO}@1.0.0'\n\
              - '@pnpm.e2e/bar@100.0.0'\n",
