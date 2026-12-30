@@ -238,7 +238,7 @@ fn stand_in_regenerated_digest(
         return;
     }
     let FileDigest::Present(signature) = lockfile else { return };
-    let Some(text) = current.regenerated_text(check.config.lockfile_format) else { return };
+    let Some(text) = current.regenerated_text() else { return };
     let mut digest = pnpm_crypto_hash::create_hex_hash(text);
     digest.truncate(signature.digest.len());
     signature.digest = digest;

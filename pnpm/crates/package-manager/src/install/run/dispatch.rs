@@ -98,7 +98,6 @@ pub(super) async fn dispatch<'install, Reporter: self::Reporter + 'static>(
                 .and_then(|selection| selection.install.direct_dependency_filter),
         )
         .await?;
-    super::auto_dedupe::suggest_recording_auto_dedupe::<Reporter>(settled, take_frozen_path);
 
     if take_frozen_path
         && !options.manifests.prepared_frozen.as_ref().is_some_and(|run| run.scanned)
@@ -155,8 +154,7 @@ pub(super) async fn finish_dispatched_lockfile<Reporter: self::Reporter + 'stati
         .await?;
     if install.context.config.lockfile {
         lockfile
-            .save_to_path_as(
-                install.context.config.lockfile_format,
+            .save_wanted_to_path(
                 &workspace.dirs.workspace_root.join(install.context.config.wanted_lockfile_name()),
                 install.context.config.symlinked_lockfile(),
             )
@@ -373,10 +371,7 @@ pub(super) async fn decide_frozen_path(
     let Some(lockfile) = dispatch.lockfile else { return Ok(false) };
     // Auto-frozen via `preferFrozenLockfile`. Skip when the user opted out
     // (`--no-prefer-frozen-lockfile` / `preferFrozenLockfile: false`).
-    if !dispatch.prefer_frozen_lockfile
-        || lockfile.lockfile_version.major
-            != dispatch.freshness.config.lockfile_format.version().major
-    {
+    if !dispatch.prefer_frozen_lockfile || !lockfile.is_next_format() {
         return Ok(false);
     }
     auto_frozen_path(dispatch, lockfile).await

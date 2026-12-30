@@ -23,7 +23,7 @@ use std::collections::{
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct NextDocument<'a> {
-    lockfile_version: &'a LockfileVersion<9>,
+    lockfile_version: &'a LockfileVersion,
     #[serde(skip_serializing_if = "Option::is_none")]
     settings: Option<NextSettingsOut<'a>>,
     /// `projects`: the word pnpm uses for these entries everywhere else.

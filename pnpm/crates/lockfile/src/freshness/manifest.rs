@@ -378,12 +378,6 @@ fn flat_manifest_specs(
     out
 }
 
-/// Build the importer's flat-record from its three dependency maps.
-/// The inline-specifier shape of v9 lockfiles means each entry
-/// already carries its `specifier` field; no top-level
-/// `importer.specifiers` map is consulted (that's a v6/v7 shape that
-/// pacquet's `ProjectSnapshot` still models for serde compatibility
-/// but doesn't use here).
 fn flat_importer_specs(importer: &ProjectSnapshot) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for group in [DependencyGroup::Dev, DependencyGroup::Prod, DependencyGroup::Optional] {

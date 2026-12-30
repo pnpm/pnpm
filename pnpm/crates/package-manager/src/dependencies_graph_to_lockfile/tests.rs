@@ -103,7 +103,6 @@ fn single_importer_opts<'a>(
             resolution: pnpm_lockfile::ResolutionSettings::default(),
         },
         metadata_sources: crate::PackageMetadataSources {
-            lockfile_format: pnpm_lockfile::LockfileFormat::V9,
             registries_by_prefix: &EMPTY_NAMED_REGISTRIES,
             registry_options_by_url: &EMPTY_REGISTRY_OPTIONS,
             registries: &NPM_REGISTRIES,
@@ -388,7 +387,7 @@ fn injected_link_fixture()
 }
 
 /// Build a node whose depPath is registry-qualified
-/// (`<name>@<registryName>:<version>`, lockfile format 12.0) and whose
+/// (`<name>@<registryName>:<version>`) and whose
 /// resolution carries `tarball_url`.
 fn make_named_registry_node(
     name: &str,

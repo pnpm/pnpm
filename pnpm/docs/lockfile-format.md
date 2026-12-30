@@ -76,7 +76,7 @@ The project document can contain the following keys.
 
 | Key | Value |
 | --- | --- |
-| `lockfileVersion` | The format version, a string such as `'9.0'`. Current lockfiles in this format use `'9.0'`, including those with named registry keys. pnpm also reads older `'12.0'` lockfiles. |
+| `lockfileVersion` | The format version, a string such as `'9.0'`. Current lockfiles in this format use `'9.0'`, including those with named registry keys. |
 | `settings` | The settings the lockfile was resolved with. See [settings](#settings). |
 | `catalogs` | The resolved [catalog](./catalogs.md) entries. See [catalogs](#catalogs). |
 | `overrides` | The [`overrides`](./settings/dependency-resolution.md#overrides) in effect, in the order they are declared. |
@@ -111,7 +111,7 @@ keys by name regardless of their order.
 | `peersSuffixMaxLength` | When [`peersSuffixMaxLength`](./settings/store.md#peerssuffixmaxlength) is not the default. |
 | `integrityTarget` | As `tar`, when [`lockfile.integrityTarget`](./settings/store.md#lockfileintegritytarget) is `tar`. |
 | `ghReleaseTools` | When [`ghReleaseTools`](./settings/dependency-resolution.md#ghreleasetools) has entries: a hash of each, by repository. |
-| `autoDedupe`, `dedupeInjectedDeps`, `linkWorkspacePackages` | Always in `v13`, or in `v9` when [`lockfile.includeResolutionSettings`](./settings/store.md#lockfileincluderesolutionsettings) was enabled. |
+| `autoDedupe`, `dedupeInjectedDeps`, `linkWorkspacePackages` | Always present in `v13`. A `v9` lockfile may omit them. |
 
 ### catalogs
 

@@ -26,9 +26,6 @@ const MERGED: &str = r"
 lockfileVersion: '9.0'
 importers:
   .:
-    specifiers:
-      foo: ^1.0.0
-      bar: ^2.0.0
     dependencies:
       foo:
         specifier: ^1.0.0
@@ -62,8 +59,6 @@ fn pre_merge_without_bar() -> HashMap<String, ProjectSnapshot> {
 lockfileVersion: '9.0'
 importers:
   .:
-    specifiers:
-      foo: ^1.0.0
     dependencies:
       foo:
         specifier: ^1.0.0
@@ -133,9 +128,6 @@ fn keeps_what_an_unnamed_importer_reaches() {
 lockfileVersion: '9.0'
 importers:
   .:
-    specifiers:
-      foo: ^1.0.0
-      bar: ^2.0.0
     dependencies:
       foo:
         specifier: ^1.0.0
@@ -144,8 +136,6 @@ importers:
         specifier: ^2.0.0
         version: 2.0.0
   packages/other:
-    specifiers:
-      bar: ^2.0.0
     dependencies:
       bar:
         specifier: ^2.0.0
@@ -189,9 +179,6 @@ fn recomputes_the_optional_flag_of_a_surviving_package() {
 lockfileVersion: '9.0'
 importers:
   .:
-    specifiers:
-      foo: ^1.0.0
-      bar: ^2.0.0
     dependencies:
       bar:
         specifier: ^2.0.0

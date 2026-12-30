@@ -168,7 +168,7 @@ impl RunExecution<'_> {
             &self.workspace.dirs.workspace_root,
             self.owned.projects.pnpmfile_hook_override.take(),
         )?;
-        if self.install.lockfile_policy.ignore_settings_check {
+        if self.install.lockfile_policy.settings == crate::LockfileSettingsPolicy::Ignore {
             self.owned.projects.pnpmfile_hook_override = pnpmfile_hook;
             return Ok(());
         }
@@ -186,6 +186,7 @@ impl RunExecution<'_> {
             self.install.context.config,
             &self.workspace.catalogs,
             CheckLockfileSettingsDriftOptions {
+                settings: self.install.lockfile_policy.settings,
                 fetch_only: self.install.execution.mutation == crate::ProjectMutation::Fetch,
                 parsed_overrides: parsed_overrides.as_deref(),
                 pnpmfile_checksum: if skip_checksum {

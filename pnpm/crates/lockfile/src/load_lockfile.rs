@@ -147,7 +147,7 @@ impl Lockfile {
         else {
             return Ok(None);
         };
-        Ok((!LockfileVersion::<9>::is_compatible(lockfile_version)).then_some(lockfile_version))
+        Ok((LockfileVersion::try_from(lockfile_version).is_err()).then_some(lockfile_version))
     }
 
     /// Load the wanted lockfile (`<dir>/pnpm-lock.yaml`), a
@@ -578,8 +578,7 @@ pub(crate) fn parse_suffixed<Document: serde::de::DeserializeOwned>(
         .map_err(|source| LoadLockfileError::parse_yaml(path.to_path_buf(), &source))
 }
 
-/// A next-format document, written as JSON or, by an earlier pnpm, as YAML,
-/// as the lockfile it describes.
+/// Tools that edit the lockfile as YAML can rewrite the document in block style.
 fn parse_next(main: &str, file_path: &Path) -> Result<Lockfile, LoadLockfileError> {
     let next = if is_json_document(main) {
         match crate::parallel_parse::parse_json_in_parallel(main) {

@@ -382,6 +382,15 @@ impl Lockfile {
         save_content_to_path(self.to_yaml_string()?, path, symlinked)
     }
 
+    /// Save a project lockfile in the current format, converting a v9 input if needed.
+    pub fn save_wanted_to_path(
+        &self,
+        path: &Path,
+        symlinked: SymlinkedLockfile<'_>,
+    ) -> Result<(), SaveLockfileError> {
+        self.save_to_path_as(crate::LockfileFormat::V13, path, symlinked)
+    }
+
     /// [`Self::save_to_path`] in `format`, whatever this lockfile's
     /// `lockfileVersion` says.
     pub fn save_to_path_as(

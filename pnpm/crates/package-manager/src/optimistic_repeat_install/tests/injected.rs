@@ -104,9 +104,6 @@ fn injected_sibling_decision_with_projects(
     config.modules_dir = workspace_root.join("node_modules");
     config.install_state_dir = config.modules_dir.join(".pnpm");
     config.inject_workspace_packages = true;
-    if lockfile.contains("'13.0'") {
-        config.lockfile_format = pnpm_lockfile::LockfileFormat::V13;
-    }
     config.shared_workspace_lockfile = shared_workspace_lockfile;
     fs::create_dir_all(&config.modules_dir).unwrap();
     // A fresh install links the injected `workspace:*` dependency.
@@ -338,7 +335,6 @@ fn recorded_injected_inputs_with_pnpmfile_allow_dedicated_repeat_install_off_tok
     config.modules_dir = workspace_root.join("node_modules");
     config.install_state_dir = config.modules_dir.join(".pnpm");
     config.inject_workspace_packages = true;
-    config.lockfile_format = pnpm_lockfile::LockfileFormat::V13;
     config.shared_workspace_lockfile = false;
     fs::create_dir_all(&config.modules_dir).unwrap();
     fs::create_dir_all(config.modules_dir.join("pkg-a")).unwrap();

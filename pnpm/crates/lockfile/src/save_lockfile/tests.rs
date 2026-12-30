@@ -310,8 +310,7 @@ fn peers_suffix_max_length_omitted_from_settings_when_unset() {
     use crate::LockfileSettings;
 
     let lockfile = Lockfile {
-        lockfile_version: crate::LockfileVersion::<9>::try_from(crate::ComVer::new(9, 0))
-            .expect("v9 is compatible with major=9"),
+        lockfile_version: crate::LockfileVersion::V9(0),
         settings: Some(LockfileSettings {
             auto_install_peers: true,
             dedupe_peers: None,
@@ -353,8 +352,7 @@ fn peers_suffix_max_length_serialized_when_set() {
     use crate::LockfileSettings;
 
     let lockfile = Lockfile {
-        lockfile_version: crate::LockfileVersion::<9>::try_from(crate::ComVer::new(9, 0))
-            .expect("v9 is compatible with major=9"),
+        lockfile_version: crate::LockfileVersion::V9(0),
         settings: Some(LockfileSettings {
             auto_install_peers: true,
             dedupe_peers: None,

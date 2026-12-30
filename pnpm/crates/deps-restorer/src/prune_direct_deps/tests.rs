@@ -5,7 +5,6 @@ use super::{
 };
 use pnpm_config::Config;
 use pnpm_lockfile::{
-    ComVer,
     Lockfile,
     LockfileVersion,
     ProjectSnapshot,
@@ -28,7 +27,7 @@ fn lockfile_with_root_importer(snapshot: ProjectSnapshot) -> Lockfile {
     let mut importers = HashMap::new();
     importers.insert(Lockfile::ROOT_IMPORTER_KEY.to_string(), snapshot);
     Lockfile {
-        lockfile_version: LockfileVersion::<9>::try_from(ComVer { major: 9, minor: 0 }).unwrap(),
+        lockfile_version: LockfileVersion::V9(0),
         settings: None,
         catalogs: None,
         overrides: None,

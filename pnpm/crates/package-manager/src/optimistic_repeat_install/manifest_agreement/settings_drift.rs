@@ -17,6 +17,7 @@ pub(super) fn check_settings_match_lockfile(
         check.config,
         check.catalogs,
         crate::install::CheckLockfileSettingsDriftOptions {
+            settings: crate::LockfileSettingsPolicy::Check,
             fetch_only: false,
             parsed_overrides,
             // `pnpmfileChecksum` is not compared here: every caller already

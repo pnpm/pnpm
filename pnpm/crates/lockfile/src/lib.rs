@@ -123,11 +123,7 @@ pub const DEFAULT_PEERS_SUFFIX_MAX_LENGTH: u64 = 1000;
 )]
 pub struct LockfileSettings {
     pub auto_install_peers: bool,
-    /// Recorded as `Some(true)` when the install ran with
-    /// `dedupePeers` on, omitted otherwise. The lockfile only carries
-    /// the key when the setting is active, so a switch from the
-    /// default off to on flags `settings.dedupePeers` as outdated on
-    /// the next install.
+    /// A lockfile resolved with `dedupePeers` is stale.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dedupe_peers: Option<bool>,
     pub exclude_links_from_lockfile: bool,
@@ -214,7 +210,7 @@ pub struct LockfileDocument<
     Package = PackageMetadata,
     Settings = LockfileSettings,
 > {
-    pub lockfile_version: LockfileVersion<9>,
+    pub lockfile_version: LockfileVersion,
 
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settings: Option<Settings>,
@@ -330,7 +326,7 @@ impl<Importer, Snapshot, Package, Settings>
     #[must_use]
     pub fn with_version(
         &self,
-        lockfile_version: LockfileVersion<9>,
+        lockfile_version: LockfileVersion,
     ) -> LockfileWithVersion<'_, Importer, Snapshot, Package, Settings> {
         let LockfileDocument {
             lockfile_version: _,
@@ -380,7 +376,7 @@ impl<Importer, Snapshot, Package, Settings>
     )
 )]
 pub struct LockfileWithVersion<'a, Importer, Snapshot, Package, Settings> {
-    lockfile_version: LockfileVersion<9>,
+    lockfile_version: LockfileVersion,
     #[serde(skip_serializing_if = "Option::is_none")]
     settings: Option<&'a Settings>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -38,7 +38,6 @@ pub use direct_dependency_filter::{
 pub use fast_update_lockfile::prune_unreachable_packages;
 pub use fast_update_settings::{
     lockfile_settings_from_config,
-    recorded_resolution_settings,
     resolution_settings_from_config,
 };
 pub(crate) use hoisted_selection::{

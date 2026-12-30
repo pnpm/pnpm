@@ -161,18 +161,15 @@ pub(super) fn update_single_lockfile_snapshots(
         return Ok(());
     }
     pnpm_package_manager::prune_unreachable_packages(&mut lockfile);
-    if config.lockfile_records_resolution_settings() {
-        match &mut lockfile.settings {
-            Some(settings) => {
-                settings.resolution = pnpm_package_manager::resolution_settings_from_config(config);
-            }
-            None => {
-                lockfile.settings =
-                    Some(pnpm_package_manager::lockfile_settings_from_config(config));
-            }
+    match &mut lockfile.settings {
+        Some(settings) => {
+            settings.resolution = pnpm_package_manager::resolution_settings_from_config(config);
+        }
+        None => {
+            lockfile.settings = Some(pnpm_package_manager::lockfile_settings_from_config(config));
         }
     }
     lockfile
-        .save_to_path_as(config.lockfile_format, lockfile_path, config.symlinked_lockfile())
+        .save_wanted_to_path(lockfile_path, config.symlinked_lockfile())
         .map_err(super::PatchCommitError::SaveLockfile)
 }

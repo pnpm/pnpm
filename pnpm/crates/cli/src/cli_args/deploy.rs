@@ -354,7 +354,7 @@ impl DeployArgs {
                 "Resolving dependencies for a linked package outside the workspace.".to_owned()
             ));
         }
-        let deploy_files = create_deploy_files(
+        let mut deploy_files = create_deploy_files(
             lockfile,
             selected,
             &project_id,
@@ -363,6 +363,7 @@ impl DeployArgs {
             config,
             &dependency_groups,
         )?;
+        deploy_files.lockfile.normalize_peer_keys_for_next_format()?;
         Ok(Ok(deploy_files))
     }
 }

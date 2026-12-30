@@ -319,11 +319,9 @@ pub(super) fn pnpr_lockfile_dir<'a>(state: &'a State, link: &PnprLink<'a>) -> &'
 }
 
 fn convert_pnpr_lockfile_to_target_format(config: &pnpm_config::Config, lockfile: &mut Lockfile) {
-    lockfile.lockfile_version = config.lockfile_format.version();
-    if config.lockfile_records_resolution_settings() {
-        lockfile.settings.get_or_insert_with(Default::default).resolution =
-            pnpm_package_manager::resolution_settings_from_config(config);
-    }
+    lockfile.lockfile_version = pnpm_lockfile::LockfileFormat::V13.version();
+    lockfile.settings.get_or_insert_with(Default::default).resolution =
+        pnpm_package_manager::resolution_settings_from_config(config);
 }
 
 pub(super) async fn merge_and_save_pnpr_lockfile<Reporter: self::Reporter + 'static>(

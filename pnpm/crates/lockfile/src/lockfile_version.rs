@@ -1,56 +1,47 @@
-use crate::ComVer;
+use crate::{
+    ComVer,
+    NEXT_LOCKFILE_MAJOR,
+};
 use derive_more::{
-    AsRef,
-    Deref,
     Display,
     Error,
-    Into,
 };
 use serde::{
     Deserialize,
     Serialize,
 };
-use std::fmt;
 
-/// Wrapper that checks compatibility with the lockfile versions this client supports.
-#[derive(
-    Debug, Display, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRef, Deref, Into,
+/// Supported lockfile majors, ordered by version. Each carries the minor read from disk.
+#[derive(Debug, Display, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "ComVer", into = "String")]
+pub enum LockfileVersion {
+    #[display("9.{_0}")]
+    V9(u16),
+    #[display("13.{_0}")]
+    V13(u16),
+}
+
+#[derive(Debug, Display, Error)]
+#[display(
+    "The lockfileVersion of {_0} is incompatible with this version of pnpm, which supports lockfileVersion 9.x and 13.x"
 )]
-#[serde(try_from = "ComVer", into = "ComVer")]
-pub struct LockfileVersion<const MAJOR: u16>(ComVer);
+pub struct LockfileVersionError(#[error(not(source))] ComVer);
 
-impl<const MAJOR: u16> LockfileVersion<MAJOR> {
-    /// Check if `comver` is compatible with `MAJOR`.
-    #[must_use]
-    pub const fn is_compatible(comver: ComVer) -> bool {
-        comver.major == MAJOR || MAJOR == 9 && matches!(comver.major, 12 | 13)
-    }
-}
+impl TryFrom<ComVer> for LockfileVersion {
+    type Error = LockfileVersionError;
 
-/// Error when [`ComVer`] fails compatibility check.
-#[derive(Debug, Error)]
-pub enum LockfileVersionError<const MAJOR: u16> {
-    IncompatibleMajor(#[error(not(source))] ComVer),
-}
-
-impl<const MAJOR: u16> fmt::Display for LockfileVersionError<MAJOR> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::IncompatibleMajor(comver) => write!(
-                f,
-                "The lockfileVersion of {comver} is incompatible with this version of pnpm, \
-                 which supports lockfileVersion {MAJOR}.x",
-            ),
+    fn try_from(version: ComVer) -> Result<Self, Self::Error> {
+        match version.major {
+            9 => Ok(Self::V9(version.minor)),
+            NEXT_LOCKFILE_MAJOR => Ok(Self::V13(version.minor)),
+            _ => Err(LockfileVersionError(version)),
         }
     }
 }
 
-impl<const MAJOR: u16> TryFrom<ComVer> for LockfileVersion<MAJOR> {
-    type Error = LockfileVersionError<MAJOR>;
-    fn try_from(comver: ComVer) -> Result<Self, Self::Error> {
-        Self::is_compatible(comver)
-            .then_some(Self(comver))
-            .ok_or(Self::Error::IncompatibleMajor(comver))
+impl From<LockfileVersion> for String {
+    fn from(version: LockfileVersion) -> Self {
+        version.to_string()
     }
 }
 

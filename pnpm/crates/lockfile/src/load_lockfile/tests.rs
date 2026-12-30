@@ -893,6 +893,8 @@ fn unsupported_version_at_names_only_a_rejected_version() {
 
     assert_eq!(version_at(None), None);
     assert_eq!(version_at(Some("lockfileVersion: '6.0'\npackages: {}\n")), Some("6.0".to_string()));
+    assert_eq!(version_at(Some("lockfileVersion: '12.0'\n")), Some("12.0".to_string()));
+    assert_eq!(version_at(Some("lockfileVersion: '13.1'\n")), None);
     assert_eq!(version_at(Some(MAIN_DOC)), None);
     assert_eq!(version_at(Some("packages: [")), None);
 }

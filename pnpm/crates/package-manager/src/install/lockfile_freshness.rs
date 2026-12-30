@@ -332,8 +332,7 @@ pub(crate) struct FreshnessScope<'a> {
     pub(crate) fetch_only: bool,
     /// Skip the per-importer specifier gate entirely.
     pub(crate) ignore_manifest_check: bool,
-    /// See [`crate::InstallLockfilePolicy::ignore_settings_check`].
-    pub(crate) ignore_settings_check: bool,
+    pub(crate) settings: crate::LockfileSettingsPolicy,
     /// Treat a project with no importer entry and no dependencies as
     /// satisfied rather than missing.
     pub(crate) allow_missing_dependency_free_importers: bool,

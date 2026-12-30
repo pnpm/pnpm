@@ -55,7 +55,6 @@ impl Fixture {
         config.workspace_dir = Some(self.root.path().to_path_buf());
         config.lockfile_dir = Some(self.root.path().to_path_buf());
         config.ignore_pnpmfile = true;
-        config.lockfile_format = settings.format;
         config.auto_install_peers = settings.auto_install_peers;
         config.peers_suffix_max_length = settings.peers_suffix_max_length.try_into().unwrap();
         config.add_missing_peer_types = false;

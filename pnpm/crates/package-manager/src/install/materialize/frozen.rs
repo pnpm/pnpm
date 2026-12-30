@@ -137,7 +137,6 @@ impl<'a> MaterializationInputs<'a, '_> {
             self.groups(lockfile),
             self.install.lockfile_policy.ignore_manifest_check,
         )?;
-        assert_supported_lockfile_major(scope.lockfile());
 
         let verification = &self.lockfiles.verification;
         let frozen_verification_override = settle_frozen_verification::<Reporter>(
@@ -168,12 +167,6 @@ impl<'a> MaterializationInputs<'a, '_> {
             .map_err(map_frozen_lockfile_error)?;
         Ok(MaterializationOutput::from_frozen(frozen_result, (scope.groups, scope.narrowed)))
     }
-}
-
-fn assert_supported_lockfile_major(lockfile: &Lockfile) {
-    let major = lockfile.lockfile_version.major;
-    let supported = matches!(major, 9 | 12 | 13);
-    debug_assert!(supported);
 }
 
 impl<'a> MaterializationWorkspace<'a> {

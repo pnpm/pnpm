@@ -16,10 +16,9 @@ fn importer(source: &str) -> ProjectSnapshot {
     serde_saphyr::from_str(source).expect("parse importer")
 }
 
-const FOO_AND_BAR: &str = r"
-specifiers:
-  foo: ^1.0.0
-  bar: ^2.0.0
+fn foo_and_bar() -> ProjectSnapshot {
+    let mut snapshot = importer(
+        r"
 dependencies:
   foo:
     specifier: ^1.0.0
@@ -27,11 +26,22 @@ dependencies:
   bar:
     specifier: ^2.0.0
     version: 2.0.0
-";
+",
+    );
+    snapshot.specifiers = Some(
+        snapshot.dependencies
+            .as_ref()
+            .unwrap()
+            .iter()
+            .map(|(name, dep)| (name.to_string(), dep.specifier.clone()))
+            .collect(),
+    );
+    snapshot
+}
 
 #[test]
 fn drops_a_dependency_the_manifest_no_longer_declares() {
-    let mut importer = importer(FOO_AND_BAR);
+    let mut importer = foo_and_bar();
     prune_undeclared_importer_deps(
         &mut importer,
         None,
@@ -47,7 +57,7 @@ fn drops_a_dependency_the_manifest_no_longer_declares() {
 
 #[test]
 fn keeps_every_declared_dependency() {
-    let mut importer = importer(FOO_AND_BAR);
+    let mut importer = foo_and_bar();
     prune_undeclared_importer_deps(
         &mut importer,
         None,
@@ -67,8 +77,6 @@ fn keeps_every_declared_dependency() {
 fn drops_the_group_a_dependency_moved_out_of() {
     let mut importer = importer(
         r"
-specifiers:
-  foo: ^1.0.0
 dependencies:
   foo:
     specifier: ^1.0.0
@@ -97,7 +105,7 @@ devDependencies:
 
 #[test]
 fn keeps_an_auto_installed_peer() {
-    let mut importer = importer(FOO_AND_BAR);
+    let mut importer = foo_and_bar();
     prune_undeclared_importer_deps(
         &mut importer,
         None,
@@ -118,7 +126,7 @@ fn keeps_an_auto_installed_peer() {
 
 #[test]
 fn drops_a_peer_that_is_not_auto_installed() {
-    let mut importer = importer(FOO_AND_BAR);
+    let mut importer = foo_and_bar();
     prune_undeclared_importer_deps(
         &mut importer,
         None,
@@ -144,8 +152,6 @@ fn drops_a_peer_that_is_not_auto_installed() {
 fn keeps_a_dev_dependency_that_is_also_declared_as_a_peer() {
     let mut importer = importer(
         r"
-specifiers:
-  foo: ^1.0.0
 devDependencies:
   foo:
     specifier: ^1.0.0
@@ -175,8 +181,6 @@ devDependencies:
 fn keeps_an_optional_dependency_under_its_own_group() {
     let mut importer = importer(
         r"
-specifiers:
-  foo: ^1.0.0
 optionalDependencies:
   foo:
     specifier: ^1.0.0
@@ -203,7 +207,7 @@ optionalDependencies:
 
 #[test]
 fn empties_an_importer_the_manifest_declares_nothing_for() {
-    let mut importer = importer(FOO_AND_BAR);
+    let mut importer = foo_and_bar();
     prune_undeclared_importer_deps(&mut importer, None, &manifest(json!({})), true);
     assert!(importer.dependencies.is_none());
     assert!(
@@ -219,8 +223,8 @@ fn empties_an_importer_the_manifest_declares_nothing_for() {
 /// report it.
 #[test]
 fn keeps_an_undeclared_entry_the_fold_did_not_introduce() {
-    let pre_merge = importer(FOO_AND_BAR);
-    let mut importer = importer(FOO_AND_BAR);
+    let pre_merge = foo_and_bar();
+    let mut importer = foo_and_bar();
     prune_undeclared_importer_deps(
         &mut importer,
         Some(&pre_merge),

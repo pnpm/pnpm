@@ -1,9 +1,9 @@
 use super::next_sections;
 use crate::{
-    ComVer,
     ImporterDepVersion,
     Lockfile,
     LockfileResolution,
+    LockfileVersion,
     NextFormatError,
     PackageKey,
     PackageMetadata,
@@ -94,7 +94,7 @@ fn lockfile_with_legacy_unbound_chain(length: usize) -> Lockfile {
         },
     )]);
     Lockfile {
-        lockfile_version: ComVer::new(13, 0).try_into().expect("valid version"),
+        lockfile_version: LockfileVersion::V13(0),
         settings: None,
         catalogs: None,
         overrides: None,
@@ -169,7 +169,7 @@ snapshots:
     )
     .expect("parse")
     .expect("content");
-    lockfile.lockfile_version = ComVer::new(13, 0).try_into().expect("v13");
+    lockfile.lockfile_version = LockfileVersion::V13(0);
     let sections = next_sections(&lockfile).expect("convert to next sections");
     let context = RestoreContext {
         packages: lockfile.packages.as_ref(),
@@ -213,7 +213,7 @@ snapshots:
     )
     .expect("parse")
     .expect("content");
-    lockfile.lockfile_version = ComVer::new(13, 0).try_into().expect("v13");
+    lockfile.lockfile_version = LockfileVersion::V13(0);
     let err = next_sections(&lockfile).expect_err("missing bound transitivePeerDependencies");
     assert!(matches!(err, NextFormatError::NotRepresentable { .. }), "{err:?}");
 }

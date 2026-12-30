@@ -130,16 +130,6 @@ impl Config {
         self.inject_workspace_packages && !(self.shares_one_lockfile() && self.dedupe_injected_deps)
     }
 
-    /// Whether the lockfile records the resolution settings
-    /// ([`pnpm_lockfile::ResolutionSettings`]). The `v13` format always does.
-    /// The `v9` format does when [`Self::lockfile_include_resolution_settings`]
-    /// is on, since older pnpm versions drop the keys from a `v9` lockfile.
-    #[must_use]
-    pub fn lockfile_records_resolution_settings(&self) -> bool {
-        self.lockfile_include_resolution_settings
-            || self.lockfile_format == pnpm_lockfile::LockfileFormat::V13
-    }
-
     /// How a walk that leaves out a dependency group classifies the lockfile's
     /// optional-peer edges.
     #[must_use]

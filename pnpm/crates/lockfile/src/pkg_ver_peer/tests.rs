@@ -331,9 +331,6 @@ fn serde_round_trip_non_semver() {
     assert_eq!(round_trip, parsed);
 }
 
-/// Registry-qualified version slots (`<registryName>:<version>`, lockfile
-/// format 12.0) parse into their own variant, expose the alias and bare
-/// semver, and round-trip byte-stable.
 #[test]
 fn parse_registry_qualified_round_trip() {
     let raw = "work:1.0.0(react@18.0.0)";

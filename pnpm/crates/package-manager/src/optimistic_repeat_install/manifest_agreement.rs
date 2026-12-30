@@ -483,9 +483,6 @@ fn workspace_version_satisfies(version: String, range: &str) -> bool {
 }
 
 pub(super) fn recorded_directories_are_current(check: &OptimisticRepeatInstallCheck<'_>) -> bool {
-    if check.config.lockfile_format != pnpm_lockfile::LockfileFormat::V13 {
-        return false;
-    }
     let Ok(Some(lockfile)) = crate::install_state::local_file_deps::recorded_lockfile(check) else {
         return false;
     };

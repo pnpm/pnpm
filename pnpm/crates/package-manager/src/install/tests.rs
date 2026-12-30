@@ -56,7 +56,6 @@ use crate::{
 };
 use pnpm_config::Config;
 use pnpm_lockfile::{
-    ComVer,
     Lockfile,
     LockfileVersion,
     MaybeLazyLockfile,
@@ -115,7 +114,7 @@ impl InstallDirs {
 
 fn empty_test_lockfile() -> Lockfile {
     Lockfile {
-        lockfile_version: LockfileVersion::<9>::try_from(ComVer { major: 9, minor: 0 }).unwrap(),
+        lockfile_version: LockfileVersion::V9(0),
         settings: None,
         catalogs: None,
         overrides: None,
@@ -291,7 +290,7 @@ async fn run_purge_regression_install_with_lockfile(
             frozen: false,
             prefer_frozen: None,
             ignore_manifest_check: false,
-            ignore_settings_check: false,
+            settings: crate::LockfileSettingsPolicy::Check,
             trust: false,
             update_checksums: false,
             excludes: PolicyExcludes::Persist,
@@ -383,7 +382,7 @@ async fn install_then_go_offline() -> (tempfile::TempDir, &'static Config, Packa
             frozen: false,
             prefer_frozen: None,
             ignore_manifest_check: false,
-            ignore_settings_check: false,
+            settings: crate::LockfileSettingsPolicy::Check,
             trust: false,
             update_checksums: false,
             excludes: PolicyExcludes::Persist,
@@ -520,7 +519,7 @@ async fn fresh_lockfile_only_with_overrides_reporting<ReporterT: Reporter + 'sta
             frozen: false,
             prefer_frozen: Some(false),
             ignore_manifest_check: false,
-            ignore_settings_check: false,
+            settings: crate::LockfileSettingsPolicy::Check,
             trust: false,
             update_checksums: false,
             excludes: PolicyExcludes::Persist,
@@ -627,7 +626,7 @@ async fn fresh_lockfile_only_with_compatibility_db(
             frozen: false,
             prefer_frozen: Some(false),
             ignore_manifest_check: false,
-            ignore_settings_check: false,
+            settings: crate::LockfileSettingsPolicy::Check,
             trust: false,
             update_checksums: false,
             excludes: PolicyExcludes::Persist,
@@ -746,7 +745,7 @@ async fn install_with_pnpmfiles_reporter<Reporter: self::Reporter + 'static>(
             frozen: false,
             prefer_frozen: None,
             ignore_manifest_check: false,
-            ignore_settings_check: false,
+            settings: crate::LockfileSettingsPolicy::Check,
             trust: false,
             update_checksums: false,
             excludes: PolicyExcludes::Persist,
@@ -852,7 +851,7 @@ async fn install_workspace_member_with_pnpmfile(
             frozen: false,
             prefer_frozen: None,
             ignore_manifest_check: false,
-            ignore_settings_check: false,
+            settings: crate::LockfileSettingsPolicy::Check,
             trust: false,
             update_checksums: false,
             excludes: PolicyExcludes::Persist,

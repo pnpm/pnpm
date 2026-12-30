@@ -94,11 +94,24 @@ fn verifies_a_bare_tarball_when_the_lockfile_records_a_local_resolution() {
         matches!(changed, Decision::Skipped { reason } if reason.contains("local file dependency")),
     );
 }
-/// Drift in `excludeLinksFromLockfile` invalidates the cached state.
-/// pnpm resolves it to a concrete `false` default and records it, so
-/// pacquet must record and compare it too; otherwise pnpm's all-key
-/// freshness check reports drift on every command after a pacquet
-/// install.
+
+#[test]
+fn a_v9_install_cannot_skip_lockfile_conversion() {
+    let (dir, config) = setup_content_check_project();
+    let manifest = PackageManifest::from_path(dir.path().join("package.json")).unwrap();
+    let projects = [(dir.path().to_path_buf(), &manifest)];
+    assert_eq!(content_check_decision(&dir, config, true, &projects), Decision::UpToDate);
+
+    let mut state = load_workspace_state(dir.path()).unwrap().unwrap();
+    state.settings.lockfile_format = None;
+    update_workspace_state(dir.path(), &state).unwrap();
+    let decision = content_check_decision(&dir, config, true, &projects);
+    assert!(
+        matches!(decision, Decision::Skipped { reason } if reason.contains("settings")),
+        "{decision:?}",
+    );
+}
+
 #[test]
 fn returns_skipped_when_exclude_links_from_lockfile_drifts() {
     let dir = tempdir().unwrap();
@@ -775,7 +788,7 @@ fn regenerates_missing_wanted_lockfile_from_current_when_manifests_unchanged() {
         .expect("pnpm-lock.yaml must be regenerated from the current lockfile");
     let mut current =
         Lockfile::load_current_from_install_state_dir(&config.install_state_dir).unwrap().unwrap();
-    assert_eq!(regenerated.lockfile_version, config.lockfile_format.version());
+    assert_eq!(regenerated.lockfile_version, pnpm_lockfile::LockfileVersion::V13(0));
     current.lockfile_version = regenerated.lockfile_version;
     assert_eq!(regenerated, current);
 }

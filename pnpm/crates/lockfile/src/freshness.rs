@@ -63,8 +63,7 @@ pub struct ResolutionSettingsCheck<'a> {
     pub inject_workspace_packages: bool,
     pub peers_suffix_max_length: u64,
     pub pnpmfile_checksum: PnpmfileChecksumCheck<'a>,
-    /// The values `lockfile.includeResolutionSettings` records, or `None`
-    /// when that setting is off and they go uncompared.
+    /// Omit this comparison for a legacy registry request.
     pub resolution_settings: Option<&'a crate::ResolutionSettings>,
 }
 
@@ -340,9 +339,7 @@ pub enum StalenessReason {
     )]
     PnpmfileChecksumChanged { lockfile: Option<String>, config: Option<String> },
 
-    /// A setting `lockfile.includeResolutionSettings` records differs from
-    /// the current config. An unrecorded value counts as different, so
-    /// turning that setting on re-resolves the lockfile once.
+    /// A resolution setting is missing or differs from the current config.
     #[display(
         "`{setting}` in the lockfile ({lockfile}) doesn't match the current config ({config})"
     )]

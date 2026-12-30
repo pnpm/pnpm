@@ -76,7 +76,6 @@ gitChecks: false
 
 lockfile:
   format: v13
-  includeResolutionSettings: true
 
 nodeVersion: 22.13.0
 

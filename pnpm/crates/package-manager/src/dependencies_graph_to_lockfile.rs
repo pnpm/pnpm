@@ -1,10 +1,4 @@
-//! Adapter that converts the resolver's [`DependenciesGraph`] into a
-//! [`Lockfile`].
-//!
-//! pacquet's [`Lockfile`] holds the v9 `packages:` and `snapshots:`
-//! maps separately, so this adapter emits the two directly from the
-//! graph rather than building one merged per-depPath snapshot and
-//! fanning it out on write.
+//! Convert the resolver's [`DependenciesGraph`] to a v13 [`Lockfile`].
 
 pub(crate) use importers::manifest_publish_config;
 pub use packages::{
@@ -42,7 +36,6 @@ use pnpm_lockfile::{
     CatalogSnapshots,
     Lockfile,
     LockfileFormError,
-    LockfileFormat,
     ParseImporterDepVersionError,
     ParsePkgNameSuffixError,
     ParsePkgVerPeerError,
@@ -182,7 +175,7 @@ pub enum DependenciesGraphToLockfileError {
 /// Build a [`Lockfile`] from the resolver's [`DependenciesGraph`] plus
 /// the per-importer context needed to populate the `importers:` map.
 ///
-/// The output reflects pnpm v9's wire shape:
+/// The in-memory lockfile keeps package metadata and peer snapshots separate.
 ///
 /// - `importers[<id>]` carries each project's `specifiers` and the
 ///   classified `dependencies` / `devDependencies` / `optionalDependencies`
@@ -204,7 +197,7 @@ pub fn dependencies_graph_to_lockfile(
         build_packages_and_snapshots(opts.graph, &optional_overrides, &opts.metadata_sources)?;
     let importers = build_importers(&opts)?;
     let mut lockfile = Lockfile {
-        lockfile_version: LockfileFormat::V9.version(),
+        lockfile_version: pnpm_lockfile::LockfileFormat::V13.version(),
         settings: Some(opts.settings),
         catalogs: build_catalog_snapshots(&importers, opts.catalogs, opts.graph),
         overrides: opts.manifest_settings.overrides.filter(|map| !map.is_empty()),

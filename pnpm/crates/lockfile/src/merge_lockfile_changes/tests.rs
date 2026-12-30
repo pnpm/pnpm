@@ -221,14 +221,8 @@ time:
     assert_eq!(overrides.get("bar").map(String::as_str), Some("2.0.0"));
     assert_eq!(overrides.get("qar").map(String::as_str), Some("3.0.0"));
 
-    assert_eq!(
-        merged.extra.get("neverBuiltDependencies"),
-        Some(&serde_json::json!(["fsevents", "node-gyp"])),
-    );
-    assert_eq!(
-        merged.extra.get("onlyBuiltDependencies"),
-        Some(&serde_json::json!(["esbuild", "sqlite3"])),
-    );
+    assert_eq!(merged.extra.get("neverBuiltDependencies"), Some(&serde_json::json!(["fsevents"])));
+    assert_eq!(merged.extra.get("onlyBuiltDependencies"), Some(&serde_json::json!(["esbuild"])));
 
     assert_eq!(merged.package_extensions_checksum.as_deref(), Some("checksum-ours"));
     assert_eq!(merged.pnpmfile_checksum.as_deref(), Some("checksum-pnpmfile-ours"));
@@ -720,88 +714,12 @@ snapshots:
 }
 
 #[test]
-fn merging_legacy_built_dependency_arrays_preserves_order_duplicates_and_non_strings() {
-    let mut ours = parse("lockfileVersion: '9.0'\n");
-    ours.extra.insert(
-        "neverBuiltDependencies".to_string(),
-        serde_json::json!([
-            "alpha",
-            "beta",
-            null,
-            true,
-            1,
-            0.0,
-            {"a": 1, "b": 2},
-            [1, 2],
-        ]),
-    );
-    ours.extra.insert("onlyBuiltDependencies".to_string(), serde_json::json!(["esbuild"]));
-
-    let mut theirs = parse("lockfileVersion: '9.0'\n");
-    theirs.extra.insert(
-        "neverBuiltDependencies".to_string(),
-        serde_json::json!([
-            "beta",
-            "gamma",
-            "gamma",
-            null,
-            false,
-            1.0,
-            -0.0,
-            {"b": 2, "a": 1},
-            {"a": 1, "b": 3},
-            [1, 2],
-            [2, 1],
-            "delta",
-        ]),
-    );
-    theirs.extra.insert("onlyBuiltDependencies".to_string(), serde_json::json!("not-an-array"));
-
-    let merged = merge_lockfile_changes(&ours, &theirs);
-    assert_eq!(
-        merged.extra["neverBuiltDependencies"],
-        serde_json::json!([
-            "alpha",
-            "beta",
-            null,
-            true,
-            1,
-            0.0,
-            {"a": 1, "b": 2},
-            [1, 2],
-            "gamma",
-            false,
-            1.0,
-            {"a": 1, "b": 3},
-            [2, 1],
-            "delta",
-        ]),
-    );
-    assert_eq!(merged.extra["onlyBuiltDependencies"], serde_json::json!(["esbuild"]));
-
-    let large_ours: Vec<serde_json::Value> = (0..1200)
-        .map(|index| serde_json::Value::String(format!("pkg-{index}")))
-        .collect();
-    let large_theirs: Vec<serde_json::Value> = (600..1500)
-        .chain(1200..1250)
-        .map(|index| serde_json::Value::String(format!("pkg-{index}")))
-        .collect();
-    let mut large_left = parse("lockfileVersion: '9.0'\n");
-    large_left.extra.insert(
-        "onlyBuiltDependencies".to_string(),
-        serde_json::Value::Array(large_ours),
-    );
-    let mut large_right = parse("lockfileVersion: '9.0'\n");
-    large_right.extra.insert(
-        "onlyBuiltDependencies".to_string(),
-        serde_json::Value::Array(large_theirs),
-    );
-
-    let large_merged = merge_lockfile_changes(&large_left, &large_right);
-    let expected: Vec<serde_json::Value> = (0..1500)
-        .map(|index| serde_json::Value::String(format!("pkg-{index}")))
-        .collect();
-    assert_eq!(large_merged.extra["onlyBuiltDependencies"], serde_json::Value::Array(expected));
+fn merging_keeps_the_highest_supported_lockfile_version() {
+    for (ours, theirs, expected) in [("9.1", "9.2", "9.2"), ("13.0", "9.2", "13.0")] {
+        let version = |version| format!("lockfileVersion: '{version}'\n");
+        let result = merged(&version(ours), &version(theirs));
+        assert_eq!(result.lockfile_version.to_string(), expected);
+    }
 }
 
 #[test]

@@ -419,6 +419,34 @@ fn allowed_picks_include_only_new_exact_exclusions() {
     assert_eq!(picks, ["new-pkg@2.0.0"]);
 }
 
+#[tokio::test]
+async fn frozen_workspace_resolution_accepts_v9_without_resolution_settings() {
+    let mut request = serde_json::json!({
+        "projects": [
+            {"dir": ".", "dependencies": {"lib": "workspace:*"}},
+            {"dir": "packages/lib", "name": "lib", "version": "1.0.0"}
+        ],
+        "frozenLockfile": true,
+        "lockfile": {
+            "lockfileVersion": "9.0",
+            "importers": {
+                ".": {"dependencies": {"lib": {"specifier": "workspace:*", "version": "link:packages/lib"}}},
+                "packages/lib": {}
+            }
+        }
+    });
+    let resolved = Box::pin(resolve_json(request.clone())).await;
+    assert_workspace_link(&resolved, ".", "lib", "packages/lib");
+
+    request["lockfile"]["settings"] = serde_json::json!({
+        "autoInstallPeers": false,
+        "excludeLinksFromLockfile": false,
+        "addMissingPeerTypes": true
+    });
+    let error = Box::pin(try_resolve_json(request)).await.expect_err("the peer settings differ");
+    assert!(error.to_string().contains("autoInstallPeers"), "{error}");
+}
+
 #[test]
 fn fresh_frozen_input_lockfile_accepts_v13_auto_dedupe_lockfile() {
     let lockfile = Lockfile::parse(
@@ -447,7 +475,6 @@ projects:
     };
 
     let mut config = Config::new();
-    config.lockfile_format = pnpm_lockfile::LockfileFormat::V13;
     config.auto_dedupe = true;
 
     assert!(super::fresh_frozen_input_lockfile(&config, &request).is_some());

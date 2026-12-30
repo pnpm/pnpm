@@ -64,7 +64,7 @@ fn automatic_dedupe_preserves_shared_seeds_and_stronger_importer_preferences() {
 fn automatic_dedupe_targets_actual_versions_not_peer_snapshots() {
     let lockfile: Lockfile = serde_saphyr::from_str(
         r"
-lockfileVersion: '12.0'
+lockfileVersion: '9.0'
 importers: {}
 packages:
   foo@1.0.0: {resolution: {integrity: sha512-AAAA}}

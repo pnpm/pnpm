@@ -126,29 +126,11 @@ fn resolved_config_applies_add_missing_peer_types() {
 }
 
 #[test]
-fn resolved_config_applies_lockfile_format() {
-    let dir = tempfile::tempdir().expect("tempdir");
-
-    for (lockfile_format, expected) in [
-        (Some("v13"), pnpm_lockfile::LockfileFormat::V13),
-        (None, pnpm_lockfile::LockfileFormat::V13),
-    ] {
-        let mut options = install_options();
-        options.lockfile_format = lockfile_format.map(str::to_string);
-        let overlay = build_overlay(&options, false).expect("overlay");
-        assert_eq!(resolve_config(dir.path(), &overlay).expect("config").lockfile_format, expected);
-    }
-}
-
-#[test]
 fn an_unknown_lockfile_format_is_rejected() {
     for value in ["v9", "v10"] {
         let mut options = install_options();
         options.lockfile_format = Some(value.to_string());
-        let Err(error) = build_overlay(&options, false) else {
-            panic!("lockfileFormat {value:?} must be rejected");
-        };
-        assert!(error.reason.contains("invalid lockfileFormat"), "{}", error.reason);
+        assert_invalid_option(&options, "lockfileFormat");
     }
 }
 

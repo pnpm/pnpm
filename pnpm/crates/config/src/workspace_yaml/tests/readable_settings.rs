@@ -47,7 +47,7 @@ fn a_setting_in_a_newer_shape_is_left_out() {
     let settings = read::<SystemEnv>(concat!(
         "pmOnFail: ignore\n",
         "lockfile:\n",
-        "  includeResolutionSettings: true\n",
+        "  integrityTarget: tar\n",
         "  recordsSomethingNew: true\n",
         "# a comment\n",
         "ignoreScripts: true\n",

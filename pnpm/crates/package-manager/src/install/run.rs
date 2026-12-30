@@ -409,11 +409,7 @@ pub struct InstallLockfilePolicy {
     pub frozen: bool,
     pub prefer_frozen: Option<bool>,
     pub ignore_manifest_check: bool,
-    /// Do not compare the settings the lockfile records with the current
-    /// ones. A mismatch neither fails a frozen install nor makes the install
-    /// resolve again. The current overrides still apply to the project
-    /// manifests, so a changed override still makes them outdated.
-    pub ignore_settings_check: bool,
+    pub settings: LockfileSettingsPolicy,
     pub trust: bool,
     pub update_checksums: bool,
     pub excludes: PolicyExcludes,
@@ -421,6 +417,33 @@ pub struct InstallLockfilePolicy {
     /// check before any install setup, and the "nothing to materialize"
     /// return once the lockfile has been verified against the manifests.
     pub disable_optimistic_repeat: bool,
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub enum LockfileSettingsPolicy {
+    #[default]
+    Check,
+    /// A v9 client can send a frozen lockfile without resolution settings.
+    CheckClientInput,
+    /// Skip settings drift. Current overrides still apply to the manifests.
+    Ignore,
+}
+
+impl LockfileSettingsPolicy {
+    #[must_use]
+    pub fn resolution_settings(
+        self,
+        config: &Config,
+        lockfile: &pnpm_lockfile::Lockfile,
+    ) -> Option<pnpm_lockfile::ResolutionSettings> {
+        match self {
+            Self::Ignore => None,
+            Self::CheckClientInput if !lockfile.is_next_format() => None,
+            Self::Check | Self::CheckClientInput => {
+                Some(crate::resolution_settings_from_config(config))
+            }
+        }
+    }
 }
 
 impl InstallLockfilePolicy {
@@ -432,7 +455,7 @@ impl InstallLockfilePolicy {
             frozen: false,
             prefer_frozen: None,
             ignore_manifest_check: false,
-            ignore_settings_check: false,
+            settings: crate::LockfileSettingsPolicy::Check,
             trust: config.trust_lockfile,
             update_checksums: false,
             excludes: PolicyExcludes::Skip,

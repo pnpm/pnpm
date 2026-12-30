@@ -951,8 +951,7 @@ fn corpus_round_trips() {
 }
 
 fn as_next(mut lockfile: Lockfile) -> Lockfile {
-    lockfile.lockfile_version = crate::LockfileVersion::<9>::try_from(crate::ComVer::new(13, 0))
-        .expect("the next major is supported");
+    lockfile.lockfile_version = crate::LockfileVersion::V13(0);
     lockfile
 }
 

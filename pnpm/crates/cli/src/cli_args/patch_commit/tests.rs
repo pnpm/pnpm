@@ -9,7 +9,6 @@ use super::{
 };
 use crate::cli_args::patch_state::EditDirState;
 use pnpm_lockfile::{
-    ComVer,
     Lockfile,
     LockfileVersion,
     PackageKey,
@@ -26,7 +25,7 @@ use tempfile::tempdir;
 
 fn empty_lockfile() -> Lockfile {
     Lockfile {
-        lockfile_version: LockfileVersion::<9>::try_from(ComVer { major: 9, minor: 0 }).unwrap(),
+        lockfile_version: LockfileVersion::V9(0),
         settings: None,
         catalogs: None,
         overrides: None,
@@ -258,8 +257,7 @@ snapshots:
     )
     .expect("write v9 lockfile");
 
-    let mut config = pnpm_config::Config::new();
-    config.lockfile_format = pnpm_lockfile::LockfileFormat::V13;
+    let config = pnpm_config::Config::new();
     let patched_manifest = pnpm_package_manifest::PackageManifest::from_value(
         tmp.path().join("package.json"),
         json!({ "name": "foo", "version": "1.0.0" }),

@@ -147,19 +147,8 @@ pub(crate) fn platform_drift(
     None
 }
 
-/// The resolution settings the lockfile records, all unset unless
-/// [`Config::lockfile_records_resolution_settings`].
-pub fn resolution_settings_from_config(config: &Config) -> ResolutionSettings {
-    if !config.lockfile_records_resolution_settings() {
-        return ResolutionSettings::default();
-    }
-    recorded_resolution_settings(config)
-}
-
-/// The [`ResolutionSettings`] values carried by `config`, regardless of
-/// `config.lockfile_format`.
 #[must_use]
-pub fn recorded_resolution_settings(config: &Config) -> ResolutionSettings {
+pub fn resolution_settings_from_config(config: &Config) -> ResolutionSettings {
     ResolutionSettings {
         auto_dedupe: Some(config.auto_dedupe),
         dedupe_injected_deps: Some(config.dedupe_injected_deps),

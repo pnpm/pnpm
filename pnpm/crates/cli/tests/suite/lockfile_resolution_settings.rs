@@ -1,6 +1,4 @@
-//! `lockfile.includeResolutionSettings` and `lockfile.format: v13` record the
-//! settings that shape a resolution in the lockfile's `settings`, and hold
-//! later installs to them.
+//! Resolution settings recorded in the lockfile and checked on later installs.
 
 use crate::auto_dedupe::{
     pnpm_at,
@@ -22,7 +20,6 @@ use std::{
     path::Path,
 };
 
-const RECORDING: &str = "lockfile:\n  includeResolutionSettings: true\n";
 const V13: &str = "lockfile:\n  format: v13\n";
 const NOT_RECORDED: &str = "The lockfile does not record that it was resolved with autoDedupe";
 
@@ -86,7 +83,7 @@ fn the_lockfile_records_resolution_settings_by_default() {
         link_workspace_packages: Some(Value::Bool(false)),
         ..ResolutionSettings::default()
     };
-    for settings in ["", V13, RECORDING] {
+    for settings in ["", V13] {
         write_injected_workspace(&workspace, settings);
         install(&workspace, &["install"]);
         assert_eq!(recorded(&workspace), defaults, "{settings}");
@@ -99,7 +96,7 @@ fn a_changed_recorded_setting_re_resolves_the_lockfile() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    write_injected_workspace(&workspace, RECORDING);
+    write_injected_workspace(&workspace, "");
     install(&workspace, &["install"]);
     let lockfile_path = workspace.join("pnpm-lock.yaml");
     let initial = crate::_utils::read_lockfile(&lockfile_path);
@@ -114,7 +111,7 @@ fn a_changed_recorded_setting_re_resolves_the_lockfile() {
         .version;
     assert_eq!(initial_b.to_string(), "link:../b");
 
-    write_injected_workspace(&workspace, &format!("{RECORDING}dedupeInjectedDeps: false\n"));
+    write_injected_workspace(&workspace, "dedupeInjectedDeps: false\n");
     install(&workspace, &["install"]);
     let lockfile = fs::read_to_string(&lockfile_path).unwrap();
     assert!(lockfile.contains("file:packages/b"), "{lockfile}");
@@ -127,10 +124,10 @@ fn a_frozen_install_rejects_a_changed_recorded_setting() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    write_injected_workspace(&workspace, RECORDING);
+    write_injected_workspace(&workspace, "");
     install(&workspace, &["install"]);
 
-    write_injected_workspace(&workspace, &format!("{RECORDING}dedupeInjectedDeps: false\n"));
+    write_injected_workspace(&workspace, "dedupeInjectedDeps: false\n");
     let output = pnpm_at(&workspace)
         .with_args(["install", "--frozen-lockfile"])
         .output()
@@ -159,7 +156,7 @@ fn only_a_lockfile_resolved_with_dedupe_peer_dependents_is_outdated() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    write_injected_workspace(&workspace, RECORDING);
+    write_injected_workspace(&workspace, "");
     install(&workspace, &["install"]);
 
     record_dedupe_peer_dependents(&workspace, false);
@@ -202,24 +199,11 @@ fn write_project_with_script(workspace: &Path, version: &str) {
 /// re-resolves it ([pnpm/pnpm#16583](https://github.com/pnpm/pnpm/issues/16583)).
 #[test]
 fn a_frozen_install_of_a_recorded_dedupe_needs_no_further_resolution() {
-    a_frozen_install_of_a_recorded_dedupe_needs_no_further_resolution_with(RECORDING);
-}
-
-#[test]
-fn a_frozen_install_of_a_v13_lockfile_with_dedupe_needs_no_further_resolution() {
-    a_frozen_install_of_a_recorded_dedupe_needs_no_further_resolution_with(V13);
-}
-
-fn a_frozen_install_of_a_recorded_dedupe_needs_no_further_resolution_with(recording: &str) {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
     fs::write(workspace.join("package.json"), r#"{"name":"root","private":true}"#).unwrap();
-    write_settings(
-        &workspace,
-        format!("packages:\n  - low\n  - high\nautoDedupe: true\n{recording}"),
-    )
-    .unwrap();
+    write_settings(&workspace, "packages:\n  - low\n  - high\nautoDedupe: true\n").unwrap();
     write_project_with_script(&workspace, "100.0.0");
     write_project(&workspace, "high", "100.1.0");
     install(&workspace, &["install"]);
