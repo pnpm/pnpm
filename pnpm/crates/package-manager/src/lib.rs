@@ -124,6 +124,7 @@ mod fast_update_overrides;
 mod fast_update_patched_dependencies;
 mod fast_update_settings;
 mod hoisted_selection;
+mod injected_manifests;
 mod install;
 mod install_entry;
 mod install_state;

@@ -23,11 +23,13 @@ pub use dir_patcher::{
     extend_files_map,
     publish_edits,
 };
+pub use injected_manifests::InjectedManifests;
 pub use injection_records::ProjectModulesDir;
 pub use pnpm_directory_fetcher::CopyFiles;
 
 mod bin_links;
 mod dir_patcher;
+mod injected_manifests;
 mod injection_records;
 
 #[cfg(test)]
@@ -91,6 +93,14 @@ pub enum SyncInjectedDepsError {
         dir: PathBuf,
         #[error(source)]
         error: PackageManifestError,
+    },
+
+    #[display("Failed to read {path:?}: {error}")]
+    #[diagnostic(code(ERR_PNPM_INJECTED_DEPS_SYNC_READ_MANIFEST))]
+    ReadManifestFile {
+        path: PathBuf,
+        #[error(source)]
+        error: std::io::Error,
     },
 
     #[display("Failed to enumerate the workspace projects: {error}")]

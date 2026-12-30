@@ -304,13 +304,11 @@ pub(super) struct SpecBumps<'a> {
 impl SpecBumps<'_> {
     fn apply(self, built: &mut Lockfile, importer_manifests: &BTreeMap<String, &PackageManifest>) {
         let Some(bumps) = self.manifest_spec_bumps else { return };
-        let overridden = self.versions_overrider
-            .filter(|overrider| !overrider.is_empty())
-            .map(|overrider| crate::manifest_spec_bumps::OverriddenDeclarations {
-                overrider,
-                importer_manifests,
-            });
-        crate::manifest_spec_bumps::apply_manifest_spec_bumps(built, bumps, overridden.as_ref());
+        let declarations = crate::manifest_spec_bumps::ImporterDeclarations {
+            overrider: self.versions_overrider.filter(|overrider| !overrider.is_empty()),
+            importer_manifests,
+        };
+        crate::manifest_spec_bumps::apply_manifest_spec_bumps(built, bumps, &declarations);
     }
 }
 pub(super) fn build_lockfile(

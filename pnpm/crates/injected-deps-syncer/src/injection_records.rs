@@ -95,7 +95,7 @@ fn resolved_injected_targets(
 /// The key `.modules.yaml` files an injected dependency under: the
 /// package's path relative to the manifest's lockfile directory, with
 /// forward slashes on every host.
-fn injected_dep_key(lockfile_dir: &Path, pkg_root_dir: &Path) -> String {
+pub(crate) fn injected_dep_key(lockfile_dir: &Path, pkg_root_dir: &Path) -> String {
     pnpm_fs::relative_path(lockfile_dir, pkg_root_dir).to_string_lossy().replace('\\', "/")
 }
 

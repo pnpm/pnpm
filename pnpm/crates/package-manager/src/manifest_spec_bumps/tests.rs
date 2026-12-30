@@ -1,6 +1,6 @@
 use super::{
+    ImporterDeclarations,
     ManifestSpecBumps,
-    OverriddenDeclarations,
     apply_manifest_spec_bumps,
     bumped_range,
     split_registry_alias,
@@ -50,6 +50,15 @@ fn bumps(targets: &[(&str, DependencyGroup, &str)]) -> ManifestSpecBumps {
         range_spec_style: RangeSpecStyle::Major,
         applied: std::sync::Mutex::default(),
     }
+}
+
+fn apply_without_overrides(
+    lockfile: &mut Lockfile,
+    bumps: &ManifestSpecBumps,
+    importer_manifests: &BTreeMap<String, &PackageManifest>,
+) {
+    let declarations = ImporterDeclarations { overrider: None, importer_manifests };
+    apply_manifest_spec_bumps(lockfile, bumps, &declarations);
 }
 
 fn bump(declared: &str, version: &str) -> Option<String> {
@@ -274,7 +283,7 @@ importers:
     );
 
     let bumps = bumps(&[("node", DependencyGroup::Dev, "runtime:^26.8.2")]);
-    apply_manifest_spec_bumps(&mut lockfile, &bumps, None);
+    apply_without_overrides(&mut lockfile, &bumps, &BTreeMap::new());
 
     let importer = &lockfile.importers["."];
     assert_eq!(specifier_of(importer.dev_dependencies.as_ref(), "node"), "runtime:^26.9.0");
@@ -305,7 +314,7 @@ importers:
     );
 
     let bumps = bumps(&[("foo", DependencyGroup::Dev, "^2.0.0")]);
-    apply_manifest_spec_bumps(&mut lockfile, &bumps, None);
+    apply_without_overrides(&mut lockfile, &bumps, &BTreeMap::new());
 
     let importer = &lockfile.importers["."];
     assert_eq!(specifier_of(importer.dev_dependencies.as_ref(), "foo"), "^2.1.0");
@@ -330,7 +339,7 @@ importers:
     );
 
     let bumps = bumps(&[("foo", DependencyGroup::Peer, "^1.0.0")]);
-    apply_manifest_spec_bumps(&mut lockfile, &bumps, None);
+    apply_without_overrides(&mut lockfile, &bumps, &BTreeMap::new());
 
     let importer = &lockfile.importers["."];
     assert_eq!(specifier_of(importer.dependencies.as_ref(), "foo"), "^1.2.0");
@@ -357,7 +366,7 @@ importers:
         ("foo", DependencyGroup::Prod, "^1.0.0"),
         ("foo", DependencyGroup::Peer, "~1.0.0"),
     ]);
-    apply_manifest_spec_bumps(&mut lockfile, &bumps, None);
+    apply_without_overrides(&mut lockfile, &bumps, &BTreeMap::new());
 
     assert_eq!(specifier_of(lockfile.importers["."].dependencies.as_ref(), "foo"), "^1.2.0");
     let applied = bumps.applied.into_inner().expect("never poisoned");
@@ -391,7 +400,7 @@ importers:
     );
 
     let bumps = bumps(&[("foo", DependencyGroup::Prod, "catalog:")]);
-    apply_manifest_spec_bumps(&mut lockfile, &bumps, None);
+    apply_without_overrides(&mut lockfile, &bumps, &BTreeMap::new());
 
     assert_eq!(specifier_of(lockfile.importers["."].dependencies.as_ref(), "foo"), "^1.0.0");
     assert!(
@@ -425,8 +434,10 @@ fn a_range_scoped_override_claims_only_the_declaration_it_matches() {
         }),
     );
     let importer_manifests = BTreeMap::from([(".".to_string(), &manifest)]);
-    let overridden =
-        OverriddenDeclarations { overrider: &overrider, importer_manifests: &importer_manifests };
+    let declarations = ImporterDeclarations {
+        overrider: Some(&overrider),
+        importer_manifests: &importer_manifests,
+    };
 
     let mut lockfile = lockfile(
         r"
@@ -445,11 +456,11 @@ importers:
     );
 
     let unclaimed = bumps(&[("foo", DependencyGroup::Prod, "^100.0.0")]);
-    apply_manifest_spec_bumps(&mut lockfile, &unclaimed, Some(&overridden));
+    apply_manifest_spec_bumps(&mut lockfile, &unclaimed, &declarations);
     assert_eq!(specifier_of(lockfile.importers["."].dependencies.as_ref(), "foo"), "^100.1.0");
 
     let claimed = bumps(&[("foo", DependencyGroup::Dev, "^1.0.0")]);
-    apply_manifest_spec_bumps(&mut lockfile, &claimed, Some(&overridden));
+    apply_manifest_spec_bumps(&mut lockfile, &claimed, &declarations);
     assert_eq!(specifier_of(lockfile.importers["."].dev_dependencies.as_ref(), "foo"), "^1.0.0");
     assert!(
         claimed.applied
@@ -457,4 +468,160 @@ importers:
             .expect("never poisoned")
             .is_empty(),
     );
+}
+
+/// The ranges the copy at `key` records for `foo`: its dependency range, its
+/// optional one, and its peer one.
+fn ranges_of_copy<'a>(lockfile: &'a Lockfile, key: &str) -> [Option<&'a str>; 3] {
+    let metadata =
+        &lockfile.packages.as_ref().expect("packages")[&key.parse().expect("parse the key")];
+    let specifiers = metadata.specifiers.as_ref();
+    [
+        specifiers.and_then(|specifiers| specifiers.dependencies.as_ref()),
+        specifiers.and_then(|specifiers| specifiers.optional_dependencies.as_ref()),
+        metadata.peer_dependencies.as_ref(),
+    ]
+    .map(|recorded| {
+        recorded
+            .and_then(|recorded| recorded.get("foo"))
+            .map(String::as_str)
+    })
+}
+
+#[test]
+fn a_bump_reaches_every_copy_of_the_project_and_no_other_package() {
+    let mut lockfile = lockfile(
+        r"
+lockfileVersion: '9.0'
+importers:
+  .:
+    publishDirectory: dist
+    dependencies:
+      foo:
+        specifier: ^1.0.0
+        version: 1.2.0
+packages:
+  self@file:.:
+    resolution: {directory: ., type: directory}
+    specifiers: {dependencies: {foo: ^1.0.0}}
+    peerDependencies: {foo: ^1.0.0}
+  self@file:dist:
+    resolution: {directory: dist, type: directory}
+    specifiers: {dependencies: {foo: ^1.0.0}}
+  hooked@file:.:
+    resolution: {directory: ., type: directory}
+    specifiers: {dependencies: {foo: '>=1.0.0'}}
+  other@file:other:
+    resolution: {directory: other, type: directory}
+    specifiers: {dependencies: {foo: ^1.0.0}}
+",
+    );
+
+    let bumps = bumps(&[("foo", DependencyGroup::Prod, "^1.0.0")]);
+    apply_without_overrides(&mut lockfile, &bumps, &BTreeMap::new());
+
+    assert_eq!(ranges_of_copy(&lockfile, "self@file:."), [Some("^1.2.0"), None, Some("^1.0.0")]);
+    assert_eq!(ranges_of_copy(&lockfile, "self@file:dist"), [Some("^1.2.0"), None, None]);
+    assert_eq!(ranges_of_copy(&lockfile, "hooked@file:."), [Some(">=1.0.0"), None, None]);
+    assert_eq!(ranges_of_copy(&lockfile, "other@file:other"), [Some("^1.0.0"), None, None]);
+}
+
+#[test]
+fn a_peer_bump_moves_the_peer_range_of_a_copy() {
+    let mut lockfile = lockfile(
+        r"
+lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      foo:
+        specifier: ^1.0.0
+        version: 1.2.0
+packages:
+  self@file:.:
+    resolution: {directory: ., type: directory}
+    specifiers: {dependencies: {foo: ^1.0.0}}
+    peerDependencies: {foo: ^1.0.0}
+",
+    );
+
+    let bumps = bumps(&[("foo", DependencyGroup::Peer, "^1.0.0")]);
+    apply_without_overrides(&mut lockfile, &bumps, &BTreeMap::new());
+
+    assert_eq!(ranges_of_copy(&lockfile, "self@file:."), [Some("^1.0.0"), None, Some("^1.2.0")]);
+}
+
+/// A copy records the range from `dependencies` for a dependency that
+/// `optionalDependencies` also declares, so a bump of the optional range
+/// leaves the record alone.
+#[test]
+fn an_optional_bump_leaves_the_range_a_copy_takes_from_dependencies() {
+    for (dependencies, recorded) in [(json!({}), "^1.2.0"), (json!({ "foo": "^1.0.0" }), "^1.0.0")]
+    {
+        let mut lockfile = lockfile(
+            r"
+lockfileVersion: '9.0'
+importers:
+  .:
+    optionalDependencies:
+      foo:
+        specifier: ^1.0.0
+        version: 1.2.0
+packages:
+  self@file:.:
+    resolution: {directory: ., type: directory}
+    specifiers: {optionalDependencies: {foo: ^1.0.0}}
+",
+        );
+        let manifest = PackageManifest::from_value(
+            PathBuf::from("package.json"),
+            json!({
+                "dependencies": dependencies,
+                "optionalDependencies": { "foo": "^1.0.0" },
+            }),
+        );
+        let importer_manifests = BTreeMap::from([(".".to_string(), &manifest)]);
+
+        let bumps = bumps(&[("foo", DependencyGroup::Optional, "^1.0.0")]);
+        apply_without_overrides(&mut lockfile, &bumps, &importer_manifests);
+
+        assert_eq!(ranges_of_copy(&lockfile, "self@file:."), [None, Some(recorded), None]);
+    }
+}
+
+/// Two projects claim the directory `lib/dist`: `lib`, which publishes from it,
+/// and the project in it. `lib` describes its copies. `sibling` publishes from
+/// `lib` without being above it, so `lib` describes its own copies as well.
+#[test]
+fn a_copy_follows_the_project_that_describes_its_directory() {
+    let importer = "dependencies: {foo: {specifier: ^1.0.0, version: 1.2.0}}";
+    let old = [Some("^1.0.0"), None, None];
+    let new = [Some("^1.2.0"), None, None];
+    for (updated, lib_copy, dist_copy) in
+        [("lib", new, new), ("lib/dist", old, old), ("sibling", old, old)]
+    {
+        let mut lockfile = lockfile(&format!(
+            r"
+lockfileVersion: '9.0'
+importers:
+  lib: {{publishDirectory: dist, {importer}}}
+  lib/dist: {{{importer}}}
+  sibling: {{publishDirectory: ../lib, {importer}}}
+packages:
+  lib@file:lib:
+    resolution: {{directory: lib, type: directory}}
+    specifiers: {{dependencies: {{foo: ^1.0.0}}}}
+  lib@file:lib/dist:
+    resolution: {{directory: lib/dist, type: directory}}
+    specifiers: {{dependencies: {{foo: ^1.0.0}}}}
+",
+        ));
+        let mut bumps = bumps(&[("foo", DependencyGroup::Prod, "^1.0.0")]);
+        let targets = bumps.targets.remove(".").expect("the bump targets");
+        bumps.targets.insert(updated.to_string(), targets);
+        apply_without_overrides(&mut lockfile, &bumps, &BTreeMap::new());
+
+        assert_eq!(ranges_of_copy(&lockfile, "lib@file:lib"), lib_copy, "{updated}");
+        assert_eq!(ranges_of_copy(&lockfile, "lib@file:lib/dist"), dist_copy, "{updated}");
+    }
 }

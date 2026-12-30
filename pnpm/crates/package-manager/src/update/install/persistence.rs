@@ -17,6 +17,10 @@ use crate::{
         write_workspace_catalogs_selected,
     },
     emit_initial_package_manifest,
+    injected_manifests::{
+        injected_manifests_before_save,
+        refresh_injected_manifests,
+    },
     manifest_spec_bumps::ManifestSpecBumps,
     package_manifest_prefix,
 };
@@ -54,6 +58,9 @@ pub(in super::super) fn finish_single_update<Reporter: self::Reporter>(
     ignored_builds: Option<InstallError>,
 ) -> Result<(), UpdateError> {
     let applied = settled_bumps(bumps, prepared.catalogs.updated_catalogs);
+    let injected_manifests =
+        injected_manifests_before_save(update.config, update.lockfile_only, [&*manifest])
+            .map_err(UpdateError::Install)?;
     settle_update_manifest::<Reporter>(
         manifest,
         update.config,
@@ -67,6 +74,7 @@ pub(in super::super) fn finish_single_update<Reporter: self::Reporter>(
                 .as_deref(),
         },
     )?;
+    refresh_injected_manifests(&injected_manifests).map_err(UpdateError::Install)?;
     set_moved_overrides(update, site, &prepared.updated_overrides)?;
 
     if let Some(ignored_builds) = ignored_builds {
@@ -91,7 +99,14 @@ pub(in super::super) fn settle_selected_update<Reporter: self::Reporter>(
         &applied,
         prepared.persist_indices,
     );
+    let saved = persist_indices
+        .iter()
+        .map(|&index| &projects[index].manifest);
+    let injected_manifests =
+        injected_manifests_before_save(update.config, update.lockfile_only, saved)
+            .map_err(UpdateError::Install)?;
     persist_selected_manifests::<Reporter>(projects, &persist_indices)?;
+    refresh_injected_manifests(&injected_manifests).map_err(UpdateError::Install)?;
     let workspace_dir = site.catalogs_dir(prepared.catalogs.workspace_dir_for_catalogs.as_deref());
     if update.version.save {
         write_workspace_catalogs_selected(
