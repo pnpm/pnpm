@@ -62,7 +62,7 @@ pub(super) fn workspace_save_specifier(
     // declared specifier.
     let rolls = resolved_version.is_none()
         || config.save_workspace_protocol == SaveWorkspaceProtocol::Rolling;
-    let operator_source = range_spec_style.operator_source(prev_specifier);
+    let operator_source = range_spec_style.operator_source(prev_specifier, explicit_spec);
     let prev_specifier = if rolls { prev_specifier } else { operator_source.as_deref() };
     let workspace_specifier = calc_specifier_for_workspace_dep(
         DeclaredSpecifiers { prev: prev_specifier, bare: explicit_spec },

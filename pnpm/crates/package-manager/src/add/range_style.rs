@@ -48,14 +48,20 @@ impl SaveRangeStyle {
     }
 
     /// The specifier whose operator the saved one keeps: `declared`, or one
-    /// that carries the requested operator in its place. A dependency that
-    /// declares nothing has no operator to keep or replace.
-    pub(super) fn operator_source(self, declared: Option<&str>) -> Option<Cow<'_, str>> {
+    /// that carries the requested operator in its place. An operator `typed` in
+    /// the selector outranks the requested one. A dependency that declares
+    /// nothing has no operator to keep or replace.
+    pub(super) fn operator_source<'a>(
+        self,
+        declared: Option<&'a str>,
+        typed: Option<&str>,
+    ) -> Option<Cow<'a, str>> {
         match self {
             Self::Default(_) => declared.map(Cow::Borrowed),
-            Self::Requested(style) => {
-                declared.map(|_| Cow::Owned(format!("{}0.0.0", style.range_prefix())))
-            }
+            Self::Requested(style) => declared.map(|_| {
+                let style = typed.and_then(infer_range_spec_style).unwrap_or(style);
+                Cow::Owned(format!("{}0.0.0", style.range_prefix()))
+            }),
         }
     }
 }

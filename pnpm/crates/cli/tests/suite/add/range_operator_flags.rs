@@ -96,6 +96,47 @@ fn a_requested_operator_applies_to_a_prerelease() {
 }
 
 #[test]
+fn an_operator_typed_in_the_selector_outranks_the_flag() {
+    const BETA: &str = "@pnpm.e2e/beta-version";
+    for (name, declared, typed, saved) in [
+        (DEP, "100.0.0", "^100.0.0", "^100.0.0"),
+        (BETA, "1.0.0-beta.0", "^1.0.0-beta.0", "^1.0.0-beta.0"),
+    ] {
+        eprintln!("CASE: {declared} add {name}@{typed}");
+        let (root, workspace, anchor) = project_declaring(name, declared);
+
+        pnpm_in(&workspace)
+            .with_args(["add", &format!("{name}@{typed}"), "--tilde", "--lockfile-only"])
+            .assert()
+            .success();
+
+        assert_eq!(prod_spec(&workspace, name), saved);
+        drop((root, anchor));
+    }
+}
+
+#[test]
+fn an_operator_typed_for_a_workspace_prerelease_outranks_the_flag() {
+    let (root, app) = workspace_with_lib(
+        &linking_settings(Some("true")),
+        &[("ws-lib", "1.2.0-beta.1")],
+        "packages/app/package.json",
+    );
+    write_json(
+        &app.join("package.json"),
+        &serde_json::json!({ "name": "ws-app", "dependencies": { "ws-lib": "workspace:1.2.0-beta.1" } }),
+    );
+
+    pnpm_in(&app)
+        .with_args(["add", "ws-lib@workspace:^1.2.0-beta.1", "--tilde", "--lockfile-only"])
+        .assert()
+        .success();
+
+    assert_eq!(saved_spec(&app, "ws-lib").as_deref(), Some("workspace:^1.2.0-beta.1"));
+    drop(root);
+}
+
+#[test]
 fn a_declared_range_stays_as_written_when_no_other_operator_is_requested() {
     for (declared, flag) in [
         ("^100.0.0", "--save-prefix=^"),
