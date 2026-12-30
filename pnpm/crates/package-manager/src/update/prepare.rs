@@ -10,6 +10,7 @@ use super::{
         CatalogUpdates,
         ensure_catalog_ctx,
         merge_catalogs,
+        read_catalog_ctx,
         read_catalog_ctx_with_catalogs,
         reconcile_catalog_rewrites,
     },
@@ -446,6 +447,7 @@ pub(super) async fn prepare_selected_manifests<Reporter: self::Reporter>(
         )?;
     }
 
+    let kept_catalogs = kept_catalogs(projects, selected_indices, update)?;
     for &index in selected_indices {
         let importer_id =
             pnpm_workspace::importer_id_from_root_dir(workspace_root, &projects[index].root_dir);
@@ -454,7 +456,7 @@ pub(super) async fn prepare_selected_manifests<Reporter: self::Reporter>(
             &importer_id,
             update,
             owned,
-            prepared_all.catalogs.catalogs_override.as_ref(),
+            prepared_all.catalogs.catalogs_override.as_ref().or(kept_catalogs.as_ref()),
             &mut latest_chain,
         )
         .await?
@@ -473,4 +475,24 @@ pub(super) async fn prepare_selected_manifests<Reporter: self::Reporter>(
     }
 
     Ok(prepared_all)
+}
+
+/// The catalogs a versioned `--no-save` update judges its requests against,
+/// read once for the whole selection. `None` for every other update, which
+/// reads them on first use.
+fn kept_catalogs(
+    projects: &[pnpm_workspace::Project],
+    selected_indices: &[usize],
+    update: UpdateOptions<'_>,
+) -> Result<Option<Catalogs>, UpdateError> {
+    let versioned = parse_selectors(update.selection.packages)
+        .iter()
+        .any(|selector| selector.version.is_some());
+    let Some(&first) = selected_indices
+        .first()
+        .filter(|_| versioned && !update.version.save)
+    else {
+        return Ok(None);
+    };
+    read_catalog_ctx(&projects[first].manifest, update.config).map(|ctx| Some(ctx.catalogs))
 }

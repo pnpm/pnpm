@@ -696,6 +696,11 @@ fn requested_version_inside_the_kept_range_is_admitted() {
         judge_against_kept_range("2.0.0-beta.1", "^2.0.0-0"),
         KeptRangeVerdict::Admitted,
     ));
+    assert!(matches!(
+        judge_against_kept_range("6.3.0", "npm:bar@^6.0.0"),
+        KeptRangeVerdict::Admitted,
+    ));
+    assert!(matches!(judge_against_kept_range("6.3.0", ""), KeptRangeVerdict::Admitted));
 }
 
 #[test]
@@ -703,9 +708,13 @@ fn only_a_requested_version_gets_a_verdict() {
     // Range-against-range containment is not decided consistently across
     // semver implementations, so a request that names no version is left to
     // the specifier the manifest keeps.
-    for (requested, kept) in
-        [(">=6", "^6.0.0"), ("^7.0.0", "^6.0.0"), ("beta", "^6.0.0"), ("6.3.0", "workspace:*")]
-    {
+    for (requested, kept) in [
+        (">=6", "^6.0.0"),
+        ("^7.0.0", "^6.0.0"),
+        ("beta", "^6.0.0"),
+        ("6.3.0", "workspace:*"),
+        ("6.3.0", "npm:bar"),
+    ] {
         assert!(
             matches!(judge_against_kept_range(requested, kept), KeptRangeVerdict::Undecided),
             "{requested:?} against {kept:?} should be undecided",

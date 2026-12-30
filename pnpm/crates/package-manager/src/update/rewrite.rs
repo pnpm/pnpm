@@ -8,7 +8,10 @@ mod kept_range;
 
 use super::{
     UpdateError,
-    catalogs::CatalogCtx,
+    catalogs::{
+        CatalogCtx,
+        effective_specifier,
+    },
     latest::{
         LatestResolverChain,
         LatestRewriteCtx,
@@ -36,6 +39,7 @@ use crate::manifest_spec_bumps::split_registry_alias;
 #[cfg(feature = "runtime-provisioning")]
 use crate::runtime_specifier::node_runtime_version_spec;
 use node_semver::Version;
+use pnpm_catalogs_protocol_parser::parse_catalog_protocol;
 #[cfg(feature = "runtime-provisioning")]
 use pnpm_engine_runtime_node_resolver::{
     normalize_node_runtime_version_specifier,
@@ -79,6 +83,8 @@ pub(super) enum MatchedRewrite {
     Skipped,
     /// The dependency is in the update, with the declaration it rewrites to.
     Target(Option<String>),
+    /// The dependency is in the update and keeps its `catalog:` reference.
+    /// Holds the specifier of the catalog entry it resolves through.
     CatalogEntry(String),
 }
 pub(super) async fn record_matched_direct_update<Reporter: self::Reporter>(
@@ -127,14 +133,13 @@ pub(super) async fn matched_direct_rewrite<Reporter: self::Reporter>(
         .find(|selector| matcher_one(selector).matches(name))
         .and_then(|selector| selector.version.clone());
     if !scope.version.save {
-        let MatchedRewriteInputs { rewrite_ctx, .. } = inputs;
-        return Ok(no_save_direct_rewrite::<Reporter>(
+        return no_save_direct_rewrite::<Reporter>(
             scope,
             plan,
-            rewrite_ctx,
+            inputs,
             declared,
             requested.as_deref(),
-        ));
+        );
     }
     if let Some(rewrite) = path_rewrite(inputs.rewrite_ctx.manifest, name, requested.as_deref()) {
         return Ok(rewrite);
@@ -197,30 +202,44 @@ fn path_rewrite(
     let specifier = crate::add::path_save_specifier(name, requested?, manifest)?;
     Some(MatchedRewrite::Target(Some(specifier)))
 }
+/// The rewrite an update that does not save performs. A `catalog:` reference
+/// stands, and the catalog entry it names is the range the request has to fit.
 fn no_save_direct_rewrite<Reporter: self::Reporter>(
     scope: &UpdateScope<'_>,
     plan: &mut UpdatePlan,
-    rewrite_ctx: &LatestRewriteCtx<'_, '_>,
+    inputs: MatchedRewriteInputs<'_, '_, '_>,
     declared: (&String, DependencyGroup, &String),
     requested: Option<&str>,
-) -> MatchedRewrite {
+) -> Result<MatchedRewrite, UpdateError> {
     let (name, group, previous) = declared;
+    let MatchedRewriteInputs { rewrite_ctx, catalog_ctx, .. } = inputs;
     if let Some(overridden) = override_governed(scope, name, group) {
-        return override_owned_rewrite::<Reporter>(
+        return Ok(override_owned_rewrite::<Reporter>(
             rewrite_ctx,
             name,
             requested,
             overridden.effective_specifier.as_deref(),
-        );
+        ));
     }
     let Some(requested) = requested else {
-        return MatchedRewrite::Target(None);
+        return Ok(MatchedRewrite::Target(None));
     };
-    let rewrite = kept_range_rewrite::<Reporter>(rewrite_ctx, name, requested, previous);
-    if !matches!(rewrite, MatchedRewrite::Skipped) {
-        seed_requested_version(&mut plan.preferred_versions_override, name, previous, requested);
+    let kept =
+        effective_specifier(catalog_ctx, rewrite_ctx.manifest, rewrite_ctx.config, previous, name)?;
+    let rewrite = kept_range_rewrite::<Reporter>(rewrite_ctx, name, requested, &kept);
+    if matches!(rewrite, MatchedRewrite::Skipped) {
+        return Ok(rewrite);
     }
-    rewrite
+    seed_requested_version(&mut plan.preferred_versions_override, name, &kept, requested);
+    // The selector targets only the version line it names, and the kept range
+    // may admit a request from another line than the locked version's.
+    if let Some(locked) = scope.lockfile.version_of(name, &kept) {
+        plan.drop_targets.insert_version(update_target_name(scope.selectors, name, &kept), locked);
+    }
+    if parse_catalog_protocol(previous).is_some() {
+        return Ok(MatchedRewrite::CatalogEntry(kept));
+    }
+    Ok(rewrite)
 }
 
 pub(super) fn requested_direct_rewrite(
