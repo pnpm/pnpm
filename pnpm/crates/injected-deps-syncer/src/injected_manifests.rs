@@ -5,8 +5,8 @@ use crate::{
     PatchError,
     SyncInjectedDepsError,
     injection_records::{
+        injected_copy_dirs,
         injected_dep_key,
-        is_injected_copy,
     },
     read_workspace_modules,
 };
@@ -96,11 +96,7 @@ fn copies_holding(
     copy_dirs: &[String],
 ) -> Result<Vec<PathBuf>, SyncInjectedDepsError> {
     let mut copies = Vec::new();
-    for copy_dir in copy_dirs
-        .iter()
-        .map(|copy_dir| lockfile_dir.join(copy_dir))
-        .filter(|copy_dir| is_injected_copy(copy_dir))
-    {
+    for copy_dir in injected_copy_dirs(lockfile_dir, copy_dirs)? {
         let copy = copy_dir.join(file_name);
         if read_if_exists(&copy)?.as_deref() == Some(text) {
             copies.push(copy);

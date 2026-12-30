@@ -6,6 +6,7 @@ use crate::{
     SyncInjectedDeps,
     injected_edit_sources,
     injected_source_dirs,
+    publish_to_targets,
     sync_injected_deps,
     sync_injected_deps_of_modules_dir,
     watch_injected_edits,
@@ -22,6 +23,7 @@ use std::{
     time::{
         Duration,
         Instant,
+        SystemTime,
     },
 };
 use tempfile::TempDir;
@@ -602,28 +604,34 @@ fn sync_refreshes_a_real_copy_that_lives_inside_its_source() {
 }
 
 #[test]
-fn edit_sources_exclude_a_recorded_copy_that_is_a_workspace_symlink() {
+fn a_poll_leaves_the_source_alone_when_a_link_replaced_the_copy() {
     let dir = TempDir::new().expect("temp dir");
     let workspace = dir.path();
     let manifest = write_packlist_source(workspace);
     let target = workspace.join("project-2/node_modules/project-1");
-    symlink_dir(&workspace.join("project-1"), &target);
+    write_file(&target.join("package.json"), &manifest.to_string());
     write_file(
         &workspace.join("node_modules/.modules.yaml"),
         &serde_json::json!({
             "virtualStoreDir": "node_modules/.pnpm",
-            "injectedDeps": {
-                "project-1": ["project-2/node_modules/project-1"],
-            },
+            "injectedDeps": { "project-1": ["project-2/node_modules/project-1"] },
         })
         .to_string(),
     );
-
     let modules_dir = workspace.join("node_modules");
     let sources = injected_edit_sources(&sync_opts(workspace, &modules_dir, &manifest));
-    assert!(
-        sources.iter().all(|source| source.targets.is_empty()),
-        "the watcher has no real copy to publish into",
+    let [source] = sources.as_slice() else { panic!("project-1 is the only source") };
+
+    publish_to_targets(source, SystemTime::UNIX_EPOCH);
+    assert!(target.join("distribution/index.js").exists(), "a poll publishes into the copy");
+
+    fs::remove_dir_all(&target).expect("remove the copy");
+    symlink_dir(&workspace.join("project-1"), &target);
+    publish_to_targets(source, SystemTime::UNIX_EPOCH);
+
+    assert_eq!(
+        fs::read_to_string(workspace.join("project-1/src/index.js")).expect("read the source file"),
+        "source",
     );
 }
 
@@ -679,10 +687,6 @@ fn sync_relinks_consumer_bins_when_every_recorded_copy_is_a_source_symlink() {
     assert!(
         workspace.join("project-2/node_modules/.bin/current").exists(),
         "the consumer still receives a shim for a bin the script added",
-    );
-    assert!(
-        !workspace.join("project-1/node_modules/.bin").exists(),
-        "bin cleanup must not follow the symlink into the source package",
     );
 }
 

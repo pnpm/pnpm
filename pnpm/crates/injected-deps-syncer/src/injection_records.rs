@@ -1,11 +1,15 @@
 //! The `.modules.yaml` files that list the injected copies of a package.
 
-use std::path::{
-    Path,
-    PathBuf,
+use std::{
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 use crate::{
+    PatchError,
     SyncInjectedDeps,
     SyncInjectedDepsError,
     hoisted_bin_path,
@@ -120,12 +124,33 @@ pub(crate) fn copies_of_source(
         .collect()
 }
 
-/// Whether the recorded path `dir` still holds a copy of its own.
+/// Whether the recorded path `dir` still holds a copy of its own. A missing
+/// `dir` counts as one, because the sync creates it.
 ///
 /// The hoisted linker records a copy at a path that a direct `workspace:`
 /// dependency of the same project then links to the source. Writing through
 /// that link would rewrite the source and delete the files it does not
 /// publish.
-pub(crate) fn is_injected_copy(dir: &Path) -> bool {
-    !pnpm_fs::is_symlink_or_junction(dir).unwrap_or(false)
+pub(crate) fn is_injected_copy(dir: &Path) -> Result<bool, PatchError> {
+    match pnpm_fs::is_symlink_or_junction(dir) {
+        Ok(is_link) => Ok(!is_link),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
+        Err(error) => Err(PatchError::Stat { path: dir.to_path_buf(), error }),
+    }
+}
+
+/// The recorded `copy_dirs`, resolved against `lockfile_dir`, that pass
+/// [`is_injected_copy`].
+pub(crate) fn injected_copy_dirs(
+    lockfile_dir: &Path,
+    copy_dirs: &[String],
+) -> Result<Vec<PathBuf>, SyncInjectedDepsError> {
+    let mut dirs = Vec::new();
+    for copy_dir in copy_dirs {
+        let dir = lockfile_dir.join(copy_dir);
+        if is_injected_copy(&dir).map_err(SyncInjectedDepsError::Patch)? {
+            dirs.push(dir);
+        }
+    }
+    Ok(dirs)
 }
