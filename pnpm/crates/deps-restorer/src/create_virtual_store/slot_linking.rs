@@ -249,10 +249,9 @@ pub(super) fn placed_children<'a>(
     if source.force || source.is_mutable || source.needs_build || source.awaits_build {
         return None;
     }
-    if layout.is_global_slot(slot.snapshot_key) {
-        return None;
-    }
-    placed_slots?.get(slot.snapshot_key)
+    placed_slots?
+        .get(slot.snapshot_key)
+        .filter(|_| !layout.is_global_slot(slot.snapshot_key))
 }
 
 /// The slot's import source, with the files of a build that is not approved

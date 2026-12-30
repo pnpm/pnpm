@@ -1,5 +1,3 @@
-//! Where a slot's directories are, and creating them.
-
 use super::CreateVirtualDirError;
 use crate::{
     VirtualStoreLayout,

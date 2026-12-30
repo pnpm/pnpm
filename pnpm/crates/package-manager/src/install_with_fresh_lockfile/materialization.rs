@@ -13,6 +13,7 @@ use super::{
     },
     override_warnings::warn_stale_overrides,
     persist::{
+        HookedLockfile,
         LockfileOnlyOptions,
         finish_lockfile_only,
     },
@@ -301,6 +302,10 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
             self.install.drivers.logged_methods,
         )
         .await;
+        // The hook is code of the project, which may have changed the slots.
+        if matches!(hooked, Some(HookedLockfile::Replaced(_))) {
+            self.stores.placed_slots.clear();
+        }
         let on_disk =
             self.run_on_disk(&built_lockfile, &scope, &mut plan, &allow_build_policy, &known)
                 .await?;

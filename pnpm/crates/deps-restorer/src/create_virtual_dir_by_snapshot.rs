@@ -31,6 +31,7 @@ use pnpm_fs::{
 use pnpm_lockfile::{
     PackageKey,
     PkgName,
+    SnapshotDepRef,
     SnapshotEntry,
 };
 use pnpm_reporter::{
@@ -197,11 +198,9 @@ impl CreateVirtualDirBySnapshot<'_> {
             .iter()
             .flatten()
             .filter(|(alias, dependency)| {
-                let linked = placed
-                    .get(*alias)
-                    .and_then(|linked| linked.resolve(alias));
-                linked != dependency.resolve(alias)
-                    || linked.is_none_or(|child| self.layout.is_global_slot(&child))
+                let Some(SnapshotDepRef::Alias(child)) = placed.get(*alias) else { return true };
+                dependency.resolve(alias).as_ref() != Some(child)
+                    || self.layout.is_global_slot(child)
             })
             .map(|(alias, dependency)| (alias.clone(), dependency.clone()))
             .collect()

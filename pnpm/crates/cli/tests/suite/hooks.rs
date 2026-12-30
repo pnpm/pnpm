@@ -1706,3 +1706,44 @@ fn a_failing_after_all_resolved_hook_leaves_node_modules_alone() {
         drop((root, mock_instance));
     }
 }
+
+/// The hook waits for a package to be placed during resolution, which only a
+/// project-local store and a method other than a directory clone allow.
+#[test]
+fn a_package_that_after_all_resolved_removes_is_placed_again() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    append_workspace_yaml_key(&workspace, "packageImportMethod", "hardlink");
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({ "dependencies": { "@pnpm.e2e/foo": "100.0.0" } }).to_string(),
+    )
+    .expect("write package.json");
+    fs::write(
+        workspace.join(".pnpmfile.cjs"),
+        r"const fs = require('node:fs');
+const { setTimeout: sleep } = require('node:timers/promises');
+const slot = 'node_modules/.pnpm/@pnpm.e2e+foo@100.0.0';
+module.exports = { hooks: { async afterAllResolved (lockfile) {
+  const deadline = Date.now() + 20000;
+  while (!fs.existsSync(`${slot}/node_modules/@pnpm.e2e/foo/package.json`)) {
+    if (Date.now() > deadline) throw new Error('nothing was placed during resolution');
+    await sleep(20);
+  }
+  await sleep(200);
+  fs.rmSync(slot, { recursive: true });
+  return lockfile;
+} } };
+",
+    )
+    .expect("write pnpmfile");
+
+    pnpm_in(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+
+    assert!(workspace.join("node_modules/@pnpm.e2e/foo/package.json").is_file());
+    drop((root, mock_instance));
+}
