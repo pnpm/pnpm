@@ -42,7 +42,7 @@ try:
         if not chunk:
             break
         output.extend(chunk)
-        if not approved and prompt in output and process.poll() is None:
+        if not exited and not approved and prompt in output and process.poll() is None:
             os.write(master, answer)
             approved = True
     process.wait(timeout=5)
