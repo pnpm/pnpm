@@ -226,7 +226,7 @@ fn approval_covers_only_the_selected_wrapper_and_its_matching_binaries() {
         minimum_release_age_exclude: Some(vec!["existing".to_string()]),
         ..Config::default()
     };
-    let approved = engine.config_for_approved_release(&env, &config).unwrap();
+    let approved = engine.config_for_age_exempt_release(&env, &config).unwrap();
     assert_eq!(config.minimum_release_age_exclude.unwrap(), ["existing"]);
     assert!(approved.resolved_minimum_release_age_strict());
     assert_eq!(
@@ -281,7 +281,7 @@ async fn installing_an_approved_release_does_not_prompt_again_for_its_platform_p
     };
     config.package_manager_bootstrap.registry = format!("{}/", server.url());
     let engine = engine_to_verify("pnpm", PlatformBinaries::PnpmExe);
-    let approved = engine.config_for_approved_release(&env, &config).unwrap();
+    let approved = engine.config_for_age_exempt_release(&env, &config).unwrap();
     let slot = root.path().join("slot");
     std::fs::create_dir(&slot).unwrap();
     run_install::<SilentReporter>(&approved, &slot, "pnpm", version, None, None)

@@ -91,7 +91,7 @@ impl EngineToVerify<'_> {
             .and_then(|snapshot| snapshot.optional_dependencies.as_ref()))
     }
 
-    pub(super) fn config_for_approved_release(
+    pub(super) fn config_for_age_exempt_release(
         &self,
         env: &EnvLockfile,
         config: &Config,

@@ -502,7 +502,7 @@ agePolicy:
 
 * `min` accepts whole minutes or a whole number followed by `m`, `h`, `d`, or `w` for minutes, hours, days, or weeks. Set it to `0` to disable the check.
 * `onFail: error` enforces both checks. `onFail: warn` allows both exceptions. To control them separately, set either or both fields under `onFail`.
-  * [`noMatureVersion`](#minimumreleaseagestrict) defaults to `error`. pnpm prefers a version in the requested range that is old enough. If none qualifies, pnpm asks you to approve a younger release. Resolution fails if you decline or pnpm cannot prompt. CI, `crate:` dependencies, and resolution through a pnpr server skip the prompt. With `warn`, pnpm can install a younger release and save an exclusion without asking.
+  * [`noMatureVersion`](#minimumreleaseagestrict) defaults to `error`. pnpm prefers a version in the requested range that is old enough. If none qualifies, pnpm asks you to approve a younger release. Resolution fails if you decline or pnpm cannot prompt. CI, `--dry-run`, `crate:` dependencies, and resolution through a pnpr server skip the prompt. With `warn`, pnpm can install a younger release and save an exclusion without asking.
   * [`missingTime`](#minimumreleaseageignoremissingtime) defaults to `warn`. pnpm warns and skips the age check for an undated release. Set it to `error` to require a publication time. You can [override this for one npm registry](../registries.md#missingtime).
 * [`exclude`](#minimumreleaseageexclude) lists exempt packages or versions.
 * [`unused`](#minimumreleaseageexcludeprune) accepts `ignore` (the default) or `prune` to remove unused exclusions from the workspace file.

@@ -206,7 +206,7 @@ fn enforce_resolution_policy(
 
 struct UpdateTarget {
     version: String,
-    age_approved: bool,
+    age_exempt: bool,
 }
 
 impl SelfUpdateArgs {
@@ -284,7 +284,7 @@ async fn handler<Reporter: self::Reporter + 'static>(
 /// the install: the pin is shared, so a release this wrapper survives can
 /// still break a teammate's.
 async fn resolve_target_version(
-    config: &'static Config,
+    config: &Config,
     bare_specifier: &str,
 ) -> miette::Result<UpdateTarget> {
     let resolved = Box::pin(config_deps::resolve_engine_version(config, "pnpm", bare_specifier))
@@ -293,11 +293,12 @@ async fn resolve_target_version(
             specifier: bare_specifier.to_string(),
         })?;
     install_pnpm::assert_release_is_installable(&resolved.version)?;
-    let age_approved = match resolved.policy_violation {
+    let age_exempt = match resolved.policy_violation {
         Some(violation) => enforce_resolution_policy(config, &resolved.version, &violation)?,
-        None => false,
+        // The resolver already exempts the running version. Its global slot may need restoring.
+        None => resolved.version == PNPM_VERSION,
     };
-    Ok(UpdateTarget { version: resolved.version, age_approved })
+    Ok(UpdateTarget { version: resolved.version, age_exempt })
 }
 
 fn join_messages(first: Option<String>, second: Option<String>) -> Option<String> {
@@ -350,8 +351,8 @@ async fn verify_target_engine<Reporter: self::Reporter + 'static>(
     {
         warn::<Reporter>(prefix.to_owned(), warning);
     }
-    if target.age_approved {
-        return Ok(Some(engine.config_for_approved_release(&env, config)?));
+    if target.age_exempt {
+        return Ok(Some(engine.config_for_age_exempt_release(&env, config)?));
     }
     Ok(None)
 }

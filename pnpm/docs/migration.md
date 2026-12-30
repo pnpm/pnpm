@@ -35,7 +35,7 @@ pnpm fails with `ERR_PNPM_UNSCOPED_AUTH` when a `.npmrc`, `auth.ini`, or the com
 
 ### Releases less than a day old need approval by default
 
-When you left the minimum release age unset, pnpm 12 could install a younger release and save an exclusion automatically. With the default [`agePolicy`](./settings/dependency-resolution.md#agepolicy), pnpm 13 asks for approval when you install an npm package interactively and every matching version is less than a day old. Non-interactive installs, including CI, fail without prompting or adding an exclusion. The same applies to `crate:` dependencies and resolution through a pnpr server.
+When you left the minimum release age unset, pnpm 12 could install a younger release and save an exclusion automatically. With the default [`agePolicy`](./settings/dependency-resolution.md#agepolicy), pnpm 13 asks for approval when every matching version is less than a day old and prompting is available. If pnpm cannot prompt, resolution fails without adding an exclusion. This includes CI, `pnpm install --dry-run`, `crate:` dependencies, and resolution through a pnpr server.
 
 You can wait for a release to reach the minimum age or add it to [`agePolicy.exclude`](./settings/dependency-resolution.md#agepolicy) and commit the exclusion. Existing exclusions still apply. Missing publication times still produce a warning by default.
 

@@ -9,6 +9,7 @@ use super::{
     install_pnpm,
     is_installed_globally,
     join_messages,
+    resolve_target_version,
     version_lt,
 };
 use crate::{
@@ -27,7 +28,10 @@ use crate::{
         retire_executables,
     },
 };
-use pnpm_config::Config;
+use pnpm_config::{
+    Config,
+    PNPM_VERSION,
+};
 use pnpm_reporter::SilentReporter;
 use std::{
     fs,
@@ -858,6 +862,20 @@ async fn registry_with_fresh_latest(mature: &str, fresh: &str) -> mockito::Serve
         .create_async()
         .await;
     server
+}
+
+#[tokio::test]
+async fn recovering_the_running_version_keeps_its_age_exemption() {
+    let server = registry_with_fresh_latest("1.0.0", PNPM_VERSION).await;
+    let root = tempfile::tempdir().unwrap();
+    let mut config = Config { cache_dir: root.path().join("cache"), ..Config::default() };
+    config.package_manager_bootstrap.registry = format!("{}/", server.url());
+
+    let running = resolve_target_version(&config, PNPM_VERSION).await.unwrap();
+    assert_eq!(running.version, PNPM_VERSION);
+    assert!(running.age_exempt);
+    let other = resolve_target_version(&config, "1.0.0").await.unwrap();
+    assert!(!other.age_exempt);
 }
 
 /// Run an implicit `self-update` in a project pinned to `pin`, under a
