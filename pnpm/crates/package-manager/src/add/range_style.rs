@@ -114,29 +114,31 @@ pub(super) async fn redeclared_specifier(
         return Ok(declared.to_string().into());
     }
     let version = match locked_version(alias, &name, declared, manifest, inputs) {
-        Some(version) => version,
-        None => {
-            let previous = PreviousDeclaration {
-                specifier: None,
-                latest_fallback: project_latest_fallback(
-                    (alias, &name),
-                    Some(declared),
-                    manifest,
-                    inputs,
-                ),
-            };
-            let resolved =
-                explicit_registry_save_specifier(&name, range, previous, manifest, inputs).await?;
-            let Some(picked) = resolved.picked else {
-                return Ok(declared.to_string().into());
-            };
-            picked.version.parse().expect("picked versions are valid")
-        }
+        Some(version) => Some(version),
+        None => resolve_declared_range(alias, declared, (&name, range), manifest, inputs).await?,
+    };
+    let Some(version) = version else {
+        return Ok(declared.to_string().into());
     };
     Ok(SaveSpecifier {
         specifier: format!("{prefix}{}", calc_version_range(&version, None, None, style)),
         picked: Some(PickedPackage { name, version: version.to_string() }),
     })
+}
+
+/// The version of package `name` that `range`, taken from the `declared`
+/// specifier of `alias`, resolves to.
+async fn resolve_declared_range(
+    alias: &str,
+    declared: &str,
+    (name, range): (&str, &str),
+    manifest: &PackageManifest,
+    inputs: &AddResolveInputs<'_, '_>,
+) -> Result<Option<Version>, AddError> {
+    let latest_fallback = project_latest_fallback((alias, name), Some(declared), manifest, inputs);
+    let previous = PreviousDeclaration { specifier: None, latest_fallback };
+    let resolved = explicit_registry_save_specifier(name, range, previous, manifest, inputs).await?;
+    Ok(resolved.picked.map(|picked| picked.version.parse().expect("picked versions are valid")))
 }
 
 /// The version of package `name` the project locks for `alias`, when it was

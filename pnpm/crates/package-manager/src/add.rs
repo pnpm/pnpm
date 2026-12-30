@@ -1,3 +1,4 @@
+pub use range_style::SaveRangeStyle;
 pub(crate) use specifier::path_save_specifier;
 
 mod install;
@@ -18,7 +19,6 @@ mod protocol_selector;
 mod range_fallback;
 
 mod range_style;
-pub use range_style::SaveRangeStyle;
 
 mod workspace_specifier;
 
