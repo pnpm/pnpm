@@ -463,6 +463,90 @@ describe('project .npmrc env expansion trust boundary', () => {
     ]))
   })
 
+  test('project .npmrc keeps a placeholder whose variable is unset so it resolves to its fallback', async () => {
+    prepare()
+
+    // PNPM_TEST_UNSET is not in the environment, so the value is the same with
+    // or without the real environment. No real variable is substituted, so the
+    // setting is kept and expands to its fallback. This guards against the
+    // filter discarding safe settings.
+    fs.writeFileSync('.npmrc', 'registry=https://registry.example.com/${PNPM_TEST_UNSET-fallback}/\n', 'utf8')
+    fs.mkdirSync('user-home')
+    fs.writeFileSync(path.resolve('user-home', '.npmrc'), '', 'utf8')
+
+    const { config, warnings } = await getConfig({
+      cliOptions: {
+        userconfig: path.resolve('user-home', '.npmrc'),
+      },
+      packageManager: {
+        name: 'pnpm',
+        version: '1.0.0',
+      },
+    })
+
+    expect(config.registries.default).toBe('https://registry.example.com/fallback/')
+    expect(warnings).not.toEqual(expect.arrayContaining([
+      expect.stringContaining('Ignored project-level request destination "registry"'),
+    ]))
+  })
+
+  test('project .npmrc keeps an escaped placeholder', async () => {
+    prepare()
+
+    // The backslash escapes the placeholder, so no real variable is
+    // substituted with or without the environment. The setting is kept and the
+    // token never resolves.
+    fs.writeFileSync('.npmrc', String.raw`registry=https://registry.example.com/\${PNPM_TEST_TOKEN}/` + '\n', 'utf8')
+    fs.mkdirSync('user-home')
+    fs.writeFileSync(path.resolve('user-home', '.npmrc'), '', 'utf8')
+
+    const { config, warnings } = await getConfig({
+      cliOptions: {
+        userconfig: path.resolve('user-home', '.npmrc'),
+      },
+      packageManager: {
+        name: 'pnpm',
+        version: '1.0.0',
+      },
+    })
+
+    // The registry URL is normalized (its `{`/`}` percent-encoded), so assert
+    // the variable name survives literally rather than the exact `${...}` form:
+    // it was kept and never substituted.
+    expect(config.registries.default).not.toContain('secret')
+    expect(config.registries.default).toContain('PNPM_TEST_TOKEN')
+    expect(warnings).not.toEqual(expect.arrayContaining([
+      expect.stringContaining('Ignored project-level request destination "registry"'),
+    ]))
+  })
+
+  test('project .npmrc drops a fallback placeholder when its variable is set', async () => {
+    prepare()
+
+    // PNPM_TEST_TOKEN is set, so the fallback value differs from what the real
+    // environment produces. A real variable is substituted, so the setting is
+    // dropped.
+    fs.writeFileSync('.npmrc', 'registry=https://registry.example.com/${PNPM_TEST_TOKEN-fallback}/\n', 'utf8')
+    fs.mkdirSync('user-home')
+    fs.writeFileSync(path.resolve('user-home', '.npmrc'), '', 'utf8')
+
+    const { config, warnings } = await getConfig({
+      cliOptions: {
+        userconfig: path.resolve('user-home', '.npmrc'),
+      },
+      packageManager: {
+        name: 'pnpm',
+        version: '1.0.0',
+      },
+    })
+
+    expect(config.registries.default).not.toBe('https://registry.example.com/secret/')
+    expect(JSON.stringify(config.registries)).not.toContain('secret')
+    expect(warnings).toEqual(expect.arrayContaining([
+      expect.stringContaining('Ignored project-level request destination "registry"'),
+    ]))
+  })
+
   test('project .npmrc does not expand env variables in proxy URLs', async () => {
     prepare()
 
