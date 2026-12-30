@@ -528,6 +528,33 @@ fn recursive_list_renders_workspace_projects_in_one_pass() {
 }
 
 #[test]
+fn recursive_parseable_lists_a_shared_path_once_with_separate_lockfiles() {
+    let CommandTempCwd { root: _root, workspace, .. } = CommandTempCwd::init();
+    let app = |name: &str| json!({ "name": name, "dependencies": { "lib": "workspace:*" } });
+    write_workspace(
+        &workspace,
+        &[
+            ("app-a", app("app-a")),
+            ("app-b", app("app-b")),
+            ("lib", json!({ "name": "lib", "version": "1.0.0" })),
+        ],
+    );
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "packages:\n  - packages/*\nsharedWorkspaceLockfile: false\n",
+    )
+    .expect("write dedicated-lockfile workspace settings");
+    run_ok(&workspace, &["install", "--lockfile-only"]);
+
+    let output = run_ok(&workspace, &["-r", "--filter", "app-*", "list", "lib", "--parseable"]);
+    let first = canonical(&workspace.join("packages/app-a"));
+    let second = canonical(&workspace.join("packages/app-b"));
+    let lib = canonical(&workspace.join("packages/lib"));
+    eprintln!("{output}");
+    assert_eq!(output, format!("{first}\n{lib}\n{second}\n"));
+}
+
+#[test]
 fn recursive_parseable_search_prints_a_matching_project_in_either_order() {
     let CommandTempCwd { root: _root, workspace, .. } = CommandTempCwd::init();
     write_workspace(
