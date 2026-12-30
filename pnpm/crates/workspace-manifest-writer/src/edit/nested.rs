@@ -161,11 +161,11 @@ fn render_block_chain(chain: &[&str], key: &str, value: &str, indent: usize) -> 
 /// `chain`'s keys as nested flow mappings, the innermost holding
 /// `key: value`.
 fn render_flow_chain(chain: &[&str], key: &str, value: &str) -> String {
-    let inner = format!("{{ {}: {value} }}", render::render_value(key));
+    let inner = format!("{{ {}: {} }}", flow::render_key(key), flow::in_flow(value));
     chain
         .iter()
         .rev()
-        .fold(inner, |inner, name| format!("{{ {}: {inner} }}", render::render_value(name)))
+        .fold(inner, |inner, name| format!("{{ {}: {inner} }}", flow::render_key(name)))
 }
 
 fn recorded_value(text: &str, path: &[&str], key: &str) -> Option<serde_json::Value> {

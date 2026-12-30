@@ -1,6 +1,9 @@
 use std::ops::Range;
 
-use super::entry_scan::last_owned_line;
+use super::{
+    entry_scan::last_owned_line,
+    inline_value::inline_value_at,
+};
 use crate::flow;
 
 /// How the value a key path names is written.
@@ -80,14 +83,13 @@ pub(super) fn mapping_keys(text: &str, path: &[&str]) -> Vec<String> {
     }
 }
 
-/// Byte offset of the value of the key `path` names, when that value sits
-/// on the key's own line. `None` when the key is absent or its value is a
-/// block body on the lines below.
+/// Byte offset of the inline value of the key `path` names. `None` when the
+/// key is absent or has a block body.
 fn inline_value_start(text: &str, path: &[&str]) -> Option<usize> {
     let (key, parent) = path.split_last()?;
     if parent.is_empty() {
         let span = top_level_span(text, key)?;
-        return inline_value_on_line(text, span.key_line_start);
+        return inline_value_at(text, span.key_line_start);
     }
     if let Some(entry) = locate(text, parent)
         .and_then(|mapping| {
@@ -96,7 +98,7 @@ fn inline_value_start(text: &str, path: &[&str]) -> Option<usize> {
                 .find(|entry| entry.key == *key)
         })
     {
-        return inline_value_on_line(text, entry.line_start);
+        return inline_value_at(text, entry.line_start);
     }
     // The parent has no line entries of its own when it is itself written
     // inline, and then the key lives among its flow entries.
@@ -108,7 +110,7 @@ fn inline_value_start(text: &str, path: &[&str]) -> Option<usize> {
 
 /// Byte offset of the value written after the `key:` on the line starting
 /// at `line_start`. `None` when the line carries no value (a bare `key:`,
-/// optionally followed by a comment), which makes it block style.
+/// optionally followed by a comment).
 pub(super) fn inline_value_on_line(text: &str, line_start: usize) -> Option<usize> {
     let line_end = text[line_start..]
         .find('\n')

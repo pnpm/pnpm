@@ -8,6 +8,7 @@ use super::{
 };
 use crate::{
     edit::{
+        inline_value::inline_value_at,
         mapping::format_replaced_line,
         scanning::{
             Line,
@@ -15,7 +16,6 @@ use crate::{
             YAML_WHITESPACE,
             closes_on_line,
             comment_start,
-            inline_value_on_line,
             strip_yaml_indent,
             structural_colon_index,
             structural_indent,
@@ -380,7 +380,7 @@ fn open_existing_child<'state>(
     parent_indent: usize,
 ) -> Option<ChildTarget<'state>> {
     if matches!(entry.edit, ExistingEdit::Unchanged) {
-        if let Some(offset) = inline_value_on_line(text, entry.line_start) {
+        if let Some(offset) = inline_value_at(text, entry.line_start) {
             let collection =
                 flow::parse(text, offset).filter(|col| col.kind() == flow::Kind::Mapping)?;
             entry.edit =
