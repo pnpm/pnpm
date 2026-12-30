@@ -183,9 +183,9 @@ async fn materialize<Report: Reporter>(
         entries: LockfileEntries { snapshots: Some(snapshots), ..installer.entries },
         current_entries: LockfileEntries::default(),
         importers: installer.importers,
-        selection: installer.selection,
+        // The placed slots are the project's, not this temporary layout's.
+        selection: crate::SnapshotSelection { placed_slots: None, ..installer.selection },
         dir_clone_cache: None,
-        placed_slots: None,
         #[cfg(test)]
         link_concurrency_probe: None,
     };

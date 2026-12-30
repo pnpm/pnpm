@@ -192,6 +192,7 @@ impl ColdMemCacheBatch {
                 known_requires_build: None,
                 known_bins: None,
                 rebuild: None,
+                placed_slots: None,
             },
             ctx: &crate::InstallContext {
                 caches: crate::InstallCaches {
@@ -222,7 +223,6 @@ impl ColdMemCacheBatch {
             importers: &HashMap::new(),
 
             dir_clone_cache: None,
-            placed_slots: None,
 
             link_concurrency_probe: Some(probe),
         }
@@ -619,6 +619,7 @@ async fn gvs_link_pass_materializes_shared_slot_once() {
             known_requires_build: None,
             known_bins: None,
             rebuild: None,
+            placed_slots: None,
         },
         ctx: &crate::InstallContext {
             caches: crate::InstallCaches {
@@ -646,7 +647,6 @@ async fn gvs_link_pass_materializes_shared_slot_once() {
         importers: &HashMap::new(),
 
         dir_clone_cache: None,
-        placed_slots: None,
 
         link_concurrency_probe: Some(&probe),
     }

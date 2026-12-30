@@ -1,6 +1,7 @@
-mod slot_paths;
 #[cfg(test)]
 pub mod tests;
+
+mod slot_paths;
 
 use crate::{
     DirCloneCache,

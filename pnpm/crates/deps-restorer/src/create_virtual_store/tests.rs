@@ -271,6 +271,7 @@ impl SeededStoreInstall {
                 known_requires_build: None,
                 known_bins: None,
                 rebuild: None,
+                placed_slots: None,
             },
             ctx: &crate::InstallContext {
                 caches: crate::InstallCaches {
@@ -301,7 +302,6 @@ impl SeededStoreInstall {
             importers: &HashMap::new(),
 
             dir_clone_cache: None,
-            placed_slots: None,
 
             link_concurrency_probe: None,
         }

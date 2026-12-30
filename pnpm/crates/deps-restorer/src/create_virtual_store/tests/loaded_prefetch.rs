@@ -180,6 +180,7 @@ async fn loaded_materialization_reuses_the_fetch_pass_prefetch() {
             known_requires_build: None,
             known_bins: None,
             rebuild: None,
+            placed_slots: None,
         },
         ctx: &crate::InstallContext {
             caches: crate::InstallCaches {
@@ -203,7 +204,6 @@ async fn loaded_materialization_reuses_the_fetch_pass_prefetch() {
         current_entries: LockfileEntries::default(),
         importers: &HashMap::new(),
         dir_clone_cache: None,
-        placed_slots: None,
         link_concurrency_probe: None,
     }
     .run::<SilentReporter>()

@@ -45,7 +45,7 @@ async fn repeated_resolution_rounds_schedule_each_slot_once() {
         materializer
             .finish(|_| true, &AtomicU8::new(0))
             .await
-            .is_empty()
+            .is_empty(),
     );
 }
 
@@ -149,7 +149,7 @@ async fn pnpr_requires_build_hint_skips_scheduling_and_never_bypasses_tarball_ve
             .finish(|_| true, &AtomicU8::new(0))
             .await
             .len(),
-        1
+        1,
     );
     assert!(!virtual_store_dir.join("forged@1.0.0/node_modules/forged").exists());
     assert!(virtual_store_dir.join("plain@1.0.0/node_modules/plain/package.json").is_file());

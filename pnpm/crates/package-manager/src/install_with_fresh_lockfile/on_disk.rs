@@ -150,6 +150,7 @@ impl<'a> OnDiskInputs<'a> {
                 known_requires_build: self.runtime.known_requires_build,
                 known_bins: self.runtime.known_bins,
                 rebuild: None,
+                placed_slots: Some(self.store.placed_slots),
             },
             ctx: self.ctx,
 
@@ -158,7 +159,6 @@ impl<'a> OnDiskInputs<'a> {
             importers: &self.projects.materialization_lockfile.importers,
 
             dir_clone_cache: self.store.dir_clone_cache,
-            placed_slots: Some(self.store.placed_slots),
             // Share the resolve-time prefetcher's in-flight downloads with
             // the cold batch. The `PrefetchingResolver` streams each
             // tarball into `tarball_mem_cache`; the cold

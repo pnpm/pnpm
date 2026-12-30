@@ -184,6 +184,7 @@ impl<'a> FrozenInputs<'a> {
                 known_requires_build,
                 known_bins: None,
                 rebuild: install.prior.rebuild,
+                placed_slots: None,
             },
             ctx,
 
@@ -192,7 +193,6 @@ impl<'a> FrozenInputs<'a> {
             importers: install.importers(),
 
             dir_clone_cache,
-            placed_slots: None,
 
             #[cfg(test)]
             link_concurrency_probe: None,
