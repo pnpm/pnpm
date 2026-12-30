@@ -1,7 +1,12 @@
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+
 import { expect, test } from '@jest/globals'
 import { fetchVerifiedNodeShasums } from '@pnpm/crypto.shasums-file'
 import * as openpgp from 'openpgp'
 
+import { COMPROMISED_NODE_RELEASE_KEYS } from '../src/compromisedNodeReleaseKeys.js'
 import { NODE_RELEASE_KEYS } from '../src/nodeReleaseKeys.js'
 
 const SHASUMS_URL = 'https://nodejs.example.test/download/release/v22.11.0/SHASUMS256.txt'
@@ -71,4 +76,36 @@ test('throws when the signature file is missing', async () => {
 test.each(NODE_RELEASE_KEYS)('the bundled key $fingerprint is readable and matches its fingerprint', async ({ fingerprint, armoredKey }) => {
   const key = await openpgp.readKey({ armoredKey })
   expect(key.getFingerprint().toUpperCase()).toBe(fingerprint)
+})
+
+test('a key with pinned digests is trusted only for the pinned files', async () => {
+  const key = await makeKey()
+  const pinnedKey = {
+    armoredKey: key.armoredKey,
+    pinnedDigests: [crypto.createHash('sha256').update(SHASUMS).digest('hex')],
+  }
+  const forged = SHASUMS.replace('deadbeef', 'f0f0f0f0')
+  const fetchSigned = async (content: string) => mockFetch({
+    [SHASUMS_URL]: { ok: true, body: new TextEncoder().encode(content) },
+    [`${SHASUMS_URL}.sig`]: { ok: true, body: await detachedSig(key.privateKey, content) },
+  })
+
+  await expect(fetchVerifiedNodeShasums(await fetchSigned(SHASUMS), SHASUMS_URL, [pinnedKey])).resolves.toBe(SHASUMS)
+  await expect(fetchVerifiedNodeShasums(await fetchSigned(forged), SHASUMS_URL, [pinnedKey])).rejects.toThrow(/signature/i)
+})
+
+test('a release signed by a compromised key before it was revoked still verifies', async () => {
+  const fixtures = path.join(import.meta.dirname, 'fixtures/v22.22.0')
+  const body = fs.readFileSync(path.join(fixtures, 'SHASUMS256.txt'))
+  const fetch = mockFetch({
+    [SHASUMS_URL]: { ok: true, body: new Uint8Array(body) },
+    [`${SHASUMS_URL}.sig`]: { ok: true, body: new Uint8Array(fs.readFileSync(path.join(fixtures, 'SHASUMS256.txt.sig'))) },
+  })
+
+  await expect(fetchVerifiedNodeShasums(fetch, SHASUMS_URL)).resolves.toBe(body.toString('utf8'))
+})
+
+test('every compromised key is bundled', () => {
+  const bundled = NODE_RELEASE_KEYS.map(({ fingerprint }) => fingerprint as string)
+  expect(bundled).toEqual(expect.arrayContaining(Object.keys(COMPROMISED_NODE_RELEASE_KEYS)))
 })

@@ -2,6 +2,7 @@
 
 *.tgz binary
 *.zst binary
+*.sig binary
 
 # Test fixtures embed package.json/lockfiles that name real packages purely as
 # test data, never as dependencies we install. Mark the fixture trees as

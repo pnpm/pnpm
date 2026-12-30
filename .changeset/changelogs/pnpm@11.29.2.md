@@ -1,8 +1,10 @@
 ## 11.29.2
 
-This release carries security fixes for the `tar` and `minimatch` packages that ship with pnpm. It also trusts the newest Node.js release key, fixes `engineStrict` checks for projects that pin Node.js, and uses less memory in large workspaces.
+This release carries security fixes. It limits trust in a Node.js release key that may have been stolen, and updates the `tar` and `minimatch` packages that ship with pnpm. It also trusts the newest Node.js release key, fixes `engineStrict` checks for projects that pin Node.js, and uses less memory in large workspaces.
 
 ### Patch Changes
+
+- pnpm now rejects a Node.js release signed with a release key that the Node.js project revoked in December 2026, because the key may have been stolen. The releases that key signed earlier, such as Node.js 22.22.0, still install.
 
 - Fixed known security vulnerabilities in the `tar` and `minimatch` packages that ship with `pnpm`. `tar` was updated to 8.2.3 and `minimatch` to 11.0.30.
 
