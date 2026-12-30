@@ -1,6 +1,7 @@
 use crate::parse_project_selector::{
     ProjectSelector,
     parse_project_selector,
+    project_selector_with_dependencies,
     rebase_project_selector,
 };
 use std::path::{
@@ -304,6 +305,25 @@ fn empty_braces_fall_back_to_name() {
 #[test]
 fn dot_prefixed_name_is_not_a_location() {
     assert_eq!(parse(".foo"), ProjectSelector { name_pattern: name(".foo"), ..Default::default() });
+}
+
+#[test]
+fn widening_a_directory_selector_preserves_its_target() {
+    for selector in [
+        ".",
+        "..",
+        "../app",
+        r".\packages\app",
+        "./packages/*",
+        "./packages/{app,lib}",
+        "./packages/app...",
+        "...^./packages/app",
+        "{./packages/app}",
+    ] {
+        let mut expected = parse(selector);
+        expected.traversal.include_dependencies = true;
+        assert_eq!(parse(&project_selector_with_dependencies(selector)), expected, "{selector}");
+    }
 }
 
 #[test]

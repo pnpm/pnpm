@@ -86,6 +86,20 @@ pub fn parse_project_selector(raw_selector: &str, prefix: &Path) -> ProjectSelec
     }
 }
 
+/// Include the selected projects' dependencies without widening exclusions.
+#[must_use]
+pub fn project_selector_with_dependencies(selector: &str) -> String {
+    let SelectorModifiers { raw, exclude, traversal, .. } = strip_selector_modifiers(selector);
+    if exclude {
+        return selector.to_string();
+    }
+    // Bare directories ignore traversal modifiers. Only the braced form applies them.
+    if is_selector_by_location(raw) {
+        return format!("{{{raw}}}...");
+    }
+    if traversal.include_dependencies { selector.to_string() } else { format!("{selector}...") }
+}
+
 /// Rewrite a directory selector resolved against `from_prefix` so it selects
 /// the same directory when resolved against `to_prefix`. Name and diff-only
 /// selectors are returned unchanged.
@@ -174,10 +188,8 @@ struct SelectorParts<'a> {
     bracket_inner: Option<&'a str>,
 }
 
-/// Hand-rolled equivalent of the selector regex (pacquet carries no
-/// regex dependency). Returns `None` when the regex would not match the
-/// whole input, so the caller falls through to the location / name
-/// branch.
+/// Match the selector regex or a braced relative directory whose glob
+/// contains braces.
 ///
 /// The name group `[^.][^{}[\]]*` is greedy and the whole expression is
 /// anchored, so the regex backtracks: a leading non-`.` char (including
@@ -197,7 +209,11 @@ fn match_selector_pattern(input: &str) -> Option<SelectorParts<'_>> {
             });
         }
     }
-    None
+    // A directory glob can itself contain braces. Keep the whole relative
+    // path when enclosing it for traversal.
+    let directory = input.strip_prefix('{')?.strip_suffix('}')?;
+    is_selector_by_location(directory)
+        .then_some(SelectorParts { name: None, brace_inner: Some(directory), bracket_inner: None })
 }
 
 /// Byte lengths the name group could match, longest first, ending with
