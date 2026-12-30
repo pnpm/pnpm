@@ -2,10 +2,8 @@ use crate::{
     BinLinkSettings,
     CopyFiles,
     InjectedManifests,
-    PatchError,
     ProjectModulesDir,
     SyncInjectedDeps,
-    SyncInjectedDepsError,
     injected_edit_sources,
     injected_source_dirs,
     publish_to_targets,
@@ -778,7 +776,7 @@ fn sync_fails_when_a_recorded_path_cannot_be_checked_for_a_link() {
     eprintln!("{error}");
     assert!(matches!(
         error,
-        SyncInjectedDepsError::Patch(PatchError::Stat { path, .. })
+        crate::SyncInjectedDepsError::Patch(crate::PatchError::Stat { path, .. })
             if path == workspace.join("loop/project-1")
     ));
 }
