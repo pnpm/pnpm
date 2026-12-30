@@ -167,6 +167,7 @@ fn grouped_field(key: &str) -> Option<(&'static str, &'static [&'static str])> {
         "trustPolicyExclude" => Some(("trustPolicy", &["exclude"])),
         "trustPolicyExcludePrune" => Some(("trustPolicy", &["unused"])),
         "trustPolicyIgnoreAfter" => Some(("trustPolicy", &["ignoreAfter"])),
+        "enableGlobalVirtualStore" => Some(("virtualStore", &["type"])),
         _ => FETCH_FIELD_ALIASES
             .iter()
             .find(|(_, alias)| *alias == key)

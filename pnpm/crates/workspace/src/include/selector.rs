@@ -80,6 +80,15 @@ impl Include {
         let Delegation::Listed(listed) = &self.delegation else {
             return true;
         };
+        // A config dependency may never define a setting that is forbidden to
+        // packages, even when it is expanded out of a grouped section such as
+        // `virtualStore`.
+        if matches!(self.source, IncludeSource::Package(_))
+            && let SettingSlot::Setting(name) = slot
+            && SETTINGS_FORBIDDEN_TO_PACKAGES.contains(&name.as_str())
+        {
+            return false;
+        }
         listed.iter().any(|listed| listed.covers(slot))
             || self.nested_policy_is_scoped(key, slot)
                 && listed
@@ -91,6 +100,11 @@ impl Include {
         let SettingSlot::Setting(name) = slot else {
             return false;
         };
+        // Forbidden package settings stay forbidden even inside a grouped
+        // section such as `virtualStore`.
+        if SETTINGS_FORBIDDEN_TO_PACKAGES.contains(&name.as_str()) {
+            return false;
+        }
         if matches!(key, "agePolicy" | "trustPolicy" | "init" | "fetch" | "virtualStore") {
             return true;
         }

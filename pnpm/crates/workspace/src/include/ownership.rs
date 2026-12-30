@@ -4,6 +4,7 @@ use super::{
     Include,
     IncludeError,
     IncludeSource,
+    SETTINGS_FORBIDDEN_TO_PACKAGES,
     SettingSlot,
     WorkspaceIncludes,
     selector::defined_slots,
@@ -283,6 +284,18 @@ fn check_permitted(
         return Ok(());
     };
     let include = &includes[position];
+    if matches!(include.source, IncludeSource::Package(_))
+        && let SettingSlot::Setting(name) = slot
+        && SETTINGS_FORBIDDEN_TO_PACKAGES.contains(&name.as_str())
+    {
+        return Err(IncludeError::ForbiddenPackageSetting {
+            name: match &include.source {
+                IncludeSource::Package(name) => name.clone(),
+                _ => include.source.to_string(),
+            },
+            setting: name.clone(),
+        });
+    }
     if include.permits(key, slot) {
         return Ok(());
     }
