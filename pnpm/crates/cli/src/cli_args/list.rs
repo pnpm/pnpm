@@ -325,7 +325,9 @@ impl ListArgs {
                 only_projects: self.graph.only_projects,
                 search: searcher.as_ref(),
                 show_deduped_search_matches: searcher.is_some(),
-                unsaved_modules_dir_name: Some(Path::new(config.modules_dir_name())),
+                unsaved_modules_dir_name: (!self.graph.lockfile_only).then_some(Path::new(
+                    config.modules_dir_name(),
+                )),
             },
         )?;
         if self.graph.only_projects {
