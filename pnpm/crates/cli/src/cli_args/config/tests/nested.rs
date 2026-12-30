@@ -50,6 +50,44 @@ fn dotted_set_edits_only_the_named_global_field() {
 }
 
 #[test]
+fn dotted_set_accepts_an_unquoted_scoped_package() {
+    let tmp = TempDir::new().unwrap();
+    let config = config_with_dir(&tmp.path().join("global-config"));
+    config_set(
+        &config,
+        tmp.path(),
+        flags(false, Some(ConfigLocation::Project), false),
+        "overrides.@example/foo".into(),
+        "^1.0.0".into(),
+    )
+    .unwrap();
+    assert_eq!(
+        read_yaml(&tmp.path().join("pnpm-workspace.yaml")).unwrap(),
+        json!({"overrides":{"@example/foo":"^1.0.0"}}),
+    );
+}
+
+#[test]
+fn set_rejects_an_unquoted_key_with_a_space() {
+    let tmp = TempDir::new().unwrap();
+    let config = config_with_dir(&tmp.path().join("global-config"));
+    let error = config_set(
+        &config,
+        tmp.path(),
+        flags(false, Some(ConfigLocation::Project), false),
+        "store dir".into(),
+        "x".into(),
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("Unexpected identifier dir"), "{error}");
+    assert!(
+        !tmp.path()
+            .join("pnpm-workspace.yaml")
+            .exists()
+    );
+}
+
+#[test]
 fn dotted_delete_removes_only_the_named_global_field() {
     let tmp = TempDir::new().unwrap();
     let config = config_with_dir(tmp.path());

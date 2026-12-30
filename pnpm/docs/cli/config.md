@@ -104,7 +104,7 @@ pnpm config get catalog.react
 pnpm config get --json catalog.react
 ```
 
-The syntax of the property path emulates JavaScript property paths.
+The syntax of the property path emulates JavaScript property paths. A scoped package name needs no quotes, as in `catalog.@babel/core`. Put a key that contains a dot or a space in quotes and brackets.
 
 ### delete &lt;key>
 

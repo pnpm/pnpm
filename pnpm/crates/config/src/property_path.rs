@@ -1,4 +1,4 @@
-//! Parser for the property-path mini-language used by `pnpm config get`.
+//! Parser for the property-path mini-language of `pnpm config` and `pnpm pkg`.
 //!
 //! Parses paths for config and package manifest commands and resolves values by path.
 //!
