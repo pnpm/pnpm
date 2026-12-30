@@ -407,6 +407,15 @@ fn test_resolves_gitlab_shorthand() {
 }
 
 #[test]
+fn gitlab_shorthand_keeps_nested_groups() {
+    let url = repository_to_web_url("gitlab:group/subgroup/project", None);
+    assert_eq!(url.as_deref(), Some("https://gitlab.com/group/subgroup/project"));
+
+    let url = repository_to_web_url("git+gitlab:a/b/c/project.git#main", Some("packages/ui"));
+    assert_eq!(url.as_deref(), Some("https://gitlab.com/a/b/c/project/tree/main/packages/ui"));
+}
+
+#[test]
 fn test_handles_git_slash_trailing() {
     let result = repository_to_web_url("git+https://github.com/test/pkg.git/", None);
     assert_eq!(result.as_deref(), Some("https://github.com/test/pkg"));
