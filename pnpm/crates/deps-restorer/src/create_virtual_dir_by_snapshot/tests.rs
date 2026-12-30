@@ -855,15 +855,39 @@ async fn run_removes_obsolete_child_links() {
     );
 }
 
+/// The layout of a project-local install, which still places the runtimes of
+/// `snapshots` in the global virtual store.
+pub(crate) fn project_layout_with_global_slots(
+    dir: &Path,
+    snapshots: &HashMap<PackageKey, SnapshotEntry>,
+) -> crate::VirtualStoreLayout {
+    let config = pnpm_config::Config {
+        install_state_dir: dir.join("node_modules/.pnpm"),
+        global_virtual_store_dir: dir.join("links"),
+        enable_global_virtual_store: false,
+        ..pnpm_config::Config::default()
+    };
+    crate::VirtualStoreLayout::for_architectures(
+        &config,
+        None,
+        crate::LockfileGraph { snapshots: Some(snapshots), packages: None, importers: None },
+        None,
+        None,
+        None,
+    )
+}
+
 /// Links and files the install already placed are not looked at again, so
 /// removing them shows which ones the second pass touches.
 #[test]
 fn a_placed_slot_gets_only_the_children_that_differ() {
     let dir = tempdir().expect("tempdir");
-    let layout = crate::VirtualStoreLayout::legacy(
-        dir.path().to_path_buf(),
-        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
+    let runtime: PackageKey = "node@runtime:24.0.0".parse().unwrap();
+    let layout = project_layout_with_global_slots(
+        dir.path(),
+        &HashMap::from([(runtime.clone(), SnapshotEntry::default())]),
     );
+    assert!(layout.is_global_slot(&runtime));
     let package_key: PackageKey = "react@18.0.0".parse().expect("valid snapshot key");
     let node_modules = layout.slot_dir(&package_key).join("node_modules");
     std::fs::create_dir_all(&node_modules).expect("create slot node_modules");
@@ -875,16 +899,24 @@ fn a_placed_slot_gets_only_the_children_that_differ() {
             })
             .collect()
     };
-    let placed = children(&[("same", "same@1.0.0"), ("moved", "moved@1.0.0")]);
+    let placed = children(&[
+        ("same", "same@1.0.0"),
+        ("moved", "moved@1.0.0"),
+        ("node", "node@runtime:24.0.0"),
+    ]);
     let stale = dir.path().join("stale");
     std::fs::create_dir_all(&stale).expect("create stale target");
     force_symlink_dir(&stale, &node_modules.join("moved")).expect("link the replaced child");
-    let mut dependencies = children(&[("moved", "moved@2.0.0"), ("added", "added@1.0.0")]);
+    let mut dependencies = children(&[
+        ("moved", "moved@2.0.0"),
+        ("added", "added@1.0.0"),
+        ("node", "node@runtime:24.0.0"),
+    ]);
     dependencies.insert(
         PkgName::parse("same").unwrap(),
         SnapshotDepRef::Plain("1.0.0".parse().unwrap()),
     );
-    for key in ["same@1.0.0", "moved@2.0.0", "added@1.0.0"] {
+    for key in ["same@1.0.0", "moved@2.0.0", "added@1.0.0", "node@runtime:24.0.0"] {
         let key: PackageKey = key.parse().unwrap();
         let package = layout
             .slot_dir(&key)
@@ -934,7 +966,9 @@ fn a_placed_slot_gets_only_the_children_that_differ() {
 
     assert!(!node_modules.join("same").exists(), "an unchanged child is not linked again");
     assert!(!node_modules.join("react").exists(), "the package is not imported again");
-    for (alias, key) in [("moved", "moved@2.0.0"), ("added", "added@1.0.0")] {
+    for (alias, key) in
+        [("moved", "moved@2.0.0"), ("added", "added@1.0.0"), ("node", "node@runtime:24.0.0")]
+    {
         let package = layout
             .slot_dir(&key.parse().unwrap())
             .join("node_modules")

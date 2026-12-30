@@ -190,8 +190,8 @@ impl CreateVirtualDirBySnapshot<'_> {
         self.finish::<Reporter>(&slot)
     }
 
-    /// The snapshot's dependencies that `placed` does not link to the same
-    /// package.
+    /// The snapshot's dependencies that `placed` does not link to the slot
+    /// the layout gives them.
     fn children_missing_from(&self, placed: &SlotChildren) -> SlotChildren {
         self.dependencies.snapshot.dependencies
             .iter()
@@ -200,7 +200,8 @@ impl CreateVirtualDirBySnapshot<'_> {
                 let linked = placed
                     .get(*alias)
                     .and_then(|linked| linked.resolve(alias));
-                linked.is_none() || linked != dependency.resolve(alias)
+                linked != dependency.resolve(alias)
+                    || linked.is_none_or(|child| self.layout.is_global_slot(&child))
             })
             .map(|(alias, dependency)| (alias.clone(), dependency.clone()))
             .collect()

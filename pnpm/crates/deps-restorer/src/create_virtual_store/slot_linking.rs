@@ -227,7 +227,7 @@ pub(super) fn link_slot_group<Reporter: self::Reporter>(
         #[cfg(test)]
         link_concurrency_probe: opts.link_concurrency_probe,
     };
-    match placed_children(slot, opts.link.placed_slots) {
+    match placed_children(slot, opts.link.layout, opts.link.placed_slots) {
         Some(placed) => slot_dir.run_on_placed::<Reporter>(placed),
         None => slot_dir.run::<Reporter>(),
     }
@@ -238,13 +238,18 @@ pub(super) fn link_slot_group<Reporter: self::Reporter>(
     })
 }
 /// The children of a slot this install already finished. `None` for a slot
-/// whose package has to be imported again, or privately for a build.
+/// whose package has to be imported again, privately for a build, or into the
+/// global virtual store.
 pub(super) fn placed_children<'a>(
     slot: &SlotLink<'_>,
+    layout: &crate::VirtualStoreLayout,
     placed_slots: Option<&'a crate::PlacedSlots>,
 ) -> Option<&'a crate::SlotChildren> {
     let source = slot.source;
     if source.force || source.is_mutable || source.needs_build || source.awaits_build {
+        return None;
+    }
+    if layout.is_global_slot(slot.snapshot_key) {
         return None;
     }
     placed_slots?.get(slot.snapshot_key)

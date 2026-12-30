@@ -158,6 +158,10 @@ pub type SlotChildren = HashMap<PkgName, SnapshotDepRef>;
 
 /// The slots an install finished before its link phase. The package of each
 /// is imported in full, and its children are linked.
+///
+/// They are placed before the lockfile tells which packages belong to a tool,
+/// so every slot and every link target is in the project, even where
+/// [`crate::VirtualStoreLayout::is_global_slot`] holds.
 pub type PlacedSlots = HashMap<PackageKey, SlotChildren>;
 
 #[derive(Clone, Copy)]
