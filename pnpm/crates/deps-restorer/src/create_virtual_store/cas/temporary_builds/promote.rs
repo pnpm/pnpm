@@ -65,7 +65,7 @@ impl WhenPlaced {
 }
 
 /// Whether the slot already holds the package. A slot's package directory
-/// is final once its `package.json` exists, so it is never replaced.
+/// is final once its manifest exists, so it is never replaced.
 fn placed(layout: &VirtualStoreLayout, key: &PackageKey) -> Result<bool, CreateVirtualStoreError> {
     let package_dir = crate::build_modules::slots::virtual_store_dir_for_key(layout, key);
     crate::build_modules::slots::package_is_placed(&package_dir)
@@ -76,7 +76,7 @@ fn placed(layout: &VirtualStoreLayout, key: &PackageKey) -> Result<bool, CreateV
 /// that does not exist yet is renamed into place whole. Otherwise the
 /// dependency links the slot lacks are moved in, and the package directory
 /// is placed by the rule every placement follows: a package directory
-/// without `package.json`, an import that did not finish, is replaced.
+/// without a manifest, an import that did not finish, is replaced.
 fn promote(
     temporary: &VirtualStoreLayout,
     layout: &VirtualStoreLayout,

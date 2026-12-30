@@ -3,6 +3,7 @@ use super::{
     SnapshotPlanInputs,
     children::optional_children_match,
     plan_snapshots,
+    slot_manifest_present,
 };
 use crate::{
     CreateVirtualStoreError,
@@ -600,4 +601,14 @@ fn rebuild_reuses_directory_slot_whose_source_is_missing() {
         HashSet::from([&dep2_key]),
         "a rebuild keeps the installed copy of a directory dependency whose source is gone",
     );
+}
+
+#[test]
+fn slot_manifest_present_accepts_alternate_formats() {
+    for basename in ["package.json5", "package.yaml"] {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!slot_manifest_present(dir.path()).unwrap(), "{basename}");
+        std::fs::write(dir.path().join(basename), "{}").unwrap();
+        assert!(slot_manifest_present(dir.path()).unwrap(), "{basename}");
+    }
 }

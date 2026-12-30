@@ -6,7 +6,6 @@ use super::super::super::{
 use pnpm_lockfile::PackageKey;
 use std::{
     collections::HashSet,
-    fs,
     sync::Arc,
 };
 
@@ -110,11 +109,31 @@ fn update_prefetch(
 }
 
 fn read_manifest(directory: &std::path::Path) -> std::io::Result<serde_json::Value> {
-    match fs::read(directory.join("package.json")) {
-        Ok(bytes) => {
-            pnpm_package_manifest::parse_manifest_bytes(&bytes).map_err(std::io::Error::other)
+    let manifest_path = pnpm_package_manifest::project_manifest_path(directory);
+    if !manifest_path.is_file() {
+        return Ok(serde_json::json!({}));
+    }
+    pnpm_package_manifest::PackageManifest::from_path(manifest_path)
+        .map(|manifest| manifest.value().clone())
+        .map_err(std::io::Error::other)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::read_manifest;
+    use std::fs;
+
+    #[test]
+    fn reads_alternate_manifest_formats() {
+        for basename in ["package.json5", "package.yaml"] {
+            let dir = tempfile::tempdir().unwrap();
+            fs::write(dir.path().join(basename), r#"{"name":"tool"}"#).unwrap();
+            let manifest = read_manifest(dir.path()).unwrap();
+            assert_eq!(
+                manifest.get("name").and_then(|value| value.as_str()),
+                Some("tool"),
+                "{basename}",
+            );
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(serde_json::json!({})),
-        Err(error) => Err(error),
     }
 }
