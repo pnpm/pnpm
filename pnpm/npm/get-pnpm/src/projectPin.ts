@@ -35,8 +35,9 @@ const MANIFEST_NAMES = ['package.json', 'package.json5', 'package.yaml']
  *   pnpm reads only as an exact version.
  * - A range pin comes with the version the lockfile already settled on, which
  *   is the one pnpm switches to while it stays in range. For the workspace,
- *   that lockfile is in `lockfileDir`, or else the root. Any other project
- *   reads its own. A pin taken from the other manifest has none.
+ *   `lockfile: false` skips the lockfile. Otherwise it is in `lockfileDir`
+ *   or the workspace root. Any other project reads its own. A pin taken
+ *   from the other manifest has none.
  *
  * `opts.root` stops the search for both at that directory, such as the root
  * of a checkout, which keeps a workspace that happens to sit above it out.
@@ -69,7 +70,10 @@ function pinSources (workspaceDir: string | undefined, projectDir: string | unde
   const workspace = readWorkspaceManifest(workspaceDir)
   if (projectDir == null || isWorkspaceProject(workspaceDir, workspace, projectDir)) {
     const lockfileDir = typeof workspace.lockfileDir === 'string' ? path.resolve(workspaceDir, workspace.lockfileDir) : workspaceDir
-    return { primary: { manifestDir: workspaceDir, lockfileDir }, fallbackManifestDir: projectDir }
+    return {
+      primary: { manifestDir: workspaceDir, lockfileDir: workspace.lockfile === false ? undefined : lockfileDir },
+      fallbackManifestDir: projectDir,
+    }
   }
   return { primary: { manifestDir: projectDir, lockfileDir: projectDir }, fallbackManifestDir: workspaceDir }
 }

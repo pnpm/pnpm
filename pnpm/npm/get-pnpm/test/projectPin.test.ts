@@ -163,6 +163,35 @@ describe('readProjectPin', () => {
     assert.equal(pinOf(path.join(dir, 'packages', 'member'))?.lockedVersion, '12.3.0')
   })
 
+  test('keeps the manifest range when the workspace disables an existing lockfile', () => {
+    const dir = project({
+      'pnpm-workspace.yaml': 'lockfile: false\n',
+      'package.json': manifest({ devEngines: { packageManager: { name: 'pnpm', version: '^12.1.0', onFail: 'download' } } }),
+      'pnpm-lock.yaml': lockfile('12.3.0'),
+    })
+
+    assert.deepEqual(pinOf(dir), {
+      spec: '^12.1.0',
+      field: 'devEngines.packageManager',
+      manifestPath: path.join(dir, 'package.json'),
+    })
+  })
+
+  test('skips the disabled lockfile in lockfileDir only for workspace projects', () => {
+    const range = manifest({ devEngines: { packageManager: { name: 'pnpm', version: '^12.1.0' } } })
+    const dir = project({
+      'pnpm-workspace.yaml': 'packages:\n  - packages/*\nlockfile: false\nlockfileDir: ./lock\n',
+      'package.json': range,
+      'lock/pnpm-lock.yaml': '---\nimporters: [\n',
+      'packages/member/package.json': manifest({}),
+      'other/package.json': range,
+      'other/pnpm-lock.yaml': lockfile('12.3.0'),
+    })
+
+    assert.equal(pinOf(path.join(dir, 'other'))?.lockedVersion, '12.3.0')
+    assert.equal(pinOf(path.join(dir, 'packages', 'member'))?.manifestPath, path.join(dir, 'package.json'))
+  })
+
   test('reads the lockfile in lockfileDir, but not a lockfileDir set through include', () => {
     const files = {
       'package.json': manifest({ devEngines: { packageManager: { name: 'pnpm', version: '^12.1.0' } } }),
