@@ -456,8 +456,7 @@ fn managed_runtime_reads_alternate_manifest_formats() {
         let environment_modules = root.path().join("state/environment/node_modules");
         fs::create_dir_all(package.join("bin")).unwrap();
         fs::create_dir_all(&environment_modules).unwrap();
-        fs::write(package.join(basename), r#"{"name":"node","bin":{"node":"bin/node"}}"#)
-            .unwrap();
+        fs::write(package.join(basename), r#"{"name":"node","bin":{"node":"bin/node"}}"#).unwrap();
         fs::write(package.join("bin/node"), "runtime").unwrap();
         std::os::unix::fs::symlink(&package, environment_modules.join("node")).unwrap();
         assert_eq!(

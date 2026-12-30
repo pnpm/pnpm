@@ -320,9 +320,7 @@ fn current_entry_unchanged(
 /// importer places last. Any of the project manifest basenames completes
 /// the import; probing only `package.json` would treat every local
 /// `package.json5` / `package.yaml` slot as half-written.
-fn slot_manifest_present(
-    dir: &std::path::Path,
-) -> Result<bool, CreateVirtualStoreError> {
+fn slot_manifest_present(dir: &std::path::Path) -> Result<bool, CreateVirtualStoreError> {
     for basename in pnpm_package_manifest::PROJECT_MANIFEST_BASENAMES {
         if probe_slot_entry(&dir.join(basename), EntryKind::File)? {
             return Ok(true);

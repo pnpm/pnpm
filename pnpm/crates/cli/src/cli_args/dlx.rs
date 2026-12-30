@@ -414,8 +414,7 @@ fn get_bin_name(cached_dir: &Path) -> Result<String, DlxError> {
         &cached_dir.join("node_modules"),
         &pkg_name,
     );
-    let manifest = read_project_manifest_only(&pkg_dir)
-        .map_err(DlxError::Manifest)?;
+    let manifest = read_project_manifest_only(&pkg_dir).map_err(DlxError::Manifest)?;
     let manifest_value = manifest.value();
     let bins = get_bins_from_package_manifest::<CmdShimHost>(manifest_value, &pkg_dir);
 

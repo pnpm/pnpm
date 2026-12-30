@@ -204,25 +204,4 @@ pub(super) fn path_relative_to_lockfile_dir(dir: &Path, lockfile_dir: &Path) -> 
 }
 
 #[cfg(test)]
-mod tests {
-    use super::installed_package_manifest;
-    use std::fs;
-
-    #[test]
-    fn reads_alternate_manifest_formats() {
-        for basename in ["package.json5", "package.yaml"] {
-            let root = tempfile::tempdir().unwrap();
-            let modules = root.path().join("node_modules");
-            let dir = modules.join("tool");
-            fs::create_dir_all(&dir).unwrap();
-            fs::write(dir.join(basename), r#"{"name":"tool","version":"1.0.0"}"#).unwrap();
-
-            let manifest = installed_package_manifest(&modules, &dir).unwrap();
-            assert_eq!(
-                manifest.get("name").and_then(|value| value.as_str()),
-                Some("tool"),
-                "{basename}",
-            );
-        }
-    }
-}
+mod tests;

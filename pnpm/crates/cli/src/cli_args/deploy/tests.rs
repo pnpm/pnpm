@@ -679,7 +679,10 @@ fn cannot_deploy_error_recognizes_a_deploy_script_in_any_manifest_format() {
         .unwrap();
         let report = super::cannot_deploy_error(dir.path());
         assert_eq!(
-            report.help().map(|help| help.to_string()).as_deref(),
+            report
+                .help()
+                .map(|help| help.to_string())
+                .as_deref(),
             Some(r#"Maybe you wanted to invoke "pnpm run deploy""#),
             "{basename}",
         );

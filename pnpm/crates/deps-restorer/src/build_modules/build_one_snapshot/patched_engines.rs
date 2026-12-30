@@ -102,9 +102,9 @@ pub(super) fn enforce_patched_engines(
 }
 
 fn read_package_json(pkg_dir: &std::path::Path) -> Result<serde_json::Value, ()> {
-    pnpm_package_manifest::PackageManifest::from_path(
-        pnpm_package_manifest::project_manifest_path(pkg_dir),
-    )
+    pnpm_package_manifest::PackageManifest::from_path(pnpm_package_manifest::project_manifest_path(
+        pkg_dir,
+    ))
     .map(|manifest| manifest.value().clone())
     .map_err(|_| ())
 }
@@ -171,21 +171,4 @@ fn installability_options(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::read_package_json;
-    use std::fs;
-
-    #[test]
-    fn reads_alternate_manifest_formats() {
-        for basename in ["package.json5", "package.yaml"] {
-            let dir = tempfile::tempdir().unwrap();
-            fs::write(dir.path().join(basename), r#"{"name":"tool"}"#).unwrap();
-            let manifest = read_package_json(dir.path()).unwrap();
-            assert_eq!(
-                manifest.get("name").and_then(|value| value.as_str()),
-                Some("tool"),
-                "{basename}",
-            );
-        }
-    }
-}
+mod tests;

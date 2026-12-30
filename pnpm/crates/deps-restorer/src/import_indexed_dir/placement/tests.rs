@@ -231,14 +231,8 @@ fn the_cargo_checksum_manifest_is_the_marker_of_a_vendored_crate() {
         Some(".cargo-checksum.json"),
     );
     assert_eq!(marker_file(&cas_paths(&["index.js", "package.json"])), Some("package.json"));
-    assert_eq!(
-        marker_file(&cas_paths(&["index.js", "package.json5"])),
-        Some("package.json5"),
-    );
-    assert_eq!(
-        marker_file(&cas_paths(&["index.js", "package.yaml"])),
-        Some("package.yaml"),
-    );
+    assert_eq!(marker_file(&cas_paths(&["index.js", "package.json5"])), Some("package.json5"),);
+    assert_eq!(marker_file(&cas_paths(&["index.js", "package.yaml"])), Some("package.yaml"),);
     assert_eq!(
         marker_file(&cas_paths(&["package.yaml", "package.json5"])),
         Some("package.json5"),

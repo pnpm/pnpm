@@ -386,7 +386,9 @@ fn dlx_resolves_relative_local_directory_and_tarball_specs_against_caller_cwd() 
 fn dlx_runs_a_local_package_with_an_alternate_manifest() {
     let CommandTempCwd { root, npmrc_info, .. } = CommandTempCwd::init().add_mocked_registry();
     for basename in ["package.json5", "package.yaml"] {
-        let caller = root.path().join(basename.replace('.', "-"));
+        let caller = root
+            .path()
+            .join(basename.replace('.', "-"));
         write_local_cli_dir_with_manifest(
             &caller.join("pkg"),
             "local-cli",
