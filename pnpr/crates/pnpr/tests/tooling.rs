@@ -1,5 +1,6 @@
 mod verification;
 
+use command_extra::CommandExtra;
 use std::{
     path::Path,
     time::Duration,
@@ -119,6 +120,46 @@ async fn test_config_check_success() {
     let report = check_config(None).expect("bundled config check should succeed");
     let formatted = format_report(&report);
     assert!(formatted.contains("Configuration check: OK"));
+}
+
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test setup starts processes the executor does not run"
+)]
+fn test_config_check_pipeline() {
+    let dir = TempDir::new().unwrap();
+    std::fs::write(dir.path().join("pnpr.yaml"), "storage: ./data\npipeline:\n  enabled: true\n")
+        .unwrap();
+    for (args, expected) in [
+        (
+            &["--disable-registry=true", "--disable-resolver=true", "--disable-artifacts=true"][..],
+            "Surfaces: registry=false, resolver=false, artifacts=false, pipeline=true\n",
+        ),
+        (
+            &["--disable-pipeline=true"][..],
+            "Surfaces: registry=true, resolver=true, artifacts=false, pipeline=false\n",
+        ),
+    ] {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_pnpr"))
+            .with_current_dir(dir.path())
+            .with_args(["-c", "pnpr.yaml"])
+            .with_args(args)
+            .with_args(["config", "check"])
+            .without_envs(
+                std::env::vars_os()
+                    .map(|(name, _)| name)
+                    .filter(|name| {
+                        name.to_string_lossy()
+                            .to_ascii_uppercase()
+                            .starts_with("PNPR_")
+                    }),
+            )
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stdout).contains(expected), "{output:?}");
+    }
 }
 
 #[tokio::test]

@@ -62,7 +62,7 @@ PNPR_LISTEN=0.0.0.0:7677 PNPR_PUBLIC_URL=https://registry.example.com pnpr
 
 ### config check
 
-Validates the YAML configuration file and the stored registries, and prints diagnostic details, including registries, upstreams, hosted storage, cache directory, auth backends, and enabled surface toggles (`registry`, `resolver`, `artifacts`).
+Validates the YAML configuration file and the stored registries, and prints diagnostic details, including registries, upstreams, hosted storage, cache directory, auth backends, and enabled surface toggles (`registry`, `resolver`, `artifacts`, `pipeline`).
 
 ```sh
 pnpr config check
