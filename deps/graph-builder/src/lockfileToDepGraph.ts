@@ -336,9 +336,11 @@ function getChildrenPaths (
       children[alias] = ctx.locationByDepPath[childRelDepPath]
     } else if (ctx.graph[childRelDepPath]) {
       children[alias] = ctx.graph[childRelDepPath].dir
+    } else if (ctx.skipped.has(childRelDepPath)) {
+      continue
     } else if (ref.startsWith('file:')) {
       children[alias] = path.resolve(ctx.lockfileDir, ref.slice(5))
-    } else if (!ctx.skipped.has(childRelDepPath) && ((peerDeps == null) || !peerDeps.has(alias))) {
+    } else if ((peerDeps == null) || !peerDeps.has(alias)) {
       throw new Error(`${childRelDepPath} not found in ${WANTED_LOCKFILE}`)
     }
   }

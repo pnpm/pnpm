@@ -222,6 +222,88 @@ test('tarball local package from project directory', async () => {
   })
 })
 
+test.each([
+  { frozenLockfile: true, prune: true },
+  { frozenLockfile: false, prune: true },
+  { frozenLockfile: true, prune: false },
+  { frozenLockfile: false, prune: false },
+])('relinks an unchanged parent when a virtual store directory changes (frozenLockfile=$frozenLockfile, prune=$prune)', async ({ frozenLockfile, prune }) => {
+  const project = prepareEmpty()
+  f.copy('tar-pkg-with-dep-1/tar-pkg-with-dep-1.0.0.tgz', path.resolve('parent.tgz'))
+  fs.mkdirSync('child+pkg')
+  fs.writeFileSync('child+pkg/package.json', JSON.stringify({ name: 'child', version: '1.0.0', bin: { child: 'cli.js' } }))
+  fs.writeFileSync('child+pkg/cli.js', '#!/usr/bin/env node\n')
+  const manifest = { dependencies: { 'tar-pkg-with-dep': 'file:parent.tgz' } }
+  const opts = testDefaults({
+    overrides: { 'is-positive': 'file:child+pkg' },
+    packageExtensions: { 'tar-pkg-with-dep': { dependencies: { 'tar-pkg-with-dep': 'file:child+pkg' } } },
+    modulesCacheMaxAge: prune ? 0 : 60,
+  })
+  await install(manifest, opts)
+  const lockfile = project.readLockfile()
+
+  // Simulate an existing install with the child's old directory and link.
+  const parentModules = path.dirname(fs.realpathSync('node_modules/tar-pkg-with-dep'))
+  const link = path.join(parentModules, 'is-positive')
+  const target = fs.realpathSync(link)
+  const dir = path.dirname(path.dirname(target))
+  const oldDir = dir.replace(/_[0-9a-f]{32}$/, '')
+  expect(oldDir).not.toBe(dir)
+  const nestedModules = path.join(parentModules, 'tar-pkg-with-dep/node_modules')
+  const nestedLink = path.join(nestedModules, 'tar-pkg-with-dep')
+  expect(fs.realpathSync(nestedLink)).toBe(target)
+  fs.renameSync(dir, oldDir)
+  await Promise.all([link, nestedLink].map(async (childLink) => {
+    await symlinkDir(path.join(oldDir, 'node_modules/child'), childLink)
+    expect(fs.realpathSync(childLink)).not.toBe(target)
+  }))
+  const bin = path.join(nestedModules, '.bin/child')
+  const wrapper = fs.readFileSync(bin, 'utf8')
+  expect(wrapper).toContain(path.basename(dir))
+  fs.writeFileSync(bin, wrapper.replaceAll(path.basename(dir), path.basename(oldDir)))
+
+  await install(manifest, { ...opts, frozenLockfile, preferFrozenLockfile: false })
+  expect(fs.existsSync(oldDir)).toBe(!prune)
+  expect(fs.realpathSync(link)).toBe(target)
+  expect(fs.realpathSync(nestedLink)).toBe(target)
+  expect(fs.readFileSync(bin, 'utf8')).toBe(wrapper)
+  expect(project.readLockfile()).toStrictEqual(lockfile)
+})
+
+test.each([true, false])('builds and hoists a deep dependency when its virtual store directory changes (frozenLockfile=%s)', async (frozenLockfile) => {
+  prepareEmpty()
+  fs.mkdirSync('child+pkg')
+  fs.writeFileSync('child+pkg/package.json', JSON.stringify({
+    name: 'child',
+    version: '1.0.0',
+    scripts: { install: 'node -e "fs.writeFileSync(\'built.txt\', \'\')"' },
+  }))
+  const manifest = { dependencies: { '@pnpm.e2e/pkg-with-1-dep': '100.0.0' } }
+  const opts = testDefaults({
+    fastUnpack: false,
+    hoistPattern: '*',
+    packageExtensions: { '@pnpm.e2e/dep-of-pkg-with-1-dep': { dependencies: { child: 'file:child+pkg' } } },
+    modulesCacheMaxAge: 0,
+  })
+  await install(manifest, opts)
+
+  // Simulate an existing install with the child's old directory and link.
+  const hoistedLink = path.resolve('node_modules/.pnpm/node_modules/child')
+  const target = fs.realpathSync(hoistedLink)
+  expect(fs.existsSync(path.join(target, 'built.txt'))).toBe(true)
+  const dir = path.dirname(path.dirname(target))
+  const oldDir = dir.replace(/_[0-9a-f]{32}$/, '')
+  expect(oldDir).not.toBe(dir)
+  fs.renameSync(dir, oldDir)
+  const parentLink = path.join(path.dirname(fs.realpathSync('node_modules/.pnpm/node_modules/@pnpm.e2e/dep-of-pkg-with-1-dep')), '../child')
+  await Promise.all([hoistedLink, parentLink].map(async (link) => symlinkDir(path.join(oldDir, 'node_modules/child'), link)))
+
+  await install(manifest, { ...opts, frozenLockfile, preferFrozenLockfile: false })
+  expect(fs.realpathSync(hoistedLink)).toBe(target)
+  expect(fs.realpathSync(parentLink)).toBe(target)
+  expect(fs.existsSync(path.join(target, 'built.txt'))).toBe(true)
+})
+
 test('update tarball local package when its integrity changes', async () => {
   const project = prepareEmpty()
 

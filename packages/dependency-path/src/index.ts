@@ -170,16 +170,68 @@ export function parse (dependencyPath: string): DependencyPath {
 }
 
 export function depPathToFilename (depPath: string, maxLengthWithoutHash: number): string {
+  let filename = escapeDepPath(depPath)
+  // Two paths can have the same escaped name. Hashing that name would keep them together.
+  const escapesAmbiguously = hasAmbiguousEscape(depPath, filename)
+  const hashInput = escapesAmbiguously ? depPath : filename
+  // Windows strips trailing dots and spaces from a path segment.
+  let end = filename.length
+  while (end > 0 && (filename[end - 1] === '.' || filename[end - 1] === ' ')) end--
+  const escapedTrailing = end < filename.length
+  if (escapedTrailing) {
+    filename = filename.substring(0, end) + '+'.repeat(filename.length - end)
+  }
+  if (escapesAmbiguously || escapedTrailing || filename.length > maxLengthWithoutHash || filename !== filename.toLowerCase() && !filename.startsWith('file+')) {
+    return `${filename.substring(0, maxLengthWithoutHash - 33)}_${createShortHash(hashInput)}`
+  }
+  return filename
+}
+
+function escapeDepPath (depPath: string): string {
   let filename = depPathToFilenameUnescaped(depPath).replace(/[\\/:*?"<>|#]/g, '+')
   if (filename.includes('(')) {
     filename = filename
       .replace(/\)$/, '')
       .replace(/\)\(|\(|\)/g, '_')
   }
-  if (filename.length > maxLengthWithoutHash || filename !== filename.toLowerCase() && !filename.startsWith('file+')) {
-    return `${filename.substring(0, maxLengthWithoutHash - 33)}_${createShortHash(filename)}`
-  }
   return filename
+}
+
+// A matching lockfile entry does not guarantee that the parent links to the
+// current directory when a child's escaped name needs a hash suffix.
+export function hasDependencyWithRenamedDir (dependencies: Record<string, string> | undefined): boolean {
+  for (const alias in dependencies) {
+    if (!Object.hasOwn(dependencies, alias)) continue
+    const ref = dependencies[alias]
+    if (!ref.includes(':') && !ref.endsWith('.') && !ref.endsWith(' ')) continue
+    const depPath = refToRelative(ref, alias)
+    if (depPath == null) continue
+    const filename = escapeDepPath(depPath)
+    if (filename.endsWith('.') || filename.endsWith(' ') || hasAmbiguousEscape(depPath, filename)) return true
+  }
+  return false
+}
+
+function hasAmbiguousEscape (depPath: string, filename: string): boolean {
+  if (!depPath.includes(':')) return false
+  const withoutSuffix = removeSuffix(depPath)
+  const suffix = depPath.slice(withoutSuffix.length)
+  // A peer can itself be a URL, Git, or file dependency.
+  if (suffix.includes(':')) return true
+  const pkgId = withoutSuffix.replace(/^\//, '')
+  const isFileDepPath = pkgId.startsWith('file:')
+  const versionSeparator = pkgId.indexOf('@', 1)
+  if (!isFileDepPath && versionSeparator === -1) return false
+  const version = isFileDepPath ? pkgId : pkgId.slice(versionSeparator + 1)
+  const schemeEnd = version.indexOf(':')
+  if (schemeEnd === -1) return false
+  const location = version.slice(schemeEnd + 1)
+  // Reserve the suffix for generated names. A literal path can have the same shape.
+  if (/_[0-9a-f]{32}$/.test(filename)) return true
+  if (suffix && !version.startsWith('file:')) return true
+  if (/[+\\:*?"<>|#()]/.test(location)) return true
+  // A literal file path can look like a path with an escaped peer or patch suffix.
+  return version.startsWith('file:') && /_(?:.+@|patch_hash=)/.test(location)
 }
 
 function depPathToFilenameUnescaped (depPath: string): string {
