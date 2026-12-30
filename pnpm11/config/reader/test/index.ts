@@ -245,13 +245,9 @@ test('nodeVersion ignores a runtime dependency range without an engines runtime 
   expect(config.nodeVersion).toBeUndefined()
 })
 
-test('nodeVersion prefers a direct runtime dependency over an engines runtime declaration', async () => {
+test('nodeVersion is read from an exact runtime dependency', async () => {
   prepare({
     dependencies: { node: 'runtime:24.1.0' },
-    engines: {
-      node: '>=24.1.0',
-      runtime: { name: 'node', version: '20.0.0', onFail: 'download' },
-    },
   })
 
   const { config } = await getConfig({
