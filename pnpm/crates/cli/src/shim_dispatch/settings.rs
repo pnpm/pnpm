@@ -38,6 +38,7 @@ use pnpm_crypto_hash::{
     create_hex_hash_bytes,
 };
 use pnpm_engine_runtime_node_resolver::parse_node_specifier;
+use pnpm_workspace::read_project_manifest_only;
 use serde_json::Value;
 use std::{
     collections::HashSet,
@@ -225,10 +226,9 @@ pub(super) fn manifest_package_manager_pin(
     dir: &Path,
     pm: PackageManager,
 ) -> Option<(String, String)> {
-    let bytes = std::fs::read(dir.join("package.json")).ok()?;
-    let manifest_hash = create_hex_hash_bytes(&bytes);
-    let manifest: Value = serde_json::from_slice(&bytes).ok()?;
-    let wanted = wanted_package_manager(&manifest)?;
+    let manifest = read_project_manifest_only(dir).ok()?;
+    let manifest_hash = create_hex_hash_bytes(&std::fs::read(manifest.path()).ok()?);
+    let wanted = wanted_package_manager(manifest.value())?;
     (wanted.name == pm.name()).then_some(())?;
     Some((wanted.version?, manifest_hash))
 }
@@ -280,11 +280,10 @@ pub(super) fn runtime_pin(dir: &Path, name: &str) -> Option<(String, String)> {
 /// check. The pin counts whatever its `onFail` policy says: the dispatcher
 /// only chooses which version to run, it does not modify the project.
 fn manifest_runtime_pin(dir: &Path, name: &str) -> Option<(String, String)> {
-    let bytes = std::fs::read(dir.join("package.json")).ok()?;
-    let manifest_hash = create_hex_hash_bytes(&bytes);
-    let manifest: Value = serde_json::from_slice(&bytes).ok()?;
+    let manifest = read_project_manifest_only(dir).ok()?;
+    let manifest_hash = create_hex_hash_bytes(&std::fs::read(manifest.path()).ok()?);
     for engines_field in ["devEngines", "engines"] {
-        for entry in runtime_entries(&manifest, engines_field) {
+        for entry in runtime_entries(manifest.value(), engines_field) {
             if let Some(version) = runtime_entry_version(entry, name) {
                 return Some((version, manifest_hash));
             }

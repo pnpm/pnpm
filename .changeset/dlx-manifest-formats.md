@@ -2,4 +2,4 @@
 "pnpm": patch
 ---
 
-`pnpm dlx` and `pnx` now run local packages that use a `package.json5` or `package.yaml` manifest.
+`pnpm dlx`, `pnx`, `pnpm edit`, and project-aware global shims now read `package.json5` and `package.yaml` manifests instead of only `package.json`.

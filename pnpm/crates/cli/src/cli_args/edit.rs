@@ -15,9 +15,9 @@ use pnpm_lockfile::{
     PeerEdgeOptions,
 };
 use pnpm_reporter::Reporter;
+use pnpm_workspace::read_project_manifest_only;
 use std::{
     env,
-    fs,
     path::{
         Path,
         PathBuf,
@@ -178,11 +178,13 @@ fn rebuildable_package_key(
 /// files the editor changes are the ones the rebuild selects. Only a registry
 /// version is compared, other resolutions carry no comparable version.
 fn verify_package_dir_holds(dir: &Path, key: &PackageKey) -> miette::Result<()> {
-    let manifest: serde_json::Value = fs::read(dir.join("package.json"))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default();
-    let field = |name: &str| manifest.get(name).and_then(serde_json::Value::as_str);
+    let manifest = read_project_manifest_only(dir).ok();
+    let field = |name: &str| {
+        manifest
+            .as_ref()
+            .and_then(|manifest| manifest.value().get(name))
+            .and_then(serde_json::Value::as_str)
+    };
     let name_matches = field("name") == Some(key.name.to_string().as_str());
     let installed_version = field("version").map(str::parse).and_then(Result::ok);
     let version_matches = key.suffix

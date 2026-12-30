@@ -6,6 +6,7 @@ use pnpm_crypto_hash::{
     create_hex_hash_bytes,
     create_hex_hash_from_file,
 };
+use pnpm_workspace::read_project_manifest_only;
 use serde_json::Value;
 use std::path::{
     Path,
@@ -31,18 +32,19 @@ pub(super) struct LocalBinIdentity {
 pub(super) fn provider_of_target(target: &Path) -> Option<Provider> {
     let target = dunce::canonicalize(target).ok()?;
     let package_dir = package_dir_of_target(&target)?;
-    let manifest = std::fs::read(package_dir.join("package.json")).ok()?;
-    let parsed: Value = serde_json::from_slice(&manifest).ok()?;
-    let name = parsed
+    let manifest = read_project_manifest_only(&package_dir).ok()?;
+    let manifest_hash = create_hex_hash_bytes(&std::fs::read(manifest.path()).ok()?);
+    let name = manifest
+        .value()
         .get("name")
         .and_then(Value::as_str)?
         .to_string();
-    Some(Provider { name, package_dir, manifest_hash: create_hex_hash_bytes(&manifest) })
+    Some(Provider { name, package_dir, manifest_hash })
 }
 
 pub(super) fn package_dir_of_target(target: &Path) -> Option<PathBuf> {
     for dir in target.parent()?.ancestors() {
-        if dir.join("package.json").is_file() {
+        if pnpm_package_manifest::project_manifest_path(dir).is_file() {
             return Some(dir.to_path_buf());
         }
     }
