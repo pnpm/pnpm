@@ -1,32 +1,28 @@
 import fs from 'fs'
 import util from 'util'
 import { envReplace } from '@pnpm/config.env-replace'
-import { parse as parseIni } from 'ini'
 
 const AUTH_VALUE_KEYS = ['_authToken', '_auth', '_password', 'username', 'tokenHelper', 'cert', 'key'] as const
 const AUTH_VALUE_KEY_SUFFIXES = AUTH_VALUE_KEYS.map(key => `:${key}`)
 
-/**
- * Removes from `source` (a parsed npm-conf source layer) every setting whose
- * raw form in the `.npmrc` file at `filePath` uses a `${...}` placeholder in
- * a request destination (registry/proxy URLs, URL-scoped keys) or in a
- * registry credential value. Repository-controlled `.npmrc` files must not
- * be able to expand environment variables into the URLs pnpm sends requests
- * to or into the credentials attached to them.
- */
+interface NpmConfig {
+  sources: Record<string, { path?: string, data?: Record<string, unknown> } | undefined>
+  parse: (contents: string, filePath: string, type: 'ini') => Record<string, unknown>
+}
+
+/** Repository settings must not expand environment variables into request destinations or credentials. */
 export function dropUntrustedEnvExpansions (
-  source: Record<string, unknown>,
-  filePath: string,
+  npmConfig: NpmConfig,
+  name: 'project' | 'workspace',
   warnings: string[]
 ): void {
+  const entry = npmConfig.sources[name]
+  if (entry?.path == null || entry.data == null) return
+  const { path: filePath, data: source } = entry
   let raw: Record<string, unknown>
   try {
-    // Parse the file the way @pnpm/npm-conf does: the same `ini` parser,
-    // without stripping a leading BOM. read-ini-file strips the BOM, which
-    // turns `\uFEFF[x]` into a section here while npm-conf keeps the lines
-    // that follow at top level, so a credential nested under the bogus
-    // section would escape this filter yet still be expanded.
-    raw = parseIni(fs.readFileSync(filePath, 'utf8')) as Record<string, unknown>
+    // BOM handling and section syntax must match the parser that populated this source.
+    raw = npmConfig.parse(fs.readFileSync(filePath, 'utf8'), filePath, 'ini')
   } catch (err: unknown) {
     if (util.types.isNativeError(err) && 'code' in err && (err.code === 'ENOENT' || err.code === 'EISDIR')) {
       return
@@ -53,16 +49,16 @@ export function dropUntrustedEnvExpansions (
         continue
       }
     }
-    if (typeof rawValue === 'string' && expandsEnvVar(rawValue)) {
-      if (isRequestDestinationValueKey(expandedKey)) {
-        deleteOwnSetting(source, expandedKey)
-        warnIgnoredRequestDestinationEnv(filePath, expandedKey, warnings)
-        continue
-      }
-      if (isAuthValueKey(expandedKey)) {
-        deleteOwnSetting(source, expandedKey)
-        warnIgnoredAuthValueEnv(filePath, expandedKey, warnings)
-      }
+    if (typeof rawValue !== 'string' || !Object.hasOwn(source, expandedKey)) continue
+    const isDestination = isRequestDestinationValueKey(expandedKey)
+    if (!isDestination && !isAuthValueKey(expandedKey)) continue
+    if (!expandsEnvVar(rawValue, source[expandedKey])) continue
+
+    delete source[expandedKey]
+    if (isDestination) {
+      warnIgnoredRequestDestinationEnv(filePath, expandedKey, warnings)
+    } else {
+      warnIgnoredAuthValueEnv(filePath, expandedKey, warnings)
     }
   }
 }
@@ -94,55 +90,19 @@ export function hasEnvPlaceholder (value: string): boolean {
   return /\$\{[^}]+\}/.test(value)
 }
 
-const EMPTY_ENV: Record<string, string | undefined> = {}
+const EMPTY_ENV: NodeJS.ProcessEnv = Object.create(null)
 
-/**
- * Whether loading `rawValue` would substitute a value from the process
- * environment. `@pnpm/npm-conf` decodes a double-quoted value with `JSON.parse`
- * and then expands it with `envReplace`, pnpm's own expansion function.
- *
- * Rather than pattern-match the raw string for `${`, which has twice let a
- * placeholder through — first unquoted, then JSON-escaped as `\u0024` — this
- * applies the same decode and then asks `envReplace` itself whether a variable
- * is substituted, by expanding under the real environment and under an empty
- * one and comparing. The two agree unless a real variable changed the value, so
- * this honours exactly the placeholder syntax `envReplace` honours and does not
- * drop an escaped `\${...}` or a bare `${name-default}`, which both resolve to
- * the same literal with or without the environment.
- */
-function expandsEnvVar (rawValue: string): boolean {
-  const decoded = decodeDoubleQuoted(rawValue)
-  let withEnv: string
+/** Compare npm-conf's result with the same value expanded without access to the environment. */
+function expandsEnvVar (rawValue: string, loadedValue: unknown): boolean {
+  if (typeof loadedValue !== 'string') return false
+  const trimmed = rawValue.trim()
+  // npm-conf decodes double-quoted strings once more after INI parsing.
+  const decoded = /^".*"$/.test(trimmed) ? JSON.parse(trimmed) as string : trimmed
   try {
-    withEnv = envReplace(decoded, process.env)
+    return loadedValue !== envReplace(decoded, EMPTY_ENV)
   } catch {
-    // npm-conf cannot expand it either, so it never reached `source`.
-    return false
-  }
-  try {
-    return withEnv !== envReplace(decoded, EMPTY_ENV)
-  } catch {
-    // Resolvable only with the real environment: a variable was substituted.
+    // A placeholder without a fallback cannot resolve in an empty environment.
     return true
-  }
-}
-
-/**
- * Decode a value the way `@pnpm/npm-conf`'s `parseField` does before it expands
- * placeholders: a double-quoted value is run through `JSON.parse`. The INI
- * parse this module uses stops one decode short, so this reaches the same
- * string npm-conf expands — without it `"\u0024{VAR}"` would read as having no
- * placeholder. A value that is not double-quoted, or not valid JSON, is
- * returned unchanged.
- */
-function decodeDoubleQuoted (value: string): string {
-  const trimmed = value.trim()
-  if (!/^".*"$/.test(trimmed)) return value
-  try {
-    const decoded: unknown = JSON.parse(trimmed)
-    return typeof decoded === 'string' ? decoded : value
-  } catch {
-    return value
   }
 }
 
