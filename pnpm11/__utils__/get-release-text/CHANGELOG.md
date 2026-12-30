@@ -1,5 +1,12 @@
 # @pnpm/get-release-text
 
+## 1100.0.13
+
+### Patch Changes
+
+- Updated dependencies:
+  - @pnpm/releasing.versioning@1100.3.12
+
 ## 1100.0.12
 
 ### Patch Changes

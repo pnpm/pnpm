@@ -1,5 +1,13 @@
 # @pnpm/scripts
 
+## 1100.0.32
+
+### Patch Changes
+
+- Updated dependencies:
+  - @pnpm/releasing.versioning@1100.3.12
+  - @pnpm/workspace.projects-reader@1101.1.10
+
 ## 1100.0.31
 
 ### Patch Changes
