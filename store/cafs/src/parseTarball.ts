@@ -16,6 +16,7 @@ const FILE_TYPE_HARD_LINK: number = '1'.charCodeAt(0)
 const FILE_TYPE_SYMLINK: number = '2'.charCodeAt(0)
 const FILE_TYPE_DIRECTORY: number = '5'.charCodeAt(0)
 const SPACE: number = ' '.charCodeAt(0)
+const NEWLINE: number = '\n'.charCodeAt(0)
 const SLASH: number = '/'.charCodeAt(0)
 const BACKSLASH: number = '\\'.charCodeAt(0)
 const FILE_TYPE_PAX_HEADER: number = 'x'.charCodeAt(0)
@@ -50,6 +51,10 @@ export function parseTarball (buffer: Buffer): IParseResult {
 
   let blockStart: number = 0
   while (buffer[blockStart] !== 0) {
+    if (blockStart + 512 > buffer.length) {
+      throw new Error(`Unexpected end of TAR archive at offset ${blockStart}: expected a 512-byte header`)
+    }
+
     // Parse out a TAR header. header size is 512 bytes.
     // The file type is a single byte at offset 156 in the header
     fileType = buffer[blockStart + FILE_TYPE_OFFSET]
@@ -120,9 +125,14 @@ export function parseTarball (buffer: Buffer): IParseResult {
       fileSize = 0
     }
 
+    if (!Number.isSafeInteger(fileSize) || fileSize < 0) {
+      throw new Error(`Invalid file size for TAR header at offset ${blockStart}`)
+    }
+
     // The total size will always be an integer number of 512 byte blocks.
     // Also include 1 block for the header itself.
-    blockBytes = (fileSize & ~0x1ff) + (fileSize & 0x1ff ? 1024 : 512)
+    // Bitwise operators would truncate sizes of 2 GiB and above to 32 bits.
+    blockBytes = 512 + Math.ceil(fileSize / 512) * 512
 
     // Values '\0' and '0' are normal files.
     // Treat all other file types as non-existent
@@ -207,6 +217,10 @@ export function parseTarball (buffer: Buffer): IParseResult {
    */
   function parsePaxHeader (offset: number, length: number, global: boolean): void {
     const end: number = offset + length
+    // Without this check, a tiny archive could make the scan below walk gigabytes past the buffer.
+    if (end > buffer.length) {
+      throw new Error(`Unexpected end of TAR archive: PAX header at offset ${offset} declares a payload past the archive`)
+    }
     let i: number = offset
     while (i < end) {
       const lineStart: number = i
@@ -215,9 +229,14 @@ export function parseTarball (buffer: Buffer): IParseResult {
       }
 
       // The format of a PAX header line is "%d %s=%s\n"
+      if (i >= end) {
+        throw new Error('Invalid PAX record format: missing space delimiter')
+      }
+
       const strLen: string = buffer.toString('utf-8', lineStart, i)
       const len: number = parseInt(strLen, 10)
-      if (!len) {
+      // Every record must move the cursor forward, or the loop may never end.
+      if (isNaN(len) || len <= 0 || lineStart + len > end || lineStart + len <= i) {
         throw new Error(`Invalid length in PAX record: ${strLen}`)
       }
 
@@ -225,6 +244,10 @@ export function parseTarball (buffer: Buffer): IParseResult {
       i++
 
       const lineEnd: number = lineStart + len
+
+      if (buffer[lineEnd - 1] !== NEWLINE) {
+        throw new Error('Invalid PAX record format: missing newline terminator')
+      }
 
       const record: string = buffer.toString('utf-8', i, lineEnd - 1)
       i = lineEnd

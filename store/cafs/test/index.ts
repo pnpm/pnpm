@@ -293,6 +293,79 @@ test('a regular file entry whose GNU long name ends in / has no content, as in n
   expect(readParsedFile(tarBuffer, files.get('index.js'))).toBe('module.exports = 1')
 })
 
+test('a header whose size field would truncate to a zero block stride is rejected', () => {
+  // This size is -512 as a 32-bit integer, which cancels out the header block.
+  const tarBuffer = Buffer.concat([
+    createTarHeader('package/evil', 0o37777777000),
+    Buffer.alloc(1024, 0),
+  ])
+
+  expect(() => parseTarball(tarBuffer)).toThrow('Unexpected end of TAR archive')
+})
+
+test('a PAX record with a negative length is rejected', () => {
+  const paxPayload = Buffer.alloc(512, 0)
+  paxPayload.write('-12 path=bad\n')
+  const tarBuffer = Buffer.concat([
+    createTarHeader('PaxHeader/bad', 13, 'x'),
+    paxPayload,
+    createTarballWithEntry('index.js', 'module.exports = 1'),
+  ])
+
+  expect(() => parseTarball(tarBuffer)).toThrow('Invalid length in PAX record: -12')
+})
+
+test('two coordinated PAX records that cycle the cursor are rejected', () => {
+  // The first record moves the cursor from 0 to 16 and the second one moves it back to 0.
+  const paxPayload = Buffer.alloc(512, 0)
+  paxPayload.write('16 a=bbbbbbbbbb\n', 0)
+  paxPayload.write('-16 c=ddddddddd\n', 16)
+  const tarBuffer = Buffer.concat([
+    createTarHeader('PaxHeader/cycle', 32, 'x'),
+    paxPayload,
+    createTarballWithEntry('index.js', 'module.exports = 1'),
+  ])
+
+  expect(() => parseTarball(tarBuffer)).toThrow('Invalid length in PAX record: -16')
+})
+
+test('a PAX header that declares a payload past the archive is rejected', () => {
+  const paxHeader = createTarHeader('PaxHeader/big', 0o10000000000, 'x') // ~1 GiB
+  const tarBuffer = Buffer.concat([paxHeader, Buffer.alloc(512, 0), Buffer.alloc(1024, 0)])
+
+  expect(() => parseTarball(tarBuffer)).toThrow('declares a payload past the archive')
+})
+
+test.each([
+  ['a length past the payload', 10, '99 path=aaaa\n', 'Invalid length in PAX record: 99'],
+  ['a length ending inside its own digits', 6, '1 a=b\n', 'Invalid length in PAX record: 1'],
+  ['no space delimiter', 6, '123456', 'missing space delimiter'],
+  ['no newline terminator', 6, '6 a=bc', 'missing newline terminator'],
+])('a PAX record with %s is rejected', (_name, size, payload, error) => {
+  const paxPayload = Buffer.alloc(512, 0)
+  paxPayload.write(payload, 0)
+  const tarBuffer = Buffer.concat([
+    createTarHeader('PaxHeader/x', size as number, 'x'),
+    paxPayload,
+    Buffer.alloc(1024, 0),
+  ])
+
+  expect(() => parseTarball(tarBuffer)).toThrow(error as string)
+})
+
+test('a PAX size record whose value is not a safe integer is rejected', () => {
+  const paxPayload = Buffer.alloc(512, 0)
+  paxPayload.write('29 size=99999999999999999999\n', 0)
+  const tarBuffer = Buffer.concat([
+    createTarHeader('PaxHeader/x', 29, 'x'),
+    paxPayload,
+    createTarHeader('package/index.js', 0),
+    Buffer.alloc(1024, 0),
+  ])
+
+  expect(() => parseTarball(tarBuffer)).toThrow('Invalid file size for TAR header')
+})
+
 function readParsedFile (tarBuffer: Buffer, file: { offset: number, size: number } | undefined): string | undefined {
   return file && tarBuffer.toString('utf8', file.offset, file.offset + file.size)
 }
