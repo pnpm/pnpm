@@ -29,11 +29,13 @@ pub(crate) fn installed_package_manifest(modules: &Path, dir: &Path) -> Option<s
     if !fs::symlink_metadata(dir).is_ok_and(|entry| entry.is_dir()) {
         return None;
     }
-    let manifest_path = dir.join("package.json");
+    let manifest_path = pnpm_package_manifest::project_manifest_path(dir);
     if !fs::symlink_metadata(&manifest_path).is_ok_and(|entry| entry.is_file()) {
         return None;
     }
-    serde_json::from_slice(&fs::read(manifest_path).ok()?).ok()
+    pnpm_package_manifest::PackageManifest::from_path(manifest_path)
+        .ok()
+        .map(|manifest| manifest.value().clone())
 }
 pub(crate) fn needs_approved_git_prepare(
     key: &PackageKey,
@@ -199,4 +201,28 @@ pub(super) fn path_relative_to_lockfile_dir(dir: &Path, lockfile_dir: &Path) -> 
         .map(Path::to_string_lossy)
         .map(|replace| replace.replace('\\', "/"))
         .unwrap_or_else(|_| dir.to_string_lossy().replace('\\', "/"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::installed_package_manifest;
+    use std::fs;
+
+    #[test]
+    fn reads_alternate_manifest_formats() {
+        for basename in ["package.json5", "package.yaml"] {
+            let root = tempfile::tempdir().unwrap();
+            let modules = root.path().join("node_modules");
+            let dir = modules.join("tool");
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join(basename), r#"{"name":"tool","version":"1.0.0"}"#).unwrap();
+
+            let manifest = installed_package_manifest(&modules, &dir).unwrap();
+            assert_eq!(
+                manifest.get("name").and_then(|value| value.as_str()),
+                Some("tool"),
+                "{basename}",
+            );
+        }
+    }
 }

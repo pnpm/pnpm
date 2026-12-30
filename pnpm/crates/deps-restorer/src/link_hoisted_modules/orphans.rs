@@ -253,7 +253,7 @@ fn find_unplanned_dirs(
         }
         match fs::symlink_metadata(&dir) {
             Ok(metadata) if metadata.is_dir() => {
-                if dir.join("package.json").exists() {
+                if pnpm_package_manifest::project_manifest_path(&dir).exists() {
                     unplanned.push(UnplannedDir {
                         dir,
                         modules_dir: modules_dir.to_path_buf(),

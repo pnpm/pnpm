@@ -350,8 +350,24 @@ pub fn parse_name_version_from_key(key: &str) -> (String, String) {
 }
 
 /// Whether a global virtual store slot holds its package. The package
-/// directory is final once its `package.json` exists: an import writes it
-/// last, and a build is renamed into place whole.
+/// directory is final once its manifest exists: an import writes it last,
+/// and a build is renamed into place whole.
 pub(crate) fn package_is_placed(package_dir: &Path) -> io::Result<bool> {
-    package_dir.join("package.json").try_exists()
+    pnpm_package_manifest::project_manifest_path(package_dir).try_exists()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::package_is_placed;
+    use std::fs;
+
+    #[test]
+    fn a_slot_is_placed_with_an_alternate_manifest() {
+        for basename in ["package.json5", "package.yaml"] {
+            let dir = tempfile::tempdir().unwrap();
+            assert!(!package_is_placed(dir.path()).unwrap(), "{basename}");
+            fs::write(dir.path().join(basename), r#"{"name":"tool"}"#).unwrap();
+            assert!(package_is_placed(dir.path()).unwrap(), "{basename}");
+        }
+    }
 }
