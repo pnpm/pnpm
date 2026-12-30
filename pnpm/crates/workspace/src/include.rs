@@ -26,6 +26,7 @@ pub(crate) use selector::SCHEMA_DIRECTIVE_KEY;
 pub use selector::{
     FETCH_FIELD_ALIASES,
     SettingSlot,
+    VIRTUAL_STORE_FIELD_ALIASES,
     canonical_setting_name,
 };
 

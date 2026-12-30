@@ -91,7 +91,7 @@ impl Include {
         let SettingSlot::Setting(name) = slot else {
             return false;
         };
-        if matches!(key, "agePolicy" | "trustPolicy" | "init" | "fetch") {
+        if matches!(key, "agePolicy" | "trustPolicy" | "init" | "fetch" | "virtualStore") {
             return true;
         }
         name.strip_suffix(".unused") == Some(key)
@@ -170,6 +170,7 @@ pub(super) fn defined_slots(key: &str, value: &Value) -> Vec<SettingSlot> {
             ],
         ),
         "fetch" => add_fetch_slots(&mut slots, value),
+        "virtualStore" => add_virtual_store_slots(&mut slots, value),
         _ => add_option_slots(&mut slots, key, value),
     }
     slots
@@ -210,9 +211,37 @@ pub const FETCH_FIELD_ALIASES: [(&[&str], &str); 7] = [
     (&["warn", "slowDownload"], "fetchMinSpeedKiBps"),
 ];
 
+/// The path of each field in the `virtualStore` section, with the flat
+/// setting it groups.
+pub const VIRTUAL_STORE_FIELD_ALIASES: [(&[&str], &str); 4] = [
+    (&["type"], "virtualStoreType"),
+    (&["dir"], "virtualStoreDir"),
+    (&["dirMaxLength"], "virtualStoreDirMaxLength"),
+    (&["globalDir"], "globalVirtualStoreDir"),
+];
+
 fn add_fetch_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
     for (path, alias) in FETCH_FIELD_ALIASES {
         if defines_fetch_field(value, path) {
+            slots.push(SettingSlot::Setting(alias.to_owned()));
+        }
+    }
+}
+
+fn add_virtual_store_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
+    if value.is_null() {
+        return;
+    }
+    for (field, alias) in [
+        ("type", "virtualStoreType"),
+        ("dir", "virtualStoreDir"),
+        ("dirMaxLength", "virtualStoreDirMaxLength"),
+        ("globalDir", "globalVirtualStoreDir"),
+    ] {
+        if value
+            .get(field)
+            .is_some_and(|field| !field.is_null())
+        {
             slots.push(SettingSlot::Setting(alias.to_owned()));
         }
     }

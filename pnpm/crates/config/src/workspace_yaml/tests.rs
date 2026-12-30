@@ -11,6 +11,7 @@ const UNREPORTED_SETTINGS: &[&str] = &[
     "agePolicy",
     "init",
     "fetch",
+    "virtualStore",
     "registries",
     "namedRegistries",
     "catalog",

@@ -60,6 +60,13 @@ impl WorkspaceSettings {
         // `enableGlobalVirtualStore`, which the macro below applies. Both
         // land in the same field, so applying this after the macro is what
         // makes the canonical key win when a file carries both.
+        self.flatten_grouped_settings();
+
+        // `virtualStoreType` is the canonical spelling of the boolean
+        // `enableGlobalVirtualStore`, which the macro below applies. Both
+        // land in the same field, so applying this after the macro is what
+        // makes the canonical key win when a file carries both. The section
+        // must be flattened first so its `type` reaches this field.
         let virtual_store_type = self.virtual_store_type.take();
 
         macro_rules! apply {
@@ -68,7 +75,6 @@ impl WorkspaceSettings {
             )*};
         }
 
-        self.flatten_grouped_settings();
         self.flatten_package_maps();
         identically_named_settings!(apply);
         self.apply_lockfile(config);

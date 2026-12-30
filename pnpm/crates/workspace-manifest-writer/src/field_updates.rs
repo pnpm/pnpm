@@ -17,7 +17,10 @@ use derive_more::{
 };
 use miette::Diagnostic;
 use pnpm_config::naming_cases::to_kebab_case;
-use pnpm_workspace::FETCH_FIELD_ALIASES;
+use pnpm_workspace::{
+    FETCH_FIELD_ALIASES,
+    VIRTUAL_STORE_FIELD_ALIASES,
+};
 use std::{
     fs,
     path::Path,
@@ -167,7 +170,13 @@ fn grouped_field(key: &str) -> Option<(&'static str, &'static [&'static str])> {
         _ => FETCH_FIELD_ALIASES
             .iter()
             .find(|(_, alias)| *alias == key)
-            .map(|(path, _)| ("fetch", *path)),
+            .map(|(path, _)| ("fetch", *path))
+            .or_else(|| {
+                VIRTUAL_STORE_FIELD_ALIASES
+                    .iter()
+                    .find(|(_, alias)| *alias == key)
+                    .map(|(path, _)| ("virtualStore", *path))
+            }),
     }
 }
 

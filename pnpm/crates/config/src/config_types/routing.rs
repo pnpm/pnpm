@@ -106,6 +106,7 @@ pub(super) const STRUCTURED_CONFIG_FILE_KEYS: &[&str] = &[
     "remote-side-effects-cache",
     "skills",
     "tools",
+    "virtual-store",
 ];
 
 /// Keys present in `pnpmTypes` but excluded from the global config file

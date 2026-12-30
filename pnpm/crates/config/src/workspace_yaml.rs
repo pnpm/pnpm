@@ -499,6 +499,8 @@ mod environment_values;
 mod apply;
 mod init_section;
 mod release_policies;
+mod release_policy_impls;
+mod virtual_store_settings;
 
 mod resolved;
 

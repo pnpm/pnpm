@@ -249,6 +249,9 @@ impl WorkspaceSettings {
             fetch_retry_mintimeout: self.fetch_retry_mintimeout,
             fetch_retry_maxtimeout: self.fetch_retry_maxtimeout,
             fetch_timeout: self.fetch_timeout,
+            virtual_store_dir: self.virtual_store_dir,
+            global_virtual_store_dir: self.global_virtual_store_dir,
+            virtual_store_dir_max_length: self.virtual_store_dir_max_length,
             key_issues: self.key_issues,
             ..Self::default()
         };
