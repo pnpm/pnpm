@@ -34,7 +34,6 @@ export function finalizeConfig ({ cliOptions, env, pnpmConfig }: ConfigBuildStat
   applyRemoteSideEffectsCacheEnv(pnpmConfig, env)
 }
 
-
 /**
  * The `pmOnFail` config setting overrides whatever onFail the
  * wantedPackageManager carried, so users (and internal callers) can force

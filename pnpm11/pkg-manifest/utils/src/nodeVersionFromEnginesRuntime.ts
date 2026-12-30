@@ -178,25 +178,26 @@ function hasEnabledDirectNodeRuntimeDependency (
     if (typeof specifier !== 'string') continue
     if (runtimeSpecifierVersion(specifier) == null) continue
     if (isRuntimeDependencyDisabledByOverride(manifest, dependencyField, specifier, onFailOverride)) continue
-    if (matchesEnginesRuntimeDeclaration(manifest, dependencyField, specifier)) continue
+    if (matchesDownloadedEnginesRuntime({ manifest, dependencyField, specifier, onFailOverride })) continue
     return true
   }
   return false
 }
 
 /**
- * Manifest readers add the engines runtime declaration as a direct runtime
- * dependency when the project declares none. Such a dependency does not
- * override its own declaration.
+ * Manifest readers add a downloaded engines runtime declaration as a direct
+ * runtime dependency when the project declares none. Such a dependency does
+ * not override its own declaration.
  */
-function matchesEnginesRuntimeDeclaration (
-  manifest: ProjectManifest,
-  dependencyField: 'dependencies' | 'devDependencies',
+function matchesDownloadedEnginesRuntime ({ manifest, dependencyField, specifier, onFailOverride }: {
+  manifest: ProjectManifest
+  dependencyField: 'dependencies' | 'devDependencies'
   specifier: string
-): boolean {
+  onFailOverride: RuntimeOnFail | undefined
+}): boolean {
   const enginesField = dependencyField === 'dependencies' ? 'engines' : 'devEngines'
-  const declared = declaredNodeRuntime(manifest[enginesField]?.runtime, undefined)
-  return declared != null && specifier === `runtime:${declared.specifier}`
+  const declared = declaredNodeRuntime(manifest[enginesField]?.runtime, onFailOverride)
+  return declared?.downloaded === true && specifier === `runtime:${declared.specifier}`
 }
 
 function runtimeDependencyFields (dependencyGroup?: 'dependencies' | 'devDependencies'): readonly ('dependencies' | 'devDependencies')[] {

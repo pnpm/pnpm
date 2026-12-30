@@ -1,4 +1,7 @@
 ---
+"@pnpm/config.reader": patch
+"@pnpm/pkg-manifest.utils": patch
+"@pnpm/workspace.projects-reader": patch
 "pnpm": patch
 ---
 

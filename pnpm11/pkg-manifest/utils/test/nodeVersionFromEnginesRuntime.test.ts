@@ -91,6 +91,24 @@ test('getIncludedNodeVersionFromEnginesRuntime() stops at a direct runtime range
   expect(getIncludedNodeVersionFromEnginesRuntime(manifest, undefined, ['dependencies', 'devDependencies'])).toBeUndefined()
 })
 
+test('getIncludedNodeVersionFromEnginesRuntime() stops at a direct runtime range equal to a declaration pnpm does not download', () => {
+  const manifest: ProjectManifest = {
+    dependencies: { node: 'runtime:^24.1.0' },
+    engines: { runtime: { name: 'node', version: '^24.1.0', onFail: 'warn' } },
+    devDependencies: { node: 'tool:22.0.0' },
+  }
+  expect(getIncludedNodeVersionFromEnginesRuntime(manifest, undefined, ['dependencies', 'devDependencies'])).toBeUndefined()
+})
+
+test('getIncludedNodeVersionFromEnginesRuntime() uses the lower bound of a range added from a downloaded declaration', () => {
+  const manifest: ProjectManifest = {
+    dependencies: { node: 'runtime:^24.1.0' },
+    engines: { runtime: { name: 'node', version: '^24.1.0', onFail: 'download' } },
+    devDependencies: { node: 'tool:22.0.0' },
+  }
+  expect(getIncludedNodeVersionFromEnginesRuntime(manifest, undefined, ['dependencies', 'devDependencies'])).toBe('24.1.0')
+})
+
 test('getDownloadedNodeVersionFromEnginesRuntime() defers runtime aliases to resolution', () => {
   for (const version of ['latest', 'lts', 'rc/22']) {
     expect(getDownloadedNodeVersionFromEnginesRuntime({
