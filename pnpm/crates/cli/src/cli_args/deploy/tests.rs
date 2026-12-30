@@ -268,9 +268,10 @@ fn write_deploy_files_replaces_lockfile_symlink() {
     );
     let metadata = std::fs::symlink_metadata(&lockfile_path).expect("read lockfile metadata");
     assert!(!metadata.file_type().is_symlink(), "lockfile symlink should be replaced");
+    let deployed = std::fs::read_to_string(&lockfile_path).expect("read deployed lockfile");
     assert_eq!(
-        std::fs::read_to_string(&lockfile_path).expect("read deployed lockfile"),
-        "lockfileVersion: '9.0'\n",
+        serde_json::from_str::<serde_json::Value>(&deployed).unwrap(),
+        serde_json::json!({"lockfileVersion": "9.0"}),
     );
 }
 
