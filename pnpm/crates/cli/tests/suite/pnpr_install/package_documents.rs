@@ -2,12 +2,22 @@
 //! `serverType: pnpr`, and what an undeclared pnpr gets instead.
 
 use super::{
+    configure_pnpr_auth,
     declare_pnpr_registries,
+    pnpm_at,
     point_npmrc_registry_at,
+    start_pnpr,
     start_pnpr_registry,
     start_pnpr_registry_with,
 };
-use assert_cmd::assert::OutputAssertExt;
+use crate::_utils::{
+    append_workspace_yaml_key,
+    lockfile_package_keys,
+};
+use assert_cmd::assert::{
+    Assert,
+    OutputAssertExt,
+};
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::bin::{
     AddMockedRegistry,
@@ -17,6 +27,7 @@ use pnpr::Ecosystem;
 use std::{
     fs,
     io::Write as _,
+    path::Path,
 };
 
 /// A `.tgz` of `split-pkg@<version>`.
@@ -39,42 +50,47 @@ fn package_tarball(version: &str) -> Vec<u8> {
     gzip.finish().expect("finish package tarball")
 }
 
-/// An upstream serving `split-pkg` 1.0.0, 1.1.0, and 2.0.0, with the tarball
-/// of 1.0.0.
+/// Only 1.0.0 is old enough for the default release age.
 fn split_pkg_upstream() -> mockito::ServerGuard {
     let mut upstream = mockito::Server::new();
-    let tarball = package_tarball("1.0.0");
-    let integrity = ssri::IntegrityOpts::new()
-        .algorithm(ssri::Algorithm::Sha512)
-        .chain(&tarball)
-        .result();
-    let version = |version: &str| {
-        serde_json::json!({
-            "name": "split-pkg",
-            "version": version,
-            "dist": {
-                "tarball": format!("{}/split-pkg/-/split-pkg-{version}.tgz", upstream.url()),
-                "integrity": if version == "1.0.0" { integrity.to_string() } else { "sha512-AAAA".into() },
-            },
-        })
-    };
+    let mut versions = serde_json::Map::new();
+    for version in ["1.0.0", "1.1.0", "2.0.0"] {
+        let path = format!("/split-pkg/-/split-pkg-{version}.tgz");
+        let tarball = package_tarball(version);
+        let integrity = ssri::IntegrityOpts::new()
+            .algorithm(ssri::Algorithm::Sha512)
+            .chain(&tarball)
+            .result();
+        upstream
+            .mock("GET", path.as_str())
+            .with_body(tarball)
+            .create();
+        versions.insert(
+            version.to_string(),
+            serde_json::json!({
+                "name": "split-pkg",
+                "version": version,
+                "dist": {
+                    "tarball": format!("{}{path}", upstream.url()),
+                    "integrity": integrity.to_string(),
+                },
+            }),
+        );
+    }
+    let now = pnpm_time::format_rfc3339(jiff::Timestamp::now());
     let packument = serde_json::json!({
         "name": "split-pkg",
         "dist-tags": { "latest": "2.0.0" },
         "time": {
             "1.0.0": "2025-01-01T00:00:00.000Z",
-            "1.1.0": "2025-06-01T00:00:00.000Z",
-            "2.0.0": "2026-01-01T00:00:00.000Z",
+            "1.1.0": now,
+            "2.0.0": now,
         },
-        "versions": { "1.0.0": version("1.0.0"), "1.1.0": version("1.1.0"), "2.0.0": version("2.0.0") },
+        "versions": versions,
     });
     upstream
         .mock("GET", "/split-pkg")
         .with_body(packument.to_string())
-        .create();
-    upstream
-        .mock("GET", "/split-pkg/-/split-pkg-1.0.0.tgz")
-        .with_body(tarball)
         .create();
     upstream
 }
@@ -190,4 +206,62 @@ fn a_minimum_release_age_longer_than_30_days_is_refused_for_a_pnpr_registry() {
     let printed = printed_by(&output);
     assert!(printed.contains("ERR_PNPM_UNSUPPORTED_MINIMUM_RELEASE_AGE"), "{printed}");
     drop((root, npmrc_info));
+}
+
+fn install_range(workspace: &Path, range: &str, args: &[&str]) -> Assert {
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({"dependencies": {"split-pkg": range}}).to_string(),
+    )
+    .expect("write package.json");
+    pnpm_at(workspace)
+        .with_env("CI", "true")
+        .with_args(["install", "--no-frozen-lockfile"])
+        .with_args(args)
+        .assert()
+}
+
+#[test]
+fn default_release_age_selects_an_older_match_and_rejects_all_young_ranges_in_ci() {
+    let upstream = split_pkg_upstream();
+    let registry = format!("{}/", upstream.url());
+    let (pnpr_url, token) = start_pnpr(&registry);
+    for (args, code) in [
+        (&[][..], "ERR_PNPM_NO_MATURE_MATCHING_VERSION"),
+        (&["--pnpr-server", pnpr_url.as_str()][..], "ERR_PNPR_NO_MATURE_MATCHING_VERSION"),
+    ] {
+        for policy in [None, Some("1d"), Some("{min: 1d}")] {
+            let project = project_on(&registry);
+            let workspace = &project.workspace;
+            configure_pnpr_auth(&project.npmrc_info.npmrc_path, &pnpr_url, &token);
+            if let Some(policy) = policy {
+                append_workspace_yaml_key(workspace, "agePolicy", policy);
+            }
+            let path = workspace.join("pnpm-workspace.yaml");
+            let original = fs::read_to_string(&path).unwrap();
+            let rejected = install_range(workspace, "^2", args).failure();
+            let printed = printed_by(rejected.get_output());
+            assert!(printed.contains(code), "{policy:?} {args:?}: {printed}");
+            assert_eq!(fs::read_to_string(&path).unwrap(), original);
+            assert!(!workspace.join("pnpm-lock.yaml").exists());
+
+            install_range(workspace, "^1", args).success();
+            assert_eq!(lockfile_package_keys(workspace), ["split-pkg@1.0.0"]);
+            assert_eq!(fs::read_to_string(&path).unwrap(), original);
+        }
+    }
+}
+
+#[test]
+fn warn_records_an_exclusion_but_a_zero_minimum_does_not() {
+    let upstream = split_pkg_upstream();
+    for policy in ["0", "{onFail: warn}", "{onFail: {noMatureVersion: warn}}"] {
+        let project = project_on(&upstream.url());
+        let workspace = &project.workspace;
+        append_workspace_yaml_key(workspace, "agePolicy", policy);
+        install_range(workspace, "^2", &[]).success();
+        assert_eq!(lockfile_package_keys(workspace), ["split-pkg@2.0.0"]);
+        let yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).unwrap();
+        assert_eq!(yaml.contains("split-pkg@2.0.0"), policy != "0", "{yaml}");
+    }
 }

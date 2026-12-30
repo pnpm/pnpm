@@ -107,6 +107,14 @@ fn listed_version(root: &TempDir, index_url: &str) -> serde_json::Value {
     listed[0]["dependencies"]["crate:demo"]["version"].clone()
 }
 
+fn install_young_demo(root: &TempDir, url: &str) {
+    succeed(&pnpm(
+        root,
+        url,
+        &["add", "-g", "crate:demo@1.1.0", "--config.minimum-release-age-strict=false"],
+    ));
+}
+
 #[test]
 fn an_update_keeps_an_installed_release_newer_than_minimum_release_age_allows() {
     let mut registry = registry();
@@ -127,9 +135,7 @@ fn an_update_keeps_an_installed_release_newer_than_minimum_release_age_allows() 
         ))
         .create();
 
-    // The only release the exact version names is young, so the default,
-    // non-strict minimumReleaseAge installs it.
-    succeed(&pnpm(&root, &url, &["add", "-g", "crate:demo@1.1.0"]));
+    install_young_demo(&root, &url);
     assert_eq!(listed_version(&root, &url), "1.1.0");
 
     succeed(&pnpm(&root, &url, &["update", "-g", "--latest", "crate:demo"]));
@@ -159,7 +165,7 @@ fn an_update_keeps_an_installed_release_that_was_yanked() {
         .mock("GET", "/de/mo/demo")
         .with_body(format!("{mature_line}\n{installed_line}\n"))
         .create();
-    succeed(&pnpm(&root, &url, &["add", "-g", "crate:demo@1.1.0"]));
+    install_young_demo(&root, &url);
 
     index.remove();
     let mut yanked: serde_json::Value = serde_json::from_str(&installed_line).unwrap();
@@ -190,10 +196,14 @@ fn update_among_young_releases(versions: &[&str], before_update: impl FnOnce(&Te
         .mock("GET", "/de/mo/demo")
         .with_body(format!("{}\n", index.join("\n")))
         .create();
-    succeed(&pnpm(&root, &url, &["add", "-g", "crate:demo@1.1.0"]));
+    install_young_demo(&root, &url);
     before_update(&root);
 
-    let update = pnpm(&root, &url, &["update", "-g", "--latest", "crate:demo"]);
+    let update = pnpm(
+        &root,
+        &url,
+        &["update", "-g", "--latest", "crate:demo", "--config.minimum-release-age-strict=false"],
+    );
     let stdout = succeed(&update);
     assert_eq!(listed_version(&root, &url), "1.1.0");
     format!("{stdout}{}", String::from_utf8_lossy(&update.stderr))
@@ -248,7 +258,7 @@ fn an_update_fails_rather_than_roll_back_when_the_index_drops_the_installed_rele
         .mock("GET", "/de/mo/demo")
         .with_body(format!("{mature_line}\n{}\n", published_at(&installed, &now())))
         .create();
-    succeed(&pnpm(&root, &url, &["add", "-g", "crate:demo@1.1.0"]));
+    install_young_demo(&root, &url);
 
     index.remove();
     registry

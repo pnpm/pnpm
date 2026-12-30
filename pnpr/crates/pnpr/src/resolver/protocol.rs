@@ -413,7 +413,7 @@ impl AppliedPolicies {
             minimum_release_age_ignore_missing_time: request
                 .minimum_release_age_ignore_missing_time
                 .unwrap_or(true),
-            minimum_release_age_strict: request.minimum_release_age_strict.unwrap_or(false),
+            minimum_release_age_strict: request.requires_mature_version(),
             trust_policy_exclude: request.trust_policy_exclude.clone().unwrap_or_default(),
             trust_policy_ignore_after: request.trust_policy_ignore_after,
             trust_lockfile: request.trust_lockfile,
@@ -451,6 +451,11 @@ pub struct ProjectDeps {
 }
 
 impl ResolveRequest {
+    // Clients that predate this field allow younger releases. pnpm sends its resolved policy.
+    pub(super) fn requires_mature_version(&self) -> bool {
+        self.minimum_release_age_strict.unwrap_or(false)
+    }
+
     /// Every project to resolve, keyed by importer dir. The legacy
     /// single-project body (top-level `dependencies`/`devDependencies`)
     /// maps to a single root (`.`) importer; an empty/absent `projects`

@@ -601,20 +601,17 @@ pub fn peers_suffix_max_length_from_workspace_yaml() {
     assert_eq!(config.peers_suffix_max_length, 10);
 }
 
-/// A repository must not reach strict mode for `self-update`: turning it on
-/// would let the repo refuse an immature pnpm release and pin the machine to
-/// the installed version, which is what
-/// [`WorkspaceSettings::clear_self_update_policy`] exists to prevent.
 #[test]
-fn self_update_ignores_a_workspace_release_age_for_strict_mode() {
+fn self_update_ignores_a_workspace_release_age_policy() {
     let tmp = tempdir().unwrap();
-    fs::write(tmp.path().join("pnpm-workspace.yaml"), "minimumReleaseAge: 4320\n")
+    fs::write(tmp.path().join("pnpm-workspace.yaml"), "agePolicy: {min: 3d, onFail: warn}\n")
         .expect("write to pnpm-workspace.yaml");
 
     let config =
         Config::new().current_for_self_update::<HostNoHome>(tmp.path()).expect("config loads");
 
-    assert!(!config.resolved_minimum_release_age_strict());
+    assert_eq!(config.resolved_minimum_release_age(), Some(1440));
+    assert!(config.resolved_minimum_release_age_strict());
 }
 
 /// A `pnpm-workspace.yaml` `registries:` block is repository-controlled, so
@@ -755,7 +752,10 @@ fn age_policy_failure_actions_are_independent() {
     let tmp = tempdir().unwrap();
     for (yaml, strict, allow_undated) in [
         ("agePolicy: 7d", true, true),
-        ("agePolicy: {exclude: [example]}", false, true),
+        ("agePolicy: {exclude: [example]}", true, true),
+        ("agePolicy: {onFail: warn}", false, true),
+        ("agePolicy: {onFail: {noMatureVersion: warn}}", false, true),
+        ("agePolicy: {onFail: {missingTime: error}}", true, false),
         ("agePolicy: {min: 7d, onFail: warn}", false, true),
         ("agePolicy: {onFail: error}", true, false),
         ("agePolicy: {onFail: {noMatureVersion: error, missingTime: warn}}", true, true),

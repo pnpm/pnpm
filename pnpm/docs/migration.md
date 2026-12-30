@@ -33,6 +33,20 @@ pnpm fails with `ERR_PNPM_UNSCOPED_AUTH` when a `.npmrc`, `auth.ini`, or the com
 //registry.npmjs.org/:_authToken=<token>
 ```
 
+### Releases less than a day old need approval by default
+
+When you left the minimum release age unset, pnpm 12 could install a younger release and save an exclusion automatically. With the default [`agePolicy`](./settings/dependency-resolution.md#agepolicy), pnpm 13 asks for approval if every matching version is less than a day old. If pnpm cannot prompt, as in CI, resolution fails without adding an exclusion.
+
+You can wait for a release to reach the minimum age or approve it locally and commit the exclusion. Existing exclusions still apply. Missing publication times still produce a warning by default.
+
+To keep the pnpm 12 defaults, set `agePolicy: {onFail: warn}` in `pnpm-workspace.yaml`. To allow younger releases without changing your policy for missing publication times, set only `noMatureVersion`.
+
+```yaml title="pnpm-workspace.yaml"
+agePolicy:
+  onFail:
+    noMatureVersion: warn
+```
+
 ### The flat hoisting settings are deprecated
 
 pnpm warns about `hoist`, `hoistPattern`, `publicHoistPattern`, `shamefullyHoist`, and `hoistingLimits` in `pnpm-workspace.yaml`. They still apply. pnpm 12.23.0 and newer accept the [`nodeLinker`](./settings/node-modules.md#nodelinker) object.

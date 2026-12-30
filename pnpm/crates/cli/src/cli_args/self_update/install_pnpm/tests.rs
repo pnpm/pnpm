@@ -119,15 +119,7 @@ fn build_engine_install_config_preserves_resolved_minimum_release_age_strict() {
     let temp = tempfile::tempdir().expect("tempdir");
     let install_dir = temp.path().join("engine-slot");
 
-    let mut implicit_strict = Config {
-        minimum_release_age: Some(42),
-        minimum_release_age_strict: None,
-        ..Config::default()
-    };
-    implicit_strict.explicit_settings.insert(
-        "minimumReleaseAge".to_string(),
-        serde_json::Value::from(42),
-    );
+    let implicit_strict = Config::default();
     let built = build_engine_install_config(&implicit_strict, &install_dir, None, Some(&["pnpm"]));
     assert_eq!(built.minimum_release_age_strict, Some(true));
     assert!(built.resolved_minimum_release_age_strict());

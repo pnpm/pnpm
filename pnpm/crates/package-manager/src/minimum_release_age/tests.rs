@@ -208,8 +208,7 @@ async fn loose_no_save_proceeds_past_an_immature_pick() {
 #[tokio::test]
 async fn non_interactive_strict_mode_reports_every_immature_pick() {
     let dir = tempdir().expect("temp dir");
-    let mut config = Config::new();
-    config.minimum_release_age_strict = Some(true);
+    let config = Config::new();
     let mut prompt = FakePrompt::default();
     let violations = vec![
         violation("zeta", "2.0.0", "MINIMUM_RELEASE_AGE_VIOLATION"),
@@ -332,7 +331,7 @@ async fn loose_mode_persists_excludes_without_prompting() {
     )
     .expect("write workspace manifest");
     let mut config = Config::new();
-    config.minimum_release_age = Some(60);
+    config.minimum_release_age_strict = Some(false);
     config.minimum_release_age_exclude = Some(vec!["foo@1.0.0".to_string()]);
     let mut prompt = FakePrompt::default();
     let violations = vec![
@@ -374,7 +373,7 @@ async fn global_excludes_are_not_persisted_to_the_workspace_manifest() {
     )
     .expect("write workspace manifest");
     let mut config = Config::new();
-    config.minimum_release_age = Some(60);
+    config.minimum_release_age_strict = Some(false);
     config.minimum_release_age_exclude =
         Some(vec!["global-only".to_string(), "local@1.0.0".to_string()]);
     let mut prompt = FakePrompt::default();
@@ -406,7 +405,7 @@ async fn excludes_match_double_quote_style_of_workspace_manifest() {
     )
     .expect("write workspace manifest");
     let mut config = Config::new();
-    config.minimum_release_age = Some(60);
+    config.minimum_release_age_strict = Some(false);
     let mut prompt = FakePrompt::default();
 
     handle_minimum_release_age_violations_with::<SilentReporter, _>(
@@ -466,7 +465,7 @@ async fn loose_mode_without_persistence_leaves_the_workspace_manifest_unchanged(
     fs::write(&path, "packages:\n  - packages/*\n").expect("write workspace manifest");
     let original = fs::read_to_string(&path).expect("read original");
     let mut config = Config::new();
-    config.minimum_release_age = Some(60);
+    config.minimum_release_age_strict = Some(false);
     let mut prompt = FakePrompt::default();
 
     handle_minimum_release_age_violations_with::<RecordingReporter, _>(
@@ -498,8 +497,7 @@ async fn denying_approval_leaves_the_workspace_manifest_unchanged() {
     let path = dir.path().join("pnpm-workspace.yaml");
     fs::write(&path, "packages:\n  - packages/*\n").expect("write workspace manifest");
     let original = fs::read_to_string(&path).expect("read original");
-    let mut config = Config::new();
-    config.minimum_release_age_strict = Some(true);
+    let config = Config::new();
     let mut prompt = FakePrompt::default();
 
     let error = handle_minimum_release_age_violations_with::<RecordingReporter, _>(
@@ -550,7 +548,7 @@ async fn workspace_dir_receives_excludes_when_lockfile_dir_differs() {
     let lockfile_dir = tempdir().expect("lockfile temp dir");
 
     let mut config = Config::new();
-    config.minimum_release_age = Some(60);
+    config.minimum_release_age_strict = Some(false);
     config.workspace_dir = Some(workspace_dir.path().to_path_buf());
     let mut prompt = FakePrompt::default();
 

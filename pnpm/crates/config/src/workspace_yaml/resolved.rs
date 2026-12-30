@@ -233,7 +233,7 @@ impl WorkspaceSettings {
                 config.minimum_release_age_ignore_missing_time,
             ),
             reference_time: config.reference_time.map(|time| time.to_string()),
-            minimum_release_age_strict: config.minimum_release_age_strict,
+            minimum_release_age_strict: Some(config.resolved_minimum_release_age_strict()),
             trust_lockfile: Some(config.trust_lockfile),
             trust_policy: Some(config.trust_policy.into()),
             trust_policy_exclude: config.trust_policy_exclude.clone(),
