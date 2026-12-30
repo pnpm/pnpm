@@ -153,8 +153,8 @@ pub use resolve_from_workspace::{
     ResolveFromWorkspaceError,
     ResolveFromWorkspaceOptions,
     pick_matching_local_version_or_null,
+    recorded_workspace_package_dir,
     resolve_workspace_package_dir,
-    split_outside_publish_directory,
     try_resolve_from_workspace,
 };
 pub use trust_checks::{

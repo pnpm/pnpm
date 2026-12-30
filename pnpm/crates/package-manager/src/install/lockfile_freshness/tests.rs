@@ -151,7 +151,7 @@ fn importer_check<'a>(
         importer_id: ".",
         config,
         workspace: super::WorkspaceProjects {
-            projects: &[],
+            outside_publishers: Box::leak(Box::default()),
             peer_children: Box::leak(Box::default()),
             packages: None,
             manifests_by_dir: Box::leak(Box::default()),

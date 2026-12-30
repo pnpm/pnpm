@@ -5,6 +5,7 @@ pub(super) mod manifest;
 pub(crate) mod tests;
 pub(crate) use directory_deps::{
     NestedDirectoryPackage,
+    OutsidePublishers,
     ProjectManifestsByDir,
     RecordedPeerChildren,
     dependency_manifests_by_dir,
@@ -510,8 +511,9 @@ fn check_importer_freshness(
     let workspace = WorkspaceProjects {
         peer_children: &RecordedPeerChildren::default(),
         packages: inputs.workspace_packages,
-        projects: inputs.dependency_manifests.workspace_projects.unwrap_or(
-            inputs.dependency_manifests.declared,
+        outside_publishers: &OutsidePublishers::index(
+            &inputs.dependency_manifests,
+            inputs.lockfile_dir,
         ),
         manifests_by_dir: &project_manifests,
         directory_manifests,

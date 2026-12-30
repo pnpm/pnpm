@@ -300,11 +300,11 @@ pub(crate) fn resolve_from_local_package(
     let local_dir = resolve_workspace_package_dir(&local_package.root_dir, &local_package.manifest);
 
     let (id, directory) = if hard_link_local_packages {
-        let relative_to_lockfile = forward_slashes(relative_path(lockfile_dir, &local_dir));
+        let relative_to_lockfile = recorded_workspace_package_dir(lockfile_dir, &local_dir);
         let id = PkgResolutionId::file_directory(&relative_to_lockfile);
         (id, relative_to_lockfile)
     } else {
-        let relative_to_project = forward_slashes(relative_path(project_dir, &local_dir));
+        let relative_to_project = recorded_workspace_package_dir(project_dir, &local_dir);
         let id = PkgResolutionId::from(format!("link:{relative_to_project}"));
         (id, relative_to_project)
     };
@@ -384,22 +384,13 @@ pub fn resolve_workspace_package_dir(root_dir: &Path, manifest: &DependencyManif
     }
 }
 
-/// The project directory and the publish directory that `recorded`, the
-/// directory of an injected workspace project, is made of. The resolver
-/// records [`resolve_workspace_package_dir`] with its `..` segments, so
-/// `packages/a/../b` is project `packages/a`, which publishes from `../b`.
-/// `None` for a directory that no `..` leaves a project through.
+/// How the lockfile records `package_dir`, a workspace project's
+/// [`resolve_workspace_package_dir`], relative to `base_dir`. The `..` segments
+/// of a publish directory stay, so `packages/a/../b` is project `packages/a`
+/// publishing from `../b`.
 #[must_use]
-pub fn split_outside_publish_directory(recorded: &str) -> Option<(&str, &str)> {
-    recorded
-        .match_indices("/..")
-        .find(|(index, separator)| {
-            let rest = &recorded[index + separator.len()..];
-            let project_name = recorded[..*index].rsplit('/').next();
-            (rest.is_empty() || rest.starts_with('/'))
-                && !matches!(project_name, None | Some("" | "." | ".."))
-        })
-        .map(|(index, _)| (&recorded[..index], &recorded[index + 1..]))
+pub fn recorded_workspace_package_dir(base_dir: &Path, package_dir: &Path) -> String {
+    forward_slashes(relative_path(base_dir, package_dir))
 }
 
 fn forward_slashes(input: String) -> String {

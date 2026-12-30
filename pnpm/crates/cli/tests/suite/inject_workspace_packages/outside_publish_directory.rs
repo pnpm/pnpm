@@ -142,3 +142,63 @@ fn an_update_moves_the_range_the_copy_of_the_publishing_project_records() {
     assert_eq!(read_manifest(&project)["dependencies"][DEP], "^100.1.0");
     assert_frozen_install_passes(&workspace);
 }
+
+#[test]
+fn a_frozen_install_finds_the_publishing_project_through_a_nested_path() {
+    let sibling = json!({ "name": "lib", "version": "2.0.0" });
+    let publisher = json!({
+        "dependencies": { DEP: "^100.0.0" },
+        "publishConfig": { "directory": "build/../../lib" },
+    });
+    for settings in ["", COPIED, COPIED_V13] {
+        let workspace = fixture(settings, "packages/lib", publisher.clone(), &sibling);
+        workspace.run(["install"]);
+        assert_frozen_install_passes(&workspace);
+    }
+}
+
+#[test]
+fn a_frozen_install_reads_the_linked_version_of_two_that_share_a_directory() {
+    let built = json!({ "name": "publisher", "version": "0.0.0" });
+    let publisher = json!({ "version": "2.0.0" });
+    let workspace = fixture("", "dist/publisher", publisher, &built);
+    let other = workspace.project("other", "publisher", ManifestDeps::default());
+    write_manifest_value(
+        &other,
+        &json!({
+            "name": "publisher",
+            "version": "1.0.0",
+            "publishConfig": { "directory": "../../dist/publisher" },
+        }),
+    );
+    for range in ["workspace:^1.0.0", "workspace:^2.0.0"] {
+        workspace.project(
+            "app",
+            "app",
+            ManifestDeps { prod: &[("publisher", range)], ..Default::default() },
+        );
+        workspace.run(["install"]);
+        assert_frozen_install_passes(&workspace);
+    }
+}
+
+/// The built manifest still has the version the range asks for, or is gone.
+#[test]
+fn a_frozen_install_rejects_a_link_to_a_publisher_that_left_the_range() {
+    let built = json!({ "name": "publisher", "version": "1.0.0" });
+    for keep_build in [true, false] {
+        let workspace = fixture("", "dist/publisher", json!({}), &built);
+        workspace.run(["install"]);
+        let project = workspace.workspace.join("packages/publisher");
+        let mut manifest = read_manifest(&project);
+        manifest["version"] = json!("2.0.0");
+        write_manifest_value(&project, &manifest);
+        if !keep_build {
+            fs::remove_dir_all(workspace.workspace.join("dist")).expect("remove the build");
+        }
+        assert_failure(&workspace.command_at(
+            &workspace.workspace,
+            ["install", "--frozen-lockfile"],
+        ));
+    }
+}

@@ -16,6 +16,7 @@ pub(crate) use nested::{
     check_nested_directory_package,
     nested_directory_packages,
 };
+pub(crate) use outside_publishers::OutsidePublishers;
 pub(super) use package::overridden_unhooked_manifest;
 pub(crate) use recorded_peer_children::RecordedPeerChildren;
 pub(crate) use spec::spec_target_and_range;
@@ -24,6 +25,7 @@ mod children;
 mod importer_deps;
 mod injected_manifest;
 mod nested;
+mod outside_publishers;
 mod package;
 mod peers;
 mod recorded;
@@ -83,7 +85,7 @@ fn spec_dirs<'a>(check: &'a ImporterSatisfactionCheck<'a>) -> SpecDirs<'a> {
         workspace_root: check.config.workspace_dir.as_deref().unwrap_or(check.lockfile_dir),
         lockfile_dir: check.lockfile_dir,
         manifests_by_dir: check.workspace.manifests_by_dir,
-        projects: check.workspace.projects,
+        outside_publishers: check.workspace.outside_publishers,
         canonical_paths: check.workspace.canonical_paths,
         registries: check.workspace.registries,
     }

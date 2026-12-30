@@ -607,7 +607,8 @@ lockfileVersion: '9.0'
 importers:
   lib: {{publishDirectory: dist, {importer}}}
   lib/dist: {{{importer}}}
-  sibling: {{publishDirectory: ../lib, {importer}}}
+  sibling: {{publishDirectory: build/../../lib, {importer}}}
+  sibling/build: {{{importer}}}
 packages:
   lib@file:lib:
     resolution: {{directory: lib, type: directory}}
@@ -615,8 +616,8 @@ packages:
   lib@file:lib/dist:
     resolution: {{directory: lib/dist, type: directory}}
     specifiers: {{dependencies: {{foo: ^1.0.0}}}}
-  sibling@file:sibling/../lib:
-    resolution: {{directory: sibling/../lib, type: directory}}
+  sibling@file:sibling/build/../../lib:
+    resolution: {{directory: sibling/build/../../lib, type: directory}}
     specifiers: {{dependencies: {{foo: ^1.0.0}}}}
 ",
         ));
@@ -627,7 +628,7 @@ packages:
 
         assert_eq!(ranges_of_copy(&lockfile, "lib@file:lib"), lib_copy, "{updated}");
         assert_eq!(ranges_of_copy(&lockfile, "lib@file:lib/dist"), dist_copy, "{updated}");
-        let sibling = ranges_of_copy(&lockfile, "sibling@file:sibling/../lib");
+        let sibling = ranges_of_copy(&lockfile, "sibling@file:sibling/build/../../lib");
         assert_eq!(sibling, sibling_copy, "{updated}");
     }
 }

@@ -15,7 +15,7 @@ fn dirs<'a>(workspace_root: &'a Path, lockfile_dir: &'a Path) -> SpecDirs<'a> {
         workspace_root,
         lockfile_dir,
         manifests_by_dir: &NO_MANIFESTS,
-        projects: &[],
+        outside_publishers: Box::leak(Box::default()),
         canonical_paths: Box::leak(Box::default()),
         registries: Box::leak(Box::default()),
     }
@@ -158,7 +158,7 @@ fn workspace_range_reads_a_loaded_manifest_before_the_disk() {
         workspace_root: &workspace_root,
         lockfile_dir: &workspace_root,
         manifests_by_dir: &manifests_by_dir,
-        projects: &[],
+        outside_publishers: Box::leak(Box::default()),
         canonical_paths: Box::leak(Box::default()),
         registries: Box::leak(Box::default()),
     };
@@ -197,7 +197,7 @@ fn loaded_target_satisfies(workspace_root: &Path, target_dir: PathBuf) -> bool {
         workspace_root,
         lockfile_dir: workspace_root,
         manifests_by_dir: &manifests_by_dir,
-        projects: &[],
+        outside_publishers: Box::leak(Box::default()),
         canonical_paths: Box::leak(Box::default()),
         registries: Box::leak(Box::default()),
     };
@@ -385,7 +385,7 @@ fn a_loaded_project_above_the_workspace_root_is_trusted_even_when_linked_elsewhe
             workspace_root: &workspace_root,
             lockfile_dir: &workspace_root,
             manifests_by_dir: &manifests_by_dir,
-            projects: &[],
+            outside_publishers: Box::leak(Box::default()),
             canonical_paths: Box::leak(Box::default()),
             registries: Box::leak(Box::default()),
         };
@@ -638,7 +638,7 @@ fn a_publish_directory_is_trusted_inside_the_workspace_or_its_loaded_project() {
             workspace_root: &workspace_root,
             lockfile_dir: &workspace_root,
             manifests_by_dir: &manifests_by_dir,
-            projects: &[],
+            outside_publishers: Box::leak(Box::default()),
             canonical_paths: Box::leak(Box::default()),
             registries: Box::leak(Box::default()),
         };

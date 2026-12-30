@@ -66,13 +66,17 @@ impl DirectoryWalk<'_, '_> {
         let injected = InjectedDirectory {
             dir: &dir,
             recorded: directory,
-            lockfile_dir: self.inputs.lockfile_dir,
+            outside_publishers: &self.outside_publishers,
             workspace_root: self.inputs.config.workspace_dir
                 .as_deref()
                 .unwrap_or(self.inputs.lockfile_dir),
             manifests_by_dir,
         };
-        if manifests_by_dir.contains_key(&dir)
+        let project_dir = self.outside_publishers
+            .of_copy(&dir, directory)
+            .map(|publisher| &publisher.project_dir)
+            .unwrap_or(&dir);
+        if manifests_by_dir.contains_key(project_dir)
             && !self.inputs.config.add_missing_peer_types
             && !recorded
         {

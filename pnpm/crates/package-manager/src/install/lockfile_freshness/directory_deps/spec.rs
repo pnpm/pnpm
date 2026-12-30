@@ -1,17 +1,16 @@
 use super::{
     ProjectManifestsByDir,
     injected_manifest::{
-        named_publisher_manifest,
         publishing_project_manifest,
         target_manifest,
         workspace_path_matches_target,
     },
+    outside_publishers::publisher_satisfies,
 };
 use pnpm_local_spec::{
     bare_path_is_unambiguous,
     is_tarball_filename,
 };
-use pnpm_package_manifest::PackageManifest;
 use pnpm_resolving_deps_resolver::locked_child_admits;
 use pnpm_resolving_git_resolver::is_full_commit_hash;
 use pnpm_resolving_local_resolver::{
@@ -23,10 +22,7 @@ use pnpm_resolving_resolver_base::{
     parse_strict_semver_range,
 };
 use pnpm_workspace_spec::is_workspace_path_specifier;
-use std::path::{
-    Path,
-    PathBuf,
-};
+use std::path::Path;
 
 /// Where the specs of a local directory dependency resolve.
 #[derive(Clone, Copy)]
@@ -37,8 +33,7 @@ pub(super) struct SpecDirs<'a> {
     /// target's manifest file on disk: a host that hands its project
     /// manifests over in memory need not have written one.
     pub(super) manifests_by_dir: &'a ProjectManifestsByDir<'a>,
-    /// See [`WorkspaceProjects::projects`](super::super::WorkspaceProjects).
-    pub(super) projects: &'a [(PathBuf, &'a PackageManifest)],
+    pub(super) outside_publishers: &'a super::OutsidePublishers<'a>,
     pub(super) canonical_paths: &'a pnpm_fs::CanonicalPaths,
     /// How a locked child's registry is decided, for the reuse gate.
     pub(super) registries: &'a pnpm_lockfile::RegistryContext,
@@ -283,8 +278,7 @@ pub(super) fn importer_link_satisfies(
         return false;
     }
     let target_dir = project_dir.join(link_path);
-    is_missing_from_checkout(dirs, &target_dir)
-        || target_dir_satisfies(dirs, &target_dir, expected_name, parsed_range_str)
+    link_target_satisfies(dirs, &target_dir, expected_name, parsed_range_str, || true)
 }
 
 /// Whether a plain or `npm:` semver range that the lockfile links to a
@@ -318,9 +312,28 @@ pub(super) fn range_link_target_satisfies(
     range: &str,
 ) -> bool {
     let target_dir = base_dir.join(link_target);
-    (missing_target_stays_inside_workspace(dirs, &target_dir)
-        && is_missing_from_checkout(dirs, &target_dir))
-        || target_dir_satisfies(dirs, &target_dir, expected_name, range)
+    link_target_satisfies(dirs, &target_dir, expected_name, range, || {
+        missing_target_stays_inside_workspace(dirs, &target_dir)
+    })
+}
+
+/// Whether the linked project is named `expected_name` with a version in
+/// `range`. A target missing from the checkout is accepted when
+/// `accepts_missing`, unless the project publishing from it is checked out.
+fn link_target_satisfies(
+    dirs: &SpecDirs<'_>,
+    target_dir: &Path,
+    expected_name: &str,
+    range: &str,
+    accepts_missing: impl Fn() -> bool,
+) -> bool {
+    let satisfies =
+        |manifest: &serde_json::Value| manifest_satisfies(manifest, expected_name, range);
+    publisher_satisfies(dirs, target_dir, expected_name, satisfies)
+        .unwrap_or_else(|| {
+            (accepts_missing() && is_missing_from_checkout(dirs, target_dir))
+                || target_manifest(dirs, target_dir).is_some_and(|manifest| satisfies(&manifest))
+        })
 }
 
 /// Whether `target_dir` lies inside the workspace as written and through the
@@ -366,20 +379,7 @@ fn linked_target_satisfies(
     if link_path.is_absolute() {
         return false;
     }
-    target_dir_satisfies(dirs, &dirs.lockfile_dir.join(link_path), expected_name, range)
-}
-
-fn target_dir_satisfies(
-    dirs: &SpecDirs<'_>,
-    target_dir: &Path,
-    expected_name: &str,
-    range: &str,
-) -> bool {
-    let satisfies = |manifest: std::borrow::Cow<'_, serde_json::Value>| {
-        manifest_satisfies(&manifest, expected_name, range)
-    };
-    target_manifest(dirs, target_dir).is_some_and(satisfies)
-        || named_publisher_manifest(dirs, target_dir, expected_name).is_some_and(satisfies)
+    link_target_satisfies(dirs, &dirs.lockfile_dir.join(link_path), expected_name, range, || false)
 }
 
 fn manifest_satisfies(pkg_json: &serde_json::Value, expected_name: &str, range: &str) -> bool {

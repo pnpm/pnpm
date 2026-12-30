@@ -10,7 +10,6 @@ use pnpm_lockfile::{
     Lockfile,
     LockfileResolution,
     PackageMetadata,
-    ProjectSnapshot,
 };
 use pnpm_package_manifest::DependencyGroup;
 use std::{
@@ -31,40 +30,56 @@ pub(super) fn apply_injected_copy_bumps(
     if manifests.is_empty() {
         return;
     }
+    let bumps_by_outside_copy = bumps_by_outside_copy(lockfile, manifests, declarations);
     let bumps_by_dir = bumps_by_copied_dir(lockfile, manifests, declarations);
     for metadata in lockfile.packages.iter_mut().flat_map(HashMap::values_mut) {
         let LockfileResolution::Directory(directory) = &metadata.resolution else { continue };
-        let bumps = match outside_publisher(&lockfile.importers, &directory.directory) {
-            Some(importer_id) => recorded_bumps(manifests, declarations, importer_id),
-            None => bumps_by_dir
-                .get(&directory.source_dir(Path::new("")))
-                .cloned()
-                .unwrap_or_default(),
-        };
-        for bump in bumps {
+        let bumps = bumps_by_outside_copy
+            .get(&directory.directory)
+            .or_else(|| bumps_by_dir.get(&directory.source_dir(Path::new(""))));
+        for bump in bumps.into_iter().flatten() {
             move_recorded_range(metadata, bump);
         }
     }
 }
 
-/// The importer whose directory `recorded` leaves to reach the directory the
-/// importer publishes from. It describes the copy, as the frozen install
-/// check reads it.
-fn outside_publisher<'a>(
-    importers: &'a HashMap<String, ProjectSnapshot>,
-    recorded: &str,
-) -> Option<&'a str> {
-    let (project, publish_dir) =
-        pnpm_resolving_npm_resolver::split_outside_publish_directory(recorded)?;
-    let (importer_id, importer) = importers.get_key_value(project)?;
-    let same_dir = |dir: &str| pnpm_fs::lexical_normalize(&Path::new(project).join(dir));
-    (same_dir(importer.linked_publish_directory()?) == same_dir(publish_dir)).then_some(
-        &**importer_id,
-    )
+/// The bumps a copy of an importer that publishes from outside itself records,
+/// by the directory the copy is recorded with. That path names the importer,
+/// which describes the copy. When nested importers spell it the same way, the
+/// outermost one does.
+fn bumps_by_outside_copy<'a>(
+    lockfile: &Lockfile,
+    manifests: &'a ImporterBumps,
+    declarations: &ImporterDeclarations<'_>,
+) -> HashMap<String, Vec<&'a ImporterBump>> {
+    let mut publishers: Vec<(String, &str)> = lockfile.importers
+        .iter()
+        .filter_map(|(importer_id, importer)| {
+            let package_dir = Path::new(importer_id).join(importer.linked_publish_directory()?);
+            let recorded = pnpm_resolving_npm_resolver::recorded_workspace_package_dir(
+                Path::new(""),
+                &package_dir,
+            );
+            let recorded_path = Path::new(&recorded);
+            (pnpm_fs::lexical_normalize(recorded_path) != recorded_path).then_some((
+                recorded,
+                &**importer_id,
+            ))
+        })
+        .collect();
+    publishers.sort_by_key(|(_, importer_id)| {
+        std::cmp::Reverse(Path::new(importer_id).components().count())
+    });
+    publishers
+        .into_iter()
+        .map(|(recorded, importer_id)| {
+            (recorded, recorded_bumps(manifests, declarations, importer_id))
+        })
+        .collect()
 }
 
-/// The bumps other copies record, by the directory it is made from, relative to the
-/// lockfile. They come from the project whose manifest describes the directory:
+/// The bumps other copies record, by the directory they are made from, relative
+/// to the lockfile. They come from the project whose manifest describes the directory:
 /// the nearest one above it that publishes from it, else the one in it. See
 /// [`pnpm_resolving_local_resolver::local_directory_manifest`].
 fn bumps_by_copied_dir<'a>(
