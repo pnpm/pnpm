@@ -40,6 +40,7 @@ fn a_copy_belongs_to_the_project_whose_recorded_path_it_has() {
         project("/ws/c", "dist/../out"),
         project("/ws/c/dist", "../out"),
         project("/ws/d", "dist"),
+        project("/ws", "../lib"),
     ];
     for (recorded, expected) in [
         ("a/../lib", Some("/ws/a")),
@@ -48,6 +49,7 @@ fn a_copy_belongs_to_the_project_whose_recorded_path_it_has() {
         ("lib", None),
         ("d/dist", None),
         ("e/../lib", None),
+        ("../lib", None),
     ] {
         assert_eq!(publisher_of(&projects, recorded), expected.map(PathBuf::from), "{recorded}");
     }

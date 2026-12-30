@@ -7,7 +7,10 @@ use super::{
         target_dir_within_workspace,
         target_manifest,
     },
-    spec::SpecDirs,
+    spec::{
+        SpecDirs,
+        missing_target_stays_inside_workspace,
+    },
 };
 use crate::install::lockfile_freshness::DependencyManifestSources;
 use pnpm_package_manifest::PackageManifest;
@@ -77,12 +80,16 @@ impl<'a> OutsidePublishers<'a> {
 
     /// The project an injected copy of `dir`, recorded as `recorded`, was
     /// resolved to. When nested projects spell the path the same way, it is
-    /// the outermost one, which is above the directory.
+    /// the outermost one. `None` for a path without a `..` after a project
+    /// name: a dependency on the directory itself is recorded the same way.
     pub(in crate::install::lockfile_freshness) fn of_copy(
         &self,
         dir: &Path,
         recorded: &str,
     ) -> Option<&OutsidePublisher<'a>> {
+        if pnpm_fs::lexical_normalize(Path::new(recorded)) == Path::new(recorded) {
+            return None;
+        }
         self.0
             .get(dir)?
             .publishers
@@ -107,9 +114,8 @@ impl<'a> OutsidePublisher<'a> {
     }
 }
 
-/// The directory the project publishes from and how the lockfile records it.
-/// `None` when the recorded path has no `..` to tell it from a dependency on
-/// the directory itself.
+/// The directory the project publishes from and how the lockfile records a
+/// copy of it. `None` when no `..` leads out of the project.
 fn outside_publish_dir(
     root_dir: &Path,
     manifest: &Value,
@@ -118,11 +124,11 @@ fn outside_publish_dir(
     pnpm_package_manifest::linked_publish_directory(manifest)?;
     let package_dir =
         pnpm_resolving_npm_resolver::resolve_workspace_package_dir(root_dir, manifest);
-    let recorded =
-        pnpm_resolving_npm_resolver::recorded_workspace_package_dir(lockfile_dir, &package_dir);
-    let recorded_path = Path::new(&recorded);
-    (pnpm_fs::lexical_normalize(recorded_path) != recorded_path).then(|| {
-        (pnpm_fs::lexical_normalize(&package_dir), recorded)
+    let target = pnpm_fs::lexical_normalize(&package_dir);
+    (target != package_dir).then(|| {
+        let recorded =
+            pnpm_resolving_npm_resolver::recorded_workspace_package_dir(lockfile_dir, &package_dir);
+        (target, recorded)
     })
 }
 
@@ -166,11 +172,13 @@ pub(super) fn publisher_satisfies(
 /// Whether the target stays inside the workspace and the project's manifest
 /// file inside the project, with symlinks resolved.
 fn is_trusted(dirs: &SpecDirs<'_>, publisher: &OutsidePublisher<'_>, target: &Path) -> bool {
-    pnpm_fs::is_subdir(dirs.workspace_root, target)
-        && (std::fs::symlink_metadata(target).is_err()
-            || target_dir_within_workspace(dirs.canonical_paths, dirs.workspace_root, target)
-                .is_ok())
-        && !manifest_escapes_project(dirs, &publisher.project_dir)
+    let target_stays_inside = match std::fs::symlink_metadata(target) {
+        Err(error) if pnpm_fs::is_not_found(&error) => {
+            missing_target_stays_inside_workspace(dirs, target)
+        }
+        _ => target_dir_within_workspace(dirs.canonical_paths, dirs.workspace_root, target).is_ok(),
+    };
+    target_stays_inside && !manifest_escapes_project(dirs, &publisher.project_dir)
 }
 
 #[cfg(test)]

@@ -338,7 +338,10 @@ fn link_target_satisfies(
 
 /// Whether `target_dir` lies inside the workspace as written and through the
 /// real path of its nearest existing ancestor.
-fn missing_target_stays_inside_workspace(dirs: &SpecDirs<'_>, target_dir: &Path) -> bool {
+pub(super) fn missing_target_stays_inside_workspace(
+    dirs: &SpecDirs<'_>,
+    target_dir: &Path,
+) -> bool {
     let normalized = pnpm_fs::lexical_normalize(target_dir);
     if !pnpm_fs::is_subdir(dirs.workspace_root, &normalized) {
         return false;

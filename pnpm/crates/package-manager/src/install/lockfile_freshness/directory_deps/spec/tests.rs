@@ -655,3 +655,56 @@ fn a_publish_directory_is_trusted_inside_the_workspace_or_its_loaded_project() {
         );
     }
 }
+
+/// The publish directory does not exist, so its nearest existing ancestor
+/// decides whether it is inside the workspace.
+#[test]
+fn a_missing_outside_publish_directory_is_trusted_inside_the_workspace_only() {
+    for (links_outside, trusted) in [(false, true), (true, false)] {
+        let (_fixture, workspace_root, outside) = loaded_link_fixture();
+        let output = workspace_root.join("output");
+        if links_outside {
+            link_dir(&outside, &output);
+        } else {
+            std::fs::create_dir(&output).unwrap();
+        }
+        let project_dir = workspace_root.join("packages/pkg");
+        std::fs::create_dir_all(&project_dir).unwrap();
+        let manifest = pnpm_package_manifest::PackageManifest::from_value(
+            project_dir.join("package.json"),
+            serde_json::json!({
+                "name": "pkg",
+                "version": "1.2.3",
+                "publishConfig": { "directory": "../../output/missing" },
+            }),
+        );
+        let declared = [(project_dir, &manifest)];
+        let sources = crate::install::DependencyManifestSources {
+            declared: &declared,
+            injected: None,
+            workspace_projects: None,
+        };
+        let dirs = SpecDirs {
+            outside_publishers: &super::super::OutsidePublishers::index(&sources, &workspace_root),
+            ..dirs(&workspace_root, &workspace_root)
+        };
+        assert_eq!(
+            super::importer_range_link_satisfies(
+                &dirs,
+                &workspace_root,
+                "pkg",
+                "^1.2.3",
+                "output/missing",
+            ),
+            trusted,
+            "links outside: {links_outside}",
+        );
+    }
+}
+
+fn link_dir(original: &Path, link: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(original, link).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_dir(original, link).unwrap();
+}

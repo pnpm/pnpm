@@ -202,3 +202,15 @@ fn a_frozen_install_rejects_a_link_to_a_publisher_that_left_the_range() {
         ));
     }
 }
+
+#[test]
+fn a_frozen_install_accepts_a_publisher_that_links_itself() {
+    let sibling = json!({ "name": "lib", "version": "2.0.0" });
+    for shared in [true, false] {
+        let settings = format!("sharedWorkspaceLockfile: {shared}\n");
+        let publisher = json!({ "dependencies": { "publisher": "workspace:^1.0.0" } });
+        let workspace = fixture(&settings, "packages/lib", publisher, &sibling);
+        workspace.run(["install"]);
+        workspace.run(["install", "--frozen-lockfile"]);
+    }
+}
