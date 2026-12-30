@@ -16,6 +16,10 @@ use crate::{
     defer_ignored_builds,
     emit_initial_package_manifest,
     included_direct_groups,
+    injected_manifests::{
+        injected_manifests_before_save,
+        refresh_injected_manifests,
+    },
     package_manifest_prefix,
     selected_project_indices,
 };
@@ -131,7 +135,11 @@ impl Remove<'_> {
             .pipe(defer_ignored_builds)
             .map_err(RemoveError::Install)?;
 
+        let injected_manifests =
+            injected_manifests_before_save(remove.config, remove.lockfile_only, [&*manifest])
+                .map_err(RemoveError::Install)?;
         persist_manifest::<Reporter>(manifest)?;
+        refresh_injected_manifests(&injected_manifests).map_err(RemoveError::Install)?;
 
         let kept_catalogs = written_lockfile_catalogs(remove.config, remove.lockfile.path)
             .map_err(RemoveError::WriteWorkspaceManifest)?;
@@ -187,9 +195,8 @@ impl Remove<'_> {
         finalize_selected_remove::<Reporter>(
             selected.projects,
             &selected_indices,
-            remove.config,
+            remove,
             &workspace_root,
-            remove.lockfile.path,
             manifest,
         )?;
         finish_ignored_builds(ignored_builds)
@@ -357,13 +364,20 @@ fn prepare_manifest<Reporter: self::Reporter>(
 fn finalize_selected_remove<Reporter: self::Reporter>(
     projects: &mut [pnpm_workspace::Project],
     selected_indices: &[usize],
-    config: &'static Config,
+    remove: RemoveOptions<'_>,
     workspace_root: &std::path::Path,
-    lockfile_path: Option<&std::path::Path>,
     manifest: &PackageManifest,
 ) -> Result<(), RemoveError> {
+    let config = remove.config;
+    let saved = selected_indices
+        .iter()
+        .map(|&index| &projects[index].manifest);
+    let injected_manifests =
+        injected_manifests_before_save(remove.config, remove.lockfile_only, saved)
+            .map_err(RemoveError::Install)?;
     persist_selected_manifests::<Reporter>(projects, selected_indices)?;
-    let kept_catalogs = written_lockfile_catalogs(config, lockfile_path)
+    refresh_injected_manifests(&injected_manifests).map_err(RemoveError::Install)?;
+    let kept_catalogs = written_lockfile_catalogs(config, remove.lockfile.path)
         .map_err(RemoveError::WriteWorkspaceManifest)?;
     write_workspace_catalogs_selected(
         config,

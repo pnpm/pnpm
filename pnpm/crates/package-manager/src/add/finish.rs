@@ -5,6 +5,10 @@ use super::{
 use crate::{
     InstallError,
     catalog_cleanup::post_install_prune,
+    injected_manifests::{
+        injected_manifests_before_save,
+        refresh_injected_manifests,
+    },
     package_manifest_prefix,
 };
 use pnpm_package_manifest::PackageManifest;
@@ -29,7 +33,11 @@ pub(super) fn finish_single_add<Reporter: self::Reporter>(
         }
         Err(err) => return Err(AddError::Install(err)),
     };
+    let injected_manifests =
+        injected_manifests_before_save(add.config, add.lockfile_only, [&*manifest])
+            .map_err(AddError::Install)?;
     persist_manifest::<Reporter>(manifest)?;
+    refresh_injected_manifests(&injected_manifests).map_err(AddError::Install)?;
     post_install_prune::<Reporter>(add.config, Some(workspace_dir), manifest)
         .map_err(AddError::WriteWorkspaceManifest)?;
     if let Some(err) = ignored_builds {
@@ -53,7 +61,13 @@ pub(super) fn finish_selected_add<Reporter: self::Reporter>(
         }
         Err(err) => return Err(AddError::Install(err)),
     };
+    let saved = indices
+        .iter()
+        .map(|&index| &projects[index].manifest);
+    let injected_manifests = injected_manifests_before_save(add.config, add.lockfile_only, saved)
+        .map_err(AddError::Install)?;
     persist_selected_manifests::<Reporter>(projects, indices)?;
+    refresh_injected_manifests(&injected_manifests).map_err(AddError::Install)?;
 
     post_install_prune::<Reporter>(add.config, Some(workspace_dir), manifest)
         .map_err(AddError::WriteWorkspaceManifest)?;

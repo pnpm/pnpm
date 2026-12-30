@@ -1,6 +1,7 @@
 use crate::{
     BinLinkSettings,
     CopyFiles,
+    InjectedManifests,
     ProjectModulesDir,
     SyncInjectedDeps,
     injected_edit_sources,
@@ -378,4 +379,44 @@ fn edit_sources_include_the_copies_a_project_with_its_own_lockfile_lists() {
         )],
     );
     assert_eq!(edit_targets(&[]), Vec::<std::path::PathBuf>::new());
+}
+
+#[test]
+fn a_saved_manifest_replaces_only_the_copies_that_held_its_old_text() {
+    let dir = TempDir::new().expect("temp dir");
+    let workspace = dir.path();
+    let manifest = workspace.join("lib/package.json");
+    write_file(&manifest, "old");
+    write_file(&workspace.join("copies/same/package.json"), "old");
+    write_file(&workspace.join("copies/patched/package.json"), "patched");
+    write_file(
+        &workspace.join("node_modules/.modules.yaml"),
+        &serde_json::json!({
+            "virtualStoreDir": "node_modules/.pnpm",
+            "injectedDeps": { "lib": ["copies/same", "copies/patched", "copies/missing"] },
+        })
+        .to_string(),
+    );
+
+    let manifests = InjectedManifests::before_save(
+        workspace,
+        &workspace.join("node_modules"),
+        [manifest.as_path()],
+    )
+    .expect("read the manifests");
+    write_file(&manifest, "new");
+    manifests.refresh().expect("refresh the copies");
+
+    let text = |copy: &str| {
+        fs::read_to_string(
+            workspace
+                .join("copies")
+                .join(copy)
+                .join("package.json"),
+        )
+        .expect("read the copy")
+    };
+    assert_eq!(text("same"), "new");
+    assert_eq!(text("patched"), "patched");
+    assert!(!workspace.join("copies/missing").exists());
 }

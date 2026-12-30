@@ -15,6 +15,8 @@ use pnpm_engine_runtime_node_resolver::parse_node_specifier;
 use pnpm_lockfile::{
     ImporterDepVersion,
     Lockfile,
+    LockfileResolution,
+    PackageMetadata,
     PkgName,
     ProjectSnapshot,
     ResolvedDependencyMap,
@@ -44,6 +46,10 @@ use std::{
         BTreeMap,
         HashMap,
         HashSet,
+    },
+    path::{
+        Path,
+        PathBuf,
     },
     sync::Mutex,
 };
@@ -92,25 +98,36 @@ impl AppliedSpecBumps {
     }
 }
 
-/// The override set an update runs under, paired with the importer manifests
-/// whose own name and version a `parent>child` override key is matched
-/// against.
+/// The importer manifests an update resolved from, and the override set it
+/// runs under. A `parent>child` override key is matched against a manifest's
+/// own name and version.
 ///
 /// An override governs a declaration even when it repeats it verbatim, and a
 /// declaration an override governs is not the update's to move: the hook
 /// rewrites the bumped text away before the next resolve reads it, leaving a
 /// lockfile specifier the manifest never shows and a `--frozen-lockfile`
 /// install that rejects the pair (pnpm/pnpm#14224).
-pub(crate) struct OverriddenDeclarations<'a> {
-    pub overrider: &'a VersionsOverrider,
+pub(crate) struct ImporterDeclarations<'a> {
+    pub overrider: Option<&'a VersionsOverrider>,
     pub importer_manifests: &'a BTreeMap<String, &'a PackageManifest>,
 }
 
-impl<'a> OverriddenDeclarations<'a> {
+impl<'a> ImporterDeclarations<'a> {
     fn matcher_for(&self, importer_id: &str) -> Option<OverriddenDependencyMatcher<'a>> {
+        let overrider = self.overrider?;
         self.importer_manifests
             .get(importer_id)
-            .map(|manifest| self.overrider.dependency_matcher(manifest.value()))
+            .map(|manifest| overrider.dependency_matcher(manifest.value()))
+    }
+
+    fn declares(&self, importer_id: &str, group: DependencyGroup, alias: &str) -> bool {
+        self.importer_manifests
+            .get(importer_id)
+            .is_some_and(|manifest| {
+                manifest
+                    .dependencies([group])
+                    .any(|(name, _)| name == alias)
+            })
     }
 }
 
@@ -121,15 +138,17 @@ impl<'a> OverriddenDeclarations<'a> {
 /// Rewriting the lockfile's own copy of each range here is what keeps it
 /// agreeing with the `package.json` the update writes afterwards: the two
 /// carry the same text, and the version recorded against it satisfies it by
-/// construction.
+/// construction. The same goes for the ranges an injected copy of the importer
+/// records in its `packages` entry.
 pub(crate) fn apply_manifest_spec_bumps(
     lockfile: &mut Lockfile,
     bumps: &ManifestSpecBumps,
-    overridden: Option<&OverriddenDeclarations<'_>>,
+    declarations: &ImporterDeclarations<'_>,
 ) {
-    let (manifests, cataloged) = collect_importer_bumps(lockfile, bumps, overridden);
+    let (manifests, cataloged) = collect_importer_bumps(lockfile, bumps, declarations);
     let catalogs = collect_catalog_bumps(lockfile, &cataloged, bumps.range_spec_style);
     apply_importer_bumps(lockfile, &manifests);
+    apply_injected_copy_bumps(lockfile, &manifests, declarations);
     apply_catalog_bumps(lockfile, &catalogs);
 
     let mut applied = bumps.applied.lock().expect("the spec-bump sink is never poisoned");
@@ -138,7 +157,7 @@ pub(crate) fn apply_manifest_spec_bumps(
         .map(|(importer_id, bumps)| {
             let bumps = bumps
                 .into_iter()
-                .map(|(alias, _, group, specifier)| (alias.to_string(), group, specifier))
+                .map(|bump| (bump.alias.to_string(), bump.manifest_group, bump.bumped))
                 .collect();
             (importer_id, bumps)
         })
@@ -151,14 +170,13 @@ pub(crate) fn apply_manifest_spec_bumps(
 fn collect_importer_bumps(
     lockfile: &Lockfile,
     bumps: &ManifestSpecBumps,
-    overridden: Option<&OverriddenDeclarations<'_>>,
+    declarations: &ImporterDeclarations<'_>,
 ) -> (ImporterBumps, HashSet<(String, PkgName)>) {
     let mut manifests: ImporterBumps = BTreeMap::new();
     let mut cataloged: HashSet<(String, PkgName)> = HashSet::new();
     for (importer_id, targets) in &bumps.targets {
         let Some(importer) = lockfile.importers.get(importer_id) else { continue };
-        let override_matcher =
-            overridden.and_then(|overridden| overridden.matcher_for(importer_id));
+        let override_matcher = declarations.matcher_for(importer_id);
         for (alias, manifest_group, manifest_specifier) in targets {
             let target = SpecBumpTarget {
                 importer,
@@ -185,24 +203,25 @@ fn record_spec_bump(
         SpecBump::Cataloged { catalog_name, alias } => {
             cataloged.insert((catalog_name, alias));
         }
-        SpecBump::Manifest {
-            alias,
-            lockfile_group,
-            manifest_group,
-            bumped,
-        } => {
+        SpecBump::Manifest(bump) => {
             manifests
                 .entry(importer_id.to_string())
                 .or_default()
-                .push((alias, lockfile_group, manifest_group, bumped));
+                .push(bump);
         }
     }
 }
 
-/// Per importer id, the bumped range of each declaration and the group it is
-/// declared under.
-type ImporterBumps =
-    BTreeMap<String, Vec<(PkgName, DependencyGroupIndex, DependencyGroup, String)>>;
+type ImporterBumps = BTreeMap<String, Vec<ImporterBump>>;
+
+/// One declaration of an importer, and the range it moves to.
+struct ImporterBump {
+    alias: PkgName,
+    lockfile_group: DependencyGroupIndex,
+    manifest_group: DependencyGroup,
+    declared: String,
+    bumped: String,
+}
 
 /// One targeted declaration and what decides whether its range may move.
 struct SpecBumpTarget<'a> {
@@ -219,13 +238,11 @@ enum SpecBump {
     /// The declaration keeps its text.
     Skip,
     /// The declaration is a `catalog:` reference, so the catalog entry moves.
-    Cataloged { catalog_name: String, alias: PkgName },
-    Manifest {
+    Cataloged {
+        catalog_name: String,
         alias: PkgName,
-        lockfile_group: DependencyGroupIndex,
-        manifest_group: DependencyGroup,
-        bumped: String,
     },
+    Manifest(ImporterBump),
 }
 
 fn spec_bump(target: &SpecBumpTarget<'_>) -> SpecBump {
@@ -266,12 +283,13 @@ fn spec_bump(target: &SpecBumpTarget<'_>) -> SpecBump {
     else {
         return SpecBump::Skip;
     };
-    SpecBump::Manifest {
+    SpecBump::Manifest(ImporterBump {
         alias,
         lockfile_group: group,
         manifest_group: target.manifest_group,
+        declared: declared_specifier.to_string(),
         bumped,
-    }
+    })
 }
 
 fn collect_catalog_bumps(
@@ -309,18 +327,96 @@ fn apply_importer_bumps(lockfile: &mut Lockfile, manifests: &ImporterBumps) {
         let Some(importer) = lockfile.importers.get_mut(importer_id) else { continue };
         let mut groups = dependency_maps_mut(importer);
         let mut updated_aliases = HashSet::new();
-        for (alias, group, _, specifier) in bumped {
-            if !updated_aliases.insert(alias) {
+        for bump in bumped {
+            if !updated_aliases.insert(&bump.alias) {
                 continue;
             }
-            if let Some(declared) = groups[*group]
+            if let Some(declared) = groups[bump.lockfile_group]
                 .as_mut()
-                .and_then(|map| map.get_mut(alias))
+                .and_then(|map| map.get_mut(&bump.alias))
             {
-                declared.specifier.clone_from(specifier);
+                declared.specifier.clone_from(&bump.bumped);
             }
         }
     }
+}
+
+/// Move the ranges that the directory packages copied from a bumped importer
+/// record. Only an entry that still carries the declared text moves, because a
+/// manifest hook may have given the copy another range.
+fn apply_injected_copy_bumps(
+    lockfile: &mut Lockfile,
+    manifests: &ImporterBumps,
+    declarations: &ImporterDeclarations<'_>,
+) {
+    if manifests.is_empty() {
+        return;
+    }
+    let importer_by_dir = importers_by_copied_dir(lockfile, manifests);
+    for metadata in lockfile.packages.iter_mut().flat_map(HashMap::values_mut) {
+        let LockfileResolution::Directory(directory) = &metadata.resolution else { continue };
+        let Some(importer_id) = importer_by_dir.get(&directory.source_dir(Path::new(""))) else {
+            continue;
+        };
+        for bump in &manifests[*importer_id] {
+            let alias = bump.alias.to_string();
+            // The copy records one range for a dependency declared in both
+            // groups, the one from `dependencies`.
+            if bump.manifest_group == DependencyGroup::Optional
+                && declarations.declares(importer_id, DependencyGroup::Prod, &alias)
+            {
+                continue;
+            }
+            for recorded in recorded_ranges_mut(metadata, bump.manifest_group) {
+                if let Some(range) = recorded
+                    .get_mut(&alias)
+                    .filter(|range| **range == bump.declared)
+                {
+                    range.clone_from(&bump.bumped);
+                }
+            }
+        }
+    }
+}
+
+/// The bumped importers by each directory a copy of them is made from,
+/// relative to the lockfile: the project, and the `publishConfig.directory`
+/// injected in place of it.
+fn importers_by_copied_dir<'a>(
+    lockfile: &Lockfile,
+    manifests: &'a ImporterBumps,
+) -> HashMap<PathBuf, &'a str> {
+    let mut importer_by_dir = HashMap::new();
+    for importer_id in manifests.keys() {
+        let project_dir = Path::new(importer_id);
+        let publish_dir = lockfile.importers
+            .get(importer_id)
+            .and_then(|importer| importer.publish_directory.as_deref())
+            .map(|publish_directory| project_dir.join(publish_directory));
+        for dir in std::iter::once(project_dir.to_path_buf()).chain(publish_dir) {
+            importer_by_dir.insert(pnpm_fs::lexical_normalize(&dir), importer_id.as_str());
+        }
+    }
+    importer_by_dir
+}
+
+/// Where a directory package records the ranges its manifest declares under
+/// `group`. It records no dev dependencies.
+fn recorded_ranges_mut(
+    metadata: &mut PackageMetadata,
+    group: DependencyGroup,
+) -> impl Iterator<Item = &mut HashMap<String, String>> {
+    let specifiers = metadata.specifiers.as_mut();
+    let [first, second] = match group {
+        DependencyGroup::Prod | DependencyGroup::Optional => {
+            specifiers.map_or([None, None], |specifiers| {
+                [specifiers.dependencies.as_mut(), specifiers.optional_dependencies.as_mut()]
+            })
+        }
+        DependencyGroup::Peer => [metadata.peer_dependencies.as_mut(), None],
+        DependencyGroup::Dev => [None, None],
+    };
+    first.into_iter().chain(second)
 }
 
 fn apply_catalog_bumps(
