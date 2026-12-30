@@ -10,8 +10,8 @@ allowBuilds:
   msgpackr-extract: true
   unrs-resolver: true
 
-auditConfig:
-  ignoreGhsas:
+audit:
+  ignore:
     - GHSA-2g4f-4pwh-qvx6
     - GHSA-76c9-3jph-rj3q
     - GHSA-ffrw-9mx8-89p8
