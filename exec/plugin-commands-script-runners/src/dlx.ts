@@ -192,12 +192,11 @@ async function linkDlxCache (cache: { cachedDir: string, cacheLink: string, maxA
   try {
     await symlinkDir(cache.cachedDir, cache.cacheLink, { overwrite: true })
   } catch (error) {
-    if (!util.types.isNativeError(error) || !('code' in error) || (error.code !== 'EBUSY' && error.code !== 'EEXIST' && error.code !== 'EPERM')) {
-      throw error
-    }
+    if (!isBusyCacheLinkError(error)) throw error
+    // The command can still run from cachedDir if the junction stays busy.
+    if (attempt >= 5) return
     // Windows can briefly hold the old junction open even when no other process has replaced it.
     if (getValidCacheDir(cache.cacheLink, cache.maxAge) != null) return
-    if (attempt >= 5) throw error
     await delay(attempt * 50)
     await linkDlxCache(cache, attempt + 1)
   }
@@ -315,13 +314,18 @@ function getValidCacheDir (cacheLink: string, dlxCacheMaxAge: number): string | 
       return undefined
     }
   } catch (err) {
-    if (util.types.isNativeError(err) && 'code' in err && err.code === 'ENOENT') {
+    if (isBusyCacheLinkError(err) || (util.types.isNativeError(err) && 'code' in err && err.code === 'ENOENT')) {
       return undefined
     }
     throw err
   }
   const isValid = stats.mtime.getTime() + dlxCacheMaxAge * 60_000 >= new Date().getTime()
   return isValid ? target : undefined
+}
+
+function isBusyCacheLinkError (error: unknown): boolean {
+  return util.types.isNativeError(error) && 'code' in error &&
+    (error.code === 'EBUSY' || error.code === 'EEXIST' || error.code === 'EPERM')
 }
 
 function getPrepareDir (cachePath: string): string {

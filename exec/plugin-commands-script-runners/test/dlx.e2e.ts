@@ -207,14 +207,23 @@ testOnWindowsOnly('dlx should work when running in the root of a Windows Drive',
   }, ['cowsay', 'hello'])
 })
 
-test('dlx retries a busy cache link when no other process created it', async () => {
+test.each([
+  { failures: 1, busyProbe: false },
+  { failures: 1, busyProbe: true },
+  { failures: Infinity, busyProbe: false },
+])('dlx runs with a busy cache link (failures: $failures, busy probe: $busyProbe)', async ({ failures, busyProbe }) => {
   prepareEmpty()
   const cacheName = createCacheKey('shx@0.3.4')
   const cacheLink = path.resolve('cache', 'dlx', cacheName, 'pkg')
   const symlink = fs.promises.symlink
   let attempts = 0
   jest.spyOn(fs.promises, 'symlink').mockImplementation(async (target, link, type) => {
-    if (link === cacheLink && ++attempts === 1) {
+    if (link === cacheLink && ++attempts <= failures) {
+      if (busyProbe) {
+        jest.spyOn(fs, 'lstatSync').mockImplementationOnce(() => {
+          throw Object.assign(new Error('cannot inspect junction'), { code: 'EPERM' })
+        })
+      }
       throw Object.assign(new Error('junction is busy'), { code: 'EPERM' })
     }
     await symlink(target, link, type)
@@ -228,8 +237,14 @@ test('dlx retries a busy cache link when no other process created it', async () 
     dlxCacheMaxAge: Infinity,
   }, ['shx@0.3.4', 'touch', 'foo'])
 
-  expect(attempts).toBe(2)
-  verifyDlxCache(cacheName)
+  expect(fs.existsSync('foo')).toBe(true)
+  if (failures === Infinity) {
+    expect(attempts).toBe(5)
+    expect(fs.existsSync(cacheLink)).toBe(false)
+  } else {
+    expect(attempts).toBe(2)
+    verifyDlxCache(cacheName)
+  }
 })
 
 test('dlx with cache', async () => {
