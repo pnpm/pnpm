@@ -117,7 +117,9 @@ pub(in crate::open_dir) fn write_file_at(
 fn publish_new(parent: &File, tmp_name: &OsStr, dest_name: &OsStr) -> io::Result<()> {
     #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
     match pnpm_ffi_fs::rename_at_exclusive(parent, tmp_name, dest_name) {
-        Err(error) if error.kind() == ErrorKind::Unsupported => {}
+        // A sandbox can deny exclusive rename while allowing hard links.
+        Err(error)
+            if matches!(error.kind(), ErrorKind::Unsupported | ErrorKind::PermissionDenied) => {}
         result => return result,
     }
     // A hard link also refuses an existing name but keeps the temporary one.
