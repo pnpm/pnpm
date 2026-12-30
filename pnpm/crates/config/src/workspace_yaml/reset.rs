@@ -169,7 +169,7 @@ fn reset_proxy_setting(config: &mut Config, defaults: &Config, key: &str) {
 fn reset_audit_settings(config: &mut Config, defaults: &Config) {
     config.audit_level = defaults.audit_level;
     config.audit_config.clone_from(&defaults.audit_config);
-    config.audit_ignore_prune = defaults.audit_ignore_prune;
+    config.audit_cleanup = defaults.audit_cleanup;
 }
 
 fn reset_tls_setting(config: &mut Config, defaults: &Config, key: &str) {

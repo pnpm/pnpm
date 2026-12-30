@@ -28,6 +28,7 @@ pub(crate) use readable::{
     select_settings,
 };
 pub use release_policies::TrustSettings;
+pub(crate) use release_policies::UnusedEntrySetting;
 pub(crate) use sections::deserialize_tools;
 pub use sections::{
     AllowBuild,

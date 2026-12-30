@@ -47,13 +47,17 @@ pub(crate) fn set_audit_ignore_ghsas(manifest: &mut Manifest, ghsas: &[String]) 
 
     const BLOCK: &str = "auditConfig";
     if ghsas.is_empty() {
-        return remove_audit_config_ghsas(manifest, BLOCK);
+        remove_block_list_key(manifest, BLOCK, "ignoreGhsas");
+        manifest.exceptions.legacy_audit_ghsas = None;
+        return true;
     }
-    if manifest.exceptions.legacy_audit_ghsas.as_deref().unwrap_or_default() == ghsas {
+    let current = manifest.exceptions.legacy_audit_ghsas.as_deref().unwrap_or_default();
+    if current == ghsas {
         return false;
     }
 
-    let new_text = upsert_sequence_entry(manifest.document.text(), BLOCK, "ignoreGhsas", ghsas);
+    let new_text =
+        update_nested_list(manifest.document.text(), [BLOCK, "ignoreGhsas"], current, ghsas);
     manifest.document.set_text(new_text);
     manifest.exceptions.legacy_audit_ghsas = Some(ghsas.to_vec());
     true
@@ -88,7 +92,8 @@ fn write_audit_ignore(manifest: &mut Manifest, ghsas: &[String]) {
     let text = manifest.document.text();
     if locate(text, &[BLOCK]).is_some() || matches!(locate_mapping(text, &[BLOCK]), Inline::Flow(_))
     {
-        let new_text = upsert_sequence_entry(text, BLOCK, "ignore", ghsas);
+        let current = manifest.exceptions.audit.as_deref().unwrap_or_default();
+        let new_text = update_nested_list(text, [BLOCK, "ignore"], current, ghsas);
         manifest.document.set_text(new_text);
         return;
     }
@@ -96,22 +101,6 @@ fn write_audit_ignore(manifest: &mut Manifest, ghsas: &[String]) {
     let new_text = insert_top_level_block(manifest, BLOCK, &block);
     manifest.document.set_text(new_text);
     manifest.document.keys = render::target_order(&manifest.document.keys, &[BLOCK.to_string()]);
-}
-
-fn remove_audit_config_ghsas(manifest: &mut Manifest, block: &str) -> bool {
-    let text = manifest.document.text();
-    // Nothing to remove if `ignoreGhsas` isn't present, and crucially,
-    // don't touch sibling `auditConfig` keys.
-    if locate(text, &[block]).is_none()
-        || !mapping_keys(text, &[block])
-            .iter()
-            .any(|key| key == "ignoreGhsas")
-    {
-        return false;
-    }
-    remove_block_list_key(manifest, block, "ignoreGhsas");
-    manifest.exceptions.legacy_audit_ghsas = None;
-    true
 }
 
 /// Remove `block.key` from the document, the whole `block:` when the key is
@@ -225,24 +214,28 @@ fn set_nested_excludes(
     let updated = if items.is_empty() {
         upsert_sequence_entry(text, section, "exclude", items)
     } else {
-        reconcile_nested_excludes(text, section, current, items)
-            .unwrap_or_else(|| upsert_sequence_entry(text, section, "exclude", items))
+        update_nested_list(text, [section, "exclude"], current, items)
     };
     Some(updated)
 }
 
-fn reconcile_nested_excludes(
+fn update_nested_list(text: &str, path: [&str; 2], current: &[String], items: &[String]) -> String {
+    reconcile_nested_list(text, path, current, items)
+        .unwrap_or_else(|| upsert_sequence_entry(text, path[0], path[1], items))
+}
+
+fn reconcile_nested_list(
     text: &str,
-    section: &str,
+    [section, key]: [&str; 2],
     current: &[String],
     items: &[String],
 ) -> Option<String> {
     let mapping = locate(text, &[section])?;
     let entry = mapping.entries
         .iter()
-        .find(|entry| entry.key == "exclude")?;
+        .find(|entry| entry.key == key)?;
     let range = entry.line_start + mapping.entry_indent..entry.block_end;
-    let updated = reconcile_sequence_items(&text[range.clone()], "exclude", current, items)?;
+    let updated = reconcile_sequence_items(&text[range.clone()], key, current, items)?;
     let mut result = text.to_owned();
     result.replace_range(range, &updated);
     Some(result)

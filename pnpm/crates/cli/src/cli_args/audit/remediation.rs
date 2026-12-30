@@ -42,56 +42,71 @@ use pnpm_resolving_resolver_base::{
     PackageVersionGuardDecision,
     PackageVersionGuardFuture,
 };
+use pnpm_workspace::map_settings::UnusedEntryPolicy;
 use std::{
     collections::BTreeMap,
     sync::Arc,
 };
 
-/// Drop ignored GHSAs that no longer appear in the report, mirroring
-/// pnpm's `audit.ignorePrune` handling.
-fn prune_ignored_advisories(
+pub(super) fn handle_unused_ignores(
     config: &Config,
     report: &AuditReport,
+    fix_method: Option<FixMethod>,
     settings_dir: &std::path::Path,
 ) -> miette::Result<()> {
-    if !config.audit_ignore_prune.unwrap_or(false)
-        || config.audit_config.ignore_ghsas.is_empty()
-    {
+    let configured = &config.audit_config.ignore_ghsas;
+    if configured.is_empty() {
         return Ok(());
     }
-    let configured_ghsas = &config.audit_config.ignore_ghsas;
-    let prune = prune_ignored_ghsas(configured_ghsas, report);
-    report_pruned_ghsas(&prune.pruned);
-    // Persist even when nothing was removed: `retained` may still differ
-    // from the configured list (deduplicated or case-normalized), and the
-    // file should always reflect the canonical form.
-    if &prune.retained != configured_ghsas {
-        pnpm_workspace_manifest_writer::set_audit_ignore_ghsas(settings_dir, &prune.retained)
-            .map_err(|err| {
-                miette::Report::new(err)
-                    .wrap_err("write auditConfig.ignoreGhsas to pnpm-workspace.yaml")
-            })?;
+    match config.audit_cleanup.map(UnusedEntryPolicy::from) {
+        Some(UnusedEntryPolicy::Warn) => {
+            let unused = prune_ignored_ghsas(configured, report).pruned;
+            if !unused.is_empty() {
+                pnpm_diagnostics::eprintln!(
+                    "[WARN] Unused entries in audit.ignore: {}",
+                    format_ghsas(&unused),
+                );
+            }
+        }
+        Some(UnusedEntryPolicy::Prune) if fix_method.is_some() => {
+            prune_ignored_advisories(configured, report, settings_dir)?;
+        }
+        _ => {}
     }
     Ok(())
 }
 
-/// The pruned ids keep their original spelling from the
-/// repository-controlled workspace manifest, so strip control characters
-/// before they reach the terminal.
-fn report_pruned_ghsas(pruned: &[String]) {
-    if pruned.is_empty() {
-        return;
+fn prune_ignored_advisories(
+    configured_ghsas: &[String],
+    report: &AuditReport,
+    settings_dir: &std::path::Path,
+) -> miette::Result<()> {
+    let prune = prune_ignored_ghsas(configured_ghsas, report);
+    // Persist even when nothing was removed: `retained` may still differ
+    // from the configured list (deduplicated or case-normalized), and the
+    // file should always reflect the canonical form.
+    if prune.retained != configured_ghsas {
+        pnpm_workspace_manifest_writer::set_audit_ignore_ghsas(settings_dir, &prune.retained)
+            .map_err(|err| {
+                miette::Report::new(err).wrap_err("write audit.ignore to pnpm-workspace.yaml")
+            })?;
     }
-    pnpm_diagnostics::println!(
-        "Removed {} unused ignored GHSA{}: {}",
-        pruned.len(),
-        if pruned.len() == 1 { "" } else { "s" },
-        pruned
-            .iter()
-            .map(|ghsa| sanitize_inline(ghsa))
-            .collect::<Vec<_>>()
-            .join(", "),
-    );
+    if !prune.pruned.is_empty() {
+        pnpm_diagnostics::println!(
+            "Removed {} unused ignored GHSA{}: {}",
+            prune.pruned.len(),
+            if prune.pruned.len() == 1 { "" } else { "s" },
+            format_ghsas(&prune.pruned),
+        );
+    }
+    Ok(())
+}
+
+fn format_ghsas(ids: &[String]) -> String {
+    ids.iter()
+        .map(|ghsa| sanitize_inline(ghsa))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 impl PackageVersionGuard for VulnerabilityGuard {
@@ -161,7 +176,6 @@ impl AuditArgs {
         report: &AuditReport,
         context: &FixContext<'_>,
     ) -> miette::Result<AuditOutcome> {
-        prune_ignored_advisories(state.config, report, context.settings_dir)?;
         let filtered = filter_advisories_for_fix(report, context.audit_level, state.config);
         let range_spec_style = RangeSpecStyle::from_save_options(
             state.config.save_exact,

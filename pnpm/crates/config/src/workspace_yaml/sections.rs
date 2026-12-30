@@ -8,9 +8,13 @@ pub use remote::{
     RemoteSideEffectsCacheSettings,
 };
 
-use super::overlay_some;
+use super::{
+    UnusedEntrySetting,
+    overlay_some,
+};
 use crate::AuditLevel;
 use indexmap::IndexMap;
+use pnpm_workspace::map_settings::UnusedEntryPolicy;
 use serde::{
     Deserialize,
     Deserializer,
@@ -387,12 +391,21 @@ pub struct AuditSettings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ignore: Option<Vec<String>>,
 
-    /// When `true`, `pnpm audit --fix` removes entries from the ignore
-    /// list that no longer appear in the audit report, so a re-introduced
-    /// vulnerability under the same GHSA ID gets re-evaluated instead of
-    /// staying silently suppressed.
+    /// How to handle ignored advisories absent from the report.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unused: Option<UnusedEntryPolicy>,
+
+    /// Deprecated boolean spelling of [`Self::unused`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ignore_prune: Option<bool>,
+}
+
+impl AuditSettings {
+    pub(super) fn cleanup(&self) -> Option<UnusedEntrySetting> {
+        self.unused
+            .map(UnusedEntrySetting::Policy)
+            .or_else(|| self.ignore_prune.map(UnusedEntrySetting::Prune))
+    }
 }
 
 /// `update` entry: settings that tune `pnpm update` (and `pnpm

@@ -43,6 +43,8 @@ mod runtime;
 
 mod files;
 
+mod audit;
+
 mod init_section;
 
 mod workspace_settings;

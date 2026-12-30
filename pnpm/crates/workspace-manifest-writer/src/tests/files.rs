@@ -38,6 +38,24 @@ fn ignore_ghsas_replaces_an_existing_list() {
 }
 
 #[test]
+fn ignore_ghsas_keeps_comments_when_adding_to_either_spelling() {
+    for header in ["audit:\n  unused: warn\n  ignore:", "auditConfig:\n  ignoreGhsas:"] {
+        let original = format!("{header}\n    - 'GHSA-aaaa-bbbb-cccc' # still applies\n");
+        let out =
+            run_ignore_ghsas(Some(&original), &["GHSA-aaaa-bbbb-cccc", "GHSA-dddd-eeee-ffff"])
+                .unwrap();
+        assert_eq!(out, format!("{original}    - GHSA-dddd-eeee-ffff\n"));
+    }
+}
+
+#[test]
+fn ignore_ghsas_removes_the_last_entry_from_an_inline_legacy_list() {
+    let original = "audit: {unused: prune}\nauditConfig: {ignoreGhsas: [GHSA-aaaa-bbbb-cccc]}\n";
+    let out = run_ignore_ghsas(Some(original), &[]).unwrap();
+    assert_eq!(out, "audit: {unused: prune}\n");
+}
+
+#[test]
 fn ignore_ghsas_noop_when_already_present() {
     let original = "auditConfig:\n  ignoreGhsas:\n    - GHSA-aaaa-bbbb-cccc\n";
     let out = run_ignore_ghsas(Some(original), &["GHSA-aaaa-bbbb-cccc"]).expect("written");

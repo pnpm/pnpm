@@ -294,6 +294,7 @@ impl AuditArgs {
         let patched =
             filter_patched_advisories(&mut report, state.config, lockfile_patched_deps.as_ref());
 
+        remediation::handle_unused_ignores(state.config, &report, fix_method, &settings_dir)?;
         if let Some(fix_method) = fix_method {
             return self.run_fix::<Reporter>(
                 fix_method,

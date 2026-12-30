@@ -14,6 +14,7 @@ use super::{
     UpdateSettings,
     full_metadata_policy,
     registries,
+    workspace_yaml::UnusedEntrySetting,
 };
 use indexmap::IndexMap;
 use pnpm_lockfile::{
@@ -172,12 +173,18 @@ impl Config {
     /// `None` when nothing is set.
     #[must_use]
     pub fn resolved_audit_settings(&self) -> Option<AuditSettings> {
+        let (unused, ignore_prune) = match self.audit_cleanup {
+            Some(UnusedEntrySetting::Policy(policy)) => (Some(policy), None),
+            Some(UnusedEntrySetting::Prune(prune)) => (None, Some(prune)),
+            None => (None, None),
+        };
         let audit = AuditSettings {
             level: self.audit_level,
             ignore: (!self.audit_config.ignore_ghsas.is_empty()).then(|| {
                 self.audit_config.ignore_ghsas.clone()
             }),
-            ignore_prune: self.audit_ignore_prune,
+            unused,
+            ignore_prune,
         };
         (audit != AuditSettings::default()).then_some(audit)
     }
