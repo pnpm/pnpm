@@ -1,6 +1,6 @@
 {
   "name": "@pnpm/releasing.exportable-manifest",
-  "version": "1100.3.13",
+  "version": "1100.3.14",
   "description": "Creates an exportable manifest",
   "keywords": [
     "pnpm",

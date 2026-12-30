@@ -1,6 +1,6 @@
 {
   "name": "@pnpm-private/updater",
-  "version": "1100.0.41",
+  "version": "1100.0.42",
   "private": true,
   "type": "module",
   "scripts": {

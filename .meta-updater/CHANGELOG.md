@@ -1,5 +1,12 @@
 # @pnpm-private/updater
 
+## 1100.0.42
+
+### Patch Changes
+
+- Updated dependencies:
+  - @pnpm/workspace.projects-reader@1101.1.10
+
 ## 1100.0.41
 
 ### Patch Changes

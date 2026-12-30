@@ -1,6 +1,6 @@
 {
   "name": "@pnpm/cli.commands",
-  "version": "1100.0.55",
+  "version": "1100.0.56",
   "description": "Commands for pnpm CLI",
   "keywords": [
     "pnpm",

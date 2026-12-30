@@ -866,6 +866,10 @@
     - validate-no-proxy-setting
     - validate-side-effects-cache-exclude
     - validate-strict-ssl-and-local-address
+"@pnpm/config.reader@1102.4.1":
+  dir: pnpm11/config/reader
+  intents:
+    - runtime-engine-check-followup
 "@pnpm/config.registry-auth-key@1100.0.0":
   dir: pnpm11/config/registry-auth-key
   intents:
@@ -969,6 +973,10 @@
   dir: pnpm11/crypto/shasums-file
   intents:
     - pnpm-update-23916c3d
+"@pnpm/crypto.shasums-file@1100.2.11":
+  dir: pnpm11/crypto/shasums-file
+  intents:
+    - release-refresh-node-release-keys-52794150615
 "@pnpm/crypto.shasums-file@1100.2.3":
   dir: pnpm11/crypto/shasums-file
   intents:
@@ -2003,6 +2011,10 @@
     - projects-graph-follows-overrides
     - run-after-trusted-install
     - since-filter-follows-catalog-overrides
+"@pnpm/exec.commands@1101.1.19":
+  dir: pnpm11/exec/commands
+  intents:
+    - run-ignores-scope-registry-changes
 "@pnpm/exec.commands@1101.1.3":
   dir: pnpm11/exec/commands
   intents:
@@ -2067,6 +2079,10 @@
   dir: pnpm11/exec/esm-node-path-loader
   intents:
     - 18261-gvs-esm-loader-require-extensions
+"@pnpm/exec.esm-node-path-loader@1100.0.4":
+  dir: pnpm11/exec/esm-node-path-loader
+  intents:
+    - 18736-gvs-esm-loader-module-package-entry-point
 "@pnpm/exec.lifecycle@1100.1.15":
   dir: pnpm11/exec/lifecycle
   intents:
@@ -2338,6 +2354,10 @@
   dir: pnpm11/fetching/tarball-fetcher
   intents:
     - scoped-tarball-downloads
+"@pnpm/fetching.tarball-fetcher@1102.1.18":
+  dir: pnpm11/fetching/tarball-fetcher
+  intents:
+    - git-subdirectory-build-scripts
 "@pnpm/fetching.tarball-fetcher@1102.1.3":
   dir: pnpm11/fetching/tarball-fetcher
   intents:
@@ -3821,6 +3841,10 @@
   dir: pnpm11/installing/package-requester
   intents:
     - reject-remote-host-filesystem-subdeps
+"@pnpm/installing.package-requester@1102.2.14":
+  dir: pnpm11/installing/package-requester
+  intents:
+    - preferred-versions-without-copy
 "@pnpm/installing.read-projects-context@1100.0.24":
   dir: pnpm11/installing/read-projects-context
   intents:
@@ -4620,6 +4644,10 @@
   dir: pnpm11/pkg-manifest/utils
   intents:
     - pkg-raw-project-manifest
+"@pnpm/pkg-manifest.utils@1100.4.15":
+  dir: pnpm11/pkg-manifest/utils
+  intents:
+    - runtime-engine-check-followup
 "@pnpm/pkg-manifest.utils@1100.4.6":
   dir: pnpm11/pkg-manifest/utils
   intents:
@@ -5389,6 +5417,10 @@
   intents:
     - scoped-tarball-downloads
     - tarball-preflight-options
+"@pnpm/resolving.default-resolver@1101.0.20":
+  dir: pnpm11/resolving/default-resolver
+  intents:
+    - preferred-versions-without-copy
 "@pnpm/resolving.default-resolver@1101.0.3":
   dir: pnpm11/resolving/default-resolver
   intents:
@@ -6467,6 +6499,10 @@
   dir: pnpm11/workspace/projects-reader
   intents:
     - webcontainer-async-fs-errors
+"@pnpm/workspace.projects-reader@1101.1.10":
+  dir: pnpm11/workspace/projects-reader
+  intents:
+    - runtime-engine-check-followup
 "@pnpm/workspace.projects-reader@1101.1.3":
   dir: pnpm11/workspace/projects-reader
   intents:
@@ -10919,3 +10955,13 @@ pnpm@11.29.1:
     - replace-link-without-following
     - safe-list-long-terminal
     - tar-directory-size-node-tar
+pnpm@11.29.2:
+  dir: pnpm11/pnpm
+  intents:
+    - 18736-gvs-esm-loader-module-package-entry-point
+    - git-subdirectory-build-scripts
+    - preferred-versions-without-copy
+    - release-refresh-node-release-keys-52794150615
+    - run-ignores-scope-registry-changes
+    - runtime-engine-check-followup
+    - tar-audit-fixes

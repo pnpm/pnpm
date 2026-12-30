@@ -1,6 +1,6 @@
 {
   "name": "@pnpm/exec.lifecycle",
-  "version": "1100.1.31",
+  "version": "1100.1.32",
   "description": "Package lifecycle hook runner",
   "keywords": [
     "pnpm",

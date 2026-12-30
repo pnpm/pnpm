@@ -1,5 +1,12 @@
 # pd
 
+## 1100.0.33
+
+### Patch Changes
+
+- Updated dependencies:
+  - @pnpm/workspace.projects-reader@1101.1.10
+
 ## 1100.0.32
 
 ### Patch Changes
