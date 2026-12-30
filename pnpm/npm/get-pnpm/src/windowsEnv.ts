@@ -2,13 +2,20 @@
 const MAX_WINDOWS_ENV_LENGTH = 32_767
 const MAX_WINDOWS_ENV_EXPANSIONS = 32
 
+/** A directory that is empty before or after expansion leaves the next fallback in effect. */
+export function dirFromEnv (name: string, env: NodeJS.ProcessEnv, expandWindows: boolean): string | undefined {
+  const value = env[name]
+  if (!value) return undefined
+  return expandWindows ? expandWindowsEnv(name, value, env) || undefined : value
+}
+
 /**
  * Expands the `%NAME%` references Windows leaves in a value it did not expand
  * itself, as pnpm does before using the value as a directory.
  *
  * @throws if a reference names no variable, as pnpm does.
  */
-export function expandWindowsEnv (name: string, value: string, env: NodeJS.ProcessEnv): string {
+function expandWindowsEnv (name: string, value: string, env: NodeJS.ProcessEnv): string {
   const lookup = windowsEnvLookup(env)
   const seen = new Set<string>()
   let current = value

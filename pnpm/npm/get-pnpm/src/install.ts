@@ -180,8 +180,9 @@ export async function installPnpm (
     const { error, status } = spawnSync(binPath, setupArgs, { stdio: 'inherit' })
     if (error != null) throw error
     if (status === 0) {
-      console.log(renderUndoHint(pnpmHomeDir(), process.platform, { modifiedPath: modifyPath }))
-      warnIfPnpmIsShadowed({ modifiedPath: modifyPath })
+      const pnpmHome = pnpmHomeDir(process.env, process.platform, version)
+      console.log(renderUndoHint(pnpmHome, process.platform, { modifiedPath: modifyPath }))
+      warnIfPnpmIsShadowed(pnpmHome, { modifiedPath: modifyPath })
     }
     return status ?? 1
   } finally {
@@ -218,8 +219,7 @@ function assertSetupCanLeavePathAlone (version: string): void {
  * resolves, or the success above is the last thing the person reads before
  * `pnpm --version` prints the old version again.
  */
-function warnIfPnpmIsShadowed (opts: { modifiedPath: boolean }): void {
-  const pnpmHome = pnpmHomeDir()
+function warnIfPnpmIsShadowed (pnpmHome: string, opts: { modifiedPath: boolean }): void {
   for (const shadowing of findShadowingPnpm(pnpmHome, { pathEnv: readPathEnv(process.env) })) {
     console.error(renderShadowingPnpmWarning(shadowing, pnpmHome, opts))
   }
