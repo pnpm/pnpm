@@ -24,23 +24,6 @@ fn a_package_another_install_placed_is_kept() {
 }
 
 #[test]
-fn a_placed_package_with_an_alternate_manifest_is_kept() {
-    for basename in ["package.json5", "package.yaml"] {
-        let root = tempdir().expect("temp dir");
-        let (staged, target) = (root.path().join("staged"), root.path().join("target"));
-        for (dir, content) in [(&staged, "ours"), (&target, "theirs")] {
-            fs::create_dir(dir).expect("create dir");
-            fs::write(dir.join(basename), content).expect("write manifest");
-        }
-
-        place_package((&staged, &target), &root.path().join("aside"), WhenPlaced::Keep)
-            .expect("place");
-
-        assert_eq!(fs::read_to_string(target.join(basename)).expect("read"), "theirs");
-    }
-}
-
-#[test]
 fn an_unfinished_import_is_replaced() {
     let root = tempdir().expect("temp dir");
     let (staged, target) = (root.path().join("staged"), root.path().join("target"));

@@ -10,11 +10,20 @@ fn reads_alternate_manifest_formats() {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join(basename), r#"{"name":"tool","version":"1.0.0"}"#).unwrap();
 
-        let manifest = installed_package_manifest(&modules, &dir).unwrap();
+        let manifest = installed_package_manifest(
+            &modules,
+            &dir,
+            pnpm_package_manifest::PROJECT_MANIFEST_BASENAMES,
+        )
+        .unwrap();
         assert_eq!(
             manifest.get("name").and_then(|value| value.as_str()),
             Some("tool"),
             "{basename}",
+        );
+        assert!(
+            installed_package_manifest(&modules, &dir, &["package.json"]).is_none(),
+            "{basename} is not read when only package.json counts",
         );
     }
 }

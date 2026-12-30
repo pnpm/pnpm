@@ -7,8 +7,8 @@ use pnpm_crypto_hash::{
     create_hex_hash_from_file,
 };
 use pnpm_package_manifest::{
+    PROJECT_MANIFEST_BASENAMES,
     parse_project_manifest,
-    project_manifest_path,
 };
 use serde_json::Value;
 use std::path::{
@@ -46,15 +46,24 @@ pub(super) fn provider_of_target(target: &Path) -> Option<Provider> {
 /// The manifest in `dir` with the hash of its contents. Both come from one
 /// read, so an approval bound to the hash covers the values it was given for.
 pub(super) fn read_hashed_manifest(dir: &Path) -> Option<(Value, String)> {
-    let path = project_manifest_path(dir);
-    let contents = std::fs::read_to_string(&path).ok()?;
+    let (path, contents) = PROJECT_MANIFEST_BASENAMES
+        .iter()
+        .map(|basename| dir.join(basename))
+        .find_map(|path| match std::fs::read_to_string(&path) {
+            Err(error) if pnpm_fs::is_not_found(&error) => None,
+            read => Some((path, read)),
+        })?;
+    let contents = contents.ok()?;
     let manifest = parse_project_manifest(&path, &contents).ok()?;
     Some((manifest, create_hex_hash_bytes(contents.as_bytes())))
 }
 
 pub(super) fn package_dir_of_target(target: &Path) -> Option<PathBuf> {
     for dir in target.parent()?.ancestors() {
-        if project_manifest_path(dir).is_file() {
+        if PROJECT_MANIFEST_BASENAMES
+            .iter()
+            .any(|basename| dir.join(basename).is_file())
+        {
             return Some(dir.to_path_buf());
         }
     }
