@@ -755,6 +755,8 @@ snapshots:
         );
         fs::write(workspace.join("pnpm-lock.yaml"), lockfile).unwrap();
         let output = pnpm_in(&workspace)
+            // The evidence cache is off when the user has registry credentials.
+            .with_env("XDG_CONFIG_HOME", root.path().join("xdg-config"))
             .with_args(filters)
             .with_args(["install", "--frozen-lockfile", &registry_arg])
             .output()

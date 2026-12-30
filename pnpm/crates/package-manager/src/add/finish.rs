@@ -20,7 +20,7 @@ use pnpm_reporter::{
     Reporter,
 };
 
-pub(super) fn finish_single_add<Reporter: self::Reporter>(
+pub(super) async fn finish_single_add<Reporter: self::Reporter>(
     add: AddOptions<'_>,
     manifest: &mut PackageManifest,
     workspace_dir: &std::path::Path,
@@ -39,6 +39,7 @@ pub(super) fn finish_single_add<Reporter: self::Reporter>(
     persist_manifest::<Reporter>(manifest)?;
     refresh_injected_manifests(&injected_manifests).map_err(AddError::Install)?;
     post_install_prune::<Reporter>(add.config, Some(workspace_dir), manifest)
+        .await
         .map_err(AddError::WriteWorkspaceManifest)?;
     if let Some(err) = ignored_builds {
         return Err(AddError::Install(err));
@@ -46,7 +47,7 @@ pub(super) fn finish_single_add<Reporter: self::Reporter>(
     Ok(())
 }
 
-pub(super) fn finish_selected_add<Reporter: self::Reporter>(
+pub(super) async fn finish_selected_add<Reporter: self::Reporter>(
     add: AddOptions<'_>,
     manifest: &PackageManifest,
     projects: &mut [pnpm_workspace::Project],
@@ -70,6 +71,7 @@ pub(super) fn finish_selected_add<Reporter: self::Reporter>(
     refresh_injected_manifests(&injected_manifests).map_err(AddError::Install)?;
 
     post_install_prune::<Reporter>(add.config, Some(workspace_dir), manifest)
+        .await
         .map_err(AddError::WriteWorkspaceManifest)?;
     if let Some(err) = ignored_builds {
         return Err(AddError::Install(err));

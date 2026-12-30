@@ -73,6 +73,7 @@ fn trust_lockfile_overrides_the_workspace_setting() {
 fn pruned_exclusions() {
     for shared_lockfile in [true, false] {
         let mut scenario = Scenario::new(Layout { shared_lockfile, ..SHARED });
+        scenario.set_workspace_setting("minimumReleaseAge", Some("0"));
         for setting in ["minimumReleaseAgeExclude", "trustPolicyExclude"] {
             scenario.set_workspace_setting(&format!("{setting}Prune"), Some("true"));
             scenario.set_workspace_setting(
@@ -112,6 +113,7 @@ fn assert_pruned_state(scenario: &Scenario) {
 #[test]
 fn recursive_update_records_pruned_exclusions_for_dedicated_lockfiles() {
     let scenario = Scenario::new(Layout { shared_lockfile: false, ..SHARED });
+    scenario.set_workspace_setting("minimumReleaseAge", Some("0"));
     scenario.install(&[]);
     for setting in ["minimumReleaseAgeExclude", "trustPolicyExclude"] {
         scenario.set_workspace_setting(&format!("{setting}Prune"), Some("true"));

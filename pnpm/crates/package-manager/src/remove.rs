@@ -152,7 +152,7 @@ impl Remove<'_> {
         )
         .map_err(RemoveError::WriteWorkspaceManifest)?;
 
-        post_install_prune::<Reporter>(remove.config, None, manifest)
+        post_install_prune::<Reporter>(remove.config, None, manifest).await
             .map_err(RemoveError::WriteWorkspaceManifest)?;
 
         finish_ignored_builds(ignored_builds)
@@ -198,7 +198,8 @@ impl Remove<'_> {
             remove,
             &workspace_root,
             manifest,
-        )?;
+        )
+        .await?;
         finish_ignored_builds(ignored_builds)
     }
 }
@@ -361,7 +362,7 @@ fn prepare_manifest<Reporter: self::Reporter>(
     manifest.remove_dependencies(package_names, save_type);
 }
 
-fn finalize_selected_remove<Reporter: self::Reporter>(
+async fn finalize_selected_remove<Reporter: self::Reporter>(
     projects: &mut [pnpm_workspace::Project],
     selected_indices: &[usize],
     remove: RemoveOptions<'_>,
@@ -387,7 +388,7 @@ fn finalize_selected_remove<Reporter: self::Reporter>(
         projects,
     )
     .map_err(RemoveError::WriteWorkspaceManifest)?;
-    post_install_prune::<Reporter>(config, Some(workspace_root), manifest)
+    post_install_prune::<Reporter>(config, Some(workspace_root), manifest).await
         .map_err(RemoveError::WriteWorkspaceManifest)?;
     Ok(())
 }

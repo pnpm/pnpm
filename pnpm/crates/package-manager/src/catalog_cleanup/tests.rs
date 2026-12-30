@@ -100,8 +100,8 @@ fn registers_a_crate_tool_under_its_crate_name_and_its_bare_name() {
 /// `pnpm-workspace.yaml` governs every project. `foo@1.0.0` may well be a
 /// sibling project's dependency, so the pass must not prune it off one
 /// project's lockfile.
-#[test]
-fn skips_the_pass_when_the_workspace_lockfile_is_not_shared() {
+#[tokio::test]
+async fn skips_the_pass_when_the_workspace_lockfile_is_not_shared() {
     let tmp = tempdir().expect("temp dir");
     let workspace_dir = tmp.path();
     let project_dir = workspace_dir.join("project");
@@ -123,6 +123,7 @@ fn skips_the_pass_when_the_workspace_lockfile_is_not_shared() {
     config.shared_workspace_lockfile = false;
 
     post_install_prune::<pnpm_reporter::SilentReporter>(&config, Some(workspace_dir), &manifest)
+        .await
         .expect("cleanup runs");
 
     assert_eq!(
@@ -133,8 +134,8 @@ fn skips_the_pass_when_the_workspace_lockfile_is_not_shared() {
 
 /// The shared lockfile covers every project, so an entry no snapshot
 /// records is pruned; here down to an empty manifest, which is deleted.
-#[test]
-fn prunes_against_the_shared_workspace_lockfile() {
+#[tokio::test]
+async fn prunes_against_the_shared_workspace_lockfile() {
     let tmp = tempdir().expect("temp dir");
     let workspace_dir = tmp.path();
     std::fs::write(
@@ -155,6 +156,7 @@ fn prunes_against_the_shared_workspace_lockfile() {
     config.minimum_release_age_exclude_prune = true;
 
     post_install_prune::<pnpm_reporter::SilentReporter>(&config, Some(workspace_dir), &manifest)
+        .await
         .expect("cleanup runs");
 
     assert!(
@@ -166,8 +168,8 @@ fn prunes_against_the_shared_workspace_lockfile() {
 /// Under per-project lockfiles each entry is checked against the union of
 /// every project's lockfile, the workspace root's included, so only the
 /// entry no lockfile records is pruned.
-#[test]
-fn prunes_against_the_union_of_the_project_lockfiles() {
+#[tokio::test]
+async fn prunes_against_the_union_of_the_project_lockfiles() {
     let tmp = tempdir().expect("temp dir");
     let workspace_dir = tmp.path();
     std::fs::write(
@@ -199,6 +201,7 @@ fn prunes_against_the_union_of_the_project_lockfiles() {
     config.shared_workspace_lockfile = false;
 
     prune_against_project_lockfiles::<pnpm_reporter::SilentReporter>(&config, workspace_dir)
+        .await
         .expect("cleanup runs");
 
     assert_eq!(
@@ -211,8 +214,8 @@ fn prunes_against_the_union_of_the_project_lockfiles() {
 
 /// A project with no lockfile has recorded nothing, so no entry can be
 /// proven unresolved and the pass leaves the list alone.
-#[test]
-fn skips_the_pass_when_a_project_has_no_lockfile() {
+#[tokio::test]
+async fn skips_the_pass_when_a_project_has_no_lockfile() {
     let tmp = tempdir().expect("temp dir");
     let workspace_dir = tmp.path();
     let workspace_yaml = "packages:\n  - pkgs/*\nminimumReleaseAgeExclude:\n  - foo@1.0.0\n";
@@ -234,6 +237,7 @@ fn skips_the_pass_when_a_project_has_no_lockfile() {
     config.shared_workspace_lockfile = false;
 
     prune_against_project_lockfiles::<pnpm_reporter::SilentReporter>(&config, workspace_dir)
+        .await
         .expect("cleanup runs");
 
     assert_eq!(
@@ -243,8 +247,8 @@ fn skips_the_pass_when_a_project_has_no_lockfile() {
     );
 }
 
-#[test]
-fn preserves_config_dependency_excludes_in_all_lockfile_layouts() {
+#[tokio::test]
+async fn preserves_config_dependency_excludes_in_all_lockfile_layouts() {
     for layout in ["shared", "per-project", "relocated"] {
         let tmp = tempdir().expect("temp dir");
         let workspace_dir = tmp.path();
@@ -304,6 +308,7 @@ fn preserves_config_dependency_excludes_in_all_lockfile_layouts() {
                 &config,
                 workspace_dir,
             )
+            .await
             .expect("cleanup runs");
         } else {
             post_install_prune::<pnpm_reporter::SilentReporter>(
@@ -311,6 +316,7 @@ fn preserves_config_dependency_excludes_in_all_lockfile_layouts() {
                 Some(workspace_dir),
                 &manifest,
             )
+            .await
             .expect("cleanup runs");
         }
 
@@ -331,8 +337,8 @@ fn preserves_config_dependency_excludes_in_all_lockfile_layouts() {
     }
 }
 
-#[test]
-fn skips_malformed_env_documents_without_pruning() {
+#[tokio::test]
+async fn skips_malformed_env_documents_without_pruning() {
     let tmp = tempdir().expect("temp dir");
     let workspace_dir = tmp.path();
     std::fs::write(
@@ -355,6 +361,7 @@ fn skips_malformed_env_documents_without_pruning() {
         Some(workspace_dir),
         &manifest,
     )
+    .await
     .expect("cleanup runs");
 
     let yaml = std::fs::read_to_string(workspace_dir.join("pnpm-workspace.yaml"))
@@ -362,8 +369,8 @@ fn skips_malformed_env_documents_without_pruning() {
     assert!(yaml.contains("foo:") && yaml.contains("stale:"), "nothing is pruned:\n{yaml}");
 }
 
-#[test]
-fn a_malformed_env_document_fails_permissions_pruning() {
+#[tokio::test]
+async fn a_malformed_env_document_fails_permissions_pruning() {
     let tmp = tempdir().expect("temp dir");
     let workspace_dir = tmp.path();
     std::fs::write(workspace_dir.join("pnpm-workspace.yaml"), "allowBuilds:\n  foo: true\n")
@@ -385,13 +392,14 @@ fn a_malformed_env_document_fails_permissions_pruning() {
         Some(workspace_dir),
         &manifest,
     )
+    .await
     .map(|_| ())
     .expect_err("a malformed env document cannot vouch for config dependencies");
     assert!(matches!(error, WriteWorkspaceCatalogsError::LoadLockfile(_)), "{error:?}");
 }
 
-#[test]
-fn build_placeholders_survive_the_exclusion_prunes_without_permissions_pruning() {
+#[tokio::test]
+async fn build_placeholders_survive_the_exclusion_prunes_without_permissions_pruning() {
     let tmp = tempdir().expect("temp dir");
     let workspace_dir = tmp.path();
     std::fs::write(
@@ -413,6 +421,7 @@ fn build_placeholders_survive_the_exclusion_prunes_without_permissions_pruning()
     config.minimum_release_age_exclude = Some(vec!["foo".to_string(), "stale".to_string()]);
 
     post_install_prune::<pnpm_reporter::SilentReporter>(&config, Some(workspace_dir), &manifest)
+        .await
         .expect("cleanup runs");
 
     let yaml = std::fs::read_to_string(workspace_dir.join("pnpm-workspace.yaml"))
@@ -424,8 +433,8 @@ fn build_placeholders_survive_the_exclusion_prunes_without_permissions_pruning()
     );
 }
 
-#[test]
-fn permissions_of_workspace_linked_packages_survive_the_prune() {
+#[tokio::test]
+async fn permissions_of_workspace_linked_packages_survive_the_prune() {
     let tmp = tempdir().expect("temp dir");
     let workspace_dir = tmp.path();
     std::fs::write(
@@ -448,6 +457,7 @@ fn permissions_of_workspace_linked_packages_survive_the_prune() {
     config.unused_permissions_policy = pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune;
 
     post_install_prune::<pnpm_reporter::SilentReporter>(&config, Some(workspace_dir), &manifest)
+        .await
         .expect("cleanup runs");
 
     let yaml = std::fs::read_to_string(workspace_dir.join("pnpm-workspace.yaml"))
@@ -459,8 +469,8 @@ fn permissions_of_workspace_linked_packages_survive_the_prune() {
     assert!(!yaml.contains("stale"), "an unresolved entry is pruned:\n{yaml}");
 }
 
-#[test]
-fn prunes_decided_allow_builds_only_under_permissions_unused_prune() {
+#[tokio::test]
+async fn prunes_decided_allow_builds_only_under_permissions_unused_prune() {
     for enabled in [false, true] {
         let tmp = tempdir().expect("temp dir");
         let workspace_dir = tmp.path();
@@ -490,6 +500,7 @@ fn prunes_decided_allow_builds_only_under_permissions_unused_prune() {
             Some(workspace_dir),
             &manifest,
         )
+        .await
         .expect("cleanup runs");
 
         let yaml = std::fs::read_to_string(workspace_dir.join("pnpm-workspace.yaml"))
@@ -503,8 +514,8 @@ fn prunes_decided_allow_builds_only_under_permissions_unused_prune() {
     }
 }
 
-#[test]
-fn permissions_of_linked_dependencies_survive_the_prune() {
+#[tokio::test]
+async fn permissions_of_linked_dependencies_survive_the_prune() {
     let tmp = tempdir().expect("temp dir");
     let root = tmp.path().join("workspace");
     let linked_dir = tmp.path().join("linked-dir");
@@ -542,6 +553,7 @@ fn permissions_of_linked_dependencies_survive_the_prune() {
     config.unused_permissions_policy = pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune;
 
     post_install_prune::<pnpm_reporter::SilentReporter>(&config, Some(&root), &manifest)
+        .await
         .expect("cleanup runs");
 
     let yaml =
@@ -554,8 +566,8 @@ fn permissions_of_linked_dependencies_survive_the_prune() {
     assert!(!yaml.contains("stale"), "an unresolved entry is pruned:\n{yaml}");
 }
 
-#[test]
-fn permissions_prune_reads_the_branch_lockfile_the_install_wrote() {
+#[tokio::test]
+async fn permissions_prune_reads_the_branch_lockfile_the_install_wrote() {
     let tmp = tempdir().expect("temp dir");
     let workspace_dir = tmp.path();
     std::fs::write(
@@ -579,6 +591,7 @@ fn permissions_prune_reads_the_branch_lockfile_the_install_wrote() {
     config.git_branch_lockfile_name = Some("pnpm-lock.feature.yaml".to_string());
 
     post_install_prune::<pnpm_reporter::SilentReporter>(&config, Some(workspace_dir), &manifest)
+        .await
         .expect("cleanup runs");
 
     let yaml = std::fs::read_to_string(workspace_dir.join("pnpm-workspace.yaml"))
@@ -618,8 +631,8 @@ fn drift_evidence_keeps_the_workspace_projects_the_prune_keeps() {
     assert!(!versions.trust().contains_key("unlinked"), "{versions:?}");
 }
 
-#[test]
-fn unavailable_trust_policy_warnings_do_not_fail_an_install_or_guess_unused_entries() {
+#[tokio::test]
+async fn unavailable_trust_policy_warnings_do_not_fail_an_install_or_guess_unused_entries() {
     use pnpm_reporter::{
         LogEvent,
         Reporter,
@@ -653,11 +666,11 @@ fn unavailable_trust_policy_warnings_do_not_fail_an_install_or_guess_unused_entr
     let mut config = Config::new();
     config.unused_trust_policy_exclusions = UnusedEntryPolicy::Warn;
     config.trust_policy_exclude = Some(Vec::new());
-    post_install_prune::<RecordingReporter>(&config, Some(dir), &manifest).unwrap();
+    post_install_prune::<RecordingReporter>(&config, Some(dir), &manifest).await.unwrap();
     assert!(MESSAGES.lock().unwrap().is_empty());
 
     config.trust_policy_exclude = Some(vec!["plugin".to_string()]);
-    post_install_prune::<RecordingReporter>(&config, Some(dir), &manifest).unwrap();
+    post_install_prune::<RecordingReporter>(&config, Some(dir), &manifest).await.unwrap();
     let warning = super::exclusions::repeat_install_trust_warning(
         &config,
         &manifest,
@@ -669,7 +682,7 @@ fn unavailable_trust_policy_warnings_do_not_fail_an_install_or_guess_unused_entr
 
     config.unused_trust_policy_exclusions = UnusedEntryPolicy::Prune;
     assert!(matches!(
-        post_install_prune::<RecordingReporter>(&config, Some(dir), &manifest),
+        post_install_prune::<RecordingReporter>(&config, Some(dir), &manifest).await,
         Err(WriteWorkspaceCatalogsError::LoadLockfile(_)),
     ));
 }

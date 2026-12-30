@@ -198,3 +198,59 @@ fn config_dependency_with_an_optional_dependency_newer_than_minimum_release_age_
 
     drop((root, mock_instance));
 }
+
+/// Pruning removes the exact versions that became old enough, also on a
+/// frozen install, and the next frozen install accepts the result.
+#[test]
+fn frozen_install_prunes_the_excluded_versions_that_are_old_enough() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    declare_config_dependency(&workspace, "1.0.0");
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({
+            "dependencies": {
+                "@pnpm.e2e/bravo-dep": "1.1.0",
+                "old": "npm:@pnpm.e2e/bravo-dep@1.0.1",
+            },
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+    set_minimum_release_age(&workspace, bravo_dep_mature_up_to_1_0_1_minimum_release_age());
+    append_workspace_yaml_key(
+        &workspace,
+        "minimumReleaseAgeExclude",
+        "['@pnpm.e2e/bravo-dep@1.0.0 || 1.0.1 || 1.1.0']",
+    );
+    let excludes = || {
+        let yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml"))
+            .expect("read workspace settings");
+        let settings: pnpm_config::WorkspaceSettings =
+            serde_saphyr::from_str(&yaml).expect("parse settings");
+        settings.minimum_release_age_exclude
+    };
+    pnpm_at(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    assert_eq!(excludes(), Some(vec!["@pnpm.e2e/bravo-dep@1.0.0 || 1.0.1 || 1.1.0".into()]));
+
+    append_workspace_yaml_key(&workspace, "minimumReleaseAgeExcludePrune", "true");
+    for _ in 0..2 {
+        fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
+        pnpm_at(&workspace)
+            .with_args(["install", "--frozen-lockfile"])
+            .assert()
+            .success();
+        assert_eq!(excludes(), Some(vec!["@pnpm.e2e/bravo-dep@1.1.0".into()]));
+    }
+    append_workspace_yaml_key(&workspace, "verifyDepsBeforeRun", "error");
+    pnpm_at(&workspace)
+        .with_args(["exec", "node", "--version"])
+        .assert()
+        .success();
+
+    drop((root, mock_instance));
+}

@@ -127,7 +127,7 @@ impl DedicatedProjectRuns<'_> {
             &project_dirs,
         )
         .map_err(miette::Report::new)?;
-        prune_after_dedicated_installs::<Rep>(self.config)
+        prune_after_dedicated_installs::<Rep>(self.config).await
     }
 
     async fn run_projects<Runner, RunFuture>(

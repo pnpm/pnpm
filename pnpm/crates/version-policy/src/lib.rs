@@ -222,6 +222,24 @@ pub fn prune_project_version_specs(
     drop_unresolved_package_version_specs(recorded, &possible)
 }
 
+/// The policy of the entries in `specs` that name exact versions of one
+/// package, or `None` without any. These are the entries
+/// [`prune_package_version_specs`] can narrow.
+#[must_use]
+pub fn exact_version_policy(specs: &[String]) -> Option<PackageVersionPolicy> {
+    let exact: Vec<&String> = specs
+        .iter()
+        .filter(|spec| {
+            parse_version_policy_rule(spec, VersionedNames::Literal)
+                .is_ok_and(|rule| !rule.exact_versions.is_empty())
+        })
+        .collect();
+    if exact.is_empty() {
+        return None;
+    }
+    create_package_version_policy(exact).ok()
+}
+
 /// Selectors that pruning would drop or narrow.
 pub fn unused_package_version_specs<'a>(
     specs: &'a [String],

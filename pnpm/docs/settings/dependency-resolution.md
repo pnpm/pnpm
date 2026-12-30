@@ -580,6 +580,8 @@ minimumReleaseAgeExclude:
 
 When set to `true`, `pnpm install`, `pnpm add`, `pnpm update`, `pnpm remove`, and `pnpm dedupe` prune the entries of [`minimumReleaseAgeExclude`](#minimumreleaseageexclude) in `pnpm-workspace.yaml` that the freshly written lockfile no longer resolves: a version that is gone is dropped (an entry is removed once none of its versions remain), and an entry for a package that is no longer in the lockfile is removed too. Pruning keeps name patterns that contain `*` or `?` and negated patterns that start with `!`. If a list with a negated pattern would lose its last name or pattern, the names without versions stay too. Pruning also checks resolved configuration dependencies and their transitive dependencies.
 
+Pruning also removes an exact version once it is older than [`minimumReleaseAge`](#minimumreleaseage), because it no longer needs an exception. pnpm keeps a version if it cannot determine the publication time. If you later raise `minimumReleaseAge`, you may need to add a removed version again. An install that is already up to date does not check for entries to prune.
+
 With [per-project lockfiles](../workspaces.md#sharedworkspacelockfile), a full workspace install checks every project's lockfile before pruning. A filtered install skips cleanup in that layout. Comments on the entries that are kept survive the rewrite.
 
 ### minimumReleaseAgeIgnoreMissingTime

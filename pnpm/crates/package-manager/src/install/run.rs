@@ -205,6 +205,7 @@ where
             .flatten();
         let pruned =
             post_install_prune::<Reporter>(config, Some(&workspace_manifest_dir), manifest)
+                .await
                 .map_err(InstallError::WriteWorkspaceManifest)?;
         if let Some(installed) = installed {
             installed.record_pruned_exclusions::<Reporter>(config, &pruned);

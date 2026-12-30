@@ -583,6 +583,7 @@ async fn add_aqua_tool_reuses_resolver_and_download_across_add_and_install() {
     let install_result =
         install.run_with_tool_resolver::<SilentReporter>(tool_resolver).await.map(|()| None);
     finish_single_add::<SilentReporter>(add, &mut manifest, &workspace_dir, install_result)
+        .await
         .unwrap();
 
     reg_mock.assert_async().await;

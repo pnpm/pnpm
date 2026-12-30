@@ -100,27 +100,35 @@ pub(crate) fn checks_workspace_entries(config: &Config) -> bool {
     prunes_workspace_entries(config) || config.trust_exclusions_to_check_for_warnings().is_some()
 }
 
-pub(super) fn check_after_install<Sink: Reporter>(
+pub(super) async fn check_after_install<Sink: Reporter>(
     config: &Config,
-    check: impl FnOnce() -> Result<PrunedInstallExclusions, WriteWorkspaceCatalogsError>,
+    check: impl Future<Output = Result<PrunedInstallExclusions, WriteWorkspaceCatalogsError>>,
 ) -> Result<PrunedInstallExclusions, WriteWorkspaceCatalogsError> {
     if prunes_workspace_entries(config) {
-        return check();
+        return check.await;
     }
     if config.trust_exclusions_to_check_for_warnings().is_some()
-        && let Err(error) = check()
+        && let Err(error) = check.await
     {
         emit_global_warning::<Sink>(&check_unavailable(&error));
     }
     Ok(PrunedInstallExclusions::default())
 }
 
+/// What the lockfiles prove about the versions they record.
+pub(super) struct LockedVersions {
+    pub(super) resolved: ResolvedPackageVersions,
+    /// The versions `minimumReleaseAge` accepts without an exclusion.
+    pub(super) mature: ResolvedPackageVersions,
+}
+
 pub(super) fn prune_unresolved_entries<Sink: Reporter>(
     config: &Config,
     workspace_dir: &Path,
-    resolved: ResolvedPackageVersions,
+    locked: LockedVersions,
     workspace_package_names: &[String],
 ) -> Result<PrunedExclusions, WriteWorkspaceCatalogsError> {
+    let LockedVersions { resolved, mature } = locked;
     if let Some(excludes) = config.trust_exclusions_to_check_for_warnings()
         && let Some(message) = unused_trust_warning(excludes, &resolved)
     {
@@ -130,12 +138,45 @@ pub(super) fn prune_unresolved_entries<Sink: Reporter>(
         return Ok(PrunedExclusions::default());
     }
     let versions = PruneVersions::new(config, resolved, workspace_package_names);
+    if !mature.is_empty() {
+        let still_excluded = without_versions(&versions.including_workspace, &mature);
+        match write_pruned_entries(config, workspace_dir, &versions, &still_excluded) {
+            Ok(pruned) => return Ok(pruned),
+            // The date alone must not make an install fail.
+            Err(error) => emit_global_warning::<Sink>(&format!(
+                "Could not remove the minimumReleaseAge exclusions that are no longer needed. {}",
+                pnpm_network::redact_and_sanitize(&error.to_string()),
+            )),
+        }
+    }
+    write_pruned_entries(config, workspace_dir, &versions, &versions.including_workspace)
+}
+
+fn without_versions(
+    resolved: &ResolvedPackageVersions,
+    removed: &ResolvedPackageVersions,
+) -> ResolvedPackageVersions {
+    let mut remaining = resolved.clone();
+    for (name, versions) in removed {
+        if let Some(kept) = remaining.get_mut(name) {
+            kept.retain(|version| !versions.contains(version));
+        }
+    }
+    remaining
+}
+
+fn write_pruned_entries(
+    config: &Config,
+    workspace_dir: &Path,
+    versions: &PruneVersions,
+    age_excluded: &ResolvedPackageVersions,
+) -> Result<PrunedExclusions, WriteWorkspaceCatalogsError> {
     update_workspace_manifest_with_pruned_exclusions(
         workspace_dir,
         &UpdateWorkspaceManifestOptions {
             prune_minimum_release_age_excludes: config
                 .minimum_release_age_exclude_prune
-                .then_some(&versions.including_workspace),
+                .then_some(age_excluded),
             prune_trust_policy_excludes: config
                 .prunes_unused_trust_exclusions()
                 .then_some(versions.trust()),

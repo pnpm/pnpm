@@ -241,15 +241,9 @@ impl State {
 
     /// Build the install-wide HTTP client shared by every ecosystem.
     pub(crate) fn new_http_client(config: &Config) -> Result<Arc<ThrottledClient>, InitStateError> {
-        ThrottledClient::for_installs(
-            &config.proxy,
-            &config.tls,
-            &config.tls_by_uri,
-            &config.network_settings(),
-        )
-        .map(|client| client.with_max_sockets_per_host(config.max_sockets))
-        .map(Arc::new)
-        .map_err(InitStateError::Network)
+        pnpm_package_manager::install_http_client(config)
+            .map(Arc::new)
+            .map_err(InitStateError::Network)
     }
 
     /// [`Self::init_with_lockfile`] with a caller-owned install-wide HTTP client.
