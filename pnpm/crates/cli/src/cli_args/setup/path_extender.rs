@@ -192,18 +192,17 @@ pub(crate) enum PathExtenderError {
 
     Io(std::io::Error),
 
-    EnsureFile(pnpm_fs::EnsureFileError),
+    #[display("Failed to update shell config at {}: {error}", path.display())]
+    ShellConfig {
+        path: PathBuf,
+        #[error(source)]
+        error: std::io::Error,
+    },
 }
 
 impl From<std::io::Error> for PathExtenderError {
     fn from(err: std::io::Error) -> Self {
         PathExtenderError::Io(err)
-    }
-}
-
-impl From<pnpm_fs::EnsureFileError> for PathExtenderError {
-    fn from(err: pnpm_fs::EnsureFileError) -> Self {
-        PathExtenderError::EnsureFile(err)
     }
 }
 

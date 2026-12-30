@@ -55,6 +55,7 @@ pub mod lockfile_dir;
 pub(crate) mod lockfile_layout;
 pub mod login;
 pub mod logout;
+pub(crate) mod open_file;
 pub mod outdated;
 pub(crate) mod override_version_references;
 pub mod owner;

@@ -22,7 +22,7 @@ use std::{
 /// A file that holds or may come to hold a credential uses
 /// [`write_atomic_private_if_new`] or [`write_atomic_private`] instead.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    write_tmp_over(path, bytes, InheritMode::Yes, 0o666)
+    write_tmp(path, bytes, ExistingFile::ReplacePreservingMode, 0o666)
 }
 
 /// Like [`write_atomic`], but a new file is readable only by its owner.
@@ -30,7 +30,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// For config files such as `.npmrc` and `auth.ini` that may come to hold a
 /// token. An existing file keeps the mode its owner gave it.
 pub fn write_atomic_private_if_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    write_tmp_over(path, bytes, InheritMode::Yes, 0o600)
+    write_tmp(path, bytes, ExistingFile::ReplacePreservingMode, 0o600)
 }
 
 /// Like [`write_atomic`], but the result is only ever readable by its owner.
@@ -41,15 +41,20 @@ pub fn write_atomic_private_if_new(path: &Path, bytes: &[u8]) -> io::Result<()> 
 /// The file `pnpm login` records a token in also holds ordinary settings, so
 /// it can already exist with the mode an editor gave it.
 pub fn write_atomic_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    write_tmp_over(path, bytes, InheritMode::No, 0o600)
+    write_tmp(path, bytes, ExistingFile::Replace, 0o600)
 }
 
-/// Whether the target's existing mode survives the rename. [`InheritMode::No`]
-/// leaves the creation mode.
+/// Like [`write_atomic`], but fails with [`io::ErrorKind::AlreadyExists`] if
+/// another writer has claimed `path` by the time the file is published.
+pub fn write_atomic_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_tmp(path, bytes, ExistingFile::Keep, 0o666)
+}
+
 #[derive(Clone, Copy)]
-enum InheritMode {
-    Yes,
-    No,
+enum ExistingFile {
+    Keep,
+    Replace,
+    ReplacePreservingMode,
 }
 
 /// Create `path` exclusively with `mode`, less the umask.
@@ -72,23 +77,23 @@ fn create_new_file(path: &Path, mode: u32) -> io::Result<fs::File> {
     crate::wasi_fs::create_new(path, mode)
 }
 
-fn write_tmp_over(path: &Path, bytes: &[u8], inherit: InheritMode, mode: u32) -> io::Result<()> {
+fn write_tmp(path: &Path, bytes: &[u8], destination: ExistingFile, mode: u32) -> io::Result<()> {
     let dir = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty());
     if let Some(parent) = dir {
         fs::create_dir_all(parent)?;
     }
-    // Tracked around the create, so no interrupt finds the temp file
-    // unregistered. A colliding random name fails the create, which releases
-    // its registration, and is retried under a new one.
-    let inherited = match inherit {
-        InheritMode::Yes => existing_mode(path),
-        InheritMode::No => None,
+    let inherited = match destination {
+        ExistingFile::ReplacePreservingMode => existing_mode(path),
+        ExistingFile::Keep | ExistingFile::Replace => None,
     };
     // A replacement starts at the mode it will end with, so its contents are
     // never readable by more users than the file it replaces.
     let creation_mode = inherited.map_or(mode, |existing| existing & 0o777);
+    // Tracked around the create, so no interrupt finds the temp file
+    // unregistered. A colliding random name fails the create, which releases
+    // its registration, and is retried under a new one.
     #[expect(
         clippy::collection_is_never_read,
         reason = "holds the temp file registered until the rename publishes it"
@@ -107,7 +112,14 @@ fn write_tmp_over(path: &Path, bytes: &[u8], inherit: InheritMode, mode: u32) ->
     if let Some(existing) = inherited {
         set_mode(tmp.as_file(), existing)?;
     }
-    let mut temporary = tmp.into_temp_path();
+    let temporary = tmp.into_temp_path();
+    match destination {
+        ExistingFile::Keep => temporary.persist_noclobber(path).map_err(|error| error.error),
+        ExistingFile::Replace | ExistingFile::ReplacePreservingMode => replace(temporary, path),
+    }
+}
+
+fn replace(mut temporary: tempfile::TempPath, path: &Path) -> io::Result<()> {
     // `fs::rename`, not `TempPath::persist`: on Windows only the former
     // reaches a path longer than `MAX_PATH`.
     crate::retry::retry_transient_file_locks(|| fs::rename(&temporary, path))?;

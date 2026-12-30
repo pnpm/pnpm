@@ -478,6 +478,82 @@ fn append_to_an_existing_config_file() {
     assert_eq!(written, "\n# pnpm\nexport FOO=1\n# pnpm end\n");
 }
 
+#[cfg(unix)]
+#[test]
+fn appending_preserves_owner_only_permissions() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempfile::tempdir().unwrap();
+    let config_file = dir.path().join(".bashrc");
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(&config_file, "export FOO=1\n").unwrap();
+    fs::set_permissions(&config_file, fs::Permissions::from_mode(0o600)).unwrap();
+
+    let content = wrap_section("pnpm", "export BAR=2");
+    update_shell_config(&config_file, &content, &[], &opts(false)).unwrap();
+
+    assert_eq!(
+        fs::metadata(&config_file)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600,
+    );
+    assert_eq!(fs::read_to_string(config_file).unwrap(), format!("export FOO=1\n\n{content}\n"));
+}
+
+#[cfg(unix)]
+#[test]
+fn replacing_a_section_preserves_the_symlink_and_target_mode() {
+    use std::os::unix::fs::{
+        PermissionsExt as _,
+        symlink,
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let config_file = dir.path().join(".zshrc");
+    let target = dir.path().join("dotfiles/zshrc");
+    fs::create_dir(dir.path().join("dotfiles")).unwrap();
+    fs::write(&target, "before\n# pnpm\nexport FOO=old\n# pnpm end\nafter\n").unwrap();
+    fs::set_permissions(&target, fs::Permissions::from_mode(0o640)).unwrap();
+    symlink("dotfiles/zshrc", &config_file).unwrap();
+
+    let content = wrap_section("pnpm", "export FOO=new");
+    let (change, _) = update_shell_config(&config_file, &content, &[], &opts(true)).unwrap();
+
+    assert_eq!(change, ConfigFileChangeType::Modified);
+    assert_eq!(fs::read_link(&config_file).unwrap(), Path::new("dotfiles/zshrc"));
+    assert_eq!(
+        fs::metadata(&target)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o640,
+    );
+    assert_eq!(fs::read_to_string(target).unwrap(), format!("before\n{content}\nafter\n"));
+}
+
+#[cfg(unix)]
+#[test]
+fn setup_leaves_a_dangling_config_link_intact() {
+    let dir = tempfile::tempdir().unwrap();
+    let config_file = dir.path().join(".bashrc");
+    let target = dir.path().join("missing");
+    std::os::unix::fs::symlink(&target, &config_file).unwrap();
+
+    let content = wrap_section("pnpm", "export FOO=1");
+    let error = update_shell_config(&config_file, &content, &[], &opts(true)).unwrap_err();
+    let PathExtenderError::ShellConfig { path, error } = error else {
+        panic!("unexpected error: {error:?}");
+    };
+    assert_eq!(path, config_file);
+    assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+    assert_eq!(fs::read_link(config_file).unwrap(), target);
+    assert!(!target.try_exists().unwrap());
+}
+
 #[test]
 fn skip_when_the_config_is_already_present() {
     let dir = tempfile::tempdir().expect("create temp dir");

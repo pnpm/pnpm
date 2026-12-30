@@ -22,6 +22,11 @@ If `pnpm setup` cannot tell which shell configuration file to update, for exampl
 in a container where `SHELL` is not set, it still installs pnpm. It then prints the
 `PNPM_HOME` and `PATH` lines to add to your shell configuration yourself.
 
+If your shell configuration file is a symlink, `pnpm setup` updates the file it
+points to. You must own both the link and its target. If the target is missing
+or someone else manages it, use `pnpm setup --no-modify-path` to print the
+lines to add yourself.
+
 On Windows, if the registry environment values cannot be read or written,
 `pnpm setup` still installs pnpm. It prints commands to set `PNPM_HOME` and
 `PATH` in the current PowerShell session. Add these commands to your PowerShell

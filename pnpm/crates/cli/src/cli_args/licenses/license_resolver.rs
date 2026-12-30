@@ -1,7 +1,7 @@
 use super::super::stored_package::StoredPackage;
-use crate::cli_args::license_file::{
-    MAX_LICENSE_FILE_SIZE,
-    open_no_follow_async,
+use crate::cli_args::{
+    license_file::MAX_LICENSE_FILE_SIZE,
+    open_file::open_no_follow_async,
 };
 use pnpm_package_manifest::person_name;
 use regex::Regex;

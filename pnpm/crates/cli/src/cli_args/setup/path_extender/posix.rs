@@ -15,6 +15,7 @@ use super::{
     PathExtenderError,
     PathExtenderReport,
 };
+use crate::cli_args::open_file::open_no_follow;
 use pnpm_text_section::{
     find_sections,
     wrap_section,
@@ -22,6 +23,7 @@ use pnpm_text_section::{
 use std::{
     ffi::OsString,
     fs,
+    io,
     path::{
         Path,
         PathBuf,
@@ -327,18 +329,20 @@ fn update_shell_config(
     outdated: &[String],
     opts: &AddDirToEnvPathOpts,
 ) -> Result<(ConfigFileChangeType, String), PathExtenderError> {
-    if !config_file.exists() {
-        if let Some(parent) = config_file.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        write_config(config_file, &format!("{new_content}\n"))?;
+    let config_error =
+        |error| PathExtenderError::ShellConfig { path: config_file.to_path_buf(), error };
+    let Some((target, config_content)) = read_config(config_file).map_err(config_error)? else {
+        pnpm_fs::write_atomic_new(config_file, format!("{new_content}\n").as_bytes())
+            .map_err(config_error)?;
         return Ok((ConfigFileChangeType::Created, String::new()));
-    }
-    let config_content = fs::read_to_string(config_file)?;
+    };
+    let write_config = |content: &str| {
+        pnpm_fs::write_atomic_private_if_new(&target, content.as_bytes()).map_err(config_error)
+    };
     let Some((matched_range, old_settings)) =
         find_section(&config_content, opts.config_section_name)
     else {
-        write_config(config_file, &format!("{config_content}\n{new_content}\n"))?;
+        write_config(&format!("{config_content}\n{new_content}\n"))?;
         return Ok((ConfigFileChangeType::Appended, String::new()));
     };
     let current = config_content[matched_range].replace("\r\n", "\n");
@@ -351,20 +355,40 @@ fn update_shell_config(
         }
         let new_config_content =
             replace_section(&config_content, new_content, opts.config_section_name);
-        write_config(config_file, &new_config_content)?;
+        write_config(&new_config_content)?;
         return Ok((ConfigFileChangeType::Modified, old_settings));
     }
     Ok((ConfigFileChangeType::Skipped, old_settings))
 }
 
-/// Overwrite the rc file crash-safely via [`pnpm_fs::ensure_file`], the
-/// repo's hardened atomic writer: it writes through a unique sibling temp
-/// file opened with `O_CREAT|O_EXCL` (so it never follows a pre-seeded
-/// symlink or truncates an attacker-planted path) and renames it over the
-/// target.
-fn write_config(path: &Path, content: &str) -> Result<(), PathExtenderError> {
-    pnpm_fs::ensure_file(path, content.as_bytes(), None)?;
-    Ok(())
+/// Resolve an existing dotfile link once for both the read and the rename.
+/// A dangling link is an error, since creating its target could write to an
+/// unintended location.
+fn read_config(path: &Path) -> io::Result<Option<(PathBuf, String)>> {
+    let entry = match fs::symlink_metadata(path) {
+        Ok(entry) => entry,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let is_link = entry.is_symlink();
+    let target = if is_link { fs::canonicalize(path)? } else { path.to_path_buf() };
+    let file = open_no_follow(&target)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "Expected a regular file"));
+    }
+    #[cfg(unix)]
+    if is_link {
+        use std::os::unix::fs::MetadataExt as _;
+        let user = pnpm_ffi_process::effective_user_id();
+        if entry.uid() != user || metadata.uid() != user {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "The shell config link and its target must both belong to the current user",
+            ));
+        }
+    }
+    Ok(Some((target, io::read_to_string(file)?)))
 }
 
 fn select_section(
