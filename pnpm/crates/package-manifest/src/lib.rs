@@ -2,6 +2,7 @@
 #![cfg_attr(dylint_lib = "perfectionist", register_tool(perfectionist))]
 pub mod package_manager_spec;
 pub use bins::{
+    EnvAssignment,
     MAX_PRECALCULATED_BINS,
     MAX_PRECALCULATED_BINS_BYTES,
     PackageBin,

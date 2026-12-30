@@ -1,3 +1,4 @@
+use crate::_utils::pnpm_in;
 #[cfg(unix)]
 use crate::_utils::write_executable;
 use assert_cmd::prelude::*;
@@ -208,6 +209,43 @@ fn exec_runs_binary_from_node_modules_bin() {
         .assert()
         .success();
     assert!(marker_path.exists(), "the binary in node_modules/.bin should have run");
+
+    drop(root);
+}
+
+/// The kernel hands a bin that starts with `env -S KEY=value node` to `env`,
+/// which sets the variable. Running it as a command of the project sets it too.
+#[test]
+fn exec_sets_the_variables_a_bin_shebang_assigns() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let package = workspace.join("fixture");
+    fs::create_dir(&package).expect("create the package");
+    fs::write(
+        package.join("package.json"),
+        r#"{ "name": "env-cli", "version": "1.0.0", "bin": { "show-env": "bin.js" } }"#,
+    )
+    .expect("write the package manifest");
+    fs::write(
+        package.join("bin.js"),
+        "#!/usr/bin/env -S SHIM_ENV=1 node\nconsole.log(process.env.SHIM_ENV)\n",
+    )
+    .expect("write the bin");
+    fs::write(
+        workspace.join("package.json"),
+        r#"{ "name": "project", "private": true, "dependencies": { "env-cli": "file:./fixture" } }"#,
+    )
+    .expect("write the project manifest");
+    pacquet
+        .with_args(["install", "--offline"])
+        .assert()
+        .success();
+
+    pnpm_in(&workspace)
+        .with_args(["exec", "show-env"])
+        .without_env("SHIM_ENV")
+        .assert()
+        .success()
+        .stdout("1\n");
 
     drop(root);
 }

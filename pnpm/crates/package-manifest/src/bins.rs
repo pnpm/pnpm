@@ -1,8 +1,13 @@
+pub use env_prefix::EnvAssignment;
 pub use pnpm_relative_path::{
     normalize_bin_path,
     normalize_package_relative_path,
 };
 
+use env_prefix::{
+    split_first_word,
+    strip_env_prefix,
+};
 use std::{
     collections::BTreeMap,
     path::Path,
@@ -24,6 +29,9 @@ pub const MAX_PRECALCULATED_BINS_BYTES: usize = 8 * 1024;
 /// Detected runtime for a target script.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScriptRuntime {
+    /// Variables the shebang sets through `env`, in order. Empty when the
+    /// runtime came from the extension fallback.
+    pub env: Vec<EnvAssignment>,
     /// The interpreter to invoke. `None` means "exec the file directly".
     pub prog: Option<String>,
     /// Extra arguments declared after the interpreter in the shebang. Empty
@@ -33,11 +41,12 @@ pub struct ScriptRuntime {
 
 impl ScriptRuntime {
     /// Whether `prog` and `args` hold only the characters a generated shim
-    /// embeds unquoted. A runtime that fails this check is never written into
-    /// a shim.
+    /// embeds unquoted, and every assignment in `env` is one a shim can quote. A
+    /// runtime that fails this check is never written into a shim.
     #[must_use]
     pub fn is_shell_safe(&self) -> bool {
         is_shell_safe_runtime(self.prog.as_deref(), &self.args)
+            && self.env.iter().all(EnvAssignment::is_shell_safe)
     }
 }
 
@@ -76,16 +85,23 @@ impl PackageBin {
         if self.prog.is_none() && self.args.is_empty() {
             None
         } else {
-            Some(ScriptRuntime { prog: self.prog.clone(), args: self.args.clone() })
+            Some(ScriptRuntime {
+                env: Vec::new(),
+                prog: self.prog.clone(),
+                args: self.args.clone(),
+            })
         }
     }
 
+    /// `None` when `runtime` sets variables, which the serialized form cannot
+    /// carry.
     #[must_use]
-    pub fn from_path_and_runtime(path: String, runtime: Option<ScriptRuntime>) -> Self {
-        match runtime {
-            Some(ScriptRuntime { prog, args }) => Self { path, prog, args },
-            None => Self { path, prog: None, args: String::new() },
-        }
+    pub fn from_path_and_runtime(path: String, runtime: Option<ScriptRuntime>) -> Option<Self> {
+        let Some(ScriptRuntime { env, prog, args }) = runtime else {
+            return Some(Self { path, prog: None, args: String::new() });
+        };
+        env.is_empty()
+            .then_some(Self { path, prog, args })
     }
 }
 
@@ -141,7 +157,7 @@ pub fn infer_script_runtime_from_shebang(
         .unwrap_or("");
     let prog = extension_program(extension)?;
     let args = if prog == "cmd" { "/C" } else { "" };
-    Some(ScriptRuntime { prog: Some(prog.to_string()), args: args.to_string() })
+    Some(ScriptRuntime { env: Vec::new(), prog: Some(prog.to_string()), args: args.to_string() })
 }
 
 /// Infer the runtime for `path` from up to the first 512 bytes of its content,
@@ -177,7 +193,11 @@ pub fn parse_shebang_from_bytes(bytes: &[u8]) -> Option<ScriptRuntime> {
 }
 
 /// Parses the shebang against the grammar
-/// `^#!\s*(?:/usr/bin/env(?:\s+-S\s*)?)?\s*([^ \t]+)(.*)$`.
+/// `^#!\s*(?:/usr/bin/env(?:\s+-S)?\s*(ASSIGNMENT\s+)*)?\s*([^ \t]+)(.*)$`,
+/// where `ASSIGNMENT` is a `NAME=value` word without quotes, backslashes, or
+/// `$`, whose value `env` would not take literally. An assignment that has one
+/// ends up in `prog`, which [`ScriptRuntime::is_shell_safe`] rejects. A line
+/// that only assigns variables gives `None`.
 ///
 /// `args` is captured **including the leading whitespace** that
 /// separates it from `prog`; everything from after `prog`'s end of
@@ -187,32 +207,12 @@ pub fn parse_shebang_from_bytes(bytes: &[u8]) -> Option<ScriptRuntime> {
 #[must_use]
 pub fn parse_shebang(line: &str) -> Option<ScriptRuntime> {
     let rest = line.strip_prefix("#!")?.trim_start();
-    let (rest, _) = strip_env_prefix(rest);
-    let rest = rest.trim_start();
-
-    let (prog, args) = match rest.find([' ', '\t']) {
-        Some(idx) => rest.split_at(idx),
-        None => (rest, ""),
-    };
-
+    let (env, command) = strip_env_prefix(rest);
+    let (prog, args) = split_first_word(command);
     if prog.is_empty() {
         return None;
     }
-
-    Some(ScriptRuntime { prog: Some(prog.to_string()), args: args.to_string() })
-}
-
-/// Strip a leading `/usr/bin/env`, optionally followed by `-S`, from the
-/// shebang body. Returns the remainder and whether `env` was present.
-fn strip_env_prefix(input: &str) -> (&str, bool) {
-    let Some(rest) = input.strip_prefix("/usr/bin/env") else {
-        return (input, false);
-    };
-    if !rest.is_empty() && !rest.starts_with([' ', '\t']) {
-        return (input, false);
-    }
-    let trimmed = rest.trim_start();
-    (trimmed.strip_prefix("-S").unwrap_or(trimmed), true)
+    Some(ScriptRuntime { env, prog: Some(prog.to_string()), args: args.to_string() })
 }
 
 /// The `<command>` / `<relative path>` pairs a `bin` field declares. A string
@@ -329,10 +329,8 @@ pub fn resolve_package_bins_with<'files>(
     for (bin_name, normalized) in bin_paths {
         let shebang = shebang_for(&normalized);
         let runtime = infer_script_runtime_from_shebang(Path::new(&normalized), shebang);
-        let pkg_bin = PackageBin::from_path_and_runtime(normalized, runtime);
-        if !pkg_bin.is_valid() {
-            return None;
-        }
+        let pkg_bin =
+            PackageBin::from_path_and_runtime(normalized, runtime).filter(PackageBin::is_valid)?;
         bins.insert(bin_name, pkg_bin);
     }
     is_within_precalculated_bins_budget(&bins).then_some(bins)
@@ -360,10 +358,8 @@ pub fn resolve_package_bins_from_cas_paths<CasPath: AsRef<Path>, Hasher: std::ha
         let cas_path = cas_paths.get(&normalized)?;
         let filled = read_file_head(cas_path.as_ref(), &mut head)?;
         let runtime = infer_script_runtime_from_head(Path::new(&normalized), &head[..filled]);
-        let pkg_bin = PackageBin::from_path_and_runtime(normalized, runtime);
-        if !pkg_bin.is_valid() {
-            return None;
-        }
+        let pkg_bin =
+            PackageBin::from_path_and_runtime(normalized, runtime).filter(PackageBin::is_valid)?;
         bins.insert(bin_name, pkg_bin);
     }
     is_within_precalculated_bins_budget(&bins).then_some(bins)
@@ -504,6 +500,8 @@ fn bin_dir_entry_name<'path>(file_path: &'path str, bin_dir: &str) -> Option<&'p
         .unwrap_or(file_path);
     is_safe_bin_name(file_name).then_some(file_name)
 }
+
+mod env_prefix;
 
 #[cfg(test)]
 mod tests;

@@ -13,6 +13,7 @@ use super::{
 };
 use crate::process::Command;
 use pnpm_cmd_shim::{
+    EnvAssignment,
     Host as CmdShimHost,
     ScriptRuntime,
     search_script_runtime,
@@ -29,11 +30,11 @@ use std::{
     },
 };
 
-/// Run the global target the way a direct cmd-shim would: a script runs
-/// under the interpreter its shebang names, taken from the bin dir when a
-/// sibling of that name is installed there (so a global tool runs on the
-/// global `node` shim) and from `PATH` otherwise; anything else executes
-/// as it is. A target-less shim has nothing to run and says so.
+/// Run the global target the way a direct cmd-shim would: a script runs with
+/// the variables its shebang sets, under the interpreter it names, taken from
+/// the bin dir when a sibling of that name is installed there (so a global
+/// tool runs on the global `node` shim) and from `PATH` otherwise; anything
+/// else executes as it is. A target-less shim has nothing to run and says so.
 pub(super) fn run_global_target(shim: &ShimInvocation<'_>, args: &[OsString]) -> i32 {
     let target = match shim.target {
         ShimTarget::Installed(target) => target,
@@ -58,13 +59,15 @@ pub(super) fn run_global_target(shim: &ShimInvocation<'_>, args: &[OsString]) ->
         // `.cmd` and `.bat` targets go to `Command::new` directly (see
         // `exec_program_with_path`) rather than through an explicit `cmd`.
         Ok(Some(ScriptRuntime {
+            env,
             prog: Some(prog),
             args: shebang_args,
         })) if prog != "cmd" => {
             let mut argv = split_shebang_args(&shebang_args);
             argv.push(target.into());
             argv.extend_from_slice(args);
-            exec_program(&interpreter_path(shim.bin_dir, &prog), &argv)
+            let program = interpreter_path(shim.bin_dir, &prog);
+            exec_program_with_env(&program, &[], &shebang_variables(&env), &argv)
         }
         Ok(_) => exec_program(target, args),
         Err(error) => {
@@ -111,6 +114,28 @@ fn interpreter_path(bin_dir: &Path, prog: &str) -> PathBuf {
     PathBuf::from(prog)
 }
 
+fn shebang_variables(assignments: &[EnvAssignment]) -> Vec<(&str, OsString)> {
+    let mut variables: Vec<(&str, OsString)> = Vec::new();
+    for assignment in assignments {
+        let name = assignment.name.as_str();
+        let mut value = OsString::new();
+        if assignment.extends_callers_value()
+            && let Some(current) = variables
+                .iter()
+                .rfind(|(earlier, _)| *earlier == name)
+                .map(|(_, value)| value.clone())
+                .or_else(|| std::env::var_os(name))
+            && !current.is_empty()
+        {
+            value.push(current);
+            value.push(" ");
+        }
+        value.push(&assignment.value);
+        variables.push((name, value));
+    }
+    variables
+}
+
 /// The interpreter arguments a shebang carries, split the way the shell
 /// running a cmd-shim would split them. A line the shell could not parse
 /// (an unbalanced quote) falls back to whitespace splitting.
@@ -137,19 +162,22 @@ pub(super) fn exec_program_with_bin_dirs(
     bin_dirs: &[PathBuf],
     args: &[OsString],
 ) -> i32 {
-    exec_program_with_env(program, bin_dirs, &[], args)
+    exec_program_with_env::<&OsStr>(program, bin_dirs, &[], args)
 }
 
 /// [`exec_program_with_bin_dirs`], with `env` set for the program too.
-pub(super) fn exec_program_with_env(
+pub(super) fn exec_program_with_env<Value: AsRef<OsStr>>(
     program: &Path,
     bin_dirs: &[PathBuf],
-    env: &[(&str, &OsStr)],
+    env: &[(&str, Value)],
     args: &[OsString],
 ) -> i32 {
     match program_command(program, args, bin_dirs) {
         Ok(mut command) => {
-            command.envs(env.iter().copied());
+            command.envs(
+                env.iter()
+                    .map(|(name, value)| (name, value)),
+            );
             exec_command(program, command)
         }
         Err(code) => code,
@@ -252,3 +280,6 @@ fn exec_command(program: &Path, mut command: Command) -> i32 {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

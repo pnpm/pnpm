@@ -1,4 +1,5 @@
 pub use pnpm_package_manifest::{
+    EnvAssignment,
     ScriptRuntime,
     extension_program,
     parse_shebang,
@@ -31,6 +32,13 @@ mod wasm;
 
 use crate::capabilities::FsReadHead;
 use pnpm_package_manifest::infer_script_runtime_from_shebang;
+use shebang_env::{
+    for_windows_host,
+    is_env_sh_exportable,
+    names_interpreter,
+    runtime_env,
+    write_cmd_env,
+};
 use std::{
     fmt::Write as _,
     io,
@@ -52,12 +60,15 @@ pub fn search_script_runtime<Sys: FsReadHead>(path: &Path) -> io::Result<Option<
 }
 
 /// [`search_script_runtime`] for a runtime that a shim will embed. A shebang
-/// that fails [`ScriptRuntime::is_shell_safe`] counts as absent, so the
-/// runtime comes from the extension, or the file runs directly.
+/// that fails [`ScriptRuntime::is_shell_safe`], or that sets a variable the sh
+/// shim cannot export, counts as absent, so the runtime comes from the
+/// extension, or the file runs directly.
 pub fn search_shim_script_runtime<Sys: FsReadHead>(
     path: &Path,
 ) -> io::Result<Option<ScriptRuntime>> {
-    let runtime_from_shebang = read_shebang::<Sys>(path)?.filter(ScriptRuntime::is_shell_safe);
+    let runtime_from_shebang = read_shebang::<Sys>(path)?
+        .filter(ScriptRuntime::is_shell_safe)
+        .filter(|runtime| is_env_sh_exportable(&runtime.env));
     Ok(infer_script_runtime_from_shebang(path, runtime_from_shebang))
 }
 
@@ -68,7 +79,13 @@ fn read_shebang<Sys: FsReadHead>(path: &Path) -> io::Result<Option<ScriptRuntime
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     };
-    Ok(parse_shebang_from_bytes(&buffer[..read]))
+    let head = &buffer[..read];
+    if read == buffer.len() && !head.contains(&b'\n') {
+        // The end of the line is missing, and the last word may be cut short.
+        return Ok(None);
+    }
+    let runtime = parse_shebang_from_bytes(head).filter(names_interpreter);
+    Ok(if cfg!(windows) { runtime.map(for_windows_host) } else { runtime })
 }
 
 /// Read up to `buf.len()` bytes from `path` into `buf`, looping over
@@ -185,10 +202,11 @@ pub(crate) fn generate_cmd_shim_for_target(
         cmd.push_str("@SETLOCAL DisableDelayedExpansion\r\n");
     }
 
+    write_cmd_env(&mut cmd, runtime_env(runtime));
     write_cmd_node_path(&mut cmd, node_path);
 
     match runtime {
-        Some(ScriptRuntime { prog: Some(prog), args }) => {
+        Some(ScriptRuntime { prog: Some(prog), args, .. }) => {
             let prog = cmd_escape(prog);
             let args = cmd_escape(args);
             let long_prog = format!(r#""%~dp0\{prog}.exe""#);
@@ -353,3 +371,5 @@ mod sh_anchored_target;
 mod sh_exec_lines;
 
 mod sh;
+
+mod shebang_env;

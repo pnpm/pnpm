@@ -106,7 +106,8 @@ fn write_node_bin(bin_dir: &Path, name: &str, body: &str) {
     fs::create_dir_all(bin_dir).expect("create the bin directory");
     let target = bin_dir.join(format!("{name}.cjs"));
     fs::write(&target, body).expect("write the bin program");
-    let node = ScriptRuntime { prog: Some("node".to_owned()), args: String::new() };
+    let node =
+        ScriptRuntime { env: Vec::new(), prog: Some("node".to_owned()), args: String::new() };
 
     #[cfg(windows)]
     {

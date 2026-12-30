@@ -52,6 +52,7 @@ mod pwsh_encoding;
 mod pwsh_quoting;
 mod relocatable;
 mod replaced_batch;
+mod shebang_env;
 
 #[test]
 fn parses_env_node_shebang() {
@@ -162,7 +163,7 @@ fn generate_sh_shim_header_carries_the_hardened_helper_line() {
 fn generate_sh_shim_matches_pnpm_typical_case() {
     let target = Path::new("/proj/node_modules/typescript/bin/tsc");
     let shim = Path::new("/proj/node_modules/.bin/tsc");
-    let runtime = ScriptRuntime { prog: Some("node".into()), args: String::new() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: Some("node".into()), args: String::new() };
     let body = generate_sh_shim(target, shim, Some(&runtime), &[], None);
 
     assert!(body.starts_with("#!/bin/sh\n"), "shebang must come first");
@@ -311,7 +312,7 @@ fn posix_shim_header_normalizes_windows_backslash_paths_without_echo_escapes() {
 fn is_shim_pointing_at_accepts_relative_and_absolute_markers() {
     let target = Path::new("/p/node_modules/typescript/bin/tsc");
     let shim = Path::new("/p/node_modules/.bin/tsc");
-    let runtime = ScriptRuntime { prog: Some("node".into()), args: String::new() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: Some("node".into()), args: String::new() };
     for relocatable_root in [None, Some(Path::new("/p"))] {
         let body = generate_sh_shim(target, shim, Some(&runtime), &[], relocatable_root);
         assert!(is_shim_pointing_at(&body, shim, target), "{relocatable_root:?}:\n{body}");
@@ -380,7 +381,7 @@ fn generate_sh_shim_emits_direct_exec_when_no_runtime() {
 fn generate_sh_shim_threads_args_when_prog_is_none() {
     let target = Path::new("/p/cli");
     let shim = Path::new("/p/.bin/cli");
-    let runtime = ScriptRuntime { prog: None, args: "--flag".to_string() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: None, args: "--flag".to_string() };
     let body = generate_sh_shim(target, shim, Some(&runtime), &[], None);
     assert!(
         body.contains("exec \"$basedir_abs\"/'../cli' --flag \"$@\"\nexit $?\n"),
@@ -403,7 +404,7 @@ fn generate_sh_shim_uses_absolute_target_when_no_common_prefix() {
     // whose parent is empty.
     let target = Path::new("/abs/elsewhere/cli");
     let shim = Path::new("local-shim");
-    let runtime = ScriptRuntime { prog: Some("node".into()), args: String::new() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: Some("node".into()), args: String::new() };
     let body = generate_sh_shim(target, shim, Some(&runtime), &[], None);
     assert!(
         body.contains("'/abs/elsewhere/cli'"),
@@ -525,7 +526,10 @@ fn search_shim_script_runtime_ignores_a_shebang_with_shell_syntax() {
         let js = tmp.path().join("script.js");
         std::fs::write(&js, format!("{shebang}\nbody\n")).unwrap();
         let rt = search_shim_script_runtime::<Host>(&js).unwrap().expect("extension fallback");
-        assert_eq!(rt, ScriptRuntime { prog: Some("node".to_string()), args: String::new() });
+        assert_eq!(
+            rt,
+            ScriptRuntime { env: Vec::new(), prog: Some("node".to_string()), args: String::new() },
+        );
 
         let bare = tmp.path().join("script");
         std::fs::write(&bare, format!("{shebang}\nbody\n")).unwrap();
@@ -576,7 +580,8 @@ fn upper_case_cmd_switch_changes_only_the_first_standalone_switch() {
 fn generate_sh_shim_excludes_only_the_upper_cased_switch_from_msys_conversion() {
     let target = Path::new("/proj/node_modules/foo/src.bat");
     let shim = Path::new("/proj/node_modules/.bin/foo");
-    let runtime = ScriptRuntime { prog: Some("cmd".into()), args: "/c echo /c".into() };
+    let runtime =
+        ScriptRuntime { env: Vec::new(), prog: Some("cmd".into()), args: "/c echo /c".into() };
     let body = generate_sh_shim(target, shim, Some(&runtime), &[], None);
     assert!(
         body.contains(
@@ -591,7 +596,7 @@ fn generate_sh_shim_excludes_only_the_upper_cased_switch_from_msys_conversion() 
 fn a_shim_that_doubles_the_cmd_switch_is_outdated() {
     let target = Path::new("/proj/node_modules/foo/src.bat");
     let shim = Path::new("/proj/node_modules/.bin/foo");
-    let runtime = ScriptRuntime { prog: Some("cmd".into()), args: "/C".into() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: Some("cmd".into()), args: "/C".into() };
     let body = generate_sh_shim(target, shim, Some(&runtime), &[], None);
     assert!(!is_sh_shim_msys_cmd_switch_doubled(&body), "body was:\n{body}");
     let outdated = body.replace("exec cmd /C ", "exec cmd //C ");
@@ -611,7 +616,7 @@ fn strip_exe_suffix_is_case_insensitive() {
 fn generate_sh_shim_uses_windows_target_only_for_exe_and_msys_branches() {
     let target = Path::new("/proj/node_modules/foo/src.bat");
     let shim = Path::new("/proj/node_modules/.bin/foo");
-    let runtime = ScriptRuntime { prog: Some("cmd".into()), args: "/C".into() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: Some("cmd".into()), args: "/C".into() };
     let body = generate_sh_shim(target, shim, Some(&runtime), &[], None);
 
     assert!(
@@ -624,7 +629,7 @@ fn generate_sh_shim_uses_windows_target_only_for_exe_and_msys_branches() {
 fn generate_sh_shim_checks_path_before_exe_fallback() {
     let target = Path::new("/proj/node_modules/foo/src.sh");
     let shim = Path::new("/proj/node_modules/.bin/foo");
-    let runtime = ScriptRuntime { prog: Some("sh".into()), args: String::new() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: Some("sh".into()), args: String::new() };
     let body = generate_sh_shim(target, shim, Some(&runtime), &[], None);
 
     assert!(
@@ -637,7 +642,8 @@ fn generate_sh_shim_checks_path_before_exe_fallback() {
 fn generate_sh_shim_does_not_append_exe_twice() {
     let target = Path::new("/proj/node_modules/foo/src.bat");
     let shim = Path::new("/proj/node_modules/.bin/foo");
-    let runtime = ScriptRuntime { prog: Some("cmd.exe".into()), args: "/C".into() };
+    let runtime =
+        ScriptRuntime { env: Vec::new(), prog: Some("cmd.exe".into()), args: "/C".into() };
     let body = generate_sh_shim(target, shim, Some(&runtime), &[], None);
 
     assert!(!body.contains("cmd.exe.exe"), "explicit .exe runtime must not double suffix:\n{body}");
@@ -834,7 +840,7 @@ fn read_head_filled_propagates_io_error_from_fake() {
 fn generate_cmd_shim_matches_pnpm_template() {
     let target = Path::new("/proj/node_modules/typescript/bin/tsc");
     let shim = Path::new("/proj/node_modules/.bin/tsc.cmd");
-    let runtime = ScriptRuntime { prog: Some("node".into()), args: String::new() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: Some("node".into()), args: String::new() };
     let body = generate_cmd_shim(target, shim, Some(&runtime), &[], CmdShimBatch::Kept);
 
     assert!(body.starts_with("@SETLOCAL\r\n"), "must start with @SETLOCAL CRLF");
@@ -889,7 +895,7 @@ fn generate_cmd_shim_ending_the_batch_sets_no_node_path() {
 fn generate_cmd_shim_keeps_the_batch_for_an_interpreted_target() {
     let target = Path::new("/proj/node_modules/pnpm/bin/pnpm.cjs");
     let shim = Path::new("/proj/node_modules/.bin/pnpm.cmd");
-    let runtime = ScriptRuntime { prog: Some("node".into()), args: String::new() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: Some("node".into()), args: String::new() };
     let node_path = ["/proj/node_modules".to_string()];
     assert_eq!(
         generate_cmd_shim(
@@ -907,7 +913,7 @@ fn generate_cmd_shim_keeps_the_batch_for_an_interpreted_target() {
 fn generate_cmd_shim_ending_the_batch_keeps_shebang_args() {
     let target = Path::new("/p/cli");
     let shim = Path::new("/p/.bin/cli.cmd");
-    let runtime = ScriptRuntime { prog: None, args: " --50%".into() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: None, args: " --50%".into() };
     let body =
         generate_cmd_shim(target, shim, Some(&runtime), &[], CmdShimBatch::EndedBeforeTarget);
     assert!(body.ends_with(" & \"%~dp0\\..\\cli\"  --50%% %*\r\n"), "body:\n{body}");
@@ -934,7 +940,11 @@ fn generate_cmd_shim_escapes_percent_in_paths() {
 fn generate_cmd_shim_escapes_percent_in_prog_and_args() {
     let target = Path::new("/proj/pkg/cli");
     let shim = Path::new("/proj/node_modules/.bin/cli.cmd");
-    let runtime = ScriptRuntime { prog: Some("/50%OS%bin/sh".into()), args: "-x %OS%".into() };
+    let runtime = ScriptRuntime {
+        env: Vec::new(),
+        prog: Some("/50%OS%bin/sh".into()),
+        args: "-x %OS%".into(),
+    };
     let body = generate_cmd_shim(target, shim, Some(&runtime), &[], CmdShimBatch::Kept);
 
     assert!(
@@ -951,7 +961,7 @@ fn generate_cmd_shim_escapes_percent_in_prog_and_args() {
 fn generate_pwsh_shim_matches_pnpm_template() {
     let target = Path::new("/proj/node_modules/typescript/bin/tsc");
     let shim = Path::new("/proj/node_modules/.bin/tsc.ps1");
-    let runtime = ScriptRuntime { prog: Some("node".into()), args: String::new() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: Some("node".into()), args: String::new() };
     let body = generate_pwsh_shim(target, shim, Some(&runtime), &[]);
 
     assert!(body.starts_with("#!/usr/bin/env pwsh\n"), "ps1 shim must start with pwsh shebang");
@@ -1074,7 +1084,7 @@ fn plant_shimmed_tool(root: &Path) -> PathBuf {
     write_executable(&bin_dir.join("node.exe"), "#!/bin/sh\necho hijacked\n");
 
     let shim = bin_dir.join("tsc");
-    let runtime = ScriptRuntime { prog: Some("node".into()), args: String::new() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: Some("node".into()), args: String::new() };
     write_executable(&shim, &generate_sh_shim(&target, &shim, Some(&runtime), &[], None));
     std::os::unix::fs::symlink("tsc", bin_dir.join("tsc-link")).unwrap();
     bin_dir
@@ -1459,7 +1469,7 @@ fn a_shim_run_from_git_bash_hands_node_the_windows_node_path() {
         .join("node_modules")
         .to_string_lossy()
         .into_owned();
-    let runtime = ScriptRuntime { prog: Some("node".into()), args: String::new() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: Some("node".into()), args: String::new() };
     let body =
         generate_sh_shim(&target, &shim, Some(&runtime), std::slice::from_ref(&node_path), None);
     std::fs::write(&shim, body).unwrap();
@@ -1487,7 +1497,7 @@ fn a_shim_hands_node_on_path_the_windows_target_without_msys_path_conversion() {
     let target = tmp.path().join("tool.js");
     std::fs::write(&target, "process.stdout.write('SHIM_OK')\n").unwrap();
     let shim = tmp.path().join("tool");
-    let runtime = ScriptRuntime { prog: Some("node".into()), args: String::new() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: Some("node".into()), args: String::new() };
     let body = generate_sh_shim(&target, &shim, Some(&runtime), &[], None);
     std::fs::write(&shim, body).unwrap();
 
@@ -1526,7 +1536,8 @@ fn a_shim_runs_a_cmd_target_in_every_msys_conversion_mode() {
     let shim = tmp.path().join("tool");
 
     for switch in ["/C", "/c"] {
-        let runtime = ScriptRuntime { prog: Some("cmd".into()), args: switch.into() };
+        let runtime =
+            ScriptRuntime { env: Vec::new(), prog: Some("cmd".into()), args: switch.into() };
         std::fs::write(&shim, generate_sh_shim(&target, &shim, Some(&runtime), &[], None)).unwrap();
         for (conversion_off, expected) in [
             (None, format!("CMD_OK [{converted_usr}] [C:/Users]")),
@@ -1577,7 +1588,7 @@ fn a_shim_run_through_a_symlinked_package_dir_names_its_target_physically() {
     // Stands in for `node`: prints the script path it was handed.
     write_executable(&bin_dir.join("node"), "#!/bin/sh\nprintf '%s' \"$1\"\n");
     let shim = bin_dir.join("esbuild");
-    let runtime = ScriptRuntime { prog: Some("node".into()), args: String::new() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: Some("node".into()), args: String::new() };
     write_executable(&shim, &generate_sh_shim(&target, &shim, Some(&runtime), &[], None));
 
     let output = std::process::Command::new("node_modules/vite/node_modules/.bin/esbuild")
@@ -1596,7 +1607,7 @@ fn a_shim_run_through_a_symlinked_package_dir_names_its_target_physically() {
 fn the_windows_form_basedir_is_derived_from_the_physical_dir() {
     let target = Path::new("/proj/node_modules/.pnpm/a@1.0.0/node_modules/b/cli.js");
     let shim = Path::new("/proj/node_modules/.pnpm/a@1.0.0/node_modules/a/node_modules/.bin/b");
-    let runtime = ScriptRuntime { prog: Some("node".into()), args: String::new() };
+    let runtime = ScriptRuntime { env: Vec::new(), prog: Some("node".into()), args: String::new() };
     let body = generate_sh_shim(target, shim, Some(&runtime), &[], None);
     let anchor = body
         .find(r#"basedir="$basedir_abs""#)
