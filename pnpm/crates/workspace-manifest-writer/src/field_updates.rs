@@ -16,6 +16,7 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
+use pnpm_config::naming_cases::to_kebab_case;
 use pnpm_workspace::FETCH_FIELD_ALIASES;
 use std::{
     fs,
@@ -128,8 +129,12 @@ fn reject_shadowed_setting(
     let Some((section, path_in_section)) = grouped_field(key) else { return Ok(()) };
     let document = pnpm_yaml_document_sync::parse(text)
         .map_err(|source| UpdateWorkspaceManifestError::Edit { path: path.to_owned(), source })?;
-    let deletes_flat_setting = new_value.is_null() && document.get(key).is_some();
-    if deletes_flat_setting {
+    // A delete also clears the kebab-case spelling, in a later update.
+    let has_flat_setting = document.get(key).is_some()
+        || document
+            .get(to_kebab_case(key))
+            .is_some();
+    if new_value.is_null() && has_flat_setting {
         return Ok(());
     }
     let mut value = &document[section];

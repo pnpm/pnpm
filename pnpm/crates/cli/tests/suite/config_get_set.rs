@@ -1152,6 +1152,9 @@ fn deleting_an_overridden_flat_setting_keeps_the_section() {
     let path = workspace.join("pnpm-workspace.yaml");
     for (key, flat, section) in [
         ("fetchTimeout", "fetchTimeout: 5000\n", "fetch:\n  timeout: 10s\n"),
+        ("fetchTimeout", "fetch-timeout: 5000\n", "fetch:\n  timeout: 10s\n"),
+        ("fetch-timeout", "fetch-timeout: 5000\n", "fetch:\n  timeout: 10s\n"),
+        ("fetch-timeout", "fetchTimeout: 1\nfetch-timeout: 5000\n", "fetch:\n  timeout: 10s\n"),
         (
             "trustPolicyIgnoreAfter",
             "trustPolicyIgnoreAfter: 60\n",
