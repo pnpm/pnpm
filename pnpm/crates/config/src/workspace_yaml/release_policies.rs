@@ -264,7 +264,7 @@ fn split_amount(text: &str) -> Option<(u64, &str)> {
 }
 
 /// The `fetch` section. Each field wins over its flat counterpart in
-/// [`FETCH_FIELD_ALIASES`].
+/// [`pnpm_workspace::FETCH_FIELD_ALIASES`].
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FetchSettings {
