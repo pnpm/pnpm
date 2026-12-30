@@ -481,6 +481,7 @@ fn replacing_a_tagged_value_replaces_its_tag() {
         let mut target = parse(source).unwrap();
         target["count"] = json!(7);
         let output = sync(source, &target).unwrap_or_else(|error| panic!("{source:?}: {error}"));
+        eprintln!("OUTPUT:\n{output}\n");
         assert_eq!(output, expected, "{source:?}");
     }
 }

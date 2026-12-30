@@ -403,8 +403,10 @@ fn prune_trust_policy_removes_the_tags_of_edited_flow_items() {
         },
     )
     .unwrap();
+    let updated = fs::read_to_string(path).unwrap();
+    eprintln!("UPDATED:\n{updated}\n");
     assert_eq!(
-        fs::read_to_string(path).unwrap(),
+        updated,
         "trustPolicy:\n  unused: prune\n  exclude: [\n    \"pkg@1.0.0\", # needed\n    !!str 'keep*', # future versions\n  ]\n",
     );
 }

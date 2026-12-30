@@ -42,5 +42,6 @@ fn fallback_batch_replaces_a_tag_that_contains_a_colon() {
     ];
 
     let out = replace_values_batch(original, &fallbacks).expect("batch fallback");
+    eprintln!("tagged fallback:\n{out}");
     assert_eq!(out, "catalog:\n  react: ^19.0.0\n  vue: ^3.0.0\n");
 }
