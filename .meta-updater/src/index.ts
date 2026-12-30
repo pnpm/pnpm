@@ -10,19 +10,23 @@ import { readWorkspaceManifest } from '@pnpm/workspace.read-manifest'
 import isSubdir from 'is-subdir'
 import loadJsonFile from 'load-json-file'
 import normalizePath from 'normalize-path'
+import readYamlFile from 'read-yaml-file'
 import writeJsonFile from 'write-json-file'
 
 const CLI_PKG_NAME = 'pnpm'
 
 export default async (workspaceDir: string) => { // eslint-disable-line
-  const workspaceManifest = await readWorkspaceManifest(workspaceDir)!
+  const [workspaceManifest, { catalog }, lockfile] = await Promise.all([
+    readWorkspaceManifest(workspaceDir),
+    readYamlFile<{ catalog: { entries: Record<string, string> } }>(path.join(workspaceDir, '.config/pnpm/catalog.yaml')),
+    readWantedLockfile(workspaceDir, { ignoreIncompatible: false }),
+  ])
   const pnpmManifest = loadJsonFile.sync<ProjectManifest>(path.join(workspaceDir, 'pnpm/package.json'))
   const pnpmVersion = pnpmManifest!.version!
   const pnpmMajorNumber = pnpmVersion.split('.')[0]
   const pnpmMajorKeyword = `pnpm${pnpmMajorNumber}`
   const nextTag = `next-${pnpmMajorNumber}`
   const utilsDir = path.join(workspaceDir, '__utils__')
-  const lockfile = await readWantedLockfile(workspaceDir, { ignoreIncompatible: false })
   if (lockfile == null) {
     throw new Error('no lockfile found')
   }
@@ -72,7 +76,7 @@ export default async (workspaceDir: string) => { // eslint-disable-line
         for (const selector in manifest.pnpm.overrides) {
           if (manifest.pnpm.overrides[selector] === 'catalog:') {
             const { targetPkg } = parsePkgAndParentSelector(selector)
-            manifest.pnpm.overrides[selector] = workspaceManifest!.catalog![targetPkg.name]
+            manifest.pnpm.overrides[selector] = catalog.entries[targetPkg.name]
           }
         }
         for (const depType of ['devDependencies'] as const) {

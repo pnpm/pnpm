@@ -26,7 +26,7 @@ jobs:
       # With the global virtual store, pnpm adds an ESM loader to NODE_OPTIONS,
       # and on Node.js older than 22.15 that stops ts-node from running the
       # build scripts.
-      PNPM_CONFIG_ENABLE_GLOBAL_VIRTUAL_STORE: 'false'
+      PNPM_CONFIG_VIRTUAL_STORE_TYPE: project
     steps:
     - name: Checkout
       uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
