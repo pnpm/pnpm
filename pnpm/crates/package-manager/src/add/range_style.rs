@@ -5,14 +5,15 @@ use super::{
     protocol_selector::ProtocolSelector,
     registry::{
         PreviousDeclaration,
+        RegistryRequest,
         package_registry,
         parse_explicit_registry_spec,
         project_latest_fallback,
+        resolve_explicit_registry_spec,
     },
     specifier::{
         PickedPackage,
         SaveSpecifier,
-        explicit_registry_save_specifier,
     },
 };
 use node_semver::Version;
@@ -171,9 +172,13 @@ async fn resolve_declared_range(
     let name = name.to_string();
     let latest_fallback = project_latest_fallback((alias, &name), Some(declared), manifest, inputs);
     let previous = PreviousDeclaration { specifier: None, latest_fallback };
-    let resolved =
-        explicit_registry_save_specifier(&name, range, previous, manifest, inputs).await?;
-    Ok(resolved.picked.map(|picked| picked.version.parse().expect("picked versions are valid")))
+    let request = if declared.starts_with("jsr:") {
+        RegistryRequest::jsr(&name, range)
+    } else {
+        RegistryRequest::checked(&name, range, inputs)?
+    };
+    let picked = resolve_explicit_registry_spec(request, previous, manifest, inputs).await?;
+    Ok(picked.map(|picked| picked.version.parse().expect("picked versions are valid")))
 }
 
 /// The version of package `name` the project locks for `alias`, when it was

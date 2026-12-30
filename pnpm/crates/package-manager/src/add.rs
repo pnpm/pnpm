@@ -269,6 +269,11 @@ pub enum AddError {
     #[display("Invalid value in minimumReleaseAgeExclude: {_0}")]
     #[diagnostic(code(ERR_PNPM_INVALID_MINIMUM_RELEASE_AGE_EXCLUDE))]
     MinimumReleaseAgeExclude(#[error(source)] pnpm_config::version_policy::VersionPolicyError),
+
+    /// `trustPolicyExclude` contained an invalid rule.
+    #[display("Invalid value in trustPolicyExclude: {_0}")]
+    #[diagnostic(code(ERR_PNPM_INVALID_TRUST_POLICY_EXCLUDE))]
+    TrustPolicyExclude(#[error(source)] pnpm_config::version_policy::VersionPolicyError),
 }
 
 impl<'a, DependencyGroupList> Add<'a, DependencyGroupList>

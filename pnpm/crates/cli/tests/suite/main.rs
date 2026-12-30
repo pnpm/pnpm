@@ -19,6 +19,7 @@ mod _utils;
 mod add;
 mod add_jsr;
 mod add_missing_peer_types;
+mod add_trust_policy;
 mod add_types;
 mod agent_skills;
 mod allocator;

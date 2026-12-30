@@ -25,7 +25,6 @@ use crate::store_init::init_store_dir_best_effort;
 use pnpm_config::{
     Config,
     NodeLinker,
-    TrustPolicy,
 };
 use pnpm_lockfile::Lockfile;
 use pnpm_network::AuthHeaders;
@@ -280,34 +279,13 @@ impl PnpmfileHooks {
 pub(super) struct ResolutionPrep<Reporter> {
     pub(super) early_materializer:
         Option<Arc<crate::early_materializer::EarlyMaterializer<Reporter>>>,
-    pub(super) trust: TrustGate,
+    pub(super) trust: crate::resolution_policy::TrustGate,
     pub(super) transforms: manifest_transforms::ManifestTransforms,
     pub(super) fixed_wanted_lockfile: Option<Lockfile>,
     pub(super) wanted_lockfile_shared: Option<Arc<Lockfile>>,
     pub(super) patches: Patches,
     pub(super) hooks: PnpmfileHooks,
     pub(super) reuse: UpdateReuseScopes,
-}
-/// The `trustPolicy='no-downgrade'` gate, threaded into every resolve so
-/// the npm resolver re-applies it to freshly picked versions. Full
-/// metadata is forced on under the policy, so the picker hands the
-/// resolver the per-version `time` and trust evidence the check reads.
-pub(super) struct TrustGate {
-    pub(super) policy: Option<TrustPolicy>,
-    pub(super) exclude: Option<pnpm_config::version_policy::PackageVersionPolicy>,
-}
-impl TrustGate {
-    fn of(config: &Config) -> Result<Self, InstallWithFreshLockfileError> {
-        Ok(Self {
-            policy: resolver_trust_policy(config.trust_policy),
-            exclude: config.trust_policy_exclude
-                .as_deref()
-                .filter(|patterns| !patterns.is_empty())
-                .map(pnpm_config::version_policy::create_package_version_policy)
-                .transpose()
-                .map_err(InstallWithFreshLockfileError::TrustPolicyExclude)?,
-        })
-    }
 }
 /// `pnpm-workspace.yaml`'s `patchedDependencies`, resolved once per
 /// install: the record grouped by package name that the resolver
@@ -394,7 +372,8 @@ pub(super) async fn prepare_resolution<'a, Reporter: self::Reporter + 'static>(
     let early_materializer = (!has_scanner(setup).await?)
         .then(|| start_early_materialization::<Reporter>(install, owned, setup))
         .flatten();
-    let trust = TrustGate::of(config)?;
+    let trust = crate::resolution_policy::TrustGate::of(config)
+        .map_err(InstallWithFreshLockfileError::TrustPolicyExclude)?;
     let transforms = manifests.transform(
         config,
         &owned.projects.catalogs,
@@ -465,13 +444,6 @@ pub(super) async fn pnpmfile_checksum(
 /// prefetches regardless: the prefetch is its fetch.
 pub(super) fn prefetch_downloads(lockfile_only: bool, materializes_subset: bool) -> bool {
     !lockfile_only && !materializes_subset
-}
-/// The trust policy the resolver enforces: `Off` means it enforces none.
-pub(super) fn resolver_trust_policy(configured: TrustPolicy) -> Option<TrustPolicy> {
-    match configured {
-        TrustPolicy::Off => None,
-        TrustPolicy::NoDowngrade => Some(TrustPolicy::NoDowngrade),
-    }
 }
 pub(super) fn resolver_update_behavior(
     update_seed_policy: &UpdateSeedPolicy,

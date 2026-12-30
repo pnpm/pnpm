@@ -2,7 +2,10 @@ use super::{
     LatestPicker,
     ResolveLatestError,
 };
-use crate::resolution_policy::PickPolicy;
+use crate::resolution_policy::{
+    PickPolicy,
+    TrustGate,
+};
 use pnpm_config::Config;
 use pnpm_network::ThrottledClient;
 use pnpm_resolving_npm_resolver::shared_packument_fetch_locker;
@@ -57,7 +60,7 @@ async fn resolve_latest_error(latest: &str) -> ResolveLatestError {
     let picker = LatestPicker::new(
         &config,
         &http_client,
-        policy,
+        (policy, TrustGate::default()),
         Arc::default(),
         shared_packument_fetch_locker(),
     );
