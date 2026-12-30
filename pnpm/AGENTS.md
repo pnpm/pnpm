@@ -209,10 +209,8 @@ Tolerance defeats the purpose of testing: if the environment really
 doesn't have the required tools, that's the *environment's* fault and it
 needs to be fixed.
 
-This applies in particular to `git`, `node`, and `npm` — git is ubiquitous
-on developer machines, and Node.js is a documented prerequisite for
-building pnpm. There is no realistic environment in which pacquet's tests
-should run *and* these tools should be absent.
+This applies in particular to `git`, `node`, and `npm`. The test suite requires
+these tools even when the CLI builds without them.
 
 The only marginally acceptable exception is platform-locked tools — APIs
 or binaries that exist on one OS but not another. Even then, prefer

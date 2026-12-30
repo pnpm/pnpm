@@ -24,6 +24,8 @@
 
 The repository holds the Rust pnpm CLI (`pacquet`), the Rust `pnpr` registry server, and a few TypeScript and JavaScript packages and scripts, such as the `get-pnpm` installer.
 
+If you only need the pnpm binary, follow [Building from source](./pnpm/docs/installation.md#building-from-source). The steps below set up the development environment.
+
 ### pnpm and Node.js tooling
 
 1. Install pnpm using one of the [official installation methods](https://pnpm.io/installation). **Do not use Corepack.** The scripts in this repository invoke pnpm through the `pn` and `pnx` aliases, which the official installation methods create. Corepack only provides the `pnpm` and `pnpx` commands, so with a Corepack-managed pnpm the scripts fail with errors like `pn: Permission denied` ([pnpm/pnpm#12448](https://github.com/pnpm/pnpm/issues/12448)).
@@ -49,11 +51,9 @@ Most contributions need a working Rust toolchain and the Rust developer tools. T
 
    pnpm builds `cargo-fixit` from source, so it needs a complete OpenSSL development installation — headers and libraries — which its `openssl-sys` dependency looks for at build time. Without one, `just init` fails while installing `cargo-fixit`, before it reaches the rustfmt step, with `failed to run custom build command for openssl-sys`. Install it first: `sudo dnf install openssl-devel` on Fedora, `sudo apt install libssl-dev pkg-config` on Debian and Ubuntu. If OpenSSL is installed somewhere `openssl-sys` does not look — under a Homebrew prefix, for instance — point it at that existing installation with `OPENSSL_DIR`, for example `export OPENSSL_DIR=$(brew --prefix openssl@3)`. `OPENSSL_DIR` only locates an installation; it is not a substitute for one.
 
-`pnpm install` at the repository root installs the Rust dependencies alongside the JavaScript ones. It reads `Cargo.lock`, links the registry crates into `.pnpm/crates/crates-io` and the git-sourced ones into `.pnpm/crates/git`, and points Cargo at both through the source replacement block committed in `.cargo/config.toml`. `cargo build` and `cargo test` work as before, and `cargo metadata --locked --offline` confirms that every dependency resolves without network access.
+In a fresh checkout, Cargo fetches dependencies directly. Running `pnpm install` at the repository root installs the Rust and JavaScript dependencies together. It writes the Cargo source replacements to `.pnpm/crates/config.toml`, which [`.cargo/config.toml`](./.cargo/config.toml) includes when present.
 
-Every crate reaches the build this way, in CI as well as locally. Cargo resolves nothing from its own registry, so a cargo command needs an install behind it. Run `pnpm install` after a fresh clone, and again after any checkout that moves `Cargo.lock`, a `git bisect` step included. Until you do, `cargo build` fails with `failed to load source for dependency`. Add crates with `pnpm add`: `cargo add` resolves against the replaced source and cannot find a crate that is not already installed.
-
-The block is a function of `Cargo.lock`, so an install regenerates it byte for byte and leaves `git status` clean. It changes only when a git-sourced dependency moves to a new revision, and that change belongs in the same commit as the lockfile. Rust CI fails if the two drift apart.
+Once you use `pnpm install`, rerun it whenever `Cargo.lock` changes, including during `git bisect`. Otherwise Cargo can fail with `failed to load source for dependency`. Add crates with `pnpm add` because `cargo add` only sees the installed crates.
 
 Make sure `~/.cargo/bin` is on your `PATH`, ahead of any system-wide Rust in `/usr/bin`. `rustup`'s installer adds this entry through `~/.cargo/env`; ensure your shell sources it. This matters for the git hooks. The `pnpm install` step above points git at the hooks in `.config/githooks/`. The `pre-commit` hook formats the Rust files being committed, as described under [Rust formatting](#rust-formatting), and the `pre-push` hook runs the Rust checks in `pnpm/scripts/pre-push-rust.sh` (format, doc, dylint, typos) alongside the TypeScript checks. That script locates `cargo`, `rustup`, `taplo`, `typos`, and `cargo-dylint` through `PATH`, and it **skips** a check when the tool is not found rather than failing. A push that appears to pass locally with the tools off `PATH` has silently skipped those checks, so the problems surface only in CI. The exception is `cargo-dylint`: with `cargo` on `PATH` and `cargo-dylint` missing, the push fails.
 

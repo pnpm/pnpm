@@ -24,7 +24,7 @@ runs:
         install: false
 
     # The filters narrow the JavaScript half to the npm wrapper's own
-    # dependencies and to `@pnpm/esm-loader`, whose `prepare` script generates
+    # dependencies and to `@pnpm/esm-loader`, whose `prepare` script checks
     # the loader bundle that pnpm embeds at compile time. A filter does not
     # narrow the Cargo half, so every crate `Cargo.lock` pins is installed
     # either way.
