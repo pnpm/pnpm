@@ -459,11 +459,18 @@ async fn fetch_full_metadata_redacts_credentials_in_surfaced_error() {
 }
 
 #[tokio::test]
-async fn fetch_full_metadata_retries_transient_status() {
+async fn fetch_full_metadata_waits_for_retry_after_on_transient_status() {
     let mut server = mockito::Server::new_async().await;
+    let first_response = std::sync::Arc::new(std::sync::OnceLock::new());
+    let sent = std::sync::Arc::clone(&first_response);
     let first = server
         .mock("GET", "/acme")
         .with_status(503)
+        .with_header_from_request("retry-after", move |_| {
+            sent.set(std::time::Instant::now())
+                .unwrap();
+            "1".to_owned()
+        })
         .expect(1)
         .create_async()
         .await;
@@ -484,7 +491,9 @@ async fn fetch_full_metadata_retries_transient_status() {
     }"#;
     let second = server
         .mock("GET", "/acme")
-        .with_status(200)
+        .with_status_code_from_request(move |_| {
+            if first_response.get().unwrap().elapsed() < Duration::from_secs(1) { 400 } else { 200 }
+        })
         .with_header("content-type", "application/json")
         .with_body(body)
         .expect(1)
@@ -502,7 +511,11 @@ async fn fetch_full_metadata_retries_transient_status() {
         http: crate::MetadataHttpClient {
             http_client: &http_client,
             auth_headers: &auth_headers,
-            retry_opts: fast_retry_opts(),
+            retry_opts: RetryOpts {
+                retries: 1,
+                max_timeout: Duration::from_secs(2),
+                ..fast_retry_opts()
+            },
         },
     };
 

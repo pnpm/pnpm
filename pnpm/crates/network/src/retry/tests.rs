@@ -231,6 +231,37 @@ async fn addresses_the_dns_guard_refuses_are_not_retried() {
 }
 
 #[tokio::test]
+async fn request_waits_for_retry_after_before_sending_again() {
+    let mut registry = mockito::Server::new_async().await;
+    let limited = registry
+        .mock("GET", "/metadata")
+        .with_status(429)
+        .with_header("retry-after", "1")
+        .expect(1)
+        .create_async()
+        .await;
+    let success = registry
+        .mock("GET", "/metadata")
+        .expect(1)
+        .create_async()
+        .await;
+    let url = format!("{}/metadata", registry.url());
+    let client = ThrottledClient::default();
+    let opts = RetryOpts { max_timeout: Duration::from_secs(2), ..instant_retry_opts(1) };
+    let mut attempts = Vec::new();
+    let (_, response) = crate::send_with_retry(&client, &url, opts, |client| {
+        attempts.push(std::time::Instant::now());
+        client.get(&url)
+    })
+    .await
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    limited.assert_async().await;
+    success.assert_async().await;
+    assert!(attempts[1].duration_since(attempts[0]) >= Duration::from_secs(1));
+}
+
+#[tokio::test]
 async fn maximum_retry_budget_does_not_overflow_logging_counters() {
     let mut registry = mockito::Server::new_async().await;
     let failure = registry
