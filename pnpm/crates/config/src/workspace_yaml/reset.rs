@@ -283,8 +283,8 @@ impl WorkspaceSettings {
             "storeDir" => config.reset_store_dir_to_default::<Sys>(base_dir),
             "lockfileDir" => reset_lockfile_dir(config, base_dir),
             "modulesDir" | "virtualStoreDir" => reanchor_lockfile_paths(config, base_dir),
-            // Derived from the virtual store directory once that is settled.
             "fetch" => reset_fetch(config, defaults),
+            // Derived from the virtual store directory once that is settled.
             "globalVirtualStoreDir" => {}
             "packageLock" => {
                 config.package_lock = defaults.package_lock;

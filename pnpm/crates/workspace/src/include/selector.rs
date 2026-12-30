@@ -198,26 +198,35 @@ fn add_init_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
     }
 }
 
+/// The path of each field in the `fetch` section, with the flat setting it
+/// groups. A scalar `retry` stands for `retry.count`.
+pub const FETCH_FIELD_ALIASES: [(&[&str], &str); 7] = [
+    (&["retry", "count"], "fetchRetries"),
+    (&["retry", "factor"], "fetchRetryFactor"),
+    (&["retry", "minTimeout"], "fetchRetryMintimeout"),
+    (&["retry", "maxTimeout"], "fetchRetryMaxtimeout"),
+    (&["timeout"], "fetchTimeout"),
+    (&["warnTimeout"], "fetchWarnTimeoutMs"),
+    (&["minSpeed"], "fetchMinSpeedKiBps"),
+];
+
 fn add_fetch_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
-    if value.is_null() {
-        return;
-    }
-    for (field, alias) in [
-        ("retries", "fetchRetries"),
-        ("retryFactor", "fetchRetryFactor"),
-        ("retryMinTimeout", "fetchRetryMintimeout"),
-        ("retryMaxTimeout", "fetchRetryMaxtimeout"),
-        ("timeout", "fetchTimeout"),
-        ("warnTimeout", "fetchWarnTimeoutMs"),
-        ("minSpeed", "fetchMinSpeedKiBps"),
-    ] {
-        if value
-            .get(field)
-            .is_some_and(|field| !field.is_null())
-        {
+    for (path, alias) in FETCH_FIELD_ALIASES {
+        if defines_fetch_field(value, path) {
             slots.push(SettingSlot::Setting(alias.to_owned()));
         }
     }
+}
+
+fn defines_fetch_field(section: &Value, path: &[&str]) -> bool {
+    let mut value = section;
+    for field in path {
+        match value.get(field) {
+            Some(nested) => value = nested,
+            None => return *field == "count" && !value.is_mapping() && !value.is_null(),
+        }
+    }
+    !value.is_null()
 }
 
 fn add_defined_aliases(slots: &mut Vec<SettingSlot>, value: &Value, aliases: &[(&str, &str)]) {

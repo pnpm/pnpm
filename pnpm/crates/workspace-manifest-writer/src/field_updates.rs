@@ -16,6 +16,7 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
+use pnpm_workspace::FETCH_FIELD_ALIASES;
 use std::{
     fs,
     path::Path,
@@ -96,7 +97,7 @@ fn update_target_field(
     let path = target.path.as_path();
     let original = read_if_present(path)?;
     if let Some(text) = &original {
-        check_trust_setting(path, text, key)?;
+        reject_shadowed_setting(path, text, key)?;
     }
     let edit = edit_manifest_field(original.as_deref(), key, value)
         .map_err(|error| map_edit_field_error(path, error))?;
@@ -120,27 +121,46 @@ fn update_target_field(
     write_target_text(path, !value.is_null(), &text, privacy)
 }
 
-fn check_trust_setting(
+fn reject_shadowed_setting(
     path: &Path,
     text: &str,
     key: &str,
 ) -> Result<(), UpdateWorkspaceManifestError> {
-    let field = match key {
-        "trustPolicyExclude" => "exclude",
-        "trustPolicyExcludePrune" => "unused",
-        "trustPolicyIgnoreAfter" => "ignoreAfter",
-        _ => return Ok(()),
-    };
+    let Some((section, path_in_section)) = grouped_field(key) else { return Ok(()) };
     let document = pnpm_yaml_document_sync::parse(text)
         .map_err(|source| UpdateWorkspaceManifestError::Edit { path: path.to_owned(), source })?;
-    if !document["trustPolicy"][field].is_null() {
-        return Err(UpdateWorkspaceManifestError::ShadowedSetting {
-            path: path.to_owned(),
-            key: key.to_owned(),
-            nested: format!("trustPolicy.{field}"),
-        });
+    let mut value = &document[section];
+    let mut nested = section.to_owned();
+    for field in path_in_section {
+        // A scalar `fetch.retry` holds the count.
+        if *field == "count" && value.is_number() {
+            break;
+        }
+        value = &value[*field];
+        nested = format!("{nested}.{field}");
     }
-    Ok(())
+    if value.is_null() {
+        return Ok(());
+    }
+    Err(UpdateWorkspaceManifestError::ShadowedSetting {
+        path: path.to_owned(),
+        key: key.to_owned(),
+        nested,
+    })
+}
+
+/// The section, and the path in it, that take precedence over the flat
+/// setting `key`.
+fn grouped_field(key: &str) -> Option<(&'static str, &'static [&'static str])> {
+    match key {
+        "trustPolicyExclude" => Some(("trustPolicy", &["exclude"])),
+        "trustPolicyExcludePrune" => Some(("trustPolicy", &["unused"])),
+        "trustPolicyIgnoreAfter" => Some(("trustPolicy", &["ignoreAfter"])),
+        _ => FETCH_FIELD_ALIASES
+            .iter()
+            .find(|(_, alias)| *alias == key)
+            .map(|(path, _)| ("fetch", *path)),
+    }
 }
 
 fn map_edit_field_error(

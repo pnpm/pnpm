@@ -216,6 +216,13 @@ fn set_field(
     {
         *mode = serde_json::json!({ "mode": mode });
     }
+    if key == "fetch"
+        && matches!(fields, ["retry", _])
+        && !value.is_null()
+        && let Some(count @ Value::Number(_)) = document.pointer_mut("/fetch/retry")
+    {
+        *count = serde_json::json!({ "count": count });
+    }
     let mut parent = document;
     for name in std::iter::once(key).chain(parents.iter().copied()) {
         if value.is_null() && !parent.get(name).is_some_and(Value::is_object) {

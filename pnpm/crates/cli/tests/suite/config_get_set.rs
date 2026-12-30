@@ -1035,3 +1035,66 @@ fn editing_a_shadowed_trust_setting_reports_the_effective_field() {
     }
     drop(root);
 }
+
+#[test]
+fn global_fetch_field_applies_and_guards_its_flat_setting() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let config_home = root.path().join("xdg-config");
+    let config_path = config_home.join("pnpm/config.yaml");
+    let command = || pnpm_in(&workspace).with_env("XDG_CONFIG_HOME", &config_home);
+    command()
+        .with_args(["config", "set", "-g", "fetch.timeout", "10s"])
+        .assert()
+        .success();
+    let output = command()
+        .with_args(["config", "get", "fetchTimeout"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "10000\n");
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("ignored"), "{output:?}");
+
+    let before = fs::read_to_string(&config_path).unwrap();
+    for (key, value, reported) in
+        [("fetchTimeout", "5000", "fetch.timeout"), ("fetch.timeout", "soon", "fetch")]
+    {
+        let refused = command()
+            .with_args(["config", "set", "-g", key, value])
+            .output()
+            .unwrap();
+        assert!(!refused.status.success(), "{key}");
+        let message = format!(
+            "{}{}",
+            String::from_utf8_lossy(&refused.stdout),
+            String::from_utf8_lossy(&refused.stderr),
+        );
+        assert!(message.contains(reported), "{message}");
+        assert_eq!(fs::read_to_string(&config_path).unwrap(), before);
+    }
+    drop(root);
+}
+
+#[test]
+fn setting_a_fetch_retry_field_keeps_the_scalar_count() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let path = workspace.join("pnpm-workspace.yaml");
+    fs::write(&path, "fetch:\n  retry: 7\n").unwrap();
+    let refused = pnpm_in(&workspace)
+        .with_args(["config", "set", "--location=project", "fetchRetries", "3"])
+        .output()
+        .unwrap();
+    assert!(!refused.status.success(), "{refused:?}");
+    assert_eq!(fs::read_to_string(&path).unwrap(), "fetch:\n  retry: 7\n");
+    pnpm_in(&workspace)
+        .with_args(["config", "set", "--location=project", "fetch.retry.minTimeout", "2s"])
+        .assert()
+        .success();
+    for (key, expected) in [("fetchRetries", "7\n"), ("fetchRetryMintimeout", "2000\n")] {
+        pnpm_in(&workspace)
+            .with_args(["config", "get", key])
+            .assert()
+            .success()
+            .stdout(expected);
+    }
+    drop(root);
+}

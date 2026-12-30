@@ -905,7 +905,7 @@ fn trust_policy_hook_resets_only_explicit_nulls() {
 #[test]
 fn fetch_hook_delta_expands_before_command_line_filtering() {
     let mut delta = serde_json::json!({
-        "fetch": {"retries": 5, "timeout": "10s"},
+        "fetch": {"retry": 5, "timeout": "10s"},
         "fetchTimeout": 5000
     });
     WorkspaceSettings::expand_release_policy_delta(&mut delta).unwrap();
@@ -915,11 +915,28 @@ fn fetch_hook_delta_expands_before_command_line_filtering() {
 #[test]
 fn fetch_hook_resets_nested_nulls_only() {
     let mut delta = serde_json::json!({
-        "fetch": {"timeout": null, "retries": 3},
+        "fetch": {"timeout": null, "retry": {"count": 3, "factor": null}},
         "fetchTimeout": 5000
     });
     WorkspaceSettings::expand_release_policy_delta(&mut delta).unwrap();
-    assert_eq!(delta, serde_json::json!({"fetchTimeout": null, "fetchRetries": 3}));
+    assert_eq!(
+        delta,
+        serde_json::json!({"fetchTimeout": null, "fetchRetries": 3, "fetchRetryFactor": null}),
+    );
+}
+
+#[test]
+fn fetch_hook_null_retry_resets_every_retry_setting() {
+    let mut delta = serde_json::json!({"fetch": {"retry": null, "timeout": "10s"}});
+    WorkspaceSettings::expand_release_policy_delta(&mut delta).unwrap();
+    let expected = serde_json::json!({
+        "fetchRetries": null,
+        "fetchRetryFactor": null,
+        "fetchRetryMintimeout": null,
+        "fetchRetryMaxtimeout": null,
+        "fetchTimeout": 10000
+    });
+    assert_eq!(delta, expected);
 }
 
 #[test]

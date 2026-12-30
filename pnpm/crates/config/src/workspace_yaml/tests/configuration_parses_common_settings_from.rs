@@ -287,20 +287,16 @@ userAgent: my-agent/2.0
 fn parses_fetch_section_from_yaml_and_applies() {
     let yaml = r"
 fetch:
-  retries: 7
-  retryFactor: 4
-  retryMinTimeout: 500ms
-  retryMaxTimeout: 2min
+  retry:
+    count: 7
+    factor: 4
+    minTimeout: 500ms
+    maxTimeout: 2min
   timeout: 10s
   warnTimeout: 1min
   minSpeed: 100
 ";
     let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
-    let section = settings.fetch.as_ref().expect("fetch section");
-    assert_eq!(section.retries, Some(7));
-    assert_eq!(section.retry_factor, Some(4));
-    assert_eq!(section.min_speed, Some(100));
-
     let mut config = Config::new();
     settings.apply_to(&mut config, Path::new("/irrelevant"));
     assert_eq!(config.fetch_retries, 7);
@@ -328,12 +324,66 @@ fetchTimeout: 60000
 }
 
 #[test]
-fn fetch_section_rejects_invalid_duration() {
-    let yaml = r"
-fetch:
-  timeout: not-a-duration
-";
-    assert!(serde_saphyr::from_str::<WorkspaceSettings>(yaml).is_err());
+fn scalar_fetch_retry_sets_only_the_count() {
+    let settings: WorkspaceSettings =
+        serde_saphyr::from_str("fetch: {retry: 3}\nfetchRetries: 5\nfetchRetryFactor: 4\n")
+            .unwrap();
+    let mut config = Config::new();
+    settings.apply_to(&mut config, Path::new("/irrelevant"));
+    assert_eq!(config.fetch_retries, 3);
+    assert_eq!(config.fetch_retry_factor, 4);
+}
+
+#[test]
+fn fetch_section_applies_from_the_global_config() {
+    let mut settings: WorkspaceSettings =
+        serde_saphyr::from_str("fetch: {timeout: 30s}\nfetchRetries: 4\n").unwrap();
+    settings.clear_workspace_only_fields();
+    assert_eq!(settings.fetch_timeout, Some(30_000));
+    assert_eq!(settings.fetch_retries, Some(4));
+}
+
+#[test]
+fn fetch_durations_accept_milliseconds_and_units() {
+    for (duration, expected) in [
+        ("0", 0),
+        ("1500", 1_500),
+        ("500ms", 500),
+        ("10s", 10_000),
+        ("2m", 120_000),
+        ("2min", 120_000),
+        ("1h", 3_600_000),
+        ("1d", 86_400_000),
+    ] {
+        let settings: WorkspaceSettings =
+            serde_saphyr::from_str(&format!("fetch: {{timeout: {duration}}}")).unwrap();
+        let mut config = Config::new();
+        settings.apply_to(&mut config, Path::new("/irrelevant"));
+        assert_eq!(config.fetch_timeout, expected, "{duration}");
+    }
+}
+
+#[test]
+fn fetch_section_rejects_invalid_durations_and_unknown_keys() {
+    for value in [
+        "10s",
+        "{timeout: soon}",
+        "{timeout: -1}",
+        "{timeout: 1.5s}",
+        "{timeout: 10 s}",
+        "{timeout: 2w}",
+        "{timeout: 18446744073709551615s}",
+        "{retry: 10s}",
+        "{retry: {count: 10s}}",
+        "{retry: {retries: 3}}",
+        "{retries: 3}",
+        "{fetchTimeout: 10s}",
+    ] {
+        assert!(
+            serde_saphyr::from_str::<WorkspaceSettings>(&format!("fetch: {value}")).is_err(),
+            "{value}",
+        );
+    }
 }
 
 #[test]

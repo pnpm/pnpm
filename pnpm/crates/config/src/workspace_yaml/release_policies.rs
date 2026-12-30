@@ -4,9 +4,12 @@ use super::{
 };
 use crate::TrustPolicy;
 use pnpm_lockfile::AgePolicyAction;
-use pnpm_workspace::map_settings::{
-    CatalogCleanup,
-    UnusedEntryPolicy,
+use pnpm_workspace::{
+    FETCH_FIELD_ALIASES,
+    map_settings::{
+        CatalogCleanup,
+        UnusedEntryPolicy,
+    },
 };
 use serde::{
     Deserialize,
@@ -228,19 +231,52 @@ impl TryFrom<FetchDurationInput> for FetchDuration {
     }
 }
 
-/// The `fetch` section: retries, back-off, timeouts and minimum speed, in
-/// one place. Nested fields win over their flat `fetchRetries` / ...
-/// counterparts.
+/// The `fetch` section. Each field wins over its flat counterpart in
+/// [`FETCH_FIELD_ALIASES`].
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FetchSettings {
-    pub retries: Option<u32>,
-    pub retry_factor: Option<u32>,
-    pub retry_min_timeout: Option<FetchDuration>,
-    pub retry_max_timeout: Option<FetchDuration>,
+    pub retry: Option<FetchRetry>,
     pub timeout: Option<FetchDuration>,
     pub warn_timeout: Option<FetchDuration>,
     pub min_speed: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum FetchRetry {
+    Count(u32),
+    Section(FetchRetrySettings),
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FetchRetrySettings {
+    pub count: Option<u32>,
+    pub factor: Option<u32>,
+    pub min_timeout: Option<FetchDuration>,
+    pub max_timeout: Option<FetchDuration>,
+}
+
+impl From<FetchRetry> for FetchRetrySettings {
+    fn from(retry: FetchRetry) -> Self {
+        match retry {
+            FetchRetry::Count(count) => Self { count: Some(count), ..Self::default() },
+            FetchRetry::Section(section) => section,
+        }
+    }
+}
+
+/// Whether `path`, or a mapping that contains it, is explicitly null.
+fn is_reset(section: &serde_json::Value, path: &[&str]) -> bool {
+    let mut value = section;
+    for field in path {
+        match value.get(field) {
+            Some(nested) => value = nested,
+            None => break,
+        }
+    }
+    value.is_null()
 }
 
 impl WorkspaceSettings {
@@ -281,40 +317,12 @@ impl WorkspaceSettings {
         map: &mut serde_json::Map<String, serde_json::Value>,
     ) -> serde_json::Result<()> {
         let Some(value) = map.remove("fetch") else { return Ok(()) };
-        let flat_keys = [
-            "fetchRetries",
-            "fetchRetryFactor",
-            "fetchRetryMintimeout",
-            "fetchRetryMaxtimeout",
-            "fetchTimeout",
-            "fetchWarnTimeoutMs",
-            "fetchMinSpeedKiBps",
-        ];
-        if value.is_null() {
-            for key in flat_keys {
-                map.insert(key.to_owned(), serde_json::Value::Null);
-            }
-            return Ok(());
-        }
-        // Propagate explicit nulls for sub-fields, as the trust policy does.
-        let object = value.as_object();
-        for (field, alias) in [
-            ("retries", "fetchRetries"),
-            ("retryFactor", "fetchRetryFactor"),
-            ("retryMinTimeout", "fetchRetryMintimeout"),
-            ("retryMaxTimeout", "fetchRetryMaxtimeout"),
-            ("timeout", "fetchTimeout"),
-            ("warnTimeout", "fetchWarnTimeoutMs"),
-            ("minSpeed", "fetchMinSpeedKiBps"),
-        ] {
-            if object
-                .map(|value| value.get(field))
-                .is_some_and(|field_value| field_value.is_some_and(serde_json::Value::is_null))
-            {
+        for (path, alias) in FETCH_FIELD_ALIASES {
+            if is_reset(&value, path) {
                 map.insert(alias.to_owned(), serde_json::Value::Null);
             }
         }
-        let mut settings = Self { fetch: Some(serde_json::from_value(value)?), ..Self::default() };
+        let mut settings = Self { fetch: serde_json::from_value(value)?, ..Self::default() };
         settings.flatten_fetch();
         crate::insert_set_fields(map, &settings);
         Ok(())
@@ -365,15 +373,16 @@ impl WorkspaceSettings {
 
     fn flatten_fetch(&mut self) {
         let Some(section) = self.fetch.take() else { return };
-        overlay_some(&mut self.fetch_retries, section.retries);
-        overlay_some(&mut self.fetch_retry_factor, section.retry_factor);
+        let retry = section.retry.map(FetchRetrySettings::from).unwrap_or_default();
+        overlay_some(&mut self.fetch_retries, retry.count);
+        overlay_some(&mut self.fetch_retry_factor, retry.factor);
         overlay_some(
             &mut self.fetch_retry_mintimeout,
-            section.retry_min_timeout.map(|duration| duration.0),
+            retry.min_timeout.map(|duration| duration.0),
         );
         overlay_some(
             &mut self.fetch_retry_maxtimeout,
-            section.retry_max_timeout.map(|duration| duration.0),
+            retry.max_timeout.map(|duration| duration.0),
         );
         overlay_some(&mut self.fetch_timeout, section.timeout.map(|duration| duration.0));
         overlay_some(
