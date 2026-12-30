@@ -242,7 +242,6 @@ pub fn parse_property_path(property_path: &str) -> Result<Vec<Segment>, ParsePro
     Ok(segments)
 }
 
-/// Without this, `foo bar` would address the same value as `foo.bar`.
 fn reject_unquoted_key_with_space(tokens: &[Token]) -> Result<(), ParsePropertyPathError> {
     for window in tokens.windows(3) {
         if let [Token::Identifier(_), Token::Whitespace, Token::Identifier(token)] = window {

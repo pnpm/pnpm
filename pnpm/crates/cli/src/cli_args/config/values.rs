@@ -60,7 +60,27 @@ pub(super) fn config_key_path(key: String) -> Result<Vec<Segment>, ConfigError> 
     if config_types::is_ini_config_key(&key) || naming_cases::is_strictly_kebab_case(&key) {
         return Ok(vec![Segment::Key(key)]);
     }
-    property_path::parse_property_path(&key).map_err(ConfigError::InvalidPropertyPath)
+    let segments =
+        property_path::parse_property_path(&key).map_err(ConfigError::InvalidPropertyPath)?;
+    reject_punctuated_setting_name(&segments)?;
+    Ok(segments)
+}
+
+// Case conversion treats punctuation as a word separator, so `store:dir`
+// would otherwise edit `storeDir`.
+fn reject_punctuated_setting_name(segments: &[Segment]) -> Result<(), ConfigError> {
+    let Some(Segment::Key(name)) = segments.first() else {
+        return Ok(());
+    };
+    if config_types::is_ini_config_key(name) {
+        return Ok(());
+    }
+    match name.matches(['@', '/', ':']).next() {
+        Some(token) => Err(ConfigError::InvalidPropertyPath(
+            property_path::ParsePropertyPathError::UnexpectedToken { token: token.to_string() },
+        )),
+        None => Ok(()),
+    }
 }
 
 pub(super) fn segment_to_string(segment: &Segment) -> String {

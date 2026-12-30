@@ -88,6 +88,27 @@ fn set_rejects_an_unquoted_key_with_a_space() {
 }
 
 #[test]
+fn package_name_punctuation_in_a_setting_name_does_not_reach_another_setting() {
+    let tmp = TempDir::new().unwrap();
+    let config = config_with_dir(tmp.path());
+    let path = tmp.path().join("config.yaml");
+    let original = "storeDir: /store\nglobalPackagesConfig:\n  trustPolicy: no-downgrade\n";
+    std::fs::write(&path, original).unwrap();
+    for key in ["store:dir", "store/dir", "store@dir", "global:packages:config.trustPolicy"] {
+        config_set(&config, tmp.path(), flags(true, None, false), key.into(), "x".into())
+            .expect_err(key);
+        config_delete(
+            &config,
+            tmp.path(),
+            ConfigFlags { global: true, ..ConfigFlags::default() },
+            key.into(),
+        )
+        .expect_err(key);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), original, "{key}");
+    }
+}
+
+#[test]
 fn dotted_delete_removes_only_the_named_global_field() {
     let tmp = TempDir::new().unwrap();
     let config = config_with_dir(tmp.path());
