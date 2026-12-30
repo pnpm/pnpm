@@ -8,12 +8,10 @@ use super::{
     on_disk::{
         OnDiskInputs,
         OnDiskOutput,
-        finish_early_materialization,
         run_on_disk_phases,
     },
     override_warnings::warn_stale_overrides,
     persist::{
-        HookedLockfile,
         LockfileOnlyOptions,
         finish_lockfile_only,
     },
@@ -295,17 +293,12 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
         .await?;
         let scope =
             initial.finalize(self.install, self.shape.is_hoisted, &built_lockfile, &plan.skipped);
-        self.stores.placed_slots = finish_early_materialization(
-            self.resolved.early_materializer.as_deref(),
-            initial.lockfile(&built_lockfile).snapshots.as_ref(),
+        self.stores.placed_slots = self.collect_placed_slots(
+            hooked.as_ref(),
+            initial.lockfile(&built_lockfile),
             &plan.skipped,
-            self.install.drivers.logged_methods,
         )
         .await;
-        // The hook is code of the project, which may have changed the slots.
-        if matches!(hooked, Some(HookedLockfile::Replaced(_))) {
-            self.stores.placed_slots.clear();
-        }
         let on_disk =
             self.run_on_disk(&built_lockfile, &scope, &mut plan, &allow_build_policy, &known)
                 .await?;

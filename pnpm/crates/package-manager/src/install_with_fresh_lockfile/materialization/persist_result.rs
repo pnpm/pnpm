@@ -65,6 +65,28 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
         .map(Some)
     }
 
+    /// The slots placed during resolution that the link phase can keep. An
+    /// `afterAllResolved` hook is code of the project that ran after they were
+    /// placed and may have changed them, so none are kept then.
+    pub(super) async fn collect_placed_slots(
+        &self,
+        hooked: Option<&HookedLockfile>,
+        wanted: &Lockfile,
+        skipped: &pnpm_deps_restorer::SkippedSnapshots,
+    ) -> pnpm_deps_restorer::PlacedSlots {
+        let placed = finish_early_materialization(
+            self.resolved.early_materializer.as_deref(),
+            wanted.snapshots.as_ref(),
+            skipped,
+            self.install.drivers.logged_methods,
+        )
+        .await;
+        match hooked {
+            Some(HookedLockfile::Replaced(_)) => pnpm_deps_restorer::PlacedSlots::new(),
+            Some(HookedLockfile::Unchanged) | None => placed,
+        }
+    }
+
     /// Removes the slots populated for a lockfile the hook rejected, except
     /// those the installed tree uses. Without a current lockfile nothing says
     /// which those are, so all of them stay.
