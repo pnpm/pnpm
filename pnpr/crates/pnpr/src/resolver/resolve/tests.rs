@@ -420,13 +420,27 @@ fn allowed_picks_include_only_new_exact_exclusions() {
 }
 
 #[tokio::test]
-async fn frozen_workspace_resolution_accepts_v9_without_resolution_settings() {
-    let mut request = serde_json::json!({
+async fn preferred_frozen_resolution_reuses_a_fresh_v9_client_graph() {
+    let mut request = v9_workspace_request();
+    request["preferFrozenLockfile"] = true.into();
+    let client_defaults = |config: &mut Config| config.auto_dedupe = false;
+    let reused = Box::pin(resolve_json_with(request.clone(), client_defaults)).await;
+    assert_workspace_link(&reused, ".", "lib", "packages/lib");
+    assert_eq!(reused.lockfile_version, pnpm_lockfile::LockfileVersion::V9(0));
+    assert!(reused.settings.is_none());
+
+    request["preferFrozenLockfile"] = false.into();
+    let resolved = Box::pin(resolve_json_with(request, client_defaults)).await;
+    assert_eq!(resolved.lockfile_version, pnpm_lockfile::LockfileVersion::V13(0));
+    assert_eq!(resolved.settings.unwrap().resolution.auto_dedupe, Some(false));
+}
+
+fn v9_workspace_request() -> serde_json::Value {
+    serde_json::json!({
         "projects": [
             {"dir": ".", "dependencies": {"lib": "workspace:*"}},
             {"dir": "packages/lib", "name": "lib", "version": "1.0.0"}
         ],
-        "frozenLockfile": true,
         "lockfile": {
             "lockfileVersion": "9.0",
             "importers": {
@@ -434,7 +448,13 @@ async fn frozen_workspace_resolution_accepts_v9_without_resolution_settings() {
                 "packages/lib": {}
             }
         }
-    });
+    })
+}
+
+#[tokio::test]
+async fn frozen_workspace_resolution_accepts_v9_without_resolution_settings() {
+    let mut request = v9_workspace_request();
+    request["frozenLockfile"] = true.into();
     let resolved = Box::pin(resolve_json(request.clone())).await;
     assert_workspace_link(&resolved, ".", "lib", "packages/lib");
 

@@ -208,7 +208,7 @@ pub(super) fn freshness_inputs<'r>(
         scope: FreshnessScope {
             fetch_only: install.execution.mutation == crate::ProjectMutation::Fetch,
             ignore_manifest_check: install.lockfile_policy.ignore_manifest_check,
-            settings: install.lockfile_policy.settings,
+            lockfile_input: install.lockfile_policy.input,
             prune_stale_importers: scope.prune_stale_importers,
             allow_missing_dependency_free_importers: true,
             frozen_lockfile: false,

@@ -56,7 +56,7 @@ pub(crate) async fn check_frozen_fixture(
             scope: super::FreshnessScope {
                 fetch_only: false,
                 ignore_manifest_check: false,
-                settings: crate::LockfileSettingsPolicy::Check,
+                lockfile_input: crate::LockfileInputPolicy::Project,
                 allow_missing_dependency_free_importers: false,
                 frozen_lockfile: true,
                 prune_stale_importers: true,

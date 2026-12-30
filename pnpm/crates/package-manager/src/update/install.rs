@@ -361,7 +361,7 @@ impl UpdateOptions<'_> {
             frozen: false,
             prefer_frozen: Some(false),
             ignore_manifest_check: false,
-            settings: crate::LockfileSettingsPolicy::Check,
+            input: crate::LockfileInputPolicy::Project,
             trust: self.config.trust_lockfile,
             update_checksums: self.version.patches,
             excludes: policy_excludes.unwrap_or(if self.version.save {

@@ -58,7 +58,7 @@ pub use run::{
     FrozenVirtualStoreClean,
     InstallExecution,
     InstallLockfilePolicy,
-    LockfileSettingsPolicy,
+    LockfileInputPolicy,
     MissingProjectOverrides,
     PreparedFrozenInstall,
     ResolutionInputs,

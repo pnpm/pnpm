@@ -153,12 +153,14 @@ pub(super) async fn finish_dispatched_lockfile<Reporter: self::Reporter + 'stati
     verify_dispatched_lockfile::<Reporter>(settled, lockfile, lockfile_verification_override)
         .await?;
     if install.context.config.lockfile {
-        lockfile
-            .save_wanted_to_path(
-                &workspace.dirs.workspace_root.join(install.context.config.wanted_lockfile_name()),
-                install.context.config.symlinked_lockfile(),
-            )
-            .map_err(InstallError::SaveWantedLockfile)?;
+        let config = install.context.config;
+        let path = workspace.dirs.workspace_root.join(config.wanted_lockfile_name());
+        if install.lockfile_policy.input.preserves_client_format() {
+            lockfile.save_to_path(&path, config.symlinked_lockfile())
+        } else {
+            lockfile.save_wanted_to_path(&path, config.symlinked_lockfile())
+        }
+        .map_err(InstallError::SaveWantedLockfile)?;
     }
     Reporter::emit(&LogEvent::Stage(StageLog {
         level: LogLevel::Debug,
@@ -371,7 +373,10 @@ pub(super) async fn decide_frozen_path(
     let Some(lockfile) = dispatch.lockfile else { return Ok(false) };
     // Auto-frozen via `preferFrozenLockfile`. Skip when the user opted out
     // (`--no-prefer-frozen-lockfile` / `preferFrozenLockfile: false`).
-    if !dispatch.prefer_frozen_lockfile || !lockfile.is_next_format() {
+    if !dispatch.prefer_frozen_lockfile
+        || (!lockfile.is_next_format()
+            && !dispatch.freshness.scope.lockfile_input.preserves_client_format())
+    {
         return Ok(false);
     }
     auto_frozen_path(dispatch, lockfile).await

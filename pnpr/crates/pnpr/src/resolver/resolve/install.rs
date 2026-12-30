@@ -78,8 +78,7 @@ impl<'a> ResolutionInstall<'a> {
         install.lockfile_policy.frozen = request.frozen_lockfile;
         install.lockfile_policy.prefer_frozen = prefer_frozen_lockfile(request);
         install.lockfile_policy.ignore_manifest_check = request.ignore_manifest_check;
-        install.lockfile_policy.settings =
-            pnpm_package_manager::LockfileSettingsPolicy::CheckClientInput;
+        install.lockfile_policy.input = pnpm_package_manager::LockfileInputPolicy::Client;
         install.lockfile_policy.trust = true;
         install.lockfile_policy.update_checksums =
             request.update_patches || request.update_checksums;

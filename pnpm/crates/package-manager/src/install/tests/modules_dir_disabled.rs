@@ -82,7 +82,7 @@ async fn install(
             frozen,
             prefer_frozen: Some(frozen),
             ignore_manifest_check: false,
-            settings: crate::LockfileSettingsPolicy::Check,
+            input: crate::LockfileInputPolicy::Project,
             trust: false,
             update_checksums: false,
             excludes: PolicyExcludes::Persist,

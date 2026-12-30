@@ -147,7 +147,7 @@ async fn frozen_lockfile_disables_optimistic_short_circuit() {
             frozen: true,
             prefer_frozen: None,
             ignore_manifest_check: false,
-            settings: crate::LockfileSettingsPolicy::Check,
+            input: crate::LockfileInputPolicy::Project,
             trust: true,
             update_checksums: false,
             excludes: PolicyExcludes::Persist,
@@ -253,7 +253,7 @@ async fn frozen_lockfile_errors_when_package_extensions_drift_from_lockfile() {
             frozen: true,
             prefer_frozen: None,
             ignore_manifest_check: false,
-            settings: crate::LockfileSettingsPolicy::Check,
+            input: crate::LockfileInputPolicy::Project,
             trust: false,
             update_checksums: false,
             excludes: PolicyExcludes::Persist,
@@ -335,7 +335,7 @@ async fn frozen_lockfile_ignores_a_drifted_pnpmfile_checksum_when_settings_check
         frozen_run_with_drifted_pnpmfile_checksum(
             run,
             crate::InstallLockfilePolicy {
-                settings: crate::LockfileSettingsPolicy::Ignore,
+                input: crate::LockfileInputPolicy::ProjectIgnoringSettings,
                 ..frozen_lockfile_policy()
             },
         )
@@ -357,7 +357,7 @@ fn frozen_lockfile_policy() -> crate::InstallLockfilePolicy {
         frozen: true,
         prefer_frozen: None,
         ignore_manifest_check: false,
-        settings: crate::LockfileSettingsPolicy::Check,
+        input: crate::LockfileInputPolicy::Project,
         trust: false,
         update_checksums: false,
         excludes: PolicyExcludes::Persist,
@@ -499,7 +499,7 @@ async fn rebuild_patches_only(lockfile: &str) -> Result<(), InstallError> {
             frozen: true,
             prefer_frozen: None,
             ignore_manifest_check: false,
-            settings: crate::LockfileSettingsPolicy::Check,
+            input: crate::LockfileInputPolicy::Project,
             trust: false,
             update_checksums: false,
             excludes: PolicyExcludes::Persist,
@@ -577,7 +577,7 @@ async fn frozen_lockfile_errors_when_an_importer_reference_has_no_snapshot() {
             frozen: true,
             prefer_frozen: None,
             ignore_manifest_check: false,
-            settings: crate::LockfileSettingsPolicy::Check,
+            input: crate::LockfileInputPolicy::Project,
             trust: true,
             update_checksums: false,
             excludes: PolicyExcludes::Persist,

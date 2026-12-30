@@ -409,7 +409,7 @@ pub struct InstallLockfilePolicy {
     pub frozen: bool,
     pub prefer_frozen: Option<bool>,
     pub ignore_manifest_check: bool,
-    pub settings: LockfileSettingsPolicy,
+    pub input: LockfileInputPolicy,
     pub trust: bool,
     pub update_checksums: bool,
     pub excludes: PolicyExcludes,
@@ -419,30 +419,39 @@ pub struct InstallLockfilePolicy {
     pub disable_optimistic_repeat: bool,
 }
 
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
-pub enum LockfileSettingsPolicy {
+#[derive(Default, Clone, Copy)]
+pub enum LockfileInputPolicy {
     #[default]
-    Check,
-    /// A v9 client can send a frozen lockfile without resolution settings.
-    CheckClientInput,
+    Project,
+    /// Reuse a fresh client lockfile in its own format. A v9 client can omit resolution settings.
+    Client,
     /// Skip settings drift. Current overrides still apply to the manifests.
-    Ignore,
+    ProjectIgnoringSettings,
 }
 
-impl LockfileSettingsPolicy {
+impl LockfileInputPolicy {
+    pub(super) fn checks_settings(self) -> bool {
+        match self {
+            Self::Project | Self::Client => true,
+            Self::ProjectIgnoringSettings => false,
+        }
+    }
+
+    fn preserves_client_format(self) -> bool {
+        match self {
+            Self::Client => true,
+            Self::Project | Self::ProjectIgnoringSettings => false,
+        }
+    }
+
     #[must_use]
     pub fn resolution_settings(
         self,
         config: &Config,
-        lockfile: &pnpm_lockfile::Lockfile,
+        lockfile: &Lockfile,
     ) -> Option<pnpm_lockfile::ResolutionSettings> {
-        match self {
-            Self::Ignore => None,
-            Self::CheckClientInput if !lockfile.is_next_format() => None,
-            Self::Check | Self::CheckClientInput => {
-                Some(crate::resolution_settings_from_config(config))
-            }
-        }
+        (self.checks_settings() && (!self.preserves_client_format() || lockfile.is_next_format()))
+            .then(|| crate::resolution_settings_from_config(config))
     }
 }
 
@@ -455,7 +464,7 @@ impl InstallLockfilePolicy {
             frozen: false,
             prefer_frozen: None,
             ignore_manifest_check: false,
-            settings: crate::LockfileSettingsPolicy::Check,
+            input: crate::LockfileInputPolicy::Project,
             trust: config.trust_lockfile,
             update_checksums: false,
             excludes: PolicyExcludes::Skip,

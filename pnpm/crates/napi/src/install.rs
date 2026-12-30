@@ -51,7 +51,7 @@ use pnpm_lockfile::{
 use pnpm_package_manager::{
     DepsRequiringBuildSink,
     Install,
-    LockfileSettingsPolicy,
+    LockfileInputPolicy,
     ProjectMutation,
     RebuildOptions,
     ResolvedPackages,
@@ -317,7 +317,7 @@ impl InstallShape {
                 frozen: self.frozen_lockfile,
                 prefer_frozen: self.prefer_frozen_lockfile,
                 ignore_manifest_check: options.ignore_package_manifest.unwrap_or(false),
-                settings: lockfile_settings_policy(options),
+                input: lockfile_input_policy(options),
                 disable_optimistic_repeat: mode.disable_optimistic_repeat_install(),
                 // The repeat-install fast path keys off `package.json` mtimes
                 // by default. NAPI installs use caller-supplied manifests
@@ -363,11 +363,11 @@ impl InstallShape {
     }
 }
 
-fn lockfile_settings_policy(options: &InstallOptions) -> LockfileSettingsPolicy {
+fn lockfile_input_policy(options: &InstallOptions) -> LockfileInputPolicy {
     if options.ignore_lockfile_settings_checks.unwrap_or(false) {
-        LockfileSettingsPolicy::Ignore
+        LockfileInputPolicy::ProjectIgnoringSettings
     } else {
-        LockfileSettingsPolicy::Check
+        LockfileInputPolicy::Project
     }
 }
 
