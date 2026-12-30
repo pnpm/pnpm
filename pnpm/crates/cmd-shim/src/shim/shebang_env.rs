@@ -47,7 +47,7 @@ pub(super) fn for_windows_host(mut runtime: ScriptRuntime) -> ScriptRuntime {
 
 /// Variables a shebang cannot set through the sh shim, which exports the
 /// shebang's variables before it picks the program to run.
-const SH_UNEXPORTABLE_VARIABLES: [&str; 31] = [
+const SH_UNEXPORTABLE_VARIABLES: [&str; 35] = [
     // The shim reads or assigns these after that point.
     "basedir",
     "basedir_abs",
@@ -71,7 +71,11 @@ const SH_UNEXPORTABLE_VARIABLES: [&str; 31] = [
     "UID",
     // bash gives these a value of its own, whatever a script assigns.
     "BASHPID",
+    "BASH_ALIASES",
+    "BASH_CMDS",
     "BASH_COMMAND",
+    "BASH_MONOSECONDS",
+    "BASH_SUBSHELL",
     "DIRSTACK",
     "EPOCHREALTIME",
     "EPOCHSECONDS",
