@@ -527,6 +527,36 @@ fn recursive_list_renders_workspace_projects_in_one_pass() {
     );
 }
 
+#[test]
+fn recursive_parseable_search_prints_a_matching_project_in_either_order() {
+    let CommandTempCwd { root: _root, workspace, .. } = CommandTempCwd::init();
+    write_workspace(
+        &workspace,
+        &[
+            (
+                "app",
+                json!({ "name": "app", "version": "1.0.0", "dependencies": { "lib": "workspace:*" } }),
+            ),
+            ("lib", json!({ "name": "lib", "version": "1.0.0" })),
+        ],
+    );
+    run_ok(&workspace, &["install", "--lockfile-only"]);
+    let app = canonical(&workspace.join("packages/app"));
+    let lib = canonical(&workspace.join("packages/lib"));
+
+    for order in [&[][..], &["--reverse"]] {
+        let args = [&["-r", "list", "lib", "--parseable"], order].concat();
+        let output = run_ok(&workspace, &args);
+        eprintln!("{args:?} output:\n{output}");
+        assert_eq!(output, format!("{app}\n{lib}\n"));
+
+        let args = [&args[..], &["--long"]].concat();
+        let output = run_ok(&workspace, &args);
+        eprintln!("{args:?} output:\n{output}");
+        assert_eq!(output, format!("{app}:app@1.0.0\n{lib}:lib@link:../lib\n"));
+    }
+}
+
 /// Regression test for pnpm/pnpm#9672.
 #[test]
 fn ls_filter_not_exist_json_prints_an_empty_array() {

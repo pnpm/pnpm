@@ -308,7 +308,7 @@ fn render_parseable_displays_file_protocol_correctly_for_aliased_packages() {
 #[test]
 fn render_parseable_search_shared_dep_across_packages_is_not_duplicated() {
     let shared_dep = || dep("@org/shared", "@org/shared", "1.0.0", "/workspace/packages/shared");
-    let projects = vec![
+    let mut projects = [
         project(
             "pkg-a",
             "1.0.0",
@@ -349,6 +349,12 @@ fn render_parseable_search_shared_dep_across_packages_is_not_duplicated() {
             .count(),
         1,
     );
+
+    // Visit the shared project before its dependents, as a topological sort does.
+    projects.rotate_right(1);
+    let reordered = render_parseable(&projects, &parseable_opts(false));
+    eprintln!("reordered output:\n{reordered}");
+    assert_eq!(reordered, output);
 }
 
 #[test]
@@ -392,6 +398,12 @@ fn render_parseable_search_long_shared_dep_across_packages_is_not_duplicated() {
     let shared_dep =
         || dep("@org/shared", "@org/shared", "link:../shared", "/workspace/packages/shared");
     let projects = vec![
+        project(
+            "@org/shared",
+            "1.0.0",
+            "/workspace/packages/shared",
+            DependenciesHierarchy::default(),
+        ),
         project(
             "pkg-a",
             "1.0.0",
