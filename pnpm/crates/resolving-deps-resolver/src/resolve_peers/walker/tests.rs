@@ -110,6 +110,7 @@ fn discovery_reuses_nested_providers_with_retained_bindings() {
                 missing_peers_of_children: &missing,
                 subtree_missing_by_pkg: &None,
                 is_pure: false,
+                bad_peers: None,
             },
             &mut Vec::new(),
         );
@@ -128,6 +129,7 @@ fn discovery_reuses_nested_providers_with_retained_bindings() {
             missing_peers_of_children: &missing,
             subtree_missing_by_pkg: &None,
             is_pure: false,
+            bad_peers: None,
         },
         &mut Vec::new(),
     );

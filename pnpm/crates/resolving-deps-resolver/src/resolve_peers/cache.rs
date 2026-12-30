@@ -19,6 +19,7 @@ use crate::{
             SharedChain,
         },
         walker::{
+            BadPeerSummary,
             MissingPeerInfo,
             NodeOutput,
             NodeWalkContext,
@@ -39,6 +40,12 @@ use std::{
     collections::BTreeMap,
     sync::Arc,
 };
+
+#[derive(Debug, Clone)]
+pub(super) struct CachedSubtree {
+    pub(super) dep_path: DepPath,
+    pub(super) bad_peers: Option<Arc<BadPeerSummary>>,
+}
 
 /// One cached resolution of a non-pure subtree: the part of a walk's
 /// verdict that holds in any compatible parent context, so a revisit
@@ -65,7 +72,7 @@ pub(super) struct PeersCacheItem {
     /// hits are semantically equivalent to this node and must reuse its
     /// final depPath instead of being finalized as independent nodes.
     pub(super) owner_node_id: NodeId,
-    pub(super) dep_path: DepPath,
+    pub(super) subtree: CachedSubtree,
     pub(super) resolved_peers: Arc<HashMap<String, NodeId>>,
     /// The peers in `resolved_peers` and `missing_peers` this verdict saw
     /// through a restricted provider, with the provider's version. See
@@ -85,7 +92,8 @@ impl PeersCacheItem {
     /// fields the verdict doesn't carry come back empty.
     fn to_node_output(&self) -> NodeOutput {
         NodeOutput {
-            dep_path: self.dep_path.clone(),
+            dep_path: self.subtree.dep_path.clone(),
+            bad_peers: self.subtree.bad_peers.clone(),
             external_resolved_peers: Arc::clone(&self.resolved_peers),
             auto_install_resolved_peers: HashMap::default(),
             missing_peers: Arc::clone(&self.missing_peers),

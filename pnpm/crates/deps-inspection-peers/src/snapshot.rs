@@ -36,54 +36,162 @@ use crate::{
     },
 };
 
-pub(super) fn walk_snapshot(
-    initial_keys: Vec<PkgNameVerPeer>,
-    snapshots: &HashMap<PkgNameVerPeer, SnapshotEntry>,
-    packages: &HashMap<PkgNameVerPeer, PackageMetadata>,
-    roots: &LinkRoots<'_>,
-    catalogs: Option<&Catalogs>,
-    visited: &mut HashSet<PkgNameVerPeer>,
-    issues: &mut PeerIssues,
-) {
-    let mut stack: Vec<(PkgNameVerPeer, Vec<ParentPkg>)> = initial_keys
-        .into_iter()
-        .map(|key| (key, Vec::new()))
-        .collect();
+/// A snapshot's peer verdict is shared. Its path from a project is specific
+/// to that project, including when a cycle has several entry points.
+#[derive(Default)]
+pub(super) struct SnapshotReports {
+    checked: HashSet<PkgNameVerPeer>,
+    affected: HashMap<PkgNameVerPeer, AffectedSnapshot>,
+}
 
-    while let Some((key, parents)) = stack.pop() {
-        if !visited.insert(key.clone()) {
-            continue;
+struct AffectedSnapshot {
+    package: ParentPkg,
+    own: PeerIssues,
+    children: Vec<PkgNameVerPeer>,
+}
+
+impl SnapshotReports {
+    pub(super) fn check(
+        &mut self,
+        mut stack: Vec<PkgNameVerPeer>,
+        snapshots: &HashMap<PkgNameVerPeer, SnapshotEntry>,
+        packages: &HashMap<PkgNameVerPeer, PackageMetadata>,
+        roots: &LinkRoots<'_>,
+        catalogs: Option<&Catalogs>,
+    ) {
+        let mut parents: HashMap<PkgNameVerPeer, Vec<PkgNameVerPeer>> = HashMap::new();
+        let mut affected = Vec::new();
+        while let Some(key) = stack.pop() {
+            if !self.checked.insert(key.clone()) {
+                affected.extend(self.affected.contains_key(&key).then_some(key));
+                continue;
+            }
+            let snapshot = snapshots.get(&key);
+            let mut issues = PeerIssues::default();
+            check_snapshot_peers(SnapshotPeers {
+                key: &key,
+                snapshot,
+                packages,
+                roots,
+                catalogs,
+                issues: &mut issues,
+            });
+            if !issues.bad.is_empty() || !issues.missing.is_empty() {
+                affected.push(key.clone());
+                self.affected.insert(
+                    key.clone(),
+                    AffectedSnapshot::new(&key, packages, roots, issues),
+                );
+            }
+            for child in child_keys(snapshot) {
+                parents
+                    .entry(child.clone())
+                    .or_default()
+                    .push(key.clone());
+                stack.push(child);
+            }
         }
-        let mut current_parents = parents;
-        current_parents.push(ParentPkg {
-            name: key.name.to_string(),
-            version: get_pkg_version(&key, packages, roots),
-        });
+        self.connect(affected, parents, snapshots, packages, roots);
+    }
 
-        let snapshot = snapshots.get(&key);
-        check_snapshot_peers(SnapshotPeers {
-            key: &key,
-            snapshot,
-            packages,
-            roots,
-            catalogs,
-            parents: &current_parents,
-            issues,
-        });
+    /// Follow reverse edges so each project only revisits paths to an issue.
+    /// A back edge can reach an issue discovered later in the same walk.
+    fn connect(
+        &mut self,
+        mut pending: Vec<PkgNameVerPeer>,
+        mut parents: HashMap<PkgNameVerPeer, Vec<PkgNameVerPeer>>,
+        snapshots: &HashMap<PkgNameVerPeer, SnapshotEntry>,
+        packages: &HashMap<PkgNameVerPeer, PackageMetadata>,
+        roots: &LinkRoots<'_>,
+    ) {
+        let mut changed = HashSet::new();
+        while let Some(key) = pending.pop() {
+            for parent in parents.remove(&key).unwrap_or_default() {
+                if !changed.insert(parent.clone()) {
+                    continue;
+                }
+                self.affected
+                    .entry(parent.clone())
+                    .or_insert_with(|| {
+                        AffectedSnapshot::new(&parent, packages, roots, PeerIssues::default())
+                    });
+                pending.push(parent);
+            }
+        }
+        for key in changed {
+            let children = child_keys(snapshots.get(&key))
+                .filter(|child| self.affected.contains_key(child))
+                .collect();
+            self.affected.get_mut(&key).unwrap().children = children;
+        }
+    }
 
-        stack.extend(child_keys(snapshot).map(|child| (child, current_parents.clone())));
+    pub(super) fn report(&self, initial_keys: &[PkgNameVerPeer], issues: &mut PeerIssues) {
+        let mut stack: Vec<_> = initial_keys
+            .iter()
+            .map(|key| (key, 0))
+            .collect();
+        let mut parents = Vec::new();
+        let mut visited = HashSet::new();
+        while let Some((key, depth)) = stack.pop() {
+            let Some(node) = self.affected.get(key) else { continue };
+            if !visited.insert(key) {
+                continue;
+            }
+            parents.truncate(depth);
+            parents.push(node.package.clone());
+            node.report(&parents, issues);
+            stack.extend(
+                node.children
+                    .iter()
+                    .map(|child| (child, depth + 1)),
+            );
+        }
     }
 }
 
-/// One walked package: its own snapshot, and the parent chain that reached
-/// it.
+impl AffectedSnapshot {
+    fn new(
+        key: &PkgNameVerPeer,
+        packages: &HashMap<PkgNameVerPeer, PackageMetadata>,
+        roots: &LinkRoots<'_>,
+        own: PeerIssues,
+    ) -> Self {
+        Self {
+            package: ParentPkg {
+                name: key.name.to_string(),
+                version: get_pkg_version(key, packages, roots),
+            },
+            own,
+            children: Vec::new(),
+        }
+    }
+
+    fn report(&self, parents: &[ParentPkg], issues: &mut PeerIssues) {
+        for (name, entries) in &self.own.bad {
+            let reported = issues.bad.entry(name.clone()).or_default();
+            for issue in entries {
+                reported.push(crate::BadPeerIssue { parents: parents.to_vec(), ..issue.clone() });
+            }
+        }
+        for (name, entries) in &self.own.missing {
+            let reported = issues.missing.entry(name.clone()).or_default();
+            for issue in entries {
+                reported.push(crate::MissingPeerIssue {
+                    parents: parents.to_vec(),
+                    ..issue.clone()
+                });
+            }
+        }
+    }
+}
+
 struct SnapshotPeers<'a> {
     key: &'a PkgNameVerPeer,
     snapshot: Option<&'a SnapshotEntry>,
     packages: &'a HashMap<PkgNameVerPeer, PackageMetadata>,
     roots: &'a LinkRoots<'a>,
     catalogs: Option<&'a Catalogs>,
-    parents: &'a [ParentPkg],
     issues: &'a mut PeerIssues,
 }
 
@@ -104,7 +212,7 @@ fn check_snapshot_peers(inputs: SnapshotPeers<'_>) {
         let Ok(peer_pkg_name) = peer_name.parse::<PkgName>() else { continue };
         let dep_ref = inputs.snapshot.and_then(|entry| snapshot_dependency(entry, &peer_pkg_name));
         let Some(dep_ref) = dep_ref else {
-            record_missing_peer(issues, peer_name, inputs.parents, optional, &peer_range);
+            record_missing_peer(issues, peer_name, &[], optional, &peer_range);
             continue;
         };
 
@@ -113,7 +221,7 @@ fn check_snapshot_peers(inputs: SnapshotPeers<'_>) {
         else {
             continue;
         };
-        record_bad_peer(issues, peer_name, inputs.parents, optional, &peer_range, found_version);
+        record_bad_peer(issues, peer_name, &[], optional, &peer_range, found_version);
     }
 }
 

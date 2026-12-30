@@ -590,6 +590,7 @@ fn walk_importer(
     root_parents: Option<&ParentRefs>,
 ) -> PeerDependencyIssues {
     enter_importer_dirs(walker, importer);
+    walker.output.reported_bad_peers.clear();
     walker.providers.current_provider_sources = importer_provider_sources(importer, root_importer);
     let importer_parents =
         Arc::new(importer_parent_refs(walker, importer, root_importer, root_parents));

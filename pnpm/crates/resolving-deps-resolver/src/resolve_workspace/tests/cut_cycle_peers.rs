@@ -347,8 +347,6 @@ async fn binds_a_peer_provided_by_another_cut_edge() {
     }
 }
 
-/// `n` is queued behind the cut-only `m` that leads to it. Walking `n` first
-/// would leave `m` a cached subtree without the mismatch.
 #[tokio::test]
 async fn reports_a_bad_peer_version_below_a_cut_target_with_its_own_cut_edge() {
     let package = |name: &str, dependencies: serde_json::Value| serde_json::json!({ "name": name, "version": "1.0.0", "dependencies": dependencies });

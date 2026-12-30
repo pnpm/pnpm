@@ -235,6 +235,14 @@ pub(super) fn resolve_with_cache_oracle(
             })
             .collect()
     };
+    assert!(
+        cached.peer_dependency_issues_by_importer
+            .keys()
+            .eq(full.peer_dependency_issues_by_importer.keys()),
+        "cached={:?}, full={:?}",
+        cached.peer_dependency_issues_by_importer,
+        full.peer_dependency_issues_by_importer,
+    );
     for (importer, cached_issues) in &cached.peer_dependency_issues_by_importer {
         let full_issues = &full.peer_dependency_issues_by_importer[importer];
         assert_eq!(missing(cached_issues), missing(full_issues), "{importer}");

@@ -1177,6 +1177,38 @@ fn incompatible_injected_auto_installed_peer_is_reported() {
     drop((root, mock_instance));
 }
 
+#[test]
+fn strict_peer_dependencies_rejects_a_shared_mismatch_in_both_projects() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "packages:\n  - packages/*\nautoInstallPeers: false\nstrictPeerDependencies: true\n",
+    )
+    .expect("write workspace manifest");
+    write_project(&workspace, ".", "root");
+    for name in ["app-a", "app-b"] {
+        write_peer_conflict_manifest(&workspace.join("packages").join(name), name);
+    }
+
+    let output = pacquet
+        .with_arg("install")
+        .output()
+        .expect("run install");
+    assert!(!output.status.success(), "the install must fail: {output:?}");
+    let stderr = String::from_utf8(output.stderr).expect("stderr is UTF-8");
+    assert!(stderr.contains("ERR_PNPM_PEER_DEP_ISSUES"), "{stderr}");
+    assert!(stderr.contains("packages/app-b"), "{stderr}");
+    assert!(stderr.contains("packages/app-a"), "{stderr}");
+    drop((root, mock_instance));
+}
+
 /// A `--filter`ed install acts only on the projects it selected, so its
 /// verdict covers only those. The lockfile still holds the unselected
 /// importers, and an unrelated project's unmet peer must not fail a run

@@ -1053,3 +1053,56 @@ fn undeclared_required_peers_respect_ancestor_providers_and_optional_metadata() 
     value["packages"]["consumer@1.0.0"]["peerDependencies"]["provider"] = "^2.0.0".into();
     assert!(check(&value).is_empty());
 }
+
+#[test]
+fn shared_snapshot_issues_follow_each_projects_path_into_a_cycle() {
+    let lockfile = serde_json::from_value(serde_json::json!({
+        "lockfileVersion": "9.0",
+        "importers": {
+            "a": { "dependencies": { "first": { "specifier": "1.0.0", "version": "1.0.0" } } },
+            "b": { "dependencies": { "second": { "specifier": "1.0.0", "version": "1.0.0" } } },
+            "clean": { "dependencies": { "peer": { "specifier": "1.0.0", "version": "1.0.0" } } },
+        },
+        "packages": {
+            "first@1.0.0": {
+                "resolution": { "integrity": "sha512-first" },
+                "peerDependencies": { "peer": "^2", "absent": "*" },
+            },
+        },
+        "snapshots": {
+            "first@1.0.0": { "dependencies": { "second": "1.0.0", "peer": "1.0.0" } },
+            "second@1.0.0": { "dependencies": { "first": "1.0.0" } },
+        },
+    }))
+    .expect("parse lockfile");
+    let issues = super::check_peer_dependencies_of_importers(
+        super::ImporterPeerCheck {
+            lockfile: &lockfile,
+            lockfile_dir: std::path::Path::new("."),
+            workspace_dir: None,
+            importer_ids: &["a".into(), "b".into(), "clean".into()],
+            catalogs: None,
+            resolve_peers_from_workspace_root: true,
+            project_manifests: &super::ProjectManifests::new(),
+        },
+        None,
+    )
+    .expect("check peers");
+    for (project, expected) in [("a", &["first"][..]), ("b", &["second", "first"])] {
+        let project_issues = &issues[project];
+        let bad = &project_issues.bad["peer"];
+        let missing = &project_issues.missing["absent"];
+        assert_eq!(bad.len(), 1);
+        assert_eq!(missing.len(), 1);
+        for parents in [&bad[0].parents, &missing[0].parents] {
+            assert_eq!(
+                parents
+                    .iter()
+                    .map(|pkg| pkg.name.as_str())
+                    .collect::<Vec<_>>(),
+                expected,
+            );
+        }
+    }
+    assert!(issues["clean"].bad.is_empty() && issues["clean"].missing.is_empty(), "{issues:?}");
+}

@@ -16,6 +16,7 @@ use crate::{
     node_id::NodeId,
     resolve_peers::{
         cache::{
+            CachedSubtree,
             DeferredChildContext,
             PeersCacheItem,
         },
@@ -185,8 +186,12 @@ impl Walker<'_> {
         if self.traversal.snapshot_budget.is_stopped() {
             return None;
         }
+        let subtree = CachedSubtree {
+            dep_path: result.dep_path.clone(),
+            bad_peers: result.bad_peers.map(Arc::clone),
+        };
         if result.is_pure {
-            self.caches.pure_pkgs.insert(Arc::clone(pkg_id), result.dep_path.clone());
+            self.caches.pure_pkgs.insert(Arc::clone(pkg_id), subtree);
             return subtree_dep_paths;
         }
         self.caches.retained_peer_node_ids.extend(result.all_resolved_peers.values().cloned());
@@ -194,7 +199,7 @@ impl Walker<'_> {
             pkg_id,
             PeersCacheItem {
                 owner_node_id: node_id.clone(),
-                dep_path: result.dep_path.clone(),
+                subtree,
                 resolved_peers: Arc::clone(result.all_resolved_peers),
                 restricted_providers: self.restricted_providers(
                     result.parent_refs,

@@ -17,6 +17,7 @@ use crate::{
     resolve_dependency_tree::WorkspaceTreeCtx,
     resolve_peers::{
         ResolvePeersOptions,
+        cache::CachedSubtree,
         test_support::{
             add_lazy_direct_dep,
             child_edge,
@@ -238,7 +239,8 @@ fn discovery_engine_rebuilds_after_a_children_ownership_rewrite() {
     engine.discover(&workspace, &[], &[], ResolvePeersOptions::default());
 
     // A marker in the persistent caches makes reset-vs-merge observable.
-    engine.caches.pure_pkgs.insert("marker@1.0.0".into(), DepPath::from("marker@1.0.0"));
+    let marker = CachedSubtree { dep_path: DepPath::from("marker@1.0.0"), bad_peers: None };
+    engine.caches.pure_pkgs.insert("marker@1.0.0".into(), marker.clone());
     // Production rewrites happen inside `extend_tree`, which always
     // bumps the revision; mirror that pairing.
     workspace.tree.record_children_rewrite();
@@ -249,7 +251,7 @@ fn discovery_engine_rebuilds_after_a_children_ownership_rewrite() {
         "an ownership rewrite must discard walk state derived before it",
     );
 
-    engine.caches.pure_pkgs.insert("marker@1.0.0".into(), DepPath::from("marker@1.0.0"));
+    engine.caches.pure_pkgs.insert("marker@1.0.0".into(), marker);
     workspace.tree.bump_revision();
     engine.discover(&workspace, &[], &[], ResolvePeersOptions::default());
     assert!(

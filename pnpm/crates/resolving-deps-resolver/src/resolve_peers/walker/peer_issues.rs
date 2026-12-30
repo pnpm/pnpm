@@ -36,6 +36,13 @@ use pnpm_deps_path::{
 use rustc_hash::FxHashMap as HashMap;
 use std::sync::Arc;
 
+#[derive(Default)]
+pub(super) struct OwnPeers {
+    pub(super) resolved: HashMap<String, NodeId>,
+    pub(super) missing: HashMap<String, MissingPeerInfo>,
+    pub(super) bad: Vec<(String, PeerDependencyIssue)>,
+}
+
 impl Walker<'_> {
     /// `true` when a missing-peer issue for `peer_name` under the
     /// given ancestor chain must not be emitted for the hoist input.
@@ -85,8 +92,7 @@ impl Walker<'_> {
         peer_name: &str,
         peer_dep: &PeerDep,
         context: &NodePeersContext<'_>,
-        resolved: &mut HashMap<String, NodeId>,
-        missing: &mut HashMap<String, MissingPeerInfo>,
+        own: &mut OwnPeers,
     ) {
         let raw_range = peer_dep.version.as_str();
         // The satisfaction check needs a comparable semver range, so
@@ -113,7 +119,7 @@ impl Walker<'_> {
                     is_behind_cut_edge: false,
                 };
                 self.record_missing_peer_if_needed(peer_name, &info, context, &comparable_range);
-                missing.insert(peer_name.to_string(), info);
+                own.missing.insert(peer_name.to_string(), info);
             }
             ProviderPick::Inherited(parent) | ProviderPick::Locked(parent) => {
                 if !comparable_range.satisfies(&parent.version) {
@@ -122,11 +128,11 @@ impl Walker<'_> {
                         &comparable_range,
                         parent,
                         optional,
-                        context.chain_names,
+                        &mut own.bad,
                     );
                 }
                 if let Some(parent_node_id) = parent.node_id.as_ref() {
-                    resolved.insert(peer_name.to_string(), parent_node_id.clone());
+                    own.resolved.insert(peer_name.to_string(), parent_node_id.clone());
                 }
             }
         }
@@ -163,22 +169,26 @@ impl Walker<'_> {
         comparable_range: &ComparablePeerRange,
         parent: &crate::resolve_peers::context::ParentRef,
         optional: bool,
-        chain: &SharedChain<Arc<str>>,
+        bad: &mut Vec<(String, PeerDependencyIssue)>,
     ) {
         if self.is_silent_drain() {
             return;
         }
-        let parents = self.issue_parents(chain);
-        self.output.issues.bad
-            .entry(peer_name.to_string())
-            .or_default()
-            .push(PeerDependencyIssue {
-                wanted_range: comparable_range.text.clone(),
-                found_version: parent.version.to_string(),
-                optional,
-                parents,
-                resolved_from: ParentChain::default(),
-            });
+        let peer_name = peer_name.to_string();
+        let issue = PeerDependencyIssue {
+            wanted_range: comparable_range.text.clone(),
+            found_version: parent.version.to_string(),
+            optional,
+            parents: ParentChain::default(),
+            resolved_from: ParentChain::default(),
+        };
+        match self.traversal.mode {
+            PeerWalkMode::Final => bad.push((peer_name, issue)),
+            PeerWalkMode::Discovery => self.output.issues.bad
+                .entry(peer_name)
+                .or_default()
+                .push(issue),
+        }
     }
 
     pub(super) fn record_missing_peer_if_needed(

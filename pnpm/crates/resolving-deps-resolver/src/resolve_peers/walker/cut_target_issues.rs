@@ -14,7 +14,10 @@ use crate::{
     node_id::NodeId,
     resolve_peers::context::SharedChain,
 };
-use rustc_hash::FxHashMap as HashMap;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
 use std::sync::Arc;
 
 pub(super) struct CutTargetIssues {
@@ -65,7 +68,10 @@ impl Walker<'_> {
     ) -> NodeOutput {
         let importer_issues = std::mem::take(&mut self.output.issues);
         let output = self.resolve_node(node_id, walk);
-        let issues = std::mem::replace(&mut self.output.issues, importer_issues);
+        let mut issues = std::mem::replace(&mut self.output.issues, importer_issues);
+        if let Some(bad) = &output.bad_peers {
+            bad.report(walk.chain_names, &mut issues, &mut HashSet::default());
+        }
         if !issues.missing.is_empty() || !issues.bad.is_empty() {
             let ancestor_count = walk.chain_names.iter().count();
             self.traversal.cut_targets.issues.insert(
@@ -98,9 +104,7 @@ impl Walker<'_> {
         }
     }
 
-    /// The issues of `target` below `ancestors`. An occurrence that reuses a
-    /// cached subtree lacks the mismatches in it, so this collects them from
-    /// every occurrence that sees the same provider for the peer.
+    /// The issues of `target` below `ancestors` from occurrences that share the peer's provider.
     fn cut_only_issues(&self, target: &Arc<str>, ancestors: &[&Arc<str>]) -> PeerDependencyIssues {
         let chain = ancestors
             .iter()
