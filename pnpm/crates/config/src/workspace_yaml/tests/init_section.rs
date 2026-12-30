@@ -1,4 +1,4 @@
-use super::super::WorkspaceSettings;
+use super::super::settings::WorkspaceSettings;
 use crate::{
     Config,
     InitType,
