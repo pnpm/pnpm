@@ -41,9 +41,10 @@ When a maintainer publishes a draft GitHub release, Sync documentation
 dispatches itself from `main` for that tag, so every sync runs the workflow,
 scripts, and trusted keys on `main`. The sync verifies the
 signed tag and npm publication, then imports only that version's documentation
-from the tagged commit. Stable CLI
-releases update their line's documentation. Pnpr releases, including alpha releases, update
-only the registry documentation. Other CLI releases do not trigger a sync.
+from the tagged commit. Stable CLI releases update their line's documentation.
+Prereleases of 13.0.0 update only the 13.x documentation. The sync skips other
+CLI prereleases. Pnpr releases, including alpha releases, update only the registry
+documentation.
 
 The sync builds and checks the site without the publication credential. A
 separate job copies only documentation files into a clean checkout, then commits

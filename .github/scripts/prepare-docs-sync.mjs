@@ -15,7 +15,7 @@ export function prepareDocsSync ({ githubRef, releaseTag: tag, docsRef: correcti
   if (prefix === 'v' && !['11', '12', '13'].includes(version.split('.')[0])) {
     throw new Error('Only pnpm v11, v12, and v13 documentation is maintained here')
   }
-  if (prefix === 'v' && version.includes('-')) return undefined
+  if (prefix === 'v' && version.includes('-') && !version.startsWith('13.0.0-')) return undefined
   const releaseCommit = git('rev-parse', '--verify', `refs/tags/${tag}^{commit}`)
   git('verify-tag', tag)
   // Each release branch holds only its own line's manifest.
