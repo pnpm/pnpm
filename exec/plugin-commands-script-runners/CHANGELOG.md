@@ -4,6 +4,7 @@
 
 ### Patch Changes
 
+- On Windows, parallel `pnpm dlx` calls for the same package now leave a reusable cache entry.
 - Updated dependencies [76ad9e4]
 - Updated dependencies [0388517]
   - @pnpm/config@1004.11.9

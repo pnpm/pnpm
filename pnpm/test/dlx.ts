@@ -93,13 +93,14 @@ test('dlx should work with npm_config_save_dev env variable', async () => {
 test('parallel dlx calls of the same package', async () => {
   prepareEmpty()
 
-  // parallel dlx calls without cache
+  const settings = [
+    `--config.store-dir=${path.resolve('store')}`,
+    `--config.cache-dir=${path.resolve('cache')}`,
+  ]
+  const reuseCache = [...settings, '--config.dlx-cache-max-age=Infinity']
+
   await Promise.all(['foo', 'bar', 'baz'].map(
-    name => execPnpm([
-      `--config.store-dir=${path.resolve('store')}`,
-      `--config.cache-dir=${path.resolve('cache')}`,
-      '--config.dlx-cache-max-age=Infinity',
-      'dlx', 'shx@0.3.4', 'touch', name])
+    name => execPnpm([...reuseCache, 'dlx', 'shx@0.3.4', 'touch', name])
   ))
 
   expect(['foo', 'bar', 'baz'].filter(name => fs.existsSync(name))).toStrictEqual(['foo', 'bar', 'baz'])
@@ -118,7 +119,7 @@ test('parallel dlx calls of the same package', async () => {
 
   // parallel dlx calls with cache
   await Promise.all(['abc', 'def', 'ghi'].map(
-    name => execPnpm(['dlx', 'shx@0.3.4', 'mkdir', name])
+    name => execPnpm([...reuseCache, 'dlx', 'shx@0.3.4', 'mkdir', name])
   ))
 
   expect(['abc', 'def', 'ghi'].filter(name => fs.existsSync(name))).toStrictEqual(['abc', 'def', 'ghi'])
@@ -137,8 +138,7 @@ test('parallel dlx calls of the same package', async () => {
   // parallel dlx calls with expired cache
   await Promise.all(['a/b/c', 'd/e/f', 'g/h/i'].map(
     dirPath => execPnpm([
-      `--config.store-dir=${path.resolve('store')}`,
-      `--config.cache-dir=${path.resolve('cache')}`,
+      ...settings,
       '--config.dlx-cache-max-age=0',
       'dlx', 'shx@0.3.4', 'mkdir', '-p', dirPath])
   ))

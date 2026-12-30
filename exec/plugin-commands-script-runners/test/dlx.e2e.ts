@@ -207,6 +207,31 @@ testOnWindowsOnly('dlx should work when running in the root of a Windows Drive',
   }, ['cowsay', 'hello'])
 })
 
+test('dlx retries a busy cache link when no other process created it', async () => {
+  prepareEmpty()
+  const cacheName = createCacheKey('shx@0.3.4')
+  const cacheLink = path.resolve('cache', 'dlx', cacheName, 'pkg')
+  const symlink = fs.promises.symlink
+  let attempts = 0
+  jest.spyOn(fs.promises, 'symlink').mockImplementation(async (target, link, type) => {
+    if (link === cacheLink && ++attempts === 1) {
+      throw Object.assign(new Error('junction is busy'), { code: 'EPERM' })
+    }
+    await symlink(target, link, type)
+  })
+
+  await dlx.handler({
+    ...DEFAULT_OPTS,
+    dir: path.resolve('project'),
+    storeDir: path.resolve('store'),
+    cacheDir: path.resolve('cache'),
+    dlxCacheMaxAge: Infinity,
+  }, ['shx@0.3.4', 'touch', 'foo'])
+
+  expect(attempts).toBe(2)
+  verifyDlxCache(cacheName)
+})
+
 test('dlx with cache', async () => {
   prepareEmpty()
 

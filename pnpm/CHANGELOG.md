@@ -12,6 +12,7 @@ This release fixes security issues in Node.js downloads, `.npmrc` files, and pac
 - 9c949f2: Fixed `pnpm install` hanging on a crafted package tarball. pnpm now rejects tarballs with invalid entry sizes or PAX record lengths [pnpm/tasks#78](https://github.com/pnpm/tasks/issues/78) [pnpm/tasks#79](https://github.com/pnpm/tasks/issues/79).
 - 0388517: Updated `semver` to 7.8.6 to prevent excessive CPU use when parsing crafted version ranges [CVE-2026-137201](https://github.com/advisories/GHSA-rfgr-cjwv-66j6).
 - pnpm can now verify Node.js releases signed with the new key that Node.js added in December 2026.
+- On Windows, parallel `pnpm dlx` calls for the same package now leave a reusable cache entry.
 - 8178e00: Fixed `pnpm run` sometimes failing with "Unexpected end of JSON input" when several pnpm processes run concurrently in the same workspace.
 
 ## 10.34.10

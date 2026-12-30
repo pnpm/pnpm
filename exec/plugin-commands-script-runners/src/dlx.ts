@@ -1,5 +1,6 @@
 import fs, { type Stats } from 'fs'
 import path from 'path'
+import { setTimeout as delay } from 'timers/promises'
 import util from 'util'
 import { docsUrl, readProjectManifestOnly } from '@pnpm/cli-utils'
 import { createResolver } from '@pnpm/client'
@@ -159,18 +160,7 @@ export async function handler (
       symlink: true,
       workspaceDir: undefined,
     }, resolvedPkgs)
-    try {
-      await symlinkDir(cachedDir, cacheLink, { overwrite: true })
-    } catch (error) {
-      // EBUSY/EEXIST/EPERM means that there is another dlx process running in parallel that has acquired the cache link first.
-      // EPERM can happen on Windows when another process has the symlink open while this process tries to unlink it.
-      // The link created by the other process is just as up-to-date as the link the current process was attempting
-      // to create. Therefore, instead of re-attempting to create the current link again, it is just as good to let
-      // the other link stay. The current process should yield.
-      if (!util.types.isNativeError(error) || !('code' in error) || (error.code !== 'EBUSY' && error.code !== 'EEXIST' && error.code !== 'EPERM')) {
-        throw error
-      }
-    }
+    await linkDlxCache({ cachedDir, cacheLink, maxAge: opts.dlxCacheMaxAge })
   }
   const binsDir = path.join(cachedDir, 'node_modules/.bin')
   const env = makeEnv({
@@ -196,6 +186,21 @@ export async function handler (
     throw err
   }
   return { exitCode: 0 }
+}
+
+async function linkDlxCache (cache: { cachedDir: string, cacheLink: string, maxAge: number }, attempt = 1): Promise<void> {
+  try {
+    await symlinkDir(cache.cachedDir, cache.cacheLink, { overwrite: true })
+  } catch (error) {
+    if (!util.types.isNativeError(error) || !('code' in error) || (error.code !== 'EBUSY' && error.code !== 'EEXIST' && error.code !== 'EPERM')) {
+      throw error
+    }
+    // Windows can briefly hold the old junction open even when no other process has replaced it.
+    if (getValidCacheDir(cache.cacheLink, cache.maxAge) != null) return
+    if (attempt >= 5) throw error
+    await delay(attempt * 50)
+    await linkDlxCache(cache, attempt + 1)
+  }
 }
 
 async function getPkgName (pkgDir: string): Promise<string> {
