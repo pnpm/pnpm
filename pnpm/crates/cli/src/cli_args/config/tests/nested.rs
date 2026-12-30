@@ -83,7 +83,7 @@ fn set_rejects_an_unquoted_key_with_a_space() {
     assert!(
         !tmp.path()
             .join("pnpm-workspace.yaml")
-            .exists()
+            .exists(),
     );
 }
 
