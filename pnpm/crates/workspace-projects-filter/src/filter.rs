@@ -35,6 +35,7 @@ use pnpm_workspace_projects_graph::{
 };
 use std::{
     borrow::Cow,
+    collections::HashSet,
     ops::Range,
     path::{
         Component,
@@ -177,73 +178,75 @@ where
     };
 
     for selector in selectors {
-        let entry_projects = resolve_selector_entries(
-            selector,
-            projects_graph,
-            opts,
-            &mut walk,
-            &mut glob_cache,
-            &forward,
-            &reverse,
-        )?;
-
-        if entry_projects.is_empty() {
+        let entries = resolve_selector_entries(selector, projects_graph, opts, &mut glob_cache)?;
+        if entries.regular.is_empty() && entries.test_only.is_empty() {
             record_unmatched_filter(selector, &mut unmatched_filters);
         }
 
-        walk.select_entries(selector.traversal, &entry_projects, &forward, &reverse);
+        if !entries.test_only.is_empty() {
+            walk.select_entries(
+                DependencyTraversal { include_dependents: false, ..selector.traversal },
+                &entries.test_only,
+                &forward,
+                &reverse,
+            );
+        }
+        walk.select_entries(selector.traversal, &entries.regular, &forward, &reverse);
     }
 
     Ok(FilterGraphResult { selected: walk.into_selected(), unmatched_filters })
 }
 
-fn resolve_selector_entries<'adj, 'graph, Pkg, FForward, FReverse>(
+struct SelectorEntries<'graph> {
+    regular: Vec<Cow<'graph, Path>>,
+    test_only: Vec<Cow<'graph, Path>>,
+}
+
+fn resolve_selector_entries<'graph, Pkg: BaseProject>(
     selector: &ProjectSelector,
     projects_graph: &'graph ProjectGraph<Pkg>,
     opts: &FilterWorkspaceProjectsOptions,
-    walk: &mut WalkState<'graph>,
     glob_cache: &mut GlobDirCache<'graph>,
-    forward: &FForward,
-    reverse: &FReverse,
-) -> Result<Vec<Cow<'graph, Path>>, FilterError>
-where
-    'graph: 'adj,
-    Pkg: BaseProject,
-    FForward: Fn(&Path) -> Option<&'graph [PathBuf]>,
-    FReverse: Fn(&Path) -> Option<&'adj [&'graph Path]>,
-{
-    let mut entry_projects: Option<Vec<Cow<'graph, Path>>>;
-    if let Some(diff) = &selector.diff {
+) -> Result<SelectorEntries<'graph>, FilterError> {
+    let mut test_only: Vec<Cow<'graph, Path>> = Vec::new();
+    let mut entries = if let Some(diff) = &selector.diff {
         let changed = changed_selector_projects(projects_graph, opts, selector, diff)?;
-        entry_projects = Some(
+        test_only = changed.ignore_dependent_for_projects
+            .into_iter()
+            .map(Cow::Owned)
+            .collect();
+        Some(
             changed.changed_projects
                 .into_iter()
                 .map(Cow::Owned)
                 .collect(),
-        );
-        let ignore_dependent: Vec<Cow<'graph, Path>> = changed
-            .ignore_dependent_for_projects
-            .into_iter()
-            .map(Cow::Owned)
-            .collect();
-        walk.select_entries(
-            DependencyTraversal { include_dependents: false, ..selector.traversal },
-            &ignore_dependent,
-            forward,
-            reverse,
-        );
+        )
     } else {
-        entry_projects = match_selector_path(projects_graph, selector, opts, glob_cache);
+        match_selector_path(projects_graph, selector, opts, glob_cache)
+    };
+
+    if let Some(pattern) = &selector.name_pattern {
+        if !test_only.is_empty() {
+            // Resolve unscoped names across both groups before applying their different walks.
+            let test_dirs: HashSet<&Path> = test_only
+                .iter()
+                .map(AsRef::as_ref)
+                .collect();
+            let mut candidates = entries.unwrap_or_default();
+            candidates.extend(test_only.iter().cloned());
+            let (test_only, regular) =
+                match_named_entries(projects_graph, Some(&candidates), pattern)
+                    .into_iter()
+                    .partition(|dir| test_dirs.contains(dir.as_ref()));
+            return Ok(SelectorEntries { regular, test_only });
+        }
+        entries = Some(match_named_entries(projects_graph, entries.as_deref(), pattern));
     }
 
-    if let Some(name_pattern) = &selector.name_pattern {
-        entry_projects =
-            Some(match_named_entries(projects_graph, entry_projects.as_deref(), name_pattern));
-    }
-
-    entry_projects.ok_or_else(|| FilterError::UnsupportedSelector {
+    let regular = entries.ok_or_else(|| FilterError::UnsupportedSelector {
         selector: format!("{selector:?}"),
-    })
+    })?;
+    Ok(SelectorEntries { regular, test_only })
 }
 
 fn match_selector_path<'graph, Pkg: BaseProject>(
