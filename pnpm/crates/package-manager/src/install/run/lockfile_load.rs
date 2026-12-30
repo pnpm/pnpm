@@ -238,6 +238,11 @@ pub(super) fn load_wanted_lockfile<'a, Reporter: self::Reporter>(
             let merged_conflict_files = lockfile_source
                 .merged_conflict_files()
                 .map_err(InstallError::LoadWantedLockfile)?;
+            if frozen_lockfile && merged_conflict_files > 0 {
+                return Err(InstallError::LockfileMergeConflict {
+                    lockfile_dir: workspace_root.to_path_buf(),
+                });
+            }
             report_merged_lockfile_conflicts::<Reporter>(merged_conflict_files, prefix);
             Ok(LoadedWantedLockfile {
                 lockfile,
@@ -256,19 +261,24 @@ pub(super) fn load_wanted_lockfile<'a, Reporter: self::Reporter>(
             })
         }
         Err(error) if !frozen_lockfile => {
-            Reporter::emit(&LogEvent::Pnpm(PnpmLog {
-                level: LogLevel::Warn,
-                message: format!(
-                    "Ignoring broken lockfile at {}: {error}",
-                    workspace_root.display(),
-                ),
-                prefix: prefix.to_string(),
-            }));
+            warn_broken_lockfile::<Reporter>(&error, context);
             Ok(LoadedWantedLockfile::default())
         }
         Err(error) => Err(InstallError::LoadWantedLockfile(error)),
     }
 }
+
+fn warn_broken_lockfile<Reporter: self::Reporter>(
+    error: &pnpm_lockfile::LoadLockfileError,
+    (workspace_root, prefix): (&Path, &str),
+) {
+    Reporter::emit(&LogEvent::Pnpm(PnpmLog {
+        level: LogLevel::Warn,
+        message: format!("Ignoring broken lockfile at {}: {error}", workspace_root.display()),
+        prefix: prefix.to_string(),
+    }));
+}
+
 /// A constraint-free lockfile spawns nothing (the probe's result would go
 /// unused (see `detect_installability_host` for why that matters)) and
 /// neither does `--force` (skips the checks) or a resolve-only pass (returns

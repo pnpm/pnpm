@@ -128,6 +128,14 @@ fn install_via_pnpr_merges_a_conflicted_lockfile() {
 
     let conflicted = write_conflicted_lockfile_fixture(&workspace);
 
+    let frozen = pnpm_at(&workspace)
+        .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
+        .with_args(["install", "--frozen-lockfile", "--pnpr-server", &pnpr_url])
+        .assert()
+        .failure();
+    let stderr = String::from_utf8_lossy(&frozen.get_output().stderr);
+    assert!(stderr.contains("ERR_PNPM_LOCKFILE_MERGE_CONFLICT"), "{stderr}");
+
     let install = pacquet
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--pnpr-server", &pnpr_url])

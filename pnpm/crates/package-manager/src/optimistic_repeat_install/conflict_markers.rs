@@ -48,7 +48,9 @@ pub(crate) fn first_lockfile_requiring_conflict_safe_install(
     None
 }
 
-pub(crate) const CONFLICT_MARKER: &[u8] = b"<<<<<<<";
+/// Git writes a marker at the start of a line; the same bytes elsewhere, such
+/// as in a comment, are content.
+pub(crate) const CONFLICT_MARKER: &[u8] = b"\n<<<<<<<";
 
 pub(crate) const LOCKFILE_CONFLICT_SCAN_BUFFER_SIZE: usize = 8 * 1024;
 
@@ -84,7 +86,9 @@ pub(crate) fn modified_lockfile_conflict_check_failure(
     // so a size budget here could only refuse what the parse would read
     // anyway.
     let mut buffer = [0; LOCKFILE_CONFLICT_SCAN_BUFFER_SIZE + CONFLICT_MARKER.len() - 1];
-    let mut carried = 0;
+    // The first line has no line break before it.
+    buffer[0] = b'\n';
+    let mut carried = 1;
     loop {
         let read =
             match file.read(&mut buffer[carried..carried + LOCKFILE_CONFLICT_SCAN_BUFFER_SIZE]) {

@@ -59,6 +59,12 @@ A frozen install found that a setting recorded in `pnpm-lock.yaml` differs from 
 
 Run `pnpm install` without `--frozen-lockfile` and commit the updated lockfile.
 
+## ERR_PNPM_LOCKFILE_MERGE_CONFLICT
+
+A frozen install (`pnpm install --frozen-lockfile`, the default in CI) or `pnpm ci` found Git merge conflict markers in `pnpm-lock.yaml`.
+
+Run `pnpm install --no-frozen-lockfile` to [merge the conflicts](./git.md#merge-conflicts). Review and commit the updated lockfile.
+
 ## ERR_PNPM_MISSING_RUNTIME_VERSION_RANGE
 
 A runtime declared in [`devEngines.runtime`](./package_json.md#devenginesruntime) or `engines.runtime` has no `version`, and `onFail` is `error`.

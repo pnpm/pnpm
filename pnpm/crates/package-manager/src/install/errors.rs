@@ -85,6 +85,20 @@ pub enum InstallError {
     #[diagnostic(code(ERR_PNPM_NO_LOCKFILE))]
     NoLockfile,
 
+    /// A frozen install may neither pick a side of a Git conflict nor install
+    /// a merge the lockfile does not record.
+    #[display(
+        "Cannot perform a frozen installation because the lockfile in {} has merge conflicts",
+        lockfile_dir.display()
+    )]
+    #[diagnostic(
+        code(ERR_PNPM_LOCKFILE_MERGE_CONFLICT),
+        help(
+            r#"Run "pnpm install --no-frozen-lockfile" to merge the conflicts, then review and commit pnpm-lock.yaml"#
+        )
+    )]
+    LockfileMergeConflict { lockfile_dir: std::path::PathBuf },
+
     #[display(
         "Cannot update {dependency} for missing project {project}. The lockfile does not record the project's name and version or the dependency's original range before overrides. Check out {project} or run the install in a full checkout."
     )]

@@ -73,7 +73,6 @@ pub struct PreparedFrozenInstall {
     pre_resolution: PreparedPreResolution,
     verified_wanted: Option<Arc<Lockfile>>,
     reconciled: Option<Arc<Lockfile>>,
-    had_conflicts: bool,
     verified_policy: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
@@ -320,10 +319,7 @@ fn matches_verified_lockfile(
     source: pnpm_lockfile::MaybeLazyLockfile<'_>,
     prepared: &PreparedFrozenInstall,
 ) -> bool {
-    let Ok(merged_conflicts) = source.merged_conflict_files() else {
-        return false;
-    };
-    if (merged_conflicts > 0) != prepared.had_conflicts {
+    if !matches!(source.merged_conflict_files(), Ok(0)) {
         return false;
     }
     if let (Some(verified), Ok(Some(shared))) = (&prepared.verified_wanted, source.shared()) {
@@ -365,7 +361,6 @@ impl<'a> RunExecution<'a> {
             .as_ref()
             .map(Arc::clone)
             .or_else(|| loaded.wanted.lockfile.cloned().map(Arc::new));
-        let had_conflicts = loaded.wanted.had_conflicts;
         let manifests = std::mem::take(&mut loaded.manifests);
         let VerifiedSettledFrozen {
             pre_resolution,
@@ -388,7 +383,6 @@ impl<'a> RunExecution<'a> {
             pre_resolution,
             verified_wanted,
             reconciled,
-            had_conflicts,
             verified_policy,
         })
     }
