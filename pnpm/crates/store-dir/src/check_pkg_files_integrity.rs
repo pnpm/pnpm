@@ -159,7 +159,8 @@ impl VerifiedFileIntegrity {
 pub type VerifiedFilesCache =
     DashMap<VerifiedFileKey, Option<pnpm_fs::FileMode>, rustc_hash::FxBuildHasher>;
 
-/// A CAFS file as a store-index row names it.
+/// A CAFS file as a store-index row names it. It does not name the store, so
+/// a [`VerifiedFilesCache`] serves one store only.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct VerifiedFileKey {
     pub(super) digest: String,
