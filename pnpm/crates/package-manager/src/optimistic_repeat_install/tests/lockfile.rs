@@ -1231,15 +1231,12 @@ fn a_lockfile_recorded_in_the_same_tick_is_read_once_more() {
     validation.recorded_at_ns =
         signature.ctime_ns.unwrap_or(signature.mtime_ns).max(signature.mtime_ns);
     update_workspace_state(dir.path(), &state).unwrap();
+    let before = super::recorded_state_text(dir.path());
     super::wait_for_the_next_filesystem_tick(dir.path());
 
     assert_eq!(content_check_decision(&dir, config, true, &project_manifests), Decision::UpToDate);
     let recorded = super::recorded_state_text(dir.path());
-    assert_ne!(
-        recorded,
-        format!("{}\n", serde_json::to_string_pretty(&state).unwrap()),
-        "the check records the lockfile's stat again",
-    );
+    assert_ne!(recorded, before, "the check records the lockfile's stat again");
     assert_eq!(content_check_decision(&dir, config, true, &project_manifests), Decision::UpToDate);
     assert_eq!(
         super::recorded_state_text(dir.path()),

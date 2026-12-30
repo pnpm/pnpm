@@ -93,3 +93,17 @@ fn run_gate_and_install_gate_agree_on_a_pnpmfile_edit() {
         RunDepsStatus::Outdated { issue, .. } if issue.contains("pnpmfile")
     ));
 }
+
+#[test]
+fn a_pnpmfile_without_a_digest_needs_a_timestamp_before_validation() {
+    let (dir, config, _) =
+        setup_fresh_install(pnpm_config::NodeLinker::Isolated, "root", "1.0.0", "");
+    let path = dir.path().join(".pnpmfile.cjs");
+    fs::write(&path, "module.exports = {}").unwrap();
+    let state = pnpm_workspace_state::WorkspaceState {
+        pnpmfiles: current_pnpmfiles(dir.path(), config),
+        last_validated_timestamp: crate::install_state::file_mtime(&path).unwrap().ns,
+        ..Default::default()
+    };
+    assert!(super::super::pnpmfiles_drift(dir.path(), config, &state).is_some());
+}

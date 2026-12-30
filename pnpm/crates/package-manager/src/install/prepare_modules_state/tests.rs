@@ -69,6 +69,7 @@ fn purge_removes_directory_links_without_following_them() {
     let link_target = dir.path().join("link-target");
     fs::create_dir_all(modules_dir.join("plain-dir")).unwrap();
     fs::write(modules_dir.join("plain-file"), "").unwrap();
+    fs::write(modules_dir.join(pnpm_workspace_state::WORKSPACE_STATE_FILENAME), "{}").unwrap();
     fs::create_dir_all(&link_target).unwrap();
     fs::write(link_target.join("package.json"), "{}").unwrap();
     pnpm_fs::symlink_dir(&link_target, &modules_dir.join("linked-dep")).unwrap();

@@ -161,6 +161,8 @@ fn dep_path_serializes_transparently() {
     assert_eq!(manifest.ignored_builds.as_ref(), Some(&expected_ignored));
 
     write_modules_manifest::<Host>(modules_dir, manifest).expect("write manifest");
+    let state = pnpm_modules_yaml::read_repeat_install_state::<Host>(modules_dir).unwrap().unwrap();
+    assert_eq!(state.ignored_builds.as_ref(), Some(&expected_ignored));
     let raw: Value = modules_dir
         .join(".modules.yaml")
         .pipe(fs::read_to_string)

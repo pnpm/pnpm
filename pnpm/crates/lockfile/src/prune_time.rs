@@ -5,7 +5,26 @@ use crate::{
     PkgName,
 };
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{
+    BTreeMap,
+    HashSet,
+};
+
+impl crate::Lockfile {
+    pub(crate) fn direct_dependency_times(&self) -> Option<BTreeMap<String, String>> {
+        let dates = self.time.as_ref()?;
+        let edges = self.importers.values().flat_map(crate::ProjectSnapshot::direct_edges);
+        let direct = edges.filter_map(|(alias, dep, _)| {
+            let path = dep.version
+                .resolved_key(alias)?
+                .without_peer()
+                .to_string();
+            let date = dates.get(&path)?;
+            Some((path, date.clone()))
+        });
+        Some(direct.collect())
+    }
+}
 
 /// Dependency groups an importer records its direct dependencies under,
 /// named as they appear in the serialized document.

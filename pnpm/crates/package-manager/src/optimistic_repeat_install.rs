@@ -371,9 +371,9 @@ fn pnpmfiles_drift(
                     .unwrap_or_else(|| Err(removed()));
                 return match mtime {
                     Err(removed) => Some(removed),
-                    Ok(mtime) => {
-                        modified_at_or_after(mtime, state.last_validated_timestamp).then(modified)
-                    }
+                    Ok(mtime) => (mtime.ns == state.last_validated_timestamp
+                        || modified_at_or_after(mtime, state.last_validated_timestamp))
+                    .then(modified),
                 };
             };
             match digests.of(Path::new(path)) {

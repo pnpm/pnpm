@@ -62,14 +62,20 @@ const ROOT_KEYS: [&str; 11] = [
     "packages",
 ];
 
+enum Syntax {
+    Json,
+    V13,
+}
+
 pub(crate) fn to_string(value: Value) -> String {
-    let (value, next) = sort_lockfile_keys(value);
-    let dump = if next {
-        flow::to_string(&value)
-    } else {
-        let mut text = serde_json::to_string_pretty(&value).expect("a JSON value serializes");
-        text.push('\n');
-        text
+    let (value, syntax) = sort_lockfile_keys(value);
+    let dump = match syntax {
+        Syntax::V13 => flow::to_string(&value),
+        Syntax::Json => {
+            let mut text = serde_json::to_string_pretty(&value).expect("a JSON value serializes");
+            text.push('\n');
+            text
+        }
     };
     pnpm_fs::background_drop(value);
     dump
@@ -81,8 +87,8 @@ pub(crate) fn to_string(value: Value) -> String {
 /// entries are deep-sorted (by the priority map for packages/snapshots, by the
 /// root priority for importers, lexically for catalogs), and finally the root
 /// keys are ordered by priority.
-fn sort_lockfile_keys(value: Value) -> (Value, bool) {
-    let Value::Object(mut root) = value else { return (value, false) };
+fn sort_lockfile_keys(value: Value) -> (Value, Syntax) {
+    let Value::Object(mut root) = value else { return (value, Syntax::Json) };
 
     let next = sort_next_sections(&mut root);
     for (section, priority) in [
@@ -98,7 +104,8 @@ fn sort_lockfile_keys(value: Value) -> (Value, bool) {
     if !next {
         sort_plain_sections(&mut root);
     }
-    (Value::Object(sort_by_priority(root, &ROOT_KEYS, false)), next)
+    let syntax = if next { Syntax::V13 } else { Syntax::Json };
+    (Value::Object(sort_by_priority(root, &ROOT_KEYS, false)), syntax)
 }
 
 /// Sorts `catalogs` by catalog and entry, deep, and `time`,

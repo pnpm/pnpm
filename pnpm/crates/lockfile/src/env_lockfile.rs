@@ -29,7 +29,7 @@ use crate::{
         ParsedWantedFile,
         parse_wanted_file,
     },
-    load_lockfile::yaml_parse_options,
+    load_lockfile::parse_suffixed,
     merge_env_lockfile_changes_into,
     save_lockfile::lockfile_write_target,
     serialize_yaml,
@@ -179,11 +179,7 @@ impl EnvLockfile {
         let mut env = if declares_next_format(env_doc) {
             next::from_text(env_doc, path)?
         } else {
-            serde_saphyr::from_str_with_options::<EnvLockfile>(
-                env_doc,
-                yaml_parse_options(env_doc.len()),
-            )
-            .map_err(|source| LoadLockfileError::parse_yaml(path.to_path_buf(), &source))?
+            parse_suffixed(env_doc, path)?
         };
         env.root_importer_mut();
         Ok(Some(env))

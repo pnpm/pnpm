@@ -300,7 +300,11 @@ fn unapproved_recorded_ignored_builds_surfaces_invalid_allow_builds() {
     let config = config.leak();
 
     assert!(
-        super::super::modules_state::unapproved_recorded_ignored_builds(&modules, config).is_err(),
+        super::super::modules_state::unapproved_recorded_ignored_builds(
+            modules.ignored_builds.as_ref(),
+            config,
+        )
+        .is_err(),
     );
 }
 

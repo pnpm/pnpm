@@ -306,8 +306,10 @@ pub(super) fn enforce_recorded_build_policy(
     context: &UpToDateInstall<'_, '_>,
 ) -> Result<(), InstallError> {
     if context.tree.config.strict_dep_builds
-        && let Ok(Some(package_names)) =
-            unapproved_recorded_ignored_builds(context.modules, context.tree.config)
+        && let Ok(Some(package_names)) = unapproved_recorded_ignored_builds(
+            context.modules.ignored_builds.as_ref(),
+            context.tree.config,
+        )
     {
         return Err(InstallError::IgnoredBuilds { package_names });
     }

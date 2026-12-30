@@ -319,13 +319,10 @@ pub(super) fn recorded_allow_builds_differ(
 /// fast-path callers fall through to the full install on `Err`, which
 /// re-evaluates the policy and reports the real error.
 pub(super) fn unapproved_recorded_ignored_builds(
-    modules: &pnpm_modules_yaml::Modules,
+    ignored: Option<&indexmap::IndexSet<pnpm_modules_yaml::DepPath>>,
     config: &Config,
 ) -> Result<Option<Vec<String>>, pnpm_config::version_policy::VersionPolicyError> {
-    let Some(ignored) = modules.ignored_builds
-        .as_ref()
-        .filter(|set| !set.is_empty())
-    else {
+    let Some(ignored) = ignored.filter(|set| !set.is_empty()) else {
         return Ok(None);
     };
     let policy = crate::AllowBuildPolicy::from_config(config)?;

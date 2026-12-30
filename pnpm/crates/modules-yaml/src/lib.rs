@@ -322,10 +322,26 @@ pub enum WriteModulesError {
     WriteFile { path: PathBuf, source: io::Error },
 }
 
-pub fn read_modules_manifest<Sys>(modules_dir: &Path) -> Result<Option<Modules>, ReadModulesError>
-where
-    Sys: FsReadToString,
-{
+/// Build and skill checks on unchanged installs skip the per-package hoist maps.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepeatInstallState {
+    #[serde(default)]
+    pub pending_builds: Vec<String>,
+    pub ignored_builds: Option<IndexSet<DepPath>>,
+    pub linked_skills: Option<Vec<String>>,
+    pub has_unlinked_skills: Option<bool>,
+}
+
+pub fn read_repeat_install_state<Sys: FsReadToString>(
+    modules_dir: &Path,
+) -> Result<Option<RepeatInstallState>, ReadModulesError> {
+    read_document::<Sys, RepeatInstallState>(modules_dir)
+}
+
+fn read_document<Sys: FsReadToString, Document: serde::de::DeserializeOwned>(
+    modules_dir: &Path,
+) -> Result<Option<Document>, ReadModulesError> {
     let manifest_path = modules_dir.join(MODULES_FILENAME);
     let content = match Sys::read_to_string(&manifest_path) {
         Ok(content) => content,
@@ -334,8 +350,15 @@ where
             return Err(ReadModulesError::ReadFile { path: manifest_path, source });
         }
     };
-    let parsed = serde_json::from_str::<Option<Modules>>(&content)
-        .map_err(|source| ReadModulesError::Recreate { path: manifest_path, source })?;
+    serde_json::from_str(&content)
+        .map_err(|source| ReadModulesError::Recreate { path: manifest_path, source })
+}
+
+pub fn read_modules_manifest<Sys>(modules_dir: &Path) -> Result<Option<Modules>, ReadModulesError>
+where
+    Sys: FsReadToString,
+{
+    let parsed = read_document::<Sys, Modules>(modules_dir)?;
     let Some(mut manifest) = parsed else { return Ok(None) };
     resolve_virtual_store_dir(&mut manifest, modules_dir);
     if manifest.virtual_store_dir_max_length == 0 {

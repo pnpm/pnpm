@@ -317,15 +317,8 @@ impl Lockfile {
         }
         let parsed = if shape == Shape::OfVersion && declares_next_format(&main) {
             parse_next(&main, file_path)
-        } else if shape == Shape::Suffixed && is_json_document(&main) {
-            serde_json::from_str::<Self>(&main)
-                .map_err(|source| LoadLockfileError::ParseYaml {
-                    path: file_path.to_path_buf(),
-                    reason: source.to_string(),
-                })
         } else {
-            serde_saphyr::from_str_with_options::<Self>(&main, yaml_parse_options(main.len()))
-                .map_err(|source| LoadLockfileError::parse_yaml(file_path.to_path_buf(), &source))
+            parse_suffixed::<Self>(&main, file_path)
         };
         parsed.map(|mut lockfile| {
             lockfile.reconstruct_missing_directory_resolutions();
@@ -569,6 +562,20 @@ fn merge_git_branch_lockfile_repairs(
         }
     }
     Ok(BranchMerge { merged: base, merged_any, conflict_files: merged_conflict_files })
+}
+
+pub(crate) fn parse_suffixed<Document: serde::de::DeserializeOwned>(
+    text: &str,
+    path: &Path,
+) -> Result<Document, LoadLockfileError> {
+    if is_json_document(text)
+        && let Ok(document) = serde_json::from_str(text).or_else(|_| from_json_str(text))
+    {
+        return Ok(document);
+    }
+    // A flow-style YAML mapping also starts with a brace.
+    serde_saphyr::from_str_with_options(text, yaml_parse_options(text.len()))
+        .map_err(|source| LoadLockfileError::parse_yaml(path.to_path_buf(), &source))
 }
 
 /// A next-format document, written as JSON or, by an earlier pnpm, as YAML,

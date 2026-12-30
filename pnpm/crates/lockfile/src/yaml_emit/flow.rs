@@ -85,13 +85,15 @@ fn write_packages(
             out.push_str(&render(entry)?);
         }
     } else {
-        let parts = entries
-            .par_iter()
-            .map(render)
-            .collect::<Result<Vec<_>, _>>()?;
-        for (index, text) in parts.iter().enumerate() {
-            separate(out, index, true);
-            out.push_str(text);
+        for (batch, chunk) in entries.chunks(PARALLEL_ENTRY_THRESHOLD).enumerate() {
+            let parts = chunk
+                .par_iter()
+                .map(render)
+                .collect::<Result<Vec<_>, _>>()?;
+            for (index, text) in parts.into_iter().enumerate() {
+                separate(out, batch * PARALLEL_ENTRY_THRESHOLD + index, true);
+                out.push_str(&text);
+            }
         }
     }
     out.push_str("\n\t},");

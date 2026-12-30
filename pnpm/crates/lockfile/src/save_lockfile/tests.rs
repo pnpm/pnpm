@@ -187,6 +187,10 @@ fn time_is_pruned_to_the_importers_direct_dependencies() {
 
     let saved_bytes = std::fs::read_to_string(&path).expect("read saved lockfile");
     assert_saved_document(&saved_bytes, &format!("{LOCKFILE_YAML}\n{DIRECT_TIME}\n"));
+
+    lockfile.save_current_to_install_state_dir(tmp.path()).unwrap();
+    let current = Lockfile::load_current_from_install_state_dir(tmp.path()).unwrap().unwrap();
+    assert_eq!(current.time, serde_json::from_str::<Lockfile>(&saved_bytes).unwrap().time);
 }
 
 /// The `time:` section of [`LOCKFILE_YAML`] once pruned: one entry per

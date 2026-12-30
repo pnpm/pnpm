@@ -157,6 +157,7 @@ pub(super) fn is_pnpm_owned_entry(
 ) -> bool {
     file_name == ".bin"
         || file_name == ".modules.yaml"
+        || file_name == pnpm_workspace_state::WORKSPACE_STATE_FILENAME
         || file_name == ".pnpm-workspace-state-v1.json"
         || config.install_state_dir
             .file_name()

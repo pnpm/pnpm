@@ -462,6 +462,18 @@ fn env_only_lockfile_loads_as_none() {
 }
 
 #[test]
+fn current_lockfile_without_snapshots_accepts_trailing_commas() {
+    let text = r#"{
+        "lockfileVersion": "13.0",
+        "importers": {
+            ".": {"dependencies": {"local": {"specifier": "workspace:*", "version": "link:local",},},},
+        },
+    }"#;
+    let current = Lockfile::parse_current(text, Path::new("lock.yaml")).unwrap().unwrap();
+    assert!(current.importers["."].dependencies.is_some());
+}
+
+#[test]
 fn blank_current_lockfile_loads_as_none() {
     let install_state_dir = tempdir().expect("create tempdir");
     std::fs::write(install_state_dir.path().join(Lockfile::CURRENT_FILE_NAME), "")
