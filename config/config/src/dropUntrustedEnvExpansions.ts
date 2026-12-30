@@ -1,6 +1,7 @@
+import fs from 'fs'
 import util from 'util'
 import { envReplace } from '@pnpm/config.env-replace'
-import { readIniFileSync } from 'read-ini-file'
+import { parse as parseIni } from 'ini'
 
 const AUTH_VALUE_KEYS = ['_authToken', '_auth', '_password', 'username', 'tokenHelper', 'cert', 'key'] as const
 const AUTH_VALUE_KEY_SUFFIXES = AUTH_VALUE_KEYS.map(key => `:${key}`)
@@ -20,7 +21,12 @@ export function dropUntrustedEnvExpansions (
 ): void {
   let raw: Record<string, unknown>
   try {
-    raw = readIniFileSync(filePath) as Record<string, unknown>
+    // Parse the file the way @pnpm/npm-conf does: the same `ini` parser,
+    // without stripping a leading BOM. read-ini-file strips the BOM, which
+    // turns `\uFEFF[x]` into a section here while npm-conf keeps the lines
+    // that follow at top level, so a credential nested under the bogus
+    // section would escape this filter yet still be expanded.
+    raw = parseIni(fs.readFileSync(filePath, 'utf8')) as Record<string, unknown>
   } catch (err: unknown) {
     if (util.types.isNativeError(err) && 'code' in err && (err.code === 'ENOENT' || err.code === 'EISDIR')) {
       return
