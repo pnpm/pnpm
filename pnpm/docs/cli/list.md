@@ -32,7 +32,7 @@ dependents first. Combine `--no-sort` with `--reverse` to list projects in rever
 
 Log output in JSON format. The `unsavedDependencies` field lists packages
 present in the project's own modules directory that its lockfile entry does
-not record.
+not record. [`--lockfile-only`](#--lockfile-only) omits this field.
 
 ### --long
 
