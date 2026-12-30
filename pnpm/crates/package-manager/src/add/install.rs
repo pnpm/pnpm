@@ -259,6 +259,18 @@ impl<'l> LockedVersions<'l> {
         version.registry_version()
     }
 
+    /// [`Self::version_in_use`], when the importer locks it for `specifier`.
+    pub(super) fn version_locked_for(
+        &self,
+        alias: &PkgName,
+        name: &PkgName,
+        specifier: &str,
+    ) -> Option<&'l Version> {
+        self.direct(alias)
+            .filter(|(_, locked_specifier)| *locked_specifier == specifier)
+            .and_then(|_| self.version_in_use(alias, name))
+    }
+
     /// Whether `version` is the one version of `name` the lockfile holds, which
     /// is then what the fast path links a new direct dependency to.
     fn only_version_of(&self, name: &PkgName, version: &Version) -> bool {

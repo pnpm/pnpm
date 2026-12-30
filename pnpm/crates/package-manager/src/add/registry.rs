@@ -68,7 +68,7 @@ pub(super) async fn pick_latest_range(
         .resolve(package_name)
         .await
         .map_err(|error| AddError::ResolveLatest { name: package_name.to_string(), error })?;
-    Ok(calc_version_range(&latest.version, None, None, inputs.add.range_spec_style))
+    Ok(calc_version_range(&latest.version, None, None, inputs.add.range_spec_style.style()))
 }
 /// A registry specifier resolved to a concrete version, and the manifest
 /// range that records it.
@@ -137,9 +137,9 @@ pub(super) async fn resolve_explicit_registry_spec(
         &picked.version,
         package_name,
         &registry,
-        previous.specifier,
+        add.range_spec_style.outranking_specifier(previous.specifier),
         spec,
-        add.range_spec_style,
+        add.range_spec_style.style(),
     );
     Ok(Some(PickedRange { range, version: picked.version.to_string() }))
 }

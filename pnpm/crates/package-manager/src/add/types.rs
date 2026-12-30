@@ -78,7 +78,8 @@ async fn resolve_companion_selector(
         if catalog_entry.is_some() {
             return types_alias.to_string();
         }
-        let range = calc_version_range(&package.version, None, None, inputs.add.range_spec_style);
+        let range =
+            calc_version_range(&package.version, None, None, inputs.add.range_spec_style.style());
         if types_alias == types_name {
             format!("{types_alias}@{range}")
         } else {

@@ -6,6 +6,7 @@ use crate::{
     add::{
         AddResolution,
         AddResolveInputs,
+        SaveRangeStyle,
         finish::finish_single_add,
         install::{
             add_install,
@@ -50,7 +51,7 @@ pub(super) async fn add_tool(
         config,
         lockfile: crate::CommandLockfile::loaded(lockfile, None),
         package_names: &package_names,
-        range_spec_style: RangeSpecStyle::Major,
+        range_spec_style: SaveRangeStyle::Default(RangeSpecStyle::Major),
         lockfile_only: true,
         save_types: false,
     };

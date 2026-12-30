@@ -127,6 +127,10 @@ Install the specified packages as `optionalDependencies`.
 Saved dependencies will be configured with an exact version rather than using
 pnpm's default semver range operator.
 
+If the dependency is already in `package.json`, `pnpm add -E <pkg>` pins it to
+the version in the lockfile. `--save-prefix` and `--tilde` replace the range
+operator of an existing dependency in the same way.
+
 ### --save-build
 
 Install `crate:` packages as Cargo build dependencies.
