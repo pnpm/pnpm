@@ -1,5 +1,12 @@
 # @pnpm/local-resolver
 
+## 1002.1.16
+
+### Patch Changes
+
+- @pnpm/read-project-manifest@1001.2.8
+- @pnpm/crypto.hash@1000.2.2
+
 ## 1002.1.15
 
 ### Patch Changes

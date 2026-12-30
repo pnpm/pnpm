@@ -1,5 +1,16 @@
 # @pnpm/node.fetcher
 
+## 1001.0.36
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies [0388517]
+  - @pnpm/crypto.shasums-file@1001.0.8
+  - @pnpm/node.resolver@1001.0.32
+  - @pnpm/create-cafs-store@1000.0.37
+  - @pnpm/tarball-fetcher@1006.0.10
+
 ## 1001.0.35
 
 ### Patch Changes

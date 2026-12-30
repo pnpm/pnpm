@@ -1,5 +1,16 @@
 # @pnpm/exec.build-commands
 
+## 1002.1.13
+
+### Patch Changes
+
+- Updated dependencies [76ad9e4]
+- Updated dependencies [0388517]
+  - @pnpm/config@1004.11.9
+  - @pnpm/plugin-commands-rebuild@1008.0.24
+  - @pnpm/builder.policy@1000.1.4
+  - @pnpm/config.config-writer@1000.1.6
+
 ## 1002.1.12
 
 ### Patch Changes

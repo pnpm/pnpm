@@ -1,5 +1,12 @@
 # @pnpm/crypto.shasums-file
 
+## 1001.0.8
+
+### Patch Changes
+
+- Updated the embedded Node.js release keys to the current canonical `nodejs/release-keys` list.
+  - @pnpm/crypto.hash@1000.2.2
+
 ## 1001.0.7
 
 ### Patch Changes

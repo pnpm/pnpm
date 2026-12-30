@@ -1,5 +1,13 @@
 # @pnpm/lockfile-utils
 
+## 1004.0.7
+
+### Patch Changes
+
+- Updated dependencies [be01823]
+- Updated dependencies [0388517]
+  - @pnpm/dependency-path@1001.2.0
+
 ## 1004.0.6
 
 ### Patch Changes

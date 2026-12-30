@@ -1,5 +1,16 @@
 # @pnpm/filter-lockfile
 
+## 1001.0.36
+
+### Patch Changes
+
+- Updated dependencies [be01823]
+- Updated dependencies [0388517]
+  - @pnpm/dependency-path@1001.2.0
+  - @pnpm/package-is-installable@1000.0.24
+  - @pnpm/lockfile.utils@1004.0.7
+  - @pnpm/lockfile.walker@1001.0.29
+
 ## 1001.0.35
 
 ### Patch Changes

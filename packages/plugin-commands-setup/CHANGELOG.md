@@ -1,5 +1,11 @@
 # @pnpm/plugin-commands-setup
 
+## 1000.1.52
+
+### Patch Changes
+
+- @pnpm/cli-utils@1001.3.20
+
 ## 1000.1.51
 
 ### Patch Changes

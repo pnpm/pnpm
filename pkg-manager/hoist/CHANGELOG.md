@@ -1,5 +1,12 @@
 # @pnpm/hoist
 
+## 1002.0.19
+
+### Patch Changes
+
+- Updated dependencies [0388517]
+  - @pnpm/link-bins@1000.3.10
+
 ## 1002.0.18
 
 ### Patch Changes

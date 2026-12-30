@@ -1,5 +1,16 @@
 # pnpm
 
+## 10.34.11
+
+### Patch Changes
+
+- 8178e00: Fixed `pnpm run` sometimes failing with "Unexpected end of JSON input" when several pnpm processes run in the same workspace at the same time.
+- be01823: Fixed a bug where two URL, Git, or local path dependencies could share a virtual store directory and load the wrong package. The first install after upgrading relinks affected dependencies without changing the lockfile.
+- 76ad9e4: Fixed a leak of environment variables from project and workspace `.npmrc` files. JSON escapes and certain section headers could bypass the protections for registry URLs, proxy URLs, and credentials added for CVE-2026-55180.
+- Updated the embedded Node.js release keys to the current canonical `nodejs/release-keys` list.
+- 0388517: Updated `semver` to 7.8.6 to prevent excessive CPU use when parsing crafted version ranges [CVE-2026-137201](https://github.com/advisories/GHSA-rfgr-cjwv-66j6).
+- 9c949f2: Fixed `pnpm install` hanging on a crafted package tarball. pnpm now rejects tarballs with invalid entry sizes or PAX record lengths [pnpm/tasks#78](https://github.com/pnpm/tasks/issues/78) [pnpm/tasks#79](https://github.com/pnpm/tasks/issues/79).
+
 ## 10.34.10
 
 This release fixes a Windows command injection through `cross-spawn` and strips terminal control characters from package metadata output. A lockfile that relies on very large YAML merges must be regenerated.

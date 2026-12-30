@@ -1,5 +1,14 @@
 # @pnpm/audit
 
+## 1002.0.30
+
+### Patch Changes
+
+- @pnpm/lockfile.detect-dep-types@1001.0.29
+- @pnpm/lockfile.utils@1004.0.7
+- @pnpm/lockfile.walker@1001.0.29
+- @pnpm/read-project-manifest@1001.2.8
+
 ## 1002.0.29
 
 ### Patch Changes

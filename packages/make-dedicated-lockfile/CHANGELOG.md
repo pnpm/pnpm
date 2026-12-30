@@ -1,5 +1,15 @@
 # @pnpm/make-dedicated-lockfile
 
+## 1000.0.46
+
+### Patch Changes
+
+- Updated dependencies [0388517]
+  - @pnpm/lockfile.fs@1001.1.37
+  - @pnpm/lockfile.pruner@1001.0.30
+  - @pnpm/read-project-manifest@1001.2.8
+  - @pnpm/exportable-manifest@1000.4.4
+
 ## 1000.0.45
 
 ### Patch Changes

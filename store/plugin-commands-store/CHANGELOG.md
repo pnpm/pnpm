@@ -1,5 +1,21 @@
 # @pnpm/plugin-commands-store
 
+## 1000.0.78
+
+### Patch Changes
+
+- Updated dependencies [be01823]
+- Updated dependencies [76ad9e4]
+- Updated dependencies [0388517]
+- Updated dependencies [9c949f2]
+  - @pnpm/dependency-path@1001.2.0
+  - @pnpm/config@1004.11.9
+  - @pnpm/store.cafs@1000.1.8
+  - @pnpm/lockfile.utils@1004.0.7
+  - @pnpm/cli-utils@1001.3.20
+  - @pnpm/store-connection-manager@1002.3.28
+  - @pnpm/get-context@1001.2.14
+
 ## 1000.0.77
 
 ### Patch Changes

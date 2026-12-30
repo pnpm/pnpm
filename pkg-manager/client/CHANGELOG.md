@@ -1,5 +1,15 @@
 # @pnpm/client
 
+## 1001.1.33
+
+### Patch Changes
+
+- @pnpm/node.fetcher@1001.0.36
+- @pnpm/git-fetcher@1006.0.10
+- @pnpm/default-resolver@1002.3.17
+- @pnpm/directory-fetcher@1000.1.27
+- @pnpm/tarball-fetcher@1006.0.10
+
 ## 1001.1.32
 
 ### Patch Changes

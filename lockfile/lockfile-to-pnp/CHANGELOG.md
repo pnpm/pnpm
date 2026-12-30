@@ -1,5 +1,16 @@
 # @pnpm/lockfile-to-pnp
 
+## 1001.0.40
+
+### Patch Changes
+
+- Updated dependencies [be01823]
+- Updated dependencies [0388517]
+  - @pnpm/dependency-path@1001.2.0
+  - @pnpm/lockfile.fs@1001.1.37
+  - @pnpm/lockfile.utils@1004.0.7
+  - @pnpm/symlink-dependency@1000.0.20
+
 ## 1001.0.39
 
 ### Patch Changes

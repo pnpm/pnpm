@@ -1,5 +1,12 @@
 # @pnpm/filter-workspace-packages
 
+## 1000.1.16
+
+### Patch Changes
+
+- @pnpm/workspace.pkgs-graph@1000.0.43
+- @pnpm/workspace.find-packages@1000.0.75
+
 ## 1000.1.15
 
 ### Patch Changes

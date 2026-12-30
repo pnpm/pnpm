@@ -1,5 +1,20 @@
 # @pnpm/deps.graph-builder
 
+## 1002.3.20
+
+### Patch Changes
+
+- be01823: Fixed a bug where two URL, Git, or local path dependencies could share a virtual store directory and load the wrong package. The first install after upgrading relinks affected dependencies without changing the lockfile.
+- Updated dependencies [be01823]
+- Updated dependencies [0388517]
+  - @pnpm/dependency-path@1001.2.0
+  - @pnpm/lockfile.fs@1001.1.37
+  - @pnpm/package-is-installable@1000.0.24
+  - @pnpm/patching.config@1001.0.21
+  - @pnpm/lockfile.utils@1004.0.7
+  - @pnpm/calc-dep-state@1003.0.8
+  - @pnpm/symlink-dependency@1000.0.20
+
 ## 1002.3.19
 
 ### Patch Changes

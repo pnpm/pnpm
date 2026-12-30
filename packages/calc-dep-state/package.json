@@ -1,6 +1,6 @@
 {
   "name": "@pnpm/calc-dep-state",
-  "version": "1003.0.7",
+  "version": "1003.0.8",
   "description": "Calculates the state of a dependency",
   "keywords": [
     "pnpm",

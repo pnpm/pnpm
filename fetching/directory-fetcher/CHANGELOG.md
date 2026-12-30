@@ -1,5 +1,11 @@
 # @pnpm/directory-fetcher
 
+## 1000.1.27
+
+### Patch Changes
+
+- @pnpm/read-project-manifest@1001.2.8
+
 ## 1000.1.26
 
 ### Patch Changes

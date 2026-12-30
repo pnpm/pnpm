@@ -1,5 +1,14 @@
 # @pnpm/cache.commands
 
+## 1000.0.75
+
+### Patch Changes
+
+- Updated dependencies [76ad9e4]
+  - @pnpm/config@1004.11.9
+  - @pnpm/cache.api@1000.0.63
+  - @pnpm/cli-utils@1001.3.20
+
 ## 1000.0.74
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @pnpm/fs.find-packages
 
+## 1000.0.26
+
+### Patch Changes
+
+- @pnpm/read-project-manifest@1001.2.8
+
 ## 1000.0.25
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "@pnpm/lockfile.verification",
-  "version": "1001.2.29",
+  "version": "1001.2.30",
   "description": "Checks a lockfile",
   "keywords": [
     "pnpm",

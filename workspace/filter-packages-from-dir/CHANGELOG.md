@@ -1,5 +1,12 @@
 # @pnpm/workspace.filter-packages-from-dir
 
+## 1000.0.75
+
+### Patch Changes
+
+- @pnpm/workspace.find-packages@1000.0.75
+- @pnpm/filter-workspace-packages@1000.1.16
+
 ## 1000.0.74
 
 ### Patch Changes

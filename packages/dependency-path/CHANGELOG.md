@@ -1,5 +1,16 @@
 # @pnpm/dependency-path
 
+## 1001.2.0
+
+### Minor Changes
+
+- be01823: Fixed a bug where two URL, Git, or local path dependencies could share a virtual store directory and load the wrong package. The first install after upgrading relinks affected dependencies without changing the lockfile.
+
+### Patch Changes
+
+- 0388517: Updated `semver` to 7.8.6 to prevent excessive CPU use when parsing crafted version ranges [CVE-2026-137201](https://github.com/advisories/GHSA-rfgr-cjwv-66j6).
+  - @pnpm/crypto.hash@1000.2.2
+
 ## 1001.1.11
 
 ### Patch Changes

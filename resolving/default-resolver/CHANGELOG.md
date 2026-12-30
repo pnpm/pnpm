@@ -1,5 +1,17 @@
 # @pnpm/default-resolver
 
+## 1002.3.17
+
+### Patch Changes
+
+- Updated dependencies [0388517]
+  - @pnpm/git-resolver@1001.2.5
+  - @pnpm/node.resolver@1001.0.32
+  - @pnpm/npm-resolver@1005.2.7
+  - @pnpm/resolving.bun-resolver@1005.0.20
+  - @pnpm/resolving.deno-resolver@1005.0.20
+  - @pnpm/local-resolver@1002.1.16
+
 ## 1002.3.16
 
 ### Patch Changes

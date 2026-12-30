@@ -1,5 +1,13 @@
 # @pnpm/lockfile-walker
 
+## 1001.0.29
+
+### Patch Changes
+
+- Updated dependencies [be01823]
+- Updated dependencies [0388517]
+  - @pnpm/dependency-path@1001.2.0
+
 ## 1001.0.28
 
 ### Patch Changes

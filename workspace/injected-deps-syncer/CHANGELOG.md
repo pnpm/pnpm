@@ -1,5 +1,14 @@
 # @pnpm/workspace.injected-deps-syncer
 
+## 1000.0.49
+
+### Patch Changes
+
+- Updated dependencies [0388517]
+  - @pnpm/link-bins@1000.3.10
+  - @pnpm/workspace.find-packages@1000.0.75
+  - @pnpm/directory-fetcher@1000.1.27
+
 ## 1000.0.48
 
 ### Patch Changes

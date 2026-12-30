@@ -1,5 +1,22 @@
 # @pnpm/license-scanner
 
+## 1001.0.46
+
+### Patch Changes
+
+- 0388517: Updated `semver` to 7.8.6 to prevent excessive CPU use when parsing crafted version ranges [CVE-2026-137201](https://github.com/advisories/GHSA-rfgr-cjwv-66j6).
+- Updated dependencies [be01823]
+- Updated dependencies [0388517]
+- Updated dependencies [9c949f2]
+  - @pnpm/dependency-path@1001.2.0
+  - @pnpm/lockfile.fs@1001.1.37
+  - @pnpm/package-is-installable@1000.0.24
+  - @pnpm/store.cafs@1000.1.8
+  - @pnpm/lockfile.detect-dep-types@1001.0.29
+  - @pnpm/lockfile.utils@1004.0.7
+  - @pnpm/lockfile.walker@1001.0.29
+  - @pnpm/directory-fetcher@1000.1.27
+
 ## 1001.0.45
 
 ### Patch Changes

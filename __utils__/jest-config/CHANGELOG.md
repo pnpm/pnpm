@@ -1,5 +1,11 @@
 # @pnpm/jest-config
 
+## 1000.0.25
+
+### Patch Changes
+
+- @pnpm/worker@1000.6.13
+
 ## 1000.0.24
 
 ### Patch Changes

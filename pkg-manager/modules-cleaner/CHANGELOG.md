@@ -1,5 +1,15 @@
 # @pnpm/modules-cleaner
 
+## 1001.0.41
+
+### Patch Changes
+
+- Updated dependencies [be01823]
+- Updated dependencies [0388517]
+  - @pnpm/dependency-path@1001.2.0
+  - @pnpm/lockfile.filtering@1001.0.36
+  - @pnpm/lockfile.utils@1004.0.7
+
 ## 1001.0.40
 
 ### Patch Changes

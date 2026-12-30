@@ -1,5 +1,12 @@
 # @pnpm/read-project-manifest
 
+## 1001.2.8
+
+### Patch Changes
+
+- Updated dependencies [0388517]
+  - @pnpm/manifest-utils@1002.0.7
+
 ## 1001.2.7
 
 ### Patch Changes

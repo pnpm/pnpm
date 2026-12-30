@@ -1,5 +1,33 @@
 # @pnpm/plugin-commands-installation
 
+## 1004.10.10
+
+### Patch Changes
+
+- Updated dependencies [8178e00]
+- Updated dependencies [be01823]
+- Updated dependencies [76ad9e4]
+- Updated dependencies [0388517]
+  - @pnpm/workspace.state@1002.1.15
+  - @pnpm/core@1016.4.10
+  - @pnpm/config@1004.11.9
+  - @pnpm/config.deps-installer@1000.1.12
+  - @pnpm/manifest-utils@1002.0.7
+  - @pnpm/outdated@1001.1.31
+  - @pnpm/plugin-commands-env@1000.0.76
+  - @pnpm/plugin-commands-rebuild@1008.0.24
+  - @pnpm/deps.status@1003.0.48
+  - @pnpm/cli-utils@1001.3.20
+  - @pnpm/store-connection-manager@1002.3.28
+  - @pnpm/get-context@1001.2.14
+  - @pnpm/read-project-manifest@1001.2.8
+  - @pnpm/workspace.pkgs-graph@1000.0.43
+  - @pnpm/package-store@1007.1.11
+  - @pnpm/workspace.find-packages@1000.0.75
+  - @pnpm/config.config-writer@1000.1.6
+  - @pnpm/filter-workspace-packages@1000.1.16
+  - @pnpm/workspace.manifest-writer@1001.3.3
+
 ## 1004.10.9
 
 ### Patch Changes
