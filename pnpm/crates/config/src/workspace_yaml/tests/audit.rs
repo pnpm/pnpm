@@ -1,4 +1,4 @@
-use super::super::WorkspaceSettings;
+use super::super::settings::WorkspaceSettings;
 use crate::Config;
 use pnpm_workspace::map_settings::UnusedEntryPolicy;
 use std::path::Path;

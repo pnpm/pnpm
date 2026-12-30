@@ -6,7 +6,9 @@ use super::{
     stderr,
     stdout,
     write_audit_workspace,
+    write_two_project_audit_workspace,
 };
+use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::bin::CommandTempCwd;
 use std::fs;
 
@@ -93,4 +95,33 @@ fn config_set_validates_audit_unused_before_writing() {
     assert!(!invalid.status.success());
     assert!(stderr(&invalid).contains("unknown variant `remove`"));
     assert_eq!(fs::read_to_string(&path).unwrap(), before);
+}
+
+#[test]
+fn audit_unused_skips_dependency_and_project_filters() {
+    let mut registry = mockito::Server::new();
+    let mock = audit_mock(&mut registry, "{}").expect(4).create();
+    for mode in ["warn", "prune"] {
+        let CommandTempCwd { workspace, root: _root, .. } = CommandTempCwd::init();
+        let path = workspace.join("pnpm-workspace.yaml");
+        let policy = format!("audit:\n  unused: {mode}\n  ignore: [GHSA-devv-1111-2222]\n");
+        let check = |filters: &[&str]| {
+            let before = fs::read_to_string(&path).unwrap();
+            let output = pnpm_cmd(&workspace, ["audit", "--fix"])
+                .with_args(filters)
+                .output()
+                .unwrap();
+            assert_success(&output);
+            assert!(!stderr(&output).contains("GHSA-devv-1111-2222"));
+            assert_eq!(fs::read_to_string(&path).unwrap(), before);
+        };
+
+        write_audit_workspace(&workspace, &registry.url(), &policy);
+        check(&["--prod"]);
+        write_two_project_audit_workspace(&workspace, &registry.url());
+        let workspace_yaml = fs::read_to_string(&path).unwrap();
+        fs::write(&path, format!("{workspace_yaml}{policy}")).unwrap();
+        check(&["--filter", "project-b"]);
+    }
+    mock.assert();
 }

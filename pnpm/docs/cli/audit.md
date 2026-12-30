@@ -177,11 +177,13 @@ found is ignored, the summary says so rather than reporting a clean audit.
 
 ### audit.unused
 
-Choose what happens to [`audit.ignore`](#auditignore) entries that no longer appear in the audit report.
+Choose what happens to [`audit.ignore`](#auditignore) entries that no longer appear in the registry report. pnpm checks the list before filtering out advisories resolved by patches.
 
 * `ignore` (default) keeps the list unchanged.
 * `warn` lists unused IDs on stderr during `pnpm audit` and `pnpm audit --fix`. It leaves the list unchanged.
-* `prune` removes unused IDs when you run `pnpm audit --fix`. Run the audit without filters to check all dependencies before pruning.
+* `prune` removes unused IDs when you run `pnpm audit --fix`.
+
+pnpm skips both warnings and pruning when you select workspace projects or exclude dependency groups, for example with `--filter`, `--prod`, `--dev`, or `--no-optional`. An advisory missing from a partial report may still apply to other dependencies.
 
 ```yaml title="pnpm-workspace.yaml"
 audit:
