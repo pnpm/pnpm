@@ -9,6 +9,7 @@ use super::{
 use crate::{
     resolution_policy::{
         PickPolicy,
+        TrustGate,
         pick_package_context,
     },
     resolve_latest::LatestPicker,
@@ -21,8 +22,8 @@ use pnpm_resolving_npm_resolver::{
     PickPackageOptions,
     calc_version_range,
     parse_bare_specifier,
-    pick_package,
     pick_registry_for_package,
+    pick_trusted_package,
 };
 
 /// The range a brand-new dependency is saved with: its `latest` version
@@ -34,8 +35,7 @@ pub(super) async fn pick_latest_range(
 ) -> Result<String, AddError> {
     if needs_types_metadata(inputs.add, package_name) {
         return resolve_explicit_registry_spec(
-            package_name,
-            "latest",
+            RegistryRequest::checked(package_name, "latest", inputs)?,
             PreviousDeclaration::default(),
             manifest,
             inputs,
@@ -52,16 +52,17 @@ pub(super) async fn pick_latest_range(
         .get_or_try_init(|| {
             std::future::ready(
                 PickPolicy::from_config_at(config, inputs.resolution.started_at)
-                    .map(|policy| {
+                    .map_err(AddError::MinimumReleaseAgeExclude)
+                    .and_then(|policy| Ok((policy, add_trust_gate(inputs)?)))
+                    .map(|policies| {
                         LatestPicker::new(
                             config,
                             inputs.add.http_client,
-                            policy,
+                            policies,
                             std::sync::Arc::clone(&inputs.resolution.meta_cache),
                             std::sync::Arc::clone(&inputs.resolution.fetch_locker),
                         )
-                    })
-                    .map_err(AddError::MinimumReleaseAgeExclude),
+                    }),
             )
         })
         .await?
@@ -76,10 +77,26 @@ pub(super) struct PickedRange {
     pub(super) range: String,
     pub(super) version: String,
 }
+/// A registry specifier to resolve, and the trust gate its pick passes.
+pub(super) struct RegistryRequest<'a> {
+    pub(super) package_name: &'a str,
+    pub(super) spec: &'a str,
+    pub(super) trust_gate: TrustGate,
+}
+impl<'a> RegistryRequest<'a> {
+    /// A request the configured `trustPolicy` applies to.
+    pub(super) fn checked(
+        package_name: &'a str,
+        spec: &'a str,
+        inputs: &AddResolveInputs<'_, '_>,
+    ) -> Result<Self, AddError> {
+        Ok(Self { package_name, spec, trust_gate: add_trust_gate(inputs)? })
+    }
+}
 /// Resolve an explicit `add <name>@<spec>` registry specifier to the
 /// manifest range pnpm would record: the spec resolved to a concrete
 /// version (through the *same* resolver path the follow-up install uses,
-/// `resolutionMode` and `minimumReleaseAge` included), carrying the operator
+/// `resolutionMode`, `minimumReleaseAge` and `trustPolicy` included), carrying the operator
 /// the existing entry pins, then the spec's, then the configured default. So
 /// `pnpm add foo@^7` records `^7.8.4`, not `^7`.
 ///
@@ -93,12 +110,12 @@ pub(super) struct PickedRange {
 /// [`parse_bare_specifier`] rejects), `npm:` aliases (resolving them risks
 /// dropping the aliased target), and specifiers that resolve to no version.
 pub(super) async fn resolve_explicit_registry_spec(
-    package_name: &str,
-    spec: &str,
+    request: RegistryRequest<'_>,
     previous: PreviousDeclaration<'_>,
     manifest: &PackageManifest,
     inputs: &AddResolveInputs<'_, '_>,
 ) -> Result<Option<PickedRange>, AddError> {
+    let RegistryRequest { package_name, spec, trust_gate } = request;
     if spec.starts_with("npm:") {
         return Ok(None);
     }
@@ -126,7 +143,9 @@ pub(super) async fn resolve_explicit_registry_spec(
         previous.latest_fallback,
     );
 
-    let pick = pick_package(&ctx, &spec_parsed, &opts).await
+    let trust_check = trust_gate.pre_install_check(add.config, &registry);
+    let pick = pick_trusted_package(&ctx, &spec_parsed, &opts, trust_check.as_ref())
+        .await
         .map_err(Box::new)
         .map_err(AddError::ResolveSpec)?;
     let Some(picked) = pick.picked_package else {
@@ -195,6 +214,10 @@ pub(super) fn add_pick_policy(
         policy.force_unfiltered_full_metadata();
     }
     Ok(policy)
+}
+
+pub(super) fn add_trust_gate(inputs: &AddResolveInputs<'_, '_>) -> Result<TrustGate, AddError> {
+    TrustGate::of(inputs.add.config).map_err(AddError::TrustPolicyExclude)
 }
 
 fn needs_types_metadata(add: AddOptions<'_>, package_name: &str) -> bool {

@@ -3,6 +3,7 @@ use super::{
     AddResolveInputs,
     registry::{
         PreviousDeclaration,
+        RegistryRequest,
         resolve_explicit_registry_spec,
     },
     specifier::{
@@ -11,6 +12,7 @@ use super::{
         split_name_spec,
     },
 };
+use crate::resolution_policy::TrustGate;
 use pnpm_package_manifest::PackageManifest;
 use pnpm_package_name::is_valid_dependency_alias;
 use pnpm_resolving_jsr_specifier_parser::{
@@ -106,8 +108,12 @@ pub(super) async fn resolve_jsr_save_specifier(
     let version_selector =
         spec.version_selector.as_deref().unwrap_or_else(|| inputs.add.config.default_tag());
     let range = resolve_explicit_registry_spec(
-        &spec.npm_pkg_name,
-        version_selector,
+        // The install resolves a `jsr:` specifier without a trust check.
+        RegistryRequest {
+            package_name: &spec.npm_pkg_name,
+            spec: version_selector,
+            trust_gate: TrustGate::default(),
+        },
         // The range operator is read off the selector the user typed, the
         // way pnpm reads it for an alias-less request: there is no alias to
         // find a manifest entry by.

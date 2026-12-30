@@ -46,6 +46,7 @@ mod resolution_result;
 mod package_revision;
 
 mod guarded_pick;
+pub use guarded_pick::pick_trusted_package;
 
 mod workspace_pick;
 use workspace_pick::resolve_workspace_protocol;

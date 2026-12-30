@@ -7,9 +7,11 @@
 //! of the raw dist-tag, so the manifest never gets a range the follow-up
 //! install would reject
 //! ([pnpm/pnpm#11165](https://github.com/pnpm/pnpm/issues/11165)).
+//! `trustPolicy: no-downgrade` moves the tag the same way.
 
 use crate::resolution_policy::{
     PickPolicy,
+    TrustGate,
     pick_package_context,
 };
 use derive_more::{
@@ -33,8 +35,8 @@ use pnpm_resolving_npm_resolver::{
     PickPackageError,
     PickPackageOptions,
     RegistryPackageSpec,
-    pick_package,
     pick_registry_for_package,
+    pick_trusted_package,
 };
 use std::{
     collections::HashMap,
@@ -84,6 +86,7 @@ pub(crate) struct LatestPicker<'a> {
     config: &'a Config,
     http_client: &'a ThrottledClient,
     policy: PickPolicy,
+    trust_gate: TrustGate,
     meta_cache: Arc<InMemoryPackageMetaCache>,
     fetch_locker: PackumentFetchLocker,
     registries: HashMap<String, String>,
@@ -93,7 +96,7 @@ impl<'a> LatestPicker<'a> {
     pub(crate) fn new(
         config: &'a Config,
         http_client: &'a ThrottledClient,
-        policy: PickPolicy,
+        (policy, trust_gate): (PickPolicy, TrustGate),
         meta_cache: Arc<InMemoryPackageMetaCache>,
         fetch_locker: PackumentFetchLocker,
     ) -> Self {
@@ -101,6 +104,7 @@ impl<'a> LatestPicker<'a> {
             config,
             http_client,
             policy,
+            trust_gate,
             meta_cache,
             fetch_locker,
             registries: config
@@ -112,7 +116,7 @@ impl<'a> LatestPicker<'a> {
 
     /// Resolve `package_name`'s `latest` dist-tag to a concrete version. The
     /// default online path keeps the lightweight dist-tag endpoint; maturity
-    /// filtering and offline modes use the install-equivalent package picker.
+    /// filtering, the trust policy, and offline modes use the install-equivalent package picker.
     pub(crate) async fn resolve(
         &self,
         package_name: &str,
@@ -120,6 +124,7 @@ impl<'a> LatestPicker<'a> {
         let registry = pick_registry_for_package(&self.registries, package_name, None);
         if self.policy.published_by.is_none()
             && self.policy.published_by_exclude.is_none()
+            && self.trust_gate.policy.is_none()
             && !self.config.network_policy().reads_cache_first()
         {
             return PackageVersion::fetch_from_registry(
@@ -181,7 +186,9 @@ impl<'a> LatestPicker<'a> {
             None,
         );
 
-        let pick = pick_package(&ctx, &spec, &opts).await
+        let trust_check = self.trust_gate.pre_install_check(self.config, registry);
+        let pick = pick_trusted_package(&ctx, &spec, &opts, trust_check.as_ref())
+            .await
             .map_err(Box::new)
             .map_err(ResolveLatestError::Pick)?;
         if let Some(picked) = pick.picked_package {

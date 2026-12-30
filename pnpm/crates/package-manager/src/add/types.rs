@@ -3,6 +3,7 @@ use super::{
     AddResolveInputs,
     registry::{
         add_pick_policy,
+        add_trust_gate,
         explicit_registry_pick_options,
         package_registry,
     },
@@ -17,7 +18,7 @@ use pnpm_resolving_npm_resolver::{
     PickPackageError,
     calc_version_range,
     parse_bare_specifier,
-    pick_package,
+    pick_trusted_package,
 };
 use std::sync::Arc;
 
@@ -151,7 +152,9 @@ async fn pick_types_metadata(
         preferred_versions.and_then(|preferred| preferred.get(&spec.name)),
         LatestFallback::default(),
     );
-    pick_package(&context, &spec, &options).await
+    let trust_gate = add_trust_gate(inputs)?;
+    let trust_check = trust_gate.pre_install_check(inputs.add.config, &registry);
+    pick_trusted_package(&context, &spec, &options, trust_check.as_ref()).await
         .map(|result| result.picked_package.map(|package| (package, registry)))
         .map_err(Box::new)
         .map_err(AddError::ResolveSpec)

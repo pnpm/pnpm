@@ -9,6 +9,7 @@ use pnpm_config::{
     Config,
     NeedsFullMetadataFor,
     ResolutionMode,
+    TrustPolicy,
     version_policy::{
         PackageVersionPolicy,
         VersionPolicyError,
@@ -35,11 +36,15 @@ use pnpm_resolving_npm_resolver::{
     OfflineStoreView,
     PackumentFetchLocker,
     PickPackageContext,
+    TrustCheckOptions,
     merge_named_registries,
     shared_packument_fetch_locker,
     shared_picked_manifest_cache,
 };
-use pnpm_resolving_resolver_base::Resolver;
+use pnpm_resolving_resolver_base::{
+    Resolver,
+    allow_missing_release_time,
+};
 use pnpm_time::ReleaseCutoff;
 use std::sync::Arc;
 
@@ -142,6 +147,54 @@ impl PickPolicy {
             filter_metadata: config.requires_filtered_full_metadata(),
             published_by,
             published_by_exclude,
+        })
+    }
+}
+
+/// The `trustPolicy: no-downgrade` gate every pick of a new version passes.
+/// Full metadata is forced on under the policy, so a pick holds the
+/// per-version `time` and trust evidence the check reads. The default
+/// enforces no policy.
+#[derive(Default)]
+pub(crate) struct TrustGate {
+    /// `None` when the policy is `off`.
+    pub(crate) policy: Option<TrustPolicy>,
+    pub(crate) exclude: Option<PackageVersionPolicy>,
+}
+
+impl TrustGate {
+    /// Errors only when `trustPolicyExclude` contains an invalid rule.
+    pub(crate) fn of(config: &Config) -> Result<Self, VersionPolicyError> {
+        Ok(Self {
+            policy: match config.trust_policy {
+                TrustPolicy::Off => None,
+                TrustPolicy::NoDowngrade => Some(TrustPolicy::NoDowngrade),
+            },
+            exclude: config.trust_policy_exclude
+                .as_deref()
+                .filter(|patterns| !patterns.is_empty())
+                .map(create_package_version_policy)
+                .transpose()?,
+        })
+    }
+
+    /// The check a pick from `registry` ahead of an install runs. It drops
+    /// the warning about an undated version, which the install repeats.
+    pub(crate) fn pre_install_check(
+        &self,
+        config: &Config,
+        registry: &str,
+    ) -> Option<TrustCheckOptions<'_>> {
+        (self.policy == Some(TrustPolicy::NoDowngrade)).then(|| TrustCheckOptions {
+            trust_policy_exclude: self.exclude.as_ref(),
+            trust_policy_ignore_after_minutes: config.trust_policy_ignore_after,
+            now: config.reference_time,
+            ignore_missing_time_field: allow_missing_release_time(
+                Some(&config.registry_options_by_url),
+                registry,
+                config.minimum_release_age_ignore_missing_time,
+            ),
+            warn: None,
         })
     }
 }

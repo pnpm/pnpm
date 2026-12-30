@@ -12,6 +12,7 @@ use super::{
     range_style::redeclared_specifier,
     registry::{
         PreviousDeclaration,
+        RegistryRequest,
         pick_latest_range,
         project_latest_fallback,
         resolve_explicit_registry_spec,
@@ -368,7 +369,13 @@ pub(super) async fn explicit_registry_save_specifier(
     inputs: &AddResolveInputs<'_, '_>,
 ) -> Result<SaveSpecifier, AddError> {
     Ok(
-        match resolve_explicit_registry_spec(package_name, spec, previous, manifest, inputs).await?
+        match resolve_explicit_registry_spec(
+            RegistryRequest::checked(package_name, spec, inputs)?,
+            previous,
+            manifest,
+            inputs,
+        )
+        .await?
         {
             Some(picked) => SaveSpecifier {
                 specifier: picked.range,

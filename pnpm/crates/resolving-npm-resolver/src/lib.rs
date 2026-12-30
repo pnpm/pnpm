@@ -89,6 +89,7 @@ pub use npm_resolver::{
     detect_min_release_age_violation,
     dist_integrity,
     normalize_tarball_url,
+    pick_trusted_package,
 };
 pub use parse_bare_specifier::{
     JsrRegistryPackageSpec,

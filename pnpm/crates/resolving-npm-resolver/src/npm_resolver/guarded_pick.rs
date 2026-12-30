@@ -9,6 +9,7 @@ use crate::{
         PickPackageContext,
         PickPackageError,
         PickPackageOptions,
+        PickPackageResult,
         pick_package,
     },
     pick_package_from_meta::RegistryPackageSpec,
@@ -187,18 +188,20 @@ pub(crate) async fn pick_from_registry_with_guard<Cache: PackageMetaCache>(
             );
         };
         let version_str = version.version.to_string();
-        if trust.set_aside(&opts, &pick_result.meta, &version, &mut blocked_versions)? {
+        if let Some(trust_check) = &opts.checks.trust_check
+            && trust.set_aside(trust_check, &pick_result.meta, &version, &mut blocked_versions)?
+        {
             continue;
         }
 
         let Some(guard) = opts.checks.package_version_guard else {
-            return Ok(trust.picked(pick_result.meta, version));
+            return Ok(RegistryPick::Picked(trust.picked(pick_result.meta, version)));
         };
 
         let PackageVersionGuardDecision::Reject { reason } =
             guard.check(&opts.spec.name, &version_str).await?
         else {
-            return Ok(trust.picked(pick_result.meta, version));
+            return Ok(RegistryPick::Picked(trust.picked(pick_result.meta, version)));
         };
         log_guard_rejection(&opts.spec.name, &version_str, &reason);
         // Block by the *packument key*, which the next pick filters on. It
@@ -220,8 +223,52 @@ pub(crate) async fn pick_from_registry_with_guard<Cache: PackageMetaCache>(
     }
 }
 
+/// [`pick_package`] for a caller that names a version ahead of the install
+/// that will resolve it: a candidate `trust_check` rejects as a trust
+/// downgrade is set aside, as the install sets it aside.
+///
+/// The result is the first pick when no candidate passes the check, or when
+/// the check cannot run. The install repeats the check, and its error is the
+/// one to report.
+pub async fn pick_trusted_package<Cache: PackageMetaCache>(
+    ctx: &PickPackageContext<'_, Cache>,
+    spec: &RegistryPackageSpec,
+    opts: &PickPackageOptions<'_>,
+    trust_check: Option<&TrustCheckOptions<'_>>,
+) -> Result<PickPackageResult, PickPackageError> {
+    let first_pick = pick_package(ctx, spec, opts).await?;
+    let (Some(trust_check), Some(first_version)) = (trust_check, &first_pick.picked_package) else {
+        return Ok(first_pick);
+    };
+    let mut blocked_versions = opts.blocked_versions.cloned().unwrap_or_default();
+    let mut trust = TrustRejections::default();
+    let mut meta = Arc::clone(&first_pick.meta);
+    let mut version = Arc::clone(first_version);
+    loop {
+        match trust.set_aside(trust_check, &meta, &version, &mut blocked_versions) {
+            Ok(true) => {}
+            Ok(false) => {
+                let picked = trust.picked(meta, version);
+                warn_once_on_trust_downgrade_fallback(&spec.name, &picked);
+                return Ok(PickPackageResult {
+                    meta: picked.meta,
+                    picked_package: Some(picked.version),
+                });
+            }
+            Err(_) => return Ok(first_pick),
+        }
+        let repick_opts = PickPackageOptions { blocked_versions: Some(&blocked_versions), ..*opts };
+        let repick = pick_package(ctx, spec, &repick_opts).await?;
+        let Some(next_version) = repick.picked_package else {
+            return Ok(first_pick);
+        };
+        meta = repick.meta;
+        version = next_version;
+    }
+}
+
 /// Candidates the `trustPolicy: no-downgrade` check set aside during one
-/// guarded pick.
+/// pick.
 #[derive(Default)]
 struct TrustRejections {
     full_meta: Option<Arc<Package>>,
@@ -257,14 +304,11 @@ impl TrustRejections {
     /// re-pick cap, is an error.
     fn set_aside(
         &mut self,
-        opts: &PickFromRegistryOptions<'_>,
+        trust_check: &TrustCheckOptions<'_>,
         meta: &Arc<Package>,
         version: &Arc<PackageVersion>,
         blocked_versions: &mut std::collections::HashSet<String>,
     ) -> Result<bool, ResolveError> {
-        let Some(trust_check) = &opts.checks.trust_check else {
-            return Ok(false);
-        };
         // The first pick runs with nothing blocked, so its packument holds
         // the whole publish history every candidate is judged by.
         let full_meta = self.full_meta.get_or_insert_with(|| Arc::clone(meta));
@@ -287,16 +331,12 @@ impl TrustRejections {
     /// The accepted candidate. After a trust fallback it carries the
     /// packument from before any version was set aside, so the result
     /// reports the same `latest` it would have without the fallback.
-    fn picked(self, meta: Arc<Package>, version: Arc<PackageVersion>) -> RegistryPick {
+    fn picked(self, meta: Arc<Package>, version: Arc<PackageVersion>) -> PickedFromRegistry {
         let meta = match self.full_meta {
             Some(full_meta) if !self.rejected_versions.is_empty() => full_meta,
             _ => meta,
         };
-        RegistryPick::Picked(PickedFromRegistry {
-            meta,
-            version,
-            trust_downgrades_skipped: self.rejected_versions,
-        })
+        PickedFromRegistry { meta, version, trust_downgrades_skipped: self.rejected_versions }
     }
 
     /// [`exhausted`] for a guarded pick, with a guard-rejected candidate it
@@ -309,7 +349,9 @@ impl TrustRejections {
         fail: impl FnOnce(String, String) -> ResolveError,
     ) -> Result<RegistryPick, ResolveError> {
         match exhausted(opts, first_rejected, reason, fail)? {
-            RegistryPick::Picked(picked) => Ok(self.picked(picked.meta, picked.version)),
+            RegistryPick::Picked(picked) => {
+                Ok(RegistryPick::Picked(self.picked(picked.meta, picked.version)))
+            }
             no_match @ RegistryPick::NoMatchingVersion(_) => Ok(no_match),
         }
     }
