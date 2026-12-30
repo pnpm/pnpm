@@ -217,8 +217,8 @@ fn set_field(
         *mode = serde_json::json!({ "mode": mode });
     }
     if key == "fetch"
-        && matches!(fields, ["retry", _])
-        && !value.is_null()
+        && let ["retry", retry_field] = fields
+        && (!value.is_null() || *retry_field == "count")
         && let Some(count @ Value::Number(_)) = document.pointer_mut("/fetch/retry")
     {
         *count = serde_json::json!({ "count": count });

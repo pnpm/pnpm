@@ -145,6 +145,8 @@ To set only the number of retries, use `retry: 3`.
 
 The timeout fields accept a whole number of milliseconds, or a whole number followed by `ms`, `s`, `m`, `min`, `h`, or `d`.
 
+pnpm does not read `fetch` from environment variables. Use the variable of the flat setting, such as `PNPM_CONFIG_FETCH_TIMEOUT`.
+
 Each field takes precedence over its flat setting in the same file. If you use included files, keep both spellings of a setting in the same file.
 
 Keep the flat settings until every contributor and CI job uses a pnpm version that supports `fetch`. Older versions ignore the group.

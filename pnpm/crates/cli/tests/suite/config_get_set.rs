@@ -1098,3 +1098,30 @@ fn setting_a_fetch_retry_field_keeps_the_scalar_count() {
     }
     drop(root);
 }
+
+#[test]
+fn deleting_the_fetch_retry_count_handles_both_spellings() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let path = workspace.join("pnpm-workspace.yaml");
+    let delete = |field: &str| {
+        pnpm_in(&workspace)
+            .with_args(["config", "delete", "--location=project", field])
+            .assert()
+            .success();
+    };
+    for retry in ["7", "{count: 7}"] {
+        let original = format!("fetch: {{retry: {retry}, timeout: 5000}}\n");
+        fs::write(&path, &original).unwrap();
+        delete("fetch.retry.factor");
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+        delete("fetch.retry.count");
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(!text.contains('7'), "{text}");
+        pnpm_in(&workspace)
+            .with_args(["config", "get", "fetchTimeout"])
+            .assert()
+            .success()
+            .stdout("5000\n");
+    }
+    drop(root);
+}
