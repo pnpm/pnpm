@@ -741,7 +741,11 @@ fn list_only_projects_matches_each_alias_of_a_project_with_a_dedicated_lockfile(
 /// and `--only-projects` lists it at its own directory.
 #[test]
 fn list_only_projects_follows_a_project_linked_through_its_publish_directory() {
-    for extra_settings in ["", "sharedWorkspaceLockfile: false\n"] {
+    for extra_settings in [
+        "",
+        "sharedWorkspaceLockfile: false\n",
+        "sharedWorkspaceLockfile: false\ngitBranchLockfile: true\n",
+    ] {
         let (_root, workspace, _registry) = setup_registry();
         fs::write(
             workspace.join("package.json"),
@@ -775,12 +779,14 @@ fn list_only_projects_follows_a_project_linked_through_its_publish_directory() {
             fs::create_dir_all(&dir).expect("create package dir");
             fs::write(dir.join("package.json"), manifest.to_string()).expect("write package.json");
         }
+        pnpm_testing_utils_registry::git_repo::init_isolated_repo(&workspace);
         run_ok(&workspace, &["install"]);
 
-        let output = run_ok(
-            &workspace,
-            &["--filter", ".", "list", "--depth", "Infinity", "--only-projects"],
-        );
+        let mut args = vec!["--filter", ".", "list", "--depth", "Infinity", "--only-projects"];
+        if extra_settings.contains("gitBranchLockfile") {
+            args.push("--lockfile-only");
+        }
+        let output = run_ok(&workspace, &args);
         let dir = canonical(&workspace);
         assert_eq!(
             output,
@@ -798,10 +804,8 @@ fn list_only_projects_follows_a_project_linked_through_its_publish_directory() {
             "with {extra_settings:?}",
         );
 
-        let output = run_ok(
-            &workspace,
-            &["--filter", ".", "list", "--depth", "Infinity", "--only-projects", "--parseable"],
-        );
+        args.push("--parseable");
+        let output = run_ok(&workspace, &args);
         let paths: Vec<_> = output
             .lines()
             .map(Path::new)

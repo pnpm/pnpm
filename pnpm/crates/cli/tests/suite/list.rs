@@ -619,6 +619,68 @@ fn listing_packages_with_lockfile_only_in_json_format() {
 }
 
 #[test]
+fn listing_packages_with_branch_lockfile_only_in_json_format() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let lib = root.path().join("lib");
+    fs::create_dir(&lib).unwrap();
+    fs::write(
+        lib.join("package.json"),
+        json!({ "name": "demo-library", "version": "1.0.0" }).to_string(),
+    )
+    .unwrap();
+    run_ok(&lib, &["pack", "--ignore-scripts"]);
+    pnpm_testing_utils_registry::git_repo::init_isolated_repo(&workspace);
+    fs::write(workspace.join("package.json"), json!({ "name": "app" }).to_string()).unwrap();
+    run_ok(&workspace, &["install", "--offline", "--ignore-scripts"]);
+    let shared_lockfile = workspace.join("pnpm-lock.yaml");
+    let original_lockfile = fs::read(&shared_lockfile).unwrap();
+
+    fs::write(workspace.join("pnpm-workspace.yaml"), "gitBranchLockfile: true\n").unwrap();
+    fs::write(
+        workspace.join("package.json"),
+        json!({
+            "name": "app",
+            "dependencies": { "demo-library": "file:../lib/demo-library-1.0.0.tgz" },
+        })
+        .to_string(),
+    )
+    .unwrap();
+    run_ok(&workspace, &["install", "--offline", "--ignore-scripts", "--no-frozen-lockfile"]);
+    let branch_lockfile = workspace.join("pnpm-lock.main.yaml");
+    assert_eq!(fs::read(&shared_lockfile).unwrap(), original_lockfile);
+    let assert_list = || {
+        let output = run_ok(&workspace, &["list", "--lockfile-only", "--json"]);
+        let parsed: Vec<Value> = serde_json::from_str(&output).expect("parse list JSON");
+        assert_eq!(parsed[0]["dependencies"]["demo-library"]["version"], "1.0.0", "{output}");
+        assert!(parsed[0]["unsavedDependencies"]["demo-library"].is_null(), "{output}");
+    };
+
+    assert_list();
+    let branch_contents = fs::read(&branch_lockfile).unwrap();
+    let malformed = "lockfileVersion: [\n";
+    fs::write(&branch_lockfile, malformed).unwrap();
+    for args in [&["list", "--json"][..], &["list", "--lockfile-only", "--json"]] {
+        let broken =
+            pnpm_in(&workspace, args).output().expect("run list with a broken branch lockfile");
+        assert!(!broken.status.success(), "{args:?}: {broken:?}");
+    }
+    fs::write(&branch_lockfile, branch_contents).unwrap();
+    fs::write(&shared_lockfile, malformed).unwrap();
+    let installed = run_ok(&workspace, &["list", "--json"]);
+    let parsed: Vec<Value> = serde_json::from_str(&installed).expect("parse list JSON");
+    assert_eq!(parsed[0]["dependencies"]["demo-library"]["version"], "1.0.0", "{installed}");
+    fs::remove_file(&shared_lockfile).unwrap();
+    assert_list();
+    run_ok(&workspace, &["clean"]);
+    assert_list();
+    fs::write(&shared_lockfile, original_lockfile).unwrap();
+    assert_list();
+    fs::remove_file(&shared_lockfile).unwrap();
+    fs::rename(branch_lockfile, shared_lockfile).unwrap();
+    assert_list();
+}
+
+#[test]
 fn listing_specific_package_with_lockfile_only() {
     let (_root, workspace, _registry) = setup_registry();
     fs::write(

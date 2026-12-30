@@ -81,7 +81,12 @@ fn load_hierarchies(
     lockfile_dir: &Path,
     project_dirs: &[PathBuf],
 ) -> miette::Result<Vec<(PathBuf, DependenciesHierarchy)>> {
-    let state = LoadedState::load(lockfile_dir, Some(config.modules_dir.as_path()), false)?;
+    let state = LoadedState::load(
+        lockfile_dir,
+        Some(config.modules_dir.as_path()),
+        false,
+        &config.wanted_lockfile_selection(),
+    )?;
     let Some(env) = state.env_for_config(lockfile_dir, config) else {
         return Ok(project_dirs
             .iter()

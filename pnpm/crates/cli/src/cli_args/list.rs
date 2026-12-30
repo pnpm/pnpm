@@ -224,6 +224,7 @@ impl ListArgs {
             lockfile_dir,
             Some(config.modules_dir.as_path()),
             self.graph.lockfile_only,
+            &config.wanted_lockfile_selection(),
         )?;
         let env = state.env_for_config(lockfile_dir, config);
 
