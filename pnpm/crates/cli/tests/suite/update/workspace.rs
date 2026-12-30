@@ -476,6 +476,7 @@ fn update_no_save_moves_a_locked_version_across_majors_within_the_kept_range() {
         (DEP, ">=100.0.0".to_string(), true),
         ("dep-alias", format!("npm:{DEP}@>=100.0.0"), true),
         (DEP, ">=100.0.0".to_string(), false),
+        (DEP, "npm:>=100.0.0".to_string(), false),
         ("dep-alias", format!("npm:{DEP}@>=100.0.0"), false),
     ] {
         let (root, workspace, anchor) = setup();

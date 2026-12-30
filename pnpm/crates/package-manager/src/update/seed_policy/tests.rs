@@ -114,6 +114,7 @@ fn locked_version_is_ignored_when_the_alias_names_another_package() {
     assert_eq!(version_of("alias", "npm:other@^1.0.0"), None);
     assert_eq!(version_of("alias", "^1.0.0"), None);
     assert_eq!(version_of("plain", "^2.0.0").as_deref(), Some("2.0.0"));
+    assert_eq!(version_of("plain", "npm:^2.0.0").as_deref(), Some("2.0.0"));
     assert_eq!(version_of("plain", "npm:real@^1.0.0"), None);
     assert_eq!(version_of("jsr", "jsr:@scope/real@^3.0.0").as_deref(), Some("3.0.0"));
     assert_eq!(version_of("jsr", "jsr:@scope/other@^3.0.0"), None);
