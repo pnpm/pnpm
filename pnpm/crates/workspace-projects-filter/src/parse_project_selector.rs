@@ -128,9 +128,7 @@ pub fn rebase_project_selector(raw_selector: &str, from_prefix: &Path, to_prefix
             let Some(rebased) = rebase_dir(raw, from_prefix, to_prefix) else {
                 return raw_selector.to_string();
             };
-            let location =
-                if is_selector_by_location(&rebased) { rebased } else { format!("./{rebased}") };
-            format!("{leading}{location}{trailing}")
+            format!("{leading}{rebased}{trailing}")
         }
         _ => raw_selector.to_string(),
     }
@@ -141,7 +139,13 @@ fn rebase_dir(raw_dir: &str, from_prefix: &Path, to_prefix: &Path) -> Option<Str
     let to_prefix = lexical_normalize(to_prefix);
     let rel = pathdiff::diff_paths(&target, &to_prefix)?;
     let normalized = rel.to_string_lossy().replace('\\', "/");
-    Some(if normalized.is_empty() { ".".to_string() } else { normalized })
+    if normalized.is_empty() {
+        return Some(".".to_string());
+    }
+    if is_selector_by_location(raw_dir) && !is_selector_by_location(&normalized) {
+        return Some(format!("./{normalized}"));
+    }
+    Some(normalized)
 }
 
 /// Peel the leading `!` and the `...`/`^` traversal modifiers from a selector,

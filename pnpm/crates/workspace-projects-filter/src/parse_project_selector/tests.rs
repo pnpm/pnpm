@@ -336,6 +336,7 @@ fn rebase_project_selector_preserves_target_dir_and_modifiers() {
         "!./packages/app",
         ".",
         "{packages/*}",
+        "{./packages/app/{lib,utils}}...",
         "...^pattern{./packages/app}[main]...",
         "app",
         "[main]",
