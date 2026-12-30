@@ -108,6 +108,9 @@ jobs:
       - name: Test the packaged pnpm CLI in a WebContainer
         run: node pnpm/tasks/ecosystem-e2e/webcontainer/run.mjs --wasm-package target/pnpm-wasm.tgz
 
+      - name: Test workspaces with the packaged pnpm CLI in a WebContainer
+        run: node pnpm/tasks/ecosystem-e2e/webcontainer/run.mjs --wasm-package-workspace target/pnpm-wasm.tgz
+
       - name: Build a Vite app with the packaged pnpm CLI in a WebContainer
         run: node pnpm/tasks/ecosystem-e2e/webcontainer/run.mjs --wasm-package-frontend target/pnpm-wasm.tgz
 

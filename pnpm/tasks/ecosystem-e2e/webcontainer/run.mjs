@@ -71,13 +71,14 @@ const { values: opts } = parseArgs({
     'wasm-package': { type: 'string' },
     'wasm-package-registry': { type: 'string' },
     'wasm-package-frontend': { type: 'string' },
+    'wasm-package-workspace': { type: 'string' },
     'host-probe': { type: 'string' },
   },
 })
 if (Object.values(opts).some(value => value === '')) throw new Error('Probe artifact paths cannot be empty')
-if ([opts['wasm-probe'], opts['wasm-runtime'], opts['wasm-cli'], opts['wasm-catalog'], opts['wasm-inspection'], opts['wasm-argument-validation'], opts['wasm-hoisted'], opts['wasm-registry'], opts['wasm-network'], opts['wasm-global'], opts['wasm-patch'], opts['wasm-package'], opts['wasm-package-registry'], opts['wasm-package-frontend'], opts['host-probe']].filter(Boolean).length > 1) throw new Error('Select one probe mode')
+if ([opts['wasm-probe'], opts['wasm-runtime'], opts['wasm-cli'], opts['wasm-catalog'], opts['wasm-inspection'], opts['wasm-argument-validation'], opts['wasm-hoisted'], opts['wasm-registry'], opts['wasm-network'], opts['wasm-global'], opts['wasm-patch'], opts['wasm-package'], opts['wasm-package-registry'], opts['wasm-package-frontend'], opts['wasm-package-workspace'], opts['host-probe']].filter(Boolean).length > 1) throw new Error('Select one probe mode')
 const wasmCliArtifact = opts['wasm-catalog'] ?? opts['wasm-cli'] ?? opts['wasm-inspection'] ?? opts['wasm-argument-validation'] ?? opts['wasm-hoisted'] ?? opts['wasm-registry'] ?? opts['wasm-network'] ?? opts['wasm-global'] ?? opts['wasm-patch']
-const packageArtifact = opts['wasm-package'] ?? opts['wasm-package-registry'] ?? opts['wasm-package-frontend']
+const packageArtifact = opts['wasm-package'] ?? opts['wasm-package-registry'] ?? opts['wasm-package-frontend'] ?? opts['wasm-package-workspace']
 const servedFiles = packageArtifact ? new Map([['pnpm-wasm.tgz', path.resolve(packageArtifact)]]) : wasmCliArtifact ? runtimeFiles().set('runtime/pnpm.wasm', path.resolve(wasmCliArtifact)) : opts['host-probe'] ? runtimeFiles().set('probe.mjs', path.resolve(opts['host-probe'])) : opts['wasm-runtime'] ? runtimeFiles(opts['wasm-runtime']) : opts['wasm-probe']
   ? new Map([
     ['probe.wasm', path.resolve(opts['wasm-probe'])],
@@ -104,6 +105,9 @@ const steps = opts['wasm-package'] ? [
 ] : opts['wasm-package-frontend'] ? [
   ...packageInstallSteps().slice(0, 1),
   ...runInstalledEntry(frontendBuildSteps('../installed/node_modules/.bin/pnpm'), '../installed/node_modules/.bin/pnpm'),
+] : opts['wasm-package-workspace'] ? [
+  ...packageInstallSteps().slice(0, 1),
+  ...runInstalledEntry(workspaceSteps('../installed/node_modules/.bin/pnpm'), '../installed/node_modules/.bin/pnpm'),
 ] : opts['wasm-catalog'] ? [
   { name: 'prepare mounted executable launcher', command: 'node', args: ['-e', "require('node:fs').chmodSync('../pnpm/runtime/pnpm.mjs', 0o755)"] },
   ...catalogWorkflowSteps('../pnpm/runtime/pnpm.mjs'),
@@ -237,6 +241,13 @@ function wasmCliSteps (entry = '../pnpm/runtime/pnpm.mjs') {
     { name: 'install a global package', command: 'node', args: [entry, 'add', '--global', 'semver@7.6.3', '--config.global-bin-dir=/home/project/global/bin'], env: { PATH: '/home/project/global/bin:/home/.local/share/pnpm/bin:/usr/local/bin:/usr/bin:/bin' } },
     { name: 'list global packages', command: 'node', args: [entry, 'list', '--global', '--depth', '0', '--parseable'], env: { PATH: '/home/project/global/bin:/home/.local/share/pnpm/bin:/usr/local/bin:/usr/bin:/bin' }, expectOutput: 'semver' },
     { name: 'execute a Node command', command: 'node', args: [entry, 'exec', 'node', '-e', "console.log('wasm-exec-ok')"], expectOutput: 'wasm-exec-ok' },
+    // --wasm-package-workspace and --wasm-package-frontend run the rest in fresh sessions; see the ecosystem-e2e README.
+    ...(opts['wasm-package'] ? [] : [...workspaceSteps(entry), ...frontendBuildSteps(entry)]),
+  ]
+}
+
+function workspaceSteps (entry) {
+  return [
     { name: 'create workspace fixture', command: 'node', args: ['../pnpm/cli-fixture.mjs'] },
     { name: 'install workspace and run lifecycle', command: 'node', args: [entry, 'install'] },
     { name: 'verify lifecycle result', command: 'node', args: ['-e', "if (require('node:fs').readFileSync('lifecycle-ok', 'utf8') !== 'yes') throw new Error('lifecycle did not run')"] },
@@ -272,8 +283,6 @@ function wasmCliSteps (entry = '../pnpm/runtime/pnpm.mjs') {
     },
     { name: 'verify approved dependency build', command: 'node', args: ['-e', "if (require('node:fs').readFileSync('node_modules/fixture-needs-build/built', 'utf8') !== 'yes') throw new Error('approved build did not run')"] },
     ...packageWorkflowSteps(entry),
-    // --wasm-package-frontend runs these in a fresh session; see the ecosystem-e2e README.
-    ...(opts['wasm-package'] ? [] : frontendBuildSteps(entry)),
     { name: 'pin the running WASM version', command: 'node', args: ['-e', `const fs = require('node:fs'); const manifest = require('./package.json'); manifest.packageManager = 'pnpm@' + require('node:child_process').execFileSync('node', [${JSON.stringify(entry)}, '--version'], { encoding: 'utf8' }).trim(); fs.writeFileSync('package.json', JSON.stringify(manifest))`] },
     { name: 'install with matching package manager pin', command: 'node', args: ['../pnpm/cli-fixture.mjs', '--matching-pin', entry] },
     { name: 'pin a different pnpm release', command: 'node', args: ['-e', "const fs = require('node:fs'); const manifest = require('./package.json'); manifest.packageManager = 'pnpm@12.8.1'; fs.writeFileSync('package.json', JSON.stringify(manifest))"] },

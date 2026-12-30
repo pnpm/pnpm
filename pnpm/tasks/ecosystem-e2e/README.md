@@ -85,10 +85,15 @@ pnpm pack:pnpm:wasm
 node pnpm/tasks/ecosystem-e2e/webcontainer/run.mjs --wasm-package target/pnpm-wasm.tgz
 ```
 
-`--wasm-package-frontend` builds a Vite app with the package in a fresh
-WebContainer. Late in the long `--wasm-package` session, the Vite build
-intermittently failed to allocate WebAssembly memory. What exhausts that
-memory is not known, so a later step in the long session can hit it too.
+Two more modes each run part of the workflows in a fresh WebContainer:
+
+- `--wasm-package-workspace` runs the workspace, build approval, `clean`, and
+  patch workflows.
+- `--wasm-package-frontend` builds a Vite app.
+
+Late in a long session, a step can fail to allocate WebAssembly memory and then
+hang until its timeout. What exhausts that memory is not known. Add new
+workflows to the shortest session that can run them.
 
 The workflows cover update, lockfile-only and frozen/offline installs,
 configuration, command failures, `dlx`, `create`, workspace scripts and bins,
