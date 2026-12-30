@@ -215,7 +215,7 @@ fn is_cmd_exe(path: &Path) -> bool {
 /// `.cmd` / `.bat` suffix check, case-insensitive on the suffix. The
 /// upstream `isWindowsBatchFile` also gates on `process.platform === 'win32'`;
 /// here we factor that out and let the caller pass `is_windows`.
-fn is_windows_batch_file(path: &Path) -> bool {
+pub(crate) fn is_windows_batch_file(path: &Path) -> bool {
     let lowered = path.to_string_lossy().to_ascii_lowercase();
     lowered.ends_with(".cmd") || lowered.ends_with(".bat")
 }

@@ -380,9 +380,7 @@ fn run_bin(
                 .map_err(|_| DlxError::CommandNotFound { command: name.to_string() })?,
             DlxProgram::Provisioned { executable, .. } => executable.to_path_buf(),
         };
-        let mut cmd = Command::new(executable);
-        cmd.args(args);
-        cmd
+        pnpm_executor::program_command(&executable, args)
     };
 
     cmd.current_dir(spawn.cwd);

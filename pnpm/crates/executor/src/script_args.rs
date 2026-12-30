@@ -74,10 +74,28 @@ pub(crate) fn quote_for_cmd(arg: &str, double_escape: bool) -> String {
     if double_escape { caret_escape(&escaped) } else { escaped }
 }
 
+/// Quote the path of the program that a `cmd /d /s /c` command line starts
+/// with. `cmd` ends an unquoted program name at a `/` and at the delimiters
+/// `,`, `;` and `=`, so the path is always quoted and its delimiters are
+/// escaped too.
+#[cfg(any(windows, test))]
+pub(crate) fn quote_program_for_cmd(path: &str) -> String {
+    caret_escape(&format!(r#""{path}""#))
+        .replace(',', "^,")
+        .replace(';', "^;")
+        .replace('=', "^=")
+}
+
+/// `cmd` expands variables before it removes any `^`, so `^%OS^%` is safe only
+/// because it names a variable `OS^`. A `:` would end the name before that
+/// `^`, as in `%OS:a=b%`, so text with a `%` has its `:` escaped too.
 fn caret_escape(text: &str) -> String {
+    let has_percent = text.contains('%');
     let mut escaped = String::with_capacity(text.len() * 2);
     for ch in text.chars() {
-        if matches!(ch, ' ' | '!' | '%' | '^' | '&' | '(' | ')' | '<' | '>' | '|' | '"') {
+        if matches!(ch, ' ' | '!' | '%' | '^' | '&' | '(' | ')' | '<' | '>' | '|' | '"')
+            || (ch == ':' && has_percent)
+        {
             escaped.push('^');
         }
         escaped.push(ch);
