@@ -132,8 +132,8 @@ pub(crate) fn copies_of_source(
 /// that link would rewrite the source and delete the files it does not
 /// publish.
 pub(crate) fn is_injected_copy(dir: &Path) -> Result<bool, PatchError> {
-    match pnpm_fs::is_symlink_or_junction(dir) {
-        Ok(is_link) => Ok(!is_link),
+    match pnpm_fs::symlink_metadata_with_retry(dir) {
+        Ok(metadata) => Ok(!metadata.file_type().is_symlink()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
         Err(error) => Err(PatchError::Stat { path: dir.to_path_buf(), error }),
     }

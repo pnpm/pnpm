@@ -2,8 +2,10 @@ use crate::{
     BinLinkSettings,
     CopyFiles,
     InjectedManifests,
+    PatchError,
     ProjectModulesDir,
     SyncInjectedDeps,
+    SyncInjectedDepsError,
     injected_edit_sources,
     injected_source_dirs,
     publish_to_targets,
@@ -751,4 +753,32 @@ fn a_saved_manifest_is_not_replaced_through_a_symlink_to_its_project() {
         "newer",
         "the refresh keeps the project's manifest the same file",
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn sync_fails_when_a_recorded_path_cannot_be_checked_for_a_link() {
+    let dir = TempDir::new().expect("temp dir");
+    let workspace = dir.path();
+    let manifest = write_packlist_source(workspace);
+    let modules_dir = workspace.join("node_modules");
+    write_file(
+        &modules_dir.join(".modules.yaml"),
+        &serde_json::json!({
+            "virtualStoreDir": "node_modules/.pnpm",
+            "injectedDeps": { "project-1": ["loop/project-1"] },
+        })
+        .to_string(),
+    );
+    std::os::unix::fs::symlink("loop", workspace.join("loop")).expect("link loop to itself");
+
+    let error = sync_injected_deps(&sync_opts(workspace, &modules_dir, &manifest))
+        .expect_err("the check of the recorded path fails");
+
+    eprintln!("{error}");
+    assert!(matches!(
+        error,
+        SyncInjectedDepsError::Patch(PatchError::Stat { path, .. })
+            if path == workspace.join("loop/project-1")
+    ));
 }
