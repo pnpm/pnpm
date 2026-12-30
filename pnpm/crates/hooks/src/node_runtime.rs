@@ -119,11 +119,8 @@ impl crate::PnpmfileHooks for NodeJsHooks {
         })
     }
 
-    async fn ignored_hooks(&self) -> Vec<crate::IgnoredHook> {
-        match self.worker().await {
-            Ok(worker) => worker.ignored_hooks().await,
-            Err(_) => Vec::new(),
-        }
+    async fn ignored_hooks(&self) -> Result<Vec<crate::IgnoredHook>, HookError> {
+        self.worker().await?.ignored_hooks().await
     }
 
     async fn has_read_package(&self) -> Result<bool, HookError> {

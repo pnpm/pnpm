@@ -114,25 +114,28 @@ fn frozen_lockfile_only_install_via_pnpr_rejects_a_changed_pnpmfile() {
         .expect("write package.json");
     crate::_utils::append_workspace_yaml_key(&workspace, "sharedWorkspaceLockfile", "false");
     let pnpmfile = workspace.join(".pnpmfile.cjs");
-    fs::write(&pnpmfile, "module.exports = { hooks: { readPackage: pkg => pkg } }")
-        .expect("write pnpmfile");
+    let source = "module.exports = { hooks: { updateConfig: config => config } }";
+    fs::write(&pnpmfile, source).expect("write pnpmfile");
     let (pnpr_url, token) = start_pnpr(mock_instance.url());
     configure_pnpr_auth(&npmrc_path, &pnpr_url, &token);
-    pnpm_at(&workspace)
+    let output = pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--lockfile-only", "--pnpr-server", &pnpr_url])
         .assert()
         .success();
+    let stdout = String::from_utf8_lossy(&output.get_output().stdout);
+    assert!(!stdout.contains("Resolving dependencies locally"), "STDOUT:\n{stdout}");
     let recorded = read_workspace_lockfile(&workspace).pnpmfile_checksum;
     assert!(recorded.is_some(), "the lockfile records no pnpmfileChecksum");
-    fs::write(&pnpmfile, "module.exports = { hooks: { readPackage: pkg => pkg } } // changed")
-        .expect("change pnpmfile");
+    fs::write(&pnpmfile, format!("{source} // changed")).expect("change pnpmfile");
 
     let output = pnpm_at(&workspace)
         .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())
         .with_args(["install", "--frozen-lockfile", "--lockfile-only", "--pnpr-server", &pnpr_url])
         .assert()
         .failure();
+    let stdout = String::from_utf8_lossy(&output.get_output().stdout);
+    assert!(!stdout.contains("Resolving dependencies locally"), "STDOUT:\n{stdout}");
     let stderr = String::from_utf8_lossy(&output.get_output().stderr);
     assert!(stderr.contains("ERR_PNPM_LOCKFILE_CONFIG_MISMATCH"), "STDERR:\n{stderr}");
     assert_eq!(read_workspace_lockfile(&workspace).pnpmfile_checksum, recorded);

@@ -263,16 +263,15 @@ impl NodeWorker {
             .unwrap_or(false)
     }
 
-    /// The [`IgnoredHook`]s the loaded pnpmfile exports as callables. A
-    /// pnpmfile that fails to load defines none.
-    pub async fn ignored_hooks(&self) -> Vec<IgnoredHook> {
+    /// The [`IgnoredHook`]s the loaded pnpmfile exports as callables.
+    pub async fn ignored_hooks(&self) -> Result<Vec<IgnoredHook>, HookError> {
         let names = IgnoredHook::ALL.map(IgnoredHook::export_name);
         let query = serde_json::json!({ "query": "definedHooks", "names": names });
-        let Ok(Value::Array(defined)) = self.request("definedHooks", query, Arc::new(|_| {})).await
-        else {
-            return Vec::new();
-        };
-        IgnoredHook::named_in(&defined)
+        let defined = self.request("definedHooks", query, Arc::new(|_| {})).await?;
+        let names = defined
+            .as_array()
+            .ok_or_else(|| self.exec_err("invalid definedHooks response"))?;
+        Ok(IgnoredHook::named_in(names))
     }
 
     /// Whether the loaded pnpmfile exports a callable `readPackage` hook.

@@ -358,7 +358,7 @@ impl PnpmfileHooks for ChecksummedHooks {
         self.hooks.pre_resolution(ctx, logger).await
     }
 
-    async fn ignored_hooks(&self) -> Vec<IgnoredHook> {
+    async fn ignored_hooks(&self) -> Result<Vec<IgnoredHook>, HookError> {
         self.hooks.ignored_hooks().await
     }
 

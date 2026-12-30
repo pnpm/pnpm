@@ -257,8 +257,8 @@ pub trait PnpmfileHooks: Send + Sync {
     ) -> Result<PreResolutionHookContext, HookError>;
 
     /// The [`IgnoredHook`]s this pnpmfile exports as callables.
-    async fn ignored_hooks(&self) -> Vec<IgnoredHook> {
-        Vec::new()
+    async fn ignored_hooks(&self) -> Result<Vec<IgnoredHook>, HookError> {
+        Ok(Vec::new())
     }
 
     /// Whether this pnpmfile exports a callable `readPackage` hook.
@@ -550,7 +550,7 @@ impl PnpmfileHooks for ChecksumFreeHooks {
         self.0.pre_resolution(ctx, logger).await
     }
 
-    async fn ignored_hooks(&self) -> Vec<IgnoredHook> {
+    async fn ignored_hooks(&self) -> Result<Vec<IgnoredHook>, HookError> {
         self.0.ignored_hooks().await
     }
 

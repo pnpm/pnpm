@@ -24,8 +24,14 @@ fn install_rejects_filter_log_and_names_each_pnpmfile() {
     fs::write(workspace.join("pnpm-workspace.yaml"), "pnpmfile: [first.cjs, second.cjs]")
         .expect("write pnpm-workspace.yaml");
     for file in ["first.cjs", "second.cjs"] {
-        fs::write(workspace.join(file), "module.exports = { hooks: { filterLog: () => false } }")
-            .expect("write filterLog hook");
+        fs::write(
+            workspace.join(file),
+            "module.exports = { hooks: {
+              filterLog: () => false,
+              updateConfig () { throw new Error('unexpected updateConfig') }
+            } }",
+        )
+        .expect("write filterLog hook");
     }
 
     let output = pnpm_in(&workspace)
@@ -44,6 +50,29 @@ fn install_rejects_filter_log_and_names_each_pnpmfile() {
         .assert()
         .success();
 
+    drop(root);
+}
+
+#[test]
+fn install_fails_when_inspecting_pnpmfile_hooks_throws() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    fs::write(workspace.join("package.json"), "{}").expect("write package.json");
+    fs::write(
+        workspace.join(".pnpmfile.cjs"),
+        "module.exports = { hooks: {
+          filterLog: () => false,
+          get importPackage () { throw new Error('cannot inspect hook') }
+        } }",
+    )
+    .expect("write pnpmfile");
+
+    let output = pnpm_in(&workspace)
+        .with_arg("install")
+        .assert()
+        .failure();
+    let stderr = String::from_utf8_lossy(&output.get_output().stderr);
+    assert!(stderr.contains("ERR_PNPM_PNPMFILE_FAIL"), "STDERR:\n{stderr}");
+    assert!(stderr.contains("cannot inspect hook"), "STDERR:\n{stderr}");
     drop(root);
 }
 
