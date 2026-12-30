@@ -835,9 +835,11 @@ mod changed_packages {
         };
         assert_eq!(select("@one/*").selected_projects, [app]);
         let tests = select("@two/pkg");
+        dbg!(&tests);
         assert_eq!(tests.selected_projects, [lib]);
         assert!(tests.unmatched_filters.is_empty());
         let ambiguous = select("pkg");
+        dbg!(&ambiguous);
         assert!(ambiguous.selected_projects.is_empty());
         assert_eq!(ambiguous.unmatched_filters, ["pkg"]);
     }
