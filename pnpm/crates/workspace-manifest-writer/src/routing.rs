@@ -133,6 +133,20 @@ impl WorkspaceManifests {
         self.includes.is_some()
     }
 
+    /// Check that no other file owns a setting that `value` defines.
+    pub(crate) fn check_setting_write(
+        &self,
+        target: &ManifestTarget,
+        key: &str,
+        value: &serde_json::Value,
+    ) -> Result<(), UpdateWorkspaceManifestError> {
+        let Some(includes) = &self.includes else { return Ok(()) };
+        let value = yaml_serde::to_value(value).expect("JSON values convert to YAML");
+        includes
+            .check_setting_write(&target.path, key, &value)
+            .map_err(UpdateWorkspaceManifestError::Include)
+    }
+
     /// The file that owns the top-level setting `key`.
     pub(crate) fn target_for_setting(
         &self,

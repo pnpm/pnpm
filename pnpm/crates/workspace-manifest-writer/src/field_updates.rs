@@ -60,13 +60,11 @@ pub fn update_workspace_setting(
     value: &serde_json::Value,
 ) -> Result<(), UpdateWorkspaceManifestError> {
     let _lock = lock_workspace_manifest(dir)?;
-    let target = WorkspaceManifests::read(dir)?.target_for_setting(key)?;
-    update_target_field(
-        &target,
-        key,
-        &target.setting_from(dir, key, value),
-        WritePrivacy::InheritOrUmask,
-    )
+    let manifests = WorkspaceManifests::read(dir)?;
+    let target = manifests.target_for_setting(key)?;
+    let value = target.setting_from(dir, key, value);
+    manifests.check_setting_write(&target, key, &value)?;
+    update_target_field(&target, key, &value, WritePrivacy::InheritOrUmask)
 }
 
 /// Whether a config dependency of `dir`'s workspace owns the setting `key`,
