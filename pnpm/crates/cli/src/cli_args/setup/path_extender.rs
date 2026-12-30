@@ -193,6 +193,7 @@ pub(crate) enum PathExtenderError {
     Io(std::io::Error),
 
     #[display("Failed to update shell config at {}: {error}", path.display())]
+    #[diagnostic(help("Use pnpm setup --no-modify-path to print the lines to add yourself."))]
     ShellConfig {
         path: PathBuf,
         #[error(source)]

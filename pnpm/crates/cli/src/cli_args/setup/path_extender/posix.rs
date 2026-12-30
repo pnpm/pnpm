@@ -15,15 +15,13 @@ use super::{
     PathExtenderError,
     PathExtenderReport,
 };
-use crate::cli_args::open_file::open_no_follow;
+use config_file::ConfigFile;
 use pnpm_text_section::{
     find_sections,
     wrap_section,
 };
 use std::{
     ffi::OsString,
-    fs,
-    io,
     path::{
         Path,
         PathBuf,
@@ -320,7 +318,7 @@ pub(super) fn nu_quote(value: &str) -> String {
     format!(r#""{}""#, value.replace('\\', r"\\").replace('"', r#"\""#))
 }
 
-/// Write `new_content` into the `# <section>` block of `config_file`. An
+/// Write `new_content` into the `# <section>` block in the shell config. An
 /// existing block that differs is replaced only with `opts.overwrite` or when
 /// it equals one of `outdated`, the blocks earlier pnpm versions rendered.
 fn update_shell_config(
@@ -331,14 +329,13 @@ fn update_shell_config(
 ) -> Result<(ConfigFileChangeType, String), PathExtenderError> {
     let config_error =
         |error| PathExtenderError::ShellConfig { path: config_file.to_path_buf(), error };
-    let Some((target, config_content)) = read_config(config_file).map_err(config_error)? else {
-        pnpm_fs::write_atomic_new(config_file, format!("{new_content}\n").as_bytes())
-            .map_err(config_error)?;
+    let config = ConfigFile::open(config_file).map_err(config_error)?;
+    let write_config = |content: &str| config.write(content).map_err(config_error);
+    let Some(file) = &config.file else {
+        write_config(&format!("{new_content}\n"))?;
         return Ok((ConfigFileChangeType::Created, String::new()));
     };
-    let write_config = |content: &str| {
-        pnpm_fs::write_atomic_private_if_new(&target, content.as_bytes()).map_err(config_error)
-    };
+    let config_content = std::io::read_to_string(file).map_err(config_error)?;
     let Some((matched_range, old_settings)) =
         find_section(&config_content, opts.config_section_name)
     else {
@@ -359,36 +356,6 @@ fn update_shell_config(
         return Ok((ConfigFileChangeType::Modified, old_settings));
     }
     Ok((ConfigFileChangeType::Skipped, old_settings))
-}
-
-/// Resolve an existing dotfile link once for both the read and the rename.
-/// A dangling link is an error, since creating its target could write to an
-/// unintended location.
-fn read_config(path: &Path) -> io::Result<Option<(PathBuf, String)>> {
-    let entry = match fs::symlink_metadata(path) {
-        Ok(entry) => entry,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error),
-    };
-    let is_link = entry.is_symlink();
-    let target = if is_link { fs::canonicalize(path)? } else { path.to_path_buf() };
-    let file = open_no_follow(&target)?;
-    let metadata = file.metadata()?;
-    if !metadata.is_file() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "Expected a regular file"));
-    }
-    #[cfg(unix)]
-    if is_link {
-        use std::os::unix::fs::MetadataExt as _;
-        let user = pnpm_ffi_process::effective_user_id();
-        if entry.uid() != user || metadata.uid() != user {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "The shell config link and its target must both belong to the current user",
-            ));
-        }
-    }
-    Ok(Some((target, io::read_to_string(file)?)))
 }
 
 fn select_section(
@@ -467,6 +434,7 @@ fn zdotdir_or_home() -> Result<PathBuf, PathExtenderError> {
     }
 }
 
+mod config_file;
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
 mod launching_shell;
 mod pwsh;

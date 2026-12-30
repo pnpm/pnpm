@@ -142,7 +142,6 @@ pub use wasi_fs::{
 };
 pub use write_atomic::{
     write_atomic,
-    write_atomic_new,
     write_atomic_private,
     write_atomic_private_if_new,
 };

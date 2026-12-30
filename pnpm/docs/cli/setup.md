@@ -24,8 +24,8 @@ in a container where `SHELL` is not set, it still installs pnpm. It then prints 
 
 If your shell configuration file is a symlink, `pnpm setup` updates the file it
 points to. You must own both the link and its target. If the target is missing
-or someone else manages it, use `pnpm setup --no-modify-path` to print the
-lines to add yourself.
+or pnpm cannot preserve the file's permissions, use `pnpm setup --no-modify-path`
+to print the lines to add yourself.
 
 On Windows, if the registry environment values cannot be read or written,
 `pnpm setup` still installs pnpm. It prints commands to set `PNPM_HOME` and

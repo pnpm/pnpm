@@ -537,6 +537,25 @@ fn replacing_a_section_preserves_the_symlink_and_target_mode() {
 
 #[cfg(unix)]
 #[test]
+fn setup_refuses_a_config_link_to_a_fifo_without_waiting_for_a_writer() {
+    use std::os::unix::fs::FileTypeExt as _;
+
+    let dir = tempfile::tempdir().unwrap();
+    let config_file = dir.path().join(".bashrc");
+    let target = dir.path().join("pipe");
+    pnpm_ffi_fs::create_fifo(&target, pnpm_ffi_fs::FileMode::from_mode(0o600)).unwrap();
+    std::os::unix::fs::symlink(&target, &config_file).unwrap();
+
+    let content = wrap_section("pnpm", "export FOO=1");
+    update_shell_config(&config_file, &content, &[], &opts(true)).unwrap_err();
+
+    assert_eq!(fs::read_link(config_file).unwrap(), target);
+    let file_type = target.metadata().unwrap().file_type();
+    assert!(file_type.is_fifo(), "{file_type:?}");
+}
+
+#[cfg(unix)]
+#[test]
 fn setup_leaves_a_dangling_config_link_intact() {
     let dir = tempfile::tempdir().unwrap();
     let config_file = dir.path().join(".bashrc");

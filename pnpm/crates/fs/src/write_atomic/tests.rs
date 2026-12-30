@@ -10,19 +10,6 @@ fn writes_content_and_creates_parent_dirs() {
 }
 
 #[test]
-fn write_atomic_new_does_not_replace_an_existing_file() {
-    let dir = TempDir::new().unwrap();
-    let path = dir.path().join("nested/config");
-    super::write_atomic_new(&path, b"first").unwrap();
-
-    let error = super::write_atomic_new(&path, b"second").unwrap_err();
-
-    assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
-    assert_eq!(std::fs::read(&path).unwrap(), b"first");
-    assert_eq!(std::fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
-}
-
-#[test]
 fn replaces_existing_content() {
     let dir = TempDir::new().unwrap();
     let path = dir.path().join("auth.ini");

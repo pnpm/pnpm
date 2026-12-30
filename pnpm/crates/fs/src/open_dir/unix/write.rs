@@ -4,7 +4,9 @@
 use super::is_symlink_at;
 use crate::open_dir::{
     ChildWrite,
+    OpenDir,
     child_ops::unique_child_tmp_name,
+    validate_child_name,
 };
 use pnpm_ffi_fs::FileMode;
 use std::{
@@ -12,11 +14,18 @@ use std::{
         OsStr,
         OsString,
     },
-    fs::File,
+    fs::{
+        File,
+        Metadata,
+    },
     io::{
         self,
         ErrorKind,
         Write as _,
+    },
+    os::unix::fs::{
+        MetadataExt as _,
+        fchown,
     },
 };
 
@@ -25,6 +34,56 @@ const MAX_TEMP_ATTEMPTS: usize = 16;
 
 /// The mode a temporary file is created at, which the umask narrows.
 const TEMP_MODE: FileMode = FileMode::from_mode(0o666);
+
+impl OpenDir {
+    /// Replace the regular file read through `original`, preserving its group and mode.
+    /// The caller must trust writers in the directory. An editor's rename is detected
+    /// up to the final identity check, which cannot be atomic with the rename.
+    pub fn update_child_file(&self, name: &OsStr, original: &File, bytes: &[u8]) -> io::Result<()> {
+        let name = validate_child_name(name)?;
+        let (file, tmp_name) = create_temp_at(&self.handle, name, FileMode::from_mode(0o600))?;
+        let result = stage_update(file, original, bytes)
+            .and_then(|expected| {
+                let current =
+                    pnpm_ffi_fs::open_file_at_without_blocking(&self.handle, name)?.metadata()?;
+                if current.dev() != expected.dev() || current.ino() != expected.ino() {
+                    return Err(io::Error::other("File changed during update"));
+                }
+                pnpm_ffi_fs::rename_at(&self.handle, &tmp_name, name)
+            });
+        if result.is_err() {
+            discard(&self.handle, &tmp_name);
+        }
+        result
+    }
+}
+
+fn stage_update(mut file: File, original: &File, bytes: &[u8]) -> io::Result<Metadata> {
+    let expected = original.metadata()?;
+    let staged = file.metadata()?;
+    if !expected.is_file() || staged.uid() != expected.uid() {
+        return Err(io::Error::new(ErrorKind::PermissionDenied, "Cannot preserve file ownership"));
+    }
+    // With a POSIX ACL, chmod changes the mask for named users and groups.
+    // Applying only the mode can give them access to a private config.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    if pnpm_ffi_fs::has_file_extended_attribute(original, c"system.posix_acl_access")?
+        || pnpm_ffi_fs::has_file_extended_attribute(&file, c"system.posix_acl_access")?
+    {
+        return Err(io::Error::new(
+            ErrorKind::PermissionDenied,
+            "Cannot preserve file access control lists",
+        ));
+    }
+    // A setgid directory can give the new file a different group.
+    if staged.gid() != expected.gid() {
+        fchown(&file, None, Some(expected.gid()))?;
+    }
+    file.write_all(bytes)?;
+    file.set_permissions(expected.permissions())?;
+    crate::sync_file(&file)?;
+    Ok(expected)
+}
 
 /// Write `bytes` to `dest_name` inside `parent` through a temporary file.
 ///
@@ -43,7 +102,7 @@ pub(in crate::open_dir) fn write_file_at(
     if matches!(mode, ChildWrite::Replace) {
         refuse_symlink(parent, dest_name)?;
     }
-    let (file, tmp_name) = create_temp_at(parent, base_name)?;
+    let (file, tmp_name) = create_temp_at(parent, base_name, TEMP_MODE)?;
     if let Err(error) = write_and_sync(file, bytes) {
         discard(parent, &tmp_name);
         return Err(error);
@@ -81,11 +140,15 @@ fn write_and_sync(mut file: File, bytes: &[u8]) -> io::Result<()> {
 /// The create refuses an existing name rather than opening it, so two
 /// writers racing for the same name cannot share a temporary file. A name
 /// already taken is retried; anything else is the caller's error.
-fn create_temp_at(parent: &File, base_name: &OsStr) -> io::Result<(File, OsString)> {
+fn create_temp_at(
+    parent: &File,
+    base_name: &OsStr,
+    mode: FileMode,
+) -> io::Result<(File, OsString)> {
     let mut taken = None;
     for _ in 0..MAX_TEMP_ATTEMPTS {
         let tmp_name = unique_child_tmp_name(base_name.to_os_string());
-        match pnpm_ffi_fs::create_file_at(parent, &tmp_name, TEMP_MODE) {
+        match pnpm_ffi_fs::create_file_at(parent, &tmp_name, mode) {
             Ok(file) => return Ok((file, tmp_name)),
             Err(error) if error.kind() == ErrorKind::AlreadyExists => taken = Some(error),
             Err(error) => return Err(error),
