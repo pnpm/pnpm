@@ -114,7 +114,39 @@ pub(crate) fn copies_of_source(
             resolved_injected_targets(opts, &record.lockfile_dir, source, record.modules.as_ref())
                 .unwrap_or_default()
                 .into_iter()
+                .filter(|dir| is_injected_copy(dir, source))
                 .map(move |dir| InjectedCopy { dir, hoisted_bin_dir: hoisted_bin_dir.clone() })
         })
         .collect()
+}
+
+/// Whether `target` is a real injected copy of `source`.
+///
+/// `dedupeInjectedDeps` can replace a recorded copy with a workspace
+/// symlink, and `.modules.yaml` can still name that path. Refreshing it
+/// would follow the link and rewrite the source package. A packlist
+/// sync would then delete every source file the manifest `files` field
+/// leaves out.
+fn is_injected_copy(target: &Path, source: &Path) -> bool {
+    !target_resolves_into_source(target, source)
+}
+
+/// Keep the recorded targets that are still copies of `source`.
+pub(crate) fn injected_copy_dirs(targets: Vec<PathBuf>, source: &Path) -> Vec<PathBuf> {
+    targets
+        .into_iter()
+        .filter(|target| is_injected_copy(target, source))
+        .collect()
+}
+
+fn target_resolves_into_source(target: &Path, source: &Path) -> bool {
+    let Ok(target_real) = std::fs::canonicalize(target) else {
+        return false;
+    };
+    let Ok(source_real) = std::fs::canonicalize(source) else {
+        return false;
+    };
+    target_real == source_real
+        || target_real.starts_with(&source_real)
+        || source_real.starts_with(&target_real)
 }

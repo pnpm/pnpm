@@ -11,9 +11,12 @@ use crate::_utils::{
 };
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
-use pnpm_testing_utils_registry::bin::{
-    AddMockedRegistry,
-    CommandTempCwd,
+use pnpm_testing_utils_registry::{
+    bin::{
+        AddMockedRegistry,
+        CommandTempCwd,
+    },
+    fs::is_symlink_or_junction,
 };
 use std::{
     fs,
@@ -554,4 +557,152 @@ fn a_listed_script_syncs_the_copies_of_a_package_that_publishes_from_a_directory
     assert_eq!(fs::read_to_string(copy.join("index.js")).expect("read the copy"), "v2");
 
     drop((root, mock_instance));
+}
+
+/// A published-style package can inject a workspace dependency into a
+/// hoisted consumer. When that consumer later depends on the same
+/// workspace package directly, `dedupeInjectedDeps` replaces the copy
+/// with a symlink, but `.modules.yaml` can still list the old path.
+/// The listed script must leave the source package intact.
+#[test]
+fn a_listed_script_does_not_rewrite_the_source_through_a_deduped_symlink() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "packages:\n  - 'project-*'\nnodeLinker: hoisted\nhoistingLimits: workspaces\ninjectWorkspacePackages: true\nsyncInjectedDepsAfterScripts:\n  - build\n",
+    )
+    .expect("write pnpm-workspace.yaml");
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({ "name": "ws-root", "version": "0.0.0", "private": true }).to_string(),
+    )
+    .expect("write root package.json");
+
+    fs::create_dir_all(workspace.join("project-1/src")).expect("mkdir project-1");
+    fs::write(
+        workspace.join("project-1/package.json"),
+        serde_json::json!({
+            "name": "project-1",
+            "version": "1.0.0",
+            "files": ["distribution"],
+            "scripts": { "build": "node build.cjs" },
+        })
+        .to_string(),
+    )
+    .expect("write project-1 package.json");
+    fs::write(workspace.join("project-1/src/index.js"), "source").expect("write project-1 source");
+    fs::write(
+        workspace.join("project-1/build.cjs"),
+        "require('fs').mkdirSync(__dirname + '/distribution', { recursive: true })\nrequire('fs').writeFileSync(__dirname + '/distribution/generated.js', 'generated')\n",
+    )
+    .expect("write project-1 build script");
+
+    fs::create_dir_all(workspace.join("vendor-tool")).expect("mkdir vendor-tool");
+    fs::write(
+        workspace.join("vendor-tool/package.json"),
+        serde_json::json!({
+            "name": "vendor-tool",
+            "version": "1.0.0",
+            "dependencies": { "project-1": "workspace:*" },
+        })
+        .to_string(),
+    )
+    .expect("write vendor-tool package.json");
+
+    fs::create_dir_all(workspace.join("project-2")).expect("mkdir project-2");
+    fs::write(
+        workspace.join("project-2/package.json"),
+        serde_json::json!({
+            "name": "project-2",
+            "version": "1.0.0",
+            "dependencies": { "vendor-tool": "file:../vendor-tool" },
+        })
+        .to_string(),
+    )
+    .expect("write project-2 package.json");
+
+    pnpm_in(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+
+    let recorded = workspace.join("project-2/node_modules/project-1");
+    assert!(recorded.is_dir(), "the first install injects project-1 into project-2");
+    assert!(
+        !is_symlink_or_junction(&recorded).expect("stat the injected copy"),
+        "the first install writes a real copy",
+    );
+
+    pnpm_in(&workspace.join("project-1"))
+        .with_args(["run", "build"])
+        .assert()
+        .success();
+    assert_eq!(
+        fs::read_to_string(recorded.join("distribution/generated.js"))
+            .expect("read the refreshed copy"),
+        "generated",
+    );
+    assert_eq!(
+        fs::read_to_string(workspace.join("project-1/src/index.js")).expect("read the source"),
+        "source",
+    );
+
+    fs::write(
+        workspace.join("project-2/package.json"),
+        serde_json::json!({
+            "name": "project-2",
+            "version": "1.0.0",
+            "dependencies": {
+                "project-1": "workspace:1.0.0",
+                "vendor-tool": "file:../vendor-tool",
+            },
+        })
+        .to_string(),
+    )
+    .expect("add the direct workspace dependency");
+
+    pnpm_in(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+
+    assert!(
+        is_symlink_or_junction(&recorded).expect("stat the deduped dependency"),
+        "the direct workspace dependency turns the recorded copy into a symlink",
+    );
+    let modules = pnpm_modules_yaml::read_modules_manifest::<pnpm_modules_yaml::Host>(
+        &workspace.join("node_modules"),
+    )
+    .expect("read .modules.yaml")
+    .expect(".modules.yaml must exist after an install");
+    let recorded_targets: Vec<_> = modules.injected_deps
+        .expect("the install still records injected copies")
+        .into_values()
+        .flatten()
+        .collect();
+    assert!(
+        recorded_targets
+            .iter()
+            .any(|target| target.ends_with("project-2/node_modules/project-1")),
+        "the leftover record still names the deduped path: {recorded_targets:?}",
+    );
+
+    pnpm_in(&workspace.join("project-1"))
+        .with_args(["run", "build"])
+        .assert()
+        .success();
+    assert_eq!(
+        fs::read_to_string(workspace.join("project-1/src/index.js")).expect("read the source"),
+        "source",
+        "the listed script must not delete source files through the deduped symlink",
+    );
+    assert!(
+        workspace.join("project-1/build.cjs").exists(),
+        "the build script itself must stay in the source package",
+    );
+
+    drop((mock_instance, root));
 }

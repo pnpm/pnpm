@@ -420,3 +420,192 @@ fn a_saved_manifest_replaces_only_the_copies_that_held_its_old_text() {
     assert_eq!(text("patched"), "patched");
     assert!(!workspace.join("copies/missing").exists());
 }
+
+fn sync_opts<'a>(
+    workspace: &'a Path,
+    workspace_modules_dir: &'a Path,
+    manifest: &'a serde_json::Value,
+) -> SyncInjectedDeps<'a> {
+    SyncInjectedDeps {
+        pkg_name: Some("project-1"),
+        pkg_root_dir: Path::new("project-1"),
+        workspace_dir: Some(workspace),
+        workspace_modules_dir,
+        files: CopyFiles::PackageFiles,
+        manifest_before_scripts: Some(manifest),
+        project_modules_dirs: &[],
+        bin_links: BinLinkSettings {
+            modules_dir_name: OsStr::new("node_modules"),
+            link_options: LinkBinsOptions::default(),
+            projects: FindWorkspaceProjectsOpts::default(),
+        },
+    }
+}
+
+fn write_packlist_source(workspace: &Path) -> serde_json::Value {
+    let manifest = serde_json::json!({
+        "name": "project-1",
+        "version": "1.0.0",
+        "files": ["distribution"],
+    });
+    write_file(&workspace.join("project-1/package.json"), &manifest.to_string());
+    write_file(&workspace.join("project-1/src/index.js"), "source");
+    write_file(&workspace.join("project-1/distribution/index.js"), "built");
+    manifest
+}
+
+#[cfg(unix)]
+fn symlink_dir(source: &Path, target: &Path) {
+    fs::create_dir_all(target.parent().expect("symlink target has a parent"))
+        .expect("create the symlink parent");
+    std::os::unix::fs::symlink(source, target).expect("symlink the recorded copy to the source");
+}
+
+/// `dedupeInjectedDeps` can turn a recorded injected copy into a
+/// workspace symlink. A packlist sync of that path must not rewrite
+/// the source package.
+#[cfg(unix)]
+#[test]
+fn sync_leaves_the_source_alone_when_the_recorded_copy_is_a_workspace_symlink() {
+    let dir = TempDir::new().expect("temp dir");
+    let workspace = dir.path();
+    let manifest = write_packlist_source(workspace);
+    let target = workspace.join("project-2/node_modules/project-1");
+    symlink_dir(&workspace.join("project-1"), &target);
+    write_file(
+        &workspace.join("node_modules/.modules.yaml"),
+        &serde_json::json!({
+            "virtualStoreDir": "node_modules/.pnpm",
+            "injectedDeps": {
+                "project-1": ["project-2/node_modules/project-1"],
+            },
+        })
+        .to_string(),
+    );
+
+    let modules_dir = workspace.join("node_modules");
+    sync_injected_deps(&sync_opts(workspace, &modules_dir, &manifest))
+        .expect("sync should skip the source symlink");
+
+    assert_eq!(
+        fs::read_to_string(workspace.join("project-1/src/index.js")).expect("read the source file"),
+        "source",
+        "the source file that `files` leaves out must stay in the workspace package",
+    );
+    assert!(target.is_symlink(), "the recorded path stays a workspace symlink");
+}
+
+/// The same leftover record is visible to the dedicated-lockfile sync.
+#[cfg(unix)]
+#[test]
+fn sync_of_modules_dir_leaves_the_source_alone_when_the_recorded_copy_is_a_workspace_symlink() {
+    let dir = TempDir::new().expect("temp dir");
+    let workspace = dir.path();
+    write_packlist_source(workspace);
+    let project_2 = workspace.join("project-2");
+    let target = project_2.join("node_modules/project-1");
+    symlink_dir(&workspace.join("project-1"), &target);
+    write_file(
+        &project_2.join("node_modules/.modules.yaml"),
+        &serde_json::json!({
+            "virtualStoreDir": "node_modules/.pnpm",
+            "injectedDeps": {
+                "../project-1": ["node_modules/project-1"],
+            },
+        })
+        .to_string(),
+    );
+
+    let source_dirs: HashSet<_> = [pnpm_fs::lexical_normalize(&workspace.join("project-1"))].into();
+    sync_injected_deps_of_modules_dir(
+        &project_2,
+        &project_2.join("node_modules"),
+        &source_dirs,
+        CopyFiles::PackageFiles,
+    )
+    .expect("dedicated-lockfile sync should skip the source symlink");
+
+    assert_eq!(
+        fs::read_to_string(workspace.join("project-1/src/index.js")).expect("read the source file"),
+        "source",
+    );
+}
+
+/// A leftover source symlink must not stop the sync of a real copy.
+#[cfg(unix)]
+#[test]
+fn sync_still_refreshes_a_real_copy_when_another_recorded_path_is_a_source_symlink() {
+    let dir = TempDir::new().expect("temp dir");
+    let workspace = dir.path();
+    let manifest = write_packlist_source(workspace);
+    let symlink_target = workspace.join("project-2/node_modules/project-1");
+    symlink_dir(&workspace.join("project-1"), &symlink_target);
+    let real_copy = workspace.join("project-3/node_modules/project-1");
+    write_file(&real_copy.join("package.json"), &manifest.to_string());
+    write_file(&real_copy.join("distribution/index.js"), "stale");
+    write_file(
+        &workspace.join("node_modules/.modules.yaml"),
+        &serde_json::json!({
+            "virtualStoreDir": "node_modules/.pnpm",
+            "injectedDeps": {
+                "project-1": [
+                    "project-2/node_modules/project-1",
+                    "project-3/node_modules/project-1",
+                ],
+            },
+        })
+        .to_string(),
+    );
+
+    let modules_dir = workspace.join("node_modules");
+    sync_injected_deps(&sync_opts(workspace, &modules_dir, &manifest))
+        .expect("sync should refresh the real copy");
+
+    assert_eq!(
+        fs::read_to_string(workspace.join("project-1/src/index.js")).expect("read the source file"),
+        "source",
+    );
+    assert_eq!(
+        fs::read_to_string(real_copy.join("distribution/index.js")).expect("read the real copy"),
+        "built",
+        "the real injected copy still receives the source package files",
+    );
+}
+
+/// The edit watcher publishes into recorded copies while a listed
+/// script runs. A source symlink must not receive that publish.
+#[cfg(unix)]
+#[test]
+fn watch_leaves_the_source_alone_when_the_recorded_copy_is_a_workspace_symlink() {
+    let dir = TempDir::new().expect("temp dir");
+    let workspace = dir.path();
+    let manifest = write_packlist_source(workspace);
+    let target = workspace.join("project-2/node_modules/project-1");
+    symlink_dir(&workspace.join("project-1"), &target);
+    write_file(
+        &workspace.join("node_modules/.modules.yaml"),
+        &serde_json::json!({
+            "virtualStoreDir": "node_modules/.pnpm",
+            "injectedDeps": {
+                "project-1": ["project-2/node_modules/project-1"],
+            },
+        })
+        .to_string(),
+    );
+
+    let modules_dir = workspace.join("node_modules");
+    let sources = injected_edit_sources(&sync_opts(workspace, &modules_dir, &manifest));
+    assert!(
+        sources.iter().all(|source| source.targets.is_empty()),
+        "the watcher has no real copy to publish into",
+    );
+
+    let mut watch = watch_injected_edits(sources);
+    thread::sleep(Duration::from_millis(500));
+    watch.stop();
+
+    assert_eq!(
+        fs::read_to_string(workspace.join("project-1/src/index.js")).expect("read the source file"),
+        "source",
+    );
+}

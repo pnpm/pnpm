@@ -47,6 +47,7 @@ use derive_more::{
 use injection_records::{
     InjectionRecord,
     copies_of_source,
+    injected_copy_dirs,
     injection_records,
 };
 use miette::Diagnostic;
@@ -276,10 +277,13 @@ pub fn sync_injected_deps_of_modules_dir(
         if source_not_yet_built(&source_dir)? {
             continue;
         }
-        let resolved_targets: Vec<PathBuf> = target_dirs
-            .iter()
-            .map(|target_dir| lockfile_dir.join(target_dir))
-            .collect();
+        let resolved_targets = injected_copy_dirs(
+            target_dirs
+                .iter()
+                .map(|target_dir| lockfile_dir.join(target_dir))
+                .collect(),
+            &source_dir,
+        );
         patch_targets(&source_dir, &resolved_targets, files)?;
     }
     Ok(())
