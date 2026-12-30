@@ -242,6 +242,7 @@ mod sync_injected_deps_after_scripts;
 mod tar_registry;
 mod tarball_url_dependency;
 mod team;
+mod terminal_prompt;
 mod test_command;
 mod token;
 mod umask;
