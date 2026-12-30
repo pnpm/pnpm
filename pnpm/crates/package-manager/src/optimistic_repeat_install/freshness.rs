@@ -72,8 +72,8 @@ pub(crate) enum Stale {
     /// A filtered state without validation records cannot prove an unfiltered
     /// workspace install current.
     UnrecordedFilteredState,
-    /// A changed lockfile contains merge conflict markers or is not a safe
-    /// regular file.
+    /// A lockfile contains merge conflict markers or is not a safe regular
+    /// file.
     LockfileConflict { lockfile_path: PathBuf, failure: LockfileConflictCheckFailure },
     /// A local file dependency's contents may have changed.
     LocalFileDep(&'static str),
@@ -199,9 +199,10 @@ fn check_static_freshness(
     }
     let validated_at = match policy.gate {
         // A frozen install validates a conflicted lockfile without writing the
-        // merge, so its timestamp does not prove the markers are gone.
-        Gate::Install => i64::MIN,
-        Gate::Run => state.last_validated_timestamp,
+        // merge, so its timestamp does not prove the markers are gone. With
+        // the lockfile disabled, no install would write the merge.
+        Gate::Install if check.config.lockfile => i64::MIN,
+        Gate::Install | Gate::Run => state.last_validated_timestamp,
     };
     if let Some((lockfile_path, failure)) =
         first_lockfile_requiring_conflict_safe_install(check, validated_at)

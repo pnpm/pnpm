@@ -18,6 +18,7 @@ use super::{
     date_lockfile_after,
     isolated_included,
     lockfile_mtime_after,
+    record_test_workspace_state,
     recorded_timestamp,
     setup_content_check_project,
     setup_fresh_install,
@@ -49,6 +50,7 @@ use pnpm_testing_utils_registry::fs::{
     set_mtime_ms,
 };
 use pnpm_workspace_state::{
+    LocalDependencies,
     ProjectEntry,
     load_workspace_state,
     update_workspace_state,
@@ -288,6 +290,40 @@ fn returns_skipped_when_project_lockfile_has_merge_conflict_markers() {
     );
 
     assert!(matches!(decision, Decision::Skipped { reason } if reason.contains("conflict")));
+}
+/// No install writes the merge while the lockfile is disabled, so markers an
+/// install has already validated must not keep the fast path off.
+#[test]
+fn validated_conflict_markers_keep_the_fast_path_when_the_lockfile_is_disabled() {
+    let (dir, config, manifest) = setup_fresh_install_with_config(
+        pnpm_config::NodeLinker::Isolated,
+        "root",
+        "1.0.0",
+        "",
+        |config| config.lockfile = false,
+    );
+    fs::write(
+        dir.path().join(Lockfile::FILE_NAME),
+        "<<<<<<< ours\nlockfileVersion: '9.0'\n=======\nlockfileVersion: '9.0'\n>>>>>>> theirs\n",
+    )
+    .expect("write conflicted lockfile");
+    let project_manifests = [(dir.path().to_path_buf(), &manifest)];
+    record_test_workspace_state(
+        dir.path(),
+        config,
+        pnpm_config::NodeLinker::Isolated,
+        &project_manifests,
+    );
+    // An install records these from the merge it holds in memory.
+    let mut state = load_workspace_state(dir.path()).expect("load workspace state").unwrap();
+    let validation = state.validation.as_mut().expect("recorded validation");
+    let digest = validation.lockfile.clone().expect("recorded lockfile digest");
+    validation.local_dependencies.insert(digest, LocalDependencies::default());
+    update_workspace_state(dir.path(), &state).expect("write workspace state");
+
+    let decision = check(dir.path(), config, pnpm_config::NodeLinker::Isolated, &project_manifests);
+
+    assert_eq!(decision, Decision::UpToDate);
 }
 #[test]
 fn returns_skipped_when_lockfile_is_not_a_regular_file() {

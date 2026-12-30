@@ -165,7 +165,7 @@ fn skip_reason(stale: &Stale) -> &'static str {
     match stale {
         Stale::UnrecordedFilteredState => "the previous install was filtered",
         Stale::LockfileConflict { .. } => {
-            "a changed lockfile contains or cannot be checked for merge conflict markers"
+            "a lockfile contains or cannot be checked for merge conflict markers"
         }
         Stale::LocalFileDep(reason) | Stale::MoveRefused(reason) | Stale::Content(reason) => reason,
         Stale::SettingChanged(_) => "settings drift",
