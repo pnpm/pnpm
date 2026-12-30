@@ -700,6 +700,7 @@ fn requested_version_inside_the_kept_range_is_admitted() {
         judge_against_kept_range("6.3.0", "npm:bar@^6.0.0"),
         KeptRangeVerdict::Admitted,
     ));
+    assert!(matches!(judge_against_kept_range("6.3.0", ""), KeptRangeVerdict::Admitted));
 }
 
 #[test]

@@ -468,6 +468,52 @@ fn update_no_save_locks_a_version_an_aliased_catalog_range_admits() {
     drop((root, anchor));
 }
 
+/// The range is unchanged, so nothing but the request can release the locked
+/// version, which is on another major version line.
+#[test]
+fn update_no_save_moves_a_locked_version_across_majors_within_the_kept_range() {
+    for (alias, range, through_catalog) in [
+        (DEP, ">=100.0.0".to_string(), true),
+        ("dep-alias", format!("npm:{DEP}@>=100.0.0"), true),
+        (DEP, ">=100.0.0".to_string(), false),
+        ("dep-alias", format!("npm:{DEP}@>=100.0.0"), false),
+    ] {
+        let (root, workspace, anchor) = setup();
+        let pinned = range.replace(">=", "");
+        let declare = |specifier: &str| {
+            if through_catalog {
+                set_named_catalog(&workspace, "default", &[(alias, specifier)]);
+                write_manifest(&workspace, &format!(r#"{{ "{alias}": "catalog:" }}"#));
+            } else {
+                write_manifest(&workspace, &format!(r#"{{ "{alias}": "{specifier}" }}"#));
+            }
+        };
+        let yaml = read_workspace_yaml(&workspace);
+        declare(&pinned);
+        pacquet(&workspace, ["install", "--lockfile-only"]).assert().success();
+        fs::write(workspace.join("pnpm-workspace.yaml"), &yaml).expect("reset the catalog");
+        declare(&range);
+        pacquet(&workspace, ["install", "--lockfile-only"]).assert().success();
+        let lockfile_path = workspace.join("pnpm-lock.yaml");
+        let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+        assert!(lockfile.contains(&format!("{DEP}@100.0.0")), "{lockfile}");
+
+        let request = format!("{alias}@101.0.0");
+        pacquet(&workspace, ["update", "--no-save", "--lockfile-only", &request])
+            .assert()
+            .success();
+
+        let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+        assert!(
+            lockfile.contains(&format!("{DEP}@101.0.0")),
+            "{alias} {range} catalog={through_catalog}: {lockfile}",
+        );
+        assert!(!lockfile.contains(&format!("{DEP}@100.0.0")), "{lockfile}");
+
+        drop((root, anchor));
+    }
+}
+
 #[test]
 fn update_no_save_skips_a_version_outside_the_catalog_range() {
     let (root, workspace, anchor) = setup();

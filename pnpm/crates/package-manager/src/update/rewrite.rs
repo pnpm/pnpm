@@ -231,6 +231,11 @@ fn no_save_direct_rewrite<Reporter: self::Reporter>(
         return Ok(rewrite);
     }
     seed_requested_version(&mut plan.preferred_versions_override, name, &kept, requested);
+    // The selector targets only the version line it names, and the kept range
+    // may admit a request from another line than the locked version's.
+    if let Some(locked) = scope.lockfile.version_of(name, &kept) {
+        plan.drop_targets.insert_version(update_target_name(scope.selectors, name, &kept), locked);
+    }
     if parse_catalog_protocol(previous).is_some() {
         return Ok(MatchedRewrite::CatalogEntry(kept));
     }

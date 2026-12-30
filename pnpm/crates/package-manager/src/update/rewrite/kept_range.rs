@@ -76,9 +76,8 @@ pub(in super::super) fn kept_range_rewrite<Reporter: pnpm_reporter::Reporter>(
 /// [`Undecided`]: KeptRangeVerdict::Undecided
 pub(in super::super) fn judge_against_kept_range(requested: &str, kept: &str) -> KeptRangeVerdict {
     let kept = split_registry_alias(kept)
-        .map(|(_, range)| range)
-        .filter(|range| !range.is_empty())
-        .and_then(parse_strict_semver_range);
+        .filter(|(prefix, range)| prefix.is_empty() || !range.is_empty())
+        .and_then(|(_, range)| parse_strict_semver_range(range));
     let (Ok(requested), Some(kept)) = (Version::parse(requested), kept) else {
         return KeptRangeVerdict::Undecided;
     };
