@@ -148,6 +148,7 @@ async fn workspace_manifests_satisfy(
             dependency_manifests: DependencyManifestSources {
                 declared: &project_manifests,
                 injected: None,
+                workspace_projects: None,
             },
             config: check.config,
             catalogs: check.catalogs,
@@ -197,6 +198,9 @@ pub(crate) struct DependencyManifestSources<'a, 'manifest> {
     pub(crate) declared: &'a [(PathBuf, &'manifest PackageManifest)],
     /// Dependency views supplied by callers, indexed by [`dependency_manifests_by_dir`].
     pub(crate) injected: Option<&'a ProjectManifestsByDir<'manifest>>,
+    /// Every workspace project, when `declared` holds fewer because each
+    /// project has its own lockfile.
+    pub(crate) workspace_projects: Option<&'a [(PathBuf, &'manifest PackageManifest)]>,
 }
 
 pub(crate) struct LockfileFreshnessInputs<'a, 'manifest> {
@@ -506,6 +510,9 @@ fn check_importer_freshness(
     let workspace = WorkspaceProjects {
         peer_children: &RecordedPeerChildren::default(),
         packages: inputs.workspace_packages,
+        projects: inputs.dependency_manifests.workspace_projects.unwrap_or(
+            inputs.dependency_manifests.declared,
+        ),
         manifests_by_dir: &project_manifests,
         directory_manifests,
         catalogs: inputs.catalogs,

@@ -111,6 +111,7 @@ impl ManifestTransforms {
             dependency_manifests: crate::install::DependencyManifestSources {
                 declared: check.project_manifests.as_slice(),
                 injected: check.manifests.dependency_manifests,
+                workspace_projects: check.manifests.workspace_projects,
             },
             config: check.config,
             catalogs: check.catalogs,

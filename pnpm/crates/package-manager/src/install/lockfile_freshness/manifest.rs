@@ -41,6 +41,8 @@ pub(crate) struct WorkspaceProjects<'a> {
     /// hold only in memory. An injected project is read from here before its
     /// directory on disk.
     pub(crate) manifests_by_dir: &'a super::ProjectManifestsByDir<'a>,
+    /// Every workspace project, including the ones the check does not cover.
+    pub(crate) projects: &'a [(std::path::PathBuf, &'a PackageManifest)],
     /// The directory packages no project describes, as the resolver read
     /// them. A package missing here is read from its directory.
     pub(crate) directory_manifests: &'a super::DirectoryManifests,

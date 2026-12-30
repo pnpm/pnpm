@@ -74,6 +74,22 @@ fn a_frozen_install_reads_the_publishing_project() {
     }
 }
 
+/// The publishing project is among the projects these installs leave out.
+#[test]
+fn a_frozen_install_of_one_project_reads_the_publishing_project() {
+    let sibling = json!({ "name": "lib", "version": "2.0.0" });
+    for settings in ["", COPIED, COPIED_V13] {
+        for shared in [true, false] {
+            let settings = format!("{settings}sharedWorkspaceLockfile: {shared}\n");
+            eprintln!("{settings}");
+            let publisher = json!({ "dependencies": { DEP: "^100.0.0" } });
+            let workspace = fixture(&settings, "packages/lib", publisher, &sibling);
+            workspace.run(["install"]);
+            workspace.run(["--filter", "app", "install", "--frozen-lockfile"]);
+        }
+    }
+}
+
 #[test]
 fn a_frozen_install_reads_the_peers_of_the_publishing_project() {
     let publisher = json!({ "peerDependencies": { DEP: "^100.0.0" } });

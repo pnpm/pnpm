@@ -74,8 +74,9 @@ pub(in crate::install::lockfile_freshness) struct InjectedDirectory<'a> {
 
 /// The manifest of the project that `recorded` names as publishing from a
 /// directory outside itself, else the one [`local_directory_manifest`]
-/// describes the dependency with, before any hook, else the directory's name. `None` when a manifest fails
-/// to read, or when nothing describes the directory and it does not exist.
+/// describes the dependency with, before any hook, else the directory's name.
+/// `None` when a manifest fails to read, or when nothing describes the
+/// directory and it does not exist.
 pub(in crate::install::lockfile_freshness) fn unhooked_manifest(
     injected: &InjectedDirectory<'_>,
 ) -> Option<PackageManifest> {
@@ -134,7 +135,7 @@ fn links_publish_directory(
         && pnpm_package_manifest::publishes_from_directory(project_dir, manifest, normalized_target)
 }
 
-/// The manifest of the loaded project called `name` that publishes from
+/// The manifest of the workspace project called `name` that publishes from
 /// `target_dir`, wherever in the workspace the project is.
 pub(super) fn named_publisher_manifest<'a>(
     dirs: &super::spec::SpecDirs<'a>,
@@ -146,7 +147,7 @@ pub(super) fn named_publisher_manifest<'a>(
         return None;
     }
     let target_exists = std::fs::symlink_metadata(&normalized).is_ok();
-    dirs.manifests_by_dir
+    dirs.projects
         .iter()
         .filter(|(_, manifest)| {
             manifest

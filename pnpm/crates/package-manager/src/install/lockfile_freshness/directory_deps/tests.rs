@@ -95,6 +95,7 @@ fn check_peer_spec(
             workspace_root: Path::new("."),
             lockfile_dir: Path::new("."),
             manifests_by_dir: &HashMap::new(),
+            projects: &[],
             canonical_paths: Box::leak(Box::default()),
             registries: Box::leak(Box::default()),
         },
@@ -300,6 +301,7 @@ fn check_directory_dep_in_scope(
         importer_id: ".",
         config: &config,
         workspace: crate::install::lockfile_freshness::WorkspaceProjects {
+            projects: &[],
             peer_children: &super::RecordedPeerChildren::default(),
             packages: None,
             manifests_by_dir: &manifests_by_dir,
@@ -322,6 +324,7 @@ fn check_directory_dep_in_scope(
             workspace_root: Path::new("/ws"),
             lockfile_dir: Path::new("/ws"),
             manifests_by_dir: &HashMap::new(),
+            projects: &[],
             canonical_paths: Box::leak(Box::default()),
             registries: Box::leak(Box::default()),
         },
@@ -984,6 +987,7 @@ snapshots:
         importer_id: "packages/c",
         config: &config,
         workspace: crate::install::lockfile_freshness::WorkspaceProjects {
+            projects: &[],
             peer_children: &super::RecordedPeerChildren::default(),
             packages: None,
             manifests_by_dir: &manifests_by_dir,
@@ -1047,6 +1051,7 @@ fn check_root_with_directories(
         importer_id: ".",
         config: &config,
         workspace: crate::install::lockfile_freshness::WorkspaceProjects {
+            projects: &[],
             peer_children: &super::RecordedPeerChildren::default(),
             packages: None,
             manifests_by_dir: &manifests_by_dir,
@@ -1390,6 +1395,7 @@ snapshots:
         importer_id: "packages/c",
         config: &config,
         workspace: crate::install::lockfile_freshness::WorkspaceProjects {
+            projects: &[],
             peer_children: &super::RecordedPeerChildren::default(),
             packages: None,
             manifests_by_dir: &manifests_by_dir,
@@ -1638,6 +1644,7 @@ fn workspace_target_child_is_fresh(case: &WorkspaceTargetChild<'_>) -> bool {
         importer_id: ".",
         config: &config,
         workspace: crate::install::lockfile_freshness::WorkspaceProjects {
+            projects: &[],
             peer_children: &super::RecordedPeerChildren::default(),
             packages: None,
             manifests_by_dir: &manifests_by_dir,
@@ -1657,6 +1664,7 @@ fn workspace_target_child_is_fresh(case: &WorkspaceTargetChild<'_>) -> bool {
         rel_path: "packages/lib",
         dir: &local_dir,
         dirs: SpecDirs {
+            projects: &[],
             workspace_root: workspace_dir,
             lockfile_dir: workspace_dir,
             manifests_by_dir: &manifests_by_dir,

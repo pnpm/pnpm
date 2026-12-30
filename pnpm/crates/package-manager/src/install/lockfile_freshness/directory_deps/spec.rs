@@ -11,6 +11,7 @@ use pnpm_local_spec::{
     bare_path_is_unambiguous,
     is_tarball_filename,
 };
+use pnpm_package_manifest::PackageManifest;
 use pnpm_resolving_deps_resolver::locked_child_admits;
 use pnpm_resolving_git_resolver::is_full_commit_hash;
 use pnpm_resolving_local_resolver::{
@@ -22,7 +23,10 @@ use pnpm_resolving_resolver_base::{
     parse_strict_semver_range,
 };
 use pnpm_workspace_spec::is_workspace_path_specifier;
-use std::path::Path;
+use std::path::{
+    Path,
+    PathBuf,
+};
 
 /// Where the specs of a local directory dependency resolve.
 #[derive(Clone, Copy)]
@@ -33,6 +37,8 @@ pub(super) struct SpecDirs<'a> {
     /// target's manifest file on disk: a host that hands its project
     /// manifests over in memory need not have written one.
     pub(super) manifests_by_dir: &'a ProjectManifestsByDir<'a>,
+    /// See [`WorkspaceProjects::projects`](super::super::WorkspaceProjects).
+    pub(super) projects: &'a [(PathBuf, &'a PackageManifest)],
     pub(super) canonical_paths: &'a pnpm_fs::CanonicalPaths,
     /// How a locked child's registry is decided, for the reuse gate.
     pub(super) registries: &'a pnpm_lockfile::RegistryContext,
