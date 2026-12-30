@@ -348,6 +348,45 @@ test('a PAX header that declares a payload past the archive is rejected', () => 
   expect(() => parseTarball(tarBuffer)).toThrow('declares a payload past the archive')
 })
 
+test.each([
+  // A positive length larger than the declared payload runs the record past
+  // the PAX end.
+  ['a length past the payload', 10, '99 path=aaaa\n', 'Invalid length in PAX record: 99'],
+  // A length that does not reach past its own digits and space keeps the
+  // cursor from advancing.
+  ['a length ending inside its own digits', 6, '1 a=b\n', 'Invalid length in PAX record: 1'],
+  // No space terminates the length digits.
+  ['no space delimiter', 6, '123456', 'missing space delimiter'],
+  // The record does not end with the "\n" terminator.
+  ['no newline terminator', 6, '6 a=bc', 'missing newline terminator'],
+])('a PAX record with %s is rejected', (_name, size, payload, error) => {
+  const paxPayload = Buffer.alloc(512, 0)
+  paxPayload.write(payload, 0)
+  const tarBuffer = Buffer.concat([
+    createTarHeader('PaxHeader/x', size as number, 'x'),
+    paxPayload,
+    Buffer.alloc(1024, 0),
+  ])
+
+  expect(() => parseTarball(tarBuffer)).toThrow(error as string)
+})
+
+test('a PAX size record whose value is not a safe integer is rejected', () => {
+  // A decimal PAX `size=` can exceed a safe integer, unlike an octal header
+  // field. The value is applied to the next entry, whose block arithmetic
+  // then needs a safe integer.
+  const paxPayload = Buffer.alloc(512, 0)
+  paxPayload.write('29 size=99999999999999999999\n', 0)
+  const tarBuffer = Buffer.concat([
+    createTarHeader('PaxHeader/x', 29, 'x'),
+    paxPayload,
+    createTarHeader('package/index.js', 0),
+    Buffer.alloc(1024, 0),
+  ])
+
+  expect(() => parseTarball(tarBuffer)).toThrow('Invalid file size for TAR header')
+})
+
 function readParsedFile (tarBuffer: Buffer, file: { offset: number, size: number } | undefined): string | undefined {
   return file && tarBuffer.toString('utf8', file.offset, file.offset + file.size)
 }
