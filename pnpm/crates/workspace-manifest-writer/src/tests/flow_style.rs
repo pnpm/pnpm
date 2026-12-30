@@ -248,6 +248,33 @@ fn removing_an_anchored_scalar_from_a_flow_mapping_below_its_key_moves_the_ancho
 }
 
 #[test]
+fn text_that_would_split_a_flow_collection_is_quoted() {
+    const URL: &str = "https://example.test/foo,bar.tgz";
+
+    for original in ["catalog: {}\n", "catalog:\n  {}\n"] {
+        let out = run(Some(original), &catalogs(&[("default", &[("foo", URL)])]));
+        let expected = original.replace("{}", &format!("{{ foo: '{URL}' }}"));
+        assert_eq!(out.as_deref(), Some(expected.as_str()), "original: {original:?}");
+    }
+
+    let named = run(Some("catalogs: {}\n"), &catalogs(&[("a]b", &[("foo", URL)])]));
+    assert_eq!(named, Some(format!("catalogs: {{ 'a]b': {{ foo: '{URL}' }} }}\n")));
+
+    let overridden =
+        run_overrides(Some("overrides: {}\n"), &overrides(&[("a,b", "link:../it's{c}")]));
+    assert_eq!(overridden.as_deref(), Some("overrides: { 'a,b': 'link:../it''s{c}' }\n"));
+
+    let patched =
+        run_patched_deps(Some("patchedDependencies: {}\n"), &[("foo", "patches/a,b.patch")]);
+    assert_eq!(patched, "patchedDependencies: { foo: 'patches/a,b.patch' }\n");
+
+    for original in ["audit: {}\n", "audit: { ignore: [] }\n"] {
+        let ignored = run_ignore_ghsas(Some(original), &["a,b"]);
+        assert_eq!(ignored.as_deref(), Some("audit: { ignore: [ 'a,b' ] }\n"));
+    }
+}
+
+#[test]
 fn a_multiline_flow_mapping_is_refused_rather_than_flattened() {
     let dir = TempDir::new().expect("temp dir");
     let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);

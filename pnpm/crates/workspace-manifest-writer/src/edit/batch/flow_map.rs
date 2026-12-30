@@ -4,10 +4,7 @@ use std::{
 };
 
 use super::key_order::KeyOrderState;
-use crate::{
-    flow,
-    render,
-};
+use crate::flow;
 
 enum FlowValue {
     Raw { raw_entry: Option<String>, value_span: Option<Range<usize>>, value_text: String },
@@ -82,7 +79,7 @@ impl FlowMap {
             self.entries[idx].value = FlowValue::Raw {
                 raw_entry: None,
                 value_span: None,
-                value_text: value_text.to_string(),
+                value_text: flow::in_flow(value_text).into_owned(),
             };
             return;
         }
@@ -91,11 +88,11 @@ impl FlowMap {
         self.key_index.insert(key.to_string(), idx);
         self.entries.push(FlowEntry {
             key: key.to_string(),
-            key_prefix: format!("{}:", render::render_value(key)),
+            key_prefix: format!("{}:", flow::render_key(key)),
             value: FlowValue::Raw {
                 raw_entry: None,
                 value_span: None,
-                value_text: value_text.to_string(),
+                value_text: flow::in_flow(value_text).into_owned(),
             },
             removed: false,
         });
@@ -120,7 +117,7 @@ impl FlowMap {
         self.key_index.insert(key.to_string(), idx);
         self.entries.push(FlowEntry {
             key: key.to_string(),
-            key_prefix: format!("{}:", render::render_value(key)),
+            key_prefix: format!("{}:", flow::render_key(key)),
             value: FlowValue::Nested(Box::new(FlowMap::empty())),
             removed: false,
         });

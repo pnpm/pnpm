@@ -58,6 +58,7 @@ fn splits_like_yaml(text: &str, start: usize, value: &Value) -> bool {
 /// Whether `value_text` is on its own the whole of a flow entry's `value`. An
 /// alias is not, because its anchor is elsewhere.
 fn decodes_to(value_text: &str, value: &Value) -> bool {
-    serde_saphyr::from_str::<[Value; 1]>(&format!("[{value_text}]"))
-        .is_ok_and(|[decoded]| decoded == *value)
+    value.as_str() == Some(value_text)
+        || serde_saphyr::from_str::<[Value; 1]>(&format!("[{value_text}]"))
+            .is_ok_and(|[decoded]| decoded == *value)
 }
