@@ -3,6 +3,7 @@ use super::{
     build_command,
     posix_quote,
     quote_for_cmd,
+    quote_program_for_cmd,
 };
 use std::{
     ffi::OsStr,
@@ -71,6 +72,18 @@ fn quote_for_cmd_matches_npm() {
 fn quote_for_cmd_escapes_twice_for_a_batch_file() {
     assert_eq!(quote_for_cmd("%PATH%", true), "^^^%PATH^^^%");
     assert_eq!(quote_for_cmd("a b", true), r#"^^^"a^^^ b^^^""#);
+}
+
+#[test]
+fn quote_program_for_cmd_always_quotes_and_escapes_delimiters() {
+    let cases = [
+        (r"C:\100%\tool.cmd", r#"^"C:\100^%\tool.cmd^""#),
+        (r"C:\a^b\./bin/tool.cmd", r#"^"C:\a^^b\./bin/tool.cmd^""#),
+        (r"C:\5% a,b;c=d\tool.cmd", r#"^"C:\5^%^ a^,b^;c^=d\tool.cmd^""#),
+    ];
+    for (path, expected) in cases {
+        assert_eq!(quote_program_for_cmd(path), expected, "quoting {path:?}");
+    }
 }
 
 #[test]

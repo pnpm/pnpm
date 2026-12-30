@@ -24,13 +24,6 @@ impl ArgQuoting {
     pub(crate) fn cmd(script: &str, search_path: &OsStr, cwd: &Path) -> Self {
         ArgQuoting::Cmd { double_escape: ends_with_batch_file(script, search_path, cwd) }
     }
-
-    pub(crate) fn quote(self, arg: &str) -> String {
-        match self {
-            ArgQuoting::Posix => posix_quote(arg),
-            ArgQuoting::Cmd { double_escape } => quote_for_cmd(arg, double_escape),
-        }
-    }
 }
 
 /// Append `args` to `script` so that the script's command receives each of
@@ -41,7 +34,10 @@ pub(crate) fn build_command(script: &str, args: &[String], quoting: ArgQuoting) 
     }
     let quoted = args
         .iter()
-        .map(|arg| quoting.quote(arg))
+        .map(|arg| match quoting {
+            ArgQuoting::Posix => posix_quote(arg),
+            ArgQuoting::Cmd { double_escape } => quote_for_cmd(arg, double_escape),
+        })
         .collect::<Vec<_>>()
         .join(" ");
     format!("{script} {quoted}")
@@ -76,6 +72,18 @@ pub(crate) fn quote_for_cmd(arg: &str, double_escape: bool) -> String {
         if arg.contains([' ', '\t', '\x0B', '"']) { quote_for_c_runtime(&arg) } else { arg };
     let escaped = caret_escape(&quoted);
     if double_escape { caret_escape(&escaped) } else { escaped }
+}
+
+/// Quote the path of the program that a `cmd /d /s /c` command line starts
+/// with. `cmd` ends an unquoted program name at a `/` and at the delimiters
+/// `,`, `;` and `=`, so the path is always quoted and its delimiters are
+/// escaped too.
+#[cfg(any(windows, test))]
+pub(crate) fn quote_program_for_cmd(path: &str) -> String {
+    caret_escape(&format!(r#""{path}""#))
+        .replace(',', "^,")
+        .replace(';', "^;")
+        .replace('=', "^=")
 }
 
 fn caret_escape(text: &str) -> String {

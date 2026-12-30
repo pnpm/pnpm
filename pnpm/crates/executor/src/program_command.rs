@@ -4,6 +4,7 @@ use crate::{
     script_args::{
         ArgQuoting,
         build_command,
+        quote_program_for_cmd,
     },
     shell::{
         is_windows_batch_file,
@@ -35,8 +36,8 @@ fn escaped_batch_command(program: &Path, args: &[String]) -> Option<Command> {
         return None;
     }
     let shell = select_shell(None, cfg!(windows)).ok()?;
-    let path = ArgQuoting::Cmd { double_escape: false }.quote(path);
-    let line = build_command(&path, args, ArgQuoting::Cmd { double_escape: true });
+    let line =
+        build_command(&quote_program_for_cmd(path), args, ArgQuoting::Cmd { double_escape: true });
     let mut command = Command::new(shell.program);
     command.args(shell.args);
     // `/s` strips this outer pair of quotes and keeps the rest of the line.

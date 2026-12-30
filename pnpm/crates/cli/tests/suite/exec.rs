@@ -194,7 +194,7 @@ fn exec_does_not_resolve_node_from_project_bin() {
 #[test]
 fn exec_runs_a_bin_in_a_directory_with_cmd_metacharacters() {
     let args = ["", "a b", r#"say "hi""#, "%PATH%", "^", "a & b", r"C:\Program Files\", "--x=1"];
-    for name in ["100% done", "%OS%", "a^b", "a^b & (c) 5%"] {
+    for name in ["100% done", "%OS%", "a^b", "a^b & (c) 5%", "5%,a=b"] {
         let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
         let project = workspace.join(name);
         let tool = project.join("tool");
@@ -216,15 +216,17 @@ fn exec_runs_a_bin_in_a_directory_with_cmd_metacharacters() {
             .assert()
             .success();
 
-        let output = pnpm_in(&project)
-            .with_args(["exec", "print-args"])
-            .with_args(args)
-            .output()
-            .expect("spawn pacquet exec");
-        assert_eq!(output.status.code(), Some(3), "in {name:?}: {output:?}");
-        let received: Vec<String> =
-            serde_json::from_slice(&output.stdout).expect("parse the printed arguments");
-        assert_eq!(received, args, "in {name:?}");
+        for command in ["print-args", "./node_modules/.bin/print-args"] {
+            let output = pnpm_in(&project)
+                .with_args(["exec", command])
+                .with_args(args)
+                .output()
+                .expect("spawn pacquet exec");
+            assert_eq!(output.status.code(), Some(3), "{command} in {name:?}: {output:?}");
+            let received: Vec<String> =
+                serde_json::from_slice(&output.stdout).expect("parse the printed arguments");
+            assert_eq!(received, args, "{command} in {name:?}");
+        }
 
         drop(root);
     }
