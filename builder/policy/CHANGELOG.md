@@ -1,5 +1,14 @@
 # @pnpm/builder.policy
 
+## 1000.1.4
+
+### Patch Changes
+
+- Updated dependencies [be01823]
+- Updated dependencies [0388517]
+  - @pnpm/dependency-path@1001.2.0
+  - @pnpm/config.version-policy@1000.0.8
+
 ## 1000.1.3
 
 ### Patch Changes

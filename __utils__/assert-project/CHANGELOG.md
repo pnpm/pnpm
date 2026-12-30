@@ -1,5 +1,11 @@
 # @pnpm/assert-project
 
+## 1000.0.20
+
+### Patch Changes
+
+- @pnpm/assert-store@1000.0.17
+
 ## 1000.0.19
 
 ### Patch Changes

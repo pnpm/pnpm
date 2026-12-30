@@ -1,5 +1,13 @@
 # @pnpm/worker
 
+## 1000.6.13
+
+### Patch Changes
+
+- Updated dependencies [9c949f2]
+  - @pnpm/store.cafs@1000.1.8
+  - @pnpm/create-cafs-store@1000.0.37
+
 ## 1000.6.12
 
 ### Patch Changes

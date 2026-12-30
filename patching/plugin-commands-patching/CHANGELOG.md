@@ -1,5 +1,21 @@
 # @pnpm/plugin-commands-patching
 
+## 1000.3.58
+
+### Patch Changes
+
+- 0388517: Updated `semver` to 7.8.6 to prevent excessive CPU use when parsing crafted version ranges [CVE-2026-137201](https://github.com/advisories/GHSA-rfgr-cjwv-66j6).
+- Updated dependencies [76ad9e4]
+- Updated dependencies [0388517]
+  - @pnpm/config@1004.11.9
+  - @pnpm/lockfile.fs@1001.1.37
+  - @pnpm/plugin-commands-installation@1004.10.10
+  - @pnpm/lockfile.utils@1004.0.7
+  - @pnpm/cli-utils@1001.3.20
+  - @pnpm/store-connection-manager@1002.3.28
+  - @pnpm/read-project-manifest@1001.2.8
+  - @pnpm/config.config-writer@1000.1.6
+
 ## 1000.3.57
 
 ### Patch Changes

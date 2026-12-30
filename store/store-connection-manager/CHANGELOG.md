@@ -1,5 +1,14 @@
 # @pnpm/store-connection-manager
 
+## 1002.3.28
+
+### Patch Changes
+
+- Updated dependencies [76ad9e4]
+  - @pnpm/config@1004.11.9
+  - @pnpm/package-store@1007.1.11
+  - @pnpm/client@1001.1.33
+
 ## 1002.3.27
 
 ### Patch Changes

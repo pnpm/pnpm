@@ -1,5 +1,12 @@
 # @pnpm/config
 
+## 1004.11.9
+
+### Patch Changes
+
+- 76ad9e4: Fixed a leak of environment variables from project and workspace `.npmrc` files. JSON escapes and certain section headers could bypass the protections for registry URLs, proxy URLs, and credentials added for CVE-2026-55180.
+  - @pnpm/read-project-manifest@1001.2.8
+
 ## 1004.11.8
 
 ### Patch Changes

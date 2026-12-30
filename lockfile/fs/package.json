@@ -1,6 +1,6 @@
 {
   "name": "@pnpm/lockfile.fs",
-  "version": "1001.1.36",
+  "version": "1001.1.37",
   "description": "Read/write pnpm-lock.yaml files",
   "keywords": [
     "pnpm",

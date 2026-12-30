@@ -1,5 +1,13 @@
 # @pnpm/lockfile.preferred-versions
 
+## 1000.0.36
+
+### Patch Changes
+
+- Updated dependencies [0388517]
+  - @pnpm/manifest-utils@1002.0.7
+  - @pnpm/lockfile.utils@1004.0.7
+
 ## 1000.0.35
 
 ### Patch Changes

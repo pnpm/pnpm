@@ -1,5 +1,19 @@
 # @pnpm/build-modules
 
+## 1007.0.21
+
+### Patch Changes
+
+- Updated dependencies [be01823]
+- Updated dependencies [76ad9e4]
+- Updated dependencies [0388517]
+  - @pnpm/dependency-path@1001.2.0
+  - @pnpm/config@1004.11.9
+  - @pnpm/link-bins@1000.3.10
+  - @pnpm/calc-dep-state@1003.0.8
+  - @pnpm/lifecycle@1001.0.40
+  - @pnpm/worker@1000.6.13
+
 ## 1007.0.20
 
 ### Patch Changes

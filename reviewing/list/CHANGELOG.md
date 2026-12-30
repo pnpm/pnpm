@@ -1,5 +1,14 @@
 # @pnpm/list
 
+## 1000.3.9
+
+### Patch Changes
+
+- Updated dependencies [0388517]
+  - @pnpm/lockfile.fs@1001.1.37
+  - @pnpm/reviewing.dependencies-hierarchy@1001.3.9
+  - @pnpm/read-project-manifest@1001.2.8
+
 ## 1000.3.8
 
 ### Patch Changes

@@ -1,5 +1,15 @@
 # @pnpm/node.resolver
 
+## 1001.0.32
+
+### Patch Changes
+
+- 0388517: Updated `semver` to 7.8.6 to prevent excessive CPU use when parsing crafted version ranges [CVE-2026-137201](https://github.com/advisories/GHSA-rfgr-cjwv-66j6).
+- Updated dependencies [76ad9e4]
+- Updated dependencies
+  - @pnpm/config@1004.11.9
+  - @pnpm/crypto.shasums-file@1001.0.8
+
 ## 1001.0.31
 
 ### Patch Changes

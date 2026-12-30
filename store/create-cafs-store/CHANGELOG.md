@@ -1,5 +1,12 @@
 # @pnpm/create-cafs-store
 
+## 1000.0.37
+
+### Patch Changes
+
+- Updated dependencies [9c949f2]
+  - @pnpm/store.cafs@1000.1.8
+
 ## 1000.0.36
 
 ### Patch Changes

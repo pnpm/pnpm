@@ -1,5 +1,12 @@
 # @pnpm/tarball-fetcher
 
+## 1006.0.10
+
+### Patch Changes
+
+- @pnpm/worker@1000.6.13
+- @pnpm/prepare-package@1001.0.10
+
 ## 1006.0.9
 
 ### Patch Changes

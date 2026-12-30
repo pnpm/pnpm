@@ -1,5 +1,23 @@
 # @pnpm/plugin-commands-script-runners
 
+## 1001.2.23
+
+### Patch Changes
+
+- On Windows, parallel `pnpm dlx` calls for the same package now leave a reusable cache entry.
+- Updated dependencies [76ad9e4]
+- Updated dependencies [0388517]
+  - @pnpm/config@1004.11.9
+  - @pnpm/config.version-policy@1000.0.8
+  - @pnpm/plugin-commands-env@1000.0.76
+  - @pnpm/deps.status@1003.0.48
+  - @pnpm/plugin-commands-installation@1004.10.10
+  - @pnpm/cli-utils@1001.3.20
+  - @pnpm/lifecycle@1001.0.40
+  - @pnpm/workspace.injected-deps-syncer@1000.0.49
+  - @pnpm/read-project-manifest@1001.2.8
+  - @pnpm/client@1001.1.33
+
 ## 1001.2.22
 
 ### Patch Changes

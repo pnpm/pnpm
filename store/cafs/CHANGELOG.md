@@ -1,5 +1,11 @@
 # @pnpm/store.cafs
 
+## 1000.1.8
+
+### Patch Changes
+
+- 9c949f2: Fixed `pnpm install` hanging on a crafted package tarball. pnpm now rejects tarballs with invalid entry sizes or PAX record lengths [pnpm/tasks#78](https://github.com/pnpm/tasks/issues/78) [pnpm/tasks#79](https://github.com/pnpm/tasks/issues/79).
+
 ## 1000.1.7
 
 ### Patch Changes

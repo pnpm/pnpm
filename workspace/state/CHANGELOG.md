@@ -1,5 +1,13 @@
 # @pnpm/workspace.state
 
+## 1002.1.15
+
+### Patch Changes
+
+- 8178e00: Fixed `pnpm run` sometimes failing with "Unexpected end of JSON input" when several pnpm processes run in the same workspace at the same time.
+- Updated dependencies [76ad9e4]
+  - @pnpm/config@1004.11.9
+
 ## 1002.1.14
 
 ### Patch Changes

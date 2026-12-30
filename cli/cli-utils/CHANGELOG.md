@@ -1,5 +1,19 @@
 # @pnpm/cli-utils
 
+## 1001.3.20
+
+### Patch Changes
+
+- Updated dependencies [76ad9e4]
+- Updated dependencies [0388517]
+  - @pnpm/config@1004.11.9
+  - @pnpm/config.deps-installer@1000.1.12
+  - @pnpm/default-reporter@1002.1.24
+  - @pnpm/manifest-utils@1002.0.7
+  - @pnpm/package-is-installable@1000.0.24
+  - @pnpm/store-connection-manager@1002.3.28
+  - @pnpm/read-project-manifest@1001.2.8
+
 ## 1001.3.19
 
 ### Patch Changes

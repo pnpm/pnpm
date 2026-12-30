@@ -1,5 +1,21 @@
 # @pnpm/outdated
 
+## 1001.1.31
+
+### Patch Changes
+
+- 0388517: Updated `semver` to 7.8.6 to prevent excessive CPU use when parsing crafted version ranges [CVE-2026-137201](https://github.com/advisories/GHSA-rfgr-cjwv-66j6).
+- Updated dependencies [be01823]
+- Updated dependencies [0388517]
+  - @pnpm/dependency-path@1001.2.0
+  - @pnpm/config.version-policy@1000.0.8
+  - @pnpm/hooks.read-package-hook@1000.0.23
+  - @pnpm/lockfile.fs@1001.1.37
+  - @pnpm/manifest-utils@1002.0.7
+  - @pnpm/npm-resolver@1005.2.7
+  - @pnpm/lockfile.utils@1004.0.7
+  - @pnpm/client@1001.1.33
+
 ## 1001.1.30
 
 ### Patch Changes

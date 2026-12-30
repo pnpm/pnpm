@@ -1,5 +1,13 @@
 # @pnpm/lifecycle
 
+## 1001.0.40
+
+### Patch Changes
+
+- Updated dependencies [0388517]
+  - @pnpm/link-bins@1000.3.10
+  - @pnpm/directory-fetcher@1000.1.27
+
 ## 1001.0.39
 
 ### Patch Changes

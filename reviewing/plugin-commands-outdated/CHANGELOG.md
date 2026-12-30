@@ -1,5 +1,17 @@
 # @pnpm/plugin-commands-outdated
 
+## 1000.0.79
+
+### Patch Changes
+
+- Updated dependencies [76ad9e4]
+- Updated dependencies [0388517]
+  - @pnpm/config@1004.11.9
+  - @pnpm/lockfile.fs@1001.1.37
+  - @pnpm/outdated@1001.1.31
+  - @pnpm/cli-utils@1001.3.20
+  - @pnpm/default-resolver@1002.3.17
+
 ## 1000.0.78
 
 ### Patch Changes

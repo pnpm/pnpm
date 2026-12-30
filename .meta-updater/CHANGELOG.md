@@ -1,5 +1,13 @@
 # @pnpm-private/updater
 
+## 1000.0.34
+
+### Patch Changes
+
+- Updated dependencies [0388517]
+  - @pnpm/lockfile.fs@1001.1.37
+  - @pnpm/workspace.find-packages@1000.0.75
+
 ## 1000.0.33
 
 ### Patch Changes

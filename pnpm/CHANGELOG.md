@@ -1,5 +1,20 @@
 # pnpm
 
+## 10.34.11
+
+This release fixes security issues in Node.js downloads, `.npmrc` files, and package installs.
+
+### Patch Changes
+
+- pnpm now accepts signatures from the [Node.js release key revoked in December 2026](https://github.com/nodejs/release-keys/pull/60) only for known checksum files from before the revocation. Earlier releases such as Node.js 22.22.0 still install.
+- 76ad9e4: Project and workspace `.npmrc` files could leak environment variables through registry URLs, proxy URLs, or credentials. pnpm now blocks JSON escapes and section headers from bypassing the protections added for CVE-2026-55180.
+- be01823: URL, Git, and local path dependencies could share a virtual store directory and load the wrong package. The first install after upgrading relinks affected dependencies without changing the lockfile.
+- 9c949f2: Fixed `pnpm install` hanging on a crafted package tarball. pnpm now rejects tarballs with invalid entry sizes or PAX record lengths [pnpm/tasks#78](https://github.com/pnpm/tasks/issues/78) [pnpm/tasks#79](https://github.com/pnpm/tasks/issues/79).
+- 0388517: Updated `semver` to 7.8.6 to prevent excessive CPU use when parsing crafted version ranges [CVE-2026-137201](https://github.com/advisories/GHSA-rfgr-cjwv-66j6).
+- pnpm can now verify Node.js releases signed with the new key that Node.js added in December 2026.
+- On Windows, parallel `pnpm dlx` calls for the same package now leave a reusable cache entry.
+- 8178e00: Fixed `pnpm run` sometimes failing with "Unexpected end of JSON input" when several pnpm processes run concurrently in the same workspace.
+
 ## 10.34.10
 
 This release fixes a Windows command injection through `cross-spawn` and strips terminal control characters from package metadata output. A lockfile that relies on very large YAML merges must be regenerated.

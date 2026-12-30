@@ -1,5 +1,11 @@
 # @pnpm/prepare-package
 
+## 1001.0.10
+
+### Patch Changes
+
+- @pnpm/lifecycle@1001.0.40
+
 ## 1001.0.9
 
 ### Patch Changes

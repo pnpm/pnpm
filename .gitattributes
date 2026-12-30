@@ -1,3 +1,4 @@
 * text eol=lf
 
 *.tgz binary
+*.sig binary

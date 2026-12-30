@@ -1,5 +1,14 @@
 # @pnpm/get-context
 
+## 1001.2.14
+
+### Patch Changes
+
+- Updated dependencies [0388517]
+  - @pnpm/lockfile.fs@1001.1.37
+  - @pnpm/read-projects-context@1000.0.41
+  - @pnpm/package-store@1007.1.11
+
 ## 1001.2.13
 
 ### Patch Changes

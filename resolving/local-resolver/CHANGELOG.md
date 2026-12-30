@@ -1,5 +1,11 @@
 # @pnpm/local-resolver
 
+## 1002.1.16
+
+### Patch Changes
+
+- @pnpm/read-project-manifest@1001.2.8
+
 ## 1002.1.15
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @pnpm/exportable-manifest
 
+## 1000.4.4
+
+### Patch Changes
+
+- @pnpm/read-project-manifest@1001.2.8
+
 ## 1000.4.3
 
 ### Patch Changes

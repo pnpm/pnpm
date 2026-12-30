@@ -633,10 +633,10 @@ test('should install dependency in second project', async () => {
 test('should throw error when trying to install using a different store then the previous one', async () => {
   prepareEmpty()
 
-  const { updatedManifest: manifest } = await addDependenciesToPackage({}, ['is-positive'], testDefaults({ storeDir: 'node_modules/.store1' }))
+  const { updatedManifest: manifest } = await addDependenciesToPackage({}, ['is-positive'], testDefaults({ storeDir: path.resolve('node_modules/.store1') }))
 
   await expect(
-    addDependenciesToPackage(manifest, ['is-negative'], testDefaults({ storeDir: 'node_modules/.store2' }))
+    addDependenciesToPackage(manifest, ['is-negative'], testDefaults({ storeDir: path.resolve('node_modules/.store2') }))
   ).rejects.toThrow(new UnexpectedStoreError({
     expectedStorePath: '',
     actualStorePath: '',

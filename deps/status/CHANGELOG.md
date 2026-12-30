@@ -1,5 +1,20 @@
 # @pnpm/deps.status
 
+## 1003.0.48
+
+### Patch Changes
+
+- Updated dependencies [8178e00]
+- Updated dependencies [76ad9e4]
+- Updated dependencies [0388517]
+  - @pnpm/workspace.state@1002.1.15
+  - @pnpm/config@1004.11.9
+  - @pnpm/lockfile.fs@1001.1.37
+  - @pnpm/lockfile.verification@1001.2.30
+  - @pnpm/get-context@1001.2.14
+  - @pnpm/lockfile.settings-checker@1001.1.6
+  - @pnpm/workspace.find-packages@1000.0.75
+
 ## 1003.0.47
 
 ### Patch Changes

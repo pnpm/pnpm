@@ -1,5 +1,16 @@
 # @pnpm/lockfile.verification
 
+## 1001.2.30
+
+### Patch Changes
+
+- 0388517: Updated `semver` to 7.8.6 to prevent excessive CPU use when parsing crafted version ranges [CVE-2026-137201](https://github.com/advisories/GHSA-rfgr-cjwv-66j6).
+- Updated dependencies [be01823]
+- Updated dependencies [0388517]
+  - @pnpm/dependency-path@1001.2.0
+  - @pnpm/lockfile.utils@1004.0.7
+  - @pnpm/get-context@1001.2.14
+
 ## 1001.2.29
 
 ### Patch Changes

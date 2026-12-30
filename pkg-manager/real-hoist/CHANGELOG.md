@@ -1,5 +1,14 @@
 # @pnpm/real-hoist
 
+## 1001.0.34
+
+### Patch Changes
+
+- Updated dependencies [be01823]
+- Updated dependencies [0388517]
+  - @pnpm/dependency-path@1001.2.0
+  - @pnpm/lockfile.utils@1004.0.7
+
 ## 1001.0.33
 
 ### Patch Changes

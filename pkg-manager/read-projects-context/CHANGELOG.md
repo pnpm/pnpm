@@ -1,5 +1,12 @@
 # @pnpm/read-projects-context
 
+## 1000.0.41
+
+### Patch Changes
+
+- Updated dependencies [0388517]
+  - @pnpm/lockfile.fs@1001.1.37
+
 ## 1000.0.40
 
 ### Patch Changes

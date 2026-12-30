@@ -1,5 +1,14 @@
 # @pnpm/git-fetcher
 
+## 1006.0.10
+
+### Patch Changes
+
+- Updated dependencies [0388517]
+  - @pnpm/git-resolver@1001.2.5
+  - @pnpm/worker@1000.6.13
+  - @pnpm/prepare-package@1001.0.10
+
 ## 1006.0.9
 
 ### Patch Changes

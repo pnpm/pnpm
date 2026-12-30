@@ -1,5 +1,19 @@
 # @pnpm/mount-modules
 
+## 1001.0.63
+
+### Patch Changes
+
+- Updated dependencies [be01823]
+- Updated dependencies [76ad9e4]
+- Updated dependencies [0388517]
+- Updated dependencies [9c949f2]
+  - @pnpm/dependency-path@1001.2.0
+  - @pnpm/config@1004.11.9
+  - @pnpm/lockfile.fs@1001.1.37
+  - @pnpm/store.cafs@1000.1.8
+  - @pnpm/lockfile.utils@1004.0.7
+
 ## 1001.0.62
 
 ### Patch Changes

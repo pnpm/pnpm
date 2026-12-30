@@ -1,5 +1,13 @@
 # @pnpm/prune-lockfile
 
+## 1001.0.30
+
+### Patch Changes
+
+- Updated dependencies [be01823]
+- Updated dependencies [0388517]
+  - @pnpm/dependency-path@1001.2.0
+
 ## 1001.0.29
 
 ### Patch Changes

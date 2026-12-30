@@ -1,5 +1,13 @@
 # @pnpm/workspace.pkgs-graph
 
+## 1000.0.43
+
+### Patch Changes
+
+- Updated dependencies [0388517]
+  - @pnpm/npm-resolver@1005.2.7
+  - @pnpm/resolve-workspace-range@1000.1.1
+
 ## 1000.0.42
 
 ### Patch Changes
