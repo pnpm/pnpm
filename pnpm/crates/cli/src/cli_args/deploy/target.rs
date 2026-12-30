@@ -28,7 +28,10 @@ use pnpm_package_manager::{
     copied_link_specifier,
     import_indexed_dir,
 };
-use pnpm_package_manifest::PackageManifest;
+use pnpm_package_manifest::{
+    PROJECT_MANIFEST_BASENAMES,
+    PackageManifest,
+};
 use pnpm_reporter::Reporter;
 use pnpm_workspace::WORKSPACE_MANIFEST_FILENAME;
 use serde_json::Value;
@@ -280,6 +283,14 @@ fn remove_path_if_exists(path: &Path) -> miette::Result<()> {
     }
 }
 
+/// Keeps a directory, or a link to one: the project deployed it as content.
+fn remove_copied_manifest(path: &Path) -> miette::Result<()> {
+    if path.is_dir() {
+        return Ok(());
+    }
+    remove_path_if_exists(path)
+}
+
 fn is_unsafe_deploy_link(metadata: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
@@ -435,6 +446,11 @@ pub(super) fn write_deploy_files(
         write_atomic(&deploy_dir.join(WORKSPACE_MANIFEST_FILENAME), workspace_manifest.as_bytes())
             .into_diagnostic()
             .wrap_err("write deployed workspace manifest")?;
+    }
+    for basename in PROJECT_MANIFEST_BASENAMES {
+        if *basename != "package.json" {
+            remove_copied_manifest(&deploy_dir.join(basename))?;
+        }
     }
     write_atomic(&deploy_dir.join("package.json"), manifest.as_bytes())
         .into_diagnostic()

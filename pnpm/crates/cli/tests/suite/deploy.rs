@@ -1246,6 +1246,100 @@ fn deploy_does_not_run_prepare_scripts() {
     drop((root, mock_instance));
 }
 
+#[test]
+fn deploy_removes_copied_yaml_and_json5_manifests() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    fs::write(workspace.join("pnpm-workspace.yaml"), "packages:\n  - packages/*\n").unwrap();
+    for (dirname, basename, body) in [
+        ("yaml", "package.yaml", "name: app-yaml\nversion: 1.0.0\n"),
+        ("json5", "package.json5", "{name: 'app-json5', version: '1.0.0'}"),
+    ] {
+        let project = workspace.join("packages").join(dirname);
+        fs::create_dir_all(&project).unwrap();
+        fs::write(project.join(basename), body).unwrap();
+    }
+
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+    for (dirname, basename, name) in
+        [("yaml", "package.yaml", "app-yaml"), ("json5", "package.json5", "app-json5")]
+    {
+        let deploy_dir = workspace.join(format!("deploy-{dirname}"));
+        pnpm_cmd(&workspace)
+            .with_args(["--filter", name, "deploy", deploy_dir.to_str().unwrap()])
+            .assert()
+            .success();
+        let manifest: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(deploy_dir.join("package.json")).unwrap())
+                .unwrap();
+        assert_eq!(manifest["name"], name);
+        assert!(!deploy_dir.join(basename).exists(), "{basename} should not remain after deploy");
+    }
+
+    drop(root);
+}
+
+#[test]
+fn deploy_keeps_an_explicitly_included_directory_with_an_alternate_manifest_name() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    fs::write(workspace.join("pnpm-workspace.yaml"), "packages:\n  - packages/*\n").unwrap();
+    let app = workspace.join("packages/app");
+    fs::create_dir_all(app.join("package.json5")).unwrap();
+    fs::write(
+        app.join("package.json"),
+        r#"{"name":"app","version":"1.0.0","files":["package.json5"]}"#,
+    )
+    .unwrap();
+    fs::write(app.join("package.json5/keep.txt"), "keep\n").unwrap();
+
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+    pnpm_cmd(&workspace)
+        .with_args(["--filter", "app", "deploy", "deployed"])
+        .assert()
+        .success();
+
+    let deployed = workspace.join("deployed");
+    let included = fs::read_to_string(deployed.join("package.json5/keep.txt")).unwrap();
+    assert_eq!(included, "keep\n");
+    assert!(deployed.join("package.json").exists());
+    drop(root);
+}
+
+#[cfg(unix)]
+#[test]
+fn deploy_keeps_a_directory_symlink_with_an_alternate_manifest_name() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "packages:\n  - packages/*\ndeployAllFiles: true\n",
+    )
+    .unwrap();
+    let app = workspace.join("packages/app");
+    fs::create_dir_all(app.join("content")).unwrap();
+    fs::write(app.join("package.json"), r#"{"name":"app","version":"1.0.0"}"#).unwrap();
+    fs::write(app.join("content/keep.txt"), "keep\n").unwrap();
+    std::os::unix::fs::symlink("content", app.join("package.yaml")).unwrap();
+
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+    pnpm_cmd(&workspace)
+        .with_args(["--filter", "app", "deploy", "deployed"])
+        .assert()
+        .success();
+
+    let link = workspace.join("deployed/package.yaml");
+    assert_eq!(fs::read_link(&link).unwrap(), Path::new("content"));
+    assert_eq!(fs::read_to_string(link.join("keep.txt")).unwrap(), "keep\n");
+    drop(root);
+}
+
 mod legacy;
 
 mod legacy_lockfile_verification;

@@ -389,8 +389,9 @@ enum SharedDeployOutcome {
 }
 
 fn cannot_deploy_error(dir: &Path) -> miette::Report {
-    let has_deploy_script = PackageManifest::from_path(dir.join("package.json"))
-        .is_ok_and(|manifest| manifest.script("deploy", false).is_ok());
+    let has_deploy_script =
+        PackageManifest::from_path(pnpm_package_manifest::project_manifest_path(dir))
+            .is_ok_and(|manifest| manifest.script("deploy", false).is_ok());
     if has_deploy_script {
         DeployError::CannotDeployScript.into()
     } else {
