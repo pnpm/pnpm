@@ -198,9 +198,10 @@ fn check_static_freshness(
         return Err(Stale::UnrecordedFilteredState);
     }
     let validated_at = match policy.gate {
-        // A frozen install validates a conflicted lockfile without writing the
-        // merge, so its timestamp does not prove the markers are gone. With
-        // the lockfile disabled, no install would write the merge.
+        // An older pnpm's frozen install validated a conflicted lockfile
+        // without writing the merge, so the timestamp does not prove the
+        // markers are gone. With the lockfile disabled, no install would
+        // write the merge.
         Gate::Install if check.config.lockfile => i64::MIN,
         Gate::Install | Gate::Run => state.last_validated_timestamp,
     };

@@ -214,12 +214,19 @@ pub(crate) fn emit_initial_package_manifest<Reporter: pnpm_reporter::Reporter>(
     }));
 }
 
-/// Report each wanted lockfile whose Git conflict markers the loader
-/// merged away, one `pnpm:lockfile` line per file.
-pub fn report_merged_lockfile_conflicts<Reporter: pnpm_reporter::Reporter>(
+/// Settle the wanted lockfiles whose Git conflict markers the loader merged
+/// away: a frozen install is refused, any other reports one `pnpm:lockfile`
+/// line per file. Returns whether there were any.
+pub fn settle_merged_lockfile_conflicts<Reporter: pnpm_reporter::Reporter>(
     merged_conflict_files: usize,
-    prefix: &str,
-) {
+    frozen_lockfile: bool,
+    (lockfile_dir, prefix): (&std::path::Path, &str),
+) -> Result<bool, InstallError> {
+    if frozen_lockfile && merged_conflict_files > 0 {
+        return Err(InstallError::LockfileMergeConflict {
+            lockfile_dir: lockfile_dir.to_path_buf(),
+        });
+    }
     for _ in 0..merged_conflict_files {
         Reporter::emit(&pnpm_reporter::LogEvent::Lockfile(pnpm_reporter::LockfileLog {
             level: pnpm_reporter::LogLevel::Info,
@@ -230,6 +237,7 @@ pub fn report_merged_lockfile_conflicts<Reporter: pnpm_reporter::Reporter>(
             prefix: prefix.to_owned(),
         }));
     }
+    Ok(merged_conflict_files > 0)
 }
 
 #[cfg(test)]

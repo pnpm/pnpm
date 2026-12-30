@@ -16,17 +16,13 @@ use std::{
 };
 use tempfile::tempdir;
 
-fn make_prepared(
-    verified_wanted: Option<Arc<Lockfile>>,
-    had_conflicts: bool,
-) -> PreparedFrozenInstall {
+fn make_prepared(verified_wanted: Option<Arc<Lockfile>>) -> PreparedFrozenInstall {
     PreparedFrozenInstall {
         pnpmfile_hook: None,
         manifests: HookedManifests::default(),
         pre_resolution: PreparedPreResolution { hooked_wanted: None, hooked_current: None },
         verified_wanted,
         reconciled: None,
-        had_conflicts,
         verified_policy: Some(serde_json::Map::new()),
     }
 }
@@ -51,7 +47,7 @@ fn matches_verified_lockfile_accepts_same_lazy_instance_and_rejects_modified_dis
         .shared()
         .expect("load validated lockfile")
         .expect("lockfile exists");
-    let prepared = make_prepared(Some(shared_v1), false);
+    let prepared = make_prepared(Some(shared_v1));
 
     assert!(
         matches_verified_lockfile(MaybeLazyLockfile::Lazy(&validated_lazy), &prepared),
@@ -73,10 +69,13 @@ fn matches_verified_lockfile_accepts_same_lazy_instance_and_rejects_modified_dis
         !matches_verified_lockfile(MaybeLazyLockfile::Loaded(None), &prepared),
         "missing lockfile invalidates prepared verification",
     );
-    let conflict_mismatch = make_prepared(prepared.verified_wanted, true);
+
+    let conflicted = format!("<<<<<<< HEAD\n{lock_v1}=======\n{lock_v1}>>>>>>> branch\n");
+    fs::write(dir.path().join("pnpm-lock.yaml"), conflicted).expect("write conflicted lockfile");
+    let conflicted_lazy = LazyLockfile::deferred(dir.path().to_path_buf(), plain_selection());
     assert!(
-        !matches_verified_lockfile(MaybeLazyLockfile::Lazy(&validated_lazy), &conflict_mismatch),
-        "had_conflicts mismatch invalidates prepared verification",
+        !matches_verified_lockfile(MaybeLazyLockfile::Lazy(&conflicted_lazy), &prepared),
+        "merge conflicts invalidate prepared verification",
     );
 }
 

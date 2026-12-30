@@ -291,16 +291,28 @@ fn returns_skipped_when_project_lockfile_has_merge_conflict_markers() {
 
     assert!(matches!(decision, Decision::Skipped { reason } if reason.contains("conflict")));
 }
+/// An older pnpm's frozen install recorded a conflicted lockfile as validated.
+#[test]
+fn returns_skipped_when_the_validated_lockfile_has_merge_conflict_markers() {
+    let decision = decision_on_validated_conflict_markers(true);
+    assert!(
+        matches!(decision, Decision::Skipped { reason } if reason.contains("conflict")),
+        "{decision:?}",
+    );
+}
 /// No install writes the merge while the lockfile is disabled, so markers an
 /// install has already validated must not keep the fast path off.
 #[test]
 fn validated_conflict_markers_keep_the_fast_path_when_the_lockfile_is_disabled() {
+    assert_eq!(decision_on_validated_conflict_markers(false), Decision::UpToDate);
+}
+fn decision_on_validated_conflict_markers(lockfile_enabled: bool) -> Decision {
     let (dir, config, manifest) = setup_fresh_install_with_config(
         pnpm_config::NodeLinker::Isolated,
         "root",
         "1.0.0",
         "",
-        |config| config.lockfile = false,
+        |config| config.lockfile = lockfile_enabled,
     );
     fs::write(
         dir.path().join(Lockfile::FILE_NAME),
@@ -321,9 +333,7 @@ fn validated_conflict_markers_keep_the_fast_path_when_the_lockfile_is_disabled()
     validation.local_dependencies.insert(digest, LocalDependencies::default());
     update_workspace_state(dir.path(), &state).expect("write workspace state");
 
-    let decision = check(dir.path(), config, pnpm_config::NodeLinker::Isolated, &project_manifests);
-
-    assert_eq!(decision, Decision::UpToDate);
+    check(dir.path(), config, pnpm_config::NodeLinker::Isolated, &project_manifests)
 }
 #[test]
 fn returns_skipped_when_lockfile_is_not_a_regular_file() {

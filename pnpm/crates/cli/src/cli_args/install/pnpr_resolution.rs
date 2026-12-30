@@ -46,7 +46,7 @@ use pnpm_lockfile::{
 use pnpm_package_manager::{
     TarballPrefetcher,
     WantedLockfileSatisfactionCheck,
-    report_merged_lockfile_conflicts,
+    settle_merged_lockfile_conflicts,
     wanted_lockfile_satisfies_workspace,
 };
 use pnpm_pnpr_client::{
@@ -337,8 +337,9 @@ fn map_pnpr_client_error(err: PnprClientError) -> miette::Report {
 /// lockfile, so the exchange-free paths pay no deep copy. The
 /// server-exchange paths clone at the point a request body needs one.
 ///
-/// A broken lockfile is a hard error only for a frozen install; any
-/// other install reports it and resolves from scratch.
+/// A broken or conflicted lockfile is a hard error only for a frozen
+/// install; any other install reports it, and resolves a broken one from
+/// scratch.
 fn load_previous_wanted<'a, Reporter: self::Reporter + 'static>(
     state: &'a State,
     link: &PnprLink<'_>,
@@ -357,11 +358,12 @@ fn load_previous_wanted<'a, Reporter: self::Reporter + 'static>(
         Ok(lockfile) => {
             let merged_conflict_files =
                 lockfile_source.merged_conflict_files().map_err(miette::Report::new)?;
-            report_merged_lockfile_conflicts::<Reporter>(
+            let had_conflicts = settle_merged_lockfile_conflicts::<Reporter>(
                 merged_conflict_files,
-                &lockfile_dir.to_string_lossy(),
-            );
-            Ok(PreviousWanted { lockfile, had_conflicts: merged_conflict_files > 0 })
+                link.lockfile.frozen,
+                (lockfile_dir, &lockfile_dir.to_string_lossy()),
+            )?;
+            Ok(PreviousWanted { lockfile, had_conflicts })
         }
         Err(error) if !link.lockfile.frozen => {
             <Reporter as pnpm_reporter::Reporter>::emit(&pnpm_reporter::LogEvent::Pnpm(

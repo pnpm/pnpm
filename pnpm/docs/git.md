@@ -20,4 +20,6 @@ If you have conflicts, run `pnpm install` and commit the changes.
 
 If both sides of the conflict are valid lockfiles, pnpm merges them. Otherwise it fails with the parse error. Review the result before committing.
 
+A frozen install (`pnpm install --frozen-lockfile`, the default in CI) fails with [`ERR_PNPM_LOCKFILE_MERGE_CONFLICT`](./errors.md#err_pnpm_lockfile_merge_conflict) if the lockfile has conflicts.
+
 To avoid lockfile merge conflicts, use [Git branch lockfiles](./git_branch_lockfiles.md).
