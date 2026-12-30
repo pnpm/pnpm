@@ -105,12 +105,13 @@ fn build_host_permission_flags_have_no_effect() {
 }
 
 #[test]
-fn a_scalar_setting_after_the_command_overrides_the_default_before_it() {
-    let overrides = super::parsed_overrides(argv([
-        "pnpm",
-        "--cache-dir=default",
-        "install",
-        "--cache-dir=custom",
-    ]));
-    assert_eq!(overrides.unported.get("cache-dir").map(String::as_str), Some("custom"));
+fn repeated_scalar_settings_use_the_last_value() {
+    for args in [
+        ["pnpm", "--cache-dir=default", "install", "--cache-dir=custom"],
+        ["pnpm", "install", "--cache-dir=default", "--cache-dir=custom"],
+        ["pnpm", "--cache-dir=default", "--cache-dir=custom", "install"],
+    ] {
+        let overrides = super::parsed_overrides(argv(args));
+        assert_eq!(overrides.unported.get("cache-dir").map(String::as_str), Some("custom"));
+    }
 }

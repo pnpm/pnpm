@@ -27,6 +27,7 @@ use std::ffi::{
 macro_rules! setting_flags {
     (
         enums { $($option:ident: $choice:ident => $key:literal),* $(,)? }
+        lists { $($list:ident => $list_name:literal),* $(,)? }
         $($(#[$attr:meta])* $field:ident: $ty:ident $(<$inner:ident>)? => $name:literal),* $(,)?) => {
         #[derive(Debug, Default, clap::Args)]
         #[group(skip)]
@@ -37,10 +38,15 @@ macro_rules! setting_flags {
             pub(crate) unsafe_perm: Option<bool>,
             $(
                 #[arg(long = $key, global = true, hide = true, value_parser = parse_choice::<$choice>)]
+                #[arg(overrides_with = stringify!($option))]
                 pub(crate) $option: Option<$choice>,
             )*
             $(
-                #[arg(long = $name, global = true, hide = true)]
+                #[arg(long = $list_name, global = true, hide = true)]
+                pub(crate) $list: Vec<String>,
+            )*
+            $(
+                #[arg(long = $name, global = true, hide = true, overrides_with = stringify!($field))]
                 $(#[$attr])*
                 pub(crate) $field: $ty $(<$inner>)?,
             )*
@@ -49,7 +55,7 @@ macro_rules! setting_flags {
         fn setting_name(token: &OsStr) -> Option<&str> {
             let long = token.to_str()?.strip_prefix("--")?;
             let name = long.split_once('=').map_or(long, |(name, _)| name);
-            matches!(name, $($name)|*).then(|| name.strip_prefix("no-").unwrap_or(name))
+            matches!(name, $($list_name)|* | $($name)|*).then(|| name.strip_prefix("no-").unwrap_or(name))
         }
 
         impl SettingFlags {
@@ -61,6 +67,11 @@ macro_rules! setting_flags {
                             unreachable!("enum settings serialize as strings");
                         };
                         overrides.record_token($key, text);
+                    }
+                )*
+                $(
+                    for value in &self.$list {
+                        overrides.set_flag($list_name, value);
                     }
                 )*
                 $(self.$field.record($name, overrides);)*
@@ -93,19 +104,17 @@ impl<Value: ToString> SettingValue for Option<Value> {
     }
 }
 
-impl SettingValue for Vec<String> {
-    fn record(&self, name: &str, overrides: &mut ConfigOverrides) {
-        for value in self {
-            overrides.set_flag(name, value);
-        }
-    }
-}
-
 setting_flags! {
     enums {
         package_import_method: PackageImportMethod => "package-import-method",
         pm_on_fail: PmOnFail => "pm-on-fail",
         runtime_on_fail: RuntimeOnFail => "runtime-on-fail",
+    }
+    lists {
+        hoist_pattern => "hoist-pattern",
+        minimum_release_age_exclude => "minimum-release-age-exclude",
+        public_hoist_pattern => "public-hoist-pattern",
+        trust_policy_exclude => "trust-policy-exclude",
     }
     cache_dir: Option<String> => "cache-dir",
     #[arg(allow_negative_numbers = true)]
@@ -114,7 +123,6 @@ setting_flags! {
     #[arg(overrides_with = "no_frozen_store")]
     frozen_store: bool => "frozen-store",
     global_dir: Option<String> => "global-dir",
-    hoist_pattern: Vec<String> => "hoist-pattern",
     ignore_pnpmfile: bool => "ignore-pnpmfile",
     #[arg(overrides_with = "no_ignore_scripts")]
     ignore_scripts: bool => "ignore-scripts",
@@ -123,7 +131,6 @@ setting_flags! {
     #[arg(value_parser = |value: &str| validate("link-workspace-packages", value))]
     link_workspace_packages: Option<String> => "link-workspace-packages",
     minimum_release_age: Option<u64> => "minimum-release-age",
-    minimum_release_age_exclude: Vec<String> => "minimum-release-age-exclude",
     modules_dir: Option<String> => "modules-dir",
     #[arg(overrides_with = "frozen_store")]
     no_frozen_store: bool => "no-frozen-store",
@@ -146,7 +153,6 @@ setting_flags! {
     optimistic_repeat_install: bool => "optimistic-repeat-install",
     #[arg(overrides_with = "no_prefer_offline")]
     prefer_offline: bool => "prefer-offline",
-    public_hoist_pattern: Vec<String> => "public-hoist-pattern",
     #[arg(num_args = 0..=1, require_equals = true, default_missing_value = "true")]
     #[arg(value_parser = |value: &str| validate("shamefully-hoist", value))]
     #[arg(overrides_with = "no_shamefully_hoist")]
@@ -158,7 +164,6 @@ setting_flags! {
     strict_peer_dependencies: bool => "strict-peer-dependencies",
     #[arg(value_parser = |value: &str| validate("trust-policy", value))]
     trust_policy: Option<String> => "trust-policy",
-    trust_policy_exclude: Vec<String> => "trust-policy-exclude",
     trust_policy_ignore_after: Option<u64> => "trust-policy-ignore-after",
     #[arg(overrides_with = "no_trust_lockfile")]
     trust_lockfile: bool => "trust-lockfile",

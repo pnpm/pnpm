@@ -335,7 +335,7 @@ pub(crate) fn parse_cli_args(
 ) -> Result<CliArgs, clap::Error> {
     let mut matches = command.try_get_matches_from_mut(argv)?;
     if let Some(grouped) = config_overrides::grouped_settings(argv, &command, &matches) {
-        matches = command.args_override_self(true).try_get_matches_from(grouped)?;
+        matches = command.try_get_matches_from(grouped)?;
     }
     let dir_from_command_line =
         matches.value_source("dir") == Some(clap::parser::ValueSource::CommandLine);
