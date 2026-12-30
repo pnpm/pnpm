@@ -54,7 +54,7 @@ fn save_recovers_after_the_lockfile_is_briefly_held() {
     result.expect("the save must recover once the holder lets go");
     assert!(matches!(attempts.first(), Some(Err(Some(5 | 32 | 33)))));
     assert_eq!(attempts.last(), Some(&Ok(())));
-    assert_eq!(fs::read_to_string(&path).unwrap(), format!("{LOCKFILE_YAML}\n"));
+    super::assert_saved_document(&fs::read_to_string(&path).unwrap(), LOCKFILE_YAML);
     let leftovers: Vec<_> = fs::read_dir(dir.path())
         .unwrap()
         .map(Result::unwrap)
