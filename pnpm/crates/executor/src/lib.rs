@@ -55,6 +55,7 @@ pub use process_tracker::{
     SpawnedChild,
     spawn_child,
 };
+pub use program_command::program_command;
 pub use run_script::{
     RunScript,
     RunScriptError,
@@ -91,6 +92,7 @@ mod lifecycle;
 mod make_env;
 mod pnpm_executable;
 mod process_tracker;
+mod program_command;
 mod run_script;
 mod script_args;
 mod script_exit;

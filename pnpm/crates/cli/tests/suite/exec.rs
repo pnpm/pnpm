@@ -188,6 +188,41 @@ fn exec_does_not_resolve_node_from_project_bin() {
     drop(root);
 }
 
+/// `Command` refuses to start a batch file whose path contains `%` or `^`,
+/// and every bin in `node_modules/.bin` is one on Windows.
+#[cfg(windows)]
+#[test]
+fn exec_runs_a_bin_in_a_directory_with_cmd_metacharacters() {
+    let args = ["", "a b", r#"say "hi""#, "%PATH%", "^", "a & b", r"C:\Program Files\", "--x=1"];
+    for name in ["100% done", "%OS%", "a^b", "a^b & (c) 5%"] {
+        let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+        let project = workspace.join(name);
+        let bin_dir = project.join("node_modules").join(".bin");
+        fs::create_dir_all(&bin_dir).expect("create .bin directory");
+        fs::write(project.join("package.json"), "{}").expect("write manifest");
+        fs::write(
+            project.join("print-args.js"),
+            "console.log(JSON.stringify(process.argv.slice(2))); process.exitCode = 3",
+        )
+        .expect("write the bin's script");
+        fs::write(bin_dir.join("print-args.cmd"), "@node \"%~dp0\\..\\..\\print-args.js\" %*\r\n")
+            .expect("write the bin");
+
+        let output = pacquet
+            .with_current_dir(&project)
+            .with_args(["exec", "print-args"])
+            .with_args(args)
+            .output()
+            .expect("spawn pacquet exec");
+        assert_eq!(output.status.code(), Some(3), "in {name:?}: {output:?}");
+        let received: Vec<String> =
+            serde_json::from_slice(&output.stdout).expect("parse the printed arguments");
+        assert_eq!(received, args, "in {name:?}");
+
+        drop(root);
+    }
+}
+
 /// `pnpm exec <command>` resolves the command against the project's
 /// `node_modules/.bin` directory and runs it by prepending
 /// `./node_modules/.bin` to PATH before spawning.

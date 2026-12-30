@@ -27,6 +27,7 @@ use pnpm_executor::{
     ScriptOutput,
     StreamedScript,
     exit_like,
+    program_command,
     push_script_arg,
     select_shell,
     spawn_child,
@@ -263,9 +264,7 @@ fn command_in_dir(
         // for the program on every platform.
         let program = which::which_in(&command[0], Some(&path), dir)
             .map_err(|_| ExecError::CommandNotFound { command: command[0].clone() })?;
-        let mut cmd = Command::new(program);
-        cmd.args(&command[1..]);
-        cmd
+        program_command(&program, &command[1..])
     };
 
     cmd.current_dir(dir);
