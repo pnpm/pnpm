@@ -140,7 +140,7 @@ fn settle_built(
         slot.discard_staging();
         return Ok(());
     }
-    slot.place_staged(if slot.placed { WhenPlaced::Replace } else { WhenPlaced::Keep })?;
+    slot.place_staged(slot.when_placed(rerun))?;
     // Only once the package is placed, so a cache row always names a placed
     // package, and no install imports it into a slot a build still places.
     side_effects::upload_side_effects_cache(
@@ -336,29 +336,55 @@ impl StagedFrom {
 struct PlacedPackage {
     target: PathBuf,
     staging: PathBuf,
-    /// The completion marker of the package as staged. Taken before the
-    /// build, whose scripts may rename the manifest.
+    /// The manifest the pristine package ships, which its import places
+    /// last. Taken before the build, whose scripts may add or rename one.
     marker: PathBuf,
-    /// Whether `target` held the package when the build began.
+    /// Whether `target` held the package when the build began. Only
+    /// `package.json` proves it: a slot that holds just an alternate
+    /// manifest may be an interrupted import of a build that adds one.
     placed: bool,
+    /// Whether `target` held `marker` when the build began.
+    held_marker: bool,
 }
 
 impl PlacedPackage {
     fn probe(target: PathBuf, staging: PathBuf) -> Result<Self, BuildModulesError> {
-        let marker = crate::build_modules::slots::staged_marker(&staging);
-        let slot = Self { target, staging, marker, placed: false };
-        Ok(Self { placed: slot.is_placed()?, ..slot })
+        let marker = manifest_name(&staging);
+        let slot = Self { target, staging, marker, placed: false, held_marker: false };
+        Ok(Self { placed: slot.is_placed()?, held_marker: slot.holds_marker()?, ..slot })
     }
 
-    /// Whether the slot holds the package. Its completion marker is
-    /// written last by an import and is part of a renamed build, so its
-    /// presence means the directory is final.
+    /// Whether the slot holds the package. Its `package.json` is written
+    /// last by an import and is part of a renamed build, so its presence
+    /// means the directory is final.
     fn is_placed(&self) -> Result<bool, BuildModulesError> {
-        crate::build_modules::slots::staged_package_is_placed(&self.target, &self.marker)
-            .map_err(|source| BuildModulesError::PlaceBuiltPackage {
-                path: self.target.clone(),
-                source,
-            })
+        self.inspect(crate::build_modules::slots::package_is_placed(&self.target))
+    }
+
+    fn holds_marker(&self) -> Result<bool, BuildModulesError> {
+        self.inspect(self.target.join(&self.marker).try_exists())
+    }
+
+    /// Whether another install placed what this one has staged. An
+    /// alternate manifest proves it when the build kept it as the manifest,
+    /// because every import of the package then places it last.
+    fn holds_staged(&self) -> Result<bool, BuildModulesError> {
+        Ok(self.is_placed()? || manifest_name(&self.staging) == self.marker && self.holds_marker()?)
+    }
+
+    fn inspect(&self, result: io::Result<bool>) -> Result<bool, BuildModulesError> {
+        result.map_err(|source| BuildModulesError::PlaceBuiltPackage {
+            path: self.target.clone(),
+            source,
+        })
+    }
+
+    fn when_placed(&self, rerun: Rerun) -> WhenPlaced {
+        if rerun.replaces_placed() && (self.placed || self.held_marker) {
+            WhenPlaced::Replace
+        } else {
+            WhenPlaced::Keep
+        }
     }
 
     /// Stage a package for the build. A placed package that the link phase
@@ -414,7 +440,7 @@ impl PlacedPackage {
                 Ok(()) => return Ok(()),
                 Err(error) => error,
             };
-            if when_placed.keeps_placed() && self.is_placed()? {
+            if when_placed.keeps_placed() && self.holds_staged()? {
                 self.discard_staging();
                 return Ok(());
             }
@@ -479,6 +505,14 @@ impl PlacedPackage {
             ),
         }
     }
+}
+
+/// The basename of the manifest in `dir`, `package.json` when it has none.
+fn manifest_name(dir: &Path) -> PathBuf {
+    pnpm_package_manifest::project_manifest_path(dir)
+        .file_name()
+        .expect("a manifest path has a basename")
+        .into()
 }
 
 #[cfg(test)]

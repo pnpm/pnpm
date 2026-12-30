@@ -349,32 +349,9 @@ pub fn parse_name_version_from_key(key: &str) -> (String, String) {
     }
 }
 
-/// Whether a virtual store slot holds its package.
-///
-/// Only `package.json` proves it: a package that ships it alongside an
-/// alternate manifest may have been interrupted before `package.json`, the
-/// completion marker, was placed. A package that ships only an alternate
-/// manifest is therefore reported as not placed. A caller that has the
-/// package staged uses [`staged_package_is_placed`].
+/// Whether a global virtual store slot holds its package. The package
+/// directory is final once its `package.json` exists: an import writes it
+/// last, and a build is renamed into place whole.
 pub(crate) fn package_is_placed(package_dir: &Path) -> io::Result<bool> {
     package_dir.join("package.json").try_exists()
 }
-
-/// The manifest an import of the package in `staged` places last.
-/// `package.json` without a staged copy.
-pub(crate) fn staged_marker(staged: &Path) -> PathBuf {
-    pnpm_package_manifest::project_manifest_path(staged)
-        .file_name()
-        .expect("a manifest path has a basename")
-        .into()
-}
-
-/// Whether `package_dir` holds the package whose [`staged_marker`] is
-/// `marker`. `package.json` proves it for every package: one that does not
-/// ship it only gets it from a build, which is renamed into place whole.
-pub(crate) fn staged_package_is_placed(package_dir: &Path, marker: &Path) -> io::Result<bool> {
-    Ok(package_is_placed(package_dir)? || package_dir.join(marker).try_exists()?)
-}
-
-#[cfg(test)]
-mod tests;

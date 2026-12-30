@@ -1,5 +1,6 @@
 use super::{
     PlacedPackage,
+    Rerun,
     WhenPlaced,
 };
 use std::{
@@ -47,33 +48,59 @@ fn an_import_interrupted_before_package_json_is_replaced() {
     assert_eq!(fs::read_to_string(slot.target.join("index.js")).unwrap(), "ours");
 }
 
-/// A rebuild replaces a package only when it is recognized as placed.
 #[test]
-fn a_staged_rebuild_recognizes_the_placed_package() {
-    for (staged, placed) in [
-        ("package.json", "package.json"),
-        ("package.json5", "package.json5"),
-        ("package.yaml", "package.yaml"),
-        // The build script renames the manifest.
-        ("package.yaml", "package.json"),
+fn a_rebuild_replaces_the_earlier_output_in_any_manifest_format() {
+    for (staged, built, placed) in [
+        ("package.json", "package.json", "package.json"),
+        ("package.json5", "package.json5", "package.json5"),
+        ("package.yaml", "package.yaml", "package.yaml"),
+        ("package.yaml", "package.json", "package.json"),
+        ("package.json", "package.yaml", "package.yaml"),
     ] {
         let root = tempfile::tempdir().unwrap();
         write_package(&root.path().join("staging"), staged, "rebuilt");
-        write_package(&root.path().join("target"), placed, "placed");
-        assert!(slot_in(root.path()).placed, "{staged} over {placed}");
+        write_package(&root.path().join("target"), placed, "stale");
+        let slot = slot_in(root.path());
+        fs::rename(slot.staging.join(staged), slot.staging.join(built)).unwrap();
+
+        slot.place_staged(slot.when_placed(Rerun::Replace))
+            .unwrap();
+
+        assert_eq!(
+            fs::read_to_string(slot.target.join("index.js")).unwrap(),
+            "rebuilt",
+            "{staged} built as {built}",
+        );
+    }
+}
+
+/// The first of two concurrent builds of a local directory stays.
+#[test]
+fn a_rebuild_keeps_a_package_placed_while_it_ran() {
+    for basename in ["package.json", "package.json5", "package.yaml"] {
+        let root = tempfile::tempdir().unwrap();
+        write_package(&root.path().join("staging"), basename, "ours");
+        let slot = slot_in(root.path());
+        write_package(&slot.target, basename, "theirs");
+
+        slot.place_staged(slot.when_placed(Rerun::Replace))
+            .unwrap();
+
+        assert_eq!(fs::read_to_string(slot.target.join("index.js")).unwrap(), "theirs");
     }
 }
 
 #[test]
-fn a_build_that_renames_its_manifest_replaces_the_earlier_output() {
+fn an_interrupted_restore_of_a_build_that_adds_package_json_is_replaced() {
     let root = tempfile::tempdir().unwrap();
-    write_package(&root.path().join("staging"), "package.json", "rebuilt");
-    write_package(&root.path().join("target"), "package.yaml", "stale");
+    write_package(&root.path().join("staging"), "package.yaml", "ours");
+    write_package(&root.path().join("target"), "package.yaml", "torn");
     let slot = slot_in(root.path());
-    fs::rename(slot.staging.join("package.json"), slot.staging.join("package.yaml")).unwrap();
+    assert!(!slot.placed, "package.yaml does not prove the restore finished");
+    fs::write(slot.staging.join("package.json"), "{}").unwrap();
 
-    slot.place_staged(if slot.placed { WhenPlaced::Replace } else { WhenPlaced::Keep })
+    slot.place_staged(slot.when_placed(Rerun::No))
         .unwrap();
 
-    assert_eq!(fs::read_to_string(slot.target.join("index.js")).unwrap(), "rebuilt");
+    assert_eq!(fs::read_to_string(slot.target.join("index.js")).unwrap(), "ours");
 }
