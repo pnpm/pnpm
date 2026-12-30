@@ -2,12 +2,14 @@
 //! each shim flavor.
 
 use super::{
-    EnvAssignment,
-    ScriptRuntime,
     cmd_escape,
     pwsh_quote,
     quoting::pwsh_escape_double_quoted,
     sh_single_quote,
+};
+use pnpm_package_manifest::{
+    EnvAssignment,
+    ScriptRuntime,
 };
 use std::fmt::Write as _;
 
@@ -26,8 +28,10 @@ pub(super) fn names_interpreter(runtime: &ScriptRuntime) -> bool {
 
 /// Variables a shebang cannot set on Windows. A `PATH` written for POSIX names
 /// no directory there, and it or a `PATHEXT` would hide the interpreter. A
-/// variable named `ERRORLEVEL` hides the exit code that a `.cmd` shim returns.
-const WINDOWS_UNSETTABLE_VARIABLES: [&str; 3] = ["ERRORLEVEL", "PATH", "PATHEXT"];
+/// `.cmd` shim reads the others after its target ran, to restore the code page
+/// and return the exit code.
+const WINDOWS_UNSETTABLE_VARIABLES: [&str; 5] =
+    ["ERRORLEVEL", "PATH", "PATHEXT", "SYSTEMROOT", "_PNPM_CODEPAGE"];
 
 /// `runtime` with the variables that a Windows host, where the case of a name
 /// does not matter, can take from a shebang.

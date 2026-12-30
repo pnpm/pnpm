@@ -3,8 +3,6 @@
 
 use super::super::{
     CmdShimBatch,
-    EnvAssignment,
-    ScriptRuntime,
     generate_cmd_shim,
     generate_pwsh_shim,
     generate_sh_shim,
@@ -15,6 +13,10 @@ use super::super::{
 };
 use crate::capabilities::Host;
 use command_extra::CommandExtra;
+use pnpm_package_manifest::{
+    EnvAssignment,
+    ScriptRuntime,
+};
 use std::{
     fs,
     path::Path,
@@ -104,8 +106,8 @@ fn a_shebang_longer_than_the_bytes_read_falls_back_to_the_extension() {
     assert_eq!(args_of(&shebang(515)), "");
 }
 
-/// `PATH` and `PATHEXT` would hide the interpreter on Windows, and `ERRORLEVEL`
-/// the exit code of the target.
+/// `PATH` and `PATHEXT` would hide the interpreter on Windows. The end of a
+/// `.cmd` shim reads the others.
 #[test]
 fn a_windows_host_ignores_the_variables_a_cmd_shim_depends_on() {
     let runtime = node_with_env(&[
@@ -114,6 +116,8 @@ fn a_windows_host_ignores_the_variables_a_cmd_shim_depends_on() {
         ("Path", "/bin"),
         ("PATHEXT", ".sh"),
         ("ErrorLevel", "0"),
+        ("SystemRoot", "/root"),
+        ("_pnpm_codepage", "1&ver"),
     ]);
     assert_eq!(for_windows_host(runtime), node_with_env(&[("FIRST", "1")]));
 }
@@ -304,6 +308,37 @@ fn cmd_shim_runs_with_the_variables_and_leaves_the_callers() {
             .with_args(["/d", "/c", "run.cmd"])
             .with_current_dir(root.path()),
     );
+}
+
+/// The non-ASCII target makes the shim restore the code page after it ran.
+#[test]
+#[cfg_attr(not(windows), ignore = "requires Windows cmd.exe")]
+fn the_shebang_cannot_change_how_a_cmd_shim_ends() {
+    let root = tempdir().unwrap();
+    let target = root.path().join("é.js");
+    let shebang = "#!/usr/bin/env -S ERRORLEVEL=0 _PNPM_CODEPAGE=1&md,injected node_options=--no-warnings node";
+    fs::write(
+        &target,
+        format!("{shebang}\nconsole.log(process.env.NODE_OPTIONS)\nprocess.exit(7)\n"),
+    )
+    .unwrap();
+    let runtime = search_shim_script_runtime::<Host>(&target).unwrap();
+    let shim = root.path().join("shim.cmd");
+    fs::write(&shim, generate_cmd_shim(&target, &shim, runtime.as_ref(), &[], CmdShimBatch::Kept))
+        .unwrap();
+    fs::write(root.path().join("run.cmd"), "@call shim.cmd\r\n@exit %ERRORLEVEL%\r\n").unwrap();
+
+    let output = Command::new("cmd.exe")
+        .with_args(["/d", "/c", "run.cmd"])
+        .with_current_dir(root.path())
+        .with_env("NODE_OPTIONS", "--no-deprecation")
+        .output()
+        .unwrap();
+    eprintln!("{output:?}");
+    assert_eq!(output.status.code(), Some(7));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(stdout.trim_end(), "--no-deprecation --no-warnings");
+    assert!(!root.path().join("injected").exists());
 }
 
 #[test]
