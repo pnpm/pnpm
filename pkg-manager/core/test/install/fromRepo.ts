@@ -387,4 +387,6 @@ test('github subdirectory install gets a collision-safe hash suffix', async () =
   // literal `+path++` form a crafted dep path could collide with.
   expect(dir).toMatch(/_[0-9a-f]{32}$/)
   expect(dir).not.toContain('+path++')
+  // The `#` fragment character is escaped away, so it never reaches the name.
+  expect(dir).not.toContain('#')
 })
