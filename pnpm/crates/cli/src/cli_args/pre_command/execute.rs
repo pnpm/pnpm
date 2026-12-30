@@ -39,6 +39,7 @@ use pnpm_config::{
     Config,
     PNPM_VERSION,
 };
+use pnpm_env_installer::RecordedEntries;
 use std::{
     ffi::OsString,
     slice,
@@ -109,7 +110,7 @@ async fn sync_env_lockfile(sync: EnvLockfileSync) -> miette::Result<Config> {
         &package_manager.specifier,
         &version,
         frozen_lockfile,
-        false,
+        RecordedEntries::Reuse,
     )
     .await?;
     Ok(config)
@@ -188,7 +189,7 @@ async fn install_switch_target(
         SwitchSource::Resolve {
             env_root,
             frozen_lockfile,
-            force_resync,
+            recorded_entries,
             locked_version,
         } => {
             install_resolved_switch_target(
@@ -196,7 +197,7 @@ async fn install_switch_target(
                 spec,
                 &env_root,
                 frozen_lockfile,
-                force_resync,
+                recorded_entries,
                 locked_version,
             )
             .await
@@ -214,12 +215,16 @@ async fn repair_recorded_entries(
     spec: &str,
     version: &str,
     frozen_lockfile: bool,
-    force_resync: bool,
+    recorded_entries: RecordedEntries,
 ) -> miette::Result<()> {
     let EngineEnvRoot::Project(env_root) = env_root else {
         return Ok(());
     };
-    if !force_resync || frozen_lockfile {
+    match recorded_entries {
+        RecordedEntries::Reuse => return Ok(()),
+        RecordedEntries::Resync => {}
+    }
+    if frozen_lockfile {
         return Ok(());
     }
     config_deps::record_running_package_manager_pin(
@@ -228,7 +233,7 @@ async fn repair_recorded_entries(
         spec,
         version,
         frozen_lockfile,
-        true,
+        RecordedEntries::Resync,
     )
     .await?;
     Ok(())
@@ -239,7 +244,7 @@ async fn install_resolved_switch_target(
     spec: &str,
     env_root: &EngineEnvRoot,
     frozen_lockfile: bool,
-    force_resync: bool,
+    recorded_entries: RecordedEntries,
     locked_version: Option<String>,
 ) -> miette::Result<Option<(String, InstalledEngine)>> {
     let version = match locked_version.filter(|_| frozen_lockfile) {
@@ -251,8 +256,15 @@ async fn install_resolved_switch_target(
         }
     };
     if version == PNPM_VERSION {
-        repair_recorded_entries(config, env_root, spec, &version, frozen_lockfile, force_resync)
-            .await?;
+        repair_recorded_entries(
+            config,
+            env_root,
+            spec,
+            &version,
+            frozen_lockfile,
+            recorded_entries,
+        )
+        .await?;
         return Ok(None);
     }
     assert_release_is_installable(&version)?;
@@ -264,7 +276,7 @@ async fn install_resolved_switch_target(
         spec,
         &version,
         frozen_lockfile,
-        force_resync,
+        recorded_entries,
     ))
     .await?;
     Ok(Some((version, engine)))

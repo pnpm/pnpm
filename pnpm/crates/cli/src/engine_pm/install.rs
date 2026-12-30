@@ -59,7 +59,10 @@ use pnpm_cmd_shim::{
 };
 use pnpm_config::Config;
 use pnpm_deps_restorer::materialization_plan::probe_engine_name;
-use pnpm_env_installer::read_resolved_package_manager;
+use pnpm_env_installer::{
+    RecordedEntries,
+    read_resolved_package_manager,
+};
 use pnpm_lockfile::{
     EnvLockfile,
     PackageKey,
@@ -127,10 +130,10 @@ impl InstalledEngine {
 /// `spec` is the user's bare specifier (a version, range, or dist-tag) and
 /// `version` the exact version it resolved to. A project's env lockfile
 /// records `spec`. The global one belongs to a single version, so it records
-/// that instead. `force_resync` and `frozen_lockfile` are the
-/// [`resolve_package_manager_integrities`] flags of the same name; only a
-/// caller whose `env_record` is the project itself passes the latter, since
-/// a global env lockfile is not what `--frozen-lockfile` freezes.
+/// that instead. `recorded_entries` and `frozen_lockfile` are the
+/// [`resolve_package_manager_integrities`] arguments of the same name; only
+/// a caller whose `env_record` is the project itself passes the latter,
+/// since a global env lockfile is not what `--frozen-lockfile` freezes.
 ///
 /// [`resolve_package_manager_integrities`]: pnpm_env_installer::resolve_package_manager_integrities
 pub(crate) async fn install_engine_to_store<Reporter: self::Reporter + 'static>(
@@ -140,7 +143,7 @@ pub(crate) async fn install_engine_to_store<Reporter: self::Reporter + 'static>(
     spec: &str,
     version: &str,
     frozen_lockfile: bool,
-    force_resync: bool,
+    recorded_entries: RecordedEntries,
 ) -> miette::Result<InstalledEngine> {
     let packages = registry_engine_packages(pm, version)?;
     let (env_root, spec) = match env_record {
@@ -150,12 +153,13 @@ pub(crate) async fn install_engine_to_store<Reporter: self::Reporter + 'static>(
     let config = package_manager_engine_config(config)?.leak();
     // Before the lock, so a recorded engine waits for no other process. The
     // file is replaced atomically.
-    let recorded = if force_resync {
-        None
-    } else {
-        read_resolved_package_manager(env_root, packages.pinned, spec, version)
-            .map_err(miette::Report::new)
-            .wrap_err("read the recorded package manager dependencies")?
+    let recorded = match recorded_entries {
+        RecordedEntries::Reuse => {
+            read_resolved_package_manager(env_root, packages.pinned, spec, version)
+                .map_err(miette::Report::new)
+                .wrap_err("read the recorded package manager dependencies")?
+        }
+        RecordedEntries::Resync => None,
     };
     let env = if let Some(env) = recorded {
         env
@@ -175,7 +179,7 @@ pub(crate) async fn install_engine_to_store<Reporter: self::Reporter + 'static>(
             spec,
             version,
             frozen_lockfile,
-            force_resync,
+            recorded_entries,
         )
         .await?
     };
