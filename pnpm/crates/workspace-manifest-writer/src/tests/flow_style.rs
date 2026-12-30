@@ -1,10 +1,14 @@
 use super::{
     catalogs,
+    overrides,
+    project,
     run,
     run_age_excludes,
     run_allow_builds,
+    run_cleanup,
     run_config_dep,
     run_ignore_ghsas,
+    run_overrides,
     run_patched_deps,
     run_remove_overrides,
     run_scaffold_allow_builds,
@@ -142,6 +146,90 @@ fn ignore_ghsas_stay_a_flow_sequence_under_a_block_audit_config() {
 fn ignore_ghsas_are_added_to_a_flow_audit_block() {
     let out = run_ignore_ghsas(Some("audit: {}\n"), &["GHSA-aaaa-bbbb-cccc"]);
     assert_eq!(out.as_deref(), Some("audit: { ignore: [ GHSA-aaaa-bbbb-cccc ] }\n"));
+}
+
+/// `pnpm config delete` leaves an emptied mapping as `{}` below its key.
+#[test]
+fn catalog_entries_are_written_to_a_flow_mapping_below_its_key() {
+    for (original, expected) in [
+        ("catalog:\n  {}\n", "catalog:\n  { foo: ^1.0.0 }\n"),
+        (
+            "catalog:\n  { bar: ^2.0.0 } # pins\n",
+            "catalog:\n  { bar: ^2.0.0, foo: ^1.0.0 } # pins\n",
+        ),
+        ("catalog:\n  { foo: ^0.1.0 }\n", "catalog:\n  { foo: ^1.0.0 }\n"),
+        (
+            "catalog: # shared\n\n  # none yet\n  {}\npackages: []\n",
+            "catalog: # shared\n\n  # none yet\n  { foo: ^1.0.0 }\npackages: []\n",
+        ),
+        ("catalog:\r\n  {}\r\n", "catalog:\r\n  { foo: ^1.0.0 }\r\n"),
+    ] {
+        let out = run(Some(original), &catalogs(&[("default", &[("foo", "^1.0.0")])]));
+        assert_eq!(out.as_deref(), Some(expected), "original: {original:?}");
+    }
+}
+
+#[test]
+fn named_catalog_entries_are_written_to_a_flow_mapping_below_its_key() {
+    for (original, expected) in [
+        ("catalogs:\n  {}\n", "catalogs:\n  { tools: { foo: ^1.0.0 } }\n"),
+        ("catalogs:\n  tools:\n    {}\n", "catalogs:\n  tools:\n    { foo: ^1.0.0 }\n"),
+    ] {
+        let out = run(Some(original), &catalogs(&[("tools", &[("foo", "^1.0.0")])]));
+        assert_eq!(out.as_deref(), Some(expected), "original: {original:?}");
+    }
+}
+
+#[test]
+fn every_mapping_setting_is_written_to_a_flow_mapping_below_its_key() {
+    let allow_builds = run_allow_builds(Some("allowBuilds:\n  {}\n"), &[("foo", true)]);
+    assert_eq!(allow_builds.as_deref(), Some("allowBuilds:\n  { foo: true }\n"));
+
+    let overridden = run_overrides(Some("overrides:\n  {}\n"), &overrides(&[("foo", "1.0.0")]));
+    assert_eq!(overridden.as_deref(), Some("overrides:\n  { foo: 1.0.0 }\n"));
+
+    let config_deps = run_config_dep(Some("configDependencies:\n  {}\n"), "foo", "1.0.0");
+    assert_eq!(config_deps, "configDependencies:\n  { foo: 1.0.0 }\n");
+
+    let patched =
+        run_patched_deps(Some("patchedDependencies:\n  {}\n"), &[("foo", "patches/foo.patch")]);
+    assert_eq!(patched, "patchedDependencies:\n  { foo: patches/foo.patch }\n");
+
+    let ignored = run_ignore_ghsas(Some("audit:\n  {}\n"), &["GHSA-aaaa-bbbb-cccc"]);
+    assert_eq!(ignored.as_deref(), Some("audit:\n  { ignore: [ GHSA-aaaa-bbbb-cccc ] }\n"));
+}
+
+#[test]
+fn an_override_is_removed_from_a_flow_mapping_below_its_key() {
+    let out = run_remove_overrides(Some("overrides:\n  { foo: 1.0.0, bar: 2.0.0 }\n"), &["foo"]);
+    assert_eq!(out.as_deref(), Some("overrides:\n  { bar: 2.0.0 }\n"));
+}
+
+#[test]
+fn an_aliased_list_in_a_flow_mapping_below_its_key_is_kept() {
+    for list in ["&ids [ GHSA-aaaa-bbbb-cccc ]", "!!seq &ids [ GHSA-aaaa-bbbb-cccc ]"] {
+        let original = format!(
+            "patchedDependencies:\n  {{ a: {{ path: a.patch, fixes: {list} }}, b: b.patch }}\naudit: {{ ignore: *ids }}\n",
+        );
+        let out = run_patched_deps(Some(&original), &[("b", "b.patch")]);
+        assert_eq!(out, original);
+    }
+}
+
+#[test]
+fn an_aliased_mapping_in_a_flow_mapping_below_its_key_is_kept() {
+    let original = "catalogs:\n  { old: &pins { foo: 1.0.0 }, tools: *pins }\n";
+    let consumer = project(serde_json::json!({ "dependencies": { "foo": "catalog:tools" } }));
+    let out = run_cleanup(Some(original), None, &[&consumer]);
+    assert_eq!(out.as_deref(), Some(original));
+}
+
+/// The flow reader takes the text between two apostrophes for a quoted scalar.
+#[test]
+fn a_flow_mapping_below_its_key_that_would_be_misread_is_kept() {
+    let original = "overrides:\n  { a: link:../a's, b: 1.0.0, c: link:../c's }\n";
+    let out = run_remove_overrides(Some(original), &["a"]);
+    assert_eq!(out.as_deref(), Some(original));
 }
 
 #[test]

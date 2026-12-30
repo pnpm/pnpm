@@ -404,6 +404,22 @@ fn save_catalog_flag_writes_the_default_catalog() {
 }
 
 #[test]
+fn save_catalog_fills_a_catalog_whose_last_entry_was_deleted() {
+    let (root, workspace, anchor) = setup();
+    write_manifest(&workspace, "{}");
+    append_workspace_yaml(&workspace, "catalog:\n  unused: 1.0.0\n");
+
+    run_ok(&workspace, &["config", "delete", "--location=project", "catalog.unused"]);
+    run_ok(&workspace, &["add", "--lockfile-only", "--save-catalog", &format!("{FOO}@1.0.0")]);
+
+    assert_eq!(dep_spec(&workspace, FOO).as_deref(), Some("catalog:"));
+    assert_eq!(catalog_snapshot(&workspace, FOO), ("1.0.0".to_string(), "1.0.0".to_string()));
+    run_ok(&workspace, &["install", "--frozen-lockfile", "--lockfile-only"]);
+
+    drop((root, anchor));
+}
+
+#[test]
 fn save_catalog_name_preserves_the_dependency_group() {
     let (root, workspace, anchor) = setup();
     write_manifest(&workspace, "{}");
