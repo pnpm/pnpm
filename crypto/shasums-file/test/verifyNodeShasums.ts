@@ -93,17 +93,6 @@ test('a key with pinned digests is trusted only for the pinned files', async () 
   await expect(fetchVerifiedNodeShasums(await fetchSigned(forged), SHASUMS_URL, [pinnedKey])).rejects.toThrow(/signature/i)
 })
 
-function historicalRelease () {
-  const fixtures = path.join(__dirname, 'fixtures/v22.22.0')
-  const body = fs.readFileSync(path.join(fixtures, 'SHASUMS256.txt'))
-  const fetch = mockFetch({
-    [SHASUMS_URL]: { ok: true, body: new Uint8Array(body) },
-    [`${SHASUMS_URL}.sig`]: { ok: true, body: new Uint8Array(fs.readFileSync(path.join(fixtures, 'SHASUMS256.txt.sig'))) },
-  })
-
-  return { body, fetch }
-}
-
 test('a release signed by a compromised key before it was revoked still verifies', async () => {
   const { body, fetch } = historicalRelease()
   await expect(fetchVerifiedNodeShasums(fetch, SHASUMS_URL)).resolves.toBe(body.toString('utf8'))
@@ -128,3 +117,14 @@ test('every compromised key is bundled', () => {
   const bundled = NODE_RELEASE_KEYS.map(({ fingerprint }) => fingerprint as string)
   expect(bundled).toEqual(expect.arrayContaining(Object.keys(COMPROMISED_NODE_RELEASE_KEYS)))
 })
+
+function historicalRelease () {
+  const fixtures = path.join(__dirname, 'fixtures/v22.22.0')
+  const body = fs.readFileSync(path.join(fixtures, 'SHASUMS256.txt'))
+  const fetch = mockFetch({
+    [SHASUMS_URL]: { ok: true, body: new Uint8Array(body) },
+    [`${SHASUMS_URL}.sig`]: { ok: true, body: new Uint8Array(fs.readFileSync(path.join(fixtures, 'SHASUMS256.txt.sig'))) },
+  })
+
+  return { body, fetch }
+}
