@@ -8,7 +8,9 @@ pub use pnpm_testing_utils_registry::bin::read_v11_bundle_path;
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_lockfile::{
+    EnvLockfile,
     Lockfile,
+    PackageKey,
     PkgName,
     ProjectSnapshot,
     SnapshotEntry,
@@ -1423,4 +1425,18 @@ pub fn with_pnpm_preparing_git_deps(
         .with_env("XDG_DATA_HOME", root.join("data"))
         .with_env("XDG_STATE_HOME", root.join("state"))
         .with_env("XDG_CACHE_HOME", root.join("cache-home"))
+}
+
+pub fn assert_pnpm_pin(workspace: &Path, version: &str) {
+    let env = EnvLockfile::read(workspace).expect("read env lockfile").expect("env document");
+    let pins = env.importers[EnvLockfile::ROOT_IMPORTER_KEY]
+        .package_manager_dependencies
+        .as_ref()
+        .expect("packageManagerDependencies");
+    assert_eq!(pins["pnpm"].version, version);
+    let pinned: PackageKey = format!("pnpm@{version}").parse().unwrap();
+    assert!(
+        env.packages[&pinned].resolution.checkable_integrity().is_some(),
+        "the env lockfile must pin the pnpm package by integrity",
+    );
 }

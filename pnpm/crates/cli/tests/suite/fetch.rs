@@ -944,13 +944,11 @@ fn alternating_filtered_fetches_keep_the_dependencies_of_skipped_local_directori
             .assert()
             .success();
         let current = fs::read_to_string(workspace.join("node_modules/.pnpm/lock.yaml")).unwrap();
-        let snapshots = current
-            .split("\nsnapshots:")
-            .nth(1)
-            .expect("a snapshots section");
+        let document: serde_json::Value = serde_json::from_str(&current).unwrap();
+        let snapshots = document["snapshots"].as_object().expect("a snapshots section");
         for dependency in [PROD_DEP, DEV_DEP] {
             assert!(
-                snapshots.contains(&format!("'{dependency}@100.0.0':")),
+                snapshots.contains_key(&format!("{dependency}@100.0.0")),
                 "after fetching {project}:\n{current}",
             );
             assert!(virtual_dep(&workspace, dependency).exists());

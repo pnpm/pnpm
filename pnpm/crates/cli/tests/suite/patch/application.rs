@@ -392,13 +392,11 @@ fn install_reads_patched_dependencies_written_by_pnpm_10() {
     let v13_lockfile_text = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
     save_wanted_lockfile_as_v9(&workspace);
     let v9_lockfile_text = fs::read_to_string(&lockfile_path).expect("read v9 pnpm-lock.yaml");
-    let pnpm_10_text = v9_lockfile_text.replace(
-        &format!("  is-positive@1.0.0: {patch_hash}\n"),
-        &format!(
-            "  is-positive@1.0.0:\n    hash: {patch_hash}\n    path: patches/is-positive@1.0.0.patch\n",
-        ),
-    );
-    assert_ne!(pnpm_10_text, v9_lockfile_text, "lockfile: {v9_lockfile_text}");
+    let mut document: serde_json::Value = serde_json::from_str(&v9_lockfile_text).unwrap();
+    let patch = &mut document["patchedDependencies"]["is-positive@1.0.0"];
+    assert_eq!(patch, &patch_hash);
+    *patch = serde_json::json!({"hash": patch_hash, "path": "patches/is-positive@1.0.0.patch"});
+    let pnpm_10_text = document.to_string();
     fs::write(&lockfile_path, &pnpm_10_text).expect("write the pnpm 10 lockfile");
 
     remove_dir_if_exists(&workspace.join("node_modules"));

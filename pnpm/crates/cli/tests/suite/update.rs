@@ -1645,11 +1645,7 @@ fn update_bumps_package_manager_and_non_downloaded_runtime_in_dev_engines() {
     assert_eq!(manifest["devEngines"]["packageManager"]["version"], "^10.5.0");
     assert_eq!(manifest["packageManager"], "pnpm@10.5.0");
     assert_eq!(manifest["devEngines"]["runtime"]["version"], "^22.5.0");
-    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
-    assert!(
-        lockfile.contains("packageManagerDependencies:") && lockfile.contains("pnpm@10.5.0:"),
-        "lockfile should record updated pnpm pin in packageManagerDependencies:\n{lockfile}",
-    );
+    _utils::assert_pnpm_pin(&workspace, "10.5.0");
 
     // `pnpm update --latest` bumps across majors to 11.0.0 and 24.0.0.
     pacquet(&workspace, ["update", "--latest", &registry_flag, &auth_file_flag]).assert().success();
@@ -1658,11 +1654,7 @@ fn update_bumps_package_manager_and_non_downloaded_runtime_in_dev_engines() {
     assert_eq!(manifest["devEngines"]["packageManager"]["version"], "^11.0.0");
     assert_eq!(manifest["packageManager"], "pnpm@11.0.0");
     assert_eq!(manifest["devEngines"]["runtime"]["version"], "^24.0.0");
-    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
-    assert!(
-        lockfile.contains("pnpm@11.0.0:"),
-        "lockfile should record latest pnpm pin in packageManagerDependencies:\n{lockfile}",
-    );
+    _utils::assert_pnpm_pin(&workspace, "11.0.0");
 
     // Explicit `pnpm update pnpm` selector skips pre-command PM enforcement and updates
     // `packageManager` and `engines.pnpm`.
