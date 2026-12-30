@@ -1,9 +1,9 @@
 use super::{
     WriteWorkspaceCatalogsError,
     installed_prune_versions,
+    lockfile_versions::record_resolved_package_versions,
     post_install_prune,
     prune_against_project_lockfiles,
-    record_resolved_package_versions,
 };
 use pnpm_config::Config;
 use pnpm_lockfile::{
@@ -393,7 +393,6 @@ async fn a_malformed_env_document_fails_permissions_pruning() {
         &manifest,
     )
     .await
-    .map(|_| ())
     .expect_err("a malformed env document cannot vouch for config dependencies");
     assert!(matches!(error, WriteWorkspaceCatalogsError::LoadLockfile(_)), "{error:?}");
 }

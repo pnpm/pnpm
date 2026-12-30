@@ -2,10 +2,12 @@ use super::{
     PrunedInstallExclusions,
     WriteWorkspaceCatalogsError,
     derive_workspace_dir,
+    lockfile_versions::{
+        project_lockfile_versions,
+        record_config_dependency_versions,
+        record_lockfile_packages,
+    },
     project_lockfile_dirs,
-    project_lockfile_versions,
-    record_config_dependency_versions,
-    record_lockfile_packages,
 };
 use pnpm_config::Config;
 use pnpm_package_manifest::DependencyGroup;
@@ -127,7 +129,7 @@ pub(super) fn prune_unresolved_entries<Sink: Reporter>(
     workspace_dir: &Path,
     locked: LockedVersions,
     workspace_package_names: &[String],
-) -> Result<PrunedExclusions, WriteWorkspaceCatalogsError> {
+) -> Result<(PrunedExclusions, ResolvedPackageVersions), WriteWorkspaceCatalogsError> {
     let LockedVersions { resolved, mature } = locked;
     if let Some(excludes) = config.trust_exclusions_to_check_for_warnings()
         && let Some(message) = unused_trust_warning(excludes, &resolved)
@@ -135,21 +137,23 @@ pub(super) fn prune_unresolved_entries<Sink: Reporter>(
         emit_global_warning::<Sink>(&message);
     }
     if !prunes_workspace_entries(config) {
-        return Ok(PrunedExclusions::default());
+        return Ok(Default::default());
     }
     let versions = PruneVersions::new(config, resolved, workspace_package_names);
-    if !mature.is_empty() {
-        let still_excluded = without_versions(&versions.including_workspace, &mature);
-        match write_pruned_entries(config, workspace_dir, &versions, &still_excluded) {
-            Ok(pruned) => return Ok(pruned),
-            // The date alone must not make an install fail.
-            Err(error) => emit_global_warning::<Sink>(&format!(
-                "Could not remove the minimumReleaseAge exclusions that are no longer needed. {}",
-                pnpm_network::redact_and_sanitize(&error.to_string()),
-            )),
-        }
-    }
-    write_pruned_entries(config, workspace_dir, &versions, &versions.including_workspace)
+    let still_excluded = without_versions(&versions.including_workspace, &mature);
+    let error = match write_pruned_entries(config, workspace_dir, &versions, &still_excluded) {
+        Ok(pruned) => return Ok((pruned, mature)),
+        Err(error) if mature.is_empty() => return Err(error),
+        Err(error) => error,
+    };
+    // The date alone must not make an install fail.
+    let pruned =
+        write_pruned_entries(config, workspace_dir, &versions, &versions.including_workspace)?;
+    emit_global_warning::<Sink>(&format!(
+        "Could not remove the minimumReleaseAge exclusions that are no longer needed. {}",
+        pnpm_network::redact_and_sanitize(&error.to_string()),
+    ));
+    Ok((pruned, ResolvedPackageVersions::new()))
 }
 
 fn without_versions(

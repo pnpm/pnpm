@@ -175,7 +175,6 @@ where
     ) -> Result<(), InstallError> {
         let (config, manifest) = (self.context.config, self.context.manifest);
         let wanted = self.context.lockfile;
-        let record_state = self.records_pruned_exclusions(&options);
         let outcome = Box::pin(self.run_inner_impl::<Reporter>(
             options,
             tool_resolver,
@@ -195,34 +194,9 @@ where
             }
             return Ok(());
         };
-        let installed = record_state
-            .then(|| {
-                super::InstalledWorkspaceState::from_project(
-                    config.lockfile_dir_for(&workspace_manifest_dir),
-                    config,
-                )
-            })
-            .flatten();
-        let pruned =
-            post_install_prune::<Reporter>(config, Some(&workspace_manifest_dir), manifest)
-                .await
-                .map_err(InstallError::WriteWorkspaceManifest)?;
-        if let Some(installed) = installed {
-            installed.record_pruned_exclusions::<Reporter>(config, &pruned);
-        }
-        Ok(())
-    }
-
-    fn records_pruned_exclusions(&self, options: &InstallRunOptions<'_, '_>) -> bool {
-        let config = self.context.config;
-        options.save.workspace_state
-            && config.shares_one_lockfile()
-            && crate::PrunedInstallExclusions::enabled(config)
-            && !mode::effective_lockfile_only(
-                config,
-                self.execution.lockfile_only,
-                options.rebuild.as_ref(),
-            )
+        post_install_prune::<Reporter>(config, Some(&workspace_manifest_dir), manifest)
+            .await
+            .map_err(InstallError::WriteWorkspaceManifest)
     }
 
     /// Whether this run owes the [`post_install_prune`] pass over the

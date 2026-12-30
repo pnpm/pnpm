@@ -67,7 +67,6 @@ impl DedicatedProjectRuns<'_> {
     {
         let caches = DedicatedCaches {
             installed_states: (self.prunes_workspace()
-                && self.sync_injected_deps
                 && pnpm_package_manager::PrunedInstallExclusions::enabled(self.config))
             .then(Default::default),
             ..Default::default()

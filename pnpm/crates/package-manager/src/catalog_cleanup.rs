@@ -16,6 +16,13 @@ pub(crate) use exclusions::{
     repeat_install_trust_warning,
 };
 
+use crate::install::InstalledWorkspaceState;
+use lockfile_versions::{
+    config_dependency_lockfile,
+    project_lockfile_versions,
+    record_config_dependency_versions,
+    record_lockfile_packages,
+};
 use mature_exclusions::ExcludedPackages;
 
 use derive_more::{
@@ -26,12 +33,8 @@ use miette::Diagnostic;
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config::Config;
 use pnpm_lockfile::{
-    EnvLockfile,
     LoadLockfileError,
     Lockfile,
-    PackageKey,
-    prune_env_lockfile,
-    retain_config_dependencies,
 };
 use pnpm_package_manifest::{
     PackageManifest,
@@ -209,6 +212,9 @@ fn derive_workspace_dir(
 pub struct PrunedInstallExclusions {
     pub(crate) lockfiles: std::collections::BTreeMap<PathBuf, String>,
     pub(crate) edits: PrunedExclusions,
+    /// The versions pruned because they pass the age check without their
+    /// entry. The lockfiles may still record them.
+    pub(crate) mature: ResolvedPackageVersions,
 }
 
 impl PrunedInstallExclusions {
@@ -240,19 +246,29 @@ impl PrunedInstallExclusions {
 /// off, when lockfile persistence is disabled (`lockfile: false`, the
 /// on-disk lockfile would be stale), and when no lockfile exists,
 /// mirroring the `all_projects` guard of the catalog cleanup.
+///
+/// The pass also applies its edits to the recorded install state, so the
+/// next dependency check does not take them for a settings change.
 pub(crate) async fn post_install_prune<Sink: Reporter>(
     config: &Config,
     workspace_dir: Option<&Path>,
     current_manifest: &PackageManifest,
-) -> Result<PrunedInstallExclusions, WriteWorkspaceCatalogsError> {
+) -> Result<(), WriteWorkspaceCatalogsError> {
     if !config.lockfile || !config.shares_one_lockfile() {
-        return Ok(PrunedInstallExclusions::default());
+        return Ok(());
     }
-    exclusions::check_after_install::<Sink>(config, async {
+    let mut installed = None;
+    let pruned = exclusions::check_after_install::<Sink>(config, async {
         let workspace_dir = match workspace_dir {
             Some(dir) => dir.to_path_buf(),
             None => derive_workspace_dir(config, current_manifest)?,
         };
+        if PrunedInstallExclusions::enabled(config) {
+            installed = InstalledWorkspaceState::from_project(
+                config.lockfile_dir_for(&workspace_dir),
+                config,
+            );
+        }
         let package_names = permission_kept_project_names(config, &workspace_dir)?;
         prune_from_project_lockfiles::<Sink>(
             config,
@@ -262,7 +278,11 @@ pub(crate) async fn post_install_prune<Sink: Reporter>(
         )
         .await
     })
-    .await
+    .await?;
+    if let Some(installed) = installed {
+        installed.record_pruned_exclusions::<Sink>(config, &pruned);
+    }
+    Ok(())
 }
 
 /// The workspace project names whose permission entries a
@@ -376,71 +396,13 @@ async fn prune_from_project_lockfiles<'a, Sink: Reporter>(
         excluded.record(&env.packages);
     }
     let mature = excluded.mature_versions(config).await;
-    pruned.edits = exclusions::prune_unresolved_entries::<Sink>(
+    (pruned.edits, pruned.mature) = exclusions::prune_unresolved_entries::<Sink>(
         config,
         workspace_dir,
         exclusions::LockedVersions { resolved, mature },
         &names,
     )?;
     Ok(pruned)
-}
-
-fn project_lockfile_versions<'a>(
-    config: &Config,
-    workspace_dir: &Path,
-    project_dirs: impl IntoIterator<Item = &'a Path>,
-    mut on_lockfile: impl FnMut(&Path, &Lockfile, String) -> Result<(), WriteWorkspaceCatalogsError>,
-) -> Result<Option<ResolvedPackageVersions>, WriteWorkspaceCatalogsError> {
-    let mut resolved = ResolvedPackageVersions::new();
-    for project_dir in project_dirs {
-        let root = config.lockfile_dir_for(project_dir);
-        // The lockfile the install wrote: the branch lockfile when one is
-        // configured and not merged.
-        let installed =
-            Lockfile::load_wanted_with_digest(&root.join(config.wanted_lockfile_name()));
-        let Some((lockfile, digest)) =
-            installed.map_err(WriteWorkspaceCatalogsError::LoadLockfile)?
-        else {
-            return Ok(None);
-        };
-        on_lockfile(root, &lockfile, digest)?;
-        record_lockfile_packages(&lockfile, &mut resolved);
-    }
-    record_config_dependency_versions(config, workspace_dir, &mut resolved)?;
-    Ok(Some(resolved))
-}
-
-fn record_config_dependency_versions(
-    config: &Config,
-    workspace_dir: &Path,
-    resolved: &mut ResolvedPackageVersions,
-) -> Result<(), WriteWorkspaceCatalogsError> {
-    if checks_workspace_entries(config)
-        && let Some(env) = config_dependency_lockfile(config, workspace_dir)?
-    {
-        record_resolved_package_versions(env.snapshots.keys(), resolved);
-    }
-    Ok(())
-}
-
-/// The env lockfile, reduced to what the declared config dependencies and the
-/// package manager reach.
-fn config_dependency_lockfile(
-    config: &Config,
-    workspace_dir: &Path,
-) -> Result<Option<EnvLockfile>, WriteWorkspaceCatalogsError> {
-    let Some(mut env) = EnvLockfile::read(config.root_project_manifest_dir(workspace_dir))
-        .map_err(WriteWorkspaceCatalogsError::LoadLockfile)?
-    else {
-        return Ok(None);
-    };
-    retain_config_dependencies(&mut env, |name| {
-        config.config_dependencies
-            .as_ref()
-            .is_some_and(|dependencies| dependencies.contains_key(name))
-    });
-    prune_env_lockfile(&mut env);
-    Ok(Some(env))
 }
 
 /// Pruning can run after a lockfile-only install. Use the lockfile bytes the
@@ -467,46 +429,6 @@ pub(crate) fn installed_prune_versions(
     record_lockfile_packages(&installed, &mut versions);
     exclusions::record_linked_names(config, lockfile_root, &installed, &mut names).ok()?;
     Some(PruneVersions::new(config, versions, &names))
-}
-
-fn record_lockfile_packages(lockfile: &Lockfile, resolved: &mut ResolvedPackageVersions) {
-    record_resolved_package_versions(
-        lockfile.snapshots.iter().flat_map(|snapshots| snapshots.keys()),
-        resolved,
-    );
-}
-
-/// Adds each snapshot key to `resolved` with its resolved version.
-/// A registry-qualified slot (`<name>@<registryName>:<version>`)
-/// registers the version after the prefix. `PkgVerPeer::version_semver`
-/// treats it as opaque for reuse/preference paths, but here the version
-/// within the named registry is exactly what a versioned exclude entry
-/// names. Packages resolved from a non-semver source (git, tarball,
-/// `file:`) register only their name: their presence can still be
-/// confirmed (a bare-name exclude entry survives), but no exact version
-/// can (a versioned entry is pruned). A `crate:` tool also registers its
-/// version under `crate:<name>`, the name its exclude entries use.
-fn record_resolved_package_versions<'a>(
-    keys: impl IntoIterator<Item = &'a PackageKey>,
-    resolved: &mut ResolvedPackageVersions,
-) {
-    for key in keys {
-        if let Some(version) = key.suffix.crate_version() {
-            resolved
-                .entry(format!("crate:{}", key.name))
-                .or_default()
-                .insert(version.to_string());
-        }
-        let versions = resolved.entry(key.name.to_string()).or_default();
-        versions.extend(recorded_version(key));
-    }
-}
-
-fn recorded_version(key: &PackageKey) -> Option<String> {
-    key.suffix
-        .version_semver()
-        .or_else(|| key.suffix.registry_qualified().map(|(_, version)| version))
-        .map(ToString::to_string)
 }
 
 /// Every project manifest under `workspace_dir`, read from disk. An
@@ -552,6 +474,7 @@ fn manifest_refs_with_current<'a>(
 }
 
 mod exclusions;
+mod lockfile_versions;
 mod mature_exclusions;
 
 #[cfg(test)]

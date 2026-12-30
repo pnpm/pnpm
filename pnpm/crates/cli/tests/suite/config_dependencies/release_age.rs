@@ -12,8 +12,12 @@ use pnpm_testing_utils_registry::bin::{
 };
 use std::{
     fs,
-    path::Path,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
+use tempfile::TempDir;
 
 fn declare_config_dependency(workspace: &Path, specifier: &str) {
     declare_named_config_dependency(workspace, "@pnpm.e2e/bravo-dep", specifier);
@@ -199,58 +203,112 @@ fn config_dependency_with_an_optional_dependency_newer_than_minimum_release_age_
     drop((root, mock_instance));
 }
 
-/// Pruning removes the exact versions that became old enough, also on a
-/// frozen install, and the next frozen install accepts the result.
 #[test]
 fn frozen_install_prunes_the_excluded_versions_that_are_old_enough() {
-    let CommandTempCwd { root, workspace, npmrc_info, .. } =
-        CommandTempCwd::init().add_mocked_registry();
-    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    declare_config_dependency(&workspace, "1.0.0");
-    fs::write(
-        workspace.join("package.json"),
-        serde_json::json!({
+    let project = ProjectWithExcludedVersions::new(&[]);
+    for _ in 0..2 {
+        fs::remove_dir_all(project.workspace.join("node_modules")).expect("remove node_modules");
+        project.assert_prunes(&["install", "--frozen-lockfile"]);
+    }
+}
+
+#[test]
+fn pruning_old_enough_versions_keeps_a_project_with_a_pnpmfile_up_to_date() {
+    let project = ProjectWithExcludedVersions::new(&[(".pnpmfile.cjs", "module.exports = {}\n")]);
+    fs::remove_dir_all(project.workspace.join("node_modules")).expect("remove node_modules");
+    project.assert_prunes(&["install", "--frozen-lockfile"]);
+}
+
+#[test]
+fn commands_that_change_dependencies_prune_the_old_enough_versions() {
+    for command in
+        [&["add", "@pnpm.e2e/bravo-dep@1.1.0"][..], &["remove", "unused"], &["update"], &["dedupe"]]
+    {
+        ProjectWithExcludedVersions::new(&[]).assert_prunes(command);
+    }
+}
+
+#[test]
+fn commands_prune_the_old_enough_versions_with_dedicated_lockfiles() {
+    for command in [
+        &["--recursive", "install", "--frozen-lockfile"][..],
+        &["--recursive", "remove", "unused"],
+        &["--recursive", "update"],
+        &["dedupe"],
+    ] {
+        let project = ProjectWithExcludedVersions::new(&[(
+            "member/package.json",
+            r#"{"name": "member", "dependencies": {"unused": "npm:@pnpm.e2e/bravo-dep@1.0.1"}}"#,
+        )]);
+        project.assert_prunes(command);
+    }
+}
+
+/// An installed project that excludes `@pnpm.e2e/bravo-dep` 1.0.0, 1.0.1, and
+/// 1.1.0. All of them stay in the lockfile, and only 1.1.0 is too new.
+/// The project becomes a workspace with dedicated lockfiles if `files`
+/// contain a member.
+struct ProjectWithExcludedVersions {
+    workspace: PathBuf,
+    _registry: (TempDir, AddMockedRegistry),
+}
+
+impl ProjectWithExcludedVersions {
+    fn new(files: &[(&str, &str)]) -> Self {
+        let CommandTempCwd { root, workspace, npmrc_info, .. } =
+            CommandTempCwd::init().add_mocked_registry();
+        declare_config_dependency(&workspace, "1.0.0");
+        let manifest = serde_json::json!({
             "dependencies": {
                 "@pnpm.e2e/bravo-dep": "1.1.0",
                 "old": "npm:@pnpm.e2e/bravo-dep@1.0.1",
+                "unused": "npm:@pnpm.e2e/bravo-dep@1.0.1",
             },
-        })
-        .to_string(),
-    )
-    .expect("write package.json");
-    set_minimum_release_age(&workspace, bravo_dep_mature_up_to_1_0_1_minimum_release_age());
-    append_workspace_yaml_key(
-        &workspace,
-        "minimumReleaseAgeExclude",
-        "['@pnpm.e2e/bravo-dep@1.0.0 || 1.0.1 || 1.1.0']",
-    );
-    let excludes = || {
-        let yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml"))
+        });
+        fs::write(workspace.join("package.json"), manifest.to_string())
+            .expect("write package.json");
+        for (path, content) in files {
+            let path = workspace.join(path);
+            fs::create_dir_all(path.parent().expect("parent dir")).expect("create parent dir");
+            fs::write(path, content).expect("write project file");
+        }
+        if workspace.join("member").exists() {
+            append_workspace_yaml_key(&workspace, "packages", "[member]");
+            append_workspace_yaml_key(&workspace, "sharedWorkspaceLockfile", "false");
+        }
+        set_minimum_release_age(&workspace, bravo_dep_mature_up_to_1_0_1_minimum_release_age());
+        append_workspace_yaml_key(
+            &workspace,
+            "minimumReleaseAgeExclude",
+            "['@pnpm.e2e/bravo-dep@1.0.0 || 1.0.1 || 1.1.0']",
+        );
+        let project = Self { workspace, _registry: (root, npmrc_info) };
+        project.run(&["install"]);
+        assert_eq!(project.excludes(), ["@pnpm.e2e/bravo-dep@1.0.0 || 1.0.1 || 1.1.0"]);
+        append_workspace_yaml_key(&project.workspace, "minimumReleaseAgeExcludePrune", "true");
+        append_workspace_yaml_key(&project.workspace, "verifyDepsBeforeRun", "error");
+        project
+    }
+
+    fn assert_prunes(&self, command: &[&str]) {
+        eprintln!("pnpm {}", command.join(" "));
+        self.run(command);
+        assert_eq!(self.excludes(), ["@pnpm.e2e/bravo-dep@1.1.0"]);
+        self.run(&["exec", "node", "--version"]);
+    }
+
+    fn run(&self, args: &[&str]) {
+        pnpm_at(&self.workspace)
+            .with_args(args)
+            .assert()
+            .success();
+    }
+
+    fn excludes(&self) -> Vec<String> {
+        let yaml = fs::read_to_string(self.workspace.join("pnpm-workspace.yaml"))
             .expect("read workspace settings");
         let settings: pnpm_config::WorkspaceSettings =
             serde_saphyr::from_str(&yaml).expect("parse settings");
-        settings.minimum_release_age_exclude
-    };
-    pnpm_at(&workspace)
-        .with_arg("install")
-        .assert()
-        .success();
-    assert_eq!(excludes(), Some(vec!["@pnpm.e2e/bravo-dep@1.0.0 || 1.0.1 || 1.1.0".into()]));
-
-    append_workspace_yaml_key(&workspace, "minimumReleaseAgeExcludePrune", "true");
-    for _ in 0..2 {
-        fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-        pnpm_at(&workspace)
-            .with_args(["install", "--frozen-lockfile"])
-            .assert()
-            .success();
-        assert_eq!(excludes(), Some(vec!["@pnpm.e2e/bravo-dep@1.1.0".into()]));
+        settings.minimum_release_age_exclude.unwrap_or_default()
     }
-    append_workspace_yaml_key(&workspace, "verifyDepsBeforeRun", "error");
-    pnpm_at(&workspace)
-        .with_args(["exec", "node", "--version"])
-        .assert()
-        .success();
-
-    drop((root, mock_instance));
 }

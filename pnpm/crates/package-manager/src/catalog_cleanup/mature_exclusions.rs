@@ -1,7 +1,7 @@
 //! Finds the exact versions in `minimumReleaseAgeExclude` that pass the age
 //! check without their entry.
 
-use super::recorded_version;
+use super::lockfile_versions::recorded_version;
 use crate::{
     build_resolution_verifiers,
     install_http_client,
@@ -19,7 +19,6 @@ use pnpm_lockfile::{
     LockfileResolution,
     PackageKey,
     PackageMetadata,
-    PkgName,
 };
 use pnpm_resolving_resolver_base::{
     ResolutionVerification,
@@ -27,20 +26,16 @@ use pnpm_resolving_resolver_base::{
     VerifyCtx,
 };
 use pnpm_workspace_manifest_writer::ResolvedPackageVersions;
-use std::sync::Arc;
+use std::{
+    collections::HashMap,
+    sync::Arc,
+};
 
 /// The locked packages an exact-version exclusion covers.
 pub(super) struct ExcludedPackages {
     policy: Option<PackageVersionPolicy>,
-    packages: Vec<ExcludedPackage>,
-}
-
-#[derive(PartialEq)]
-struct ExcludedPackage {
-    name: PkgName,
-    version: String,
-    registry_name: Option<String>,
-    resolution: LockfileResolution,
+    /// Lockfiles can record different resolutions under one key.
+    packages: HashMap<PackageKey, Vec<LockfileResolution>>,
 }
 
 impl ExcludedPackages {
@@ -51,7 +46,7 @@ impl ExcludedPackages {
             .as_deref()
             .filter(|_| checks_age)
             .and_then(exact_version_policy);
-        Self { policy, packages: Vec::new() }
+        Self { policy, packages: HashMap::new() }
     }
 
     pub(super) const fn is_active(&self) -> bool {
@@ -68,16 +63,9 @@ impl ExcludedPackages {
             if !policy.matches_version(&key.name.to_string(), &version) {
                 continue;
             }
-            let package = ExcludedPackage {
-                name: key.name.clone(),
-                version,
-                registry_name: key.suffix
-                    .registry_qualified()
-                    .map(|(registry_name, _)| registry_name.to_string()),
-                resolution: metadata.resolution.clone(),
-            };
-            if !self.packages.contains(&package) {
-                self.packages.push(package);
+            let resolutions = self.packages.entry(key.clone()).or_default();
+            if !resolutions.contains(&metadata.resolution) {
+                resolutions.push(metadata.resolution.clone());
             }
         }
     }
@@ -93,22 +81,27 @@ impl ExcludedPackages {
         let verdicts = join_all(
             self.packages
                 .iter()
-                .map(|package| package.is_mature(&verifiers)),
+                .flat_map(|(key, resolutions)| {
+                    resolutions
+                        .iter()
+                        .map(move |resolution| (key, resolution))
+                })
+                .map(async |(key, resolution)| (key, is_mature(key, resolution, &verifiers).await)),
         )
         .await;
-        let (passed, failed): (Vec<_>, Vec<_>) = self.packages
-            .iter()
-            .zip(verdicts)
-            .partition(|(_, is_mature)| *is_mature);
-        for (package, _) in passed {
+        let (passed, failed): (Vec<_>, Vec<_>) =
+            verdicts.into_iter().partition(|(_, is_mature)| *is_mature);
+        for (key, _) in passed {
             mature
-                .entry(package.name.to_string())
+                .entry(key.name.to_string())
                 .or_default()
-                .insert(package.version.clone());
+                .extend(recorded_version(key));
         }
-        for (package, _) in failed {
-            if let Some(versions) = mature.get_mut(&package.name.to_string()) {
-                versions.remove(&package.version);
+        for (key, _) in failed {
+            if let (Some(versions), Some(version)) =
+                (mature.get_mut(&key.name.to_string()), recorded_version(key))
+            {
+                versions.remove(&version);
             }
         }
         mature.retain(|_, versions| !versions.is_empty());
@@ -116,26 +109,26 @@ impl ExcludedPackages {
     }
 }
 
-impl ExcludedPackage {
-    async fn is_mature(&self, verifiers: &[Arc<dyn ResolutionVerifier>]) -> bool {
-        let ctx = VerifyCtx {
-            name: &self.name,
-            version: &self.version,
-            registry_name: self.registry_name.as_deref(),
-        };
-        for verifier in verifiers {
-            // A verifier passes a resolution it does not check, which proves nothing.
-            if !verifier.might_verify(&self.resolution, ctx)
-                || !matches!(
-                    verifier.verify(&self.resolution, ctx).await,
-                    ResolutionVerification::Ok,
-                )
-            {
-                return false;
-            }
+async fn is_mature(
+    key: &PackageKey,
+    resolution: &LockfileResolution,
+    verifiers: &[Arc<dyn ResolutionVerifier>],
+) -> bool {
+    let Some(version) = recorded_version(key) else { return false };
+    let ctx = VerifyCtx {
+        name: &key.name,
+        version: &version,
+        registry_name: key.suffix.registry_qualified().map(|(registry_name, _)| registry_name),
+    };
+    for verifier in verifiers {
+        // A verifier passes a resolution it does not check, which proves nothing.
+        if !verifier.might_verify(resolution, ctx)
+            || !matches!(verifier.verify(resolution, ctx).await, ResolutionVerification::Ok)
+        {
+            return false;
         }
-        true
     }
+    true
 }
 
 /// The install's own age check, without the exclusions and with a missing

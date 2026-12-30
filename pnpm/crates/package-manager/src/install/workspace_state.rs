@@ -34,6 +34,7 @@ use crate::{
 use pnpm_config::{
     Config,
     NodeLinker,
+    version_policy::drop_package_version_specs,
 };
 use pnpm_deps_restorer::ImporterModulesDirs;
 use pnpm_modules_yaml::Clock;
@@ -86,7 +87,11 @@ impl InstalledWorkspaceState {
             return;
         };
         if state == published {
-            record_pruned_exclusions(&mut state, config, digest, &pruned.edits);
+            if lockfile_covers_state(&state, digest) {
+                record_pruned_exclusions(&mut state, config, &pruned.edits);
+            } else {
+                record_mature_versions(&mut state, config, pruned);
+            }
             if state.settings != published.settings {
                 update_workspace_state_or_warn::<Reporter>(&root, &state, config);
             }
@@ -96,19 +101,42 @@ impl InstalledWorkspaceState {
 
 /// A workspace-wide policy edit covers every recorded project only when their
 /// validation records all refer to the lockfile used to prune it.
-fn record_pruned_exclusions(
+fn lockfile_covers_state(state: &WorkspaceState, digest: &str) -> bool {
+    state.pnpmfiles.is_empty()
+        && state.validation
+            .as_ref()
+            .is_some_and(|validation| {
+                validation.lockfile.as_deref() == Some(digest)
+                    && validation.lockfiles.is_empty()
+            })
+}
+
+/// Drop the versions that no longer need an entry from the recorded list. That
+/// holds for any lockfile. The dependency check accounts for the versions
+/// pruned because the lockfile no longer records them.
+fn record_mature_versions(
     state: &mut WorkspaceState,
     config: &Config,
-    digest: &str,
-    pruned: &pnpm_workspace_manifest_writer::PrunedExclusions,
+    pruned: &crate::PrunedInstallExclusions,
 ) {
-    let Some(validation) = &state.validation else { return };
-    if validation.lockfile.as_deref() != Some(digest)
-        || !validation.lockfiles.is_empty()
-        || !state.pnpmfiles.is_empty()
+    let Some(change) = &pruned.edits.minimum_release_age else { return };
+    let recorded = &mut state.settings.minimum_release_age_exclude;
+    if pruned.mature.is_empty()
+        || config.boot_overrides.minimum_release_age_exclude.is_some()
+        || recorded.as_ref() != Some(&change.before)
     {
         return;
     }
+    let after = change.after.as_deref().unwrap_or_default();
+    let remaining = drop_package_version_specs(&change.before, &pruned.mature, after);
+    *recorded = if remaining.is_empty() { change.after.clone() } else { Some(remaining) };
+}
+
+fn record_pruned_exclusions(
+    state: &mut WorkspaceState,
+    config: &Config,
+    pruned: &pnpm_workspace_manifest_writer::PrunedExclusions,
+) {
     for (setting, change, overridden, inherited) in [
         (
             &mut state.settings.minimum_release_age_exclude,
