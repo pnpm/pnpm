@@ -34,9 +34,11 @@ impl ConfigFile {
             .unwrap_or_else(|| Path::new("."));
         if entry.is_none() {
             fs::create_dir_all(directory)?;
-            return Ok(Self { parent: OpenDir::open(directory)?, name, file: None });
         }
-        let parent = OpenDir::open(directory)?;
+        let parent = OpenDir::open_for_traversal(directory)?;
+        if entry.is_none() {
+            return Ok(Self { parent, name, file: None });
+        }
         let file = parent
             .open_descendant_file(Path::new(&name))?
             .ok_or_else(|| {

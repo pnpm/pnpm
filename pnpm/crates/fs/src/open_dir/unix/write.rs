@@ -64,12 +64,9 @@ fn stage_update(mut file: File, original: &File, bytes: &[u8]) -> io::Result<Met
     if !expected.is_file() || staged.uid() != expected.uid() {
         return Err(io::Error::new(ErrorKind::PermissionDenied, "Cannot preserve file ownership"));
     }
-    // With a POSIX ACL, chmod changes the mask for named users and groups.
-    // Applying only the mode can give them access to a private config.
-    #[cfg(any(target_os = "linux", target_os = "android"))]
-    if pnpm_ffi_fs::has_file_extended_attribute(original, c"system.posix_acl_access")?
-        || pnpm_ffi_fs::has_file_extended_attribute(&file, c"system.posix_acl_access")?
-    {
+    // chmod can widen a POSIX ACL mask or leave inherited macOS grants intact.
+    #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
+    if pnpm_ffi_fs::has_file_access_acl(original)? || pnpm_ffi_fs::has_file_access_acl(&file)? {
         return Err(io::Error::new(
             ErrorKind::PermissionDenied,
             "Cannot preserve file access control lists",

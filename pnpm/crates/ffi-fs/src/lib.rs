@@ -56,8 +56,8 @@ pub use dir_handle::{
 pub use exchange::exchange_dirents;
 #[cfg(target_os = "macos")]
 pub use extended_attribute::has_extended_attribute;
-#[cfg(any(target_os = "linux", target_os = "android"))]
-pub use extended_attribute::has_file_extended_attribute;
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
+pub use extended_attribute::has_file_access_acl;
 #[cfg(unix)]
 pub use fifo::create_fifo;
 pub use file_mode::FileMode;

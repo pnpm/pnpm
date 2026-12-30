@@ -478,6 +478,26 @@ fn append_to_an_existing_config_file() {
     assert_eq!(written, "\n# pnpm\nexport FOO=1\n# pnpm end\n");
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn setup_needs_no_directory_listing_for_a_known_config_name() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = tempfile::tempdir().unwrap();
+    let config_file = dir.path().join(".bashrc");
+    let content = wrap_section("pnpm", "export BAR=2");
+    let update = || update_shell_config(&config_file, &content, &[], &opts(false));
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o300)).unwrap();
+    let created = update();
+    fs::write(&config_file, "export FOO=1").unwrap();
+    let appended = update();
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+
+    assert_eq!(created.unwrap().0, ConfigFileChangeType::Created);
+    assert_eq!(appended.unwrap().0, ConfigFileChangeType::Appended);
+    assert_eq!(fs::read_to_string(config_file).unwrap(), format!("export FOO=1\n{content}\n"));
+}
+
 #[cfg(unix)]
 #[test]
 fn appending_preserves_owner_only_permissions() {
