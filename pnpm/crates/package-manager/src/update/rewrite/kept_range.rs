@@ -1,4 +1,7 @@
-use crate::package_manifest_prefix;
+use crate::{
+    manifest_spec_bumps::split_registry_alias,
+    package_manifest_prefix,
+};
 use node_semver::Version;
 use pnpm_reporter::{
     LogEvent,
@@ -26,7 +29,8 @@ pub(in super::super) enum KeptRangeVerdict {
 }
 
 /// The declaration an update that does not save may write: only a version the
-/// kept range already admits.
+/// kept range already admits. An aliased declaration is never rewritten, since
+/// the bare version would drop the package it names.
 pub(in super::super) fn kept_range_rewrite<Reporter: pnpm_reporter::Reporter>(
     rewrite_ctx: &LatestRewriteCtx<'_, '_>,
     name: &str,
@@ -34,7 +38,11 @@ pub(in super::super) fn kept_range_rewrite<Reporter: pnpm_reporter::Reporter>(
     previous: &str,
 ) -> MatchedRewrite {
     match judge_against_kept_range(requested, previous) {
-        KeptRangeVerdict::Admitted => MatchedRewrite::Target(Some(requested.to_string())),
+        KeptRangeVerdict::Admitted => {
+            let aliased =
+                split_registry_alias(previous).is_some_and(|(prefix, _)| !prefix.is_empty());
+            MatchedRewrite::Target((!aliased).then(|| requested.to_string()))
+        }
         KeptRangeVerdict::Excluded => {
             Reporter::emit(&LogEvent::Pnpm(PnpmLog {
                 level: LogLevel::Warn,
@@ -58,7 +66,8 @@ pub(in super::super) fn kept_range_rewrite<Reporter: pnpm_reporter::Reporter>(
     }
 }
 
-/// Judge a requested specifier against the range the manifest keeps.
+/// Judge a requested specifier against the range the manifest keeps, which an
+/// `npm:` or `jsr:` alias states behind the package name.
 ///
 /// Only a concrete version gets a verdict. Matching a version against a range
 /// is exact; deciding whether one *range* is contained by another is not, so a
@@ -66,8 +75,11 @@ pub(in super::super) fn kept_range_rewrite<Reporter: pnpm_reporter::Reporter>(
 ///
 /// [`Undecided`]: KeptRangeVerdict::Undecided
 pub(in super::super) fn judge_against_kept_range(requested: &str, kept: &str) -> KeptRangeVerdict {
-    let (Ok(requested), Some(kept)) = (Version::parse(requested), parse_strict_semver_range(kept))
-    else {
+    let kept = split_registry_alias(kept)
+        .map(|(_, range)| range)
+        .filter(|range| !range.is_empty())
+        .and_then(parse_strict_semver_range);
+    let (Ok(requested), Some(kept)) = (Version::parse(requested), kept) else {
         return KeptRangeVerdict::Undecided;
     };
     if requested.satisfies(&kept) { KeptRangeVerdict::Admitted } else { KeptRangeVerdict::Excluded }
