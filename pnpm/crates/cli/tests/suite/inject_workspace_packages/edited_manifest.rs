@@ -203,6 +203,23 @@ fn compatible_update_moves_the_range_a_copied_publish_directory_records() {
     assert_eq!(read_manifest(&fixture.app.join("node_modules/lib")), built);
 }
 
+#[test]
+fn compatible_update_moves_the_recorded_range_when_a_sibling_publishes_from_the_project() {
+    let fixture = InjectionFixture::new(InjectedDeps::Copied);
+    fixture.workspace.append_workspace_yaml("lockfile:\n  format: v13\n");
+    fixture.write_lib(json!({ "dependencies": { DEP: "^100.0.0" } }));
+    let sibling = fixture.workspace.project("sibling", "sibling", ManifestDeps::default());
+    write_manifest_value(
+        &sibling,
+        &json!({
+            "name": "sibling",
+            "version": "1.0.0",
+            "publishConfig": { "directory": "../lib" },
+        }),
+    );
+    fixture.assert_range_moves(&["update"], "dependencies", "^100.1.0");
+}
+
 /// Every lockfile format records the peer ranges of an injected copy.
 #[test]
 fn peer_update_moves_the_peer_range_the_injected_copy_records() {

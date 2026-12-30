@@ -41,33 +41,52 @@ pub(super) fn apply_injected_copy_bumps(
 }
 
 /// The bumps a copy records, by the directory it is made from, relative to the
-/// lockfile. The project that publishes from a directory describes the copies
-/// of it, even when the directory is another project.
+/// lockfile. They come from the project whose manifest describes the directory:
+/// the nearest one above it that publishes from it, else the one in it. See
+/// [`pnpm_resolving_local_resolver::local_directory_manifest`].
 fn bumps_by_copied_dir<'a>(
     lockfile: &Lockfile,
     manifests: &'a ImporterBumps,
     declarations: &ImporterDeclarations<'_>,
 ) -> HashMap<PathBuf, Vec<&'a ImporterBump>> {
-    let recorded_bumps = |importer_id: &str| -> Vec<&'a ImporterBump> {
-        manifests
-            .get(importer_id)
-            .into_iter()
-            .flatten()
-            .filter(|bump| !is_shadowed_optional(declarations, importer_id, bump))
-            .collect()
-    };
-    let mut bumps_by_dir: HashMap<PathBuf, Vec<&ImporterBump>> = manifests
+    let mut describing_importers: HashMap<PathBuf, &str> = manifests
         .keys()
-        .map(|importer_id| {
-            (pnpm_fs::lexical_normalize(Path::new(importer_id)), recorded_bumps(importer_id))
+        .map(|importer_id| (pnpm_fs::lexical_normalize(Path::new(importer_id)), &**importer_id))
+        .collect();
+    let mut published_dirs: Vec<(PathBuf, PathBuf, &str)> = lockfile.importers
+        .iter()
+        .filter_map(|(importer_id, importer)| {
+            let project_dir = pnpm_fs::lexical_normalize(Path::new(importer_id));
+            let publish_dir = importer.publish_directory.as_deref()?;
+            let publish_dir = pnpm_fs::lexical_normalize(&project_dir.join(publish_dir));
+            (publish_dir != project_dir && publish_dir.starts_with(&project_dir)).then_some((
+                project_dir,
+                publish_dir,
+                &**importer_id,
+            ))
         })
         .collect();
-    for (importer_id, importer) in &lockfile.importers {
-        let Some(publish_dir) = &importer.publish_directory else { continue };
-        let publish_dir = Path::new(importer_id).join(publish_dir);
-        bumps_by_dir.insert(pnpm_fs::lexical_normalize(&publish_dir), recorded_bumps(importer_id));
+    published_dirs.sort_by_key(|(project_dir, _, _)| project_dir.components().count());
+    for (_, publish_dir, importer_id) in published_dirs {
+        describing_importers.insert(publish_dir, importer_id);
     }
-    bumps_by_dir
+    describing_importers
+        .into_iter()
+        .map(|(dir, importer_id)| (dir, recorded_bumps(manifests, declarations, importer_id)))
+        .collect()
+}
+
+fn recorded_bumps<'a>(
+    manifests: &'a ImporterBumps,
+    declarations: &ImporterDeclarations<'_>,
+    importer_id: &str,
+) -> Vec<&'a ImporterBump> {
+    manifests
+        .get(importer_id)
+        .into_iter()
+        .flatten()
+        .filter(|bump| !is_shadowed_optional(declarations, importer_id, bump))
+        .collect()
 }
 
 /// Whether `dependencies` declares the bumped optional dependency too. A copy

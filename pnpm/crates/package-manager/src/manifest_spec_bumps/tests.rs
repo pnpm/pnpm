@@ -589,21 +589,30 @@ packages:
     }
 }
 
-/// `publisher` publishes from the directory of `lib`, so its manifest is the
-/// one a copy of that directory records.
+/// Two projects claim the directory `lib/dist`: `lib`, which publishes from it,
+/// and the project in it. `lib` describes its copies. `sibling` publishes from
+/// `lib` without being above it, so `lib` describes its own copies as well.
 #[test]
-fn a_copy_of_a_shared_directory_follows_the_project_that_publishes_from_it() {
+fn a_copy_follows_the_project_that_describes_its_directory() {
     let importer = "dependencies: {foo: {specifier: ^1.0.0, version: 1.2.0}}";
-    for (updated, recorded) in [("lib", "^1.0.0"), ("publisher", "^1.2.0")] {
+    let old = [Some("^1.0.0"), None, None];
+    let new = [Some("^1.2.0"), None, None];
+    for (updated, lib_copy, dist_copy) in
+        [("lib", new, new), ("lib/dist", old, old), ("sibling", old, old)]
+    {
         let mut lockfile = lockfile(&format!(
             r"
 lockfileVersion: '9.0'
 importers:
-  lib: {{{importer}}}
-  publisher: {{publishDirectory: ../lib, {importer}}}
+  lib: {{publishDirectory: dist, {importer}}}
+  lib/dist: {{{importer}}}
+  sibling: {{publishDirectory: ../lib, {importer}}}
 packages:
-  publisher@file:lib:
+  lib@file:lib:
     resolution: {{directory: lib, type: directory}}
+    specifiers: {{dependencies: {{foo: ^1.0.0}}}}
+  lib@file:lib/dist:
+    resolution: {{directory: lib/dist, type: directory}}
     specifiers: {{dependencies: {{foo: ^1.0.0}}}}
 ",
         ));
@@ -612,10 +621,7 @@ packages:
         bumps.targets.insert(updated.to_string(), targets);
         apply_without_overrides(&mut lockfile, &bumps, &BTreeMap::new());
 
-        assert_eq!(
-            ranges_of_copy(&lockfile, "publisher@file:lib"),
-            [Some(recorded), None, None],
-            "{updated}",
-        );
+        assert_eq!(ranges_of_copy(&lockfile, "lib@file:lib"), lib_copy, "{updated}");
+        assert_eq!(ranges_of_copy(&lockfile, "lib@file:lib/dist"), dist_copy, "{updated}");
     }
 }
