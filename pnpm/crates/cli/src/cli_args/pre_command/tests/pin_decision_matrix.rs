@@ -506,7 +506,7 @@ fn cli_config_reaches_every_child() {
         OsString::from("--config.lockfile-dir=shared-lf"),
         OsString::from("--config.store-dir=custom-store"),
         OsString::from("--config.strict-ssl=false"),
-        OsString::from("--config.custom-setting=custom-val"),
+        OsString::from("--config.fetch-retries=3"),
         OsString::from("run"),
         OsString::from("build"),
     ];
@@ -574,7 +574,7 @@ fn cli_config_reaches_every_child() {
             expected_lockfile_arg.as_str(),
             expected_store_arg.as_str(),
             "--config.strict-ssl=false",
-            "--config.custom-setting=custom-val",
+            "--config.fetch-retries=3",
         ] {
             assert!(
                 verify_deps_args
@@ -638,8 +638,8 @@ fn assert_config_has_cli_layers(config: &Config, root: &Path, label: &str) {
         "{label}: strictSsl in explicit_settings",
     );
     assert!(
-        config.cli.npmrc_tokens.contains(&("custom-setting".to_string(), "custom-val".to_string())),
-        "{label}: custom-setting in cli.npmrc_tokens",
+        config.cli.npmrc_tokens.contains(&("fetch-retries".to_string(), "3".to_string())),
+        "{label}: fetch-retries in cli.npmrc_tokens",
     );
 }
 

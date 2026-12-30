@@ -493,11 +493,8 @@ fn add_ignore_pnpmfile_flag_applies_to_config() {
     assert!(config.ignore_pnpmfile, "flag present → config set");
 }
 
-/// The install-family commands pnpm accepts `--ignore-pnpmfile` on.
-/// `remove`, `prune`, `import`, `rebuild`, and `link` reject it there,
-/// so they must reject it here too.
 #[test]
-fn every_command_pnpm_takes_ignore_pnpmfile_on_takes_it() {
+fn ignore_pnpmfile_is_global() {
     for argv in [
         ["pacquet", "install", "--ignore-pnpmfile"].as_slice(),
         ["pacquet", "add", "foo", "--ignore-pnpmfile"].as_slice(),
@@ -508,20 +505,13 @@ fn every_command_pnpm_takes_ignore_pnpmfile_on_takes_it() {
         ["pacquet", "deploy", "--ignore-pnpmfile", "out"].as_slice(),
         ["pacquet", "ci", "--ignore-pnpmfile"].as_slice(),
         ["pacquet", "install-test", "--ignore-pnpmfile"].as_slice(),
-    ] {
-        CliArgs::try_parse_from(argv).unwrap_or_else(|err| panic!("{argv:?} parses: {err}"));
-    }
-
-    for argv in [
         ["pacquet", "remove", "foo", "--ignore-pnpmfile"].as_slice(),
         ["pacquet", "prune", "--ignore-pnpmfile"].as_slice(),
         ["pacquet", "import", "--ignore-pnpmfile"].as_slice(),
         ["pacquet", "rebuild", "--ignore-pnpmfile"].as_slice(),
         ["pacquet", "link", "--ignore-pnpmfile"].as_slice(),
     ] {
-        CliArgs::try_parse_from(argv)
-            .err()
-            .unwrap_or_else(|| panic!("{argv:?} is rejected, as pnpm rejects it"));
+        CliArgs::try_parse_from(argv).unwrap_or_else(|err| panic!("{argv:?} parses: {err}"));
     }
 }
 

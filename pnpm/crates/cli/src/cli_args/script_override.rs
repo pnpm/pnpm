@@ -6,10 +6,7 @@ use super::{
     recursive::RecursiveExecutionArgs,
     run::RunArgs,
 };
-use crate::{
-    config_overrides::names_setting,
-    parse_boundary::CommandLineSplit,
-};
+use crate::parse_boundary::CommandLineSplit;
 use derive_more::{
     Display,
     Error,
@@ -88,7 +85,7 @@ impl TypedCommandLine {
     }
 
     fn split(&self) -> Option<CommandLineSplit<'_>> {
-        CommandLineSplit::of(&self.argv, names_setting)
+        CommandLineSplit::of(&self.argv)
     }
 
     /// Keep the built-in command's rejection of the command line, which

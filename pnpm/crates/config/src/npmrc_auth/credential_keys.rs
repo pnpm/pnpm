@@ -95,7 +95,8 @@ const CREDS_SUFFIXES: &[&str] = &["_authToken", "_auth", "_password", "username"
 const INI_CREDS_SUFFIXES: &[&str] =
     &["_authToken", "_auth", "_password", "username", "tokenHelper"];
 
-pub(super) fn is_auth_value_key(key: &str) -> bool {
+#[must_use]
+pub fn is_auth_value_key(key: &str) -> bool {
     matches!(
         key,
         "_authToken"

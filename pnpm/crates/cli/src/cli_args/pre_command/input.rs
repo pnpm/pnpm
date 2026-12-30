@@ -11,16 +11,16 @@ use super::{
     pre_command_emit,
 };
 use crate::{
-    boolean_negations::with_boolean_negations,
     cli_args::{
-        CliArgs,
         cli_command::{
             CliPathArgs,
             options::find_workspace_root_dir,
         },
         config_warnings::ConfigWarnings,
+        grammar,
     },
-    flag_relocation::ArgTable,
+    config_overrides::ConfigOverrides,
+    option_arity::ArgTable,
     parse_boundary::{
         COMMANDS_TAKING_A_FOREIGN_COMMAND_LINE,
         SCRIPT_SHORTCUTS,
@@ -33,12 +33,10 @@ use bootstrap_argv::{
     command_options,
     consumes_next_token,
     declared_option_width,
-    every_option,
     long_value,
     may_take_undeclared_value,
     typed_flag,
 };
-use clap::CommandFactory;
 use pnpm_config::{
     ColorMode,
     Config,
@@ -117,7 +115,15 @@ pub(crate) struct Invocation {
 impl Invocation {
     /// Parse `argv` once for `entry_point`.
     pub(crate) fn from_argv(argv: &[OsString], entry_point: EntryPoint) -> Self {
-        InvocationScan::scan(argv, entry_point).into_invocation(entry_point)
+        InvocationScan::scan(argv, entry_point).into_invocation(entry_point, None)
+    }
+
+    pub(super) fn with_settings(
+        argv: &[OsString],
+        entry_point: EntryPoint,
+        overrides: &mut ConfigOverrides,
+    ) -> Self {
+        InvocationScan::scan(argv, entry_point).into_invocation(entry_point, Some(overrides))
     }
 
     /// Build the invocation representing `self-update`'s post-manifest-update
@@ -152,8 +158,8 @@ struct InvocationScan {
 
 impl InvocationScan {
     fn scan(argv: &[OsString], entry_point: EntryPoint) -> Self {
-        let cli = with_boolean_negations(CliArgs::command());
-        let mut options = every_option(&cli);
+        let cli = grammar();
+        let mut options = ArgTable::for_subcommand(cli, bootstrap_argv::BootstrapArgv::command());
         let mut scan = Self::default();
         let mut index = 1;
         while index < argv.len() {
@@ -177,7 +183,7 @@ impl InvocationScan {
                 break;
             };
             index += width;
-            if scan.update_command_options(&cli, &mut options, named_command, entry_point) {
+            if scan.update_command_options(cli, &mut options, named_command, entry_point) {
                 break;
             }
         }
@@ -214,8 +220,12 @@ impl InvocationScan {
             && !self.positionals.is_empty()
     }
 
-    fn into_invocation(self, entry_point: EntryPoint) -> Invocation {
-        let mut flags = self.tokens.parse();
+    fn into_invocation(
+        self,
+        entry_point: EntryPoint,
+        overrides: Option<&mut ConfigOverrides>,
+    ) -> Invocation {
+        let mut flags = self.tokens.parse(overrides);
         let command = if self.ambiguous { None } else { self.command };
         let link_without_args =
             command.as_deref() == Some("link") && self.positionals.is_empty();
@@ -314,8 +324,6 @@ impl InvocationScan {
         if self.command.is_some() || entry_point == EntryPoint::Version {
             return Some(width);
         }
-        // An undeclared option right before a command name is read as a
-        // flag without a value, as pnpm v11 reads it.
         declared_option_width(token, options).or_else(|| next_is_command.then_some(1))
     }
 }
@@ -371,11 +379,8 @@ fn build_invocation_from_flags(
         command,
         frozen_lockfile,
         lockfile_dir: flags.lockfile.directory.lockfile_dir,
-        offline: typed_flag(flags.network_cache.offline, flags.network_cache.no_offline),
-        prefer_offline: typed_flag(
-            flags.network_cache.prefer_offline,
-            flags.network_cache.no_prefer_offline,
-        ),
+        offline: typed_flag(flags.settings.offline, flags.settings.no_offline),
+        prefer_offline: typed_flag(flags.settings.prefer_offline, flags.settings.no_prefer_offline),
         color,
         no_color: flags.presentation.no_color,
         network: flags.network,

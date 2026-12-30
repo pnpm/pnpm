@@ -1,4 +1,5 @@
 pub(crate) use credential_keys::enforce_token_helper_trust;
+pub use credential_keys::is_auth_value_key;
 pub use credentials::{
     BasicAuth,
     RegistryCreds,

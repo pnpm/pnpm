@@ -132,9 +132,9 @@ pub(crate) fn pre_command_plan(
 /// the system cannot satisfy.
 pub(crate) fn pre_command_plan_for_version_flag(
     argv: &[OsString],
-    config_overrides: &ConfigOverrides,
+    config_overrides: &mut ConfigOverrides,
 ) -> miette::Result<Option<PreCommandPlan>> {
-    let invocation = Invocation::from_argv(argv, EntryPoint::Version);
+    let invocation = Invocation::with_settings(argv, EntryPoint::Version, config_overrides);
     Ok(pre_command_plan(&invocation, config_overrides)?.plan)
 }
 
@@ -144,9 +144,9 @@ pub(crate) fn pre_command_plan_for_version_flag(
 /// rejection to stand, and records nothing for a command that is not run.
 pub(crate) fn switch_plan_for_unparsed_argv(
     argv: &[OsString],
-    config_overrides: &ConfigOverrides,
+    config_overrides: &mut ConfigOverrides,
 ) -> miette::Result<Option<PreCommandPlan>> {
-    let invocation = Invocation::from_argv(argv, EntryPoint::UnknownFlag);
+    let invocation = Invocation::with_settings(argv, EntryPoint::UnknownFlag, config_overrides);
     Ok(pre_command_plan(&invocation, config_overrides)?.plan)
 }
 

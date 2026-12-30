@@ -1,7 +1,6 @@
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::bin::CommandTempCwd;
-use pretty_assertions::assert_eq;
 use std::process::Command;
 
 fn help_stdout(args: &[&str]) -> String {
@@ -19,20 +18,9 @@ fn help_stdout(args: &[&str]) -> String {
 }
 
 #[test]
-fn help_all_lists_every_command() {
+fn help_lists_every_command() {
     let help = help_stdout(&["help"]);
     for command in ["cat-index", "find-hash", "store", "cache"] {
         assert!(help.contains(&format!("\n  {command} ")), "{command} missing from: {help}");
     }
-    assert_eq!(help_stdout(&["help", "--all"]), help);
-    assert_eq!(help_stdout(&["help", "-a"]), help);
-    assert_eq!(help_stdout(&["help", "--all=true"]), help);
-    assert_eq!(help_stdout(&["help", "--no-all"]), help);
-}
-
-#[test]
-fn help_all_with_a_command_prints_that_command() {
-    let install_help = help_stdout(&["help", "install"]);
-    assert_eq!(help_stdout(&["help", "-a", "install"]), install_help);
-    assert_eq!(help_stdout(&["help", "install", "--all"]), install_help);
 }

@@ -11,7 +11,7 @@ use crate::{
             find_npm_local_prefix,
         },
     },
-    flag_relocation::short_cluster_consumes_value,
+    option_arity::short_cluster_consumes_value,
 };
 use clap::{
     Arg,

@@ -16,14 +16,6 @@ use std::ffi::{
     OsString,
 };
 
-/// What [`split_command_arguments`] splits by, besides the command's own
-/// grammar.
-pub(crate) struct SplitGrammar<'a> {
-    pub(crate) top_level: &'a ArgTable,
-    /// Whether `--<name>` spells a pnpm setting.
-    pub(crate) names_setting: fn(&str) -> bool,
-}
-
 /// Who an argument after the command name belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Owner {
@@ -104,31 +96,28 @@ impl ArgumentSplit {
 ///   command's as typed. So is everything from a `--` terminator on.
 /// - A short cluster that mixes top-level and command shorts is split, each
 ///   short with its value (`-fC <dir>` splits into `-f` and `-C <dir>`).
-/// - The `--silent` shorthand, the generated `--no-<flag>` negation of a
-///   top-level flag, and a setting are pnpm's too, though the grammar
-///   declares none of them.
 pub(crate) fn split_command_arguments(
     tokens: &[OsString],
-    grammar: &SplitGrammar<'_>,
+    top_level: &ArgTable,
     subcommand: &Command,
 ) -> ArgumentSplit {
     let subcommand_table = ArgTable::subcommand(subcommand);
     let mut split = ArgumentSplit::default();
     let mut index = 0;
     while let Some(token) = tokens.get(index) {
-        let Some(scanned) = scan_option(token, grammar.top_level, &subcommand_table) else {
-            if let Some(rest) = positional_rest(&tokens[index..], grammar, subcommand) {
+        let Some(scanned) = scan_option(token, top_level, &subcommand_table) else {
+            if let Some(rest) = positional_rest(&tokens[index..], top_level, subcommand) {
                 split.append(rest);
                 break;
             }
-            split.push(token.clone(), unscanned_owner(token, grammar.top_level));
+            split.push(token.clone(), unscanned_owner(token, top_level));
             index += 1;
             continue;
         };
         let width = value_width(&tokens[index..], scanned.width);
         let end = (index + width).min(tokens.len());
         let option = ScannedOption { tokens: &tokens[index..end], wants_value: scanned.width == 2 };
-        split.append(split_option(&option, scanned.owner, grammar, &subcommand_table));
+        split.append(split_option(&option, scanned.owner, top_level, &subcommand_table));
         index = end;
     }
     split
@@ -178,7 +167,7 @@ fn value_width(option: &[OsString], width: usize) -> usize {
 fn split_option(
     option: &ScannedOption<'_>,
     owner: OptionOwner,
-    grammar: &SplitGrammar<'_>,
+    top_level: &ArgTable,
     subcommand_table: &ArgTable,
 ) -> ArgumentSplit {
     let Some((token, value)) = option.tokens.split_first() else {
@@ -187,7 +176,7 @@ fn split_option(
     let mut split = ArgumentSplit::default();
     match owner {
         OptionOwner::Subcommand => {
-            let cluster = split_cluster(token, grammar.top_level, subcommand_table);
+            let cluster = split_cluster(token, top_level, subcommand_table);
             let command_owner = if cluster.value_is_the_command_s && option.lacks_value() {
                 Owner::Script
             } else {
@@ -199,7 +188,7 @@ fn split_option(
                 if cluster.value_is_the_command_s { Owner::Command } else { Owner::Pnpm };
             split.extend(value.iter().cloned(), value_owner);
         }
-        OptionOwner::Unknown if is_only_a_script_s(token, grammar) => {
+        OptionOwner::Unknown if is_only_a_script_s(token, top_level) => {
             split.extend(option.tokens.iter().cloned(), Owner::Script);
         }
         OptionOwner::TopLevel | OptionOwner::Unknown => {
@@ -215,7 +204,7 @@ fn split_option(
 /// nested subcommand scans it.
 fn positional_rest(
     tokens: &[OsString],
-    grammar: &SplitGrammar<'_>,
+    top_level: &ArgTable,
     subcommand: &Command,
 ) -> Option<ArgumentSplit> {
     let token = tokens.first()?;
@@ -225,7 +214,7 @@ fn positional_rest(
     {
         let mut rest = ArgumentSplit::default();
         rest.push(token.clone(), Owner::Command);
-        rest.append(split_command_arguments(&tokens[1..], grammar, nested));
+        rest.append(split_command_arguments(&tokens[1..], top_level, nested));
         return Some(rest);
     }
     (token == "--" || subcommand.get_positionals().any(takes_hyphen_values)).then(|| {
@@ -326,8 +315,8 @@ fn short_cluster(shorts: &str, attached: Option<OsString>) -> Option<OsString> {
 
 /// Whether an option the grammar does not declare is for a script, and
 /// not one of pnpm's.
-fn is_only_a_script_s(token: &OsStr, grammar: &SplitGrammar<'_>) -> bool {
-    !spells_top_level_option(token, grammar) && !stacks_a_top_level_short(token, grammar.top_level)
+fn is_only_a_script_s(token: &OsStr, top_level: &ArgTable) -> bool {
+    !spells_top_level_option(token) && !stacks_a_top_level_short(token, top_level)
 }
 
 /// Whether `token` is a short cluster with one of pnpm's shorts in it.
@@ -346,19 +335,12 @@ fn stacks_a_top_level_short(token: &OsStr, top_level: &ArgTable) -> bool {
         })
 }
 
-/// Whether `token` is an option of pnpm's that the grammar does not declare:
-/// the `--silent` shorthand, the `--no-<flag>` negation of a top-level
-/// flag, or a setting, with or without an inline value.
-fn spells_top_level_option(token: &OsStr, grammar: &SplitGrammar<'_>) -> bool {
+fn spells_top_level_option(token: &OsStr) -> bool {
     // An inline value need not be UTF-8; only the name is read.
     let token = token.to_string_lossy();
     let Some(long) = token.strip_prefix("--") else {
         return false;
     };
     let name = long.split_once('=').map_or(long, |(name, _)| name);
-    name == "silent"
-        || (grammar.names_setting)(name)
-        || name
-            .strip_prefix("no-")
-            .is_some_and(|flag| !grammar.top_level.long_consumes_value(flag).unwrap_or(true))
+    name == "silent" || name.starts_with("config.")
 }

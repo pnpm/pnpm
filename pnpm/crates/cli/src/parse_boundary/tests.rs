@@ -2,20 +2,18 @@ use super::{
     CommandLineSplit,
     passthrough_from,
 };
-use crate::config_overrides::names_setting;
 use std::ffi::OsString;
 
 fn command_arguments(argv: &[OsString]) -> Vec<OsString> {
-    CommandLineSplit::of(argv, names_setting)
-        .map_or_else(Vec::new, |split| split.script_arguments())
+    CommandLineSplit::of(argv).map_or_else(Vec::new, |split| split.script_arguments())
 }
 
 fn pnpm_command_line(argv: &[OsString]) -> Option<Vec<OsString>> {
-    CommandLineSplit::of(argv, names_setting).map(|split| split.with_pnpm_arguments_only())
+    CommandLineSplit::of(argv).map(|split| split.with_pnpm_arguments_only())
 }
 
 fn declared_command_line(argv: &[OsString]) -> Option<Vec<OsString>> {
-    CommandLineSplit::of(argv, names_setting).map(|split| split.with_declared_arguments_only())
+    CommandLineSplit::of(argv).map(|split| split.with_declared_arguments_only())
 }
 
 /// `argv` split at the boundary: what pnpm parses, and what it forwards.
@@ -209,12 +207,12 @@ fn command_arguments_are_the_tokens_after_the_command_name() {
         (&["deploy", "--https-proxy=http://proxy.test", "--dry-run"], &["--dry-run"]),
         (&["deploy", "--https-proxy", "http://proxy.test", "--dry-run"], &["--dry-run"]),
         (&["rebuild", "-r", "--registry=http://registry.test", "pkg"], &["pkg"]),
-        (&["deploy", "--store-dir=/store", "--silent", "--no-yes", "out"], &["out"]),
+        (&["deploy", "--store-dir=/store", "--silent", "--no-recursive", "out"], &["out"]),
         (&["setup", "-yf"], &["-f"]),
         (&["setup", "-y"], &[]),
         (&["setup", "-fC", "/project"], &["-f"]),
         (&["setup", "-fC/project"], &["-f"]),
-        (&["setup", "--no-yes=false", "-f"], &["-f"]),
+        (&["setup", "--no-recursive=false", "-f"], &["-f"]),
         (&["tasks", "status", "--https-proxy=http://proxy.test", "group"], &["status", "group"]),
         (&["tasks", "status", "group", "--https-proxy=x"], &["status", "group", "--https-proxy=x"]),
         // Clap reads everything from a trailing var-arg on as the script's.

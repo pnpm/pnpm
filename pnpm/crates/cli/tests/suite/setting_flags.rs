@@ -1,8 +1,4 @@
 //! Settings spelled as bare `--<setting>` command-line flags.
-//!
-//! pnpm types every setting for its argument parser, so each one is
-//! accepted on the command line as well as in `pnpm-workspace.yaml`
-//! ([pnpm/pnpm#14281](https://github.com/pnpm/pnpm/issues/14281)).
 
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
@@ -60,5 +56,35 @@ fn every_setting_flag_reaches_the_config() {
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim_end(), expected, "{flag:?}");
     }
 
+    drop(root);
+}
+
+#[test]
+fn rejects_undeclared_flags_and_settings() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    for args in [
+        &["--prod", "deploy", "out"][..],
+        &["-D", "add", "example"],
+        &["install", "--no-yes"],
+        &["install", "--strict-ssl"],
+        &["install", "--config.unknown-setting=true"],
+        &["install", "--config.strict-ssl"],
+        &["install", "--ignore-scripts=false"],
+    ] {
+        let output = Command::cargo_bin("pnpm")
+            .unwrap()
+            .with_current_dir(&workspace)
+            .with_args(args)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success()
+                && (stderr.contains("unexpected")
+                    || stderr.contains("Unknown setting")
+                    || stderr.contains("Expected --config.")),
+            "{args:?}: {stderr}",
+        );
+    }
     drop(root);
 }

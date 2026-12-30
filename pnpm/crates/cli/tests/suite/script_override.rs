@@ -184,7 +184,11 @@ fn a_rejected_command_line_runs_no_script() {
         let output = run(&workspace, &args);
         assert_eq!(output.status.code(), Some(2), "{args:?}: {output:?}");
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(stderr.contains("unexpected argument"), "{args:?}: {stderr}");
+        assert!(
+            stderr.contains("unexpected argument")
+                || stderr.contains("Invalid value for --config.trust-policy"),
+            "{args:?}: {stderr}",
+        );
         assert!(!workspace.join("args.json").exists(), "{args:?}: the script ran");
     }
 

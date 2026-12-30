@@ -173,7 +173,7 @@ fn version_flag_rejects_invalid_shamefully_hoist_value() {
             .expect("run pacquet with an invalid shamefully-hoist value");
         dbg!(&output);
         assert!(!output.status.success(), "pacquet should reject {flag}");
-        assert!(String::from_utf8_lossy(&output.stderr).contains("unexpected argument"));
+        assert!(String::from_utf8_lossy(&output.stderr).contains("shamefully-hoist"));
         drop(root);
     }
 }

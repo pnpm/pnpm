@@ -10,12 +10,9 @@
 //! it delegates to with a sentence such as "accepts the options of
 //! [`pnpm install`](./install.md)". A `--no-` flag and its positive form
 //! document each other. Global flags are documented with a flag heading or
-//! a heading naming their setting anywhere under `pnpm/docs`. A flag that
-//! spells a setting is accepted by every command, since the config
-//! overrides claim it before clap parses the command line.
+//! a heading naming their setting anywhere under `pnpm/docs`.
 
 use super::super::CliArgs;
-use crate::config_overrides::ConfigOverrides;
 use clap::{
     Arg,
     Command,
@@ -26,7 +23,6 @@ use std::{
         BTreeMap,
         BTreeSet,
     },
-    ffi::OsString,
     fmt::Write as _,
     path::{
         Path,
@@ -302,32 +298,6 @@ fn global_flag_is_documented(flag: &str, documented: &BTreeSet<String>) -> bool 
             .any(|setting| documented.contains(setting))
 }
 
-/// Values a bare setting flag may take: a boolean, a number, free text, and
-/// one spelling of each keyword setting, so a setting of every arity is
-/// claimed when tried with each of them.
-const SETTING_VALUE_PROBES: &[&str] =
-    &["true", "1", "value", "error", "hoisted", "copy", "off", "no-downgrade"];
-
-/// Whether the config overrides claim `flag` on the command line of the
-/// command at `path` before clap sees it, as they do for a flag that spells
-/// a setting.
-fn is_bare_setting_flag(path: &[&str], flag: &str) -> bool {
-    let argv = |tail: &[&str]| {
-        std::iter::once("pnpm")
-            .chain(path.iter().copied())
-            .chain(tail.iter().copied())
-            .map(OsString::from)
-            .collect::<Vec<_>>()
-    };
-    std::iter::once(argv(&[flag]))
-        .chain(
-            SETTING_VALUE_PROBES
-                .iter()
-                .map(|value| argv(&[flag, value])),
-        )
-        .any(|argv| !ConfigOverrides::extract(argv).1.contains(&OsString::from(flag)))
-}
-
 fn long_spellings(arg: &Arg) -> Vec<String> {
     arg.get_long()
         .into_iter()
@@ -464,7 +434,6 @@ fn documented_unknown_flags(
         .filter(|flag| !accepted.contains(*flag))
         .filter(|flag| !global.accepted.contains(*flag))
         .filter(|flag| !SHORTHAND_FLAGS.contains(&flag.as_str()))
-        .filter(|flag| !commands.iter().any(|(path, _)| is_bare_setting_flag(path, flag)))
         .cloned()
         .collect()
 }
@@ -539,15 +508,6 @@ fn a_global_flag_is_documented_by_its_setting_name() {
     let documented = BTreeSet::from(["color".to_owned()]);
     assert!(global_flag_is_documented("--color", &documented));
     assert!(!global_flag_is_documented("--registry", &documented));
-}
-
-#[test]
-fn a_flag_that_spells_a_setting_is_accepted_by_every_command() {
-    assert!(is_bare_setting_flag(&["install"], "--shamefully-hoist"));
-    assert!(is_bare_setting_flag(&["install"], "--no-lockfile"));
-    assert!(is_bare_setting_flag(&["prune"], "--trust-lockfile"));
-    assert!(is_bare_setting_flag(&["store", "prune"], "--virtual-store-dir"));
-    assert!(!is_bare_setting_flag(&["install"], "--not-a-setting"));
 }
 
 #[test]

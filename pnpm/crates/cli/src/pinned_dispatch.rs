@@ -19,7 +19,7 @@ use std::ffi::OsString;
 pub(super) fn hand_version_flag_to_pinned_pnpm(
     argv: &[OsString],
     child_argv: &[OsString],
-    config_overrides: &ConfigOverrides,
+    config_overrides: &mut ConfigOverrides,
 ) -> miette::Result<()> {
     let Some(plan) =
         cli_args::pre_command::pre_command_plan_for_version_flag(argv, config_overrides)?
@@ -61,7 +61,7 @@ pub(super) fn hand_over_to_pinned_pnpm(
 pub(super) fn hand_unparsed_to_pinned_pnpm(
     argv: &[OsString],
     child_argv: &[OsString],
-    config_overrides: &ConfigOverrides,
+    config_overrides: &mut ConfigOverrides,
 ) -> miette::Result<()> {
     let Some(plan) = cli_args::pre_command::switch_plan_for_unparsed_argv(argv, config_overrides)?
     else {

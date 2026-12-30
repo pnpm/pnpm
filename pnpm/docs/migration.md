@@ -21,6 +21,21 @@ pnpm 13 reads the same `pnpm-lock.yaml`, `pnpm-workspace.yaml`, and store as pnp
 
 ## Behavior changes
 
+### Command-line options
+
+Move command-specific options after the command. For example, change
+`pnpm --prod deploy out` to `pnpm deploy --prod out` and `pnpm -D add example`
+to `pnpm add -D example`. Global options such as `--filter` still work on either side.
+
+- For settings without a flag, use `--config.<key>=<value>`. For example, replace
+  `--local-address=127.0.0.1` with `--config.local-address=127.0.0.1`.
+  Check the spelling of each key. pnpm now rejects unknown settings.
+- Use only documented negative flags. For example, replace `--provenance=false`
+  with `--no-provenance`. On `install` and `add`, `--prod=false` and `--dev=false` still work.
+- Use `pnpm help` to list all commands. Remove `--all` and `-a` from help calls.
+- Use one spelling of an option per command. Remove `--prefix` when you pass
+  `--dir` and `--store` when you pass `--store-dir`.
+
 ### `_auth` tokens no longer route packages
 
 Tokens under [`_auth`](./npmrc.md#_auth) in the global `config.yaml` now only authenticate. A `"@"` token no longer makes its registry the default, and an `"@org"` token no longer routes `@org/*` packages. Declare those routes under [`registries`](./registries.md) in the same file. The `pnpm_config__auth` environment variable still routes packages.
@@ -116,7 +131,7 @@ pnpm 12 ignored `onlyBuiltDependencies`, `onlyBuiltDependenciesFile`, `neverBuil
 
 pnpm 13 reports these settings as unrecognized. If the running pnpm satisfies the project's pin, `pnpm install` fails with `ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`. Delete them from `pnpm-workspace.yaml`.
 
-`useBetaCli`, `enablePnp`, and `npmPath` had no effect in pnpm 12. `unsafePerm` only decided the `TMPDIR` of lifecycle scripts. When `unsafePerm` was `false`, pnpm 12 set `TMPDIR` to the package's `node_modules/.tmp` directory for most lifecycle scripts. `false` was the default when pnpm ran as root. pnpm 13 does not set `TMPDIR` for any script, as npm does not. The `--unsafe-perm` and `--no-unsafe-perm` flags are still accepted, and have no effect.
+`useBetaCli`, `enablePnp`, and `npmPath` had no effect in pnpm 12. `unsafePerm` only decided the `TMPDIR` of lifecycle scripts. When `unsafePerm` was `false`, pnpm 12 set `TMPDIR` to the package's `node_modules/.tmp` directory for most lifecycle scripts. `false` was the default when pnpm ran as root. pnpm 13 does not set `TMPDIR` for any script, as npm does not. Remove the `--unsafe-perm` and `--no-unsafe-perm` flags from scripts.
 
 ### `scriptsPrependNodePath` is no longer recognized
 

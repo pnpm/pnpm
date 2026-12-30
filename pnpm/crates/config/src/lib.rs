@@ -47,6 +47,7 @@ pub use crate::{
         BasicAuth,
         RegistryCreds,
         describe_unscoped_auth_key,
+        is_auth_value_key,
         is_json_auth_scope,
         is_unscoped_auth_key,
         json_auth_credential_key,

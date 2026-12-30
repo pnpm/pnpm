@@ -1,6 +1,5 @@
 use super::rewrite;
 use crate::{
-    boolean_negations::with_boolean_negations,
     cli_args::{
         CliArgs,
         add::{
@@ -10,7 +9,6 @@ use crate::{
         cli_command::CliCommand,
     },
     config_overrides::ConfigOverrides,
-    flag_relocation::relocate_pre_subcommand_flags,
 };
 use clap::{
     CommandFactory,
@@ -32,16 +30,13 @@ fn selectors(add: &AddArgs) -> Vec<&str> {
 }
 
 fn rewritten(tokens: &[&str]) -> Vec<String> {
-    let cmd = with_boolean_negations(CliArgs::command());
-    let argv = relocate_pre_subcommand_flags(
-        &cmd,
+    let (_, argv) = crate::prepare_cli_argv(
         tokens
             .iter()
             .map(OsString::from)
             .collect(),
     );
-    rewrite(&cmd, argv)
-        .into_iter()
+    argv.into_iter()
         .map(OsString::into_string)
         .map(|text| text.expect("test tokens are UTF-8"))
         .collect()
@@ -57,8 +52,7 @@ fn parse(tokens: &[&str]) -> CliArgs {
 }
 
 fn parse_argv(argv: Vec<OsString>) -> CliArgs {
-    let cmd = with_boolean_negations(CliArgs::command());
-    let argv = relocate_pre_subcommand_flags(&cmd, argv);
+    let cmd = CliArgs::command();
     let argv = rewrite(&cmd, argv);
     cmd.try_get_matches_from(argv)
         .and_then(|matches| CliArgs::from_arg_matches(&matches))
@@ -136,15 +130,13 @@ fn the_separator_spelling_parses_as_add() {
     assert_eq!(selectors(&add), ["valibot"]);
 }
 
-/// `--offline` is `install`'s own option and not `add`'s, so on a command
-/// line that names a package it must come off argv as the setting before
-/// the rewrite hands the rest to `add`'s grammar.
 #[test]
 fn install_with_offline_after_the_package_parses_as_add() {
-    let (overrides, argv) = ConfigOverrides::extract(
+    let (mut overrides, argv) = ConfigOverrides::extract(
         ["pnpm", "install", "valibot", "--offline", "--ignore-scripts"].map(OsString::from),
     );
     let args = parse_argv(argv);
+    args.settings.record(&mut overrides);
 
     let CliCommand::Add(add) = args.command else {
         panic!("expected add");
@@ -169,10 +161,6 @@ fn prepare(tokens: &[&str]) -> CliArgs {
         .expect("parses after the pre-clap passes")
 }
 
-/// `--prod` and `--dev` are `install`'s flags, and a command line that
-/// names a package is handed to `add`'s grammar, so `add` takes them too
-/// (pnpm/pnpm#14868). `--prod=false` reaches the negation the boolean
-/// value pass resolves it to.
 #[test]
 fn a_dependency_group_filter_survives_the_rewrite_to_add() {
     for (spelling, prod, dev) in [
@@ -180,10 +168,8 @@ fn a_dependency_group_filter_survives_the_rewrite_to_add() {
         ("--production", true, false),
         ("--prod=false", false, false),
         ("--production=false", false, false),
-        ("--no-prod", false, false),
         ("--dev", false, true),
         ("--dev=false", false, false),
-        ("--no-dev", false, false),
     ] {
         let args = prepare(&["pnpm", "install", spelling, "valibot"]);
 
@@ -209,18 +195,19 @@ fn the_short_spellings_stay_with_the_save_target() {
 }
 
 #[test]
-fn an_add_option_before_install_moves_after_the_rewritten_add() {
-    for spelling in ["-D", "-d"] {
-        let args = prepare(&["pnpm", spelling, "install", "vitest"]);
-
-        let CliCommand::Add(add) = args.command else {
-            panic!("expected add for {spelling}");
-        };
-        assert_eq!(selectors(&add), ["vitest"], "{spelling}");
+fn command_options_must_follow_the_command() {
+    for argv in [
+        ["pnpm", "-D", "install", "vitest"],
+        ["pnpm", "-D", "add", "vitest"],
+        ["pnpm", "--prod", "deploy", "dir"],
+        ["pnpm", "install", "--no-prod", "vitest"],
+    ] {
+        let (cmd, argv) = crate::prepare_cli_argv(argv.map(OsString::from).to_vec());
         assert_eq!(
-            add.dependency_options.save_target(),
-            Some(vec![DependencyGroup::Dev]),
-            "{spelling}",
+            cmd.try_get_matches_from(argv)
+                .unwrap_err()
+                .kind(),
+            clap::error::ErrorKind::UnknownArgument,
         );
     }
 }

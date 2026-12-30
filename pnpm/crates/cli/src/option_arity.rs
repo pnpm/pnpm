@@ -1,47 +1,11 @@
-//! Position-independent placement of subcommand options.
-//!
-//! pnpm parses argv with `nopt`, which merges the universal option table
-//! with the invoked command's table and accepts any option anywhere on
-//! the command line: `pnpm --ignore-scripts --prod deploy <dir>` and
-//! `pnpm deploy --ignore-scripts --prod <dir>` are the same invocation
-//! (pnpm's release tooling relies on this, `bundle-deps.ts` passes
-//! install flags ahead of `deploy`). Clap instead scopes options to the
-//! level they are declared on, so an option owned by a subcommand aborts
-//! the parse with "unexpected argument" when it appears before the
-//! subcommand.
-//!
-//! [`relocate_pre_subcommand_flags`] closes the gap in argv space:
-//! option tokens that appear before the subcommand and belong to the
-//! invoked command's grammar rather than the top-level one move to
-//! directly after the subcommand token (relative order preserved), so
-//! clap parses them with that command's grammar exactly as if they had
-//! been written there. Ownership is decided against the invoked command
-//! alone: an option only some other command declares stays where it is,
-//! as does one no grammar defines at all, so clap reports it the way
-//! nopt does instead of a `trailing_var_arg` command such as `exec`
-//! taking it for the command to run. The scan that has yet to find the
-//! subcommand has no command to consult, so it steps over options using
-//! the union of every subcommand's arg table; on an arity conflict
-//! between subcommands the option is treated as boolean so a subcommand
-//! name is never swallowed as a value. When the token that reading finds
-//! is no command that declares the options before it, the scan is retried
-//! with each subcommand's own arities, so `pnpm -o <dir> pack-app` still
-//! finds `pack-app` although `add -o` takes no value. Tokens move only when the scan finds a real subcommand:
-//! external commands (`pnpm <script>`) keep their argv untouched, as does
-//! everything after a `--` terminator.
-
 pub(crate) mod command_owned;
 
 use clap::{
     Arg,
     Command,
 };
-use invoked_subcommand::find_invoked_subcommand;
 use std::{
-    collections::{
-        HashMap,
-        HashSet,
-    },
+    collections::HashMap,
     ffi::{
         OsStr,
         OsString,
@@ -83,132 +47,26 @@ pub(crate) fn attached_short_option_prefix(
     None
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum PositionalTarget {
-    Subcommand,
-    Package,
-}
-
-impl PositionalTarget {
-    fn skips_option(self, owner: OptionOwner) -> bool {
-        match owner {
-            OptionOwner::TopLevel | OptionOwner::Subcommand => true,
-            OptionOwner::Unknown => match self {
-                Self::Subcommand => true,
-                Self::Package => false,
-            },
-        }
-    }
-}
-
-/// A package must follow recognized options. An unknown option leaves its
-/// arity ambiguous, so the following token cannot select the add grammar.
-pub(crate) fn scan_for_positional(
+pub(crate) fn has_package(
     argv: &[OsString],
-    mut index: usize,
     top_level: &ArgTable,
-    subcommand_table: &ArgTable,
-    target: PositionalTarget,
-) -> Option<usize> {
-    loop {
-        let raw = argv.get(index)?;
-        if raw == "--" {
-            return match target {
-                PositionalTarget::Subcommand => None,
-                PositionalTarget::Package => (index + 1 < argv.len()).then_some(index + 1),
-            };
+    package_options: &ArgTable,
+) -> bool {
+    let mut index = 0;
+    while let Some(token) = argv.get(index) {
+        if token == "--" {
+            return index + 1 < argv.len();
         }
-        let Some(option) = scan_option(raw, top_level, subcommand_table) else {
-            return raw.to_str().map(|_| index);
+        let Some(option) = scan_option(token, top_level, package_options) else {
+            return token.to_str().is_some();
         };
-        if !target.skips_option(option.owner) {
-            return None;
+        // An unknown option may own the next token.
+        if matches!(option.owner, OptionOwner::Unknown) {
+            return false;
         }
         index += option.width;
     }
-}
-
-/// Find the next positional before the separator while looking for a command.
-pub(crate) fn find_positional(
-    argv: &[OsString],
-    index: usize,
-    top_level: &ArgTable,
-    subcommand_union: &ArgTable,
-) -> Option<usize> {
-    scan_for_positional(argv, index, top_level, subcommand_union, PositionalTarget::Subcommand)
-}
-
-/// Move pre-subcommand option tokens that belong to a subcommand's
-/// grammar to directly after the subcommand token. See the module docs.
-///
-/// `cmd` must be the same [`Command`] the returned argv is parsed with
-/// (including the [`crate::boolean_negations`] augmentation), so the
-/// hidden `--no-<flag>` negations relocate like their positive forms.
-pub fn relocate_pre_subcommand_flags(cmd: &Command, mut argv: Vec<OsString>) -> Vec<OsString> {
-    let top_level = ArgTable::top_level(cmd);
-    let subcommand_union = ArgTable::subcommand_union(cmd);
-
-    expand_recursive_alias(&mut argv, &top_level, &subcommand_union);
-
-    let Some((subcommand_index, subcommand)) =
-        find_invoked_subcommand(cmd, &argv, &top_level, &subcommand_union)
-    else {
-        return argv;
-    };
-    let subcommand_table = ArgTable::subcommand(subcommand);
-
-    let moved_indexes =
-        moved_option_indexes(&argv, subcommand_index, &top_level, &subcommand_table);
-    if moved_indexes.is_empty() {
-        return argv;
-    }
-    reorder_after_subcommand(argv, &moved_indexes, subcommand_index)
-}
-
-/// Rewrite a leading `recursive` / `multi` / `m` word into `--recursive`,
-/// which is how pnpm spells the same thing when a subcommand follows.
-fn expand_recursive_alias(
-    argv: &mut [OsString],
-    top_level: &ArgTable,
-    subcommand_union: &ArgTable,
-) {
-    let mut current_idx = 1;
-    while let Some(pos_idx) = find_positional(argv, current_idx, top_level, subcommand_union) {
-        if let Some(token) = argv.get(pos_idx).and_then(|t| t.to_str())
-            && matches!(token, "recursive" | "multi" | "m")
-            && find_positional(argv, pos_idx + 1, top_level, subcommand_union).is_some()
-        {
-            argv[pos_idx] = OsString::from("--recursive");
-            current_idx = pos_idx + 1;
-            continue;
-        }
-        break;
-    }
-}
-
-/// The argv positions, before the subcommand token, that spell an option
-/// the subcommand declares and so have to travel with it.
-fn moved_option_indexes(
-    argv: &[OsString],
-    subcommand_index: usize,
-    top_level: &ArgTable,
-    subcommand_table: &ArgTable,
-) -> HashSet<usize> {
-    let mut moved_indexes = HashSet::new();
-    let mut index = 1;
-    while index < subcommand_index {
-        let Some(scanned) = scan_option(&argv[index], top_level, subcommand_table) else {
-            break;
-        };
-        match scanned.owner {
-            OptionOwner::Subcommand => {
-                moved_indexes.extend(index..(index + scanned.width).min(subcommand_index));
-            }
-            OptionOwner::TopLevel | OptionOwner::Unknown => {}
-        }
-        index += scanned.width;
-    }
-    moved_indexes
+    false
 }
 
 /// How much argv one option token covers, and whether it belongs to the
@@ -320,29 +178,6 @@ fn scan_short_cluster(
     });
     ScannedToken { width: token_width(consumes_value, false), owner }
 }
-
-/// Rebuild argv with the marked tokens lifted to directly after the
-/// subcommand token.
-fn reorder_after_subcommand(
-    argv: Vec<OsString>,
-    moved_indexes: &HashSet<usize>,
-    subcommand_index: usize,
-) -> Vec<OsString> {
-    let mut result: Vec<OsString> = Vec::with_capacity(argv.len());
-    let mut moved: Vec<OsString> = Vec::with_capacity(moved_indexes.len());
-    for (token_index, token) in argv.into_iter().enumerate() {
-        if moved_indexes.contains(&token_index) {
-            moved.push(token);
-        } else {
-            result.push(token);
-            if token_index == subcommand_index {
-                result.append(&mut moved);
-            }
-        }
-    }
-    result
-}
-
 /// The number of argv tokens an option occupies: itself, plus its value
 /// when the value is a separate token rather than `--flag=value` inline.
 pub(crate) fn token_width(consumes_value: bool, has_inline_value: bool) -> usize {
@@ -391,21 +226,12 @@ impl ArgTable {
         table
     }
 
-    /// The union of every subcommand's args. It cannot say which command
-    /// owns an option, so it serves only the scan that has yet to find the
-    /// subcommand and needs a token's width to step over it.
-    pub(crate) fn subcommand_union(cmd: &Command) -> Self {
-        Self::from_subcommands(cmd.get_subcommands())
-    }
-
     pub(crate) fn from_subcommands<'a>(commands: impl IntoIterator<Item = &'a Command>) -> Self {
         let mut table = Self::default();
         table.absorb(commands.into_iter().flat_map(Command::get_arguments));
         table
     }
 
-    /// One subcommand's own args, which decide whether a token written
-    /// before it belongs to the command being invoked.
     pub(crate) fn subcommand(cmd: &Command) -> Self {
         Self::from_subcommands([cmd])
     }
@@ -416,14 +242,6 @@ impl ArgTable {
         let mut table = Self::top_level(root);
         table.absorb(subcommand.get_arguments());
         table
-    }
-
-    /// Fold every subcommand's own options into this table, for callers
-    /// that need one arity view over the whole CLI because the command is
-    /// not known yet (the pre-clap passes, via
-    /// [`crate::parse_boundary::passthrough_from`]).
-    pub(crate) fn absorb_subcommands(&mut self, cmd: &Command) {
-        self.absorb(cmd.get_subcommands().flat_map(Command::get_arguments));
     }
 
     fn absorb<'a, Args: IntoIterator<Item = &'a Arg>>(&mut self, args: Args) {
@@ -474,8 +292,3 @@ fn merge_arity<Key>(entry: std::collections::hash_map::Entry<'_, Key, bool>, con
         .and_modify(|existing| *existing = *existing && consumes_value)
         .or_insert(consumes_value);
 }
-
-mod invoked_subcommand;
-
-#[cfg(test)]
-mod tests;

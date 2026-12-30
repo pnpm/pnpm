@@ -5,6 +5,7 @@ use super::{
         apply_store_dir_override,
     },
     argv,
+    parsed_overrides,
 };
 use pnpm_config::{
     Config,
@@ -35,8 +36,7 @@ fn extract_accepts_shamefully_hoist_cli_spellings() {
         ("--config.shamefully-hoist=0", false),
         ("--no-shamefully-hoist", false),
     ] {
-        let (overrides, remaining) = ConfigOverrides::extract(argv(["pacquet", flag, "--version"]));
-        assert_eq!(remaining, argv(["pacquet", "--version"]));
+        let overrides = parsed_overrides(argv(["pacquet", flag, "install"]));
 
         let mut config = Config::default();
         overrides.apply(&mut config, Path::new("/workspace"));
@@ -52,9 +52,7 @@ fn extract_accepts_shamefully_hoist_cli_spellings() {
 
 #[test]
 fn shamefully_hoist_override_preserves_virtual_store_only_precedence() {
-    let (overrides, remaining) =
-        ConfigOverrides::extract(argv(["pacquet", "--shamefully-hoist=true", "install"]));
-    assert_eq!(remaining, argv(["pacquet", "install"]));
+    let overrides = parsed_overrides(argv(["pacquet", "--shamefully-hoist=true", "install"]));
 
     let mut config = Config {
         virtual_store_only: true,
@@ -68,19 +66,9 @@ fn shamefully_hoist_override_preserves_virtual_store_only_precedence() {
 }
 
 #[test]
-fn extract_leaves_invalid_shamefully_hoist_values_for_clap() {
-    for flag in [
-        "--shamefully-hoist=yes",
-        "--shamefully-hoist=",
-        "--config.shamefully-hoist=yes",
-        "--config.shamefully-hoist=",
-    ] {
-        let (overrides, remaining) = ConfigOverrides::extract(argv(["pacquet", flag, "--version"]));
-        assert_eq!(remaining, argv(["pacquet", flag, "--version"]));
-
-        let mut config = Config::default();
-        overrides.apply(&mut config, Path::new("/workspace"));
-        assert!(!config.explicit_settings.contains_key("shamefullyHoist"));
+fn rejects_invalid_shamefully_hoist_values() {
+    for flag in ["--config.shamefully-hoist=yes", "--config.shamefully-hoist="] {
+        assert!(ConfigOverrides::try_extract(argv(["pacquet", flag, "--version"])).is_err());
     }
 }
 
@@ -317,9 +305,7 @@ fn empty_store_dir_override_uses_the_injected_default_provider() {
 /// does, so a later install does not read a pattern this one never applied.
 #[test]
 fn virtual_store_only_flag_empties_the_hoist_patterns() {
-    let (overrides, remaining) =
-        ConfigOverrides::extract(argv(["pacquet", "install", "--virtual-store-only"]));
-    assert_eq!(remaining, argv(["pacquet", "install"]));
+    let overrides = parsed_overrides(argv(["pacquet", "install", "--virtual-store-only"]));
     let mut config = Config {
         hoist_pattern: Some(vec!["*".to_string()]),
         public_hoist_pattern: Some(vec!["*eslint*".to_string()]),
@@ -336,9 +322,7 @@ fn virtual_store_only_flag_empties_the_hoist_patterns() {
 /// back exactly, an explicitly disabled pattern included.
 #[test]
 fn no_virtual_store_only_restores_the_hoist_patterns() {
-    let (overrides, remaining) =
-        ConfigOverrides::extract(argv(["pacquet", "install", "--no-virtual-store-only"]));
-    assert_eq!(remaining, argv(["pacquet", "install"]));
+    let overrides = parsed_overrides(argv(["pacquet", "install", "--no-virtual-store-only"]));
 
     let mut config = Config {
         virtual_store_only: true,
@@ -355,7 +339,7 @@ fn no_virtual_store_only_restores_the_hoist_patterns() {
     assert_eq!(config.hoist_patterns_before_virtual_store_only, None);
 
     // A pattern given on the same command line is what comes back.
-    let (overrides, _) = ConfigOverrides::extract(argv([
+    let overrides = parsed_overrides(argv([
         "pacquet",
         "install",
         "--hoist-pattern=foo",
@@ -369,7 +353,7 @@ fn no_virtual_store_only_restores_the_hoist_patterns() {
 
     // Turning the mode on from the command line keeps the patterns
     // empty whatever else the command line says about them.
-    let (overrides, _) = ConfigOverrides::extract(argv([
+    let overrides = parsed_overrides(argv([
         "pacquet",
         "install",
         "--virtual-store-only",
@@ -383,13 +367,8 @@ fn no_virtual_store_only_restores_the_hoist_patterns() {
 
 #[test]
 fn no_hoist_clears_the_private_hoist_pattern() {
-    let (overrides, remaining) = ConfigOverrides::extract(argv([
-        "pacquet",
-        "install",
-        "--no-hoist",
-        "--hoist-pattern=eslint",
-    ]));
-    assert_eq!(remaining, argv(["pacquet", "install"]));
+    let overrides =
+        parsed_overrides(argv(["pacquet", "install", "--no-hoist", "--hoist-pattern=eslint"]));
 
     let mut config = Config::default();
     overrides.apply(&mut config, Path::new("/workspace"));
@@ -399,7 +378,7 @@ fn no_hoist_clears_the_private_hoist_pattern() {
 
 #[test]
 fn shamefully_hoist_wins_over_a_public_hoist_pattern_on_the_same_command_line() {
-    let (overrides, _) = ConfigOverrides::extract(argv([
+    let overrides = parsed_overrides(argv([
         "pacquet",
         "install",
         "--public-hoist-pattern=types",
@@ -413,13 +392,12 @@ fn shamefully_hoist_wins_over_a_public_hoist_pattern_on_the_same_command_line() 
 
 #[test]
 fn the_modules_and_virtual_store_dirs_are_anchored_at_the_workspace_root() {
-    let (overrides, remaining) = ConfigOverrides::extract(argv([
+    let overrides = parsed_overrides(argv([
         "pacquet",
         "install",
         "--modules-dir=custom_modules",
         "--virtual-store-dir=custom_store",
     ]));
-    assert_eq!(remaining, argv(["pacquet", "install"]));
 
     let workspace_dir = PathBuf::from("/workspace");
     for enable_global_virtual_store in [false, true] {
@@ -439,8 +417,7 @@ fn the_modules_and_virtual_store_dirs_are_anchored_at_the_workspace_root() {
 
 #[test]
 fn the_modules_dir_alone_re_anchors_the_default_virtual_store() {
-    let (overrides, _) =
-        ConfigOverrides::extract(argv(["pacquet", "install", "--modules-dir=custom_modules"]));
+    let overrides = parsed_overrides(argv(["pacquet", "install", "--modules-dir=custom_modules"]));
 
     let workspace_dir = PathBuf::from("/workspace");
     let mut config = Config { workspace_dir: Some(workspace_dir.clone()), ..Config::default() };
@@ -450,9 +427,14 @@ fn the_modules_dir_alone_re_anchors_the_default_virtual_store() {
 
 #[test]
 fn the_global_dir_override_re_derives_the_global_package_dir() {
-    let (overrides, remaining) =
-        ConfigOverrides::extract(argv(["pacquet", "add", "-g", "--global-dir", "/custom/global"]));
-    assert_eq!(remaining, argv(["pacquet", "add", "-g"]));
+    let overrides = parsed_overrides(argv([
+        "pacquet",
+        "add",
+        "example",
+        "-g",
+        "--global-dir",
+        "/custom/global",
+    ]));
 
     let mut config = Config::default();
     overrides.apply(&mut config, Path::new("/workspace"));
