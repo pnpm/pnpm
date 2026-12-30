@@ -333,12 +333,42 @@ describe('detectInstallOrigin', () => {
 })
 
 describe('pnpmHomeDir', () => {
+  test('recognizes its own Windows executable when PNPM_HOME references another variable', () => {
+    const root = tempRoot()
+    const bin = path.join(root, 'pnpm', 'bin')
+    writeExecutable(bin, 'pnpm.exe')
+    const home = pnpmHomeDir({
+      PNPM_HOME: path.join('%base%', 'pnpm'),
+      BASE: '%USERPROFILE%',
+      USERPROFILE: root,
+      XDG_DATA_HOME: '%UNSET%',
+    }, 'win32', '12.8.0')
+
+    assert.deepEqual(findShadowingPnpm(home, { pathEnv: bin, platform: 'win32', pathExt: '.EXE' }), [])
+    assert.equal(home, path.join(root, 'pnpm'))
+  })
+
+  test('expands Windows data directories only when needed and leaves Unix paths literal', () => {
+    const env = { PNPM_HOME: '%EMPTY%', EMPTY: '', XDG_DATA_HOME: '%DATA%', DATA: 'D:\\Data', LOCALAPPDATA: '%UNSET%' }
+    assert.equal(pnpmHomeDir(env, 'win32', '12.31.0'), path.join(env.DATA, 'pnpm'))
+    assert.equal(pnpmHomeDir({ LOCALAPPDATA: '%DATA%', DATA: env.DATA }, 'win32', '11.28.1'), path.join(env.DATA, 'pnpm'))
+    assert.equal(pnpmHomeDir(env, 'linux', '12.31.0'), '%EMPTY%')
+  })
+
+  test('keeps literal paths with older versions of pnpm setup on Windows', () => {
+    for (const version of ['10.34.6', '11.28.0', '12.7.0']) {
+      const env = { PNPM_HOME: '%DATA%\\pnpm', DATA: 'D:\\Data' }
+      assert.equal(pnpmHomeDir(env, 'win32', version), env.PNPM_HOME)
+      assert.equal(pnpmHomeDir({ PNPM_HOME: '%MISSING%' }, 'win32', version), '%MISSING%')
+    }
+  })
+
   test('takes PNPM_HOME first, then XDG_DATA_HOME, then the platform default', () => {
-    assert.equal(pnpmHomeDir({ PNPM_HOME: '/opt/pnpm', XDG_DATA_HOME: '/data' }, 'linux'), '/opt/pnpm')
-    assert.equal(pnpmHomeDir({ XDG_DATA_HOME: '/data' }, 'darwin'), path.join('/data', 'pnpm'))
-    assert.equal(pnpmHomeDir({}, 'darwin'), path.join(os.homedir(), 'Library', 'pnpm'))
-    assert.equal(pnpmHomeDir({}, 'linux'), path.join(os.homedir(), '.local', 'share', 'pnpm'))
-    assert.equal(pnpmHomeDir({ LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local' }, 'win32'), path.join('C:\\Users\\me\\AppData\\Local', 'pnpm'))
+    assert.equal(pnpmHomeDir({ PNPM_HOME: '/opt/pnpm', XDG_DATA_HOME: '/data' }, 'linux', '12.31.0'), '/opt/pnpm')
+    assert.equal(pnpmHomeDir({ XDG_DATA_HOME: '/data' }, 'darwin', '12.31.0'), path.join('/data', 'pnpm'))
+    assert.equal(pnpmHomeDir({}, 'darwin', '12.31.0'), path.join(os.homedir(), 'Library', 'pnpm'))
+    assert.equal(pnpmHomeDir({}, 'linux', '12.31.0'), path.join(os.homedir(), '.local', 'share', 'pnpm'))
+    assert.equal(pnpmHomeDir({ LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local' }, 'win32', '12.31.0'), path.join('C:\\Users\\me\\AppData\\Local', 'pnpm'))
   })
 })
 

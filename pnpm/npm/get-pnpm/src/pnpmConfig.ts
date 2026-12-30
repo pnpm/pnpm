@@ -6,7 +6,7 @@ import { expandEnvPlaceholders } from './envPlaceholders.js'
 import { certificateAuthorities, type ConfigSource, envSetting } from './npmConfig.js'
 import { findUp } from './projectPin.js'
 import { DEFAULT_REGISTRY, isUrlSecureForCredentials, normalizeRegistry, type ProxyEnv, type RequestHeaders } from './registry.js'
-import { expandWindowsEnv } from './windowsEnv.js'
+import { dirFromEnv } from './windowsEnv.js'
 import { parseYamlDocument } from './yaml.js'
 
 export interface PnpmRegistryConfigOptions {
@@ -320,17 +320,14 @@ function expandEnvIn (value: unknown, env: NodeJS.ProcessEnv): unknown {
 /** The directory pnpm keeps the global `config.yaml` and `auth.ini` in. */
 function pnpmConfigDir (opts: { homeDir?: string, platform?: NodeJS.Platform }, env: NodeJS.ProcessEnv): string {
   const platform = opts.platform ?? process.platform
-  const dirFromEnv = (name: string): string | undefined => {
-    const value = env[name]
-    return value && platform === 'win32' ? expandWindowsEnv(name, value, env) : value || undefined
-  }
-  const pnpmConfigHome = dirFromEnv('PNPM_CONFIG_HOME')
+  const windows = platform === 'win32'
+  const pnpmConfigHome = dirFromEnv('PNPM_CONFIG_HOME', env, windows)
   if (pnpmConfigHome) return pnpmConfigHome
-  const xdgConfigHome = dirFromEnv('XDG_CONFIG_HOME')
+  const xdgConfigHome = dirFromEnv('XDG_CONFIG_HOME', env, windows)
   if (xdgConfigHome) return path.join(xdgConfigHome, 'pnpm')
   const homeDir = opts.homeDir ?? os.homedir()
   if (platform === 'darwin') return path.join(homeDir, 'Library/Preferences/pnpm')
-  const localAppData = platform === 'win32' ? dirFromEnv('LOCALAPPDATA') : undefined
+  const localAppData = windows ? dirFromEnv('LOCALAPPDATA', env, windows) : undefined
   if (localAppData) return path.join(localAppData, 'pnpm/config')
   return path.join(homeDir, '.config/pnpm')
 }

@@ -2,6 +2,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
+import semver from 'semver'
+
+import { dirFromEnv } from './windowsEnv.js'
+
 /**
  * Shim scripts (npm's `.cmd` files, Corepack's) name their target inside;
  * anything larger than this is a real executable, not a script.
@@ -46,16 +50,25 @@ const ORIGIN_DESCRIPTIONS: Record<InstallOrigin, string> = {
   unknown: 'not installed by pnpm',
 }
 
+/** The releases whose `pnpm setup` expands nested %NAME% references on Windows. */
+const WINDOWS_DIR_ENV_VERSIONS = '>=11.28.1 <12.0.0-0 || >=12.8.0'
+
 /**
  * Where `pnpm setup` installs: `PNPM_HOME`, or pnpm's default for the
  * platform, resolved the way pnpm resolves it.
  */
-export function pnpmHomeDir (env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
-  if (env.PNPM_HOME) return env.PNPM_HOME
-  if (env.XDG_DATA_HOME) return path.join(env.XDG_DATA_HOME, 'pnpm')
+export function pnpmHomeDir (env: NodeJS.ProcessEnv, platform: NodeJS.Platform, version: string): string {
+  const expand = platform === 'win32' && semver.satisfies(version, WINDOWS_DIR_ENV_VERSIONS, { includePrerelease: true })
+  const pnpmHome = dirFromEnv('PNPM_HOME', env, expand)
+  if (pnpmHome) return pnpmHome
+  const dataHome = dirFromEnv('XDG_DATA_HOME', env, expand)
+  if (dataHome) return path.join(dataHome, 'pnpm')
   switch (platform) {
     case 'darwin': return path.join(os.homedir(), 'Library', 'pnpm')
-    case 'win32': return env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'pnpm') : path.join(os.homedir(), '.pnpm')
+    case 'win32': {
+      const localAppData = dirFromEnv('LOCALAPPDATA', env, expand)
+      return localAppData ? path.join(localAppData, 'pnpm') : path.join(os.homedir(), '.pnpm')
+    }
     default: return path.join(os.homedir(), '.local', 'share', 'pnpm')
   }
 }
