@@ -187,8 +187,7 @@ impl<'a> LatestPicker<'a> {
         );
 
         let trust_check = self.trust_gate.pre_install_check(self.config, registry);
-        let pick = pick_trusted_package(&ctx, &spec, &opts, trust_check.as_ref())
-            .await
+        let pick = pick_trusted_package(&ctx, &spec, &opts, trust_check).await
             .map_err(Box::new)
             .map_err(ResolveLatestError::Pick)?;
         if let Some(picked) = pick.picked_package {

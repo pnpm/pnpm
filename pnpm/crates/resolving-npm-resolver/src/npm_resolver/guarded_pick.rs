@@ -188,9 +188,7 @@ pub(crate) async fn pick_from_registry_with_guard<Cache: PackageMetaCache>(
             );
         };
         let version_str = version.version.to_string();
-        if let Some(trust_check) = &opts.checks.trust_check
-            && trust.set_aside(trust_check, &pick_result.meta, &version, &mut blocked_versions)?
-        {
+        if trust.set_aside(&opts.checks, &pick_result.meta, &version, &mut blocked_versions)? {
             continue;
         }
 
@@ -234,18 +232,19 @@ pub async fn pick_trusted_package<Cache: PackageMetaCache>(
     ctx: &PickPackageContext<'_, Cache>,
     spec: &RegistryPackageSpec,
     opts: &PickPackageOptions<'_>,
-    trust_check: Option<&TrustCheckOptions<'_>>,
+    trust_check: Option<TrustCheckOptions<'_>>,
 ) -> Result<PickPackageResult, PickPackageError> {
     let first_pick = pick_package(ctx, spec, opts).await?;
-    let (Some(trust_check), Some(first_version)) = (trust_check, &first_pick.picked_package) else {
+    let Some(first_version) = &first_pick.picked_package else {
         return Ok(first_pick);
     };
+    let checks = CandidateChecks { package_version_guard: None, trust_check };
     let mut blocked_versions = opts.blocked_versions.cloned().unwrap_or_default();
     let mut trust = TrustRejections::default();
     let mut meta = Arc::clone(&first_pick.meta);
     let mut version = Arc::clone(first_version);
     loop {
-        match trust.set_aside(trust_check, &meta, &version, &mut blocked_versions) {
+        match trust.set_aside(&checks, &meta, &version, &mut blocked_versions) {
             Ok(true) => {}
             Ok(false) => {
                 let picked = trust.picked(meta, version);
@@ -304,11 +303,14 @@ impl TrustRejections {
     /// re-pick cap, is an error.
     fn set_aside(
         &mut self,
-        trust_check: &TrustCheckOptions<'_>,
+        checks: &CandidateChecks<'_>,
         meta: &Arc<Package>,
         version: &Arc<PackageVersion>,
         blocked_versions: &mut std::collections::HashSet<String>,
     ) -> Result<bool, ResolveError> {
+        let Some(trust_check) = &checks.trust_check else {
+            return Ok(false);
+        };
         // The first pick runs with nothing blocked, so its packument holds
         // the whole publish history every candidate is judged by.
         let full_meta = self.full_meta.get_or_insert_with(|| Arc::clone(meta));

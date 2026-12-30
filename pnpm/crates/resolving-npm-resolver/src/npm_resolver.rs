@@ -15,6 +15,7 @@
 //! package map; the path-relative forms (`workspace:./foo`,
 //! `workspace:../bar`) return `Ok(None)` so the local-resolver in the
 //! chain claims them.
+pub use guarded_pick::pick_trusted_package;
 pub use pnpm_resolving_resolver_base::detect_min_release_age_violation;
 pub(crate) use resolution_result::{
     RegistryResolutionSource,
@@ -46,7 +47,6 @@ mod resolution_result;
 mod package_revision;
 
 mod guarded_pick;
-pub use guarded_pick::pick_trusted_package;
 
 mod workspace_pick;
 use workspace_pick::resolve_workspace_protocol;

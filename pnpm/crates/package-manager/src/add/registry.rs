@@ -17,14 +17,18 @@ use crate::{
 use pnpm_config::Config;
 use pnpm_lockfile::PkgName;
 use pnpm_package_manifest::PackageManifest;
+use pnpm_registry::PackageVersion;
 use pnpm_resolving_npm_resolver::{
     LatestFallback,
     PickPackageOptions,
+    RegistryPackageSpec,
     calc_version_range,
     parse_bare_specifier,
     pick_registry_for_package,
     pick_trusted_package,
 };
+use pnpm_resolving_resolver_base::VersionSelectors;
+use std::sync::Arc;
 
 /// The range a brand-new dependency is saved with: its `latest` version
 /// under the configured range style.
@@ -59,8 +63,8 @@ pub(super) async fn pick_latest_range(
                             config,
                             inputs.add.http_client,
                             policies,
-                            std::sync::Arc::clone(&inputs.resolution.meta_cache),
-                            std::sync::Arc::clone(&inputs.resolution.fetch_locker),
+                            Arc::clone(&inputs.resolution.meta_cache),
+                            Arc::clone(&inputs.resolution.fetch_locker),
                         )
                     }),
             )
@@ -119,36 +123,24 @@ pub(super) async fn resolve_explicit_registry_spec(
     if spec.starts_with("npm:") {
         return Ok(None);
     }
-    let AddResolveInputs { add, resolution, .. } = *inputs;
+    let add = inputs.add;
     let registry = package_registry(add.config, package_name);
     let Some(spec_parsed) = parse_explicit_registry_spec(package_name, spec, &registry) else {
         return Ok(None);
     };
 
-    let policy = add_pick_policy(inputs, &spec_parsed.name)?;
-    let preferred_versions = inputs.preferred_versions(manifest);
-    let ctx = pick_package_context(
-        add.http_client,
-        add.config,
-        &policy,
-        &resolution.meta_cache,
-        &resolution.fetch_locker,
-        resolution.store_view(add.config),
-    );
-    let opts = explicit_registry_pick_options(
-        add.config,
-        &registry,
-        &policy,
-        preferred_versions.get(package_name),
-        previous.latest_fallback,
-    );
-
-    let trust_check = trust_gate.pre_install_check(add.config, &registry);
-    let pick = pick_trusted_package(&ctx, &spec_parsed, &opts, trust_check.as_ref())
-        .await
-        .map_err(Box::new)
-        .map_err(AddError::ResolveSpec)?;
-    let Some(picked) = pick.picked_package else {
+    let picked = pick_add_version(
+        AddPick {
+            registry: &registry,
+            spec: &spec_parsed,
+            preferred_version_selectors: inputs.preferred_versions(manifest).get(package_name),
+            latest_fallback: previous.latest_fallback,
+            trust_gate: &trust_gate,
+        },
+        inputs,
+    )
+    .await?;
+    let Some(picked) = picked else {
         return Ok(None);
     };
 
@@ -161,6 +153,42 @@ pub(super) async fn resolve_explicit_registry_spec(
         add.range_spec_style,
     );
     Ok(Some(PickedRange { range, version: picked.version.to_string() }))
+}
+/// A parsed registry specifier, and what steers the pick for it.
+pub(super) struct AddPick<'a> {
+    pub(super) registry: &'a str,
+    pub(super) spec: &'a RegistryPackageSpec,
+    pub(super) preferred_version_selectors: Option<&'a VersionSelectors>,
+    pub(super) latest_fallback: LatestFallback,
+    pub(super) trust_gate: &'a TrustGate,
+}
+/// Pick the version of `pick.spec` the follow-up install would resolve.
+pub(super) async fn pick_add_version(
+    pick: AddPick<'_>,
+    inputs: &AddResolveInputs<'_, '_>,
+) -> Result<Option<Arc<PackageVersion>>, AddError> {
+    let AddResolveInputs { add, resolution, .. } = *inputs;
+    let policy = add_pick_policy(inputs, &pick.spec.name)?;
+    let ctx = pick_package_context(
+        add.http_client,
+        add.config,
+        &policy,
+        &resolution.meta_cache,
+        &resolution.fetch_locker,
+        resolution.store_view(add.config),
+    );
+    let opts = explicit_registry_pick_options(
+        add.config,
+        pick.registry,
+        &policy,
+        pick.preferred_version_selectors,
+        pick.latest_fallback,
+    );
+    let trust_check = pick.trust_gate.pre_install_check(add.config, pick.registry);
+    pick_trusted_package(&ctx, pick.spec, &opts, trust_check).await
+        .map(|result| result.picked_package)
+        .map_err(Box::new)
+        .map_err(AddError::ResolveSpec)
 }
 /// What the manifest declares for the dependency an add rewrites.
 #[derive(Default, Clone, Copy)]
@@ -229,7 +257,7 @@ pub(super) fn parse_explicit_registry_spec(
     package_name: &str,
     spec: &str,
     registry: &str,
-) -> Option<pnpm_resolving_npm_resolver::RegistryPackageSpec> {
+) -> Option<RegistryPackageSpec> {
     parse_bare_specifier(spec, Some(package_name), "latest", registry)
         .filter(|parsed| parsed.normalized_bare_specifier.is_none())
         .filter(|parsed| parsed.name == package_name)
@@ -239,7 +267,7 @@ pub(super) fn explicit_registry_pick_options<'a>(
     config: &'a Config,
     registry: &'a str,
     policy: &'a PickPolicy,
-    preferred_version_selectors: Option<&'a pnpm_resolving_resolver_base::VersionSelectors>,
+    preferred_version_selectors: Option<&'a VersionSelectors>,
     latest_fallback: LatestFallback,
 ) -> PickPackageOptions<'a> {
     PickPackageOptions {
