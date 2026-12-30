@@ -40,29 +40,32 @@ pub(super) fn apply_injected_copy_bumps(
     }
 }
 
-/// The bumps a copy records, by each directory a copy of their importer is
-/// made from, relative to the lockfile: the project, and the
-/// `publishConfig.directory` injected in place of it.
+/// The bumps a copy records, by the directory it is made from, relative to the
+/// lockfile. The project that publishes from a directory describes the copies
+/// of it, even when the directory is another project.
 fn bumps_by_copied_dir<'a>(
     lockfile: &Lockfile,
     manifests: &'a ImporterBumps,
     declarations: &ImporterDeclarations<'_>,
 ) -> HashMap<PathBuf, Vec<&'a ImporterBump>> {
-    let mut bumps_by_dir = HashMap::new();
-    for (importer_id, bumps) in manifests {
-        let bumps: Vec<&ImporterBump> = bumps
-            .iter()
-            .filter(|bump| !is_shadowed_optional(declarations, importer_id, bump))
-            .collect();
-        let project_dir = Path::new(importer_id);
-        let publish_dir = lockfile.importers
+    let recorded_bumps = |importer_id: &str| -> Vec<&'a ImporterBump> {
+        manifests
             .get(importer_id)
-            .and_then(|importer| importer.publish_directory.as_deref());
-        if let Some(publish_dir) = publish_dir {
-            let publish_dir = pnpm_fs::lexical_normalize(&project_dir.join(publish_dir));
-            bumps_by_dir.insert(publish_dir, bumps.clone());
-        }
-        bumps_by_dir.insert(pnpm_fs::lexical_normalize(project_dir), bumps);
+            .into_iter()
+            .flatten()
+            .filter(|bump| !is_shadowed_optional(declarations, importer_id, bump))
+            .collect()
+    };
+    let mut bumps_by_dir: HashMap<PathBuf, Vec<&ImporterBump>> = manifests
+        .keys()
+        .map(|importer_id| {
+            (pnpm_fs::lexical_normalize(Path::new(importer_id)), recorded_bumps(importer_id))
+        })
+        .collect();
+    for (importer_id, importer) in &lockfile.importers {
+        let Some(publish_dir) = &importer.publish_directory else { continue };
+        let publish_dir = Path::new(importer_id).join(publish_dir);
+        bumps_by_dir.insert(pnpm_fs::lexical_normalize(&publish_dir), recorded_bumps(importer_id));
     }
     bumps_by_dir
 }

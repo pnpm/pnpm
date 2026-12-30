@@ -15,14 +15,15 @@ pub(crate) fn injected_manifests_before_save<'a>(
     lockfile_only: bool,
     manifests: impl IntoIterator<Item = &'a PackageManifest>,
 ) -> Result<InjectedManifests, InstallError> {
-    let Some(workspace_dir) = config.workspace_dir
+    let Some(lockfile_dir) = config.lockfile_dir
         .as_deref()
-        .filter(|_| !lockfile_only && config.shared_workspace_lockfile)
+        .or(config.workspace_dir.as_deref())
+        .filter(|_| !lockfile_only && config.shares_one_lockfile())
     else {
         return Ok(InjectedManifests::default());
     };
     InjectedManifests::before_save(
-        workspace_dir,
+        lockfile_dir,
         &config.modules_dir,
         manifests.into_iter().map(PackageManifest::path),
     )

@@ -241,30 +241,22 @@ fn apply_change_with_link<Sys: FsHardLink>(
             fs::create_dir_all(&target_path)
                 .map_err(|error| PatchError::CreateDir { path: target_path.clone(), error })
         }),
-        Value::File(_) => place_file::<Sys>(&source_dir.join(&change.path), &target_path),
+        Value::File(_) => {
+            let source_path = linked_file(&source_dir.join(&change.path));
+            retry_over_blocking_inode(&target_path, || {
+                link_or_copy::<Sys>(&source_path, &target_path)
+                    .map_err(|error| PatchError::Link {
+                        source: source_path.clone(),
+                        target: target_path.clone(),
+                        error,
+                    })
+            })
+        }
         Value::Symlink(_) => {
             let source_path = source_dir.join(&change.path);
             retry_over_blocking_inode(&target_path, || place_link(&source_path, &target_path))
         }
     }
-}
-
-/// Replace the file at `target_path` with the one at `source_path`.
-pub(crate) fn replace_file(source_path: &Path, target_path: &Path) -> Result<(), PatchError> {
-    remove_recursive(target_path)?;
-    place_file::<Host>(source_path, target_path)
-}
-
-fn place_file<Sys: FsHardLink>(source_path: &Path, target_path: &Path) -> Result<(), PatchError> {
-    let source_path = linked_file(source_path);
-    retry_over_blocking_inode(target_path, || {
-        link_or_copy::<Sys>(&source_path, target_path)
-            .map_err(|error| PatchError::Link {
-                source: source_path.clone(),
-                target: target_path.to_path_buf(),
-                error,
-            })
-    })
 }
 
 /// The file at `path`, or the file it links to: a link the install imports as

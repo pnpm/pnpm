@@ -588,3 +588,34 @@ packages:
         assert_eq!(ranges_of_copy(&lockfile, "self@file:."), [None, Some(recorded), None]);
     }
 }
+
+/// `publisher` publishes from the directory of `lib`, so its manifest is the
+/// one a copy of that directory records.
+#[test]
+fn a_copy_of_a_shared_directory_follows_the_project_that_publishes_from_it() {
+    let importer = "dependencies: {foo: {specifier: ^1.0.0, version: 1.2.0}}";
+    for (updated, recorded) in [("lib", "^1.0.0"), ("publisher", "^1.2.0")] {
+        let mut lockfile = lockfile(&format!(
+            r"
+lockfileVersion: '9.0'
+importers:
+  lib: {{{importer}}}
+  publisher: {{publishDirectory: ../lib, {importer}}}
+packages:
+  publisher@file:lib:
+    resolution: {{directory: lib, type: directory}}
+    specifiers: {{dependencies: {{foo: ^1.0.0}}}}
+",
+        ));
+        let mut bumps = bumps(&[("foo", DependencyGroup::Prod, "^1.0.0")]);
+        let targets = bumps.targets.remove(".").expect("the bump targets");
+        bumps.targets.insert(updated.to_string(), targets);
+        apply_without_overrides(&mut lockfile, &bumps, &BTreeMap::new());
+
+        assert_eq!(
+            ranges_of_copy(&lockfile, "publisher@file:lib"),
+            [Some(recorded), None, None],
+            "{updated}",
+        );
+    }
+}

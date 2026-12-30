@@ -2,8 +2,8 @@
 //! copies the install made.
 
 use crate::{
+    PatchError,
     SyncInjectedDepsError,
-    dir_patcher::replace_file,
     injection_records::injected_dep_key,
     read_workspace_modules,
 };
@@ -32,13 +32,14 @@ struct InjectedManifest {
 
 impl InjectedManifests {
     /// Read the manifests at `manifest_paths` and their copies listed in the
-    /// `.modules.yaml` of `workspace_modules_dir`.
+    /// `.modules.yaml` of `modules_dir`, whose paths are relative to
+    /// `lockfile_dir`.
     pub fn before_save<'a>(
-        workspace_dir: &Path,
-        workspace_modules_dir: &Path,
+        lockfile_dir: &Path,
+        modules_dir: &Path,
         manifest_paths: impl IntoIterator<Item = &'a Path>,
     ) -> Result<Self, SyncInjectedDepsError> {
-        let modules = read_workspace_modules(workspace_modules_dir)?;
+        let modules = read_workspace_modules(modules_dir)?;
         let Some(injected_deps) = modules.and_then(|modules| modules.injected_deps) else {
             return Ok(Self::default());
         };
@@ -47,14 +48,14 @@ impl InjectedManifests {
             let (Some(project_dir), Some(file_name)) = (path.parent(), path.file_name()) else {
                 continue;
             };
-            let Some(copy_dirs) = injected_deps.get(&injected_dep_key(workspace_dir, project_dir))
+            let Some(copy_dirs) = injected_deps.get(&injected_dep_key(lockfile_dir, project_dir))
             else {
                 continue;
             };
             let Some(text) = read_if_exists(path)? else { continue };
             let mut copies = Vec::new();
             for copy_dir in copy_dirs {
-                let copy = workspace_dir.join(copy_dir).join(file_name);
+                let copy = lockfile_dir.join(copy_dir).join(file_name);
                 if read_if_exists(&copy)?.as_ref() == Some(&text) {
                     copies.push(copy);
                 }
@@ -73,7 +74,14 @@ impl InjectedManifests {
                 continue;
             }
             for copy in &manifest.copies {
-                replace_file(&manifest.path, copy).map_err(SyncInjectedDepsError::Patch)?;
+                pnpm_fs::copy_file_atomic(&manifest.path, copy)
+                    .map_err(|error| {
+                        SyncInjectedDepsError::Patch(PatchError::Link {
+                            source: manifest.path.clone(),
+                            target: copy.clone(),
+                            error,
+                        })
+                    })?;
             }
         }
         Ok(())

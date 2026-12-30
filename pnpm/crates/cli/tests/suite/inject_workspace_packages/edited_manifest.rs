@@ -226,3 +226,20 @@ fn lockfile_only_leaves_the_manifest_of_the_injected_copy() {
     assert_eq!(read_manifest(&fixture.lib)["dependencies"][DEP], "100.1.0");
     assert_eq!(read_manifest(&copy), installed);
 }
+
+/// `.modules.yaml` lists the copies relative to the lockfile directory. A
+/// pinned directory is shared whatever `sharedWorkspaceLockfile` says.
+#[test]
+fn add_reaches_the_manifest_of_a_copy_with_a_pinned_lockfile_dir() {
+    for shared_workspace_lockfile in [true, false] {
+        eprintln!("{shared_workspace_lockfile}");
+        let fixture = InjectionFixture::new(InjectedDeps::Copied);
+        fixture.workspace.append_workspace_yaml(&format!(
+            "lockfileDir: ..\nsharedWorkspaceLockfile: {shared_workspace_lockfile}\n",
+        ));
+        fixture.workspace.run(["install"]);
+        fixture.workspace.run_at(&fixture.lib, ["add", &format!("{DEP}@100.1.0")]);
+        assert_eq!(read_manifest(&fixture.lib)["dependencies"][DEP], "100.1.0");
+        fixture.assert_copy_holds_the_manifest();
+    }
+}
