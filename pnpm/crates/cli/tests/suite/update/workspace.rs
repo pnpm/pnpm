@@ -476,7 +476,7 @@ fn update_no_save_skips_a_version_outside_the_catalog_range() {
         no_save_catalog_update(&workspace, DEP, ("100.0.0", "^100.0.0"), "101.0.0");
 
     assert!(
-        stdout.contains(&format!(r#"Skipping "{DEP}@101.0.0": it doesn't satisfy "^100.0.0""#,)),
+        stdout.contains(&format!(r#"Skipping "{DEP}@101.0.0": it doesn't satisfy "^100.0.0""#)),
         "the skipped dependency must be reported to the user: {stdout}",
     );
     assert!(lockfile.contains("version: 100.0.0"), "{lockfile}");
