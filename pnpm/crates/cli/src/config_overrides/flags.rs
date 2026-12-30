@@ -225,11 +225,20 @@ pub(super) fn valid_value(name: &str, value: &str) -> bool {
 // clap propagates only one command level's matches for a global argument.
 // Parse repeated settings at one level so lists append and opposing flags
 // override in argv order. Leave the original argv intact for dispatch.
-pub(crate) fn grouped_settings(argv: &[OsString]) -> Option<Vec<&OsString>> {
+pub(crate) fn grouped_settings<'a>(
+    argv: &'a [OsString],
+    command: &clap::Command,
+    matches: &clap::ArgMatches,
+) -> Option<Vec<&'a OsString>> {
     let mut candidates = argv.iter().filter_map(|arg| setting_name(arg));
     candidates.next()?;
     candidates.next()?;
-    let limit = passthrough_from(argv).unwrap_or(argv.len());
+    let limit = passthrough_from(argv)
+        .unwrap_or(argv.len())
+        .min(
+            argv.len()
+                .saturating_sub(trailing_values(command, matches)),
+        );
     let mut seen = std::collections::HashSet::new();
     let mut repeated = std::collections::HashSet::new();
     for name in argv[1..limit].iter().filter_map(|arg| setting_name(arg)) {
@@ -256,4 +265,17 @@ pub(crate) fn grouped_settings(argv: &[OsString]) -> Option<Vec<&OsString>> {
     settings.extend(rest);
     settings.extend(&argv[limit..]);
     Some(settings)
+}
+
+fn trailing_values(command: &clap::Command, matches: &clap::ArgMatches) -> usize {
+    if let Some((name, child)) = matches.subcommand()
+        && let Some(subcommand) = command.find_subcommand(name)
+    {
+        return trailing_values(subcommand, child);
+    }
+    command
+        .get_positionals()
+        .find(|arg| arg.is_trailing_var_arg_set())
+        .and_then(|arg| matches.get_raw(arg.get_id().as_str()))
+        .map_or(0, Iterator::count)
 }

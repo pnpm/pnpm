@@ -16,8 +16,8 @@ use crate::{
 use clap::Command;
 use std::ffi::OsString;
 
-pub(crate) const COMMANDS_TAKING_A_FOREIGN_COMMAND_LINE: [&str; 4] =
-    ["run", "exec", "dlx", "create"];
+pub(crate) const COMMANDS_TAKING_A_FOREIGN_COMMAND_LINE: [&str; 5] =
+    ["run", "exec", "dlx", "create", "set-script"];
 
 pub(crate) const SCRIPT_SHORTCUTS: [&str; 3] = ["test", "start", "stop"];
 

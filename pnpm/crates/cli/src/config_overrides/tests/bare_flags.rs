@@ -103,3 +103,14 @@ fn build_host_permission_flags_have_no_effect() {
         assert!(overrides.cli_layer(None).npmrc_tokens.is_empty(), "{flag}");
     }
 }
+
+#[test]
+fn a_scalar_setting_after_the_command_overrides_the_default_before_it() {
+    let overrides = super::parsed_overrides(argv([
+        "pnpm",
+        "--cache-dir=default",
+        "install",
+        "--cache-dir=custom",
+    ]));
+    assert_eq!(overrides.unported.get("cache-dir").map(String::as_str), Some("custom"));
+}
