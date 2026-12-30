@@ -303,51 +303,6 @@ test('findWorkspaceProjects() uses the root runtime dependency for projects with
   })).resolves.toHaveLength(2)
 })
 
-test('findWorkspaceProjects() ignores the engines runtime when a direct runtime range overrides it', async () => {
-  const workspaceDir = temporaryDirectory()
-  const projectDir = path.join(workspaceDir, 'packages/app')
-  fs.mkdirSync(projectDir, { recursive: true })
-  fs.writeFileSync(path.join(workspaceDir, 'package.json'), JSON.stringify({
-    name: 'root',
-    dependencies: { node: 'runtime:^24.0.0' },
-    engines: { runtime: { name: 'node', version: '20.0.0', onFail: 'download' } },
-  }))
-  fs.writeFileSync(path.join(projectDir, 'package.json'), JSON.stringify({
-    name: 'app',
-    engines: { node: '>=24' },
-  }))
-
-  await expect(findWorkspaceProjects(workspaceDir, {
-    patterns: ['packages/*'],
-    engineStrict: true,
-    nodeVersion: '24.0.0',
-    nodeVersionFromEnginesRuntime: true,
-  })).resolves.toHaveLength(2)
-})
-
-test('findWorkspaceProjects() keeps a production runtime range ahead of a dev tool runtime', async () => {
-  const workspaceDir = temporaryDirectory()
-  const projectDir = path.join(workspaceDir, 'packages/app')
-  fs.mkdirSync(projectDir, { recursive: true })
-  fs.writeFileSync(path.join(workspaceDir, 'package.json'), JSON.stringify({
-    name: 'root',
-    dependencies: { node: 'runtime:^24.1.0' },
-    engines: { runtime: { name: 'node', version: '24.1.0', onFail: 'download' } },
-    devDependencies: { node: 'tool:22.0.0' },
-  }))
-  fs.writeFileSync(path.join(projectDir, 'package.json'), JSON.stringify({
-    name: 'app',
-    engines: { node: '>=24.1.0' },
-  }))
-
-  await expect(findWorkspaceProjects(workspaceDir, {
-    patterns: ['packages/*'],
-    engineStrict: true,
-    nodeVersion: '24.1.0',
-    nodeVersionFromEnginesRuntime: true,
-  })).resolves.toHaveLength(2)
-})
-
 test('findWorkspaceProjects() checks engines against a directly declared runtime dependency', async () => {
   const workspaceDir = temporaryDirectory()
   const projectDir = path.join(workspaceDir, 'packages/app')
