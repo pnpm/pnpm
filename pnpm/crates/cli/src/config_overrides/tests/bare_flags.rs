@@ -57,3 +57,15 @@ fn dotted_exclude_prune_settings_reach_setting_values() {
     );
     assert_eq!(setting_values.get("trust-policy-exclude-prune").map(String::as_str), Some("true"));
 }
+
+#[test]
+fn nested_overrides_require_a_known_field() {
+    let (overrides, _) =
+        ConfigOverrides::extract(argv(["pnpm", "install", "--config.skills.gitignore=false"]));
+    let settings = overrides.cli_layer(None).setting_values;
+    assert_eq!(settings.get("skills-gitignore").map(String::as_str), Some("false"));
+    assert!(
+        ConfigOverrides::try_extract(argv(["pnpm", "install", "--config.skills.typo=false",]))
+            .is_err(),
+    );
+}

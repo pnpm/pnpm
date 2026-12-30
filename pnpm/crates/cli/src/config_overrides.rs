@@ -287,7 +287,7 @@ impl ConfigOverrides {
         if let Some(scope) = scoped_registry_key(key) {
             self.registries.insert(scope.to_owned(), normalize_registry_url(value).into_owned());
         } else if !claimed && !pnpm_config::is_auth_value_key(key) {
-            if !pnpm_config::known_settings::is_known_setting_key(key) {
+            if !is_setting_key(key) {
                 return false;
             }
             self.unported.insert(name.to_owned(), value.to_owned());
@@ -296,6 +296,20 @@ impl ConfigOverrides {
         self.npmrc_tokens.push((key.to_owned(), value.to_owned()));
         true
     }
+}
+
+fn is_setting_key(key: &str) -> bool {
+    // The workspace schema lists only top-level keys. The CLI overlay also reads these fields.
+    matches!(
+        key,
+        "skills.dirs"
+            | "skills.gitignore"
+            | "nodePackageMap.type"
+            | "nodePackageMap.mode"
+            | "macosBackup.excludeModulesDir"
+            | "macosBackup.excludeStoreDir"
+            | "audit.level",
+    ) || pnpm_config::known_settings::is_known_setting_key(key)
 }
 
 #[cfg(test)]
