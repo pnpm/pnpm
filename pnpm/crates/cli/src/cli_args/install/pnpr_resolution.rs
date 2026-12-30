@@ -46,7 +46,7 @@ use pnpm_lockfile::{
 use pnpm_package_manager::{
     TarballPrefetcher,
     WantedLockfileSatisfactionCheck,
-    settle_merged_lockfile_conflicts,
+    report_merged_lockfile_conflicts,
     wanted_lockfile_satisfies_workspace,
 };
 use pnpm_pnpr_client::{
@@ -358,12 +358,17 @@ fn load_previous_wanted<'a, Reporter: self::Reporter + 'static>(
         Ok(lockfile) => {
             let merged_conflict_files =
                 lockfile_source.merged_conflict_files().map_err(miette::Report::new)?;
-            let had_conflicts = settle_merged_lockfile_conflicts::<Reporter>(
+            if link.lockfile.frozen && merged_conflict_files > 0 {
+                return Err(pnpm_package_manager::InstallError::LockfileMergeConflict {
+                    lockfile_dir: lockfile_dir.to_path_buf(),
+                }
+                .into());
+            }
+            report_merged_lockfile_conflicts::<Reporter>(
                 merged_conflict_files,
-                link.lockfile.frozen,
-                (lockfile_dir, &lockfile_dir.to_string_lossy()),
-            )?;
-            Ok(PreviousWanted { lockfile, had_conflicts })
+                &lockfile_dir.to_string_lossy(),
+            );
+            Ok(PreviousWanted { lockfile, had_conflicts: merged_conflict_files > 0 })
         }
         Err(error) if !link.lockfile.frozen => {
             <Reporter as pnpm_reporter::Reporter>::emit(&pnpm_reporter::LogEvent::Pnpm(

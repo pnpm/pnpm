@@ -54,8 +54,6 @@ fn install_merges_git_conflicts_and_keeps_the_locked_version() {
     drop((root, mock_instance));
 }
 
-/// `--frozen-lockfile`, its default on CI, and `pnpm ci` all refuse a
-/// conflicted lockfile before touching the project.
 #[test]
 fn frozen_installs_refuse_git_conflicts() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =

@@ -294,7 +294,7 @@ fn returns_skipped_when_project_lockfile_has_merge_conflict_markers() {
 /// An older pnpm's frozen install recorded a conflicted lockfile as validated.
 #[test]
 fn returns_skipped_when_the_validated_lockfile_has_merge_conflict_markers() {
-    let decision = decision_on_validated_conflict_markers(true);
+    let decision = decision_on_validated_conflict_markers(|_| {});
     assert!(
         matches!(decision, Decision::Skipped { reason } if reason.contains("conflict")),
         "{decision:?}",
@@ -304,15 +304,18 @@ fn returns_skipped_when_the_validated_lockfile_has_merge_conflict_markers() {
 /// install has already validated must not keep the fast path off.
 #[test]
 fn validated_conflict_markers_keep_the_fast_path_when_the_lockfile_is_disabled() {
-    assert_eq!(decision_on_validated_conflict_markers(false), Decision::UpToDate);
+    assert_eq!(
+        decision_on_validated_conflict_markers(|config| config.lockfile = false),
+        Decision::UpToDate
+    );
 }
-fn decision_on_validated_conflict_markers(lockfile_enabled: bool) -> Decision {
+fn decision_on_validated_conflict_markers(configure: impl FnOnce(&mut Config)) -> Decision {
     let (dir, config, manifest) = setup_fresh_install_with_config(
         pnpm_config::NodeLinker::Isolated,
         "root",
         "1.0.0",
         "",
-        |config| config.lockfile = lockfile_enabled,
+        configure,
     );
     fs::write(
         dir.path().join(Lockfile::FILE_NAME),
@@ -392,6 +395,26 @@ fn scans_a_large_changed_lockfile_to_the_end() {
     let lockfile = Lockfile::load_wanted_from_dir(dir.path())
         .expect("parse the padded lockfile")
         .expect("padded lockfile on disk");
+
+    let decision = check_with_lockfile(
+        dir.path(),
+        config,
+        pnpm_config::NodeLinker::Isolated,
+        &[(dir.path().to_path_buf(), &manifest)],
+        &lockfile,
+    );
+
+    assert_eq!(decision, Decision::UpToDate);
+}
+#[test]
+fn marker_bytes_inside_a_line_are_no_merge_conflict() {
+    let (dir, config, manifest) =
+        setup_fresh_install(pnpm_config::NodeLinker::Isolated, "root", "1.0.0", "");
+    let content = "# <<<<<<< HEAD\nlockfileVersion: '9.0'\nimporters:\n  .: {}\n";
+    fs::write(dir.path().join(Lockfile::FILE_NAME), content).expect("write lockfile");
+    let lockfile = Lockfile::load_wanted_from_dir(dir.path())
+        .expect("parse the lockfile")
+        .expect("lockfile on disk");
 
     let decision = check_with_lockfile(
         dir.path(),

@@ -16,7 +16,7 @@ use super::{
 };
 use crate::{
     emit_initial_package_manifest,
-    settle_merged_lockfile_conflicts,
+    report_merged_lockfile_conflicts,
 };
 use pnpm_config::Config;
 use pnpm_lockfile::Lockfile;
@@ -238,11 +238,12 @@ pub(super) fn load_wanted_lockfile<'a, Reporter: self::Reporter>(
             let merged_conflict_files = lockfile_source
                 .merged_conflict_files()
                 .map_err(InstallError::LoadWantedLockfile)?;
-            let had_conflicts = settle_merged_lockfile_conflicts::<Reporter>(
-                merged_conflict_files,
-                frozen_lockfile,
-                (workspace_root, prefix),
-            )?;
+            if frozen_lockfile && merged_conflict_files > 0 {
+                return Err(InstallError::LockfileMergeConflict {
+                    lockfile_dir: workspace_root.to_path_buf(),
+                });
+            }
+            report_merged_lockfile_conflicts::<Reporter>(merged_conflict_files, prefix);
             Ok(LoadedWantedLockfile {
                 lockfile,
                 loaded_path: lockfile_source
@@ -256,7 +257,7 @@ pub(super) fn load_wanted_lockfile<'a, Reporter: self::Reporter>(
                 pre_merge_importers: lockfile_source
                     .pre_merge_importers()
                     .map_err(InstallError::LoadWantedLockfile)?,
-                had_conflicts,
+                had_conflicts: merged_conflict_files > 0,
             })
         }
         Err(error) if !frozen_lockfile => {
