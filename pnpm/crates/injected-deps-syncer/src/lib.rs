@@ -49,6 +49,7 @@ use injection_records::{
     copies_of_source,
     injected_copy_dirs,
     injection_records,
+    recorded_copies_of_source,
 };
 use miette::Diagnostic;
 use pnpm_cmd_shim::LinkBinsError;
@@ -222,15 +223,18 @@ fn sync_injected_deps_from_source(
     source_dir: &Path,
     records: &[InjectionRecord],
 ) -> Result<(), SyncInjectedDepsError> {
-    let copies = copies_of_source(opts, records, source_dir);
-    if copies.is_empty() || source_not_yet_built(source_dir)? {
+    let recorded = recorded_copies_of_source(opts, records, source_dir);
+    if recorded.is_empty() || source_not_yet_built(source_dir)? {
         return Ok(());
     }
-    let copy_dirs: Vec<PathBuf> = copies
-        .iter()
-        .map(|copy| copy.dir.clone())
-        .collect();
-    patch_targets(source_dir, &copy_dirs, opts.files)?;
+    let copies = copies_of_source(opts, records, source_dir);
+    if !copies.is_empty() {
+        let copy_dirs: Vec<PathBuf> = copies
+            .iter()
+            .map(|copy| copy.dir.clone())
+            .collect();
+        patch_targets(source_dir, &copy_dirs, opts.files)?;
+    }
 
     // Read from the project root, not `source_dir`: when `source_dir` is a
     // `publishConfig.directory`, `prepare` has already run by the time this

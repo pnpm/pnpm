@@ -99,8 +99,9 @@ pub(crate) fn injected_dep_key(lockfile_dir: &Path, pkg_root_dir: &Path) -> Stri
     pnpm_fs::relative_path(lockfile_dir, pkg_root_dir).to_string_lossy().replace('\\', "/")
 }
 
-/// Every copy of `source` that `records` list.
-pub(crate) fn copies_of_source(
+/// Every recorded target of `source` that `records` list, including a
+/// leftover path that now resolves to the source.
+pub(crate) fn recorded_copies_of_source(
     opts: &SyncInjectedDeps<'_>,
     records: &[InjectionRecord],
     source: &Path,
@@ -114,9 +115,20 @@ pub(crate) fn copies_of_source(
             resolved_injected_targets(opts, &record.lockfile_dir, source, record.modules.as_ref())
                 .unwrap_or_default()
                 .into_iter()
-                .filter(|dir| is_injected_copy(dir, source))
                 .map(move |dir| InjectedCopy { dir, hoisted_bin_dir: hoisted_bin_dir.clone() })
         })
+        .collect()
+}
+
+/// Every copy of `source` that `records` list.
+pub(crate) fn copies_of_source(
+    opts: &SyncInjectedDeps<'_>,
+    records: &[InjectionRecord],
+    source: &Path,
+) -> Vec<InjectedCopy> {
+    recorded_copies_of_source(opts, records, source)
+        .into_iter()
+        .filter(|copy| is_injected_copy(&copy.dir, source))
         .collect()
 }
 
@@ -126,7 +138,7 @@ pub(crate) fn copies_of_source(
 /// symlink, and `.modules.yaml` can still name that path. Refreshing it
 /// would follow the link and rewrite the source package. A packlist
 /// sync would then delete every source file the manifest `files` field
-/// leaves out.
+/// leaves out. A real directory nested under the source is still a copy.
 fn is_injected_copy(target: &Path, source: &Path) -> bool {
     !target_resolves_into_source(target, source)
 }
@@ -146,7 +158,8 @@ fn target_resolves_into_source(target: &Path, source: &Path) -> bool {
     let Ok(source_real) = std::fs::canonicalize(source) else {
         return false;
     };
-    target_real == source_real
-        || target_real.starts_with(&source_real)
-        || source_real.starts_with(&target_real)
+    if target_real == source_real || source_real.starts_with(&target_real) {
+        return true;
+    }
+    target_real.starts_with(&source_real) && pnpm_fs::is_symlink_or_junction(target).unwrap_or(true)
 }

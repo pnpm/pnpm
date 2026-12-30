@@ -460,9 +460,6 @@ fn symlink_dir(source: &Path, target: &Path) {
     pnpm_fs::symlink_dir(source, target).expect("symlink the recorded copy to the source");
 }
 
-/// `dedupeInjectedDeps` can turn a recorded injected copy into a
-/// workspace symlink. A packlist sync of that path must not rewrite
-/// the source package.
 #[test]
 fn sync_leaves_the_source_alone_when_the_recorded_copy_is_a_workspace_symlink() {
     let dir = TempDir::new().expect("temp dir");
@@ -496,7 +493,6 @@ fn sync_leaves_the_source_alone_when_the_recorded_copy_is_a_workspace_symlink() 
     );
 }
 
-/// The same leftover record is visible to the dedicated-lockfile sync.
 #[test]
 fn sync_of_modules_dir_leaves_the_source_alone_when_the_recorded_copy_is_a_workspace_symlink() {
     let dir = TempDir::new().expect("temp dir");
@@ -531,7 +527,6 @@ fn sync_of_modules_dir_leaves_the_source_alone_when_the_recorded_copy_is_a_works
     );
 }
 
-/// A leftover source symlink must not stop the sync of a real copy.
 #[test]
 fn sync_still_refreshes_a_real_copy_when_another_recorded_path_is_a_source_symlink() {
     let dir = TempDir::new().expect("temp dir");
@@ -571,8 +566,41 @@ fn sync_still_refreshes_a_real_copy_when_another_recorded_path_is_a_source_symli
     );
 }
 
-/// The edit watcher publishes into recorded copies while a listed
-/// script runs. A source symlink must not receive that publish.
+#[test]
+fn sync_refreshes_a_real_copy_that_lives_inside_its_source() {
+    let dir = TempDir::new().expect("temp dir");
+    let workspace = dir.path();
+    let manifest = write_packlist_source(workspace);
+    let nested_copy = workspace.join("project-1/example/node_modules/project-1");
+    write_file(&nested_copy.join("package.json"), &manifest.to_string());
+    write_file(&nested_copy.join("distribution/index.js"), "stale");
+    write_file(
+        &workspace.join("node_modules/.modules.yaml"),
+        &serde_json::json!({
+            "virtualStoreDir": "node_modules/.pnpm",
+            "injectedDeps": {
+                "project-1": ["project-1/example/node_modules/project-1"],
+            },
+        })
+        .to_string(),
+    );
+
+    let modules_dir = workspace.join("node_modules");
+    sync_injected_deps(&sync_opts(workspace, &modules_dir, &manifest))
+        .expect("sync should refresh the nested copy");
+
+    assert_eq!(
+        fs::read_to_string(nested_copy.join("distribution/index.js"))
+            .expect("read the nested copy"),
+        "built",
+        "a real injected copy under the source package still receives the package files",
+    );
+    assert_eq!(
+        fs::read_to_string(workspace.join("project-1/src/index.js")).expect("read the source file"),
+        "source",
+    );
+}
+
 #[test]
 fn watch_leaves_the_source_alone_when_the_recorded_copy_is_a_workspace_symlink() {
     let dir = TempDir::new().expect("temp dir");
@@ -605,5 +633,64 @@ fn watch_leaves_the_source_alone_when_the_recorded_copy_is_a_workspace_symlink()
     assert_eq!(
         fs::read_to_string(workspace.join("project-1/src/index.js")).expect("read the source file"),
         "source",
+    );
+}
+
+#[test]
+fn sync_relinks_consumer_bins_when_every_recorded_copy_is_a_source_symlink() {
+    let dir = TempDir::new().expect("temp dir");
+    let workspace = dir.path();
+    write_file(
+        &workspace.join("package.json"),
+        &serde_json::json!({ "name": "ws-root", "version": "0.0.0", "private": true }).to_string(),
+    );
+    write_file(&workspace.join("pnpm-workspace.yaml"), "packages:\n  - 'project-*'\n");
+    let manifest_before = serde_json::json!({
+        "name": "project-1",
+        "version": "1.0.0",
+    });
+    let manifest_after = serde_json::json!({
+        "name": "project-1",
+        "version": "1.0.0",
+        "bin": { "current": "bin/current" },
+    });
+    write_file(&workspace.join("project-1/package.json"), &manifest_after.to_string());
+    write_file(&workspace.join("project-1/bin/current"), "#!/usr/bin/env node\n");
+    write_file(
+        &workspace.join("project-2/package.json"),
+        &serde_json::json!({
+            "name": "project-2",
+            "version": "1.0.0",
+            "dependencies": { "project-1": "workspace:*" },
+        })
+        .to_string(),
+    );
+    let target = workspace.join("project-2/node_modules/project-1");
+    symlink_dir(&workspace.join("project-1"), &target);
+    write_file(
+        &workspace.join("node_modules/.modules.yaml"),
+        &serde_json::json!({
+            "virtualStoreDir": "node_modules/.pnpm",
+            "injectedDeps": {
+                "project-1": ["project-2/node_modules/project-1"],
+            },
+        })
+        .to_string(),
+    );
+
+    let modules_dir = workspace.join("node_modules");
+    sync_injected_deps(&SyncInjectedDeps {
+        manifest_before_scripts: Some(&manifest_before),
+        ..sync_opts(workspace, &modules_dir, &manifest_before)
+    })
+    .expect("sync should relink consumer bins");
+
+    assert!(
+        workspace.join("project-2/node_modules/.bin/current").exists(),
+        "the consumer still receives a shim for a bin the script added",
+    );
+    assert!(
+        !workspace.join("project-1/node_modules/.bin").exists(),
+        "bin cleanup must not follow the leftover symlink into the source package",
     );
 }
