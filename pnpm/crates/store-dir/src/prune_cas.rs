@@ -105,7 +105,7 @@ pub(crate) fn remove_unlinked_files(
         removed_files.merge(shard.removed_files);
         stats.files += shard.stats.files;
         stats.bytes += shard.stats.bytes;
-        shard_error = shard_error.or(shard.result.err());
+        shard_error = shard_error.or_else(|| shard.result.err());
     }
 
     // A later prune cannot tell which rows lost these files, so the index is
