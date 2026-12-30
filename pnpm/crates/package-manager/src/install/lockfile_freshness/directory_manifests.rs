@@ -8,6 +8,7 @@ use super::{
         GraphEdges,
         NestedByImporter,
         NestedDirectoryPackage,
+        OutsidePublishers,
         is_deploy_file_url_key,
         nested_directory_packages as nested_directory_packages_along,
     },
@@ -122,6 +123,10 @@ pub(super) async fn hooked_directory_manifests(
                     inputs.dependency_manifests.injected,
                 )
             }),
+        outside_publishers: OutsidePublishers::index(
+            &inputs.dependency_manifests,
+            inputs.lockfile_dir,
+        ),
         hooks: resolver_hooks(inputs, overrider.cloned())?,
     };
     walk.read_all(level).await
@@ -211,6 +216,7 @@ struct DirectoryWalk<'a, 'i> {
     overrider: Option<&'a crate::VersionsOverrider>,
     manifests_by_dir: super::ProjectManifestsByDir<'a>,
     declared_manifests_by_dir: Option<super::ProjectManifestsByDir<'a>>,
+    outside_publishers: OutsidePublishers<'a>,
     hooks: ManifestTransformHooks,
 }
 

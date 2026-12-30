@@ -200,6 +200,7 @@ pub(super) fn freshness_inputs<'r>(
         dependency_manifests: DependencyManifestSources {
             declared: scope.declared_manifests().as_slice(),
             injected: scope.dependency_manifests.as_ref(),
+            workspace_projects: scope.workspace_projects.as_deref(),
         },
         config: install.context.config,
         catalogs: &workspace.catalogs,

@@ -27,6 +27,7 @@ pub(crate) use lockfile_freshness::{
     ImporterSatisfactionCheck,
     LockfileFreshnessInputs,
     OptionalDependencyExclusions,
+    OutsidePublishers,
     ProjectManifestsByDir,
     RecordedPeerChildren,
     WorkspaceProjects,

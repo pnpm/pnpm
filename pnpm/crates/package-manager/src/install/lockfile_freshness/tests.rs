@@ -48,6 +48,7 @@ pub(crate) async fn check_frozen_fixture(
             dependency_manifests: super::DependencyManifestSources {
                 declared: &declared,
                 injected: None,
+                workspace_projects: None,
             },
             config: check.config,
             catalogs: check.catalogs,
@@ -150,6 +151,7 @@ fn importer_check<'a>(
         importer_id: ".",
         config,
         workspace: super::WorkspaceProjects {
+            outside_publishers: Box::leak(Box::default()),
             peer_children: Box::leak(Box::default()),
             packages: None,
             manifests_by_dir: Box::leak(Box::default()),
@@ -317,6 +319,7 @@ async fn fast_update_reads_the_manifests_with_the_overrides_applied() {
                 dependency_manifests: super::DependencyManifestSources {
                     declared: &project_manifests,
                     injected: None,
+                    workspace_projects: None,
                 },
                 config: &config,
                 catalogs: &catalogs,

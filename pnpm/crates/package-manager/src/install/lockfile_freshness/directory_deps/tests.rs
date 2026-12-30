@@ -95,6 +95,7 @@ fn check_peer_spec(
             workspace_root: Path::new("."),
             lockfile_dir: Path::new("."),
             manifests_by_dir: &HashMap::new(),
+            outside_publishers: Box::leak(Box::default()),
             canonical_paths: Box::leak(Box::default()),
             registries: Box::leak(Box::default()),
         },
@@ -300,6 +301,7 @@ fn check_directory_dep_in_scope(
         importer_id: ".",
         config: &config,
         workspace: crate::install::lockfile_freshness::WorkspaceProjects {
+            outside_publishers: Box::leak(Box::default()),
             peer_children: &super::RecordedPeerChildren::default(),
             packages: None,
             manifests_by_dir: &manifests_by_dir,
@@ -322,6 +324,7 @@ fn check_directory_dep_in_scope(
             workspace_root: Path::new("/ws"),
             lockfile_dir: Path::new("/ws"),
             manifests_by_dir: &HashMap::new(),
+            outside_publishers: Box::leak(Box::default()),
             canonical_paths: Box::leak(Box::default()),
             registries: Box::leak(Box::default()),
         },
@@ -711,6 +714,8 @@ fn only_a_directory_without_a_manifest_is_described_by_its_name() {
     let describe = || {
         super::unhooked_manifest(&super::InjectedDirectory {
             dir: &dir,
+            recorded: "pkg",
+            outside_publishers: &super::OutsidePublishers::default(),
             workspace_root: tmp.path(),
             manifests_by_dir: &manifests_by_dir,
         })
@@ -758,6 +763,8 @@ fn a_publish_directory_is_described_by_its_project_however_it_was_declared() {
     let describe = |dir: &Path| {
         super::unhooked_manifest(&super::InjectedDirectory {
             dir,
+            recorded: dir.to_str().expect("a UTF-8 path"),
+            outside_publishers: &super::OutsidePublishers::default(),
             workspace_root: &workspace_root,
             manifests_by_dir: &manifests_by_dir,
         })
@@ -886,6 +893,8 @@ async fn directory_manifest_reader_agrees_across_callers() {
         .expect("a directory resolution carries its manifest");
         let checked = super::unhooked_manifest(&super::InjectedDirectory {
             dir,
+            recorded: dir.to_str().expect("a UTF-8 path"),
+            outside_publishers: &super::OutsidePublishers::default(),
             workspace_root: &workspace_root,
             manifests_by_dir: &manifests_by_dir,
         })
@@ -978,6 +987,7 @@ snapshots:
         importer_id: "packages/c",
         config: &config,
         workspace: crate::install::lockfile_freshness::WorkspaceProjects {
+            outside_publishers: Box::leak(Box::default()),
             peer_children: &super::RecordedPeerChildren::default(),
             packages: None,
             manifests_by_dir: &manifests_by_dir,
@@ -1041,6 +1051,7 @@ fn check_root_with_directories(
         importer_id: ".",
         config: &config,
         workspace: crate::install::lockfile_freshness::WorkspaceProjects {
+            outside_publishers: Box::leak(Box::default()),
             peer_children: &super::RecordedPeerChildren::default(),
             packages: None,
             manifests_by_dir: &manifests_by_dir,
@@ -1384,6 +1395,7 @@ snapshots:
         importer_id: "packages/c",
         config: &config,
         workspace: crate::install::lockfile_freshness::WorkspaceProjects {
+            outside_publishers: Box::leak(Box::default()),
             peer_children: &super::RecordedPeerChildren::default(),
             packages: None,
             manifests_by_dir: &manifests_by_dir,
@@ -1632,6 +1644,7 @@ fn workspace_target_child_is_fresh(case: &WorkspaceTargetChild<'_>) -> bool {
         importer_id: ".",
         config: &config,
         workspace: crate::install::lockfile_freshness::WorkspaceProjects {
+            outside_publishers: Box::leak(Box::default()),
             peer_children: &super::RecordedPeerChildren::default(),
             packages: None,
             manifests_by_dir: &manifests_by_dir,
@@ -1651,6 +1664,7 @@ fn workspace_target_child_is_fresh(case: &WorkspaceTargetChild<'_>) -> bool {
         rel_path: "packages/lib",
         dir: &local_dir,
         dirs: SpecDirs {
+            outside_publishers: Box::leak(Box::default()),
             workspace_root: workspace_dir,
             lockfile_dir: workspace_dir,
             manifests_by_dir: &manifests_by_dir,

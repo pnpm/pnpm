@@ -30,18 +30,56 @@ pub(super) fn apply_injected_copy_bumps(
     if manifests.is_empty() {
         return;
     }
+    let bumps_by_outside_copy = bumps_by_outside_copy(lockfile, manifests, declarations);
     let bumps_by_dir = bumps_by_copied_dir(lockfile, manifests, declarations);
     for metadata in lockfile.packages.iter_mut().flat_map(HashMap::values_mut) {
         let LockfileResolution::Directory(directory) = &metadata.resolution else { continue };
-        let bumps = bumps_by_dir.get(&directory.source_dir(Path::new("")));
+        let bumps = bumps_by_outside_copy
+            .get(&directory.directory)
+            .or_else(|| bumps_by_dir.get(&directory.source_dir(Path::new(""))));
         for bump in bumps.into_iter().flatten() {
             move_recorded_range(metadata, bump);
         }
     }
 }
 
-/// The bumps a copy records, by the directory it is made from, relative to the
-/// lockfile. They come from the project whose manifest describes the directory:
+/// The bumps a copy of an importer that publishes from outside itself records,
+/// by the directory the copy is recorded with. That path names the importer,
+/// which describes the copy. When nested importers spell it the same way, the
+/// outermost one does.
+fn bumps_by_outside_copy<'a>(
+    lockfile: &Lockfile,
+    manifests: &'a ImporterBumps,
+    declarations: &ImporterDeclarations<'_>,
+) -> HashMap<String, Vec<&'a ImporterBump>> {
+    let mut publishers: Vec<(String, &str)> = lockfile.importers
+        .iter()
+        .filter_map(|(importer_id, importer)| {
+            let package_dir = Path::new(importer_id).join(importer.linked_publish_directory()?);
+            let recorded = pnpm_resolving_npm_resolver::recorded_workspace_package_dir(
+                Path::new(""),
+                &package_dir,
+            );
+            let recorded_path = Path::new(&recorded);
+            (pnpm_fs::lexical_normalize(recorded_path) != recorded_path).then_some((
+                recorded,
+                &**importer_id,
+            ))
+        })
+        .collect();
+    publishers.sort_by_key(|(_, importer_id)| {
+        std::cmp::Reverse(Path::new(importer_id).components().count())
+    });
+    publishers
+        .into_iter()
+        .map(|(recorded, importer_id)| {
+            (recorded, recorded_bumps(manifests, declarations, importer_id))
+        })
+        .collect()
+}
+
+/// The bumps other copies record, by the directory they are made from, relative
+/// to the lockfile. They come from the project whose manifest describes the directory:
 /// the nearest one above it that publishes from it, else the one in it. See
 /// [`pnpm_resolving_local_resolver::local_directory_manifest`].
 fn bumps_by_copied_dir<'a>(

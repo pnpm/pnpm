@@ -154,6 +154,7 @@ pub use resolve_from_workspace::{
     ResolveFromWorkspaceError,
     ResolveFromWorkspaceOptions,
     pick_matching_local_version_or_null,
+    recorded_workspace_package_dir,
     resolve_workspace_package_dir,
     try_resolve_from_workspace,
 };

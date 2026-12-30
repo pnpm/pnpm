@@ -236,6 +236,7 @@ pub(super) fn check_projects_content(
         workspace: crate::install::WorkspaceProjects {
             peer_children: &crate::install::RecordedPeerChildren::default(),
             packages: workspace_packages.as_ref(),
+            outside_publishers: &transforms::outside_publishers(check),
             manifests_by_dir: &project_manifests,
             directory_manifests: &directory_manifests,
             catalogs: check.catalogs,
