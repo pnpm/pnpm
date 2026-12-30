@@ -89,7 +89,21 @@ For instance, package `foo` has `bar@1.0.0` in the `dependencies`:
 
 However, there is only `bar@2.0.0` in the workspace, so `pnpm install` will fail.
 
-To fix this error, all dependencies that use the [workspace protocol] should be updated to use versions of packages that are present in the workspace. This can be done either manually or using the `pnpm -r update` command.
+To fix this error, update the dependency in `foo` using [`update --workspace`](./cli/update.md#--workspace):
+
+```sh
+pnpm --filter foo update bar --workspace
+```
+
+This accepts the new major version of `bar` in the workspace and rewrites the [workspace protocol] range. By default, `workspace:1.0.0` becomes `workspace:*`, and `workspace:^1.0.0` becomes `workspace:^`.
+
+The command fails with the same error while any other mismatch remains in the workspace. Select every affected project and list every mismatched package:
+
+```sh
+pnpm --filter foo --filter baz update bar qux --workspace
+```
+
+If you need to pin the dependency to a specific version, manually change it to `workspace:2.0.0` in `foo`'s `package.json` and run `pnpm install`.
 
 [workspace protocol]: ./workspaces.md#workspace-protocol-workspace
 
