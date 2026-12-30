@@ -2,6 +2,7 @@ use super::{
     UpdateWorkspaceManifestError,
     edit,
     has_control_char,
+    manifest_lock::lock_workspace_manifest,
     model::Manifest,
     routing::read_owning_manifest,
     unsupported_inline_key,
@@ -23,6 +24,7 @@ pub fn set_config_dependencies<'a>(
     dir: &Path,
     entries: impl IntoIterator<Item = (&'a str, &'a str)>,
 ) -> Result<(), UpdateWorkspaceManifestError> {
+    let _lock = lock_workspace_manifest(dir)?;
     let (target, mut manifest) = read_owning_manifest(dir, "configDependencies")?;
     let path = target.path.clone();
 
@@ -66,6 +68,7 @@ pub fn commit_patched_dependency(
     patch: &str,
     fix_mode: edit::PatchFixClaimMode,
 ) -> Result<(), UpdateWorkspaceManifestError> {
+    let _lock = lock_workspace_manifest(dir)?;
     let (target, mut manifest) = read_owning_manifest(dir, "patchedDependencies")?;
     let path = target.path.clone();
     let patch = target.path_from(dir, patch);
@@ -106,6 +109,7 @@ pub fn set_patched_dependencies(
     dir: &Path,
     patched_dependencies: &IndexMap<String, String>,
 ) -> Result<(), UpdateWorkspaceManifestError> {
+    let _lock = lock_workspace_manifest(dir)?;
     let (target, manifest) = read_owning_manifest(dir, "patchedDependencies")?;
     let patched_dependencies: IndexMap<String, String> = patched_dependencies
         .iter()
@@ -120,6 +124,7 @@ pub fn remove_patched_dependencies(
     dir: &Path,
     selectors: &[String],
 ) -> Result<(), UpdateWorkspaceManifestError> {
+    let _lock = lock_workspace_manifest(dir)?;
     let (target, manifest) = read_owning_manifest(dir, "patchedDependencies")?;
     let remaining: IndexMap<String, String> = declared_patches(&manifest)
         .filter(|(selector, _)| !selectors.contains(selector))
@@ -242,6 +247,7 @@ pub fn set_overrides<'a, Entries>(
 where
     Entries: IntoIterator<Item = (&'a str, &'a str)>,
 {
+    let _lock = lock_workspace_manifest(dir)?;
     let (target, mut manifest) = read_owning_manifest(dir, "overrides")?;
     let path = target.path.clone();
 
@@ -310,6 +316,7 @@ pub fn set_audit_ignore_ghsas(
     dir: &Path,
     ghsas: &[String],
 ) -> Result<(), UpdateWorkspaceManifestError> {
+    let _lock = lock_workspace_manifest(dir)?;
     let (target, mut manifest) = read_owning_manifest(dir, "audit")?;
     let path = target.path.clone();
 
@@ -339,6 +346,7 @@ pub fn set_minimum_release_age_excludes(
     dir: &Path,
     excludes: &[String],
 ) -> Result<(), UpdateWorkspaceManifestError> {
+    let _lock = lock_workspace_manifest(dir)?;
     let (target, mut manifest) = read_owning_manifest(dir, "minimumReleaseAgeExclude")?;
     if !replace_age_excludes(&mut manifest, excludes, &target.path)? {
         return Ok(());
@@ -389,6 +397,7 @@ pub fn remove_overrides(
     dir: &Path,
     selectors: &[String],
 ) -> Result<(), UpdateWorkspaceManifestError> {
+    let _lock = lock_workspace_manifest(dir)?;
     let (target, mut manifest) = read_owning_manifest(dir, "overrides")?;
 
     if !edit::remove_overrides(&mut manifest, selectors) {

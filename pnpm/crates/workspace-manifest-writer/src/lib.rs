@@ -68,6 +68,7 @@ use pnpm_catalogs_types::Catalogs;
 
 mod edit;
 mod flow;
+mod manifest_lock;
 mod model;
 mod nested_setting;
 mod render;
@@ -75,6 +76,7 @@ mod render;
 #[cfg(test)]
 mod tests;
 
+use manifest_lock::lock_workspace_manifest;
 use model::Manifest;
 use routing::{
     ManifestTarget,
@@ -123,6 +125,14 @@ pub enum UpdateWorkspaceManifestError {
     #[display("Failed to remove {path:?}: {source}")]
     #[diagnostic(code(ERR_PNPM_WORKSPACE_MANIFEST_WRITER_REMOVE))]
     Remove {
+        path: std::path::PathBuf,
+        #[error(source)]
+        source: io::Error,
+    },
+
+    #[display("Failed to lock {path:?}: {source}")]
+    #[diagnostic(code(ERR_PNPM_WORKSPACE_MANIFEST_WRITER_LOCK))]
+    Lock {
         path: std::path::PathBuf,
         #[error(source)]
         source: io::Error,
@@ -291,6 +301,7 @@ pub fn update_workspace_manifest_with_pruned_exclusions(
     dir: &Path,
     opts: &UpdateWorkspaceManifestOptions<'_>,
 ) -> Result<PrunedExclusions, UpdateWorkspaceManifestError> {
+    let _lock = lock_workspace_manifest(dir)?;
     let manifests = WorkspaceManifests::read(dir)?;
     let mut pruned = PrunedExclusions::default();
     if manifests.has_includes() {

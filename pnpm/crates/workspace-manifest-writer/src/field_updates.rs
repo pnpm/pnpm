@@ -1,6 +1,7 @@
 use crate::{
     UpdateWorkspaceManifestError,
     edit,
+    manifest_lock::lock_workspace_manifest,
     model::Manifest,
     read_if_present,
     remove_manifest,
@@ -57,6 +58,7 @@ pub fn update_workspace_setting(
     key: &str,
     value: &serde_json::Value,
 ) -> Result<(), UpdateWorkspaceManifestError> {
+    let _lock = lock_workspace_manifest(dir)?;
     let target = WorkspaceManifests::read(dir)?.target_for_setting(key)?;
     update_target_field(
         &target,
