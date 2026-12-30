@@ -8,7 +8,6 @@ use crate::{
     UpdateSeedPolicy,
     catalog_cleanup::{
         WriteWorkspaceCatalogsError,
-        post_install_prune,
         write_workspace_catalogs,
         write_workspace_catalogs_selected,
         written_lockfile_catalogs,
@@ -20,6 +19,7 @@ use crate::{
         injected_manifests_before_save,
         refresh_injected_manifests,
     },
+    install::prune_and_record_exclusions,
     package_manifest_prefix,
     selected_project_indices,
 };
@@ -135,11 +135,7 @@ impl Remove<'_> {
             .pipe(defer_ignored_builds)
             .map_err(RemoveError::Install)?;
 
-        let injected_manifests =
-            injected_manifests_before_save(remove.config, remove.lockfile_only, [&*manifest])
-                .map_err(RemoveError::Install)?;
-        persist_manifest::<Reporter>(manifest)?;
-        refresh_injected_manifests(&injected_manifests).map_err(RemoveError::Install)?;
+        save_manifest::<Reporter>(remove, manifest)?;
 
         let kept_catalogs = written_lockfile_catalogs(remove.config, remove.lockfile.path)
             .map_err(RemoveError::WriteWorkspaceManifest)?;
@@ -152,7 +148,8 @@ impl Remove<'_> {
         )
         .map_err(RemoveError::WriteWorkspaceManifest)?;
 
-        post_install_prune::<Reporter>(remove.config, None, manifest).await
+        prune_and_record_exclusions::<Reporter>(remove.config, None, manifest)
+            .await
             .map_err(RemoveError::WriteWorkspaceManifest)?;
 
         finish_ignored_builds(ignored_builds)
@@ -362,6 +359,17 @@ fn prepare_manifest<Reporter: self::Reporter>(
     manifest.remove_dependencies(package_names, save_type);
 }
 
+fn save_manifest<Reporter: self::Reporter>(
+    remove: RemoveOptions<'_>,
+    manifest: &mut PackageManifest,
+) -> Result<(), RemoveError> {
+    let injected_manifests =
+        injected_manifests_before_save(remove.config, remove.lockfile_only, [&*manifest])
+            .map_err(RemoveError::Install)?;
+    persist_manifest::<Reporter>(manifest)?;
+    refresh_injected_manifests(&injected_manifests).map_err(RemoveError::Install)
+}
+
 async fn finalize_selected_remove<Reporter: self::Reporter>(
     projects: &mut [pnpm_workspace::Project],
     selected_indices: &[usize],
@@ -388,7 +396,8 @@ async fn finalize_selected_remove<Reporter: self::Reporter>(
         projects,
     )
     .map_err(RemoveError::WriteWorkspaceManifest)?;
-    post_install_prune::<Reporter>(config, Some(workspace_root), manifest).await
+    prune_and_record_exclusions::<Reporter>(config, Some(workspace_root), manifest)
+        .await
         .map_err(RemoveError::WriteWorkspaceManifest)?;
     Ok(())
 }

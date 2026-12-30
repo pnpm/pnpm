@@ -78,6 +78,7 @@ pub(crate) use workspace_state::{
     forget_installed_state,
     lockfile_root_dir,
     lockfile_root_for,
+    prune_and_record_exclusions,
     recorded_workspace_state,
     registry_keys_current,
     replace_project_manifest,

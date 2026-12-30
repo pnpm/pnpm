@@ -4,11 +4,11 @@ use super::{
 };
 use crate::{
     InstallError,
-    catalog_cleanup::post_install_prune,
     injected_manifests::{
         injected_manifests_before_save,
         refresh_injected_manifests,
     },
+    install::prune_and_record_exclusions,
     package_manifest_prefix,
 };
 use pnpm_package_manifest::PackageManifest;
@@ -38,7 +38,7 @@ pub(super) async fn finish_single_add<Reporter: self::Reporter>(
             .map_err(AddError::Install)?;
     persist_manifest::<Reporter>(manifest)?;
     refresh_injected_manifests(&injected_manifests).map_err(AddError::Install)?;
-    post_install_prune::<Reporter>(add.config, Some(workspace_dir), manifest)
+    prune_and_record_exclusions::<Reporter>(add.config, Some(workspace_dir), manifest)
         .await
         .map_err(AddError::WriteWorkspaceManifest)?;
     if let Some(err) = ignored_builds {
@@ -70,7 +70,7 @@ pub(super) async fn finish_selected_add<Reporter: self::Reporter>(
     persist_selected_manifests::<Reporter>(projects, indices)?;
     refresh_injected_manifests(&injected_manifests).map_err(AddError::Install)?;
 
-    post_install_prune::<Reporter>(add.config, Some(workspace_dir), manifest)
+    prune_and_record_exclusions::<Reporter>(add.config, Some(workspace_dir), manifest)
         .await
         .map_err(AddError::WriteWorkspaceManifest)?;
     if let Some(err) = ignored_builds {

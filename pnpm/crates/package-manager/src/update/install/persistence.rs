@@ -12,7 +12,6 @@ use crate::{
     AppliedSpecBumps,
     InstallError,
     catalog_cleanup::{
-        post_install_prune,
         write_workspace_catalogs,
         write_workspace_catalogs_selected,
     },
@@ -21,6 +20,7 @@ use crate::{
         injected_manifests_before_save,
         refresh_injected_manifests,
     },
+    install::prune_and_record_exclusions,
     manifest_spec_bumps::ManifestSpecBumps,
     package_manifest_prefix,
 };
@@ -121,7 +121,7 @@ pub(in super::super) async fn settle_selected_update<Reporter: self::Reporter>(
     }
     set_moved_overrides(update, site, &prepared.updated_overrides)?;
     if update.version.save {
-        post_install_prune::<Reporter>(update.config, Some(workspace_dir), manifest)
+        prune_and_record_exclusions::<Reporter>(update.config, Some(workspace_dir), manifest)
             .await
             .map_err(UpdateError::WriteWorkspaceManifest)?;
     }
@@ -184,9 +184,13 @@ pub(in super::super) async fn settle_update_manifest<Reporter: self::Reporter>(
             manifest,
         )
         .map_err(UpdateError::WriteWorkspaceManifest)?;
-        post_install_prune::<Reporter>(config, settle.workspace_dir_for_catalogs, manifest)
-            .await
-            .map_err(UpdateError::WriteWorkspaceManifest)?;
+        prune_and_record_exclusions::<Reporter>(
+            config,
+            settle.workspace_dir_for_catalogs,
+            manifest,
+        )
+        .await
+        .map_err(UpdateError::WriteWorkspaceManifest)?;
     }
     Ok(())
 }

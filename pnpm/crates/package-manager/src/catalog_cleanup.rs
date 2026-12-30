@@ -16,7 +16,6 @@ pub(crate) use exclusions::{
     repeat_install_trust_warning,
 };
 
-use crate::install::InstalledWorkspaceState;
 use lockfile_versions::{
     config_dependency_lockfile,
     project_lockfile_versions,
@@ -191,7 +190,7 @@ pub(crate) fn written_lockfile_catalogs(
         .map(|lockfile| lockfile.as_ref().and_then(lockfile_catalogs))
 }
 
-fn derive_workspace_dir(
+pub(crate) fn derive_workspace_dir(
     config: &Config,
     current_manifest: &PackageManifest,
 ) -> Result<PathBuf, WriteWorkspaceCatalogsError> {
@@ -246,29 +245,19 @@ impl PrunedInstallExclusions {
 /// off, when lockfile persistence is disabled (`lockfile: false`, the
 /// on-disk lockfile would be stale), and when no lockfile exists,
 /// mirroring the `all_projects` guard of the catalog cleanup.
-///
-/// The pass also applies its edits to the recorded install state, so the
-/// next dependency check does not take them for a settings change.
 pub(crate) async fn post_install_prune<Sink: Reporter>(
     config: &Config,
     workspace_dir: Option<&Path>,
     current_manifest: &PackageManifest,
-) -> Result<(), WriteWorkspaceCatalogsError> {
+) -> Result<PrunedInstallExclusions, WriteWorkspaceCatalogsError> {
     if !config.lockfile || !config.shares_one_lockfile() {
-        return Ok(());
+        return Ok(PrunedInstallExclusions::default());
     }
-    let mut installed = None;
-    let pruned = exclusions::check_after_install::<Sink>(config, async {
+    exclusions::check_after_install::<Sink>(config, async {
         let workspace_dir = match workspace_dir {
             Some(dir) => dir.to_path_buf(),
             None => derive_workspace_dir(config, current_manifest)?,
         };
-        if PrunedInstallExclusions::enabled(config) {
-            installed = InstalledWorkspaceState::from_project(
-                config.lockfile_dir_for(&workspace_dir),
-                config,
-            );
-        }
         let package_names = permission_kept_project_names(config, &workspace_dir)?;
         prune_from_project_lockfiles::<Sink>(
             config,
@@ -278,11 +267,7 @@ pub(crate) async fn post_install_prune<Sink: Reporter>(
         )
         .await
     })
-    .await?;
-    if let Some(installed) = installed {
-        installed.record_pruned_exclusions::<Sink>(config, &pruned);
-    }
-    Ok(())
+    .await
 }
 
 /// The workspace project names whose permission entries a

@@ -56,6 +56,7 @@ use super::{
     InstallRunOptions,
     configured_or_discovered_workspace_dir,
     lockfile_root_dir,
+    prune_and_record_exclusions,
 };
 use crate::{
     PolicyExcludes,
@@ -65,7 +66,6 @@ use crate::{
     catalog_cleanup::{
         checks_workspace_entries,
         lockfile_catalogs,
-        post_install_prune,
         repeat_install_trust_warning,
         write_workspace_catalogs,
         write_workspace_catalogs_selected,
@@ -194,12 +194,12 @@ where
             }
             return Ok(());
         };
-        post_install_prune::<Reporter>(config, Some(&workspace_manifest_dir), manifest)
+        prune_and_record_exclusions::<Reporter>(config, Some(&workspace_manifest_dir), manifest)
             .await
             .map_err(InstallError::WriteWorkspaceManifest)
     }
 
-    /// Whether this run owes the [`post_install_prune`] pass over the
+    /// Whether this run owes the [`prune_and_record_exclusions`] pass over the
     /// `minimumReleaseAgeExclude` / `trustPolicyExclude` lists and the
     /// permission entries. `add`, `update` and `remove` run it
     /// themselves once their manifest edits are persisted; the

@@ -28,6 +28,12 @@ use super::{
     modules_state::manifest_string_field,
 };
 use crate::{
+    PrunedInstallExclusions,
+    WriteWorkspaceCatalogsError,
+    catalog_cleanup::{
+        derive_workspace_dir,
+        post_install_prune,
+    },
     install_state::last_validated_timestamp,
     workspace_root::configured_or_discovered_workspace_dir,
 };
@@ -53,6 +59,29 @@ use std::{
     },
 };
 
+/// Run [`post_install_prune`] and apply its edits to the recorded install
+/// state, so the next dependency check does not take them for a settings change.
+pub(crate) async fn prune_and_record_exclusions<Reporter: self::Reporter>(
+    config: &Config,
+    workspace_dir: Option<&Path>,
+    manifest: &PackageManifest,
+) -> Result<(), WriteWorkspaceCatalogsError> {
+    let installed = if PrunedInstallExclusions::enabled(config) && config.shares_one_lockfile() {
+        let workspace_dir = match workspace_dir {
+            Some(dir) => dir.to_path_buf(),
+            None => derive_workspace_dir(config, manifest)?,
+        };
+        InstalledWorkspaceState::from_project(config.lockfile_dir_for(&workspace_dir), config)
+    } else {
+        None
+    };
+    let pruned = post_install_prune::<Reporter>(config, workspace_dir, manifest).await?;
+    if let Some(installed) = installed {
+        installed.record_pruned_exclusions::<Reporter>(config, &pruned);
+    }
+    Ok(())
+}
+
 /// The installed tree whose policy a workspace-wide prune can establish.
 pub struct InstalledWorkspaceState {
     root: PathBuf,
@@ -70,7 +99,7 @@ impl InstalledWorkspaceState {
     pub fn record_pruned_exclusions<Reporter: self::Reporter>(
         self,
         config: &Config,
-        pruned: &crate::PrunedInstallExclusions,
+        pruned: &PrunedInstallExclusions,
     ) {
         let Self { root, mut state } = self;
         let Some(digest) = pruned.lockfiles.get(&root) else { return };
@@ -89,9 +118,8 @@ impl InstalledWorkspaceState {
         if state == published {
             if lockfile_covers_state(&state, digest) {
                 record_pruned_exclusions(&mut state, config, &pruned.edits);
-            } else {
-                record_mature_versions(&mut state, config, pruned);
             }
+            record_mature_versions(&mut state, config, pruned);
             if state.settings != published.settings {
                 update_workspace_state_or_warn::<Reporter>(&root, &state, config);
             }
@@ -113,11 +141,12 @@ fn lockfile_covers_state(state: &WorkspaceState, digest: &str) -> bool {
 
 /// Drop the versions that no longer need an entry from the recorded list. That
 /// holds for any lockfile. The dependency check accounts for the versions
-/// pruned because the lockfile no longer records them.
+/// pruned because the lockfile no longer records them. Removing the last entry
+/// brings back the list of the global config.
 fn record_mature_versions(
     state: &mut WorkspaceState,
     config: &Config,
-    pruned: &crate::PrunedInstallExclusions,
+    pruned: &PrunedInstallExclusions,
 ) {
     let Some(change) = &pruned.edits.minimum_release_age else { return };
     let recorded = &mut state.settings.minimum_release_age_exclude;
@@ -129,7 +158,14 @@ fn record_mature_versions(
     }
     let after = change.after.as_deref().unwrap_or_default();
     let remaining = drop_package_version_specs(&change.before, &pruned.mature, after);
-    *recorded = if remaining.is_empty() { change.after.clone() } else { Some(remaining) };
+    *recorded = if remaining.is_empty() {
+        change.after
+            .as_ref()
+            .or(config.boot_inherited.minimum_release_age_exclude.as_ref())
+            .cloned()
+    } else {
+        Some(remaining)
+    };
 }
 
 fn record_pruned_exclusions(

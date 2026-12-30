@@ -244,13 +244,40 @@ fn commands_prune_the_old_enough_versions_with_dedicated_lockfiles() {
     }
 }
 
+#[test]
+fn pruning_the_last_exclusion_brings_back_the_global_list() {
+    for global_excludes in ["@pnpm.e2e/bravo-dep@1.0.0 || 1.0.1", "@pnpm.e2e/foo@100.0.0"] {
+        for pnpmfile in [&[][..], &[(".pnpmfile.cjs", "module.exports = {}\n")]] {
+            let project = ProjectWithExcludedVersions::new(pnpmfile);
+            fs::write(
+                project.config_home().join("pnpm/config.yaml"),
+                format!("minimumReleaseAgeExclude: ['{global_excludes}']\n"),
+            )
+            .expect("write the global config");
+            let yaml_path = project.workspace.join("pnpm-workspace.yaml");
+            let yaml = fs::read_to_string(&yaml_path).expect("read workspace settings");
+            fs::write(&yaml_path, yaml.replace(" || 1.1.0", "")).expect("narrow the exclusions");
+            fs::write(
+                project.workspace.join("package.json"),
+                r#"{"dependencies": {"old": "npm:@pnpm.e2e/bravo-dep@1.0.1"}}"#,
+            )
+            .expect("remove the version that is too new");
+
+            project.run(&["install", "--no-frozen-lockfile"]);
+            assert!(project.excludes().is_empty());
+            project.run(&["exec", "node", "--version"]);
+        }
+    }
+}
+
 /// An installed project that excludes `@pnpm.e2e/bravo-dep` 1.0.0, 1.0.1, and
 /// 1.1.0. All of them stay in the lockfile, and only 1.1.0 is too new.
 /// The project becomes a workspace with dedicated lockfiles if `files`
 /// contain a member.
 struct ProjectWithExcludedVersions {
     workspace: PathBuf,
-    _registry: (TempDir, AddMockedRegistry),
+    root: TempDir,
+    _registry: AddMockedRegistry,
 }
 
 impl ProjectWithExcludedVersions {
@@ -282,7 +309,8 @@ impl ProjectWithExcludedVersions {
             "minimumReleaseAgeExclude",
             "['@pnpm.e2e/bravo-dep@1.0.0 || 1.0.1 || 1.1.0']",
         );
-        let project = Self { workspace, _registry: (root, npmrc_info) };
+        let project = Self { workspace, root, _registry: npmrc_info };
+        fs::create_dir_all(project.config_home().join("pnpm")).expect("create the config dir");
         project.run(&["install"]);
         assert_eq!(project.excludes(), ["@pnpm.e2e/bravo-dep@1.0.0 || 1.0.1 || 1.1.0"]);
         append_workspace_yaml_key(&project.workspace, "minimumReleaseAgeExcludePrune", "true");
@@ -297,8 +325,13 @@ impl ProjectWithExcludedVersions {
         self.run(&["exec", "node", "--version"]);
     }
 
+    fn config_home(&self) -> PathBuf {
+        self.root.path().join("xdg-config")
+    }
+
     fn run(&self, args: &[&str]) {
         pnpm_at(&self.workspace)
+            .with_env("XDG_CONFIG_HOME", self.config_home())
             .with_args(args)
             .assert()
             .success();
