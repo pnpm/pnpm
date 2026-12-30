@@ -498,6 +498,30 @@ fn setup_needs_no_directory_listing_for_a_known_config_name() {
     assert_eq!(fs::read_to_string(config_file).unwrap(), format!("export FOO=1\n{content}\n"));
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn setup_leaves_a_config_intact_when_the_update_would_inherit_an_acl() {
+    let dir = tempfile::tempdir().unwrap();
+    let config_file = dir.path().join(".bashrc");
+    fs::write(&config_file, "original").unwrap();
+    let status = std::process::Command::new("/bin/chmod")
+        .with_args(["+a", "everyone allow read,file_inherit,only_inherit"])
+        .with_arg(dir.path())
+        .status()
+        .unwrap();
+    assert!(status.success(), "{status}");
+
+    let content = wrap_section("pnpm", "export BAR=2");
+    let error = update_shell_config(&config_file, &content, &[], &opts(false)).unwrap_err();
+    let PathExtenderError::ShellConfig { path, error } = error else {
+        panic!("unexpected error: {error:?}");
+    };
+    assert_eq!(path, config_file);
+    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+    assert_eq!(fs::read_to_string(config_file).unwrap(), "original");
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
 #[cfg(unix)]
 #[test]
 fn appending_preserves_owner_only_permissions() {

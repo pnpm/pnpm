@@ -54,6 +54,8 @@ pub use dir_handle::{
     unlink_at,
 };
 pub use exchange::exchange_dirents;
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
+pub use exchange::rename_at_exclusive;
 #[cfg(target_os = "macos")]
 pub use extended_attribute::has_extended_attribute;
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]

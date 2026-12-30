@@ -485,28 +485,6 @@ fn competing_creators_publish_only_the_winners_bytes() {
     assert_eq!(names(&directory), ["config"]);
 }
 
-#[cfg(target_os = "macos")]
-#[test]
-fn update_child_file_refuses_an_inherited_acl() {
-    let root = tempdir().unwrap();
-    let dir = OpenDir::open(root.path()).unwrap();
-    let path = root.path().join("config");
-    fs::write(&path, "original").unwrap();
-    let original = fs::File::open(&path).unwrap();
-    let status = std::process::Command::new("/bin/chmod")
-        .args(["+a", "everyone allow read,file_inherit,only_inherit"])
-        .arg(root.path())
-        .status()
-        .unwrap();
-    assert!(status.success(), "{status}");
-
-    let error = dir.update_child_file("config".as_ref(), &original, b"private").unwrap_err();
-
-    assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
-    assert_eq!(fs::read(&path).unwrap(), b"original");
-    assert_eq!(names(root.path()), ["config"]);
-}
-
 #[cfg(unix)]
 #[test]
 fn update_child_file_keeps_an_editors_replacement() {

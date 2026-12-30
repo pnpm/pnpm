@@ -1,4 +1,4 @@
-//! Swapping two directory entries in one step.
+//! Atomic exchanges and exclusive renames.
 
 use std::{
     io,
@@ -16,18 +16,46 @@ pub fn exchange_dirents(first: &Path, second: &Path) -> io::Result<()> {
 }
 
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
+pub use platform::rename_at_exclusive;
+
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
 mod platform {
     use std::{
-        ffi::CString,
+        ffi::{
+            CStr,
+            CString,
+            OsStr,
+        },
+        fs::File,
         io,
-        os::unix::ffi::OsStrExt as _,
+        os::{
+            fd::AsRawFd as _,
+            unix::ffi::OsStrExt as _,
+        },
         path::Path,
     };
 
     pub(super) fn exchange(first: &Path, second: &Path) -> io::Result<()> {
         let first = path_name(first)?;
         let second = path_name(second)?;
-        if swap(&first, &second) == 0 {
+        rename(&first, &second, Operation::Exchange)
+    }
+
+    /// Rename a child of `parent` only if the destination does not exist.
+    pub fn rename_at_exclusive(parent: &File, from: &OsStr, to: &OsStr) -> io::Result<()> {
+        use crate::dir_handle::entry_name;
+
+        rename(&entry_name(from)?, &entry_name(to)?, Operation::Create(parent))
+    }
+
+    #[derive(Clone, Copy)]
+    enum Operation<'a> {
+        Exchange,
+        Create(&'a File),
+    }
+
+    fn rename(first: &CStr, second: &CStr, operation: Operation<'_>) -> io::Result<()> {
+        if rename_with_flags(first, second, operation) == 0 {
             return Ok(());
         }
         let error = io::Error::last_os_error();
@@ -45,32 +73,37 @@ mod platform {
     /// The raw syscall rather than the `renameat2` wrapper, which not every
     /// C library this is built against exports.
     #[cfg(any(target_os = "linux", target_os = "android"))]
-    fn swap(first: &CString, second: &CString) -> libc::c_long {
-        // SAFETY: both strings are NUL-terminated and borrowed for the
-        // whole call. `SYS_renameat2` takes exactly these five arguments,
-        // of these types: two directory descriptors with the two paths they
-        // are resolved against, and a flag word. `AT_FDCWD` resolves an
-        // absolute path and is the documented stand-in for the working
-        // directory otherwise. The call reads both paths and retains
-        // neither pointer.
+    fn rename_with_flags(first: &CStr, second: &CStr, operation: Operation<'_>) -> libc::c_long {
+        let (directory, flags) = match operation {
+            Operation::Exchange => (libc::AT_FDCWD, libc::RENAME_EXCHANGE),
+            Operation::Create(parent) => (parent.as_raw_fd(), libc::RENAME_NOREPLACE),
+        };
+        // SAFETY: both strings are NUL-terminated and borrowed for the call.
+        // SYS_renameat2 takes two directory descriptor and path pairs and a
+        // flag word. Each descriptor is AT_FDCWD or kept open by the borrowed
+        // parent. The kernel reads both paths and retains neither pointer.
         unsafe {
             libc::syscall(
                 libc::SYS_renameat2,
-                libc::AT_FDCWD,
+                directory,
                 first.as_ptr(),
-                libc::AT_FDCWD,
+                directory,
                 second.as_ptr(),
-                libc::RENAME_EXCHANGE,
+                flags,
             )
         }
     }
 
     #[cfg(target_os = "macos")]
-    fn swap(first: &CString, second: &CString) -> libc::c_int {
-        // SAFETY: both strings are NUL-terminated and borrowed for the
-        // whole call, and `renamex_np` takes the flag word by value. The
-        // call reads both paths and retains neither pointer.
-        unsafe { libc::renamex_np(first.as_ptr(), second.as_ptr(), libc::RENAME_SWAP) }
+    fn rename_with_flags(first: &CStr, second: &CStr, operation: Operation<'_>) -> libc::c_int {
+        let (directory, flags) = match operation {
+            Operation::Exchange => (libc::AT_FDCWD, libc::RENAME_SWAP),
+            Operation::Create(parent) => (parent.as_raw_fd(), libc::RENAME_EXCL),
+        };
+        // SAFETY: both paths are NUL-terminated and live through the call.
+        // Each descriptor is AT_FDCWD or kept open by the borrowed parent.
+        // renameatx_np takes the flags by value and retains neither pointer.
+        unsafe { libc::renameatx_np(directory, first.as_ptr(), directory, second.as_ptr(), flags) }
     }
 
     fn path_name(path: &Path) -> io::Result<CString> {

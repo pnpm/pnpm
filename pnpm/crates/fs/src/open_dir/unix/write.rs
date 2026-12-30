@@ -86,8 +86,8 @@ fn stage_update(mut file: File, original: &File, bytes: &[u8]) -> io::Result<Met
 ///
 /// The temporary file is written and flushed before it is given its final
 /// name, so a concurrent reader of `dest_name` never sees a partial write.
-/// `ChildWrite::CreateNew` publishes with a link, which fails when the name
-/// is taken; `ChildWrite::Replace` renames over whatever is there, having
+/// `ChildWrite::CreateNew` fails when the name is taken.
+/// `ChildWrite::Replace` renames over whatever is there, having
 /// first refused a symlink, which a rename would otherwise replace.
 pub(in crate::open_dir) fn write_file_at(
     parent: &File,
@@ -105,16 +105,25 @@ pub(in crate::open_dir) fn write_file_at(
         return Err(error);
     }
     let published = match mode {
-        ChildWrite::CreateNew => pnpm_ffi_fs::link_at(parent, &tmp_name, dest_name),
+        ChildWrite::CreateNew => publish_new(parent, &tmp_name, dest_name),
         ChildWrite::Replace => replace_at(parent, &tmp_name, dest_name),
     };
-    // A link leaves the temporary name in place on success, so it always
-    // goes; a rename consumes it, so it only goes when the rename did not
-    // happen.
-    if matches!(mode, ChildWrite::CreateNew) || published.is_err() {
+    if published.is_err() {
         discard(parent, &tmp_name);
     }
     published
+}
+
+fn publish_new(parent: &File, tmp_name: &OsStr, dest_name: &OsStr) -> io::Result<()> {
+    #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
+    match pnpm_ffi_fs::rename_at_exclusive(parent, tmp_name, dest_name) {
+        Err(error) if error.kind() == ErrorKind::Unsupported => {}
+        result => return result,
+    }
+    // A hard link also refuses an existing name but keeps the temporary one.
+    pnpm_ffi_fs::link_at(parent, tmp_name, dest_name)?;
+    discard(parent, tmp_name);
+    Ok(())
 }
 
 /// Refuse to write through a symlink at `name`, which would hand the write
