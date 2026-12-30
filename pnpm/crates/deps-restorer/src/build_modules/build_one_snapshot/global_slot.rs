@@ -62,12 +62,10 @@ pub(super) fn build<Reporter: self::Reporter>(
     cache_key: Option<&str>,
 ) -> Result<(), BuildModulesError> {
     let layout = context.directories.layout;
-    let slot = PlacedPackage {
-        target: crate::build_modules::slots::virtual_store_dir_for_key(layout, snapshot_key),
-        staging: layout.staging_package_dir(snapshot_key),
-        placed: false,
-    };
-    let slot = PlacedPackage { placed: slot.is_placed()?, ..slot };
+    let slot = PlacedPackage::probe(
+        crate::build_modules::slots::virtual_store_dir_for_key(layout, snapshot_key),
+        layout.staging_package_dir(snapshot_key),
+    )?;
     let rerun = Rerun::of(context, candidate, (snapshot_key, cache_key));
     if slot.placed && !rerun.builds_placed() {
         slot.discard_staging();
@@ -338,16 +336,25 @@ impl StagedFrom {
 struct PlacedPackage {
     target: PathBuf,
     staging: PathBuf,
+    /// The completion marker of the package as staged. Taken before the
+    /// build, whose scripts may rename the manifest.
+    marker: PathBuf,
     /// Whether `target` held the package when the build began.
     placed: bool,
 }
 
 impl PlacedPackage {
+    fn probe(target: PathBuf, staging: PathBuf) -> Result<Self, BuildModulesError> {
+        let marker = crate::build_modules::slots::staged_marker(&staging);
+        let slot = Self { target, staging, marker, placed: false };
+        Ok(Self { placed: slot.is_placed()?, ..slot })
+    }
+
     /// Whether the slot holds the package. Its completion marker is
     /// written last by an import and is part of a renamed build, so its
     /// presence means the directory is final.
     fn is_placed(&self) -> Result<bool, BuildModulesError> {
-        crate::build_modules::slots::staged_package_is_placed(&self.staging, &self.target)
+        crate::build_modules::slots::staged_package_is_placed(&self.target, &self.marker)
             .map_err(|source| BuildModulesError::PlaceBuiltPackage {
                 path: self.target.clone(),
                 source,

@@ -154,13 +154,14 @@ fn place_package(
     when_placed: WhenPlaced,
 ) -> io::Result<()> {
     const ATTEMPTS: usize = 3;
+    let marker = crate::build_modules::slots::staged_marker(staged);
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent)?;
     }
     for attempt in 1..=ATTEMPTS {
         let Err(error) = rename_into_place(staged, target) else { return Ok(()) };
         if when_placed.keeps_placed()
-            && crate::build_modules::slots::staged_package_is_placed(staged, target)?
+            && crate::build_modules::slots::staged_package_is_placed(target, &marker)?
         {
             return Ok(());
         }

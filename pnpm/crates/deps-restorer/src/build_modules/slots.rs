@@ -355,18 +355,25 @@ pub fn parse_name_version_from_key(key: &str) -> (String, String) {
 /// alternate manifest may have been interrupted before `package.json`, the
 /// completion marker, was placed. A package that ships only an alternate
 /// manifest is therefore reported as not placed. A caller that has the
-/// package staged uses [`staged_package_is_placed`], which knows the marker.
+/// package staged uses [`staged_package_is_placed`].
 pub(crate) fn package_is_placed(package_dir: &Path) -> io::Result<bool> {
     package_dir.join("package.json").try_exists()
 }
 
-/// Whether `package_dir` holds the package that is complete in `staged`.
-/// The staged copy tells which manifest is the completion marker. Without a
-/// staged copy this is [`package_is_placed`].
-pub(crate) fn staged_package_is_placed(staged: &Path, package_dir: &Path) -> io::Result<bool> {
-    let manifest = pnpm_package_manifest::project_manifest_path(staged);
-    let marker = manifest.file_name().expect("a manifest path has a basename");
-    package_dir.join(marker).try_exists()
+/// The manifest an import of the package in `staged` places last.
+/// `package.json` without a staged copy.
+pub(crate) fn staged_marker(staged: &Path) -> PathBuf {
+    pnpm_package_manifest::project_manifest_path(staged)
+        .file_name()
+        .expect("a manifest path has a basename")
+        .into()
+}
+
+/// Whether `package_dir` holds the package whose [`staged_marker`] is
+/// `marker`. `package.json` proves it for every package: one that does not
+/// ship it only gets it from a build, which is renamed into place whole.
+pub(crate) fn staged_package_is_placed(package_dir: &Path, marker: &Path) -> io::Result<bool> {
+    Ok(package_is_placed(package_dir)? || package_dir.join(marker).try_exists()?)
 }
 
 #[cfg(test)]
