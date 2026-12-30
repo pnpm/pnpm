@@ -894,7 +894,7 @@ async function linkAllPkgs (
 ): Promise<void> {
   await Promise.all(
     depNodes.map(async (depNode) => {
-      if (!depNode.fetching) return
+      if (!depNode.fetching) return linkSelfDependency(depNode)
       let filesResponse!: PackageFilesResponse
       try {
         filesResponse = (await depNode.fetching()).files
@@ -931,15 +931,15 @@ async function linkAllPkgs (
       }
       depNode.isBuilt = isBuilt
 
-      const selfDep = depNode.children[depNode.name]
-      if (selfDep) {
-        const pkg = opts.depGraph[selfDep]
-        if (!pkg) return
-        const targetModulesDir = path.join(depNode.modules, depNode.name, 'node_modules')
-        await limitLinking(async () => symlinkDependency(pkg.dir, targetModulesDir, depNode.name))
-      }
+      await linkSelfDependency(depNode)
     })
   )
+
+  async function linkSelfDependency (depNode: DependenciesGraphNode): Promise<void> {
+    if (!Object.hasOwn(depNode.children, depNode.name)) return
+    const selfDep = depNode.children[depNode.name]
+    await limitLinking(async () => symlinkDependency(selfDep, path.join(depNode.dir, 'node_modules'), depNode.name))
+  }
 }
 
 async function linkAllBins (

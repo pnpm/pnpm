@@ -82,6 +82,7 @@ export interface LinkPackagesOptions {
 export interface LinkPackagesResult {
   currentLockfile: LockfileObject
   newDepPaths: DepPath[]
+  linkedDepNodes: DependenciesGraphNode[]
   newHoistedDependencies: HoistedDependencies
   removedDepPaths: Set<string>
   stats: InstallationResultStats
@@ -143,7 +144,7 @@ export async function linkPackages (projects: ImporterToUpdate[], depGraph: Depe
     failOnMissingDependencies: true,
     skipped: new Set(),
   })
-  const { newDepPaths, added } = await linkNewPackages(
+  const { newDepPaths, linkedDepNodes, added } = await linkNewPackages(
     filterLockfileByImporters(opts.currentLockfile, projectIds, {
       ...filterOpts,
       failOnMissingDependencies: false,
@@ -303,6 +304,7 @@ export async function linkPackages (projects: ImporterToUpdate[], depGraph: Depe
   return {
     currentLockfile,
     newDepPaths,
+    linkedDepNodes,
     newHoistedDependencies,
     removedDepPaths,
     stats: {
@@ -339,6 +341,7 @@ interface LinkNewPackagesOptions {
 
 interface LinkNewPackagesResult {
   newDepPaths: DepPath[]
+  linkedDepNodes: DependenciesGraphNode[]
   added: number
 }
 
@@ -368,37 +371,37 @@ async function linkNewPackages (
     prefix: opts.lockfileDir,
   })
 
+  const newDepPaths = Array.from(newDepPathsSet)
+  const newPkgs = props<DepPath, DependenciesGraphNode>(newDepPaths, depGraph)
+  const linkedDepNodes = [...newPkgs]
   const existingWithUpdatedDeps = []
-  if (!opts.force && (currentLockfile.packages != null) && (wantedLockfile.packages != null)) {
-    // add subdependencies that have been updated
-    // TODO: no need to relink everything. Can be relinked only what was changed
+  if (!opts.force && currentLockfile.packages && wantedLockfile.packages) {
     for (const depPath of wantedRelDepPaths) {
-      if (currentLockfile.packages[depPath] &&
-        (!equals(currentLockfile.packages[depPath].dependencies, wantedLockfile.packages[depPath].dependencies) ||
-        !isEmpty(currentLockfile.packages[depPath].optionalDependencies ?? {}) ||
-        !isEmpty(wantedLockfile.packages[depPath].optionalDependencies ?? {}) ||
-        (!opts.enableGlobalVirtualStore && hasDependencyWithRenamedDir(wantedLockfile.packages[depPath].dependencies)))
+      const current = currentLockfile.packages[depPath]
+      const wanted = wantedLockfile.packages[depPath]
+      if (!current || !depGraph[depPath] || newDepPathsSet.has(depPath)) continue
+      if (!opts.enableGlobalVirtualStore && (
+        hasDependencyWithRenamedDir(wanted.dependencies) ||
+        (opts.optional && hasDependencyWithRenamedDir(wanted.optionalDependencies))
+      )) {
+        linkedDepNodes.push(depGraph[depPath])
+      } else if (
+        !equals(current.dependencies, wanted.dependencies) ||
+        !isEmpty(current.optionalDependencies ?? {}) ||
+        !isEmpty(wanted.optionalDependencies ?? {})
       ) {
-        // TODO: come up with a test that triggers the usecase of depGraph[depPath] undefined
-        // see related issue: https://github.com/pnpm/pnpm/issues/870
-        if (depGraph[depPath] && !newDepPathsSet.has(depPath)) {
-          existingWithUpdatedDeps.push(depGraph[depPath])
-        }
+        existingWithUpdatedDeps.push(depGraph[depPath])
       }
     }
   }
 
-  if (!newDepPathsSet.size && (existingWithUpdatedDeps.length === 0)) return { newDepPaths: [], added }
-
-  const newDepPaths = Array.from(newDepPathsSet)
-
-  const newPkgs = props<DepPath, DependenciesGraphNode>(newDepPaths, depGraph)
+  if (!linkedDepNodes.length && !existingWithUpdatedDeps.length) return { newDepPaths, linkedDepNodes, added }
 
   await Promise.all(newPkgs.map(async (depNode) => fs.mkdir(depNode.modules, { recursive: true })))
   await Promise.all([
     !opts.symlink
       ? Promise.resolve()
-      : linkAllModules([...newPkgs, ...existingWithUpdatedDeps], depGraph, {
+      : linkAllModules(linkedDepNodes.concat(existingWithUpdatedDeps), depGraph, {
         lockfileDir: opts.lockfileDir,
         optional: opts.optional,
       }),
@@ -415,7 +418,18 @@ async function linkNewPackages (
     }),
   ])
 
-  return { newDepPaths, added }
+  // The nested link must be created after the parent has been imported.
+  const nestedLinks = []
+  for (const depNode of linkedDepNodes) {
+    const selfDep = depNode.children[depNode.name]
+    if (!selfDep) continue
+    const pkg = depGraph[selfDep]
+    if (!pkg || !pkg.installable && pkg.optional) continue
+    nestedLinks.push(limitLinking(async () => symlinkDependency(pkg.dir, path.join(depNode.dir, 'node_modules'), depNode.name)))
+  }
+  await Promise.all(nestedLinks)
+
+  return { newDepPaths, linkedDepNodes, added }
 }
 
 async function selectNewFromWantedDeps (
@@ -500,14 +514,6 @@ async function linkAllPkgs (
         })
       }
       depNode.isBuilt = isBuilt
-
-      const selfDep = depNode.children[depNode.name]
-      if (selfDep) {
-        const pkg = opts.depGraph[selfDep]
-        if (!pkg || !pkg.installable && pkg.optional) return
-        const targetModulesDir = path.join(depNode.modules, depNode.name, 'node_modules')
-        await limitLinking(async () => symlinkDependency(pkg.dir, targetModulesDir, depNode.name))
-      }
     })
   )
 }

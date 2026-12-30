@@ -230,10 +230,13 @@ test.each([
 ])('relinks an unchanged parent when a virtual store directory changes (frozenLockfile=$frozenLockfile, prune=$prune)', async ({ frozenLockfile, prune }) => {
   const project = prepareEmpty()
   f.copy('tar-pkg-with-dep-1/tar-pkg-with-dep-1.0.0.tgz', path.resolve('parent.tgz'))
-  f.copy('tar-pkg-1.0.0.tgz', path.resolve('child+pkg.tgz'))
+  fs.mkdirSync('child+pkg')
+  fs.writeFileSync('child+pkg/package.json', JSON.stringify({ name: 'child', version: '1.0.0', bin: { child: 'cli.js' } }))
+  fs.writeFileSync('child+pkg/cli.js', '#!/usr/bin/env node\n')
   const manifest = { dependencies: { 'tar-pkg-with-dep': 'file:parent.tgz' } }
   const opts = testDefaults({
-    overrides: { 'is-positive': 'file:child+pkg.tgz' },
+    overrides: { 'is-positive': 'file:child+pkg' },
+    packageExtensions: { 'tar-pkg-with-dep': { dependencies: { 'tar-pkg-with-dep': 'file:child+pkg' } } },
     modulesCacheMaxAge: prune ? 0 : 60,
   })
   await install(manifest, opts)
@@ -246,13 +249,24 @@ test.each([
   const dir = path.dirname(path.dirname(target))
   const oldDir = dir.replace(/_[0-9a-f]{32}$/, '')
   expect(oldDir).not.toBe(dir)
+  const nestedModules = path.join(parentModules, 'tar-pkg-with-dep/node_modules')
+  const nestedLink = path.join(nestedModules, 'tar-pkg-with-dep')
+  expect(fs.realpathSync(nestedLink)).toBe(target)
   fs.renameSync(dir, oldDir)
-  await symlinkDir(path.join(oldDir, 'node_modules/tar-pkg'), link)
-  expect(fs.realpathSync(link)).not.toBe(target)
+  await Promise.all([link, nestedLink].map(async (childLink) => {
+    await symlinkDir(path.join(oldDir, 'node_modules/child'), childLink)
+    expect(fs.realpathSync(childLink)).not.toBe(target)
+  }))
+  const bin = path.join(nestedModules, '.bin/child')
+  const wrapper = fs.readFileSync(bin, 'utf8')
+  expect(wrapper).toContain(path.basename(dir))
+  fs.writeFileSync(bin, wrapper.replaceAll(path.basename(dir), path.basename(oldDir)))
 
   await install(manifest, { ...opts, frozenLockfile, preferFrozenLockfile: false })
   expect(fs.existsSync(oldDir)).toBe(!prune)
   expect(fs.realpathSync(link)).toBe(target)
+  expect(fs.realpathSync(nestedLink)).toBe(target)
+  expect(fs.readFileSync(bin, 'utf8')).toBe(wrapper)
   expect(project.readLockfile()).toStrictEqual(lockfile)
 })
 

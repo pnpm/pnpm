@@ -2,6 +2,7 @@
 "@pnpm/core": patch
 "@pnpm/dependency-path": patch
 "@pnpm/deps.graph-builder": patch
+"@pnpm/headless": patch
 "pnpm": patch
 ---
 
