@@ -20,6 +20,7 @@
     "is-subdir": "catalog:",
     "load-json-file": "catalog:",
     "normalize-path": "catalog:",
+    "read-yaml-file": "catalog:",
     "write-json-file": "catalog:"
   },
   "devDependencies": {

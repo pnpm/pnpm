@@ -1168,6 +1168,9 @@ importers:
       normalize-path:
         specifier: 'catalog:'
         version: 3.0.0
+      read-yaml-file:
+        specifier: 'catalog:'
+        version: 2.1.0
       write-json-file:
         specifier: 'catalog:'
         version: 4.3.0
