@@ -1280,6 +1280,25 @@ fn get_bin_name_reads_alternate_manifest_formats() {
 }
 
 #[test]
+fn get_bin_name_keeps_the_dlx_read_manifest_diagnostic() {
+    let dir = tempdir().expect("temp dir");
+    fs::write(
+        dir.path().join("package.json"),
+        serde_json::json!({ "dependencies": { "@scope/cli": "1.0.0" } }).to_string(),
+    )
+    .expect("write root manifest");
+
+    let error = get_bin_name(dir.path()).expect_err("a missing installed manifest must fail");
+    assert!(matches!(error, DlxError::ReadManifest { .. }), "{error:?}");
+    let code = miette::Diagnostic::code(&error).map(|code| code.to_string());
+    assert_eq!(
+        code.as_deref(),
+        Some("ERR_PNPM_CLI_DLX_READ_MANIFEST"),
+        "the dlx diagnostic code is part of the public error contract",
+    );
+}
+
+#[test]
 fn get_bin_name_errors_when_no_dependency() {
     let dir = tempdir().expect("temp dir");
     fs::write(dir.path().join("package.json"), serde_json::json!({}).to_string())

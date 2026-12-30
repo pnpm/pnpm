@@ -349,9 +349,15 @@ pub fn parse_name_version_from_key(key: &str) -> (String, String) {
     }
 }
 
-/// Whether a global virtual store slot holds its package. The package
-/// directory is final once its manifest exists: an import writes it last,
-/// and a build is renamed into place whole.
+/// Whether a global virtual store slot holds its package.
+///
+/// The package directory is final once one of its project manifests
+/// exists: a build is renamed into place whole, and an import runs after
+/// the link phase, whose `import_into_shared_dir` has already compared the
+/// slot against the exact completion marker and repaired it. The warm-slot
+/// probe cannot rely on that, because it runs before any import, so it
+/// accepts only `package.json`; see
+/// `create_virtual_store::snapshot_plan::slot_manifest_present`.
 pub(crate) fn package_is_placed(package_dir: &Path) -> io::Result<bool> {
     pnpm_package_manifest::project_manifest_path(package_dir).try_exists()
 }

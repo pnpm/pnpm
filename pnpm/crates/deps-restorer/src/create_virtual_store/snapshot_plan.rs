@@ -316,17 +316,22 @@ fn current_entry_unchanged(
             })
 }
 
-/// Whether the slot directory carries one of the package manifests the
-/// importer places last. Any of the project manifest basenames completes
-/// the import; probing only `package.json` would treat every local
-/// `package.json5` / `package.yaml` slot as half-written.
+/// Whether the slot's package directory carries the importer's completion
+/// marker.
+///
+/// Only `package.json` proves a finished import here. The importer places
+/// the marker last, but which file the marker is depends on the package's
+/// own file map: `package.json` when it ships one, otherwise the first
+/// alternate manifest. This probe runs before the link phase and has no
+/// file map, so accepting any manifest would let a package that ships both
+/// `package.json` and an alternate manifest pass on the alternate alone
+/// after an interrupted import, and every later install would reuse the
+/// torn slot. Without `package.json` the probe reports "not proven" and
+/// the link phase decides: `import_into_shared_dir` checks the real marker
+/// through `all_files_match`, leaves a finished alternate-format slot in
+/// place, and repairs one that was interrupted.
 fn slot_manifest_present(dir: &std::path::Path) -> Result<bool, CreateVirtualStoreError> {
-    for basename in pnpm_package_manifest::PROJECT_MANIFEST_BASENAMES {
-        if probe_slot_entry(&dir.join(basename), EntryKind::File)? {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+    probe_slot_entry(&dir.join("package.json"), EntryKind::File)
 }
 
 /// Whether the slot on disk holds a finished import of the snapshot,

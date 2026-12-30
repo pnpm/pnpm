@@ -604,11 +604,16 @@ fn rebuild_reuses_directory_slot_whose_source_is_missing() {
 }
 
 #[test]
-fn slot_manifest_present_accepts_alternate_formats() {
+fn slot_manifest_present_does_not_trust_an_alternate_manifest() {
     for basename in ["package.json5", "package.yaml"] {
         let dir = tempfile::tempdir().unwrap();
         assert!(!slot_manifest_present(dir.path()).unwrap(), "{basename}");
         std::fs::write(dir.path().join(basename), "{}").unwrap();
+        assert!(
+            !slot_manifest_present(dir.path()).unwrap(),
+            "{basename} alone cannot prove the import finished, so the link phase must decide",
+        );
+        std::fs::write(dir.path().join("package.json"), "{}").unwrap();
         assert!(slot_manifest_present(dir.path()).unwrap(), "{basename}");
     }
 }

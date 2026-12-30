@@ -34,10 +34,7 @@ use pnpm_cmd_shim::{
 use pnpm_config::Config;
 use pnpm_package_manifest::convert_engines_runtime_to_dependencies;
 use pnpm_reporter::Reporter;
-use pnpm_workspace::{
-    ReadProjectManifestOnlyError,
-    read_project_manifest_only,
-};
+use pnpm_workspace::read_project_manifest_only;
 use provision::{
     ProvisionedTool,
     provisioned_tool,
@@ -150,9 +147,6 @@ pub enum DlxError {
         #[error(source)]
         source: std::io::Error,
     },
-
-    #[diagnostic(transparent)]
-    Manifest(#[error(source)] ReadProjectManifestOnlyError),
 
     #[display("Failed to prepare the dlx cache directory {dir}: {source}")]
     #[diagnostic(code(ERR_PNPM_CLI_DLX_CACHE))]
@@ -414,7 +408,11 @@ fn get_bin_name(cached_dir: &Path) -> Result<String, DlxError> {
         &cached_dir.join("node_modules"),
         &pkg_name,
     );
-    let manifest = read_project_manifest_only(&pkg_dir).map_err(DlxError::Manifest)?;
+    let manifest = read_project_manifest_only(&pkg_dir)
+        .map_err(|source| DlxError::ReadManifest {
+            path: pkg_dir.display().to_string(),
+            source: std::io::Error::other(source),
+        })?;
     let manifest_value = manifest.value();
     let bins = get_bins_from_package_manifest::<CmdShimHost>(manifest_value, &pkg_dir);
 

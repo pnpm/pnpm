@@ -14,3 +14,19 @@ fn reads_alternate_manifest_formats() {
         );
     }
 }
+
+#[test]
+fn a_package_without_a_manifest_reads_as_an_empty_object() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(read_manifest(dir.path()).unwrap(), serde_json::json!({}));
+}
+
+#[test]
+fn a_manifest_that_is_not_a_file_is_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("package.json")).unwrap();
+    assert!(
+        read_manifest(dir.path()).is_err(),
+        "a directory at the manifest path must not read as an empty manifest",
+    );
+}
