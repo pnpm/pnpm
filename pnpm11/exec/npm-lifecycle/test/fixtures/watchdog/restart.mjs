@@ -34,7 +34,7 @@ if (mode === 'script') {
   }
   childProcess.spawn = (command, args, spawnOptions) => {
     if (replacement !== 'destroyed' && args.some((arg) => arg.includes('restart.mjs') && arg.includes('script'))) {
-      const { stdout } = childProcess.spawnSync('ps', ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'args='], { encoding: 'utf8' })
+      const { stdout } = childProcess.spawnSync('ps', ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'args='], { encoding: 'utf8', maxBuffer: Infinity })
       const watchdog = stdout.split('\n')
         .map((line) => line.trim().split(/\s+/))
         .find(([, parent, ...argv]) => Number(parent) === process.pid && argv.join(' ').includes("trap '' INT TERM HUP"))
