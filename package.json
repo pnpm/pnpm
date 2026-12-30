@@ -64,5 +64,5 @@
   "engines": {
     "pnpm": ">=9.6.0"
   },
-  "packageManager": "pnpm@12.7.0"
+  "packageManager": "pnpm@12.31.0"
 }
