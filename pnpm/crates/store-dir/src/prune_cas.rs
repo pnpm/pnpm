@@ -98,21 +98,26 @@ pub(crate) fn remove_unlinked_files(
     store_dir: &StoreDir,
     referenced: &HashSet<PathBuf>,
 ) -> Result<PruneCasStats, PruneCasError> {
-    let shards = read_entries(store_dir.files_dir())?;
-    let (removed_files, mut stats) = in_prune_pool(|| {
-        shards
-            .par_iter()
-            .map(|shard| prune_shard(shard, referenced))
-            .try_reduce(Default::default, |(mut files, mut stats), (shard_files, shard_stats)| {
-                files.merge(shard_files);
-                stats.files += shard_stats.files;
-                stats.bytes += shard_stats.bytes;
-                Ok((files, stats))
-            })
-    })?;
+    let mut removed_files = RemovedFiles::default();
+    let mut stats = PruneCasStats::default();
+    let mut shard_error = None;
+    for shard in prune_shards(&read_entries(store_dir.files_dir())?, referenced) {
+        removed_files.merge(shard.removed_files);
+        stats.files += shard.stats.files;
+        stats.bytes += shard.stats.bytes;
+        shard_error = shard_error.or(shard.result.err());
+    }
 
-    prune_index(store_dir, &removed_files, &mut stats)?;
-    Ok(stats)
+    // A later prune cannot tell which rows lost these files, so the index is
+    // updated even when a shard failed.
+    let index_result = prune_index(store_dir, &removed_files, &mut stats);
+    if let Some(error) = shard_error {
+        if let Err(index_error) = index_result {
+            tracing::debug!(target: "pnpm::store", ?index_error, "failed to update the index after a failed prune");
+        }
+        return Err(error);
+    }
+    index_result.map(|()| stats)
 }
 
 fn prune_index(
@@ -173,19 +178,56 @@ fn remove_broken_side_effects(
     removed_any
 }
 
+/// How many shards are pruned at once.
+// Removing 41k files on a 10-core Mac took 2.1 s on 1 thread, 1.3 s on 4
+// and 1.4 s on 8, and in a Linux container 0.45 s, 0.12 s and 0.15 s.
+const PRUNE_THREADS: usize = 4;
+
+/// Prune every shard, on this thread alone when no pool can be started.
+fn prune_shards(shards: &[fs::DirEntry], referenced: &HashSet<PathBuf>) -> Vec<PrunedShard> {
+    let prune = |shard| PrunedShard::prune(shard, referenced);
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(PRUNE_THREADS)
+        .thread_name(|index| format!("pnpm-prune-{index}"))
+        .build();
+    match pool {
+        Ok(pool) => pool.install(|| shards.par_iter().map(prune).collect()),
+        Err(error) => {
+            tracing::debug!(target: "pnpm::store", ?error, "pruning the store on one thread");
+            shards.iter().map(prune).collect()
+        }
+    }
+}
+
+/// What was removed from a shard, including before `result` failed.
+struct PrunedShard {
+    removed_files: RemovedFiles,
+    stats: PruneCasStats,
+    result: Result<(), PruneCasError>,
+}
+
+impl PrunedShard {
+    fn prune(shard: &fs::DirEntry, referenced: &HashSet<PathBuf>) -> Self {
+        let mut removed_files = RemovedFiles::default();
+        let mut stats = PruneCasStats::default();
+        let result = prune_shard(shard, &mut removed_files, &mut stats, referenced);
+        Self { removed_files, stats, result }
+    }
+}
+
 fn prune_shard(
     shard: &fs::DirEntry,
+    removed_files: &mut RemovedFiles,
+    stats: &mut PruneCasStats,
     referenced: &HashSet<PathBuf>,
-) -> Result<(RemovedFiles, PruneCasStats), PruneCasError> {
-    let mut removed_files = RemovedFiles::default();
-    let mut stats = PruneCasStats::default();
+) -> Result<(), PruneCasError> {
     let shard_dir = shard.path();
     if !shard
         .file_type()
         .map_err(|error| PruneCasError::ReadDir { path: shard_dir.clone(), error })?
         .is_dir()
     {
-        return Ok((removed_files, stats));
+        return Ok(());
     }
     let shard_name = shard.file_name();
     for entry in read_entries(&shard_dir)? {
@@ -198,23 +240,7 @@ fn prune_shard(
         stats.bytes += bytes;
         removed_files.insert(&shard_name, &entry.file_name());
     }
-    Ok((removed_files, stats))
-}
-
-/// How many shards are pruned at once.
-// Removing 41k files on a 10-core Mac took 2.1 s on 1 thread, 1.3 s on 4
-// and 1.4 s on 8, and in a Linux container 0.45 s, 0.12 s and 0.15 s.
-const PRUNE_THREADS: usize = 4;
-
-fn in_prune_pool<Output: Send>(prune: impl FnOnce() -> Output + Send) -> Output {
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(PRUNE_THREADS)
-        .thread_name(|index| format!("pnpm-prune-{index}"))
-        .build();
-    match pool {
-        Ok(pool) => pool.install(prune),
-        Err(_) => prune(),
-    }
+    Ok(())
 }
 
 /// The digests of the removed files, by whether the file was the
