@@ -1,15 +1,18 @@
 //! Variables a shebang such as `#!/usr/bin/env -S KEY=value node` assigns, in
 //! each shim flavor.
 
-use super::super::{
-    CmdShimBatch,
-    generate_cmd_shim,
-    generate_pwsh_shim,
-    generate_sh_shim,
-    relocatable::is_relocatable_shim,
-    search_script_runtime,
-    search_shim_script_runtime,
-    shebang_env::for_windows_host,
+use super::{
+    super::{
+        CmdShimBatch,
+        generate_cmd_shim,
+        generate_pwsh_shim,
+        generate_sh_shim,
+        relocatable::is_relocatable_shim,
+        search_script_runtime,
+        search_shim_script_runtime,
+        shebang_env::for_windows_host,
+    },
+    cmd_encoding::cmd_in_own_console,
 };
 use crate::capabilities::Host;
 use command_extra::CommandExtra;
@@ -328,7 +331,7 @@ fn the_shebang_cannot_change_how_a_cmd_shim_ends() {
         .unwrap();
     fs::write(root.path().join("run.cmd"), "@call shim.cmd\r\n@exit %ERRORLEVEL%\r\n").unwrap();
 
-    let output = Command::new("cmd.exe")
+    let output = cmd_in_own_console()
         .with_args(["/d", "/c", "run.cmd"])
         .with_current_dir(root.path())
         .with_env("NODE_OPTIONS", "--no-deprecation")
