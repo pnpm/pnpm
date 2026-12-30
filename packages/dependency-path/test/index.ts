@@ -128,6 +128,29 @@ test('depPathToFilename()', () => {
   expect(depPathToFilename('foo@https://codeload.github.com/something/foo/tar.gz/1234#path:packages/foo', 120)).toBe('foo@https+++codeload.github.com+something+foo+tar.gz+1234+path+packages+foo_160b2e15ba002509e0f467796aa2dfd1')
 })
 
+test('depPathToFilename() escapes Windows trailing dots and spaces', () => {
+  // Windows strips trailing dots and spaces from a path segment, so a name
+  // ending in them collides with the trimmed name. These are escaped to `+`
+  // and hashed. Exact forms are byte-identical to the Rust implementation.
+  expect(depPathToFilename('pkg@file:.', 120)).toBe('pkg@file++_f8a4bd4027dd0dda71549ddff4eb2bbb')
+  expect(depPathToFilename('parent-pkg@file:..', 120)).toBe('parent-pkg@file+++_3cf6176c884f1541b42906b711973e2d')
+  expect(depPathToFilename('pkg@file:../dir ', 120)).toBe('pkg@file+..+dir+_58ccd8dce4811ac686d72920d5724090')
+
+  // A trailing-dot name must not collide with the literal `+` form of the
+  // same path.
+  expect(depPathToFilename('parent-pkg@file:..', 120)).not.toBe(depPathToFilename('parent-pkg@file:++', 120))
+
+  // A single trailing character, mixed trailing dots and spaces, and the
+  // Windows length limit: the name ends in neither `.` nor ` `, stays within
+  // the limit, and differs from the trimmed path.
+  for (const depPath of ['pkg@file:./a.', 'pkg@file:../weird. . ', 'pkg@file:../dir ']) {
+    const name = depPathToFilename(depPath, 60)
+    expect(name).not.toMatch(/[. ]$/)
+    expect(name.length).toBeLessThanOrEqual(60)
+    expect(name).not.toBe(depPathToFilename(depPath.replace(/[. ]+$/, ''), 60))
+  }
+})
+
 test('tryGetPackageId', () => {
   expect(tryGetPackageId('/foo@1.0.0(@types/babel__core@7.1.14)' as DepPath)).toEqual('/foo@1.0.0')
   expect(tryGetPackageId('/foo@1.0.0(@types/babel__core@7.1.14(is-odd@1.0.0))' as DepPath)).toEqual('/foo@1.0.0')

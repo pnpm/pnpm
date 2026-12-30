@@ -374,13 +374,17 @@ test('from subdirectories of a git repo', async () => {
   })
 })
 
-test('no hash character for github subdirectory install', async () => {
+test('github subdirectory install gets a collision-safe hash suffix', async () => {
   prepareEmpty()
 
   await addDependenciesToPackage({}, [
     'github:pnpm/only-allow#path:/&v1.2.1',
   ], testDefaults())
 
-  expect(fs.readdirSync('./node_modules/.pnpm'))
-    .toContain('only-allow@https+++codeload.github.com+pnpm+only-allow+tar.gz+91ab41994c6a1b7319869fa8864163c9954f56ec+path++')
+  const dir = fs.readdirSync('./node_modules/.pnpm').find((entry) => entry.startsWith('only-allow@'))
+  // The `#path:` subdirectory marker escapes ambiguously (`#` and `:` both
+  // become `+`), so the directory name is hashed rather than left as the
+  // literal `+path++` form a crafted dep path could collide with.
+  expect(dir).toMatch(/_[0-9a-f]{32}$/)
+  expect(dir).not.toContain('+path++')
 })
