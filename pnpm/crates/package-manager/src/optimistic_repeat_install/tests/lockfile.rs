@@ -306,7 +306,7 @@ fn returns_skipped_when_the_validated_lockfile_has_merge_conflict_markers() {
 fn validated_conflict_markers_keep_the_fast_path_when_the_lockfile_is_disabled() {
     assert_eq!(
         decision_on_validated_conflict_markers(|config| config.lockfile = false),
-        Decision::UpToDate
+        Decision::UpToDate,
     );
 }
 fn decision_on_validated_conflict_markers(configure: impl FnOnce(&mut Config)) -> Decision {
