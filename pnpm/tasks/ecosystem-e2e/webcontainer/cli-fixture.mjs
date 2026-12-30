@@ -702,9 +702,12 @@ async function installWithMatchingPin (entry) {
   }
   if (process.exitCode !== 0) return
   assert.ok(metadataRequested, 'Matching pin did not request fixture metadata')
-  const envLockfile = readFileSync('pnpm-lock.yaml', 'utf8').split('\n---\n')[0]
-  assert.ok(envLockfile.includes(`    packageManagerDependencies:\n      pnpm:\n        specifier: ${version}\n        version: ${version}`), 'Matching pin was not recorded')
-  assert.ok(envLockfile.includes(`  pnpm@${version}:\n    resolution: {integrity: ${integrity}}`), 'Fixture integrity was not recorded')
+  const [document] = readFileSync('pnpm-lock.yaml', 'utf8').split('\n---\n')
+  const envLockfile = JSON.parse(document.replace(/^---\n/, ''))
+  const pin = envLockfile.importers['.'].packageManagerDependencies.pnpm
+  assert.equal(pin.specifier, version)
+  assert.equal(pin.version, version)
+  assert.equal(envLockfile.packages[`pnpm@${version}`].resolution.integrity, integrity)
 }
 
 function createFrontendFixture () {
