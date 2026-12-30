@@ -462,6 +462,17 @@ fn env_only_lockfile_loads_as_none() {
 }
 
 #[test]
+fn blank_current_lockfile_loads_as_none() {
+    let install_state_dir = tempdir().expect("create tempdir");
+    std::fs::write(install_state_dir.path().join(Lockfile::CURRENT_FILE_NAME), "")
+        .expect("write a blank current lockfile");
+
+    let result = Lockfile::load_current_from_install_state_dir(install_state_dir.path())
+        .expect("a blank current lockfile should not error");
+    assert_eq!(result, None);
+}
+
+#[test]
 fn parses_lockfile_larger_than_default_yaml_node_budget() {
     const IMPORTER_COUNT: usize = 130_000;
 

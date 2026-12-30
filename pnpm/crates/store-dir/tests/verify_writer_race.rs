@@ -152,7 +152,7 @@ fn verify_does_not_unlink_file_while_writer_holds_cas_lock() {
             .send(())
             .expect("send start");
         let pkg_index = make_index("LICENSE", &verify_content);
-        let cache = VerifiedFilesCache::new();
+        let cache = VerifiedFilesCache::default();
         let result = check_pkg_files_integrity(&verify_store, pkg_index, &cache);
         *result_slot_writer.lock().expect("result mutex") =
             Some((target_for_verifier.exists(), result.passed).0);

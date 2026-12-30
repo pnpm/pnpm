@@ -1,5 +1,6 @@
 use super::{
     FilesMap,
+    VerifiedFileKey,
     VerifiedFilesCache,
     verify_file,
 };
@@ -8,8 +9,10 @@ use crate::{
     SideEffectsOverlay,
     StoreDir,
 };
+use pnpm_fs::FileMode;
 use rayon::prelude::*;
 use std::{
+    borrow::Cow,
     collections::HashMap,
     path::Path,
 };
@@ -41,40 +44,74 @@ impl PendingFilesCheck {
         verified_files_cache: &VerifiedFilesCache,
         maps: &[&FilesMap],
     ) -> bool {
-        let check = |(filename, info): (&String, &CafsFileInfo)| -> bool {
-            // A malformed digest already failed the row's maps.
-            let Some(path) = store_dir.cas_file_path_by_mode(&info.digest, info.mode) else {
-                return false;
-            };
-            let cached = verified_files_cache.get(&path).map(|entry| *entry);
-            let mode = if let Some(mode) = cached {
-                mode
-            } else {
-                let Some(mode) = verify_file(&path, filename, info, &self.algo) else {
-                    return false;
-                };
-                verified_files_cache.insert(path.clone(), mode);
-                mode
-            };
-            if let Some(mode) = mode {
-                record_mode(maps, filename, &path, mode);
-            }
-            true
-        };
+        let row = RowCheck { store_dir, verified_files_cache, maps, algo: &self.algo };
         let failed = if self.files.len() < PARALLEL_FILES_CHECK_MIN {
             self.files
-                .iter()
-                .map(check)
+                .into_iter()
+                .map(|(filename, info)| row.passes(&filename, info))
                 .filter(|passed| !passed)
                 .count()
         } else {
             self.files
-                .par_iter()
-                .map(check)
+                .into_par_iter()
+                .map(|(filename, info)| row.passes(&filename, info))
                 .filter(|passed| !passed)
                 .count()
         };
         failed == 0
+    }
+}
+
+/// What the check of every file of one row shares.
+struct RowCheck<'a> {
+    store_dir: &'a StoreDir,
+    verified_files_cache: &'a VerifiedFilesCache,
+    maps: &'a [&'a FilesMap],
+    algo: &'a str,
+}
+
+impl RowCheck<'_> {
+    fn passes(&self, filename: &str, info: CafsFileInfo) -> bool {
+        let Some(path) = self.path_of(filename, &info) else { return false };
+        let Some(mode) = self.verified_mode(&path, filename, info) else { return false };
+        if let Some(mode) = mode {
+            record_mode(self.maps, filename, &path, mode);
+        }
+        true
+    }
+
+    /// The path the row's base map already holds for the file, or a computed
+    /// one. `None` for a malformed digest, which already failed the row's maps.
+    fn path_of(&self, filename: &str, info: &CafsFileInfo) -> Option<Cow<'_, Path>> {
+        if let Some(file) = self.maps
+            .first()
+            .and_then(|base| base.get(filename))
+        {
+            return Some(Cow::Borrowed(&file.path));
+        }
+        self.store_dir.cas_file_path_by_mode(&info.digest, info.mode).map(Cow::Owned)
+    }
+
+    /// See [`verify_file`], which this runs once per store file.
+    #[expect(
+        clippy::option_option,
+        reason = "outer `None` fails the verification, inner `None` is a file whose mode is unknown off Unix"
+    )]
+    fn verified_mode(
+        &self,
+        path: &Path,
+        filename: &str,
+        info: CafsFileInfo,
+    ) -> Option<Option<FileMode>> {
+        let executable = pnpm_fs::file_mode::is_executable(FileMode::from_mode(info.mode));
+        let key = VerifiedFileKey { digest: info.digest, executable };
+        if let Some(mode) = self.verified_files_cache.get(&key) {
+            return Some(*mode);
+        }
+        let info = CafsFileInfo { digest: key.digest, ..info };
+        let mode = verify_file(path, filename, &info, self.algo)?;
+        self.verified_files_cache.insert(VerifiedFileKey { digest: info.digest, executable }, mode);
+        Some(mode)
     }
 }
 

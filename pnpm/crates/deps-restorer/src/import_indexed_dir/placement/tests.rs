@@ -214,6 +214,36 @@ fn a_directory_has_one_writer_at_a_time() {
     assert!(target.join("package.json").is_file());
 }
 
+/// Where the file system ignores case both names are one file, and the
+/// package's manifest is the exact one.
+#[test]
+fn the_marker_wins_over_an_entry_that_differs_only_in_case() {
+    let root = tempfile::tempdir().unwrap();
+    let mut cas_paths = pnpm_fs::CasPaths::new();
+    for (index, (name, contents)) in
+        [("Package.json", "impostor"), ("package.json", "manifest")].into_iter().enumerate()
+    {
+        let store_path = root
+            .path()
+            .join(format!("store-{index}"));
+        fs::write(&store_path, contents).unwrap();
+        cas_paths.insert(name.to_string(), store_path.into());
+    }
+    let target = root.path().join("pkg");
+
+    populate_dir::<SilentReporter>(
+        &AtomicU8::new(0),
+        PackageImportMethod::Hardlink,
+        &target,
+        &cas_paths,
+        Placement::Fresh,
+        None,
+    )
+    .unwrap();
+
+    assert_eq!(fs::read_to_string(target.join("package.json")).unwrap(), "manifest");
+}
+
 #[test]
 fn the_cargo_checksum_manifest_is_the_marker_of_a_vendored_crate() {
     let cas_paths = |entries: &[&str]| -> pnpm_fs::CasPaths {

@@ -8,8 +8,10 @@ use sha2::{
     digest,
 };
 use std::{
+    ffi::OsString,
     path::{
         self,
+        MAIN_SEPARATOR_STR,
         PathBuf,
     },
     sync::{
@@ -165,7 +167,18 @@ impl StoreDir {
     /// * `head` is the first 2 hexadecimal digit of the file address.
     /// * `tail` is the rest of the address and an optional suffix.
     fn file_path_by_head_tail(&self, head: &str, tail: &str) -> PathBuf {
-        self.files_dir().join(head).join(tail)
+        let files = self.files_dir().as_os_str();
+        let mut path = OsString::with_capacity(files.len() + head.len() + tail.len() + 2);
+        for part in [
+            files,
+            MAIN_SEPARATOR_STR.as_ref(),
+            head.as_ref(),
+            MAIN_SEPARATOR_STR.as_ref(),
+            tail.as_ref(),
+        ] {
+            path.push(part);
+        }
+        path.into()
     }
 
     /// Path to a content-addressed file. The hex digest is split into a

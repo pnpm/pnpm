@@ -46,6 +46,27 @@ impl From<IntegrityTarget> for IntegrityKind {
 pub(crate) struct ArchiveVerification {
     pub(crate) expected: Option<OwnedCheckableIntegrity>,
     pub(crate) kind: IntegrityKind,
+    pub(crate) tar_hashing: TarHashing,
+}
+
+/// Whether an extraction hashes the tar a `.tgz` decodes to. A pin that may
+/// name the tar needs [`Self::Compute`].
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TarHashing {
+    #[default]
+    Compute,
+    Skip,
+}
+
+/// What an extraction learned about the tar its resource holds.
+#[derive(Debug)]
+pub(crate) enum TarHash {
+    /// The resource is itself a tar.
+    IsResource,
+    /// The outcome of hashing the tar a `.tgz` decodes to.
+    Computed(Result<Integrity, TarballError>),
+    /// The resource is a `.tgz` whose tar nothing asked to hash.
+    Skipped,
 }
 
 impl ArchiveVerification {
@@ -58,7 +79,22 @@ impl ArchiveVerification {
             }
             (kind, _) => kind,
         };
-        Self { expected: expected.map(CheckableIntegrity::into_owned), kind }
+        Self {
+            expected: expected.map(CheckableIntegrity::into_owned),
+            kind,
+            tar_hashing: TarHashing::Compute,
+        }
+    }
+
+    /// Leave the tar of a `.tgz` unhashed when the pin names the resource.
+    /// Hashing it costs more than the rest of the verification, and only a
+    /// lockfile that pins tars reads it.
+    #[must_use]
+    pub(crate) fn skipping_unpinned_tar(self) -> Self {
+        if self.expected.is_none() || self.kind != IntegrityKind::Resource {
+            return self;
+        }
+        Self { tar_hashing: TarHashing::Skip, ..self }
     }
 
     /// Whether a `.tgz` has to be decoded in full, every gzip member, which
@@ -88,22 +124,24 @@ impl ArchiveVerification {
         }
     }
 
-    /// Pair the resource's hash with the tar's. `tar` is `None` for a tar
-    /// resource, and the outcome of hashing the decoded stream for a `.tgz`.
+    /// Pair the resource's hash with the tar's.
     ///
     /// A `.tgz` that does not decode in full has no tar. That fails the
     /// archive only when the pin may name the tar.
     pub(crate) fn finish(
         &self,
         resource: Result<Integrity, TarballError>,
-        tar: Option<Result<Integrity, TarballError>>,
+        tar: TarHash,
         package_url: &str,
     ) -> Result<ArchiveIntegrity, TarballError> {
-        let Some(tar) = tar else {
-            let resource = resource?;
-            return Ok(ArchiveIntegrity { tar: Some(resource.clone()), resource });
-        };
         let resource = resource?;
+        let tar = match tar {
+            TarHash::IsResource => {
+                return Ok(ArchiveIntegrity { tar: Some(resource.clone()), resource });
+            }
+            TarHash::Skipped => return Ok(ArchiveIntegrity { resource, tar: None }),
+            TarHash::Computed(tar) => tar,
+        };
         match self.kind {
             IntegrityKind::Resource => {
                 let tar = tar
@@ -118,26 +156,33 @@ impl ArchiveVerification {
                 Ok(ArchiveIntegrity { resource, tar })
             }
             IntegrityKind::Tar => Ok(ArchiveIntegrity { resource, tar: Some(tar?) }),
-            IntegrityKind::ResourceOrTar => {
-                let tar = tar?;
-                if let Some(expected) = &self.expected
-                    && expected
-                        .as_checkable()
-                        .matched_by(&resource)
-                        .is_none()
-                    && expected
-                        .as_checkable()
-                        .matched_by(&tar)
-                        .is_none()
-                {
-                    return Err(TarballError::Checksum(VerifyChecksumError {
-                        url: package_url.to_string(),
-                        error: ssri::Error::IntegrityCheckError(expected.integrity().clone(), tar),
-                    }));
-                }
-                Ok(ArchiveIntegrity { resource, tar: Some(tar) })
-            }
+            IntegrityKind::ResourceOrTar => self.match_either(resource, tar?, package_url),
         }
+    }
+
+    /// Accept the archive when the pin, if any, names either of its hashes.
+    fn match_either(
+        &self,
+        resource: Integrity,
+        tar: Integrity,
+        package_url: &str,
+    ) -> Result<ArchiveIntegrity, TarballError> {
+        if let Some(expected) = &self.expected
+            && expected
+                .as_checkable()
+                .matched_by(&resource)
+                .is_none()
+            && expected
+                .as_checkable()
+                .matched_by(&tar)
+                .is_none()
+        {
+            return Err(TarballError::Checksum(VerifyChecksumError {
+                url: package_url.to_string(),
+                error: ssri::Error::IntegrityCheckError(expected.integrity().clone(), tar),
+            }));
+        }
+        Ok(ArchiveIntegrity { resource, tar: Some(tar) })
     }
 }
 
@@ -154,7 +199,7 @@ pub struct ArchiveIntegrity {
     pub resource: Integrity,
     /// The tar the resource holds: the resource itself when it is a tar, the
     /// whole gzip-decoded stream of a `.tgz`. `None` when a `.tgz` does not
-    /// decode in full.
+    /// decode in full, or when its tar was not hashed.
     pub tar: Option<Integrity>,
 }
 
