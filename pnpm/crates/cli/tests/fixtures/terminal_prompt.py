@@ -9,7 +9,6 @@ import time
 
 master, slave = pty.openpty()
 process = subprocess.Popen(sys.argv[1:], stdin=slave, stdout=slave, stderr=slave)
-os.close(slave)
 output = bytearray()
 approved = False
 prompt = os.environ.get("PNPM_TEST_PROMPT_TEXT", "proceed with the install?").encode()
@@ -18,8 +17,11 @@ deadline = time.monotonic() + 60
 
 try:
     while time.monotonic() < deadline:
-        if not select.select([master], [], [], 0.1)[0]:
-            if process.poll() is not None:
+        # macOS can discard unread output on the last slave close. Keep our
+        # slave open and drain queued bytes after exit without waiting for EOF.
+        exited = process.poll() is not None
+        if not select.select([master], [], [], 0 if exited else 0.1)[0]:
+            if exited:
                 break
             continue
         try:
@@ -31,7 +33,7 @@ try:
         if not chunk:
             break
         output.extend(chunk)
-        if not approved and prompt in output:
+        if not exited and not approved and prompt in output:
             os.write(master, answer)
             approved = True
     else:
@@ -41,7 +43,10 @@ finally:
     if process.poll() is None:
         process.kill()
     process.wait()
+    os.close(slave)
     os.close(master)
     sys.stdout.buffer.write(output)
 
+if process.returncode < 0:
+    print(f"interactive command terminated by signal {-process.returncode}", file=sys.stderr)
 sys.exit(process.returncode)

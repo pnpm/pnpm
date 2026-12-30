@@ -830,7 +830,8 @@ pub fn assert_bin_linked(shim: &Path) {
 pub fn assert_success(output: &Output) {
     assert!(
         output.status.success(),
-        "command failed\nstdout:\n{}\nstderr:\n{}",
+        "command failed ({})\nstdout:\n{}\nstderr:\n{}",
+        output.status,
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr),
     );

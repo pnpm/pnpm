@@ -5,6 +5,7 @@
 #[cfg(unix)]
 use crate::_utils::{
     append_workspace_yaml_key,
+    assert_success,
     set_minimum_release_age,
     without_colors,
 };
@@ -281,7 +282,7 @@ fn global_permissions_migrate_effective_policy_and_keep_both_capabilities() {
         &["approve", "-g", "future-package"],
         ("Provide agent skills", " j \r"),
     );
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
+    assert_success(&output);
 
     let config = fs::read_to_string(config_path).expect("read global config");
     let config: serde_json::Value = serde_saphyr::from_str(&config).expect("read global policy");
@@ -422,8 +423,8 @@ fn global_add_prompts_for_pending_skills() {
         &["add", "-g", &format!("file:{}", package.display())],
         ("Choose which packages to approve", " j \r"),
     );
+    assert_success(&output);
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(output.status.success(), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
     assert!(stdout.contains("Choose which packages to approve"), "{stdout}");
     assert!(stdout.contains("with-build-and-skills  skills"), "{stdout}");
     assert!(stdout.contains("with-build-and-skills (local)  build"), "{stdout}");
@@ -494,8 +495,8 @@ fn global_update_prompts_for_pending_skills_of_an_unchanged_group() {
         &["update", "-g"],
         ("Choose which packages to approve", " \r"),
     );
+    assert_success(&output);
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(output.status.success(), "{stdout}");
     assert!(stdout.contains("@pnpm.e2e/with-agent-skills  skills"), "{stdout}");
     let config = fs::read_to_string(config_path).expect("read global config");
     assert!(config.contains("skills: true"), "{config}");
@@ -2535,9 +2536,9 @@ fn global_update_approves_an_immature_version_once_across_its_resolution_passes(
         &["update", "-g", "--reporter=append-only"],
         ("proceed with the install?", "y"),
     );
+    assert_success(&output);
     let stdout = String::from_utf8(output.stdout).expect("terminal output is UTF-8");
     eprintln!("{stdout}");
-    assert!(output.status.success(), "{stdout}");
     assert_eq!(
         stdout.matches("the minimumReleaseAge constraint:").count(),
         1,
@@ -2572,9 +2573,9 @@ fn global_update_aborts_when_the_immature_version_is_not_approved() {
         &["update", "-g", "--reporter=append-only"],
         ("proceed with the install?", "n"),
     );
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
     let stdout = String::from_utf8(output.stdout).expect("terminal output is UTF-8");
     eprintln!("{stdout}");
-    assert_eq!(output.status.code(), Some(1), "{stdout}");
     assert!(stdout.contains("ERR_PNPM_MINIMUM_RELEASE_AGE_DENIED"), "{stdout}");
 
     let listed = global_command(&workspace, &pnpm_home)
