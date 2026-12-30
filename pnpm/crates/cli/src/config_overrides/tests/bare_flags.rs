@@ -131,3 +131,19 @@ fn dotted_and_dedicated_settings_follow_argv_order() {
     assert_eq!(overrides.ignore_scripts, Some(true));
     assert_eq!(overrides.hoist_pattern.unwrap(), ["one", "two", "three"]);
 }
+
+#[test]
+fn mixed_settings_leave_trailing_script_arguments_intact() {
+    let (_, remaining) = ConfigOverrides::extract(argv([
+        "pnpm",
+        "--config.ignore-scripts=false",
+        "install-test",
+        "sentinel",
+        "--ignore-scripts",
+        "--config.unknown=true",
+    ]));
+    assert_eq!(
+        remaining,
+        argv(["pnpm", "install-test", "sentinel", "--ignore-scripts", "--config.unknown=true"]),
+    );
+}

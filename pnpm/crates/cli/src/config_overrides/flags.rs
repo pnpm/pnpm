@@ -319,7 +319,7 @@ pub(super) fn dotted_setting(arg: &OsStr) -> Option<&str> {
     arg.to_str()?.strip_prefix("--config.")
 }
 
-pub(super) fn dotted_keys(argv: &[OsString]) -> std::collections::HashSet<String> {
+fn dotted_keys(argv: &[OsString]) -> std::collections::HashSet<String> {
     argv.iter()
         .filter_map(|arg| {
             let (key, _) = dotted_setting(arg)?.split_once('=')?;
@@ -328,25 +328,56 @@ pub(super) fn dotted_keys(argv: &[OsString]) -> std::collections::HashSet<String
         .collect()
 }
 
-// When both spellings set one key, read them together in argv order.
-pub(super) fn mixed_flag(
-    arg: &OsStr,
-    next: Option<&OsString>,
-    dotted: &std::collections::HashSet<String>,
-) -> Option<(SettingFlags, usize)> {
-    use clap::{
-        Args,
-        FromArgMatches,
-    };
-    if !dotted.contains(setting_name(arg)?) {
-        return None;
+#[derive(Default)]
+pub(super) struct MixedSettings {
+    dotted: std::collections::HashSet<String>,
+    install: bool,
+}
+
+impl MixedSettings {
+    pub(super) fn split(argv: &mut Vec<OsString>) -> (Self, Vec<OsString>) {
+        let mut limit = passthrough_from(argv).unwrap_or(argv.len());
+        if argv[..limit]
+            .iter()
+            .find_map(|arg| dotted_setting(arg))
+            .is_none()
+        {
+            return (Self::default(), argv.split_off(limit));
+        }
+        if let Some(split) = crate::parse_boundary::CommandLineSplit::of(&argv[..limit]) {
+            limit -= split.trailing_len();
+        }
+        let tail = argv.split_off(limit);
+        let dotted = dotted_keys(argv);
+        let install =
+            crate::install_as_add::install_command(crate::cli_args::grammar(), argv).is_some();
+        (Self { dotted, install }, tail)
     }
-    let width = option_width(arg.to_str()?, global_arity())?;
-    let tokens = std::iter::once(arg)
-        .chain(next.map(OsString::as_os_str))
-        .take(width);
-    let matches = SettingFlags::augment_args(clap::Command::new("pnpm").no_binary_name(true))
-        .try_get_matches_from(tokens)
-        .ok()?;
-    Some((SettingFlags::from_arg_matches(&matches).ok()?, width))
+
+    // When both spellings set one key, read them together in argv order.
+    pub(super) fn parse(
+        &self,
+        arg: &OsStr,
+        next: Option<&OsString>,
+    ) -> Option<(SettingFlags, usize)> {
+        use clap::{
+            Args,
+            FromArgMatches,
+        };
+        if self.dotted.is_empty() || !self.dotted.contains(setting_name(arg)?) {
+            return None;
+        }
+        let width = option_width(arg.to_str()?, global_arity())?;
+        // Keep the flag beside its invalid value for install_as_add::has_package.
+        if self.install && width == 1 && crate::option_arity::separate_setting_value(arg, next) {
+            return None;
+        }
+        let tokens = std::iter::once(arg)
+            .chain(next.map(OsString::as_os_str))
+            .take(width);
+        let matches = SettingFlags::augment_args(clap::Command::new("pnpm").no_binary_name(true))
+            .try_get_matches_from(tokens)
+            .ok()?;
+        Some((SettingFlags::from_arg_matches(&matches).ok()?, width))
+    }
 }

@@ -70,6 +70,14 @@ fn rejects_undeclared_flags_and_settings() {
         &["install", "--config.unknown-setting=true"],
         &["install", "--config.strict-ssl"],
         &["install", "--ignore-scripts=false"],
+        &["install", "--ignore-scripts", "false", "--config.ignore-scripts=true", "--help"],
+        &[
+            "i",
+            "--config.link-workspace-packages=false",
+            "--link-workspace-packages",
+            "deep",
+            "--help",
+        ],
     ] {
         let output = Command::cargo_bin("pnpm")
             .unwrap()

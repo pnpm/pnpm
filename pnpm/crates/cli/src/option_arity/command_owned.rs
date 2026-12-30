@@ -23,6 +23,8 @@ enum Owner {
     Pnpm,
     /// An argument the command's grammar accepts.
     Command,
+    /// A positional after which the command takes every remaining token.
+    Trailing,
     /// An argument only a script can take: an option the command does not
     /// declare, or a command option without its value.
     Script,
@@ -50,13 +52,21 @@ impl ArgumentSplit {
         self.owned_by(|owner| owner != Owner::Script)
     }
 
-    pub(crate) fn all_command_s(tokens: &[OsString]) -> Self {
+    pub(crate) fn trailing(tokens: &[OsString]) -> Self {
         Self(
             tokens
                 .iter()
-                .map(|token| (token.clone(), Owner::Command))
+                .map(|token| (token.clone(), Owner::Trailing))
                 .collect(),
         )
+    }
+
+    pub(crate) fn trailing_len(&self) -> usize {
+        self.0
+            .iter()
+            .rev()
+            .take_while(|(_, owner)| *owner == Owner::Trailing)
+            .count()
     }
 
     fn owned_by(&self, keep: impl Fn(Owner) -> bool) -> Vec<OsString> {
@@ -218,7 +228,7 @@ fn positional_rest(
         return Some(rest);
     }
     (token == "--" || subcommand.get_positionals().any(takes_hyphen_values)).then(|| {
-        ArgumentSplit::all_command_s(tokens)
+        ArgumentSplit::trailing(tokens)
     })
 }
 

@@ -16,13 +16,7 @@ use std::ffi::OsString;
 /// follows it. A no-op for every other command line, `pnpm install` with
 /// options but no package included.
 pub(crate) fn rewrite(cmd: &Command, mut argv: Vec<OsString>) -> Vec<OsString> {
-    let Some(subcommand_index) = command_index(&argv) else {
-        return argv;
-    };
-    let Some(install) = cmd
-        .find_subcommand(&argv[subcommand_index])
-        .filter(|subcommand| subcommand.get_name() == "install")
-    else {
+    let Some((subcommand_index, install)) = install_command(cmd, &argv) else {
         return argv;
     };
     let add = cmd.find_subcommand("add").expect("`add` is a subcommand");
@@ -32,6 +26,15 @@ pub(crate) fn rewrite(cmd: &Command, mut argv: Vec<OsString>) -> Vec<OsString> {
     }
     argv[subcommand_index] = OsString::from("add");
     argv
+}
+
+pub(crate) fn install_command<'a>(
+    cmd: &'a Command,
+    argv: &[OsString],
+) -> Option<(usize, &'a Command)> {
+    let index = command_index(argv)?;
+    let command = cmd.find_subcommand(&argv[index])?;
+    (command.get_name() == "install").then_some((index, command))
 }
 
 #[cfg(test)]

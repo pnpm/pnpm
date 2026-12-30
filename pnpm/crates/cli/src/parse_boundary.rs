@@ -66,9 +66,13 @@ impl<'a> CommandLineSplit<'a> {
         let arguments =
             match argv[position].to_str().and_then(|name| matching_subcommand(command, name)) {
                 Some(subcommand) => split_command_arguments(tokens, global_arity(), subcommand),
-                None => ArgumentSplit::all_command_s(tokens),
+                None => ArgumentSplit::trailing(tokens),
             };
         Some(Self { head: &argv[..=position], arguments })
+    }
+
+    pub(crate) fn trailing_len(&self) -> usize {
+        self.arguments.trailing_len()
     }
 
     pub(crate) fn command_name(&self) -> &'a OsString {

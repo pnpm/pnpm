@@ -75,7 +75,7 @@ pub(crate) fn has_package(
     false
 }
 
-fn separate_setting_value(token: &OsStr, next: Option<&OsString>) -> bool {
+pub(crate) fn separate_setting_value(token: &OsStr, next: Option<&OsString>) -> bool {
     let Some(flag) = token
         .to_str()
         .and_then(|token| token.strip_prefix("--"))

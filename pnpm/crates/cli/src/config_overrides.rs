@@ -227,16 +227,12 @@ impl ConfigOverrides {
         mut argv: Vec<OsString>,
     ) -> (Self, Vec<OsString>, Option<clap::Error>) {
         let mut rejection = None;
-        let tail =
-            argv.split_off(crate::parse_boundary::passthrough_from(&argv).unwrap_or(argv.len()));
-        let keys = flags::dotted_keys(&argv);
+        let (mixed, tail) = flags::MixedSettings::split(&mut argv);
         let mut overrides = Self::default();
         let mut remaining = Vec::new();
         let mut args = argv.into_iter().peekable();
         while let Some(arg) = args.next() {
-            if !keys.is_empty()
-                && let Some((flags, width)) = flags::mixed_flag(&arg, args.peek(), &keys)
-            {
+            if let Some((flags, width)) = mixed.parse(&arg, args.peek()) {
                 flags.record(&mut overrides);
                 if width == 2 {
                     args.next();
