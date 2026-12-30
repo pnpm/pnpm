@@ -20,7 +20,10 @@ use crate::{
         fail_if_trust_downgraded,
     },
 };
-use pnpm_network::redact_and_sanitize;
+use pnpm_network::{
+    ThrottledClient,
+    redact_and_sanitize,
+};
 use pnpm_registry::{
     Package,
     PackageVersion,
@@ -248,7 +251,11 @@ pub async fn pick_trusted_package<Cache: PackageMetaCache>(
             Ok(true) => {}
             Ok(false) => {
                 let picked = trust.picked(meta, version);
-                warn_once_on_trust_downgrade_fallback(&spec.name, &picked);
+                warn_once_on_trust_downgrade_fallback(
+                    ctx.metadata.http.http_client,
+                    &spec.name,
+                    &picked,
+                );
                 return Ok(PickPackageResult {
                     meta: picked.meta,
                     picked_package: Some(picked.version),
@@ -367,7 +374,11 @@ static WARNED_TRUST_DOWNGRADE_FALLBACKS: std::sync::LazyLock<
 
 /// Warns once per `name@picked` that the trust check skipped newer
 /// candidates, naming at most [`MAX_SKIPPED_VERSIONS_IN_WARNING`] of them.
-pub(crate) fn warn_once_on_trust_downgrade_fallback(name: &str, picked: &PickedFromRegistry) {
+pub(crate) fn warn_once_on_trust_downgrade_fallback(
+    http_client: &ThrottledClient,
+    name: &str,
+    picked: &PickedFromRegistry,
+) {
     if picked.trust_downgrades_skipped.is_empty() {
         return;
     }
@@ -391,10 +402,9 @@ pub(crate) fn warn_once_on_trust_downgrade_fallback(name: &str, picked: &PickedF
         0 => listed,
         more => format!("{listed} and {more} more"),
     };
-    tracing::warn!(
-        target: "pnpm_resolving_npm_resolver",
+    http_client.warn(&format!(
         "Skipped trust downgrades rejected by trustPolicy: {skipped}. Resolved {name}@{picked_version} instead.",
-    );
+    ));
 }
 
 /// Why the guard loop stops re-picking.

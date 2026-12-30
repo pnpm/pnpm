@@ -95,14 +95,39 @@ fn saves_the_newest_version_that_is_not_a_trust_downgrade() {
         let _package = serve_downgraded_package(&mut server, "example");
         setup(&workspace, &server.url(), "");
 
-        add(&workspace, &[selector]).assert().success();
+        let assert = add(&workspace, &[selector]).assert().success();
 
         assert_eq!(manifest(&workspace)["dependencies"][alias], saved, "{selector}");
         let lockfile = lockfile(&workspace);
         assert!(lockfile.contains("example@4.0.1:"), "{selector}: {lockfile}");
         assert!(!lockfile.contains("4.0.3"), "{selector}: {lockfile}");
+        assert_warns_once(assert.get_output(), selector);
         drop(root);
     }
+}
+
+fn assert_warns_once(output: &std::process::Output, context: &str) {
+    let printed = [&output.stdout[..], &output.stderr[..]].concat();
+    let printed = String::from_utf8_lossy(&printed);
+    let warning = "Skipped trust downgrades rejected by trustPolicy: example@4.0.3. Resolved example@4.0.1 instead.";
+    assert_eq!(printed.matches(warning).count(), 1, "{context}: {printed}");
+}
+
+#[test]
+fn install_warns_about_the_trust_downgrades_it_skips() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let mut server = mockito::Server::new();
+    let _package = serve_downgraded_package(&mut server, "example");
+    setup(&workspace, &server.url(), "");
+    fs::write(workspace.join("package.json"), r#"{"dependencies":{"example":"4"}}"#).unwrap();
+
+    let assert = pacquet
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+
+    assert_warns_once(assert.get_output(), "install");
+    drop(root);
 }
 
 #[test]
