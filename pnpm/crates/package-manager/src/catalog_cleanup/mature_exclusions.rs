@@ -56,9 +56,13 @@ pub(super) struct ExcludedPackages {
 
 impl ExcludedPackages {
     pub(super) fn new(config: &Config, mature: MatureExclusions) -> Self {
-        let checks_age = mature == MatureExclusions::Prune
-            && config.minimum_release_age_exclude_prune
-            && config.resolved_minimum_release_age().is_some();
+        let checks_age = match mature {
+            MatureExclusions::Prune => {
+                config.minimum_release_age_exclude_prune
+                    && config.resolved_minimum_release_age().is_some()
+            }
+            MatureExclusions::Keep => false,
+        };
         let policy = config.minimum_release_age_exclude
             .as_deref()
             .filter(|_| checks_age)
