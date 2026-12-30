@@ -403,6 +403,17 @@ describe('readProjectPin', () => {
     assert.equal(pinOf(project({ 'src/.keep': '' })), undefined)
   })
 
+  test('stops at a checkout root with different casing on Windows', { skip: process.platform !== 'win32' }, () => {
+    const dir = project({
+      'pnpm-workspace.yaml': 'packages: [checkout]',
+      'package.json': manifest({ packageManager: 'pnpm@11.20.0' }),
+      'checkout/package.json': manifest({ packageManager: 'pnpm@12.1.0' }),
+    })
+
+    const start = path.join(dir, 'checkout', 'src')
+    assert.equal(readProjectPin(start, { root: path.join(dir, 'CHECKOUT') })?.spec, '12.1.0')
+  })
+
   test('does not look above the root it is given', () => {
     const dir = project({
       'pnpm-workspace.yaml': '',

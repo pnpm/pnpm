@@ -227,7 +227,7 @@ function valueAt (value: unknown, keys: string[]): unknown {
 export function findUp (start: string, root: string | undefined, matches: (dir: string) => boolean): string | undefined {
   for (let dir = start; ; dir = path.dirname(dir)) {
     if (matches(dir)) return dir
-    if (dir === root || path.dirname(dir) === dir) return undefined
+    if ((root != null && path.relative(root, dir) === '') || path.dirname(dir) === dir) return undefined
   }
 }
 
