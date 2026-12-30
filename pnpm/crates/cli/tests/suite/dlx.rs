@@ -57,7 +57,15 @@ fn assert_bin_runs_in_selected_directory(command: &str, dir_flag: DirFlag, shell
         DirFlag::None => (&[], &invoker),
         DirFlag::WorkspaceRoot => (&["-w"], &workspace),
     };
-    let shell_flag: &[&str] = if shell_mode { &["-c"] } else { &[] };
+    let spec = format!("create-cwd-fixture@file:{}", fixture.display());
+    // `dlx --shell-mode` requires `--package`, and its positional is the shell
+    // line, so it names the bin. `create` keeps its own `-c` and the spec.
+    let dlx_shell_flags = ["--package", spec.as_str(), "-c"];
+    let (shell_flags, positional): (&[&str], &str) = match (command, shell_mode) {
+        ("dlx", true) => (&dlx_shell_flags, "cwd-fixture"),
+        (_, true) => (&["-c"], spec.as_str()),
+        (_, false) => (&[], spec.as_str()),
+    };
     pacquet
         .with_current_dir(&invoker)
         .with_env("PNPM_CONFIG_OFFLINE", "true")
@@ -65,8 +73,8 @@ fn assert_bin_runs_in_selected_directory(command: &str, dir_flag: DirFlag, shell
         .with_env("PNPM_CONFIG_CACHE_DIR", root.path().join("cache"))
         .with_args(flags)
         .with_arg(command)
-        .with_args(shell_flag)
-        .with_arg(format!("create-cwd-fixture@file:{}", fixture.display()))
+        .with_args(shell_flags)
+        .with_arg(positional)
         .with_args(["--sentinel", "value", "--dir=unchanged"])
         .assert()
         .success();
@@ -90,6 +98,25 @@ fn assert_bin_runs_in_selected_directory(command: &str, dir_flag: DirFlag, shell
     }
     assert!(!fixture.join("cwd-result.json").exists(), "must not run in the installed package");
     drop(root);
+}
+
+#[test]
+fn dlx_shell_mode_without_package_is_rejected_before_install() {
+    let cases: [&[&str]; 3] =
+        [&["dlx", "-c", "echo hi"], &["dlx", "-c", "echo", "hi"], &["dlx", "-c", "cowsay"]];
+    for args in cases {
+        let CommandTempCwd { pacquet, root, .. } = CommandTempCwd::init();
+        let output = pacquet
+            .with_env("PNPM_CONFIG_OFFLINE", "true")
+            .with_env("PNPM_CONFIG_STORE_DIR", root.path().join("store"))
+            .with_env("PNPM_CONFIG_CACHE_DIR", root.path().join("cache"))
+            .with_args(args)
+            .assert()
+            .failure();
+        let stderr = String::from_utf8_lossy(&output.get_output().stderr);
+        assert!(stderr.contains("--package <PACKAGE>"), "unexpected stderr: {stderr}");
+        assert!(!root.path().join("store").exists(), "the command must not install: {stderr}");
+    }
 }
 
 #[test]

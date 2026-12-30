@@ -106,6 +106,9 @@ impl CreateArgs {
         let dlx_args = DlxArgs {
             command: std::iter::once(create_name).chain(args).collect(),
             version: None,
+            // `create` names the package in `command`, so dlx infers it from
+            // the first argument even in shell mode. `--shell-mode`'s
+            // `requires` only constrains `pnpm dlx`'s own command line.
             package: vec![],
             allow_build,
             shell_mode,

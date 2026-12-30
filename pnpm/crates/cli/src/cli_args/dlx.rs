@@ -69,7 +69,8 @@ pub struct DlxArgs {
     pub version: Option<bool>,
 
     /// The package to install before running the command. May be
-    /// repeated. When omitted, the command name is the package.
+    /// repeated. When omitted, the command name is the package. Required
+    /// with `--shell-mode`, where the command is a shell script.
     #[clap(long = "package")]
     pub package: Vec<String>,
 
@@ -80,8 +81,9 @@ pub struct DlxArgs {
     pub allow_build: Vec<String>,
 
     /// Run the command inside of a shell. Uses `/bin/sh` on UNIX and
-    /// `cmd.exe` on Windows.
-    #[clap(long, short = 'c')]
+    /// `cmd.exe` on Windows. Requires `--package`: the command is run as a
+    /// shell script, so it cannot also name the package to install.
+    #[clap(long, short = 'c', requires = "package")]
     pub shell_mode: bool,
 
     // The architecture overrides take a single comma-separable value per
