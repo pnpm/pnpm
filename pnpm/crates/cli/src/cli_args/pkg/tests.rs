@@ -306,6 +306,44 @@ fn test_set_hyphenated_key_nested() {
 }
 
 #[test]
+fn test_edit_scoped_package_and_script_with_colon() {
+    let mut value = json!({
+        "scripts": { "build:dev": "vite build --mode dev" }
+    });
+    set_object_value_by_property_path(&mut value, "dependencies.@babel/core", json!("7.0.0"))
+        .unwrap();
+    set_object_value_by_property_path(&mut value, "scripts.build:prod", json!("vite build"))
+        .unwrap();
+    assert!(delete_object_value_by_property_path(&mut value, "scripts.build:dev").unwrap());
+    assert_eq!(
+        value,
+        json!({
+            "scripts": { "build:prod": "vite build" },
+            "dependencies": { "@babel/core": "7.0.0" }
+        }),
+    );
+}
+
+#[test]
+fn test_set_rejects_unquoted_key_with_space() {
+    let mut value = json!({
+        "scripts": { "build prod": "old" }
+    });
+    let result = set_object_value_by_property_path(&mut value, "scripts.build prod", json!("new"));
+    assert!(
+        result
+            .unwrap_err()
+            .to_string()
+            .contains("Unexpected identifier prod")
+    );
+    assert_eq!(value, json!({ "scripts": { "build prod": "old" } }));
+
+    set_object_value_by_property_path(&mut value, r#"scripts["build prod"]"#, json!("new"))
+        .unwrap();
+    assert_eq!(value, json!({ "scripts": { "build prod": "new" } }));
+}
+
+#[test]
 fn test_set_creates_intermediate_objects() {
     let mut value = json!({
         "name": "test-pkg"
