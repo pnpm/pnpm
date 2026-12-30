@@ -240,3 +240,11 @@ fn a_separate_setting_value_does_not_become_a_package() {
         assert!(CliArgs::command().try_get_matches_from(args).is_err());
     }
 }
+
+#[test]
+fn add_only_flags_leave_boolean_named_packages_alone() {
+    assert_eq!(
+        rewritten(&["pnpm", "install", "--save-exact", "true"]),
+        ["pnpm", "add", "--save-exact", "true"],
+    );
+}

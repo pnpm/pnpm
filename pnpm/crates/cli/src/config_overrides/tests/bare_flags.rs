@@ -98,7 +98,7 @@ fn settings_on_both_sides_of_the_command_keep_their_order() {
 #[test]
 fn build_host_permission_flags_have_no_effect() {
     for flag in ["--unsafe-perm", "--unsafe-perm=true", "--no-unsafe-perm", "--unsafe-perm=false"] {
-        let overrides = super::parsed_overrides(argv(["pnpm", "install", flag]));
+        let overrides = super::parsed_overrides(argv(["pnpm", "install", "--unsafe-perm", flag]));
         assert!(overrides.settings.is_empty(), "{flag}");
         assert!(overrides.cli_layer(None).npmrc_tokens.is_empty(), "{flag}");
     }
@@ -114,4 +114,20 @@ fn repeated_scalar_settings_use_the_last_value() {
         let overrides = super::parsed_overrides(argv(args));
         assert_eq!(overrides.unported.get("cache-dir").map(String::as_str), Some("custom"));
     }
+}
+
+#[test]
+fn dotted_and_dedicated_settings_follow_argv_order() {
+    let overrides = super::parsed_overrides(argv([
+        "pnpm",
+        "--hoist-pattern=one",
+        "--no-ignore-scripts",
+        "install",
+        "--config.hoistPattern=two",
+        "--config.ignore-scripts=true",
+        "--hoist-pattern",
+        "three",
+    ]));
+    assert_eq!(overrides.ignore_scripts, Some(true));
+    assert_eq!(overrides.hoist_pattern.unwrap(), ["one", "two", "three"]);
 }

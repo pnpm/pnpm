@@ -224,18 +224,26 @@ impl ConfigOverrides {
     }
 
     pub(crate) fn extract_for_dispatch(
-        argv: Vec<OsString>,
+        mut argv: Vec<OsString>,
     ) -> (Self, Vec<OsString>, Option<clap::Error>) {
         let mut rejection = None;
-        let passthrough_from = crate::parse_boundary::passthrough_from(&argv);
+        let tail =
+            argv.split_off(crate::parse_boundary::passthrough_from(&argv).unwrap_or(argv.len()));
+        let keys = flags::dotted_keys(&argv);
         let mut overrides = Self::default();
         let mut remaining = Vec::new();
-        for (index, arg) in argv.into_iter().enumerate() {
-            let Some(setting) = arg
-                .to_str()
-                .and_then(|token| token.strip_prefix("--config."))
-                .filter(|_| passthrough_from.is_none_or(|from| index < from))
-            else {
+        let mut args = argv.into_iter().peekable();
+        while let Some(arg) = args.next() {
+            if !keys.is_empty()
+                && let Some((flags, width)) = flags::mixed_flag(&arg, args.peek(), &keys)
+            {
+                flags.record(&mut overrides);
+                if width == 2 {
+                    args.next();
+                }
+                continue;
+            }
+            let Some(setting) = flags::dotted_setting(&arg) else {
                 remaining.push(arg);
                 continue;
             };
@@ -247,6 +255,7 @@ impl ConfigOverrides {
                 }
             }
         }
+        remaining.extend(tail);
         (overrides, remaining, rejection)
     }
 

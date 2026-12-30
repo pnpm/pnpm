@@ -34,6 +34,7 @@ macro_rules! setting_flags {
         pub(crate) struct SettingFlags {
             // Build hosts append this flag to install commands (pnpm/pnpm#14346).
             #[arg(long = "unsafe-perm", alias = "no-unsafe-perm", global = true, hide = true)]
+            #[arg(overrides_with = "unsafe_perm")]
             #[arg(num_args = 0..=1, require_equals = true, default_missing_value = "true")]
             pub(crate) unsafe_perm: Option<bool>,
             $(
@@ -55,7 +56,7 @@ macro_rules! setting_flags {
         fn setting_name(token: &OsStr) -> Option<&str> {
             let long = token.to_str()?.strip_prefix("--")?;
             let name = long.split_once('=').map_or(long, |(name, _)| name);
-            matches!(name, $($list_name)|* | $($name)|*).then(|| name.strip_prefix("no-").unwrap_or(name))
+            matches!(name, $($key)|* | $($list_name)|* | $($name)|*).then(|| name.strip_prefix("no-").unwrap_or(name))
         }
 
         impl SettingFlags {
@@ -244,13 +245,7 @@ pub(crate) fn grouped_settings<'a>(
             argv.len()
                 .saturating_sub(trailing_values(command, matches)),
         );
-    let mut seen = std::collections::HashSet::new();
-    let mut repeated = std::collections::HashSet::new();
-    for name in argv[1..limit].iter().filter_map(|arg| setting_name(arg)) {
-        if !seen.insert(name) {
-            repeated.insert(name);
-        }
-    }
+    let repeated = split_settings(&argv[..limit], command, matches);
     if repeated.is_empty() {
         return None;
     }
@@ -280,7 +275,78 @@ fn trailing_values(command: &clap::Command, matches: &clap::ArgMatches) -> usize
     }
     command
         .get_positionals()
-        .find(|arg| arg.is_trailing_var_arg_set())
+        .find(|arg| arg.is_trailing_var_arg_set() || arg.is_allow_hyphen_values_set())
         .and_then(|arg| matches.get_raw(arg.get_id().as_str()))
         .map_or(0, Iterator::count)
+}
+
+fn split_settings<'a>(
+    argv: &'a [OsString],
+    command: &clap::Command,
+    mut matches: &clap::ArgMatches,
+) -> std::collections::HashSet<&'a str> {
+    let mut seen = std::collections::HashMap::new();
+    let mut repeated = std::collections::HashSet::new();
+    let mut boundary = crate::parse_boundary::command_index(argv);
+    let mut level = 0;
+    let mut grammar = command;
+    for (index, arg) in argv.iter().enumerate().skip(1) {
+        if boundary == Some(index)
+            && let Some((name, child)) = matches.subcommand()
+            && let Some(subcommand) = grammar.find_subcommand(name)
+        {
+            level += 1;
+            matches = child;
+            grammar = subcommand;
+            boundary = child
+                .subcommand_name()
+                .and_then(|_| {
+                    let arity = crate::option_arity::ArgTable::for_subcommand(command, subcommand);
+                    crate::parse_boundary::next_positional(argv, index + 1, &arity)
+                });
+        } else if let Some(name) = setting_name(arg)
+            && seen
+                .insert(name, level)
+                .is_some_and(|earlier| earlier != level)
+        {
+            repeated.insert(name);
+        }
+    }
+    repeated
+}
+
+pub(super) fn dotted_setting(arg: &OsStr) -> Option<&str> {
+    arg.to_str()?.strip_prefix("--config.")
+}
+
+pub(super) fn dotted_keys(argv: &[OsString]) -> std::collections::HashSet<String> {
+    argv.iter()
+        .filter_map(|arg| {
+            let (key, _) = dotted_setting(arg)?.split_once('=')?;
+            Some(pnpm_config::naming_cases::to_kebab_case(key))
+        })
+        .collect()
+}
+
+// When both spellings set one key, read them together in argv order.
+pub(super) fn mixed_flag(
+    arg: &OsStr,
+    next: Option<&OsString>,
+    dotted: &std::collections::HashSet<String>,
+) -> Option<(SettingFlags, usize)> {
+    use clap::{
+        Args,
+        FromArgMatches,
+    };
+    if !dotted.contains(setting_name(arg)?) {
+        return None;
+    }
+    let width = option_width(arg.to_str()?, global_arity())?;
+    let tokens = std::iter::once(arg)
+        .chain(next.map(OsString::as_os_str))
+        .take(width);
+    let matches = SettingFlags::augment_args(clap::Command::new("pnpm").no_binary_name(true))
+        .try_get_matches_from(tokens)
+        .ok()?;
+    Some((SettingFlags::from_arg_matches(&matches).ok()?, width))
 }

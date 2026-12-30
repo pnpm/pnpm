@@ -217,7 +217,7 @@ fn next_positional_before_separator(
 
 /// The index of the first positional at or after `from`, or `None` when the
 /// command was given no positional at all.
-fn next_positional(argv: &[OsString], from: usize, arity: &ArgTable) -> Option<usize> {
+pub(crate) fn next_positional(argv: &[OsString], from: usize, arity: &ArgTable) -> Option<usize> {
     let mut index = from;
     while index < argv.len() {
         let Some(arg) = argv[index].to_str() else {

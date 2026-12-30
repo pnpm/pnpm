@@ -64,7 +64,10 @@ pub(crate) fn has_package(
         if matches!(option.owner, OptionOwner::Unknown) {
             return false;
         }
-        if option.width == 1 && separate_setting_value(token, argv.get(index + 1)) {
+        if matches!(option.owner, OptionOwner::TopLevel)
+            && option.width == 1
+            && separate_setting_value(token, argv.get(index + 1))
+        {
             return false;
         }
         index += option.width;
