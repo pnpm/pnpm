@@ -1147,6 +1147,35 @@ fn setting_a_whole_section_respects_settings_owned_by_another_file() {
 }
 
 #[test]
+fn deleting_an_overridden_flat_setting_keeps_the_section() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let path = workspace.join("pnpm-workspace.yaml");
+    for (key, flat, section) in [
+        ("fetchTimeout", "fetchTimeout: 5000\n", "fetch:\n  timeout: 10s\n"),
+        (
+            "trustPolicyIgnoreAfter",
+            "trustPolicyIgnoreAfter: 60\n",
+            "trustPolicy:\n  ignoreAfter: 1d\n",
+        ),
+    ] {
+        fs::write(&path, format!("{flat}{section}")).unwrap();
+        let delete = || {
+            pnpm_in(&workspace)
+                .with_args(["config", "delete", "--location=project", key])
+                .output()
+                .unwrap()
+        };
+        let deleted = delete();
+        assert!(deleted.status.success(), "{deleted:?}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), section);
+        let refused = delete();
+        assert!(!refused.status.success(), "{refused:?}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), section);
+    }
+    drop(root);
+}
+
+#[test]
 fn deleting_fetch_retries_max_handles_both_spellings() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let path = workspace.join("pnpm-workspace.yaml");

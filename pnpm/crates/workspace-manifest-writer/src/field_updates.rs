@@ -95,7 +95,7 @@ fn update_target_field(
     let path = target.path.as_path();
     let original = read_if_present(path)?;
     if let Some(text) = &original {
-        reject_shadowed_setting(path, text, key)?;
+        reject_shadowed_setting(path, text, key, value)?;
     }
     let edit = edit_manifest_field(original.as_deref(), key, value)
         .map_err(|error| map_edit_field_error(path, error))?;
@@ -123,10 +123,15 @@ fn reject_shadowed_setting(
     path: &Path,
     text: &str,
     key: &str,
+    new_value: &serde_json::Value,
 ) -> Result<(), UpdateWorkspaceManifestError> {
     let Some((section, path_in_section)) = grouped_field(key) else { return Ok(()) };
     let document = pnpm_yaml_document_sync::parse(text)
         .map_err(|source| UpdateWorkspaceManifestError::Edit { path: path.to_owned(), source })?;
+    let deletes_flat_setting = new_value.is_null() && document.get(key).is_some();
+    if deletes_flat_setting {
+        return Ok(());
+    }
     let mut value = &document[section];
     let mut nested = section.to_owned();
     for field in path_in_section {
