@@ -39,7 +39,11 @@ fn escaped_batch_command(program: &Path, args: &[String]) -> Option<Command> {
     let line =
         build_command(&quote_program_for_cmd(path), args, ArgQuoting::Cmd { double_escape: true });
     let mut command = Command::new(shell.program);
-    command.args(shell.args);
+    // The modes `Command` itself runs a batch file in, whatever the registry
+    // sets as the default.
+    command
+        .args(["/e:on", "/v:off"])
+        .args(shell.args);
     // `/s` strips this outer pair of quotes and keeps the rest of the line.
     command.raw_arg(format!(r#""{line}""#));
     Some(command)

@@ -193,7 +193,19 @@ fn exec_does_not_resolve_node_from_project_bin() {
 #[cfg_attr(not(windows), ignore = "bins are batch files only on Windows")]
 #[test]
 fn exec_runs_a_bin_in_a_directory_with_cmd_metacharacters() {
-    let args = ["", "a b", r#"say "hi""#, "%PATH%", "^", "a & b", r"C:\Program Files\", "--x=1"];
+    let args = [
+        "",
+        "a b",
+        r#"say "hi""#,
+        "%PATH%",
+        "%OS:a=b%",
+        "%OS:~0,1%",
+        "!OS!",
+        "^",
+        "a & b",
+        r"C:\Program Files\",
+        "--x=1",
+    ];
     for name in ["100% done", "%OS%", "a^b", "a^b & (c) 5%", "5%,a=b"] {
         let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
         let project = workspace.join(name);

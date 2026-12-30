@@ -86,10 +86,16 @@ pub(crate) fn quote_program_for_cmd(path: &str) -> String {
         .replace('=', "^=")
 }
 
+/// `cmd` expands variables before it removes any `^`, so `^%OS^%` is safe only
+/// because it names a variable `OS^`. A `:` would end the name before that
+/// `^`, as in `%OS:a=b%`, so text with a `%` has its `:` escaped too.
 fn caret_escape(text: &str) -> String {
+    let has_percent = text.contains('%');
     let mut escaped = String::with_capacity(text.len() * 2);
     for ch in text.chars() {
-        if matches!(ch, ' ' | '!' | '%' | '^' | '&' | '(' | ')' | '<' | '>' | '|' | '"') {
+        if matches!(ch, ' ' | '!' | '%' | '^' | '&' | '(' | ')' | '<' | '>' | '|' | '"')
+            || (ch == ':' && has_percent)
+        {
             escaped.push('^');
         }
         escaped.push(ch);
