@@ -56,17 +56,10 @@ impl WorkspaceSettings {
         // only apply fields the two structs name identically.
         overlay(&mut config.use_git_branch_lockfile, self.git_branch_lockfile.take());
 
-        // `virtualStoreType` is the canonical spelling of the boolean
-        // `enableGlobalVirtualStore`, which the macro below applies. Both
-        // land in the same field, so applying this after the macro is what
-        // makes the canonical key win when a file carries both.
         self.flatten_grouped_settings();
 
-        // `virtualStoreType` is the canonical spelling of the boolean
-        // `enableGlobalVirtualStore`, which the macro below applies. Both
-        // land in the same field, so applying this after the macro is what
-        // makes the canonical key win when a file carries both. The section
-        // must be flattened first so its `type` reaches this field.
+        // Flatten first so the section's `type` reaches this field; apply it
+        // after the macro so the canonical spelling wins when both are set.
         let virtual_store_type = self.virtual_store_type.take();
 
         macro_rules! apply {

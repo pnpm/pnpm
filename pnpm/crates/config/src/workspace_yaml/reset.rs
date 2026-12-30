@@ -73,7 +73,12 @@ fn reset_virtual_store(config: &mut Config, defaults: &Config, base_dir: &Path) 
     config.enable_global_virtual_store = defaults.enable_global_virtual_store;
     config.configured_virtual_store_dir = None;
     config.virtual_store_dir_max_length = defaults.virtual_store_dir_max_length;
-    config.apply_global_virtual_store_derivation(false, false);
+    let virtual_store_dir_explicit = false;
+    let global_virtual_store_dir_explicit = false;
+    config.apply_global_virtual_store_derivation(
+        virtual_store_dir_explicit,
+        global_virtual_store_dir_explicit,
+    );
     reanchor_lockfile_paths(config, base_dir);
 }
 

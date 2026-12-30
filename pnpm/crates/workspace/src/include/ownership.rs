@@ -291,7 +291,7 @@ fn check_permitted(
         return Err(IncludeError::ForbiddenPackageSetting {
             name: match &include.source {
                 IncludeSource::Package(name) => name.clone(),
-                _ => include.source.to_string(),
+                IncludeSource::Local { .. } => include.source.to_string(),
             },
             setting: name.clone(),
         });

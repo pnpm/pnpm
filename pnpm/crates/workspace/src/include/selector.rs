@@ -101,8 +101,10 @@ impl Include {
             return false;
         };
         // Forbidden package settings stay forbidden even inside a grouped
-        // section such as `virtualStore`.
-        if SETTINGS_FORBIDDEN_TO_PACKAGES.contains(&name.as_str()) {
+        // section such as `virtualStore`, but only for config dependencies.
+        if matches!(self.source, IncludeSource::Package(_))
+            && SETTINGS_FORBIDDEN_TO_PACKAGES.contains(&name.as_str())
+        {
             return false;
         }
         if matches!(key, "agePolicy" | "trustPolicy" | "init" | "fetch" | "virtualStore") {
