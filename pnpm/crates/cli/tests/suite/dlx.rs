@@ -100,8 +100,6 @@ fn assert_bin_runs_in_selected_directory(command: &str, dir_flag: DirFlag, shell
     drop(root);
 }
 
-/// `--shell-mode` without `--package` is rejected while parsing arguments, so
-/// nothing is resolved or installed.
 #[test]
 fn dlx_shell_mode_without_package_is_rejected_before_install() {
     let cases: [&[&str]; 3] =
