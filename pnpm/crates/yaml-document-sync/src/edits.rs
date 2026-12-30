@@ -1,7 +1,7 @@
 use super::{
     Error,
-    NodeTags,
     inline,
+    node_tags::NodeTags,
     serialize,
 };
 use serde_json::Value;

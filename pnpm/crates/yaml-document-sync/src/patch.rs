@@ -1,7 +1,7 @@
 use super::{
     Error,
-    NodeTags,
     edits,
+    node_tags::NodeTags,
     source_keys::SourceKeys,
 };
 use serde_json::Value;
