@@ -294,9 +294,7 @@ test('a regular file entry whose GNU long name ends in / has no content, as in n
 })
 
 test('a header whose size field would truncate to a zero block stride is rejected', () => {
-  // An octal size of 37777777000 (4 GiB - 512) truncated to -512 under 32-bit
-  // bitwise rounding, making the block stride zero so the same record parsed
-  // forever. Without the fix this call never returns.
+  // This size is -512 as a 32-bit integer, which cancels out the header block.
   const tarBuffer = Buffer.concat([
     createTarHeader('package/evil', 0o37777777000),
     Buffer.alloc(1024, 0),
@@ -306,8 +304,6 @@ test('a header whose size field would truncate to a zero block stride is rejecte
 })
 
 test('a PAX record with a negative length is rejected', () => {
-  // A negative length passed the `if (!len)` guard and set the next cursor to
-  // lineStart + len, moving it backward.
   const paxPayload = Buffer.alloc(512, 0)
   paxPayload.write('-12 path=bad\n')
   const tarBuffer = Buffer.concat([
@@ -320,12 +316,7 @@ test('a PAX record with a negative length is rejected', () => {
 })
 
 test('two coordinated PAX records that cycle the cursor are rejected', () => {
-  // The forward record moves the cursor from 0 to 16; the negative one moves it
-  // back from 16 to 0. Both stay within the 32-byte payload, so the cursor
-  // bounced between the two offsets forever. A lone negative record does not
-  // loop (it walks into the header's zero padding and fails on the next parse),
-  // so this coordinated pair is the mechanism the advisory describes. Without
-  // the fix this call never returns.
+  // The first record moves the cursor from 0 to 16 and the second one moves it back to 0.
   const paxPayload = Buffer.alloc(512, 0)
   paxPayload.write('16 a=bbbbbbbbbb\n', 0)
   paxPayload.write('-16 c=ddddddddd\n', 16)
@@ -339,9 +330,6 @@ test('two coordinated PAX records that cycle the cursor are rejected', () => {
 })
 
 test('a PAX header that declares a payload past the archive is rejected', () => {
-  // The declared payload length is attacker-controlled. A length far larger
-  // than the archive made the scan walk that many bytes past the buffer
-  // looking for a space, so a tiny archive could cost gigabytes of CPU.
   const paxHeader = createTarHeader('PaxHeader/big', 0o10000000000, 'x') // ~1 GiB
   const tarBuffer = Buffer.concat([paxHeader, Buffer.alloc(512, 0), Buffer.alloc(1024, 0)])
 
@@ -349,15 +337,9 @@ test('a PAX header that declares a payload past the archive is rejected', () => 
 })
 
 test.each([
-  // A positive length larger than the declared payload runs the record past
-  // the PAX end.
   ['a length past the payload', 10, '99 path=aaaa\n', 'Invalid length in PAX record: 99'],
-  // A length that does not reach past its own digits and space keeps the
-  // cursor from advancing.
   ['a length ending inside its own digits', 6, '1 a=b\n', 'Invalid length in PAX record: 1'],
-  // No space terminates the length digits.
   ['no space delimiter', 6, '123456', 'missing space delimiter'],
-  // The record does not end with the "\n" terminator.
   ['no newline terminator', 6, '6 a=bc', 'missing newline terminator'],
 ])('a PAX record with %s is rejected', (_name, size, payload, error) => {
   const paxPayload = Buffer.alloc(512, 0)
@@ -372,9 +354,6 @@ test.each([
 })
 
 test('a PAX size record whose value is not a safe integer is rejected', () => {
-  // A decimal PAX `size=` can exceed a safe integer, unlike an octal header
-  // field. The value is applied to the next entry, whose block arithmetic
-  // then needs a safe integer.
   const paxPayload = Buffer.alloc(512, 0)
   paxPayload.write('29 size=99999999999999999999\n', 0)
   const tarBuffer = Buffer.concat([
