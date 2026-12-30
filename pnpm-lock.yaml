@@ -9347,9 +9347,15 @@ importers:
       '@pnpm/types':
         specifier: workspace:*
         version: link:../../packages/types
+      '@zkochan/retry':
+        specifier: 'catalog:'
+        version: 0.2.0
       ramda:
         specifier: 'catalog:'
         version: '@pnpm/ramda@0.28.1'
+      write-file-atomic:
+        specifier: 'catalog:'
+        version: 5.0.1
     devDependencies:
       '@pnpm/logger':
         specifier: workspace:*
@@ -9363,6 +9369,9 @@ importers:
       '@types/ramda':
         specifier: 'catalog:'
         version: 0.29.12
+      '@types/write-file-atomic':
+        specifier: 'catalog:'
+        version: 4.0.3
 
   yaml/document-sync:
     dependencies:
