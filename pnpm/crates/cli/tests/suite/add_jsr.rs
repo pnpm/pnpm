@@ -121,3 +121,29 @@ fn add_resolves_a_versionless_jsr_selector_to_the_configured_tag() {
     assert_eq!(entry.version.to_string(), "@jsr/pnpm-e2e__bar@1.0.0");
     drop((root, anchor));
 }
+
+#[test]
+fn save_exact_replaces_the_operator_of_a_declared_jsr_specifier() {
+    for (alias, declared, saved) in [
+        ("@pnpm-e2e/bar", "jsr:^1.0.0", "jsr:1.1.0"),
+        ("@pnpm-e2e/bar", "jsr:", "jsr:2.0.0"),
+        ("my-bar", "jsr:@pnpm-e2e/bar@^1.0.0", "jsr:@pnpm-e2e/bar@1.1.0"),
+        ("my-bar", "jsr:@pnpm-e2e/bar", "jsr:@pnpm-e2e/bar@2.0.0"),
+    ] {
+        eprintln!("CASE: {alias} {declared}");
+        let (root, workspace, anchor) = setup();
+        fs::write(
+            workspace.join("package.json"),
+            serde_json::json!({ "dependencies": { (alias): declared } }).to_string(),
+        )
+        .expect("write package.json");
+
+        pnpm_in(&workspace)
+            .with_args(["add", alias, "--save-exact", "--lockfile-only"])
+            .assert()
+            .success();
+
+        assert_eq!(dependency_spec(&workspace, "dependencies", alias).as_deref(), Some(saved));
+        drop((root, anchor));
+    }
+}

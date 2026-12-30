@@ -9,6 +9,7 @@ use super::{
     manifest::apply_catalog_decision,
     protocol_selector::resolve_jsr_save_specifier,
     range_fallback::add_range_fallback,
+    range_style::redeclared_specifier,
     registry::{
         PreviousDeclaration,
         pick_latest_range,
@@ -224,7 +225,8 @@ pub(super) fn declared_specifier(manifest: &PackageManifest, package_name: &str)
 /// - a re-add with no version keeps the dependency's current
 ///   specifier verbatim (a `catalog:` reference, a range, or an
 ///   exact pin), `pnpm add <existing>` without a
-///   version leaves the declared range untouched;
+///   version leaves the declared range untouched, unless the command
+///   line asks for another range operator ([`redeclared_specifier`]);
 /// - a brand-new dependency the catalog already lists takes the
 ///   `catalog:` reference, naming no version asks for whatever the
 ///   workspace agreed on, which is the entry, not the `latest` range
@@ -297,7 +299,7 @@ async fn registry_save_specifier(
             let previous = PreviousDeclaration { specifier: prev, latest_fallback };
             explicit_registry_save_specifier(package_name, spec, previous, manifest, inputs).await
         }
-        (None, Some(prev)) => Ok(prev.to_string().into()),
+        (None, Some(prev)) => redeclared_specifier(package_name, prev, manifest, inputs).await,
         (None, None) => {
             if let Some(specifier) = cataloged_specifier(package_name, inputs) {
                 return Ok(specifier.into());
@@ -346,13 +348,13 @@ pub(super) async fn resolve_fallback_range(
             Some(pnpm_registry::RangeSpecStyle::Patch | pnpm_registry::RangeSpecStyle::Exact) => {
                 None
             }
-            _ => Some(range),
+            _ => inputs.add.range_spec_style.operator_source(Some(range), None),
         };
         resolved.specifier = pnpm_resolving_npm_resolver::calc_version_range(
             &version,
-            previous_specifier,
+            previous_specifier.as_deref(),
             None,
-            inputs.add.range_spec_style,
+            inputs.add.range_spec_style.style(),
         );
     }
     Ok(resolved)

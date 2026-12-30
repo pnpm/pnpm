@@ -23,7 +23,10 @@ pub(super) async fn resolve_added_crate_tool(
     let package_name = alias.unwrap_or(request.name).to_string();
     super::tool::tool_dependency_groups(inputs.owned.dependency_groups.as_deref(), &package_name)?;
     let requirement = match request.requirement {
-        "" => saved_requirement(&newest_release(request.name).await?, inputs.add.range_spec_style),
+        "" => saved_requirement(
+            &newest_release(request.name).await?,
+            inputs.add.range_spec_style.style(),
+        ),
         // The install resolves the requirement, and can reuse a release the
         // lockfile pins. An override can keep the install from reading it.
         requirement => match crate_version_requirement(requirement) {

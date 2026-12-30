@@ -1,8 +1,8 @@
+use super::range_style::SaveRangeStyle;
 use pnpm_config::{
     Config,
     SaveWorkspaceProtocol,
 };
-use pnpm_registry::RangeSpecStyle;
 use pnpm_resolving_npm_resolver::{
     DeclaredSpecifiers,
     calc_specifier_for_workspace_dep,
@@ -51,20 +51,26 @@ pub(super) fn workspace_save_specifier(
     explicit_spec: Option<&str>,
     prev_specifier: Option<&str>,
     config: &Config,
-    range_spec_style: RangeSpecStyle,
+    range_spec_style: SaveRangeStyle,
     workspace_packages: Option<&WorkspacePackages>,
 ) -> Option<String> {
     let (target_name, resolved_version) = match explicit_spec.and_then(WorkspaceSpec::parse) {
         Some(spec) => explicit_workspace_target(spec, package_name, workspace_packages)?,
         None => implicit_workspace_target(package_name, explicit_spec, config, workspace_packages)?,
     };
+    // The rolling form holds only an operator, which it reads off the
+    // declared specifier.
+    let rolls = resolved_version.is_none()
+        || config.save_workspace_protocol == SaveWorkspaceProtocol::Rolling;
+    let operator_source = range_spec_style.operator_source(prev_specifier, explicit_spec);
+    let prev_specifier = if rolls { prev_specifier } else { operator_source.as_deref() };
     let workspace_specifier = calc_specifier_for_workspace_dep(
         DeclaredSpecifiers { prev: prev_specifier, bare: explicit_spec },
         Some(package_name),
         &target_name,
         resolved_version.as_deref(),
         config.save_workspace_protocol,
-        range_spec_style,
+        range_spec_style.style(),
         false,
     );
     if config.save_workspace_protocol == SaveWorkspaceProtocol::Off

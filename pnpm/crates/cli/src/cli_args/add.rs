@@ -44,7 +44,10 @@ use miette::{
     IntoDiagnostic,
 };
 use pnpm_config::Config;
-use pnpm_package_manager::build_workspace_packages_map;
+use pnpm_package_manager::{
+    SaveRangeStyle,
+    build_workspace_packages_map,
+};
 use pnpm_package_manifest::{
     DependencyGroup,
     PROJECT_MANIFEST_BASENAMES,
@@ -363,14 +366,20 @@ impl AddArgs {
     /// The style that decides the saved range: `--save-exact` /
     /// `--tilde` / `--save-prefix` layered over the `saveExact` and `savePrefix`
     /// settings, mirroring pnpm's `getRangeSpecStyle`.
-    fn range_spec_style(&self, config: &Config) -> RangeSpecStyle {
+    fn range_spec_style(&self, config: &Config) -> SaveRangeStyle {
         let cli_save_prefix = (!self.save.exact)
             .then_some(())
             .and_then(|()| self.save.tilde.then_some("~").or(self.save.prefix.as_deref()));
-        RangeSpecStyle::from_save_options(
-            self.save.exact || (cli_save_prefix.is_none() && config.save_exact),
-            cli_save_prefix.or(config.save_prefix.as_deref()),
-        )
+        if self.save.exact || cli_save_prefix.is_some() {
+            return SaveRangeStyle::Requested(RangeSpecStyle::from_save_options(
+                self.save.exact,
+                cli_save_prefix,
+            ));
+        }
+        SaveRangeStyle::Default(RangeSpecStyle::from_save_options(
+            config.save_exact,
+            config.save_prefix.as_deref(),
+        ))
     }
 
     /// The workspace packages `--workspace` links the added dependencies

@@ -12,6 +12,7 @@ use crate::{
             single_add_seed,
         },
         manifest::SingleAddPreparation,
+        range_style::SaveRangeStyle,
     },
 };
 use pnpm_config::Config;
@@ -50,7 +51,7 @@ pub(super) async fn add_tool(
         config,
         lockfile: crate::CommandLockfile::loaded(lockfile, None),
         package_names: &package_names,
-        range_spec_style: RangeSpecStyle::Major,
+        range_spec_style: SaveRangeStyle::Default(RangeSpecStyle::Major),
         lockfile_only: true,
         save_types: false,
     };

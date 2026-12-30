@@ -3,6 +3,7 @@ use super::{
     AddOptions,
     AddResolveInputs,
     install::LockedVersions,
+    range_style::SaveRangeStyle,
     types::catalog_specifier,
 };
 use crate::{
@@ -15,7 +16,6 @@ use crate::{
 use pnpm_config::Config;
 use pnpm_lockfile::PkgName;
 use pnpm_package_manifest::PackageManifest;
-use pnpm_registry::RangeSpecStyle;
 use pnpm_resolving_npm_resolver::{
     LatestFallback,
     PickPackageOptions,
@@ -68,7 +68,7 @@ pub(super) async fn pick_latest_range(
         .resolve(package_name)
         .await
         .map_err(|error| AddError::ResolveLatest { name: package_name.to_string(), error })?;
-    Ok(calc_version_range(&latest.version, None, None, inputs.add.range_spec_style))
+    Ok(calc_version_range(&latest.version, None, None, inputs.add.range_spec_style.style()))
 }
 /// A registry specifier resolved to a concrete version, and the manifest
 /// range that records it.
@@ -249,11 +249,12 @@ pub(super) fn saved_registry_range(
     registry: &str,
     prev_specifier: Option<&str>,
     spec: &str,
-    range_spec_style: RangeSpecStyle,
+    range_spec_style: SaveRangeStyle,
 ) -> String {
     let prev_specifier =
         prev_specifier.filter(|prev| is_registry_style_specifier(prev, package_name, registry));
-    calc_version_range(version, prev_specifier, Some(spec), range_spec_style)
+    let operator_source = range_spec_style.operator_source(prev_specifier, Some(spec));
+    calc_version_range(version, operator_source.as_deref(), Some(spec), range_spec_style.style())
 }
 /// The registry `package_name` resolves against under the configured scopes.
 pub(super) fn package_registry(config: &Config, package_name: &str) -> String {

@@ -1,3 +1,4 @@
+pub use range_style::SaveRangeStyle;
 pub(crate) use specifier::path_save_specifier;
 
 mod install;
@@ -16,6 +17,8 @@ mod selector;
 mod protocol_selector;
 
 mod range_fallback;
+
+mod range_style;
 
 mod workspace_specifier;
 
@@ -72,7 +75,6 @@ use pnpm_package_manifest::{
     PackageManifest,
     PackageManifestError,
 };
-use pnpm_registry::RangeSpecStyle;
 use pnpm_reporter::Reporter;
 use pnpm_resolving_jsr_specifier_parser::ParseJsrSpecifierError;
 use pnpm_resolving_local_resolver::ResolveLocalError;
@@ -363,8 +365,8 @@ pub struct AddOptions<'a> {
     pub package_names: &'a [String],
     /// How the freshly-resolved version is pinned into the manifest range,
     /// derived from `--save-exact` / `--save-prefix`. See
-    /// [`RangeSpecStyle::from_save_options`].
-    pub range_spec_style: RangeSpecStyle,
+    /// [`pnpm_registry::RangeSpecStyle::from_save_options`].
+    pub range_spec_style: SaveRangeStyle,
     /// `--lockfile-only`: add the dependency to the manifest and write
     /// `pnpm-lock.yaml`, but skip materializing `node_modules`. Forwarded
     /// to the follow-up `Install` run. See [`crate::InstallExecution::lockfile_only`].
