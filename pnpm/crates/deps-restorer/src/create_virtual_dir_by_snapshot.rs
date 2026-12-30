@@ -5,6 +5,7 @@ use crate::{
     DirCloneCache,
     ImportIndexedDirError,
     ImportIndexedDirOpts,
+    SlotChildren,
     SymlinkPackageError,
     VirtualStoreLayout,
     create_symlink_layout,
@@ -134,7 +135,8 @@ impl CreateVirtualDirBySnapshot<'_> {
         let _link_concurrency_guard =
             self.link_concurrency_probe.map(tests::LinkConcurrencyProbe::enter);
 
-        let slot = SlotPaths::create(self.layout, self.dependencies.package_key)?;
+        let slot = SlotPaths::of(self.layout, self.dependencies.package_key)?;
+        create_slot_dirs(&slot.slot_dir, &slot.node_modules)?;
         let import_package = || {
             if self.source.awaits_build {
                 return self.import_for_build::<Reporter>();
@@ -146,8 +148,12 @@ impl CreateVirtualDirBySnapshot<'_> {
             // returning only once both finish. `import_indexed_dir` is itself
             // a rayon par_iter over CAS entries; `create_symlink_layout` is
             // a small serial loop over dep refs.
-            let (cas_result, symlink_result) =
-                rayon::join(import_package, || self.link_children(&slot.node_modules));
+            let (cas_result, symlink_result) = rayon::join(import_package, || {
+                self.link_children(
+                    self.dependencies.snapshot.dependencies.as_ref(),
+                    &slot.node_modules,
+                )
+            });
             cas_result?;
             symlink_result?;
             if !self.dependencies.include_optional {
@@ -157,7 +163,47 @@ impl CreateVirtualDirBySnapshot<'_> {
             import_package()?;
             self.remove_all_children(&slot.node_modules)?;
         }
+        self.finish::<Reporter>(&slot)
+    }
 
+    /// Execute the subroutine on a slot this install already finished with
+    /// the children `placed`: only the children that differ are linked.
+    pub fn run_on_placed<Reporter: self::Reporter>(
+        self,
+        placed: &SlotChildren,
+    ) -> Result<(), CreateVirtualDirError> {
+        let slot = SlotPaths::of(self.layout, self.dependencies.package_key)?;
+        if self.dependencies.symlink {
+            self.link_children(Some(&self.children_missing_from(placed)), &slot.node_modules)?;
+            if !self.dependencies.include_optional {
+                self.remove_optional_children(&slot.node_modules)?;
+            }
+        } else {
+            self.remove_all_children(&slot.node_modules)?;
+        }
+        self.finish::<Reporter>(&slot)
+    }
+
+    /// The snapshot's dependencies that `placed` does not link to the same
+    /// package.
+    fn children_missing_from(&self, placed: &SlotChildren) -> SlotChildren {
+        self.dependencies.snapshot.dependencies
+            .iter()
+            .flatten()
+            .filter(|(alias, dependency)| {
+                let linked = placed
+                    .get(*alias)
+                    .and_then(|linked| linked.resolve(alias));
+                linked.is_none() || linked != dependency.resolve(alias)
+            })
+            .map(|(alias, dependency)| (alias.clone(), dependency.clone()))
+            .collect()
+    }
+
+    fn finish<Reporter: self::Reporter>(
+        &self,
+        slot: &SlotPaths,
+    ) -> Result<(), CreateVirtualDirError> {
         // Unlink children the package no longer depends on after the
         // package has materialized. The removed aliases are disjoint
         // from the package's own `node_modules/<self>` directory.
@@ -275,9 +321,14 @@ impl CreateVirtualDirBySnapshot<'_> {
             })
     }
 
-    fn link_children(&self, node_modules: &Path) -> Result<(), CreateVirtualDirError> {
+    /// Link `dependencies` and the snapshot's optional dependencies.
+    fn link_children(
+        &self,
+        dependencies: Option<&SlotChildren>,
+        node_modules: &Path,
+    ) -> Result<(), CreateVirtualDirError> {
         create_symlink_layout(
-            self.dependencies.snapshot.dependencies.as_ref(),
+            dependencies,
             self.dependencies.snapshot.optional_dependencies.as_ref(),
             self.dependencies.include_optional,
             &self.dependencies.package_key.name,
@@ -315,14 +366,15 @@ impl CreateVirtualDirBySnapshot<'_> {
     }
 }
 
-/// The slot's directories, created.
 struct SlotPaths {
+    slot_dir: PathBuf,
     node_modules: PathBuf,
     save_path: PathBuf,
 }
 
 impl SlotPaths {
-    fn create(
+    /// Refuses a slot outside the virtual store.
+    fn of(
         layout: &VirtualStoreLayout,
         package_key: &PackageKey,
     ) -> Result<Self, CreateVirtualDirError> {
@@ -334,17 +386,9 @@ impl SlotPaths {
         }
         let slot_dir = layout.slot_dir(package_key);
         let node_modules = slot_dir.join("node_modules");
-        // Two direct `mkdir`s instead of one `create_dir_all` on the
-        // deepest path: the recursive form probes bottom-up with a
-        // failing `mkdir` per missing ancestor before creating them
-        // top-down, which on the APFS-serialized metadata path costs a
-        // large install ~3 extra syscalls per slot. The virtual-store
-        // root exists (steady state), only its absence falls back to
-        // the recursive form.
-        create_slot_dirs(&slot_dir, &node_modules)?;
         let save_path = safe_join_modules_dir(&node_modules, &package_key.name.to_string())
             .map_err(CreateVirtualDirError::InvalidAlias)?;
-        Ok(Self { node_modules, save_path })
+        Ok(Self { slot_dir, node_modules, save_path })
     }
 }
 

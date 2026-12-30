@@ -207,7 +207,7 @@ pub(super) fn link_slot_group<Reporter: self::Reporter>(
 
     let source = import_source(slot, opts)?;
 
-    crate::CreateVirtualDirBySnapshot {
+    let slot_dir = crate::CreateVirtualDirBySnapshot {
         dependencies: crate::SnapshotDependencyLinks {
             package_key: slot.snapshot_key,
             snapshot: slot.snapshot,
@@ -226,14 +226,30 @@ pub(super) fn link_slot_group<Reporter: self::Reporter>(
         dir_clone_cache: if slot.dir_clone_cacheable { opts.link.dir_clone_cache } else { None },
         #[cfg(test)]
         link_concurrency_probe: opts.link_concurrency_probe,
+    };
+    match placed_children(slot, opts.link.placed_slots) {
+        Some(placed) => slot_dir.run_on_placed::<Reporter>(placed),
+        None => slot_dir.run::<Reporter>(),
     }
-    .run::<Reporter>()
     .map_err(|error| {
         CreateVirtualStoreError::InstallPackageBySnapshot(
             InstallPackageBySnapshotError::CreateVirtualDir(error),
         )
     })
 }
+/// The children of a slot this install already finished. `None` for a slot
+/// whose package has to be imported again, or privately for a build.
+pub(super) fn placed_children<'a>(
+    slot: &SlotLink<'_>,
+    placed_slots: Option<&'a crate::PlacedSlots>,
+) -> Option<&'a crate::SlotChildren> {
+    let source = slot.source;
+    if source.force || source.is_mutable || source.needs_build || source.awaits_build {
+        return None;
+    }
+    placed_slots?.get(slot.snapshot_key)
+}
+
 /// The slot's import source, with the files of a build that is not approved
 /// shared through the configured import method.
 ///

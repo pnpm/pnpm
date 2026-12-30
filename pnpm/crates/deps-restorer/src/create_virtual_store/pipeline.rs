@@ -373,6 +373,7 @@ impl<'a> CreateVirtualStore<'a> {
                     symlink: config.symlink,
                     skipped: self.selection.skipped,
                     include_optional: self.selection.include_optional,
+                    placed_slots: self.placed_slots,
                 },
                 batch: "warm",
                 slots: &[],

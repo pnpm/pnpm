@@ -41,7 +41,12 @@ async fn repeated_resolution_rounds_schedule_each_slot_once() {
     materializer.schedule(&package);
     assert_eq!(lock(&materializer.tasks).len(), 1);
     assert_eq!(lock(&materializer.slots).len(), 1);
-    assert_eq!(materializer.finish(|_| true, &AtomicU8::new(0)).await, 0);
+    assert!(
+        materializer
+            .finish(|_| true, &AtomicU8::new(0))
+            .await
+            .is_empty()
+    );
 }
 
 /// A package with a build ahead of it is left to the link phase, which
@@ -75,7 +80,14 @@ async fn a_package_that_requires_a_build_is_left_to_the_link_phase() {
     let mut tasks = std::mem::take(&mut *lock(&materializer.tasks));
     while tasks.join_next().await.is_some() {}
 
-    assert_eq!(materializer.finish(|_| true, &AtomicU8::new(0)).await, 1);
+    let placed = materializer.finish(|_| true, &AtomicU8::new(0)).await;
+    assert_eq!(
+        placed
+            .keys()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        ["plain@1.0.0"],
+    );
     assert!(virtual_store_dir.join("plain@1.0.0/node_modules/plain/package.json").is_file());
     assert!(!virtual_store_dir.join("built@1.0.0/node_modules/built").exists());
 }
@@ -132,7 +144,13 @@ async fn pnpr_requires_build_hint_skips_scheduling_and_never_bypasses_tarball_ve
 
     let mut tasks = std::mem::take(&mut *lock(&materializer.tasks));
     while tasks.join_next().await.is_some() {}
-    assert_eq!(materializer.finish(|_| true, &AtomicU8::new(0)).await, 1);
+    assert_eq!(
+        materializer
+            .finish(|_| true, &AtomicU8::new(0))
+            .await
+            .len(),
+        1
+    );
     assert!(!virtual_store_dir.join("forged@1.0.0/node_modules/forged").exists());
     assert!(virtual_store_dir.join("plain@1.0.0/node_modules/plain/package.json").is_file());
 }

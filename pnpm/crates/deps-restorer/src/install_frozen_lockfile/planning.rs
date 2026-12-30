@@ -195,6 +195,7 @@ impl<'a> FrozenInputs<'a> {
             importers: install.importers(),
 
             dir_clone_cache,
+            placed_slots: None,
 
             #[cfg(test)]
             link_concurrency_probe: None,

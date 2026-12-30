@@ -222,6 +222,7 @@ impl ColdMemCacheBatch {
             importers: &HashMap::new(),
 
             dir_clone_cache: None,
+            placed_slots: None,
 
             link_concurrency_probe: Some(probe),
         }
@@ -645,6 +646,7 @@ async fn gvs_link_pass_materializes_shared_slot_once() {
         importers: &HashMap::new(),
 
         dir_clone_cache: None,
+        placed_slots: None,
 
         link_concurrency_probe: Some(&probe),
     }

@@ -8,9 +8,9 @@
 //! now, with the CAS path map the prefetch leaves in the tarball
 //! [`MemCache`], moves the hardlink fan-out off the post-resolution
 //! critical path. The later `CreateVirtualStore` pass finds the
-//! completion marker, skips the import, and re-links the slot's edges
-//! from the lockfile, so a slot whose children were re-recorded after
-//! the announcement heals there.
+//! slot among [`PlacedSlots`], skips the import, and links only the edges
+//! the lockfile records differently, so a slot whose children were
+//! re-recorded after the announcement heals there.
 
 use pnpm_config::{
     Config,
@@ -18,7 +18,9 @@ use pnpm_config::{
 };
 use pnpm_deps_restorer::{
     ImportIndexedDirOpts,
+    PlacedSlots,
     SkippedSnapshots,
+    SlotChildren,
     VirtualStoreLayout,
     create_symlink_layout,
     import_indexed_dir,
@@ -53,7 +55,6 @@ use std::{
         atomic::{
             AtomicBool,
             AtomicU8,
-            AtomicUsize,
             Ordering,
         },
     },
@@ -87,7 +88,7 @@ struct Shared {
     mem_cache: Arc<MemCache>,
     permits: Semaphore,
     closing: AtomicBool,
-    materialized: AtomicUsize,
+    placed: Mutex<PlacedSlots>,
 }
 
 impl<Reporter: pnpm_reporter::Reporter + 'static> EarlyMaterializer<Reporter> {
@@ -106,7 +107,7 @@ impl<Reporter: pnpm_reporter::Reporter + 'static> EarlyMaterializer<Reporter> {
                 mem_cache,
                 permits: Semaphore::new(permits),
                 closing: AtomicBool::new(false),
-                materialized: AtomicUsize::new(0),
+                placed: Mutex::new(PlacedSlots::new()),
             }),
             tasks: Mutex::new(JoinSet::new()),
             slots: Mutex::new(HashMap::new()),
@@ -145,6 +146,7 @@ impl<Reporter: pnpm_reporter::Reporter + 'static> EarlyMaterializer<Reporter> {
             return;
         };
         let job = SlotJob {
+            key: key.clone(),
             mem_cache_key: package_mem_cache_key(package_url, Some(integrity.integrity()), false),
             package_url: package_url.to_string(),
             self_name: name_ver.name.clone(),
@@ -161,12 +163,12 @@ impl<Reporter: pnpm_reporter::Reporter + 'static> EarlyMaterializer<Reporter> {
 
     /// Stop scheduling, wait for the tasks in flight, and remove the
     /// slots of packages the final install does not materialize.
-    /// Returns the number of slots materialized.
+    /// Returns the slots materialized.
     pub(crate) async fn finish(
         &self,
         is_wanted: impl Fn(&PackageKey) -> bool,
         logged_methods: &AtomicU8,
-    ) -> usize {
+    ) -> PlacedSlots {
         self.shared.closing.store(true, Ordering::Release);
         let mut tasks = std::mem::take(&mut *lock(&self.tasks));
         while tasks.join_next().await.is_some() {}
@@ -187,7 +189,9 @@ impl<Reporter: pnpm_reporter::Reporter + 'static> EarlyMaterializer<Reporter> {
             })
             .await;
         }
-        self.shared.materialized.load(Ordering::Acquire)
+        let mut placed = std::mem::take(&mut *lock(&self.shared.placed));
+        placed.retain(|key, _| is_wanted(key));
+        placed
     }
 }
 
@@ -210,7 +214,7 @@ fn can_early_materialize(resolution: &LockfileResolution, package_url: &str, pkg
 /// skipped.
 fn required_dependencies(
     children: &[pnpm_resolving_deps_resolver::FinalizedChild],
-) -> HashMap<PkgName, SnapshotDepRef> {
+) -> SlotChildren {
     children
         .iter()
         .filter(|child| !child.optional)
@@ -223,12 +227,13 @@ fn required_dependencies(
 }
 
 struct SlotJob {
+    key: PackageKey,
     mem_cache_key: String,
     package_url: String,
     self_name: PkgName,
     virtual_node_modules_dir: PathBuf,
     package_dir: PathBuf,
-    dependencies: HashMap<PkgName, SnapshotDepRef>,
+    dependencies: SlotChildren,
 }
 
 impl SlotJob {
@@ -269,7 +274,7 @@ impl SlotJob {
         }
     }
     fn import_slot<Reporter: pnpm_reporter::Reporter>(
-        &self,
+        self,
         shared: &Shared,
         cached: &CachedTarball,
     ) -> Result<(), String> {
@@ -300,7 +305,7 @@ impl SlotJob {
             )
             .map_err(|error| error.to_string())?;
         }
-        shared.materialized.fetch_add(1, Ordering::AcqRel);
+        lock(&shared.placed).insert(self.key, self.dependencies);
         Ok::<(), String>(())
     }
 }

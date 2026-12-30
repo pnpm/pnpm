@@ -301,6 +301,7 @@ impl SeededStoreInstall {
             importers: &HashMap::new(),
 
             dir_clone_cache: None,
+            placed_slots: None,
 
             link_concurrency_probe: None,
         }
@@ -433,6 +434,38 @@ fn directory_metadata(directory: &str) -> PackageMetadata {
         bundled_dependencies: None,
         peer_dependencies: None,
         peer_dependencies_meta: None,
+    }
+}
+
+#[test]
+fn only_a_finished_package_with_plain_files_keeps_its_placed_slot() {
+    let key: PackageKey = "foo@1.0.0".parse().unwrap();
+    let snapshot = SnapshotEntry::default();
+    let cas_paths = pnpm_fs::CasPaths::new();
+    let placed = crate::PlacedSlots::from([(key.clone(), crate::SlotChildren::new())]);
+    let plain = crate::SlotImportSource {
+        is_mutable: false,
+        source_exists: true,
+        force: false,
+        awaits_build: false,
+        needs_build: false,
+    };
+    let is_kept = |source, placed| {
+        let slot =
+            super::slot_linking::SlotLink { source, ..slot_link(&key, &snapshot, &cas_paths, &[]) };
+        super::slot_linking::placed_children(&slot, placed).is_some()
+    };
+
+    assert!(is_kept(plain, Some(&placed)));
+    assert!(!is_kept(plain, None));
+    assert!(!is_kept(plain, Some(&crate::PlacedSlots::new())));
+    for source in [
+        crate::SlotImportSource { force: true, ..plain },
+        crate::SlotImportSource { is_mutable: true, ..plain },
+        crate::SlotImportSource { needs_build: true, ..plain },
+        crate::SlotImportSource { awaits_build: true, ..plain },
+    ] {
+        assert!(!is_kept(source, Some(&placed)), "{source:?}");
     }
 }
 

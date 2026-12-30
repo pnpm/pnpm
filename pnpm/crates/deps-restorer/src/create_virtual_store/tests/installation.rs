@@ -185,6 +185,7 @@ async fn shared_store_context_materializes_a_warm_package() {
         importers: &HashMap::new(),
 
         dir_clone_cache: None,
+        placed_slots: None,
 
         link_concurrency_probe: None,
     }

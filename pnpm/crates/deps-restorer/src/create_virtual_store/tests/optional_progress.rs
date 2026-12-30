@@ -147,6 +147,7 @@ async fn install_unfetchable_optional_dependency(progress_reported: &SharedRepor
         importers: &HashMap::new(),
 
         dir_clone_cache: None,
+        placed_slots: None,
 
         link_concurrency_probe: None,
     }

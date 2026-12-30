@@ -185,6 +185,7 @@ async fn materialize<Report: Reporter>(
         importers: installer.importers,
         selection: installer.selection,
         dir_clone_cache: None,
+        placed_slots: None,
         #[cfg(test)]
         link_concurrency_probe: None,
     };

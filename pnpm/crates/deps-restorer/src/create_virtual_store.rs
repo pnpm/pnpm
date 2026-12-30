@@ -300,6 +300,9 @@ pub struct CreateVirtualStore<'a> {
     /// when [`crate::DirCloneCache::eligible`] holds. Threaded into
     /// every slot link whose source tree is eligible for a directory clone.
     pub dir_clone_cache: Option<&'a crate::DirCloneCache<'a>>,
+    /// The slots this install already finished, whose files and unchanged
+    /// child links the link pass leaves alone.
+    pub placed_slots: Option<&'a crate::PlacedSlots>,
     #[cfg(test)]
     pub link_concurrency_probe:
         Option<&'a crate::create_virtual_dir_by_snapshot::tests::LinkConcurrencyProbe>,
