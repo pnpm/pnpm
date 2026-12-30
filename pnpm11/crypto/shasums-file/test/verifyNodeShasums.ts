@@ -2,6 +2,8 @@ import { expect, test } from '@jest/globals'
 import { fetchVerifiedNodeShasums } from '@pnpm/crypto.shasums-file'
 import * as openpgp from 'openpgp'
 
+import { NODE_RELEASE_KEYS } from '../src/nodeReleaseKeys.js'
+
 const SHASUMS_URL = 'https://nodejs.example.test/download/release/v22.11.0/SHASUMS256.txt'
 const SHASUMS = 'deadbeef'.repeat(8) + '  node-v22.11.0-darwin-arm64.tar.gz\n'
 
@@ -64,4 +66,9 @@ test('throws when the signature file is missing', async () => {
   })
 
   await expect(fetchVerifiedNodeShasums(fetch, SHASUMS_URL, [key])).rejects.toThrow(/SHASUMS256.txt.sig/)
+})
+
+test.each(NODE_RELEASE_KEYS)('the bundled key $fingerprint is readable and matches its fingerprint', async ({ fingerprint, armoredKey }) => {
+  const key = await openpgp.readKey({ armoredKey })
+  expect(key.getFingerprint().toUpperCase()).toBe(fingerprint)
 })

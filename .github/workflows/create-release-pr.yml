@@ -82,13 +82,15 @@ jobs:
     # on the PR, so a trust-root change cannot hide in a large version-bump diff.
     # The npm keys changeset names every product that embeds them; the intents
     # of products this run does not release stay pending for their next one.
+    # The run id keeps each intent id unique: the bump skips an id that the ledger
+    # already records.
     - name: Add changesets for refreshed keys
       id: keys
       run: |
         drifted=""
         if ! git diff --quiet -- .config/npm-signing-keys.json; then
           drifted="npm registry signing keys"
-          cat > .changeset/release-refresh-npm-signing-keys.md <<'EOF'
+          cat > ".changeset/release-refresh-npm-signing-keys-${GITHUB_RUN_ID}.md" <<'EOF'
         ---
         "@pnpm/deps.security.signatures": patch
         "pnpm": patch
@@ -99,7 +101,7 @@ jobs:
         fi
         if ! git diff --quiet -- pnpm11/crypto/shasums-file/src/nodeReleaseKeys.ts; then
           drifted="${drifted:+$drifted and }Node.js release keys"
-          cat > .changeset/release-refresh-node-release-keys.md <<'EOF'
+          cat > ".changeset/release-refresh-node-release-keys-${GITHUB_RUN_ID}.md" <<'EOF'
         ---
         "@pnpm/crypto.shasums-file": patch
         "pnpm": patch

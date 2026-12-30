@@ -973,6 +973,10 @@
   dir: pnpm11/crypto/shasums-file
   intents:
     - pnpm-update-23916c3d
+"@pnpm/crypto.shasums-file@1100.2.11":
+  dir: pnpm11/crypto/shasums-file
+  intents:
+    - release-refresh-node-release-keys-52794150615
 "@pnpm/crypto.shasums-file@1100.2.3":
   dir: pnpm11/crypto/shasums-file
   intents:
@@ -10957,6 +10961,7 @@ pnpm@11.29.2:
     - 18736-gvs-esm-loader-module-package-entry-point
     - git-subdirectory-build-scripts
     - preferred-versions-without-copy
+    - release-refresh-node-release-keys-52794150615
     - run-ignores-scope-registry-changes
     - runtime-engine-check-followup
     - tar-audit-fixes
