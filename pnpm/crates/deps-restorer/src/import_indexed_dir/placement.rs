@@ -19,11 +19,11 @@ use pnpm_fs::{
 };
 use pnpm_reporter::Reporter;
 use rayon::prelude::*;
-use rustc_hash::{
-    FxHashMap,
-    FxHashSet,
-};
 use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
     fs,
     io,
     path::{
@@ -143,7 +143,7 @@ fn entries_by_target_dir<'a>(
     cas_paths: &'a pnpm_fs::CasPaths,
     marker: Option<&str>,
 ) -> Vec<Vec<(&'a str, &'a StoreFile)>> {
-    let mut groups: FxHashMap<&str, Vec<(&str, &StoreFile)>> = FxHashMap::default();
+    let mut groups: HashMap<&str, Vec<(&str, &StoreFile)>> = HashMap::new();
     for (cleaned_entry, store_path) in cas_paths {
         if Some(cleaned_entry.as_str()) == marker {
             continue;
@@ -159,7 +159,10 @@ fn entries_by_target_dir<'a>(
 /// The directory of `entry`, a `/`-separated path in a package. Empty for a
 /// file at the package root.
 fn parent_dir(entry: &str) -> &str {
-    entry.rsplit_once('/').map_or("", |(parent, _)| parent)
+    entry
+        .rsplit_once('/')
+        .map(|(parent, _)| parent)
+        .unwrap_or_default()
 }
 
 pub(super) fn create_indexed_dirs(
@@ -167,7 +170,7 @@ pub(super) fn create_indexed_dirs(
     cas_paths: &pnpm_fs::CasPaths,
     placement: Placement,
 ) -> Result<(), ImportIndexedDirError> {
-    let rel_dirs: FxHashSet<&str> = cas_paths
+    let rel_dirs: HashSet<&str> = cas_paths
         .keys()
         .map(|entry| parent_dir(entry))
         .filter(|parent| !parent.is_empty())
@@ -220,7 +223,7 @@ fn place_entry<Reporter: self::Reporter>(
     };
     let store_path = source.as_ref();
     match placement {
-        Placement::Staged | Placement::Fresh => {
+        Placement::Fresh => {
             import_into_fresh_target::<Reporter>(logged_methods, import_method, store_path, target)
                 .map_err(ImportIndexedDirError::LinkFile)
         }
@@ -234,8 +237,9 @@ fn place_entry<Reporter: self::Reporter>(
     }
 }
 
-/// The completion marker is placed atomically wherever a reader can see the
-/// directory, so none observes it half-written. A repair adds the
+/// The completion marker is always placed atomically, in either placement, so
+/// no reader observes it half-written, and it replaces an entry whose name
+/// differs only in case where the file system ignores case. A repair adds the
 /// clearing pass, since the marker path may hold a directory in a tree
 /// damaged badly enough to need one.
 fn place_marker<Reporter: self::Reporter>(
@@ -250,15 +254,6 @@ fn place_marker<Reporter: self::Reporter>(
     else {
         return Ok(());
     };
-    if placement == Placement::Staged {
-        return import_into_fresh_target::<Reporter>(
-            logged_methods,
-            import_method,
-            &store_path,
-            target,
-        )
-        .map_err(ImportIndexedDirError::LinkFile);
-    }
     if placement == Placement::Repair {
         clear_dir_blocking_file::<Host>(target)?;
     }
