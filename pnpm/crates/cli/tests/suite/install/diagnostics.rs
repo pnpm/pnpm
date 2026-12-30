@@ -1,6 +1,7 @@
 use crate::_utils::{
     flatten_report,
     ndjson_records,
+    pnpm_in,
 };
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
@@ -211,6 +212,32 @@ fn ndjson_reports_early_directory_errors() {
             .expect("error message")
             .contains("missing-directory"),
     );
+}
+
+#[test]
+fn a_broken_root_manifest_is_named() {
+    let project = tempfile::tempdir().expect("create project");
+    let project_dir = dunce::canonicalize(project.path()).expect("canonicalize project");
+    let manifest_path = project_dir.join("package.json");
+    fs::write(&manifest_path, r#"{"name":"app",}"#).expect("write broken manifest");
+
+    for args in [&["install"][..], &["add", "foo"], &["remove", "foo"], &["update"]] {
+        let output = pnpm_in(&project_dir)
+            .with_args(args)
+            .assert()
+            .failure();
+        let stderr = String::from_utf8_lossy(&output.get_output().stderr);
+        eprintln!("{args:?}: {stderr}");
+        let report = flatten_report(&stderr);
+        assert!(report.contains("ERR_PNPM_PACKAGE_MANIFEST_SERIALIZATION_ERROR"), "{args:?}");
+        assert!(
+            report.contains(&flatten_report(&format!(
+                "Failed to parse {}: trailing comma at line 1 column 15",
+                manifest_path.display(),
+            ))),
+            "{args:?}",
+        );
+    }
 }
 
 #[test]
