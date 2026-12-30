@@ -132,8 +132,8 @@ fn reject_shadowed_setting(
     let mut value = &document[section];
     let mut nested = section.to_owned();
     for field in path_in_section {
-        // A scalar `fetch.retry` holds the count.
-        if *field == "count" && value.is_number() {
+        // A scalar `fetch.retries` holds `max`.
+        if *field == "max" && value.is_number() {
             break;
         }
         value = &value[*field];

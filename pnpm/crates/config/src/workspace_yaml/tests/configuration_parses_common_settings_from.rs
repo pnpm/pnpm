@@ -287,11 +287,11 @@ userAgent: my-agent/2.0
 fn parses_fetch_section_from_yaml_and_applies() {
     let yaml = r"
 fetch:
-  retry:
-    count: 7
+  retries:
+    max: 7
     factor: 4
-    minTimeout: 500ms
-    maxTimeout: 2min
+    minDelay: 500ms
+    maxDelay: 2min
   timeout: 10s
   warnTimeout: 1min
   minSpeed: 100
@@ -324,9 +324,9 @@ fetchTimeout: 60000
 }
 
 #[test]
-fn scalar_fetch_retry_sets_only_the_count() {
+fn scalar_fetch_retries_sets_only_the_max() {
     let settings: WorkspaceSettings =
-        serde_saphyr::from_str("fetch: {retry: 3}\nfetchRetries: 5\nfetchRetryFactor: 4\n")
+        serde_saphyr::from_str("fetch: {retries: 3}\nfetchRetries: 5\nfetchRetryFactor: 4\n")
             .unwrap();
     let mut config = Config::new();
     settings.apply_to(&mut config, Path::new("/irrelevant"));
@@ -373,10 +373,10 @@ fn fetch_section_rejects_invalid_durations_and_unknown_keys() {
         "{timeout: 10 s}",
         "{timeout: 2w}",
         "{timeout: 18446744073709551615s}",
-        "{retry: 10s}",
-        "{retry: {count: 10s}}",
-        "{retry: {retries: 3}}",
-        "{retries: 3}",
+        "{retries: 10s}",
+        "{retries: {max: 10s}}",
+        "{retries: {count: 3}}",
+        "{retry: 3}",
         "{fetchTimeout: 10s}",
     ] {
         assert!(

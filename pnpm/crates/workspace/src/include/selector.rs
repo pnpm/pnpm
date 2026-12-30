@@ -199,12 +199,12 @@ fn add_init_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
 }
 
 /// The path of each field in the `fetch` section, with the flat setting it
-/// groups. A scalar `retry` stands for `retry.count`.
+/// groups. A scalar `retries` stands for `retries.max`.
 pub const FETCH_FIELD_ALIASES: [(&[&str], &str); 7] = [
-    (&["retry", "count"], "fetchRetries"),
-    (&["retry", "factor"], "fetchRetryFactor"),
-    (&["retry", "minTimeout"], "fetchRetryMintimeout"),
-    (&["retry", "maxTimeout"], "fetchRetryMaxtimeout"),
+    (&["retries", "max"], "fetchRetries"),
+    (&["retries", "factor"], "fetchRetryFactor"),
+    (&["retries", "minDelay"], "fetchRetryMintimeout"),
+    (&["retries", "maxDelay"], "fetchRetryMaxtimeout"),
     (&["timeout"], "fetchTimeout"),
     (&["warnTimeout"], "fetchWarnTimeoutMs"),
     (&["minSpeed"], "fetchMinSpeedKiBps"),
@@ -223,7 +223,7 @@ fn defines_fetch_field(section: &Value, path: &[&str]) -> bool {
     for field in path {
         match value.get(field) {
             Some(nested) => value = nested,
-            None => return *field == "count" && !value.is_mapping() && !value.is_null(),
+            None => return *field == "max" && !value.is_mapping() && !value.is_null(),
         }
     }
     !value.is_null()

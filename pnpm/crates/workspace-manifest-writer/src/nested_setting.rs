@@ -217,11 +217,11 @@ fn set_field(
         *mode = serde_json::json!({ "mode": mode });
     }
     if key == "fetch"
-        && let ["retry", retry_field] = fields
-        && (!value.is_null() || *retry_field == "count")
-        && let Some(count @ Value::Number(_)) = document.pointer_mut("/fetch/retry")
+        && let ["retries", retry_field] = fields
+        && (!value.is_null() || *retry_field == "max")
+        && let Some(max @ Value::Number(_)) = document.pointer_mut("/fetch/retries")
     {
-        *count = serde_json::json!({ "count": count });
+        *max = serde_json::json!({ "max": max });
     }
     let mut parent = document;
     for name in std::iter::once(key).chain(parents.iter().copied()) {

@@ -236,7 +236,7 @@ impl TryFrom<FetchDurationInput> for FetchDuration {
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FetchSettings {
-    pub retry: Option<FetchRetry>,
+    pub retries: Option<FetchRetries>,
     pub timeout: Option<FetchDuration>,
     pub warn_timeout: Option<FetchDuration>,
     pub min_speed: Option<u64>,
@@ -244,25 +244,25 @@ pub struct FetchSettings {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
-pub enum FetchRetry {
-    Count(u32),
-    Section(FetchRetrySettings),
+pub enum FetchRetries {
+    Max(u32),
+    Section(FetchRetriesSettings),
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct FetchRetrySettings {
-    pub count: Option<u32>,
+pub struct FetchRetriesSettings {
+    pub max: Option<u32>,
     pub factor: Option<u32>,
-    pub min_timeout: Option<FetchDuration>,
-    pub max_timeout: Option<FetchDuration>,
+    pub min_delay: Option<FetchDuration>,
+    pub max_delay: Option<FetchDuration>,
 }
 
-impl From<FetchRetry> for FetchRetrySettings {
-    fn from(retry: FetchRetry) -> Self {
-        match retry {
-            FetchRetry::Count(count) => Self { count: Some(count), ..Self::default() },
-            FetchRetry::Section(section) => section,
+impl From<FetchRetries> for FetchRetriesSettings {
+    fn from(retries: FetchRetries) -> Self {
+        match retries {
+            FetchRetries::Max(max) => Self { max: Some(max), ..Self::default() },
+            FetchRetries::Section(section) => section,
         }
     }
 }
@@ -373,16 +373,16 @@ impl WorkspaceSettings {
 
     fn flatten_fetch(&mut self) {
         let Some(section) = self.fetch.take() else { return };
-        let retry = section.retry.map(FetchRetrySettings::from).unwrap_or_default();
-        overlay_some(&mut self.fetch_retries, retry.count);
-        overlay_some(&mut self.fetch_retry_factor, retry.factor);
+        let retries = section.retries.map(FetchRetriesSettings::from).unwrap_or_default();
+        overlay_some(&mut self.fetch_retries, retries.max);
+        overlay_some(&mut self.fetch_retry_factor, retries.factor);
         overlay_some(
             &mut self.fetch_retry_mintimeout,
-            retry.min_timeout.map(|duration| duration.0),
+            retries.min_delay.map(|duration| duration.0),
         );
         overlay_some(
             &mut self.fetch_retry_maxtimeout,
-            retry.max_timeout.map(|duration| duration.0),
+            retries.max_delay.map(|duration| duration.0),
         );
         overlay_some(&mut self.fetch_timeout, section.timeout.map(|duration| duration.0));
         overlay_some(

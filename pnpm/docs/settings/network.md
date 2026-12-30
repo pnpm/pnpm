@@ -124,26 +124,26 @@ Groups the settings for retries, timeouts, and slow-request warnings.
 
 ```yaml
 fetch:
-  retry:
-    count: 3
-    maxTimeout: 2min
+  retries:
+    max: 3
+    maxDelay: 2min
   timeout: 2min
   warnTimeout: 30s
 ```
 
-To set only the number of retries, use `retry: 3`.
+To set only the number of retries, use `retries: 3`.
 
 | Field | Flat setting |
 | --- | --- |
-| `retry.count` | [`fetchRetries`](#fetchretries) |
-| `retry.factor` | [`fetchRetryFactor`](#fetchretryfactor) |
-| `retry.minTimeout` | [`fetchRetryMintimeout`](#fetchretrymintimeout) |
-| `retry.maxTimeout` | [`fetchRetryMaxtimeout`](#fetchretrymaxtimeout) |
+| `retries.max` | [`fetchRetries`](#fetchretries) |
+| `retries.factor` | [`fetchRetryFactor`](#fetchretryfactor) |
+| `retries.minDelay` | [`fetchRetryMintimeout`](#fetchretrymintimeout) |
+| `retries.maxDelay` | [`fetchRetryMaxtimeout`](#fetchretrymaxtimeout) |
 | `timeout` | [`fetchTimeout`](#fetchtimeout) |
 | `warnTimeout` | [`fetchWarnTimeoutMs`](#fetchwarntimeoutms) |
 | `minSpeed` | [`fetchMinSpeedKiBps`](#fetchminspeedkibps) |
 
-The timeout fields accept a whole number of milliseconds, or a whole number followed by `ms`, `s`, `m`, `min`, `h`, or `d`.
+The timeout and delay fields accept a whole number of milliseconds, or a whole number followed by `ms`, `s`, `m`, `min`, `h`, or `d`.
 
 pnpm does not read `fetch` from environment variables. Use the variable of the flat setting, such as `PNPM_CONFIG_FETCH_TIMEOUT`.
 
@@ -163,21 +163,21 @@ How many times to retry if pnpm fails to fetch from the registry.
 * Default: **10**
 * Type: **Number**
 
-The exponential factor for retry backoff.
+How much longer pnpm waits before each further retry. The first retry waits [`fetchRetryMintimeout`](#fetchretrymintimeout). Each later wait is the previous one multiplied by this factor, up to [`fetchRetryMaxtimeout`](#fetchretrymaxtimeout). With the defaults, the first retry waits 10 seconds and the second waits 60 seconds.
 
 ### fetchRetryMintimeout
 
 * Default: **10000 (10 seconds)**
 * Type: **Number**
 
-The lower bound (in milliseconds) of the retry exponential backoff.
+How long to wait before the first retry, in milliseconds.
 
 ### fetchRetryMaxtimeout
 
 * Default: **60000 (1 minute)**
 * Type: **Number**
 
-The upper bound (in milliseconds) of the retry exponential backoff.
+The longest wait between retries, in milliseconds.
 
 ### fetchTimeout
 

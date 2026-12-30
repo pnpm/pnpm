@@ -1075,18 +1075,18 @@ fn global_fetch_field_applies_and_guards_its_flat_setting() {
 }
 
 #[test]
-fn setting_a_fetch_retry_field_keeps_the_scalar_count() {
+fn setting_a_fetch_retries_field_keeps_the_scalar_max() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let path = workspace.join("pnpm-workspace.yaml");
-    fs::write(&path, "fetch:\n  retry: 7\n").unwrap();
+    fs::write(&path, "fetch:\n  retries: 7\n").unwrap();
     let refused = pnpm_in(&workspace)
         .with_args(["config", "set", "--location=project", "fetchRetries", "3"])
         .output()
         .unwrap();
     assert!(!refused.status.success(), "{refused:?}");
-    assert_eq!(fs::read_to_string(&path).unwrap(), "fetch:\n  retry: 7\n");
+    assert_eq!(fs::read_to_string(&path).unwrap(), "fetch:\n  retries: 7\n");
     pnpm_in(&workspace)
-        .with_args(["config", "set", "--location=project", "fetch.retry.minTimeout", "2s"])
+        .with_args(["config", "set", "--location=project", "fetch.retries.minDelay", "2s"])
         .assert()
         .success();
     for (key, expected) in [("fetchRetries", "7\n"), ("fetchRetryMintimeout", "2000\n")] {
@@ -1100,7 +1100,7 @@ fn setting_a_fetch_retry_field_keeps_the_scalar_count() {
 }
 
 #[test]
-fn deleting_the_fetch_retry_count_handles_both_spellings() {
+fn deleting_fetch_retries_max_handles_both_spellings() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let path = workspace.join("pnpm-workspace.yaml");
     let delete = |field: &str| {
@@ -1109,15 +1109,15 @@ fn deleting_the_fetch_retry_count_handles_both_spellings() {
             .assert()
             .success();
     };
-    for retry in ["7", "{count: 7}"] {
-        let original = format!("fetch: {{retry: {retry}, timeout: 5000}}\n");
+    for retries in ["7", "{max: 7}"] {
+        let original = format!("fetch: {{retries: {retries}, timeout: 5000}}\n");
         fs::write(&path, &original).unwrap();
-        delete("fetch.retry.factor");
+        delete("fetch.retries.factor");
         assert_eq!(fs::read_to_string(&path).unwrap(), original);
-        delete("fetch.retry.count");
+        delete("fetch.retries.max");
         let text = fs::read_to_string(&path).unwrap();
         let saved: serde_json::Value = serde_saphyr::from_str(&text).unwrap();
-        assert_eq!(saved, serde_json::json!({"fetch": {"retry": {}, "timeout": 5000}}), "{text}");
+        assert_eq!(saved, serde_json::json!({"fetch": {"retries": {}, "timeout": 5000}}), "{text}");
         pnpm_in(&workspace)
             .with_args(["config", "get", "fetchTimeout"])
             .assert()

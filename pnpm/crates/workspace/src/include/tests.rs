@@ -1354,11 +1354,11 @@ fn a_delegated_init_section_owns_the_fields_it_sets() {
 #[test]
 fn grouped_fetch_settings_cannot_override_another_owner() {
     for (key, value) in [
-        ("fetchRetries", "{retry: 2}"),
-        ("fetchRetries", "{retry: {count: 2}}"),
-        ("fetchRetryFactor", "{retry: {factor: 2}}"),
-        ("fetchRetryMintimeout", "{retry: {minTimeout: 1s}}"),
-        ("fetchRetryMaxtimeout", "{retry: {maxTimeout: 1s}}"),
+        ("fetchRetries", "{retries: 2}"),
+        ("fetchRetries", "{retries: {max: 2}}"),
+        ("fetchRetryFactor", "{retries: {factor: 2}}"),
+        ("fetchRetryMintimeout", "{retries: {minDelay: 1s}}"),
+        ("fetchRetryMaxtimeout", "{retries: {maxDelay: 1s}}"),
         ("fetchTimeout", "{timeout: 1s}"),
         ("fetchWarnTimeoutMs", "{warnTimeout: 1s}"),
         ("fetchMinSpeedKiBps", "{minSpeed: 2}"),
@@ -1376,8 +1376,8 @@ fn grouped_fetch_settings_cannot_override_another_owner() {
 fn unset_fetch_fields_leave_flat_settings_to_their_owner() {
     for value in [
         "null",
-        "{retry: null, timeout: null, warnTimeout: null, minSpeed: null}",
-        "{retry: {count: null, factor: null, minTimeout: null, maxTimeout: null}}",
+        "{retries: null, timeout: null, warnTimeout: null, minSpeed: null}",
+        "{retries: {max: null, factor: null, minDelay: null, maxDelay: null}}",
     ] {
         let dir = workspace(&[
             (
