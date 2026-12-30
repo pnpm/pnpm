@@ -31,6 +31,10 @@ macro_rules! setting_flags {
         #[derive(Debug, Default, clap::Args)]
         #[group(skip)]
         pub(crate) struct SettingFlags {
+            // Build hosts append this flag to install commands (pnpm/pnpm#14346).
+            #[arg(long = "unsafe-perm", alias = "no-unsafe-perm", global = true, hide = true)]
+            #[arg(num_args = 0..=1, require_equals = true, default_missing_value = "true")]
+            pub(crate) unsafe_perm: Option<bool>,
             $(
                 #[arg(long = $key, global = true, hide = true, value_parser = parse_choice::<$choice>)]
                 pub(crate) $option: Option<$choice>,
