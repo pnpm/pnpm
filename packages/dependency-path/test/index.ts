@@ -97,8 +97,8 @@ test('depPathToFilename()', () => {
   expect(depPathToFilename('/foo@1.0.0(react@16.0.0(react-dom@1.0.0))(react-dom@16.0.0)', 120)).toBe('foo@1.0.0_react@16.0.0_react-dom@1.0.0__react-dom@16.0.0')
 
   const filename = depPathToFilename('file:test/foo-1.0.0.tgz_foo@2.0.0', 120)
-  expect(filename).toBe('file+test+foo-1.0.0.tgz_foo@2.0.0')
-  expect(filename).not.toContain(':')
+  expect(filename).toMatch(/^file\+test\+foo-1\.0\.0\.tgz_foo@2\.0\.0_[0-9a-f]{32}$/)
+  expect(depPathToFilename('foo@file:packages/foo_bar', 120)).toBe('foo@file+packages+foo_bar')
 
   expect(depPathToFilename('foo@file:packages/foo(react@18.0.0)', 120)).toBe('foo@file+packages+foo_react@18.0.0')
   expect(depPathToFilename('abcd/'.repeat(200), 120)).toBe('abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+abcd+ab_e7c10c3598ebbc0ca640b6524c68e602') // cspell:disable-line
@@ -193,4 +193,13 @@ test.each(['https://example.com/', 'file:'])('distinguishes escaped %s paths in 
   const first = `foo@1.0.0(peer@${scheme}a+b)`
   const second = `foo@1.0.0(peer@${scheme}a/b)`
   expect(depPathToFilename(first, 120)).not.toBe(depPathToFilename(second, 120))
+})
+
+test.each([
+  ['(bar@1.0.0)', '_bar@1.0.0'],
+  ['(@scope/bar@1.0.0)', '_@scope/bar@1.0.0'],
+  ['(patch_hash=0000)', '_patch_hash=0000'],
+  ['(bar@1.0.0)(qar@1.0.0)', '_bar@1.0.0(qar@1.0.0)'],
+])('distinguishes a file dependency with the suffix %s from the literal path %s', (suffix, literal) => {
+  expect(depPathToFilename(`foo@file:pkg${suffix}`, 120)).not.toBe(depPathToFilename(`foo@file:pkg${literal}`, 120))
 })

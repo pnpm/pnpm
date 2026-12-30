@@ -229,7 +229,9 @@ function hasAmbiguousEscape (depPath: string, filename: string): boolean {
   // Reserve the suffix for generated names. A literal path can have the same shape.
   if (/_[0-9a-f]{32}$/.test(filename)) return true
   if (suffix && !version.startsWith('file:')) return true
-  return /[+\\:*?"<>|#()]/.test(location)
+  if (/[+\\:*?"<>|#()]/.test(location)) return true
+  // A literal file path can look like a path with an escaped peer or patch suffix.
+  return version.startsWith('file:') && /_(?:.+@|patch_hash=)/.test(location)
 }
 
 function depPathToFilenameUnescaped (depPath: string): string {
