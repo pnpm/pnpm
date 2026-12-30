@@ -29,8 +29,9 @@ second time. It reads `devEngines.packageManager`, or else `packageManager`, fro
 the project's manifest (the workspace root's, for a workspace project) the way
 pnpm reads it to switch versions. A range resolves to the version `pnpm-lock.yaml`
 records while that is still in range, so the pnpm installed is the one the project
-then runs, with no second download. Outside a project, or in one that pins no
-pnpm, it installs `latest`.
+then runs, with no second download. If the workspace sets `lockfile: false`, the
+lockfile is not read. Outside a project, or in one that pins no pnpm, it installs
+`latest`.
 
 Then open a new terminal, or source the file the installer names in its output.
 

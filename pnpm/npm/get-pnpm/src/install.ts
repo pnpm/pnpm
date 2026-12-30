@@ -47,7 +47,8 @@ Arguments:
                      or packageManager in its manifest, or the workspace
                      root's for a workspace project, the way pnpm reads it. A
                      range resolves to the version pnpm-lock.yaml records
-                     while that is still in range.
+                     while that is still in range, unless the workspace sets
+                     "lockfile: false".
 
 Options:
   --no-modify-path   Install pnpm without adding it to PATH: leave the shell
