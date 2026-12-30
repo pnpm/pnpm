@@ -62,7 +62,7 @@ export function pnpmHomeDir (env: NodeJS.ProcessEnv = process.env, platform: Nod
 
 /**
  * The `pnpm` each shell would find ahead of the one `pnpm setup` installed
- * under `pnpmHome`. Shells that agree share a single result.
+ * under `pnpmHome`. Shells whose results have the same fix share a single one.
  *
  * A `pnpm` from another installer (npm, Homebrew, Corepack, Volta, Scoop)
  * that sits ahead of `$PNPM_HOME/bin` on PATH keeps running after the
@@ -102,13 +102,18 @@ function mergeWindowsShadowingResults (
   commandPrompt: ShadowingPnpm | undefined,
   powerShell: ShadowingPnpm | undefined
 ): ShadowingPnpm[] {
-  if (commandPrompt?.executable === powerShell?.executable && commandPrompt?.binOnPath === powerShell?.binOnPath) {
-    return powerShell == null ? [] : [powerShell]
-  }
+  if (commandPrompt != null && powerShell != null && haveSameFix(commandPrompt, powerShell)) return [commandPrompt]
   const matches: ShadowingPnpm[] = []
   if (commandPrompt != null) matches.push({ ...commandPrompt, shell: 'Command Prompt' })
   if (powerShell != null) matches.push({ ...powerShell, shell: 'PowerShell' })
   return matches
+}
+
+/** npm and Corepack write a shim for each shell into one directory, and one fix covers them all. */
+function haveSameFix (left: ShadowingPnpm, right: ShadowingPnpm): boolean {
+  return left.origin === right.origin &&
+    left.binOnPath === right.binOnPath &&
+    sameDir(path.dirname(left.executable), path.dirname(right.executable))
 }
 
 function findShadowingExecutable ([executable, ...others]: string[], pnpmHome: string): ShadowingPnpm | undefined {

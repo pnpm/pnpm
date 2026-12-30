@@ -141,7 +141,7 @@ describe('findShadowingPnpm', () => {
 
   test('PowerShell prefers pnpm.ps1 to pnpm.cmd when .CMD precedes .PS1 in PATHEXT', () => {
     const other = tempRoot()
-    const commandPromptShim = writeExecutable(other, 'pnpm.cmd')
+    const commandPromptShim = writeExecutable(other, 'pnpm.cmd', '@corepack pnpm %*\r\n')
     const powerShellShim = writeExecutable(other, 'pnpm.ps1')
 
     assert.deepEqual(findShadowingPnpm(tempRoot(), {
@@ -150,7 +150,7 @@ describe('findShadowingPnpm', () => {
       pathExt: '.CMD;.PS1',
     }), [{
       executable: commandPromptShim,
-      origin: 'unknown',
+      origin: 'corepack',
       binOnPath: false,
       shell: 'Command Prompt',
     }, {
@@ -158,6 +158,22 @@ describe('findShadowingPnpm', () => {
       origin: 'unknown',
       binOnPath: false,
       shell: 'PowerShell',
+    }])
+  })
+
+  test('reports the shims that npm writes for both shells once', () => {
+    const npmDir = tempRoot()
+    const executable = writeExecutable(npmDir, 'pnpm.cmd', '"%dp0%\\node_modules\\pnpm\\bin\\pnpm.mjs" %*\r\n')
+    writeExecutable(npmDir, 'pnpm.ps1', '& "$basedir/node_modules/pnpm/bin/pnpm.mjs" $args\n')
+
+    assert.deepEqual(findShadowingPnpm(tempRoot(), {
+      pathEnv: npmDir,
+      platform: 'win32',
+      pathExt: '.EXE;.CMD',
+    }), [{
+      executable,
+      origin: 'npm',
+      binOnPath: false,
     }])
   })
 
