@@ -1,5 +1,8 @@
 //! Moving an update's declared ranges onto the versions it resolved.
 
+mod injected_copies;
+use injected_copies::apply_injected_copy_bumps;
+
 #[cfg(feature = "runtime-provisioning")]
 use crate::runtime_specifier::{
     node_runtime_version_spec,
@@ -15,8 +18,6 @@ use pnpm_engine_runtime_node_resolver::parse_node_specifier;
 use pnpm_lockfile::{
     ImporterDepVersion,
     Lockfile,
-    LockfileResolution,
-    PackageMetadata,
     PkgName,
     ProjectSnapshot,
     ResolvedDependencyMap,
@@ -46,10 +47,6 @@ use std::{
         BTreeMap,
         HashMap,
         HashSet,
-    },
-    path::{
-        Path,
-        PathBuf,
     },
     sync::Mutex,
 };
@@ -339,84 +336,6 @@ fn apply_importer_bumps(lockfile: &mut Lockfile, manifests: &ImporterBumps) {
             }
         }
     }
-}
-
-/// Move the ranges that the directory packages copied from a bumped importer
-/// record. Only an entry that still carries the declared text moves, because a
-/// manifest hook may have given the copy another range.
-fn apply_injected_copy_bumps(
-    lockfile: &mut Lockfile,
-    manifests: &ImporterBumps,
-    declarations: &ImporterDeclarations<'_>,
-) {
-    if manifests.is_empty() {
-        return;
-    }
-    let importer_by_dir = importers_by_copied_dir(lockfile, manifests);
-    for metadata in lockfile.packages.iter_mut().flat_map(HashMap::values_mut) {
-        let LockfileResolution::Directory(directory) = &metadata.resolution else { continue };
-        let Some(importer_id) = importer_by_dir.get(&directory.source_dir(Path::new(""))) else {
-            continue;
-        };
-        for bump in &manifests[*importer_id] {
-            let alias = bump.alias.to_string();
-            // The copy records one range for a dependency declared in both
-            // groups, the one from `dependencies`.
-            if bump.manifest_group == DependencyGroup::Optional
-                && declarations.declares(importer_id, DependencyGroup::Prod, &alias)
-            {
-                continue;
-            }
-            for recorded in recorded_ranges_mut(metadata, bump.manifest_group) {
-                if let Some(range) = recorded
-                    .get_mut(&alias)
-                    .filter(|range| **range == bump.declared)
-                {
-                    range.clone_from(&bump.bumped);
-                }
-            }
-        }
-    }
-}
-
-/// The bumped importers by each directory a copy of them is made from,
-/// relative to the lockfile: the project, and the `publishConfig.directory`
-/// injected in place of it.
-fn importers_by_copied_dir<'a>(
-    lockfile: &Lockfile,
-    manifests: &'a ImporterBumps,
-) -> HashMap<PathBuf, &'a str> {
-    let mut importer_by_dir = HashMap::new();
-    for importer_id in manifests.keys() {
-        let project_dir = Path::new(importer_id);
-        let publish_dir = lockfile.importers
-            .get(importer_id)
-            .and_then(|importer| importer.publish_directory.as_deref())
-            .map(|publish_directory| project_dir.join(publish_directory));
-        for dir in std::iter::once(project_dir.to_path_buf()).chain(publish_dir) {
-            importer_by_dir.insert(pnpm_fs::lexical_normalize(&dir), importer_id.as_str());
-        }
-    }
-    importer_by_dir
-}
-
-/// Where a directory package records the ranges its manifest declares under
-/// `group`. It records no dev dependencies.
-fn recorded_ranges_mut(
-    metadata: &mut PackageMetadata,
-    group: DependencyGroup,
-) -> impl Iterator<Item = &mut HashMap<String, String>> {
-    let specifiers = metadata.specifiers.as_mut();
-    let [first, second] = match group {
-        DependencyGroup::Prod | DependencyGroup::Optional => {
-            specifiers.map_or([None, None], |specifiers| {
-                [specifiers.dependencies.as_mut(), specifiers.optional_dependencies.as_mut()]
-            })
-        }
-        DependencyGroup::Peer => [metadata.peer_dependencies.as_mut(), None],
-        DependencyGroup::Dev => [None, None],
-    };
-    first.into_iter().chain(second)
 }
 
 fn apply_catalog_bumps(

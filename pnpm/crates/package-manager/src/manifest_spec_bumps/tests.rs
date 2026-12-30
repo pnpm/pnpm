@@ -472,7 +472,7 @@ importers:
 
 /// The ranges the copy at `key` records for `foo`: its dependency range, its
 /// optional one, and its peer one.
-fn ranges_of_copy(lockfile: &Lockfile, key: &str) -> [Option<String>; 3] {
+fn ranges_of_copy<'a>(lockfile: &'a Lockfile, key: &str) -> [Option<&'a str>; 3] {
     let metadata =
         &lockfile.packages.as_ref().expect("packages")[&key.parse().expect("parse the key")];
     let specifiers = metadata.specifiers.as_ref();
@@ -481,11 +481,11 @@ fn ranges_of_copy(lockfile: &Lockfile, key: &str) -> [Option<String>; 3] {
         specifiers.and_then(|specifiers| specifiers.optional_dependencies.as_ref()),
         metadata.peer_dependencies.as_ref(),
     ]
-    .map(|recorded| recorded.and_then(|recorded| recorded.get("foo").cloned()))
-}
-
-fn range(text: &str) -> Option<String> {
-    Some(text.to_string())
+    .map(|recorded| {
+        recorded
+            .and_then(|recorded| recorded.get("foo"))
+            .map(String::as_str)
+    })
 }
 
 #[test]
@@ -520,10 +520,10 @@ packages:
     let bumps = bumps(&[("foo", DependencyGroup::Prod, "^1.0.0")]);
     apply_without_overrides(&mut lockfile, &bumps, &BTreeMap::new());
 
-    assert_eq!(ranges_of_copy(&lockfile, "self@file:."), [range("^1.2.0"), None, range("^1.0.0")],);
-    assert_eq!(ranges_of_copy(&lockfile, "self@file:dist"), [range("^1.2.0"), None, None]);
-    assert_eq!(ranges_of_copy(&lockfile, "hooked@file:."), [range(">=1.0.0"), None, None]);
-    assert_eq!(ranges_of_copy(&lockfile, "other@file:other"), [range("^1.0.0"), None, None]);
+    assert_eq!(ranges_of_copy(&lockfile, "self@file:."), [Some("^1.2.0"), None, Some("^1.0.0")]);
+    assert_eq!(ranges_of_copy(&lockfile, "self@file:dist"), [Some("^1.2.0"), None, None]);
+    assert_eq!(ranges_of_copy(&lockfile, "hooked@file:."), [Some(">=1.0.0"), None, None]);
+    assert_eq!(ranges_of_copy(&lockfile, "other@file:other"), [Some("^1.0.0"), None, None]);
 }
 
 #[test]
@@ -548,7 +548,7 @@ packages:
     let bumps = bumps(&[("foo", DependencyGroup::Peer, "^1.0.0")]);
     apply_without_overrides(&mut lockfile, &bumps, &BTreeMap::new());
 
-    assert_eq!(ranges_of_copy(&lockfile, "self@file:."), [range("^1.0.0"), None, range("^1.2.0")],);
+    assert_eq!(ranges_of_copy(&lockfile, "self@file:."), [Some("^1.0.0"), None, Some("^1.2.0")]);
 }
 
 /// A copy records the range from `dependencies` for a dependency that
@@ -585,6 +585,6 @@ packages:
         let bumps = bumps(&[("foo", DependencyGroup::Optional, "^1.0.0")]);
         apply_without_overrides(&mut lockfile, &bumps, &importer_manifests);
 
-        assert_eq!(ranges_of_copy(&lockfile, "self@file:."), [None, range(recorded), None]);
+        assert_eq!(ranges_of_copy(&lockfile, "self@file:."), [None, Some(recorded), None]);
     }
 }
