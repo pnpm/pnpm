@@ -10,6 +10,7 @@
 //! flag flipped re-resolves.
 
 mod catalogs;
+mod edited_manifest;
 mod hardlink_refresh;
 mod relative_peers;
 

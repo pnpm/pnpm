@@ -5,6 +5,7 @@ use super::{
         configured_or_discovered_workspace_dir,
         load_workspace_projects,
         project_requires_lifecycle_scripts,
+        replace_project_manifest,
     },
     InstallDirs,
     empty_test_lockfile,
@@ -993,6 +994,35 @@ fn load_workspace_projects_discovers_symlinked_packages() {
         .collect();
 
     assert_eq!(names, vec!["root", "target-pkg"]);
+}
+
+#[test]
+fn replace_project_manifest_matches_a_project_through_a_symlinked_root() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("workspace");
+    let alias = dir.path().join("alias");
+    let names = ["app", "lib"];
+    for name in names {
+        fs::create_dir_all(root.join(name)).unwrap();
+    }
+    pnpm_fs::symlink_dir(&root, &alias).unwrap();
+    let mut projects = names.map(|name| pnpm_workspace::Project {
+        root_dir: alias.join(name),
+        manifest: PackageManifest::from_value(
+            alias.join(name).join("package.json"),
+            serde_json::json!({ "name": name }),
+        ),
+        dependency_manifest: None,
+    });
+    let edited = serde_json::json!({ "name": "lib", "dependencies": { "dep": "2.0.0" } });
+
+    replace_project_manifest(
+        &mut projects,
+        &PackageManifest::from_value(root.join("lib/package.json"), edited.clone()),
+    );
+
+    let manifests = projects.each_ref().map(|project| project.manifest.value());
+    assert_eq!(manifests, [&serde_json::json!({ "name": "app" }), &edited]);
 }
 
 #[tokio::test]
