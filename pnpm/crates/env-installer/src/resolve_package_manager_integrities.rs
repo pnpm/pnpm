@@ -65,13 +65,12 @@ pub enum RecordedEntries {
 /// [`RecordedEntries::Resync`] skips the recorded-entries fast path, so
 /// entries that look up to date but are invalid (e.g. resolutions carrying
 /// tarball URLs written by an earlier pnpm) are discarded and re-resolved.
-/// Such entries
-/// already record the version the manifest pins (only pnpm's own reading of
-/// them is at stake) so under `opts.lockfile.frozen` the re-resolution
-/// happens in memory and the lockfile is left untouched, rather than failing
-/// a command the manifest and the lockfile agree on. Entries that do not
-/// record the pinned version are the case `--frozen-lockfile` exists for and
-/// still fail.
+/// Such entries already record the version the manifest pins (only pnpm's
+/// own reading of them is at stake) so under `opts.lockfile.frozen` the
+/// re-resolution happens in memory and the lockfile is left untouched, rather
+/// than failing a command the manifest and the lockfile agree on. Entries
+/// that do not record the pinned version are the case `--frozen-lockfile`
+/// exists for and still fail.
 pub async fn resolve_package_manager_integrities(
     package_manager_deps: &[&str],
     wanted_specifier: &str,

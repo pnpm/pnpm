@@ -98,15 +98,6 @@ pub struct PublishFlags {
     pub output: PublishOutputArgs,
 }
 
-/// What one `publish` / `stage publish` invocation published: the single
-/// package summary, or the recursive path's per-package summaries (possibly
-/// empty). The two arms serialize differently under `--json` (an object vs.
-/// an array) so the split is kept rather than flattened to a `Vec`.
-pub(super) enum PublishedPackages {
-    Single(Box<PublishSummary>),
-    Recursive(Vec<PublishSummary>),
-}
-
 /// The registry endpoint a publish uploads to.
 #[derive(Debug, Clone, Copy)]
 pub(super) enum PublishTarget {
@@ -114,6 +105,15 @@ pub(super) enum PublishTarget {
     Registry,
     /// The staging endpoint, which `stage publish` uses.
     Staging,
+}
+
+/// What one `publish` / `stage publish` invocation published: the single
+/// package summary, or the recursive path's per-package summaries (possibly
+/// empty). The two arms serialize differently under `--json` (an object vs.
+/// an array) so the split is kept rather than flattened to a `Vec`.
+pub(super) enum PublishedPackages {
+    Single(Box<PublishSummary>),
+    Recursive(Vec<PublishSummary>),
 }
 
 impl PublishedPackages {
