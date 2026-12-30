@@ -59,6 +59,7 @@ use super::{
     prune_and_record_exclusions,
 };
 use crate::{
+    MatureExclusions,
     PolicyExcludes,
     PreferredVersionsOverride,
     ProjectMutation,
@@ -175,6 +176,7 @@ where
     ) -> Result<(), InstallError> {
         let (config, manifest) = (self.context.config, self.context.manifest);
         let wanted = self.context.lockfile;
+        let mature = MatureExclusions::for_install(self.lockfile_policy.frozen);
         let outcome = Box::pin(self.run_inner_impl::<Reporter>(
             options,
             tool_resolver,
@@ -194,9 +196,14 @@ where
             }
             return Ok(());
         };
-        prune_and_record_exclusions::<Reporter>(config, Some(&workspace_manifest_dir), manifest)
-            .await
-            .map_err(InstallError::WriteWorkspaceManifest)
+        prune_and_record_exclusions::<Reporter>(
+            config,
+            Some(&workspace_manifest_dir),
+            manifest,
+            mature,
+        )
+        .await
+        .map_err(InstallError::WriteWorkspaceManifest)
     }
 
     /// Whether this run owes the [`prune_and_record_exclusions`] pass over the

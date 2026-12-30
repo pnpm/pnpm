@@ -11,6 +11,7 @@ use super::super::{
 use crate::{
     AppliedSpecBumps,
     InstallError,
+    MatureExclusions,
     catalog_cleanup::{
         write_workspace_catalogs,
         write_workspace_catalogs_selected,
@@ -121,9 +122,14 @@ pub(in super::super) async fn settle_selected_update<Reporter: self::Reporter>(
     }
     set_moved_overrides(update, site, &prepared.updated_overrides)?;
     if update.version.save {
-        prune_and_record_exclusions::<Reporter>(update.config, Some(workspace_dir), manifest)
-            .await
-            .map_err(UpdateError::WriteWorkspaceManifest)?;
+        prune_and_record_exclusions::<Reporter>(
+            update.config,
+            Some(workspace_dir),
+            manifest,
+            MatureExclusions::Prune,
+        )
+        .await
+        .map_err(UpdateError::WriteWorkspaceManifest)?;
     }
     Ok(())
 }
@@ -188,6 +194,7 @@ pub(in super::super) async fn settle_update_manifest<Reporter: self::Reporter>(
             config,
             settle.workspace_dir_for_catalogs,
             manifest,
+            MatureExclusions::Prune,
         )
         .await
         .map_err(UpdateError::WriteWorkspaceManifest)?;

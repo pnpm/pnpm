@@ -1,4 +1,7 @@
-use crate::catalog_cleanup::post_install_prune;
+use crate::catalog_cleanup::{
+    MatureExclusions,
+    post_install_prune,
+};
 use pnpm_config::Config;
 use pnpm_package_manifest::PackageManifest;
 use pnpm_reporter::{
@@ -72,9 +75,14 @@ impl Workspace {
             self.path().join("package.json"),
             serde_json::json!({ "name": "project", "version": "1.0.0" }),
         );
-        post_install_prune::<Sink>(&self.config, Some(self.path()), &manifest)
-            .await
-            .expect("cleanup runs");
+        post_install_prune::<Sink>(
+            &self.config,
+            Some(self.path()),
+            &manifest,
+            MatureExclusions::Prune,
+        )
+        .await
+        .expect("cleanup runs");
         std::fs::read_to_string(self.path().join("pnpm-workspace.yaml")).unwrap_or_default()
     }
 

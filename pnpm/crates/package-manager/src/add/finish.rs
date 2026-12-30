@@ -4,6 +4,7 @@ use super::{
 };
 use crate::{
     InstallError,
+    MatureExclusions,
     injected_manifests::{
         injected_manifests_before_save,
         refresh_injected_manifests,
@@ -38,9 +39,14 @@ pub(super) async fn finish_single_add<Reporter: self::Reporter>(
             .map_err(AddError::Install)?;
     persist_manifest::<Reporter>(manifest)?;
     refresh_injected_manifests(&injected_manifests).map_err(AddError::Install)?;
-    prune_and_record_exclusions::<Reporter>(add.config, Some(workspace_dir), manifest)
-        .await
-        .map_err(AddError::WriteWorkspaceManifest)?;
+    prune_and_record_exclusions::<Reporter>(
+        add.config,
+        Some(workspace_dir),
+        manifest,
+        MatureExclusions::Prune,
+    )
+    .await
+    .map_err(AddError::WriteWorkspaceManifest)?;
     if let Some(err) = ignored_builds {
         return Err(AddError::Install(err));
     }
@@ -70,9 +76,14 @@ pub(super) async fn finish_selected_add<Reporter: self::Reporter>(
     persist_selected_manifests::<Reporter>(projects, indices)?;
     refresh_injected_manifests(&injected_manifests).map_err(AddError::Install)?;
 
-    prune_and_record_exclusions::<Reporter>(add.config, Some(workspace_dir), manifest)
-        .await
-        .map_err(AddError::WriteWorkspaceManifest)?;
+    prune_and_record_exclusions::<Reporter>(
+        add.config,
+        Some(workspace_dir),
+        manifest,
+        MatureExclusions::Prune,
+    )
+    .await
+    .map_err(AddError::WriteWorkspaceManifest)?;
     if let Some(err) = ignored_builds {
         return Err(AddError::Install(err));
     }

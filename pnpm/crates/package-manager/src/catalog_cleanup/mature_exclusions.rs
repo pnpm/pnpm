@@ -31,6 +31,22 @@ use std::{
     sync::Arc,
 };
 
+/// What a prune does with an exact version that passes the age check without
+/// its entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MatureExclusions {
+    Prune,
+    /// For a frozen install. Its result must not depend on the current date.
+    Keep,
+}
+
+impl MatureExclusions {
+    #[must_use]
+    pub const fn for_install(frozen: bool) -> Self {
+        if frozen { Self::Keep } else { Self::Prune }
+    }
+}
+
 /// The locked packages an exact-version exclusion covers.
 pub(super) struct ExcludedPackages {
     policy: Option<PackageVersionPolicy>,
@@ -39,8 +55,9 @@ pub(super) struct ExcludedPackages {
 }
 
 impl ExcludedPackages {
-    pub(super) fn new(config: &Config) -> Self {
-        let checks_age = config.minimum_release_age_exclude_prune
+    pub(super) fn new(config: &Config, mature: MatureExclusions) -> Self {
+        let checks_age = mature == MatureExclusions::Prune
+            && config.minimum_release_age_exclude_prune
             && config.resolved_minimum_release_age().is_some();
         let policy = config.minimum_release_age_exclude
             .as_deref()

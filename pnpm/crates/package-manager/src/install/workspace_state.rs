@@ -28,6 +28,7 @@ use super::{
     modules_state::manifest_string_field,
 };
 use crate::{
+    MatureExclusions,
     PrunedInstallExclusions,
     WriteWorkspaceCatalogsError,
     catalog_cleanup::{
@@ -66,6 +67,7 @@ pub(crate) async fn prune_and_record_exclusions<Reporter: self::Reporter>(
     config: &Config,
     workspace_dir: Option<&Path>,
     manifest: &PackageManifest,
+    mature: MatureExclusions,
 ) -> Result<(), WriteWorkspaceCatalogsError> {
     let installed = if PrunedInstallExclusions::enabled(config) && config.shares_one_lockfile() {
         let workspace_dir = match workspace_dir {
@@ -76,7 +78,7 @@ pub(crate) async fn prune_and_record_exclusions<Reporter: self::Reporter>(
     } else {
         None
     };
-    let pruned = post_install_prune::<Reporter>(config, workspace_dir, manifest).await?;
+    let pruned = post_install_prune::<Reporter>(config, workspace_dir, manifest, mature).await?;
     if let Some(installed) = installed {
         installed.record_pruned_exclusions::<Reporter>(config, &pruned);
     }

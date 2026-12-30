@@ -101,7 +101,7 @@ impl AddPipeline {
                     projects: *projects,
                     require_lockfile: false,
                     http_client: None,
-                    prune_excludes: true,
+                    prune_excludes: Some(pnpm_package_manager::MatureExclusions::Prune),
                     sync_injected_deps: !self.args.install.lockfile_only,
                     pipelined: false,
                 }
@@ -371,7 +371,9 @@ impl UpdatePipeline {
                     projects: *projects,
                     require_lockfile: false,
                     http_client: None,
-                    prune_excludes: !args.save.no_save,
+                    prune_excludes: (!args.save.no_save).then_some(
+                        pnpm_package_manager::MatureExclusions::Prune,
+                    ),
                     sync_injected_deps: !args.install.lockfile_only,
                     pipelined: false,
                 }

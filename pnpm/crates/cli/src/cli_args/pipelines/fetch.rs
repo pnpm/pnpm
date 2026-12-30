@@ -108,7 +108,7 @@ async fn fetch_dedicated_projects<Rep: Reporter + 'static>(
         projects,
         require_lockfile: true,
         http_client: Some(State::new_http_client(config)?),
-        prune_excludes: false,
+        prune_excludes: None,
         sync_injected_deps: false,
         pipelined: false,
     }

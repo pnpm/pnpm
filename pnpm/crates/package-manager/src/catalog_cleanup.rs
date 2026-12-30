@@ -15,6 +15,7 @@ pub(crate) use exclusions::{
     dedicated_trust_warning,
     repeat_install_trust_warning,
 };
+pub use mature_exclusions::MatureExclusions;
 
 use lockfile_versions::{
     config_dependency_lockfile,
@@ -231,8 +232,8 @@ impl PrunedInstallExclusions {
 /// Post-install pass under `minimumReleaseAgeExcludePrune` /
 /// `trustPolicyExcludePrune` / `permissions.unused: prune`: prune the
 /// entries the lockfile written by the just-finished install no longer
-/// records. An exact version in `minimumReleaseAgeExclude` is also pruned
-/// once it passes the age check without its entry.
+/// records. `mature` decides about the exact versions in
+/// `minimumReleaseAgeExclude` that pass the age check without their entry.
 ///
 /// The pass may only drop an entry it can prove nothing resolves, so it
 /// needs a lockfile covering every project the exclude lists govern,
@@ -249,6 +250,7 @@ pub(crate) async fn post_install_prune<Sink: Reporter>(
     config: &Config,
     workspace_dir: Option<&Path>,
     current_manifest: &PackageManifest,
+    mature: MatureExclusions,
 ) -> Result<PrunedInstallExclusions, WriteWorkspaceCatalogsError> {
     if !config.lockfile || !config.shares_one_lockfile() {
         return Ok(PrunedInstallExclusions::default());
@@ -264,6 +266,7 @@ pub(crate) async fn post_install_prune<Sink: Reporter>(
             &workspace_dir,
             [workspace_dir.as_path()],
             package_names,
+            mature,
         )
         .await
     })
@@ -311,6 +314,7 @@ fn workspace_package_name(project: &Project) -> Option<String> {
 pub async fn prune_against_project_lockfiles<Sink: Reporter>(
     config: &Config,
     workspace_dir: &Path,
+    mature: MatureExclusions,
 ) -> Result<PrunedInstallExclusions, WriteWorkspaceCatalogsError> {
     if !config.lockfile || config.shares_one_lockfile() {
         return Ok(PrunedInstallExclusions::default());
@@ -329,6 +333,7 @@ pub async fn prune_against_project_lockfiles<Sink: Reporter>(
             workspace_dir,
             project_lockfile_dirs(workspace_dir, &projects),
             package_names,
+            mature,
         )
         .await
     })
@@ -356,9 +361,10 @@ async fn prune_from_project_lockfiles<'a, Sink: Reporter>(
     workspace_dir: &Path,
     project_dirs: impl IntoIterator<Item = &'a Path>,
     mut names: Vec<String>,
+    mature: MatureExclusions,
 ) -> Result<PrunedInstallExclusions, WriteWorkspaceCatalogsError> {
     let mut pruned = PrunedInstallExclusions::default();
-    let mut excluded = ExcludedPackages::new(config);
+    let mut excluded = ExcludedPackages::new(config, mature);
     let track_digests = PrunedInstallExclusions::enabled(config);
     let Some(resolved) = project_lockfile_versions(
         config,

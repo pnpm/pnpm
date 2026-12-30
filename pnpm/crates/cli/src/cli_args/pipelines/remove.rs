@@ -109,7 +109,7 @@ impl RemovePipeline {
                     projects: *projects,
                     require_lockfile: false,
                     http_client: None,
-                    prune_excludes: true,
+                    prune_excludes: Some(pnpm_package_manager::MatureExclusions::Prune),
                     sync_injected_deps: false,
                     pipelined: false,
                 }

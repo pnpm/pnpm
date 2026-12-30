@@ -582,6 +582,8 @@ When set to `true`, `pnpm install`, `pnpm add`, `pnpm update`, `pnpm remove`, an
 
 Pruning also removes an exact version once it is older than [`minimumReleaseAge`](#minimumreleaseage), because it no longer needs an exception. pnpm keeps a version if it cannot determine the publication time. If you later raise `minimumReleaseAge`, you may need to add a removed version again. An install that is already up to date does not check for entries to prune.
 
+An install with a frozen lockfile, which is the default in CI, does not remove versions because of their age. To do that in a scheduled CI job, run `pnpm install --no-frozen-lockfile`.
+
 With [per-project lockfiles](../workspaces.md#sharedworkspacelockfile), a full workspace install checks every project's lockfile before pruning. A filtered install skips cleanup in that layout. Comments on the entries that are kept survive the rewrite.
 
 ### minimumReleaseAgeIgnoreMissingTime

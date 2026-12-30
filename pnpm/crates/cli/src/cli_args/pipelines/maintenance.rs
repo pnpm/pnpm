@@ -239,7 +239,7 @@ async fn run_dedicated_prune<Reporter: self::Reporter + 'static>(
         projects,
         require_lockfile: false,
         http_client: Some(State::new_http_client(cfg)?),
-        prune_excludes: false,
+        prune_excludes: None,
         sync_injected_deps: false,
         pipelined: false,
     }
@@ -288,7 +288,7 @@ async fn run_dedicated_dedupe<Reporter: self::Reporter + 'static>(
         projects,
         require_lockfile: false,
         http_client: Some(State::new_http_client(cfg)?),
-        prune_excludes: !args.check,
+        prune_excludes: (!args.check).then_some(pnpm_package_manager::MatureExclusions::Prune),
         sync_injected_deps: false,
         pipelined: false,
     }

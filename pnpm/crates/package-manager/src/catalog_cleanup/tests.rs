@@ -1,4 +1,5 @@
 use super::{
+    MatureExclusions,
     WriteWorkspaceCatalogsError,
     installed_prune_versions,
     lockfile_versions::record_resolved_package_versions,
@@ -122,9 +123,14 @@ async fn skips_the_pass_when_the_workspace_lockfile_is_not_shared() {
     config.minimum_release_age_exclude_prune = true;
     config.shared_workspace_lockfile = false;
 
-    post_install_prune::<pnpm_reporter::SilentReporter>(&config, Some(workspace_dir), &manifest)
-        .await
-        .expect("cleanup runs");
+    post_install_prune::<pnpm_reporter::SilentReporter>(
+        &config,
+        Some(workspace_dir),
+        &manifest,
+        MatureExclusions::Prune,
+    )
+    .await
+    .expect("cleanup runs");
 
     assert_eq!(
         std::fs::read_to_string(&workspace_yaml).expect("read pnpm-workspace.yaml"),
@@ -155,9 +161,14 @@ async fn prunes_against_the_shared_workspace_lockfile() {
     let mut config = Config::new();
     config.minimum_release_age_exclude_prune = true;
 
-    post_install_prune::<pnpm_reporter::SilentReporter>(&config, Some(workspace_dir), &manifest)
-        .await
-        .expect("cleanup runs");
+    post_install_prune::<pnpm_reporter::SilentReporter>(
+        &config,
+        Some(workspace_dir),
+        &manifest,
+        MatureExclusions::Prune,
+    )
+    .await
+    .expect("cleanup runs");
 
     assert!(
         !workspace_dir.join("pnpm-workspace.yaml").exists(),
@@ -200,9 +211,13 @@ async fn prunes_against_the_union_of_the_project_lockfiles() {
     config.minimum_release_age_exclude_prune = true;
     config.shared_workspace_lockfile = false;
 
-    prune_against_project_lockfiles::<pnpm_reporter::SilentReporter>(&config, workspace_dir)
-        .await
-        .expect("cleanup runs");
+    prune_against_project_lockfiles::<pnpm_reporter::SilentReporter>(
+        &config,
+        workspace_dir,
+        MatureExclusions::Prune,
+    )
+    .await
+    .expect("cleanup runs");
 
     assert_eq!(
         std::fs::read_to_string(workspace_dir.join("pnpm-workspace.yaml"))
@@ -236,9 +251,13 @@ async fn skips_the_pass_when_a_project_has_no_lockfile() {
     config.minimum_release_age_exclude_prune = true;
     config.shared_workspace_lockfile = false;
 
-    prune_against_project_lockfiles::<pnpm_reporter::SilentReporter>(&config, workspace_dir)
-        .await
-        .expect("cleanup runs");
+    prune_against_project_lockfiles::<pnpm_reporter::SilentReporter>(
+        &config,
+        workspace_dir,
+        MatureExclusions::Prune,
+    )
+    .await
+    .expect("cleanup runs");
 
     assert_eq!(
         std::fs::read_to_string(workspace_dir.join("pnpm-workspace.yaml"))
@@ -307,6 +326,7 @@ async fn preserves_config_dependency_excludes_in_all_lockfile_layouts() {
             prune_against_project_lockfiles::<pnpm_reporter::SilentReporter>(
                 &config,
                 workspace_dir,
+                MatureExclusions::Prune,
             )
             .await
             .expect("cleanup runs");
@@ -315,6 +335,7 @@ async fn preserves_config_dependency_excludes_in_all_lockfile_layouts() {
                 &config,
                 Some(workspace_dir),
                 &manifest,
+                MatureExclusions::Prune,
             )
             .await
             .expect("cleanup runs");
@@ -360,6 +381,7 @@ async fn skips_malformed_env_documents_without_pruning() {
         &Config::new(),
         Some(workspace_dir),
         &manifest,
+        MatureExclusions::Prune,
     )
     .await
     .expect("cleanup runs");
@@ -391,6 +413,7 @@ async fn a_malformed_env_document_fails_permissions_pruning() {
         &config,
         Some(workspace_dir),
         &manifest,
+        MatureExclusions::Prune,
     )
     .await
     .map(|_| ())
@@ -420,9 +443,14 @@ async fn build_placeholders_survive_the_exclusion_prunes_without_permissions_pru
     config.minimum_release_age_exclude_prune = true;
     config.minimum_release_age_exclude = Some(vec!["foo".to_string(), "stale".to_string()]);
 
-    post_install_prune::<pnpm_reporter::SilentReporter>(&config, Some(workspace_dir), &manifest)
-        .await
-        .expect("cleanup runs");
+    post_install_prune::<pnpm_reporter::SilentReporter>(
+        &config,
+        Some(workspace_dir),
+        &manifest,
+        MatureExclusions::Prune,
+    )
+    .await
+    .expect("cleanup runs");
 
     let yaml = std::fs::read_to_string(workspace_dir.join("pnpm-workspace.yaml"))
         .expect("read workspace settings");
@@ -456,9 +484,14 @@ async fn permissions_of_workspace_linked_packages_survive_the_prune() {
     let mut config = Config::new();
     config.unused_permissions_policy = pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune;
 
-    post_install_prune::<pnpm_reporter::SilentReporter>(&config, Some(workspace_dir), &manifest)
-        .await
-        .expect("cleanup runs");
+    post_install_prune::<pnpm_reporter::SilentReporter>(
+        &config,
+        Some(workspace_dir),
+        &manifest,
+        MatureExclusions::Prune,
+    )
+    .await
+    .expect("cleanup runs");
 
     let yaml = std::fs::read_to_string(workspace_dir.join("pnpm-workspace.yaml"))
         .expect("read workspace settings");
@@ -499,6 +532,7 @@ async fn prunes_decided_allow_builds_only_under_permissions_unused_prune() {
             &config,
             Some(workspace_dir),
             &manifest,
+            MatureExclusions::Prune,
         )
         .await
         .expect("cleanup runs");
@@ -552,9 +586,14 @@ async fn permissions_of_linked_dependencies_survive_the_prune() {
     let mut config = Config::new();
     config.unused_permissions_policy = pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune;
 
-    post_install_prune::<pnpm_reporter::SilentReporter>(&config, Some(&root), &manifest)
-        .await
-        .expect("cleanup runs");
+    post_install_prune::<pnpm_reporter::SilentReporter>(
+        &config,
+        Some(&root),
+        &manifest,
+        MatureExclusions::Prune,
+    )
+    .await
+    .expect("cleanup runs");
 
     let yaml =
         std::fs::read_to_string(root.join("pnpm-workspace.yaml")).expect("read workspace settings");
@@ -590,9 +629,14 @@ async fn permissions_prune_reads_the_branch_lockfile_the_install_wrote() {
     config.unused_permissions_policy = pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune;
     config.git_branch_lockfile_name = Some("pnpm-lock.feature.yaml".to_string());
 
-    post_install_prune::<pnpm_reporter::SilentReporter>(&config, Some(workspace_dir), &manifest)
-        .await
-        .expect("cleanup runs");
+    post_install_prune::<pnpm_reporter::SilentReporter>(
+        &config,
+        Some(workspace_dir),
+        &manifest,
+        MatureExclusions::Prune,
+    )
+    .await
+    .expect("cleanup runs");
 
     let yaml = std::fs::read_to_string(workspace_dir.join("pnpm-workspace.yaml"))
         .expect("read workspace settings");
@@ -666,11 +710,15 @@ async fn unavailable_trust_policy_warnings_do_not_fail_an_install_or_guess_unuse
     let mut config = Config::new();
     config.unused_trust_policy_exclusions = UnusedEntryPolicy::Warn;
     config.trust_policy_exclude = Some(Vec::new());
-    post_install_prune::<RecordingReporter>(&config, Some(dir), &manifest).await.unwrap();
+    post_install_prune::<RecordingReporter>(&config, Some(dir), &manifest, MatureExclusions::Prune)
+        .await
+        .unwrap();
     assert!(MESSAGES.lock().unwrap().is_empty());
 
     config.trust_policy_exclude = Some(vec!["plugin".to_string()]);
-    post_install_prune::<RecordingReporter>(&config, Some(dir), &manifest).await.unwrap();
+    post_install_prune::<RecordingReporter>(&config, Some(dir), &manifest, MatureExclusions::Prune)
+        .await
+        .unwrap();
     let warning = super::exclusions::repeat_install_trust_warning(
         &config,
         &manifest,
@@ -682,7 +730,13 @@ async fn unavailable_trust_policy_warnings_do_not_fail_an_install_or_guess_unuse
 
     config.unused_trust_policy_exclusions = UnusedEntryPolicy::Prune;
     assert!(matches!(
-        post_install_prune::<RecordingReporter>(&config, Some(dir), &manifest).await,
+        post_install_prune::<RecordingReporter>(
+            &config,
+            Some(dir),
+            &manifest,
+            MatureExclusions::Prune
+        )
+        .await,
         Err(WriteWorkspaceCatalogsError::LoadLockfile(_)),
     ));
 }

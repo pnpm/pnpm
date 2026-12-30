@@ -430,21 +430,28 @@ impl InstallArgs {
     /// by default, unless the run is `--lockfile-only` or the effective
     /// `preferFrozenLockfile` is `false`.
     fn resolve_frozen_lockfile(&self, state: &State) -> miette::Result<bool> {
-        if self.lockfile.fix {
+        if !self.may_run_frozen(state.config) {
             return Ok(false);
         }
-        if let Some(value) = self.configured_frozen_lockfile(state.config) {
-            return Ok(value);
-        }
-        let prefer_frozen =
-            self.prefer_frozen_override().unwrap_or(state.config.prefer_frozen_lockfile);
-        let ci_frozen = state.config.ci && !self.lockfile.only && prefer_frozen;
-        if !ci_frozen {
-            return Ok(false);
+        if self.configured_frozen_lockfile(state.config).is_some() {
+            return Ok(true);
         }
         Ok(state.lockfile
             .get()?
             .is_some_and(|lockfile| !lockfile.is_empty()))
+    }
+
+    /// Whether this install runs frozen in a project that has a lockfile.
+    pub(super) fn may_run_frozen(&self, config: &pnpm_config::Config) -> bool {
+        if self.lockfile.fix {
+            return false;
+        }
+        self.configured_frozen_lockfile(config)
+            .unwrap_or_else(|| {
+                config.ci
+                    && !self.lockfile.only
+                    && self.prefer_frozen_override().unwrap_or(config.prefer_frozen_lockfile)
+            })
     }
 }
 

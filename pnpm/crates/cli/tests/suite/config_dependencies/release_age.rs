@@ -204,19 +204,32 @@ fn config_dependency_with_an_optional_dependency_newer_than_minimum_release_age_
 }
 
 #[test]
-fn frozen_install_prunes_the_excluded_versions_that_are_old_enough() {
-    let project = ProjectWithExcludedVersions::new(&[]);
-    for _ in 0..2 {
-        fs::remove_dir_all(project.workspace.join("node_modules")).expect("remove node_modules");
-        project.assert_prunes(&["install", "--frozen-lockfile"]);
+fn frozen_install_keeps_the_excluded_versions_that_are_old_enough() {
+    let member = ("member/package.json", r#"{"name": "member"}"#);
+    for files in [&[][..], &[member]] {
+        let project = ProjectWithExcludedVersions::new(files);
+        for (command, ci) in
+            [(&["install", "--frozen-lockfile"][..], "false"), (&["install"], "true")]
+        {
+            project.remove_modules();
+            pnpm_at(&project.workspace)
+                .with_env("XDG_CONFIG_HOME", project.config_home())
+                .with_env("PNPM_CONFIG_CI", ci)
+                .with_args(command)
+                .assert()
+                .success();
+            assert_eq!(project.excludes(), ["@pnpm.e2e/bravo-dep@1.0.0 || 1.0.1 || 1.1.0"]);
+        }
+        project.remove_modules();
+        project.assert_prunes(&["install", "--no-frozen-lockfile"]);
     }
 }
 
 #[test]
 fn pruning_old_enough_versions_keeps_a_project_with_a_pnpmfile_up_to_date() {
     let project = ProjectWithExcludedVersions::new(&[(".pnpmfile.cjs", "module.exports = {}\n")]);
-    fs::remove_dir_all(project.workspace.join("node_modules")).expect("remove node_modules");
-    project.assert_prunes(&["install", "--frozen-lockfile"]);
+    project.remove_modules();
+    project.assert_prunes(&["install"]);
 }
 
 #[test]
@@ -230,12 +243,9 @@ fn commands_that_change_dependencies_prune_the_old_enough_versions() {
 
 #[test]
 fn commands_prune_the_old_enough_versions_with_dedicated_lockfiles() {
-    for command in [
-        &["--recursive", "install", "--frozen-lockfile"][..],
-        &["--recursive", "remove", "unused"],
-        &["--recursive", "update"],
-        &["dedupe"],
-    ] {
+    for command in
+        [&["--recursive", "remove", "unused"][..], &["--recursive", "update"], &["dedupe"]]
+    {
         let project = ProjectWithExcludedVersions::new(&[(
             "member/package.json",
             r#"{"name": "member", "dependencies": {"unused": "npm:@pnpm.e2e/bravo-dep@1.0.1"}}"#,
@@ -327,6 +337,10 @@ impl ProjectWithExcludedVersions {
         self.run(command);
         assert_eq!(self.excludes(), ["@pnpm.e2e/bravo-dep@1.1.0"]);
         self.run(&["exec", "node", "--version"]);
+    }
+
+    fn remove_modules(&self) {
+        fs::remove_dir_all(self.workspace.join("node_modules")).expect("remove node_modules");
     }
 
     fn config_home(&self) -> PathBuf {
