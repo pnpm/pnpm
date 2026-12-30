@@ -168,6 +168,16 @@ pnpm 12 warned when a tarball included a `.env` or `.env.<name>` file that no en
 
 By default, pnpm links dependencies from the [global virtual store](./global-virtual-store.md) under `<store-path>/links`, unless [`globalVirtualStoreDir`](./settings/node-modules.md#globalvirtualstoredir) overrides that location. With this default, `node_modules/.pnpm` no longer holds the packages. Tools that read packages from `node_modules/.pnpm`, or that copy `node_modules` to another machine, can break. Set [`virtualStoreType: project`](./settings/node-modules.md#virtualstoretype) in `pnpm-workspace.yaml` to keep packages inside the project. pnpm 13 no longer reads `enableGlobalVirtualStore`, so replace `enableGlobalVirtualStore: false` with `virtualStoreType: project`.
 
+### `pnx --shell-mode` requires `--package`
+
+[`pnx --shell-mode`](./cli/pnx.md#--shell-mode--c), or `-c`, fails without `--package`. pnpm 12 took the first argument as the package to install. Name the package with `--package`, and call its command in the script:
+
+| pnpm 12 | pnpm 13 |
+| --- | --- |
+| `pnx -c cowsay hi` | `pnx --package cowsay -c 'cowsay hi'` |
+
+`pnpm create --shell-mode` still takes the starter kit name as its first argument.
+
 ### A filter that matches no project fails
 
 [`failIfNoMatch`](./workspaces.md#failifnomatch) is on by default. A command exits with code 1 when its `--filter` or `--filter-prod` selectors match no project. If a script expects such a command to succeed, pass `--no-fail-if-no-match` to it or set `failIfNoMatch: false` in `pnpm-workspace.yaml`. A recursive command without a filter that selects no project still succeeds, even with `--fail-if-no-match`.
