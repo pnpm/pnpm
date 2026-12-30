@@ -94,6 +94,10 @@ fn reset_node_linker(config: &mut Config, defaults: &Config, key: &str) -> bool 
         .get("hoist")
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(defaults.hoist);
+    config.hoist_workspace_packages = config.explicit_settings
+        .get("hoistWorkspacePackages")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(defaults.hoist_workspace_packages);
     // The `virtualStoreOnly` snapshot may hold the linker's patterns.
     config.hoist_patterns_before_virtual_store_only = None;
     config.hoist_pattern = config.hoist

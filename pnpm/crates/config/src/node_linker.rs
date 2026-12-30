@@ -108,6 +108,7 @@ pub enum HoistSetting {
 pub struct NodeLinkerHoistPatterns {
     pub public: Option<Vec<String>>,
     pub private: Option<Vec<String>>,
+    pub workspace_packages: Option<bool>,
 }
 
 impl From<NodeLinker> for NodeLinkerSetting {
@@ -200,6 +201,12 @@ impl Config {
 }
 
 fn mirror_hoist(hoist: &HoistSetting, target: &mut serde_json::Map<String, serde_json::Value>) {
+    if let HoistSetting::Patterns(NodeLinkerHoistPatterns {
+        workspace_packages: Some(value), ..
+    }) = hoist
+    {
+        target.insert("hoistWorkspacePackages".to_string(), (*value).into());
+    }
     let (private, public) = match hoist {
         HoistSetting::Enabled(false) => (Some(Vec::new()), Some(Vec::new())),
         HoistSetting::Enabled(true) => (
@@ -246,6 +253,7 @@ fn resolved_hoist(config: &Config) -> HoistSetting {
     HoistSetting::Patterns(NodeLinkerHoistPatterns {
         public: public.clone(),
         private: if config.hoist { private.clone() } else { Some(Vec::new()) },
+        workspace_packages: Some(config.hoist_workspace_packages),
     })
 }
 
@@ -270,6 +278,8 @@ fn apply_isolated_hoist(config: &mut Config, hoist: Option<HoistSetting>) {
             *public = Some(crate::defaults::default_public_hoist_pattern());
         }
         HoistSetting::Patterns(patterns) => {
+            config.hoist_workspace_packages =
+                patterns.workspace_packages.unwrap_or(config.hoist_workspace_packages);
             if let Some(patterns) = patterns.private {
                 // An empty list hoists nothing without turning `hoist` off,
                 // so a higher-priority `hoistPattern` still applies.

@@ -71,6 +71,8 @@ fn node_linker_objects_reject_invalid_and_not_yet_supported_options() {
         json!({"type": "isolated", "hoistingLimits": "projects"}),
         json!({"type": "pnp", "hoist": false}),
         json!({"type": "isolated", "hoist": {"public": [false]}}),
+        json!({"type": "isolated", "hoist": {"workspacePackages": "false"}}),
+        json!({"type": "isolated", "hoist": {"workspacePackages": []}}),
     ] {
         assert!(serde_json::from_value::<WorkspaceSettings>(json!({"nodeLinker": value})).is_err());
     }
@@ -92,6 +94,73 @@ fn isolated_object_applies_private_and_public_hoist_patterns() {
     assert_eq!(config.node_linker, NodeLinker::Isolated);
     assert_eq!(config.public_hoist_pattern, Some(vec![]));
     assert_eq!(config.hoist_pattern, Some(vec!["*".to_string()]));
+}
+
+#[test]
+fn isolated_hoist_workspace_packages_overrides_the_flat_alias_and_round_trips() {
+    let mut config = Config::default();
+    record_and_apply(
+        &mut config,
+        &json!({
+            "hoistWorkspacePackages": true,
+            "nodeLinker": {"type": "isolated", "hoist": {"workspacePackages": false}},
+        }),
+    );
+    assert!(!config.hoist_workspace_packages);
+    assert_eq!(config.explicit_settings["hoistWorkspacePackages"], json!(false));
+    let reported = serde_json::to_value(WorkspaceSettings::from_resolved(&config)).unwrap();
+    assert_eq!(reported["nodeLinker"]["hoist"]["workspacePackages"], json!(false));
+    let mut restored = Config::default();
+    serde_json::from_value::<WorkspaceSettings>(reported)
+        .unwrap()
+        .apply_to(&mut restored, Path::new("."));
+    assert!(!restored.hoist_workspace_packages);
+}
+
+#[test]
+fn higher_priority_flat_workspace_hoisting_overrides_the_nested_setting() {
+    let mut config = Config::default();
+    record_and_apply(
+        &mut config,
+        &json!({"nodeLinker": {"type": "isolated", "hoist": {"workspacePackages": false}}}),
+    );
+    record_and_apply(&mut config, &json!({"hoistWorkspacePackages": true}));
+    assert!(config.hoist_workspace_packages);
+    record_and_apply(
+        &mut config,
+        &json!({"nodeLinker": {"type": "isolated", "hoist": {"workspacePackages": null}}}),
+    );
+    assert!(config.hoist_workspace_packages);
+    record_and_apply(&mut config, &json!({"nodeLinker": {"type": "isolated", "hoist": false}}));
+    assert!(!config.hoist);
+    assert!(config.hoist_workspace_packages);
+}
+
+#[test]
+fn unsetting_the_linker_restores_workspace_hoisting_unless_a_flat_alias_overrides_it() {
+    for flat_override in [None, Some(true)] {
+        let defaults = Config::default();
+        let mut config = Config::default();
+        record_and_apply(
+            &mut config,
+            &json!({"nodeLinker": {"type": "isolated", "hoist": {"workspacePackages": false}}}),
+        );
+        if let Some(value) = flat_override {
+            record_and_apply(&mut config, &json!({"hoistWorkspacePackages": value}));
+        }
+        config.forget_node_linker_aliases();
+        config.explicit_settings.remove("nodeLinker");
+        WorkspaceSettings::reset_setting_to_default::<crate::Host>(
+            &mut config,
+            &defaults,
+            "nodeLinker",
+            Path::new("."),
+        );
+        assert_eq!(
+            config.hoist_workspace_packages,
+            flat_override.unwrap_or(defaults.hoist_workspace_packages),
+        );
+    }
 }
 
 #[test]

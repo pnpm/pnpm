@@ -137,6 +137,52 @@ fn config_set_writes_to_the_file_that_owns_the_setting() {
 }
 
 #[test]
+fn grouped_workspace_hoisting_keeps_include_ownership_and_accepts_environment_overrides() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let manifest = "include:\n  ./layout.yaml: [nodeLinker]\n";
+    write(&workspace, "pnpm-workspace.yaml", manifest);
+    write(
+        &workspace,
+        "layout.yaml",
+        "nodeLinker:\n  type: isolated\n  hoist:\n    workspacePackages: false\n",
+    );
+    pnpm_at(&workspace)
+        .with_args(["config", "get", "hoistWorkspacePackages"])
+        .assert()
+        .success()
+        .stdout("false\n");
+    pnpm_at(&workspace)
+        .with_args([
+            "config",
+            "set",
+            "--location=project",
+            "--json",
+            "nodeLinker.hoist.workspacePackages",
+            "true",
+        ])
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(workspace.join("pnpm-workspace.yaml")).unwrap(), manifest);
+    let included = fs::read_to_string(workspace.join("layout.yaml")).unwrap();
+    assert!(included.contains("workspacePackages: true"), "{included}");
+    pnpm_at(&workspace)
+        .with_args(["config", "get", "hoistWorkspacePackages"])
+        .assert()
+        .success()
+        .stdout("true\n");
+    pnpm_at(&workspace)
+        .with_env(
+            "PNPM_CONFIG_NODE_LINKER",
+            r#"{"type":"isolated","hoist":{"workspacePackages":false}}"#,
+        )
+        .with_args(["config", "get", "hoistWorkspacePackages"])
+        .assert()
+        .success()
+        .stdout("false\n");
+    drop(root);
+}
+
+#[test]
 fn config_dependency_engine_strict_is_applied_before_the_root_engine_check() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let policy_dir = root.path().join("policy");
