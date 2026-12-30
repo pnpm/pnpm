@@ -25,10 +25,11 @@ const ROUNDS: usize = 8;
 
 type Writer = fn(&Path, usize);
 
-/// Start every round together with the other writers of `barrier`.
+/// Start together with the other writers of `barrier`. The rounds do not wait
+/// for each other: a writer that panics would leave the rest waiting forever.
 fn write_rounds(write: Writer, dir: &Path, barrier: &Barrier) {
+    barrier.wait();
     for round in 0..ROUNDS {
-        barrier.wait();
         write(dir, round);
     }
 }
