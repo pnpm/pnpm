@@ -294,8 +294,8 @@ fetch:
     maxDelay: 2min
   timeout: 10s
   warn:
-    timeout: 1min
-    minSpeed: 100
+    slowRequest: 1min
+    slowDownload: 100
 ";
     let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
     let mut config = Config::new();
@@ -365,10 +365,10 @@ fn fetch_durations_accept_milliseconds_and_units() {
 }
 
 #[test]
-fn fetch_min_speed_accepts_kib_per_second_and_units() {
+fn fetch_slow_download_accepts_kib_per_second_and_units() {
     for (speed, expected) in [("0", 0), ("50", 50), ("100KiB/s", 100), ("2MiB/s", 2_048)] {
         let settings: WorkspaceSettings =
-            serde_saphyr::from_str(&format!("fetch: {{warn: {{minSpeed: {speed}}}}}")).unwrap();
+            serde_saphyr::from_str(&format!("fetch: {{warn: {{slowDownload: {speed}}}}}")).unwrap();
         let mut config = Config::new();
         settings.apply_to(&mut config, Path::new("/irrelevant"));
         assert_eq!(config.fetch_min_speed_ki_bps, expected, "{speed}");
@@ -393,14 +393,16 @@ fn fetch_section_rejects_invalid_values_and_unknown_keys() {
         "{minSpeed: 50}",
         "{warnTimeout: 10s}",
         "{warn: 10s}",
-        "{warn: {minSpeed: 50KB/s}}",
-        "{warn: {minSpeed: 50KiB}}",
-        "{warn: {minSpeed: 50 KiB/s}}",
-        "{warn: {minSpeed: 1.5MiB/s}}",
-        "{warn: {minSpeed: MiB/s}}",
-        "{warn: {minSpeed: '50'}}",
-        "{warn: {minSpeed: -1}}",
-        "{warn: {minSpeed: 18446744073709551615MiB/s}}",
+        "{warn: {timeout: 10s}}",
+        "{warn: {slowRequest: 50KiB/s}}",
+        "{warn: {slowDownload: 50KB/s}}",
+        "{warn: {slowDownload: 50KiB}}",
+        "{warn: {slowDownload: 50 KiB/s}}",
+        "{warn: {slowDownload: 1.5MiB/s}}",
+        "{warn: {slowDownload: MiB/s}}",
+        "{warn: {slowDownload: '50'}}",
+        "{warn: {slowDownload: -1}}",
+        "{warn: {slowDownload: 18446744073709551615MiB/s}}",
     ] {
         assert!(
             serde_saphyr::from_str::<WorkspaceSettings>(&format!("fetch: {value}")).is_err(),

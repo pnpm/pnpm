@@ -1360,8 +1360,8 @@ fn grouped_fetch_settings_cannot_override_another_owner() {
         ("fetchRetryMintimeout", "{retries: {minDelay: 1s}}"),
         ("fetchRetryMaxtimeout", "{retries: {maxDelay: 1s}}"),
         ("fetchTimeout", "{timeout: 1s}"),
-        ("fetchWarnTimeoutMs", "{warn: {timeout: 1s}}"),
-        ("fetchMinSpeedKiBps", "{warn: {minSpeed: 2}}"),
+        ("fetchWarnTimeoutMs", "{warn: {slowRequest: 1s}}"),
+        ("fetchMinSpeedKiBps", "{warn: {slowDownload: 2}}"),
     ] {
         let dir = workspace(&[
             ("pnpm-workspace.yaml", &format!("include:\n  ./network.yaml: [fetch]\n{key}: 1\n")),
@@ -1378,7 +1378,7 @@ fn unset_fetch_fields_leave_flat_settings_to_their_owner() {
         "null",
         "{retries: null, timeout: null, warn: null}",
         "{retries: {max: null, factor: null, minDelay: null, maxDelay: null}}",
-        "{warn: {timeout: null, minSpeed: null}}",
+        "{warn: {slowRequest: null, slowDownload: null}}",
     ] {
         let dir = workspace(&[
             (

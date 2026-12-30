@@ -129,8 +129,8 @@ fetch:
     maxDelay: 2min
   timeout: 2min
   warn:
-    timeout: 30s
-    minSpeed: 100KiB/s
+    slowRequest: 30s
+    slowDownload: 100KiB/s
 ```
 
 To set only the number of retries, use `retries: 3`.
@@ -142,12 +142,12 @@ To set only the number of retries, use `retries: 3`.
 | `retries.minDelay` | [`fetchRetryMintimeout`](#fetchretrymintimeout) |
 | `retries.maxDelay` | [`fetchRetryMaxtimeout`](#fetchretrymaxtimeout) |
 | `timeout` | [`fetchTimeout`](#fetchtimeout) |
-| `warn.timeout` | [`fetchWarnTimeoutMs`](#fetchwarntimeoutms) |
-| `warn.minSpeed` | [`fetchMinSpeedKiBps`](#fetchminspeedkibps) |
+| `warn.slowRequest` | [`fetchWarnTimeoutMs`](#fetchwarntimeoutms) |
+| `warn.slowDownload` | [`fetchMinSpeedKiBps`](#fetchminspeedkibps) |
 
-The timeout and delay fields accept a whole number of milliseconds, or a whole number followed by `ms`, `s`, `m`, `min`, `h`, or `d`.
+`timeout`, `warn.slowRequest`, and the delay fields accept a whole number of milliseconds, or a whole number followed by `ms`, `s`, `m`, `min`, `h`, or `d`.
 
-`warn.minSpeed` accepts a whole number of KiB/s, or a whole number followed by `KiB/s` or `MiB/s`.
+`warn.slowDownload` accepts a whole number of KiB/s, or a whole number followed by `KiB/s` or `MiB/s`.
 
 pnpm does not read `fetch` from environment variables. Use the variable of the flat setting, such as `PNPM_CONFIG_FETCH_TIMEOUT`.
 
@@ -167,21 +167,21 @@ How many times to retry if pnpm fails to fetch from the registry.
 * Default: **10**
 * Type: **Number**
 
-How much longer pnpm waits before each further retry. The first retry waits [`fetchRetryMintimeout`](#fetchretrymintimeout). Each later wait is the previous one multiplied by this factor, up to [`fetchRetryMaxtimeout`](#fetchretrymaxtimeout). With the defaults, the first retry waits 10 seconds and the second waits 60 seconds.
+How much longer pnpm waits before each further retry. The first wait is [`fetchRetryMintimeout`](#fetchretrymintimeout), and each later wait is the previous one multiplied by this factor. No wait is longer than [`fetchRetryMaxtimeout`](#fetchretrymaxtimeout). With the defaults, the first retry waits 10 seconds and the second waits 60 seconds.
 
 ### fetchRetryMintimeout
 
 * Default: **10000 (10 seconds)**
 * Type: **Number**
 
-How long to wait before the first retry, in milliseconds.
+How long to wait before the first retry, in milliseconds. If [`fetchRetryMaxtimeout`](#fetchretrymaxtimeout) is lower, pnpm uses that instead.
 
 ### fetchRetryMaxtimeout
 
 * Default: **60000 (1 minute)**
 * Type: **Number**
 
-The longest wait between retries, in milliseconds.
+The longest wait before any retry, in milliseconds.
 
 ### fetchTimeout
 

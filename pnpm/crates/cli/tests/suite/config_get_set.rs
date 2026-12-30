@@ -1100,11 +1100,11 @@ fn setting_a_fetch_retries_field_keeps_the_scalar_max() {
 }
 
 #[test]
-fn setting_fetch_warn_min_speed_accepts_a_number_or_a_unit() {
+fn setting_fetch_slow_download_accepts_a_number_or_a_unit() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     for (speed, expected) in [("100", "100\n"), ("1MiB/s", "1024\n")] {
         pnpm_in(&workspace)
-            .with_args(["config", "set", "--location=project", "fetch.warn.minSpeed", speed])
+            .with_args(["config", "set", "--location=project", "fetch.warn.slowDownload", speed])
             .assert()
             .success();
         pnpm_in(&workspace)

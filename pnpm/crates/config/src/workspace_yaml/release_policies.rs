@@ -280,8 +280,8 @@ pub struct FetchSettings {
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FetchWarnSettings {
-    pub timeout: Option<FetchDuration>,
-    pub min_speed: Option<FetchSpeed>,
+    pub slow_request: Option<FetchDuration>,
+    pub slow_download: Option<FetchSpeed>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -412,8 +412,8 @@ impl WorkspaceSettings {
         );
         let warn = section.warn.unwrap_or_default();
         overlay_some(&mut self.fetch_timeout, section.timeout.map(|duration| duration.0));
-        overlay_some(&mut self.fetch_warn_timeout_ms, warn.timeout.map(|duration| duration.0));
-        overlay_some(&mut self.fetch_min_speed_ki_bps, warn.min_speed.map(|speed| speed.0));
+        overlay_some(&mut self.fetch_warn_timeout_ms, warn.slow_request.map(|duration| duration.0));
+        overlay_some(&mut self.fetch_min_speed_ki_bps, warn.slow_download.map(|speed| speed.0));
     }
 
     fn flatten_age_policy(&mut self) {
