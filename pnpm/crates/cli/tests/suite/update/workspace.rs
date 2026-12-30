@@ -468,26 +468,35 @@ fn update_no_save_locks_a_version_an_aliased_catalog_range_admits() {
     drop((root, anchor));
 }
 
+/// Where a dependency's range is written.
+#[derive(Debug, Clone, Copy)]
+enum DeclaredIn {
+    Catalog,
+    Manifest,
+}
+
 /// The range is unchanged, so nothing but the request can release the locked
 /// version, which is on another major version line.
 #[test]
 fn update_no_save_moves_a_locked_version_across_majors_within_the_kept_range() {
-    for (alias, range, through_catalog) in [
-        (DEP, ">=100.0.0".to_string(), true),
-        ("dep-alias", format!("npm:{DEP}@>=100.0.0"), true),
-        (DEP, ">=100.0.0".to_string(), false),
-        (DEP, "npm:>=100.0.0".to_string(), false),
-        ("dep-alias", format!("npm:{DEP}@>=100.0.0"), false),
+    for (alias, range, declared_in) in [
+        (DEP, ">=100.0.0".to_string(), DeclaredIn::Catalog),
+        ("dep-alias", format!("npm:{DEP}@>=100.0.0"), DeclaredIn::Catalog),
+        (DEP, ">=100.0.0".to_string(), DeclaredIn::Manifest),
+        (DEP, "npm:>=100.0.0".to_string(), DeclaredIn::Manifest),
+        ("dep-alias", format!("npm:{DEP}@>=100.0.0"), DeclaredIn::Manifest),
     ] {
         let (root, workspace, anchor) = setup();
         let pinned = range.replace(">=", "");
         let declare = |specifier: &str| {
-            if through_catalog {
-                set_named_catalog(&workspace, "default", &[(alias, specifier)]);
-                write_manifest(&workspace, &format!(r#"{{ "{alias}": "catalog:" }}"#));
-            } else {
-                write_manifest(&workspace, &format!(r#"{{ "{alias}": "{specifier}" }}"#));
-            }
+            let declaration = match declared_in {
+                DeclaredIn::Catalog => {
+                    set_named_catalog(&workspace, "default", &[(alias, specifier)]);
+                    "catalog:"
+                }
+                DeclaredIn::Manifest => specifier,
+            };
+            write_manifest(&workspace, &format!(r#"{{ "{alias}": "{declaration}" }}"#));
         };
         let yaml = read_workspace_yaml(&workspace);
         declare(&pinned);
@@ -507,7 +516,7 @@ fn update_no_save_moves_a_locked_version_across_majors_within_the_kept_range() {
         let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
         assert!(
             lockfile.contains(&format!("{DEP}@101.0.0")),
-            "{alias} {range} catalog={through_catalog}: {lockfile}",
+            "{alias} {range} {declared_in:?}: {lockfile}",
         );
         assert!(!lockfile.contains(&format!("{DEP}@100.0.0")), "{lockfile}");
 
