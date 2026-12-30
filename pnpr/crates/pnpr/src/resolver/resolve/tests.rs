@@ -435,6 +435,42 @@ async fn preferred_frozen_resolution_reuses_a_fresh_v9_client_graph() {
     assert_eq!(resolved.settings.unwrap().resolution.auto_dedupe, Some(false));
 }
 
+#[tokio::test]
+async fn v9_wire_keeps_directory_inputs_that_the_v9_file_omits() {
+    use crate::resolver::{
+        protocol::AppliedPolicies,
+        wire::try_done_frame_until,
+    };
+
+    let mut request = v9_workspace_request();
+    request["preferFrozenLockfile"] = false.into();
+    request["injectWorkspacePackages"] = true.into();
+    request["dedupeInjectedDeps"] = false.into();
+    let applied = AppliedPolicies::from_request(&serde_json::from_value(request.clone()).unwrap());
+    let resolved = Box::pin(resolve_json_with(request, |config| {
+        config.inject_workspace_packages = true;
+        config.dedupe_injected_deps = false;
+        config.auto_dedupe = false;
+    }))
+    .await;
+    assert_eq!(resolved.lockfile_version, pnpm_lockfile::LockfileVersion::V13(0));
+
+    let bytes = try_done_frame_until(&resolved, &applied, &|| false).unwrap().unwrap();
+    let mut frame: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(frame["lockfileFormat"], "pnpm-lock/9.0");
+    let received: Lockfile = serde_json::from_value(frame["lockfile"].take()).unwrap();
+    assert_eq!(received.lockfile_version, pnpm_lockfile::LockfileVersion::V9(0));
+    assert!(
+        received.packages
+            .iter()
+            .flat_map(|packages| packages.values())
+            .any(|package| package.specifiers.is_some()),
+        "{received:?}",
+    );
+    let saved = received.to_yaml_string().unwrap();
+    assert!(!saved.contains("specifiers:"), "{saved}");
+}
+
 fn v9_workspace_request() -> serde_json::Value {
     serde_json::json!({
         "projects": [
