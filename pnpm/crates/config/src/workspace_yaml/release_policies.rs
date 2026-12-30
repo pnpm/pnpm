@@ -1,4 +1,5 @@
 use super::{
+    init_section::insert_section_nulls,
     overlay_some,
     settings::WorkspaceSettings,
 };
@@ -267,18 +268,6 @@ impl From<FetchRetries> for FetchRetriesSettings {
     }
 }
 
-/// Whether `path`, or a mapping that contains it, is explicitly null.
-fn is_reset(section: &serde_json::Value, path: &[&str]) -> bool {
-    let mut value = section;
-    for field in path {
-        match value.get(field) {
-            Some(nested) => value = nested,
-            None => break,
-        }
-    }
-    value.is_null()
-}
-
 impl WorkspaceSettings {
     pub(crate) fn trust_policy_mode(&self) -> Option<TrustPolicy> {
         match self.trust_policy.as_ref()? {
@@ -317,11 +306,7 @@ impl WorkspaceSettings {
         map: &mut serde_json::Map<String, serde_json::Value>,
     ) -> serde_json::Result<()> {
         let Some(value) = map.remove("fetch") else { return Ok(()) };
-        for (path, alias) in FETCH_FIELD_ALIASES {
-            if is_reset(&value, path) {
-                map.insert(alias.to_owned(), serde_json::Value::Null);
-            }
-        }
+        insert_section_nulls(map, &value, &FETCH_FIELD_ALIASES);
         let mut settings = Self { fetch: serde_json::from_value(value)?, ..Self::default() };
         settings.flatten_fetch();
         crate::insert_set_fields(map, &settings);

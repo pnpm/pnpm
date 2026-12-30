@@ -940,7 +940,7 @@ fn fetch_hook_null_retries_resets_every_retry_setting() {
 }
 
 #[test]
-fn fetch_hook_whole_section_null_wins_over_flat_key() {
+fn fetch_hook_null_section_keeps_flat_values_from_the_same_hook() {
     let mut delta = serde_json::json!({"fetch": null, "fetchTimeout": 5000});
     WorkspaceSettings::expand_release_policy_delta(&mut delta).unwrap();
     let expected = serde_json::json!({
@@ -948,7 +948,7 @@ fn fetch_hook_whole_section_null_wins_over_flat_key() {
         "fetchRetryFactor": null,
         "fetchRetryMintimeout": null,
         "fetchRetryMaxtimeout": null,
-        "fetchTimeout": null,
+        "fetchTimeout": 5000,
         "fetchWarnTimeoutMs": null,
         "fetchMinSpeedKiBps": null
     });

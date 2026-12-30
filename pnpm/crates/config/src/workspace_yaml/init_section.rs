@@ -60,18 +60,8 @@ impl WorkspaceSettings {
 
     fn expand_init_delta(map: &mut Map<String, Value>) -> serde_json::Result<()> {
         let Some(section) = map.remove("init") else { return Ok(()) };
-        if section.is_null() {
-            for (_, flat_setting) in FLAT_SETTINGS {
-                map.entry(*flat_setting).or_insert(Value::Null);
-            }
-            return Ok(());
-        }
-        for (path, flat_setting) in FLAT_SETTINGS {
-            if is_nulled(&section, path) {
-                map.insert((*flat_setting).to_owned(), Value::Null);
-            }
-        }
-        let mut settings = Self { init: Some(serde_json::from_value(section)?), ..Self::default() };
+        insert_section_nulls(map, &section, FLAT_SETTINGS);
+        let mut settings = Self { init: serde_json::from_value(section)?, ..Self::default() };
         settings.flatten_init();
         crate::insert_set_fields(map, &settings);
         Ok(())
@@ -87,6 +77,22 @@ impl WorkspaceSettings {
         overlay_some(&mut self.init_author_name, author.name);
         overlay_some(&mut self.init_author_email, author.email);
         overlay_some(&mut self.init_author_url, author.url);
+    }
+}
+
+/// Reset the flat settings of the null fields in `section`. A null section keeps
+/// the flat settings that the same hook set.
+pub(super) fn insert_section_nulls(
+    map: &mut Map<String, Value>,
+    section: &Value,
+    flat_settings: &[(&[&str], &str)],
+) {
+    for (path, flat_setting) in flat_settings {
+        if section.is_null() {
+            map.entry(*flat_setting).or_insert(Value::Null);
+        } else if is_nulled(section, path) {
+            map.insert((*flat_setting).to_owned(), Value::Null);
+        }
     }
 }
 
