@@ -2,4 +2,4 @@
 "pnpm": patch
 ---
 
-Fixed `pnpm --filter "app[HEAD~1]" --test-pattern "**/test/**"` selecting unrelated packages when only their test files changed.
+Fixed `pnpm --filter "app[HEAD~1]"` selecting unrelated packages when all their changes matched `--test-pattern`.
