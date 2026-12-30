@@ -187,6 +187,7 @@ fn prune_shard(
     {
         return Ok((removed_files, stats));
     }
+    let shard_name = shard.file_name();
     for entry in read_entries(&shard_dir)? {
         let path = entry.path();
         if referenced.contains(&path) {
@@ -195,7 +196,7 @@ fn prune_shard(
         let Some(bytes) = remove_unlinked_file(&path)? else { continue };
         stats.files += 1;
         stats.bytes += bytes;
-        removed_files.insert(&shard.file_name(), &entry.file_name());
+        removed_files.insert(&shard_name, &entry.file_name());
     }
     Ok((removed_files, stats))
 }
@@ -206,7 +207,11 @@ fn prune_shard(
 const PRUNE_THREADS: usize = 4;
 
 fn in_prune_pool<Output: Send>(prune: impl FnOnce() -> Output + Send) -> Output {
-    match rayon::ThreadPoolBuilder::new().num_threads(PRUNE_THREADS).build() {
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(PRUNE_THREADS)
+        .thread_name(|index| format!("pnpm-prune-{index}"))
+        .build();
+    match pool {
         Ok(pool) => pool.install(prune),
         Err(_) => prune(),
     }

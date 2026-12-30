@@ -2,4 +2,4 @@
 "pnpm": patch
 ---
 
-`pnpm store prune` now removes files on 4 threads. Removing 41,244 files went from 2.2 to 1.3 seconds on macOS and from 0.3 to 0.14 seconds on Linux.
+Sped up `pnpm store prune`. Removing 41,244 files now takes 1.3 seconds on macOS, down from 2.2 seconds. On Linux it takes 0.14 seconds, down from 0.3 seconds.
