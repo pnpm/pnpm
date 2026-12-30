@@ -42,6 +42,8 @@ mod runtime;
 
 mod files;
 
+mod init_section;
+
 mod workspace_settings;
 
 mod reporting;

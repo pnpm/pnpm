@@ -496,6 +496,7 @@ mod env;
 mod environment_values;
 
 mod apply;
+mod init_section;
 mod release_policies;
 
 mod resolved;

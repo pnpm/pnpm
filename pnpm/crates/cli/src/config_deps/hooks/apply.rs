@@ -136,9 +136,9 @@ pub(super) fn apply_hook_delta(
     base_dir: &Path,
 ) -> Result<()> {
     let mut delta = config_delta(input, current);
-    WorkspaceSettings::expand_release_policy_delta(&mut delta)
+    WorkspaceSettings::expand_grouped_settings_delta(&mut delta)
         .into_diagnostic()
-        .wrap_err("invalid agePolicy, trustPolicy or init from updateConfig")?;
+        .wrap_err("invalid agePolicy, trustPolicy, or init from updateConfig")?;
     let delta = filter_hook_delta(config, delta);
     let lockfile_dir_paths_before_hook =
         lockfile_dir_paths_before_hook(config, input, current, &delta, base_dir);

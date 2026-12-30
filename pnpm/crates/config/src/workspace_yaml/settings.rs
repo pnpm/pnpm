@@ -663,9 +663,8 @@ pub struct WorkspaceSettings {
     /// `trustPolicy` from `pnpm-workspace.yaml`. See [`crate::TrustPolicy`].
     pub trust_policy: Option<super::release_policies::TrustPolicySetting>,
 
-    /// `init` from `pnpm-workspace.yaml` /
-    /// `~/.config/pnpm/config.yaml`.
-    pub init: Option<super::release_policies::InitSettings>,
+    /// `init` from `pnpm-workspace.yaml` / `~/.config/pnpm/config.yaml`.
+    pub init: Option<super::init_section::InitSettings>,
 
     /// `initPackageManager` from `pnpm-workspace.yaml` /
     /// `~/.config/pnpm/config.yaml`. See
@@ -908,7 +907,7 @@ impl WorkspaceSettings {
         path: &Path,
     ) -> Result<Self, LoadWorkspaceYamlError> {
         let mut settings = parse_settings_file::<Sys, Self>(text, path)?;
-        settings.flatten_release_policies();
+        settings.flatten_grouped_settings();
         settings.validate_all_sections()?;
         settings.validate_reference_time()?;
         settings.reject_repo_controlled_trust_material(path)?;

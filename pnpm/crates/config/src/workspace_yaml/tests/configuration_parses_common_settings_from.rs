@@ -11,7 +11,6 @@ use crate::{
     AuditLevel,
     ColorMode,
     Config,
-    InitType,
     LogLevel,
     NodeLinker,
     NodePackageMapMode,
@@ -282,79 +281,6 @@ userAgent: my-agent/2.0
     assert_eq!(config.fetch_warn_timeout_ms, 20_000);
     assert_eq!(config.fetch_min_speed_ki_bps, 100);
     assert_eq!(config.user_agent, "my-agent/2.0");
-}
-
-#[test]
-fn parses_init_section_from_yaml_and_applies() {
-    let yaml = r"
-init:
-  type: commonjs
-  packageManager: false
-  version: 2.0.0
-  license: MIT
-  author:
-    name: pnpm
-    email: xxxxxx@pnpm.com
-    url: https://www.github.com/pnpm
-";
-    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
-    let mut config = Config::new();
-    settings.apply_to(&mut config, Path::new("/irrelevant"));
-    assert_eq!(config.init_type, InitType::Commonjs);
-    assert!(!config.init_package_manager);
-    assert_eq!(config.init_version.as_deref(), Some("2.0.0"));
-    assert_eq!(config.init_license.as_deref(), Some("MIT"));
-    assert_eq!(config.init_author_name.as_deref(), Some("pnpm"));
-    assert_eq!(config.init_author_email.as_deref(), Some("xxxxxx@pnpm.com"));
-    assert_eq!(config.init_author_url.as_deref(), Some("https://www.github.com/pnpm"));
-}
-
-#[test]
-fn init_nested_fields_win_over_flat_counterparts() {
-    let yaml = r"
-init:
-  type: commonjs
-  version: 2.0.0
-  author:
-    name: Nested
-initType: module
-initVersion: 1.0.0
-initLicense: ISC
-initAuthorName: Flat
-initAuthorEmail: flat@example.com
-";
-    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
-    let mut config = Config::new();
-    settings.apply_to(&mut config, Path::new("/irrelevant"));
-    assert_eq!(config.init_type, InitType::Commonjs);
-    assert_eq!(config.init_version.as_deref(), Some("2.0.0"));
-    assert_eq!(config.init_license.as_deref(), Some("ISC"));
-    assert_eq!(config.init_author_name.as_deref(), Some("Nested"));
-    assert_eq!(config.init_author_email.as_deref(), Some("flat@example.com"));
-}
-
-#[test]
-fn init_section_rejects_invalid_values() {
-    for yaml in [
-        "init:\n  type: unknown\n",
-        "init:\n  packageManager: maybe\n",
-        "init:\n  unknownField: true\n",
-        "init:\n  author:\n    unknownField: true\n",
-        "init: module\n",
-    ] {
-        assert!(serde_saphyr::from_str::<WorkspaceSettings>(yaml).is_err(), "{yaml}");
-    }
-}
-
-#[test]
-fn init_section_survives_global_config_clearing() {
-    let mut settings: WorkspaceSettings =
-        serde_saphyr::from_str("init:\n  version: 2.0.0\n  packageManager: false\n").unwrap();
-    settings.clear_workspace_only_fields();
-    let mut config = Config::new();
-    settings.apply_to(&mut config, Path::new("/irrelevant"));
-    assert_eq!(config.init_version.as_deref(), Some("2.0.0"));
-    assert!(!config.init_package_manager);
 }
 
 #[test]

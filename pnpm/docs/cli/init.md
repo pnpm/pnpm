@@ -58,9 +58,9 @@ init:
     url: https://kochan.io
 ```
 
-Each field takes precedence over its corresponding flat setting in the same file. The flat `initPackageManager`, `initType`, `initVersion`, `initLicense`, `initAuthorName`, `initAuthorEmail`, and `initAuthorUrl` settings keep working, including through `PNPM_CONFIG_*` environment variables and the `--init-type` and `--init-package-manager` flags.
+Each field takes precedence over its corresponding flat setting below in the same file. The flat settings, their environment variables, and the command-line flags keep working. If you use included files, keep both spellings of a setting in the same file.
 
-Use only the flat settings until the project's pinned pnpm version and every contributor and CI version support `init`. A pnpm version without support for `init` can reject the workspace file. In included files, flatten the `init` values into flat settings and remove their `init` sections before replacing `init` in any `include` lists with the corresponding flat setting names. Add each flat key an included file defines to its list.
+Keep the flat settings and leave out `init` until every contributor and CI job uses a pnpm version that supports it. Older versions can reject a workspace file that contains `init`. Before downgrading, move the values back to the flat settings and replace `init` in any `include` lists with the corresponding flat setting names.
 
 ### initPackageManager
 

@@ -2,10 +2,7 @@ use super::{
     overlay_some,
     settings::WorkspaceSettings,
 };
-use crate::{
-    InitType,
-    TrustPolicy,
-};
+use crate::TrustPolicy;
 use pnpm_lockfile::AgePolicyAction;
 use pnpm_workspace::map_settings::{
     CatalogCleanup,
@@ -184,73 +181,6 @@ impl From<TrustCleanup> for UnusedEntryPolicy {
     }
 }
 
-/// The `author` object of the `init` section: the parts of the
-/// `name <email> (url)` string `pnpm init` writes.
-#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct InitAuthorSettings {
-    pub name: Option<String>,
-    pub email: Option<String>,
-    pub url: Option<String>,
-}
-
-/// The `init` section: the values `pnpm init` writes into a new `package.json`.
-#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct InitSettings {
-    #[serde(rename = "type")]
-    pub init_type: Option<InitType>,
-    pub package_manager: Option<bool>,
-    pub version: Option<String>,
-    pub license: Option<String>,
-    pub author: Option<InitAuthorSettings>,
-}
-
-fn insert_init_nulls(
-    map: &mut serde_json::Map<String, serde_json::Value>,
-    value: &serde_json::Value,
-) {
-    let fields = value.as_object();
-    for (field, alias) in [
-        ("type", "initType"),
-        ("packageManager", "initPackageManager"),
-        ("version", "initVersion"),
-        ("license", "initLicense"),
-    ] {
-        insert_null_alias(map, fields, field, alias);
-    }
-    match value.get("author") {
-        Some(author) if author.is_null() => {
-            for alias in ["initAuthorName", "initAuthorEmail", "initAuthorUrl"] {
-                map.insert(alias.to_owned(), serde_json::Value::Null);
-            }
-        }
-        Some(author) => {
-            let author = author.as_object();
-            for (field, alias) in
-                [("name", "initAuthorName"), ("email", "initAuthorEmail"), ("url", "initAuthorUrl")]
-            {
-                insert_null_alias(map, author, field, alias);
-            }
-        }
-        None => {}
-    }
-}
-
-fn insert_null_alias(
-    map: &mut serde_json::Map<String, serde_json::Value>,
-    object: Option<&serde_json::Map<String, serde_json::Value>>,
-    field: &str,
-    alias: &str,
-) {
-    if object
-        .and_then(|object| object.get(field))
-        .is_some_and(serde_json::Value::is_null)
-    {
-        map.insert(alias.to_owned(), serde_json::Value::Null);
-    }
-}
-
 impl WorkspaceSettings {
     pub(crate) fn trust_policy_mode(&self) -> Option<TrustPolicy> {
         match self.trust_policy.as_ref()? {
@@ -263,50 +193,23 @@ impl WorkspaceSettings {
     pub fn expand_release_policy_delta(delta: &mut serde_json::Value) -> serde_json::Result<()> {
         let Some(map) = delta.as_object_mut() else { return Ok(()) };
         Self::expand_trust_policy_delta(map)?;
-        if let Some(value) = map.remove("agePolicy") {
-            if value.is_null() {
-                for key in [
-                    "minimumReleaseAge",
-                    "minimumReleaseAgeStrict",
-                    "minimumReleaseAgeIgnoreMissingTime",
-                    "minimumReleaseAgeExclude",
-                    "minimumReleaseAgeExcludePrune",
-                ] {
-                    map.entry(key).or_insert(serde_json::Value::Null);
-                }
-            } else {
-                let mut settings =
-                    Self { age_policy: Some(serde_json::from_value(value)?), ..Self::default() };
-                settings.flatten_age_policy();
-                crate::insert_set_fields(map, &settings);
-            }
-        }
-        Self::expand_init_delta(map)?;
-        Ok(())
-    }
-
-    fn expand_init_delta(
-        map: &mut serde_json::Map<String, serde_json::Value>,
-    ) -> serde_json::Result<()> {
-        let Some(value) = map.remove("init") else { return Ok(()) };
+        let Some(value) = map.remove("agePolicy") else { return Ok(()) };
         if value.is_null() {
             for key in [
-                "initType",
-                "initPackageManager",
-                "initVersion",
-                "initLicense",
-                "initAuthorName",
-                "initAuthorEmail",
-                "initAuthorUrl",
+                "minimumReleaseAge",
+                "minimumReleaseAgeStrict",
+                "minimumReleaseAgeIgnoreMissingTime",
+                "minimumReleaseAgeExclude",
+                "minimumReleaseAgeExcludePrune",
             ] {
                 map.entry(key).or_insert(serde_json::Value::Null);
             }
-            return Ok(());
+        } else {
+            let mut settings =
+                Self { age_policy: Some(serde_json::from_value(value)?), ..Self::default() };
+            settings.flatten_age_policy();
+            crate::insert_set_fields(map, &settings);
         }
-        insert_init_nulls(map, &value);
-        let mut settings = Self { init: Some(serde_json::from_value(value)?), ..Self::default() };
-        settings.flatten_init();
-        crate::insert_set_fields(map, &settings);
         Ok(())
     }
 
@@ -350,20 +253,6 @@ impl WorkspaceSettings {
     pub(crate) fn flatten_release_policies(&mut self) {
         self.flatten_trust_policy();
         self.flatten_age_policy();
-        self.flatten_init();
-    }
-
-    fn flatten_init(&mut self) {
-        let Some(section) = self.init.take() else { return };
-        overlay_some(&mut self.init_type, section.init_type);
-        overlay_some(&mut self.init_package_manager, section.package_manager);
-        overlay_some(&mut self.init_version, section.version);
-        overlay_some(&mut self.init_license, section.license);
-        if let Some(author) = section.author {
-            overlay_some(&mut self.init_author_name, author.name);
-            overlay_some(&mut self.init_author_email, author.email);
-            overlay_some(&mut self.init_author_url, author.url);
-        }
     }
 
     fn flatten_age_policy(&mut self) {

@@ -212,7 +212,7 @@ impl WorkspaceSettings {
         settings.read_init_env(reader);
         settings.read_verification_env(reader);
         settings.read_save_env(reader);
-        settings.flatten_release_policies();
+        settings.flatten_grouped_settings();
 
         settings
     }
