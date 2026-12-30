@@ -35,9 +35,11 @@ pnpm fails with `ERR_PNPM_UNSCOPED_AUTH` when a `.npmrc`, `auth.ini`, or the com
 
 ### Releases less than a day old need approval by default
 
-When you left the minimum release age unset, pnpm 12 could install a younger release and save an exclusion automatically. With the default [`agePolicy`](./settings/dependency-resolution.md#agepolicy), pnpm 13 asks for approval if every matching version is less than a day old. If pnpm cannot prompt, as in CI, resolution fails without adding an exclusion.
+When you left the minimum release age unset, pnpm 12 could install a younger release and save an exclusion automatically. With the default [`agePolicy`](./settings/dependency-resolution.md#agepolicy), pnpm 13 asks for approval when you install an npm package interactively and every matching version is less than a day old. Non-interactive installs, including CI, fail without prompting or adding an exclusion. The same applies to `crate:` dependencies and resolution through a pnpr server.
 
-You can wait for a release to reach the minimum age or approve it locally and commit the exclusion. Existing exclusions still apply. Missing publication times still produce a warning by default.
+You can wait for a release to reach the minimum age or add it to [`agePolicy.exclude`](./settings/dependency-resolution.md#agepolicy) and commit the exclusion. Existing exclusions still apply. Missing publication times still produce a warning by default.
+
+If [`verifyDepsBeforeRun`](./settings/build.md#verifydepsbeforerun) reports that `minimumReleaseAgeStrict` changed after the upgrade, run `pnpm install` once to record the new policy.
 
 To keep the pnpm 12 defaults, set `agePolicy: {onFail: warn}` in `pnpm-workspace.yaml`. To allow younger releases without changing your policy for missing publication times, set only `noMatureVersion`.
 

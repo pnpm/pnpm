@@ -19,9 +19,12 @@ use assert_cmd::assert::{
     OutputAssertExt,
 };
 use command_extra::CommandExtra;
-use pnpm_testing_utils_registry::bin::{
-    AddMockedRegistry,
-    CommandTempCwd,
+use pnpm_testing_utils_registry::{
+    bin::{
+        AddMockedRegistry,
+        CommandTempCwd,
+    },
+    command_env::CommandTestExt,
 };
 use pnpr::Ecosystem;
 use std::{
@@ -215,7 +218,9 @@ fn install_range(workspace: &Path, range: &str, args: &[&str]) -> Assert {
     )
     .expect("write package.json");
     pnpm_at(workspace)
+        .without_ambient_pnpm_config()
         .with_env("CI", "true")
+        .with_env("PNPM_CONFIG_CI", "true")
         .with_args(["install", "--no-frozen-lockfile"])
         .with_args(args)
         .assert()

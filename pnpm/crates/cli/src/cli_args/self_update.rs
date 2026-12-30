@@ -177,17 +177,17 @@ pub struct SelfUpdateArgs {
 ///
 /// [`WorkspaceSettings::clear_self_update_policy`]: pnpm_config::WorkspaceSettings::clear_self_update_policy
 fn enforce_resolution_policy(
-    config: &Config,
+    config: &'static Config,
     version: &str,
     violation: &EnginePolicyViolation,
-) -> miette::Result<()> {
+) -> miette::Result<&'static Config> {
     if violation.code != MINIMUM_RELEASE_AGE_VIOLATION_CODE {
         return Err(SelfUpdateError::ReleasePolicyViolation { version: version.to_string() }.into());
     }
     if config.resolved_minimum_release_age().is_none()
         || !config.resolved_minimum_release_age_strict()
     {
-        return Ok(());
+        return Ok(config);
     }
     if pnpm_config::is_ci() || !std::io::stdin().is_terminal() {
         return Err(SelfUpdateError::NoMatureMatchingVersion {
@@ -199,9 +199,17 @@ fn enforce_resolution_policy(
     let prompt = format!("pnpm@{version} {reason}.\nUpdate anyway?", reason = violation.reason);
     // An interrupted prompt (Esc / Ctrl-C) counts as a refusal.
     match crate::confirm_prompt::confirm_with_default(&prompt, false) {
-        Ok(true) => Ok(()),
+        Ok(true) => Ok(config_with_approved_pnpm(config, version)),
         Ok(false) | Err(_) => Err(SelfUpdateError::MinimumReleaseAgeDenied.into()),
     }
+}
+
+fn config_with_approved_pnpm(config: &Config, version: &str) -> &'static Config {
+    let mut approved = config.clone();
+    approved.minimum_release_age_exclude
+        .get_or_insert_default()
+        .push(format!("pnpm@{version}"));
+    approved.leak()
 }
 
 impl SelfUpdateArgs {
@@ -241,7 +249,8 @@ async fn handler<Reporter: self::Reporter + 'static>(
 
     let (pin, external_manager) = ProjectPin::read(config, dir, external_manager)?;
 
-    let target_version = Box::pin(resolve_target_version(config, bare_specifier)).await?;
+    let (target_version, install_config) =
+        Box::pin(resolve_target_version(config, bare_specifier)).await?;
 
     if let Some(hint) = pin.crossed_major_hint(&target_version) {
         warn::<Reporter>(prefix.clone(), hint.to_owned());
@@ -259,7 +268,7 @@ async fn handler<Reporter: self::Reporter + 'static>(
         Some(manager) => Some(manager.global_switch_skipped_message()),
         None => {
             Box::pin(decline_or_switch_global::<Reporter>(
-                config,
+                install_config,
                 &target_version,
                 &prefix,
                 bare_specifier,
@@ -281,17 +290,18 @@ async fn handler<Reporter: self::Reporter + 'static>(
 async fn resolve_target_version(
     config: &'static Config,
     bare_specifier: &str,
-) -> miette::Result<String> {
+) -> miette::Result<(String, &'static Config)> {
     let resolved = Box::pin(config_deps::resolve_engine_version(config, "pnpm", bare_specifier))
         .await?
         .ok_or_else(|| SelfUpdateError::CannotResolvePnpm {
             specifier: bare_specifier.to_string(),
         })?;
     install_pnpm::assert_release_is_installable(&resolved.version)?;
-    if let Some(violation) = resolved.policy_violation {
-        enforce_resolution_policy(config, &resolved.version, &violation)?;
-    }
-    Ok(resolved.version)
+    let install_config = match resolved.policy_violation {
+        Some(violation) => enforce_resolution_policy(config, &resolved.version, &violation)?,
+        None => config,
+    };
+    Ok((resolved.version, install_config))
 }
 
 fn join_messages(first: Option<String>, second: Option<String>) -> Option<String> {

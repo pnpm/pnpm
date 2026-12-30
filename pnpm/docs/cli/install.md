@@ -202,7 +202,7 @@ Deduplicate compatible dependency versions during installation. This is on by de
 
 Added in: v12.23.0
 
-Sets [`minimumReleaseAge`](../settings/dependency-resolution.md#minimumreleaseage) for this run, overriding the configured value. The value is in minutes. As with a configured value, it turns on [`minimumReleaseAgeStrict`](../settings/dependency-resolution.md#minimumreleaseagestrict) unless that setting is configured. A value that is not a non-negative number is an error.
+Sets [`minimumReleaseAge`](../settings/dependency-resolution.md#minimumreleaseage) for this run, overriding the configured value. Specify a non-negative number of minutes. Use `0` to disable the check. See [`agePolicy`](../settings/dependency-resolution.md#agepolicy) for what happens when no matching release is old enough.
 
 ### --minimum-release-age-exclude &lt;package-spec\>
 
