@@ -139,6 +139,16 @@ Do you wanna use pnpm on CI servers? See: [Continuous Integration](./continuous-
 
 :::
 
+## Inspecting the CLI's dependencies
+
+To inspect the Rust dependencies of an official native pnpm executable without running it, extract it from the [release archive](https://github.com/pnpm/pnpm/releases). Run [`rust-audit-info`](https://crates.io/crates/rust-audit-info) on the extracted file.
+
+```sh
+rust-audit-info ./pnpm
+```
+
+On Windows, use `pnpm.exe`. The JSON lists packages and versions for the target platform. It includes build dependencies and can include optional dependencies whose code is absent from the executable. Older releases may have no embedded list.
+
 ## Compatibility
 
 Here is a list of the supported pnpm versions with respective Node.js version support.

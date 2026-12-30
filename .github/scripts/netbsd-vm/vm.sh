@@ -6,12 +6,12 @@
 # A native build on NetBSD 10 needs neither workaround.
 #
 # Every download is checked against a hash committed here: the NetBSD release
-# files against release.sha512, anita and rustup-init against the constants
+# files against release.sha512, the build tools against the constants
 # below. The binaries built in the VM are attested and published.
 #
 # Usage:
 #   vm.sh start          install NetBSD, boot it with this checkout attached, install Rust
-#   vm.sh build <args>   run `cargo build <args>` in the VM and copy the
+#   vm.sh build <args>   run `cargo auditable build <args>` in the VM and copy the
 #                        top-level files of target/<triple>/<profile> back here
 #   vm.sh run <command>  run a shell command in the VM
 
@@ -22,6 +22,8 @@ ANITA_VERSION=2.18
 ANITA_SHA256=fa5ac3a8b3e30a3a35df9254bbee213b28210a396544592c3e604a1e53a294ce
 RUSTUP_VERSION=1.29.3
 RUSTUP_SHA256=b3b81e3e737bc9465acfa5872c9c0afee7c6430bceaa52c038fbd9f3c327b51d
+AUDITABLE_VERSION=0.7.8
+AUDITABLE_SHA256=fb53604bb3adb21bf08e2ba8277a9b6aa33e3d67345adf53f9889a71b3978cf2
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo_root=$(git -C "$script_dir" rev-parse --show-toplevel)
@@ -103,6 +105,13 @@ install_rust() {
   local channel
   channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$repo_root/rust-toolchain.toml")
   vm_ssh "mkdir /build && cd /build && tar xf /dev/rwd1d && /tmp/rustup-init -y --profile minimal --default-toolchain $channel"
+
+  # cargo-auditable ships no NetBSD binary. Build from the crate's own
+  # lockfile outside /build, where Cargo uses the CLI's vendored sources.
+  local crate="cargo-auditable-$AUDITABLE_VERSION"
+  download "https://static.crates.io/crates/cargo-auditable/$crate.crate" "$vm_dir/$crate.crate"
+  echo "$AUDITABLE_SHA256  $vm_dir/$crate.crate" | sha256sum --check --quiet
+  vm_ssh ". \$HOME/.cargo/env && cd /tmp && tar xzf - && cargo install --locked --path $crate" < "$vm_dir/$crate.crate"
 }
 
 build() {
@@ -124,7 +133,7 @@ build() {
     return 1
   fi
 
-  vm_ssh ". \$HOME/.cargo/env && cd /build && cargo build --offline $(printf '%q ' "$@")"
+  vm_ssh ". \$HOME/.cargo/env && cd /build && cargo auditable build --offline $(printf '%q ' "$@")"
   local output_dir="target/$target/$profile"
   mkdir -p "$repo_root/$output_dir"
   vm_ssh "cd /build/$output_dir && tar cf - \$(find . -maxdepth 1 -type f)" | tar xf - -C "$repo_root/$output_dir"
