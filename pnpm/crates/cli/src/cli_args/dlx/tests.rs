@@ -1198,6 +1198,36 @@ fn cached_dir_with(dep: &str, manifest: serde_json::Value) -> tempfile::TempDir 
     dir
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "test helper called from multiple sites with owned literals; by-value keeps the call sites clean"
+)]
+fn write_pkg_manifest(
+    dir: &std::path::Path,
+    name: &str,
+    basename: &str,
+    manifest: serde_json::Value,
+) {
+    let pkg_dir = dir.join("node_modules").join(name);
+    fs::create_dir_all(&pkg_dir).expect("create pkg dir");
+    fs::write(pkg_dir.join(basename), manifest.to_string()).expect("write pkg manifest");
+}
+
+fn cached_dir_with_manifest(
+    dep: &str,
+    basename: &str,
+    manifest: serde_json::Value,
+) -> tempfile::TempDir {
+    let dir = tempdir().expect("temp dir");
+    fs::write(
+        dir.path().join("package.json"),
+        serde_json::json!({ "dependencies": { dep: "1.0.0" } }).to_string(),
+    )
+    .expect("write root manifest");
+    write_pkg_manifest(dir.path(), dep, basename, manifest);
+    dir
+}
+
 #[test]
 fn get_bin_name_returns_single_bin() {
     let dir = cached_dir_with(
@@ -1231,6 +1261,22 @@ fn get_bin_name_uses_installed_manifest_name_not_alias() {
         }),
     );
     assert_eq!(get_bin_name(dir.path()).expect("bin name"), "realtool");
+}
+
+#[test]
+fn get_bin_name_reads_alternate_manifest_formats() {
+    for basename in ["package.json5", "package.yaml"] {
+        let dir = cached_dir_with_manifest(
+            "@scope/cli",
+            basename,
+            serde_json::json!({
+                "name": "@scope/cli",
+                "version": "1.0.0",
+                "bin": { "tool": "bin/tool.js" },
+            }),
+        );
+        assert_eq!(get_bin_name(dir.path()).expect("bin name"), "tool", "{basename}");
+    }
 }
 
 #[test]

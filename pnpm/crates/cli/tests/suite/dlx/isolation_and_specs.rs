@@ -49,9 +49,13 @@ fn build_postinstall_cli_tarball(name: &str, bin_name: &str) -> Vec<u8> {
 }
 
 fn write_local_cli_dir(dir: &Path, name: &str, message: &str) {
+    write_local_cli_dir_with_manifest(dir, name, message, "package.json");
+}
+
+fn write_local_cli_dir_with_manifest(dir: &Path, name: &str, message: &str, basename: &str) {
     fs::create_dir_all(dir).expect("create local cli dir");
     fs::write(
-        dir.join("package.json"),
+        dir.join(basename),
         serde_json::json!({
             "name": name,
             "version": "1.0.0",
@@ -375,6 +379,35 @@ fn dlx_resolves_relative_local_directory_and_tarball_specs_against_caller_cwd() 
         assert_eq!(run_in(&dir_a, r".\dlx-tool.tgz"), "from-tarball");
     }
 
+    drop((root, npmrc_info));
+}
+
+#[test]
+fn dlx_runs_a_local_package_with_an_alternate_manifest() {
+    let CommandTempCwd { root, npmrc_info, .. } = CommandTempCwd::init().add_mocked_registry();
+    for basename in ["package.json5", "package.yaml"] {
+        let caller = root.path().join(basename.replace('.', "-"));
+        write_local_cli_dir_with_manifest(
+            &caller.join("pkg"),
+            "local-cli",
+            "from-alternate-manifest",
+            basename,
+        );
+        let out = pnpm_in(&caller, &npmrc_info)
+            .with_args(["dlx", "./pkg"])
+            .output()
+            .expect("run dlx on a local package with an alternate manifest");
+        assert!(
+            out.status.success(),
+            "{basename} stderr:\n{}",
+            String::from_utf8_lossy(&out.stderr),
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout).trim(),
+            "from-alternate-manifest",
+            "{basename}",
+        );
+    }
     drop((root, npmrc_info));
 }
 
