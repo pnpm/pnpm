@@ -383,6 +383,7 @@ impl Walker<'_> {
                 walk.chain_names,
                 &mut self.output.issues,
                 &mut self.output.reported_bad_peers,
+                &mut |_, _| true,
             );
         }
         for (peer_alias, peer_node_id) in output.auto_install_resolved_peers {

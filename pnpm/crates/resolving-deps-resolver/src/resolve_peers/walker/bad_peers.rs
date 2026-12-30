@@ -38,6 +38,7 @@ impl BadPeerSummary {
         ancestors: &SharedChain<Arc<str>>,
         issues: &mut PeerDependencyIssues,
         seen: &mut HashSet<NodeId>,
+        include: &mut impl FnMut(&NodeId, &str) -> bool,
     ) {
         // Shared subtrees can have exponentially many paths through a project.
         if !seen.insert(self.owner.clone()) {
@@ -45,9 +46,12 @@ impl BadPeerSummary {
         }
         let chain = ancestors.pushed(Arc::clone(&self.name));
         for child in &self.children {
-            child.report(&chain, issues, seen);
+            child.report(&chain, issues, seen, include);
         }
         for (name, issue) in &self.own {
+            if !include(&self.owner, name) {
+                continue;
+            }
             issues.bad
                 .entry(name.clone())
                 .or_default()

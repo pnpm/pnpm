@@ -365,6 +365,7 @@ async fn reports_a_bad_peer_version_below_a_cut_target_with_its_own_cut_edge() {
     )
     .await;
     let issues = &result.peers.peer_dependency_issues_by_importer["."];
+    assert_eq!(issues.bad["react"].len(), 1);
     assert_eq!(issues.bad["react"][0].found_version, "17.0.2");
 }
 
@@ -576,24 +577,44 @@ async fn reports_a_missing_peer_when_only_an_unused_provider_differs() {
     }
 }
 
+fn cycle_with_leaf(
+    outer_deps: &serde_json::Value,
+    mut inner: serde_json::Value,
+) -> HashMap<(String, String), ResolveResult> {
+    inner["dependencies"]["leaf"] = "^1.0.0".into();
+    let mut table = cycle_table(outer_deps, inner);
+    table.extend([caret_entry(
+        "leaf",
+        serde_json::json!({
+            "name": "leaf",
+            "version": "1.0.0",
+            "peerDependencies": { "react": "^18.0.0" },
+        }),
+    )]);
+    table
+}
+
+#[tokio::test]
+async fn reports_a_mismatch_once_when_a_cut_target_reuses_the_same_consumer() {
+    let table = cycle_with_leaf(
+        &serde_json::json!({ "inner": "^1.0.0", "leaf": "^1.0.0" }),
+        inner_with_any_react_peer(),
+    );
+    let project = serde_json::json!({ "outer": "^1.0.0", "react": "17.0.2" });
+    let result =
+        resolve(table, &[("a", project.clone()), ("b", project)], AutoInstallPeers::Off).await;
+    for importer in ["a", "b"] {
+        let issues = &result.peers.peer_dependency_issues_by_importer[importer];
+        assert_eq!(parent_chains(issues), [["outer", "leaf"]], "importer {importer}");
+    }
+}
+
 #[tokio::test]
 async fn reports_a_bad_peer_version_when_another_peer_differs() {
     let mut inner = inner_with_any_react_peer();
-    inner["dependencies"] = serde_json::json!({ "outer": "^1.0.0", "leaf": "^1.0.0" });
     inner["peerDependencies"] = serde_json::json!({ "vue": "*" });
-    let mut table = cycle_table(&serde_json::json!({ "inner": "^1.0.0" }), inner);
-    table.extend([
-        vue("2.0.0"),
-        vue("3.0.0"),
-        caret_entry(
-            "leaf",
-            serde_json::json!({
-                "name": "leaf",
-                "version": "1.0.0",
-                "peerDependencies": { "react": "^18.0.0" },
-            }),
-        ),
-    ]);
+    let mut table = cycle_with_leaf(&serde_json::json!({ "inner": "^1.0.0" }), inner);
+    table.extend([vue("2.0.0"), vue("3.0.0")]);
     let project =
         |vue: &str| serde_json::json!({ "outer": "^1.0.0", "react": "17.0.2", "vue": vue });
     let result =
