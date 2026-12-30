@@ -26,7 +26,7 @@ use std::{
 use pnpm_network::{
     ThrottledClientGuard,
     redact_url_credentials,
-    retry_async,
+    retry_async_with_delay,
 };
 use pnpm_registry::Package;
 use reqwest::{
@@ -281,8 +281,10 @@ async fn fetch_document_cached(
         cache_bypass: AtomicBool::new(fetch.bypass_mirror),
     };
     let meta =
-        retry_async(&url, opts.http.retry_opts, FetchMetadataError::is_transient, || attempt.run())
-            .await?;
+        retry_async_with_delay(&url, opts.http.retry_opts, FetchMetadataError::retry_after, || {
+            attempt.run()
+        })
+        .await?;
     Ok(FetchedDocument { meta, requested: Some(kind) })
 }
 
@@ -515,7 +517,7 @@ enum NotModifiedRecovery<'a> {
 /// Serves the mirror body when it is still present. When the mirror vanished
 /// after the conditional request (concurrent store cleanup, antivirus, ...)
 /// the 304 validates nothing, so re-request once as a cold cache would
-/// (flipping `cache_bypass` so the retrying [`retry_async`] loop stays bypassed
+/// (flipping `cache_bypass` so the retrying [`retry_async_with_delay`] loop stays bypassed
 /// too) which the registry can only answer with a body or an error, never
 /// another 304. A 304 with no mirror at all is `META_NOT_MODIFIED_WITHOUT_CACHE`.
 async fn recover_from_not_modified<'a>(

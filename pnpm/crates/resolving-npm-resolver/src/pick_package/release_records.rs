@@ -16,7 +16,8 @@ use pnpm_network::{
     LocalResponse,
     PackageRequest,
     read_limited_body,
-    retry_async,
+    registry_retry_after,
+    retry_async_with_delay,
     should_retry_status,
 };
 use pnpm_registry::{
@@ -189,10 +190,15 @@ impl ReleaseRecordRequest<'_> {
     ) -> Result<reqwest::Response, reqwest::Error> {
         let http = self.http;
         let mut first = Some(first);
-        retry_async(
+        retry_async_with_delay(
             self.url,
             http.retry_opts,
-            |error: &reqwest::Error| error.status().is_some_and(should_retry_status),
+            |(error, delay): &(reqwest::Error, std::time::Duration)| {
+                error
+                    .status()
+                    .is_some_and(should_retry_status)
+                    .then_some(*delay)
+            },
             || {
                 let response = first
                     .take()
@@ -204,10 +210,17 @@ impl ReleaseRecordRequest<'_> {
                         )
                     })
                     .expect("local route remains available during a resolve");
-                async move { response.await.error_for_status() }
+                async move {
+                    let response = response.await;
+                    let delay = registry_retry_after(&response);
+                    response
+                        .error_for_status()
+                        .map_err(|error| (error, delay))
+                }
             },
         )
         .await
+        .map_err(|(error, _)| error)
     }
 
     /// The record's body and its response's persistence contract: pnpr

@@ -198,7 +198,7 @@ impl FetchTarballForResolution<'_> {
         match self.run_with_cache::<Reporter>(mem_cache, None).await? {
             TarballResolutionFetch::Resolved(resolved) => Ok(resolved),
             TarballResolutionFetch::NotModified(_) => {
-                Err(TarballError::HttpStatus(crate::HttpStatusError { url, status: 304 }))
+                Err(TarballError::unexpected_not_modified(url))
             }
         }
     }
@@ -244,10 +244,7 @@ impl FetchTarballForResolution<'_> {
                     return match self.fetch_and_publish::<Reporter>(Some(mem_cache), None).await? {
                         TarballResolutionFetch::Resolved(resolved) => Ok(resolved),
                         TarballResolutionFetch::NotModified(_) => {
-                            Err(TarballError::HttpStatus(crate::HttpStatusError {
-                                url,
-                                status: 304,
-                            }))
+                            Err(TarballError::unexpected_not_modified(url))
                         }
                     };
                 }
@@ -329,10 +326,7 @@ impl FetchTarballForResolution<'_> {
                 }
             }
             Ok(FetchedBody::NotModified(_)) => {
-                let err = TarballError::HttpStatus(crate::HttpStatusError {
-                    url: self.package.url.to_string(),
-                    status: 304,
-                });
+                let err = TarballError::unexpected_not_modified(self.package.url.to_string());
                 claim.publish_failed(&err).await;
                 Err(err)
             }
@@ -420,10 +414,7 @@ impl FetchTarballForResolution<'_> {
                 Ok(entry.index.manifest.clone())
             }
             AttemptedFetch::NotModified(_) => {
-                Err(TarballError::HttpStatus(crate::HttpStatusError {
-                    url: self.package.url.to_owned(),
-                    status: 304,
-                }))
+                Err(TarballError::unexpected_not_modified(self.package.url.to_owned()))
             }
         }
     }

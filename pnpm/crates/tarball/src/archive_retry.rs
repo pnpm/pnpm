@@ -52,7 +52,11 @@ where
                 return Err(err);
             }
             Err(err) => {
-                let delay = retry_opts.delay_for(attempt);
+                let retry_after = match &err {
+                    TarballError::HttpStatus(http) => http.retry_after,
+                    _ => std::time::Duration::ZERO,
+                };
+                let delay = retry_opts.delay_after(attempt, retry_after);
                 report_archive_retry::<Reporter>(package_url, &err, attempt, max_retries, delay);
                 tokio::time::sleep(delay).await;
                 attempt += 1;

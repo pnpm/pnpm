@@ -21,6 +21,12 @@ pnpm 13 reads the same `pnpm-lock.yaml`, `pnpm-workspace.yaml`, and store as pnp
 
 ## Behavior changes
 
+### Registry retries start sooner
+
+pnpm still retries a failed fetch twice by default. The waits now vary from 500 to 1000 ms and from 2 to 4 seconds. A registry can request a longer wait with `Retry-After` on HTTP 429 or 503, up to [`fetchRetryMaxtimeout`](./settings/network.md#fetchretrymaxtimeout).
+
+If your registry needs longer to recover, set [`fetchRetryMintimeout`](./settings/network.md#fetchretrymintimeout) to `10000` and [`fetchRetryFactor`](./settings/network.md#fetchretryfactor) to `10` in `pnpm-workspace.yaml` to restore the previous base delays. pnpm also adds a random delay when you set these values.
+
 ### `_auth` tokens no longer route packages
 
 Tokens under [`_auth`](./npmrc.md#_auth) in the global `config.yaml` now only authenticate. A `"@"` token no longer makes its registry the default, and an `"@org"` token no longer routes `@org/*` packages. Declare those routes under [`registries`](./registries.md) in the same file. The `pnpm_config__auth` environment variable still routes packages.

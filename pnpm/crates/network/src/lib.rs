@@ -68,7 +68,10 @@ pub use requests::{
 };
 pub use retry::{
     RetryOpts,
+    registry_retry_after,
+    retry_after,
     retry_async,
+    retry_async_with_delay,
     send_with_retry,
     send_with_retry_at_priority,
     should_retry_status,
@@ -202,8 +205,7 @@ pub const DEFAULT_FETCH_MIN_SPEED_KI_BPS: u64 = 50;
 /// archive may unpack to: the `maxTarballUnpackedSize` default of 4 GiB.
 pub const DEFAULT_MAX_TARBALL_UNPACKED_SIZE: u64 = 4 * 1024 * 1024 * 1024;
 
-/// Default socket limit per host/origin when `maxSockets` is not explicitly configured
-/// (used for proxied connections, matching undici / pnpm v11).
+/// Per-origin limit for proxied requests and idle pooled connections.
 pub const DEFAULT_MAX_SOCKETS: usize = 50;
 
 /// Tunable network knobs threaded into the install client: the
@@ -617,6 +619,7 @@ impl ThrottledClient {
 }
 
 pub struct SecureAuthResponse {
+    pub retry_after: Duration,
     pub status: reqwest::StatusCode,
     pub body: Vec<u8>,
     pub body_truncated: bool,

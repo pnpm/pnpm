@@ -164,24 +164,24 @@ How many times to retry if pnpm fails to fetch from the registry.
 
 ### fetchRetryFactor
 
-* Default: **10**
+* Default: **4**
 * Type: **Number**
 
-How much longer pnpm waits before each further retry. The first wait is [`fetchRetryMintimeout`](#fetchretrymintimeout), and each later wait is the previous one multiplied by this factor. No wait is longer than [`fetchRetryMaxtimeout`](#fetchretrymaxtimeout). With the defaults, the first retry waits 10 seconds and the second waits 60 seconds.
+pnpm multiplies the base delay by this factor for each subsequent retry. With the defaults, pnpm waits 500 to 1000 ms before the first retry and 2 to 4 seconds before the second.
 
 ### fetchRetryMintimeout
 
-* Default: **10000 (10 seconds)**
+* Default: **500 ms**
 * Type: **Number**
 
-How long to wait before the first retry, in milliseconds. If [`fetchRetryMaxtimeout`](#fetchretrymaxtimeout) is lower, pnpm uses that instead.
+The base delay before the first retry, in milliseconds. To spread out requests from different clients, pnpm adds a random delay of up to the current base delay on each retry.
 
 ### fetchRetryMaxtimeout
 
 * Default: **60000 (1 minute)**
 * Type: **Number**
 
-The longest wait before any retry, in milliseconds.
+The longest wait before any retry, in milliseconds. When a registry responds with HTTP 429 or 503, pnpm uses the longer of the base delay and `Retry-After` before adding the random delay. The limit applies to the total wait. The header can specify seconds or an HTTP date.
 
 ### fetchTimeout
 

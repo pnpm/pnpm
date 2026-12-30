@@ -8,6 +8,7 @@ fn truncated_404_responses_are_missing_pages_but_truncated_successes_are_rejecte
         let page = CachedIndex::from_response(
             &name,
             &SecureAuthResponse {
+                retry_after: std::time::Duration::ZERO,
                 status: status.try_into().unwrap(),
                 body: Vec::new(),
                 body_truncated: true,

@@ -49,6 +49,7 @@ impl NetworkError {
 #[derive(Debug, Display, Error, Diagnostic)]
 #[display("Tarball server returned HTTP {status} for {}", redact_url_for_display(url))]
 pub struct HttpStatusError {
+    pub retry_after: std::time::Duration,
     pub url: String,
     pub status: u16,
 }
@@ -309,6 +310,14 @@ pub enum TarballError {
 }
 
 impl TarballError {
+    pub(crate) fn unexpected_not_modified(url: String) -> Self {
+        Self::HttpStatus(HttpStatusError {
+            url,
+            status: 304,
+            retry_after: std::time::Duration::ZERO,
+        })
+    }
+
     pub(crate) fn is_fetch_timeout(&self) -> bool {
         matches!(self, TarballError::FetchTarball(network) if network.error.is_timeout())
     }

@@ -2,7 +2,6 @@ use super::{
     super::{
         ArchiveStoreProjection,
         MemCache,
-        RetryOpts,
         archive_retry::is_transient_error,
         download::{
             IngestTarballToStore,
@@ -230,34 +229,16 @@ async fn store_row_holding_another_package_fails_the_read() {
     drop(store_dir);
 }
 
-/// `RetryOpts::default()` uses pnpm's network-fetch defaults: 2
-/// retries, factor 10, minTimeout 10 s, maxTimeout 60 s. The first
-/// post-failure delay is `minTimeout`; subsequent delays multiply by
-/// `factor` until they hit `maxTimeout`.
-#[test]
-fn retry_opts_delay_matches_pnpm_formula() {
-    let opts = RetryOpts::default();
-    assert_eq!(opts.delay_for(0), Duration::from_secs(10));
-    // 10s * 10 = 100s, capped at 60s
-    assert_eq!(opts.delay_for(1), Duration::from_mins(1));
-    assert_eq!(opts.delay_for(5), Duration::from_mins(1));
-}
-
-/// Pathological `attempt` values must not panic / overflow. The
-/// retry loop uses `attempt: u32`, so the worst case in production
-/// is bounded by `retries`, but we want the math to stay sound
-/// regardless.
-#[test]
-fn retry_opts_delay_does_not_overflow() {
-    let opts = RetryOpts::default();
-    assert_eq!(opts.delay_for(u32::MAX), Duration::from_mins(1));
-}
-
 #[test]
 fn retry_classification_matches_pnpm_policy() {
     let url = "https://example.test/pkg.tgz".to_string();
-    let mk_http =
-        |status: u16| TarballError::HttpStatus(HttpStatusError { url: url.clone(), status });
+    let mk_http = |status: u16| {
+        TarballError::HttpStatus(HttpStatusError {
+            retry_after: std::time::Duration::ZERO,
+            url: url.clone(),
+            status,
+        })
+    };
 
     for code in [401u16, 403, 404] {
         assert!(!is_transient_error(&mk_http(code)), "HTTP {code} should fail fast");

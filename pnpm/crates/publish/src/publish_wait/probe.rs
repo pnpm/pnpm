@@ -1,13 +1,11 @@
-use std::time::{
-    Duration,
-    SystemTime,
-};
+use std::time::Duration;
 
 use pnpm_network::{
     ThrottledClientGuard,
     encode_package_name,
     read_limited_body,
     redact_url_for_display,
+    retry_after,
 };
 use reqwest::{
     Response,
@@ -154,27 +152,6 @@ fn check_status(response: &Response) -> Result<Option<ProbeResult>, String> {
         return Ok(Some(ProbeResult::Pending(retry_after(response))));
     }
     Err(format!("HTTP {status} from {}", redact_url_for_display(response.url().as_str())))
-}
-
-fn retry_after(response: &Response) -> Duration {
-    let Some(value) = response
-        .headers()
-        .get(header::RETRY_AFTER)
-        .map(reqwest::header::HeaderValue::to_str)
-        .and_then(Result::ok)
-    else {
-        return Duration::ZERO;
-    };
-    if let Ok(seconds) = value.parse::<u64>() {
-        return Duration::from_secs(seconds);
-    }
-    httpdate::parse_http_date(value)
-        .ok()
-        .and_then(|date| {
-            date.duration_since(SystemTime::now())
-                .ok()
-        })
-        .unwrap_or_default()
 }
 
 fn transport_error(error: reqwest::Error) -> Result<ProbeResult, String> {

@@ -242,7 +242,12 @@ async fn retry_re_attaches_authorization_header_on_each_attempt() {
 fn url_bearing_errors_redact_inline_credentials() {
     let url = "https://alice:hunter2@example.com/pkg.tgz".to_string();
     let rendered = [
-        TarballError::HttpStatus(HttpStatusError { url: url.clone(), status: 404 }).to_string(),
+        TarballError::HttpStatus(HttpStatusError {
+            retry_after: std::time::Duration::ZERO,
+            url: url.clone(),
+            status: 404,
+        })
+        .to_string(),
         TarballError::TarballTooLarge { url: url.clone(), advertised_size: u64::MAX }.to_string(),
         TarballError::NoOfflineTarball { package_id: "pkg@1.0.0".to_string(), url: url.clone() }
             .to_string(),

@@ -391,6 +391,7 @@ async fn fetch_full_metadata_surfaces_5xx_as_network_error() {
     let mock = server
         .mock("GET", "/acme")
         .with_status(503)
+        .with_header("retry-after", "3")
         .expect(1)
         .create_async()
         .await;
@@ -411,6 +412,7 @@ async fn fetch_full_metadata_surfaces_5xx_as_network_error() {
     };
 
     let err = fetch_full_metadata("acme", &opts).await.expect_err("503 must surface");
+    assert_eq!(err.retry_after(), Some(Duration::from_secs(3)));
     assert!(
         matches!(err, crate::FetchMetadataError::Network { .. }),
         "expected Network variant, got: {err:?}",

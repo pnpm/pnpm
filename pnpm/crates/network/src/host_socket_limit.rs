@@ -24,8 +24,7 @@ enum HostSocketCap {
     Explicit(NonZeroUsize),
 }
 
-/// Per-origin concurrent-connection cap, mirroring undici's `connections`
-/// option (the `maxSockets` setting pnpm applies per registry origin).
+/// Per-origin concurrent connection limit.
 ///
 /// When an explicit limit is configured, every origin is capped. When
 /// uncapped (the default), direct origins are bounded only by the global

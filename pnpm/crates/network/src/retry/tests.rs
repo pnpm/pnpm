@@ -277,6 +277,7 @@ async fn authenticated_metadata_uses_the_shared_status_policy_and_preserves_fina
         let request = registry
             .mock("GET", "/metadata")
             .with_status(status)
+            .with_header("retry-after", "5")
             .with_body("final response")
             .expect(attempts)
             .create_async()
@@ -293,6 +294,8 @@ async fn authenticated_metadata_uses_the_shared_status_policy_and_preserves_fina
         .await
         .unwrap();
         assert_eq!(usize::from(response.status.as_u16()), status);
+        let seconds = if matches!(status, 429 | 503) { 5 } else { 0 };
+        assert_eq!(response.retry_after, Duration::from_secs(seconds));
         assert_eq!(response.body, b"final response");
         assert_eq!(response.url, url);
         request.assert_async().await;
@@ -346,6 +349,7 @@ async fn metadata_retry_restarts_redirects_without_forwarding_origin_credentials
 #[test]
 fn metadata_retry_diagnostics_do_not_include_response_body_or_url() {
     let error = SecureAttemptError::Response(SecureAuthResponse {
+        retry_after: std::time::Duration::ZERO,
         status: StatusCode::SERVICE_UNAVAILABLE,
         body: b"secret response".to_vec(),
         body_truncated: false,
@@ -400,8 +404,8 @@ async fn metadata_retry_recovers_an_interrupted_response_body() {
 fn default_matches_pnpm_fetch_retries() {
     let opts = RetryOpts::default();
     assert_eq!(opts.retries, 2);
-    assert_eq!(opts.factor, 10);
-    assert_eq!(opts.min_timeout, Duration::from_secs(10));
+    assert_eq!(opts.factor, 4);
+    assert_eq!(opts.min_timeout, Duration::from_millis(500));
     assert_eq!(opts.max_timeout, Duration::from_mins(1));
 }
 
@@ -455,10 +459,23 @@ fn delay_for_grows_exponentially_then_caps_at_max() {
         min_timeout: Duration::from_secs(1),
         max_timeout: Duration::from_mins(1),
     };
-    assert_eq!(opts.delay_for(0), Duration::from_secs(1), "first wait is min_timeout");
-    assert_eq!(opts.delay_for(1), Duration::from_secs(10), "min * factor^1");
+    assert!((1000..=2000).contains(&opts.delay_for(0).as_millis()));
+    assert!((10000..=20000).contains(&opts.delay_for(1).as_millis()));
     // min * factor^2 = 100_000 ms, capped to max_timeout.
     assert_eq!(opts.delay_for(2), Duration::from_mins(1), "capped at max_timeout");
+}
+
+#[test]
+fn server_delay_extends_backoff_only_up_to_the_cap() {
+    let opts = RetryOpts::default();
+    let server = Duration::from_secs(8);
+    assert_eq!(opts.jittered_delay(0, server, 0), server);
+    assert_eq!(opts.jittered_delay(0, server, 500), Duration::from_millis(8500));
+    assert_eq!(opts.jittered_delay(0, Duration::ZERO, 123), Duration::from_millis(623));
+    assert_eq!(opts.delay_after(0, Duration::MAX), opts.max_timeout);
+    assert_eq!(opts.delay_for(u32::MAX), opts.max_timeout);
+    let zero = RetryOpts { max_timeout: Duration::ZERO, ..opts };
+    assert_eq!(zero.delay_after(0, Duration::MAX), Duration::ZERO);
 }
 
 #[test]
