@@ -21,7 +21,7 @@ concurrency:
 jobs:
   create-release-pr:
     if: github.repository == 'pnpm/pnpm' # Only run on the main repository, not forks
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     env:
       # With the global virtual store, pnpm adds an ESM loader to NODE_OPTIONS,
       # and on Node.js older than 22.15 that stops ts-node from running the

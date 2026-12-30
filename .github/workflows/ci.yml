@@ -8,7 +8,7 @@ permissions:
 jobs:
   release-scripts:
     name: Release scripts
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
     - name: Checkout Commit
       uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
@@ -21,7 +21,7 @@ jobs:
 
   pkg-fetch-cache:
     name: Seed pkg-fetch cache
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     env:
       PNPM_CONFIG_ENABLE_GLOBAL_VIRTUAL_STORE: 'false'
     steps:
@@ -64,8 +64,8 @@ jobs:
           - [24, 0, 0]
           - [25, 0, 0]
         platform:
-          - ubuntu-latest
-          - windows-latest
+          - blacksmith-8vcpu-ubuntu-2404
+          - blacksmith-8vcpu-windows-2025
 
     name: ${{matrix.platform}} / Node.js ${{ matrix.node[0] }}
     runs-on: ${{matrix.platform}}
