@@ -11,7 +11,7 @@ const REPO_ROOT = path.join(import.meta.dirname, '..', '..', '..', '..')
  */
 export function pnprVersion () {
   const catalog = readFileSync(path.join(REPO_ROOT, '.config', 'pnpm', 'catalog.yaml'), 'utf8')
-  const version = /^ {2}'@pnpm\/pnpr': (\S+)$/m.exec(catalog)?.[1]
+  const version = /^ +'@pnpm\/pnpr': (\S+)$/m.exec(catalog)?.[1]
   if (version == null) throw new Error('The catalog does not pin @pnpm/pnpr')
   return version
 }

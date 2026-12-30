@@ -61,7 +61,7 @@ packages:
 include:
   ./.config/pnpm/policies.yaml:
     - allowBuilds
-    - auditConfig
+    - audit
     - minimumReleaseAge
     - minimumReleaseAgeExclude
     - minimumReleaseAgeExcludePrune
@@ -76,8 +76,8 @@ include:
     - patchedDependencies
     - patchesDir
   ./.config/pnpm/catalog.yaml:
-    - catalogMode
-    - catalogPrune
+    - catalog.mode
+    - catalog.unused
     - catalogs
     - update
   ./.config/pnpm/tasks.yaml:
