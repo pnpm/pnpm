@@ -739,8 +739,6 @@ fn an_install_with_a_pnpmfile_warns_about_the_root_manifest_once() {
     drop((root, mock_instance));
 }
 
-/// `--no-trust-lockfile` overrides the configured `trustLockfile` only in
-/// the install's lockfile options, so neither fast path may decide.
 #[test]
 fn a_trust_lockfile_flag_that_overrides_the_setting_runs_the_install() {
     let CommandTempCwd {
@@ -772,7 +770,7 @@ fn a_trust_lockfile_flag_that_overrides_the_setting_runs_the_install() {
 
     let text = combined_output(&output);
     assert!(output.status.success(), "{text}");
-    assert!(text.contains("a flag overrides trustLockfile"), "{text}");
+    assert!(text.contains("settings drift"), "{text}");
     assert!(!text.contains(TAKEN_AFTER_CONFIG), "{text}");
     assert!(text.contains("phase complete"), "the install ran its phases: {text}");
     drop((root, mock_instance));

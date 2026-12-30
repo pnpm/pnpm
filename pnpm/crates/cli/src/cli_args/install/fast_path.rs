@@ -283,8 +283,6 @@ impl InstallArgs {
             // The fast path registers the project in the store, which a dry
             // run must not write.
             (self.materialization.dry_run, "--dry-run"),
-            // The flag reaches only the install's lockfile options, so the
-            // settings the check compares still hold the configured value.
             (
                 super::resolve_bool_override(
                     self.lockfile_updates.trust_lockfile,

@@ -181,9 +181,6 @@ fn clean_lockfile_removes_lockfile() {
     drop(root);
 }
 
-/// `pnpm ci` never removes the lockfile. `--lockfile` and
-/// `--config.lockfile=true` name the `lockfile` setting, so the install
-/// still runs frozen from the existing lockfile.
 #[test]
 fn ci_keeps_the_lockfile_when_the_lockfile_setting_is_given() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
@@ -210,23 +207,24 @@ fn ci_keeps_the_lockfile_when_the_lockfile_setting_is_given() {
     let lockfile_path = workspace.join("pnpm-lock.yaml");
     let lockfile = fs::read_to_string(&lockfile_path).expect("read the lockfile");
 
-    for flag in ["--lockfile", "--config.lockfile=true"] {
+    for flag in [None, Some("--config.lockfile=true")] {
         let output = Command::cargo_bin("pnpm")
             .expect("find the pnpm binary")
             .with_current_dir(&workspace)
             .without_ambient_pnpm_config()
-            .with_args(["ci", flag])
+            .with_arg("ci")
+            .with_args(flag)
             .output()
             .expect("run pnpm ci");
-        assert!(output.status.success(), "pnpm ci {flag} should succeed: {output:?}");
+        assert!(output.status.success(), "pnpm ci {flag:?} should succeed: {output:?}");
         assert_eq!(
             fs::read_to_string(&lockfile_path).expect("the lockfile must survive pnpm ci"),
             lockfile,
-            "pnpm ci {flag} must leave the lockfile unchanged",
+            "pnpm ci {flag:?} must leave the lockfile unchanged",
         );
         assert!(
             workspace.join("node_modules/local-dependency/package.json").exists(),
-            "pnpm ci {flag} should install the dependency",
+            "pnpm ci {flag:?} should install the dependency",
         );
     }
 

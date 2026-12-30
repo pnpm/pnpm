@@ -42,10 +42,7 @@ fn empty_node_options_preserves_dependency_lifecycle_environment() {
     for (frozen, inherited) in [(false, "--no-warnings"), (true, "--trace-warnings")] {
         let pacquet = if frozen {
             fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
-            Command::cargo_bin("pnpm")
-                .expect("find pnpm binary")
-                .with_current_dir(&workspace)
-                .with_arg("--frozen-lockfile")
+            Command::cargo_bin("pnpm").expect("find pnpm binary").with_current_dir(&workspace)
         } else {
             first_install.take().expect("the first install uses the fixture's command")
         };
@@ -54,6 +51,7 @@ fn empty_node_options_preserves_dependency_lifecycle_environment() {
             .without_env("PNPM_CONFIG_NODE_OPTIONS")
             .without_env("pnpm_config_node_options")
             .with_arg("install")
+            .with_args(frozen.then_some("--frozen-lockfile"))
             .assert()
             .success();
         let dependency_env: serde_json::Value = serde_json::from_str(

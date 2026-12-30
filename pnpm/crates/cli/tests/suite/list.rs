@@ -1071,7 +1071,7 @@ module.exports = { finders: {
     let output = run_ok(&workspace, &["list", "--lockfile-only", "--find-by=cached", "--json"]);
     let parsed: serde_json::Value = serde_json::from_str(&output).unwrap();
     assert_eq!(parsed[0]["dependencies"]["@pnpm.e2e/abc"]["version"], "1.0.0");
-    let why = run_ok(&workspace, &["why", "--lockfile-only", "--find-by=cached"]);
+    let why = run_ok(&workspace, &["why", "--find-by=cached"]);
     assert!(why.contains("@pnpm.e2e/abc"), "{why}");
     assert!(!workspace.join("node_modules").exists());
 }

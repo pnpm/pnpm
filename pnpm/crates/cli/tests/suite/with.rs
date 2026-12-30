@@ -498,13 +498,13 @@ fn with_current_composes_with_pm_prefix_and_subcommand_boolean_flags() {
         .with_args([
             "--dir",
             new_pkg.to_str().expect("UTF-8 path"),
-            "--bare",
             "with",
             "current",
             "init",
+            "--bare",
         ])
         .output()
-        .expect("run --bare with current init");
+        .expect("run with current init --bare");
     assert_success(&init_out);
     let created: serde_json::Value = serde_json::from_str(
         &fs::read_to_string(new_pkg.join("package.json")).expect("read init manifest"),

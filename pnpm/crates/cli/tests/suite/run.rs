@@ -130,7 +130,7 @@ JSON.stringify(require('./args.json').concat([process.argv.slice(2)])), 'utf8')"
 
     pacquet
         .with_args([
-            "--config.enable-pre-post-scripts",
+            "--config.enable-pre-post-scripts=true",
             "run",
             "foo",
             // A pnpm-settings-shaped token before the separator: the
