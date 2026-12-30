@@ -47,9 +47,8 @@ use derive_more::{
 use injection_records::{
     InjectionRecord,
     copies_of_source,
-    injected_copy_dirs,
     injection_records,
-    recorded_copies_of_source,
+    is_injected_copy,
 };
 use miette::Diagnostic;
 use pnpm_cmd_shim::LinkBinsError;
@@ -223,18 +222,16 @@ fn sync_injected_deps_from_source(
     source_dir: &Path,
     records: &[InjectionRecord],
 ) -> Result<(), SyncInjectedDepsError> {
-    let recorded = recorded_copies_of_source(opts, records, source_dir);
-    if recorded.is_empty() || source_not_yet_built(source_dir)? {
+    let mut copies = copies_of_source(opts, records, source_dir);
+    if copies.is_empty() || source_not_yet_built(source_dir)? {
         return Ok(());
     }
-    let copies = copies_of_source(opts, records, source_dir);
-    if !copies.is_empty() {
-        let copy_dirs: Vec<PathBuf> = copies
-            .iter()
-            .map(|copy| copy.dir.clone())
-            .collect();
-        patch_targets(source_dir, &copy_dirs, opts.files)?;
-    }
+    copies.retain(|copy| is_injected_copy(&copy.dir));
+    let copy_dirs: Vec<PathBuf> = copies
+        .iter()
+        .map(|copy| copy.dir.clone())
+        .collect();
+    patch_targets(source_dir, &copy_dirs, opts.files)?;
 
     // Read from the project root, not `source_dir`: when `source_dir` is a
     // `publishConfig.directory`, `prepare` has already run by the time this
@@ -281,13 +278,11 @@ pub fn sync_injected_deps_of_modules_dir(
         if source_not_yet_built(&source_dir)? {
             continue;
         }
-        let resolved_targets = injected_copy_dirs(
-            target_dirs
-                .iter()
-                .map(|target_dir| lockfile_dir.join(target_dir))
-                .collect(),
-            &source_dir,
-        );
+        let resolved_targets: Vec<PathBuf> = target_dirs
+            .iter()
+            .map(|target_dir| lockfile_dir.join(target_dir))
+            .filter(|target_dir| is_injected_copy(target_dir))
+            .collect();
         patch_targets(&source_dir, &resolved_targets, files)?;
     }
     Ok(())
@@ -352,6 +347,7 @@ pub fn injected_edit_sources(opts: &SyncInjectedDeps<'_>) -> Vec<InjectedEditSou
             let targets: Vec<PathBuf> = copies_of_source(opts, &records, &source)
                 .into_iter()
                 .map(|copy| copy.dir)
+                .filter(|dir| is_injected_copy(dir))
                 .collect();
             if targets.is_empty() {
                 return None;
@@ -502,6 +498,9 @@ fn patch_targets(
     resolved_targets: &[PathBuf],
     files: CopyFiles,
 ) -> Result<(), SyncInjectedDepsError> {
+    if resolved_targets.is_empty() {
+        return Ok(());
+    }
     for patcher in DirPatcher::from_multiple_targets(pkg_root_dir, resolved_targets, files)
         .map_err(SyncInjectedDepsError::Patch)?
     {

@@ -99,9 +99,9 @@ pub(crate) fn injected_dep_key(lockfile_dir: &Path, pkg_root_dir: &Path) -> Stri
     pnpm_fs::relative_path(lockfile_dir, pkg_root_dir).to_string_lossy().replace('\\', "/")
 }
 
-/// Every recorded target of `source` that `records` list, including a
-/// leftover path that now resolves to the source.
-pub(crate) fn recorded_copies_of_source(
+/// Every copy of `source` that `records` list. A listed path can fail
+/// [`is_injected_copy`].
+pub(crate) fn copies_of_source(
     opts: &SyncInjectedDeps<'_>,
     records: &[InjectionRecord],
     source: &Path,
@@ -120,46 +120,12 @@ pub(crate) fn recorded_copies_of_source(
         .collect()
 }
 
-/// Every copy of `source` that `records` list.
-pub(crate) fn copies_of_source(
-    opts: &SyncInjectedDeps<'_>,
-    records: &[InjectionRecord],
-    source: &Path,
-) -> Vec<InjectedCopy> {
-    recorded_copies_of_source(opts, records, source)
-        .into_iter()
-        .filter(|copy| is_injected_copy(&copy.dir, source))
-        .collect()
-}
-
-/// Whether `target` is a real injected copy of `source`.
+/// Whether the recorded path `dir` still holds a copy of its own.
 ///
-/// `dedupeInjectedDeps` can replace a recorded copy with a workspace
-/// symlink, and `.modules.yaml` can still name that path. Refreshing it
-/// would follow the link and rewrite the source package. A packlist
-/// sync would then delete every source file the manifest `files` field
-/// leaves out. A real directory nested under the source is still a copy.
-fn is_injected_copy(target: &Path, source: &Path) -> bool {
-    !target_resolves_into_source(target, source)
-}
-
-/// Keep the recorded targets that are still copies of `source`.
-pub(crate) fn injected_copy_dirs(targets: Vec<PathBuf>, source: &Path) -> Vec<PathBuf> {
-    targets
-        .into_iter()
-        .filter(|target| is_injected_copy(target, source))
-        .collect()
-}
-
-fn target_resolves_into_source(target: &Path, source: &Path) -> bool {
-    let Ok(target_real) = std::fs::canonicalize(target) else {
-        return false;
-    };
-    let Ok(source_real) = std::fs::canonicalize(source) else {
-        return false;
-    };
-    if target_real == source_real || source_real.starts_with(&target_real) {
-        return true;
-    }
-    target_real.starts_with(&source_real) && pnpm_fs::is_symlink_or_junction(target).unwrap_or(true)
+/// The hoisted linker records a copy at a path that a direct `workspace:`
+/// dependency of the same project then links to the source. Writing through
+/// that link would rewrite the source and delete the files it does not
+/// publish.
+pub(crate) fn is_injected_copy(dir: &Path) -> bool {
+    !pnpm_fs::is_symlink_or_junction(dir).unwrap_or(false)
 }
