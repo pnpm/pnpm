@@ -397,7 +397,7 @@ fn prepare_diff_files(
     patch_dir: &Path,
     clean_dir: &Path,
 ) -> Result<PkgFilesForDiff, PatchCommitError> {
-    match prepare_pkg_files_for_diff(patch_dir) {
+    match prepare_pkg_files_for_diff(patch_dir, clean_dir) {
         Ok(filtered) => Ok(filtered),
         Err(source) => {
             remove_dir_if_exists(clean_dir)

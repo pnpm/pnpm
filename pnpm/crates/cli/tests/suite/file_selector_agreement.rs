@@ -323,9 +323,12 @@ async fn every_file_selector_agrees_with_pack() {
         .collect();
     assert_eq!(dir_fetcher_paths, expected_packlist_paths, "DirectoryFetcher vs pack");
 
-    // 4. `patch-commit` (`prepare_pkg_files_for_diff`)
+    // 4. `patch-commit` (`prepare_pkg_files_for_diff`), with an empty original package so that
+    // every file counts as added
+    let empty_original = tempfile::tempdir().expect("empty original package");
     let PkgFilesForDiff::Temporary(patch_temp_dir) =
-        prepare_pkg_files_for_diff(&lib).expect("prepare_pkg_files_for_diff")
+        prepare_pkg_files_for_diff(&lib, empty_original.path())
+            .expect("prepare_pkg_files_for_diff")
     else {
         panic!("expected temporary filtered dir for patch-commit");
     };

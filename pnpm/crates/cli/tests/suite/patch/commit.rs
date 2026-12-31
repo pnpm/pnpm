@@ -6,9 +6,13 @@ use super::{
     setup_installed_workspace_project_with_yaml,
     write_patch_edit,
 };
+use crate::_utils::gzipped_tarball;
 use assert_cmd::assert::OutputAssertExt;
 use command_extra::CommandExtra;
-use pnpm_testing_utils_registry::bin::AddMockedRegistry;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
 use std::fs;
 
 #[test]
@@ -74,6 +78,44 @@ fn patch_commit_writes_an_applicable_patch_for_a_deleted_file() {
     pacquet(&workspace, ["patch", "is-positive@1.0.0", "--reporter=silent"]).assert().success();
 
     assert!(!edit_dir.join("readme.md").exists(), "readme.md should stay deleted");
+
+    drop((root, mock_instance));
+}
+
+#[test]
+fn patch_commit_keeps_the_files_that_the_package_ships_but_does_not_list() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    let tarball = gzipped_tarball(&[
+        ("package/package.json", r#"{"name":"foo","version":"1.0.0","files":["index.js"]}"#),
+        ("package/index.js", "module.exports = 'listed'\n"),
+        ("package/extra.js", "module.exports = 'unlisted'\n"),
+        ("package/CHANGELOG.md", "# Changes\n"),
+    ]);
+    fs::write(workspace.join("foo.tgz"), tarball).expect("write foo.tgz");
+    fs::write(workspace.join("package.json"), r#"{"dependencies":{"foo":"file:foo.tgz"}}"#)
+        .expect("write package.json");
+    pacquet(&workspace, ["install"]).assert().success();
+
+    pacquet(&workspace, ["patch", "foo@1.0.0", "--reporter=silent"]).assert().success();
+    let edit_dir = workspace.join("node_modules/.pnpm_patches/foo@1.0.0");
+    fs::write(edit_dir.join("extra.js"), "module.exports = 'patched'\n").expect("edit extra.js");
+    fs::write(edit_dir.join("notes.txt"), "scratch\n").expect("write notes.txt");
+    pacquet(
+        &workspace,
+        ["patch-commit", edit_dir.to_str().expect("utf8 edit dir"), "--reporter=silent"],
+    )
+    .assert()
+    .success();
+
+    let installed = workspace.join("node_modules/foo");
+    assert_eq!(
+        fs::read_to_string(installed.join("extra.js")).expect("read installed extra.js"),
+        "module.exports = 'patched'\n",
+    );
+    assert!(installed.join("CHANGELOG.md").exists(), "CHANGELOG.md was not edited");
+    assert!(!installed.join("notes.txt").exists(), "notes.txt is not a file of the package");
 
     drop((root, mock_instance));
 }

@@ -5,7 +5,6 @@ use super::{
     RealPatchCommitFs,
     diff_folders,
     normalize_diff_output,
-    prepare_pkg_files_for_diff,
     prepare_pkg_files_for_diff_with_fs,
     remove_existing_temp_dir_with_fs,
     safe_package_file_path,
@@ -336,6 +335,16 @@ fn patch_commit_diff_temp_files_are_owner_only() {
     assert_eq!(mode & 0o777, 0o600);
 }
 
+/// Prepare `edit_dir` against an empty original package, so that every file
+/// in it counts as added.
+fn prepare_added_pkg_files(
+    edit_dir: &Path,
+    fs_ops: &impl PatchCommitFs,
+) -> Result<PkgFilesForDiff, PatchCommitError> {
+    let original = tempdir().expect("original dir");
+    prepare_pkg_files_for_diff_with_fs(edit_dir, original.path(), fs_ops)
+}
+
 #[test]
 fn patch_commit_prepare_pkg_files_for_diff_honors_files_field() {
     let edit_dir = tempdir().expect("edit dir");
@@ -347,7 +356,8 @@ fn patch_commit_prepare_pkg_files_for_diff_honors_files_field() {
     fs::write(edit_dir.path().join("index.js"), "included\n").unwrap();
     fs::write(edit_dir.path().join("ignore.txt"), "excluded\n").unwrap();
 
-    let filtered = prepare_pkg_files_for_diff(edit_dir.path()).expect("prepare files");
+    let filtered =
+        prepare_added_pkg_files(edit_dir.path(), &RealPatchCommitFs).expect("prepare files");
     let PkgFilesForDiff::Temporary(path) = filtered else {
         panic!("files field should require a temporary filtered dir");
     };
@@ -371,7 +381,8 @@ fn patch_commit_prepare_pkg_files_for_diff_creates_nested_parent_dirs() {
     fs::write(edit_dir.path().join("lib/index.js"), "included\n").unwrap();
     fs::write(edit_dir.path().join("ignore.txt"), "excluded\n").unwrap();
 
-    let filtered = prepare_pkg_files_for_diff(edit_dir.path()).expect("prepare files");
+    let filtered =
+        prepare_added_pkg_files(edit_dir.path(), &RealPatchCommitFs).expect("prepare files");
     let PkgFilesForDiff::Temporary(path) = filtered else {
         panic!("files field should require a temporary filtered dir");
     };
@@ -394,7 +405,7 @@ fn patch_commit_prepare_pkg_files_for_diff_reports_nested_parent_create_errors()
     fs::write(edit_dir.path().join("lib/index.js"), "included\n").unwrap();
     fs::write(edit_dir.path().join("ignore.txt"), "excluded\n").unwrap();
 
-    let err = prepare_pkg_files_for_diff_with_fs(
+    let err = prepare_added_pkg_files(
         edit_dir.path(),
         &CreateDirErrorFs { fail_on: "lib", created_dirs: Cell::new(0) },
     )
@@ -418,7 +429,7 @@ fn patch_commit_prepare_pkg_files_for_diff_copies_what_the_filesystem_will_not_l
         fs::write(edit_dir.path().join("ignore.txt"), "excluded\n").unwrap();
         let fs_ops = FailingLinkFs::new(failure);
 
-        let prepared = prepare_pkg_files_for_diff_with_fs(edit_dir.path(), &fs_ops);
+        let prepared = prepare_added_pkg_files(edit_dir.path(), &fs_ops);
 
         if failure == LinkFailure::Path {
             let err = prepared.expect_err("a path error is not answered with a copy");
@@ -456,7 +467,7 @@ fn patch_commit_prepare_pkg_files_for_diff_preserves_symlinks_on_copy_fallback()
     }
 
     let fs_ops = FailingLinkFs::new(LinkFailure::CrossDevice);
-    let prepared = prepare_pkg_files_for_diff_with_fs(edit_dir.path(), &fs_ops)
+    let prepared = prepare_added_pkg_files(edit_dir.path(), &fs_ops)
         .expect("prepare files with copy fallback");
     let PkgFilesForDiff::Temporary(path) = prepared else {
         panic!("package files should be prepared in a temporary filtered dir");
@@ -480,7 +491,7 @@ fn patch_commit_prepare_pkg_files_for_diff_reports_error_when_hard_link_and_copy
     fs::write(edit_dir.path().join("ignore.txt"), "excluded\n").unwrap();
 
     let fs_ops = FailingLinkFs { copy_fails: true, ..FailingLinkFs::new(LinkFailure::Denied) };
-    let err = prepare_pkg_files_for_diff_with_fs(edit_dir.path(), &fs_ops)
+    let err = prepare_added_pkg_files(edit_dir.path(), &fs_ops)
         .expect_err("hard link and copy creation should fail");
 
     assert!(matches!(err, PatchCommitError::LinkFile { .. }));
@@ -521,7 +532,7 @@ fn patch_commit_prepare_pkg_files_for_diff_drops_escaping_main_field() {
     fs::write(edit_dir.join("index.js"), "included\n").unwrap();
     fs::write(root.path().join("secret.js"), "outside\n").unwrap();
 
-    let prepared = prepare_pkg_files_for_diff(&edit_dir).expect("prepare files");
+    let prepared = prepare_added_pkg_files(&edit_dir, &RealPatchCommitFs).expect("prepare files");
     let PkgFilesForDiff::Temporary(path) = prepared else {
         panic!("package files should be prepared in a temporary filtered dir");
     };
@@ -535,7 +546,8 @@ fn patch_commit_prepare_pkg_files_for_diff_uses_filtered_view_when_packlist_matc
     fs::write(edit_dir.path().join("package.json"), r#"{"name":"pkg","version":"1.0.0"}"#).unwrap();
     fs::write(edit_dir.path().join("index.js"), "included\n").unwrap();
 
-    let filtered = prepare_pkg_files_for_diff(edit_dir.path()).expect("prepare files");
+    let filtered =
+        prepare_added_pkg_files(edit_dir.path(), &RealPatchCommitFs).expect("prepare files");
     let PkgFilesForDiff::Temporary(path) = filtered else {
         panic!("package files should be prepared in a temporary filtered dir");
     };

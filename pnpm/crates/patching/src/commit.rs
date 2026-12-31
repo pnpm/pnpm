@@ -12,10 +12,6 @@ use pnpm_fs::{
 };
 use pnpm_fs_packlist::PacklistError;
 use pnpm_package_manifest::PackageManifestError;
-use serde_json::{
-    Map,
-    Value,
-};
 use std::{
     fs,
     io,
@@ -35,6 +31,8 @@ mod diff_output;
 mod diff_wasm;
 #[cfg(not(target_family = "wasm"))]
 use diff_output::DiffTempFile;
+mod compared_files;
+use compared_files::files_to_compare;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PkgFilesForDiff {
@@ -125,27 +123,29 @@ pub enum PatchCommitError {
     UnsupportedFile { path: String, reason: &'static str },
 }
 
-pub fn prepare_pkg_files_for_diff(src: &Path) -> Result<PkgFilesForDiff, PatchCommitError> {
-    prepare_pkg_files_for_diff_with_fs(src, &RealPatchCommitFs)
+/// Collect the files of the edited package `src` to diff against the
+/// unedited `original`, leaving out files that the edit added and `src` would
+/// not publish.
+pub fn prepare_pkg_files_for_diff(
+    src: &Path,
+    original: &Path,
+) -> Result<PkgFilesForDiff, PatchCommitError> {
+    prepare_pkg_files_for_diff_with_fs(src, original, &RealPatchCommitFs)
 }
 
 fn prepare_pkg_files_for_diff_with_fs(
     src: &Path,
+    original: &Path,
     fs_ops: &impl PatchCommitFs,
 ) -> Result<PkgFilesForDiff, PatchCommitError> {
-    let manifest = pnpm_package_manifest::safe_read_package_json_from_dir(src)
-        .map_err(|source| PatchCommitError::ReadManifest { dir: src.to_path_buf(), source })?
-        .unwrap_or_else(|| Value::Object(Map::default()));
-    let files = pnpm_fs_packlist::packlist(src, &manifest)
-        .map_err(|source| PatchCommitError::Packlist { dir: src.to_path_buf(), source })?;
+    let files = files_to_compare(src, original)?;
 
     let temp_dir = temporary_filtered_dir(src);
     remove_existing_temp_dir_with_fs(&temp_dir, fs_ops)?;
     fs_ops
         .create_dir_all(&temp_dir)
         .map_err(|source| PatchCommitError::CreateTempDir { dir: temp_dir.clone(), source })?;
-    for file in files {
-        let relative_path = safe_package_file_path(&file)?;
+    for relative_path in files {
         let source_path = src.join(&relative_path);
         let target = temp_dir.join(&relative_path);
         let parent =
