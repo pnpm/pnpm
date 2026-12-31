@@ -203,7 +203,11 @@ fn overriding_scripts_do_not_receive_pnpm_settings() {
     write_manifest(
         &workspace,
         "override-project",
-        &serde_json::json!({ "deploy": "node args.cjs" }),
+        &serde_json::json!({
+            "deploy": "node args.cjs",
+            "clean": "node args.cjs",
+            "tasks": "node args.cjs",
+        }),
     );
     write_workspace_yaml(&workspace);
     fs::write(
@@ -212,11 +216,14 @@ fn overriding_scripts_do_not_receive_pnpm_settings() {
     )
     .unwrap();
 
+    let setting = "--config.//registry.example.test/:_authToken=placeholder-token";
     for (args, expected) in [
+        (vec!["clean", "sentinel", setting], vec!["sentinel"]),
+        (vec!["tasks", "sentinel", setting], vec!["sentinel"]),
         (
             vec![
                 "deploy",
-                "--config.//registry.example.test/:_authToken=placeholder-token",
+                setting,
                 "--https-proxy=http://user:placeholder-token@proxy.example.test",
                 "--dry-run",
             ],

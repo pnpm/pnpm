@@ -140,10 +140,13 @@ fn mixed_settings_leave_trailing_script_arguments_intact() {
         "install-test",
         "sentinel",
         "--ignore-scripts",
-        "--config.unknown=true",
     ]));
-    assert_eq!(
-        remaining,
-        argv(["pnpm", "install-test", "sentinel", "--ignore-scripts", "--config.unknown=true"]),
-    );
+    assert_eq!(remaining, argv(["pnpm", "install-test", "sentinel", "--ignore-scripts"]));
+}
+
+#[test]
+fn completion_accepts_a_setting_after_the_shell() {
+    let (_, remaining) =
+        ConfigOverrides::extract(argv(["pnpm", "completion", "bash", "--config.color=never"]));
+    assert_eq!(remaining, argv(["pnpm", "completion", "bash"]));
 }

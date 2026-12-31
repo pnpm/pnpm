@@ -207,6 +207,15 @@ pub(crate) fn global_arity() -> &'static ArgTable {
     ARITY.get_or_init(|| ArgTable::top_level(grammar()))
 }
 
+pub(crate) fn install_command<'a>(
+    cmd: &'a Command,
+    argv: &[OsString],
+) -> Option<(usize, &'a Command)> {
+    let index = command_index(argv)?;
+    let command = cmd.find_subcommand(&argv[index])?;
+    (command.get_name() == "install").then_some((index, command))
+}
+
 pub(crate) fn command_index(argv: &[OsString]) -> Option<usize> {
     next_positional_before_separator(argv, PreCommandPrefixes::scan(argv).resume_at, global_arity())
 }

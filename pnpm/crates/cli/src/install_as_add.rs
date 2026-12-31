@@ -5,8 +5,8 @@ use crate::{
         has_package,
     },
     parse_boundary::{
-        command_index,
         global_arity,
+        install_command,
     },
 };
 use clap::Command;
@@ -26,15 +26,6 @@ pub(crate) fn rewrite(cmd: &Command, mut argv: Vec<OsString>) -> Vec<OsString> {
     }
     argv[subcommand_index] = OsString::from("add");
     argv
-}
-
-pub(crate) fn install_command<'a>(
-    cmd: &'a Command,
-    argv: &[OsString],
-) -> Option<(usize, &'a Command)> {
-    let index = command_index(argv)?;
-    let command = cmd.find_subcommand(&argv[index])?;
-    (command.get_name() == "install").then_some((index, command))
 }
 
 #[cfg(test)]

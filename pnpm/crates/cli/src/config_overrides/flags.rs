@@ -332,43 +332,38 @@ fn dotted_keys(argv: &[OsString]) -> std::collections::HashSet<String> {
 pub(super) struct MixedSettings {
     dotted: std::collections::HashSet<String>,
     install: bool,
+    trailing: usize,
 }
 
 impl MixedSettings {
-    pub(super) fn split(argv: &mut Vec<OsString>) -> (Self, Vec<OsString>) {
-        let mut limit = passthrough_from(argv).unwrap_or(argv.len());
-        if argv[..limit]
-            .iter()
-            .find_map(|arg| dotted_setting(arg))
-            .is_none()
-        {
-            return (Self::default(), argv.split_off(limit));
-        }
-        if let Some(split) = crate::parse_boundary::CommandLineSplit::of(&argv[..limit]) {
-            limit -= split.trailing_len();
-        }
-        let tail = argv.split_off(limit);
+    pub(super) fn new(argv: &[OsString]) -> Self {
         let dotted = dotted_keys(argv);
+        if dotted.is_empty() {
+            return Self::default();
+        }
+        let trailing = crate::parse_boundary::CommandLineSplit::of(argv)
+            .map_or(0, |split| split.trailing_len());
         let install =
-            crate::install_as_add::install_command(crate::cli_args::grammar(), argv).is_some();
-        (Self { dotted, install }, tail)
+            crate::parse_boundary::install_command(crate::cli_args::grammar(), argv).is_some();
+        Self { dotted, install, trailing }
     }
 
     // When both spellings set one key, read them together in argv order.
-    pub(super) fn parse(
-        &self,
-        arg: &OsStr,
-        next: Option<&OsString>,
-    ) -> Option<(SettingFlags, usize)> {
+    pub(super) fn parse(&self, arg: &OsStr, rest: &[OsString]) -> Option<(SettingFlags, usize)> {
         use clap::{
             Args,
             FromArgMatches,
         };
-        if self.dotted.is_empty() || !self.dotted.contains(setting_name(arg)?) {
+        // Dotted overrides still belong to pnpm after a free-form positional.
+        if rest.len() < self.trailing
+            || self.dotted.is_empty()
+            || !self.dotted.contains(setting_name(arg)?)
+        {
             return None;
         }
         let width = option_width(arg.to_str()?, global_arity())?;
-        // Keep the flag beside its invalid value for install_as_add::has_package.
+        let next = rest.first();
+        // Keep the flag beside its invalid value for the install package scan.
         if self.install && width == 1 && crate::option_arity::separate_setting_value(arg, next) {
             return None;
         }
