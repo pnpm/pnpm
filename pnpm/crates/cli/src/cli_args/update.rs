@@ -7,6 +7,10 @@ pub use options::{
     UpdateSelectionArgs,
 };
 
+use self::scope::{
+    ActiveProject,
+    WorkspaceSelection,
+};
 use crate::{
     cli_args::{
         outdated::TargetVersion,
@@ -115,7 +119,7 @@ impl UpdateArgs {
     }
 
     pub async fn run<Reporter: self::Reporter + 'static>(self, state: State) -> miette::Result<()> {
-        Box::pin(self.run_inner::<Reporter>(state, None, Vec::new())).await
+        Box::pin(self.run_inner::<Reporter>(state, ActiveProject)).await
     }
 
     pub(crate) async fn run_selected<Reporter: self::Reporter + 'static>(
@@ -124,7 +128,8 @@ impl UpdateArgs {
         selection: InstallFamilySelection,
         standalone_dirs: Vec<std::path::PathBuf>,
     ) -> miette::Result<()> {
-        Box::pin(self.run_inner::<Reporter>(state, Some(selection), standalone_dirs)).await
+        let scope = WorkspaceSelection { selection, standalone_dirs };
+        Box::pin(self.run_inner::<Reporter>(state, scope)).await
     }
 
     fn interactive_options<'a>(
@@ -469,3 +474,4 @@ mod tests;
 
 mod config_dependencies;
 mod execution;
+mod scope;

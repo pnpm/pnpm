@@ -1,17 +1,17 @@
-use super::UpdateArgs;
+use super::{
+    UpdateArgs,
+    scope::UpdateScope,
+};
 use crate::{
     cli_args::{
         ecosystem_deps::excludes_only,
         install::{
             PnprLink,
             PnprTarget,
-            install_selected_via_pnpr,
-            install_via_pnpr,
             pnpr_target,
             resolves_locally_after,
         },
         pipelines::InstallFamilySelection,
-        recursive,
     },
     state::{
         State,
@@ -22,30 +22,11 @@ use miette::Context;
 use pnpm_config::Config;
 use pnpm_github_actions as github_actions;
 use pnpm_matcher::Matcher;
-use pnpm_package_manager::{
-    Update,
-    build_workspace_packages_map,
-};
+use pnpm_package_manager::Update;
 use pnpm_package_manifest::DependencyGroup;
 use pnpm_reporter::Reporter;
-use std::path::Path;
-
-/// The workspace's packages when the update runs inside one.
-fn discovered_workspace_packages(
-    workspace_root: Option<&Path>,
-    config: &Config,
-) -> miette::Result<Option<pnpm_resolving_resolver_base::WorkspacePackages>> {
-    workspace_root
-        .map(|workspace_root| {
-            recursive::discover_workspace_projects(workspace_root, config)
-                .map(|(projects, _)| build_workspace_packages_map(Some(&projects)))
-        })
-        .transpose()
-        .map(Option::flatten)
-}
 
 struct UpdateInputs {
-    standalone_dirs: Vec<std::path::PathBuf>,
     include_direct: Vec<DependencyGroup>,
     explicit_groups: pnpm_package_manager::UpdateExplicitGroups,
     update_actions: bool,
@@ -70,34 +51,11 @@ impl UpdateInputs {
     }
 }
 
-fn update_actions_root(
-    state: &State,
-    selection: Option<&InstallFamilySelection>,
-) -> std::path::PathBuf {
-    match (selection, &state.config.workspace_dir) {
-        (Some(selection), _) => selection.workspace_root.clone(),
-        (None, Some(workspace_dir)) => workspace_dir.clone(),
-        (None, None) => state.manifest
-            .path()
-            .parent()
-            .expect("manifest path always has a parent directory")
-            .to_path_buf(),
-    }
-}
-
 impl UpdateArgs {
-    #[cfg_attr(
-        dylint_lib = "perfectionist",
-        expect(
-            perfectionist::constant_branch_parameter,
-            reason = "the `match` on `selection` picks where the workspace packages come from, `run` passing `None` and `run_selected` a selection; every later update step takes the same `Option`, so one function per caller would duplicate the whole pipeline"
-        )
-    )]
     pub(super) async fn run_inner<Reporter: self::Reporter + 'static>(
         self,
         state: State,
-        selection: Option<InstallFamilySelection>,
-        standalone_dirs: Vec<std::path::PathBuf>,
+        mut scope: impl UpdateScope,
     ) -> miette::Result<()> {
         self.check_flag_combinations()?;
         state.http_client.set_warning_handler(pnpm_reporter::emit_global_warning::<Reporter>);
@@ -109,24 +67,18 @@ impl UpdateArgs {
         if self.can_delegate_patch_refresh(update_actions, &include_direct) {
             let link = self.pnpr_patch_link(&state, &lockfile_path);
             if let Some(target) = pnpr_target::<Reporter>(&state, &link).await?
-                && run_patch_refresh::<Reporter>(&state, selection.as_ref(), target, link).await?
+                && run_patch_refresh::<Reporter>(&state, &scope, target, link).await?
                     == PatchRefresh::Refreshed
             {
                 return Ok(());
             }
         }
-        let workspace_packages = match &selection {
-            Some(selection) => {
-                workspace_root.and_then(|_| build_workspace_packages_map(Some(&selection.projects)))
-            }
-            None => discovered_workspace_packages(workspace_root, state.config)?,
-        };
-        let actions_root = update_actions_root(&state, selection.as_ref());
+        let workspace_packages = scope.workspace_packages(workspace_root, state.config)?;
+        let actions_root = scope.actions_root(&state).to_path_buf();
         self.run_local::<Reporter>(
             state,
-            selection,
+            &mut scope,
             &UpdateInputs {
-                standalone_dirs,
                 include_direct,
                 explicit_groups,
                 update_actions,
@@ -141,11 +93,10 @@ impl UpdateArgs {
     async fn run_local<Reporter: self::Reporter + 'static>(
         &self,
         mut state: State,
-        mut selection: Option<InstallFamilySelection>,
+        scope: &mut impl UpdateScope,
         inputs: &UpdateInputs,
     ) -> miette::Result<()> {
-        let Some(packages) =
-            self.select_local_packages::<Reporter>(&state, selection.as_ref(), inputs).await?
+        let Some(packages) = self.select_local_packages::<Reporter>(&state, scope, inputs).await?
         else {
             return Ok(());
         };
@@ -156,8 +107,7 @@ impl UpdateArgs {
         };
         let packages = inputs.package_selectors(&packages);
         if self.updates_packages(&packages) {
-            self.run_all_package_steps::<Reporter>(&mut state, &mut selection, inputs, &packages)
-                .await?;
+            self.run_all_package_steps::<Reporter>(&mut state, scope, inputs, &packages).await?;
         }
         self.update_github_actions::<Reporter>(inputs, action_matcher.as_ref(), state.config).await
     }
@@ -165,35 +115,24 @@ impl UpdateArgs {
     async fn run_all_package_steps<Reporter: self::Reporter + 'static>(
         &self,
         state: &mut State,
-        selection: &mut Option<InstallFamilySelection>,
+        scope: &mut impl UpdateScope,
         inputs: &UpdateInputs,
         packages: &[String],
     ) -> miette::Result<()> {
         let engine_outcome =
-            self.run_engine_update_step(state, selection.as_mut(), inputs, packages).await?;
+            self.run_engine_update_step(state, scope.selection_mut(), inputs, packages).await?;
         let eco_selectors =
             if engine_outcome.remaining_packages.is_empty() && excludes_only(packages) {
                 packages
             } else {
                 &engine_outcome.remaining_packages
             };
-        let eco_outcome = self.run_ecosystem_update_step::<Reporter>(
-            state,
-            selection.as_ref(),
-            inputs,
-            eco_selectors,
-        )
-        .await?;
-        if self.should_run_node_update(
-            state,
-            selection.as_ref(),
-            packages,
-            &engine_outcome,
-            &eco_outcome,
-        ) {
+        let eco_outcome =
+            self.run_ecosystem_update_step::<Reporter>(state, scope, inputs, eco_selectors).await?;
+        if self.should_run_node_update(state, scope, packages, &engine_outcome, &eco_outcome) {
             self.run_package_update_step::<Reporter>(
                 state,
-                selection.as_mut(),
+                scope,
                 inputs,
                 &eco_outcome.remaining_node_selectors,
             )
@@ -231,7 +170,7 @@ impl UpdateArgs {
     fn should_run_node_update(
         &self,
         state: &State,
-        selection: Option<&InstallFamilySelection>,
+        scope: &impl UpdateScope,
         packages: &[String],
         engine_outcome: &crate::cli_args::engine_deps::EngineUpdateOutcome,
         eco_outcome: &crate::cli_args::ecosystem_deps::EcosystemUpdateOutcome,
@@ -247,16 +186,13 @@ impl UpdateArgs {
         if !updates_all && eco_outcome.remaining_node_selectors.is_empty() {
             return false;
         }
-        let has_node_targets = selection
-            .map(|selection| !selection.selected_dirs.is_empty())
-            .unwrap_or_else(|| state.manifest.path().exists());
-        has_node_targets || (selection.is_none() && !eco_outcome.updated_any)
+        scope.has_node_targets(state, eco_outcome.updated_any)
     }
 
     async fn run_ecosystem_update_step<Reporter: self::Reporter + 'static>(
         &self,
         state: &State,
-        selection: Option<&InstallFamilySelection>,
+        scope: &impl UpdateScope,
         inputs: &UpdateInputs,
         selectors: &[String],
     ) -> miette::Result<crate::cli_args::ecosystem_deps::EcosystemUpdateOutcome> {
@@ -277,8 +213,8 @@ impl UpdateArgs {
         let ignored = ignored_dependencies_matcher(state.config);
         run_ecosystem_updates_for_selection::<Reporter>(
             state,
-            selection,
-            &inputs.standalone_dirs,
+            scope.selection(),
+            scope.standalone_dirs(),
             EcosystemUpdateStepOptions {
                 bare_names: if self.selection.display.interactive {
                     crate::cli_args::ecosystem_deps::selectors::BareUpdateNames::NodeOnly
@@ -300,22 +236,18 @@ impl UpdateArgs {
     async fn run_package_update_step<Reporter: self::Reporter + 'static>(
         &self,
         state: &mut State,
-        selection: Option<&mut InstallFamilySelection>,
+        scope: &mut impl UpdateScope,
         inputs: &UpdateInputs,
         remaining_packages: &[String],
     ) -> miette::Result<()> {
         let update = self.prepare_update(state, inputs, remaining_packages)?;
-        match selection {
-            Some(selection) => update.run_selected::<Reporter>(selection.selected_projects()).await,
-            None => update.run::<Reporter>().await,
-        }
-        .wrap_err("updating dependencies")
+        scope.run_update::<Reporter>(update).await.wrap_err("updating dependencies")
     }
 
     async fn select_local_packages<Reporter: self::Reporter + 'static>(
         &self,
         state: &State,
-        selection: Option<&InstallFamilySelection>,
+        scope: &impl UpdateScope,
         inputs: &UpdateInputs,
     ) -> miette::Result<Option<Vec<String>>> {
         let packages = inputs.package_selectors(&self.packages);
@@ -335,29 +267,15 @@ impl UpdateArgs {
             &packages,
             action_matcher,
         );
-        match selection {
-            Some(selection) => {
-                self.prompted_or_given_for_projects::<Reporter>(
-                    state,
-                    (selection, &inputs.standalone_dirs),
-                    lockfile,
-                    &inputs.actions_root,
-                    prompt,
-                    packages.clone(),
-                )
-                .await
-            }
-            None => {
-                self.prompted_or_given::<Reporter>(
-                    state,
-                    lockfile,
-                    &inputs.actions_root,
-                    prompt,
-                    packages.clone(),
-                )
-                .await
-            }
-        }
+        scope.prompted_or_given::<Reporter>(
+            self,
+            state,
+            lockfile,
+            &inputs.actions_root,
+            prompt,
+            packages.clone(),
+        )
+        .await
     }
 
     fn prepare_update<'a>(
@@ -436,18 +354,12 @@ enum PatchRefresh {
 /// Refresh patches through the pnpr server.
 async fn run_patch_refresh<Reporter: self::Reporter + 'static>(
     state: &State,
-    selection: Option<&InstallFamilySelection>,
+    scope: &impl UpdateScope,
     target: PnprTarget<'_>,
     link: PnprLink<'_>,
 ) -> miette::Result<PatchRefresh> {
     let server = target.server;
-    let refreshed = match selection {
-        Some(selection) => {
-            install_selected_via_pnpr::<Reporter>(state, target, selection, link).await
-        }
-        None => install_via_pnpr::<Reporter>(state, target, link).await,
-    };
-    match refreshed {
+    match scope.install_via_pnpr::<Reporter>(state, target, link).await {
         Err(error) if resolves_locally_after::<Reporter>(&error, server) => {
             Ok(PatchRefresh::ResolveLocally)
         }
