@@ -85,7 +85,9 @@ function resolveWorkspaceLockfileDir (workspaceDir: string, workspace: Record<st
   const lockfileSection = isRecord(workspace.lockfile) ? workspace.lockfile : {}
   const lockfilePath = typeof lockfileSection.dir === 'string' ? lockfileSection.dir : workspace.lockfileDir
   if (typeof lockfilePath !== 'string') return workspaceDir
-  return path.resolve(workspaceDir, expandEnvPlaceholders(lockfilePath, env).value)
+  const expanded = expandEnvPlaceholders(lockfilePath, env)
+  if (expanded.hasUnsetVariable) return undefined
+  return path.resolve(workspaceDir, expanded.value)
 }
 
 /**

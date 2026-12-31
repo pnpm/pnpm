@@ -232,10 +232,13 @@ describe('readProjectPin', () => {
     }
     const grouped = project({ ...files, 'pnpm-workspace.yaml': 'lockfile:\n  dir: ${REVIEW_LOCK_DIR}\n' })
     const flat = project({ ...files, 'pnpm-workspace.yaml': 'lockfileDir: ${REVIEW_LOCK_DIR:-config}\n' })
+    const flatBare = project({ ...files, 'pnpm-workspace.yaml': 'lockfileDir: ${REVIEW_LOCK_DIR}\n' })
     const env = { REVIEW_LOCK_DIR: 'config' }
 
     assert.equal(readProjectPin(grouped, { root: tmpDir, env })?.lockedVersion, '12.3.0')
     assert.equal(readProjectPin(flat, { root: tmpDir, env: {} })?.lockedVersion, '12.3.0')
+    assert.equal(readProjectPin(grouped, { root: tmpDir, env: {} })?.lockedVersion, undefined)
+    assert.equal(readProjectPin(flatBare, { root: tmpDir, env: {} })?.lockedVersion, undefined)
   })
 
   test('falls back to the pin of a member, unlocked, when the workspace root pins nothing', () => {
