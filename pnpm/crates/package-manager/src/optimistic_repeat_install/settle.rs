@@ -41,9 +41,9 @@ pub(super) fn regenerate_wanted_lockfile_if_missing(
     };
     let target = check.workspace_root.join(check.config.wanted_lockfile_name());
     let symlinked = check.config.symlinked_lockfile();
-    let saved = match current.regenerated_text(check.config.lockfile_format) {
+    let saved = match current.regenerated_text() {
         Some(text) => pnpm_lockfile::save_text_to_path(text.to_string(), &target, symlinked),
-        None => current_lockfile.save_to_path_as(check.config.lockfile_format, &target, symlinked),
+        None => current_lockfile.save_wanted_to_path(&target, symlinked),
     };
     saved
         .map(|()| true)

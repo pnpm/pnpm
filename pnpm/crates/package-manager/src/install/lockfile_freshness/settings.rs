@@ -51,7 +51,7 @@ pub(super) async fn check_settings(
         return parse_overrides(lockfile.overrides.as_ref(), inputs.catalogs);
     }
     let parsed_overrides = parse_config_overrides(inputs.config, inputs.catalogs)?;
-    if inputs.scope.ignore_settings_check {
+    if !inputs.scope.lockfile_input.checks_settings() {
         return Ok(parsed_overrides);
     }
     let pnpmfile_checksum = pnpm_hooks::current_pnpmfile_checksum(
@@ -64,6 +64,7 @@ pub(super) async fn check_settings(
         inputs.config,
         inputs.catalogs,
         CheckLockfileSettingsDriftOptions {
+            lockfile_input: inputs.scope.lockfile_input,
             fetch_only: inputs.scope.fetch_only,
             parsed_overrides: parsed_overrides.as_deref(),
             pnpmfile_checksum: super::super::pnpmfile_checksum_check(
@@ -136,6 +137,7 @@ fn parse_overrides(
 /// [`PnpmfileChecksumCheck::Skip`].
 #[derive(Clone, Copy)]
 pub(crate) struct CheckLockfileSettingsDriftOptions<'a> {
+    pub lockfile_input: crate::LockfileInputPolicy,
     pub fetch_only: bool,
     pub parsed_overrides: Option<&'a [VersionOverride]>,
     pub pnpmfile_checksum: PnpmfileChecksumCheck<'a>,
@@ -166,9 +168,7 @@ pub(crate) fn check_lockfile_settings_drift(
         .map(pnpm_config_parse_overrides::create_overrides_map_from_parsed);
     let package_extensions_checksum =
         crate::install_with_fresh_lockfile::compute_package_extensions_checksum(config);
-    let resolution_settings = config
-        .lockfile_records_resolution_settings()
-        .then(|| crate::fast_update_settings::resolution_settings_from_config(config));
+    let resolution_settings = opts.lockfile_input.resolution_settings(config, lockfile);
     pnpm_lockfile::check_lockfile_settings(
         lockfile,
         pnpm_lockfile::LockfileSettingsCheck {

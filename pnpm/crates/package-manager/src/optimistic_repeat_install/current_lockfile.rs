@@ -30,10 +30,7 @@ impl<'a> CurrentLockfile<'a> {
     /// lockfile's, which stays peer-suffixed, so it is what a missing wanted
     /// lockfile's digest has to be taken from. Rendered once, for the check
     /// and the regeneration both.
-    pub(crate) fn regenerated_text(&self, format: pnpm_lockfile::LockfileFormat) -> Option<&str> {
-        if format != pnpm_lockfile::LockfileFormat::V13 {
-            return None;
-        }
+    pub(crate) fn regenerated_text(&self) -> Option<&str> {
         self.regenerated
             .get_or_init(|| {
                 let lockfile = self.get()??;

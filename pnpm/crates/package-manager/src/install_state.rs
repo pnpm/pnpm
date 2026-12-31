@@ -65,10 +65,15 @@ use std::{
     },
 };
 
-/// The repeat-install check an install consults before it sets up anything,
-/// for the projects `Scope` covers. The fast path supplies it, so that the
-/// install does not depend on the fast path.
-pub(crate) type RepeatInstallCheck = fn(&OptimisticRepeatInstallCheck<'_>, Scope<'_>) -> Decision;
+#[derive(Clone, Copy)]
+pub(crate) struct RepeatInstallOptions<'a> {
+    pub(crate) scope: Scope<'a>,
+    pub(crate) frozen_lockfile: bool,
+}
+
+/// The fast path supplies this check so the install can consult it before setup.
+pub(crate) type RepeatInstallCheck =
+    fn(&OptimisticRepeatInstallCheck<'_>, RepeatInstallOptions<'_>) -> Decision;
 
 /// Project manifests keyed by their lexically normalized project directory.
 pub(crate) type ProjectManifestsByDir<'a> = HashMap<PathBuf, &'a PackageManifest>;

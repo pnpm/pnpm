@@ -137,10 +137,7 @@ async fn shared_subtree_owner_context_suppresses_later_optional_hoist() {
     let mut opts = workspace_opts(false, false);
     opts.peers.auto_install_peers = true;
     opts.reuse.lockfile = Some(std::sync::Arc::new(pnpm_lockfile::Lockfile {
-        lockfile_version: pnpm_lockfile::LockfileVersion::<9>::try_from(
-            pnpm_lockfile::ComVer::new(9, 0),
-        )
-        .unwrap(),
+        lockfile_version: pnpm_lockfile::LockfileVersion::V9(0),
         settings: None,
         catalogs: None,
         overrides: None,

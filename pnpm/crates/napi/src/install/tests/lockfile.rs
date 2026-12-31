@@ -57,7 +57,7 @@ fn lockfile_records_overrides_in_declaration_order() {
 }
 
 #[test]
-fn lockfile_format_selects_the_written_lockfile_version() {
+fn explicit_and_default_lockfile_formats_both_write_v13() {
     let registry = TestRegistry::start();
     for (lockfile_format, expected_version) in [(Some("v13"), "13.0"), (None, "13.0")] {
         let temp_dir = tempfile::tempdir().expect("tempdir");

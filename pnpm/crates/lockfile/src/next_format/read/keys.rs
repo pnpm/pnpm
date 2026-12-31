@@ -10,7 +10,6 @@ use super::{
     Sid,
 };
 use crate::{
-    DEFAULT_PEERS_SUFFIX_MAX_LENGTH,
     PackageKey,
     PackageMetadata,
     PkgName,
@@ -18,6 +17,7 @@ use crate::{
     RecordedPeerBindings,
     name_version_from_package_key,
     patch_groups_from_hashes,
+    recorded_peers_suffix_max_length,
 };
 use pnpm_deps_path::{
     DepPath,
@@ -45,31 +45,9 @@ pub(super) struct RestoredKey {
 
 impl Graph<'_> {
     pub(super) fn keys(&self, context: RestoreContext<'_>) -> Vec<RestoredKey> {
-        let rules = SuffixRules::of(context);
+        let max_length = recorded_peers_suffix_max_length(context.settings);
+        let max_length = usize::try_from(max_length).unwrap_or(usize::MAX);
         let patches = Patches::of(context);
-        if rules.dedupe {
-            // Every provider is written as `name@version`, so no key waits for
-            // another.
-            return (0..self.keys.len())
-                .into_par_iter()
-                .map(|sid| {
-                    self.key_of(sid, &rules, &patches, |_, provider| pair_of(self.keys[provider]))
-                })
-                .collect();
-        }
-        self.nested_keys(&rules, &patches)
-    }
-
-    /// `name@version` of `sid`, with its patch group when it is patched: the
-    /// key of a snapshot that binds no peers.
-    fn base_key(&self, sid: Sid, patches: &Patches<'_>) -> PkgNameVerPeer {
-        let key = self.keys[sid];
-        PkgNameVerPeer::new(key.name.clone(), key.suffix.with_peer(patches.group(self, sid)))
-    }
-
-    /// The keys when a provider's group nests its own key, computed level by
-    /// level so that every provider's key is ready before its dependents'.
-    fn nested_keys(&self, rules: &SuffixRules, patches: &Patches<'_>) -> Vec<RestoredKey> {
         let nesting =
             Nesting { order: self.providers_first(), cyclic_names: self.cyclic_peer_names() };
         // A snapshot without bindings has the package's key, and every other
@@ -78,11 +56,11 @@ impl Graph<'_> {
             .map(|sid| {
                 self.providers[sid]
                     .is_empty()
-                    .then(|| RestoredKey { key: self.base_key(sid, patches), bindings: None })
+                    .then(|| RestoredKey { key: self.base_key(sid, &patches), bindings: None })
             })
             .collect();
         for level in self.levels(&nesting.order) {
-            for (sid, key) in self.level_keys(&level, &nesting, &keys, rules, patches) {
+            for (sid, key) in self.level_keys(&level, &nesting, &keys, max_length, &patches) {
                 keys[sid] = Some(key);
             }
         }
@@ -91,12 +69,18 @@ impl Graph<'_> {
             .collect()
     }
 
+    /// A snapshot that binds no peers needs only its patch group.
+    fn base_key(&self, sid: Sid, patches: &Patches<'_>) -> PkgNameVerPeer {
+        let key = self.keys[sid];
+        PkgNameVerPeer::new(key.name.clone(), key.suffix.with_peer(patches.group(self, sid)))
+    }
+
     fn level_keys(
         &self,
         level: &[usize],
         nesting: &Nesting,
         keys: &[Option<RestoredKey>],
-        rules: &SuffixRules,
+        max_length: usize,
         patches: &Patches<'_>,
     ) -> Vec<(Sid, RestoredKey)> {
         level
@@ -104,7 +88,7 @@ impl Graph<'_> {
             .flat_map_iter(|&component| nesting.order.components[component].iter().copied())
             .filter(|&sid| !self.providers[sid].is_empty())
             .map(|sid| {
-                let key = self.key_of(sid, rules, patches, |name, provider| {
+                let key = self.key_of(sid, max_length, patches, |name, provider| {
                     match keys[provider].as_ref() {
                         Some(provider_key) if !nesting.collapses(sid, provider, name) => {
                             PeerId::DepPath(DepPath::from(provider_key.key.to_string()))
@@ -122,14 +106,11 @@ impl Graph<'_> {
     fn key_of(
         &self,
         sid: Sid,
-        rules: &SuffixRules,
+        max_length: usize,
         patches: &Patches<'_>,
         segment: impl Fn(&PkgName, Sid) -> PeerId,
     ) -> RestoredKey {
         let base = self.keys[sid];
-        if self.providers[sid].is_empty() {
-            return RestoredKey { key: self.base_key(sid, patches), bindings: None };
-        }
         let peer_ids: Vec<PeerId> = self.providers[sid]
             .iter()
             .map(|(name, provider)| match provider {
@@ -142,7 +123,7 @@ impl Graph<'_> {
             })
             .collect();
         let mut peer = patches.group(self, sid);
-        peer.push_str(&create_peer_dep_graph_hash(&peer_ids, rules.max_length));
+        peer.push_str(&create_peer_dep_graph_hash(&peer_ids, max_length));
         let key = PkgNameVerPeer::new(base.name.clone(), base.suffix.with_peer(peer));
         let bindings = RecordedPeerBindings::for_key(&key, &peer_ids);
         RestoredKey { key, bindings }
@@ -246,24 +227,6 @@ impl Nesting {
         let in_cycle =
             component.is_some() && component == self.order.component_of.get(&provider);
         in_cycle || self.cyclic_names.contains(&name.to_string())
-    }
-}
-
-struct SuffixRules {
-    dedupe: bool,
-    max_length: usize,
-}
-
-impl SuffixRules {
-    fn of(context: RestoreContext<'_>) -> Self {
-        let settings = context.settings;
-        let max_length = settings
-            .and_then(|settings| settings.peers_suffix_max_length)
-            .unwrap_or(DEFAULT_PEERS_SUFFIX_MAX_LENGTH);
-        SuffixRules {
-            dedupe: settings.is_some_and(|settings| settings.dedupe_peers.unwrap_or(false)),
-            max_length: usize::try_from(max_length).unwrap_or(usize::MAX),
-        }
     }
 }
 

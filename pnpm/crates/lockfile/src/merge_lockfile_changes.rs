@@ -8,7 +8,6 @@ pub(crate) use env::merge_env_lockfile_changes_into;
 use crate::{
     Lockfile,
     LockfileExtra,
-    LockfileVersion,
     ProjectSnapshot,
     ResolvedDependencySpec,
     SnapshotDepRef,
@@ -55,7 +54,7 @@ pub(crate) fn merge_lockfile_changes_into(ours: &mut Lockfile, theirs: &Lockfile
     let our_integrity_target =
         ours.settings.as_ref().and_then(|settings| settings.integrity_target);
 
-    ours.lockfile_version = newer_version(ours.lockfile_version, theirs.lockfile_version);
+    ours.lockfile_version = ours.lockfile_version.max(theirs.lockfile_version);
     if ours.pnpmfile_checksum.is_none() {
         ours.pnpmfile_checksum.clone_from(&theirs.pnpmfile_checksum);
     }
@@ -109,57 +108,10 @@ fn merged_untracked_hook(ours: &Lockfile, theirs: &Lockfile) -> Option<bool> {
 /// branch is being merged.
 fn merge_extra_into(ours: &mut LockfileExtra, theirs: &LockfileExtra) {
     for (key, their_value) in theirs {
-        if let Some(our_value) = ours.get_mut(key) {
-            merge_extra_value_into(key, our_value, their_value);
-        } else {
+        if !ours.contains_key(key) {
             ours.insert(key.clone(), their_value.clone());
         }
     }
-}
-
-fn merge_extra_value_into(key: &str, ours: &mut serde_json::Value, theirs: &serde_json::Value) {
-    if (key == "neverBuiltDependencies" || key == "onlyBuiltDependencies")
-        && let (serde_json::Value::Array(our_arr), serde_json::Value::Array(their_arr)) =
-            (ours, theirs)
-    {
-        merge_extra_arrays(our_arr, their_arr);
-    }
-}
-
-fn merge_extra_arrays(our_arr: &mut Vec<serde_json::Value>, their_arr: &[serde_json::Value]) {
-    if their_arr.is_empty() {
-        return;
-    }
-    let mut seen_strings: HashSet<&str> = our_arr
-        .iter()
-        .filter_map(serde_json::Value::as_str)
-        .collect();
-    let mut seen_other: Vec<&serde_json::Value> = our_arr
-        .iter()
-        .filter(|item| !item.is_string())
-        .collect();
-    let mut additions = Vec::new();
-    for item in their_arr {
-        if is_unseen_extra_item(item, &mut seen_strings, &mut seen_other) {
-            additions.push(item.clone());
-        }
-    }
-    our_arr.extend(additions);
-}
-
-fn is_unseen_extra_item<'a>(
-    item: &'a serde_json::Value,
-    seen_strings: &mut HashSet<&'a str>,
-    seen_other: &mut Vec<&'a serde_json::Value>,
-) -> bool {
-    if let Some(name) = item.as_str() {
-        return seen_strings.insert(name);
-    }
-    if seen_other.contains(&item) {
-        return false;
-    }
-    seen_other.push(item);
-    true
 }
 
 /// Which side of a disagreement a merge keeps.
@@ -202,11 +154,6 @@ pub(super) fn assign_if_changed(target: &mut String, source: &str) {
     if target != source {
         source.clone_into(target);
     }
-}
-
-fn newer_version(ours: LockfileVersion<9>, theirs: LockfileVersion<9>) -> LockfileVersion<9> {
-    let key = |version: LockfileVersion<9>| (version.major, version.minor);
-    if key(theirs) > key(ours) { theirs } else { ours }
 }
 
 fn union_of_lists(ours: Option<&[String]>, theirs: Option<&[String]>) -> Option<Vec<String>> {

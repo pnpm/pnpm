@@ -136,7 +136,7 @@ fn fresh_install_records_a_single_direct_dependency() {
         &manifest, &graph, direct, true, false, None,
     ));
 
-    assert_eq!(lockfile.lockfile_version.major, 9);
+    assert_eq!(lockfile.lockfile_version, pnpm_lockfile::LockfileVersion::V13(0));
 
     let importer = lockfile.root_project().expect("root importer exists");
     let dependencies = importer.dependencies.as_ref().expect("dependencies map exists");
@@ -171,8 +171,7 @@ fn v13_directory_without_a_manifest_returns_a_conversion_error() {
     let direct = BTreeMap::from([("local".to_string(), node.dep_path.clone())]);
     let mut graph = DependenciesGraph::default();
     graph.insert(node.dep_path.clone(), node);
-    let mut opts = single_importer_opts(&manifest, &graph, direct, false, false, None);
-    opts.metadata_sources.lockfile_format = pnpm_lockfile::LockfileFormat::V13;
+    let opts = single_importer_opts(&manifest, &graph, direct, false, false, None);
 
     let error = super::super::dependencies_graph_to_lockfile(opts)
         .expect_err("a V13 directory record requires a manifest");
@@ -199,8 +198,7 @@ fn v13_directory_with_an_invalid_dependency_alias_returns_a_conversion_error() {
     let direct = BTreeMap::from([("local".to_string(), node.dep_path.clone())]);
     let mut graph = DependenciesGraph::default();
     graph.insert(node.dep_path.clone(), node);
-    let mut opts = single_importer_opts(&manifest, &graph, direct, false, false, None);
-    opts.metadata_sources.lockfile_format = pnpm_lockfile::LockfileFormat::V13;
+    let opts = single_importer_opts(&manifest, &graph, direct, false, false, None);
 
     let error = super::super::dependencies_graph_to_lockfile(opts)
         .expect_err("invalid directory dependency names cannot be serialized");
@@ -663,7 +661,7 @@ fn same_name_injected_dep_serializes_as_plain_file_ref() {
     );
 }
 /// A canonical named-registry tarball drops its URL (it is rebuilt from
-/// the alias on read) and its presence stamps lockfile format 12.0.
+/// the alias on read).
 #[test]
 fn named_registry_package_keeps_the_format_and_drops_a_canonical_tarball() {
     let (_tmp, manifest) = write_manifest(json!({
@@ -690,9 +688,7 @@ fn named_registry_package_keeps_the_format_and_drops_a_canonical_tarball() {
 
     let lockfile = dependencies_graph_to_lockfile(opts);
 
-    // The registry-qualified key is additive, so it must not move the format.
-    assert_eq!(lockfile.lockfile_version.major, 9);
-    assert_eq!(lockfile.lockfile_version.minor, 0);
+    assert_eq!(lockfile.lockfile_version, pnpm_lockfile::LockfileVersion::V13(0));
 
     let packages = lockfile.packages.as_ref().expect("packages map");
     let key: PackageKey = "foo@work:1.0.0".parse().unwrap();

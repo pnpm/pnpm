@@ -110,41 +110,30 @@ fn local_packages_with_an_ordinary_alias_of_a_peer_write_v13() {
 }
 
 #[test]
-fn rejects_v9_lockfile_format_in_workspace_settings() {
+fn rejects_unsupported_lockfile_settings() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init().add_mocked_registry();
-    fs::write(workspace.join("pnpm-workspace.yaml"), "lockfile:\n  format: v9\n").unwrap();
-    write_manifest_value(&workspace, &json!({ "name": "v9-rejected" }));
-    let output = pnpm_in(&workspace)
-        .with_args(["install", "--lockfile-only"])
-        .output()
-        .expect("run install with v9 format");
-    assert!(!output.status.success(), "{output:?}");
+    write_manifest_value(&workspace, &json!({ "name": "example" }));
+    for setting in
+        ["format: v9", "includeResolutionSettings: true", "includeResolutionSettings: false"]
+    {
+        fs::write(workspace.join("pnpm-workspace.yaml"), format!("lockfile:\n  {setting}\n"))
+            .unwrap();
+        let output = pnpm_in(&workspace)
+            .with_args(["install", "--lockfile-only"])
+            .output()
+            .expect("run install with an unsupported lockfile setting");
+        assert!(!output.status.success(), "{setting}: {output:?}");
+    }
     drop(root);
 }
 
 #[test]
-fn changing_the_lockfile_format_converts_a_warm_install() {
+fn a_warm_install_converts_a_v9_lockfile() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init().add_mocked_registry();
-    let local = workspace.join("local");
-    fs::create_dir(&local).unwrap();
-    write_manifest_value(&local, &json!({"name": "local", "version": "1.0.0"}));
-    write_manifest_value(&workspace, &json!({"dependencies": {"local": "file:local"}}));
-    fs::write(workspace.join("pnpm-workspace.yaml"), "").unwrap();
+    write_local_dependency(&workspace, "file:local");
 
-    pnpm_in(&workspace)
-        .with_arg("install")
-        .assert()
-        .success();
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let parsed = Lockfile::load_wanted_from_dir(&workspace).unwrap().unwrap();
-    parsed
-        .save_to_path_as(
-            pnpm_lockfile::LockfileFormat::V9,
-            &lockfile_path,
-            pnpm_lockfile::SymlinkedLockfile::Refuse,
-        )
-        .unwrap();
-    let v9_text = fs::read_to_string(&lockfile_path).unwrap();
+    let v9_text = install_then_rewrite_as_v9(&workspace, &lockfile_path);
     assert!(!records_directory_inputs(&v9_text, &lockfile_path), "{v9_text}");
     assert!(v9_text.contains(r#""lockfileVersion": "9.0""#), "{v9_text}");
 
@@ -160,6 +149,129 @@ fn changing_the_lockfile_format_converts_a_warm_install() {
         .assert()
         .success();
     drop(root);
+}
+
+#[test]
+fn a_frozen_install_leaves_v9_conversion_to_the_next_install() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init().add_mocked_registry();
+    write_manifest_value(&workspace, &json!({"scripts": {"check": "echo ok"}}));
+    fs::write(workspace.join("pnpm-workspace.yaml"), "verifyDepsBeforeRun: error\n").unwrap();
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let v9_text = install_then_rewrite_as_v9(&workspace, &lockfile_path);
+
+    pnpm_in(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(&lockfile_path).unwrap(), v9_text);
+
+    pnpm_in(&workspace)
+        .with_args(["run", "check"])
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(&lockfile_path).unwrap(), v9_text);
+
+    pnpm_in(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    let converted = Lockfile::load_wanted_from_dir(&workspace).unwrap().unwrap();
+    assert!(converted.is_next_format());
+    drop(root);
+}
+
+#[test]
+fn a_filtered_run_after_a_frozen_v9_install_keeps_sibling_records() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init().add_mocked_registry();
+    let mut selected = json!({"name": "selected", "scripts": {"check": "echo ok"}});
+    let mut sibling = json!({"name": "sibling"});
+    write_state(
+        &workspace,
+        &BranchState {
+            workspace_yaml: "packages:\n  - packages/*\nverifyDepsBeforeRun: error\n",
+            projects: &[
+                (".", json!({"dependencies": {"local": "link:local"}})),
+                ("local", json!({"name": "local", "version": "1.0.0"})),
+                ("packages/selected", selected.clone()),
+                ("packages/sibling", sibling.clone()),
+            ],
+        },
+    );
+    install_then_rewrite_as_v9(&workspace, &workspace.join("pnpm-lock.yaml"));
+    pnpm_in(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+
+    let records = || {
+        let state = pnpm_workspace_state::load_workspace_state(&workspace).unwrap().unwrap();
+        assert_eq!(state.settings.lockfile_format.as_deref(), Some("v9"));
+        state.validation.unwrap().manifests
+    };
+    let before = records();
+    selected["description"] = "edited".into();
+    sibling["description"] = "edited".into();
+    write_manifest_value(&workspace.join("packages/selected"), &selected);
+    write_manifest_value(&workspace.join("packages/sibling"), &sibling);
+    pnpm_in(&workspace)
+        .with_args(["--filter", "selected", "run", "check"])
+        .assert()
+        .success();
+
+    let after = records();
+    assert_ne!(after["packages/selected"], before["packages/selected"]);
+    assert_eq!(after["packages/sibling"], before["packages/sibling"]);
+    drop(root);
+}
+
+#[test]
+fn ci_reuses_a_frozen_v9_install_until_conversion_is_requested() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init().add_mocked_registry();
+    write_local_dependency(&workspace, "link:local");
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let v9_text = install_then_rewrite_as_v9(&workspace, &lockfile_path);
+
+    let install = || pnpm_in(&workspace).with_env("PNPM_CONFIG_CI", "true").with_arg("install");
+    install().assert().success();
+    let repeat = install()
+        .with_env("TRACE", "pnpm::install=debug")
+        .assert()
+        .success();
+    let trace = crate::repeat_install_records::combined_output(repeat.get_output());
+    assert!(trace.contains(crate::repeat_install_records::TAKEN_BEFORE_SETUP), "{trace}");
+    assert_eq!(fs::read_to_string(&lockfile_path).unwrap(), v9_text);
+
+    install()
+        .with_arg("--no-frozen-lockfile")
+        .assert()
+        .success();
+    let converted = Lockfile::load_wanted_from_dir(&workspace).unwrap().unwrap();
+    assert!(converted.is_next_format());
+    drop(root);
+}
+
+fn write_local_dependency(workspace: &Path, specifier: &str) {
+    let local = workspace.join("local");
+    fs::create_dir(&local).unwrap();
+    write_manifest_value(&local, &json!({"name": "local", "version": "1.0.0"}));
+    write_manifest_value(workspace, &json!({"dependencies": {"local": specifier}}));
+    fs::write(workspace.join("pnpm-workspace.yaml"), "").unwrap();
+}
+
+fn install_then_rewrite_as_v9(workspace: &Path, lockfile_path: &Path) -> String {
+    pnpm_in(workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    let parsed = Lockfile::load_wanted_from_dir(workspace).unwrap().unwrap();
+    parsed
+        .save_to_path_as(
+            pnpm_lockfile::LockfileFormat::V9,
+            lockfile_path,
+            pnpm_lockfile::SymlinkedLockfile::Refuse,
+        )
+        .unwrap();
+    fs::read_to_string(lockfile_path).unwrap()
 }
 
 fn install_and_read_lockfile(workspace: &Path) -> Lockfile {
@@ -543,106 +655,90 @@ fn git_merge_adding_workspace_project_and_bumping_adjacent_project_merges_cleanl
 
 #[test]
 fn directory_input_record_rejects_a_range_edit_that_keeps_the_locked_version() {
-    let format = "v13";
-    {
-        let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init().add_mocked_registry();
-        fs::create_dir(workspace.join("local")).expect("create directory dependency");
-        fs::write(
-            workspace.join("pnpm-workspace.yaml"),
-            format!("lockfile:\n  format: {format}\n"),
-        )
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init().add_mocked_registry();
+    fs::create_dir(workspace.join("local")).expect("create directory dependency");
+    fs::write(workspace.join("pnpm-workspace.yaml"), "lockfile:\n  format: v13\n")
         .expect("write config");
-        fs::write(
-            workspace.join("package.json"),
-            json!({
-                "name": "consumer", "dependencies": { "local": "file:./local" }
-            })
-            .to_string(),
-        )
-        .expect("write consumer");
-        let local = workspace.join("local/package.json");
-        fs::write(
-            &local,
-            json!({ "name": "local", "dependencies": {
-                "@pnpm.e2e/foo": "100.0.0"
-            }})
-            .to_string(),
-        )
-        .expect("write directory manifest");
-        pnpm_in(&workspace)
-            .with_args(["install", "--reporter=silent"])
-            .assert()
-            .success();
-        let lockfile_path = workspace.join("pnpm-lock.yaml");
-        let original = fs::read_to_string(&lockfile_path).expect("read lockfile");
-        assert_eq!(
-            records_directory_inputs(&original, &lockfile_path),
-            format == "v13",
-            "{original}",
-        );
-        fs::write(
-            &local,
-            json!({ "name": "local", "dependencies": {
-                "@pnpm.e2e/foo": "^100.0.0"
-            }})
-            .to_string(),
-        )
-        .expect("change declared range");
-        fs::remove_dir_all(workspace.join("node_modules")).expect("remove modules");
-        let output = pnpm_in(&workspace)
-            .with_args(["install", "--frozen-lockfile", "--reporter=append-only"])
-            .output()
-            .expect("run frozen install");
-        assert_eq!(output.status.success(), format == "v9", "{output:?}");
-        pnpm_in(&workspace)
-            .with_args(["install", "--no-frozen-lockfile", "--reporter=silent"])
-            .assert()
-            .success();
-        let updated = fs::read_to_string(&lockfile_path).expect("read updated lockfile");
-        assert_eq!(updated != original, format == "v13", "{updated}");
-        fs::remove_dir_all(workspace.join("node_modules")).expect("remove modules again");
-        pnpm_in(&workspace)
-            .with_args(["install", "--frozen-lockfile", "--reporter=silent"])
-            .assert()
-            .success();
-        if format == "v13" {
-            let mut legacy = pnpm_lockfile::Lockfile::parse(&updated, &lockfile_path)
-                .expect("parse v13 lockfile")
-                .expect("lockfile content");
-            for metadata in legacy.packages
-                .as_mut()
-                .expect("packages")
-                .values_mut()
-            {
-                metadata.specifiers = None;
-            }
-            let legacy_text = legacy.to_yaml_string().expect("write legacy directory entry");
-            fs::write(&lockfile_path, &legacy_text).expect("save lockfile without input records");
-            fs::remove_dir_all(workspace.join("node_modules"))
-                .expect("remove modules for fallback");
-            pnpm_in(&workspace)
-                .with_args(["install", "--frozen-lockfile", "--reporter=silent"])
-                .assert()
-                .success();
-            assert_eq!(
-                fs::read_to_string(&lockfile_path).expect("read fallback lockfile"),
-                legacy_text,
-            );
-            fs::write(
-                &local,
-                json!({ "name": "local", "dependencies": {
-                    "@pnpm.e2e/foo": "100.1.0"
-                }})
-                .to_string(),
-            )
-            .expect("change a legacy entry's dependency");
-            pnpm_in(&workspace)
-                .with_args(["install", "--frozen-lockfile", "--reporter=append-only"])
-                .assert()
-                .failure();
-        }
-        drop(root);
+    fs::write(
+        workspace.join("package.json"),
+        json!({
+            "name": "consumer", "dependencies": { "local": "file:./local" }
+        })
+        .to_string(),
+    )
+    .expect("write consumer");
+    let local = workspace.join("local/package.json");
+    fs::write(
+        &local,
+        json!({ "name": "local", "dependencies": {
+            "@pnpm.e2e/foo": "100.0.0"
+        }})
+        .to_string(),
+    )
+    .expect("write directory manifest");
+    pnpm_in(&workspace)
+        .with_args(["install", "--reporter=silent"])
+        .assert()
+        .success();
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let original = fs::read_to_string(&lockfile_path).expect("read lockfile");
+    assert!(records_directory_inputs(&original, &lockfile_path), "{original}");
+    fs::write(
+        &local,
+        json!({ "name": "local", "dependencies": {
+            "@pnpm.e2e/foo": "^100.0.0"
+        }})
+        .to_string(),
+    )
+    .expect("change declared range");
+    fs::remove_dir_all(workspace.join("node_modules")).expect("remove modules");
+    let output = pnpm_in(&workspace)
+        .with_args(["install", "--frozen-lockfile", "--reporter=append-only"])
+        .output()
+        .expect("run frozen install");
+    assert!(!output.status.success(), "{output:?}");
+    pnpm_in(&workspace)
+        .with_args(["install", "--no-frozen-lockfile", "--reporter=silent"])
+        .assert()
+        .success();
+    let updated = fs::read_to_string(&lockfile_path).expect("read updated lockfile");
+    assert_ne!(updated, original);
+    fs::remove_dir_all(workspace.join("node_modules")).expect("remove modules again");
+    pnpm_in(&workspace)
+        .with_args(["install", "--frozen-lockfile", "--reporter=silent"])
+        .assert()
+        .success();
+    let mut legacy = pnpm_lockfile::Lockfile::parse(&updated, &lockfile_path)
+        .expect("parse v13 lockfile")
+        .expect("lockfile content");
+    for metadata in legacy.packages
+        .as_mut()
+        .expect("packages")
+        .values_mut()
+    {
+        metadata.specifiers = None;
     }
+    let legacy_text = legacy.to_yaml_string().expect("write legacy directory entry");
+    fs::write(&lockfile_path, &legacy_text).expect("save lockfile without input records");
+    fs::remove_dir_all(workspace.join("node_modules")).expect("remove modules for fallback");
+    pnpm_in(&workspace)
+        .with_args(["install", "--frozen-lockfile", "--reporter=silent"])
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(&lockfile_path).expect("read fallback lockfile"), legacy_text);
+    fs::write(
+        &local,
+        json!({ "name": "local", "dependencies": {
+            "@pnpm.e2e/foo": "100.1.0"
+        }})
+        .to_string(),
+    )
+    .expect("change a legacy entry's dependency");
+    pnpm_in(&workspace)
+        .with_args(["install", "--frozen-lockfile", "--reporter=append-only"])
+        .assert()
+        .failure();
+    drop(root);
 }
 
 #[test]

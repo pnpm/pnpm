@@ -97,7 +97,7 @@ mod write;
 /// writes it by default.
 pub const NEXT_LOCKFILE_MAJOR: u16 = 13;
 
-/// The format pnpm writes the lockfile in: the `lockfile.format` setting.
+/// The layout of a serialized lockfile.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum LockfileFormat {
@@ -116,26 +116,10 @@ pub enum LockfileFormat {
 impl LockfileFormat {
     /// The `lockfileVersion` a lockfile in this format declares.
     #[must_use]
-    #[expect(
-        clippy::missing_panics_doc,
-        reason = "`LockfileVersion<9>` accepts the major of every format"
-    )]
-    pub fn version(self) -> crate::LockfileVersion<9> {
-        let major = match self {
-            LockfileFormat::V9 => 9,
-            LockfileFormat::V13 => NEXT_LOCKFILE_MAJOR,
-        };
-        crate::LockfileVersion::<9>::try_from(crate::ComVer::new(major, 0))
-            .expect("both formats are supported")
-    }
-
-    /// Whether a lockfile in this format records the `deprecated` notice of
-    /// a package, which the registry can change after the version is locked.
-    #[must_use]
-    pub fn records_deprecations(self) -> bool {
+    pub const fn version(self) -> crate::LockfileVersion {
         match self {
-            LockfileFormat::V9 => true,
-            LockfileFormat::V13 => false,
+            Self::V9 => crate::LockfileVersion::V9(0),
+            Self::V13 => crate::LockfileVersion::V13(0),
         }
     }
 }
@@ -367,7 +351,7 @@ impl Lockfile {
     /// Whether this lockfile is written in the next format.
     #[must_use]
     pub fn is_next_format(&self) -> bool {
-        self.lockfile_version.major == NEXT_LOCKFILE_MAJOR
+        matches!(self.lockfile_version, crate::LockfileVersion::V13(_))
     }
 
     /// Rebuild peer keys after pruning changes a graph's peer bindings.

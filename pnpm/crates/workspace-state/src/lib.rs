@@ -322,14 +322,10 @@ pub struct WorkspaceStateSettings {
     pub inject_workspace_packages: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link_workspace_packages: Option<serde_json::Value>,
-    /// The selected wanted lockfile format, recorded for a non-default format.
+    /// A v9 marker lets a frozen install reuse a validated, nonempty lockfile.
+    /// An absent marker requires a full install.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lockfile_format: Option<String>,
-    /// Whether the lockfile records the resolution settings, which
-    /// `lockfile.includeResolutionSettings` or `lockfile.format: v13` turns
-    /// on. Recorded only while it does.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub lockfile_include_resolution_settings: Option<bool>,
     /// `lockfile.integrityTarget`, recorded only while it is not the
     /// default.
     #[serde(default, skip_serializing_if = "Option::is_none")]

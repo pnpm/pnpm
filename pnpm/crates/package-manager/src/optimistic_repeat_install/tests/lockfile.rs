@@ -94,11 +94,31 @@ fn verifies_a_bare_tarball_when_the_lockfile_records_a_local_resolution() {
         matches!(changed, Decision::Skipped { reason } if reason.contains("local file dependency")),
     );
 }
-/// Drift in `excludeLinksFromLockfile` invalidates the cached state.
-/// pnpm resolves it to a concrete `false` default and records it, so
-/// pacquet must record and compare it too; otherwise pnpm's all-key
-/// freshness check reports drift on every command after a pacquet
-/// install.
+
+#[test]
+fn a_v9_install_cannot_skip_lockfile_conversion() {
+    let (dir, config) = setup_content_check_project();
+    let manifest = PackageManifest::from_path(dir.path().join("package.json")).unwrap();
+    let projects = [(dir.path().to_path_buf(), &manifest)];
+    // Keep the backdated state. The install check can refresh its timestamp to the current tick.
+    let mut state = load_workspace_state(dir.path()).unwrap().unwrap();
+    assert_eq!(content_check_decision(&dir, config, true, &projects), Decision::UpToDate);
+
+    state.settings.lockfile_format = None;
+    update_workspace_state(dir.path(), &state).unwrap();
+
+    let before = recorded_timestamp(dir.path());
+    date_lockfile_after(dir.path(), before);
+    assert_eq!(single_project_deps_status(&dir, config, &projects), RunDepsStatus::UpToDate);
+    assert!(recorded_timestamp(dir.path()) > before);
+
+    let decision = content_check_decision(&dir, config, true, &projects);
+    assert!(
+        matches!(decision, Decision::Skipped { reason } if reason.contains("settings")),
+        "{decision:?}",
+    );
+}
+
 #[test]
 fn returns_skipped_when_exclude_links_from_lockfile_drifts() {
     let dir = tempdir().unwrap();
@@ -405,7 +425,7 @@ fn scans_a_large_changed_lockfile_to_the_end() {
 
     assert_eq!(decision, Decision::UpToDate);
 }
-const EMPTY_LOCKFILE_WITH_SETTINGS: &str = "lockfileVersion: '9.0'\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .: {}\n";
+const EMPTY_LOCKFILE_WITH_SETTINGS: &str = "lockfileVersion: '13.0'\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nprojects:\n  .: {}\n";
 
 #[test]
 fn marker_bytes_inside_a_line_are_no_merge_conflict() {
@@ -553,6 +573,14 @@ fn returns_up_to_date_when_touched_manifest_still_satisfies_lockfile() {
         content_check_decision(&dir, config, false, &[(dir.path().to_path_buf(), &manifest)]);
     assert_eq!(decision, Decision::UpToDate);
 }
+
+fn write_changed_foo_version(root: &std::path::Path) {
+    let path = root.join(Lockfile::FILE_NAME);
+    let lockfile =
+        Lockfile::parse(&FOO_LOCKFILE.replace("1.0.0", "1.0.1"), &path).unwrap().unwrap();
+    lockfile.save_wanted_to_path(&path, pnpm_lockfile::SymlinkedLockfile::Refuse).unwrap();
+}
+
 /// A wanted lockfile rewritten after the last install (newer than the
 /// current lockfile, different content) cannot short-circuit: the
 /// modules directory no longer reflects it, the
@@ -562,8 +590,7 @@ fn returns_skipped_when_wanted_lockfile_diverged_from_current() {
     let (dir, config) = setup_content_check_project();
 
     fs::write(dir.path().join("package.json"), FOO_MANIFEST).unwrap();
-    fs::write(dir.path().join(Lockfile::FILE_NAME), FOO_LOCKFILE.replace("1.0.0", "1.0.1"))
-        .unwrap();
+    write_changed_foo_version(dir.path());
     let manifest = PackageManifest::from_path(dir.path().join("package.json")).unwrap();
 
     let decision =
@@ -701,7 +728,7 @@ snapshots:
 
 /// [`FOO_LOCKFILE`] plus a `bar@1.0.0` no importer depends on and a `bit:`
 /// block pnpm does not define; what it materializes is [`FOO_LOCKFILE`].
-const FOO_LOCKFILE_WITH_UNREACHABLE_BAR_AND_EXTENSION: &str = "lockfileVersion: '9.0'
+const FOO_LOCKFILE_WITH_UNREACHABLE_BAR_AND_EXTENSION: &str = "lockfileVersion: '13.0'
 
 settings:
   addMissingPeerTypes: true
@@ -711,7 +738,7 @@ settings:
   excludeLinksFromLockfile: false
   linkWorkspacePackages: false
 
-importers:
+projects:
 
   .:
     dependencies:
@@ -722,16 +749,10 @@ importers:
 packages:
 
   bar@1.0.0:
-    resolution: {integrity: sha512-bbb}
+    integrity: sha512-bbb
 
   foo@1.0.0:
-    resolution: {integrity: sha512-aaa}
-
-snapshots:
-
-  bar@1.0.0: {}
-
-  foo@1.0.0: {}
+    integrity: sha512-aaa
 
 bit:
   depsRequiringBuild: []
@@ -745,8 +766,7 @@ fn returns_skipped_when_only_the_lockfile_changed() {
 
     // Rewrite only the wanted lockfile; package.json keeps its original
     // (pre-state) mtime, so `modifiedProjects` is empty.
-    fs::write(dir.path().join(Lockfile::FILE_NAME), FOO_LOCKFILE.replace("1.0.0", "1.0.1"))
-        .unwrap();
+    write_changed_foo_version(dir.path());
     let manifest = PackageManifest::from_path(dir.path().join("package.json")).unwrap();
 
     let decision =
@@ -775,7 +795,7 @@ fn regenerates_missing_wanted_lockfile_from_current_when_manifests_unchanged() {
         .expect("pnpm-lock.yaml must be regenerated from the current lockfile");
     let mut current =
         Lockfile::load_current_from_install_state_dir(&config.install_state_dir).unwrap().unwrap();
-    assert_eq!(regenerated.lockfile_version, config.lockfile_format.version());
+    assert_eq!(regenerated.lockfile_version, pnpm_lockfile::LockfileVersion::V13(0));
     current.lockfile_version = regenerated.lockfile_version;
     assert_eq!(regenerated, current);
 }

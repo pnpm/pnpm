@@ -98,7 +98,6 @@ pub(super) async fn dispatch<'install, Reporter: self::Reporter + 'static>(
                 .and_then(|selection| selection.install.direct_dependency_filter),
         )
         .await?;
-    super::auto_dedupe::suggest_recording_auto_dedupe::<Reporter>(settled, take_frozen_path);
 
     if take_frozen_path
         && !options.manifests.prepared_frozen.as_ref().is_some_and(|run| run.scanned)
@@ -154,13 +153,14 @@ pub(super) async fn finish_dispatched_lockfile<Reporter: self::Reporter + 'stati
     verify_dispatched_lockfile::<Reporter>(settled, lockfile, lockfile_verification_override)
         .await?;
     if install.context.config.lockfile {
-        lockfile
-            .save_to_path_as(
-                install.context.config.lockfile_format,
-                &workspace.dirs.workspace_root.join(install.context.config.wanted_lockfile_name()),
-                install.context.config.symlinked_lockfile(),
-            )
-            .map_err(InstallError::SaveWantedLockfile)?;
+        let config = install.context.config;
+        let path = workspace.dirs.workspace_root.join(config.wanted_lockfile_name());
+        if install.lockfile_policy.input.preserves_client_format() {
+            lockfile.save_to_path(&path, config.symlinked_lockfile())
+        } else {
+            lockfile.save_wanted_to_path(&path, config.symlinked_lockfile())
+        }
+        .map_err(InstallError::SaveWantedLockfile)?;
     }
     Reporter::emit(&LogEvent::Stage(StageLog {
         level: LogLevel::Debug,
@@ -374,8 +374,8 @@ pub(super) async fn decide_frozen_path(
     // Auto-frozen via `preferFrozenLockfile`. Skip when the user opted out
     // (`--no-prefer-frozen-lockfile` / `preferFrozenLockfile: false`).
     if !dispatch.prefer_frozen_lockfile
-        || lockfile.lockfile_version.major
-            != dispatch.freshness.config.lockfile_format.version().major
+        || (!lockfile.is_next_format()
+            && !dispatch.freshness.scope.lockfile_input.preserves_client_format())
     {
         return Ok(false);
     }

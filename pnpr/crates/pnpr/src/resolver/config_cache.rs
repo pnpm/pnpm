@@ -162,7 +162,6 @@ fn build_config(
         registry,
         overrides,
         resolver_settings,
-        lockfile_format,
     } = inputs;
     let mut config = PacquetConfig::new();
     config.store_dir = store_dir.clone();
@@ -188,7 +187,6 @@ fn build_config(
     if let Some(link_workspace_packages) = request.link_workspace_packages {
         config.link_workspace_packages = link_workspace_packages;
     }
-    config.lockfile_format = lockfile_format;
     config
 }
 
@@ -198,7 +196,6 @@ pub(super) struct ConfigKeyInputs {
     pub(super) registry: String,
     pub(super) overrides: Option<IndexMap<String, String>>,
     pub(super) resolver_settings: EffectiveResolverSettings,
-    pub(super) lockfile_format: pnpm_lockfile::LockfileFormat,
 }
 
 impl ConfigKeyInputs {
@@ -210,17 +207,10 @@ impl ConfigKeyInputs {
             .clone()
             .map(serde_json::from_value)
             .and_then(Result::ok);
-        let lockfile_format =
-            if request.lockfile.as_ref().is_some_and(pnpm_lockfile::Lockfile::is_next_format) {
-                pnpm_lockfile::LockfileFormat::V13
-            } else {
-                pnpm_lockfile::LockfileFormat::V9
-            };
         ConfigKeyInputs {
             registry,
             overrides,
             resolver_settings: EffectiveResolverSettings::for_request(request),
-            lockfile_format,
         }
     }
 }
@@ -242,7 +232,6 @@ pub(super) const CONFIG_KEY: &[KeyPart] = &[
         fields: &["autoInstallPeers", "excludeLinksFromLockfile", "addMissingPeerTypes"],
         value: |_, inputs| serde_json::json!(inputs.resolver_settings),
     },
-    KeyPart { fields: &["lockfile"], value: |_, inputs| serde_json::json!(inputs.lockfile_format) },
     KeyPart { fields: &["registries"], value: |request, _| serde_json::json!(request.registries) },
     KeyPart {
         fields: &["patchedDependencies"],

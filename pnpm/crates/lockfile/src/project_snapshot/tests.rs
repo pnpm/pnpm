@@ -4,6 +4,12 @@ use pnpm_package_manifest::DependencyGroup;
 use pretty_assertions::assert_eq;
 use text_block_macros::text_block;
 
+#[test]
+fn ignores_a_legacy_importer_specifiers_map() {
+    let snapshot: ProjectSnapshot = serde_saphyr::from_str("specifiers: {react: '*'}").unwrap();
+    assert_eq!(snapshot.specifiers, None);
+}
+
 const YAML: &str = text_block! {
     "dependencies:"
     "  react:"

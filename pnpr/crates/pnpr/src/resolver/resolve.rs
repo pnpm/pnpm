@@ -427,9 +427,8 @@ fn check_frozen_settings(
     lockfile: &Lockfile,
 ) -> Option<()> {
     let no_catalogs = Catalogs::new();
-    let resolution_settings = lockfile
-        .is_next_format()
-        .then(|| pnpm_package_manager::recorded_resolution_settings(config));
+    let resolution_settings =
+        pnpm_package_manager::LockfileInputPolicy::Client.resolution_settings(config, lockfile);
     check_lockfile_settings(
         lockfile,
         LockfileSettingsCheck {

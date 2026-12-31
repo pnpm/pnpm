@@ -8,7 +8,6 @@ fn registry_context(registries: HashMap<String, String>) -> pnpm_lockfile::Regis
 
 use pnpm_lockfile::{
     BundledDependencies,
-    ComVer,
     GitResolution,
     ImporterDepVersion,
     Lockfile,
@@ -55,7 +54,7 @@ fn single_dep_lockfile(alias: &str, specifier: &str, resolved: &str) -> Lockfile
 
 fn empty_lockfile() -> Lockfile {
     Lockfile {
-        lockfile_version: LockfileVersion::<9>::try_from(ComVer::new(9, 0)).expect("lockfile v9"),
+        lockfile_version: LockfileVersion::V9(0),
         settings: None,
         catalogs: None,
         overrides: None,

@@ -740,7 +740,7 @@ fn the_server_keys_a_registry_by_the_client_s_prefix() {
 }
 
 #[test]
-fn intern_config_keys_input_lockfile_format() {
+fn intern_config_reuses_config_across_lockfile_formats() {
     use super::super::config_cache::intern_config;
     use pnpm_store_dir::StoreDir;
 
@@ -748,22 +748,21 @@ fn intern_config_keys_input_lockfile_format() {
     let store_dir = StoreDir::new(PathBuf::from("/tmp/pnpr-lockfile-format-store"));
     let cache_dir = PathBuf::from("/tmp/pnpr-lockfile-format-cache");
 
-    let v9_request = ResolveRequest::default();
+    let request = |version: &str| ResolveRequest {
+        lockfile: Some(
+            serde_json::from_value(serde_json::json!({"lockfileVersion": version})).unwrap(),
+        ),
+        ..Default::default()
+    };
+    let v9_request = request("9.0");
     let v9 = intern_config(&configs, &store_dir, &cache_dir, &v9_request, 10, usize::MAX)
         .expect("intern v9 config");
-    assert_eq!(v9.lockfile_format, pnpm_lockfile::LockfileFormat::V9);
 
-    let v13_lockfile = pnpm_lockfile::Lockfile::parse(
-        "lockfileVersion: '13.0'\n",
-        std::path::Path::new("pnpm-lock.yaml"),
-    )
-    .expect("parse v13 lockfile")
-    .expect("non-empty v13 lockfile");
-    let v13_request = ResolveRequest { lockfile: Some(v13_lockfile), ..Default::default() };
+    let v13_request = request("13.0");
     let v13 = intern_config(&configs, &store_dir, &cache_dir, &v13_request, 10, usize::MAX)
         .expect("intern v13 config");
-    assert_eq!(v13.lockfile_format, pnpm_lockfile::LockfileFormat::V13);
-    assert!(!Arc::ptr_eq(&v9, &v13));
+    assert!(Arc::ptr_eq(&v9, &v13));
+    assert_ne!(resolution_cache_key(&v9_request), resolution_cache_key(&v13_request));
 
     let v13_again = intern_config(&configs, &store_dir, &cache_dir, &v13_request, 10, usize::MAX)
         .expect("reuse cached v13 config");

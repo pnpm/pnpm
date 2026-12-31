@@ -241,6 +241,7 @@ impl InstallArgs {
         };
         let up_to_date = decide(&UpToDateFastPathCheck {
             config,
+            frozen_lockfile: self.may_run_frozen(config),
             manifest: &manifest,
             dependency_groups: self.dependency_options.dependency_groups(config.optional).collect(),
             node_linker,

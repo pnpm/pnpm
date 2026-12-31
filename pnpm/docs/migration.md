@@ -206,7 +206,9 @@ A runtime named with `--package` installs the npm package that shares its name, 
 
 ### `pnpm-lock.yaml` uses the `v13` format
 
-pnpm 13 writes `pnpm-lock.yaml` in the [`v13` format](./settings/store.md#lockfileformat), and a regular install converts a `v9` lockfile. Older pnpm versions may fail to read the converted lockfile, so update pnpm everywhere the project installs, CI included. pnpm 13 fails on `lockfile.format: v9`, so delete it from `pnpm-workspace.yaml`. Update tools that parse the lockfile to read the new format.
+pnpm 13 writes `pnpm-lock.yaml` in the [`v13` format](./settings/store.md#lockfileformat), and a regular install converts a `v9` lockfile. Older pnpm versions may fail to read the converted lockfile, so update pnpm everywhere the project installs, CI included. Update tools that parse the lockfile to read the new format.
+
+Remove `lockfile.format: v9` and `lockfile.includeResolutionSettings` from `pnpm-workspace.yaml`. pnpm 13 rejects both. The lockfile always records `autoDedupe`, `dedupeInjectedDeps`, and `linkWorkspacePackages`.
 
 ### `pnpm deploy` writes the published `package.json`
 

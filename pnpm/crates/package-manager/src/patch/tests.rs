@@ -12,7 +12,6 @@ use pnpm_lockfile::{
     BinaryArchive,
     BinaryResolution,
     BinarySpec,
-    ComVer,
     GitResolution,
     Lockfile,
     LockfileResolution,
@@ -55,7 +54,7 @@ const GIT_HOSTED_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
 fn empty_lockfile() -> Lockfile {
     Lockfile {
-        lockfile_version: LockfileVersion::<9>::try_from(ComVer { major: 9, minor: 0 }).unwrap(),
+        lockfile_version: LockfileVersion::V9(0),
         settings: None,
         catalogs: None,
         overrides: None,

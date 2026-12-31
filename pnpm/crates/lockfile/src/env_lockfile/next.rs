@@ -62,7 +62,7 @@ use std::{
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", bound(deserialize = "Package: Deserialize<'de>"))]
 struct NextEnvDocument<Package> {
-    lockfile_version: LockfileVersion<9>,
+    lockfile_version: LockfileVersion,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     settings: Option<super::EnvLockfileSettings>,
     #[serde(rename = "projects")]
@@ -89,7 +89,7 @@ struct NextEnvImporter {
 /// The document text, under `version`.
 pub(super) fn to_text(
     env: &EnvLockfile,
-    version: LockfileVersion<9>,
+    version: LockfileVersion,
 ) -> Result<String, SaveLockfileError> {
     let root = env.importers
         .get(EnvLockfile::ROOT_IMPORTER_KEY)
@@ -200,7 +200,7 @@ fn restore(
 fn as_lockfile(
     env: &EnvLockfile,
     root: &EnvImporterSnapshot,
-    version: LockfileVersion<9>,
+    version: LockfileVersion,
 ) -> Result<Lockfile, NextFormatError> {
     let mut dependencies = ResolvedDependencyMap::new();
     let groups = root.config_dependencies

@@ -76,9 +76,6 @@ const WITH_REMOVABLE_DEP: &str = r"
 lockfileVersion: '9.0'
 importers:
   .:
-    specifiers:
-      foo: ^1.0.0
-      bar: ^2.0.0
     dependencies:
       foo:
         specifier: ^1.0.0
@@ -110,9 +107,6 @@ const WITH_PEER_ON_REMOVABLE_DEP: &str = r"
 lockfileVersion: '9.0'
 importers:
   .:
-    specifiers:
-      foo: ^1.0.0
-      baz: ^4.0.0
     dependencies:
       foo:
         specifier: ^1.0.0
@@ -145,9 +139,6 @@ catalogs:
       version: 1.1.0
 importers:
   .:
-    specifiers:
-      foo: 'catalog:'
-      bar: ^2.0.0
     dependencies:
       foo:
         specifier: 'catalog:'
@@ -174,10 +165,6 @@ const WITH_REMOVABLE_PEER_PAIR: &str = r"
 lockfileVersion: '9.0'
 importers:
   .:
-    specifiers:
-      foo: ^1.0.0
-      baz: ^4.0.0
-      bar: ^2.0.0
     dependencies:
       foo:
         specifier: ^1.0.0
@@ -211,9 +198,6 @@ const WITH_HASHED_PEER_SUFFIX: &str = r"
 lockfileVersion: '9.0'
 importers:
   .:
-    specifiers:
-      foo: ^1.0.0
-      baz: ^4.0.0
     dependencies:
       foo:
         specifier: ^1.0.0

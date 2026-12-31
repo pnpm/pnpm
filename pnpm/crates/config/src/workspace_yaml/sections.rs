@@ -245,19 +245,29 @@ pub const DEFAULT_RUST_DIST_SERVER: &str = "https://static.rust-lang.org";
 
 /// `lockfile` as written: either a bare boolean, or the section that turns
 /// the lockfile on and configures what it records.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 #[serde(untagged)]
 pub enum LockfileSetting {
     Enabled(bool),
     Settings(LockfileSettings),
 }
 
+impl<'de> Deserialize<'de> for LockfileSetting {
+    fn deserialize<Source: Deserializer<'de>>(deserializer: Source) -> Result<Self, Source::Error> {
+        deserializer.deserialize_any(BoolOrSettings {
+            name: "lockfile",
+            enabled: Self::Enabled,
+            settings: Self::Settings,
+        })
+    }
+}
+
 /// What the lockfile records beyond the resolved dependency graph.
 #[derive(Debug, Default, Clone, PartialEq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct LockfileSettings {
-    pub include_resolution_settings: Option<bool>,
     pub integrity_target: Option<pnpm_lockfile::IntegrityTarget>,
+    /// Accept an explicit `v13` from workspaces shared with pnpm 12.
     pub format: Option<pnpm_lockfile::LockfileFormat>,
 }
 
@@ -273,38 +283,41 @@ pub enum SideEffectsCacheSetting {
     Settings(Box<SideEffectsCacheSettings>),
 }
 
-/// Written by hand so that an error inside the object form, such as the
-/// per-package form of a `key` field, reaches the user instead of an
-/// untagged enum's "did not match any variant".
 impl<'de> Deserialize<'de> for SideEffectsCacheSetting {
     fn deserialize<Source: Deserializer<'de>>(deserializer: Source) -> Result<Self, Source::Error> {
-        struct SettingVisitor;
-        impl<'de> serde::de::Visitor<'de> for SettingVisitor {
-            type Value = SideEffectsCacheSetting;
+        deserializer.deserialize_any(BoolOrSettings {
+            name: "sideEffectsCache",
+            enabled: Self::Enabled,
+            settings: Self::Settings,
+        })
+    }
+}
 
-            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-                formatter.write_str("a boolean or a sideEffectsCache object")
-            }
+/// Preserve errors inside the object, including the name of an unsupported setting.
+struct BoolOrSettings<Settings, Value> {
+    name: &'static str,
+    enabled: fn(bool) -> Value,
+    settings: fn(Settings) -> Value,
+}
 
-            fn visit_bool<Failure: serde::de::Error>(
-                self,
-                enabled: bool,
-            ) -> Result<Self::Value, Failure> {
-                Ok(SideEffectsCacheSetting::Enabled(enabled))
-            }
+impl<'de, Settings: Deserialize<'de>, Value> serde::de::Visitor<'de>
+    for BoolOrSettings<Settings, Value>
+{
+    type Value = Value;
 
-            fn visit_map<Entries: serde::de::MapAccess<'de>>(
-                self,
-                map: Entries,
-            ) -> Result<Self::Value, Entries::Error> {
-                SideEffectsCacheSettings::deserialize(serde::de::value::MapAccessDeserializer::new(
-                    map,
-                ))
-                .map(Box::new)
-                .map(SideEffectsCacheSetting::Settings)
-            }
-        }
-        deserializer.deserialize_any(SettingVisitor)
+    fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(formatter, "a boolean or a {} object", self.name)
+    }
+
+    fn visit_bool<Failure: serde::de::Error>(self, enabled: bool) -> Result<Value, Failure> {
+        Ok((self.enabled)(enabled))
+    }
+
+    fn visit_map<Entries: serde::de::MapAccess<'de>>(
+        self,
+        map: Entries,
+    ) -> Result<Value, Entries::Error> {
+        Settings::deserialize(serde::de::value::MapAccessDeserializer::new(map)).map(self.settings)
     }
 }
 

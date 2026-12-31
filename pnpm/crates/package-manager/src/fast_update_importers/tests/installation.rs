@@ -13,15 +13,30 @@ use super::{
     with_a_second_locked_child,
 };
 use pnpm_config::ResolutionMode::LowestDirect as LOWEST_DIRECT;
-use pnpm_lockfile::PkgName;
+use pnpm_lockfile::{
+    Lockfile,
+    PkgName,
+};
 use serde_json::json;
+
+fn with_specifiers(source: &str) -> Lockfile {
+    let mut lockfile = parsed_lockfile(source);
+    let importer = lockfile.importers.get_mut(".").unwrap();
+    importer.specifiers = Some(
+        importer
+            .direct_edges()
+            .map(|(name, dep, _)| (name.to_string(), dep.specifier.clone()))
+            .collect(),
+    );
+    lockfile
+}
 
 #[test]
 fn drops_a_dependency_the_manifest_no_longer_declares() {
     let manifest = manifest_from(json!({ "dependencies": { "bar": "^2.0.0" } }));
 
     let updated = try_fast_update_importers(
-        &parsed_lockfile(WITH_REMOVABLE_DEP),
+        &with_specifiers(WITH_REMOVABLE_DEP),
         &[(".".to_string(), &manifest)],
     )
     .expect("dropping an importer edge needs no resolution");
@@ -54,18 +69,11 @@ fn drops_a_dependency_the_manifest_no_longer_declares() {
 
 #[test]
 fn drops_multiple_scoped_and_unscoped_specifiers_while_retaining_declared_ones() {
-    let lockfile = parsed_lockfile(
+    let mut lockfile = with_specifiers(
         r"
 lockfileVersion: '9.0'
 importers:
   .:
-    specifiers:
-      keep-a: ^1.0.0
-      '@scope/keep-b': ^1.0.0
-      drop-c: ^1.0.0
-      '@scope/drop-d': ^1.0.0
-      drop-opt: ^1.0.0
-      orphan-spec: ^1.0.0
     dependencies:
       keep-a:
         specifier: ^1.0.0
@@ -108,6 +116,13 @@ snapshots:
   drop-opt@1.0.0: {}
 ",
     );
+    lockfile.importers
+        .get_mut(".")
+        .unwrap()
+        .specifiers
+        .as_mut()
+        .unwrap()
+        .insert("orphan-spec".into(), "^1.0.0".into());
     let manifest = manifest_from(json!({
         "dependencies": { "keep-a": "^1.0.0" },
         "devDependencies": { "@scope/keep-b": "^1.0.0" },

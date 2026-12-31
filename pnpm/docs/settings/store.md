@@ -196,32 +196,6 @@ Each entry must be an absolute path or start with `~/`. pnpm ignores any other e
 
 Set it in the [global configuration file](../cli/config.md) or with `PNPM_CONFIG_SYMLINKED_LOCKFILE_TARGET_DIRS='["/path/to/src"]'`. pnpm ignores the setting in `pnpm-workspace.yaml`, because the repository that commits the symlink must not be the one that allows writing through it.
 
-### lockfile.includeResolutionSettings
-
-Added in: v12.10.0
-
-* Default: **false**
-* Type: **Boolean**
-
-When set to `true`, pnpm records these settings in the `settings` section of `pnpm-lock.yaml`:
-
-* [autoDedupe](./dependency-resolution.md#autodedupe)
-* [dedupeInjectedDeps](../workspaces.md#dedupeinjecteddeps)
-* [linkWorkspacePackages](../workspaces.md#linkworkspacepackages)
-
-```yaml title="pnpm-workspace.yaml"
-lockfile:
-  includeResolutionSettings: true
-```
-
-A lockfile that records other values than the current settings is outdated. `pnpm install` resolves it again, and `pnpm install --frozen-lockfile` fails with `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`. Turning this setting on makes the next install resolve the lockfile once.
-
-With `autoDedupe`, an install reuses a lockfile that records `autoDedupe: true` when nothing else changed. This also holds on a machine that did not write the lockfile, such as a server that runs `pnpm install --frozen-lockfile` and then `pnpm run`.
-
-The [`v13` format](#lockfileformat) always records these settings.
-
-pnpm v11 and earlier v12 versions do not keep these settings and remove them when they rewrite the lockfile. pnpm v12 versions before v12.10.0 fail to read a `pnpm-workspace.yaml` that sets `lockfile` to an object.
-
 ### lockfile.integrityTarget
 
 Added in: v12.15.0
@@ -254,16 +228,11 @@ pnpm versions before v12.15.0 cannot install from a lockfile that pins tars. Tur
 * Default: **v13**
 * Type: **v13**
 
-The format pnpm writes `pnpm-lock.yaml` in.
-
-```yaml title="pnpm-workspace.yaml"
-lockfile:
-  format: v13
-```
+pnpm always writes the project lockfile in the `v13` format. You can keep `format: v13` in a workspace shared with pnpm 12.
 
 A lockfile in the `v13` format is JSON, indented with tabs, with a trailing comma after every entry. That is valid YAML, so `pnpm-lock.yaml` keeps its name and tools that read it as YAML still can. Its `lockfileVersion` is `13.0`.
 
-The format differs from today's in these ways:
+How the format differs from `v9`:
 
 - The workspace projects are listed under `projects`.
 - There is one `packages` entry per package version and no `snapshots` section. The entry holds the package's metadata, its resolved dependencies, and under `peerDependencies` each peer's declared range beside the version it resolved to.
@@ -280,7 +249,6 @@ The format differs from today's in these ways:
 - The format records a [tool](../tools.md) such as Node.js with `tool:`, as in `node@tool:24.6.0`. The `v9` format records it with `runtime:`.
 - The hash of a patched package is recorded once, under `patchedDependencies`. A package's deprecation message is not recorded.
 - The `settings` section holds everything the lockfile records from `pnpm-workspace.yaml`: the resolution settings, `catalogs`, `overrides`, `patchedDependencies` and the two checksums. A catalog entry is its specifier alone when the version follows from it.
-- The resolution settings include the ones [`lockfile.includeResolutionSettings`](#lockfileincluderesolutionsettings) lists, whatever that setting says.
 
 When a peer dependency is updated, only the lines that record it change.
 
@@ -288,7 +256,7 @@ When a peer dependency is updated, only the lines that record it change.
 
 pnpm reads lockfiles in both `v9` and `v13` formats and writes `v13`. A regular install or `pnpm install --lockfile-only` converts an existing `v9` lockfile to `v13`. Versions of pnpm without `v13` support cannot read the written lockfile.
 
-The `v13` format records the [resolution settings](#lockfileincluderesolutionsettings). The next install resolves again a lockfile that does not record them yet, such as a `v9` lockfile written without `lockfile.includeResolutionSettings`, or an earlier `v13` lockfile. `pnpm install --frozen-lockfile` fails on such a lockfile until a regular install records them.
+The lockfile always records [autoDedupe](./dependency-resolution.md#autodedupe), [dedupeInjectedDeps](../workspaces.md#dedupeinjecteddeps), and [linkWorkspacePackages](../workspaces.md#linkworkspacepackages). If a value is missing or differs from the current configuration, `pnpm install` resolves the lockfile again. A frozen install fails with `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH` until you update the lockfile.
 
 The boot document that records config dependencies and the pinned pnpm version follows the pinned pnpm, not this setting. While the project pins pnpm 13 or earlier, it keeps the `v9` boot document format, so that older pnpm versions can read the pinned version and switch to it. A project that pins pnpm 14 or later gets a boot document in the `v13` format.
 

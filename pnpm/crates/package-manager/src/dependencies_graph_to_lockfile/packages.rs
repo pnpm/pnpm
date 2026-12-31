@@ -40,7 +40,6 @@ pub(super) type PackagesAndSnapshots =
     (HashMap<PackageKey, PackageMetadata>, HashMap<PackageKey, SnapshotEntry>);
 /// Registry configuration and prior package records used to serialize package metadata.
 pub struct PackageMetadataSources<'a> {
-    pub lockfile_format: pnpm_lockfile::LockfileFormat,
     /// Registry routes keyed by `@scope`, plus `default`, as
     /// [`registry_for_package`] takes them.
     pub registries: &'a HashMap<String, String>,
@@ -49,10 +48,6 @@ pub struct PackageMetadataSources<'a> {
     pub lockfile_include_tarball_url: bool,
     pub previous_packages: Option<&'a HashMap<PackageKey, PackageMetadata>>,
 }
-/// Walk the depPath-keyed [`DependenciesGraph`] and emit the matching
-/// `(PackageMetadata, SnapshotEntry)` pair for each node, fanned out
-/// across the two top-level maps the v9 lockfile splits.
-///
 /// Multiple snapshot entries (peer variants) share one packages entry,
 /// so the loop dedupes by peer-stripped key.
 ///
@@ -143,7 +138,7 @@ pub(super) fn insert_package_metadata(
     };
     let mut metadata = build_package_metadata(node, entry.key(), lockfile_form)
         .map_err(DependenciesGraphToLockfileError::LockfileForm)?;
-    metadata.specifiers = directory::specifiers(node, entry.key(), sources.lockfile_format)?;
+    metadata.specifiers = directory::specifiers(node, entry.key())?;
     carry_previous_deprecation(&mut metadata, entry.key(), sources);
     entry.insert(metadata);
     Ok(())

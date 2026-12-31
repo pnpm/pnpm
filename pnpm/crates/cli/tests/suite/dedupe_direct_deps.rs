@@ -342,15 +342,11 @@ settings:
   linkWorkspacePackages: false
 importers:
   .:
-    specifiers:
-      "@scope/shared": workspace:*
     dependencies:
       "@scope/shared":
         specifier: workspace:*
         version: link:packages/shared
   packages/app:
-    specifiers:
-      "@scope/shared": workspace:*
     dependencies:
       "@scope/shared":
         specifier: workspace:*

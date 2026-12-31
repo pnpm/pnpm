@@ -15,7 +15,6 @@ use crate::{
     VirtualStoreLayout,
 };
 use pnpm_lockfile::{
-    ComVer,
     Lockfile,
     LockfileResolution,
     LockfileVersion,
@@ -576,7 +575,7 @@ fn pkg(name: &str) -> PkgName {
 
 fn empty_lockfile() -> Lockfile {
     Lockfile {
-        lockfile_version: LockfileVersion::<9>::try_from(ComVer { major: 9, minor: 0 }).unwrap(),
+        lockfile_version: LockfileVersion::V9(0),
         settings: None,
         catalogs: None,
         overrides: None,

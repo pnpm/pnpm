@@ -7,12 +7,9 @@ use pnpm_resolving_deps_resolver::DependenciesGraphNode;
 pub(super) fn specifiers(
     node: &DependenciesGraphNode,
     key: &PackageKey,
-    format: pnpm_lockfile::LockfileFormat,
 ) -> Result<Option<pnpm_lockfile::DeclaredSpecifiers>, super::super::DependenciesGraphToLockfileError>
 {
-    if format != pnpm_lockfile::LockfileFormat::V13
-        || !matches!(node.resolve_result.resolution, LockfileResolution::Directory(_))
-    {
+    if !matches!(node.resolve_result.resolution, LockfileResolution::Directory(_)) {
         return Ok(None);
     }
     let manifest = node.resolve_result.package.manifest

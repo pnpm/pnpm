@@ -75,7 +75,7 @@ pub(crate) struct RegistryResolutionSource<'a> {
     pub registry: &'a str,
     /// `Some(alias)` when the caller resolves from a named registry and
     /// registry-qualified ids are enabled, the minted id then becomes
-    /// `<name>@<alias>:<version>` (lockfile format 12.0).
+    /// `<name>@<alias>:<version>`.
     pub registry_name: Option<&'a str>,
     /// The layout `registry` declares, which rebuilds a tarball URL its
     /// metadata omits.

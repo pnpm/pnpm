@@ -4,7 +4,6 @@ use std::{
 };
 
 use pnpm_lockfile::{
-    ComVer,
     ImporterDepVersion,
     Lockfile,
     LockfileVersion,
@@ -96,8 +95,7 @@ fn key(package_key: &str) -> PackageKey {
 /// A lockfile with one root importer and the given `snapshots:` entries.
 fn lockfile(root: ProjectSnapshot, snapshots: &[(&str, SnapshotEntry)]) -> Lockfile {
     Lockfile {
-        lockfile_version: LockfileVersion::<9>::try_from(ComVer { major: 9, minor: 0 })
-            .expect("lockfile version 9.0"),
+        lockfile_version: LockfileVersion::V9(0),
         settings: None,
         catalogs: None,
         overrides: None,

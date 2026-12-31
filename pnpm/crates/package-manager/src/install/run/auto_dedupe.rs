@@ -13,12 +13,6 @@ use crate::{
     install_state::current_settings_with_catalogs,
 };
 use pnpm_package_manifest::PackageManifest;
-use pnpm_reporter::{
-    LogEvent,
-    LogLevel,
-    PnpmLog,
-    Reporter,
-};
 use std::path::PathBuf;
 
 impl RunExecution<'_> {
@@ -101,8 +95,7 @@ impl Settled<'_, '_> {
     /// `pnpmfileChecksum`, so a hook the resolution ran could have changed it.
     fn lockfile_records_auto_dedupe(self) -> bool {
         let config = self.install.context.config;
-        config.lockfile_records_resolution_settings()
-            && !config.ignore_pnpmfile
+        !config.ignore_pnpmfile
             && self.lockfiles.wanted.loaded.is_some_and(|lockfile| {
                 lockfile.settings
                     .as_ref()
@@ -118,27 +111,3 @@ impl Settled<'_, '_> {
         self.lockfiles.wanted.loaded.is_some_and(|lockfile| baseline.matches(lockfile))
     }
 }
-
-/// Suggest `lockfile.includeResolutionSettings` to an install that resolves
-/// with `autoDedupe` and writes a lockfile that does not record it.
-pub(super) fn suggest_recording_auto_dedupe<Reporter: self::Reporter>(
-    settled: Settled<'_, '_>,
-    take_frozen_path: bool,
-) {
-    let config = settled.install.context.config;
-    if take_frozen_path
-        || !config.auto_dedupe
-        || !config.lockfile
-        || config.lockfile_records_resolution_settings()
-        || settled.install.execution.dry_run
-    {
-        return;
-    }
-    Reporter::emit(&LogEvent::Pnpm(PnpmLog {
-        level: LogLevel::Info,
-        message: AUTO_DEDUPE_NOT_RECORDED.to_string(),
-        prefix: settled.projects.workspace.prefix.clone(),
-    }));
-}
-
-const AUTO_DEDUPE_NOT_RECORDED: &str = "The lockfile does not record that it was resolved with autoDedupe, so installs that are not frozen resolve it again. To record it, set lockfile.includeResolutionSettings to true in pnpm-workspace.yaml.";

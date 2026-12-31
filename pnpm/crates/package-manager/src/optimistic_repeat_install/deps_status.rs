@@ -39,6 +39,7 @@ use std::path::Path;
 pub(super) const RUN_IGNORED_SETTINGS: &[&str] = &[
     "dependencyFilters",
     "dev",
+    "lockfile.format",
     "optional",
     "production",
     "registryPrefixes",

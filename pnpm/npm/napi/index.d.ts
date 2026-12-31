@@ -147,11 +147,7 @@ export interface InstallOptions extends SharedEngineOptions {
   lockfileOnly?: boolean
   frozenLockfile?: boolean
   preferFrozenLockfile?: boolean
-  /**
-   * The format the wanted lockfile is written in (the `lockfile.format`
-   * setting). `'v13'` writes the `lockfileVersion: '13.0'` format, which is
-   * the default.
-   */
+  /** Only `'v13'` is accepted. Omit this option to write the same format. */
   lockfileFormat?: 'v13'
   packageImportMethod?: 'auto' | 'hardlink' | 'copy' | 'clone' | 'clone-or-copy'
   preferOffline?: boolean

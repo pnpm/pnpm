@@ -52,14 +52,13 @@ fn peer_context_lockfile<const SNAPSHOTS: usize>(
     snapshots: [(&str, pnpm_lockfile::SnapshotEntry); SNAPSHOTS],
 ) -> pnpm_lockfile::Lockfile {
     use pnpm_lockfile::{
-        ComVer,
         Lockfile,
         LockfileVersion,
         PkgNameVerPeer,
     };
 
     Lockfile {
-        lockfile_version: LockfileVersion::<9>::try_from(ComVer::new(9, 0)).unwrap(),
+        lockfile_version: LockfileVersion::V9(0),
         settings: None,
         catalogs: None,
         overrides: None,

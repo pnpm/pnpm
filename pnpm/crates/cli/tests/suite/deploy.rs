@@ -237,10 +237,6 @@ fn deployed_project_gets_no_setting_warning() {
     drop((root, mock_instance));
 }
 
-/// The deploy install normalizes `dedupeInjectedDeps`, `autoDedupe`, and
-/// `linkWorkspacePackages`, and writes
-/// `lockfile.includeResolutionSettings` to `pnpm-workspace.yaml` when the
-/// source lockfile records its resolution settings.
 #[test]
 fn deploy_records_its_own_resolution_settings() {
     let CommandTempCwd {
@@ -258,7 +254,6 @@ fn deploy_records_its_own_resolution_settings() {
         "autoDedupe: true\n",
         "dedupeInjectedDeps: true\n",
         "linkWorkspacePackages: deep\n",
-        "lockfile:\n  includeResolutionSettings: true\n",
     ));
     fs::write(workspace_manifest_path, workspace_manifest).unwrap();
     let deploy_dir = dunce::canonicalize(root.path()).unwrap().join("deployment");
@@ -292,7 +287,7 @@ fn deploy_records_its_own_resolution_settings() {
         "{deployed_workspace_manifest}",
     );
     assert!(
-        deployed_workspace_manifest.contains("includeResolutionSettings: true"),
+        !deployed_workspace_manifest.contains("includeResolutionSettings"),
         "{deployed_workspace_manifest}",
     );
 

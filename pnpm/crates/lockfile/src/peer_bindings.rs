@@ -75,8 +75,7 @@ impl RecordedPeerBindings {
     }
 }
 
-/// The providers one key's peer bindings name. Provider groups may omit
-/// their own peers (`dedupePeers`). Unrecovered hashes name no providers.
+/// The providers one key's peer bindings name. Unrecovered hashes name no providers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BoundProviders(Option<HashMap<PkgNameVerPeer, HashSet<PkgNameVerPeer>>>);
 

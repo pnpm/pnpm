@@ -178,7 +178,7 @@ async fn optimistic_repeat_install_skips_entire_pipeline_when_state_is_fresh() {
             frozen: false,
             prefer_frozen: None,
             ignore_manifest_check: false,
-            ignore_settings_check: false,
+            input: crate::LockfileInputPolicy::Project,
             // trust_lockfile=false so verification would normally run.
             // The optimistic short-circuit must beat it.
             trust: false,
@@ -327,6 +327,7 @@ fn sync_fast_path_matches_optimistic_short_circuit() {
 
     let check = UpToDateFastPathCheck {
         config,
+        frozen_lockfile: false,
         manifest: &manifest,
         dependency_groups: vec![DependencyGroup::Prod],
         node_linker: pnpm_config::NodeLinker::Isolated,
@@ -347,6 +348,7 @@ fn sync_fast_path_matches_optimistic_short_circuit() {
     manifest.save().unwrap();
     let check = UpToDateFastPathCheck {
         config,
+        frozen_lockfile: false,
         manifest: &manifest,
         dependency_groups: vec![DependencyGroup::Prod],
         node_linker: pnpm_config::NodeLinker::Isolated,
@@ -471,7 +473,7 @@ async fn partial_install_disables_optimistic_short_circuit() {
             frozen: false,
             prefer_frozen: None,
             ignore_manifest_check: false,
-            ignore_settings_check: false,
+            input: crate::LockfileInputPolicy::Project,
             trust: true,
             update_checksums: false,
             excludes: PolicyExcludes::Persist,
@@ -571,7 +573,7 @@ async fn optimistic_repeat_install_short_circuits_offline_when_touched_manifest_
             frozen: false,
             prefer_frozen: None,
             ignore_manifest_check: false,
-            ignore_settings_check: false,
+            input: crate::LockfileInputPolicy::Project,
             trust: false,
             update_checksums: false,
             excludes: PolicyExcludes::Persist,
@@ -730,7 +732,7 @@ async fn fresh_install_applies_package_extensions_to_dependency_manifest() {
             frozen: false,
             prefer_frozen: None,
             ignore_manifest_check: false,
-            ignore_settings_check: false,
+            input: crate::LockfileInputPolicy::Project,
             trust: false,
             update_checksums: false,
             excludes: PolicyExcludes::Persist,

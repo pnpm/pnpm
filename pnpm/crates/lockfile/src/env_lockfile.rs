@@ -248,7 +248,7 @@ impl EnvDocumentFormat {
         if major.is_some_and(|major| major >= Self::V13_FROM_MAJOR) { Self::V13 } else { Self::V9 }
     }
 
-    fn lockfile_version(self) -> LockfileVersion<9> {
+    fn lockfile_version(self) -> LockfileVersion {
         match self {
             EnvDocumentFormat::V9 => LockfileFormat::V9.version(),
             EnvDocumentFormat::V13 => LockfileFormat::V13.version(),

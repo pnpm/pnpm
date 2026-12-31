@@ -59,11 +59,8 @@ impl VerificationRegistryRoutes {
 
     /// The URL a registry-qualified entry routes to.
     ///
-    /// Registry-qualified entries name their registry in the dep path, so
-    /// routing does not depend on a recorded tarball URL (canonical URLs are
-    /// omitted from the lockfile in the 12.0 format). This fails closed on
-    /// an unknown alias: none of the metadata-backed checks could vouch for
-    /// the entry without its registry URL.
+    /// The lockfile can omit canonical tarball URLs. An unknown alias leaves
+    /// no registry whose metadata could verify the entry.
     pub(super) fn named_registry_url(
         &self,
         registry_name: Option<&str>,

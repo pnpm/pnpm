@@ -40,7 +40,6 @@ use std::sync::{
 #[test]
 fn locked_peer_versions_are_recorded_for_direct_deps() {
     use pnpm_lockfile::{
-        ComVer,
         ImporterDepVersion,
         Lockfile,
         LockfileVersion,
@@ -52,7 +51,7 @@ fn locked_peer_versions_are_recorded_for_direct_deps() {
 
     let consumer = PkgName::parse("consumer").unwrap();
     let lockfile = Lockfile {
-        lockfile_version: LockfileVersion::<9>::try_from(ComVer::new(9, 0)).unwrap(),
+        lockfile_version: LockfileVersion::V9(0),
         importers: std::collections::HashMap::from([(
             "app".to_string(),
             ProjectSnapshot {

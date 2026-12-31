@@ -689,21 +689,10 @@ pub struct Config {
     /// write fails.
     pub symlinked_lockfile_target_dirs: Vec<PathBuf>,
 
-    /// Record `autoDedupe`, `dedupeInjectedDeps` and `linkWorkspacePackages`
-    /// in the lockfile's `settings`, so a lockfile resolved under other
-    /// values counts as outdated. The
-    /// `lockfile.includeResolutionSettings` setting. Read it through
-    /// [`Self::lockfile_records_resolution_settings`], which the `v13` format
-    /// also turns on.
-    pub lockfile_include_resolution_settings: bool,
-
     /// Which hash the `integrity` of a package tarball entry in the lockfile
     /// names. The `lockfile.integrityTarget` setting, recorded in the
     /// lockfile's `settings` when it is `tar`.
     pub lockfile_integrity_target: pnpm_lockfile::IntegrityTarget,
-
-    /// The format pnpm writes the lockfile in. The `lockfile.format` setting.
-    pub lockfile_format: pnpm_lockfile::LockfileFormat,
 
     /// The base URL of the npm package registry (trailing slash included).
     #[default(_code = "default_registry()")]

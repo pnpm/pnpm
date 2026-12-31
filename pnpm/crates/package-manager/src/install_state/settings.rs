@@ -191,12 +191,6 @@ impl SettingsComparison<'_> {
         return_drift_if!(self, "lockfile.format", recorded.lockfile_format != live.lockfile_format);
         return_drift_if!(
             self,
-            "lockfile.includeResolutionSettings",
-            recorded.lockfile_include_resolution_settings
-                != live.lockfile_include_resolution_settings,
-        );
-        return_drift_if!(
-            self,
             "lockfile.integrityTarget",
             recorded.lockfile_integrity_target != live.lockfile_integrity_target,
         );
@@ -399,12 +393,7 @@ fn current_policy_settings(config: &Config) -> WorkspaceStateSettings {
     WorkspaceStateSettings {
         block_exotic_subdeps: Some(config.block_exotic_subdeps),
         dependency_filters: recorded_dependency_filters(config),
-        lockfile_format: (config.lockfile_format == pnpm_lockfile::LockfileFormat::V13).then(
-            || "v13".to_string(),
-        ),
-        lockfile_include_resolution_settings: config
-            .lockfile_records_resolution_settings()
-            .then_some(true),
+        lockfile_format: Some("v13".to_string()),
         lockfile_integrity_target: (config.lockfile_integrity_target
             != pnpm_lockfile::IntegrityTarget::Resource)
             .then(|| "tar".to_string()),

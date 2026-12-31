@@ -30,7 +30,6 @@ pub(super) fn importer_scoped_update_lockfile(
     transitive: Option<(&str, &str)>,
 ) -> pnpm_lockfile::Lockfile {
     use pnpm_lockfile::{
-        ComVer,
         ImporterDepVersion,
         Lockfile,
         LockfileVersion,
@@ -107,7 +106,7 @@ pub(super) fn importer_scoped_update_lockfile(
         );
     }
     Lockfile {
-        lockfile_version: LockfileVersion::<9>::try_from(ComVer::new(9, 0)).expect("lockfile v9"),
+        lockfile_version: LockfileVersion::V9(0),
         settings: None,
         catalogs: None,
         overrides: None,
@@ -181,13 +180,12 @@ pub(super) fn recorded_time(entries: &[(&str, &str)]) -> BTreeMap<String, String
 
 pub(super) fn lockfile_recording_time(entries: &[(&str, &str)]) -> pnpm_lockfile::Lockfile {
     use pnpm_lockfile::{
-        ComVer,
         Lockfile,
         LockfileVersion,
     };
 
     Lockfile {
-        lockfile_version: LockfileVersion::<9>::try_from(ComVer::new(9, 0)).expect("lockfile v9"),
+        lockfile_version: LockfileVersion::V9(0),
         settings: None,
         catalogs: None,
         overrides: None,
@@ -206,7 +204,6 @@ pub(super) fn lockfile_recording_time(entries: &[(&str, &str)]) -> pnpm_lockfile
 /// A wanted lockfile whose `packages:` map holds exactly one entry.
 pub(super) fn lockfile_with_package(key: &str) -> pnpm_lockfile::Lockfile {
     use pnpm_lockfile::{
-        ComVer,
         LockfileVersion,
         PackageMetadata,
         PkgNameVerPeer,
@@ -235,7 +232,7 @@ pub(super) fn lockfile_with_package(key: &str) -> pnpm_lockfile::Lockfile {
         peer_dependencies_meta: None,
     };
     pnpm_lockfile::Lockfile {
-        lockfile_version: LockfileVersion::<9>::try_from(ComVer::new(9, 0)).expect("lockfile v9"),
+        lockfile_version: LockfileVersion::V9(0),
         settings: None,
         catalogs: None,
         overrides: None,
@@ -263,7 +260,6 @@ pub(super) fn reuse_graph_lockfile(
     catalogs: &[(&str, &str, &str, &str)],
 ) -> pnpm_lockfile::Lockfile {
     use pnpm_lockfile::{
-        ComVer,
         ImporterDepVersion,
         Lockfile,
         LockfileVersion,
@@ -356,7 +352,7 @@ pub(super) fn reuse_graph_lockfile(
         snapshot
     });
     Lockfile {
-        lockfile_version: LockfileVersion::<9>::try_from(ComVer::new(9, 0)).expect("lockfile v9"),
+        lockfile_version: LockfileVersion::V9(0),
         settings: None,
         catalogs: catalog_snapshots,
         overrides: None,
@@ -463,7 +459,6 @@ pub(super) async fn resolve_pinned_versus_fresh(slow: (&str, &str)) -> crate::Re
 
 pub(super) fn reuse_steal_lockfile() -> pnpm_lockfile::Lockfile {
     use pnpm_lockfile::{
-        ComVer,
         ImporterDepVersion,
         Lockfile,
         LockfileVersion,
@@ -543,7 +538,7 @@ pub(super) fn reuse_steal_lockfile() -> pnpm_lockfile::Lockfile {
         (key("leaf2@1.0.0"), SnapshotEntry::default()),
     ]);
     Lockfile {
-        lockfile_version: LockfileVersion::<9>::try_from(ComVer::new(9, 0)).expect("lockfile v9"),
+        lockfile_version: LockfileVersion::V9(0),
         settings: None,
         catalogs: None,
         overrides: None,

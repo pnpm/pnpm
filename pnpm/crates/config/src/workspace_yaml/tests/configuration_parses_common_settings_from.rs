@@ -163,25 +163,20 @@ registry: https://reg.example
 
 #[test]
 fn the_lockfile_section_turns_the_lockfile_on() {
-    let settings: WorkspaceSettings =
-        serde_saphyr::from_str("lockfile:\n  includeResolutionSettings: true\n").unwrap();
+    let settings: WorkspaceSettings = serde_saphyr::from_str("lockfile: {}\n").unwrap();
     let mut config = Config::new();
     config.lockfile = false;
     settings.apply_to(&mut config, Path::new("/irrelevant"));
     assert!(config.lockfile);
-    assert!(config.lockfile_include_resolution_settings);
+}
 
-    assert!(
-        serde_saphyr::from_str::<WorkspaceSettings>(
-            "lockfile:\n  includeResolutionSetting: true\n"
-        )
-        .is_err(),
-    );
-
-    // A section that leaves the field out resets it.
-    let settings: WorkspaceSettings = serde_saphyr::from_str("lockfile: {}\n").unwrap();
-    settings.apply_to(&mut config, Path::new("/irrelevant"));
-    assert!(!config.lockfile_include_resolution_settings);
+#[test]
+fn rejects_the_removed_resolution_settings_option() {
+    for value in ["true", "false"] {
+        let yaml = format!("lockfile:\n  includeResolutionSettings: {value}\n");
+        let error = serde_saphyr::from_str::<WorkspaceSettings>(&yaml).unwrap_err();
+        assert!(error.to_string().contains("includeResolutionSettings"), "{error}");
+    }
 }
 
 #[test]
@@ -202,18 +197,10 @@ fn the_lockfile_section_sets_the_integrity_target() {
 }
 
 #[test]
-fn the_lockfile_section_sets_the_format() {
-    let settings: WorkspaceSettings = serde_saphyr::from_str("lockfile:\n  format: v13\n").unwrap();
-    let mut config = Config::new();
-    settings.apply_to(&mut config, Path::new("/irrelevant"));
-    assert_eq!(config.lockfile_format, pnpm_lockfile::LockfileFormat::V13);
-
+fn the_lockfile_section_accepts_only_v13() {
+    assert!(serde_saphyr::from_str::<WorkspaceSettings>("lockfile:\n  format: v13\n").is_ok());
     assert!(serde_saphyr::from_str::<WorkspaceSettings>("lockfile:\n  format: v9\n").is_err());
     assert!(serde_saphyr::from_str::<WorkspaceSettings>("lockfile:\n  format: v10\n").is_err());
-
-    let settings: WorkspaceSettings = serde_saphyr::from_str("lockfile: {}\n").unwrap();
-    settings.apply_to(&mut config, Path::new("/irrelevant"));
-    assert_eq!(config.lockfile_format, pnpm_lockfile::LockfileFormat::V13);
 }
 
 /// pnpm reads `fetchRetries` / `fetchRetryFactor` /

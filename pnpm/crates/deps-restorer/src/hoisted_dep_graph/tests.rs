@@ -31,7 +31,6 @@ const ACCEPTS_DEP_PATH: &str = "accepts@1.3.7";
 // --- Walker tests ----------------------------------------------------
 
 use pnpm_lockfile::{
-    ComVer,
     Lockfile,
     LockfileSettings,
     LockfileVersion,
@@ -47,8 +46,8 @@ use pnpm_lockfile::{
 };
 use std::collections::HashMap;
 
-fn lockfile_version() -> LockfileVersion<9> {
-    LockfileVersion::<9>::try_from(ComVer::new(9, 0)).expect("lockfileVersion 9.0 is compatible")
+fn lockfile_version() -> LockfileVersion {
+    LockfileVersion::V9(0)
 }
 
 fn pkg_name(text: &str) -> PkgName {

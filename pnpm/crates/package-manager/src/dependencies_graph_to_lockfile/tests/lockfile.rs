@@ -113,7 +113,9 @@ fn generated_lockfile_preserves_libc_manifest_shape() {
         &manifest, &graph, direct, false, false, None,
     ));
 
-    let yaml = lockfile.to_yaml_string().expect("serialize generated lockfile");
+    let mut legacy = lockfile;
+    legacy.lockfile_version = pnpm_lockfile::LockfileVersion::V9(0);
+    let yaml = legacy.to_yaml_string().expect("serialize v9 lockfile");
     let expected = format!(
         "{}\n",
         text_block! {
@@ -189,7 +191,6 @@ fn dedupe_peers_round_trips_through_lockfile_settings() {
             resolution: pnpm_lockfile::ResolutionSettings::default(),
         },
         metadata_sources: crate::PackageMetadataSources {
-            lockfile_format: pnpm_lockfile::LockfileFormat::V9,
             registries_by_prefix: &EMPTY_NAMED_REGISTRIES,
             registry_options_by_url: &EMPTY_REGISTRY_OPTIONS,
             registries: &NPM_REGISTRIES,
@@ -233,7 +234,6 @@ fn dedupe_peers_round_trips_through_lockfile_settings() {
             resolution: pnpm_lockfile::ResolutionSettings::default(),
         },
         metadata_sources: crate::PackageMetadataSources {
-            lockfile_format: pnpm_lockfile::LockfileFormat::V9,
             registries_by_prefix: &EMPTY_NAMED_REGISTRIES,
             registry_options_by_url: &EMPTY_REGISTRY_OPTIONS,
             registries: &NPM_REGISTRIES,
@@ -328,7 +328,6 @@ fn patched_dependencies_flow_into_lockfile_and_empty_is_omitted() {
                 resolution: pnpm_lockfile::ResolutionSettings::default(),
             },
             metadata_sources: crate::PackageMetadataSources {
-                lockfile_format: pnpm_lockfile::LockfileFormat::V9,
                 registries_by_prefix: &EMPTY_NAMED_REGISTRIES,
                 registry_options_by_url: &EMPTY_REGISTRY_OPTIONS,
                 registries: &NPM_REGISTRIES,
@@ -434,7 +433,6 @@ fn snapshot_link_uses_lockfile_root_while_importer_link_uses_project_root() {
             resolution: pnpm_lockfile::ResolutionSettings::default(),
         },
         metadata_sources: crate::PackageMetadataSources {
-            lockfile_format: pnpm_lockfile::LockfileFormat::V9,
             registries_by_prefix: &EMPTY_NAMED_REGISTRIES,
             registry_options_by_url: &EMPTY_REGISTRY_OPTIONS,
             registries: &NPM_REGISTRIES,
@@ -542,7 +540,6 @@ fn multi_importer_workspace_writes_per_project_lockfile_entries() {
             resolution: pnpm_lockfile::ResolutionSettings::default(),
         },
         metadata_sources: crate::PackageMetadataSources {
-            lockfile_format: pnpm_lockfile::LockfileFormat::V9,
             registries_by_prefix: &EMPTY_NAMED_REGISTRIES,
             registry_options_by_url: &EMPTY_REGISTRY_OPTIONS,
             registries: &NPM_REGISTRIES,
@@ -663,34 +660,4 @@ fn workspace_link_direct_dep_kept_when_exclude_links_from_lockfile_true() {
         ImporterDepVersion::Link(target) => assert_eq!(target, "../shared"),
         other => panic!("expected Link(..), got {other:?}"),
     }
-}
-/// A lockfile with no named-registry package stays on 9.0, so projects
-/// that don't use the feature keep a byte-identical lockfile.
-#[test]
-fn a_plain_package_leaves_the_lockfile_on_9_0() {
-    let (_tmp, manifest) = write_manifest(json!({
-        "name": "fixture",
-        "version": "1.0.0",
-        "dependencies": { "react": "^17.0.2" },
-    }));
-
-    let node = make_node(
-        "react",
-        "17.0.2",
-        json!({ "name": "react", "version": "17.0.2" }),
-        BTreeMap::new(),
-        BTreeMap::new(),
-        HashSet::default(),
-    );
-    let mut graph = DependenciesGraph::default();
-    graph.insert(node.dep_path.clone(), node);
-
-    let mut direct = BTreeMap::new();
-    direct.insert("react".to_string(), DepPath::from("react@17.0.2".to_string()));
-
-    let lockfile = dependencies_graph_to_lockfile(single_importer_opts(
-        &manifest, &graph, direct, true, false, None,
-    ));
-
-    assert_eq!(lockfile.lockfile_version.minor, 0);
 }

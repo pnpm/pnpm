@@ -109,7 +109,7 @@ fn deployed_project_is_self_contained_when_pnpmfile_is_packed_and_source_uses_ho
 }
 
 #[test]
-fn deployed_project_is_self_contained_with_include_resolution_settings() {
+fn deployed_project_is_self_contained_with_deep_workspace_links() {
     let CommandTempCwd {
         pacquet,
         root,
@@ -126,7 +126,6 @@ fn deployed_project_is_self_contained_with_include_resolution_settings() {
         "autoDedupe: true\n",
         "dedupeInjectedDeps: true\n",
         "linkWorkspacePackages: deep\n",
-        "lockfile:\n  includeResolutionSettings: true\n",
     ));
     fs::write(workspace_manifest_path, workspace_manifest).unwrap();
 

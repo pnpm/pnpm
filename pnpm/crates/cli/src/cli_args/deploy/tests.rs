@@ -425,7 +425,7 @@ fn deploy_normalizes_registry_specifiers_and_preserves_snapshot_references() {
             workspace_projects: Vec::new(),
             workspace_packages: HashMap::new(),
         };
-        let config = Config { lockfile_format: LockfileFormat::V9, ..Default::default() };
+        let config = Config::default();
         let result = create_deploy_files(
             &lockfile,
             &selected,
@@ -570,7 +570,6 @@ fn deploy_workspace_settings_preserves_disabled_add_missing_peer_types() {
 #[test]
 fn deploy_workspace_settings_preserves_tarball_url_and_integrity_target() {
     let source_config = Config {
-        lockfile_format: LockfileFormat::V13,
         lockfile_include_tarball_url: true,
         lockfile_integrity_target: IntegrityTarget::Tar,
         ..Default::default()
@@ -592,7 +591,6 @@ fn deploy_workspace_settings_preserves_tarball_url_and_integrity_target() {
 
     let mut target_config = Config::default();
     settings.apply_to_config(&mut target_config, Path::new("deploy").to_path_buf());
-    assert_eq!(target_config.lockfile_format, LockfileFormat::V13);
     assert!(target_config.lockfile_include_tarball_url);
     assert_eq!(target_config.lockfile_integrity_target, IntegrityTarget::Tar);
 
