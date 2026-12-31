@@ -50,7 +50,7 @@ pub(super) trait UpdateScope: Send + Sync {
 
     /// The directory whose `.github/workflows` the GitHub Actions update
     /// rewrites.
-    fn actions_root(&self, state: &State) -> PathBuf;
+    fn actions_root<'a>(&'a self, state: &'a State) -> &'a Path;
 
     /// Whether the Node.js update has projects to run on, given whether the
     /// ecosystem step updated anything.
@@ -112,15 +112,14 @@ impl UpdateScope for ActiveProject {
             .map(Option::flatten)
     }
 
-    fn actions_root(&self, state: &State) -> PathBuf {
+    fn actions_root<'a>(&'a self, state: &'a State) -> &'a Path {
         state.config.workspace_dir
-            .clone()
+            .as_deref()
             .unwrap_or_else(|| {
                 state.manifest
                     .path()
                     .parent()
                     .expect("manifest path always has a parent directory")
-                    .to_path_buf()
             })
     }
 
@@ -186,8 +185,8 @@ impl UpdateScope for WorkspaceSelection {
         }))
     }
 
-    fn actions_root(&self, _state: &State) -> PathBuf {
-        self.selection.workspace_root.clone()
+    fn actions_root<'a>(&'a self, _state: &'a State) -> &'a Path {
+        &self.selection.workspace_root
     }
 
     fn has_node_targets(&self, _state: &State, _ecosystem_updated_any: bool) -> bool {

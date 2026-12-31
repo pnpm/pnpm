@@ -74,7 +74,7 @@ impl UpdateArgs {
             }
         }
         let workspace_packages = scope.workspace_packages(workspace_root, state.config)?;
-        let actions_root = scope.actions_root(&state);
+        let actions_root = scope.actions_root(&state).to_path_buf();
         self.run_local::<Reporter>(
             state,
             &mut scope,
