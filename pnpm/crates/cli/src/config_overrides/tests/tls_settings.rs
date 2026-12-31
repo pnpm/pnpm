@@ -17,6 +17,7 @@ fn dotted_tls_settings_override_the_workspace_yaml() {
     let (overrides, _) = ConfigOverrides::extract(argv([
         "pacquet",
         "--config.strict-ssl=false",
+        "--config.ca=example-ca",
         "--config.localAddress=127.0.0.2",
         "install",
     ]));
@@ -25,6 +26,7 @@ fn dotted_tls_settings_override_the_workspace_yaml() {
         .current::<NoEnv>(project.path())
         .expect("load config");
 
+    assert_eq!(config.tls.ca, ["example-ca"]);
     assert_eq!(config.tls.strict_ssl, Some(false));
     assert_eq!(config.tls.local_address, Some([127, 0, 0, 2].into()));
     assert_eq!(config.package_manager_bootstrap.tls.strict_ssl, Some(false));
