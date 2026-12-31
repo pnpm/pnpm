@@ -65,7 +65,7 @@ fn detect_implementation() -> Option<Implementation> {
 }
 
 /// Map `std::env::consts::OS` to Node's `process.platform` naming.
-/// Only `macos`, `windows`, and `solaris` differ.
+/// Only `macos`, `windows`, `solaris`, and `illumos` differ.
 #[must_use]
 pub fn host_platform() -> &'static str {
     #[cfg(target_family = "wasm")]
@@ -79,7 +79,7 @@ pub fn host_platform() -> &'static str {
     match std::env::consts::OS {
         "macos" => "darwin",
         "windows" => "win32",
-        "solaris" => "sunos",
+        "solaris" | "illumos" => "sunos",
         other => other,
     }
 }

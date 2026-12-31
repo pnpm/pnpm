@@ -89,6 +89,12 @@ fn errno_location() -> *mut c_int {
     unsafe { libc::__errno() }
 }
 
+#[cfg(any(target_os = "illumos", target_os = "solaris"))]
+fn errno_location() -> *mut c_int {
+    // SAFETY: the call takes no argument and returns the thread's `errno`.
+    unsafe { libc::___errno() }
+}
+
 #[cfg(any(target_vendor = "apple", target_os = "freebsd", target_os = "dragonfly"))]
 fn errno_location() -> *mut c_int {
     // SAFETY: the call takes no argument and returns the thread's `errno`.

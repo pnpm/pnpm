@@ -45,6 +45,7 @@ fn host_platform_uses_node_naming() {
     assert_ne!(platform, "macos");
     assert_ne!(platform, "windows");
     assert_ne!(platform, "solaris");
+    assert_ne!(platform, "illumos");
 }
 
 #[test]
