@@ -243,8 +243,6 @@ fn a_global_packages_load_keeps_the_top_level_build_policy() {
     assert_eq!(config.explicit_settings.get("dangerouslyAllowAllBuilds"), Some(&true.into()));
 }
 
-/// An explicit merge choice in the grouped lockfile section survives the
-/// branch pattern during a global packages install.
 #[test]
 fn global_packages_lockfile_git_branch_merge_choice_survives_the_branch_pattern() {
     let repo = repo_on_branch("ref: refs/heads/main\n");

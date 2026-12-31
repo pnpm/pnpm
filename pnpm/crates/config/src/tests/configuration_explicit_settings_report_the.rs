@@ -934,8 +934,6 @@ pub fn global_config_yaml_key_pnpm_honors_stays_silent() {
     assert_eq!(warnings, Vec::<String>::new());
 }
 
-/// The only lockfile section field the global file accepts survives as its
-/// flat setting, so the section itself is not reported as dropped.
 #[test]
 pub fn global_config_yaml_grouped_lockfile_supported_field_stays_silent() {
     let config_dir = tempdir().expect("config tempdir");
@@ -950,6 +948,34 @@ pub fn global_config_yaml_grouped_lockfile_supported_field_stays_silent() {
     });
 
     assert_eq!(warnings, Vec::<String>::new());
+}
+
+#[test]
+pub fn global_config_yaml_grouped_lockfile_without_a_surviving_field_warns() {
+    for original in [
+        "lockfile: false\nexcludeLinksFromLockfile: true\n",
+        "lockfile:\n  dir: ./lock\nexcludeLinksFromLockfile: true\n",
+    ] {
+        let config_dir = tempdir().expect("config tempdir");
+        let config_file = config_dir.path().join("config.yaml");
+        fs::write(&config_file, original).expect("write global config.yaml");
+
+        let warnings = capture_warnings(|| {
+            let settings = crate::TrustedSettings::load_global(config_dir.path())
+                .expect("load global config.yaml")
+                .expect("global config.yaml is present");
+            assert_eq!(settings.settings.exclude_links_from_lockfile, Some(true));
+        });
+
+        assert_eq!(
+            warnings,
+            [format!(
+                r#"The following settings cannot be set in the global config file ("{}") and were ignored: "lockfile". Move them to a project-level pnpm-workspace.yaml. To share these settings across projects, use config dependencies: https://pnpm.io/11.x/config-dependencies"#,
+                config_file.display(),
+            )],
+            "{original:?}",
+        );
+    }
 }
 
 /// An explicit null sets nothing, so it is not reported. A file carrying

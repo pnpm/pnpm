@@ -1,6 +1,7 @@
 use super::{
     field_updates::{
         WritePrivacy,
+        is_scalar_git_branch,
         write_target_text,
     },
     manifest_lock::lock_workspace_manifest,
@@ -222,9 +223,11 @@ fn normalize_scalar_section(document: &mut Value, key: &str, fields: &[&str], va
     if key == "lockfile"
         && let ["gitBranch", branch_field] = fields
         && (!value.is_null() || *branch_field == "enabled")
-        && let Some(enabled @ Value::Bool(_)) = document.pointer_mut("/lockfile/gitBranch")
+        && let Some(enabled) = document.pointer_mut("/lockfile/gitBranch")
+        && is_scalar_git_branch(enabled)
     {
-        *enabled = serde_json::json!({ "enabled": enabled });
+        let shorthand = enabled.take();
+        *enabled = serde_json::json!({ "enabled": shorthand });
     }
 }
 

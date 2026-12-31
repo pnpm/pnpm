@@ -150,6 +150,15 @@ fn reject_shadowed_setting(
     })
 }
 
+/// A scalar `gitBranch` is the `enabled` shorthand when it is a boolean or
+/// an environment placeholder that can expand to one.
+pub(super) fn is_scalar_git_branch(value: &serde_json::Value) -> bool {
+    value.is_boolean()
+        || value
+            .as_str()
+            .is_some_and(|text| !pnpm_env_placeholders::placeholder_ranges(text).is_empty())
+}
+
 /// The nested setting that shadows a flat one, when it holds a value.
 fn shadowed_nested_setting(
     document: &serde_json::Value,
@@ -161,7 +170,9 @@ fn shadowed_nested_setting(
     for field in path_in_section {
         // A scalar `fetch.retries` holds `max`, and a scalar `lockfile.gitBranch`
         // holds `enabled`.
-        if (*field == "max" && value.is_number()) || (*field == "enabled" && value.is_boolean()) {
+        if (*field == "max" && value.is_number())
+            || (*field == "enabled" && is_scalar_git_branch(value))
+        {
             break;
         }
         value = value.get(*field)?;

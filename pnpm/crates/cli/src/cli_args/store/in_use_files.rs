@@ -200,6 +200,7 @@ impl ModulesDirSettings {
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct Settings {
+            lockfile: Option<serde_json::Value>,
             lockfile_dir: Option<String>,
             modules_dir: Option<String>,
             package_configs: Option<PackageConfigsSetting>,
@@ -215,9 +216,26 @@ impl ModulesDirSettings {
         else {
             return Ok(Self::default());
         };
-        let shares_one_lockfile = settings.shared_workspace_lockfile.unwrap_or(true)
-            || settings.lockfile_dir.is_some();
-        let project_modules_dirs = match settings.package_configs {
+        let Settings {
+            lockfile,
+            lockfile_dir,
+            modules_dir,
+            package_configs,
+            shared_workspace_lockfile,
+        } = settings;
+        let lockfile = lockfile.as_ref().and_then(serde_json::Value::as_object);
+        let lockfile_dir = lockfile
+            .and_then(|section| section.get("dir"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+            .or(lockfile_dir);
+        let shared_workspace_lockfile = lockfile
+            .and_then(|section| section.get("shared"))
+            .and_then(serde_json::Value::as_bool)
+            .or(shared_workspace_lockfile)
+            .unwrap_or(true);
+        let shares_one_lockfile = shared_workspace_lockfile || lockfile_dir.is_some();
+        let project_modules_dirs = match package_configs {
             Some(package_configs) if !shares_one_lockfile => package_configs
                 .into_record()
                 .into_iter()
@@ -226,9 +244,7 @@ impl ModulesDirSettings {
             _ => HashMap::new(),
         };
         Ok(Self {
-            modules_dir: settings.modules_dir.map(|modules_dir| {
-                env_replace_lossy::<Host>(&modules_dir).0
-            }),
+            modules_dir: modules_dir.map(|modules_dir| env_replace_lossy::<Host>(&modules_dir).0),
             project_modules_dirs,
         })
     }

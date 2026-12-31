@@ -260,6 +260,58 @@ fn update_nested_setting_preserves_comments_globs_and_aliases() {
     );
 }
 
+#[test]
+fn grouped_lockfile_placeholder_shadows_flat_setting_and_accepts_nested_edits() {
+    use crate::{
+        SettingInput,
+        update_nested_setting,
+        update_workspace_setting,
+    };
+    use pnpm_config::YamlConfigTarget;
+
+    let dir = TempDir::new().expect("temp dir");
+    let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+    let original = "lockfile:\n  gitBranch: ${BRANCH:-true}\n";
+    fs::write(&path, original).expect("seed manifest");
+
+    let error =
+        update_workspace_setting(dir.path(), "gitBranchLockfile", &serde_json::json!(false))
+            .expect_err("the placeholder shadows the flat setting");
+    assert!(
+        matches!(error, crate::UpdateWorkspaceManifestError::ShadowedSetting { .. }),
+        "{error:?}"
+    );
+    assert_eq!(fs::read_to_string(&path).expect("read manifest"), original);
+
+    update_nested_setting(
+        dir.path(),
+        YamlConfigTarget::Project,
+        "lockfile",
+        &["gitBranch", "enabled"],
+        SettingInput::Json(serde_json::Value::Null),
+    )
+    .expect("delete enabled");
+    let deleted: serde_json::Value =
+        serde_saphyr::from_str(&fs::read_to_string(&path).expect("read manifest")).unwrap();
+    assert_eq!(deleted, serde_json::json!({"lockfile": {"gitBranch": {}}}));
+
+    fs::write(&path, original).expect("reset manifest");
+    update_nested_setting(
+        dir.path(),
+        YamlConfigTarget::Project,
+        "lockfile",
+        &["gitBranch", "merge"],
+        SettingInput::Plain("true".to_string()),
+    )
+    .expect("set merge");
+    let merged: serde_json::Value =
+        serde_saphyr::from_str(&fs::read_to_string(&path).expect("read manifest")).unwrap();
+    assert_eq!(
+        merged,
+        serde_json::json!({"lockfile": {"gitBranch": {"enabled": "${BRANCH:-true}", "merge": true}}})
+    );
+}
+
 const YAML_1_1_BOOLEAN_WORDS: [&str; 8] = ["on", "off", "yes", "no", "y", "n", "true", "false"];
 
 #[test]

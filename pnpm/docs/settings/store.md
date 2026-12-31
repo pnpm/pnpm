@@ -151,7 +151,7 @@ To set only [`gitBranchLockfile`](#gitbranchlockfile), use `gitBranch: true` or 
 
 Each field takes precedence over its flat setting in the same file. In the global `config.yaml`, only `excludeLinks` applies. If you use included files, keep both spellings of a setting in the same file.
 
-Keep the flat settings until every contributor and CI job uses a pnpm version that supports the grouped fields. Older versions ignore the new fields.
+Use only the flat settings until every contributor and CI job uses a pnpm version that supports the grouped fields. Versions before v12.10.0 fail to read a `lockfile` object, and versions that predate these fields reject them inside the object.
 
 ### lockfileDir
 

@@ -209,6 +209,22 @@ describe('readProjectPin', () => {
     assert.equal(pinOf(included)?.lockedVersion, undefined)
   })
 
+  test('reads the lockfile in lockfile.dir, which wins over lockfileDir', () => {
+    const files = {
+      'package.json': manifest({ devEngines: { packageManager: { name: 'pnpm', version: '^12.1.0' } } }),
+      'packages/member/package.json': manifest({}),
+      'config/pnpm-lock.yaml': lockfile('12.3.0'),
+    }
+    const grouped = project({ ...files, 'pnpm-workspace.yaml': 'packages:\n  - packages/*\nlockfile:\n  dir: config\n' })
+    const both = project({
+      ...files,
+      'pnpm-workspace.yaml': 'packages:\n  - packages/*\nlockfileDir: ignored\nlockfile:\n  dir: config\n',
+    })
+
+    assert.equal(pinOf(path.join(grouped, 'packages', 'member'))?.lockedVersion, '12.3.0')
+    assert.equal(pinOf(path.join(both, 'packages', 'member'))?.lockedVersion, '12.3.0')
+  })
+
   test('falls back to the pin of a member, unlocked, when the workspace root pins nothing', () => {
     const dir = project({
       'pnpm-workspace.yaml': 'packages:\n  - packages/*\n',
