@@ -224,7 +224,7 @@ fn format_package(pkg: &SearchPackage) -> String {
         version_line.push(format!("published {date}"));
     }
     if !author.is_empty() {
-        version_line.push(format!("by {}", sanitize(&author)));
+        version_line.push(format!("by {}", sanitize(author)));
     }
     lines.push(version_line.join(" "));
 
@@ -255,16 +255,19 @@ fn format_package(pkg: &SearchPackage) -> String {
 }
 
 /// The publisher stands in for a package that names no author.
-fn author_name(pkg: &SearchPackage) -> String {
-    if let Some(ref author_info) = pkg.author {
-        return match author_info {
-            AuthorInfo::Object(author_obj) => author_obj.name.clone(),
-            AuthorInfo::String(author_str) => author_str.clone(),
-        };
+fn author_name(pkg: &SearchPackage) -> &str {
+    let name = match &pkg.author {
+        Some(AuthorInfo::Object(author)) => author.name.as_str(),
+        Some(AuthorInfo::String(author)) => author.as_str(),
+        None => "",
+    };
+    if !name.trim().is_empty() {
+        return name;
     }
     pkg.publisher
         .as_ref()
-        .map(|publisher| publisher.username.clone())
+        .map(|publisher| publisher.username.as_str())
+        .filter(|username| !username.trim().is_empty())
         .unwrap_or_default()
 }
 
