@@ -244,6 +244,7 @@ fn overriding_scripts_do_not_receive_pnpm_settings() {
         let forwarded: Vec<String> =
             serde_json::from_str(&fs::read_to_string(workspace.join("args.json")).unwrap())
                 .unwrap();
+        fs::remove_file(workspace.join("args.json")).unwrap();
         assert_eq!(forwarded, expected);
         let printed = format!(
             "{}{}",
