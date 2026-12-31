@@ -4,6 +4,7 @@ mod groups;
 
 use super::{
     GlobalError,
+    OffPathBinDir,
     activation::{
         ArtifactCleanupError,
         FsRename,
@@ -58,7 +59,7 @@ pub fn handle_global_remove<Reporter: self::Reporter>(
     params: &[String],
 ) -> miette::Result<()> {
     let (global_pkg_dir, global_bin_dir) = global_dirs(base_config)?;
-    check_bin_dir(&global_bin_dir)?;
+    check_bin_dir(&global_bin_dir, OffPathBinDir::Refuse)?;
     let (crate_names, params) = super::crates::split_crate_params(params)?;
     let (rust_named, params) = super::split_rust_param(&params);
     // Every package named is found before anything is removed, so a typo

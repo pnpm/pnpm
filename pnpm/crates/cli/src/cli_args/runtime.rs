@@ -8,7 +8,11 @@ use crate::{
             AddRequest,
             add_package,
         },
-        global::handle_global_add,
+        global::{
+            GlobalAddOptions,
+            OffPathBinDir,
+            handle_global_add,
+        },
         remove::RemoveArgs,
     },
     state::State,
@@ -202,11 +206,14 @@ impl RuntimeArgs {
             config,
             std::slice::from_ref(&global_request),
             &[],
-            RangeSpecStyle::Major,
-            config.supported_architectures.clone(),
-            // `pnpm runtime` installs a runtime, not user packages; it has
-            // no `--allow-build`.
-            &[],
+            GlobalAddOptions {
+                range_spec_style: RangeSpecStyle::Major,
+                supported_architectures: config.supported_architectures.clone(),
+                // `pnpm runtime` installs a runtime, not user packages; it has
+                // no `--allow-build`.
+                allow_build: &[],
+                off_path_bin_dir: OffPathBinDir::Refuse,
+            },
             dir,
         ))
         .await

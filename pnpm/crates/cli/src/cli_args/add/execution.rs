@@ -440,9 +440,12 @@ impl AddArgs {
             config,
             &self.package_names,
             crates,
-            range_spec_style,
-            supported_architectures,
-            &self.install.allow_build,
+            crate::cli_args::global::GlobalAddOptions {
+                range_spec_style,
+                supported_architectures,
+                allow_build: &self.install.allow_build,
+                off_path_bin_dir: crate::cli_args::global::OffPathBinDir::Allow,
+            },
             dir,
         ))
         .await
