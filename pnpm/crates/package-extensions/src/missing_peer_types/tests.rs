@@ -36,6 +36,38 @@ fn adds_optional_types_peer_for_each_peer() {
 }
 
 #[test]
+fn adds_types_peer_for_optional_peers_declared_only_in_meta() {
+    let manifest = json!({
+        "name": "mobx-react-lite",
+        "peerDependencies": { "react": "^19.0.0" },
+        "peerDependenciesMeta": {
+            "react": { "optional": true },
+            "react-dom": { "optional": true },
+            "react-native": { "optional": false },
+        },
+    });
+
+    assert_eq!(
+        transform(manifest),
+        json!({
+            "name": "mobx-react-lite",
+            "peerDependencies": {
+                "react": "^19.0.0",
+                "@types/react": "*",
+                "@types/react-dom": "*",
+            },
+            "peerDependenciesMeta": {
+                "react": { "optional": true },
+                "react-dom": { "optional": true },
+                "react-native": { "optional": false },
+                "@types/react": { "optional": true },
+                "@types/react-dom": { "optional": true },
+            },
+        }),
+    );
+}
+
+#[test]
 fn keeps_types_the_package_declares() {
     let manifest = json!({
         "name": "pkg",

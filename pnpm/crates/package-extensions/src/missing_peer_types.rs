@@ -19,6 +19,11 @@ const TYPES_SCOPE: &str = "@types/";
 /// Add `@types/X` as an optional peer with the range `*` for every peer `X`,
 /// returning the original `Arc` when there is nothing to add.
 ///
+/// An optional `peerDependenciesMeta` entry is a peer even when
+/// `peerDependencies` does not name it. The lockfile records it under
+/// `peerDependencies`, so skipping it here would make the result depend on
+/// whether the manifest came from the registry or from the lockfile.
+///
 /// `X` is skipped when it is itself an `@types` package, or when the manifest
 /// already names `@types/X` in `dependencies`, `optionalDependencies`,
 /// `peerDependencies`, or `peerDependenciesMeta`.
@@ -36,15 +41,31 @@ pub(crate) fn add_missing_peer_types(manifest: Arc<Value>) -> Arc<Value> {
 }
 
 fn missing_peer_types(manifest: &Value) -> Vec<String> {
-    let Some(peers) = manifest.get("peerDependencies").and_then(Value::as_object) else {
-        return Vec::new();
-    };
-    peers
-        .keys()
+    peer_names(manifest)
         .filter(|name| !name.starts_with(TYPES_SCOPE))
         .map(|name| types_package_name(name))
         .filter(|types_name| !declares(manifest, types_name))
         .collect()
+}
+
+fn peer_names(manifest: &Value) -> impl Iterator<Item = &String> {
+    let peers = manifest.get("peerDependencies").and_then(Value::as_object);
+    let meta_only_peers = manifest
+        .get("peerDependenciesMeta")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(_, meta)| {
+            meta.get("optional")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+        })
+        .map(|(name, _)| name)
+        .filter(move |name| !peers.is_some_and(|peers| peers.contains_key(*name)));
+    peers
+        .into_iter()
+        .flat_map(serde_json::Map::keys)
+        .chain(meta_only_peers)
 }
 
 /// `@types/react` for `react`, `@types/babel__core` for `@babel/core`.
