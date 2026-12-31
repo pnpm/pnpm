@@ -34,7 +34,6 @@ pub(super) trait UpdateScope: Send + Sync {
     /// an `Option`.
     fn selection(&self) -> Option<&InstallFamilySelection>;
 
-    /// [`Self::selection`], mutably.
     fn selection_mut(&mut self) -> Option<&mut InstallFamilySelection>;
 
     /// Directories outside the workspace whose non-Node.js dependencies
