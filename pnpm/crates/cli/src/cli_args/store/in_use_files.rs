@@ -269,12 +269,20 @@ impl ModulesDirSettings {
                 .collect(),
             _ => HashMap::new(),
         };
-        Ok(Self {
-            modules_dir: document.modules_dir.map(|modules_dir| {
-                env_replace_lossy::<Host>(&modules_dir).0
-            }),
-            project_modules_dirs,
-        })
+        let modules_dir = match document.modules_dir {
+            Some(modules_dir) => {
+                let (expanded, unresolved) = env_replace_lossy::<Host>(&modules_dir);
+                if !unresolved.is_empty() {
+                    return Err(io::Error::other(format!(
+                        "unresolved environment variable in modulesDir: {}",
+                        unresolved.join(", ")
+                    )));
+                }
+                Some(expanded)
+            }
+            None => None,
+        };
+        Ok(Self { modules_dir, project_modules_dirs })
     }
 
     /// The `modulesDir` of `project`: its `packageConfigs` entry's, the
