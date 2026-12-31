@@ -2778,7 +2778,7 @@ fn global_list_depth_and_why_in_local_project_read_global_lockfile_not_local() {
     prepare_global_home(&pnpm_home, &npmrc_info);
 
     global_command(&workspace, &pnpm_home)
-        .args(["why", "-g", "--json", "is-positive"])
+        .with_args(["why", "-g", "--json", "is-positive"])
         .assert()
         .success()
         .stdout("[]\n");
