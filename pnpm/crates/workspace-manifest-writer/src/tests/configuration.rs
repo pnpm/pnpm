@@ -283,7 +283,7 @@ fn grouped_lockfile_placeholder_shadows_flat_setting_and_accepts_nested_edits() 
             .expect_err("the placeholder shadows the flat setting");
     assert!(
         matches!(error, crate::UpdateWorkspaceManifestError::ShadowedSetting { .. }),
-        "{error:?}"
+        "{error:?}",
     );
     assert_eq!(fs::read_to_string(&path).expect("read manifest"), original);
 
@@ -312,7 +312,7 @@ fn grouped_lockfile_placeholder_shadows_flat_setting_and_accepts_nested_edits() 
         serde_saphyr::from_str(&fs::read_to_string(&path).expect("read manifest")).unwrap();
     assert_eq!(
         merged,
-        serde_json::json!({"lockfile": {"gitBranch": {"enabled": "${BRANCH:-true}", "merge": true}}})
+        serde_json::json!({"lockfile": {"gitBranch": {"enabled": "${BRANCH:-true}", "merge": true}}}),
     );
 }
 

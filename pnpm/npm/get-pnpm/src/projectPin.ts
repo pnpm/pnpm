@@ -69,15 +69,19 @@ function pinSources (workspaceDir: string | undefined, projectDir: string | unde
   if (workspaceDir == null) return { primary: { manifestDir: projectDir, lockfileDir: projectDir } }
   const workspace = readWorkspaceManifest(workspaceDir)
   if (projectDir == null || isWorkspaceProject(workspaceDir, workspace, projectDir)) {
-    const lockfileSection = isRecord(workspace.lockfile) ? workspace.lockfile : {}
-    const lockfilePath = typeof lockfileSection.dir === 'string' ? lockfileSection.dir : workspace.lockfileDir
-    const lockfileDir = typeof lockfilePath === 'string' ? path.resolve(workspaceDir, lockfilePath) : workspaceDir
     return {
-      primary: { manifestDir: workspaceDir, lockfileDir: workspace.lockfile === false ? undefined : lockfileDir },
+      primary: { manifestDir: workspaceDir, lockfileDir: resolveWorkspaceLockfileDir(workspaceDir, workspace) },
       fallbackManifestDir: projectDir,
     }
   }
   return { primary: { manifestDir: projectDir, lockfileDir: projectDir }, fallbackManifestDir: workspaceDir }
+}
+
+function resolveWorkspaceLockfileDir (workspaceDir: string, workspace: Record<string, unknown>): string | undefined {
+  if (workspace.lockfile === false) return undefined
+  const lockfileSection = isRecord(workspace.lockfile) ? workspace.lockfile : {}
+  const lockfilePath = typeof lockfileSection.dir === 'string' ? lockfileSection.dir : workspace.lockfileDir
+  return typeof lockfilePath === 'string' ? path.resolve(workspaceDir, lockfilePath) : workspaceDir
 }
 
 /**

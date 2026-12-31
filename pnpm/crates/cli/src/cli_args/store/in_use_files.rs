@@ -193,49 +193,58 @@ struct ModulesDirSettings {
     project_modules_dirs: HashMap<String, String>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceSettingsDocument {
+    lockfile: Option<serde_json::Value>,
+    lockfile_dir: Option<String>,
+    modules_dir: Option<String>,
+    package_configs: Option<PackageConfigsSetting>,
+    shared_workspace_lockfile: Option<bool>,
+}
+
+impl WorkspaceSettingsDocument {
+    fn read(workspace_dir: &Path) -> io::Result<Option<Self>> {
+        let Some(document) =
+            read_workspace_manifest_document(workspace_dir).map_err(io::Error::other)?
+        else {
+            return Ok(None);
+        };
+        serde_saphyr::from_str::<Option<Self>>(&document.text)
+            .map_err(|error| io::Error::other(format!("{}: {error}", document.path.display())))
+    }
+
+    fn lockfile_section(&self) -> Option<&serde_json::Map<String, serde_json::Value>> {
+        self.lockfile.as_ref().and_then(serde_json::Value::as_object)
+    }
+
+    fn lockfile_dir(&self) -> Option<&str> {
+        self.lockfile_section()
+            .and_then(|section| section.get("dir"))
+            .and_then(serde_json::Value::as_str)
+            .or(self.lockfile_dir.as_deref())
+    }
+
+    fn shares_one_lockfile(&self) -> bool {
+        let shared = self
+            .lockfile_section()
+            .and_then(|section| section.get("shared"))
+            .and_then(serde_json::Value::as_bool)
+            .or(self.shared_workspace_lockfile)
+            .unwrap_or(true);
+        shared || self.lockfile_dir().is_some()
+    }
+}
+
 impl ModulesDirSettings {
     /// Reads the `pnpm-workspace.yaml` in `workspace_dir`, replacing the
     /// `${VAR}` placeholders of `modulesDir` as install replaces them.
     fn read(workspace_dir: &Path) -> io::Result<Self> {
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Settings {
-            lockfile: Option<serde_json::Value>,
-            lockfile_dir: Option<String>,
-            modules_dir: Option<String>,
-            package_configs: Option<PackageConfigsSetting>,
-            shared_workspace_lockfile: Option<bool>,
-        }
-        let Some(document) =
-            read_workspace_manifest_document(workspace_dir).map_err(io::Error::other)?
-        else {
+        let Some(document) = WorkspaceSettingsDocument::read(workspace_dir)? else {
             return Ok(Self::default());
         };
-        let Some(settings) = serde_saphyr::from_str::<Option<Settings>>(&document.text)
-            .map_err(|error| io::Error::other(format!("{}: {error}", document.path.display())))?
-        else {
-            return Ok(Self::default());
-        };
-        let Settings {
-            lockfile,
-            lockfile_dir,
-            modules_dir,
-            package_configs,
-            shared_workspace_lockfile,
-        } = settings;
-        let lockfile = lockfile.as_ref().and_then(serde_json::Value::as_object);
-        let lockfile_dir = lockfile
-            .and_then(|section| section.get("dir"))
-            .and_then(serde_json::Value::as_str)
-            .map(str::to_owned)
-            .or(lockfile_dir);
-        let shared_workspace_lockfile = lockfile
-            .and_then(|section| section.get("shared"))
-            .and_then(serde_json::Value::as_bool)
-            .or(shared_workspace_lockfile)
-            .unwrap_or(true);
-        let shares_one_lockfile = shared_workspace_lockfile || lockfile_dir.is_some();
-        let project_modules_dirs = match package_configs {
+        let shares_one_lockfile = document.shares_one_lockfile();
+        let project_modules_dirs = match document.package_configs {
             Some(package_configs) if !shares_one_lockfile => package_configs
                 .into_record()
                 .into_iter()
@@ -244,7 +253,9 @@ impl ModulesDirSettings {
             _ => HashMap::new(),
         };
         Ok(Self {
-            modules_dir: modules_dir.map(|modules_dir| env_replace_lossy::<Host>(&modules_dir).0),
+            modules_dir: document.modules_dir.map(|modules_dir| {
+                env_replace_lossy::<Host>(&modules_dir).0
+            }),
             project_modules_dirs,
         })
     }
