@@ -332,7 +332,7 @@ fn file_dep_on_the_parent_directory_gets_a_windows_safe_slot() {
 fn workspace_project_depends_on_the_workspace_root() {
     for (format, header, key) in [
         ("v9", "lockfileVersion: '9.0'", "'parent@file:':"),
-        ("v13", "\"lockfileVersion\": \"13.0\"", "\"parent@file:\":"),
+        ("v13", r#""lockfileVersion": "13.0""#, r#""parent@file:":"#),
     ] {
         let CommandTempCwd { root, workspace, npmrc_info, .. } =
             CommandTempCwd::init().add_mocked_registry();
