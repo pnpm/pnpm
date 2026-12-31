@@ -523,8 +523,10 @@ fn a_moved_tree_with_installed_registry_routes_is_not_recorded() {
             },
             manifests: crate::RepeatInstallManifests::ON_DISK,
         },
-        crate::install_state::Scope::Selected(&[dir.path()]),
-        false,
+        crate::install_state::RepeatInstallOptions {
+            scope: crate::install_state::Scope::Selected(&[dir.path()]),
+            frozen_lockfile: false,
+        },
     );
     assert_eq!(
         decision,

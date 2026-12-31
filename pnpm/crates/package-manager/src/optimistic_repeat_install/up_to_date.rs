@@ -34,6 +34,7 @@ use crate::{
     install_state::{
         Decision,
         OptimisticRepeatInstallCheck,
+        RepeatInstallOptions,
         Scope,
     },
 };
@@ -302,8 +303,7 @@ fn check_fast_path_repeat_install(
             },
         },
         projects.state,
-        Scope::Workspace,
-        check.frozen_lockfile,
+        RepeatInstallOptions { scope: Scope::Workspace, frozen_lockfile: check.frozen_lockfile },
     );
     match decision {
         Decision::UpToDate => Ok(()),

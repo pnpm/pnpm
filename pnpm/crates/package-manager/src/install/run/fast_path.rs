@@ -8,6 +8,7 @@ use crate::{
     install_state::{
         Decision as OptimisticRepeatInstallDecision,
         RepeatInstallCheck,
+        RepeatInstallOptions,
     },
 };
 use pnpm_config::Config;
@@ -92,8 +93,10 @@ pub(super) fn repeat_install_verdict(
     if !eligible || check.frozen_lockfile_missing() {
         return Ok(RepeatInstallVerdict::Changed);
     }
+    let options =
+        RepeatInstallOptions { scope: check.scope, frozen_lockfile: check.frozen_lockfile };
     if let OptimisticRepeatInstallDecision::Skipped { reason } =
-        repeat_install(&check.workspace, check.scope, check.frozen_lockfile)
+        repeat_install(&check.workspace, options)
     {
         tracing::debug!(
             target: "pnpm::install",
