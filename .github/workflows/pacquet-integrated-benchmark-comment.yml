@@ -153,7 +153,7 @@ jobs:
           body-includes: 'Integrated-Benchmark Report (Linux)'
 
       - name: Create or update comment
-        uses: peter-evans/create-or-update-comment@ee1792e7f5fa94c6de14b15cce9615664734c35d # v5.0.1
+        uses: peter-evans/create-or-update-comment@e9ce7558a3004160b6faead2e02f5b034f67f4ce # v5.0.2
         with:
           issue-number: ${{ steps.meta.outputs.pr }}
           edit-mode: replace
