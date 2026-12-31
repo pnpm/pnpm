@@ -275,7 +275,7 @@ impl ModulesDirSettings {
                 if !unresolved.is_empty() {
                     return Err(io::Error::other(format!(
                         "unresolved environment variable in modulesDir: {}",
-                        unresolved.join(", ")
+                        unresolved.join(", "),
                     )));
                 }
                 Some(expanded)
