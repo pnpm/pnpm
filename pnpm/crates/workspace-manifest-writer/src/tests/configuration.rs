@@ -261,6 +261,10 @@ fn update_nested_setting_preserves_comments_globs_and_aliases() {
 }
 
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "`${BRANCH:-true}` is a workspace YAML placeholder"
+)]
 fn grouped_lockfile_placeholder_shadows_flat_setting_and_accepts_nested_edits() {
     use crate::{
         SettingInput,
