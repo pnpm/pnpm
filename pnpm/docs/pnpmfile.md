@@ -343,12 +343,11 @@ this hook, comment on [#14101](https://github.com/pnpm/pnpm/issues/14101).
 
 ### `hooks.filterLog(log): boolean` {#hooksfilterlog}
 
-:::warning Deprecated in v12.0.0
+:::danger Removed in v13.0.0
 
-`filterLog` returns `false` for a log entry to keep it out of pnpm's reporter
-output. pnpm 12 ignores the hook and warns when a pnpmfile defines it, so remove
-it rather than relying on it. Use [`loglevel`](./settings/cli.md#loglevel) to
-choose how much pnpm reports.
+Remove `hooks.filterLog` from your pnpmfile. pnpm fails with
+`ERR_PNPM_FILTER_LOG_REMOVED` if it finds this hook. Use
+[`loglevel`](./settings/cli.md#loglevel) to choose which log levels pnpm reports.
 
 :::
 

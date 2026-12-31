@@ -77,6 +77,10 @@ Projects that install the same package no longer share the instance that has the
 
 A lockfile from pnpm 12 keeps peers that another project supplied until pnpm resolves it again. Run `pnpm dedupe` to apply the new rule right away.
 
+### The `filterLog` hook is removed
+
+Remove [`hooks.filterLog`](./pnpmfile.md#hooksfilterlog) from your pnpmfile. pnpm 12 ignored the hook and printed a warning. pnpm 13 fails with `ERR_PNPM_FILTER_LOG_REMOVED` and lists the files that define it. Use [`loglevel`](./settings/cli.md#loglevel) to control how much pnpm reports.
+
 ### `pnpm env` is removed
 
 `pnpm env` fails with `ERR_PNPM_ENV_REMOVED`. Use these commands instead:

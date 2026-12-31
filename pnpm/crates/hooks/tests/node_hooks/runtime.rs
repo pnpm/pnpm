@@ -86,7 +86,10 @@ function filterLog(log) {
 
     let hooks = pnpm_hooks::node_runtime::NodeJsHooks::new(pnpmfile_path);
 
-    assert_eq!(hooks.ignored_hooks().await, [pnpm_hooks::IgnoredHook::FilterLog]);
+    assert_eq!(
+        hooks.ignored_hooks().await.expect("inspect hooks"),
+        [pnpm_hooks::IgnoredHook::FilterLog],
+    );
 }
 
 #[tokio::test]

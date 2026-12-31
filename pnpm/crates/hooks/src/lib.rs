@@ -23,7 +23,7 @@ use tokio::sync::{
 /// The `loadPnpmfile(path)` helper the worker script starts with.
 pub(crate) const LOAD_PNPMFILE: &str = include_str!("load_pnpmfile.cjs");
 
-/// A pnpmfile hook that pnpm accepts in a pnpmfile but never runs.
+/// A pnpmfile hook that pnpm detects but never runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IgnoredHook {
     FilterLog,
@@ -257,8 +257,8 @@ pub trait PnpmfileHooks: Send + Sync {
     ) -> Result<PreResolutionHookContext, HookError>;
 
     /// The [`IgnoredHook`]s this pnpmfile exports as callables.
-    async fn ignored_hooks(&self) -> Vec<IgnoredHook> {
-        Vec::new()
+    async fn ignored_hooks(&self) -> Result<Vec<IgnoredHook>, HookError> {
+        Ok(Vec::new())
     }
 
     /// Whether this pnpmfile exports a callable `readPackage` hook.
@@ -550,7 +550,7 @@ impl PnpmfileHooks for ChecksumFreeHooks {
         self.0.pre_resolution(ctx, logger).await
     }
 
-    async fn ignored_hooks(&self) -> Vec<IgnoredHook> {
+    async fn ignored_hooks(&self) -> Result<Vec<IgnoredHook>, HookError> {
         self.0.ignored_hooks().await
     }
 

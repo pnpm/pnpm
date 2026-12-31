@@ -19,17 +19,14 @@ use pnpm_config::{
 use pnpm_hooks::{
     HookContext,
     HookLogFn,
-    IgnoredHook,
     PnpmfileHooks,
     finder,
 };
-use pnpm_network::redact_and_sanitize;
 use pnpm_reporter::{
     GlobalLog,
     HookLog,
     LogEvent,
     LogLevel,
-    PnpmLog,
     Reporter,
 };
 use serde_json::Value;
@@ -169,7 +166,7 @@ pub async fn run_update_config_hooks<Reporter: self::Reporter>(
     Ok(hooks)
 }
 
-/// Whether a hook run reports the hooks a pnpmfile defines but pnpm ignores.
+/// Whether to warn about ignored hooks. Removed hooks always fail.
 /// A repeated run skips them, so each warning appears once per command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum IgnoredHookWarnings {
@@ -185,7 +182,7 @@ async fn execute_update_config_hooks<Reporter: self::Reporter>(
     warnings: IgnoredHookWarnings,
 ) -> Result<Value> {
     let prefix = root_dir.to_string_lossy().into_owned();
-    let mut ignored_hooks = Vec::new();
+    ignored::check::<Reporter>(pnpmfiles, hooks, &prefix, warnings).await?;
     let mut patch_fix_tracker = patch_fix_tracker::PatchFixHookTracker::new(&current);
     for (pnpmfile, hook) in pnpmfiles.iter().zip(hooks) {
         let ctx = HookContext { log: hook_logger::<Reporter>(prefix.clone()), dir: None };
@@ -194,12 +191,8 @@ async fn execute_update_config_hooks<Reporter: self::Reporter>(
             .await
             .map_err(|err| update_config_hook_error(pnpmfile, err))?;
         patch_fix_tracker.observe(&current);
-        ignored_hooks.push((pnpmfile.as_path(), hook.ignored_hooks().await));
     }
     patch_fix_tracker.apply_cleared(&mut current);
-    if warnings == IgnoredHookWarnings::Emit {
-        warn_ignored_hooks::<Reporter>(&ignored_hooks, &prefix);
-    }
     Ok(current)
 }
 
@@ -325,39 +318,6 @@ fn warn_legacy_registries_for_config<Reporter: self::Reporter>(
     let mut final_routes = config.resolved_registry_lookups().registries_by_scope;
     final_routes.insert("default".to_string(), config.registry.clone());
     warn_legacy_registries::<Reporter>(input, current, &final_routes);
-}
-
-fn warn_ignored_hooks<Reporter: self::Reporter>(
-    defined_by_pnpmfile: &[(&Path, Vec<IgnoredHook>)],
-    prefix: &str,
-) {
-    for hook in IgnoredHook::ALL {
-        let pnpmfiles: Vec<String> = defined_by_pnpmfile
-            .iter()
-            .filter(|(_, hooks)| hooks.contains(&hook))
-            .map(|(pnpmfile, _)| redact_and_sanitize(&pnpmfile.to_string_lossy()))
-            .collect();
-        if pnpmfiles.is_empty() {
-            continue;
-        }
-        Reporter::emit(&LogEvent::Pnpm(PnpmLog {
-            level: LogLevel::Warn,
-            message: ignored_hook_warning(hook, &pnpmfiles.join(", ")),
-            prefix: prefix.to_string(),
-        }));
-    }
-}
-
-fn ignored_hook_warning(hook: IgnoredHook, pnpmfiles: &str) -> String {
-    match hook {
-        IgnoredHook::FilterLog => {
-            "The pnpmfile filterLog hook is deprecated and is not supported by pnpm. Remove it from the pnpmfile."
-                .to_string()
-        }
-        IgnoredHook::ImportPackage => format!(
-            "The pnpmfile importPackage hook (defined in {pnpmfiles}) is ignored. Use the packageImportMethod setting to choose how packages are written to node_modules.",
-        ),
-    }
 }
 
 /// The directory relative hook-output paths resolve against: the workspace
@@ -560,6 +520,7 @@ mod apply;
 mod catalogs;
 mod cli_skills_fields;
 mod hook_added_overrides;
+mod ignored;
 mod map_policy_aliases;
 mod node_linker_aliases;
 mod package_settings;

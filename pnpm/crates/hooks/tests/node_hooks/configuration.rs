@@ -106,7 +106,13 @@ async fn update_config_without_hook_returns_config_unchanged() {
         .await
         .expect("ok");
 
-    assert!(hooks.ignored_hooks().await.is_empty());
+    assert!(
+        hooks
+            .ignored_hooks()
+            .await
+            .expect("inspect hooks")
+            .is_empty(),
+    );
     assert_eq!(updated, config, "a pnpmfile without updateConfig leaves config unchanged");
 }
 
