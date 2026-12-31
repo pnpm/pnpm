@@ -6302,6 +6302,8 @@ dependencies = [
  "derive_more",
  "flate2",
  "futures-util",
+ "getrandom 0.4.4",
+ "httpdate",
  "miette 7.6.0",
  "mockito",
  "pnpm-ffi-security",

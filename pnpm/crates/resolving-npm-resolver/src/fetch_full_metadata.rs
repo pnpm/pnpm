@@ -26,7 +26,7 @@ use pnpm_network::{
     read_self_delimiting_body,
     redact_url_credentials,
     redact_url_for_display,
-    retry_async,
+    retry_async_with_delay,
 };
 use pnpm_registry::Package;
 use reqwest::{
@@ -357,6 +357,7 @@ async fn send_once<'a>(
             .acquire_for_url_with_priority(opts.url, opts.priority)
             .await
             .map_err(|error| FetchMetadataError::Network {
+                retry_after: std::time::Duration::ZERO,
                 url: redact_url_for_display(opts.url),
                 error: pnpm_network::redact_request_error(error),
             })?;
@@ -381,6 +382,7 @@ async fn send_remote_once<'a>(
     .send(opts.http.http_client, opts.http.retry_opts)
     .await
     .map_err(|error| FetchMetadataError::Network {
+        retry_after: std::time::Duration::ZERO,
         url: redact_url_for_display(opts.url),
         error: pnpm_network::redact_request_error(error),
     })
@@ -438,7 +440,7 @@ pub async fn fetch_full_metadata(
 ) -> Result<FetchFullMetadataOutcome, FetchMetadataError> {
     let url = to_registry_url(opts.registry, pkg_name);
     let kind = DocumentKind::requested(opts.full_metadata);
-    retry_async(&url, opts.http.retry_opts, FetchMetadataError::is_transient, || {
+    retry_async_with_delay(&url, opts.http.retry_opts, FetchMetadataError::retry_after, || {
         one_metadata_attempt(pkg_name, opts, &url, kind)
     })
     .await
@@ -526,9 +528,10 @@ pub(crate) async fn decode_metadata_response<Output: Send + 'static>(
         client, response, url, http_client, ..
     } = response;
     let started_at = client.acquired_at();
-    let response = response
-        .error_for_status()
+    response
+        .error_for_status_ref()
         .map_err(|error| FetchMetadataError::Network {
+            retry_after: pnpm_network::registry_retry_after(&response),
             url: redact_url_credentials(url),
             error: error.without_url(),
         })?;

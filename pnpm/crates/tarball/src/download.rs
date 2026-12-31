@@ -455,10 +455,7 @@ pub(crate) async fn fetch_and_extract_archive_with_retry<Reporter: self::Reporte
             Ok((extracted.integrity, extracted.files, extracted.index, extracted.bins))
         }
         AttemptedFetch::NotModified(meta) => {
-            Err(TarballError::HttpStatus(crate::HttpStatusError {
-                url: meta.final_url,
-                status: 304,
-            }))
+            Err(TarballError::unexpected_not_modified(meta.final_url))
         }
     }
 }

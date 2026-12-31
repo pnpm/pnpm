@@ -55,6 +55,7 @@ pub enum FetchMetadataError {
     #[display("Failed to fetch metadata from {url}: {}", walk_reqwest_chain(error))]
     #[diagnostic(code(ERR_PNPM_RESOLVING_NPM_RESOLVER_NETWORK_ERROR))]
     Network {
+        retry_after: std::time::Duration,
         url: String,
         #[error(source)]
         error: reqwest::Error,
@@ -136,6 +137,14 @@ pub fn legacy_mirror_hint(legacy_mirror: &std::path::Path) -> String {
 }
 
 impl FetchMetadataError {
+    pub(crate) fn retry_after(&self) -> Option<std::time::Duration> {
+        self.is_transient()
+            .then_some(match self {
+                Self::Network { retry_after, .. } => *retry_after,
+                _ => std::time::Duration::ZERO,
+            })
+    }
+
     /// Whether another attempt could succeed. Timeouts, connection
     /// failures, "error sending request", "error decoding response
     /// body", retryable HTTP statuses, and broken JSON are transient.
@@ -143,7 +152,7 @@ impl FetchMetadataError {
     /// network error is not: retrying cannot change the verdict, and
     /// neither is a `trustPolicy` or `minimumReleaseAge` violation.
     ///
-    /// The metadata fetchers hand this to [`pnpm_network::retry_async`]
+    /// The metadata fetchers hand this to [`pnpm_network::retry_async_with_delay`]
     /// and issue each attempt once. [`pnpm_network::send_with_retry`]
     /// must not also spend the same budget, or one flake is retried twice.
     #[must_use]

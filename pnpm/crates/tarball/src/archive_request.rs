@@ -147,6 +147,7 @@ async fn check_archive_status(
     if !status.is_success() {
         // Fully draining a small error body lets the connection be reused.
         const DRAIN_CAP: u64 = 64 * 1024;
+        let retry_after = pnpm_network::registry_retry_after(&response);
         if response
             .content_length()
             .is_some_and(|len| len <= DRAIN_CAP)
@@ -155,6 +156,7 @@ async fn check_archive_status(
             http_client.downscale_on_timeout(package_url, &error);
         }
         return Err(TarballError::HttpStatus(HttpStatusError {
+            retry_after,
             url: package_url.to_string(),
             status: status.as_u16(),
         }));

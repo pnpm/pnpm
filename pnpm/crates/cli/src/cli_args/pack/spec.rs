@@ -280,6 +280,7 @@ async fn download_tarball(config: &Config, url: &str) -> miette::Result<Vec<u8>>
         .map_err(|error| pnpm_tarball::NetworkError::new(url, error))?;
     if !response.status.is_success() {
         return Err(pnpm_tarball::HttpStatusError {
+            retry_after: response.retry_after,
             url: pnpm_network::redact_url_credentials(url),
             status: response.status.as_u16(),
         }

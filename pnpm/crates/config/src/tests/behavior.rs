@@ -179,8 +179,8 @@ pub fn pnpm_config_dirs_expand_a_leading_tilde() {
 pub fn fetch_retries_defaults_match_pnpm() {
     let value = Config::new();
     assert_eq!(value.fetch_retries, 2);
-    assert_eq!(value.fetch_retry_factor, 10);
-    assert_eq!(value.fetch_retry_mintimeout, 10_000);
+    assert_eq!(value.fetch_retry_factor, 4);
+    assert_eq!(value.fetch_retry_mintimeout, 500);
     assert_eq!(value.fetch_retry_maxtimeout, 60_000);
 }
 

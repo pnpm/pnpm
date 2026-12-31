@@ -1034,33 +1034,19 @@ pub struct Config {
     /// [`Config::side_effects_cache_exclude_node_version`].
     pub side_effects_cache_key: Option<SideEffectsCacheKeySettings>,
 
-    /// How many times pacquet retries a failed tarball fetch on transient
-    /// errors before giving up. The `fetchRetries` setting (default `2`).
-    /// The value is the count of *retries*, so total attempts =
-    /// `fetch_retries + 1`.
-    ///
-    /// Read from `pnpm-workspace.yaml` only, pnpm 11 excludes the
-    /// `fetch-retry*` family from `NPM_AUTH_SETTINGS`, so a
-    /// `fetch-retries=…` line in `.npmrc` is ignored both there and here.
+    /// Retries after the initial registry request. Set in `pnpm-workspace.yaml`.
     #[default(_code = "default_fetch_retries()")]
     pub fetch_retries: u32,
 
-    /// Exponential-backoff growth factor between retry attempts. The
-    /// `fetchRetryFactor` setting (default `10`). Successive backoff is
-    /// `min(fetch_retry_mintimeout * factor^attempt, fetch_retry_maxtimeout)`.
-    /// Yaml-only; see [`Config::fetch_retries`].
+    /// Multiplier for each successive base delay.
     #[default(_code = "default_fetch_retry_factor()")]
     pub fetch_retry_factor: u32,
 
-    /// Floor in milliseconds for the wait between retries. The
-    /// `fetchRetryMintimeout` setting (default `10000`, 10 s). Yaml-only;
-    /// see [`Config::fetch_retries`].
+    /// Base delay in milliseconds before jitter.
     #[default(_code = "default_fetch_retry_mintimeout()")]
     pub fetch_retry_mintimeout: u64,
 
-    /// Cap in milliseconds on the wait between retries. The
-    /// `fetchRetryMaxtimeout` setting (default `60000`, 1 min). Yaml-only;
-    /// see [`Config::fetch_retries`].
+    /// Maximum delay in milliseconds, including jitter and Retry-After.
     #[default(_code = "default_fetch_retry_maxtimeout()")]
     pub fetch_retry_maxtimeout: u64,
 

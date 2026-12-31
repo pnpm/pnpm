@@ -1,21 +1,5 @@
-//! Shared request-retry policy for registry network access.
-//!
-//! pnpm wraps every registry request (metadata *and* tarball) in
-//! `@zkochan/retry` with one retry-timeout budget sourced from the
-//! `fetch-retries` family of settings. This module is pacquet's single
-//! home for that budget and its exponential-backoff math, so the
-//! metadata fetchers, pnpr's upstream proxy, and the tarball downloader
-//! all share one [`RetryOpts`] type and one algorithm.
-//!
-//! [`send_with_retry`] is the one-HTTP-round-trip helper the metadata
-//! fetchers and pnpr use. The tarball path keeps its own loop (its
-//! retry boundary wraps the whole fetch + integrity + decode + extract
-//! pipeline, not just a single request) but reuses [`RetryOpts`].
-//!
-//! Reading a response body can fail *after* [`send_with_retry`] has
-//! handed back a `200`, outside its loop; [`retry_async`] is the
-//! companion that re-issues the whole request when consuming or parsing
-//! the body fails. See its docs for why that second layer exists.
+//! Registry requests, metadata reads and archive extraction share a backoff policy.
+//! Each operation owns one retry budget around all the steps it can repeat.
 
 use std::{
     future::Future,
@@ -39,37 +23,7 @@ use crate::{
     redact_url_for_display,
 };
 
-/// Settings for the per-request retry loop. Maps to the
-/// `fetch-retries` / `fetch-retry-factor` / `fetch-retry-mintimeout` /
-/// `fetch-retry-maxtimeout` settings and the `@zkochan/retry`
-/// algorithm:
-///
-/// `delay = min(min_timeout * factor.pow(attempt), max_timeout)`
-///
-/// `attempt` is zero-indexed, so the first post-failure wait is
-/// `min_timeout`. `retries` is the number of *retries*, total
-/// attempts is `retries + 1`.
-///
-/// # Pathological configurations
-///
-/// We don't sanitize these here because pnpm doesn't either, the
-/// config plumbing is meant to be byte-equivalent to upstream. The
-/// total number of attempts is always bounded by `retries`, so even a
-/// degenerate `delay_for` only removes the backoff:
-///
-/// * `factor == 0` keeps the first wait at `min_timeout` (`0u32.pow(0)
-///   == 1`), but every subsequent wait is `0`, i.e. no backoff
-///   between retries. Same as pnpm.
-/// * `factor == 1` waits `min_timeout` between every attempt. Same as
-///   pnpm.
-/// * `max_timeout < min_timeout` makes every wait `max_timeout`. Same
-///   as pnpm.
-///
-/// If a caller wants stricter validation (warn / reject these configs),
-/// it belongs above the `Config` boundary, alongside any other npmrc
-/// sanity checks pnpm grows over time.
-///
-/// Defaults: 2 retries, factor 10, 10 s floor, 60 s cap.
+/// A retry budget counts retries after the initial attempt.
 #[derive(Debug, Clone, Copy)]
 pub struct RetryOpts {
     pub retries: u32,
@@ -82,35 +36,80 @@ impl Default for RetryOpts {
     fn default() -> Self {
         Self {
             retries: 2,
-            factor: 10,
-            min_timeout: Duration::from_secs(10),
-            max_timeout: Duration::from_mins(1),
+            factor: 4,
+            min_timeout: Duration::from_millis(Self::DEFAULT_MIN_MS),
+            max_timeout: Duration::from_millis(Self::DEFAULT_MAX_MS),
         }
     }
 }
 
 impl RetryOpts {
-    /// Backoff to wait before the `(attempt + 1)`-th attempt, where
-    /// `attempt` is the zero-indexed number of failures so far. Matches
-    /// `@zkochan/retry`'s formula with `randomize: false`.
+    pub const DEFAULT_MIN_MS: u64 = 500;
+    pub const DEFAULT_MAX_MS: u64 = 60_000;
+
+    /// Zero-based exponential backoff with up to one base interval of jitter.
     #[must_use]
     pub fn delay_for(self, attempt: u32) -> Duration {
-        // `Duration::as_millis` returns `u128` because a `Duration` can
-        // hold values that overflow `u64` milliseconds, but
-        // `Duration::from_millis` only takes `u64`. Saturate on the way
-        // down so a pathological caller-supplied timeout produces the
-        // largest expressible delay rather than a silently truncated
-        // one.
-        let min_ms = u64::try_from(self.min_timeout.as_millis()).unwrap_or(u64::MAX);
-        let max_ms = u64::try_from(self.max_timeout.as_millis()).unwrap_or(u64::MAX);
-        let pow = u64::from(self.factor).checked_pow(attempt).unwrap_or(u64::MAX);
-        Duration::from_millis(min_ms.saturating_mul(pow).min(max_ms))
+        self.delay_after(attempt, Duration::ZERO)
+    }
+
+    /// The server can extend the backoff up to the configured ceiling.
+    #[must_use]
+    pub fn delay_after(self, attempt: u32, retry_after: Duration) -> Duration {
+        let random = getrandom::u64()
+            .unwrap_or_else(|error| {
+                tracing::debug!(%error, "Retrying without jitter");
+                0
+            });
+        self.jittered_delay(attempt, retry_after, random)
+    }
+
+    fn jittered_delay(self, attempt: u32, retry_after: Duration, random: u64) -> Duration {
+        let factor = u64::from(self.factor).saturating_pow(attempt);
+        let millis = u64::try_from(self.min_timeout.as_millis()).unwrap_or(u64::MAX);
+        let base = millis.saturating_mul(factor);
+        let jitter = Duration::from_millis(random % base.saturating_add(1));
+        Duration::from_millis(base)
+            .max(retry_after)
+            .saturating_add(jitter)
+            .min(self.max_timeout)
     }
 }
 
-/// Registry responses worth retrying: request timeout (408), too many
-/// requests (429), and any 5xx. Matches the retryable set
-/// `make-fetch-happen` applies under pnpm's metadata fetch.
+/// Delay requested by a rate-limited or unavailable registry.
+#[must_use]
+pub fn registry_retry_after(response: &Response) -> Duration {
+    match response.status() {
+        StatusCode::TOO_MANY_REQUESTS | StatusCode::SERVICE_UNAVAILABLE => retry_after(response),
+        _ => Duration::ZERO,
+    }
+}
+
+/// Parse Retry-After as delay seconds or an HTTP date.
+#[must_use]
+pub fn retry_after(response: &Response) -> Duration {
+    let Some(value) = response
+        .headers()
+        .get(reqwest::header::RETRY_AFTER)
+        .map(reqwest::header::HeaderValue::to_str)
+        .and_then(Result::ok)
+    else {
+        return Duration::ZERO;
+    };
+    if value.bytes().all(|byte| byte.is_ascii_digit())
+        && let Ok(seconds) = value.parse::<u64>()
+    {
+        return Duration::from_secs(seconds);
+    }
+    httpdate::parse_http_date(value)
+        .ok()
+        .and_then(|date| {
+            date.duration_since(std::time::SystemTime::now())
+                .ok()
+        })
+        .unwrap_or_default()
+}
+
 #[must_use]
 pub fn should_retry_status(status: StatusCode) -> bool {
     status == StatusCode::REQUEST_TIMEOUT
@@ -182,23 +181,26 @@ impl<'a> RequestRetry<'a> {
         &mut self,
         result: Result<(ThrottledClientGuard<'client>, Response), reqwest::Error>,
     ) -> Option<Result<(ThrottledClientGuard<'client>, Response), reqwest::Error>> {
-        let delay = self.opts.delay_for(self.attempt);
-        match result {
+        let delay = match result {
             Ok((guard, response))
                 if should_retry_status(response.status())
                     && self.attempt < self.opts.retries =>
             {
+                let delay = self.opts.delay_after(self.attempt, registry_retry_after(&response));
                 warn_retry_status(self.url, response.status(), self.attempt, self.opts, delay);
                 drop((guard, response));
+                delay
             }
             Ok(result) => return Some(Ok(result)),
             Err(error) => {
                 if self.attempt >= self.opts.retries || is_permanent_error(&error) {
                     return Some(Err(error));
                 }
+                let delay = self.opts.delay_for(self.attempt);
                 warn_retry_error(self.url, error, self.attempt, self.opts, delay);
+                delay
             }
-        }
+        };
         tokio::time::sleep(delay).await;
         self.attempt += 1;
         None
@@ -247,28 +249,32 @@ fn warn_retry_error(
     );
 }
 
-/// Run `attempt` (a full "issue the request, then read and parse its
-/// body" round trip) retrying under `retry_opts`'s exponential
-/// backoff whenever it fails with an error `is_retryable` accepts and
-/// retries remain.
-///
-/// This is the body-read/parse companion to [`send_with_retry`].
-/// pnpm's metadata fetch nests two retry layers: the shared network
-/// library retries the request ([`send_with_retry`] here), and the
-/// resolver re-runs the *whole* fetch when reading or parsing the
-/// response body fails ("error decoding response body" from a
-/// mid-stream reset, or broken JSON) via a second `@zkochan/retry`
-/// operation. The `attempt` closure issues the request *and* consumes
-/// its body,
-/// so `is_retryable` should accept only body-read/parse failures:
-/// transport and status failures stay non-retryable here because
-/// [`send_with_retry`] inside the closure already owns that budget,
-/// exactly as pnpm rejects a fetch failure immediately while letting
-/// the network library retry it internally.
+/// Retry an operation whose transient failures carry no server delay.
 pub async fn retry_async<Value, Err, Fut>(
     url: &str,
     retry_opts: RetryOpts,
     is_retryable: impl Fn(&Err) -> bool,
+    attempt_fn: impl FnMut() -> Fut,
+) -> Result<Value, Err>
+where
+    Fut: Future<Output = Result<Value, Err>>,
+    Err: std::fmt::Debug,
+{
+    retry_async_with_delay(
+        url,
+        retry_opts,
+        move |error| is_retryable(error).then_some(Duration::ZERO),
+        attempt_fn,
+    )
+    .await
+}
+
+/// The callback returns `None` for permanent failures. The operation must
+/// issue only one attempt so transport and body failures share the budget.
+pub async fn retry_async_with_delay<Value, Err, Fut>(
+    url: &str,
+    retry_opts: RetryOpts,
+    retry_after: impl Fn(&Err) -> Option<Duration>,
     mut attempt_fn: impl FnMut() -> Fut,
 ) -> Result<Value, Err>
 where
@@ -279,8 +285,9 @@ where
     loop {
         match attempt_fn().await {
             Ok(value) => return Ok(value),
-            Err(error) if is_retryable(&error) && attempt < retry_opts.retries => {
-                let delay = retry_opts.delay_for(attempt);
+            Err(error) if attempt < retry_opts.retries => {
+                let Some(server_delay) = retry_after(&error) else { return Err(error) };
+                let delay = retry_opts.delay_after(attempt, server_delay);
                 tracing::warn!(
                     target: "pnpm_network::retry",
                     url = %redact_url_for_display(url),
@@ -288,7 +295,7 @@ where
                     attempt = attempt + 1,
                     max_attempts = u64::from(retry_opts.retries) + 1,
                     ?delay,
-                    "Reading response body failed; retrying after backoff",
+                    "Request failed; retrying after backoff",
                 );
                 tokio::time::sleep(delay).await;
                 attempt += 1;
@@ -320,13 +327,13 @@ pub(crate) async fn get_bytes<Fut>(
 where
     Fut: Future<Output = Result<SecureAuthResponse, reqwest::Error>> + Send,
 {
-    let result = retry_async(
+    let result = retry_async_with_delay(
         url,
         retry_opts,
         |error| match error {
-            SecureAttemptError::Response(_) => true,
+            SecureAttemptError::Response(response) => Some(response.retry_after),
             SecureAttemptError::Request(error) => {
-                !error.is_redirect() && !is_permanent_error(error)
+                (!error.is_redirect() && !is_permanent_error(error)).then_some(Duration::ZERO)
             }
         },
         || async {

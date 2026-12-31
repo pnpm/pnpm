@@ -316,19 +316,19 @@ pub fn default_tag_version_prefix() -> String {
 }
 
 pub fn default_fetch_retries() -> u32 {
-    2
+    pnpm_network::RetryOpts::default().retries
 }
 
 pub fn default_fetch_retry_factor() -> u32 {
-    10
+    pnpm_network::RetryOpts::default().factor
 }
 
 pub fn default_fetch_retry_mintimeout() -> u64 {
-    10_000
+    pnpm_network::RetryOpts::DEFAULT_MIN_MS
 }
 
 pub fn default_fetch_retry_maxtimeout() -> u64 {
-    60_000
+    pnpm_network::RetryOpts::DEFAULT_MAX_MS
 }
 
 /// The CLI's user-facing release version, the same value

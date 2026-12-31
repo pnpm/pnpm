@@ -41,10 +41,17 @@ impl ThrottledClient {
         body_limit: usize,
     ) -> Result<SecureAuthResponse, reqwest::Error> {
         let status = response.status();
+        let retry_after = retry::registry_retry_after(&response);
         let url = response.url().to_string();
         let body = read_limited_body(response, body_limit).await
             .inspect_err(|error| self.downscale_on_timeout(&url, error))?;
-        Ok(SecureAuthResponse { status, body: body.bytes, body_truncated: body.truncated, url })
+        Ok(SecureAuthResponse {
+            status,
+            retry_after,
+            body: body.bytes,
+            body_truncated: body.truncated,
+            url,
+        })
     }
 
     /// Send a GET whose URL-scoped credentials are re-evaluated for every

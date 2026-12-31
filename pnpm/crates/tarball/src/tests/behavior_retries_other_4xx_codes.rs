@@ -785,6 +785,7 @@ async fn request_retry_event_fires_per_retried_attempt() {
     let fail = server
         .mock("GET", "/pkg.tgz")
         .with_status(503)
+        .with_header("retry-after", "5")
         .expect(1)
         .create_async()
         .await;
@@ -815,7 +816,7 @@ async fn request_retry_event_fires_per_retried_attempt() {
         "test-pkg",
         "",
         store_path,
-        fast_retry_opts(),
+        RetryOpts { max_timeout: std::time::Duration::from_millis(20), ..fast_retry_opts() },
         &AuthHeaders::default(),
         None,
         None,
@@ -845,11 +846,7 @@ async fn request_retry_event_fires_per_retried_attempt() {
     assert_eq!(retry.max_retries, fast_retry_opts().retries);
     assert_eq!(retry.method, "GET");
     assert_eq!(retry.url, url);
-    // `fast_retry_opts` collapses the backoff to 1 ms, so `timeout`
-    // must reflect the actual retry-loop sleep (not pnpm's
-    // production 10 s default), guard against an off-by-one that
-    // emits the wrong attempt's delay.
-    assert_eq!(retry.timeout, 1, "timeout must mirror RetryOpts::delay_for");
+    assert_eq!(retry.timeout, 20, "Retry-After is capped by the configured maximum");
     // The 503 surfaces as `TarballError::HttpStatus`, so the
     // wire-shape carries `httpStatusCode: "503"` and the JS
     // reporter's `??` chain dispatches on it before falling

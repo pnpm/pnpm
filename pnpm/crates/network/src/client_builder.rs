@@ -317,8 +317,7 @@ impl Resolve for NativeDnsResolver {
     }
 }
 
-/// Resolve through the platform's `getaddrinfo`, capped at Node's libuv
-/// thread-pool width so `mDNSResponder` is not overloaded.
+/// Limit concurrent `getaddrinfo` calls to avoid overloading the system resolver.
 ///
 /// The system resolver is the only one that sees the whole host
 /// configuration, which is why Hickory's pure-Rust resolver is not used
