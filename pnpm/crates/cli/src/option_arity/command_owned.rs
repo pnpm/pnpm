@@ -133,13 +133,16 @@ pub(crate) fn split_command_arguments(
     split
 }
 
+pub(super) fn looks_like_option(token: &OsStr) -> bool {
+    token.as_encoded_bytes().starts_with(b"-") && token != "-"
+}
+
 /// The owner of a token the option scan cannot read. One shaped like a
 /// short cluster but not UTF-8 before a value (`-Z<byte>C<dir>`) is pnpm's
 /// if a short of pnpm's is in it, so the command line stays an error, and
 /// only a script's otherwise. Any other is a positional of the command.
 fn unscanned_owner(token: &OsStr, top_level: &ArgTable) -> Owner {
-    let looks_like_an_option = token.as_encoded_bytes().starts_with(b"-") && token != "-";
-    match (looks_like_an_option, stacks_a_top_level_short(token, top_level)) {
+    match (looks_like_option(token), stacks_a_top_level_short(token, top_level)) {
         (false, _) => Owner::Command,
         (true, true) => Owner::Pnpm,
         (true, false) => Owner::Script,
@@ -165,11 +168,7 @@ impl ScannedOption<'_> {
 /// hyphen values.
 fn value_width(option: &[OsString], width: usize) -> usize {
     // The rest of the token need not be UTF-8.
-    let value_is_an_option = option
-        .get(1)
-        .map(|value| value.as_encoded_bytes())
-        .filter(|value| value.starts_with(b"-"))
-        .is_some_and(|value| value != b"-");
+    let value_is_an_option = option.get(1).is_some_and(|value| looks_like_option(value));
     if width == 2 && value_is_an_option { 1 } else { width }
 }
 
@@ -236,6 +235,37 @@ fn positional_rest(
 /// once it starts.
 fn takes_hyphen_values(arg: &Arg) -> bool {
     arg.is_trailing_var_arg_set() || arg.is_allow_hyphen_values_set()
+}
+
+/// Keep global shorts in place so later flags can override them.
+pub(super) fn split_leading_options(
+    mut leading: impl Iterator<Item = OsString>,
+    global: &ArgTable,
+    local: &ArgTable,
+    result: &mut Vec<OsString>,
+) -> Vec<OsString> {
+    let mut options = Vec::new();
+    while let Some(token) = leading.next() {
+        let Some(option) = scan_option(&token, global, local) else {
+            result.push(token);
+            continue;
+        };
+        let value = if option.width == 2 { leading.next() } else { None };
+        if !matches!(option.owner, OptionOwner::Subcommand) {
+            result.push(token);
+            result.extend(value);
+            continue;
+        }
+        let cluster = split_cluster(&token, global, local);
+        result.extend(cluster.pnpm_part);
+        options.extend(cluster.command_part);
+        if cluster.value_is_the_command_s {
+            options.extend(value);
+        } else {
+            result.extend(value);
+        }
+    }
+    options
 }
 
 /// A command-owned option token, split by owner.
@@ -345,7 +375,7 @@ fn stacks_a_top_level_short(token: &OsStr, top_level: &ArgTable) -> bool {
         })
 }
 
-fn spells_top_level_option(token: &OsStr) -> bool {
+pub(super) fn spells_top_level_option(token: &OsStr) -> bool {
     // An inline value need not be UTF-8; only the name is read.
     let token = token.to_string_lossy();
     let Some(long) = token.strip_prefix("--") else {

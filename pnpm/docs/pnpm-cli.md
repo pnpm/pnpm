@@ -26,12 +26,14 @@ pnpm does not set these variables from its options, so set the variable yourself
 
 ## Where to put options
 
-Options can go before or after the command. These commands do the same thing:
+Most commands accept options on either side of the command name. These examples do the same thing:
 
 ```sh
 pnpm --dir app -D add example
 pnpm add -D example --dir app
 ```
+
+Put pnpm options before `test`, `start`, and `stop`. For example, `pnpm --filter app test` runs the test script in `app`. In `pnpm test --filter app`, the script receives `--filter app`.
 
 With `run`, `exec`, `dlx`, `create`, and `set-script`, put pnpm options before the script,
 executable, or package name. For example, `pnpm run build --dir app` passes
