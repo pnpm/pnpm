@@ -70,7 +70,6 @@ fn parse_err() {
     case!("1.21.3(@types/react@17.0.49)(react-dom@17.0.2)(react@17.0.2" => "Mismatch parenthesis", ParsePkgVerPeerError::MismatchParenthesis);
     case!("1.21.3(" => "Mismatch parenthesis", ParsePkgVerPeerError::MismatchParenthesis);
     case!("1.21.3)" => "Mismatch parenthesis", ParsePkgVerPeerError::MismatchParenthesis);
-    case!("file:" => "Empty path after `file:` scheme", ParsePkgVerPeerError::EmptyFilePath);
     case!("runtime:file:packages/pkg" => "`runtime:` and `file:` schemes are mutually exclusive", ParsePkgVerPeerError::ConflictingSchemes);
 }
 
@@ -268,6 +267,17 @@ fn parse_file_prefix_with_peer_suffix() {
     assert_eq!(parsed.version(), &VersionPart::File("packages/pkg".to_string()));
     assert_eq!(parsed.peer(), "(peer@1.0.0)");
     assert_eq!(parsed.to_string(), "file:packages/pkg(peer@1.0.0)");
+}
+
+#[test]
+fn file_path_of_the_lockfile_directory_is_empty() {
+    for peer in ["", "(peer@1.0.0)"] {
+        let key = format!("file:{peer}");
+        let parsed: PkgVerPeer = key.parse().expect("parse an empty file path");
+        assert_eq!(parsed.version(), &VersionPart::File(String::new()));
+        assert_eq!(parsed.peer(), peer);
+        assert_eq!(parsed.to_string(), key);
+    }
 }
 
 #[test]
