@@ -11,6 +11,7 @@ use std::path::{
 
 pub(super) struct DiffScope<'a> {
     pub(super) git_dir: &'a Path,
+    literal_dir: &'a Path,
     glob: Option<DirGlob>,
 }
 
@@ -23,10 +24,13 @@ impl<'a> DiffScope<'a> {
             // the glob to project roots so that **/ can match zero directories.
             for path in dir
                 .ancestors()
-                .take_while(|path| *path != opts.workspace_dir)
+                .take_while(|path| !opts.workspace_dir.starts_with(path))
             {
                 let Some(name) = path.file_name() else { continue };
-                if name.to_string_lossy().contains(['*', '?', '[', '{']) {
+                if name
+                    .to_string_lossy()
+                    .contains(['*', '?', '[', '{'])
+                {
                     git_dir = path.parent().unwrap_or(opts.workspace_dir);
                 }
             }
@@ -41,16 +45,17 @@ impl<'a> DiffScope<'a> {
                 DirGlob::new(&pattern.to_string_lossy())
             }
         });
-        Self { git_dir, glob }
+        Self { git_dir, literal_dir: dir, glob }
     }
 
     pub(super) fn contains(&self, project: &Path) -> bool {
-        match &self.glob {
-            Some(glob) => project
-                .strip_prefix(self.git_dir)
-                .is_ok_and(|relative| glob.is_match(&relative.to_string_lossy())),
-            None => project.starts_with(self.git_dir),
+        if project.starts_with(self.literal_dir) {
+            return true;
         }
+        let Some(glob) = &self.glob else { return false };
+        project
+            .strip_prefix(self.git_dir)
+            .is_ok_and(|relative| glob.is_match(&relative.to_string_lossy()))
     }
 
     pub(super) fn owning_project(

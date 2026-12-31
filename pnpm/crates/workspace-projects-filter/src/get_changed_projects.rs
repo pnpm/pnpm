@@ -62,16 +62,13 @@ pub fn get_changed_projects(
     check_git_version(git_version())?;
     let base = merge_base(commit, opts.workspace_dir)?;
     let scope = DiffScope::new(opts);
-    let ChangedDirsResult {
-        changed_dirs,
-        workspace_manifest_changed,
-    } = get_changed_dirs_since_commit(&base, opts, &repo_root, scope.git_dir)?;
+    let changes = get_changed_dirs_since_commit(&base, opts, &repo_root, scope.git_dir)?;
 
     let mut project_change_types: IndexMap<PathBuf, Option<ChangeType>> = project_dirs
         .into_iter()
         .map(|dir| (dir, None))
         .collect();
-    for (changed_dir, change_type) in changed_dirs {
+    for (changed_dir, change_type) in changes.changed_dirs {
         let Some(owner) = scope.owning_project(&repo_root, &changed_dir, &project_change_types)
         else {
             continue;
@@ -82,7 +79,7 @@ pub fn get_changed_projects(
         }
     }
 
-    if workspace_manifest_changed {
+    if changes.workspace_manifest_changed {
         apply_changed_catalogs(&mut project_change_types, &base, opts, &repo_root, &scope)?;
     }
 

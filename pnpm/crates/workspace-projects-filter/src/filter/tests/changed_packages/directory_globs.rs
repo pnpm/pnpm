@@ -27,9 +27,8 @@ fn select(graph: &ProjectGraph<TestPkg>, root: &Path, raw: &str) -> Vec<PathBuf>
         ..Default::default()
     };
     let selector = parse_project_selector(raw, root);
-    filter_workspace_projects(graph, &[selector], &opts)
-        .expect("filter projects")
-        .selected_projects
+    let result = filter_workspace_projects(graph, &[selector], &opts).expect("filter projects");
+    dbg!(result.selected_projects)
 }
 
 #[test]
@@ -98,4 +97,55 @@ fn brackets_in_the_workspace_path_are_literal() {
     let packages = select(&graph, &root, "{packages/*}[HEAD~1]");
     assert_eq!(packages, [button.clone(), input.clone()]);
     assert_eq!(select(&graph, &root, "{**}[HEAD~1]"), [root, button, input]);
+}
+
+#[test]
+fn parent_selectors_keep_literal_checkout_ancestors() {
+    let temp = TempDir::new().expect("create tempdir");
+    let repo = temp.path().join("repo[1]");
+    let root = repo.join("ws");
+    fs::create_dir_all(&root).expect("create workspace");
+    init_repo(&repo);
+    let local = root.join("app");
+    let button = repo.join("shared/ui-button");
+    let other = repo.join("shared/tools");
+    let graph = graph_of(&[&local, &button, &other]);
+    for dir in [&local, &button, &other] {
+        touch(&dir.join("index.js"));
+    }
+    commit_all(&repo);
+
+    let all = select(&graph, &root, "{..}[HEAD~1]");
+    assert_eq!(all, [local, button.clone(), other.clone()]);
+    let matched = select(&graph, &root, "{../shared/ui-*}[HEAD~1]");
+    assert_eq!(matched, std::slice::from_ref(&button));
+    assert_eq!(select(&graph, &root, "{../shared}[HEAD~1]"), [button, other]);
+}
+
+#[test]
+fn bracketed_directory_keeps_descendants_for_files_and_catalogs() {
+    let repo = TempDir::new().expect("create tempdir");
+    let root = repo.path();
+    init_repo(root);
+    let child = root.join("packages/group[1]/child");
+    let matched = root.join("packages/group1");
+    let other = root.join("packages/group2");
+    let mut graph = graph_of(&[&child, &matched, &other]);
+    for node in graph.values_mut() {
+        node.package.deps = vec![("lib".to_string(), "catalog:".to_string())];
+    }
+    let manifest = root.join("pnpm-workspace.yaml");
+    fs::write(&manifest, "catalog:\n  lib: 1.0.0\n").expect("write catalog");
+    commit_all(root);
+    for dir in [&child, &matched, &other] {
+        touch(&dir.join("index.js"));
+    }
+    commit_all(root);
+
+    let files = select(&graph, root, "{packages/group[1]}[HEAD~1]");
+    fs::write(&manifest, "catalog:\n  lib: 2.0.0\n").expect("update catalog");
+    let catalogs = select(&graph, root, "{packages/group[1]}[HEAD]");
+    let expected = [child, matched];
+    assert_eq!(files, expected);
+    assert_eq!(catalogs, expected);
 }
