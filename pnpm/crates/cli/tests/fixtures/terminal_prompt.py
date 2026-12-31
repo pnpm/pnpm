@@ -14,13 +14,22 @@ approved = False
 prompt = os.environ.get("PNPM_TEST_PROMPT_TEXT", "proceed with the install?").encode()
 answer = os.environ.get("PNPM_TEST_PROMPT_ANSWER", "y").encode()
 deadline = time.monotonic() + 60
+exited = False
 
 try:
-    while time.monotonic() < deadline:
-        # macOS can discard unread output on the last slave close. Keep our
-        # slave open and drain queued bytes after exit without waiting for EOF.
-        exited = process.poll() is not None
-        if not select.select([master], [], [], 0 if exited else 0.1)[0]:
+    while True:
+        now = time.monotonic()
+        if not exited and process.poll() is not None:
+            # Keep the slave open while draining to avoid losing output on macOS.
+            # A descendant that keeps writing must not hold the test open.
+            exited = True
+            deadline = now + 1
+        if now >= deadline:
+            if exited:
+                break
+            raise TimeoutError("interactive command did not finish within 60 seconds")
+        timeout = 0 if exited else min(0.1, deadline - now)
+        if not select.select([master], [], [], timeout)[0]:
             if exited:
                 break
             continue
@@ -33,11 +42,9 @@ try:
         if not chunk:
             break
         output.extend(chunk)
-        if not exited and not approved and prompt in output:
+        if not exited and not approved and prompt in output and process.poll() is None:
             os.write(master, answer)
             approved = True
-    else:
-        raise TimeoutError("interactive command did not finish within 60 seconds")
     process.wait(timeout=5)
 finally:
     if process.poll() is None:

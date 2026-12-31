@@ -4,8 +4,7 @@ use command_extra::CommandExtra;
 use std::process::Command;
 
 #[test]
-fn captures_the_last_write_when_the_child_exits_during_a_select_timeout() {
-    // Let the child finish between the timeout and the next status check.
+fn captures_the_last_write_when_the_final_wait_crosses_the_deadline() {
     let script = concat!(
         r#"
 import os
@@ -14,9 +13,11 @@ import select
 real_select = select.select
 
 def timeout_once(readers, *args):
+    global deadline
     select.select = real_select
     os.write(readers[0], b"go\n")
     process.wait(timeout=5)
+    deadline = 0
     return [], [], []
 
 select.select = timeout_once
