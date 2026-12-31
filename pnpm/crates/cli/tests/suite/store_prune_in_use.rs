@@ -45,6 +45,7 @@ fn pnpm_at(workspace: &Path) -> Command {
         .expect("find the pnpm binary")
         .with_current_dir(workspace)
         .without_ambient_pnpm_config()
+        .without_env("PRUNE_TEST_SHARED")
 }
 
 fn write_manifest(workspace: &Path) {
@@ -282,6 +283,25 @@ fn store_prune_keeps_every_package_of_a_project_with_its_own_lockfile_in_a_packa
             move_dependencies_to_a_project_with_lockfile_settings(
                 workspace,
                 "sharedWorkspaceLockfile: true\nlockfile:\n  shared: false\n",
+                "packageConfigs:\n  project:\n    modulesDir: project_modules\n",
+            );
+        },
+        "project/project_modules/.pnpm/lock.yaml",
+    );
+}
+
+#[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "`${VAR:-false}` is a workspace YAML placeholder"
+)]
+fn store_prune_keeps_every_package_of_a_project_with_its_own_lockfile_in_a_package_configs_modules_dir_with_placeholder_lockfile_settings()
+ {
+    assert_prune_keeps_every_package_installed_by_copy(
+        |workspace| {
+            move_dependencies_to_a_project_with_lockfile_settings(
+                workspace,
+                "sharedWorkspaceLockfile: true\nlockfile:\n  shared: ${PRUNE_TEST_SHARED:-false}\n",
                 "packageConfigs:\n  project:\n    modulesDir: project_modules\n",
             );
         },

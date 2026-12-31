@@ -263,7 +263,7 @@ fn update_nested_setting_preserves_comments_globs_and_aliases() {
 #[test]
 #[expect(
     clippy::literal_string_with_formatting_args,
-    reason = "`${BRANCH:-true}` is a workspace YAML placeholder"
+    reason = "`${PNPM_TEST_UNSET_BRANCH:-true}` is a workspace YAML placeholder"
 )]
 fn grouped_lockfile_placeholder_shadows_flat_setting_and_accepts_nested_edits() {
     use crate::{
@@ -275,7 +275,7 @@ fn grouped_lockfile_placeholder_shadows_flat_setting_and_accepts_nested_edits() 
 
     let dir = TempDir::new().expect("temp dir");
     let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
-    let original = "lockfile:\n  gitBranch: ${BRANCH:-true}\n";
+    let original = "lockfile:\n  gitBranch: ${PNPM_TEST_UNSET_BRANCH:-true}\n";
     fs::write(&path, original).expect("seed manifest");
 
     let error =
@@ -312,7 +312,55 @@ fn grouped_lockfile_placeholder_shadows_flat_setting_and_accepts_nested_edits() 
         serde_saphyr::from_str(&fs::read_to_string(&path).expect("read manifest")).unwrap();
     assert_eq!(
         merged,
-        serde_json::json!({"lockfile": {"gitBranch": {"enabled": "${BRANCH:-true}", "merge": true}}}),
+        serde_json::json!({"lockfile": {"gitBranch": {"enabled": "${PNPM_TEST_UNSET_BRANCH:-true}", "merge": true}}}),
+    );
+}
+
+#[test]
+fn global_packages_grouped_lockfile_git_branch_scalar_expands_for_nested_edits() {
+    use crate::{
+        SettingInput,
+        update_nested_setting,
+    };
+    use pnpm_config::{
+        GLOBAL_CONFIG_YAML_FILENAME,
+        YamlConfigTarget,
+    };
+
+    let dir = TempDir::new().expect("temp dir");
+    let path = dir.path().join(GLOBAL_CONFIG_YAML_FILENAME);
+    let original = "globalPackagesConfig:\n  lockfile:\n    gitBranch: true\n";
+    fs::write(&path, original).expect("seed global config");
+
+    update_nested_setting(
+        dir.path(),
+        YamlConfigTarget::Global,
+        "globalPackagesConfig",
+        &["lockfile", "gitBranch", "merge"],
+        SettingInput::Plain("true".to_string()),
+    )
+    .expect("set merge");
+    let merged: serde_json::Value =
+        serde_saphyr::from_str(&fs::read_to_string(&path).expect("read global config")).unwrap();
+    assert_eq!(
+        merged,
+        serde_json::json!({"globalPackagesConfig": {"lockfile": {"gitBranch": {"enabled": true, "merge": true}}}}),
+    );
+
+    fs::write(&path, original).expect("reset global config");
+    update_nested_setting(
+        dir.path(),
+        YamlConfigTarget::Global,
+        "globalPackagesConfig",
+        &["lockfile", "gitBranch", "enabled"],
+        SettingInput::Json(serde_json::Value::Null),
+    )
+    .expect("delete enabled");
+    let deleted: serde_json::Value =
+        serde_saphyr::from_str(&fs::read_to_string(&path).expect("read global config")).unwrap();
+    assert_eq!(
+        deleted,
+        serde_json::json!({"globalPackagesConfig": {"lockfile": {"gitBranch": {}}}}),
     );
 }
 

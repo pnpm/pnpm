@@ -11,7 +11,7 @@
 
 use pnpm_config::{
     Host,
-    PackageConfigsSetting,
+    WorkspaceSettings,
     workspace_root_or,
 };
 use pnpm_deps_restorer::{
@@ -19,7 +19,6 @@ use pnpm_deps_restorer::{
     read_pnp_package_dirs,
     store_index_key_for_resolution,
 };
-use pnpm_env_replace::env_replace_lossy;
 use pnpm_fs::lexical_normalize;
 use pnpm_lockfile::{
     Lockfile,
@@ -38,8 +37,6 @@ use pnpm_store_dir::{
     decode_package_files_index,
     get_registered_projects,
 };
-use pnpm_workspace::read_workspace_manifest_document;
-use serde::Deserialize;
 use std::{
     collections::{
         HashMap,
@@ -193,58 +190,19 @@ struct ModulesDirSettings {
     project_modules_dirs: HashMap<String, String>,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct WorkspaceSettingsDocument {
-    lockfile: Option<serde_json::Value>,
-    lockfile_dir: Option<String>,
-    modules_dir: Option<String>,
-    package_configs: Option<PackageConfigsSetting>,
-    shared_workspace_lockfile: Option<bool>,
-}
-
-impl WorkspaceSettingsDocument {
-    fn read(workspace_dir: &Path) -> io::Result<Option<Self>> {
-        let Some(document) =
-            read_workspace_manifest_document(workspace_dir).map_err(io::Error::other)?
-        else {
-            return Ok(None);
-        };
-        serde_saphyr::from_str::<Option<Self>>(&document.text)
-            .map_err(|error| io::Error::other(format!("{}: {error}", document.path.display())))
-    }
-
-    fn lockfile_section(&self) -> Option<&serde_json::Map<String, serde_json::Value>> {
-        self.lockfile.as_ref().and_then(serde_json::Value::as_object)
-    }
-
-    fn lockfile_dir(&self) -> Option<&str> {
-        self.lockfile_section()
-            .and_then(|section| section.get("dir"))
-            .and_then(serde_json::Value::as_str)
-            .or(self.lockfile_dir.as_deref())
-    }
-
-    fn shares_one_lockfile(&self) -> bool {
-        let shared = self
-            .lockfile_section()
-            .and_then(|section| section.get("shared"))
-            .and_then(serde_json::Value::as_bool)
-            .or(self.shared_workspace_lockfile)
-            .unwrap_or(true);
-        shared || self.lockfile_dir().is_some()
-    }
-}
-
 impl ModulesDirSettings {
-    /// Reads the `pnpm-workspace.yaml` in `workspace_dir`, replacing the
-    /// `${VAR}` placeholders of `modulesDir` as install replaces them.
+    /// Reads the `pnpm-workspace.yaml` in `workspace_dir` with the same
+    /// placeholder and grouped-setting rules as install.
     fn read(workspace_dir: &Path) -> io::Result<Self> {
-        let Some(document) = WorkspaceSettingsDocument::read(workspace_dir)? else {
+        let Some(mut settings) =
+            WorkspaceSettings::load_at(workspace_dir).map_err(io::Error::other)?
+        else {
             return Ok(Self::default());
         };
-        let shares_one_lockfile = document.shares_one_lockfile();
-        let project_modules_dirs = match document.package_configs {
+        settings.substitute_env_untrusted::<Host>().map_err(io::Error::other)?;
+        let shares_one_lockfile = settings.shared_workspace_lockfile.unwrap_or(true)
+            || settings.lockfile_dir.is_some();
+        let project_modules_dirs = match settings.package_configs {
             Some(package_configs) if !shares_one_lockfile => package_configs
                 .into_record()
                 .into_iter()
@@ -252,12 +210,7 @@ impl ModulesDirSettings {
                 .collect(),
             _ => HashMap::new(),
         };
-        Ok(Self {
-            modules_dir: document.modules_dir.map(|modules_dir| {
-                env_replace_lossy::<Host>(&modules_dir).0
-            }),
-            project_modules_dirs,
-        })
+        Ok(Self { modules_dir: settings.modules_dir, project_modules_dirs })
     }
 
     /// The `modulesDir` of `project`: its `packageConfigs` entry's, the

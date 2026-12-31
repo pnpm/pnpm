@@ -5,6 +5,7 @@ import { parseJSON5 } from 'confbox/json5'
 import picomatch from 'picomatch'
 import semver from 'semver'
 
+import { expandEnvPlaceholders } from './envPlaceholders.js'
 import { parseYamlDocument } from './yaml.js'
 
 /** The pnpm version a project pins, and where the pin was read from. */
@@ -41,18 +42,20 @@ const MANIFEST_NAMES = ['package.json', 'package.json5', 'package.yaml']
  *
  * `opts.root` stops the search for both at that directory, such as the root
  * of a checkout, which keeps a workspace that happens to sit above it out.
+ * `opts.env` supplies the environment for placeholders in the lockfile
+ * directory; it defaults to `process.env`.
  *
  * @returns `undefined` when there is no pnpm pin to read: no manifest, or
  * one that pins no package manager or another one.
  * @throws if a manifest pins pnpm in a way pnpm itself would reject, or a
  * manifest or `pnpm-workspace.yaml` cannot be parsed.
  */
-export function readProjectPin (dir: string, opts: { root?: string } = {}): ProjectPin | undefined {
+export function readProjectPin (dir: string, opts: { env?: NodeJS.ProcessEnv, root?: string } = {}): ProjectPin | undefined {
   const start = path.resolve(dir)
   const root = opts.root == null ? undefined : path.resolve(opts.root)
   const workspaceDir = findUp(start, root, (candidate) => fs.existsSync(path.join(candidate, 'pnpm-workspace.yaml')))
   const projectDir = findUp(start, root, (candidate) => MANIFEST_NAMES.some((name) => fs.existsSync(path.join(candidate, name))))
-  const sources = pinSources(workspaceDir, projectDir)
+  const sources = pinSources(workspaceDir, projectDir, opts.env ?? process.env)
   const primary = pinOf(readManifest(sources.primary.manifestDir))
   if (primary == null) return pinOf(readManifest(sources.fallbackManifestDir))
   if (semver.valid(primary.spec) != null || sources.primary.lockfileDir == null) return primary
@@ -65,23 +68,24 @@ interface PinSources {
   fallbackManifestDir?: string
 }
 
-function pinSources (workspaceDir: string | undefined, projectDir: string | undefined): PinSources {
+function pinSources (workspaceDir: string | undefined, projectDir: string | undefined, env: NodeJS.ProcessEnv): PinSources {
   if (workspaceDir == null) return { primary: { manifestDir: projectDir, lockfileDir: projectDir } }
   const workspace = readWorkspaceManifest(workspaceDir)
   if (projectDir == null || isWorkspaceProject(workspaceDir, workspace, projectDir)) {
     return {
-      primary: { manifestDir: workspaceDir, lockfileDir: resolveWorkspaceLockfileDir(workspaceDir, workspace) },
+      primary: { manifestDir: workspaceDir, lockfileDir: resolveWorkspaceLockfileDir(workspaceDir, workspace, env) },
       fallbackManifestDir: projectDir,
     }
   }
   return { primary: { manifestDir: projectDir, lockfileDir: projectDir }, fallbackManifestDir: workspaceDir }
 }
 
-function resolveWorkspaceLockfileDir (workspaceDir: string, workspace: Record<string, unknown>): string | undefined {
+function resolveWorkspaceLockfileDir (workspaceDir: string, workspace: Record<string, unknown>, env: NodeJS.ProcessEnv): string | undefined {
   if (workspace.lockfile === false) return undefined
   const lockfileSection = isRecord(workspace.lockfile) ? workspace.lockfile : {}
   const lockfilePath = typeof lockfileSection.dir === 'string' ? lockfileSection.dir : workspace.lockfileDir
-  return typeof lockfilePath === 'string' ? path.resolve(workspaceDir, lockfilePath) : workspaceDir
+  if (typeof lockfilePath !== 'string') return workspaceDir
+  return path.resolve(workspaceDir, expandEnvPlaceholders(lockfilePath, env).value)
 }
 
 /**

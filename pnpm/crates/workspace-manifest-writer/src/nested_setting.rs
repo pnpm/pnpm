@@ -220,15 +220,30 @@ fn normalize_scalar_section(document: &mut Value, key: &str, fields: &[&str], va
         *max = serde_json::json!({ "max": max });
         return;
     }
-    if key == "lockfile"
-        && let ["gitBranch", branch_field] = fields
-        && (!value.is_null() || *branch_field == "enabled")
-        && let Some(enabled) = document.pointer_mut("/lockfile/gitBranch")
-        && is_scalar_git_branch(enabled)
-    {
-        let shorthand = enabled.take();
-        *enabled = serde_json::json!({ "enabled": shorthand });
+    match (key, fields) {
+        ("lockfile", ["gitBranch", branch_field]) => normalize_scalar_git_branch(
+            document.pointer_mut("/lockfile/gitBranch"),
+            value,
+            branch_field,
+        ),
+        ("globalPackagesConfig", ["lockfile", "gitBranch", branch_field]) => {
+            normalize_scalar_git_branch(
+                document.pointer_mut("/globalPackagesConfig/lockfile/gitBranch"),
+                value,
+                branch_field,
+            );
+        }
+        _ => {}
     }
+}
+
+fn normalize_scalar_git_branch(enabled: Option<&mut Value>, value: &Value, branch_field: &str) {
+    let Some(enabled) = enabled else { return };
+    if (value.is_null() && branch_field != "enabled") || !is_scalar_git_branch(enabled) {
+        return;
+    }
+    let shorthand = enabled.take();
+    *enabled = serde_json::json!({ "enabled": shorthand });
 }
 
 fn set_field(

@@ -225,6 +225,19 @@ describe('readProjectPin', () => {
     assert.equal(pinOf(path.join(both, 'packages', 'member'))?.lockedVersion, '12.3.0')
   })
 
+  test('expands environment placeholders in the lockfile directory', () => {
+    const files = {
+      'package.json': manifest({ devEngines: { packageManager: { name: 'pnpm', version: '^12.1.0' } } }),
+      'config/pnpm-lock.yaml': lockfile('12.3.0'),
+    }
+    const grouped = project({ ...files, 'pnpm-workspace.yaml': 'lockfile:\n  dir: ${REVIEW_LOCK_DIR}\n' })
+    const flat = project({ ...files, 'pnpm-workspace.yaml': 'lockfileDir: ${REVIEW_LOCK_DIR:-config}\n' })
+    const env = { REVIEW_LOCK_DIR: 'config' }
+
+    assert.equal(readProjectPin(grouped, { root: tmpDir, env })?.lockedVersion, '12.3.0')
+    assert.equal(readProjectPin(flat, { root: tmpDir, env: {} })?.lockedVersion, '12.3.0')
+  })
+
   test('falls back to the pin of a member, unlocked, when the workspace root pins nothing', () => {
     const dir = project({
       'pnpm-workspace.yaml': 'packages:\n  - packages/*\n',
