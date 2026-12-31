@@ -19,33 +19,6 @@ pub(in crate::optimistic_repeat_install) struct GatePolicy<'a> {
     pub(in crate::optimistic_repeat_install) recorded_groups: RecordedGroups,
 }
 
-impl GatePolicy<'_> {
-    pub(super) fn carried_settings<'a>(
-        &self,
-        config: &pnpm_config::Config,
-        state: &'a pnpm_workspace_state::WorkspaceState,
-    ) -> crate::install::CarriedSettings<'a> {
-        crate::install::CarriedSettings {
-            trust_lockfile: config.trust_lockfile,
-            established_auto_dedupe: state.settings.auto_dedupe,
-            // A gate that ignores `registryPrefixes` passes on a recorded
-            // verification of other prefixes, which proves nothing about these.
-            registry_keys_verified: crate::install_state::records_registry_keys_of(
-                &state.settings,
-                config,
-            ),
-            // Nothing resolved, so the lockfile's plain keys still come from
-            // where the state says.
-            registry_routes: state.settings.registry_routes.clone(),
-            selected_registry_routes_resolved: state.settings.selected_registry_routes_resolved,
-            kept_settings: matches!(self.recorded_groups, RecordedGroups::Kept).then_some(
-                &state.settings,
-            ),
-            side_effects_cache_key: None,
-        }
-    }
-}
-
 pub(in crate::optimistic_repeat_install) enum Gate {
     Install,
     Run,

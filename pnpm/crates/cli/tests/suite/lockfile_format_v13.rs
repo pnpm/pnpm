@@ -181,6 +181,50 @@ fn a_frozen_install_leaves_v9_conversion_to_the_next_install() {
 }
 
 #[test]
+fn a_filtered_run_after_a_frozen_v9_install_keeps_sibling_records() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init().add_mocked_registry();
+    let mut selected = json!({"name": "selected", "scripts": {"check": "echo ok"}});
+    let mut sibling = json!({"name": "sibling"});
+    write_state(
+        &workspace,
+        &BranchState {
+            workspace_yaml: "packages:\n  - packages/*\nverifyDepsBeforeRun: error\n",
+            projects: &[
+                (".", json!({"dependencies": {"local": "link:local"}})),
+                ("local", json!({"name": "local", "version": "1.0.0"})),
+                ("packages/selected", selected.clone()),
+                ("packages/sibling", sibling.clone()),
+            ],
+        },
+    );
+    install_then_rewrite_as_v9(&workspace, &workspace.join("pnpm-lock.yaml"));
+    pnpm_in(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+
+    let records = || {
+        let state = pnpm_workspace_state::load_workspace_state(&workspace).unwrap().unwrap();
+        assert_eq!(state.settings.lockfile_format.as_deref(), Some("v9"));
+        state.validation.unwrap().manifests
+    };
+    let before = records();
+    selected["description"] = "edited".into();
+    sibling["description"] = "edited".into();
+    write_manifest_value(&workspace.join("packages/selected"), &selected);
+    write_manifest_value(&workspace.join("packages/sibling"), &sibling);
+    pnpm_in(&workspace)
+        .with_args(["--filter", "selected", "run", "check"])
+        .assert()
+        .success();
+
+    let after = records();
+    assert_ne!(after["packages/selected"], before["packages/selected"]);
+    assert_eq!(after["packages/sibling"], before["packages/sibling"]);
+    drop(root);
+}
+
+#[test]
 fn ci_reuses_a_frozen_v9_install_until_conversion_is_requested() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init().add_mocked_registry();
     write_local_dependency(&workspace, "link:local");
