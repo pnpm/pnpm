@@ -1,6 +1,20 @@
 pub mod package_configs;
 pub mod registries;
 pub use error::LoadWorkspaceYamlError;
+/// Parse only `Settings` from `pnpm-workspace.yaml` text, resolving typed
+/// placeholders in the fields it declares and ignoring other settings.
+///
+/// Use this when only a subset of the settings is needed, so an unreadable
+/// setting outside that subset does not fail the read.
+pub fn parse_workspace_yaml_settings<Settings>(
+    text: &str,
+    path: &Path,
+) -> Result<Settings, LoadWorkspaceYamlError>
+where
+    Settings: serde::de::DeserializeOwned + Default,
+{
+    parse_settings_file::<pnpm_env_replace::SystemEnv, Settings>(text, path)
+}
 pub(crate) use includes::read_workspace_document;
 pub use machine::{
     MachineSettings,

@@ -11,7 +11,8 @@
 
 use pnpm_config::{
     Host,
-    WorkspaceSettings,
+    PackageConfigsSetting,
+    parse_workspace_yaml_settings,
     workspace_root_or,
 };
 use pnpm_deps_restorer::{
@@ -19,6 +20,7 @@ use pnpm_deps_restorer::{
     read_pnp_package_dirs,
     store_index_key_for_resolution,
 };
+use pnpm_env_replace::env_replace_lossy;
 use pnpm_fs::lexical_normalize;
 use pnpm_lockfile::{
     Lockfile,
@@ -37,6 +39,8 @@ use pnpm_store_dir::{
     decode_package_files_index,
     get_registered_projects,
 };
+use pnpm_workspace::read_workspace_manifest_document;
+use serde::Deserialize;
 use std::{
     collections::{
         HashMap,
@@ -190,19 +194,74 @@ struct ModulesDirSettings {
     project_modules_dirs: HashMap<String, String>,
 }
 
-impl ModulesDirSettings {
-    /// Reads the `pnpm-workspace.yaml` in `workspace_dir` with the same
-    /// placeholder and grouped-setting rules as install.
-    fn read(workspace_dir: &Path) -> io::Result<Self> {
-        let Some(mut settings) =
-            WorkspaceSettings::load_at(workspace_dir).map_err(io::Error::other)?
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct ModulesDirSettingsDocument {
+    lockfile: Option<LockfileSectionDocument>,
+    lockfile_dir: Option<String>,
+    modules_dir: Option<String>,
+    package_configs: Option<PackageConfigsSetting>,
+    shared_workspace_lockfile: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum LockfileSectionDocument {
+    #[allow(dead_code)]
+    Enabled(bool),
+    Settings(LockfileSectionSettingsDocument),
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct LockfileSectionSettingsDocument {
+    dir: Option<String>,
+    shared: Option<bool>,
+}
+
+impl ModulesDirSettingsDocument {
+    fn read(workspace_dir: &Path) -> io::Result<Option<Self>> {
+        let Some(document) =
+            read_workspace_manifest_document(workspace_dir).map_err(io::Error::other)?
         else {
+            return Ok(None);
+        };
+        parse_workspace_yaml_settings::<Self>(&document.text, &document.path)
+            .map(Some)
+            .map_err(io::Error::other)
+    }
+
+    fn lockfile_section(&self) -> Option<&LockfileSectionSettingsDocument> {
+        match &self.lockfile {
+            Some(LockfileSectionDocument::Settings(section)) => Some(section),
+            Some(LockfileSectionDocument::Enabled(_)) | None => None,
+        }
+    }
+
+    fn shares_one_lockfile(&self) -> bool {
+        let shared = self
+            .lockfile_section()
+            .and_then(|section| section.shared)
+            .or(self.shared_workspace_lockfile)
+            .unwrap_or(true);
+        let lockfile_dir = self
+            .lockfile_section()
+            .and_then(|section| section.dir.as_deref())
+            .or(self.lockfile_dir.as_deref());
+        shared || lockfile_dir.is_some()
+    }
+}
+
+impl ModulesDirSettings {
+    /// Reads the `pnpm-workspace.yaml` in `workspace_dir`, replacing the
+    /// `${VAR}` placeholders of `modulesDir` as install replaces them and
+    /// reading only the settings that decide the modules directories.
+    fn read(workspace_dir: &Path) -> io::Result<Self> {
+        let Some(document) = ModulesDirSettingsDocument::read(workspace_dir)? else {
             return Ok(Self::default());
         };
-        settings.substitute_env_untrusted::<Host>().map_err(io::Error::other)?;
-        let shares_one_lockfile = settings.shared_workspace_lockfile.unwrap_or(true)
-            || settings.lockfile_dir.is_some();
-        let project_modules_dirs = match settings.package_configs {
+        let shares_one_lockfile = document.shares_one_lockfile();
+        let project_modules_dirs = match document.package_configs {
             Some(package_configs) if !shares_one_lockfile => package_configs
                 .into_record()
                 .into_iter()
@@ -210,7 +269,12 @@ impl ModulesDirSettings {
                 .collect(),
             _ => HashMap::new(),
         };
-        Ok(Self { modules_dir: settings.modules_dir, project_modules_dirs })
+        Ok(Self {
+            modules_dir: document.modules_dir.map(|modules_dir| {
+                env_replace_lossy::<Host>(&modules_dir).0
+            }),
+            project_modules_dirs,
+        })
     }
 
     /// The `modulesDir` of `project`: its `packageConfigs` entry's, the

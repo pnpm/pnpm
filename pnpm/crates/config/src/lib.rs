@@ -190,6 +190,7 @@ pub use workspace_yaml::{
         ProjectConfig,
         ProjectConfigMultiMatch,
     },
+    parse_workspace_yaml_settings,
     registries::{
         self,
         Ecosystem,

@@ -46,6 +46,7 @@ fn pnpm_at(workspace: &Path) -> Command {
         .with_current_dir(workspace)
         .without_ambient_pnpm_config()
         .without_env("PRUNE_TEST_SHARED")
+        .without_env("PRUNE_TEST_CACHE_DIR")
 }
 
 fn write_manifest(workspace: &Path) {
@@ -307,6 +308,54 @@ fn store_prune_keeps_every_package_of_a_project_with_its_own_lockfile_in_a_packa
         },
         "project/project_modules/.pnpm/lock.yaml",
     );
+}
+
+#[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "`${PRUNE_TEST_CACHE_DIR}` is a workspace YAML placeholder"
+)]
+fn store_prune_ignores_unrelated_unresolved_placeholders() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry {
+        mock_instance: ref _mock_instance,
+        ref store_dir,
+        ..
+    } = npmrc_info;
+    write_manifest(&workspace);
+    let yaml_path = workspace.join("pnpm-workspace.yaml");
+    let yaml = fs::read_to_string(&yaml_path).expect("read workspace yaml");
+    let yaml = yaml
+        .lines()
+        .map(|line| {
+            if line.trim_start().starts_with("cacheDir:") {
+                "cacheDir: ${PRUNE_TEST_CACHE_DIR}"
+            } else {
+                line
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    fs::write(&yaml_path, format!("{yaml}\npackageImportMethod: copy\n"))
+        .expect("write workspace yaml");
+    pnpm_at(&workspace)
+        .with_env("PRUNE_TEST_CACHE_DIR", workspace.join("cache"))
+        .with_args(["install", "--reporter=silent"])
+        .assert()
+        .success();
+    let store_dir = StoreDir::new(store_dir);
+    let keys_before = sorted_index_keys(&store_dir);
+    let blob_paths = blob_paths_of_rows(&store_dir, &keys_before);
+
+    prune_outside_the_workspace(root.path(), &npmrc_info);
+
+    assert_eq!(sorted_index_keys(&store_dir), keys_before);
+    let missing: Vec<_> = blob_paths
+        .iter()
+        .filter(|path| !path.exists())
+        .collect();
+    assert_eq!(missing, Vec::<&PathBuf>::new(), "store prune removed files the project uses");
 }
 
 /// A workspace that shares one lockfile ignores `packageConfigs`, so the
