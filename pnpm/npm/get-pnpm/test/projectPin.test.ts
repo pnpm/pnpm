@@ -228,6 +228,7 @@ describe('readProjectPin', () => {
   test('expands environment placeholders in the lockfile directory', () => {
     const files = {
       'package.json': manifest({ devEngines: { packageManager: { name: 'pnpm', version: '^12.1.0' } } }),
+      'pnpm-lock.yaml': lockfile('12.2.0'),
       'config/pnpm-lock.yaml': lockfile('12.3.0'),
     }
     const grouped = project({ ...files, 'pnpm-workspace.yaml': 'lockfile:\n  dir: ${REVIEW_LOCK_DIR}\n' })
