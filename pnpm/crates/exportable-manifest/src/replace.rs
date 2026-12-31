@@ -479,7 +479,7 @@ fn strip_workspace_relative_prefix(dep_spec: &str) -> Option<&str> {
 }
 
 /// One `workspace:`-led peer segment of the form
-/// `workspace:([\^~*]|>=|>|<=|<)?((\d+|[xX*])(\.(\d+|[xX*])){0,2})?`.
+/// `workspace:([\^~*=]|>=|>|<=|<)?(\s*(\d+|[xX*])(\.(\d+|[xX*])){0,2})?`.
 struct WorkspacePeerSegment<'a> {
     /// Byte offset of the leading `workspace:` in the input.
     start: usize,
@@ -503,23 +503,27 @@ fn find_workspace_peer_segment(spec: &str) -> Option<WorkspacePeerSegment<'_>> {
 
     let range_len = parse_peer_range_comparator(bytes, after);
     let comparator_end = after + range_len;
-    let version_end = parse_peer_version(bytes, comparator_end);
+    // A space can separate an operator from a version or a bare
+    // operator from the next alternative (`workspace:>= || ^3`).
+    let version_start = spec.len() - spec[comparator_end..].trim_start().len();
+    let version_end = parse_peer_version(bytes, version_start);
+    let version = &spec[version_start..version_end];
 
     Some(WorkspacePeerSegment {
         start,
-        end: version_end,
+        end: if version.is_empty() { comparator_end } else { version_end },
         range_group: &spec[after..comparator_end],
-        version: &spec[comparator_end..version_end],
+        version,
     })
 }
 
-/// Parse the leading comparator (`>=`, `<=`, `>`, `<`, `^`, `~`, `*`)
+/// Parse the leading comparator (`>=`, `<=`, `>`, `<`, `=`, `^`, `~`, `*`)
 /// starting at `pos`. Returns the byte length of the comparator, or
 /// zero when no comparator is present.
 fn parse_peer_range_comparator(bytes: &[u8], pos: usize) -> usize {
     match (bytes.get(pos), bytes.get(pos + 1)) {
         (Some(b'>' | b'<'), Some(b'=')) => 2,
-        (Some(b'>' | b'<' | b'^' | b'~' | b'*'), _) => 1,
+        (Some(b'>' | b'<' | b'=' | b'^' | b'~' | b'*'), _) => 1,
         _ => 0,
     }
 }

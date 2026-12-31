@@ -184,6 +184,17 @@ fn peer_workspace_dep_rewrites_match_upstream() {
     assert_eq!(rewrite_peer("waldo", "workspace:^1.x", dir), "^1.x");
 }
 
+#[test]
+fn peer_workspace_explicit_comparators_keep_the_declared_version() {
+    let (_fixture, project) = workspace_fixture();
+    let dir = project.as_path();
+
+    assert_eq!(rewrite_peer("foo", "workspace:>= 1.2.3 <5", dir), ">= 1.2.3 <5");
+    assert_eq!(rewrite_peer("foo", "workspace:=4.5.6", dir), "=4.5.6");
+    assert_eq!(rewrite_peer("foo", "^2 || workspace:^ 4.x", dir), "^2 || ^ 4.x");
+    assert_eq!(rewrite_peer("foo", "workspace:>=  || ^3", dir), ">=4.5.6  || ^3");
+}
+
 /// Only the first `workspace:` occurrence is stripped.
 #[test]
 fn peer_workspace_strip_only_removes_first_occurrence() {
