@@ -60,17 +60,20 @@ test('reads only the manifest of the tagged release line', t => {
   }
 })
 
-test('selects the 13.x line from the Rust CLI manifest', t => {
-  const f = fixture(t, 'v13.0.0')
-  assert.deepEqual(prepareDocsSync(f.options), {
-    publish: true, line: '13.x', version: '13.0.0', release_commit: f.sha, docs_commit: f.sha,
-  })
+test('selects 13.x for the initial v13 prereleases and stable releases', t => {
+  for (const version of ['13.0.0-alpha.1', '13.0.0-rc.0', '13.0.0']) {
+    const f = fixture(t, `v${version}`)
+    assert.deepEqual(prepareDocsSync(f.options), {
+      publish: true, line: '13.x', version, release_commit: f.sha, docs_commit: f.sha,
+    })
+  }
 })
 
-test('ignores prereleases and rejects releases outside stable v11, v12, and v13', () => {
+test('ignores other CLI prereleases and rejects unsupported release lines', () => {
   assert.throws(() => prepareDocsSync({ releaseTag: 'pnpm-wasm-v1.0.0' }), /Expected a pnpm or pnpr release tag/)
-  assert.equal(prepareDocsSync({ releaseTag: 'v12.9.0-beta.1' }), undefined)
-  assert.equal(prepareDocsSync({ releaseTag: 'v13.0.0-rc.0' }), undefined)
+  for (const releaseTag of ['v11.30.0-rc.0', 'v12.9.0-beta.1', 'v13.0.1-alpha.1', 'v13.1.0-beta.1']) {
+    assert.equal(prepareDocsSync({ releaseTag }), undefined)
+  }
   for (const tag of ['v10.30.0', 'v14.0.0']) {
     assert.throws(() => prepareDocsSync({ releaseTag: tag }), /v11, v12, and v13/)
   }
