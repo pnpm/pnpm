@@ -287,6 +287,7 @@ fn ssh_issues_url(url: &Url) -> Option<String> {
 }
 
 fn try_hosted_git_shorthand(input: &str) -> Option<String> {
+    let input = input.trim_end_matches('/');
     if let Some(rest) = input.strip_prefix("github:") {
         let (user, project) = split_user_project(rest)?;
         return Some(format!("https://github.com/{user}/{project}/issues"));
@@ -314,7 +315,7 @@ fn try_hosted_git_shorthand(input: &str) -> Option<String> {
 }
 
 fn split_user_project(spec: &str) -> Option<(&str, &str)> {
-    let spec = spec.trim_end_matches('/').trim_end_matches(".git");
+    let spec = spec.trim_end_matches(".git");
     let slash_pos = spec.find('/')?;
     let user = &spec[..slash_pos];
     let project = &spec[slash_pos + 1..];

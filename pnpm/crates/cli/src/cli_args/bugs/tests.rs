@@ -107,6 +107,15 @@ fn repo_url_strips_trailing_slash() {
 
 #[test]
 fn repo_url_strips_trailing_slashes_from_shorthand() {
+    for input in ["test/pkg//", "test/pkg.git///#main", "github:test/pkg//"] {
+        assert_eq!(
+            repository_to_issues_url(input).as_deref(),
+            Some("https://github.com/test/pkg/issues"),
+            "{input}",
+        );
+    }
+    assert_eq!(repository_to_issues_url("test//pkg/"), None);
+    assert_eq!(repository_to_issues_url("test//"), None);
     assert_eq!(
         repository_to_issues_url("test/pkg/").as_deref(),
         Some("https://github.com/test/pkg/issues"),
