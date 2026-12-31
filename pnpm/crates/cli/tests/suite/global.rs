@@ -2770,10 +2770,18 @@ module.exports = {{
 #[cfg(unix)]
 #[test]
 fn global_list_depth_and_why_in_local_project_read_global_lockfile_not_local() {
+    use assert_cmd::assert::OutputAssertExt;
+
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry_with_own_storage();
     let pnpm_home = root.path().join("pnpm-home");
     prepare_global_home(&pnpm_home, &npmrc_info);
+
+    global_command(&workspace, &pnpm_home)
+        .args(["why", "-g", "--json", "is-positive"])
+        .assert()
+        .success()
+        .stdout("[]\n");
 
     let global_cli_src = root.path().join("my-global-cli");
     fs::create_dir_all(&global_cli_src).expect("create my-global-cli");
