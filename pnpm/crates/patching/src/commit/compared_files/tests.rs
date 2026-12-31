@@ -74,6 +74,31 @@ fn patch_commit_diff_records_only_the_edits_to_files_the_package_does_not_list()
 }
 
 #[test]
+fn patch_commit_diff_records_an_edit_to_a_shipped_npmrc_but_not_an_added_one() {
+    let manifest = r#"{"name":"pkg","version":"1.0.0"}"#;
+    let original = tempdir().expect("original dir");
+    write_package(original.path(), &[("package.json", manifest), (".npmrc", "before=1\n")]);
+    let edit_dir = tempdir().expect("edit dir");
+    write_package(
+        edit_dir.path(),
+        &[("package.json", manifest), (".npmrc", "after=1\n"), ("lib/.npmrc", "added=1\n")],
+    );
+
+    let PkgFilesForDiff::Temporary(prepared) =
+        prepare_pkg_files_for_diff(edit_dir.path(), original.path()).expect("prepare files")
+    else {
+        panic!("package files should be prepared in a temporary filtered dir");
+    };
+    let diff = diff_folders(original.path(), &prepared).expect("diff dirs");
+    fs::remove_dir_all(prepared).unwrap();
+
+    eprintln!("DIFF:\n{diff}");
+    assert!(diff.contains("diff --git a/.npmrc b/.npmrc\n"));
+    assert!(diff.contains("-before=1\n+after=1\n"));
+    assert!(!diff.contains("added=1"));
+}
+
+#[test]
 fn patch_commit_prepare_pkg_files_for_diff_takes_a_file_renamed_to_another_case_once() {
     let manifest = r#"{"name":"pkg","version":"1.0.0","files":["lib"]}"#;
     let original = tempdir().expect("original dir");
