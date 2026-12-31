@@ -168,6 +168,7 @@ async fn fresh_install_persists_loose_minimum_release_age_picks_to_workspace_man
     config.install_state_dir = virtual_store_dir;
     config.registry = mock_instance.url().to_string();
     config.minimum_release_age = Some(60 * 24 * 365 * 100);
+    config.minimum_release_age_strict = Some(false);
     let config = config.leak();
 
     Install {

@@ -1678,16 +1678,7 @@ pub struct Config {
     #[default = true]
     pub minimum_release_age_ignore_missing_time: bool,
 
-    /// When `true`, picks fresher-than-cutoff versions still abort
-    /// rather than auto-collect into [`Self::minimum_release_age_exclude`].
-    /// Used by the resolver path; the verifier itself does not gate
-    /// on this flag. The `minimumReleaseAgeStrict` setting.
-    ///
-    /// Conditional default: `true` when `minimumReleaseAge` is
-    /// explicitly configured, `false` otherwise. Modeled as [`Option`]
-    /// here so the deserializer can
-    /// distinguish "unset" from "explicit `false`"; the install path
-    /// resolves the effective value via
+    /// Explicit `minimumReleaseAgeStrict` override. For resolution use
     /// [`Self::resolved_minimum_release_age_strict`].
     pub minimum_release_age_strict: Option<bool>,
 

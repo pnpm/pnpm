@@ -9,7 +9,6 @@ use command_extra::CommandExtra;
 
 use crate::_utils::{
     append_workspace_yaml_key,
-    set_minimum_release_age,
     without_colors,
 };
 use pnpm_config::WorkspaceSettings;
@@ -33,8 +32,7 @@ fn approval_prints_the_version_list_once_and_persists_excludes() {
     } = CommandTempCwd::init().add_mocked_registry();
     fs::write(workspace.join("package.json"), r#"{"name":"approval-test","version":"1.0.0"}"#)
         .expect("write package.json");
-    set_minimum_release_age(&workspace, 60 * 24 * 365 * 100);
-    append_workspace_yaml_key(&workspace, "minimumReleaseAgeStrict", true);
+    append_workspace_yaml_key(&workspace, "referenceTime", r#""2022-01-01T12:00:00Z""#);
 
     let output = without_colors(Command::new("python3").without_ambient_pnpm_config())
         .with_env("CI", "false")

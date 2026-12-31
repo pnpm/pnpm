@@ -353,9 +353,7 @@ pub(super) fn apply_request_policy(config: &mut PacquetConfig, request: &Resolve
     if let Some(ignore_missing_time) = request.minimum_release_age_ignore_missing_time {
         config.minimum_release_age_ignore_missing_time = ignore_missing_time;
     }
-    if let Some(strict) = request.minimum_release_age_strict {
-        config.minimum_release_age_strict = Some(strict);
-    }
+    config.minimum_release_age_strict = Some(request.requires_mature_version());
     config.trust_policy = request.trust_policy;
     config.trust_policy_exclude.clone_from(&request.trust_policy_exclude);
     config.trust_policy_ignore_after = request.trust_policy_ignore_after;

@@ -234,12 +234,10 @@ fn returns_skipped_when_peers_suffix_max_length_drift() {
     );
     assert!(matches!(decision, Decision::Skipped { reason } if reason.contains("settings")));
 }
-/// See `WorkspaceStateSettings::minimum_release_age_strict` for the
-/// resolution rule being mirrored.
+
 #[test]
-fn records_minimum_release_age_strict_like_pnpm_resolves_it() {
+fn records_the_effective_minimum_release_age_strict_setting() {
     let mut config = Config::new();
-    config.explicit_settings.insert("minimumReleaseAge".to_string(), serde_json::Value::from(1440));
     let settings =
         current_settings(&config, pnpm_config::NodeLinker::Isolated, isolated_included(), None);
     assert_eq!(settings.minimum_release_age_strict, Some(true));

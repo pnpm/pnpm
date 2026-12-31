@@ -16,6 +16,7 @@ use crate::cli_args::self_update::{
     install_pnpm::{
         exe_platform_pkg_dir_name,
         native_target_name,
+        run_install,
     },
     verify_engine::signatures::{
         NpmSigningKey,
@@ -37,6 +38,12 @@ use pnpm_lockfile::{
     SnapshotDepRef,
 };
 use pnpm_network::RetryOpts;
+use pnpm_reporter::SilentReporter;
+use pnpm_store_dir::StoreDir;
+use pnpm_testing_utils::fixtures::{
+    sha512_integrity,
+    tarball_with_manifest,
+};
 use std::time::Duration;
 
 fn signing_key() -> SigningKey {
@@ -204,6 +211,87 @@ fn host_platform_pkg_name() -> String {
 
 fn engine_to_verify(package: &str, platform_binaries: PlatformBinaries) -> EngineToVerify<'_> {
     EngineToVerify { label: "pnpm@11.0.0", package, version: "11.0.0", platform_binaries }
+}
+
+#[test]
+fn approval_covers_only_the_selected_wrapper_and_its_matching_binaries() {
+    let env = env_lockfile(&[
+        ("@pnpm/linux-x64", "11.0.0"),
+        ("@pnpm/win-arm64", "11.0.1"),
+        ("@pnpm/exe.other", "11.0.0"),
+        ("other", "11.0.0"),
+    ]);
+    let engine = engine_to_verify("@pnpm/exe", PlatformBinaries::PnpmExe);
+    let config = Config {
+        minimum_release_age_exclude: Some(vec!["existing".to_string()]),
+        ..Config::default()
+    };
+    let approved = engine.config_for_age_exempt_release(&env, &config).unwrap();
+    assert_eq!(config.minimum_release_age_exclude.unwrap(), ["existing"]);
+    assert!(approved.resolved_minimum_release_age_strict());
+    assert_eq!(
+        approved.minimum_release_age_exclude.unwrap(),
+        ["existing", "@pnpm/exe@11.0.0", "@pnpm/linux-x64@11.0.0"],
+    );
+}
+
+#[tokio::test]
+async fn installing_an_approved_release_does_not_prompt_again_for_its_platform_packages() {
+    let mut server = mockito::Server::new_async().await;
+    let version = "11.0.0";
+    let binaries = [("@pnpm/exe.linux-x64", version), ("@pnpm/exe.darwin-arm64", version)];
+    let env = env_lockfile_owned_by("pnpm", &binaries);
+    let optional = std::collections::BTreeMap::from(binaries);
+    for name in std::iter::once("pnpm").chain(optional.keys().copied()) {
+        let mut manifest = serde_json::json!({"name": name, "version": version});
+        if name == "pnpm" {
+            manifest["optionalDependencies"] = serde_json::json!(optional);
+        }
+        let tarball = tarball_with_manifest(&manifest);
+        let path = format!("/{name}/-/package.tgz");
+        manifest["dist"] = serde_json::json!({
+            "tarball": format!("{}{path}", server.url()),
+            "integrity": sha512_integrity(&tarball),
+        });
+        server
+            .mock("GET", path.as_str())
+            .with_body(tarball)
+            .create_async()
+            .await;
+        let document = serde_json::json!({
+            "name": name,
+            "dist-tags": {"latest": version},
+            "time": {(version): pnpm_time::format_rfc3339(jiff::Timestamp::now())},
+            "versions": {(version): manifest},
+        });
+        let path = format!("/{}", pnpm_network::encode_package_name(name));
+        server
+            .mock("GET", path.as_str())
+            .with_body(document.to_string())
+            .create_async()
+            .await;
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    let mut config = Config {
+        cache_dir: root.path().join("cache"),
+        fetch_retries: 0,
+        store_dir: StoreDir::new(root.path().join("store")),
+        ..Config::default()
+    };
+    config.package_manager_bootstrap.registry = format!("{}/", server.url());
+    let engine = engine_to_verify("pnpm", PlatformBinaries::PnpmExe);
+    let approved = engine.config_for_age_exempt_release(&env, &config).unwrap();
+    let slot = root.path().join("slot");
+    std::fs::create_dir(&slot).unwrap();
+    run_install::<SilentReporter>(&approved, &slot, "pnpm", version, None, None)
+        .await
+        .unwrap();
+    let lockfile = std::fs::read_to_string(slot.join("pnpm-lock.yaml")).unwrap();
+    for (binary, _) in binaries {
+        assert!(lockfile.contains(binary), "{lockfile}");
+    }
+    assert!(!slot.join("pnpm-workspace.yaml").exists());
 }
 
 #[test]

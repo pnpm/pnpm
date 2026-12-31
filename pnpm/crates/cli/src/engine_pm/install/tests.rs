@@ -320,18 +320,8 @@ fn package_manager_engine_config_preserves_resolved_minimum_release_age_strict()
         .join("global")
         .join("v11");
 
-    let mut implicit_strict_source = Config {
-        global_pkg_dir: Some(global_pkg_dir.clone()),
-        minimum_release_age: Some(42),
-        minimum_release_age_strict: None,
-        ..Config::default()
-    };
-    implicit_strict_source.explicit_settings.insert(
-        "minimumReleaseAge".to_string(),
-        serde_json::Value::from(42),
-    );
-    assert!(implicit_strict_source.resolved_minimum_release_age_strict());
-
+    let implicit_strict_source =
+        Config { global_pkg_dir: Some(global_pkg_dir), ..Config::default() };
     let engine_config =
         package_manager_engine_config(&implicit_strict_source).expect("engine config");
     assert_eq!(engine_config.minimum_release_age_strict, Some(true));
@@ -345,12 +335,6 @@ fn package_manager_engine_config_preserves_resolved_minimum_release_age_strict()
         package_manager_engine_config(&explicit_false_source).expect("loose engine config");
     assert_eq!(loose_engine_config.minimum_release_age_strict, Some(false));
     assert!(!loose_engine_config.resolved_minimum_release_age_strict());
-
-    let default_source = Config { global_pkg_dir: Some(global_pkg_dir), ..Config::default() };
-    let default_engine_config =
-        package_manager_engine_config(&default_source).expect("default engine config");
-    assert_eq!(default_engine_config.minimum_release_age_strict, Some(false));
-    assert!(!default_engine_config.resolved_minimum_release_age_strict());
 }
 
 #[test]

@@ -398,23 +398,15 @@ fn resolved_minimum_release_age_treats_zero_as_disabled() {
 }
 
 #[test]
-fn the_built_in_release_age_default_leaves_strict_mode_off() {
-    let config = config_from_workspace_yaml("packages:\n  - '.'\n");
-
-    assert_eq!(config.resolved_minimum_release_age(), Some(1440));
-    assert!(!config.resolved_minimum_release_age_strict());
-}
-
-/// A cutoff the user typed turns on strict mode even when it repeats the
-/// built-in default, so the setting gates the install instead of only
-/// reporting it. Regression test for
-/// <https://github.com/pnpm/pnpm/issues/14409>.
-#[test]
-fn an_explicit_release_age_turns_on_strict_mode() {
-    let config = config_from_workspace_yaml("minimumReleaseAge: 1440\n");
-
-    assert_eq!(config.minimum_release_age, Config::new().minimum_release_age);
-    assert!(config.resolved_minimum_release_age_strict());
+fn release_age_defaults_are_independent_of_how_the_minimum_is_set() {
+    for yaml in
+        ["packages: ['.']", "agePolicy: 1d", "agePolicy: {min: 1d}", "minimumReleaseAge: 1440"]
+    {
+        let config = config_from_workspace_yaml(yaml);
+        assert_eq!(config.resolved_minimum_release_age(), Some(1440), "{yaml}");
+        assert!(config.resolved_minimum_release_age_strict(), "{yaml}");
+        assert!(config.minimum_release_age_ignore_missing_time, "{yaml}");
+    }
 }
 
 /// With no trusted user-level registry configured, package-manager

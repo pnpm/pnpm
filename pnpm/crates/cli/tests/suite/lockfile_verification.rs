@@ -122,8 +122,7 @@ fn install_fails_under_huge_minimum_release_age() {
 /// A 100-year cutoff makes every `@pnpm.e2e/bravo-dep` version immature.
 /// Non-strict mode must fall back to the *lowest* version matching the `1.0`
 /// range (normal resolution would pick the highest, `1.0.1`) and complete
-/// the install instead of aborting. An explicit cutoff turns strict mode on
-/// by default, so reaching non-strict mode takes an explicit opt-out.
+/// the install.
 #[test]
 fn non_strict_minimum_release_age_falls_back_when_no_mature_version_matches() {
     let CommandTempCwd {

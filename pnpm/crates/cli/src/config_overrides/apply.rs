@@ -312,9 +312,6 @@ impl ConfigOverrides {
             config.explicit_settings.insert("maxsockets".to_string(), value.into());
             config.explicit_settings.insert("maxSockets".to_string(), value.into());
         }
-        // pnpm seeds `explicitlySetKeys` from the command line as well as
-        // from the config files, and the workspace state reads it back to
-        // decide whether `minimumReleaseAgeStrict` defaults to true.
         if let Some(value) = self.minimum_release_age {
             config.minimum_release_age = Some(value);
             config.explicit_settings.insert("minimumReleaseAge".to_string(), value.into());

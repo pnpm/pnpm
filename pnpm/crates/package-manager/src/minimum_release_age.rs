@@ -58,7 +58,7 @@ pub enum MinimumReleaseAgeError {
     #[diagnostic(
         code(ERR_PNPM_MINIMUM_RELEASE_AGE_DENIED),
         help(
-            "Re-run without minimumReleaseAgeStrict: true, or wait for the packages to mature past the configured cutoff (move referenceTime forward if it is set)."
+            "Wait for the packages to mature (move referenceTime forward if it is set). To allow younger releases without approval, set agePolicy.onFail.noMatureVersion to warn."
         )
     )]
     Denied,

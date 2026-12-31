@@ -349,9 +349,7 @@ pub struct WorkspaceStateSettings {
     /// requirement even when no registry declared an override.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub registry_ignore_missing_time: Option<BTreeMap<String, bool>>,
-    /// pnpm resolves this to `true` when `minimumReleaseAge` is
-    /// explicitly configured and the user didn't set it themselves, so
-    /// the recorded value is that resolved form, not the raw setting.
+    /// The effective policy at install time, including the default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minimum_release_age_strict: Option<bool>,
     /// `referenceTime`, the fixed time lockfile verification checks

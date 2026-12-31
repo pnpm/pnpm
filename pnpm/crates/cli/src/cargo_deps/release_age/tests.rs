@@ -156,8 +156,8 @@ fn falls_back_to_the_oldest_young_release_when_not_strict() {
 }
 
 #[test]
-fn fails_when_strict_and_every_release_is_young() {
-    let policy = policy(|config| config.minimum_release_age_strict = Some(true));
+fn fails_by_default_when_every_release_is_young() {
+    let policy = policy(|_| {});
     let young = vec![release("1.2.0", Some("2026-06-09T20:00:00Z"))];
     let report = policy.select("demo", young).unwrap_err();
     let error = report.to_string();
@@ -243,7 +243,10 @@ fn keeps_a_mature_release_without_a_warning() {
 
 #[test]
 fn an_age_past_the_earliest_instant_holds_back_every_dated_release() {
-    let policy = policy(|config| config.minimum_release_age = Some(u64::MAX));
+    let policy = policy(|config| {
+        config.minimum_release_age = Some(u64::MAX);
+        config.minimum_release_age_strict = Some(false);
+    });
     recording_reporter!();
     assert_eq!(picked_version::<RecordingReporter>(&policy, releases()), "1.0.0");
     assert_eq!(take_warnings().len(), 1);

@@ -413,11 +413,7 @@ fn current_policy_settings(config: &Config) -> WorkspaceStateSettings {
         minimum_release_age_ignore_missing_time: Some(
             config.minimum_release_age_ignore_missing_time,
         ),
-        // The resolved form pnpm records; see
-        // `WorkspaceStateSettings::minimum_release_age_strict`.
-        minimum_release_age_strict: config.minimum_release_age_strict.or_else(|| {
-            config.resolved_minimum_release_age_strict().then_some(true)
-        }),
+        minimum_release_age_strict: Some(config.resolved_minimum_release_age_strict()),
         reference_time: config.reference_time
             .filter(|_| config.reference_time_applies())
             .map(|time| time.to_string()),

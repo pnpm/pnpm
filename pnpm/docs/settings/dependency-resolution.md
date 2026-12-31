@@ -485,7 +485,9 @@ dependencies for other platforms on purpose, prefer
 
 ### agePolicy
 
-Use `agePolicy: 7d` to wait a week before installing a new release. To set exceptions or change how pnpm handles missing publication times, use a mapping.
+By default, pnpm waits one day before installing a new release. Omitting `agePolicy`, setting `agePolicy: 1d`, and setting `agePolicy: {min: 1d}` have the same effect.
+
+Use `agePolicy: 7d` to wait a week. To set exceptions or change how pnpm handles missing publication times, use a mapping.
 
 ```yaml
 agePolicy:
@@ -500,7 +502,7 @@ agePolicy:
 
 * `min` accepts whole minutes or a whole number followed by `m`, `h`, `d`, or `w` for minutes, hours, days, or weeks. Set it to `0` to disable the check.
 * `onFail: error` enforces both checks. `onFail: warn` allows both exceptions. To control them separately, set either or both fields under `onFail`.
-  * [`noMatureVersion`](#minimumreleaseagestrict) applies when no version in the requested range is old enough. With `error`, an interactive install asks you to approve the younger release. If you decline or pnpm cannot prompt, resolution fails. With `warn`, pnpm can install a younger release without asking. The default is `error` when you set a minimum and `warn` otherwise.
+  * [`noMatureVersion`](#minimumreleaseagestrict) defaults to `error`. pnpm prefers a version in the requested range that is old enough. If none qualifies, pnpm asks you to approve a younger release. Resolution fails if you decline or pnpm cannot prompt. CI, `--dry-run`, `crate:` dependencies, and resolution through a pnpr server skip the prompt. With `warn`, pnpm can install a younger release and save an exclusion without asking.
   * [`missingTime`](#minimumreleaseageignoremissingtime) defaults to `warn`. pnpm warns and skips the age check for an undated release. Set it to `error` to require a publication time. You can [override this for one npm registry](../registries.md#missingtime).
 * [`exclude`](#minimumreleaseageexclude) lists exempt packages or versions.
 * [`unused`](#minimumreleaseageexcludeprune) accepts `ignore` (the default) or `prune` to remove unused exclusions from the workspace file.
@@ -621,18 +623,12 @@ referenceTime: "2026-11-01T00:00:00Z"
 
 ### minimumReleaseAgeStrict
 
-* Default: **true** if [`minimumReleaseAge`](#minimumreleaseage) is explicitly configured, **false** otherwise
+* Default: **true**
 * Type: **Boolean**
 
-Controls how pnpm behaves when no version of a dependency satisfies the [`minimumReleaseAge`](#minimumreleaseage) constraint within the requested range. When `false`, pnpm falls back to a version that doesn't meet the `minimumReleaseAge` constraint so installation can still succeed. When `true`, pnpm fails resolution instead.
+This is the flat spelling of [`agePolicy.onFail.noMatureVersion`](#agepolicy). Set it to `false` to allow a younger release without approval when no version in the requested range is old enough. This does not change how pnpm handles [missing publication times](#minimumreleaseageignoremissingtime).
 
-The default depends on whether you configured `minimumReleaseAge` yourself: if you set it explicitly (in `pnpm-workspace.yaml`, in the global `config.yaml`, through a `PNPM_CONFIG_*` variable, or on the command line), strict mode is on by default so the setting is enforced. The built-in default of `minimumReleaseAge` (1440 minutes) is non-strict for backward compatibility.
-
-```yaml title="pnpm-workspace.yaml"
-minimumReleaseAgeStrict: true
-```
-
-When resolving through a pnpr server, strict mode fails the request if no mature version matches. In non-strict mode, pnpm adds fallback versions selected by the server to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`.
+When resolving through a pnpr server, strict mode fails the request if no mature version matches. In non-strict mode, pnpm saves the fallback versions selected by the server as exclusions in `pnpm-workspace.yaml`.
 
 ### trustPolicy
 

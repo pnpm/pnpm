@@ -669,12 +669,12 @@ fn an_explicit_strict_setting_wins_over_the_release_age_default() {
 }
 
 #[test]
-fn a_release_age_env_var_turns_on_strict_mode() {
+fn a_release_age_env_var_preserves_strict_mode() {
     struct HostWithReleaseAgeEnv;
     impl EnvVar for HostWithReleaseAgeEnv {
         fn var(name: &str) -> Option<String> {
             match name {
-                "PNPM_CONFIG_MINIMUM_RELEASE_AGE" => Some("1440".to_owned()),
+                "PNPM_CONFIG_MINIMUM_RELEASE_AGE" => Some("60".to_owned()),
                 _ => safe_host_var(name),
             }
         }
@@ -695,6 +695,7 @@ fn a_release_age_env_var_turns_on_strict_mode() {
     let tmp = tempdir().unwrap();
     let config = Config::new().current::<HostWithReleaseAgeEnv>(tmp.path()).expect("config loads");
 
+    assert_eq!(config.resolved_minimum_release_age(), Some(60));
     assert!(config.resolved_minimum_release_age_strict());
 }
 

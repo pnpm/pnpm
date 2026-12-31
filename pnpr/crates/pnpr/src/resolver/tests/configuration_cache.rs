@@ -1,7 +1,9 @@
 use super::{
     super::{
         cache::resolution_cache_key,
+        config_cache::apply_request_policy,
         protocol::{
+            AppliedPolicies,
             ResolveRequest,
             ResolveRequestProject,
         },
@@ -863,4 +865,21 @@ fn every_request_field_is_keyed_or_listed_as_unkeyed() {
         .collect();
 
     assert_eq!(declared, classified);
+}
+
+#[test]
+fn the_resolver_enforces_the_release_age_policy_it_reports() {
+    for strict in [None, Some(true), Some(false)] {
+        let request = ResolveRequest {
+            minimum_release_age: Some(1440),
+            minimum_release_age_strict: strict,
+            ..ResolveRequest::default()
+        };
+        let mut config = PacquetConfig::new();
+        apply_request_policy(&mut config, &request);
+        assert_eq!(
+            config.resolved_minimum_release_age_strict(),
+            AppliedPolicies::from_request(&request).minimum_release_age_strict,
+        );
+    }
 }

@@ -75,6 +75,58 @@ impl EngineToVerify<'_> {
     fn package_label(&self) -> String {
         format!("{}@{}", self.package, self.version)
     }
+
+    fn optional_dependencies<'a>(
+        &self,
+        env: &'a EnvLockfile,
+    ) -> Result<Option<&'a HashMap<PkgName, SnapshotDepRef>>, SelfUpdateError> {
+        let package_label = self.package_label();
+        let snapshot_key = package_label
+            .parse::<PackageKey>()
+            .map_err(|_| SelfUpdateError::EngineIdentityUnverifiable {
+                message: format!("Cannot verify {package_label}: invalid lockfile snapshot key."),
+            })?;
+        Ok(env.snapshots
+            .get(&snapshot_key)
+            .and_then(|snapshot| snapshot.optional_dependencies.as_ref()))
+    }
+
+    pub(super) fn config_for_age_exempt_release(
+        &self,
+        env: &EnvLockfile,
+        config: &Config,
+    ) -> Result<Box<Config>, SelfUpdateError> {
+        let mut approved = Box::new(config.clone());
+        let exclude = approved.minimum_release_age_exclude.get_or_insert_default();
+        exclude.push(self.package_label());
+        // Resolution checks all platform packages, even those skipped on this host.
+        if self.platform_binaries == PlatformBinaries::PnpmExe
+            && let Some(dependencies) = self.optional_dependencies(env)?
+        {
+            for (name, reference) in dependencies {
+                if is_pnpm_binary(name) && plain_version(reference).as_deref() == Some(self.version)
+                {
+                    exclude.push(format!("{name}@{}", self.version));
+                }
+            }
+        }
+        Ok(approved)
+    }
+}
+
+fn is_pnpm_binary(name: &PkgName) -> bool {
+    let (Some("pnpm"), binary) = name.as_parts() else { return false };
+    let Some((platform, arch)) = binary.split_once('-') else { return false };
+    match platform {
+        "linux" | "linuxstatic" | "macos" | "win" => matches!(arch, "x64" | "x86" | "arm64"),
+        "exe.win32" | "exe.darwin" | "exe.android" => matches!(arch, "x64" | "arm64"),
+        "exe.freebsd" | "exe.netbsd" => arch == "x64",
+        "exe.linux" => matches!(
+            arch,
+            "x64" | "arm64" | "riscv64" | "ppc64" | "s390x" | "loong64" | "x64-musl" | "arm64-musl",
+        ),
+        _ => false,
+    }
 }
 
 /// How an engine ships the native code that actually executes.
@@ -159,16 +211,7 @@ fn collect_engine_components(
     // the engine's own `pnpm` bin, so whenever the lockfile carries a
     // candidate for this host those are the bytes that execute and they must
     // be verified, whichever engine lists them.
-    let snapshot_key = package_label.parse::<PackageKey>().map_err(|_| {
-        SelfUpdateError::EngineIdentityUnverifiable {
-            message: format!(
-                "Cannot verify the identity of {package_label}: its lockfile snapshot key is invalid.",
-            ),
-        }
-    })?;
-    let optional_deps = env.snapshots
-        .get(&snapshot_key)
-        .and_then(|snapshot| snapshot.optional_dependencies.as_ref());
+    let optional_deps = engine.optional_dependencies(env)?;
     if let Some((platform_name, version)) = optional_deps.and_then(host_platform_package) {
         to_verify.push(engine_component(env, config, &platform_name, &version)?);
         return Ok(to_verify);
