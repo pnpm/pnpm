@@ -745,7 +745,7 @@ pub struct WorkspaceSettings {
 
     /// `trustPolicyExcludePrune` from `pnpm-workspace.yaml`.
     /// See [`Config::unused_trust_policy_exclusions`](crate::settings::Config::unused_trust_policy_exclusions).
-    pub trust_policy_exclude_prune: Option<super::release_policies::TrustCleanup>,
+    pub trust_policy_exclude_prune: Option<super::release_policies::UnusedEntrySetting>,
 
     /// `trustPolicyIgnoreAfter` from `pnpm-workspace.yaml`. Minutes.
     pub trust_policy_ignore_after: Option<u64>,

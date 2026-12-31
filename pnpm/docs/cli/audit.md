@@ -175,21 +175,28 @@ Since v12.4.0, ignored advisories are left out of the vulnerability
 total and the per-severity counts, and reported separately. When every advisory
 found is ignored, the summary says so rather than reporting a clean audit.
 
+### audit.unused
+
+Choose what happens to [`audit.ignore`](#auditignore) entries that no longer appear in the registry report. pnpm checks the list before filtering out advisories resolved by patches.
+
+* `ignore` (default) keeps the list unchanged.
+* `warn` lists unused IDs on stderr during `pnpm audit` and `pnpm audit --fix`. It leaves the list unchanged.
+* `prune` removes unused IDs when you run `pnpm audit --fix`.
+
+pnpm skips both warnings and pruning when you select workspace projects or exclude dependency groups, for example with `--filter`, `--prod`, `--dev`, or `--no-optional`. An advisory missing from a partial report may still apply to other dependencies.
+
+```yaml title="pnpm-workspace.yaml"
+audit:
+  unused: warn
+  ignore:
+    - GHSA-42xw-2xvc-qx8m
+```
+
 ### audit.ignorePrune
 
 Added in: v12.0.0
 
-* Default: **false**
-* Type: **Boolean**
-
-When `true`, `pnpm audit --fix` removes the [`audit.ignore`](#auditignore)
-entries whose GHSA no longer appears in the audit report, so a list of tolerated
-advisories doesn't accumulate entries for dependencies that are long gone.
-
-```yaml title="pnpm-workspace.yaml"
-audit:
-  ignorePrune: true
-```
+This setting is deprecated. Replace `true` with `unused: prune` and `false` with `unused: ignore` under `audit`. If you set both in the same file, `audit.unused` takes precedence.
 
 :::info
 

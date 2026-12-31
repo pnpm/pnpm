@@ -461,11 +461,11 @@ impl WorkspaceSettings {
             warn_deprecated_pairing(audit_level_in_yaml, "auditLevel");
             config.audit_level = Some(level);
         }
+        overlay_some(&mut config.audit_cleanup, audit.cleanup());
         if let Some(ignore) = audit.ignore {
             warn_deprecated_pairing(audit_config_in_yaml, "auditConfig");
             config.audit_config.ignore_ghsas = ignore;
         }
-        overlay_some(&mut config.audit_ignore_prune, audit.ignore_prune);
     }
 
     /// Overlay `strictSsl` and `localAddress` onto `tls`, the project's or

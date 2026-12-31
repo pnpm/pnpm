@@ -302,16 +302,8 @@ fn first_control_char_override<'a>(entries: &[(&'a str, &'a str)]) -> Option<&'a
         .find(|value| has_control_char(value))
 }
 
-/// Set `dir`'s `pnpm-workspace.yaml` audit ignore list to `ghsas` (the
-/// complete desired list), targeting whichever spelling the manifest uses
-/// (the canonical `audit.ignore` wins over the deprecated
-/// `auditConfig.ignoreGhsas`, matching the reader's precedence, and the
-/// shadowed deprecated list is removed when both are present) creating the
-/// file plus an `auditConfig:` block when neither is present.
-/// Preserves the rest of the document's formatting and writes the file back
-/// only when something actually changed. Used by `pnpm audit --ignore` /
-/// `--ignore-unfixable` and the `audit.ignorePrune` cleanup to persist
-/// suppressed advisories.
+/// Replace `audit.ignore` in its owning workspace file. A file with only
+/// `auditConfig.ignoreGhsas` keeps that spelling. An empty list removes the key.
 pub fn set_audit_ignore_ghsas(
     dir: &Path,
     ghsas: &[String],

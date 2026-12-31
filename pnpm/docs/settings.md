@@ -417,7 +417,7 @@ These settings are configured in `pnpm-workspace.yaml` as well, but are document
 * [publishBranch](./cli/publish.md#publishbranch), [publishWaitTimeout](./cli/publish.md#publishwaittimeout) and [access](./cli/publish.md#access)
 * [patchedDependencies](./cli/patch.md#patcheddependencies)
 * [pnpmfile](./pnpmfile.md#pnpmfile), [globalPnpmfile](./pnpmfile.md#globalpnpmfile) and [ignorePnpmfile](./pnpmfile.md#ignorepnpmfile)
-* [audit.level](./cli/audit.md#auditlevel), [audit.ignore](./cli/audit.md#auditignore) and [audit.ignorePrune](./cli/audit.md#auditignoreprune)
+* [audit.level](./cli/audit.md#auditlevel), [audit.ignore](./cli/audit.md#auditignore) and [audit.unused](./cli/audit.md#auditunused)
 * [init](./cli/init.md#init), [initPackageManager](./cli/init.md#initpackagemanager), [initType](./cli/init.md#inittype), [initVersion](./cli/init.md#initversion), [initLicense](./cli/init.md#initlicense) and [initAuthorName / initAuthorEmail / initAuthorUrl](./cli/init.md#initauthorname-initauthoremail-initauthorurl)
 * [legacyDirFiltering](./filtering.md#legacydirfiltering)
 * [globalPackagesConfig](./configuring.md#settings-for-global-packages)

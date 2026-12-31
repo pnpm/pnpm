@@ -1848,9 +1848,8 @@ pub struct Config {
     /// `auditConfig` config for `pnpm audit`.
     pub audit_config: AuditConfig,
 
-    /// `audit.ignorePrune` from `pnpm-workspace.yaml`. See
-    /// [`AuditSettings::ignore_prune`](crate::AuditSettings::ignore_prune).
-    pub audit_ignore_prune: Option<bool>,
+    /// Preserve the winning spelling for `pnpm config get audit` and hooks.
+    pub audit_cleanup: Option<workspace_yaml::UnusedEntrySetting>,
 
     /// `versioning` from `pnpm-workspace.yaml`: native workspace release
     /// management, consumed by `pnpm change` and the bare `pnpm version -r`.

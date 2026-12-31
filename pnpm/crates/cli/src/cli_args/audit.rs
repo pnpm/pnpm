@@ -68,7 +68,10 @@ pub(crate) use version_ranges::{
 };
 
 use crate::{
-    cli_args::install::resolve_bool_override,
+    cli_args::{
+        install::resolve_bool_override,
+        recursive::selectors_narrow_the_run,
+    },
     state::State,
 };
 use advisories::{
@@ -291,6 +294,9 @@ impl AuditArgs {
             return Ok(AuditOutcome::Clean);
         };
 
+        if !include.excludes_a_group() && !selectors_narrow_the_run(state.config) {
+            remediation::handle_unused_ignores(state.config, &report, fix_method, &settings_dir)?;
+        }
         let patched =
             filter_patched_advisories(&mut report, state.config, lockfile_patched_deps.as_ref());
 

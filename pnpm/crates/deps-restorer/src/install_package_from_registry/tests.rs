@@ -302,7 +302,7 @@ fn create_config(
         verify_deps_before_run: Default::default(),
         audit_level: None,
         audit_config: Default::default(),
-        audit_ignore_prune: None,
+        audit_cleanup: None,
         trust_policy_exclude: None,
         unused_trust_policy_exclusions: pnpm_workspace::map_settings::UnusedEntryPolicy::Ignore,
         trust_policy_ignore_after: None,

@@ -159,12 +159,12 @@ impl<'de> Deserialize<'de> for TrustPolicySetting {
 /// Keep the boolean spelling in the flat settings passed to hooks.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
-pub enum TrustCleanup {
+pub enum UnusedEntrySetting {
     Prune(bool),
     Policy(UnusedEntryPolicy),
 }
 
-impl From<UnusedEntryPolicy> for TrustCleanup {
+impl From<UnusedEntryPolicy> for UnusedEntrySetting {
     fn from(policy: UnusedEntryPolicy) -> Self {
         match policy {
             UnusedEntryPolicy::Warn => Self::Policy(policy),
@@ -175,12 +175,12 @@ impl From<UnusedEntryPolicy> for TrustCleanup {
     }
 }
 
-impl From<TrustCleanup> for UnusedEntryPolicy {
-    fn from(cleanup: TrustCleanup) -> Self {
+impl From<UnusedEntrySetting> for UnusedEntryPolicy {
+    fn from(cleanup: UnusedEntrySetting) -> Self {
         match cleanup {
-            TrustCleanup::Policy(policy) => policy,
-            TrustCleanup::Prune(true) => Self::Prune,
-            TrustCleanup::Prune(false) => Self::Ignore,
+            UnusedEntrySetting::Policy(policy) => policy,
+            UnusedEntrySetting::Prune(true) => Self::Prune,
+            UnusedEntrySetting::Prune(false) => Self::Ignore,
         }
     }
 }
