@@ -313,7 +313,7 @@ fn try_hosted_git_shorthand(input: &str) -> Option<String> {
 }
 
 fn split_user_project(spec: &str) -> Option<(&str, &str)> {
-    let spec = spec.trim_end_matches(".git");
+    let spec = spec.trim_end_matches('/').trim_end_matches(".git");
     let slash_pos = spec.find('/')?;
     let user = &spec[..slash_pos];
     let project = &spec[slash_pos + 1..];

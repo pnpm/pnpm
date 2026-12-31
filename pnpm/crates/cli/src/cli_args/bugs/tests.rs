@@ -106,6 +106,23 @@ fn repo_url_strips_trailing_slash() {
 }
 
 #[test]
+fn repo_url_strips_trailing_slashes_from_shorthand() {
+    assert_eq!(
+        repository_to_issues_url("test/pkg/").as_deref(),
+        Some("https://github.com/test/pkg/issues"),
+    );
+    assert_eq!(
+        repository_to_issues_url("github:test/pkg.git/#main").as_deref(),
+        Some("https://github.com/test/pkg/issues"),
+    );
+    assert_eq!(
+        repository_to_issues_url("gitlab:group/subgroup/pkg/").as_deref(),
+        Some("https://gitlab.com/group/subgroup/pkg/issues"),
+    );
+    assert_eq!(repository_to_issues_url("github:test/"), None);
+}
+
+#[test]
 fn repo_url_resolves_shorthand_owner_repo() {
     assert_eq!(
         repository_to_issues_url("test/pkg"),
