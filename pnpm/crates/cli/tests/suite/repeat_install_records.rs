@@ -382,7 +382,7 @@ fn traced_run(workspace: &Path, registry: &str) -> std::process::Output {
         .expect("run pnpm run")
 }
 
-fn combined_output(output: &std::process::Output) -> String {
+pub(super) fn combined_output(output: &std::process::Output) -> String {
     format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
@@ -779,7 +779,8 @@ fn a_trust_lockfile_flag_that_overrides_the_setting_runs_the_install() {
 }
 
 /// The debug event of a fast path taken before the config setup.
-const TAKEN_BEFORE_SETUP: &str = "repeat-install fast path taken before the install setup";
+pub(super) const TAKEN_BEFORE_SETUP: &str =
+    "repeat-install fast path taken before the install setup";
 
 /// [`write_workspace`] with a lockfile per project.
 fn write_workspace_with_project_lockfiles(workspace: &Path) {

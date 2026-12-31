@@ -95,13 +95,14 @@ use pnpm_workspace_state::{
 /// `config.optimistic_repeat_install` is `false`.
 #[must_use]
 pub fn check_optimistic_repeat_install(check: &OptimisticRepeatInstallCheck<'_>) -> Decision {
-    check_optimistic_repeat_install_in(check, Scope::Workspace)
+    check_optimistic_repeat_install_in(check, Scope::Workspace, false)
 }
 
 /// [`check_optimistic_repeat_install`] for an install covering `scope`.
 pub(crate) fn check_optimistic_repeat_install_in(
     check: &OptimisticRepeatInstallCheck<'_>,
     scope: Scope<'_>,
+    frozen_lockfile: bool,
 ) -> Decision {
     if let Some(reason) = config_blocks_fast_path(check.config) {
         return Decision::Skipped { reason };
@@ -112,13 +113,14 @@ pub(crate) fn check_optimistic_repeat_install_in(
     let Ok(Some(state)) = load_workspace_state(check.workspace_root) else {
         return Decision::Skipped { reason: "no workspace state on disk" };
     };
-    check_optimistic_repeat_install_with_state(check, &state, scope)
+    check_optimistic_repeat_install_with_state(check, &state, scope, frozen_lockfile)
 }
 
 pub(crate) fn check_optimistic_repeat_install_with_state(
     check: &OptimisticRepeatInstallCheck<'_>,
     state: &WorkspaceState,
     scope: Scope<'_>,
+    frozen_lockfile: bool,
 ) -> Decision {
     let relocated = relocation::relocated_state(
         state,
@@ -129,9 +131,12 @@ pub(crate) fn check_optimistic_repeat_install_with_state(
     );
     let moved = relocated.is_some();
     let state = relocated.as_ref().unwrap_or(state);
+    let reuse_v9 = frozen_lockfile
+        && state.settings.lockfile_format.as_deref() == Some("v9")
+        && check.lockfile.is_loaded_or_on_disk();
     let policy = GatePolicy {
         gate: Gate::Install,
-        ignored_settings: &[],
+        ignored_settings: if reuse_v9 { &["lockfile.format"] } else { &[] },
         registry_routes: if selected_routes_resolved(check, state, scope) {
             ComparedRegistryRoutes::Installed
         } else {

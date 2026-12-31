@@ -163,8 +163,11 @@ impl StateWrite<'_> {
         let carried = &self.carried;
         settings.trust_lockfile = carried.trust_lockfile.then_some(true);
         settings.auto_dedupe = recorded_auto_dedupe(self.config, carried.established_auto_dedupe);
-        if self.projects.lockfile.is_some_and(|lockfile| !lockfile.is_next_format()) {
-            settings.lockfile_format = None;
+        if let Some(lockfile) = self.projects.lockfile
+            && !lockfile.is_next_format()
+        {
+            // CI freezes only a nonempty lockfile. An empty v9 file still needs conversion.
+            settings.lockfile_format = (!lockfile.is_empty()).then(|| "v9".to_string());
         }
         if !carried.registry_keys_verified {
             settings.registry_prefixes = None;
@@ -193,7 +196,6 @@ fn carry_run_ignored_settings(
     settings.installed_registry_routes.clone_from(&kept.installed_registry_routes);
     settings.dependency_filters.clone_from(&kept.dependency_filters);
     settings.dev = kept.dev;
-    settings.lockfile_format.clone_from(&kept.lockfile_format);
     settings.optional = kept.optional;
     settings.production = kept.production;
     settings.runtime = kept.runtime;

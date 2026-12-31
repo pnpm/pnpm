@@ -130,11 +130,7 @@ fn rejects_unsupported_lockfile_settings() {
 #[test]
 fn a_warm_install_converts_a_v9_lockfile() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init().add_mocked_registry();
-    let local = workspace.join("local");
-    fs::create_dir(&local).unwrap();
-    write_manifest_value(&local, &json!({"name": "local", "version": "1.0.0"}));
-    write_manifest_value(&workspace, &json!({"dependencies": {"local": "file:local"}}));
-    fs::write(workspace.join("pnpm-workspace.yaml"), "").unwrap();
+    write_local_dependency(&workspace, "file:local");
 
     let lockfile_path = workspace.join("pnpm-lock.yaml");
     let v9_text = install_then_rewrite_as_v9(&workspace, &lockfile_path);
@@ -182,6 +178,40 @@ fn a_frozen_install_leaves_v9_conversion_to_the_next_install() {
     let converted = Lockfile::load_wanted_from_dir(&workspace).unwrap().unwrap();
     assert!(converted.is_next_format());
     drop(root);
+}
+
+#[test]
+fn ci_reuses_a_frozen_v9_install_until_conversion_is_requested() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init().add_mocked_registry();
+    write_local_dependency(&workspace, "link:local");
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let v9_text = install_then_rewrite_as_v9(&workspace, &lockfile_path);
+
+    let install = || pnpm_in(&workspace).with_env("PNPM_CONFIG_CI", "true").with_arg("install");
+    install().assert().success();
+    let repeat = install()
+        .with_env("TRACE", "pnpm::install=debug")
+        .assert()
+        .success();
+    let trace = crate::repeat_install_records::combined_output(repeat.get_output());
+    assert!(trace.contains(crate::repeat_install_records::TAKEN_BEFORE_SETUP), "{trace}");
+    assert_eq!(fs::read_to_string(&lockfile_path).unwrap(), v9_text);
+
+    install()
+        .with_arg("--no-frozen-lockfile")
+        .assert()
+        .success();
+    let converted = Lockfile::load_wanted_from_dir(&workspace).unwrap().unwrap();
+    assert!(converted.is_next_format());
+    drop(root);
+}
+
+fn write_local_dependency(workspace: &Path, specifier: &str) {
+    let local = workspace.join("local");
+    fs::create_dir(&local).unwrap();
+    write_manifest_value(&local, &json!({"name": "local", "version": "1.0.0"}));
+    write_manifest_value(workspace, &json!({"dependencies": {"local": specifier}}));
+    fs::write(workspace.join("pnpm-workspace.yaml"), "").unwrap();
 }
 
 fn install_then_rewrite_as_v9(workspace: &Path, lockfile_path: &Path) -> String {

@@ -1073,6 +1073,7 @@ fn install_already_up_to_date_bails_before_walking_projects_when_workspace_state
 
     let result = install_already_up_to_date(&UpToDateFastPathCheck {
         config,
+        frozen_lockfile: false,
         manifest: &manifest,
         dependency_groups: vec![DependencyGroup::Prod],
         node_linker: pnpm_config::NodeLinker::Isolated,

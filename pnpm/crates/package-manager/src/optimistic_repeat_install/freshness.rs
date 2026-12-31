@@ -525,7 +525,7 @@ fn refreshed_state(
     {
         return None;
     }
-    Some(crate::install::recorded_workspace_state(&crate::install::StateWrite {
+    let mut refreshed = crate::install::recorded_workspace_state(&crate::install::StateWrite {
         workspace_root: check.workspace_root,
         config: check.config,
         layout: check.layout,
@@ -536,24 +536,9 @@ fn refreshed_state(
             lockfile: None,
         },
         filesystem_now_ns: filesystem_now,
-        carried: crate::install::CarriedSettings {
-            trust_lockfile: check.config.trust_lockfile,
-            established_auto_dedupe: state.settings.auto_dedupe,
-            // A gate that ignores `registryPrefixes` passes on a recorded
-            // verification of other prefixes, which proves nothing about these.
-            registry_keys_verified: crate::install_state::records_registry_keys_of(
-                &state.settings,
-                check.config,
-            ),
-            // Nothing resolved, so the lockfile's plain keys still come from
-            // where the state says.
-            registry_routes: state.settings.registry_routes.clone(),
-            selected_registry_routes_resolved: state.settings.selected_registry_routes_resolved,
-            kept_settings: matches!(policy.recorded_groups, RecordedGroups::Kept).then_some(
-                &state.settings,
-            ),
-            side_effects_cache_key: None,
-        },
+        carried: policy.carried_settings(check.config, state),
         vouched: &Vouched::Projects { dirs: vouched, previous: Some(state) },
-    }))
+    });
+    refreshed.settings.lockfile_format.clone_from(&state.settings.lockfile_format);
+    Some(refreshed)
 }

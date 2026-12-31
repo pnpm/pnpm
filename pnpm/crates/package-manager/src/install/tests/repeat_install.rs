@@ -327,6 +327,7 @@ fn sync_fast_path_matches_optimistic_short_circuit() {
 
     let check = UpToDateFastPathCheck {
         config,
+        frozen_lockfile: false,
         manifest: &manifest,
         dependency_groups: vec![DependencyGroup::Prod],
         node_linker: pnpm_config::NodeLinker::Isolated,
@@ -347,6 +348,7 @@ fn sync_fast_path_matches_optimistic_short_circuit() {
     manifest.save().unwrap();
     let check = UpToDateFastPathCheck {
         config,
+        frozen_lockfile: false,
         manifest: &manifest,
         dependency_groups: vec![DependencyGroup::Prod],
         node_linker: pnpm_config::NodeLinker::Isolated,

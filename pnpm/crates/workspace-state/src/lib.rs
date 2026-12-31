@@ -322,7 +322,8 @@ pub struct WorkspaceStateSettings {
     pub inject_workspace_packages: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link_workspace_packages: Option<serde_json::Value>,
-    /// Absent on a v9 install. Its validation cannot skip the conversion to v13.
+    /// A v9 marker lets a frozen install reuse a validated, nonempty lockfile.
+    /// An absent marker requires a full install.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lockfile_format: Option<String>,
     /// `lockfile.integrityTarget`, recorded only while it is not the

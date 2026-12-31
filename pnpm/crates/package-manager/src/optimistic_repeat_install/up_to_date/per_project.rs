@@ -221,6 +221,7 @@ fn check_project(
     };
     let anchored = UpToDateFastPathCheck {
         config: &record.config,
+        frozen_lockfile: check.frozen_lockfile,
         manifest: check.manifest,
         dependency_groups: check.dependency_groups.clone(),
         node_linker: check.node_linker,

@@ -68,7 +68,8 @@ use std::{
 /// The repeat-install check an install consults before it sets up anything,
 /// for the projects `Scope` covers. The fast path supplies it, so that the
 /// install does not depend on the fast path.
-pub(crate) type RepeatInstallCheck = fn(&OptimisticRepeatInstallCheck<'_>, Scope<'_>) -> Decision;
+pub(crate) type RepeatInstallCheck =
+    fn(&OptimisticRepeatInstallCheck<'_>, Scope<'_>, bool) -> Decision;
 
 /// Project manifests keyed by their lexically normalized project directory.
 pub(crate) type ProjectManifestsByDir<'a> = HashMap<PathBuf, &'a PackageManifest>;

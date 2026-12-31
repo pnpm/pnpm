@@ -93,7 +93,7 @@ pub(super) fn repeat_install_verdict(
         return Ok(RepeatInstallVerdict::Changed);
     }
     if let OptimisticRepeatInstallDecision::Skipped { reason } =
-        repeat_install(&check.workspace, check.scope)
+        repeat_install(&check.workspace, check.scope, check.frozen_lockfile)
     {
         tracing::debug!(
             target: "pnpm::install",

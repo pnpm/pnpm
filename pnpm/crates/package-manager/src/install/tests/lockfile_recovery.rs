@@ -189,7 +189,10 @@ fn sync_fast_path_reads_the_workspace_root_wanted_lockfile_from_a_member() {
     std::fs::write(project_root.join(Lockfile::FILE_NAME), "not: [valid")
         .expect("write invalid member lockfile");
     let wanted_path = workspace_root.join(Lockfile::FILE_NAME);
-    std::fs::write(&wanted_path, current).expect("write wanted lockfile");
+    let mut wanted = Lockfile::parse(current, &wanted_path).unwrap().unwrap();
+    wanted.lockfile_version = pnpm_lockfile::LockfileVersion::V13(0);
+    let wanted = wanted.to_yaml_string().unwrap();
+    std::fs::write(&wanted_path, &wanted).expect("write wanted lockfile");
 
     let mut config = Config::new();
     config.workspace_dir = Some(workspace_root.clone());
@@ -241,6 +244,7 @@ fn sync_fast_path_reads_the_workspace_root_wanted_lockfile_from_a_member() {
     .expect("seed workspace state");
     let check = UpToDateFastPathCheck {
         config,
+        frozen_lockfile: false,
         manifest: &manifest,
         dependency_groups: vec![
             DependencyGroup::Prod,
@@ -255,15 +259,16 @@ fn sync_fast_path_reads_the_workspace_root_wanted_lockfile_from_a_member() {
         install_already_up_to_date(&check).map(|up_to_date| up_to_date.root).as_deref(),
         Ok(&*workspace_root),
     );
-    assert_eq!(std::fs::read_to_string(&wanted_path).expect("reread wanted lockfile"), current);
+    assert_eq!(std::fs::read_to_string(&wanted_path).expect("reread wanted lockfile"), wanted);
 
-    std::fs::write(project_root.join(Lockfile::FILE_NAME), current).expect("write member lockfile");
+    std::fs::write(project_root.join(Lockfile::FILE_NAME), wanted).expect("write member lockfile");
     std::fs::write(&wanted_path, "not: [valid").expect("write invalid root lockfile");
     let mut per_project_config = config.clone();
     per_project_config.shared_workspace_lockfile = false;
     let per_project_config = Config::leak(per_project_config);
     let per_project_check = UpToDateFastPathCheck {
         config: per_project_config,
+        frozen_lockfile: false,
         manifest: &manifest,
         dependency_groups: vec![
             DependencyGroup::Prod,

@@ -64,6 +64,8 @@ pub struct UpToDateFastPathCheck<'a> {
     pub config: &'a Config,
     pub manifest: &'a PackageManifest,
     pub dependency_groups: Vec<DependencyGroup>,
+    /// Whether this install freezes a nonempty lockfile.
+    pub frozen_lockfile: bool,
     pub node_linker: NodeLinker,
     /// The CLI-merged effective `supportedArchitectures` (yaml plus
     /// `--cpu` / `--os` / `--libc`), the fast path must not report
@@ -301,6 +303,7 @@ fn check_fast_path_repeat_install(
         },
         projects.state,
         Scope::Workspace,
+        check.frozen_lockfile,
     );
     match decision {
         Decision::UpToDate => Ok(()),
