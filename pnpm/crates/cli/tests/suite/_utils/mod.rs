@@ -8,7 +8,9 @@ pub use pnpm_testing_utils_registry::bin::read_v11_bundle_path;
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_lockfile::{
+    EnvLockfile,
     Lockfile,
+    PackageKey,
     PkgName,
     ProjectSnapshot,
     SnapshotEntry,
@@ -486,7 +488,7 @@ impl WorkspaceFixture {
 
     #[must_use]
     pub fn state(&self) -> WorkspaceState {
-        let path = self.workspace.join("node_modules/.pnpm-workspace-state-v1.json");
+        let path = self.workspace.join("node_modules/.pnpm-workspace-state-v2.json");
         serde_json::from_str(&fs::read_to_string(path).expect("read workspace state"))
             .expect("parse workspace state")
     }
@@ -1179,7 +1181,7 @@ fn read_normalized_modules_manifest(modules_dir: &Path) -> Modules {
     let mut manifest = read_modules_manifest::<ModulesHost>(modules_dir)
         .expect("read .modules.yaml")
         .expect(".modules.yaml exists");
-    manifest.pruned_at.clear();
+    manifest.pruned_at = 0;
     manifest.package_manager.clear();
     manifest.store_dir.clear();
     manifest.virtual_store_dir = pathdiff::diff_paths(&manifest.virtual_store_dir, modules_dir)
@@ -1423,4 +1425,18 @@ pub fn with_pnpm_preparing_git_deps(
         .with_env("XDG_DATA_HOME", root.join("data"))
         .with_env("XDG_STATE_HOME", root.join("state"))
         .with_env("XDG_CACHE_HOME", root.join("cache-home"))
+}
+
+pub fn assert_pnpm_pin(workspace: &Path, version: &str) {
+    let env = EnvLockfile::read(workspace).expect("read env lockfile").expect("env document");
+    let pins = env.importers[EnvLockfile::ROOT_IMPORTER_KEY]
+        .package_manager_dependencies
+        .as_ref()
+        .expect("packageManagerDependencies");
+    assert_eq!(pins["pnpm"].version, version);
+    let pinned: PackageKey = format!("pnpm@{version}").parse().unwrap();
+    assert!(
+        env.packages[&pinned].resolution.checkable_integrity().is_some(),
+        "the env lockfile must pin the pnpm package by integrity",
+    );
 }

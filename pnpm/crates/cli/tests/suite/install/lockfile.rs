@@ -658,8 +658,8 @@ fn install_regenerates_lockfile_from_node_modules_when_wanted_is_missing() {
     // lives. Real-world single-project installs (no pnpm-workspace.yaml)
     // hit the `wanted lockfile missing` gate at
     // `optimistic_repeat_install.rs:149` directly.
-    fs::remove_file(workspace.join("node_modules/.pnpm-workspace-state-v1.json"))
-        .expect("remove .pnpm-workspace-state-v1.json");
+    fs::remove_file(workspace.join("node_modules/.pnpm-workspace-state-v2.json"))
+        .expect("remove .pnpm-workspace-state-v2.json");
 
     eprintln!("Re-running install with --reporter=ndjson...");
     let pacquet_rerun =

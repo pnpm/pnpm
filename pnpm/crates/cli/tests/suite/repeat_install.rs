@@ -1269,7 +1269,7 @@ fn repeat_hoisted_install_reports_nothing_broken() {
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
 
     let hoisted_manifest = install_hoisted_workspace_member(pacquet, &workspace);
-    fs::remove_file(workspace.join("node_modules/.pnpm-workspace-state-v1.json"))
+    fs::remove_file(workspace.join("node_modules/.pnpm-workspace-state-v2.json"))
         .expect("remove the workspace state");
 
     let second = pnpm_in(&workspace)

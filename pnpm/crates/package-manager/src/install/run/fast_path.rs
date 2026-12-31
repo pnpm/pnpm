@@ -157,18 +157,20 @@ pub(crate) fn check_strict_dep_builds_for_fast_path(config: &Config) -> Result<b
     if !config.strict_dep_builds && !runs_withheld_builds {
         return Ok(true);
     }
-    match pnpm_modules_yaml::read_modules_layout::<Host>(&config.modules_dir) {
+    match pnpm_modules_yaml::read_repeat_install_state::<Host>(&config.modules_dir) {
         Ok(Some(modules)) if runs_withheld_builds && !modules.pending_builds.is_empty() => {
             Ok(false)
         }
         Ok(Some(_)) if !config.strict_dep_builds => Ok(true),
-        Ok(Some(modules)) => match unapproved_recorded_ignored_builds(&modules, config) {
-            Ok(Some(package_names)) => Err(InstallError::IgnoredBuilds { package_names }),
-            Ok(None) => Ok(true),
-            // Unreadable state or a malformed `allowBuilds`: can't trust the
-            // fast path, run the full install.
-            Err(_) => Ok(false),
-        },
+        Ok(Some(modules)) => {
+            match unapproved_recorded_ignored_builds(modules.ignored_builds.as_ref(), config) {
+                Ok(Some(package_names)) => Err(InstallError::IgnoredBuilds { package_names }),
+                Ok(None) => Ok(true),
+                // Unreadable state or a malformed `allowBuilds`: can't trust the
+                // fast path, run the full install.
+                Err(_) => Ok(false),
+            }
+        }
         Ok(None) => Ok(true),
         Err(_) => Ok(false),
     }

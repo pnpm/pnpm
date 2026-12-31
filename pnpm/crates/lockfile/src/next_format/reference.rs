@@ -28,12 +28,31 @@ pub type NamedBindings = BTreeMap<String, NextRef>;
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum NextRef {
-    Plain(SnapshotDepRef),
+    Plain(#[serde(serialize_with = "write_version")] SnapshotDepRef),
     Named {
+        #[serde(serialize_with = "write_version")]
         version: SnapshotDepRef,
         #[serde(rename = "with")]
         peers: NamedBindings,
     },
+}
+
+pub(super) fn write_version<Ser: serde::Serializer>(
+    version: &SnapshotDepRef,
+    serializer: Ser,
+) -> Result<Ser::Ok, Ser::Error> {
+    super::write_reference(version, version.ver_peer(), serializer)
+}
+
+#[expect(clippy::ref_option, reason = "serde serialize_with passes the field by reference")]
+pub(super) fn write_optional_version<Ser: serde::Serializer>(
+    version: &Option<SnapshotDepRef>,
+    serializer: Ser,
+) -> Result<Ser::Ok, Ser::Error> {
+    match version {
+        Some(version) => write_version(version, serializer),
+        None => serializer.serialize_none(),
+    }
 }
 
 /// The map form of a reference.

@@ -295,7 +295,7 @@ snapshots:
     .expect("write hoisted public package.json");
     fs::write(
         workspace.path().join("node_modules/.modules.yaml"),
-        json!({ "layoutVersion": 5, "nodeLinker": "hoisted" }).to_string(),
+        json!({ "layoutVersion": 6, "nodeLinker": "hoisted" }).to_string(),
     )
     .expect("write .modules.yaml without hoistedLocations");
 

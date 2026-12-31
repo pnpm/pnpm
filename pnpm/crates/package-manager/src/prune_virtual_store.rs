@@ -13,10 +13,7 @@ use std::{
         Path,
         PathBuf,
     },
-    time::{
-        Duration,
-        SystemTime,
-    },
+    time::SystemTime,
 };
 
 use pnpm_lockfile::{
@@ -36,7 +33,7 @@ use crate::SkippedSnapshots;
 #[must_use]
 pub fn should_prune_virtual_store(
     is_global_virtual_store: bool,
-    prior_pruned_at: Option<&str>,
+    prior_pruned_at: Option<u64>,
     modules_cache_max_age: u64,
     now: SystemTime,
 ) -> bool {
@@ -44,22 +41,21 @@ pub fn should_prune_virtual_store(
         return false;
     }
     match prior_pruned_at {
-        Some(pruned_at) if !pruned_at.is_empty() && modules_cache_max_age > 0 => {
+        Some(pruned_at) if modules_cache_max_age > 0 => {
             cache_expired(pruned_at, modules_cache_max_age, now)
         }
         _ => true,
     }
 }
 
-/// `true` when `pruned_at` is older than `max_age_minutes`.
-fn cache_expired(pruned_at: &str, max_age_minutes: u64, now: SystemTime) -> bool {
-    let Ok(pruned_at) = httpdate::parse_http_date(pruned_at) else {
-        return false;
-    };
-    let Ok(elapsed) = now.duration_since(pruned_at) else {
-        return false;
-    };
-    elapsed > Duration::from_secs(max_age_minutes.saturating_mul(60))
+pub(crate) fn epoch_seconds(time: SystemTime) -> u64 {
+    time.duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+fn cache_expired(pruned_at: u64, max_age_minutes: u64, now: SystemTime) -> bool {
+    epoch_seconds(now).saturating_sub(pruned_at) > max_age_minutes.saturating_mul(60)
 }
 
 /// Remove every `<virtual_store_dir>/<dir>` the wanted lockfile no
@@ -68,7 +64,7 @@ fn cache_expired(pruned_at: &str, max_age_minutes: u64, now: SystemTime) -> bool
 /// Returns `Some(removed)` with the number of directories removed when
 /// the store was enumerated, or `None` when enumeration failed (a real
 /// `read_dir` error other than `NotFound`). The caller uses `None` to
-/// avoid stamping a fresh `prunedAt` for a sweep that never actually
+/// avoid stamping a fresh `prunedAtSeconds` for a sweep that never actually
 /// ran, which would otherwise throttle the next real sweep.
 ///
 /// The needed set is `node_modules` plus one

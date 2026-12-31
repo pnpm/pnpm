@@ -248,7 +248,7 @@ fn legacy_deploy_installs_selected_project() {
         .assert()
         .success();
     let workspace_lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
-    let workspace_state_path = workspace.join("node_modules/.pnpm-workspace-state-v1.json");
+    let workspace_state_path = workspace.join("node_modules/.pnpm-workspace-state-v2.json");
     let workspace_state = fs::read_to_string(&workspace_state_path).unwrap();
     pnpm_cmd(&workspace)
         .with_args(["--filter", "app", "deploy", "--legacy", "--prod", "legacy-deploy"])
@@ -555,7 +555,7 @@ fn legacy_deploy_prefers_workspace_lockfile_versions() {
         true,
     );
 
-    let modules = pnpm_modules_yaml::read_modules_layout::<pnpm_modules_yaml::Host>(
+    let modules = pnpm_modules_yaml::read_modules_manifest::<pnpm_modules_yaml::Host>(
         &deploy_dir.join("node_modules"),
     )
     .expect("read deploy .modules.yaml")
@@ -1118,7 +1118,7 @@ fn legacy_deploy_with_dedicated_lockfile_writes_no_workspace_state() {
         .with_arg("install")
         .assert()
         .success();
-    let workspace_state_path = workspace.join("node_modules/.pnpm-workspace-state-v1.json");
+    let workspace_state_path = workspace.join("node_modules/.pnpm-workspace-state-v2.json");
     let workspace_state = fs::read_to_string(&workspace_state_path).unwrap();
 
     pnpm_cmd(&workspace)
@@ -1129,7 +1129,7 @@ fn legacy_deploy_with_dedicated_lockfile_writes_no_workspace_state() {
     let deploy_dir = workspace.join("legacy-deploy");
     assert!(deploy_dir.join("node_modules/lib").exists());
     assert!(
-        !deploy_dir.join("node_modules/.pnpm-workspace-state-v1.json").exists(),
+        !deploy_dir.join("node_modules/.pnpm-workspace-state-v2.json").exists(),
         "legacy deploy must not record a workspace state in the deploy directory",
     );
     assert_eq!(

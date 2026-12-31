@@ -28,7 +28,7 @@ pub(crate) struct StateWrite<'a> {
     pub(crate) projects: StateProjects<'a>,
     /// The filesystem time, probed before the writer read what it validated,
     /// per [`build_workspace_state`].
-    pub(crate) filesystem_now_ms: Option<i64>,
+    pub(crate) filesystem_now_ns: Option<i64>,
     pub(crate) carried: CarriedSettings<'a>,
     pub(crate) vouched: &'a crate::install_state::validation::Vouched<'a>,
 }
@@ -135,7 +135,7 @@ pub(crate) fn recorded_workspace_state(write: &StateWrite<'_>) -> WorkspaceState
         write.layout.node_linker,
         write.effective_settings(),
         write.projects.manifests,
-        write.filesystem_now_ms,
+        write.filesystem_now_ns,
     );
     crate::install_state::validation::record_validation(
         &mut state,

@@ -462,6 +462,18 @@ fn env_only_lockfile_loads_as_none() {
 }
 
 #[test]
+fn current_lockfile_without_snapshots_accepts_trailing_commas() {
+    let text = r#"{
+        "lockfileVersion": "13.0",
+        "importers": {
+            ".": {"dependencies": {"local": {"specifier": "workspace:*", "version": "link:local",},},},
+        },
+    }"#;
+    let current = Lockfile::parse_current(text, Path::new("lock.yaml")).unwrap().unwrap();
+    assert!(current.importers["."].dependencies.is_some());
+}
+
+#[test]
 fn blank_current_lockfile_loads_as_none() {
     let install_state_dir = tempdir().expect("create tempdir");
     std::fs::write(install_state_dir.path().join(Lockfile::CURRENT_FILE_NAME), "")
@@ -541,7 +553,7 @@ fn snapshot_key_over_simple_key_limit_round_trips() {
     );
 
     let emitted = lockfile.to_yaml_string().expect("emit lockfile");
-    assert!(emitted.contains("? '@scope/pkg@1.0.0"), "long key must be emitted in explicit form");
+    assert!(emitted.contains(&long_key));
     let reparsed = Lockfile::parse(&emitted, Path::new(Lockfile::FILE_NAME))
         .expect("reparse emitted lockfile")
         .expect("reparsed lockfile should be present");

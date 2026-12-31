@@ -1,27 +1,6 @@
-//! Byte-for-byte port of the YAML dumper pnpm uses for `pnpm-lock.yaml`.
-//!
-//! pnpm serializes its lockfile with [`@zkochan/js-yaml`], a fork of `js-yaml`
-//! carrying lockfile-specific rendering rules that no general-purpose Rust YAML
-//! serializer reproduces:
-//!
-//! - **`blankLines`**, a blank line separates the entries of the top-level map
-//!   and of the `packages:` / `importers:` / `snapshots:` maps.
-//! - **single-line keys**, `cpu`, `engines`, `os`, `libc`, and `resolution`
-//!   (unless its `type` is `variations`/`binary`) render in flow style on one
-//!   line; everything else renders in block style.
-//! - **single-quote scalar style**, ambiguous scalars (`'9.0'`, `'>=10'`,
-//!   `'@scope/name@1.0.0'`) are single-quoted, matching `js-yaml`'s default
-//!   `quotingType`, not double-quoted.
-//! - **`lineWidth: -1`, `noRefs: true`, `noCompatMode: true`**, no line
-//!   wrapping, no anchors/aliases, no legacy-bool/base-60 quoting.
-//!
-//! The input is first lowered to a [`serde_json::Value`] (the crate enables
-//! `serde_json/preserve_order`, so map order is retained), then its keys are
-//! reordered by [`sort_lockfile_keys`] to match pnpm's lockfile key sort,
-//! so the byte output is independent of pacquet's struct field order, and
-//! finally rendered by a faithful translation of the fork's `dumper.js`.
-//!
-//! [`@zkochan/js-yaml`]: https://github.com/pnpm/js-yaml
+//! Canonical key ordering and JSON rendering.
+
+pub(crate) use flow::write_next;
 
 use rayon::prelude::*;
 use serde_json::{
@@ -31,24 +10,16 @@ use serde_json::{
 use std::cmp::Ordering;
 
 /// Entry count from which a map's independent per-entry work (deep key
-/// sorting, block rendering) fans out across the rayon pool. In
+/// sorting, rendering) fans out across the rayon pool. In
 /// practice only a workspace's `importers:` / `packages:` /
 /// `snapshots:` sections grow past this; the small maps nested inside
 /// every package entry stay serial, where the fan-out's fixed cost
 /// would dominate.
 const PARALLEL_ENTRY_THRESHOLD: usize = 64;
 
-/// One indentation level, in spaces (`js-yaml`'s default `indent`).
-const INDENT: usize = 2;
-
 mod flow;
 mod nesting;
 mod next_order;
-use nesting::{
-    Format,
-    is_single_line_key,
-    is_single_line_map,
-};
 use next_order::sort_next_sections;
 
 /// Per-package / per-snapshot key priority, matching pnpm's lockfile
@@ -91,24 +62,19 @@ const ROOT_KEYS: [&str; 11] = [
     "packages",
 ];
 
-/// Render an already-normalized lockfile document to a YAML string
-/// matching pnpm's lockfile formatting: today's block style, or the next
-/// format's [JSON](flow).
+enum Syntax {
+    Json,
+    V13,
+}
+
 pub(crate) fn to_string(value: Value) -> String {
-    let (value, format) = sort_lockfile_keys(value);
-    let dump = match format {
-        Format::Flow => flow::to_string(&value),
-        Format::Block => {
-            let mut dump = render(
-                &value,
-                0,
-                CollectionStyle::Block,
-                FirstEntry::OnKeyLine,
-                None,
-                ScalarLines::Multiline,
-            );
-            dump.push('\n');
-            dump
+    let (value, syntax) = sort_lockfile_keys(value);
+    let dump = match syntax {
+        Syntax::V13 => flow::to_string(&value),
+        Syntax::Json => {
+            let mut text = serde_json::to_string_pretty(&value).expect("a JSON value serializes");
+            text.push('\n');
+            text
         }
     };
     pnpm_fs::background_drop(value);
@@ -121,8 +87,8 @@ pub(crate) fn to_string(value: Value) -> String {
 /// entries are deep-sorted (by the priority map for packages/snapshots, by the
 /// root priority for importers, lexically for catalogs), and finally the root
 /// keys are ordered by priority.
-fn sort_lockfile_keys(value: Value) -> (Value, Format) {
-    let Value::Object(mut root) = value else { return (value, Format::Block) };
+fn sort_lockfile_keys(value: Value) -> (Value, Syntax) {
+    let Value::Object(mut root) = value else { return (value, Syntax::Json) };
 
     let next = sort_next_sections(&mut root);
     for (section, priority) in [
@@ -135,13 +101,11 @@ fn sort_lockfile_keys(value: Value) -> (Value, Format) {
         }
     }
 
-    let format = if next {
-        Format::Flow
-    } else {
+    if !next {
         sort_plain_sections(&mut root);
-        Format::Block
-    };
-    (Value::Object(sort_by_priority(root, &ROOT_KEYS, false)), format)
+    }
+    let syntax = if next { Syntax::V13 } else { Syntax::Json };
+    (Value::Object(sort_by_priority(root, &ROOT_KEYS, false)), syntax)
 }
 
 /// Sorts `catalogs` by catalog and entry, deep, and `time`,
@@ -250,238 +214,3 @@ fn sort_value(value: Value, compare: &dyn Fn(&str, &str) -> Ordering) -> Value {
         other => other,
     }
 }
-
-/// Render one node. Mirrors the fork's `writeNode`.
-///
-/// `object_key` is the map key this value is bound to, which drives the
-/// single-line and blank-line decisions.
-fn render(
-    value: &Value,
-    level: usize,
-    style: CollectionStyle,
-    first_entry: FirstEntry,
-    object_key: Option<&str>,
-    lines: ScalarLines,
-) -> String {
-    match value {
-        Value::Object(map) => render_map(map, level, style, first_entry, object_key),
-        Value::Array(seq) => {
-            let single_line = object_key.is_some_and(is_single_line_key);
-            match style {
-                CollectionStyle::Block if !seq.is_empty() && !single_line => {
-                    write_block_sequence(seq, level, first_entry)
-                }
-                CollectionStyle::Block | CollectionStyle::Flow => write_flow_sequence(seq, level),
-            }
-        }
-        Value::String(string) => write_scalar(string, level, lines, style),
-        Value::Bool(boolean) => if *boolean { "true" } else { "false" }.to_string(),
-        Value::Number(number) => number.to_string(),
-        Value::Null => "null".to_string(),
-    }
-}
-
-/// The lockfile's top-level sections and their entries are separated by a
-/// blank line; everything nested inside them is not.
-fn render_map(
-    map: &serde_json::Map<String, Value>,
-    level: usize,
-    style: CollectionStyle,
-    first_entry: FirstEntry,
-    object_key: Option<&str>,
-) -> String {
-    let single_line = is_single_line_map(object_key, map);
-    let renders_as_block = match style {
-        CollectionStyle::Block => !map.is_empty() && !single_line,
-        CollectionStyle::Flow => false,
-    };
-    if !renders_as_block {
-        let lines = if single_line { ScalarLines::OneLine } else { ScalarLines::Multiline };
-        return write_flow_mapping(map, level, lines);
-    }
-    let spacing =
-        if level == 0 || matches!(object_key, Some("packages" | "importers" | "snapshots")) {
-            EntrySpacing::BlankLine
-        } else {
-            EntrySpacing::Tight
-        };
-    write_block_mapping(map, level, first_entry, spacing)
-}
-
-/// `generateNextLine`: a newline (doubled for [`EntrySpacing::BlankLine`])
-/// plus this level's indent.
-fn next_line(level: usize, spacing: EntrySpacing) -> String {
-    let mut line = String::from("\n");
-    match spacing {
-        EntrySpacing::BlankLine => line.push('\n'),
-        EntrySpacing::Tight => {}
-    }
-    line.extend(std::iter::repeat_n(' ', INDENT * level));
-    line
-}
-
-/// A rendered key longer than this (measured in UTF-16 code units,
-/// matching js-yaml's `state.dump.length > 1024`) is emitted as an
-/// explicit `? <key>` / `: <value>` pair: YAML caps a *simple* key at
-/// 1024 characters, so an inline key of that length would not re-parse.
-const EXPLICIT_KEY_THRESHOLD: usize = 1024;
-
-fn write_block_mapping(
-    map: &serde_json::Map<String, Value>,
-    level: usize,
-    first_entry: FirstEntry,
-    spacing: EntrySpacing,
-) -> String {
-    if map.len() < PARALLEL_ENTRY_THRESHOLD {
-        return write_block_mapping_serial(map, level, first_entry, spacing);
-    }
-    // Each entry's rendering depends only on its own key and value, so a
-    // large map fans its entries out across the rayon pool, and the serial
-    // stitch below applies the only order-dependent rule, the first entry
-    // of a compact block omits its leading newline.
-    let entries: Vec<String> = map
-        .iter()
-        .collect::<Vec<_>>()
-        .par_iter()
-        .map(|(key, value)| {
-            let mut entry = String::new();
-            render_entry_into(&mut entry, key, value, level);
-            entry
-        })
-        .collect();
-    let mut result = String::new();
-    for (index, entry) in entries.iter().enumerate() {
-        if index > 0 || !first_entry.omits_leading_newline() {
-            result.push_str(&next_line(level, spacing));
-        }
-        result.push_str(entry);
-    }
-    if result.is_empty() { "{}".to_string() } else { result }
-}
-
-/// Small maps (the nested ones inside every package entry, above all)
-/// append straight into one buffer, chunk-free.
-fn write_block_mapping_serial(
-    map: &serde_json::Map<String, Value>,
-    level: usize,
-    first_entry: FirstEntry,
-    spacing: EntrySpacing,
-) -> String {
-    let mut result = String::new();
-    for (key, value) in map {
-        if !result.is_empty() || !first_entry.omits_leading_newline() {
-            result.push_str(&next_line(level, spacing));
-        }
-        render_entry_into(&mut result, key, value, level);
-    }
-    if result.is_empty() { "{}".to_string() } else { result }
-}
-
-fn render_entry_into(result: &mut String, key: &str, value: &Value, level: usize) {
-    let rendered_key = write_scalar(key, level + 1, ScalarLines::OneLine, CollectionStyle::Block);
-    let explicit_pair = rendered_key.encode_utf16().count() > EXPLICIT_KEY_THRESHOLD;
-    // An explicit `? key` pair puts the value right after its own `:`, so the
-    // value's first entry stays on that line.
-    let first_entry = if explicit_pair { FirstEntry::OnKeyLine } else { FirstEntry::OnOwnLine };
-    if explicit_pair {
-        result.push_str("? ");
-        result.push_str(&rendered_key);
-        result.push_str(&next_line(level, EntrySpacing::Tight));
-    } else {
-        result.push_str(&rendered_key);
-    }
-    let rendered = render(
-        value,
-        level + 1,
-        CollectionStyle::Block,
-        first_entry,
-        Some(key),
-        ScalarLines::Multiline,
-    );
-    result.push(':');
-    if !rendered.starts_with('\n') {
-        result.push(' ');
-    }
-    result.push_str(&rendered);
-}
-
-fn write_block_sequence(seq: &[Value], level: usize, first_entry: FirstEntry) -> String {
-    let mut result = String::new();
-    for value in seq {
-        let rendered = render(
-            value,
-            level + 1,
-            CollectionStyle::Block,
-            FirstEntry::OnKeyLine,
-            None,
-            ScalarLines::Multiline,
-        );
-        if !result.is_empty() || !first_entry.omits_leading_newline() {
-            result.push_str(&next_line(level, EntrySpacing::Tight));
-        }
-        result.push('-');
-        if !rendered.starts_with('\n') {
-            result.push(' ');
-        }
-        result.push_str(&rendered);
-    }
-    if result.is_empty() { "[]".to_string() } else { result }
-}
-
-fn write_flow_mapping(
-    map: &serde_json::Map<String, Value>,
-    level: usize,
-    lines: ScalarLines,
-) -> String {
-    let mut result = String::new();
-    for (key, value) in map {
-        if !result.is_empty() {
-            result.push_str(", ");
-        }
-        result.push_str(&write_scalar(key, level, lines, CollectionStyle::Flow));
-        result.push_str(": ");
-        result.push_str(&render(
-            value,
-            level,
-            CollectionStyle::Flow,
-            FirstEntry::OnOwnLine,
-            None,
-            lines,
-        ));
-    }
-    format!("{{{result}}}")
-}
-
-fn write_flow_sequence(seq: &[Value], level: usize) -> String {
-    let mut result = String::new();
-    for value in seq {
-        if !result.is_empty() {
-            result.push_str(", ");
-        }
-        result.push_str(&render(
-            value,
-            level,
-            CollectionStyle::Flow,
-            FirstEntry::OnOwnLine,
-            None,
-            ScalarLines::Multiline,
-        ));
-    }
-    format!("[{result}]")
-}
-
-#[cfg(test)]
-mod tests;
-
-mod style;
-use style::{
-    CollectionStyle,
-    EntrySpacing,
-    FirstEntry,
-    ScalarLines,
-};
-
-mod implicit;
-
-mod scalars;
-use scalars::write_scalar;

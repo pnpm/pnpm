@@ -216,8 +216,8 @@ async fn save_and_capture_wanted_lockfile_invoke_after_all_resolved_when_present
 
     let written = std::fs::read_to_string(&target).unwrap();
     eprintln!("WRITTEN:\n{written}");
-    assert!(written.contains("customKey: fromHook"));
-    assert!(written.contains("pkg:"));
+    assert!(written.contains(r#""customKey": "fromHook""#));
+    assert!(written.contains(r#""pkg":"#));
 
     let sink: LockfileCheckSink = Arc::new(Mutex::new(None));
     capture_wanted_lockfile(&lockfile, &target, (Some(&hook), None), &sink)
@@ -231,8 +231,8 @@ async fn save_and_capture_wanted_lockfile_invoke_after_all_resolved_when_present
         .clone()
         .expect("sink populated");
     eprintln!("CAPTURED:\n{captured}");
-    assert!(captured.contains("customKey: fromHook"));
-    assert!(captured.contains("pkg:"));
+    assert!(captured.contains(r#""customKey": "fromHook""#));
+    assert!(captured.contains(r#""pkg":"#));
 }
 
 #[tokio::test]

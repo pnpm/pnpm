@@ -28,7 +28,7 @@ use std::{
 /// placements, then importer links are checked for both layouts.
 pub(crate) fn frozen_tree_intact(
     wanted: &Lockfile,
-    modules: &pnpm_modules_yaml::ModulesLayout,
+    modules: &pnpm_modules_yaml::Modules,
     config: &Config,
     workspace_root: &Path,
     node_linker: NodeLinker,
@@ -353,7 +353,7 @@ fn package_complete(modules_dir: &Path, name: &str) -> bool {
 
 /// What [`ImporterLinks::all_intact`] probes the importers' links under.
 struct ImporterLinks<'a> {
-    modules: &'a pnpm_modules_yaml::ModulesLayout,
+    modules: &'a pnpm_modules_yaml::Modules,
     config: &'a Config,
     workspace_root: &'a Path,
     node_linker: NodeLinker,

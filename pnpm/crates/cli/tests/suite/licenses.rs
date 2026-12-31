@@ -666,7 +666,7 @@ snapshots:
     fs::write(
         workspace.path().join("node_modules/.modules.yaml"),
         json!({
-            "layoutVersion": 5,
+            "layoutVersion": 6,
             "nodeLinker": "hoisted",
             "hoistedLocations": {
                 recorded_dep_path: ["node_modules/alpha"],
@@ -863,7 +863,7 @@ fn licenses_lists_all_valid_copies_of_a_collapsed_hoisted_variant() {
         .expect("write manifest");
     }
     fs::write(workspace.path().join("node_modules/.modules.yaml"), json!({
-        "layoutVersion": 5,
+        "layoutVersion": 6,
         "nodeLinker": "hoisted",
         "hoistedLocations": {
             "alpha@1.0.0(peer@2.0.0)": ["../outside/alpha", locations[0], locations[1], locations[0]],
@@ -1111,12 +1111,11 @@ snapshots:
 
     fs::write(
         workspace.path().join("node_modules/.modules.yaml"),
-        r#"
-nodeLinker: hoisted
-hoistedLocations:
-  "is-positive@3.1.0":
-    - node_modules/is-positive
-"#,
+        json!({
+            "nodeLinker": "hoisted",
+            "hoistedLocations": {"is-positive@3.1.0": ["node_modules/is-positive"]}
+        })
+        .to_string(),
     )
     .expect("write .modules.yaml");
 
@@ -1212,7 +1211,7 @@ snapshots:
     }
     fs::write(
         workspace.path().join("node_modules/.modules.yaml"),
-        json!({ "layoutVersion": 5, "nodeLinker": "hoisted" }).to_string(),
+        json!({ "layoutVersion": 6, "nodeLinker": "hoisted" }).to_string(),
     )
     .expect("write .modules.yaml");
 

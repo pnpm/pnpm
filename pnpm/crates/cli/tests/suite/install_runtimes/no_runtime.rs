@@ -533,10 +533,10 @@ fn run_after_a_no_runtime_install_does_not_install_again() {
     // A lockfile newer than the state, with unchanged content, makes the gate
     // refresh the state.
     let mut state = load_workspace_state(&workspace).unwrap().unwrap();
-    state.last_validated_timestamp -= 4 * MTIME_STEP_MS;
+    state.last_validated_timestamp -= 4 * MTIME_STEP_MS * 1_000_000;
     let validated = state.last_validated_timestamp;
     update_workspace_state(&workspace, &state).unwrap();
-    set_mtime_ms(&workspace.join("pnpm-lock.yaml"), validated + 2 * MTIME_STEP_MS);
+    set_mtime_ms(&workspace.join("pnpm-lock.yaml"), validated / 1_000_000 + 2 * MTIME_STEP_MS);
     command(&workspace)
         .with_args(["run", "noop"])
         .assert()
@@ -569,10 +569,10 @@ fn run_after_a_runtime_on_fail_flag_install_does_not_install_again() {
     assert_eq!(state.settings.runtime_on_fail, Some(RuntimeOnFail::Download));
     // A lockfile newer than the state, with unchanged content, makes the gate
     // refresh the state.
-    state.last_validated_timestamp -= 4 * MTIME_STEP_MS;
+    state.last_validated_timestamp -= 4 * MTIME_STEP_MS * 1_000_000;
     let validated = state.last_validated_timestamp;
     update_workspace_state(&workspace, &state).unwrap();
-    set_mtime_ms(&workspace.join("pnpm-lock.yaml"), validated + 2 * MTIME_STEP_MS);
+    set_mtime_ms(&workspace.join("pnpm-lock.yaml"), validated / 1_000_000 + 2 * MTIME_STEP_MS);
 
     command(&workspace)
         .with_args(["run", "noop"])

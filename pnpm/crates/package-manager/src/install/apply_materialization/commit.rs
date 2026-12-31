@@ -106,7 +106,7 @@ fn record_agent_skills(
 ) -> Result<Vec<String>, InstallError> {
     // Carried over until a sync replaces them, so the entries pnpm linked
     // stay recorded, and prunable, whatever happens below.
-    if let Some(prior) = inputs.prior.metadata {
+    if let Some(prior) = inputs.prior.layout {
         next_modules.pending_skills.clone_from(&prior.pending_skills);
         next_modules.linked_skills.clone_from(&prior.linked_skills);
         next_modules.has_unlinked_skills = prior.has_unlinked_skills;
@@ -115,7 +115,7 @@ fn record_agent_skills(
         return Ok(Vec::new());
     }
     let Some(lockfile) = inputs.lockfiles.materialized else { return Ok(Vec::new()) };
-    let linked = inputs.prior.metadata
+    let linked = inputs.prior.layout
         .and_then(|modules| modules.linked_skills.as_deref())
         .unwrap_or_default();
     let target_root = inputs.tree.config.agent_skills_target_root
@@ -142,7 +142,7 @@ fn record_agent_skills(
 }
 pub(super) fn prepare_committed_build_state(
     inputs: &mut CommitModulesStateInputs<'_>,
-) -> Result<(String, Vec<String>, Option<crate::AllowBuildPolicy>), InstallError> {
+) -> Result<(u64, Vec<String>, Option<crate::AllowBuildPolicy>), InstallError> {
     let now = SystemTime::now();
     let phase_start = std::time::Instant::now();
     let did_prune = sweep_virtual_store(
@@ -208,7 +208,7 @@ pub(super) fn merge_committed_modules_metadata(
     if inputs.prior.filtered_install
         && !inputs.prior.is_inconsistent
         && let (Some(previous), Some(current), Some(selected)) =
-            (inputs.prior.metadata, inputs.lockfiles.materialized, inputs.lockfiles.selected)
+            (inputs.prior.layout, inputs.lockfiles.materialized, inputs.lockfiles.selected)
     {
         merge_filtered_modules_metadata(next_modules, previous, current, selected);
     }
@@ -227,31 +227,31 @@ fn preserve_skipped_hoisted_tree_metadata(
         if let Some(recorded) = inputs.prior.layout {
             next_modules.included = recorded.included;
         }
-        if let Some(previous) = inputs.prior.metadata {
+        if let Some(previous) = inputs.prior.layout {
             next_modules.hoisted_locations.clone_from(&previous.hoisted_locations);
             next_modules.injected_deps.clone_from(&previous.injected_deps);
         }
     }
     IgnoredBuildRetention::DeferredByHoistedFetch
 }
-/// Stamp `prunedAt` only when the sweep ran (or there was no prior
+/// Stamp `prunedAtSeconds` only when the sweep ran (or there was no prior
 /// `.modules.yaml`); otherwise preserve the recorded timestamp so
 /// the throttle keeps counting from the last real prune. When
 /// `SOURCE_DATE_EPOCH` is set, always record the capped epoch so
 /// existing installations produce reproducible output even when a
 /// sweep is not due.
 pub(in crate::install) fn pruned_at(
-    prior_modules: Option<&pnpm_modules_yaml::ModulesLayout>,
+    prior_modules: Option<&pnpm_modules_yaml::Modules>,
     did_prune: bool,
     now: SystemTime,
     source_date_epoch: Option<SystemTime>,
-) -> String {
+) -> u64 {
     if let Some(epoch) = source_date_epoch {
-        return httpdate::fmt_http_date(epoch.min(now));
+        return crate::prune_virtual_store::epoch_seconds(epoch.min(now));
     }
     match (prior_modules, did_prune) {
-        (Some(prior), false) => prior.pruned_at.clone(),
-        _ => httpdate::fmt_http_date(now),
+        (Some(prior), false) => prior.pruned_at,
+        _ => crate::prune_virtual_store::epoch_seconds(now),
     }
 }
 /// The projects whose own install scripts `--ignore-scripts`
@@ -310,11 +310,11 @@ pub(super) struct SweepScope {
 /// just being allowed by the throttle. It does not run when there is no
 /// lockfile to derive the needed set from (`materialized_current_lockfile` is
 /// `None`), when the target is refused as unsafe, or when enumeration failed.
-/// `prunedAt` must not advance on a run where nothing was swept, or the next
+/// `prunedAtSeconds` must not advance on a run where nothing was swept, or the next
 /// real sweep is throttled off for `modulesCacheMaxAge`.
 pub(super) fn sweep_virtual_store(
     config: &Config,
-    prior_modules: Option<&pnpm_modules_yaml::ModulesLayout>,
+    prior_modules: Option<&pnpm_modules_yaml::Modules>,
     materialized_current_lockfile: Option<&Lockfile>,
     install_skipped: &crate::SkippedSnapshots,
     scope: SweepScope,
@@ -357,7 +357,7 @@ pub(super) fn sweep_virtual_store(
 
 fn virtual_store_prune_is_due(
     config: &Config,
-    prior_modules: Option<&pnpm_modules_yaml::ModulesLayout>,
+    prior_modules: Option<&pnpm_modules_yaml::Modules>,
     force: bool,
     now: SystemTime,
 ) -> bool {
@@ -372,7 +372,7 @@ fn virtual_store_prune_is_due(
         && (force
             || crate::prune_virtual_store::should_prune_virtual_store(
                 false,
-                prior_modules.map(|modules| modules.pruned_at.as_str()),
+                prior_modules.map(|modules| modules.pruned_at),
                 config.modules_cache_max_age,
                 config.source_date_epoch.map_or(now, |epoch| epoch.min(now)),
             ))
@@ -442,7 +442,7 @@ pub(super) enum IgnoredBuildRetention {
 
 pub(super) fn retain_current_ignored_builds(
     next: &mut Modules,
-    previous: &pnpm_modules_yaml::ModulesLayout,
+    previous: &pnpm_modules_yaml::Modules,
     current: &Lockfile,
     allow_build_policy: &crate::AllowBuildPolicy,
     retention: IgnoredBuildRetention,

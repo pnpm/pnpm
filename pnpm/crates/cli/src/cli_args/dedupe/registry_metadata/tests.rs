@@ -89,13 +89,12 @@ fn a_different_digest_of_the_same_algorithm_is_rejected() {
 #[test]
 fn an_integrity_change_with_a_new_revision_is_rejected() {
     let previous = parse(SHA1_LOCKFILE).to_yaml_string().expect("serialize lockfile");
-    let next = canonical()
-        .replace("integrity: sha512-dGVzdA==}", "integrity: sha512-dGVzdA==, revision: 1}");
+    let next = with_resolution("{integrity: sha512-dGVzdA==, revision: 1}");
     assert_ne!(next, canonical(), "the revision must be recorded");
     assert!(!only_registry_metadata_differs(&previous, &next));
 }
 
-fn tarball(resolution: &str) -> String {
+fn with_resolution(resolution: &str) -> String {
     parse(&LOCKFILE.replace("{integrity: sha512-dGVzdA==}", resolution))
         .to_yaml_string()
         .expect("serialize lockfile")
@@ -103,29 +102,35 @@ fn tarball(resolution: &str) -> String {
 
 #[test]
 fn a_tarball_integrity_replaced_by_another_algorithm_is_accepted() {
-    let previous = tarball("{integrity: sha1-dGVzdA==, tarball: https://example.com/dep.tgz}");
-    let next = tarball("{integrity: sha512-dGVzdA==, tarball: https://example.com/dep.tgz}");
+    let previous =
+        with_resolution("{integrity: sha1-dGVzdA==, tarball: https://example.com/dep.tgz}");
+    let next =
+        with_resolution("{integrity: sha512-dGVzdA==, tarball: https://example.com/dep.tgz}");
     assert!(only_registry_metadata_differs(&previous, &next));
 }
 
 #[test]
 fn a_tarball_integrity_change_with_a_new_url_is_rejected() {
-    let previous = tarball("{integrity: sha1-dGVzdA==, tarball: https://example.com/dep.tgz}");
-    let next = tarball("{integrity: sha512-dGVzdA==, tarball: https://example.com/other.tgz}");
+    let previous =
+        with_resolution("{integrity: sha1-dGVzdA==, tarball: https://example.com/dep.tgz}");
+    let next =
+        with_resolution("{integrity: sha512-dGVzdA==, tarball: https://example.com/other.tgz}");
     assert!(!only_registry_metadata_differs(&previous, &next));
 }
 
 #[test]
 fn a_tarball_integrity_the_lockfile_did_not_record_is_rejected() {
-    let previous = tarball("{tarball: https://example.com/dep.tgz}");
-    let next = tarball("{integrity: sha512-dGVzdA==, tarball: https://example.com/dep.tgz}");
+    let previous = with_resolution("{tarball: https://example.com/dep.tgz}");
+    let next =
+        with_resolution("{integrity: sha512-dGVzdA==, tarball: https://example.com/dep.tgz}");
     assert!(!only_registry_metadata_differs(&previous, &next));
 }
 
 #[test]
 fn an_integrity_change_with_a_new_resolution_kind_is_rejected() {
     let previous = parse(SHA1_LOCKFILE).to_yaml_string().expect("serialize lockfile");
-    let next = tarball("{integrity: sha512-dGVzdA==, tarball: https://example.com/dep.tgz}");
+    let next =
+        with_resolution("{integrity: sha512-dGVzdA==, tarball: https://example.com/dep.tgz}");
     assert!(!only_registry_metadata_differs(&previous, &next));
 }
 
@@ -159,7 +164,7 @@ fn a_byte_order_mark_removal_is_rejected() {
 
 #[test]
 fn a_reformatting_rewrite_is_rejected() {
-    let previous = canonical().replace("\n\n", "\n");
-    assert_ne!(previous, canonical(), "the canonical form must separate sections");
+    let previous = canonical().replace('\n', "");
+    assert_ne!(previous, canonical(), "the canonical form must span multiple lines");
     assert!(!only_registry_metadata_differs(&previous, &deprecated()));
 }

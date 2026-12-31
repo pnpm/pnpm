@@ -95,6 +95,7 @@ async function bundleRuntimeDependencies (directory) {
     await rm(path.join(modules, '.pnpm'), { recursive: true, force: true })
     await rm(path.join(modules, '.modules.yaml'), { force: true })
     await rm(path.join(modules, '.pnpm-workspace-state-v1.json'), { force: true })
+    await rm(path.join(modules, '.pnpm-workspace-state-v2.json'), { force: true })
     await rejectInstallState(modules)
     await validateDependencies(modules)
     await rm(path.join(directory, 'node_modules'), { recursive: true, force: true })

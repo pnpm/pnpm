@@ -618,7 +618,7 @@ Side-effecting code — filesystem access, environment variables, network calls,
 The dependency-injection seam described below is the **narrow second route**. Reach for it only when one of the following applies:
 
 - **Filesystem error branches the host OS won't reproduce portably.** `PermissionDenied`, `ENOSPC`, a directory that disappears mid-walk, a chmod that fails after the file exists — provoking these on real disks is platform-specific, racy, or both. A fake that returns the exact `io::ErrorKind` is the only portable way to drive the branch.
-- **Deterministic time.** Asserting that `prunedAt` equals a specific HTTP-date (RFC 7231 IMF-fixdate, what `httpdate::fmt_http_date` emits), or that a throttled emitter fires on the second sample, needs the clock to be a known value. The real `SystemTime::now` makes those assertions flaky.
+- **Deterministic time.** A test that checks when the virtual store expires needs a fixed clock.
 - **Shared process-global state that tests would otherwise mutate.** When a branch depends on a single per-process slot — environment variables, the current working directory, the umask, signal handlers, the global allocator — the only way to exercise it without DI is to write to that slot, and the write is observed by every other test in the same process. A serialisation lock (the `EnvGuard` pattern that pnpm/pacquet#343 + pnpm/pnpm#11718 retired from `default_store_dir`) restores correctness only by forcing the affected tests to run single-threaded, and it cannot make the write sound at all, because the environment's readers include C libraries that take no Rust lock. That is why `.config/clippy.toml` bans `std::env::set_var` and `std::env::remove_var`, leaving `EnvGuard::set` and `EnvGuard::remove` as test code's only route to the slot. A capability-trait fake keeps the read deterministic and the mutation contained to the test that needs it, so nextest's in-process parallelism stays useful and `unsafe` stays out of test code. The reverse follows too: a real-fixture happy path should not be promoted to DI just because it crosses a process-global slot — only the *mutation* side of the slot is the problem; reading whatever the shell already has is fine.
 - **External-service happy paths that can't be staged in CI.** pnpm has features whose *normal* flow depends on real external systems — `pnpm login`'s 2FA prompt round-trip, the OIDC token exchange and provenance attestation in `pnpm publish`, and similar — where the happy path itself is what needs faking, not just the error path. When pacquet grows those features, DI is the right tool for their tests too. (As of writing, these are not yet implemented; this exception is documented so the convention is in place when they land.)
 - **Unreachable-by-design preconditions.** When a function declares a capability bound but a specific test exercises a branch that never reaches that capability, the fake satisfies the bound with `unreachable!` and documents the precondition. See the worked example below.
@@ -641,17 +641,17 @@ The rest of this section is the convention that applies *when DI is the right to
 
    ```rust
    // Good: one parameter, composed bounds
-   pub fn read_modules_manifest<Sys>(modules_dir: &Path) -> Result<...>
+   pub fn write_modules_manifest<Sys>(modules_dir: &Path, manifest: Modules) -> Result<...>
    where
-       Sys: FsReadToString + Clock,
+       Sys: FsCreateDirAll + FsWrite,
    { /* ... */ }
 
    // Bad: a parameter per capability — every call site has to satisfy two slots
-   pub fn read_modules_manifest<Fs, C>(modules_dir: &Path) -> Result<...>
-   where Fs: FsReadToString, C: Clock { /* ... */ }
+   pub fn write_modules_manifest<Dirs, Files>(modules_dir: &Path, manifest: Modules) -> Result<...>
+   where Dirs: FsCreateDirAll, Files: FsWrite { /* ... */ }
    ```
 
-   One parameter keeps turbofish call sites short (`read_modules_manifest::<Host>(dir)`) and makes the fake's job obvious: implement every trait in the bound list, no more.
+   One parameter keeps turbofish call sites short (`write_modules_manifest::<Host>(dir, manifest)`) and makes the fake's job obvious: implement every trait in the bound list, no more.
 
 3. **Static methods, not `&self`.** Capability methods are associated functions (no `&self` receiver). The provider is a unit struct that carries no data:
 
@@ -688,7 +688,7 @@ The rest of this section is the convention that applies *when DI is the right to
 
 #### Worked example: `modules-yaml`
 
-`crates/modules-yaml` reads and writes `node_modules/.modules.yaml`. The read path is generic over `FsReadToString + Clock` because it needs to read the file and stamp `prunedAt` from the wall clock; the write path is generic over `FsCreateDirAll + FsWrite` because it needs to ensure the parent directory exists before writing the serialized manifest:
+`crates/modules-yaml` reads and writes `node_modules/.modules.yaml`. Reading requires only `FsReadToString`. Writing requires both `FsCreateDirAll` and `FsWrite`.
 
 ```rust
 pub trait FsReadToString {
@@ -724,11 +724,10 @@ impl Clock for Host {
 
 pub fn read_modules_manifest<Sys>(modules_dir: &Path) -> Result<Option<Modules>, ReadModulesError>
 where
-    Sys: FsReadToString + Clock,
+    Sys: FsReadToString,
 {
     let content = match Sys::read_to_string(&manifest_path) { /* ... */ };
     // ...
-    manifest.pruned_at = httpdate::fmt_http_date(Sys::now());
     Ok(Some(manifest))
 }
 ```
@@ -744,18 +743,6 @@ fn read_propagates_non_not_found_io_error() {
             Err(io::Error::new(io::ErrorKind::PermissionDenied, "mocked"))
         }
     }
-    // `read_modules_manifest`'s bound list is `FsReadToString + Clock`,
-    // so every fake must satisfy both bounds at the type level — Rust
-    // doesn't know that the `prunedAt` branch is unreachable for this
-    // input. The convention for capabilities the test won't exercise
-    // is a trivial impl whose body is `unreachable!`: the bound is
-    // satisfied, and the panic message documents the precondition the
-    // test relies on.
-    impl Clock for FailingRead {
-        fn now() -> SystemTime {
-            unreachable!("clock must not be called when read_to_string fails");
-        }
-    }
     let err = read_modules_manifest::<FailingRead>(Path::new("/")).unwrap_err();
     assert!(matches!(err, ReadModulesError::ReadFile { .. }));
 }
@@ -765,7 +752,7 @@ Stateful fakes (deterministic clock, recording reads) hold their state in a `sta
 
 ```rust
 #[test]
-fn read_fills_in_pruned_at_when_missing() {
+fn pruning_uses_the_recorded_timestamp() {
     static FAKE_NOW: SystemTime = SystemTime::UNIX_EPOCH;
     struct FakeClock;
     impl Clock for FakeClock {

@@ -116,13 +116,13 @@ fn a_global_record_that_the_signatures_disprove_is_looked_up_again() {
     pnpm().assert_prints_the_pinned_version();
     let record = env_root(root.path()).join("pnpm-lock.yaml");
     let recorded = fs::read_to_string(&record).expect("read the record");
-    let wrong = recorded
-        .lines()
-        .map(|line| match line.split_once("sha512-") {
-            Some((before, _)) => format!("{before}sha512-{}==}}\n", "A".repeat(86)),
-            None => format!("{line}\n"),
-        })
-        .collect::<String>();
+    let env = pnpm_lockfile::EnvLockfile::read(&env_root(root.path())).unwrap().unwrap();
+    let invalid = format!("sha512-{}==", "A".repeat(86));
+    let mut wrong = recorded.clone();
+    for package in env.packages.values() {
+        let integrity = package.resolution.integrity().expect("pinned integrity");
+        wrong = wrong.replace(&integrity.to_string(), &invalid);
+    }
     assert_ne!(wrong, recorded);
     fs::write(&record, wrong).expect("record the wrong integrity");
     fs::remove_dir_all(root.path().join("pnpm-home/package-manager-store"))

@@ -69,7 +69,7 @@ fn write_then_read_round_trips() {
     eprintln!("combined lockfile:\n{raw}");
     assert!(raw.starts_with("---\n"), "env document must lead the file");
     assert!(raw.contains("\n---\n"), "document separator must be present");
-    assert!(raw.contains("configDependencies:"));
+    assert!(raw.contains(r#""configDependencies":"#));
     assert!(raw.contains("@pnpm.e2e/foo"));
 
     let read_back = EnvLockfile::read(dir.path()).unwrap().expect("env document present");
@@ -395,7 +395,10 @@ fn reads_and_preserves_an_env_only_lockfile() {
     main.save_to_path(&path, SymlinkedLockfile::Refuse).unwrap();
 
     assert_eq!(EnvLockfile::read(dir.path()).unwrap().as_ref(), Some(&env));
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), format!("{combined}{main_doc}"));
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        format!("{combined}{}", main.to_yaml_string().unwrap()),
+    );
 }
 
 /// A combined lockfile whose *env* document Git left conflicted between
@@ -657,7 +660,7 @@ fn writing_todays_format_over_a_next_format_env_document_resets_its_version() {
 
     read.write(dir.path(), SymlinkedLockfile::Refuse, EnvDocumentFormat::V9).unwrap();
     let raw = std::fs::read_to_string(dir.path().join(Lockfile::FILE_NAME)).unwrap();
-    assert!(raw.starts_with("---\nlockfileVersion: '9.0'\n"), "{raw}");
+    assert!(raw.contains(r#""lockfileVersion": "9.0""#), "{raw}");
     let read_again = EnvLockfile::read(dir.path()).unwrap().expect("env document present");
     assert_eq!(read_again, env);
 }

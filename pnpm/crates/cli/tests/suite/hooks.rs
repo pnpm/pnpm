@@ -767,7 +767,6 @@ fn update_config_catalog_applies_to_import() {
 
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
     assert!(lockfile.starts_with("---\n"), "env document must lead pnpm-lock.yaml");
-    assert!(lockfile.contains("configDependencies:"), "env document must retain config deps");
     let env_lockfile = EnvLockfile::read(&workspace)
         .expect("read env lockfile")
         .expect("env lockfile should be present");

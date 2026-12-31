@@ -30,7 +30,7 @@ fn config_with_included(dir: &Path, included: Option<serde_json::Value>) -> Conf
     if let Some(included) = included {
         fs::create_dir_all(&modules_dir).expect("create node_modules");
         let manifest = serde_json::json!({
-            "layoutVersion": 5,
+            "layoutVersion": 6,
             "packageManager": "pacquet@test",
             "included": included,
             "storeDir": "/store",

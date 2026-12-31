@@ -106,7 +106,7 @@ impl Dispatched<'_> {
         prune: pnpm_deps_restorer::PruneTreeOptions<'r>,
         logged_methods: &'r AtomicU8,
     ) -> crate::install::materialize::MaterializationModules<'r> {
-        let prior_modules = self.modules.previous_modules_metadata.as_ref();
+        let prior_modules = self.modules.old_modules.as_ref();
         crate::install::materialize::MaterializationModules {
             included,
             rebuild,
@@ -240,7 +240,6 @@ impl super::RunExecution<'_> {
         crate::install::state_options::ApplyPriorState {
             lockfile: loaded.current.take(),
             layout: modules.old_modules,
-            metadata: modules.previous_modules_metadata,
             is_inconsistent: modules.is_inconsistent,
             tree_moved: modules.prior_changes.moved,
             workspace_state: modules.workspace_state,

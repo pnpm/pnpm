@@ -393,7 +393,7 @@ impl UpdateArgs {
     }
 
     fn patch_refresh_dependency_groups(&self, state: &State) -> Vec<DependencyGroup> {
-        let prior_included = pnpm_modules_yaml::read_modules_layout::<pnpm_modules_yaml::Host>(
+        let prior_included = pnpm_modules_yaml::read_modules_manifest::<pnpm_modules_yaml::Host>(
             &state.config.modules_dir,
         )
         .ok()

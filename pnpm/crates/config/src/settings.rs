@@ -126,7 +126,7 @@ pub struct Config {
     pub ci: bool,
 
     /// The time from `SOURCE_DATE_EPOCH`, recorded in place of the current
-    /// time in `.modules.yaml` and `.pnpm-workspace-state-v1.json`.
+    /// time in `.modules.yaml` and `.pnpm-workspace-state-v2.json`.
     #[default(_code = "source_date_epoch()")]
     pub source_date_epoch: Option<SystemTime>,
 
@@ -564,7 +564,7 @@ pub struct Config {
     /// changed since the previous install.
     ///
     /// The `optimisticRepeatInstall` setting. The fast path keys off
-    /// `.pnpm-workspace-state-v1.json`'s `lastValidatedTimestamp` vs
+    /// `.pnpm-workspace-state-v2.json`'s `lastValidatedTimestamp` vs
     /// each project's `package.json` mtime, so it never reads the
     /// lockfile or the verifier cache when no manifest has been touched.
     ///

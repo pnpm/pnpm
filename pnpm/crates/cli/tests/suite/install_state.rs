@@ -458,7 +458,7 @@ fn unreadable_modules_manifest_fails_the_install_without_purging_node_modules() 
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(!output.status.success(), "an unparsable .modules.yaml must fail the install");
     assert!(
-        stderr.contains("ERR_PNPM_MODULES_YAML_PARSE_YAML") && stderr.contains(".modules.yaml"),
+        stderr.contains("ERR_PNPM_MODULES_RECREATE") && stderr.contains(".modules.yaml"),
         "the install must report the unparsable modules manifest:\n{stderr}",
     );
     assert!(vendored.is_dir(), "the failed install must not purge node_modules:\n{stderr}");
@@ -533,7 +533,7 @@ fn expired_modules_cache_is_pruned_during_frozen_install() {
     let mut modules = read_modules_manifest::<ModulesHost>(&modules_dir)
         .expect("read modules manifest")
         .expect("modules manifest exists");
-    modules.pruned_at = "Thu, 01 Jan 1970 00:00:00 GMT".to_owned();
+    modules.pruned_at = 0;
     write_modules_manifest::<ModulesHost>(&modules_dir, modules)
         .expect("expire modules cache timestamp");
     assert_eq!(
@@ -541,7 +541,7 @@ fn expired_modules_cache_is_pruned_during_frozen_install() {
             .expect("reread modules manifest")
             .expect("modules manifest exists")
             .pruned_at,
-        "Thu, 01 Jan 1970 00:00:00 GMT",
+        0,
     );
 
     Command::cargo_bin("pnpm")

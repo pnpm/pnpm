@@ -89,7 +89,7 @@ pub(super) fn load_audited_lockfiles<'lockfile>(
 ///
 /// Plain keys resolve through the configured registry routes
 /// (`locked_registries: None`), matching frozen installs and `EnvLockfile`:
-/// `node_modules/.pnpm-workspace-state-v1.json` is an unauthenticated cache,
+/// `node_modules/.pnpm-workspace-state-v2.json` is an unauthenticated cache,
 /// not a signing-key trust root, and omits `default`.
 pub(super) fn signature_packages(
     state: &State,

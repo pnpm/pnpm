@@ -318,12 +318,7 @@ impl Lockfile {
         let parsed = if shape == Shape::OfVersion && declares_next_format(&main) {
             parse_next(&main, file_path)
         } else {
-            let options = yaml_parse_options(main.len());
-            match crate::parallel_parse::parse_sections_in_parallel(&main, yaml_parse_options) {
-                Some(lockfile) => Ok(lockfile),
-                None => serde_saphyr::from_str_with_options::<Self>(&main, options),
-            }
-            .map_err(|source| LoadLockfileError::parse_yaml(file_path.to_path_buf(), &source))
+            parse_suffixed::<Self>(&main, file_path)
         };
         parsed.map(|mut lockfile| {
             lockfile.reconstruct_missing_directory_resolutions();
@@ -569,6 +564,20 @@ fn merge_git_branch_lockfile_repairs(
     Ok(BranchMerge { merged: base, merged_any, conflict_files: merged_conflict_files })
 }
 
+pub(crate) fn parse_suffixed<Document: serde::de::DeserializeOwned>(
+    text: &str,
+    path: &Path,
+) -> Result<Document, LoadLockfileError> {
+    if is_json_document(text)
+        && let Ok(document) = serde_json::from_str(text).or_else(|_| from_json_str(text))
+    {
+        return Ok(document);
+    }
+    // A flow-style YAML mapping also starts with a brace.
+    serde_saphyr::from_str_with_options(text, yaml_parse_options(text.len()))
+        .map_err(|source| LoadLockfileError::parse_yaml(path.to_path_buf(), &source))
+}
+
 /// A next-format document, written as JSON or, by an earlier pnpm, as YAML,
 /// as the lockfile it describes.
 fn parse_next(main: &str, file_path: &Path) -> Result<Lockfile, LoadLockfileError> {
@@ -583,11 +592,8 @@ fn parse_next(main: &str, file_path: &Path) -> Result<Lockfile, LoadLockfileErro
         })
     } else {
         let options = yaml_parse_options(main.len());
-        match crate::parallel_parse::parse_sections_in_parallel(main, yaml_parse_options) {
-            Some(next) => Ok(next),
-            None => serde_saphyr::from_str_with_options::<NextLockfile>(main, options),
-        }
-        .map_err(|source| LoadLockfileError::parse_yaml(file_path.to_path_buf(), &source))
+        serde_saphyr::from_str_with_options::<NextLockfile>(main, options)
+            .map_err(|source| LoadLockfileError::parse_yaml(file_path.to_path_buf(), &source))
     };
     next.and_then(|next| {
         Lockfile::from_next(next)

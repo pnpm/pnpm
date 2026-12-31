@@ -43,17 +43,20 @@ fn deploy_records_source_date_epoch_in_bookkeeping_files() {
         let modules_dir = deploy_dir.join("node_modules");
         (
             fs::read_to_string(modules_dir.join(".modules.yaml")).unwrap(),
-            fs::read_to_string(modules_dir.join(".pnpm-workspace-state-v1.json")).unwrap(),
+            fs::read_to_string(modules_dir.join(".pnpm-workspace-state-v2.json")).unwrap(),
         )
     };
     let (modules_yaml, workspace_state) = deploy();
+    let modules = pnpm_modules_yaml::read_modules_manifest::<pnpm_modules_yaml::Host>(
+        &deploy_dir.join("node_modules"),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(modules.pruned_at, 1_700_000_000);
+    let state: pnpm_workspace_state::WorkspaceState =
+        serde_json::from_str(&workspace_state).unwrap();
+    assert_eq!(state.last_validated_timestamp, 1_700_000_000_000_000_000);
     fs::remove_dir_all(&deploy_dir).unwrap();
-
-    assert!(modules_yaml.contains("Tue, 14 Nov 2023 22:13:20 GMT"), "{modules_yaml}");
-    assert!(
-        workspace_state.contains(r#""lastValidatedTimestamp": 1700000000000"#),
-        "{workspace_state}",
-    );
     assert_eq!(deploy(), (modules_yaml, workspace_state));
     pnpm_cmd(&deploy_dir)
         .with_args(["--config.verify-deps-before-run=error", "run", "start"])

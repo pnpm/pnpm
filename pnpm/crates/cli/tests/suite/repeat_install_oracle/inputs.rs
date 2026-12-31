@@ -138,7 +138,7 @@ fn a_dependent_script_can_read_workspace_state_before_exclusions_are_pruned() {
     scenario.write_manifest("c", json!({
         "dependencies": {"a": "workspace:*"},
         "scripts": {
-            "postinstall": r#"node -e "require('../a/node_modules/.pnpm-workspace-state-v1.json')""#
+            "postinstall": r#"node -e "require('../a/node_modules/.pnpm-workspace-state-v2.json')""#
         }
     }));
     scenario.install(&[]);

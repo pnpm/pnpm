@@ -239,7 +239,7 @@ async fn fresh_install_persists_loose_minimum_release_age_picks_to_workspace_man
     );
 }
 /// `pnpm run`'s `verifyDepsBeforeRun` gate bails to "outdated" the
-/// moment `<workspaceDir>/node_modules/.pnpm-workspace-state-v1.json`
+/// moment `<workspaceDir>/node_modules/.pnpm-workspace-state-v2.json`
 /// is missing. Pacquet must write it on every install so pnpm can
 /// fast-path the check after pacquet has materialized the modules
 /// tree; that's the gap behind the
@@ -587,7 +587,7 @@ fn filtered_modules_metadata_keeps_empty_optional_maps_omitted() {
 ///
 /// 1. First [`Install::run`] resolves through the registry mock,
 ///    writes `pnpm-lock.yaml` next to the manifest, lays out
-///    `node_modules`, and records `.pnpm-workspace-state-v1.json`.
+///    `node_modules`, and records `.pnpm-workspace-state-v2.json`.
 /// 2. A second [`Install::run`] against the same manifest must hit
 ///    the optimistic fast path, emit `Already up to date` and skip
 ///    every install-setup event (`pnpm:context`, `pnpm:stage`,
@@ -685,7 +685,7 @@ async fn optimistic_repeat_install_round_trips_on_single_project_install() {
     );
     assert!(
         load_workspace_state(&dirs.project_root).expect("read workspace state").is_some(),
-        "first install must record .pnpm-workspace-state-v1.json",
+        "first install must record .pnpm-workspace-state-v2.json",
     );
 
     // Now run the second install against the same manifest. Capture
@@ -1058,7 +1058,7 @@ async fn install_succeeds_even_when_workspace_state_write_fails() {
     config.registry = mock_instance.url().to_string();
     let config = config.leak();
 
-    // Create a directory at node_modules/.pnpm-workspace-state-v1.json so that
+    // Create a directory at node_modules/.pnpm-workspace-state-v2.json so that
     // update_workspace_state fails to rename into place.
     let state_file_path = workspace_state::get_file_path(&dirs.project_root);
     std::fs::create_dir_all(&state_file_path).expect("seed directory at state file path");

@@ -34,7 +34,7 @@ fn read_preserves_absolute_virtual_store_dir() {
     let modules_dir = temp_dir.path().join("node_modules");
     fs::create_dir_all(&modules_dir).expect("create modules dir");
     let custom_store = temp_dir.path().join("custom-store");
-    let raw = json!({ "virtualStoreDir": &custom_store, "layoutVersion": 5 }).to_string();
+    let raw = json!({ "virtualStoreDir": &custom_store, "layoutVersion": 6 }).to_string();
     fs::write(modules_dir.join(".modules.yaml"), raw).expect("write fixture");
 
     let manifest = modules_dir
@@ -64,7 +64,7 @@ fn round_trip_recovers_normalized_absolute_for_non_descendant_store() {
         .join("node_modules");
     let absolute_store = temp_dir.path().join(".pnpm-store");
     let manifest = manifest_from_json(json!({
-        "layoutVersion": 5,
+        "layoutVersion": 6,
         "virtualStoreDir": &absolute_store,
     }));
 
@@ -89,7 +89,7 @@ fn write_relativizes_non_descendant_virtual_store_dir() {
         .join("node_modules");
     let sibling_store = temp_dir.path().join(".pnpm-store");
     let manifest = manifest_from_json(json!({
-        "layoutVersion": 5,
+        "layoutVersion": 6,
         "virtualStoreDir": &sibling_store,
     }));
 
@@ -109,7 +109,7 @@ fn write_sorts_skipped_array() {
     let temp_dir = tempfile::tempdir().expect("create temporary directory");
     let modules_dir = temp_dir.path();
     let manifest = manifest_from_json(json!({
-        "layoutVersion": 5,
+        "layoutVersion": 6,
         "skipped": ["zeta", "alpha", "mu"],
     }));
 
@@ -130,7 +130,7 @@ fn write_removes_null_public_hoist_pattern() {
     let temp_dir = tempfile::tempdir().expect("create temporary directory");
     let modules_dir = temp_dir.path();
     let manifest = manifest_from_json(json!({
-        "layoutVersion": 5,
+        "layoutVersion": 6,
         "publicHoistPattern": null,
     }));
 
@@ -147,45 +147,28 @@ fn write_removes_null_public_hoist_pattern() {
     );
 }
 
-/// `DepPath` is a transparent newtype around `String`: on the wire it is
-/// indistinguishable from a plain string, so `hoistedAliases` keys and
-/// `ignoredBuilds` elements round-trip through JSON (and YAML) as plain
-/// strings.
 #[test]
 fn dep_path_serializes_transparently() {
     let temp_dir = tempfile::tempdir().expect("create temporary directory");
     let modules_dir = temp_dir.path();
     let manifest = manifest_from_json(json!({
-        "layoutVersion": 5,
-        "hoistedAliases": {
-            "/accepts/1.3.7": ["accepts"],
-        },
+        "layoutVersion": 6,
         "ignoredBuilds": ["/sharp/0.32.0"],
         "publicHoistPattern": [],
     }));
-    assert_eq!(
-        manifest.hoisted_aliases
-            .as_ref()
-            .map(std::collections::BTreeMap::keys)
-            .and_then(|mut keys| keys.next()),
-        Some(&DepPath::from("/accepts/1.3.7".to_string())),
-    );
     let expected_ignored: IndexSet<DepPath> =
         std::iter::once(DepPath::from("/sharp/0.32.0".to_string())).collect();
     assert_eq!(manifest.ignored_builds.as_ref(), Some(&expected_ignored));
 
     write_modules_manifest::<Host>(modules_dir, manifest).expect("write manifest");
+    let state = pnpm_modules_yaml::read_repeat_install_state::<Host>(modules_dir).unwrap().unwrap();
+    assert_eq!(state.ignored_builds.as_ref(), Some(&expected_ignored));
     let raw: Value = modules_dir
         .join(".modules.yaml")
         .pipe(fs::read_to_string)
         .expect("read raw .modules.yaml")
         .pipe_as_ref(serde_json::from_str)
         .expect("parse raw .modules.yaml");
-    assert_eq!(
-        raw["hoistedAliases"]["/accepts/1.3.7"],
-        json!(["accepts"]),
-        "DepPath key did not serialize as a plain string",
-    );
     assert_eq!(
         raw["ignoredBuilds"],
         json!(["/sharp/0.32.0"]),
@@ -201,7 +184,7 @@ fn hoisted_locations_round_trips() {
     let temp_dir = tempfile::tempdir().expect("create temporary directory");
     let modules_dir = temp_dir.path();
     let manifest = manifest_from_json(json!({
-        "layoutVersion": 5,
+        "layoutVersion": 6,
         "hoistedLocations": {
             "/accepts/1.3.7": ["node_modules/accepts"],
             "/body-parser/1.19.0": [
@@ -242,7 +225,7 @@ fn hoisted_locations_round_trips() {
 fn absent_hoisted_locations_is_omitted_on_write() {
     let temp_dir = tempfile::tempdir().expect("create temporary directory");
     let modules_dir = temp_dir.path();
-    let manifest = manifest_from_json(json!({ "layoutVersion": 5 }));
+    let manifest = manifest_from_json(json!({ "layoutVersion": 6 }));
     assert!(manifest.hoisted_locations.is_none(), "fixture seed");
 
     write_modules_manifest::<Host>(modules_dir, manifest).expect("write manifest");

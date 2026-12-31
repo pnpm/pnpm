@@ -26,7 +26,7 @@ use pnpm_lockfile::{
     LockfileResolution,
     PackageKey,
 };
-use pnpm_modules_yaml::read_modules_layout;
+use pnpm_modules_yaml::read_modules_manifest;
 use pnpm_package_manifest::safe_read_project_manifest_from_dir;
 use pnpm_store_dir::{
     InUse,
@@ -147,7 +147,7 @@ fn read_rows(
 /// manifest does not say which case applies, so the prune reads both.
 fn load_installed_lockfiles(project: &Path, modules_dir: &Path) -> io::Result<Vec<Lockfile>> {
     let default_dir = modules_dir.join(".pnpm");
-    let virtual_store_dir = read_modules_layout::<pnpm_modules_yaml::Host>(modules_dir)
+    let virtual_store_dir = read_modules_manifest::<pnpm_modules_yaml::Host>(modules_dir)
         .map_err(io::Error::other)?
         .map(|layout| PathBuf::from(layout.virtual_store_dir))
         .filter(|dir| *dir != default_dir);

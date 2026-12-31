@@ -36,7 +36,7 @@ fn clean_removes_packages_and_pnpm_entries_but_preserves_non_pnpm_dotfiles() {
     fs::create_dir_all(node_modules.join(".pnpm")).expect("create .pnpm");
     fs::create_dir_all(node_modules.join(".cache")).expect("create .cache");
     fs::write(node_modules.join(".cache").join("data"), "x").expect("write .cache/data");
-    fs::write(node_modules.join(".modules.yaml"), "").expect("write .modules.yaml");
+    fs::write(node_modules.join(".modules.yaml"), "{}").expect("write .modules.yaml");
     let task_run_state = node_modules.join(".pnpm-task-run-state-v1");
     fs::create_dir_all(&task_run_state).expect("create the task run state directory");
     fs::write(task_run_state.join("latest.json"), "{}").expect("write latest.json");

@@ -141,7 +141,7 @@ fn is_modules_yaml_consistent(
     node_linker: pnpm_config::NodeLinker,
     included: pnpm_modules_yaml::IncludedDependencies,
 ) -> bool {
-    pnpm_modules_yaml::read_modules_layout::<Host>(modules_dir)
+    pnpm_modules_yaml::read_modules_manifest::<Host>(modules_dir)
         .ok()
         .flatten()
         .is_some_and(|modules| {
@@ -157,7 +157,7 @@ fn is_modules_yaml_layout_consistent(
     config: &Config,
     node_linker: pnpm_config::NodeLinker,
 ) -> bool {
-    pnpm_modules_yaml::read_modules_layout::<Host>(modules_dir)
+    pnpm_modules_yaml::read_modules_manifest::<Host>(modules_dir)
         .ok()
         .flatten()
         .is_some_and(|modules| super::modules_layout_consistent_with(&modules, config, node_linker))

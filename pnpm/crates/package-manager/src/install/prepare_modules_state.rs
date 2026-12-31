@@ -58,13 +58,12 @@ pub(super) struct PrepareModulesStateInputs<'a, 'install> {
 pub(super) struct PrepareRunMode {
     pub(super) resolve_only: bool,
     pub(super) installs_only: bool,
-    /// Whether the run writes `.pnpm-workspace-state-v1.json`.
+    /// Whether the run writes `.pnpm-workspace-state-v2.json`.
     pub(super) records_workspace_state: bool,
 }
 
 pub(super) struct PreparedModulesState<'install> {
-    pub(super) old_modules: Option<pnpm_modules_yaml::ModulesLayout>,
-    pub(super) previous_modules_metadata: Option<Modules>,
+    pub(super) old_modules: Option<pnpm_modules_yaml::Modules>,
     pub(super) is_inconsistent: bool,
     pub(super) lockfile_verification_override:
         Option<crate::LockfileVerificationOverride<'install>>,
@@ -89,11 +88,6 @@ pub(super) async fn prepare_modules_state<'install, Reporter: self::Reporter + '
     let old_modules =
         read_old_modules(inputs.mode.resolve_only, inputs.repeat.frozen, inputs.tree.config)?;
     let modules_manifest = old_modules.as_ref();
-    let previous_modules_metadata = read_previous_modules_metadata(
-        inputs.mode.resolve_only,
-        inputs.repeat.filtered,
-        inputs.tree.config,
-    )?;
     let drifted = modules_layout_drifted(modules_manifest, &inputs);
     let recorded_state = load_recorded_workspace_state(&inputs);
     let is_inconsistent = prepare_modules_layout::<Reporter>(&inputs, modules_manifest, drifted)?;
@@ -121,7 +115,6 @@ pub(super) async fn prepare_modules_state<'install, Reporter: self::Reporter + '
 
     Ok(Some(PreparedModulesState {
         old_modules,
-        previous_modules_metadata,
         is_inconsistent,
         lockfile_verification_override: inputs.verification.override_check,
         prior_changes: recorded.changes(inputs.tree.config),
@@ -152,7 +145,7 @@ fn recorded_workspace<'a>(
 /// Returns `is_inconsistent` as [`purge_inconsistent_modules_dir`] leaves it.
 fn prepare_modules_layout<Reporter: self::Reporter>(
     inputs: &PrepareModulesStateInputs<'_, '_>,
-    modules_manifest: Option<&pnpm_modules_yaml::ModulesLayout>,
+    modules_manifest: Option<&pnpm_modules_yaml::Modules>,
     is_inconsistent: bool,
 ) -> Result<bool, InstallError> {
     let is_inconsistent = if !inputs.mode.resolve_only && is_inconsistent {
@@ -202,7 +195,7 @@ fn prepare_modules_layout<Reporter: self::Reporter>(
 /// skills pays for the check.
 fn resync_agent_skills_when_up_to_date<Reporter: self::Reporter>(
     inputs: &PrepareModulesStateInputs<'_, '_>,
-    modules: &pnpm_modules_yaml::ModulesLayout,
+    modules: &pnpm_modules_yaml::Modules,
 ) -> Result<(), InstallError> {
     let config = inputs.tree.config;
     if config.allow_skills.is_empty()
@@ -224,7 +217,7 @@ fn resync_agent_skills_when_up_to_date<Reporter: self::Reporter>(
 async fn report_prepared_up_to_date<Reporter: self::Reporter + 'static>(
     inputs: PrepareModulesStateInputs<'_, '_>,
     wanted_lockfile: &Lockfile,
-    modules: &pnpm_modules_yaml::ModulesLayout,
+    modules: &pnpm_modules_yaml::Modules,
     carried_state: CarriedWorkspaceState,
 ) -> Result<(), InstallError> {
     resync_agent_skills_when_up_to_date::<Reporter>(&inputs, modules)?;
@@ -268,7 +261,7 @@ async fn report_prepared_up_to_date<Reporter: self::Reporter + 'static>(
 
 fn frozen_tree_inputs<'a>(
     inputs: &PrepareModulesStateInputs<'a, '_>,
-    modules_manifest: Option<&'a pnpm_modules_yaml::ModulesLayout>,
+    modules_manifest: Option<&'a pnpm_modules_yaml::Modules>,
     recorded: RecordedWorkspace<'a>,
 ) -> FrozenTreeUpToDate<'a> {
     FrozenTreeUpToDate {
@@ -300,55 +293,16 @@ fn frozen_tree_inputs<'a>(
 #[cfg(test)]
 mod tests;
 
-/// A no-op still refreshes workspace state so `verifyDepsBeforeRun` does not
-/// treat the materialized tree as stale.
-///
-/// An unreadable state file fails the install rather than reading as layout
-/// drift: the drift path purges `node_modules` (the entries the user keeps
-/// there included) and relinks the whole tree, and it would do so on every
-/// run, because the manifest it rewrites is no more readable than the one it
-/// replaced. The TypeScript CLI's `readModulesManifest` rethrows everything
-/// but `ENOENT` for the same reason.
 fn read_old_modules(
     resolve_only: bool,
     take_frozen_path: bool,
     config: &Config,
-) -> Result<Option<pnpm_modules_yaml::ModulesLayout>, InstallError> {
+) -> Result<Option<pnpm_modules_yaml::Modules>, InstallError> {
     if resolve_only && !take_frozen_path {
         return Ok(None);
     }
-    pnpm_modules_yaml::read_modules_layout::<Host>(&config.modules_dir)
+    pnpm_modules_yaml::read_modules_manifest::<Host>(&config.modules_dir)
         .map_err(InstallError::ReadModules)
-}
-
-/// A filtered install rewrites `.modules.yaml` from the selected projects'
-/// state merged over the previous file's, so losing the previous contents
-/// would drop every unselected project's entries. A file whose layout parses
-/// while some later field does not would otherwise merge against `None` and
-/// silently prune those entries, so that case fails instead.
-fn read_previous_modules_metadata(
-    resolve_only: bool,
-    filtered_install: bool,
-    config: &Config,
-) -> Result<Option<Modules>, InstallError> {
-    if resolve_only {
-        return Ok(None);
-    }
-    match pnpm_modules_yaml::read_modules_manifest::<Host>(&config.modules_dir) {
-        Ok(modules) => Ok(modules),
-        // A filtered install merges the unselected importers' entries out of
-        // this file, so it cannot proceed without it; an unfiltered install
-        // only loses the orphan hoist-link cleanup.
-        Err(error) if filtered_install => Err(InstallError::ReadModules(error)),
-        Err(error) => {
-            tracing::warn!(
-                target: "pnpm::install",
-                ?error,
-                "failed to fully parse .modules.yaml; skipping orphan hoist-link cleanup",
-            );
-            Ok(None)
-        }
-    }
 }
 
 /// The purge keys off *layout* drift only, not `included`: an included
@@ -359,7 +313,7 @@ fn read_previous_modules_metadata(
 /// is, as `pnpm rebuild` in the TypeScript CLI does, which reads the modules
 /// directory without validating its recorded settings.
 fn modules_layout_drifted(
-    modules_manifest: Option<&pnpm_modules_yaml::ModulesLayout>,
+    modules_manifest: Option<&pnpm_modules_yaml::Modules>,
     inputs: &PrepareModulesStateInputs<'_, '_>,
 ) -> bool {
     if inputs.repeat.rebuild.is_some() {

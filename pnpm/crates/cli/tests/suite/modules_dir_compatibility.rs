@@ -54,7 +54,7 @@ fn add_remove_and_update_refuse_a_modules_dir_linked_from_another_store() {
 
     let other_store = Path::new("other-store").join("v11");
     install_records(&workspace, "storeDir", &other_store);
-    let workspace_state = read_json(&workspace.join("node_modules/.pnpm-workspace-state-v1.json"));
+    let workspace_state = read_json(&workspace.join("node_modules/.pnpm-workspace-state-v2.json"));
     let recorded_store_dir = recorded_path(&workspace_state["settings"], "storeDir");
     assert!(
         recorded_store_dir.is_absolute() && recorded_store_dir.ends_with(&other_store),
@@ -95,10 +95,17 @@ fn add_refuses_a_modules_dir_with_another_layout_version() {
     install_is_positive(&workspace);
 
     let modules_yaml_path = workspace.join("node_modules/.modules.yaml");
-    let modules_yaml = fs::read_to_string(&modules_yaml_path).expect("read .modules.yaml");
-    let downgraded = modules_yaml.replace(r#""layoutVersion": 5"#, r#""layoutVersion": 4"#);
-    assert_ne!(modules_yaml, downgraded, "`.modules.yaml` should record layout version 5");
-    fs::write(&modules_yaml_path, downgraded).expect("write .modules.yaml");
+    let mut downgraded = read_json(&modules_yaml_path);
+    assert_eq!(downgraded["layoutVersion"], 6);
+    downgraded["layoutVersion"] = 5.into();
+    downgraded["prunedAt"] = "Thu, 01 Jan 1970 00:00:00 GMT".into();
+    downgraded
+        .as_object_mut()
+        .unwrap()
+        .remove("prunedAtSeconds");
+    fs::write(&modules_yaml_path, downgraded.to_string()).unwrap();
+    let old_state = workspace.join("node_modules/.pnpm-workspace-state-v1.json");
+    fs::rename(workspace.join("node_modules/.pnpm-workspace-state-v2.json"), &old_state).unwrap();
 
     assert_report_contains(
         &run_failing(&workspace, &["add", "is-negative@1.0.0"]),
@@ -109,6 +116,17 @@ fn add_refuses_a_modules_dir_with_another_layout_version() {
         ],
     );
     assert!(workspace.join("node_modules/is-positive").exists(), "add purged node_modules");
+
+    pnpm_in(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    let rebuilt = read_json(&modules_yaml_path);
+    assert_eq!(rebuilt["layoutVersion"], 6);
+    assert!(rebuilt["prunedAtSeconds"].is_u64());
+    assert!(!old_state.exists());
+    assert!(workspace.join("node_modules/.pnpm-workspace-state-v2.json").exists());
+    assert!(workspace.join("node_modules/is-positive").exists());
 
     drop((root, mock_instance));
 }
@@ -206,7 +224,7 @@ fn a_filtered_install_refuses_a_layout_drift() {
         assert_report_contains(&run_failing(&workspace, &["--filter", "root", "install"]), &[code]);
         assert!(skipped_dep.exists(), "{key}: the filtered install broke the skipped project");
         assert!(
-            workspace.join("node_modules/.pnpm-workspace-state-v1.json").exists(),
+            workspace.join("node_modules/.pnpm-workspace-state-v2.json").exists(),
             "{key}: the refused install removed the workspace state of an unchanged tree",
         );
 
@@ -243,9 +261,11 @@ fn a_filtered_install_keeps_the_records_of_a_tree_linked_from_the_v3_store() {
         .success();
 
     assert!(skipped_dep.exists(), "the filtered install broke the skipped project");
-    let current = fs::read_to_string(workspace.join("node_modules/.pnpm/lock.yaml"))
-        .expect("read the current lockfile");
-    assert!(current.contains("project-2:"), "the current lockfile dropped project-2:\n{current}");
+    let current = read_json(&workspace.join("node_modules/.pnpm/lock.yaml"));
+    assert!(
+        current["importers"].get("project-2").is_some(),
+        "the current lockfile dropped project-2:\n{current}",
+    );
     let hoisted = read_json(&modules_path)["hoistedDependencies"].to_string();
     assert!(
         hoisted.contains(r#""@pnpm.e2e/dep-of-pkg-with-1-dep@"#),
@@ -338,7 +358,7 @@ fn run_passes_verification_after_a_store_change_that_install_acts_on() {
         .assert()
         .success();
 
-    let state = read_json(&workspace.join("node_modules/.pnpm-workspace-state-v1.json"));
+    let state = read_json(&workspace.join("node_modules/.pnpm-workspace-state-v2.json"));
     let recorded_store_dir = recorded_path(&state["settings"], "storeDir");
     assert!(
         recorded_store_dir.ends_with(Path::new("pacquet-store").join("v11")),
@@ -363,7 +383,7 @@ fn the_workspace_state_records_the_configured_virtual_store_dir_under_a_global_v
     );
     install_is_positive(&workspace);
 
-    let state = read_json(&workspace.join("node_modules/.pnpm-workspace-state-v1.json"));
+    let state = read_json(&workspace.join("node_modules/.pnpm-workspace-state-v2.json"));
     let recorded = recorded_path(&state["settings"], "virtualStoreDir");
     assert!(
         recorded.is_absolute()

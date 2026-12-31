@@ -535,7 +535,7 @@ fn a_moved_tree_with_installed_registry_routes_is_not_recorded() {
 #[cfg(unix)]
 fn write_relocatable_layout(config: &Config) {
     let layout = serde_json::json!({
-        "layoutVersion": 5,
+        "layoutVersion": 6,
         "nodeLinker": "isolated",
         "included": isolated_included(),
         "hoistPattern": config.hoist_pattern,
@@ -624,7 +624,10 @@ fn a_moved_tree_cannot_trust_a_pnpmfile_with_an_older_mtime() {
             .into_owned(),
     ];
     update_workspace_state(dir.path(), &state).unwrap();
-    pnpm_testing_utils_registry::fs::set_mtime_ms(&hook, state.last_validated_timestamp - 2_000);
+    pnpm_testing_utils_registry::fs::set_mtime_ms(
+        &hook,
+        state.last_validated_timestamp / 1_000_000 - 2_000,
+    );
     let manifest = PackageManifest::from_path(dir.path().join("package.json")).unwrap();
     let projects = [(dir.path().to_path_buf(), &manifest)];
     let decision = content_check_decision(&dir, config, false, &projects);

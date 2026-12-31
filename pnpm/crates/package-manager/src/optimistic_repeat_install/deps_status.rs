@@ -159,6 +159,9 @@ fn stale_issue(check: &OptimisticRepeatInstallCheck<'_>, stale: Stale) -> String
         Stale::SettingChanged(GLOBAL_VIRTUAL_STORE_LAYOUT_VERSION_KEY) => {
             "The global virtual store layout has changed".to_string()
         }
+        Stale::SettingChanged("settingsDigest") => {
+            "One of overrides, packageExtensions or ghReleaseTools has changed".to_string()
+        }
         Stale::SettingChanged(setting) => {
             format!("The value of the {setting} setting has changed")
         }

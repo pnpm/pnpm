@@ -72,7 +72,7 @@ pub(crate) fn manifest_digest(manifest: &PackageManifest) -> String {
     value_digest(manifest.value())
 }
 
-fn value_digest(value: &serde_json::Value) -> String {
+pub(super) fn value_digest(value: &serde_json::Value) -> String {
     let mut hasher = Sha256::new();
     hash_value(&mut hasher, value);
     let mut digest = format!("{:x}", hasher.finalize());
@@ -432,13 +432,6 @@ fn shared_inputs_match(
         }
         if !settings.enable_global_virtual_store.unwrap_or(true) {
             settings.enable_global_virtual_store = None;
-        }
-        if settings.package_extensions
-            .as_ref()
-            .and_then(serde_json::Value::as_object)
-            .is_some_and(serde_json::Map::is_empty)
-        {
-            settings.package_extensions = None;
         }
         settings
     };

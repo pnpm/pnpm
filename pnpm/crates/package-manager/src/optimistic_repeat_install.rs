@@ -4,7 +4,7 @@
 //! The install logs "Already up to date" when nothing has changed,
 //! before any of the install setup runs. The check compares the content
 //! digests [`validation`] recorded in
-//! `<workspace_root>/node_modules/.pnpm-workspace-state-v1.json` with the
+//! `<workspace_root>/node_modules/.pnpm-workspace-state-v2.json` with the
 //! manifests and the lockfile, without parsing the lockfile or touching the
 //! verifier cache or resolver state while every project is still proven
 //! installed. A lockfile modified after the last validation is scanned with
@@ -292,12 +292,12 @@ fn manifest_string_field(manifest: &PackageManifest, key: &str) -> Option<String
         .map(ToString::to_string)
 }
 
-/// Whether the file at `path` may have changed at or after `cutoff_ms`. Only
+/// Whether the file at `path` may have changed at or after `cutoff_ns`. Only
 /// a state without validation records, which has no content digests, is
 /// judged this way. A file that can't be stat'd is treated as not modified, leaving a
 /// genuinely missing one to surface on the full install path.
-fn patch_modified_since(path: &Path, cutoff_ms: i64) -> bool {
-    file_mtime(path).is_some_and(|mtime| modified_at_or_after(mtime, cutoff_ms))
+fn patch_modified_since(path: &Path, cutoff_ns: i64) -> bool {
+    file_mtime(path).is_some_and(|mtime| modified_at_or_after(mtime, cutoff_ns))
 }
 
 /// The first project `scope` holds that needs a modules directory and lacks
@@ -371,9 +371,9 @@ fn pnpmfiles_drift(
                     .unwrap_or_else(|| Err(removed()));
                 return match mtime {
                     Err(removed) => Some(removed),
-                    Ok(mtime) => {
-                        modified_at_or_after(mtime, state.last_validated_timestamp).then(modified)
-                    }
+                    Ok(mtime) => (mtime.ns == state.last_validated_timestamp
+                        || modified_at_or_after(mtime, state.last_validated_timestamp))
+                    .then(modified),
                 };
             };
             match digests.of(Path::new(path)) {

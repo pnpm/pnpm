@@ -146,7 +146,7 @@ fn changing_the_lockfile_format_converts_a_warm_install() {
         .unwrap();
     let v9_text = fs::read_to_string(&lockfile_path).unwrap();
     assert!(!records_directory_inputs(&v9_text, &lockfile_path), "{v9_text}");
-    assert!(v9_text.starts_with("lockfileVersion: '9.0'"), "{v9_text}");
+    assert!(v9_text.contains(r#""lockfileVersion": "9.0""#), "{v9_text}");
 
     pnpm_in(&workspace)
         .with_arg("install")

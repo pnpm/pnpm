@@ -1488,23 +1488,20 @@ fn a_locked_peer_that_another_project_supplied_is_dropped_on_resolution() {
         .expect("save the lockfile in the v9 format");
     let text = fs::read_to_string(&lockfile_path).expect("read lockfile");
     let bound = "1.0.0(@pnpm.e2e/peer-scope-host@1.0.0)";
-    let plugin_of_b = text.find("  packages/b:").expect("packages/b importer");
-    let version_offset =
-        plugin_of_b + text[plugin_of_b..].find("version: 1.0.0\n").expect("version of the plugin");
-    let mut edited = format!(
-        "{}version: {bound}\n{}",
-        &text[..version_offset],
-        &text[version_offset + "version: 1.0.0\n".len()..],
+    let mut edited: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let plugin = "@pnpm.e2e/peer-scope-plugin";
+    edited["importers"]["packages/b"]["dependencies"][plugin]["version"] = bound.into();
+    let snapshots = edited["snapshots"].as_object_mut().unwrap();
+    snapshots
+        .remove(&format!("{plugin}@1.0.0"))
+        .expect("unbound snapshot");
+    snapshots.insert(
+        format!("{plugin}@{bound}"),
+        serde_json::json!({
+            "dependencies": {"@pnpm.e2e/peer-scope-host": "1.0.0"}
+        }),
     );
-    let unbound_snapshot = "  '@pnpm.e2e/peer-scope-plugin@1.0.0': {}\n";
-    assert!(edited.contains(unbound_snapshot), "{edited}");
-    edited = edited.replace(
-        unbound_snapshot,
-        &format!(
-            "  '@pnpm.e2e/peer-scope-plugin@{bound}':\n    dependencies:\n      '@pnpm.e2e/peer-scope-host': 1.0.0\n",
-        ),
-    );
-    fs::write(&lockfile_path, edited).expect("write the edited lockfile");
+    fs::write(&lockfile_path, edited.to_string()).expect("write the edited lockfile");
     assert_eq!(plugin_version_of_b(&lockfile_path), bound);
 
     new_pacquet_command(&workspace)

@@ -92,30 +92,6 @@ fn pruned_permission_key(
         .is_some_and(|name| !resolved.contains_key(name))
 }
 
-/// `packageExtensions` are compared as opaque `serde_json::Value`
-/// trees so the workspace-state file written by either implementation
-/// round-trips through the other. Empty maps are equivalent to absent,
-/// pacquet's [`pnpm_config::WorkspaceSettings::apply_to`] already collapses
-/// `packageExtensions: {}` to `None`, but pnpm may write `Some({})`
-/// directly, and the workspace-state file is shared across the two.
-pub(super) fn package_extensions_match(
-    state_value: Option<&serde_json::Value>,
-    current_value: Option<&serde_json::Value>,
-) -> bool {
-    fn is_empty(value: &serde_json::Value) -> bool {
-        match value {
-            serde_json::Value::Object(map) => map.is_empty(),
-            serde_json::Value::Null => true,
-            _ => false,
-        }
-    }
-    match (state_value, current_value) {
-        (None, None) => true,
-        (Some(value), None) | (None, Some(value)) => is_empty(value),
-        (Some(state_value), Some(current_value)) => state_value == current_value,
-    }
-}
-
 /// pnpm v11 records each patch file resolved against the workspace
 /// directory, `..` segments collapsed; pacquet records it as configured. Two
 /// such paths match when they are the same path once joined to

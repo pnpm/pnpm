@@ -9,7 +9,7 @@ use pnpm_config::{
 };
 use pnpm_modules_yaml::{
     LayoutVersion,
-    ModulesLayout,
+    Modules,
     NodeLinker as ModulesNodeLinker,
 };
 use std::path::Path;
@@ -36,7 +36,7 @@ fn an_unreadable_modules_manifest_is_refused() {
 #[test]
 fn a_manifest_without_a_node_linker_is_an_isolated_layout() {
     let config = Config::new();
-    let modules = ModulesLayout {
+    let modules = Modules {
         layout_version: Some(LayoutVersion),
         store_dir: config.store_dir.display().to_string(),
         virtual_store_dir: config
@@ -47,14 +47,13 @@ fn a_manifest_without_a_node_linker_is_an_isolated_layout() {
         hoist_pattern: config.hoist_pattern.clone(),
         public_hoist_pattern: config.public_hoist_pattern.clone(),
         node_linker: None,
-        ..ModulesLayout::default()
+        ..Modules::default()
     };
     let isolated = refuse_drifted_modules_dir(Some(&modules), &config, NodeLinker::Isolated);
     assert!(isolated.is_ok(), "{isolated:?}");
     let hoisted = refuse_drifted_modules_dir(Some(&modules), &config, NodeLinker::Hoisted);
     assert!(matches!(hoisted, Err(InstallError::NodeLinkerDiff)), "{hoisted:?}");
-    let recorded_hoisted =
-        ModulesLayout { node_linker: Some(ModulesNodeLinker::Hoisted), ..modules };
+    let recorded_hoisted = Modules { node_linker: Some(ModulesNodeLinker::Hoisted), ..modules };
     let result = refuse_drifted_modules_dir(Some(&recorded_hoisted), &config, NodeLinker::Isolated);
     assert!(matches!(result, Err(InstallError::NodeLinkerDiff)), "{result:?}");
 }

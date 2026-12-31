@@ -17,7 +17,7 @@ use pnpm_modules_yaml::{
     AllowBuildValue,
     IncludedDependencies,
     LayoutVersion,
-    ModulesLayout,
+    Modules,
 };
 use pnpm_package_manifest::PackageManifest;
 use pnpm_workspace_state::{
@@ -69,6 +69,7 @@ fn purge_removes_directory_links_without_following_them() {
     let link_target = dir.path().join("link-target");
     fs::create_dir_all(modules_dir.join("plain-dir")).unwrap();
     fs::write(modules_dir.join("plain-file"), "").unwrap();
+    fs::write(modules_dir.join(pnpm_workspace_state::WORKSPACE_STATE_FILENAME), "{}").unwrap();
     fs::create_dir_all(&link_target).unwrap();
     fs::write(link_target.join("package.json"), "{}").unwrap();
     pnpm_fs::symlink_dir(&link_target, &modules_dir.join("linked-dep")).unwrap();
@@ -119,7 +120,7 @@ const TWO_SLOTS: &str =
 
 /// The `hoistedLocations` of a package the hoisted linker placed outside the
 /// tree, and a record no install can have written.
-const HOISTED_OUTSIDE: &str = "hoistedLocations:\n  a@1.0.0:\n    - ../outside\n";
+const HOISTED_OUTSIDE: &str = r#"{"hoistedLocations":{"a@1.0.0":["../outside"]}}"#;
 const UNREADABLE_RECORD: &str = "hoistedLocations: [";
 
 fn parse_lockfile(yaml: &str) -> Lockfile {
@@ -134,8 +135,8 @@ const INCLUDED: IncludedDependencies = IncludedDependencies {
 };
 
 /// The `.modules.yaml` an install records for a tree nothing has to be done to.
-fn recorded_modules(config: &Config, node_linker: NodeLinker) -> ModulesLayout {
-    ModulesLayout {
+fn recorded_modules(config: &Config, node_linker: NodeLinker) -> Modules {
+    Modules {
         hoist_pattern: config.hoist_pattern.clone(),
         included: INCLUDED,
         layout_version: Some(LayoutVersion),
@@ -143,7 +144,7 @@ fn recorded_modules(config: &Config, node_linker: NodeLinker) -> ModulesLayout {
             NodeLinker::Hoisted => pnpm_modules_yaml::NodeLinker::Hoisted,
             _ => pnpm_modules_yaml::NodeLinker::Isolated,
         }),
-        pruned_at: httpdate::fmt_http_date(SystemTime::now()),
+        pruned_at: crate::prune_virtual_store::epoch_seconds(SystemTime::now()),
         public_hoist_pattern: config.public_hoist_pattern.clone(),
         store_dir: config.store_dir.display().to_string(),
         virtual_store_dir: config
@@ -157,7 +158,7 @@ fn recorded_modules(config: &Config, node_linker: NodeLinker) -> ModulesLayout {
 
 fn short_circuits_over(
     site: (&Path, &'static Config, NodeLinker),
-    modules: &ModulesLayout,
+    modules: &Modules,
     recorded: RecordedWorkspace<'_>,
 ) -> bool {
     let (workspace_root, config, node_linker) = site;
@@ -205,7 +206,7 @@ fn short_circuits_over_a_bin(
     fs::create_dir_all(&config.modules_dir).expect("create the modules dir");
     fs::write(
         config.modules_dir.join(pnpm_modules_yaml::MODULES_FILENAME),
-        format!("hoistedLocations:\n  nested@1.0.0:\n    - {HOISTED_LOCATION}\n"),
+        serde_json::json!({"hoistedLocations":{"nested@1.0.0":[HOISTED_LOCATION]}}).to_string(),
     )
     .expect("write the modules manifest");
     let manifest =
@@ -246,7 +247,7 @@ fn short_circuits_over_allow_builds(
     let manifest =
         PackageManifest::from_value(project_root.join("package.json"), serde_json::json!({}));
     let projects = [(project_root.clone(), &manifest)];
-    let modules = ModulesLayout {
+    let modules = Modules {
         allow_builds: Some(
             recorded
                 .iter()
@@ -504,20 +505,20 @@ fn source_date_epoch_stamps_and_evaluates_pruned_at_against_capped_clock() {
     let future_epoch = now + Duration::from_hours(1);
     let mut config = Config::new();
     let mut prior = recorded_modules(&config, NodeLinker::Isolated);
-    prior.pruned_at = httpdate::fmt_http_date(now - Duration::from_mins(1));
+    prior.pruned_at = crate::prune_virtual_store::epoch_seconds(now - Duration::from_mins(1));
 
     assert_eq!(
         pruned_at(Some(&prior), false, now, Some(epoch)),
-        httpdate::fmt_http_date(epoch),
+        crate::prune_virtual_store::epoch_seconds(epoch),
         "SOURCE_DATE_EPOCH overrides prior prunedAt even when no sweep ran",
     );
     assert_eq!(
         pruned_at(Some(&prior), false, now, Some(future_epoch)),
-        httpdate::fmt_http_date(now),
+        crate::prune_virtual_store::epoch_seconds(now),
         "a future SOURCE_DATE_EPOCH is capped to now",
     );
 
-    prior.pruned_at = httpdate::fmt_http_date(epoch);
+    prior.pruned_at = crate::prune_virtual_store::epoch_seconds(epoch);
     config.source_date_epoch = Some(epoch);
     assert!(
         !modules_cache_prune_due(&config, Some(&prior)),

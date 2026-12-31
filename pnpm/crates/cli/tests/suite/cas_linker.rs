@@ -108,7 +108,7 @@ fn cas_install_runs_scripts_bins_and_children_without_installed_packages() {
         .without_env("NODE_OPTIONS")
         .assert()
         .success();
-    assert!(workspace.join("node_modules/.pnpm-workspace-state-v1.json").is_file());
+    assert!(workspace.join("node_modules/.pnpm-workspace-state-v2.json").is_file());
     let loader_mtime = fs::metadata(workspace.join("node_modules/.pnpm/.store-loader.mjs"))
         .unwrap()
         .modified()

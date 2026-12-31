@@ -112,7 +112,7 @@ fn record_hoisted_install(modules_dir: &Path) {
     modules.node_linker = Some(NodeLinker::Hoisted);
     write_modules_manifest::<Host>(modules_dir, modules).expect("write .modules.yaml");
 
-    let state_path = modules_dir.join(".pnpm-workspace-state-v1.json");
+    let state_path = modules_dir.join(".pnpm-workspace-state-v2.json");
     let mut state: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&state_path).expect("read workspace state"))
             .expect("parse workspace state");

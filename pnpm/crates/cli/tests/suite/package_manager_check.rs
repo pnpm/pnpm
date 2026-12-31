@@ -1,9 +1,6 @@
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
-use pnpm_lockfile::{
-    EnvLockfile,
-    PackageKey,
-};
+use pnpm_lockfile::EnvLockfile;
 use pnpm_testing_utils_registry::{
     bin::{
         AddMockedRegistry,
@@ -232,10 +229,7 @@ fn a_command_outside_the_install_family_records_the_pinned_package_manager() {
     let output = run(pacquet, root.path(), &EXEC_NODE_VERSION);
 
     assert_success(&output);
-    let lockfile =
-        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read the written lockfile");
-    assert_contains(&lockfile, "packageManagerDependencies:");
-    assert_contains(&lockfile, &format!("pnpm@{}", pnpm_config::PNPM_VERSION));
+    crate::_utils::assert_pnpm_pin(&workspace, pnpm_config::PNPM_VERSION);
     drop((root, npmrc_info));
 }
 
@@ -260,26 +254,7 @@ fn a_package_yaml_project_records_the_pinned_package_manager() {
     let output = run(pacquet, root.path(), &["install", "--lockfile-only"]);
 
     assert_success(&output);
-    let env_lockfile = EnvLockfile::read(&workspace)
-        .expect("read the written env lockfile")
-        .expect("the env lockfile should have been written");
-    let recorded = env_lockfile.importers[EnvLockfile::ROOT_IMPORTER_KEY]
-        .package_manager_dependencies
-        .as_ref()
-        .expect("packageManagerDependencies should be recorded");
-    assert_eq!(recorded["pnpm"].version, pnpm_config::PNPM_VERSION);
-    let pinned: PackageKey = format!("pnpm@{}", recorded["pnpm"].version)
-        .parse()
-        .expect("parse the pinned pnpm package key");
-    assert!(
-        env_lockfile.packages
-            .get(&pinned)
-            .expect("the pinned pnpm package should be recorded")
-            .resolution
-            .checkable_integrity()
-            .is_some(),
-        "the env lockfile must pin the pnpm package by integrity",
-    );
+    crate::_utils::assert_pnpm_pin(&workspace, pnpm_config::PNPM_VERSION);
     drop((root, npmrc_info));
 }
 
@@ -293,7 +268,7 @@ fn a_package_yaml_project_without_a_pin_writes_no_env_lockfile() {
     assert_success(&output);
     let lockfile =
         fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read the written lockfile");
-    assert!(!lockfile.contains("packageManagerDependencies:"), "{lockfile}");
+    assert!(!lockfile.contains("packageManagerDependencies"), "{lockfile}");
 }
 
 /// Adding a pnpm pin to a project whose dependencies are already installed
@@ -330,10 +305,7 @@ fn adding_a_pin_to_an_up_to_date_project_records_the_package_manager() {
     let output = run(pinned, root.path(), &["install"]);
 
     assert_success(&output);
-    let lockfile =
-        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read the written lockfile");
-    assert_contains(&lockfile, "packageManagerDependencies:");
-    assert_contains(&lockfile, &format!("pnpm@{}", pnpm_config::PNPM_VERSION));
+    crate::_utils::assert_pnpm_pin(&workspace, pnpm_config::PNPM_VERSION);
     drop((root, npmrc_info));
 }
 

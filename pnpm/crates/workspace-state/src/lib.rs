@@ -1,14 +1,12 @@
 #![cfg_attr(dylint_lib = "perfectionist", feature(register_tool))]
 #![cfg_attr(dylint_lib = "perfectionist", register_tool(perfectionist))]
 
-//! Read and write pnpm's `node_modules/.pnpm-workspace-state-v1.json`.
+//! Read and write pnpm's `node_modules/.pnpm-workspace-state-v2.json`.
 //!
 //! The file records what an install actually used (project list,
 //! resolved settings, pnpmfiles, ...) so the next `pnpm run` invocation
 //! can decide whether `node_modules` is still up to date without
-//! re-resolving anything. Matching the on-disk shape byte-for-byte lets
-//! pnpm read state written by pacquet, which is what lets
-//! `verify-deps-before-run` stay enabled.
+//! re-resolving anything.
 
 use derive_more::{
     Display,
@@ -41,9 +39,9 @@ use std::{
 };
 
 /// Basename of the workspace-state file, written inside `node_modules/`.
-pub const WORKSPACE_STATE_FILENAME: &str = ".pnpm-workspace-state-v1.json";
+pub const WORKSPACE_STATE_FILENAME: &str = ".pnpm-workspace-state-v2.json";
 
-/// `<workspace_dir>/node_modules/.pnpm-workspace-state-v1.json`.
+/// `<workspace_dir>/node_modules/.pnpm-workspace-state-v2.json`.
 #[must_use]
 pub fn get_file_path(workspace_dir: &Path) -> PathBuf {
     workspace_dir.join("node_modules").join(WORKSPACE_STATE_FILENAME)
@@ -87,14 +85,11 @@ pub struct ConfigDependencyDetail {
     pub integrity: String,
 }
 
-/// Typed view of `.pnpm-workspace-state-v1.json`.
-///
-/// `lastValidatedTimestamp` is JS `Date.now()` (milliseconds since the
-/// Unix epoch) so pnpm's freshness checks (`mtime > lastValidated`)
-/// stay consistent across the two implementations.
+/// Typed view of `.pnpm-workspace-state-v2.json`.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceState {
+    /// Nanoseconds since the Unix epoch.
     pub last_validated_timestamp: i64,
     pub projects: BTreeMap<String, ProjectEntry>,
     pub pnpmfiles: Vec<String>,
@@ -237,29 +232,21 @@ pub struct FileSignature {
     pub digest: String,
 }
 
-/// Subset of pnpm's config keys that its deps-status check compares to
-/// the live config before allowing the fast-path.
-///
-/// Every field is `Option` so pacquet can omit settings it does not
-/// track yet. pnpm iterates its full set of workspace-state setting
-/// keys and reads an omitted key as `undefined`, so a key pacquet omits
-/// stays compatible only while pnpm's resolved value for it is also
-/// `undefined`. Match what the install actually used, if pacquet's
-/// resolved value differs from pnpm's, pnpm correctly reinstalls.
+/// Installation inputs used to validate or refresh the workspace state.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(
     dylint_lib = "perfectionist",
     expect(
         perfectionist::too_many_struct_fields,
-        reason = "The fields mirror settings recorded in pnpm-workspace-state-v1.json."
+        reason = "The fields mirror settings recorded in pnpm-workspace-state-v2.json."
     )
 )]
 pub struct WorkspaceStateSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow_builds: Option<BTreeMap<String, serde_json::Value>>,
     /// The `skills` decisions of `permissions`, recorded only when there
-    /// are any. pnpm v11 has no such setting. A decision is a boolean, or
+    /// are any. A decision is a boolean, or
     /// the skills the package may link when the entry names them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow_skills: Option<BTreeMap<String, serde_json::Value>>,
@@ -314,12 +301,12 @@ pub struct WorkspaceStateSettings {
     pub extend_node_path: Option<bool>,
     /// The directory a configured `globalVirtualStoreDir` resolves to,
     /// recorded only when set, for the reason given on [`Self::store_dir`].
-    /// pnpm v11 has no such setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub global_virtual_store_dir: Option<String>,
-    /// The hash of each `ghReleaseTools` entry, by `<owner>/<repo>`.
+    /// Digest of overrides, package extensions and release tools. Other settings
+    /// can be checked or carried forward individually during a partial install.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gh_release_tools: Option<BTreeMap<String, String>>,
+    pub settings_digest: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hoist_pattern: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -328,8 +315,7 @@ pub struct WorkspaceStateSettings {
     /// records. A state that records a list is out of date.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ignored_optional_dependencies: Option<Vec<String>>,
-    /// `addMissingPeerTypes`, recorded only while it is on. pnpm v11 has no
-    /// such setting.
+    /// `addMissingPeerTypes`, recorded only while it is on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub add_missing_peer_types: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -345,13 +331,10 @@ pub struct WorkspaceStateSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lockfile_include_resolution_settings: Option<bool>,
     /// `lockfile.integrityTarget`, recorded only while it is not the
-    /// default. pnpm v11 has no such setting.
+    /// default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lockfile_integrity_target: Option<String>,
     /// Minutes a published version must age before it may be installed.
-    /// pnpm resolves this to a concrete `24 * 60` default, so it must be
-    /// recorded for pnpm's all-key freshness check to stay on the fast
-    /// path after a pacquet install.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minimum_release_age: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -372,7 +355,7 @@ pub struct WorkspaceStateSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minimum_release_age_strict: Option<bool>,
     /// `referenceTime`, the fixed time lockfile verification checks
-    /// at. pnpm v11 has no such setting.
+    /// at.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference_time: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -383,10 +366,6 @@ pub struct WorkspaceStateSettings {
     pub node_linker_excluded: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub optional: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub overrides: Option<BTreeMap<String, String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub package_extensions: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub patched_dependencies: Option<IndexMap<String, String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -434,15 +413,14 @@ pub struct WorkspaceStateSettings {
     /// `runtimeOnFail`, recorded only when set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtime_on_fail: Option<RuntimeOnFail>,
-    /// `skills.dirs`, recorded only when set. pnpm v11 has no such setting.
+    /// `skills.dirs`, recorded only when set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skills_dirs: Option<Vec<String>>,
-    /// `skills.gitignore`, recorded only while it is off. pnpm v11 has no
-    /// such setting.
+    /// `skills.gitignore`, recorded only while it is off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skills_gitignore: Option<bool>,
     /// Configured `tools.<name>.mirror` / `channels` runtime mirrors, recorded
-    /// only when set. pnpm v11 has no such setting.
+    /// only when set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_mirrors: Option<BTreeMap<String, String>>,
     /// The store directory a configured `storeDir` resolves to, recorded
@@ -563,20 +541,15 @@ pub enum UpdateWorkspaceStateError {
     WriteFile { path: PathBuf, source: io::Error },
 }
 
-/// Write `state` to `<workspace_dir>/node_modules/.pnpm-workspace-state-v1.json`.
+/// Write `state` to `<workspace_dir>/node_modules/.pnpm-workspace-state-v2.json`.
 ///
 /// Writes to a temporary file in the same directory, then atomically
-/// renames it into place, so a concurrent reader (pnpm or pacquet)
+/// renames it into place, so a concurrent reader
 /// never observes a half-written file
 /// ([#12020](https://github.com/pnpm/pnpm/issues/12020)). Two pnpm
 /// processes installing one workspace at once both write it, so the
 /// rename retries the transient lock errors Windows raises for the other
 /// writer's handle.
-///
-/// The serialized bytes are `JSON.stringify(state, undefined, 2) + '\n'`:
-/// `serde_json`'s pretty printer uses the same 2-space indent and `": "`
-/// separator as JS, so the on-disk bytes round-trip cleanly between the
-/// two writers.
 pub fn update_workspace_state(
     workspace_dir: &Path,
     state: &WorkspaceState,
@@ -600,17 +573,15 @@ pub fn update_workspace_state_in_modules(
             path: parent.to_path_buf(),
             source,
         })?;
-    let mut serialized =
-        serde_json::to_string_pretty(state).map_err(UpdateWorkspaceStateError::SerializeJson)?;
-    serialized.push('\n');
+    let serialized = serde_json::to_vec(state).map_err(UpdateWorkspaceStateError::SerializeJson)?;
     let write = |source| UpdateWorkspaceStateError::WriteFile { path: file_path.clone(), source };
     let mut temp = pnpm_fs::umask_named_tempfile_in(parent).map_err(write)?;
-    temp.write_all(serialized.as_bytes()).map_err(write)?;
+    temp.write_all(&serialized).map_err(write)?;
     let temp = temp.into_temp_path();
     pnpm_fs::rename_with_retry(&temp, &file_path).map_err(write)
 }
 
-/// Read the workspace state file at `<workspace_dir>/node_modules/.pnpm-workspace-state-v1.json`.
+/// Read the workspace state file at `<workspace_dir>/node_modules/.pnpm-workspace-state-v2.json`.
 ///
 /// Returns `Ok(None)` when the file does not exist.
 pub fn load_workspace_state(
@@ -649,23 +620,11 @@ pub enum LoadWorkspaceStateError {
     ParseJson { path: PathBuf, source: serde_json::Error },
 }
 
-/// Wall-clock milliseconds since the Unix epoch, matching JS
-/// `Date.now()` and the `lastValidatedTimestamp` value pnpm writes.
-///
-/// Saturates at `i64::MAX` because the JSON field is signed and the year
-/// 2038-pre-292277026596 range is the only one that matters.
+/// Nanoseconds since the Unix epoch, saturating at the upper bound of a signed timestamp.
 #[must_use]
-pub fn now_millis() -> i64 {
-    millis_since_epoch(SystemTime::now())
-}
-
-/// Milliseconds since the Unix epoch of `time`, in the same units as
-/// [`now_millis`]. Lets a caller that reads the clock through a
-/// dependency-injection seam produce the value the state file records.
-#[must_use]
-pub fn millis_since_epoch(time: SystemTime) -> i64 {
-    let millis = time.duration_since(UNIX_EPOCH).map_or(0, |duration| duration.as_millis());
-    i64::try_from(millis).unwrap_or(i64::MAX)
+pub fn nanos_since_epoch(time: SystemTime) -> i64 {
+    let nanos = time.duration_since(UNIX_EPOCH).map_or(0, |duration| duration.as_nanos());
+    i64::try_from(nanos).unwrap_or(i64::MAX)
 }
 
 #[cfg(test)]

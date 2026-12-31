@@ -219,7 +219,7 @@ fn record_pruned_exclusions(
     );
 }
 
-/// Persist `.pnpm-workspace-state-v1.json`, warning instead of failing
+/// Persist `.pnpm-workspace-state-v2.json`, warning instead of failing
 /// the command when the write is lost.
 ///
 /// The state file is a cache: the next command's content check
@@ -244,7 +244,7 @@ pub(crate) fn update_workspace_state_or_warn<Reporter: self::Reporter>(
     }
 }
 
-/// Remove the current lockfile and `.pnpm-workspace-state-v1.json`, which
+/// Remove the current lockfile and `.pnpm-workspace-state-v2.json`, which
 /// vouch for a tree an install has replaced without recording it. The next
 /// install then relinks. A lost removal warns, as
 /// [`update_workspace_state_or_warn`] does for a lost write, and names the
@@ -267,7 +267,7 @@ pub(crate) fn forget_installed_state<Reporter: self::Reporter>(
     }
 }
 
-/// Removes `.pnpm-workspace-state-v1.json` before a run changes
+/// Removes `.pnpm-workspace-state-v2.json` before a run changes
 /// `node_modules`. A run that stops before it records the tree again leaves
 /// no state behind, so the next install links the whole tree instead of
 /// reporting it up to date. Every pass that changes the tree calls
@@ -491,7 +491,7 @@ pub(crate) fn build_workspace_state<Sys: Clock>(
     node_linker: NodeLinker,
     settings: pnpm_workspace_state::WorkspaceStateSettings,
     project_manifests: crate::DeclaredManifests<'_>,
-    filesystem_now_ms: Option<i64>,
+    filesystem_now_ns: Option<i64>,
 ) -> WorkspaceState {
     let project_manifests = project_manifests.as_slice();
     let mut state = WorkspaceState {
@@ -499,7 +499,7 @@ pub(crate) fn build_workspace_state<Sys: Clock>(
             workspace_root,
             config,
             project_manifests,
-            filesystem_now_ms,
+            filesystem_now_ns,
         ),
         projects: build_projects_map(project_manifests),
         pnpmfiles: crate::install_state::current_pnpmfiles(workspace_root, config),

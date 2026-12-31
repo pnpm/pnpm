@@ -15,21 +15,17 @@ pnpm-diagnostics = { workspace = true }
 pnpm-fs = { workspace = true }
 
 derive_more = { workspace = true }
-httpdate = { workspace = true }
 indexmap = { workspace = true }
 pathdiff = { workspace = true }
-pipe-trait = { workspace = true }
 serde = { workspace = true }
-serde-saphyr = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
 pnpm-testing-utils = { workspace = true }
 
-jiff = { workspace = true }
+pipe-trait = { workspace = true }
 pretty_assertions = { workspace = true }
 tempfile = { workspace = true }
-text-block-macros = { workspace = true }
 
 [lints]
 workspace = true

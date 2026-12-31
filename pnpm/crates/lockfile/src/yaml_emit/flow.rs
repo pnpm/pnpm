@@ -5,8 +5,8 @@
 //! readers, while a JSON reader that allows the trailing comma parses it
 //! several times faster. A tab is a tenth of the file's bytes smaller than
 //! two spaces and is separation whitespace inside a flow collection, where
-//! YAML allows it. The layout follows the block emitter's: a blank line
-//! between the entries of the top-level map and of `projects` and `packages`,
+//! YAML allows it. A blank line separates
+//! the entries of the top-level map and of `projects` and `packages`,
 //! and the keys [`is_single_line_map`] and [`is_single_line_key`] name on one
 //! line. Every other map is written one entry per line and closes with its own
 //! `},` line, so two branches that change adjacent entries or different fields
@@ -33,6 +33,73 @@ enum Layout {
     OneLine,
 }
 
+/// Render package entries independently so the full package graph never
+/// needs to coexist with a second copy as JSON values.
+pub(crate) fn write_next(
+    header: &impl serde::Serialize,
+    packages: &std::collections::HashMap<crate::PackageKey, crate::NextPackageOut<'_>>,
+) -> Result<String, serde_json::Error> {
+    let mut document = serde_json::to_value(header)?;
+    crate::prune_time(&mut document);
+    let (Value::Object(root), _) = super::sort_lockfile_keys(document) else {
+        unreachable!("lockfile headers are objects")
+    };
+    let mut out = String::from("{");
+    let mut pending = !packages.is_empty();
+    for (key, value) in &root {
+        if pending && super::priority_cmp(&super::ROOT_KEYS, key, "packages").is_gt() {
+            write_packages(&mut out, packages)?;
+            pending = false;
+        }
+        if out.len() > 1 {
+            out.push('\n');
+        }
+        write_entry(&mut out, (key, value), 0);
+    }
+    if pending {
+        write_packages(&mut out, packages)?;
+    }
+    out.push_str("\n}\n");
+    Ok(out)
+}
+
+fn write_packages(
+    out: &mut String,
+    packages: &std::collections::HashMap<crate::PackageKey, crate::NextPackageOut<'_>>,
+) -> Result<(), serde_json::Error> {
+    let mut entries: Vec<_> = packages
+        .iter()
+        .map(|(key, entry)| (crate::next_reference(key, &key.suffix), entry))
+        .collect();
+    entries.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+    out.push_str("\n\n\t\"packages\": {");
+    let render = |(key, entry): &(String, &crate::NextPackageOut<'_>)| {
+        let value = super::next_order::sort_next_package(serde_json::to_value(entry)?);
+        let mut text = String::new();
+        write_entry(&mut text, (key, &value), 1);
+        Ok::<_, serde_json::Error>(text)
+    };
+    if entries.len() < PARALLEL_ENTRY_THRESHOLD {
+        for (index, entry) in entries.iter().enumerate() {
+            separate(out, index, true);
+            out.push_str(&render(entry)?);
+        }
+    } else {
+        for (batch, chunk) in entries.chunks(PARALLEL_ENTRY_THRESHOLD).enumerate() {
+            let parts = chunk
+                .par_iter()
+                .map(render)
+                .collect::<Result<Vec<_>, _>>()?;
+            for (index, text) in parts.into_iter().enumerate() {
+                separate(out, batch * PARALLEL_ENTRY_THRESHOLD + index, true);
+                out.push_str(&text);
+            }
+        }
+    }
+    out.push_str("\n\t},");
+    Ok(())
+}
+
 /// Render a sorted next-format document.
 pub(super) fn to_string(value: &Value) -> String {
     let mut out = String::new();
@@ -42,7 +109,7 @@ pub(super) fn to_string(value: &Value) -> String {
 }
 
 /// `key` is the map key the value is bound to, which drives the one-line
-/// and blank-line decisions as it does in the block emitter.
+/// and blank-line decisions.
 fn write_value(out: &mut String, value: &Value, level: usize, layout: Layout, key: Option<&str>) {
     match value {
         Value::Object(map) => write_map(out, map, level, layout, key),
@@ -135,7 +202,7 @@ fn write_one_line_map(out: &mut String, map: &Map<String, Value>, level: usize) 
 }
 
 /// A list is one entry per line, except an empty one, one inside a one-line
-/// map, and one under a key the block emitter writes on one line.
+/// map, and one under a key that takes a single line.
 fn write_list(out: &mut String, items: &[Value], level: usize, layout: Layout, key: Option<&str>) {
     let one_line = items.is_empty()
         || layout == Layout::OneLine

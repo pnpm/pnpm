@@ -1,29 +1,17 @@
-//! Pacquet-side tests that use dependency injection to drive I/O outcomes
-//! and time-dependent branches that are awkward or impossible to provoke
-//! with the real filesystem. Each fake implements only the capability
-//! trait the function under test consumes, so a read fake never has to
-//! declare `write`. This is the interface-segregation refinement of the
-//! lumped `FsApi` pattern at
-//! <https://github.com/KSXGitHub/parallel-disk-usage/blob/2aa39917f9/src/app/hdd.rs#L25-L35>.
+//! Manifest I/O tests with injected filesystem errors.
 
 use pipe_trait::Pipe;
 use pnpm_modules_yaml::{
-    Clock,
     DepPath,
     FsCreateDirAll,
     FsReadToString,
     FsWrite,
     Modules,
-    read_modules_layout,
     read_modules_manifest,
     write_modules_manifest,
 };
 use pretty_assertions::assert_eq;
-use std::{
-    path::Path,
-    time::SystemTime,
-};
-use text_block_macros::text_block;
+use std::path::Path;
 
 /// `read_modules_manifest` should map a non-`NotFound` I/O error from
 /// `read_to_string` to `ReadModulesError::ReadFile`.
@@ -37,11 +25,6 @@ fn read_propagates_non_not_found_io_error() {
             Err(io::Error::new(io::ErrorKind::PermissionDenied, "mocked"))
         }
     }
-    impl Clock for FailingRead {
-        fn now() -> SystemTime {
-            unreachable!("clock must not be called when read_to_string fails");
-        }
-    }
 
     let err = "/dev/null/unused"
         .pipe(Path::new)
@@ -51,10 +34,8 @@ fn read_propagates_non_not_found_io_error() {
     assert!(matches!(err, pnpm_modules_yaml::ReadModulesError::ReadFile { .. }));
 }
 
-/// `read_modules_manifest` should surface a YAML parse failure as
-/// `ReadModulesError::ParseYaml`.
 #[test]
-fn read_propagates_parse_error() {
+fn malformed_manifest_requires_rebuild() {
     use std::io;
 
     struct BadYamlContent;
@@ -63,21 +44,12 @@ fn read_propagates_parse_error() {
             Ok("{ this is not valid yaml or json".to_string())
         }
     }
-    impl Clock for BadYamlContent {
-        fn now() -> SystemTime {
-            unreachable!("clock must not be called when YAML parsing fails");
-        }
-    }
 
-    let err = "/dev/null/unused"
-        .pipe(Path::new)
-        .pipe(read_modules_manifest::<BadYamlContent>)
-        .expect_err("expected error");
-    eprintln!("error: {err}");
-    assert!(matches!(err, pnpm_modules_yaml::ReadModulesError::ParseYaml { .. }));
+    let error = read_modules_manifest::<BadYamlContent>(Path::new("/dev/null/unused")).unwrap_err();
+    assert!(matches!(error, pnpm_modules_yaml::ReadModulesError::Recreate { .. }));
 }
 
-/// A YAML document that parses to `null` should yield `Ok(None)`.
+/// A JSON document that parses to `null` should yield `Ok(None)`.
 #[test]
 fn read_returns_none_for_null_document() {
     use std::io;
@@ -86,11 +58,6 @@ fn read_returns_none_for_null_document() {
     impl FsReadToString for NullDocContent {
         fn read_to_string(_: &Path) -> io::Result<String> {
             Ok("null\n".to_string())
-        }
-    }
-    impl Clock for NullDocContent {
-        fn now() -> SystemTime {
-            unreachable!("clock must not be called when document is null");
         }
     }
 
@@ -153,11 +120,6 @@ fn write_propagates_write_error() {
     assert!(matches!(err, pnpm_modules_yaml::WriteModulesError::WriteFile { .. }));
 }
 
-/// `LayoutVersion` is a unit type pinned to `5`, and a manifest naming
-/// any other layout reads as `None`, the same signal a missing
-/// `layoutVersion` carries, which the install reacts to by rebuilding
-/// `node_modules`. Rejecting the whole manifest instead would fail the
-/// install, since an unreadable state file is an error.
 #[test]
 fn read_reports_an_incompatible_layout_version_as_no_layout() {
     use std::io;
@@ -165,12 +127,7 @@ fn read_reports_an_incompatible_layout_version_as_no_layout() {
     struct LegacyVersion;
     impl FsReadToString for LegacyVersion {
         fn read_to_string(_: &Path) -> io::Result<String> {
-            Ok("layoutVersion: 4\n".to_string())
-        }
-    }
-    impl Clock for LegacyVersion {
-        fn now() -> SystemTime {
-            SystemTime::UNIX_EPOCH
+            Ok(r#"{"layoutVersion":5,"prunedAt":"Thu, 01 Jan 1970 00:00:00 GMT"}"#.to_string())
         }
     }
 
@@ -180,15 +137,6 @@ fn read_reports_an_incompatible_layout_version_as_no_layout() {
         .expect("read manifest")
         .expect("manifest exists");
     assert_eq!(manifest.layout_version, None);
-
-    // `ModulesLayout` carries its own copy of the field, and it is the
-    // one the install's drift check reads.
-    let layout = "/dev/null/unused"
-        .pipe(Path::new)
-        .pipe(read_modules_layout::<LegacyVersion>)
-        .expect("read layout")
-        .expect("layout exists");
-    assert_eq!(layout.layout_version, None);
 }
 
 /// `ignoredBuilds` deserializes into an [`IndexSet`]: the on-disk array
@@ -204,21 +152,8 @@ fn ignored_builds_dedups_and_preserves_insertion_order() {
     struct DupIgnored;
     impl FsReadToString for DupIgnored {
         fn read_to_string(_: &Path) -> io::Result<String> {
-            Ok(text_block! {
-                "layoutVersion: 5"
-                "ignoredBuilds:"
-                "  - /b@1"
-                "  - /a@1"
-                "  - /b@1"
-                "  - /c@1"
-                "  - /a@1"
-            }
-            .to_string())
-        }
-    }
-    impl Clock for DupIgnored {
-        fn now() -> SystemTime {
-            SystemTime::UNIX_EPOCH
+            Ok(r#"{"layoutVersion":6,"ignoredBuilds":["/b@1","/a@1","/b@1","/c@1","/a@1"]}"#
+                .to_string())
         }
     }
 
@@ -234,36 +169,4 @@ fn ignored_builds_dedups_and_preserves_insertion_order() {
         .map(DepPath::as_str)
         .collect();
     assert_eq!(ignored, ["/b@1", "/a@1", "/c@1"]);
-}
-
-/// `read_modules_manifest` fills in a missing `prunedAt` from the
-/// injected [`Clock`] capability, formatting it as an HTTP date.
-/// This test pins the formatted output by faking the clock to a known
-/// instant, since `SystemTime::now()` is otherwise non-deterministic.
-#[test]
-fn read_fills_pruned_at_from_clock_when_missing() {
-    use std::io;
-
-    struct FakeClock;
-    impl FsReadToString for FakeClock {
-        fn read_to_string(_: &Path) -> io::Result<String> {
-            Ok("layoutVersion: 5\n".to_string())
-        }
-    }
-    impl Clock for FakeClock {
-        fn now() -> SystemTime {
-            "2026-01-01T00:00:00Z"
-                .parse::<jiff::Timestamp>()
-                .unwrap()
-                .try_into()
-                .unwrap()
-        }
-    }
-
-    let manifest = "/dev/null/unused"
-        .pipe(Path::new)
-        .pipe(read_modules_manifest::<FakeClock>)
-        .expect("read manifest")
-        .expect("manifest exists");
-    assert_eq!(manifest.pruned_at, "Thu, 01 Jan 2026 00:00:00 GMT");
 }

@@ -16,12 +16,12 @@ use tempfile::tempdir;
 /// Stands in for the wall clock so the fallback branch records a value
 /// the assertions can name. Far enough in the past that a real mtime
 /// never collides with it.
-const FAKE_NOW_MS: i64 = 1_700_000_000_000;
+const FAKE_NOW_NS: i64 = 1_700_000_000_000_000_000;
 
 struct FrozenClock;
 impl Clock for FrozenClock {
     fn now() -> SystemTime {
-        SystemTime::UNIX_EPOCH + Duration::from_millis(FAKE_NOW_MS as u64)
+        SystemTime::UNIX_EPOCH + Duration::from_nanos(FAKE_NOW_NS as u64)
     }
 }
 
@@ -53,7 +53,7 @@ fn empty_project_list_produces_empty_projects_map() {
         None,
     );
     assert!(state.projects.is_empty());
-    assert_eq!(state.last_validated_timestamp, FAKE_NOW_MS);
+    assert_eq!(state.last_validated_timestamp, FAKE_NOW_NS);
 }
 
 /// The recorded timestamp has to share a clock with the files the
@@ -73,14 +73,10 @@ fn prefers_the_manifest_mtime_over_the_clock() {
     );
     assert_eq!(
         state.last_validated_timestamp,
-        pnpm_testing_utils_registry::fs::mtime_ms(manifest.path()),
+        crate::install_state::file_mtime(manifest.path()).unwrap().ns,
     );
 }
 
-/// A manifest mtime truncated to milliseconds reads as modified
-/// against itself on a sub-millisecond filesystem, so the recorded
-/// baseline is raised to the filesystem clock's `now`, which the
-/// caller reads off a probe file.
 #[test]
 fn raises_the_manifest_mtime_baseline_to_the_filesystem_now() {
     let dir = tempdir().unwrap();
@@ -90,23 +86,23 @@ fn raises_the_manifest_mtime_baseline_to_the_filesystem_now() {
         SystemTime::UNIX_EPOCH + Duration::new(1_600_000_000, 500_000),
     );
     let config = config_for(dir.path());
-    let build = |filesystem_now_ms| {
+    let build = |filesystem_now_ns| {
         build_workspace_state::<FrozenClock>(
             dir.path(),
             &config,
             pnpm_config::NodeLinker::default(),
             Default::default(),
             crate::DeclaredManifests::new(&[(dir.path().to_path_buf(), &manifest)]),
-            filesystem_now_ms,
+            filesystem_now_ns,
         )
     };
 
-    let now_ms = 1_600_000_001_000;
-    assert_eq!(build(Some(now_ms)).last_validated_timestamp, now_ms);
+    let now_ns = 1_600_000_001_000_000_000;
+    assert_eq!(build(Some(now_ns)).last_validated_timestamp, now_ns);
     // A manifest dated ahead of the filesystem clock keeps its own
     // mtime as the baseline.
-    let manifest_ms = pnpm_testing_utils_registry::fs::mtime_ms(manifest.path());
-    assert_eq!(build(Some(manifest_ms - 1)).last_validated_timestamp, manifest_ms);
+    let manifest_ns = crate::install_state::file_mtime(manifest.path()).unwrap().ns;
+    assert_eq!(build(Some(manifest_ns - 1)).last_validated_timestamp, manifest_ns);
 }
 
 #[test]
@@ -114,23 +110,25 @@ fn source_date_epoch_lowers_the_timestamp_but_never_raises_it() {
     let dir = tempdir().unwrap();
     let manifest = write_manifest(dir.path(), "root", "1.0.0");
     let mut config = config_for(dir.path());
-    let mut build = |source_date_epoch_ms: u64| {
+    let mut build = |source_date_epoch_ns: u64| {
         config.source_date_epoch =
-            Some(SystemTime::UNIX_EPOCH + Duration::from_millis(source_date_epoch_ms));
+            Some(SystemTime::UNIX_EPOCH + Duration::from_nanos(source_date_epoch_ns));
         build_workspace_state::<FrozenClock>(
             dir.path(),
             &config,
             pnpm_config::NodeLinker::default(),
             Default::default(),
             crate::DeclaredManifests::new(&[(dir.path().to_path_buf(), &manifest)]),
-            Some(1_600_000_001_000),
+            Some(1_600_000_001_000_000_000),
         )
         .last_validated_timestamp
     };
 
-    assert_eq!(build(1_500_000_000_000), 1_500_000_000_000);
-    let validated =
-        pnpm_testing_utils_registry::fs::mtime_ms(manifest.path()).max(1_600_000_001_000);
+    assert_eq!(build(1_500_000_000_000_000_000), 1_500_000_000_000_000_000);
+    let validated = crate::install_state::file_mtime(manifest.path())
+        .unwrap()
+        .ns
+        .max(1_600_000_001_000_000_000);
     assert_eq!(build(u64::try_from(validated).unwrap() + 1), validated);
 }
 

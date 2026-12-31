@@ -164,7 +164,7 @@ fn serialize_tarball_resolution() {
     let received = render_resolution(&resolution);
     eprintln!("RECEIVED:\n{received}");
     let expected = "resolution: {tarball: file:ts-pipe-compose-0.2.1.tgz}";
-    assert_eq!(received, expected);
+    assert_eq!(received, super::expected_resolution(expected));
 
     eprintln!("CASE: with integrity");
     let resolution = LockfileResolution::Tarball(TarballResolution {
@@ -177,7 +177,7 @@ fn serialize_tarball_resolution() {
     let received = render_resolution(&resolution);
     eprintln!("RECEIVED:\n{received}");
     let expected = "resolution: {integrity: sha512-gf6ZldcfCDyNXPRiW3lQjEP1Z9rrUM/4Cn7BZbv3SdTA82zxWRP8OmLwvGR974uuENhGCFgFdN11z3n1Ofpprg==, tarball: file:ts-pipe-compose-0.2.1.tgz}";
-    assert_eq!(received, expected);
+    assert_eq!(received, super::expected_resolution(expected));
 }
 
 #[test]
@@ -210,7 +210,7 @@ fn serialize_tarball_resolution_with_path() {
     let received = render_resolution(&resolution);
     eprintln!("RECEIVED:\n{received}");
     let expected = "resolution: {gitHosted: true, path: packages/sub, tarball: https://codeload.github.com/foo/bar/tar.gz/abc1234}";
-    assert_eq!(received, expected);
+    assert_eq!(received, super::expected_resolution(expected));
 }
 
 #[test]
@@ -225,7 +225,7 @@ fn serialize_tarball_resolution_with_git_hosted() {
     let received = render_resolution(&resolution);
     eprintln!("RECEIVED:\n{received}");
     let expected = "resolution: {gitHosted: true, integrity: sha512-gf6ZldcfCDyNXPRiW3lQjEP1Z9rrUM/4Cn7BZbv3SdTA82zxWRP8OmLwvGR974uuENhGCFgFdN11z3n1Ofpprg==, tarball: https://codeload.github.com/foo/bar/tar.gz/abc1234}";
-    assert_eq!(received, expected);
+    assert_eq!(received, super::expected_resolution(expected));
 }
 
 #[test]
@@ -255,7 +255,7 @@ fn serialize_registry_resolution() {
     let received = render_resolution(&resolution);
     eprintln!("RECEIVED:\n{received}");
     let expected = "resolution: {integrity: sha512-gf6ZldcfCDyNXPRiW3lQjEP1Z9rrUM/4Cn7BZbv3SdTA82zxWRP8OmLwvGR974uuENhGCFgFdN11z3n1Ofpprg==}";
-    assert_eq!(received, expected);
+    assert_eq!(received, super::expected_resolution(expected));
 }
 
 #[test]
@@ -270,7 +270,7 @@ fn registry_revision_round_trips_in_the_compact_lockfile_form() {
     assert_eq!(resolution, expected);
     assert_eq!(
         render_resolution(&resolution),
-        format!("resolution: {{integrity: {REVISION_SHA512}, revision: 2}}"),
+        serde_json::json!({"resolution": {"integrity": REVISION_SHA512, "revision": 2}}),
     );
 }
 
@@ -296,7 +296,7 @@ fn serialize_directory_resolution() {
     let received = render_resolution(&resolution);
     eprintln!("RECEIVED:\n{received}");
     let expected = "resolution: {directory: ts-pipe-compose-0.2.1/package, type: directory}";
-    assert_eq!(received, expected);
+    assert_eq!(received, super::expected_resolution(expected));
 }
 
 #[test]
@@ -346,7 +346,7 @@ fn serialize_git_resolution() {
     let received = render_resolution(&resolution);
     eprintln!("RECEIVED:\n{received}");
     let expected = "resolution: {commit: e63c09e460269b0c535e4c34debf69bb91d57b22, repo: https://github.com/ksxnodemodules/ts-pipe-compose.git, type: git}";
-    assert_eq!(received, expected);
+    assert_eq!(received, super::expected_resolution(expected));
 }
 
 #[test]
@@ -360,7 +360,7 @@ fn serialize_git_resolution_with_path() {
     let received = render_resolution(&resolution);
     eprintln!("RECEIVED:\n{received}");
     let expected = "resolution: {commit: e63c09e460269b0c535e4c34debf69bb91d57b22, path: packages/sub, repo: https://github.com/ksxnodemodules/ts-pipe-compose.git, type: git}";
-    assert_eq!(received, expected);
+    assert_eq!(received, super::expected_resolution(expected));
 }
 
 #[test]
@@ -433,7 +433,7 @@ fn serialize_binary_resolution_tarball() {
         "  type: binary"
         "  url: https://nodejs.org/dist/v22.0.0/node-v22.0.0-darwin-arm64.tar.gz"
     };
-    assert_eq!(received, expected);
+    assert_eq!(received, super::expected_resolution(expected));
 }
 
 #[test]
@@ -510,7 +510,7 @@ fn serialize_variations_resolution() {
         "        - cpu: arm64"
         "          os: darwin"
     };
-    assert_eq!(received, expected);
+    assert_eq!(received, super::expected_resolution(expected));
 }
 
 #[test]
@@ -697,10 +697,10 @@ fn deserialize_custom_resolution_preserves_unknown_fields() {
 fn serialize_custom_resolution() {
     let received = render_resolution(&custom_cdn_resolution());
     eprintln!("RECEIVED:\n{received}");
-    let expected = format!(
+    let expected = &format!(
         "resolution: {{integrity: {SHA512}, type: custom:cdn, url: https://cdn.example.com/pkg.tgz}}",
     );
-    assert_eq!(received, expected);
+    assert_eq!(received, super::expected_resolution(expected));
 }
 
 /// Custom resolutions enter pacquet as `serde_json::Value`s from a

@@ -74,7 +74,7 @@ pub(super) fn map_node_linker(linker: NodeLinker) -> ModulesNodeLinker {
 /// share one parse across the consistency, newly-allowed, and
 /// unapproved-ignored checks.
 pub(super) fn modules_consistent_with(
-    modules: &pnpm_modules_yaml::ModulesLayout,
+    modules: &pnpm_modules_yaml::Modules,
     config: &Config,
     node_linker: NodeLinker,
     included: IncludedDependencies,
@@ -212,7 +212,7 @@ pub(super) fn normalized_pattern(pattern: Option<&[String]>) -> &[String] {
 /// up-to-date fast path still compares `included` via
 /// [`modules_consistent_with`], so the relink it triggers stays correct.
 pub(crate) fn modules_layout_consistent_with(
-    modules: &pnpm_modules_yaml::ModulesLayout,
+    modules: &pnpm_modules_yaml::Modules,
     config: &Config,
     node_linker: NodeLinker,
 ) -> bool {
@@ -250,7 +250,7 @@ pub(crate) fn modules_layout_consistent_with(
 /// rebuilds the now-allowed package (already built deps are skipped by
 /// the side-effects-cache `is_built` gate).
 pub(super) fn has_newly_allowed_ignored_builds(
-    modules: &pnpm_modules_yaml::ModulesLayout,
+    modules: &pnpm_modules_yaml::Modules,
     config: &Config,
 ) -> bool {
     let Some(ignored) = modules.ignored_builds
@@ -283,7 +283,7 @@ pub(super) fn has_newly_allowed_ignored_builds(
 /// (<https://github.com/pnpm/pnpm/issues/11035>), and a decision flipped
 /// between `true` and `false`, which leaves no ignored entry behind.
 pub(super) fn recorded_allow_builds_differ(
-    modules: &pnpm_modules_yaml::ModulesLayout,
+    modules: &pnpm_modules_yaml::Modules,
     config: &Config,
 ) -> bool {
     let recorded = || {
@@ -319,13 +319,10 @@ pub(super) fn recorded_allow_builds_differ(
 /// fast-path callers fall through to the full install on `Err`, which
 /// re-evaluates the policy and reports the real error.
 pub(super) fn unapproved_recorded_ignored_builds(
-    modules: &pnpm_modules_yaml::ModulesLayout,
+    ignored: Option<&indexmap::IndexSet<pnpm_modules_yaml::DepPath>>,
     config: &Config,
 ) -> Result<Option<Vec<String>>, pnpm_config::version_policy::VersionPolicyError> {
-    let Some(ignored) = modules.ignored_builds
-        .as_ref()
-        .filter(|set| !set.is_empty())
-    else {
+    let Some(ignored) = ignored.filter(|set| !set.is_empty()) else {
         return Ok(None);
     };
     let policy = crate::AllowBuildPolicy::from_config(config)?;
@@ -381,7 +378,7 @@ pub(super) fn build_modules_manifest(
     skipped: &crate::SkippedSnapshots,
     ignored_builds: &[String],
     pending_builds: Vec<String>,
-    pruned_at: String,
+    pruned_at: u64,
 ) -> Modules {
     Modules {
         // The `name@version` keys whose build scripts were blocked, so a
@@ -454,10 +451,7 @@ pub(super) fn build_modules_manifest(
 /// the manifest it writes keeps the layout settings that install recorded
 /// and a later install still sees a changed setting as drift. A setting the
 /// previous manifest did not record takes the current value.
-pub(super) fn keep_recorded_layout(
-    next: &mut Modules,
-    recorded: &pnpm_modules_yaml::ModulesLayout,
-) {
+pub(super) fn keep_recorded_layout(next: &mut Modules, recorded: &pnpm_modules_yaml::Modules) {
     if recorded.node_linker.is_some() {
         next.node_linker = recorded.node_linker;
     }

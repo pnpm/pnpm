@@ -27,7 +27,6 @@ use crate::{
     ProjectSnapshot,
     ResolvedDependencyMap,
     ResolvedDependencySpec,
-    RuntimeSpelling,
     implied_version::{
         InjectedPaths,
         implied_version,
@@ -82,9 +81,7 @@ fn write_specifier<Ser: Serializer>(
     serializer: Ser,
 ) -> Result<Ser::Ok, Ser::Error> {
     match specifier.strip_prefix(RUNTIME_PROTOCOL) {
-        Some(selector) if RuntimeSpelling::current() == RuntimeSpelling::Tool => {
-            serializer.collect_str(&format_args!("{TOOL_PROTOCOL}{selector}"))
-        }
+        Some(selector) => serializer.collect_str(&format_args!("{TOOL_PROTOCOL}{selector}")),
         _ => serializer.serialize_str(specifier),
     }
 }
@@ -185,11 +182,19 @@ impl<'de> Deserialize<'de> for NextImporterDep {
     }
 }
 
+fn write_version<Ser: Serializer>(
+    version: &ImporterDepVersion,
+    serializer: Ser,
+) -> Result<Ser::Ok, Ser::Error> {
+    super::write_reference(version, version.ver_peer(), serializer)
+}
+
 /// A dependency whose version is written out.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NextResolvedDep {
     #[serde(serialize_with = "write_specifier")]
     pub specifier: String,
+    #[serde(serialize_with = "write_version")]
     pub version: ImporterDepVersion,
     /// The bindings that name the snapshot, where the project's scope does
     /// not select it.

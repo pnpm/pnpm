@@ -3,7 +3,7 @@
 use crate::install_state::{
     OptimisticRepeatInstallCheck,
     file_mtime_from_metadata,
-    lockfile_modified_since,
+    modified_at_or_after,
 };
 use std::{
     fs,
@@ -69,7 +69,7 @@ pub(crate) fn lockfile_conflict_check_failure(
     let Some(mtime) = file_mtime_from_metadata(&metadata) else {
         return Some(LockfileConflictCheckFailure::Unsafe);
     };
-    if !lockfile_modified_since(mtime, last_validated_timestamp) {
+    if !modified_at_or_after(mtime, last_validated_timestamp) {
         return None;
     }
     modified_lockfile_conflict_check_failure(path)

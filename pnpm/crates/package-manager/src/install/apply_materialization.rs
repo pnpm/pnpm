@@ -38,7 +38,7 @@ use crate::{
     HoistedDependencies,
     install_state::{
         ResolvedImporters,
-        filesystem_now_ms_in_modules,
+        filesystem_now_ns_in_modules,
         validation::Vouched,
     },
 };
@@ -202,7 +202,6 @@ fn commit_apply_state<Reporter: self::Reporter>(
         },
         prior: crate::install::state_options::PriorModulesState {
             layout: inputs.prior.layout.as_ref(),
-            metadata: inputs.prior.metadata.as_ref(),
             is_inconsistent: inputs.prior.is_inconsistent,
             filtered_install: inputs.projects.filtered_install,
         },
@@ -223,7 +222,7 @@ impl ApplyMaterializationInputs<'_, '_> {
     pub(super) fn holds_rejected_tree(&self) -> bool {
         self.materialized.peer_issues.strict_failure.is_some()
             || (self.projects.filtered_install
-                && self.prior.metadata
+                && self.prior.layout
                     .as_ref()
                     .is_some_and(|modules| modules.rejected_by_strict_peers.unwrap_or(false)))
     }
@@ -499,7 +498,7 @@ fn write_applied_workspace_state<Reporter: self::Reporter>(
             workspace_projects: inputs.projects.importers.workspace_projects,
             lockfile: inputs.wanted_lockfile(),
         },
-        filesystem_now_ms: filesystem_now_ms_in_modules(&modules_dir),
+        filesystem_now_ns: filesystem_now_ns_in_modules(&modules_dir),
         carried,
         vouched: &vouched,
     });

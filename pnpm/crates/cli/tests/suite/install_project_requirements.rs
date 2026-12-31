@@ -258,7 +258,7 @@ fn a_record_of_an_older_field_revision_is_read_again() {
 /// Make every manifest record look like one 12.18 wrote: no revision and
 /// none of the fields that were added with one.
 fn downgrade_manifest_records(workspace: &Path) {
-    let state_path = workspace.join("node_modules/.pnpm-workspace-state-v1.json");
+    let state_path = workspace.join("node_modules/.pnpm-workspace-state-v2.json");
     let mut state: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(&state_path).expect("read the state"))
             .expect("parse the state");
