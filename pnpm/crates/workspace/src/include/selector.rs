@@ -91,7 +91,7 @@ impl Include {
         let SettingSlot::Setting(name) = slot else {
             return false;
         };
-        if matches!(key, "agePolicy" | "trustPolicy" | "init" | "fetch") {
+        if matches!(key, "agePolicy" | "trustPolicy" | "lockfile" | "init" | "fetch") {
             return true;
         }
         name.strip_suffix(".unused") == Some(key)
@@ -170,6 +170,7 @@ pub(super) fn defined_slots(key: &str, value: &Value) -> Vec<SettingSlot> {
             ],
         ),
         "fetch" => add_fetch_slots(&mut slots, value),
+        "lockfile" => add_lockfile_slots(&mut slots, value),
         _ => add_option_slots(&mut slots, key, value),
     }
     slots
@@ -212,18 +213,40 @@ pub const FETCH_FIELD_ALIASES: [(&[&str], &str); 7] = [
 
 fn add_fetch_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
     for (path, alias) in FETCH_FIELD_ALIASES {
-        if defines_fetch_field(value, path) {
+        if defines_nested_field(value, path, "max") {
             slots.push(SettingSlot::Setting(alias.to_owned()));
         }
     }
 }
 
-fn defines_fetch_field(section: &Value, path: &[&str]) -> bool {
+/// The path of each field in the `lockfile` section, with the flat setting it
+/// groups. A scalar `gitBranch` stands for `gitBranch.enabled`.
+pub const LOCKFILE_FIELD_ALIASES: [(&[&str], &str); 7] = [
+    (&["dir"], "lockfileDir"),
+    (&["includeTarballUrl"], "lockfileIncludeTarballUrl"),
+    (&["excludeLinks"], "excludeLinksFromLockfile"),
+    (&["shared"], "sharedWorkspaceLockfile"),
+    (&["gitBranch", "enabled"], "gitBranchLockfile"),
+    (&["gitBranch", "merge"], "mergeGitBranchLockfiles"),
+    (&["gitBranch", "mergeBranchPattern"], "mergeGitBranchLockfilesBranchPattern"),
+];
+
+fn add_lockfile_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
+    for (path, alias) in LOCKFILE_FIELD_ALIASES {
+        if defines_nested_field(value, path, "enabled") {
+            slots.push(SettingSlot::Setting(alias.to_owned()));
+        }
+    }
+}
+
+fn defines_nested_field(section: &Value, path: &[&str], scalar_field: &str) -> bool {
     let mut value = section;
     for field in path {
         match value.get(field) {
             Some(nested) => value = nested,
-            None => return *field == "max" && !value.is_mapping() && !value.is_null(),
+            None => {
+                return *field == scalar_field && !value.is_mapping() && !value.is_null();
+            }
         }
     }
     !value.is_null()
@@ -385,22 +408,26 @@ fn parse_delegation(spec: &str, delegation: &Value) -> Result<Delegation, Includ
 }
 
 fn reject_forbidden_package_slots(name: &str, slots: &[SettingSlot]) -> Result<(), IncludeError> {
-    let forbidden = slots
-        .iter()
-        .find_map(|slot| match slot {
-            SettingSlot::Setting(setting)
-                if SETTINGS_FORBIDDEN_TO_PACKAGES.contains(&setting.as_str()) =>
-            {
-                Some(setting)
-            }
-            _ => None,
-        });
-    match forbidden {
-        Some(setting) => Err(IncludeError::ForbiddenPackageSetting {
-            name: name.to_string(),
-            setting: setting.clone(),
-        }),
-        None => Ok(()),
+    for slot in slots {
+        reject_forbidden_package_slot(name, slot)?;
+    }
+    Ok(())
+}
+
+pub(super) fn reject_forbidden_package_slot(
+    name: &str,
+    slot: &SettingSlot,
+) -> Result<(), IncludeError> {
+    match slot {
+        SettingSlot::Setting(setting)
+            if SETTINGS_FORBIDDEN_TO_PACKAGES.contains(&setting.as_str()) =>
+        {
+            Err(IncludeError::ForbiddenPackageSetting {
+                name: name.to_string(),
+                setting: setting.clone(),
+            })
+        }
+        _ => Ok(()),
     }
 }
 

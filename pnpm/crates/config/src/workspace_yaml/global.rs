@@ -18,6 +18,7 @@ use crate::{
 use indexmap::IndexMap;
 use pnpm_env_replace::SystemEnv;
 use pnpm_network::redact_and_sanitize;
+use pnpm_workspace::LOCKFILE_FIELD_ALIASES;
 use serde::de::{
     DeserializeOwned,
     IgnoredAny,
@@ -91,6 +92,8 @@ impl TrustedSettings {
     /// key names, which would drift from the structs: a key serde did not
     /// recognize is absent from the serialized settings, and one
     /// [`crate::WorkspaceSettings::clear_workspace_only_fields`] zeroed is null there.
+    /// A grouped section counts as kept when one of the flat settings it
+    /// flattens into survived.
     ///
     /// A dropped camelCase key pnpm's `isConfigFileKey` accepts stays silent:
     /// pnpm honors it in this file, so the fix is to honor it too, and until
@@ -110,9 +113,7 @@ impl TrustedSettings {
             .filter(|(_, value)| value.is_some())
             .map(|(key, _)| key)
         {
-            if key == SCHEMA_DIRECTIVE_KEY
-                || matches!(kept.get(key), Some(value) if !value.is_null())
-            {
+            if key == SCHEMA_DIRECTIVE_KEY || key_survived(key, &kept) {
                 continue;
             }
             // The key comes from a file the machine's user controls, but the
@@ -122,6 +123,16 @@ impl TrustedSettings {
         }
         dropped.warn(path);
     }
+}
+
+fn key_survived(key: &str, kept: &serde_json::Map<String, serde_json::Value>) -> bool {
+    if matches!(kept.get(key), Some(value) if !value.is_null()) {
+        return true;
+    }
+    key == "lockfile"
+        && LOCKFILE_FIELD_ALIASES
+            .iter()
+            .any(|(_, alias)| matches!(kept.get(*alias), Some(value) if !value.is_null()))
 }
 
 fn read_global<Settings: DeserializeOwned + Default>(

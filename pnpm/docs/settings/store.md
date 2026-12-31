@@ -116,9 +116,42 @@ pnpm v11 reads only `index.db`, so it does not see the packages of a store that 
 ### lockfile
 
 * Default: **true**
-* Type: **Boolean**
+* Type: **Boolean or Object**
 
-When set to `false`, pnpm won't read or generate a `pnpm-lock.yaml` file.
+When set to `false`, pnpm won't read or generate a `pnpm-lock.yaml` file. An object groups the lockfile settings.
+
+```yaml title="pnpm-workspace.yaml"
+lockfile:
+  dir: config
+  includeTarballUrl: true
+  excludeLinks: true
+  shared: false
+  gitBranch:
+    enabled: true
+    merge: true
+    mergeBranchPattern:
+      - main
+```
+
+To set only [`gitBranchLockfile`](#gitbranchlockfile), use `gitBranch: true` or `gitBranch: false`.
+
+| Field | Flat setting |
+| --- | --- |
+| `dir` | [`lockfileDir`](#lockfiledir) |
+| `includeTarballUrl` | [`lockfileIncludeTarballUrl`](#lockfileincludetarballurl) |
+| `excludeLinks` | [`excludeLinksFromLockfile`](#excludelinksfromlockfile) |
+| `shared` | [`sharedWorkspaceLockfile`](../workspaces.md#sharedworkspacelockfile) |
+| `gitBranch` | [`gitBranchLockfile`](#gitbranchlockfile) |
+| `gitBranch.enabled` | [`gitBranchLockfile`](#gitbranchlockfile) |
+| `gitBranch.merge` | `mergeGitBranchLockfiles` |
+| `gitBranch.mergeBranchPattern` | [`mergeGitBranchLockfilesBranchPattern`](#mergegitbranchlockfilesbranchpattern) |
+| `includeResolutionSettings` | [`lockfile.includeResolutionSettings`](#lockfileincluderesolutionsettings) |
+| `integrityTarget` | [`lockfile.integrityTarget`](#lockfileintegritytarget) |
+| `format` | [`lockfile.format`](#lockfileformat) |
+
+Each field takes precedence over its flat setting in the same file. In the global `config.yaml`, only `excludeLinks` applies. If you use included files, keep both spellings of a setting in the same file.
+
+Keep the flat settings until every contributor and CI job uses a pnpm version that supports the grouped fields. Older versions ignore the new fields.
 
 ### lockfileDir
 

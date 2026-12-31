@@ -934,6 +934,24 @@ pub fn global_config_yaml_key_pnpm_honors_stays_silent() {
     assert_eq!(warnings, Vec::<String>::new());
 }
 
+/// The only lockfile section field the global file accepts survives as its
+/// flat setting, so the section itself is not reported as dropped.
+#[test]
+pub fn global_config_yaml_grouped_lockfile_supported_field_stays_silent() {
+    let config_dir = tempdir().expect("config tempdir");
+    let config_file = config_dir.path().join("config.yaml");
+    fs::write(&config_file, "lockfile:\n  excludeLinks: true\n").expect("write global config.yaml");
+
+    let warnings = capture_warnings(|| {
+        let settings = crate::TrustedSettings::load_global(config_dir.path())
+            .expect("load global config.yaml")
+            .expect("global config.yaml is present");
+        assert_eq!(settings.settings.exclude_links_from_lockfile, Some(true));
+    });
+
+    assert_eq!(warnings, Vec::<String>::new());
+}
+
 /// An explicit null sets nothing, so it is not reported. A file carrying
 /// every kind of dropped key gets all three warnings, in pnpm's order.
 #[test]

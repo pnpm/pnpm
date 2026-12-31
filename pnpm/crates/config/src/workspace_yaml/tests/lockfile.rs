@@ -94,3 +94,99 @@ fn parses_store_index_format_from_yaml_and_applies() {
     files.apply_to(&mut config, Path::new("/irrelevant"));
     assert_eq!(config.store_index_format, StoreIndexFormat::Files);
 }
+
+#[test]
+fn parses_lockfile_section_and_applies_its_fields() {
+    let yaml = r"
+lockfile:
+  dir: /tmp/lock
+  includeTarballUrl: true
+  excludeLinks: true
+  shared: false
+  format: v13
+  gitBranch:
+    enabled: true
+    merge: true
+    mergeBranchPattern:
+      - main
+      - release/*
+";
+    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
+    let mut config = Config::new();
+    settings.apply_to(&mut config, Path::new("/workspace"));
+    assert!(config.lockfile);
+    assert_eq!(config.configured_lockfile_dir.as_deref(), Some(Path::new("/tmp/lock")));
+    assert!(config.lockfile_include_tarball_url);
+    assert!(config.exclude_links_from_lockfile);
+    assert!(!config.shared_workspace_lockfile);
+    assert_eq!(config.lockfile_format, pnpm_lockfile::LockfileFormat::V13);
+    assert!(config.use_git_branch_lockfile);
+    assert!(config.merge_git_branch_lockfiles);
+    assert_eq!(
+        config.merge_git_branch_lockfiles_branch_pattern,
+        vec!["main".to_string(), "release/*".to_string()],
+    );
+}
+
+#[test]
+fn lockfile_section_fields_win_over_their_flat_counterparts() {
+    let yaml = r"
+lockfile:
+  includeTarballUrl: true
+  excludeLinks: true
+  shared: false
+  gitBranch:
+    enabled: true
+    merge: true
+lockfileIncludeTarballUrl: false
+excludeLinksFromLockfile: false
+sharedWorkspaceLockfile: true
+gitBranchLockfile: false
+mergeGitBranchLockfiles: false
+";
+    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
+    let mut config = Config::new();
+    settings.apply_to(&mut config, Path::new("/workspace"));
+    assert!(config.lockfile_include_tarball_url);
+    assert!(config.exclude_links_from_lockfile);
+    assert!(!config.shared_workspace_lockfile);
+    assert!(config.use_git_branch_lockfile);
+    assert!(config.merge_git_branch_lockfiles);
+}
+
+#[test]
+fn scalar_git_branch_sets_only_the_branch_lockfile() {
+    let settings: WorkspaceSettings =
+        serde_saphyr::from_str("lockfile:\n  gitBranch: true\nmergeGitBranchLockfiles: true\n")
+            .unwrap();
+    let mut config = Config::new();
+    settings.apply_to(&mut config, Path::new("/workspace"));
+    assert!(config.use_git_branch_lockfile);
+    assert!(config.merge_git_branch_lockfiles);
+}
+
+#[test]
+fn lockfile_section_rejects_unknown_fields() {
+    for yaml in [
+        "lockfile: {unknown: true}",
+        "lockfile: {gitBranch: {when: main}}",
+        "lockfile: {dir: 1}",
+        "lockfile: {includeTarballUrl: 1}",
+        "lockfile: {gitBranch: {mergeBranchPattern: main}}",
+    ] {
+        assert!(serde_saphyr::from_str::<WorkspaceSettings>(yaml).is_err(), "{yaml}");
+    }
+}
+
+#[test]
+fn global_config_keeps_only_the_allowed_lockfile_section_field() {
+    let mut settings: WorkspaceSettings = serde_saphyr::from_str(
+        "lockfile:\n  dir: /tmp/lock\n  shared: false\n  excludeLinks: true\n",
+    )
+    .unwrap();
+    settings.clear_workspace_only_fields();
+    assert_eq!(settings.lockfile, None);
+    assert_eq!(settings.lockfile_dir, None);
+    assert_eq!(settings.shared_workspace_lockfile, None);
+    assert_eq!(settings.exclude_links_from_lockfile, Some(true));
+}

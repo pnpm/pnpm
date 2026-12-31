@@ -203,18 +203,13 @@ fn rebase_field(
         .ok_or_else(|| miette::miette!("Cannot rebase a field of {key:?}"))
 }
 
-fn set_field(
-    document: &mut Value,
-    key: &str,
-    fields: &[&str],
-    value: Value,
-) -> miette::Result<bool> {
-    let (field, parents) = fields.split_last().expect("the caller checked for a field");
+fn normalize_scalar_section(document: &mut Value, key: &str, fields: &[&str], value: &Value) {
     if key == "trustPolicy"
         && !value.is_null()
         && let Some(mode @ Value::String(_)) = document.get_mut(key)
     {
         *mode = serde_json::json!({ "mode": mode });
+        return;
     }
     if key == "fetch"
         && let ["retries", retry_field] = fields
@@ -222,7 +217,25 @@ fn set_field(
         && let Some(max @ Value::Number(_)) = document.pointer_mut("/fetch/retries")
     {
         *max = serde_json::json!({ "max": max });
+        return;
     }
+    if key == "lockfile"
+        && let ["gitBranch", branch_field] = fields
+        && (!value.is_null() || *branch_field == "enabled")
+        && let Some(enabled @ Value::Bool(_)) = document.pointer_mut("/lockfile/gitBranch")
+    {
+        *enabled = serde_json::json!({ "enabled": enabled });
+    }
+}
+
+fn set_field(
+    document: &mut Value,
+    key: &str,
+    fields: &[&str],
+    value: Value,
+) -> miette::Result<bool> {
+    let (field, parents) = fields.split_last().expect("the caller checked for a field");
+    normalize_scalar_section(document, key, fields, &value);
     let mut parent = document;
     for name in std::iter::once(key).chain(parents.iter().copied()) {
         if value.is_null() && !parent.get(name).is_some_and(Value::is_object) {

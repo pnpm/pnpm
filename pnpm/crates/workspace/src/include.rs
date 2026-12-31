@@ -25,6 +25,7 @@ pub use rebase::{
 pub(crate) use selector::SCHEMA_DIRECTIVE_KEY;
 pub use selector::{
     FETCH_FIELD_ALIASES,
+    LOCKFILE_FIELD_ALIASES,
     SettingSlot,
     canonical_setting_name,
 };

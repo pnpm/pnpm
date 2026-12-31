@@ -9,6 +9,8 @@ use super::{
         TrustPolicy,
     },
     NPM_DEFAULT_REGISTRY,
+    repo_on_branch,
+    safe_host_var,
     write_file,
 };
 use crate::{
@@ -239,6 +241,59 @@ fn a_global_packages_load_keeps_the_top_level_build_policy() {
 
     assert!(config.dangerously_allow_all_builds);
     assert_eq!(config.explicit_settings.get("dangerouslyAllowAllBuilds"), Some(&true.into()));
+}
+
+/// An explicit merge choice in the grouped lockfile section survives the
+/// branch pattern during a global packages install.
+#[test]
+fn global_packages_lockfile_git_branch_merge_choice_survives_the_branch_pattern() {
+    let repo = repo_on_branch("ref: refs/heads/main\n");
+    let machine = Machine::with_global_config(
+        "globalPackagesConfig:\n  lockfile:\n    gitBranch:\n      merge: false\n      mergeBranchPattern:\n        - main\n",
+    );
+    static REPO_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    static XDG_CONFIG_HOME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    REPO_DIR
+        .set(repo.path().to_path_buf())
+        .expect("set once");
+    XDG_CONFIG_HOME
+        .set(machine.xdg_config_home().to_string())
+        .expect("set once");
+    struct HostGlobalPackagesMergeFalse;
+    impl EnvVar for HostGlobalPackagesMergeFalse {
+        fn var(name: &str) -> Option<String> {
+            if name == "XDG_CONFIG_HOME" {
+                return XDG_CONFIG_HOME.get().cloned();
+            }
+            safe_host_var(name)
+        }
+    }
+    impl EnvVarOs for HostGlobalPackagesMergeFalse {
+        fn var_os(_: &str) -> Option<OsString> {
+            None
+        }
+    }
+    impl GetHomeDir for HostGlobalPackagesMergeFalse {
+        fn home_dir() -> Option<PathBuf> {
+            None
+        }
+    }
+    impl GetCurrentDir for HostGlobalPackagesMergeFalse {
+        fn current_dir() -> io::Result<PathBuf> {
+            REPO_DIR
+                .get()
+                .cloned()
+                .ok_or_else(|| io::Error::other("no repo fixture"))
+        }
+    }
+    inert_link_probe!(HostGlobalPackagesMergeFalse);
+
+    let config = global_packages_load()
+        .current::<HostGlobalPackagesMergeFalse>(machine.pnpm_home.path())
+        .expect("load config");
+
+    assert!(!config.merge_git_branch_lockfiles);
+    assert_eq!(config.explicit_settings.get("mergeGitBranchLockfiles"), Some(&false.into()));
 }
 
 #[test]

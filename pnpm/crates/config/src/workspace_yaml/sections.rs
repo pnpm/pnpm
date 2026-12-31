@@ -256,13 +256,52 @@ pub enum LockfileSetting {
     Settings(LockfileSettings),
 }
 
-/// What the lockfile records beyond the resolved dependency graph.
+/// What the lockfile records beyond the resolved dependency graph, and where
+/// and how pnpm writes it.
 #[derive(Debug, Default, Clone, PartialEq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct LockfileSettings {
     pub include_resolution_settings: Option<bool>,
     pub integrity_target: Option<pnpm_lockfile::IntegrityTarget>,
     pub format: Option<pnpm_lockfile::LockfileFormat>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dir: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub include_tarball_url: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exclude_links: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shared: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub git_branch: Option<GitBranchSetting>,
+}
+
+/// `lockfile.gitBranch` as written: either a boolean that enables branch
+/// lockfiles, or the section carrying all its parts.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum GitBranchSetting {
+    Enabled(bool),
+    Section(GitBranchSettings),
+}
+
+#[derive(Debug, Default, Clone, PartialEq, serde::Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct GitBranchSettings {
+    pub enabled: Option<bool>,
+    pub merge: Option<bool>,
+    pub merge_branch_pattern: Option<Vec<String>>,
+}
+
+impl From<GitBranchSetting> for GitBranchSettings {
+    fn from(setting: GitBranchSetting) -> Self {
+        match setting {
+            GitBranchSetting::Enabled(enabled) => {
+                Self { enabled: Some(enabled), ..Self::default() }
+            }
+            GitBranchSetting::Section(section) => section,
+        }
+    }
 }
 
 /// `sideEffectsCache` as written: either a bare boolean, or the declaration

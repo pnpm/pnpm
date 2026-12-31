@@ -498,6 +498,7 @@ mod environment_values;
 
 mod apply;
 mod init_section;
+mod lockfile_section;
 mod release_policies;
 
 mod resolved;

@@ -17,7 +17,10 @@ use derive_more::{
 };
 use miette::Diagnostic;
 use pnpm_config::naming_cases::to_kebab_case;
-use pnpm_workspace::FETCH_FIELD_ALIASES;
+use pnpm_workspace::{
+    FETCH_FIELD_ALIASES,
+    LOCKFILE_FIELD_ALIASES,
+};
 use std::{
     fs,
     path::Path,
@@ -137,24 +140,34 @@ fn reject_shadowed_setting(
     if new_value.is_null() && has_flat_setting {
         return Ok(());
     }
-    let mut value = &document[section];
-    let mut nested = section.to_owned();
-    for field in path_in_section {
-        // A scalar `fetch.retries` holds `max`.
-        if *field == "max" && value.is_number() {
-            break;
-        }
-        value = &value[*field];
-        nested = format!("{nested}.{field}");
-    }
-    if value.is_null() {
+    let Some(nested) = shadowed_nested_setting(&document, section, path_in_section) else {
         return Ok(());
-    }
+    };
     Err(UpdateWorkspaceManifestError::ShadowedSetting {
         path: path.to_owned(),
         key: key.to_owned(),
         nested,
     })
+}
+
+/// The nested setting that shadows a flat one, when it holds a value.
+fn shadowed_nested_setting(
+    document: &serde_json::Value,
+    section: &str,
+    path_in_section: &[&str],
+) -> Option<String> {
+    let mut value = document.get(section)?;
+    let mut nested = section.to_owned();
+    for field in path_in_section {
+        // A scalar `fetch.retries` holds `max`, and a scalar `lockfile.gitBranch`
+        // holds `enabled`.
+        if (*field == "max" && value.is_number()) || (*field == "enabled" && value.is_boolean()) {
+            break;
+        }
+        value = value.get(*field)?;
+        nested = format!("{nested}.{field}");
+    }
+    (!value.is_null()).then_some(nested)
 }
 
 /// The section, and the path in it, that take precedence over the flat
@@ -164,10 +177,16 @@ fn grouped_field(key: &str) -> Option<(&'static str, &'static [&'static str])> {
         "trustPolicyExclude" => Some(("trustPolicy", &["exclude"])),
         "trustPolicyExcludePrune" => Some(("trustPolicy", &["unused"])),
         "trustPolicyIgnoreAfter" => Some(("trustPolicy", &["ignoreAfter"])),
-        _ => FETCH_FIELD_ALIASES
+        _ => LOCKFILE_FIELD_ALIASES
             .iter()
             .find(|(_, alias)| *alias == key)
-            .map(|(path, _)| ("fetch", *path)),
+            .map(|(path, _)| ("lockfile", *path))
+            .or_else(|| {
+                FETCH_FIELD_ALIASES
+                    .iter()
+                    .find(|(_, alias)| *alias == key)
+                    .map(|(path, _)| ("fetch", *path))
+            }),
     }
 }
 
