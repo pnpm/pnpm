@@ -1623,6 +1623,7 @@ describe("a project's pnpm-workspace.yaml cannot redirect where pnpm reads and w
     writeYamlFileSync(path.join(configDir, 'config.yaml'), {
       globalPackagesConfig: { allowBuilds: { esbuild: true } },
       globalShims: { node: true },
+      'global-shims': { node: true },
       minimumReleaseAg: 100,
       nodeLinker: 'hoisted',
       bail: false,
@@ -1636,6 +1637,7 @@ describe("a project's pnpm-workspace.yaml cannot redirect where pnpm reads and w
 
     const unrecognized = warnings.find((warning) => warning.includes('in the global config file') && warning.includes('are not recognized by this version of pnpm'))
     expect(warnings.join('\n')).not.toMatch(/globalPackagesConfig|globalShims/)
+    expect(unrecognized).toContain('"global-shims" (a pnpm v12 setting)')
     expect(unrecognized).toContain('"minimumReleaseAg" (did you mean "minimumReleaseAge"?)')
     const movable = warnings.find((warning) => warning.includes('Move them to a project-level pnpm-workspace.yaml'))
     expect(movable).toContain('"nodeLinker"')

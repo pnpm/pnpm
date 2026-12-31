@@ -32,6 +32,8 @@ Not every setting may be set in the global `config.yaml`. Settings that apply to
 
 `pnpm config set --global` refuses project-only settings with `ERR_PNPM_CONFIG_SET_UNSUPPORTED_YAML_CONFIG_KEY`. If they are written to `config.yaml` by hand, pnpm prints a warning that names them and ignores them.
 
+All pnpm versions on the machine share the global `config.yaml`. pnpm ignores settings there that it knows belong to a newer version, such as `globalPackagesConfig`, without a warning.
+
 To share project-only settings across several projects, publish them as a [config dependency](./config-dependencies.md) and add it to each project.
 
 Global registry credentials go in `auth.ini` in the same directory. See [Auth file locations](./npmrc.md#auth-file-locations).
