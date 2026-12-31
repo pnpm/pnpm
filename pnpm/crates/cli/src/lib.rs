@@ -457,6 +457,7 @@ fn prepare_cli_argv(argv: Vec<OsString>) -> (clap::Command, Vec<OsString>) {
     }
     let argv = shorthands::expand_universal_shorthands(&command, argv);
     let argv = install_as_add::rewrite(&command, argv);
+    let argv = parse_boundary::relocate_command_options(argv);
     let argv = leading_separator::preserve_leading_separator(argv);
     (command, argv)
 }

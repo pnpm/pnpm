@@ -23,11 +23,6 @@ pnpm 13 reads the same `pnpm-lock.yaml`, `pnpm-workspace.yaml`, and store as pnp
 
 ### Command-line options
 
-Move command-specific options after the command. For example, change
-`pnpm --prod deploy out` to `pnpm deploy --prod out` and `pnpm -D add example`
-to `pnpm add -D example`. Global options such as `--filter` still work on either side
-of the command. Put them [before the script or executable name](./pnpm-cli.md#where-to-put-options).
-
 - For settings without a flag, use `--config.<key>=<value>`. For example, replace
   `--local-address=127.0.0.1` with `--config.local-address=127.0.0.1`.
   Check the spelling of each key. pnpm now rejects unknown settings.

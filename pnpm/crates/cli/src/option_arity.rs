@@ -1,4 +1,5 @@
 pub(crate) mod command_owned;
+pub(crate) mod leading;
 
 use clap::{
     Arg,

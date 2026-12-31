@@ -10,6 +10,7 @@ use crate::{
             split_command_arguments,
         },
         inline_long_option_name,
+        leading,
         short_cluster_consumes_value,
     },
 };
@@ -121,39 +122,38 @@ pub(crate) struct PreCommandPrefixes {
     pub(crate) with_current: Option<(usize, usize)>,
     /// Index of a `recursive` / `multi` / `m` prefix.
     pub(crate) recursive: Option<usize>,
-    /// Index at which scanning for the invoked command resumes past any
-    /// matched prefixes.
-    pub(crate) resume_at: usize,
+    command: Option<usize>,
 }
 
 impl PreCommandPrefixes {
     pub(crate) fn scan(argv: &[OsString]) -> Self {
-        let arity = global_arity();
-        let mut prefixes = Self { pm: None, with_current: None, recursive: None, resume_at: 1 };
-        while let Some(pos) = next_positional_before_separator(argv, prefixes.resume_at, arity) {
+        let mut prefixes = Self::default();
+        let mut from = 1;
+        while let Some(pos) = command_position(argv, from) {
             if prefixes.pm.is_none() && argv[pos] == "pm" {
                 prefixes.pm = Some(pos);
-                prefixes.resume_at = pos + 1;
+                from = pos + 1;
                 continue;
             }
             if prefixes.with_current.is_none()
                 && argv[pos] == "with"
-                && let Some(current) = next_positional_before_separator(argv, pos + 1, arity)
+                && let Some(current) = command_position(argv, pos + 1)
                 && argv[current] == "current"
             {
                 prefixes.with_current = Some((pos, current));
-                prefixes.resume_at = current + 1;
+                from = current + 1;
                 continue;
             }
             if prefixes.recursive.is_none()
                 && let Some(arg) = argv[pos].to_str()
                 && COMMAND_PREFIXES.contains(&arg)
-                && next_positional_before_separator(argv, pos + 1, arity).is_some()
+                && command_position(argv, pos + 1).is_some()
             {
                 prefixes.recursive = Some(pos);
-                prefixes.resume_at = pos + 1;
+                from = pos + 1;
                 continue;
             }
+            prefixes.command = Some(pos);
             break;
         }
         prefixes
@@ -217,15 +217,21 @@ pub(crate) fn install_command<'a>(
 }
 
 pub(crate) fn command_index(argv: &[OsString]) -> Option<usize> {
-    next_positional_before_separator(argv, PreCommandPrefixes::scan(argv).resume_at, global_arity())
+    PreCommandPrefixes::scan(argv).command
 }
 
-fn next_positional_before_separator(
-    argv: &[OsString],
-    from: usize,
-    arity: &ArgTable,
-) -> Option<usize> {
-    next_positional(argv, from, arity).filter(|&index| argv[index] != "--")
+fn command_position(argv: &[OsString], from: usize) -> Option<usize> {
+    leading::command_position(argv, from, grammar(), global_arity())
+}
+
+pub(crate) fn relocate_command_options(argv: Vec<OsString>) -> Vec<OsString> {
+    let Some(index) = command_index(&argv).filter(|&index| index > 1) else {
+        return argv;
+    };
+    let Some(command) = grammar().find_subcommand(&argv[index]) else {
+        return argv;
+    };
+    leading::relocate(argv, index, global_arity(), command)
 }
 
 /// The index of the first positional at or after `from`, or `None` when the
@@ -285,5 +291,7 @@ fn matching_subcommand<'a>(command: &'a Command, name: &str) -> Option<&'a Comma
         })
 }
 
+#[cfg(test)]
+mod leading_tests;
 #[cfg(test)]
 mod tests;

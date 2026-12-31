@@ -195,21 +195,30 @@ fn the_short_spellings_stay_with_the_save_target() {
 }
 
 #[test]
-fn command_options_must_follow_the_command() {
-    for argv in [
-        ["pnpm", "-D", "install", "vitest"],
-        ["pnpm", "-D", "add", "vitest"],
-        ["pnpm", "--prod", "deploy", "dir"],
-        ["pnpm", "install", "--no-prod", "vitest"],
-    ] {
-        let (cmd, argv) = crate::prepare_cli_argv(argv.map(OsString::from).to_vec());
-        assert_eq!(
-            cmd.try_get_matches_from(argv)
-                .unwrap_err()
-                .kind(),
-            clap::error::ErrorKind::UnknownArgument,
-        );
+fn an_add_option_before_the_command_selects_the_dependency_group() {
+    for command in ["install", "i", "add"] {
+        for spelling in ["-D", "-d", "--save-dev"] {
+            let args = prepare(&["pnpm", spelling, command, "example"]);
+            let CliCommand::Add(add) = args.command else {
+                panic!("expected add for {spelling} {command}");
+            };
+            assert_eq!(selectors(&add), ["example"]);
+            assert_eq!(add.dependency_options.save_target(), Some(vec![DependencyGroup::Dev]));
+        }
     }
+}
+
+#[test]
+fn an_undeclared_negation_stays_an_error_after_rewriting_install() {
+    let (cmd, argv) = crate::prepare_cli_argv(
+        ["pnpm", "install", "--no-prod", "example"].map(OsString::from).to_vec(),
+    );
+    assert_eq!(
+        cmd.try_get_matches_from(argv)
+            .unwrap_err()
+            .kind(),
+        clap::error::ErrorKind::UnknownArgument,
+    );
 }
 
 #[test]

@@ -63,9 +63,7 @@ fn every_setting_flag_reaches_the_config() {
 fn rejects_undeclared_flags_and_settings() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     for args in [
-        &["--prod", "deploy", "out"][..],
-        &["-D", "add", "example"],
-        &["install", "--no-yes"],
+        &["install", "--no-yes"][..],
         &["install", "--strict-ssl"],
         &["install", "--config.unknown-setting=true"],
         &["install", "--config.strict-ssl"],

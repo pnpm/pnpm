@@ -650,7 +650,7 @@ fn install_filter_prod_with_hoisted_linker_and_shamefully_hoist() {
         },
     );
 
-    fixture.run(["--filter", "project-1...", "install", "--prod"]);
+    fixture.run(["--filter", "project-1...", "--prod", "install"]);
 
     assert!(
         is_real_dir(&fixture.workspace, "node_modules/is-positive"),

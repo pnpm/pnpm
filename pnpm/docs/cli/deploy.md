@@ -36,7 +36,7 @@ Relative `file:` paths in root `overrides` are resolved from the source workspac
 In case you build your project before deployment, also use the `--prod` option to skip `devDependencies` installation.
 
 ```sh
-pnpm --filter=<deployed project name> deploy --prod <target directory>
+pnpm --filter=<deployed project name> --prod deploy <target directory>
 ```
 
 Usage in a docker image. After building everything in your monorepo, do this in a second image that uses your monorepo base image as a build context or in an additional build stage:
@@ -46,7 +46,7 @@ Usage in a docker image. After building everything in your monorepo, do this in 
 
 # The workspace image must use WORKDIR /app
 FROM workspace as pruned
-RUN pnpm --filter <your package name> deploy --prod pruned
+RUN pnpm --filter <your package name> --prod deploy pruned
 
 FROM node:22-alpine
 WORKDIR /app

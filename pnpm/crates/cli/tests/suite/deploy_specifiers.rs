@@ -169,7 +169,7 @@ fn prod_deploy_skips_a_devengines_runtime_without_failing_the_frozen_lockfile_ch
     Command::cargo_bin("pnpm")
         .unwrap()
         .with_current_dir(&workspace)
-        .with_args(["--filter=app", "deploy", "--prod"])
+        .with_args(["--filter=app", "--prod", "deploy"])
         .with_arg(&deploy_dir)
         .assert()
         .success();

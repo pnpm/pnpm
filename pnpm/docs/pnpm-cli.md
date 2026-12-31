@@ -26,11 +26,10 @@ pnpm does not set these variables from its options, so set the variable yourself
 
 ## Where to put options
 
-Put command-specific options after the command. Global options such as
-`--dir` work before or after it.
+Options can go before or after the command. These commands do the same thing:
 
 ```sh
-pnpm --dir app add -D example
+pnpm --dir app -D add example
 pnpm add -D example --dir app
 ```
 
