@@ -136,20 +136,8 @@ fn a_warm_install_converts_a_v9_lockfile() {
     write_manifest_value(&workspace, &json!({"dependencies": {"local": "file:local"}}));
     fs::write(workspace.join("pnpm-workspace.yaml"), "").unwrap();
 
-    pnpm_in(&workspace)
-        .with_arg("install")
-        .assert()
-        .success();
     let lockfile_path = workspace.join("pnpm-lock.yaml");
-    let parsed = Lockfile::load_wanted_from_dir(&workspace).unwrap().unwrap();
-    parsed
-        .save_to_path_as(
-            pnpm_lockfile::LockfileFormat::V9,
-            &lockfile_path,
-            pnpm_lockfile::SymlinkedLockfile::Refuse,
-        )
-        .unwrap();
-    let v9_text = fs::read_to_string(&lockfile_path).unwrap();
+    let v9_text = install_then_rewrite_as_v9(&workspace, &lockfile_path);
     assert!(!records_directory_inputs(&v9_text, &lockfile_path), "{v9_text}");
     assert!(v9_text.contains(r#""lockfileVersion": "9.0""#), "{v9_text}");
 
@@ -165,6 +153,51 @@ fn a_warm_install_converts_a_v9_lockfile() {
         .assert()
         .success();
     drop(root);
+}
+
+#[test]
+fn a_frozen_install_leaves_v9_conversion_to_the_next_install() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init().add_mocked_registry();
+    write_manifest_value(&workspace, &json!({"scripts": {"check": "echo ok"}}));
+    fs::write(workspace.join("pnpm-workspace.yaml"), "verifyDepsBeforeRun: error\n").unwrap();
+    let lockfile_path = workspace.join("pnpm-lock.yaml");
+    let v9_text = install_then_rewrite_as_v9(&workspace, &lockfile_path);
+
+    pnpm_in(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(&lockfile_path).unwrap(), v9_text);
+
+    pnpm_in(&workspace)
+        .with_args(["run", "check"])
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(&lockfile_path).unwrap(), v9_text);
+
+    pnpm_in(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    let converted = Lockfile::load_wanted_from_dir(&workspace).unwrap().unwrap();
+    assert!(converted.is_next_format());
+    drop(root);
+}
+
+fn install_then_rewrite_as_v9(workspace: &Path, lockfile_path: &Path) -> String {
+    pnpm_in(workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    let parsed = Lockfile::load_wanted_from_dir(workspace).unwrap().unwrap();
+    parsed
+        .save_to_path_as(
+            pnpm_lockfile::LockfileFormat::V9,
+            lockfile_path,
+            pnpm_lockfile::SymlinkedLockfile::Refuse,
+        )
+        .unwrap();
+    fs::read_to_string(lockfile_path).unwrap()
 }
 
 fn install_and_read_lockfile(workspace: &Path) -> Lockfile {

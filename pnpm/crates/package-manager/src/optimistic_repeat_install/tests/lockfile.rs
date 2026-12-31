@@ -105,6 +105,12 @@ fn a_v9_install_cannot_skip_lockfile_conversion() {
     let mut state = load_workspace_state(dir.path()).unwrap().unwrap();
     state.settings.lockfile_format = None;
     update_workspace_state(dir.path(), &state).unwrap();
+
+    let before = recorded_timestamp(dir.path());
+    date_lockfile_after(dir.path(), before);
+    assert_eq!(single_project_deps_status(&dir, config, &projects), RunDepsStatus::UpToDate);
+    assert!(recorded_timestamp(dir.path()) > before);
+
     let decision = content_check_decision(&dir, config, true, &projects);
     assert!(
         matches!(decision, Decision::Skipped { reason } if reason.contains("settings")),
