@@ -203,7 +203,19 @@ fn chmod_search_only_directory(
     super::set_path_handle_mode(child, mode)
 }
 
-#[cfg(all(unix, not(target_os = "linux")))]
+/// illumos accepts `fchmod` on an `O_SEARCH` handle, so the mode is changed
+/// on the directory that was checked, whatever its name refers to by now.
+#[cfg(target_os = "illumos")]
+fn chmod_search_only_directory(
+    _parent: &std::fs::File,
+    _name: &std::ffi::OsStr,
+    child: &std::fs::File,
+    mode: FileMode,
+) -> io::Result<()> {
+    child.set_permissions(mode.into())
+}
+
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "illumos"))))]
 fn chmod_search_only_directory(
     parent: &std::fs::File,
     name: &std::ffi::OsStr,

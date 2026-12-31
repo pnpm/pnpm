@@ -64,8 +64,7 @@ fn detect_implementation() -> Option<Implementation> {
     elf::detect().or_else(filesystem::detect).or_else(command::detect)
 }
 
-/// Map `std::env::consts::OS` to Node's `process.platform` naming.
-/// Only `macos`, `windows`, `solaris`, and `illumos` differ.
+/// The host's operating system in Node's `process.platform` naming.
 #[must_use]
 pub fn host_platform() -> &'static str {
     #[cfg(target_family = "wasm")]
@@ -76,7 +75,14 @@ pub fn host_platform() -> &'static str {
         &PLATFORM
     }
     #[cfg(not(target_family = "wasm"))]
-    match std::env::consts::OS {
+    node_platform(std::env::consts::OS)
+}
+
+/// Map a `std::env::consts::OS` value to Node's `process.platform` naming.
+/// Only `macos`, `windows`, `solaris`, and `illumos` differ.
+#[cfg(not(target_family = "wasm"))]
+fn node_platform(os: &'static str) -> &'static str {
+    match os {
         "macos" => "darwin",
         "windows" => "win32",
         "solaris" | "illumos" => "sunos",
