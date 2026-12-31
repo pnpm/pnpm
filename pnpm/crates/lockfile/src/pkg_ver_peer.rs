@@ -23,7 +23,8 @@ use std::{
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum VersionPart {
     Semver(Version),
-    /// Path portion of a `file:<path>` dep, scheme stripped.
+    /// Path portion of a `file:<path>` dep, scheme stripped. Empty for the
+    /// lockfile directory itself.
     File(String),
     /// `<registryName>:<version>`: a package resolved from a named
     /// registry, keyed registry-qualified so the same name@version from
@@ -340,8 +341,6 @@ pub enum ParsePkgVerPeerError {
     ParseVersionFailure(#[error(source)] SemverError),
     #[display("Mismatch parenthesis")]
     MismatchParenthesis,
-    #[display("Empty path after `file:` scheme")]
-    EmptyFilePath,
     #[display("`runtime:` and `file:` schemes are mutually exclusive")]
     ConflictingSchemes,
 }
@@ -358,9 +357,6 @@ fn parse_prefixed_version_part(
 
 fn parse_version_part(input: &str) -> Result<VersionPart, ParsePkgVerPeerError> {
     if let Some(path) = input.strip_prefix("file:") {
-        if path.is_empty() {
-            return Err(ParsePkgVerPeerError::EmptyFilePath);
-        }
         return Ok(VersionPart::File(path.to_string()));
     }
     // Fall back to `NonSemver` whenever semver rejects the version, so

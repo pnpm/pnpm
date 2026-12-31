@@ -325,3 +325,63 @@ fn file_dep_on_the_parent_directory_gets_a_windows_safe_slot() {
 
     drop((root, mock_instance));
 }
+
+/// The path from the lockfile directory to itself is empty, so the lockfile
+/// records the workspace root as `parent@file:`.
+#[test]
+fn workspace_project_depends_on_the_workspace_root() {
+    for (format, header, key) in [
+        ("v9", "lockfileVersion: '9.0'", "'parent@file:':"),
+        ("v13", r#""lockfileVersion": "13.0""#, r#""parent@file:":"#),
+    ] {
+        let CommandTempCwd { root, workspace, npmrc_info, .. } =
+            CommandTempCwd::init().add_mocked_registry();
+        let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+
+        write_manifest(&workspace, &serde_json::json!({ "name": "parent", "version": "1.0.0" }));
+        fs::write(workspace.join("index.js"), "module.exports = 'parent'\n")
+            .expect("write index.js");
+        write_manifest(
+            &workspace.join("child"),
+            &serde_json::json!({
+                "name": "child",
+                "version": "1.0.0",
+                "dependencies": { "parent": "file:.." },
+            }),
+        );
+        let workspace_yaml = workspace.join("pnpm-workspace.yaml");
+        let settings = fs::read_to_string(&workspace_yaml).expect("read pnpm-workspace.yaml");
+        fs::write(
+            &workspace_yaml,
+            format!("{settings}\npackages:\n  - .\n  - child\nlockfile:\n  format: {format}\n"),
+        )
+        .expect("write pnpm-workspace.yaml");
+
+        pnpm_at(&workspace)
+            .with_arg("install")
+            .assert()
+            .success();
+
+        let lockfile_path = workspace.join("pnpm-lock.yaml");
+        let lockfile = fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml");
+        assert!(lockfile.contains(header), "{format}:\n{lockfile}");
+        assert!(lockfile.contains(key), "{format}:\n{lockfile}");
+
+        fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
+        fs::remove_dir_all(workspace.join("child/node_modules"))
+            .expect("remove child/node_modules");
+        pnpm_at(&workspace)
+            .with_args(["install", "--frozen-lockfile"])
+            .assert()
+            .success();
+
+        assert_eq!(
+            fs::read_to_string(workspace.join("child/node_modules/parent/index.js"))
+                .expect("read the installed copy"),
+            "module.exports = 'parent'\n",
+        );
+        assert_eq!(fs::read_to_string(&lockfile_path).expect("read pnpm-lock.yaml"), lockfile);
+
+        drop((root, mock_instance));
+    }
+}
