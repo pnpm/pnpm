@@ -311,10 +311,6 @@ fn store_prune_keeps_every_package_of_a_project_with_its_own_lockfile_in_a_packa
 }
 
 #[test]
-#[expect(
-    clippy::literal_string_with_formatting_args,
-    reason = "`${PRUNE_TEST_CACHE_DIR}` is a workspace YAML placeholder"
-)]
 fn store_prune_ignores_unrelated_unresolved_placeholders() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
