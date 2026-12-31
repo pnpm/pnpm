@@ -207,7 +207,7 @@ struct ModulesDirSettingsDocument {
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum LockfileSectionDocument {
-    #[allow(dead_code)]
+    #[allow(dead_code, reason = "kept for parser compatibility")]
     Enabled(bool),
     Settings(LockfileSectionSettingsDocument),
 }
