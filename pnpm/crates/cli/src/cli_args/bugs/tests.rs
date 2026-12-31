@@ -123,6 +123,25 @@ fn repo_url_strips_trailing_slashes_from_shorthand() {
 }
 
 #[test]
+fn repo_url_distinguishes_dotted_hosts_from_dotted_project_names() {
+    for input in [
+        "git.example.com/project/",
+        "git.example.com/project",
+        "git.example.com/project.git/?ref=main",
+    ] {
+        assert_eq!(
+            repository_to_issues_url(input).as_deref(),
+            Some("https://git.example.com/project/issues"),
+            "{input}",
+        );
+    }
+    assert_eq!(
+        repository_to_issues_url("owner/project.js/").as_deref(),
+        Some("https://github.com/owner/project.js/issues"),
+    );
+}
+
+#[test]
 fn repo_url_resolves_shorthand_owner_repo() {
     assert_eq!(
         repository_to_issues_url("test/pkg"),

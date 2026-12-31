@@ -304,7 +304,8 @@ fn try_hosted_git_shorthand(input: &str) -> Option<String> {
     // to avoid matching `git+<https://`>, SCP-style SSH, etc.
     if !input.contains(':') && !input.contains("//") && !input.contains('@') {
         let (user, project) = split_user_project(input)?;
-        if !project.contains('/') {
+        // A dotted first segment is a host, not a GitHub owner.
+        if !user.contains('.') && !project.contains('/') {
             return Some(format!("https://github.com/{user}/{project}/issues"));
         }
     }
