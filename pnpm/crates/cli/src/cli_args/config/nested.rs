@@ -4,6 +4,7 @@ use super::{
     get_config_file_info,
     resolve_global,
     validate_yaml_target_key,
+    values::global_package_setting_name,
 };
 use pnpm_config::{
     Config,
@@ -45,11 +46,9 @@ pub(super) fn set(
     }
     let key = target_key(root, scope, &input)?;
     let (dir, _) = get_config_file_info(&key, global, config, dir)?;
-    let normalized;
-    if key == "globalPackagesConfig" && pnpm_config::known_settings::is_known_setting_key(fields[0])
-    {
-        normalized = naming_cases::to_camel_case(fields[0]);
-        fields[0] = &normalized;
+    let normalized = global_package_setting_name(&key, fields[0]);
+    if let Some(name) = &normalized {
+        fields[0] = name;
     }
     update_nested_setting(&dir, scope, &key, fields, input)
 }

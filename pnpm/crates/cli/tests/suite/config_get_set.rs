@@ -690,7 +690,7 @@ fn global_dotted_set_round_trips_one_field_and_keeps_its_sibling() {
     fs::create_dir_all(&config_dir).unwrap();
     fs::write(
         config_dir.join("config.yaml"),
-        "globalPackagesConfig:\n  trustPolicy: no-downgrade\n",
+        "globalPackagesConfig:\n  trustPolicy: no-downgrade\n  allowBuilds:\n    my-lib: true\n",
     )
     .unwrap();
     let command = || pnpm_in(&workspace).with_env("XDG_CONFIG_HOME", &config_home);
@@ -699,7 +699,10 @@ fn global_dotted_set_round_trips_one_field_and_keeps_its_sibling() {
         .assert()
         .success();
     for (key, expected) in [
+        ("globalPackagesConfig.virtual-store-type", "project\n"),
+        ("global-packages-config.virtual-store-type", "project\n"),
         ("globalPackagesConfig.virtualStoreType", "project\n"),
+        ("globalPackagesConfig.allow-builds.my-lib", "true\n"),
         ("globalPackagesConfig.trustPolicy", "no-downgrade\n"),
     ] {
         command()
