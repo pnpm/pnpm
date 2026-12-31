@@ -7,7 +7,7 @@ import { isConfigFileKey } from '../configFileKey.js'
 import { getGlobalConfigPath } from '../dirs.js'
 import type { OptionsFromRootManifest } from '../getOptionsFromRootManifest.js'
 import { quoteAndJoin } from '../quoteAndJoin.js'
-import { isKnownSettingKey, quoteAndAnnotateUnknown } from '../unknownSettings.js'
+import { isKnownSettingKey, isSettingOfOtherPnpmVersion, quoteAndAnnotateUnknown } from '../unknownSettings.js'
 import type { ConfigBuildState } from './configBuildState.js'
 import type { BootstrapNetworkSettings, ProxySettings } from './registries.js'
 import {
@@ -159,7 +159,9 @@ function warnAboutDroppedGlobalConfigKeys (
   { ignoredKeys, kebabKeys, globalYamlConfigPath }: DroppedGlobalConfigKeys & { globalYamlConfigPath: string }
 ): void {
   const movable = ignoredKeys.filter((key) => !isRefusedByAProjectManifest(key) && isKnownSettingKey(key))
-  const unrecognized = ignoredKeys.filter((key) => !isRefusedByAProjectManifest(key) && !isKnownSettingKey(key))
+  // Every installed pnpm version reads this file, so a setting of another
+  // version belongs here and needs no correction.
+  const unrecognized = ignoredKeys.filter((key) => !isRefusedByAProjectManifest(key) && !isKnownSettingKey(key) && !isSettingOfOtherPnpmVersion(key))
   const nowhere = ignoredKeys.filter(isRefusedByAProjectManifest)
   if (movable.length > 0) {
     warnings.push(`The following settings cannot be set in the global config file ("${globalYamlConfigPath}") and were ignored: ${quoteAndJoin(movable.map(redactAndSanitize))}. Move them to a project-level pnpm-workspace.yaml. To share these settings across projects, use config dependencies: https://pnpm.io/11.x/config-dependencies`)
