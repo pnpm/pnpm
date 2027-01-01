@@ -34,7 +34,7 @@ mod env_file;
 mod fatal_error;
 mod flag_relocation;
 mod github_actions;
-mod help_all;
+mod help;
 mod install_as_add;
 mod invocation_environment;
 mod leading_separator;
@@ -270,8 +270,8 @@ fn run_cli(launch: &shim_dispatch::ShimLaunch, argv: Vec<OsString>) -> miette::R
 }
 
 /// Parse argv into a command to run and the argv clap parsed, or `None`
-/// when the command line was already answered without one: the version
-/// was printed, or the pnpm the project pins took a command line clap
+/// when the command line was already answered without one: help or the
+/// version was printed, or the pnpm the project pins took a command line clap
 /// rejected.
 fn parse_or_answer(
     argv: Vec<OsString>,
@@ -280,6 +280,9 @@ fn parse_or_answer(
     typed_command: &mut TypedCommandLine,
 ) -> miette::Result<Option<(CliArgs, Vec<OsString>)>> {
     let (command, argv) = prepare_cli_argv(argv);
+    let Some((command, argv)) = help::prepare(command, argv) else {
+        return Ok(None);
+    };
     let err = match parse_cli_args(command, &argv) {
         Ok(args) => return Ok(Some((args, argv))),
         Err(err) => err,
@@ -463,7 +466,6 @@ fn prepare_cli_argv(argv: Vec<OsString>) -> (clap::Command, Vec<OsString>) {
     let argv = renamed_options::drop_shadowed_aliases(&command, argv);
     let argv = relocate_pre_subcommand_flags(&command, argv);
     let argv = install_as_add::rewrite(&command, argv);
-    let argv = help_all::drop_all_flag(&command, argv);
     let argv = leading_separator::preserve_leading_separator(argv);
     (command, argv)
 }
