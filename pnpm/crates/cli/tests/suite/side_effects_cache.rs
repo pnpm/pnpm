@@ -181,6 +181,18 @@ fn assert_symlinks_restored(hoisted: bool) {
         "module.exports = true\n",
     );
 
+    // `store status` looks for packages in the virtual store only.
+    if !hoisted {
+        let output = Command::cargo_bin("pnpm")
+            .expect("find the pnpm binary")
+            .without_ambient_pnpm_config()
+            .with_current_dir(&workspace)
+            .with_args(["store", "status"])
+            .output()
+            .expect("run pnpm store status");
+        assert!(output.status.success(), "the restored package is unmodified: {output:?}");
+    }
+
     drop((root, mock_instance));
 }
 

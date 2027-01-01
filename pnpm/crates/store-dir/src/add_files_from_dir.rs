@@ -312,7 +312,7 @@ fn resolve_entry(
 
 /// Read and normalize a symlink target when it can be recorded as a
 /// [`crate::SYMLINK_MODE`] entry.
-fn recordable_symlink_target(
+pub(crate) fn recordable_symlink_target(
     absolute: &Path,
     relative_subpath: &str,
 ) -> Result<Option<String>, AddFilesFromDirError> {

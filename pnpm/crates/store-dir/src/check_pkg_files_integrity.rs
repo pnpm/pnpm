@@ -689,10 +689,10 @@ pub(super) fn verify_file_integrity(path: &Path, digest: &str, algo: &str) -> bo
     matches
 }
 
-/// Streams `file` through the hasher and compares the result against
+/// Streams `source` through the hasher and compares the result against
 /// the stored hex `digest`.
-fn hash_matches(file: fs::File, digest: &str) -> bool {
-    let mut reader = BufReader::with_capacity(64 * 1024, file);
+fn hash_matches(source: impl Read, digest: &str) -> bool {
+    let mut reader = BufReader::with_capacity(64 * 1024, source);
     let mut hasher = Sha512::new();
     let mut buf = vec![0u8; 64 * 1024];
     loop {
