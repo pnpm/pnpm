@@ -119,7 +119,7 @@ struct RecordedPins {
 /// next command switch the running CLI, which is `pnpm self-update`'s job
 /// to do deliberately rather than an `add`'s to do as a side effect.
 async fn record_package_manager_pins(
-    state: &mut State,
+    targets: &mut AddTargets,
     requests: &[AddRequest],
 ) -> miette::Result<RecordedPins> {
     let mut remaining = Vec::new();
@@ -131,7 +131,14 @@ async fn record_package_manager_pins(
             continue;
         }
         if let Some((pm, version_spec)) = declared_package_manager(selector) {
-            let reference = resolve_project_pin(state.config, pm, version_spec.as_deref()).await?;
+            let lookup = if targets.preview.is_some() {
+                config_deps::EngineLookup::Preview
+            } else {
+                config_deps::EngineLookup::Normal
+            };
+            let state = &mut targets.state;
+            let reference =
+                resolve_project_pin(state.config, pm, version_spec.as_deref(), lookup).await?;
             let reference = reference.as_deref();
             let manifest = state.manifest
                 .value_mut()
@@ -296,7 +303,7 @@ impl AddArgs {
 
         let mut targets =
             AddTargets { state, selection: None, preview: self.install.preview.report.take() };
-        let pins = record_package_manager_pins(&mut targets.state, &self.package_names).await?;
+        let pins = record_package_manager_pins(&mut targets, &self.package_names).await?;
         if pins.remaining.is_empty() {
             if let Some(preview) = &targets.preview {
                 return preview.record_manifests(&targets.state, None);

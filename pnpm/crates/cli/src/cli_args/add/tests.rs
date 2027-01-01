@@ -26,6 +26,16 @@ use pretty_assertions::assert_eq;
 use std::path::Path;
 
 #[test]
+fn preview_applies_workspace_approvals_and_denials_in_memory() {
+    let mut config = Config::default();
+    super::allow_build::preview_allow_build(&mut config, &["example,!other".to_string()]).unwrap();
+    assert_eq!(config.allow_builds.get("example"), Some(&true));
+    assert_eq!(config.allow_builds.get("other"), Some(&false));
+    assert!(config.workspace_permission_selectors.contains("example"));
+    assert!(config.workspace_permission_selectors.contains("other"));
+}
+
+#[test]
 fn allow_build_merges_into_config_and_persists_to_workspace_yaml() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut config = Config::default();

@@ -250,7 +250,7 @@ pub async fn resolve_engine_version(
     package: &str,
     bare_specifier: &str,
 ) -> Result<Option<ResolvedEngine>> {
-    resolve_engine(config, package, bare_specifier, engine_resolve_options).await
+    resolve_engine(config, package, bare_specifier, EngineLookup::Normal).await
 }
 
 /// Resolve as [`resolve_engine_version`], but without the `minimumReleaseAge`
@@ -262,19 +262,34 @@ pub async fn resolve_engine_version_ignoring_maturity(
     package: &str,
     bare_specifier: &str,
 ) -> Result<Option<ResolvedEngine>> {
-    resolve_engine(config, package, bare_specifier, engine_resolve_options_ignoring_maturity).await
+    resolve_engine(config, package, bare_specifier, EngineLookup::IgnoreMaturity).await
 }
 
-async fn resolve_engine(
+pub(crate) enum EngineLookup {
+    Normal,
+    IgnoreMaturity,
+    Preview,
+}
+
+pub(crate) async fn resolve_engine(
     config: &Config,
     package: &str,
     bare_specifier: &str,
-    resolve_options: fn(&Config) -> Result<ResolveOptions>,
+    lookup: EngineLookup,
 ) -> Result<Option<ResolvedEngine>> {
     let boot_config = config.for_boot();
     let config = &*boot_config;
-    let context = EnvInstallerContext::for_package_manager(config)?;
-    let opts = resolve_options(config)?;
+    let mut context = EnvInstallerContext::for_package_manager(config)?;
+    let opts = match lookup {
+        EngineLookup::Normal => engine_resolve_options(config)?,
+        EngineLookup::IgnoreMaturity => engine_resolve_options_ignoring_maturity(config)?,
+        EngineLookup::Preview => {
+            context.resolver.metadata.meta_cache = std::sync::Arc::new(
+                pnpm_resolving_npm_resolver::InMemoryPackageMetaCache::for_preview(),
+            );
+            engine_resolve_options(config)?
+        }
+    };
     resolve_engine_with(&context, package, bare_specifier, &opts).await
 }
 

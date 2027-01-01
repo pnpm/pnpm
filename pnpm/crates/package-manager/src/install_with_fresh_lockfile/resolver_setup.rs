@@ -111,7 +111,7 @@ pub(super) async fn open_store_index_handles(
     caches: StoreCaches,
 ) -> StoreIndexHandles {
     let read_only = config.frozen_store || preview.is_some();
-    let index = StoreIndex::open_shared(&config.store_dir, read_only).await;
+    let index = StoreIndex::open_shared(&config.store_dir, config.frozen_store).await;
     let (writer, writer_task) =
         StoreIndexWriter::spawn_for(&config.store_dir, read_only, config.store_index_format);
     StoreIndexHandles { preview, index, writer, writer_task, caches }

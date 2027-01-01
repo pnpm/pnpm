@@ -232,6 +232,27 @@ fn changing_an_existing_specifier_redacts_the_old_url() {
 }
 
 #[test]
+fn preview_resolves_a_package_manager_range_without_caching_its_metadata() {
+    let project = CommandTempCwd::init().add_mocked_registry();
+    let dir = &project.workspace;
+    write_manifest_value(dir, &json!({}));
+    let output = pnpm_at(dir)
+        .with_env("PNPM_CONFIG_REGISTRY", project.npmrc_info.mock_instance.url())
+        .with_args(["add", "yarn@1", "--dry-run", "--json", "--cache-dir=./cache"])
+        .output()
+        .unwrap();
+    assert_success(&output);
+    assert!(
+        document(&output)["manifests"]["package.json"][0]["to"]
+            .as_str()
+            .unwrap()
+            .starts_with("yarn@1.")
+    );
+    assert!(!dir.join("cache").exists());
+    assert_eq!(std::fs::read_to_string(dir.join("package.json")).unwrap().trim(), "{}");
+}
+
+#[test]
 fn pin_only_and_mixed_adds_keep_package_manager_edits_in_memory() {
     let project = CommandTempCwd::init();
     let dir = &project.workspace;

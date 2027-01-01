@@ -373,6 +373,35 @@ async fn an_oversized_record_is_refused() {
 const GATED_IMMUTABLE: &str = "private, no-store, immutable";
 
 #[tokio::test]
+async fn preview_fetches_an_immutable_record_without_saving_it() {
+    let mut server = mockito::Server::new_async().await;
+    let mock = server
+        .mock("GET", "/acme/1.0.0+r0")
+        .with_header("cache-control", "public, max-age=31536000, immutable")
+        .with_body(record("acme", "1.0.0"))
+        .create_async()
+        .await;
+    let registry = format!("{}/", server.url());
+    let cache_dir = tempfile::tempdir().unwrap();
+    let mut install = Install::new(&registry, true);
+    install.meta_cache = InMemoryPackageMetaCache::for_preview();
+    let picked = listed("acme", InstallV2Entry::External, &json!({}));
+    let ctx = install.ctx(Some(cache_dir.path()), NetworkPolicy::default());
+    with_release_record(&ctx, &registry, picked, None, || AccessCheck::RegistryThisInstall)
+        .await
+        .unwrap();
+    mock.assert_async().await;
+    assert!(
+        cache_dir
+            .path()
+            .read_dir()
+            .unwrap()
+            .next()
+            .is_none()
+    );
+}
+
+#[tokio::test]
 async fn a_finished_caller_gated_record_is_kept_on_disk_for_its_caller() {
     let mut server = mockito::Server::new_async().await;
     let mock = server

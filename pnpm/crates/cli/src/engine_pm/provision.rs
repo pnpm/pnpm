@@ -148,7 +148,14 @@ async fn provision_from_registry<Reporter: self::Reporter + 'static>(
     version_spec: &str,
 ) -> miette::Result<ProvisionedEngine> {
     let name = pm.name();
-    let resolved = resolve_release(config, pm, package, version_spec).await?;
+    let resolved = resolve_release(
+        config,
+        pm,
+        package,
+        version_spec,
+        crate::config_deps::EngineLookup::Normal,
+    )
+    .await?;
     let engine = Box::pin(install_engine_to_store::<Reporter>(
         config,
         pm,

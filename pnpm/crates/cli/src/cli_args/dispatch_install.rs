@@ -188,7 +188,7 @@ fn prepare_add_config(
     args.apply_cli_config(cfg);
     let preview = args.install.preview.dry_run;
     let config_root = if preview {
-        super::add::allow_build::validate_allow_build(cfg, &args.install.allow_build)?;
+        super::add::allow_build::preview_allow_build(cfg, &args.install.allow_build)?;
         super::pipelines::preview_config_root(cfg, dir, reporter)?
     } else {
         derive_config_root(&mut *cfg, dir, reporter)

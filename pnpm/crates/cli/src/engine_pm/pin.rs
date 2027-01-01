@@ -122,6 +122,7 @@ pub(crate) async fn resolve_project_pin(
     config: &'static Config,
     pm: PackageManager,
     version_spec: Option<&str>,
+    lookup: crate::config_deps::EngineLookup,
 ) -> miette::Result<Option<String>> {
     if pm != PackageManager::Yarn {
         return Ok(version_spec.map(ToString::to_string));
@@ -132,7 +133,7 @@ pub(crate) async fn resolve_project_pin(
     let spec = version_spec.unwrap_or("latest");
     let reference = match pm.channel(spec) {
         Channel::Registry { package } => {
-            resolve_release(config, pm, package, spec).await?.version
+            resolve_release(config, pm, package, spec, lookup).await?.version
         }
         Channel::Binary(BinaryChannel::Bun | BinaryChannel::Yarn) => {
             resolve_yarn_binary_version(config, spec).await?

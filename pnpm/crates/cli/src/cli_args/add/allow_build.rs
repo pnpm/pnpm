@@ -116,13 +116,26 @@ pub(crate) fn apply_allow_build(
             .iter()
             .map(|&AllowBuildSelector { name, allowed }| (name, allowed)),
     )?;
+    merge_selectors(config, selectors, matches!(store, ApprovalStore::Workspace(_)));
+    Ok(())
+}
+
+pub(crate) fn preview_allow_build(
+    config: &mut Config,
+    allow_build: &[String],
+) -> Result<(), AllowBuildError> {
+    let selectors = validate_allow_build(config, allow_build)?;
+    merge_selectors(config, selectors, true);
+    Ok(())
+}
+
+fn merge_selectors(config: &mut Config, selectors: Vec<AllowBuildSelector<'_>>, workspace: bool) {
     for AllowBuildSelector { name, allowed } in selectors {
-        if matches!(store, ApprovalStore::Workspace(_)) {
+        if workspace {
             config.workspace_permission_selectors.insert(name.to_string());
         }
         config.allow_builds.insert(name.to_string(), allowed);
     }
-    Ok(())
 }
 
 #[derive(Debug, Display, Error, Diagnostic)]

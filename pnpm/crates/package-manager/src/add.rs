@@ -470,7 +470,7 @@ impl AddResolution<'_> {
                 OfflineStoreView::open_for_offline(
                     config.offline,
                     &config.store_dir,
-                    self.preview_store.is_some() || config.frozen_store,
+                    config.frozen_store,
                 )
             })
             .as_ref()
