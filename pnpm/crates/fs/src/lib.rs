@@ -99,7 +99,10 @@ pub use relative_path::{
     relative_path,
 };
 pub use remove_dirent::remove_dirent;
-pub use rename_even_across_devices::rename_even_across_devices;
+pub use rename_even_across_devices::{
+    rename_even_across_devices,
+    rename_even_across_devices_staged,
+};
 pub use rename_to_free_name::rename_to_free_name;
 pub use retry::{
     create_dir_all_with_retry,

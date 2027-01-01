@@ -169,6 +169,7 @@ mod installed_hoisted_state;
 mod link_pool;
 mod prune_extraneous_deps;
 mod remote_cache_options;
+mod rewrite_links;
 mod shared_side_effects;
 mod shared_slot_files;
 mod slot_links;

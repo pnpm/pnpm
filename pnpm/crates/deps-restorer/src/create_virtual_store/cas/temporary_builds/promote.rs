@@ -5,7 +5,10 @@ use super::{
     },
     Snapshots,
 };
-use crate::VirtualStoreLayout;
+use crate::{
+    VirtualStoreLayout,
+    rewrite_links::rewrite_links,
+};
 use pnpm_lockfile::PackageKey;
 use std::{
     collections::HashSet,
@@ -89,7 +92,7 @@ fn promote(
     fs::create_dir_all(parent)?;
     let staging = tempfile::Builder::new().prefix(".pnpm-loaded-build-").tempdir_in(parent)?;
     let staged = staging.path().join("node_modules");
-    pnpm_fs::rename_even_across_devices::<pnpm_fs::Host>(&source, &staged)?;
+    pnpm_fs::rename_even_across_devices_staged::<pnpm_fs::Host>(&source, &staged, target)?;
     if !target.exists() && pnpm_fs::rename_with_retry(&staged, target).is_ok() {
         return Ok(());
     }
@@ -187,36 +190,6 @@ fn move_aside(target: &Path, aside: &Path) -> io::Result<()> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error),
     }
-}
-
-fn rewrite_links(directory: &Path, source: &Path, target: &Path) -> io::Result<()> {
-    for entry in walkdir::WalkDir::new(directory).follow_links(false) {
-        let entry = entry.map_err(io::Error::from)?;
-        if !entry.file_type().is_symlink() {
-            continue;
-        }
-        let destination = pnpm_fs::read_symlink_dir(entry.path())?;
-        // A junction's target reads back in verbatim `\\?\` form on Windows.
-        let Ok(relative) = dunce::simplified(&destination).strip_prefix(dunce::simplified(source))
-        else {
-            continue;
-        };
-        let replacement = target.join(relative);
-        #[cfg(windows)]
-        let is_directory = {
-            use walkdir::os::windows::FileTypeExt;
-            entry.file_type().is_symlink_dir()
-        };
-        #[cfg(not(windows))]
-        let is_directory = false;
-        pnpm_fs::remove_dirent(entry.path())?;
-        if is_directory {
-            pnpm_fs::symlink_dir_with_contents(&replacement, &replacement, entry.path())?;
-        } else {
-            pnpm_fs::create_symlink(&replacement, entry.path())?;
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]

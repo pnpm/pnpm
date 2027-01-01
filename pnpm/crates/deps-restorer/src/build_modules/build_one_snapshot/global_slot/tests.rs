@@ -104,3 +104,25 @@ fn an_interrupted_restore_of_a_build_that_adds_package_json_is_replaced() {
 
     assert_eq!(fs::read_to_string(slot.target.join("index.js")).unwrap(), "ours");
 }
+
+/// A package placed without the symlink privilege holds its internal links as
+/// junctions to the slot. A rebuild writes through them into its own copy.
+#[cfg(windows)]
+#[test]
+fn a_rebuild_writes_through_internal_junctions_into_staging() {
+    let root = tempfile::tempdir().unwrap();
+    write_package(&root.path().join("target"), "package.json", "placed");
+    let slot = slot_in(root.path());
+    fs::create_dir(slot.target.join("real")).unwrap();
+    junction::create(slot.target.join("real"), slot.target.join("link")).unwrap();
+
+    slot.stage().unwrap();
+    fs::write(slot.staging.join("link/output"), "built").unwrap();
+
+    assert!(!slot.target.join("real/output").exists());
+    assert_eq!(fs::read_to_string(slot.staging.join("real/output")).unwrap(), "built");
+
+    slot.place_staged(WhenPlaced::Replace).unwrap();
+
+    assert_eq!(fs::read_to_string(slot.target.join("link/output")).unwrap(), "built");
+}
