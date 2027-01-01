@@ -290,7 +290,7 @@ fn flush_batch(
     batch: &mut Vec<WriteMsg>,
     write_error_policy: WriteErrorPolicy,
 ) -> Result<(), StoreIndexError> {
-    let mut pending = PendingBatch::default();
+    let mut pending = PendingBatch::with_capacity(batch.len());
     for msg in batch.drain(..) {
         apply_write_msg(index, &mut pending, msg);
     }

@@ -84,7 +84,7 @@ fn deletion() -> SideEffectsDiff {
 
 /// The only row in `index`, which is the one at [`ROW_KEY`].
 fn only_row(index: &StoreIndex) -> PackageFilesIndex {
-    assert!(!index.contains_row(ALIAS).unwrap(), "the alias must not get a row of its own");
+    assert_eq!(index.get_row(ALIAS).unwrap(), None, "the alias must not get a row of its own");
     assert_eq!(
         index
             .alias_target(ALIAS)
@@ -259,5 +259,43 @@ fn a_row_of_its_own_wins_over_an_alias() {
         );
         assert_eq!(index.get(ALIAS).unwrap(), Some(built_row()));
         assert_eq!(index.get(ROW_KEY).unwrap(), Some(sample_index()));
+    });
+}
+
+#[test]
+fn an_alias_of_an_alias_names_no_row() {
+    for_each_setup(|mut index, batching| {
+        index.set("row", &built_row()).unwrap();
+        index
+            .set_aliases(&[
+                (ALIAS.to_string(), ROW_KEY.to_string()),
+                (ROW_KEY.to_string(), "row".to_string()),
+            ])
+            .unwrap();
+        assert_eq!(index.get(ALIAS).unwrap(), None);
+        let (paths_response, paths) = sync_channel(1);
+        let (response, result) = sync_channel(1);
+        write(
+            &mut index,
+            batching,
+            vec![
+                WriteMsg::ReadFilePaths { key: ALIAS.to_string(), response: paths_response },
+                WriteMsg::InvalidateSideEffects {
+                    key: ALIAS.to_string(),
+                    cache_key: CACHE_KEY.to_string(),
+                    response,
+                },
+                WriteMsg::RemoteSideEffects {
+                    key: ALIAS.to_string(),
+                    cache_key: "remote-engine".to_string(),
+                    diff: deletion(),
+                },
+            ],
+        );
+        assert_eq!(paths.recv().unwrap(), None);
+        result.recv().unwrap().unwrap();
+        assert_eq!(index.get_row(ALIAS).unwrap(), None);
+        assert_eq!(index.get_row(ROW_KEY).unwrap(), None);
+        assert_eq!(index.get_row("row").unwrap(), Some(built_row()));
     });
 }

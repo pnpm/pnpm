@@ -21,20 +21,49 @@ pub(super) struct PendingBatch {
     pub(super) aliases: HashMap<String, String>,
 }
 
+/// The row a lookup reads.
+struct FoundRow {
+    /// The row's own key, which a mutation has to be written under: a row
+    /// written under an alias would hide the row the alias names.
+    key: String,
+    /// The row, when it was read from the index. `None` for a row of
+    /// [`PendingBatch::rows`].
+    stored: Option<PackageFilesIndex>,
+}
+
 impl PendingBatch {
-    /// The key of the row that a lookup of `key` reads once this batch is
-    /// flushed. As in [`StoreIndex::get`], a row of its own wins over an
-    /// alias. A mutation has to be written under this key: a row written
-    /// under an alias would hide the row the alias names.
-    fn row_key(&self, index: &StoreIndex, key: &str) -> Result<String, StoreIndexError> {
-        if self.rows.contains_key(key) || index.contains_row(key)? {
-            return Ok(key.to_string());
+    pub(super) fn with_capacity(rows: usize) -> Self {
+        PendingBatch { rows: HashMap::with_capacity(rows), aliases: HashMap::new() }
+    }
+
+    /// The row that a lookup of `key` reads once this batch is flushed. As in
+    /// [`StoreIndex::get`], a row of its own wins over an alias, and an alias
+    /// is followed once.
+    fn find_row(&self, index: &StoreIndex, key: &str) -> Result<Option<FoundRow>, StoreIndexError> {
+        if let Some(found) = self.find_own_row(index, key)? {
+            return Ok(Some(found));
         }
         let target = match self.aliases.get(key) {
             Some(target) => Some(target.clone()),
             None => index.alias_target(key)?,
         };
-        Ok(target.unwrap_or_else(|| key.to_string()))
+        match target {
+            Some(target) => self.find_own_row(index, &target),
+            None => Ok(None),
+        }
+    }
+
+    fn find_own_row(
+        &self,
+        index: &StoreIndex,
+        key: &str,
+    ) -> Result<Option<FoundRow>, StoreIndexError> {
+        if self.rows.contains_key(key) {
+            return Ok(Some(FoundRow { key: key.to_string(), stored: None }));
+        }
+        Ok(index
+            .get_row(key)?
+            .map(|row| FoundRow { key: key.to_string(), stored: Some(row) }))
     }
 }
 
@@ -86,10 +115,12 @@ pub(super) fn apply_write_msg(index: &StoreIndex, pending: &mut PendingBatch, ms
 }
 
 fn read_file_paths(index: &StoreIndex, pending: &PendingBatch, key: &str) -> Option<Vec<String>> {
-    let row_key = resolve_row_key(index, pending, key)?;
-    match pending.rows.get(&row_key) {
-        Some(row) => Some(row.files.keys().cloned().collect()),
-        None => load_index_row(index, &row_key).map(|row| row.files.into_keys().collect()),
+    let found = find_row_or_log(index, pending, key)?;
+    match found.stored {
+        Some(row) => Some(row.files.into_keys().collect()),
+        None => pending.rows
+            .get(&found.key)
+            .map(|row| row.files.keys().cloned().collect()),
     }
 }
 
@@ -146,15 +177,17 @@ pub(super) fn invalidate_side_effects(
     key: &str,
     cache_key: &str,
 ) -> Result<(), StoreIndexError> {
-    let row_key = pending.row_key(index, key)?;
-    if let Some(row) = pending.rows.get_mut(&row_key) {
+    let Some(FoundRow { key, stored }) = pending.find_row(index, key)? else {
+        return Ok(());
+    };
+    if let Some(mut row) = stored {
+        if remove_side_effects(&mut row, cache_key) {
+            index.set(&key, &row)?;
+        }
+    } else if let Some(row) = pending.rows.get_mut(&key) {
         remove_side_effects(row, cache_key);
-        index.set(&row_key, row)?;
-        pending.rows.remove(&row_key);
-    } else if let Some(mut row) = index.get(&row_key)?
-        && remove_side_effects(&mut row, cache_key)
-    {
-        index.set(&row_key, &row)?;
+        index.set(&key, row)?;
+        pending.rows.remove(&key);
     }
     Ok(())
 }
@@ -183,28 +216,18 @@ fn load_pending_row<'a>(
     pending: &'a mut PendingBatch,
     key: &str,
 ) -> Option<&'a mut PackageFilesIndex> {
-    use std::collections::hash_map::Entry;
-    let row_key = resolve_row_key(index, pending, key)?;
-    match pending.rows.entry(row_key) {
-        Entry::Occupied(o) => Some(o.into_mut()),
-        Entry::Vacant(v) => load_index_row(index, v.key()).map(|row| v.insert(row)),
+    let FoundRow { key, stored } = find_row_or_log(index, pending, key)?;
+    match stored {
+        Some(row) => Some(pending.rows.entry(key).or_insert(row)),
+        None => pending.rows.get_mut(&key),
     }
 }
 
-/// [`PendingBatch::row_key`], with a failed read logged and reported as no
+/// [`PendingBatch::find_row`], with a failed read logged and reported as no
 /// row.
-fn resolve_row_key(index: &StoreIndex, pending: &PendingBatch, key: &str) -> Option<String> {
-    pending
-        .row_key(index, key)
-        .inspect_err(|error| {
-            tracing::warn!(target: "pnpm::store_index", ?error, key = %key, "failed to resolve the row key for side-effects upload");
-        })
-        .ok()
-}
-
-fn load_index_row(index: &StoreIndex, key: &str) -> Option<PackageFilesIndex> {
-    match index.get(key) {
-        Ok(Some(row)) => Some(row),
+fn find_row_or_log(index: &StoreIndex, pending: &PendingBatch, key: &str) -> Option<FoundRow> {
+    match pending.find_row(index, key) {
+        Ok(Some(found)) => Some(found),
         Ok(None) => {
             tracing::debug!(target: "pnpm::store_index", key = %key, "no base row for side-effects upload; skip");
             None

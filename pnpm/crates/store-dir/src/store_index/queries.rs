@@ -59,15 +59,20 @@ impl StoreIndex {
     ///
     /// A key with no row of its own reads the row it is an alias of.
     pub fn get(&self, key: &str) -> Result<Option<PackageFilesIndex>, StoreIndexError> {
-        let row = match self.get_raw(key)? {
-            Some(row) => Some(row),
-            None => match self.alias_target(key)? {
-                Some(target) => self.get_raw(&target)?,
-                None => None,
-            },
-        };
-        let Some(bytes) = row else { return Ok(None) };
-        decode_index_value(&bytes).map(Some)
+        if let Some(row) = self.get_row(key)? {
+            return Ok(Some(row));
+        }
+        match self.alias_target(key)? {
+            Some(target) => self.get_row(&target),
+            None => Ok(None),
+        }
+    }
+
+    /// [`Self::get`] without following an alias.
+    pub(super) fn get_row(&self, key: &str) -> Result<Option<PackageFilesIndex>, StoreIndexError> {
+        self.get_raw(key)?
+            .map(|bytes| decode_index_value(&bytes))
+            .transpose()
     }
 
     fn get_raw(&self, key: &str) -> Result<Option<Vec<u8>>, StoreIndexError> {
@@ -383,7 +388,7 @@ impl StoreIndex {
         }
     }
 
-    pub(super) fn contains_row(&self, key: &str) -> Result<bool, StoreIndexError> {
+    fn contains_row(&self, key: &str) -> Result<bool, StoreIndexError> {
         let conn = match &self.backend {
             Backend::Sqlite { conn, .. } => conn,
             Backend::Files(files) => return files.contains(key),
