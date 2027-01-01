@@ -1,6 +1,5 @@
 use clap::Args;
 use indexmap::IndexSet;
-use miette::IntoDiagnostic;
 use pnpm_config::Config;
 use pnpm_modules_yaml::{
     Host,
@@ -33,7 +32,7 @@ pub(crate) fn get_automatically_ignored_builds(
     config: &Config,
 ) -> miette::Result<IgnoredBuildsScan> {
     let modules_dir = config.modules_dir.clone();
-    let modules_manifest = read_modules_manifest::<Host>(&modules_dir).into_diagnostic()?;
+    let modules_manifest = read_modules_manifest::<Host>(&modules_dir)?;
     let names = modules_manifest
         .as_ref()
         .and_then(|manifest| manifest.ignored_builds.as_ref())

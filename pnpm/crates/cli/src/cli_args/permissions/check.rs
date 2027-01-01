@@ -1,8 +1,8 @@
 use super::{
     Capabilities,
-    CapabilitySelection,
     package_choices,
     pending_permissions,
+    selection::CapabilitySelection,
 };
 use crate::cli_args::approve_builds::retain_builds_awaiting_approval;
 use pnpm_config::Config;
@@ -75,12 +75,7 @@ pub(super) fn undecided_permissions(
 ) -> miette::Result<BTreeMap<String, Capabilities>> {
     let mut pending = pending_permissions(config)?;
     pending.exclude_requests(config, retain_builds_awaiting_approval)?;
-    if selection.contains(pnpm_config::PermissionCapability::Build) {
-        pending.include_deferred_builds(config)?;
-    }
-    if selection.contains(pnpm_config::PermissionCapability::Skills) {
-        pending.include_installed_skills(config, manifest_dir)?;
-    }
+    pending.include_installed_requests(config, selection, Some(manifest_dir))?;
     selection.retain_in(&mut pending.by_package);
     Ok(pending.by_package)
 }

@@ -145,3 +145,38 @@ fn redacts_sensitive_selectors_without_merging_distinct_rules() {
         }),
     );
 }
+
+#[test]
+fn listing_errors_keep_their_diagnostic_codes_and_only_read_required_files() {
+    let project = CommandTempCwd::init();
+    let dir = &project.workspace;
+    let policy = dir.join("pnpm-workspace.yaml");
+    fs::write(&policy, "permissions:\n  'sample@^1.0.0':\n    build: true\n").unwrap();
+    let failure = || {
+        let output = pnpm_in(dir)
+            .with_args(["permissions", "list", "--json", "--reporter=ndjson"])
+            .output()
+            .unwrap();
+        assert_failure(&output);
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        report["error"].clone()
+    };
+    assert_eq!(failure()["code"], "ERR_PNPM_INVALID_VERSION_UNION");
+    fs::write(policy, "permissions:\n  sample:\n    build: true\n").unwrap();
+    let modules = dir.join("node_modules");
+    fs::create_dir_all(modules.join(".pnpm")).unwrap();
+    fs::write(modules.join(".modules.yaml"), "invalid: [").unwrap();
+    assert_eq!(failure()["code"], "ERR_PNPM_MODULES_YAML_PARSE_YAML");
+    assert_eq!(
+        list(dir, &["--status=granted"])["granted"],
+        json!([{"selector":"sample","capability":"build"}]),
+    );
+    fs::write(
+        modules.join(".modules.yaml"),
+        "layoutVersion: 5\npackageManager: pnpm@test\nstoreDir: /store\nvirtualStoreDir: .pnpm\n",
+    )
+    .unwrap();
+    fs::write(modules.join(".pnpm/lock.yaml"), "invalid: [").unwrap();
+    assert_eq!(failure()["code"], "ERR_PNPM_BROKEN_LOCKFILE");
+    assert_eq!(list(dir, &["--capability=build"])["pending"], json!([]));
+}

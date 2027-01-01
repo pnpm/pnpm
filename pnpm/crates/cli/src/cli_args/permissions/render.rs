@@ -1,8 +1,8 @@
 use super::{
-    CapabilitySelection,
     ListArgs,
     check::undecided_permissions,
     pending_permissions,
+    selection::CapabilitySelection,
 };
 use crate::cli_args::approve_builds::{
     disambiguated_labels,
@@ -55,7 +55,7 @@ type Section<'a> = BTreeMap<String, Vec<ListedCapability<'a>>>;
 
 #[derive(Serialize)]
 struct ListedCapability<'a> {
-    capability: &'static str,
+    capability: PermissionCapability,
     #[serde(skip_serializing_if = "Option::is_none")]
     skills: Option<&'a [String]>,
 }
@@ -63,8 +63,8 @@ struct ListedCapability<'a> {
 impl ListedCapability<'_> {
     fn label(&self) -> String {
         match self.skills {
-            Some(chosen) => format!("{} ({})", self.capability, chosen.join(", ")),
-            None => self.capability.to_string(),
+            Some(chosen) => format!("{} ({})", self.capability.as_str(), chosen.join(", ")),
+            None => self.capability.as_str().to_string(),
         }
     }
 }
@@ -205,10 +205,7 @@ fn populate_build_permissions<'a>(
         section
             .entry(pkg.clone())
             .or_default()
-            .push(ListedCapability {
-                capability: PermissionCapability::Build.as_str(),
-                skills: None,
-            });
+            .push(ListedCapability { capability: PermissionCapability::Build, skills: None });
     }
 }
 
@@ -226,7 +223,7 @@ fn populate_skills_permissions<'a>(
         section
             .entry(pkg.clone())
             .or_default()
-            .push(ListedCapability { capability: PermissionCapability::Skills.as_str(), skills });
+            .push(ListedCapability { capability: PermissionCapability::Skills, skills });
     }
 }
 
@@ -249,10 +246,7 @@ fn pending_section(pending: BTreeMap<String, super::Capabilities>) -> Section<'s
                 pkg,
                 capabilities
                     .into_iter()
-                    .map(|capability| ListedCapability {
-                        capability: capability.as_str(),
-                        skills: None,
-                    })
+                    .map(|capability| ListedCapability { capability, skills: None })
                     .collect(),
             )
         })

@@ -32,6 +32,15 @@ impl PermissionCapability {
     }
 }
 
+impl serde::Serialize for PermissionCapability {
+    fn serialize<Serializer: serde::Serializer>(
+        &self,
+        serializer: Serializer,
+    ) -> Result<Serializer::Ok, Serializer::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
 /// A package's entry in `permissions`: what the package may do, keyed by
 /// capability. `false` records a denial, so the package is not offered for
 /// approval again.
