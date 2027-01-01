@@ -106,17 +106,14 @@ fn specified_scripts_match_utf16_code_units() {
 /// not as a code point escape.
 #[test]
 fn specified_scripts_read_braced_unicode_escapes_as_quantifiers() {
-    let manifest = json!({ "scripts": { "a": "echo a", "uu": "echo uu" } });
+    let sixty_one_u = "u".repeat(61);
+    let manifest =
+        json!({ "scripts": { "a": "echo a", "uu": "echo uu", sixty_one_u.as_str(): "echo u" } });
     assert_eq!(
         ScriptSelector::new(r"/^\u{2}$/").unwrap().select(&manifest),
         vec!["uu".to_string()],
     );
-    assert!(
-        ScriptSelector::new(r"/^\u{61}$/")
-            .unwrap()
-            .select(&manifest)
-            .is_empty(),
-    );
+    assert_eq!(ScriptSelector::new(r"/^\u{61}$/").unwrap().select(&manifest), vec![sixty_one_u]);
 }
 
 /// An exact hit wins over the regexp reading, so a script literally named
