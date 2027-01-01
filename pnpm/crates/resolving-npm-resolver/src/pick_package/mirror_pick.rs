@@ -267,7 +267,10 @@ impl PickState<'_> {
     /// Fully excluded packages (`minimumReleaseAgeExclude: ['pkg']`) treat
     /// minimumReleaseAge as disabled, so the route never offers this
     /// shortcut for them: it must not bypass revalidation against
-    /// potentially stale on-disk metadata.
+    /// potentially stale on-disk metadata. A mirror missing a version the
+    /// exclusion names is revalidated too. It is not promoted with its
+    /// mtime, so [`CacheHitCheck::decide`](super::route::CacheHitCheck::decide)
+    /// does not serve it to later picks either.
     pub(super) async fn published_by_pick<Cache: PackageMetaCache>(
         &self,
         ctx: &PickPackageContext<'_, Cache>,
@@ -285,6 +288,9 @@ impl PickState<'_> {
             return None;
         }
         let meta = self.mirror_meta(disk_meta, mirror_probe).await?;
+        if !opts.policy.holds_excluded_versions(&meta) {
+            return None;
+        }
         let Ok((picked_meta, Some(picked))) =
             pick_from_meta_fast(&self.picker_opts, spec, Arc::clone(&meta), opts.blocked_versions)
         else {
