@@ -1,7 +1,7 @@
 use crate::{
     FsRemoveDirent,
     FsRename,
-    copy_dirent,
+    copy_dirent_staged,
     cross_device::is_cross_device,
 };
 use std::{
@@ -36,6 +36,19 @@ pub fn rename_even_across_devices<Sys>(src: &Path, dst: &Path) -> io::Result<()>
 where
     Sys: FsRename + FsRemoveDirent,
 {
+    rename_even_across_devices_staged::<Sys>(src, dst, dst)
+}
+
+/// [`rename_even_across_devices`], for a caller that then moves `dst` to
+/// `published`. See [`copy_dirent_staged`].
+pub fn rename_even_across_devices_staged<Sys>(
+    src: &Path,
+    dst: &Path,
+    published: &Path,
+) -> io::Result<()>
+where
+    Sys: FsRename + FsRemoveDirent,
+{
     match Sys::rename(src, dst) {
         Err(error) if is_cross_device(&error) => {}
         result => return result,
@@ -47,7 +60,7 @@ where
     // taken the copy out of it.
     let staging = tempfile::Builder::new().prefix(".pnpm-cross-device-").tempdir_in(parent)?;
     let staged = staging.path().join("dirent");
-    copy_dirent(src, &staged)?;
+    copy_dirent_staged(src, &staged, published)?;
     // The copy is on the destination's own device, so this rename is
     // the one the caller asked for, refusals included.
     fs::rename(&staged, dst)?;

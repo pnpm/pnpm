@@ -330,7 +330,7 @@ fn backup_symlink(original: &Path, backup: &Path, _kind: BinSlotKind) -> io::Res
 
 #[cfg(target_os = "wasi")]
 fn backup_symlink(original: &Path, backup: &Path, _kind: BinSlotKind) -> io::Result<()> {
-    pnpm_fs::create_symlink(&fs::read_link(original)?, backup, false)
+    pnpm_fs::create_symlink(&fs::read_link(original)?, backup)
 }
 
 #[cfg(windows)]

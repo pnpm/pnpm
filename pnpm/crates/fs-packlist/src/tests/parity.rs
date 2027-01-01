@@ -808,7 +808,7 @@ fn place_fixture_symlink(full_link: &Path, target_rel: &Path) {
     if let Some(parent) = full_link.parent() {
         let _ = fs::create_dir_all(parent);
     }
-    let _ = pnpm_fs::create_symlink(target_rel, full_link, false);
+    let _ = pnpm_fs::create_symlink(target_rel, full_link);
 }
 
 proptest! {

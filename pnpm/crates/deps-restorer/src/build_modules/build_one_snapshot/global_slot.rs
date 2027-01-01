@@ -397,11 +397,23 @@ impl PlacedPackage {
             return Ok(None);
         }
         pnpm_fs::copy_dirent(&self.target, &self.staging)
+            .and_then(|()| self.rebase_staged_links(&self.target, &self.staging))
             .map_err(|source| BuildModulesError::PlaceBuiltPackage {
                 path: self.staging.clone(),
                 source,
-            })?;
+            })
+            .inspect_err(|_| self.discard_staging())?;
         Ok(Some(StagedFrom::PlacedPackage))
+    }
+
+    /// Point the staged copy's links that lead into `from` at `to`. A
+    /// junction holds an absolute path, so a link inside the package has to
+    /// name the staged files while the build runs, and the slot afterwards.
+    fn rebase_staged_links(&self, from: &Path, to: &Path) -> io::Result<()> {
+        if cfg!(windows) && self.placed {
+            crate::rewrite_links::rewrite_links(&self.staging, from, to)?;
+        }
+        Ok(())
     }
 
     /// Import a cached build into the slot, as the link phase imports any
@@ -435,6 +447,12 @@ impl PlacedPackage {
     /// package takes its place.
     fn place_staged(&self, when_placed: WhenPlaced) -> Result<(), BuildModulesError> {
         const ATTEMPTS: usize = 3;
+        self.rebase_staged_links(&self.staging, &self.target)
+            .map_err(|source| BuildModulesError::PlaceBuiltPackage {
+                path: self.staging.clone(),
+                source,
+            })
+            .inspect_err(|_| self.discard_staging())?;
         for attempt in 1..=ATTEMPTS {
             let error = match self.rename_into_place() {
                 Ok(()) => return Ok(()),

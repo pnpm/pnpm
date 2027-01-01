@@ -263,7 +263,7 @@ pub fn recreate_internal_symlink(source_path: &Path, target_path: &Path) -> io::
 /// junction to fall back to, so a process Windows refuses symlinks gets a
 /// copy of `original`, the file the link points at.
 pub fn symlink_file_or_copy(contents: &Path, original: &Path, link: &Path) -> io::Result<()> {
-    let result = crate::create_symlink(contents, link, false);
+    let result = crate::create_symlink(contents, link);
     #[cfg(windows)]
     {
         if let Err(error) = &result

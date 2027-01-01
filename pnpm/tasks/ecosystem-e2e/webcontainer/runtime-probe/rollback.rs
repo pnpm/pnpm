@@ -1,5 +1,8 @@
 use crate::metadata_file::MetadataFile;
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::Path,
+};
 
 pub fn check(directory: &Path) {
     check_manifest_write(directory);
@@ -21,7 +24,7 @@ pub fn check(directory: &Path) {
     let victim = directory.join("rollback-victim");
     fs::write(&victim, "untouched").unwrap();
     fs::remove_file(&manifest).unwrap();
-    pnpm_fs::create_symlink(&victim, &manifest, false).unwrap();
+    pnpm_fs::create_symlink(&victim, &manifest).unwrap();
     assert!(snapshot.restore().is_err());
     assert_eq!(fs::read_to_string(&victim).unwrap(), "untouched");
     fs::remove_file(manifest).unwrap();

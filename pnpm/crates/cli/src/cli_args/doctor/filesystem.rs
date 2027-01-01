@@ -181,7 +181,7 @@ fn symlink_file(source: &Path, link: &Path) -> io::Result<()> {
 
 #[cfg(target_os = "wasi")]
 fn symlink_file(source: &Path, link: &Path) -> io::Result<()> {
-    pnpm_fs::create_symlink(source, link, false)
+    pnpm_fs::create_symlink(source, link)
 }
 
 #[cfg(windows)]

@@ -3,12 +3,16 @@
     reason = "test setup starts processes the executor does not run"
 )]
 use crate::copy_dirent::{
+    Destination,
     copy_dir_contents,
     copy_dirent,
 };
 #[cfg(unix)]
 use command_extra::CommandExtra;
-use std::fs;
+use std::{
+    fs,
+    path::Path,
+};
 use tempfile::tempdir;
 
 #[cfg(unix)]
@@ -85,6 +89,85 @@ fn symlinks_are_recreated_rather_than_followed() {
             .is_dir(),
         "the link must not have been resolved into a directory of its own",
     );
+}
+
+/// A junction holds an absolute path, so a copy that is renamed after it is
+/// written needs its relative links resolved from where it ends up.
+#[test]
+fn a_relative_link_resolves_from_the_published_location() {
+    let root = Path::new(if cfg!(windows) { r"C:\root" } else { "/root" });
+    let written = root.join("staging/dirent");
+    let published = root.join("modules/pkg");
+    let destination = Destination { published: &published, ..Destination::in_place(&written) };
+    let resolve = |link: &Path, contents: &str| destination.resolve_link(link, Path::new(contents));
+
+    assert_eq!(resolve(&written.join("lib/link"), "../real"), published.join("real"));
+    assert_eq!(resolve(&written.join("link"), "../sibling"), root.join("modules/sibling"));
+    assert_eq!(resolve(&written, "sibling"), root.join("modules/sibling"));
+    let absolute = root.join("elsewhere");
+    assert_eq!(resolve(&written.join("link"), absolute.to_str().unwrap()), absolute);
+}
+
+#[cfg(windows)]
+fn junctions_only(dst: &Path) -> Destination<'_> {
+    Destination {
+        link_dir: |original, _, link| junction::create(original, link),
+        ..Destination::in_place(dst)
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_junctions_are_recreated_rather_than_followed() {
+    let tmp = tempdir().unwrap();
+    let target = tmp.path().join("target");
+    fs::create_dir(&target).unwrap();
+    fs::write(target.join("index.js"), b"// dep").unwrap();
+    let src = tmp.path().join("src");
+    fs::create_dir(&src).unwrap();
+    junction::create(&target, src.join("link")).unwrap();
+    junction::create(tmp.path().join("nowhere"), src.join("dangling")).unwrap();
+
+    let linked = tmp.path().join("linked");
+    copy_dirent(&src, &linked).unwrap();
+    let unprivileged = tmp.path().join("unprivileged");
+    junctions_only(&unprivileged)
+        .copy_entry(&src, &unprivileged, &fs::symlink_metadata(&src).unwrap())
+        .unwrap();
+
+    for dst in [linked, unprivileged] {
+        for name in ["link", "dangling"] {
+            assert_eq!(
+                fs::read_link(dst.join(name)).unwrap(),
+                fs::read_link(src.join(name)).unwrap(),
+            );
+        }
+        assert_eq!(fs::read(dst.join("link/index.js")).unwrap(), b"// dep");
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_a_relative_link_recreated_as_a_junction_survives_publishing() {
+    const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
+    let tmp = tempdir().unwrap();
+    let src = tmp.path().join("src");
+    fs::create_dir_all(src.join("real")).unwrap();
+    fs::write(src.join("real/index.js"), b"// dep").unwrap();
+    if let Err(error) = std::os::windows::fs::symlink_dir("real", src.join("link")) {
+        assert_eq!(error.raw_os_error(), Some(ERROR_PRIVILEGE_NOT_HELD), "{error}");
+        eprintln!("skipping: this process may not create the symlink to copy");
+        return;
+    }
+
+    let staged = tmp.path().join("staged");
+    let published = tmp.path().join("published");
+    Destination { published: &published, ..junctions_only(&staged) }
+        .copy_entry(&src, &staged, &fs::symlink_metadata(&src).unwrap())
+        .unwrap();
+    fs::rename(&staged, &published).unwrap();
+
+    assert_eq!(fs::read(published.join("link/index.js")).unwrap(), b"// dep");
 }
 
 #[test]

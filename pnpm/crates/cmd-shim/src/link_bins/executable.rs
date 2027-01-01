@@ -445,5 +445,5 @@ fn read_chunk(reader: &mut impl std::io::Read, buf: &mut [u8]) -> io::Result<usi
 
 #[cfg(target_os = "wasi")]
 fn symlink(target: impl AsRef<Path>, link: &Path) -> io::Result<()> {
-    pnpm_fs::create_symlink(target.as_ref(), link, false)
+    pnpm_fs::create_symlink(target.as_ref(), link)
 }
