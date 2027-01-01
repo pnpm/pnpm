@@ -5,8 +5,10 @@ use super::{
         workers::Workers,
     },
     ECOSYSTEM,
-    publication::PypiTarget,
-    verify_upload,
+    publication::{
+        PypiTarget,
+        verify_upload,
+    },
 };
 use axum::body::Bytes;
 use pnpr_config::Config;

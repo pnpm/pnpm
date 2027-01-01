@@ -19,6 +19,7 @@ use std::{
     io,
     io::Read,
 };
+use toml::de::DeTable;
 
 /// A `cargo publish` request body that could not be read.
 #[derive(Debug, Display, Error)]
@@ -324,17 +325,6 @@ pub(super) fn crate_entry_path<Reader: io::Read>(
     Ok(Some(inner.to_string()))
 }
 
-#[derive(Deserialize)]
-struct CrateManifest {
-    package: CrateManifestPackage,
-}
-
-#[derive(Deserialize)]
-struct CrateManifestPackage {
-    name: String,
-    version: String,
-}
-
 /// A crate's `Cargo.toml` must name the package the upload claims to be.
 pub(super) fn validate_crate_manifest<Reader: io::Read>(
     entry: &mut tar::Entry<'_, Reader>,
@@ -349,8 +339,18 @@ pub(super) fn validate_crate_manifest<Reader: io::Read>(
     if manifest.len() as u64 > MAX_CRATE_MANIFEST_BYTES {
         return Err(CrateArchiveError::ManifestTooLarge);
     }
-    let matches = toml::from_slice::<CrateManifest>(&manifest)
-        .is_ok_and(|CrateManifest { package }| package.name == name && package.version == version);
+    let manifest = std::str::from_utf8(&manifest)
+        .ok()
+        .and_then(|manifest| DeTable::parse(manifest).ok());
+    let package = manifest
+        .as_ref()
+        .and_then(|manifest| manifest.get_ref().get("package"));
+    let field = |key| {
+        package
+            .and_then(|package| package.get_ref().get(key))
+            .and_then(|value| value.get_ref().as_str())
+    };
+    let matches = field("name") == Some(name) && field("version") == Some(version);
     if matches {
         return Ok(());
     }

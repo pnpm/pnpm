@@ -372,6 +372,7 @@ fn crate_archive_manifest_must_match_publish_metadata() {
         "[package]",
         "[package]\nname = 'other'\nversion = '0.1.0'",
         "[package]\nname = 'demo'\nversion = '0.2.0'",
+        "package = ['demo', '0.1.0']",
     ] {
         let archive = crate_archive("demo-0.1.0", &[("Cargo.toml", manifest)]);
         assert!(

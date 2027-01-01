@@ -6,8 +6,10 @@ use super::{
     },
     ECOSYSTEM,
     error_response,
-    publication::CrateTarget,
-    verify_crate_archive,
+    publication::{
+        CrateTarget,
+        verify_crate_archive,
+    },
 };
 use axum::{
     body::Bytes,
