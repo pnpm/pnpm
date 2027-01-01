@@ -102,9 +102,9 @@ impl PickState<'_> {
         mirror_probe: Option<&MirrorProbe>,
         mirror_access: MirrorAccess,
     ) -> Result<Arc<Package>, FetchMetadataError> {
-        let _write_guard = (mirror_access == MirrorAccess::ReadWrite).then(|| {
-            ctx.metadata.fetch_locker.begin_mirror_write(&self.cache_key)
-        });
+        let _write_guard = mirror_access
+            .allows_writes()
+            .then(|| ctx.metadata.fetch_locker.begin_mirror_write(&self.cache_key));
         let document = fetch_full_metadata_cached_lazily_with_probe(
             spec_name,
             fetch_opts,

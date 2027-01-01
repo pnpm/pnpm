@@ -368,7 +368,7 @@ pub async fn verify_lockfile_resolutions_with_cache<Reporter: self::Reporter>(
     if !registry_verified {
         verify_candidates::<Reporter>(selection, opts.concurrency, lockfile_path_str).await?;
     }
-    let writable = cache_target.filter(|_| mode == VerificationCacheMode::ReadWrite);
+    let writable = mode.writable(cache_target);
     record_verdict(writable, &cache_verifiers, &mut hash_once, cache_precomputed);
     Ok(())
 }

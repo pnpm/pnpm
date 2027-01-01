@@ -316,11 +316,12 @@ fn install_resolution_verifiers(
 }
 
 fn packument_cache(execution: &RunExecution<'_>) -> Arc<InMemoryPackageMetaCache> {
+    let shared = execution.owned.shared_caches();
     if execution.install.execution.dry_run {
-        Arc::new(InMemoryPackageMetaCache::for_preview())
-    } else {
-        execution.owned
-            .shared_caches()
-            .map_or_else(Default::default, |caches| Arc::clone(&caches.packuments))
+        let new_cache = || Arc::new(InMemoryPackageMetaCache::for_preview());
+        return shared.map_or_else(new_cache, |caches| {
+            Arc::clone(caches.preview_packuments.get_or_init(new_cache))
+        });
     }
+    shared.map_or_else(Default::default, |caches| Arc::clone(&caches.packuments))
 }

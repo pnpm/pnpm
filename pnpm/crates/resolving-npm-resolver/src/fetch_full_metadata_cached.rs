@@ -328,7 +328,7 @@ impl FetchAttempt<'_> {
             let recovery = NotModifiedContext {
                 mirror_path: self.mirror_path,
                 cache_bypass: &self.cache_bypass,
-                renew_mirror: self.mirror_access == MirrorAccess::ReadWrite,
+                renew_mirror: self.mirror_access.allows_writes(),
             };
             match recover_from_not_modified(client, &request, recovery).await? {
                 NotModifiedRecovery::Serve(meta) => return Ok(meta),
@@ -358,7 +358,7 @@ impl FetchAttempt<'_> {
         MirrorStore {
             url: self.url.to_string(),
             mirror_path: self.mirror_path
-                .filter(|_| self.mirror_access == MirrorAccess::ReadWrite)
+                .filter(|_| self.mirror_access.allows_writes())
                 .map(Path::to_path_buf),
             mirror_write: MirrorWrite::on_response(self.kind, response.headers()),
             should_filter_metadata: self.opts.full_metadata && self.opts.filter_metadata,

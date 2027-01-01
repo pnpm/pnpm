@@ -7,11 +7,13 @@ use super::{
 use crate::_utils::{
     ManifestDeps,
     WorkspaceFixture,
+    append_workspace_yaml_key,
     assert_failure,
     assert_success,
     set_dependency,
     walk_files,
     write_manifest_value,
+    write_project_manifest,
 };
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::bin::CommandTempCwd;
@@ -200,6 +202,33 @@ fn dedicated_lockfiles_produce_one_ordered_document() {
     let repeated = preview(&fixture.workspace, &[]);
     assert_success(&repeated);
     assert_eq!(output.stdout, repeated.stdout);
+}
+
+#[test]
+fn dedicated_lockfile_previews_reuse_registry_metadata_across_projects() {
+    let fixture = CommandTempCwd::init().add_recording_mocked_registry();
+    let workspace = &fixture.workspace;
+    append_workspace_yaml_key(workspace, "packages", "['packages/*']");
+    append_workspace_yaml_key(workspace, "sharedWorkspaceLockfile", false);
+    append_workspace_yaml_key(workspace, "workspaceConcurrency", 1);
+    for name in ["first", "second"] {
+        write_project_manifest(
+            &workspace.join("packages").join(name),
+            name,
+            ManifestDeps { prod: &[("@pnpm.e2e/foo", "1.0.0")], ..Default::default() },
+        );
+    }
+    let output = preview(workspace, &[]);
+    assert_success(&output);
+    assert_eq!(
+        document(&output)["lockfiles"]
+            .as_object()
+            .unwrap()
+            .len(),
+        2,
+    );
+    let requests = fixture.npmrc_info.mock_instance.take_requests();
+    assert_eq!(requests.len(), 1, "{requests:?}");
 }
 
 #[test]
