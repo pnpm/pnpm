@@ -136,7 +136,7 @@ pub(super) fn correct_url(giturl: &str) -> String {
         // first_at >= last_colon: leave as-is
     }
 
-    let first_colon = corrected.find(':');
+    let first_colon = corrected[..upper_bound].find(':');
     if first_colon.is_none() && !corrected.contains("//") {
         corrected = format!("git+ssh://{corrected}");
     }
