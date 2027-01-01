@@ -1026,6 +1026,7 @@ fn recursive_list_selects_changed_projects_by_directory_glob() {
     commit_all();
 
     let names = recursive_project_names(pacquet, &["--filter", "{packages/**/ui-*}[HEAD~1]"]);
+    dbg!(&names);
     assert_eq!(names, BTreeSet::from(["ui-button".to_string(), "ui-input".to_string()]));
 
     drop(root);
