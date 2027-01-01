@@ -253,6 +253,10 @@ and `node_modules` untouched and skips lifecycle scripts. As with
 [install previews](./install.md#--json), pnpmfile hooks can run and make
 their own changes. Use `--ignore-pnpmfile` to skip them.
 
+A preview can make network requests and use temporary storage. If you pass a
+tarball URL without a package name, pnpm downloads the archive to read its
+manifest, even with `--offline`.
+
 ### --json
 
 Print the preview as JSON. Requires `--dry-run`. This example shows which
@@ -274,7 +278,7 @@ A successful preview exits with code 0 and prints one JSON object to stdout.
 
 - `schemaVersion` is `1`. The `lockfiles` field uses the [install preview format](./install.md#--json).
 - `manifests` maps each changed manifest's path, relative to the workspace or project root, to its edits. Each `path` lists the field names in order. `from` and `to` are the old and new values. A missing value appears as `null`. Moving a dependency between groups produces two edits.
-- `catalogs` maps catalog names to the proposed package names and specifiers. The default catalog is named `default`.
+- `catalogs` maps catalog names to the proposed package names and specifiers. The default catalog is named `default`. A `null` specifier marks an entry that pnpm would prune.
 - `hasChanges` includes manifest and catalog edits even when the resolved packages stay the same.
 
 The preview covers project dependencies. It cannot run with `--global`,

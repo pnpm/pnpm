@@ -26,6 +26,10 @@ pub(super) fn collect_dependency_warnings(
     if let Some(prev_spec) =
         prev_specifier.filter(|spec| !is_same_source(spec, package_selector, package_name))
     {
+        let prev_spec = pnpm_network::redact_specifier_for_display(prev_spec);
+        let package_selector = super::aliasless::strip_url_query_and_fragment(
+            &pnpm_network::redact_and_sanitize(package_selector),
+        );
         warnings.push(LogEvent::Pnpm(PnpmLog {
             level: LogLevel::Warn,
             message: format!(

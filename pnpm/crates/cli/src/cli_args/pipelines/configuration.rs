@@ -52,9 +52,6 @@ pub(crate) fn preview_config_root(
     let (root, manifest) = read_config_root_manifest(cfg, dir)?;
     warn_ignored_pnpm_manifest_fields(manifest.as_ref());
     if converts_yarn_workspaces(cfg, dir, manifest.as_ref()) {
-        // Recursive selection reads the patterns from config. A single-project
-        // install would look for the workspace manifest on disk.
-        cfg.recursive = true;
         cfg.anchor_to_created_workspace(
             dir.to_path_buf(),
             yarn_workspace_patterns(manifest.as_ref()),

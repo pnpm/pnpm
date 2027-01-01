@@ -61,7 +61,7 @@ use super::{
         ReporterType,
         reporter_emit,
     },
-    runtime_build_peers::add_node_peers_for_project_runtime,
+    runtime_build_peers::plan_node_peers_for_project_runtime,
     update::UpdateArgs,
     update_notifier,
     workspace_option::workspace_link_root,
@@ -186,25 +186,32 @@ fn prepare_add_config(
     }
     args.install.lockfile_dir.apply_to(cfg, dir);
     args.apply_cli_config(cfg);
-    if args.install.preview.dry_run {
+    let preview = args.install.preview.dry_run;
+    let config_root = if preview {
         super::add::allow_build::validate_allow_build(cfg, &args.install.allow_build)?;
-        let root = super::pipelines::preview_config_root(cfg, dir, reporter)?;
-        return Ok((root, recursive_sort));
-    }
-    let config_root = derive_config_root(&mut *cfg, dir, reporter)
-        .wrap_err("derive workspace root and package manager policy")?;
-    // `allowBuilds` is persisted to `pnpm-workspace.yaml`, which stays
-    // at the workspace root even when `lockfileDir` moved the config
-    // root elsewhere.
+        super::pipelines::preview_config_root(cfg, dir, reporter)?
+    } else {
+        derive_config_root(&mut *cfg, dir, reporter)
+            .wrap_err("derive workspace root and package manager policy")?
+    };
     let allow_build_root = cfg.workspace_dir.clone().unwrap_or_else(|| config_root.clone());
-    apply_allow_build(cfg, &args.install.allow_build, ApprovalStore::Workspace(&allow_build_root))?;
+    if !preview {
+        apply_allow_build(
+            cfg,
+            &args.install.allow_build,
+            ApprovalStore::Workspace(&allow_build_root),
+        )?;
+    }
     if !cfg.recursive
         && !args.target.config
         && let Some(node_range) = added_node_runtime(&args.package_names)
     {
-        let added = add_node_peers_for_project_runtime(cfg, &allow_build_root, dir, &node_range)?;
+        let added = plan_node_peers_for_project_runtime(cfg, &allow_build_root, dir, &node_range)?;
+        if !preview {
+            added.save(&allow_build_root)?;
+            added.report();
+        }
         added.apply_to(cfg);
-        added.report();
     }
     Ok((config_root, recursive_sort))
 }

@@ -46,7 +46,6 @@ use pnpm_resolving_tarball_resolver::{
 use pnpm_store_dir::{
     SharedReadonlyStoreIndex,
     SharedVerifiedFilesCache,
-    StoreDir,
     StoreIndex,
     StoreIndexWriter,
 };
@@ -60,6 +59,7 @@ use std::{
 /// The store index the resolver chain and the install pass share, plus
 /// the batched writer both feed rows into.
 pub(super) struct StoreIndexHandles {
+    pub preview: Option<crate::preview_store::PreviewStore>,
     pub index: Option<SharedReadonlyStoreIndex>,
     pub writer: Arc<StoreIndexWriter>,
     pub writer_task: tokio::task::JoinHandle<Result<(), pnpm_store_dir::StoreIndexError>>,
@@ -107,13 +107,14 @@ impl StoreCaches {
 /// WAL / SHM sidecar under the read-only root).
 pub(super) async fn open_store_index_handles(
     config: &Config,
-    store_dir: &StoreDir,
+    preview: Option<crate::preview_store::PreviewStore>,
     caches: StoreCaches,
 ) -> StoreIndexHandles {
-    let index = StoreIndex::open_shared(store_dir, config.frozen_store).await;
+    let read_only = config.frozen_store || preview.is_some();
+    let index = StoreIndex::open_shared(&config.store_dir, read_only).await;
     let (writer, writer_task) =
-        StoreIndexWriter::spawn_for(store_dir, config.frozen_store, config.store_index_format);
-    StoreIndexHandles { index, writer, writer_task, caches }
+        StoreIndexWriter::spawn_for(&config.store_dir, read_only, config.store_index_format);
+    StoreIndexHandles { preview, index, writer, writer_task, caches }
 }
 
 #[derive(Default)]

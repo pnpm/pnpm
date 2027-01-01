@@ -49,6 +49,10 @@ pub struct PickPackageContext<'a, Cache: PackageMetaCache> {
 }
 
 impl<Cache: PackageMetaCache> PickPackageContext<'_, Cache> {
+    pub(super) fn writes_mirror(&self, opts: &PickPackageOptions<'_>) -> bool {
+        !opts.request.dry_run && !self.metadata.meta_cache.is_preview_only()
+    }
+
     pub(super) fn allows_missing_time(&self, registry: &str) -> bool {
         pnpm_resolving_resolver_base::allow_missing_release_time(
             self.pnpr_format.map(|format| format.registry_options),

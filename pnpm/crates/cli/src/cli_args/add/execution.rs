@@ -181,13 +181,6 @@ impl AddTargets {
     pub(crate) fn single(state: State) -> Self {
         Self { state, selection: None, preview: None }
     }
-
-    fn capture(&self) -> miette::Result<()> {
-        if let Some(preview) = &self.preview {
-            preview.capture(&self.state, self.selection.as_ref())?;
-        }
-        Ok(())
-    }
 }
 
 pub(crate) async fn add_packages<Reporter, DependencyGroupList>(
@@ -303,7 +296,6 @@ impl AddArgs {
 
         let mut targets =
             AddTargets { state, selection: None, preview: self.install.preview.report.take() };
-        targets.capture()?;
         let pins = record_package_manager_pins(&mut targets.state, &self.package_names).await?;
         if pins.remaining.is_empty() {
             if let Some(preview) = &targets.preview {
@@ -337,7 +329,6 @@ impl AddArgs {
             selection: Some(selection),
             preview: self.install.preview.report.take(),
         };
-        targets.capture()?;
         self.install_packages::<Reporter>(targets, &package_names).await
     }
 

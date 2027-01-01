@@ -87,8 +87,7 @@ impl Verification {
         let install = execution.install;
         let owned = &execution.owned;
         let shared_caches = owned.shared_caches();
-        let meta_cache: Arc<InMemoryPackageMetaCache> =
-            shared_caches.map_or_else(Default::default, |caches| Arc::clone(&caches.packuments));
+        let meta_cache = packument_cache(install.execution.dry_run, shared_caches);
         let planned_canonical_fetches =
             pnpm_resolving_resolver_base::PlannedCanonicalFetches::default();
         let resolution_verifiers = install_resolution_verifiers(
@@ -314,4 +313,15 @@ fn install_resolution_verifiers(
         shared_caches.map(|caches| caches.verifier_lookups.clone()),
     )
     .map_err(InstallError::BuildVerifiers)
+}
+
+fn packument_cache(
+    dry_run: bool,
+    shared: Option<&super::super::SharedInstallCaches>,
+) -> Arc<InMemoryPackageMetaCache> {
+    if dry_run {
+        Arc::new(InMemoryPackageMetaCache::for_preview())
+    } else {
+        shared.map_or_else(Default::default, |caches| Arc::clone(&caches.packuments))
+    }
 }

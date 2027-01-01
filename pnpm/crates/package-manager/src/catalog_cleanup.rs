@@ -425,7 +425,7 @@ pub(crate) fn installed_prune_versions(
 /// Every project manifest under `workspace_dir`, read from disk. An
 /// absent `pnpm-workspace.yaml` yields no projects, which disables the
 /// cleanup pass; there is no workspace manifest to clean either.
-fn load_cleanup_projects(
+pub(crate) fn load_cleanup_projects(
     workspace_dir: &Path,
     ignored_directories: Vec<PathBuf>,
 ) -> Result<Vec<Project>, WriteWorkspaceCatalogsError> {
@@ -444,7 +444,7 @@ fn load_cleanup_projects(
 
 /// `projects` with `current` standing in for its on-disk manifest, and
 /// appended when discovery did not surface its project at all.
-fn manifest_refs_with_current<'a>(
+pub(crate) fn manifest_refs_with_current<'a>(
     projects: &'a [Project],
     current: &'a PackageManifest,
 ) -> Vec<&'a PackageManifest> {

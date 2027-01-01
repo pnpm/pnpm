@@ -287,6 +287,14 @@ pub(crate) fn update_included_manifests(
     opts: &UpdateWorkspaceManifestOptions<'_>,
     pruned: &mut crate::PrunedExclusions,
 ) -> Result<(), UpdateWorkspaceManifestError> {
+    write_all_or_restore(edited_manifests(manifests, opts, pruned)?)
+}
+
+fn edited_manifests(
+    manifests: &WorkspaceManifests,
+    opts: &UpdateWorkspaceManifestOptions<'_>,
+    pruned: &mut crate::PrunedExclusions,
+) -> Result<Vec<(ManifestTarget, Manifest)>, UpdateWorkspaceManifestError> {
     let merged = manifests.merged_manifest()?;
     let catalogs = route_catalogs(manifests, opts.updated_catalogs)?;
     let excludes_target = (!opts.added_minimum_release_age_excludes.is_empty())
@@ -308,7 +316,33 @@ pub(crate) fn update_included_manifests(
             edited.push((target, manifest));
         }
     }
-    write_all_or_restore(edited)
+    Ok(edited)
+}
+
+/// Catalog entries the workspace edit would remove, including those in included files.
+pub fn preview_catalog_removals(
+    dir: &Path,
+    opts: &UpdateWorkspaceManifestOptions<'_>,
+) -> Result<Vec<(String, String)>, UpdateWorkspaceManifestError> {
+    let manifests = WorkspaceManifests::read(dir)?;
+    let edited = edited_manifests(&manifests, opts, &mut crate::PrunedExclusions::default())?;
+    let mut removed = Vec::new();
+    for (target, after) in edited {
+        let before = read_manifest_at(&target.path)?;
+        let names = before.catalogs.named
+            .iter()
+            .flat_map(|named| named.keys())
+            .map(String::as_str)
+            .filter(|name| *name != DEFAULT_CATALOG_NAME);
+        for name in std::iter::once(DEFAULT_CATALOG_NAME).chain(names) {
+            let kept = after.catalogs.entry_names(name).collect::<std::collections::BTreeSet<_>>();
+            let aliases = before.catalogs
+                .entry_names(name)
+                .filter(|alias| !kept.contains(*alias));
+            removed.extend(aliases.map(|alias| (name.to_string(), alias.clone())));
+        }
+    }
+    Ok(removed)
 }
 
 /// Write every edited file. When a write fails, the files written before it

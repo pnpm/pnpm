@@ -330,7 +330,9 @@ pub(super) async fn prepare_manifest<Reporter: self::Reporter>(
         })
         .collect();
 
-    emit_initial_package_manifest::<Reporter>(manifest);
+    if inputs.resolution.preview_store.is_none() {
+        emit_initial_package_manifest::<Reporter>(manifest);
+    }
 
     for dependency in &resolved_dependencies {
         save_dependency(manifest, dependency, dependency_groups)?;

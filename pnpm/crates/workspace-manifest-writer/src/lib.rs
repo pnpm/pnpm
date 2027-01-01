@@ -39,6 +39,7 @@ pub use nested_setting::{
     update_nested_setting,
 };
 pub use pnpm_config::version_policy::ResolvedPackageVersions;
+pub use routing::preview_catalog_removals;
 pub use version_policies::{
     commit_patched_dependency,
     removable_patched_dependencies,

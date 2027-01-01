@@ -162,17 +162,23 @@ async fn refetch_damaged_mirror(
 pub(crate) async fn fetch_full_metadata_cached_lazily_with_probe(
     pkg_name: &str,
     opts: &FetchFullMetadataCachedOptions<'_>,
-    mirror_probe: &MirrorProbe,
+    mirror_probe: Option<&MirrorProbe>,
+    write_mirror: bool,
 ) -> Result<FetchedDocument, FetchMetadataError> {
-    fetch_document_cached(pkg_name, opts, CachedFetch::MIRROR_DOCUMENT, mirror_probe).await
+    let fetch = CachedFetch {
+        bypass_mirror: mirror_probe.is_none(),
+        write_mirror,
+        ..CachedFetch::MIRROR_DOCUMENT
+    };
+    fetch_document_cached(pkg_name, opts, fetch, mirror_probe.unwrap_or(&MirrorProbe::Unprobed))
+        .await
 }
 
 pub(crate) async fn fetch_full_metadata_bypassing_cache(
     pkg_name: &str,
     opts: &FetchFullMetadataCachedOptions<'_>,
 ) -> Result<FetchedDocument, FetchMetadataError> {
-    fetch_document_cached(pkg_name, opts, CachedFetch::BYPASSING_MIRROR, &MirrorProbe::Unprobed)
-        .await
+    fetch_full_metadata_cached_lazily_with_probe(pkg_name, opts, None, true).await
 }
 
 /// A document the cached fetcher returned, with the kind it asked the

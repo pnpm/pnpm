@@ -107,6 +107,10 @@ where
 /// Error type of [`Add`].
 #[derive(Debug, Display, Error, Diagnostic)]
 pub enum AddError {
+    #[display("Could not create temporary storage for the preview: {_0}")]
+    #[diagnostic(code(ERR_PNPM_PREVIEW_STORE))]
+    PreviewStore(#[error(source)] std::io::Error),
+
     #[display("Failed to add package to manifest: {_0}")]
     AddDependencyToManifest(#[error(source)] PackageManifestError),
     #[display("Failed to save the manifest file: {_0}")]
@@ -425,7 +429,7 @@ fn begin<Reporter: self::Reporter>(add: AddOptions<'_>, owned: &AddOwned) {
 /// the packument cache, the fetch locker and the offline store view (opened
 /// on first use as well).
 struct AddResolution<'a> {
-    dry_run: bool,
+    preview_store: Option<crate::preview_store::PreviewStore>,
     started_at: jiff::Timestamp,
     latest_picker: tokio::sync::OnceCell<LatestPicker<'a>>,
     meta_cache: std::sync::Arc<InMemoryPackageMetaCache>,
@@ -437,11 +441,15 @@ struct AddResolution<'a> {
 
 impl AddResolution<'_> {
     fn new(config: &Config) -> Self {
+        Self::with_cache(config, InMemoryPackageMetaCache::default())
+    }
+
+    fn with_cache(config: &Config, cache: InMemoryPackageMetaCache) -> Self {
         Self {
-            dry_run: false,
+            preview_store: None,
             started_at: config.resolved_reference_time(),
             latest_picker: tokio::sync::OnceCell::new(),
-            meta_cache: std::sync::Arc::new(InMemoryPackageMetaCache::default()),
+            meta_cache: std::sync::Arc::new(cache),
             fetch_locker: shared_packument_fetch_locker(),
             store_view: std::sync::OnceLock::new(),
             #[cfg(feature = "runtime-provisioning")]
@@ -449,9 +457,19 @@ impl AddResolution<'_> {
         }
     }
 
+    fn archive_store<'a>(&'a self, config: &'a Config) -> &'a pnpm_store_dir::StoreDir {
+        crate::preview_store::PreviewStore::archive_dir(self.preview_store.as_ref(), config)
+    }
+
     fn store_view(&self, config: &Config) -> Option<&OfflineStoreView> {
         self.store_view
-            .get_or_init(|| crate::resolution_policy::offline_store_view(config))
+            .get_or_init(|| {
+                OfflineStoreView::open_for_offline(
+                    config.offline,
+                    &config.store_dir,
+                    self.preview_store.is_some() || config.frozen_store,
+                )
+            })
             .as_ref()
     }
 

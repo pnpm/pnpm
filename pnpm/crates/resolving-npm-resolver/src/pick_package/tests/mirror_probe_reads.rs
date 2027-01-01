@@ -406,7 +406,12 @@ async fn contended_dry_run_pick_reprobes_after_previous_holder_writes_mirror() {
         let (res_b, ()) = tokio::join!(await_pick_b, respond_second);
         res_b
     };
-    let run_pick_a = async { pick_package(&ctx, &spec, &opts).await.expect("pick_a succeeds") };
+    let run_pick_a = async {
+        let writer_cache = InMemoryPackageMetaCache::default();
+        let writer =
+            make_ctx(&writer_cache, &fetch_locker, cache_dir.path(), &http_client, &auth_headers);
+        pick_package(&writer, &spec, &default_opts(&registry)).await.expect("pick_a succeeds")
+    };
     let pick_a = tokio::join!(driver, run_pick_a);
 
     assert_eq!(pick_a.1.picked_package.expect("picked a").version.to_string(), "1.1.0");
@@ -672,4 +677,36 @@ async fn online_lowest_pick_rejects_uncacheable_mirror_written_externally() {
     let result = pick_fut.await.expect("pick revalidates against registry");
     assert_eq!(result.picked_package.expect("picked").version.to_string(), "1.1.0");
     mock.assert_async().await;
+}
+
+#[tokio::test]
+async fn preview_reuses_a_fetched_packument_without_writing_the_mirror() {
+    let mut server = mockito::Server::new_async().await;
+    let request = server
+        .mock("GET", "/acme")
+        .with_body(PACKAGE_BODY)
+        .expect(1)
+        .create_async()
+        .await;
+    let registry = format!("{}/", server.url());
+    let cache_dir = TempDir::new().unwrap();
+    let cache = InMemoryPackageMetaCache::for_preview();
+    let locker = shared_packument_fetch_locker();
+    let client = ThrottledClient::default();
+    let headers = AuthHeaders::default();
+    let ctx = make_ctx(&cache, &locker, cache_dir.path(), &client, &headers);
+    let opts = default_opts(&registry);
+    for _ in 0..2 {
+        let result = pick_package(&ctx, &range_spec("acme", "^1.0.0"), &opts)
+            .await
+            .unwrap();
+        assert_eq!(result.picked_package.unwrap().version.to_string(), "1.1.0");
+    }
+    request.assert_async().await;
+    assert!(
+        std::fs::read_dir(cache_dir.path())
+            .unwrap()
+            .next()
+            .is_none(),
+    );
 }

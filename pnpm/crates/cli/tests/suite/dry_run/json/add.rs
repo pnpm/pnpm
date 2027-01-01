@@ -214,9 +214,10 @@ fn changing_an_existing_specifier_redacts_the_old_url() {
         dir,
         &json!({"dependencies":{"example":"https://user:secret@example.invalid/lib.tgz?secret#secret"}}),
     );
-    let output = preview(dir, &["example@link:./fixture"]);
+    let output = preview(dir, &["example@link:./fixture", "--reporter=ndjson"]);
     assert_success(&output);
     assert!(!String::from_utf8_lossy(&output.stdout).contains("secret"));
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("secret"));
     let changes = &document(&output)["manifests"]["package.json"][0];
     assert_eq!(changes["path"], json!(["dependencies", "example"]));
     assert_eq!(changes["to"], "link:./fixture");
@@ -237,8 +238,18 @@ fn pin_only_and_mixed_adds_keep_package_manager_edits_in_memory() {
     let pin = document(&pin);
     assert_eq!(pin["hasChanges"], true);
     assert_eq!(pin["lockfiles"], json!({}));
+    let edits = |report: &serde_json::Value| {
+        report["manifests"]["package.json"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|edit| edit["path"][0] == "devEngines")
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(pin["manifests"]["package.json"][0]["path"], json!(["author"]));
     assert_eq!(
-        pin["manifests"]["package.json"],
+        json!(edits(&pin)),
         json!([
             {"path":["devEngines","packageManager","name"],"from":null,"to":"npm"},
             {"path":["devEngines","packageManager","version"],"from":null,"to":"11.0.0"}
@@ -247,8 +258,14 @@ fn pin_only_and_mixed_adds_keep_package_manager_edits_in_memory() {
     let mixed = preview(dir, &["npm@11.0.0", "example@link:./fixture", "--offline"]);
     assert_success(&mixed);
     let mixed = document(&mixed);
-    assert_eq!(mixed["manifests"]["package.json"][0]["to"], "link:./fixture");
-    assert_eq!(mixed["manifests"]["package.json"][1], pin["manifests"]["package.json"][0]);
+    assert!(
+        mixed["manifests"]["package.json"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|edit| edit["to"] == "link:./fixture"),
+    );
+    assert_eq!(edits(&mixed), edits(&pin));
     assert!(!dir.join("package.json").exists());
     assert!(!dir.join("node_modules").exists());
 }
@@ -262,7 +279,13 @@ fn a_single_add_resolves_a_new_catalog_without_creating_workspace_files() {
     assert_success(&output);
     let report = document(&output);
     assert_eq!(report["catalogs"], json!({"testing":{"@pnpm.e2e/foo":"1.0.0"}}));
-    assert_eq!(report["manifests"]["package.json"][0]["to"], "catalog:testing");
+    assert!(
+        report["manifests"]["package.json"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|edit| edit["to"] == "catalog:testing"),
+    );
     assert_eq!(report["lockfiles"]["."]["packages"]["added"], json!(["@pnpm.e2e/foo@1.0.0"]));
     assert!(!dir.join("pnpm-workspace.yaml").exists());
     assert!(!dir.join("node_modules").exists());
@@ -287,4 +310,120 @@ fn preview_refuses_to_install_configuration_dependencies_or_use_a_server() {
     assert_failure(&config);
     assert_eq!(document(&config)["error"]["code"], "ERR_PNPM_CONFIG_DEPS_NOT_INSTALLED");
     assert!(!fixture.workspace.join("node_modules").exists());
+}
+
+#[test]
+fn converted_workspace_keeps_the_add_target_and_can_resolve_members() {
+    let project = CommandTempCwd::init();
+    let dir = &project.workspace;
+    write_manifest_value(dir, &json!({"workspaces":["packages/*"]}));
+    let member = dir.join("packages/member");
+    std::fs::create_dir_all(&member).unwrap();
+    write_manifest_value(&member, &json!({"name":"member","version":"1.0.0"}));
+    let output = preview(dir, &["member@workspace:*", "--offline"]);
+    assert_success(&output);
+    let report = document(&output);
+    assert_eq!(
+        report["manifests"],
+        json!({"package.json":[{"path":["dependencies","member"],"from":null,"to":"workspace:*"}]}),
+    );
+    assert_eq!(
+        report["lockfiles"]["."]["resolvedImporters"]["."]["added"]["member"],
+        "link:packages/member",
+    );
+    assert!(!dir.join("pnpm-workspace.yaml").exists());
+    let recursive = preview(dir, &["-r", "example@link:./fixture", "--offline"]);
+    assert_success(&recursive);
+    assert_eq!(
+        document(&recursive)["manifests"],
+        json!({"packages/member/package.json":[{"path":["dependencies","example"],"from":null,"to":"link:./fixture"}]}),
+    );
+}
+
+#[test]
+fn removing_empty_dependency_metadata_is_a_manifest_change() {
+    let project = installed_project();
+    let dir = &project.workspace;
+    write_manifest_value(
+        dir,
+        &json!({
+            "dependencies":{"@pnpm.e2e/foo":"1.0.0"},
+            "dependenciesMeta":{"@pnpm.e2e/foo":{}}
+        }),
+    );
+    let output = preview(dir, &[FOO, "-E"]);
+    assert_success(&output);
+    let report = document(&output);
+    assert_eq!(report["hasChanges"], true);
+    assert_eq!(
+        report["manifests"]["package.json"],
+        json!([{"path":["dependenciesMeta","@pnpm.e2e/foo"],"from":{},"to":null}]),
+    );
+}
+
+#[test]
+fn pin_changes_redact_removed_field_names() {
+    let project = CommandTempCwd::init();
+    let dir = &project.workspace;
+    write_manifest_value(
+        dir,
+        &json!({
+            "devEngines":{"packageManager":{"name":"npm","version":"10.0.0","https://user:secret@example.invalid/id":"test"}}
+        }),
+    );
+    let output = preview(dir, &["npm@11.0.0"]);
+    assert_success(&output);
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("secret"));
+    assert_eq!(document(&output)["hasChanges"], true);
+}
+
+#[test]
+fn pin_preview_compares_the_runtime_declaration_with_the_saved_file() {
+    let project = CommandTempCwd::init();
+    let dir = &project.workspace;
+    write_manifest_value(
+        dir,
+        &json!({
+            "devDependencies":{"node":"runtime:22"},
+            "devEngines":{"packageManager":{"name":"npm","version":"11.0.0"}}
+        }),
+    );
+    let output = preview(dir, &["npm@11.0.0", "--pm-on-fail=ignore"]);
+    assert_success(&output);
+    let report = document(&output);
+    assert_eq!(report["hasChanges"], true);
+    assert_eq!(
+        report["manifests"]["package.json"][0],
+        json!({"path":["devDependencies","node"],"from":"runtime:22","to":null}),
+    );
+}
+
+#[test]
+fn catalog_pruning_counts_even_without_a_dependency_change() {
+    let project = installed_project();
+    let dir = &project.workspace;
+    let path = dir.join("pnpm-workspace.yaml");
+    let mut yaml = std::fs::read_to_string(&path).unwrap();
+    yaml.push_str("\ncatalog:\n  unused: prune\n  entries:\n    unused-lib: 1.0.0\n");
+    std::fs::write(path, yaml).unwrap();
+    let output = preview(dir, &[FOO, "-E"]);
+    assert_success(&output);
+    let report = document(&output);
+    assert_eq!(report["manifests"], json!({}));
+    assert_eq!(report["catalogs"], json!({"default":{"unused-lib":null}}));
+    assert_eq!(report["hasChanges"], true);
+}
+
+#[test]
+fn preview_keeps_project_local_metadata_and_archive_caches_clean() {
+    let project = CommandTempCwd::init().add_mocked_registry();
+    let dir = &project.workspace;
+    let url = format!("{}@pnpm.e2e/foo/-/foo-1.0.0.tgz", project.npmrc_info.mock_instance.url());
+    for (selector, mode) in
+        [(FOO, "--save-exact"), (url.as_str(), "--save-exact"), (&url, "--frozen-store")]
+    {
+        let output = preview(dir, &[selector, mode, "--store-dir=./store", "--cache-dir=./cache"]);
+        assert_success(&output);
+        assert!(document(&output)["manifests"]["package.json"].is_array());
+    }
 }

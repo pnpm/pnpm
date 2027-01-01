@@ -4,6 +4,7 @@
 use super::super::{
     FreshInputs,
     OwnedInputs,
+    errors::InstallWithFreshLockfileError,
     resolver_setup,
 };
 
@@ -13,16 +14,19 @@ pub(super) async fn open_stores(
     install: FreshInputs<'_>,
     owned: &OwnedInputs,
     progress_reported: Option<pnpm_tarball::SharedReportedProgressKeys>,
-    store_dir: &pnpm_store_dir::StoreDir,
-) -> resolver_setup::StoreIndexHandles {
+) -> Result<resolver_setup::StoreIndexHandles, InstallWithFreshLockfileError> {
+    let preview = install.execution.dry_run
+        .then(crate::preview_store::PreviewStore::new)
+        .transpose()
+        .map_err(InstallWithFreshLockfileError::PreviewStore)?;
     let stores = resolver_setup::open_store_index_handles(
         install.drivers.config,
-        store_dir,
+        preview,
         resolver_setup::StoreCaches::new(progress_reported, owned.fetching.fetch_caches.as_ref()),
     )
     .await;
     start_store_verification(install, owned, &stores);
-    stores
+    Ok(stores)
 }
 
 /// Verify the wanted lockfile's rows while the resolution runs, for a run

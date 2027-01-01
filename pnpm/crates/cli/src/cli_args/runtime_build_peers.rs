@@ -57,8 +57,38 @@ pub(crate) struct AddedNodePeers {
 }
 
 impl AddedNodePeers {
-    /// Lay the written settings over `config`, for an install that resolves
-    /// after the write.
+    pub(crate) fn save(&self, settings_dir: &Path) -> miette::Result<()> {
+        // Before the peers: a run that fails in between writes the setting
+        // again, which a run that finds the peers written would not.
+        if self.project_scoped_optional_peers {
+            update_workspace_setting(
+                settings_dir,
+                PROJECT_SCOPED_OPTIONAL_PEERS,
+                &Value::Bool(true),
+            )
+            .into_diagnostic()?;
+        }
+        for name in &self.packages {
+            // The meta first: should the second write fail, the peer is not
+            // left required.
+            update_nested_setting(
+                settings_dir,
+                YamlConfigTarget::Project,
+                PACKAGE_EXTENSIONS,
+                &[name, "peerDependenciesMeta", NODE, "optional"],
+                SettingInput::Json(Value::Bool(true)),
+            )?;
+            update_nested_setting(
+                settings_dir,
+                YamlConfigTarget::Project,
+                PACKAGE_EXTENSIONS,
+                &[name, "peerDependencies", NODE],
+                SettingInput::Plain("*".to_string()),
+            )?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn apply_to(&self, config: &mut Config) {
         if self.packages.is_empty() {
             return;
@@ -121,13 +151,20 @@ pub(crate) fn add_node_peers_to_approved_builds<'selector>(
         return Ok(AddedNodePeers::default());
     }
     let runtimes = workspace_node_runtimes(settings_dir, config)?;
-    write_node_peers(config, settings_dir, &approved, &distinct_runtimes(runtimes, settings_dir))
+    let peers = plan_node_peers(
+        config,
+        settings_dir,
+        &approved,
+        &distinct_runtimes(runtimes, settings_dir),
+    )?;
+    peers.save(settings_dir)?;
+    Ok(peers)
 }
 
 /// [`add_node_peers_to_approved_builds`] for every build `config` approves,
 /// when the project in `project_dir` switches to the Node.js `node_range`
 /// asks for.
-pub(crate) fn add_node_peers_for_project_runtime(
+pub(crate) fn plan_node_peers_for_project_runtime(
     config: &Config,
     settings_dir: &Path,
     project_dir: &Path,
@@ -155,7 +192,7 @@ pub(crate) fn add_node_peers_for_project_runtime(
             (root_dir, runtime)
         })
         .collect();
-    write_node_peers(config, settings_dir, &approved, &distinct_runtimes(runtimes, settings_dir))
+    plan_node_peers(config, settings_dir, &approved, &distinct_runtimes(runtimes, settings_dir))
 }
 
 /// The Node.js versions the projects in `runtimes` run. A project that
@@ -209,7 +246,7 @@ fn project_node_runtime(manifest: &Value, on_fail: Option<&str>) -> Option<Strin
     strip_tool_protocol(&specifier).map(str::trim).map(str::to_string)
 }
 
-fn write_node_peers(
+fn plan_node_peers(
     config: &Config,
     settings_dir: &Path,
     approved: &[&str],
@@ -230,30 +267,6 @@ fn write_node_peers(
         && !config.project_scoped_optional_peers
         && !is_owned_by_config_dependency(settings_dir, PROJECT_SCOPED_OPTIONAL_PEERS)
             .into_diagnostic()?;
-    // Before the peers: a run that fails in between writes the setting
-    // again, which a run that finds the peers written would not.
-    if project_scoped_optional_peers {
-        update_workspace_setting(settings_dir, PROJECT_SCOPED_OPTIONAL_PEERS, &Value::Bool(true))
-            .into_diagnostic()?;
-    }
-    for name in &packages {
-        // The meta first: should the second write fail, the peer is not
-        // left required.
-        update_nested_setting(
-            settings_dir,
-            YamlConfigTarget::Project,
-            PACKAGE_EXTENSIONS,
-            &[name, "peerDependenciesMeta", NODE, "optional"],
-            SettingInput::Json(Value::Bool(true)),
-        )?;
-        update_nested_setting(
-            settings_dir,
-            YamlConfigTarget::Project,
-            PACKAGE_EXTENSIONS,
-            &[name, "peerDependencies", NODE],
-            SettingInput::Plain("*".to_string()),
-        )?;
-    }
     Ok(AddedNodePeers { packages, project_scoped_optional_peers })
 }
 

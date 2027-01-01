@@ -11,10 +11,7 @@ use pnpm_registry::{
 use crate::{
     FetchFullMetadataCachedOptions,
     FetchMetadataError,
-    fetch_full_metadata_cached::{
-        fetch_full_metadata_bypassing_cache,
-        fetch_full_metadata_cached_lazily_with_probe,
-    },
+    fetch_full_metadata_cached::fetch_full_metadata_cached_lazily_with_probe,
     metadata_cache_policy::DocumentKind,
     mirror::{
         MirrorProbe,
@@ -51,8 +48,8 @@ impl PickState<'_> {
                 ctx,
                 &spec.name,
                 &fetch_opts,
-                bypass_cache,
-                mirror_probe,
+                (!bypass_cache).then_some(mirror_probe),
+                ctx.writes_mirror(opts),
             )
             .await
             {
@@ -99,16 +96,18 @@ impl PickState<'_> {
         ctx: &PickPackageContext<'_, Cache>,
         spec_name: &str,
         fetch_opts: &FetchFullMetadataCachedOptions<'_>,
-        bypass_cache: bool,
-        mirror_probe: &MirrorProbe,
+        mirror_probe: Option<&MirrorProbe>,
+        write_mirror: bool,
     ) -> Result<Arc<Package>, FetchMetadataError> {
-        let _write_guard = ctx.metadata.fetch_locker.begin_mirror_write(&self.cache_key);
-        let document = if bypass_cache {
-            fetch_full_metadata_bypassing_cache(spec_name, fetch_opts).await
-        } else {
-            fetch_full_metadata_cached_lazily_with_probe(spec_name, fetch_opts, mirror_probe).await
-        };
-        let document = document?;
+        let _write_guard =
+            write_mirror.then(|| ctx.metadata.fetch_locker.begin_mirror_write(&self.cache_key));
+        let document = fetch_full_metadata_cached_lazily_with_probe(
+            spec_name,
+            fetch_opts,
+            mirror_probe,
+            write_mirror,
+        )
+        .await?;
         let meta = Arc::new(document.meta);
         if document.requested == Some(DocumentKind::FullInAbbreviatedMirror) {
             ctx.metadata.fetch_locker.mark_release_age_upgrade_checked(

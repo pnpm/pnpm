@@ -6,7 +6,6 @@ use crate::{
     cli_args::pipelines::InstallFamilySelection,
     state::State,
 };
-use pnpm_catalogs_types::Catalogs;
 use pnpm_package_manifest::PackageManifest;
 use serde::Serialize;
 use serde_json::Value;
@@ -29,10 +28,8 @@ pub(crate) struct AddPreview {
 
 #[derive(Debug, Default, Serialize)]
 pub(super) struct Edits {
-    #[serde(skip)]
-    before: BTreeMap<String, Value>,
     manifests: BTreeMap<String, Vec<Edit>>,
-    catalogs: Catalogs,
+    catalogs: BTreeMap<String, BTreeMap<String, Option<String>>>,
 }
 
 impl Edits {
@@ -49,37 +46,15 @@ struct Edit {
 }
 
 impl AddPreview {
-    pub(crate) fn capture(
-        &self,
-        state: &State,
-        selection: Option<&InstallFamilySelection>,
-    ) -> miette::Result<()> {
-        for (path, manifest) in manifests(state, selection) {
-            let before = manifest.written_value()?;
-            self.edits
-                .lock()
-                .expect("add preview")
-                .before
-                .insert(path, before);
-        }
-        Ok(())
-    }
-
     pub(crate) fn record_manifests(
         &self,
         state: &State,
         selection: Option<&InstallFamilySelection>,
     ) -> miette::Result<()> {
         for (path, manifest) in manifests(state, selection) {
-            let before = self.edits
-                .lock()
-                .expect("add preview")
-                .before
-                .remove(&path)
-                .expect("captured manifest");
             let after = manifest.written_value()?;
             let mut edits = Vec::new();
-            diff(&mut edits, &mut Vec::new(), Some(&before), Some(&after));
+            diff(&mut edits, &mut Vec::new(), manifest.on_disk_value(), Some(&after));
             if !edits.is_empty() {
                 self.edits
                     .lock()
@@ -100,17 +75,25 @@ impl AddPreview {
         self.record_manifests(state, selection)?;
         self.install.record(state, result.install);
         let mut edits = self.edits.lock().expect("add preview");
+        for (name, alias) in result.removed_catalog_entries {
+            edits.catalogs
+                .entry(name)
+                .or_default()
+                .entry(alias)
+                .or_default();
+        }
         for (name, catalog) in result.catalogs {
             let entries = edits.catalogs.entry(name).or_default();
             for (alias, mut value) in catalog {
                 redact_specifier(&mut value);
                 if entries
                     .get(&alias)
+                    .and_then(Option::as_ref)
                     .is_some_and(|existing| existing != &value)
                 {
                     miette::bail!("Conflicting proposed catalog entries for {alias}");
                 }
-                entries.insert(alias, value);
+                entries.insert(alias, Some(value));
             }
         }
         Ok(())
@@ -151,7 +134,14 @@ fn diff(
     if before == after {
         return;
     }
-    if before.or(after).is_some_and(Value::is_object)
+    if [before, after]
+        .into_iter()
+        .flatten()
+        .any(|value| {
+            value
+                .as_object()
+                .is_some_and(|object| !object.is_empty())
+        })
         && before.is_none_or(Value::is_object)
         && after.is_none_or(Value::is_object)
     {
@@ -162,7 +152,9 @@ fn diff(
             .flat_map(|object| object.keys())
             .collect::<BTreeSet<_>>();
         for key in keys {
-            path.push(key.clone());
+            let mut field = key.clone();
+            redact_specifier(&mut field);
+            path.push(field);
             diff(
                 edits,
                 path,
@@ -190,7 +182,10 @@ fn redact(value: Value) -> Value {
         Value::Object(object) => Value::Object(
             object
                 .into_iter()
-                .map(|(key, value)| (key, redact(value)))
+                .map(|(mut key, value)| {
+                    redact_specifier(&mut key);
+                    (key, redact(value))
+                })
                 .collect(),
         ),
         other => other,

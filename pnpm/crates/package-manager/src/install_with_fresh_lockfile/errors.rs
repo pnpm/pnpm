@@ -20,6 +20,10 @@ use pnpm_resolving_npm_resolver::MergeNamedRegistriesError;
 /// Error type of [`InstallWithFreshLockfile`](crate::InstallWithFreshLockfile).
 #[derive(Debug, Display, Error, Diagnostic)]
 pub enum InstallWithFreshLockfileError {
+    #[display("Could not create temporary storage for the preview: {_0}")]
+    #[diagnostic(code(ERR_PNPM_PREVIEW_STORE))]
+    PreviewStore(#[error(source)] std::io::Error),
+
     #[diagnostic(code(ERR_PNPM_SECURITY_SCANNER))]
     SecurityScanner(#[error(not(source))] String),
 

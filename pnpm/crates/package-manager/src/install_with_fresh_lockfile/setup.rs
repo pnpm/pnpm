@@ -21,7 +21,10 @@ use super::{
 };
 
 mod stores;
-use crate::store_init::init_store_dir_best_effort;
+use crate::{
+    preview_store::PreviewStore,
+    store_init::init_store_dir_best_effort,
+};
 use pnpm_config::{
     Config,
     NodeLinker,
@@ -144,7 +147,6 @@ pub(super) async fn set_up_resolvers<Reporter: self::Reporter + 'static>(
     let (resolution_observer, observer, progress_reported) =
         take_resolution_observer(&mut owned.resolution.observer);
 
-    let store_dir = &install.drivers.config.store_dir;
     // Eagerly create `files/00..ff` under the v11 store root so per-
     // tarball CAFS writes never pay a `create_dir_all` syscall on the
     // hot path.
@@ -152,8 +154,8 @@ pub(super) async fn set_up_resolvers<Reporter: self::Reporter + 'static>(
     // policy shared with `create_virtual_store.rs`. Skipped under
     // `frozenStore`: the store is read-only and complete, so no
     // directory creation is attempted under its root.
-    if !install.drivers.config.frozen_store {
-        init_store_dir_best_effort(store_dir).await;
+    if !install.drivers.config.frozen_store && !install.execution.dry_run {
+        init_store_dir_best_effort(&install.drivers.config.store_dir).await;
     }
 
     let registries = resolver_setup::resolve_registries(
@@ -173,7 +175,7 @@ pub(super) async fn set_up_resolvers<Reporter: self::Reporter + 'static>(
     // progress emitted by resolve-time prefetches: `CreateVirtualStore`
     // still emits `resolved` later, but skips duplicate `fetched` /
     // `found_in_store` statuses for keys already reported here.
-    let stores = open_stores(install, owned, progress_reported, store_dir).await;
+    let stores = open_stores(install, owned, progress_reported).await?;
 
     let chain = build_fresh_resolver_chain::<Reporter>(
         install,
@@ -241,7 +243,7 @@ pub(super) async fn build_fresh_resolver_chain<Reporter: self::Reporter + 'stati
             needs_full_metadata: Arc::clone(&policy.needs_full_metadata_for),
         },
         store: crate::install_with_fresh_lockfile::resolution_inputs::ResolverStoreContext {
-            dir: &install.drivers.config.store_dir,
+            dir: PreviewStore::archive_dir(stores.preview.as_ref(), install.drivers.config),
             index: stores.index.as_ref(),
             index_writer: &stores.writer,
             verified_files_cache: &stores.caches.verified_files,

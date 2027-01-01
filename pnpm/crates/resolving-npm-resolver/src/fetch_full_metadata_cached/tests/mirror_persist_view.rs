@@ -63,7 +63,8 @@ async fn persist_returns_file_backed_package_matching_load_meta_without_reloadin
     let fetched = crate::fetch_full_metadata_cached::fetch_full_metadata_cached_lazily_with_probe(
         "acme",
         &opts,
-        &crate::mirror::MirrorProbe::Missing,
+        Some(&crate::mirror::MirrorProbe::Missing),
+        true,
     )
     .await
     .expect("200 -> ok")
