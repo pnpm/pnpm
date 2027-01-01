@@ -46,6 +46,7 @@ mod registries;
 mod rules;
 mod tarball;
 use tarball::{
+    INJECTED_LICENSE,
     build_tarball,
     fixture_files,
 };
@@ -297,6 +298,7 @@ fn fixture_fingerprint(root: &Path) -> String {
     hasher.update(pnpr_storage::layout::LAYOUT_VERSION.to_le_bytes());
     hasher.update(MOCK_REGISTRIES_YAML.as_bytes());
     hasher.update(MOCK_GRANTS_YAML.as_bytes());
+    hasher.update(INJECTED_LICENSE.as_bytes());
     hasher.update(pnpr_storage::database::SqlDatabase::SCHEMA_VERSION.to_le_bytes());
     for statements in pnpr_storage::database::SqlDatabase::SCHEMA_STATEMENTS {
         hasher.update(statements.as_bytes());
