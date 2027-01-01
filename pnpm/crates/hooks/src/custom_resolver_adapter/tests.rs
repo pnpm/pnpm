@@ -178,7 +178,9 @@ async fn asks_can_resolve_again_when_any_wanted_field_differs() {
         .iter()
         .map(CustomResolverAdapter::wanted_to_value)
         .collect();
-    assert_eq!(*resolver.seen_wanted.lock().unwrap(), expected);
+    let seen_wanted = resolver.seen_wanted.lock().unwrap();
+    dbg!(&*seen_wanted, &expected);
+    assert_eq!(*seen_wanted, expected);
 }
 
 #[tokio::test]
