@@ -2,10 +2,13 @@
 
 mod report;
 
-use crate::flag_relocation::{
-    ArgTable,
-    find_positional,
-    relocate_pre_subcommand_flags,
+use crate::{
+    config_overrides::parse_bool,
+    parse_boundary::{
+        PreCommandPrefixes,
+        next_positional_before_separator,
+        union_arity,
+    },
 };
 use clap::{
     Arg,
@@ -20,33 +23,64 @@ use std::ffi::{
 /// Answer JSON help before project dispatch. Leave text help to clap,
 /// which already lists all commands without the `--all` flag.
 pub(crate) fn prepare(command: Command, argv: Vec<OsString>) -> Option<(Command, Vec<OsString>)> {
-    let Some(index) = help_index(&command, &argv) else {
+    let Some(index) = help_index(&argv, 1) else {
         return Some((command, argv));
     };
-    let argv: Vec<_> = argv
+    let flags = before_separator(&argv);
+    let json = json_enabled(flags);
+    let end = flags.len();
+    let argv = argv
         .into_iter()
         .enumerate()
-        .filter(|(position, token)| *position <= index || !spells_all_flag(token))
-        .map(|(_, token)| token)
+        .filter_map(|(position, token)| {
+            if position < end && json_flag(&token).is_some() {
+                return None;
+            }
+            let all = (position > index || json) && spells_all_flag(&token);
+            (!all).then_some(token)
+        })
         .collect();
-    if !argv
-        .iter()
-        .take_while(|arg| *arg != "--")
-        .any(|arg| arg == "--json")
-    {
+    if !json {
         return Some((command, argv));
     }
     print_json(command, argv);
     None
 }
 
-fn help_index(cmd: &Command, argv: &[OsString]) -> Option<usize> {
+pub(crate) fn requests_json(argv: &[OsString]) -> bool {
+    json_enabled(before_separator(argv))
+        && help_index(argv, PreCommandPrefixes::scan(argv).resume_at).is_some()
+}
+
+fn before_separator(argv: &[OsString]) -> &[OsString] {
+    argv.split(|arg| arg == "--")
+        .next()
+        .unwrap_or_default()
+}
+
+fn json_enabled(flags: &[OsString]) -> bool {
+    flags
+        .iter()
+        .rev()
+        .find_map(|arg| json_flag(arg))
+        .unwrap_or(false)
+}
+
+fn json_flag(token: &OsStr) -> Option<bool> {
+    let token = token.to_str()?;
+    match token {
+        "--json" => Some(true),
+        "--no-json" => Some(false),
+        _ => parse_bool(token.strip_prefix("--json=")?),
+    }
+}
+
+fn help_index(argv: &[OsString], from: usize) -> Option<usize> {
     if !argv.iter().any(|arg| arg == "help") {
         return None;
     }
-    let top_level = ArgTable::top_level(cmd);
-    let subcommand_union = ArgTable::subcommand_union(cmd);
-    find_positional(argv, 1, &top_level, &subcommand_union).filter(|&index| argv[index] == "help")
+    next_positional_before_separator(argv, from, union_arity())
+        .filter(|&index| argv[index] == "help")
 }
 
 fn spells_all_flag(token: &OsStr) -> bool {
@@ -82,10 +116,11 @@ fn print_json(command: Command, argv: Vec<OsString>) {
     let mut root = command
         .disable_help_subcommand(true)
         .subcommand(help_command());
-    let argv = relocate_pre_subcommand_flags(&root, argv);
     root.build();
     let matches = root.try_get_matches_from_mut(argv).unwrap_or_else(|error| error.exit());
-    let help = matches.subcommand_matches("help").expect("parsed a help request");
+    let Some(help) = matches.subcommand_matches("help") else {
+        root.error(clap::error::ErrorKind::InvalidSubcommand, "expected the help command").exit();
+    };
     let words = help
         .get_many::<String>("COMMAND")
         .into_iter()

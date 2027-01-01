@@ -60,11 +60,17 @@ fn rayon_pool_is_the_scaled_parallelism_between_4_and_16_threads() {
 }
 
 #[test]
-fn a_script_named_help_keeps_its_flags() {
-    let args = argv(&["pnpm", "run", "help", "-a", "--all", "--json"]);
-    let (command, prepared) = prepare_cli_argv(args.clone());
-    let (_, prepared) = crate::help::prepare(command, prepared).expect("script invocation");
-    assert_eq!(prepared, args);
+fn help_as_a_script_argument_keeps_its_flags_after_prefix_removal() {
+    for args in [
+        argv(&["pnpm", "run", "help", "-a", "--all", "--json"]),
+        argv(&["pnpm", "pm", "pm", "help", "--json"]),
+    ] {
+        assert!(!crate::help::requests_json(&args));
+        let (args, _) = crate::pm_prefix::strip_prefix(args);
+        let (command, prepared) = prepare_cli_argv(args.clone());
+        let (_, prepared) = crate::help::prepare(command, prepared).expect("script invocation");
+        assert_eq!(prepared, args);
+    }
 }
 
 fn parsed_filter_order(parts: &[&str]) -> Vec<pnpm_config::FilterSource> {

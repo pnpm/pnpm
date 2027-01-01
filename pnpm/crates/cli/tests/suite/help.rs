@@ -77,6 +77,8 @@ fn json_lists_public_commands_and_aliases() {
             .all(|command| command["name"] != "completion-server"),
     );
     assert_eq!(json_help(&["--json", "help", "--all"]), help);
+    assert_eq!(json_help(&["--all", "help", "--json=true"]), help);
+    assert_eq!(help_stdout(&["help", "--json", "--no-json"]), help_stdout(&["help"]));
     let own_help = json_help(&["help", "help", "--json"]);
     assert_eq!(option(&own_help, "--json")["maxValues"], 0);
     assert_eq!(option(&own_help, "--all")["names"], json!(["--all", "-a"]));
@@ -203,4 +205,24 @@ fn json_help_is_deterministic_with_redirected_output_and_startup_warnings() {
     assert_success(&output);
     assert!(String::from_utf8_lossy(&output.stderr).contains("ignoring invalid TRACE filter"));
     assert_eq!(fs::read_to_string(path).unwrap(), help_stdout(&["help", "install", "--json"]));
+}
+
+#[test]
+fn json_help_keeps_debug_traces_on_stderr() {
+    let project = CommandTempCwd::init();
+    let expected = help_stdout(&["help", "install", "--json"]);
+    for (format, args) in [
+        ("pretty", ["pm", "help", "install", "--json"]),
+        ("json", ["--json=true", "pm", "help", "install"]),
+    ] {
+        let output = pnpm_in(&project.workspace)
+            .with_args(args)
+            .with_env("TRACE", "pnpm_diagnostics=trace")
+            .with_env("TRACE_FORMAT", format)
+            .output()
+            .unwrap();
+        assert_success(&output);
+        assert!(String::from_utf8_lossy(&output.stderr).contains("enable_tracing_by_env"));
+        assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
+    }
 }

@@ -383,7 +383,7 @@ fn names_a_package(argv: &[OsString], from: usize, arity: &ArgTable) -> bool {
         .is_some_and(|index| argv[index] != "--" || index + 1 < argv.len())
 }
 
-fn next_positional_before_separator(
+pub(crate) fn next_positional_before_separator(
     argv: &[OsString],
     from: usize,
     arity: &ArgTable,

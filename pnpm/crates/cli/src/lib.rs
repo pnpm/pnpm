@@ -119,7 +119,11 @@ pub fn main() -> ExitCode {
     }
     // Tracing reads `TRACE`/`TRACE_FORMAT`, which `--env-file` may define,
     // so it starts only after the load.
-    enable_tracing_by_env();
+    if !launch.is_shim() && std::env::var_os("TRACE").is_some() && help::requests_json(&argv) {
+        pnpm_diagnostics::enable_tracing_by_env_to(std::io::stderr);
+    } else {
+        enable_tracing_by_env();
+    }
     allocator::trace_purge_delay();
     let result = run_on_big_stack(|| run_cli(&launch, argv));
     match result.and_then(|()| flush_stdout()) {
