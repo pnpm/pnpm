@@ -1,6 +1,7 @@
 use super::{
     field_updates::{
         WritePrivacy,
+        is_scalar_per_branch,
         write_target_text,
     },
     manifest_lock::lock_workspace_manifest,
@@ -203,18 +204,13 @@ fn rebase_field(
         .ok_or_else(|| miette::miette!("Cannot rebase a field of {key:?}"))
 }
 
-fn set_field(
-    document: &mut Value,
-    key: &str,
-    fields: &[&str],
-    value: Value,
-) -> miette::Result<bool> {
-    let (field, parents) = fields.split_last().expect("the caller checked for a field");
+fn normalize_scalar_section(document: &mut Value, key: &str, fields: &[&str], value: &Value) {
     if key == "trustPolicy"
         && !value.is_null()
         && let Some(mode @ Value::String(_)) = document.get_mut(key)
     {
         *mode = serde_json::json!({ "mode": mode });
+        return;
     }
     if key == "fetch"
         && let ["retries", retry_field] = fields
@@ -222,7 +218,57 @@ fn set_field(
         && let Some(max @ Value::Number(_)) = document.pointer_mut("/fetch/retries")
     {
         *max = serde_json::json!({ "max": max });
+        return;
     }
+    if !value.is_null() {
+        expand_enabled_lockfile(document, key, fields);
+    }
+    match (key, fields) {
+        ("lockfile", ["perBranch", branch_field]) => normalize_scalar_per_branch(
+            document.pointer_mut("/lockfile/perBranch"),
+            value,
+            branch_field,
+        ),
+        ("globalPackagesConfig", ["lockfile", "perBranch", branch_field]) => {
+            normalize_scalar_per_branch(
+                document.pointer_mut("/globalPackagesConfig/lockfile/perBranch"),
+                value,
+                branch_field,
+            );
+        }
+        _ => {}
+    }
+}
+
+/// `lockfile: true` is the enabled section with no field set.
+fn expand_enabled_lockfile(document: &mut Value, key: &str, fields: &[&str]) {
+    let pointer = match (key, fields) {
+        ("lockfile", _) => "/lockfile",
+        ("globalPackagesConfig", ["lockfile", _, ..]) => "/globalPackagesConfig/lockfile",
+        _ => return,
+    };
+    if let Some(enabled @ Value::Bool(true)) = document.pointer_mut(pointer) {
+        *enabled = Value::Object(Map::new());
+    }
+}
+
+fn normalize_scalar_per_branch(enabled: Option<&mut Value>, value: &Value, branch_field: &str) {
+    let Some(enabled) = enabled else { return };
+    if (value.is_null() && branch_field != "enabled") || !is_scalar_per_branch(enabled) {
+        return;
+    }
+    let shorthand = enabled.take();
+    *enabled = serde_json::json!({ "enabled": shorthand });
+}
+
+fn set_field(
+    document: &mut Value,
+    key: &str,
+    fields: &[&str],
+    value: Value,
+) -> miette::Result<bool> {
+    let (field, parents) = fields.split_last().expect("the caller checked for a field");
+    normalize_scalar_section(document, key, fields, &value);
     let mut parent = document;
     for name in std::iter::once(key).chain(parents.iter().copied()) {
         if value.is_null() && !parent.get(name).is_some_and(Value::is_object) {

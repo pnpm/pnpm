@@ -6,7 +6,10 @@ use super::{
     IncludeSource,
     SettingSlot,
     WorkspaceIncludes,
-    selector::defined_slots,
+    selector::{
+        defined_slots,
+        reject_forbidden_package_slot,
+    },
 };
 use std::{
     collections::BTreeMap,
@@ -105,11 +108,15 @@ impl Ownership {
         includes: &[Include],
     ) -> Result<(), IncludeError> {
         let claimant = Claimant::Include(position);
+        let IncludeSource::Package(name) = &includes[position].source else {
+            return Ok(());
+        };
         for (key, value) in settings {
             let Some(key) = key.as_str() else {
                 continue;
             };
             for slot in defined_slots(key, value) {
+                reject_forbidden_package_slot(name, &slot)?;
                 check_permitted(claimant, key, &slot, includes)?;
                 if !is_shareable_with_package(&slot) {
                     self.define_slot(claimant, slot, includes)?;

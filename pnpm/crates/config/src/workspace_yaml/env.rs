@@ -1,5 +1,6 @@
 use super::{
     LoadWorkspaceYamlError,
+    LockfileSetting,
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
     credentials::redact_registry_url,
@@ -190,6 +191,9 @@ impl WorkspaceSettings {
         substitute_optional_string::<Sys>(&mut self.global_virtual_store_dir, unresolved);
         substitute_optional_string::<Sys>(&mut self.npmrc_auth_file, unresolved);
         substitute_optional_string::<Sys>(&mut self.lockfile_dir, unresolved);
+        if let Some(LockfileSetting::Settings(settings)) = &mut self.lockfile {
+            substitute_optional_string::<Sys>(&mut settings.dir, unresolved);
+        }
         substitute_optional_string::<Sys>(&mut self.patches_dir, unresolved);
         substitute_optional_string::<Sys>(&mut self.cache_dir, unresolved);
         substitute_optional_string::<Sys>(&mut self.local_address, unresolved);
