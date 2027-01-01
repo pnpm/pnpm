@@ -248,6 +248,11 @@ fn subcommand_scan(
     (command, arg): (&Command, &str),
     arity: &ArgTable,
 ) -> Option<SubcommandScan> {
+    // Clap adds help after this scan. JSON help accepts global options
+    // such as `--env-file` on either side of the command name.
+    if arg == "help" && crate::help::json_enabled(argv) {
+        return Some(SubcommandScan::PnpmOwned);
+    }
     let Some(subcommand) = matching_subcommand(command, arg) else {
         // Names no command: the `pnpm <script>` fallback.
         return Some(SubcommandScan::Boundary(CommandBoundary {

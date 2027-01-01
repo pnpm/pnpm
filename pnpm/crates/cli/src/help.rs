@@ -26,14 +26,16 @@ pub(crate) fn prepare(command: Command, argv: Vec<OsString>) -> Option<(Command,
     let Some(index) = help_index(&argv, 1) else {
         return Some((command, argv));
     };
-    let flags = before_separator(&argv);
-    let json = json_enabled(flags);
-    let end = flags.len();
+    let json = json_enabled(&argv);
+    let end = before_separator(&argv).len();
     let argv = argv
         .into_iter()
         .enumerate()
         .filter_map(|(position, token)| {
-            if position < end && json_flag(&token).is_some() {
+            if position >= end {
+                return Some(token);
+            }
+            if json_flag(&token).is_some() {
                 return None;
             }
             let all = (position > index || json) && spells_all_flag(&token);
@@ -48,8 +50,7 @@ pub(crate) fn prepare(command: Command, argv: Vec<OsString>) -> Option<(Command,
 }
 
 pub(crate) fn requests_json(argv: &[OsString]) -> bool {
-    json_enabled(before_separator(argv))
-        && help_index(argv, PreCommandPrefixes::scan(argv).resume_at).is_some()
+    json_enabled(argv) && help_index(argv, PreCommandPrefixes::scan(argv).resume_at).is_some()
 }
 
 fn before_separator(argv: &[OsString]) -> &[OsString] {
@@ -58,8 +59,8 @@ fn before_separator(argv: &[OsString]) -> &[OsString] {
         .unwrap_or_default()
 }
 
-fn json_enabled(flags: &[OsString]) -> bool {
-    flags
+pub(crate) fn json_enabled(argv: &[OsString]) -> bool {
+    before_separator(argv)
         .iter()
         .rev()
         .find_map(|arg| json_flag(arg))
@@ -71,7 +72,14 @@ fn json_flag(token: &OsStr) -> Option<bool> {
     match token {
         "--json" => Some(true),
         "--no-json" => Some(false),
-        _ => parse_bool(token.strip_prefix("--json=")?),
+        _ => {
+            let (flag, value) = token.split_once('=')?;
+            match flag {
+                "--json" => parse_bool(value),
+                "--no-json" => parse_bool(value).map(|enabled| !enabled),
+                _ => None,
+            }
+        }
     }
 }
 

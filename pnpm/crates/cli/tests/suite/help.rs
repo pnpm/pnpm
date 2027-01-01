@@ -116,7 +116,11 @@ fn json_resolves_aliases_and_describes_install_preview_options() {
     assert_eq!(option(&help, "--color")["requiresEquals"], true);
     for option in help["options"].as_array().unwrap() {
         for name in option["names"].as_array().unwrap() {
-            assert_ne!(name, "--parallel");
+            for hidden in
+                ["--parallel", "--sequential", "--if-present", "--report-summary", "--no-bail"]
+            {
+                assert_ne!(name, hidden);
+            }
             assert_ne!(name, "--no-color");
             assert_ne!(name, "--no-dry-run");
         }
@@ -170,11 +174,12 @@ fn json_help_rejects_unknown_and_hidden_commands_before_project_dispatch() {
         }),
     );
     fs::write(dir.join("pnpm-workspace.yaml"), "invalid: [").unwrap();
-    for args in [&["unknown"][..], &["store", "unknown"], &["completion-server"]] {
+    for args in [&["unknown"][..], &["store", "unknown"], &["completion-server"], &["--", "--all"]]
+    {
         let output = pnpm_in(dir)
             .with_arg("help")
-            .with_args(args)
             .with_args(["--json", "--reporter=ndjson"])
+            .with_args(args)
             .output()
             .unwrap();
         assert_failure(&output);
@@ -214,6 +219,7 @@ fn json_help_keeps_debug_traces_on_stderr() {
     for (format, args) in [
         ("pretty", ["pm", "help", "install", "--json"]),
         ("json", ["--json=true", "pm", "help", "install"]),
+        ("json", ["--no-json=false", "pm", "help", "install"]),
     ] {
         let output = pnpm_in(&project.workspace)
             .with_args(args)
@@ -224,5 +230,22 @@ fn json_help_keeps_debug_traces_on_stderr() {
         assert_success(&output);
         assert!(String::from_utf8_lossy(&output.stderr).contains("enable_tracing_by_env"));
         assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
+    }
+}
+
+#[test]
+fn json_help_reads_env_files_on_either_side_of_the_command() {
+    let project = CommandTempCwd::init();
+    for args in [
+        ["--env-file", "missing.env", "help", "--json"],
+        ["help", "--json", "--env-file", "missing.env"],
+    ] {
+        let output = pnpm_in(&project.workspace)
+            .with_args(args)
+            .output()
+            .unwrap();
+        assert_failure(&output);
+        assert!(output.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("ERR_PNPM_ENV_FILE_READ"));
     }
 }
