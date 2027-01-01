@@ -158,7 +158,11 @@ async fn store_prune_keeps_the_generation_a_moved_project_runs() {
     fs::write(&manifest, settings).unwrap();
     fs::write(
         root.path().join("pnpm-workspace.yaml"),
-        format!("storeDir: '{}'\n", store.display()),
+        format!(
+            "storeDir: '{}'\ncacheDir: '{}'\n",
+            store.display(),
+            root.path().join("cache").display(),
+        ),
     )
     .unwrap();
     pnpm_in(&project_dir)
