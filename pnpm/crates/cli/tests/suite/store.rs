@@ -1398,6 +1398,7 @@ fn store_prune_reports_undecodable_entries() {
             .success();
 
         let output = pacquet
+            .with_env("PNPM_CONFIG_CACHE_DIR", root.path().join("cache"))
             .with_args(["store", "prune", "--store-dir"])
             .with_arg(store_dir.root())
             .output()
@@ -1485,6 +1486,7 @@ fn store_prune_removes_the_private_engine_installs_no_process_holds() {
 
     pacquet
         .with_env("PNPM_HOME", &pnpm_home)
+        .with_env("PNPM_CONFIG_CACHE_DIR", root.path().join("cache"))
         .with_args(["store", "prune"])
         .assert()
         .success();
