@@ -1573,3 +1573,12 @@ fn a_placeholder_field_of_a_section_claims_every_setting_it_could_name() {
     let error = load(dir.path()).unwrap_err();
     assert!(matches!(error, IncludeError::DuplicateSetting { .. }), "{error:?}");
 }
+
+#[test]
+fn a_null_placeholder_field_of_a_section_claims_nothing() {
+    let dir = workspace(&[
+        ("pnpm-workspace.yaml", "include:\n  ./layout.yaml: [virtualStore]\nvirtualStoreDir: a\n"),
+        ("layout.yaml", "virtualStore:\n  ${FIELD}: null\n"),
+    ]);
+    load(dir.path()).unwrap();
+}

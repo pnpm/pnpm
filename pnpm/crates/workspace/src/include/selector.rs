@@ -272,9 +272,13 @@ fn has_placeholder_key(section: &Value) -> bool {
         .as_mapping()
         .is_some_and(|fields| {
             fields
-                .keys()
-                .filter_map(Value::as_str)
-                .any(|field| field.contains("${"))
+                .iter()
+                .any(|(field, value)| {
+                    !value.is_null()
+                        && field
+                            .as_str()
+                            .is_some_and(|field| field.contains("${"))
+                })
         })
 }
 
