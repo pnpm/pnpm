@@ -39,7 +39,7 @@ pub(super) async fn pick_latest_range(
 ) -> Result<String, AddError> {
     if needs_types_metadata(inputs.add, package_name) {
         return resolve_explicit_registry_spec(
-            RegistryRequest::checked(package_name, "latest", inputs)?,
+            RegistryRequest { package_name, spec: "latest" },
             PreviousDeclaration::default(),
             manifest,
             inputs,
@@ -81,27 +81,10 @@ pub(super) struct PickedRange {
     pub(super) range: String,
     pub(super) version: String,
 }
-/// A registry specifier to resolve, and the trust gate its pick passes.
+/// A registry specifier to resolve.
 pub(super) struct RegistryRequest<'a> {
     pub(super) package_name: &'a str,
     pub(super) spec: &'a str,
-    pub(super) trust_gate: TrustGate,
-}
-impl<'a> RegistryRequest<'a> {
-    /// A request the configured `trustPolicy` applies to.
-    pub(super) fn checked(
-        package_name: &'a str,
-        spec: &'a str,
-        inputs: &AddResolveInputs<'_, '_>,
-    ) -> Result<Self, AddError> {
-        Ok(Self { package_name, spec, trust_gate: add_trust_gate(inputs)? })
-    }
-
-    /// A request for the npm name of a JSR package. The install resolves a
-    /// `jsr:` specifier without a trust check.
-    pub(super) fn jsr(package_name: &'a str, spec: &'a str) -> Self {
-        Self { package_name, spec, trust_gate: TrustGate::default() }
-    }
 }
 /// Resolve an explicit `add <name>@<spec>` registry specifier to the
 /// manifest range pnpm would record: the spec resolved to a concrete
@@ -125,7 +108,7 @@ pub(super) async fn resolve_explicit_registry_spec(
     manifest: &PackageManifest,
     inputs: &AddResolveInputs<'_, '_>,
 ) -> Result<Option<PickedRange>, AddError> {
-    let RegistryRequest { package_name, spec, trust_gate } = request;
+    let RegistryRequest { package_name, spec } = request;
     if spec.starts_with("npm:") {
         return Ok(None);
     }
@@ -141,7 +124,6 @@ pub(super) async fn resolve_explicit_registry_spec(
             spec: &spec_parsed,
             preferred_version_selectors: inputs.preferred_versions(manifest).get(package_name),
             latest_fallback: previous.latest_fallback,
-            trust_gate: &trust_gate,
         },
         inputs,
     )
@@ -166,7 +148,6 @@ pub(super) struct AddPick<'a> {
     pub(super) spec: &'a RegistryPackageSpec,
     pub(super) preferred_version_selectors: Option<&'a VersionSelectors>,
     pub(super) latest_fallback: LatestFallback,
-    pub(super) trust_gate: &'a TrustGate,
 }
 /// Pick the version of `pick.spec` the follow-up install would resolve.
 pub(super) async fn pick_add_version(
@@ -190,7 +171,8 @@ pub(super) async fn pick_add_version(
         pick.preferred_version_selectors,
         pick.latest_fallback,
     );
-    let trust_check = pick.trust_gate.pre_install_check(add.config, pick.registry);
+    let trust_gate = add_trust_gate(inputs)?;
+    let trust_check = trust_gate.pre_install_check(add.config, pick.registry);
     pick_trusted_package(&ctx, pick.spec, &opts, trust_check).await
         .map(|result| result.picked_package)
         .map_err(Box::new)
@@ -250,7 +232,7 @@ pub(super) fn add_pick_policy(
     Ok(policy)
 }
 
-pub(super) fn add_trust_gate(inputs: &AddResolveInputs<'_, '_>) -> Result<TrustGate, AddError> {
+fn add_trust_gate(inputs: &AddResolveInputs<'_, '_>) -> Result<TrustGate, AddError> {
     TrustGate::of(inputs.add.config).map_err(AddError::TrustPolicyExclude)
 }
 

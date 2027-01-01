@@ -172,11 +172,7 @@ async fn resolve_declared_range(
     let name = name.to_string();
     let latest_fallback = project_latest_fallback((alias, &name), Some(declared), manifest, inputs);
     let previous = PreviousDeclaration { specifier: None, latest_fallback };
-    let request = if declared.starts_with("jsr:") {
-        RegistryRequest::jsr(&name, range)
-    } else {
-        RegistryRequest::checked(&name, range, inputs)?
-    };
+    let request = RegistryRequest { package_name: &name, spec: range };
     let picked = resolve_explicit_registry_spec(request, previous, manifest, inputs).await?;
     Ok(picked.map(|picked| picked.version.parse().expect("picked versions are valid")))
 }

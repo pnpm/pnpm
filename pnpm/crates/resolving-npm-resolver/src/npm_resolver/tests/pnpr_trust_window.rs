@@ -2,7 +2,7 @@ use super::build_resolver;
 use crate::{
     PickPackageError,
     TrustCheckOptions,
-    npm_resolver::registry_dependency::{
+    npm_resolver::registry_picker::{
         PnprPackage,
         check_pnpr_trust_window,
     },

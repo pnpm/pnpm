@@ -99,16 +99,18 @@ fn saves_the_newest_version_that_is_not_a_trust_downgrade() {
         let lockfile = lockfile(&workspace);
         assert!(lockfile.contains("example@4.0.1:"), "{selector}: {lockfile}");
         assert!(!lockfile.contains("4.0.3"), "{selector}: {lockfile}");
-        assert_warns_once(assert.get_output(), selector);
+        assert_warns_once(assert.get_output(), "example", selector);
         drop(root);
     }
 }
 
-fn assert_warns_once(output: &std::process::Output, context: &str) {
+fn assert_warns_once(output: &std::process::Output, name: &str, context: &str) {
     let printed = [&output.stdout[..], &output.stderr[..]].concat();
     let printed = String::from_utf8_lossy(&printed);
-    let warning = "Skipped trust downgrades rejected by trustPolicy: example@4.0.3. Resolved example@4.0.1 instead.";
-    assert_eq!(printed.matches(warning).count(), 1, "{context}: {printed}");
+    let warning = format!(
+        "Skipped trust downgrades rejected by trustPolicy: {name}@4.0.3. Resolved {name}@4.0.1 instead.",
+    );
+    assert_eq!(printed.matches(&warning).count(), 1, "{context}: {printed}");
 }
 
 #[test]
@@ -124,7 +126,7 @@ fn install_warns_about_the_trust_downgrades_it_skips() {
         .assert()
         .success();
 
-    assert_warns_once(assert.get_output(), "install");
+    assert_warns_once(assert.get_output(), "example", "install");
     drop(root);
 }
 
@@ -173,23 +175,59 @@ fn saves_a_version_the_trust_policy_excludes() {
 }
 
 #[test]
-fn jsr_selectors_are_not_checked() {
+fn saves_a_jsr_version_that_is_not_a_trust_downgrade() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let mut server = mockito::Server::new();
     let _package = serve_downgraded_package(&mut server, "@jsr/scope__example");
     setup(&workspace, &server.url(), "");
 
-    add(&workspace, &["jsr:@scope/example@4"]).assert().success();
+    let assert = add(&workspace, &["jsr:@scope/example@4"]).assert().success();
 
-    assert_eq!(manifest(&workspace)["dependencies"]["@scope/example"], "jsr:^4.0.3");
+    assert_eq!(manifest(&workspace)["dependencies"]["@scope/example"], "jsr:^4.0.1");
+    assert_warns_once(assert.get_output(), "@jsr/scope__example", "jsr");
     drop(root);
+}
+
+/// The second install has no cache, so it verifies the lockfile itself.
+#[test]
+fn a_fresh_install_locks_a_version_that_passes_verification() {
+    for (alias, served, declared) in [
+        ("@scope/example", "@jsr/scope__example", "jsr:^4.0.0"),
+        ("@scope/example", "@scope/example", "work:^4.0.0"),
+    ] {
+        let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+        let mut server = mockito::Server::new();
+        let _package = serve_downgraded_package(&mut server, served);
+        setup(&workspace, &server.url(), &format!("namedRegistries:\n  work: {}/\n", server.url()));
+        let declaring = json!({ "dependencies": { alias: declared } });
+        fs::write(workspace.join("package.json"), declaring.to_string()).unwrap();
+        let install = |args: &[&str]| {
+            Command::cargo_bin("pnpm")
+                .unwrap()
+                .with_current_dir(&workspace)
+                .with_args(["install", "--lockfile-only"])
+                .with_args(args)
+                .assert()
+                .success()
+        };
+
+        let assert = install(&[]);
+
+        assert_warns_once(assert.get_output(), served, declared);
+        let lockfile = lockfile(&workspace);
+        assert!(lockfile.contains("4.0.1"), "{declared}: {lockfile}");
+        assert!(!lockfile.contains("4.0.3"), "{declared}: {lockfile}");
+        fs::remove_dir_all(workspace.join(".cache")).unwrap();
+        install(&["--frozen-lockfile"]);
+        drop(root);
+    }
 }
 
 #[test]
 fn pins_a_declared_range_to_the_version_the_install_would_resolve() {
     for (name, served, declared, saved) in [
         ("example", "example", "^4.0.0", "4.0.1"),
-        ("@scope/example", "@jsr/scope__example", "jsr:^4.0.0", "jsr:4.0.3"),
+        ("@scope/example", "@jsr/scope__example", "jsr:^4.0.0", "jsr:4.0.1"),
     ] {
         let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
         let mut server = mockito::Server::new();

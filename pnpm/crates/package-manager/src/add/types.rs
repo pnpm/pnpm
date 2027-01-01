@@ -3,7 +3,6 @@ use super::{
     AddResolveInputs,
     registry::{
         AddPick,
-        add_trust_gate,
         package_registry,
         pick_add_version,
     },
@@ -146,7 +145,6 @@ async fn pick_types_metadata(
             spec: &spec,
             preferred_version_selectors: preferred_versions.get(&spec.name),
             latest_fallback: LatestFallback::default(),
-            trust_gate: &add_trust_gate(inputs)?,
         },
         inputs,
     )

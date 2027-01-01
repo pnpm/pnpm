@@ -40,10 +40,7 @@ use pnpm_resolving_resolver_base::{
 
 use crate::{
     npm_resolver::{
-        PickFromRegistryOptions,
-        RegistryPick,
-        no_matching_version,
-        pick_from_registry_with_guard,
+        RegistryPicker,
         swallowed_as_no_latest,
         validate_revision_selector,
     },
@@ -55,7 +52,6 @@ use crate::{
         OfflineStoreView,
         PackageMetaCache,
     },
-    pick_package_from_meta::RegistryPackageSpec,
     violation_codes::MINIMUM_RELEASE_AGE_VIOLATION_CODE,
 };
 
@@ -138,13 +134,7 @@ impl<Cache: PackageMetaCache + 'static> NamedRegistryResolver<Cache> {
             return Ok(None);
         };
 
-        let optional = wanted_dependency.optional.unwrap_or(false);
-        let picked = match self.pick_from_registry(registry, &spec, opts, optional).await? {
-            RegistryPick::Picked(picked) => picked,
-            RegistryPick::NoMatchingVersion(meta) => {
-                return Err(no_matching_version(wanted_dependency, registry, &meta));
-            }
-        };
+        let picked = self.picker().pick_matching(wanted_dependency, registry, &spec, opts).await?;
 
         crate::npm_resolver::RegistryResolutionSource {
             resolved_via: NAMED_REGISTRY_RESOLVED_VIA,
@@ -228,30 +218,13 @@ impl<Cache: PackageMetaCache + 'static> NamedRegistryResolver<Cache> {
         }))
     }
 
-    async fn pick_from_registry(
-        &self,
-        registry: &str,
-        spec: &RegistryPackageSpec,
-        opts: &ResolveOptions,
-        optional: bool,
-    ) -> Result<RegistryPick, ResolveError> {
-        let selectors = crate::preferred_overlay::preferred_selectors(opts, &spec.name);
-        let base_selectors = selectors.as_deref();
-        let ctx =
-            self.metadata.pick_context(&self.format, self.cache_policy, self.store_view.as_ref());
-        let pick_opts =
-            PickFromRegistryOptions::new(registry, spec, opts, base_selectors, optional, None);
-        let picked = pick_from_registry_with_guard(&ctx, pick_opts).await?;
-        if let RegistryPick::Picked(picked) = &picked {
-            crate::preferred_overlay::warn_once_on_held_back_update(
-                opts,
-                spec,
-                base_selectors,
-                &picked.meta,
-                &picked.version.version.to_string(),
-            );
+    fn picker(&self) -> RegistryPicker<'_, Cache> {
+        RegistryPicker {
+            metadata: &self.metadata,
+            format: &self.format,
+            cache_policy: self.cache_policy,
+            store_view: self.store_view.as_ref(),
         }
-        Ok(picked)
     }
 }
 
