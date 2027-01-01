@@ -432,10 +432,12 @@ fn double_slash_shortcut_keeps_host_segment() {
     assert_eq!(bitbucket.user, "owner");
     assert_eq!(bitbucket.project, "repo");
 
-    let own_domain = HostedGit::from_url("github://github.com/owner/repo").expect("recognised");
-    assert_eq!(own_domain.host_type, HostedGitType::Github);
-    assert_eq!(own_domain.user, "owner");
-    assert_eq!(own_domain.project, "repo");
+    for url in ["github://github.com/owner/repo", "github://GITHUB.COM/owner/repo"] {
+        let own_domain = HostedGit::from_url(url).expect("recognised");
+        assert_eq!(own_domain.host_type, HostedGitType::Github);
+        assert_eq!(own_domain.user, "owner");
+        assert_eq!(own_domain.project, "repo");
+    }
 
     let gist = HostedGit::from_url("gist://abc123").expect("recognised");
     assert_eq!(gist.host_type, HostedGitType::Gist);

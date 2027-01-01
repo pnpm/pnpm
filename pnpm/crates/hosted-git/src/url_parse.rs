@@ -179,7 +179,7 @@ fn shortcut_path(host_type: HostedGitType, parsed: &ParsedUrl) -> Option<String>
     if let Some(host) = parsed.host
         .as_deref()
         .filter(|host| !host.is_empty())
-        && HostedGitType::from_domain(host) != Some(host_type)
+        && HostedGitType::from_domain(&host.to_ascii_lowercase()) != Some(host_type)
     {
         if percent_decode(host).contains(['@', '/']) {
             return None;
