@@ -13,6 +13,7 @@ use derive_more::{
     Error,
 };
 use std::{
+    borrow::Cow,
     fs,
     io,
     path::{
@@ -26,8 +27,11 @@ use std::{
 /// the first time.
 #[derive(Default, Clone, Copy)]
 pub(super) struct TriedOnce {
-    /// See [`clear_symlink_occupant`] for what the second pass does instead.
-    pub(super) rename: bool,
+    /// The link's parent directory was created and the create reissued. A path
+    /// can stay missing under an existing parent, for example one that ends
+    /// with a separator.
+    pub(super) created_parent: bool,
+    pub(super) occupant: OccupantRecovery,
     pub(super) vanished: bool,
     /// A stale link was unlinked and the create reissued. A link that reads
     /// as stale again afterwards is one the filesystem does not let go of
@@ -37,10 +41,22 @@ pub(super) struct TriedOnce {
     pub(super) retargeted: bool,
 }
 
+/// The last step taken to clear a regular file or directory off the link path.
+/// Each conflict that remains moves on to the next variant.
+#[derive(Default, Clone, Copy)]
+pub(super) enum OccupantRecovery {
+    #[default]
+    NotTried,
+    MovedAside,
+    /// The fallback for an intermittent macOS bug; see
+    /// [pnpm/pnpm#5909](https://github.com/pnpm/pnpm/issues/5909#issuecomment-1400066890).
+    Removed,
+}
+
 /// Put the requested symlink at `link` when whatever stands there could not be
 /// read back as one. `initial_err` is the create's own failure.
 ///
-/// `None` from [`clear_symlink_occupant`] means there was nothing to clear, so
+/// `None` from [`move_occupant_aside`] means there was nothing to clear, so
 /// `initial_err` reported a conflict with something that has since gone and the
 /// create is worth reissuing. [`TriedOnce::vanished`] bounds that, leaving a
 /// link this can neither create at nor find anything at to surface its error.
@@ -51,19 +67,29 @@ pub(super) fn replace_unreadable_occupant(
     create_symlink: fn(&Path, &Path) -> io::Result<()>,
     initial_err: io::Error,
 ) -> io::Result<ForceSymlinkOutcome> {
-    let Some(warning) = clear_symlink_occupant(link, tried.rename)? else {
-        if tried.vanished {
-            return Err(initial_err);
+    let (warning, occupant) = match tried.occupant {
+        OccupantRecovery::NotTried => {
+            let Some(warning) = move_occupant_aside(link)? else {
+                if tried.vanished {
+                    return Err(initial_err);
+                }
+                return force_symlink_inner(
+                    target,
+                    link,
+                    TriedOnce { vanished: true, ..tried },
+                    create_symlink,
+                );
+            };
+            (warning, OccupantRecovery::MovedAside)
         }
-        return force_symlink_inner(
-            target,
-            link,
-            TriedOnce { vanished: true, ..tried },
-            create_symlink,
-        );
+        OccupantRecovery::MovedAside => {
+            remove_occupant(link)?;
+            (removed_occupant_warning(link), OccupantRecovery::Removed)
+        }
+        OccupantRecovery::Removed => return Err(initial_err),
     };
     let mut outcome =
-        force_symlink_inner(target, link, TriedOnce { rename: true, ..tried }, create_symlink)?;
+        force_symlink_inner(target, link, TriedOnce { occupant, ..tried }, create_symlink)?;
     outcome.warning = Some(warning);
     Ok(outcome)
 }
@@ -71,28 +97,8 @@ pub(super) fn replace_unreadable_occupant(
 /// Move whatever regular file or directory occupies the link path out of the
 /// way, and describe what was done with it. `None` means the occupant was
 /// already gone.
-///
-/// On the second attempt (`rename_tried`) this drops down to a plain unlink,
-/// as a fallback for an intermittent macOS bug; see
-/// [pnpm/pnpm#5909](https://github.com/pnpm/pnpm/issues/5909#issuecomment-1400066890).
-pub(super) fn clear_symlink_occupant(
-    link: &Path,
-    rename_tried: bool,
-) -> io::Result<Option<String>> {
-    let parent = link.parent().unwrap_or_else(|| Path::new(""));
-    let basename = link
-        .file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned();
-    if rename_tried {
-        remove_occupant(link)?;
-        return Ok(Some(format!(
-            "Symlink wanted name was occupied by directory or file. \
-             Old entity removed: {parent:?}{sep}{basename}",
-            sep = std::path::MAIN_SEPARATOR,
-        )));
-    }
+fn move_occupant_aside(link: &Path) -> io::Result<Option<String>> {
+    let (parent, basename) = split_link_path(link);
     let ignore_name = format!(".ignored_{basename}");
     if let Err(rename_err) = rename_overwrite(link, &parent.join(&ignore_name)) {
         if rename_err.kind() == io::ErrorKind::NotFound {
@@ -105,6 +111,24 @@ pub(super) fn clear_symlink_occupant(
          Old entity moved: {parent:?}{sep}{basename} => {ignore_name}",
         sep = std::path::MAIN_SEPARATOR,
     )))
+}
+
+fn removed_occupant_warning(link: &Path) -> String {
+    let (parent, basename) = split_link_path(link);
+    format!(
+        "Symlink wanted name was occupied by directory or file. \
+         Old entity removed: {parent:?}{sep}{basename}",
+        sep = std::path::MAIN_SEPARATOR,
+    )
+}
+
+fn split_link_path(link: &Path) -> (&Path, Cow<'_, str>) {
+    let parent = link.parent().unwrap_or_else(|| Path::new(""));
+    let basename = link
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy();
+    (parent, basename)
 }
 
 /// A symlink occupant, or the stale `.ignored_` entry in its way, that stayed

@@ -237,8 +237,7 @@ fn force_symlink_inner(
 
     match initial_err.kind() {
         io::ErrorKind::NotFound => {
-            create_symlink_parent(target, link)?;
-            return force_symlink_inner(target, link, tried, create_symlink);
+            return retry_with_parent_created(target, link, tried, create_symlink, initial_err);
         }
         io::ErrorKind::AlreadyExists | io::ErrorKind::IsADirectory => {}
         _ => return Err(initial_err),
@@ -272,6 +271,42 @@ fn force_symlink_inner(
         Err(error) => return Err(error),
     }
     force_symlink_inner(target, link, TriedOnce { retargeted: true, ..tried }, create_symlink)
+}
+
+/// The link path was still reported missing after its parent directory was
+/// created. The create's own error stays reachable as the source.
+#[derive(Debug, derive_more::Display, derive_more::Error)]
+#[display(
+    "Error while trying to symlink {target:?} to {link:?}. The link path is still not found \
+     after creating its parent directory."
+)]
+struct LinkPathNotFoundError {
+    target: PathBuf,
+    link: PathBuf,
+    source: io::Error,
+}
+
+/// Create the directory the link lives in and reissue the create. `initial_err`
+/// is the create's own failure, returned if the parent was already created.
+fn retry_with_parent_created(
+    target: &Path,
+    link: &Path,
+    tried: TriedOnce,
+    create_symlink: fn(&Path, &Path) -> io::Result<()>,
+    initial_err: io::Error,
+) -> io::Result<ForceSymlinkOutcome> {
+    if tried.created_parent {
+        return Err(io::Error::new(
+            initial_err.kind(),
+            LinkPathNotFoundError {
+                target: target.to_path_buf(),
+                link: link.to_path_buf(),
+                source: initial_err,
+            },
+        ));
+    }
+    create_symlink_parent(target, link)?;
+    force_symlink_inner(target, link, TriedOnce { created_parent: true, ..tried }, create_symlink)
 }
 
 /// Read the entry a link create conflicted with. On Windows this waits out a
