@@ -106,7 +106,7 @@ pub(in super::super) async fn validate_crate_publish(
     archive: Bytes,
 ) -> Result<CratePublication, RegistryError> {
     let target = authorize_crate_publish(state, identity, registry, &metadata).await?;
-    verify_crate_archive(target, metadata, archive).await
+    verify_crate_archive(state, target, metadata, archive).await
 }
 
 /// Where a crate publish writes, once the metadata is well-formed and the
@@ -147,19 +147,18 @@ pub(in super::super) async fn authorize_crate_publish(
 /// Check the archive against the metadata it was published with, and build
 /// the index entry that will record it.
 pub(in super::super) async fn verify_crate_archive(
+    state: &AppState,
     target: CrateTarget,
     metadata: PublishMetadata,
     archive: Bytes,
 ) -> Result<CratePublication, RegistryError> {
     let (name, version) = (metadata.name.clone(), metadata.vers.clone());
-    let checked = tokio::task::spawn_blocking(move || {
+    let (cksum, archive) = state.inner.archive_checks.run(move || {
         validate_crate_archive(&archive, &name, &version)
             .map(|()| (sha256_hex(&archive), archive))
             .map_err(|err| RegistryError::BadRequest { reason: err.to_string() })
     })
-    .await
-    .map_err(RegistryError::JoinError)??;
-    let (cksum, archive) = checked;
+    .await??;
     let filename = crate_filename(&metadata.name, &metadata.vers);
     let description = metadata.description.as_deref().map(bounded_description);
     Ok(CratePublication {

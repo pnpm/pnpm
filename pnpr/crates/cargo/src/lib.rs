@@ -56,6 +56,10 @@ pub const API_PATH: &str = "api/v1/crates";
 /// bound on the work a gzip bomb can force onto the archive check.
 pub const MAX_CRATE_ARCHIVE_UNPACKED_BYTES: u64 = 512 * 1024 * 1024;
 
+/// The size above which a published crate's `Cargo.toml` is rejected. Parsing
+/// builds a document tree many times larger than the text.
+pub const MAX_CRATE_MANIFEST_BYTES: u64 = 1024 * 1024;
+
 /// Validate a crate name the way crates.io does: ASCII letters, digits, `-`
 /// and `_`, starting with a letter or `_`, at most 64 characters. Every
 /// crate name in a URL, a publish body, or an index entry passes through

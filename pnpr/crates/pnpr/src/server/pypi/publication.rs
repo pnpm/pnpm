@@ -124,7 +124,7 @@ pub(in super::super) async fn validate_upload(
     upload: Upload<Bytes>,
 ) -> Result<PypiPublication, RegistryError> {
     let target = authorize_upload(state, identity, registry, &upload).await?;
-    verify_upload(target, upload).await
+    verify_upload(state, target, upload).await
 }
 
 /// Where an upload writes, once its fields are consistent and the caller is
@@ -185,12 +185,11 @@ pub(in super::super) async fn authorize_upload(
 /// Check the file against the digest it was uploaded with, and build the
 /// entry that will record it.
 pub(in super::super) async fn verify_upload(
+    state: &AppState,
     target: PypiTarget,
     upload: Upload<Bytes>,
 ) -> Result<PypiPublication, RegistryError> {
-    tokio::task::spawn_blocking(move || verify_distribution(target, upload))
-        .await
-        .map_err(RegistryError::JoinError)?
+    state.inner.archive_checks.run(move || verify_distribution(target, upload)).await?
 }
 
 fn verify_distribution(

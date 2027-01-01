@@ -450,7 +450,7 @@ async fn validate_entry(
             let target = authorize_crate_publish(state, identity, None, &entry.metadata).await?;
             let archive = decode_base64(&entry.archive, "archive")?;
             Ok(ValidatedEntry::Cargo(
-                verify_crate_archive(target, entry.metadata, archive.into()).await?,
+                verify_crate_archive(state, target, entry.metadata, archive.into()).await?,
             ))
         }
         Ecosystem::Maven => {
@@ -555,7 +555,7 @@ async fn validate_pypi_entry(
     };
     let target = authorize_upload(state, identity, None, &upload).await?;
     upload.content = Bytes::from(decode_base64(&entry.content, "content")?);
-    Ok(ValidatedEntry::Pypi(verify_upload(target, upload).await?))
+    Ok(ValidatedEntry::Pypi(verify_upload(state, target, upload).await?))
 }
 
 fn upstream_only(ecosystem: Ecosystem) -> RegistryError {

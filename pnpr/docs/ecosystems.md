@@ -155,6 +155,9 @@ publishing new versions.
 crates it hosts. Each result reports the crate's newest release that is not
 yanked; a crate whose releases are all yanked reports its newest release.
 
+A published crate may be at most 512 MiB decompressed, with a `Cargo.toml` of at
+most 1 MiB.
+
 The account that first publishes a crate becomes its [owner](#package-owners).
 `cargo owner` lists, adds, and removes owners.
 

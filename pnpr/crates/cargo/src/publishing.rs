@@ -4,6 +4,7 @@ use super::{
     IndexDependency,
     IndexEntry,
     MAX_CRATE_ARCHIVE_UNPACKED_BYTES,
+    MAX_CRATE_MANIFEST_BYTES,
     default_true,
     validate_crate_name,
 };
@@ -17,6 +18,13 @@ use std::{
     collections::BTreeMap,
     io,
     io::Read,
+};
+use toml::{
+    Spanned,
+    de::{
+        DeTable,
+        DeValue,
+    },
 };
 
 /// A `cargo publish` request body that could not be read.
@@ -240,6 +248,8 @@ pub enum CrateArchiveError {
     MissingManifest { expected: String },
     #[display("crate archive unpacks to more than {MAX_CRATE_ARCHIVE_UNPACKED_BYTES} bytes")]
     TooLarge,
+    #[display("crate archive Cargo.toml is larger than {MAX_CRATE_MANIFEST_BYTES} bytes")]
+    ManifestTooLarge,
     #[display("crate archive entry {path:?} is not a regular file or directory")]
     UnsupportedEntry { path: String },
     #[display("crate archive Cargo.toml does not declare package {name:?} version {version:?}")]
@@ -248,7 +258,8 @@ pub enum CrateArchiveError {
 
 /// Accepts gzip-compressed tar archives containing only regular files and
 /// directories within `<name>-<version>`, with a matching `Cargo.toml`.
-/// Decompressed size must not exceed [`MAX_CRATE_ARCHIVE_UNPACKED_BYTES`].
+/// Decompressed size must not exceed [`MAX_CRATE_ARCHIVE_UNPACKED_BYTES`], nor
+/// the manifest [`MAX_CRATE_MANIFEST_BYTES`].
 pub fn validate_crate_archive(
     archive: &[u8],
     name: &str,
@@ -326,22 +337,37 @@ pub(super) fn validate_crate_manifest<Reader: io::Read>(
     name: &str,
     version: &str,
 ) -> Result<(), CrateArchiveError> {
-    let mut manifest = String::new();
-    entry.read_to_string(&mut manifest).map_err(CrateArchiveError::Read)?;
-    let matches = toml::from_str::<toml::Value>(&manifest)
-        .is_ok_and(|manifest| {
-            let package = manifest.get("package");
-            let field = |key| {
-                package
-                    .and_then(|package| package.get(key))
-                    .and_then(toml::Value::as_str)
-            };
-            field("name") == Some(name) && field("version") == Some(version)
-        });
+    let mut manifest = Vec::new();
+    entry
+        .take(MAX_CRATE_MANIFEST_BYTES + 1)
+        .read_to_end(&mut manifest)
+        .map_err(CrateArchiveError::Read)?;
+    if manifest.len() as u64 > MAX_CRATE_MANIFEST_BYTES {
+        return Err(CrateArchiveError::ManifestTooLarge);
+    }
+    let matches = std::str::from_utf8(&manifest)
+        .is_ok_and(|manifest| declares_package(manifest, name, version));
     if matches {
         return Ok(());
     }
     Err(CrateArchiveError::InvalidManifest { name: name.to_string(), version: version.to_string() })
+}
+
+fn declares_package(manifest: &str, name: &str, version: &str) -> bool {
+    let Ok(document) = DeTable::parse(manifest) else { return false };
+    let package = document
+        .get_ref()
+        .get("package")
+        .map(Spanned::get_ref)
+        .and_then(DeValue::as_table);
+    let Some(package) = package else { return false };
+    let field = |key| {
+        package
+            .get(key)
+            .map(Spanned::get_ref)
+            .and_then(DeValue::as_str)
+    };
+    field("name") == Some(name) && field("version") == Some(version)
 }
 
 impl PublishDependency {

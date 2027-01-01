@@ -144,6 +144,7 @@ mod team_mutations;
 mod user_admin;
 mod web_login;
 mod web_ui;
+mod workers;
 
 #[cfg(test)]
 mod tests;

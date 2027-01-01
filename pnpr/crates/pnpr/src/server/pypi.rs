@@ -483,3 +483,6 @@ async fn hosted_file(
     }
     response
 }
+
+#[cfg(test)]
+mod tests;

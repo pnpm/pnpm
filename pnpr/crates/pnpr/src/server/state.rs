@@ -10,6 +10,7 @@ use super::{
         build_snapshot,
     },
     singleflight::Singleflight,
+    workers::Workers,
 };
 use pnpr_auth::AuthState;
 use pnpr_config::{
@@ -25,6 +26,8 @@ use std::sync::{
     Arc,
     RwLock,
 };
+
+const MAX_CONCURRENT_ARCHIVE_CHECKS: usize = 4;
 
 #[cfg_attr(
     dylint_lib = "perfectionist",
@@ -55,6 +58,9 @@ pub(crate) struct AppInner {
     pub(super) builds: BuildServices,
     pub(super) proxy: ProxyState,
     pub(super) packuments: PackumentProcessing,
+    /// Checks of published crates and Python distributions, each of which
+    /// decompresses a whole archive.
+    pub(super) archive_checks: Workers,
     pub(super) parsed_documents: Arc<super::documents::ParsedDocuments>,
     pub(super) locks: MutationLocks,
     pub(super) identity: IdentityServices,
@@ -154,6 +160,7 @@ impl AppInner {
             builds,
             proxy: ProxyState::new(),
             packuments: PackumentProcessing::default(),
+            archive_checks: Workers::new(MAX_CONCURRENT_ARCHIVE_CHECKS),
             parsed_documents: Arc::default(),
             locks: MutationLocks::new(publish_replays),
             identity,

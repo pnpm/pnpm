@@ -9,6 +9,7 @@ use super::{
             DistView,
             describe_tars,
         },
+        workers::Workers,
     },
     Representation,
 };
@@ -34,10 +35,8 @@ use std::sync::{
 const CACHE_BUDGET: usize = 128 * 1024 * 1024;
 
 mod contexts;
-mod workers;
 use admission::Admissions;
 use contexts::TarContexts;
-use workers::Workers;
 
 type RenderFlight = super::super::singleflight::Singleflight<
     CacheKey,
