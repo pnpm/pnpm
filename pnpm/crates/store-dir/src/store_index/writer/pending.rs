@@ -72,7 +72,7 @@ impl PendingBatch {
 /// `pending`, so a same-batch `Replace` for the same key still
 /// flushes; see the docs on
 /// [`WriteMsg::SideEffectsUpload`].
-pub(super) fn apply_write_msg(index: &StoreIndex, pending: &mut PendingBatch, msg: WriteMsg) {
+pub(super) fn apply_write_msg(index: &mut StoreIndex, pending: &mut PendingBatch, msg: WriteMsg) {
     match msg {
         WriteMsg::Replace { key, value, alias } => {
             if let Some(alias) = alias {
@@ -170,24 +170,29 @@ fn quarantine_digest(row: &mut PackageFilesIndex, channel: String, envelope_dige
 }
 
 /// Remove `cache_key` from the side-effects map of the row `key` reads and
-/// persist the updated row.
+/// persist the updated row. An alias queued in this batch that led to the row
+/// is persisted with it: if the batch fails to flush, `key` must not read the
+/// row of the alias it replaces.
 pub(super) fn invalidate_side_effects(
-    index: &StoreIndex,
+    index: &mut StoreIndex,
     pending: &mut PendingBatch,
     key: &str,
     cache_key: &str,
 ) -> Result<(), StoreIndexError> {
-    let Some(FoundRow { key, stored }) = pending.find_row(index, key)? else {
+    let Some(FoundRow { key: row_key, stored }) = pending.find_row(index, key)? else {
         return Ok(());
     };
     if let Some(mut row) = stored {
         if remove_side_effects(&mut row, cache_key) {
-            index.set(&key, &row)?;
+            index.set(&row_key, &row)?;
         }
-    } else if let Some(row) = pending.rows.get_mut(&key) {
+    } else if let Some(row) = pending.rows.get_mut(&row_key) {
         remove_side_effects(row, cache_key);
-        index.set(&key, row)?;
-        pending.rows.remove(&key);
+        index.set(&row_key, row)?;
+        pending.rows.remove(&row_key);
+    }
+    if row_key != key && pending.aliases.contains_key(key) {
+        index.set_aliases(&[(key.to_string(), row_key)])?;
     }
     Ok(())
 }

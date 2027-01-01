@@ -299,3 +299,34 @@ fn an_alias_of_an_alias_names_no_row() {
         assert_eq!(index.get_row("row").unwrap(), Some(built_row()));
     });
 }
+
+#[test]
+fn an_invalidation_outlives_a_failed_flush_of_its_batch() {
+    let (_dir, mut index) = open_index(StoreIndexFormat::Sqlite);
+    index
+        .set("old-target", &built_row())
+        .unwrap();
+    index
+        .set_aliases(&[(ALIAS.to_string(), "old-target".to_string())])
+        .unwrap();
+    index
+        .sqlite_conn()
+        .execute_batch(
+            "CREATE TRIGGER fail_write BEFORE INSERT ON package_index WHEN NEW.key = 'rejected'
+             BEGIN SELECT RAISE(FAIL, 'injected write failure'); END",
+        )
+        .unwrap();
+    let (response, result) = sync_channel(1);
+    let mut batch = vec![
+        replace_with_alias(built_row()),
+        WriteMsg::InvalidateSideEffects {
+            key: ALIAS.to_string(),
+            cache_key: CACHE_KEY.to_string(),
+            response,
+        },
+        WriteMsg::Replace { key: "rejected".to_string(), value: sample_index(), alias: None },
+    ];
+    flush_batch(&mut index, &mut batch, WriteErrorPolicy::Return).unwrap_err();
+    result.recv().unwrap().unwrap();
+    assert_eq!(index.get(ALIAS).unwrap(), Some(sample_index()));
+}

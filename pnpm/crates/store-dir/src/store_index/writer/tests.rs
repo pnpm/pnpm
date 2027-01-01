@@ -110,7 +110,7 @@ async fn checked_writer_propagates_an_index_encoding_failure() {
 #[test]
 fn side_effects_invalidation_does_not_queue_unchanged_rows() {
     let dir = tempdir().unwrap();
-    let index = StoreIndex::open(dir.path()).unwrap();
+    let mut index = StoreIndex::open(dir.path()).unwrap();
     let key = "built-package";
     for side_effects in [
         None,
@@ -125,7 +125,7 @@ fn side_effects_invalidation_does_not_queue_unchanged_rows() {
         index.set(key, &row).unwrap();
         let mut pending = PendingBatch::default();
         let writes = index.sqlite_conn().total_changes();
-        invalidate_side_effects(&index, &mut pending, key, "test-engine").unwrap();
+        invalidate_side_effects(&mut index, &mut pending, key, "test-engine").unwrap();
         dbg!(&row, &pending);
         assert!(pending.rows.is_empty());
         assert_eq!(index.sqlite_conn().total_changes(), writes);
@@ -134,11 +134,11 @@ fn side_effects_invalidation_does_not_queue_unchanged_rows() {
         let mut replacement = index.get(key).unwrap().unwrap();
         replacement.requires_build = Some(true);
         apply_write_msg(
-            &index,
+            &mut index,
             &mut pending,
             WriteMsg::Replace { key: key.to_string(), value: replacement, alias: None },
         );
-        invalidate_side_effects(&index, &mut pending, key, "test-engine").unwrap();
+        invalidate_side_effects(&mut index, &mut pending, key, "test-engine").unwrap();
         dbg!(&pending);
         assert!(pending.rows.is_empty());
         assert_eq!(index.get(key).unwrap().unwrap(), row);
@@ -148,17 +148,17 @@ fn side_effects_invalidation_does_not_queue_unchanged_rows() {
 #[test]
 fn side_effects_invalidation_preserves_pending_uploads_and_ignores_algorithm_mismatch() {
     let dir = tempdir().unwrap();
-    let index = StoreIndex::open(dir.path()).unwrap();
+    let mut index = StoreIndex::open(dir.path()).unwrap();
     let key = "built-package";
     let mut pending = PendingBatch::default();
     apply_write_msg(
-        &index,
+        &mut index,
         &mut pending,
         WriteMsg::Replace { key: key.to_string(), value: sample_index(), alias: None },
     );
     for cache_key in ["test-engine", "other-engine"] {
         apply_write_msg(
-            &index,
+            &mut index,
             &mut pending,
             WriteMsg::SideEffectsUpload {
                 key: key.to_string(),
@@ -168,7 +168,7 @@ fn side_effects_invalidation_preserves_pending_uploads_and_ignores_algorithm_mis
             },
         );
     }
-    invalidate_side_effects(&index, &mut pending, key, "test-engine").unwrap();
+    invalidate_side_effects(&mut index, &mut pending, key, "test-engine").unwrap();
     assert!(pending.rows.is_empty());
     let mut row = index.get(key).unwrap().unwrap();
     let side_effects = row.side_effects.as_ref().unwrap();
@@ -178,12 +178,12 @@ fn side_effects_invalidation_preserves_pending_uploads_and_ignores_algorithm_mis
 
     row.algo = "sha256".to_string();
     index.set(key, &row).unwrap();
-    invalidate_side_effects(&index, &mut pending, key, "other-engine").unwrap();
+    invalidate_side_effects(&mut index, &mut pending, key, "other-engine").unwrap();
     row.side_effects = None;
     assert!(pending.rows.is_empty());
     assert_eq!(index.get(key).unwrap().unwrap(), row);
 
-    invalidate_side_effects(&index, &mut pending, "missing-package", "test-engine").unwrap();
+    invalidate_side_effects(&mut index, &mut pending, "missing-package", "test-engine").unwrap();
     assert!(pending.rows.is_empty());
 }
 

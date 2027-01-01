@@ -158,14 +158,14 @@ fn symlink_upload_unchanged_row_needs_no_write() {
 
 #[test]
 fn pending_replacement_is_persisted_before_successful_invalidation() {
-    let (_root, _package, _store_dir, index) = fixture();
+    let (_root, _package, _store_dir, mut index) = fixture();
     let replacement = sample_index();
     assert!(replacement.side_effects.is_none());
     let mut pending = pending_rows([
         (KEY.to_string(), replacement),
         ("other-package".to_string(), sample_index()),
     ]);
-    apply_invalidation(&index, &mut pending).unwrap();
+    apply_invalidation(&mut index, &mut pending).unwrap();
     assert_eq!(index.get(KEY).unwrap().unwrap(), sample_index());
     assert!(!pending.rows.contains_key(KEY));
     assert!(pending.rows.contains_key("other-package"));
@@ -184,7 +184,10 @@ fn failed_invalidation_keeps_pending_writes_for_the_batch() {
         .sqlite_conn()
         .execute_batch("PRAGMA query_only=ON")
         .unwrap();
-    assert!(matches!(apply_invalidation(&index, &mut pending), Err(StoreIndexError::Write { .. })));
+    assert!(matches!(
+        apply_invalidation(&mut index, &mut pending),
+        Err(StoreIndexError::Write { .. })
+    ));
     assert_eq!(pending.rows.len(), 2);
     assert_eq!(pending.rows[KEY].requires_build, Some(true));
     assert!(pending.rows[KEY].side_effects.is_none());
@@ -223,7 +226,7 @@ fn pending_rows(rows: [(String, crate::PackageFilesIndex); 2]) -> PendingBatch {
 }
 
 fn apply_invalidation(
-    index: &StoreIndex,
+    index: &mut StoreIndex,
     pending: &mut PendingBatch,
 ) -> Result<(), StoreIndexError> {
     let (response, result) = std::sync::mpsc::sync_channel(1);
