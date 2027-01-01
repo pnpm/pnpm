@@ -457,7 +457,7 @@ fn merging_with_nothing_to_merge_still_rejects_an_outdated_lockfile() {
     }
 }
 
-fn git(work: &Path, args: &[&str]) {
+pub(crate) fn git(work: &Path, args: &[&str]) {
     let status = std::process::Command::new("git")
         .with_args(args)
         .with_current_dir(work)

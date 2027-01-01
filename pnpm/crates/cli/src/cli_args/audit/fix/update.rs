@@ -118,7 +118,6 @@ pub(crate) fn classify_for_update(
 pub(crate) async fn fix_with_update<Reporter: self::Reporter + 'static>(
     state: &mut State,
     advisories: &BTreeMap<String, AuditAdvisory>,
-    lockfile_dir: &std::path::Path,
     settings_dir: &std::path::Path,
     publish_infos: &HashMap<String, PublishInfoLookup>,
     release_age_exclusions: ReleaseAgeExclusions,
@@ -141,9 +140,8 @@ pub(crate) async fn fix_with_update<Reporter: self::Reporter + 'static>(
     // A missing lockfile here means the update couldn't be verified; mirror
     // pnpm's `fixWithUpdate`, which errors rather than reporting everything
     // fixed against an empty installed set.
-    let Some(updated) =
-        Lockfile::load_wanted(lockfile_dir, &state.config.wanted_lockfile_selection())
-            .wrap_err("re-read the lockfile after update")?
+    let Some(updated) = Lockfile::load_from_path(&state.lockfile_path())
+        .wrap_err("re-read the lockfile after update")?
     else {
         return Err(AuditError::NoLockfileAfterUpdate.into());
     };
