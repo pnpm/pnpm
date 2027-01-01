@@ -15,6 +15,7 @@ use super::{
         read_bounded_bytes,
     },
 };
+use crate::is_dir_not_empty;
 use pnpm_ffi_fs::EntryKind;
 use std::{
     ffi::{
@@ -151,14 +152,7 @@ pub(super) fn unlink_empty_dir_at(parent: &File, name: &OsStr) -> io::Result<boo
     }
     match pnpm_ffi_fs::remove_directory_at(parent, name) {
         Ok(()) => Ok(true),
-        Err(error) if is_not_empty(&error) => Ok(false),
+        Err(error) if error.kind() == ErrorKind::NotFound || is_dir_not_empty(&error) => Ok(false),
         Err(error) => Err(error),
     }
-}
-
-/// Whether a directory removal failed because the directory is gone or
-/// still holds entries.
-fn is_not_empty(error: &io::Error) -> bool {
-    matches!(error.kind(), ErrorKind::NotFound | ErrorKind::DirectoryNotEmpty)
-        || matches!(error.raw_os_error(), Some(libc::ENOTEMPTY | libc::EEXIST))
 }

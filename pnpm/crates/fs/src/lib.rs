@@ -47,6 +47,7 @@ pub use internal_symlink::{
     selected_paths_and_ancestors,
     symlink_file_or_copy,
 };
+pub use is_dir_not_empty::is_dir_not_empty;
 pub use is_git_branch_lockfile_name::is_git_branch_lockfile_name;
 pub use is_hardlinked::is_hardlinked;
 pub use is_not_found::is_not_found;
@@ -165,6 +166,7 @@ mod exchange_dirents;
 mod file_lock;
 mod fold_path_names;
 mod internal_symlink;
+mod is_dir_not_empty;
 mod is_git_branch_lockfile_name;
 mod is_hardlinked;
 mod is_not_found;

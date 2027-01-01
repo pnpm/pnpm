@@ -1,5 +1,7 @@
 #[cfg(target_os = "linux")]
 use super::detect;
+#[cfg(not(target_family = "wasm"))]
+use super::node_platform;
 use super::{
     Implementation,
     host_arch,
@@ -45,6 +47,16 @@ fn host_platform_uses_node_naming() {
     assert_ne!(platform, "macos");
     assert_ne!(platform, "windows");
     assert_ne!(platform, "solaris");
+}
+
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn node_platform_maps_the_names_that_differ() {
+    assert_eq!(node_platform("macos"), "darwin");
+    assert_eq!(node_platform("windows"), "win32");
+    assert_eq!(node_platform("solaris"), "sunos");
+    assert_eq!(node_platform("illumos"), "sunos");
+    assert_eq!(node_platform("linux"), "linux");
 }
 
 #[test]
