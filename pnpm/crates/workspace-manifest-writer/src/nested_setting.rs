@@ -1,7 +1,7 @@
 use super::{
     field_updates::{
         WritePrivacy,
-        is_scalar_git_branch,
+        is_scalar_branched,
         write_target_text,
     },
     manifest_lock::lock_workspace_manifest,
@@ -221,14 +221,14 @@ fn normalize_scalar_section(document: &mut Value, key: &str, fields: &[&str], va
         return;
     }
     match (key, fields) {
-        ("lockfile", ["gitBranch", branch_field]) => normalize_scalar_git_branch(
-            document.pointer_mut("/lockfile/gitBranch"),
+        ("lockfile", ["branched", branch_field]) => normalize_scalar_branched(
+            document.pointer_mut("/lockfile/branched"),
             value,
             branch_field,
         ),
-        ("globalPackagesConfig", ["lockfile", "gitBranch", branch_field]) => {
-            normalize_scalar_git_branch(
-                document.pointer_mut("/globalPackagesConfig/lockfile/gitBranch"),
+        ("globalPackagesConfig", ["lockfile", "branched", branch_field]) => {
+            normalize_scalar_branched(
+                document.pointer_mut("/globalPackagesConfig/lockfile/branched"),
                 value,
                 branch_field,
             );
@@ -237,9 +237,9 @@ fn normalize_scalar_section(document: &mut Value, key: &str, fields: &[&str], va
     }
 }
 
-fn normalize_scalar_git_branch(enabled: Option<&mut Value>, value: &Value, branch_field: &str) {
+fn normalize_scalar_branched(enabled: Option<&mut Value>, value: &Value, branch_field: &str) {
     let Some(enabled) = enabled else { return };
-    if (value.is_null() && branch_field != "enabled") || !is_scalar_git_branch(enabled) {
+    if (value.is_null() && branch_field != "enabled") || !is_scalar_branched(enabled) {
         return;
     }
     let shorthand = enabled.take();

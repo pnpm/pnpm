@@ -1210,20 +1210,20 @@ fn deleting_fetch_retries_max_handles_both_spellings() {
 }
 
 #[test]
-fn setting_a_lockfile_git_branch_field_keeps_the_scalar_enabled() {
+fn setting_a_lockfile_branched_field_keeps_the_scalar_enabled() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let path = workspace.join("pnpm-workspace.yaml");
-    let original = "lockfile:\n  gitBranch: true\n";
+    let original = "lockfile:\n  branched: true\n";
     fs::write(&path, original).unwrap();
     pnpm_in(&workspace)
-        .with_args(["config", "set", "--location=project", "lockfile.gitBranch.merge", "true"])
+        .with_args(["config", "set", "--location=project", "lockfile.branched.merge", "true"])
         .assert()
         .success();
     for (key, expected) in [
         ("gitBranchLockfile", "true\n"),
         ("mergeGitBranchLockfiles", "true\n"),
-        ("lockfile.gitBranch.enabled", "true\n"),
-        ("lockfile.gitBranch.merge", "true\n"),
+        ("lockfile.branched.enabled", "true\n"),
+        ("lockfile.branched.merge", "true\n"),
     ] {
         pnpm_in(&workspace)
             .with_args(["config", "get", key])
@@ -1242,15 +1242,15 @@ fn setting_a_lockfile_git_branch_field_keeps_the_scalar_enabled() {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr),
     );
-    assert!(message.contains("lockfile.gitBranch.enabled"), "{message}");
+    assert!(message.contains("lockfile.branched.enabled"), "{message}");
     assert_eq!(fs::read_to_string(&path).unwrap(), dirty);
     pnpm_in(&workspace)
-        .with_args(["config", "delete", "--location=project", "lockfile.gitBranch.enabled"])
+        .with_args(["config", "delete", "--location=project", "lockfile.branched.enabled"])
         .assert()
         .success();
     let saved: serde_json::Value =
         serde_saphyr::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
-    assert_eq!(saved, serde_json::json!({"lockfile": {"gitBranch": {"merge": true}}}));
+    assert_eq!(saved, serde_json::json!({"lockfile": {"branched": {"merge": true}}}));
     drop(root);
 }
 

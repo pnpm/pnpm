@@ -126,14 +126,14 @@ lockfile:
   includeTarballUrl: true
   excludeLinks: true
   shared: false
-  gitBranch:
+  branched:
     enabled: true
     merge: true
     mergeBranchPattern:
       - main
 ```
 
-To set only [`gitBranchLockfile`](#gitbranchlockfile), use `gitBranch: true` or `gitBranch: false`.
+To set only [`gitBranchLockfile`](#gitbranchlockfile), use `branched: true` or `branched: false`.
 
 | Field | Flat setting |
 | --- | --- |
@@ -141,10 +141,10 @@ To set only [`gitBranchLockfile`](#gitbranchlockfile), use `gitBranch: true` or 
 | `includeTarballUrl` | [`lockfileIncludeTarballUrl`](#lockfileincludetarballurl) |
 | `excludeLinks` | [`excludeLinksFromLockfile`](#excludelinksfromlockfile) |
 | `shared` | [`sharedWorkspaceLockfile`](../workspaces.md#sharedworkspacelockfile) |
-| `gitBranch` | [`gitBranchLockfile`](#gitbranchlockfile) |
-| `gitBranch.enabled` | [`gitBranchLockfile`](#gitbranchlockfile) |
-| `gitBranch.merge` | `mergeGitBranchLockfiles` |
-| `gitBranch.mergeBranchPattern` | [`mergeGitBranchLockfilesBranchPattern`](#mergegitbranchlockfilesbranchpattern) |
+| `branched` | [`gitBranchLockfile`](#gitbranchlockfile) |
+| `branched.enabled` | [`gitBranchLockfile`](#gitbranchlockfile) |
+| `branched.merge` | `mergeGitBranchLockfiles` |
+| `branched.mergeBranchPattern` | [`mergeGitBranchLockfilesBranchPattern`](#mergegitbranchlockfilesbranchpattern) |
 | `includeResolutionSettings` | [`lockfile.includeResolutionSettings`](#lockfileincluderesolutionsettings) |
 | `integrityTarget` | [`lockfile.integrityTarget`](#lockfileintegritytarget) |
 | `format` | [`lockfile.format`](#lockfileformat) |

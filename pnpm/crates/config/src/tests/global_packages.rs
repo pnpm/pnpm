@@ -244,10 +244,10 @@ fn a_global_packages_load_keeps_the_top_level_build_policy() {
 }
 
 #[test]
-fn global_packages_lockfile_git_branch_merge_choice_survives_the_branch_pattern() {
+fn global_packages_lockfile_branched_merge_choice_survives_the_branch_pattern() {
     let repo = repo_on_branch("ref: refs/heads/main\n");
     let machine = Machine::with_global_config(
-        "globalPackagesConfig:\n  lockfile:\n    gitBranch:\n      merge: false\n      mergeBranchPattern:\n        - main\n",
+        "globalPackagesConfig:\n  lockfile:\n    branched:\n      merge: false\n      mergeBranchPattern:\n        - main\n",
     );
     static REPO_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     static XDG_CONFIG_HOME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
