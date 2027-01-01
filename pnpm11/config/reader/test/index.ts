@@ -1623,6 +1623,7 @@ describe("a project's pnpm-workspace.yaml cannot redirect where pnpm reads and w
     writeYamlFileSync(path.join(configDir, 'config.yaml'), {
       globalPackagesConfig: { allowBuilds: { esbuild: true } },
       globalShims: { node: true },
+      'global-shims': { node: true },
       minimumReleaseAg: 100,
       nodeLinker: 'hoisted',
       bail: false,
@@ -1635,12 +1636,30 @@ describe("a project's pnpm-workspace.yaml cannot redirect where pnpm reads and w
     }))
 
     const unrecognized = warnings.find((warning) => warning.includes('in the global config file') && warning.includes('are not recognized by this version of pnpm'))
-    expect(unrecognized).toContain('"globalPackagesConfig" (a pnpm v12 setting)')
-    expect(unrecognized).toContain('"globalShims" (a pnpm v12 setting)')
+    expect(warnings.join('\n')).not.toMatch(/globalPackagesConfig|globalShims/)
+    expect(unrecognized).toContain('"global-shims" (a pnpm v12 setting)')
     expect(unrecognized).toContain('"minimumReleaseAg" (did you mean "minimumReleaseAge"?)')
     const movable = warnings.find((warning) => warning.includes('Move them to a project-level pnpm-workspace.yaml'))
     expect(movable).toContain('"nodeLinker"')
-    expect(movable).not.toContain('"globalShims"')
+  })
+
+  test('a global config file holding only settings of other pnpm versions produces no warnings', async () => {
+    prepareEmpty()
+
+    const xdgConfigHome = process.cwd()
+    const configDir = path.join(xdgConfigHome, 'pnpm')
+    fs.mkdirSync(configDir, { recursive: true })
+    writeYamlFileSync(path.join(configDir, 'config.yaml'), {
+      globalPackagesConfig: { permissions: { esbuild: { build: true } } },
+    })
+
+    const { warnings } = await withEnv({ XDG_CONFIG_HOME: xdgConfigHome }, async () => getConfig({
+      cliOptions: {},
+      packageManager: { name: 'pnpm', version: '1.0.0' },
+      workspaceDir: process.cwd(),
+    }))
+
+    expect(warnings).toEqual([])
   })
 
   // The global config file's own contents are filtered before the merge, but

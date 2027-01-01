@@ -179,6 +179,14 @@ const SETTINGS_OF_OTHER_PNPM_VERSIONS: Record<string, string> = {
   warnUnusedOverrides: 'pnpm v12',
 }
 
+/**
+ * Whether {@link key} names a setting only other pnpm release lines read.
+ * They read it only in camelCase, so no other spelling matches.
+ */
+export function isSettingOfOtherPnpmVersion (key: string): boolean {
+  return Object.hasOwn(SETTINGS_OF_OTHER_PNPM_VERSIONS, key)
+}
+
 const KNOWN_SETTING_KEYS_LIST = [...KNOWN_SETTING_KEYS]
 
 /**

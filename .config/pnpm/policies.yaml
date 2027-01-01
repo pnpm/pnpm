@@ -42,14 +42,9 @@ audit:
     # objects. No patched release exists upstream; patched locally via
     # .config/pnpm/patches/deepmerge@4.3.1.patch.
     - GHSA-gcqx-w48m-w2h4
-    # GHSA-3g3m-2fjr-6pw4: glob keeps walking directories after its AbortSignal
-    # fires. The fix ships in glob 13.0.7 and 14.0.2, and is patched locally into
-    # glob 11 via .config/pnpm/patches/glob@11.1.0.patch.
-    - GHSA-3g3m-2fjr-6pw4
     # GHSA-c6wh-w8c3-cv3g: glob drops an absolute ignore pattern when the root
-    # path contains braces. The vulnerable root handling exists only in glob 14,
-    # which is at the patched 14.0.6. glob 7, 8, and 11 build ignore matchers from
-    # the ignore patterns alone.
+    # path contains braces. The installed glob 7 and 8 build ignore matchers from
+    # the ignore patterns alone, so the advisory does not affect them.
     - GHSA-c6wh-w8c3-cv3g
 
 minimumReleaseAge: 1440 # At least a day
@@ -64,7 +59,6 @@ minimumReleaseAgeExclude:
   - comver-to-semver
   - dir-is-case-sensitive
   - '@esbuild/*'
-  - glob@11.1.0
   - is-inner-link
   - is-subdir
   - make-empty-dir
@@ -125,8 +119,7 @@ overrides:
   express@<4.22.1: ^4.22.1
   follow-redirects@<=1.15.5: '>=1.15.6'
   glob-parent@<5.1.2: '>=5.1.2'
-  glob@>=10.3.7 <=11.0.3: '^11.1.0'
-  glob@>=13.0.5 <=14.0.5: '^14.0.6'
+  glob@>=10.3.7 <15.0.14: '^15.0.14'
   handlebars@>=4.0.0 <4.7.9: '>=4.7.9'
   hosted-git-info@1: 'catalog:'
   istanbul-reports: npm:@zkochan/istanbul-reports
