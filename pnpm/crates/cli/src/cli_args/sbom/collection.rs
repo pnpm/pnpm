@@ -144,6 +144,9 @@ fn component_walk_context<'a>(
     }
 }
 
+/// The root component's name when its manifest declares none.
+const UNNAMED_ROOT: &str = "unknown";
+
 /// What the root manifest says about the SBOM's root component.
 struct RootMetadata {
     name: Option<String>,
@@ -176,7 +179,10 @@ impl RootMetadata {
         };
 
         RootMetadata {
-            bom_ref: BomRef::from_purl(build_purl(name.as_deref().unwrap_or("unknown"), &version)),
+            bom_ref: BomRef::from_purl(build_purl(
+                name.as_deref().unwrap_or(UNNAMED_ROOT),
+                &version,
+            )),
             license: resolve(&["license", "licenses"], extract_license),
             description: resolve(&["description"], extract_description),
             author: resolve(&["author"], extract_author),
@@ -258,7 +264,7 @@ fn assemble_sbom_result(
         components: stores.components_map.into_values().collect(),
         relationships,
         root_has_name: root.name.is_some(),
-        root_name: root.name.unwrap_or_else(|| "unknown".to_string()),
+        root_name: root.name.unwrap_or_else(|| UNNAMED_ROOT.to_string()),
         root_version: root.version,
         root_type: sbom_type,
         root_license: root.license,
