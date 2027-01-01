@@ -1033,8 +1033,11 @@ fn audit_ignore_unfixable_keeps_the_inferred_fix_when_a_version_timestamp_is_mal
 
 /// Run `pnpm audit <args>` against a registry serving one unfixable high
 /// advisory (`GHSA-test-1111-2222`) and one fixable low advisory
-/// (`GHSA-test-3333-4444`).
-fn audit_with_mixed_advisories(workspace_yaml: &str, args: &[&str]) -> std::process::Output {
+/// (`GHSA-test-3333-4444`). Returns the output and the saved ignore list.
+fn audit_and_read_ignores_with_mixed_advisories(
+    workspace_yaml: &str,
+    args: &[&str],
+) -> (std::process::Output, Vec<String>) {
     let CommandTempCwd { pacquet, workspace, root: _root, .. } = CommandTempCwd::init();
     let mut registry = mockito::Server::new();
     let mock = audit_mock(
@@ -1062,7 +1065,11 @@ fn audit_with_mixed_advisories(workspace_yaml: &str, args: &[&str]) -> std::proc
         .expect("run pacquet audit");
 
     mock.assert();
-    output
+    (output, saved_ignored_ghsas(&workspace))
+}
+
+fn audit_with_mixed_advisories(workspace_yaml: &str, args: &[&str]) -> std::process::Output {
+    audit_and_read_ignores_with_mixed_advisories(workspace_yaml, args).0
 }
 
 fn audit_exit_code_with_mixed_advisories(workspace_yaml: &str, args: &[&str]) -> Option<i32> {
@@ -1086,7 +1093,7 @@ fn audit_ignore_combines_with_ignore_unfixable() {
     let fixable_only = ["--ignore-unfixable", "--ignore", "GHSA-test-3333-4444"];
     let both = [fixable_only.as_slice(), &["--ignore", "GHSA-test-1111-2222"]].concat();
     for args in [fixable_only.as_slice(), &both] {
-        let output = audit_with_mixed_advisories("", args);
+        let (output, saved) = audit_and_read_ignores_with_mixed_advisories("", args);
 
         assert_success(&output);
         assert_eq!(
@@ -1096,6 +1103,7 @@ fn audit_ignore_combines_with_ignore_unfixable() {
              2 ignored: 1 low | 1 high\n",
             "{args:?}",
         );
+        assert_eq!(saved, ["GHSA-test-3333-4444", "GHSA-test-1111-2222"], "{args:?}");
     }
 }
 
