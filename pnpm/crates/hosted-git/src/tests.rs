@@ -66,6 +66,49 @@ fn gitlab_shortcut() {
 }
 
 #[test]
+fn shortcut_with_double_slash_matches_the_plain_shortcut() {
+    for (url, plain) in [
+        ("github://owner/repo", "github:owner/repo"),
+        ("github://Owner/repo.git#v1", "github:Owner/repo#v1"),
+        ("github://token@owner/repo", "github:owner/repo"),
+        ("github://user:password@owner/repo", "github:owner/repo"),
+        ("github://owner/repo@next", "github:owner/repo%40next"),
+        ("github:///owner/repo", "github:owner/repo"),
+        ("github://github.com/owner/repo", "github:owner/repo"),
+        ("github://repo", "github:repo"),
+        ("gitlab://group/repo", "gitlab:group/repo"),
+        ("gitlab://group/subgroup/repo", "gitlab:group/subgroup/repo"),
+        ("bitbucket://owner/repo#main", "bitbucket:owner/repo#main"),
+        ("gist://abc123#deadbeef", "gist:abc123#deadbeef"),
+        ("gist://owner/abc123", "gist:owner/abc123"),
+    ] {
+        let expected = HostedGit::from_url(plain).expect("recognised");
+        assert_eq!(HostedGit::from_url(url), Some(expected), "url: {url}");
+    }
+}
+
+#[test]
+fn shortcut_with_double_slash_keeps_the_owner() {
+    let github = HostedGit::from_url("github://owner/repo#v1").expect("recognised");
+    assert_eq!(github.user, "owner");
+    assert_eq!(github.project, "repo");
+    assert_eq!(github.synthesized_package_name(), "@owner/repo");
+    let opts = HostedOpts::default();
+    assert_eq!(github.https(opts).unwrap(), "git+https://github.com/owner/repo.git#v1");
+
+    let gitlab = HostedGit::from_url("gitlab://group/subgroup/repo").expect("recognised");
+    assert_eq!(gitlab.user, "group/subgroup");
+    assert_eq!(gitlab.project, "repo");
+}
+
+#[test]
+fn shortcut_with_double_slash_rejects_a_missing_project() {
+    for url in ["github://", "github://owner/", "github://github.com"] {
+        assert_eq!(HostedGit::from_url(url), None, "url: {url}");
+    }
+}
+
+#[test]
 fn https_gitlab_url() {
     let hosted = HostedGit::from_url("https://gitlab.com/pnpmjs/git-resolver").expect("ok");
     assert_eq!(hosted.host_type, HostedGitType::Gitlab);
