@@ -15,6 +15,7 @@
 //!   the credentials from the URL `git ls-remote` reaches.
 //! - An ownerless gist file URL, `https://gist.github.com/<id>/raw/…`, is
 //!   rejected. Upstream reads it as the gist `raw`.
+//! - `<type>://<owner>/<project>` shortcuts keep the owner. Upstream drops it.
 //! - `browse` / `bugs` / `file` templates are not implemented.
 
 mod url_parse;
@@ -217,7 +218,7 @@ impl HostedGit {
         let host_type = shortcut_type.or(domain_type)?;
 
         let segments = if shortcut_type.is_some() {
-            shortcut_segments(&parsed)
+            shortcut_segments(host_type, &parsed)
         } else {
             if host_type == HostedGitType::Github && tree_path == TreePath::RefAndDirectory {
                 parsed.drop_tree_directory();

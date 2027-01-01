@@ -152,19 +152,28 @@ pub(super) struct UrlSegments {
     pub(super) representation: Representation,
 }
 
-/// Shortcut form: pull user/project out of the opaque path. Matches
-/// upstream's shortcut branch verbatim.
-pub(super) fn shortcut_segments(parsed: &ParsedUrl) -> UrlSegments {
-    let mut pathname = parsed.pathname.as_str();
-    pathname = pathname.strip_prefix('/').unwrap_or(pathname);
-    // Strip auth from the path. Upstream notes "we ignore auth
-    // for shortcuts, so just trim it out".
-    if let Some(at) = pathname.find('@') {
-        pathname = &pathname[at + 1..];
-    }
+/// Shortcut form: pull user/project out of the opaque path.
+///
+/// In the `<type>://<owner>/<project>` spelling the URL host holds the first
+/// path segment. Upstream drops it. A host that is the type's own domain, as in
+/// `github://github.com/<owner>/<project>`, is not part of the path.
+pub(super) fn shortcut_segments(host_type: HostedGitType, parsed: &ParsedUrl) -> UrlSegments {
+    let path = parsed.pathname.strip_prefix('/').unwrap_or(&parsed.pathname);
+    let owner_host = parsed.host
+        .as_deref()
+        .filter(|host| HostedGitType::from_domain(&host.to_ascii_lowercase()) != Some(host_type));
+    let pathname = match owner_host {
+        Some(host) => format!("{host}{}", parsed.pathname),
+        // Strip auth from the path. Upstream notes "we ignore auth
+        // for shortcuts, so just trim it out".
+        None => path
+            .split_once('@')
+            .map_or(path, |(_, rest)| rest)
+            .to_string(),
+    };
     let (user, project) = match pathname.rfind('/') {
         Some(idx) => (percent_decode(&pathname[..idx]), percent_decode(&pathname[idx + 1..])),
-        None => (String::new(), percent_decode(pathname)),
+        None => (String::new(), percent_decode(&pathname)),
     };
     UrlSegments {
         user,
