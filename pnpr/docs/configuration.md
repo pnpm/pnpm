@@ -550,9 +550,7 @@ How grants are evaluated:
   signed in, so clients can prompt for credentials.
 - A caller who may `read` through an upstream but not `cache` gets what the
   cache holds, however old. A request that would need the upstream answers
-  `403`. `cache` covers the same packages as the grant that gives it. Search and
-  organization listings ask the upstream when the caller has `cache` on any of
-  its packages.
+  `403`. `cache` covers the same packages as the grant that gives it.
 
 ### Default grants {#default-grants}
 
