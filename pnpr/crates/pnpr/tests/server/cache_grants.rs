@@ -29,7 +29,10 @@ use serde_json::{
     Value,
     json,
 };
-use std::path::PathBuf;
+use std::{
+    path::PathBuf,
+    time::Duration,
+};
 use tempfile::TempDir;
 use tower::ServiceExt;
 
@@ -145,8 +148,9 @@ async fn a_cache_grant_on_some_packages_fetches_no_others() {
     let approved = mock_packument(&mut upstream, "@approved/pkg", 1).await;
     let frozen = mock_packument(&mut upstream, "@frozen/secret", 1).await;
     let tmp = TempDir::new().unwrap();
-    let Callers { app, warmer, reader, .. } =
-        callers(granted_config(&upstream.url(), tmp.path().to_path_buf())).await;
+    let mut config = granted_config(&upstream.url(), tmp.path().to_path_buf());
+    config.http.packument_ttl = Duration::ZERO;
+    let Callers { app, warmer, reader, .. } = callers(config).await;
 
     assert_eq!(get(&app, "/npm/~npmjs/@approved%2fpkg", &reader).await, StatusCode::OK);
     approved.assert_async().await;
@@ -154,7 +158,7 @@ async fn a_cache_grant_on_some_packages_fetches_no_others() {
     let secret = "/npm/~npmjs/@frozen%2fsecret";
     assert_eq!(get(&app, secret, &reader).await, StatusCode::FORBIDDEN);
     assert_eq!(get(&app, secret, &warmer).await, StatusCode::OK);
-    assert_eq!(get(&app, secret, &reader).await, StatusCode::OK, "the cache now holds it");
+    assert_eq!(get(&app, secret, &reader).await, StatusCode::OK, "the cache holds it, however old");
     frozen.assert_async().await;
 }
 

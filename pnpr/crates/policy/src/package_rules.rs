@@ -104,12 +104,6 @@ impl PackageRules {
         self.snapshot().any_access_admits(identity)
     }
 
-    /// See [`RuleTable::all_admit`].
-    #[must_use]
-    pub fn all_admit(&self, action: Action, identity: &Identity) -> bool {
-        self.snapshot().all_admit(action, identity)
-    }
-
     /// See [`RuleTable::all_access_admit`].
     #[must_use]
     pub fn all_access_admit(&self, identity: &Identity) -> bool {

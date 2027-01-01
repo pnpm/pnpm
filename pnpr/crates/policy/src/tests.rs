@@ -406,6 +406,11 @@ fn cache_action_is_checked_and_refined_per_package() {
     assert!(table.permits("@approved/pkg", Action::Cache, &user("bob"), false));
     assert!(!table.permits("@frozen/secret", Action::Cache, &user("bob"), false));
     assert!(table.any_admits(Action::Cache, &user("bob")));
-    assert!(!table.all_admit(Action::Cache, &user("bob")));
+    let all_cached = |claim: &str| {
+        let claim = PackagePattern::parse(claim, Ecosystem::Npm).unwrap();
+        table.all_admit_in(Action::Cache, &user("bob"), &[claim])
+    };
+    assert!(all_cached("@approved/*"));
+    assert!(!all_cached("**"));
     assert!(table.refines_action(Action::Cache));
 }

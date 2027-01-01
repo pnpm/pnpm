@@ -271,22 +271,28 @@ impl RuleTable {
         self.any_admits(Action::Read, identity)
     }
 
-    /// Whether grants let `identity` perform `action` on every package.
+    /// Whether grants let `identity` perform `action` on every name the
+    /// supplied patterns claim.
     #[must_use]
-    pub fn all_admit(&self, action: Action, identity: &Identity) -> bool {
-        self.grants.all_admit(action, identity, &[PackagePattern::All])
+    pub fn all_admit_in(
+        &self,
+        action: Action,
+        identity: &Identity,
+        claims: &[PackagePattern],
+    ) -> bool {
+        self.grants.all_admit(action, identity, claims)
     }
 
     /// Whether one grant lets `identity` read every package.
     #[must_use]
     pub fn all_access_admit(&self, identity: &Identity) -> bool {
-        self.all_admit(Action::Read, identity)
+        self.all_access_admit_in(identity, &[PackagePattern::All])
     }
 
     /// Whether grants let `identity` read every name the supplied patterns claim.
     #[must_use]
     pub fn all_access_admit_in(&self, identity: &Identity, claims: &[PackagePattern]) -> bool {
-        self.grants.all_admit(Action::Read, identity, claims)
+        self.all_admit_in(Action::Read, identity, claims)
     }
 
     /// Whether grants let `identity` read any name the supplied patterns claim.
