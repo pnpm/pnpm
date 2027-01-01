@@ -41,11 +41,42 @@ fn split_sbom_keeps_a_project_named_unknown() {
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let file = tmp.path().join("out/unknown-1.2.3.json");
     let split: serde_json::Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+    dbg!(&split, expected);
     assert_eq!(&split["metadata"]["component"], expected);
     assert!(
         !tmp.path()
             .join("out/unknown-0.0.0.json")
             .exists(),
+    );
+}
+
+#[test]
+fn split_sbom_skips_a_project_with_an_empty_name() {
+    let tmp = copy_fixture("workspace-sbom-populated");
+    fs::write(tmp.path().join("package.json"), r#"{"name":"","private":true}"#).unwrap();
+
+    let output =
+        pacquet(tmp.path(), ["sbom", "--sbom-format", "cyclonedx", "--lockfile-only", "--split"])
+            .output()
+            .expect("run split sbom");
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let root_names: Vec<String> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| {
+            let sbom: serde_json::Value = serde_json::from_str(line).unwrap();
+            sbom["metadata"]["component"]["name"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        })
+        .collect();
+    dbg!(&root_names);
+    assert!(!root_names.is_empty());
+    assert!(
+        !root_names
+            .iter()
+            .any(|name| name.is_empty() || name == "unknown")
     );
 }
 

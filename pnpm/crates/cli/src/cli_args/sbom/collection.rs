@@ -144,7 +144,7 @@ fn component_walk_context<'a>(
     }
 }
 
-/// The root component's name when its manifest declares none.
+/// The root component's name when its manifest declares none, or an empty one.
 const UNNAMED_ROOT: &str = "unknown";
 
 /// What the root manifest says about the SBOM's root component.
@@ -167,6 +167,7 @@ impl RootMetadata {
         let name = manifest
             .get("name")
             .and_then(|v| v.as_str())
+            .filter(|name| !name.is_empty())
             .map(str::to_string);
         let version = manifest
             .get("version")
