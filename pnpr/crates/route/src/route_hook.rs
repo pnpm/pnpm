@@ -168,8 +168,11 @@ impl RouteHook {
                 let upstream = self.context.aliases
                     .iter()
                     .find(|candidate| candidate.name == alias);
-                let package = self.context.alias_package_qualifier(&alias, package);
-                self.record(PrivateAccessDescriptor::Alias { alias, credential_digest, package });
+                self.record(self.context.proxied_descriptor(
+                    url,
+                    (alias, credential_digest),
+                    package,
+                ));
                 upstream
                     .filter(|_| !self.context.is_own_url(url))
                     .map(|candidate| candidate.headers.clone())
@@ -200,12 +203,9 @@ impl RouteHook {
                 ),
             },
             RouteClass::Proxied { alias, credential_digest } => MetadataCacheScope::Private {
-                descriptor_id: {
-                    let package = self.context.alias_package_qualifier(&alias, package);
-                    PrivateAccessDescriptor::Alias { alias, credential_digest, package }.digest_id(
-                        &self.secret,
-                    )
-                },
+                descriptor_id: self.context
+                    .proxied_descriptor(url, (alias, credential_digest), package)
+                    .digest_id(&self.secret),
             },
         }
     }
@@ -239,10 +239,16 @@ impl ResolvedAlias {
     }
 
     /// Whether a descriptor recorded for `package` can no longer be checked:
-    /// one without a package was recorded while every package had the same
-    /// readers, and once they differ it names no package to check.
+    /// one without a package was recorded while the grants treated every
+    /// package alike, and once they differ it names no package to check.
     pub(super) fn outgrew(&self, package: Option<&str>) -> bool {
-        package.is_none() && self.rules.refines_access()
+        package.is_none() && self.refines_selection()
+    }
+
+    /// Whether the grants that decide who may select this alias differ
+    /// between packages.
+    pub(super) fn refines_selection(&self) -> bool {
+        self.rules.refines_access() || self.rules.refines_action(pnpr_policy::Action::Cache)
     }
 
     /// Whether `identity` may select this alias: it may read something

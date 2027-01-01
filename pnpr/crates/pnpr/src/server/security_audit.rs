@@ -156,7 +156,7 @@ fn empty_bulk_response(
     if is_empty_query
         && upstreams.len() == 1
         && hosted_sources(state, target, Ecosystem::Npm).is_empty()
-        && let Err(err) = authorized_upstream(state, identity, &upstreams[0])
+        && let Err(err) = authorized_upstream(state, identity, &upstreams[0], &[])
     {
         return err.into_response();
     }
@@ -237,7 +237,11 @@ async fn forward_partitioned_bulk(
 ) -> Response {
     let mut prepared = Vec::with_capacity(by_upstream.len());
     for (upstream_name, subset) in by_upstream {
-        let client = match authorized_upstream(state, identity, &upstream_name) {
+        let packages: Vec<&str> = subset
+            .keys()
+            .map(String::as_str)
+            .collect();
+        let client = match authorized_upstream(state, identity, &upstream_name, &packages) {
             Ok(client) => client,
             Err(err) => return err.into_response(),
         };

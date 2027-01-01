@@ -1,4 +1,5 @@
 use super::{
+    JobKey,
     MAX_ACTIVE_PACKUMENTS,
     schedule,
     wait,
@@ -73,9 +74,12 @@ async fn queued_packages_complete_after_capacity_returns() {
     );
     drop(held);
     for name in packages {
-        tokio::time::timeout(Duration::from_secs(10), wait(&state, "test", &name))
-            .await
-            .unwrap();
+        tokio::time::timeout(
+            Duration::from_secs(10),
+            wait(&state, &JobKey::new("test".to_owned(), upstream, &name)),
+        )
+        .await
+        .unwrap();
         let bytes = state.inner.storage
             .read_upstream_document_any("test", &name)
             .await
@@ -154,9 +158,12 @@ async fn a_refresh_during_backfill_retries_the_new_document() {
         .unwrap();
     schedule(&state, "test", upstream, &name);
     release.send(()).unwrap();
-    tokio::time::timeout(Duration::from_secs(10), wait(&state, "test", &name))
-        .await
-        .unwrap();
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        wait(&state, &JobKey::new("test".to_owned(), upstream, &name)),
+    )
+    .await
+    .unwrap();
     let bytes = state.inner.storage
         .read_upstream_document_any("test", &name)
         .await
@@ -210,7 +217,7 @@ async fn failed_pins_are_not_retried_by_download_requests() {
         .await
         .unwrap();
     schedule(&state, "test", upstream, &name);
-    wait(&state, "test", &name).await;
+    wait(&state, &JobKey::new("test".to_owned(), upstream, &name)).await;
     for _ in 0..2 {
         super::wait_for_pin(&state, "test", upstream, &name, filename).await.unwrap();
     }
@@ -242,7 +249,7 @@ async fn pin_waits_are_bounded_and_skip_unusable_metadata() {
         .lock()
         .unwrap()
         .insert(
-            ("test".to_string(), name.as_str().to_string()),
+            JobKey::new("test".to_owned(), &upstream, &name),
             super::PendingJob { changed: false, completion: tokio::sync::watch::channel(()).0 },
         );
     tokio::time::timeout(
@@ -299,6 +306,51 @@ async fn a_download_resumes_cached_work_after_restart() {
         .unwrap();
     let doc: Value = serde_json::from_slice(&bytes).unwrap();
     assert!(doc["versions"]["1.0.0"]["dist"]["integrity"].as_str().is_some());
+    archive.assert_async().await;
+}
+
+#[tokio::test]
+async fn a_caller_limited_to_the_cache_does_not_use_up_the_attempt_of_one_who_may_fetch() {
+    let mut server = mockito::Server::new_async().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let app = state(tmp.path(), &server.url());
+    let name = CanonicalPackageName::parse("example", Ecosystem::Npm).unwrap();
+    let filename = "example-1.0.0.tgz";
+    let archive = server
+        .mock("GET", "/example/-/example-1.0.0.tgz")
+        .with_status(200)
+        .with_body("archive")
+        .expect(1)
+        .create_async()
+        .await;
+    let doc = json!({"versions":{"1.0.0":{"dist":{"tarball":format!("{}/example/-/{filename}", server.url())}}}});
+    let unpinned = serde_json::to_vec(&doc).unwrap();
+    app.inner.storage.write_upstream_document("test", &name, &unpinned).await.unwrap();
+    let routing = app.routing();
+    let upstream = &routing.upstream_clients["mirror"];
+    let reader = upstream.clone().cached_only("reader".to_owned());
+    let is_pinned = async || {
+        let bytes = app.inner.storage
+            .read_upstream_document_any("test", &name)
+            .await
+            .unwrap()
+            .unwrap();
+        let doc: Value = serde_json::from_slice(&bytes).unwrap();
+        doc["versions"]["1.0.0"]["dist"]["integrity"].is_string()
+    };
+
+    super::wait_for_pin(&app, "test", &reader, &name, filename).await.unwrap();
+    assert!(!is_pinned().await);
+    super::wait_for_pin(&app, "test", upstream, &name, filename).await.unwrap();
+    assert!(is_pinned().await);
+
+    // With the tarball cached, the reader pins without a fetch.
+    let mut rewritten = doc;
+    rewritten["rewritten"] = json!(true);
+    let unpinned = serde_json::to_vec(&rewritten).unwrap();
+    app.inner.storage.write_upstream_document("test", &name, &unpinned).await.unwrap();
+    super::wait_for_pin(&app, "test", &reader, &name, filename).await.unwrap();
+    assert!(is_pinned().await);
     archive.assert_async().await;
 }
 
@@ -405,7 +457,7 @@ async fn a_full_queue_rejects_pin_waits_and_allows_a_later_retry() {
     assert!(matches!(err, pnpr_error::RegistryError::TooManyRequests { .. }));
     drop(held);
     for name in packages {
-        wait(&app, "test", &name).await;
+        wait(&app, &JobKey::new("test".to_owned(), upstream, &name)).await;
     }
     let archive = server
         .mock("GET", "/example/-/example-1.0.0.tgz")

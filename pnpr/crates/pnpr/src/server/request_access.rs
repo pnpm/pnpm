@@ -33,6 +33,7 @@ pub(super) fn authorized_upstream(
     state: &AppState,
     identity: &Identity,
     upstream: &str,
+    packages: &[&str],
 ) -> Result<Upstream, RegistryError> {
     let routing = state.routing();
     let Some(config) = routing.upstreams.get(upstream) else {
@@ -53,17 +54,24 @@ pub(super) fn authorized_upstream(
         .get(upstream)
         .cloned()
         .ok_or_else(|| RegistryError::NotFound)?;
-    // `cache` on any package of the upstream lets the caller have the origin
-    // fetched. Without it the caller reads what the cache holds.
-    if config.rules.any_admits(Action::Cache, identity) {
+    if may_cache(&config.rules, identity, packages) {
         return Ok(client);
     }
-    Ok(client.cached_only(
-        identity
-            .username()
-            .unwrap_or("<anonymous>")
-            .to_owned(),
-    ))
+    let caller = identity.username().unwrap_or("<anonymous>");
+    Ok(client.cached_only(caller.to_owned()))
+}
+
+/// When `packages` is non-empty, every named package must be granted `cache`.
+/// Otherwise falls back to the upstream-wide check for non-package endpoints.
+fn may_cache(rules: &pnpr_policy::PackageRules, identity: &Identity, packages: &[&str]) -> bool {
+    let table = rules.snapshot();
+    if packages.is_empty() {
+        table.any_admits(Action::Cache, identity)
+    } else {
+        packages
+            .iter()
+            .all(|package| table.permits(package, Action::Cache, identity, false))
+    }
 }
 
 pub(super) fn revision_source_registry(state: &AppState, source: &str) -> Option<String> {

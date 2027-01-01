@@ -202,11 +202,11 @@ impl Grant {
             .any(|(token, _)| matches!(token, AccessToken::Team(id) if id == team))
     }
 
-    pub(super) fn refines_read(&self) -> bool {
-        let gives_read = self.subjects
+    pub(super) fn refines_action(&self, target: Action) -> bool {
+        let gives = self.subjects
             .iter()
-            .any(|(_, action)| *action == Action::Read);
-        gives_read && !(self.include.is_empty() && self.exclude.is_empty())
+            .any(|(_, action)| *action == target);
+        gives && !(self.include.is_empty() && self.exclude.is_empty())
     }
 }
 

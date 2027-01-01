@@ -337,10 +337,11 @@ impl VersionRequest<'_> {
         name: &CanonicalPackageName,
         tgz: &VersionTgz,
     ) -> (Response, TgzTrust) {
-        let upstream = match authorized_upstream(self.state, self.identity, upstream_name) {
-            Ok(upstream) => upstream,
-            Err(err) => return (err.into_response(), TgzTrust::Verified),
-        };
+        let upstream =
+            match authorized_upstream(self.state, self.identity, upstream_name, &[name.as_str()]) {
+                Ok(upstream) => upstream,
+                Err(err) => return (err.into_response(), TgzTrust::Verified),
+            };
         let namespace = upstream_cache_namespace(self.state, upstream_name);
         let bound = (&upstream, namespace.as_str(), name);
         if let Err(err) =

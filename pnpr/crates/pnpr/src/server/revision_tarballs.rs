@@ -193,7 +193,7 @@ async fn load_upstream_revision_target(
     if let Err(err) = ensure_osv_allowed(state, name, version) {
         return Err(err.into_response());
     }
-    let upstream = match authorized_upstream(state, identity, source) {
+    let upstream = match authorized_upstream(state, identity, source, &[name.as_str()]) {
         Ok(upstream) => upstream,
         Err(err) => return Err(err.into_response()),
     };

@@ -40,7 +40,8 @@ no grant gives `$owners`.
 
 Upstream credentials stay on the server and do not grant the caller access by
 themselves. Reading through an upstream takes `read`, and having it fetched
-takes `cache`.
+takes `cache`. An audit that pnpr forwards to an upstream takes both for every
+package it names.
 
 ## Teams from OIDC groups and personal tokens
 

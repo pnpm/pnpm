@@ -247,14 +247,21 @@ impl RuleTable {
             .any(|grant| grant.names_team(team))
     }
 
+    /// Whether a grant that gives `action` selects packages by pattern, so who
+    /// may perform it differs between the registry's packages.
+    #[must_use]
+    pub fn refines_action(&self, action: Action) -> bool {
+        self.grants
+            .all()
+            .iter()
+            .any(|grant| grant.refines_action(action))
+    }
+
     /// Whether a grant that gives `read` selects packages by pattern, so who
     /// may read differs between the registry's packages.
     #[must_use]
     pub fn refines_access(&self) -> bool {
-        self.grants
-            .all()
-            .iter()
-            .any(Grant::refines_read)
+        self.refines_action(Action::Read)
     }
 
     /// Whether `identity` may read some package: the registry is not hidden
@@ -262,6 +269,18 @@ impl RuleTable {
     #[must_use]
     pub fn any_access_admits(&self, identity: &Identity) -> bool {
         self.any_admits(Action::Read, identity)
+    }
+
+    /// Whether grants let `identity` perform `action` on every name the
+    /// supplied patterns claim.
+    #[must_use]
+    pub fn all_admit_in(
+        &self,
+        action: Action,
+        identity: &Identity,
+        claims: &[PackagePattern],
+    ) -> bool {
+        self.grants.all_admit(action, identity, claims)
     }
 
     /// Whether one grant lets `identity` read every package.
@@ -273,7 +292,7 @@ impl RuleTable {
     /// Whether grants let `identity` read every name the supplied patterns claim.
     #[must_use]
     pub fn all_access_admit_in(&self, identity: &Identity, claims: &[PackagePattern]) -> bool {
-        self.grants.all_admit(Action::Read, identity, claims)
+        self.all_admit_in(Action::Read, identity, claims)
     }
 
     /// Whether grants let `identity` read any name the supplied patterns claim.

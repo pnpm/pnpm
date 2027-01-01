@@ -110,10 +110,23 @@ impl PackageRules {
         self.snapshot().all_access_admit(identity)
     }
 
+    /// Whether `identity` may perform `action` on `package`, without being its
+    /// owner.
+    #[must_use]
+    pub fn permits(&self, package: &str, action: Action, identity: &Identity) -> bool {
+        self.snapshot().permits(package, action, identity, false)
+    }
+
     /// Whether `identity` may read `package`, without being its owner.
     #[must_use]
     pub fn access_admits(&self, package: &str, identity: &Identity) -> bool {
-        self.snapshot().permits(package, Action::Read, identity, false)
+        self.permits(package, Action::Read, identity)
+    }
+
+    /// See [`RuleTable::refines_action`].
+    #[must_use]
+    pub fn refines_action(&self, action: Action) -> bool {
+        self.snapshot().refines_action(action)
     }
 
     /// See [`RuleTable::refines_access`].

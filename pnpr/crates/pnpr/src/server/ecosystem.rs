@@ -42,6 +42,7 @@ use pnpr_package_name::CanonicalPackageName;
 use pnpr_policy::Identity;
 use pnpr_registry::{
     Ecosystem,
+    PackagePattern,
     Registry,
 };
 use pnpr_storage::streaming;
@@ -182,8 +183,9 @@ fn caller_scoped_with(
 
 /// Whether some read of `ecosystem` through `registry` is closed to anonymous
 /// callers: a source that no grant lets them read in full, or an upstream
-/// source that sends a credential or that they may not have fetched. Drives the Cargo `auth-required`
-/// flag, which makes `cargo` send its token on index and download requests too.
+/// source that sends a credential or claims a package they may not have
+/// fetched. Drives the Cargo `auth-required` flag, which makes `cargo` send its
+/// token on index and download requests too.
 pub(super) fn registry_requires_auth(
     state: &AppState,
     registry: &str,
@@ -197,15 +199,25 @@ pub(super) fn registry_requires_auth(
             Some(Registry::Hosted { .. }) => routing.hosted
                 .get(source)
                 .is_some_and(|hosted| !hosted.rules.all_access_admit(&Identity::Anonymous)),
-            Some(Registry::Upstream { .. }) => routing.upstreams
+            Some(Registry::Upstream { patterns }) => routing.upstreams
                 .get(source)
-                .is_some_and(|upstream| {
-                    !upstream.public
-                        || !upstream.rules.all_access_admit(&Identity::Anonymous)
-                        || !upstream.rules.any_admits(Action::Cache, &Identity::Anonymous)
-                }),
+                .is_some_and(|upstream| !serves_anonymous_callers(upstream, patterns)),
             Some(Registry::Router { .. }) | None => false,
         })
+}
+
+/// Whether anonymous callers may read, and have fetched, every package that
+/// `upstream` claims with `patterns`.
+fn serves_anonymous_callers(
+    upstream: &pnpr_config::UpstreamConfig,
+    patterns: &[PackagePattern],
+) -> bool {
+    let claims = if patterns.is_empty() { &[PackagePattern::All][..] } else { patterns };
+    let rules = upstream.rules.snapshot();
+    upstream.public
+        && [Action::Read, Action::Cache]
+            .into_iter()
+            .all(|action| rules.all_admit_in(action, &Identity::Anonymous, claims))
 }
 
 /// The hosted registries of `ecosystem` a request through `registry` can land on.
@@ -272,7 +284,7 @@ pub(super) fn upstream_for(
         return Err(RegistryError::NotFound);
     };
     authorize(state, identity, source, key.as_str(), Action::Read)?;
-    let upstream = authorized_upstream(state, identity, name)?;
+    let upstream = authorized_upstream(state, identity, name, &[key.as_str()])?;
     Ok((upstream, upstream_cache_namespace(state, name)))
 }
 

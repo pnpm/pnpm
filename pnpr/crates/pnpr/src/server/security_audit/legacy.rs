@@ -130,7 +130,12 @@ async fn forward_partitioned_legacy(
 
     let mut prepared = Vec::with_capacity(active_upstreams.len());
     for upstream_name in active_upstreams {
-        let client = match authorized_upstream(state, identity, &upstream_name) {
+        let allowed = allowed_packages_for_upstream(&upstream_name, &classification.destinations);
+        let packages: Vec<&str> = allowed
+            .iter()
+            .map(String::as_str)
+            .collect();
+        let client = match authorized_upstream(state, identity, &upstream_name, &packages) {
             Ok(client) => client,
             Err(err) => return err.into_response(),
         };
@@ -140,7 +145,6 @@ async fn forward_partitioned_legacy(
             Ok(bytes) => bytes,
             Err(err) => return RegistryError::Json(err).into_response(),
         };
-        let allowed = allowed_packages_for_upstream(&upstream_name, &classification.destinations);
         prepared.push(PreparedLegacyUpstream { client, allowed, payload: serialized });
     }
 

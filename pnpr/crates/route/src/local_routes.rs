@@ -74,10 +74,8 @@ impl RouteContext {
                     .any(|alias| alias.name == registry);
                 has_alias
                     && self
-                        .authorized_alias(identity, registry)
-                        .is_none_or(|alias| {
-                            !self.upstream_admits(&alias.name, identity, Some(package))
-                        })
+                        .readable_alias(identity, registry, Some(package))
+                        .is_none()
             }
             Resolved::Unclaimed | Resolved::UnknownRegistry => true,
         }

@@ -312,10 +312,7 @@ impl RouteContext {
     }
 
     fn classify_upstream(&self, identity: &Identity, registry: &str, package: &str) -> RouteClass {
-        let admitted = self
-            .authorized_alias(identity, registry)
-            .filter(|alias| self.upstream_admits(&alias.name, identity, Some(package)));
-        match admitted {
+        match self.readable_alias(identity, registry, Some(package)) {
             Some(alias)
                 if !alias.headers.is_empty()
                     || !alias.admits(&Identity::Anonymous)
@@ -328,13 +325,6 @@ impl RouteContext {
             }
             _ => RouteClass::Public,
         }
-    }
-
-    fn authorized_alias(&self, identity: &Identity, registry: &str) -> Option<&ResolvedAlias> {
-        self.aliases
-            .iter()
-            .filter(|alias| alias.name == registry)
-            .find(|alias| alias.admits(identity))
     }
 
     fn is_public_route(&self, fetch: &str, package: Option<&str>) -> bool {
@@ -454,6 +444,11 @@ impl RouteContext {
             PrivateAccessDescriptor::Alias { alias, credential_digest, package } => {
                 self.allows_alias(identity, (alias, credential_digest), package.as_deref())
             }
+            PrivateAccessDescriptor::Upstream {
+                upstream,
+                credential_digest,
+                package,
+            } => self.allows_upstream(identity, (upstream, credential_digest), package.as_deref()),
             PrivateAccessDescriptor::Hosted { policy_id } => {
                 // The id is registry-qualified (see `hosted_policy_id`); a
                 // descriptor that doesn't parse (including one written by a
@@ -468,11 +463,9 @@ impl RouteContext {
         }
     }
 
-    /// The upstream registry an authorized caller reaches through the
-    /// `/~<name>/` endpoint, used to reverse an endpoint tarball URL back to
-    /// its upstream when verifying an input lockfile. Returns `None` when the
-    /// upstream is unknown or the caller is not authorized for it or for
-    /// `package`.
+    /// The upstream registry behind the `/~<name>/` endpoint. Returns `None`
+    /// when the upstream is unknown or the caller may not read `package`
+    /// through it.
     #[must_use]
     pub fn upstream_registry(
         &self,
@@ -480,14 +473,25 @@ impl RouteContext {
         upstream: &str,
         package: Option<&str>,
     ) -> Option<String> {
-        self.aliases
-            .iter()
-            .find(|candidate| {
-                candidate.name == upstream
-                    && candidate.admits(identity)
-                    && self.upstream_admits(upstream, identity, package)
+        self.readable_alias(identity, upstream, package)
+            .map(|alias| alias.registry.clone())
+    }
+
+    /// Like [`Self::upstream_registry`], for a caller about to fetch `package`
+    /// from that registry: `None` also when the caller may only read what the
+    /// cache holds.
+    #[must_use]
+    pub fn fetchable_upstream_registry(
+        &self,
+        identity: &Identity,
+        upstream: &str,
+        package: Option<&str>,
+    ) -> Option<String> {
+        self.readable_alias(identity, upstream, package)
+            .filter(|alias| {
+                alias.admits(identity) && self.upstream_caches(upstream, identity, package)
             })
-            .map(|candidate| candidate.registry.clone())
+            .map(|alias| alias.registry.clone())
     }
 }
 

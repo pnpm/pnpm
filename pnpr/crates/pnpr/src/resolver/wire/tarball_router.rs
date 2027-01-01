@@ -325,12 +325,8 @@ impl TarballRouter {
             version,
             published_tarball,
         );
-        let accepted_routed_url = self
-            .upstream_endpoint_tarball_url(lockfile_tarball, package)
-            .is_some()
-            .then(|| self.context.upstream_registry(&self.identity, alias, Some(package)))
-            .flatten()
-            .map(|_| display_url.clone());
+        let accepted_routed_url =
+            self.is_readable_endpoint_url(lockfile_tarball, package).then(|| display_url.clone());
         MappedTarballUrl { display_url, accepted_routed_url, accept_published_url: false }
     }
 

@@ -158,7 +158,11 @@ fn classify_non_failing_root_name(
     let resolved = resolve_registry_source(state, target, canonical.as_str());
     match &resolved {
         RegistrySource::Upstream(source)
-            if authorize(state, identity, &resolved, canonical.as_str(), Action::Read).is_ok() =>
+            if [Action::Read, Action::Cache]
+                .into_iter()
+                .all(|action| {
+                    authorize(state, identity, &resolved, canonical.as_str(), action).is_ok()
+                }) =>
         {
             PackageDestination::Upstream(source.clone())
         }

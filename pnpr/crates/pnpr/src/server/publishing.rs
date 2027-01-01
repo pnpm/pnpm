@@ -127,13 +127,15 @@ pub(super) fn resolve_publish_target_for(
         // gate the write endpoints exactly as they gate reads, so a caller the
         // upstream denies gets the read path's 403 (`authorized_upstream`), not
         // a rejection that narrates where the name routes.
-        RegistrySource::Upstream(source) => match authorized_upstream(state, identity, &source) {
-            Err(response) => PublishTarget::Denied(response),
-            Ok(_) => PublishTarget::Reject(format!(
-                "cannot publish {package:?} {context}: it routes to an upstream registry; name \
-                 a hosted registry",
-            )),
-        },
+        RegistrySource::Upstream(source) => {
+            match authorized_upstream(state, identity, &source, &[]) {
+                Err(response) => PublishTarget::Denied(response),
+                Ok(_) => PublishTarget::Reject(format!(
+                    "cannot publish {package:?} {context}: it routes to an upstream registry; \
+                     name a hosted registry",
+                )),
+            }
+        }
         // The loud rejection explains a config fact about the addressed
         // registry, so only a caller the registry is visible to gets it;
         // anyone else keeps the same not-found mask a read gives, so an

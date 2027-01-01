@@ -1074,3 +1074,134 @@ fn self_upstream_endpoint_uses_ecosystem_scoped_credentials() {
     assert_eq!(context.classify(&user("bob"), &url, Some("demo")), RouteClass::Public);
     assert_eq!(context.classify(&anon(), &url, Some("demo")), RouteClass::Public);
 }
+
+fn bob_grant(name: &str, include: &[&str], actions: &[pnpr_policy::Action]) -> pnpr_policy::Grant {
+    let spec = pnpr_policy::GrantSpec {
+        name: name.to_string(),
+        include: include
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+        exclude: Vec::new(),
+        subjects: actions
+            .iter()
+            .map(|action| ("bob".to_string(), *action))
+            .collect(),
+    };
+    pnpr_policy::Grant::compile(&spec, pnpr_registry::Ecosystem::Npm).expect("test grant compiles")
+}
+
+/// An upstream bob reads every package through, and has `@approved/*`
+/// fetched from.
+fn upstream_caching_approved() -> UpstreamConfig {
+    use pnpr_policy::Action;
+
+    let upstream = upstream_with_access("https://npm.corp.example/", "bob");
+    upstream.rules.set_grants(vec![
+        bob_grant("read-all", &[], &[Action::Read]),
+        bob_grant("cache-approved", &["@approved/*"], &[Action::Cache]),
+    ]);
+    upstream
+}
+
+/// The footprint of `identity` requesting `package` at `url`, and whether an
+/// upstream credential was attached.
+fn requested(
+    context: &Arc<RouteContext>,
+    identity: Identity,
+    (url, package): (&str, &str),
+) -> (Footprint, bool) {
+    let footprint = Arc::new(Mutex::new(Footprint::default()));
+    let hook = RouteHook::new(
+        Arc::clone(context),
+        identity,
+        Arc::clone(&footprint),
+        Arc::from(b"secret".as_slice()),
+    );
+    let credentialed = hook
+        .authorize(url, Some(package))
+        .is_some();
+    let recorded = footprint.lock().unwrap().clone();
+    (recorded, credentialed)
+}
+
+#[test]
+fn an_alias_lends_its_credential_only_for_packages_the_caller_may_have_fetched() {
+    let mut config = base_config();
+    config.routing.upstreams.insert("corp".to_string(), upstream_caching_approved());
+    let context = Arc::new(RouteContext::from_config(&config));
+
+    let approved = ("https://npm.corp.example/@approved%2fpkg", "@approved/pkg");
+    let (footprint, credentialed) = requested(&context, user("bob"), approved);
+    assert!(credentialed);
+    assert!(footprint.allows(&context, &user("bob")));
+    let frozen = ("https://npm.corp.example/@frozen%2fsecret", "@frozen/secret");
+    assert!(!requested(&context, user("bob"), frozen).1);
+
+    let descriptor = |package: Option<&str>| PrivateAccessDescriptor::Alias {
+        alias: "corp".to_string(),
+        credential_digest: corp_credential(),
+        package: package.map(str::to_owned),
+    };
+    assert!(!context.allows_descriptor(&user("bob"), &descriptor(Some("@frozen/secret"))));
+    assert!(!context.allows_descriptor(&user("bob"), &descriptor(None)));
+
+    let registry = |package| context.upstream_registry(&user("bob"), "corp", Some(package));
+    assert!(registry("@frozen/secret").is_some());
+    let fetchable =
+        |package| context.fetchable_upstream_registry(&user("bob"), "corp", Some(package));
+    assert!(fetchable("@approved/pkg").is_some());
+    assert_eq!(fetchable("@frozen/secret"), None);
+}
+
+#[test]
+fn a_read_through_the_own_endpoint_is_private_and_replays_without_cache() {
+    use pnpr_policy::Action;
+
+    let mut config = base_config();
+    config.routing.upstreams.insert("corp".to_string(), upstream_caching_approved());
+    let context = Arc::new(RouteContext::from_config(&config));
+    let url = format!("{}/npm/~corp/@frozen%2fsecret", config.http.public_url());
+    let secret = (url.as_str(), "@frozen/secret");
+
+    let (footprint, credentialed) = requested(&context, user("bob"), secret);
+    assert!(!credentialed);
+    assert!(!footprint.is_public());
+    assert!(footprint.allows(&context, &user("bob")));
+    assert!(!footprint.allows(&context, &user("carol")));
+
+    let rules = &config.routing.upstreams["corp"].rules;
+    rules.set_grants(vec![bob_grant("read-all", &[], &[Action::Read])]);
+    let (footprint, _) = requested(&context, user("bob"), secret);
+    assert!(!footprint.is_public(), "a caller with `cache` on nothing still reads private data");
+    assert!(footprint.allows(&context, &user("bob")));
+    assert!(!footprint.allows(&context, &user("carol")));
+
+    // Recorded without a package, it cannot be checked once readers differ.
+    rules.set_grants(vec![bob_grant("read-some", &["@approved/*"], &[Action::Read])]);
+    assert!(!footprint.allows(&context, &user("bob")));
+}
+
+#[test]
+fn a_resolution_through_an_alias_an_earlier_one_may_not_fetch_replays() {
+    use pnpr_policy::Action;
+
+    let mut config = base_config();
+    config.routing.upstreams.insert("primary".to_string(), upstream_caching_approved());
+    let secondary = upstream_with_access("https://npm.corp.example/", "bob");
+    secondary.rules.set_grants(vec![bob_grant("all", &[], &[Action::Read, Action::Cache])]);
+    config.routing.upstreams.insert("secondary".to_string(), secondary);
+    let context = Arc::new(RouteContext::from_config(&config));
+
+    let url = "https://npm.corp.example/@frozen%2fsecret";
+    assert_eq!(
+        context.classify(&user("bob"), url, Some("@frozen/secret")),
+        RouteClass::Proxied {
+            alias: "secondary".to_string(),
+            credential_digest: corp_credential(),
+        },
+    );
+    let (footprint, credentialed) = requested(&context, user("bob"), (url, "@frozen/secret"));
+    assert!(credentialed);
+    assert!(footprint.allows(&context, &user("bob")));
+}
