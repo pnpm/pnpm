@@ -159,41 +159,44 @@ fn redact_urls(preview: &mut InstallPreviewDiff) {
     }
 }
 
-// A parenthesized URL token is indistinguishable from a peer suffix.
-// Never restore text from a redacted query or fragment.
 fn redact_reference(value: &mut String) {
-    if !value.contains(':') {
+    if !value.contains(':') || pnpm_local_spec::is_local_filesystem_specifier(value) {
         return;
     }
     let sanitized = pnpm_network::redact_and_sanitize(value);
-    let lower = sanitized.to_ascii_lowercase();
-    let http = lower.find("http:");
-    let https = lower.find("https:");
-    if let Some(start) = http.into_iter().chain(https).min()
-        && !sanitized[..start].contains("://")
-    {
-        let (prefix, url) = sanitized.split_at(start);
+    let Some(start) = url_start(&sanitized) else {
+        return;
+    };
+    let (prefix, url) = sanitized.split_at(start);
+    if pnpm_network::has_http_scheme(url) {
         *value = format!("{prefix}{}", pnpm_network::redact_url_for_display(url));
-    } else if let Some(start) = sanitized.find("://") {
-        let end = sanitized[start..]
+    } else {
+        let end = url
             .find(['?', '#'])
-            .map(|offset| start + offset)
-            .unwrap_or(sanitized.len());
-        *value = sanitized[..end].to_string();
+            .unwrap_or(url.len());
+        *value = sanitized[..start + end].to_string();
     }
 }
 
+fn url_start(value: &str) -> Option<usize> {
+    let lower = value.to_ascii_lowercase();
+    [lower.find("http:"), lower.find("https:"), lower.find("://")]
+        .into_iter()
+        .flatten()
+        .min()
+}
+
 pub(crate) fn redact_error(message: &str) -> String {
-    let sanitized = pnpm_network::redact_and_sanitize_multiline(message);
-    let mut result = String::new();
-    for token in sanitized.split_inclusive(char::is_whitespace) {
-        let word = token.trim_end();
-        let mut value = word.to_string();
-        redact_reference(&mut value);
-        result.push_str(&value);
-        result.push_str(&token[word.len()..]);
+    let mut sanitized = pnpm_network::redact_and_sanitize_multiline(message);
+    // URLs embedded in diagnostics can contain literal spaces, so there
+    // is no reliable boundary at which to resume displaying the message.
+    if let Some(start) = url_start(&sanitized)
+        && sanitized[start..].contains(['?', '#', '@'])
+    {
+        sanitized.truncate(start);
+        sanitized.push_str("[redacted URL]");
     }
-    result
+    sanitized
 }
 
 #[cfg(test)]

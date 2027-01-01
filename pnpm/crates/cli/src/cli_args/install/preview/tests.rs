@@ -1,6 +1,7 @@
 use super::{
     package_changes,
     redact_error,
+    redact_reference,
     redact_urls,
 };
 use pnpm_package_manager::{
@@ -57,8 +58,12 @@ fn redacts_http_specifiers_without_authority_slashes() {
     });
     redact_urls(&mut preview);
     assert_eq!(preview.lockfile.importers[0].added[0].1, "https://example.invalid/pkg.tgz");
-    assert_eq!(
-        redact_error(&format!("failed: example@{url}")),
-        "failed: example@https://example.invalid/pkg.tgz",
-    );
+    assert_eq!(redact_error(&format!("failed: example@{url}")), "failed: example@[redacted URL]");
+}
+
+#[test]
+fn http_in_a_local_path_is_not_a_url() {
+    let mut specifier = "file:./http:fixture".to_string();
+    redact_reference(&mut specifier);
+    assert_eq!(specifier, "file:./http:fixture");
 }

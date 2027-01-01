@@ -337,7 +337,7 @@ fn removed_tarball_secrets_stay_out_of_previews_and_errors() {
     let project = CommandTempCwd::init();
     let workspace = &project.workspace;
     write_manifest_value(workspace, &json!({}));
-    let url = "https://user:password@example.invalid/test.tgz?token=secret";
+    let url = "https://user:password@example.invalid/test.tgz?token=Bearer secret";
     let lockfile = workspace.join("pnpm-lock.yaml");
     for integrity in [
         "",
