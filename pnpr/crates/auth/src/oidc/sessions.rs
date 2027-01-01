@@ -100,9 +100,11 @@ impl OidcState {
         if !raw.starts_with(SESSION_PREFIX) {
             return Ok(None);
         }
-        self.read_session(&Self::session_key(raw), |session, _| session.user.clone())
-            .map(Some)
-            .ok_or_else(rejected)
+        self.read_unexpired_session(&Self::session_key(raw), |session, _| {
+            session.user.clone()
+        })
+        .map(Some)
+        .ok_or_else(rejected)
     }
 
     /// The limits of the unexpired browser session `raw`.
@@ -110,19 +112,17 @@ impl OidcState {
         if !raw.starts_with(SESSION_PREFIX) {
             return None;
         }
-        self.read_session(&Self::session_key(raw), Session::limits)
+        self.read_unexpired_session(&Self::session_key(raw), Session::limits)
     }
 
     /// The user and limits of the unexpired browser session stored under
     /// [`key`](Self::session_key), for a credential that names its session
     /// without carrying its token.
     pub fn session_by_key(&self, key: &str) -> Option<(SessionUser, SessionLimits)> {
-        self.read_session(key, |session, now| (session.user.clone(), session.limits(now)))
+        self.read_unexpired_session(key, |session, now| (session.user.clone(), session.limits(now)))
     }
 
-    /// What `read` takes from the session under `key` and the current time in
-    /// Unix seconds, while the session is unexpired.
-    fn read_session<Read>(
+    fn read_unexpired_session<Read>(
         &self,
         key: &str,
         read: impl FnOnce(&Session, i64) -> Read,

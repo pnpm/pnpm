@@ -52,7 +52,6 @@ impl Registry {
         self.send(request, "").await.status()
     }
 
-    /// Close the write window of `session`.
     fn close_write_window(&self, session: &str) {
         let oidc = &self.state.inner.identity.oidc;
         let key = OidcState::session_key(session);
