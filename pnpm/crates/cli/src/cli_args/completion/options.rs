@@ -8,9 +8,12 @@ use super::{
         PathCompletionKind,
     },
 };
-use crate::cli_args::cli_command::options::{
-    WorkspaceRootError,
-    find_workspace_root_dir,
+use crate::cli_args::{
+    cli_command::options::{
+        WorkspaceRootError,
+        find_workspace_root_dir,
+    },
+    visible_possible_values,
 };
 use clap::{
     Arg,
@@ -165,15 +168,6 @@ fn path_base_directory(
         return Ok(find_workspace_dir(&selected)?.unwrap_or(selected));
     }
     Ok(selected)
-}
-
-fn visible_possible_values(argument: &Arg) -> Vec<String> {
-    argument
-        .get_possible_values()
-        .into_iter()
-        .filter(|value| !value.is_hide_set())
-        .map(|value| value.get_name().to_string())
-        .collect()
 }
 
 pub(super) fn separate_value_option<'a>(

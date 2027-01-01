@@ -145,6 +145,22 @@ pub(crate) fn grammar() -> &'static clap::Command {
     GRAMMAR.get_or_init(<CliArgs as clap::CommandFactory>::command)
 }
 
+pub(crate) fn accepts_run_options(command: &str) -> bool {
+    matches!(command, "run" | "exec") || crate::parse_boundary::SCRIPT_SHORTCUTS.contains(&command)
+}
+
+pub(crate) fn visible_possible_values(argument: &clap::Arg) -> Vec<String> {
+    if argument.is_hide_possible_values_set() {
+        return Vec::new();
+    }
+    argument
+        .get_possible_values()
+        .into_iter()
+        .filter(|value| !value.is_hide_set())
+        .map(|value| value.get_name().to_string())
+        .collect()
+}
+
 /// Parses a `--depth` value: a non-negative integer, or `Infinity` for no
 /// limit.
 pub(crate) fn parse_depth_limit(text: &str) -> Result<usize, String> {
