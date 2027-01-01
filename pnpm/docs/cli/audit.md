@@ -134,7 +134,7 @@ So the process will fail only if the registry actually successfully responds wit
 
 Ignore all advisories with no resolution. An unfixable advisory without a GHSA ID cannot be ignored and fails the command with `ERR_PNPM_AUDIT_MISSING_GHSA`.
 
-Their GHSA IDs are saved in `pnpm-workspace.yaml` the same way as with [`--ignore`](#--ignore-vulnerability).
+Their GHSA IDs are saved in `pnpm-workspace.yaml` the same way as with [`--ignore`](#--ignore-vulnerability). When both options are given, the IDs from both are saved.
 
 ### --ignore &lt;vulnerability\>
 

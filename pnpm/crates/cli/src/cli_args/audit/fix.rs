@@ -381,9 +381,9 @@ pub(crate) struct IgnoredVulnerabilities {
 }
 
 /// Merge the requested ignores into `auditConfig.ignoreGhsas` and persist
-/// them:
-/// `--ignore-unfixable` adds every advisory with no inferable fix (erroring
-/// when one lacks a GHSA id); otherwise the `--ignore` GHSA ids are added.
+/// them: the `--ignore` GHSA ids, and with `--ignore-unfixable` also every
+/// advisory with no inferable fix (erroring when one lacks a GHSA id).
+/// Blank ids are skipped.
 pub(crate) fn ignore_vulnerabilities(
     report: &AuditReport,
     config: &Config,
@@ -399,17 +399,14 @@ pub(crate) fn ignore_vulnerabilities(
         }
     }
 
-    let requested = if ignore_unfixable {
-        unfixable_ghsa_ids(report)?
-    } else {
-        ignore
-            .iter()
-            .map(|ghsa| normalize_ghsa_id(ghsa))
-            .collect()
-    };
+    let unfixable = if ignore_unfixable { unfixable_ghsa_ids(report)? } else { Vec::new() };
+    let requested = ignore
+        .iter()
+        .map(|ghsa| normalize_ghsa_id(ghsa))
+        .chain(unfixable);
     let mut new_ignores: Vec<String> = Vec::new();
     for ghsa in requested {
-        if seen.insert(ghsa.clone()) {
+        if !ghsa.is_empty() && seen.insert(ghsa.clone()) {
             ordered.push(ghsa.clone());
             new_ignores.push(ghsa);
         }

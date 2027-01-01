@@ -1033,8 +1033,11 @@ fn audit_ignore_unfixable_keeps_the_inferred_fix_when_a_version_timestamp_is_mal
 
 /// Run `pnpm audit <args>` against a registry serving one unfixable high
 /// advisory (`GHSA-test-1111-2222`) and one fixable low advisory
-/// (`GHSA-test-3333-4444`).
-fn audit_with_mixed_advisories(workspace_yaml: &str, args: &[&str]) -> std::process::Output {
+/// (`GHSA-test-3333-4444`). Returns the output and the saved ignore list.
+fn audit_and_read_ignores_with_mixed_advisories(
+    workspace_yaml: &str,
+    args: &[&str],
+) -> (std::process::Output, Vec<String>) {
     let CommandTempCwd { pacquet, workspace, root: _root, .. } = CommandTempCwd::init();
     let mut registry = mockito::Server::new();
     let mock = audit_mock(
@@ -1062,7 +1065,11 @@ fn audit_with_mixed_advisories(workspace_yaml: &str, args: &[&str]) -> std::proc
         .expect("run pacquet audit");
 
     mock.assert();
-    output
+    (output, saved_ignored_ghsas(&workspace))
+}
+
+fn audit_with_mixed_advisories(workspace_yaml: &str, args: &[&str]) -> std::process::Output {
+    audit_and_read_ignores_with_mixed_advisories(workspace_yaml, args).0
 }
 
 fn audit_exit_code_with_mixed_advisories(workspace_yaml: &str, args: &[&str]) -> Option<i32> {
@@ -1079,6 +1086,53 @@ fn audit_ignore_unfixable_reports_the_vulnerabilities_that_remain() {
     assert!(out.contains("fixable") && out.contains("moderate-pkg"), "{out}");
     assert!(!out.contains("unfixable"), "the ignored advisory must not be reported:\n{out}");
     assert!(out.contains("1 vulnerabilities found") && out.contains("1 ignored: 1 high"), "{out}");
+}
+
+#[test]
+fn audit_ignore_combines_with_ignore_unfixable() {
+    let fixable_only = ["--ignore-unfixable", "--ignore", "GHSA-test-3333-4444"];
+    let both = [fixable_only.as_slice(), &["--ignore", "GHSA-test-1111-2222"]].concat();
+    for args in [fixable_only.as_slice(), &both] {
+        let (output, saved) = audit_and_read_ignores_with_mixed_advisories("", args);
+
+        assert_success(&output);
+        assert_eq!(
+            stdout(&output),
+            "2 new vulnerabilities were ignored:\nGHSA-test-3333-4444\nGHSA-test-1111-2222\n\
+             All found vulnerabilities were already reviewed and decided to be ignored\n\
+             2 ignored: 1 low | 1 high\n",
+            "{args:?}",
+        );
+        assert_eq!(saved, ["GHSA-test-3333-4444", "GHSA-test-1111-2222"], "{args:?}");
+    }
+}
+
+#[test]
+fn audit_ignore_skips_blank_ids() {
+    let CommandTempCwd { pacquet, workspace, root: _root, .. } = CommandTempCwd::init();
+    let mut registry = mockito::Server::new();
+    let mock = audit_mock(
+        &mut registry,
+        &advisory_response("vulnerable", 123, "high", "<2.0.0", "test", "GHSA-test-1111-2222"),
+    )
+    .create();
+    write_audit_workspace(&workspace, &registry.url(), "");
+    let manifest_path = workspace.join("pnpm-workspace.yaml");
+    let manifest_before = fs::read_to_string(&manifest_path).expect("read workspace manifest");
+
+    let output = pacquet
+        .with_args(["audit", "--ignore", "", "--ignore", "   "])
+        .output()
+        .expect("run pacquet audit --ignore");
+
+    assert_eq!(output.status.code(), Some(1));
+    let out = stdout(&output);
+    assert!(out.starts_with("No new vulnerabilities were ignored\n"), "{out}");
+    assert_eq!(
+        fs::read_to_string(&manifest_path).expect("read workspace manifest"),
+        manifest_before,
+    );
+    mock.assert();
 }
 
 #[test]
