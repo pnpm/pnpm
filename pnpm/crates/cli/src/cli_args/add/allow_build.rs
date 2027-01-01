@@ -75,17 +75,10 @@ fn is_package_selector(selector: &str) -> bool {
     name_is_plain && !name.contains([':', '#']) && !version.contains([':', '#', '/'])
 }
 
-/// Honor `--allow-build`: reject any package the root project explicitly
-/// disallows (`allowBuilds: false`), persist the allowed names to `store`,
-/// and enable them for this install.
-pub(crate) fn apply_allow_build(
-    config: &mut Config,
-    allow_build: &[String],
-    store: ApprovalStore<'_>,
-) -> miette::Result<()> {
-    if allow_build.is_empty() {
-        return Ok(());
-    }
+pub(crate) fn validate_allow_build<'a>(
+    config: &Config,
+    allow_build: &'a [String],
+) -> Result<Vec<AllowBuildSelector<'a>>, AllowBuildError> {
     let selectors = parse_allow_build_selectors(allow_build)?;
     let overlap: Vec<&str> = selectors
         .iter()
@@ -101,9 +94,23 @@ pub(crate) fn apply_allow_build(
     if !overlap.is_empty() {
         return Err(AllowBuildError::OverridingIgnoredBuiltDependencies {
             dependencies: overlap.join(", "),
-        }
-        .into());
+        });
     }
+    Ok(selectors)
+}
+
+/// Honor `--allow-build`: reject any package the root project explicitly
+/// disallows (`allowBuilds: false`), persist the allowed names to `store`,
+/// and enable them for this install.
+pub(crate) fn apply_allow_build(
+    config: &mut Config,
+    allow_build: &[String],
+    store: ApprovalStore<'_>,
+) -> miette::Result<()> {
+    if allow_build.is_empty() {
+        return Ok(());
+    }
+    let selectors = validate_allow_build(config, allow_build)?;
     store.write_allow_builds(
         selectors
             .iter()

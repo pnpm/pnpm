@@ -57,12 +57,28 @@ use std::{
 pub(crate) enum EntryPoint {
     /// Normal command execution (`pnpm install`, `pnpm run`, etc.).
     Command,
+    InstallPreview,
     /// Top-level `pnpm --version` / `pnpm -v`.
     Version,
     /// An invocation clap rejected with `UnknownArgument`.
     UnknownFlag,
     /// `pnpm self-update` syncing the lockfile after updating the manifest pin.
     SelfUpdate,
+}
+
+impl EntryPoint {
+    pub(crate) fn for_command(command: &CliCommand) -> miette::Result<Self> {
+        if let CliCommand::Install(install) = command
+            && install.json
+        {
+            // A negated flag satisfies clap's presence check.
+            if !install.args.materialization.dry_run {
+                miette::bail!("pnpm install --json requires --dry-run");
+            }
+            return Ok(Self::InstallPreview);
+        }
+        Ok(Self::Command)
+    }
 }
 
 /// One parsed CLI invocation shared by every entry point: pre-command pin
@@ -382,7 +398,7 @@ fn build_invocation_from_flags(
         global,
         project_location,
         skip_pm_handling,
-        check_runtimes: entry_point == EntryPoint::Command,
+        check_runtimes: matches!(entry_point, EntryPoint::Command | EntryPoint::InstallPreview),
         reporter,
         warnings,
         ambiguous,

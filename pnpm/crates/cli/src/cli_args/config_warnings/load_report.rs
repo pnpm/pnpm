@@ -99,7 +99,7 @@ impl ConfigWarnings {
         let key_issues = match entry_point {
             EntryPoint::Version => KeyIssueReporting::WarnOnly,
             EntryPoint::UnknownFlag | EntryPoint::SelfUpdate => KeyIssueReporting::Skip,
-            EntryPoint::Command => match command {
+            EntryPoint::Command | EntryPoint::InstallPreview => match command {
                 _ if skip_pm_handling => KeyIssueReporting::Skip,
                 Some("get") if !positionals.is_empty() => KeyIssueReporting::Skip,
                 Some("config")

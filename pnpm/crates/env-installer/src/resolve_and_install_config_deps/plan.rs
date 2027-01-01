@@ -40,7 +40,7 @@ pub(super) fn plan_config_deps(
     opts: &ConfigDepsInstallOptions<'_>,
 ) -> Result<(Vec<ToResolve>, bool), ConfigDepError> {
     let mut to_resolve = Vec::new();
-    let mut lockfile_changed = opts.mode == ConfigDepsInstallMode::Reconcile
+    let mut lockfile_changed = opts.mode != ConfigDepsInstallMode::Bootstrap
         && retain_config_dependencies(env_lockfile, |name| config_deps.contains_key(name));
     for (name, value) in config_deps {
         let update = updates.prev_specifiers.contains_key(name);

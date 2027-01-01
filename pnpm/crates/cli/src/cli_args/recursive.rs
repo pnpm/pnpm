@@ -108,15 +108,10 @@ pub struct ResumeFromNotFound {
     pub resume_from: String,
 }
 
-/// Diagnostic code of [`NoMatchingProjects`]. pnpm has no error code for
-/// an empty selection (it prints the sentence and sets the exit code) so
-/// this one exists only for `is_reported_error` to recognize the failure as
-/// already printed, and is never rendered.
+/// [`UnmatchedFilters::report`] prints this failure itself in text mode.
 pub const NO_MATCHING_PROJECTS_CODE: &str = "ERR_PNPM_NO_MATCHING_PROJECTS";
 
-/// `--fail-if-no-match` with an empty workspace-project selection. The
-/// message is already on stdout by the time this is returned; see
-/// [`UnmatchedFilters::report`].
+/// `--fail-if-no-match` with an empty workspace-project selection.
 #[derive(Debug, Display, Error, Diagnostic)]
 #[diagnostic(code(ERR_PNPM_NO_MATCHING_PROJECTS))]
 pub struct NoMatchingProjects {

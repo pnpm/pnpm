@@ -332,7 +332,7 @@ impl UpdatePipeline {
         )?;
         let standalone = family.standalone_dirs(self.cfg, &self.prefix).await?;
         let plan = family.plan;
-        if standalone.is_empty() && plan_is_empty(&plan) {
+        if standalone.is_empty() && plan.is_empty() {
             return Ok(());
         }
         // Dedicated per-project lockfiles: the non-recursive command
@@ -394,14 +394,6 @@ impl UpdatePipeline {
             }
         }
         Ok(())
-    }
-}
-
-fn plan_is_empty(plan: &InstallFamilyPlan) -> bool {
-    match plan {
-        InstallFamilyPlan::Shared(selection) => selection.selected_dirs.is_empty(),
-        InstallFamilyPlan::PerProject(projects) => projects.is_empty(),
-        InstallFamilyPlan::Single => false,
     }
 }
 

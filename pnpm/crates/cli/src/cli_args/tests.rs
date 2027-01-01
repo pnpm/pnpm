@@ -44,7 +44,7 @@ fn package_manager_to_sync(
 
 fn install_args(argv: &[&str]) -> InstallArgs {
     match CliArgs::try_parse_from(argv).expect("parses").command {
-        CliCommand::Install(install) => install,
+        CliCommand::Install(install) => install.args,
         other => panic!("expected install, got {other:?}"),
     }
 }

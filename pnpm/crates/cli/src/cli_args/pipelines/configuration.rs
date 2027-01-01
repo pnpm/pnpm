@@ -11,8 +11,10 @@ use crate::cli_args::{
         reporter_emit,
     },
     yarn_workspaces_field::{
+        converts_yarn_workspaces,
         create_workspace_yaml_from_yarn_workspaces,
         warn_about_workspaces_field,
+        yarn_workspace_patterns,
     },
 };
 use miette::Context;
@@ -40,6 +42,28 @@ pub(crate) fn derive_config_root(
     create_workspace_yaml_from_yarn_workspaces(cfg, dir_ref, root_manifest.as_ref())?;
     warn_about_config_settings(cfg, reporter);
     Ok(config_root)
+}
+
+pub(crate) fn preview_config_root(
+    cfg: &mut Config,
+    dir: &Path,
+    reporter: ReporterType,
+) -> miette::Result<PathBuf> {
+    let (root, manifest) = read_config_root_manifest(cfg, dir)?;
+    warn_ignored_pnpm_manifest_fields(manifest.as_ref());
+    if converts_yarn_workspaces(cfg, dir, manifest.as_ref()) {
+        // Recursive selection reads the patterns from config. A single-project
+        // install would look for the workspace manifest on disk.
+        cfg.recursive = true;
+        cfg.anchor_to_created_workspace(
+            dir.to_path_buf(),
+            yarn_workspace_patterns(manifest.as_ref()),
+        );
+    } else {
+        warn_about_workspaces_field(cfg, manifest.as_ref());
+    }
+    warn_about_config_settings(cfg, reporter);
+    Ok(root)
 }
 
 /// The config warnings of [`derive_config_root`] for a command that writes

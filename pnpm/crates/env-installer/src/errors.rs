@@ -41,6 +41,10 @@ pub enum ConfigDepError {
     #[diagnostic(code(ERR_PNPM_CONFIG_DEP_OPTIONAL_NOT_EXACT))]
     OptionalNotExact { parent_name: String, subdep_name: String, spec: String },
 
+    #[display("Install the project's configDependencies before running an install preview.")]
+    #[diagnostic(code(ERR_PNPM_CONFIG_DEPS_NOT_INSTALLED))]
+    PreviewRequiresConfigDeps,
+
     #[diagnostic(code(ERR_PNPM_BAD_CONFIG_DEP))]
     BadConfigDep { message: String },
 
