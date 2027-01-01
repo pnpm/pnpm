@@ -2,7 +2,7 @@
 
 <https://polyformproject.org/licenses/shield/1.0.0>
 
-Required Notice: Copyright 2026 Zoltan Kochan (https://kochan.io)
+Required Notice: Copyright 2026-2027 Zoltan Kochan (https://kochan.io)
 
 ## Acceptance
 
