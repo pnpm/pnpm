@@ -1108,8 +1108,7 @@ fn alias_selection_and_qualifier_enforce_cache_per_package() {
     config.routing.upstreams.insert("corp".to_string(), upstream);
     let context = RouteContext::from_config(&config);
 
-    let approved =
-        context.select_alias(&user("bob"), "//npm.corp.example/", Some("@approved/pkg"));
+    let approved = context.select_alias(&user("bob"), "//npm.corp.example/", Some("@approved/pkg"));
     assert_eq!(approved.map(|alias| alias.name.as_str()), Some("corp"));
     assert!(
         context
@@ -1119,10 +1118,7 @@ fn alias_selection_and_qualifier_enforce_cache_per_package() {
     let frozen_url = format!("{}/npm/~corp/@frozen/secret", config.http.public_url());
     assert_eq!(
         context.classify(&user("bob"), &frozen_url, Some("@frozen/secret")),
-        RouteClass::Proxied {
-            alias: "corp".to_string(),
-            credential_digest: corp_credential(),
-        },
+        RouteClass::Proxied { alias: "corp".to_string(), credential_digest: corp_credential() },
     );
     assert_eq!(
         context.alias_package_qualifier("corp", Some("@frozen/secret")),
