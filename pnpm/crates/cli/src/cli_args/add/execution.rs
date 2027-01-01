@@ -223,7 +223,7 @@ where
     };
     let selected = selection.as_mut().map(InstallFamilySelection::selected_projects);
     if let Some(preview) = preview {
-        let result = Box::pin(add.preview::<Reporter>(selected)).await?;
+        let result = Box::pin(add.preview::<Reporter>(selected, preview.take_catalogs())).await?;
         return preview.record(&state, selection.as_ref(), result);
     }
     match selected {
@@ -396,7 +396,7 @@ impl AddArgs {
         Ok(package_names)
     }
 
-    fn effective_save_catalog_name(&self, config: &Config) -> Option<String> {
+    pub(crate) fn effective_save_catalog_name(&self, config: &Config) -> Option<String> {
         self.save.catalog_name
             .clone()
             .or_else(|| self.save.catalog.then(|| "default".to_string()))

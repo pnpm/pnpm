@@ -427,3 +427,29 @@ fn preview_keeps_project_local_metadata_and_archive_caches_clean() {
         assert!(document(&output)["manifests"]["package.json"].is_array());
     }
 }
+
+#[test]
+fn dedicated_projects_see_catalog_proposals_in_workspace_order() {
+    let fixture = WorkspaceFixture::new();
+    fixture.append_workspace_yaml("sharedWorkspaceLockfile: false\nworkspaceConcurrency: 1\n");
+    for (name, version) in [("first", "1.0.0"), ("second", "100.0.0")] {
+        fixture.project(
+            name,
+            name,
+            ManifestDeps { prod: &[("@pnpm.e2e/foo", version)], ..Default::default() },
+        );
+    }
+    let dir = &fixture.workspace;
+    let output = preview(dir, &["-r", "--save-catalog", "@pnpm.e2e/foo"]);
+    assert_success(&output);
+    let report = document(&output);
+    assert_eq!(report["catalogs"], json!({"default":{"@pnpm.e2e/foo":"1.0.0"}}));
+    assert_eq!(
+        report["manifests"],
+        json!({"packages/first/package.json":[{"path":["dependencies","@pnpm.e2e/foo"],"from":"1.0.0","to":"catalog:"}]}),
+    );
+    assert_eq!(
+        report["lockfiles"]["packages/second"]["importers"]["."]["added"]["@pnpm.e2e/foo"],
+        "100.0.0",
+    );
+}

@@ -79,6 +79,14 @@ impl AddPipeline {
             .await;
         }
         let plan = self.select_plan::<Reporter>()?;
+        // Each project must see catalog entries proposed by the preceding projects.
+        if matches!(plan, InstallFamilyPlan::PerProject(_))
+            && self.args.install.preview.dry_run
+            && (self.cfg.catalog_mode != pnpm_config::CatalogMode::Manual
+                || self.args.effective_save_catalog_name(self.cfg).is_some())
+        {
+            self.cfg.workspace_concurrency = 1;
+        }
         self.run_plan::<Reporter>(plan).await
     }
 

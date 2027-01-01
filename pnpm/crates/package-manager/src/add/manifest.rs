@@ -73,9 +73,10 @@ pub(super) async fn prepare_single_add<Reporter: self::Reporter>(
     owned: &AddOwned,
     manifest: &mut PackageManifest,
 ) -> Result<SingleAddPreparation, AddError> {
+    let resolution = AddResolution::new(add.config);
+    let catalogs = read_catalog_ctx(manifest, add.config)?;
     let preparation =
-        prepare_single_manifest::<Reporter>(add, owned, manifest, AddResolution::new(add.config))
-            .await?;
+        prepare_single_manifest::<Reporter>(add, owned, manifest, resolution, catalogs).await?;
     write_workspace_catalogs(
         add.config,
         Some(&preparation.catalog_ctx.workspace_dir),
@@ -92,8 +93,8 @@ pub(super) async fn prepare_single_manifest<'a, Reporter: self::Reporter>(
     owned: &AddOwned,
     manifest: &mut PackageManifest,
     resolution: AddResolution<'a>,
+    catalog_ctx: AddCatalogCtx,
 ) -> Result<SingleAddPreparation, AddError> {
-    let catalog_ctx = read_catalog_ctx(manifest, add.config)?;
     let mut workspace_projects =
         walk_workspace_for_add(add, owned, &catalog_ctx.catalogs, manifest);
     let workspace_packages =

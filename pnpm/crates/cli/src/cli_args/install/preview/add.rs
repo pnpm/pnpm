@@ -6,6 +6,7 @@ use crate::{
     cli_args::pipelines::InstallFamilySelection,
     state::State,
 };
+use pnpm_catalogs_types::Catalogs;
 use pnpm_package_manifest::PackageManifest;
 use serde::Serialize;
 use serde_json::Value;
@@ -28,6 +29,8 @@ pub(crate) struct AddPreview {
 
 #[derive(Debug, Default, Serialize)]
 pub(super) struct Edits {
+    #[serde(skip)]
+    proposed_catalogs: Catalogs,
     manifests: BTreeMap<String, Vec<Edit>>,
     catalogs: BTreeMap<String, BTreeMap<String, Option<String>>>,
 }
@@ -46,6 +49,10 @@ struct Edit {
 }
 
 impl AddPreview {
+    pub(crate) fn take_catalogs(&self) -> Catalogs {
+        std::mem::take(&mut self.edits.lock().expect("add preview").proposed_catalogs)
+    }
+
     pub(crate) fn record_manifests(
         &self,
         state: &State,
@@ -82,25 +89,22 @@ impl AddPreview {
                 .entry(alias)
                 .or_default();
         }
-        for (name, catalog) in result.catalogs {
-            let entries = edits.catalogs.entry(name).or_default();
-            for (alias, mut value) in catalog {
-                redact_specifier(&mut value);
-                if entries
-                    .get(&alias)
-                    .and_then(Option::as_ref)
-                    .is_some_and(|existing| existing != &value)
-                {
-                    miette::bail!("Conflicting proposed catalog entries for {alias}");
-                }
-                entries.insert(alias, Some(value));
-            }
+        if !result.catalogs.is_empty() {
+            edits.proposed_catalogs = result.catalogs;
         }
         Ok(())
     }
 
     pub(crate) fn print(&self) {
-        self.install.print_report(Some(&self.edits.lock().expect("add preview")));
+        let mut edits = self.edits.lock().expect("add preview");
+        for (name, catalog) in std::mem::take(&mut edits.proposed_catalogs) {
+            let entries = edits.catalogs.entry(name).or_default();
+            for (alias, mut value) in catalog {
+                redact_specifier(&mut value);
+                entries.insert(alias, Some(value));
+            }
+        }
+        self.install.print_report(Some(&edits));
     }
 }
 

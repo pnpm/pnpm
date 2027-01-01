@@ -12,8 +12,10 @@ use super::{
         single_add_seed,
     },
     manifest::{
+        merge_catalogs,
         prepare_selected_manifests,
         prepare_single_manifest,
+        read_catalog_ctx,
     },
 };
 use crate::{
@@ -41,10 +43,11 @@ where
     pub async fn preview<Reporter: self::Reporter + 'static>(
         self,
         mut selected: Option<SelectedProjects<'_>>,
+        prior_catalogs: Catalogs,
     ) -> Result<AddPreview, AddError> {
         let (add, owned, manifest) = self.split();
         begin::<Reporter>(add, &owned);
-        let mut result = AddPreview::default();
+        let mut result = AddPreview { catalogs: prior_catalogs, ..Default::default() };
         let Some((seed, workspace_dir)) =
             result.prepare::<Reporter>(add, &owned, manifest, selected.as_mut()).await?
         else {
@@ -102,9 +105,13 @@ impl AddPreview {
             self.catalogs = prepared.updated_catalogs.clone();
             selected_add_seed(add, owned, manifest, (selected.projects, &indices), prepared)
         } else {
-            let prepared =
-                prepare_single_manifest::<Reporter>(add, owned, manifest, resolution).await?;
-            self.catalogs = prepared.prepared.updated_catalogs.clone();
+            let mut context = read_catalog_ctx(manifest, add.config)?;
+            merge_catalogs(&mut context.catalogs, &self.catalogs);
+            let mut prepared =
+                prepare_single_manifest::<Reporter>(add, owned, manifest, resolution, context)
+                    .await?;
+            merge_catalogs(&mut self.catalogs, &prepared.prepared.updated_catalogs);
+            prepared.prepared.updated_catalogs.clone_from(&self.catalogs);
             single_add_seed(add, owned, manifest, prepared)
         };
         Ok(Some(seed))
