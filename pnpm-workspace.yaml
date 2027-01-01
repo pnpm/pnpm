@@ -91,4 +91,4 @@ virtualStoreType: global
 autoDedupe: true
 
 configDependencies:
-  '@pnpm/security-patches': 0.1.1
+  '@pnpm/security-patches': 0.1.2
