@@ -137,7 +137,8 @@ fn stream_verified_to_cache_with_hook(
         max_bytes,
     };
     let body = stream::unfold(Some(state), |state| async move { next_tee_chunk(state?).await });
-    Ok(Body::from_stream(body))
+    // Fused for the reason in `stream_file`.
+    Ok(Body::from_stream(body.fuse()))
 }
 
 /// Advance the tee by one upstream chunk.
