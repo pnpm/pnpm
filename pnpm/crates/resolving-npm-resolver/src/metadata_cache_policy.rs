@@ -28,6 +28,12 @@ use crate::{
     mirror::MetaHeaders,
 };
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MirrorAccess {
+    ReadOnly,
+    ReadWrite,
+}
+
 /// The representation a metadata request asks for and a mirror records.
 ///
 /// An entity tag and a `Last-Modified` date describe one representation, so

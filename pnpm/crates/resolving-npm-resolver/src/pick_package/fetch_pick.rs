@@ -12,7 +12,10 @@ use crate::{
     FetchFullMetadataCachedOptions,
     FetchMetadataError,
     fetch_full_metadata_cached::fetch_full_metadata_cached_lazily_with_probe,
-    metadata_cache_policy::DocumentKind,
+    metadata_cache_policy::{
+        DocumentKind,
+        MirrorAccess,
+    },
     mirror::{
         MirrorProbe,
         load_meta_async,
@@ -49,7 +52,7 @@ impl PickState<'_> {
                 &spec.name,
                 &fetch_opts,
                 (!bypass_cache).then_some(mirror_probe),
-                ctx.writes_mirror(opts),
+                ctx.mirror_access(opts),
             )
             .await
             {
@@ -97,15 +100,16 @@ impl PickState<'_> {
         spec_name: &str,
         fetch_opts: &FetchFullMetadataCachedOptions<'_>,
         mirror_probe: Option<&MirrorProbe>,
-        write_mirror: bool,
+        mirror_access: MirrorAccess,
     ) -> Result<Arc<Package>, FetchMetadataError> {
-        let _write_guard =
-            write_mirror.then(|| ctx.metadata.fetch_locker.begin_mirror_write(&self.cache_key));
+        let _write_guard = (mirror_access == MirrorAccess::ReadWrite).then(|| {
+            ctx.metadata.fetch_locker.begin_mirror_write(&self.cache_key)
+        });
         let document = fetch_full_metadata_cached_lazily_with_probe(
             spec_name,
             fetch_opts,
             mirror_probe,
-            write_mirror,
+            mirror_access,
         )
         .await?;
         let meta = Arc::new(document.meta);

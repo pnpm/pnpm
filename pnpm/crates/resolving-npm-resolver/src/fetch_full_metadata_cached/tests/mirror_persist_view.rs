@@ -64,7 +64,7 @@ async fn persist_returns_file_backed_package_matching_load_meta_without_reloadin
         "acme",
         &opts,
         Some(&crate::mirror::MirrorProbe::Missing),
-        true,
+        crate::metadata_cache_policy::MirrorAccess::ReadWrite,
     )
     .await
     .expect("200 -> ok")

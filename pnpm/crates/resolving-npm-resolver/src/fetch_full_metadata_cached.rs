@@ -46,6 +46,7 @@ use crate::{
     },
     metadata_cache_policy::{
         DocumentKind,
+        MirrorAccess,
         MirrorWrite,
     },
     mirror::{
@@ -163,11 +164,11 @@ pub(crate) async fn fetch_full_metadata_cached_lazily_with_probe(
     pkg_name: &str,
     opts: &FetchFullMetadataCachedOptions<'_>,
     mirror_probe: Option<&MirrorProbe>,
-    write_mirror: bool,
+    mirror_access: MirrorAccess,
 ) -> Result<FetchedDocument, FetchMetadataError> {
     let fetch = CachedFetch {
         bypass_mirror: mirror_probe.is_none(),
-        write_mirror,
+        mirror_access,
         ..CachedFetch::MIRROR_DOCUMENT
     };
     fetch_document_cached(pkg_name, opts, fetch, mirror_probe.unwrap_or(&MirrorProbe::Unprobed))
@@ -178,7 +179,8 @@ pub(crate) async fn fetch_full_metadata_bypassing_cache(
     pkg_name: &str,
     opts: &FetchFullMetadataCachedOptions<'_>,
 ) -> Result<FetchedDocument, FetchMetadataError> {
-    fetch_full_metadata_cached_lazily_with_probe(pkg_name, opts, None, true).await
+    fetch_full_metadata_cached_lazily_with_probe(pkg_name, opts, None, MirrorAccess::ReadWrite)
+        .await
 }
 
 /// A document the cached fetcher returned, with the kind it asked the
@@ -191,18 +193,18 @@ pub(crate) struct FetchedDocument {
 
 /// Fetch the full document a `minimumReleaseAge` upgrade stores in the
 /// abbreviated mirror `opts` names, as
-/// [`DocumentKind::FullInAbbreviatedMirror`]. With `write_mirror` off (a
-/// dry run) the mirror is read but never written or touched.
+/// [`DocumentKind::FullInAbbreviatedMirror`]. A read-only fetch leaves the
+/// mirror contents and freshness unchanged.
 pub(crate) async fn fetch_release_age_upgrade(
     pkg_name: &str,
     opts: &FetchFullMetadataCachedOptions<'_>,
-    write_mirror: bool,
+    mirror_access: MirrorAccess,
 ) -> Result<Package, FetchMetadataError> {
     debug_assert!(!opts.full_metadata, "an upgrade fills the abbreviated mirror");
     let fetch = CachedFetch {
         document: CachedDocument::ReleaseAgeUpgrade,
         bypass_mirror: false,
-        write_mirror,
+        mirror_access,
     };
     fetch_metadata_cached(pkg_name, opts, fetch).await
 }
@@ -213,7 +215,7 @@ struct CachedFetch {
     document: CachedDocument,
     /// Ignore the mirror's validators, so only a body can answer.
     bypass_mirror: bool,
-    write_mirror: bool,
+    mirror_access: MirrorAccess,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -228,7 +230,7 @@ impl CachedFetch {
     const MIRROR_DOCUMENT: Self = CachedFetch {
         document: CachedDocument::MirrorSlot,
         bypass_mirror: false,
-        write_mirror: true,
+        mirror_access: MirrorAccess::ReadWrite,
     };
     const BYPASSING_MIRROR: Self = CachedFetch { bypass_mirror: true, ..Self::MIRROR_DOCUMENT };
 
@@ -282,7 +284,7 @@ async fn fetch_document_cached(
         opts,
         mirror_path: mirror_path.as_deref(),
         kind,
-        write_mirror: fetch.write_mirror,
+        mirror_access: fetch.mirror_access,
         cache_headers,
         cache_bypass: AtomicBool::new(fetch.bypass_mirror),
     };
@@ -311,7 +313,7 @@ struct FetchAttempt<'a> {
     opts: &'a FetchFullMetadataCachedOptions<'a>,
     mirror_path: Option<&'a Path>,
     kind: DocumentKind,
-    write_mirror: bool,
+    mirror_access: MirrorAccess,
     cache_headers: Option<MetaHeaders>,
     cache_bypass: AtomicBool,
 }
@@ -326,7 +328,7 @@ impl FetchAttempt<'_> {
             let recovery = NotModifiedContext {
                 mirror_path: self.mirror_path,
                 cache_bypass: &self.cache_bypass,
-                renew_mirror: self.write_mirror,
+                renew_mirror: self.mirror_access == MirrorAccess::ReadWrite,
             };
             match recover_from_not_modified(client, &request, recovery).await? {
                 NotModifiedRecovery::Serve(meta) => return Ok(meta),
@@ -355,7 +357,9 @@ impl FetchAttempt<'_> {
     fn mirror_store(&self, response: &Response) -> MirrorStore {
         MirrorStore {
             url: self.url.to_string(),
-            mirror_path: self.mirror_path.filter(|_| self.write_mirror).map(Path::to_path_buf),
+            mirror_path: self.mirror_path
+                .filter(|_| self.mirror_access == MirrorAccess::ReadWrite)
+                .map(Path::to_path_buf),
             mirror_write: MirrorWrite::on_response(self.kind, response.headers()),
             should_filter_metadata: self.opts.full_metadata && self.opts.filter_metadata,
         }
