@@ -27,7 +27,10 @@ use pnpm_fs::{
     LinkFallbackPolicy,
 };
 use std::{
-    collections::BTreeMap,
+    collections::{
+        BTreeMap,
+        BTreeSet,
+    },
     fs,
     io,
     path::{
@@ -153,6 +156,8 @@ impl DirPatcher {
     /// Diff `source_dir` against each of `target_dirs`, reading each
     /// tree once. `files` selects the source files, and each target is read
     /// in full. [`DirPatcher::apply`] creates a target that does not exist.
+    /// A target listed twice, as by two projects that share a global virtual
+    /// store slot, gets one patcher.
     pub fn from_multiple_targets(
         source_dir: &Path,
         target_dirs: &[PathBuf],
@@ -161,6 +166,8 @@ impl DirPatcher {
         let source_map = load_inode_map(source_dir, files)?;
         target_dirs
             .iter()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
             .map(|target_dir| {
                 Ok(DirPatcher {
                     source_dir: source_dir.to_path_buf(),
@@ -221,8 +228,14 @@ pub(crate) fn apply_patch_with_link<Sys: FsHardLink>(
     for path in &patch.removed {
         remove_recursive(&target_dir.join(path))?;
     }
-    let (new_dirs, new_files): (Vec<_>, Vec<_>) = patch.changes
+    let (roots, changes): (Vec<_>, Vec<_>) = patch.changes
         .iter()
+        .partition(|change| change.path == ".");
+    if !roots.is_empty() {
+        create_missing_root(target_dir)?;
+    }
+    let (new_dirs, new_files): (Vec<_>, Vec<_>) = changes
+        .into_iter()
         .partition(|change| change.new_value == Value::Dir);
     for change in new_dirs.into_iter().chain(new_files) {
         apply_change_with_link::<Sys>(change, source_dir, target_dir)?;
@@ -235,7 +248,7 @@ fn apply_change_with_link<Sys: FsHardLink>(
     source_dir: &Path,
     target_dir: &Path,
 ) -> Result<(), PatchError> {
-    let target_path = path_in_tree(target_dir, &change.path);
+    let target_path = target_dir.join(&change.path);
     if change.old_value.is_some() {
         remove_recursive(&target_path)?;
     }
@@ -262,11 +275,15 @@ fn apply_change_with_link<Sys: FsHardLink>(
     }
 }
 
-/// The path of the [`InodeMap`] key `relative_path` in the tree at `root`.
-/// `fs::create_dir_all` cannot create a path that ends in `.`, so the root's
-/// own key is not joined.
-fn path_in_tree(root: &Path, relative_path: &str) -> PathBuf {
-    if relative_path == "." { root.to_path_buf() } else { root.join(relative_path) }
+/// Create the root of a copy that was missing when its tree was read. Fails if
+/// anything is there by now: an install can put a link to the source at the
+/// path, and writing through it would change the source.
+fn create_missing_root(target_dir: &Path) -> Result<(), PatchError> {
+    target_dir
+        .parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|()| fs::create_dir(target_dir))
+        .map_err(|error| PatchError::CreateDir { path: target_dir.to_path_buf(), error })
 }
 
 /// The file at `path`, or the file it links to: a link the install imports as
@@ -330,11 +347,14 @@ pub fn publish_edits(
     for path in &patch.removed {
         remove_recursive(&target_dir.join(path))?;
     }
+    if !target_map.contains_key(".") {
+        create_missing_root(target_dir)?;
+    }
     for (path, value) in source_map {
-        if *value != Value::Dir || target_map.get(path) == Some(value) {
+        if *value != Value::Dir || path == "." || target_map.get(path) == Some(value) {
             continue;
         }
-        ensure_directory(&path_in_tree(target_dir, path), target_map.get(path))?;
+        ensure_directory(&target_dir.join(path), target_map.get(path))?;
     }
     publish_links(source, target_dir, &target_map)?;
     for (path, value) in source_map {
