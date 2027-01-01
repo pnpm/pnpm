@@ -10,6 +10,7 @@ fn folds_spellings_of_one_entry_together() {
         ("node_moduleſ", "node_modules"),
         ("package.jſon", "package.json"),
         ("straße", "STRASSE"),
+        ("straße", "STRAẞE"),
     ] {
         assert_eq!(fold_path_names(left), fold_path_names(right), "{left} and {right}");
     }

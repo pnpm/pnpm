@@ -183,6 +183,7 @@ fn overlay_drops_an_entry_that_creates_a_symlink_below_another_spelling() {
         ("a/b/Link", "a/b/link/nested"),
         ("A/link", "a/link/nested"),
         ("café", "cafe\u{301}/nested"),
+        ("ẞ", "ß/nested"),
     ] {
         let index =
             index_with_links(&store_dir, &[(parent, "x"), (child, "../y")], (&[], &[], &[]));
@@ -192,7 +193,7 @@ fn overlay_drops_an_entry_that_creates_a_symlink_below_another_spelling() {
 }
 
 /// On macOS the directory and the link are usually one entry.
-#[cfg(unix)]
+#[cfg_attr(not(unix), ignore = "symlinks are restored only on Unix")]
 #[test]
 fn overlay_keeps_a_directory_next_to_its_case_alias_except_on_macos() {
     let tmp = tempdir().expect("create store dir");

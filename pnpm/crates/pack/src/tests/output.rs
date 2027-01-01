@@ -70,6 +70,7 @@ fn output_name_matches_across_case_and_normalization() {
     assert!(matches("CAFÉ.tgz", "cafe\u{301}.tgz"));
     assert!(!matches("café.tgz", "cafe.tgz"));
     assert!(matches("ΣΑΣ.tgz", "σασ.tgz"));
+    assert!(matches("ß.tgz", "ẞ.tgz"));
 }
 
 #[test]
