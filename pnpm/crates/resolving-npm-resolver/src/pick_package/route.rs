@@ -47,7 +47,6 @@ pub(super) struct RouteInputs<'a> {
 pub(super) struct RouteRequest {
     pub spec_type: RegistryPackageSpecType,
     pub include_latest_tag: bool,
-    pub update_checksums: bool,
     pub refresh_metadata: bool,
     pub pick_lowest_version: bool,
     pub has_blocked_versions: bool,
@@ -61,7 +60,6 @@ impl RouteInputs<'_> {
             && !self.network.reads_cache_first()
             && !request.pick_lowest_version
             && !request.include_latest_tag
-            && !request.update_checksums
             && self.policy.trust_policy != Some(TrustPolicy::NoDowngrade)
             && !request.has_blocked_versions
     }
@@ -142,9 +140,7 @@ impl MirrorFastPathPlan {
 }
 
 fn exact_version_shortcut(request: RouteRequest) -> bool {
-    request.spec_type == RegistryPackageSpecType::Version
-        && !request.include_latest_tag
-        && !request.update_checksums
+    request.spec_type == RegistryPackageSpecType::Version && !request.include_latest_tag
 }
 
 pub(super) fn headers_allow_unvalidated_mirror(

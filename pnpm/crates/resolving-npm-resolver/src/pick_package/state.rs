@@ -63,8 +63,8 @@ pub(super) struct CacheUse {
     /// disk-promoted entry rather than a fresh network fetch (see the
     /// `update_checksums` doc).
     pub(super) memory: bool,
-    /// Whether the pick revalidates the mirror: the caller asked for it, or
-    /// the mirror is older than the caller's
+    /// Whether the pick revalidates the mirror: the caller asked for fresh
+    /// metadata or checksums, or the mirror is older than the caller's
     /// [`MetadataPickRequest::metadata_max_age`](crate::MetadataPickRequest::metadata_max_age).
     pub(super) revalidate_mirror: bool,
 }
@@ -123,6 +123,7 @@ impl<'a> PickState<'a> {
             cache_use: CacheUse {
                 memory: !opts.request.update_checksums,
                 revalidate_mirror: opts.request.refresh_metadata
+                    || opts.request.update_checksums
                     || opts.request.metadata_max_age.is_some_and(|max_age| {
                         mirror_is_older_than(pkg_mirror.as_deref(), max_age)
                     }),
