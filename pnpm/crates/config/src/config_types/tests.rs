@@ -68,6 +68,7 @@ fn config_file_keys() {
     // structured YAML settings without scalar CLI types
     assert!(is_config_file_key("registries"));
     assert!(is_config_file_key("fetch"));
+    assert!(is_config_file_key("virtual-store"));
     assert!(is_config_file_key("named-registries"));
     // The publish settings, as `pnpm config set` sees them: the four
     // npm-compatible ones may be written to the global `config.yaml`, while

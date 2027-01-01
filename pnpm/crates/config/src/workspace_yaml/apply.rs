@@ -51,10 +51,10 @@ impl WorkspaceSettings {
         overlay_some(&mut config.loglevel, self.loglevel.take());
         overlay_some(&mut config.reporter, self.reporter.take());
 
-        // `virtualStoreType` is the canonical spelling of the boolean
-        // `enableGlobalVirtualStore`, which the macro below applies. Both
-        // land in the same field, so applying this after the macro is what
-        // makes the canonical key win when a file carries both.
+        self.flatten_grouped_settings();
+
+        // Flatten first so the section's `type` reaches this field; apply it
+        // after the macro so the canonical spelling wins when both are set.
         let virtual_store_type = self.virtual_store_type.take();
 
         macro_rules! apply {
@@ -63,7 +63,6 @@ impl WorkspaceSettings {
             )*};
         }
 
-        self.flatten_grouped_settings();
         self.flatten_package_maps();
         // pnpm spells the setting `gitBranchLockfile` and exposes the
         // resolved answer as `useGitBranchLockfile`; the macro below can

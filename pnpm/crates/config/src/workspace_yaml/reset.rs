@@ -13,6 +13,7 @@ use crate::{
     },
     naming_cases::to_camel_case,
 };
+use pnpm_workspace::VIRTUAL_STORE_FIELD_ALIASES;
 use std::path::Path;
 
 type Reset = fn(&mut Config, &Config);
@@ -258,6 +259,16 @@ impl WorkspaceSettings {
         apply_named_reset(config, defaults, (&resets, key))
     }
 
+    /// Resets every flat setting the `virtualStore` section groups.
+    fn reset_virtual_store<Sys>(config: &mut Config, defaults: &Config, base_dir: &Path)
+    where
+        Sys: EnvVar + GetCurrentDir + GetHomeDir + LinkProbe,
+    {
+        for (_, flat_setting) in VIRTUAL_STORE_FIELD_ALIASES {
+            Self::reset_setting_to_default::<Sys>(config, defaults, flat_setting, base_dir);
+        }
+    }
+
     /// [`Self::reset_setting_to_default`] for the settings another setting
     /// is derived from, the ones [`Config`] holds under another name or
     /// shape, and the deprecated spellings. A derivation reads the settings
@@ -284,6 +295,7 @@ impl WorkspaceSettings {
             "lockfileDir" => reset_lockfile_dir(config, base_dir),
             "modulesDir" | "virtualStoreDir" => reanchor_lockfile_paths(config, base_dir),
             "fetch" => reset_fetch(config, defaults),
+            "virtualStore" => Self::reset_virtual_store::<Sys>(config, defaults, base_dir),
             // Derived from the virtual store directory once that is settled.
             "globalVirtualStoreDir" => {}
             "packageLock" => {

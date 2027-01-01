@@ -151,6 +151,40 @@ mount a modules directory with FUSE: [@pnpm/mount-modules].
 
 [@pnpm/mount-modules]: https://www.npmjs.com/package/@pnpm/mount-modules
 
+### virtualStore
+
+* Default: **unset**
+* Type: **project**, **global**, **Object**
+
+Sets the [type of the virtual store](#virtualstoretype):
+
+```yaml
+virtualStore: global
+```
+
+To set its directory as well, use the object form:
+
+```yaml
+virtualStore:
+  type: project
+  dir: .pnpm
+  dirMaxLength: 60
+```
+
+| Field | Flat setting |
+| --- | --- |
+| `type` | [`virtualStoreType`](#virtualstoretype) |
+| `dir` | [`virtualStoreDir`](#virtualstoredir) |
+| `dirMaxLength` | [`virtualStoreDirMaxLength`](#virtualstoredirmaxlength) |
+
+`dir` is the location of the virtual store that `type` selects, and `virtualStore: global` is short for `type: global`. With `type: global`, a [`globalVirtualStoreDir`](#globalvirtualstoredir) setting takes precedence over `dir`.
+
+Each field takes precedence over its flat setting in the same file. If you use included files, keep both spellings of a setting in the same file.
+
+Keep the flat settings until every contributor and CI job uses a pnpm version that supports `virtualStore`. Older versions ignore it.
+
+pnpm does not read `virtualStore` from environment variables. Use the variable of the flat setting, such as `PNPM_CONFIG_VIRTUAL_STORE_TYPE`.
+
 ### virtualStoreDir
 
 * Default: **node_modules/.pnpm**

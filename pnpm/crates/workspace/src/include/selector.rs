@@ -91,7 +91,10 @@ impl Include {
         let SettingSlot::Setting(name) = slot else {
             return false;
         };
-        if matches!(key, "agePolicy" | "trustPolicy" | "lockfile" | "init" | "fetch") {
+        if matches!(
+            key,
+            "agePolicy" | "trustPolicy" | "lockfile" | "init" | "fetch" | "virtualStore",
+        ) {
             return true;
         }
         name.strip_suffix(".unused") == Some(key)
@@ -169,8 +172,11 @@ pub(super) fn defined_slots(key: &str, value: &Value) -> Vec<SettingSlot> {
                 ("ignoreAfter", "trustPolicyIgnoreAfter"),
             ],
         ),
-        "fetch" => add_fetch_slots(&mut slots, value),
-        "lockfile" => add_lockfile_slots(&mut slots, value),
+        "fetch" => add_section_slots(&mut slots, value, &FETCH_FIELD_ALIASES, "max"),
+        "lockfile" => add_section_slots(&mut slots, value, &LOCKFILE_FIELD_ALIASES, "enabled"),
+        "virtualStore" => {
+            add_section_slots(&mut slots, value, &VIRTUAL_STORE_FIELD_ALIASES, "type");
+        }
         _ => add_option_slots(&mut slots, key, value),
     }
     slots
@@ -211,9 +217,24 @@ pub const FETCH_FIELD_ALIASES: [(&[&str], &str); 7] = [
     (&["warn", "slowDownload"], "fetchMinSpeedKiBps"),
 ];
 
-fn add_fetch_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
-    for (path, alias) in FETCH_FIELD_ALIASES {
-        if defines_nested_field(value, path, "max") {
+/// The path of each field in the `virtualStore` section, with the flat
+/// setting it groups. A scalar `virtualStore` stands for `type`.
+pub const VIRTUAL_STORE_FIELD_ALIASES: [(&[&str], &str); 3] = [
+    (&["type"], "virtualStoreType"),
+    (&["dir"], "virtualStoreDir"),
+    (&["dirMaxLength"], "virtualStoreDirMaxLength"),
+];
+
+/// Adds the flat setting of each field the section defines. A scalar in the
+/// place of a mapping stands for `scalar_field`.
+fn add_section_slots(
+    slots: &mut Vec<SettingSlot>,
+    section: &Value,
+    aliases: &[(&[&str], &str)],
+    scalar_field: &str,
+) {
+    for &(path, alias) in aliases {
+        if defines_nested_field(section, path, scalar_field) {
             slots.push(SettingSlot::Setting(alias.to_owned()));
         }
     }
@@ -231,25 +252,34 @@ pub const LOCKFILE_FIELD_ALIASES: [(&[&str], &str); 7] = [
     (&["perBranch", "mergeOn"], "mergeGitBranchLockfilesBranchPattern"),
 ];
 
-fn add_lockfile_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
-    for (path, alias) in LOCKFILE_FIELD_ALIASES {
-        if defines_nested_field(value, path, "enabled") {
-            slots.push(SettingSlot::Setting(alias.to_owned()));
-        }
-    }
-}
-
 fn defines_nested_field(section: &Value, path: &[&str], scalar_field: &str) -> bool {
     let mut value = section;
     for field in path {
         match value.get(field) {
             Some(nested) => value = nested,
+            None if has_placeholder_key(value) => return true,
             None => {
                 return *field == scalar_field && !value.is_mapping() && !value.is_null();
             }
         }
     }
     !value.is_null()
+}
+
+/// A key written as `${VAR}` can name any field once it is expanded.
+fn has_placeholder_key(section: &Value) -> bool {
+    section
+        .as_mapping()
+        .is_some_and(|fields| {
+            fields
+                .iter()
+                .any(|(field, value)| {
+                    !value.is_null()
+                        && field
+                            .as_str()
+                            .is_some_and(|field| field.contains("${"))
+                })
+        })
 }
 
 fn add_defined_aliases(slots: &mut Vec<SettingSlot>, value: &Value, aliases: &[(&str, &str)]) {

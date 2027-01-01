@@ -220,6 +220,9 @@ fn normalize_scalar_section(document: &mut Value, key: &str, fields: &[&str], va
         *max = serde_json::json!({ "max": max });
         return;
     }
+    if expand_scalar_virtual_store(document, key, fields, value) {
+        return;
+    }
     if !value.is_null() {
         expand_enabled_lockfile(document, key, fields);
     }
@@ -238,6 +241,30 @@ fn normalize_scalar_section(document: &mut Value, key: &str, fields: &[&str], va
         }
         _ => {}
     }
+}
+
+/// A scalar `virtualStore` is the section with only `type` set.
+fn expand_scalar_virtual_store(
+    document: &mut Value,
+    key: &str,
+    fields: &[&str],
+    value: &Value,
+) -> bool {
+    let (pointer, field) = match (key, fields) {
+        ("virtualStore", [field]) => ("/virtualStore", field),
+        ("globalPackagesConfig", ["virtualStore", field]) => {
+            ("/globalPackagesConfig/virtualStore", field)
+        }
+        _ => return false,
+    };
+    if value.is_null() && *field != "type" {
+        return false;
+    }
+    let Some(store_type @ Value::String(_)) = document.pointer_mut(pointer) else {
+        return false;
+    };
+    *store_type = serde_json::json!({ "type": store_type });
+    true
 }
 
 /// `lockfile: true` is the enabled section with no field set.

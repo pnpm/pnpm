@@ -188,6 +188,11 @@ impl WorkspaceSettings {
         substitute_optional_string::<Sys>(&mut self.store_dir, unresolved);
         substitute_optional_string::<Sys>(&mut self.modules_dir, unresolved);
         substitute_optional_string::<Sys>(&mut self.virtual_store_dir, unresolved);
+        if let Some(super::virtual_store_settings::VirtualStoreSetting::Section(section)) =
+            &mut self.virtual_store
+        {
+            substitute_optional_string::<Sys>(&mut section.dir, unresolved);
+        }
         substitute_optional_string::<Sys>(&mut self.global_virtual_store_dir, unresolved);
         substitute_optional_string::<Sys>(&mut self.npmrc_auth_file, unresolved);
         substitute_optional_string::<Sys>(&mut self.lockfile_dir, unresolved);

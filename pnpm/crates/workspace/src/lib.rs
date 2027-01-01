@@ -30,6 +30,7 @@ pub use include::{
     SETTINGS_FORBIDDEN_TO_PACKAGES,
     SettingOwner,
     SettingSlot,
+    VIRTUAL_STORE_FIELD_ALIASES,
     WorkspaceIncludes,
     WorkspaceManifestDocument,
     canonical_setting_name,

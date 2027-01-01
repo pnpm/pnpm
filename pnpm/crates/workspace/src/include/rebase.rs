@@ -60,6 +60,11 @@ pub fn rebase_setting(name: &str, value: &mut Value, from_dir: &Path, to_dir: &P
         "catalog" => each_package_entry(value, "entries", &specifier),
         "overrides" => each_package_entry(value, "rules", &override_specifier),
         "catalogs" => each_value(value, &|catalog| each_value(catalog, &specifier)),
+        "virtualStore" => {
+            if let Some(dir) = value.get_mut("dir") {
+                rewrite(dir, &path);
+            }
+        }
         "lockfile" => rebase_lockfile_section(value, from_dir, to_dir),
         name if PATH_SETTINGS.contains(&name) => rewrite(value, &path),
         _ => {}

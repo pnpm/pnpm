@@ -27,6 +27,7 @@ pub use selector::{
     FETCH_FIELD_ALIASES,
     LOCKFILE_FIELD_ALIASES,
     SettingSlot,
+    VIRTUAL_STORE_FIELD_ALIASES,
     canonical_setting_name,
 };
 

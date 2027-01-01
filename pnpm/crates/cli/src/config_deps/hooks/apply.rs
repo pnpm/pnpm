@@ -102,6 +102,7 @@ fn filter_hook_delta(config: &Config, mut delta: Value) -> Value {
         super::node_linker_aliases::drop_cli_linker_aliases(config, delta);
         super::map_policy_aliases::drop_cli_map_policies(config, delta);
         super::cli_skills_fields::drop_cli_skills_fields(config, delta);
+        super::store_type_aliases::drop_cli_store_type(config, delta);
     }
     delta
 }
@@ -138,7 +139,9 @@ pub(super) fn apply_hook_delta(
     let mut delta = config_delta(input, current);
     WorkspaceSettings::expand_grouped_settings_delta(&mut delta)
         .into_diagnostic()
-        .wrap_err("invalid agePolicy, trustPolicy, lockfile, init, or fetch from updateConfig")?;
+        .wrap_err(
+            "invalid agePolicy, trustPolicy, lockfile, init, fetch, or virtualStore from updateConfig",
+        )?;
     let delta = filter_hook_delta(config, delta);
     let lockfile_dir_paths_before_hook =
         lockfile_dir_paths_before_hook(config, input, current, &delta, base_dir);

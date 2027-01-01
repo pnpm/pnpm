@@ -188,3 +188,33 @@ key=-----BEGIN PRIVATE KEY-----\\nevil-key\\n-----END PRIVATE KEY-----\n\
     );
     assert!(!config.node_download_mirrors.contains_key("rc"));
 }
+
+#[test]
+fn dlx_load_ignores_the_workspace_virtual_store() {
+    fake_env!();
+    for yaml in [
+        "virtualStoreDir: project-vs\nvirtualStoreDirMaxLength: 42\nglobalVirtualStoreDir: project-links\n",
+        "virtualStore: {type: global, dir: project-vs, dirMaxLength: 42}\n",
+    ] {
+        let home = tempdir().expect("home tempdir");
+        let workspace = tempdir().expect("workspace tempdir");
+        write_file(&workspace.path().join("pnpm-workspace.yaml"), yaml);
+        set_fake_env(&[(
+            "HOME",
+            home.path()
+                .to_str()
+                .expect("UTF-8 path"),
+        )]);
+
+        let config = dlx_load().current::<FakeEnv>(workspace.path()).expect("load dlx config");
+
+        assert!(!config.enable_global_virtual_store, "{yaml}");
+        assert_eq!(config.configured_virtual_store_dir, None, "{yaml}");
+        assert_eq!(
+            config.virtual_store_dir_max_length,
+            Config::default().virtual_store_dir_max_length,
+            "{yaml}",
+        );
+        assert_eq!(config.global_virtual_store_dir, config.store_dir.links(), "{yaml}");
+    }
+}

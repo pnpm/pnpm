@@ -566,3 +566,4 @@ mod node_linker_aliases;
 mod package_settings;
 mod patch_fix_tracker;
 mod side_effects_cache_key;
+mod store_type_aliases;

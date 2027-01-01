@@ -20,6 +20,7 @@ use pnpm_config::naming_cases::to_kebab_case;
 use pnpm_workspace::{
     FETCH_FIELD_ALIASES,
     LOCKFILE_FIELD_ALIASES,
+    VIRTUAL_STORE_FIELD_ALIASES,
 };
 use std::{
     fs,
@@ -159,6 +160,17 @@ pub(super) fn is_scalar_per_branch(value: &serde_json::Value) -> bool {
             .is_some_and(|text| !pnpm_env_placeholders::placeholder_ranges(text).is_empty())
 }
 
+/// A scalar `fetch.retries` holds `max`, a scalar `lockfile.perBranch` holds
+/// `enabled`, and a scalar `virtualStore` holds `type`.
+fn is_scalar_shorthand_of(value: &serde_json::Value, field: &str) -> bool {
+    match field {
+        "max" => value.is_number(),
+        "enabled" => is_scalar_per_branch(value),
+        "type" => value.is_string(),
+        _ => false,
+    }
+}
+
 /// The nested setting that shadows a flat one, when it holds a value.
 fn shadowed_nested_setting(
     document: &serde_json::Value,
@@ -168,11 +180,7 @@ fn shadowed_nested_setting(
     let mut value = document.get(section)?;
     let mut nested = section.to_owned();
     for field in path_in_section {
-        // A scalar `fetch.retries` holds `max`, and a scalar `lockfile.perBranch`
-        // holds `enabled`.
-        if (*field == "max" && value.is_number())
-            || (*field == "enabled" && is_scalar_per_branch(value))
-        {
+        if is_scalar_shorthand_of(value, field) {
             break;
         }
         value = value.get(*field)?;
@@ -188,16 +196,19 @@ fn grouped_field(key: &str) -> Option<(&'static str, &'static [&'static str])> {
         "trustPolicyExclude" => Some(("trustPolicy", &["exclude"])),
         "trustPolicyExcludePrune" => Some(("trustPolicy", &["unused"])),
         "trustPolicyIgnoreAfter" => Some(("trustPolicy", &["ignoreAfter"])),
-        _ => LOCKFILE_FIELD_ALIASES
-            .iter()
-            .find(|(_, alias)| *alias == key)
-            .map(|(path, _)| ("lockfile", *path))
-            .or_else(|| {
-                FETCH_FIELD_ALIASES
-                    .iter()
-                    .find(|(_, alias)| *alias == key)
-                    .map(|(path, _)| ("fetch", *path))
-            }),
+        "enableGlobalVirtualStore" => Some(("virtualStore", &["type"])),
+        _ => [
+            ("lockfile", LOCKFILE_FIELD_ALIASES.as_slice()),
+            ("fetch", FETCH_FIELD_ALIASES.as_slice()),
+            ("virtualStore", VIRTUAL_STORE_FIELD_ALIASES.as_slice()),
+        ]
+        .into_iter()
+        .find_map(|(section, aliases)| {
+            aliases
+                .iter()
+                .find(|(_, alias)| *alias == key)
+                .map(|(path, _)| (section, *path))
+        }),
     }
 }
 
