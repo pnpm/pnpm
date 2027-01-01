@@ -52,8 +52,7 @@ pnpr reads every option in the [Options](#options) table, except `--help` and
 `PNPR_PUBLIC_URL`, and `--disable-resolver` becomes `PNPR_DISABLE_RESOLVER`.
 The flags of the maintenance subcommands have no environment variable. A flag
 given on the command line wins over its variable. Boolean flags accept `true`, `1`, `yes`, `on`, `false`, `0`, `no`,
-and `off`. A bare boolean flag before a subcommand enables the flag. Use an
-explicit value, such as `--disable-pipeline=false`, to leave it off.
+and `off`.
 
 ```sh
 PNPR_LISTEN=0.0.0.0:7677 PNPR_PUBLIC_URL=https://registry.example.com pnpr

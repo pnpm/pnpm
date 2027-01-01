@@ -2,4 +2,4 @@
 "@pnpm/pnpr": patch
 ---
 
-Boolean flags no longer consume a following subcommand as their value. Explicit disable flags now override their environment variables when using `pnpr serve`.
+A bare boolean flag such as `--disable-pipeline` or `--osv` can now come before a subcommand. `pnpr --disable-pipeline config check` failed because the flag read `config` as its value. With `pnpr serve`, an explicit `--disable-pipeline=false` or another `--disable-*=false` flag now overrides its environment variable.
