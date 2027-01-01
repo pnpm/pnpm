@@ -253,7 +253,7 @@ async fn verdict_cache_requires_shape_check_policy_and_never_bypasses_shape_mism
     let footprint = Footprint::default();
     let verdicts = runtime.cache.verdicts.as_ref().expect("verdict cache open");
 
-    // Verdict rows lacking `resolutionShapeCheck: 2` (absent or boolean `true`) miss.
+    // Verdict rows lacking the current `resolutionShapeCheck` (absent or boolean `true`) miss.
     verdicts.record(VerdictRecord {
         hash: &clean_hash,
         footprint: &footprint,
@@ -279,7 +279,7 @@ async fn verdict_cache_requires_shape_check_policy_and_never_bypasses_shape_mism
             .is_none(),
     );
 
-    // Merged policy carrying `resolutionShapeCheck: 2` hits for a clean lockfile.
+    // Merged policy carrying the current `resolutionShapeCheck` hits for a clean lockfile.
     verdicts.record(VerdictRecord {
         hash: &clean_hash,
         footprint: &footprint,

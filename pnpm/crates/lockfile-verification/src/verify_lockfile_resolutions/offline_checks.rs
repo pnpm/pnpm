@@ -52,7 +52,7 @@ pub(super) fn verify_structure_before_install(
 /// verification caches (`lockfile-verified.jsonl` and `pnpr` verdict caches).
 /// Records carrying any other value (such as boolean `true` or a different
 /// integer) miss `can_trust_past_check` and trigger re-verification.
-pub const RESOLUTION_SHAPE_CACHE_VERSION: u64 = 2;
+pub const RESOLUTION_SHAPE_CACHE_VERSION: u64 = 3;
 
 /// Cache-key participant for an always-on offline structural check
 /// (resolution-shape, dependency-alias): a record lacking `flag: expected`

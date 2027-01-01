@@ -408,6 +408,72 @@ fn rejects_crafted_lockfile_with_non_importer_directory_on_frozen_and_warm_insta
 }
 
 #[test]
+fn rejects_a_remote_binary_behind_a_file_dependency_without_fetching_it() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let (home, auth_file) = setup_host_secrets(root.path());
+    let mut server = mockito::Server::new();
+    let (archive, integrity) = build_tgz(&json!({ "name": "local-pkg", "version": "1.0.0" }));
+    let archive_mock = server
+        .mock("GET", "/archive.tar.gz")
+        .with_body(archive)
+        .expect(0)
+        .create();
+
+    fs::create_dir_all(workspace.join("packages/local")).expect("create local package");
+    fs::write(
+        workspace.join("packages/local/package.json"),
+        r#"{"name":"local-pkg","version":"1.0.0"}"#,
+    )
+    .expect("write local manifest");
+    fs::write(
+        workspace.join("package.json"),
+        r#"{"name":"app","version":"1.0.0","dependencies":{"local-pkg":"file:packages/local"}}"#,
+    )
+    .expect("write package.json");
+    let url = server.url();
+    fs::write(
+        workspace.join("pnpm-lock.yaml"),
+        format!(
+            "lockfileVersion: '9.0'
+
+importers:
+  .:
+    dependencies:
+      local-pkg:
+        specifier: file:packages/local
+        version: file:packages/local
+
+packages:
+  local-pkg@file:packages/local:
+    resolution: {{type: binary, url: '{url}/archive.tar.gz', integrity: {integrity}, bin: cli.js, archive: tarball}}
+
+snapshots:
+  local-pkg@file:packages/local: {{}}
+",
+        ),
+    )
+    .expect("write lockfile");
+
+    for args in [&["--frozen-lockfile"][..], &["--frozen-lockfile", "--trust-lockfile"]] {
+        let out = pnpm_cmd(&workspace, &home, &auth_file)
+            .with_arg("install")
+            .with_args(args)
+            .output()
+            .expect("run pnpm install");
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr),
+        );
+        assert!(!out.status.success(), "{args:?} must fail; output:\n{text}");
+        assert!(text.contains("ERR_PNPM_RESOLUTION_SHAPE_MISMATCH"), "{args:?} got:\n{text}");
+        assert!(!workspace.join("node_modules/local-pkg").exists());
+    }
+    archive_mock.assert();
+    drop((root, server));
+}
+
+#[test]
 fn preserves_workspace_overrides_and_deep_workspace_links_on_install_and_frozen_lockfile() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let (home, auth_file) = setup_host_secrets(root.path());

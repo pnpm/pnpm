@@ -205,7 +205,9 @@ snapshots:
             },
         )
         .await
-        .expect_err("cached entry without resolutionShapeCheck: 2 must not bypass shape check");
+        .expect_err(
+            "cached entry without the current resolutionShapeCheck must not bypass shape check",
+        );
         assert!(
             matches!(err, VerifyError::ResolutionShapeMismatch { .. }),
             "seeded={seeded_policy}, got {err:?}",
@@ -466,6 +468,131 @@ async fn rejects_escaping_file_key_target_substitution_and_variations_escape() {
         .await
         .expect_err(label);
         assert!(matches!(err, VerifyError::ResolutionShapeMismatch { .. }), "{label}: {err:?}");
+    }
+}
+
+fn file_key_lockfile(key_path: &str, resolution: &str) -> pnpm_lockfile::Lockfile {
+    parse(&format!(
+        "lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      local-pkg:
+        specifier: file:{key_path}
+        version: file:{key_path}
+packages:
+  local-pkg@file:{key_path}:
+    resolution: {resolution}
+snapshots:
+  local-pkg@file:{key_path}: {{}}
+",
+    ))
+}
+
+const REMOTE_BINARY: &str = "{type: binary, url: 'https://example.invalid/archive.tar.gz', integrity: sha512-deadbeef, bin: cli.js, archive: tarball}";
+
+#[test]
+fn a_record_from_the_shape_check_that_accepted_remote_file_keys_is_not_trusted() {
+    let yaml = "lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      safe-pkg:
+        specifier: 1.0.0
+        version: 1.0.0
+packages:
+  safe-pkg@1.0.0:
+    resolution: {integrity: sha512-deadbeef}
+snapshots:
+  safe-pkg@1.0.0: {}
+";
+    let lockfile = parse(yaml);
+    let dir = TempDir::new().expect("tempdir");
+    let lockfile_path = dir.path().join("pnpm-lock.yaml");
+    std::fs::write(&lockfile_path, yaml).expect("write lockfile");
+
+    let current = crate::with_offline_check_cache_identities(&[]);
+    let mut stale_policy =
+        crate::snapshot_verification_policy(&[], &crate::ExoticSubdepsPolicy::Allow);
+    stale_policy.insert("resolutionShapeCheck".to_string(), serde_json::json!(2));
+    let stale = [make_policy_verifier(serde_json::Value::Object(stale_policy))];
+
+    for (label, recorded, trusted) in [("stale", &stale[..], false), ("current", &current, true)] {
+        let cache_dir = dir.path().join(label);
+        crate::record_verification(
+            &cache_dir,
+            &lockfile_path,
+            recorded,
+            || crate::hash_lockfile(&lockfile),
+            crate::CachePrecomputed::default(),
+        );
+        let allow = crate::ExoticSubdepsPolicy::Allow;
+        assert_eq!(
+            lockfile_verification_is_cached(&cache_dir, &lockfile_path, &lockfile, &[], &allow),
+            trusted,
+            "{label} by path",
+        );
+        assert_eq!(
+            lockfile_verification_is_cached_by_content(&cache_dir, &lockfile, &[], &allow),
+            trusted,
+            "{label} by content",
+        );
+    }
+}
+
+#[test]
+fn rejects_a_non_local_resolution_behind_a_file_key() {
+    let variant = |resolution: &str| {
+        format!("{{targets: [{{os: linux, cpu: x64}}], resolution: {resolution}}}")
+    };
+    let local_variant = variant("{type: directory, directory: packages/local}");
+    let binary_variant = variant(REMOTE_BINARY);
+    for (label, key_path, resolution) in [
+        ("binary", "packages/local", REMOTE_BINARY),
+        ("binary behind a tarball key", "packages/local.tgz", REMOTE_BINARY),
+        (
+            "binary variant",
+            "packages/local",
+            &format!("{{type: variations, variants: [{binary_variant}]}}"),
+        ),
+        (
+            "binary variant beside a local one",
+            "packages/local",
+            &format!("{{type: variations, variants: [{local_variant}, {binary_variant}]}}"),
+        ),
+        ("empty variations", "packages/local", "{type: variations, variants: []}"),
+        ("crate", "packages/local", "{type: crate, integrity: sha512-deadbeef}"),
+        ("integrity-only directory", "packages/local", "{integrity: sha512-deadbeef}"),
+    ] {
+        let lockfile = file_key_lockfile(key_path, resolution);
+        for (check, result) in [
+            ("shape", crate::verify_lockfile_resolution_shapes(&lockfile)),
+            ("containment", verify_lockfile_local_resolutions(&lockfile, None)),
+        ] {
+            let err = result.expect_err(label);
+            assert!(
+                matches!(err, VerifyError::ResolutionShapeMismatch { .. }),
+                "{label} ({check}): {err:?}",
+            );
+        }
+    }
+}
+
+#[test]
+fn accepts_the_resolutions_a_file_key_can_have() {
+    for (label, key_path, resolution) in [
+        ("directory", "packages/local", "{type: directory, directory: packages/local}"),
+        (
+            "tarball",
+            "packages/local.tgz",
+            "{integrity: sha512-deadbeef, tarball: 'file:packages/local.tgz'}",
+        ),
+        ("integrity-only tarball", "packages/local.tgz", "{integrity: sha512-deadbeef}"),
+        ("custom", "packages/local", "{type: 'custom:vendored', id: local-pkg}"),
+    ] {
+        let lockfile = file_key_lockfile(key_path, resolution);
+        crate::verify_lockfile_resolution_shapes(&lockfile).expect(label);
+        verify_lockfile_local_resolutions(&lockfile, None).expect(label);
     }
 }
 
