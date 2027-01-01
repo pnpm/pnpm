@@ -104,20 +104,11 @@ impl WhyArgs {
         let finders = resolve_finders(state.config, state.lockfile_dir(), &self.find_by).await?;
 
         let trees = if state.config.recursive && !state.config.shares_one_lockfile() {
-            let Some(trees) = self.trees_for_dedicated_lockfiles(&state, &finders).await? else {
-                return Ok(());
-            };
-            trees
+            self.trees_for_dedicated_lockfiles(&state, &finders).await?
         } else {
             let lockfile_dir = state.lockfile_dir().to_path_buf();
             let project_dirs = state_project_dirs(&state, &lockfile_dir)?;
-            let Some(trees) =
-                self.trees_for_lockfile(state.config, &lockfile_dir, &project_dirs, &finders)
-                    .await?
-            else {
-                return Ok(());
-            };
-            trees
+            self.trees_for_lockfile(state.config, &lockfile_dir, &project_dirs, &finders).await?
         };
 
         print_output(&self.render(&trees));
@@ -142,24 +133,17 @@ impl WhyArgs {
         let finders = resolve_finders(config, &global_pkg_dir, &self.find_by).await?;
         let install_dirs =
             pnpm_global::find_global_install_dirs(&global_pkg_dir, &[]).into_diagnostic()?;
-        let mut any_lockfile = false;
         let mut trees = Vec::new();
         for install_dir in &install_dirs {
             let group_config = global_install_dir_config(config, install_dir);
-            if let Some(group_trees) = self.trees_for_lockfile(
+            let group_trees = self.trees_for_lockfile(
                 &group_config,
                 install_dir,
                 std::slice::from_ref(install_dir),
                 &finders,
             )
-            .await?
-            {
-                any_lockfile = true;
-                trees.extend(group_trees);
-            }
-        }
-        if !any_lockfile {
-            return Ok(());
+            .await?;
+            trees.extend(group_trees);
         }
         let merged = merge_trees(trees);
         print_output(&self.render(&merged));
@@ -170,7 +154,7 @@ impl WhyArgs {
         &self,
         state: &State,
         finders: &[FinderHandle],
-    ) -> miette::Result<Option<Vec<DependentsTree>>> {
+    ) -> miette::Result<Vec<DependentsTree>> {
         let project_dir = state.project_dir();
         let workspace_root = state.config.workspace_dir.as_deref().unwrap_or(project_dir);
         let (projects, _) = discover_workspace_projects(workspace_root, state.config)?;
@@ -180,7 +164,6 @@ impl WhyArgs {
             project_dir,
             AutoExcludeRoot::Disabled,
         )?;
-        let mut any_lockfile = false;
         let mut trees = Vec::new();
         for (selected_dir, project) in &selection.selected {
             let project_config = dedicated_project_config(
@@ -188,22 +171,16 @@ impl WhyArgs {
                 selected_dir,
                 project.package.manifest_name(),
             );
-            if let Some(project_trees) = self.trees_for_lockfile(
+            let project_trees = self.trees_for_lockfile(
                 &project_config,
                 selected_dir,
                 std::slice::from_ref(selected_dir),
                 finders,
             )
-            .await?
-            {
-                any_lockfile = true;
-                trees.extend(project_trees);
-            }
+            .await?;
+            trees.extend(project_trees);
         }
-        if !any_lockfile {
-            return Ok(None);
-        }
-        Ok(Some(merge_trees(trees)))
+        Ok(merge_trees(trees))
     }
 
     async fn trees_for_lockfile(
@@ -212,7 +189,7 @@ impl WhyArgs {
         lockfile_dir: &Path,
         project_dirs: &[PathBuf],
         finders: &[FinderHandle],
-    ) -> miette::Result<Option<Vec<DependentsTree>>> {
+    ) -> miette::Result<Vec<DependentsTree>> {
         let loaded = LoadedState::load(
             lockfile_dir,
             Some(config.modules_dir.as_path()),
@@ -220,7 +197,7 @@ impl WhyArgs {
             &config.wanted_lockfile_selection(),
         )?;
         let Some(env) = loaded.env_for_config(lockfile_dir, config) else {
-            return Ok(None);
+            return Ok(Vec::new());
         };
         let lockfile = env.current_lockfile;
         let importer_info = collect_importer_info(lockfile, lockfile_dir);
@@ -237,14 +214,14 @@ impl WhyArgs {
             },
         );
         let searcher = self.searcher(&env, &graph, finders, config.frozen_store).await?;
-        Ok(Some(build_dependents_tree(&BuildDependentsOptions {
+        Ok(build_dependents_tree(&BuildDependentsOptions {
             env: &env,
             graph: &graph,
             search: &searcher,
             importer_info: &importer_info,
             manifest_fields: &[],
             dependency_specifiers: self.dependency_specifiers(),
-        })))
+        }))
     }
 
     fn bound_peer_edges(&self) -> BoundPeerEdges {

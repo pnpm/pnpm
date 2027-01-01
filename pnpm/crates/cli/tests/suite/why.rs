@@ -89,6 +89,10 @@ fn recursive_why_uses_the_active_dedicated_lockfile() {
         pacquet(&workspace, ["why", DEP]).output().expect("run why before install");
     assert!(before_install.status.success(), "why without lockfiles should succeed");
     assert!(before_install.stdout.is_empty(), "no output before install");
+    pacquet(&workspace, ["-r", "why", DEP, "--json"])
+        .assert()
+        .success()
+        .stdout("[]\n");
 
     pacquet(&workspace, ["install"]).assert().success();
 
@@ -305,6 +309,10 @@ fn why_without_lockfile_returns_empty() {
     assert!(output.status.success(), "why without lockfile should succeed like pnpm: {output:?}");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.is_empty(), "should produce no output without lockfile: {stdout}");
+    pacquet(&workspace, ["why", PKG, "--json"])
+        .assert()
+        .success()
+        .stdout("[]\n");
 }
 
 #[test]
