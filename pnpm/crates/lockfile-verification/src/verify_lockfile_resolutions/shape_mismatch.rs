@@ -3,6 +3,7 @@ use pnpm_lockfile::{
     PkgNameVerPeer,
     Prefix,
     VersionPart,
+    is_tarball_filename,
 };
 
 use super::{
@@ -30,6 +31,8 @@ use super::{
 ///   `crate:` key;
 /// - a local-filesystem resolution (`directory` or `file:` tarball) must have
 ///   a `file:` key whose workspace containment agrees with its target path;
+/// - a `file:` key must have a local-filesystem or custom resolution, or an
+///   integrity-only one if it names a tarball;
 /// - a local-git resolution must have a matching `git+file:` key.
 pub(super) fn shape_mismatch_reason(
     key: &PkgNameVerPeer,
@@ -108,12 +111,20 @@ pub(super) fn file_key_mismatches_local_target(
             }
             !file_url_matches_target(key_path, tar_path, shape_ctx)
         }
-        LockfileResolution::Variations(variations) => variations.variants
-            .iter()
-            .any(|variant| {
-                file_key_mismatches_local_target(key_path, &variant.resolution, shape_ctx)
-            }),
-        LockfileResolution::Git(_) => true,
-        _ => false,
+        LockfileResolution::Variations(variations) => {
+            variations.variants.is_empty()
+                || variations.variants
+                    .iter()
+                    .any(|variant| {
+                        file_key_mismatches_local_target(key_path, &variant.resolution, shape_ctx)
+                    })
+        }
+        // A local tarball entry may record only its integrity.
+        LockfileResolution::Registry(_) => !is_tarball_filename(key_path),
+        // Only a fetcher from the project's own pnpmfile can fetch it.
+        LockfileResolution::Custom(_) => false,
+        LockfileResolution::Binary(_)
+        | LockfileResolution::Crate(_)
+        | LockfileResolution::Git(_) => true,
     }
 }
