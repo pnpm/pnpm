@@ -11,6 +11,7 @@ use axum::{
         header,
     },
 };
+use flate2::read::GzDecoder;
 use pnpr::{
     AuthState,
     router_with_auth,
@@ -19,6 +20,7 @@ use pnpr_maven::checksums::{
     ArtifactDigests,
     ChecksumAlgorithm,
 };
+use std::io::Read;
 use tempfile::TempDir;
 use tower::ServiceExt;
 
@@ -355,4 +357,49 @@ async fn uncached_upstream_serves_fresh_snapshot_artifact_and_checksum_sidecar()
         .unwrap();
     assert_eq!(resp_jar2.status(), StatusCode::OK);
     assert_eq!(body_bytes(resp_jar2.into_body()).await, v2_jar);
+}
+
+#[tokio::test]
+async fn upstream_artifact_is_complete_when_compressed_on_a_cache_miss() {
+    let mut upstream = mockito::Server::new_async().await;
+    let tmp = TempDir::new().unwrap();
+    let config = maven_config(tmp.path().join("storage"), &format!("{}/", upstream.url()));
+    let app = router_with_auth(config, AuthState::in_memory());
+
+    let pom = pom_xml("org.example", "lib", "1.0.0");
+    let sha256 = ArtifactDigests::compute_all(&pom)
+        .get(ChecksumAlgorithm::Sha256)
+        .unwrap()
+        .to_owned();
+    let _sha256_mock = upstream
+        .mock("GET", "/org/example/lib/1.0.0/lib-1.0.0.pom.sha256")
+        .with_body(sha256)
+        .create_async()
+        .await;
+    let pom_mock = upstream
+        .mock("GET", "/org/example/lib/1.0.0/lib-1.0.0.pom")
+        .with_body(&pom)
+        .expect(1)
+        .create_async()
+        .await;
+
+    for source in ["upstream", "cache"] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::get("/maven/org/example/lib/1.0.0/lib-1.0.0.pom")
+                    .header(header::ACCEPT_ENCODING, "gzip")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "{source}");
+        assert_eq!(response.headers()[header::CONTENT_ENCODING], "gzip", "{source}");
+        let gzipped = body_bytes(response.into_body()).await;
+        let mut decoded = Vec::new();
+        GzDecoder::new(&gzipped[..]).read_to_end(&mut decoded).unwrap();
+        assert_eq!(decoded, pom, "{source}");
+    }
+    pom_mock.assert_async().await;
 }

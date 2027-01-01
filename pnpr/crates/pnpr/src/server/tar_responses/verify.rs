@@ -64,7 +64,8 @@ pub(super) fn verified_body(
             }
         }
     });
-    Body::from_stream(chunks)
+    // `unfold` panics when polled after it ends, as a compression layer does.
+    Body::from_stream(chunks.fuse())
 }
 
 /// Feeds every byte read through it into an [`IntegrityChecker`], when there

@@ -9,6 +9,7 @@ use axum::http::{
     HeaderMap,
     header,
 };
+use futures_util::StreamExt;
 use std::io::Write;
 
 fn gzip(bytes: &[u8]) -> Vec<u8> {
@@ -262,4 +263,33 @@ async fn a_tar_response_decodes_only_with_a_permit() {
     assert!(!read.is_finished(), "no decode runs while every permit is taken");
     drop(held);
     assert_eq!(read.await.unwrap().unwrap().to_vec(), tar);
+}
+
+#[tokio::test]
+async fn a_verified_body_stays_ended_when_polled_again() {
+    let bytes = b"tarball bytes";
+    let temp = tempfile::TempDir::new().unwrap();
+    let storage = pnpr_storage::Storage::new(
+        &pnpr_config::HostedStoreConfig::Fs,
+        temp.path().join("storage"),
+        temp.path().join("cache"),
+        &pnpr_config::DatabaseBackend::Sqlite(temp.path().join("metadata.sqlite")),
+    )
+    .unwrap();
+    let stale = super::verify::StaleTgz {
+        storage,
+        name: None,
+        cached: None,
+        runtime: tokio::runtime::Handle::current(),
+    };
+    let expected = pnpm_checkable_integrity::OwnedCheckableIntegrity::new(ssri::Integrity::from(
+        bytes.as_slice(),
+    ));
+    assert!(expected.is_some());
+
+    let body = super::verify::verified_body(axum::body::Body::from(&bytes[..]), expected, stale);
+    let mut chunks = body.into_data_stream();
+    assert_eq!(chunks.next().await.unwrap().unwrap(), bytes.as_slice());
+    assert!(chunks.next().await.is_none());
+    assert!(chunks.next().await.is_none());
 }
