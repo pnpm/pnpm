@@ -153,6 +153,36 @@ async fn caches_can_resolve_per_alias_and_specifier() {
     assert_eq!(resolver.can_resolve_calls.load(Ordering::SeqCst), 2);
 }
 
+/// Regression test for pnpm/pnpm#19558.
+#[tokio::test]
+async fn asks_can_resolve_again_when_any_wanted_field_differs() {
+    let resolver = Arc::new(ScriptedResolver::answering(valid_response()));
+    let adapter = CustomResolverAdapter::new(Arc::clone(&resolver) as Arc<dyn CustomResolver>);
+    let opts = ResolveOptions::default();
+    let base = wanted("foo", "custom:foo");
+    let distinct = [
+        base.clone(),
+        WantedDependency { optional: Some(false), ..base.clone() },
+        WantedDependency { optional: Some(true), ..base.clone() },
+        WantedDependency { injected: Some(true), ..base.clone() },
+        WantedDependency { prev_specifier: Some("^1.0.0".to_string()), ..base },
+        wanted("foo@custom", "foo"),
+        wanted("foo", "custom@foo"),
+    ];
+
+    for wanted_dependency in distinct.iter().chain(&distinct) {
+        adapter.resolve(wanted_dependency, &opts).await.unwrap();
+    }
+
+    let expected: Vec<Value> = distinct
+        .iter()
+        .map(CustomResolverAdapter::wanted_to_value)
+        .collect();
+    let seen_wanted = resolver.seen_wanted.lock().unwrap();
+    dbg!(&*seen_wanted, &expected);
+    assert_eq!(*seen_wanted, expected);
+}
+
 #[tokio::test]
 async fn errors_when_id_is_missing() {
     let adapter = CustomResolverAdapter::new(Arc::new(ScriptedResolver::answering(json!({
