@@ -237,8 +237,23 @@ fn force_symlink_inner(
 
     match initial_err.kind() {
         io::ErrorKind::NotFound => {
+            if tried.created_parent {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    format!(
+                        "Error while trying to symlink {target:?} to {link:?}. The link path is \
+                         still not found after creating its parent directory. \
+                         Details: {initial_err}",
+                    ),
+                ));
+            }
             create_symlink_parent(target, link)?;
-            return force_symlink_inner(target, link, tried, create_symlink);
+            return force_symlink_inner(
+                target,
+                link,
+                TriedOnce { created_parent: true, ..tried },
+                create_symlink,
+            );
         }
         io::ErrorKind::AlreadyExists | io::ErrorKind::IsADirectory => {}
         _ => return Err(initial_err),
