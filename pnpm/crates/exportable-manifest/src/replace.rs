@@ -6,7 +6,7 @@
 //!   Resolves `workspace:` specs against the dependency's already-
 //!   installed `package.json` in `node_modules`.
 //! - [`replace_workspace_protocol_peer_dependency`], the
-//!   peer-dependency form. Accepts the broader `>=`/`<=`/`>`/`<`
+//!   peer-dependency form. Accepts the broader `>=`/`<=`/`>`/`<`/`=`
 //!   comparators allowed in peer specs and rewrites every
 //!   `workspace:` segment in place so a compound `a || workspace:>=`
 //!   round-trips correctly.
@@ -155,7 +155,7 @@ pub fn replace_workspace_protocol(
 ///
 /// `peerDependencies` allows compound ranges (`workspace:>= || ^3.9.0`),
 /// so this helper accepts the broader comparator set (`>=`, `<=`, `>`,
-/// `<` alongside `^`, `~`, `*`) and rewrites every `workspace:`
+/// `<`, `=` alongside `^`, `~`, `*`) and rewrites every `workspace:`
 /// segment in place rather than swapping the whole string.
 pub fn replace_workspace_protocol_peer_dependency(
     dep_name: &str,
