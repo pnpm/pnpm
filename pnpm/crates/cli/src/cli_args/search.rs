@@ -36,6 +36,7 @@ use serde::{
     Deserialize,
     Serialize,
 };
+use std::borrow::Cow;
 
 #[derive(Debug, Display, Error, Diagnostic)]
 #[non_exhaustive]
@@ -205,7 +206,6 @@ async fn search_request_failed(response: reqwest::Response) -> SearchError {
 }
 
 fn format_package(pkg: &SearchPackage) -> String {
-    let author = author_name(pkg);
     let date = pkg.date
         .as_deref()
         .and_then(|date_str| date_str.split('T').next())
@@ -223,8 +223,8 @@ fn format_package(pkg: &SearchPackage) -> String {
     if !date.is_empty() {
         version_line.push(format!("published {date}"));
     }
-    if !author.is_empty() {
-        version_line.push(format!("by {}", sanitize(&author)));
+    if let Some(author) = author_name(pkg) {
+        version_line.push(format!("by {author}"));
     }
     lines.push(version_line.join(" "));
 
@@ -244,7 +244,7 @@ fn format_package(pkg: &SearchPackage) -> String {
         let sanitized_keywords: Vec<String> = keywords
             .iter()
             .map(|keyword| sanitize(keyword))
-            .map(std::borrow::Cow::into_owned)
+            .map(Cow::into_owned)
             .collect();
         lines.push(format!("Keywords: {}", sanitized_keywords.join(", ")));
     }
@@ -254,18 +254,21 @@ fn format_package(pkg: &SearchPackage) -> String {
     lines.join("\n")
 }
 
-/// The publisher stands in for a package that names no author.
-fn author_name(pkg: &SearchPackage) -> String {
-    if let Some(ref author_info) = pkg.author {
-        return match author_info {
-            AuthorInfo::Object(author_obj) => author_obj.name.clone(),
-            AuthorInfo::String(author_str) => author_str.clone(),
-        };
-    }
-    pkg.publisher
+/// The sanitized name to credit. The publisher stands in for a package whose
+/// author has no visible name.
+fn author_name(pkg: &SearchPackage) -> Option<Cow<'_, str>> {
+    let author = pkg.author
         .as_ref()
-        .map(|publisher| publisher.username.clone())
-        .unwrap_or_default()
+        .map(|author| match author {
+            AuthorInfo::Object(author) => author.name.as_str(),
+            AuthorInfo::String(author) => author.as_str(),
+        });
+    let publisher = pkg.publisher.as_ref().map(|publisher| publisher.username.as_str());
+    [author, publisher]
+        .into_iter()
+        .flatten()
+        .map(sanitize)
+        .find(|name| !name.trim().is_empty())
 }
 
 fn bold(text: &str) -> String {
