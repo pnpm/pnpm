@@ -45,9 +45,10 @@ pub(crate) fn generate_pwsh_shim_for_target(
 
     match runtime {
         Some(ScriptRuntime { prog: Some(prog), args, .. }) => {
+            let suffix = if super::sh::strip_exe_suffix(prog).is_some() { "" } else { "$exe" };
             let prog = pwsh_escape_double_quoted(prog);
-            let long_prog = format!(r#""$basedir/{prog}$exe""#);
-            let prog_quoted = format!(r#""{prog}$exe""#);
+            let long_prog = format!(r#""$basedir/{prog}{suffix}""#);
+            let prog_quoted = format!(r#""{prog}{suffix}""#);
             writeln!(pwsh).unwrap();
             writeln!(pwsh, "$ret=0").unwrap();
             writeln!(pwsh, "if (Test-Path {long_prog}) {{").unwrap();
