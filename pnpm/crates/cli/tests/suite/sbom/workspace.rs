@@ -15,6 +15,41 @@ use std::{
 };
 
 #[test]
+fn split_sbom_keeps_a_project_named_unknown() {
+    let tmp = copy_fixture("workspace-sbom-populated");
+    fs::write(tmp.path().join("package.json"), r#"{"private":true}"#).unwrap();
+    fs::write(tmp.path().join("app-a/package.json"), r#"{"name":"unknown","version":"1.2.3"}"#)
+        .unwrap();
+    let filtered = run_sbom_json(tmp.path(), "cyclonedx", &["--filter", "unknown"]);
+    let expected = &filtered["metadata"]["component"];
+    assert_eq!(expected["purl"], "pkg:npm/unknown@1.2.3");
+
+    let output = pacquet(
+        tmp.path(),
+        [
+            "sbom",
+            "--sbom-format",
+            "cyclonedx",
+            "--lockfile-only",
+            "--split",
+            "--out",
+            "out/%s-%v.json",
+        ],
+    )
+    .output()
+    .expect("run split sbom");
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let file = tmp.path().join("out/unknown-1.2.3.json");
+    let split: serde_json::Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+    assert_eq!(&split["metadata"]["component"], expected);
+    assert!(
+        !tmp.path()
+            .join("out/unknown-0.0.0.json")
+            .exists()
+    );
+}
+
+#[test]
 fn sbom_reads_json5_workspace_root_and_linked_metadata_from_a_member() {
     let tmp = copy_fixture("workspace-sbom-populated");
     fs::remove_file(tmp.path().join("package.json")).unwrap();

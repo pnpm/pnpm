@@ -147,6 +147,7 @@ fn component_walk_context<'a>(
 /// What the root manifest says about the SBOM's root component.
 struct RootMetadata {
     name: String,
+    has_name: bool,
     version: String,
     license: Option<String>,
     description: Option<String>,
@@ -161,11 +162,9 @@ impl RootMetadata {
         manifest: &serde_json::Value,
         root_manifest: Option<&serde_json::Value>,
     ) -> Self {
-        let name = manifest
-            .get("name")
-            .and_then(|v| v.as_str())
-            .unwrap_or("unknown")
-            .to_string();
+        let name = manifest.get("name").and_then(|v| v.as_str());
+        let has_name = name.is_some();
+        let name = name.unwrap_or("unknown").to_string();
         let version = manifest
             .get("version")
             .and_then(|v| v.as_str())
@@ -184,6 +183,7 @@ impl RootMetadata {
             repository: resolve(&["repository"], extract_repository),
             bugs_url: resolve(&["bugs"], extract_bugs_url),
             name,
+            has_name,
             version,
         }
     }
@@ -259,6 +259,7 @@ fn assemble_sbom_result(
         components: stores.components_map.into_values().collect(),
         relationships,
         root_name: root.name,
+        root_has_name: root.has_name,
         root_version: root.version,
         root_type: sbom_type,
         root_license: root.license,
