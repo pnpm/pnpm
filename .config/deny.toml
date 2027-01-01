@@ -122,107 +122,107 @@ exceptions = [
 [[licenses.clarify]]
 name = "pnpr"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
 
 [[licenses.clarify]]
 name = "pnpr-fixtures"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
 
 [[licenses.clarify]]
 name = "pnpr-auth"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
 
 [[licenses.clarify]]
 name = "pnpr-libsql"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
 
 [[licenses.clarify]]
 name = "pnpr-cargo"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
 
 [[licenses.clarify]]
 name = "pnpr-pypi"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
 
 [[licenses.clarify]]
 name = "pnpr-route"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
 
 [[licenses.clarify]]
 name = "pnpr-oci"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
 
 [[licenses.clarify]]
 name = "pnpr-maven"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
 
 [[licenses.clarify]]
 name = "pnpr-osv"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
 
 [[licenses.clarify]]
 name = "pnpr-pipeline-runs"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
 
 [[licenses.clarify]]
 name = "pnpr-search"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
 
 [[licenses.clarify]]
 name = "pnpr-shared-artifacts"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
 
 [[licenses.clarify]]
 name = "pnpr-storage"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
 
 [[licenses.clarify]]
 name = "pnpr-upstream"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
 
 [[licenses.clarify]]
 name = "pnpr-config"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
 
 [[licenses.clarify]]
 name = "pnpr-error"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
 
 [[licenses.clarify]]
 name = "pnpr-package-name"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
 
 [[licenses.clarify]]
 name = "pnpr-package-pattern"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
 
 [[licenses.clarify]]
 name = "pnpr-policy"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
 
 [[licenses.clarify]]
 name = "pnpr-registry"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
 
 [[licenses.clarify]]
 name = "ring"
@@ -289,4 +289,4 @@ bitbucket = []
 [[licenses.clarify]]
 name = "pnpr-sql"
 expression = "PolyForm-Noncommercial-1.0.0"
-license-files = [{ path = "../../LICENSE.md", hash = 0x652a978e }]
+license-files = [{ path = "../../LICENSE.md", hash = 0x4f148287 }]
