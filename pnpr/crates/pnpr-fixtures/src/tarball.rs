@@ -69,7 +69,9 @@ pub(super) fn build_tarball(
     gzip.finish().expect("finish gzip archive")
 }
 
-pub(super) const INJECTED_LICENSE: &str = include_str!("../../../../LICENSE");
+// A frozen copy of the root LICENSE: tests pin the integrity of these tarballs,
+// so an edit to the root LICENSE must not reach them.
+pub(super) const INJECTED_LICENSE: &str = include_str!("../../../.fixtures/LICENSE");
 
 // The bundle-dependency fixtures publish via a `prepublishOnly` install that
 // turns each into a self-contained workspace with no root LICENSE to copy, and
