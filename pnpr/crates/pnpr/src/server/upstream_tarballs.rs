@@ -86,7 +86,7 @@ pub(super) async fn serve_tarball_via_upstream(
         Ok(named) => named,
         Err(err) => return err.into_response(),
     };
-    let client = match authorized_upstream(state, identity, upstream) {
+    let client = match authorized_upstream(state, identity, upstream, &[name.as_str()]) {
         Ok(upstream) => upstream,
         Err(err) => return err.into_response(),
     };

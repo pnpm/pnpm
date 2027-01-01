@@ -337,7 +337,8 @@ impl VersionRequest<'_> {
         name: &CanonicalPackageName,
         tgz: &VersionTgz,
     ) -> (Response, TgzTrust) {
-        let upstream = match authorized_upstream(self.state, self.identity, upstream_name) {
+        let upstream =
+            match authorized_upstream(self.state, self.identity, upstream_name, &[name.as_str()]) {
             Ok(upstream) => upstream,
             Err(err) => return (err.into_response(), TgzTrust::Verified),
         };

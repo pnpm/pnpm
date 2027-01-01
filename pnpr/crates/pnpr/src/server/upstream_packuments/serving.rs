@@ -38,7 +38,7 @@ pub(in crate::server) async fn serve_packument_via_upstream(
     tarball_base: &str,
     view: DistView<'_>,
 ) -> Response {
-    let client = match authorized_upstream(state, identity, upstream) {
+    let client = match authorized_upstream(state, identity, upstream, &[name.as_str()]) {
         Ok(client) => client,
         Err(err) => return err.into_response(),
     };

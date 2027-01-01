@@ -219,7 +219,8 @@ impl VersionRequest<'_> {
             && let Some(cached) = cached
         {
             if let RegistrySource::Upstream(id) = source {
-                let upstream = authorized_upstream(self.state, self.identity, id)?;
+                let upstream =
+                    authorized_upstream(self.state, self.identity, id, &[name.as_str()])?;
                 crate::server::upstream_integrity::wait_for_pin(
                     self.state,
                     &cached.namespace,
@@ -247,7 +248,7 @@ impl VersionRequest<'_> {
         name: &CanonicalPackageName,
         cached: Option<&CachedPackument>,
     ) -> Option<(VersionTgz, Option<DistOrigin>)> {
-        let upstream = authorized_upstream(self.state, self.identity, id).ok()?;
+        let upstream = authorized_upstream(self.state, self.identity, id, &[name.as_str()]).ok()?;
         let generation = cached.map(|cached| {
             crate::server::upstream_packuments::upstream_package_generation(
                 self.state,
@@ -316,7 +317,7 @@ impl VersionRequest<'_> {
     ) -> Result<Option<CachedPackument>, RegistryError> {
         let RegistrySource::Upstream(id) = source else { return Ok(None) };
         authorize(self.state, self.identity, source, name.as_str(), Action::Read)?;
-        let upstream = authorized_upstream(self.state, self.identity, id)?;
+        let upstream = authorized_upstream(self.state, self.identity, id, &[name.as_str()])?;
         if !upstream.caches() {
             return Ok(None);
         }

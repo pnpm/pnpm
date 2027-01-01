@@ -90,7 +90,7 @@ pub(in crate::server) async fn reload_source_packument_lacking_version(
 ) -> Result<Option<Vec<u8>>, RegistryError> {
     let RegistrySource::Upstream(id) = source else { return Ok(None) };
     let namespace = upstream_cache_namespace(state, id);
-    let upstream = authorized_upstream(state, identity, id)?;
+    let upstream = authorized_upstream(state, identity, id, &[name.as_str()])?;
     reload_upstream_packument_lacking_version(state, &namespace, &upstream, name).await
 }
 

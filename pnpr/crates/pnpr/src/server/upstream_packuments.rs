@@ -362,7 +362,7 @@ pub(super) async fn load_upstream_packument_for(
     name: &CanonicalPackageName,
 ) -> Result<Option<LoadedPackument>, RegistryError> {
     let namespace = upstream_cache_namespace(state, upstream);
-    let upstream = authorized_upstream(state, identity, upstream)?;
+    let upstream = authorized_upstream(state, identity, upstream, &[name.as_str()])?;
     let ttl = upstream.packument_ttl().unwrap_or(state.inner.config.http.packument_ttl);
     load_upstream_packument(state, &namespace, &upstream, name, ttl).await
 }

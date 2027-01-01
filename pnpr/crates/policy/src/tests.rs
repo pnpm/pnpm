@@ -371,3 +371,41 @@ fn a_grant_for_one_name_is_found_among_grants_for_other_names() {
     assert!(reads("carol", "@acme/lib") && !reads("carol", "@acme/app"));
     assert!(reads("dave", "@acme/tool") && reads("dave", "@other/x") && !reads("dave", "@acme/x"));
 }
+
+#[test]
+fn cache_action_is_checked_and_refined_per_package() {
+    use crate::{
+        Action,
+        Grant,
+        GrantSpec,
+    };
+    use pnpr_registry::Ecosystem;
+
+    let grant = |name: &str, include: &[&str], actions: &[Action]| {
+        let spec = GrantSpec {
+            name: name.to_string(),
+            include: include
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+            exclude: Vec::new(),
+            subjects: actions
+                .iter()
+                .map(|action| ("bob".to_string(), *action))
+                .collect(),
+        };
+        Grant::compile(&spec, Ecosystem::Npm).unwrap()
+    };
+    let table = RuleTable::of_grants(
+        Vec::new(),
+        vec![
+            grant("approved", &["@approved/*"], &[Action::Read, Action::Cache]),
+            grant("frozen", &["@frozen/*"], &[Action::Read]),
+        ],
+    );
+    assert!(table.permits("@approved/pkg", Action::Cache, &user("bob"), false));
+    assert!(!table.permits("@frozen/secret", Action::Cache, &user("bob"), false));
+    assert!(table.any_admits(Action::Cache, &user("bob")));
+    assert!(!table.all_admit(Action::Cache, &user("bob")));
+    assert!(table.refines_action(Action::Cache));
+}

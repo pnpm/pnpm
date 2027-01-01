@@ -1074,3 +1074,56 @@ fn self_upstream_endpoint_uses_ecosystem_scoped_credentials() {
     assert_eq!(context.classify(&user("bob"), &url, Some("demo")), RouteClass::Public);
     assert_eq!(context.classify(&anon(), &url, Some("demo")), RouteClass::Public);
 }
+
+#[test]
+fn alias_selection_and_qualifier_enforce_cache_per_package() {
+    use pnpr_policy::{
+        Action,
+        Grant,
+        GrantSpec,
+    };
+    use pnpr_registry::Ecosystem;
+
+    let grant = |name: &str, include: &[&str], actions: &[Action]| {
+        let spec = GrantSpec {
+            name: name.to_string(),
+            include: include
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+            exclude: Vec::new(),
+            subjects: actions
+                .iter()
+                .map(|action| ("bob".to_string(), *action))
+                .collect(),
+        };
+        Grant::compile(&spec, Ecosystem::Npm).expect("test grant compiles")
+    };
+    let mut config = base_config();
+    let upstream = upstream_with_access("https://npm.corp.example/", "bob");
+    upstream.rules.set_grants(vec![
+        grant("approved", &["@approved/*"], &[Action::Read, Action::Cache]),
+        grant("frozen", &["@frozen/*"], &[Action::Read]),
+    ]);
+    config.routing.upstreams.insert("corp".to_string(), upstream);
+    let context = RouteContext::from_config(&config);
+
+    let approved =
+        context.select_alias(&user("bob"), "https://npm.corp.example/", Some("@approved/pkg"));
+    assert_eq!(approved.map(|alias| alias.name.as_str()), Some("corp"));
+    assert!(
+        context
+            .select_alias(&user("bob"), "https://npm.corp.example/", Some("@frozen/secret"))
+            .is_none(),
+    );
+    assert_eq!(
+        context.alias_package_qualifier("corp", Some("@frozen/secret")),
+        Some("@frozen/secret".to_string()),
+    );
+    let unqualified = PrivateAccessDescriptor::Alias {
+        alias: "corp".to_string(),
+        credential_digest: corp_credential(),
+        package: None,
+    };
+    assert!(!context.allows_descriptor(&user("bob"), &unqualified));
+}

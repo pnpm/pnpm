@@ -177,7 +177,7 @@ async fn serve_upstream_attestations(
     name: &CanonicalPackageName,
     version: &str,
 ) -> Response {
-    let upstream = match authorized_upstream(state, identity, source) {
+    let upstream = match authorized_upstream(state, identity, source, &[name.as_str()]) {
         Ok(u) => u,
         Err(err) => return err.into_response(),
     };
@@ -209,7 +209,7 @@ async fn serve_keys(state: &AppState, identity: &Identity, registry: Option<&str
     };
     let upstreams = upstream_sources(state, &target, Ecosystem::Npm);
     if let Some(upstream_name) = upstreams.first() {
-        let upstream = match authorized_upstream(state, identity, upstream_name) {
+        let upstream = match authorized_upstream(state, identity, upstream_name, &[]) {
             Ok(u) => u,
             Err(err) => return err.into_response(),
         };

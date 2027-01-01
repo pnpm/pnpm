@@ -242,7 +242,9 @@ impl ResolvedAlias {
     /// one without a package was recorded while every package had the same
     /// readers, and once they differ it names no package to check.
     pub(super) fn outgrew(&self, package: Option<&str>) -> bool {
-        package.is_none() && self.rules.refines_access()
+        package.is_none()
+            && (self.rules.refines_access()
+                || self.rules.refines_action(pnpr_policy::Action::Cache))
     }
 
     /// Whether `identity` may select this alias: it may read something

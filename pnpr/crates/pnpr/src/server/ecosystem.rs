@@ -202,7 +202,7 @@ pub(super) fn registry_requires_auth(
                 .is_some_and(|upstream| {
                     !upstream.public
                         || !upstream.rules.all_access_admit(&Identity::Anonymous)
-                        || !upstream.rules.any_admits(Action::Cache, &Identity::Anonymous)
+                        || !upstream.rules.all_admit(Action::Cache, &Identity::Anonymous)
                 }),
             Some(Registry::Router { .. }) | None => false,
         })
@@ -272,7 +272,7 @@ pub(super) fn upstream_for(
         return Err(RegistryError::NotFound);
     };
     authorize(state, identity, source, key.as_str(), Action::Read)?;
-    let upstream = authorized_upstream(state, identity, name)?;
+    let upstream = authorized_upstream(state, identity, name, &[key.as_str()])?;
     Ok((upstream, upstream_cache_namespace(state, name)))
 }
 

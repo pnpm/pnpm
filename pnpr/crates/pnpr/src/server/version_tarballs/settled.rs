@@ -369,7 +369,8 @@ impl VersionRequest<'_> {
         format: ResponseFormat,
     ) -> Result<Option<Response>, RegistryError> {
         authorize(self.state, self.identity, source, cache.name.as_str(), Action::Read)?;
-        let upstream = authorized_upstream(self.state, self.identity, cache.upstream)?;
+        let upstream =
+            authorized_upstream(self.state, self.identity, cache.upstream, &[cache.name.as_str()])?;
         let Some(SettledHit { tgz, blob, integrity, response }) =
             cache.by_version(self.version).await?
         else {

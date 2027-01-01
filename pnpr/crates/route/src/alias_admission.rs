@@ -29,7 +29,10 @@ impl RouteContext {
         self.upstream_claims(registry, package)
             && self.upstream_rules
                 .get(registry)
-                .is_none_or(|rules| rules.access_admits(package, identity))
+                .is_none_or(|rules| {
+                    rules.access_admits(package, identity)
+                        && rules.permits(package, pnpr_policy::Action::Cache, identity)
+                })
     }
 
     /// Reuse the cached resolution only if `identity` would *select*
@@ -91,8 +94,11 @@ impl RouteContext {
         package: Option<&str>,
     ) -> Option<String> {
         let package = package?;
-        let refined =
-            self.upstream_rules.get(alias).is_some_and(pnpr_policy::PackageRules::refines_access);
+        let refined = self.upstream_rules
+            .get(alias)
+            .is_some_and(|rules| {
+                rules.refines_access() || rules.refines_action(pnpr_policy::Action::Cache)
+            });
         (refined || self.earlier_alias_skips(alias, package)).then(|| package.to_string())
     }
 
