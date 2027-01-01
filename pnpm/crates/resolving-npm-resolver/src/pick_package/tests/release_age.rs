@@ -24,6 +24,7 @@ use crate::{
         load_meta,
     },
     pick_package::metadata_cache::PackageMetaCache,
+    pick_package_from_meta::RegistryPackageSpec,
 };
 use pnpm_network::{
     AuthHeaders,
@@ -930,8 +931,14 @@ async fn published_by_upgrade_of_a_lowest_version_mirror_pick_is_remembered_acro
 /// immature one that `minimumReleaseAgeExclude` lets through. The in-memory
 /// entry a pick without the exclusion promotes from that mirror must not
 /// answer an excluded pick with "no matching version".
+/// An excluded range pick must not get the stale version either.
 #[tokio::test]
 async fn published_by_mirror_pick_revalidates_a_later_excluded_immature_version() {
+    assert_later_excluded_pick_revalidates(version_spec("acme", "1.1.0")).await;
+    assert_later_excluded_pick_revalidates(range_spec("acme", "^1.0.0")).await;
+}
+
+async fn assert_later_excluded_pick_revalidates(excluded_spec: RegistryPackageSpec) {
     let mut server = mockito::Server::new_async().await;
     let network_mock = server
         .mock("GET", "/acme")
@@ -982,8 +989,7 @@ async fn published_by_mirror_pick_revalidates_a_later_excluded_immature_version(
     assert_eq!(first.picked_package.expect("picked").version.to_string(), "1.0.0");
 
     opts.policy.published_by_exclude = Some(&policy);
-    let second =
-        pick_package(&ctx, &version_spec("acme", "1.1.0"), &opts).await.expect("excluded pick");
+    let second = pick_package(&ctx, &excluded_spec, &opts).await.expect("excluded pick");
     assert_eq!(second.picked_package.expect("picked").version.to_string(), "1.1.0");
     network_mock.assert_async().await;
 }

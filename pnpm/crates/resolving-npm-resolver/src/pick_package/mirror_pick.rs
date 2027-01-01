@@ -268,9 +268,7 @@ impl PickState<'_> {
     /// minimumReleaseAge as disabled, so the route never offers this
     /// shortcut for them: it must not bypass revalidation against
     /// potentially stale on-disk metadata. A mirror missing a version the
-    /// exclusion names is revalidated too. It is not promoted with its
-    /// mtime, so [`CacheHitCheck::decide`](super::route::CacheHitCheck::decide)
-    /// does not serve it to later picks either.
+    /// exclusion names is revalidated too.
     pub(super) async fn published_by_pick<Cache: PackageMetaCache>(
         &self,
         ctx: &PickPackageContext<'_, Cache>,

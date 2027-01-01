@@ -178,9 +178,10 @@ impl PackagePickPolicy<'_> {
     /// for the package. Those versions are on offer however new they are, so
     /// a document without one of them may predate its publish.
     pub(super) fn holds_excluded_versions(&self, meta: &Package) -> bool {
-        let excluded =
-            self.published_by_exclude.map_or(PolicyMatch::No, |policy| policy.matches(&meta.name));
-        let PolicyMatch::ExactVersions(versions) = excluded else {
+        let Some(PolicyMatch::ExactVersions(versions)) = self
+            .published_by_exclude
+            .map(|policy| policy.matches(&meta.name))
+        else {
             return true;
         };
         versions
