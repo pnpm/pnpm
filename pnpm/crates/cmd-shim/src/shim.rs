@@ -16,6 +16,7 @@ pub(crate) use relocatable::{
     is_relocatable_shim,
     is_within_root,
 };
+pub(crate) use replaced_batch::JUMP_OVER;
 pub use replaced_batch::end_replaced_cmd_shim_batch;
 pub use sh::{
     generate_sh_shim,
@@ -25,7 +26,7 @@ pub use sh::{
 };
 pub use sh_anchored_target::is_sh_shim_basedir_anchor_current;
 pub use sh_exec_lines::is_sh_shim_exec_current;
-#[cfg(target_family = "wasm")]
+#[cfg(any(all(test, unix), target_family = "wasm"))]
 pub(crate) use wasm::generate_wasm_shim;
 #[cfg(any(all(test, unix), target_family = "wasm"))]
 mod wasm;
@@ -47,6 +48,12 @@ use std::{
         PathBuf,
     },
 };
+
+/// The line a JavaScript launcher written by a WebAssembly build starts with.
+pub(crate) const WASM_SHIM_SHEBANG: &str = "#!/usr/bin/env node\n";
+
+/// Starts the line that holds the configuration of a JavaScript launcher.
+pub(crate) const WASM_SHIM_MARKER: &str = "// pnpm-wasm-shim=";
 
 /// Read up to 512 bytes of `path` and infer the runtime.
 ///

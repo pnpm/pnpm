@@ -228,7 +228,7 @@ fn wasm_shim_resolves_in_root(
 ) -> Option<bool> {
     let config = shim_content
         .lines()
-        .find_map(|line| line.strip_prefix("// pnpm-wasm-shim="))?;
+        .find_map(|line| line.strip_prefix(super::WASM_SHIM_MARKER))?;
     let Ok(config) = serde_json::from_str::<serde_json::Value>(config) else {
         return Some(false);
     };
