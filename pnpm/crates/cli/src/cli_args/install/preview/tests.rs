@@ -94,3 +94,21 @@ fn url_userinfo_is_not_a_package_name() {
     redact_reference(&mut url);
     assert_eq!(url, "https://x:8080/pkg.tgz");
 }
+
+#[test]
+fn literal_parentheses_in_requested_paths_are_not_peer_bindings() {
+    let path = "link:./lib(git://fixture?variant=local)";
+    let peer = "file:./lib(peer@https://example.invalid/tarball?variant=local)";
+    let mut preview = InstallPreviewDiff::default();
+    preview.lockfile.importers.push(SnapshotDiff {
+        id: ".".to_string(),
+        added: vec![("lib".to_string(), path.to_string())],
+        removed: Vec::new(),
+        updated: vec![("other".to_string(), peer.to_string(), path.to_string())],
+    });
+    redact_urls(&mut preview);
+    let importer = &preview.lockfile.importers[0];
+    assert_eq!(importer.added[0].1, path);
+    assert_eq!(importer.updated[0].1, peer);
+    assert_eq!(importer.updated[0].2, path);
+}

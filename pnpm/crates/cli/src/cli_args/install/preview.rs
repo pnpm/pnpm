@@ -144,18 +144,27 @@ fn redact_urls(preview: &mut InstallPreviewDiff) {
     for snapshot in &mut diff.updated_packages {
         redact_reference(&mut snapshot.id);
     }
-    for snapshot in diff.importers
-        .iter_mut()
-        .chain(&mut preview.resolved_importers)
-        .chain(&mut diff.updated_packages)
-    {
-        for (_, value) in snapshot.added.iter_mut().chain(&mut snapshot.removed) {
-            redact_reference(value);
-        }
-        for (_, from, to) in &mut snapshot.updated {
-            redact_reference(from);
-            redact_reference(to);
-        }
+    for snapshot in &mut diff.importers {
+        redact_dependencies(snapshot, redact_specifier);
+    }
+    for snapshot in preview.resolved_importers.iter_mut().chain(&mut diff.updated_packages) {
+        redact_dependencies(snapshot, redact_reference);
+    }
+}
+
+fn redact_dependencies(snapshot: &mut SnapshotDiff, redact: fn(&mut String)) {
+    for (_, value) in snapshot.added.iter_mut().chain(&mut snapshot.removed) {
+        redact(value);
+    }
+    for (_, from, to) in &mut snapshot.updated {
+        redact(from);
+        redact(to);
+    }
+}
+
+fn redact_specifier(value: &mut String) {
+    if !pnpm_local_spec::is_local_filesystem_specifier(value) {
+        redact_reference(value);
     }
 }
 
@@ -193,7 +202,11 @@ fn reference_url_offset(value: &str) -> usize {
                 !value[..index].contains(':')
                     && pnpm_local_spec::is_local_filesystem_specifier(&value[index + 1..])
             });
-    if local { pnpm_deps_path::remove_suffix(value).len() } else { 0 }
+    if !local {
+        return 0;
+    }
+    let offset = pnpm_deps_path::remove_suffix(value).len();
+    if value[offset..].contains('@') { offset } else { value.len() }
 }
 
 fn url_start(value: &str) -> Option<usize> {
