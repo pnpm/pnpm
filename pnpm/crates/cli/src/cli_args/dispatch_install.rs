@@ -42,7 +42,10 @@ use super::{
     install::{
         InstallArgs,
         InstallCommandArgs,
-        preview::InstallPreview,
+        preview::{
+            AddPreview,
+            InstallPreview,
+        },
     },
     pipelines::{
         AddPipeline,
@@ -104,20 +107,32 @@ pub(super) fn add<'a>(ctx: &RunCtx<'a>, mut args: AddArgs) -> miette::Result<Com
     Ok(Box::pin(async move {
         let (config_root, recursive_sort) =
             prepare_add_config(&args, cfg, dir, cli_dir, reporter, config_dependencies.is_none())?;
-        let update_check = update_notifier::spawn(cfg, reporter_emit(reporter));
-        let pipeline = AddPipeline {
-            args,
-            cfg,
-            config_root,
-            prefix: dir.to_path_buf(),
-            manifest_path: manifest_path.to_path_buf(),
-            recursive_sort,
-            config_dependencies,
-            ecosystem_packages,
+        let preview = args.install.preview.report.clone();
+        let update_check = if preview.is_none() {
+            update_notifier::spawn(cfg, reporter_emit(reporter))
+        } else {
+            None
         };
-        let added = Box::pin(pipeline.run::<CliReporter>()).await;
+        let added = Box::pin(
+            AddPipeline {
+                args,
+                cfg,
+                config_root,
+                prefix: dir.to_path_buf(),
+                manifest_path: manifest_path.to_path_buf(),
+                recursive_sort,
+                config_dependencies,
+                ecosystem_packages,
+            }
+            .run::<CliReporter>(),
+        )
+        .await;
         update_notifier::settle(update_check);
-        added
+        added?;
+        if let Some(preview) = preview {
+            preview.print();
+        }
+        Ok(())
     }))
 }
 
@@ -136,6 +151,12 @@ fn route_package_specifiers(args: &mut AddArgs) -> miette::Result<Vec<EcosystemP
         plan.take_rust_toolchains()?;
     }
     check_specifier_combination(args, &plan)?;
+    if args.install.preview.dry_run {
+        if !plan.ecosystem_packages.is_empty() {
+            miette::bail!("pnpm add --dry-run only supports package manifest dependencies");
+        }
+        args.install.preview.report = Some(AddPreview::default());
+    }
     if args.dependency_options.save_tool() {
         check_tool_selectors(&plan)?;
     } else {
@@ -165,6 +186,11 @@ fn prepare_add_config(
     }
     args.install.lockfile_dir.apply_to(cfg, dir);
     args.apply_cli_config(cfg);
+    if args.install.preview.dry_run {
+        super::add::allow_build::validate_allow_build(cfg, &args.install.allow_build)?;
+        let root = super::pipelines::preview_config_root(cfg, dir, reporter)?;
+        return Ok((root, recursive_sort));
+    }
     let config_root = derive_config_root(&mut *cfg, dir, reporter)
         .wrap_err("derive workspace root and package manager policy")?;
     // `allowBuilds` is persisted to `pnpm-workspace.yaml`, which stays

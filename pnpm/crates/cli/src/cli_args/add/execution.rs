@@ -6,6 +6,7 @@ use super::{
 };
 use crate::{
     cli_args::{
+        install::preview::AddPreview,
         pipelines::InstallFamilySelection,
         workspace_option::workspace_link_root,
     },
@@ -77,7 +78,7 @@ where
 {
     let package_names = [package_name.to_string()];
     Box::pin(add_packages::<Reporter, _>(
-        state,
+        AddTargets::single(state),
         &package_names,
         SaveRangeStyle::Default(range_spec_style),
         None,
@@ -170,9 +171,27 @@ impl RecordedPins {
     }
 }
 
-/// Add packages to `state`'s manifest and install them in one operation.
+pub(crate) struct AddTargets {
+    state: State,
+    selection: Option<InstallFamilySelection>,
+    preview: Option<AddPreview>,
+}
+
+impl AddTargets {
+    pub(crate) fn single(state: State) -> Self {
+        Self { state, selection: None, preview: None }
+    }
+
+    fn capture(&self) -> miette::Result<()> {
+        if let Some(preview) = &self.preview {
+            preview.capture(&self.state, self.selection.as_ref())?;
+        }
+        Ok(())
+    }
+}
+
 pub(crate) async fn add_packages<Reporter, DependencyGroupList>(
-    mut state: State,
+    targets: AddTargets,
     package_names: &[String],
     range_spec_style: SaveRangeStyle,
     save_catalog_name: Option<String>,
@@ -184,43 +203,40 @@ where
     Reporter: self::Reporter + 'static,
     DependencyGroupList: IntoIterator<Item = DependencyGroup>,
 {
+    let AddTargets { mut state, mut selection, preview } = targets;
     let lockfile_path = state.lockfile_path();
-    let State {
-        tarball_mem_cache,
-        http_client,
-        config,
-        manifest,
-        lockfile,
-        resolved_packages,
-        dedicated: _,
-        discovered_workspace: _,
-    } = &mut state;
-    let lockfile = command_lockfile(lockfile, &lockfile_path)?;
-
-    Add {
-        manifest,
+    let lockfile = command_lockfile(&state.lockfile, &lockfile_path)?;
+    let add = Add {
+        manifest: &mut state.manifest,
         options: pnpm_package_manager::AddOptions {
-            http_client,
-            config,
+            http_client: &state.http_client,
+            config: state.config,
             lockfile,
             package_names,
             range_spec_style,
-            resolved_packages,
+            resolved_packages: &state.resolved_packages,
             lockfile_only,
             save_types: groups.save_types,
         },
         resources: pnpm_package_manager::AddResources {
-            tarball_mem_cache: std::sync::Arc::clone(tarball_mem_cache),
-            http_client_arc: std::sync::Arc::clone(http_client),
+            tarball_mem_cache: std::sync::Arc::clone(&state.tarball_mem_cache),
+            http_client_arc: std::sync::Arc::clone(&state.http_client),
             dependency_groups: groups.save_target,
             included_groups: groups.included,
             save_catalog_name,
             supported_architectures,
             save_tool: groups.save_tool,
         },
+    };
+    let selected = selection.as_mut().map(InstallFamilySelection::selected_projects);
+    if let Some(preview) = preview {
+        let result = Box::pin(add.preview::<Reporter>(selected)).await?;
+        return preview.record(&state, selection.as_ref(), result);
     }
-    .run::<Reporter>()
-    .await
+    match selected {
+        Some(selected) => add.run_selected::<Reporter>(selected).await,
+        None => add.run::<Reporter>().await,
+    }
     .wrap_err("adding a new package")
 }
 
@@ -270,7 +286,7 @@ impl AddArgs {
     /// (see [`Self::workspace_link_targets`]), so a plan that runs the add
     /// once per project walks the workspace once.
     pub(crate) async fn run_with_link_targets<Reporter: self::Reporter + 'static>(
-        self,
+        mut self,
         state: State,
         config_dependencies: Option<BTreeMap<String, String>>,
         workspace_packages: Option<&WorkspacePackages>,
@@ -285,16 +301,15 @@ impl AddArgs {
                 .await;
         }
 
-        let supported_architectures =
-            self.supported_architectures.apply_to(state.config.supported_architectures.clone());
-
-        // `save-catalog` implies `--save-catalog-name=default`.
-        let save_catalog_name = self.effective_save_catalog_name(state.config);
-
-        let mut state = state;
-        let pins = record_package_manager_pins(&mut state, &self.package_names).await?;
+        let mut targets =
+            AddTargets { state, selection: None, preview: self.install.preview.report.take() };
+        targets.capture()?;
+        let pins = record_package_manager_pins(&mut targets.state, &self.package_names).await?;
         if pins.remaining.is_empty() {
-            pins.save(&mut state)?;
+            if let Some(preview) = &targets.preview {
+                return preview.record_manifests(&targets.state, None);
+            }
+            pins.save(&mut targets.state)?;
             pins.report::<Reporter>();
             return Ok(());
         }
@@ -303,70 +318,53 @@ impl AddArgs {
             None => pins.remaining.clone(),
         };
 
-        let range_spec_style = self.range_spec_style(state.config);
-        let dependency_options =
-            self.dependency_options.clone().with_save_peer_setting(state.config.save_peer);
-        let included_groups = self.included_groups(state.config);
-        let save_types = state.config.save_types;
-
-        // The install saves the manifest, so the declarations recorded
-        // above reach disk with the dependencies or not at all.
-        add_packages::<Reporter, _>(
-            state,
-            &package_names,
-            range_spec_style,
-            save_catalog_name,
-            self.install.lockfile_only,
-            supported_architectures,
-            dependency_options.add_groups(included_groups, save_types),
-        )
-        .await?;
-        pins.report::<Reporter>();
+        let preview = targets.preview.is_some();
+        Box::pin(self.install_packages::<Reporter>(targets, &package_names)).await?;
+        if !preview {
+            pins.report::<Reporter>();
+        }
         Ok(())
     }
 
     pub(crate) async fn run_selected<Reporter: self::Reporter + 'static>(
-        self,
-        mut state: State,
-        mut selection: InstallFamilySelection,
+        mut self,
+        state: State,
+        selection: InstallFamilySelection,
     ) -> miette::Result<()> {
         let package_names = self.selected_package_names(state.config, &selection)?;
+        let targets = AddTargets {
+            state,
+            selection: Some(selection),
+            preview: self.install.preview.report.take(),
+        };
+        targets.capture()?;
+        self.install_packages::<Reporter>(targets, &package_names).await
+    }
+
+    async fn install_packages<Reporter: self::Reporter + 'static>(
+        self,
+        targets: AddTargets,
+        package_names: &[String],
+    ) -> miette::Result<()> {
+        let state = &targets.state;
         let supported_architectures =
             self.supported_architectures.apply_to(state.config.supported_architectures.clone());
         let save_catalog_name = self.effective_save_catalog_name(state.config);
-        let dependency_groups = self.dependency_options
-            .clone()
-            .with_save_peer_setting(state.config.save_peer)
-            .save_target();
+        let range_spec_style = self.range_spec_style(state.config);
         let included_groups = self.included_groups(state.config);
-        let lockfile_path = state.lockfile_path();
-        let lockfile = command_lockfile(&state.lockfile, &lockfile_path)?;
-
-        Add {
-            manifest: &mut state.manifest,
-            options: pnpm_package_manager::AddOptions {
-                http_client: &state.http_client,
-                config: state.config,
-                lockfile,
-                package_names: &package_names,
-                range_spec_style: self.range_spec_style(state.config),
-                resolved_packages: &state.resolved_packages,
-                lockfile_only: self.install.lockfile_only,
-                save_types: state.config.save_types,
-            },
-            resources: pnpm_package_manager::AddResources {
-                tarball_mem_cache: std::sync::Arc::clone(&state.tarball_mem_cache),
-                http_client_arc: std::sync::Arc::clone(&state.http_client),
-                dependency_groups,
-                included_groups: Some(included_groups),
-                save_catalog_name,
-                supported_architectures,
-                save_tool: self.dependency_options.save_tool(),
-            },
-        }
-        .run_selected::<Reporter>(selection.selected_projects())
+        let groups = self.dependency_options
+            .with_save_peer_setting(state.config.save_peer)
+            .add_groups(included_groups, state.config.save_types);
+        add_packages::<Reporter, _>(
+            targets,
+            package_names,
+            range_spec_style,
+            save_catalog_name,
+            self.install.lockfile_only,
+            supported_architectures,
+            groups,
+        )
         .await
-        .wrap_err("adding a new package")
     }
 
     /// A package-manager pin belongs to the invoking project, not a filtered selection.

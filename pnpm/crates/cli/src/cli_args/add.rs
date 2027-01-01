@@ -15,6 +15,7 @@ pub(crate) use allow_build::{
 };
 pub(crate) use execution::{
     AddGroups,
+    AddTargets,
     add_package,
     add_packages,
 };

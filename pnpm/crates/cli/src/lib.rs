@@ -77,7 +77,6 @@ use miette::{
     IntoDiagnostic,
     set_panic_hook,
 };
-use parse_boundary::help_flags;
 use pnpm_diagnostics::install_report_handler;
 use pnpm_package_manager::configure_rayon_pool;
 use std::{
@@ -118,7 +117,7 @@ pub fn main() -> ExitCode {
     }
     // Tracing reads `TRACE`/`TRACE_FORMAT`, which `--env-file` may define,
     // so it starts only after the load.
-    if !launch.is_shim() && var_os("TRACE").is_some() && help_flags::requests_json(&argv) {
+    if !launch.is_shim() && var_os("TRACE").is_some() && parse_boundary::json_stdout(&argv) {
         pnpm_diagnostics::enable_tracing_by_env_to(std::io::stderr);
     } else {
         pnpm_diagnostics::enable_tracing_by_env();

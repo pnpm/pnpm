@@ -1,3 +1,5 @@
+mod add;
+
 use super::{
     installed_project,
     pnpm_at,
@@ -27,6 +29,10 @@ use std::{
 const PREVIEW: [&str; 3] = ["install", "--dry-run", "--json"];
 
 fn preview(workspace: &Path, args: &[&str]) -> Output {
+    run_preview(workspace, PREVIEW, args)
+}
+
+fn run_preview(workspace: &Path, command: [&str; 3], args: &[&str]) -> Output {
     let files = || {
         walk_files(workspace)
             .into_iter()
@@ -38,7 +44,7 @@ fn preview(workspace: &Path, args: &[&str]) -> Output {
     };
     let before = files();
     let output = pnpm_at(workspace)
-        .with_args(PREVIEW)
+        .with_args(command)
         .with_args(args)
         .output()
         .expect("run preview");

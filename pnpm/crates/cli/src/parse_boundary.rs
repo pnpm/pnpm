@@ -30,6 +30,18 @@ use std::{
     ffi::OsString,
 };
 
+/// Tracing starts before clap parses the command, including the first startup diagnostics.
+pub(crate) fn json_stdout(argv: &[OsString]) -> bool {
+    if !help_flags::json_enabled(argv) {
+        return false;
+    }
+    let from = PreCommandPrefixes::scan(argv).resume_at;
+    let Some(index) = next_positional_before_separator(argv, from, union_arity()) else {
+        return false;
+    };
+    matches!(argv[index].as_encoded_bytes(), b"help" | b"add" | b"install" | b"i")
+}
+
 /// Commands whose own arguments are unconditionally a foreign command line.
 ///
 /// pnpm's `SPECIALLY_ESCAPED_CMDS` is `run` / `dlx` / `with`; `exec` and

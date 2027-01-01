@@ -113,17 +113,28 @@ where
 
     /// Resolve a dry run and return the diff without printing the text report.
     pub async fn preview<Reporter: self::Reporter + 'static>(
+        self,
+        selection: Option<WorkspaceInstallSelection<'_>>,
+    ) -> Result<crate::InstallPreviewDiff, InstallError> {
+        self.preview_with_tool_resolver::<Reporter>(selection, None).await
+    }
+
+    pub(crate) async fn preview_with_tool_resolver<Reporter: self::Reporter + 'static>(
         mut self,
         selection: Option<WorkspaceInstallSelection<'_>>,
+        tool_resolver: Option<crate::SharedToolResolver>,
     ) -> Result<crate::InstallPreviewDiff, InstallError> {
         self.execution.dry_run = true;
         self.lockfile_policy.disable_optimistic_repeat = true;
         let preview = std::sync::OnceLock::new();
-        Box::pin(self.run_inner::<Reporter>(InstallRunOptions {
-            selection,
-            save: InstallSaveOptions { preview: Some(&preview), ..Default::default() },
-            ..Default::default()
-        }))
+        Box::pin(self.run_inner_with_tool_resolver::<Reporter>(
+            InstallRunOptions {
+                selection,
+                save: InstallSaveOptions { preview: Some(&preview), ..Default::default() },
+                ..Default::default()
+            },
+            tool_resolver,
+        ))
         .await?;
         Ok(preview.into_inner().unwrap_or_default())
     }

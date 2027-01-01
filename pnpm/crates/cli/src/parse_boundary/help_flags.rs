@@ -1,5 +1,4 @@
 use super::{
-    PreCommandPrefixes,
     next_positional_before_separator,
     union_arity,
 };
@@ -36,10 +35,6 @@ pub(crate) fn extract(argv: Vec<OsString>) -> Invocation {
         .map(|(_, token)| token)
         .collect();
     Invocation::TextHelp(argv)
-}
-
-pub(crate) fn requests_json(argv: &[OsString]) -> bool {
-    json_enabled(argv) && help_index(argv, PreCommandPrefixes::scan(argv).resume_at).is_some()
 }
 
 fn before_separator(argv: &[OsString]) -> &[OsString] {

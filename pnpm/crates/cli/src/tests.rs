@@ -65,7 +65,7 @@ fn help_as_a_script_argument_keeps_its_flags_after_prefix_removal() {
         argv(&["pnpm", "run", "help", "-a", "--all", "--json"]),
         argv(&["pnpm", "pm", "pm", "help", "--json"]),
     ] {
-        assert!(!crate::parse_boundary::help_flags::requests_json(&args));
+        assert!(!crate::parse_boundary::json_stdout(&args));
         let (args, _) = crate::pm_prefix::strip_prefix(args);
         let (command, prepared) = prepare_cli_argv(args.clone());
         let (_, prepared) =

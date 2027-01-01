@@ -59,13 +59,15 @@ pub(super) async fn pick_latest_range(
                     .map_err(AddError::MinimumReleaseAgeExclude)
                     .and_then(|policy| Ok((policy, add_trust_gate(inputs)?)))
                     .map(|policies| {
-                        LatestPicker::new(
+                        let mut picker = LatestPicker::new(
                             config,
                             inputs.add.http_client,
                             policies,
                             Arc::clone(&inputs.resolution.meta_cache),
                             Arc::clone(&inputs.resolution.fetch_locker),
-                        )
+                        );
+                        picker.dry_run = inputs.resolution.dry_run;
+                        picker
                     }),
             )
         })
@@ -164,13 +166,14 @@ pub(super) async fn pick_add_version(
         &resolution.fetch_locker,
         resolution.store_view(add.config),
     );
-    let opts = explicit_registry_pick_options(
+    let mut opts = explicit_registry_pick_options(
         add.config,
         pick.registry,
         &policy,
         pick.preferred_version_selectors,
         pick.latest_fallback,
     );
+    opts.request.dry_run = resolution.dry_run;
     let trust_gate = add_trust_gate(inputs)?;
     let trust_check = trust_gate.pre_install_check(add.config, pick.registry);
     pick_trusted_package(&ctx, pick.spec, &opts, trust_check).await

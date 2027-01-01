@@ -68,6 +68,11 @@ pub(crate) enum EntryPoint {
 
 impl EntryPoint {
     pub(crate) fn for_command(command: &CliCommand) -> miette::Result<Self> {
+        if let CliCommand::Add(add) = command
+            && add.requests_preview()?
+        {
+            return Ok(Self::InstallPreview);
+        }
         if let CliCommand::Install(install) = command
             && install.json
         {

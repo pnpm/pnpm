@@ -1,5 +1,8 @@
+pub use preview::AddPreview;
 pub use range_style::SaveRangeStyle;
 pub(crate) use specifier::path_save_specifier;
+
+mod preview;
 
 mod install;
 use install::{
@@ -422,6 +425,7 @@ fn begin<Reporter: self::Reporter>(add: AddOptions<'_>, owned: &AddOwned) {
 /// the packument cache, the fetch locker and the offline store view (opened
 /// on first use as well).
 struct AddResolution<'a> {
+    dry_run: bool,
     started_at: jiff::Timestamp,
     latest_picker: tokio::sync::OnceCell<LatestPicker<'a>>,
     meta_cache: std::sync::Arc<InMemoryPackageMetaCache>,
@@ -434,6 +438,7 @@ struct AddResolution<'a> {
 impl AddResolution<'_> {
     fn new(config: &Config) -> Self {
         Self {
+            dry_run: false,
             started_at: config.resolved_reference_time(),
             latest_picker: tokio::sync::OnceCell::new(),
             meta_cache: std::sync::Arc::new(InMemoryPackageMetaCache::default()),

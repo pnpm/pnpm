@@ -83,6 +83,7 @@ pub enum ResolveLatestError {
 /// plus one metadata cache and fetch locker whenever policy-aware resolution
 /// needs the packument.
 pub(crate) struct LatestPicker<'a> {
+    pub(crate) dry_run: bool,
     config: &'a Config,
     http_client: &'a ThrottledClient,
     policy: PickPolicy,
@@ -101,6 +102,7 @@ impl<'a> LatestPicker<'a> {
         fetch_locker: PackumentFetchLocker,
     ) -> Self {
         Self {
+            dry_run: false,
             config,
             http_client,
             policy,
@@ -158,7 +160,7 @@ impl<'a> LatestPicker<'a> {
                 trust_policy: Some(self.config.trust_policy),
             },
             request: pnpm_resolving_npm_resolver::MetadataPickRequest {
-                dry_run: false,
+                dry_run: self.dry_run,
                 optional: false,
                 refresh_metadata: false,
                 metadata_max_age: None,
