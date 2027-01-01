@@ -19,8 +19,8 @@ use super::{
     render_document,
     render_job,
     render_miss,
-    workers::Workers,
 };
+use crate::server::workers::Workers;
 use axum::body::Bytes;
 use jiff::Timestamp;
 use pnpr_config::Config;

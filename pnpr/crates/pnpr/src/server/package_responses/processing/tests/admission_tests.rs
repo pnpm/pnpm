@@ -2,10 +2,10 @@ use super::{
     super::{
         super::super::AppState,
         PackumentProcessing,
-        workers::Workers,
     },
     document,
 };
+use crate::server::workers::Workers;
 use pnpr_config::Config;
 use pnpr_fixtures::MockConfigPresets;
 use pnpr_package_name::CanonicalPackageName;
