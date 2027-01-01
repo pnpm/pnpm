@@ -9,6 +9,7 @@ use super::{
 use crate::{
     CafsFileInfo,
     PackageFilesIndex,
+    SYMLINK_MODE,
     SideEffectsDiff,
     StoreDir,
 };
@@ -1007,6 +1008,51 @@ fn side_effects_diff_overlay_matches() {
     // If an index file is modified, and the package does not declare build scripts:
     fs::write(package.join("index.js"), b"corrupted\n").unwrap();
     assert!(!package_dir_matches_index(&package, &index));
+}
+
+#[cfg(unix)]
+#[test]
+fn side_effects_symlink_is_matched_by_its_target() {
+    use std::os::unix::fs::symlink;
+
+    let dir = tempdir().unwrap();
+    let package = dir.path().join("pkg");
+    fs::create_dir_all(package.join("bin")).unwrap();
+    fs::create_dir_all(package.join("dist")).unwrap();
+    fs::write(package.join("dist/cli.js"), b"cli\n").unwrap();
+    let link = package.join("bin/cli");
+
+    for recorded in ["../dist/cli.js", "../dist", "../missing"] {
+        let mut index = index_with_one_file("bin/cli", b"original content\n");
+        let digest = sha512_hex(recorded.as_bytes());
+        let entry = info(&digest, recorded.len() as u64, SYMLINK_MODE, None);
+        index.side_effects = Some(HashMap::from([(
+            "linux-x64".to_string(),
+            SideEffectsDiff {
+                added: Some(HashMap::from([("bin/cli".to_string(), entry)])),
+                deleted: None,
+                remote_origin: None,
+            },
+        )]));
+
+        symlink(recorded, &link).unwrap();
+        assert!(package_dir_matches_index(&package, &index), "{recorded}");
+        fs::remove_file(&link).unwrap();
+
+        symlink(format!("./{recorded}"), &link).unwrap();
+        assert!(package_dir_matches_index(&package, &index), "unnormalized {recorded}");
+        fs::remove_file(&link).unwrap();
+
+        symlink("../dist/other.js", &link).unwrap();
+        assert!(!package_dir_matches_index(&package, &index), "retargeted {recorded}");
+        fs::remove_file(&link).unwrap();
+
+        fs::write(&link, recorded).unwrap();
+        assert!(!package_dir_matches_index(&package, &index), "a regular file for {recorded}");
+        fs::remove_file(&link).unwrap();
+
+        assert!(!package_dir_matches_index(&package, &index), "missing link to {recorded}");
+    }
 }
 
 #[test]

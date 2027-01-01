@@ -12,9 +12,13 @@ use crate::{
     CafsFileInfo,
     PackageFilesIndex,
     SideEffectsDiff,
+    add_files_from_dir::recordable_symlink_target,
 };
 
-use super::file_content_matches_digest;
+use super::{
+    file_content_matches_digest,
+    hash_matches,
+};
 
 /// Whether the materialized package under `dir` still matches the store
 /// row it was expanded from.
@@ -75,8 +79,24 @@ fn files_match(dir: &Path, files: &HashMap<String, CafsFileInfo>, algo: &str) ->
         .iter()
         .all(|(path, file)| {
             join_inside(dir.to_path_buf(), path)
-                .is_some_and(|path| file_content_matches_digest(&path, &file.digest, algo))
+                .is_some_and(|absolute| {
+                    if file.is_symlink() {
+                        symlink_matches_digest((&absolute, path), &file.digest, algo)
+                    } else {
+                        file_content_matches_digest(&absolute, &file.digest, algo)
+                    }
+                })
         })
+}
+
+/// Whether `absolute` is a symlink whose target, in its recorded form, has
+/// the hex `digest`. `relative` is the same link's path in the package.
+fn symlink_matches_digest((absolute, relative): (&Path, &str), digest: &str, algo: &str) -> bool {
+    algo == "sha512"
+        && recordable_symlink_target(absolute, relative)
+            .ok()
+            .flatten()
+            .is_some_and(|target| hash_matches(target.as_bytes(), digest))
 }
 
 fn index_requires_build(index: &PackageFilesIndex) -> bool {
