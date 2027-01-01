@@ -177,7 +177,7 @@ fn quote_sh_node_path_run(run: &[ShNodePathEntry]) -> String {
 fn write_sh_runtime_exec(sh: &mut String, prog: &str, args: &str, quoted: &QuotedTarget) {
     let prog_base = strip_exe_suffix(prog).unwrap_or(prog);
     let prog_has_exe = prog_base.len() != prog.len();
-    let prog_exe = if prog_has_exe { prog.to_string() } else { format!("{prog}.exe") };
+    let prog_exe = with_exe_suffix(prog, ".exe");
     let args = if prog_base.eq_ignore_ascii_case("cmd") {
         let (args, cmd_switch) = upper_case_cmd_switch(args);
         if let Some(cmd_switch) = cmd_switch {
@@ -387,6 +387,13 @@ pub(super) fn strip_exe_suffix(prog: &str) -> Option<&str> {
     prog.as_bytes()[suffix_start..]
         .eq_ignore_ascii_case(b".exe")
         .then(|| &prog[..suffix_start])
+}
+
+/// `prog` followed by `suffix`, unless `prog` already names an `.exe`. `suffix`
+/// is `.exe`, or the shell variable that holds it on Windows.
+pub(super) fn with_exe_suffix(prog: &str, suffix: &str) -> String {
+    let suffix = if strip_exe_suffix(prog).is_some() { "" } else { suffix };
+    format!("{prog}{suffix}")
 }
 
 /// Trailing `# cmd-shim-target=<target>` marker, naming the target relative

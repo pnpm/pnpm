@@ -654,6 +654,39 @@ fn generate_sh_shim_does_not_append_exe_twice() {
 }
 
 #[test]
+fn generate_cmd_shim_does_not_append_exe_twice() {
+    let target = Path::new("/proj/node_modules/foo/cli.js");
+    let shim = Path::new("/proj/node_modules/.bin/foo.cmd");
+    for prog in ["node.exe", "node.EXE"] {
+        let runtime =
+            ScriptRuntime { env: Vec::new(), prog: Some(prog.into()), args: String::new() };
+        let body = generate_cmd_shim(target, shim, Some(&runtime), &[], CmdShimBatch::Kept);
+        let expected = format!(
+            "@IF EXIST \"%~dp0\\{prog}\" (\r\n  \"%~dp0\\{prog}\"  \"%~dp0\\..\\foo\\cli.js\" %*\r\n) ELSE (\r\n  @SET PATHEXT=%PATHEXT:;.JS;=;%\r\n  {prog}  \"%~dp0\\..\\foo\\cli.js\" %*\r\n)\r\n",
+        );
+        assert!(body.contains(&expected), "body:\n{body}");
+    }
+}
+
+#[test]
+fn generate_pwsh_shim_does_not_append_exe_twice() {
+    let target = Path::new("/proj/node_modules/foo/cli.js");
+    let shim = Path::new("/proj/node_modules/.bin/foo.ps1");
+    for prog in ["node.exe", "node.EXE"] {
+        let runtime =
+            ScriptRuntime { env: Vec::new(), prog: Some(prog.into()), args: String::new() };
+        let body = generate_pwsh_shim(target, shim, Some(&runtime), &[]);
+        for expected in [
+            format!(r#"if (Test-Path "$basedir/{prog}") {{"#),
+            format!(r#"  & "$basedir/{prog}"  "$basedir/../foo/cli.js" $args"#),
+            format!(r#"  & "{prog}"  "$basedir/../foo/cli.js" $args"#),
+        ] {
+            assert!(body.contains(&expected), "{expected} is missing from body:\n{body}");
+        }
+    }
+}
+
+#[test]
 fn search_script_runtime_returns_none_when_runtime_unknown() {
     use tempfile::tempdir;
     let tmp = tempdir().unwrap();
