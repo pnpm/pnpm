@@ -22,6 +22,7 @@ dashmap = { workspace = true }
 derive_more = { workspace = true }
 dunce = { workspace = true }
 getrandom = { workspace = true }
+icu_normalizer = { workspace = true }
 miette = { workspace = true }
 pathdiff = { workspace = true }
 pnpm-crypto-hash = { workspace = true }

@@ -17,8 +17,12 @@ use crate::{
     CafsFileInfo,
     FilesMap,
 };
+use pnpm_fs::fold_path_names;
 use std::{
-    collections::HashMap,
+    collections::{
+        HashMap,
+        HashSet,
+    },
     fs,
     io,
     path::Path,
@@ -34,7 +38,7 @@ use std::{
 /// start, and never names a `node_modules` directory. The last rule keeps a
 /// restored link from resolving into the dependencies that pnpm links next to
 /// the package, even through another restored link. Reserved names match in
-/// any letter case, as they do on a case-insensitive filesystem.
+/// any spelling that [`fold_path_names`] folds to them.
 #[must_use]
 pub fn normalize_symlink_target(link_path: &str, target: &str) -> Option<String> {
     if !is_recordable_link_path(link_path) {
@@ -60,7 +64,7 @@ pub fn normalize_symlink_target(link_path: &str, target: &str) -> Option<String>
     if names.is_empty()
         || names
             .iter()
-            .any(|name| *name == ".." || name.eq_ignore_ascii_case("node_modules"))
+            .any(|name| *name == ".." || fold_path_names(name) == "node_modules")
     {
         return None;
     }
@@ -69,12 +73,19 @@ pub fn normalize_symlink_target(link_path: &str, target: &str) -> Option<String>
 }
 
 fn is_recordable_link_path(link_path: &str) -> bool {
-    let segments: Vec<&str> = link_path.split('/').collect();
-    segments
-        .iter()
-        .all(|segment| !matches!(*segment, "" | "." | "..") && !segment.contains(['\\', '\0']))
-        && !segments[0].eq_ignore_ascii_case("node_modules")
-        && !(segments.len() == 1 && segments[0].eq_ignore_ascii_case("package.json"))
+    let folded = fold_path_names(link_path);
+    is_plain_relative_path(link_path)
+        && folded != "package.json"
+        && folded.split('/').next() != Some("node_modules")
+}
+
+/// Whether `path` is a `/`-separated relative path in its only spelling: no
+/// empty, `.` or `..` segment, and no `\` or NUL.
+pub(crate) fn is_plain_relative_path(path: &str) -> bool {
+    !path.contains(['\\', '\0'])
+        && path
+            .split('/')
+            .all(|segment| !matches!(segment, "" | "." | ".."))
 }
 
 /// Read the target of a recorded symlink from its CAFS file, or `None` when
@@ -97,17 +108,36 @@ pub(crate) fn read_recorded_symlink_target(
 }
 
 /// Whether restoring `symlinks` next to `files` would write a file or a link
-/// below one of the links, which would let the write follow that link.
+/// below one of the links.
+///
+/// Links are compared in folded form on every host, because a link created
+/// below another one follows it. Files are imported before any link exists,
+/// so a file is compared in folded form only where the two paths usually name
+/// one entry. Elsewhere a directory `Lib` next to a link `lib` is restorable.
 pub(crate) fn writes_below_a_symlink<'a>(
     symlinks: &'a HashMap<String, String>,
-    files: impl Iterator<Item = &'a String>,
+    mut files: impl Iterator<Item = &'a String>,
 ) -> bool {
-    files
-        .chain(symlinks.keys())
-        .any(|path| {
-            path.match_indices('/')
-                .any(|(slash, _)| symlinks.contains_key(&path[..slash]))
+    let folded_links: HashSet<String> = symlinks
+        .keys()
+        .map(|link| fold_path_names(link))
+        .collect();
+    let is_below_folded_link = |path: &String| {
+        has_ancestor(&fold_path_names(path), |ancestor| folded_links.contains(ancestor))
+    };
+    symlinks.keys().any(is_below_folded_link)
+        || files.any(|file| {
+            if cfg!(target_os = "macos") {
+                is_below_folded_link(file)
+            } else {
+                has_ancestor(file, |ancestor| symlinks.contains_key(ancestor))
+            }
         })
+}
+
+fn has_ancestor(path: &str, matches: impl Fn(&str) -> bool) -> bool {
+    path.match_indices('/')
+        .any(|(slash, _)| matches(&path[..slash]))
 }
 
 /// A side-effects overlay: the post-build files resolved to CAFS paths, and

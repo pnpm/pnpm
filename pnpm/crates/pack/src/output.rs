@@ -7,7 +7,6 @@ use super::{
     canonicalize_output_key,
     manifest_entry::is_manifest_entry,
 };
-use icu_normalizer::DecomposingNormalizerBorrowed;
 use serde_json::Value;
 use std::{
     borrow::Cow,
@@ -240,19 +239,7 @@ impl<'name> OutputName<'name> {
 }
 
 fn folded_output_name(name: &OsStr) -> String {
-    DecomposingNormalizerBorrowed::new_nfd()
-        .normalize(&lowercase_output_name(name))
-        .into_owned()
-}
-
-fn lowercase_output_name(name: &OsStr) -> String {
-    // Lowercase each character on its own, because `str::to_lowercase`
-    // turns a word-final `Σ` into `ς`, which case folding maps to `σ`.
-    name.to_string_lossy()
-        .chars()
-        .flat_map(char::to_lowercase)
-        .map(|character| if character == 'ς' { 'σ' } else { character })
-        .collect()
+    pnpm_fs::fold_path_names(&name.to_string_lossy())
 }
 
 pub(super) fn output_could_be_packed(
