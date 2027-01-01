@@ -551,6 +551,9 @@ How grants are evaluated:
 - A caller who may `read` through an upstream but not `cache` gets what the
   cache holds, however old. A request that would need the upstream answers
   `403`. `cache` covers the same packages as the grant that gives it.
+- On an upstream with `search: true`, `cache` on any package lets npm search and
+  organization listings ask the upstream. npm search also takes `read` on every
+  package, and an organization listing takes `read` on any package.
 
 ### Default grants {#default-grants}
 
