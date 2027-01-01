@@ -80,6 +80,8 @@ fn json_lists_public_commands_and_aliases() {
     assert_eq!(json_help(&["--all", "help", "--json=true"]), help);
     assert_eq!(json_help(&["help", "--no-json", "--json", "--all=true"]), help);
     assert_eq!(help_stdout(&["help", "--json", "--no-json"]), help_stdout(&["help"]));
+    assert_eq!(help_stdout(&["--json", "help", "--no-json"]), help_stdout(&["help"]));
+    assert_eq!(help_stdout(&["--no-json", "help", "list"]), help_stdout(&["help", "list"]));
     let own_help = json_help(&["help", "help", "--json"]);
     assert_eq!(option(&own_help, "--json")["maxValues"], 0);
     assert_eq!(option(&own_help, "--all")["names"], json!(["--all", "-a"]));
@@ -235,11 +237,13 @@ fn json_help_keeps_debug_traces_on_stderr() {
 }
 
 #[test]
-fn json_help_rejects_missing_option_values_before_help_flags() {
+fn help_rejects_missing_option_values_before_help_flags() {
     let project = CommandTempCwd::init();
     for args in [
         &["help", "--filter", "--json", "install"][..],
         &["help", "--json", "--filter", "--all", "install"],
+        &["--filter", "--no-json", "help", "list"],
+        &["--filter", "--json", "help", "list", "--no-json"],
     ] {
         let output = pnpm_in(&project.workspace)
             .with_args(args)

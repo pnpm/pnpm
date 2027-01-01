@@ -11,11 +11,12 @@ use std::ffi::{
 
 pub(crate) enum Invocation {
     Standard(Vec<OsString>),
+    TextHelp(Vec<OsString>),
     JsonHelp(Vec<OsString>),
 }
 
-/// Only strip flags for clap's generated text help. JSON help parses its own flags.
-/// Clap's text help already lists all commands without the `--all` flag.
+/// Clap's generated text help treats flags after `help` as command names.
+/// Keep the prefix intact so clap can validate global option values.
 pub(crate) fn extract(argv: Vec<OsString>) -> Invocation {
     let Some(index) = help_index(&argv, 1) else {
         return Invocation::Standard(argv);
@@ -27,17 +28,14 @@ pub(crate) fn extract(argv: Vec<OsString>) -> Invocation {
     let argv = argv
         .into_iter()
         .enumerate()
-        .filter_map(|(position, token)| {
-            if position >= end {
-                return Some(token);
-            }
-            if json_flag(&token).is_some() {
-                return None;
-            }
-            (position <= index || !spells_all_flag(&token)).then_some(token)
+        .filter(|(position, token)| {
+            *position <= index
+                || *position >= end
+                || (json_flag(token).is_none() && !spells_all_flag(token))
         })
+        .map(|(_, token)| token)
         .collect();
-    Invocation::Standard(argv)
+    Invocation::TextHelp(argv)
 }
 
 pub(crate) fn requests_json(argv: &[OsString]) -> bool {

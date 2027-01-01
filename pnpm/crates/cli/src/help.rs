@@ -22,7 +22,6 @@ fn help_command() -> Command {
     let path = Arg::new("COMMAND")
         .num_args(0..)
         .help("Command and optional subcommands");
-    // The last JSON flag already selected this path. Keep earlier negations in place for value validation.
     let all = Arg::new("all")
         .short('a')
         .long("all")
@@ -30,21 +29,26 @@ fn help_command() -> Command {
         .overrides_with("all")
         .action(ArgAction::SetTrue)
         .help("List all available commands");
-    let json = Arg::new("json")
+    Command::new("help")
+        .about("Display help for pnpm or a command")
+        .disable_help_flag(true)
+        .args([path, all, json_option()])
+}
+
+// The last JSON flag already selected the output. Both spellings stay in place for value validation.
+fn json_option() -> Arg {
+    Arg::new("json")
         .long("json")
         .alias("no-json")
         .overrides_with("json")
         .action(ArgAction::SetTrue)
-        .help("Print help as JSON");
-    Command::new("help")
-        .about("Display help for pnpm or a command")
-        .disable_help_flag(true)
-        .args([path, all, json])
+        .help("Print help as JSON")
 }
 
 pub(crate) fn prepare(command: Command, argv: Vec<OsString>) -> Option<(Command, Vec<OsString>)> {
     match help_flags::extract(argv) {
         Invocation::Standard(argv) => Some((command, argv)),
+        Invocation::TextHelp(argv) => Some((command.arg(json_option().hide(true)), argv)),
         Invocation::JsonHelp(argv) => {
             print_json(command, argv);
             None
