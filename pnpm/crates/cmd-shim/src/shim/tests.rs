@@ -664,7 +664,7 @@ fn generate_pwsh_and_cmd_shims_do_not_append_exe_twice() {
         let pwsh = generate_pwsh_shim(target, shim, Some(&runtime), &[]);
         assert!(
             !pwsh.contains(&format!("{prog}$exe")),
-            "pwsh shim must not double suffix:\n{pwsh}"
+            "pwsh shim must not double suffix:\n{pwsh}",
         );
         assert!(pwsh.contains(&format!(r#""$basedir/{prog}""#)), "pwsh shim lost {prog}:\n{pwsh}");
         assert!(pwsh.contains(&format!(r#""{prog}""#)), "pwsh shim lost PATH {prog}:\n{pwsh}");
