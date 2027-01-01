@@ -4,10 +4,12 @@ use super::{
     Include,
     IncludeError,
     IncludeSource,
-    SETTINGS_FORBIDDEN_TO_PACKAGES,
     SettingSlot,
     WorkspaceIncludes,
-    selector::defined_slots,
+    selector::{
+        defined_slots,
+        reject_forbidden_package_slots,
+    },
 };
 use std::{
     collections::BTreeMap,
@@ -284,17 +286,8 @@ fn check_permitted(
         return Ok(());
     };
     let include = &includes[position];
-    if matches!(include.source, IncludeSource::Package(_))
-        && let SettingSlot::Setting(name) = slot
-        && SETTINGS_FORBIDDEN_TO_PACKAGES.contains(&name.as_str())
-    {
-        return Err(IncludeError::ForbiddenPackageSetting {
-            name: match &include.source {
-                IncludeSource::Package(name) => name.clone(),
-                IncludeSource::Local { .. } => include.source.to_string(),
-            },
-            setting: name.clone(),
-        });
+    if let IncludeSource::Package(name) = &include.source {
+        reject_forbidden_package_slots(name, std::slice::from_ref(slot))?;
     }
     if include.permits(key, slot) {
         return Ok(());

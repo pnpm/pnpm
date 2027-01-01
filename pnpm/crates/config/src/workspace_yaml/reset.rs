@@ -13,6 +13,7 @@ use crate::{
     },
     naming_cases::to_camel_case,
 };
+use pnpm_workspace::VIRTUAL_STORE_FIELD_ALIASES;
 use std::path::Path;
 
 type Reset = fn(&mut Config, &Config);
@@ -67,19 +68,6 @@ fn reset_fetch(config: &mut Config, defaults: &Config) {
     config.fetch_timeout = defaults.fetch_timeout;
     config.fetch_warn_timeout_ms = defaults.fetch_warn_timeout_ms;
     config.fetch_min_speed_ki_bps = defaults.fetch_min_speed_ki_bps;
-}
-
-fn reset_virtual_store(config: &mut Config, defaults: &Config, base_dir: &Path) {
-    config.enable_global_virtual_store = defaults.enable_global_virtual_store;
-    config.configured_virtual_store_dir = None;
-    config.virtual_store_dir_max_length = defaults.virtual_store_dir_max_length;
-    let virtual_store_dir_explicit = false;
-    let global_virtual_store_dir_explicit = false;
-    config.apply_global_virtual_store_derivation(
-        virtual_store_dir_explicit,
-        global_virtual_store_dir_explicit,
-    );
-    reanchor_lockfile_paths(config, base_dir);
 }
 
 fn reset_age_policy(config: &mut Config, defaults: &Config) {
@@ -297,7 +285,11 @@ impl WorkspaceSettings {
             "lockfileDir" => reset_lockfile_dir(config, base_dir),
             "modulesDir" | "virtualStoreDir" => reanchor_lockfile_paths(config, base_dir),
             "fetch" => reset_fetch(config, defaults),
-            "virtualStore" => reset_virtual_store(config, defaults, base_dir),
+            "virtualStore" => {
+                for (_, flat_setting) in VIRTUAL_STORE_FIELD_ALIASES {
+                    Self::reset_setting_to_default::<Sys>(config, defaults, flat_setting, base_dir);
+                }
+            }
             // Derived from the virtual store directory once that is settled.
             "globalVirtualStoreDir" => {}
             "packageLock" => {

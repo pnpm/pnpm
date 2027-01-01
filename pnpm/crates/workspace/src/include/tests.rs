@@ -1429,3 +1429,56 @@ fn a_config_dependency_delegated_trust_policy_owns_the_fields_it_sets() {
         assert_eq!(local_owner(&document, &setting(key)).as_deref(), Some("@acme/policy"));
     }
 }
+
+#[test]
+fn grouped_virtual_store_settings_cannot_override_another_owner() {
+    for (key, value) in [
+        ("virtualStoreType", "{type: global}"),
+        ("enableGlobalVirtualStore", "{type: global}"),
+        ("virtualStoreDir", "{dir: store}"),
+        ("virtualStoreDirMaxLength", "{dirMaxLength: 50}"),
+    ] {
+        let dir = workspace(&[
+            (
+                "pnpm-workspace.yaml",
+                &format!("include:\n  ./layout.yaml: [virtualStore]\n{key}: 1\n"),
+            ),
+            ("layout.yaml", &format!("virtualStore: {value}\n")),
+        ]);
+        let error = load(dir.path()).unwrap_err();
+        assert!(matches!(error, IncludeError::DuplicateSetting { .. }), "{key}: {error:?}");
+    }
+}
+
+#[test]
+fn an_included_virtual_store_section_rebases_its_dir() {
+    let dir = workspace(&[
+        ("pnpm-workspace.yaml", "include:\n  ./config/layout.yaml: [virtualStore]\n"),
+        ("config/layout.yaml", "virtualStore: {type: global, dir: .pnpm, dirMaxLength: 50}\n"),
+    ]);
+    let expected: yaml_serde::Value =
+        yaml_serde::from_str("virtualStore: {type: global, dir: config/.pnpm, dirMaxLength: 50}")
+            .unwrap();
+    assert_eq!(merged(dir.path()), expected);
+}
+
+#[test]
+fn a_config_dependency_cannot_set_the_virtual_store_dir() {
+    let root = POLICY_ROOT.replace("[", "[virtualStore, ");
+    let manifest_path = format!("{POLICY_DIR}/package.json");
+    let config_path = format!("{POLICY_DIR}/config.yaml");
+    let load_section = |section: &str| {
+        let dir = workspace(&[
+            ("pnpm-workspace.yaml", &root),
+            (&manifest_path, r#"{"name":"@acme/policy","pnpm":{"config":"./config.yaml"}}"#),
+            (&config_path, &format!("virtualStore: {section}\n")),
+        ]);
+        load(dir.path())
+    };
+    let error = load_section("{dir: store}").unwrap_err();
+    assert!(
+        matches!(&error, IncludeError::ForbiddenPackageSetting { setting, .. } if setting == "virtualStoreDir"),
+        "{error:?}",
+    );
+    load_section("{type: global, dirMaxLength: 50}").unwrap();
+}

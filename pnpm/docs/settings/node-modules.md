@@ -160,10 +160,9 @@ Groups the virtual store settings.
 
 ```yaml
 virtualStore:
-  type: global
-  dir: node_modules/.pnpm
-  dirMaxLength: 120
-  globalDir: ~/.pnpm-store/links
+  type: project
+  dir: .pnpm
+  dirMaxLength: 60
 ```
 
 | Field | Flat setting |
@@ -171,7 +170,8 @@ virtualStore:
 | `type` | [`virtualStoreType`](#virtualstoretype) |
 | `dir` | [`virtualStoreDir`](#virtualstoredir) |
 | `dirMaxLength` | [`virtualStoreDirMaxLength`](#virtualstoredirmaxlength) |
-| `globalDir` | [`globalVirtualStoreDir`](#globalvirtualstoredir) |
+
+`dir` is the location of the virtual store that `type` selects. With `type: global`, a [`globalVirtualStoreDir`](#globalvirtualstoredir) setting takes precedence over `dir`.
 
 Each field takes precedence over its flat setting in the same file. If you use included files, keep both spellings of a setting in the same file.
 

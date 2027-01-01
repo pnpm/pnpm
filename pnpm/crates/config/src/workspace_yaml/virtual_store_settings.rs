@@ -10,6 +10,8 @@ use serde::{
     Serialize,
 };
 
+/// The `virtualStore` section. Each field wins over its flat counterpart in
+/// [`VIRTUAL_STORE_FIELD_ALIASES`].
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VirtualStoreSettings {
@@ -17,11 +19,10 @@ pub struct VirtualStoreSettings {
     pub store_type: Option<VirtualStoreType>,
     pub dir: Option<String>,
     pub dir_max_length: Option<u64>,
-    pub global_dir: Option<String>,
 }
 
 impl WorkspaceSettings {
-    pub(crate) fn expand_virtual_store_delta(
+    pub(super) fn expand_virtual_store_delta(
         map: &mut serde_json::Map<String, serde_json::Value>,
     ) -> serde_json::Result<()> {
         let Some(value) = map.remove("virtualStore") else { return Ok(()) };
@@ -33,11 +34,10 @@ impl WorkspaceSettings {
         Ok(())
     }
 
-    pub(crate) fn flatten_virtual_store(&mut self) {
+    pub(super) fn flatten_virtual_store(&mut self) {
         let Some(section) = self.virtual_store.take() else { return };
         overlay_some(&mut self.virtual_store_type, section.store_type);
         overlay_some(&mut self.virtual_store_dir, section.dir);
         overlay_some(&mut self.virtual_store_dir_max_length, section.dir_max_length);
-        overlay_some(&mut self.global_virtual_store_dir, section.global_dir);
     }
 }

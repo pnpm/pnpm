@@ -80,15 +80,6 @@ impl Include {
         let Delegation::Listed(listed) = &self.delegation else {
             return true;
         };
-        // A config dependency may never define a setting that is forbidden to
-        // packages, even when it is expanded out of a grouped section such as
-        // `virtualStore`.
-        if matches!(self.source, IncludeSource::Package(_))
-            && let SettingSlot::Setting(name) = slot
-            && SETTINGS_FORBIDDEN_TO_PACKAGES.contains(&name.as_str())
-        {
-            return false;
-        }
         listed.iter().any(|listed| listed.covers(slot))
             || self.nested_policy_is_scoped(key, slot)
                 && listed
@@ -178,8 +169,8 @@ pub(super) fn defined_slots(key: &str, value: &Value) -> Vec<SettingSlot> {
                 ("ignoreAfter", "trustPolicyIgnoreAfter"),
             ],
         ),
-        "fetch" => add_fetch_slots(&mut slots, value),
-        "virtualStore" => add_virtual_store_slots(&mut slots, value),
+        "fetch" => add_section_slots(&mut slots, value, &FETCH_FIELD_ALIASES),
+        "virtualStore" => add_section_slots(&mut slots, value, &VIRTUAL_STORE_FIELD_ALIASES),
         _ => add_option_slots(&mut slots, key, value),
     }
     slots
@@ -222,45 +213,26 @@ pub const FETCH_FIELD_ALIASES: [(&[&str], &str); 7] = [
 
 /// The path of each field in the `virtualStore` section, with the flat
 /// setting it groups.
-pub const VIRTUAL_STORE_FIELD_ALIASES: [(&[&str], &str); 4] = [
+pub const VIRTUAL_STORE_FIELD_ALIASES: [(&[&str], &str); 3] = [
     (&["type"], "virtualStoreType"),
     (&["dir"], "virtualStoreDir"),
     (&["dirMaxLength"], "virtualStoreDirMaxLength"),
-    (&["globalDir"], "globalVirtualStoreDir"),
 ];
 
-fn add_fetch_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
-    for (path, alias) in FETCH_FIELD_ALIASES {
-        if defines_fetch_field(value, path) {
+fn add_section_slots(slots: &mut Vec<SettingSlot>, section: &Value, aliases: &[(&[&str], &str)]) {
+    for &(path, alias) in aliases {
+        if defines_field(section, path) {
             slots.push(SettingSlot::Setting(alias.to_owned()));
         }
     }
 }
 
-fn add_virtual_store_slots(slots: &mut Vec<SettingSlot>, value: &Value) {
-    if value.is_null() {
-        return;
-    }
-    for (field, alias) in [
-        ("type", "virtualStoreType"),
-        ("dir", "virtualStoreDir"),
-        ("dirMaxLength", "virtualStoreDirMaxLength"),
-        ("globalDir", "globalVirtualStoreDir"),
-    ] {
-        if value
-            .get(field)
-            .is_some_and(|field| !field.is_null())
-        {
-            slots.push(SettingSlot::Setting(alias.to_owned()));
-        }
-    }
-}
-
-fn defines_fetch_field(section: &Value, path: &[&str]) -> bool {
+fn defines_field(section: &Value, path: &[&str]) -> bool {
     let mut value = section;
     for field in path {
         match value.get(field) {
             Some(nested) => value = nested,
+            // A scalar `fetch.retries` holds `max`.
             None => return *field == "max" && !value.is_mapping() && !value.is_null(),
         }
     }
@@ -422,7 +394,10 @@ fn parse_delegation(spec: &str, delegation: &Value) -> Result<Delegation, Includ
     }
 }
 
-fn reject_forbidden_package_slots(name: &str, slots: &[SettingSlot]) -> Result<(), IncludeError> {
+pub(super) fn reject_forbidden_package_slots(
+    name: &str,
+    slots: &[SettingSlot],
+) -> Result<(), IncludeError> {
     let forbidden = slots
         .iter()
         .find_map(|slot| match slot {

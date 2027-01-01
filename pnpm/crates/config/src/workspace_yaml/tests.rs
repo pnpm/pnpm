@@ -92,3 +92,4 @@ mod no_proxy;
 
 mod side_effects_cache_exclude;
 mod side_effects_cache_key;
+mod virtual_store_section;

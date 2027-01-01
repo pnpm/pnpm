@@ -1208,3 +1208,55 @@ fn deleting_fetch_retries_max_handles_both_spellings() {
     }
     drop(root);
 }
+
+#[test]
+fn virtual_store_field_applies_and_guards_its_flat_settings() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let included = workspace.join("config/layout.yaml");
+    fs::create_dir(workspace.join("config")).unwrap();
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "include:\n  ./config/layout.yaml: [virtualStore]\n",
+    )
+    .unwrap();
+    fs::write(&included, "virtualStore:\n  type: global\n").unwrap();
+    for (key, value) in [("virtualStore.dir", "store"), ("virtualStore.dirMaxLength", "50")] {
+        pnpm_in(&workspace)
+            .with_args(["config", "set", "--location=project", key, value])
+            .assert()
+            .success();
+    }
+    let text = fs::read_to_string(&included).unwrap();
+    let saved: serde_json::Value = serde_saphyr::from_str(&text).unwrap();
+    assert_eq!(saved["virtualStore"]["dir"], "../store", "{text}");
+    for (key, expected) in [
+        ("virtualStoreType", "global\n"),
+        ("enableGlobalVirtualStore", "true\n"),
+        ("virtualStoreDir", "store\n"),
+        ("virtualStoreDirMaxLength", "50\n"),
+    ] {
+        pnpm_in(&workspace)
+            .with_args(["config", "get", key])
+            .assert()
+            .success()
+            .stdout(expected);
+    }
+
+    let path = workspace.join("pnpm-workspace.yaml");
+    fs::write(&path, &text).unwrap();
+    for (key, value, nested) in [
+        ("virtualStoreType", "project", "virtualStore.type"),
+        ("enableGlobalVirtualStore", "false", "virtualStore.type"),
+        ("virtualStoreDir", "other", "virtualStore.dir"),
+    ] {
+        let refused = pnpm_in(&workspace)
+            .with_args(["config", "set", "--location=project", key, value])
+            .output()
+            .unwrap();
+        assert!(!refused.status.success(), "{key}");
+        let message = String::from_utf8_lossy(&refused.stderr);
+        assert!(message.contains(nested), "{message}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), text);
+    }
+    drop(root);
+}
