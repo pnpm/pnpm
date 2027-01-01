@@ -105,6 +105,8 @@ Review the advisories selected by `--fix` and pick which ones to apply. Implies 
 
 Output audit report in JSON format. With `--ignore` or `--ignore-unfixable`, the list of newly ignored IDs goes to stderr.
 
+If the registry sends an advisory without an `id`, pnpm sets `id` to its GHSA ID, or to the package name and vulnerable range. When two advisories would get the same `id`, the later one gets a suffix such as `#2`.
+
 `patched_versions` is `null` for an advisory with no published fix, so tooling can tell "no fix available" from "fix available at version X".
 
 ### --dev, -D
