@@ -160,21 +160,31 @@ fn redact_urls(preview: &mut InstallPreviewDiff) {
 }
 
 fn redact_reference(value: &mut String) {
-    if !value.contains(':') || pnpm_local_spec::is_local_filesystem_specifier(value) {
+    if !value.contains(':') {
         return;
     }
-    let sanitized = pnpm_network::redact_and_sanitize(value);
+    // A local path may contain HTTP-like text. Its peer bindings can
+    // still refer to remote tarballs.
+    let offset = if pnpm_local_spec::is_local_filesystem_specifier(value) {
+        let Some(start) = value.find('(') else { return };
+        start
+    } else {
+        0
+    };
+    let sanitized = pnpm_network::redact_and_sanitize(&value[offset..]);
     let Some(start) = url_start(&sanitized) else {
         return;
     };
+    value.truncate(offset);
     let (prefix, url) = sanitized.split_at(start);
     if pnpm_network::has_http_scheme(url) {
-        *value = format!("{prefix}{}", pnpm_network::redact_url_for_display(url));
+        value.push_str(prefix);
+        value.push_str(&pnpm_network::redact_url_for_display(url));
     } else {
         let end = url
             .find(['?', '#'])
             .unwrap_or(url.len());
-        *value = sanitized[..start + end].to_string();
+        value.push_str(&sanitized[..start + end]);
     }
 }
 

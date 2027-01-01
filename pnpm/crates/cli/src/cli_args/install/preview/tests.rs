@@ -67,3 +67,15 @@ fn http_in_a_local_path_is_not_a_url() {
     redact_reference(&mut specifier);
     assert_eq!(specifier, "file:./http:fixture");
 }
+
+#[test]
+fn redacts_peer_urls_on_local_dependencies() {
+    for specifier in ["file:packages/lib", "link:./http:fixture"] {
+        let mut reference = format!(
+            "{specifier}(peer@https://user:password@example.invalid/peer.tgz?token=secret)",
+        );
+        redact_reference(&mut reference);
+        assert!(reference.starts_with(specifier));
+        assert!(!reference.contains("password") && !reference.contains("secret"), "{reference}");
+    }
+}
