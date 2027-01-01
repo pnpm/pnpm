@@ -19,9 +19,9 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "adler32furious"
-version = "0.1.2"
+version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5a7de6b57eacbfc41e2b56113b8ddc1e884ec7f65c10f8613d90923444f195bc"
+checksum = "50728490b66730cd4c31f60e94bcc7e28cbbecd088a0896fa4356eae549dbcaf"
 
 [[package]]
 name = "aead"
@@ -134,7 +134,7 @@ dependencies = [
  "secrecy",
  "serde",
  "serde_json",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
 ]
 
 [[package]]
@@ -234,9 +234,9 @@ dependencies = [
 
 [[package]]
 name = "anyhow"
-version = "1.0.105"
+version = "1.0.106"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
+checksum = "a5b13bfb3f64e9155c470b8d0b16e1dd2d18bb800d6733af3e0eb9815c32edc2"
 
 [[package]]
 name = "argon2"
@@ -299,7 +299,7 @@ dependencies = [
  "http 1.6.0",
  "reqwest",
  "serde",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
  "tower-service",
 ]
 
@@ -323,7 +323,7 @@ checksum = "4f8abc12baad266b1c8cec146854c195b5864b4221d4b2ca7296a7ae82d9e451"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -350,13 +350,13 @@ dependencies = [
 
 [[package]]
 name = "async-trait"
-version = "0.1.95"
+version = "0.1.96"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e479a42d1e9018dfd6bc42c7c719078ec5a9f697a53520cbdf076569af6fcf9"
+checksum = "6491e096401d419d2abba99a285e935e36e791093ff7cb9ce1fc2f45ee595ae6"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -619,8 +619,8 @@ dependencies = [
  "rustversion",
  "strum",
  "strum_macros",
- "syn 3.0.14",
- "thiserror 2.0.28",
+ "syn 3.0.15",
+ "thiserror 2.0.30",
 ]
 
 [[package]]
@@ -832,7 +832,7 @@ dependencies = [
  "serde",
  "serde-untagged",
  "serde-value",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
  "toml",
  "unicode-ident",
  "url",
@@ -1019,7 +1019,7 @@ dependencies = [
  "heck",
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -1545,7 +1545,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "strsim",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -1567,7 +1567,7 @@ checksum = "2ac7135c3ef02b2f7833bbeb1be5ba7f966dcde8a87c6b87f65a778d71a02785"
 dependencies = [
  "darling_core 0.24.1",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -1623,7 +1623,7 @@ dependencies = [
  "deno_error",
  "percent-encoding",
  "sys_traits",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
  "url",
 ]
 
@@ -1639,7 +1639,7 @@ dependencies = [
  "nix 0.29.0",
  "path-dedot",
  "sys_traits",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
  "tokio",
  "which 8.0.7",
  "windows-sys 0.59.0",
@@ -1847,7 +1847,7 @@ checksum = "c6232dd377dcc64799954cbd3a9bb882e9cdc1308ccd87b1c098f1fb2eaf82a8"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -2284,7 +2284,7 @@ checksum = "9fb9654ba8355388abeb8dcb4fc62f511300867002afc858860463bdd9fe0c44"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -3209,12 +3209,12 @@ dependencies = [
 
 [[package]]
 name = "jiff"
-version = "1.1.1"
+version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
+checksum = "a0555a5f2ac759c253a55f129e234c771e6fc23d9c904f4ac86b58a6628f1318"
 dependencies = [
- "jiff-core 1.1.1",
- "jiff-static 1.1.1",
+ "jiff-core 1.1.2",
+ "jiff-static 1.2.0",
  "jiff-tzdb-platform 1.0.0",
  "log",
  "portable-atomic",
@@ -3234,9 +3234,9 @@ dependencies = [
 
 [[package]]
 name = "jiff-core"
-version = "1.1.1"
+version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b1f918f02a7e79250969f68b51dd20caaf737427f9d48d66067690338cbce62c"
+checksum = "5696afae4d60b0c721d361e00360451209d2319fcf23867ad0563e6931f04726"
 dependencies = [
  "log",
 ]
@@ -3255,14 +3255,14 @@ dependencies = [
 
 [[package]]
 name = "jiff-static"
-version = "1.1.1"
+version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b59343d353d716f83000dd6cb7aad197cdb44001e4ada78d71f93d4e57bb851b"
+checksum = "d9a9558b2642928ea592329a003faa905f360fd458e4abf7d5e9b801c67d300b"
 dependencies = [
- "jiff-core 1.1.1",
+ "jiff-core 1.1.2",
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -3273,9 +3273,9 @@ checksum = "0980fca2cc272465bd60e82397607ba9f33add9e48defd77923301bbd03808f2"
 
 [[package]]
 name = "jiff-tzdb"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "12e71a1b68a875a44a33bb7a1dd84392cb77145a3367a552a3cfe6a4f5cf3afc"
+checksum = "888d6a9739e031c3a0e4ee8626f186744a8dde82dd0d4904fe8a7cf748ddf40f"
 
 [[package]]
 name = "jiff-tzdb-platform"
@@ -3292,7 +3292,7 @@ version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dc65b284afcfa8f6cf189c7274c805505314a7ab975c60e1f548bff56525420e"
 dependencies = [
- "jiff-tzdb 1.0.0",
+ "jiff-tzdb 1.0.1",
 ]
 
 [[package]]
@@ -3307,7 +3307,7 @@ dependencies = [
  "jni-sys",
  "log",
  "simd_cesu8",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
  "windows-link 0.100.0",
 ]
 
@@ -3321,7 +3321,7 @@ dependencies = [
  "quote",
  "rustc_version",
  "simd_cesu8",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -3943,7 +3943,7 @@ dependencies = [
  "napi-derive-backend",
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
  "unicode-ident",
 ]
 
@@ -3957,7 +3957,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "semver",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -4001,7 +4001,7 @@ dependencies = [
  "bytecount",
  "miette 7.6.0",
  "nom 7.1.3",
- "regress",
+ "regress 0.12.0",
  "serde",
  "thiserror 1.0.69",
 ]
@@ -4092,7 +4092,7 @@ checksum = "b91242475ccaa0ffebbaf838d3d463cb942504f3300d4db21288b8b9adefea68"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -4229,7 +4229,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_urlencoded",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
  "tokio",
  "tracing",
  "url",
@@ -4713,7 +4713,7 @@ checksum = "358938fd6df944c1e44bb328b60fb275f13c804aac47ba26a1165d45a3f87756"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -4837,7 +4837,7 @@ version = "0.0.1"
 dependencies = [
  "cargo-lock",
  "cargo-util-schemas",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "miette 7.6.0",
  "pubgrub",
  "semver",
@@ -4906,7 +4906,7 @@ dependencies = [
  "home",
  "indexmap 2.15.0",
  "insta",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "libc",
  "miette 7.6.0",
  "mimalloc",
@@ -5021,7 +5021,7 @@ dependencies = [
  "rayon",
  "reflink-copy",
  "regex",
- "regress",
+ "regress 0.13.0",
  "reqwest",
  "rmp-serde",
  "rusqlite",
@@ -5087,7 +5087,7 @@ dependencies = [
  "dunce",
  "home",
  "indexmap 2.15.0",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "libc",
  "miette 7.6.0",
  "node-semver",
@@ -5180,7 +5180,7 @@ version = "0.0.1"
 dependencies = [
  "creusot-std",
  "httpdate",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "node-semver",
  "num_cpus",
  "pipe-trait",
@@ -5226,7 +5226,7 @@ version = "0.0.1"
 dependencies = [
  "console",
  "insta",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "node-semver",
  "owo-colors",
  "pnpm-config",
@@ -5438,7 +5438,7 @@ name = "pnpm-engine-pm-yarn-resolver"
 version = "0.0.1"
 dependencies = [
  "derive_more",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "miette 7.6.0",
  "node-semver",
  "pnpm-crypto-shasums-file",
@@ -5507,7 +5507,7 @@ name = "pnpm-engine-runtime-node-resolver"
 version = "0.0.1"
 dependencies = [
  "derive_more",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "miette 7.6.0",
  "mockito",
  "node-semver",
@@ -5860,7 +5860,7 @@ version = "0.0.1"
 dependencies = [
  "command-extra",
  "futures-util",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "miette 7.6.0",
  "node-semver",
  "pnpm-config",
@@ -5884,7 +5884,7 @@ name = "pnpm-github-releases"
 version = "0.0.1"
 dependencies = [
  "derive_more",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "mockito",
  "percent-encoding",
  "pnpm-env-replace",
@@ -5989,7 +5989,7 @@ version = "0.0.1"
 dependencies = [
  "creusot-std",
  "httpdate",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "pnpm-creusot-models",
 ]
 
@@ -6073,7 +6073,7 @@ name = "pnpm-iso-timestamp"
 version = "0.0.1"
 dependencies = [
  "creusot-std",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "pnpm-creusot-models",
  "pretty_assertions",
 ]
@@ -6160,7 +6160,7 @@ dependencies = [
  "derive_more",
  "futures-util",
  "insta",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "miette 7.6.0",
  "node-semver",
  "pnpm-config-parse-overrides",
@@ -6234,7 +6234,7 @@ dependencies = [
  "derive_more",
  "httpdate",
  "indexmap 2.15.0",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "pathdiff",
  "pipe-trait",
  "pnpm-diagnostics",
@@ -6447,7 +6447,7 @@ dependencies = [
  "httpdate",
  "indexmap 2.15.0",
  "insta",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "miette 7.6.0",
  "mockito",
  "node-semver",
@@ -6892,7 +6892,7 @@ dependencies = [
  "base64 0.23.1",
  "derive_more",
  "ed25519-dalek 2.2.0",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "percent-encoding",
  "pnpm-time",
  "pnpm-transparency-log",
@@ -6949,7 +6949,7 @@ dependencies = [
  "async-trait",
  "derive_more",
  "futures-util",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "miette 7.6.0",
  "node-semver",
  "pathdiff",
@@ -7053,7 +7053,7 @@ dependencies = [
  "futures-util",
  "httpdate",
  "indexmap 2.15.0",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "libc",
  "miette 7.6.0",
  "mockito",
@@ -7106,7 +7106,7 @@ name = "pnpm-resolving-resolver-base"
 version = "0.0.1"
 dependencies = [
  "derive_more",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "miette 7.6.0",
  "node-semver",
  "pnpm-lockfile",
@@ -7385,7 +7385,7 @@ name = "pnpm-time"
 version = "0.0.1"
 dependencies = [
  "creusot-std",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "pnpm-creusot-models",
  "pnpm-iso-timestamp",
  "pnpm-time-arithmetic",
@@ -7396,7 +7396,7 @@ name = "pnpm-time-arithmetic"
 version = "0.0.1"
 dependencies = [
  "creusot-std",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "pnpm-creusot-models",
 ]
 
@@ -7415,7 +7415,7 @@ dependencies = [
  "derive_more",
  "flate2",
  "futures-util",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "miette 7.6.0",
  "mockito",
  "node-semver",
@@ -7700,7 +7700,7 @@ dependencies = [
  "home",
  "hyper 1.13.1",
  "indexmap 2.15.0",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "libc",
  "libsql",
  "miette 7.6.0",
@@ -7795,7 +7795,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.4",
  "icu_normalizer",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "libsql",
  "openidconnect",
  "p256",
@@ -8163,7 +8163,7 @@ name = "pnpr-upstream"
 version = "0.0.1"
 dependencies = [
  "futures-util",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "mockito",
  "pnpm-checkable-integrity",
  "pnpm-lockfile",
@@ -8416,7 +8416,7 @@ dependencies = [
  "log",
  "priority-queue",
  "rustc-hash 2.1.5",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
  "version-ranges",
 ]
 
@@ -8450,7 +8450,7 @@ dependencies = [
  "rustc-hash 2.1.5",
  "rustls",
  "socket2 0.6.7",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
  "tokio",
  "tracing",
  "web-time",
@@ -8473,7 +8473,7 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "slab",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
  "tinyvec",
  "tracing",
  "web-time",
@@ -8653,7 +8653,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "60dc65c0ff1a7ae1294b0c67b9f14baf70b644404010370171787bfac1038fc0"
 dependencies = [
  "libredox",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
 ]
 
 [[package]]
@@ -8673,7 +8673,7 @@ checksum = "92ecd8964f8453721699a1ed72037b0db49ce2f5a5138486ee89bed6f67cdf3a"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -8720,6 +8720,15 @@ name = "regress"
 version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32eef8b209c3c1c15dbad02c1f30f9539f00dc7253e0cbcdaae442a50a09d7c1"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
+name = "regress"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "22c81cdc0d36a1f2a48ab46e18594a3ec147997c31f385de11cbc0faf83a9cf1"
 dependencies = [
  "memchr",
 ]
@@ -8851,7 +8860,7 @@ version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "353b74f9810d5b085b6c42c9d86a5f0fdb795553235cdd48753b32e3809d18a7"
 dependencies = [
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
 ]
 
 [[package]]
@@ -9014,9 +9023,9 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "ryu"
-version = "1.0.23"
+version = "1.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
+checksum = "a0b8895c1ea5a2cc23198273983716ed391a85079b6e38dc29fcbe4a9e4afe94"
 
 [[package]]
 name = "ryu-js"
@@ -9197,7 +9206,7 @@ checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -9280,7 +9289,7 @@ dependencies = [
  "indexmap 1.9.3",
  "indexmap 2.15.0",
  "jiff 0.2.46",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "schemars 0.9.0",
  "schemars 1.2.3",
  "serde_core",
@@ -9298,7 +9307,7 @@ dependencies = [
  "darling 0.24.1",
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -9495,9 +9504,9 @@ version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f566bcfd6630cfa42b19ad511d8cfe81ce91eed1811c38606219c8c9456ed80"
 dependencies = [
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "sigstore-types",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
 ]
 
 [[package]]
@@ -9511,11 +9520,11 @@ dependencies = [
  "curve25519-dalek 5.1.1",
  "der 0.7.10",
  "futures-io",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "rustls-pki-types",
  "sigstore-types",
  "spki 0.7.3",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
  "x509-cert",
 ]
 
@@ -9531,7 +9540,7 @@ dependencies = [
  "sigstore-crypto",
  "sigstore-oidc",
  "sigstore-types",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
 ]
 
 [[package]]
@@ -9542,7 +9551,7 @@ checksum = "cd2b58832cf3bbdd2bcabebf3f3eeadd3ad7ea09fbd8e24a1764058a1bb4b65b"
 dependencies = [
  "ambient-id",
  "base64 0.23.1",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "open",
  "rand 0.10.5",
  "reqwest",
@@ -9550,7 +9559,7 @@ dependencies = [
  "serde_json",
  "sigstore-crypto",
  "sigstore-types",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
  "tokio",
  "url",
  "zeroize",
@@ -9564,12 +9573,12 @@ checksum = "0dfe4061268da46a96463bd43082ec2bc42c90b0ab9b9fac1fff6486b866ce4d"
 dependencies = [
  "base64 0.23.1",
  "hex",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "reqwest",
  "serde",
  "serde_json",
  "sigstore-types",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
 ]
 
 [[package]]
@@ -9588,7 +9597,7 @@ dependencies = [
  "sigstore-trust-root",
  "sigstore-tsa",
  "sigstore-types",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
 ]
 
 [[package]]
@@ -9598,13 +9607,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c32b0a309a9ed243ca413958d4086fcbec948a99f66b1b8be7192fae67cb7102"
 dependencies = [
  "directories",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "serde",
  "serde_json",
  "sigstore-crypto",
  "sigstore-tuf",
  "sigstore-types",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
  "tokio",
 ]
 
@@ -9618,14 +9627,14 @@ dependencies = [
  "const-oid 0.9.6",
  "der 0.7.10",
  "hex",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "rand 0.10.5",
  "reqwest",
  "rustls-pki-types",
  "rustls-webpki",
  "sigstore-crypto",
  "sigstore-types",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
  "tracing",
  "x509-cert",
 ]
@@ -9638,14 +9647,14 @@ checksum = "b1e2fce219f35114652eb3a78e3a9727e22e36da16cc59787f7f834fb219cbde"
 dependencies = [
  "glob",
  "hex",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "reqwest",
  "serde",
  "serde_json",
  "sigstore-crypto",
  "sigstore-types",
  "tempfile",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
  "tracing",
  "url",
 ]
@@ -9658,12 +9667,12 @@ checksum = "caca510dea05b62c4f5a974cde221ed724e72ec8831a47111dba2fe79263153d"
 dependencies = [
  "base64 0.23.1",
  "hex",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "pem",
  "serde",
  "serde_json",
  "serde_json_canonicalizer",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
 ]
 
 [[package]]
@@ -9727,9 +9736,9 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "smallvec"
-version = "1.16.7"
+version = "1.16.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
+checksum = "b6aa7f1a21ff270100763253ce249fb77ec7838eb9cf1607f9ce5c900478484e"
 dependencies = [
  "serde",
 ]
@@ -9886,7 +9895,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "smallvec",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
  "tokio",
  "tokio-stream",
  "tracing",
@@ -9953,7 +9962,7 @@ dependencies = [
  "sha1",
  "sha2 0.11.3",
  "sqlx-core",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
  "tracing",
 ]
 
@@ -9987,7 +9996,7 @@ dependencies = [
  "smallvec",
  "sqlx-core",
  "stringprep",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
  "tracing",
  "whoami",
 ]
@@ -10121,9 +10130,9 @@ dependencies = [
 
 [[package]]
 name = "syn"
-version = "3.0.14"
+version = "3.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eb102dd243519ded5f695c9d8e4dcf10756668fc35e65f6ed224d41b6f616c01"
+checksum = "6748d478e5cb88a3b8c8c10c8fc0923473780cb4dd5daab8a4218d868aa75347"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -10153,7 +10162,7 @@ checksum = "901704edd0dfe137f1987838ee4f259e4e063c31371bdb423f7ae38ec6f77f02"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -10300,11 +10309,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.0.28"
+version = "2.0.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4dc5c747d4823c24c0773989248e657999da4f3e6eba09d54d797c5f3f74dced"
+checksum = "e72bd5725cd8a3a56d81a92de131c7ee547b4197a9936e3002faa58f2ab4fbf9"
 dependencies = [
- "thiserror-impl 2.0.28",
+ "thiserror-impl 2.0.30",
 ]
 
 [[package]]
@@ -10320,13 +10329,13 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.0.28"
+version = "2.0.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "285a655135c72c8fd80c76908cedb9aeff76faef0b3dc113efee16578a50aa0d"
+checksum = "8ae202eebd806adbad2b4f062a93543f8994f95f6fb710b3a6a57b4b1a3f6b38"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
  "unicode-ident",
 ]
 
@@ -10466,7 +10475,7 @@ checksum = "78773a2a397f451582ce068015985c33193cf6dea8b74d2a639fe457b2f07b0e"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -10702,7 +10711,7 @@ checksum = "a1bf18edb3c3149ac77584ae2b04ad490ff938f9acf35a61296cf105509fef64"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -11136,7 +11145,7 @@ dependencies = [
  "bumpalo",
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
  "wasm-bindgen-shared",
 ]
 
@@ -11173,7 +11182,7 @@ dependencies = [
  "nom 7.1.3",
  "pori",
  "regex",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
  "walkdir 2.5.1",
 ]
 
@@ -11619,7 +11628,7 @@ dependencies = [
  "line-index",
  "serde_json",
  "subfeature",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
  "yaml_serde",
  "yamlpath",
 ]
@@ -11633,7 +11642,7 @@ dependencies = [
  "line-index",
  "self_cell",
  "serde",
- "thiserror 2.0.28",
+ "thiserror 2.0.30",
  "tree-sitter",
  "tree-sitter-iter",
  "tree-sitter-yaml",
@@ -11664,7 +11673,7 @@ checksum = "ec8ebde2db3681e8c9980cc27822030e68752690ddfa9473e739aeb4dbde6d71"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
  "synstructure",
 ]
 
@@ -11726,7 +11735,7 @@ checksum = "f75b4683f6c7f45248d4d64056a24298c6281e0993356d7d1b4a1a962ef10d4a"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
  "synstructure",
 ]
 
@@ -11782,7 +11791,7 @@ checksum = "c3743ddbf47738d929cd1ae2e199d40d0162979dfe31aef8ae646d2bf00bf97a"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
