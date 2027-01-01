@@ -559,6 +559,7 @@ snapshots:
     let bulk = serde_json::from_value(serde_json::json!({
         "bar": [
             { "id": "SHARED", "vulnerable_versions": "*" },
+            { "id": "SHARED#2", "vulnerable_versions": "*" },
             { "url": url, "vulnerable_versions": "*" },
         ],
         "foo": [
@@ -588,7 +589,8 @@ snapshots:
             ("GHSA-aaaa-bbbb-cccc#2", "foo"),
             ("GHSA-aaaa-bbbb-cccc#3", "foo"),
             ("SHARED", "bar"),
-            ("SHARED#2", "foo"),
+            ("SHARED#2", "bar"),
+            ("SHARED#3", "foo"),
             ("foo@<2.0.0", "foo"),
             ("foo@<2.0.0#2", "foo"),
         ],

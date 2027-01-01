@@ -26,6 +26,7 @@ use serde::{
 };
 use std::collections::{
     BTreeMap,
+    HashMap,
     HashSet,
 };
 
@@ -266,21 +267,37 @@ impl AdvisoryId {
             ghsa_id
         })
     }
+}
 
-    /// This id, with a numeric suffix when `advisories` already has it, so
-    /// that no advisory replaces another in the report.
-    fn distinct_from(self, advisories: &BTreeMap<String, AuditAdvisory>) -> Self {
-        let id = self.to_string();
-        if !advisories.contains_key(&id) {
-            return self;
+/// Collects advisories under distinct ids, so that none replaces another in
+/// the report.
+#[derive(Default)]
+struct AdvisoriesById {
+    advisories: BTreeMap<String, AuditAdvisory>,
+    /// The suffix to try next for each repeated id. Without it, a response
+    /// that repeats one id many times rescans the suffixes in use every time.
+    next_suffixes: HashMap<String, usize>,
+}
+
+impl AdvisoriesById {
+    /// Adds `advisory`, with a numeric suffix on its id when the id is taken.
+    fn insert(&mut self, mut advisory: AuditAdvisory) {
+        let mut id = advisory.id.to_string();
+        if self.advisories.contains_key(&id) {
+            id = self.suffixed(&id);
+            advisory.id = AdvisoryId::String(id.clone());
         }
-        let mut suffix = 2_usize;
+        self.advisories.insert(id, advisory);
+    }
+
+    fn suffixed(&mut self, id: &str) -> String {
+        let next_suffix = self.next_suffixes.entry(id.to_string()).or_insert(2);
         loop {
-            let candidate = format!("{id}#{suffix}");
-            if !advisories.contains_key(&candidate) {
-                return Self::String(candidate);
+            let candidate = format!("{id}#{next_suffix}");
+            *next_suffix += 1;
+            if !self.advisories.contains_key(&candidate) {
+                return candidate;
             }
-            suffix += 1;
         }
     }
 }
@@ -336,7 +353,7 @@ pub(crate) fn bulk_response_to_audit_report(
     } else {
         build_audit_path_index(lockfile, env_lockfile, &vulnerable_names, include)
     };
-    let mut advisories = BTreeMap::new();
+    let mut reported = AdvisoriesById::default();
     let mut vulnerabilities = AuditVulnerabilityCounts::default();
 
     for (module_name, package_advisories) in bulk {
@@ -347,14 +364,17 @@ pub(crate) fn bulk_response_to_audit_report(
             if findings.is_empty() {
                 continue;
             }
-            let id = AdvisoryId::from_raw(&raw, &module_name).distinct_from(&advisories);
+            let id = AdvisoryId::from_raw(&raw, &module_name);
             let advisory = normalize_advisory(raw, id, module_name.clone(), severity, findings);
             vulnerabilities.increment(severity);
-            advisories.insert(advisory.id.to_string(), advisory);
+            reported.insert(advisory);
         }
     }
 
-    AuditReport { advisories, metadata: audit_metadata(audit_request, vulnerabilities) }
+    AuditReport {
+        advisories: reported.advisories,
+        metadata: audit_metadata(audit_request, vulnerabilities),
+    }
 }
 
 pub(crate) fn empty_audit_report(
