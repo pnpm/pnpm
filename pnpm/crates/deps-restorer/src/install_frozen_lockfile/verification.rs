@@ -3,13 +3,18 @@ use super::{
     LockfileVerificationOverride,
 };
 use crate::{
+    AllowBuildPolicy,
     CheckVerdict,
     ConcurrentCheck,
     CreateVirtualStore,
     CreateVirtualStoreOutput,
+    VirtualStoreLayout,
 };
 use pnpm_config::Config;
-use pnpm_lockfile::Lockfile;
+use pnpm_lockfile::{
+    Lockfile,
+    LockfileEntries,
+};
 use pnpm_lockfile_verification::{
     ExoticSubdepsPolicy,
     LocalResolutionPolicy,
@@ -136,5 +141,66 @@ impl ConcurrentVerification<'_> {
         )
         .await
         .map_err(InstallFrozenLockfileError::LockfileVerification)
+    }
+}
+
+impl super::planning::FrozenInputs<'_> {
+    // Validate path containment before cache construction can write to the store, even with trustLockfile.
+    pub(super) fn verified_layout(
+        &self,
+        allow_build_policy: &AllowBuildPolicy,
+        engine_name: Option<&str>,
+        local_policy: pnpm_lockfile_verification::LocalResolutionPolicy,
+    ) -> Result<VirtualStoreLayout, InstallFrozenLockfileError> {
+        let install = self;
+        let LockfileEntries { packages, snapshots } = install.entries();
+        // Build the install-scoped slot-directory layout. When
+        // `enable_global_virtual_store` is on the layout precomputes
+        // each snapshot's `<scope>/<name>/<version>/<hash>` suffix
+        // from [`pnpm_graph_hasher::calc_graph_node_hash`];
+        // otherwise it falls through to the legacy
+        // `to_virtual_store_name`-shaped flat name on every
+        // `slot_dir` call. Either way every downstream consumer
+        // (warm batch, cold batch, direct-dep symlinks, bin linker,
+        // build module) routes through this one lookup.
+        let phase_start = std::time::Instant::now();
+        let layout = VirtualStoreLayout::new_cached(
+            install.drivers.config,
+            engine_name,
+            install.layout_graph(snapshots, packages),
+            Some(allow_build_policy),
+            Some(install.projects.workspace_root),
+            install.platform.supported_architectures,
+        );
+        tracing::info!(
+            target: "pnpm::install::phase",
+            phase = "virtual_store_layout",
+            elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX),
+            "phase complete",
+        );
+
+        // Reject a lockfile whose dependency names, aliases, or
+        // virtual-store slots would escape the project or the store once
+        // joined into a filesystem path. Runs before any materialization
+        // and before the warm-install skip filter, and unconditionally,
+        // so it is not bypassed by `trustLockfile`, which disables the
+        // resolution-verification fan-out where the offline name check
+        // would otherwise run. The slot-containment half needs the
+        // install-time `layout`, so it can't live in the verifier crate.
+        pnpm_lockfile_verification::verify_lockfile_dependency_names(install.lockfiles.verified)
+            .map_err(InstallFrozenLockfileError::LockfileVerification)?;
+        pnpm_lockfile_verification::verify_lockfile_local_resolutions(
+            install.lockfiles.verified,
+            Some(local_policy),
+        )
+        .map_err(InstallFrozenLockfileError::LockfileVerification)?;
+        pnpm_lockfile_verification::verify_lockfile_importer_snapshot_links(
+            install.lockfiles.verified,
+        )
+        .map_err(InstallFrozenLockfileError::LockfileVerification)?;
+        crate::validate_virtual_store_slot_containment(snapshots, &layout)
+            .map_err(InstallFrozenLockfileError::LockfileVerification)?;
+
+        Ok(layout)
     }
 }

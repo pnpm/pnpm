@@ -12,6 +12,7 @@ use pnpm_config::{
 use pnpm_lockfile::{
     PackageKey,
     PkgName,
+    SnapshotDepRef,
     SnapshotEntry,
 };
 use pnpm_network::ThrottledClient;
@@ -25,9 +26,12 @@ use pnpm_tarball::{
     PrefetchedCasPaths,
     SharedReportedProgressKeys,
 };
-use std::sync::{
-    Arc,
-    atomic::AtomicU8,
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc,
+        atomic::AtomicU8,
+    },
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -149,6 +153,17 @@ pub struct SnapshotDependencyLinks<'a> {
     pub symlink: bool,
 }
 
+/// The child links made in one slot, each with the package it points at.
+pub type SlotChildren = HashMap<PkgName, SnapshotDepRef>;
+
+/// The slots an install finished before its link phase. The package of each
+/// is imported in full, and its children are linked.
+///
+/// They are placed before the lockfile tells which packages belong to a tool,
+/// so every slot and every link target is in the project, even where
+/// [`crate::VirtualStoreLayout::is_global_slot`] holds.
+pub type PlacedSlots = HashMap<PackageKey, SlotChildren>;
+
 #[derive(Clone, Copy)]
 pub struct VirtualStoreLinkOptions<'a> {
     pub layout: &'a crate::VirtualStoreLayout,
@@ -156,6 +171,7 @@ pub struct VirtualStoreLinkOptions<'a> {
     pub symlink: bool,
     pub skipped: &'a SkippedSnapshots,
     pub include_optional: bool,
+    pub placed_slots: Option<&'a PlacedSlots>,
 }
 
 #[derive(Clone, Copy)]

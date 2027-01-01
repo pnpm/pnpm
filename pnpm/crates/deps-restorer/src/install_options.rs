@@ -92,6 +92,9 @@ pub struct SnapshotSelection<'a> {
     pub known_bins: Option<&'a crate::PackageBins>,
     /// See [`crate::PriorMaterialization::rebuild`].
     pub rebuild: Option<&'a crate::RebuildOptions>,
+    /// The slots this install already finished, whose files and unchanged
+    /// child links the link pass leaves alone.
+    pub placed_slots: Option<&'a crate::PlacedSlots>,
 }
 
 #[derive(Clone, Copy)]

@@ -113,7 +113,9 @@ pub use link_root_component_members::*;
 pub use materialization_options::{
     ModuleLinkerContext,
     PackageImportOptions,
+    PlacedSlots,
     RegistryFetchContext,
+    SlotChildren,
     SlotImportSource,
     SnapshotDependencyLinks,
     SnapshotFetchContext,

@@ -271,6 +271,7 @@ impl SeededStoreInstall {
                 known_requires_build: None,
                 known_bins: None,
                 rebuild: None,
+                placed_slots: None,
             },
             ctx: &crate::InstallContext {
                 caches: crate::InstallCaches {
@@ -434,6 +435,62 @@ fn directory_metadata(directory: &str) -> PackageMetadata {
         peer_dependencies: None,
         peer_dependencies_meta: None,
     }
+}
+
+#[test]
+fn only_a_finished_package_with_plain_files_keeps_its_placed_slot() {
+    let key: PackageKey = "foo@1.0.0".parse().unwrap();
+    let snapshot = SnapshotEntry::default();
+    let cas_paths = pnpm_fs::CasPaths::new();
+    let placed = crate::PlacedSlots::from([(key.clone(), crate::SlotChildren::new())]);
+    let none_placed = crate::PlacedSlots::new();
+    let plain = crate::SlotImportSource {
+        is_mutable: false,
+        source_exists: true,
+        force: false,
+        awaits_build: false,
+        needs_build: false,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let layout = crate::VirtualStoreLayout::legacy(dir.path().to_path_buf(), 120);
+    let is_kept = |source, placed| {
+        let slot =
+            super::slot_linking::SlotLink { source, ..slot_link(&key, &snapshot, &cas_paths, &[]) };
+        super::slot_linking::placed_children(&slot, &layout, placed).is_some()
+    };
+
+    assert!(is_kept(plain, Some(&placed)));
+    assert!(!is_kept(plain, None));
+    assert!(!is_kept(plain, Some(&none_placed)));
+    for (reason, source) in [
+        ("forced", crate::SlotImportSource { force: true, ..plain }),
+        ("mutable", crate::SlotImportSource { is_mutable: true, ..plain }),
+        ("needs a build", crate::SlotImportSource { needs_build: true, ..plain }),
+        ("awaits its build", crate::SlotImportSource { awaits_build: true, ..plain }),
+    ] {
+        assert!(!is_kept(source, Some(&placed)), "{reason}");
+    }
+}
+
+#[test]
+fn a_slot_of_the_global_virtual_store_is_not_the_placed_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let key: PackageKey = "node@runtime:24.0.0".parse().unwrap();
+    let snapshots = HashMap::from([(key.clone(), SnapshotEntry::default())]);
+    let layout = crate::create_virtual_dir_by_snapshot::tests::project_layout_with_global_slots(
+        dir.path(),
+        &snapshots,
+    );
+    assert!(layout.is_global_slot(&key));
+    let cas_paths = pnpm_fs::CasPaths::new();
+    let link = slot_link(&key, &snapshots[&key], &cas_paths, &[]);
+    let slot = super::slot_linking::SlotLink {
+        source: crate::SlotImportSource { is_mutable: false, ..link.source },
+        ..link
+    };
+    let placed = crate::PlacedSlots::from([(key.clone(), crate::SlotChildren::new())]);
+
+    assert_eq!(super::slot_linking::placed_children(&slot, &layout, Some(&placed)), None);
 }
 
 fn slot_link<'a>(

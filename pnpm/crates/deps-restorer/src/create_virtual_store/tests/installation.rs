@@ -158,6 +158,7 @@ async fn shared_store_context_materializes_a_warm_package() {
             known_requires_build: None,
             known_bins: None,
             rebuild: None,
+            placed_slots: None,
         },
         ctx: &crate::InstallContext {
             caches: crate::InstallCaches {

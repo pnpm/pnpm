@@ -180,6 +180,7 @@ async fn loaded_materialization_reuses_the_fetch_pass_prefetch() {
             known_requires_build: None,
             known_bins: None,
             rebuild: None,
+            placed_slots: None,
         },
         ctx: &crate::InstallContext {
             caches: crate::InstallCaches {

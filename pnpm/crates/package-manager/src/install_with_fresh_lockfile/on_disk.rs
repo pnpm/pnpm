@@ -95,6 +95,7 @@ pub(super) struct OnDiskInputs<'a> {
 pub(super) struct OnDiskStore<'a> {
     pub(super) tarball_mem_cache: &'a Arc<MemCache>,
     pub(super) dir_clone_cache: Option<&'a pnpm_deps_restorer::DirCloneCache<'a>>,
+    pub(super) placed_slots: &'a pnpm_deps_restorer::PlacedSlots,
     pub(super) custom_fetcher_session: Option<&'a Arc<pnpm_deps_restorer::CustomFetcherSession>>,
     pub(super) store_index_ref: Option<&'a pnpm_store_dir::SharedReadonlyStoreIndex>,
     pub(super) store_index_writer: Arc<pnpm_store_dir::StoreIndexWriter>,
@@ -149,6 +150,7 @@ impl<'a> OnDiskInputs<'a> {
                 known_requires_build: self.runtime.known_requires_build,
                 known_bins: self.runtime.known_bins,
                 rebuild: None,
+                placed_slots: Some(self.store.placed_slots),
             },
             ctx: self.ctx,
 
@@ -385,10 +387,12 @@ pub(super) async fn finish_early_materialization<Reporter: self::Reporter + 'sta
     wanted: Option<&HashMap<pnpm_lockfile::PackageKey, pnpm_lockfile::SnapshotEntry>>,
     skipped: &SkippedSnapshots,
     logged_methods: &AtomicU8,
-) {
-    let Some(materializer) = materializer else { return };
+) -> pnpm_deps_restorer::PlacedSlots {
+    let Some(materializer) = materializer else {
+        return pnpm_deps_restorer::PlacedSlots::default();
+    };
     let phase_start = std::time::Instant::now();
-    let materialized = materializer.finish(
+    let placed = materializer.finish(
         |key| wanted.is_some_and(|snapshots| snapshots.contains_key(key)) && !skipped.contains(key),
         logged_methods,
     )
@@ -397,9 +401,10 @@ pub(super) async fn finish_early_materialization<Reporter: self::Reporter + 'sta
         target: "pnpm::install::phase",
         phase = "early_materialization",
         elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX),
-        materialized,
+        materialized = placed.len(),
         "phase complete",
     );
+    placed
 }
 /// `CreateVirtualStore` keeps skipped snapshots out of its output, so this
 /// lists only what the install placed. See [`crate::DepsRequiringBuildSink`].

@@ -8,7 +8,6 @@ use super::{
     on_disk::{
         OnDiskInputs,
         OnDiskOutput,
-        finish_early_materialization,
         run_on_disk_phases,
     },
     override_warnings::warn_stale_overrides,
@@ -70,6 +69,8 @@ pub(super) struct MaterializationStores {
     writer: Option<Arc<pnpm_store_dir::StoreIndexWriter>>,
     writer_task: tokio::task::JoinHandle<Result<(), pnpm_store_dir::StoreIndexError>>,
     caches: resolver_setup::StoreCaches,
+    /// Filled once early materialization finishes.
+    placed_slots: pnpm_deps_restorer::PlacedSlots,
 }
 impl MaterializationStores {
     fn take_writer(&mut self) -> Arc<pnpm_store_dir::StoreIndexWriter> {
@@ -83,6 +84,7 @@ impl From<resolver_setup::StoreIndexHandles> for MaterializationStores {
             writer: Some(stores.writer),
             writer_task: stores.writer_task,
             caches: stores.caches,
+            placed_slots: pnpm_deps_restorer::PlacedSlots::default(),
         }
     }
 }
@@ -164,6 +166,7 @@ fn on_disk_store<'a>(
     crate::install_with_fresh_lockfile::on_disk::OnDiskStore {
         tarball_mem_cache,
         dir_clone_cache,
+        placed_slots: &stores.placed_slots,
         custom_fetcher_session,
         store_index_ref: stores.index.as_ref(),
         store_index_writer,
@@ -290,11 +293,10 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
         .await?;
         let scope =
             initial.finalize(self.install, self.shape.is_hoisted, &built_lockfile, &plan.skipped);
-        finish_early_materialization(
-            self.resolved.early_materializer.as_deref(),
-            initial.lockfile(&built_lockfile).snapshots.as_ref(),
+        self.stores.placed_slots = self.collect_placed_slots(
+            hooked.as_ref(),
+            initial.lockfile(&built_lockfile),
             &plan.skipped,
-            self.install.drivers.logged_methods,
         )
         .await;
         let on_disk =

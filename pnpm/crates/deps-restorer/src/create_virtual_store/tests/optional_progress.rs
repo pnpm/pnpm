@@ -120,6 +120,7 @@ async fn install_unfetchable_optional_dependency(progress_reported: &SharedRepor
             known_requires_build: None,
             known_bins: None,
             rebuild: None,
+            placed_slots: None,
         },
         ctx: &crate::InstallContext {
             caches: crate::InstallCaches {

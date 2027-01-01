@@ -11,6 +11,7 @@ use pnpm_fs::force_symlink_dir;
 use pnpm_lockfile::{
     PackageKey,
     PkgName,
+    SnapshotDepRef,
     SnapshotEntry,
 };
 use pnpm_reporter::{
@@ -852,6 +853,128 @@ async fn run_removes_obsolete_child_links() {
             .is_ok(),
         "children not in removed_aliases must be left untouched",
     );
+}
+
+/// The layout of a project-local install, which still places the runtimes of
+/// `snapshots` in the global virtual store.
+pub(crate) fn project_layout_with_global_slots(
+    dir: &Path,
+    snapshots: &HashMap<PackageKey, SnapshotEntry>,
+) -> crate::VirtualStoreLayout {
+    let config = pnpm_config::Config {
+        install_state_dir: dir.join("node_modules/.pnpm"),
+        global_virtual_store_dir: dir.join("links"),
+        enable_global_virtual_store: false,
+        ..pnpm_config::Config::default()
+    };
+    crate::VirtualStoreLayout::for_architectures(
+        &config,
+        None,
+        crate::LockfileGraph { snapshots: Some(snapshots), packages: None, importers: None },
+        None,
+        None,
+        None,
+    )
+}
+
+/// Links and files the install already placed are not looked at again, so
+/// removing them shows which ones the second pass touches.
+#[test]
+fn a_placed_slot_gets_only_the_children_that_differ() {
+    let dir = tempdir().expect("tempdir");
+    let runtime: PackageKey = "node@runtime:24.0.0".parse().unwrap();
+    let layout = project_layout_with_global_slots(
+        dir.path(),
+        &HashMap::from([(runtime.clone(), SnapshotEntry::default())]),
+    );
+    assert!(layout.is_global_slot(&runtime));
+    let package_key: PackageKey = "react@18.0.0".parse().expect("valid snapshot key");
+    let node_modules = layout.slot_dir(&package_key).join("node_modules");
+    std::fs::create_dir_all(&node_modules).expect("create slot node_modules");
+    let children = |entries: &[(&str, &str)]| -> crate::SlotChildren {
+        entries
+            .iter()
+            .map(|(alias, key)| {
+                (PkgName::parse(*alias).unwrap(), SnapshotDepRef::Alias(key.parse().unwrap()))
+            })
+            .collect()
+    };
+    let placed = children(&[
+        ("same", "same@1.0.0"),
+        ("moved", "moved@1.0.0"),
+        ("node", "node@runtime:24.0.0"),
+    ]);
+    let stale = dir.path().join("stale");
+    std::fs::create_dir_all(&stale).expect("create stale target");
+    force_symlink_dir(&stale, &node_modules.join("moved")).expect("link the replaced child");
+    let mut dependencies = children(&[
+        ("moved", "moved@2.0.0"),
+        ("added", "added@1.0.0"),
+        ("node", "node@runtime:24.0.0"),
+    ]);
+    dependencies.insert(
+        PkgName::parse("same").unwrap(),
+        SnapshotDepRef::Plain("1.0.0".parse().unwrap()),
+    );
+    for key in ["same@1.0.0", "moved@2.0.0", "added@1.0.0", "node@runtime:24.0.0"] {
+        let key: PackageKey = key.parse().unwrap();
+        let package = layout
+            .slot_dir(&key)
+            .join("node_modules")
+            .join(key.name.to_string());
+        std::fs::create_dir_all(package).expect("create child package");
+    }
+
+    let snapshot = SnapshotEntry { dependencies: Some(dependencies), ..SnapshotEntry::default() };
+    let logged_methods = AtomicU8::new(0);
+    CreateVirtualDirBySnapshot {
+        dependencies: crate::SnapshotDependencyLinks {
+            package_key: &package_key,
+            snapshot: &snapshot,
+            skipped: &crate::SkippedSnapshots::default(),
+            include_optional: true,
+            removed_aliases: &[],
+            symlink: true,
+        },
+        import: crate::PackageImportOptions {
+            method: PackageImportMethod::Hardlink,
+            logged_methods: &logged_methods,
+            swap_lock: None,
+            requester: "/proj",
+            isolate_mutable_sources: false,
+        },
+        source: crate::SlotImportSource {
+            is_mutable: false,
+            source_exists: true,
+            force: false,
+            awaits_build: false,
+            needs_build: false,
+        },
+        layout: &layout,
+        cas_paths: &pnpm_fs::CasPaths::from([(
+            "package.json".to_string(),
+            dir.path()
+                .join("missing-from-the-store")
+                .into(),
+        )]),
+        package_id: "react@18.0.0",
+        dir_clone_cache: None,
+        link_concurrency_probe: None,
+    }
+    .run_on_placed::<pnpm_reporter::SilentReporter>(&placed)
+    .expect("run should succeed");
+
+    assert!(!node_modules.join("same").exists(), "an unchanged child is not linked again");
+    assert!(!node_modules.join("react").exists(), "the package is not imported again");
+    for (alias, key) in
+        [("moved", "moved@2.0.0"), ("added", "added@1.0.0"), ("node", "node@runtime:24.0.0")]
+    {
+        let package = layout
+            .slot_dir(&key.parse().unwrap())
+            .join("node_modules")
+            .join(alias);
+        assert!(same_file::is_same_file(node_modules.join(alias), package).unwrap(), "{alias}");
+    }
 }
 
 /// The traversal guard refuses to unlink an alias that resolves
