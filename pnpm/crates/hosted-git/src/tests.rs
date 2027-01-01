@@ -75,6 +75,8 @@ fn shortcut_with_double_slash_matches_the_plain_shortcut() {
         ("github://owner/repo@next", "github:owner/repo%40next"),
         ("github:///owner/repo", "github:owner/repo"),
         ("github://github.com/owner/repo", "github:owner/repo"),
+        ("github://GitHub.com/Owner/repo", "github:Owner/repo"),
+        ("gitlab://GITLAB.COM/group/subgroup/repo", "gitlab:group/subgroup/repo"),
         ("github://repo", "github:repo"),
         ("gitlab://group/repo", "gitlab:group/repo"),
         ("gitlab://group/subgroup/repo", "gitlab:group/subgroup/repo"),

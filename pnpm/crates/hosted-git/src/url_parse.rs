@@ -161,7 +161,7 @@ pub(super) fn shortcut_segments(host_type: HostedGitType, parsed: &ParsedUrl) ->
     let path = parsed.pathname.strip_prefix('/').unwrap_or(&parsed.pathname);
     let owner_host = parsed.host
         .as_deref()
-        .filter(|host| HostedGitType::from_domain(host) != Some(host_type));
+        .filter(|host| HostedGitType::from_domain(&host.to_ascii_lowercase()) != Some(host_type));
     let pathname = match owner_host {
         Some(host) => format!("{host}{}", parsed.pathname),
         // Strip auth from the path. Upstream notes "we ignore auth
