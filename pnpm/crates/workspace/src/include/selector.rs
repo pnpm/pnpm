@@ -93,7 +93,7 @@ impl Include {
         };
         if matches!(
             key,
-            "agePolicy" | "trustPolicy" | "lockfile" | "init" | "fetch" | "virtualStore"
+            "agePolicy" | "trustPolicy" | "lockfile" | "init" | "fetch" | "virtualStore",
         ) {
             return true;
         }
