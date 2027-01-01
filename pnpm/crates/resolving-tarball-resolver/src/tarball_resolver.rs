@@ -53,6 +53,8 @@ pub struct TarballFetchContext {
     /// keyed by `pkg_id`. Lets a re-resolve reuse the already-extracted
     /// store content instead of re-downloading. Empty on a first install.
     pub prior_tarball_entries: Arc<HashMap<String, PriorTarballEntry>>,
+    /// Previews read the configured store and HTTP cache, but extract new archives here.
+    pub preview_dir: Option<pnpm_store_dir::StoreDir>,
     pub store: pnpm_tarball::ArchiveStoreContext<'static>,
     /// Directory for the persistent URL-to-integrity records.
     pub cache_dir: Option<PathBuf>,
@@ -198,7 +200,10 @@ impl TarballResolver {
     ) -> FetchTarballForResolution<'a> {
         FetchTarballForResolution {
             http_client: &self.http_client,
-            store: ctx.store.resolution_store(),
+            store: match &ctx.preview_dir {
+                Some(dir) => pnpm_tarball::ResolutionStore { dir, index_writer: None },
+                None => ctx.store.resolution_store(),
+            },
             package: pnpm_tarball::TarballPackage {
                 integrity_kind: ctx.integrity_target.into(),
                 integrity: None,

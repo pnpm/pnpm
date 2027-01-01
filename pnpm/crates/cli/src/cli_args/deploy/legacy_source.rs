@@ -135,14 +135,12 @@ impl LegacyDeploySource {
             source_lockfile,
             &verifiers,
             &VerifyLockfileResolutionsOptions {
-                concurrency: None,
                 lockfile_path: self.path.as_deref(),
                 lockfile_stat: None,
                 cache_dir: Some(&state.config.cache_dir),
-                replaced: None,
-                repairs_lockfile: false,
                 exotic_subdeps,
                 local_policy: Some(local_policy),
+                ..Default::default()
             },
         )
         .await

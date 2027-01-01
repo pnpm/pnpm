@@ -197,6 +197,43 @@ async fn content_only_verification_caches_and_reuses_verdict_without_lockfile_pa
     ));
 }
 
+#[tokio::test]
+async fn read_only_cache_verifies_misses_and_reuses_hits_without_refreshing_paths() {
+    let dir = TempDir::new().expect("tempdir");
+    let path = dir.path().join("pnpm-lock.yaml");
+    fs::write(&path, LOCKFILE).unwrap();
+    let cache = dir.path().join(CACHE_FILE_NAME);
+    let lockfile = parse_lockfile();
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let verifiers = [Arc::new(CountingVerifier(Arc::clone(&calls))) as Arc<dyn ResolutionVerifier>];
+    let opts = crate::VerifyLockfileResolutionsOptions {
+        lockfile_path: Some(&path),
+        lockfile_stat: Some(crate::stat_from_metadata(&fs::metadata(&path).unwrap())),
+        cache_dir: Some(dir.path()),
+        read_only_cache: true,
+        ..Default::default()
+    };
+    let verify = || {
+        crate::verify_lockfile_resolutions::<pnpm_reporter::SilentReporter>(
+            &lockfile, &verifiers, &opts,
+        )
+    };
+    verify().await.unwrap();
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert!(!cache.exists());
+
+    record_lockfile_verified_by_content(
+        Some(dir.path()),
+        &lockfile,
+        &verifiers,
+        &ExoticSubdepsPolicy::Allow,
+    );
+    let before = fs::read(&cache).unwrap();
+    verify().await.unwrap();
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(fs::read(cache).unwrap(), before);
+}
+
 struct CountingVerifier(Arc<std::sync::atomic::AtomicUsize>);
 
 impl pnpm_resolving_resolver_base::ResolutionVerifier for CountingVerifier {

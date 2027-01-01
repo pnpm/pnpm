@@ -3,7 +3,7 @@ use pnpm_store_dir::StoreDir;
 /// Remote archives need extraction even for a preview. Keep the configured
 /// store available for offline lookups and isolate the extracted files.
 pub(crate) struct PreviewStore {
-    dir: StoreDir,
+    pub(crate) dir: StoreDir,
     _temp: tempfile::TempDir,
 }
 

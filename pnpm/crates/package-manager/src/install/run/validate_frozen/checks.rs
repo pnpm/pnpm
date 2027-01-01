@@ -243,14 +243,12 @@ async fn verify_lockfile_offline_and_policies(
         lockfile,
         verifiers,
         &VerifyLockfileResolutionsOptions {
-            concurrency: None,
             lockfile_path: lockfile_source.map(|source| source.path),
             lockfile_stat: lockfile_source.and_then(|source| source.stat.cloned()),
             cache_dir,
-            replaced: None,
-            repairs_lockfile: false,
             exotic_subdeps,
             local_policy,
+            ..Default::default()
         },
     )
     .await

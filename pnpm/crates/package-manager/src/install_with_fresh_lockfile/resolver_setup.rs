@@ -318,7 +318,10 @@ impl ResolverChainInputs<'_> {
         .with_fetch_context(GitFetchContext {
             source_cache: Arc::clone(self.fetching.git_sources),
             http_client: Arc::clone(self.fetching.http_client),
-            store_dir: std::borrow::Cow::Owned(self.store.dir.clone()),
+            store_dir: std::borrow::Cow::Owned(
+                crate::preview_store::PreviewStore::archive_dir(self.store.preview, self.config)
+                    .clone(),
+            ),
             store_index_writer: Some(Arc::clone(self.store.index_writer)),
             auth_headers: Arc::clone(self.fetching.auth_headers),
             retry_opts: self.retry_opts(),
@@ -339,6 +342,7 @@ impl ResolverChainInputs<'_> {
         TarballResolver {
             http_client: Arc::clone(self.fetching.http_client),
             fetch_context: Some(TarballFetchContext {
+                preview_dir: self.store.preview.map(|store| store.dir.clone()),
                 mem_cache: Some(Arc::clone(self.fetching.tarballs)),
                 auth_headers: Arc::clone(self.fetching.auth_headers),
                 retry_opts: self.retry_opts(),
@@ -352,7 +356,7 @@ impl ResolverChainInputs<'_> {
                 store: pnpm_tarball::ArchiveStoreContext {
                     strict_pkg_content_check: false,
                     prefetched_cas_paths: None,
-                    dir: std::borrow::Cow::Owned(self.store.dir.clone()),
+                    dir: std::borrow::Cow::Owned(self.config.store_dir.clone()),
                     index_writer: Some(Arc::clone(self.store.index_writer)),
                     index: self.store.index.cloned(),
                     verify_integrity: self.config.verify_store_integrity,

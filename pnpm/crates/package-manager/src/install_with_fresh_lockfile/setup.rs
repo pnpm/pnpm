@@ -21,10 +21,7 @@ use super::{
 };
 
 mod stores;
-use crate::{
-    preview_store::PreviewStore,
-    store_init::init_store_dir_best_effort,
-};
+use crate::store_init::init_store_dir_best_effort;
 use pnpm_config::{
     Config,
     NodeLinker,
@@ -243,7 +240,7 @@ pub(super) async fn build_fresh_resolver_chain<Reporter: self::Reporter + 'stati
             needs_full_metadata: Arc::clone(&policy.needs_full_metadata_for),
         },
         store: crate::install_with_fresh_lockfile::resolution_inputs::ResolverStoreContext {
-            dir: PreviewStore::archive_dir(stores.preview.as_ref(), install.drivers.config),
+            preview: stores.preview.as_ref(),
             index: stores.index.as_ref(),
             index_writer: &stores.writer,
             verified_files_cache: &stores.caches.verified_files,

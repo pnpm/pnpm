@@ -548,9 +548,18 @@ fn fresh_remote_tarball_skips_the_network_without_a_lockfile() {
         .with_header("etag", r#""pkg-from-tarball""#)
         .with_header("cache-control", "public, max-age=31536000, immutable")
         .with_body(minimal_tarball("pkg-from-tarball", "1.0.0"))
-        .expect(1)
+        .expect(2)
         .create();
     let tarball_url = format!("{}{tarball_path}", tarball_server.url());
+
+    let preview = || {
+        pnpm_at(&workspace)
+            .with_args(["add", "--dry-run", "--json", &format!("pkg-from-tarball@{tarball_url}")])
+            .assert()
+            .success();
+    };
+    preview();
+    assert!(!npmrc_info.cache_dir.join("v11/tarball-resolutions").exists());
 
     fs::write(
         workspace.join("package.json"),
@@ -573,6 +582,10 @@ fn fresh_remote_tarball_skips_the_network_without_a_lockfile() {
         .mock("GET", tarball_path)
         .expect(0)
         .create();
+    let verification_cache = npmrc_info.cache_dir.join("lockfile-verified.jsonl");
+    assert!(!verification_cache.exists());
+    preview();
+    assert!(!verification_cache.exists());
     pnpm_at(&workspace)
         .with_arg("install")
         .assert()

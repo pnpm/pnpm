@@ -97,6 +97,8 @@ pub struct VerifyLockfileResolutionsOptions<'a> {
     /// short-circuits on a repeat run against an unchanged lockfile
     /// under the same or stricter policy.
     pub cache_dir: Option<&'a Path>,
+    /// Reuse verdicts by content without updating the path index or recording new verdicts.
+    pub read_only_cache: bool,
     /// Entries the install re-resolves instead of reusing. See
     /// [`ReplacedEntries`].
     pub replaced: Option<ReplacedEntries<'a>>,
@@ -352,7 +354,9 @@ pub async fn verify_lockfile_resolutions<Reporter: self::Reporter>(
     if !registry_verified {
         verify_candidates::<Reporter>(selection, opts.concurrency, lockfile_path_str).await?;
     }
-    record_verdict(cache_target, &cache_verifiers, &mut hash_once, cache_precomputed);
+    if !opts.read_only_cache {
+        record_verdict(cache_target, &cache_verifiers, &mut hash_once, cache_precomputed);
+    }
     Ok(())
 }
 
@@ -374,7 +378,9 @@ fn resolve_cache_target<'a>(
     opts: &'a VerifyLockfileResolutionsOptions<'a>,
     verifiers: &[Arc<dyn ResolutionVerifier>],
 ) -> Option<(&'a Path, Option<(&'a Path, &'a LockfileStat)>)> {
-    let stat_source = opts.lockfile_path.zip(opts.lockfile_stat.as_ref());
+    // Even a cache hit by hash refreshes the path index when a stat is supplied.
+    let stat_source =
+        opts.lockfile_path.zip(opts.lockfile_stat.as_ref()).filter(|_| !opts.read_only_cache);
     let has_policy_verifiers = !verifiers.is_empty() || opts.exotic_subdeps.is_enforced();
     opts.cache_dir
         .filter(|_| stat_source.is_some() || has_policy_verifiers)

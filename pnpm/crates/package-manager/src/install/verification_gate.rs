@@ -298,6 +298,7 @@ pub(super) struct SpawnVerificationGateOptions<'a> {
     pub(super) cache_dir: &'a Path,
     pub(super) replaced: Option<IsReplaced>,
     pub(super) repairs_lockfile: bool,
+    pub(super) read_only_cache: bool,
     pub(super) local_policy: LocalResolutionPolicy,
 }
 
@@ -321,6 +322,7 @@ impl LockfileVerificationGate {
             exotic_subdeps,
             replaced,
             repairs_lockfile,
+            read_only_cache,
             local_policy,
             ..
         } = options;
@@ -333,6 +335,7 @@ impl LockfileVerificationGate {
                     lockfile_path: lockfile_path.as_deref(),
                     lockfile_stat,
                     cache_dir: Some(&cache_dir),
+                    read_only_cache,
                     replaced: replaced.as_deref().map(ReplacedEntries),
                     repairs_lockfile,
                     exotic_subdeps,
