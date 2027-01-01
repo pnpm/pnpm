@@ -464,6 +464,7 @@ fn scp_url_with_colon_in_committish() {
     for (url, expected_committish) in [
         ("git@github.com:owner/repo#semver:^1.0.0", "semver:^1.0.0"),
         ("git@github.com:owner/repo.git#path:packages/a", "path:packages/a"),
+        ("git@github.com:owner/repo#path:packages//a", "path:packages//a"),
         ("git@gitlab.com:owner/repo#semver:1.0.0", "semver:1.0.0"),
         ("git@bitbucket.org:owner/repo#semver:^2.0.0", "semver:^2.0.0"),
     ] {

@@ -160,6 +160,18 @@ fn finalize_hosted_scp_style_input_becomes_the_same_https_identity() {
 }
 
 #[test]
+fn finalize_hosted_scp_style_input_keeps_fragment_parameters() {
+    let spec = parse_bare_specifier("git@github.com:foo/bar.git#semver:^1.0.0&path:packages/a")
+        .expect("hosted")
+        .finalize();
+    assert_eq!(spec.fetch_spec, "https://github.com/foo/bar.git");
+    assert_eq!(spec.normalized_bare_specifier, "github:foo/bar#semver:^1.0.0&path:packages/a");
+    assert_eq!(spec.git_range.as_deref(), Some("^1.0.0"));
+    assert_eq!(spec.path.as_deref(), Some("packages/a"));
+    assert_eq!(spec.git_committish, None);
+}
+
+#[test]
 fn finalize_hosted_auth_url_kept_verbatim_without_archive_eligibility() {
     let kind = parse_bare_specifier("git+https://token:x-oauth-basic@github.com/foo/bar.git")
         .expect("hosted");
