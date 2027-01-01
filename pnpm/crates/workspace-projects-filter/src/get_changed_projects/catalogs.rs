@@ -3,6 +3,7 @@ use crate::{
     get_changed_projects::{
         ChangeType,
         GetChangedProjectsOptions,
+        scope::DiffScope,
     },
 };
 use std::{
@@ -28,6 +29,7 @@ pub fn apply_changed_catalogs(
     commit: &str,
     opts: &GetChangedProjectsOptions<'_>,
     repo_root: &Path,
+    scope: &DiffScope<'_>,
 ) -> Result<(), FilterError> {
     let changed_catalogs = detect_changed_catalogs(commit, opts.workspace_dir, repo_root)?;
     if changed_catalogs.is_empty() {
@@ -38,9 +40,7 @@ pub fn apply_changed_catalogs(
         if *change_type == Some(ChangeType::Source) {
             continue;
         }
-        if working_dir != opts.workspace_dir
-            && !is_project_in_working_dir(working_dir, project_dir, opts.use_glob_dir_filtering)
-        {
+        if working_dir != opts.workspace_dir && !scope.contains(project_dir) {
             continue;
         }
         let deps = opts.project_dependencies
@@ -52,26 +52,6 @@ pub fn apply_changed_catalogs(
         }
     }
     Ok(())
-}
-
-fn is_project_in_working_dir(working_dir: &Path, project_dir: &Path, use_glob: bool) -> bool {
-    if project_dir == working_dir || project_dir.starts_with(working_dir) {
-        return true;
-    }
-    if !use_glob {
-        return false;
-    }
-    let working_str = working_dir.to_string_lossy();
-    let dir_glob = crate::glob::DirGlob::new(&working_str);
-    if dir_glob.is_match(&project_dir.to_string_lossy()) {
-        return true;
-    }
-    if working_str.ends_with("/*") || working_str.ends_with(r"\*") {
-        let recursive = format!("{working_str}*");
-        let recursive_glob = crate::glob::DirGlob::new(&recursive);
-        return recursive_glob.is_match(&project_dir.to_string_lossy());
-    }
-    false
 }
 
 fn detect_changed_catalogs(

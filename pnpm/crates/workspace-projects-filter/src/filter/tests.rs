@@ -621,6 +621,7 @@ fn is_subdir_contract() {
 /// repository in a temp directory.
 mod changed_packages {
     mod catalog_overrides;
+    mod directory_globs;
     mod git_pathnames;
 
     use super::{

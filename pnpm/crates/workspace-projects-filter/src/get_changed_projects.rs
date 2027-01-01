@@ -11,13 +11,16 @@ use std::{
     sync::OnceLock,
 };
 
+use catalogs::apply_changed_catalogs;
 use indexmap::IndexMap;
+use scope::DiffScope;
 use wax::{
     Glob,
     Program,
 };
 
 mod catalogs;
+mod scope;
 #[cfg(test)]
 mod tests;
 
@@ -29,8 +32,7 @@ pub type ProjectDependencies = HashMap<PathBuf, Vec<(String, String)>>;
 pub struct GetChangedProjectsOptions<'a> {
     /// Workspace root directory where `pnpm-workspace.yaml` resides.
     pub workspace_dir: &'a Path,
-    /// Working directory for `git diff`: the selector's `{dir}` part when present,
-    /// else the workspace root.
+    /// The selector's resolved `{dir}` path or glob, if present.
     pub working_dir: Option<&'a Path>,
     pub test_pattern: &'a [String],
     pub changed_files_ignore_pattern: &'a [String],
@@ -59,17 +61,16 @@ pub fn get_changed_projects(
     let repo_root = find_repo_root(opts.workspace_dir);
     check_git_version(git_version())?;
     let base = merge_base(commit, opts.workspace_dir)?;
-    let ChangedDirsResult {
-        changed_dirs,
-        workspace_manifest_changed,
-    } = get_changed_dirs_since_commit(&base, opts, &repo_root)?;
+    let scope = DiffScope::new(opts);
+    let changes = get_changed_dirs_since_commit(&base, opts, &repo_root, scope.git_dir)?;
 
     let mut project_change_types: IndexMap<PathBuf, Option<ChangeType>> = project_dirs
         .into_iter()
         .map(|dir| (dir, None))
         .collect();
-    for (changed_dir, change_type) in changed_dirs {
-        let Some(owner) = owning_project(&repo_root, &changed_dir, &project_change_types) else {
+    for (changed_dir, change_type) in changes.changed_dirs {
+        let Some(owner) = scope.owning_project(&repo_root, &changed_dir, &project_change_types)
+        else {
             continue;
         };
         let entry = project_change_types.entry(owner).or_insert(None);
@@ -78,8 +79,8 @@ pub fn get_changed_projects(
         }
     }
 
-    if workspace_manifest_changed {
-        catalogs::apply_changed_catalogs(&mut project_change_types, &base, opts, &repo_root)?;
+    if changes.workspace_manifest_changed {
+        apply_changed_catalogs(&mut project_change_types, &base, opts, &repo_root, &scope)?;
     }
 
     let mut changed_projects: Vec<PathBuf> = Vec::new();
@@ -92,20 +93,6 @@ pub fn get_changed_projects(
         }
     }
     Ok(ChangedProjects { changed_projects, ignore_dependent_for_projects })
-}
-
-/// The nearest project at or above `changed_dir`, or `None` when no project
-/// contains it.
-fn owning_project(
-    repo_root: &Path,
-    changed_dir: &Path,
-    project_change_types: &IndexMap<PathBuf, Option<ChangeType>>,
-) -> Option<PathBuf> {
-    repo_root
-        .join(changed_dir)
-        .ancestors()
-        .find(|dir| project_change_types.contains_key(*dir))
-        .map(Path::to_path_buf)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,14 +159,14 @@ fn get_changed_dirs_since_commit(
     commit: &str,
     opts: &GetChangedProjectsOptions<'_>,
     repo_root: &Path,
+    git_dir: &Path,
 ) -> Result<ChangedDirsResult, FilterError> {
     let working_dir = opts.working_dir.unwrap_or(opts.workspace_dir);
     let manifest_paths = workspace_manifest_paths(opts.workspace_dir, repo_root);
 
-    let mut diff =
-        git_diff_names(commit, opts.workspace_dir, working_dir, &manifest_paths, repo_root)?;
+    let mut diff = git_diff_names(commit, opts.workspace_dir, git_dir, &manifest_paths, repo_root)?;
     if opts.include_untracked {
-        diff.push_str(&git_untracked_names(working_dir, &manifest_paths, repo_root)?);
+        diff.push_str(&git_untracked_names(git_dir, &manifest_paths, repo_root)?);
     }
     if diff.is_empty() {
         return Ok(ChangedDirsResult {

@@ -993,3 +993,41 @@ fn dedicated_lockfiles_tree(workspace: &Path) -> String {
          4 packages\n",
     )
 }
+
+#[test]
+fn recursive_list_selects_changed_projects_by_directory_glob() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    write_workspace(
+        &workspace,
+        &[
+            ("ui-button", json!({ "name": "ui-button" })),
+            ("forms/ui-input", json!({ "name": "ui-input" })),
+            ("ui-card", json!({ "name": "ui-card" })),
+            ("tools", json!({ "name": "tools" })),
+        ],
+    );
+    fs::write(workspace.join("pnpm-workspace.yaml"), "packages:\n  - packages/**\n")
+        .expect("write pnpm-workspace.yaml");
+    let commit_all = || {
+        for args in [["add", "."].as_slice(), &["commit", "-m", "changes"]] {
+            let status = Command::new("git")
+                .with_args(args)
+                .with_current_dir(&workspace)
+                .status()
+                .expect("spawn git");
+            assert!(status.success(), "git {args:?} failed");
+        }
+    };
+    pnpm_testing_utils_registry::git_repo::init_isolated_repo(&workspace);
+    commit_all();
+    for file in ["ui-button/index.js", "forms/ui-input/index.js", "tools/ui-helper.js"] {
+        fs::write(workspace.join("packages").join(file), "").expect("write changed file");
+    }
+    commit_all();
+
+    let names = recursive_project_names(pacquet, &["--filter", "{packages/**/ui-*}[HEAD~1]"]);
+    dbg!(&names);
+    assert_eq!(names, BTreeSet::from(["ui-button".to_string(), "ui-input".to_string()]));
+
+    drop(root);
+}
