@@ -458,3 +458,19 @@ fn gist_https_keeps_credentials() {
         "git+https://gist.github.com/abc123.git",
     );
 }
+
+#[test]
+fn scp_url_with_colon_in_committish() {
+    for (url, expected_committish) in [
+        ("git@github.com:owner/repo#semver:^1.0.0", "semver:^1.0.0"),
+        ("git@github.com:owner/repo.git#path:packages/a", "path:packages/a"),
+        ("git@github.com:owner/repo#path:packages//a", "path:packages//a"),
+        ("git@gitlab.com:owner/repo#semver:1.0.0", "semver:1.0.0"),
+        ("git@bitbucket.org:owner/repo#semver:^2.0.0", "semver:^2.0.0"),
+    ] {
+        let hosted = HostedGit::from_url(url).expect("recognised");
+        assert_eq!(hosted.user, "owner", "url: {url}");
+        assert_eq!(hosted.project, "repo", "url: {url}");
+        assert_eq!(hosted.committish.as_deref(), Some(expected_committish), "url: {url}");
+    }
+}
