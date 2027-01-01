@@ -1,5 +1,7 @@
 use super::{
     ScriptRuntime,
+    WASM_SHIM_MARKER,
+    WASM_SHIM_SHEBANG,
     relative_target,
     relocatable::is_within_root,
     shebang_env::runtime_env,
@@ -34,7 +36,7 @@ pub fn generate_wasm_shim(
     } else {
         format!("/*\n# cmd-shim-target={target_relative}\n*/\n")
     };
-    format!("#!/usr/bin/env node\n{body}// pnpm-wasm-shim={config}\n{marker}")
+    format!("{WASM_SHIM_SHEBANG}{body}{WASM_SHIM_MARKER}{config}\n{marker}")
 }
 
 fn launcher_config(target: &str, runtime: Option<&ScriptRuntime>, node_path: &[String]) -> Value {

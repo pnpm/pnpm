@@ -5,6 +5,11 @@ use super::{
 use crate::{
     Host,
     link_bins,
+    shim::{
+        CmdShimBatch,
+        end_replaced_cmd_shim_batch,
+        generate_cmd_shim,
+    },
 };
 use std::{
     collections::HashSet,
@@ -292,4 +297,47 @@ fn prune_stale_bins_does_not_traverse_symlinked_bins_dir() {
     pnpm_fs::symlink_dir(&outside, &bins).unwrap();
     super::prune_stale_bins(&bins, &HashSet::new()).unwrap();
     assert!(target_shim.exists());
+}
+
+#[test]
+fn prune_stale_bins_removes_a_cmd_shim_laid_out_over_a_replaced_one() {
+    let bins = tempfile::tempdir().unwrap();
+    let shim = bins.path().join("pnpm.cmd");
+    let replaced = "@SETLOCAL\r\n@\"%~dp0\\..\\pnpm\\pnpm.exe\"  %*\r\n";
+    let plain = generate_cmd_shim(
+        &bins.path().join("pnpm.exe"),
+        &shim,
+        None,
+        &[],
+        CmdShimBatch::EndedBeforeTarget,
+    );
+    let laid_out = end_replaced_cmd_shim_batch(&plain, replaced);
+    assert_ne!(laid_out, plain);
+    fs::write(&shim, laid_out).unwrap();
+    let user_script = bins.path().join("user.cmd");
+    fs::write(&user_script, "@GOTO :main\r\n:main\r\n").unwrap();
+
+    super::prune_stale_bins(bins.path(), &HashSet::new()).unwrap();
+
+    assert!(!shim.exists());
+    assert!(user_script.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn prune_stale_bins_removes_javascript_launchers_and_keeps_user_node_scripts() {
+    let bins = tempfile::tempdir().unwrap();
+    let target = bins.path().join("cli.js");
+    for name in ["keep", "stale"] {
+        let shim = bins.path().join(name);
+        fs::write(&shim, crate::shim::generate_wasm_shim(&target, &shim, None, &[], None)).unwrap();
+    }
+    let user_script = bins.path().join("user-script");
+    fs::write(&user_script, "#!/usr/bin/env node\nconsole.log('// pnpm-wasm-shim=')\n").unwrap();
+
+    super::prune_stale_bins(bins.path(), &HashSet::from(["keep".to_owned()])).unwrap();
+
+    assert!(bins.path().join("keep").exists());
+    assert!(!bins.path().join("stale").exists());
+    assert!(user_script.exists());
 }

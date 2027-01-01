@@ -17,7 +17,7 @@ use super::{
 
 /// The line a shim starts with when it jumps over the lines that end the
 /// replaced batch.
-const JUMP_OVER: &str = "@GOTO :pnpm\r\n";
+pub(crate) const JUMP_OVER: &str = "@GOTO :pnpm\r\n";
 const JUMP_TARGET: &str = ":pnpm\r\n";
 /// Ends the replaced batch when it has no code page to restore, with its
 /// target's exit code. `GOTO :EOF` would leave `%ERRORLEVEL%` alone, but

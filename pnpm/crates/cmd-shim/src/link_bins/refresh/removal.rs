@@ -10,6 +10,11 @@ use crate::{
         },
         shim_writer::remove_if_exists,
     },
+    shim::{
+        JUMP_OVER,
+        WASM_SHIM_MARKER,
+        WASM_SHIM_SHEBANG,
+    },
 };
 use std::{
     collections::HashSet,
@@ -142,7 +147,21 @@ fn is_pnpm_bin_entry(path: &Path) -> bool {
         || prefix.starts_with(b"#!/bin/sh\nbasedir=")
         || prefix.starts_with(b"@SETLOCAL\r\n")
         || prefix.starts_with(b"@IF EXIST")
+        || prefix.starts_with(JUMP_OVER.as_bytes())
         || prefix.starts_with(b"#!/usr/bin/env pwsh\n$basedir=")
+        || prefix.starts_with(WASM_SHIM_SHEBANG.as_bytes()) && has_wasm_shim_marker(path)
+}
+
+/// Whether a line of `path` starts with [`WASM_SHIM_MARKER`]. The marker tells
+/// a launcher from a user's own Node.js script, and follows the launcher's
+/// body, so the head of the file does not hold it.
+fn has_wasm_shim_marker(path: &Path) -> bool {
+    std::fs::read(path)
+        .is_ok_and(|content| {
+            content
+                .split(|&byte| byte == b'\n')
+                .any(|line| line.starts_with(WASM_SHIM_MARKER.as_bytes()))
+        })
 }
 
 fn strip_suffix_ignore_ascii_case<'name>(name: &'name str, suffix: &str) -> Option<&'name str> {
