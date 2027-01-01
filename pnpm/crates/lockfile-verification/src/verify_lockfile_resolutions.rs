@@ -7,6 +7,7 @@
 //! resolutions outside their scope; the runner is policy-neutral and
 //! dispatch-free at this layer.
 
+pub use cache_target::VerificationCacheMode;
 pub use exotic_subdeps::{
     EXOTIC_SUBDEP_VIOLATION_CODE,
     ExoticSubdepsPolicy,
@@ -97,8 +98,6 @@ pub struct VerifyLockfileResolutionsOptions<'a> {
     /// short-circuits on a repeat run against an unchanged lockfile
     /// under the same or stricter policy.
     pub cache_dir: Option<&'a Path>,
-    /// Reuse verdicts by content without updating the path index or recording new verdicts.
-    pub read_only_cache: bool,
     /// Entries the install re-resolves instead of reusing. See
     /// [`ReplacedEntries`].
     pub replaced: Option<ReplacedEntries<'a>>,
@@ -309,12 +308,27 @@ pub async fn verify_lockfile_resolutions<Reporter: self::Reporter>(
     verifiers: &[Arc<dyn ResolutionVerifier>],
     opts: &VerifyLockfileResolutionsOptions<'_>,
 ) -> Result<(), VerifyError> {
+    verify_lockfile_resolutions_with_cache::<Reporter>(
+        lockfile,
+        verifiers,
+        opts,
+        VerificationCacheMode::ReadWrite,
+    )
+    .await
+}
+
+pub async fn verify_lockfile_resolutions_with_cache<Reporter: self::Reporter>(
+    lockfile: &Lockfile,
+    verifiers: &[Arc<dyn ResolutionVerifier>],
+    opts: &VerifyLockfileResolutionsOptions<'_>,
+    mode: VerificationCacheMode,
+) -> Result<(), VerifyError> {
     verify_structure_before_install(lockfile, opts)?;
     if lockfile.packages.is_none() {
         return verify_packages_absent(lockfile, opts);
     }
     let has_policy_verifiers = !verifiers.is_empty() || opts.exotic_subdeps.is_enforced();
-    let cache_target = resolve_cache_target(opts, verifiers);
+    let cache_target = cache_target::resolve_cache_target(opts, verifiers, mode);
     let cache_verifiers = with_offline_and_exotic_cache_identities(verifiers, &opts.exotic_subdeps);
     let mut hash_once = memoized_lockfile_hash(lockfile);
     let lockfile_path_str =
@@ -354,9 +368,8 @@ pub async fn verify_lockfile_resolutions<Reporter: self::Reporter>(
     if !registry_verified {
         verify_candidates::<Reporter>(selection, opts.concurrency, lockfile_path_str).await?;
     }
-    if !opts.read_only_cache {
-        record_verdict(cache_target, &cache_verifiers, &mut hash_once, cache_precomputed);
-    }
+    let writable = cache_target.filter(|_| mode == VerificationCacheMode::ReadWrite);
+    record_verdict(writable, &cache_verifiers, &mut hash_once, cache_precomputed);
     Ok(())
 }
 
@@ -372,19 +385,6 @@ fn shape_context_from_policy<'p>(
             policy.allow_deploy_file_url_keys
         }),
     }
-}
-
-fn resolve_cache_target<'a>(
-    opts: &'a VerifyLockfileResolutionsOptions<'a>,
-    verifiers: &[Arc<dyn ResolutionVerifier>],
-) -> Option<(&'a Path, Option<(&'a Path, &'a LockfileStat)>)> {
-    // Even a cache hit by hash refreshes the path index when a stat is supplied.
-    let stat_source =
-        opts.lockfile_path.zip(opts.lockfile_stat.as_ref()).filter(|_| !opts.read_only_cache);
-    let has_policy_verifiers = !verifiers.is_empty() || opts.exotic_subdeps.is_enforced();
-    opts.cache_dir
-        .filter(|_| stat_source.is_some() || has_policy_verifiers)
-        .map(|cache_dir| (cache_dir, stat_source))
 }
 
 fn verify_packages_absent(
@@ -556,6 +556,7 @@ pub async fn collect_resolution_policy_violations(
 #[cfg(test)]
 mod tests;
 
+mod cache_target;
 mod candidates;
 mod exotic_subdeps;
 mod file_url_shape;

@@ -23,6 +23,7 @@ extern crate pnpm_http as reqwest;
 
 pub use tarball_resolver::{
     PriorTarballEntry,
+    TarballCache,
     TarballFetchContext,
     TarballResolver,
     remote_tarball_id,

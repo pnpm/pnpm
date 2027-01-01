@@ -342,7 +342,6 @@ impl ResolverChainInputs<'_> {
         TarballResolver {
             http_client: Arc::clone(self.fetching.http_client),
             fetch_context: Some(TarballFetchContext {
-                preview_dir: self.store.preview.map(|store| store.dir.clone()),
                 mem_cache: Some(Arc::clone(self.fetching.tarballs)),
                 auth_headers: Arc::clone(self.fetching.auth_headers),
                 retry_opts: self.retry_opts(),
@@ -351,7 +350,10 @@ impl ResolverChainInputs<'_> {
                     self.project.lockfile,
                     self.config.lockfile_integrity_target,
                 )),
-                cache_dir: Some(self.config.cache_dir.clone()),
+                cache: pnpm_resolving_tarball_resolver::TarballCache {
+                    http_dir: Some(self.config.cache_dir.clone()),
+                    preview_dir: self.store.preview.map(|store| store.dir.clone()),
+                },
                 integrity_target: self.config.lockfile_integrity_target,
                 store: pnpm_tarball::ArchiveStoreContext {
                     strict_pkg_content_check: false,

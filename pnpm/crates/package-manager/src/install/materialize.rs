@@ -437,7 +437,11 @@ impl<'a, 'install> MaterializationInputs<'a, 'install> {
             &self.lockfiles.verification.resolution_verifiers,
             super::verification_gate::SpawnVerificationGateOptions {
                 exotic_subdeps: self.lockfiles.verification.exotic_subdeps.clone(),
-                read_only_cache: self.install.execution.dry_run,
+                cache_mode: if self.install.execution.dry_run {
+                    pnpm_lockfile_verification::VerificationCacheMode::ReadOnly
+                } else {
+                    pnpm_lockfile_verification::VerificationCacheMode::ReadWrite
+                },
                 lockfile_source: self.lockfiles.verification.cache_source(),
                 cache_dir: &self.install.context.config.cache_dir,
                 replaced,

@@ -210,12 +210,14 @@ async fn read_only_cache_verifies_misses_and_reuses_hits_without_refreshing_path
         lockfile_path: Some(&path),
         lockfile_stat: Some(crate::stat_from_metadata(&fs::metadata(&path).unwrap())),
         cache_dir: Some(dir.path()),
-        read_only_cache: true,
         ..Default::default()
     };
     let verify = || {
-        crate::verify_lockfile_resolutions::<pnpm_reporter::SilentReporter>(
-            &lockfile, &verifiers, &opts,
+        crate::verify_lockfile_resolutions_with_cache::<pnpm_reporter::SilentReporter>(
+            &lockfile,
+            &verifiers,
+            &opts,
+            crate::VerificationCacheMode::ReadOnly,
         )
     };
     verify().await.unwrap();

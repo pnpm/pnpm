@@ -246,7 +246,7 @@ fn preview_resolves_a_package_manager_range_without_caching_its_metadata() {
         document(&output)["manifests"]["package.json"][0]["to"]
             .as_str()
             .unwrap()
-            .starts_with("yarn@1.")
+            .starts_with("yarn@1."),
     );
     assert!(!dir.join("cache").exists());
     assert_eq!(std::fs::read_to_string(dir.join("package.json")).unwrap().trim(), "{}");
@@ -449,7 +449,7 @@ fn preview_keeps_project_local_metadata_and_archive_caches_clean() {
         assert_success(&output);
         assert_eq!(
             document(&output)["manifests"]["package.json"][0]["path"],
-            json!(["dependencies", "@pnpm.e2e/foo"])
+            json!(["dependencies", "@pnpm.e2e/foo"]),
         );
         assert!(!dir.join("store").exists());
         assert!(!dir.join("cache").exists());
@@ -475,7 +475,7 @@ fn catalog_pruning_redacts_url_keys() {
     assert!(!String::from_utf8_lossy(&output.stdout).contains("secret"));
     assert_eq!(
         document(&output)["catalogs"],
-        json!({"default":{"https://example.invalid/archive":null}})
+        json!({"default":{"https://example.invalid/archive":null}}),
     );
 }
 

@@ -143,7 +143,7 @@ impl TarballResolver {
     }
 
     fn writable_http_cache_dir(&self, url: &str) -> Option<&Path> {
-        if self.fetch_context.as_ref()?.preview_dir.is_some() {
+        if self.fetch_context.as_ref()?.cache.preview_dir.is_some() {
             return None;
         }
         self.http_cache_dir(url)
@@ -159,7 +159,7 @@ impl TarballResolver {
         {
             return None;
         }
-        ctx.cache_dir.as_deref()
+        ctx.cache.http_dir.as_deref()
     }
 
     /// A response fetched with credentials is never reused without asking

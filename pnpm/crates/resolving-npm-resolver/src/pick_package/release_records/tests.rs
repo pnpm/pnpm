@@ -397,7 +397,7 @@ async fn preview_fetches_an_immutable_record_without_saving_it() {
             .read_dir()
             .unwrap()
             .next()
-            .is_none()
+            .is_none(),
     );
 }
 

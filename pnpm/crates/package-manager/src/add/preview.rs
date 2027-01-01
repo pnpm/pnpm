@@ -41,7 +41,7 @@ pub struct AddPreview {
     pub catalogs: AddPreviewCatalogs,
 }
 
-#[derive(Default, derive_more::Debug)]
+#[derive(derive_more::Debug, Default)]
 pub struct AddPreviewCatalogs {
     pub updated: Catalogs,
     #[debug(skip)]
@@ -153,20 +153,19 @@ impl AddPreviewCatalogs {
             self.pruning = Some(CatalogPruning { workspace_dir, manifests });
             return Ok(());
         }
-        let pruning = match &mut self.pruning {
-            Some(pruning) => pruning,
-            None => {
-                let projects = crate::catalog_cleanup::load_cleanup_projects(
-                    &workspace_dir,
-                    config.managed_directories(),
-                )
-                .map_err(AddError::WriteWorkspaceManifest)?;
-                let manifests = projects
-                    .into_iter()
-                    .map(|project| (project.manifest.path().to_owned(), project.manifest))
-                    .collect();
-                self.pruning.insert(CatalogPruning { workspace_dir, manifests })
-            }
+        let pruning = if let Some(pruning) = &mut self.pruning {
+            pruning
+        } else {
+            let projects = crate::catalog_cleanup::load_cleanup_projects(
+                &workspace_dir,
+                config.managed_directories(),
+            )
+            .map_err(AddError::WriteWorkspaceManifest)?;
+            let manifests = projects
+                .into_iter()
+                .map(|project| (project.manifest.path().to_owned(), project.manifest))
+                .collect();
+            self.pruning.insert(CatalogPruning { workspace_dir, manifests })
         };
         pruning.manifests.insert(manifest.path().to_owned(), manifest.clone());
         Ok(())
