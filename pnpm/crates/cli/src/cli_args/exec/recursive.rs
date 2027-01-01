@@ -336,7 +336,7 @@ fn execute_selection(
         config,
         dir,
     )?;
-    verify_deps_before_recursive_run(workspace_root, verify_dirs, config, reporter)?;
+    verify_deps_before_recursive_run(dir, verify_dirs, config, reporter)?;
 
     let run = ExecRun {
         args,

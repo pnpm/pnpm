@@ -33,6 +33,7 @@ use pnpm_package_manager::{
     check_deps_status_before_run_at,
     deps_install_root,
 };
+use pnpm_workspace_projects_filter::project_selector_with_dependencies;
 use std::{
     collections::HashSet,
     io::{
@@ -154,15 +155,15 @@ fn verify_deps_before_run_in(
 
 /// Run the verify-deps-before-run check before a recursive run or exec.
 ///
-/// When a single shared lockfile covers the entire workspace, verifying the
-/// workspace root checks the shared lockfile and shared workspace state once.
+/// With a shared lockfile, check the workspace state once. Run the install
+/// from the command's directory so relative filters keep their targets.
 ///
 /// Under dedicated per-project lockfiles (`sharedWorkspaceLockfile: false`),
 /// each project owns its own lockfile and workspace state file, and the
 /// workspace root may not participate in the install. In that case, each
 /// selected project directory is verified independently.
 pub(crate) fn verify_deps_before_recursive_run<ProjectPath: AsRef<Path>>(
-    workspace_root: &Path,
+    dir: &Path,
     selected_project_dirs: impl IntoIterator<Item = ProjectPath>,
     config: &Config,
     reporter: ReporterType,
@@ -183,9 +184,9 @@ pub(crate) fn verify_deps_before_recursive_run<ProjectPath: AsRef<Path>>(
             .iter()
             .map(AsRef::as_ref)
             .collect();
-        verify_deps_before_run(workspace_root, &selected, config, reporter)
+        verify_deps_before_run(dir, &selected, config, reporter)
     } else {
-        let mut workspace = GateWorkspace::of(workspace_root, config);
+        let mut workspace = GateWorkspace::of(dir, config);
         for project_dir in &project_dirs {
             let project_dir = project_dir.as_ref();
             verify_deps_before_run_in(
@@ -410,11 +411,8 @@ fn warn_skipped_pnp(reporter: ReporterType) {
 /// The `--filter` arguments that make the install the gate spawns select the
 /// same projects as the gated command.
 ///
-/// The gate installs in the directory the command was given, so the selectors
-/// resolve there the way they did for the command. Under dedicated
-/// per-project lockfiles the gate installs inside each selected project
-/// directory instead, where the command's selectors need not select the
-/// project, and such an install already covers the project.
+/// Under dedicated lockfiles each project gets its own install, which
+/// already covers it and resolves relative filters from a different directory.
 fn install_selection_args(config: &Config) -> Vec<String> {
     if config.shares_one_lockfile() {
         filter_selector_args(&config.filter, &config.filter_prod, &config.filter_order)
@@ -439,17 +437,9 @@ fn filter_selector_args(
                 pnpm_config::FilterSource::Filter => "--filter",
                 pnpm_config::FilterSource::FilterProd => "--filter-prod",
             };
-            format!("{flag}={}", with_dependencies(selector))
+            format!("{flag}={}", project_selector_with_dependencies(selector))
         })
         .collect()
-}
-
-pub(crate) fn with_dependencies(selector: &str) -> String {
-    if selector.starts_with('!') || selector.ends_with("...") {
-        selector.to_string()
-    } else {
-        format!("{selector}...")
-    }
 }
 
 /// The command line's setting overrides, which the install inherits.
