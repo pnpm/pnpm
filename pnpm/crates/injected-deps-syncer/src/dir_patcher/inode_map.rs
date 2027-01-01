@@ -54,6 +54,16 @@ pub(super) fn load_inode_map(dir: &Path, files: CopyFiles) -> Result<InodeMap, P
     Ok(inode_map)
 }
 
+/// Every path in the injected copy at `target_dir`. The map of a copy that does
+/// not exist is empty, without even the root's `.`, so a diff against it
+/// creates the root.
+pub(super) fn load_target_inode_map(target_dir: &Path) -> Result<InodeMap, PatchError> {
+    if stat_skipping_missing(target_dir, |path| fs::symlink_metadata(path))?.is_none() {
+        return Ok(InodeMap::new());
+    }
+    load_inode_map(target_dir, CopyFiles::AllFiles)
+}
+
 /// What the install writes for the link at `path`, as the importer decides
 /// it: the link itself when it points at a listed path, the file it points
 /// at when that file is not listed, and nothing for an unlisted directory.

@@ -10,7 +10,10 @@ use derive_more::{
     Display,
     Error,
 };
-use inode_map::load_inode_map;
+use inode_map::{
+    load_inode_map,
+    load_target_inode_map,
+};
 use miette::Diagnostic;
 use pnpm_directory_fetcher::{
     CopyFiles,
@@ -149,7 +152,7 @@ pub struct DirPatcher {
 impl DirPatcher {
     /// Diff `source_dir` against each of `target_dirs`, reading each
     /// tree once. `files` selects the source files, and each target is read
-    /// in full.
+    /// in full. [`DirPatcher::apply`] creates a target that does not exist.
     pub fn from_multiple_targets(
         source_dir: &Path,
         target_dirs: &[PathBuf],
@@ -162,7 +165,7 @@ impl DirPatcher {
                 Ok(DirPatcher {
                     source_dir: source_dir.to_path_buf(),
                     target_dir: target_dir.clone(),
-                    patch: diff_dir(&load_inode_map(target_dir, CopyFiles::AllFiles)?, &source_map),
+                    patch: diff_dir(&load_target_inode_map(target_dir)?, &source_map),
                 })
             })
             .collect()
@@ -232,7 +235,7 @@ fn apply_change_with_link<Sys: FsHardLink>(
     source_dir: &Path,
     target_dir: &Path,
 ) -> Result<(), PatchError> {
-    let target_path = target_dir.join(&change.path);
+    let target_path = path_in_tree(target_dir, &change.path);
     if change.old_value.is_some() {
         remove_recursive(&target_path)?;
     }
@@ -257,6 +260,13 @@ fn apply_change_with_link<Sys: FsHardLink>(
             retry_over_blocking_inode(&target_path, || place_link(&source_path, &target_path))
         }
     }
+}
+
+/// The path of the [`InodeMap`] key `relative_path` in the tree at `root`.
+/// `fs::create_dir_all` cannot create a path that ends in `.`, so the root's
+/// own key is not joined.
+fn path_in_tree(root: &Path, relative_path: &str) -> PathBuf {
+    if relative_path == "." { root.to_path_buf() } else { root.join(relative_path) }
 }
 
 /// The file at `path`, or the file it links to: a link the install imports as
@@ -315,16 +325,16 @@ pub fn publish_edits(
     edited_since: SystemTime,
 ) -> Result<(), PatchError> {
     let PublishSource { dir: source_dir, map: source_map } = source;
-    let target_map = load_inode_map(target_dir, CopyFiles::AllFiles)?;
+    let target_map = load_target_inode_map(target_dir)?;
     let patch = diff_dir(&target_map, source_map);
     for path in &patch.removed {
         remove_recursive(&target_dir.join(path))?;
     }
     for (path, value) in source_map {
-        if *value != Value::Dir || path == "." {
+        if *value != Value::Dir {
             continue;
         }
-        ensure_directory(&target_dir.join(path), target_map.get(path))?;
+        ensure_directory(&path_in_tree(target_dir, path), target_map.get(path))?;
     }
     publish_links(source, target_dir, &target_map)?;
     for (path, value) in source_map {

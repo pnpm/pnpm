@@ -282,6 +282,46 @@ fn device_and_inode(path: &std::path::Path) -> (u64, u64) {
 }
 
 #[test]
+fn sync_creates_a_missing_target() {
+    let dir = TempDir::new().expect("temp dir");
+    let (source, target) = (dir.path().join("source"), dir.path().join("slot/target"));
+    create_file(&source.join("index.js"), "built");
+
+    sync(&source, &target);
+
+    assert_eq!(fs::read_to_string(target.join("index.js")).expect("read synced file"), "built");
+}
+
+#[test]
+fn sync_creates_a_missing_target_of_an_empty_source() {
+    let dir = TempDir::new().expect("temp dir");
+    let (source, target) = (dir.path().join("source"), dir.path().join("slot/target"));
+    fs::create_dir_all(&source).expect("create source");
+
+    sync(&source, &target);
+
+    assert!(target.is_dir());
+}
+
+#[test]
+fn publish_creates_a_missing_target() {
+    let dir = TempDir::new().expect("temp dir");
+    let (source, target) = (dir.path().join("source"), dir.path().join("slot/target"));
+    create_file(&source.join("index.js"), "built");
+    create_file(&source.join("lib/util.js"), "util");
+
+    publish_edits(
+        &PublishSource::load(&source, CopyFiles::AllFiles).expect("load source"),
+        &target,
+        SystemTime::now(),
+    )
+    .expect("publish");
+
+    assert_eq!(fs::read_to_string(target.join("index.js")).expect("read published file"), "built");
+    assert_eq!(fs::read_to_string(target.join("lib/util.js")).expect("read nested file"), "util");
+}
+
+#[test]
 fn publish_replaces_an_edited_hardlink_with_its_own_file() {
     let dir = TempDir::new().expect("temp dir");
     let (source, target) = (dir.path().join("source"), dir.path().join("target"));
