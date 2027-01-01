@@ -654,6 +654,28 @@ fn generate_sh_shim_does_not_append_exe_twice() {
 }
 
 #[test]
+fn generate_pwsh_and_cmd_shims_do_not_append_exe_twice() {
+    let target = Path::new("/proj/node_modules/foo/src.js");
+    let shim = Path::new("/proj/node_modules/.bin/foo");
+    for prog in ["node.exe", "node.EXE"] {
+        let runtime =
+            ScriptRuntime { env: Vec::new(), prog: Some(prog.into()), args: String::new() };
+
+        let pwsh = generate_pwsh_shim(target, shim, Some(&runtime), &[]);
+        assert!(
+            !pwsh.contains(&format!("{prog}$exe")),
+            "pwsh shim must not double suffix:\n{pwsh}",
+        );
+        assert!(pwsh.contains(&format!(r#""$basedir/{prog}""#)), "pwsh shim lost {prog}:\n{pwsh}");
+        assert!(pwsh.contains(&format!(r#""{prog}""#)), "pwsh shim lost PATH {prog}:\n{pwsh}");
+
+        let cmd = generate_cmd_shim(target, shim, Some(&runtime), &[], CmdShimBatch::Kept);
+        assert!(!cmd.contains(&format!("{prog}.exe")), "cmd shim must not double suffix:\n{cmd}");
+        assert!(cmd.contains(&format!(r#""%~dp0\{prog}""#)), "cmd shim lost {prog}:\n{cmd}");
+    }
+}
+
+#[test]
 fn search_script_runtime_returns_none_when_runtime_unknown() {
     use tempfile::tempdir;
     let tmp = tempdir().unwrap();
