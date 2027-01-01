@@ -10,7 +10,10 @@ use derive_more::{
     Display,
     Error,
 };
-use inode_map::load_inode_map;
+use inode_map::{
+    load_inode_map,
+    load_target_inode_map,
+};
 use miette::Diagnostic;
 use pnpm_directory_fetcher::{
     CopyFiles,
@@ -24,7 +27,10 @@ use pnpm_fs::{
     LinkFallbackPolicy,
 };
 use std::{
-    collections::BTreeMap,
+    collections::{
+        BTreeMap,
+        BTreeSet,
+    },
     fs,
     io,
     path::{
@@ -149,7 +155,9 @@ pub struct DirPatcher {
 impl DirPatcher {
     /// Diff `source_dir` against each of `target_dirs`, reading each
     /// tree once. `files` selects the source files, and each target is read
-    /// in full.
+    /// in full. [`DirPatcher::apply`] creates a target that does not exist.
+    /// A target listed twice, as by two projects that share a global virtual
+    /// store slot, gets one patcher.
     pub fn from_multiple_targets(
         source_dir: &Path,
         target_dirs: &[PathBuf],
@@ -158,11 +166,13 @@ impl DirPatcher {
         let source_map = load_inode_map(source_dir, files)?;
         target_dirs
             .iter()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
             .map(|target_dir| {
                 Ok(DirPatcher {
                     source_dir: source_dir.to_path_buf(),
                     target_dir: target_dir.clone(),
-                    patch: diff_dir(&load_inode_map(target_dir, CopyFiles::AllFiles)?, &source_map),
+                    patch: diff_dir(&load_target_inode_map(target_dir)?, &source_map),
                 })
             })
             .collect()
@@ -218,8 +228,14 @@ pub(crate) fn apply_patch_with_link<Sys: FsHardLink>(
     for path in &patch.removed {
         remove_recursive(&target_dir.join(path))?;
     }
-    let (new_dirs, new_files): (Vec<_>, Vec<_>) = patch.changes
+    let (roots, changes): (Vec<_>, Vec<_>) = patch.changes
         .iter()
+        .partition(|change| change.path == ".");
+    if !roots.is_empty() {
+        create_missing_root(target_dir)?;
+    }
+    let (new_dirs, new_files): (Vec<_>, Vec<_>) = changes
+        .into_iter()
         .partition(|change| change.new_value == Value::Dir);
     for change in new_dirs.into_iter().chain(new_files) {
         apply_change_with_link::<Sys>(change, source_dir, target_dir)?;
@@ -257,6 +273,18 @@ fn apply_change_with_link<Sys: FsHardLink>(
             retry_over_blocking_inode(&target_path, || place_link(&source_path, &target_path))
         }
     }
+}
+
+/// Create the root of a copy that was missing when its tree was read. Fails if
+/// anything is there by now: an install can put a link to the source at the
+/// path, and writing through it would change the source.
+fn create_missing_root(target_dir: &Path) -> Result<(), PatchError> {
+    target_dir
+        .parent()
+        .map(fs::create_dir_all)
+        .unwrap_or(Ok(()))
+        .and_then(|()| fs::create_dir(target_dir))
+        .map_err(|error| PatchError::CreateDir { path: target_dir.to_path_buf(), error })
 }
 
 /// The file at `path`, or the file it links to: a link the install imports as
@@ -315,13 +343,16 @@ pub fn publish_edits(
     edited_since: SystemTime,
 ) -> Result<(), PatchError> {
     let PublishSource { dir: source_dir, map: source_map } = source;
-    let target_map = load_inode_map(target_dir, CopyFiles::AllFiles)?;
+    let target_map = load_target_inode_map(target_dir)?;
     let patch = diff_dir(&target_map, source_map);
     for path in &patch.removed {
         remove_recursive(&target_dir.join(path))?;
     }
+    if !target_map.contains_key(".") {
+        create_missing_root(target_dir)?;
+    }
     for (path, value) in source_map {
-        if *value != Value::Dir || path == "." {
+        if *value != Value::Dir || path == "." || target_map.get(path) == Some(value) {
             continue;
         }
         ensure_directory(&target_dir.join(path), target_map.get(path))?;

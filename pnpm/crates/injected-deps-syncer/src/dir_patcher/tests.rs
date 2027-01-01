@@ -282,6 +282,92 @@ fn device_and_inode(path: &std::path::Path) -> (u64, u64) {
 }
 
 #[test]
+fn sync_creates_a_missing_target() {
+    let dir = TempDir::new().expect("temp dir");
+    let (source, target) = (dir.path().join("source"), dir.path().join("slot/target"));
+    create_file(&source.join("index.js"), "built");
+    create_file(&source.join("+sorts-before-the-root/index.js"), "nested");
+
+    sync(&source, &target);
+
+    assert_eq!(fs::read_to_string(target.join("index.js")).expect("read synced file"), "built");
+    assert_eq!(
+        fs::read_to_string(target.join("+sorts-before-the-root/index.js"))
+            .expect("read nested file"),
+        "nested",
+    );
+}
+
+#[test]
+fn sync_leaves_the_source_alone_when_a_link_replaced_the_missing_target() {
+    let dir = TempDir::new().expect("temp dir");
+    let (source, target) = (dir.path().join("source"), dir.path().join("target"));
+    create_file(&source.join("index.js"), "built");
+    let patchers = DirPatcher::from_multiple_targets(
+        &source,
+        std::slice::from_ref(&target),
+        CopyFiles::AllFiles,
+    )
+    .expect("diff source against the missing target");
+    pnpm_fs::symlink_dir(&source, &target).expect("link the target to the source");
+
+    for patcher in patchers {
+        let error = patcher.apply().expect_err("the link is not a copy");
+        assert!(matches!(error, super::PatchError::CreateDir { .. }), "{error:?}");
+    }
+
+    assert_eq!(fs::read_to_string(source.join("index.js")).expect("read source"), "built");
+}
+
+#[test]
+fn sync_creates_a_missing_target_that_is_listed_twice() {
+    let dir = TempDir::new().expect("temp dir");
+    let (source, target) = (dir.path().join("source"), dir.path().join("target"));
+    create_file(&source.join("index.js"), "built");
+
+    let patchers = DirPatcher::from_multiple_targets(
+        &source,
+        &[target.clone(), target.clone()],
+        CopyFiles::AllFiles,
+    )
+    .expect("diff source against the targets");
+    for patcher in patchers {
+        patcher.apply().expect("apply patch");
+    }
+
+    assert_eq!(fs::read_to_string(target.join("index.js")).expect("read synced file"), "built");
+}
+
+#[test]
+fn sync_creates_a_missing_target_of_an_empty_source() {
+    let dir = TempDir::new().expect("temp dir");
+    let (source, target) = (dir.path().join("source"), dir.path().join("slot/target"));
+    fs::create_dir_all(&source).expect("create source");
+
+    sync(&source, &target);
+
+    assert!(target.is_dir());
+}
+
+#[test]
+fn publish_creates_a_missing_target() {
+    let dir = TempDir::new().expect("temp dir");
+    let (source, target) = (dir.path().join("source"), dir.path().join("slot/target"));
+    create_file(&source.join("index.js"), "built");
+    create_file(&source.join("lib/util.js"), "util");
+
+    publish_edits(
+        &PublishSource::load(&source, CopyFiles::AllFiles).expect("load source"),
+        &target,
+        SystemTime::now(),
+    )
+    .expect("publish");
+
+    assert_eq!(fs::read_to_string(target.join("index.js")).expect("read published file"), "built");
+    assert_eq!(fs::read_to_string(target.join("lib/util.js")).expect("read nested file"), "util");
+}
+
+#[test]
 fn publish_replaces_an_edited_hardlink_with_its_own_file() {
     let dir = TempDir::new().expect("temp dir");
     let (source, target) = (dir.path().join("source"), dir.path().join("target"));

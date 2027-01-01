@@ -134,6 +134,51 @@ fn a_listed_script_refreshes_every_injected_copy() {
     drop((mock_instance, root));
 }
 
+#[test]
+fn a_listed_script_recreates_a_missing_injected_copy() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+
+    write_workspace(&workspace, "syncInjectedDepsAfterScripts:\n  - build\n");
+
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+
+    let copies = injected_copies(&workspace);
+    assert!(!copies.is_empty(), "the install should have injected project-1 somewhere");
+    for copy in &copies {
+        fs::remove_dir_all(copy).expect("remove the injected copy");
+    }
+
+    pnpm_in(&workspace.join("project-1"))
+        .with_args(["run", "build"])
+        .assert()
+        .success();
+
+    for copy in &copies {
+        for (path, content) in
+            [("distribution/index.js", "original"), ("distribution/generated.js", "generated")]
+        {
+            assert_eq!(
+                fs::read_to_string(copy.join(path)).expect("read the recreated injected copy"),
+                content,
+                "{path} in the injected copy at {copy:?}",
+            );
+        }
+        assert!(copy.join("package.json").is_file(), "the manifest is at the root of {copy:?}");
+    }
+
+    drop((mock_instance, root));
+}
+
 /// The install copies only the files the manifest lists, so the sync after
 /// the script adds none of the others.
 #[test]
@@ -282,7 +327,7 @@ fn a_listed_script_publishes_injected_edits_before_it_exits() {
 /// importer's copy back into a `link:`. A fresh install materializes
 /// that copy and the virtual-store sweep removes it again, so
 /// `.modules.yaml` must not record it, or the sync after the script
-/// fails on the missing directory.
+/// creates it again.
 #[test]
 fn a_copy_no_project_reaches_is_not_recorded_for_the_sync() {
     let CommandTempCwd {
