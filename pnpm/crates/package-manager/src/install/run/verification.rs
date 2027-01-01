@@ -31,9 +31,10 @@ use std::{
 // already filtered by the resolver's own per-version gate
 // (`minimumReleaseAge` via `ResolveResult::policy_violation`,
 // `trustPolicy='no-downgrade'` via the check every registry pick runs).
-// Verifiers and `exotic_subdeps` are built whenever untrusted, independent of whether a lockfile is loaded, so
-// the fresh-resolve path can record the freshly written lockfile as
-// already-verified (see `record_lockfile_verified_by_content`).
+// Verifiers and `exotic_subdeps` are built whenever untrusted, independent of
+// whether a lockfile is loaded, so the fresh-resolve path can record the
+// freshly written lockfile as already-verified (see
+// `record_lockfile_verified_by_content`).
 // Shared with `CreateVirtualStore`, which fills it after its
 // warm/cold partition so the verifier's age gate can lean on
 // this install's own canonical tarball fetches instead of a
