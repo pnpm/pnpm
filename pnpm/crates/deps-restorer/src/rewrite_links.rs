@@ -1,19 +1,24 @@
 use std::{
+    borrow::Cow,
     io,
-    path::Path,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// Point every absolute link in `directory` that leads into `source` at the
 /// same path in `target`. Relative links are left alone.
 pub(crate) fn rewrite_links(directory: &Path, source: &Path, target: &Path) -> io::Result<()> {
-    let source = without_verbatim_disk(source);
+    let source = without_verbatim_prefix(source);
     for entry in walkdir::WalkDir::new(directory).follow_links(false) {
         let entry = entry.map_err(io::Error::from)?;
         if !entry.file_type().is_symlink() {
             continue;
         }
         let destination = pnpm_fs::read_symlink_dir(entry.path())?;
-        let Ok(relative) = without_verbatim_disk(&destination).strip_prefix(source) else {
+        let destination = without_verbatim_prefix(&destination);
+        let Ok(relative) = destination.strip_prefix(&source) else {
             continue;
         };
         let replacement = target.join(relative);
@@ -34,14 +39,21 @@ pub(crate) fn rewrite_links(directory: &Path, source: &Path, target: &Path) -> i
     Ok(())
 }
 
-/// `path` without the `\\?\` in front of its drive letter, which a junction's
-/// target reads back with on Windows. `dunce::simplified` keeps it on a path
-/// that is too long for the plain form, which does not matter for comparing.
-fn without_verbatim_disk(path: &Path) -> &Path {
-    path.to_str()
+/// `path` without the verbatim prefix that reading a junction on Windows
+/// leaves on a long target. `dunce::simplified` keeps the prefix there, because
+/// its result has to be usable as a path. This one is only for comparing.
+fn without_verbatim_prefix(path: &Path) -> Cow<'_, Path> {
+    let Some(rest) = path
+        .to_str()
         .and_then(|path| path.strip_prefix(r"\\?\"))
-        .filter(|path| path.as_bytes().get(1) == Some(&b':'))
-        .map_or(path, Path::new)
+    else {
+        return Cow::Borrowed(path);
+    };
+    if let Some(share) = rest.strip_prefix(r"UNC\") {
+        return Cow::Owned(PathBuf::from(format!(r"\\{share}")));
+    }
+    let is_disk = rest.as_bytes().get(1) == Some(&b':');
+    Cow::Borrowed(if is_disk { Path::new(rest) } else { path })
 }
 
 #[cfg(test)]

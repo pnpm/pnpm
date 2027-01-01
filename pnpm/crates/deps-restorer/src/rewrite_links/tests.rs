@@ -1,6 +1,6 @@
 use super::{
     rewrite_links,
-    without_verbatim_disk,
+    without_verbatim_prefix,
 };
 use pretty_assertions::assert_eq;
 use std::{
@@ -32,13 +32,14 @@ fn only_absolute_links_into_the_source_are_rewritten() {
 }
 
 #[test]
-fn only_a_verbatim_drive_path_is_shortened() {
+fn verbatim_drive_and_share_paths_compare_in_their_plain_form() {
     for (path, expected) in [
         (r"\\?\C:\store\pkg", r"C:\store\pkg"),
-        (r"\\?\UNC\server\share", r"\\?\UNC\server\share"),
+        (r"\\?\UNC\server\share\pkg", r"\\server\share\pkg"),
+        (r"\\?\Volume{0}\pkg", r"\\?\Volume{0}\pkg"),
         (r"C:\store", r"C:\store"),
         ("/store", "/store"),
     ] {
-        assert_eq!(without_verbatim_disk(Path::new(path)), Path::new(expected));
+        assert_eq!(without_verbatim_prefix(Path::new(path)), Path::new(expected));
     }
 }
