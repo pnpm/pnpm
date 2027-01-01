@@ -850,40 +850,49 @@ async fn update_checksums_revalidates_a_mirror_that_could_answer_the_pick() {
 /// moves past the file mtime.
 #[tokio::test]
 async fn published_by_excluded_package_bypasses_mtime_shortcut_and_revalidates() {
+    assert_recent_mirror_picks("acme", STALE_PACKAGE_BODY, 1, "1.1.0").await;
+}
+
+/// An exact-version exclusion admits a version younger than the cutoff, so a
+/// mirror without that version is revalidated however recent it is.
+#[tokio::test]
+async fn published_by_mirror_missing_an_excluded_version_is_revalidated() {
+    assert_recent_mirror_picks("acme@1.1.0", STALE_PACKAGE_BODY, 1, "1.1.0").await;
+    assert_recent_mirror_picks("acme@1.0.0 || 1.1.0", STALE_PACKAGE_BODY, 1, "1.1.0").await;
+}
+
+#[tokio::test]
+async fn published_by_mirror_holding_the_excluded_versions_answers_without_a_request() {
+    assert_recent_mirror_picks("acme@1.1.0", PACKAGE_BODY, 0, "1.1.0").await;
+    assert_recent_mirror_picks("other@1.1.0", STALE_PACKAGE_BODY, 0, "1.0.0").await;
+}
+
+/// Pick `acme@^1.0.0` twice from a mirror of `mirror_body` written after the
+/// cutoff, with the registry serving [`PACKAGE_BODY`]. The second pick reads
+/// what the first left in the in-memory cache.
+async fn assert_recent_mirror_picks(
+    exclude: &str,
+    mirror_body: &str,
+    expected_requests: usize,
+    expected_version: &str,
+) {
     let mut server = mockito::Server::new_async().await;
     let network_mock = server
         .mock("GET", "/acme")
         .with_status(200)
         .with_header("etag", r#"W/"fresh""#)
         .with_body(PACKAGE_BODY)
-        .expect(1)
+        .expect(expected_requests)
         .create_async()
         .await;
 
     let cache_dir = TempDir::new().expect("tempdir");
     let registry = format!("{}/", server.url());
 
-    // Stale abbreviated mirror missing 1.1.0 entirely.
-    let stale_body = r#"{
-        "name": "acme",
-        "dist-tags": { "latest": "1.0.0" },
-        "modified": "2024-01-01T00:00:00.000Z",
-        "versions": {
-            "1.0.0": {
-                "name": "acme",
-                "version": "1.0.0",
-                "dist": {
-                    "integrity": "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
-                    "shasum": "0000000000000000000000000000000000000000",
-                    "tarball": "https://registry/acme-1.0.0.tgz"
-                }
-            }
-        }
-    }"#;
     let preloaded: pnpm_registry::Package =
-        serde_json::from_str(stale_body).expect("parse stale packument");
+        serde_json::from_str(mirror_body).expect("parse mirror packument");
     persist_meta_to_mirror(cache_dir.path(), ABBREVIATED_META_DIR, &registry, &preloaded)
-        .expect("warm stale mirror");
+        .expect("warm mirror");
     let mirror_path =
         get_pkg_mirror_path(cache_dir.path(), ABBREVIATED_META_DIR, &registry, "acme")
             .expect("path");
@@ -892,9 +901,9 @@ async fn published_by_excluded_package_bypasses_mtime_shortcut_and_revalidates()
     std::fs::OpenOptions::new()
         .write(true)
         .open(&mirror_path)
-        .expect("open stale mirror")
+        .expect("open mirror")
         .set_times(std::fs::FileTimes::new().set_modified(forced_mtime))
-        .expect("set stale mirror mtime");
+        .expect("set mirror mtime");
 
     let http_client = ThrottledClient::default();
     let auth_headers = AuthHeaders::default();
@@ -922,19 +931,23 @@ async fn published_by_excluded_package_bypasses_mtime_shortcut_and_revalidates()
         },
     };
 
-    let policy = create_package_version_policy(["acme"]).expect("policy");
+    let policy = create_package_version_policy([exclude]).expect("policy");
     let mut opts = default_opts(&registry);
     // Keep the mtime-guard condition deterministic: mirror mtime is set
     // explicitly to 2024-01-01 above.
     opts.policy.published_by = Some(parse_cutoff("2020-01-01T00:00:00Z"));
     opts.policy.published_by_exclude = Some(&policy);
 
-    let result = pick_package(&ctx, &range_spec("acme", "^1.0.0"), &opts).await.expect("ok");
-    assert_eq!(
-        result.picked_package.expect("picked").version.to_string(),
-        "1.1.0",
-        "excluded package should revalidate stale mirror and pick fresh latest",
-    );
+    for pick in ["first", "second"] {
+        let result = pick_package(&ctx, &range_spec("acme", "^1.0.0"), &opts)
+            .await
+            .expect("ok");
+        assert_eq!(
+            result.picked_package.expect("picked").version.to_string(),
+            expected_version,
+            "{pick} pick with {exclude} excluded",
+        );
+    }
     network_mock.assert_async().await;
 }
 
@@ -1011,10 +1024,16 @@ async fn published_by_upgrade_of_a_lowest_version_mirror_pick_is_remembered_acro
 
 /// A mirror written after the cutoff holds every mature version, but not an
 /// immature one that `minimumReleaseAgeExclude` lets through. The in-memory
-/// entry the first pick promotes from that mirror must not answer the second
-/// pick with "no matching version".
+/// entry a pick without the exclusion promotes from that mirror must not
+/// answer an excluded pick with "no matching version".
+/// An excluded range pick must not get the stale version either.
 #[tokio::test]
 async fn published_by_mirror_pick_revalidates_a_later_excluded_immature_version() {
+    assert_later_excluded_pick_revalidates(version_spec("acme", "1.1.0")).await;
+    assert_later_excluded_pick_revalidates(range_spec("acme", "^1.0.0")).await;
+}
+
+async fn assert_later_excluded_pick_revalidates(excluded_spec: RegistryPackageSpec) {
     let mut server = mockito::Server::new_async().await;
     let network_mock = server
         .mock("GET", "/acme")
@@ -1060,12 +1079,12 @@ async fn published_by_mirror_pick_revalidates_a_later_excluded_immature_version(
     let policy = create_package_version_policy(["acme@1.1.0"]).expect("policy");
     let mut opts = default_opts(&registry);
     opts.policy.published_by = Some(parse_cutoff("2024-06-01T00:00:00Z"));
-    opts.policy.published_by_exclude = Some(&policy);
 
     let first = pick_package(&ctx, &range_spec("acme", "^1.0.0"), &opts).await.expect("range pick");
     assert_eq!(first.picked_package.expect("picked").version.to_string(), "1.0.0");
-    let second =
-        pick_package(&ctx, &version_spec("acme", "1.1.0"), &opts).await.expect("excluded pick");
+
+    opts.policy.published_by_exclude = Some(&policy);
+    let second = pick_package(&ctx, &excluded_spec, &opts).await.expect("excluded pick");
     assert_eq!(second.picked_package.expect("picked").version.to_string(), "1.1.0");
     network_mock.assert_async().await;
 }

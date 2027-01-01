@@ -4,11 +4,15 @@ use super::{
 };
 use jiff::Timestamp;
 use node_semver::Version;
+use pnpm_registry::Package;
 use pnpm_resolving_resolver_base::{
     TrustPolicy,
     VersionSelectors,
 };
-use pnpm_version_policy::PackageVersionPolicy;
+use pnpm_version_policy::{
+    PackageVersionPolicy,
+    PolicyMatch,
+};
 use std::{
     collections::HashSet,
     path::Path,
@@ -168,6 +172,21 @@ impl PackagePickPolicy<'_> {
     pub(crate) fn release_age_applies_to(&self, name: &str) -> bool {
         self.published_by.is_some()
             && !self.published_by_exclude.is_some_and(|policy| policy.covers_every_version(name))
+    }
+
+    /// Whether `meta` holds every version `minimumReleaseAgeExclude` names
+    /// for the package. Those versions are on offer however new they are, so
+    /// a document without one of them may predate its publish.
+    pub(super) fn holds_excluded_versions(&self, meta: &Package) -> bool {
+        let Some(PolicyMatch::ExactVersions(versions)) = self
+            .published_by_exclude
+            .map(|policy| policy.matches(&meta.name))
+        else {
+            return true;
+        };
+        versions
+            .iter()
+            .all(|version| meta.versions.contains_key(version))
     }
 }
 

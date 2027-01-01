@@ -121,6 +121,7 @@ async fn finish_cache_hit_pick<Cache: PackageMetaCache>(
         None
     };
     let inputs = state.route_inputs(ctx, spec, opts, headers);
+    let source = source_under_policy(source, opts, unfiltered_meta);
     let serve = match CacheHitCheck::decide(&inputs, source, picked.is_some()) {
         CacheHitCheck::Serve => true,
         CacheHitCheck::StableRangePick => {
@@ -129,6 +130,24 @@ async fn finish_cache_hit_pick<Cache: PackageMetaCache>(
         CacheHitCheck::Revalidate => false,
     };
     Ok(serve.then_some(PickPackageResult { meta, picked_package: picked }))
+}
+
+/// `source` without the mirror's write time when the entry lacks a version
+/// this pick's exclusion names: another pick may have promoted the entry
+/// under a different exclusion.
+fn source_under_policy(
+    source: PackumentSource,
+    opts: &PickPackageOptions<'_>,
+    meta: &Package,
+) -> PackumentSource {
+    match source {
+        PackumentSource::Mirror { written_at: Some(_) }
+            if !opts.policy.holds_excluded_versions(meta) =>
+        {
+            PackumentSource::Mirror { written_at: None }
+        }
+        _ => source,
+    }
 }
 
 fn is_stable_range_pick(
