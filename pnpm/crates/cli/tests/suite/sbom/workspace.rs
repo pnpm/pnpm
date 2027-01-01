@@ -45,7 +45,7 @@ fn split_sbom_keeps_a_project_named_unknown() {
     assert!(
         !tmp.path()
             .join("out/unknown-0.0.0.json")
-            .exists()
+            .exists(),
     );
 }
 
