@@ -281,7 +281,8 @@ fn apply_change_with_link<Sys: FsHardLink>(
 fn create_missing_root(target_dir: &Path) -> Result<(), PatchError> {
     target_dir
         .parent()
-        .map_or(Ok(()), fs::create_dir_all)
+        .map(fs::create_dir_all)
+        .unwrap_or(Ok(()))
         .and_then(|()| fs::create_dir(target_dir))
         .map_err(|error| PatchError::CreateDir { path: target_dir.to_path_buf(), error })
 }
