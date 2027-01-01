@@ -1711,4 +1711,15 @@ async fn cargo_sends_its_token_when_anonymous_callers_may_not_have_an_upstream_f
     let (status, served, _) = replica.send("GET", config, None, None).await;
     assert_eq!(status, StatusCode::OK, "{served}");
     assert_eq!(served["auth-required"], json!(true), "{served}");
+
+    let some_crates = json!({
+        "registries": ["crates"],
+        "include": ["approved"],
+        "subjects": { "$all": ["cache"] },
+    });
+    let (status, body) =
+        replica.as_root("PUT", "/-/pnpr/v0/admin/grants/some-crates", Some(some_crates)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, served, _) = replica.send("GET", config, None, None).await;
+    assert_eq!(served["auth-required"], json!(true), "{served}");
 }

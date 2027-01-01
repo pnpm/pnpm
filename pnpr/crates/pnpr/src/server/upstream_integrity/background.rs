@@ -20,7 +20,24 @@ use tokio::sync::{
 const MAX_ACTIVE_PACKUMENTS: usize = 8;
 const MAX_OUTSTANDING_PACKUMENTS: usize = 256;
 
-type JobKey = (String, String);
+/// A caller who may not have the origin fetched pins from cached tarballs
+/// only, so its attempts are kept apart from the ones that download.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct JobKey {
+    namespace: String,
+    package: String,
+    may_fetch: bool,
+}
+
+impl JobKey {
+    fn new(namespace: String, upstream: &Upstream, name: &CanonicalPackageName) -> Self {
+        Self {
+            namespace,
+            package: name.as_str().to_owned(),
+            may_fetch: upstream.ensure_may_fetch().is_ok(),
+        }
+    }
+}
 
 pub(in crate::server) struct BackgroundIntegrity {
     jobs: Mutex<HashMap<JobKey, PendingJob>>,
@@ -75,19 +92,24 @@ pub(in crate::server) fn schedule(
     upstream: &Upstream,
     name: &CanonicalPackageName,
 ) {
-    if let Err(err) = start(state, namespace.to_owned(), upstream, name, Trigger::Refresh) {
+    if let Err(err) = start(
+        state,
+        JobKey::new(namespace.to_owned(), upstream, name),
+        upstream,
+        name,
+        Trigger::Refresh,
+    ) {
         tracing::warn!(%err, package = %name.as_str(), "integrity backfill queue is full");
     }
 }
 
 fn start(
     state: &AppState,
-    namespace: String,
+    key: JobKey,
     upstream: &Upstream,
     name: &CanonicalPackageName,
     trigger: Trigger,
 ) -> Result<(), pnpr_error::RegistryError> {
-    let key = (namespace, name.as_str().to_string());
     {
         let mut jobs = state.inner.proxy.integrity_backfill.jobs.lock().unwrap();
         if let Some(job) = jobs.get_mut(&key) {
@@ -124,7 +146,7 @@ pub(in crate::server) async fn wait_for_pin(
     name: &CanonicalPackageName,
     filename: &str,
 ) -> Result<(), pnpr_error::RegistryError> {
-    let key = (namespace.to_string(), name.as_str().to_string());
+    let key = JobKey::new(namespace.to_owned(), upstream, name);
     let Some(stamp) = state.inner.storage.upstream_document_stamp(namespace, name).await? else {
         return Ok(());
     };
@@ -144,11 +166,8 @@ pub(in crate::server) async fn wait_for_pin(
     if !eligible_for_pin(state, namespace, name, filename).await? {
         return Ok(());
     }
-    start(state, namespace.to_owned(), upstream, name, Trigger::Resume(stamp))?;
-    if tokio::time::timeout(upstream.timeout(), wait(state, namespace, name))
-        .await
-        .is_err()
-    {
+    start(state, key.clone(), upstream, name, Trigger::Resume(stamp))?;
+    if tokio::time::timeout(upstream.timeout(), wait(state, &key)).await.is_err() {
         tracing::warn!(package = %name.as_str(), "timed out waiting for integrity backfill");
     }
     Ok(())
@@ -178,15 +197,11 @@ async fn eligible_for_pin(
     .await?
 }
 
-pub(in crate::server) async fn wait(
-    state: &AppState,
-    namespace: &str,
-    name: &CanonicalPackageName,
-) {
+async fn wait(state: &AppState, key: &JobKey) {
     let receiver = state.inner.proxy.integrity_backfill.jobs
         .lock()
         .unwrap()
-        .get(&(namespace.to_string(), name.as_str().to_string()))
+        .get(key)
         .map(|job| job.completion.subscribe());
     if let Some(mut receiver) = receiver {
         while receiver.changed().await.is_ok() {}
@@ -224,13 +239,19 @@ impl Job {
         name: &CanonicalPackageName,
     ) -> Result<Option<DocumentStamp>, pnpr_error::RegistryError> {
         let Some(bytes) =
-            self.state.inner.storage.read_upstream_document_any(&self.key.0, name).await?
+            self.state.inner.storage.read_upstream_document_any(&self.key.namespace, name).await?
         else {
             return Ok(None);
         };
-        complete_missing_tarball_integrities(&self.state, &self.key.0, upstream, name, bytes)
-            .await?;
-        self.state.inner.storage.upstream_document_stamp(&self.key.0, name).await
+        complete_missing_tarball_integrities(
+            &self.state,
+            &self.key.namespace,
+            upstream,
+            name,
+            bytes,
+        )
+        .await?;
+        self.state.inner.storage.upstream_document_stamp(&self.key.namespace, name).await
     }
 }
 

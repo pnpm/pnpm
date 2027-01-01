@@ -11,18 +11,35 @@ impl TarballRouter {
     /// Reverse a named endpoint tarball URL back to its upstream URL so an
     /// input lockfile carrying endpoint URLs can be verified against the real
     /// registry. Returns `None` for any other URL, and for an endpoint the
-    /// caller is not authorized for (so verification cannot be used as an
-    /// oracle for an upstream the caller cannot reach).
+    /// caller may not have fetched from its upstream (so verification cannot be
+    /// used as an oracle for an upstream the caller cannot reach).
     pub(in crate::resolver::wire) fn upstream_endpoint_tarball_url(
         &self,
         tarball_url: &str,
         package: &str,
     ) -> Option<String> {
-        let prefix = format!("{}/~", npm_endpoint(&self.public_url));
-        let route = tarball_url.strip_prefix(&prefix)?;
-        let (upstream, rest) = route.split_once('/')?;
-        let registry = self.context.upstream_registry(&self.identity, upstream, Some(package))?;
+        let (upstream, rest) = self.split_endpoint_url(tarball_url)?;
+        let registry =
+            self.context.fetchable_upstream_registry(&self.identity, upstream, Some(package))?;
         Some(format!("{}/{rest}", registry.trim_end_matches('/')))
+    }
+
+    /// Whether `tarball_url` is a named endpoint through which the caller may
+    /// read `package`.
+    pub(super) fn is_readable_endpoint_url(&self, tarball_url: &str, package: &str) -> bool {
+        self.split_endpoint_url(tarball_url)
+            .is_some_and(|(upstream, _)| {
+                self.context
+                    .upstream_registry(&self.identity, upstream, Some(package))
+                    .is_some()
+            })
+    }
+
+    /// The registry a named endpoint URL addresses, and the path below it.
+    fn split_endpoint_url<'url>(&self, url: &'url str) -> Option<(&'url str, &'url str)> {
+        url.strip_prefix(npm_endpoint(&self.public_url).as_str())?
+            .strip_prefix("/~")?
+            .split_once('/')
     }
 }
 

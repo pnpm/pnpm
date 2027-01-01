@@ -66,6 +66,9 @@ mod unlisted_versions;
 #[path = "server/packument_caching.rs"]
 mod packument_caching;
 
+#[path = "server/cache_grants.rs"]
+mod cache_grants;
+
 #[path = "server/resolver_access.rs"]
 mod resolver_access;
 

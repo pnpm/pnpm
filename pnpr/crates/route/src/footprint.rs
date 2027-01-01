@@ -19,15 +19,26 @@ use std::collections::BTreeSet;
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum PrivateAccessDescriptor {
-    /// Proxied route via a pnpr-managed upstream alias.
-    /// `package` is set only when the upstream's rules **explicitly refine**
-    /// this name's `access`: the descriptor then re-checks that per-package
-    /// gate on cache replay, so a caller the refinement denies cannot obtain
-    /// through the cache what a fresh resolve refuses them. Unrefined names
-    /// share the plain registry-scoped descriptor (`package: None`).
+    /// A fetch from an upstream's origin with the alias's credential.
+    /// `package` is set only when the name steers alias selection: the
+    /// descriptor then re-checks the per-package gates on cache replay, so a
+    /// caller they deny cannot obtain through the cache what a fresh resolve
+    /// refuses them. Other names share the plain registry-scoped descriptor
+    /// (`package: None`).
     #[serde(rename_all = "camelCase")]
     Alias {
         alias: String,
+        credential_digest: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        package: Option<String>,
+    },
+    /// A read through this server's own endpoint for an upstream, which names
+    /// the upstream and serves a caller without `cache` from what the cache
+    /// holds. `package` is set only when the upstream's `read` grants differ
+    /// between packages.
+    #[serde(rename_all = "camelCase")]
+    Upstream {
+        upstream: String,
         credential_digest: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         package: Option<String>,
@@ -58,6 +69,20 @@ impl PrivateAccessDescriptor {
                 package: Some(package),
             } => {
                 format!("alias\0{alias}\0{credential_digest}\0{package}")
+            }
+            PrivateAccessDescriptor::Upstream {
+                upstream,
+                credential_digest,
+                package: None,
+            } => {
+                format!("upstream\0{upstream}\0{credential_digest}")
+            }
+            PrivateAccessDescriptor::Upstream {
+                upstream,
+                credential_digest,
+                package: Some(package),
+            } => {
+                format!("upstream\0{upstream}\0{credential_digest}\0{package}")
             }
             PrivateAccessDescriptor::Hosted { policy_id } => format!("hosted\0{policy_id}"),
         }
