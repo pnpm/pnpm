@@ -657,17 +657,19 @@ fn generate_sh_shim_does_not_append_exe_twice() {
 fn generate_pwsh_and_cmd_shims_do_not_append_exe_twice() {
     let target = Path::new("/proj/node_modules/foo/src.js");
     let shim = Path::new("/proj/node_modules/.bin/foo");
-    let runtime =
-        ScriptRuntime { env: Vec::new(), prog: Some("node.exe".into()), args: String::new() };
+    for prog in ["node.exe", "node.EXE"] {
+        let runtime =
+            ScriptRuntime { env: Vec::new(), prog: Some(prog.into()), args: String::new() };
 
-    let pwsh = generate_pwsh_shim(target, shim, Some(&runtime), &[]);
-    assert!(!pwsh.contains("node.exe$exe"), "pwsh shim must not double suffix:\n{pwsh}");
-    assert!(pwsh.contains(r#""$basedir/node.exe""#), "pwsh shim lost node.exe:\n{pwsh}");
-    assert!(pwsh.contains(r#""node.exe""#), "pwsh shim lost PATH node.exe:\n{pwsh}");
+        let pwsh = generate_pwsh_shim(target, shim, Some(&runtime), &[]);
+        assert!(!pwsh.contains(&format!("{prog}$exe")), "pwsh shim must not double suffix:\n{pwsh}");
+        assert!(pwsh.contains(&format!(r#""$basedir/{prog}""#)), "pwsh shim lost {prog}:\n{pwsh}");
+        assert!(pwsh.contains(&format!(r#""{prog}""#)), "pwsh shim lost PATH {prog}:\n{pwsh}");
 
-    let cmd = generate_cmd_shim(target, shim, Some(&runtime), &[], CmdShimBatch::Kept);
-    assert!(!cmd.contains("node.exe.exe"), "cmd shim must not double suffix:\n{cmd}");
-    assert!(cmd.contains(r#""%~dp0\node.exe""#), "cmd shim lost node.exe:\n{cmd}");
+        let cmd = generate_cmd_shim(target, shim, Some(&runtime), &[], CmdShimBatch::Kept);
+        assert!(!cmd.contains(&format!("{prog}.exe")), "cmd shim must not double suffix:\n{cmd}");
+        assert!(cmd.contains(&format!(r#""%~dp0\{prog}""#)), "cmd shim lost {prog}:\n{cmd}");
+    }
 }
 
 #[test]

@@ -4,6 +4,7 @@ use super::{
     normalize_node_path_env_var,
     pwsh_quote,
     quoting::pwsh_escape_double_quoted,
+    sh::with_exe_suffix,
     shebang_env::{
         runtime_env,
         write_pwsh_env_end,
@@ -45,10 +46,9 @@ pub(crate) fn generate_pwsh_shim_for_target(
 
     match runtime {
         Some(ScriptRuntime { prog: Some(prog), args, .. }) => {
-            let suffix = if super::sh::strip_exe_suffix(prog).is_some() { "" } else { "$exe" };
-            let prog = pwsh_escape_double_quoted(prog);
-            let long_prog = format!(r#""$basedir/{prog}{suffix}""#);
-            let prog_quoted = format!(r#""{prog}{suffix}""#);
+            let prog = with_exe_suffix(&pwsh_escape_double_quoted(prog), "$exe");
+            let long_prog = format!(r#""$basedir/{prog}""#);
+            let prog_quoted = format!(r#""{prog}""#);
             writeln!(pwsh).unwrap();
             writeln!(pwsh, "$ret=0").unwrap();
             writeln!(pwsh, "if (Test-Path {long_prog}) {{").unwrap();

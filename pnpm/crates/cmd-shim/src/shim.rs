@@ -32,6 +32,7 @@ mod wasm;
 
 use crate::capabilities::FsReadHead;
 use pnpm_package_manifest::infer_script_runtime_from_shebang;
+use sh::with_exe_suffix;
 use shebang_env::{
     for_windows_host,
     is_env_sh_exportable,
@@ -207,10 +208,9 @@ pub(crate) fn generate_cmd_shim_for_target(
 
     match runtime {
         Some(ScriptRuntime { prog: Some(prog), args, .. }) => {
-            let suffix = if sh::strip_exe_suffix(prog).is_some() { "" } else { ".exe" };
             let prog = cmd_escape(prog);
             let args = cmd_escape(args);
-            let long_prog = format!(r#""%~dp0\{prog}{suffix}""#);
+            let long_prog = format!(r#""%~dp0\{}""#, with_exe_suffix(&prog, ".exe"));
             writeln!(
                 cmd,
                 "@IF EXIST {long_prog} (\r\n  {long_prog} {args} {quoted_target} %*\r\n) ELSE (\r\n  @SET PATHEXT=%PATHEXT:;.JS;=;%\r\n  {prog} {args} {quoted_target} %*\r\n)\r",
