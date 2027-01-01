@@ -43,7 +43,7 @@ pub struct AddPreview {
 
 #[derive(derive_more::Debug, Default)]
 pub struct AddPreviewCatalogs {
-    pub updated: Catalogs,
+    updated: Catalogs,
     #[debug(skip)]
     pruning: Option<CatalogPruning>,
 }
@@ -172,10 +172,21 @@ impl AddPreviewCatalogs {
     }
 
     /// Dedicated lockfiles resolve separately. Prune once all proposed manifests are known.
-    pub fn removals(&self) -> Result<Vec<(String, String)>, AddError> {
-        let Some(pruning) = &self.pruning else { return Ok(Vec::new()) };
+    pub fn into_changes(self) -> Result<pnpm_workspace_manifest_writer::CatalogChanges, AddError> {
+        let Some(pruning) = self.pruning else {
+            return Ok(self.updated
+                .into_iter()
+                .map(|(name, entries)| {
+                    let updates = entries
+                        .into_iter()
+                        .map(|(alias, value)| (alias, Some(value)))
+                        .collect();
+                    (name, updates)
+                })
+                .collect());
+        };
         let all_projects = pruning.manifests.values().collect::<Vec<_>>();
-        pnpm_workspace_manifest_writer::preview_catalog_removals(
+        pnpm_workspace_manifest_writer::preview_catalog_changes(
             &pruning.workspace_dir,
             &pnpm_workspace_manifest_writer::UpdateWorkspaceManifestOptions {
                 updated_catalogs: Some(&self.updated),

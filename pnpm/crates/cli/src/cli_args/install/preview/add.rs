@@ -87,27 +87,33 @@ impl AddPreview {
 
     pub(crate) fn print(&self) -> miette::Result<()> {
         let mut edits = self.edits.lock().expect("add preview");
-        let proposals = std::mem::take(&mut edits.proposed_catalogs);
-        for (mut name, mut alias) in proposals.removals()? {
-            redact_specifier(&mut name);
-            redact_specifier(&mut alias);
-            edits.catalogs
-                .entry(name)
-                .or_default()
-                .insert(alias, None);
-        }
-        for (mut name, catalog) in proposals.updated {
-            redact_specifier(&mut name);
-            let entries = edits.catalogs.entry(name).or_default();
-            for (mut alias, mut value) in catalog {
-                redact_specifier(&mut alias);
-                redact_specifier(&mut value);
-                entries.insert(alias, Some(value));
+        let mut catalogs = std::mem::take(&mut edits.proposed_catalogs).into_changes()?;
+        for entries in catalogs.values_mut() {
+            for value in entries.values_mut().flatten() {
+                redact_specifier(value);
             }
+            redact_keys(entries);
         }
+        redact_keys(&mut catalogs);
+        edits.catalogs = catalogs;
         self.install.print_report(Some(&edits));
         Ok(())
     }
+}
+
+fn redact_keys<Entry>(entries: &mut BTreeMap<String, Entry>) {
+    if !entries
+        .keys()
+        .any(|key| key.contains(':'))
+    {
+        return;
+    }
+    let mut pairs: Vec<_> = std::mem::take(entries).into_iter().collect();
+    for (key, _) in &mut pairs {
+        redact_specifier(key);
+    }
+    crate::cli_args::labels::number_equal_labels(pairs.iter_mut().map(|(key, _)| key));
+    entries.extend(pairs);
 }
 
 fn manifests<'a>(

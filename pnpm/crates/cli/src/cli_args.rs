@@ -174,4 +174,5 @@ pub(crate) fn parse_depth_limit(text: &str) -> Result<usize, String> {
 #[cfg(test)]
 mod tests;
 
+mod labels;
 mod stored_package;

@@ -154,10 +154,7 @@ pub fn build_resolution_verifiers_with_artifacts(
             ignore_missing_time_field: config.minimum_release_age_ignore_missing_time,
             http_client,
             auth_headers: auth_override.unwrap_or_else(|| Arc::clone(&config.auth_headers)),
-            // Online verifier fetches persist their responses whenever a cache directory is set.
-            cache_dir: (config.offline
-                || !meta_cache.as_ref().is_some_and(|cache| cache.is_preview_only()))
-            .then(|| config.cache_dir.clone()),
+            cache_dir: Some(config.cache_dir.clone()),
             meta_cache,
             offline: config.offline,
             retry_opts: config.retry_opts(),

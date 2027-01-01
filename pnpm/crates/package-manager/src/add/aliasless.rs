@@ -201,10 +201,12 @@ pub(super) fn strip_url_query_and_fragment(text: &str) -> String {
         // Walk back over the scheme so the whole URL token can be replaced,
         // not just its authority onwards.
         let scheme_start = rest[..pos]
-            .rfind(|character: char| {
+            .char_indices()
+            .rfind(|&(_, character)| {
                 !(character.is_ascii_alphanumeric() || matches!(character, '+' | '-' | '.'))
             })
-            .map_or(0, |index| index + 1);
+            .map(|(index, character)| index + character.len_utf8())
+            .unwrap_or(0);
         if scheme_start == pos {
             out.push_str(&rest[..pos + "://".len()]);
             rest = &rest[pos + "://".len()..];

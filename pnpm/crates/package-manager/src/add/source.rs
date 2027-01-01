@@ -40,9 +40,12 @@ pub(super) fn collect_dependency_warnings(
 }
 
 fn display_selector(selector: &str) -> String {
-    super::aliasless::strip_url_query_and_fragment(&pnpm_network::redact_specifier_for_display(
-        selector,
-    ))
+    let sanitized = pnpm_network::redact_specifier_for_display(selector);
+    if sanitized.contains("://") {
+        super::aliasless::redact_url_token(&sanitized)
+    } else {
+        sanitized
+    }
 }
 
 fn get_specifier_source(spec: &str, alias: &str) -> String {

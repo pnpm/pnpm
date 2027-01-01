@@ -281,6 +281,10 @@ A successful preview exits with code 0 and prints one JSON object to stdout.
 - `catalogs` maps catalog names to the proposed package names and specifiers. The default catalog is named `default`. A `null` specifier marks an entry that pnpm would prune.
 - `hasChanges` includes manifest and catalog edits even when the resolved packages stay the same.
 
+pnpm hides credentials, queries and fragments in dependency URLs. If this
+makes catalog names or entry names identical, pnpm numbers them to keep
+each change visible.
+
 The preview covers project dependencies. It cannot run with `--global`,
 `--config`, a pnpr server, or additions to Cargo or Python manifests.
 It does not save build approvals. Warnings and progress go to stderr, including

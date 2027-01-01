@@ -57,7 +57,7 @@ async fn pnpr_document_verifies_current_and_historical_revisions() {
         .with_status(200)
         .with_header("content-type", "application/vnd.pnpr.install-v2+json")
         .with_body(install_v2.to_string())
-        .expect(1)
+        .expect(2)
         .create_async()
         .await;
     let r1_record = serde_json::json!({
@@ -70,6 +70,7 @@ async fn pnpr_document_verifies_current_and_historical_revisions() {
         .mock("GET", "/revision-pkg/1.0.0+r1")
         .with_status(200)
         .with_header("content-type", "application/json")
+        .with_header("cache-control", "public, max-age=31536000, immutable")
         .with_body(r1_record.to_string())
         .expect(1)
         .create_async()
@@ -81,12 +82,17 @@ async fn pnpr_document_verifies_current_and_historical_revisions() {
         .create_async()
         .await;
 
-    let mut opts = default_opts(&registry);
-    opts.metadata.ignore_missing_time_field = true;
-    opts.release_age.minimum_minutes = Some(1);
-    opts.now = Some(now_at("2025-02-01T00:00:00Z"));
-    declare_pnpr_registry(&mut opts, &registry);
-    let verifier = create_npm_resolution_verifier(opts);
+    let cache_dir = tempfile::tempdir().unwrap();
+    let options = || {
+        let mut opts = default_opts(&registry);
+        opts.metadata.cache_dir = Some(cache_dir.path().to_owned());
+        opts.metadata.ignore_missing_time_field = true;
+        opts.release_age.minimum_minutes = Some(1);
+        opts.now = Some(now_at("2025-02-01T00:00:00Z"));
+        declare_pnpr_registry(&mut opts, &registry);
+        opts
+    };
+    let verifier = create_npm_resolution_verifier(options());
     let name: PkgName = "revision-pkg".parse().expect("parse");
 
     let current = LockfileResolution::Registry(RegistryResolution {
@@ -118,6 +124,12 @@ async fn pnpr_document_verifies_current_and_historical_revisions() {
         verifier.verify(&unknown, ctx(&name, "1.0.0")).await,
         ResolutionVerification::Err { code: "TARBALL_REVISION_MISMATCH", .. },
     ));
+
+    let mut preview = options();
+    preview.metadata.meta_cache =
+        Some(std::sync::Arc::new(crate::InMemoryPackageMetaCache::for_preview()));
+    let verifier = create_npm_resolution_verifier(preview);
+    assert_eq!(verifier.verify(&historical, ctx(&name, "1.0.0")).await, ResolutionVerification::Ok);
 
     doc_mock.assert_async().await;
     r1_mock.assert_async().await;

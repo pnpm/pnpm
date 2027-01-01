@@ -28,7 +28,7 @@ pub(crate) fn disambiguated_labels<'a>(
             .entry(short_package_label(key))
             .or_default() += 1;
     }
-    let mut labels = items
+    let mut labels: BTreeMap<_, _> = items
         .into_iter()
         .map(|key| {
             let base = short_package_label(key);
@@ -41,31 +41,8 @@ pub(crate) fn disambiguated_labels<'a>(
             (key, format!("{base} {}", hidden_selector(key)))
         })
         .collect();
-    number_equal_labels(&mut labels);
+    crate::cli_args::labels::number_equal_labels(labels.values_mut());
     labels
-}
-
-/// Append `(1)`, `(2)`, ... to labels shared by several keys, which happens
-/// only when hidden selectors differ in nothing but their secrets.
-fn number_equal_labels(labels: &mut BTreeMap<&str, String>) {
-    let mut counts = BTreeMap::<String, usize>::new();
-    for label in labels.values() {
-        *counts.entry(label.clone()).or_default() += 1;
-    }
-    let mut seen = BTreeMap::<String, usize>::new();
-    for label in labels.values_mut() {
-        if counts
-            .get(label.as_str())
-            .copied()
-            .unwrap_or(0)
-            <= 1
-        {
-            continue;
-        }
-        let position = seen.entry(label.clone()).or_default();
-        *position += 1;
-        *label = format!("{label} ({position})");
-    }
 }
 
 /// Whether `key` can be printed: it has no query, which can hold a token in

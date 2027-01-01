@@ -213,6 +213,9 @@ fn changing_an_existing_specifier_redacts_the_old_url() {
     for old in [
         "https://user:secret@example.invalid/lib.tgz?secret#secret",
         "git+https://example.invalid/lib.tgz?token=secret#secret",
+        "git+https://[::1]/lib.tgz?token=secret",
+        "git+https://example.invalid/dir)/lib.tgz?token=secret",
+        "file:./éhttps://example.invalid/lib.tgz",
     ] {
         write_manifest_value(dir, &json!({"dependencies":{"example":old}}));
         let output = preview(dir, &["example@link:./fixture", "--reporter=ndjson"]);
@@ -468,15 +471,41 @@ fn verifying_an_installed_dependency_keeps_the_preview_cache_clean() {
 #[test]
 fn catalog_pruning_redacts_url_keys() {
     let fixture = WorkspaceFixture::new();
-    fixture.append_workspace_yaml("catalog:\n  unused: prune\n  entries:\n    'https://user:secret@example.invalid/archive?secret': 1.0.0\n");
+    fixture.append_workspace_yaml("catalog:\n  unused: prune\n  entries:\n    'https://user:secret@example.invalid/archive?secret': 1.0.0\n    'https://example.invalid/archive?other-secret': 1.0.0\n    'https://example.invalid/archive (1)': 1.0.0\n");
     fixture.project("first", "first", ManifestDeps::default());
     let output = preview(&fixture.workspace, &["--filter", "first", FOO]);
     assert_success(&output);
     assert!(!String::from_utf8_lossy(&output.stdout).contains("secret"));
     assert_eq!(
         document(&output)["catalogs"],
-        json!({"default":{"https://example.invalid/archive":null}}),
+        json!({"default":{
+            "https://example.invalid/archive (1)":null,
+            "https://example.invalid/archive (2)":null,
+            "https://example.invalid/archive (3)":null
+        }}),
     );
+}
+
+#[test]
+fn preview_excludes_proposals_that_catalog_pruning_discards() {
+    let project = CommandTempCwd::init().add_mocked_registry();
+    let dir = &project.workspace;
+    let path = dir.join("pnpm-workspace.yaml");
+    let mut yaml = std::fs::read_to_string(&path).unwrap();
+    yaml.push_str("\ncatalog:\n  unused: prune\n  entries: {}\n");
+    std::fs::write(&path, yaml).unwrap();
+    write_manifest_value(dir, &json!({"peerDependencies":{"@pnpm.e2e/foo":"1.0.0"}}));
+    let output = preview(dir, &[FOO, "--save-catalog"]);
+    assert_success(&output);
+    let report = document(&output);
+    assert_eq!(report["catalogs"], json!({}));
+    assert_eq!(report["manifests"], json!({}));
+    let added = pnpm_at(dir)
+        .with_args(["add", FOO, "--save-catalog", "--lockfile-only"])
+        .output()
+        .unwrap();
+    assert_success(&added);
+    assert!(!std::fs::read_to_string(path).unwrap().contains("@pnpm.e2e/foo"));
 }
 
 #[test]
