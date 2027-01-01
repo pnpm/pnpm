@@ -21,6 +21,7 @@
 #[cfg(target_family = "wasm")]
 extern crate pnpm_http as reqwest;
 
+pub use pnpm_store_dir::StoreDir;
 pub use tarball_resolver::{
     PriorTarballEntry,
     TarballCache,
