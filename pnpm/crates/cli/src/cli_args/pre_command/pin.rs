@@ -186,10 +186,17 @@ fn decide_switch_or_record(
     on_fail: PmOnFail,
 ) -> miette::Result<PinDecision> {
     let frozen_lockfile = invocation.frozen_lockfile.or(settings.frozen_lockfile).unwrap_or(false);
-    let Some(target) = switch_target_from_pin(pin, settings, frozen_lockfile)? else {
+    let Some(mut target) = switch_target_from_pin(pin, settings, frozen_lockfile)? else {
         return Ok(PinDecision::Nothing);
     };
     if target.switches_away_from(pin.running_version) {
+        if invocation.entry_point == EntryPoint::InstallPreview
+            && let SwitchSource::Resolve {
+                env_root, frozen_lockfile: false, ..
+            } = &mut target.source
+        {
+            *env_root = crate::engine_pm::install::EngineEnvRoot::Global;
+        }
         return Ok(PinDecision::Switch(target));
     }
     if invocation.entry_point == EntryPoint::UnknownFlag {
@@ -205,6 +212,9 @@ fn decide_record(
     root_manifest: &Value,
     on_fail: PmOnFail,
 ) -> PinDecision {
+    if invocation.entry_point == EntryPoint::InstallPreview {
+        return PinDecision::Nothing;
+    }
     let keep_locked_range_version = invocation.entry_point != EntryPoint::SelfUpdate;
     match env_lockfile_sync_from_loaded(
         settings,

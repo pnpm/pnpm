@@ -249,7 +249,8 @@ fn run_cli(launch: &shim_dispatch::ShimLaunch, argv: Vec<OsString>) -> miette::R
         return Ok(());
     };
     configure_cli_args(&mut args)?;
-    let mut invocation = Invocation::from_argv(&argv, EntryPoint::Command);
+    let entry = EntryPoint::for_command(&args.command)?;
+    let mut invocation = Invocation::from_argv(&argv, entry);
     invocation.paths = args.paths.clone();
     let mut preloaded_config = None;
     if pinned_dispatch::dispatched_to_pinned_pnpm(

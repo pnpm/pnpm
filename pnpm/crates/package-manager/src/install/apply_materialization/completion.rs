@@ -43,7 +43,7 @@ use std::{
 };
 
 pub(super) struct ResolveOnlyCompletionInputs<'a> {
-    pub(crate) mode: crate::install::state_options::CompletionMode,
+    pub(crate) mode: crate::install::state_options::CompletionMode<'a>,
     pub(crate) peers: crate::install::state_options::PeerIssueLockfiles<'a>,
     pub(super) prefix: &'a str,
     pub(super) config: &'a Config,
@@ -57,18 +57,21 @@ pub(super) fn complete_resolve_only<Reporter: self::Reporter>(
         return Ok(false);
     }
 
-    // A sink-driven dry run is a programmatic query, not a CLI preview.
     if inputs.mode.dry_run && inputs.mode.peer_issues_sink_is_none {
-        use std::io::Write as _;
-        let report =
-            crate::lockfile_diff::render_dry_run_report(&crate::lockfile_diff::diff_lockfiles(
-                inputs.peers.wanted,
-                inputs.peers.fresh,
-                crate::lockfile_diff::ImporterDiffKey::Specifier,
-            ));
-        let mut stdout = std::io::stdout();
-        let _ = writeln!(stdout, "{report}");
-        let _ = stdout.flush();
+        let diff = crate::diff_lockfiles(
+            inputs.peers.wanted,
+            inputs.peers.fresh,
+            crate::ImporterDiffKey::Specifier,
+        );
+        if let Some(preview) = inputs.mode.preview {
+            preview.set(diff).expect("one diff per install");
+        } else {
+            use std::io::Write as _;
+            let report = crate::render_dry_run_report(&diff);
+            let mut stdout = std::io::stdout();
+            let _ = writeln!(stdout, "{report}");
+            let _ = stdout.flush();
+        }
     }
     // A programmatic peer-issue query asks for the issues; it must not
     // also be told about them, nor fail over them.

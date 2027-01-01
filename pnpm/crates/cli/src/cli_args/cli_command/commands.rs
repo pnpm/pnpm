@@ -38,7 +38,7 @@ use super::super::{
     ignored_builds::IgnoredBuildsArgs,
     import::ImportArgs,
     init::InitArgs,
-    install::InstallArgs,
+    install::InstallCommandArgs,
     install_test::InstallTestArgs,
     lane::LaneArgs,
     licenses::LicensesArgs,
@@ -117,7 +117,7 @@ pub enum CliCommand {
     Edit(EditArgs),
     /// Install packages
     #[clap(visible_alias = "i")]
-    Install(InstallArgs),
+    Install(InstallCommandArgs),
     /// Runs a `pnpm install` followed immediately by a `pnpm test`. Accepts the same arguments as `pnpm install`, plus `--no-bail` to continue running workspace tests after a failure.
     #[clap(name = "install-test", visible_alias = "it")]
     InstallTest(InstallTestArgs),
@@ -553,6 +553,7 @@ impl CliCommand {
 
     pub(crate) fn prints_json_errors(&self) -> bool {
         match self {
+            CliCommand::Install(args) => args.json,
             CliCommand::Publish(args) => args.flags.output.json,
             CliCommand::Stage(args) => args.flags.output.json,
             CliCommand::View(args) => args.json,

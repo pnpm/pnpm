@@ -111,14 +111,9 @@ pub async fn prepare<Reporter: self::Reporter>(
     config: &mut Config,
     root_dir: &Path,
     frozen_lockfile: bool,
+    mode: ConfigDepsInstallMode,
 ) -> Result<()> {
-    install_config_deps::<Reporter>(
-        config,
-        root_dir,
-        frozen_lockfile,
-        ConfigDepsInstallMode::Reconcile,
-    )
-    .await?;
+    install_config_deps::<Reporter>(config, root_dir, frozen_lockfile, mode).await?;
     apply_config_dependency_settings(config)?;
     run_update_config_hooks::<Reporter>(config, root_dir).await?;
     Ok(())

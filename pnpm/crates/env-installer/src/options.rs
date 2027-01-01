@@ -14,7 +14,7 @@ use std::{
 /// names one.
 const DEFAULT_REGISTRY: &str = "https://registry.npmjs.org/";
 
-/// Whether config preparation owns removal of undeclared lockfile roots.
+/// How to prepare configuration dependencies for the command.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ConfigDepsInstallMode {
     /// Prepare declared config dependencies for hooks, preserving locked roots
@@ -22,6 +22,8 @@ pub enum ConfigDepsInstallMode {
     Bootstrap,
     /// Synchronize config dependencies with the declarations during installation.
     Reconcile,
+    /// Use the installed dependencies without changing the project.
+    Preview,
 }
 
 /// Handles and settings the config-dependency resolve/install pass

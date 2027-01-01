@@ -146,6 +146,49 @@ A completed dry run exits with code 0, even when it reports that a real install 
 
 `--dry-run` cannot be used with a configured pnpr server, because that install path resolves and links through the server.
 
+### --json
+
+Use `pnpm install --dry-run --json` to check for dependency changes in a script.
+Read `hasChanges` after checking that the command succeeded. For example, widening
+a range can change the lockfile without changing any resolved packages.
+
+```json
+{
+  "schemaVersion": 1,
+  "hasChanges": true,
+  "lockfiles": {
+    ".": {
+      "importers": {
+        "packages/app": {
+          "added": {},
+          "removed": {},
+          "updated": { "example-lib": { "from": "1.0.0", "to": "^1.0.0" } }
+        }
+      },
+      "packages": { "added": [], "removed": [], "updated": {} }
+    }
+  }
+}
+```
+
+On success, stdout contains one JSON object. Schema version 1 has the following fields.
+
+- `hasChanges` is true if any lockfile has a dependency or package change.
+- `lockfiles` maps each lockfile directory to its changes. Paths are relative to the workspace or project root. `.` means the root. A filter that selects no projects produces an empty map.
+- `importers` maps changed project paths, relative to the lockfile directory, to direct dependency changes. `added` and `removed` map dependency names to requested specifier strings. `updated` maps names to objects with `from` and `to` strings.
+- `packages.added` and `packages.removed` are sorted arrays of package snapshot IDs, including peer suffixes. `packages.updated` maps unchanged IDs to dependency changes in the same format as `importers`, with resolved references as values.
+
+The preview covers npm dependencies. It leaves project files untouched. If
+`configDependencies` need installation, pnpm reports
+`ERR_PNPM_CONFIG_DEPS_NOT_INSTALLED` and stops before running their hooks.
+
+Warnings and progress go to stderr. `--reporter=ndjson` writes reporter events
+to stderr alongside any plain text configuration warnings. It leaves stdout
+unchanged. An install failure exits with a nonzero status and writes an
+`error` object with string fields `code` and `message` to stdout. The code
+defaults to `pnpm` when no diagnostic code is available. Argument and startup
+errors can appear on stderr before the preview starts.
+
 ### --fix-lockfile
 
 Fix broken lockfile entries automatically.

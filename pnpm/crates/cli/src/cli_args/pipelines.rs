@@ -1,6 +1,7 @@
 pub(crate) use configuration::{
     apply_install_cli_config,
     derive_config_root,
+    preview_config_root,
     record_no_runtime_flag,
     warn_about_config_root,
 };
@@ -122,19 +123,34 @@ pub(crate) enum InstallFamilyPlan {
     PerProject(Box<DedicatedProjects>),
 }
 
+impl InstallFamilyPlan {
+    fn is_empty(&self) -> bool {
+        match self {
+            InstallFamilyPlan::Shared(selection) => selection.selected_dirs.is_empty(),
+            InstallFamilyPlan::PerProject(projects) => projects.is_empty(),
+            InstallFamilyPlan::Single => false,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
-enum RuntimePolicy {
+enum RuntimePolicy<'a> {
     Config(bool),
+    Install(&'a super::install::InstallMaterializationArgs),
 }
 
 async fn prepare_root_config<Reporter>(
     (manifest_path, config, config_root): (&Path, &mut Config, &Path),
-    (frozen_lockfile, runtime_policy): (bool, RuntimePolicy),
+    (frozen_lockfile, runtime_policy): (bool, RuntimePolicy<'_>),
 ) -> miette::Result<()>
 where
     Reporter: self::Reporter,
 {
-    if matches!(runtime_policy, RuntimePolicy::Config(true)) {
+    let no_runtime = match runtime_policy {
+        RuntimePolicy::Config(no_runtime) => no_runtime,
+        RuntimePolicy::Install(args) => args.no_runtime,
+    };
+    if no_runtime {
         configuration::record_no_runtime_flag(config);
     }
     let may_update_config = config_deps::may_update_config(config, config_root);
@@ -144,7 +160,13 @@ where
     if !may_update_config && !has_config_dependencies && config.engine_strict {
         check_root_project_engine(manifest_path, config, Reporter::emit)?;
     }
-    config_deps::prepare::<Reporter>(config, config_root, frozen_lockfile).await?;
+    let mode = match runtime_policy {
+        RuntimePolicy::Install(args) if args.entry_mode.preview().is_some() => {
+            pnpm_env_installer::ConfigDepsInstallMode::Preview
+        }
+        _ => pnpm_env_installer::ConfigDepsInstallMode::Reconcile,
+    };
+    config_deps::prepare::<Reporter>(config, config_root, frozen_lockfile, mode).await?;
     check_root_project_engine(manifest_path, config, Reporter::emit)?;
     Ok(())
 }

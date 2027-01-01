@@ -214,9 +214,10 @@ impl CliArgs {
         preloaded_config: &mut Option<Result<Config, ConfigLoadFailure>>,
     ) -> bool {
         let started_at = now_millis();
-        let CliCommand::Install(install_args) = &self.command else {
+        let CliCommand::Install(install) = &self.command else {
             return false;
         };
+        let install_args = &install.args;
         let prepared = {
             let _span = tracing::debug_span!(target: "pnpm::install", "load_config").entered();
             self.prepare_fast_path_config(

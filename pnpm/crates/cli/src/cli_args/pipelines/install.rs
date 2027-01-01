@@ -80,6 +80,11 @@ pub(crate) struct InstallPipeline {
 }
 
 impl InstallPipeline {
+    fn runs_ecosystems(&self) -> bool {
+        self.args.materialization.entry_mode.preview().is_none()
+            && ecosystem_install::is_enabled(self.cfg)
+    }
+
     pub(crate) async fn run<Reporter: self::Reporter + 'static>(self) -> miette::Result<()> {
         Box::pin(self.run_with_config::<Reporter>()).await.map(|_| ())
     }
@@ -90,7 +95,7 @@ impl InstallPipeline {
         let root_config = (&*self.manifest_path, &mut *self.cfg, &*self.config_root);
         prepare_root_config::<Reporter>(
             root_config,
-            (self.frozen_lockfile, RuntimePolicy::Config(self.args.materialization.no_runtime)),
+            (self.frozen_lockfile, RuntimePolicy::Install(&self.args.materialization)),
         )
         .instrument(tracing::debug_span!(target: "pnpm::install", "prepare_config"))
         .await?;
@@ -113,21 +118,9 @@ impl InstallPipeline {
         {
             lockfile.prefetch();
         }
-        let family = self.select_install_family::<Reporter>(certain_full_install)?;
-        let installs_node = match &family.plan {
-            InstallFamilyPlan::PerProject(projects) => !projects.is_empty(),
-            InstallFamilyPlan::Shared(selection) => !selection.selected_dirs.is_empty(),
-            InstallFamilyPlan::Single => true,
+        let Some(family) = self.select_install_family::<Reporter>(certain_full_install)? else {
+            return Ok(self.cfg);
         };
-        if !ecosystem_install::is_enabled(self.cfg) {
-            if let Some(unmatched) = family.unmatched {
-                return Err(unmatched.report());
-            }
-            if !installs_node {
-                return Ok(self.cfg);
-            }
-        }
-
         Box::pin(self.run_prepared::<Reporter>(family, lockfile)).await
     }
 
@@ -136,17 +129,31 @@ impl InstallPipeline {
     fn select_install_family<Reporter: self::Reporter>(
         &self,
         certain_full_install: bool,
-    ) -> miette::Result<InstallFamily> {
+    ) -> miette::Result<Option<InstallFamily>> {
         let _span =
             tracing::debug_span!(target: "pnpm::install", "discover_workspace_projects").entered();
-        select_install_family::<Reporter>(
+        let family = select_install_family::<Reporter>(
             self.cfg,
             &self.prefix,
             &self.manifest_path,
             self.recursive_sort,
             RootExclusion::Never,
             certain_full_install,
-        )
+        )?;
+        if !self.runs_ecosystems() {
+            if let Some(unmatched) = family.unmatched {
+                return Err(if self.args.materialization.entry_mode.preview().is_some() {
+                    unmatched.into_error().into()
+                } else {
+                    unmatched.report()
+                });
+            }
+            if family.plan.is_empty() {
+                return Ok(None);
+            }
+        }
+
+        Ok(Some(family))
     }
 
     async fn run_prepared<Reporter: self::Reporter + 'static>(
@@ -159,7 +166,7 @@ impl InstallPipeline {
                 tracing::debug_span!(target: "pnpm::install", "build_http_client").entered();
             State::new_http_client(self.cfg).wrap_err("initialize the install network")?
         };
-        if !ecosystem_install::is_enabled(self.cfg) {
+        if !self.runs_ecosystems() {
             let SplitInstallPipeline { job, .. } = self.into_node_job();
             let cfg = job.cfg;
             let prepared = job.validate_and_clean_if_needed::<Reporter>(

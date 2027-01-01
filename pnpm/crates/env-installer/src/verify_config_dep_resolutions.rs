@@ -51,6 +51,9 @@ pub(crate) async fn verify_config_dep_resolutions(
     if config_deps_installed(env, opts)? {
         return Ok(());
     }
+    if opts.mode == crate::ConfigDepsInstallMode::Preview {
+        return Err(ConfigDepError::PreviewRequiresConfigDeps);
+    }
     try_join_all(
         unpinned.iter().map(|(key, resolution)| verify_with_registry(key, resolution, opts)),
     )

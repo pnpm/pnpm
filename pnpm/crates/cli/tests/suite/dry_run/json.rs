@@ -1,0 +1,303 @@
+use super::{
+    installed_project,
+    pnpm_at,
+};
+use crate::_utils::{
+    ManifestDeps,
+    WorkspaceFixture,
+    assert_failure,
+    assert_success,
+    set_dependency,
+    walk_files,
+    write_manifest_value,
+};
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use serde_json::{
+    Value,
+    json,
+};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::Path,
+    process::Output,
+};
+
+const PREVIEW: [&str; 3] = ["install", "--dry-run", "--json"];
+
+fn preview(workspace: &Path, args: &[&str]) -> Output {
+    let files = || {
+        walk_files(workspace)
+            .into_iter()
+            .map(|path| {
+                let bytes = fs::read(&path).expect("read fixture file");
+                (path, bytes)
+            })
+            .collect::<BTreeMap<_, _>>()
+    };
+    let before = files();
+    let output = pnpm_at(workspace)
+        .with_args(PREVIEW)
+        .with_args(args)
+        .output()
+        .expect("run preview");
+    assert_eq!(files(), before, "preview changed the workspace");
+    output
+}
+
+fn document(output: &Output) -> Value {
+    serde_json::from_slice(&output.stdout)
+        .unwrap_or_else(|error| panic!("{error}: {}", String::from_utf8_lossy(&output.stdout)))
+}
+
+#[test]
+fn fresh_install_reports_specifiers_and_snapshots_separately() {
+    let project = CommandTempCwd::init().add_mocked_registry();
+    write_manifest_value(
+        &project.workspace,
+        &json!({
+            "dependencies": { "@pnpm.e2e/foo": "1.0.0" },
+            "pnpm": { "overrides": {} }
+        }),
+    );
+    let output = preview(&project.workspace, &[]);
+    assert_success(&output);
+    assert_eq!(
+        document(&output),
+        json!({
+            "schemaVersion": 1,
+            "hasChanges": true,
+            "lockfiles": {
+                ".": {
+                    "importers": { ".": {
+                        "added": { "@pnpm.e2e/foo": "1.0.0" }, "removed": {}, "updated": {}
+                    }},
+                    "packages": { "added": ["@pnpm.e2e/foo@1.0.0"], "removed": [], "updated": {} }
+                }
+            }
+        }),
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("pnpm.overrides"), "{stderr}");
+    assert!(!project.workspace.join("node_modules").exists());
+    let ndjson = preview(&project.workspace, &["--reporter=ndjson"]);
+    assert_success(&ndjson);
+    assert_eq!(ndjson.stdout, output.stdout);
+    let events = String::from_utf8(ndjson.stderr).unwrap();
+    assert!(events.contains("pnpm.overrides"), "{events}");
+    assert!(
+        events
+            .lines()
+            .map(serde_json::from_str::<Value>)
+            .filter_map(Result::ok)
+            .any(|event| event["name"] == "pnpm:summary"),
+        "{events}",
+    );
+}
+
+#[test]
+fn up_to_date_then_changed_range_then_removal() {
+    let project = installed_project();
+    let workspace = &project.workspace;
+    let output = preview(workspace, &[]);
+    assert_success(&output);
+    assert_eq!(
+        document(&output),
+        json!({
+            "schemaVersion": 1, "hasChanges": false,
+            "lockfiles": { ".": {
+                "importers": {}, "packages": { "added": [], "removed": [], "updated": {} }
+            }}
+        }),
+    );
+
+    set_dependency(workspace, "dependencies", "@pnpm.e2e/foo", "^1.0.0");
+    let output = preview(workspace, &[]);
+    assert_success(&output);
+    let report = document(&output);
+    assert_eq!(report["hasChanges"], true);
+    assert_eq!(
+        report["lockfiles"]["."],
+        json!({
+            "importers": { ".": {
+                "added": {}, "removed": {},
+                "updated": { "@pnpm.e2e/foo": { "from": "1.0.0", "to": "^1.0.0" } }
+            }},
+            "packages": { "added": [], "removed": [], "updated": {} }
+        }),
+    );
+
+    write_manifest_value(workspace, &json!({}));
+    let output = preview(workspace, &[]);
+    assert_success(&output);
+    let report = document(&output);
+    assert_eq!(report["hasChanges"], true);
+    assert_eq!(
+        report["lockfiles"]["."],
+        json!({
+            "importers": { ".": {
+                "added": {}, "removed": { "@pnpm.e2e/foo": "1.0.0" }, "updated": {}
+            }},
+            "packages": { "added": [], "removed": ["@pnpm.e2e/foo@1.0.0"], "updated": {} }
+        }),
+    );
+    assert!(workspace.join("node_modules/@pnpm.e2e/foo/package.json").exists());
+}
+
+#[test]
+fn filtered_workspace_uses_project_ids() {
+    let fixture = WorkspaceFixture::new();
+    let first = fixture.project("first", "first", ManifestDeps::default());
+    let second = fixture.project("second", "second", ManifestDeps::default());
+    fixture.run(["install", "--lockfile-only"]);
+    set_dependency(&first, "dependencies", "@pnpm.e2e/foo", "1.0.0");
+    let output = preview(&fixture.workspace, &["--filter", "first"]);
+    assert_success(&output);
+    assert_eq!(
+        document(&output)["lockfiles"]["."]["importers"],
+        json!({
+            "packages/first": {
+                "added": { "@pnpm.e2e/foo": "1.0.0" }, "removed": {}, "updated": {}
+            }
+        }),
+    );
+    for dir in [&first, &second, &fixture.workspace] {
+        assert!(!dir.join("node_modules").exists(), "unexpected node_modules in {dir:?}");
+    }
+}
+
+#[test]
+fn dedicated_lockfiles_produce_one_ordered_document() {
+    let fixture = WorkspaceFixture::new();
+    fixture.append_workspace_yaml("sharedWorkspaceLockfile: false\n");
+    for name in ["second", "first"] {
+        fixture.project(
+            name,
+            name,
+            ManifestDeps { prod: &[("@pnpm.e2e/foo", "1.0.0")], ..Default::default() },
+        );
+    }
+    let output = preview(&fixture.workspace, &[]);
+    assert_success(&output);
+    let report = document(&output);
+    let lockfiles = report["lockfiles"].as_object().unwrap();
+    assert_eq!(lockfiles.len(), 2, "{report}");
+    assert_eq!(lockfiles["packages/first"], lockfiles["packages/second"]);
+    let repeated = preview(&fixture.workspace, &[]);
+    assert_success(&repeated);
+    assert_eq!(output.stdout, repeated.stdout);
+}
+
+#[test]
+fn failures_preserve_diagnostic_codes_without_a_preview() {
+    let fixture = WorkspaceFixture::new();
+    fixture.write_root_manifest(
+        "root",
+        ManifestDeps { prod: &[("missing-offline-fixture", "1.0.0")], ..Default::default() },
+    );
+    let empty = preview(&fixture.workspace, &["--filter", "absent"]);
+    assert_success(&empty);
+    assert_eq!(
+        document(&empty),
+        json!({ "schemaVersion": 1, "hasChanges": false, "lockfiles": {} }),
+    );
+    for (args, code) in [
+        (["--offline", "--reporter=ndjson"].as_slice(), "ERR_PNPM_NO_OFFLINE_META"),
+        (
+            &["--pnpr-server", "http://localhost:1"],
+            "ERR_PNPM_CONFIG_CONFLICT_DRY_RUN_WITH_PNPR_SERVER",
+        ),
+        (&["--filter", "absent", "--fail-if-no-match"], "ERR_PNPM_NO_MATCHING_PROJECTS"),
+    ] {
+        let output = preview(&fixture.workspace, args);
+        assert_failure(&output);
+        let report = document(&output);
+        assert_eq!(report["error"]["code"], code, "{report}");
+        assert!(report["error"]["message"].is_string(), "{report}");
+        assert!(report.get("lockfiles").is_none(), "{report}");
+        assert!(!fixture.workspace.join("node_modules").exists());
+    }
+}
+
+#[test]
+fn json_requires_dry_run() {
+    let project = CommandTempCwd::init();
+    write_manifest_value(&project.workspace, &json!({}));
+    for args in [
+        &["install", "--json"][..],
+        &["install", "--json", "--dry-run=false"],
+        &["install", "--dry-run", "--json", "--no-dry-run"],
+    ] {
+        let output = pnpm_at(&project.workspace)
+            .with_args(args)
+            .output()
+            .unwrap();
+        assert_failure(&output);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("--dry-run"), "{stderr}");
+        assert!(!project.workspace.join("pnpm-lock.yaml").exists());
+    }
+}
+
+#[test]
+fn override_changes_snapshot_edges_without_changing_direct_dependencies() {
+    let fixture = WorkspaceFixture::new();
+    fixture.write_root_manifest(
+        "root",
+        ManifestDeps { prod: &[("@pnpm.e2e/pkg-with-1-dep", "100.0.0")], ..Default::default() },
+    );
+    fixture.run(["install", "--lockfile-only"]);
+    fixture.append_workspace_yaml("overrides:\n  '@pnpm.e2e/dep-of-pkg-with-1-dep': 100.0.0\n");
+    let output = preview(&fixture.workspace, &[]);
+    assert_success(&output);
+    let report = document(&output);
+    assert_eq!(report["hasChanges"], true);
+    assert_eq!(
+        report["lockfiles"]["."],
+        json!({
+            "importers": {},
+            "packages": {
+                "added": ["@pnpm.e2e/dep-of-pkg-with-1-dep@100.0.0"],
+                "removed": ["@pnpm.e2e/dep-of-pkg-with-1-dep@100.1.0"],
+                "updated": {
+                    "@pnpm.e2e/pkg-with-1-dep@100.0.0": {
+                        "added": {}, "removed": {},
+                        "updated": { "@pnpm.e2e/dep-of-pkg-with-1-dep": { "from": "100.1.0", "to": "100.0.0" } }
+                    }
+                }
+            }
+        }),
+    );
+}
+
+#[test]
+fn preview_does_not_save_a_pin_or_create_a_workspace_manifest() {
+    let project = CommandTempCwd::init();
+    write_manifest_value(
+        &project.workspace,
+        &json!({
+            "workspaces": ["packages/*"],
+            "packageManager": format!("pnpm@{}", pnpm_config::PNPM_VERSION),
+        }),
+    );
+    let output = preview(&project.workspace, &["--offline", "--allow-build", "fixture"]);
+    assert_success(&output);
+    assert_eq!(document(&output)["hasChanges"], false);
+    assert!(!project.workspace.join("node_modules").exists());
+}
+
+#[test]
+fn preview_never_bootstraps_config_dependencies() {
+    let fixture = WorkspaceFixture::new();
+    fixture.write_root_manifest("root", ManifestDeps::default());
+    fixture.append_workspace_yaml("configDependencies:\n  '@pnpm.e2e/foo': 1.0.0\n");
+    let output = preview(&fixture.workspace, &[]);
+    assert_failure(&output);
+    assert_eq!(document(&output)["error"]["code"], "ERR_PNPM_CONFIG_DEPS_NOT_INSTALLED");
+    assert!(!fixture.workspace.join("node_modules").exists());
+    fixture.run(["install"]);
+    let output = preview(&fixture.workspace, &[]);
+    assert_success(&output);
+    assert_eq!(document(&output)["hasChanges"], false);
+}

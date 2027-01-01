@@ -251,7 +251,7 @@ fn publish_new_workspace_manifest(path: &Path, text: &str) -> std::io::Result<()
 ///
 /// Only the array spelling counts; the object form carrying `packages` is
 /// not read.
-fn yarn_workspace_patterns(manifest: Option<&Value>) -> Vec<String> {
+pub(super) fn yarn_workspace_patterns(manifest: Option<&Value>) -> Vec<String> {
     workspaces_array(manifest)
         .into_iter()
         .flatten()

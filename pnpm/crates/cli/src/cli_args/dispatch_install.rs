@@ -39,7 +39,11 @@ use super::{
     },
     dlx::DlxArgs,
     global,
-    install::InstallArgs,
+    install::{
+        InstallArgs,
+        InstallCommandArgs,
+        InstallPreview,
+    },
     pipelines::{
         AddPipeline,
         InstallPipeline,
@@ -335,8 +339,12 @@ enum UpdateCheckPolicy {
 
 pub(super) fn install<'a>(
     ctx: &RunCtx<'a>,
-    args: InstallArgs,
+    InstallCommandArgs { mut args, json }: InstallCommandArgs,
 ) -> miette::Result<CommandFuture<'a>> {
+    if json {
+        args.materialization.entry_mode =
+            super::install::InstallEntryMode::JsonPreview(InstallPreview::default());
+    }
     install_with_update_check(ctx, args, UpdateCheckPolicy::Run)
 }
 
@@ -345,8 +353,32 @@ fn install_with_update_check<'a>(
     args: InstallArgs,
     update_check_policy: UpdateCheckPolicy,
 ) -> miette::Result<CommandFuture<'a>> {
+    let preview = args.materialization.entry_mode.preview().cloned();
     let install = install_with_config(ctx, args, update_check_policy)?;
-    Ok(Box::pin(async move { install.await.map(|_| ()) }))
+    Ok(Box::pin(async move {
+        install.await?;
+        if let Some(preview) = preview {
+            preview.print();
+        }
+        Ok(())
+    }))
+}
+
+fn prepare_install_root(
+    args: &InstallArgs,
+    cfg: &mut Config,
+    dir: &Path,
+    reporter: ReporterType,
+) -> miette::Result<PathBuf> {
+    if args.materialization.entry_mode.preview().is_some() {
+        super::add::allow_build::validate_allow_build(cfg, args.allow_build())?;
+        return super::pipelines::preview_config_root(cfg, dir, reporter);
+    }
+    let root = derive_config_root(cfg, dir, reporter)
+        .wrap_err("derive workspace root and package manager policy")?;
+    let allow_build_root = cfg.workspace_dir.clone().unwrap_or_else(|| root.clone());
+    apply_allow_build(cfg, args.allow_build(), ApprovalStore::Workspace(&allow_build_root))?;
+    Ok(root)
 }
 
 fn install_with_config<'a>(
@@ -370,17 +402,7 @@ fn install_with_config<'a>(
         apply_install_cli_config(cfg, &args);
         let frozen_lockfile = args.effective_frozen_lockfile(cfg);
         let require_lockfile = frozen_lockfile;
-        // Config dependencies are workspace-level state: their
-        // `.pnpm-config` and env lockfile live at the lockfile /
-        // workspace root, not the CLI cwd. Use the same root
-        // `State::init` uses (`config.workspace_dir`, set when a
-        // `pnpm-workspace.yaml` is found), falling back to `--dir`
-        // for a single-package repo. Owned so it doesn't hold a
-        // borrow of `cfg` across the `&mut` `updateConfig` pass.
-        let config_root = derive_config_root(&mut *cfg, dir, reporter)
-            .wrap_err("derive workspace root and package manager policy")?;
-        let allow_build_root = cfg.workspace_dir.clone().unwrap_or_else(|| config_root.clone());
-        apply_allow_build(cfg, args.allow_build(), ApprovalStore::Workspace(&allow_build_root))?;
+        let config_root = prepare_install_root(&args, cfg, dir, reporter)?;
         let update_check = match update_check_policy {
             UpdateCheckPolicy::Run => update_notifier::spawn(cfg, reporter_emit(reporter)),
             UpdateCheckPolicy::Skip => None,

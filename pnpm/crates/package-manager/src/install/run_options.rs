@@ -26,7 +26,7 @@ pub(crate) struct InstallRunOptions<'install, 'selection> {
     pub(crate) rebuild: Option<RebuildOptions>,
     pub(crate) selection: Option<WorkspaceInstallSelection<'selection>>,
     pub(crate) root_manifest_as_workspace_root: bool,
-    pub(crate) save: InstallSaveOptions,
+    pub(crate) save: InstallSaveOptions<'selection>,
     /// Forces the interactive-prompt eligibility that is otherwise derived
     /// from the process environment, so tests can exercise both branches.
     pub(crate) prompt_eligibility_override: Option<bool>,
@@ -46,7 +46,8 @@ pub(crate) struct InstallVerificationOptions<'install> {
 }
 
 /// The workspace files the run may write besides the installed modules.
-pub(crate) struct InstallSaveOptions {
+pub(crate) struct InstallSaveOptions<'a> {
+    pub(crate) preview: Option<&'a std::sync::OnceLock<crate::LockfileDiff>>,
     /// pnpm's `saveLockfile`: whether the resolved graph may be written
     /// to `<workspace_root>/pnpm-lock.yaml`. `false` for an install
     /// whose resolution belongs to a project other than the one that
@@ -67,9 +68,10 @@ pub(crate) struct InstallSaveOptions {
     pub(crate) recorded_trust_lockfile: Option<bool>,
 }
 
-impl Default for InstallSaveOptions {
+impl Default for InstallSaveOptions<'_> {
     fn default() -> Self {
         InstallSaveOptions {
+            preview: None,
             lockfile: true,
             workspace_state: true,
             lockfile_check: None,
@@ -78,7 +80,7 @@ impl Default for InstallSaveOptions {
     }
 }
 
-impl InstallSaveOptions {
+impl InstallSaveOptions<'_> {
     pub(crate) fn effective_trust_lockfile(&self, trust_lockfile: bool) -> bool {
         self.recorded_trust_lockfile.unwrap_or(trust_lockfile)
     }
