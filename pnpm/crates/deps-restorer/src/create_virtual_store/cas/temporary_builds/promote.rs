@@ -213,7 +213,7 @@ fn rewrite_links(directory: &Path, source: &Path, target: &Path) -> io::Result<(
         if is_directory {
             pnpm_fs::symlink_dir_with_contents(&replacement, &replacement, entry.path())?;
         } else {
-            pnpm_fs::create_symlink(&replacement, entry.path(), false)?;
+            pnpm_fs::create_symlink(&replacement, entry.path())?;
         }
     }
     Ok(())

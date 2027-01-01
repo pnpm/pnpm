@@ -237,7 +237,7 @@ pub(crate) fn publish_link(root: &Path, target: &Path) -> Result<()> {
         #[cfg(unix)]
         std::os::unix::fs::symlink(target, &staged).into_diagnostic()?;
         #[cfg(target_os = "wasi")]
-        pnpm_fs::create_symlink(target, &staged, true).into_diagnostic()?;
+        pnpm_fs::create_symlink(target, &staged).into_diagnostic()?;
         fs::rename(&staged, root.join(".venv")).into_diagnostic()
     }
 }

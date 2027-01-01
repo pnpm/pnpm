@@ -1,7 +1,7 @@
 use crate::{
     FsRemoveDirent,
     FsRename,
-    copy_dirent,
+    copy_dirent_staged,
     cross_device::is_cross_device,
 };
 use std::{
@@ -47,7 +47,7 @@ where
     // taken the copy out of it.
     let staging = tempfile::Builder::new().prefix(".pnpm-cross-device-").tempdir_in(parent)?;
     let staged = staging.path().join("dirent");
-    copy_dirent(src, &staged)?;
+    copy_dirent_staged(src, &staged, dst)?;
     // The copy is on the destination's own device, so this rename is
     // the one the caller asked for, refusals included.
     fs::rename(&staged, dst)?;

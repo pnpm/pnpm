@@ -136,7 +136,6 @@ fn create_fixture_workspace() -> WorkspaceFixture {
     let escaping = pnpm_fs::create_symlink(
         Path::new("../../../outside-secret.txt"),
         &links_dir.join("escaping.txt"),
-        false,
     );
     #[cfg(unix)]
     escaping.expect("create escaping symlink");

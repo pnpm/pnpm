@@ -254,7 +254,7 @@ async fn check_secure_filesystem(directory: &Path) {
     pnpm_fs::executable_access(&executable).expect("host executable access");
     assert!(pnpm_fs::executable_access(&credential).is_err());
     let linked = directory.join("linked");
-    pnpm_fs::create_symlink(&credential, &linked, false).expect("WASI symlink");
+    pnpm_fs::create_symlink(&credential, &linked).expect("WASI symlink");
     assert_eq!(std::fs::read(&linked).expect("read symlink"), b"secret");
     assert!(
         pnpm_fs::file_mode::set_path_permissions(&linked, pnpm_fs::FileMode::from_mode(0o777))

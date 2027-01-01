@@ -9,6 +9,7 @@ pub use capabilities::*;
 pub use copy_dirent::{
     copy_dir_contents,
     copy_dirent,
+    copy_dirent_staged,
     create_symlink,
 };
 pub use copy_file_exclusive::{

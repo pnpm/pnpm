@@ -396,7 +396,7 @@ impl PlacedPackage {
         if !self.placed {
             return Ok(None);
         }
-        pnpm_fs::copy_dirent(&self.target, &self.staging)
+        pnpm_fs::copy_dirent_staged(&self.target, &self.staging, &self.target)
             .map_err(|source| BuildModulesError::PlaceBuiltPackage {
                 path: self.staging.clone(),
                 source,
