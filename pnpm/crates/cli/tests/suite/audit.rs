@@ -526,6 +526,30 @@ fn audit_level_info_includes_info_advisories() {
 }
 
 #[test]
+fn audit_fails_on_advisories_without_an_id() {
+    let CommandTempCwd { workspace, root: _root, .. } = CommandTempCwd::init();
+    let mut registry = mockito::Server::new();
+    let response = serde_json::json!({
+        "vulnerable": [
+            { "title": "first issue", "severity": "high", "vulnerable_versions": "*" },
+            { "id": null, "title": "second issue", "severity": "high", "vulnerable_versions": "*" },
+        ],
+    });
+    let mock = audit_mock(&mut registry, &response.to_string()).create();
+    write_audit_workspace(&workspace, &registry.url(), "");
+
+    let output = pnpm_cmd(&workspace, ["audit"]).output().expect("run pacquet audit");
+
+    assert_eq!(output.status.code(), Some(1));
+    let text = stdout(&output);
+    eprintln!("{text}");
+    assert!(text.contains("first issue"));
+    assert!(text.contains("second issue"));
+    assert!(text.contains("Severity: 2 high"));
+    mock.assert();
+}
+
+#[test]
 fn audit_fails_on_an_unknown_severity_at_any_audit_level() {
     let CommandTempCwd { workspace, root: _root, .. } = CommandTempCwd::init();
     let mut registry = mockito::Server::new();

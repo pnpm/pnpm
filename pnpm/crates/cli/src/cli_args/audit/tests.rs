@@ -531,6 +531,77 @@ snapshots:
 }
 
 #[test]
+fn bulk_response_to_audit_report_keeps_every_advisory_without_a_distinct_id() {
+    let lockfile = parse_lockfile(
+        "
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      bar:
+        specifier: '1.0.0'
+        version: '1.0.0'
+      foo:
+        specifier: '1.0.0'
+        version: '1.0.0'
+
+snapshots:
+
+  bar@1.0.0: {}
+
+  foo@1.0.0: {}
+",
+    );
+    let audit_request = lockfile_to_audit_request(&lockfile, None, all_dependencies());
+    let url = "https://github.com/advisories/GHSA-aaaa-bbbb-cccc";
+    let bulk = serde_json::from_value(serde_json::json!({
+        "bar": [
+            { "id": "SHARED", "vulnerable_versions": "*" },
+            { "id": "SHARED#2", "vulnerable_versions": "*" },
+            { "url": url, "vulnerable_versions": "*" },
+        ],
+        "foo": [
+            { "id": "SHARED", "vulnerable_versions": "*" },
+            { "id": null, "url": url, "vulnerable_versions": "*" },
+            { "id": "", "url": url, "vulnerable_versions": "<2.0.0" },
+            { "id": -1, "vulnerable_versions": "<2.0.0" },
+            { "id": {}, "vulnerable_versions": "<2.0.0" },
+            { "id": 7, "vulnerable_versions": "*" },
+            { "vulnerable_versions": ">1.0.0" },
+        ],
+    }))
+    .unwrap();
+
+    let report =
+        bulk_response_to_audit_report(bulk, &audit_request, &lockfile, None, all_dependencies());
+
+    let reported = report.advisories
+        .iter()
+        .map(|(id, advisory)| (id.as_str(), advisory.module_name.as_str()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        reported,
+        [
+            ("7", "foo"),
+            ("GHSA-aaaa-bbbb-cccc", "bar"),
+            ("GHSA-aaaa-bbbb-cccc#2", "foo"),
+            ("GHSA-aaaa-bbbb-cccc#3", "foo"),
+            ("SHARED", "bar"),
+            ("SHARED#2", "bar"),
+            ("SHARED#3", "foo"),
+            ("foo@<2.0.0", "foo"),
+            ("foo@<2.0.0#2", "foo"),
+        ],
+    );
+    for (id, advisory) in &report.advisories {
+        assert_eq!(id, &advisory.id.to_string());
+    }
+    assert_eq!(report.metadata.vulnerabilities.total(), report.advisories.len());
+}
+
+#[test]
 fn render_json_filters_by_audit_level_after_ignores() {
     let mut report = AuditReport {
         advisories: BTreeMap::from([
