@@ -1,4 +1,7 @@
-use super::NodeLinkerArg;
+use super::{
+    NodeLinkerArg,
+    preview::InstallPreview,
+};
 use crate::cli_args::lockfile_dir::LockfileDirArg;
 #[derive(Debug, clap::Args)]
 pub struct InstallCommandArgs {
@@ -166,11 +169,11 @@ pub(crate) enum InstallEntryMode {
     #[default]
     Standard,
     CleanInstall,
-    JsonPreview(super::InstallPreview),
+    JsonPreview(InstallPreview),
 }
 
 impl InstallEntryMode {
-    pub(crate) fn preview(&self) -> Option<&super::InstallPreview> {
+    pub(crate) fn preview(&self) -> Option<&InstallPreview> {
         match self {
             Self::JsonPreview(preview) => Some(preview),
             Self::Standard | Self::CleanInstall => None,

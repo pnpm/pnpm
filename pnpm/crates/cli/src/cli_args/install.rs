@@ -1,3 +1,5 @@
+pub(crate) mod preview;
+
 pub(crate) use arguments::InstallEntryMode;
 pub use arguments::{
     InstallCommandArgs,
@@ -22,10 +24,7 @@ pub(crate) use pnpr_resolution::{
     resolves_locally_after,
 };
 
-pub(crate) use preview::InstallPreview;
-
 mod arguments;
-mod preview;
 
 use crate::{
     cli_args::{

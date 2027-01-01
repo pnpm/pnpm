@@ -165,6 +165,7 @@ a range can change the lockfile without changing any resolved packages.
           "updated": { "example-lib": { "from": "1.0.0", "to": "^1.0.0" } }
         }
       },
+      "resolvedImporters": {},
       "packages": { "added": [], "removed": [], "updated": {} }
     }
   }
@@ -173,14 +174,19 @@ a range can change the lockfile without changing any resolved packages.
 
 On success, stdout contains one JSON object. Schema version 1 has the following fields.
 
-- `hasChanges` is true if any lockfile has a dependency or package change.
+- `hasChanges` is true if any requested specifier, resolved reference or package snapshot changes.
 - `lockfiles` maps each lockfile directory to its changes. Paths are relative to the workspace or project root. `.` means the root. A filter that selects no projects produces an empty map.
 - `importers` maps changed project paths, relative to the lockfile directory, to direct dependency changes. `added` and `removed` map dependency names to requested specifier strings. `updated` maps names to objects with `from` and `to` strings.
+- `resolvedImporters` uses the same format as `importers` for resolved references. For example, changing a catalog entry can switch a project between two versions already in the lockfile.
 - `packages.added` and `packages.removed` are sorted arrays of package snapshot IDs, including peer suffixes. `packages.updated` maps unchanged IDs to dependency changes in the same format as `importers`, with resolved references as values.
 
-The preview covers npm dependencies. It leaves project files untouched. If
-`configDependencies` need installation, pnpm reports
-`ERR_PNPM_CONFIG_DEPS_NOT_INSTALLED` and stops before running their hooks.
+The preview covers npm dependencies. pnpm omits credentials, queries and fragments
+from dependency URLs in the report. It does not save changes to project files.
+As with a text preview, pnpmfile hooks can run and make their own changes.
+
+If `configDependencies` need installation, pnpm stops before running their hooks
+with `ERR_PNPM_CONFIG_DEPS_NOT_INSTALLED`. A frozen lockfile that needs updating
+still produces `ERR_PNPM_FROZEN_LOCKFILE_WITH_OUTDATED_LOCKFILE` first.
 
 Warnings and progress go to stderr. `--reporter=ndjson` writes reporter events
 to stderr alongside any plain text configuration warnings. It leaves stdout

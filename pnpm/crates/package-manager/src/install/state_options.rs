@@ -28,7 +28,7 @@ use std::{
 
 #[derive(Clone, Copy)]
 pub(crate) struct CompletionMode<'a> {
-    pub(crate) preview: Option<&'a std::sync::OnceLock<crate::LockfileDiff>>,
+    pub(crate) preview: Option<&'a std::sync::OnceLock<crate::InstallPreviewDiff>>,
     pub(crate) resolve_only: bool,
     pub(crate) dry_run: bool,
     pub(crate) peer_issues_sink_is_none: bool,

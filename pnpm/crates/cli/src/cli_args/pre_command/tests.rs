@@ -672,9 +672,28 @@ fn pre_command_plan_still_switches_when_lockfile_is_disabled() {
     let root = TempDir::new().expect("tmp dir");
     write_dev_engine_manifest(root.path(), "99.0.0");
 
-    let plan = pre_command_plan_from_input(
+    assert_switches_outside_project(
         &pre_command_input(root.path()),
         &config_overrides(&["--no-lockfile"]),
+    );
+}
+
+#[test]
+fn install_preview_switches_without_recording_the_pin() {
+    let root = TempDir::new().expect("tmp dir");
+    write_dev_engine_manifest(root.path(), "99.0.0");
+    let invocation = Invocation {
+        entry_point: EntryPoint::InstallPreview,
+        command: Some("install".to_string()),
+        ..pre_command_input(root.path())
+    };
+    assert_switches_outside_project(&invocation, &ConfigOverrides::default());
+}
+
+fn assert_switches_outside_project(invocation: &Invocation, overrides: &ConfigOverrides) {
+    let plan = pre_command_plan_from_input(
+        invocation,
+        overrides,
         SwitchProcessState { package_manager_switch_disabled: false, executed_by_corepack: false },
     )
     .expect("pre-command plan");

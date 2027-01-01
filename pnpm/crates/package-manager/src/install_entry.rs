@@ -115,7 +115,7 @@ where
     pub async fn preview<Reporter: self::Reporter + 'static>(
         mut self,
         selection: Option<WorkspaceInstallSelection<'_>>,
-    ) -> Result<crate::LockfileDiff, InstallError> {
+    ) -> Result<crate::InstallPreviewDiff, InstallError> {
         self.execution.dry_run = true;
         self.lockfile_policy.disable_optimistic_repeat = true;
         let preview = std::sync::OnceLock::new();

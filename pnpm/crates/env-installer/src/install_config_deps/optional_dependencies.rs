@@ -101,6 +101,7 @@ pub(super) fn optional_subdeps_installed(
     opts: &ConfigDepsInstallOptions<'_>,
     subdeps: &[NormalizedSubdep],
     global_virtual_store_dir: &Path,
+    parent_node_modules_dir: &Path,
 ) -> bool {
     subdeps
         .iter()
@@ -115,7 +116,10 @@ pub(super) fn optional_subdeps_installed(
             )
         })
         .all(|subdep| {
-            subdep_dir(subdep, global_virtual_store_dir.to_path_buf()).join("package.json").exists()
+            let dir = subdep_dir(subdep, global_virtual_store_dir.to_path_buf());
+            dir.join("package.json").is_file()
+                && (opts.mode != crate::ConfigDepsInstallMode::Preview
+                    || symlink_points_to(&parent_node_modules_dir.join(&subdep.name), &dir))
         })
 }
 

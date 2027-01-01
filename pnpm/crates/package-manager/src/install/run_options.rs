@@ -47,7 +47,7 @@ pub(crate) struct InstallVerificationOptions<'install> {
 
 /// The workspace files the run may write besides the installed modules.
 pub(crate) struct InstallSaveOptions<'a> {
-    pub(crate) preview: Option<&'a std::sync::OnceLock<crate::LockfileDiff>>,
+    pub(crate) preview: Option<&'a std::sync::OnceLock<crate::InstallPreviewDiff>>,
     /// pnpm's `saveLockfile`: whether the resolved graph may be written
     /// to `<workspace_root>/pnpm-lock.yaml`. `false` for an install
     /// whose resolution belongs to a project other than the one that

@@ -192,10 +192,14 @@ fn decide_switch_or_record(
     if target.switches_away_from(pin.running_version) {
         if invocation.entry_point == EntryPoint::InstallPreview
             && let SwitchSource::Resolve {
-                env_root, frozen_lockfile: false, ..
+                env_root,
+                frozen_lockfile: false,
+                recorded_entries,
+                ..
             } = &mut target.source
         {
             *env_root = crate::engine_pm::install::EngineEnvRoot::Global;
+            *recorded_entries = RecordedEntries::Reuse;
         }
         return Ok(PinDecision::Switch(target));
     }

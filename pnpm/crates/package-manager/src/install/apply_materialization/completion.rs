@@ -57,14 +57,18 @@ pub(super) fn complete_resolve_only<Reporter: self::Reporter>(
         return Ok(false);
     }
 
-    if inputs.mode.dry_run && inputs.mode.peer_issues_sink_is_none {
+    if inputs.mode.preview.is_some()
+        || (inputs.mode.dry_run && inputs.mode.peer_issues_sink_is_none)
+    {
         let diff = crate::diff_lockfiles(
             inputs.peers.wanted,
             inputs.peers.fresh,
             crate::ImporterDiffKey::Specifier,
         );
         if let Some(preview) = inputs.mode.preview {
-            preview.set(diff).expect("one diff per install");
+            let report =
+                crate::InstallPreviewDiff::new(diff, inputs.peers.wanted, inputs.peers.fresh);
+            preview.set(report).expect("one diff per install");
         } else {
             use std::io::Write as _;
             let report = crate::render_dry_run_report(&diff);

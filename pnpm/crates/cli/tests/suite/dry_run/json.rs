@@ -73,6 +73,9 @@ fn fresh_install_reports_specifiers_and_snapshots_separately() {
                     "importers": { ".": {
                         "added": { "@pnpm.e2e/foo": "1.0.0" }, "removed": {}, "updated": {}
                     }},
+                    "resolvedImporters": { ".": {
+                        "added": { "@pnpm.e2e/foo": "1.0.0" }, "removed": {}, "updated": {}
+                    }},
                     "packages": { "added": ["@pnpm.e2e/foo@1.0.0"], "removed": [], "updated": {} }
                 }
             }
@@ -107,7 +110,7 @@ fn up_to_date_then_changed_range_then_removal() {
         json!({
             "schemaVersion": 1, "hasChanges": false,
             "lockfiles": { ".": {
-                "importers": {}, "packages": { "added": [], "removed": [], "updated": {} }
+                "importers": {}, "resolvedImporters": {}, "packages": { "added": [], "removed": [], "updated": {} }
             }}
         }),
     );
@@ -124,6 +127,7 @@ fn up_to_date_then_changed_range_then_removal() {
                 "added": {}, "removed": {},
                 "updated": { "@pnpm.e2e/foo": { "from": "1.0.0", "to": "^1.0.0" } }
             }},
+            "resolvedImporters": {},
             "packages": { "added": [], "removed": [], "updated": {} }
         }),
     );
@@ -137,6 +141,9 @@ fn up_to_date_then_changed_range_then_removal() {
         report["lockfiles"]["."],
         json!({
             "importers": { ".": {
+                "added": {}, "removed": { "@pnpm.e2e/foo": "1.0.0" }, "updated": {}
+            }},
+            "resolvedImporters": { ".": {
                 "added": {}, "removed": { "@pnpm.e2e/foo": "1.0.0" }, "updated": {}
             }},
             "packages": { "added": [], "removed": ["@pnpm.e2e/foo@1.0.0"], "updated": {} }
@@ -257,6 +264,7 @@ fn override_changes_snapshot_edges_without_changing_direct_dependencies() {
         report["lockfiles"]["."],
         json!({
             "importers": {},
+            "resolvedImporters": {},
             "packages": {
                 "added": ["@pnpm.e2e/dep-of-pkg-with-1-dep@100.0.0"],
                 "removed": ["@pnpm.e2e/dep-of-pkg-with-1-dep@100.1.0"],
@@ -281,10 +289,26 @@ fn preview_does_not_save_a_pin_or_create_a_workspace_manifest() {
             "packageManager": format!("pnpm@{}", pnpm_config::PNPM_VERSION),
         }),
     );
+    let lib = project.workspace.join("packages/lib");
+    fs::create_dir_all(&lib).unwrap();
+    write_manifest_value(&lib, &json!({ "name": "lib", "version": "1.0.0" }));
+    let child = project.workspace.join("packages/child");
+    fs::create_dir_all(&child).unwrap();
+    write_manifest_value(
+        &child,
+        &json!({ "name": "child", "dependencies": { "lib": "workspace:*" } }),
+    );
     let output = preview(&project.workspace, &["--offline", "--allow-build", "fixture"]);
     assert_success(&output);
-    assert_eq!(document(&output)["hasChanges"], false);
+    let report = document(&output);
+    assert_eq!(report["hasChanges"], true);
+    assert_eq!(
+        report["lockfiles"]["."]["importers"]["packages/child"]["added"],
+        json!({ "lib": "workspace:*" }),
+    );
+    assert!(!project.workspace.join("pnpm-workspace.yaml").exists());
     assert!(!project.workspace.join("node_modules").exists());
+    assert!(!child.join("node_modules").exists());
 }
 
 #[test]
@@ -300,4 +324,90 @@ fn preview_never_bootstraps_config_dependencies() {
     let output = preview(&fixture.workspace, &[]);
     assert_success(&output);
     assert_eq!(document(&output)["hasChanges"], false);
+
+    let modules = fixture.workspace.join("node_modules");
+    fs::rename(&modules, fixture.workspace.join("saved_modules")).unwrap();
+    let output = preview(&fixture.workspace, &[]);
+    assert_failure(&output);
+    assert_eq!(document(&output)["error"]["code"], "ERR_PNPM_CONFIG_DEPS_NOT_INSTALLED");
+    assert!(!modules.exists());
+}
+
+#[test]
+fn removed_tarball_secrets_stay_out_of_previews_and_errors() {
+    let project = CommandTempCwd::init();
+    let workspace = &project.workspace;
+    write_manifest_value(workspace, &json!({}));
+    let url = "https://user:password@example.invalid/test.tgz?token=secret";
+    let lockfile = workspace.join("pnpm-lock.yaml");
+    for integrity in [
+        "",
+        "integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==, ",
+    ] {
+        let yaml = format!(
+            r"lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      example:
+        specifier: {url}
+        version: {url}
+packages:
+  'example@{url}':
+    resolution: {{{integrity}tarball: '{url}'}}
+    version: 1.0.0
+snapshots:
+  'example@{url}': {{}}
+",
+        );
+        fs::write(&lockfile, yaml).unwrap();
+        let output = preview(workspace, &["--offline"]);
+        let report = document(&output);
+        if integrity.is_empty() {
+            assert_failure(&output);
+            assert_eq!(report["error"]["code"], "ERR_PNPM_MISSING_TARBALL_INTEGRITY");
+        } else {
+            assert_success(&output);
+            let diff = &report["lockfiles"]["."];
+            assert_eq!(
+                diff["importers"]["."]["removed"]["example"],
+                "https://example.invalid/test.tgz",
+            );
+            assert_eq!(diff["packages"]["removed"][0], "example@https://example.invalid/test.tgz");
+        }
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert!(!stdout.contains("password") && !stdout.contains("secret"), "{stdout}");
+    }
+}
+
+#[test]
+fn catalog_change_switches_between_existing_snapshots() {
+    let fixture = WorkspaceFixture::new();
+    for (name, specifier) in [("app", "catalog:"), ("first", "1.0.0"), ("second", "2.0.0")] {
+        fixture.project(
+            name,
+            name,
+            ManifestDeps { prod: &[("@pnpm.e2e/foo", specifier)], ..Default::default() },
+        );
+    }
+    fixture.append_workspace_yaml("catalog:\n  '@pnpm.e2e/foo': 1.0.0\n");
+    fixture.run(["install", "--lockfile-only"]);
+    let path = fixture.workspace.join("pnpm-workspace.yaml");
+    let yaml = fs::read_to_string(&path).unwrap();
+    fs::write(&path, yaml.replace("1.0.0", "2.0.0")).unwrap();
+    let output = preview(&fixture.workspace, &[]);
+    assert_success(&output);
+    let report = document(&output);
+    assert_eq!(report["hasChanges"], true, "{report}");
+    assert_eq!(
+        report["lockfiles"]["."],
+        json!({
+            "importers": {},
+            "resolvedImporters": { "packages/app": {
+                "added": {}, "removed": {},
+                "updated": { "@pnpm.e2e/foo": { "from": "1.0.0", "to": "2.0.0" } }
+            }},
+            "packages": { "added": [], "removed": [], "updated": {} }
+        }),
+    );
 }

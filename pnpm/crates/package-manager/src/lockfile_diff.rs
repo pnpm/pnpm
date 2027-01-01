@@ -146,8 +146,38 @@ pub fn diff_lockfiles(
         return LockfileDiff::default();
     };
 
-    let mut diff = LockfileDiff::default();
+    let mut diff =
+        LockfileDiff { importers: diff_importers(old, new, importer_key), ..Default::default() };
+    diff_snapshots(old, Some(new), &mut diff);
+    diff
+}
 
+/// The text preview's diff and the projects whose resolved references
+/// changed, even when both targets were already present in the lockfile.
+#[derive(Debug, Default)]
+pub struct InstallPreviewDiff {
+    pub lockfile: LockfileDiff,
+    pub resolved_importers: Vec<SnapshotDiff>,
+}
+
+impl InstallPreviewDiff {
+    pub(crate) fn new(
+        lockfile: LockfileDiff,
+        old: Option<&Lockfile>,
+        new: Option<&Lockfile>,
+    ) -> Self {
+        let resolved_importers =
+            new.map(|new| diff_importers(old, new, ImporterDiffKey::Version)).unwrap_or_default();
+        Self { lockfile, resolved_importers }
+    }
+}
+
+fn diff_importers(
+    old: Option<&Lockfile>,
+    new: &Lockfile,
+    importer_key: ImporterDiffKey,
+) -> Vec<SnapshotDiff> {
+    let mut changes = Vec::new();
     let mut importer_ids: BTreeSet<&str> = new.importers
         .keys()
         .map(String::as_str)
@@ -163,13 +193,11 @@ pub fn diff_lockfiles(
             importer_key,
         );
         if !importer_diff.is_empty() {
-            diff.importers.push(importer_diff);
+            changes.push(importer_diff);
         }
     }
 
-    diff_snapshots(old, Some(new), &mut diff);
-
-    diff
+    changes
 }
 
 /// Diff the v9 `snapshots:` map (the peer-aware dependency wiring a real

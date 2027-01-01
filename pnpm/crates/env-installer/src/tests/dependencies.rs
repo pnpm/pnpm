@@ -55,6 +55,29 @@ async fn records_optional_subdeps_with_platform_fields() {
     assert_eq!(metadata.os.as_deref(), Some(["linux".to_string()].as_slice()));
     assert_eq!(metadata.cpu.as_deref(), Some(["x64".to_string()].as_slice()));
     assert_eq!(metadata.libc.as_deref(), Some(["glibc".to_string()].as_slice()));
+
+    let mut opts = options(&harness, root.path(), false);
+    opts.mode = crate::ConfigDepsInstallMode::Preview;
+    let parent = root
+        .path()
+        .join("node_modules/.pnpm-config/@pnpm.e2e/support-different-architectures")
+        .canonicalize()
+        .unwrap();
+    let link = parent
+        .parent()
+        .unwrap()
+        .join("only-linux-x64-glibc");
+    for path in [link, parent.join("package.json")] {
+        let saved = path.with_extension("saved");
+        std::fs::rename(&path, &saved).unwrap();
+        let error =
+            resolve_and_install_config_deps::<SilentReporter>(&config_deps, &resolver, &opts)
+                .await
+                .unwrap_err();
+        assert!(matches!(error, ConfigDepError::PreviewRequiresConfigDeps), "{error}");
+        assert!(!path.exists());
+        std::fs::rename(&saved, &path).unwrap();
+    }
 }
 
 #[tokio::test]

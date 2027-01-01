@@ -42,7 +42,7 @@ use super::{
     install::{
         InstallArgs,
         InstallCommandArgs,
-        InstallPreview,
+        preview::InstallPreview,
     },
     pipelines::{
         AddPipeline,
@@ -344,6 +344,7 @@ pub(super) fn install<'a>(
     if json {
         args.materialization.entry_mode =
             super::install::InstallEntryMode::JsonPreview(InstallPreview::default());
+        return install_with_update_check(ctx, args, UpdateCheckPolicy::Skip);
     }
     install_with_update_check(ctx, args, UpdateCheckPolicy::Run)
 }

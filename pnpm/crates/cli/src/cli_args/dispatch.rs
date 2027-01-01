@@ -336,7 +336,8 @@ impl CliArgs {
                 config_self_update: &config_self_update,
             },
         };
-        exit_on_json_error(run_routed_command(command, &ctx).await, setup.print_json_errors)?;
+        let result = run_routed_command(command, &ctx).await;
+        exit_on_json_error(result, setup.print_json_errors, invocation.entry_point)?;
         Ok(builtin_replaced_by_script.load(Ordering::Relaxed))
     }
 

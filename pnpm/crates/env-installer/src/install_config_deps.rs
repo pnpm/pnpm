@@ -124,10 +124,13 @@ pub(crate) fn config_deps_installed(
                 global_virtual_store_dir.clone(),
             );
             symlink_points_to(&paths.config_dep_path, &paths.pkg_dir_in_gvs)
+                && (opts.mode != crate::ConfigDepsInstallMode::Preview
+                    || paths.pkg_dir_in_gvs.join("package.json").is_file())
                 && optional_subdeps_installed(
                     opts,
                     &dep.optional_subdeps,
                     &global_virtual_store_dir,
+                    &paths.leaf_node_modules,
                 )
         }))
 }
