@@ -19,6 +19,7 @@ use std::{
 };
 
 const ABC: &str = "@pnpm.e2e/abc-optional-peers";
+const META_ONLY: &str = "@pnpm.e2e/abc-optional-peers-meta-only";
 const TYPES_PEER_A: &str = "@types/pnpm.e2e__peer-a";
 
 fn fixture(settings: &str) -> WorkspaceFixture {
@@ -115,6 +116,40 @@ fn a_frozen_install_rejects_a_lockfile_resolved_without_the_setting() {
     eprintln!("stdout:\n{stdout}\nstderr:\n{stderr}");
     assert!(!output.status.success());
     assert!(format!("{stdout}{stderr}").contains("addMissingPeerTypes"));
+}
+
+/// `@pnpm.e2e/abc-optional-peers-meta-only` declares `@pnpm.e2e/peer-b` only in
+/// `peerDependenciesMeta`, and the lockfile records it in `peerDependencies`.
+#[test]
+fn a_reused_lockfile_entry_keeps_the_types_peers_of_a_fresh_one() {
+    let fixture = WorkspaceFixture::new();
+    fixture.append_workspace_yaml("addMissingPeerTypes: true\ntrustLockfile: true\n");
+    let types_peers = || {
+        wanted_lockfile_text(&fixture)
+            .lines()
+            .filter(|line| line.contains("'@types/pnpm.e2e__peer-"))
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+    };
+    fixture.write_root_manifest(
+        "root",
+        ManifestDeps { prod: &[(META_ONLY, "1.0.0")], ..ManifestDeps::default() },
+    );
+    fixture.run(["install"]);
+    let fresh = types_peers();
+    eprintln!("{fresh:#?}");
+    assert!(fresh.contains(&"      '@types/pnpm.e2e__peer-b': '*'".to_string()));
+
+    fixture.write_root_manifest(
+        "root",
+        ManifestDeps {
+            prod: &[(META_ONLY, "1.0.0"), ("@pnpm.e2e/foo", "100.0.0")],
+            ..ManifestDeps::default()
+        },
+    );
+    fixture.run(["install"]);
+
+    assert_eq!(types_peers(), fresh);
 }
 
 #[test]
