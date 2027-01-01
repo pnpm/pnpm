@@ -1517,7 +1517,7 @@ fn verify_deps_install_forwards_lockfile_dir_and_converges() {
     fs::create_dir_all(&lockfile_dir).expect("create lockfile dir");
     let lockfile_dir = lockfile_dir.canonicalize().unwrap_or(lockfile_dir);
 
-    let lockfile_dir_arg = format!("--lockfile-dir={}", lockfile_dir.display());
+    let lockfile_dir_arg = format!("--config.lockfile-dir={}", lockfile_dir.display());
     let first_run = scenario.command_at(
         &project_dir,
         [lockfile_dir_arg.as_str(), "--config.verify-deps-before-run=install", "run", "test"],

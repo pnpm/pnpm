@@ -33,9 +33,6 @@ pub struct CliArgs {
     // `main` when the `Version` action raises `DisplayVersion`.
     #[clap(short = 'v', long = "version", action = clap::ArgAction::Version)]
     pub version: Option<bool>,
-    /// Automatically answer yes to prompts.
-    #[clap(short = 'y', long, global = true)]
-    pub yes: bool,
     /// Load environment variables from a dotenv-style file before running.
     /// Repeat to layer more files: later files override earlier files, and
     /// variables already in the environment are never overridden. Relative
@@ -56,6 +53,8 @@ pub struct CliArgs {
     #[clap(flatten)]
     pub network: CliNetworkArgs,
     #[clap(flatten)]
+    pub(crate) settings: crate::config_overrides::SettingFlags,
+    #[clap(flatten)]
     pub output: CliOutputArgs,
     #[clap(flatten)]
     pub workspace: CliWorkspaceArgs,
@@ -63,6 +62,9 @@ pub struct CliArgs {
 
 #[derive(Debug, Clone, clap::Args)]
 pub struct CliOutputArgs {
+    /// Automatically answer yes to prompts.
+    #[clap(short = 'y', long, global = true)]
+    pub yes: bool,
     #[clap(flatten)]
     pub presentation: PresentationArgs,
     #[clap(flatten)]
@@ -73,11 +75,12 @@ pub struct CliOutputArgs {
 pub struct CliWorkspaceArgs {
     /// Run the command for every project in the workspace instead of only
     /// the project in `--dir`.
-    #[clap(short = 'r', long, global = true)]
+    #[clap(short = 'r', long, global = true, overrides_with = "no_recursive_from_command_line")]
     pub recursive: bool,
     #[clap(skip)]
     pub recursive_from_command_line: bool,
-    #[clap(skip)]
+    /// Run only in the current project even when the command defaults to recursive.
+    #[clap(long = "no-recursive", global = true, overrides_with = "recursive")]
     pub no_recursive_from_command_line: bool,
     #[clap(flatten)]
     pub selection: WorkspaceSelectionArgs,
@@ -186,10 +189,7 @@ pub struct PresentationArgs {
     #[clap(long = "no-color", global = true, hide = true, overrides_with = "color")]
     pub no_color: bool,
     /// Reporter output format.
-    // Self-override so a repeated `--reporter` takes the last occurrence,
-    // like nopt does, `--silent` expands to `--reporter=silent` (see
-    // `crate::shorthands`), so `--silent --reporter=ndjson` must not be a
-    // duplicate-argument error.
+    // `--silent` expands to `--reporter=silent`, so a later reporter must override it.
     #[clap(long, value_enum, global = true, overrides_with = "reporter")]
     pub reporter: Option<ReporterType>,
     /// What level of logs to print. `silent` selects the silent reporter

@@ -6,12 +6,9 @@ use super::{
     packed::with_git_head,
     run_publish_scripts,
 };
-use crate::{
-    boolean_values::resolve_boolean_values,
-    cli_args::{
-        CliArgs,
-        cli_command::CliCommand,
-    },
+use crate::cli_args::{
+    CliArgs,
+    cli_command::CliCommand,
 };
 use clap::Parser;
 use pnpm_config::Config;
@@ -29,7 +26,6 @@ use pnpm_reporter::SilentReporter;
 use pnpm_testing_utils::git_repo::GitRepoFixture;
 use pretty_assertions::assert_eq;
 use serde_json::json;
-use std::ffi::OsString;
 
 /// A `PublishArgs` with every flag at its default; a test overrides only the
 /// field it exercises.
@@ -209,21 +205,14 @@ fn publish_options_layers_the_provenance_flags_over_the_config() {
 }
 
 #[test]
-fn provenance_false_on_the_command_line_parses_as_no_provenance() {
-    let parse = |parts: &[&str]| {
-        let argv = parts
-            .iter()
-            .map(OsString::from)
-            .collect();
-        match CliArgs::try_parse_from(resolve_boolean_values(argv)).expect("parses").command {
-            CliCommand::Publish(publish) => publish.flags.registry,
-            other => panic!("expected publish, got {other:?}"),
-        }
+fn explicit_provenance_flags_override_each_other() {
+    let parse = |parts: &[&str]| match CliArgs::try_parse_from(parts).expect("parses").command {
+        CliCommand::Publish(publish) => publish.flags.registry,
+        other => panic!("expected publish, got {other:?}"),
     };
-    for spelling in ["--provenance=false", "--no-provenance"] {
-        let flags = parse(&["pnpm", "publish", spelling]);
-        assert!(!flags.provenance && flags.no_provenance, "{spelling}");
-    }
+    assert!(CliArgs::try_parse_from(["pnpm", "publish", "--provenance=false"]).is_err());
+    let flags = parse(&["pnpm", "publish", "--no-provenance"]);
+    assert!(!flags.provenance && flags.no_provenance);
     let flags = parse(&["pnpm", "publish", "--no-provenance", "--provenance"]);
     assert!(flags.provenance && !flags.no_provenance);
 }

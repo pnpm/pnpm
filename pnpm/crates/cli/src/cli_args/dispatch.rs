@@ -241,11 +241,6 @@ impl CliArgs {
         finished
     }
 
-    /// Execute the command. `config_overrides` carries `--config.<key>=<value>`
-    /// tokens already stripped from argv by [`ConfigOverrides::extract`];
-    /// they're layered on top of `.npmrc` / `pnpm-workspace.yaml` whenever
-    /// `Config` is loaded, mirroring pnpm 11's
-    /// "CLI > yaml > .npmrc > defaults" precedence.
     pub(crate) async fn run(
         mut self,
         invocation: &Invocation,

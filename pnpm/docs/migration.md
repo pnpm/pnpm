@@ -21,6 +21,20 @@ pnpm 13 reads the same `pnpm-lock.yaml`, `pnpm-workspace.yaml`, and store as pnp
 
 ## Behavior changes
 
+### Command-line options
+
+- For settings without a flag, use `--config.<key>=<value>`. For example, replace
+  `--local-address=127.0.0.1` with `--config.local-address=127.0.0.1`.
+  Check the spelling of each key. pnpm now rejects unknown settings.
+- Pass setting values with `=`. For example, change `--ignore-scripts false` to
+  `--config.ignore-scripts=false` and `--link-workspace-packages deep` to
+  `--link-workspace-packages=deep`.
+- Use only documented negative flags. For example, replace `--provenance=false`
+  with `--no-provenance`. On `install` and `add`, `--prod=false` and `--dev=false` still work.
+- Use `pnpm help` to list all commands. Remove `--all` and `-a` from help calls.
+- Use one spelling of an option per command. Remove `--prefix` when you pass
+  `--dir` and `--store` when you pass `--store-dir`.
+
 ### `_auth` tokens no longer route packages
 
 Tokens under [`_auth`](./npmrc.md#_auth) in the global `config.yaml` now only authenticate. A `"@"` token no longer makes its registry the default, and an `"@org"` token no longer routes `@org/*` packages. Declare those routes under [`registries`](./registries.md) in the same file. The `pnpm_config__auth` environment variable still routes packages.

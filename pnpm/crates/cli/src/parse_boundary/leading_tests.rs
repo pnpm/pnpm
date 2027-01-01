@@ -1,8 +1,5 @@
-use super::relocate_pre_subcommand_flags;
-use crate::{
-    boolean_negations::with_boolean_negations,
-    cli_args::CliArgs,
-};
+use super::relocate_command_options;
+use crate::cli_args::CliArgs;
 use clap::{
     CommandFactory,
     FromArgMatches,
@@ -11,9 +8,7 @@ use pretty_assertions::assert_eq;
 use std::ffi::OsString;
 
 fn relocate(tokens: &[&str]) -> Vec<String> {
-    let cmd = with_boolean_negations(CliArgs::command());
-    relocate_pre_subcommand_flags(
-        &cmd,
+    relocate_command_options(
         tokens
             .iter()
             .map(OsString::from)
@@ -30,21 +25,19 @@ fn parse(tokens: &[&str]) -> CliArgs {
 }
 
 fn try_parse(tokens: &[&str]) -> Result<CliArgs, clap::Error> {
-    let cmd = with_boolean_negations(CliArgs::command());
-    let argv = relocate_pre_subcommand_flags(
-        &cmd,
+    let argv = relocate_command_options(
         tokens
             .iter()
             .map(OsString::from)
             .collect(),
     );
-    cmd.try_get_matches_from(argv).and_then(|matches| CliArgs::from_arg_matches(&matches))
+    CliArgs::command()
+        .try_get_matches_from(argv)
+        .and_then(|matches| CliArgs::from_arg_matches(&matches))
 }
 
 #[test]
 fn subcommand_flags_before_the_subcommand_move_after_it() {
-    // The exact shape pnpm's `bundle-deps.ts` forwards to `pnpm deploy`
-    // during a release (`--config.*` tokens already extracted).
     assert_eq!(
         relocate(&[
             "pnpm",
@@ -55,7 +48,7 @@ fn subcommand_flags_before_the_subcommand_move_after_it() {
             "deploy",
             "temp-deploy",
         ]),
-        ["pnpm", "--filter=pnpm", "deploy", "--ignore-scripts", "--force", "--prod", "temp-deploy",],
+        ["pnpm", "--ignore-scripts", "--filter=pnpm", "deploy", "--force", "--prod", "temp-deploy",],
         "subcommand flags move after `deploy` in order; the global --filter stays put",
     );
 }
@@ -76,7 +69,7 @@ fn relocated_deploy_invocation_parses_with_the_flags_applied() {
         panic!("expected deploy");
     };
     assert!(deploy.install_args.materialization.force);
-    assert!(deploy.install_args.scripts.ignore);
+    assert!(args.settings.ignore_scripts);
     assert_eq!(deploy.target_dirs, [std::path::PathBuf::from("temp-deploy")]);
 }
 
@@ -103,7 +96,7 @@ fn inline_value_moves_as_one_token() {
 }
 
 #[test]
-fn boolean_negations_move_like_their_positive_forms() {
+fn explicit_negative_flags_move_with_the_command() {
     assert_eq!(
         relocate(&["pnpm", "--no-frozen-lockfile", "install"]),
         ["pnpm", "install", "--no-frozen-lockfile"],
@@ -119,13 +112,11 @@ fn short_subcommand_flag_moves() {
 fn mixed_short_cluster_moves_with_its_value() {
     assert_eq!(
         relocate(&["pnpm", "-rt", "linux-x64", "pack-app"]),
-        ["pnpm", "pack-app", "-rt", "linux-x64"],
-        "the global -r rides along so clap sees pack-app's -t after the subcommand",
+        ["pnpm", "-r", "pack-app", "-t", "linux-x64"],
     );
     assert_eq!(
         relocate(&["pnpm", "-rtlinux-x64", "pack-app"]),
-        ["pnpm", "pack-app", "-rtlinux-x64"],
-        "an attached value keeps the cluster a single token",
+        ["pnpm", "-r", "pack-app", "-tlinux-x64"],
     );
 }
 
@@ -237,13 +228,13 @@ fn options_another_command_owns_stay_in_place() {
 
 #[test]
 fn external_command_argv_is_untouched() {
-    let argv = ["pnpm", "--ignore-scripts", "some-script"];
+    let argv = ["pnpm", "--prod", "some-script"];
     assert_eq!(relocate(&argv), argv, "not a subcommand → script argv must not be reshaped");
 }
 
 #[test]
 fn double_dash_terminator_stops_relocation() {
-    let argv = ["pnpm", "--ignore-scripts", "--", "install"];
+    let argv = ["pnpm", "--prod", "--", "install"];
     assert_eq!(relocate(&argv), argv);
 }
 
@@ -251,4 +242,50 @@ fn double_dash_terminator_stops_relocation() {
 fn argv_without_subcommand_flags_is_untouched() {
     let argv = ["pnpm", "install", "--frozen-lockfile"];
     assert_eq!(relocate(&argv), argv);
+}
+
+#[test]
+fn command_options_do_not_change_script_arguments() {
+    assert_eq!(
+        relocate(&["pnpm", "--shell-mode", "exec", "echo", "--prod", "--", "-D"]),
+        ["pnpm", "exec", "--shell-mode", "echo", "--prod", "--", "-D"],
+    );
+}
+
+#[test]
+fn mixed_shorts_preserve_global_option_order() {
+    let args = parse(&["pnpm", "-rD", "--no-recursive", "add", "example"]);
+    assert!(!args.workspace.recursive);
+    assert!(args.workspace.no_recursive_from_command_line);
+    assert_eq!(
+        relocate(&["pnpm", "-DC", "project", "add", "example"]),
+        ["pnpm", "-C", "project", "add", "-D", "example"],
+    );
+}
+
+#[test]
+fn command_options_can_take_values_that_look_like_flags_or_commands() {
+    for dir in ["t", "dist"] {
+        let output = format!("-o{dir}");
+        assert_eq!(
+            relocate(&["pnpm", &output, "pack-app", "app.cjs"]),
+            ["pnpm", "pack-app", &output, "app.cjs"],
+        );
+    }
+    assert_eq!(
+        relocate(&["pnpm", "--tag", "publish", "publish"]),
+        ["pnpm", "publish", "--tag", "publish"],
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn patch_accepts_a_non_utf8_path_attached_to_a_leading_short() {
+    use std::os::unix::ffi::OsStringExt;
+    let path = OsString::from_vec(vec![b'-', b'd', 0xff]);
+    let argv = vec!["pnpm".into(), path.clone(), "patch".into(), "example".into()];
+    assert_eq!(
+        relocate_command_options(argv),
+        vec![OsString::from("pnpm"), "patch".into(), path, "example".into()],
+    );
 }

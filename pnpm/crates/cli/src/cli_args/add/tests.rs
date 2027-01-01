@@ -8,7 +8,6 @@ use super::{
     workspace_selectors,
 };
 use crate::{
-    boolean_negations::with_boolean_negations,
     cargo_manifest::CargoDependencyKind,
     cli_args::{
         CliArgs,
@@ -212,7 +211,7 @@ fn a_value_taking_short_keeps_a_trailing_t_in_its_value() {
 
 #[test]
 fn add_help_lists_only_the_long_options() {
-    let mut command = with_boolean_negations(CliArgs::command());
+    let mut command = CliArgs::command();
     let add = command.find_subcommand_mut("add").expect("`add` subcommand exists");
     let mut help = Vec::new();
     add.write_long_help(&mut help).expect("render add help");

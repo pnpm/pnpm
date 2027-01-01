@@ -16,6 +16,7 @@ use std::{
         Path,
         PathBuf,
     },
+    process::Command,
 };
 
 /// The directory of every project the store under `root` holds
@@ -102,6 +103,13 @@ async fn generations_live_in_the_store_and_the_project_holds_only_its_link() {
     assert_eq!(generations(root.path()), expected);
 }
 
+fn store_prune(root: &Path) -> Command {
+    // Pruning the suite's shared cache races with other tests writing metadata.
+    pnpm_in(root)
+        .with_env("PNPM_CONFIG_CACHE_DIR", root.join("cache"))
+        .with_args(["store", "prune"])
+}
+
 #[tokio::test]
 async fn store_prune_removes_the_generations_the_project_does_not_run() {
     let root = tempfile::tempdir().unwrap();
@@ -119,10 +127,7 @@ async fn store_prune_removes_the_generations_the_project_does_not_run() {
     let current = environment(root.path());
     assert_eq!(generations(root.path()).len(), 2);
 
-    let output = pnpm_in(root.path())
-        .with_args(["store", "prune"])
-        .output()
-        .unwrap();
+    let output = store_prune(root.path()).output().unwrap();
     let stderr = String::from_utf8_lossy(&output.stderr);
     eprintln!("STDERR:\n{stderr}");
     assert!(output.status.success());
@@ -174,10 +179,7 @@ async fn store_prune_keeps_the_generation_a_moved_project_runs() {
     let moved = root.path().join("moved");
     fs::rename(&project_dir, &moved).unwrap();
 
-    let output = pnpm_in(root.path())
-        .with_args(["store", "prune"])
-        .output()
-        .unwrap();
+    let output = store_prune(root.path()).output().unwrap();
     let stderr = String::from_utf8_lossy(&output.stderr);
     eprintln!("STDERR:\n{stderr}");
     assert!(output.status.success());
@@ -206,10 +208,7 @@ async fn store_prune_keeps_the_generations_of_a_project_directory_without_a_link
     let older = directory.join("env-older");
     fs::create_dir(&older).unwrap();
 
-    pnpm_in(root.path())
-        .with_args(["store", "prune"])
-        .assert()
-        .success();
+    store_prune(root.path()).assert().success();
     let mut expected = vec![current, older];
     expected.sort();
     assert_eq!(generations(root.path()), expected);
@@ -229,10 +228,7 @@ async fn store_prune_keeps_the_wheels_of_an_installed_project() {
         .assert()
         .success();
 
-    let output = pnpm_in(root.path())
-        .with_args(["store", "prune"])
-        .output()
-        .unwrap();
+    let output = store_prune(root.path()).output().unwrap();
     let stderr = String::from_utf8_lossy(&output.stderr);
     eprintln!("STDERR:\n{stderr}");
     assert!(output.status.success());
@@ -262,10 +258,7 @@ async fn store_prune_stops_on_a_malformed_lockfile_without_quoting_it() {
     fs::write(root.path().join("pylock.toml"), "//registry.test/:_authToken=secret-token\n")
         .unwrap();
 
-    let output = pnpm_in(root.path())
-        .with_args(["store", "prune"])
-        .output()
-        .unwrap();
+    let output = store_prune(root.path()).output().unwrap();
     let stderr = String::from_utf8_lossy(&output.stderr);
     eprintln!("STDERR:\n{stderr}");
     assert!(!output.status.success());

@@ -106,7 +106,7 @@ fn npmrc_tokens_keep_the_setting_tokens_before_the_separator() {
     let (overrides, _) = ConfigOverrides::extract(argv([
         "pacquet",
         "--config.lockfileDir=..",
-        "--ignore-scripts",
+        "--config.ignore-scripts=true",
         "--config.store-dir=/store",
         "run",
         "build",
@@ -199,13 +199,37 @@ fn scoped_registry_override_wins_over_existing_config() {
 }
 
 #[test]
-fn unknown_keys_are_dropped_silently() {
-    let (overrides, remaining) =
-        ConfigOverrides::extract(argv(["pacquet", "--config.unknown-key=whatever", "install"]));
-    assert_eq!(remaining, argv(["pacquet", "install"]));
-    let default_registry = Config::default().registry;
-    let config = config_with_cli_registries(&overrides, Config::default());
-    assert_eq!(config.registry, default_registry, "no known key set ⇒ registry untouched");
+fn inline_registry_ca_reaches_the_tls_layer() {
+    let (overrides, _) = ConfigOverrides::extract(argv([
+        "pnpm",
+        "install",
+        "--config.//registry.example/:ca=example-ca",
+    ]));
+    assert_eq!(
+        overrides.cli_layer(None).npmrc_tokens,
+        vec![("//registry.example/:ca".to_owned(), "example-ca".to_owned())],
+    );
+}
+
+#[test]
+fn unknown_and_malformed_settings_are_rejected_without_printing_values() {
+    for flag in [
+        "--config.unknown-key=secret",
+        "--config.//demo:secret@registry.example/:typo=value",
+        "--config.registry",
+        "--config.=secret",
+    ] {
+        let error = ConfigOverrides::try_extract(argv(["pnpm", "clean", flag])).unwrap_err();
+        assert!(!error.to_string().contains("secret"));
+    }
+}
+
+fn parsed_overrides(args: Vec<OsString>) -> ConfigOverrides {
+    let (mut overrides, remaining) = ConfigOverrides::extract(args);
+    let (cmd, args) = crate::prepare_cli_argv(remaining);
+    let parsed = crate::parse_cli_args(cmd, &args).expect("valid setting flags");
+    parsed.settings.record(&mut overrides);
+    overrides
 }
 
 #[test]
@@ -302,16 +326,10 @@ fn extract_applies_ignore_scripts_override() {
 #[test]
 fn extract_applies_allow_unused_patches_override() {
     for (flag, expected) in [
-        ("--allow-unused-patches", true),
-        ("--allow-unused-patches=true", true),
-        ("--allow-unused-patches=false", false),
-        ("--allow-unused-patches=1", true),
-        ("--allow-unused-patches=0", false),
         ("--config.allow-unused-patches=true", true),
         ("--config.allow-unused-patches=false", false),
         ("--config.allow-unused-patches=1", true),
         ("--config.allow-unused-patches=0", false),
-        ("--no-allow-unused-patches", false),
     ] {
         let (overrides, remaining) = ConfigOverrides::extract(argv(["pacquet", flag, "deploy"]));
         assert_eq!(remaining, argv(["pacquet", "deploy"]));
@@ -327,19 +345,9 @@ fn extract_applies_allow_unused_patches_override() {
 }
 
 #[test]
-fn extract_leaves_invalid_allow_unused_patches_values_for_clap() {
-    for flag in [
-        "--allow-unused-patches=yes",
-        "--allow-unused-patches=",
-        "--config.allow-unused-patches=yes",
-        "--config.allow-unused-patches=",
-    ] {
-        let (overrides, remaining) = ConfigOverrides::extract(argv(["pacquet", flag, "deploy"]));
-        assert_eq!(remaining, argv(["pacquet", flag, "deploy"]));
-
-        let mut config = Config::default();
-        overrides.apply(&mut config, Path::new("/workspace"));
-        assert!(!config.explicit_settings.contains_key("allowUnusedPatches"));
+fn rejects_invalid_allow_unused_patches_values() {
+    for flag in ["--config.allow-unused-patches=yes", "--config.allow-unused-patches="] {
+        assert!(ConfigOverrides::try_extract(argv(["pacquet", flag, "deploy"])).is_err());
     }
 }
 
@@ -430,13 +438,6 @@ fn non_utf8_token_stops_config_token_extraction() {
 }
 
 #[test]
-fn malformed_tokens_are_dropped() {
-    let (_, remaining) =
-        ConfigOverrides::extract(argv(["--config.registry", "--config.=missing-key", "install"]));
-    assert_eq!(remaining, argv(["install"]));
-}
-
-#[test]
 fn last_value_wins_for_repeated_keys() {
     let (overrides, _) = ConfigOverrides::extract(argv([
         "--config.registry=https://first.test/",
@@ -482,74 +483,25 @@ fn apply_is_a_noop_when_no_overrides_set() {
     assert_eq!(config.registry, default_registry);
 }
 
-/// `linkWorkspacePackages` and `saveWorkspaceProtocol` are a boolean or a
-/// keyword, so they take every boolean spelling plus the keyword. pnpm
-/// types the first `[Boolean, 'deep']` and the second `Boolean`, so only
-/// `deep` is spellable bare; `rolling` needs the `--config.` form.
 #[test]
-fn a_boolean_or_keyword_setting_takes_both_spellings() {
-    let (overrides, remaining) = ConfigOverrides::extract(argv([
-        "pacquet",
-        "add",
-        "foo",
-        "--link-workspace-packages",
-        "--config.save-workspace-protocol=rolling",
-    ]));
-    assert_eq!(remaining, argv(["pacquet", "add", "foo"]));
-    let mut config = Config::default();
-    overrides.apply(&mut config, Path::new("/workspace"));
-    assert_eq!(config.link_workspace_packages, LinkWorkspacePackages::DirectOnly);
-    assert_eq!(config.save_workspace_protocol, SaveWorkspaceProtocol::Rolling);
-    assert_eq!(
-        config.explicit_settings.get("linkWorkspacePackages"),
-        Some(&serde_json::Value::Bool(true)),
-    );
-    assert_eq!(
-        config.explicit_settings.get("saveWorkspaceProtocol"),
-        Some(&serde_json::Value::String("rolling".to_string())),
-    );
-
-    let (overrides, remaining) = ConfigOverrides::extract(argv([
-        "pacquet",
-        "add",
-        "foo",
-        "--link-workspace-packages=deep",
-        "--no-save-workspace-protocol",
-    ]));
-    assert_eq!(remaining, argv(["pacquet", "add", "foo"]));
-    let mut config = Config::default();
-    overrides.apply(&mut config, Path::new("/workspace"));
-    assert_eq!(config.link_workspace_packages, LinkWorkspacePackages::Deep);
-    assert_eq!(config.save_workspace_protocol, SaveWorkspaceProtocol::Off);
-
-    // The keyword is only taken in the `=` form; a following token is
-    // claimed only when it spells a boolean.
-    let (overrides, remaining) = ConfigOverrides::extract(argv([
-        "pacquet",
-        "add",
-        "--link-workspace-packages",
-        "false",
-        "foo",
-    ]));
-    assert_eq!(remaining, argv(["pacquet", "add", "foo"]));
-    let mut config =
-        Config { link_workspace_packages: LinkWorkspacePackages::Deep, ..Config::default() };
-    overrides.apply(&mut config, Path::new("/workspace"));
-    assert_eq!(config.link_workspace_packages, LinkWorkspacePackages::Off);
-
-    // pnpm's `nopt` type for `saveWorkspaceProtocol` is `Boolean`, so the
-    // bare spelling of the keyword is left for clap to report.
-    let (overrides, remaining) = ConfigOverrides::extract(argv([
-        "pacquet",
-        "add",
-        "foo",
-        "--save-workspace-protocol=rolling",
-    ]));
-    assert_eq!(remaining, argv(["pacquet", "add", "foo", "--save-workspace-protocol=rolling"]));
-    let mut config =
-        Config { save_workspace_protocol: SaveWorkspaceProtocol::On, ..Config::default() };
-    overrides.apply(&mut config, Path::new("/workspace"));
-    assert_eq!(config.save_workspace_protocol, SaveWorkspaceProtocol::On);
+fn link_workspace_packages_accepts_a_keyword_without_consuming_a_package_name() {
+    for (flag, expected) in [
+        ("--link-workspace-packages", LinkWorkspacePackages::DirectOnly),
+        ("--link-workspace-packages=deep", LinkWorkspacePackages::Deep),
+        ("--no-link-workspace-packages", LinkWorkspacePackages::Off),
+    ] {
+        let overrides = parsed_overrides(argv([
+            "pnpm",
+            "add",
+            flag,
+            "false",
+            "--config.save-workspace-protocol=rolling",
+        ]));
+        let mut config = Config::default();
+        overrides.apply(&mut config, Path::new("/workspace"));
+        assert_eq!(config.link_workspace_packages, expected);
+        assert_eq!(config.save_workspace_protocol, SaveWorkspaceProtocol::Rolling);
+    }
 }
 
 #[test]
@@ -579,9 +531,8 @@ fn remove_keeps_the_trust_lockfile_pair_for_clap() {
 
 #[test]
 fn a_value_taking_setting_reads_the_next_argv_token() {
-    let (overrides, remaining) =
-        ConfigOverrides::extract(argv(["pacquet", "--package-import-method", "copy", "install"]));
-    assert_eq!(remaining, argv(["pacquet", "install"]));
+    let overrides =
+        parsed_overrides(argv(["pacquet", "--package-import-method", "copy", "install"]));
 
     let mut config = Config::default();
     overrides.apply(&mut config, Path::new("/workspace"));
@@ -593,8 +544,7 @@ fn a_side_effects_cache_flag_replaces_the_object_form_and_keeps_its_remote_tier(
     for (flag, declared_gates, expected) in
         [("--no-side-effects-cache", true, false), ("--side-effects-cache", false, true)]
     {
-        let (overrides, remaining) = ConfigOverrides::extract(argv(["pacquet", "install", flag]));
-        assert_eq!(remaining, argv(["pacquet", "install"]));
+        let overrides = parsed_overrides(argv(["pacquet", "install", flag]));
 
         let mut config = Config {
             side_effects_cache_read_setting: Some(declared_gates),
@@ -618,7 +568,7 @@ fn a_side_effects_cache_flag_replaces_the_object_form_and_keeps_its_remote_tier(
 
 #[test]
 fn a_repeated_list_setting_accumulates_its_values() {
-    let (overrides, _) = ConfigOverrides::extract(argv([
+    let overrides = parsed_overrides(argv([
         "pacquet",
         "install",
         "--hoist-pattern",
@@ -635,7 +585,7 @@ fn a_repeated_list_setting_accumulates_its_values() {
 
 #[test]
 fn a_cli_linker_object_keeps_virtual_store_only_patterns_empty() {
-    let (overrides, _) = ConfigOverrides::extract(argv([
+    let overrides = parsed_overrides(argv([
         "pacquet",
         "install",
         "--virtual-store-only",
@@ -663,45 +613,17 @@ fn a_command_option_wins_over_the_setting_of_the_same_name() {
     assert_eq!(config.lockfile, Config::default().lockfile);
 }
 
-/// `pnpm install <pkg>` is pnpm's spelling of `pnpm add <pkg>`, so the
-/// options it claims are `add`'s: `--offline` is `install`'s own option
-/// but a setting to `add`.
 #[test]
-fn install_with_a_package_claims_the_options_of_add() {
-    for command_line in [
-        &["pacquet", "install", "valibot", "--offline", "--no-prefer-offline"][..],
-        &["pacquet", "--offline", "--no-prefer-offline", "install", "valibot"],
-        &["pacquet", "install", "--offline", "--no-prefer-offline", "--", "valibot"],
+fn settings_apply_on_either_side_of_install_with_a_package() {
+    for args in [
+        ["pnpm", "install", "valibot", "--offline", "--no-prefer-offline"],
+        ["pnpm", "--offline", "--no-prefer-offline", "install", "valibot"],
     ] {
-        let (overrides, remaining) = ConfigOverrides::extract(argv(command_line.iter().copied()));
-        let expected = command_line
-            .iter()
-            .copied()
-            .filter(|token| !token.ends_with("offline"));
-        assert_eq!(remaining, argv(expected), "{command_line:?}");
-
+        let overrides = parsed_overrides(argv(args));
         let mut config = Config { prefer_offline: true, ..Config::default() };
         overrides.apply(&mut config, Path::new("/workspace"));
-        assert!(config.offline, "{command_line:?}");
-        assert!(!config.prefer_offline, "{command_line:?}");
-        assert_eq!(
-            config.explicit_settings.get("offline"),
-            Some(&serde_json::Value::Bool(true)),
-            "{command_line:?}",
-        );
-    }
-
-    for command_line in [
-        argv(["pacquet", "install", "--offline"]),
-        argv(["pacquet", "install", "--offline", "--"]),
-        argv(["pacquet", "install", "--reporter", "silent", "--offline"]),
-    ] {
-        let (overrides, remaining) = ConfigOverrides::extract(command_line.clone());
-        assert_eq!(remaining, command_line);
-
-        let mut config = Config::default();
-        overrides.apply(&mut config, Path::new("/workspace"));
-        assert!(!config.offline, "{command_line:?}");
+        assert!(config.offline);
+        assert!(!config.prefer_offline);
     }
 }
 

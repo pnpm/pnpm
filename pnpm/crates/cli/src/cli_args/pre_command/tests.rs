@@ -653,7 +653,7 @@ fn pre_command_plan_skips_env_lockfile_sync_when_lockfile_is_disabled() {
 
     let plan = pre_command_plan_from_input(
         &pre_command_input(root.path()),
-        &config_overrides(&["--no-lockfile"]),
+        &config_overrides(&["--config.lockfile=false"]),
         SwitchProcessState { package_manager_switch_disabled: false, executed_by_corepack: false },
     )
     .expect("pre-command plan");
@@ -675,7 +675,7 @@ fn pre_command_plan_still_switches_when_lockfile_is_disabled() {
 
     let plan = pre_command_plan_from_input(
         &pre_command_input(root.path()),
-        &config_overrides(&["--no-lockfile"]),
+        &config_overrides(&["--config.lockfile=false"]),
         SwitchProcessState { package_manager_switch_disabled: false, executed_by_corepack: false },
     )
     .expect("pre-command plan");

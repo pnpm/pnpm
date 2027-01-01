@@ -28,11 +28,11 @@
 mod parse;
 
 use crate::{
-    flag_relocation::ArgTable,
+    option_arity::ArgTable,
     parse_boundary::{
+        global_arity,
         option_width,
         passthrough_from,
-        union_arity,
     },
 };
 use derive_more::{
@@ -158,7 +158,7 @@ fn env_key_id(key: &str) -> String {
 /// to report. The `--env-file=<path>` form always carries its own value.
 fn scan(argv: &[OsString]) -> (Vec<PathBuf>, Vec<OsString>) {
     let passthrough = passthrough_from(argv);
-    let arity = union_arity();
+    let arity = global_arity();
     let mut paths = Vec::new();
     let mut remaining = Vec::with_capacity(argv.len());
     let mut index = 0;
@@ -171,8 +171,7 @@ fn scan(argv: &[OsString]) -> (Vec<PathBuf>, Vec<OsString>) {
             paths.push(path);
             index += width;
         } else {
-            let end =
-                index + token_width(&argv[index], argv.get(index + 1), arity, argv.len() - index);
+            let end = index + token_width(&argv[index], arity, argv.len() - index);
             remaining.extend(argv[index..end].iter().cloned());
             index = end;
         }
@@ -221,10 +220,10 @@ fn claimable_value(next: &OsString) -> bool {
 /// slot for a positional or an unrecognized token. Clamped to `rest` so a
 /// trailing value-taking option leaves its flag in place for clap to
 /// report instead of running the scan past the end.
-fn token_width(token: &OsString, next: Option<&OsString>, arity: &ArgTable, rest: usize) -> usize {
+fn token_width(token: &OsString, arity: &ArgTable, rest: usize) -> usize {
     token
         .to_str()
-        .and_then(|text| option_width(text, next.and_then(|next| next.to_str()), arity))
+        .and_then(|text| option_width(text, arity))
         .unwrap_or(1)
         .min(rest)
 }

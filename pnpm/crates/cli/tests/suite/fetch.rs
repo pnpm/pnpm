@@ -749,7 +749,7 @@ fn fetch_dedicated_lockfiles_for_offline_install(selection: FetchSelection) {
             FetchSelection::All => (&["-r"], &[], &["a", "b"]),
             FetchSelection::Filtered => (&["--filter", "a"], &[], &["a"]),
             FetchSelection::ExplicitLockfileDir => {
-                (&["-r"], &["--lockfile-dir", "lockfiles"], &["a", "b"])
+                (&["-r"], &["--config.lockfile-dir=lockfiles"], &["a", "b"])
             }
         };
     pnpm_at(&workspace)
@@ -772,8 +772,9 @@ fn fetch_dedicated_lockfiles_for_offline_install(selection: FetchSelection) {
     let store = root.path().join("fetch-store");
     pnpm_at(&workspace)
         .with_args(selection_args)
+        .with_arg("fetch")
         .with_args(lockfile_args)
-        .with_args(["fetch", "--store-dir"])
+        .with_arg("--store-dir")
         .with_arg(&store)
         .assert()
         .success();

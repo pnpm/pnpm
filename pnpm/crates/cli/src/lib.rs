@@ -14,8 +14,6 @@ pub(crate) use pnpm_process as process;
 extern crate pnpm_http as reqwest;
 
 mod allocator;
-mod boolean_negations;
-mod boolean_values;
 mod cargo_deps;
 mod cargo_manifest;
 mod checkbox_prompt;
@@ -32,19 +30,17 @@ mod ecosystem_install;
 mod engine_pm;
 mod env_file;
 mod fatal_error;
-mod flag_relocation;
 mod github_actions;
-mod help_all;
 mod install_as_add;
 mod invocation_environment;
 mod leading_separator;
+mod option_arity;
 mod os_str_prefix;
 mod package_specifier;
 mod parse_boundary;
 mod path_env;
 mod pinned_dispatch;
 mod pm_prefix;
-mod renamed_options;
 mod shim_dispatch;
 mod shorthands;
 mod slot_lock;
@@ -58,7 +54,6 @@ mod no_env_host;
 #[cfg(test)]
 mod wasm_command_inventory;
 
-use boolean_negations::with_boolean_negations;
 use clap::{
     CommandFactory,
     FromArgMatches,
@@ -72,7 +67,6 @@ use cli_args::{
     script_override::TypedCommandLine,
 };
 use config_overrides::ConfigOverrides;
-use flag_relocation::relocate_pre_subcommand_flags;
 use miette::{
     IntoDiagnostic,
     set_panic_hook,
@@ -234,20 +228,24 @@ fn run_cli(launch: &shim_dispatch::ShimLaunch, argv: Vec<OsString>) -> miette::R
         // The shim dispatcher propagates the dispatched command's exit status.
         pnpm_executor::exit(exit_code);
     }
-    let child_argv: Vec<_> = env_file::strip_flags(&argv)
-        .into_iter()
-        .skip(1)
-        .collect();
+    let child_argv = env_file::strip_flags(&argv);
+    let child_argv = &child_argv[1..];
     let (argv, builtin_command_forced) = pm_prefix::strip_prefix(argv);
     let argv = with_current::rewrite(argv)?;
-    let (config_overrides, argv) = ConfigOverrides::extract(argv);
+    let (mut config_overrides, argv, rejection) = ConfigOverrides::extract_for_dispatch(argv);
+    if let Some(error) = rejection {
+        let (_, argv) = prepare_cli_argv(argv);
+        pinned_dispatch::hand_unparsed_to_pinned_pnpm(&argv, child_argv, &mut config_overrides)?;
+        error.exit();
+    }
     let mut typed_command = TypedCommandLine::new(argv.clone(), builtin_command_forced);
     pnpm_default_reporter::set_package_version(pnpm_config::PNPM_VERSION);
     let Some((mut args, argv)) =
-        parse_or_answer(argv, &child_argv, &config_overrides, &mut typed_command)?
+        parse_or_answer(argv, child_argv, &mut config_overrides, &mut typed_command)?
     else {
         return Ok(());
     };
+    args.settings.record(&mut config_overrides);
     configure_cli_args(&mut args)?;
     let mut invocation = Invocation::from_argv(&argv, EntryPoint::Command);
     invocation.paths = args.paths.clone();
@@ -255,7 +253,7 @@ fn run_cli(launch: &shim_dispatch::ShimLaunch, argv: Vec<OsString>) -> miette::R
     pinned_dispatch::hand_over_to_pinned_pnpm(
         &invocation,
         &config_overrides,
-        &child_argv,
+        child_argv,
         &mut preloaded_config,
     )?;
     if args.run_completion_if_requested()? {
@@ -274,7 +272,7 @@ fn run_cli(launch: &shim_dispatch::ShimLaunch, argv: Vec<OsString>) -> miette::R
 fn parse_or_answer(
     argv: Vec<OsString>,
     child_argv: &[OsString],
-    config_overrides: &ConfigOverrides,
+    config_overrides: &mut ConfigOverrides,
     typed_command: &mut TypedCommandLine,
 ) -> miette::Result<Option<(CliArgs, Vec<OsString>)>> {
     let (command, argv) = prepare_cli_argv(argv);
@@ -290,7 +288,12 @@ fn parse_or_answer(
         | clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => err.exit(),
         kind => match parse_for_script(typed_command, err) {
             Ok(parsed) => Ok(Some(parsed)),
-            Err(err) if kind == clap::error::ErrorKind::UnknownArgument => {
+            Err(err)
+                if matches!(
+                    kind,
+                    clap::error::ErrorKind::UnknownArgument | clap::error::ErrorKind::TooManyValues,
+                ) =>
+            {
                 pinned_dispatch::hand_unparsed_to_pinned_pnpm(&argv, child_argv, config_overrides)?;
                 err.exit()
             }
@@ -327,20 +330,20 @@ fn parse_for_script(
 /// Parse argv, recording whether `--dir` or `-r` came from the command line
 /// and the relative order of `--filter` and `--filter-prod` flags.
 pub(crate) fn parse_cli_args(
-    command: clap::Command,
+    mut command: clap::Command,
     argv: &[OsString],
 ) -> Result<CliArgs, clap::Error> {
-    let matches = command.try_get_matches_from(argv)?;
+    let mut matches = command.try_get_matches_from_mut(argv)?;
+    if let Some(grouped) = config_overrides::grouped_settings(argv, &command, &matches) {
+        matches = command.try_get_matches_from(grouped)?;
+    }
     let dir_from_command_line =
         matches.value_source("dir") == Some(clap::parser::ValueSource::CommandLine);
     let recursive_from_command_line =
         matches.value_source("recursive") == Some(clap::parser::ValueSource::CommandLine);
-    let no_recursive_from_command_line = matches.value_source("__negated__no-recursive")
-        == Some(clap::parser::ValueSource::CommandLine);
     let mut args = CliArgs::from_arg_matches(&matches)?;
     args.paths.dir_from_command_line = dir_from_command_line;
     args.workspace.recursive_from_command_line = recursive_from_command_line;
-    args.workspace.no_recursive_from_command_line = no_recursive_from_command_line;
     args.workspace.selection.filter_order = crate::cli_args::cli_command::extract_filter_order(
         &matches,
         argv,
@@ -355,7 +358,7 @@ pub(crate) fn parse_cli_args(
 fn print_version(
     argv: &[OsString],
     child_argv: &[OsString],
-    config_overrides: &ConfigOverrides,
+    config_overrides: &mut ConfigOverrides,
 ) -> miette::Result<()> {
     // The version is the command's output, so every warning the checks
     // below raise belongs on stderr, leaving stdout a bare version string.
@@ -447,13 +450,14 @@ mod tests;
 
 /// Normalize pnpm argument syntax before passing it to clap.
 fn prepare_cli_argv(argv: Vec<OsString>) -> (clap::Command, Vec<OsString>) {
-    let command = with_boolean_negations(CliArgs::command());
+    let command = CliArgs::command();
+    let mut argv = argv;
+    if let Some(index) = parse_boundary::PreCommandPrefixes::scan(&argv).recursive {
+        argv[index] = "--recursive".into();
+    }
     let argv = shorthands::expand_universal_shorthands(&command, argv);
-    let argv = boolean_values::resolve_boolean_values(argv);
-    let argv = renamed_options::drop_shadowed_aliases(&command, argv);
-    let argv = relocate_pre_subcommand_flags(&command, argv);
     let argv = install_as_add::rewrite(&command, argv);
-    let argv = help_all::drop_all_flag(&command, argv);
+    let argv = parse_boundary::relocate_command_options(argv);
     let argv = leading_separator::preserve_leading_separator(argv);
     (command, argv)
 }

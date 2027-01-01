@@ -3,7 +3,6 @@ use super::super::super::{
     reporter::ReporterFlags,
 };
 use crate::{
-    boolean_negations::with_boolean_negations,
     cli_args::{
         cli_command::{
             CliPathArgs,
@@ -11,9 +10,8 @@ use crate::{
         },
         grammar,
         install::InstallLockfileArgs,
-        install_options::OfflineArgs,
     },
-    flag_relocation::ArgTable,
+    option_arity::ArgTable,
 };
 use clap::{
     CommandFactory,
@@ -47,13 +45,13 @@ pub(in crate::cli_args::pre_command) struct BootstrapArgv {
     #[clap(flatten)]
     pub(super) lockfile: InstallLockfileArgs,
     #[clap(flatten)]
-    pub(super) network_cache: OfflineArgs,
+    pub(super) settings: crate::config_overrides::SettingFlags,
 }
 
 impl BootstrapArgv {
     pub(in crate::cli_args::pre_command) fn command() -> &'static clap::Command {
         static COMMAND: OnceLock<clap::Command> = OnceLock::new();
-        COMMAND.get_or_init(|| with_boolean_negations(<Self as CommandFactory>::command()))
+        COMMAND.get_or_init(<Self as CommandFactory>::command)
     }
 
     fn options() -> &'static ArgTable {
@@ -149,7 +147,10 @@ impl BootstrapTokens {
     /// it costs none of the others: the command line is one this pnpm could
     /// not parse to begin with. A `--dir` that none of them gave resolves to
     /// the local prefix, as it does for a parsed command line.
-    pub(in crate::cli_args::pre_command) fn parse(self) -> BootstrapArgv {
+    pub(in crate::cli_args::pre_command) fn parse(
+        self,
+        overrides: Option<&mut crate::config_overrides::ConfigOverrides>,
+    ) -> BootstrapArgv {
         let command = BootstrapArgv::command();
         let matches = command
             .clone()
@@ -172,6 +173,9 @@ impl BootstrapTokens {
             });
         let mut flags = BootstrapArgv::from_arg_matches(&matches)
             .expect("the matches come from the command `BootstrapArgv` derives");
+        if let Some(overrides) = overrides {
+            flags.settings.record(overrides);
+        }
         flags.paths.dir_from_command_line =
             matches.value_source("dir") == Some(ValueSource::CommandLine);
         if !flags.paths.dir_from_command_line {
@@ -190,14 +194,6 @@ fn local_prefix_or_cwd() -> PathBuf {
         .ok()
         .and_then(|cwd| crate::cli_args::prefix::find_local_prefix(&cwd).ok())
         .unwrap_or_else(|| PathBuf::from("."))
-}
-
-/// Every option of every command, with the `--no-` spellings, so a
-/// token's width is known wherever on the command line it was typed.
-pub(super) fn every_option(cli: &clap::Command) -> ArgTable {
-    let mut options = ArgTable::top_level(cli);
-    options.absorb_subcommands(cli);
-    options
 }
 
 /// The options `command` accepts. An option only another command

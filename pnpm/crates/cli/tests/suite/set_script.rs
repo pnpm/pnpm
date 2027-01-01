@@ -232,3 +232,25 @@ fn manifest_commands_edit_the_enclosing_npm_project() {
         drop(root);
     }
 }
+
+#[test]
+fn setting_flags_in_the_saved_script_stay_in_the_script() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    write_manifest(&workspace, &json!({}));
+    pacquet
+        .with_args([
+            "--hoist-pattern=one",
+            "set-script",
+            "build",
+            "echo",
+            "--hoist-pattern=two",
+            "--config.script-arg=value",
+        ])
+        .assert()
+        .success();
+    assert_eq!(
+        scripts(&workspace)["build"],
+        json!("echo --hoist-pattern=two --config.script-arg=value"),
+    );
+    drop(root);
+}

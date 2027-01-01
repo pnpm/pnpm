@@ -597,3 +597,24 @@ fn pipeline_tasks_of_one_group_share_its_slots() {
 
     drop(root);
 }
+
+#[test]
+fn tasks_status_keeps_flag_shaped_group_names() {
+    let CommandTempCwd { pacquet, root, .. } = CommandTempCwd::init();
+    let output = tasks_status_cmd(&pacquet)
+        .with_args([
+            "--config.hoist-pattern=a",
+            "group",
+            "--hoist-pattern=one",
+            "--hoist-pattern=two",
+        ])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        stdout.trim(),
+        "group: idle\n\n--hoist-pattern=one: idle\n\n--hoist-pattern=two: idle",
+    );
+    drop(root);
+}

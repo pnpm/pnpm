@@ -46,6 +46,7 @@ const READ_AFTER_THE_SWITCH: &[&str] = &[
     "no_bail",
     "no_fail_if_no_match",
     "no_include_workspace_root",
+    "no_recursive_from_command_line",
     "no_reporter_hide_prefix",
     "no_reverse",
     "no_sort",

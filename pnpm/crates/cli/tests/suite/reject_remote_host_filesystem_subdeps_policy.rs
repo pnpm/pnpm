@@ -378,7 +378,7 @@ fn absent_workspace_project_with_outside_file_dep_does_not_block_frozen_install_
     )
     .expect("remove local-declarer from manifest");
     let warm_out = pnpm_cmd(&single_proj, &home, &auth_file)
-        .with_args(["install", "--no-fix-lockfile"])
+        .with_arg("install")
         .output()
         .expect("run warm install after removing local-declarer");
     assert!(

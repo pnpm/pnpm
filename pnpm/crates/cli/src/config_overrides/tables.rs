@@ -10,78 +10,69 @@ use pnpm_config::ColorMode;
 use pnpm_network::normalize_registry_url;
 
 impl ConfigOverrides {
-    pub(super) fn set_boolean_install_option(&mut self, key: &str, value: &str) -> bool {
-        match key {
-            "allow-unused-patches" => self.allow_unused_patches = parse_bool(value),
-            "dangerously-allow-all-builds" => {
-                self.dangerously_allow_all_builds = parse_bool(value);
+    pub(super) fn boolean_setting(&mut self, key: &str) -> Option<&mut Option<bool>> {
+        Some(match key {
+            "allow-unused-patches" => &mut self.allow_unused_patches,
+            "dangerously-allow-all-builds" => &mut self.dangerously_allow_all_builds,
+            "deploy-all-files" => &mut self.deploy_all_files,
+            "force-ignores-platform" => &mut self.force_ignores_platform,
+            "force-legacy-deploy" => &mut self.force_legacy_deploy,
+            "frozen-store" => &mut self.frozen_store,
+            "hoist" => &mut self.hoist,
+            "ignore-workspace-root-check" => &mut self.ignore_workspace_root_check,
+            "inject-workspace-packages" => &mut self.inject_workspace_packages,
+            "lockfile" => &mut self.lockfile,
+            "lockfile-include-tarball-url" => &mut self.lockfile_include_tarball_url,
+            "merge-git-branch-lockfiles" => &mut self.merge_git_branch_lockfiles,
+            "minimum-release-age-ignore-missing-time" => {
+                &mut self.minimum_release_age_ignore_missing_time
             }
-            "engine-strict" => self.engine_strict = parse_bool(value),
-            "force-ignores-platform" => self.force_ignores_platform = parse_bool(value),
-            "frozen-store" => self.frozen_store = parse_bool(value),
-            "hoist" => self.hoist = parse_bool(value),
-            "ignore-pnpmfile" => self.ignore_pnpmfile = parse_bool(value),
-            "link-workspace-packages" => {
-                self.link_workspace_packages = parse_bool_or_enum(value);
-            }
-            "offline" => self.offline = parse_bool(value),
-            "optimistic-repeat-install" => self.optimistic_repeat_install = parse_bool(value),
-            "optional" => self.optional = parse_bool(value),
-            "prefer-offline" => self.prefer_offline = parse_bool(value),
-            "prune-direct-dependencies" => {
-                self.prune_direct_dependencies = parse_bool(value);
-            }
-            "save-workspace-protocol" => {
-                self.save_workspace_protocol = parse_bool_or_enum(value);
-            }
-            "shamefully-hoist" => self.shamefully_hoist = parse_bool(value),
-            "side-effects-cache" => self.side_effects_cache = parse_bool(value),
-            "strict-peer-dependencies" => self.strict_peer_dependencies = parse_bool(value),
-            "verify-store-integrity" => self.verify_store_integrity = parse_bool(value),
-            "virtual-store-only" => self.virtual_store_only = parse_bool(value),
-            _ => return false,
-        }
-        true
+            "minimum-release-age-strict" => &mut self.minimum_release_age_strict,
+            "offline" => &mut self.offline,
+            "optimistic-repeat-install" => &mut self.optimistic_repeat_install,
+            "optional" => &mut self.optional,
+            "package-lock" => &mut self.package_lock,
+            "prefer-frozen-lockfile" => &mut self.prefer_frozen_lockfile,
+            "prefer-offline" => &mut self.prefer_offline,
+            "prune-direct-dependencies" => &mut self.prune_direct_dependencies,
+            "shamefully-hoist" => &mut self.shamefully_hoist,
+            "shared-workspace-lockfile" => &mut self.shared_workspace_lockfile,
+            "side-effects-cache" => &mut self.side_effects_cache,
+            "strict-peer-dependencies" => &mut self.strict_peer_dependencies,
+            "trust-lockfile" => &mut self.trust_lockfile,
+            "verify-store-integrity" => &mut self.verify_store_integrity,
+            "virtual-store-only" => &mut self.virtual_store_only,
+            _ => return self.execution_setting(key),
+        })
     }
 
-    pub(super) fn set_boolean_lockfile_option(&mut self, key: &str, value: &str) -> bool {
-        match key {
-            "lockfile" => self.lockfile = parse_bool(value),
-            "lockfile-include-tarball-url" => {
-                self.lockfile_include_tarball_url = parse_bool(value);
-            }
-            "merge-git-branch-lockfiles" => {
-                self.merge_git_branch_lockfiles = parse_bool(value);
-            }
-            "package-lock" => self.package_lock = parse_bool(value),
-            "prefer-frozen-lockfile" => self.prefer_frozen_lockfile = parse_bool(value),
-            "trust-lockfile" => self.trust_lockfile = parse_bool(value),
-            _ => return false,
-        }
-        true
+    fn execution_setting(&mut self, key: &str) -> Option<&mut Option<bool>> {
+        Some(match key {
+            "bail" => &mut self.bail,
+            "ci" => &mut self.ci,
+            "embed-readme" => &mut self.embed_readme,
+            "engine-strict" => &mut self.engine_strict,
+            "ignore-pnpmfile" => &mut self.ignore_pnpmfile,
+            "ignore-scripts" => &mut self.ignore_scripts,
+            "pending" => &mut self.pending,
+            "progress" => &mut self.progress,
+            "reverse" => &mut self.reverse,
+            "shell-emulator" => &mut self.shell_emulator,
+            "skip-manifest-obfuscation" => &mut self.skip_manifest_obfuscation,
+            "sort" => &mut self.sort,
+            _ => return None,
+        })
     }
 
-    pub(super) fn set_boolean_execution_option(&mut self, key: &str, value: &str) -> bool {
+    pub(super) fn set_mode(&mut self, key: &str, value: &str) -> bool {
         match key {
-            "bail" => self.bail = parse_bool(value),
-            "ci" => self.ci = parse_bool(value),
+            "link-workspace-packages" => self.link_workspace_packages = parse_bool_or_enum(value),
+            "save-workspace-protocol" => self.save_workspace_protocol = parse_bool_or_enum(value),
             "color" => {
                 self.color = parse_bool(value)
                     .map(|enabled| if enabled { ColorMode::Always } else { ColorMode::Never })
                     .or_else(|| parse_enum(value.to_owned()));
             }
-            "embed-readme" => self.embed_readme = parse_bool(value),
-            "ignore-workspace-root-check" => {
-                self.ignore_workspace_root_check = parse_bool(value);
-            }
-            "pending" => self.pending = parse_bool(value),
-            "progress" => self.progress = parse_bool(value),
-            "reverse" => self.reverse = parse_bool(value),
-            "shell-emulator" => self.shell_emulator = parse_bool(value),
-            "skip-manifest-obfuscation" => {
-                self.skip_manifest_obfuscation = parse_bool(value);
-            }
-            "sort" => self.sort = parse_bool(value),
             _ => return false,
         }
         true
@@ -121,15 +112,7 @@ impl ConfigOverrides {
                 self.minimum_release_age = value.parse().ok();
             }
             "minimum-release-age-exclude" => {
-                // nopt collects a repeated key it has no type for into a list,
-                // and pnpm re-parses the `--config.` tokens without any types.
                 self.minimum_release_age_exclude.get_or_insert_default().push(value.to_string());
-            }
-            "minimum-release-age-ignore-missing-time" => {
-                self.minimum_release_age_ignore_missing_time = parse_bool(value);
-            }
-            "minimum-release-age-strict" => {
-                self.minimum_release_age_strict = parse_bool(value);
             }
             "pm-on-fail" => {
                 self.pm_on_fail = parse_enum(value.to_owned());
@@ -182,23 +165,8 @@ impl ConfigOverrides {
             "child-concurrency" => {
                 self.child_concurrency = value.parse().ok();
             }
-            "deploy-all-files" => {
-                self.deploy_all_files = parse_bool(value);
-            }
-            "force-legacy-deploy" => {
-                self.force_legacy_deploy = parse_bool(value);
-            }
-            "ignore-scripts" => {
-                self.ignore_scripts = parse_bool(value);
-            }
-            "inject-workspace-packages" => {
-                self.inject_workspace_packages = parse_bool(value);
-            }
             "package-import-method" => {
                 self.package_import_method = parse_enum(value.to_owned());
-            }
-            "shared-workspace-lockfile" => {
-                self.shared_workspace_lockfile = parse_bool(value);
             }
             _ => return false,
         }

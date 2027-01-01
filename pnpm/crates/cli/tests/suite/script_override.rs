@@ -184,7 +184,11 @@ fn a_rejected_command_line_runs_no_script() {
         let output = run(&workspace, &args);
         assert_eq!(output.status.code(), Some(2), "{args:?}: {output:?}");
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(stderr.contains("unexpected argument"), "{args:?}: {stderr}");
+        assert!(
+            stderr.contains("unexpected argument")
+                || stderr.contains("Invalid value for --config.trust-policy"),
+            "{args:?}: {stderr}",
+        );
         assert!(!workspace.join("args.json").exists(), "{args:?}: the script ran");
     }
 
@@ -199,7 +203,11 @@ fn overriding_scripts_do_not_receive_pnpm_settings() {
     write_manifest(
         &workspace,
         "override-project",
-        &serde_json::json!({ "deploy": "node args.cjs" }),
+        &serde_json::json!({
+            "deploy": "node args.cjs",
+            "clean": "node args.cjs",
+            "tasks": "node args.cjs",
+        }),
     );
     write_workspace_yaml(&workspace);
     fs::write(
@@ -208,11 +216,14 @@ fn overriding_scripts_do_not_receive_pnpm_settings() {
     )
     .unwrap();
 
+    let setting = "--config.//registry.example.test/:_authToken=placeholder-token";
     for (args, expected) in [
+        (vec!["clean", "sentinel", setting], vec!["sentinel"]),
+        (vec!["tasks", "sentinel", setting], vec!["sentinel"]),
         (
             vec![
                 "deploy",
-                "--config.//registry.example.test/:_authToken=placeholder-token",
+                setting,
                 "--https-proxy=http://user:placeholder-token@proxy.example.test",
                 "--dry-run",
             ],
@@ -233,6 +244,7 @@ fn overriding_scripts_do_not_receive_pnpm_settings() {
         let forwarded: Vec<String> =
             serde_json::from_str(&fs::read_to_string(workspace.join("args.json")).unwrap())
                 .unwrap();
+        fs::remove_file(workspace.join("args.json")).unwrap();
         assert_eq!(forwarded, expected);
         let printed = format!(
             "{}{}",

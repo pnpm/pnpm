@@ -1,48 +1,25 @@
 //! Where pnpm stops parsing argv and starts forwarding it.
-//!
-//! Every pass that rewrites argv before clap sees it. [`ConfigOverrides::extract`]
-//! and [`expand_universal_shorthands`], has to agree on this, or a token
-//! meant for a script gets claimed or rewritten on the way through
-//! (pnpm/pnpm#13302).
-//!
-//! [`ConfigOverrides::extract`]: crate::config_overrides::ConfigOverrides::extract
-//! [`expand_universal_shorthands`]: crate::shorthands::expand_universal_shorthands
 
 use crate::{
     cli_args::grammar,
-    flag_relocation::{
+    option_arity::{
         ArgTable,
         attached_short_option_prefix,
         command_owned::{
             ArgumentSplit,
-            SplitGrammar,
             split_command_arguments,
         },
         inline_long_option_name,
+        leading,
         short_cluster_consumes_value,
     },
 };
 use clap::Command;
-use std::{
-    collections::HashSet,
-    ffi::OsString,
-};
+use std::ffi::OsString;
 
-/// Commands whose own arguments are unconditionally a foreign command line.
-///
-/// pnpm's `SPECIALLY_ESCAPED_CMDS` is `run` / `dlx` / `with`; `exec` and
-/// `create` join them here because their argv shapes reach the same place.
-/// `with` is handled separately in [`command_boundary`], because only some
-/// of its invocations forward their arguments to another process.
-pub(crate) const COMMANDS_TAKING_A_FOREIGN_COMMAND_LINE: [&str; 4] =
-    ["run", "exec", "dlx", "create"];
+pub(crate) const COMMANDS_TAKING_A_FOREIGN_COMMAND_LINE: [&str; 5] =
+    ["run", "exec", "dlx", "create", "set-script"];
 
-/// Commands that stand for one named script, whose own arguments are that
-/// script's command line.
-///
-/// pnpm has no command by these names: they reach `run` through the
-/// `pnpm <script>` fallback, so the boundary is the token right after the
-/// command name; there is no script name to skip, unlike `run`.
 pub(crate) const SCRIPT_SHORTCUTS: [&str; 3] = ["test", "start", "stop"];
 
 /// Commands that prefix another command rather than taking arguments of
@@ -83,24 +60,20 @@ pub(crate) struct CommandLineSplit<'a> {
 }
 
 impl<'a> CommandLineSplit<'a> {
-    /// `None` when `argv` names no command. `names_setting` tells whether
-    /// `--<name>` spells a pnpm setting.
-    pub(crate) fn of(argv: &'a [OsString], names_setting: fn(&str) -> bool) -> Option<Self> {
-        let resume_at = PreCommandPrefixes::scan(argv).resume_at;
-        let position = next_positional(argv, resume_at, union_arity())
-            .filter(|&position| argv[position] != "--")?;
+    pub(crate) fn of(argv: &'a [OsString]) -> Option<Self> {
+        let position = command_index(argv)?;
         let tokens = &argv[position + 1..];
         let command = grammar();
-        let top_level = ArgTable::top_level(command);
         let arguments =
             match argv[position].to_str().and_then(|name| matching_subcommand(command, name)) {
-                Some(subcommand) => {
-                    let split_grammar = SplitGrammar { top_level: &top_level, names_setting };
-                    split_command_arguments(tokens, &split_grammar, subcommand)
-                }
-                None => ArgumentSplit::all_command_s(tokens),
+                Some(subcommand) => split_command_arguments(tokens, global_arity(), subcommand),
+                None => ArgumentSplit::trailing(tokens),
             };
         Some(Self { head: &argv[..=position], arguments })
+    }
+
+    pub(crate) fn trailing_len(&self) -> usize {
+        self.arguments.trailing_len()
     }
 
     pub(crate) fn command_name(&self) -> &'a OsString {
@@ -140,12 +113,6 @@ pub(crate) struct CommandBoundary {
     pub(crate) is_script_shortcut: bool,
 }
 
-/// Leading `pm` and `with current` prefixes ahead of the invoked command,
-/// in whichever order they appear.
-///
-/// [`crate::pm_prefix`], [`crate::with_current`], [`command_boundary`], and
-/// [`subcommand_option_names`] all share this scan so pre-parse passes agree
-/// on where top-level and subcommand options end and command prefixes begin.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PreCommandPrefixes {
     /// Index of the `pm` prefix token, when present.
@@ -153,41 +120,40 @@ pub(crate) struct PreCommandPrefixes {
     /// Indices `(with_index, current_index)` of a `with current` prefix,
     /// when present.
     pub(crate) with_current: Option<(usize, usize)>,
-    /// Whether a `recursive` / `multi` / `m` prefix was stepped past.
-    pub(crate) recursive: bool,
-    /// Index at which scanning for the invoked command resumes past any
-    /// matched prefixes.
-    pub(crate) resume_at: usize,
+    /// Index of a `recursive` / `multi` / `m` prefix.
+    pub(crate) recursive: Option<usize>,
+    command: Option<usize>,
 }
 
 impl PreCommandPrefixes {
     pub(crate) fn scan(argv: &[OsString]) -> Self {
-        let arity = union_arity();
-        let mut prefixes = Self { pm: None, with_current: None, recursive: false, resume_at: 1 };
-        while let Some(pos) = next_positional_before_separator(argv, prefixes.resume_at, arity) {
+        let mut prefixes = Self::default();
+        let mut from = 1;
+        while let Some(pos) = command_position(argv, from) {
             if prefixes.pm.is_none() && argv[pos] == "pm" {
                 prefixes.pm = Some(pos);
-                prefixes.resume_at = pos + 1;
+                from = pos + 1;
                 continue;
             }
             if prefixes.with_current.is_none()
                 && argv[pos] == "with"
-                && let Some(current) = next_positional_before_separator(argv, pos + 1, arity)
+                && let Some(current) = command_position(argv, pos + 1)
                 && argv[current] == "current"
             {
                 prefixes.with_current = Some((pos, current));
-                prefixes.resume_at = current + 1;
+                from = current + 1;
                 continue;
             }
-            if !prefixes.recursive
+            if prefixes.recursive.is_none()
                 && let Some(arg) = argv[pos].to_str()
                 && COMMAND_PREFIXES.contains(&arg)
-                && next_positional_before_separator(argv, pos + 1, arity).is_some()
+                && command_position(argv, pos + 1).is_some()
             {
-                prefixes.recursive = true;
-                prefixes.resume_at = pos + 1;
+                prefixes.recursive = Some(pos);
+                from = pos + 1;
                 continue;
             }
+            prefixes.command = Some(pos);
             break;
         }
         prefixes
@@ -196,97 +162,26 @@ impl PreCommandPrefixes {
 
 /// The boundary implied by the command alone, ignoring any `--`.
 pub(crate) fn command_boundary(argv: &[OsString]) -> Option<CommandBoundary> {
-    let command = grammar();
-    let arity = union_arity();
-    let prefixes = PreCommandPrefixes::scan(argv);
-    let mut index = prefixes.resume_at;
-    let mut prefix_allowed = !prefixes.recursive;
-    while let Some(positional) = next_positional(argv, index, arity) {
-        let Some(arg) = argv[positional].to_str() else {
-            return Some(CommandBoundary { index: positional, is_script_shortcut: false });
-        };
-        if arg == "--" {
-            // The separator governs from here; see `passthrough_from`.
-            return None;
-        }
-        if is_command_prefix(arg, prefix_allowed) {
-            prefix_allowed = false;
-            index = positional + 1;
-            continue;
-        }
-        match subcommand_scan(argv, positional, (command, arg), arity)? {
-            SubcommandScan::Boundary(boundary) => return Some(boundary),
-            SubcommandScan::PnpmOwned => return None,
-            SubcommandScan::Resume(resume_at) => {
-                index = resume_at;
-                prefix_allowed = true;
-            }
-        }
-    }
-    None
-}
-
-/// A prefix word such as `pnpm pm <cmd>`, which stands ahead of the
-/// command it qualifies and only ahead of the first one.
-fn is_command_prefix(arg: &str, prefix_allowed: bool) -> bool {
-    prefix_allowed && COMMAND_PREFIXES.contains(&arg)
-}
-
-/// What the scan finds at a known subcommand.
-enum SubcommandScan {
-    /// The command's forwarded arguments begin here.
-    Boundary(CommandBoundary),
-    /// The command parses its own arguments, so pnpm owns the rest.
-    PnpmOwned,
-    /// Resume the scan at this index.
-    Resume(usize),
-}
-
-fn subcommand_scan(
-    argv: &[OsString],
-    index: usize,
-    (command, arg): (&Command, &str),
-    arity: &ArgTable,
-) -> Option<SubcommandScan> {
-    let Some(subcommand) = matching_subcommand(command, arg) else {
-        // Names no command: the `pnpm <script>` fallback.
-        return Some(SubcommandScan::Boundary(CommandBoundary {
-            index: index + 1,
-            is_script_shortcut: false,
-        }));
+    let index = command_index(argv)?;
+    let Some(arg) = argv[index].to_str() else {
+        return Some(CommandBoundary { index, is_script_shortcut: false });
+    };
+    let Some(subcommand) = matching_subcommand(grammar(), arg) else {
+        return Some(CommandBoundary { index: index + 1, is_script_shortcut: false });
     };
     let name = subcommand.get_name();
-    if COMMANDS_TAKING_A_FOREIGN_COMMAND_LINE.contains(&name) {
-        let index = next_positional(argv, index + 1, foreign_subcommand_arity(name))? + 1;
-        return Some(SubcommandScan::Boundary(CommandBoundary {
-            index,
-            is_script_shortcut: false,
-        }));
-    }
     if SCRIPT_SHORTCUTS.contains(&name) {
-        return Some(SubcommandScan::Boundary(CommandBoundary {
-            index: index + 1,
-            is_script_shortcut: true,
-        }));
+        return Some(CommandBoundary { index: index + 1, is_script_shortcut: true });
     }
-    if name != "with" {
-        return Some(SubcommandScan::PnpmOwned);
-    }
-    // `with` splits on its version. Any version but `current` execs a child
-    // pnpm, whose command line is its own, so stripping an override there
-    // would lose it.
-    let version = next_positional(argv, index + 1, arity)?;
-    if argv[version] != "current" {
-        return Some(SubcommandScan::Boundary(CommandBoundary {
-            index: version + 1,
-            is_script_shortcut: false,
-        }));
-    }
-    // `with current` is spliced into pnpm's own argv by
-    // [`crate::with_current::rewrite`] after [`crate::env_file`] runs, so
-    // resume the scan just past it: whatever boundary the nested command line
-    // has is the one that applies, and pnpm still owns everything ahead of it.
-    Some(SubcommandScan::Resume(version + 1))
+    let arity = if COMMANDS_TAKING_A_FOREIGN_COMMAND_LINE.contains(&name) {
+        foreign_subcommand_arity(name)
+    } else if name == "with" {
+        global_arity()
+    } else {
+        return None;
+    };
+    let position = next_positional(argv, index + 1, arity)?;
+    Some(CommandBoundary { index: position + 1, is_script_shortcut: false })
 }
 
 fn foreign_subcommand_arity(name: &str) -> &'static ArgTable {
@@ -307,93 +202,41 @@ fn foreign_subcommand_arity(name: &str) -> &'static ArgTable {
         .expect("caller verified `name` is in COMMANDS_TAKING_A_FOREIGN_COMMAND_LINE")
 }
 
-/// The long options (including aliases) that the command named in `argv`
-/// declares itself.
-///
-/// A setting spelled like one of them belongs to the command: nopt merges
-/// the universal setting table with the invoked command's own table, and
-/// the command's entry is the one its handler reads (`pnpm clean
-/// --lockfile` removes lockfiles rather than turning the `lockfile`
-/// setting on). Empty when argv names no known command.
-///
-/// The command is the one pnpm resolves, which is `add` for an `install`
-/// given a package name; see [`install_as_add`]. That rewrite runs after
-/// the settings are extracted, so resolving here the same way is what
-/// keeps `pnpm install <pkg> --offline` from reaching `add`'s grammar with
-/// an option only `install` declares.
-///
-/// [`install_as_add`]: crate::install_as_add
-pub(crate) fn subcommand_option_names(argv: &[OsString]) -> HashSet<&'static str> {
-    let command = grammar();
-    let arity = union_arity();
-    let mut index = PreCommandPrefixes::scan(argv).resume_at;
-    while let Some(positional) = next_positional(argv, index, arity) {
-        let Some(name) = argv[positional]
-            .to_str()
-            .filter(|name| *name != "--")
-        else {
-            break;
-        };
-        if COMMAND_PREFIXES.contains(&name) {
-            index = positional + 1;
-            continue;
-        }
-        let Some(mut subcommand) = matching_subcommand(command, name) else {
-            break;
-        };
-        if subcommand.get_name() == "install" && names_a_package(argv, positional + 1, arity) {
-            subcommand = matching_subcommand(command, "add").expect("`add` is a subcommand");
-        }
-        return subcommand
-            .get_arguments()
-            .flat_map(|arg| {
-                arg.get_long()
-                    .into_iter()
-                    .chain(
-                        arg.get_all_aliases()
-                            .into_iter()
-                            .flatten(),
-                    )
-            })
-            .collect();
-    }
-    HashSet::new()
-}
-
-/// The arity view the pre-clap passes share: the top-level grammar with
-/// every subcommand's options folded in, because the command is not known
-/// yet. Both halves of the union (a global lives on the top-level
-/// command, a command's own options on its subcommand) and both are
-/// derived from the static [`grammar`], so the table is built once.
-pub(crate) fn union_arity() -> &'static ArgTable {
+pub(crate) fn global_arity() -> &'static ArgTable {
     static ARITY: std::sync::OnceLock<ArgTable> = std::sync::OnceLock::new();
-    ARITY.get_or_init(|| {
-        let command = grammar();
-        let mut arity = ArgTable::top_level(command);
-        arity.absorb_subcommands(command);
-        arity
-    })
+    ARITY.get_or_init(|| ArgTable::top_level(grammar()))
 }
 
-/// Whether a positional follows `from`. nopt strips the `--` terminator
-/// and treats what follows as positionals, so `pnpm install -- <pkg>`
-/// names a package too.
-fn names_a_package(argv: &[OsString], from: usize, arity: &ArgTable) -> bool {
-    next_positional(argv, from, arity)
-        .is_some_and(|index| argv[index] != "--" || index + 1 < argv.len())
-}
-
-fn next_positional_before_separator(
+pub(crate) fn install_command<'a>(
+    cmd: &'a Command,
     argv: &[OsString],
-    from: usize,
-    arity: &ArgTable,
-) -> Option<usize> {
-    next_positional(argv, from, arity).filter(|&index| argv[index] != "--")
+) -> Option<(usize, &'a Command)> {
+    let index = command_index(argv)?;
+    let command = cmd.find_subcommand(&argv[index])?;
+    (command.get_name() == "install").then_some((index, command))
+}
+
+pub(crate) fn command_index(argv: &[OsString]) -> Option<usize> {
+    PreCommandPrefixes::scan(argv).command
+}
+
+fn command_position(argv: &[OsString], from: usize) -> Option<usize> {
+    leading::command_position(argv, from, grammar(), global_arity())
+}
+
+pub(crate) fn relocate_command_options(argv: Vec<OsString>) -> Vec<OsString> {
+    let Some(index) = command_index(&argv).filter(|&index| index > 1) else {
+        return argv;
+    };
+    let Some(command) = grammar().find_subcommand(&argv[index]) else {
+        return argv;
+    };
+    leading::relocate(argv, index, global_arity(), command)
 }
 
 /// The index of the first positional at or after `from`, or `None` when the
 /// command was given no positional at all.
-fn next_positional(argv: &[OsString], from: usize, arity: &ArgTable) -> Option<usize> {
+pub(crate) fn next_positional(argv: &[OsString], from: usize, arity: &ArgTable) -> Option<usize> {
     let mut index = from;
     while index < argv.len() {
         let Some(arg) = argv[index].to_str() else {
@@ -412,7 +255,7 @@ fn next_positional(argv: &[OsString], from: usize, arity: &ArgTable) -> Option<u
             // script name to anchor on.
             return Some(index);
         }
-        match option_width(arg, next_token(argv, index), arity) {
+        match option_width(arg, arity) {
             Some(width) => index += width,
             None => return Some(index),
         }
@@ -420,69 +263,23 @@ fn next_positional(argv: &[OsString], from: usize, arity: &ArgTable) -> Option<u
     None
 }
 
-/// The token after the one at `index`, as far as it can be classified.
-fn next_token(argv: &[OsString], index: usize) -> Option<&str> {
-    argv.get(index + 1)
-        .and_then(|token| token.to_str())
-}
-
-/// The number of argv slots `arg` occupies when it is an option, or `None`
-/// when it is a positional. `next` is the token after it, which decides
-/// the width of a bare boolean setting flag.
-///
-/// Arity comes from clap rather than a hand-listed set of option names: a
-/// value-taking option missing from such a list makes its *value* look like
-/// a positional, which lands the boundary on the wrong token
-/// (`pnpm dlx --package cowsay --silent cowsay` would forward pnpm's own
-/// `--silent`). The union across subcommands is what the pre-clap passes
-/// have to work with, since the command is not yet known.
-pub(crate) fn option_width(arg: &str, next: Option<&str>, arity: &ArgTable) -> Option<usize> {
+/// How many tokens the option and its value occupy.
+pub(crate) fn option_width(arg: &str, arity: &ArgTable) -> Option<usize> {
     let rest = arg
         .strip_prefix('-')
         .filter(|rest| !rest.is_empty())?;
     if let Some(long) = rest.strip_prefix('-') {
-        return Some(long_option_width(long, next, arity));
+        return Some(long_option_width(long, arity));
     }
     let consumes_value =
         short_cluster_consumes_value(rest, |short| arity.short_consumes_value(short));
     Some(1 + usize::from(consumes_value))
 }
 
-/// [`option_width`] for a `--long` option, given the token after it and
-/// the option name with its `--` already stripped.
-fn long_option_width(long: &str, next: Option<&str>, arity: &ArgTable) -> usize {
-    // `--config.<key>=<value>` is always self-contained.
-    if long.starts_with("config.") {
-        return 1;
-    }
-    // An inline value is self-contained whatever the option's arity.
-    let Some(name) = long
-        .split_once('=')
-        .map(|_| None)
-        .unwrap_or(Some(long))
-    else {
-        return 1;
-    };
-    // A setting spelled as a bare flag is stripped by
-    // [`ConfigOverrides::extract`], which computes this boundary, so clap
-    // declares no arity for it and the setting table answers instead, with
-    // the same next-token rule extraction applies.
-    if crate::config_overrides::bare_boolean_setting_claims(name, next) {
-        return 2;
-    }
-    // Clap goes first for every other shape: a command that declares the
-    // same option owns it, there and here.
-    match arity.long_consumes_value(name) {
-        Some(consumes_value) => 1 + usize::from(consumes_value),
-        None => crate::config_overrides::bare_setting_flag_width(name, next),
-    }
+fn long_option_width(long: &str, arity: &ArgTable) -> usize {
+    1 + usize::from(!long.contains('=') && arity.long_consumes_value(long).unwrap_or(false))
 }
 
-/// The subcommand `name` resolves to, whether by its own name or an alias.
-///
-/// Takes the already-built `command`: assembling the clap tree is the
-/// expensive part of this module, and one boundary computation must not pay
-/// for it more than once.
 fn matching_subcommand<'a>(command: &'a Command, name: &str) -> Option<&'a Command> {
     command
         .get_subcommands()
@@ -494,5 +291,7 @@ fn matching_subcommand<'a>(command: &'a Command, name: &str) -> Option<&'a Comma
         })
 }
 
+#[cfg(test)]
+mod leading_tests;
 #[cfg(test)]
 mod tests;

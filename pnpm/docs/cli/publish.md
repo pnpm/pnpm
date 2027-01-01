@@ -259,7 +259,7 @@ When publishing from a supported cloud CI/CD system, the package will be publicl
 Use `--loglevel=debug` to see why a trusted publishing attempt fell back to your configured credentials.
 
 Under trusted publishing, pnpm attaches provenance to a public package from a public repository on its own.
-Use `--no-provenance` (or `--provenance=false`) to publish without it, for example from a self-hosted runner.
+Use `--no-provenance` to publish without it, for example from a self-hosted runner.
 Use [`provenance`](#provenance) to set a default.
 
 Running a publish to a registry declared with [`serverType: pnpr`](../registries.md#servertype) again is safe, with or without provenance. A rerun that signs provenance again sends a new statement, so the registry answers that the version is already published. pnpm then reports the version as published only when all of these hold:

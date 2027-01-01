@@ -57,10 +57,24 @@ impl std::str::FromStr for AddRequest {
 #[derive(Debug, Clone, clap::Args)]
 pub struct AddIncludeArgs {
     /// Leave devDependencies out of `node_modules`.
-    #[clap(long, visible_alias = "production")]
+    #[clap(
+        long, visible_alias = "production",
+        action = clap::ArgAction::Set,
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "true",
+        default_value = "false"
+    )]
     pub prod: bool,
     /// Leave dependencies out of `node_modules`.
-    #[clap(long)]
+    #[clap(
+        long,
+        action = clap::ArgAction::Set,
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "true",
+        default_value = "false"
+    )]
     pub dev: bool,
 }
 

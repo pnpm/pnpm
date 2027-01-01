@@ -1,6 +1,6 @@
 use crate::{
     cli_args::grammar,
-    flag_relocation::{
+    option_arity::{
         ArgTable,
         attached_short_option_prefix,
         inline_long_option_name,
@@ -68,13 +68,7 @@ pub fn extract_filter_order(
         if let Some(source) = classify_filter_token(token, &arity) {
             order.push(source);
         }
-        index += step_width(
-            token,
-            argv.get(index + 1)
-                .map(OsString::as_os_str),
-            &arity,
-            limit - index,
-        );
+        index += step_width(token, &arity, limit - index);
     }
     let filter_matches = order
         .iter()
@@ -120,10 +114,10 @@ fn classify_filter_token(token: &OsStr, arity: &ArgTable) -> Option<pnpm_config:
         .map(|_| pnpm_config::FilterSource::Filter)
 }
 
-fn step_width(token: &OsStr, next: Option<&OsStr>, arity: &ArgTable, rest: usize) -> usize {
+fn step_width(token: &OsStr, arity: &ArgTable, rest: usize) -> usize {
     token
         .to_str()
-        .and_then(|text| option_width(text, next.and_then(OsStr::to_str), arity))
+        .and_then(|text| option_width(text, arity))
         .unwrap_or(1)
         .min(rest)
 }

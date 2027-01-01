@@ -173,7 +173,7 @@ fn version_flag_rejects_invalid_shamefully_hoist_value() {
             .expect("run pacquet with an invalid shamefully-hoist value");
         dbg!(&output);
         assert!(!output.status.success(), "pacquet should reject {flag}");
-        assert!(String::from_utf8_lossy(&output.stderr).contains("unexpected argument"));
+        assert!(String::from_utf8_lossy(&output.stderr).contains("shamefully-hoist"));
         drop(root);
     }
 }
@@ -229,9 +229,12 @@ fn unknown_option_goes_to_the_pinned_pnpm() {
         .expect("write package.json");
 
     for args in [
-        ["install", "--only-the-pinned-pnpm-knows"],
-        ["i", "--only-the-pinned-pnpm-knows"],
-        ["--only-the-pinned-pnpm-knows", "install"],
+        &["install", "--only-the-pinned-pnpm-knows"][..],
+        &["i", "--only-the-pinned-pnpm-knows"],
+        &["--only-the-pinned-pnpm-knows", "install"],
+        &["install", "--config.recursive-install=false", "--only-the-pinned-pnpm-knows"],
+        &["--save-prefix", "~", "add", "example", "--only-the-pinned-pnpm-knows"],
+        &["install", "--frozen-lockfile=false", "--only-the-pinned-pnpm-knows"],
     ] {
         let output = test_command(pnpm_in(&workspace), root.path())
             .with_env("PNPM_CONFIG_REGISTRY", mock_instance.url())

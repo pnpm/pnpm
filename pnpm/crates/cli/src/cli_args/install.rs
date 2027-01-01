@@ -82,11 +82,25 @@ impl NodeLinkerArg {
 pub struct InstallDependencyOptions {
     /// Install only production dependencies. devDependencies are skipped,
     /// and removed if already installed.
-    #[arg(short = 'P', long, visible_alias = "production")]
+    #[arg(
+        short = 'P', long, visible_alias = "production",
+        action = clap::ArgAction::Set,
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "true",
+        default_value = "false"
+    )]
     prod: bool,
     /// Install only devDependencies. Regular dependencies are skipped, and
     /// removed if already installed.
-    #[arg(short = 'D', long)]
+    #[arg(
+        short = 'D', long,
+        action = clap::ArgAction::Set,
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "true",
+        default_value = "false"
+    )]
     dev: bool,
     /// Include optionalDependencies even when the configured default excludes them.
     #[arg(long, overrides_with = "no_optional")]

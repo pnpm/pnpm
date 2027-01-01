@@ -1,6 +1,5 @@
 use super::rewrite;
 use crate::{
-    boolean_negations::with_boolean_negations,
     cli_args::{
         CliArgs,
         add::{
@@ -10,7 +9,6 @@ use crate::{
         cli_command::CliCommand,
     },
     config_overrides::ConfigOverrides,
-    flag_relocation::relocate_pre_subcommand_flags,
 };
 use clap::{
     CommandFactory,
@@ -32,16 +30,13 @@ fn selectors(add: &AddArgs) -> Vec<&str> {
 }
 
 fn rewritten(tokens: &[&str]) -> Vec<String> {
-    let cmd = with_boolean_negations(CliArgs::command());
-    let argv = relocate_pre_subcommand_flags(
-        &cmd,
+    let (_, argv) = crate::prepare_cli_argv(
         tokens
             .iter()
             .map(OsString::from)
             .collect(),
     );
-    rewrite(&cmd, argv)
-        .into_iter()
+    argv.into_iter()
         .map(OsString::into_string)
         .map(|text| text.expect("test tokens are UTF-8"))
         .collect()
@@ -57,8 +52,7 @@ fn parse(tokens: &[&str]) -> CliArgs {
 }
 
 fn parse_argv(argv: Vec<OsString>) -> CliArgs {
-    let cmd = with_boolean_negations(CliArgs::command());
-    let argv = relocate_pre_subcommand_flags(&cmd, argv);
+    let cmd = CliArgs::command();
     let argv = rewrite(&cmd, argv);
     cmd.try_get_matches_from(argv)
         .and_then(|matches| CliArgs::from_arg_matches(&matches))
@@ -136,15 +130,13 @@ fn the_separator_spelling_parses_as_add() {
     assert_eq!(selectors(&add), ["valibot"]);
 }
 
-/// `--offline` is `install`'s own option and not `add`'s, so on a command
-/// line that names a package it must come off argv as the setting before
-/// the rewrite hands the rest to `add`'s grammar.
 #[test]
 fn install_with_offline_after_the_package_parses_as_add() {
-    let (overrides, argv) = ConfigOverrides::extract(
+    let (mut overrides, argv) = ConfigOverrides::extract(
         ["pnpm", "install", "valibot", "--offline", "--ignore-scripts"].map(OsString::from),
     );
     let args = parse_argv(argv);
+    args.settings.record(&mut overrides);
 
     let CliCommand::Add(add) = args.command else {
         panic!("expected add");
@@ -169,10 +161,6 @@ fn prepare(tokens: &[&str]) -> CliArgs {
         .expect("parses after the pre-clap passes")
 }
 
-/// `--prod` and `--dev` are `install`'s flags, and a command line that
-/// names a package is handed to `add`'s grammar, so `add` takes them too
-/// (pnpm/pnpm#14868). `--prod=false` reaches the negation the boolean
-/// value pass resolves it to.
 #[test]
 fn a_dependency_group_filter_survives_the_rewrite_to_add() {
     for (spelling, prod, dev) in [
@@ -180,10 +168,8 @@ fn a_dependency_group_filter_survives_the_rewrite_to_add() {
         ("--production", true, false),
         ("--prod=false", false, false),
         ("--production=false", false, false),
-        ("--no-prod", false, false),
         ("--dev", false, true),
         ("--dev=false", false, false),
-        ("--no-dev", false, false),
     ] {
         let args = prepare(&["pnpm", "install", spelling, "valibot"]);
 
@@ -209,20 +195,30 @@ fn the_short_spellings_stay_with_the_save_target() {
 }
 
 #[test]
-fn an_add_option_before_install_moves_after_the_rewritten_add() {
-    for spelling in ["-D", "-d"] {
-        let args = prepare(&["pnpm", spelling, "install", "vitest"]);
-
-        let CliCommand::Add(add) = args.command else {
-            panic!("expected add for {spelling}");
-        };
-        assert_eq!(selectors(&add), ["vitest"], "{spelling}");
-        assert_eq!(
-            add.dependency_options.save_target(),
-            Some(vec![DependencyGroup::Dev]),
-            "{spelling}",
-        );
+fn an_add_option_before_the_command_selects_the_dependency_group() {
+    for command in ["install", "i", "add"] {
+        for spelling in ["-D", "-d", "--save-dev"] {
+            let args = prepare(&["pnpm", spelling, command, "example"]);
+            let CliCommand::Add(add) = args.command else {
+                panic!("expected add for {spelling} {command}");
+            };
+            assert_eq!(selectors(&add), ["example"]);
+            assert_eq!(add.dependency_options.save_target(), Some(vec![DependencyGroup::Dev]));
+        }
     }
+}
+
+#[test]
+fn an_undeclared_negation_stays_an_error_after_rewriting_install() {
+    let (cmd, argv) = crate::prepare_cli_argv(
+        ["pnpm", "install", "--no-prod", "example"].map(OsString::from).to_vec(),
+    );
+    assert_eq!(
+        cmd.try_get_matches_from(argv)
+            .unwrap_err()
+            .kind(),
+        clap::error::ErrorKind::UnknownArgument,
+    );
 }
 
 #[test]
@@ -239,4 +235,25 @@ fn unknown_option_before_a_value_reports_install_usage() {
         assert!(error.contains(&format!("unexpected argument '{unknown}'")), "{error}");
         assert!(error.contains("Usage: pnpm install"), "{error}");
     }
+}
+
+#[test]
+fn a_separate_setting_value_does_not_become_a_package() {
+    for (flag, value) in [
+        ("--ignore-scripts", "false"),
+        ("--strict-peer-dependencies", "true"),
+        ("--link-workspace-packages", "deep"),
+    ] {
+        let args = rewritten(&["pnpm", "install", flag, value]);
+        assert_eq!(args[1], "install");
+        assert!(CliArgs::command().try_get_matches_from(args).is_err());
+    }
+}
+
+#[test]
+fn add_only_flags_leave_boolean_named_packages_alone() {
+    assert_eq!(
+        rewritten(&["pnpm", "install", "--save-exact", "true"]),
+        ["pnpm", "add", "--save-exact", "true"],
+    );
 }

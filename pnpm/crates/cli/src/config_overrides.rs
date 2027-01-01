@@ -2,12 +2,12 @@ pub(crate) use apply::{
     apply_state_dir_override,
     apply_store_dir_override,
 };
-pub(crate) use global_conflicts::GlobalConflict;
-pub(crate) use tokens::{
-    bare_boolean_setting_claims,
-    bare_setting_flag_width,
-    parse_bool,
+pub(crate) use flags::{
+    SettingFlags,
+    grouped_settings,
 };
+pub(crate) use global_conflicts::GlobalConflict;
+pub(crate) use tokens::parse_bool;
 
 use pnpm_network::normalize_registry_url;
 
@@ -27,34 +27,14 @@ use std::{
     collections::{
         BTreeMap,
         BTreeSet,
-        HashSet,
     },
     ffi::OsString,
 };
 use tokens::{
-    ConfigToken,
-    claims_as_value,
-    classify,
-    is_forwarded,
     scoped_registry_key,
     setting_value,
 };
 
-/// CLI overrides parsed from pnpm's `--config.<key>=<value>` dotted-key
-/// syntax. Upstream pnpm uses [`npm-conf`](https://github.com/npm/npm-conf)
-/// to translate each `--config.<key>=<value>` token into a runtime config
-/// assignment that wins over `.npmrc` and `pnpm-workspace.yaml`; pacquet
-/// mirrors that by stripping the same tokens out of argv before clap sees
-/// them and re-applying them onto [`Config`](pnpm_config::Config) after the file-based layers
-/// have run.
-///
-/// Unknown keys are accepted silently: pnpm exposes a long tail of config
-/// keys, and erroring on an unrecognized one would break the moment pnpm
-/// adds a new key that pacquet hasn't ported yet. Dropping one is only
-/// harmless when pnpm parsed the token first and delegated, leaving the
-/// pacquet leg to fall back to the yaml value. When the binary runs
-/// standalone there is no other leg, so a setting that changes what gets
-/// installed has to be ported here.
 #[derive(Debug, Default)]
 #[cfg_attr(
     dylint_lib = "perfectionist",
@@ -136,12 +116,9 @@ pub struct ConfigOverrides {
     https_proxy: Option<String>,
     http_proxy: Option<String>,
     no_proxy: Option<String>,
-    /// Every kebab-case key [`Self::set`] received, whether or not its
-    /// value parsed, for [`Config::cli_settings`](pnpm_config::Config::cli_settings).
     pub(super) settings: BTreeSet<String>,
 
-    /// Every `--config.<key>=<value>` token and install flag as given, in
-    /// argv order, for [`CliLayer::npmrc_tokens`].
+    /// Dotted overrides followed by explicit setting flags for [`CliLayer::npmrc_tokens`].
     pub(super) npmrc_tokens: Vec<(String, String)>,
 
     /// The `--config.<key>=<value>` tokens no table above claims, by
@@ -192,10 +169,6 @@ macro_rules! record_list_overrides {
 }
 
 impl ConfigOverrides {
-    fn record_raw_config(&mut self, key: String, value: String) {
-        self.npmrc_tokens.push((key, value));
-    }
-
     pub(crate) fn shared_workspace_lockfile(&self) -> Option<bool> {
         self.shared_workspace_lockfile
     }
@@ -233,141 +206,157 @@ impl ConfigOverrides {
         }
     }
 
-    /// Pull `--config.<key>=<value>` tokens and [`BARE_SETTING_FLAGS`](tokens::BARE_SETTING_FLAGS)
-    /// spellings out of `argv` and collect them. Returns the parsed
-    /// overrides together with the remaining argv tokens (in their
-    /// original order) for clap to parse.
-    pub fn extract<Argv>(argv: Argv) -> (Self, Vec<OsString>)
+    #[cfg(test)]
+    pub(crate) fn extract(argv: impl IntoIterator<Item = OsString>) -> (Self, Vec<OsString>) {
+        Self::try_extract(argv).expect("valid dotted settings")
+    }
+
+    #[cfg(test)]
+    pub(crate) fn try_extract<Argv>(argv: Argv) -> Result<(Self, Vec<OsString>), clap::Error>
     where
         Argv: IntoIterator<Item = OsString>,
     {
-        let argv = argv.into_iter().collect::<Vec<_>>();
-        let passthrough_from = crate::parse_boundary::passthrough_from(&argv);
-        let claimed_by_command = crate::parse_boundary::subcommand_option_names(&argv);
+        let (overrides, remaining, error) = Self::extract_for_dispatch(argv.into_iter().collect());
+        match error {
+            Some(error) => Err(error),
+            None => Ok((overrides, remaining)),
+        }
+    }
+
+    pub(crate) fn extract_for_dispatch(
+        mut argv: Vec<OsString>,
+    ) -> (Self, Vec<OsString>, Option<clap::Error>) {
+        let mut rejection = None;
+        let tail =
+            argv.split_off(crate::parse_boundary::passthrough_from(&argv).unwrap_or(argv.len()));
+        let mixed = flags::MixedSettings::new(&argv);
         let mut overrides = Self::default();
         let mut remaining = Vec::new();
-        let mut argv = argv.into_iter().enumerate().peekable();
-        while let Some((index, arg)) = argv.next() {
-            if is_forwarded(passthrough_from, index) {
-                remaining.push(arg);
+        let mut args = argv.into_iter();
+        while let Some(arg) = args.next() {
+            if let Some((flags, width)) = mixed.parse(&arg, args.as_slice()) {
+                flags.record(&mut overrides);
+                if width == 2 {
+                    args.next();
+                }
                 continue;
             }
-            overrides.handle_arg(
-                arg,
-                passthrough_from,
-                &claimed_by_command,
-                &mut argv,
-                &mut remaining,
-            );
-        }
-        (overrides, remaining)
-    }
-
-    fn handle_arg<Argv>(
-        &mut self,
-        arg: OsString,
-        passthrough_from: Option<usize>,
-        claimed_by_command: &HashSet<&str>,
-        argv: &mut std::iter::Peekable<Argv>,
-        remaining: &mut Vec<OsString>,
-    ) where
-        Argv: Iterator<Item = (usize, OsString)>,
-    {
-        // The token after a `--<setting> <value>` pair's flag, when the
-        // setting claims it; see [`claims_as_value`]. `None` when the
-        // flag ends argv, the token is already the child's, or it is
-        // not a value the setting takes, all of which leave the
-        // valueless flag for clap to report.
-        let mut following = |key: &str| {
-            let value = argv
-                .peek()
-                .filter(|&&(index, _)| !is_forwarded(passthrough_from, index))
-                .and_then(|(_, token)| token.to_str())
-                .filter(|token| claims_as_value(key, token))
-                .map(str::to_owned)?;
-            argv.next();
-            Some(value)
-        };
-        match classify(&arg, claimed_by_command) {
-            ConfigToken::WellFormed { key, value }
-                if matches!(to_kebab_case(key).as_str(), "state-dir" | "store-dir") =>
-            {
-                let kebab = to_kebab_case(key);
-                self.record_raw_config(key.to_owned(), value.to_owned());
-                remaining.push(OsString::from(format!("--{kebab}={value}")));
-            }
-            ConfigToken::WellFormed { key, value } => {
-                self.record_raw_config(key.to_owned(), value.to_owned());
-                self.set(key, value);
-            }
-            ConfigToken::BooleanFollows(key) => {
-                let value = following(key);
-                let value = value.as_deref().unwrap_or("true");
-                self.record_raw_config(key.to_owned(), value.to_owned());
-                self.set(key, value);
-            }
-            // A flag whose value is missing (because it ends argv, or
-            // because the token after it is one the setting does not
-            // take) goes back in place for clap to report; see
-            // [`classify`].
-            ConfigToken::ValueFollows(key) => match following(key) {
-                Some(value) => {
-                    self.set(key, &value);
-                    self.record_raw_config(key.to_owned(), value);
+            let Some(setting) = flags::dotted_setting(&arg) else {
+                remaining.push(arg);
+                continue;
+            };
+            match overrides.apply_dotted_setting(setting) {
+                Ok(Some(flag)) => remaining.push(flag),
+                Ok(None) => {}
+                Err(error) => {
+                    rejection.get_or_insert(error);
                 }
-                None => remaining.push(arg),
-            },
-            ConfigToken::Malformed => {}
-            ConfigToken::NotOurs => remaining.push(arg),
+            }
         }
+        remaining.extend(tail);
+        (overrides, remaining, rejection)
     }
 
-    fn set(&mut self, key: &str, value: &str) {
-        // The tables name each setting in kebab-case, so a camelCase spelling
-        // gets the same handling and the same precedence.
+    fn apply_dotted_setting(&mut self, setting: &str) -> Result<Option<OsString>, clap::Error> {
+        use clap::error::ErrorKind;
+        use pnpm_network::{
+            redact_and_sanitize,
+            redact_npm_auth_key,
+        };
+
+        let Some((key, value)) = setting
+            .split_once('=')
+            .filter(|(key, _)| !key.is_empty())
+        else {
+            return Err(clap::Error::raw(
+                ErrorKind::InvalidValue,
+                "Expected --config.<key>=<value>\n",
+            ));
+        };
         let name = to_kebab_case(key);
-        if IGNORED_SETTING_FLAGS.contains(&name.as_str()) {
-            return;
+        if matches!(name.as_str(), "state-dir" | "store-dir") {
+            self.npmrc_tokens.push((key.to_owned(), value.to_owned()));
+            return Ok(Some(OsString::from(format!("--{name}={value}"))));
         }
-        self.settings.insert(key.to_owned());
-        // Every table runs: one key can be claimed by more than one, so
-        // short-circuiting would hide it from the later ones.
-        let claimed = self.set_boolean_install_option(&name, value)
-            | self.set_boolean_lockfile_option(&name, value)
-            | self.set_boolean_execution_option(&name, value)
-            | self.set_network_option(&name, value)
-            | self.set_dependency_policy_option(&name, value)
-            | self.set_layout_option(&name, value)
-            | self.set_install_execution_option(&name, value);
-        if !claimed {
-            self.unported.insert(name, value.to_owned());
+        if (self.boolean_setting(&name).is_some() && parse_bool(value).is_none())
+            || !flags::valid_value(&name, value)
+        {
+            return Err(clap::Error::raw(
+                ErrorKind::InvalidValue,
+                format!(
+                    "Invalid value for --config.{}\n",
+                    redact_and_sanitize(&redact_npm_auth_key(key)),
+                ),
+            ));
         }
+        if !self.set(key, &name, value) {
+            let setting = pnpm_config::known_settings::annotate_unknown_setting(
+                &redact_and_sanitize(&redact_npm_auth_key(key)),
+            );
+            return Err(clap::Error::raw(
+                ErrorKind::UnknownArgument,
+                format!("Unknown setting: {setting}\n"),
+            ));
+        }
+        Ok(None)
+    }
+
+    fn set_flag(&mut self, name: &str, value: &str) {
+        assert!(self.set(name, name, value), "undeclared setting flag --{name}");
+    }
+
+    fn set(&mut self, key: &str, name: &str, value: &str) -> bool {
+        let claimed = if let Some(setting) = self.boolean_setting(name) {
+            *setting = parse_bool(value);
+            true
+        } else {
+            self.set_mode(name, value)
+                || self.set_network_option(name, value)
+                || self.set_dependency_policy_option(name, value)
+                || self.set_layout_option(name, value)
+                || self.set_install_execution_option(name, value)
+        };
         if let Some(scope) = scoped_registry_key(key) {
             self.registries.insert(scope.to_owned(), normalize_registry_url(value).into_owned());
+        } else if !claimed && !pnpm_config::is_cli_auth_or_tls_key(key) {
+            if !is_setting_key(name) {
+                return false;
+            }
+            self.unported.insert(name.to_owned(), value.to_owned());
         }
+        self.record_token(key, value.to_owned());
+        true
+    }
+
+    fn record_token(&mut self, key: &str, value: String) {
+        self.settings.insert(key.to_owned());
+        self.npmrc_tokens.push((key.to_owned(), value));
     }
 }
 
-/// Setting flags pnpm accepts and ignores, so a command line that still
-/// passes one keeps working. Vercel runs every install as
-/// `pnpm install --unsafe-perm`
-/// ([pnpm/pnpm#14346](https://github.com/pnpm/pnpm/issues/14346)).
-const IGNORED_SETTING_FLAGS: &[&str] = &["unsafe-perm"];
+fn is_setting_key(key: &str) -> bool {
+    // The workspace schema lists only top-level keys. The CLI overlay also reads these fields.
+    matches!(
+        key,
+        "skills-dirs"
+            | "skills-gitignore"
+            | "node-package-map-type"
+            | "node-package-map-mode"
+            | "macos-backup-exclude-modules-dir"
+            | "macos-backup-exclude-store-dir"
+            | "audit-level",
+    ) || pnpm_config::known_settings::is_known_setting_key(key)
+}
 
 #[cfg(test)]
 mod tests;
 
 mod apply;
 
+mod flags;
+
 mod global_conflicts;
 
 mod tables;
 
 mod tokens;
-
-/// Whether `--<name>` spells a pnpm setting: a `--config.<key>` or one of
-/// the [`BARE_SETTING_FLAGS`](tokens::BARE_SETTING_FLAGS). [`ConfigOverrides::extract`]
-/// leaves one with a value it does not take for clap to reject.
-pub(crate) fn names_setting(name: &str) -> bool {
-    name.starts_with("config.") || tokens::names_bare_setting_flag(name)
-}

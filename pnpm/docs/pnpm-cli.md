@@ -24,18 +24,34 @@ Some dependencies read an `npm_config_` environment variable during their build.
 pnpm does not set these variables from its options, so set the variable yourself:
 `npm_config_target_arch=x64 pnpm install`.
 
-## Boolean flags
+## Where to put options
 
-A boolean flag can be written on its own, negated with a `no-` prefix, or given an explicit value:
+Most commands accept options on either side of the command name. These examples do the same thing:
 
 ```sh
-pnpm install --prod            # devDependencies are skipped
-pnpm install --no-prod         # devDependencies are installed
-pnpm install --prod=false      # the same, since v12.4.0
-pnpm install --prod=true       # the same as --prod
+pnpm --dir app -D add example
+pnpm add -D example --dir app
 ```
 
-The `--config.` escape hatch takes a value the same way: `--config.trust-lockfile=false`.
+Put pnpm options before `test`, `start`, and `stop`. For example, `pnpm --filter app test` runs the test script in `app`. In `pnpm test --filter app`, the script receives `--filter app`.
+
+With `run`, `exec`, `dlx`, `create`, and `set-script`, put pnpm options before the script,
+executable, or package name. For example, `pnpm run build --dir app` passes
+`--dir app` to the build script. Use `pnpm --dir app run build` to run it in `app`.
+With `set-script`, pnpm saves everything after the script name as the command.
+
+For a setting without a flag, use `--config.<key>=<value>`. For example,
+`pnpm install --config.fetch-retries=3` sets the retry count for one install.
+pnpm rejects unknown settings. You can use either `fetchRetries` or `fetch-retries`.
+
+## Boolean flags
+
+Use the flag on its own to enable it. To turn a setting off, use its documented
+negative flag, such as `--no-frozen-lockfile`, or pass the setting explicitly,
+as in `--config.strict-peer-dependencies=false`.
+
+On `install` and `add`, `--prod` and `--dev` also accept `=true` and `=false`.
+For example, `pnpm install --prod=false` includes devDependencies.
 
 ## Which project a command acts on
 

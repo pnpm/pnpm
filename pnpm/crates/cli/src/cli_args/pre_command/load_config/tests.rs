@@ -107,8 +107,9 @@ fn corrupted_lockfile_skipped_when_pin_does_not_consult_lockfile() {
                 OsString::from(flag),
                 OsString::from("root"),
             ];
-            let (overrides, remaining) = ConfigOverrides::extract(argv);
-            let invocation = Invocation::from_argv(&remaining, EntryPoint::Command);
+            let (mut overrides, remaining) = ConfigOverrides::extract(argv);
+            let invocation =
+                Invocation::with_settings(&remaining, EntryPoint::Command, &mut overrides);
             let outcome = pre_command_plan(&invocation, &overrides)
                 .unwrap_or_else(|err| panic!("{flag} should not read malformed lockfile: {err}"));
             assert!(outcome.plan.is_none());
@@ -121,8 +122,9 @@ fn corrupted_lockfile_skipped_when_pin_does_not_consult_lockfile() {
             OsString::from("root"),
             OsString::from("--unknown-flag"),
         ];
-        let (overrides, remaining) = ConfigOverrides::extract(unknown_argv);
-        let invocation = Invocation::from_argv(&remaining, EntryPoint::UnknownFlag);
+        let (mut overrides, remaining) = ConfigOverrides::extract(unknown_argv);
+        let invocation =
+            Invocation::with_settings(&remaining, EntryPoint::UnknownFlag, &mut overrides);
         let outcome = pre_command_plan(&invocation, &overrides)
             .expect("unknown-flag with non-switching pin should not read malformed lockfile");
         assert!(outcome.plan.is_none());
