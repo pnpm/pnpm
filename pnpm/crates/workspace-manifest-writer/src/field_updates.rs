@@ -143,9 +143,7 @@ fn reject_shadowed_setting(
     let mut value = &document[section];
     let mut nested = section.to_owned();
     for field in path_in_section {
-        // A scalar `fetch.retries` holds `max`, and a scalar `virtualStore`
-        // holds `type`.
-        if *field == "max" && value.is_number() || *field == "type" && value.is_string() {
+        if is_scalar_shorthand_of(value, field) {
             break;
         }
         value = &value[*field];
@@ -159,6 +157,16 @@ fn reject_shadowed_setting(
         key: key.to_owned(),
         nested,
     })
+}
+
+/// A scalar `fetch.retries` holds `max`, and a scalar `virtualStore` holds
+/// `type`.
+fn is_scalar_shorthand_of(value: &serde_json::Value, field: &str) -> bool {
+    match field {
+        "max" => value.is_number(),
+        "type" => value.is_string(),
+        _ => false,
+    }
 }
 
 /// The section, and the path in it, that take precedence over the flat

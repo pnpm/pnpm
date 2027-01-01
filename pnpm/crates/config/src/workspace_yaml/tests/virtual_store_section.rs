@@ -116,12 +116,11 @@ fn a_scalar_virtual_store_sets_only_the_type() {
         apply("virtualStore: global\nvirtualStoreType: project\nvirtualStoreDirMaxLength: 90\n");
     assert!(config.enable_global_virtual_store);
     assert_eq!(config.virtual_store_dir_max_length, 90);
-    assert!(
-        !apply("virtualStore: project\nenableGlobalVirtualStore: true\n")
-            .enable_global_virtual_store
-    );
+    let config = apply("virtualStore: project\nenableGlobalVirtualStore: true\n");
+    assert!(!config.enable_global_virtual_store);
 
     let mut delta = serde_json::json!({"virtualStore": "global", "virtualStoreDir": "flat"});
     WorkspaceSettings::expand_grouped_settings_delta(&mut delta).unwrap();
-    assert_eq!(delta, serde_json::json!({"virtualStoreType": "global", "virtualStoreDir": "flat"}),);
+    let expected = serde_json::json!({"virtualStoreType": "global", "virtualStoreDir": "flat"});
+    assert_eq!(delta, expected);
 }

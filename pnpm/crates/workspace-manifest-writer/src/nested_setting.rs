@@ -203,13 +203,9 @@ fn rebase_field(
         .ok_or_else(|| miette::miette!("Cannot rebase a field of {key:?}"))
 }
 
-fn set_field(
-    document: &mut Value,
-    key: &str,
-    fields: &[&str],
-    value: Value,
-) -> miette::Result<bool> {
-    let (field, parents) = fields.split_last().expect("the caller checked for a field");
+/// Rewrite a scalar shorthand as the mapping it stands for, when the edit
+/// needs a mapping to hold the field.
+fn expand_scalar_shorthand(document: &mut Value, key: &str, fields: &[&str], value: &Value) {
     if key == "trustPolicy"
         && !value.is_null()
         && let Some(mode @ Value::String(_)) = document.get_mut(key)
@@ -229,6 +225,16 @@ fn set_field(
     {
         *store_type = serde_json::json!({ "type": store_type });
     }
+}
+
+fn set_field(
+    document: &mut Value,
+    key: &str,
+    fields: &[&str],
+    value: Value,
+) -> miette::Result<bool> {
+    let (field, parents) = fields.split_last().expect("the caller checked for a field");
+    expand_scalar_shorthand(document, key, fields, &value);
     let mut parent = document;
     for name in std::iter::once(key).chain(parents.iter().copied()) {
         if value.is_null() && !parent.get(name).is_some_and(Value::is_object) {
