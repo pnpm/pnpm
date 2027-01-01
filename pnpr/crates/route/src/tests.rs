@@ -1102,19 +1102,27 @@ fn alias_selection_and_qualifier_enforce_cache_per_package() {
     let mut config = base_config();
     let upstream = upstream_with_access("https://npm.corp.example/", "bob");
     upstream.rules.set_grants(vec![
-        grant("approved", &["@approved/*"], &[Action::Read, Action::Cache]),
-        grant("frozen", &["@frozen/*"], &[Action::Read]),
+        grant("read-all", &[], &[Action::Read]),
+        grant("cache-approved", &["@approved/*"], &[Action::Cache]),
     ]);
     config.routing.upstreams.insert("corp".to_string(), upstream);
     let context = RouteContext::from_config(&config);
 
     let approved =
-        context.select_alias(&user("bob"), "https://npm.corp.example/", Some("@approved/pkg"));
+        context.select_alias(&user("bob"), "//npm.corp.example/", Some("@approved/pkg"));
     assert_eq!(approved.map(|alias| alias.name.as_str()), Some("corp"));
     assert!(
         context
-            .select_alias(&user("bob"), "https://npm.corp.example/", Some("@frozen/secret"))
+            .select_alias(&user("bob"), "//npm.corp.example/", Some("@frozen/secret"))
             .is_none(),
+    );
+    let frozen_url = format!("{}/npm/~corp/@frozen/secret", config.http.public_url());
+    assert_eq!(
+        context.classify(&user("bob"), &frozen_url, Some("@frozen/secret")),
+        RouteClass::Proxied {
+            alias: "corp".to_string(),
+            credential_digest: corp_credential(),
+        },
     );
     assert_eq!(
         context.alias_package_qualifier("corp", Some("@frozen/secret")),

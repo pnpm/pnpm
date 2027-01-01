@@ -237,7 +237,10 @@ async fn forward_partitioned_bulk(
 ) -> Response {
     let mut prepared = Vec::with_capacity(by_upstream.len());
     for (upstream_name, subset) in by_upstream {
-        let packages: Vec<&str> = subset.keys().map(String::as_str).collect();
+        let packages: Vec<&str> = subset
+            .keys()
+            .map(String::as_str)
+            .collect();
         let client = match authorized_upstream(state, identity, &upstream_name, &packages) {
             Ok(client) => client,
             Err(err) => return err.into_response(),

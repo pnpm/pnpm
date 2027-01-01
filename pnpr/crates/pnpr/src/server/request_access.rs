@@ -64,12 +64,13 @@ pub(super) fn authorized_upstream(
 /// When `packages` is non-empty, every named package must be granted `cache`.
 /// Otherwise falls back to the upstream-wide check for non-package endpoints.
 fn may_cache(rules: &pnpr_policy::PackageRules, identity: &Identity, packages: &[&str]) -> bool {
+    let table = rules.snapshot();
     if packages.is_empty() {
-        rules.any_admits(Action::Cache, identity)
+        table.any_admits(Action::Cache, identity)
     } else {
         packages
             .iter()
-            .all(|package| rules.permits(package, Action::Cache, identity))
+            .all(|package| table.permits(package, Action::Cache, identity, false))
     }
 }
 

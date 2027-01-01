@@ -29,6 +29,23 @@ impl RouteContext {
         self.upstream_claims(registry, package)
             && self.upstream_rules
                 .get(registry)
+                .is_none_or(|rules| rules.access_admits(package, identity))
+    }
+
+    /// Whether `identity` may both read `package` through `registry` and have
+    /// the origin fetched into the cache when the cache lacks it.
+    pub(super) fn upstream_caches(
+        &self,
+        registry: &str,
+        identity: &Identity,
+        package: Option<&str>,
+    ) -> bool {
+        let Some(package) = package else {
+            return true;
+        };
+        self.upstream_claims(registry, package)
+            && self.upstream_rules
+                .get(registry)
                 .is_none_or(|rules| {
                     rules.access_admits(package, identity)
                         && rules.permits(package, pnpr_policy::Action::Cache, identity)
@@ -132,7 +149,7 @@ impl RouteContext {
                 !alias.headers.is_empty()
                     && fetch.starts_with(&alias.origin)
                     && alias.admits(identity)
-                    && self.upstream_admits(&alias.name, identity, package)
+                    && self.upstream_caches(&alias.name, identity, package)
             })
     }
 }

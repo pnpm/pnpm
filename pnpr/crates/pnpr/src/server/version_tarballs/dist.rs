@@ -221,14 +221,16 @@ impl VersionRequest<'_> {
             if let RegistrySource::Upstream(id) = source {
                 let upstream =
                     authorized_upstream(self.state, self.identity, id, &[name.as_str()])?;
-                crate::server::upstream_integrity::wait_for_pin(
-                    self.state,
-                    &cached.namespace,
-                    &upstream,
-                    name,
-                    &tgz.filename,
-                )
-                .await?;
+                if upstream.ensure_may_fetch().is_ok() {
+                    crate::server::upstream_integrity::wait_for_pin(
+                        self.state,
+                        &cached.namespace,
+                        &upstream,
+                        name,
+                        &tgz.filename,
+                    )
+                    .await?;
+                }
             }
             if let Some(pinned) =
                 self.state.inner.storage.read_upstream_document_any(&cached.namespace, name).await?
