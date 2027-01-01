@@ -205,8 +205,21 @@ fn reference_url_offset(value: &str) -> usize {
     if !local {
         return 0;
     }
-    let offset = pnpm_deps_path::remove_suffix(value).len();
-    if value[offset..].contains('@') { offset } else { value.len() }
+    // A peer URL can contain unmatched parentheses. Identify each
+    // name@version from the left without relying on a balanced suffix.
+    for (open, _) in value.match_indices('(') {
+        let start = open + 1;
+        let peer = value[start..]
+            .split(['(', ')'])
+            .next()
+            .unwrap_or_default();
+        if let Some(at) = pnpm_deps_path::version_separator_index(peer)
+            && url_start(&peer[at + 1..]).is_some()
+        {
+            return start + at + 1;
+        }
+    }
+    value.len()
 }
 
 fn url_start(value: &str) -> Option<usize> {

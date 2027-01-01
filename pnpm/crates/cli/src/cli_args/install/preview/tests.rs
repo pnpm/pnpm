@@ -112,3 +112,15 @@ fn literal_parentheses_in_requested_paths_are_not_peer_bindings() {
     assert_eq!(importer.updated[0].1, peer);
     assert_eq!(importer.updated[0].2, path);
 }
+
+#[test]
+fn unbalanced_parentheses_in_peer_urls_cannot_hide_credentials() {
+    for tail in ["?token=secret(x", "?token=secret)x", "#secret(", "/(x?token=secret"] {
+        let mut reference = format!(
+            "example@file:vendor(test)/http:fixture(other@1.0.0(@scope/peer@https://user:password@example.invalid/peer.tgz{tail}))",
+        );
+        redact_reference(&mut reference);
+        assert!(reference.starts_with("example@file:vendor(test)/http:fixture(other@1.0.0(@scope/peer@https://example.invalid/peer.tgz"), "{reference}");
+        assert!(!reference.contains("secret"), "{reference}");
+    }
+}
