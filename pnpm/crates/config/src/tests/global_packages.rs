@@ -338,3 +338,19 @@ fn http_tarball_uses_the_registry_and_proxy_for_global_packages() {
     let project = Config::default().current::<FakeEnv>(machine.pnpm_home.path()).unwrap();
     assert_eq!(project.auth_headers.tarball_authorization(url, "pkg")(url), None);
 }
+
+#[test]
+fn global_packages_virtual_store_section_is_recorded_as_explicit() {
+    fake_env!();
+    let machine = Machine::with_global_config(
+        "globalPackagesConfig:\n  virtualStore: {type: project, dir: group-store}\n",
+    );
+    set_fake_env(&[("XDG_CONFIG_HOME", machine.xdg_config_home())]);
+
+    let config =
+        global_packages_load().current::<FakeEnv>(machine.pnpm_home.path()).expect("load config");
+
+    assert_eq!(config.explicit_settings.get("enableGlobalVirtualStore"), Some(&false.into()));
+    assert_eq!(config.explicit_settings.get("virtualStoreDir"), Some(&"group-store".into()));
+    assert_eq!(config.virtual_store_dir(), machine.pnpm_home.path().join("group-store"));
+}

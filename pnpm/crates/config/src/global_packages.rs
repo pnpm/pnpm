@@ -49,9 +49,11 @@ impl Config {
             return;
         };
         self.restore_build_policy(below_workspace);
-        let Some(settings) = self.global_packages_config.as_deref().cloned() else {
+        let Some(mut settings) = self.global_packages_config.as_deref().cloned() else {
             return;
         };
+        // What a section sets is recorded under its flat settings.
+        settings.flatten_grouped_settings();
         self.warn_about_unsupported_global_packages_keys(&settings);
         explicit.note(&settings);
         note_declared_registries(declared_registries, &settings);

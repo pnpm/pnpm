@@ -181,6 +181,8 @@ virtualStore:
 
 Each field takes precedence over its flat setting in the same file. If you use included files, keep both spellings of a setting in the same file.
 
+Keep the flat settings until every contributor and CI job uses a pnpm version that supports `virtualStore`. Older versions ignore it.
+
 pnpm does not read `virtualStore` from environment variables. Use the variable of the flat setting, such as `PNPM_CONFIG_VIRTUAL_STORE_TYPE`.
 
 ### virtualStoreDir

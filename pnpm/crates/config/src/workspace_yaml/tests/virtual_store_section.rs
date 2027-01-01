@@ -55,7 +55,14 @@ fn virtual_store_section_survives_global_config_clearing() {
 
 #[test]
 fn virtual_store_section_rejects_invalid_values() {
-    for value in ["shared", "true", "{type: shared}", "{dirMaxLength: -1}", "{globalDir: x}"] {
+    for value in [
+        "shared",
+        "true",
+        "[global, store]",
+        "{type: shared}",
+        "{dirMaxLength: -1}",
+        "{globalDir: x}",
+    ] {
         assert!(
             serde_saphyr::from_str::<WorkspaceSettings>(&format!("virtualStore: {value}")).is_err(),
             "{value}",
@@ -123,4 +130,12 @@ fn a_scalar_virtual_store_sets_only_the_type() {
     WorkspaceSettings::expand_grouped_settings_delta(&mut delta).unwrap();
     let expected = serde_json::json!({"virtualStoreType": "global", "virtualStoreDir": "flat"});
     assert_eq!(delta, expected);
+}
+
+#[test]
+fn virtual_store_hook_null_section_keeps_the_boolean_type_from_the_same_hook() {
+    let mut delta = serde_json::json!({"virtualStore": null, "enableGlobalVirtualStore": true});
+    WorkspaceSettings::expand_grouped_settings_delta(&mut delta).unwrap();
+    assert_eq!(delta.get("virtualStoreType"), None);
+    assert_eq!(delta["enableGlobalVirtualStore"], true);
 }

@@ -34,7 +34,14 @@ impl WorkspaceSettings {
         map: &mut serde_json::Map<String, serde_json::Value>,
     ) -> serde_json::Result<()> {
         let Some(value) = map.remove("virtualStore") else { return Ok(()) };
+        // The boolean spelling of the type survives a null section too.
+        let keeps_type = value.is_null()
+            && !map.contains_key("virtualStoreType")
+            && map.contains_key("enableGlobalVirtualStore");
         insert_section_nulls(map, &value, &VIRTUAL_STORE_FIELD_ALIASES);
+        if keeps_type {
+            map.remove("virtualStoreType");
+        }
         let mut settings =
             Self { virtual_store: serde_json::from_value(value)?, ..Self::default() };
         settings.flatten_virtual_store();
