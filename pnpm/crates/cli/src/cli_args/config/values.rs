@@ -324,13 +324,24 @@ fn lookup_by_property_path(config: &Config, property_path: &str) -> Result<Value
         .unwrap_or(Value::Null))
 }
 
-/// `parseConfigPropertyPath`: like `parsePropertyPath` but with the first
-/// string segment camelCased to match the record's camelCase keys.
+/// The direct children of `globalPackagesConfig` are settings too. Deeper
+/// keys can be package names and must keep their spelling.
+pub(super) fn global_package_setting_name(root: &str, field: &str) -> Option<String> {
+    (root == "globalPackagesConfig" && pnpm_config::known_settings::is_known_setting_key(field))
+        .then(|| naming_cases::to_camel_case(field))
+}
+
+/// Match setting names to the camelCase keys in the config record.
 fn parse_config_property_path(property_path: &str) -> Result<Vec<Segment>, ConfigError> {
     let mut segments = property_path::parse_property_path(property_path)
         .map_err(ConfigError::InvalidPropertyPath)?;
     if let Some(Segment::Key(first)) = segments.first_mut() {
         *first = naming_cases::to_camel_case(first);
+    }
+    if let [Segment::Key(root), Segment::Key(field), ..] = segments.as_mut_slice()
+        && let Some(name) = global_package_setting_name(root, field)
+    {
+        *field = name;
     }
     Ok(segments)
 }
