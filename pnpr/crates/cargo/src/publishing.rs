@@ -19,7 +19,13 @@ use std::{
     io,
     io::Read,
 };
-use toml::de::DeTable;
+use toml::{
+    Spanned,
+    de::{
+        DeTable,
+        DeValue,
+    },
+};
 
 /// A `cargo publish` request body that could not be read.
 #[derive(Debug, Display, Error)]
@@ -339,22 +345,29 @@ pub(super) fn validate_crate_manifest<Reader: io::Read>(
     if manifest.len() as u64 > MAX_CRATE_MANIFEST_BYTES {
         return Err(CrateArchiveError::ManifestTooLarge);
     }
-    let manifest = std::str::from_utf8(&manifest)
-        .ok()
-        .and_then(|manifest| DeTable::parse(manifest).ok());
-    let package = manifest
-        .as_ref()
-        .and_then(|manifest| manifest.get_ref().get("package"));
-    let field = |key| {
-        package
-            .and_then(|package| package.get_ref().get(key))
-            .and_then(|value| value.get_ref().as_str())
-    };
-    let matches = field("name") == Some(name) && field("version") == Some(version);
+    let matches = std::str::from_utf8(&manifest)
+        .is_ok_and(|manifest| declares_package(manifest, name, version));
     if matches {
         return Ok(());
     }
     Err(CrateArchiveError::InvalidManifest { name: name.to_string(), version: version.to_string() })
+}
+
+fn declares_package(manifest: &str, name: &str, version: &str) -> bool {
+    let Ok(document) = DeTable::parse(manifest) else { return false };
+    let package = document
+        .get_ref()
+        .get("package")
+        .map(Spanned::get_ref)
+        .and_then(DeValue::as_table);
+    let Some(package) = package else { return false };
+    let field = |key| {
+        package
+            .get(key)
+            .map(Spanned::get_ref)
+            .and_then(DeValue::as_str)
+    };
+    field("name") == Some(name) && field("version") == Some(version)
 }
 
 impl PublishDependency {
