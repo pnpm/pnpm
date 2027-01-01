@@ -8,6 +8,8 @@
 //! [`ConfigOverrides::extract`]: crate::config_overrides::ConfigOverrides::extract
 //! [`expand_universal_shorthands`]: crate::shorthands::expand_universal_shorthands
 
+pub(crate) mod help_flags;
+
 use crate::{
     cli_args::grammar,
     flag_relocation::{
@@ -250,7 +252,7 @@ fn subcommand_scan(
 ) -> Option<SubcommandScan> {
     // Clap adds help after this scan. JSON help accepts global options
     // such as `--env-file` on either side of the command name.
-    if arg == "help" && crate::help::json_enabled(argv) {
+    if arg == "help" && help_flags::json_enabled(argv) {
         return Some(SubcommandScan::PnpmOwned);
     }
     let Some(subcommand) = matching_subcommand(command, arg) else {
@@ -388,7 +390,7 @@ fn names_a_package(argv: &[OsString], from: usize, arity: &ArgTable) -> bool {
         .is_some_and(|index| argv[index] != "--" || index + 1 < argv.len())
 }
 
-pub(crate) fn next_positional_before_separator(
+fn next_positional_before_separator(
     argv: &[OsString],
     from: usize,
     arity: &ArgTable,
