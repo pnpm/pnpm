@@ -178,6 +178,31 @@ fn trusted_peer_resolves_x_real_ip() {
 }
 
 #[test]
+fn repeated_x_real_ip_fails_closed() {
+    let peer = ip("127.0.0.1");
+    let trusted = networks(&["127.0.0.1"]);
+    for values in [["10.1.2.3", "203.0.113.5"], ["203.0.113.5", "203.0.113.5"], ["203.0.113.5", ""]]
+    {
+        let mut headers = HeaderMap::new();
+        for value in values {
+            headers.append("x-real-ip", HeaderValue::from_static(value));
+        }
+        assert_eq!(resolve_real_ip(Some(peer), &headers, &trusted), None, "{values:?}");
+    }
+}
+
+#[test]
+fn x_real_ip_without_exactly_one_address_fails_closed() {
+    let peer = ip("127.0.0.1");
+    let trusted = networks(&["127.0.0.1"]);
+    for value in ["", "unknown", "10.1.2.3, 203.0.113.5"] {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-real-ip", HeaderValue::from_static(value));
+        assert_eq!(resolve_real_ip(Some(peer), &headers, &trusted), None, "{value:?}");
+    }
+}
+
+#[test]
 fn parse_hop_ip_handles_various_formats() {
     assert_eq!(parse_hop_ip("192.0.2.1"), Some(ip("192.0.2.1")));
     assert_eq!(parse_hop_ip("192.0.2.1:8080"), Some(ip("192.0.2.1")));
