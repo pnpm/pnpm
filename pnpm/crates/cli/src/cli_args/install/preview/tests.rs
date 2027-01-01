@@ -23,9 +23,26 @@ fn redacted_updates_keep_peer_variants_and_duplicate_display_ids() {
     let report = serde_json::to_value(package_changes(&preview.lockfile)).unwrap();
     let updates = report["updated"].as_array().unwrap();
     assert_eq!(updates.len(), 3);
-    assert_eq!(updates[0]["id"], "example@https://example.invalid/pkg.tgz(peer@1.0.0)");
-    assert_eq!(updates[1]["id"], "example@https://example.invalid/pkg.tgz(peer@2.0.0)");
-    assert_eq!(updates[2]["id"], updates[1]["id"]);
+    for update in updates {
+        assert_eq!(update["id"], "example@https://example.invalid/pkg.tgz");
+    }
+    assert_eq!(updates[0]["added"]["dep"], "1.0.0");
+    assert_eq!(updates[1]["added"]["dep"], "2.0.0");
+}
+
+#[test]
+fn parenthesized_url_secrets_are_not_peer_suffixes() {
+    let mut preview = InstallPreviewDiff::default();
+    let url = "example@https://example.invalid/pkg.tgz";
+    let peer = "example@1.0.0(peer@2.0.0)";
+    preview.lockfile.removed_packages = vec![
+        format!("{url}?token=(0123456789abcdef0123456789abcdef)"),
+        format!("{url}#(peer@1.0.0)"),
+        format!("{url}?token=(patch_hash=secret)"),
+        peer.to_string(),
+    ];
+    redact_urls(&mut preview);
+    assert_eq!(preview.lockfile.removed_packages, [url, url, url, peer]);
 }
 
 #[test]

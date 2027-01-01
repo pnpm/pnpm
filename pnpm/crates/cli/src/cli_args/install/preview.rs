@@ -139,64 +139,28 @@ fn aliases(entries: &[(String, String)]) -> BTreeMap<&str, &str> {
 fn redact_urls(preview: &mut InstallPreviewDiff) {
     let diff = &mut preview.lockfile;
     for id in diff.added_packages.iter_mut().chain(&mut diff.removed_packages) {
-        redact_package(id);
-    }
-    for snapshot in &mut diff.updated_packages {
-        redact_package(&mut snapshot.id);
-    }
-    for snapshot in &mut diff.importers {
-        redact_dependencies(snapshot, redact_reference);
-    }
-    for snapshot in preview.resolved_importers.iter_mut().chain(&mut diff.updated_packages) {
-        redact_dependencies(snapshot, redact_package);
-    }
-}
-
-fn redact_dependencies(snapshot: &mut SnapshotDiff, redact: fn(&mut String)) {
-    for (_, value) in snapshot.added.iter_mut().chain(&mut snapshot.removed) {
-        redact(value);
-    }
-    for (_, from, to) in &mut snapshot.updated {
-        redact(from);
-        redact(to);
-    }
-}
-
-fn redact_package(id: &mut String) {
-    if !id.contains(':') {
-        return;
-    }
-    let base = pnpm_deps_path::remove_suffix(id);
-    let suffix = &id[base.len()..];
-    if !suffix.is_empty() && safe_peer_suffix(suffix) {
-        let mut package = base.to_owned();
-        redact_reference(&mut package);
-        package.push_str(suffix);
-        *id = package;
-    } else {
         redact_reference(id);
     }
-}
-
-fn safe_peer_suffix(suffix: &str) -> bool {
-    use pnpm_lockfile::PeerBindings;
-    if suffix.contains(['?', '#', ':']) {
-        return false;
+    for snapshot in &mut diff.updated_packages {
+        redact_reference(&mut snapshot.id);
     }
-    match PeerBindings::from_suffix(suffix) {
-        Some(PeerBindings::Hashed) => true,
-        Some(PeerBindings::Explicit(parts)) => parts
-            .iter()
-            .all(|part| {
-                part.starts_with("patch_hash=")
-                    || part
-                        .parse::<pnpm_lockfile::PkgNameVerPeer>()
-                        .is_ok_and(|key| key.suffix.version_semver().is_some())
-            }),
-        None => false,
+    for snapshot in diff.importers
+        .iter_mut()
+        .chain(&mut preview.resolved_importers)
+        .chain(&mut diff.updated_packages)
+    {
+        for (_, value) in snapshot.added.iter_mut().chain(&mut snapshot.removed) {
+            redact_reference(value);
+        }
+        for (_, from, to) in &mut snapshot.updated {
+            redact_reference(from);
+            redact_reference(to);
+        }
     }
 }
 
+// A parenthesized URL token is indistinguishable from a peer suffix.
+// Never restore text from a redacted query or fragment.
 fn redact_reference(value: &mut String) {
     if !value.contains(':') {
         return;

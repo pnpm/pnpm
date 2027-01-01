@@ -178,12 +178,13 @@ On success, stdout contains one JSON object. Schema version 1 has the following 
 - `lockfiles` maps each lockfile directory to its changes. Paths are relative to the workspace or project root. `.` means the root. A filter that selects no projects produces an empty map.
 - `importers` maps changed project paths, relative to the lockfile directory, to direct dependency changes. `added` and `removed` map dependency names to requested specifier strings. `updated` maps names to objects with `from` and `to` strings.
 - `resolvedImporters` uses the same format as `importers` for resolved references. For example, changing a catalog entry can switch a project between two versions already in the lockfile.
-- `packages.added` and `packages.removed` are arrays of package snapshot IDs, including peer suffixes.
+- `packages.added` and `packages.removed` are arrays of package snapshot IDs, including peer suffixes unless they follow a URL query or fragment.
 - `packages.updated` lists snapshots whose dependencies changed. Each entry has an `id` and the same `added`, `removed` and `updated` fields as a project in `resolvedImporters`. Two entries can have the same displayed ID after URL redaction.
 
 The preview covers npm dependencies. pnpm omits credentials, queries and fragments
 from dependency URLs in the report. It does not save changes to project files.
 As with a text preview, pnpmfile hooks can run and make their own changes.
+Use `--ignore-pnpmfile` to skip them. This can change the resolution.
 
 If `configDependencies` need installation, pnpm stops before running their hooks
 with `ERR_PNPM_CONFIG_DEPS_NOT_INSTALLED`. A frozen lockfile that needs updating
