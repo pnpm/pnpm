@@ -220,17 +220,8 @@ fn normalize_scalar_section(document: &mut Value, key: &str, fields: &[&str], va
         *max = serde_json::json!({ "max": max });
         return;
     }
-    let lockfile_pointer = match (key, fields) {
-        ("lockfile", _) => Some("/lockfile"),
-        ("globalPackagesConfig", ["lockfile", _, ..]) => Some("/globalPackagesConfig/lockfile"),
-        _ => None,
-    };
-    // `lockfile: true` is the enabled section with no field set.
-    if !value.is_null()
-        && let Some(enabled @ Value::Bool(true)) =
-            lockfile_pointer.and_then(|pointer| document.pointer_mut(pointer))
-    {
-        *enabled = Value::Object(Map::new());
+    if !value.is_null() {
+        expand_enabled_lockfile(document, key, fields);
     }
     match (key, fields) {
         ("lockfile", ["perBranch", branch_field]) => normalize_scalar_per_branch(
@@ -246,6 +237,18 @@ fn normalize_scalar_section(document: &mut Value, key: &str, fields: &[&str], va
             );
         }
         _ => {}
+    }
+}
+
+/// `lockfile: true` is the enabled section with no field set.
+fn expand_enabled_lockfile(document: &mut Value, key: &str, fields: &[&str]) {
+    let pointer = match (key, fields) {
+        ("lockfile", _) => "/lockfile",
+        ("globalPackagesConfig", ["lockfile", _, ..]) => "/globalPackagesConfig/lockfile",
+        _ => return,
+    };
+    if let Some(enabled @ Value::Bool(true)) = document.pointer_mut(pointer) {
+        *enabled = Value::Object(Map::new());
     }
 }
 
