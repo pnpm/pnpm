@@ -30,6 +30,7 @@ pub use file_lock::{
     lock_file,
     try_lock_file,
 };
+pub use fold_path_names::fold_path_names;
 pub use internal_symlink::{
     AdmittedSymlink,
     SymlinkPlacement,
@@ -158,6 +159,7 @@ mod ensure_file;
 mod exchange_dirents;
 #[cfg(not(target_os = "wasi"))]
 mod file_lock;
+mod fold_path_names;
 mod internal_symlink;
 mod is_git_branch_lockfile_name;
 mod is_hardlinked;

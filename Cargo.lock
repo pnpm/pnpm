@@ -5774,6 +5774,7 @@ dependencies = [
  "derive_more",
  "dunce",
  "getrandom 0.4.4",
+ "icu_normalizer",
  "junction",
  "libc",
  "miette 7.6.0",

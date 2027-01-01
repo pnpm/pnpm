@@ -17,6 +17,7 @@ use crate::{
     SideEffectsOverlay,
     StoreDir,
     symlinks::{
+        is_plain_relative_path,
         read_recorded_symlink_target,
         writes_below_a_symlink,
     },
@@ -423,20 +424,15 @@ fn overlay_path(
 }
 
 /// Whether `filename` is a safe package-relative path to write under the
-/// package slot. Rejects absolute paths, any `..` component, and `\`
-/// separators (which are `Normal` components on Unix but path separators
-/// on Windows). Mirrors the path-traversal guard the tarball extractor
-/// applies to archive entries, the side-effects overlay reaches the same
-/// `dir.join(key)` import, so the same rule applies to a store row that
-/// can't be trusted not to have been tampered with.
+/// package slot. Accepts only the spelling [`is_plain_relative_path`] allows,
+/// because the overlay compares paths as strings, and rejects a Windows
+/// drive prefix.
 fn is_safe_overlay_path(filename: &str) -> bool {
     use std::path::Component;
-    if filename.is_empty() || filename.contains('\\') {
-        return false;
-    }
-    let path = Path::new(filename);
-    path.components()
-        .all(|component| matches!(component, Component::Normal(_) | Component::CurDir))
+    is_plain_relative_path(filename)
+        && Path::new(filename)
+            .components()
+            .all(|component| matches!(component, Component::Normal(_)))
 }
 
 /// `Some` when the on-disk file is either unmodified since the last

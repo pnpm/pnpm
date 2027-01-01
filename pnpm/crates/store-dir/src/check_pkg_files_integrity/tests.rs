@@ -796,9 +796,18 @@ fn side_effects_overlay_unsafe_added_path_drops_cache_key_entry() {
     let good_digest = sha512_hex(b"good-added");
 
     let mut side_effects = HashMap::new();
-    for (key, unsafe_name) in
-        [("k-parent", "../evil.js"), ("k-abs", "/etc/evil"), ("k-backslash", r"..\evil")]
-    {
+    let unsafe_names = [
+        ("k-parent", "../evil.js"),
+        ("k-abs", "/etc/evil"),
+        ("k-backslash", r"..\evil"),
+        ("k-nul", "evil\0.js"),
+        ("k-dot", "."),
+        ("k-leading-dot", "./lib/evil.js"),
+        ("k-inner-dot", "sub/./lib/evil.js"),
+        ("k-empty-segment", "sub//lib/evil.js"),
+        ("k-trailing-slash", "lib/"),
+    ];
+    for (key, unsafe_name) in unsafe_names {
         side_effects.insert(
             key.to_string(),
             SideEffectsDiff {
@@ -835,7 +844,7 @@ fn side_effects_overlay_unsafe_added_path_drops_cache_key_entry() {
     };
     let result = build_file_maps_from_index(&store_dir, entry);
     let maps = result.side_effects_maps.expect("populated");
-    for key in ["k-parent", "k-abs", "k-backslash"] {
+    for (key, _) in unsafe_names {
         assert!(!maps.contains_key(key), "{key} must drop entirely on an unsafe overlay path");
     }
     assert!(maps.contains_key("k-good"), "a safe nested path must survive: {maps:?}");

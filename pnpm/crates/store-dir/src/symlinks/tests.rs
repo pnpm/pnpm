@@ -47,6 +47,9 @@ fn rejects_unrecordable_targets() {
         ("PACKAGE.JSON", "manifest.json"),
         ("Node_Modules/link", "target"),
         ("link", "NODE_MODULES/dep"),
+        ("link", "node_moduleſ/dep"),
+        ("node_moduleſ/link", "target"),
+        ("package.jſon", "manifest.json"),
         ("../../tmp/escape", "target"),
         ("a/../../escape", "target"),
         ("/tmp/escape", "target"),
@@ -170,4 +173,31 @@ fn overlay_drops_an_entry_that_creates_a_symlink_below_another() {
         index_with_links(&store_dir, &[("lib", "src"), ("lib/escape", "../x")], (&[], &[], &[]));
 
     assert_eq!(overlay_of(&store_dir, index), None);
+}
+
+#[test]
+fn overlay_drops_an_entry_that_creates_a_symlink_below_another_spelling() {
+    let tmp = tempdir().expect("create store dir");
+    let store_dir = StoreDir::new(tmp.path());
+    for (parent, child) in [
+        ("a/b/Link", "a/b/link/nested"),
+        ("A/link", "a/link/nested"),
+        ("café", "cafe\u{301}/nested"),
+    ] {
+        let index =
+            index_with_links(&store_dir, &[(parent, "x"), (child, "../y")], (&[], &[], &[]));
+
+        assert_eq!(overlay_of(&store_dir, index), None, "{child} below {parent}");
+    }
+}
+
+/// On macOS the directory and the link are usually one entry.
+#[cfg(unix)]
+#[test]
+fn overlay_keeps_a_directory_next_to_its_case_alias_except_on_macos() {
+    let tmp = tempdir().expect("create store dir");
+    let store_dir = StoreDir::new(tmp.path());
+    let index = index_with_links(&store_dir, &[("lib", "Lib")], (&[], &["Lib/index.js"], &[]));
+
+    assert_eq!(overlay_of(&store_dir, index).is_some(), !cfg!(target_os = "macos"));
 }
