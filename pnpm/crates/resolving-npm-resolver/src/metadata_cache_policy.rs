@@ -28,6 +28,21 @@ use crate::{
     mirror::MetaHeaders,
 };
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum MirrorAccess {
+    ReadOnly,
+    ReadWrite,
+}
+
+impl MirrorAccess {
+    pub(crate) fn allows_writes(self) -> bool {
+        match self {
+            Self::ReadOnly => false,
+            Self::ReadWrite => true,
+        }
+    }
+}
+
 /// The representation a metadata request asks for and a mirror records.
 ///
 /// An entity tag and a `Last-Modified` date describe one representation, so

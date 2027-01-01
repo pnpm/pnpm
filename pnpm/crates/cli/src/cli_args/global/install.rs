@@ -18,6 +18,7 @@ use crate::{
     cli_args::{
         add::{
             AddGroups,
+            AddTargets,
             add_packages,
             apply_allow_build,
         },
@@ -333,7 +334,7 @@ pub(super) async fn run_group_install<Reporter: self::Reporter + 'static>(
     let state = State::init(install.install_dir.join("package.json"), config, false)
         .wrap_err("initialize the global install state")?;
     add_packages::<Reporter, _>(
-        state,
+        AddTargets::single(state),
         &selectors,
         SaveRangeStyle::Default(install.range_spec_style),
         None,

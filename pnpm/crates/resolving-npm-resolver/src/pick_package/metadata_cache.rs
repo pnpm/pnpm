@@ -49,6 +49,11 @@ pub enum PackumentSource {
 /// std `Mutex`; a tokio-aware variant can land later if the
 /// contention shows up in benchmarks.
 pub trait PackageMetaCache: Send + Sync {
+    /// Whether the pick may cache metadata only in memory.
+    fn is_preview_only(&self) -> bool {
+        false
+    }
+
     /// Shared handle to the cached packument for `key`, or `None`
     /// when the cache hasn't seen it. The packument is carried as
     /// [`Arc<Package>`] so cross-resolve sharing of a popular
@@ -269,6 +274,7 @@ pub fn shared_picked_manifest_cache() -> PickedManifestCache {
 /// top contention point of a warm-resolve time profile.
 #[derive(Debug, Default)]
 pub struct InMemoryPackageMetaCache {
+    preview_only: bool,
     pub(super) inner: DashMap<String, CachedPackument>,
 }
 
@@ -327,7 +333,19 @@ impl Drop for InMemoryPackageMetaCache {
     }
 }
 
+impl InMemoryPackageMetaCache {
+    /// For picks within one preview. Never share this cache with a real install.
+    #[must_use]
+    pub fn for_preview() -> Self {
+        Self { preview_only: true, inner: DashMap::new() }
+    }
+}
+
 impl PackageMetaCache for InMemoryPackageMetaCache {
+    fn is_preview_only(&self) -> bool {
+        self.preview_only
+    }
+
     fn get(&self, key: &str) -> Option<CachedPackument> {
         self.inner
             .get(key)

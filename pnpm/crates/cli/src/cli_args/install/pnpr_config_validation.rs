@@ -32,7 +32,7 @@ pub(super) struct FrozenStoreIncompatibleWithPnpr;
         "Unset the pnpr server (`--pnpr-server` / `pnprServer` in pnpm-workspace.yaml) to preview locally, or drop --dry-run."
     )
 )]
-pub(super) struct DryRunIncompatibleWithPnpr;
+pub(crate) struct DryRunIncompatibleWithPnpr;
 
 #[derive(Debug, Display, Error, Diagnostic)]
 #[display(

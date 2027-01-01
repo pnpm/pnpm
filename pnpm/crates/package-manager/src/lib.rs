@@ -144,6 +144,7 @@ mod patch;
 mod peer_dependency_issues;
 mod prefetch_downloads;
 mod prefetching_resolver;
+mod preview_store;
 mod projects_graph_view;
 mod prune_merged_branch_lockfile;
 mod prune_virtual_store;

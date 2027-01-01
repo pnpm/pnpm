@@ -29,7 +29,10 @@ use pnpm_workspace::{
     rebase_specifier,
 };
 use std::{
-    collections::HashMap,
+    collections::{
+        BTreeMap,
+        HashMap,
+    },
     fs,
     path::{
         Path,
@@ -287,6 +290,14 @@ pub(crate) fn update_included_manifests(
     opts: &UpdateWorkspaceManifestOptions<'_>,
     pruned: &mut crate::PrunedExclusions,
 ) -> Result<(), UpdateWorkspaceManifestError> {
+    write_all_or_restore(edited_manifests(manifests, opts, pruned)?)
+}
+
+fn edited_manifests(
+    manifests: &WorkspaceManifests,
+    opts: &UpdateWorkspaceManifestOptions<'_>,
+    pruned: &mut crate::PrunedExclusions,
+) -> Result<Vec<(ManifestTarget, Manifest)>, UpdateWorkspaceManifestError> {
     let merged = manifests.merged_manifest()?;
     let catalogs = route_catalogs(manifests, opts.updated_catalogs)?;
     let excludes_target = (!opts.added_minimum_release_age_excludes.is_empty())
@@ -308,7 +319,60 @@ pub(crate) fn update_included_manifests(
             edited.push((target, manifest));
         }
     }
-    write_all_or_restore(edited)
+    Ok(edited)
+}
+
+pub type CatalogChanges = BTreeMap<String, BTreeMap<String, Option<String>>>;
+
+/// Compare each catalog with its final entries after the workspace edit, including pruning.
+pub fn preview_catalog_changes(
+    dir: &Path,
+    opts: &UpdateWorkspaceManifestOptions<'_>,
+) -> Result<CatalogChanges, UpdateWorkspaceManifestError> {
+    let manifests = WorkspaceManifests::read(dir)?;
+    let edited = edited_manifests(&manifests, opts, &mut crate::PrunedExclusions::default())?;
+    let mut changes = CatalogChanges::new();
+    for (target, after) in edited {
+        let before = read_manifest_at(&target.path)?;
+        let original = catalog_entries(&before);
+        let proposed = catalog_entries(&after);
+        for (&(name, alias), &value) in &proposed {
+            if original.get(&(name, alias)) != Some(&value) {
+                changes
+                    .entry(name.to_string())
+                    .or_default()
+                    .insert(alias.to_string(), Some(value.to_string()));
+            }
+        }
+        for key in original
+            .keys()
+            .filter(|key| !proposed.contains_key(*key))
+        {
+            changes
+                .entry(key.0.to_string())
+                .or_default()
+                .insert(key.1.to_string(), None);
+        }
+    }
+    Ok(changes)
+}
+
+fn catalog_entries(manifest: &Manifest) -> BTreeMap<(&str, &str), &str> {
+    let default = manifest.catalogs.default
+        .iter()
+        .map(|entries| (DEFAULT_CATALOG_NAME, entries));
+    let named = manifest.catalogs.named
+        .iter()
+        .flatten()
+        .map(|(name, entries)| (name.as_str(), entries));
+    default
+        .chain(named)
+        .flat_map(|(name, entries)| {
+            entries
+                .iter()
+                .map(move |(alias, value)| ((name, alias.as_str()), value.as_str()))
+        })
+        .collect()
 }
 
 /// Write every edited file. When a write fails, the files written before it

@@ -5,7 +5,6 @@ use super::{
 };
 use pnpm_config::Config;
 use pnpm_network::{
-    ThrottledClient,
     redact_and_sanitize,
     redact_specifier_for_display,
     redact_url_for_display,
@@ -62,14 +61,7 @@ pub(super) async fn resolve_aliasless_specifier(
             specifier: redact_url_for_display(specifier),
             reason: redacted_error_chain(error.as_ref()),
         })?;
-        return resolve_aliasless_tarball(
-            url,
-            inputs.add.config,
-            &inputs.owned.http_client_arc,
-            &inputs.owned.tarball_mem_cache,
-        )
-        .await
-        .map(Some);
+        return resolve_aliasless_tarball(url, inputs).await.map(Some);
     }
     let search_root = publish_search_root(inputs.add.config, manifest);
     resolve_aliasless_local(specifier, manifest, Some(search_root)).await
@@ -147,13 +139,15 @@ pub(super) async fn resolve_aliasless_local(
 /// and nothing in the URL is required to spell it.
 async fn resolve_aliasless_tarball(
     url: String,
-    config: &Config,
-    http_client: &ThrottledClient,
-    mem_cache: &pnpm_tarball::MemCache,
+    inputs: &AddResolveInputs<'_, '_>,
 ) -> Result<AliaslessDependency, AddError> {
+    let config = inputs.add.config;
     let fetch = pnpm_tarball::FetchTarballForResolution {
-        http_client,
-        store: pnpm_tarball::ResolutionStore { dir: &config.store_dir, index_writer: None },
+        http_client: &inputs.owned.http_client_arc,
+        store: pnpm_tarball::ResolutionStore {
+            dir: inputs.resolution.archive_store(config),
+            index_writer: None,
+        },
         package: pnpm_tarball::TarballPackage {
             integrity_kind: config.lockfile_integrity_target.into(),
             integrity: None,
@@ -169,7 +163,7 @@ async fn resolve_aliasless_tarball(
         revision_addressed: false,
     };
     let manifest = fetch
-        .prepare_add(mem_cache)
+        .prepare_add(&inputs.owned.tarball_mem_cache)
         .await
         .map_err(Box::new)
         .map_err(AddError::TarballResolve)?;
@@ -207,10 +201,12 @@ pub(super) fn strip_url_query_and_fragment(text: &str) -> String {
         // Walk back over the scheme so the whole URL token can be replaced,
         // not just its authority onwards.
         let scheme_start = rest[..pos]
-            .rfind(|character: char| {
+            .char_indices()
+            .rfind(|&(_, character)| {
                 !(character.is_ascii_alphanumeric() || matches!(character, '+' | '-' | '.'))
             })
-            .map_or(0, |index| index + 1);
+            .map(|(index, character)| index + character.len_utf8())
+            .unwrap_or(0);
         if scheme_start == pos {
             out.push_str(&rest[..pos + "://".len()]);
             rest = &rest[pos + "://".len()..];
@@ -348,7 +344,7 @@ pub(super) fn aliasless_git_resolver(
     .with_fetch_context(GitFetchContext {
         source_cache: Arc::clone(inputs.git_source_cache),
         http_client: Arc::clone(http_client),
-        store_dir: std::borrow::Cow::Borrowed(&config.store_dir),
+        store_dir: std::borrow::Cow::Owned(inputs.resolution.archive_store(config).clone()),
         store_index_writer: None,
         auth_headers: Arc::clone(&config.auth_headers),
         retry_opts: config.retry_opts(),

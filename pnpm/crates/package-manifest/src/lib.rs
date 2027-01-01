@@ -267,6 +267,12 @@ impl PackageManifest {
         &mut self.value
     }
 
+    /// The baseline against which [`Self::save`] checks for changes.
+    #[must_use]
+    pub fn on_disk_value(&self) -> Option<&Value> {
+        self.on_disk.as_ref()
+    }
+
     /// Return the manifest shape that [`Self::save`] would write without
     /// changing the filesystem.
     pub fn written_value(&self) -> Result<Value, PackageManifestError> {

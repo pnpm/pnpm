@@ -14,13 +14,16 @@ use super::{
     PACKAGE_BODY,
     no_retry_opts,
 };
-use crate::mirror::{
-    ABBREVIATED_META_DIR,
-    get_pkg_mirror_path,
-    load_meta,
-    load_meta_headers,
-    save_fail::fail_next_mirror_save,
-    save_meta_indexed,
+use crate::{
+    metadata_cache_policy::MirrorAccess,
+    mirror::{
+        ABBREVIATED_META_DIR,
+        get_pkg_mirror_path,
+        load_meta,
+        load_meta_headers,
+        save_fail::fail_next_mirror_save,
+        save_meta_indexed,
+    },
 };
 
 const ACCEPT_FULL: &str = "application/json; q=1.0, */*";
@@ -98,7 +101,9 @@ async fn an_upgrade_over_an_abbreviated_mirror_sends_no_validators_and_records_t
     let mirror = AbbreviatedMirror::new(&server);
     let mock = full_document_mock(&mut server, None).await;
 
-    let meta = fetch_release_age_upgrade("acme", &mirror.opts(), true).await.expect("upgrade");
+    let meta = fetch_release_age_upgrade("acme", &mirror.opts(), MirrorAccess::ReadWrite)
+        .await
+        .expect("upgrade");
     assert_eq!(meta.name, "acme");
     mock.assert_async().await;
 
@@ -115,7 +120,9 @@ async fn an_upgrade_records_an_uncacheable_full_response() {
     let mirror = AbbreviatedMirror::new(&server);
     let mock = full_document_mock(&mut server, Some("no-store")).await;
 
-    fetch_release_age_upgrade("acme", &mirror.opts(), true).await.expect("upgrade");
+    fetch_release_age_upgrade("acme", &mirror.opts(), MirrorAccess::ReadWrite)
+        .await
+        .expect("upgrade");
     mock.assert_async().await;
 
     let headers = load_meta_headers(&mirror.path()).expect("headers readable");
@@ -128,7 +135,9 @@ async fn an_upgraded_mirror_is_revalidated_with_its_full_etag() {
     let mut server = mockito::Server::new_async().await;
     let mirror = AbbreviatedMirror::new(&server);
     let upgrade = full_document_mock(&mut server, None).await;
-    fetch_release_age_upgrade("acme", &mirror.opts(), true).await.expect("first upgrade");
+    fetch_release_age_upgrade("acme", &mirror.opts(), MirrorAccess::ReadWrite)
+        .await
+        .expect("first upgrade");
     upgrade.assert_async().await;
 
     let revalidation = server
@@ -139,8 +148,9 @@ async fn an_upgraded_mirror_is_revalidated_with_its_full_etag() {
         .expect(1)
         .create_async()
         .await;
-    let meta =
-        fetch_release_age_upgrade("acme", &mirror.opts(), true).await.expect("second upgrade");
+    let meta = fetch_release_age_upgrade("acme", &mirror.opts(), MirrorAccess::ReadWrite)
+        .await
+        .expect("second upgrade");
     assert_eq!(meta.name, "acme");
     revalidation.assert_async().await;
 }
@@ -158,7 +168,9 @@ async fn a_dry_run_upgrade_leaves_the_mirror_untouched() {
     let before = std::fs::read(mirror.path()).expect("read mirror");
     let mock = full_document_mock(&mut server, None).await;
 
-    let meta = fetch_release_age_upgrade("acme", &mirror.opts(), false).await.expect("upgrade");
+    let meta = fetch_release_age_upgrade("acme", &mirror.opts(), MirrorAccess::ReadOnly)
+        .await
+        .expect("upgrade");
     assert_eq!(meta.name, "acme");
     mock.assert_async().await;
 
@@ -174,7 +186,9 @@ async fn a_failed_save_of_an_uncacheable_upgrade_removes_the_previous_mirror() {
     let mock = full_document_mock(&mut server, Some("no-store")).await;
 
     fail_next_mirror_save(&mirror.path());
-    fetch_release_age_upgrade("acme", &mirror.opts(), true).await.expect("upgrade");
+    fetch_release_age_upgrade("acme", &mirror.opts(), MirrorAccess::ReadWrite)
+        .await
+        .expect("upgrade");
     mock.assert_async().await;
 
     assert!(!mirror.path().exists());
@@ -187,7 +201,9 @@ async fn a_failed_save_of_a_cacheable_upgrade_keeps_the_previous_mirror() {
     let mock = full_document_mock(&mut server, None).await;
 
     fail_next_mirror_save(&mirror.path());
-    fetch_release_age_upgrade("acme", &mirror.opts(), true).await.expect("upgrade");
+    fetch_release_age_upgrade("acme", &mirror.opts(), MirrorAccess::ReadWrite)
+        .await
+        .expect("upgrade");
     mock.assert_async().await;
 
     let headers = load_meta_headers(&mirror.path()).expect("previous mirror remains");
@@ -217,7 +233,8 @@ async fn an_unsolicited_304_to_an_upgrade_leaves_the_abbreviated_mirror_alone() 
         .create_async()
         .await;
 
-    let error = fetch_release_age_upgrade("acme", &mirror.opts(), true).await
+    let error = fetch_release_age_upgrade("acme", &mirror.opts(), MirrorAccess::ReadWrite)
+        .await
         .expect_err("an unsolicited 304 cannot upgrade");
     assert!(
         matches!(error, crate::FetchMetadataError::NotModifiedWithoutCache { .. }),

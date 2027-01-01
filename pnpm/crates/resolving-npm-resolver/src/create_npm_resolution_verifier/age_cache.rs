@@ -41,6 +41,7 @@ impl NpmResolutionVerifier {
         // document can clamp timestamps to its own release window.
         if cfg!(target_family = "wasm")
             || self.metadata.offline
+            || self.metadata.is_preview()
             || !self.metadata.auth_headers.is_empty()
             || pin.revision.is_some()
             || self.routing.is_pnpr_registry(registry)

@@ -42,7 +42,10 @@ use super::{
     install::{
         InstallArgs,
         InstallCommandArgs,
-        preview::InstallPreview,
+        preview::{
+            AddPreview,
+            InstallPreview,
+        },
     },
     pipelines::{
         AddPipeline,
@@ -58,7 +61,7 @@ use super::{
         ReporterType,
         reporter_emit,
     },
-    runtime_build_peers::add_node_peers_for_project_runtime,
+    runtime_build_peers::plan_node_peers_for_project_runtime,
     update::UpdateArgs,
     update_notifier,
     workspace_option::workspace_link_root,
@@ -104,20 +107,32 @@ pub(super) fn add<'a>(ctx: &RunCtx<'a>, mut args: AddArgs) -> miette::Result<Com
     Ok(Box::pin(async move {
         let (config_root, recursive_sort) =
             prepare_add_config(&args, cfg, dir, cli_dir, reporter, config_dependencies.is_none())?;
-        let update_check = update_notifier::spawn(cfg, reporter_emit(reporter));
-        let pipeline = AddPipeline {
-            args,
-            cfg,
-            config_root,
-            prefix: dir.to_path_buf(),
-            manifest_path: manifest_path.to_path_buf(),
-            recursive_sort,
-            config_dependencies,
-            ecosystem_packages,
+        let preview = args.install.preview.report.clone();
+        let update_check = if preview.is_none() {
+            update_notifier::spawn(cfg, reporter_emit(reporter))
+        } else {
+            None
         };
-        let added = Box::pin(pipeline.run::<CliReporter>()).await;
+        let added = Box::pin(
+            AddPipeline {
+                args,
+                cfg,
+                config_root,
+                prefix: dir.to_path_buf(),
+                manifest_path: manifest_path.to_path_buf(),
+                recursive_sort,
+                config_dependencies,
+                ecosystem_packages,
+            }
+            .run::<CliReporter>(),
+        )
+        .await;
         update_notifier::settle(update_check);
-        added
+        added?;
+        if let Some(preview) = preview {
+            preview.print()?;
+        }
+        Ok(())
     }))
 }
 
@@ -136,6 +151,12 @@ fn route_package_specifiers(args: &mut AddArgs) -> miette::Result<Vec<EcosystemP
         plan.take_rust_toolchains()?;
     }
     check_specifier_combination(args, &plan)?;
+    if args.install.preview.dry_run {
+        if !plan.ecosystem_packages.is_empty() {
+            miette::bail!("pnpm add --dry-run only supports package manifest dependencies");
+        }
+        args.install.preview.report = Some(AddPreview::default());
+    }
     if args.dependency_options.save_tool() {
         check_tool_selectors(&plan)?;
     } else {
@@ -165,20 +186,32 @@ fn prepare_add_config(
     }
     args.install.lockfile_dir.apply_to(cfg, dir);
     args.apply_cli_config(cfg);
-    let config_root = derive_config_root(&mut *cfg, dir, reporter)
-        .wrap_err("derive workspace root and package manager policy")?;
-    // `allowBuilds` is persisted to `pnpm-workspace.yaml`, which stays
-    // at the workspace root even when `lockfileDir` moved the config
-    // root elsewhere.
+    let preview = args.install.preview.dry_run;
+    let config_root = if preview {
+        super::add::allow_build::preview_allow_build(cfg, &args.install.allow_build)?;
+        super::pipelines::preview_config_root(cfg, dir, reporter)?
+    } else {
+        derive_config_root(&mut *cfg, dir, reporter)
+            .wrap_err("derive workspace root and package manager policy")?
+    };
     let allow_build_root = cfg.workspace_dir.clone().unwrap_or_else(|| config_root.clone());
-    apply_allow_build(cfg, &args.install.allow_build, ApprovalStore::Workspace(&allow_build_root))?;
+    if !preview {
+        apply_allow_build(
+            cfg,
+            &args.install.allow_build,
+            ApprovalStore::Workspace(&allow_build_root),
+        )?;
+    }
     if !cfg.recursive
         && !args.target.config
         && let Some(node_range) = added_node_runtime(&args.package_names)
     {
-        let added = add_node_peers_for_project_runtime(cfg, &allow_build_root, dir, &node_range)?;
+        let added = plan_node_peers_for_project_runtime(cfg, &allow_build_root, dir, &node_range)?;
+        if !preview {
+            added.save(&allow_build_root)?;
+            added.report();
+        }
         added.apply_to(cfg);
-        added.report();
     }
     Ok((config_root, recursive_sort))
 }

@@ -44,33 +44,26 @@ impl TarballResolver {
         if freshness == Freshness::Unusable
             || !self.may_cache(&record.tarball, normalized_bare_specifier)
         {
-            http_cache::remove(cache_dir, normalized_bare_specifier);
+            self.forget_http_cache(normalized_bare_specifier);
             return Ok(None);
         }
         let Some(reused) =
             self.reuse_resolution(wanted_dependency, normalized_bare_specifier, &record).await
         else {
-            http_cache::remove(cache_dir, normalized_bare_specifier);
+            self.forget_http_cache(normalized_bare_specifier);
             return Ok(None);
         };
         if freshness == Freshness::Fresh {
             return Ok(Some(reused));
         }
-        self.revalidate_http_cache(
-            wanted_dependency,
-            normalized_bare_specifier,
-            cache_dir,
-            record,
-            reused,
-        )
-        .await
+        self.revalidate_http_cache(wanted_dependency, normalized_bare_specifier, record, reused)
+            .await
     }
 
     async fn revalidate_http_cache(
         &self,
         wanted_dependency: &WantedDependency,
         normalized_bare_specifier: &str,
-        cache_dir: &Path,
         record: TarballResolutionRecord,
         reused: ResolveResult,
     ) -> Result<Option<ResolveResult>, ResolveError> {
@@ -90,11 +83,13 @@ impl TarballResolver {
                 if response.final_url != record.final_url
                     || http_cache::varies_between_requests(&response.cache_headers)
                 {
-                    http_cache::remove(cache_dir, normalized_bare_specifier);
+                    self.forget_http_cache(normalized_bare_specifier);
                     return Ok(None);
                 }
-                let renewed = record.renewed(&response.cache_headers, http_cache::now_ms());
-                http_cache::store(cache_dir, &renewed);
+                if let Some(cache_dir) = self.writable_http_cache_dir(normalized_bare_specifier) {
+                    let renewed = record.renewed(&response.cache_headers, http_cache::now_ms());
+                    http_cache::store(cache_dir, &renewed);
+                }
                 Ok(Some(reused))
             }
             TarballResolutionFetch::Resolved(resolved) => {
@@ -119,7 +114,7 @@ impl TarballResolver {
         resolved_url: &str,
         resolved: &ResolvedTarball,
     ) {
-        let Some(cache_dir) = self.http_cache_dir(normalized_bare_specifier) else {
+        let Some(cache_dir) = self.writable_http_cache_dir(normalized_bare_specifier) else {
             return;
         };
         if !self.may_cache(resolved_url, normalized_bare_specifier)
@@ -141,6 +136,19 @@ impl TarballResolver {
         );
     }
 
+    fn forget_http_cache(&self, url: &str) {
+        if let Some(cache_dir) = self.writable_http_cache_dir(url) {
+            http_cache::remove(cache_dir, url);
+        }
+    }
+
+    fn writable_http_cache_dir(&self, url: &str) -> Option<&Path> {
+        if self.fetch_context.as_ref()?.cache.preview_dir.is_some() {
+            return None;
+        }
+        self.http_cache_dir(url)
+    }
+
     /// The cache dir for records about `url`, or `None` when nothing may be
     /// cached for it. A record holds the resource's integrity, which a
     /// lockfile that pins tars cannot use.
@@ -151,7 +159,7 @@ impl TarballResolver {
         {
             return None;
         }
-        ctx.cache_dir.as_deref()
+        ctx.cache.http_dir.as_deref()
     }
 
     /// A response fetched with credentials is never reused without asking

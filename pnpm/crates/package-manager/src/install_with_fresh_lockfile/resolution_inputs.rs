@@ -16,7 +16,6 @@ use pnpm_resolving_resolver_base::{
 use pnpm_store_dir::{
     SharedReadonlyStoreIndex,
     SharedVerifiedFilesCache,
-    StoreDir,
     StoreIndexWriter,
 };
 use pnpm_tarball::{
@@ -61,7 +60,7 @@ pub(crate) struct ImporterVersionSeeds<'a> {
 }
 
 pub(crate) struct ResolverStoreContext<'a> {
-    pub dir: &'a StoreDir,
+    pub preview: Option<&'a crate::preview_store::PreviewStore>,
     pub index: Option<&'a SharedReadonlyStoreIndex>,
     pub index_writer: &'a Arc<StoreIndexWriter>,
     pub verified_files_cache: &'a SharedVerifiedFilesCache,

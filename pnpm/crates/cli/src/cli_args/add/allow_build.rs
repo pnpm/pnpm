@@ -116,13 +116,35 @@ pub(crate) fn apply_allow_build(
             .iter()
             .map(|&AllowBuildSelector { name, allowed }| (name, allowed)),
     )?;
-    for AllowBuildSelector { name, allowed } in selectors {
-        if matches!(store, ApprovalStore::Workspace(_)) {
-            config.workspace_permission_selectors.insert(name.to_string());
-        }
-        config.allow_builds.insert(name.to_string(), allowed);
+    match store {
+        ApprovalStore::Workspace(_) => merge_workspace_selectors(config, selectors),
+        ApprovalStore::GlobalPackages(_) => merge_selectors(config, selectors),
     }
     Ok(())
+}
+
+pub(crate) fn preview_allow_build(
+    config: &mut Config,
+    allow_build: &[String],
+) -> Result<(), AllowBuildError> {
+    let selectors = validate_allow_build(config, allow_build)?;
+    merge_workspace_selectors(config, selectors);
+    Ok(())
+}
+
+fn merge_workspace_selectors(config: &mut Config, selectors: Vec<AllowBuildSelector<'_>>) {
+    config.workspace_permission_selectors.extend(
+        selectors.iter().map(|selector| selector.name.to_string()),
+    );
+    merge_selectors(config, selectors);
+}
+
+fn merge_selectors(config: &mut Config, selectors: Vec<AllowBuildSelector<'_>>) {
+    config.allow_builds.extend(
+        selectors
+            .into_iter()
+            .map(|selector| (selector.name.to_string(), selector.allowed)),
+    );
 }
 
 #[derive(Debug, Display, Error, Diagnostic)]

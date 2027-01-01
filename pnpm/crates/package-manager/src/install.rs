@@ -585,6 +585,7 @@ pub type WorkspaceDependenciesInstalled =
 #[derive(Default, Clone)]
 pub struct SharedInstallCaches {
     pub packuments: Arc<InMemoryPackageMetaCache>,
+    preview_packuments: Arc<std::sync::OnceLock<Arc<InMemoryPackageMetaCache>>>,
     pub verifier_lookups: pnpm_resolving_npm_resolver::VerifierLookups,
     pub fetch: pnpm_deps_restorer::SharedFetchCaches,
 }

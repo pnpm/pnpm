@@ -46,7 +46,6 @@ use pnpm_resolving_tarball_resolver::{
 use pnpm_store_dir::{
     SharedReadonlyStoreIndex,
     SharedVerifiedFilesCache,
-    StoreDir,
     StoreIndex,
     StoreIndexWriter,
 };
@@ -60,6 +59,7 @@ use std::{
 /// The store index the resolver chain and the install pass share, plus
 /// the batched writer both feed rows into.
 pub(super) struct StoreIndexHandles {
+    pub preview: Option<crate::preview_store::PreviewStore>,
     pub index: Option<SharedReadonlyStoreIndex>,
     pub writer: Arc<StoreIndexWriter>,
     pub writer_task: tokio::task::JoinHandle<Result<(), pnpm_store_dir::StoreIndexError>>,
@@ -107,13 +107,14 @@ impl StoreCaches {
 /// WAL / SHM sidecar under the read-only root).
 pub(super) async fn open_store_index_handles(
     config: &Config,
-    store_dir: &StoreDir,
+    preview: Option<crate::preview_store::PreviewStore>,
     caches: StoreCaches,
 ) -> StoreIndexHandles {
-    let index = StoreIndex::open_shared(store_dir, config.frozen_store).await;
+    let read_only = config.frozen_store || preview.is_some();
+    let index = StoreIndex::open_shared(&config.store_dir, config.frozen_store).await;
     let (writer, writer_task) =
-        StoreIndexWriter::spawn_for(store_dir, config.frozen_store, config.store_index_format);
-    StoreIndexHandles { index, writer, writer_task, caches }
+        StoreIndexWriter::spawn_for(&config.store_dir, read_only, config.store_index_format);
+    StoreIndexHandles { preview, index, writer, writer_task, caches }
 }
 
 #[derive(Default)]
@@ -317,7 +318,10 @@ impl ResolverChainInputs<'_> {
         .with_fetch_context(GitFetchContext {
             source_cache: Arc::clone(self.fetching.git_sources),
             http_client: Arc::clone(self.fetching.http_client),
-            store_dir: std::borrow::Cow::Owned(self.store.dir.clone()),
+            store_dir: std::borrow::Cow::Owned(
+                crate::preview_store::PreviewStore::archive_dir(self.store.preview, self.config)
+                    .clone(),
+            ),
             store_index_writer: Some(Arc::clone(self.store.index_writer)),
             auth_headers: Arc::clone(self.fetching.auth_headers),
             retry_opts: self.retry_opts(),
@@ -346,12 +350,15 @@ impl ResolverChainInputs<'_> {
                     self.project.lockfile,
                     self.config.lockfile_integrity_target,
                 )),
-                cache_dir: Some(self.config.cache_dir.clone()),
+                cache: pnpm_resolving_tarball_resolver::TarballCache {
+                    http_dir: Some(self.config.cache_dir.clone()),
+                    preview_dir: self.store.preview.map(|store| store.dir.clone()),
+                },
                 integrity_target: self.config.lockfile_integrity_target,
                 store: pnpm_tarball::ArchiveStoreContext {
                     strict_pkg_content_check: false,
                     prefetched_cas_paths: None,
-                    dir: std::borrow::Cow::Owned(self.store.dir.clone()),
+                    dir: std::borrow::Cow::Owned(self.config.store_dir.clone()),
                     index_writer: Some(Arc::clone(self.store.index_writer)),
                     index: self.store.index.cloned(),
                     verify_integrity: self.config.verify_store_integrity,

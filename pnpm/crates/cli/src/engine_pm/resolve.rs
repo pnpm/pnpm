@@ -6,8 +6,9 @@
 
 use crate::{
     config_deps::{
+        EngineLookup,
         ResolvedEngine,
-        resolve_engine_version,
+        resolve_engine,
     },
     engine_pm::{
         channel::PackageManager,
@@ -25,8 +26,9 @@ pub(crate) async fn resolve_release(
     pm: PackageManager,
     package: &str,
     version_spec: &str,
+    lookup: EngineLookup,
 ) -> miette::Result<ResolvedEngine> {
-    resolve_engine_version(config, package, version_spec).await
+    resolve_engine(config, package, version_spec, lookup).await
         .wrap_err_with(|| format!("resolve {}@{version_spec}", pm.name()))?
         .ok_or_else(|| EngineError::cannot_resolve(pm, version_spec.to_owned()).into())
 }

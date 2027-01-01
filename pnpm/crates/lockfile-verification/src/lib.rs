@@ -51,6 +51,7 @@ pub use verify_lockfile_resolutions::{
     RESOLUTION_SHAPE_MISMATCH_VIOLATION_CODE,
     ReplacedCandidate,
     ReplacedEntries,
+    VerificationCacheMode,
     VerifiedOfflineLockfile,
     VerifyLockfileResolutionsOptions,
     can_trust_prepared_policy,
@@ -68,6 +69,7 @@ pub use verify_lockfile_resolutions::{
     verify_lockfile_local_resolutions,
     verify_lockfile_resolution_shapes,
     verify_lockfile_resolutions,
+    verify_lockfile_resolutions_with_cache,
     with_offline_check_cache_identities,
 };
 

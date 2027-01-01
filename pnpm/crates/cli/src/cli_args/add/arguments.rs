@@ -133,6 +133,8 @@ pub struct AddTargetArgs {
 #[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm add`'s CLI options")]
 pub struct AddInstallArgs {
     #[clap(flatten)]
+    pub(crate) preview: AddPreviewArgs,
+    #[clap(flatten)]
     pub dedupe: crate::cli_args::install_options::AutoDedupeArgs,
     /// Package names allowed to run lifecycle (build) scripts during this
     /// install, appended to `allowBuilds`. Prefix a name with `!` to deny
@@ -157,4 +159,30 @@ pub struct AddInstallArgs {
     /// platforms, use `--os` / `--cpu` / `--libc`.
     #[clap(long)]
     pub force: bool,
+}
+
+#[derive(Debug, Clone, clap::Args)]
+pub(crate) struct AddPreviewArgs {
+    /// With --json, preview manifest and lockfile changes without applying them.
+    #[clap(long, requires = "json")]
+    pub dry_run: bool,
+    /// With --dry-run, print proposed changes as JSON.
+    #[clap(long, requires = "dry_run")]
+    pub json: bool,
+    #[clap(skip)]
+    pub(crate) report: Option<crate::cli_args::install::preview::AddPreview>,
+}
+
+impl super::AddArgs {
+    pub(crate) fn requests_preview(&self) -> miette::Result<bool> {
+        let preview = &self.install.preview;
+        // A negated flag satisfies clap's presence check.
+        if preview.json != preview.dry_run {
+            miette::bail!("pnpm add requires --dry-run and --json together");
+        }
+        if preview.dry_run && (self.target.global || self.target.config) {
+            miette::bail!("pnpm add --dry-run cannot be combined with --global or --config");
+        }
+        Ok(preview.dry_run)
+    }
 }

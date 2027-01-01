@@ -16,7 +16,6 @@ use super::{
         InstallFamily,
         RootExclusion,
         select_install_family,
-        select_install_family_plan,
     },
 };
 use crate::{
@@ -58,7 +57,15 @@ pub(crate) struct AddPipeline {
 impl AddPipeline {
     pub(crate) async fn run<Reporter: self::Reporter + 'static>(self) -> miette::Result<()> {
         let root_config = (&*self.manifest_path, &mut *self.cfg, &*self.config_root);
-        prepare_root_config::<Reporter>(root_config, (false, RuntimePolicy::Config(false))).await?;
+        let runtime = if self.args.install.preview.dry_run {
+            RuntimePolicy::AddPreview
+        } else {
+            RuntimePolicy::Config(false)
+        };
+        prepare_root_config::<Reporter>(root_config, (false, runtime)).await?;
+        if self.args.install.preview.dry_run && self.cfg.pnpr_server.is_some() {
+            return Err(super::super::install::DryRunIncompatibleWithPnpr.into());
+        }
         if !self.ecosystem_packages.is_empty() {
             return EcosystemAdd {
                 args: self.args,
@@ -71,20 +78,39 @@ impl AddPipeline {
             .run::<Reporter>()
             .await;
         }
-        // `--config` targets the workspace's configuration dependencies, not
-        // any project's manifest, so it bypasses project selection entirely.
-        let plan = if self.config_dependencies.is_some() {
-            InstallFamilyPlan::Single
-        } else {
-            select_install_family_plan::<Reporter>(
-                self.cfg,
-                &self.prefix,
-                &self.manifest_path,
-                self.recursive_sort,
-                RootExclusion::Auto,
-            )?
-        };
+        let plan = self.select_plan::<Reporter>()?;
+        // Each project must see catalog entries proposed by the preceding projects.
+        if matches!(plan, InstallFamilyPlan::PerProject(_))
+            && self.args.install.preview.dry_run
+            && (self.cfg.catalog_prune
+                || self.cfg.catalog_mode != pnpm_config::CatalogMode::Manual
+                || self.args.effective_save_catalog_name(self.cfg).is_some())
+        {
+            self.cfg.workspace_concurrency = 1;
+        }
         self.run_plan::<Reporter>(plan).await
+    }
+
+    fn select_plan<Reporter: self::Reporter>(&self) -> miette::Result<InstallFamilyPlan> {
+        if self.config_dependencies.is_some() {
+            return Ok(InstallFamilyPlan::Single);
+        }
+        let family = select_install_family::<Reporter>(
+            self.cfg,
+            &self.prefix,
+            &self.manifest_path,
+            self.recursive_sort,
+            RootExclusion::Auto,
+            false,
+        )?;
+        if let Some(unmatched) = family.unmatched {
+            return Err(if self.args.install.preview.dry_run {
+                unmatched.into_error().into()
+            } else {
+                unmatched.report()
+            });
+        }
+        Ok(family.plan)
     }
 
     pub(super) async fn run_plan<Reporter: self::Reporter + 'static>(
@@ -101,8 +127,11 @@ impl AddPipeline {
                     projects: *projects,
                     require_lockfile: false,
                     http_client: None,
-                    prune_excludes: Some(pnpm_package_manager::MatureExclusions::Prune),
-                    sync_injected_deps: !self.args.install.lockfile_only,
+                    prune_excludes: (!self.args.install.preview.dry_run).then_some(
+                        pnpm_package_manager::MatureExclusions::Prune,
+                    ),
+                    sync_injected_deps: !self.args.install.lockfile_only
+                        && !self.args.install.preview.dry_run,
                     pipelined: false,
                 }
                 .run::<Reporter, _, _>(|state| {

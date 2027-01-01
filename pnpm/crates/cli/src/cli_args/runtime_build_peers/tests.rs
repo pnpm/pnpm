@@ -1,6 +1,6 @@
 use super::{
-    add_node_peers_for_project_runtime,
     add_node_peers_to_approved_builds,
+    plan_node_peers_for_project_runtime,
 };
 use pnpm_config::Config;
 use pretty_assertions::assert_eq;
@@ -256,7 +256,7 @@ fn switching_a_project_to_another_node_version_adds_the_peer_to_every_approved_b
     config.allow_builds.insert("native-dep".to_string(), true);
     config.allow_builds.insert("denied-dep".to_string(), false);
 
-    let unchanged = add_node_peers_for_project_runtime(
+    let unchanged = plan_node_peers_for_project_runtime(
         &config,
         dir.path(),
         &dir.path().join("app-a"),
@@ -266,9 +266,13 @@ fn switching_a_project_to_another_node_version_adds_the_peer_to_every_approved_b
     unchanged.apply_to(&mut config);
     assert_eq!(config.package_extensions, None);
 
-    add_node_peers_for_project_runtime(&config, dir.path(), &dir.path().join("app-a"), "22")
-        .map(drop)
-        .unwrap();
+    let peers =
+        plan_node_peers_for_project_runtime(&config, dir.path(), &dir.path().join("app-a"), "22")
+            .unwrap();
+    peers.apply_to(&mut config);
+    assert!(config.package_extensions.unwrap().contains_key("native-dep"));
+    assert_eq!(workspace_yaml(dir.path()).get("packageExtensions"), None);
+    peers.save(dir.path()).unwrap();
 
     let yaml = workspace_yaml(dir.path());
     assert_eq!(yaml["packageExtensions"]["native-dep"]["peerDependencies"]["node"], "*");

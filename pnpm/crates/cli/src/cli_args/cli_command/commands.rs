@@ -553,6 +553,7 @@ impl CliCommand {
 
     pub(crate) fn prints_json_errors(&self) -> bool {
         match self {
+            CliCommand::Add(args) => args.install.preview.json,
             CliCommand::Install(args) => args.json,
             CliCommand::Publish(args) => args.flags.output.json,
             CliCommand::Stage(args) => args.flags.output.json,

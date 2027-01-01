@@ -1,3 +1,8 @@
+pub(crate) use add::AddPreview;
+
+mod add;
+use add::Edits;
+
 use crate::state::State;
 use pnpm_package_manager::{
     InstallPreviewDiff,
@@ -31,14 +36,20 @@ impl InstallPreview {
     }
 
     pub(crate) fn print(&self) {
+        self.print_report(None);
+    }
+
+    fn print_report(&self, edits: Option<&Edits>) {
         let diffs = self.0.lock().expect("install preview");
         let preview = Preview {
             schema_version: 1,
-            has_changes: diffs
-                .values()
-                .any(|diff| {
-                    !diff.lockfile.is_empty() || !diff.resolved_importers.is_empty()
-                }),
+            edits,
+            has_changes: edits.is_some_and(Edits::has_changes)
+                || diffs
+                    .values()
+                    .any(|diff| {
+                        !diff.lockfile.is_empty() || !diff.resolved_importers.is_empty()
+                    }),
             lockfiles: diffs
                 .iter()
                 .map(|(dir, preview)| {
@@ -65,6 +76,8 @@ struct Preview<'a> {
     schema_version: u32,
     has_changes: bool,
     lockfiles: BTreeMap<&'a str, LockfileChanges<'a>>,
+    #[serde(flatten)]
+    edits: Option<&'a Edits>,
 }
 
 #[derive(Serialize)]

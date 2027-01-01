@@ -33,10 +33,15 @@ async fn selected_add_merges_catalog_updates_in_command_order() {
 
     let packages = ["foo".to_string()];
     let (add, owned) = test_add(config, &http_client, &packages, Some("default"));
-    let prepared =
-        prepare_selected_manifests::<SilentReporter>(&mut projects, &indices, add, &owned)
-            .await
-            .expect("prepare selected manifests");
+    let prepared = prepare_selected_manifests::<SilentReporter>(
+        &mut projects,
+        &indices,
+        add,
+        &owned,
+        crate::add::AddResolution::new(add.config),
+    )
+    .await
+    .expect("prepare selected manifests");
 
     assert_eq!(dependency_specifier(&projects[0].manifest, "foo"), Some("1.0.0"));
     assert_eq!(dependency_specifier(&projects[1].manifest, "foo"), Some("catalog:"));

@@ -74,9 +74,11 @@ pub(super) async fn maybe_upgrade_abbreviated_meta_for_release_age<Cache: Packag
     // it recorded the full document: an entity tag and a `Last-Modified` date
     // describe one representation.
     let fetch_opts = upgrade_fetch_options(ctx, opts.registry);
-    let _write_guard =
-        (!opts.request.dry_run).then(|| ctx.metadata.fetch_locker.begin_mirror_write(cache_key));
-    let upgraded = fetch_release_age_upgrade(&spec.name, &fetch_opts, !opts.request.dry_run).await;
+    let mirror_access = ctx.mirror_access(opts);
+    let _write_guard = mirror_access
+        .allows_writes()
+        .then(|| ctx.metadata.fetch_locker.begin_mirror_write(cache_key));
+    let upgraded = fetch_release_age_upgrade(&spec.name, &fetch_opts, mirror_access).await;
     match upgraded {
         Ok(upgraded) => {
             let meta = Arc::new(upgraded);

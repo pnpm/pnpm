@@ -55,7 +55,9 @@ pub(super) async fn prepare_selected_add<Reporter: self::Reporter>(
     add: AddOptions<'_>,
     owned: &AddOwned,
 ) -> Result<SelectedAddPreparation, AddError> {
-    let prepared = prepare_selected_manifests::<Reporter>(projects, indices, add, owned).await?;
+    let resolution = AddResolution::new(add.config);
+    let prepared =
+        prepare_selected_manifests::<Reporter>(projects, indices, add, owned, resolution).await?;
     write_workspace_catalogs_selected(
         add.config,
         &prepared.workspace_dir,
@@ -72,7 +74,27 @@ pub(super) async fn prepare_single_add<Reporter: self::Reporter>(
     manifest: &mut PackageManifest,
 ) -> Result<SingleAddPreparation, AddError> {
     let resolution = AddResolution::new(add.config);
-    let catalog_ctx = read_catalog_ctx(manifest, add.config)?;
+    let catalogs = read_catalog_ctx(manifest, add.config)?;
+    let preparation =
+        prepare_single_manifest::<Reporter>(add, owned, manifest, resolution, catalogs).await?;
+    write_workspace_catalogs(
+        add.config,
+        Some(&preparation.catalog_ctx.workspace_dir),
+        &preparation.prepared.updated_catalogs,
+        None,
+        manifest,
+    )
+    .map_err(AddError::WriteWorkspaceManifest)?;
+    Ok(preparation)
+}
+
+pub(super) async fn prepare_single_manifest<'a, Reporter: self::Reporter>(
+    add: AddOptions<'a>,
+    owned: &AddOwned,
+    manifest: &mut PackageManifest,
+    resolution: AddResolution<'a>,
+    catalog_ctx: AddCatalogCtx,
+) -> Result<SingleAddPreparation, AddError> {
     let mut workspace_projects =
         walk_workspace_for_add(add, owned, &catalog_ctx.catalogs, manifest);
     let workspace_packages =
@@ -93,7 +115,7 @@ pub(super) async fn prepare_single_add<Reporter: self::Reporter>(
         owned.dependency_groups.as_deref(),
     )
     .await?;
-    write_prepared_catalogs(add.config, &catalog_ctx, &prepared, manifest)?;
+    validate_prepared_catalogs(add.config, &catalog_ctx, &prepared, manifest)?;
     if let Some(projects) = &mut workspace_projects {
         crate::install::replace_project_manifest(projects, manifest);
     }
@@ -105,11 +127,7 @@ pub(super) async fn prepare_single_add<Reporter: self::Reporter>(
         tool_resolver: resolution.into_tool_resolver(),
     })
 }
-/// Write the new catalog entries to `pnpm-workspace.yaml` before the install
-/// so the resolver reads them back and the lockfile's `catalogs:` snapshot
-/// records the resolved versions. The same write runs the
-/// `catalog.unused: prune` pass when configured.
-fn write_prepared_catalogs(
+fn validate_prepared_catalogs(
     config: &Config,
     catalog_ctx: &AddCatalogCtx,
     prepared: &PreparedManifest,
@@ -122,15 +140,7 @@ fn write_prepared_catalogs(
         manifest,
         &prepared.catalog_references,
         CatalogPlan { config, catalogs: &catalogs, has_edits },
-    )?;
-    write_workspace_catalogs(
-        config,
-        Some(&catalog_ctx.workspace_dir),
-        &prepared.updated_catalogs,
-        None,
-        manifest,
     )
-    .map_err(AddError::WriteWorkspaceManifest)
 }
 /// The workspace projects, walked only when resolving the selectors reads them.
 fn walk_workspace_for_add(
@@ -226,11 +236,12 @@ pub(super) struct AddCatalogCtx {
     pub(super) workspace_dir: PathBuf,
     pub(super) prefix: String,
 }
-pub(super) async fn prepare_selected_manifests<Reporter: self::Reporter>(
+pub(super) async fn prepare_selected_manifests<'a, Reporter: self::Reporter>(
     projects: &mut [pnpm_workspace::Project],
     selected_indices: &[usize],
-    add: AddOptions<'_>,
+    add: AddOptions<'a>,
     owned: &AddOwned,
+    resolution: AddResolution<'a>,
 ) -> Result<SelectedAddPreparation, AddError> {
     let first_index = *selected_indices.first().expect("selected add requires a project");
     let catalog_ctx = read_catalog_ctx(&projects[first_index].manifest, add.config)?;
@@ -240,7 +251,6 @@ pub(super) async fn prepare_selected_manifests<Reporter: self::Reporter>(
     // project: the picker is created on first use (a selection that resolves
     // no `latest` tag never builds one), and the shared caches keep the same
     // package from being fetched once per project.
-    let resolution = AddResolution::new(add.config);
     // Indexed once, before the loop mutates any manifest: a
     // `workspace:` request saved into project A resolves against the
     // versions the projects declared on entry, not against a sibling
@@ -321,7 +331,9 @@ pub(super) async fn prepare_manifest<Reporter: self::Reporter>(
         })
         .collect();
 
-    emit_initial_package_manifest::<Reporter>(manifest);
+    if inputs.resolution.preview_store.is_none() {
+        emit_initial_package_manifest::<Reporter>(manifest);
+    }
 
     for dependency in &resolved_dependencies {
         save_dependency(manifest, dependency, dependency_groups)?;

@@ -6,6 +6,14 @@ fn url_scrubbing_leaves_non_urls_alone() {
         assert_eq!(crate::add::aliasless::strip_url_query_and_fragment(text), text);
     }
 }
+#[test]
+fn url_scrubbing_keeps_unicode_before_a_scheme() {
+    assert_eq!(
+        crate::add::aliasless::strip_url_query_and_fragment("éhttps://example.invalid/path?secret"),
+        "éhttps://example.invalid/path",
+    );
+}
+
 /// An `@` past the authority belongs to the path or query, and must not
 /// make an otherwise safe URL fail closed.
 #[test]

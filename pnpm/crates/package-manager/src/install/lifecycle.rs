@@ -42,19 +42,23 @@ use std::{
     sync::Mutex,
 };
 
-/// Walk every workspace project's `package.json`. Returns `Ok(None)`
-/// when no `pnpm-workspace.yaml` exists in (or above) `workspace_root`,
-/// the install isn't a workspace install, so the caller should use
-/// the top-level `Install.manifest` as its only importer and pass
-/// `None` for the `workspace:`-spec lookup.
+/// A preview can derive workspace patterns from the root package.json
+/// without creating the workspace file.
 pub(crate) fn load_workspace_projects(
     workspace_root: &std::path::Path,
     workspace_manifest: Option<&pnpm_workspace::WorkspaceManifest>,
     config: &Config,
 ) -> Result<Option<Vec<pnpm_workspace::Project>>, pnpm_workspace::FindWorkspaceProjectsError> {
-    let Some(manifest) = workspace_manifest else { return Ok(None) };
+    let patterns = match workspace_manifest {
+        Some(manifest) => pnpm_workspace::workspace_package_patterns(manifest),
+        None if config.workspace_dir.as_deref() == Some(workspace_root) => {
+            let Some(patterns) = &config.workspace_package_patterns else { return Ok(None) };
+            patterns.clone()
+        }
+        None => return Ok(None),
+    };
     let options = pnpm_workspace::FindWorkspaceProjectsOpts {
-        patterns: Some(pnpm_workspace::workspace_package_patterns(manifest)),
+        patterns: Some(patterns),
         ignored_directories: config.managed_directories(),
     };
     let paths = pnpm_workspace::find_workspace_project_manifests(workspace_root, &options)?;

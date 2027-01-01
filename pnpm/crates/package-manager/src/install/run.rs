@@ -123,7 +123,7 @@ where
         Box::pin(self.run_inner_with_tool_resolver::<Reporter>(options, None)).await
     }
 
-    async fn run_inner_with_tool_resolver<Reporter: self::Reporter + 'static>(
+    pub(crate) async fn run_inner_with_tool_resolver<Reporter: self::Reporter + 'static>(
         self,
         options: InstallRunOptions<'a, '_>,
         tool_resolver: Option<crate::SharedToolResolver>,

@@ -135,6 +135,7 @@ impl InstallFamilyPlan {
 
 #[derive(Clone, Copy)]
 enum RuntimePolicy<'a> {
+    AddPreview,
     Config(bool),
     Install(&'a super::install::InstallMaterializationArgs),
 }
@@ -147,6 +148,7 @@ where
     Reporter: self::Reporter,
 {
     let no_runtime = match runtime_policy {
+        RuntimePolicy::AddPreview => false,
         RuntimePolicy::Config(no_runtime) => no_runtime,
         RuntimePolicy::Install(args) => args.no_runtime,
     };
@@ -161,6 +163,7 @@ where
         check_root_project_engine(manifest_path, config, Reporter::emit)?;
     }
     let mode = match runtime_policy {
+        RuntimePolicy::AddPreview => pnpm_env_installer::ConfigDepsInstallMode::Preview,
         RuntimePolicy::Install(args) if args.entry_mode.preview().is_some() => {
             pnpm_env_installer::ConfigDepsInstallMode::Preview
         }

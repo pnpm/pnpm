@@ -23,8 +23,9 @@ use pnpm_lockfile_verification::{
     LocalResolutionPolicy,
     ReplacedCandidate,
     ReplacedEntries,
+    VerificationCacheMode,
     VerifyLockfileResolutionsOptions,
-    verify_lockfile_resolutions,
+    verify_lockfile_resolutions_with_cache,
 };
 use pnpm_package_manifest::safe_read_project_manifest_from_dir;
 use pnpm_resolving_resolver_base::ResolutionVerifier;
@@ -298,6 +299,7 @@ pub(super) struct SpawnVerificationGateOptions<'a> {
     pub(super) cache_dir: &'a Path,
     pub(super) replaced: Option<IsReplaced>,
     pub(super) repairs_lockfile: bool,
+    pub(super) cache_mode: VerificationCacheMode,
     pub(super) local_policy: LocalResolutionPolicy,
 }
 
@@ -321,11 +323,12 @@ impl LockfileVerificationGate {
             exotic_subdeps,
             replaced,
             repairs_lockfile,
+            cache_mode,
             local_policy,
             ..
         } = options;
         Some(Self(tokio::spawn(async move {
-            verify_lockfile_resolutions::<Reporter>(
+            verify_lockfile_resolutions_with_cache::<Reporter>(
                 &lockfile,
                 &verifiers,
                 &VerifyLockfileResolutionsOptions {
@@ -338,6 +341,7 @@ impl LockfileVerificationGate {
                     exotic_subdeps,
                     local_policy: Some(local_policy),
                 },
+                cache_mode,
             )
             .await
         })))

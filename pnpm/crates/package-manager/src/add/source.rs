@@ -26,6 +26,8 @@ pub(super) fn collect_dependency_warnings(
     if let Some(prev_spec) =
         prev_specifier.filter(|spec| !is_same_source(spec, package_selector, package_name))
     {
+        let prev_spec = display_selector(prev_spec);
+        let package_selector = display_selector(package_selector);
         warnings.push(LogEvent::Pnpm(PnpmLog {
             level: LogLevel::Warn,
             message: format!(
@@ -35,6 +37,15 @@ pub(super) fn collect_dependency_warnings(
         }));
     }
     warnings
+}
+
+fn display_selector(selector: &str) -> String {
+    let sanitized = pnpm_network::redact_specifier_for_display(selector);
+    if sanitized.contains("://") {
+        super::aliasless::redact_url_token(&sanitized)
+    } else {
+        sanitized
+    }
 }
 
 fn get_specifier_source(spec: &str, alias: &str) -> String {

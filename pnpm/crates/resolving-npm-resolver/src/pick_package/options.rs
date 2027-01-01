@@ -2,6 +2,7 @@ use super::{
     PackageMetaCache,
     PackumentFetchLocker,
 };
+use crate::metadata_cache_policy::MirrorAccess;
 use jiff::Timestamp;
 use node_semver::Version;
 use pnpm_registry::Package;
@@ -49,6 +50,14 @@ pub struct PickPackageContext<'a, Cache: PackageMetaCache> {
 }
 
 impl<Cache: PackageMetaCache> PickPackageContext<'_, Cache> {
+    pub(super) fn mirror_access(&self, opts: &PickPackageOptions<'_>) -> MirrorAccess {
+        if opts.request.dry_run || self.metadata.meta_cache.is_preview_only() {
+            MirrorAccess::ReadOnly
+        } else {
+            MirrorAccess::ReadWrite
+        }
+    }
+
     pub(super) fn allows_missing_time(&self, registry: &str) -> bool {
         pnpm_resolving_resolver_base::allow_missing_release_time(
             self.pnpr_format.map(|format| format.registry_options),

@@ -187,6 +187,7 @@ impl NpmResolutionVerifier {
         let fetch = ReleaseRecordRequest {
             disk: RecordDiskAccess {
                 cache_dir: self.metadata.cache_dir.as_deref(),
+                read_only: self.metadata.is_preview(),
                 forbids_registry: self.metadata.offline,
                 // Verification has no package document this install, so a
                 // persisted gated record is reused only offline; online it is

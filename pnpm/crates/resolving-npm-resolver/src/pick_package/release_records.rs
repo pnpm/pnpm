@@ -70,6 +70,7 @@ pub(crate) enum AccessCheck {
 pub(crate) struct RecordDiskAccess<'ctx> {
     pub cache_dir: Option<&'ctx std::path::Path>,
     pub forbids_registry: bool,
+    pub read_only: bool,
     /// The access-check contract for reusing a persisted caller-gated
     /// record: reused only on [`AccessCheck::RegistryThisInstall`] (or
     /// offline), so a revoked caller gets the registry's refusal instead
@@ -155,7 +156,8 @@ impl ReleaseRecordRequest<'_> {
         }
         let (body, persistence) = self.download().await?;
         let record = self.parse(&body).map_err(ReleaseRecordError::Other)?;
-        if let Some(kind) = persistence.on_disk()
+        if !self.disk.read_only
+            && let Some(kind) = persistence.on_disk()
             && let Some(path) = self.disk_path(kind)
         {
             // A record that fails to persist is fetched again next time.
@@ -426,6 +428,7 @@ async fn release_record<Cache: PackageMetaCache>(
     let fetch = ReleaseRecordRequest {
         disk: RecordDiskAccess {
             cache_dir: ctx.metadata.cache_dir,
+            read_only: ctx.metadata.meta_cache.is_preview_only(),
             forbids_registry: ctx.cache_policy.network.forbids_registry(),
             access,
         },

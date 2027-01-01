@@ -373,6 +373,10 @@ enum MetadataDocument {
 }
 
 impl super::VerificationMetadataClient {
+    pub(super) fn is_preview(&self) -> bool {
+        self.meta_cache.as_ref().is_some_and(|cache| cache.is_preview_only())
+    }
+
     pub(super) async fn fetch_full_meta(
         &self,
         registry: &str,
@@ -421,7 +425,10 @@ impl super::VerificationMetadataClient {
         FetchFullMetadataCachedOptions {
             pnpr_format,
             registry,
-            cache_dir: self.cache_dir.as_deref(),
+            // Online packument fetches persist responses whenever a mirror path is set.
+            cache_dir: self.cache_dir
+                .as_deref()
+                .filter(|_| self.offline || !self.is_preview()),
             full_metadata,
             filter_metadata: false,
             offline: self.offline,
