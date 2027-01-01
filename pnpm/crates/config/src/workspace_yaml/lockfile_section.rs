@@ -52,7 +52,11 @@ impl WorkspaceSettings {
         settings.flatten_lockfile();
         settings.lockfile = None;
         crate::insert_set_fields(map, &settings);
-        map.insert("lockfile".to_owned(), Value::Object(remaining));
+        // An empty section would reset the fields that stay in it, which the
+        // hook never saw and so could not have kept.
+        let section =
+            if remaining.is_empty() { Value::Bool(true) } else { Value::Object(remaining) };
+        map.insert("lockfile".to_owned(), section);
         Ok(())
     }
 

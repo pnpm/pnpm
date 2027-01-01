@@ -975,7 +975,7 @@ fn lockfile_hook_delta_expands_new_fields_before_command_line_filtering() {
 fn lockfile_hook_new_fields_keep_the_section_enabled() {
     let mut delta = serde_json::json!({"lockfile": {"dir": "config/lock"}});
     WorkspaceSettings::expand_grouped_settings_delta(&mut delta).unwrap();
-    assert_eq!(delta, serde_json::json!({"lockfile": {}, "lockfileDir": "config/lock"}));
+    assert_eq!(delta, serde_json::json!({"lockfile": true, "lockfileDir": "config/lock"}));
 }
 
 #[test]
