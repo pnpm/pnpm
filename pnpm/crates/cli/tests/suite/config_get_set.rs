@@ -1219,8 +1219,12 @@ fn setting_a_lockfile_git_branch_field_keeps_the_scalar_enabled() {
         .with_args(["config", "set", "--location=project", "lockfile.gitBranch.merge", "true"])
         .assert()
         .success();
-    for (key, expected) in [("gitBranchLockfile", "true\n"), ("mergeGitBranchLockfiles", "true\n")]
-    {
+    for (key, expected) in [
+        ("gitBranchLockfile", "true\n"),
+        ("mergeGitBranchLockfiles", "true\n"),
+        ("lockfile.gitBranch.enabled", "true\n"),
+        ("lockfile.gitBranch.merge", "true\n"),
+    ] {
         pnpm_in(&workspace)
             .with_args(["config", "get", key])
             .assert()
@@ -1259,13 +1263,15 @@ fn global_lockfile_exclude_links_applies_and_guards_its_flat_setting() {
         .with_args(["config", "set", "-g", "lockfile.excludeLinks", "true"])
         .assert()
         .success();
-    let output = command()
-        .with_args(["config", "get", "excludeLinksFromLockfile"])
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "true\n");
-    assert!(!String::from_utf8_lossy(&output.stderr).contains("ignored"), "{output:?}");
+    for key in ["excludeLinksFromLockfile", "lockfile.excludeLinks"] {
+        let output = command()
+            .with_args(["config", "get", key])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "true\n", "{key}");
+        assert!(!String::from_utf8_lossy(&output.stderr).contains("ignored"), "{output:?}");
+    }
     let refused = command()
         .with_args(["config", "set", "-g", "lockfile.dir", "./lock"])
         .output()

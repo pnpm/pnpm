@@ -14,6 +14,7 @@ use pnpm_config::{
     protected_settings,
     refused_keys,
 };
+use pnpm_workspace::LOCKFILE_FIELD_ALIASES;
 use serde_json::{
     Map,
     Value,
@@ -315,13 +316,46 @@ fn lookup_by_property_path(config: &Config, property_path: &str) -> Result<Value
             .cloned()
             .unwrap_or(Value::Null));
     }
-    let record = Value::Object(config_to_record(config));
+    let mut record = config_to_record(config);
+    if let [Segment::Key(root), _, ..] = &segments[..]
+        && root == "lockfile"
+    {
+        let section = grouped_lockfile_section(&record);
+        record.insert("lockfile".to_string(), section);
+    }
+    let record = Value::Object(record);
     if segments.is_empty() {
         return Ok(record);
     }
     Ok(property_path::get_object_value_by_property_path(&record, &segments)
         .cloned()
         .unwrap_or(Value::Null))
+}
+
+/// The `lockfile` section of `record`, with the fields the record holds as
+/// flat settings.
+fn grouped_lockfile_section(record: &Map<String, Value>) -> Value {
+    let mut section = match record.get("lockfile") {
+        Some(Value::Object(section)) => section.clone(),
+        _ => Map::new(),
+    };
+    for (path, alias) in LOCKFILE_FIELD_ALIASES {
+        let Some(value) = record.get(alias) else { continue };
+        let (field, parents) = path.split_last().expect("an alias path names a field");
+        let mut parent = &mut section;
+        for name in parents {
+            let Some(nested) = parent
+                .entry(*name)
+                .or_insert_with(|| Value::Object(Map::new()))
+                .as_object_mut()
+            else {
+                unreachable!("the record's lockfile section holds no field of an alias path");
+            };
+            parent = nested;
+        }
+        parent.insert((*field).to_string(), value.clone());
+    }
+    Value::Object(section)
 }
 
 /// The direct children of `globalPackagesConfig` are settings too. Deeper

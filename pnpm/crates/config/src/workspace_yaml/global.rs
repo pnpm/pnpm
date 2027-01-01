@@ -109,17 +109,13 @@ impl TrustedSettings {
         let Ok(serde_json::Value::Object(kept)) = self.to_json() else {
             return;
         };
-        let lockfile_section = serde_saphyr::from_str::<RawLockfileDocument>(text)
-            .ok()
-            .and_then(|document| document.lockfile);
-
         let mut dropped = DroppedKeys::default();
         for key in document
             .iter()
             .filter(|(_, value)| value.is_some())
             .map(|(key, _)| key)
         {
-            if key == SCHEMA_DIRECTIVE_KEY || key_survived(key, lockfile_section.as_ref(), &kept) {
+            if key == SCHEMA_DIRECTIVE_KEY || key_survived(key, text, &kept) {
                 continue;
             }
             // The key comes from a file the machine's user controls, but the
@@ -136,22 +132,24 @@ struct RawLockfileDocument {
     lockfile: Option<serde_json::Value>,
 }
 
-fn key_survived(
-    key: &str,
-    lockfile_section: Option<&serde_json::Value>,
-    kept: &serde_json::Map<String, serde_json::Value>,
-) -> bool {
+fn key_survived(key: &str, text: &str, kept: &serde_json::Map<String, serde_json::Value>) -> bool {
     if matches!(kept.get(key), Some(value) if !value.is_null()) {
         return true;
     }
-    key == "lockfile"
-        && lockfile_section.is_some_and(|section| {
-            LOCKFILE_FIELD_ALIASES
-                .iter()
-                .any(|(path, alias)| {
-                    matches!(kept.get(*alias), Some(value) if !value.is_null())
-                        && grouped_field_defined(section, path)
-                })
+    if key != "lockfile" {
+        return false;
+    }
+    let Some(section) = serde_saphyr::from_str::<RawLockfileDocument>(text)
+        .ok()
+        .and_then(|document| document.lockfile)
+    else {
+        return false;
+    };
+    LOCKFILE_FIELD_ALIASES
+        .iter()
+        .any(|(path, alias)| {
+            matches!(kept.get(*alias), Some(value) if !value.is_null())
+                && grouped_field_defined(&section, path)
         })
 }
 
