@@ -63,14 +63,22 @@ fn redacts_http_specifiers_without_authority_slashes() {
 
 #[test]
 fn http_in_a_local_path_is_not_a_url() {
-    let mut specifier = "file:./http:fixture".to_string();
-    redact_reference(&mut specifier);
-    assert_eq!(specifier, "file:./http:fixture");
+    for path in [
+        "file:./http:fixture",
+        "file:./vendor(test)/http:fixture",
+        "example@file:./vendor(test)/http:fixture",
+    ] {
+        let mut specifier = path.to_string();
+        redact_reference(&mut specifier);
+        assert_eq!(specifier, path);
+    }
 }
 
 #[test]
 fn redacts_peer_urls_on_local_dependencies() {
-    for specifier in ["file:packages/lib", "link:./http:fixture"] {
+    for specifier in
+        ["file:packages/lib", "link:./vendor(test)/http:fixture", "example@file:packages/lib"]
+    {
         let mut reference = format!(
             "{specifier}(peer@https://user:password@example.invalid/peer.tgz?token=secret)",
         );
@@ -78,4 +86,11 @@ fn redacts_peer_urls_on_local_dependencies() {
         assert!(reference.starts_with(specifier));
         assert!(!reference.contains("password") && !reference.contains("secret"), "{reference}");
     }
+}
+
+#[test]
+fn url_userinfo_is_not_a_package_name() {
+    let mut url = "https://user:password@x:8080/pkg.tgz?token=secret".to_string();
+    redact_reference(&mut url);
+    assert_eq!(url, "https://x:8080/pkg.tgz");
 }

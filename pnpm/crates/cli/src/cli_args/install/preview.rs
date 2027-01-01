@@ -163,14 +163,10 @@ fn redact_reference(value: &mut String) {
     if !value.contains(':') {
         return;
     }
-    // A local path may contain HTTP-like text. Its peer bindings can
-    // still refer to remote tarballs.
-    let offset = if pnpm_local_spec::is_local_filesystem_specifier(value) {
-        let Some(start) = value.find('(') else { return };
-        start
-    } else {
-        0
-    };
+    let offset = reference_url_offset(value);
+    if offset == value.len() {
+        return;
+    }
     let sanitized = pnpm_network::redact_and_sanitize(&value[offset..]);
     let Some(start) = url_start(&sanitized) else {
         return;
@@ -186,6 +182,18 @@ fn redact_reference(value: &mut String) {
             .unwrap_or(url.len());
         value.push_str(&sanitized[..start + end]);
     }
+}
+
+// A local path can contain HTTP-like text. Only its peer bindings
+// can refer to remote tarballs.
+fn reference_url_offset(value: &str) -> usize {
+    let local = pnpm_local_spec::is_local_filesystem_specifier(value)
+        || pnpm_deps_path::version_separator_index(value)
+            .is_some_and(|index| {
+                !value[..index].contains(':')
+                    && pnpm_local_spec::is_local_filesystem_specifier(&value[index + 1..])
+            });
+    if local { pnpm_deps_path::remove_suffix(value).len() } else { 0 }
 }
 
 fn url_start(value: &str) -> Option<usize> {
