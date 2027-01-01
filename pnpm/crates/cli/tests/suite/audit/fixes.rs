@@ -1083,24 +1083,20 @@ fn audit_ignore_unfixable_reports_the_vulnerabilities_that_remain() {
 
 #[test]
 fn audit_ignore_combines_with_ignore_unfixable() {
-    let output = audit_with_mixed_advisories(
-        "",
-        &[
-            "--ignore-unfixable",
-            "--ignore",
-            "GHSA-test-3333-4444",
-            "--ignore",
-            "GHSA-test-1111-2222",
-        ],
-    );
+    let fixable_only = ["--ignore-unfixable", "--ignore", "GHSA-test-3333-4444"];
+    let both = [fixable_only.as_slice(), &["--ignore", "GHSA-test-1111-2222"]].concat();
+    for args in [fixable_only.as_slice(), &both] {
+        let output = audit_with_mixed_advisories("", args);
 
-    assert_success(&output);
-    assert_eq!(
-        stdout(&output),
-        "2 new vulnerabilities were ignored:\nGHSA-test-3333-4444\nGHSA-test-1111-2222\n\
-         All found vulnerabilities were already reviewed and decided to be ignored\n\
-         2 ignored: 1 low | 1 high\n",
-    );
+        assert_success(&output);
+        assert_eq!(
+            stdout(&output),
+            "2 new vulnerabilities were ignored:\nGHSA-test-3333-4444\nGHSA-test-1111-2222\n\
+             All found vulnerabilities were already reviewed and decided to be ignored\n\
+             2 ignored: 1 low | 1 high\n",
+            "{args:?}",
+        );
+    }
 }
 
 #[test]
