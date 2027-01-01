@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 /// The scope request a token issue carries.
 pub(super) struct GrantQuery<'a> {
     pub(super) uri: &'a axum::http::Uri,
-    /// Whether the parent token is read-only, which caps every scope at pull.
+    /// Whether the parent credential can only read, which caps every scope at pull.
     pub(super) readonly: bool,
 }
 
