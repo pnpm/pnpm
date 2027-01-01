@@ -1260,3 +1260,33 @@ fn virtual_store_field_applies_and_guards_its_flat_settings() {
     }
     drop(root);
 }
+
+#[test]
+fn a_scalar_virtual_store_guards_the_type_and_grows_into_a_section() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let path = workspace.join("pnpm-workspace.yaml");
+    let set = |key: &str, value: &str| {
+        pnpm_in(&workspace)
+            .with_args(["config", "set", "--location=project", key, value])
+            .output()
+            .unwrap()
+    };
+    assert!(set("virtualStore", "global").status.success());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "virtualStore: global\n");
+    assert!(!set("virtualStore", "shared").status.success());
+    for (key, value) in [("virtualStoreType", "project"), ("enableGlobalVirtualStore", "false")] {
+        let refused = set(key, value);
+        assert!(!refused.status.success(), "{key}");
+        assert!(String::from_utf8_lossy(&refused.stderr).contains("virtualStore"), "{refused:?}");
+    }
+    assert!(set("virtualStore.dir", "store").status.success());
+    let text = fs::read_to_string(&path).unwrap();
+    let saved: serde_json::Value = serde_saphyr::from_str(&text).unwrap();
+    assert_eq!(saved, serde_json::json!({"virtualStore": {"type": "global", "dir": "store"}}));
+    pnpm_in(&workspace)
+        .with_args(["config", "get", "virtualStoreType"])
+        .assert()
+        .success()
+        .stdout("global\n");
+    drop(root);
+}

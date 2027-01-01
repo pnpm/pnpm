@@ -223,6 +223,12 @@ fn set_field(
     {
         *max = serde_json::json!({ "max": max });
     }
+    if key == "virtualStore"
+        && (!value.is_null() || fields == ["type"])
+        && let Some(store_type @ Value::String(_)) = document.get_mut(key)
+    {
+        *store_type = serde_json::json!({ "type": store_type });
+    }
     let mut parent = document;
     for name in std::iter::once(key).chain(parents.iter().copied()) {
         if value.is_null() && !parent.get(name).is_some_and(Value::is_object) {

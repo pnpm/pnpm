@@ -10,6 +10,14 @@ use serde::{
     Serialize,
 };
 
+/// The `virtualStore` setting: the store type alone, or a section.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum VirtualStoreSetting {
+    Type(VirtualStoreType),
+    Section(VirtualStoreSettings),
+}
+
 /// The `virtualStore` section. Each field wins over its flat counterpart in
 /// [`VIRTUAL_STORE_FIELD_ALIASES`].
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
@@ -35,7 +43,13 @@ impl WorkspaceSettings {
     }
 
     pub(super) fn flatten_virtual_store(&mut self) {
-        let Some(section) = self.virtual_store.take() else { return };
+        let section = match self.virtual_store.take() {
+            None => return,
+            Some(VirtualStoreSetting::Type(store_type)) => {
+                VirtualStoreSettings { store_type: Some(store_type), ..Default::default() }
+            }
+            Some(VirtualStoreSetting::Section(section)) => section,
+        };
         overlay_some(&mut self.virtual_store_type, section.store_type);
         overlay_some(&mut self.virtual_store_dir, section.dir);
         overlay_some(&mut self.virtual_store_dir_max_length, section.dir_max_length);

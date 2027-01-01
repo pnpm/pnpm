@@ -154,9 +154,15 @@ mount a modules directory with FUSE: [@pnpm/mount-modules].
 ### virtualStore
 
 * Default: **unset**
-* Type: **Object**
+* Type: **project**, **global**, **Object**
 
-Groups the virtual store settings.
+Sets the [type of the virtual store](#virtualstoretype):
+
+```yaml
+virtualStore: global
+```
+
+To set its directory as well, use the object form:
 
 ```yaml
 virtualStore:
@@ -171,7 +177,7 @@ virtualStore:
 | `dir` | [`virtualStoreDir`](#virtualstoredir) |
 | `dirMaxLength` | [`virtualStoreDirMaxLength`](#virtualstoredirmaxlength) |
 
-`dir` is the location of the virtual store that `type` selects. With `type: global`, a [`globalVirtualStoreDir`](#globalvirtualstoredir) setting takes precedence over `dir`.
+`dir` is the location of the virtual store that `type` selects, and `virtualStore: global` is short for `type: global`. With `type: global`, a [`globalVirtualStoreDir`](#globalvirtualstoredir) setting takes precedence over `dir`.
 
 Each field takes precedence over its flat setting in the same file. If you use included files, keep both spellings of a setting in the same file.
 

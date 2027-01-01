@@ -232,8 +232,11 @@ fn defines_field(section: &Value, path: &[&str]) -> bool {
     for field in path {
         match value.get(field) {
             Some(nested) => value = nested,
-            // A scalar `fetch.retries` holds `max`.
-            None => return *field == "max" && !value.is_mapping() && !value.is_null(),
+            // A scalar `fetch.retries` holds `max`, and a scalar
+            // `virtualStore` holds `type`.
+            None => {
+                return matches!(*field, "max" | "type") && !value.is_mapping() && !value.is_null();
+            }
         }
     }
     !value.is_null()

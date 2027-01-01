@@ -1435,6 +1435,7 @@ fn grouped_virtual_store_settings_cannot_override_another_owner() {
     for (key, value) in [
         ("virtualStoreType", "{type: global}"),
         ("enableGlobalVirtualStore", "{type: global}"),
+        ("virtualStoreType", "global"),
         ("virtualStoreDir", "{dir: store}"),
         ("virtualStoreDirMaxLength", "{dirMaxLength: 50}"),
     ] {
@@ -1464,7 +1465,7 @@ fn an_included_virtual_store_section_rebases_its_dir() {
 
 #[test]
 fn a_config_dependency_cannot_set_the_virtual_store_dir() {
-    let root = POLICY_ROOT.replace("[", "[virtualStore, ");
+    let root = POLICY_ROOT.replace('[', "[virtualStore, ");
     let manifest_path = format!("{POLICY_DIR}/package.json");
     let config_path = format!("{POLICY_DIR}/config.yaml");
     let load_section = |section: &str| {
