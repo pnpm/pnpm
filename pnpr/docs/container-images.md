@@ -70,9 +70,10 @@ Set `oci.bearerAuth: true` to offer a Bearer challenge instead. Clients then
 exchange their pnpr credential at `/v2/token` for a five-minute token scoped to
 `pull`, `push`, or `delete` on one repository. The endpoint grants only the
 actions the caller already has; the parent credential's revocation, read-only
-flag, and network restrictions all still apply. Anonymous tokens can pull public
-repositories. Scoped tokens reach neither the other pnpr APIs nor the whole
-catalog. Use the same [`secret:`](configuration.md#secret) and registry
+flag, and network restrictions all still apply. A browser session past its
+[write window](oidc.md#session-lifetime) gets only `pull`. Anonymous tokens
+can pull public repositories. Scoped tokens reach neither the other pnpr APIs
+nor the whole catalog. Use the same [`secret:`](configuration.md#secret) and registry
 configuration on every replica so their tokens interoperate.
 
 ## Uploads and limits

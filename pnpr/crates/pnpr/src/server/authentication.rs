@@ -16,9 +16,11 @@ pub(super) use pnpr_policy::Action;
 
 mod accounts;
 mod credentials;
+mod oci_bearer;
 mod package_access;
 
 use accounts::account_identity;
+use oci_bearer::bearer_token_caller;
 
 use std::net::IpAddr;
 
@@ -43,7 +45,6 @@ use axum::{
     },
 };
 
-use pnpr_auth::TokenRecord;
 use pnpr_error::RegistryError;
 use pnpr_policy::Identity;
 
@@ -196,15 +197,15 @@ async fn authenticate_caller(
     let client_ip = resolve_and_attach_client_ip(&mut request, &state);
 
     if let Some(raw) = header.as_deref().and_then(token_credentials) {
-        match bearer_token_identity(&state, &raw, &method, &path, client_ip).await {
-            Ok(Some(identity)) => {
+        match bearer_token_caller(&state, &raw, &method, &path, client_ip).await {
+            Ok(Some((identity, credential))) => {
                 if let Err(err) = refuse_deprovisioned(&state, &identity) {
                     return token_failure_response(err.into_response(), header.as_deref());
                 }
                 let caller = AuthedCaller(identity);
                 record_user_on_span(&caller.0);
                 request.extensions_mut().insert(caller.clone());
-                request.extensions_mut().insert(Credential::Token);
+                request.extensions_mut().insert(credential);
                 let mut response = next.run(request).await;
                 response.extensions_mut().insert(caller);
                 return token_failure_response(response, header.as_deref());
@@ -354,61 +355,6 @@ pub(super) fn refuse_deprovisioned(
         }
         _ => Ok(()),
     }
-}
-
-/// The identity an OCI bearer token carries, or `None` when the credential is
-/// not one of pnpr's own bearer tokens and the ordinary backend lookup should
-/// decide instead.
-async fn bearer_token_identity(
-    state: &AppState,
-    raw: &str,
-    method: &Method,
-    path: &str,
-    client_ip: Option<IpAddr>,
-) -> Result<Option<Identity>, Response> {
-    let claims = match super::oci::tokens::decode(state, raw) {
-        Ok(Some(claims)) => claims,
-        Ok(None) => return Ok(None),
-        Err(RegistryError::Unauthenticated { .. }) => {
-            return Err(super::oci::tokens::rejected(state, path, method));
-        }
-        Err(err) => return Err(err.into_response()),
-    };
-    if !claims.permits(path, method) {
-        return Err(super::oci::tokens::rejected(state, path, method));
-    }
-    let Some(parent) = claims.parent.as_ref() else {
-        return Ok(Some(Identity::Anonymous));
-    };
-    match owned_parent(state, parent).await {
-        Ok(Some(record)) => {
-            check_token_restrictions(&record, method, path, client_ip)
-                .map_err(axum::response::IntoResponse::into_response)?;
-            state.inner.identity.last_used.record(parent, record.last_used_at);
-            Ok(Some(
-                account_identity(state, &record.user_id).await
-                    .map_err(IntoResponse::into_response)?,
-            ))
-        }
-        Ok(None) => Err(super::oci::tokens::rejected(state, path, method)),
-        Err(err) => Err(err.into_response()),
-    }
-}
-
-/// The token an OCI bearer token was issued from, while its owner is still an
-/// account, as [`pnpr_auth::TokenBackend::lookup_record`] requires of a token
-/// sent directly.
-async fn owned_parent(state: &AppState, key: &str) -> Result<Option<TokenRecord>, RegistryError> {
-    let auth = &state.inner.identity.auth;
-    let Some(record) = auth.tokens.find_by_key(key).await? else {
-        return Ok(None);
-    };
-    let now = pnpr_auth::unix_millis();
-    if record.expires_at.is_some_and(|exp| exp <= now) {
-        return Ok(None);
-    }
-    let owned = auth.users.active_account_name(&record.user_id).await?.is_some();
-    Ok(owned.then_some(record))
 }
 
 /// Resolve the `Authorization` header to an [`Identity`], hitting the auth

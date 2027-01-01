@@ -144,8 +144,6 @@ caller's whitelist is refused. SCIM deactivation revokes both kinds of
 credential. Accounts with a password must provide it to create a personal
 access token, and their tokens use the requested expiry and CIDR whitelist.
 
-An OIDC session cannot yet be exchanged for an [OCI scoped bearer token](container-images.md#authentication).
-
 ### Session lifetime
 
 Added in: v0.1.0-alpha.23

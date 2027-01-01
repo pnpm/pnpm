@@ -33,6 +33,8 @@ use std::{
 };
 use tower::ServiceExt as _;
 
+mod oci_tokens;
+
 const CONFIG: &str = "
 registries:
   private:
@@ -41,6 +43,15 @@ registries:
     type: hosted
     ecosystem: cargo
     access: $authenticated
+  images:
+    type: hosted
+    ecosystem: oci
+    packages:
+      'acme/*':
+        access: $authenticated
+        publish: $authenticated
+oci:
+  bearerAuth: true
 auth:
   oidc:
     - name: company

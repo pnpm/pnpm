@@ -210,11 +210,10 @@ async fn issue_token(
         .as_ref()
         .map(String::as_bytes)
         .map(sha256_hex);
-    let record = match &parent {
-        Some(parent) => state.inner.identity.auth.tokens.find_by_key(parent).await?,
-        None => None,
+    let readonly = match (&raw, &parent) {
+        (Some(raw), Some(parent)) => only_reads(state, raw, parent).await?,
+        _ => false,
     };
-    let readonly = record.is_some_and(|record| record.readonly);
     let scopes = granted_scopes(state, identity, &target, &GrantQuery { uri, readonly }).await?;
     let audience = pnpm_network::percent_decode_str(
         uri.path()
@@ -233,6 +232,17 @@ async fn issue_token(
         StatusCode::OK,
         &serde_json::json!({ "token": token, "expires_in": TTL }),
     )))
+}
+
+/// Whether the credential `raw`, stored under `key`, can only read: a browser
+/// session past its write window, or a read-only token.
+async fn only_reads(state: &AppState, raw: &str, key: &str) -> Result<bool, RegistryError> {
+    let identity = &state.inner.identity;
+    if let Some(limits) = identity.oidc.session_limits(raw) {
+        return Ok(limits.writes_until.is_none());
+    }
+    let record = identity.auth.tokens.find_by_key(key).await?;
+    Ok(record.is_some_and(|record| record.readonly))
 }
 
 pub(super) fn challenge(

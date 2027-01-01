@@ -47,6 +47,15 @@ pub(super) struct Session {
     pub(super) writes_until: i64,
 }
 
+impl Session {
+    fn limits(&self, now: i64) -> SessionLimits {
+        SessionLimits {
+            expires: self.expires,
+            writes_until: Some(self.writes_until).filter(|until| *until > now),
+        }
+    }
+}
+
 /// What an unexpired browser session may still do, in Unix seconds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SessionLimits {
@@ -91,13 +100,11 @@ impl OidcState {
         if !raw.starts_with(SESSION_PREFIX) {
             return Ok(None);
         }
-        let now = Timestamp::now().as_second();
-        let sessions = self.browser.sessions.lock().expect("OIDC session mutex poisoned");
-        sessions
-            .get(&Self::session_key(raw))
-            .filter(|session| session.expires > now)
-            .map(|session| Some(session.user.clone()))
-            .ok_or_else(rejected)
+        self.read_unexpired_session(&Self::session_key(raw), |session, _| {
+            session.user.clone()
+        })
+        .map(Some)
+        .ok_or_else(rejected)
     }
 
     /// The limits of the unexpired browser session `raw`.
@@ -105,15 +112,27 @@ impl OidcState {
         if !raw.starts_with(SESSION_PREFIX) {
             return None;
         }
+        self.read_unexpired_session(&Self::session_key(raw), Session::limits)
+    }
+
+    /// The user and limits of the unexpired browser session stored under
+    /// [`key`](Self::session_key), for a credential that names its session
+    /// without carrying its token.
+    pub fn session_by_key(&self, key: &str) -> Option<(SessionUser, SessionLimits)> {
+        self.read_unexpired_session(key, |session, now| (session.user.clone(), session.limits(now)))
+    }
+
+    fn read_unexpired_session<Read>(
+        &self,
+        key: &str,
+        read: impl FnOnce(&Session, i64) -> Read,
+    ) -> Option<Read> {
         let now = Timestamp::now().as_second();
         let sessions = self.browser.sessions.lock().expect("OIDC session mutex poisoned");
         sessions
-            .get(&Self::session_key(raw))
+            .get(key)
             .filter(|session| session.expires > now)
-            .map(|session| SessionLimits {
-                expires: session.expires,
-                writes_until: Some(session.writes_until).filter(|until| *until > now),
-            })
+            .map(|session| read(session, now))
     }
 
     /// Stop holding the browser sessions of `user_id` on this process,
