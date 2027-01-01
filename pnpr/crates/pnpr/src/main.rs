@@ -25,6 +25,7 @@ use pnpr_config::{
     default_database_path,
 };
 use std::{
+    ffi::OsString,
     io::IsTerminal,
     path::PathBuf,
 };
@@ -88,7 +89,7 @@ struct StorageArgs {
 
 #[tokio::main]
 async fn main() -> miette::Result<()> {
-    let matches = Args::command().get_matches();
+    let matches = cli_matches(std::env::args_os()).unwrap_or_else(|err| err.exit());
     let mut args = Args::from_arg_matches(&matches).unwrap_or_else(|err| err.exit());
     #[cfg(all(
         any(target_os = "linux", target_os = "macos", target_os = "windows"),
@@ -125,6 +126,33 @@ async fn main() -> miette::Result<()> {
     warn_experimental_database(&config);
     warn_derived_public_url(&config);
     serve(config).await.map_err(|err| redacted_report(&err))
+}
+
+fn cli_matches(args: impl IntoIterator<Item = OsString>) -> Result<ArgMatches, clap::Error> {
+    let mut command = Args::command();
+    command.build();
+    let mut args: Vec<OsString> = args.into_iter().collect();
+    for index in 1..args.len().saturating_sub(1) {
+        if args[index] == "--" {
+            break;
+        }
+        if matches!(
+            args[index].to_str(),
+            Some(
+                "--osv"
+                    | "--disable-registry"
+                    | "--disable-resolver"
+                    | "--disable-artifacts"
+                    | "--disable-pipeline"
+            )
+        ) && command
+            .find_subcommand(&args[index + 1])
+            .is_some()
+        {
+            args[index].push("=true");
+        }
+    }
+    command.try_get_matches_from(args)
 }
 
 async fn run_maintenance(

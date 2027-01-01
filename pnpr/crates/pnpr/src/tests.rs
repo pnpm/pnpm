@@ -3,6 +3,7 @@ use super::{
     StorageArgs,
     apply_server_overrides,
     apply_storage_overrides,
+    cli_matches,
     redacted_report,
     without_env_values,
 };
@@ -83,6 +84,46 @@ fn disable_artifacts_sets_the_config_override() {
     assert!(!overrides.disable_registry);
     assert!(!overrides.disable_resolver);
     assert!(!overrides.disable_pipeline);
+}
+
+#[test]
+fn boolean_flags_preserve_following_subcommands() {
+    let _env = scrubbed_env();
+    for flag in [
+        "--disable-registry",
+        "--disable-resolver",
+        "--disable-artifacts",
+        "--disable-pipeline",
+        "--osv",
+    ] {
+        let matches = cli_matches(["pnpr", flag, "config", "check"].map(Into::into)).unwrap();
+        let args = <Args as clap::FromArgMatches>::from_arg_matches(&matches).unwrap();
+        assert!(
+            matches!(
+                args.command,
+                Some(pnpr::Command::Config { action: pnpr::ConfigSubcommand::Check })
+            ),
+            "{flag}"
+        );
+        let enabled = match flag {
+            "--disable-registry" => args.server.features.disable_registry,
+            "--disable-resolver" => args.server.features.disable_resolver,
+            "--disable-artifacts" => args.server.features.disable_artifacts,
+            "--disable-pipeline" => args.server.features.disable_pipeline,
+            "--osv" => args.server.osv_options.osv == Some(true),
+            _ => unreachable!(),
+        };
+        assert!(enabled, "{flag}");
+        let matches = cli_matches(["pnpr", flag, "serve"].map(Into::into)).unwrap();
+        let args = <Args as clap::FromArgMatches>::from_arg_matches(&matches).unwrap();
+        assert!(matches!(args.command, Some(pnpr::Command::Serve(_))), "{flag}");
+    }
+    let matches = cli_matches(
+        ["pnpr", "-c", "config", "--disable-pipeline", "config", "check"].map(Into::into),
+    )
+    .unwrap();
+    let args = <Args as clap::FromArgMatches>::from_arg_matches(&matches).unwrap();
+    assert_eq!(args.config.as_deref(), Some("config".as_ref()));
 }
 
 #[test]

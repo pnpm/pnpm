@@ -137,6 +137,14 @@ fn test_config_check_pipeline() {
             "Surfaces: registry=false, resolver=false, artifacts=false, pipeline=true\n",
         ),
         (
+            &["--disable-pipeline"][..],
+            "Surfaces: registry=true, resolver=true, artifacts=false, pipeline=false\n",
+        ),
+        (
+            &["--disable-pipeline", "true"][..],
+            "Surfaces: registry=true, resolver=true, artifacts=false, pipeline=false\n",
+        ),
+        (
             &["--disable-pipeline=true"][..],
             "Surfaces: registry=true, resolver=true, artifacts=false, pipeline=false\n",
         ),
