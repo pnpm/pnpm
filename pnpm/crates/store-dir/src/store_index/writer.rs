@@ -22,7 +22,10 @@ mod estimate;
 mod pending;
 mod queue;
 
-use pending::apply_write_msg;
+use pending::{
+    PendingBatch,
+    apply_write_msg,
+};
 use queue::{
     MAX_BATCH_SIZE,
     QueueLimits,
@@ -280,33 +283,25 @@ fn handle_batch_write_error(
     }
 }
 
-/// Coalesce the batch by key and write it in one transaction.
+/// Coalesce the batch by row key and write it: the rows in one transaction,
+/// then the aliases.
 fn flush_batch(
     index: &mut StoreIndex,
     batch: &mut Vec<WriteMsg>,
     write_error_policy: WriteErrorPolicy,
 ) -> Result<(), StoreIndexError> {
-    let mut pending: HashMap<String, PackageFilesIndex> = HashMap::with_capacity(batch.len());
-    let mut aliases: Vec<(String, String)> = Vec::new();
+    let mut pending = PendingBatch::default();
     for msg in batch.drain(..) {
-        match msg {
-            WriteMsg::Alias { alias, target } => aliases.push((alias, target)),
-            WriteMsg::Replace { key, value, alias } => {
-                if let Some(alias) = alias {
-                    aliases.push((alias, key.clone()));
-                }
-                pending.insert(key, value);
-            }
-            msg => apply_write_msg(index, &mut pending, msg),
-        }
+        apply_write_msg(index, &mut pending, msg);
     }
+    let PendingBatch { rows, aliases } = pending;
     match write_error_policy {
-        WriteErrorPolicy::Continue => index.set_many(pending.drain())?,
-        WriteErrorPolicy::Return => index.set_many_checked(pending.drain())?,
+        WriteErrorPolicy::Continue => index.set_many(rows)?,
+        WriteErrorPolicy::Return => index.set_many_checked(rows)?,
     }
     // Skipped when the rows failed: an alias of a row this batch failed to
     // write could replace one that names a row that exists.
-    index.set_aliases(&aliases)?;
+    index.set_aliases(&aliases.into_iter().collect::<Vec<_>>())?;
     Ok(())
 }
 
@@ -471,3 +466,6 @@ mod tests;
 
 #[cfg(test)]
 mod invalidation_tests;
+
+#[cfg(test)]
+mod alias_tests;

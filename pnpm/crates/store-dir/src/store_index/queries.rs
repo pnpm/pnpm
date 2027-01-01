@@ -383,7 +383,7 @@ impl StoreIndex {
         }
     }
 
-    fn contains_row(&self, key: &str) -> Result<bool, StoreIndexError> {
+    pub(super) fn contains_row(&self, key: &str) -> Result<bool, StoreIndexError> {
         let conn = match &self.backend {
             Backend::Sqlite { conn, .. } => conn,
             Backend::Files(files) => return files.contains(key),

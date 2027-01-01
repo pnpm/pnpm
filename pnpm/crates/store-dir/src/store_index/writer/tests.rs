@@ -3,6 +3,7 @@ use super::{
     WriteMsg,
     estimate::estimated_msg_bytes,
     pending::{
+        PendingBatch,
         apply_write_msg,
         invalidate_side_effects,
     },
@@ -122,11 +123,11 @@ fn side_effects_invalidation_does_not_queue_unchanged_rows() {
         let mut row = sample_index();
         row.side_effects = side_effects;
         index.set(key, &row).unwrap();
-        let mut pending = HashMap::new();
+        let mut pending = PendingBatch::default();
         let writes = index.sqlite_conn().total_changes();
         invalidate_side_effects(&index, &mut pending, key, "test-engine").unwrap();
         dbg!(&row, &pending);
-        assert!(pending.is_empty());
+        assert!(pending.rows.is_empty());
         assert_eq!(index.sqlite_conn().total_changes(), writes);
 
         row.requires_build = Some(true);
@@ -139,7 +140,7 @@ fn side_effects_invalidation_does_not_queue_unchanged_rows() {
         );
         invalidate_side_effects(&index, &mut pending, key, "test-engine").unwrap();
         dbg!(&pending);
-        assert!(pending.is_empty());
+        assert!(pending.rows.is_empty());
         assert_eq!(index.get(key).unwrap().unwrap(), row);
     }
 }
@@ -149,7 +150,7 @@ fn side_effects_invalidation_preserves_pending_uploads_and_ignores_algorithm_mis
     let dir = tempdir().unwrap();
     let index = StoreIndex::open(dir.path()).unwrap();
     let key = "built-package";
-    let mut pending = HashMap::new();
+    let mut pending = PendingBatch::default();
     apply_write_msg(
         &index,
         &mut pending,
@@ -168,7 +169,7 @@ fn side_effects_invalidation_preserves_pending_uploads_and_ignores_algorithm_mis
         );
     }
     invalidate_side_effects(&index, &mut pending, key, "test-engine").unwrap();
-    assert!(pending.is_empty());
+    assert!(pending.rows.is_empty());
     let mut row = index.get(key).unwrap().unwrap();
     let side_effects = row.side_effects.as_ref().unwrap();
     assert_eq!(side_effects.len(), 1);
@@ -179,11 +180,11 @@ fn side_effects_invalidation_preserves_pending_uploads_and_ignores_algorithm_mis
     index.set(key, &row).unwrap();
     invalidate_side_effects(&index, &mut pending, key, "other-engine").unwrap();
     row.side_effects = None;
-    assert!(pending.is_empty());
+    assert!(pending.rows.is_empty());
     assert_eq!(index.get(key).unwrap().unwrap(), row);
 
     invalidate_side_effects(&index, &mut pending, "missing-package", "test-engine").unwrap();
-    assert!(pending.is_empty());
+    assert!(pending.rows.is_empty());
 }
 
 fn index_with_file_count(file_count: usize) -> PackageFilesIndex {

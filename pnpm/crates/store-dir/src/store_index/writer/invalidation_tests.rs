@@ -2,7 +2,10 @@ use super::{
     StoreIndexWriter,
     WriteMsg,
     flush_batch,
-    pending::apply_write_msg,
+    pending::{
+        PendingBatch,
+        apply_write_msg,
+    },
 };
 use crate::{
     StoreDir,
@@ -158,14 +161,14 @@ fn pending_replacement_is_persisted_before_successful_invalidation() {
     let (_root, _package, _store_dir, index) = fixture();
     let replacement = sample_index();
     assert!(replacement.side_effects.is_none());
-    let mut pending = HashMap::from([
+    let mut pending = pending_rows([
         (KEY.to_string(), replacement),
         ("other-package".to_string(), sample_index()),
     ]);
     apply_invalidation(&index, &mut pending).unwrap();
     assert_eq!(index.get(KEY).unwrap().unwrap(), sample_index());
-    assert!(!pending.contains_key(KEY));
-    assert!(pending.contains_key("other-package"));
+    assert!(!pending.rows.contains_key(KEY));
+    assert!(pending.rows.contains_key("other-package"));
 }
 
 #[test]
@@ -173,7 +176,7 @@ fn failed_invalidation_keeps_pending_writes_for_the_batch() {
     let (_root, _package, _store_dir, mut index) = fixture();
     let mut replacement = index.get(KEY).unwrap().unwrap();
     replacement.requires_build = Some(true);
-    let mut pending = HashMap::from([
+    let mut pending = pending_rows([
         (KEY.to_string(), replacement),
         ("other-package".to_string(), sample_index()),
     ]);
@@ -182,14 +185,14 @@ fn failed_invalidation_keeps_pending_writes_for_the_batch() {
         .execute_batch("PRAGMA query_only=ON")
         .unwrap();
     assert!(matches!(apply_invalidation(&index, &mut pending), Err(StoreIndexError::Write { .. })));
-    assert_eq!(pending.len(), 2);
-    assert_eq!(pending[KEY].requires_build, Some(true));
-    assert!(pending[KEY].side_effects.is_none());
+    assert_eq!(pending.rows.len(), 2);
+    assert_eq!(pending.rows[KEY].requires_build, Some(true));
+    assert!(pending.rows[KEY].side_effects.is_none());
     index
         .sqlite_conn()
         .execute_batch("PRAGMA query_only=OFF")
         .unwrap();
-    index.set_many(pending.drain()).unwrap();
+    index.set_many(pending.rows).unwrap();
     assert_eq!(
         index
             .get(KEY)
@@ -215,9 +218,13 @@ fn failed_invalidation_keeps_pending_writes_for_the_batch() {
     );
 }
 
+fn pending_rows(rows: [(String, crate::PackageFilesIndex); 2]) -> PendingBatch {
+    PendingBatch { rows: HashMap::from(rows), aliases: HashMap::new() }
+}
+
 fn apply_invalidation(
     index: &StoreIndex,
-    pending: &mut HashMap<String, crate::PackageFilesIndex>,
+    pending: &mut PendingBatch,
 ) -> Result<(), StoreIndexError> {
     let (response, result) = std::sync::mpsc::sync_channel(1);
     apply_write_msg(
