@@ -51,7 +51,6 @@ pub(super) enum ExistingEdit {
 pub(super) struct ExistingEntry {
     pub(super) line_start: usize,
     pub(super) line_end: usize,
-    pub(super) block_end: usize,
     pub(super) removal_end: usize,
     pub(super) body_lines: Range<usize>,
     pub(super) edit: ExistingEdit,
@@ -63,6 +62,7 @@ pub(super) struct BlockMapState {
     entry_indent: usize,
     existing: Vec<ExistingEntry>,
     key_index: HashMap<String, EntryTarget>,
+    removed_keys: Vec<String>,
     slots: Vec<Vec<NewEntry>>,
     order: KeyOrderState,
 }
@@ -79,7 +79,6 @@ impl BlockMapState {
             existing.push(ExistingEntry {
                 line_start: entry.line_start,
                 line_end: entry.line_end,
-                block_end: entry.block_end,
                 removal_end: entry.removal.end,
                 body_lines: entry.body_lines,
                 edit: ExistingEdit::Unchanged,
@@ -91,6 +90,7 @@ impl BlockMapState {
             entry_indent: mapping.entry_indent,
             existing,
             key_index,
+            removed_keys: Vec::new(),
             slots,
             order: KeyOrderState::new(keys),
         }
@@ -100,14 +100,17 @@ impl BlockMapState {
         self.key_index.contains_key(key)
     }
 
-    pub(super) fn last_block_end(&self) -> Option<usize> {
-        self.existing.last().map(|entry| entry.block_end)
+    /// Record `key` for removal. The splices leave the entry in place.
+    pub(super) fn remove_existing(&mut self, key: &str) -> bool {
+        if self.key_index.remove(key).is_none() {
+            return false;
+        }
+        self.removed_keys.push(key.to_string());
+        true
     }
 
-    pub(super) fn last_slot_nonempty(&self) -> bool {
-        self.slots
-            .last()
-            .is_some_and(|slot| !slot.is_empty())
+    pub(super) fn removed_keys(&self) -> &[String] {
+        &self.removed_keys
     }
 
     /// Upsert a scalar entry. Returns `Some(true)` if modified, `Some(false)`
@@ -168,31 +171,19 @@ impl BlockMapState {
         }
     }
 
-    pub(super) fn push_splices(
-        &self,
-        text: &str,
-        splices: &mut Vec<(Range<usize>, String)>,
-        trailing_offset_override: Option<usize>,
-        clamp_end: Option<usize>,
-    ) -> usize {
-        let mut min_next_offset = 0usize;
+    pub(super) fn push_splices(&self, text: &str, splices: &mut Vec<(Range<usize>, String)>) {
         for (slot_idx, slot) in self.slots.iter().enumerate() {
             if !slot.is_empty() {
-                min_next_offset = self.push_slot_splices(
-                    slot_idx,
-                    slot,
-                    splices,
-                    trailing_offset_override,
-                    clamp_end,
-                    min_next_offset,
-                );
+                let offset = match slot_idx.checked_sub(1) {
+                    Some(prev_idx) => self.existing[prev_idx].removal_end,
+                    None => self.body_start,
+                };
+                splices.push((offset..offset, self.render_slot(slot)));
             }
             if let Some(entry) = self.existing.get(slot_idx) {
-                min_next_offset =
-                    min_next_offset.max(push_entry_splices(text, entry, splices, clamp_end));
+                push_entry_splices(text, entry, splices);
             }
         }
-        min_next_offset
     }
 
     fn insert_leaf(&mut self, key: &str, value_text: String) {
@@ -202,69 +193,15 @@ impl BlockMapState {
         self.slots[slot].push(NewEntry::Leaf { key: key.to_string(), value_text });
     }
 
-    fn push_slot_splices(
-        &self,
-        slot_idx: usize,
-        slot: &[NewEntry],
-        splices: &mut Vec<(Range<usize>, String)>,
-        trailing_offset_override: Option<usize>,
-        clamp_end: Option<usize>,
-        min_next_offset: usize,
-    ) -> usize {
+    fn render_slot(&self, slot: &[NewEntry]) -> String {
         let mut order: Vec<usize> = (0..slot.len()).collect();
         self.order.sort_by_key(&mut order, |&idx| slot[idx].key());
-        let first_subblock = order
-            .iter()
-            .position(|&idx| matches!(slot[idx], NewEntry::SubBlock { .. }));
-        if slot_idx == 0 {
-            let offset = clamp_offset(self.body_start.max(min_next_offset), clamp_end);
-            return self.emit_slice(offset, &order, slot, splices);
-        }
-        if slot_idx == self.existing.len()
-            && let Some(overridden) = trailing_offset_override
-        {
-            let offset = clamp_offset(overridden.max(min_next_offset), clamp_end);
-            return self.emit_slice(offset, &order, slot, splices);
-        }
-        let prev = &self.existing[slot_idx - 1];
-        if prev.removal_end < prev.block_end
-            && let Some(split) = first_subblock
-        {
-            let mut end = min_next_offset;
-            if split > 0 {
-                let leaf_offset = clamp_offset(prev.removal_end.max(end), clamp_end);
-                end = end.max(self.emit_slice(leaf_offset, &order[..split], slot, splices));
-            }
-            let block_offset = clamp_offset(prev.block_end.max(end), clamp_end);
-            return end.max(self.emit_slice(block_offset, &order[split..], slot, splices));
-        }
-        let anchor_offset =
-            if first_subblock.is_some() { prev.block_end } else { prev.removal_end };
-        let offset = clamp_offset(anchor_offset.max(min_next_offset), clamp_end);
-        self.emit_slice(offset, &order, slot, splices)
-    }
-
-    fn emit_slice(
-        &self,
-        offset: usize,
-        indices: &[usize],
-        slot: &[NewEntry],
-        splices: &mut Vec<(Range<usize>, String)>,
-    ) -> usize {
         let spaces = " ".repeat(self.entry_indent);
         let mut out = String::new();
-        for &idx in indices {
+        for idx in order {
             slot[idx].render_into(&spaces, &mut out);
         }
-        splices.push((offset..offset, out));
-        offset
-    }
-}
-
-fn clamp_offset(offset: usize, clamp_end: Option<usize>) -> usize {
-    match clamp_end {
-        Some(limit) => offset.min(limit),
-        None => offset,
+        out
     }
 }
 
@@ -387,16 +324,13 @@ fn push_entry_splices(
     text: &str,
     entry: &ExistingEntry,
     splices: &mut Vec<(Range<usize>, String)>,
-    clamp_end: Option<usize>,
-) -> usize {
+) {
     match &entry.edit {
-        ExistingEdit::Unchanged => 0,
+        ExistingEdit::Unchanged => {}
         ExistingEdit::Replaced { range, text: replacement } => {
-            let end = clamp_offset(range.end, clamp_end);
-            splices.push((range.start..end, replacement.clone()));
-            end
+            splices.push((range.clone(), replacement.clone()));
         }
-        ExistingEdit::SubBlock(child) => child.push_splices(text, splices, None, clamp_end),
+        ExistingEdit::SubBlock(child) => child.push_splices(text, splices),
         ExistingEdit::SubFlow(flow_map) => flow_map.push_splices(splices),
     }
 }

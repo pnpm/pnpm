@@ -4,6 +4,7 @@
 use super::{
     Inline,
     insert_top_level_block,
+    insertion_offset,
     mapping::{
         replace_value_text_at,
         write_rendered_entry_at,
@@ -117,26 +118,8 @@ pub(super) fn write_chain_at(
     value: &str,
 ) -> String {
     let mapping = locate(text, parent).expect("parent mapping exists");
-    let existing: Vec<String> = mapping.entries
-        .iter()
-        .map(|entry| entry.key.clone())
-        .collect();
-    let order = render::target_order(&existing, &[chain[0].to_string()]);
-    let position = order
-        .iter()
-        .position(|name| name == chain[0])
-        .expect("name is in the merged order");
     let block = render_block_chain(chain, key, value, mapping.entry_indent);
-    let offset = if position == 0 {
-        mapping.body_start
-    } else {
-        let predecessor = &order[position - 1];
-        mapping.entries
-            .iter()
-            .find(|entry| &entry.key == predecessor)
-            .expect("predecessor entry exists")
-            .block_end
-    };
+    let offset = insertion_offset(&mapping, chain[0]);
     splice(text, offset, &block)
 }
 

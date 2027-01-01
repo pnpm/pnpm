@@ -122,3 +122,17 @@ fn filling_an_empty_list_keeps_the_following_comments() {
         Some("audit:\n  ignore:\n    - GHSA-aaaa-bbbb-cccc\n\n# projects\npackages:\n  - '*'\n"),
     );
 }
+
+#[test]
+fn inserting_a_block_entry_keeps_the_following_comments_with_their_keys() {
+    let original = "permissions:\n  foo:\n    skills: false\n\n  # about zoo\n  zoo:\n    skills: false\n\n# projects\npackages:\n  - '*'\n";
+    let out = run_edit(original, |dir, _| {
+        let allow = || PermissionValue::Skills(pnpm_config::SkillsPermission::All(true));
+        crate::set_permissions(dir, [("foo", allow()), ("goo", allow()), ("zzz", allow())])
+            .expect("update succeeds");
+    });
+    assert_eq!(
+        out,
+        "permissions:\n  foo:\n    skills: true\n  goo:\n    skills: true\n\n  # about zoo\n  zoo:\n    skills: false\n  zzz:\n    skills: true\n\n# projects\npackages:\n  - '*'\n",
+    );
+}

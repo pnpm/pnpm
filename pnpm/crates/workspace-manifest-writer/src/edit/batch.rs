@@ -21,16 +21,14 @@ use super::{
     insert_top_level_block,
     mapping::replace_values_batch,
     remove_mapping_entries,
+    remove_top_level_block,
     scanning::{
         Line,
-        TopLevelSpan,
         block_end,
         child_indent,
         lines,
         mapping_at,
-        top_level_span_at,
     },
-    spacing::separator_run_start,
 };
 use crate::{
     flow,
@@ -38,17 +36,14 @@ use crate::{
     render,
 };
 use std::{
-    collections::{
-        BTreeMap,
-        HashMap,
-    },
+    collections::HashMap,
     ops::Range,
 };
 
 enum TopBlockAction {
     Block(BlockMapState),
     Flow(FlowMap),
-    Removed(TopLevelSpan),
+    Removed,
 }
 
 enum TopTarget<'state> {
@@ -94,10 +89,7 @@ pub(crate) struct ManifestBatch {
     top_keys: HashMap<String, usize>,
     touched_top: HashMap<String, TopBlockAction>,
     created_top: CreatedBlocks,
-    removed_entries: BTreeMap<String, Vec<String>>,
     nested_doc: NestedDocCache,
-    allow_builds_emptied: bool,
-    trailing_before_empty: bool,
 }
 
 impl ManifestBatch {
@@ -111,10 +103,7 @@ impl ManifestBatch {
             top_keys,
             touched_top: HashMap::new(),
             created_top: CreatedBlocks::default(),
-            removed_entries: BTreeMap::new(),
             nested_doc: NestedDocCache::Unloaded,
-            allow_builds_emptied: false,
-            trailing_before_empty: false,
         }
     }
 
@@ -151,15 +140,9 @@ impl ManifestBatch {
             }
             return Some(block.upsert_leaf_with_mode(key, value_text.to_string(), mode));
         }
-        let was_emptied = self.allow_builds_emptied;
         let target =
             open_top(&self.original, &self.all, &self.top_keys, &mut self.touched_top, top)?;
-        let outcome =
-            apply_in_top_target(&self.original, &self.all, target, rest, key, value_text, mode);
-        if outcome.used_trailing_slot && !was_emptied {
-            self.trailing_before_empty = true;
-        }
-        outcome.result
+        apply_in_top_target(&self.original, &self.all, target, rest, key, value_text, mode)
     }
 
     pub(crate) fn set_nested_entry(
@@ -185,29 +168,15 @@ impl ManifestBatch {
     /// it removes.
     pub(crate) fn remove_from_top_block(&mut self, block: &str, key: &str) -> bool {
         match self.open_top(block) {
-            Some(TopTarget::Block(block_map)) => {
-                if !block_map.contains_key(key) {
-                    return false;
-                }
-            }
-            Some(TopTarget::Flow(flow_map)) => return flow_map.remove(key),
-            None => return false,
+            Some(TopTarget::Block(block_map)) => block_map.remove_existing(key),
+            Some(TopTarget::Flow(flow_map)) => flow_map.remove(key),
+            None => false,
         }
-        self.removed_entries
-            .entry(block.to_string())
-            .or_default()
-            .push(key.to_string());
-        true
     }
 
     pub(crate) fn remove_whole_top_block(&mut self, block: &str) {
-        if block == "allowBuilds" {
-            self.allow_builds_emptied = true;
-        }
-        self.removed_entries.remove(block);
-        if let Some(&key_idx) = self.top_keys.get(block) {
-            let span = top_level_span_at(&self.original, &self.all, key_idx);
-            self.touched_top.insert(block.to_string(), TopBlockAction::Removed(span));
+        if self.top_keys.contains_key(block) {
+            self.touched_top.insert(block.to_string(), TopBlockAction::Removed);
         }
     }
 
@@ -217,8 +186,14 @@ impl ManifestBatch {
         fallbacks: &[(Vec<String>, String, String)],
     ) -> Result<(), Box<yamlpatch::Error>> {
         let mut text = self.build_spliced_text();
-        for (block, keys) in &self.removed_entries {
-            text = remove_mapping_entries(&text, &[block], keys);
+        for (key, action) in &self.touched_top {
+            match action {
+                TopBlockAction::Block(block) if !block.removed_keys().is_empty() => {
+                    text = remove_mapping_entries(&text, &[key], block.removed_keys());
+                }
+                TopBlockAction::Removed => text = remove_top_level_block(&text, key),
+                TopBlockAction::Block(_) | TopBlockAction::Flow(_) => {}
+            }
         }
         manifest.document.set_text(text);
         for (key, new_block) in self.created_top.blocks {
@@ -286,81 +261,15 @@ impl ManifestBatch {
     }
 
     fn build_spliced_text(&self) -> String {
-        let bounds = self.allow_builds_removal_bounds();
         let mut splices = Vec::new();
-        for (key, action) in &self.touched_top {
+        for action in self.touched_top.values() {
             match action {
-                TopBlockAction::Block(block) => {
-                    let (override_offset, clamp_end) = bounds.block_limits(key);
-                    block.push_splices(&self.original, &mut splices, override_offset, clamp_end);
-                }
-                TopBlockAction::Flow(flow_map) => {
-                    flow_map.push_splices(&mut splices);
-                }
-                TopBlockAction::Removed(span) => {
-                    let start =
-                        if key == "allowBuilds" { bounds.ab_start } else { span.key_line_start };
-                    splices.push((start..span.block_end, String::new()));
-                }
+                TopBlockAction::Block(block) => block.push_splices(&self.original, &mut splices),
+                TopBlockAction::Flow(flow_map) => flow_map.push_splices(&mut splices),
+                TopBlockAction::Removed => {}
             }
         }
         apply_splices(&self.original, splices)
-    }
-
-    fn allow_builds_removal_bounds(&self) -> AllowBuildsRemovalBounds {
-        let Some(TopBlockAction::Removed(ab_span)) = self.touched_top.get("allowBuilds") else {
-            return AllowBuildsRemovalBounds { ab_start: 0, trailing: None, clamp: None };
-        };
-        if ab_span.block_end != self.original.len() {
-            return AllowBuildsRemovalBounds {
-                ab_start: ab_span.key_line_start,
-                trailing: None,
-                clamp: None,
-            };
-        }
-        let sep_start = separator_run_start(&self.original, ab_span.key_line_start);
-        if sep_start == ab_span.key_line_start || self.trailing_before_empty {
-            return AllowBuildsRemovalBounds {
-                ab_start: ab_span.key_line_start,
-                trailing: None,
-                clamp: None,
-            };
-        }
-        let preceding = self.touched_top
-            .iter()
-            .find_map(|(key, action)| {
-                let TopBlockAction::Block(block) = action else {
-                    return None;
-                };
-                (block.last_block_end() == Some(ab_span.key_line_start)).then(|| {
-                    (key.clone(), block.last_slot_nonempty())
-                })
-            });
-        let clamp = preceding
-            .as_ref()
-            .map(|(key, _)| (key.clone(), sep_start));
-        let trailing = preceding.and_then(|(key, nonempty)| nonempty.then_some((key, sep_start)));
-        AllowBuildsRemovalBounds { ab_start: sep_start, trailing, clamp }
-    }
-}
-
-struct AllowBuildsRemovalBounds {
-    ab_start: usize,
-    trailing: Option<(String, usize)>,
-    clamp: Option<(String, usize)>,
-}
-
-impl AllowBuildsRemovalBounds {
-    fn block_limits(&self, key: &str) -> (Option<usize>, Option<usize>) {
-        let override_offset = self.trailing
-            .as_ref()
-            .filter(|(target_key, _)| target_key == key)
-            .map(|(_, offset)| *offset);
-        let clamp_end = self.clamp
-            .as_ref()
-            .filter(|(target_key, _)| target_key == key)
-            .map(|(_, limit)| *limit);
-        (override_offset, clamp_end)
     }
 }
 
@@ -379,7 +288,7 @@ fn open_top<'state>(
     match touched_top.get_mut(key)? {
         TopBlockAction::Block(block) => Some(TopTarget::Block(block)),
         TopBlockAction::Flow(flow_map) => Some(TopTarget::Flow(flow_map)),
-        TopBlockAction::Removed(_) => None,
+        TopBlockAction::Removed => None,
     }
 }
 

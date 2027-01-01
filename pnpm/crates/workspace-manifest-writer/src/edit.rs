@@ -156,7 +156,8 @@ fn insertion_offset(mapping: &Mapping, key: &str) -> usize {
         .iter()
         .find(|entry| &entry.key == predecessor)
         .expect("predecessor entry exists")
-        .block_end
+        .removal
+        .end
 }
 
 fn upsert_top_level_entry(

@@ -127,20 +127,18 @@ impl FlowMap {
         }
     }
 
-    pub(super) fn push_splices(&self, splices: &mut Vec<(Range<usize>, String)>) -> usize {
+    pub(super) fn push_splices(&self, splices: &mut Vec<(Range<usize>, String)>) {
         if self.own_dirty {
             splices.push((self.span.clone(), self.render()));
-            return self.span.end;
+            return;
         }
-        let mut max_end = 0usize;
         for entry in &self.entries {
             if !entry.removed
                 && let FlowValue::Nested(nested) = &entry.value
             {
-                max_end = max_end.max(nested.push_splices(splices));
+                nested.push_splices(splices);
             }
         }
-        max_end
     }
 
     pub(super) fn render(&self) -> String {
