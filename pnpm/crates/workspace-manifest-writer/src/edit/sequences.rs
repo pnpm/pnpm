@@ -287,7 +287,7 @@ pub(super) fn upsert_sequence_entry(
         .find(|entry| entry.key == key)
     {
         let mut out = text.to_string();
-        out.replace_range(entry.line_start..entry.block_end, &rendered);
+        out.replace_range(entry.line_start..entry.removal.end, &rendered);
         return out;
     }
     splice(text, insertion_offset(&mapping, key), &rendered)

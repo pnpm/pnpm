@@ -3,6 +3,7 @@ use super::{
     Inline,
     ManifestBatch,
     batch::apply_splices,
+    insertion_offset,
     scanning::{
         YAML_WHITESPACE,
         comment_start,
@@ -336,34 +337,13 @@ pub(super) fn write_rendered_entry_at(
         return flow::upsert(text, &collection, dep, value_text);
     }
     let mapping = locate(text, path).expect("mapping exists");
-    let existing: Vec<String> = mapping.entries
-        .iter()
-        .map(|entry| entry.key.clone())
-        .collect();
-    let order = render::target_order(&existing, &[dep.to_string()]);
-    let position = order
-        .iter()
-        .position(|key| key == dep)
-        .expect("dep is in the merged order");
-
     let line = format!(
         "{}{}: {}\n",
         " ".repeat(mapping.entry_indent),
         render::render_value(dep),
         value_text,
     );
-    let offset = if position == 0 {
-        mapping.body_start
-    } else {
-        let predecessor = &order[position - 1];
-        mapping.entries
-            .iter()
-            .find(|entry| &entry.key == predecessor)
-            .expect("predecessor entry exists")
-            .removal
-            .end
-    };
-    splice(text, offset, &line)
+    splice(text, insertion_offset(&mapping, dep), &line)
 }
 
 /// Rewrite an entry's value in place under `path`, replacing the whole
@@ -390,15 +370,11 @@ pub(super) fn replace_value_text_at(
     let colon = indent_len
         + structural_colon_index(&content[indent_len..]).expect("entry line has a delimiter");
     let new_line = format_replaced_line(content, colon, value_text);
-    // A block-valued entry's sub-block ends past its own line; ending the
-    // span at `line_end` would leave the nested lines behind.
-    let value_span_end =
-        if entry.block_end > entry.line_end { entry.block_end } else { entry.line_end };
 
     let mut out = String::with_capacity(text.len());
     out.push_str(&text[..entry.line_start]);
     out.push_str(&new_line);
-    out.push_str(&text[value_span_end..]);
+    out.push_str(&text[entry.removal.end..]);
     out
 }
 

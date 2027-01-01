@@ -146,7 +146,8 @@ pub(super) struct EntryPos {
     pub(super) line_start: usize,
     /// Byte offset just past this entry's line (after its newline).
     pub(super) line_end: usize,
-    /// Byte offset where this entry's whole sub-block ends (for nested maps).
+    /// Byte offset of the next key, past the comments and blank lines ahead of it.
+    /// An edit that deletes text ends at `removal.end`.
     pub(super) block_end: usize,
     /// Line index range `(key_line + 1)..block_end_line` of this entry's body.
     pub(super) body_lines: Range<usize>,

@@ -249,6 +249,12 @@ fn permissions_batch_matches_single_entry_writes() {
         Some("permissions:\n  foo:\n    skills: true\n\nallowBuilds:\n  esbuild: false\n"),
         &[("zzz", build_false.clone()), ("esbuild", build_true.clone())],
     );
+    assert_permissions_equiv(
+        Some(
+            "allowBuilds:\n  # a\n  a: true\n\n  # b\n  b: true\n\n  c: true\n\n  # d\n  d: true\n\npermissions: {}\n",
+        ),
+        &[("b", build_true.clone()), ("d", build_false.clone()), ("c", build_true.clone())],
+    );
     assert_permissions_equiv(Some("permissions: {}\nallowBuilds:\n  esbuild: false\n"), &entries);
     assert_permissions_equiv(Some("permissions:\n  rules: {}\n  unused: ignore\n"), &entries);
     assert_permissions_equiv(
@@ -428,7 +434,7 @@ fn overlapping_replace_and_insert_with_trailing_blank_lines_do_not_panic() {
     set_allow_builds(dir.path(), [("a", true), ("b", true)]).expect("replace then insert");
     let out = read_manifest(&dir).expect("manifest");
     eprintln!("replace then insert:\n{out}");
-    assert_eq!(out, "allowBuilds:\n  a: true\n  b: true\n  z: true\n");
+    assert_eq!(out, "allowBuilds:\n  a: true\n  b: true\n\n  z: true\n");
 
     let dir_rev = TempDir::new().expect("temp dir");
     seed_manifest(&dir_rev, Some(blank_between));
@@ -443,7 +449,7 @@ fn overlapping_replace_and_insert_with_trailing_blank_lines_do_not_panic() {
         .expect("replace last entry before blank line");
     let out_eof_block = read_manifest(&dir_eof_block).expect("manifest");
     eprintln!("last entry before blank line:\n{out_eof_block}");
-    assert_eq!(out_eof_block, "allowBuilds:\n  a: true\n  b: true\npackages:\n  - '*'\n");
+    assert_eq!(out_eof_block, "allowBuilds:\n  a: true\n  b: true\n\npackages:\n  - '*'\n");
 
     let dir_perm = TempDir::new().expect("temp dir");
     seed_manifest(
