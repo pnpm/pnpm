@@ -80,7 +80,6 @@ fn range_pick<'a>(
         request: RouteRequest {
             spec_type: RegistryPackageSpecType::Range,
             include_latest_tag: false,
-            update_checksums: false,
             refresh_metadata: false,
             pick_lowest_version: false,
             has_blocked_versions: false,
@@ -133,11 +132,10 @@ fn every_option_that_needs_fresh_metadata_rules_out_the_range_shortcuts() {
     let no_downgrade =
         PackagePickPolicy { trust_policy: Some(TrustPolicy::NoDowngrade), ..NO_POLICY };
     let base = range_pick(&NO_POLICY, Some(&untagged));
-    let cases: [(&str, RouteInputs<'_>); 7] = [
+    let cases: [(&str, RouteInputs<'_>); 6] = [
         ("prefer-offline", RouteInputs { network: NetworkPolicy::PreferCache, ..base }),
         ("pick lowest", with_request(base, |request| request.pick_lowest_version = true)),
         ("latest tag", with_request(base, |request| request.include_latest_tag = true)),
-        ("update checksums", with_request(base, |request| request.update_checksums = true)),
         ("release age", RouteInputs { policy: &release_age, ..base }),
         ("no-downgrade", RouteInputs { policy: &no_downgrade, ..base }),
         ("blocked versions", with_request(base, |request| request.has_blocked_versions = true)),
@@ -229,7 +227,6 @@ fn a_pinned_version_may_be_read_from_the_mirror_unless_fresh_metadata_is_needed(
         ("offline", RouteInputs { network: NetworkPolicy::Offline, ..base }, true),
         ("pick lowest", with_request(base, |request| request.pick_lowest_version = true), true),
         ("latest tag", with_request(base, |request| request.include_latest_tag = true), false),
-        ("update checksums", with_request(base, |request| request.update_checksums = true), false),
         (
             "offline refresh metadata",
             with_request(RouteInputs { network: NetworkPolicy::Offline, ..base }, |request| {
@@ -466,11 +463,6 @@ fn an_unverified_cache_hit_serves_only_a_pick_a_stale_mirror_cannot_change() {
         (
             "latest tag",
             with_request(base, |request| request.include_latest_tag = true),
-            CacheHitCheck::Revalidate,
-        ),
-        (
-            "update checksums",
-            with_request(base, |request| request.update_checksums = true),
             CacheHitCheck::Revalidate,
         ),
         (

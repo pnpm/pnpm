@@ -24,7 +24,9 @@ use crate::{
         load_meta,
     },
     pick_package::metadata_cache::PackageMetaCache,
+    pick_package_from_meta::RegistryPackageSpec,
 };
+use jiff::Timestamp;
 use pnpm_network::{
     AuthHeaders,
     RetryOpts,
@@ -746,6 +748,100 @@ async fn published_by_upgrade_marker_is_scoped_to_document() {
     first_full_mock.assert_async().await;
     abbreviated_mock.assert_async().await;
     second_full_mock.assert_async().await;
+}
+
+#[tokio::test]
+async fn update_checksums_revalidates_a_mirror_that_could_answer_the_pick() {
+    struct Case {
+        name: &'static str,
+        spec: RegistryPackageSpec,
+        published_by: Option<Timestamp>,
+        pick_lowest_version: bool,
+    }
+    let cutoff = Some(parse_cutoff("2025-01-01T00:00:00Z"));
+    let cases = [
+        Case {
+            name: "range within the release-age window",
+            spec: range_spec("acme", "^1.0.0"),
+            published_by: cutoff,
+            pick_lowest_version: false,
+        },
+        Case {
+            name: "version within the release-age window",
+            spec: version_spec("acme", "1.1.0"),
+            published_by: cutoff,
+            pick_lowest_version: false,
+        },
+        Case {
+            name: "lowest version",
+            spec: range_spec("acme", "^1.1.0"),
+            published_by: None,
+            pick_lowest_version: true,
+        },
+    ];
+    let republished_body = PACKAGE_BODY.replace("BBBB", "CCCC");
+
+    for Case {
+        name,
+        spec,
+        published_by,
+        pick_lowest_version,
+    } in cases
+    {
+        let mut server = mockito::Server::new_async().await;
+        let network_mock = server
+            .mock("GET", "/acme")
+            .with_status(200)
+            .with_body(&republished_body)
+            .expect(1)
+            .create_async()
+            .await;
+        let registry = format!("{}/", server.url());
+        let cache_dir = TempDir::new().expect("tempdir");
+        let preloaded = serde_json::from_str(PACKAGE_BODY).expect("parse packument");
+        persist_meta_to_mirror(cache_dir.path(), ABBREVIATED_META_DIR, &registry, &preloaded)
+            .expect("warm mirror");
+
+        let http_client = ThrottledClient::default();
+        let auth_headers = AuthHeaders::default();
+        let meta_cache = InMemoryPackageMetaCache::default();
+        let fetch_locker = shared_packument_fetch_locker();
+        let ctx = PickPackageContext {
+            pnpr_format: None,
+            full_metadata: false,
+            needs_full_metadata_for: None,
+            filter_metadata: false,
+            cache_policy: crate::MetadataCachePolicy {
+                network: pnpm_resolving_resolver_base::NetworkPolicy::Online,
+                ignore_missing_time_field: false,
+            },
+            store_view: None,
+            metadata: crate::MetadataRequestContext {
+                meta_cache: &meta_cache,
+                fetch_locker: &fetch_locker,
+                cache_dir: Some(cache_dir.path()),
+                http: crate::MetadataHttpClient {
+                    http_client: &http_client,
+                    auth_headers: &auth_headers,
+                    retry_opts: RetryOpts::default(),
+                },
+            },
+        };
+        let mut opts = default_opts(&registry);
+        opts.policy.published_by = published_by;
+        opts.pick_lowest_version = pick_lowest_version;
+        opts.request.update_checksums = true;
+
+        let picked =
+            pick_package(&ctx, &spec, &opts).await.expect("pick").picked_package.expect("picked");
+        assert_eq!(picked.version.to_string(), "1.1.0", "{name}");
+        let integrity = picked.dist.integrity
+            .as_ref()
+            .expect("integrity")
+            .to_string();
+        assert!(integrity.starts_with("sha512-CCCC"), "{name}: {integrity}");
+        network_mock.assert_async().await;
+    }
 }
 
 /// Fully excluded packages (`minimumReleaseAgeExclude: ['acme']`) must bypass
