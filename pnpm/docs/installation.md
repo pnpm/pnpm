@@ -213,6 +213,17 @@ $ which pnpm
 Now that you know where the pnpm CLI is, open that directory and remove any pnpm-related files (`pnpm.cmd`, `pnpx.cmd`, `pnpm`, etc).
 Once done, install pnpm again and it should work as expected.
 
+### pnpm fails to start with a Docker cache mount
+
+The `install.sh` script places the pnpm executable in the store. With `PNPM_HOME=/pnpm`, mounting a BuildKit cache at `/pnpm/store` hides the executable for the duration of the `RUN` instruction, and pnpm exits with a `not found` error.
+
+Mount the cache at a separate path and pass it to `pnpm install` with `--store-dir`, as in the [Docker examples](./docker.md#minimizing-docker-image-size-and-build-time).
+
+```dockerfile
+RUN --mount=type=cache,target=/var/cache/pnpm \
+    pnpm install --store-dir /var/cache/pnpm
+```
+
 ## Updating pnpm
 
 To update pnpm, run the [`self-update`] command:
