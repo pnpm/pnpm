@@ -54,8 +54,12 @@ pub use dir_handle::{
     unlink_at,
 };
 pub use exchange::exchange_dirents;
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
+pub use exchange::rename_at_exclusive;
 #[cfg(target_os = "macos")]
 pub use extended_attribute::has_extended_attribute;
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
+pub use extended_attribute::has_file_access_acl;
 #[cfg(unix)]
 pub use fifo::create_fifo;
 pub use file_mode::FileMode;
@@ -103,7 +107,7 @@ mod dir_entries;
 #[cfg(unix)]
 mod dir_handle;
 mod exchange;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "android"))]
 mod extended_attribute;
 #[cfg(unix)]
 mod fifo;

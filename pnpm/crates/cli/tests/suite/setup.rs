@@ -78,3 +78,24 @@ fn setup_writes_the_nushell_block_under_the_platform_config_dir() {
     assert_nushell_block_written(root.path(), &env_file, &stdout);
     drop(root);
 }
+
+#[cfg(unix)]
+#[test]
+fn setup_updates_the_nushell_link_target_and_reports_the_shell_path() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let xdg_config_home = root.path().join("xdg-config");
+    let env_file = xdg_config_home.join("nushell/env.nu");
+    let target = root.path().join("managed-env");
+    fs::create_dir_all(env_file.parent().unwrap()).unwrap();
+    fs::write(&target, "# custom settings\n").unwrap();
+    std::os::unix::fs::symlink(&target, &env_file).unwrap();
+
+    let stdout = run_setup_in_nushell(root.path(), &workspace, &xdg_config_home);
+
+    assert_eq!(fs::read_link(&env_file).unwrap(), target);
+    let written = fs::read_to_string(&target).unwrap();
+    eprintln!("STDOUT:\n{stdout}\n{written}");
+    assert!(written.starts_with("# custom settings\n\n# pnpm\n$env.PNPM_HOME = "));
+    assert!(written.ends_with("# pnpm end\n"));
+    assert!(stdout.contains(&format!(r#"source "{}""#, env_file.display())));
+}

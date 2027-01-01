@@ -483,7 +483,7 @@ fn search_only_flags() -> libc::c_int {
 /// it, `.` and `..` resolve elsewhere again, and an absolute name ignores
 /// the handle altogether. Refusing all three is what makes the module's
 /// promise hold for a name the caller did not build itself.
-fn entry_name(name: &OsStr) -> io::Result<CString> {
+pub(super) fn entry_name(name: &OsStr) -> io::Result<CString> {
     let bytes = name.as_bytes();
     if bytes.is_empty() || bytes == b"." || bytes == b".." || bytes.contains(&b'/') {
         return Err(io::Error::new(

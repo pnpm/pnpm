@@ -90,6 +90,18 @@ impl OpenDir {
         }
     }
 
+    /// Open a directory for access by name. On Linux and macOS this needs
+    /// no read permission on the directory and cannot list its entries.
+    pub fn open_for_traversal(path: &Path) -> io::Result<Self> {
+        #[cfg(unix)]
+        {
+            let handle = pnpm_ffi_fs::open_search_directory(path)?;
+            Ok(Self { path: path.to_path_buf(), handle })
+        }
+        #[cfg(not(unix))]
+        Self::open(path)
+    }
+
     /// Open the directory `name`, directly inside this one, or `None` when
     /// `name` is not a directory: a file, a symbolic link, or nothing.
     pub fn open_child_dir(&self, name: &OsStr) -> io::Result<Option<Self>> {

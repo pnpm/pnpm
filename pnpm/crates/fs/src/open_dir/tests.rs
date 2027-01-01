@@ -458,6 +458,52 @@ fn child_methods_reject_non_single_component_names() {
 }
 
 #[test]
+fn competing_creators_publish_only_the_winners_bytes() {
+    let root = tempdir().unwrap();
+    let directory = root
+        .path()
+        .join("a".repeat(140))
+        .join("b".repeat(140));
+    fs::create_dir_all(&directory).unwrap();
+    let dir = OpenDir::open(&directory).unwrap();
+    let start = std::sync::Barrier::new(2);
+    let create = |content: &'static [u8]| {
+        start.wait();
+        dir.create_child_file_new("config".as_ref(), content).map(|()| content)
+    };
+    let results = std::thread::scope(|scope| {
+        let first = scope.spawn(|| create(b"first"));
+        let second = scope.spawn(|| create(b"second"));
+        [first.join().unwrap(), second.join().unwrap()]
+    });
+    let (winner, error) = match results {
+        [Ok(winner), Err(error)] | [Err(error), Ok(winner)] => (winner, error),
+        other => panic!("expected exactly one creator to win: {other:?}"),
+    };
+    assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+    assert_eq!(fs::read(directory.join("config")).unwrap(), winner);
+    assert_eq!(names(&directory), ["config"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn update_child_file_keeps_an_editors_replacement() {
+    let root = tempdir().unwrap();
+    let dir = OpenDir::open(root.path()).unwrap();
+    let path = root.path().join("config");
+    fs::write(&path, "original").unwrap();
+    let original = fs::File::open(&path).unwrap();
+    let edit = root.path().join("edit");
+    fs::write(&edit, "other edit").unwrap();
+    fs::rename(edit, &path).unwrap();
+
+    dir.update_child_file("config".as_ref(), &original, b"stale edit").unwrap_err();
+
+    assert_eq!(fs::read(&path).unwrap(), b"other edit");
+    assert_eq!(names(root.path()), ["config"]);
+}
+
+#[test]
 fn create_and_write_child_file_stay_anchored_and_refuse_symlinks() {
     let root = tempdir().unwrap();
     create_tree(root.path());

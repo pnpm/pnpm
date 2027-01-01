@@ -15,13 +15,13 @@ use super::{
     PathExtenderError,
     PathExtenderReport,
 };
+use config_file::ConfigFile;
 use pnpm_text_section::{
     find_sections,
     wrap_section,
 };
 use std::{
     ffi::OsString,
-    fs,
     path::{
         Path,
         PathBuf,
@@ -318,7 +318,7 @@ pub(super) fn nu_quote(value: &str) -> String {
     format!(r#""{}""#, value.replace('\\', r"\\").replace('"', r#"\""#))
 }
 
-/// Write `new_content` into the `# <section>` block of `config_file`. An
+/// Write `new_content` into the `# <section>` block in the shell config. An
 /// existing block that differs is replaced only with `opts.overwrite` or when
 /// it equals one of `outdated`, the blocks earlier pnpm versions rendered.
 fn update_shell_config(
@@ -327,18 +327,19 @@ fn update_shell_config(
     outdated: &[String],
     opts: &AddDirToEnvPathOpts,
 ) -> Result<(ConfigFileChangeType, String), PathExtenderError> {
-    if !config_file.exists() {
-        if let Some(parent) = config_file.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        write_config(config_file, &format!("{new_content}\n"))?;
+    let config_error =
+        |error| PathExtenderError::ShellConfig { path: config_file.to_path_buf(), error };
+    let config = ConfigFile::open(config_file).map_err(config_error)?;
+    let write_config = |content: &str| config.write(content).map_err(config_error);
+    let Some(file) = &config.file else {
+        write_config(&format!("{new_content}\n"))?;
         return Ok((ConfigFileChangeType::Created, String::new()));
-    }
-    let config_content = fs::read_to_string(config_file)?;
+    };
+    let config_content = std::io::read_to_string(file).map_err(config_error)?;
     let Some((matched_range, old_settings)) =
         find_section(&config_content, opts.config_section_name)
     else {
-        write_config(config_file, &format!("{config_content}\n{new_content}\n"))?;
+        write_config(&format!("{config_content}\n{new_content}\n"))?;
         return Ok((ConfigFileChangeType::Appended, String::new()));
     };
     let current = config_content[matched_range].replace("\r\n", "\n");
@@ -351,20 +352,10 @@ fn update_shell_config(
         }
         let new_config_content =
             replace_section(&config_content, new_content, opts.config_section_name);
-        write_config(config_file, &new_config_content)?;
+        write_config(&new_config_content)?;
         return Ok((ConfigFileChangeType::Modified, old_settings));
     }
     Ok((ConfigFileChangeType::Skipped, old_settings))
-}
-
-/// Overwrite the rc file crash-safely via [`pnpm_fs::ensure_file`], the
-/// repo's hardened atomic writer: it writes through a unique sibling temp
-/// file opened with `O_CREAT|O_EXCL` (so it never follows a pre-seeded
-/// symlink or truncates an attacker-planted path) and renames it over the
-/// target.
-fn write_config(path: &Path, content: &str) -> Result<(), PathExtenderError> {
-    pnpm_fs::ensure_file(path, content.as_bytes(), None)?;
-    Ok(())
 }
 
 fn select_section(
@@ -443,6 +434,7 @@ fn zdotdir_or_home() -> Result<PathBuf, PathExtenderError> {
     }
 }
 
+mod config_file;
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
 mod launching_shell;
 mod pwsh;
