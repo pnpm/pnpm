@@ -39,7 +39,7 @@ pub(crate) fn json_stdout(argv: &[OsString]) -> bool {
     let Some(index) = next_positional_before_separator(argv, from, union_arity()) else {
         return false;
     };
-    matches!(argv[index].as_encoded_bytes(), b"help" | b"add" | b"install" | b"i")
+    matches!(argv[index].as_encoded_bytes(), b"help" | b"add" | b"install" | b"i" | b"permissions")
 }
 
 /// Commands whose own arguments are unconditionally a foreign command line.

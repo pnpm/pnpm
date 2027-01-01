@@ -9,6 +9,7 @@ pub(crate) use decisions::Approval;
 pub(crate) use render::{
     PermissionStatus,
     render_permissions,
+    render_permissions_json,
 };
 pub(crate) use selection::{
     ApproveCommand,
@@ -83,6 +84,12 @@ pub struct PermissionsArgs {
     pub command: Option<PermissionsCommand>,
 }
 
+impl PermissionsArgs {
+    pub(crate) fn lists_json(&self) -> bool {
+        matches!(&self.command, Some(PermissionsCommand::List(args)) if args.json)
+    }
+}
+
 #[derive(Debug, Subcommand)]
 pub enum PermissionsCommand {
     /// Approve or deny what the dependencies awaiting approval may do.
@@ -95,8 +102,12 @@ pub enum PermissionsCommand {
 }
 
 /// List the decisions in pnpm-workspace.yaml and what awaits approval.
-#[derive(Debug, Args)]
+#[derive(Debug, Default, Args)]
 pub struct ListArgs {
+    /// Print recorded decisions and pending permission requests as JSON.
+    #[clap(long)]
+    pub json: bool,
+
     /// List only these capabilities: `build` or `skills`.
     #[clap(long = "capability", value_name = "CAPABILITY", value_delimiter = ',', value_parser = selection::capability_parser())]
     pub capabilities: Vec<PermissionCapability>,

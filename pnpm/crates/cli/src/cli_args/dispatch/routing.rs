@@ -189,7 +189,7 @@ fn print_json_error(error: &miette::Report, entry_point: EntryPoint) {
         .map(|code| code.to_string())
         .unwrap_or_else(|| "pnpm".to_string());
     let mut message = json_error_message(error);
-    if entry_point == EntryPoint::InstallPreview {
+    if entry_point == EntryPoint::ReadOnly {
         message = crate::cli_args::install::preview::redact_error(&message);
     }
     let mut error_body = serde_json::json!({

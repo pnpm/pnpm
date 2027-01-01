@@ -57,7 +57,8 @@ use std::{
 pub(crate) enum EntryPoint {
     /// Normal command execution (`pnpm install`, `pnpm run`, etc.).
     Command,
-    InstallPreview,
+    /// Use the project without recording the package manager pin.
+    ReadOnly,
     /// Top-level `pnpm --version` / `pnpm -v`.
     Version,
     /// An invocation clap rejected with `UnknownArgument`.
@@ -68,10 +69,15 @@ pub(crate) enum EntryPoint {
 
 impl EntryPoint {
     pub(crate) fn for_command(command: &CliCommand) -> miette::Result<Self> {
+        if let CliCommand::Permissions(args) = command
+            && args.lists_json()
+        {
+            return Ok(Self::ReadOnly);
+        }
         if let CliCommand::Add(add) = command
             && add.requests_preview()?
         {
-            return Ok(Self::InstallPreview);
+            return Ok(Self::ReadOnly);
         }
         if let CliCommand::Install(install) = command
             && install.json
@@ -80,7 +86,7 @@ impl EntryPoint {
             if !install.args.materialization.dry_run {
                 miette::bail!("pnpm install --json requires --dry-run");
             }
-            return Ok(Self::InstallPreview);
+            return Ok(Self::ReadOnly);
         }
         Ok(Self::Command)
     }
@@ -403,7 +409,7 @@ fn build_invocation_from_flags(
         global,
         project_location,
         skip_pm_handling,
-        check_runtimes: matches!(entry_point, EntryPoint::Command | EntryPoint::InstallPreview),
+        check_runtimes: matches!(entry_point, EntryPoint::Command | EntryPoint::ReadOnly),
         reporter,
         warnings,
         ambiguous,

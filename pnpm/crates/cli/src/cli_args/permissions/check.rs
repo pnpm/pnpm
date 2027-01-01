@@ -1,5 +1,6 @@
 use super::{
     Capabilities,
+    CapabilitySelection,
     package_choices,
     pending_permissions,
 };
@@ -25,7 +26,7 @@ pub(crate) fn check_pending_permissions(
     config: &Config,
     manifest_dir: &Path,
 ) -> miette::Result<()> {
-    let undecided = undecided_permissions(config, manifest_dir)?;
+    let undecided = undecided_permissions(config, manifest_dir, &CapabilitySelection::of(&[]))?;
     if undecided.is_empty() {
         pnpm_diagnostics::println!("No packages are awaiting approval");
         return Ok(());
@@ -42,10 +43,11 @@ pub(crate) fn check_projects_pending_permissions(
     projects: &[(PathBuf, Option<String>)],
 ) -> miette::Result<()> {
     let mut found = false;
+    let selection = CapabilitySelection::of(&[]);
     for (project_dir, name) in projects {
         let mut project_config = config.clone();
         project_config.anchor_dedicated_project(project_dir, name.as_deref());
-        let undecided = undecided_permissions(&project_config, project_dir)?;
+        let undecided = undecided_permissions(&project_config, project_dir, &selection)?;
         if undecided.is_empty() {
             continue;
         }
@@ -66,14 +68,20 @@ pub(crate) fn check_projects_pending_permissions(
 
 /// What the dependencies installed for `manifest_dir` request without a
 /// decision.
-fn undecided_permissions(
+pub(super) fn undecided_permissions(
     config: &Config,
     manifest_dir: &Path,
+    selection: &CapabilitySelection,
 ) -> miette::Result<BTreeMap<String, Capabilities>> {
     let mut pending = pending_permissions(config)?;
     pending.exclude_requests(config, retain_builds_awaiting_approval)?;
-    pending.include_deferred_builds(config)?;
-    pending.include_installed_skills(config, manifest_dir)?;
+    if selection.contains(pnpm_config::PermissionCapability::Build) {
+        pending.include_deferred_builds(config)?;
+    }
+    if selection.contains(pnpm_config::PermissionCapability::Skills) {
+        pending.include_installed_skills(config, manifest_dir)?;
+    }
+    selection.retain_in(&mut pending.by_package);
     Ok(pending.by_package)
 }
 
