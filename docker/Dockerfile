@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 # Dependabot keeps the base image digests current (.github/dependabot.yml).
-FROM debian:stable-slim@sha256:a64d9dbf633e2a2503afac76be521dc25d9b5765150b30d31a3914d4ae969cab AS pnpm-debian
+FROM debian:stable-slim@sha256:09afc6087a444deec19abd798c3329eb75ced50e45e37455e4fe638ef4bc84db AS pnpm-debian
 
 ARG PNPM_VERSION
 ARG PNPM_SHA256_AMD64
