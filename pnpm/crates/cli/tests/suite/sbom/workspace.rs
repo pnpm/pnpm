@@ -76,7 +76,7 @@ fn split_sbom_skips_a_project_with_an_empty_name() {
     assert!(
         !root_names
             .iter()
-            .any(|name| name.is_empty() || name == "unknown")
+            .any(|name| name.is_empty() || name == "unknown"),
     );
 }
 
