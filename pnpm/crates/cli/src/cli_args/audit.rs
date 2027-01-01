@@ -177,7 +177,6 @@ pub struct AdvisoryFilterArgs {
 /// What a fix flow needs beyond the report itself.
 struct FixContext<'a> {
     audit_level: ConfigAuditLevel,
-    lockfile_dir: &'a std::path::Path,
     settings_dir: &'a std::path::Path,
     publish_infos: &'a HashMap<String, PublishInfoLookup>,
 }
@@ -307,7 +306,6 @@ impl AuditArgs {
                 &report,
                 &FixContext {
                     audit_level,
-                    lockfile_dir: &lockfile_dir,
                     settings_dir: &settings_dir,
                     publish_infos: &publish_infos,
                 },

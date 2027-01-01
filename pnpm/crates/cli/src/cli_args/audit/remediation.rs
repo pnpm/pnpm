@@ -255,7 +255,6 @@ async fn run_fix_update<Reporter: self::Reporter + 'static>(
     let (fixed, remaining, age_excludes) = fix_with_update::<Reporter>(
         state,
         filtered,
-        context.lockfile_dir,
         context.settings_dir,
         context.publish_infos,
         release_age_exclusions,
