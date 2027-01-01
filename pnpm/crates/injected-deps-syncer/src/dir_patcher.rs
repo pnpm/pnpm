@@ -331,7 +331,7 @@ pub fn publish_edits(
         remove_recursive(&target_dir.join(path))?;
     }
     for (path, value) in source_map {
-        if *value != Value::Dir {
+        if *value != Value::Dir || target_map.get(path) == Some(value) {
             continue;
         }
         ensure_directory(&path_in_tree(target_dir, path), target_map.get(path))?;
